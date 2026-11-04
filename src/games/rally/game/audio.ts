@@ -123,6 +123,8 @@ const LISTENER: Record<
     wind: number;
     /** Rain on the roof and the road around (on board: drumming on the roof). */
     rain: number;
+    /** 0..1 how much of a closed cabin the listener sits in (body boom, highs cut). */
+    cabin: number;
   }
 > = {
   chase: {
@@ -133,6 +135,7 @@ const LISTENER: Record<
     whine: 1,
     wind: 1,
     rain: 1,
+    cabin: 0,
   },
   chase_far: {
     all: 0.75,
@@ -142,6 +145,7 @@ const LISTENER: Record<
     whine: 0.5,
     wind: 0.7,
     rain: 0.9,
+    cabin: 0,
   },
   hood: {
     all: 1,
@@ -151,6 +155,7 @@ const LISTENER: Record<
     whine: 1.8,
     wind: 1.3,
     rain: 1.7,
+    cabin: 1,
   },
   bumper: {
     all: 1,
@@ -160,6 +165,7 @@ const LISTENER: Record<
     whine: 1.3,
     wind: 1.5,
     rain: 1.2,
+    cabin: 0,
   },
 };
 
@@ -195,7 +201,8 @@ const idle0 = (rpm: number, idleRpm: number, throttle: number): number =>
  * Synthesised car audio (no sample files), tuned per car by `CarDef.sound` (cars/shared/types.ts):
  *  - engine: the firing-order wave (engine-sound.ts) at rpm / 120 Hz through a waveshaper + throttle-driven
  *    low-pass, plus exhaust rasp and intake roar (noise pulsed by the same wave), misfires (`sputter`), idle lope of a race cam
- *  - turbo: whistle + spool hiss; anti-lag bangs or a wastegate flutter on a lift; overrun pops; shift clunks
+ *  - turbo: whistle (pitch = shaft speed, freewheels down after a lift) + spool hiss; a compressor-surge flutter on a
+ *    lift, under anti-lag bangs where fitted; overrun pops; shift clunks
  *    and ignition cuts (sequential box), straight-cut gear whine; rev limiter stutter
  *  - rain (setWeather): a bed of drop ticks, drumming on the roof on board, wet tyre hiss in place of the tarmac roll
  *  - wind, tarmac roll, gravel crunch, tyre slide (loose ground = crackling scrub + rumble, tarmac = squeal),
@@ -229,6 +236,8 @@ export class CarAudio {
   private intakeFilter?: BiquadFilterNode;
   private whistle?: OscillatorNode;
   private whistleGain?: GainNode;
+  private whistleBand?: BiquadFilterNode;
+  private whistleBandGain?: GainNode;
   private spoolGain?: GainNode;
   private spoolFilter?: BiquadFilterNode;
   private whine?: OscillatorNode;
@@ -263,6 +272,16 @@ export class CarAudio {
   private slapBackL?: GainNode;
   private slapBackR?: GainNode;
   private noise?: AudioBuffer;
+  /** Pink noise (wind, tyre roll, gravel bed): softer than white, so it reads as air and rubber, not hiss. */
+  private pink?: AudioBuffer;
+  /** Cabin body: floor boom, panel box, closed-door high cut (setListener). */
+  private cabinBoom?: BiquadFilterNode;
+  private cabinBox?: BiquadFilterNode;
+  private cabinHigh?: BiquadFilterNode;
+  /** Open-air / forest reflections send (faded out inside tunnels). */
+  private openSend?: GainNode;
+  private cabinNow = -1;
+  private gust = 0.5;
   /** `?mute=1` starts muted (bots / tests); M still toggles. */
   muted = isMutedByUrl();
   volume = 0.5;
@@ -274,6 +293,8 @@ export class CarAudio {
   // Per-frame state.
   private lastT = 0;
   private boost = 0;
+  /** Turbo shaft speed 0..1 (follows boost up, freewheels down slowly). */
+  private shaft = 0;
   private lope = 0;
   private gear = 0;
   /** Seconds left of the ignition cut of a shift. */
@@ -347,6 +368,13 @@ export class CarAudio {
   setListener(mode: CameraMode): void {
     if (this.tape) return this.tape.listener(mode);
     this.listener = LISTENER[mode];
+    const c = this.listener.cabin;
+    if (!this.ctx || !this.cabinBoom || c === this.cabinNow) return;
+    this.cabinNow = c;
+    const t = this.ctx.currentTime;
+    this.cabinBoom.gain.setTargetAtTime(c * 5, t, 0.1);
+    this.cabinBox!.gain.setTargetAtTime(c * 3, t, 0.1);
+    this.cabinHigh!.gain.setTargetAtTime(c * -9, t, 0.1);
   }
 
   /** Run the context only while playing and visible. */
@@ -387,7 +415,14 @@ export class CarAudio {
     comp.ratio.value = 4;
     comp.attack.value = 0.004;
     comp.release.value = 0.2;
-    comp.connect(this.master);
+    // Brick-wall limiter after it: nothing stacked (bang + impact + tunnel) can clip the output.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -2;
+    limiter.knee.value = 4;
+    limiter.ratio.value = 10;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.15;
+    comp.connect(limiter).connect(this.master);
     this.mix = ctx.createGain();
     const mix = this.mix;
 
@@ -398,7 +433,38 @@ export class CarAudio {
     this.tunnelEq.frequency.value = 150;
     this.tunnelEq.Q.value = 0.8;
     this.tunnelEq.gain.value = 0;
-    mix.connect(this.tunnelEq).connect(comp);
+    // Cabin vs outside (setListener): floor boom + panel box and a high cut when the listener sits inside.
+    const peak = (f: number, q: number, type: BiquadFilterType = 'peaking') => {
+      const n = ctx.createBiquadFilter();
+      n.type = type;
+      n.frequency.value = f;
+      n.Q.value = q;
+      n.gain.value = 0;
+      return n;
+    };
+    this.cabinBoom = peak(90, 1.2);
+    this.cabinBox = peak(230, 0.9);
+    this.cabinHigh = peak(2600, 0.7, 'highshelf');
+    mix
+      .connect(this.cabinBoom)
+      .connect(this.cabinBox)
+      .connect(this.cabinHigh)
+      .connect(this.tunnelEq)
+      .connect(comp);
+    // Open air: a short dark scatter of trunks and ground (about 0.7 s), a light send, off inside tunnels.
+    this.openSend = ctx.createGain();
+    this.openSend.gain.value = 0.06;
+    const air = ctx.createConvolver();
+    air.buffer = openAirImpulse(ctx);
+    // High-passed: the engine's body (a periodic wave) must not get a comb filter from the reflections.
+    const airHp = ctx.createBiquadFilter();
+    airHp.type = 'highpass';
+    airHp.frequency.value = 400;
+    this.tunnelEq
+      .connect(airHp)
+      .connect(this.openSend)
+      .connect(air)
+      .connect(comp);
     this.tunnelSend = ctx.createGain();
     this.tunnelSend.gain.value = 0;
     this.tunnelEq.connect(this.tunnelSend);
@@ -459,9 +525,28 @@ export class CarAudio {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const loop = () => {
+    this.pink = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const pk = this.pink.getChannelData(0);
+    {
+      let b0 = 0;
+      let b1 = 0;
+      let b2 = 0;
+      let sum = 0;
+      for (let i = 0; i < pk.length; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + w * 0.099046;
+        b1 = 0.963 * b1 + w * 0.2965164;
+        b2 = 0.57 * b2 + w * 1.0526913;
+        pk[i] = b0 + b1 + b2 + w * 0.1848;
+        sum += pk[i] * pk[i];
+      }
+      // Scaled to the white noise's RMS, so the gains below mean the same for both.
+      const k = 0.577 / Math.sqrt(sum / pk.length);
+      for (let i = 0; i < pk.length; i++) pk[i] *= k;
+    }
+    const loop = (buf?: AudioBuffer) => {
       const s = ctx.createBufferSource();
-      s.buffer = this.noise!;
+      s.buffer = buf ?? this.noise!;
       s.loop = true;
       s.start(0, Math.random() * 2);
       return s;
@@ -494,12 +579,16 @@ export class CarAudio {
     pulsed.connect(this.intakeFilter).connect(this.intakeGain);
 
     if (snd.turbo) {
+      // Whistle: a narrow band of noise (airy, never a clean beep) with a faint tone at its centre.
       this.whistle = ctx.createOscillator();
       this.whistle.frequency.value = 2000;
       this.whistleGain = silent();
       this.whistle.connect(this.whistleGain);
       this.whistle.start();
-      this.spoolFilter = filter('bandpass', 3000, 3);
+      this.whistleBand = filter('bandpass', 2000, 18);
+      this.whistleBandGain = silent();
+      loop().connect(this.whistleBand).connect(this.whistleBandGain);
+      this.spoolFilter = filter('bandpass', 3000, 1.5);
       this.spoolGain = silent();
       loop().connect(this.spoolFilter).connect(this.spoolGain);
     }
@@ -515,13 +604,23 @@ export class CarAudio {
     // Wind over the body, tyre roll on hard ground, gravel crunch on loose.
     this.windFilter = filter('bandpass', 700, 0.6);
     this.windGain = silent();
-    loop().connect(this.windFilter).connect(this.windGain);
-    this.rollFilter = filter('lowpass', 400, 0.7);
+    loop(this.pink).connect(this.windFilter).connect(this.windGain);
+    // Tyre / road noise peaks around 1 kHz (tread air pumping and block impacts), above the engine's body.
+    this.rollFilter = filter('bandpass', 900, 0.8);
     this.rollGain = silent();
-    loop().connect(this.rollFilter).connect(this.rollGain);
+    loop(this.pink).connect(this.rollFilter).connect(this.rollGain);
+    // Gravel bed: pink noise broken into stone-sized grains (sparser and softer than the slide scrub below).
+    const bed = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const bd = bed.getChannelData(0);
+    let be = 0;
+    for (let i = 0; i < bd.length; i++) {
+      if (Math.random() < 1 / 420) be = 0.4 + Math.random() * 0.6;
+      be *= 0.994;
+      bd[i] = pk[i] * (0.25 + 1.6 * be);
+    }
     this.gravelFilter = filter('bandpass', 900, 0.7);
     this.gravelGain = silent();
-    loop().connect(this.gravelFilter).connect(this.gravelGain);
+    loop(bed).connect(this.gravelFilter).connect(this.gravelGain);
 
     // Slide on loose ground: grainy scrub (noise broken into random pops, so it crackles
     // like stones being ploughed instead of hissing) plus a low rumble of the tyre pushing a wedge.
@@ -640,6 +739,7 @@ export class CarAudio {
     const f = tunnel?.enclosure ?? 0;
     this.tunnelSend.gain.setTargetAtTime(f * 0.5, t, 0.12);
     this.tunnelEq!.gain.setTargetAtTime(f * 6, t, 0.15);
+    this.openSend!.gain.setTargetAtTime(0.06 * (1 - f), t, 0.2);
     // Crossing a headwall: the pressure whump of the opening going past.
     const inside = f > 0;
     if (inside !== this.enclosed && speed > 6)
@@ -675,15 +775,16 @@ export class CarAudio {
     const { rpm, throttle, pedal, speed } = s;
     const rpmN = clamp01(rpm / this.redline);
 
-    // Pedal lift (pops, anti-lag, wastegate) and gear changes (ignition cut + clunk).
+    // Pedal lift (pops, anti-lag, compressor surge) and gear changes (ignition cut + clunk).
     if (pedal > 0.5) {
       this.pedalUp = true;
       this.offTime = Infinity;
     } else if (pedal < 0.15 && this.pedalUp) {
       this.pedalUp = false;
       this.offTime = 0;
-      if (snd.turbo && !snd.turbo.antiLag && this.boost > 0.45)
-        this.flutter(this.boost);
+      // Anti-lag cracks the throttle back open right after: a shorter, weaker surge under its bangs.
+      if (snd.turbo && this.boost > 0.45)
+        this.flutter(this.boost * (snd.turbo.antiLag ? 0.75 : 1));
     }
     if (this.offTime !== Infinity) this.offTime += dt;
     if (s.gear !== this.gear) {
@@ -796,28 +897,31 @@ export class CarAudio {
     );
     this.intakeFilter!.frequency.setTargetAtTime(200 + rpm * 0.07, t, 0.05);
 
-    // Turbo spools with load above ~40% rpm, anti-lag holds it up off the throttle.
+    // Turbo spools with load above ~40% rpm, anti-lag holds it up off the throttle. Boost drops fast on a lift, the
+    // shaft freewheels down over a second or so: its whistle (pitch = shaft speed, not engine rpm) falls after the
+    // lift instead of stopping. Louder with air flowing through the compressor.
     if (snd.turbo) {
       const target = als ? 0.7 : throttle * clamp01((rpmN - 0.3) / 0.3);
       const tc = target > this.boost ? 0.45 : 0.3;
       this.boost += (target - this.boost) * Math.min(1, dt / tc);
       const b = this.boost;
-      this.whistle!.frequency.setTargetAtTime(
-        2200 + b * 3800 + rpm * 0.12,
-        t,
-        0.05,
-      );
-      this.whistleGain!.gain.setTargetAtTime(
-        b * b * 0.02 * lis.intake * lis.all,
-        t,
-        0.05,
-      );
+      const stc = b > this.shaft ? 0.45 : 1.4;
+      this.shaft += (b - this.shaft) * Math.min(1, dt / stc);
+      const sh = this.shaft;
+      const flow = als ? 0.7 : throttle;
+      const pitch = 1800 + sh * 4200;
+      this.whistle!.frequency.setTargetAtTime(pitch, t, 0.05);
+      this.whistleBand!.frequency.setTargetAtTime(pitch, t, 0.05);
+      const whistle = sh * sh * (0.35 + 0.65 * flow) * lis.intake * lis.all;
+      this.whistleGain!.gain.setTargetAtTime(whistle * 0.004, t, 0.05);
+      // A Q 18 band keeps ~1% of the noise power: x 0.25 lands it a little under the old pure tone.
+      this.whistleBandGain!.gain.setTargetAtTime(whistle * 0.25, t, 0.05);
       this.spoolGain!.gain.setTargetAtTime(
-        b * 0.035 * lis.intake * lis.all,
+        b * flow * 0.03 * lis.intake * lis.all,
         t,
         0.05,
       );
-      this.spoolFilter!.frequency.setTargetAtTime(2500 + b * 2500, t, 0.05);
+      this.spoolFilter!.frequency.setTargetAtTime(2000 + b * 2000, t, 0.05);
     }
     // Straight-cut gears: crown wheel mesh (~41 teeth) at the wheel speed, loud on drive and on overrun.
     if (this.whine) {
@@ -838,23 +942,34 @@ export class CarAudio {
       );
     }
 
+    // Gusts: a slow mean-reverting random walk modulates the wind level and its tone.
+    this.gust = clamp01(
+      this.gust + (0.5 - this.gust) * dt * 0.4 + (Math.random() - 0.5) * dt * 3,
+    );
     this.windGain!.gain.setTargetAtTime(
-      Math.min(0.16, (speed / 45) ** 2 * 0.08) * lis.wind * lis.all,
+      Math.min(0.16, (speed / 45) ** 2 * 0.08) *
+        (0.7 + 0.6 * this.gust) *
+        lis.wind *
+        lis.all,
       t,
       0.1,
     );
-    this.windFilter!.frequency.setTargetAtTime(400 + speed * 14, t, 0.1);
+    this.windFilter!.frequency.setTargetAtTime(
+      (400 + speed * 14) * (0.85 + 0.3 * this.gust),
+      t,
+      0.1,
+    );
     this.rollGain!.gain.setTargetAtTime(
-      Math.min(0.09, speed * 0.0025) *
+      Math.min(0.16, speed * 0.0045) *
         (1 - s.loose) *
         (1 - 0.6 * this.wet) *
         lis.all,
       t,
       0.1,
     );
-    this.rollFilter!.frequency.setTargetAtTime(250 + speed * 7, t, 0.1);
+    this.rollFilter!.frequency.setTargetAtTime(500 + speed * 20, t, 0.1);
     this.gravelGain!.gain.setTargetAtTime(
-      Math.min(0.35, speed * 0.012) * s.loose * lis.all,
+      Math.min(0.5, speed * 0.017) * s.loose * lis.all,
       t,
       0.08,
     );
@@ -905,7 +1020,7 @@ export class CarAudio {
     const over = Math.max(0, slide - 1.5);
     const grip = Math.min(1, over / 6);
     this.scrubGain!.gain.setTargetAtTime(
-      Math.min(0.32, over * 0.05) * p.scrub * Math.min(1, speed / 4),
+      Math.min(0.45, over * 0.07) * p.scrub * Math.min(1, speed / 4),
       t,
       0.06,
     );
@@ -915,9 +1030,9 @@ export class CarAudio {
       0.1,
     );
     this.scrubFilter!.Q.setTargetAtTime(p.q, t, 0.1);
-    this.rumbleGain!.gain.setTargetAtTime(grip * 0.35 * p.rumble, t, 0.1);
+    this.rumbleGain!.gain.setTargetAtTime(grip * 0.45 * p.rumble, t, 0.1);
     this.squealGain!.gain.setTargetAtTime(
-      Math.min(0.1, Math.max(0, slide - 3) * 0.015) *
+      Math.min(0.16, Math.max(0, slide - 3) * 0.024) *
         p.squeal *
         Math.min(1, speed / 6),
       t,
@@ -927,7 +1042,7 @@ export class CarAudio {
     const locked =
       Math.min(1, Math.max(0, s.lock - 0.06) / 0.2) * Math.min(1, speed / 2);
     this.lockSquealGain!.gain.setTargetAtTime(
-      locked * 0.14 * Math.min(1, p.squeal),
+      locked * 0.22 * Math.min(1, p.squeal),
       t,
       0.04,
     );
@@ -937,6 +1052,10 @@ export class CarAudio {
       t,
       0.05,
     );
+    // Stones thrown up by the tyres: ticks off the underbody and arches, more on loose ground and in slides.
+    const stoneRate =
+      Math.min(1, speed / 25) * s.loose * (6 + 14 * Math.min(1, over / 6));
+    if (Math.random() < stoneRate * dt) this.stone(0.4 + 0.6 * Math.random());
     if (s.impact > 3000) this.thump(Math.min(1, s.impact / 20000));
   }
 
@@ -944,6 +1063,8 @@ export class CarAudio {
   private burst(at: number, length: number): AudioBufferSourceNode {
     const s = this.ctx!.createBufferSource();
     s.buffer = this.noise!;
+    // Looped: a late start point plus a long burst would otherwise run off the 2 s buffer and cut out.
+    s.loop = true;
     s.start(at, Math.random() * 1.5);
     s.stop(at + length);
     return s;
@@ -1009,33 +1130,76 @@ export class CarAudio {
     this.burst(t, 0.08).connect(f).connect(g).connect(this.mix!);
   }
 
-  /** Wastegate / compressor flutter on a lift without anti-lag: a fast chatter that dies away. */
+  /**
+   * Compressor surge on a lift ("stu-tu-tu"): the throttle shuts on a spinning compressor, the boosted air bounces
+   * back through it in puffs. A train of short airy puffs, ~24 a second slowing to ~12, each a little weaker; heard
+   * from the intake side.
+   */
   private flutter(boost: number): void {
     const ctx = this.ctx!;
     const t = ctx.currentTime;
+    const lis = this.listener;
     const f = ctx.createBiquadFilter();
     f.type = 'bandpass';
-    f.frequency.value = 1100;
-    f.Q.value = 2;
-    const chatter = ctx.createGain();
-    chatter.gain.value = 0.5;
-    const lfo = ctx.createOscillator();
-    lfo.type = 'square';
-    lfo.frequency.setValueAtTime(26, t);
-    lfo.frequency.linearRampToValueAtTime(14, t + 0.5);
-    const depth = ctx.createGain();
-    depth.gain.value = 0.5;
-    lfo.connect(depth).connect(chatter.gain);
-    lfo.start(t);
-    lfo.stop(t + 0.55);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(boost * 0.18 * this.listener.all, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-    this.burst(t, 0.55)
+    f.frequency.value = 650 + 300 * boost;
+    f.Q.value = 0.9;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    const level = boost * 0.28 * Math.min(1.3, lis.intake) * lis.all;
+    const len = 0.45 + 0.35 * boost;
+    let at = t + 0.02;
+    let rate = 22 + 4 * Math.random();
+    while (at < t + len) {
+      const a = level * Math.exp(-(at - t) / (0.3 * len)) + 1e-4;
+      env.gain.setValueAtTime(1e-4, at);
+      env.gain.linearRampToValueAtTime(a, at + 0.004);
+      env.gain.exponentialRampToValueAtTime(1e-4, at + 0.6 / rate);
+      at += (1 / rate) * (0.92 + 0.16 * Math.random());
+      rate = Math.max(11, rate * 0.94);
+    }
+    this.burst(t, len + 0.1)
       .connect(f)
-      .connect(chatter)
-      .connect(g)
+      .connect(env)
       .connect(this.mix!);
+  }
+
+  /**
+   * One stone hit: a few ms noise tick plus (now and then) a short tink, random pitch and side. Inside the cabin
+   * it is duller but not quieter: the stones hit the floor pan and arches right under the crew.
+   */
+  private stone(level: number): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const lis = this.listener;
+    const inside = lis.all;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = Math.random() * 1.6 - 0.8;
+    pan.connect(this.mix!);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = (1800 + Math.random() * 3200) * (1 - 0.4 * lis.cabin);
+    f.Q.value = 1.5;
+    const g = ctx.createGain();
+    const len = 0.012 + Math.random() * 0.02;
+    g.gain.setValueAtTime(level * 0.09 * inside, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+    this.burst(t, len + 0.01)
+      .connect(f)
+      .connect(g)
+      .connect(pan);
+    if (Math.random() < 0.35) {
+      const o = ctx.createOscillator();
+      o.frequency.value = 2200 + Math.random() * 3800;
+      const og = ctx.createGain();
+      og.gain.setValueAtTime(level * 0.02 * inside, t);
+      og.gain.exponentialRampToValueAtTime(
+        0.0003,
+        t + 0.05 + Math.random() * 0.05,
+      );
+      o.connect(og).connect(pan);
+      o.start(t);
+      o.stop(t + 0.11);
+    }
   }
 
   /** Passing a tunnel headwall: a low air whump. */
@@ -1080,6 +1244,24 @@ function tunnelImpulse(ctx: BaseAudioContext): AudioBuffer {
       // One-pole low-pass on the noise: concrete swallows the highs.
       lp += (Math.random() * 2 - 1 - lp) * 0.35;
       d[i] = lp * Math.exp(-t * 5.3) * 0.6;
+    }
+  }
+  return buf;
+}
+
+/**
+ * Impulse response of open ground with trees: a dark, quickly dying diffuse tail (~0.7 s), a different noise per ear.
+ */
+function openAirImpulse(ctx: AudioContext): AudioBuffer {
+  const len = Math.floor(ctx.sampleRate * 0.7);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / ctx.sampleRate;
+      lp += (Math.random() * 2 - 1 - lp) * 0.18;
+      d[i] = lp * Math.exp(-t * 9) * 0.5;
     }
   }
   return buf;

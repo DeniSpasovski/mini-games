@@ -103,7 +103,7 @@ export const audiRs6: CarDef = {
     turbo: { antiLag: false },
     pops: 0.35,
     gearWhine: 0.1,
-    gearbox: 'sequential',
+    gearbox: 'manual',
     cam: 0.1,
   },
   physics: {

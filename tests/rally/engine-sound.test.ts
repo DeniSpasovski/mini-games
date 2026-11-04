@@ -49,6 +49,10 @@ describe('engine sound', () => {
     expect(offOrder({ ...base, layout: 'v8flat' })).toBeLessThan(
       offOrder({ ...base, layout: 'v8' }),
     );
+    // A flat-six's two banks meeting at one pipe leave a little of the half order, an inline six none.
+    expect(offOrder({ ...base, layout: 'flat6' })).toBeGreaterThan(
+      offOrder({ ...base, layout: 'i6' }) + 0.01,
+    );
   });
 
   test('roughness is seeded (same car, same sound)', () => {

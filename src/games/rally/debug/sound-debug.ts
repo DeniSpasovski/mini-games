@@ -9,7 +9,7 @@ import { SURFACES, type SurfaceId } from '../physics/surfaces';
 
 /**
  * Car viewer "Sound" section: drives a CarAudio for the shown car without driving it (rpm, throttle / pedal, gear,
- * speed, slide + surface, lock-up, impact, listener, tunnel). Silent until "Sound on" (the click is the gesture);
+ * speed, slide + surface, lock-up, impact, listener, tunnel, rain / wet road). Silent until "Sound on" (the click is the gesture);
  * `?mute=1` starts it muted. State is mirrored in the URL (`s*` params).
  */
 const DEFAULTS = {
@@ -22,6 +22,8 @@ const DEFAULTS = {
   slock: false,
   slis: 'chase',
   stun: false,
+  srain: 0,
+  swet: 0,
   svol: 0.5,
 };
 const SURFACE_IDS = Object.keys(SURFACES);
@@ -35,6 +37,8 @@ export class SoundDebug {
   private sweep = 0;
   private impact = 0;
   private sweepT = 0;
+  /** The CarAudio was built with its rain / wet-hiss nodes. */
+  private wetBuilt = false;
   private rpmCtl;
   private info;
 
@@ -129,6 +133,25 @@ export class SoundDebug {
       st.stun = v;
       sync();
     });
+    // CarAudio builds the rain nodes only when it starts wet: going from dry to wet rebuilds it.
+    const weather = () => {
+      if (this.audio && !this.wetBuilt && (st.srain > 0 || st.swet > 0))
+        this.rebuild();
+      sync();
+    };
+    section.slider(
+      'Rain mm/h',
+      st.srain,
+      { min: 0, max: 30, step: 0.5 },
+      (v) => {
+        st.srain = v;
+        weather();
+      },
+    );
+    section.slider('Wet road', st.swet, { min: 0, max: 1, step: 0.01 }, (v) => {
+      st.swet = v;
+      weather();
+    });
     const [rev] = section.buttons([
       ['Hold to rev', () => {}],
       [
@@ -153,17 +176,23 @@ export class SoundDebug {
   setCar(car: CarDef): void {
     this.car = car;
     if (!this.audio) return;
-    this.audio.dispose();
-    this.audio = undefined;
-    this.ensure();
+    this.rebuild();
     const e = car.physics.engine;
     this.st.srpm = Math.min(Math.max(this.st.srpm, e.idleRpm), e.redlineRpm);
     this.rpmCtl.set(this.st.srpm);
   }
 
+  private rebuild(): void {
+    this.audio?.dispose();
+    this.audio = undefined;
+    this.ensure();
+  }
+
   private ensure(): void {
     if (this.audio) return;
-    this.audio = new CarAudio(this.car);
+    const { srain, swet } = this.st;
+    this.wetBuilt = srain > 0 || swet > 0;
+    this.audio = new CarAudio(this.car, { rain: srain, wet: swet });
     this.audio.setVolume(this.st.svol);
     this.audio.setPaused(!this.on);
   }
@@ -202,6 +231,7 @@ export class SoundDebug {
     };
     this.impact = 0;
     a.setListener(st.slis as (typeof CAMERA_MODES)[number]);
+    a.setWeather(st.srain, st.swet);
     a.update(frame);
     a.setEnclosure(
       st.stun ? { enclosure: 1, wallL: 3, wallR: 3, length: 80 } : undefined,
