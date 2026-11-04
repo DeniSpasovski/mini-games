@@ -108,10 +108,10 @@ export const bimmerGt2: CarDef = {
     spill: 0.2,
   },
   cameras: { hood: [1.11, 0.88], bumper: [0.51, 2.3] },
-  // Flat-plane race V8 (S65 / P65 style, ~4 l), open race exhaust, sequential race box.
+  // Flat-plane race V8 (P60 / P65 style, ~4 l), open race exhaust, sequential race box.
   sound: {
     layout: 'v8flat',
-    displacement: 3.8,
+    displacement: 4,
     exhaust: 1,
     intake: 0.8,
     pops: 0.85,

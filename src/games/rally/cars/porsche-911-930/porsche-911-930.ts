@@ -105,15 +105,15 @@ export const porsche911930: CarDef = {
     spill: 0.26,
   },
   cameras: { hood: [1.05, 0.96], bumper: [0.51, 2.33] },
-  // 3.0 l turbo flat-six (an inline six fires the same even pattern), road silencer, manual box.
+  // 3.0 l turbo flat-six, road silencer, manual box.
   sound: {
-    layout: 'i6',
+    layout: 'flat6',
     displacement: 3,
     exhaust: 0.35,
     intake: 0.3,
     turbo: { antiLag: false },
     pops: 0.15,
-    gearWhine: 0.5,
+    gearWhine: 0.2,
     gearbox: 'manual',
     cam: 0.1,
   },
