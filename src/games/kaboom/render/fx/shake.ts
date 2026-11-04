@@ -1,9 +1,9 @@
 import type { Vector3 } from 'three';
 
 /** Largest camera offset (metres) at full trauma. */
-const MAX_OFFSET = 0.2;
-/** Trauma lost per second. */
-const DECAY = 1.4;
+const MAX_OFFSET = 0.24;
+/** Trauma lost per second: a blast's kick is gone in about a quarter of a second. */
+const DECAY = 2.4;
 
 const wobble = (x: number): number =>
   Math.sin(x) * 0.6 + Math.sin(x * 2.17 + 1.3) * 0.4;
@@ -15,9 +15,14 @@ const wobble = (x: number): number =>
  */
 export class Shake {
   trauma = 0;
+  /** Reduced motion: no shake at all (read once; the OS setting rarely changes mid-match). */
+  private readonly still =
+    typeof matchMedia === 'function' &&
+    matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** Add `amount`, but never push the total above `cap`. */
   add(amount: number, cap = 0.6): void {
+    if (this.still) return;
     this.trauma = Math.max(this.trauma, Math.min(cap, this.trauma + amount));
   }
 

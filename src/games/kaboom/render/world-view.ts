@@ -314,6 +314,8 @@ export class WorldView {
         this.rig.followTo(this.pos.x, this.pos.z, dt, this.snapCamera);
         this.snapCamera = false;
       }
+      this.fx.focusX = this.rig.target.x;
+      this.fx.focusZ = this.rig.target.z;
       this.rig.update();
       this.rig.camera.position.add(
         this.fx.shake.offset(shakeOffset, this.fx.time.value),

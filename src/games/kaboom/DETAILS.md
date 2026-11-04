@@ -4,7 +4,7 @@
 > (`TASKS.md`, local).
 
 An arena game in a tilted 3D view: you and up to 7 bots walk a grid, place TNT, blow up crates and each other. The last
-one standing wins the round. three.js, procedural art (no model or sound files; one small HDRI and one detail tile per level from Poly Haven).
+one standing wins the round. three.js, procedural art (no model files, sounds synthesised offline; one small HDRI and one detail tile per level from Poly Haven).
 
 ## Pillars
 
@@ -244,7 +244,20 @@ the background. While the human is out and the round is still on, the sim runs a
   pause, TNT stock and blast level as dynamite icons, centre banners; it only touches the DOM when something changes.
 - **Input** (`game/input.ts`, maths in `input-map.ts`): WASD / arrows + Space / Enter / E, a gamepad (left stick / d-pad +
   A), and on touch a floating stick anywhere + a big TNT button on the right. Placing is edge-triggered (one press = one TNT).
-- **Audio** (`game/audio.ts`): procedural WebAudio, silent with `?mute=1`; at most 4 blast voices, blasts within 50 ms merge.
+- **Audio** (`game/audio.ts`): designed samples with a small synth fallback; silent with `?mute=1` (no context, no downloads).
+  - **Direction: toy-box slapstick in one key, the crowd as the room** (pillars and per-event palette: [SOUND-DIRECTION.md](SOUND-DIRECTION.md)).
+    Every sound has a cartoon gesture, pitched sounds sit in C major pentatonic, and the bowl's fans murmur and react.
+  - Sounds: `assets/audio/*.ogg` (about 460 KB, mono Vorbis), synthesised by `scripts/kaboom/bake-sfx.py` (no source files, seeded).
+    Fetched and decoded after the first gesture (`Sfx.unlock`); a sound whose file is not decoded (yet) plays its synth instead.
+  - Blasts: at most 4 voices, blasts within 50 ms merge (`MAX_BLAST_VOICES`, `BLAST_MERGE_S`). Louder and lower with arm length and
+    nearness to the player (`setListener`); a chain link adds a wood pop one scale step up (`CHAIN_SCALE`, `CHAIN_POP_S` apart), so a
+    chain is a rising run. A limiter on the master keeps merged blasts loud without clipping; a short convolver tail per level (`BLAST_WET`).
+  - Crowd: `crowd_bed` loops under every level, swelling with `excitement` (blasts, KOs; cools in a few seconds); reactions, each
+    throttled (`CROWD_GAP`): "ooh" on a big or merged blast, cheer on a KO and a win, groan on a loss, "hey!" on GO.
+  - Variants (`boom` x3, `crate` x3, `thud` x2) are random with +-6 % pitch; tuned sounds (count, go, pickup, win, lose, pops) keep exact pitch.
+  - Beds: a filtered-noise bed per level (`BED`: quarry wind, valley leaves, sea swell) plus synth birds / gulls; everything fades out
+    when `ambient` stops being called (pause). The sudden-death siren is still synth.
+  - Camera shake (`render/fx/shake.ts`): blast size x nearness to the camera target, about 0.25 s, capped, none under `prefers-reduced-motion`.
 - **Settings / stats** (`game/settings.ts`, `storage.ts`): last setup, volume, quality and win counts in localStorage
   (`kaboom.settings`, `kaboom.stats`), every access in try / catch with an in-memory fallback.
 - **Analytics**: `level_start` / `level_end` (see the root `DETAILS.md`); none for autopilot (`bot=1`) or fixed-seed (`seed=`) runs.
@@ -284,7 +297,7 @@ What usually kills FPS in these games, and our rule for each:
 | Hitch at a round change               | A new round builds a new `Arena`, but its geometry (`themes/cache.ts`) and the sun (with its 2048 shadow map) are shared module-level, so it costs well under a millisecond.                                                                                   |
 | Draw calls                            | Arena ~12 (incl. the contact patches), crowd 2 (sprites + flags), crew bodies (one each) + 3 shared (hats / vests / boots) + the team rings + the you-arrow, TNT 4, power-ups 2 (+ plinths and glows while any lie out), blob shadows 1, FX 10 (budget below). |
 | Garbage collection                    | Sim state in preallocated typed arrays; events are pooled objects in a reused array; render code allocates nothing per frame.                                                                                                                                  |
-| Audio                                 | Max 4 blast voices; blasts within 50 ms merge; procedural WebAudio.                                                                                                                                                                                            |
+| Audio                                 | Max 4 blast voices; blasts within 50 ms merge; about 460 KB of samples, loaded after the first gesture.                                                                                                                                                        |
 
 **Budgets**: draw calls <= 60, frame <= 4 ms on desktop / <= 12 ms on a mid phone in the stress scenes, sim tick worst case
 < 0.5 ms. Checked by the bench page (`__kaboomBench.run(scene, frames)`: avg / p95 / worst, sim time, draw calls, slowest

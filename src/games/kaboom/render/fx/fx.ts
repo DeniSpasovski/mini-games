@@ -71,6 +71,9 @@ export class Fx {
   readonly flames: FlameField;
   readonly words: WordBurst;
   readonly shake = new Shake();
+  /** World position the camera looks at (set each frame): blasts far from it shake less. */
+  focusX = 0;
+  focusZ = 0;
   /** Sea Deck: a sudden-death cell is a tile sinking into the sea (a splash) instead of a wall landing (dust). */
   sea = false;
   /** Is cell `(x, y)` a hard block? A blast arm that stops against one throws stone chips off it. */
@@ -342,7 +345,10 @@ export class Fx {
             11,
           );
         }
-        this.shake.add(0.1);
+        // a small kick: bigger blasts and ones near the camera shake more (merged blasts add, capped by `add`)
+        const near =
+          1 / (1 + (Math.hypot(cx - this.focusX, cz - this.focusZ) / 7) ** 2);
+        this.shake.add((0.07 + 0.015 * Math.min(reach, 6)) * near, 0.45);
         this.words.maybeSpawn(
           t,
           cx,

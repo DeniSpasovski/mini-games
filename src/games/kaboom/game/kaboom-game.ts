@@ -528,6 +528,7 @@ export class KaboomGame {
     this.ticks++;
     if (events.length === 0) return;
     view.onEvents(events);
+    this.sfx.setListener(sim.players[0].x, sim.players[0].y);
     this.sfx.onEvents(events);
     for (const e of events) this.onEvent(sim, e);
   }
