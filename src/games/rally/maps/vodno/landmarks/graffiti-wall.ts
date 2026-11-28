@@ -2,12 +2,14 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
+  Color,
   Mesh,
   MeshStandardMaterial,
   SRGBColorSpace,
 } from 'three';
 import type { StaticCollider } from '../../../physics/types';
 import wordmarkUrl from '../../../wordmark.svg';
+import { weatheredConcrete } from '../../../world/culvert-mesh';
 import type { Local, V3 } from './common';
 import { turnedBoxCollider } from './common';
 import {
@@ -108,7 +110,122 @@ export function graffitiWallColliders(
 /** The wall's own frame: its first point, unturned (the wall is drawn from world points). */
 export const WALL_SITE: Site = { x: WALL_LINE[0], z: WALL_LINE[1], yaw: 0 };
 
-/** The concrete: face, top and back between the line's points, the ends closed, a panel joint every 4 m. */
+/** Concrete texture repeat (m): the culverts' and bridges' cast-concrete scan. */
+const CONC_TS = 4;
+
+/**
+ * The concrete: face, top and back between the line's points and the ends closed, in the culverts' weathered concrete
+ * (blotchy wear, rain streaks down the face, soil splashed up its foot, moss on top), one world-space mesh.
+ */
+export function wallMesh(ground: (x: number, z: number) => number): Mesh {
+  const p = pts();
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const hgt: number[] = [];
+  const nrm: number[] = [];
+  const col: number[] = [];
+  const c = new Color(CONCRETE);
+  /** A quad (a, b, c, d counter-clockwise seen from its front), its uv from `map`. */
+  const quad = (
+    q: V3[],
+    n: [number, number, number],
+    map: (v: V3) => [number, number],
+  ): void => {
+    // Wound to face `n` (the material is double-sided, so a back-facing triangle would flip its normal).
+    const e1 = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]];
+    const e2 = [q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]];
+    const facing =
+      (e1[1] * e2[2] - e1[2] * e2[1]) * n[0] +
+      (e1[2] * e2[0] - e1[0] * e2[2]) * n[1] +
+      (e1[0] * e2[1] - e1[1] * e2[0]) * n[2];
+    for (const k of facing >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+      const v = q[k];
+      pos.push(...v);
+      const [u, w] = map(v);
+      uv.push(u / CONC_TS, w / CONC_TS);
+      hgt.push(v[1] - ground(v[0], v[2]));
+      nrm.push(...n);
+      col.push(c.r, c.g, c.b);
+    }
+  };
+  const back = (i: number): [number, number] => {
+    const [nx, nz] = awayAt(p, i);
+    return [p[i][0] + nx * THICK, p[i][1] + nz * THICK];
+  };
+  const foot = (x: number, z: number): number => ground(x, z) - FOOT;
+  /** The wall's top over line point i (level across the wall). */
+  const top = (i: number): number => ground(p[i][0], p[i][1]) + HEIGHT;
+  let s = 0;
+  for (let i = 0; i + 1 < p.length; i++) {
+    const [a, b] = [p[i], p[i + 1]];
+    const [ba, bb] = [back(i), back(i + 1)];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const [nx, nz] = awayAt(p, i);
+    const along = (v: V3, o: [number, number]): [number, number] => [
+      s + Math.hypot(v[0] - o[0], v[2] - o[1]),
+      v[1],
+    ];
+    // Face (to the road), top, back.
+    quad(
+      [
+        [b[0], foot(b[0], b[1]), b[1]],
+        [a[0], foot(a[0], a[1]), a[1]],
+        [a[0], top(i), a[1]],
+        [b[0], top(i + 1), b[1]],
+      ],
+      [-nx, 0, -nz],
+      (v) => along(v, a),
+    );
+    quad(
+      [
+        [a[0], top(i), a[1]],
+        [ba[0], top(i), ba[1]],
+        [bb[0], top(i + 1), bb[1]],
+        [b[0], top(i + 1), b[1]],
+      ],
+      [0, 1, 0],
+      (v) => [v[0], v[2]],
+    );
+    quad(
+      [
+        [ba[0], foot(ba[0], ba[1]), ba[1]],
+        [bb[0], foot(bb[0], bb[1]), bb[1]],
+        [bb[0], top(i + 1), bb[1]],
+        [ba[0], top(i), ba[1]],
+      ],
+      [nx, 0, nz],
+      (v) => along(v, ba),
+    );
+    s += len;
+  }
+  for (const i of [0, p.length - 1]) {
+    const bk = back(i);
+    const [nx, nz] = awayAt(p, i);
+    const side = i === 0 ? -1 : 1;
+    const ends: V3[] = [
+      [p[i][0], foot(p[i][0], p[i][1]), p[i][1]],
+      [bk[0], foot(bk[0], bk[1]), bk[1]],
+      [bk[0], top(i), bk[1]],
+      [p[i][0], top(i), p[i][1]],
+    ];
+    quad(ends, [side * nz, 0, -side * nx], (v) => [v[0] + v[2], v[1]]);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nrm), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.setAttribute('cwH', new BufferAttribute(new Float32Array(hgt), 1));
+  g.computeBoundingSphere();
+  const m = new Mesh(g, weatheredConcrete());
+  m.name = 'vodno graffiti wall';
+  m.castShadow = true;
+  m.receiveShadow = true;
+  m.matrixAutoUpdate = false;
+  return m;
+}
+
+/** A dark joint between the cast panels down the face, every other line point (4 m). */
 export function buildGraffitiWall(
   l: Local,
   ground: (x: number, z: number) => number,
@@ -119,92 +236,24 @@ export function buildGraffitiWall(
     ground(x, z) - l.baseY + dy,
     z - l.site.z,
   ];
-  const back = (i: number): [number, number] => {
-    const [nx, nz] = awayAt(p, i);
-    return [p[i][0] + nx * THICK, p[i][1] + nz * THICK];
-  };
-  let s = 0;
-  for (let i = 0; i + 1 < p.length; i++) {
+  for (let i = 2; i + 1 < p.length; i += 2) {
     const [a, b] = [p[i], p[i + 1]];
-    const [ba, bb] = [back(i), back(i + 1)];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const [nx, nz] = awayAt(p, i);
-    const uv = (q: V3): [number, number] => [
-      s + Math.hypot(q[0] + l.site.x - a[0], q[2] + l.site.z - a[1]),
-      q[1],
-    ];
-    // Face (to the road), top, back.
+    const o = 0.012;
+    const [x0, z0] = [a[0] - nx * o, a[1] - nz * o];
+    const t = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     l.fan(
-      'wall',
+      'paint',
       [
-        at(a[0], a[1], -FOOT),
-        at(b[0], b[1], -FOOT),
-        at(b[0], b[1], HEIGHT),
-        at(a[0], a[1], HEIGHT),
+        at(x0 - t[0] * 0.02, z0 - t[1] * 0.02, -FOOT),
+        at(x0 + t[0] * 0.02, z0 + t[1] * 0.02, -FOOT),
+        at(x0 + t[0] * 0.02, z0 + t[1] * 0.02, HEIGHT),
+        at(x0 - t[0] * 0.02, z0 - t[1] * 0.02, HEIGHT),
       ],
-      CONCRETE,
+      '#6f6c66',
       [-nx, 0, -nz],
-      uv,
-    );
-    l.fan(
-      'wall',
-      [
-        at(a[0], a[1], HEIGHT),
-        at(b[0], b[1], HEIGHT),
-        [bb[0] - l.site.x, at(b[0], b[1], HEIGHT)[1], bb[1] - l.site.z],
-        [ba[0] - l.site.x, at(a[0], a[1], HEIGHT)[1], ba[1] - l.site.z],
-      ],
-      CONCRETE,
-      [0, 1, 0],
-      (q) => [q[0], q[2]],
-    );
-    l.fan(
-      'wall',
-      [
-        [ba[0] - l.site.x, at(a[0], a[1], -FOOT)[1], ba[1] - l.site.z],
-        [bb[0] - l.site.x, at(b[0], b[1], -FOOT)[1], bb[1] - l.site.z],
-        [bb[0] - l.site.x, at(b[0], b[1], HEIGHT)[1], bb[1] - l.site.z],
-        [ba[0] - l.site.x, at(a[0], a[1], HEIGHT)[1], ba[1] - l.site.z],
-      ],
-      CONCRETE,
-      [nx, 0, nz],
-      uv,
-    );
-    // Joints between the cast panels: a dark line down the face every other point (4 m).
-    if (i % 2 === 0 && i > 0) {
-      const o = 0.012;
-      const [x0, z0] = [a[0] - nx * o, a[1] - nz * o];
-      const t = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-      l.fan(
-        'paint',
-        [
-          at(x0 - t[0] * 0.02, z0 - t[1] * 0.02, -FOOT),
-          at(x0 + t[0] * 0.02, z0 + t[1] * 0.02, -FOOT),
-          at(x0 + t[0] * 0.02, z0 + t[1] * 0.02, HEIGHT),
-          at(x0 - t[0] * 0.02, z0 - t[1] * 0.02, HEIGHT),
-        ],
-        '#6f6c66',
-        [-nx, 0, -nz],
-        (q) => [q[0], q[1]],
-      );
-    }
-    s += len;
-  }
-  for (const i of [0, p.length - 1]) {
-    const bk = back(i);
-    const [nx, nz] = awayAt(p, i);
-    const tside = i === 0 ? -1 : 1;
-    l.fan(
-      'wall',
-      [
-        at(p[i][0], p[i][1], -FOOT),
-        [bk[0] - l.site.x, at(p[i][0], p[i][1], -FOOT)[1], bk[1] - l.site.z],
-        [bk[0] - l.site.x, at(p[i][0], p[i][1], HEIGHT)[1], bk[1] - l.site.z],
-        at(p[i][0], p[i][1], HEIGHT),
-      ],
-      CONCRETE,
-      [tside * nz, 0, -tside * nx],
-      (q) => [q[0] + q[2], q[1]],
+      (q) => [q[0], q[1]],
     );
   }
 }

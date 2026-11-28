@@ -936,8 +936,8 @@ export function drawGraffiti(
       seed: 11,
     });
   }
-  haze(ctx, 120, R, 780, R, '#ffd84d', 31);
-  // Row 1, left: СКОПЈЕ in fat bubble letters, overlapping, pink to orange, white line, ink outer.
+  haze(ctx, 120, R, 780, R, '#1fa39c', 31);
+  // Row 1, left: СКОПЈЕ in fat bubble letters on a teal haze, overlapping, pink to orange, white line, ink outer.
   piece(
     ctx,
     letters(1024, R, 'СКОПЈЕ', `900 200px ${HEAVY}`, {
@@ -1193,7 +1193,8 @@ export function drawGraffiti(
     ctx.drawImage(c, 1024, R);
   }
   haze(ctx, 200, 2 * R, 1600, R, '#d9302a', 33);
-  // Row 2: Скопје е мој град! in bold slanted letters: white with an ink outline and an amber shadow, a few runs.
+  // Row 2: Скопје е мој град! in bold slanted letters on the red haze: yellow with an ink outline and a dark red
+  // shadow, a few runs.
   piece(
     ctx,
     letters(2048, R, 'Скопје е мој град!', `800 165px ${BOLD}`, {
@@ -1205,10 +1206,10 @@ export function drawGraffiti(
     0,
     2 * R,
     {
-      block: [1, 1, 7, AMBER],
+      block: [1, 1, 7, '#7a1712'],
       line: [4, INK],
-      fill: [CREAM, '#ffffff', '#e8e2d4'],
-      drips: [CREAM, 10],
+      fill: ['#fff07a', '#ffd21f', '#f5b400'],
+      drips: ['#ffd21f', 10],
       wear: 1400,
       seed: 8,
     },

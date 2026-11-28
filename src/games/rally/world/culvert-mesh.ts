@@ -239,9 +239,11 @@ let weathered: MeshStandardMaterial | undefined;
 
 /**
  * The bridges' concrete, aged for a culvert: blotchy wear, a soil stain up to the water line, streaks, and moss on the
- * apron, the wall tops and creeping up from the foot (world-space noise; one shared material).
+ * apron, the wall tops and creeping up from the foot (world-space noise; one shared material). Also the old retaining
+ * walls by the road (the Vodno graffiti wall). Geometry needs vertex colours, uv in 4 m units and `cwH`, each vertex's
+ * height over the foot (m).
  */
-function weatheredConcrete(): MeshStandardMaterial {
+export function weatheredConcrete(): MeshStandardMaterial {
   if (weathered) return weathered;
   const m = bridgeMaterials().concrete.clone();
   m.onBeforeCompile = (sh) => {

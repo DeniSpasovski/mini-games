@@ -123,6 +123,7 @@ import { buildShell, buildYard, SHELLS, YARD, YARD_RECT } from './start-shells';
 import {
   buildGraffitiWall,
   graffitiMesh,
+  wallMesh,
   graffitiWallColliders,
   WALL_SITE as GRAFFITI_SITE,
   wallStretches,
@@ -1039,7 +1040,7 @@ export const graffitiWallLandmark = landmark({
     rect: [-0.5, len + 0.5, -0.3, 1.0] as [number, number, number, number],
   })),
   colliders: (g) => graffitiWallColliders((x, z) => g.height(x, z)),
-  meshes: (ground) => [graffitiMesh(ground)],
+  meshes: (ground) => [wallMesh(ground), graffitiMesh(ground)],
   build: (at, ground) =>
     buildGraffitiWall(at(GRAFFITI_SITE, 'graffiti-wall'), ground),
 });
