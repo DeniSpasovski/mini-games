@@ -15,6 +15,7 @@ export const jackie2Info: MapInfo = {
   geo: { lat: data.meta.origin[0], lon: data.meta.origin[1] },
   credits: [
     'Roads, bridges, land use, buildings: (c) OpenStreetMap contributors (ODbL); Kew Gardens buildings OpenStreetMap lacks: NYC Building Footprints (NYC Open Data)',
+    'Walls and roofs of the buildings seen from the parkway: NYC 3-D Building Model (NYC Open Data)',
     'Elevation: USGS 3D Elevation Program (3DEP) bare-earth DEM and NYC lidar point cloud, public domain; horizon: AWS Terrain Tiles (Terrarium)',
     'Land cover: ESA WorldCover 10 m 2021 v200 (CC BY 4.0)',
     'Roadside look: YouTube drive videos of the parkway - reference only, nothing copied',
@@ -55,6 +56,11 @@ export const jackie2Info: MapInfo = {
       label: 'NYC Building Footprints (NYC Open Data)',
       url: 'https://data.cityofnewyork.us/d/5zhs-2jue',
       note: 'Kew Gardens buildings missing from OpenStreetMap (outline, roof height) - NYC Office of Technology and Innovation',
+    },
+    {
+      label: 'NYC 3-D Building Model (NYC Open Data)',
+      url: 'https://data.cityofnewyork.us/d/tnru-abg2',
+      note: 'walls and roofs of the buildings seen from the parkway (Kew Gardens, Cypress Hills, Woodhaven) - NYC Office of Technology and Innovation',
     },
     {
       label: 'NYC DOT Bike Routes (NYC Open Data)',
