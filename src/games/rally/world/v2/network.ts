@@ -1612,19 +1612,13 @@ export class Network {
     const c = this.lines.cell;
     const r = Math.ceil(reach / c);
     const pr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
-    // A segment within reach has its nearest point in a cell within reach: cells farther out are skipped, and a
-    // segment farther than reach is dropped on its squared distance before the full projection (slack for rounding).
+    // A segment farther than reach is dropped on its squared distance before the full projection (slack for rounding).
+    // Every cell is visited in the same order: the ways enter `out` in that order, and callers break ties by it.
     // (a segment listed in two cells is tested twice: the same projection, it never replaces itself)
-    const cx = Math.floor(x / c);
-    const cz = Math.floor(z / c);
     const far = reach + 1e-3;
     const far2 = far * far;
     for (let dz = -r; dz <= r; dz++) {
-      const gz = Math.max(0, (cz + dz) * c - z, z - (cz + dz + 1) * c);
-      if (gz > far) continue;
       for (let dx = -r; dx <= r; dx++) {
-        const gx = Math.max(0, (cx + dx) * c - x, x - (cx + dx + 1) * c);
-        if (gx * gx + gz * gz > far2) continue;
         for (const key of this.lines.at(x + dx * c, z + dz * c)) {
           const w = this.ways[Math.floor(key / 65536)];
           // (a way re-aligned since the index was built has a few samples more or less: clamp the segment)

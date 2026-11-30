@@ -131,12 +131,16 @@ export function ditchWaterHalfWidth(dd: DitchDef): number {
 }
 
 /** Height profile of other roads: [smoothing window (m), max grade] per OSM kind. */
+/** The New York ground rules' height lines (`RoadDef.groundRules`): a real exit ramp climbs 7-8 % (at 6 % it stopped
+ * metres short of the street it joins). */
+const NYC_PATH_PROFILE: Record<string, [number, number]> = {
+  motorway_link: [90, 0.085],
+};
 const PATH_PROFILE: Record<string, [number, number]> = {
   motorway: [220, 0.04],
   trunk: [180, 0.05],
   primary: [140, 0.06],
-  // (a real exit ramp climbs 7-8 %: at 6 % it stopped metres short of the street it joins)
-  motorway_link: [90, 0.085],
+  motorway_link: [90, 0.06],
   trunk_link: [90, 0.06],
   primary_link: [80, 0.07],
   secondary: [100, 0.08],
@@ -718,6 +722,7 @@ export class TerrainGenerator {
   private pathProfile(kind: string): [number, number] {
     return (
       this.map.pathProfiles?.[kind] ??
+      (this.nycGround ? NYC_PATH_PROFILE[kind] : undefined) ??
       PATH_PROFILE[kind] ??
       PATH_PROFILE_DEFAULT
     );
@@ -863,7 +868,7 @@ export class TerrainGenerator {
         this.laneFlag[pi] === 1;
       // A street on top of a portal (not in its trench) does not meet the road passing beneath it (B8: a street off
       // Myrtle Ave was pulled 6 m down to the parkway).
-      const onTop = !motorway && !this.trenchPath(net, pi);
+      const onTop = this.nycGround && !motorway && !this.trenchPath(net, pi);
       // Anchors: samples lying on the stage road / a finished road -> height difference.
       const at: number[] = [];
       const dy: number[] = [];
@@ -1056,7 +1061,7 @@ export class TerrainGenerator {
             // The other carriageway is locked to the stage road's level later (`anchor`): its land profile (the rim
             // of the cut) stood the B4 decks 2 m too high.
             let below = this.pathHeight(pq.path, pq.along);
-            if (this.isCarriageway(pq.path)) {
+            if (this.nycGround && this.isCarriageway(pq.path)) {
               this.road.query(pt.x, pt.z, rq2);
               if (rq2.found && rq2.distance <= PARALLEL_REACH)
                 below = rq2.height;
@@ -1096,12 +1101,15 @@ export class TerrainGenerator {
           net.paths[b].width - net.paths[a].width ||
           a - b,
       );
+
     for (const pi of decks) {
       lift(pi, anchor(pi));
       done[pi] = 1;
     }
-    this.onDeckStructures(net, profiles);
+    if (this.nycGround) this.onDeckStructures(net, profiles);
+
     this.matchTwinDecks(net, profiles);
+
     this.raiseApproaches(net, profiles);
     // Railways first and never eased to a road: a road crossing a track at grade meets the rail level instead.
     const ground = all
@@ -1110,7 +1118,10 @@ export class TerrainGenerator {
         (a, b) =>
           this.railFlag[b] - this.railFlag[a] ||
           // a deck's approach ways first: the ramp / street that joins them meets their height, not the other way round
-          Number(this.approachWays.has(b)) - Number(this.approachWays.has(a)) ||
+          (this.nycGround
+            ? Number(this.approachWays.has(b)) -
+              Number(this.approachWays.has(a))
+            : 0) ||
           net.paths[b].width - net.paths[a].width ||
           a - b,
       );
@@ -1118,6 +1129,7 @@ export class TerrainGenerator {
       if (!this.railFlag[pi]) anchor(pi);
       done[pi] = 1;
     }
+
     this.dipUnderBridges(net, profiles);
     // The dips moved the streets: ramps and other ground roads that join a dipped street follow it again
     // (their ends were eased to the street's old height). Only the streets count as anchors now - the other
@@ -1128,7 +1140,7 @@ export class TerrainGenerator {
       if (!this.underStreet(pi) && !this.railFlag[pi]) anchor(pi);
     // A street that ends on a dipped street (the mouth of a side street at an underpass) is left at the old level by the
     // pass above: it eases to the dip as a T stem (Woodhaven Blvd service roads: 0.4-0.6 m steps, the ground showed through).
-    for (const pi of ground) {
+    for (const pi of this.nycGround ? ground : []) {
       if (this.underpass.has(pi) || !plainStreet(pi)) continue;
       const L = net.lengths[pi];
       for (const atEnd of [false, true]) {
@@ -1149,13 +1161,19 @@ export class TerrainGenerator {
           stems.push({ stem: pi, atEnd, through: pq.path, a: pq.along });
       }
     }
+
     this.snapDeckEnds(net, profiles);
+
     this.fitParkwayLanes(net, profiles);
+
     this.easeToLaneEnds(net, profiles);
-    this.equalizeJoints(net, profiles);
-    this.easeStems(net, profiles, stems);
+    if (this.nycGround) {
+      this.equalizeJoints(net, profiles);
+      this.easeStems(net, profiles, stems);
+    }
     // Junction areas: their surface from the slab and the streets leaving them (before the streets are fitted to it).
     this.plazas.buildFields((x, z) => this.streetHeightAt(x, z));
+
     this.fitPlazas(net, profiles);
   }
 
@@ -1216,7 +1234,9 @@ export class TerrainGenerator {
         const c = net.paths[di].pts;
         const ex = atEnd ? c[c.length - 2] : c[0];
         const ez = atEnd ? c[c.length - 1] : c[1];
-        for (const qi of this.waysEndingNear(net, ex, ez)) {
+        for (const qi of this.nycGround
+          ? this.waysEndingNear(net, ex, ez)
+          : []) {
           const q = net.paths[qi];
           if (
             seen.has(qi) ||
