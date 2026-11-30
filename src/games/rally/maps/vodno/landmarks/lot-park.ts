@@ -3,6 +3,7 @@ import { hash3 } from '../../../../../shared/rng';
 import type { StaticCollider } from '../../../physics/types';
 import {
   lotShape,
+  onLot,
   segDist,
   SLAB,
   SREDNO,
@@ -15,6 +16,8 @@ import {
 } from './car-parks';
 import {
   cylinderCollider,
+  flatTop,
+  ringWalls,
   turnedBoxCollider,
   type Local,
   type V2,
@@ -790,6 +793,8 @@ const PAD_FROM = 0.6;
  * slope down to the lower one (up to about a metre wide on its 1 m grid) lies at the wall's foot, a bank of soil against it.
  */
 const STEP_WALL = 0.45;
+/** How far the stone steps' outer wall (D-F) reaches in over the steps' line (m). */
+const DF_IN = 0.4;
 
 /**
  * The polygon with each edge moved out by `d[i]` m (edge i runs from point i to i + 1; negative = in), its corners mitred.
@@ -1260,7 +1265,16 @@ export function gardenWallRuns(): GardenWall[] {
       2,
     ),
     // (the stone steps' east side holds the land beside them, up to 1.6 m higher at the lot's end; a kerb on round the arc)
-    run([D, F], [-40, -18], STEP_WALL),
+    // (its face 40 cm in from the line D-F the steps reach to: the steps end in it, and the 1 m terrain's slope from the
+    // higher land, which rose over their ends in green wedges, lies inside it)
+    (() => {
+      const n = edgeNormal(D, F, [-40, -18]);
+      return run(
+        [push(D, n, -DF_IN), push(F, n, -DF_IN)],
+        [-40, -18],
+        STEP_WALL + DF_IN,
+      );
+    })(),
     run([F, ...GREEN_ARC.slice(ARC_FROM), T], [-40, -18], 0.35, true),
   ];
 }
@@ -1317,6 +1331,17 @@ export const gardenMeshSink = wallMeshCut(VIDIKOVEC.site, () =>
     .filter((w) => !w.low)
     .map((w) => ({ p: w.p, n: w.n, inner: 0, outer: w.thick })),
 );
+
+/**
+ * The drawn terrain's cut under the slab beside the stone steps' top (Eend-M, m): the slab's edge there drops to the steps'
+ * lower ground, and the 1 m terrain mesh at the lot's level poked up through its asphalt as a green patch.
+ */
+export function stepsEdgeSink(x: number, z: number): number {
+  const p = toLocal(VIDIKOVEC.site, x, z) as V2;
+  const d = segDist(p, VIDIKOVEC_RIM.Eend, VIDIKOVEC_RIM.M);
+  // (and under the wall along it, whose foot showed a green line)
+  return d < 0.6 || (d < 2.5 && onLot(VIDIKOVEC, x, z)) ? 0.6 : 0;
+}
 
 const RAIL_GREEN = '#2f7a45';
 
@@ -1612,38 +1637,43 @@ export function drawGarden(l: Local, gy: LocalGround): void {
       fx + dir[0] * tread * (k + 0.5),
       fz + dir[1] * tread * (k + 0.5),
     ];
-    /** How far the tread reaches each way across the slope, inside the strip (clear of its walls). */
-    const reach = (s: number): number => {
+    /** How far the tread reaches each way across the slope from `q`, inside the strip (clear of its walls). */
+    const reach = (q: V2, s: number): number => {
       let r = 0;
       while (
         r < 12 &&
         inPoly(
           TAIL.poly,
-          c[0] - dir[1] * s * (r + 0.1),
-          c[1] + dir[0] * s * (r + 0.1),
+          q[0] - dir[1] * s * (r + 0.1),
+          q[1] + dir[0] * s * (r + 0.1),
         )
       )
-        r += 0.05;
+        r += 0.02;
       return r;
     };
-    // (the full width of the strip, up to its walls: no grass beside the flight)
-    const ra = reach(1);
-    const rb = reach(-1);
-    if (ra + rb < 1) continue;
-    const pa: V2 = [c[0] - dir[1] * ra, c[1] + dir[0] * ra];
-    const pb: V2 = [c[0] + dir[1] * rb, c[1] - dir[0] * rb];
-    // (flat, level with the ground at its top edge: the slope's rise shows as a riser at its foot)
-    const hiEnd: V2 = [
-      c[0] + dir[0] * tread * 0.5,
-      c[1] + dir[1] * tread * 0.5,
+    // (the full width of the strip, up to its walls, its ends following them: measured at its foot and its top edge)
+    const lo = push(c, dir, -tread * 0.5);
+    const hiEnd = push(c, dir, tread * 0.5);
+    const side = (q: V2, s: number): V2 => {
+      const r = reach(q, s);
+      return [q[0] - dir[1] * s * r, q[1] + dir[0] * s * r];
+    };
+    const outline = [
+      side(lo, 1),
+      side(hiEnd, 1),
+      side(hiEnd, -1),
+      side(lo, -1),
     ];
+    if (
+      Math.hypot(outline[0][0] - outline[3][0], outline[0][1] - outline[3][1]) <
+      1
+    )
+      continue;
+    // (flat, level with the ground at its top edge: the slope's rise shows as a riser at its foot)
     const top =
-      Math.max(
-        gy(...hiEnd),
-        gy(...push(pa, dir, tread * 0.5)),
-        gy(...push(pb, dir, tread * 0.5)),
-      ) + 0.04;
-    wallSeg(l, pa, pb, top - 0.7, top, tread, 'drystone', '#bdb6a8');
+      Math.max(gy(...hiEnd), gy(...outline[1]), gy(...outline[2])) + 0.04;
+    flatTop(l, outline, top, 'drystone', '#bdb6a8');
+    ringWalls(l, outline, top - 0.7, top, 'drystone', '#bdb6a8');
   }
   // The slab's edge over the steps' head (M-D): a lip as at the flights, so no slot of ground shows under it.
   const { M, D, F } = VIDIKOVEC_RIM;

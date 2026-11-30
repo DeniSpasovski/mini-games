@@ -16,6 +16,7 @@ import {
   gardenPadPolygon,
   lawnPolygons,
   rampPad,
+  stepsEdgeSink,
   vidikovecVerge,
 } from './landmarks/lot-park';
 import {
@@ -326,7 +327,9 @@ export const LOT_MESH_SINK = (
   const b = gardenMeshSink(x, z, height);
   const c = vidikovecTail(x, z);
   const ab = Math.abs(a) >= Math.abs(b) ? a : b;
-  return Math.abs(ab) >= c ? ab : c;
+  const abc = Math.abs(ab) >= c ? ab : c;
+  const d = stepsEdgeSink(x, z);
+  return Math.abs(abc) >= d ? abc : d;
 };
 
 /**
