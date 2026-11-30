@@ -673,6 +673,7 @@ export function* netMeshJob(
       tiles,
       capture ? undefined : world.streetSpace,
       capture,
+      world.streetSpaceStats,
     );
   underMedians(net, field, tiles);
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
@@ -2118,6 +2119,7 @@ function underSurface(
   tiles: Tiles,
   bake?: Map<number, StreetSpacePoints[]>,
   capture?: { key: number; pts: StreetSpacePoints }[],
+  stats?: { baked: number; live: number },
 ): void {
   const mat: MatId = u.kind === 'walk' ? 'underWalk' : 'underRoad';
   const tex = u.kind === 'walk' ? SIDEWALK_TEX : TEX;
@@ -2126,6 +2128,7 @@ function underSurface(
   const baked = bake?.get(underKey(u))?.find((b) => b.cm.length === pts.length);
   const live = baked ?? streetSpacePoints(net, field, pts);
   capture?.push({ key: underKey(u), pts: live });
+  if (stats) stats[baked ? 'baked' : 'live']++;
   const cm = Array.from(live.cm);
   const hs = Array.from(live.hs, (h) => (Number.isNaN(h) ? undefined : h));
   // (the roadbed between ribbons paved in concrete where the roads beside it are, `NetworkDef.pavement`: no asphalt

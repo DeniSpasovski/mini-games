@@ -160,6 +160,8 @@ export class World implements GroundProvider {
   /** The street space's baked heights (`NetworkDef.streetSpaceBake`) once loaded; `streetSpaceReady` settles then. */
   streetSpace?: Map<number, StreetSpacePoints[]>;
   readonly streetSpaceReady?: Promise<void>;
+  /** Street space pieces the road network's build read from the bake and worked out itself (`__rally.world.streetSpaceStats`). */
+  readonly streetSpaceStats = { baked: 0, live: 0 };
   /** The map's road (geometry: terrain carving, meshes, physics surface), whatever stage runs on it. */
   readonly road: Road;
   /** The stage driven in this world (MapDef.stages); the world itself is the same for every stage of the map. */
