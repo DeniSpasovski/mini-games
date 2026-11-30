@@ -2120,7 +2120,60 @@ function underSurface(
 /** The roadbed at (x, z) lies by a parkway paved in concrete (`NetworkDef.pavement`): the nearest way within reach. */
 const CONCRETE_BED_REACH = 12;
 const CONCRETE_NEAR = new Map<number, Projection>();
+/**
+ * Grid cells (NEAR_CELL m) within `reach` of a way segment that `keep` picks, per network and purpose: a street space
+ * point outside them has no such segment near, so its per-point lookup is skipped (`concreteBed`, `barrierFoot`).
+ */
+const NEAR_CELL = 16;
+const nearCells = new WeakMap<Network, Map<string, Set<number>>>();
+const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + cz + 32768;
+function segsNear(
+  net: Network,
+  purpose: string,
+  reach: number,
+  keep: (w: Way, i: number) => boolean,
+  x: number,
+  z: number,
+): boolean {
+  let byPurpose = nearCells.get(net);
+  if (!byPurpose) nearCells.set(net, (byPurpose = new Map()));
+  let cells = byPurpose.get(purpose);
+  if (!cells) {
+    cells = new Set();
+    const r = reach + 1;
+    for (const w of net.ways)
+      for (let i = 0; i + 1 < w.al.n; i++) {
+        if (!keep(w, i)) continue;
+        const { x: ax, z: az } = w.al;
+        const x1 = Math.floor((Math.max(ax[i], ax[i + 1]) + r) / NEAR_CELL);
+        const z1 = Math.floor((Math.max(az[i], az[i + 1]) + r) / NEAR_CELL);
+        for (
+          let cx = Math.floor((Math.min(ax[i], ax[i + 1]) - r) / NEAR_CELL);
+          cx <= x1;
+          cx++
+        )
+          for (
+            let cz = Math.floor((Math.min(az[i], az[i + 1]) - r) / NEAR_CELL);
+            cz <= z1;
+            cz++
+          )
+            cells.add(cellKey(cx, cz));
+      }
+    byPurpose.set(purpose, cells);
+  }
+  return cells.has(
+    cellKey(Math.floor(x / NEAR_CELL), Math.floor(z / NEAR_CELL)),
+  );
+}
+
 function concreteBed(net: Network, x: number, z: number): boolean {
+  // (no concrete segment within reach: the nearest way there is not paved in concrete)
+  const concrete = (w: Way, i: number) =>
+    !w.internal &&
+    pavedMat(w) !== 'asphalt' &&
+    net.pavementAt(w, i) === 'concrete';
+  if (!segsNear(net, 'concrete', CONCRETE_BED_REACH, concrete, x, z))
+    return false;
   let best: [Way, Projection] | undefined;
   for (const [wi, p] of net.nearLines(
     x,
@@ -2157,6 +2210,18 @@ function barrierFoot(
   h: number | undefined,
   medianOnly = false,
 ): number | undefined {
+  // (no motorway segment with a barrier within reach)
+  if (
+    !segsNear(
+      net,
+      'barrier',
+      MEDIAN_BARRIER_REACH + 8,
+      (w) => w.kind === 'motorway' && !!(w.sec.barrier[0] || w.sec.barrier[1]),
+      x,
+      z,
+    )
+  )
+    return undefined;
   for (const [wi, p] of net.nearLines(
     x,
     z,
@@ -4168,6 +4233,8 @@ function pastHeadwall(net: Network, w: Way, i: number): boolean {
  * The stage road's portal nearest to (x, z) within PORTAL_LINE_REACH m along: the point and direction of the line a
  * tunnel's own headwall stands on, and its coping level (the stage bore's slab top there).
  */
+/** The stage road's tunnel runs (asked for every street space point: the network is final by the mesh build). */
+const tunnelRuns = new WeakMap<Way, [number, number][]>();
 function portalLine(
   net: Network,
   x: number,
@@ -4196,7 +4263,9 @@ function portalLine(
       }
     | undefined;
   let bestD = PORTAL_LINE_REACH;
-  for (const run of runsOf(st.st, ST_TUNNEL))
+  let runs = tunnelRuns.get(st);
+  if (!runs) tunnelRuns.set(st, (runs = runsOf(st.st, ST_TUNNEL)));
+  for (const run of runs)
     for (const j of run) {
       const d = Math.abs(
         (x - st.al.x[j]) * st.al.tx[j] + (z - st.al.z[j]) * st.al.tz[j],

@@ -689,6 +689,8 @@ export class Network {
   private runoutFrom = Infinity;
   /** Centreline segments (way, sample) for proximity queries. */
   lines = new Grid<number>(24);
+  /** `pavementAt`'s stage station of a highway ramp's sample (way index * 65536 + sample). */
+  private rampStation = new Map<number, number>();
   /** Patches whose target was not found (dev warning, test). */
   readonly missingPatches: unknown[];
   /** Solver state kept for the map viewer / tests: land profiles per way and the crossing dips applied. */
@@ -1607,25 +1609,49 @@ export class Network {
     skip?: (w: Way) => boolean,
   ): Map<number, Projection> {
     out.clear();
-    const seen = new Set<number>();
     const c = this.lines.cell;
     const r = Math.ceil(reach / c);
     const pr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
-    for (let dz = -r; dz <= r; dz++)
+    // A segment within reach has its nearest point in a cell within reach: cells farther out are skipped, and a
+    // segment farther than reach is dropped on its squared distance before the full projection (slack for rounding).
+    // (a segment listed in two cells is tested twice: the same projection, it never replaces itself)
+    const cx = Math.floor(x / c);
+    const cz = Math.floor(z / c);
+    const far = reach + 1e-3;
+    const far2 = far * far;
+    for (let dz = -r; dz <= r; dz++) {
+      const gz = Math.max(0, (cz + dz) * c - z, z - (cz + dz + 1) * c);
+      if (gz > far) continue;
       for (let dx = -r; dx <= r; dx++) {
+        const gx = Math.max(0, (cx + dx) * c - x, x - (cx + dx + 1) * c);
+        if (gx * gx + gz * gz > far2) continue;
         for (const key of this.lines.at(x + dx * c, z + dz * c)) {
-          if (seen.has(key)) continue;
-          seen.add(key);
           const w = this.ways[Math.floor(key / 65536)];
-          if (skip?.(w)) continue;
           // (a way re-aligned since the index was built has a few samples more or less: clamp the segment)
-          projectOnSegment(w.al, Math.min(key % 65536, w.al.n - 2), x, z, pr);
+          const i = Math.min(key % 65536, w.al.n - 2);
+          const ax = w.al.x[i];
+          const az = w.al.z[i];
+          const ex = w.al.x[i + 1] - ax;
+          const ez = w.al.z[i + 1] - az;
+          const f = Math.min(
+            1,
+            Math.max(
+              0,
+              ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9),
+            ),
+          );
+          const qx = ax + ex * f - x;
+          const qz = az + ez * f - z;
+          if (qx * qx + qz * qz > far2) continue;
+          if (skip?.(w)) continue;
+          projectOnSegment(w.al, i, x, z, pr);
           if (pr.d > reach) continue;
           if (w.k) pr.t = sectionT(w, pr.i, pr.f, pr.t);
           const old = out.get(w.index);
           if (!old || pr.d < old.d) out.set(w.index, { ...pr });
         }
       }
+    }
     return out;
   }
 
@@ -3750,15 +3776,22 @@ export class Network {
     if (!this.pavement.length) return undefined;
     let st = this.stationOf(w, i);
     // a highway ramp: the station of the stage road nearest to it (the interchange is paved alike)
+    // (asked once per triangle of the street space: kept per sample, the network is final by the mesh build)
     if (Number.isNaN(st) && w.tpl.pave === 'asphalt_hw') {
-      this.nearLines(
-        w.al.x[i],
-        w.al.z[i],
-        PAVEMENT_REACH,
-        this.paveNear,
-        (q) => !q.stage,
-      );
-      st = this.paveNear.get(0)?.s ?? NaN;
+      const key = w.index * 65536 + i;
+      const kept = this.rampStation.get(key);
+      if (kept !== undefined) st = kept;
+      else {
+        this.nearLines(
+          w.al.x[i],
+          w.al.z[i],
+          PAVEMENT_REACH,
+          this.paveNear,
+          (q) => !q.stage,
+        );
+        st = this.paveNear.get(0)?.s ?? NaN;
+        this.rampStation.set(key, st);
+      }
     }
     if (Number.isNaN(st)) return undefined;
     for (const r of this.pavement)

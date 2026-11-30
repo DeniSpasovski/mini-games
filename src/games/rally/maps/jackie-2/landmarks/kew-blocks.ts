@@ -152,6 +152,26 @@ function occupied(x: number, z: number, margin: number): boolean {
   return !!list && list.some(near);
 }
 
+/** (x, z) lies inside a Kew building's footprint ring. */
+function insideAny(x: number, z: number): boolean {
+  const list = occGrid.get(
+    `${Math.floor(x / OCC_CELL)},${Math.floor(z / OCC_CELL)}`,
+  );
+  if (!list) return false;
+  for (const i of list) {
+    const [x0, x1, z0, z1] = occBox[i];
+    if (
+      x >= x0 &&
+      x <= x1 &&
+      z >= z0 &&
+      z <= z1 &&
+      inside(x, z, BUILDINGS[i].ring)
+    )
+      return true;
+  }
+  return false;
+}
+
 /** The map's datum: game y = NAVD88 height - this (jackie-2/map.ts START_HEIGHT; the terrain is the same lidar). */
 const DATUM = 32.9;
 
@@ -1753,7 +1773,7 @@ export function kewShare(b: BuildingDef): number {
       const v = (j / 6 - 0.5) * b.d * 0.96;
       const x = b.x + u * c - v * sn;
       const z = b.z + u * sn + v * c;
-      if (BUILDINGS.some((k) => inside(x, z, k.ring))) n++;
+      if (insideAny(x, z)) n++;
     }
   return n / 49;
 }
@@ -1768,9 +1788,7 @@ export const kewBuildingsLandmark: Landmark = {
   id: 'jackie-2-kew-buildings',
   occupies: occupied,
   // The footprint boxes of the city bake under these buildings.
-  replaces: (b) =>
-    kewShare(b) >= REPLACE_SHARE ||
-    BUILDINGS.some((k) => inside(b.x, b.z, k.ring)),
+  replaces: (b) => kewShare(b) >= REPLACE_SHARE || insideAny(b.x, b.z),
   colliders,
   instances: () => [],
   build,
