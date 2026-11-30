@@ -717,6 +717,7 @@ export class Network {
   private surveyWalls?: { segs: number[]; grid: Grid<number>; until: number };
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
+  private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
   private readonly pavement: NonNullable<NetworkDef['pavement']>;
   private readonly tunnelDefs: NonNullable<NetworkDef['tunnels']>;
   private readonly openBeside: NonNullable<NetworkDef['openBeside']>;
@@ -776,6 +777,7 @@ export class Network {
     this.paintedMedians = def.paintedMedians ?? [];
     this.wallStyles = def.wallStyles ?? [];
     this.deckStyles = def.deckStyles ?? [];
+    this.rampRails = def.rampRails ?? [];
     this.pavement = def.pavement ?? [];
     this.tunnelDefs = def.tunnels ?? [];
     this.openBeside = def.openBeside ?? [];
@@ -3823,8 +3825,36 @@ export class Network {
     if (Number.isNaN(st)) return undefined;
     let out: 'jersey' | 'guard_rail' | 'none' | undefined;
     for (const r of this.wallStyles)
-      if (r.barrier && st >= r.from && st <= r.to) out = r.barrier;
+      if (r.barrier && st >= r.from && st <= r.to && this.onCarriageway(w, r))
+        out = r.barrier;
     return out;
+  }
+
+  /** The barrier at the foot of way `w`'s cut wall at sample i where the map's `wallStyles` set one (`cutBarrier`). */
+  cutBarrierAt(
+    w: Way,
+    i: number,
+  ): 'jersey' | 'guard_rail' | 'none' | undefined {
+    const st = this.stationOf(w, i);
+    if (Number.isNaN(st)) return undefined;
+    let out: 'jersey' | 'guard_rail' | 'none' | undefined;
+    for (const r of this.wallStyles)
+      if (
+        r.cutBarrier &&
+        st >= r.from &&
+        st <= r.to &&
+        this.onCarriageway(w, r)
+      )
+        out = r.cutBarrier;
+    return out;
+  }
+
+  /** A `wallStyles` entry holds for way `w`'s carriageway (its `carriageway`: the stage's own, the opposite, both). */
+  private onCarriageway(
+    w: Way,
+    r: { carriageway?: 'stage' | 'opposite' },
+  ): boolean {
+    return !r.carriageway || (r.carriageway === 'stage' ? !!w.stage : !w.stage);
   }
 
   /** (x, z) lies within TUNNEL_ROOF m of a tunnel's line: on its roof (`shortOnly`: of an OSM stub's, not a bore's). */
@@ -3837,6 +3867,12 @@ export class Network {
       )
         return true;
     return false;
+  }
+
+  /** How far along way `w` (m) its barriers start where it leaves another road: the map's `rampRails`, else 80. */
+  rampRailFrom(w: Way): number {
+    const osm = w.id.split('.')[0];
+    return this.rampRails.find((r) => r.way === osm)?.from ?? 80;
   }
 
   /** Way `w`'s deck edges left / right of its line from the map's `deckStyles` (OSM way id), undefined = its section's. */

@@ -144,6 +144,10 @@ export interface NetworkDef {
     maxHeight?: number;
     /** The outer barrier of that stretch (both carriageways) in place of the template's ('none': an open verge). */
     barrier?: 'jersey' | 'guard_rail' | 'none';
+    /** The barrier at the foot of a cut wall there in place of the template's `cutBarrier` ('none': the wall is the edge). */
+    cutBarrier?: 'jersey' | 'guard_rail' | 'none';
+    /** `barrier` / `cutBarrier` for one carriageway only: the stage road's own, or the opposite one (default both). */
+    carriageway?: 'stage' | 'opposite';
     /** The face and parapets of the carriageways' own decks in that stretch, over the template's `deck`. */
     deck?: 'stone' | 'concrete';
   }[];
@@ -200,6 +204,11 @@ export interface NetworkDef {
     /** Share of the sky light its roof takes off (default TUNNEL_SHADE): less in a hall lit from its open sides. */
     shade?: number;
   }[];
+  /**
+   * Exit ramps (OSM way id) whose outer rail starts this far along them (m) in place of 80 m past where they leave the
+   * road (drive videos: the rail runs off along the ramp from where its lane opens).
+   */
+  rampRails?: { way: string; from: number }[];
   /**
    * One street deck's look by its OSM way id, over the template's `deck` (drive videos): 'steel' = a painted plate-girder
    * bridge, steel girders under a slab, stone abutments ('concrete': `abutment`).

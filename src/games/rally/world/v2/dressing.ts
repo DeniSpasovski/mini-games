@@ -14,6 +14,7 @@ import {
   PARAPET_OUT,
   parapetRuns,
   pierClear,
+  roadFenceRuns,
 } from './mesh';
 import {
   DECK_DEPTH,
@@ -331,6 +332,14 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
           );
         }
     }
+    // the map's fences beside the stage road's outer side: solid posts and mesh (`roadFences`)
+    if (w.stage)
+      for (const { rows } of roadFenceRuns(net, field, w))
+        for (let k = 1; k < rows.length; k++) {
+          const a = rows[k - 1];
+          const b = rows[k];
+          push(boxAlong(a.x, a.z, b.x, b.z, Math.min(a.y, b.y) - 0.1, 2, 0.2));
+        }
     // deck parapets
     for (const [i0, i1] of runsOf(w.st, ST_DECK))
       for (const side of [0, 1] as const) {

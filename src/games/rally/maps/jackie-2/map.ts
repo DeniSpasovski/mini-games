@@ -107,6 +107,37 @@ export const jackie2Map: MapDef = {
       { from: 1500, to: 1800, barrier: 'none' },
       { from: 2150, to: 3200, barrier: 'jersey' },
       { from: 3950, to: 4100, barrier: 'none' },
+      // our carriageway's outer edge by the drive video, its ends by the lidar (a concrete barrier is a solid line of
+      // returns 0.6-1.1 m over the pavement at the edge; USGS 3DEP 2017): a kerb and mown grass where the video has no
+      // barrier, the rail running off along the exit ramps
+      { from: 1130, to: 1200, barrier: 'none', carriageway: 'stage' },
+      { from: 1405, to: 1500, barrier: 'none', carriageway: 'stage' },
+      { from: 1885, to: 1945, barrier: 'none', carriageway: 'stage' },
+      // Jersey up to the Cypress Hills St arch (1:38-1:40, lidar 1 940-1 985), then the tall concrete wall is the edge
+      { from: 1945, to: 1995, barrier: 'jersey', carriageway: 'stage' },
+      { from: 1995, to: 2105, cutBarrier: 'none', carriageway: 'stage' },
+      { from: 2100, to: 2150, barrier: 'jersey', carriageway: 'stage' },
+      // the deck's Jersey parapet runs on past its east end (2:55-2:56)
+      { from: 3586, to: 3615, barrier: 'jersey', carriageway: 'stage' },
+      { from: 3615, to: 3850, barrier: 'none', carriageway: 'stage' },
+      // a short concrete parapet over the Forest Park Greenway underpass (3:08, lidar: the ground drops 3 m behind it at
+      // 3 880-3 897)
+      { from: 3878, to: 3900, barrier: 'jersey', carriageway: 'stage' },
+      { from: 3900, to: 3950, barrier: 'none', carriageway: 'stage' },
+      { from: 4350, to: 4605, barrier: 'none', carriageway: 'stage' },
+      // Jersey up to and under the Myrtle Ave bridge (3:34-3:37, lidar 4 620-4 645)
+      { from: 4605, to: 4718, barrier: 'jersey', carriageway: 'stage' },
+      { from: 4718, to: 4738, barrier: 'none', carriageway: 'stage' },
+      // the stone wall stands back past a grass strip: the rail at the road edge (3:41-3:45), the deck's parapet from
+      // 20 m before it (lidar 4 845)
+      { from: 4738, to: 4845, cutBarrier: 'guard_rail', carriageway: 'stage' },
+      { from: 4845, to: 4864, barrier: 'jersey', carriageway: 'stage' },
+      // past the 82nd Rd deck: its parapet from 25 m before it (lidar 5 003), a kerb, the rail, 90 m of Jersey at the
+      // foot of a bank (lidar 5 400-5 490), a kerb (3:50-4:02)
+      { from: 5000, to: 5055, barrier: 'jersey', carriageway: 'stage' },
+      { from: 5055, to: 5110, barrier: 'none', carriageway: 'stage' },
+      { from: 5400, to: 5490, barrier: 'jersey', carriageway: 'stage' },
+      { from: 5490, to: 5550, barrier: 'none', carriageway: 'stage' },
       // concrete on both outer sides from where the stone cut opens up to the hall (opposite lane 1:03-1:11, lidar)
       { from: 6940, to: 7800, barrier: 'jersey' },
       // tall tan / grey ashlar on both sides out of the Queens Blvd tunnel to the interchange (5:33-5:36)
@@ -120,6 +151,12 @@ export const jackie2Map: MapDef = {
         fence: 'none',
       },
     ],
+    // the rail runs off along exits 3, 4 and 5 from where their lanes open (video 1:27-1:30, 2:40-2:44, 3:22-3:24)
+    rampRails: [
+      { way: '5700378', from: 30 },
+      { way: '38841954', from: 0 },
+      { way: '5702840', from: 0 },
+    ],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
     // to past Park Lane's approach (opposite lane 1:05-1:20)
     medianFences: [{ from: 6915, to: 7185 }],
@@ -130,8 +167,8 @@ export const jackie2Map: MapDef = {
       { from: 2130, to: 2630, look: 'slatted' },
       { from: 3005, to: 3100, look: 'slatted' },
       { from: 3170, to: 3315, look: 'green' },
-      { from: 3745, to: 3830, look: 'chainlink' },
-      { from: 4505, to: 4570, look: 'chainlink' },
+      { from: 3745, to: 3830, look: 'chainlink', offset: 5 },
+      { from: 4505, to: 4570, look: 'chainlink', offset: 5 },
     ],
     // double solid white between the lanes through the cemetery bends (1:50-2:35), the exit gores hatched, the bars
     // across the lanes past exit 3 (1:32)
@@ -292,6 +329,19 @@ export const jackie2Map: MapDef = {
   // Every crown of the lidar within 110 m of the parkway from 1 000 to 5 600 m, where it stands (scripts/realmap/
   // lidar_canopy.py): Forest Park, Highland Park and the cemeteries' oaks, beeches and locusts up to 25 m, evergreens
   // among the graves. The generated woods stay beyond that band (`trees` cover); inside it the cover is `woods`.
+  // where our carriageway's edge is an open kerb (no rail since edge pass 1), the trees keep the mown verge clear as the
+  // rail's line did (the drive video: grass to the woods' edge, no trunk at the kerb)
+  treeSetback: [
+    [1125, 1205],
+    [1400, 1505],
+    [1880, 1950],
+    [3610, 3855],
+    [3895, 3955],
+    [4345, 4610],
+    [4713, 4743],
+    [4990, 5115],
+    [5485, 5555],
+  ].map(([from, to]) => ({ from, to, dist: 2.5, fade: 5 })),
   realTrees: {
     trees: canopy.trees,
     assets: {

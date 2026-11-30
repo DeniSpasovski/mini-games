@@ -2974,7 +2974,21 @@ const ROAD_FENCE_DY = 2;
  * The map's fences on the ground beside the stage road's outer side (`NetworkDef.roadFences`): each run follows the
  * ground at its offset, broken where the ground there leaves the road's level or another road's foot reaches it.
  */
-function roadFences(net: Network, field: NetField, w: Way, parts: Parts): void {
+/**
+ * The runs of the map's fences beside way `w`'s outer side (`NetworkDef.roadFences`): ground rows `offset` m beyond its
+ * pavement edge, broken where the ground there stands more than ROAD_FENCE_DY m off the road or another road's foot
+ * reaches it. The mesh draws them, the colliders make them solid (a fence back from an open verge stops the car).
+ */
+export function roadFenceRuns(
+  net: Network,
+  field: NetField,
+  w: Way,
+): { look: 'chainlink' | 'green' | 'slatted'; h: number; rows: Row[] }[] {
+  const out: {
+    look: 'chainlink' | 'green' | 'slatted';
+    h: number;
+    rows: Row[];
+  }[] = [];
   for (const r of net.roadFences) {
     const s0 = Math.max(r.from, w.cut0);
     const s1 = Math.min(r.to, w.al.length - w.cut1);
@@ -2983,44 +2997,7 @@ function roadFences(net: Network, field: NetField, w: Way, parts: Parts): void {
     const h = r.height ?? ROAD_FENCE_H[r.look];
     let run: Row[] = [];
     const flush = () => {
-      if (run.length >= 2) {
-        const p = parts.at(run[0].x, run[0].z);
-        if (r.look === 'slatted') {
-          p.conc.wall(
-            run.map((q) => ({
-              x: q.x,
-              z: q.z,
-              bot: q.y - 0.4,
-              top: q.y + ROAD_FENCE_WALL,
-            })),
-            CONC,
-          );
-          p.sfence.strip(
-            run,
-            [0, ROAD_FENCE_WALL, 0],
-            [0, ROAD_FENCE_WALL + h, 0],
-            [1, 1, 1],
-          );
-          let next = run[0].d;
-          for (const q of run) {
-            if (q.d < next) continue;
-            next = q.d + FENCE_POST;
-            p.metal.box(
-              q.x,
-              q.z,
-              q.tx,
-              q.tz,
-              0.05,
-              0.05,
-              q.y,
-              q.y + ROAD_FENCE_WALL + h + 0.05,
-              FENCE_GREEN,
-            );
-          }
-        } else if (r.look === 'green')
-          chainLink(p, run, 0, 0, h, p.gfence, FENCE_GREEN);
-        else chainLink(p, run, 0, 0, h);
-      }
+      if (run.length >= 2) out.push({ look: r.look, h, rows: run });
       run = [];
     };
     const n = Math.max(1, Math.ceil((s1 - s0) / ROAD_FENCE_STEP));
@@ -3041,6 +3018,48 @@ function roadFences(net: Network, field: NetField, w: Way, parts: Parts): void {
       run.push({ x, z, y, tx: fr.tx, tz: fr.tz, d: fr.s, hw: 0 });
     }
     flush();
+  }
+  return out;
+}
+
+function roadFences(net: Network, field: NetField, w: Way, parts: Parts): void {
+  for (const { look, h, rows: run } of roadFenceRuns(net, field, w)) {
+    const p = parts.at(run[0].x, run[0].z);
+    if (look === 'slatted') {
+      p.conc.wall(
+        run.map((q) => ({
+          x: q.x,
+          z: q.z,
+          bot: q.y - 0.4,
+          top: q.y + ROAD_FENCE_WALL,
+        })),
+        CONC,
+      );
+      p.sfence.strip(
+        run,
+        [0, ROAD_FENCE_WALL, 0],
+        [0, ROAD_FENCE_WALL + h, 0],
+        [1, 1, 1],
+      );
+      let next = run[0].d;
+      for (const q of run) {
+        if (q.d < next) continue;
+        next = q.d + FENCE_POST;
+        p.metal.box(
+          q.x,
+          q.z,
+          q.tx,
+          q.tz,
+          0.05,
+          0.05,
+          q.y,
+          q.y + ROAD_FENCE_WALL + h + 0.05,
+          FENCE_GREEN,
+        );
+      }
+    } else if (look === 'green')
+      chainLink(p, run, 0, 0, h, p.gfence, FENCE_GREEN);
+    else chainLink(p, run, 0, 0, h);
   }
 }
 
@@ -4399,7 +4418,7 @@ export function barrierRuns(
       (atCutWall ? w.wall[side][i] === WALL_CUT : w.wall[side][i] === 0) &&
       (joint0 || s > w.cut0 + 1) &&
       (joint1 || s < L - w.cut1 - 1) &&
-      !(w.merge0 && s < 80) &&
+      !(w.merge0 && s < net.rampRailFrom(w)) &&
       !(w.merge1 && L - s < 80);
     if (good) {
       const x = w.al.x[i] + w.al.tz[i] * worldT(w, i, 0, t);
@@ -4503,9 +4522,24 @@ export function barrierPlan(
       }
       add(k, a, s1);
     }
-  if (w.tpl.cutBarrier)
-    for (const [s0, s1] of barrierRuns(net, field, w, side, true, 0))
-      add(w.tpl.cutBarrier, s0, s1);
+  const cutKind = w.tpl.cutBarrier;
+  if (cutKind)
+    // along the cut walls: the map's barrier at the wall's foot for that stretch (`wallStyles` cutBarrier), split where
+    // it changes
+    for (const [s0, s1] of barrierRuns(net, field, w, side, true, 0)) {
+      const kindAt = (s: number) =>
+        net.cutBarrierAt(w, sampleAt(w.al, s)) ?? cutKind;
+      let a = s0;
+      let k = kindAt(s0);
+      for (const s of rowsBetween(w, s0, s1)) {
+        const kk = kindAt(s);
+        if (kk === k) continue;
+        add(k, a, s);
+        a = s;
+        k = kk;
+      }
+      add(k, a, s1);
+    }
   // one line where a run along a wall and one past it meet (a sample apart): no hole and no two ends between them
   const out: { kind: string; runs: [number, number][] }[] = [];
   for (const [k, pieces] of byKind) {
