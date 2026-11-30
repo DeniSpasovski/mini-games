@@ -161,25 +161,25 @@ function windowOn(
 ): void {
   if (!clear(o.free, b, s, u - w / 2, u + w / 2)) return;
   const f = 0.08;
-  onWall(
-    l,
-    b,
-    s,
-    'paint',
-    [u - w / 2 - f, u + w / 2 + f],
-    [yc - h / 2 - f, yc + h / 2 + f],
-    [0, 0.04],
-    o.frame,
-  );
-  pane(l, b, s, [u - w / 2, u + w / 2], [yc - h / 2, yc + h / 2], 0.045);
+  const [u0, u1] = [u - w / 2, u + w / 2];
+  const [y0, y1] = [yc - h / 2, yc + h / 2];
+  // Frame as four bars round the pane (never a solid box behind the glass: the two faces would fight at a distance);
+  // the glass sits recessed between them and the mullion in front of it.
+  const bar = (us: [number, number], ys: [number, number]) =>
+    onWall(l, b, s, 'paint', us, ys, [0, 0.1], o.frame);
+  bar([u0 - f, u1 + f], [y0 - f, y0]);
+  bar([u0 - f, u1 + f], [y1, y1 + f]);
+  bar([u0 - f, u0], [y0, y1]);
+  bar([u1, u1 + f], [y0, y1]);
+  pane(l, b, s, [u0, u1], [y0, y1], 0.06);
   onWall(
     l,
     b,
     s,
     'paint',
     [u - 0.03, u + 0.03],
-    [yc - h / 2, yc + h / 2],
-    [0.05, 0.065],
+    [y0, y1],
+    [0.065, 0.09],
     o.frame,
   );
   onWall(
@@ -213,8 +213,14 @@ function spots(half: number, pitch: number, margin: number): number[] {
   return Array.from({ length: n }, (_, i) => -len / 2 + (len * (i + 0.5)) / n);
 }
 
-/** Gutter along an eave (local z = `z`, y = `y`) and downpipes at both ends. */
-function gutter(l: Local, b: BuildingDef, z: number, y: number): void {
+/** Gutter along an eave (local z = `z`, y = `y`) and downpipes at both ends (not where a neighbour stands against it). */
+function gutter(
+  l: Local,
+  b: BuildingDef,
+  z: number,
+  y: number,
+  free: Site['free'] = () => true,
+): void {
   const half = b.w / 2;
   const zs = Math.sign(z);
   l.box(
@@ -224,6 +230,7 @@ function gutter(l: Local, b: BuildingDef, z: number, y: number): void {
     GUTTER,
   );
   for (const x of [-half + 0.25, half - 0.25]) {
+    if (!free(x, zs * (b.d / 2 + 0.5))) continue;
     const zc = zs * (b.d / 2 + 0.08);
     l.box(
       'metal',
@@ -514,7 +521,7 @@ function hall(
         (p) => [p[0], p[2]],
       );
     }
-  for (const s of [1, -1]) gutter(l, b, s * (b.d / 2 + over), yE);
+  for (const s of [1, -1]) gutter(l, b, s * (b.d / 2 + over), yE, free);
 }
 
 /** Old barn / stable: rendered or brick walls, a tiled gable roof, wooden doors, small windows. */
@@ -729,7 +736,7 @@ function house(
     [cx + 0.38, ridge + 0.82, cz + 0.38],
     '#8f8b84',
   );
-  for (const s of [1, -1]) gutter(l, b, s * (b.d / 2 + over), yE);
+  for (const s of [1, -1]) gutter(l, b, s * (b.d / 2 + over), yE, free);
 }
 
 /** Flat-roofed concrete block: rendered, rows of windows per floor, a roller door and a door on the front, a parapet. */
@@ -847,7 +854,7 @@ function shed(
   l: Local,
   b: BuildingDef,
   m: FarmModel,
-  { front, foot, ground }: Site,
+  { front, foot, ground, free }: Site,
 ): void {
   const { pitch, over } = roofOf(m);
   const h = b.h;
@@ -889,7 +896,7 @@ function shed(
     wall: m.walls,
     inner: true,
   });
-  for (const s of [1, -1]) gutter(l, b, s * (D + over), yE);
+  for (const s of [1, -1]) gutter(l, b, s * (D + over), yE, free);
 }
 
 /** One farm building into its frame. */

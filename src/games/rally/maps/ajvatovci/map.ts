@@ -17,7 +17,13 @@ import { STATION_FLAT } from './station';
 import { fieldLinkPads, fieldLotPad, startLotPad } from './service-park';
 import { startRowPads } from './start-row';
 import { villageFarmPads } from './farms';
-import { ORCHARD_ANGLE, ORCHARD_POLY, villageBuildings } from './village';
+import {
+  ORCHARD_ANGLE,
+  ORCHARD_POLY,
+  VILLAGE_POOLS,
+  villageBuildings,
+  villagePoolPads,
+} from './village';
 import { forestEdge } from '../shared/forest-edge';
 import { seedingGrass } from '../shared/seasonal-grass';
 
@@ -303,6 +309,8 @@ export const ajvatovciMap: MapDef = {
       ...fieldLinkPads(),
       // The village farm buildings' terraces (./farms).
       ...villageFarmPads(),
+      // Level ground under the garden pools.
+      ...villagePoolPads(),
     ],
     ditches: DITCHES,
   },
@@ -425,10 +433,18 @@ export const ajvatovciMap: MapDef = {
   },
   paths: [
     // The baker leaves the rest of a way the stage follows for a stretch ("branch") unjoined (`junction: false`);
-    // the one leaving the bend at (1688, -268) is joined to the stage road (bales still block the way straight on).
+    // these are joined to the stage road: the one leaving the bend at (1688, -268) (bales still block the way straight
+    // on) and the street south off the village road at 3 250 m (1233, -146).
     ...(data.paths as PathDef[]).map((p) =>
       p.junction === false &&
-      Math.hypot(p.pts[0] - 1687.6, p.pts[1] + 268.3) < 1
+      [
+        [1687.6, -268.3],
+        [1233.1, -145.7],
+      ].some(([x, z]) =>
+        [0, p.pts.length - 2].some(
+          (i) => Math.hypot(p.pts[i] - x, p.pts[i + 1] - z) < 1,
+        ),
+      )
         ? { ...p, junction: true }
         : p,
     ),
@@ -902,7 +918,7 @@ export const ajvatovciMap: MapDef = {
   // Start / finish gantries, lines and split boards come from `stage` (world/stage-signs.ts).
   // Village name boards where the road enters / leaves Ajvatovci (facing the driver coming in).
   props: [
-    // Village gardens (placed by eye from aerial photos): plastic greenhouse tunnels and swimming pools.
+    // Village gardens (placed by eye from aerial photos): plastic greenhouse tunnels and swimming pools (./village).
     { asset: 'greenhouse_tunnel', x: 962.5, z: -85, rotY: -97, variant: 0 },
     { asset: 'greenhouse_tunnel', x: 968.5, z: -83, rotY: -97, variant: 0 },
     { asset: 'greenhouse_tunnel', x: 993.5, z: -78.5, rotY: -93, variant: 0 },
@@ -916,38 +932,7 @@ export const ajvatovciMap: MapDef = {
       variant: 0,
       scale: 1.1,
     },
-    {
-      asset: 'swimming_pool',
-      x: 1093.5,
-      z: -103.4,
-      rotY: 0,
-      variant: 0,
-      scale: 1.3,
-    },
-    {
-      asset: 'swimming_pool',
-      x: 1315,
-      z: -198,
-      rotY: -2,
-      variant: 0,
-      scale: 1.1,
-    },
-    {
-      asset: 'swimming_pool',
-      x: 1267,
-      z: -219.4,
-      rotY: -90,
-      variant: 0,
-      scale: 1.3,
-    },
-    {
-      asset: 'swimming_pool',
-      x: 940.5,
-      z: -153.5,
-      rotY: 6,
-      variant: 0,
-      scale: 1.05,
-    },
+    ...VILLAGE_POOLS,
     { asset: 'village_sign', along: 2335, lateral: 5.2, rotY: 180 },
     { asset: 'village_sign', along: 3690, lateral: -5.2 },
     // Barrier row across the road 11 m before its end (15 m out from the monastery gate), facing the

@@ -5,6 +5,7 @@ import { FARMS } from '../../src/games/rally/maps/ajvatovci/farms/models';
 import {
   ORCHARD_POLY,
   VILLAGE_FIX,
+  VILLAGE_POOLS,
 } from '../../src/games/rally/maps/ajvatovci/village';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
@@ -114,6 +115,35 @@ describe('ajvatovci', () => {
     expect(props.filter((a) => a === 'swimming_pool').length).toBeGreaterThan(
       2,
     );
+    // Each pool stands on level ground: the land never runs over its 0.16 m coping.
+    for (const p of VILLAGE_POOLS) {
+      const a = ((p.rotY ?? 0) * Math.PI) / 180;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const k = p.scale ?? 1;
+      const y0 = world.analytic.height(p.x!, p.z!);
+      for (const [u, v] of [
+        [-4.35, -2.35],
+        [4.35, -2.35],
+        [4.35, 2.35],
+        [-4.35, 2.35],
+      ]) {
+        const [x, z] = [
+          p.x! + k * (u * c + v * s),
+          p.z! + k * (-u * s + v * c),
+        ];
+        expect(
+          Math.abs(world.analytic.height(x, z) - y0),
+          `pool at ${p.x}, ${p.z}`,
+        ).toBeLessThan(0.08);
+      }
+    }
+  });
+
+  test('the street south off the village road at ~3 235 m joins the stage road', () => {
+    const j = world.gen.junctions.find(
+      (q) => Math.hypot(q.x - 1233, q.z + 150) < 8,
+    );
+    expect(j).toBeTruthy();
   });
 
   test('the added buildings are drawn as their own models (village farms landmark), each on its terrace', () => {

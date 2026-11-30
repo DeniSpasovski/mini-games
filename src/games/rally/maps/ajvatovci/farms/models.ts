@@ -91,24 +91,26 @@ export const FARM_MODELS: Record<number, FarmModel> = {
     dark: true,
     street: true,
   },
-  // ~3 480 m: the farm halls and the white-roofed house.
+  // ~3 480 m: the farm hall, one L-shaped building in three parts (the same cladding and roof, one yard level), and the
+  // white-roofed house.
   900018: {
     kind: 'hall',
-    walls: '#f4f0e6',
+    walls: '#f2eee3',
     roof: WHITE_SHEET,
     yard: 'halls',
     levelAt: [1523.5, -214.5],
   },
   900020: {
     kind: 'hall',
-    walls: '#eeeae0',
+    walls: '#f2eee3',
     roof: WHITE_SHEET,
-    street: true,
+    yard: 'halls',
+    levelAt: [1523.5, -214.5],
   },
   900021: {
     kind: 'hall',
     walls: '#f2eee3',
-    roof: '#e3e2dc',
+    roof: WHITE_SHEET,
     yard: 'halls',
     levelAt: [1523.5, -214.5],
   },

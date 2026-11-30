@@ -9,6 +9,7 @@ import { Bucket, tileKey } from '../start-row/build/kit';
 import { meshFence } from '../start-row/build/props';
 import { buildFarm } from './build';
 import { FARMS, roofOf, roofRise } from './models';
+import { inPool } from '../village';
 
 /**
  * The village farms and houses the footprint data missed (../village.ts `ADD`): each its own model (models.ts,
@@ -154,8 +155,10 @@ function inside(b: BuildingDef, x: number, z: number, m: number): boolean {
 export const villageFarmsLandmark: Landmark = {
   id: 'ajvatovci-village-farms',
 
+  // (and the garden pools: no tree or bush growing out of one)
   occupies: (x, z, m) =>
-    FARMS.some(({ b, m: model }) => inside(b, x, z, m + roofOf(model).over)),
+    FARMS.some(({ b, m: model }) => inside(b, x, z, m + roofOf(model).over)) ||
+    inPool(x, z, m),
 
   replaces: (b) => IDS.has(b.id),
 

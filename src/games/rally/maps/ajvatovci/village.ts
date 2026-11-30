@@ -1,4 +1,4 @@
-import type { BuildingDef } from '../shared/types';
+import type { BuildingDef, PadDef, PropPlacement } from '../shared/types';
 
 /**
  * Ajvatovci village corrections to the baked footprints (checked by eye against aerial photos along the stage road).
@@ -44,10 +44,12 @@ const ADD: [id: number, ...box: Box][] = [
   [900015, 1305, -179.5, 25, 8.5, 1.55, 3.3, 1, 'house'],
   // ~3 400 m: the dark-roofed modern house south of the road.
   [900017, 1400, -158.5, 17, 13, 1.62, 6.5, 2, 'flat'],
-  // ~3 480 m: the big farm halls north of the road (white sheet roofs) and the white-roofed block south of it.
-  [900018, 1523.5, -231.5, 50, 27, -0.09, 6, 1, 'flat'],
-  [900020, 1544, -208.25, 21, 16.5, -0.11, 6, 1, 'flat'],
-  [900021, 1493, -234, 14.5, 12.5, -0.05, 4, 1, 'flat'],
+  // ~3 480 m: the big farm hall north of the road, one L-shaped building under white sheet roofs (the main hall, its
+  // wing south to the road flush with its east end and a lower annex on its west end), and the white-roofed block
+  // south of the road.
+  [900018, 1523.5, -231.5, 50, 27, -0.11, 6, 1, 'flat'],
+  [900020, 1540.49, -209.73, 21, 20.21, -0.11, 6, 1, 'flat'],
+  [900021, 1490.8, -233.75, 14.5, 12.5, -0.11, 4, 1, 'flat'],
   [900023, 1504.8, -159.9, 17.3, 11, 1.63, 6.5, 2, 'flat'],
   // ~3 600 m: farm building in a fenced yard south of the road.
   [900025, 1611.1, -181, 16, 10, 0.855, 5, 1, 'flat'],
@@ -105,3 +107,64 @@ export const VILLAGE_FIX = {
   move: Object.keys(MOVE).map(Number),
   added: ADD.map((a) => a[0]),
 };
+
+/** Garden swimming pools (placed by eye from aerial photos): x, z, rotY (deg), scale; the 8 x 4 m pool. */
+const POOLS: readonly [number, number, number, number][] = [
+  [1093.5, -103.4, 0, 1.3],
+  [1315, -198, -2, 1.1],
+  [1267, -219.4, -90, 1.3],
+  [940.5, -153.5, 6, 1.05],
+];
+
+export const VILLAGE_POOLS: PropPlacement[] = POOLS.map(
+  ([x, z, rotY, scale]) => ({
+    asset: 'swimming_pool',
+    x,
+    z,
+    rotY,
+    variant: 0,
+    scale,
+  }),
+);
+
+/** Pool (x, z, rotY, scale) local frame: the half sizes of its coping plus `m` metres, and a test for a world point. */
+function poolBox(
+  [x, z, rotY, scale]: readonly [number, number, number, number],
+  m: number,
+) {
+  const a = (rotY * Math.PI) / 180;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const hu = (8 + 0.7) * scale * 0.5 + m;
+  const hv = (4 + 0.7) * scale * 0.5 + m;
+  return {
+    corners: [
+      [-hu, -hv],
+      [hu, -hv],
+      [hu, hv],
+      [-hu, hv],
+    ].flatMap(([u, v]) => [x + u * c + v * s, z - u * s + v * c]),
+    inside: (px: number, pz: number) => {
+      const [dx, dz] = [px - x, pz - z];
+      return Math.abs(dx * c - dz * s) < hu && Math.abs(dx * s + dz * c) < hv;
+    },
+  };
+}
+
+/** In a garden pool or within `m` metres of its coping (nothing grows or stands there). */
+export function inPool(x: number, z: number, m: number): boolean {
+  return POOLS.some((p) => poolBox(p, m).inside(x, z));
+}
+
+/**
+ * A level terrace under each pool (its coping is only 0.16 m high: on a sloping garden the land ran over one side),
+ * a metre round the coping, at the land's height at its middle.
+ */
+export function villagePoolPads(): PadDef[] {
+  return POOLS.map((p) => ({
+    name: 'pool',
+    polygon: poolBox(p, 1).corners,
+    blend: 4,
+    firm: true,
+    level: { at: [p[0], p[1]], lift: 0.02 },
+  }));
+}
