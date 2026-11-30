@@ -255,40 +255,43 @@ export class Heightfield implements TerrainSampler {
       }
       yield;
     }
-    // Thin crests out (a 3 x 3 morphological opening: the min, then the max of the mins): whatever stands more than RIDGE
-    // above what is left of it after the opening is a crest under 3 cells wide - a strip / blob left between two terrain
-    // carves, sampled as a row of spikes - and is lowered onto it. From the raw samples plus a second ring (computed here)
-    // so two chunks agree on the vertices they share. The stage road's own vertices are left alone.
-    const W = n + 3;
-    const W2 = n + 5;
-    const raw2 = new Float32Array(W2 * W2);
-    for (let j = -2; j <= n + 2; j++)
-      for (let i = -2; i <= n + 2; i++)
-        raw2[(j + 2) * W2 + (i + 2)] =
-          i >= -1 && i <= n + 1 && j >= -1 && j <= n + 1
-            ? c.heights[(j + 1) * W + (i + 1)]
-            : gen.height(x0 + i * cell, z0 + j * cell);
-    yield;
-    const ero = new Float32Array(W * W);
-    for (let j = -1; j <= n + 1; j++)
-      for (let i = -1; i <= n + 1; i++) {
-        let m = Infinity;
-        for (let dj = -1; dj <= 1; dj++)
-          for (let di = -1; di <= 1; di++)
-            m = Math.min(m, raw2[(j + 2 + dj) * W2 + (i + 2 + di)]);
-        ero[(j + 1) * W + (i + 1)] = m;
-      }
-    for (let j = 0; j <= n; j++)
-      for (let i = 0; i <= n; i++) {
-        const v = j * (n + 1) + i;
-        if (roadDist[v] <= roadHw[v] + 1) continue;
-        let open = -Infinity;
-        for (let dj = -1; dj <= 1; dj++)
-          for (let di = -1; di <= 1; di++)
-            open = Math.max(open, ero[(j + 1 + dj) * W + (i + 1 + di)]);
-        const k = (j + 1) * W + (i + 1);
-        if (c.heights[k] > open + RIDGE) c.heights[k] = open + 0.15;
-      }
+    // (the New York ground rules only: `TerrainGenerator.nycGround`)
+    if (gen.nycGround) {
+      // Thin crests out (a 3 x 3 morphological opening: the min, then the max of the mins): whatever stands more than RIDGE
+      // above what is left of it after the opening is a crest under 3 cells wide - a strip / blob left between two terrain
+      // carves, sampled as a row of spikes - and is lowered onto it. From the raw samples plus a second ring (computed here)
+      // so two chunks agree on the vertices they share. The stage road's own vertices are left alone.
+      const W = n + 3;
+      const W2 = n + 5;
+      const raw2 = new Float32Array(W2 * W2);
+      for (let j = -2; j <= n + 2; j++)
+        for (let i = -2; i <= n + 2; i++)
+          raw2[(j + 2) * W2 + (i + 2)] =
+            i >= -1 && i <= n + 1 && j >= -1 && j <= n + 1
+              ? c.heights[(j + 1) * W + (i + 1)]
+              : gen.height(x0 + i * cell, z0 + j * cell);
+      yield;
+      const ero = new Float32Array(W * W);
+      for (let j = -1; j <= n + 1; j++)
+        for (let i = -1; i <= n + 1; i++) {
+          let m = Infinity;
+          for (let dj = -1; dj <= 1; dj++)
+            for (let di = -1; di <= 1; di++)
+              m = Math.min(m, raw2[(j + 2 + dj) * W2 + (i + 2 + di)]);
+          ero[(j + 1) * W + (i + 1)] = m;
+        }
+      for (let j = 0; j <= n; j++)
+        for (let i = 0; i <= n; i++) {
+          const v = j * (n + 1) + i;
+          if (roadDist[v] <= roadHw[v] + 1) continue;
+          let open = -Infinity;
+          for (let dj = -1; dj <= 1; dj++)
+            for (let di = -1; di <= 1; di++)
+              open = Math.max(open, ero[(j + 1 + dj) * W + (i + 1 + di)]);
+          const k = (j + 1) * W + (i + 1);
+          if (c.heights[k] > open + RIDGE) c.heights[k] = open + 0.15;
+        }
+    }
     const sp = this.tmpSplat;
     let ni = 0;
     let si = 0;

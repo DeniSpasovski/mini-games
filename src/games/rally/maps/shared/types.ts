@@ -876,6 +876,14 @@ export type EarthCover = 'bare' | 'scrub' | 'grass';
 export interface RoadDef {
   points: RoadPoint[];
   /**
+   * The ground rules made with the New York maps (world/terrain-gen.ts, heightfield.ts): past a street's end inside
+   * another road's ribbon the land is that road's (square ends), a street meeting another's side far off its level keeps
+   * it (the stem eases instead), the strip between two dipped streets side by side is a sunken median, and crests one or
+   * two cells wide left between two carves are thinned out of the height grids. Only the maps built with them set it
+   * (the road network maps have them always); the other maps' ground stays as it was.
+   */
+  groundRules?: 'nyc';
+  /**
    * Run-out past the route's end (x, z points after `points`): sampled as a piece of its own at the same spacing, so
    * every sample up to the old end stays exactly where it was (world/road.ts; `Road.runoutFrom`).
    */

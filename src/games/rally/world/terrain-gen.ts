@@ -924,6 +924,7 @@ export class TerrainGenerator {
           const qL = net.lengths[pq.path];
           const a = i * step;
           if (
+            this.nycGround &&
             Math.abs(target - ys[i]) > T_STEP &&
             a > 8 &&
             a < net.lengths[pi] - 8 &&
@@ -2488,6 +2489,7 @@ export class TerrainGenerator {
     // Beyond the end of a way (the round cap of its distance) inside another road's ribbon: that road's ground. The way's
     // ribbon ends square; a T stem's cap carried its level into the street it ends on (ground through the asphalt).
     else if (
+      this.nycGround &&
       pq2.found &&
       pq2.distance <= pq2.halfWidth &&
       !this.railFlag[pq.path] &&
@@ -2576,7 +2578,7 @@ export class TerrainGenerator {
     }
     // Two dipped streets side by side under one bridge (a boulevard's main lanes and its service road): the strip between
     // them is the trench floor, a sunken median at their levels - not a spine of land left standing between two cuts.
-    if (pq2.found) {
+    if (pq2.found && this.nycGround) {
       const e2 = pq2.distance - pq2.halfWidth;
       const dip = Math.min(
         this.underpassDipAt(pq.path, pq.along),
@@ -2791,6 +2793,11 @@ export class TerrainGenerator {
    * On a bridge of the stage road this is the GROUND UNDER the deck (a street runs beneath it);
    * the deck itself is `deckHeightAt`.
    */
+  /** The New York ground rules hold here (`RoadDef.groundRules`, or a road network map). */
+  get nycGround(): boolean {
+    return !!this.net || this.map.road.groundRules === 'nyc';
+  }
+
   height(x: number, z: number): number {
     if (this.netField) {
       // (the road query too: the terrain mesh's splat reads `lastRoad` - stale, every vertex got the gravel shoulder)

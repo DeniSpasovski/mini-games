@@ -540,6 +540,7 @@ export const jackieMap: MapDef = {
   ],
   lakes: data.lakes as LakeDef[],
   road: {
+    groundRules: 'nyc',
     // One carriageway of the parkway: two narrow lanes, no real shoulder, concrete barriers each side. The points carry
     // the real width (`roadWidth`); this is the widest.
     width: 7.0,

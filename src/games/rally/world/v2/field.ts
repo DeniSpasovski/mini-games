@@ -1206,6 +1206,42 @@ export class NetField {
     NaN,
   );
 
+  // groundAt's working lists, emptied on each call (no call inside it asks for the ground again): no arrays made per
+  // height sample
+  private readonly gSide: {
+    d: number;
+    E: number;
+    dp: number;
+    Ep: number;
+    vx: number;
+    vz: number;
+  }[] = [];
+  private readonly gAround: { d: number; E: number; vx: number; vz: number }[] =
+    [];
+  private readonly gVerge: {
+    w: Way;
+    d: number;
+    E: number;
+    h: number;
+    vx: number;
+    vz: number;
+  }[] = [];
+  private readonly gEdges: {
+    w: Way;
+    d: number;
+    E: number;
+    vx: number;
+    vz: number;
+  }[] = [];
+  private readonly gBores: { w: Way; E: number; vx: number; vz: number }[] = [];
+  private readonly gMedDecks: {
+    w: Way;
+    soffit: number;
+    st: number;
+    vx: number;
+    vz: number;
+  }[] = [];
+
   private groundAt(x: number, z: number, skip?: Way): number {
     const net = this.net;
     let foot = Infinity;
@@ -1222,31 +1258,21 @@ export class NetField {
     let deckUnder = Infinity;
     let behindCarried = false;
     // the two nearest road edges with the point between them (land between neighbouring roads follows their edges)
-    const side: {
-      d: number;
-      E: number;
-      dp: number;
-      Ep: number;
-      vx: number;
-      vz: number;
-    }[] = [];
+    const side = this.gSide;
+    side.length = 0;
     // the drawn verges holding the point (a strip between two roads whose verges overlap: a plane edge to edge)
     // every road edge within BETWEEN_MAX (an island between three or more roads, `ISLAND_GAP`)
-    const around: { d: number; E: number; vx: number; vz: number }[] = [];
-    const verge: {
-      w: Way;
-      d: number;
-      E: number;
-      h: number;
-      vx: number;
-      vz: number;
-    }[] = [];
+    const around = this.gAround;
+    around.length = 0;
+    const verge = this.gVerge;
+    verge.length = 0;
     // every paved way's pavement edge (a kerb's back) the point lies outside of, and whether the point is drawn by a
     // mesh (pavement, kerb, sidewalk, gore, junction): a narrow strip between two edges is one plane (`STRIP_MAX`)
-    const edges: { w: Way; d: number; E: number; vx: number; vz: number }[] =
-      [];
+    const edges = this.gEdges;
+    edges.length = 0;
     let onMesh = false;
-    const bores: { w: Way; E: number; vx: number; vz: number }[] = [];
+    const bores = this.gBores;
+    bores.length = 0;
     let inBore = false;
     let trench = Infinity;
     // in front of a higher road's fill wall (`wallFaced`): the lower road's level, unless the point is some road's own
@@ -1254,16 +1280,22 @@ export class NetField {
     let owned = false;
     let ownedTop = -Infinity;
     // carriageway decks the point lies beside (not over): a decked median between two of them
-    const medDecks: {
-      w: Way;
-      soffit: number;
-      st: number;
-      vx: number;
-      vz: number;
-    }[] = [];
+    const medDecks = this.gMedDecks;
+    medDecks.length = 0;
     // (beside a cut wall: its retained earth, never a junction's daylight)
     let held = false;
-    for (const [wi, p] of this.nearest(x, z)) {
+    const near = this.nearest(x, z);
+    // (nothing of the network within reach: the land as it lies - the common case for the woods and fields)
+    if (
+      near.size === 0 &&
+      this.jgrid.at(x, z).length === 0 &&
+      this.jnear.at(x, z).length === 0 &&
+      this.plazaHeight(x, z) === undefined &&
+      this.plazaPaving(x, z) === undefined &&
+      this.underDrawn(x, z) === undefined
+    )
+      return this.natural(x, z);
+    for (const [wi, p] of near) {
       const w = net.ways[wi];
       if (w === skip || this.beyondEnds(w, p, x, z)) continue;
       const k = p.f < 0.5 ? p.i : p.i + 1;

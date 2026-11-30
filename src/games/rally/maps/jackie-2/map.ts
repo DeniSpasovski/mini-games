@@ -310,6 +310,7 @@ export const jackie2Map: MapDef = {
   lakes: data.lakes as LakeDef[],
   // The stage road: the route's control points; its height line, width, banking, structures come from the network.
   road: {
+    groundRules: 'nyc',
     points: network.stage.cps.map(([x, z]) => [x, z] as [number, number]),
     // the run-out past the route's end (its own piece: the route's samples - the Queens Blvd tunnel - stay put)
     runout: network.stage.runout?.pts.map(
