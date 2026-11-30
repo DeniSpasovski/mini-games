@@ -95,6 +95,63 @@ const BUILDINGS: { shape: Shape; style: KewStyle; ring: P2[] }[] =
     ring: ringOf(s),
   }));
 
+/**
+ * The buildings by OCC_CELL m grid cell of their footprint's box grown by OCC_REACH: `occupies` runs for every scatter
+ * candidate on the map, so it only tests the few buildings whose box is near the point.
+ */
+const OCC_CELL = 32;
+const OCC_REACH = 4;
+const occBox = BUILDINGS.map(({ ring }) => {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const [x, z] of ring) {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    z0 = Math.min(z0, z);
+    z1 = Math.max(z1, z);
+  }
+  return [x0, x1, z0, z1];
+});
+const occGrid = new Map<string, number[]>();
+occBox.forEach(([x0, x1, z0, z1], i) => {
+  for (
+    let cx = Math.floor((x0 - OCC_REACH) / OCC_CELL);
+    cx <= Math.floor((x1 + OCC_REACH) / OCC_CELL);
+    cx++
+  )
+    for (
+      let cz = Math.floor((z0 - OCC_REACH) / OCC_CELL);
+      cz <= Math.floor((z1 + OCC_REACH) / OCC_CELL);
+      cz++
+    ) {
+      const k = `${cx},${cz}`;
+      const list = occGrid.get(k);
+      if (list) list.push(i);
+      else occGrid.set(k, [i]);
+    }
+});
+
+/** (x, z) lies within `margin` m of a Kew building's footprint. */
+function occupied(x: number, z: number, margin: number): boolean {
+  const near = (i: number) => {
+    const [x0, x1, z0, z1] = occBox[i];
+    return (
+      x >= x0 - margin &&
+      x <= x1 + margin &&
+      z >= z0 - margin &&
+      z <= z1 + margin &&
+      distToRing(x, z, BUILDINGS[i].ring) <= margin
+    );
+  };
+  if (margin > OCC_REACH) return BUILDINGS.some((_, i) => near(i));
+  const list = occGrid.get(
+    `${Math.floor(x / OCC_CELL)},${Math.floor(z / OCC_CELL)}`,
+  );
+  return !!list && list.some(near);
+}
+
 /** The map's datum: game y = NAVD88 height - this (jackie-2/map.ts START_HEIGHT; the terrain is the same lidar). */
 const DATUM = 32.9;
 
@@ -1709,8 +1766,7 @@ const REPLACE_SHARE = 1 / 3;
 
 export const kewBuildingsLandmark: Landmark = {
   id: 'jackie-2-kew-buildings',
-  occupies: (x, z, margin) =>
-    BUILDINGS.some((b) => distToRing(x, z, b.ring) <= margin),
+  occupies: occupied,
   // The footprint boxes of the city bake under these buildings.
   replaces: (b) =>
     kewShare(b) >= REPLACE_SHARE ||

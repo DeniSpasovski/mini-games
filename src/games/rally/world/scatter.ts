@@ -232,8 +232,13 @@ export const NEAR_DETAIL_MAX = 40;
 /** Boosted grass (catalog `nearBoost`) is denser this close to a road edge (m). */
 export const NEAR_BOOST_ROAD = 20;
 
-/** Candidate points `ScatterField.generateSteps` tests between yields. */
-const SLICE = 256;
+/**
+ * `ScatterField.generateSteps` yields once it has worked SLICE_MS since its last yield (checked every SLICE_CHECK
+ * candidates): a candidate's cost differs a hundredfold between maps (a v2 field query, landmark footprints), so a count
+ * alone let one step of a chunk run past the frame's budget.
+ */
+const SLICE_MS = 1;
+const SLICE_CHECK = 16;
 
 /** Runs a generator to its end and returns its result. */
 function drain<T>(g: Generator<void, T>): T {
@@ -814,6 +819,8 @@ export class ScatterField {
     const x0 = cx * cs;
     const z0 = cz * cs;
     if (!this.inBounds(x0 + cs / 2, z0 + cs / 2)) return out;
+    let since = performance.now();
+    let tested = 0;
     for (let ri = 0; ri < rules.length; ri++) {
       const rule = rules[ri];
       // A rule for stretches of the stage road (`along`): only in the chunks beside them.
@@ -849,7 +856,13 @@ export class ScatterField {
       const nearRoad = tree ? undefined : getAssetMeta(rule.asset).nearRoad;
       const extra = this.extraRules.has(rule);
       for (let i = 0; i < count; i++) {
-        if (i % SLICE === SLICE - 1) yield;
+        if (
+          ++tested % SLICE_CHECK === 0 &&
+          performance.now() - since > SLICE_MS
+        ) {
+          yield;
+          since = performance.now();
+        }
         const x = pts ? pts[i * 2] : x0 + rng.next() * cs;
         const z = pts ? pts[i * 2 + 1] : z0 + rng.next() * cs;
         if (coverMask && lc) {
