@@ -359,6 +359,8 @@ class Tiles {
       const mesh = acc.build(m[id]);
       if (!mesh) continue;
       mesh.name = `net:${id}`;
+      // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
+      if (id === 'paint') mesh.renderOrder = -0.1;
       group.add(mesh);
     }
   }

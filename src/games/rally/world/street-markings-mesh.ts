@@ -262,6 +262,8 @@ export class MarkingBuilder {
         const m = new Mesh(g, mats[color]);
         m.receiveShadow = true;
         m.matrixAutoUpdate = false;
+        // (the wear film lies on the road: drawn before the other see-through things over it, batched or not)
+        if (color === 'wear') m.renderOrder = -0.1;
         group.add(m);
       }
     return group.children.length ? group : undefined;

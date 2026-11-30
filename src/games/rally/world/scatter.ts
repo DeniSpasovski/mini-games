@@ -261,6 +261,11 @@ export class ScatterField {
    * a consumer reads what is new since its own count instead of polling `cachedChunk` over every key it waits for.
    */
   generated = 0;
+  /**
+   * Totals since the start, for a benchmark harness (`__rally.world.scatter.stats`): chunks and detail chunks
+   * generated (cache hits not counted) and the ms of work in them, yields left out.
+   */
+  readonly stats = { chunks: 0, details: 0, ms: 0 };
   readonly recent = new Int32Array(RECENT * 2);
   private details = new Map<number, ScatterInstance[]>();
   private nearDetails = new Map<number, ScatterInstance[]>();
@@ -860,6 +865,7 @@ export class ScatterField {
           ++tested % SLICE_CHECK === 0 &&
           performance.now() - since > SLICE_MS
         ) {
+          this.stats.ms += performance.now() - since;
           yield;
           since = performance.now();
         }
@@ -1130,6 +1136,9 @@ export class ScatterField {
         out.push(inst);
       }
     }
+    this.stats.ms += performance.now() - since;
+    if (salt === 0) this.stats.chunks++;
+    else this.stats.details++;
     return out;
   }
 

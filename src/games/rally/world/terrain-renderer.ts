@@ -119,6 +119,11 @@ export class TerrainRenderer {
   private holed = new Set<number>();
   /** Tile builds still wanted (for loading screens / stats). */
   pending = 0;
+  /**
+   * Totals since the start, for a benchmark harness (`__rally.terrain.stats`): tiles built (`reused`: copied from
+   * earlier ones), the ms `update` spent while tiles were queued, and its longest single call.
+   */
+  readonly stats = { tiles: 0, reused: 0, ms: 0, maxMs: 0 };
 
   constructor(
     private world: World,
@@ -246,6 +251,12 @@ export class TerrainRenderer {
     this.pending = todo.length - this.next;
     if (moved || built > 0 || reused > 0) this.unloadReplaced();
     this.world.heightfield.tick();
+    const st = this.stats;
+    const ms = performance.now() - t0;
+    st.tiles += built;
+    st.reused += reused;
+    st.ms += ms;
+    st.maxMs = Math.max(st.maxMs, ms);
     return this.pending === 0;
   }
 
