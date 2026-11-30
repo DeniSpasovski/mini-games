@@ -9,7 +9,7 @@ import {
 } from 'three';
 import type { StaticCollider } from '../../../physics/types';
 import wordmarkUrl from '../../../wordmark.svg';
-import { weatheredConcrete } from '../../../world/culvert-mesh';
+import { CONC_TS, weatheredConcrete } from '../../../world/weathered-concrete';
 import type { Local, V3 } from './common';
 import { turnedBoxCollider } from './common';
 import {
@@ -109,9 +109,6 @@ export function graffitiWallColliders(
 
 /** The wall's own frame: its first point, unturned (the wall is drawn from world points). */
 export const WALL_SITE: Site = { x: WALL_LINE[0], z: WALL_LINE[1], yaw: 0 };
-
-/** Concrete texture repeat (m): the culverts' and bridges' cast-concrete scan. */
-const CONC_TS = 4;
 
 /**
  * The concrete: face, top and back between the line's points and the ends closed, in the culverts' weathered concrete
