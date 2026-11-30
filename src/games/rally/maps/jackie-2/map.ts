@@ -62,6 +62,7 @@ import streetSpace from './street-space.json';
 import markings from './markings.json';
 import patches from './network-patches.json';
 import { jackie2Info as info } from './info';
+import { read as readBin } from '../../../../shared/data-bin';
 
 /**
  * "The Jackie 2" - the Jackie Robinson Parkway on the v2 road engine (src/games/rally/world/v2/). Everything about the
@@ -244,6 +245,9 @@ export const jackie2Map: MapDef = {
     ],
     // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
     streetSpace: { ...streetSpace, walk: [...streetSpace.walk, ...forecourts] },
+    // its heights, baked (tests/rally/jackie2-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
+    streetSpaceBake: () =>
+      readBin(new URL('./street-space-heights.bin', import.meta.url)),
     parks: [parkKew],
     bikeLanes: markings.lanes,
     // the two red bus lanes on Queens Blvd either side of the hall (2024 aerial)

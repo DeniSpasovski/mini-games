@@ -67,6 +67,7 @@ import {
   worldT,
 } from './network';
 import type { NetPark } from './types';
+import { mm, type StreetSpacePoints, underKey } from './street-space-bake';
 
 /**
  * Meshes of the v2 road network: every way's section swept along its reference line (pavement, kerbs, sidewalks - with
@@ -623,7 +624,10 @@ function rowOf(fr: Frame, y: number, shift = 0, hw = 0): Row {
   };
 }
 
-export function* netMeshJob(world: World): Generator<void, Group | undefined> {
+export function* netMeshJob(
+  world: World,
+  capture?: { key: number; pts: StreetSpacePoints }[],
+): Generator<void, Group | undefined> {
   const net = world.gen.net;
   const field = world.gen.netField;
   if (!net || !field) return undefined;
@@ -661,7 +665,15 @@ export function* netMeshJob(world: World): Generator<void, Group | undefined> {
     if (++n % 20 === 0) yield;
   }
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
-  for (const u of net.under) underSurface(net, field, u, tiles);
+  for (const u of net.under)
+    underSurface(
+      net,
+      field,
+      u,
+      tiles,
+      capture ? undefined : world.streetSpace,
+      capture,
+    );
   underMedians(net, field, tiles);
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
   bikeLanes(net, tiles);
@@ -2044,25 +2056,27 @@ function underNear(field: NetField, x: number, z: number): number | undefined {
 }
 
 /**
- * A piece of city street space (`NetworkDef.streetSpace`): one paved surface over it on NetField `underDrawn`, under
- * the roads, sidewalks, junctions and plazas there and level between them; clipped to the open cut's edge.
+ * The cut margin and the height of the street space at each point (mm steps, NaN = no height): worked out from the
+ * field, or read from the bake (street-space-bake.ts) by `underSurface`. Exported for the bake and its test.
  */
-function underSurface(
+export function streetSpacePoints(
   net: Network,
   field: NetField,
-  u: Under,
-  tiles: Tiles,
-): void {
-  const mat: MatId = u.kind === 'walk' ? 'underWalk' : 'underRoad';
-  const tex = u.kind === 'walk' ? SIDEWALK_TEX : TEX;
-  const acc = tiles.at(mat, (u.minX + u.maxX) / 2, (u.minZ + u.maxZ) / 2);
-  const { pts, tris } = triangulate(u.area, 1, u.holes);
-  const cm = pts.map(([x, z]) => cutMargin(net, field, x, z));
-  // (a vertex on the outline can fall just outside the field's cells: the height next to it)
-  // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
-  const hs = pts.map(([x, z], k) => {
-    const h = cm[k] < 0 ? underNear(field, x, z) : field.underDrawn(x, z, true);
-    if (h === undefined) return h;
+  pts: [number, number][],
+): StreetSpacePoints {
+  const cm = new Float64Array(pts.length);
+  const hs = new Float64Array(pts.length);
+  pts.forEach(([x, z], k) => {
+    const margin = cutMargin(net, field, x, z);
+    cm[k] = mm(margin);
+    // (a vertex on the outline can fall just outside the field's cells: the height next to it)
+    // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
+    const h =
+      margin < 0 ? underNear(field, x, z) : field.underDrawn(x, z, true);
+    if (h === undefined) {
+      hs[k] = NaN;
+      return;
+    }
     const t = field.top(x, z, h + UNDER_POKE);
     let cap = t && t.surface !== 'grass' ? t.h : Infinity;
     // (nor up through a plaza's paving: by the cut's edge too, where the paving runs on at its nearest height)
@@ -2074,8 +2088,46 @@ function underSurface(
     const foot = barrierFoot(net, x, z, h, true);
     if (foot !== undefined && (field.top(x, z)?.h ?? -Infinity) > foot + 2.5)
       cap = Math.min(cap, foot);
-    return cap - ROAD_UNDER < h ? cap - ROAD_UNDER : h;
+    hs[k] = mm(cap - ROAD_UNDER < h ? cap - ROAD_UNDER : h);
   });
+  return { cm, hs };
+}
+
+/**
+ * Every piece of street space's points, keyed for the bake (street-space-bake.ts): worked out during a whole build of
+ * the road network, in its order (the field keeps a few lookups for reuse, so a point asked first elsewhere can come out
+ * a little differently).
+ */
+export function streetSpaceBakeOf(
+  world: World,
+): { key: number; pts: StreetSpacePoints }[] {
+  const capture: { key: number; pts: StreetSpacePoints }[] = [];
+  const job = netMeshJob(world, capture);
+  while (!job.next().done);
+  return capture;
+}
+
+/**
+ * A piece of city street space (`NetworkDef.streetSpace`): one paved surface over it on NetField `underDrawn`, under
+ * the roads, sidewalks, junctions and plazas there and level between them; clipped to the open cut's edge.
+ */
+function underSurface(
+  net: Network,
+  field: NetField,
+  u: Under,
+  tiles: Tiles,
+  bake?: Map<number, StreetSpacePoints[]>,
+  capture?: { key: number; pts: StreetSpacePoints }[],
+): void {
+  const mat: MatId = u.kind === 'walk' ? 'underWalk' : 'underRoad';
+  const tex = u.kind === 'walk' ? SIDEWALK_TEX : TEX;
+  const acc = tiles.at(mat, (u.minX + u.maxX) / 2, (u.minZ + u.maxZ) / 2);
+  const { pts, tris } = triangulate(u.area, 1, u.holes);
+  const baked = bake?.get(underKey(u))?.find((b) => b.cm.length === pts.length);
+  const live = baked ?? streetSpacePoints(net, field, pts);
+  capture?.push({ key: underKey(u), pts: live });
+  const cm = Array.from(live.cm);
+  const hs = Array.from(live.hs, (h) => (Number.isNaN(h) ? undefined : h));
   // (the roadbed between ribbons paved in concrete where the roads beside it are, `NetworkDef.pavement`: no asphalt
   // band along a barrier on a concrete parkway)
   const accs = [acc];

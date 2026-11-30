@@ -1,4 +1,8 @@
 import { Vector3 } from 'three';
+import {
+  decodeStreetSpace,
+  type StreetSpacePoints,
+} from './v2/street-space-bake';
 import { hashString } from '../../../shared/rng';
 import { mapSeason } from '../maps/shared/climate';
 import { setPackSeason } from '../assets/builders/tree-packs';
@@ -153,6 +157,9 @@ export interface TunnelAcoustics {
 
 export class World implements GroundProvider {
   readonly gen: TerrainGenerator;
+  /** The street space's baked heights (`NetworkDef.streetSpaceBake`) once loaded; `streetSpaceReady` settles then. */
+  streetSpace?: Map<number, StreetSpacePoints[]>;
+  readonly streetSpaceReady?: Promise<void>;
   /** The map's road (geometry: terrain carving, meshes, physics surface), whatever stage runs on it. */
   readonly road: Road;
   /** The stage driven in this world (MapDef.stages); the world itself is the same for every stage of the map. */
@@ -223,6 +230,14 @@ export class World implements GroundProvider {
         ? stage
         : (map.stages.find((s) => s.id === stage) ?? map.stages[0]);
     this.gen = new TerrainGenerator(map);
+    const bake = map.network?.streetSpaceBake;
+    if (bake)
+      // (a missing or broken file: the road network works the points out itself)
+      this.streetSpaceReady = bake()
+        .then((bytes) => {
+          this.streetSpace = decodeStreetSpace(bytes);
+        })
+        .catch(() => {});
     this.road = this.gen.road;
     this.stageRoad = this.stageDef.reverse ? this.road.reversed() : this.road;
     const timing = this.stageDef.timing;

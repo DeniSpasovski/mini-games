@@ -245,6 +245,11 @@ export interface NetworkDef {
     medians?: number[][];
   };
   /**
+   * The street space's heights baked (v2/street-space-bake.ts, made by the map's bake test): loaded with the world and
+   * read by the road network's build instead of asking the field at every point.
+   */
+  streetSpaceBake?: () => Promise<Uint8Array>;
+  /**
    * Small city parks (scripts/realmap/park_block.py): footpaths (x, z polylines, `pathWidth` m wide) paved on the
    * drawn land and fountains (a stone basin of radius `r`, a tiered centrepiece). The lawn is the map's landcover paint.
    */

@@ -79,6 +79,8 @@ into `DETAILS.md`, never up.
   `TODO.md`; `maps/shared/` = format + helpers
 - Rally road engine v2 (`world/v2/`, maps with `MapDef.network`, so far `jackie-2`): road graph from
   `scripts/realmap/network.py`, templates, junctions, structures, walls, terrain conform; rally `DETAILS.md` "Road engine v2"
+  The street space's heights are baked (`maps/jackie-2/street-space-heights.bin`): after a change to the street space, network or ground
+  there, `JACKIE_BAKE=1 npx rstest run tests/rally/jackie2-street-space-bake.test.ts` writes it again (the test fails until then).
 - Rally cars: `cars/<car>/` = `<car>.ts`, README, local-only DETAILS (build notes + sources); `cars/shared/` = code for every car
 - 3, 2, 1 Kabooom (`src/games/kaboom/`): `STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, bots, architecture, performance, contract in `sim/types.ts`), `TASKS.md` (open work, local)
 - Hole Island: `src/games/hole/STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, levels, tiers, catalog, generator, debug, architecture), `TASKS.md`,

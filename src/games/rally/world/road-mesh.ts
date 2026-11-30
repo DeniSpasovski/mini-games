@@ -347,6 +347,8 @@ export async function buildRoadMeshSliced(
   pause: () => Promise<void>,
   sliceMs = 25,
 ): Promise<Group> {
+  // (the street space's baked heights, loading since the world was made)
+  await world.streetSpaceReady;
   const job = roadMeshJob(world);
   let r = job.next();
   while (!r.done) {
