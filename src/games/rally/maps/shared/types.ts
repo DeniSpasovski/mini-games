@@ -342,6 +342,8 @@ export interface BuildingDef {
     | 'church'
     | 'tomb';
   roof?: 'flat' | 'gable';
+  /** The roof's colour where a reference shows it (else a grey or brown picked by id). */
+  roofColor?: string;
   /** Real footprint outline, flat [dx, dz, ...] relative to (x, z) in world axes (absent = the box w x d). */
   poly?: number[];
 }
@@ -734,6 +736,11 @@ export interface TerrainDef {
    * sets its grass moisture (0 = as dry as the land round it, 1 = lush; default 1): a rough, part-dry lawn.
    */
   lawns?: (number[] | { pts: number[]; wet: number })[];
+  /**
+   * Dry ground: closed polygons (flat [x0, z0, ...], world metres) where the grass moisture is held at `moisture` (0 = dry
+   * ridge, 0.5 = neutral, 1 = wet) instead of the baked hollows: unwatered meadows and lots a valley floor would paint lush.
+   */
+  dryGround?: { poly: number[]; moisture: number }[];
   /**
    * A cut in the DRAWN terrain only (m, + = down; world x, z, `height` = the levelled terrain): where a wall holds a step the
    * 1 m terrain mesh cannot (a lot under a raised verge). Physics keeps the levelled heights.
