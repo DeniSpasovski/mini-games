@@ -153,7 +153,15 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
             const y = net.surfaceAt(w, i, 0, sg * foot);
             // (at its level = within ROAD_STEP: a wall between two roads further apart is the step between them)
             const o = field.sectionByOther(x, z, y, w, 0, ROAD_STEP);
-            if (o) {
+            // (a way's joint end on the next way of the same road, wider there: that wall eases out to the wider
+            // one's line, mesh.ts `jointStep`)
+            const end = i === 0 ? 0 : i === w.al.n - 1 ? 1 : -1;
+            const joint =
+              end >= 0 &&
+              !!o &&
+              o.nodes.includes(w.nodes[end]) &&
+              net.nodes.get(w.nodes[end])?.kind === 'joint';
+            if (o && !joint) {
               bad++;
               if (!at)
                 at = `${w.id} side ${side} @${w.al.s[i].toFixed(0)} on ${o.id} (${x.toFixed(0)}, ${z.toFixed(0)})`;
@@ -164,6 +172,52 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
         `[${map.id}] wall samples on another road: ${bad}${at ? ` (first ${at})` : ''}`,
       );
       expect(bad).toBe(0);
+    });
+
+    test('a wall running up to a joint runs on into the next way (no gap at the node)', () => {
+      // (the same road in two ways: a wall a sample or two short of the node on one side and the next way's wall
+      // likewise is one wall cut in two - both end samples carry it, `Network.jointWalls`)
+      let joints = 0;
+      const bad: string[] = [];
+      const near = (
+        w: (typeof net.ways)[number],
+        atEnd: boolean,
+        side: 0 | 1,
+      ) => {
+        const n = w.al.n;
+        for (let d = 0; d <= 3; d++) {
+          const i = atEnd ? n - 1 - d : d;
+          if (i < 0 || i >= n || w.st[i] === ST_DECK || w.wallLane[side][i])
+            return -1;
+          if (w.wall[side][i] !== WALL_NONE) return d;
+        }
+        return -1;
+      };
+      for (const nd of net.nodes.values()) {
+        if (nd.kind !== 'joint' || nd.ends.length !== 2) continue;
+        const [a, b] = nd.ends;
+        if (
+          (a.atEnd ? a.way.merge1 : a.way.merge0) ||
+          (b.atEnd ? b.way.merge1 : b.way.merge0)
+        )
+          continue;
+        for (const sa of [0, 1] as const) {
+          const sb = a.atEnd !== b.atEnd ? sa : ((1 - sa) as 0 | 1);
+          const da = near(a.way, a.atEnd, sa);
+          const db = near(b.way, b.atEnd, sb);
+          if (da < 0 || db < 0) continue;
+          const ka = a.way.wall[sa][a.atEnd ? a.way.al.n - 1 - da : da];
+          const kb = b.way.wall[sb][b.atEnd ? b.way.al.n - 1 - db : db];
+          if (ka !== kb) continue;
+          joints++;
+          if (da || db)
+            bad.push(`${a.way.id}/${sa} ${da} + ${b.way.id}/${sb} ${db}`);
+        }
+      }
+      console.info(
+        `[${map.id}] walls through joints: ${joints}, short of the node: ${bad.length}`,
+      );
+      expect(bad).toEqual([]);
     });
 
     test('every merge end runs onto its host road at its level', () => {

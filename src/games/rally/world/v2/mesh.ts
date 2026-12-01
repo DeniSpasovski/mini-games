@@ -67,6 +67,7 @@ import {
   ST_TUNNEL,
   WALL_CUT,
   WALL_FILL,
+  wallOff,
   type Way,
   worldT,
 } from './network';
@@ -3728,6 +3729,59 @@ function hallColumns(net: Network, w: Way, parts: Parts): void {
   }
 }
 
+/** Before a joint a wall's line and top ease over this length (m) to where they meet the next way's (`jointStep`). */
+const JOINT_EASE = 12;
+/** ... and runs on this far past the node (m), into the next way's wall. */
+const JOINT_OVERLAP = 0.15;
+
+/**
+ * Way `w`'s wall (`side`, `kind`) at its end `end` where the next way's wall runs on from a joint: how far its face line
+ * moves out to meet the next one's (m; the narrower way's wall moves out to the wider one's line, never onto a pavement)
+ * and half the step from its top to the next one's. Both meet on one line at one height at the node (different
+ * sections: the face lines differ by the step in their widths). Undefined where no wall of that kind runs on there
+ * (`Network.jointWalls` joins the runs).
+ */
+function jointStep(
+  net: Network,
+  w: Way,
+  end: 0 | 1,
+  side: 0 | 1,
+  kind: number,
+): { dt: number; dTop: number } | undefined {
+  const nd = net.nodes.get(w.nodes[end]);
+  if (!nd || nd.kind !== 'joint' || nd.ends.length !== 2) return undefined;
+  if (end ? w.merge1 : w.merge0) return undefined;
+  const o = nd.ends.find((e) => e.way !== w);
+  if (!o) return undefined;
+  const q = o.way;
+  const qs = ((end === 1) !== o.atEnd ? side : 1 - side) as 0 | 1;
+  const iw = end ? w.al.n - 1 : 0;
+  const iq = o.atEnd ? q.al.n - 1 : 0;
+  if (w.wall[side][iw] !== kind || q.wall[qs][iq] !== kind) return undefined;
+  const line = (v: Way, i: number, sd: 0 | 1) => {
+    const foot = sd === 0 ? v.sec.footL : v.sec.footR;
+    const t = foot + (kind === WALL_FILL ? PARAPET_OUT : wallOff(v, i, sd));
+    return Math.abs(worldT(v, i, 0, sd === 0 ? t : -t));
+  };
+  const top = (v: Way, i: number, sd: 0 | 1) => {
+    const E = net.surfaceAt(
+      v,
+      i,
+      0,
+      (sd === 0 ? 1 : -1) * (sd === 0 ? v.sec.footL : v.sec.footR),
+    );
+    return kind === WALL_FILL
+      ? E + PARAPET_H
+      : Math.max(v.wallTop[sd][i], E + 0.6) + 0.12;
+  };
+  // (a tunnel wall's top is the slab's)
+  const tunnel = w.st[iw] === ST_TUNNEL || q.st[iq] === ST_TUNNEL;
+  return {
+    dt: Math.max(0, line(q, iq, qs) - line(w, iw, side)),
+    dTop: tunnel ? 0 : (top(q, iq, qs) - top(w, iw, side)) / 2,
+  };
+}
+
 function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
   const dl = w.tpl.daylight;
   for (const side of [0, 1] as const) {
@@ -3769,15 +3823,36 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         const s1 = deck1
           ? w.al.s[i1 + 1] - 1
           : Math.min(w.al.length, w.al.s[i1] + 1);
+        // (at a joint the next way's wall runs on: line and top ease to where the two meet)
+        const j0 = i0 === 0 ? jointStep(net, w, 0, side, kind) : undefined;
+        const j1 =
+          i1 === w.al.n - 1 ? jointStep(net, w, 1, side, kind) : undefined;
+        const ease = (d: number) => {
+          const u = Math.max(0, 1 - d / JOINT_EASE);
+          return u * u * (3 - 2 * u);
+        };
         for (const s of rowsBetween(w, s0, s1)) {
           const fr = frameAt(w, s);
+          // (a joint end reaches a little past the node: the two ways' walls overlap there, no wedge where they kink)
+          const ext =
+            s === s1 && j1
+              ? JOINT_OVERLAP
+              : s === s0 && j0
+                ? -JOINT_OVERLAP
+                : 0;
+          fr.x += fr.tx * ext;
+          fr.z += fr.tz * ext;
+          const e0 = j0 ? ease(s) : 0;
+          const e1 = j1 ? ease(w.al.length - s) : 0;
+          const jt = sg * ((j0?.dt ?? 0) * e0 + (j1?.dt ?? 0) * e1);
+          const jTop = (j0?.dTop ?? 0) * e0 + (j1?.dTop ?? 0) * e1;
           const k = Math.min(
             w.al.n - 1,
             Math.round(s / (w.al.length / (w.al.n - 1))),
           );
           const E = net.surfaceAt(w, fr.i, fr.f, sg * foot);
           // (a cut wall out on the surveyed line past a verge, `wallOut`: the row moves out with it)
-          const v = kind === WALL_CUT ? sg * vergeAt(fr, side) : 0;
+          const v = (kind === WALL_CUT ? sg * vergeAt(fr, side) : 0) + jt;
           const [x, z] = lat(fr, tWall + v);
           if (kind === WALL_CUT) {
             const kk = Math.min(i1, Math.max(i0, k));
@@ -3797,7 +3872,9 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                 : Math.max(
                     past[kk] ? pastTop(kk) : wt[ka] + (wt[kb] - wt[ka]) * tf,
                     E + 0.6,
-                  ) + 0.12;
+                  ) +
+                  0.12 +
+                  jTop;
             face.push({ x, z, bot: E - 0.3, top });
             // the back of the coping drops to the land it holds (a lane wall is a thin body in the gap)
             const back = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
@@ -3821,8 +3898,8 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             });
             cap.push(rowOf(fr, top, sideShift(fr, side) + v));
           } else {
-            const top = E + PARAPET_H;
-            const [ox, oz] = lat(fr, tWall + sg * 0.05);
+            const top = E + PARAPET_H + jTop;
+            const [ox, oz] = lat(fr, tWall + v + sg * 0.05);
             // (the DRAWN land at its foot, a little out and further down the bank: the face reaches it, no gap)
             let ground = Infinity;
             for (const o of [0.6, 1.5]) {
@@ -3834,9 +3911,9 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
               );
             }
             face.push({ x, z, bot: Math.min(ground, E) - 0.4, top });
-            const [ix, iz] = lat(fr, tWall - sg * FILL_W);
+            const [ix, iz] = lat(fr, tWall + v - sg * FILL_W);
             inner.push({ x: ix, z: iz, bot: E - 0.1, top });
-            cap.push(rowOf(fr, top, sideShift(fr, side)));
+            cap.push(rowOf(fr, top, sideShift(fr, side) + v));
           }
         }
         const p = parts.at(face[0].x, face[0].z);

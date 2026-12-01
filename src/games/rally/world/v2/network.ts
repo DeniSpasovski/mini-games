@@ -953,6 +953,7 @@ export class Network {
     this.facedPortals();
     this.dividingWalls(land);
     this.facedWalls();
+    this.jointWalls();
     // (a verge leads only to a cut wall of the way's own: none in front of a fill wall, a lane wall or open land)
     for (const w of this.ways)
       if (w.wallOut)
@@ -960,6 +961,43 @@ export class Network {
           for (let i = 0; i < w.al.n; i++)
             if (w.wall[side][i] !== WALL_CUT || w.wallLane[side][i])
               w.wallOut[side][i] = 0;
+  }
+
+  /**
+   * A wall running up to a joint runs on to it where the next way's wall on that side runs on from it (same kind): the
+   * two are one wall. The wall pass sees the next way's pavement past the node as another road at this one's level (or
+   * as the land it holds) and leaves the last sample or two of each without one: a gap at every such joint.
+   */
+  private jointWalls(): void {
+    for (const nd of this.nodes.values()) {
+      if (nd.kind !== 'joint' || nd.ends.length !== 2) continue;
+      const [a, b] = nd.ends;
+      if (a.way === b.way) continue;
+      const merged = (e: { way: Way; atEnd: boolean }) =>
+        e.atEnd ? e.way.merge1 : e.way.merge0;
+      if (merged(a) || merged(b)) continue;
+      for (const sa of [0, 1] as const) {
+        // (two ways running the same direction through the node keep their sides, two meeting head on swap them)
+        const sb = a.atEnd !== b.atEnd ? sa : ((1 - sa) as 0 | 1);
+        const ka = jointWallFrom(a.way, a.atEnd, sa);
+        const kb = jointWallFrom(b.way, b.atEnd, sb);
+        if (!ka || !kb || ka.kind !== kb.kind) continue;
+        for (const [e, side, k] of [
+          [a, sa, ka],
+          [b, sb, kb],
+        ] as const) {
+          const w = e.way;
+          const end = e.atEnd ? w.al.n - 1 : 0;
+          const dir = e.atEnd ? -1 : 1;
+          for (let i = end; i !== k.i; i += dir) {
+            w.wall[side][i] = k.kind;
+            w.wallTop[side][i] = w.wallTop[side][k.i];
+            w.wallCarried[side][i] = w.wallCarried[side][k.i];
+            if (w.wallOut) w.wallOut[side][i] = w.wallOut[side][k.i];
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -5244,6 +5282,33 @@ export function runsOf(a: ArrayLike<number>, v: number): [number, number][] {
 const LINE_PAD = 1;
 /** `nearLines` skips a segment whose squared distance beats the way's nearest by this factor (rounding margin). */
 const NEAR_SLACK = 1 + 1e-9;
+
+/** A wall this many samples short of a joint at most runs on to it (`Network.jointWalls`). */
+const JOINT_WALL_SAMPLES = 3;
+
+/**
+ * The wall on `side` of way `w` nearest its end at a joint (`atEnd`: the way's last sample, else its first): its sample
+ * and kind, when one starts within JOINT_WALL_SAMPLES of the end with no deck or lane wall between.
+ */
+function jointWallFrom(
+  w: Way,
+  atEnd: boolean,
+  side: 0 | 1,
+): { i: number; kind: number } | undefined {
+  const n = w.al.n;
+  const dir = atEnd ? -1 : 1;
+  for (
+    let d = 0, i = atEnd ? n - 1 : 0;
+    d <= JOINT_WALL_SAMPLES;
+    d++, i += dir
+  ) {
+    if (i < 0 || i >= n || w.st[i] === ST_DECK || w.wallLane[side][i])
+      return undefined;
+    const kind = w.wall[side][i];
+    if (kind !== WALL_NONE) return { i, kind };
+  }
+  return undefined;
+}
 
 /** Close gaps of up to `gap` samples inside runs of the same value, then drop runs shorter than `min` samples. */
 function cleanRuns(a: Uint8Array, gap: number, min: number): void {

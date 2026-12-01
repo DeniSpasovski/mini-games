@@ -659,7 +659,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   wall takes its height from the land right behind it (`NEAR_PROBE`), steps down at an open run end (`WALL_END_SLOPE`)
   and is banned only where its own wall line runs under a deck (also a deck found over the next way of the same road at
   a joint); there it stands up to the soffit and the land behind it rises to the deck. The way's own end is not an open
-  end; at a joint the wall runs on to the node. A fill wall
+  end; at a joint the wall runs on to the node, also where the wall pass saw the next way as another road
+  (`jointWalls`), and the two ways' walls meet there as one: the narrower way's face line and both tops ease to the
+  other's over `JOINT_EASE`, each end reaching `JOINT_OVERLAP` past the node (mesh `jointStep`). A fill wall
   within `WALL_DECK_JOIN` of a deck end on its side runs on to the deck (never over a road beneath), from its parapet's end
   on the parapet's lines; its concrete bed reaches the scaled pavement edge (`sideShift`). A lower-ranked road's cut wall within
   `FACE_GAP` in front of a higher road's fill wall gives way to it (`facedWalls`): one face, the land between at the
