@@ -5,7 +5,7 @@ import {
   ARM_BONES,
   buildCrew,
   crewSit,
-  driverArms,
+  driverRig,
 } from '../../src/games/rally/assets/builders/crew';
 import { wheelAt } from '../../src/games/rally/cars/shared/cockpit';
 import { helmet } from '../../src/games/rally/assets/builders/crew-helmet';
@@ -155,12 +155,14 @@ describe('rally crew in the seats', () => {
         ...ARM_BONE.up,
         ...ARM_BONE.fore,
         ...ARM_BONE.hand,
+        ARM_BONE.chest,
+        ARM_BONE.head,
       ])
         expect(used.has(b), `${c.id} bone ${b}`).toBe(true);
       const [co] = buildCrew(true, 1, { cockpit: cp, livery: lv });
       expect(co.geometry.getAttribute('skinIndex'), c.id).toBeUndefined();
       // The arms as built: the glove's cuff at the wrist, a hand's length from the rim.
-      for (const a of driverArms(cp)) {
+      for (const a of driverRig(cp).arms) {
         expect(a.cuff.distanceTo(a.wrist), c.id).toBeLessThan(0.06);
         expect(a.cuff.distanceTo(wheelAt(cp)), c.id).toBeLessThan(
           cp.wheel.r + 0.1,
