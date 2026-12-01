@@ -819,6 +819,7 @@ export class FarForest {
       imp.atlas,
       imp.spheres,
       imp.bounds,
+      imp.crowns,
       true,
       {
         key: 'far-trees-v2',

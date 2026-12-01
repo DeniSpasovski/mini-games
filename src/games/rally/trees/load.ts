@@ -316,9 +316,10 @@ export class TreeLibrary {
     material: MeshLambertMaterial;
     /** The far impostors' material: no baked depth (trees/draw.ts IMPOSTOR_FLAT_FROM). */
     farMaterial: MeshLambertMaterial;
-    /** Per slot: bounding sphere, frame bounds, height (m): world/far-forest.ts makes its own impostor material. */
+    /** Per slot: bounding sphere, frame bounds, crown, height (m): world/far-forest.ts makes its own impostor material. */
     spheres: { cy: number; r: number }[];
     bounds: [number, number, number, number][];
+    crowns: Crown[];
     heights: number[];
   } | null = null;
   /** What loading cost (trees/Performance.md#counters). */
@@ -392,6 +393,7 @@ export class TreeLibrary {
     const allPixels: ImpostorPixels[] = [];
     const spheres: { cy: number; r: number }[] = [];
     const bounds: [number, number, number, number][] = [];
+    const crowns: Crown[] = [];
     const heights: number[] = [];
     const baked: Promise<unknown>[] = [];
     for (const { def, i, key, g, impostor } of results) {
@@ -425,6 +427,7 @@ export class TreeLibrary {
       v.loaded.slot = allPixels.length;
       allPixels.push(v.pixels);
       spheres.push(g.info.sphere);
+      crowns.push(g.info.crown);
       heights.push(g.info.height);
       bounds.push(impostorBounds(v.pixels));
       report(++done / jobs.length);
@@ -434,10 +437,11 @@ export class TreeLibrary {
       const atlas = impostorArray(renderer, allPixels, chains);
       lib.impostors = {
         atlas,
-        material: impostorMaterial(atlas, spheres, bounds),
-        farMaterial: impostorMaterial(atlas, spheres, bounds, true),
+        material: impostorMaterial(atlas, spheres, bounds, crowns),
+        farMaterial: impostorMaterial(atlas, spheres, bounds, crowns, true),
         spheres,
         bounds,
+        crowns,
         heights,
       };
     }

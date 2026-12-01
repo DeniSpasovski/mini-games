@@ -85,6 +85,8 @@ export const worldUniforms = {
   wsSkyVis: { value: new Vector4(0, 0, 0, 0) },
   /** `?light=v2` (`setSkyVis`): the share of the sun a leaf gets in its own crown's shade, 1 = the default look's. */
   wsLeafSun: { value: 1 },
+  /** `?light=v2` (`setSkyVis`): the share of the light through the leaves (`FOLIAGE_TERM`) a sunlit leaf passes, 1 = the default look's. */
+  wsLeafThru: { value: 1 },
   /** Baked terrain light (world/terrain-light.ts: R the shadow line, G sky in view, B its penumbra), its ground mapping and strengths. */
   wsTerrain: { value: null as Texture | null },
   wsTerrainMap: { value: new Vector4(0, 0, 0, 0) },
@@ -375,17 +377,20 @@ export function setEnvDiffuse(share: number): void {
 /**
  * `?light=v2`: the sky's light on everything but the ground (which has its own terms) dimmed by the stand of trees
  * round it (`SKY_VIS`); `cut` = [sideways / down, up] at a closed stand, `leaves` the share a crown's foliage gets,
- * `leafSun` the share of the sun a leaf gets in its own crown's shade (`FOLIAGE_TERM`).
+ * `leafSun` the share of the sun a leaf gets in its own crown's shade, `leafThru` the share of the light through the
+ * leaves (both `FOLIAGE_TERM`).
  */
 export function setSkyVis(
   cut: readonly [number, number] | null,
   leaves = 1,
   leafSun = 1,
+  leafThru = 1,
 ): void {
   const v = worldUniforms.wsSkyVis.value;
   if (cut) v.set(1, cut[0], cut[1], leaves);
   else v.x = 0;
   worldUniforms.wsLeafSun.value = cut ? leafSun : 1;
+  worldUniforms.wsLeafThru.value = cut ? leafThru : 1;
 }
 
 /** Height where the fog has its nominal density (the ground at the focus point; call every frame). */
@@ -870,6 +875,7 @@ uniform vec4 wsCanopyLocalMap;
 uniform float wsCanopyAO;
 uniform vec4 wsSkyVis;
 uniform float wsLeafSun;
+uniform float wsLeafThru;
 uniform vec4 wsShadowBox;
 uniform vec4 wsForest;
 uniform sampler2D wsTerrain;
@@ -1150,6 +1156,13 @@ const SUN_TERMS = /* glsl */ `
 				wsSelfT *= mix( wsLeafSun, 1.0, wsSelfT );
 			#endif
 			directLight.color *= wsSelfT;
+		#elif defined( TREE_IMPOSTOR )
+			// The same crown shade for an impostor, from its baked depth (trees/materials.ts IMPOSTOR_SELF_SHADE).
+			wsSelfT = tiSelfT;
+			#ifdef USE_LIGHT_PROBES
+				wsSelfT *= mix( wsLeafSun, 1.0, wsSelfT );
+			#endif
+			directLight.color *= wsSelfT;
 		#endif
 		float wsSunVis = 1.0;
 		float wsNearW = 0.0;
@@ -1220,7 +1233,12 @@ const FOLIAGE_TERM = /* glsl */ `
 				float wsFwd = saturate( dot( - geometryViewDir, directLight.direction ) );
 				wsFwd *= wsFwd;
 				wsFwd *= wsFwd;
-				reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3( 1.0, 1.0, 0.3 ) * ( float( RALLY_FOLIAGE ) * ( wsWrap + 1.5 * wsFwd ) * ( 1.0 - tlThickness ) );
+				// ?light=v2 (\`wsLeafThru\`): tuned to the default look's sun, it whitened a back-lit card under the stronger one.
+				float wsThru = float( RALLY_FOLIAGE );
+				#ifdef USE_LIGHT_PROBES
+					wsThru *= wsLeafThru;
+				#endif
+				reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3( 1.0, 1.0, 0.3 ) * ( wsThru * ( wsWrap + 1.5 * wsFwd ) * ( 1.0 - tlThickness ) );
 				// A leaf's waxy top catches the sun: a glint where its bent normal halves the view and the sun (F0 ~0.04,
 				// glossy), which is most of what makes a sunlit clump read lighter than its shaded side.
 				vec3 wsH = normalize( directLight.direction + geometryViewDir );

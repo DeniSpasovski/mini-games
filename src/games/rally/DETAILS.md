@@ -224,7 +224,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     terms, everything else takes the terrain's sky in view and loses the share the stand of trees round it shuts out
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
     (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
-    shade a leaf takes only a share of the sun (`V2.leafSun`): that light was tuned to the default look's weaker sun.
+    shade a leaf takes only a share of the sun (`V2.leafSun`), and a share of the light through the leaves
+    (`V2.leafThru`, else back-lit near cards wash out): both were tuned to the default look's weaker sun.
   - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it.
   - Exposure: one for the whole day like the default look's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the default look. Under trees it opens up
@@ -472,6 +473,12 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Generated trees' leaves** (`trees/leaves/<style>.webp` + `-n.webp`, `scripts/trees/bake-leaves.py`): the broadleaf and
   pine sprays are photo crops of the same LOLIPOP packs' leaf textures (normal + thickness from the pack normal map), decoded
   in the tree worker (`trees/leafphoto.ts`); node tests, vines and the narrow / juniper styles keep the drawn atlas (`leaftex.ts`).
+  Shading (`trees/materials.ts`): each card's value (+-15 %) and hue spread round its tree's tint, seeded by its centre
+  (`CARD_VALUE` / `CARD_HUE`, vertex only), so a crown is never one flat tone; seen from below a card shows a share of its
+  leaves' paler underside (`vTreeUnder`, `UNDER_MIN`..1 per card). Impostors (far forest too) shade their crown like the
+  far sprites: the light through the crown's ellipsoid to the pixel's baked point (`IMPOSTOR_SELF_SHADE`), on the sun and
+  the sky, so a far tree has a darker heart and underside; their third atlas layer holds the sprites' thickness and AO
+  (the AO darkens the sky light only, as on the sprites).
 - **Hero trees** (`pack_pine` / `pack_oak` / `pack_fir` / `pack_birch` / `pack_maple` / `pack_elm` / `pack_willow` / `pack_lilac` /
   `pack_bush`, `assets/builders/tree-packs.ts`): CC BY pack models, kept in the catalog but used by no map (every map grows
   generated trees only; they cost too much). The hooks stay: `MapDef.heroTrees` (a share of a species' scattered trees near

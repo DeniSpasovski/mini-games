@@ -266,6 +266,11 @@ const V2 = {
    */
   leafSun: 0.7,
   /**
+   * The share of the light through the leaves a sunlit leaf passes (`setSkyVis`, `FOLIAGE_TERM`): tuned to the default
+   * look's sun, at full strength it washed back-lit near cards out to one pale tone under this one.
+   */
+  leafThru: 0.6,
+  /**
    * Under trees the exposure opens up by as much as this many stops (`adapt`), as an eye or an auto-exposing camera
    * does: the light there is right, but a fixed exposure shows it darker than a driver sees it. Driven by the crown
    * cover round the camera (not the frame, so no feedback), eased over `adaptTime` s; open ground keeps its exposure.
@@ -771,7 +776,12 @@ export class Environment {
     this.envDiffuse = envDiffuse;
     // light=v2: the sky's diffuse light comes from the probe (`rebuildEnvMap`), the env map gives reflections only.
     setEnvDiffuse(this.daylight ? 0 : envDiffuse);
-    setSkyVis(this.daylight ? V2.standCut : null, V2.leaves, V2.leafSun);
+    setSkyVis(
+      this.daylight ? V2.standCut : null,
+      V2.leaves,
+      V2.leafSun,
+      V2.leafThru,
+    );
     // In the scene only under light=v2: a light probe turns on USE_LIGHT_PROBES in every program.
     if (this.daylight) this.scene.add(this.probe);
     else {
