@@ -218,6 +218,24 @@ export class Heightfield implements TerrainSampler {
     return false;
   }
 
+  /** A chunk generated whole and not kept (the terrain worker: the arrays go to the page). */
+  build(cx: number, cz: number): HeightArrays {
+    const job = this.steps(cx, cz);
+    let r = job.next();
+    while (!r.done) r = job.next();
+    return r.value;
+  }
+
+  /** A chunk the terrain worker generated (world/terrain-jobs.ts); kept unless this thread has it already. */
+  put(cx: number, cz: number, a: HeightArrays): void {
+    const k = key(cx, cz);
+    if (this.chunks.has(k)) return;
+    const c = new HeightChunk(cx, cz, this.cell, a);
+    c.lastUsed = this.frame;
+    this.pending.delete(k);
+    this.chunks.set(k, c);
+  }
+
   private pending = new Map<number, Generator<void, HeightChunk>>();
 
   /** The chunk from the disk cache (now in `chunks`), if the load read it. */

@@ -996,6 +996,10 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures; the tree workers read the IndexedDB cache. `play.ts` starts the tree workers (`warmTreeWorkers`) while the map
   data loads, so the Trees phase finds them running. `__rally.loadTimings` splits the load by phase.
+- Road network (v2) maps sample their terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`): it
+  builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
+  slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
+  answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
 - A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`). Long synchronous steps
   set their label and `paint()` first.
 

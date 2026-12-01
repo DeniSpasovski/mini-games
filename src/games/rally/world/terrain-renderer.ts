@@ -9,6 +9,7 @@ import { mapSeason } from '../maps/shared/climate';
 import { farShadowCaster } from './far-shadow';
 import { CHUNK_CELLS, deRidge } from './heightfield';
 import type { GenCache } from './gen-cache';
+import type { TerrainAnswer, TerrainJobs } from './terrain-jobs';
 import type { TerrainGenerator } from './terrain-gen';
 import {
   getTerrainMaterial,
@@ -47,6 +48,10 @@ const MERGE_SLACK = 2;
 const REPLAN = 8;
 /** Build time a tile near the car may take in a frame whatever the budget (ms): the car must never outrun it. */
 const URGENT_MS = 2.5;
+/** Tile builds handed to the terrain worker at once (`TerrainOptions.jobs`). */
+const MAX_INFLIGHT = 6;
+/** A near tile whose worker answer is this late (ms) is built here instead: the car must never outrun it. */
+const STALE_MS = 120;
 /** Released tile geometries kept for reuse, oldest dropped first. */
 const SPARE_TILES = 96;
 
@@ -93,6 +98,8 @@ export interface TerrainOptions {
   deferMoisture?: boolean;
   /** Tiles cast sun shadows (both shadow maps: `farShadowCaster`). */
   castShadow?: boolean;
+  /** Tile samples built in the terrain worker (world/terrain-jobs.ts); unset or not ready: sampled on this thread. */
+  jobs?: TerrainJobs;
 }
 
 export class TerrainRenderer {
@@ -117,6 +124,9 @@ export class TerrainRenderer {
   private job: SampleJob | null = null;
   /** Chunks a culvert stands on: their LOD0 tile draws with the holes material (`getTerrainMaterial`). */
   private holed = new Set<number>();
+  /** Builds handed to the terrain worker by `spareKey`: when sent, and the answer once it is in (null: build here). */
+  private inflight = new Map<string, { t: number; r?: TerrainAnswer | null }>();
+  private inflightOpen = 0;
   /** Tile builds still wanted (for loading screens / stats). */
   pending = 0;
   /**
@@ -216,25 +226,55 @@ export class TerrainRenderer {
     // the car is about to drive on) may take URGENT_MS whatever the frame's budget.
     const deadline0 = Math.max(t0 + budgetMs, performance.now() + 0.5);
     const urgent = Math.max(deadline0, t0 + URGENT_MS);
-    for (; this.next < todo.length; this.next++) {
-      const w = todo[this.next];
-      const deadline = w.d <= this.lodDistances[0] * 0.5 ? urgent : deadline0;
-      if (this.tiles.get(key(w.cx, w.cz, w.span))?.lod === w.lod) continue;
+    const jobs =
+      this.opts.jobs?.ready && !this.opts.jobs.failed
+        ? this.opts.jobs
+        : undefined;
+    // the first build still waiting for the worker: `next` stays there, the builds after it go on
+    let held = -1;
+    for (let i = this.next; i < todo.length; i++) {
+      const w = todo[i];
+      const done = () => {
+        if (held < 0) this.next = i + 1;
+      };
+      const near = w.d <= this.lodDistances[0] * 0.5;
+      const deadline = near ? urgent : deadline0;
+      if (this.tiles.get(key(w.cx, w.cz, w.span))?.lod === w.lod) {
+        done();
+        continue;
+      }
       // Kept from earlier: no build, no deadline.
       if (this.spare.has(spareKey(w))) {
         this.buildTile(w);
         reused++;
+        done();
         continue;
       }
       if (built > 0 && performance.now() > deadline) break;
-      // LOD0 needs the 1 m heightfield: generate it time-sliced, build the mesh when ready.
-      if (w.lod === 0 && !this.world.heightfield.prepare(w.cx, w.cz, deadline))
-        break;
+      // (past a few waiting builds the rest waits for the next frame: no walk over the whole plan every frame)
+      if (held >= 0 && i - held > 4 * MAX_INFLIGHT) break;
       // Tiles that only split / merge at the same LOD copy their vertices from the tiles they replace.
       let job: Vertices | undefined = w.lod > 0 ? this.reuse(w) : undefined;
       // A coarse tile the load generated last time (the disk cache, world/gen-cache.ts).
       const id = `t:${w.cx},${w.cz},${w.span},${w.lod}`;
       if (!job && w.lod > 0) job = this.cache?.take<Vertices>(id);
+      if (!job && jobs) {
+        const r = this.fromWorker(w, jobs, near);
+        if (r === 'wait') {
+          if (held < 0) held = i;
+          continue;
+        }
+        if (r) {
+          this.buildTile(w, r.tile, r.sink);
+          if (r.tile && this.cache?.recording) this.cache.put(id, r.tile);
+          built++;
+          done();
+          continue;
+        }
+      }
+      // LOD0 needs the 1 m heightfield: generate it time-sliced, build the mesh when ready.
+      if (w.lod === 0 && !this.world.heightfield.prepare(w.cx, w.cz, deadline))
+        break;
       // Generator tiles are sampled a few rows at a time (a 33 x 33 grid takes 1-9 ms on Jackie / Ajvatovci).
       let sampled = false;
       if (!job && w.lod > 0) {
@@ -247,6 +287,7 @@ export class TerrainRenderer {
         this.cache.put(id, { pos: job!.pos, nor: job!.nor, spl: job!.spl });
       this.job = null;
       built++;
+      done();
     }
     this.pending = todo.length - this.next;
     if (moved || built > 0 || reused > 0) this.unloadReplaced();
@@ -308,6 +349,12 @@ export class TerrainRenderer {
     for (const [k, w] of want)
       if (this.tiles.get(k)?.lod !== w.lod) todo.push(w);
     todo.sort((a, b2) => a.d - b2.d);
+    // (worker answers for builds the new plan no longer has)
+    if (this.inflight.size) {
+      const keep = new Set(todo.map(spareKey));
+      for (const [k, f] of this.inflight)
+        if (f.r !== undefined && !keep.has(k)) this.inflight.delete(k);
+    }
     this.want = want;
     this.todo = todo;
     this.next = 0;
@@ -561,13 +608,70 @@ export class TerrainRenderer {
     return j;
   }
 
-  private buildTile(w: Want, sampled?: Vertices): void {
+  /**
+   * Tile `w` from the terrain worker: 'wait' while it is out (sent now if there is room), its samples once in, or
+   * undefined = build it here (no room for a near tile, a late answer for one, or a failed job).
+   */
+  private fromWorker(
+    w: Want,
+    jobs: TerrainJobs,
+    near: boolean,
+  ): 'wait' | { tile?: Vertices; sink?: Float64Array } | undefined {
+    const k = spareKey(w);
+    const now = performance.now();
+    const f = this.inflight.get(k);
+    if (!f) {
+      if (this.inflightOpen >= MAX_INFLIGHT) return near ? undefined : 'wait';
+      const e: { t: number; r?: TerrainAnswer | null } = { t: now };
+      const done = (r: TerrainAnswer | null): void => {
+        this.inflightOpen--;
+        e.r = r;
+        // (the chunk serves the physics too)
+        if (r?.chunk) this.world.heightfield.put(w.cx, w.cz, r.chunk);
+      };
+      this.inflightOpen++;
+      let sent: boolean;
+      if (w.lod === 0) sent = jobs.chunk(w.cx, w.cz, done);
+      else {
+        const step = STEPS[w.lod];
+        const g = this.grid(w.cx, w.cz, w.span, w.lod);
+        sent = jobs.tile(
+          {
+            x: g.x * this.cs,
+            z: g.z * this.cs,
+            d: step * this.world.heightfield.cell,
+            nx: g.nx,
+            nz: g.nz,
+            chunkStep: CHUNK_CELLS / step,
+          },
+          done,
+        );
+      }
+      if (!sent) {
+        this.inflightOpen--;
+        return undefined;
+      }
+      this.inflight.set(k, e);
+      return 'wait';
+    }
+    if (f.r === undefined) {
+      if (!near || now - f.t < STALE_MS) return 'wait';
+      this.inflight.delete(k);
+      return undefined;
+    }
+    this.inflight.delete(k);
+    if (!f.r) return undefined;
+    return w.lod === 0 ? { sink: f.r.sink } : { tile: f.r.tile };
+  }
+
+  private buildTile(w: Want, sampled?: Vertices, sinkAt?: Float64Array): void {
     const k = key(w.cx, w.cz, w.span);
     const old = this.tiles.get(k);
     const sk = spareKey(w);
     let geometry = this.spare.get(sk);
     if (geometry) this.spare.delete(sk);
-    else geometry = this.buildGeometry(w.cx, w.cz, w.span, w.lod, sampled);
+    else
+      geometry = this.buildGeometry(w.cx, w.cz, w.span, w.lod, sampled, sinkAt);
     if (old) {
       this.keep(old);
       old.mesh.geometry = geometry;
@@ -602,6 +706,8 @@ export class TerrainRenderer {
     span: number,
     lod: number,
     sampled?: Vertices,
+    /** LOD0: the worker's cut at each vertex ((CHUNK_CELLS + 1)^2), instead of asking `gen.sink`. */
+    sinkAt?: Float64Array,
   ): BufferGeometry {
     const step = STEPS[lod];
     const { x: ox, z: oz, nx, nz } = this.grid(cx, cz, span, lod);
@@ -628,7 +734,12 @@ export class TerrainRenderer {
           const gj = j * step;
           pos[v * 3] = gi * cell;
           pos[v * 3 + 1] =
-            c.h(gi, gj) - (sink ? sink(x0 + gi * cell, z0 + gj * cell) : 0);
+            c.h(gi, gj) -
+            (sinkAt
+              ? sinkAt[gj * row + gi]
+              : sink
+                ? sink(x0 + gi * cell, z0 + gj * cell)
+                : 0);
           pos[v * 3 + 2] = gj * cell;
           const s = gj * row + gi;
           nor[v * 3] = c.normals[s * 3];

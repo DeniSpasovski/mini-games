@@ -161,6 +161,11 @@ export function loadMap(id: string): Promise<MapDef> {
   return p;
 }
 
+/** Just the full definition of map `id` (no prop models or tree packs: a worker's own `World` for terrain samples). */
+export function loadMapDef(id: string): Promise<MapDef> {
+  return ENTRIES.find((e) => e.info.id === id)!.load();
+}
+
 /** A stage (`getStage` fallback) with its full map: `new World(map, stage)`. */
 export async function loadStage(
   id: string,
