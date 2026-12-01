@@ -24,6 +24,8 @@ import { addWorldUniforms } from '../engine/world-shading';
 import { BAYER_DITHER_8 } from '../world/lod-fade';
 import {
   ALPHA_TEST,
+  CLUSTER_COLS,
+  CLUSTER_ROWS,
   spriteAtlas,
   type LeafStyle,
   type SpriteAtlas,
@@ -320,6 +322,14 @@ const VERTEX_MAIN = /* glsl */ `
 /** Per-card spread of a leaf sprite's value (0.3 = +-15 %) and hue (turns) round its tree's tint (`SPRITE_PROJECT`). */
 const CARD_VALUE = 0.3;
 const CARD_HUE = 0.025;
+/**
+ * Leaf to leaf inside a card (`FRAGMENT_COLOR`): hue (turns, +-) and value (+-) spread over a smooth pattern with
+ * patches about `LEAF_SPREAD_PX` pixels of a `LEAF_SPREAD_IMAGE` px atlas image across (two or three leaves).
+ */
+const LEAF_HUE = 0.018;
+const LEAF_VALUE = 0.07;
+const LEAF_SPREAD_PX = 40;
+const LEAF_SPREAD_IMAGE = 512;
 /** The least share of its underside a card seen from below shows (`vTreeUnder`): leaves tilt, not all face down. */
 const UNDER_MIN = 0.3;
 
@@ -478,7 +488,13 @@ const FRAGMENT_DITHER = /* glsl */ `
 const FRAGMENT_COLOR = /* glsl */ `
 	// Baked AO darkens the albedo a little (the ambient gets the rest, FRAGMENT_AMBIENT); sprites: the ambient only.
 	#ifdef TREE_SPRITE
-		diffuseColor.rgb = treeHue( diffuseColor.rgb, vTreeTint.x ) * vTreeTint.y;
+		// Leaf to leaf inside a card (the atlas is grey, the tint flat): a smooth hue / value pattern over the atlas
+		// (\`LEAF_SPREAD_PX\` image pixels, a few leaves), no texture fetch; it fades out where a pixel spans a patch.
+		vec2 tLp = vMapUv * vec2( ${CLUSTER_COLS * LEAF_SPREAD_IMAGE}.0, ${CLUSTER_ROWS * LEAF_SPREAD_IMAGE}.0 ) / ${LEAF_SPREAD_PX.toFixed(1)};
+		float tLn = sin( tLp.x * 1.7 + 2.0 * sin( tLp.y * 1.3 ) ) * sin( tLp.y * 1.9 + 1.5 * sin( tLp.x * 1.1 ) );
+		float tLv = sin( tLp.x * 1.23 - tLp.y * 0.71 + 3.0 * tLn );
+		float tLk = saturate( 1.5 - length( fwidth( tLp ) ) );
+		diffuseColor.rgb = treeHue( diffuseColor.rgb, vTreeTint.x + ${LEAF_HUE.toFixed(3)} * tLk * tLn ) * ( vTreeTint.y * ( 1.0 + ${LEAF_VALUE.toFixed(2)} * tLk * tLv ) );
 		#ifdef TREE_UNDERSIDE
 			// Seen from below, a broad leaf shows its underside: paler and greyer (~1.2 x, matte hairs and wax).
 			float tUnder = vTreeUnder;
@@ -1190,7 +1206,7 @@ function spriteLit(style: LeafStyle, depthOnly: boolean): MeshLambertMaterial {
     ...(style === 'pine' || style === 'juniper' ? {} : { TREE_UNDERSIDE: 1 }),
   };
   multi(m);
-  hookStandard(m, 'tree-sprite-v21', true, {
+  hookStandard(m, 'tree-sprite-v22', true, {
     tlSprNormal: { value: tex.normal },
     tlDepthOnly: { value: depthOnly ? 1 : 0 },
   });
