@@ -65,7 +65,7 @@ import {
 import { JUNCTION_ASPHALT, mouthCorners } from './junctions';
 import { streetDetail, type StreetDetail } from './street-detail';
 import { goreCushions, goreWedges } from './gore';
-import { streetDressingInstances } from './street-dressing';
+import { onWheels, streetDressingInstances } from './street-dressing';
 import {
   DECK_OVERHANG,
   PARAPET_H,
@@ -1043,17 +1043,26 @@ export class World implements GroundProvider {
         z = s.z - s.tx * lat;
         rotY += Math.atan2(s.tx, s.tz);
       }
-      // Arches etc. stand on the road centre height so they don't float over ditches.
+      // Arches etc. stand on the road centre height so they don't float over ditches; a vehicle on its wheels.
+      const ground = p.wheels
+        ? onWheels(
+            (gx, gz) => this.analytic.height(gx, gz),
+            x,
+            z,
+            rotY,
+            ...p.wheels,
+          )
+        : { y: this.analytic.height(x, z), tiltX: 0, tiltZ: 0 };
       return {
         asset: p.asset,
         variant: p.variant ?? i,
         x,
-        y: this.analytic.height(x, z),
+        y: ground.y,
         z,
         rotY,
         scale: p.scale ?? 1,
-        tiltX: 0,
-        tiltZ: 0,
+        tiltX: ground.tiltX,
+        tiltZ: ground.tiltZ,
       };
     });
   }

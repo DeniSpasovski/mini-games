@@ -934,7 +934,13 @@ export const ajvatovciMap: MapDef = {
     },
     ...VILLAGE_POOLS,
     // A fire engine standing by behind the tape of the street south off the road at ~3 235 m, nose to the road.
-    { asset: 'fire_truck_mk', x: 1232.6, z: -136.9, rotY: 87 },
+    {
+      asset: 'fire_truck_mk',
+      x: 1232.6,
+      z: -136.9,
+      rotY: 87,
+      wheels: [3, 1.1],
+    },
     { asset: 'village_sign', along: 2335, lateral: 5.2, rotY: 180 },
     { asset: 'village_sign', along: 3690, lateral: -5.2 },
     // Barrier row across the road 11 m before its end (15 m out from the monastery gate), facing the

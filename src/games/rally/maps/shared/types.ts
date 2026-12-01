@@ -1545,6 +1545,11 @@ export interface PropPlacement {
   scale?: number;
   /** Optional variant/seed. */
   variant?: number;
+  /**
+   * A vehicle standing on its wheels: half its wheel base and half its track (m). It is pitched and rolled to the
+   * ground under them (a sloping street) instead of standing level.
+   */
+  wheels?: [number, number];
 }
 
 export interface EnvironmentDef {
