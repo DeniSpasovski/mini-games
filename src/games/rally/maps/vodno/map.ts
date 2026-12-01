@@ -51,8 +51,15 @@ import {
 } from './lots';
 import { SKYLINE } from './skyline';
 import { JUNCTION_PAINT, PATCHES, SURFACE_SECTIONS } from './surface';
-import { START_SIDEWALKS, startBuildings, startStreets } from './start-area';
+import {
+  HALL_PAD,
+  START_DRY,
+  START_SIDEWALKS,
+  startBuildings,
+  startStreets,
+} from './start-area';
 import { START_LOT_PAD } from './landmarks/start-lot';
+import { COURT_PADS } from './landmarks/start-courts';
 import { FINISH, ROAD_LENGTH, START } from './stages';
 
 /**
@@ -645,8 +652,11 @@ export const vodnoMap: MapDef = {
       HOTEL_PAD,
       BUILDING_PAD,
       START_LOT_PAD,
+      ...COURT_PADS,
+      HALL_PAD,
     ],
     lawns: LAWNS,
+    dryGround: START_DRY,
     meshSink: LOT_MESH_SINK,
   },
   landcover: {
@@ -1514,17 +1524,20 @@ export const vodnoMap: MapDef = {
       skipJunctions: 4,
     },
     // Lamps along Salvador Aljende street at the start (the run-up and the first stretch of the climb).
-    {
-      asset: 'street_lamp',
+    // (at the back of the kerb strip, in front of the rock cut; the ones by the two retaining walls at 296-492 m, whose
+    // faces are 0.8-0.85 m out, stand closer in so they are not in them)
+    ...[
+      { from: 0, to: 290, offset: 1 },
+      { from: 304, to: 456, offset: 0.55 },
+      { from: 494, to: START + 380, offset: 1 },
+    ].map((r) => ({
+      asset: 'street_lamp' as const,
       every: 38,
-      from: 0,
-      to: START + 380,
-      side: 'right',
-      // (at the back of the kerb strip: in front of the rock cut and the crossroad wall, not in them)
-      offset: 1,
+      ...r,
+      side: 'right' as const,
       minRadius: 40,
       faceRoad: true,
-    },
+    })),
     // The suburban start street (the run-up and the first 700 m of the climb): single trees and the odd bush along the
     // verge, with gaps between them; the trees stand back from the road, the bushes at its edge.
     {
@@ -1681,6 +1694,13 @@ export const vodnoMap: MapDef = {
     'vodno-start-blocks',
     'vodno-crossroad-hotel',
     'vodno-start-lot',
+    'vodno-start-courts',
+    'vodno-residence-roof',
+    'vodno-start-lots',
+    'vodno-start-towers',
+    'vodno-corner-house',
+    'vodno-start-site',
+    'vodno-graffiti-wall',
     'vodno-roadside-gazebo',
     'vodno-pulloff-gazebo',
     'vodno-trail-lot',
