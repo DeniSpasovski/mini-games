@@ -386,7 +386,9 @@ export interface HeightGridDef {
   cols: number;
   rows: number;
   /** base64 little-endian int16; height = base + value * step. */
-  data: string;
+  data?: string;
+  /** The same values already decoded (a map's `ground.bin`, maps/shared/ground-bin.ts) in place of `data`. */
+  values?: Int16Array;
 }
 
 /**

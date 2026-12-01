@@ -576,8 +576,10 @@ def apply(cfg, root, proj, network, stage_line):
 #     spots where the lidar has no ground (decks, bridges) stay
 #
 #     "lidar": {"ept": "<EPT folder url>", "box": [x0, x1, z0, z1], "corridor": 60, "from": 0, "tile": 64,
-#               "route": true, "cache": "sources/maps/<id>/lidar"}
+#               "route": true, "cache": "sources/maps/<id>/lidar", "bin": true}
 #
+# `bin`: the height grids' values go to maps/<id>/ground.bin (compressed int16, scripts/realmap/ground_bin.py) and
+# data.json keeps only each grid's box.
 # `box` is fetched whole (the end zone: its buildings and streets); with `route` the rest of the corridor is fetched in
 # LIDAR_CHUNK m pieces along the stage (`lidar_regions`), each its own cached grid on the same `tile` lattice.
 #
@@ -1022,11 +1024,12 @@ def lidar_terrain(cfg, root, proj, network, data_path):
     lc = (cfg.get('survey') or {}).get('lidar')
     if not lc:
         return
-    with open(data_path) as f:
-        data = json.load(f)
+    import ground_bin
+
+    data = ground_bin.load(data_path)
     hm = data['heightmap']
     tiles = lidar_tiles(cfg['survey'], root, proj, network['stage']['cps'], hm)
     hm['grids'] = tiles + [g for g in hm['grids'] if g['cell'] > 1]
-    with open(data_path, 'w') as f:
-        json.dump(data, f, separators=(',', ':'))
+    # the grid values as one compressed binary beside data.json (maps/<id>/ground.bin, scripts/realmap/ground_bin.py)
+    ground_bin.save(data_path, data, packed=bool(lc.get('bin')))
     print(f'  lidar: {len(tiles)} ground tiles (1 m) in {os.path.relpath(data_path, root)}')

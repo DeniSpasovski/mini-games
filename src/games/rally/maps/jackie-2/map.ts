@@ -1,7 +1,6 @@
 import { forestEdge } from '../shared/forest-edge';
 import { buildingsFromData } from '../shared/real-map';
 import type {
-  HeightmapDef,
   HorizonDef,
   LakeDef,
   LandcoverDef,
@@ -63,6 +62,7 @@ import markings from './markings.json';
 import patches from './network-patches.json';
 import { jackie2Info as info } from './info';
 import { read as readBin } from '../../../../shared/data-bin';
+import { groundGrids } from '../shared/ground-bin';
 
 /**
  * "The Jackie 2" - the Jackie Robinson Parkway on the v2 road engine (src/games/rally/world/v2/). Everything about the
@@ -71,6 +71,12 @@ import { read as readBin } from '../../../../shared/data-bin';
  * kerbs, sidewalks, junctions, decks, the Queens Blvd tunnel, retaining walls, paint, barriers and lamps are derived.
  * This file is gameplay and look only. World (0, 0) = 40.698 N, -73.863 E; +X east, +Z south.
  */
+
+// the height grids' values (1 m lidar tiles + the 10 / 20 / 50 m grids) are in ground.bin beside data.json
+const heightmap = await groundGrids(
+  data.heightmap,
+  new URL('./ground.bin', import.meta.url),
+);
 
 /** The stage starts ~33 m above sea level: y = 0 there. */
 const START_HEIGHT = 32.9;
@@ -276,7 +282,7 @@ export const jackie2Map: MapDef = {
   horizon: horizon as HorizonDef,
   terrain: {
     baseHeight: 0,
-    heightmap: { ...(data.heightmap as HeightmapDef), offset: START_HEIGHT },
+    heightmap: { ...heightmap, offset: START_HEIGHT },
     layers: [{ scale: 22, amplitude: 0.12, octaves: 2 }],
     edgeRise: 0,
     rockSlope: [0.85, 1.25],

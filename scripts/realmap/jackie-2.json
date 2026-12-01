@@ -52,7 +52,8 @@
       "from": 0,
       "tile": 64,
       "route": true,
-      "cache": "sources/maps/jackie-2/lidar"
+      "cache": "sources/maps/jackie-2/lidar",
+      "bin": true
     }
   },
   "lidarCanopy": {

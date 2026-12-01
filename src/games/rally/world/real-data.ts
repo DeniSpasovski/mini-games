@@ -101,11 +101,15 @@ class HeightGrid {
     base: number,
     step: number,
   ) {
-    const bytes = base64Bytes(def.data);
-    const v = new DataView(bytes.buffer);
     this.h = new Float32Array(def.cols * def.rows);
-    for (let i = 0; i < this.h.length; i++)
-      this.h[i] = base + v.getInt16(i * 2, true) * step;
+    if (def.values) {
+      for (let i = 0; i < this.h.length; i++)
+        this.h[i] = base + def.values[i] * step;
+    } else {
+      const v = new DataView(base64Bytes(def.data!).buffer);
+      for (let i = 0; i < this.h.length; i++)
+        this.h[i] = base + v.getInt16(i * 2, true) * step;
+    }
     this.x1 = def.originX + (def.cols - 1) * def.cell;
     this.z1 = def.originZ + (def.rows - 1) * def.cell;
   }

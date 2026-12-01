@@ -83,6 +83,7 @@ into `DETAILS.md`, never up.
   there, `JACKIE_BAKE=1 npx rstest run tests/rally/jackie2-street-space-bake.test.ts` writes it again (the test fails until then).
   Past 30 m from the stage road (`STAGE_NEAR`) the network is drawn with less precision; barriers are copies of one model
   each (rally `DETAILS.md` "Detail by distance", "Barrier pieces").
+  Its height grids are in `maps/jackie-2/ground.bin` (compressed int16, `scripts/realmap/ground_bin.py pack|unpack`), data.json keeps their boxes.
 - Rally cars: `cars/<car>/` = `<car>.ts`, README, local-only DETAILS (build notes + sources); `cars/shared/` = code for every car
 - 3, 2, 1 Kabooom (`src/games/kaboom/`): `STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, bots, architecture, performance, contract in `sim/types.ts`), `TASKS.md` (open work, local)
 - Hole Island: `src/games/hole/STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, levels, tiers, catalog, generator, debug, architecture), `TASKS.md`,
