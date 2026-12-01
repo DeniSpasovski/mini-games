@@ -62,6 +62,35 @@ const sq2 = newPathQuery();
 const ISLAND_LAMP_MIN = 20;
 /** Spacing of the spectator places along a headwall parapet (m). */
 const PARAPET_SPACING = 1.6;
+/**
+ * A vehicle standing on its wheels on sloping ground (yaw `rotY`, nose = local +X): on the plane through the ground under
+ * its wheels (`halfL` half the wheel base, `halfW` half the track), pitched and rolled to match. Tilts are in the
+ * vehicle's frame (YXZ).
+ */
+export function onWheels(
+  height: (x: number, z: number) => number,
+  x: number,
+  z: number,
+  rotY: number,
+  halfL: number,
+  halfW: number,
+): { y: number; tiltX: number; tiltZ: number } {
+  // Local +X (nose) and +Z (the side a positive roll lowers) on the ground.
+  const fx = Math.cos(rotY);
+  const fz = -Math.sin(rotY);
+  const h = (u: number, v: number) =>
+    height(x + fx * u - fz * v, z + fz * u + fx * v);
+  const front = (h(halfL, halfW) + h(halfL, -halfW)) / 2;
+  const rear = (h(-halfL, halfW) + h(-halfL, -halfW)) / 2;
+  const sideZ = (h(halfL, halfW) + h(-halfL, halfW)) / 2;
+  const sideNegZ = (h(halfL, -halfW) + h(-halfL, -halfW)) / 2;
+  return {
+    y: (front + rear) / 2,
+    tiltX: Math.atan2(sideNegZ - sideZ, 2 * halfW),
+    tiltZ: Math.atan2(front - rear, 2 * halfL),
+  };
+}
+
 /** Streets with a mainline role never get parked cars / crowds. */
 const MAINLINE = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link']);
 /** Half length of a fire truck, half width of a lane-parked emergency vehicle and the least distance between two of a kind (m). */
@@ -128,27 +157,8 @@ export function streetDressingInstances(
     /** Ground under the wheels (a vehicle in a junction mouth: the street's own top, `streetTop`). */
     ground: (x: number, z: number) => number = ctx.height,
   ): void => {
-    // Local +X (nose) and +Z (the side a positive roll lowers) on the ground.
-    const fx = Math.cos(rotY);
-    const fz = -Math.sin(rotY);
-    const h = (u: number, v: number) =>
-      ground(x + fx * u - fz * v, z + fz * u + fx * v);
-    const L = halfL;
-    const W = halfW;
-    const front = (h(L, W) + h(L, -W)) / 2;
-    const rear = (h(-L, W) + h(-L, -W)) / 2;
-    const sideZ = (h(L, W) + h(-L, W)) / 2;
-    const sideNegZ = (h(L, -W) + h(-L, -W)) / 2;
-    place(
-      asset,
-      variant,
-      x,
-      z,
-      rotY,
-      (front + rear) / 2,
-      Math.atan2(sideNegZ - sideZ, 2 * W),
-      Math.atan2(front - rear, 2 * L),
-    );
+    const g = onWheels(ground, x, z, rotY, halfL, halfW);
+    place(asset, variant, x, z, rotY, g.y, g.tiltX, g.tiltZ);
   };
 
   // --- fire trucks / ambulances parked in a street lane -----------------------------------------------
