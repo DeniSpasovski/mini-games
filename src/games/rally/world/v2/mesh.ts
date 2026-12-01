@@ -5216,8 +5216,8 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
           ];
           // (a panel over two rows - 4 m, its posts 2 m apart - copies of one model along their chords)
           // (one post spacing where the row between bends off the chord: a tight ramp's rail is curved to it)
-          for (let k = 0, e = 0; k + 1 < rows.length; k = e) {
-            e = Math.min(k + 2, rows.length - 1);
+          for (let k = 0; k + 1 < rows.length;) {
+            let e = Math.min(k + 2, rows.length - 1);
             if (e === k + 2) {
               const [ax, , az] = at(rows[k], beamT);
               const [mx, my, mz] = at(rows[k + 1], beamT);
@@ -5242,6 +5242,7 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
               at(rows[k], beamT),
               at(rows[e], beamT),
             );
+            k = e;
           }
           const post = parts.pieces.model('rail:post', () => {
             const b = new Builder(8);
