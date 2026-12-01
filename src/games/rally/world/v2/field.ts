@@ -1112,8 +1112,16 @@ export class NetField {
 
   /** Nearest segment per way whose section (+ 1.5 m) may hold (x, z): the footprint queries. */
   private nearestFoot(x: number, z: number): Map<number, Projection> {
+    // (`top` then `slabAt` ask for the same point: the last answer is still in `fbest`)
+    if (x === this.fx && z === this.fz) return this.fbest;
+    this.fx = x;
+    this.fz = z;
     return this.closest(this.fsegs, this.fbest, x, z);
   }
+
+  /** The point `fbest` holds the answer for. */
+  private fx = NaN;
+  private fz = NaN;
 
   /**
    * The nearest segment of each way listed in `grid` at (x, z), fully projected (a fresh object each: callers keep
@@ -2079,7 +2087,8 @@ export class NetField {
         bestRank = rank;
       }
     };
-    for (const [wi, p] of this.nearest(x, z)) {
+    // (only a way whose section holds the point counts: the footprint grid lists every one that may)
+    for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = net.ways[wi];
       if (this.beyondEnds(w, p, x, z)) continue;
       const left = p.t >= 0;
