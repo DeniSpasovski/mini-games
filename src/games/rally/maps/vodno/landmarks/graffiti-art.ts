@@ -1,5 +1,5 @@
 /**
- * The graffiti on the retaining wall at 300-380 m (graffiti-wall.ts), drawn into one atlas: four rows of 1.5 m pieces
+ * The graffiti on the crossroad's retaining wall at 398-492 m (graffiti-wall.ts), drawn into one atlas: four rows of 1.5 m pieces
  * and a 3 m mural, 12 m of wall to a row at the atlas's 2048 x 1536 px (170 px a metre). Row 0: the game's wordmark as a wildstyle piece
  * in yellow, orange and gravel browns over tyre tracks; row 1: "СКОПЈЕ" in bubble letters (the city only ever in Cyrillic) and "СК" in sharp hand-cut letters; row 2: "Скопје е мој град!"
  * in bold slanted letters; row 4: a painted mural of the Stone Bridge (`mural`); row 5: MK in the flag's red and yellow; row 3: "SKOPYEAH!" coloured like beer overflowing and a small throw-up of the wordmark. Spray-paint looks from the drawing alone

@@ -25,7 +25,7 @@ import type { Site } from './sites';
 
 /**
  * The concrete retaining wall on the right of the road at 296-386 m, from the drive videos: about 3 m of grey cast
- * concrete in panels, close behind the road's edge, covered in graffiti (graffiti-art.ts). Its face line runs 0.8 m past
+ * concrete in panels, close behind the road's edge, bare (the graffiti is on the crossroad's wall, `PAINT_LINE`). Its face line runs 0.8 m past
  * the road edge (sampled every 2 m along the road), its base on the ground there.
  */
 export const WALL_LINE: number[] = [
@@ -40,6 +40,30 @@ export const WALL_LINE: number[] = [
   1678.36, -920.07, 1680.11, -919.09, 1681.82, -918.06, 1683.5, -916.98,
   1685.13, -915.85, 1686.72, -914.68, 1688.27, -913.46, 1689.77, -912.19,
   1691.22, -910.88, 1692.62, -909.53, 1693.96, -908.13, 1695.25, -906.69,
+];
+
+/**
+ * The graffiti's wall: the crossroad's retaining wall on the right at 398-492 m (`road.cutWalls`, map.ts), about 4 m of
+ * old cast concrete. Its face line every 2 m along the road (x, z) and the face's foot (y, the road's level there less
+ * 0.2 m, where the cut wall's face starts), read from the built stage.
+ */
+export const PAINT_LINE: number[] = [
+  1707.66, -901.93, 1.33, 1709.22, -900.72, 1.5, 1710.77, -899.5, 1.69, 1712.31,
+  -898.27, 1.89, 1713.84, -897.02, 2.11, 1715.37, -895.77, 2.32, 1716.88,
+  -894.5, 2.54, 1718.38, -893.23, 2.76, 1719.88, -891.95, 2.98, 1721.36,
+  -890.67, 3.2, 1722.84, -889.38, 3.42, 1724.3, -888.08, 3.64, 1725.75, -886.78,
+  3.86, 1727.19, -885.47, 4.08, 1728.61, -884.16, 4.3, 1730.02, -882.86, 4.52,
+  1731.4, -881.55, 4.74, 1732.75, -880.21, 4.96, 1734.09, -878.85, 5.18,
+  1735.41, -877.47, 5.4, 1736.71, -876.05, 5.62, 1737.99, -874.62, 5.84,
+  1739.26, -873.16, 6.06, 1740.52, -871.69, 6.28, 1741.77, -870.19, 6.5,
+  1743.02, -868.67, 6.72, 1744.27, -867.14, 6.92, 1745.52, -865.6, 7.12,
+  1746.76, -864.07, 7.31, 1748.0, -862.56, 7.48, 1749.24, -861.07, 7.66,
+  1750.46, -859.59, 7.82, 1751.66, -858.09, 7.97, 1752.82, -856.58, 8.12,
+  1753.94, -855.03, 8.25, 1755.0, -853.44, 8.37, 1756.01, -851.86, 8.48, 1757.0,
+  -850.25, 8.58, 1758.0, -848.61, 8.66, 1759.0, -846.95, 8.74, 1760.0, -845.25,
+  8.81, 1761.0, -843.54, 8.87, 1761.99, -841.79, 8.92, 1762.97, -840.03, 8.98,
+  1763.95, -838.24, 9.04, 1764.93, -836.47, 9.1, 1765.94, -834.73, 9.17,
+  1766.96, -833.01, 9.25,
 ];
 
 const HEIGHT = 2.9;
@@ -309,15 +333,20 @@ function graffitiTexture(): CanvasTexture {
 }
 
 /** The paint over the wall's face: one strip of quads per piece, following the wall and its foot. */
-export function graffitiMesh(ground: (x: number, z: number) => number): Mesh {
-  const p = pts();
+export function graffitiMesh(): Mesh {
+  const p: [number, number][] = [];
+  const foot: number[] = [];
+  for (let i = 0; i < PAINT_LINE.length; i += 3) {
+    p.push([PAINT_LINE[i], PAINT_LINE[i + 1]]);
+    foot.push(PAINT_LINE[i + 2]);
+  }
   const cum = [0];
   for (let i = 1; i < p.length; i++)
     cum.push(
       cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]),
     );
-  /** The face point `s` m along (pushed 2 cm towards the road). */
-  const along = (s: number): [number, number] => {
+  /** The face point `s` m along (pushed 2 cm towards the road) and the face's foot there. */
+  const along = (s: number): [number, number, number] => {
     let i = 0;
     while (i + 2 < p.length && cum[i + 1] < s) i++;
     const t = (s - cum[i]) / (cum[i + 1] - cum[i]);
@@ -325,6 +354,7 @@ export function graffitiMesh(ground: (x: number, z: number) => number): Mesh {
     return [
       p[i][0] + (p[i + 1][0] - p[i][0]) * t - nx * 0.02,
       p[i][1] + (p[i + 1][1] - p[i][1]) * t - nz * 0.02,
+      foot[i] + (foot[i + 1] - foot[i]) * t,
     ];
   };
   const pos: number[] = [];
@@ -343,10 +373,10 @@ export function graffitiMesh(ground: (x: number, z: number) => number): Mesh {
     for (let i = 0; i < n; i++) {
       const s0 = pc.s + (len * i) / n;
       const s1 = pc.s + (len * (i + 1)) / n;
-      const [ax, az] = along(s0);
-      const [bx, bz] = along(s1);
-      const ya = ground(ax, az) + pc.y;
-      const yb = ground(bx, bz) + pc.y;
+      const [ax, az, fa] = along(s0);
+      const [bx, bz, fb] = along(s1);
+      const ya = fa + pc.y;
+      const yb = fb + pc.y;
       // Seen from the road the wall runs from right to left: the piece's start is at its far end.
       const ua = (pc.u1 - (s0 - pc.s) / k) / ATLAS_M;
       const ub = (pc.u1 - (s1 - pc.s) / k) / ATLAS_M;
