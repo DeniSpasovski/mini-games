@@ -721,6 +721,14 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   storey below is a deck (soffit + fascia).
 - **Physics**: inside a section the section is the surface (kerbs, decks, tunnel floors exact); a blind probe on the stage
   road keeps the stage road. New surfaces `asphalt_city`, `concrete`, `paint` (lane lines, crosswalks) have their own grip.
+- **Detail by distance** (`STAGE_NEAR` = 30 m from the stage road): within it everything is drawn in full. Past it, rows
+  that lie on the straight line between their neighbours are dropped (`thinRows`: a way's surface, kerbs and sidewalks; paint
+  strips; up to 10 m apart, 3 cm in plan, 3 mm in height), junctions get bigger triangles where flat, and the street space
+  is triangulated coarse and halved only where it bends, nears the open cut, changes bed or shows near the stage
+  (`streetSpaceTris`; under a road only where it would come within 4 cm of it). Its halvings are in the bake.
+- **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings) and a rail post are each one model, copied along
+  the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
+  run end is still swept.
 
 Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other
 carriageway on the stage profile, stage surface, slab sink + skirt, survey, the tunnel fixture, lamps, cut-wall barrier, land

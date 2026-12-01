@@ -8,10 +8,11 @@ import type { Under } from './network';
  * street space carries a hash of its outline and its point count: a piece whose map data changed since the bake is
  * worked out at load (and the bake's test fails until the file is made again).
  *
- * File: 'SSB1', piece count, then per piece: outline hash, point count (uint32), its cut margins and heights in mm,
+ * File: 'SSB2', piece count, then per piece: outline hash, point count, halving count (uint32), the halvings (one bit
+ * each, v2/mesh.ts `streetSpaceTris`: which edges were halved, in the order asked), its cut margins and heights in mm,
  * each the step from the one before as a zigzag varint (NONE = no height there).
  */
-const MAGIC = 0x31425353; // 'SSB1'
+const MAGIC = 0x32425353; // 'SSB2'
 /** No height at this point (a step no real one takes: 2 000 km). */
 const NONE = -2_000_000_000;
 
@@ -20,6 +21,8 @@ export interface StreetSpacePoints {
   cm: Float64Array;
   /** Height per point (m, mm steps); NaN = none. */
   hs: Float64Array;
+  /** The piece's edge halvings, in the order its triangulation asks (`streetSpaceTris`). */
+  bits: boolean[];
 }
 
 /** To the millimetre (both the baked and the live values; + 0: no -0, the file has none). */
@@ -61,6 +64,13 @@ export function encodeStreetSpace(
   for (const { key, pts } of pieces) {
     u32(key);
     u32(pts.cm.length);
+    u32(pts.bits.length);
+    for (let i = 0; i < pts.bits.length; i += 8) {
+      let b = 0;
+      for (let j = 0; j < 8 && i + j < pts.bits.length; j++)
+        if (pts.bits[i + j]) b |= 1 << j;
+      out.push(b);
+    }
     for (const arr of [pts.cm, pts.hs]) {
       let prev = 0;
       for (const v of arr) {
@@ -109,6 +119,11 @@ export function decodeStreetSpace(
   for (let p = 0; p < count; p++) {
     const key = u32();
     const n = u32();
+    const nb = u32();
+    const bits: boolean[] = new Array(nb);
+    for (let i = 0; i < nb; i++)
+      bits[i] = ((bytes[k + (i >> 3)] >> (i & 7)) & 1) === 1;
+    k += (nb + 7) >> 3;
     const read = () => {
       const a = new Float64Array(n);
       let prev = 0;
@@ -126,7 +141,7 @@ export function decodeStreetSpace(
     const cm = read();
     const hs = read();
     const list = out.get(key) ?? [];
-    list.push({ cm, hs });
+    list.push({ cm, hs, bits });
     out.set(key, list);
   }
   return out;

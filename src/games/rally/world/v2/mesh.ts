@@ -1,9 +1,12 @@
 import {
+  BatchedMesh,
   BufferAttribute,
   BufferGeometry,
+  Color,
   DoubleSide,
   Group,
   type Material,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   ShapeUtils,
@@ -34,6 +37,7 @@ import {
   namePlateTexture,
   slatFenceTexture,
 } from '../../engine/structure-textures';
+import { farShadowCaster } from '../far-shadow';
 import { SKIRT_DEPTH, SKIRT_W } from '../road-slab';
 import type { World } from '../world';
 import {
@@ -153,28 +157,42 @@ function jerseyColor(
   y: number,
   weathered = false,
 ): RGB {
+  const { base, grime } = jerseyLook(w, side, seg, weathered);
+  const f = y < JERSEY_GRIME_Y ? grime : 1;
+  return [base[0] * f, base[1] * f, base[2] * f];
+}
+/** A precast section's colour over its grime band, and that band's shade (`jerseyColor`). */
+function jerseyLook(
+  w: Way,
+  side: number,
+  seg: number,
+  weathered: boolean,
+): { base: RGB; grime: number } {
   const key = hashString(w.id) ^ (side * 0x9e37);
   if (weathered) {
     const tone =
-      (1 +
-        JERSEY_WEATHERED_TONE *
-          (hash3(seg, side, key, JERSEY_SEED + 1) / 0xffffffff - 0.5)) *
-      (y < JERSEY_GRIME_Y ? JERSEY_GRIME[0] : 1);
-    return [
-      JERSEY_WEATHERED[0] * tone,
-      JERSEY_WEATHERED[1] * tone,
-      JERSEY_WEATHERED[2] * tone,
-    ];
+      1 +
+      JERSEY_WEATHERED_TONE *
+        (hash3(seg, side, key, JERSEY_SEED + 1) / 0xffffffff - 0.5);
+    return {
+      base: [
+        JERSEY_WEATHERED[0] * tone,
+        JERSEY_WEATHERED[1] * tone,
+        JERSEY_WEATHERED[2] * tone,
+      ],
+      grime: JERSEY_GRIME[0],
+    };
   }
   const run = Math.floor(seg / JERSEY_RUN);
   const aged = hash3(run, side, key, JERSEY_SEED) / 0xffffffff < JERSEY_OLD;
-  const base = aged ? JERSEY_AGED : JERSEY_NEW;
+  const b = aged ? JERSEY_AGED : JERSEY_NEW;
   const tone =
-    (1 +
-      JERSEY_TONE *
-        (hash3(seg, side, key, JERSEY_SEED + 1) / 0xffffffff - 0.5)) *
-    (y < JERSEY_GRIME_Y ? JERSEY_GRIME[aged ? 0 : 1] : 1);
-  return [base[0] * tone, base[1] * tone, base[2] * tone];
+    1 +
+    JERSEY_TONE * (hash3(seg, side, key, JERSEY_SEED + 1) / 0xffffffff - 0.5);
+  return {
+    base: [b[0] * tone, b[1] * tone, b[2] * tone],
+    grime: JERSEY_GRIME[aged ? 0 : 1],
+  };
 }
 /** Length of the turned-down end of a free Jersey run (m). */
 export const JERSEY_END = 4;
@@ -433,6 +451,103 @@ function ceilingMaterials() {
 }
 
 /** Structure builders per tile (stone, concrete, metal, lamps). */
+/**
+ * Barrier pieces drawn as copies of one model each - a precast Jersey section, a W-beam panel, a rail post - as they
+ * are built: one BatchedMesh per material (one draw, culled per piece), a placement (and a tint) per piece, in place of a
+ * swept mesh along every run.
+ */
+class Pieces {
+  private models = new Map<string, BufferGeometry>();
+  private placed = new Map<
+    'jersey' | 'rail',
+    { model: string; at: Matrix4; tint?: RGB }[]
+  >();
+  /** Model `key` (made by `make` the first time: a builder in the piece's own frame, +X along, +Y up). */
+  model(key: string, make: () => Builder): string {
+    if (!this.models.has(key)) {
+      const b = make();
+      const m = b.build(jerseyMaterial());
+      this.models.set(key, m.geometry);
+    }
+    return key;
+  }
+  /**
+   * A piece of model `key` (`len` m long along +X) from p0 to p1 (its +X end), standing upright, its +Z to the left of
+   * p0 -> p1 (the frame of a `Row` with tangent (1, 0)); tinted (vertex colour times `tint`).
+   */
+  place(
+    mat: 'jersey' | 'rail',
+    key: string,
+    len: number,
+    p0: [number, number, number],
+    p1: [number, number, number],
+    tint?: RGB,
+  ): void {
+    const dx = p1[0] - p0[0];
+    const dz = p1[2] - p0[2];
+    const L = Math.hypot(dx, dz) || 1;
+    const tx = dx / L;
+    const tz = dz / L;
+    const k = 1 / len;
+    const at = new Matrix4().set(
+      dx * k,
+      0,
+      -tz,
+      p0[0],
+      (p1[1] - p0[1]) * k,
+      1,
+      0,
+      p0[1],
+      dz * k,
+      0,
+      tx,
+      p0[2],
+      0,
+      0,
+      0,
+      1,
+    );
+    let list = this.placed.get(mat);
+    if (!list) this.placed.set(mat, (list = []));
+    list.push({ model: key, at, tint });
+  }
+  build(group: Group): void {
+    for (const [mat, list] of this.placed) {
+      let vertices = 0;
+      let indices = 0;
+      for (const g of this.models.values()) {
+        vertices += g.attributes.position.count;
+        indices += g.index!.count;
+      }
+      const b = new BatchedMesh(
+        list.length,
+        vertices,
+        indices,
+        mat === 'jersey' ? jerseyMaterial() : (railMat ??= guardRailMaterial()),
+      );
+      b.name = `net:part:${mat}-pieces`;
+      b.castShadow = true;
+      b.receiveShadow = true;
+      farShadowCaster(b);
+      // (culled per piece; no per-frame sort: opaque, spread out)
+      b.frustumCulled = false;
+      b.sortObjects = false;
+      b.matrixAutoUpdate = false;
+      const ids = new Map<string, number>();
+      const c = new Color();
+      for (const { model, at, tint } of list) {
+        let g = ids.get(model);
+        if (g === undefined)
+          ids.set(model, (g = b.addGeometry(this.models.get(model)!)));
+        const id = b.addInstance(g);
+        b.setMatrixAt(id, at);
+        if (tint) b.setColorAt(id, c.setRGB(tint[0], tint[1], tint[2]));
+      }
+      group.add(b);
+    }
+  }
+}
+
 class Parts {
   private map = new Map<
     string,
@@ -456,6 +571,8 @@ class Parts {
   >();
   /** Name / clearance plates on portal headwalls (one mesh per texture). */
   readonly plates = new Plates();
+  /** Jersey sections, W-beam panels and their posts: copies of one model each. */
+  readonly pieces = new Pieces();
   at(x: number, z: number) {
     const k = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
     let p = this.map.get(k);
@@ -488,36 +605,42 @@ class Parts {
       emissiveIntensity: 1.6,
       roughness: 0.6,
     });
+    const add = (o: Mesh, k: string) => {
+      o.name = `net:part:${k}`;
+      group.add(o);
+    };
     for (const p of this.map.values()) {
-      if (!p.stone.empty()) group.add(p.stone.build(m.stone));
-      if (!p.conc.empty()) group.add(p.conc.build(m.concrete));
-      if (!p.jersey.empty()) group.add(p.jersey.build(jerseyMaterial()));
-      if (!p.metal.empty()) group.add(p.metal.build(m.metal));
+      if (!p.stone.empty()) add(p.stone.build(m.stone), 'stone');
+      if (!p.conc.empty()) add(p.conc.build(m.concrete), 'conc');
+      if (!p.jersey.empty()) add(p.jersey.build(jerseyMaterial()), 'jersey');
+      if (!p.metal.empty()) add(p.metal.build(m.metal), 'metal');
       if (!p.rail.empty())
-        group.add(p.rail.build((railMat ??= guardRailMaterial())));
-      if (!p.paint.empty()) group.add(p.paint.build(paintedSteel()));
-      if (!p.light.empty()) group.add(p.light.build(glow));
-      if (!p.ceil.empty()) group.add(p.ceil.build(ceilingMaterials().concrete));
+        add(p.rail.build((railMat ??= guardRailMaterial())), 'rail');
+      if (!p.paint.empty()) add(p.paint.build(paintedSteel()), 'paint');
+      if (!p.light.empty()) add(p.light.build(glow), 'light');
+      if (!p.ceil.empty())
+        add(p.ceil.build(ceilingMaterials().concrete), 'ceil');
       if (!p.girder.empty())
-        group.add(p.girder.build(ceilingMaterials().steel));
+        add(p.girder.build(ceilingMaterials().steel), 'girder');
       if (!p.fence.empty()) {
         const f = p.fence.build(chainLinkMaterial());
         f.castShadow = false;
-        group.add(f);
+        add(f, 'fence');
       }
       if (!p.mfence.empty()) {
         const f = p.mfence.build(medianFenceMaterial());
         f.castShadow = false;
-        group.add(f);
+        add(f, 'mfence');
       }
       if (!p.gfence.empty()) {
         const f = p.gfence.build(greenFenceMaterial());
         f.castShadow = false;
-        group.add(f);
+        add(f, 'gfence');
       }
-      if (!p.sfence.empty()) group.add(p.sfence.build(slatFenceMaterial()));
+      if (!p.sfence.empty()) add(p.sfence.build(slatFenceMaterial()), 'sfence');
     }
     this.plates.flush(group);
+    this.pieces.build(group);
   }
 }
 
@@ -583,6 +706,124 @@ function rowsBetween(w: Way, s0: number, s1: number): number[] {
     if (s > s0 + 0.3 && s < s1 - 0.3) out.push(s);
   }
   out.push(s1);
+  return out;
+}
+
+/**
+ * Within this of the stage road (m) the city is drawn in full; past it (side streets, the blocks behind) with less
+ * precision where nothing shows: bigger triangles on flat paving, fewer rows on straight even streets.
+ */
+export const STAGE_NEAR = 30;
+const STAGE_CELL = 32;
+const stageCells = new WeakMap<Network, Map<number, number[]>>();
+/** (x, z) lies over STAGE_NEAR m from the stage road. */
+export function farFromStage(net: Network, x: number, z: number): boolean {
+  let cells = stageCells.get(net);
+  if (!cells) {
+    cells = new Map();
+    const al = net.stage.al;
+    for (let i = 0; i < al.n; i++) {
+      const k = cellKey(
+        Math.floor(al.x[i] / STAGE_CELL),
+        Math.floor(al.z[i] / STAGE_CELL),
+      );
+      let l = cells.get(k);
+      if (!l) cells.set(k, (l = []));
+      l.push(al.x[i], al.z[i]);
+    }
+    stageCells.set(net, cells);
+  }
+  const cx = Math.floor(x / STAGE_CELL);
+  const cz = Math.floor(z / STAGE_CELL);
+  const r2 = STAGE_NEAR * STAGE_NEAR;
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++) {
+      const l = cells.get(cellKey(cx + i, cz + j));
+      if (!l) continue;
+      for (let k = 0; k < l.length; k += 2) {
+        const dx = l[k] - x;
+        const dz = l[k + 1] - z;
+        if (dx * dx + dz * dz < r2) return false;
+      }
+    }
+  return true;
+}
+
+/** Past STAGE_NEAR, a way's rows are this far apart at most (m)... */
+const FAR_ROW_MAX = 10;
+/** ...where the rows dropped lie on the straight line between those kept: in plan (m) and in height (m, under the
+ * paint's lift: lines sampled on the true surface stay over the drawn one). */
+const FAR_ROW_PLAN = 0.03;
+const FAR_ROW_RISE = 0.003;
+
+/**
+ * Way w's rows `ss` with those that show nothing dropped: past STAGE_NEAR from the stage road, where no other road,
+ * plaza or merge is near, and its pavement edges, kerbs and sidewalks run straight and even between the rows kept.
+ */
+function thinRows(
+  net: Network,
+  field: NetField,
+  w: Way,
+  ss: number[],
+): number[] {
+  if (w.stage || w.gore || w.merge0 || w.merge1 || w.k || ss.length < 3)
+    return ss;
+  const sec = w.sec;
+  const outL = sec.paveL + sec.left.reduce((a, e) => a + e.w, 0);
+  const outR = sec.paveR + sec.right.reduce((a, e) => a + e.w, 0);
+  const ts = [-outR - 2, -outR, -sec.paveR, 0, sec.paveL, outL, outL + 2];
+  const base = pavedMat(w);
+  const rows = ss.map((s) => {
+    const fr = frameAt(w, s);
+    const pts = ts.map((t) => {
+      const [x, z] = lat(fr, t);
+      return [x, net.surfaceAt(w, fr.i, fr.f, t), z];
+    });
+    const [lx, ly, lz] = pts[0];
+    const [rx, ry, rz] = pts[pts.length - 1];
+    const quiet =
+      farFromStage(net, fr.x, fr.z) &&
+      !field.pavedByOther(lx, lz, ly, w, 0.2, 1.5) &&
+      !field.pavedByOther(rx, rz, ry, w, 0.2, 1.5) &&
+      !field.pavedByOther(fr.x, fr.z, pts[3][1], w, 0.2, 1.5) &&
+      field.plazaDrawn(lx, lz, 0) === undefined &&
+      field.plazaDrawn(rx, rz, 0) === undefined;
+    const mat =
+      base !== 'asphalt' && net.pavementAt(w, fr.i) === 'concrete' ? 1 : 0;
+    return { s, pts, quiet, mat };
+  });
+  const out = [ss[0]];
+  let a = 0;
+  while (a < rows.length - 1) {
+    // (the furthest row c from a with every row between quiet and on the line a-c)
+    let c = a + 1;
+    for (let n = a + 2; n < rows.length; n++) {
+      if (rows[n].s - rows[a].s > FAR_ROW_MAX) break;
+      const b = n - 1;
+      if (
+        !rows[b].quiet ||
+        rows[b].mat !== rows[a].mat ||
+        rows[n].mat !== rows[a].mat
+      )
+        break;
+      let ok = true;
+      for (let m = a + 1; m < n && ok; m++) {
+        const f = (rows[m].s - rows[a].s) / (rows[n].s - rows[a].s);
+        for (let q = 0; q < ts.length && ok; q++) {
+          const [ax, ay, az] = rows[a].pts[q];
+          const [nx, ny, nz] = rows[n].pts[q];
+          const [mx, my, mz] = rows[m].pts[q];
+          ok =
+            Math.hypot(ax + (nx - ax) * f - mx, az + (nz - az) * f - mz) <=
+              FAR_ROW_PLAN && Math.abs(ay + (ny - ay) * f - my) <= FAR_ROW_RISE;
+        }
+      }
+      if (!ok) break;
+      c = n;
+    }
+    out.push(rows[c].s);
+    a = c;
+  }
   return out;
 }
 
@@ -660,7 +901,7 @@ export function* netMeshJob(
       crossings(net, field, j, tiles, true);
       continue;
     }
-    junctionSurface(field, j, tiles, parts);
+    junctionSurface(net, field, j, tiles, parts);
     crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
@@ -703,7 +944,7 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
   const s0 = w.cut0;
   const s1 = L - w.cut1;
   if (s1 - s0 < 0.4) return;
-  const ss = rowsBetween(w, s0, s1);
+  const ss = thinRows(net, field, w, rowsBetween(w, s0, s1));
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
   const mid = frames[frames.length >> 1];
@@ -1161,7 +1402,8 @@ function paintStrip(
   const n = Math.max(1, Math.ceil((sTo - sFrom) / 2));
   const fr0 = frameAt(w, sFrom);
   const acc = tiles.at('paint', fr0.x, fr0.z);
-  const rows: number[][] = [];
+  // row points first (x, h, z, v per edge), their vertices only for the rows drawn
+  const pts: number[][] = [];
   const gaps = new Set<number>();
   const hs: number[][] = [];
   for (let k = 0; k <= n; k++) {
@@ -1172,17 +1414,14 @@ function paintStrip(
     for (const dt of [-width / 2, width / 2]) {
       const [x, z] = lat(fr, t + dt);
       const h0 = H(fr, t + dt, x, z);
-      const h = (Number.isNaN(h0) ? 0 : h0) + PAINT_LIFT;
       rh.push(h0);
       if (Number.isNaN(h0)) gaps.add(k);
-      const v = acc.v(x, h, z, dt < 0 ? 0 : 1, fr.s / PAINT_TILE, WHITE);
-      if (tint) acc.col.splice(v * 3, 3, ...tint);
-      r.push(v);
+      r.push(x, (Number.isNaN(h0) ? 0 : h0) + PAINT_LIFT, z, fr.s / PAINT_TILE);
     }
-    rows.push(r);
+    pts.push(r);
   }
-  for (let k = 0; k < n; k++) {
-    if (gaps.has(k) || gaps.has(k + 1)) continue;
+  const drawn = (k: number) => {
+    if (gaps.has(k) || gaps.has(k + 1)) return false;
     // (no strip standing up where the paving under it steps: a kerb, a slab edge)
     const [a0, a1] = hs[k];
     const [b0, b1] = hs[k + 1];
@@ -1190,13 +1429,65 @@ function paintStrip(
       Math.max(Math.abs(a0 - b0), Math.abs(a1 - b1), Math.abs(a0 - a1)) >
       PAINT_STEP_MAX
     )
-      continue;
+      return false;
     if (hidden) {
       const fr = frameAt(w, sFrom + ((sTo - sFrom) * (k + 0.5)) / n);
       const [x, z] = lat(fr, t);
-      if (hidden(x, z, H(fr, t, x, z))) continue;
+      if (hidden(x, z, H(fr, t, x, z))) return false;
     }
-    acc.quad(rows[k][0], rows[k][1], rows[k + 1][0], rows[k + 1][1]);
+    return true;
+  };
+  const segs = Array.from({ length: n }, (_, k) => drawn(k));
+  // past STAGE_NEAR (`thinRows`): one quad over rows that lie on the straight line between its ends
+  const kept: number[] = [0];
+  const far =
+    !plaza &&
+    farFromStage(net, fr0.x, fr0.z) &&
+    farFromStage(net, pts[n][0], pts[n][2]);
+  for (let a = 0; a < n;) {
+    let c = a + 1;
+    if (far && segs[a])
+      for (let e = a + 2; e <= n; e++) {
+        if (!segs[e - 1] || (e - a) * ((sTo - sFrom) / n) > FAR_ROW_MAX) break;
+        let ok = true;
+        for (let m = a + 1; m < e && ok; m++) {
+          const f = (m - a) / (e - a);
+          for (let q = 0; q < 8 && ok; q += 4) {
+            const [ax, ay, az] = pts[a].slice(q, q + 3);
+            const [ex, ey, ez] = pts[e].slice(q, q + 3);
+            const [mx, my, mz] = pts[m].slice(q, q + 3);
+            ok =
+              Math.hypot(ax + (ex - ax) * f - mx, az + (ez - az) * f - mz) <=
+                FAR_ROW_PLAN &&
+              Math.abs(ay + (ey - ay) * f - my) <= FAR_ROW_RISE;
+          }
+        }
+        if (!ok) break;
+        c = e;
+      }
+    kept.push(c);
+    a = c;
+  }
+  const rows = new Map<number, number[]>();
+  const rowAt = (k: number) => {
+    let r = rows.get(k);
+    if (!r) {
+      const p = pts[k];
+      r = [0, 4].map((q) => {
+        const v = acc.v(p[q], p[q + 1], p[q + 2], q ? 1 : 0, p[q + 3], WHITE);
+        if (tint) acc.col.splice(v * 3, 3, ...tint);
+        return v;
+      });
+      rows.set(k, r);
+    }
+    return r;
+  };
+  for (let i = 0; i + 1 < kept.length; i++) {
+    const [k, e] = [kept[i], kept[i + 1]];
+    if (e === k + 1 && !segs[k]) continue;
+    const r0 = rowAt(k);
+    const r1 = rowAt(e);
+    acc.quad(r0[0], r0[1], r1[0], r1[1]);
   }
 }
 
@@ -2060,38 +2351,204 @@ function underNear(field: NetField, x: number, z: number): number | undefined {
  * The cut margin and the height of the street space at each point (mm steps, NaN = no height): worked out from the
  * field, or read from the bake (street-space-bake.ts) by `underSurface`. Exported for the bake and its test.
  */
-export function streetSpacePoints(
+/**
+ * One street space point: its cut margin and height (NaN: none), to the millimetre, and the drawn surface over it
+ * (NaN: none, the paving shows there).
+ */
+export function streetSpacePoint(
   net: Network,
   field: NetField,
-  pts: [number, number][],
-): StreetSpacePoints {
-  const cm = new Float64Array(pts.length);
-  const hs = new Float64Array(pts.length);
-  pts.forEach(([x, z], k) => {
-    const margin = cutMargin(net, field, x, z);
-    cm[k] = mm(margin);
-    // (a vertex on the outline can fall just outside the field's cells: the height next to it)
-    // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
-    const h =
-      margin < 0 ? underNear(field, x, z) : field.underDrawn(x, z, true);
-    if (h === undefined) {
-      hs[k] = NaN;
-      return;
+  x: number,
+  z: number,
+): [number, number, number] {
+  const margin = cutMargin(net, field, x, z);
+  // (a vertex on the outline can fall just outside the field's cells: the height next to it)
+  // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
+  const h = margin < 0 ? underNear(field, x, z) : field.underDrawn(x, z, true);
+  if (h === undefined) return [mm(margin), NaN, NaN];
+  const t = field.top(x, z, h + UNDER_POKE);
+  let cap = t && t.surface !== 'grass' ? t.h : Infinity;
+  // (nor up through a plaza's paving: by the cut's edge too, where the paving runs on at its nearest height)
+  if (net.plazas.some((pl) => inPolygon(pl.area, x, z))) {
+    const p = field.plazaPaving(x, z) ?? field.plazaNear(x, z);
+    if (p !== undefined && p < h + UNDER_POKE) cap = Math.min(cap, p);
+  }
+  // (at a motorway's median barrier under a deck: at its road, never climbing towards the deck)
+  const foot = barrierFoot(net, x, z, h, true);
+  if (foot !== undefined && (field.top(x, z)?.h ?? -Infinity) > foot + 2.5)
+    cap = Math.min(cap, foot);
+  return [
+    mm(margin),
+    mm(cap - ROAD_UNDER < h ? cap - ROAD_UNDER : h),
+    Number.isFinite(cap) ? cap : NaN,
+  ];
+}
+
+/** Street space triangles start no longer than this (m) and are halved down to STREET_FINE only where it shows. */
+const STREET_COARSE = 8;
+const STREET_FINE = 1;
+/** An edge is halved where its midpoint lies off the straight line between its ends by more than this (m)... */
+const STREET_BEND = 0.02;
+/** ...(under a road, sidewalk or junction: only where it would come within this of that surface's underside)... */
+const STREET_COVERED = 0.04;
+/** ...or where the open cut's edge is within this (m: margin over minus this)... */
+const STREET_CUT_NEAR = 2;
+/** ...and its margin there crosses zero or bends by more than this (m: the cut's edge is clipped straight across). */
+const STREET_CUT_BEND = 0.05;
+
+/**
+ * A piece of street space's points and triangles: the outline triangulated to STREET_COARSE m, then each edge halved,
+ * round by round down to STREET_FINE m: everywhere near the stage road (`near`), and past it where the paving bends (STREET_BEND), has a height at one end and none at the
+ * other, comes near the open cut (STREET_CUT_NEAR) or changes bed (`bed`, concrete or not). Flat paving keeps its big
+ * triangles. `at` works a point out (cm, height); with none, each halving is read from `splits` (the bake's).
+ */
+export function streetSpaceTris(
+  poly: number[],
+  holes: number[][],
+  at: ((x: number, z: number) => [number, number, number]) | undefined,
+  bed: (x: number, z: number) => boolean,
+  near: (x: number, z: number) => boolean,
+  splits: { bits: boolean[]; k: number },
+  fine = STREET_FINE,
+  bend = STREET_BEND,
+): {
+  pts: [number, number][];
+  tris: number[][];
+  cm: number[];
+  hs: number[];
+} {
+  const { pts, tris: start } = triangulate(poly, STREET_COARSE, holes);
+  const cm: number[] = [];
+  const hs: number[] = [];
+  const beds: boolean[] = [];
+  const nears: boolean[] = [];
+  /** (a drawn surface over the point: a road, sidewalk or junction hides the paving there) */
+  const covers: boolean[] = [];
+  const sample = (x: number, z: number) => {
+    const [c, h, cover] = at!(x, z);
+    return [c, h, bed(x, z) ? 1 : 0, near(x, z) ? 1 : 0, cover];
+  };
+  if (at)
+    for (const [x, z] of pts) {
+      const [c, h, b, nr, cv] = sample(x, z);
+      cm.push(c);
+      hs.push(h);
+      beds.push(!!b);
+      nears.push(!!nr);
+      covers.push(!Number.isNaN(cv));
     }
-    const t = field.top(x, z, h + UNDER_POKE);
-    let cap = t && t.surface !== 'grass' ? t.h : Infinity;
-    // (nor up through a plaza's paving: by the cut's edge too, where the paving runs on at its nearest height)
-    if (net.plazas.some((pl) => inPolygon(pl.area, x, z))) {
-      const p = field.plazaPaving(x, z) ?? field.plazaNear(x, z);
-      if (p !== undefined && p < h + UNDER_POKE) cap = Math.min(cap, p);
+  let tris = start;
+  const mids = new Map<number, number>();
+  const edgeKey = (a: number, b: number) =>
+    a < b ? a * 4194304 + b : b * 4194304 + a;
+  // (an edge's midpoint index, or -1: not halved; decided once, the first time a triangle asks)
+  const mid = (a: number, b: number): number => {
+    const key = edgeKey(a, b);
+    const got = mids.get(key);
+    if (got !== undefined) return got;
+    let m = -1;
+    const [ax, az] = pts[a];
+    const [bx, bz] = pts[b];
+    if (Math.hypot(bx - ax, bz - az) > fine * 1.0001) {
+      const x = (ax + bx) / 2;
+      const z = (az + bz) / 2;
+      let split: boolean;
+      let s: number[] | undefined;
+      if (at) {
+        s = sample(x, z);
+        const [c, h, bd, nr, cover] = s;
+        const line = (hs[a] + hs[b]) / 2;
+        const ha = hs[a];
+        const hb = hs[b];
+        const none = [ha, hb, h].filter(Number.isNaN).length;
+        const visible = !covers[a] || !covers[b] || Number.isNaN(cover);
+        split =
+          ((nears[a] || nears[b] || !!nr) && visible) ||
+          (none > 0 && none < 3) ||
+          (Math.max(cm[a], cm[b], c) > -STREET_CUT_NEAR &&
+            (cm[a] > 0 !== cm[b] > 0 ||
+              cm[a] > 0 !== c > 0 ||
+              Math.abs(c - (cm[a] + cm[b]) / 2) > STREET_CUT_BEND)) ||
+          beds[a] !== beds[b] ||
+          !!bd !== beds[a] ||
+          (none === 0 &&
+            (Number.isNaN(cover)
+              ? Math.abs(h - line) > bend
+              : line > cover - STREET_COVERED));
+        splits.bits.push(split);
+      } else split = !!splits.bits[splits.k++];
+      if (split) {
+        m = pts.length;
+        pts.push([x, z]);
+        if (s) {
+          cm.push(s[0]);
+          hs.push(s[1]);
+          beds.push(!!s[2]);
+          nears.push(!!s[3]);
+          covers.push(!Number.isNaN(s[4]));
+        }
+      }
     }
-    // (at a motorway's median barrier under a deck: at its road, never climbing towards the deck)
-    const foot = barrierFoot(net, x, z, h, true);
-    if (foot !== undefined && (field.top(x, z)?.h ?? -Infinity) > foot + 2.5)
-      cap = Math.min(cap, foot);
-    hs[k] = mm(cap - ROAD_UNDER < h ? cap - ROAD_UNDER : h);
-  });
-  return { cm, hs };
+    mids.set(key, m);
+    return m;
+  };
+  const len = (p: number, q: number) =>
+    Math.hypot(pts[p][0] - pts[q][0], pts[p][1] - pts[q][1]);
+  for (let round = 0; round < 12; round++) {
+    let any = false;
+    const out: number[][] = [];
+    for (const t of tris) {
+      const [a, b, c] = t;
+      const mab = mid(a, b);
+      const mbc = mid(b, c);
+      const mca = mid(c, a);
+      const n = (mab >= 0 ? 1 : 0) + (mbc >= 0 ? 1 : 0) + (mca >= 0 ? 1 : 0);
+      if (!n) {
+        out.push(t);
+        continue;
+      }
+      any = true;
+      if (n === 3) {
+        out.push([a, mab, mca], [mab, b, mbc], [mca, mbc, c], [mab, mbc, mca]);
+        continue;
+      }
+      // (rotated so the halved edges come first: p-q, then q-r when two)
+      let [p, q, r] = [a, b, c];
+      let [m1, m2] = [mab, mbc];
+      if (n === 1) {
+        if (mbc >= 0) [p, q, r, m1] = [b, c, a, mbc];
+        else if (mca >= 0) [p, q, r, m1] = [c, a, b, mca];
+        out.push([p, m1, r], [m1, q, r]);
+        continue;
+      }
+      if (mab < 0) [p, q, r, m1, m2] = [b, c, a, mbc, mca];
+      else if (mbc < 0) [p, q, r, m1, m2] = [c, a, b, mca, mab];
+      // (the corner q cut off; the quad p m1 m2 r split along its shorter diagonal)
+      out.push([m1, q, m2]);
+      if (len(p, m2) <= len(m1, r)) out.push([p, m1, m2], [p, m2, r]);
+      else out.push([p, m1, r], [m1, m2, r]);
+    }
+    tris = out;
+    if (!any) break;
+  }
+  return { pts, tris, cm, hs };
+}
+
+/** A piece of street space's triangles worked out live (`streetSpaceTris`). */
+export function streetSpacePiece(
+  net: Network,
+  field: NetField,
+  u: Under,
+  splits: { bits: boolean[]; k: number } = { bits: [], k: 0 },
+): ReturnType<typeof streetSpaceTris> {
+  return streetSpaceTris(
+    u.area,
+    u.holes,
+    (x, z) => streetSpacePoint(net, field, x, z),
+    (x, z) => u.kind !== 'walk' && concreteBed(net, x, z),
+    (x, z) => !farFromStage(net, x, z),
+    splits,
+  );
 }
 
 /**
@@ -2124,13 +2581,47 @@ function underSurface(
   const mat: MatId = u.kind === 'walk' ? 'underWalk' : 'underRoad';
   const tex = u.kind === 'walk' ? SIDEWALK_TEX : TEX;
   const acc = tiles.at(mat, (u.minX + u.maxX) / 2, (u.minZ + u.maxZ) / 2);
-  const { pts, tris } = triangulate(u.area, 1, u.holes);
-  const baked = bake?.get(underKey(u))?.find((b) => b.cm.length === pts.length);
-  const live = baked ?? streetSpacePoints(net, field, pts);
-  capture?.push({ key: underKey(u), pts: live });
-  if (stats) stats[baked ? 'baked' : 'live']++;
-  const cm = Array.from(live.cm);
-  const hs = Array.from(live.hs, (h) => (Number.isNaN(h) ? undefined : h));
+  const key = underKey(u);
+  // (the bake's halvings give its points again; a piece whose map data changed since gives others: worked out here)
+  let piece:
+    | {
+        pts: [number, number][];
+        tris: number[][];
+        cm: ArrayLike<number>;
+        hs: ArrayLike<number>;
+      }
+    | undefined;
+  for (const b of bake?.get(key) ?? []) {
+    const read = { bits: b.bits, k: 0 };
+    const r = streetSpaceTris(
+      u.area,
+      u.holes,
+      undefined,
+      () => false,
+      () => false,
+      read,
+    );
+    if (r.pts.length === b.cm.length && read.k === b.bits.length) {
+      piece = { pts: r.pts, tris: r.tris, cm: b.cm, hs: b.hs };
+      break;
+    }
+  }
+  if (stats) stats[piece ? 'baked' : 'live']++;
+  if (!piece) {
+    const splits = { bits: [] as boolean[], k: 0 };
+    piece = streetSpacePiece(net, field, u, splits);
+    capture?.push({
+      key,
+      pts: {
+        cm: Float64Array.from(piece.cm),
+        hs: Float64Array.from(piece.hs),
+        bits: splits.bits,
+      },
+    });
+  }
+  const { pts, tris } = piece;
+  const cm = Array.from(piece.cm);
+  const hs = Array.from(piece.hs, (h) => (Number.isNaN(h) ? undefined : h));
   // (the roadbed between ribbons paved in concrete where the roads beside it are, `NetworkDef.pavement`: no asphalt
   // band along a barrier on a concrete parkway)
   const accs = [acc];
@@ -2924,6 +3415,7 @@ function triangulate(
 }
 
 function junctionSurface(
+  net: Network,
   field: NetField,
   j: Junction,
   tiles: Tiles,
@@ -2933,6 +3425,9 @@ function junctionSurface(
   const cx = (j.minX + j.maxX) / 2;
   const cz = (j.minZ + j.maxZ) / 2;
   let bridged = false;
+  let far = true;
+  for (let k = 0; k < j.poly.length && far; k += 2)
+    far = farFromStage(net, j.poly[k], j.poly[k + 1]);
   const fill = (
     poly: number[],
     mat: MatId,
@@ -2941,7 +3436,19 @@ function junctionSurface(
     down = false,
   ) => {
     const acc = tiles.at(mat, cx, cz);
-    const { pts, tris } = triangulate(poly, 2.5);
+    // (past STAGE_NEAR: bigger triangles where the paving runs flat, `streetSpaceTris`)
+    const { pts, tris } = far
+      ? streetSpaceTris(
+          poly,
+          [],
+          (x, z) => [-CUT_FAR, field.junctionHeight(j, x, z), NaN],
+          () => false,
+          () => false,
+          { bits: [], k: 0 },
+          2.5,
+          FAR_ROW_RISE,
+        )
+      : triangulate(poly, 2.5);
     const hs = pts.map(([x, z]) => field.junctionHeight(j, x, z));
     const ids = pts.map(([x, z], k) => {
       const h = hs[k];
@@ -4715,6 +5222,47 @@ export function barrierLateral(
   return undefined;
 }
 
+/** A precast Jersey section's model (m along) and a W-beam panel's (two post spacings). */
+const JERSEY_PIECE = JERSEY_SEG - JERSEY_GAP;
+const RAIL_PIECE = 4;
+const pieceRow = (d: number, u: number): Row => ({
+  x: d,
+  z: 0,
+  y: 0,
+  tx: 1,
+  tz: 0,
+  d: u + d,
+  hw: 0,
+});
+/** The Jersey section: v1's profile, its foot band shaded `grime`; the texture from `u0` m along. */
+function jerseyModel(grime: number, u0: number): Builder {
+  const b = new Builder(4);
+  const rows = [pieceRow(0, u0), pieceRow(JERSEY_PIECE, u0)];
+  for (let k = 0; k + 1 < JERSEY.length; k++) {
+    const [pa, ya] = JERSEY[k];
+    const [pb, yb] = JERSEY[k + 1];
+    const f = Math.min(ya, yb) < JERSEY_GRIME_Y ? grime : 1;
+    b.strip(rows, [pa, ya, 0], [pb, yb, 0], [f, f, f], true, true);
+  }
+  return b;
+}
+/** The W-beam panel on side `sg` (ribs to the road), its grime map from u0 (u = along / 8, v = height). */
+function railModel(sg: number, u0: number): Builder {
+  const b = new Builder(8);
+  const rows = [pieceRow(0, 0), pieceRow(RAIL_PIECE, 0)];
+  for (let k = 0; k + 1 < RAIL.length; k++) {
+    const v0 = b.pos.length / 3;
+    const [oa, ya] = RAIL[k];
+    const [ob, yb] = RAIL[k + 1];
+    b.strip(rows, [sg * oa, ya, 0], [sg * ob, yb, 0], RAIL_STEEL);
+    for (let v = v0, j = 0; v < b.pos.length / 3; v++, j++) {
+      b.uv[v * 2] = u0 + rows[j >> 1].d / 8;
+      b.uv[v * 2 + 1] = j & 1 ? yb : ya;
+    }
+  }
+  return b;
+}
+
 function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
   for (const side of [0, 1] as const) {
     const sg = side === 0 ? 1 : -1;
@@ -4755,14 +5303,37 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
             seg.push(row(hi));
             // a free run end (not where the run carries on into the next way piece) turns down into the ground over
             // JERSEY_END m: the sloped end of a precast run (drive videos 5:45-5:49 at the ramp merges)
+            let sloped = false;
             for (const r of seg) {
               const fromA = s0 > w.cut0 + 1 ? r.d - s0 : Infinity;
               const toB = s1 < w.al.length - w.cut1 - 1 ? s1 - r.d : Infinity;
               const k = Math.min(fromA, toB) / JERSEY_END;
-              if (k < 1) r.y -= JERSEY_H * (1 - Math.max(0, k)) * 1.05;
+              if (k < 1) {
+                r.y -= JERSEY_H * (1 - Math.max(0, k)) * 1.05;
+                sloped = true;
+              }
             }
             const n = Math.round(a / JERSEY_SEG);
             const weathered = net.weatheredAt(w, sampleAt(w.al, a));
+            // (a straight section: a copy of the precast model, end to end along its chord; a turned-down end swept)
+            if (!sloped) {
+              const look = jerseyLook(w, side, n, weathered);
+              const u0 = (((n % 3) + 3) % 3) * JERSEY_SEG;
+              const key = parts.pieces.model(`jersey:${look.grime}:${u0}`, () =>
+                jerseyModel(look.grime, u0),
+              );
+              const r0 = seg[0];
+              const r1 = seg[seg.length - 1];
+              parts.pieces.place(
+                'jersey',
+                key,
+                JERSEY_PIECE,
+                [r0.x + r0.tz * t, r0.y, r0.z - r0.tx * t],
+                [r1.x + r1.tz * t, r1.y, r1.z - r1.tx * t],
+                look.base,
+              );
+              continue;
+            }
             for (let k = 0; k + 1 < JERSEY.length; k++) {
               const [pa, ya] = JERSEY[k];
               const [pb, yb] = JERSEY[k + 1];
@@ -4804,37 +5375,40 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
           // the galvanised W-beam on posts every 2 m of the hand-placed rails (barrier-mesh.ts `RAIL`, its grime map:
           // u = along / 8, v = height), the ribs facing the road
           const beamT = t - sg * 0.12;
-          for (let k = 0; k + 1 < RAIL.length; k++) {
-            const v0 = p.rail.pos.length / 3;
-            const [oa, ya] = RAIL[k];
-            const [ob, yb] = RAIL[k + 1];
-            p.rail.strip(
-              rows,
-              [beamT + sg * oa, ya, 0],
-              [beamT + sg * ob, yb, 0],
-              RAIL_STEEL,
-            );
-            for (let v = v0, j = 0; v < p.rail.pos.length / 3; v++, j++) {
-              p.rail.uv[v * 2] = rows[j >> 1].d / 8;
-              p.rail.uv[v * 2 + 1] = j & 1 ? yb : ya;
-            }
-          }
           const postT = beamT + sg * 0.14;
+          const at = (r: Row, off: number): [number, number, number] => [
+            r.x + r.tz * off,
+            r.y,
+            r.z - r.tx * off,
+          ];
+          // (a panel over two rows - 4 m, its posts 2 m apart - copies of one model along their chords)
+          for (let k = 0; k + 1 < rows.length; k += 2) {
+            const e = Math.min(k + 2, rows.length - 1);
+            const u0 = (((rows[k].d / 8) % 1) + 1) % 1 < 0.5 ? 0 : 0.5;
+            const key = parts.pieces.model(`rail:${sg}:${u0}`, () =>
+              railModel(sg, u0),
+            );
+            parts.pieces.place(
+              'rail',
+              key,
+              RAIL_PIECE,
+              at(rows[k], beamT),
+              at(rows[e], beamT),
+            );
+          }
+          const post = parts.pieces.model('rail:post', () => {
+            const b = new Builder(8);
+            b.box(0, 0, 1, 0, 0.045, 0.04, -0.2, 0.78, RAIL_POST);
+            return b;
+          });
           for (const r of rows)
             if (Math.round(r.d) % 2 === 0) {
-              const x = r.x + r.tz * postT;
-              const z = r.z - r.tx * postT;
-              p.rail.box(
-                x,
-                z,
-                r.tx,
-                r.tz,
-                0.045,
-                0.04,
-                r.y - 0.2,
-                r.y + 0.78,
-                RAIL_POST,
-              );
+              const q = at(r, postT);
+              parts.pieces.place('rail', post, 1, q, [
+                q[0] + r.tx,
+                q[1],
+                q[2] + r.tz,
+              ]);
             }
         }
       }
