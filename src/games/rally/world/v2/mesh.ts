@@ -12,6 +12,10 @@ import {
   ShapeUtils,
   Vector2,
 } from 'three';
+import castConcreteUrl from '../../engine/facades/cast-concrete.webp';
+import castConcreteNormalUrl from '../../engine/facades/cast-concrete_n.webp';
+import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
+import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
 import type { DryZone } from '../../engine/world-shading';
 import { getTexture, type TextureId } from '../../engine/textures';
@@ -387,12 +391,16 @@ class Tiles {
 }
 
 /**
- * The v2 structures' stone and concrete: the bridge materials (same maps, same programs) with more sky light, so a
- * wall or barrier on the shade side reads as pale weathered concrete / tan-grey ashlar (the drive videos), not dark
- * slate. The sunny side hardly changes (the sun dominates it). The stone is a little greyer than the bridges' sandstone.
+ * The v2 structures' stone and concrete: the bridge materials (same programs) with more sky light, so a wall or barrier
+ * on the shade side reads as pale weathered concrete / tan-grey ashlar (the drive videos), not dark slate. The sunny side
+ * hardly changes (the sun dominates it). The stone is a little greyer than the bridges' sandstone. The concrete (walls,
+ * copings, abutments, decks, bores) is the CC0 Poly Haven cast-concrete scan `concrete_wall_008` with its relief and
+ * roughness (`scripts/facades/bake-concrete.py`), one 2.71 m scan per tile on the walls' metre uvs.
  */
 let structMats:
   { stone: MeshStandardMaterial; concrete: MeshStandardMaterial } | undefined;
+/** The cast-concrete scan's size (m). */
+const CAST_SCAN_M = 2.71;
 function structureMaterials() {
   if (structMats) return structMats;
   const b = bridgeMaterials();
@@ -402,6 +410,30 @@ function structureMaterials() {
   const concrete = b.concrete.clone();
   concrete.color.setScalar(0.6);
   concrete.envMapIntensity = SHADE_SKY;
+  // (the `conc` builders' uv unit is 4 m, `Parts`)
+  const rep = 4 / CAST_SCAN_M;
+  const map = imageTexture(castConcreteUrl, 1024, 1024, 'v2:cast-concrete');
+  const normalMap = imageTexture(
+    castConcreteNormalUrl,
+    1024,
+    1024,
+    'v2:cast-concrete-n',
+    '#8080ff',
+    false,
+  );
+  const roughnessMap = imageTexture(
+    castConcreteRoughUrl,
+    512,
+    512,
+    'v2:cast-concrete-r',
+    '#e6e6e6',
+    false,
+  );
+  for (const t of [map, normalMap, roughnessMap]) t.repeat.setScalar(rep);
+  concrete.map = map;
+  concrete.normalMap = normalMap;
+  concrete.roughnessMap = roughnessMap;
+  concrete.roughness = 1;
   return (structMats = { stone, concrete });
 }
 /** Every Jersey (median, wall foot, ramp): v1's precast barrier material (barrier-mesh.ts), one look. */
