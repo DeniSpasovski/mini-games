@@ -8,6 +8,7 @@ import {
   limitGrade,
   type Projection,
   projectOnSegment,
+  SegTable,
   sampleAt,
   smooth1d,
   smoothstep,
@@ -689,6 +690,10 @@ export class Network {
   private runoutFrom = Infinity;
   /** Centreline segments (way, sample) for proximity queries. */
   lines = new Grid<number>(24);
+  /** A way moved since `lines` was built (`shiftEnd`, `separate`): its segments may lie outside the cells listing them. */
+  private linesStale = true;
+  /** `lines`' segments by id (way, sample, geometry as indexed). */
+  private lineTable = new SegTable();
   /** `pavementAt`'s stage station of a highway ramp's sample (way index * 65536 + sample). */
   private rampStation = new Map<number, number>();
   /** Patches whose target was not found (dev warning, test). */
@@ -1587,17 +1592,21 @@ export class Network {
   }
 
   private indexLines(): void {
+    this.linesStale = false;
+    const t = new SegTable();
     for (const w of this.ways) {
       const { x, z, n } = w.al;
       for (let i = 0; i + 1 < n; i++)
         this.lines.add(
-          w.index * 65536 + i,
-          Math.min(x[i], x[i + 1]) - 1,
-          Math.min(z[i], z[i + 1]) - 1,
-          Math.max(x[i], x[i + 1]) + 1,
-          Math.max(z[i], z[i + 1]) + 1,
+          t.add(w.index, i, x[i], z[i], x[i + 1], z[i + 1]),
+          Math.min(x[i], x[i + 1]) - LINE_PAD,
+          Math.min(z[i], z[i + 1]) - LINE_PAD,
+          Math.max(x[i], x[i + 1]) + LINE_PAD,
+          Math.max(z[i], z[i + 1]) + LINE_PAD,
         );
     }
+    t.seal();
+    this.lineTable = t;
   }
 
   /** Nearest centreline point of every way near (x, z) within `reach` (m): way index -> projection. */
@@ -1617,26 +1626,56 @@ export class Network {
     // (a segment listed in two cells is tested twice: the same projection, it never replaces itself)
     const far = reach + 1e-3;
     const far2 = far * far;
+    // (a cell whose box lies farther than that, past the LINE_PAD its segments are listed beyond their own boxes, holds
+    // none within reach: skipped - not while a way has moved since the index was built)
+    const stale = this.linesStale;
+    const lt = this.lineTable;
+    const cellFar = stale ? Infinity : far + LINE_PAD * Math.SQRT2;
     for (let dz = -r; dz <= r; dz++) {
+      // (the cell `lines.at` reads, its box)
+      const z0 = Math.floor((z + dz * c) / c) * c;
+      const gz = Math.max(0, z0 - z, z - z0 - c);
+      if (gz > cellFar) continue;
       for (let dx = -r; dx <= r; dx++) {
-        for (const key of this.lines.at(x + dx * c, z + dz * c)) {
-          const w = this.ways[Math.floor(key / 65536)];
-          // (a way re-aligned since the index was built has a few samples more or less: clamp the segment)
-          const i = Math.min(key % 65536, w.al.n - 2);
-          const ax = w.al.x[i];
-          const az = w.al.z[i];
-          const ex = w.al.x[i + 1] - ax;
-          const ez = w.al.z[i + 1] - az;
+        const x0 = Math.floor((x + dx * c) / c) * c;
+        const gx = Math.max(0, x0 - x, x - x0 - c);
+        if (gx * gx + gz * gz > cellFar * cellFar) continue;
+        for (const id of this.lines.at(x + dx * c, z + dz * c)) {
+          const w = this.ways[lt.way[id]];
+          // (a way re-aligned since the index was built has a few samples more or less: clamp the segment, read it
+          // from the alignment; else from the index, the same numbers)
+          let i: number;
+          let ax: number;
+          let az: number;
+          let ex: number;
+          let ez: number;
+          let l2: number;
+          if (stale) {
+            i = Math.min(lt.seg[id], w.al.n - 2);
+            ax = w.al.x[i];
+            az = w.al.z[i];
+            ex = w.al.x[i + 1] - ax;
+            ez = w.al.z[i + 1] - az;
+            l2 = ex * ex + ez * ez || 1e-9;
+          } else {
+            i = lt.seg[id];
+            ax = lt.ax[id];
+            az = lt.az[id];
+            ex = lt.ex[id];
+            ez = lt.ez[id];
+            l2 = lt.l2[id];
+          }
           const f = Math.min(
             1,
-            Math.max(
-              0,
-              ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9),
-            ),
+            Math.max(0, ((x - ax) * ex + (z - az) * ez) / l2),
           );
           const qx = ax + ex * f - x;
           const qz = az + ez * f - z;
-          if (qx * qx + qz * qz > far2) continue;
+          const q2 = qx * qx + qz * qz;
+          if (q2 > far2) continue;
+          // (plainly farther than this way's nearest so far: it would not replace it)
+          const old0 = out.get(w.index);
+          if (old0 && q2 > old0.d * old0.d * NEAR_SLACK + 1e-12) continue;
           if (skip?.(w)) continue;
           projectOnSegment(w.al, i, x, z, pr);
           if (pr.d > reach) continue;
@@ -1908,6 +1947,7 @@ export class Network {
       pts.push(x[i] + dx * f, z[i] + dz * f);
     }
     w.al = alignPolyline(pts);
+    this.linesStale = true;
     const nn = w.al.n;
     w.y = new Float64Array(nn);
     w.a = new Float64Array(nn);
@@ -2431,6 +2471,7 @@ export class Network {
       }
       const len0 = w.al.length;
       w.al = alignPolyline(pts);
+      this.linesStale = true;
       if (w.widths) w.widths.scale *= len0 / Math.max(1, w.al.length);
       const nn = w.al.n;
       w.y = new Float64Array(nn);
@@ -3229,10 +3270,10 @@ export class Network {
           (x[i] + x[i + 1]) / 2,
           (z[i] + z[i + 1]) / 2,
         );
-        for (const key of keys) {
-          const q = ways[Math.floor(key / 65536)];
+        for (const id of keys) {
+          const q = ways[this.lineTable.way[id]];
           if (q.index <= w.index || q.internal) continue;
-          const k = key % 65536;
+          const k = this.lineTable.seg[id];
           const hit = segHit(
             x[i],
             z[i],
@@ -5198,6 +5239,11 @@ export function runsOf(a: ArrayLike<number>, v: number): [number, number][] {
   }
   return out;
 }
+
+/** `Network.lines` lists a centreline segment in every cell its box reaches, grown by this (m). */
+const LINE_PAD = 1;
+/** `nearLines` skips a segment whose squared distance beats the way's nearest by this factor (rounding margin). */
+const NEAR_SLACK = 1 + 1e-9;
 
 /** Close gaps of up to `gap` samples inside runs of the same value, then drop runs shorter than `min` samples. */
 function cleanRuns(a: Uint8Array, gap: number, min: number): void {

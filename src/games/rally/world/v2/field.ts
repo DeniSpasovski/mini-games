@@ -5,6 +5,7 @@ import {
   polygonDistance,
   type Projection,
   projectOnSegment,
+  SegTable,
   valueAt,
 } from './alignment';
 import {
@@ -229,6 +230,8 @@ function retainedTop(w: Way, side: 0 | 1, p: Projection): number {
 }
 
 export class NetField {
+  /** Every way segment the grids list (by id): its way, sample and geometry, for `closest`. */
+  private segTable = new SegTable();
   private segs = new Grid<number>(16);
   /** The same segments indexed by their sections only (no daylight reach): footprint queries. */
   private fsegs = new Grid<number>(8);
@@ -268,15 +271,23 @@ export class NetField {
             : 0,
         ) + 1.5;
       for (let i = 0; i + 1 < n; i++) {
+        const id = this.segTable.add(
+          w.index,
+          i,
+          x[i],
+          z[i],
+          x[i + 1],
+          z[i + 1],
+        );
         this.segs.add(
-          w.index * 65536 + i,
+          id,
           Math.min(x[i], x[i + 1]) - r,
           Math.min(z[i], z[i + 1]) - r,
           Math.max(x[i], x[i + 1]) + r,
           Math.max(z[i], z[i + 1]) + r,
         );
         this.fsegs.add(
-          w.index * 65536 + i,
+          id,
           Math.min(x[i], x[i + 1]) - rf,
           Math.min(z[i], z[i + 1]) - rf,
           Math.max(x[i], x[i + 1]) + rf,
@@ -292,6 +303,7 @@ export class NetField {
     for (const j of net.junctions)
       if (!j.plaza)
         this.jnear.add(j.index, j.minX - B, j.minZ - B, j.maxX + B, j.maxZ + B);
+    this.segTable.seal();
     const nw = net.ways.length;
     this.qstamp = new Int32Array(nw);
     this.qd2 = new Float64Array(nw);
@@ -1121,15 +1133,15 @@ export class NetField {
     const q = ++this.qid;
     const hit = this.qhit;
     hit.length = 0;
-    for (const key of grid.at(x, z)) {
-      const wi = Math.floor(key / 65536);
-      const i = key % 65536;
-      const al = ways[wi].al;
-      const ax = al.x[i];
-      const az = al.z[i];
-      const ex = al.x[i + 1] - ax;
-      const ez = al.z[i + 1] - az;
-      const l2 = ex * ex + ez * ez || 1e-9;
+    const { way, seg, ax: AX, az: AZ, ex: EX, ez: EZ, l2: L2 } = this.segTable;
+    for (const id of grid.at(x, z)) {
+      const wi = way[id];
+      const i = seg[id];
+      const ax = AX[id];
+      const az = AZ[id];
+      const ex = EX[id];
+      const ez = EZ[id];
+      const l2 = L2[id];
       let f = ((x - ax) * ex + (z - az) * ez) / l2;
       f = f < 0 ? 0 : f > 1 ? 1 : f;
       const dx = x - ax - ex * f;

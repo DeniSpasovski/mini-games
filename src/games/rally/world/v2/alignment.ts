@@ -475,3 +475,59 @@ export function convexHull(pts: [number, number][]): [number, number][] {
   lower.pop();
   return lower.concat(upper);
 }
+
+/**
+ * Way segments by id, as flat arrays: way index, sample, start, direction and squared length (what the proximity queries
+ * computed from the alignment on every call: the same values, read in one place - `NetField.closest`,
+ * `Network.nearLines`).
+ */
+export class SegTable {
+  private n = 0;
+  private tmp: number[] = [];
+  way = new Int32Array(0);
+  seg = new Int32Array(0);
+  ax = new Float64Array(0);
+  az = new Float64Array(0);
+  ex = new Float64Array(0);
+  ez = new Float64Array(0);
+  l2 = new Float64Array(0);
+
+  add(
+    wi: number,
+    i: number,
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+  ): number {
+    this.tmp.push(wi, i, x0, z0, x1, z1);
+    return this.n++;
+  }
+
+  seal(): void {
+    const n = this.n;
+    const t = this.tmp;
+    this.way = new Int32Array(n);
+    this.seg = new Int32Array(n);
+    this.ax = new Float64Array(n);
+    this.az = new Float64Array(n);
+    this.ex = new Float64Array(n);
+    this.ez = new Float64Array(n);
+    this.l2 = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      const o = k * 6;
+      this.way[k] = t[o];
+      this.seg[k] = t[o + 1];
+      const ax = t[o + 2];
+      const az = t[o + 3];
+      const ex = t[o + 4] - ax;
+      const ez = t[o + 5] - az;
+      this.ax[k] = ax;
+      this.az[k] = az;
+      this.ex[k] = ex;
+      this.ez[k] = ez;
+      this.l2[k] = ex * ex + ez * ez || 1e-9;
+    }
+    this.tmp = [];
+  }
+}
