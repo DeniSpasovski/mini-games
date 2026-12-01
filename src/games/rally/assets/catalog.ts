@@ -806,6 +806,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
       "Driver and co-driver strapped in their seats: closed-visor helmet, head restraint, harness, gloves on the wheel / the pace notes (game/car-crew.ts builds them for each car's cockpit). Here in a demo cockpit: variant % 2 = seat (driver, co-driver), variant / 2 = team (each livery motif in turn).",
     variants: 24,
     lods: PEOPLE_LODS,
+    // The driver's arms are skinned (they turn the wheel), the co-driver's are not.
+    warm: [0, 1],
   },
   {
     id: 'marshal',
