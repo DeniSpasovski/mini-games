@@ -1952,9 +1952,6 @@ export class NetField {
     return false;
   }
 
-  /** `stepCut`'s land samples beside an edge, keyed by way, side, 0.5 m station and offset. */
-  private readonly besideMemo = new Map<number, number>();
-
   private stepCut(
     x: number,
     z: number,
@@ -1988,19 +1985,11 @@ export class NetField {
       const sg = left ? 1 : -1;
       const nx = w.al.tz[k] * sg;
       const nz = -w.al.tx[k] * sg;
-      // (the land `off` m beyond the edge: shared by the vertices of one 0.5 m station, `besideMemo`)
+      // (the land `off` m beyond the edge; each vertex samples its own point, so the cut does not hang on which vertex
+      // of a station asked first - the terrain worker and the page build the same tiles)
       const beside = (off: number): number => {
-        const key =
-          ((w.index * 2 + (left ? 1 : 0)) * 1e6 + Math.round(p.s * 2)) * 64 +
-          Math.round(off * 4);
-        let v = this.besideMemo.get(key);
-        if (v === undefined) {
-          const o = e + off;
-          v = this.ground(x + nx * o, z + nz * o);
-          if (this.besideMemo.size > 400000) this.besideMemo.clear();
-          this.besideMemo.set(key, v);
-        }
-        return v;
+        const o = e + off;
+        return this.ground(x + nx * o, z + nz * o);
       };
       let low = beside(Math.max(-e, 0) + 0.5);
       const h = this.ground(x, z);
