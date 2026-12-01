@@ -715,7 +715,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   their own calm tile `asphalt_parkway` (v1 keeps `asphalt_highway`); v2 stone / concrete take more sky light so the
   shade side is not dark slate (`structureMaterials`); the v2 concrete (walls, copings, abutments, decks, bores) is the
   Poly Haven cast-concrete scan with its normal and roughness maps (`engine/facades/cast-concrete*.webp`,
-  `scripts/facades/bake-concrete.py`; the Jerseys keep their own `barrier_jersey` tile). Lines use the worn `road_paint` tile of v1 / Vodno, yellow a faded
+  `scripts/facades/bake-concrete.py`; the Jerseys use the weathered barrier scan `engine/facades/jersey*.webp` from `scripts/facades/bake-jersey.py`). Lines use the worn `road_paint` tile of v1 / Vodno, yellow a faded
   parkway yellow (`YELLOW`).
 - **Shadows**: every v2 caster has its own depth material (`plainDepthMaterial`): three's shared one switches program by
   draw order, so the load's warm frame missed the railings' double-sided variant (a mid-stage stall).

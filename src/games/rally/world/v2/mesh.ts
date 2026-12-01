@@ -2,6 +2,7 @@ import {
   BatchedMesh,
   BufferAttribute,
   BufferGeometry,
+  ClampToEdgeWrapping,
   Color,
   DoubleSide,
   Group,
@@ -15,6 +16,9 @@ import {
 import castConcreteUrl from '../../engine/facades/cast-concrete.webp';
 import castConcreteNormalUrl from '../../engine/facades/cast-concrete_n.webp';
 import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
+import jerseyUrl from '../../engine/facades/jersey.webp';
+import jerseyNormalUrl from '../../engine/facades/jersey_n.webp';
+import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
 import type { DryZone } from '../../engine/world-shading';
@@ -124,25 +128,31 @@ const JERSEY: [number, number][] = [
   [0.2, 0.08],
   [0.3, 0],
 ];
-/** Precast barrier sections (m, the videos' joints every 3-4 m), the joint gap and the tone spread between sections. */
+/**
+ * Precast barrier sections (m, the videos' joints every 3-4 m) and the tone spread between sections. Sections butt end to
+ * end (JERSEY_LAP m into the next, closed ends: nothing shows through a joint on a curve); the joint is a dark line
+ * JERSEY_JOINT m wide on each end, JERSEY_JOINT_SHADE of the section's colour.
+ */
 const JERSEY_SEG = 3.66;
-const JERSEY_GAP = 0.025;
+const JERSEY_LAP = 0.01;
+const JERSEY_JOINT = 0.03;
+const JERSEY_JOINT_SHADE = 0.35;
 const JERSEY_TONE = 0.07;
 /**
  * Precast barrier colours (drive videos, owner): most runs new, clean white-grey; some older, weathered tan / yellowish
  * with grime at the foot. Old and new are replaced in stretches: JERSEY_RUN sections share one age, JERSEY_OLD of the
  * stretches are old (seeded, `hash3` + JERSEY_SEED); the grime darkens the profile below JERSEY_GRIME_Y m.
  */
-const JERSEY_NEW: RGB = [0.93, 0.93, 0.91];
-const JERSEY_AGED: RGB = [0.84, 0.67, 0.42];
+const JERSEY_NEW: RGB = [0.95, 0.95, 0.95];
+const JERSEY_AGED: RGB = [0.82, 0.74, 0.62];
 /** One weathered look (`weatheredBarriers`): grey-brown concrete, its sections a little apart in tone (drive video). */
-const JERSEY_WEATHERED: RGB = [0.8, 0.76, 0.68];
+const JERSEY_WEATHERED: RGB = [0.68, 0.63, 0.55];
 const JERSEY_WEATHERED_TONE = 0.1;
 const JERSEY_RUN = 5;
 const JERSEY_OLD = 0.4;
 const JERSEY_SEED = 7121;
 const JERSEY_GRIME_Y = 0.34;
-const JERSEY_GRIME: [aged: number, fresh: number] = [0.66, 0.86];
+const JERSEY_GRIME: [aged: number, fresh: number] = [0.86, 0.94];
 /** The barriers' bounce light in shade (emissive share of their texture, `jerseyMaterial`). */
 const JERSEY_BOUNCE = 0.2;
 /**
@@ -436,16 +446,46 @@ function structureMaterials() {
   concrete.roughness = 1;
   return (structMats = { stone, concrete });
 }
-/** Every Jersey (median, wall foot, ramp): v1's precast barrier material (barrier-mesh.ts), one look. */
+/**
+ * Every Jersey (median, wall foot, ramp): one precast concrete, the CC0 Poly Haven barrier scan `concrete_road_barrier_02`
+ * (`scripts/facades/bake-jersey.py`: weathered tan face, grey aggregate and grime at the foot), one tile per JERSEY_TEX_M m
+ * along and the barrier's height up (the Builders' uv unit is 4 m); the sections' vertex tints shade it.
+ */
 let jerseyMat: MeshStandardMaterial | undefined;
+/** The barrier scan tile's length along the barrier (m): the scan's face at its own scale, mirrored once. */
+const JERSEY_TEX_M = 1.54;
 function jerseyMaterial(): MeshStandardMaterial {
+  if (jerseyMat) return jerseyMat;
+  const map = imageTexture(jerseyUrl, 1024, 512, 'v2:jersey');
+  const normalMap = imageTexture(
+    jerseyNormalUrl,
+    1024,
+    512,
+    'v2:jersey-n',
+    '#8080ff',
+    false,
+  );
+  const roughnessMap = imageTexture(
+    jerseyRoughUrl,
+    1024,
+    512,
+    'v2:jersey-r',
+    '#e6e6e6',
+    false,
+  );
+  for (const t of [map, normalMap, roughnessMap]) {
+    t.repeat.set(4 / JERSEY_TEX_M, 4 / JERSEY_H);
+    // (foot to top once: no grime bleeding over the top edge)
+    t.wrapT = ClampToEdgeWrapping;
+  }
   // (a little of its own colour as light: the bounce off the cut walls and the road that keeps a barrier in shade a
   // light grey in the drive videos, not the sky's dark blue)
-  const map = getTexture('barrier_jersey');
-  return (jerseyMat ??= new MeshStandardMaterial({
+  return (jerseyMat = new MeshStandardMaterial({
     map,
+    normalMap,
+    roughnessMap,
     vertexColors: true,
-    roughness: 0.93,
+    roughness: 1,
     metalness: 0,
     envMapIntensity: SHADE_SKY,
     emissive: 0xd8d2c4,
@@ -5163,7 +5203,7 @@ export function barrierLateral(
 }
 
 /** A precast Jersey section's model (m along) and a W-beam panel's (two post spacings). */
-const JERSEY_PIECE = JERSEY_SEG - JERSEY_GAP;
+const JERSEY_PIECE = JERSEY_SEG + JERSEY_LAP;
 const RAIL_PIECE = 4;
 /** A W-beam panel's middle row off its chord by more than this (m): two short panels there. */
 const RAIL_BEND = 0.02;
@@ -5176,15 +5216,54 @@ const pieceRow = (d: number, u: number): Row => ({
   d: u + d,
   hw: 0,
 });
-/** The Jersey section: v1's profile, its foot band shaded `grime`; the texture from `u0` m along. */
+/**
+ * The Jersey section: v1's profile, its foot band shaded `grime`, a dark joint at both ends and closed end faces; the
+ * texture from `u0` m along (the narrow top runs across the tile's top rows, not one row smeared along).
+ */
 function jerseyModel(grime: number, u0: number): Builder {
   const b = new Builder(4);
-  const rows = [pieceRow(0, u0), pieceRow(JERSEY_PIECE, u0)];
+  const L = JERSEY_PIECE;
+  const rows = [0, JERSEY_JOINT, L - JERSEY_JOINT, L].map((d) =>
+    pieceRow(d, u0),
+  );
   for (let k = 0; k + 1 < JERSEY.length; k++) {
     const [pa, ya] = JERSEY[k];
     const [pb, yb] = JERSEY[k + 1];
     const f = Math.min(ya, yb) < JERSEY_GRIME_Y ? grime : 1;
+    const v0 = b.pos.length / 3;
     b.strip(rows, [pa, ya, 0], [pb, yb, 0], [f, f, f], true, true);
+    const top = ya === JERSEY_H && yb === JERSEY_H;
+    for (let v = v0; v < b.pos.length / 3; v++) {
+      const row = (v - v0) >> 1;
+      if (row === 0 || row === rows.length - 1)
+        for (let c = 0; c < 3; c++) b.col[v * 3 + c] *= JERSEY_JOINT_SHADE;
+      if (top) {
+        const o = (v - v0) & 1 ? pb : pa;
+        b.uv[v * 2 + 1] = (JERSEY_H - 0.15 + (o - JERSEY[k][0])) / 4;
+      }
+    }
+  }
+  // the end faces (the profile, fanned from its middle), each facing out of the section
+  const n = JERSEY.length;
+  let cy = 0;
+  for (const [, y] of JERSEY) cy += y / n;
+  for (const [d, out] of [
+    [0, -1],
+    [L, 1],
+  ] as const) {
+    const v0 = b.pos.length / 3;
+    const shade = JERSEY_JOINT_SHADE * grime;
+    b.pos.push(d, cy, 0);
+    b.col.push(shade, shade, shade);
+    b.uv.push(0, cy / 4);
+    for (const [o, y] of JERSEY) {
+      b.pos.push(d, y, -o);
+      b.col.push(shade, shade, shade);
+      b.uv.push(o / 4, y / 4);
+    }
+    for (let k = 0; k + 1 < n; k++)
+      if (out > 0) b.idx.push(v0, v0 + 2 + k, v0 + 1 + k);
+      else b.idx.push(v0, v0 + 1 + k, v0 + 2 + k);
   }
   return b;
 }
@@ -5233,10 +5312,9 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
           let j = 0;
           // (the sections start at the run's start: where it carries on from the previous way piece, a joint there -
           // a colour changes only at a section's joint, never part way along one)
-          const joined0 = s0 <= w.cut0 + 1;
           for (let a = s0; a < s1; a += JERSEY_SEG) {
-            const lo = a === s0 && joined0 ? a + JERSEY_GAP : a;
-            const hi = Math.min(s1, a + JERSEY_SEG - JERSEY_GAP);
+            const lo = a;
+            const hi = Math.min(s1, a + JERSEY_SEG + JERSEY_LAP);
             if (hi - lo < 0.3) continue;
             const seg: Row[] = [row(lo)];
             while (j < rows.length && rows[j].d <= lo + 0.3) j++;
