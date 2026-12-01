@@ -52,13 +52,8 @@ test('jackie 2 street space bake matches the map', () => {
   for (const [k, u] of net.under.entries()) {
     const got = back
       .get(underKey(u))
-      ?.find(
-        (b) =>
-          b.cm.length === pieces[k].pts.cm.length &&
-          b.bits.length === pieces[k].pts.bits.length,
-      );
+      ?.find((b) => b.cm.length === pieces[k].pts.cm.length);
     expect(got).toBeDefined();
-    expect(got!.bits).toEqual(pieces[k].pts.bits);
     for (const key of ['cm', 'hs'] as const) {
       const a = pieces[k].pts[key];
       const g = got![key];

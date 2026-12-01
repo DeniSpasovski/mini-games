@@ -779,18 +779,58 @@ function thinRows(
       const [x, z] = lat(fr, t);
       return [x, net.surfaceAt(w, fr.i, fr.f, t), z];
     });
-    const [lx, ly, lz] = pts[0];
-    const [rx, ry, rz] = pts[pts.length - 1];
+    // (as waySurface's `clear` per kerb / sidewalk, at each pavement edge's skirt toe and beyond the section)
+    const probes: number[] = [ts[0], ts[ts.length - 1], 0];
+    for (const [sg, els, pave] of [
+      [1, sec.left, sec.paveL],
+      [-1, sec.right, sec.paveR],
+    ] as const) {
+      let u = pave;
+      probes.push(sg * (pave + SKIRT_W));
+      for (const el of els) {
+        probes.push(sg * (u + el.w / 2));
+        u += el.w;
+      }
+    }
     const quiet =
       farFromStage(net, fr.x, fr.z) &&
-      !field.pavedByOther(lx, lz, ly, w, 0.2, 1.5) &&
-      !field.pavedByOther(rx, rz, ry, w, 0.2, 1.5) &&
-      !field.pavedByOther(fr.x, fr.z, pts[3][1], w, 0.2, 1.5) &&
-      field.plazaDrawn(lx, lz, 0) === undefined &&
-      field.plazaDrawn(rx, rz, 0) === undefined;
-    const mat =
-      base !== 'asphalt' && net.pavementAt(w, fr.i) === 'concrete' ? 1 : 0;
-    return { s, pts, quiet, mat };
+      probes.every((t) => {
+        const [x, z] = lat(fr, t);
+        const h = net.surfaceAt(w, fr.i, fr.f, t);
+        return (
+          !field.pavedByOther(x, z, h, w, 0.2, 1.5) &&
+          field.plazaDrawn(x, z, 0) === undefined
+        );
+      });
+    // (what else a row decides: its pavement, each side's skirt open or not, a wall or deck there; and no face down
+    // to lower land beside it - `slabSkirt`, `kerbFace` - whose foot follows the land row by row)
+    let mat =
+      base !== 'asphalt' && net.pavementAt(w, fr.i) === 'concrete' ? '1' : '0';
+    let faced = false;
+    const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
+    for (const left of [true, false]) {
+      const sg = left ? 1 : -1;
+      const els = left ? sec.left : sec.right;
+      const pave = left ? sec.paveL : sec.paveR;
+      mat += `${w.wall[left ? 0 : 1][k]}${w.st[k]}`;
+      let t: number;
+      let top: number;
+      if (els[0]?.kind === 'kerb') {
+        t = sg * (pave + els[0].w);
+        top = net.surfaceAt(w, fr.i, fr.f, t);
+      } else {
+        const row = skirtRow(net, field, w, s, left);
+        mat += row.open ? 'o' : 'c';
+        if (!row.open) continue;
+        t = sg * (pave + SKIRT_W);
+        top = row.toe[1];
+      }
+      const [x, z] = lat(fr, t);
+      const land = faceLand(field, fr, x, z, sg);
+      if (top - Math.max(top - FACE_MAX, Math.min(top, land - 0.05)) > 0.1)
+        faced = true;
+    }
+    return { s, pts, quiet: quiet && !faced, mat };
   });
   const out = [ss[0]];
   let a = 0;
@@ -799,8 +839,11 @@ function thinRows(
     let c = a + 1;
     for (let n = a + 2; n < rows.length; n++) {
       if (rows[n].s - rows[a].s > FAR_ROW_MAX) break;
+      // (every row of the span quiet, its ends too: a junction mouth, a taper or a skipped piece ends a span)
       const b = n - 1;
       if (
+        !rows[a].quiet ||
+        !rows[n].quiet ||
         !rows[b].quiet ||
         rows[b].mat !== rows[a].mat ||
         rows[n].mat !== rows[a].mat
@@ -901,7 +944,7 @@ export function* netMeshJob(
       crossings(net, field, j, tiles, true);
       continue;
     }
-    junctionSurface(net, field, j, tiles, parts);
+    junctionSurface(field, j, tiles, parts);
     crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
@@ -1440,15 +1483,19 @@ function paintStrip(
   const segs = Array.from({ length: n }, (_, k) => drawn(k));
   // past STAGE_NEAR (`thinRows`): one quad over rows that lie on the straight line between its ends
   const kept: number[] = [0];
-  const far =
-    !plaza &&
-    farFromStage(net, fr0.x, fr0.z) &&
-    farFromStage(net, pts[n][0], pts[n][2]);
+  // (each row past STAGE_NEAR: a long strip can pass the stage road between its ends)
+  const far = pts.map((r) => !plaza && farFromStage(net, r[0], r[2]));
   for (let a = 0; a < n;) {
     let c = a + 1;
-    if (far && segs[a])
+    if (far[a] && segs[a])
       for (let e = a + 2; e <= n; e++) {
-        if (!segs[e - 1] || (e - a) * ((sTo - sFrom) / n) > FAR_ROW_MAX) break;
+        if (
+          !segs[e - 1] ||
+          !far[e - 1] ||
+          !far[e] ||
+          (e - a) * ((sTo - sFrom) / n) > FAR_ROW_MAX
+        )
+          break;
         let ok = true;
         for (let m = a + 1; m < e && ok; m++) {
           const f = (m - a) / (e - a);
@@ -2351,204 +2398,38 @@ function underNear(field: NetField, x: number, z: number): number | undefined {
  * The cut margin and the height of the street space at each point (mm steps, NaN = no height): worked out from the
  * field, or read from the bake (street-space-bake.ts) by `underSurface`. Exported for the bake and its test.
  */
-/**
- * One street space point: its cut margin and height (NaN: none), to the millimetre, and the drawn surface over it
- * (NaN: none, the paving shows there).
- */
-export function streetSpacePoint(
+export function streetSpacePoints(
   net: Network,
   field: NetField,
-  x: number,
-  z: number,
-): [number, number, number] {
-  const margin = cutMargin(net, field, x, z);
-  // (a vertex on the outline can fall just outside the field's cells: the height next to it)
-  // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
-  const h = margin < 0 ? underNear(field, x, z) : field.underDrawn(x, z, true);
-  if (h === undefined) return [mm(margin), NaN, NaN];
-  const t = field.top(x, z, h + UNDER_POKE);
-  let cap = t && t.surface !== 'grass' ? t.h : Infinity;
-  // (nor up through a plaza's paving: by the cut's edge too, where the paving runs on at its nearest height)
-  if (net.plazas.some((pl) => inPolygon(pl.area, x, z))) {
-    const p = field.plazaPaving(x, z) ?? field.plazaNear(x, z);
-    if (p !== undefined && p < h + UNDER_POKE) cap = Math.min(cap, p);
-  }
-  // (at a motorway's median barrier under a deck: at its road, never climbing towards the deck)
-  const foot = barrierFoot(net, x, z, h, true);
-  if (foot !== undefined && (field.top(x, z)?.h ?? -Infinity) > foot + 2.5)
-    cap = Math.min(cap, foot);
-  return [
-    mm(margin),
-    mm(cap - ROAD_UNDER < h ? cap - ROAD_UNDER : h),
-    Number.isFinite(cap) ? cap : NaN,
-  ];
-}
-
-/** Street space triangles start no longer than this (m) and are halved down to STREET_FINE only where it shows. */
-const STREET_COARSE = 8;
-const STREET_FINE = 1;
-/** An edge is halved where its midpoint lies off the straight line between its ends by more than this (m)... */
-const STREET_BEND = 0.02;
-/** ...(under a road, sidewalk or junction: only where it would come within this of that surface's underside)... */
-const STREET_COVERED = 0.04;
-/** ...or where the open cut's edge is within this (m: margin over minus this)... */
-const STREET_CUT_NEAR = 2;
-/** ...and its margin there crosses zero or bends by more than this (m: the cut's edge is clipped straight across). */
-const STREET_CUT_BEND = 0.05;
-
-/**
- * A piece of street space's points and triangles: the outline triangulated to STREET_COARSE m, then each edge halved,
- * round by round down to STREET_FINE m: everywhere near the stage road (`near`), and past it where the paving bends (STREET_BEND), has a height at one end and none at the
- * other, comes near the open cut (STREET_CUT_NEAR) or changes bed (`bed`, concrete or not). Flat paving keeps its big
- * triangles. `at` works a point out (cm, height); with none, each halving is read from `splits` (the bake's).
- */
-export function streetSpaceTris(
-  poly: number[],
-  holes: number[][],
-  at: ((x: number, z: number) => [number, number, number]) | undefined,
-  bed: (x: number, z: number) => boolean,
-  near: (x: number, z: number) => boolean,
-  splits: { bits: boolean[]; k: number },
-  fine = STREET_FINE,
-  bend = STREET_BEND,
-): {
-  pts: [number, number][];
-  tris: number[][];
-  cm: number[];
-  hs: number[];
-} {
-  const { pts, tris: start } = triangulate(poly, STREET_COARSE, holes);
-  const cm: number[] = [];
-  const hs: number[] = [];
-  const beds: boolean[] = [];
-  const nears: boolean[] = [];
-  /** (a drawn surface over the point: a road, sidewalk or junction hides the paving there) */
-  const covers: boolean[] = [];
-  const sample = (x: number, z: number) => {
-    const [c, h, cover] = at!(x, z);
-    return [c, h, bed(x, z) ? 1 : 0, near(x, z) ? 1 : 0, cover];
-  };
-  if (at)
-    for (const [x, z] of pts) {
-      const [c, h, b, nr, cv] = sample(x, z);
-      cm.push(c);
-      hs.push(h);
-      beds.push(!!b);
-      nears.push(!!nr);
-      covers.push(!Number.isNaN(cv));
+  pts: [number, number][],
+): StreetSpacePoints {
+  const cm = new Float64Array(pts.length);
+  const hs = new Float64Array(pts.length);
+  pts.forEach(([x, z], k) => {
+    const margin = cutMargin(net, field, x, z);
+    cm[k] = mm(margin);
+    // (a vertex on the outline can fall just outside the field's cells: the height next to it)
+    // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
+    const h =
+      margin < 0 ? underNear(field, x, z) : field.underDrawn(x, z, true);
+    if (h === undefined) {
+      hs[k] = NaN;
+      return;
     }
-  let tris = start;
-  const mids = new Map<number, number>();
-  const edgeKey = (a: number, b: number) =>
-    a < b ? a * 4194304 + b : b * 4194304 + a;
-  // (an edge's midpoint index, or -1: not halved; decided once, the first time a triangle asks)
-  const mid = (a: number, b: number): number => {
-    const key = edgeKey(a, b);
-    const got = mids.get(key);
-    if (got !== undefined) return got;
-    let m = -1;
-    const [ax, az] = pts[a];
-    const [bx, bz] = pts[b];
-    if (Math.hypot(bx - ax, bz - az) > fine * 1.0001) {
-      const x = (ax + bx) / 2;
-      const z = (az + bz) / 2;
-      let split: boolean;
-      let s: number[] | undefined;
-      if (at) {
-        s = sample(x, z);
-        const [c, h, bd, nr, cover] = s;
-        const line = (hs[a] + hs[b]) / 2;
-        const ha = hs[a];
-        const hb = hs[b];
-        const none = [ha, hb, h].filter(Number.isNaN).length;
-        const visible = !covers[a] || !covers[b] || Number.isNaN(cover);
-        split =
-          ((nears[a] || nears[b] || !!nr) && visible) ||
-          (none > 0 && none < 3) ||
-          (Math.max(cm[a], cm[b], c) > -STREET_CUT_NEAR &&
-            (cm[a] > 0 !== cm[b] > 0 ||
-              cm[a] > 0 !== c > 0 ||
-              Math.abs(c - (cm[a] + cm[b]) / 2) > STREET_CUT_BEND)) ||
-          beds[a] !== beds[b] ||
-          !!bd !== beds[a] ||
-          (none === 0 &&
-            (Number.isNaN(cover)
-              ? Math.abs(h - line) > bend
-              : line > cover - STREET_COVERED));
-        splits.bits.push(split);
-      } else split = !!splits.bits[splits.k++];
-      if (split) {
-        m = pts.length;
-        pts.push([x, z]);
-        if (s) {
-          cm.push(s[0]);
-          hs.push(s[1]);
-          beds.push(!!s[2]);
-          nears.push(!!s[3]);
-          covers.push(!Number.isNaN(s[4]));
-        }
-      }
+    const t = field.top(x, z, h + UNDER_POKE);
+    let cap = t && t.surface !== 'grass' ? t.h : Infinity;
+    // (nor up through a plaza's paving: by the cut's edge too, where the paving runs on at its nearest height)
+    if (net.plazas.some((pl) => inPolygon(pl.area, x, z))) {
+      const p = field.plazaPaving(x, z) ?? field.plazaNear(x, z);
+      if (p !== undefined && p < h + UNDER_POKE) cap = Math.min(cap, p);
     }
-    mids.set(key, m);
-    return m;
-  };
-  const len = (p: number, q: number) =>
-    Math.hypot(pts[p][0] - pts[q][0], pts[p][1] - pts[q][1]);
-  for (let round = 0; round < 12; round++) {
-    let any = false;
-    const out: number[][] = [];
-    for (const t of tris) {
-      const [a, b, c] = t;
-      const mab = mid(a, b);
-      const mbc = mid(b, c);
-      const mca = mid(c, a);
-      const n = (mab >= 0 ? 1 : 0) + (mbc >= 0 ? 1 : 0) + (mca >= 0 ? 1 : 0);
-      if (!n) {
-        out.push(t);
-        continue;
-      }
-      any = true;
-      if (n === 3) {
-        out.push([a, mab, mca], [mab, b, mbc], [mca, mbc, c], [mab, mbc, mca]);
-        continue;
-      }
-      // (rotated so the halved edges come first: p-q, then q-r when two)
-      let [p, q, r] = [a, b, c];
-      let [m1, m2] = [mab, mbc];
-      if (n === 1) {
-        if (mbc >= 0) [p, q, r, m1] = [b, c, a, mbc];
-        else if (mca >= 0) [p, q, r, m1] = [c, a, b, mca];
-        out.push([p, m1, r], [m1, q, r]);
-        continue;
-      }
-      if (mab < 0) [p, q, r, m1, m2] = [b, c, a, mbc, mca];
-      else if (mbc < 0) [p, q, r, m1, m2] = [c, a, b, mca, mab];
-      // (the corner q cut off; the quad p m1 m2 r split along its shorter diagonal)
-      out.push([m1, q, m2]);
-      if (len(p, m2) <= len(m1, r)) out.push([p, m1, m2], [p, m2, r]);
-      else out.push([p, m1, r], [m1, m2, r]);
-    }
-    tris = out;
-    if (!any) break;
-  }
-  return { pts, tris, cm, hs };
-}
-
-/** A piece of street space's triangles worked out live (`streetSpaceTris`). */
-export function streetSpacePiece(
-  net: Network,
-  field: NetField,
-  u: Under,
-  splits: { bits: boolean[]; k: number } = { bits: [], k: 0 },
-): ReturnType<typeof streetSpaceTris> {
-  return streetSpaceTris(
-    u.area,
-    u.holes,
-    (x, z) => streetSpacePoint(net, field, x, z),
-    (x, z) => u.kind !== 'walk' && concreteBed(net, x, z),
-    (x, z) => !farFromStage(net, x, z),
-    splits,
-  );
+    // (at a motorway's median barrier under a deck: at its road, never climbing towards the deck)
+    const foot = barrierFoot(net, x, z, h, true);
+    if (foot !== undefined && (field.top(x, z)?.h ?? -Infinity) > foot + 2.5)
+      cap = Math.min(cap, foot);
+    hs[k] = mm(cap - ROAD_UNDER < h ? cap - ROAD_UNDER : h);
+  });
+  return { cm, hs };
 }
 
 /**
@@ -2581,47 +2462,13 @@ function underSurface(
   const mat: MatId = u.kind === 'walk' ? 'underWalk' : 'underRoad';
   const tex = u.kind === 'walk' ? SIDEWALK_TEX : TEX;
   const acc = tiles.at(mat, (u.minX + u.maxX) / 2, (u.minZ + u.maxZ) / 2);
-  const key = underKey(u);
-  // (the bake's halvings give its points again; a piece whose map data changed since gives others: worked out here)
-  let piece:
-    | {
-        pts: [number, number][];
-        tris: number[][];
-        cm: ArrayLike<number>;
-        hs: ArrayLike<number>;
-      }
-    | undefined;
-  for (const b of bake?.get(key) ?? []) {
-    const read = { bits: b.bits, k: 0 };
-    const r = streetSpaceTris(
-      u.area,
-      u.holes,
-      undefined,
-      () => false,
-      () => false,
-      read,
-    );
-    if (r.pts.length === b.cm.length && read.k === b.bits.length) {
-      piece = { pts: r.pts, tris: r.tris, cm: b.cm, hs: b.hs };
-      break;
-    }
-  }
-  if (stats) stats[piece ? 'baked' : 'live']++;
-  if (!piece) {
-    const splits = { bits: [] as boolean[], k: 0 };
-    piece = streetSpacePiece(net, field, u, splits);
-    capture?.push({
-      key,
-      pts: {
-        cm: Float64Array.from(piece.cm),
-        hs: Float64Array.from(piece.hs),
-        bits: splits.bits,
-      },
-    });
-  }
-  const { pts, tris } = piece;
-  const cm = Array.from(piece.cm);
-  const hs = Array.from(piece.hs, (h) => (Number.isNaN(h) ? undefined : h));
+  const { pts, tris } = triangulate(u.area, 1, u.holes);
+  const baked = bake?.get(underKey(u))?.find((b) => b.cm.length === pts.length);
+  const live = baked ?? streetSpacePoints(net, field, pts);
+  capture?.push({ key: underKey(u), pts: live });
+  if (stats) stats[baked ? 'baked' : 'live']++;
+  const cm = Array.from(live.cm);
+  const hs = Array.from(live.hs, (h) => (Number.isNaN(h) ? undefined : h));
   // (the roadbed between ribbons paved in concrete where the roads beside it are, `NetworkDef.pavement`: no asphalt
   // band along a barrier on a concrete parkway)
   const accs = [acc];
@@ -3415,7 +3262,6 @@ function triangulate(
 }
 
 function junctionSurface(
-  net: Network,
   field: NetField,
   j: Junction,
   tiles: Tiles,
@@ -3425,9 +3271,6 @@ function junctionSurface(
   const cx = (j.minX + j.maxX) / 2;
   const cz = (j.minZ + j.maxZ) / 2;
   let bridged = false;
-  let far = true;
-  for (let k = 0; k < j.poly.length && far; k += 2)
-    far = farFromStage(net, j.poly[k], j.poly[k + 1]);
   const fill = (
     poly: number[],
     mat: MatId,
@@ -3436,19 +3279,7 @@ function junctionSurface(
     down = false,
   ) => {
     const acc = tiles.at(mat, cx, cz);
-    // (past STAGE_NEAR: bigger triangles where the paving runs flat, `streetSpaceTris`)
-    const { pts, tris } = far
-      ? streetSpaceTris(
-          poly,
-          [],
-          (x, z) => [-CUT_FAR, field.junctionHeight(j, x, z), NaN],
-          () => false,
-          () => false,
-          { bits: [], k: 0 },
-          2.5,
-          FAR_ROW_RISE,
-        )
-      : triangulate(poly, 2.5);
+    const { pts, tris } = triangulate(poly, 2.5);
     const hs = pts.map(([x, z]) => field.junctionHeight(j, x, z));
     const ids = pts.map(([x, z], k) => {
       const h = hs[k];
@@ -5225,6 +5056,8 @@ export function barrierLateral(
 /** A precast Jersey section's model (m along) and a W-beam panel's (two post spacings). */
 const JERSEY_PIECE = JERSEY_SEG - JERSEY_GAP;
 const RAIL_PIECE = 4;
+/** A W-beam panel's middle row off its chord by more than this (m): two short panels there. */
+const RAIL_BEND = 0.02;
 const pieceRow = (d: number, u: number): Row => ({
   x: d,
   z: 0,
@@ -5382,8 +5215,22 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
             r.z - r.tx * off,
           ];
           // (a panel over two rows - 4 m, its posts 2 m apart - copies of one model along their chords)
-          for (let k = 0; k + 1 < rows.length; k += 2) {
-            const e = Math.min(k + 2, rows.length - 1);
+          // (one post spacing where the row between bends off the chord: a tight ramp's rail is curved to it)
+          for (let k = 0, e = 0; k + 1 < rows.length; k = e) {
+            e = Math.min(k + 2, rows.length - 1);
+            if (e === k + 2) {
+              const [ax, , az] = at(rows[k], beamT);
+              const [mx, my, mz] = at(rows[k + 1], beamT);
+              const [bx, by, bz] = at(rows[e], beamT);
+              const f = (rows[k + 1].d - rows[k].d) / (rows[e].d - rows[k].d);
+              const [, ay] = at(rows[k], beamT);
+              if (
+                Math.hypot(ax + (bx - ax) * f - mx, az + (bz - az) * f - mz) >
+                  RAIL_BEND ||
+                Math.abs(ay + (by - ay) * f - my) > RAIL_BEND
+              )
+                e = k + 1;
+            }
             const u0 = (((rows[k].d / 8) % 1) + 1) % 1 < 0.5 ? 0 : 0.5;
             const key = parts.pieces.model(`rail:${sg}:${u0}`, () =>
               railModel(sg, u0),
