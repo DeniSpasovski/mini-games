@@ -97,6 +97,14 @@ export const MATS = {
     doubleSided: true,
     shadow: false,
   },
+  /** A building site's knitted shade net (alpha-tested: its pinholes), dyed by the vertex colour. */
+  shadeNet: {
+    map: 'lot_shade_net',
+    tile: [1, 1],
+    roughness: 0.9,
+    alphaTest: 0.5,
+    doubleSided: true,
+  },
   /** Plain painted surfaces (trim, frames, posts): vertex colour only. */
   paint: { tile: [1, 1], roughness: 0.75 },
   /** Bare metal (frames, rails, poles, pipes). */

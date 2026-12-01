@@ -17,7 +17,6 @@ import {
   namePlateTexture,
 } from '../engine/structure-textures';
 import ashlarUrl from '../engine/facades/ashlar.webp';
-import blockUrl from '../engine/facades/block.webp';
 import { imageTexture } from '../engine/image-texture';
 import { DECK_OVERHANG, PARAPET_H, PARAPET_T, SLAB_T } from './portals';
 import { newPathQuery } from './real-data';
@@ -31,6 +30,7 @@ import type { RoadTexture } from '../maps/shared/types';
 import { DECK_DEPTH, UNDERPASS_WALL } from './terrain-gen';
 import { TWIN_OVERLAP, twinAt } from './twin-decks';
 import { farShadowCaster } from './far-shadow';
+import { castConcrete } from './weathered-concrete';
 import type { World } from './world';
 
 /**
@@ -102,14 +102,7 @@ export function bridgeMaterials() {
       side: DoubleSide,
     }),
     // Decks, piers, walls: the cast-concrete scan of the concrete blocks and Jersey barriers.
-    concrete: new MeshStandardMaterial({
-      map: scan(blockUrl, CONC_TS, 'bridge:concrete'),
-      color: new Color().setScalar(0.52),
-      vertexColors: true,
-      roughness: 0.95,
-      metalness: 0,
-      side: DoubleSide,
-    }),
+    concrete: castConcrete(),
   });
 }
 
