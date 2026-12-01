@@ -1,6 +1,13 @@
 import { describe, expect, test } from '@rstest/core';
 import { Box3 } from 'three';
-import { buildCrew, crewSit } from '../../src/games/rally/assets/builders/crew';
+import {
+  ARM_BONE,
+  ARM_BONES,
+  buildCrew,
+  crewSit,
+  driverArms,
+} from '../../src/games/rally/assets/builders/crew';
+import { wheelAt } from '../../src/games/rally/cars/shared/cockpit';
 import { helmet } from '../../src/games/rally/assets/builders/crew-helmet';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import {
@@ -121,6 +128,44 @@ describe('rally crew in the seats', () => {
         )
           out++;
       expect(out / p.count, motif).toBeGreaterThan(0.97);
+    }
+  });
+
+  test('driver arms and hands ride bones that turn the wheel, the co-driver is one piece', () => {
+    for (const c of cars) {
+      const cp = c.model.cockpit!;
+      const lv = livery('plain');
+      const [atlas] = buildCrew(false, 1, { cockpit: cp, livery: lv });
+      const idx = atlas.geometry.getAttribute('skinIndex');
+      const w = atlas.geometry.getAttribute('skinWeight');
+      expect(idx, c.id).toBeTruthy();
+      const used = new Set<number>();
+      for (let i = 0; i < w.count; i++) {
+        const sum = w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i);
+        expect(Math.abs(sum - 1), c.id).toBeLessThan(1e-4);
+        for (const k of [0, 1, 2, 3] as const) {
+          const b = [idx.getX(i), idx.getY(i), idx.getZ(i), idx.getW(i)][k];
+          expect(b, c.id).toBeLessThan(ARM_BONES);
+          if ([w.getX(i), w.getY(i), w.getZ(i), w.getW(i)][k] > 0.5)
+            used.add(b);
+        }
+      }
+      for (const b of [
+        ARM_BONE.body,
+        ...ARM_BONE.up,
+        ...ARM_BONE.fore,
+        ...ARM_BONE.hand,
+      ])
+        expect(used.has(b), `${c.id} bone ${b}`).toBe(true);
+      const [co] = buildCrew(true, 1, { cockpit: cp, livery: lv });
+      expect(co.geometry.getAttribute('skinIndex'), c.id).toBeUndefined();
+      // The arms as built: the glove's cuff at the wrist, a hand's length from the rim.
+      for (const a of driverArms(cp)) {
+        expect(a.cuff.distanceTo(a.wrist), c.id).toBeLessThan(0.06);
+        expect(a.cuff.distanceTo(wheelAt(cp)), c.id).toBeLessThan(
+          cp.wheel.r + 0.1,
+        );
+      }
     }
   });
 });

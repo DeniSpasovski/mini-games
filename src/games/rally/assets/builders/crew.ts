@@ -1219,6 +1219,82 @@ function sheet(
   return tag(g, cell);
 }
 
+/**
+ * The bones of a driver's figure as it is drawn (game/car-crew.ts): the body stays as built, the arms (upper arm,
+ * forearm, hand: left, right) turn with the steering wheel. A driver's parts carry `skinIndex` / `skinWeight` for them.
+ */
+export const ARM_BONE = {
+  body: 0,
+  up: [1, 2],
+  fore: [3, 4],
+  hand: [5, 6],
+} as const;
+export const ARM_BONES = 7;
+
+/** A part on one of the `ARM_BONE`s as a whole. */
+function rigidSkin(g: BufferGeometry, bone: number): void {
+  const n = g.getAttribute('position').count;
+  const idx = new Uint8Array(n * 4);
+  const w = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    idx[i * 4] = bone;
+    w[i * 4] = 1;
+  }
+  g.setAttribute('skinIndex', new BufferAttribute(idx, 4));
+  g.setAttribute('skinWeight', new BufferAttribute(w, 4));
+}
+
+/** A posed part of the body (`dense`: its weights on the body's bones) on the `ARM_BONE`s: the arms' own, the rest the body. */
+function armSkin(g: BufferGeometry, dense: Float32Array): void {
+  const n = g.getAttribute('position').count;
+  const idx = new Uint8Array(n * 4);
+  const w = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const at = (b: number): number => Math.max(0, dense[i * BONES + b]);
+    let all = 0;
+    for (let b = 0; b < BONES; b++) all += at(b);
+    const side =
+      at(BONE.upL) + at(BONE.foreL) >= at(BONE.upR) + at(BONE.foreR) ? 0 : 1;
+    const up = at(BONE.upL + side) / (all || 1);
+    const fore = at(BONE.foreL + side) / (all || 1);
+    idx.set([ARM_BONE.body, ARM_BONE.up[side], ARM_BONE.fore[side], 0], i * 4);
+    w.set([Math.max(0, 1 - up - fore), up, fore, 0], i * 4);
+  }
+  g.setAttribute('skinIndex', new BufferAttribute(idx, 4));
+  g.setAttribute('skinWeight', new BufferAttribute(w, 4));
+}
+
+/** A driver's arm as built, in the car's frame: shoulder, elbow and wrist joints, and the middle of the wrist (the glove's). */
+export interface DriverArm {
+  shoulder: Vector3;
+  elbow: Vector3;
+  wrist: Vector3;
+  cuff: Vector3;
+}
+
+/** The driver's arms (left, right) as `buildCrew` poses them in this cockpit, for turning them with the wheel. */
+export function driverArms(cockpit: Cockpit): DriverArm[] {
+  const sat = sitIn(cockpit, false);
+  const bones = poseBones(MODEL, sat.pose).bones;
+  const rig = bodyRig(MODEL);
+  const { hip, scale } = sat.sit;
+  const place = new Matrix4()
+    .makeTranslation(hip.x, hip.y, hip.z)
+    .multiply(new Matrix4().makeScale(scale, scale, scale));
+  return [1, -1].map((sd, i) => {
+    const at = (p: Vector3, bone: number): Vector3 =>
+      v(p.x * sd, p.y, p.z)
+        .applyMatrix4(bones[bone])
+        .applyMatrix4(place);
+    return {
+      shoulder: at(rig.shoulder, BONE.upL + i),
+      elbow: at(rig.elbow, BONE.foreL + i),
+      wrist: at(rig.wrist, BONE.foreL + i),
+      cuff: sat.hands[i].wrist.clone().applyMatrix4(place),
+    };
+  });
+}
+
 /** The crew of a car as parts with the look of their material: `codriver` picks the seat. */
 export function buildCrew(
   codriver: boolean,
@@ -1238,12 +1314,15 @@ export function buildCrew(
   // The suit. Of the body itself only the neck shows, between the helmet and the collar, in a balaclava.
   const suit = raceSuit(t, lv, hi);
   const height = (i: number): number => t.body.s.a.pos[i * 3 + 1] + abs.hip;
+  // The driver's arms and hands follow the steering wheel (game/car-crew.ts): what rides which of them (`ARM_BONE`).
+  const skin = !codriver;
   const neck = clipAll(t.body.s, [
     field(t.body.s, (i) => 0.03 - suit.cover[i]),
     field(t.body.s, (i) => height(i) - (abs.neck[0] - 0.1)),
     field(t.body.s, (i) => abs.head[1] - 0.085 - height(i)),
   ]);
   const sock = posed(neck, bp.bones, warp, []);
+  if (skin) armSkin(sock, neck.a.w);
   const count = sock.getAttribute('position').count;
   const sockColor = new Color(BALACLAVA).toArray();
   sock.setAttribute(
@@ -1255,7 +1334,9 @@ export function buildCrew(
   );
   sock.setAttribute('uv', new BufferAttribute(new Float32Array(count * 2), 2));
   const cloth = (list: Surf[]): BufferGeometry => {
-    const g = posed(join(list), bp.bones, warp, ['uv', 'color']);
+    const s = join(list);
+    const g = posed(s, bp.bones, warp, ['uv', 'color']);
+    if (skin) armSkin(g, s.a.w);
     g.userData.cell = -1;
     return g;
   };
@@ -1279,10 +1360,20 @@ export function buildCrew(
   trim.applyMatrix4(headAt);
   parts.push(tag(trim, HAT));
 
-  for (const h of sat.hands)
-    parts.push(...gripGlove(h.grip, h.wrist, h.fore, GLOVE_COLOR, hi));
+  if (skin)
+    for (const g of parts)
+      if (!g.getAttribute('skinIndex')) rigidSkin(g, ARM_BONE.body);
+  sat.hands.forEach((h, i) => {
+    for (const g of gripGlove(h.grip, h.wrist, h.fore, GLOVE_COLOR, hi)) {
+      if (skin) rigidSkin(g, ARM_BONE.hand[i]);
+      parts.push(g);
+    }
+  });
   if (sat.book) parts.push(...notes(...sat.book));
-  parts.push(...restraint(t, bp.bones, headAt, worn, webbingOn(lv), hi));
+  for (const g of restraint(t, bp.bones, headAt, worn, webbingOn(lv), hi)) {
+    if (skin) rigidSkin(g, ARM_BONE.body);
+    parts.push(g);
+  }
 
   const atlas = merge(
     parts.map((p) => {
