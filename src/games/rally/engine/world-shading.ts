@@ -87,6 +87,8 @@ export const worldUniforms = {
   wsLeafSun: { value: 1 },
   /** `?light=v2` (`setSkyVis`): the share of the light through the leaves (`FOLIAGE_TERM`) a sunlit leaf passes, 1 = the default look's. */
   wsLeafThru: { value: 1 },
+  /** `?light=v2` (`setSkyVis`): the share of the sun on a near leaf card (`SUN_TERMS`), 1 = the default look's. */
+  wsLeafLit: { value: 1 },
   /** Baked terrain light (world/terrain-light.ts: R the shadow line, G sky in view, B its penumbra), its ground mapping and strengths. */
   wsTerrain: { value: null as Texture | null },
   wsTerrainMap: { value: new Vector4(0, 0, 0, 0) },
@@ -378,19 +380,21 @@ export function setEnvDiffuse(share: number): void {
  * `?light=v2`: the sky's light on everything but the ground (which has its own terms) dimmed by the stand of trees
  * round it (`SKY_VIS`); `cut` = [sideways / down, up] at a closed stand, `leaves` the share a crown's foliage gets,
  * `leafSun` the share of the sun a leaf gets in its own crown's shade, `leafThru` the share of the light through the
- * leaves (both `FOLIAGE_TERM`).
+ * leaves (both `FOLIAGE_TERM`), `leafLit` the share of the sun on a near leaf card (`SUN_TERMS`).
  */
 export function setSkyVis(
   cut: readonly [number, number] | null,
   leaves = 1,
   leafSun = 1,
   leafThru = 1,
+  leafLit = 1,
 ): void {
   const v = worldUniforms.wsSkyVis.value;
   if (cut) v.set(1, cut[0], cut[1], leaves);
   else v.x = 0;
   worldUniforms.wsLeafSun.value = cut ? leafSun : 1;
   worldUniforms.wsLeafThru.value = cut ? leafThru : 1;
+  worldUniforms.wsLeafLit.value = cut ? leafLit : 1;
 }
 
 /** Height where the fog has its nominal density (the ground at the focus point; call every frame). */
@@ -876,6 +880,7 @@ uniform float wsCanopyAO;
 uniform vec4 wsSkyVis;
 uniform float wsLeafSun;
 uniform float wsLeafThru;
+uniform float wsLeafLit;
 uniform vec4 wsShadowBox;
 uniform vec4 wsForest;
 uniform sampler2D wsTerrain;
@@ -1154,6 +1159,9 @@ const SUN_TERMS = /* glsl */ `
 			#ifdef USE_LIGHT_PROBES
 				// ?light=v2: the light that gets into the crown's shade takes only \`wsLeafSun\` of the sun (FOLIAGE_TERM).
 				wsSelfT *= mix( wsLeafSun, 1.0, wsSelfT );
+				// ... and a near card \`wsLeafLit\` of all its sun: the sun is matched on open ground, where the default look also
+				// spread the sun disc from its env map; its leaves never took that, and at full sun the lit tips blew out pale.
+				directLight.color *= wsLeafLit;
 			#endif
 			directLight.color *= wsSelfT;
 		#elif defined( TREE_IMPOSTOR )

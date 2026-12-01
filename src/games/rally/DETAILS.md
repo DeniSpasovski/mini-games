@@ -224,8 +224,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     terms, everything else takes the terrain's sky in view and loses the share the stand of trees round it shuts out
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
     (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
-    shade a leaf takes only a share of the sun (`V2.leafSun`), and a share of the light through the leaves
-    (`V2.leafThru`, else back-lit near cards wash out): both were tuned to the default look's weaker sun.
+    shade a leaf takes only a share of the sun (`V2.leafSun`), a near card any sun (`V2.leafLit`, else lit tips
+    seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash
+    out): all were tuned to the default look's weaker sun.
   - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it.
   - Exposure: one for the whole day like the default look's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the default look. Under trees it opens up

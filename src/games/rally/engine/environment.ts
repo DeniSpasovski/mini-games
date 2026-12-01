@@ -271,6 +271,11 @@ const V2 = {
    */
   leafThru: 0.6,
   /**
+   * The share of the sun on a near leaf card (`setSkyVis`, `SUN_TERMS`): this sun is matched on open ground, where the
+   * default look added the sun disc its env map spread; its leaves never took that, and at full sun lit tips went pale.
+   */
+  leafLit: 0.7,
+  /**
    * Under trees the exposure opens up by as much as this many stops (`adapt`), as an eye or an auto-exposing camera
    * does: the light there is right, but a fixed exposure shows it darker than a driver sees it. Driven by the crown
    * cover round the camera (not the frame, so no feedback), eased over `adaptTime` s; open ground keeps its exposure.
@@ -781,6 +786,7 @@ export class Environment {
       V2.leaves,
       V2.leafSun,
       V2.leafThru,
+      V2.leafLit,
     );
     // In the scene only under light=v2: a light probe turns on USE_LIGHT_PROBES in every program.
     if (this.daylight) this.scene.add(this.probe);
