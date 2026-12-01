@@ -293,17 +293,19 @@ const PIECES: {
   k?: number;
 }[] = [
   { row: 0, u0: 0.3, u1: 11.7, s: 3, y: 0.7 },
-  { row: 1, u0: 0.3, u1: 5.8, s: 18, y: 0.8 },
-  { row: 3, u0: 6.0, u1: 11.9, s: 24, y: 0.4, k: 0.6 },
-  { row: 2, u0: 0.6, u1: 11.4, s: 28, y: 0.6 },
-  { row: 4, u0: 0.05, u1: 11.95, s: 43.2, y: 0.2, k: 0.82 },
-  { row: 3, u0: 0.4, u1: 5.6, s: 56, y: 0.5 },
-  { row: 5, u0: 1.0, u1: 5.0, s: 62.4, y: 0.6, k: 1.15 },
-  { row: 3, u0: 6.0, u1: 11.9, s: 68, y: 0.9 },
-  { row: 1, u0: 6.1, u1: 11.9, s: 74.6, y: 0.7 },
-  { row: 3, u0: 6.0, u1: 11.9, s: 80.6, y: 1.5, k: 0.55 },
-  { row: 1, u0: 0.3, u1: 5.8, s: 83.8, y: 0.5, k: 0.45 },
+  { row: 1, u0: 0.3, u1: 5.8, s: 16, y: 0.8 },
+  { row: 3, u0: 6.0, u1: 11.9, s: 22, y: 0.4, k: 0.6 },
+  { row: 2, u0: 0.6, u1: 11.4, s: 26.5, y: 0.6 },
+  { row: 4, u0: 0.05, u1: 11.95, s: 38.5, y: 0.5, k: 1.15 },
+  { row: 3, u0: 0.4, u1: 5.6, s: 53.5, y: 0.5 },
+  { row: 5, u0: 1.0, u1: 5.0, s: 60, y: 0.7, k: 1.6 },
+  { row: 3, u0: 6.0, u1: 11.9, s: 67.5, y: 0.9 },
+  { row: 1, u0: 6.1, u1: 11.9, s: 74.5, y: 0.7 },
+  { row: 3, u0: 6.0, u1: 11.9, s: 81, y: 1.5, k: 0.55 },
+  { row: 1, u0: 0.3, u1: 5.8, s: 85, y: 0.5, k: 0.45 },
 ];
+/** The pieces' middle over the crossroad wall's foot (m): about half way up, as painted by someone standing on the road. */
+const MID = 2.5;
 /** Atlas metres: 12 m across its width, the same scale down. */
 const PX_M = ATLAS_W / 12;
 const ATLAS_M = 12;
@@ -369,14 +371,16 @@ export function graffitiMesh(): Mesh {
           ? [MURAL_Y, MURAL_PX]
           : [ROW5_Y, ROW_PX];
     const h = (tall / PX_M) * k;
+    // Centred about MID over the foot, each piece a little up or down by its own `y` (the wall is ~4.5 m tall).
+    const lift = MID - h / 2 + (pc.y - 0.7) * 0.5;
     const n = Math.ceil(len / 1);
     for (let i = 0; i < n; i++) {
       const s0 = pc.s + (len * i) / n;
       const s1 = pc.s + (len * (i + 1)) / n;
       const [ax, az, fa] = along(s0);
       const [bx, bz, fb] = along(s1);
-      const ya = fa + pc.y;
-      const yb = fb + pc.y;
+      const ya = fa + lift;
+      const yb = fb + lift;
       // Seen from the road the wall runs from right to left: the piece's start is at its far end.
       const ua = (pc.u1 - (s0 - pc.s) / k) / ATLAS_M;
       const ub = (pc.u1 - (s1 - pc.s) / k) / ATLAS_M;

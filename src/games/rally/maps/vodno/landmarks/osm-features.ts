@@ -442,6 +442,9 @@ function fenceRun(
  * between them following the ground, a top wire. `net`: a building site's fence, taller, a green shade net over the
  * mesh, each post's top bent towards the road carrying two strands of barbed wire.
  */
+/** The shade net's green, as sun-faded from panel to panel. */
+const NET_DYES = ['#2c7a6c', '#2a7466', '#31806f', '#2e7a69'];
+
 function meshFence(
   l: Local,
   pts: V2[],
@@ -490,11 +493,12 @@ function meshFence(
       ).multiply(new Matrix4().makeShear((yq - y) / L, 0, 0, 0, 0, 0));
       l.box('fence', [-L / 2, 0.05, -0.01], [L / 2, H - 0.05, 0.01], WIRE, at);
       if (net)
+        // (each panel's cloth faded a little differently)
         l.box(
-          'paint',
+          'shadeNet',
           [-L / 2, 0.1, 0.02],
           [L / 2, H - 0.1, 0.03],
-          '#2c7a6c',
+          NET_DYES[(i * 7 + k * 3) % NET_DYES.length],
           at,
         );
       strut(

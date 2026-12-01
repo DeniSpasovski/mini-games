@@ -1524,17 +1524,20 @@ export const vodnoMap: MapDef = {
       skipJunctions: 4,
     },
     // Lamps along Salvador Aljende street at the start (the run-up and the first stretch of the climb).
-    {
-      asset: 'street_lamp',
+    // (at the back of the kerb strip, in front of the rock cut; the ones by the two retaining walls at 296-492 m, whose
+    // faces are 0.8-0.85 m out, stand closer in so they are not in them)
+    ...[
+      { from: 0, to: 290, offset: 1 },
+      { from: 304, to: 456, offset: 0.55 },
+      { from: 494, to: START + 380, offset: 1 },
+    ].map((r) => ({
+      asset: 'street_lamp' as const,
       every: 38,
-      from: 0,
-      to: START + 380,
-      side: 'right',
-      // (at the back of the kerb strip: in front of the rock cut and the crossroad wall, not in them)
-      offset: 1,
+      ...r,
+      side: 'right' as const,
       minRadius: 40,
       faceRoad: true,
-    },
+    })),
     // The suburban start street (the run-up and the first 700 m of the climb): single trees and the odd bush along the
     // verge, with gaps between them; the trees stand back from the road, the bushes at its edge.
     {
