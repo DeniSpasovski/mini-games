@@ -193,15 +193,3 @@ test('PWA manifest: required fields and icon files exist', () => {
 test('link preview image is 1200x630', () => {
   expect(jpegSize(path.join(root, 'public/og-image.jpg'))).toEqual([1200, 630]);
 });
-
-test('every game built here has a 1200x630 link preview', () => {
-  for (const id of gameIds) {
-    const m = JSON.parse(
-      fs.readFileSync(path.join(gamesDir, id, 'game.json'), 'utf8'),
-    ) as GameManifest;
-    if (m.url) continue;
-    expect(jpegSize(path.join(gamesDir, id, 'og-image.jpg'))).toEqual([
-      1200, 630,
-    ]);
-  }
-});

@@ -115,7 +115,7 @@ also has `lang="en"` (`src/portal/index.html`), a description and Open Graph / T
 
 Search: the portal build writes `sitemap.xml` (portal + each released game's play page) and `robots.txt` (`src/portal/sitemap.ts`).
 Play pages get a description, Open Graph tags, a canonical link and `VideoGame` data from their `game.json` (`src/portal/seo.ts`) and
-a 1200x630 `src/games/<id>/og-image.jpg`; tool pages are `noindex`.
+the game's `thumbnail.jpg` as link preview; tool pages are `noindex`.
 
 ## Offline play
 

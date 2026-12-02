@@ -243,8 +243,8 @@ function gameEnvironment(m: GameManifest): EnvironmentConfig {
       distPath: { root: `dist/games/${m.id}` },
       copy: [
         { from: 'public/icons/apple-touch-icon.png', to: 'icons' },
-        // 1200x630 link preview of the play page (a crop of thumbnail.jpg).
-        { from: `src/games/${m.id}/og-image.jpg`, to: 'og-image.jpg' },
+        // Link preview of the play page: the game's own 1280x720 thumbnail.
+        { from: `src/games/${m.id}/thumbnail.jpg`, to: 'thumbnail.jpg' },
         ...(gamePublicFiles[m.id] ?? []),
       ],
     },
@@ -264,10 +264,10 @@ function gameEnvironment(m: GameManifest): EnvironmentConfig {
               'og:url': og('og:url', gameUrl(PORTAL_URL, m)),
               'og:image': og(
                 'og:image',
-                `${gameUrl(PORTAL_URL, m)}og-image.jpg`,
+                `${gameUrl(PORTAL_URL, m)}thumbnail.jpg`,
               ),
-              'og:image:width': og('og:image:width', '1200'),
-              'og:image:height': og('og:image:height', '630'),
+              'og:image:width': og('og:image:width', '1280'),
+              'og:image:height': og('og:image:height', '720'),
               'twitter:card': 'summary_large_image',
             }
           : { robots: 'noindex' }),

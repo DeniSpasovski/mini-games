@@ -18,7 +18,7 @@ export function portalJsonLd(base: string, name: string, description: string) {
   };
 }
 
-/** JSON-LD of one game's play page (`og-image.jpg` sits next to it, see rsbuild.config.ts). */
+/** JSON-LD of one game's play page (`thumbnail.jpg` sits next to it, see rsbuild.config.ts). */
 export function gameJsonLd(base: string, m: GameManifest) {
   const url = gameUrl(base, m);
   return {
@@ -27,7 +27,7 @@ export function gameJsonLd(base: string, m: GameManifest) {
     name: m.title,
     description: m.description,
     url,
-    image: `${url}og-image.jpg`,
+    image: `${url}thumbnail.jpg`,
     genre: m.genre,
     applicationCategory: 'Game',
     operatingSystem: 'Any (web browser)',

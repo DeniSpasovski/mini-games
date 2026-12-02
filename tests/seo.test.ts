@@ -11,10 +11,10 @@ const game: GameManifest = {
   pages: [],
 };
 
-test('game JSON-LD points at the play page and its link preview', () => {
+test('game JSON-LD points at the play page and its thumbnail', () => {
   const ld = gameJsonLd(BASE, game);
   expect(ld.url).toBe('https://games.deni.io/games/rally/');
-  expect(ld.image).toBe('https://games.deni.io/games/rally/og-image.jpg');
+  expect(ld.image).toBe('https://games.deni.io/games/rally/thumbnail.jpg');
   expect(ld['@type']).toBe('VideoGame');
 });
 
