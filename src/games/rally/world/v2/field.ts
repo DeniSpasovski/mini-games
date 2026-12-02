@@ -547,23 +547,39 @@ export class NetField {
     if (!memo) this.atGradeMemo.set(w, (memo = new Map()));
     const got = memo.get(k * 2 + side);
     if (got !== undefined) return got;
-    const at = this.besideAtGradeRaw(w, p, k, side);
+    // (its ground lookups get their own `fbest` / `best`: the caller is still walking the shared ones, and a refill
+    // under it skipped or repeated ways, so the answer depended on whether this sample was asked before)
+    const fbest = this.fbest;
+    const best = this.best;
+    const fx = this.fx;
+    const fz = this.fz;
+    this.fbest = new Map();
+    this.best = new Map();
+    this.fx = NaN;
+    let at: boolean;
+    try {
+      at = this.besideAtGradeRaw(w, k, side);
+    } finally {
+      this.fbest = fbest;
+      this.best = best;
+      this.fx = fx;
+      this.fz = fz;
+    }
     memo.set(k * 2 + side, at);
     return at;
   }
 
-  /** `besideAtGrade` per way, sample and side (the ground there is looked up once). */
+  /**
+   * `besideAtGrade` per way, sample and side (the ground there is looked up once). The answer is the sample's own (its
+   * pavement edge and the land past its wall line), never the asking point's, so it does not hang on which point asked
+   * first: the terrain worker and the page get the same ground.
+   */
   private atGradeMemo = new WeakMap<Way, Map<number, boolean>>();
 
-  private besideAtGradeRaw(
-    w: Way,
-    p: Projection,
-    k: number,
-    side: 0 | 1,
-  ): boolean {
+  private besideAtGradeRaw(w: Way, k: number, side: 0 | 1): boolean {
     const sg = side === 0 ? 1 : -1;
     const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
-    const e = this.net.surfaceAt(w, p.i, p.f, sg * pave);
+    const e = this.net.surfaceAt(w, k, 0, sg * pave);
     const reach =
       (side === 0 ? w.sec.footL : w.sec.footR) + wallOff(w, k, side) + 2;
     const tx = w.al.tx[k];

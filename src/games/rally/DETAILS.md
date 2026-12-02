@@ -730,6 +730,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   paint strips; up to 10 m apart, 3 cm in plan, 3 mm in height), only where nothing else decides a row there: no other
   road, plaza, wall, deck or face down to lower land beside it, the span's end rows too. Street space and junctions keep
   their full triangulation (a coarser one moved visible paving).
+- **Order of queries**: the field's answers never hang on which point asked first (the terrain worker and the page ask
+  in different orders): a sample's at-grade test is its own (`besideAtGrade`), and its ground lookups use their own
+  nearest-way lists, not the ones the caller is still walking.
 - **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
   each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
   run end is still swept.
