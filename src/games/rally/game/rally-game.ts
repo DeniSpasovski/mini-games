@@ -832,8 +832,11 @@ export class RallyGame {
       this.scene.add(this.haze.points);
     }
     const rainRate = this.env.weatherLook.rain;
-    // Tunnels and the ground under bridge decks stay dry; a tunnel is dark inside.
-    this.roofs = roofZones(this.world);
+    // Tunnels and the ground under bridge decks stay dry; a tunnel is dark inside. In dry weather only the zones that
+    // shade (a road-network map's bores): no zone for the shader to loop over where nothing would change.
+    const roofs = roofZones(this.world);
+    this.roofs =
+      this.env.weatherLook.wet > 0 ? roofs : roofs.filter((z) => !!z.shade);
     if (rainRate > 0) {
       this.rain = new Rain(RAIN_DROPS[q.name], rainRate, new Color());
       this.scene.add(this.rain.mesh);
