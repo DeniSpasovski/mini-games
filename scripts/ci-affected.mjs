@@ -10,6 +10,7 @@
 // Rally drive tests (a rally playtest that reaches world/world.ts: stage-<map>, car-matrix, tyres, gearing, replay) import
 // the whole World, so scenery (scatter, trees, culverts, road wear, buildings, colliders beside the road) would run them:
 // they run only for the inputs of a drive, one line each below (`DRIVE_*`, `MAP_ROAD`, `CAR`); main runs them all.
+// The look tests (`look-<map>`: a released map's drawn pieces) reach the World too but run for any change in their closure.
 // Without a base ref (push to main, manual run) or when the diff fails, everything runs with every car.
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -136,6 +137,9 @@ const changedCars = (changed) => [
   ),
 ];
 
+/** A released map's look test (`look-<map>`, drawn pieces against stored fingerprints): its whole closure, scenery too. */
+const LOOK_TEST = /[\\/]look-[^\\/]+\.test\.ts$/;
+
 /** Does a change run this rally drive test (`test`: absolute path, `files`: its closure)? */
 const drives = (test, files, changed) => {
   const src = readFileSync(test, 'utf8');
@@ -172,7 +176,7 @@ export const affectedTests = (changed) => {
         .filter((t) => {
           if (all) return true;
           const files = closure(t);
-          return g === 'rally' && files.has(WORLD)
+          return g === 'rally' && files.has(WORLD) && !LOOK_TEST.test(t)
             ? drives(t, files, changed)
             : [...files].some((f) => changedAbs.has(f));
         })

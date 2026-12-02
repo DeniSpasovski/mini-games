@@ -1,0 +1,13 @@
+{
+  "length": 27953.86,
+  "road": {
+    "Mesh": "437 meshes 447264 tris f68bf0a2eaf3db60",
+    "barriers": "14 meshes 23972 tris 14e2a2ea9b38067a",
+    "paths": "25 meshes 57938 tris 21f2f4af63d34a45",
+    "stage-signs": "10 meshes 7008 tris ae7d76c18451f741",
+    "water": "4 meshes 8089 tris d9afd7fabbd197dc"
+  },
+  "ground": "f3ab18a38459e2aa",
+  "tiles": "0db43c500a9063dd",
+  "scatter": "68b483c488a4bc79"
+}

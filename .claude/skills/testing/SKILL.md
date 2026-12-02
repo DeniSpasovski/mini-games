@@ -45,6 +45,8 @@ output of `scripts/ci-affected.mjs`).
 Integration jobs are selective: `scripts/ci-affected.mjs` (job `changes`) runs only the test files whose import closure contains a
 changed file (relative imports and `new URL()` workers, incl. imported assets such as `*.webp` and `*.data.ts`); a game with
 none is skipped. Package / test / ts config, workflows or that script run all; pushes to `main` run all; docs run none.
+The rally look tests (`look-<map>`: a released map's road group, ground and scatter against the fingerprints in
+`integration-tests/rally/look/`; `LOOK_UPDATE=1` rewrites them when a look change is wanted) run for any change in their closure.
 Rally drive tests (those reaching `World`: `stage-<map>`, `car-matrix`, `tyres`, `gearing`, `replay`) ignore scenery: they run only
 for physics / autopilot, a car folder, shared road / terrain code, the harness or the road files of a map they import (lists with
 reasons in the script header). On a PR they drive one car per drive type (`REPRESENTATIVE_CARS`: Fabia, Zastava, M3 GT2) plus the
