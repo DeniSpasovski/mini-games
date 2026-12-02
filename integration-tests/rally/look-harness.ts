@@ -144,8 +144,11 @@ export type LookPrint = {
   scatter: string;
 };
 
-/** The fingerprint of one map (its first stage). */
-export function lookPrint(map: MapDef): LookPrint {
+/** The fingerprint of one map (its first stage). `detail` collects one line per road mesh (part hashes), by group. */
+export function lookPrint(
+  map: MapDef,
+  detail?: Map<string, string[]>,
+): LookPrint {
   const world = new World(map);
   const L = world.road.length;
   // ground: 1 m heightfield chunks every 400 m (heights, normals, the ground look)
@@ -251,6 +254,20 @@ export function lookPrint(map: MapDef): LookPrint {
     );
     for (const mat of Array.isArray(m.material) ? m.material : [m.material])
       feed(gr.h, matSig(mat));
+    if (detail) {
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      const at = Object.keys(g.attributes)
+        .sort()
+        .map(
+          (a) =>
+            `${a}:${sha((g.attributes[a] as BufferAttribute).array as Float32Array)}`,
+        );
+      const lines = detail.get(name) ?? [];
+      lines.push(
+        `${m.name || '-'} ${at.join(' ')} index:${g.index ? sha(g.index.array as Uint32Array) : '-'} world:${sha(new Float32Array(m.matrixWorld.elements))} mat:${sha(mats.map(matSig).join('/'))}`,
+      );
+      detail.set(name, lines);
+    }
     gr.n++;
     gr.tris +=
       (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
@@ -282,7 +299,8 @@ export function describeLook(map: MapDef): void {
       'integration-tests/rally/look',
       `${map.id}.json`,
     );
-    const got = lookPrint(map);
+    const detail = new Map<string, string[]>();
+    const got = lookPrint(map, detail);
     // (the hashes take floats bit for bit, and another Node major can round a few last bits differently: the files are
     // made on the Node the CI runs)
     const node = Number(process.versions.node.split('.')[0]);
@@ -299,6 +317,12 @@ export function describeLook(map: MapDef): void {
       throw new Error(
         `${map.id}: the fingerprint was made on Node ${madeOn} and this is Node ${node}; run it on Node ${madeOn}`,
       );
+    // (on a mismatch, each changed road group's meshes part by part, to compare with a run elsewhere)
+    for (const [name, v] of Object.entries(got.road))
+      if (want.road[name] !== v)
+        console.log(
+          `${map.id} ${name}:\n${(detail.get(name) ?? []).slice(0, 40).join('\n')}`,
+        );
     expect(got).toEqual(want);
   }, 600_000);
 }
