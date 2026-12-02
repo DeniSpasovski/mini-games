@@ -4057,8 +4057,16 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         const b = style.wall === 'stone' ? p.stone : p.conc;
         const color = style.wall === 'stone' ? STONE : CONC;
         // on top of a cut wall holding open land: the railing / chain-link of that stretch (not on a lane wall, a
-        // tunnel wall or a wall carrying another road's edge - but chain-link runs on along the rim over that, as on
-        // the tall wall past the Cypress Hills St arch, video 1:42), a little behind the face
+        // tunnel wall or a wall carrying another road's edge - but the stage road's chain-link runs on along the rim
+        // over that, as on the tall wall past the Cypress Hills St arch, video 1:42, unless the map's road fence
+        // already stands in front of it: one fence there, 1:56), a little behind the face
+        const carriedFence = (k: number) =>
+          w.stage &&
+          style.fence === 'chainlink' &&
+          !(
+            side === 1 &&
+            net.roadFences.some((r) => w.al.s[k] >= r.from && w.al.s[k] <= r.to)
+          );
         if (kind === WALL_CUT && style.fence !== 'none') {
           let run: Row[] = [];
           const flush = () => {
@@ -4080,7 +4088,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             );
             const open =
               !w.wallLane[side][kk] &&
-              (!w.wallCarried[side][kk] || style.fence === 'chainlink') &&
+              (!w.wallCarried[side][kk] || carriedFence(kk)) &&
               w.st[kk] !== ST_TUNNEL;
             if (open) run.push(r);
             else flush();
