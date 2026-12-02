@@ -535,6 +535,12 @@ export interface RealTreesDef {
   lean?: ScatterRule['lean'];
   sink?: number;
   /**
+   * A tree whose low leaves (under 4 m above the stage road) reach more than this many m past its edge takes another
+   * pose (as `MapDef.treeCrownClear` does for the scattered trees), and if none keeps them off, steps back from the road
+   * by what is left (at most 4 m): a tree below a fill or a deck, its crown at the lanes' height. world/scatter.ts.
+   */
+  crownClear?: number;
+  /**
    * Model trees (catalog assets, e.g. `pack_pine`) in place of the generated ones within `dist` m of the road edge, by
    * the land cover class: the variant whose height (`heights[asset]`, m per variant at scale 1) is nearest the tree's
    * height x `gain` (the canopy model reads tall conifers low), scaled to it (0.5-1.4x).

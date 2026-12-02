@@ -168,6 +168,8 @@ export interface NetworkDef {
     look: 'chainlink' | 'green' | 'slatted';
     offset?: number;
     height?: number;
+    /** Where an exit ramp leaves on that side, the fence runs on behind the ramp's foot (video: behind its rail). */
+    ramps?: boolean;
   }[];
   /**
    * Stretches of the stage road (m along; the opposite carriageway by its stage station) where every precast Jersey is
@@ -209,6 +211,11 @@ export interface NetworkDef {
    * road (drive videos: the rail runs off along the ramp from where its lane opens).
    */
   rampRails?: { way: string; from: number }[];
+  /**
+   * Stretches of a way (its edge id as in `NetworkPatch`, m along it) where the land beside it is a graded grass bank,
+   * never a retaining wall (drive videos: the rail along an exit ramp with grass behind it).
+   */
+  banks?: { edge: string; from: number; to: number }[];
   /**
    * One street deck's look by its OSM way id, over the template's `deck` (drive videos): 'steel' = a painted plate-girder
    * bridge, steel girders under a slab, stone abutments ('concrete': `abutment`).

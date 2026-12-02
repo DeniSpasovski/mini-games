@@ -81,6 +81,8 @@ const CUT_CROWN = 3.5;
 /** `MapDef.treeCrownClear`: leaves lower than this above the road (m) count as low, and a tree tries this many other poses. */
 const LOW_CLEAR = 4;
 const REPOSE_TRIES = 8;
+/** `RealTreesDef.crownClear`: the furthest a real tree steps back from the stage road (m). */
+const CROWN_STEP = 4;
 
 /** Distance from the road edge (m) the trees keep clear at `along`: the largest of the setbacks there, eased at their ends. */
 export function setbackAt(
@@ -485,6 +487,8 @@ export class ScatterField {
       };
       if (!heights?.length) {
         this.addFixed(inst);
+        if (def.crownClear !== undefined && q.found && assetSolid(asset))
+          this.clearCrown(inst, def.crownClear, rd, scale);
         if (def.lean && (towardX || towardZ) && rd < def.lean.within) {
           const [a, b] = def.lean.deg;
           addLean(
@@ -1140,6 +1144,47 @@ export class ScatterField {
     if (salt === 0) this.stats.chunks++;
     else this.stats.details++;
     return out;
+  }
+
+  /**
+   * A real tree's low leaves over the stage road (`RealTreesDef.crownClear`): the pose of REPOSE_TRIES that keeps them
+   * furthest off, then a step back from the road by what still reaches past `allow` (at most CROWN_STEP m).
+   */
+  private clearCrown(
+    inst: ScatterInstance,
+    allow: number,
+    rd: number,
+    scale: number,
+  ): void {
+    const q = this.road.query(inst.x, inst.z, this.q);
+    if (!q.found) return;
+    this.toRoad.state = 0;
+    let over = this.lowOverRoad(inst, q, rd);
+    if (!(over > allow)) return;
+    const index = 0x40000000 + this.fixedTrees - 1;
+    for (let k = 1; k <= REPOSE_TRIES && over > allow; k++) {
+      const v = inst.variant,
+        r = inst.rotY,
+        sc = inst.scale,
+        pose = inst.tree;
+      inst.scale = scale;
+      this.poseTree(inst, mix32(index, k));
+      const o = this.lowOverRoad(inst, q, rd);
+      if (o < over) over = o;
+      else {
+        inst.variant = v;
+        inst.rotY = r;
+        inst.scale = sc;
+        inst.tree = pose;
+      }
+    }
+    if (over > allow && this.toRoad.state === 1) {
+      const d = Math.min(CROWN_STEP, over - allow);
+      const dy = inst.y - this.hf.height(inst.x, inst.z);
+      inst.x -= this.toRoad.x * d;
+      inst.z -= this.toRoad.z * d;
+      inst.y = this.hf.height(inst.x, inst.z) + dy;
+    }
   }
 
   private bq = newRoadQuery();

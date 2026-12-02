@@ -98,6 +98,10 @@ export const jackie2Map: MapDef = {
       // poured concrete cut walls with chain-link on top past the arch (video 1:40-1:44)
       { from: 1950, to: 2100, wall: 'concrete', fence: 'chainlink' },
       { from: 2300, to: 2950, fence: 'chainlink' },
+      // the decks at 4 252-4 308 (Forest Park Drive) and 5 032-5 052 and the fill wall before the latter:
+      // plain concrete parapets and walls, not stone (video 3:22-3:23, 3:51-3:53)
+      { from: 4240, to: 4320, deck: 'concrete', wall: 'concrete' },
+      { from: 5000, to: 5060, deck: 'concrete', wall: 'concrete' },
       // the parkway's deck over Metropolitan Ave: concrete parapets and end walls on both carriageways (video 4:42-4:44)
       { from: 6240, to: 6345, deck: 'concrete', wall: 'concrete' },
       // board-formed concrete to the Union Tpke overpass, tan / grey ashlar with railings on both rims past it (4:57-5:08)
@@ -131,6 +135,8 @@ export const jackie2Map: MapDef = {
       // 3 880-3 897)
       { from: 3878, to: 3900, barrier: 'jersey', carriageway: 'stage' },
       { from: 3900, to: 3950, barrier: 'none', carriageway: 'stage' },
+      // the Forest Park Drive deck: a concrete Jersey parapet on the outer edge (3:22-3:23)
+      { from: 4252, to: 4310, barrier: 'jersey', carriageway: 'stage' },
       { from: 4350, to: 4605, barrier: 'none', carriageway: 'stage' },
       // Jersey up to and under the Myrtle Ave bridge (3:34-3:37, lidar 4 620-4 645)
       { from: 4605, to: 4718, barrier: 'jersey', carriageway: 'stage' },
@@ -164,6 +170,8 @@ export const jackie2Map: MapDef = {
       { way: '38841954', from: 0 },
       { way: '5702840', from: 0 },
     ],
+    // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
+    banks: [{ edge: '5700378.0', from: 30, to: 110 }],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
     // to past Park Lane's approach (opposite lane 1:05-1:20)
     medianFences: [{ from: 6915, to: 7185 }],
@@ -173,7 +181,7 @@ export const jackie2Map: MapDef = {
       { from: 1310, to: 1390, look: 'chainlink' },
       { from: 2130, to: 2630, look: 'slatted' },
       { from: 3005, to: 3100, look: 'slatted' },
-      { from: 3170, to: 3315, look: 'green' },
+      { from: 3170, to: 3315, look: 'green', ramps: true },
       { from: 3745, to: 3830, look: 'chainlink', offset: 5 },
       { from: 4505, to: 4570, look: 'chainlink', offset: 5 },
     ],
@@ -276,6 +284,14 @@ export const jackie2Map: MapDef = {
       },
       // both carriageways over Forest Park Drive at ~40 degrees (OSM bridge 3 549-3 586 m; drive video 2:54-2:56)
       { under: ['5700267'], length: 36, parapet: 'jersey' },
+      // both carriageways over Forest Park Drive (OSM bridge 4 252-4 310 m): one structure, the median
+      // barrier runs on over it, a concrete Jersey on the outer edges (drive video 3:22-3:23)
+      {
+        under: ['682644807'],
+        length: 58,
+        median: true,
+        parapet: 'jersey',
+      },
     ],
   },
   buildings: buildingsFromData(data.buildings),
@@ -400,6 +416,9 @@ export const jackie2Map: MapDef = {
     sink: 0.2,
     // (upright trunks: the crowns spread over the right lane, the trunks barely lean - drive video)
     lean: { deg: [0, 3], within: 12 },
+    // (no low limbs in the lanes: a tree standing below a fill or a deck - 82nd Rd, 5 020-5 040 - has its crown at the
+    // road's height; the parkway's trees are cut back over the lanes, the crowns spread over them high up)
+    crownClear: 0,
   },
   scatter: [
     {

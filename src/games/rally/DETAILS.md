@@ -709,7 +709,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   ceiling with two lamp rows and steel columns in tunnels (the map's `tunnels` girder depth per tunnel sets the real clearance, `TUNNEL_GIRDER_DEFAULT` elsewhere; portal plates name the widest street carried, `portalPlates`), dark inside (`tunnelRoofs` -> world-shading `wsRoofAt`: no sun and `TUNNEL_SHADE` less sky light past `PORTAL_LIGHT` m, the zones game/rain.ts `roofZones` also keeps dry), turn arrows in each lane before a street's ends from OSM `turn:lanes` (`turnArrows`, `arrowGlyph`), a median barrier that stays up along a ramp's painted gore and opens only at the taper, a double solid lane line in winding runs of curves tighter than
   `solidLaneRadius` (`solidLaneRuns`; a lone short bend keeps its dashes, `SOLID_MIN`; the other carriageway follows the stage road's curves), wall / fence style per stage stretch
   (`network.wallStyles`: concrete / stone wall, railing / chain-link / none on its rim, outer barrier jersey / guard rail /
-  none), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
+  none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
+  graded grass banks in place of cut walls by edge stretch (`network.banks`), ground fences that run on behind an exit
+  ramp's foot (`roadFences` `ramps`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
   girders under a higher slab, masonry abutments), cement-concrete pavement per stretch
   (`network.pavement`, tile `concrete_highway`; highway ramps take the nearest stage station). v2 parkways and ramps use
   their own calm tile `asphalt_parkway` (v1 keeps `asphalt_highway`); v2 stone / concrete take more sky light so the

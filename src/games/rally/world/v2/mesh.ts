@@ -113,9 +113,36 @@ const PAST_REACH = 6;
 /** A tunnel lane wall's thickness (m). */
 const LANE_WALL_W = 0.25;
 /** A tunnel's slab top is drawn this far under the street surfaces on it. */
+/** A barrier run beside a deck reaches this far into its parapet (m): the parapet ends 1 m past the deck's last sample. */
+const DECK_BARRIER_LAP = 1.5;
 const SLAB_UNDER = 0.06;
+/**
+ * ... and this far under a street drawn over it (a street level with the slab, or dipping below it): the slab grid's
+ * columns are coarser than the street's crossfall and gutter, a few cm would show through its edge lanes (2 860 m).
+ */
+const SLAB_UNDER_STREET = 0.15;
 /** ... and this far under a plaza's paving (a few cm would fight it in depth from afar: white flecks in the asphalt). */
 const SLAB_UNDER_PLAZA = 0.3;
+
+/**
+ * A level `y` of bore `w`'s slab (its top, a tunnel wall's top) at (x, z), brought down under a street or plaza drawn
+ * over it lower than that: never a slab or a wall top standing in the lanes on top.
+ */
+function underStreets(
+  field: NetField,
+  w: Way,
+  x: number,
+  z: number,
+  y: number,
+): number {
+  const h = field.streetBelow(x, z, w, y + SLAB_UNDER_STREET);
+  const pl = field.plazaDrawn(x, z, PLAZA_UNDER);
+  return Math.min(
+    y,
+    h === undefined ? y : h - SLAB_UNDER_STREET,
+    pl === undefined ? y : pl - SLAB_UNDER_PLAZA,
+  );
+}
 /** Concrete barrier profile: the drive videos' tall (42 in) safety-shape barrier, ~1.07 m. */
 export const JERSEY_H = 1.07;
 const JERSEY: [number, number][] = [
@@ -254,6 +281,8 @@ const STEEL_GIRDER_GAP = 2.2;
 /** Top of a tunnel slab (weathered concrete paving). */
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
+/** A wall's concrete apron at road level (dirty, darker than the wall above it: drive video 1:42). */
+const APRON: RGB = [0.52, 0.51, 0.48];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
 const WALK: RGB = [0.74, 0.73, 0.7];
 /** ... found by a road surface this far behind the cap's back edge (m). */
@@ -1004,6 +1033,7 @@ export function* netMeshJob(
     medianDecks(net, w, parts);
     tunnel(net, field, w, parts);
     barriers(net, field, w, parts);
+    wallAprons(net, field, w, parts);
     if (w.stage) {
       roadFences(net, field, w, parts);
       laneBars(net, w, tiles);
@@ -3502,6 +3532,10 @@ const ROAD_FENCE_STEP = 2;
 const ROAD_FENCE_WALL = 0.6;
 /** No fence where the ground at it stands further than this off the road surface (a cut wall, a drop): m. */
 const ROAD_FENCE_DY = 2;
+/** How far out a fence along exit ramps (`roadFences` ramps) steps behind a ramp's foot at most, m. */
+const ROAD_FENCE_RAMP = 14;
+/** The most it steps out or in from one row to the next (m): more is a road met across, the fence breaks there. */
+const ROAD_FENCE_JUMP = 2.5;
 
 /**
  * The map's fences on the ground beside the stage road's outer side (`NetworkDef.roadFences`): each run follows the
@@ -3534,13 +3568,34 @@ export function roadFenceRuns(
       run = [];
     };
     const n = Math.max(1, Math.ceil((s1 - s0) / ROAD_FENCE_STEP));
+    // (`ramps`: where an exit ramp's foot reaches the row, the fence steps out behind it - the least step clear of it
+    // over a few rows, so it bends away with the ramp; a road met across, which no short step clears, still breaks it)
+    const out0 = new Float64Array(n + 1);
     for (let k = 0; k <= n; k++) {
       const fr = frameAt(w, s0 + ((s1 - s0) * k) / n);
-      const t = -(w.sec.paveR + off);
+      const t = -(w.sec.paveR + off) + sideShift(fr, 1);
+      let e = 0;
+      if (r.ramps)
+        while (e <= ROAD_FENCE_RAMP && field.occupied(...lat(fr, t - e), 0.3))
+          e += 0.5;
+      out0[k] = e > ROAD_FENCE_RAMP ? NaN : e && e + 1;
+    }
+    const outs = new Float64Array(n + 1);
+    for (let k = 0; k <= n; k++) {
+      let e = out0[k];
+      for (let j = Math.max(0, k - 2); j <= Math.min(n, k + 2); j++)
+        if (!Number.isNaN(out0[j])) e = Math.max(e, out0[j]);
+      outs[k] = e;
+    }
+    for (let k = 0; k <= n; k++) {
+      const fr = frameAt(w, s0 + ((s1 - s0) * k) / n);
+      const t = -(w.sec.paveR + off + outs[k]);
       const [x, z] = lat(fr, t + sideShift(fr, 1));
       const y = field.ground(x, z);
       const road = net.surfaceAt(w, fr.i, fr.f, -w.sec.paveR);
       if (
+        Number.isNaN(outs[k]) ||
+        (k > 0 && Math.abs(outs[k] - outs[k - 1]) > ROAD_FENCE_JUMP) ||
         !Number.isFinite(y) ||
         Math.abs(y - road) > ROAD_FENCE_DY ||
         field.occupied(x, z, 0.3)
@@ -3933,14 +3988,24 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             const kb = Math.min(i1, ka + 1);
             const wt = w.wallTop[side];
             const tf = ka === fr.i && kb === fr.i + 1 ? fr.f : 0;
-            // a tunnel wall stops just under the slab (the road on top is drawn over it); elsewhere the coping stands
-            // a little above the land it holds
+            // a tunnel wall stops just under the slab (the road on top is drawn over it, and where that road dips
+            // below the slab's level the wall's top comes down under it, as the slab's does); elsewhere the coping
+            // stands a little above the land it holds
             // (a lane wall in a tunnel is the hall's outer barrier: a low wall under a column row, `hallColumns`)
+            const bk = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
             const top =
               w.st[kk] === ST_TUNNEL && w.slab && !past[kk]
                 ? w.wallLane[side][kk]
                   ? E + HALL_WALL_H
-                  : w.slab[kk] - 0.03
+                  : Math.min(
+                      underStreets(field, w, x, z, w.slab[kk] - 0.03),
+                      underStreets(
+                        field,
+                        w,
+                        ...lat(fr, tWall + v + sg * bk),
+                        w.slab[kk] - 0.03,
+                      ),
+                    )
                 : Math.max(
                     past[kk] ? pastTop(kk) : wt[ka] + (wt[kb] - wt[ka]) * tf,
                     E + 0.6,
@@ -3992,7 +4057,8 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         const b = style.wall === 'stone' ? p.stone : p.conc;
         const color = style.wall === 'stone' ? STONE : CONC;
         // on top of a cut wall holding open land: the railing / chain-link of that stretch (not on a lane wall, a
-        // tunnel wall or a wall carrying another road's edge), a little behind the face
+        // tunnel wall or a wall carrying another road's edge - but chain-link runs on along the rim over that, as on
+        // the tall wall past the Cypress Hills St arch, video 1:42), a little behind the face
         if (kind === WALL_CUT && style.fence !== 'none') {
           let run: Row[] = [];
           const flush = () => {
@@ -4014,7 +4080,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             );
             const open =
               !w.wallLane[side][kk] &&
-              !w.wallCarried[side][kk] &&
+              (!w.wallCarried[side][kk] || style.fence === 'chainlink') &&
               w.st[kk] !== ST_TUNNEL;
             if (open) run.push(r);
             else flush();
@@ -4676,15 +4742,8 @@ function tunnel(net: Network, field: NetField, w: Way, parts: Parts): void {
     // the slab's top (the street level over the trench) and its long edges down to the roof
     // (under a street running over it lower than the slab's level - streets dropping across the bores - the slab top
     // and its edges come down to that street: never a slab face or top standing in its lanes)
-    const under = (x: number, z: number, y: number) => {
-      const h = field.streetBelow(x, z, w, y + SLAB_UNDER);
-      const pl = field.plazaDrawn(x, z, PLAZA_UNDER);
-      return Math.min(
-        y,
-        h === undefined ? y : h - SLAB_UNDER,
-        pl === undefined ? y : pl - SLAB_UNDER_PLAZA,
-      );
-    };
+    const under = (x: number, z: number, y: number) =>
+      underStreets(field, w, x, z, y);
     const top: [number, number, number][][] = [];
     const sideL: { x: number; z: number; bot: number; top: number }[] = [];
     const sideR: typeof sideL = [];
@@ -5063,8 +5122,12 @@ export function barrierRuns(
     if (i < ok.length && ok[i]) {
       if (a < 0) a = i;
     } else if (a >= 0) {
-      const s0 = w.al.s[a];
-      const s1 = w.al.s[i - 1];
+      // (a run ending at a deck's parapet reaches into it: no gap between the parapet's end and the barrier's)
+      const s0 =
+        w.al.s[a] - (a > 0 && w.st[a - 1] === ST_DECK ? DECK_BARRIER_LAP : 0);
+      const s1 =
+        w.al.s[i - 1] +
+        (i < w.al.n && w.st[i] === ST_DECK ? DECK_BARRIER_LAP : 0);
       if (s1 - s0 >= minLen) out.push([s0, s1]);
       a = -1;
     }
@@ -5282,6 +5345,59 @@ function railModel(sg: number, u0: number): Builder {
     }
   }
   return b;
+}
+
+/**
+ * Where the map makes a cut wall the road's edge (`wallStyles` cutBarrier 'none'): a concrete apron at the road edge's
+ * level from the pavement to the wall's face, no earth between them (drive video 1:42).
+ */
+function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
+  if (!w.tpl.cutBarrier) return;
+  for (const side of [0, 1] as const) {
+    const sg = side === 0 ? 1 : -1;
+    const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+    const foot = side === 0 ? w.sec.footL : w.sec.footR;
+    for (const [s0, s1] of barrierRuns(net, field, w, side, true, 0)) {
+      let rows: Row[] = [];
+      let face: number[] = [];
+      const flush = () => {
+        if (rows.length >= 2) {
+          // (the face's lateral varies along: one strip per row pair, from the pavement edge to the face)
+          const p = parts.at(rows[0].x, rows[0].z);
+          for (let k = 0; k + 1 < rows.length; k++) {
+            const pr = [rows[k], rows[k + 1]];
+            const o = Math.min(face[k], face[k + 1]);
+            p.conc.strip(
+              pr,
+              side === 0 ? [sg * pave, 0, 0] : [sg * o, 0, 0],
+              side === 0 ? [sg * o, 0, 0] : [sg * pave, 0, 0],
+              APRON,
+              false,
+            );
+          }
+        }
+        rows = [];
+        face = [];
+      };
+      for (const s of rowsBetween(w, s0, s1)) {
+        const i = sampleAt(w.al, s);
+        if (net.cutBarrierAt(w, i) !== 'none') {
+          flush();
+          continue;
+        }
+        const fr = frameAt(w, s);
+        rows.push(
+          rowOf(
+            fr,
+            net.surfaceAt(w, fr.i, fr.f, sg * pave) + 0.01,
+            sideShift(fr, side),
+          ),
+        );
+        face.push(foot + wallOff(w, i, side));
+      }
+      flush();
+    }
+  }
 }
 
 function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {

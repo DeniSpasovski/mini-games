@@ -103,6 +103,8 @@ const BORE_GAP = 1.5;
 const TRENCH_FLOOR = 6;
 /** A way this much under another way's footprint at (x, z) passes beneath it: it does not cut the drawn ground (m). */
 const UNDER_DROP = 1.5;
+/** `stepCut`: a deck covers the land out to this far past its foot (its parapet), m. */
+const DECK_REACH = 1;
 /** A junction plaza this far under a road's own pavement at (x, z) lies under it (a street tucked under a bridge end), not on it (m). */
 const UNDER_PLAZA = 3.5;
 /** A survey plaza under a street end overlapping it: this far below the street's pavement (m). */
@@ -1976,6 +1978,19 @@ export class NetField {
     return false;
   }
 
+  /** (x, z) lies under a deck (within its foot and parapet). */
+  private underDeck(x: number, z: number): boolean {
+    for (const [wi, p] of this.nearest(x, z)) {
+      const w = this.net.ways[wi];
+      if (this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : p.i + 1;
+      if (w.st[k] !== ST_DECK) continue;
+      if (Math.abs(p.t) <= (p.t >= 0 ? w.sec.footL : w.sec.footR) + DECK_REACH)
+        return true;
+    }
+    return false;
+  }
+
   private stepCut(
     x: number,
     z: number,
@@ -2015,6 +2030,10 @@ export class NetField {
         const o = e + off;
         return this.ground(x + nx * o, z + nz * o);
       };
+      // (low land under a deck is the deck's: its parapet and abutment stand there, the land at the edge stays up - the
+      // other carriageway beside the parkway's skewed deck end over Forest Park Drive, 4 310 m)
+      const o0 = e + Math.max(-e, 0) + 0.5;
+      if (this.underDeck(x + nx * o0, z + nz * o0)) continue;
       let low = beside(Math.max(-e, 0) + 0.5);
       const h = this.ground(x, z);
       if (e < 0) {

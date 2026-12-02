@@ -725,6 +725,7 @@ export class Network {
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
+  private readonly banks: NonNullable<NetworkDef['banks']>;
   private readonly pavement: NonNullable<NetworkDef['pavement']>;
   private readonly tunnelDefs: NonNullable<NetworkDef['tunnels']>;
   private readonly openBeside: NonNullable<NetworkDef['openBeside']>;
@@ -785,6 +786,7 @@ export class Network {
     this.wallStyles = def.wallStyles ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
+    this.banks = def.banks ?? [];
     this.pavement = def.pavement ?? [];
     this.tunnelDefs = def.tunnels ?? [];
     this.openBeside = def.openBeside ?? [];
@@ -3975,6 +3977,11 @@ export class Network {
     return false;
   }
 
+  /** Way `w`'s land at `s` m along it is a graded bank, no wall (the map's `banks`). */
+  private bankAt(w: Way, s: number): boolean {
+    return this.banks.some((b) => b.edge === w.id && s >= b.from && s <= b.to);
+  }
+
   /** How far along way `w` (m) its barriers start where it leaves another road: the map's `rampRails`, else 80. */
   rampRailFrom(w: Way): number {
     const osm = w.id.split('.')[0];
@@ -4908,6 +4915,11 @@ export class Network {
         )
           continue;
         if ((w.merge0 && s[i] < 40) || (w.merge1 && L - s[i] < 40)) continue;
+        // (a graded bank by the map: never a wall)
+        if (this.bankAt(w, s[i])) {
+          banned[i] = 1;
+          continue;
+        }
         const E = this.surfaceAt(w, i, 0, sg * foot);
         // a wall never stands on or beside another road at its level (a carriageway alongside, a ramp, a street
         // running into the side of it): they are one platform - except in a tunnel, where a lane runs in its own
