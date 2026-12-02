@@ -3,7 +3,7 @@
   "length": 9639.92,
   "road": {
     "Mesh": "152 meshes 154240 tris a819fb96a2a31727",
-    "barriers": "1 meshes 2524 tris cd9d020f2cf9a856",
+    "barriers": "1 meshes 2524 tris 5e566bf3f94a07ec",
     "bridges": "35 meshes 28272 tris 3cb25787a2d2df71",
     "paths": "77 meshes 221061 tris 632d5c7a03e316c0",
     "properties": "2 meshes 7188 tris 631e0e5160f72316",
