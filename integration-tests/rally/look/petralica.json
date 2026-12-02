@@ -1,10 +1,11 @@
 {
+  "node": 24,
   "length": 9639.92,
   "road": {
-    "Mesh": "152 meshes 154240 tris dbfaa26752353243",
+    "Mesh": "152 meshes 154240 tris a819fb96a2a31727",
     "barriers": "1 meshes 2524 tris cd9d020f2cf9a856",
     "bridges": "35 meshes 28272 tris 3cb25787a2d2df71",
-    "paths": "77 meshes 221061 tris f9d9eb0c2dcfd388",
+    "paths": "77 meshes 221061 tris 632d5c7a03e316c0",
     "properties": "2 meshes 7188 tris 631e0e5160f72316",
     "stage-signs": "11 meshes 7136 tris d5a2d0eb958897d1",
     "surfaceFade": "1 meshes 648 tris 9aef3f293ab9095e",

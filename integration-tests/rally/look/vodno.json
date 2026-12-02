@@ -1,7 +1,8 @@
 {
+  "node": 24,
   "length": 4473.79,
   "road": {
-    "Mesh": "73 meshes 71584 tris 2ebe53ff2dc60bb4",
+    "Mesh": "73 meshes 71584 tris 3ea2e552126f47e9",
     "aerialways": "1 meshes 60 tris 1048c74476745ecb",
     "barriers": "41 meshes 116144 tris 500d86787b27d0e2",
     "bridges": "4 meshes 800 tris c065dba51715ccd5",
@@ -14,8 +15,8 @@
     "rock-cuts": "14 meshes 3952 tris cc206f9bea384962",
     "stage-signs": "10 meshes 7008 tris 43265eb369630b2f",
     "street-detail": "26 meshes 32984 tris 5bebfe2796052eb1",
-    "vodno-car-parks": "12 meshes 23219 tris 2ac940e008707551",
-    "vodno-corner-house": "2 meshes 2074 tris 22ee0eae7fb82cd3",
+    "vodno-car-parks": "12 meshes 23219 tris 5779bb1bb532964d",
+    "vodno-corner-house": "2 meshes 2074 tris 650b70aecdaa271b",
     "vodno-crossroad-hotel": "2 meshes 4377 tris 0067251d5da07ae8",
     "vodno-gate": "5 meshes 1892 tris 4fd8ccaabd46d1a7",
     "vodno-graffiti-wall": "3 meshes 468 tris b909e0fea76e25e1",

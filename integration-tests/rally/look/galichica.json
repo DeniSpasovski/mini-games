@@ -1,7 +1,8 @@
 {
+  "node": 24,
   "length": 27953.86,
   "road": {
-    "Mesh": "437 meshes 447264 tris f68bf0a2eaf3db60",
+    "Mesh": "437 meshes 447264 tris 206a8d6fd233b958",
     "barriers": "14 meshes 23972 tris 14e2a2ea9b38067a",
     "paths": "25 meshes 57938 tris 21f2f4af63d34a45",
     "stage-signs": "10 meshes 7008 tris ae7d76c18451f741",

@@ -18,7 +18,8 @@ import { World } from '../../src/games/rally/world/world';
  * A released map's drawn pieces, as stored fingerprints (`look/<map id>.json`): the road group (every mesh's geometry,
  * transform, flags and material settings, one hash per top-level group), ground chunks with their splat, coarse terrain
  * tiles and a scatter sample. A change to shared world code that changes how a released map looks fails here; when the
- * change is wanted, `LOOK_UPDATE=1 npm run test:integration:rally -- look-<map>` rewrites the file (say so in the PR).
+ * change is wanted, `LOOK_UPDATE=1 npm run test:integration:rally -- look-<map>` rewrites the file (say so in the PR). Run
+ * it on the Node major the CI uses (the file records it): float hashes can differ in the last bits between majors.
  */
 
 // (the sign and plate textures draw on a canvas: none here, a context that draws nothing)
@@ -282,13 +283,22 @@ export function describeLook(map: MapDef): void {
       `${map.id}.json`,
     );
     const got = lookPrint(map);
+    // (the hashes take floats bit for bit, and another Node major can round a few last bits differently: the files are
+    // made on the Node the CI runs)
+    const node = Number(process.versions.node.split('.')[0]);
     if (process.env.LOOK_UPDATE || !existsSync(file)) {
-      writeFileSync(file, `${JSON.stringify(got, null, 2)}\n`);
+      writeFileSync(file, `${JSON.stringify({ node, ...got }, null, 2)}\n`);
       if (!process.env.LOOK_UPDATE)
         throw new Error(`no fingerprint for ${map.id}: wrote ${file}`);
       return;
     }
-    const want = JSON.parse(readFileSync(file, 'utf8')) as LookPrint;
+    const { node: madeOn, ...want } = JSON.parse(
+      readFileSync(file, 'utf8'),
+    ) as LookPrint & { node: number };
+    if (madeOn !== node && JSON.stringify(got) !== JSON.stringify(want))
+      throw new Error(
+        `${map.id}: the fingerprint was made on Node ${madeOn} and this is Node ${node}; run it on Node ${madeOn}`,
+      );
     expect(got).toEqual(want);
   }, 600_000);
 }
