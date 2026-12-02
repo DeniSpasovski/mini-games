@@ -113,6 +113,10 @@ App name everywhere = "Mini Games" (tab title, manifest `name` / `short_name`, `
 also has `lang="en"` (`src/portal/index.html`), a description and Open Graph / Twitter tags with absolute URLs to
 `https://games.deni.io/` and `og-image.jpg` (`portalMeta` in `rsbuild.config.ts`). Replace the icons in `public/icons/` to change the artwork.
 
+Search: the portal build writes `sitemap.xml` (portal + each released game's play page) and `robots.txt` (`src/portal/sitemap.ts`).
+Play pages get a description, Open Graph tags, a canonical link and `VideoGame` data from their `game.json` (`src/portal/seo.ts`) and
+a 1200x630 `src/games/<id>/og-image.jpg`; tool pages are `noindex`.
+
 ## Offline play
 
 `public/sw.js` (copied to the portal root, registered by `src/shared/offline.ts` from every page, production build only):
