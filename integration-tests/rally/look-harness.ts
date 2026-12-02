@@ -268,6 +268,14 @@ export function lookPrint(
       );
       detail.set(name, lines);
     }
+    if (map.id === 'petralica' && name === 'barriers') {
+      // TEMP: dump the rail positions (CI-only difference)
+      const pa = g.attributes.position.array as Float32Array;
+      const out: string[] = [];
+      for (let i = 0; i < pa.length; i += 3)
+        out.push(`${i / 3}:${pa[i]},${pa[i + 1]},${pa[i + 2]}`);
+      console.log(`PETDUMP ${out.join(' ')}`);
+    }
     gr.n++;
     gr.tris +=
       (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
