@@ -704,6 +704,7 @@ const crewAt = new Vector3();
 shell.onFrame(() => {
   if (!crew || !model) return;
   crew.update(camera.position.distanceTo(model.root.getWorldPosition(crewAt)));
+  crew.steer(model.steeringAngle);
 });
 
 function applyWire(): void {
