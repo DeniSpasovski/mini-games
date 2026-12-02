@@ -1,12 +1,13 @@
 import { describe, expect, test } from '@rstest/core';
-import { Box3 } from 'three';
+import { Box3, Matrix4, Vector3 } from 'three';
 import {
-  ARM_BONE,
-  ARM_BONES,
+  DRIVER_BONES,
   buildCrew,
   crewSit,
+  driverPose,
   driverRig,
 } from '../../src/games/rally/assets/builders/crew';
+import { BONE, BONES } from '../../src/games/rally/assets/builders/people-body';
 import { wheelAt } from '../../src/games/rally/cars/shared/cockpit';
 import { helmet } from '../../src/games/rally/assets/builders/crew-helmet';
 import { ALL_CARS } from '../../src/games/rally/cars';
@@ -131,42 +132,90 @@ describe('rally crew in the seats', () => {
     }
   });
 
-  test('driver arms and hands ride bones that turn the wheel, the co-driver is one piece', () => {
+  test('rigged driver: posed with the wheel straight it is the built figure', () => {
     for (const c of cars) {
       const cp = c.model.cockpit!;
-      const lv = livery('plain');
-      const [atlas] = buildCrew(false, 1, { cockpit: cp, livery: lv });
-      const idx = atlas.geometry.getAttribute('skinIndex');
-      const w = atlas.geometry.getAttribute('skinWeight');
-      expect(idx, c.id).toBeTruthy();
-      const used = new Set<number>();
-      for (let i = 0; i < w.count; i++) {
-        const sum = w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i);
-        expect(Math.abs(sum - 1), c.id).toBeLessThan(1e-4);
-        for (const k of [0, 1, 2, 3] as const) {
-          const b = [idx.getX(i), idx.getY(i), idx.getZ(i), idx.getW(i)][k];
-          expect(b, c.id).toBeLessThan(ARM_BONES);
-          if ([w.getX(i), w.getY(i), w.getZ(i), w.getW(i)][k] > 0.5)
-            used.add(b);
+      const lv = livery('slant');
+      const built = buildCrew(false, 1, { cockpit: cp, livery: lv });
+      const rigged = buildCrew(false, 1, {
+        cockpit: cp,
+        livery: lv,
+        rigged: true,
+      });
+      const bones = Array.from({ length: DRIVER_BONES }, () => new Matrix4());
+      driverPose(driverRig(cp), 0, bones);
+      rigged.forEach((part, k) => {
+        const g = part.geometry;
+        const pos = g.getAttribute('position');
+        const want = built[k].geometry.getAttribute('position');
+        expect(pos.count, c.id).toBe(want.count);
+        const si = g.getAttribute('skinIndex');
+        const sw = g.getAttribute('skinWeight');
+        const p = new Vector3();
+        const q = new Vector3();
+        const sum = new Vector3();
+        let worst = 0;
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i);
+          sum.set(0, 0, 0);
+          let w = 0;
+          for (let j = 0; j < 4; j++) {
+            const x = sw.getComponent(i, j);
+            w += x;
+            if (x > 0)
+              sum.addScaledVector(
+                q.copy(p).applyMatrix4(bones[si.getComponent(i, j)]),
+                x,
+              );
+          }
+          expect(Math.abs(w - 1), c.id).toBeLessThan(1e-4);
+          worst = Math.max(
+            worst,
+            sum.distanceTo(q.fromBufferAttribute(want, i)),
+          );
         }
-      }
-      for (const b of [
-        ARM_BONE.body,
-        ...ARM_BONE.up,
-        ...ARM_BONE.fore,
-        ...ARM_BONE.hand,
-        ARM_BONE.chest,
-        ARM_BONE.head,
-      ])
-        expect(used.has(b), `${c.id} bone ${b}`).toBe(true);
-      const [co] = buildCrew(true, 1, { cockpit: cp, livery: lv });
+        expect(worst, `${c.id} part ${k}`).toBeLessThan(1e-3);
+      });
+      // The co-driver is built in its pose either way.
+      const [co] = buildCrew(true, 1, {
+        cockpit: cp,
+        livery: lv,
+        rigged: true,
+      });
       expect(co.geometry.getAttribute('skinIndex'), c.id).toBeUndefined();
-      // The arms as built: the glove's cuff at the wrist, a hand's length from the rim.
-      for (const a of driverRig(cp).arms) {
-        expect(a.cuff.distanceTo(a.wrist), c.id).toBeLessThan(0.06);
-        expect(a.cuff.distanceTo(wheelAt(cp)), c.id).toBeLessThan(
-          cp.wheel.r + 0.1,
-        );
+    }
+  });
+
+  test('rigged driver: the hands stay on the rim and the wrists in the gloves through the lock', () => {
+    for (const c of cars) {
+      const cp = c.model.cockpit!;
+      const rig = driverRig(cp);
+      const bones = Array.from({ length: DRIVER_BONES }, () => new Matrix4());
+      const hub = wheelAt(cp);
+      let last = [0, 0];
+      for (let a = -90; a <= 90; a += 15) {
+        const angle = (a * Math.PI) / 180;
+        const turned = driverPose(rig, angle, bones);
+        rig.arms.forEach((arm, i) => {
+          const tag = `${c.id} at ${a} deg, hand ${i}`;
+          // With the wheel, never past it, and without a jump from one step to the next.
+          expect(turned[i] * angle, tag).toBeGreaterThanOrEqual(0);
+          expect(Math.abs(turned[i]), tag).toBeLessThanOrEqual(
+            Math.abs(angle) + 1e-9,
+          );
+          if (a > -90)
+            expect(Math.abs(turned[i] - last[i]), tag).toBeLessThan(0.45);
+          // The fist stays round the rim.
+          const at = arm.grip.at.clone().applyMatrix4(bones[BONES + i]);
+          expect(Math.abs(at.distanceTo(hub) - cp.wheel.r), tag).toBeLessThan(
+            0.004,
+          );
+          // The forearm ends in the glove's wrist.
+          const glove = arm.wrist.clone().applyMatrix4(bones[BONES + i]);
+          const wrist = arm.mid.clone().applyMatrix4(bones[BONE.foreL + i]);
+          expect(glove.distanceTo(wrist), tag).toBeLessThan(0.006);
+        });
+        last = turned;
       }
     }
   });
