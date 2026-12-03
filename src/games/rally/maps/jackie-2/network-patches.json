@@ -14,5 +14,11 @@
     "to": 207,
     "kind": "bridge",
     "note": "the deck spans the cut wall to wall at its 39 deg skew: both deck edges over the parkway cut from s 155 (twin's outer wall) to s 207 (the stage's right wall, which carries its edge from there) (drive videos our 4:55-4:56, opposite 1:33-1:35)"
+  },
+  {
+    "op": "pinHeight",
+    "node": 8821225260,
+    "y": -18.1,
+    "note": "ramp fork past the finish (2 963, -1 986): at the land (lidar), so the westbound ramp runs beside its twin at one level as in the aerial (it sat 2.7 m low in a trench)"
   }
 ]

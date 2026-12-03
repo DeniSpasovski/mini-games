@@ -192,10 +192,11 @@ export const jackie2Map: MapDef = {
     weatheredBarriers: [{ from: 0, to: 6600 }],
     goreHatch: true,
     laneBars: [1780],
-    // pale cement-concrete pavement with sealed joints east of the Queens Blvd tunnel (drive video 5:30-5:49, opposite
-    // lane 0:36-0:38); asphalt through the tunnel and at both portals (opposite lane 0:41-0:44 and 0:55-0:59). The
-    // interchange's ramps and flyovers past the finish stay asphalt: only the parkway's own lanes are seen in the videos
-    pavement: [{ from: 7474, to: 8000, surface: 'concrete' }],
+    // pale cement-concrete pavement with sealed joints from ~25 m past the finish (drive video 5:30-5:49, opposite
+    // lane 0:36-0:38; the NY State 2024 aerial puts the change at 7 525 on both carriageways), and every
+    // interchange road OSM tags concrete (they match the aerial); asphalt through the tunnel, at both portals and on
+    // the Union Tpke lanes out of the tunnel
+    pavement: [{ from: 7525, to: 8000, surface: 'concrete' }],
     // the Queens Blvd tunnel's built-up steel girders: 12'-8" / 12'-10" under them on its plates (lidar deck top less
     // the floor less the slab)
     // (the hall is daylit from its portals and the open lanes beside it: girders and walls read grey, drive video s05)

@@ -186,7 +186,11 @@ export interface NetworkDef {
    * Pavement per stretch of the stage road (m along; both carriageways and the highway ramps there by stage station):
    * 'concrete' = pale cement-concrete slabs with sealed joints (drive videos: from the Queens Blvd tunnel portal on).
    */
-  pavement?: { from: number; to: number; surface: 'concrete' }[];
+  pavement?: {
+    from: number;
+    to: number;
+    surface: 'concrete';
+  }[];
   /**
    * Stretches of the stage road (m along) where an unrelated road beside its carriageways at their level is open to
    * them - a barrier between, no dividing wall (`Network.dividingWalls`; the lidar sees none there).

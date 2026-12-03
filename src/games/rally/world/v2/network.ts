@@ -196,7 +196,10 @@ const effRank = (w: Way) =>
 /** A motorway / trunk way running along the stage road within this centre distance (m) is its other carriageway
  * (a mainline converging from further out has its own profile and crossings). */
 const CORRIDOR = 18;
-/** A tunnel lane running on past the portal takes the pavement of the stage road within this distance (m, `NetworkDef.pavement`). */
+/**
+ * A way tagged concrete in OSM (or an untagged highway ramp) takes the pavement of the stage road within this distance
+ * (m, `NetworkDef.pavement`): the interchange.
+ */
 const PAVEMENT_REACH = 120;
 /** A bore's soffit where the map's `tunnels` name none: plain beams this deep (m), and how far from the stage road a
  * bore takes the stage's stretch (m, `girderAt`). */
@@ -3850,10 +3853,20 @@ export class Network {
   pavementAt(w: Way, i: number): 'concrete' | undefined {
     if (!this.pavement.length) return undefined;
     let st = this.stationOf(w, i);
-    // a tunnel lane that runs on past the portal: the station of the stage road nearest to it (paved alike); the
-    // interchange's ramps and flyovers stay asphalt, only the parkway's own concrete is seen in the drive videos
+    // any other way: the station of the stage road nearest to it (the interchange), then its OSM surface there
+    // (NY State 2024 aerial: the tags match it); untagged, a highway ramp is paved alike, never the tunnel lanes
+    // running on beside the parkway (asphalt in the aerial)
     // (asked once per triangle of the street space: kept per sample, the network is final by the mesh build)
-    if (Number.isNaN(st) && w.tpl.id === 'nyc_tunnel_lane') {
+    let osm: string | undefined;
+    if (Number.isNaN(st)) {
+      osm = this.osmSurface(w, i);
+      if (
+        osm !== 'concrete' &&
+        (osm === 'asphalt' ||
+          w.tpl.pave !== 'asphalt_hw' ||
+          w.tpl.id === 'nyc_tunnel_lane')
+      )
+        return undefined;
       const key = w.index * 65536 + i;
       const kept = this.rampStation.get(key);
       if (kept !== undefined) st = kept;
@@ -3873,6 +3886,27 @@ export class Network {
     for (const r of this.pavement)
       if (st >= r.from && st <= r.to) return r.surface;
     return undefined;
+  }
+
+  /**
+   * The OSM `surface` of way `w` at sample i: its segment's tag, else the one its other segments carry (a bridge
+   * segment is often untagged); undefined = none.
+   */
+  private osmSurface(w: Way, i: number): string | undefined {
+    const e = (w as Way & { edge?: EdgeData }).edge;
+    if (!e) return undefined;
+    const vs = this.vertexS(w);
+    const s = w.al.s[i];
+    let seg = 0;
+    while (seg + 1 < vs.length - 1 && vs[seg + 1] < s) seg++;
+    let ti = e.tags[0]?.[1] ?? 0;
+    for (const [sg, t] of e.tags) if (sg <= seg) ti = t;
+    const own = this.tagSets[ti]?.surface;
+    if (own) return own;
+    const all = new Set(
+      e.tags.map(([, t]) => this.tagSets[t]?.surface).filter(Boolean),
+    );
+    return all.size === 1 ? [...all][0] : undefined;
   }
 
   /** The map's own record of the tunnel bore `w` runs in at sample i (`NetworkDef.tunnels` by its nearest stage station). */
