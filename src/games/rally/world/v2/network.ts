@@ -1181,12 +1181,19 @@ export class Network {
     const reach = Math.round(DECK_REACH / STEP);
     const overLane = (w: Way, i: number): boolean => {
       const { x, z, tx, tz } = w.al;
-      const parkway = w.stage || !!w.corr;
+      // (or a structure wider than the street: its abutments stand behind the cut walls beneath too)
+      const parkway = w.stage || !!w.corr || !!this.deckEdges(w);
       for (const side of [0, 1] as const) {
         const sg = side === 0 ? 1 : -1;
         const foot = side === 0 ? w.sec.footL : w.sec.footR;
         const E = this.surfaceAt(w, i, 0, sg * foot);
-        const lw = worldT(w, i, 0, sg * (foot + 0.6));
+        // (a structure wider than the street, map `deckStyles` edges: its own edge - Myrtle Ave, drive video 3:33-3:35)
+        const lw = worldT(
+          w,
+          i,
+          0,
+          sg * Math.max(foot + 0.6, this.deckEdges(w)?.[side] ?? 0),
+        );
         this.nearLines(
           x[i] + tz[i] * lw,
           z[i] - tx[i] * lw,
@@ -1265,8 +1272,9 @@ export class Network {
         if (w.st[atEnd ? w.al.n - 1 : 0] !== ST_DECK) continue;
         const nd = this.nodes.get(w.nodes[atEnd ? 1 : 0]);
         if (!nd) continue;
-        // (the parkway's carriageways: a way of its own in OSM on each side of every joint)
-        if (!w.corr) continue;
+        // (the parkway's carriageways: a way of its own in OSM on each side of every joint; a structure wider than the
+        // street, map `deckStyles` edges: its approach ways listed with it)
+        if (!w.corr && !this.deckEdges(w)) continue;
         const on = nd.ends.filter(
           (o) =>
             o.way !== w &&
@@ -1730,6 +1738,21 @@ export class Network {
     }
     t.seal();
     this.lineTable = t;
+  }
+
+  private readonly nearDeck = new Map<number, Projection>();
+  /** (x, z) lies on a deck's structure: its run, out to its edges (map `deckStyles` edges, else its feet). */
+  overDeck(x: number, z: number): boolean {
+    this.nearLines(x, z, 20, this.nearDeck);
+    for (const [wi, p] of this.nearDeck) {
+      const w = this.ways[wi];
+      const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
+      if (w.st[k] !== ST_DECK) continue;
+      const e = this.deckEdges(w);
+      const edge = p.t >= 0 ? (e?.[0] ?? w.sec.footL) : (e?.[1] ?? w.sec.footR);
+      if (Math.abs(p.t) <= edge) return true;
+    }
+    return false;
   }
 
   /** Nearest centreline point of every way near (x, z) within `reach` (m): way index -> projection. */
