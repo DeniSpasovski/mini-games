@@ -97,7 +97,8 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 
 - **Menus** (`game/menu.ts`): welcome -> **select stage** (route outline of the stage and 150 m either side, orbiting 3D view of
   the stage, length, splits, best time; every stage shows a pre-baked stage card, `tools/stage-card.ts`, cropped to the stage +
-  500 m and re-baked with `?bakecard=<stage id>&season=all` / `?bakecards=1&season=all` only when asked, one picture per
+  500 m (north-up; `previewCut: 'route'` turns it along the route, 4096 px long, faded out past the map's bounds) and
+  re-baked with `?bakecard=<stage id>&season=all` / `?bakecards=1&season=all` only when asked, one picture per
   season, each with a small copy in the JSON that shows until the full picture has loaded; `stageCardHash` covers only
   what the card draws, so text edits need no re-bake) -> **select car** ->
   **Start stage** with the recommended set-up, or **Setup car** (small button left of the livery picker). The car stands in a 3D showroom (`game/showroom.ts`): car

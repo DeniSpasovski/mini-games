@@ -54,6 +54,11 @@ export interface MapDef {
    * for a flat city map so its terrain still reads from the air. Default 1. Changing it needs no re-bake.
    */
   previewRelief?: number;
+  /**
+   * Stage card cut: 'route' = the smallest rectangle round the stage (turned to follow it, a longer and sharper
+   * picture) instead of the north-up box. Needs a re-bake.
+   */
+  previewCut?: 'route';
   terrain: TerrainDef;
   /** Far land around a real map (terrain + land cover, no roads / buildings), drawn as a backdrop: world/horizon.ts. */
   horizon?: HorizonDef;
@@ -264,6 +269,7 @@ export type MapInfo = Pick<
   | 'seed'
   | 'bounds'
   | 'previewRelief'
+  | 'previewCut'
   | 'environment'
   | 'credits'
   | 'sources'
