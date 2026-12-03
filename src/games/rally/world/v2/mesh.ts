@@ -1045,7 +1045,7 @@ export function* netMeshJob(
     decks(net, field, w, parts);
     medianDecks(net, w, parts);
     pairSlabs(net, w, parts);
-    tunnel(net, field, w, parts);
+    tunnel(net, field, w, parts, tiles);
     barriers(net, field, w, parts);
     wallAprons(net, field, w, parts);
     if (w.stage) {
@@ -4953,6 +4953,9 @@ function pairSlabs(net: Network, w: Way, parts: Parts): void {
   }
 }
 
+/** Earth over a street bore's slab under the parkway stands this far over the slab top (m). */
+const SLAB_EARTH = 0.04;
+
 /** Share of the sky light under a tunnel roof (dark inside, the lamps and the portals' daylight only: drive videos). */
 export const TUNNEL_SHADE = 0.8;
 /** Length of one roof zone along a bore (m). */
@@ -5059,7 +5062,13 @@ function mergeHalls(zones: DryZone[]): DryZone[] {
   return out;
 }
 
-function tunnel(net: Network, field: NetField, w: Way, parts: Parts): void {
+function tunnel(
+  net: Network,
+  field: NetField,
+  w: Way,
+  parts: Parts,
+  tiles: Tiles,
+): void {
   if (!w.slab) return;
   const off = w.tpl.daylight.wallOffset;
   const edgeL = w.sec.footL + off;
@@ -5174,6 +5183,31 @@ function tunnel(net: Network, field: NetField, w: Way, parts: Parts): void {
     p.conc.grid(top, SLAB_TOP);
     p.conc.wall(sideL, CONC);
     p.conc.wall(sideR, CONC);
+    // a street's bore under the parkway (no street grid on it): earth over the slab where no road runs on it - the
+    // median and the banks over the bore are grass, as round it
+    if (!w.stage && !w.corr)
+      for (let r = 0; r + 1 < top.length; r++)
+        for (let c = 0; c < nCol; c++) {
+          const q = [
+            top[r][c],
+            top[r][c + 1],
+            top[r + 1][c],
+            top[r + 1][c + 1],
+          ];
+          const mx = (q[0][0] + q[3][0]) / 2;
+          const mz = (q[0][2] + q[3][2]) / 2;
+          const my = (q[0][1] + q[3][1]) / 2;
+          if (
+            field.pavedByOther(mx, mz, my, w, 0.6, 1.5) ||
+            field.plazaPaving(mx, mz) !== undefined
+          )
+            continue;
+          const acc = tiles.at('lawn', mx, mz);
+          const [a, b, cc, d] = q.map(([x, y, z]) =>
+            acc.v(x, y + SLAB_EARTH, z, x / 4, z / 4),
+          );
+          acc.quad(a, b, cc, d);
+        }
     // headwalls: from the roof up to the slab top, across the cut; a parapet on top only where no road runs over
     // the portal's end (a headwall never cuts into the street above)
     // (a tunnel with its own record: one straight headwall across all its bores, on the stage road's portal line at
