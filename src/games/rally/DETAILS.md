@@ -725,6 +725,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Stage ends**: a way running straight on from the stage road's last node, or arriving in line at its first one
   (`runsOnAtStageEnd`: the Jackie 2 start ramp), carries the road on; it is never a merge (`stageNodes`), so the run-out
   leads into the interchange and the start ramp ends at the stage road's first sample, at its height.
+- **Shared decks**: an edge's `deckWith` names the edge whose roadway is on the same bridge roadbed (the Jackie 2 start
+  ramp beside Highland Blvd). The two run edge to edge (`separate`: the roads the partner runs on as do not push it off)
+  and their decks are one structure (`pairDecks`).
 - **Spans**: a deck's abutment stops at the soffit over a road passing under the deck end; a junction polygon over a road a
   storey below is a deck (soffit + fascia).
 - **Physics**: inside a section the section is the surface (kerbs, decks, tunnel floors exact); a blind probe on the stage
