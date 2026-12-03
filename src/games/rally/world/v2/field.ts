@@ -1473,6 +1473,9 @@ export class NetField {
     const net = this.net;
     let foot = Infinity;
     let cap = Infinity;
+    // (the caps a strip between two roads' edges keeps: a deck's soffit, a wall's foot - not the bank rising behind a
+    // farther road's cut wall, which would sink the strip below both edges)
+    let capNear = Infinity;
     let floor = -Infinity;
     // (each road's own cut / fill slope from its foot: dropped inside a narrow strip, whose plane runs edge to edge)
     let dayCap = Infinity;
@@ -1566,8 +1569,26 @@ export class NetField {
         // the land under a deck stays under its soffit (at an abutment the approach fill ends at the deck end)
         const footD = p.t >= 0 ? w.sec.footL : w.sec.footR;
         const soffit = this.net.surfaceAt(w, p.i, p.f, 0) - DECK_DEPTH - 0.15;
+        // (the other carriageway's deck running on past the stage road's, which is back on the ground beside it: the
+        // strip between them lies level from edge to edge, not down under the deck - 4 858 / 4 926 m)
+        if (
+          Math.abs(p.t) > footD &&
+          Math.abs(p.t) - footD < STRIP_MAX &&
+          this.besideGroundStage(w, k, p.t)
+        ) {
+          const sg = p.t >= 0 ? -1 : 1;
+          edges.push({
+            w,
+            d: Math.abs(p.t) - footD,
+            E: net.surfaceAt(w, p.i, p.f, -sg * footD),
+            vx: w.al.tz[k] * sg,
+            vz: -w.al.tx[k] * sg,
+          });
+          continue;
+        }
         if (Math.abs(p.t) <= footD + DECK_HOLD) {
           cap = Math.min(cap, soffit);
+          capNear = Math.min(capNear, soffit);
           deckUnder = Math.min(deckUnder, soffit);
         } else if (w.stage || w.corr) {
           // (beside a carriageway's deck: maybe in a decked median, `Network.medianDecks`)
@@ -1698,6 +1719,7 @@ export class NetField {
         const setback = st === ST_TUNNEL ? SLAB_REACH : WALL_SETBACK;
         if (d < wo + setback) {
           cap = Math.min(cap, E);
+          capNear = Math.min(capNear, E);
           // up to the setback the land is this road's, whatever runs above (a street whose footprint reaches over the
           // wall line would pull terrain vertices up in front of the face: spikes at the wall foot)
           hard = Math.min(hard, E);
@@ -1880,7 +1902,7 @@ export class NetField {
         )
           b = e;
       if (b && a.d + b.d < STRIP_MAX) {
-        return Math.min(stripHeight(a.E, b.E, a.d, b.d), hard, cap);
+        return Math.min(stripHeight(a.E, b.E, a.d, b.d), hard, capNear);
       }
     }
     if (verge.length) {
@@ -1933,6 +1955,23 @@ export class NetField {
     if (floor > h) h = floor;
     if (cap < h) h = cap;
     return Math.min(h, hard);
+  }
+
+  /**
+   * Sample k of the stage road's other carriageway `w` lies on a deck while the stage road beside it, on the side of
+   * lateral `t`, runs on the ground.
+   */
+  private besideGroundStage(w: Way, k: number, t: number): boolean {
+    const st = w.corr?.[k];
+    if (st === undefined || Number.isNaN(st)) return false;
+    const stage = this.net.stage;
+    const step = stage.al.length / Math.max(1, stage.al.n - 1);
+    const j = Math.min(stage.al.n - 1, Math.max(0, Math.round(st / step)));
+    if (stage.st[j] !== ST_GROUND) return false;
+    const d =
+      (stage.al.x[j] - w.al.x[k]) * w.al.tz[k] -
+      (stage.al.z[j] - w.al.z[k]) * w.al.tx[k];
+    return d > 0 === t > 0;
   }
 
   /** Top of a tunnel's roof slab at (x, z) (the street level over the trench), undefined off every slab. */
