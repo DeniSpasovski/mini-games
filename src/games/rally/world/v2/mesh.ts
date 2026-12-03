@@ -1215,7 +1215,13 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
     const h = net.surfaceAt(w, fr.i, fr.f, (t0 + t1) / 2);
     return (
       !field.pavedByOther(x, z, h, w, 0.2, 1.5) &&
-      field.plazaDrawn(x, z, 0) === undefined
+      field.plazaDrawn(x, z, 0) === undefined &&
+      // (nor on the survey's roadbed: the street space paves it as the street it is - but not by a parkway, where the
+      // street space is clipped back, `streetSpacePoints`)
+      !(
+        field.roadbed(x, z) &&
+        field.parkwayCorridor(x, z) <= -CORRIDOR_RISE_REACH
+      )
     );
   };
   for (const side of [0, 1] as const) {
@@ -3964,15 +3970,6 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
     for (const kind of [WALL_CUT, WALL_FILL]) {
       // (a fill wall is a parapet on the ground: the deck parapet's face line, one coping where the two meet)
       const tWall = kind === WALL_FILL ? sg * (foot + PARAPET_OUT) : tCut;
-      const streetBehind = (i0: number, i1: number) => {
-        let n = 0;
-        for (let i = i0; i <= i1; i++) {
-          const fr = frameAt(w, w.al.s[i]);
-          if (field.underDrawn(...lat(fr, tCut + sg * WALL_BACK)) !== undefined)
-            n++;
-        }
-        return n * 2 > i1 - i0 + 1;
-      };
       for (const [i0, i1] of styledRuns(net, w, side, kind)) {
         if (i1 - i0 < 1) continue;
         // (a lane wall in the hall is not built: the carriageway's barrier runs on there, `hallColumns`)
@@ -4013,10 +4010,6 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           const u = Math.max(0, 1 - d / JOINT_EASE);
           return u * u * (3 - 2 * u);
         };
-        // (a cut wall with the city street space behind most of it: that paving is the land, the wall a thin body - no
-        // 3 m coping standing over the street as a grey slab, Kew Gardens 6 950 m)
-        const thin =
-          kind === WALL_CUT && (w.wallLane[side][i0] || streetBehind(i0, i1));
         for (const s of rowsBetween(w, s0, s1)) {
           const fr = frameAt(w, s);
           // (a joint end reaches a little past the node: the two ways' walls overlap there, no wedge where they kink)
@@ -4073,7 +4066,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                   jTop;
             face.push({ x, z, bot: E - 0.3, top });
             // the back of the coping drops to the land it holds (a lane wall is a thin body in the gap)
-            const back = thin || w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
+            const back = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
             const [rx, rz] = lat(fr, tWall + v + sg * back);
             rear.push({
               x: rx,
@@ -4160,9 +4153,9 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         // coping / cap: a slab on top reaching back over the land behind
         const back =
           kind === WALL_CUT
-            ? sg * (thin ? LANE_WALL_W : WALL_BACK)
+            ? sg * (w.wallLane[side][i0] ? LANE_WALL_W : WALL_BACK)
             : -sg * FILL_W;
-        if (kind === WALL_CUT && !thin) {
+        if (kind === WALL_CUT && !w.wallLane[side][i0]) {
           // the coping in the wall's stone; behind it, over a wall carrying a street's edge or with one right behind, the sidewalk
           // (drive videos s06 0:55-0:59: a thin coping, the railing, then the pavement - no band of stone)
           const tc = tWall + sg * WALL_COPING;

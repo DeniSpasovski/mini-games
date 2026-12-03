@@ -1098,6 +1098,75 @@ export class NetField {
     return this.plazaAt(x, z, false);
   }
 
+  private roadbedGrid?: {
+    x0: number;
+    z0: number;
+    nx: number;
+    nz: number;
+    cells: Uint8Array;
+  };
+
+  /**
+   * (x, z) lies on the survey's roadbed (`NetworkDef.streetSpace` road, on 1 m cells): in a road piece, in no sidewalk
+   * piece and on no raised median. A street's template sidewalk standing there is in the street (Kew Gardens, Union
+   * Tpke's service lanes: their OSM sidewalk ran as a kerb line through the asphalt).
+   */
+  roadbed(x: number, z: number): boolean {
+    const net = this.net;
+    if (!this.roadbedGrid) {
+      const road = net.under.filter((u) => u.kind === 'road');
+      if (!road.length) {
+        this.roadbedGrid = {
+          x0: 0,
+          z0: 0,
+          nx: 0,
+          nz: 0,
+          cells: new Uint8Array(0),
+        };
+        return false;
+      }
+      const x0 = Math.floor(Math.min(...road.map((u) => u.minX)));
+      const z0 = Math.floor(Math.min(...road.map((u) => u.minZ)));
+      const nx = Math.ceil(Math.max(...road.map((u) => u.maxX))) - x0 + 1;
+      const nz = Math.ceil(Math.max(...road.map((u) => u.maxZ))) - z0 + 1;
+      const cells = new Uint8Array(nx * nz);
+      const paint = (u: Under, v: number) => {
+        const i0 = Math.max(0, Math.floor(u.minX) - x0);
+        const i1 = Math.min(nx - 1, Math.ceil(u.maxX) - x0);
+        const j0 = Math.max(0, Math.floor(u.minZ) - z0);
+        const j1 = Math.min(nz - 1, Math.ceil(u.maxZ) - z0);
+        for (let j = j0; j <= j1; j++)
+          for (let i = i0; i <= i1; i++)
+            if (NetField.inUnder(u, x0 + i + 0.5, z0 + j + 0.5))
+              cells[j * nx + i] = v;
+      };
+      for (const u of road) paint(u, 1);
+      for (const u of net.under) if (u.kind === 'walk') paint(u, 0);
+      for (const m of net.underMedians) {
+        const xs = m.filter((_, k) => k % 2 === 0);
+        const zs = m.filter((_, k) => k % 2 === 1);
+        paint(
+          {
+            kind: 'walk',
+            area: m,
+            holes: [],
+            minX: Math.min(...xs),
+            maxX: Math.max(...xs),
+            minZ: Math.min(...zs),
+            maxZ: Math.max(...zs),
+          },
+          0,
+        );
+      }
+      this.roadbedGrid = { x0, z0, nx, nz, cells };
+    }
+    const g = this.roadbedGrid;
+    const i = Math.floor(x - g.x0);
+    const j = Math.floor(z - g.z0);
+    if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) return false;
+    return g.cells[j * g.nx + i] === 1;
+  }
+
   /**
    * The plaza's drawn surface at (x, z): its paving, and also `under` m below the road / junction paving it leaves to
    * them (so it runs on under their edge, no saw-tooth gap along the 1 m grid).
