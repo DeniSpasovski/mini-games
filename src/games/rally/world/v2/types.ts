@@ -222,11 +222,12 @@ export interface NetworkDef {
   banks?: { edge: string; from: number; to: number }[];
   /**
    * One street deck's look by its OSM way id, over the template's `deck` (drive videos): 'steel' = a painted plate-girder
-   * bridge, steel girders under a slab, stone abutments ('concrete': `abutment`).
+   * bridge, steel girders under a slab, stone abutments ('concrete': `abutment`); 'concrete' = a plain concrete bridge
+   * even over the stone-decked parkway (no stone face, the chain-link on its low parapets stays).
    */
   deckStyles?: {
     way: string;
-    facing?: 'steel';
+    facing?: 'steel' | 'concrete';
     abutment?: 'stone' | 'concrete';
     /**
      * The structure's edges, left / right of the way's line (m, USGS lidar): wider than the street there, a sidewalk on

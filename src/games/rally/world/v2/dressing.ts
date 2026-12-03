@@ -38,6 +38,8 @@ import {
 
 const yawAlong = (dx: number, dz: number): number => -Math.atan2(dz, dx);
 const yawToward = (dx: number, dz: number): number => Math.atan2(dx, dz);
+/** The furthest the survey's kerb steps out past the template's pavement edge (m): further is a junction, not a kerb. */
+const KERB_OUT_MAX = 6;
 /** Nothing parked / planted this close to a junction polygon (m). */
 const JUNCTION_GAP = 8;
 const CAR_SLOT = 6.4;
@@ -87,6 +89,21 @@ export function netInstances(
   // (at any level: a tree on a street's sidewalk must not stand over the parkway in the cut below it either)
   const onOther = (x: number, z: number, y: number, self: Way, pad: number) =>
     !!field.pavedByOther(x, z, y, self, pad, 100);
+  // where the survey's roadbed runs on past the template's pavement edge (its sidewalk there not drawn, the street
+  // paved out to the surveyed kerb), the kerb-side things step out with the kerb: m beyond the template's edge
+  const kerbOut = (w: Way, fr: Fr, side: 0 | 1): number => {
+    const sg = side === 0 ? 1 : -1;
+    const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+    let d = 0;
+    while (d < KERB_OUT_MAX) {
+      const t = sg * (pave + d + 0.3);
+      const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, t);
+      const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, t);
+      if (!field.roadbed(x, z)) break;
+      d += 0.25;
+    }
+    return d < KERB_OUT_MAX ? d : 0;
+  };
   for (const w of net.ways) {
     if (w.internal) continue;
     const rng = new Rng(hashString(w.id) ^ seed);
@@ -117,7 +134,7 @@ export function netInstances(
           let [mid, ew] = elementMid(w, side, 'sidewalk');
           if (Number.isNaN(mid)) [mid, ew] = elementMid(w, side, 'verge');
           if (Number.isNaN(mid)) continue;
-          t = sg * (mid - ew / 2 + 0.45);
+          t = sg * (mid - ew / 2 + 0.45 + kerbOut(w, fr, side));
         }
         const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, t);
         const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, t);
@@ -159,7 +176,7 @@ export function netInstances(
           if (rng.chance(0.25)) continue;
           const fr = frameAt(w, s);
           if (!ground(fr.i)) continue;
-          const t = sg * mid;
+          const t = sg * (mid + kerbOut(w, fr, side));
           const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, t);
           const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, t);
           if (blocked(x, z, 1.2)) continue;
@@ -198,10 +215,11 @@ export function netInstances(
           if (!rng.chance(tpl.parked)) continue;
           const fr = frameAt(w, s);
           if (!ground(fr.i)) continue;
-          const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, t);
-          const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, t);
+          const tc = t + sg * kerbOut(w, fr, side);
+          const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, tc);
+          const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, tc);
           if (blocked(x, z, 1.4)) continue;
-          const y = net.surfaceAt(w, fr.i, fr.f, t);
+          const y = net.surfaceAt(w, fr.i, fr.f, tc);
           if (onOther(x, z, y, w, 1.2)) continue;
           const yaw = yawAlong(fr.tx * dir, fr.tz * dir);
           if (rng.chance(0.06)) put('taxi', 0, x, y, z, yaw);

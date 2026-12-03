@@ -3650,6 +3650,7 @@ export class TerrainGenerator {
         minPathHw,
       );
       this.paintTalus(x, z, slope, gravel, out, minPathHw <= TALUS_FINE);
+      this.paintGore(x, z, out);
       this.paintLawns(x, z, out);
       if (near) this.paintScree(x, z, roadDist - roadHw, out);
       if (near) this.paintFill(x, z, roadDist - roadHw, out);
@@ -3940,6 +3941,34 @@ export class TerrainGenerator {
         ? // (thin dry grass and moss over earth: not a lawn)
           [0.42 + 0.2 * n, 0.52 - 0.2 * n, 0.03, 0.03]
         : [0.1 + 0.08 * n, 0.84 - 0.08 * n, 0.04, 0.02];
+    for (let i = 0; i < 4; i++) out[i] += (cover[i] - out[i]) * w;
+  }
+
+  /**
+   * A road-network map's gore islands (NetField.goreIsland, between a ramp and its road): worn land, not a lawn (the
+   * parkway's aerials) - a band of bare earth and grit 1 to 3 m wide along the pavement edges, inside it thin dry grass
+   * with bare sandy patches.
+   */
+  private paintGore(x: number, z: number, out: Float32Array | number[]): void {
+    if (!this.netField) return;
+    const e = this.netField.goreIsland(x, z);
+    if (e < 0) return;
+    const wob = this.detailNoise.fbm(x / 9 + 7, z / 9 - 3, 2);
+    const grain = this.detailNoise.noise2(x / 1.3 + 31, z / 1.3 - 17);
+    const band = 1 - smoothstep(0.8 + 1.6 * wob, 1.8 + 1.6 * wob, e);
+    const bare = smoothstep(
+      0.42,
+      0.62,
+      this.detailNoise.fbm(x / 6 - 13, z / 6 + 29, 3),
+    );
+    const g = (0.5 + 0.12 * grain) * (1 - bare) + 0.12 * bare;
+    const cover = [
+      g * (1 - band) + 0.06 * band,
+      (1 - g - 0.04) * (1 - band) + 0.74 * band,
+      0.03,
+      0.01 * (1 - band) + 0.17 * band,
+    ];
+    const w = 0.9;
     for (let i = 0; i < 4; i++) out[i] += (cover[i] - out[i]) * w;
   }
 

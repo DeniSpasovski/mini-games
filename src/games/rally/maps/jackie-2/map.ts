@@ -5,6 +5,7 @@ import type {
   LakeDef,
   LandcoverDef,
   MapDef,
+  PadDef,
   ScatterRule,
 } from '../shared/types';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
@@ -61,6 +62,7 @@ import streetSpace from './street-space.json';
 // Protected bike lanes and painted medians (scripts/realmap/nyc_lanes.py: NYC DOT Bike Routes, NYC planimetrics)
 import markings from './markings.json';
 import patches from './network-patches.json';
+import kewShapes from './landmarks/kew-shapes.json';
 import { jackie2Info as info } from './info';
 import { read as readBin } from '../../../../shared/data-bin';
 import { groundGrids } from '../shared/ground-bin';
@@ -81,6 +83,39 @@ const heightmap = await groundGrids(
 
 /** The stage starts ~33 m above sea level: y = 0 there. */
 const START_HEIGHT = 32.9;
+/**
+ * Buildings (kew-shapes.json BIN) standing in a hollow under a bank: the lidar runs the bank on through the footprint
+ * (no ground measured under a roof), up to the eaves on the uphill side. Their ground is levelled at the building's own
+ * lowest point (the survey's), out to PAD_GROW m round the walls, and blends back up to the bank.
+ * 4555478: the house below the parkway at 1 375 m.
+ */
+const BANK_HOUSES = [4555478];
+const PAD_GROW = 2.5;
+function bankPad(bin: number): PadDef {
+  const sh = (
+    kewShapes as { bin: number; ground: number; rect: number[] }[]
+  ).find((k) => k.bin === bin)!;
+  const [x, z, w, d, a] = sh.rect;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  const hw = w / 2 + PAD_GROW;
+  const hd = d / 2 + PAD_GROW;
+  return {
+    name: `bank house ${bin}`,
+    polygon: [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].flatMap(([u, v]) => [
+      x + u * hw * c - v * hd * sn,
+      z + u * hw * sn + v * hd * c,
+    ]),
+    // (PadDef `lift` 0.1 on top)
+    level: sh.ground - START_HEIGHT - 0.1,
+    blend: 9,
+  };
+}
 /** Covers where mown grass grows (detail layer). */
 const LAWN = ['grass', 'shrub', 'bare', 'cemetery'];
 
@@ -229,8 +264,9 @@ export const jackie2Map: MapDef = {
       // the overpasses' structures wider than their streets (USGS lidar, the deck seen over the stage road): sidewalks
       // out to the parapets; Cypress Hills St's two carriageways on one deck, the median between them closed
       { way: '126109614', edges: [6.5, 8.4] },
-      { way: '631895243', edges: [4, 9.8] },
-      { way: '631895241', edges: [4, 7.7] },
+      // (Cypress Hills St: one plain concrete arch, chain-link on low parapets - drive video 1:39)
+      { way: '631895243', edges: [4, 9.8], facing: 'concrete' },
+      { way: '631895241', edges: [4, 7.7], facing: 'concrete' },
       { way: '5706853', edges: [13, 13] },
     ],
     // Queens Blvd x Union Tpke over the Queens Blvd tunnel (the end zone): one paved plaza from the survey, the OSM
@@ -322,6 +358,7 @@ export const jackie2Map: MapDef = {
     edgeRise: 0,
     rockSlope: [0.85, 1.25],
     flatAreas: [],
+    pads: BANK_HOUSES.map(bankPad),
     lotYards: true,
   },
   landcover: {
@@ -729,17 +766,29 @@ export const jackie2Map: MapDef = {
   // Overhead signs: road names only, no shields; steel truss beams on lattice legs (drive videos 5:10, 5:41-5:46).
   overheadSigns: {
     lattice: true,
+    slimLegs: true,
     signs: [
       // exit 2 (drive video 1:04), the exit 4 advance gantry with its winding-road warning (1:49), exit 4 a quarter mile
       // on (2:24) and at the exit (2:43)
+      // over both carriageways (drive video 1:04): exit 3 advance on the left, exit 2 leaving ahead on the right; over the
+      // other carriageway the parkway's end and exit 1 (opposite-lane video 7:09)
       {
         along: 1040,
+        span: 'both',
+        other: [
+          {
+            lines: ['Pennsylvania Ave', 'E New York Ave'],
+            small: '1/2 MILE',
+            foot: 'PARKWAY ENDS',
+          },
+          { tab: 'EXIT 1', lines: ['Bushwick Ave'], arrow: 'upRight' },
+        ],
         boards: [
+          { tab: 'EXIT 3', lines: ['Cypress Hills St'], small: '1¼ MILE' },
           {
             tab: 'EXIT 2',
-            lines: ['Vermont Pl'],
-            small: 'NEXT RIGHT',
-            arrow: 'right',
+            lines: ['Cypress Ave', 'Vermont Pl'],
+            arrow: 'upRight',
           },
         ],
       },
@@ -775,6 +824,11 @@ export const jackie2Map: MapDef = {
       // The guide gantry in Kew Gardens (drive video 5:10): over the lane-start junction at Queens Blvd, where v1 has it.
       {
         along: 7094,
+        span: 'both',
+        // the other carriageway's exit 6 advance board (opposite-lane video 1:15)
+        other: [
+          { tab: 'EXIT 6', lines: ['Metropolitan Ave'], small: '1/4 MILE' },
+        ],
         boards: [
           {
             tab: 'EXITS 8 E-W',

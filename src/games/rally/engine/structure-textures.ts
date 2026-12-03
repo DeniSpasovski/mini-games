@@ -122,27 +122,63 @@ export interface SignBoard {
   /** Last line smaller ("1/4 MILE", "NEXT RIGHT"); omitted = none. */
   small?: string;
   /** Arrow under the text: 'down' (this lane), 'right' / 'left' (exit), omitted = none. */
-  arrow?: 'down' | 'right' | 'left';
+  arrow?: 'down' | 'right' | 'left' | 'upRight';
   /** A yellow warning board instead: the winding-road arrow and its advisory speed plate (mph); `lines` unused. */
   winding?: number;
+  /** A yellow plate along the foot ("PARKWAY ENDS"); omitted = none. */
+  foot?: string;
+}
+
+/** Height of a board texture's top row left clear for the tab (px of 640). */
+const TAB_ROW = 110;
+
+/**
+ * The opaque outline of a board's texture (signBoardTexture): the share of its height cleared at the top (the tab row,
+ * 0 = none) and the tab plate's span in u (0..1 from the texture's left), so the board's backing follows its face.
+ */
+export function signBoardShape(b: SignBoard): {
+  top: number;
+  tab?: [number, number];
+} {
+  if (b.winding !== undefined) return { top: TAB_ROW / 640 };
+  if (!b.tab) return { top: 0 };
+  const tw = Math.min(1024 - 40, 120 + b.tab.length * 44);
+  const tx = 1024 - 40 - tw;
+  return { top: TAB_ROW / 640, tab: [tx / 1024, (tx + tw) / 1024] };
 }
 
 /** Overhead guide sign (1024 x 512 + tab): green board, white text and border, an arrow. */
 export function signBoardTexture(b: SignBoard): Texture {
-  const key = `sign:${b.tab ?? ''}|${b.lines.join('|')}|${b.small ?? ''}|${b.arrow ?? ''}|${b.winding ?? ''}`;
+  const key = `sign:${b.tab ?? ''}|${b.lines.join('|')}|${b.small ?? ''}|${b.arrow ?? ''}|${b.winding ?? ''}|${b.foot ?? ''}`;
   return make(key, 1024, 640, (ctx, w, h) => {
     if (b.winding !== undefined) {
       windingBoard(ctx, w, h, b.winding);
       return;
     }
-    const tabH = b.tab ? 110 : 0;
+    const tabH = b.tab ? TAB_ROW : 0;
+    // a yellow plate along the foot ("PARKWAY ENDS"): the green board stops above it
+    const footH = b.foot ? 100 : 0;
     ctx.clearRect(0, 0, w, h);
     // Board.
     ctx.fillStyle = '#0f6b3a';
-    ctx.fillRect(0, tabH, w, h - tabH);
+    ctx.fillRect(0, tabH, w, h - tabH - footH);
     ctx.strokeStyle = '#f4f4f1';
     ctx.lineWidth = 10;
-    ctx.strokeRect(12, tabH + 12, w - 24, h - tabH - 24);
+    ctx.strokeRect(12, tabH + 12, w - 24, h - tabH - footH - 24);
+    if (b.foot) {
+      ctx.fillStyle = '#f4c20d';
+      ctx.fillRect(0, h - footH, w, footH);
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(10, h - footH + 8, w - 20, footH - 18);
+      ctx.fillStyle = '#111';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `bold ${fit(ctx, b.foot, 60, w - 80)}px ${FONT}`;
+      ctx.fillText(b.foot, w / 2, h - footH / 2);
+      ctx.strokeStyle = '#f4f4f1';
+      ctx.lineWidth = 10;
+    }
     ctx.fillStyle = '#f7f7f4';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -158,7 +194,8 @@ export function signBoardTexture(b: SignBoard): Texture {
       ctx.fillText(b.tab, tx + tw / 2, tabH / 2 + 6);
     }
     const lines = b.lines.length;
-    const area = h - tabH - 60 - (b.small ? 70 : 0) - (b.arrow ? 110 : 0);
+    const area =
+      h - tabH - footH - 60 - (b.small ? 70 : 0) - (b.arrow ? 110 : 0);
     const lh = Math.min(150, area / Math.max(1, lines));
     let y = tabH + 40 + lh / 2;
     for (const line of b.lines) {
@@ -172,9 +209,10 @@ export function signBoardTexture(b: SignBoard): Texture {
     }
     if (b.arrow) {
       ctx.save();
-      ctx.translate(w / 2, h - 70);
+      ctx.translate(w / 2, h - footH - 70);
       if (b.arrow === 'right') ctx.rotate(-Math.PI / 2);
       if (b.arrow === 'left') ctx.rotate(Math.PI / 2);
+      if (b.arrow === 'upRight') ctx.rotate((-3 * Math.PI) / 4);
       ctx.beginPath();
       ctx.moveTo(0, 40);
       ctx.lineTo(-38, -4);
@@ -200,7 +238,7 @@ function windingBoard(
   h: number,
   mph: number,
 ): void {
-  const top = 110;
+  const top = TAB_ROW;
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = '#f4c20d';
   ctx.fillRect(0, top, w, h - top);
