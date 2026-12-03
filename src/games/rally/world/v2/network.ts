@@ -2450,6 +2450,12 @@ export class Network {
           w.k = share;
         }
       }
+      // (one deck: the wedge between them paved, no barrier or edge line on the facing sides - `sharesDeck`)
+      if (
+        this.bridgeEnd(kids[0].way, kids[0].atEnd) &&
+        this.bridgeEnd(kids[1].way, kids[1].atEnd)
+      )
+        kids[0].way.deckWith ??= kids[1].way.id;
       // a parent narrower than the branches side by side: widened into the node
       const need = [target[0] + out0, target[1] + out1];
       // (the frame's left is the parent's left when it ends here; need[0] is on branch 0's side)
