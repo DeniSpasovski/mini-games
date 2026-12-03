@@ -727,7 +727,12 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   leads into the interchange and the start ramp ends at the stage road's first sample, at its height.
 - **Shared decks**: an edge's `deckWith` names the edge whose roadway is on the same bridge roadbed (the Jackie 2 start
   ramp beside Highland Blvd). The two run edge to edge (`separate`: the roads the partner runs on as do not push it off)
-  and their decks are one structure (`pairDecks`).
+  and their decks are one structure (`pairDecks`, its slab only under them). Their facing sides keep no kerb, median or
+  edge line (`buildSections`), the wedge between them is paved and driven like a merge's gore (`gores`), and no barrier
+  stands between them or between the stage road and the partner (`sharedRoadbed`).
+- **Painted gores** (`NetworkDef.paintedGores`): a white outline and chevrons on the pavement, each chevron's point on
+  the gore's middle line toward its first vertex (the Jackie 2 start ramp's gore beside Highland Blvd, from the NYS 2024
+  orthophoto).
 - **Spans**: a deck's abutment stops at the soffit over a road passing under the deck end; a junction polygon over a road a
   storey below is a deck (soffit + fascia).
 - **Physics**: inside a section the section is the surface (kerbs, decks, tunnel floors exact); a blind probe on the stage

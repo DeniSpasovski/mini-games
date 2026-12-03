@@ -788,6 +788,8 @@ export class Network {
   readonly busLanes: number[][];
   /** Painted median outlines (`NetworkDef.paintedMedians`). */
   readonly paintedMedians: number[][];
+  /** Painted gores (`NetworkDef.paintedGores`). */
+  readonly paintedGores: number[][];
   /** The roads in the trench under a plaza (`trimToPlazas`): their open cut is never paved over. */
   readonly trench = new Set<Way>();
   readonly crossings: Crossing[] = [];
@@ -890,6 +892,7 @@ export class Network {
     this.bikeLanes = def.bikeLanes ?? [];
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
+    this.paintedGores = def.paintedGores ?? [];
     this.wallStyles = def.wallStyles ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
@@ -1982,6 +1985,7 @@ export class Network {
       const hits = [0, 0];
       const rooms: number[][] = [[], []];
       let probes = 0;
+      let deckSide: 0 | 1 | undefined;
       for (let i = 1; i + 1 < w.al.n; i += 4) {
         probes++;
         const x = w.al.x[i];
@@ -2012,6 +2016,11 @@ export class Network {
           const room = Math.abs(lat) - halfLanes - halfOf(q);
           if (room > MEDIAN_REACH) continue;
           const side = lat >= 0 ? 0 : 1;
+          // (the roadway it shares a deck with: one pavement, no median, kerb or edge line between them)
+          if (sharesDeck(w, q)) {
+            deckSide = side;
+            continue;
+          }
           best[side] = Math.min(best[side], Math.max(0, room));
         }
         for (const side of [0, 1] as const)
@@ -2036,6 +2045,15 @@ export class Network {
         room,
         deck: !!w.tags.bridge,
       });
+      if (deckSide === 0) {
+        w.sec.left = [];
+        w.sec.footL = w.sec.paveL;
+        w.sec.paint = w.sec.paint.filter((m) => !(m.edge && m.t > 0));
+      } else if (deckSide === 1) {
+        w.sec.right = [];
+        w.sec.footR = w.sec.paveR;
+        w.sec.paint = w.sec.paint.filter((m) => !(m.edge && m.t < 0));
+      }
     }
   }
 
@@ -2373,7 +2391,11 @@ export class Network {
     const near = new Map<number, Projection>();
     for (const w of this.ways) {
       // (the stage road keeps its own edge rules: verges, kerbs, barriers by station)
-      if (w.stage || (!w.merge0 && !w.merge1)) continue;
+      // a roadway sharing a deck (`sharesDeck`): the wedge between it and its partner paved over its whole length
+      const deck = w.deckWith
+        ? this.ways.find((q) => q.id === w.deckWith)
+        : undefined;
+      if (w.stage || (!w.merge0 && !w.merge1 && !deck)) continue;
       const n = w.al.n;
       const L = w.al.length;
       let g: Way['gore'];
@@ -2381,11 +2403,17 @@ export class Network {
         const s = w.al.s[i];
         const d0 = w.merge0 ? s : Infinity;
         const d1 = w.merge1 ? L - s : Infinity;
-        if (Math.min(d0, d1) > GORE_REACH) continue;
-        const host = (d0 <= d1 ? w.into[0] : w.into[1])!;
+        const merge = Math.min(d0, d1) <= GORE_REACH;
+        if (!merge && !deck) continue;
+        const host = merge ? (d0 <= d1 ? w.into[0] : w.into[1])! : deck!;
         this.nearLines(w.al.x[i], w.al.z[i], 40, near, (q) => q !== host);
         const p = near.get(host.index);
-        if (!p || p.s < host.cut0 || p.s > host.al.length - host.cut1) continue;
+        // (a deck partner's wedge runs on past its trimmed end: over the plaza it starts from, no sliver at the tip)
+        if (
+          !p ||
+          (merge && (p.s < host.cut0 || p.s > host.al.length - host.cut1))
+        )
+          continue;
         if (
           Math.abs(
             w.al.tx[i] * host.al.tx[p.i] + w.al.tz[i] * host.al.tz[p.i],
@@ -3853,6 +3881,20 @@ export class Network {
   }
 
   /** Way `w`'s side `side` at sample i faces another deck of one structure with it: no edge, the gap decked. */
+  /**
+   * Ways w and o are one roadbed (`sharesDeck`), or one is the stage road and the other shares one with the way the
+   * stage road runs on from (the Jackie 2 start ramp beside Highland Blvd): no barrier between them.
+   */
+  sharedRoadbed(w: Way, o: Way): boolean {
+    if (sharesDeck(w, o)) return true;
+    if (w.stage === o.stage) return false;
+    const other = w.stage ? o : w;
+    for (const id of this.stageRunOn.keys())
+      if (this.nodes.get(id)?.ends.some((e) => sharesDeck(e.way, other)))
+        return true;
+    return false;
+  }
+
   innerDeckOf(w: Way, i: number, side: 0 | 1): boolean {
     if (w.st[i] !== ST_DECK) return false;
     if (w.stage || w.corr) return side === 0 && this.medianDeckOf(w, i);

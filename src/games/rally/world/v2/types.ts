@@ -276,6 +276,11 @@ export interface NetworkDef {
   bikeLanes?: number[][];
   /** Painted medians (NYC planimetric 360010 outlines, x, z): a yellow outline + hatch on the paving under each. */
   paintedMedians?: number[][];
+  /**
+   * Painted gores outside the survey plazas (x, z outlines traced on the aerial): a white outline and chevrons on the
+   * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).
+   */
+  paintedGores?: number[][];
   /** Red bus lanes: [x0, z0, x1, z1, width] lane centrelines (m), painted on the paving under them. */
   busLanes?: number[][];
   /**
