@@ -22,6 +22,9 @@ import kewGardens from '../jackie/junction.json';
 import laneStart from '../jackie/junction-lane-start.json';
 // Queens Blvd SE of Kew Gardens (bus lane, medians, kerbed islands): this map's own survey area (same script)
 import qbEast from './junction-qb-east.json';
+// Highland Blvd where the start ramp leaves it, south of the shared bridge: loop mouth, nose island, painted hatch (same
+// script, --area)
+import highland from './junction-highland.json';
 
 /**
  * The paved triangle beside the hall's east portal (2024 aerial): the record's sidewalk strip along its south-west side
@@ -313,6 +316,19 @@ export const jackie2Map: MapDef = {
         ),
         crosswalks: qbEast.crosswalks,
       },
+      {
+        // (its east edge out to the start ramp's south corner, before its north one at -2883.8 / 2014.97: the ramp's first
+        // cross line over the bridge end is skewed, no gap left under its corner)
+        area: highland.area.flatMap((v, i, a) =>
+          i % 2
+            ? []
+            : a[i + 1] === 2014.97
+              ? [-2882.95, 2022.1, v, a[i + 1]]
+              : [v, a[i + 1]],
+        ),
+        islands: highland.islands,
+        crosswalks: highland.crosswalks,
+      },
     ],
     // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
     // the Kew Gardens interchange past the lidar box (south of z -2 060, east of x 3 080): the city's spot elevations
@@ -342,6 +358,18 @@ export const jackie2Map: MapDef = {
       [2733.2, -1777.6, 2748.2, -1769.0, 2.9],
     ],
     paintedMedians: markings.painted,
+    // the white chevron gore between the start ramp and Highland Blvd on their one bridge (NYS 2024 orthophoto: 0.5 m
+    // at its west tip to 2 m at the nose; its edges on the two roads' pavement edges, the nose at the stage start)
+    paintedGores: [
+      [
+        -2884.5, 2022.27, -2883, 2022.01, -2880, 2021.34, -2876, 2020.67, -2872,
+        2020.05, -2868, 2019.42, -2864, 2018.76, -2860, 2018.15, -2856, 2017.52,
+        -2852, 2016.82, -2849, 2016.2, -2846.5, 2015.54, -2844.81, 2014.98,
+        -2844.41, 2015.86, -2844.81, 2016.74, -2846.5, 2017.11, -2849, 2017.61,
+        -2852, 2018.16, -2856, 2018.83, -2860, 2019.42, -2864, 2019.89, -2868,
+        2020.29, -2872, 2020.7, -2876, 2021.19, -2880, 2021.86, -2883, 2022.53,
+      ],
+    ],
     // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls
     // included): v1's 36 m minimum span, so the cut walls of the road below end under the decks at the abutments; the
     // videos show the roadside Jersey barrier carried over both as a concrete parapet

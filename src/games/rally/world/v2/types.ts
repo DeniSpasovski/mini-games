@@ -47,6 +47,11 @@ export interface EdgeData {
   surveyWidth?: number;
   /** Parkway mainline: surveyed width per station [m along, carriageway width m] (network_survey.py `centre`). */
   widths?: [number, number][];
+  /**
+   * The edge (id) whose roadway shares one bridge deck with this one (a ramp's lanes beside the street's on one
+   * roadbed): the two run edge to edge and their decks are one structure (`Network.sharesDeck`).
+   */
+  deckWith?: string;
 }
 
 export interface StageSpanData {
@@ -306,6 +311,11 @@ export interface NetworkDef {
   bikeLanes?: number[][];
   /** Painted medians (NYC planimetric 360010 outlines, x, z): a yellow outline + hatch on the paving under each. */
   paintedMedians?: number[][];
+  /**
+   * Painted gores outside the survey plazas (x, z outlines traced on the aerial): a white outline and chevrons on the
+   * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).
+   */
+  paintedGores?: number[][];
   /** Red bus lanes: [x0, z0, x1, z1, width] lane centrelines (m), painted on the paving under them. */
   busLanes?: number[][];
   /**

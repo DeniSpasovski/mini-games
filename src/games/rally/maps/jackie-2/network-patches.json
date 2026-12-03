@@ -260,5 +260,117 @@
     "at": [2963.56, -2032.91],
     "to": [2965.56, -2031.41],
     "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "126109621.0",
+    "note": "Highland Blvd ramps onto the parkway (stage start): the loop and direct ramps join over the parkway into one two-lane ramp ending at the stage start, no crossing ribbons"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1084963558.0",
+    "note": "the direct movement is Highland Blvd's left lanes over the survey plaza (no ribbon of its own)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1084963560.0"
+  },
+  {
+    "op": "moveNode",
+    "node": 9941478070,
+    "to": [-2884.0, 2018.0]
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "126109621.0",
+      "kind": "motorway_link",
+      "pts": [
+        -2918.43, 1997.61, -2919.31, 2002.55, -2919.59, 2006.01, -2919.2,
+        2009.0, -2918.05, 2012.53, -2916.68, 2014.87, -2914.56, 2016.78,
+        -2912.41, 2018.41, -2909.91, 2019.66, -2907.62, 2019.73, -2905.34,
+        2019.58, -2884.0, 2018.0
+      ],
+      "nodes": [1398910675, 9941478070],
+      "tags": [
+        [0, 3],
+        [10, 320]
+      ],
+      "oneway": true,
+      "surveyWidth": 3.95
+    }
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1084963560.0",
+      "kind": "motorway_link",
+      "pts": [
+        -2884.0, 2018.0, -2880.4, 2017.2, -2875.4, 2016.4, -2869.6, 2015.5,
+        -2863.5, 2014.5, -2857.6, 2013.6, -2852.4, 2012.7, -2848.4, 2011.8,
+        -2846.1, 2011.06
+      ],
+      "nodes": [9941478070, 42463791],
+      "tags": [
+        [0, 359],
+        [7, 321]
+      ],
+      "oneway": true,
+      "surveyWidth": 7.9,
+      "deckWith": "5681241.0"
+    }
+  },
+  {
+    "op": "dropEdge",
+    "edge": "5681241.0",
+    "note": "Highland Blvd over the parkway: its surveyed roadbed (13.45 m) includes the ramp lanes beside it; its own lanes are 9.5 m, a painted gore 1 to 2 m wide between them and the ramp (NYS 2024 orthophoto)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "5681241.0",
+      "kind": "secondary",
+      "pts": [
+        -2914.29, 2030.98, -2892.62, 2028.4, -2878.11, 2025.0, -2858.44, 2022.7,
+        -2844.86, 2020.3, -2840.04, 2019.08, -2835.34, 2017.69, -2830.55,
+        2015.97, -2825.19, 2013.53, -2819.73, 2010.24, -2815.04, 2006.8,
+        -2809.98, 2002.05, -2805.0, 1997.1, -2800.97, 1991.77, -2797.62,
+        1986.34, -2795.29, 1982.29, -2780.64, 1956.05, -2771.8, 1939.85
+      ],
+      "nodes": [9941478068, 1398910673],
+      "tags": [
+        [0, 49],
+        [1, 110],
+        [2, 92],
+        [3, 110],
+        [4, 1],
+        [12, 110],
+        [15, 92],
+        [16, 110]
+      ],
+      "name": "Highland Boulevard",
+      "oneway": true,
+      "surveyWidth": 9.5
+    }
+  },
+  {
+    "op": "pinHeight",
+    "node": 9941478070,
+    "y": -0.45,
+    "note": "the ramp leaves Highland Blvd at its level at the bridge end"
+  },
+  {
+    "op": "pinHeight",
+    "node": 42463791,
+    "y": 0.4,
+    "note": "the ramp meets the stage road start at its own height"
+  },
+  {
+    "op": "setStructure",
+    "edge": "1084963560.0",
+    "from": 0,
+    "to": 36,
+    "kind": "bridge",
+    "note": "one deck over the parkway carries the merged ramp"
   }
 ]

@@ -71,6 +71,7 @@ import {
   type Plaza,
   type Under,
   runsOf,
+  sharesDeck,
   scaleAt,
   ST_DECK,
   ST_TUNNEL,
@@ -1088,6 +1089,7 @@ export function* netMeshJob(
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
+  paintedGores(net, field, tiles);
   tiles.build(group);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
@@ -3283,6 +3285,90 @@ function paintedMedians(net: Network, field: NetField, tiles: Tiles): void {
   markings(tiles, (x, z) => field.top(x, z)?.h, own, [], true, net.busLanes);
 }
 
+/** A painted gore's chevrons: this far apart along it (m). */
+const CHEVRON_STEP = 4;
+
+/**
+ * Painted gores (`NetworkDef.paintedGores`): a white outline and chevrons on the highest paving under them, each
+ * chevron's point on the gore's middle line toward its tip, its arms running on to the two edges (NYC gore markings).
+ */
+function paintedGores(net: Network, field: NetField, tiles: Tiles): void {
+  const surf = (x: number, z: number) => field.top(x, z)?.h;
+  for (const p of net.paintedGores) {
+    const m = p.length / 2;
+    if (m < 3) continue;
+    for (let k = 0; k < m; k++) {
+      const q = (k + 1) % m;
+      paintLine(
+        tiles,
+        surf,
+        p[k * 2],
+        p[k * 2 + 1],
+        p[q * 2],
+        p[q * 2 + 1],
+        OUTLINE_W,
+        false,
+      );
+    }
+    // the gore's axis: from its tip (first vertex) to the middle of the far end
+    let fx = 0;
+    let fz = 0;
+    let far = -1;
+    for (let k = 1; k < m; k++) {
+      const d = Math.hypot(p[k * 2] - p[0], p[k * 2 + 1] - p[1]);
+      if (d > far) far = d;
+    }
+    let n = 0;
+    for (let k = 1; k < m; k++)
+      if (Math.hypot(p[k * 2] - p[0], p[k * 2 + 1] - p[1]) > far * 0.8) {
+        fx += p[k * 2];
+        fz += p[k * 2 + 1];
+        n++;
+      }
+    fx /= n;
+    fz /= n;
+    const L = Math.hypot(fx - p[0], fz - p[1]);
+    if (L < 2) continue;
+    const ux = (fx - p[0]) / L;
+    const uz = (fz - p[1]) / L;
+    // the outline's cross section at d along the axis: [lo, hi] across it (undefined past the outline)
+    const across = (d: number): [number, number] | undefined => {
+      const ts: number[] = [];
+      for (let k = 0; k < m; k++) {
+        const q = (k + 1) % m;
+        const da = (p[k * 2] - p[0]) * ux + (p[k * 2 + 1] - p[1]) * uz - d;
+        const db = (p[q * 2] - p[0]) * ux + (p[q * 2 + 1] - p[1]) * uz - d;
+        if (da < 0 === db < 0) continue;
+        const f = da / (da - db);
+        const x = p[k * 2] + (p[q * 2] - p[k * 2]) * f - p[0];
+        const z = p[k * 2 + 1] + (p[q * 2 + 1] - p[k * 2 + 1]) * f - p[1];
+        ts.push(-x * uz + z * ux);
+      }
+      if (ts.length < 2) return undefined;
+      return [Math.min(...ts), Math.max(...ts)];
+    };
+    const at = (d: number, t: number): [number, number] => [
+      p[0] + ux * d - uz * t,
+      p[1] + uz * d + ux * t,
+    ];
+    for (let d = CHEVRON_STEP / 2; d < L - 0.5; d += CHEVRON_STEP) {
+      const c = across(d);
+      if (!c || c[1] - c[0] < 0.6) continue;
+      const mid = (c[0] + c[1]) / 2;
+      const half = (c[1] - c[0]) / 2 - OUTLINE_W;
+      // (the point toward the tip, where traffic meets it; the arms run on away from it at 45 degrees to each edge)
+      for (const sg of [-1, 1]) {
+        const e = across(d + half);
+        if (!e) continue;
+        const edge = sg < 0 ? e[0] + OUTLINE_W : e[1] - OUTLINE_W;
+        const [ax, az] = at(d, mid);
+        const [bx, bz] = at(d + Math.abs(edge - mid), edge);
+        paintLine(tiles, surf, ax, az, bx, bz, HATCH_W, false);
+      }
+    }
+  }
+}
+
 /** A marking line's sample step and its shortest piece left after the paving clips it (m). */
 const PAINT_STEP = 0.3;
 const PAINT_MIN_RUN = 0.5;
@@ -5144,7 +5230,8 @@ function pairSlabs(net: Network, w: Way, parts: Parts): void {
     }
     if (top.length < 2) continue;
     const p = parts.at(top[0][0][0], top[0][0][2]);
-    for (const rows of [top, bot]) {
+    // (one roadbed: the pavement between them is the paved gore wedge, `Network.gores`; the slab under it only)
+    for (const rows of sharesDeck(w, o) ? [bot] : [top, bot]) {
       p.conc.grid(rows, CONC);
       p.conc.grid(
         rows.map((r) => [r[1], r[0]]),
@@ -5987,7 +6074,8 @@ export function barrierRuns(
       else if (o) {
         const merging = o.into.includes(w) || w.into.includes(o);
         const outranked = o.tpl.rank > w.tpl.rank;
-        if (merging || outranked) good = false;
+        // (one roadbed with it: the painted gore between them, no barrier - `Network.sharedRoadbed`)
+        if (merging || outranked || net.sharedRoadbed(w, o)) good = false;
       }
     }
     ok.push(good);
