@@ -98,6 +98,13 @@ export function weatheredFace(
     CONC[1] * 1.22,
     CONC[2] * 1.1,
   ],
+  // (rain streaks in metres down from the coping, the same on a low wall as on a tall one: their length, how much
+  // darker they start and the share of columns with one; left out, they reach a share of each column's height)
+  rain?: {
+    reach: readonly [number, number];
+    dark: readonly [number, number];
+    share: number;
+  },
 ): void {
   // columns every ~0.5 m between the row points
   const cols: { x: number; z: number; bot: number; top: number; u: number }[] =
@@ -150,15 +157,37 @@ export function weatheredFace(
   }
   // heights as fractions down from the top (streaks) and up from the foot (damp)
   const fr = [0, 0.04, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 1];
+  // (rain in metres: the bands at fixed depths below the coping and heights over the foot, as fractions per column)
+  const DOWN = [0, 0.15, 0.4, 0.8, 1.3, 2, 2.9, 4];
+  const UP = [0.9, 0.45, 0];
   const v0 = b.pos.length / 3;
   for (const c of all) {
     const ci = Math.floor(c.u / 0.5);
-    const streak = hash01(ci) < 0.8 ? 0.3 + 0.45 * hash01(ci + 0.5) : 0;
-    const reach = 0.3 + 0.65 * hash01(ci * 3.7);
+    const H = Math.max(1e-3, c.top - c.bot);
+    const rows = rain
+      ? [
+          ...DOWN.map((m) => Math.min(m / H, Math.max(0, 1 - UP[0] / H))),
+          ...UP.map((m) => Math.max(0, 1 - m / H)),
+        ]
+      : fr;
+    const streak = rain
+      ? hash01(ci) < rain.share
+        ? rain.dark[0] + (rain.dark[1] - rain.dark[0]) * hash01(ci + 0.5)
+        : 0
+      : hash01(ci) < 0.8
+        ? 0.3 + 0.45 * hash01(ci + 0.5)
+        : 0;
+    const reach = rain
+      ? Math.min(
+          0.85,
+          (rain.reach[0] + (rain.reach[1] - rain.reach[0]) * hash01(ci * 3.7)) /
+            H,
+        )
+      : 0.3 + 0.65 * hash01(ci * 3.7);
     const panel = Math.floor(c.u / 4);
     const repaired = hash01(panel * 9.1) < 0.12 ? 0.06 : 0;
     const moss = Math.max(0, Math.sin(c.u * 0.7 + 2 * hash01(panel)) - 0.3);
-    for (const f of fr) {
+    for (const f of rows) {
       const y = c.top - (c.top - c.bot) * f;
       const fromFoot = y - c.bot;
       let k = (1 + repaired) * (c.joint ? 0.4 : 1);
@@ -175,7 +204,7 @@ export function weatheredFace(
       b.uv.push(c.u / CONC_TS, y / CONC_TS);
     }
   }
-  const n = fr.length;
+  const n = rain ? DOWN.length + UP.length : fr.length;
   for (let i = 0; i < all.length - 1; i++)
     for (let j = 0; j < n - 1; j++) {
       const a = v0 + i * n + j;

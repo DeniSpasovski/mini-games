@@ -171,6 +171,13 @@ const REACH = 16;
  */
 const WALL_CELL = 1.6;
 /**
+ * Behind a cut wall carrying a street's edge its cap's paving reaches on to that street, this far past the wall line at
+ * most (mesh.ts WALL_BACK + CAP_REACH + its margin, m); the drawn land there stays this far over the wall's top (under
+ * the paving, which lies at the top + its coping's 0.12).
+ */
+const CARRIED_PAD = 9.5;
+const CARRIED_UNDER = 0.04;
+/**
  * A strip between two roads' verges is a plane edge to edge up to this slope (rise over width); steeper, with more
  * than STEP_MIN between the edges, it lies level with the lower edge (the 1 m mesh would draw the slope as waves).
  */
@@ -2127,6 +2134,10 @@ export class NetField {
             Math.min(1, (PLAZA_EASE - e) / (PLAZA_EASE - 1)),
         );
     }
+    // under the paving a wall carrying a street's edge reaches on with to that street (mesh.ts CAP_REACH): the drawn
+    // land no higher than it, never coming through it in grass patches (Cypress Hills St, 1 990 m)
+    const pad = this.carriedPad(x, z);
+    if (pad !== undefined) sink = Math.max(sink, this.ground(x, z) - pad);
     // under a cut wall's coping past the WALL_CELL band: the drawn land up at the retained earth (physics keeps its
     // setback trench), so no 1 m mesh triangle dips from the earth behind the coping into the trench (stairs along
     // the wall's back)
@@ -2135,6 +2146,63 @@ export class NetField {
       if (up !== undefined) return Math.min(0, this.ground(x, z) - up);
     }
     return sink;
+  }
+
+  /** Ways with walls carrying a street's edge, by the box their cap's paving can reach (`carriedPad`). */
+  private carriedGrid?: Grid<number>;
+
+  /**
+   * The highest the drawn land may stand at (x, z) where it lies behind a cut wall carrying a street's edge, out to
+   * where that wall's paving can reach (CARRIED_PAD past the wall line): just under the paving's top (the wall's top
+   * + its coping).
+   */
+  private carriedPad(x: number, z: number): number | undefined {
+    if (!this.carriedGrid) {
+      const g = (this.carriedGrid = new Grid<number>(16));
+      for (const w of this.net.ways) {
+        if (w.internal) continue;
+        const r =
+          Math.max(w.sec.footL, w.sec.footR) +
+          w.tpl.daylight.wallOffset +
+          maxVerge(w) +
+          CARRIED_PAD +
+          1;
+        for (const side of [0, 1] as const)
+          for (let i = 0; i < w.al.n; i++) {
+            if (w.wall[side][i] !== WALL_CUT || !w.wallCarried[side][i])
+              continue;
+            g.add(
+              w.index,
+              w.al.x[i] - r,
+              w.al.z[i] - r,
+              w.al.x[i] + r,
+              w.al.z[i] + r,
+            );
+          }
+      }
+    }
+    const ids = this.carriedGrid.at(x, z);
+    if (!ids.length) return undefined;
+    let out: number | undefined;
+    for (const [wi, p] of this.nearest(x, z)) {
+      if (!ids.includes(wi)) continue;
+      const w = this.net.ways[wi];
+      if (this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : p.i + 1;
+      if (w.st[k] !== ST_GROUND) continue;
+      const side = p.t >= 0 ? 0 : 1;
+      if (w.wall[side][k] !== WALL_CUT || !w.wallCarried[side][k]) continue;
+      if (w.wallLane[side][k]) continue;
+      const wo = wallOff(w, k, side);
+      const d = Math.abs(p.t) - (side === 0 ? w.sec.footL : w.sec.footR);
+      if (d < wo + WALL_CELL || d > wo + CARRIED_PAD) continue;
+      const top = retainedTop(w, side, p) + CARRIED_UNDER;
+      // (not under a road standing higher than the paving out there: its own slab holds the land - Metropolitan
+      // Avenue's wall below the stage road at 6 260 m)
+      if (this.pavedByOther(x, z, top + 50.5, w, 1.5, 50)) continue;
+      out = out === undefined ? top : Math.min(out, top);
+    }
+    return out;
   }
 
   /** The retained earth's level over (x, z) where it lies under a cut wall's coping, past the WALL_CELL band. */
