@@ -507,14 +507,15 @@ export interface Way {
 
 /**
  * Way `w`'s gore pavement at sample i + fraction f on the side `left`: the lateral |t| it reaches (beyond its own
- * pavement edge) and the host's surface there; undefined where it has none on that side.
+ * pavement edge), the surface there and whether it falls short of the host's edge (`nose`: the island's nose, its edge
+ * on the land); undefined where it has none on that side.
  */
 export function goreAt(
   w: Way,
   i: number,
   f: number,
   left: boolean,
-): { u: number; h: number } | undefined {
+): { u: number; h: number; nose: boolean } | undefined {
   const g = w.gore;
   if (!g) return undefined;
   const j = Math.min(w.al.n - 1, i + 1);
@@ -535,7 +536,7 @@ export function goreAt(
   const u = pave + wedge * (1 - smoothstep(GORE_NOSE, GORE_MAX, wedge));
   // (on the wedge's plane, this way's edge to the host's)
   const h = hEdge + ((hHost - hEdge) * (u - pave)) / Math.max(0.01, wedge);
-  return sgOk && u > pave + 0.02 ? { u, h } : undefined;
+  return sgOk && u > pave + 0.02 ? { u, h, nose: u < full - 0.01 } : undefined;
 }
 
 /**

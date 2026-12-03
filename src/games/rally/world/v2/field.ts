@@ -27,6 +27,7 @@ import {
   maxVerge,
   wallOff,
   type Way,
+  worldT,
 } from './network';
 import { SINK_RAMP, SLAB_SINKS } from '../road-slab';
 
@@ -45,6 +46,13 @@ import { SINK_RAMP, SLAB_SINKS } from '../road-slab';
 
 /** `NetField.top`'s rank of a hit on a way's verge / sidewalk band: below every pavement (way ranks are 0..). */
 const VERGE_RANK = -0.5;
+/** ... and the most it lets that paving lie below it (m). */
+const VERGE_YIELD = 0.15;
+/** `NetField.parkwayCorridor`: reach past a carriageway's foot, widest median, narrowest land between two carriageways (m). */
+const CORRIDOR_PAD = 0.3;
+const MEDIAN_MAX = 12;
+const CONTACT_MAX = 2;
+const CORRIDOR_NEAR = new Map<number, Projection>();
 /** Terrain under a meshed element sits this far below it (the mesh is the surface). */
 const SINK = 0.04;
 /** The land this far (m) under the city street space's paving (drawn with no depth bias: more room than SINK). */
@@ -872,6 +880,64 @@ export class NetField {
         : (side === 0 ? w.sec.footL : w.sec.footR) + wallOff(w, k, side) + 0.5;
       best = Math.max(best, reach - Math.abs(p.t));
     }
+    return best;
+  }
+
+  /**
+   * How far (x, z) lies inside a parkway's own corridor (m, < 0 outside): out to CORRIDOR_PAD past a limited-access
+   * carriageway's foot (its wall line where a wall stands) on the ground, and the whole median between two carriageways facing each other (under
+   * MEDIAN_MAX m apart). A narrow strip between two carriageways in contact (under CONTACT_MAX m of land) is not in it
+   * (the roadbed between the ribbons stays paved). The city street space never reaches into it (`streetSpacePoints`):
+   * it drew rough paving and pale islands in the median and teeth at the barrier feet (Union Tpke, 6 650-6 720 m).
+   * `edge.h`: the nearest carriageway's surface at its foot.
+   */
+  parkwayCorridor(x: number, z: number, edge?: { h: number }): number {
+    const near = this.net.nearLines(
+      x,
+      z,
+      MEDIAN_MAX,
+      CORRIDOR_NEAR,
+      (q) => !isLimited(q) || q.internal,
+    );
+    let best = -Infinity;
+    const sides: { w: Way; e: number; vx: number; vz: number }[] = [];
+    for (const [wi, p] of near) {
+      const w = this.net.ways[wi];
+      if (this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
+      if (w.st[k] !== ST_GROUND) continue;
+      const sg = p.t >= 0 ? 1 : -1;
+      const pave = Math.abs(
+        worldT(w, p.i, p.f, sg * (sg > 0 ? w.sec.paveL : w.sec.paveR)),
+      );
+      const foot = Math.abs(
+        worldT(w, p.i, p.f, sg * (sg > 0 ? w.sec.footL : w.sec.footR)),
+      );
+      const u = Math.abs(p.t);
+      // (out to its wall line where a wall stands: the strip at the wall's foot is the parkway's too)
+      const d = foot + wallOff(w, k, sg > 0 ? 0 : 1) + CORRIDOR_PAD - u;
+      if (d > best) {
+        best = d;
+        if (edge)
+          edge.h = this.net.surfaceAt(
+            w,
+            p.i,
+            p.f,
+            sg * (sg > 0 ? w.sec.footL : w.sec.footR),
+          );
+      }
+      sides.push({ w, e: u - pave, vx: w.al.tz[k] * sg, vz: -w.al.tx[k] * sg });
+    }
+    for (const a of sides)
+      for (const b of sides) {
+        if (a.w === b.w || a.vx * b.vx + a.vz * b.vz > -0.3) continue;
+        if (a.e < -0.1 || b.e < -0.1) continue;
+        const gap = a.e + b.e;
+        // (two carriageways in contact: the strip between them keeps its paving)
+        if (gap < CONTACT_MAX) return -1;
+        if (gap < MEDIAN_MAX)
+          best = Math.max(best, Math.min(a.e, b.e) + CORRIDOR_PAD);
+      }
     return best;
   }
 
@@ -2114,11 +2180,14 @@ export class NetField {
       rank: number,
     ) => {
       if (maxY !== Infinity && h > maxY + 0.6) return;
+      // (a verge yields only to paving level with it, within VERGE_YIELD: never drops a wheel to street paving below)
+      const win =
+        rank === VERGE_RANK || bestRank === VERGE_RANK ? VERGE_YIELD : 0.5;
       if (
         !best ||
-        h > best.h + 0.5 ||
+        h > best.h + win ||
         (h > best.h && rank >= bestRank) ||
-        (h > best.h - 0.5 && rank > bestRank)
+        (h > best.h - win && rank > bestRank)
       ) {
         best = { h, surface, nx, ny, nz };
         bestRank = rank;
