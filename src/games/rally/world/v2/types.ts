@@ -249,6 +249,12 @@ export interface NetworkDef {
     crosswalks?: number[][];
   }[];
   /**
+   * Boxes [x0, x1, z0, z1] where the survey's spot heights (`survey.heights`, the city's aerial spot elevations) lie on
+   * the top surface seen from the air: there a spot counts for the topmost road at that point at any height over the
+   * land - its deck's top or its fill - and for no road under it. For an interchange the lidar spots do not cover.
+   */
+  spotTops?: [number, number, number, number][];
+  /**
    * City street space beside the stage road (scripts/realmap/street_space.py, NYC planimetric roadbed / sidewalk /
    * median): paved under every road, sidewalk and junction (NetField `underDrawn`), so no land shows between the street
    * ribbons where the survey has street; the raised medians stand a kerb high on it. Pieces: an outline and its holes.

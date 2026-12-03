@@ -315,6 +315,12 @@ export const jackie2Map: MapDef = {
       },
     ],
     // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
+    // the Kew Gardens interchange past the lidar box (south of z -2 060, east of x 3 080): the city's spot elevations
+    // are the heights of its flyovers and of the roads on fill under them (NYC Open Data, aerial survey: top surface)
+    spotTops: [
+      [2880, 3400, -2320, -2060],
+      [3080, 3400, -2060, -1850],
+    ],
     streetSpace: {
       ...streetSpace,
       road: streetSpace.road.filter(

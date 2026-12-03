@@ -87,6 +87,8 @@ const RUNOUT_EASE = 40;
  */
 const SPOT_ALONG = 6;
 const SPOT_TRUST = 3;
+/** `spotTops`: a road crossing over another within this of a spot on both pavements has the spot (m). */
+const SPOT_STACK = 40;
 /** Near a tunnel a spot more than this over the land is on its roof, not its floor (m). */
 const SPOT_ROOF = 0.5;
 /** A survey plaza's level also takes the spots this far outside its rim (the street ends it meets, m). */
@@ -815,6 +817,9 @@ export class Network {
   private spots?: { pts: Float64Array; grid: Grid<number> };
   /** The survey's deck tops (`survey.decks`): only the samples of a way on its own deck take them. */
   private deckSpots?: { pts: Float64Array; grid: Grid<number> };
+  /** `NetworkDef.spotTops`: the boxes, and per spot in one the roads it counts for (`spotOwners`). */
+  private spotTops: [number, number, number, number][] = [];
+  private spotOwner = new Map<number, Set<Way>>();
   /** Surveyed retaining wall segments [x0, z0, x1, z1] flat + grid, the stage metres the survey covers. */
   private surveyWalls?: { segs: number[]; grid: Grid<number>; until: number };
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
@@ -923,6 +928,7 @@ export class Network {
     this.missingPatches = missing;
     this.spots = spotsOf(def.data.survey?.heights);
     this.deckSpots = spotsOf(def.data.survey?.decks);
+    this.spotTops = def.spotTops ?? [];
     // --- 1. ways ---------------------------------------------------------------------------------------------
     this.stage = this.addStage(def, road);
     // the OSM layers before any structure is solved (right of way needs them: a road crossing under a bridge is no neighbour)
@@ -2198,6 +2204,14 @@ export class Network {
     w.wallFaced = [new Float32Array(nn), new Float32Array(nn)];
   }
 
+  /** Way `w`'s end lies on an OSM bridge (its first / last segment's tags). */
+  private bridgeEnd(w: Way, atEnd: boolean): boolean {
+    const e = (w as Way & { edge?: EdgeData }).edge;
+    if (!e?.tags.length) return false;
+    const t = atEnd ? e.tags[e.tags.length - 1][1] : e.tags[0][1];
+    return !!this.tagSets[t]?.bridge;
+  }
+
   private setMerge(w: Way, atEnd: boolean, into: Way): void {
     if (atEnd) w.merge1 = true;
     else w.merge0 = true;
@@ -2237,12 +2251,19 @@ export class Network {
         const host = through.find(
           (t) => b.a.dx * t.a.dx + b.a.dz * t.a.dz > 0.88,
         );
-        // only a ramp merges, and only into a kerbless roadway; a street meets a street in a junction
+        // only a ramp merges, and only into a kerbless roadway; a street meets a street in a junction - except on a
+        // bridge: one-way carriageways forking or joining on a deck are one structure with no junction on it (no
+        // crosswalks, no cut-back arms)
+        const onDeck =
+          !!host &&
+          host.e.way.oneway &&
+          b.e.way.oneway &&
+          this.bridgeEnd(host.e.way, host.e.atEnd) &&
+          this.bridgeEnd(b.e.way, b.e.atEnd);
         if (
           !host ||
           host.e.way.tpl.rank < b.e.way.tpl.rank ||
-          host.e.way.tpl.kerbH > 0 ||
-          !isRamp(b.e.way)
+          (!onDeck && (host.e.way.tpl.kerbH > 0 || !isRamp(b.e.way)))
         )
           break;
         merges.push([b, host.e.way]);
@@ -4539,6 +4560,69 @@ export class Network {
     return false;
   }
 
+  private inSpotTops(x: number, z: number): boolean {
+    for (const b of this.spotTops)
+      if (x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]) return true;
+    return false;
+  }
+
+  /** The median of the lidar deck spots on way `w`'s pavement within SPOT_ALONG m of sample i (NaN = none). */
+  private deckSpotAt(w: Way, i: number): number {
+    const spots = this.deckSpots!;
+    const { x, z, tx, tz } = w.al;
+    const ys: number[] = [];
+    for (const k of spots.grid.at(x[i], z[i])) {
+      const dx = spots.pts[k * 3] - x[i];
+      const dz = spots.pts[k * 3 + 2] - z[i];
+      if (Math.abs(dx * tx[i] + dz * tz[i]) > SPOT_ALONG) continue;
+      const lat = dx * tz[i] - dz * tx[i];
+      if (
+        lat > w.sec.paveL * scaleAt(w, i) ||
+        -lat > w.sec.paveR * scaleAt(w, i)
+      )
+        continue;
+      ys.push(spots.pts[k * 3 + 1]);
+    }
+    if (!ys.length) return NaN;
+    ys.sort((a, b) => a - b);
+    const m = ys.length >> 1;
+    return ys.length % 2 ? ys[m] : (ys[m - 1] + ys[m]) / 2;
+  }
+
+  /**
+   * `NetworkDef.spotTops`: each spot in a box belongs to the roads whose pavement holds it and that no other such road
+   * crosses over within SPOT_STACK m (the spot lies on the top surface: the upper road's).
+   */
+  private spotOwners(): void {
+    this.spotOwner.clear();
+    const spots = this.spots;
+    if (!spots || !this.spotTops.length) return;
+    const near = new Map<number, Projection>();
+    for (let k = 0; k < spots.pts.length / 3; k++) {
+      const sx = spots.pts[k * 3];
+      const sz = spots.pts[k * 3 + 2];
+      if (!this.inSpotTops(sx, sz)) continue;
+      const on: Way[] = [];
+      for (const [qi, p] of this.nearLines(sx, sz, 16, near)) {
+        const q = this.ways[qi];
+        const half = Math.max(q.sec.paveL, q.sec.paveR) * scaleAt(q, p.i);
+        if (Math.abs(p.t) <= half) on.push(q);
+      }
+      const owners = new Set<Way>();
+      for (const q of on)
+        if (
+          !this.crossings.some(
+            (c) =>
+              c.lower === q &&
+              on.includes(c.upper) &&
+              Math.hypot(c.x - sx, c.z - sz) < SPOT_STACK,
+          )
+        )
+          owners.add(q);
+      if (owners.size) this.spotOwner.set(k, owners);
+    }
+  }
+
   /**
    * The surveyed spot heights on a way's pavement replace the DEM's land in its raw profile (the design fit follows them):
    * the median of the spots within the pavement and SPOT_ALONG m of each sample, those within SPOT_TRUST m of the land
@@ -4570,10 +4654,24 @@ export class Network {
       const onDeck = !valid[i] && !!deck?.[i];
       if (!valid[i] && !onDeck) continue;
       // (the pavement on the land takes the ground's spots, a deck its top's)
-      const spots = onDeck ? this.deckSpots : this.spots;
+      // (`spotTops`: the aerial spots on the top surface, each for the topmost road under it; a deck with lidar spots
+      // of its own keeps those)
+      const top = this.inSpotTops(x[i], z[i]);
+      if (top && onDeck && this.deckSpots && this.spots) {
+        const y = this.deckSpotAt(w, i);
+        if (!Number.isNaN(y)) {
+          raw[i] = y;
+          valid[i] = true;
+          if (got) got[i] = y;
+          this.debug.surveyed++;
+          continue;
+        }
+      }
+      const spots = top ? this.spots : onDeck ? this.deckSpots : this.spots;
       if (!spots) continue;
       const ys: number[] = [];
       for (const k of spots.grid.at(x[i], z[i])) {
+        if (top && !this.spotOwner.get(k)?.has(w)) continue;
         const dx = spots.pts[k * 3] - x[i];
         const dz = spots.pts[k * 3 + 2] - z[i];
         const along = dx * tx[i] + dz * tz[i];
@@ -4582,6 +4680,10 @@ export class Network {
         if (lat > halfL * scaleAt(w, i) || -lat > halfR * scaleAt(w, i))
           continue;
         const y = spots.pts[k * 3 + 1];
+        if (top) {
+          ys.push(y);
+          continue;
+        }
         // (a deck's top stands at or over the land around it - its fill under the deck is the approaches' level - by
         // any height; the ground's spots near the land)
         if (
@@ -4800,6 +4902,7 @@ export class Network {
   }
 
   private profiles(pins: Map<number, number>): void {
+    this.spotOwners();
     const base: Float64Array[] = [];
     // (each way's surveyed heights - lidar spots on its pavement or its deck's top - by sample, NaN where none)
     const seen: Float64Array[] = [];
