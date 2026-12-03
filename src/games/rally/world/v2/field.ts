@@ -1536,11 +1536,10 @@ export class NetField {
       ) {
         const lf = p.t >= 0;
         const els = lf ? w.sec.left : w.sec.right;
+        const pv = lf ? w.sec.paveL : w.sec.paveR;
+        const gn = goreAt(w, p.i, p.f, lf);
         const pe =
-          Math.max(
-            lf ? w.sec.paveL : w.sec.paveR,
-            goreAt(w, p.i, p.f, lf)?.u ?? 0,
-          ) + (els[0]?.kind === 'kerb' ? els[0].w : 0);
+          Math.max(pv, gn?.u ?? 0) + (els[0]?.kind === 'kerb' ? els[0].w : 0);
         const ue = Math.abs(p.t);
         // (not across a cut wall: the earth behind it is held at its top, the strip ends at the wall)
         if (
@@ -1552,7 +1551,12 @@ export class NetField {
           edges.push({
             w,
             d: ue - pe,
-            E: net.surfaceAt(w, p.i, p.f, lf ? pe : -pe),
+            // (at a gore's nose: its wedge's edge, on the plane up to the host's edge - not this way's own cross
+            // slope carried out there, a trough along the island with the wedge's side standing over it)
+            E:
+              gn && gn.u > pv
+                ? gn.h
+                : net.surfaceAt(w, p.i, p.f, lf ? pe : -pe),
             vx: w.al.tz[k] * sg,
             vz: -w.al.tx[k] * sg,
           });
@@ -2391,6 +2395,9 @@ export class NetField {
     }
     const slab = this.slabAt(x, z);
     if (slab !== undefined) consider(slab, 'concrete', 0, 1, 0, 0);
+    // (the decked median between twin carriageway decks: one slab, drivable from either side)
+    const md = net.medianDeckTop(x, z);
+    if (md !== undefined) consider(md, 'concrete', 0, 1, 0, 0);
     const ph = this.plazaHeight(x, z);
     if (ph !== undefined) consider(ph, 'asphalt_city', 0, 1, 0, 5);
     for (const ji of this.jgrid.at(x, z)) {

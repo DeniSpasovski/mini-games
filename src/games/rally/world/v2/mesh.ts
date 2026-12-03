@@ -4685,19 +4685,12 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     }
     // a pier wall in the median of each divided road beneath (both carriageways' crossings), else piers under long
     // decks, clear of the roads beneath
-    const piers = medianPiers(
-      net,
-      field,
-      w,
-      s0,
-      s1,
-      edgeL,
-      edgeR,
-      p,
-      abutStone,
-    );
+    const clear = net.deckClearSpan(w);
+    const piers = clear
+      ? 0
+      : medianPiers(net, field, w, s0, s1, edgeL, edgeR, p, abutStone);
     const len = s1 - s0;
-    if (len > 28 && !own && !piers) {
+    if (len > 28 && !own && !piers && !clear) {
       const n = Math.round(len / 24);
       for (let k = 1; k < n; k++) {
         const s = s0 + (len * k) / n;

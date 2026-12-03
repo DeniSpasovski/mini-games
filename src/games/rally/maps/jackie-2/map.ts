@@ -249,8 +249,13 @@ export const jackie2Map: MapDef = {
       { way: '732709802', facing: 'steel', edges: [16, 12.7] },
       { way: '497155092', facing: 'steel', edges: [16, 12.7] },
       // Union Tpke over the parkway: dark steel girders under the slab, mesh fence, poured concrete abutments (video
-      // our 4:55-4:56, opposite 1:33-1:35)
-      { way: '126077113', facing: 'steel', abutment: 'concrete' },
+      // our 4:55-4:56, opposite 1:33-1:35); one span, only the Jersey in the median beneath (opposite 1:32-1:34)
+      {
+        way: '126077113',
+        facing: 'steel',
+        abutment: 'concrete',
+        piers: 'none',
+      },
       // the overpasses' structures wider than their streets (USGS lidar, the deck seen over the stage road): sidewalks
       // out to the parapets; Cypress Hills St's two carriageways on one deck, the median between them closed
       { way: '126109614', edges: [6.5, 8.4] },
