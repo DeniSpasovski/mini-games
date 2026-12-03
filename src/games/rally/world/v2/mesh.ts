@@ -2043,11 +2043,32 @@ function crossings(
     const at = (d: number) => (a.atEnd ? L - a.cut - d : a.cut + d);
     const sec = w.sec;
     // ladder bars along the street, 0.6 m wide every 1.2 m across the pavement
-    const s0 = Math.min(at(0.6), at(3.6));
-    const s1 = Math.max(at(0.6), at(3.6));
+    // (off a plaza: square to the junction's edge, straight out along the arm from the way's point at the cut - a way
+    // bending into its node drew them skewed, fanned or with bars of growing length, Kew Gardens 7 000 / 7 140 m)
+    const fr0 = frameAt(w, at(0));
+    const h0 = net.surfaceAt(w, fr0.i, fr0.f, 0);
+    // (the way's own lateral: left of its running direction)
+    const [vx, vz] = a.atEnd ? [-a.dx, -a.dz] : [a.dx, a.dz];
+    const pt = (d: number, t: number): [number, number] => [
+      fr0.x + a.dx * d + vz * t,
+      fr0.z + a.dz * d - vx * t,
+    ];
+    const surf = (x: number, z: number) => {
+      const top = field.top(x, z, h0 + 0.5);
+      if (!top || top.surface === 'grass' || Math.abs(top.h - h0) > 0.5)
+        return undefined;
+      return hidden(x, z, top.h) ? undefined : top.h;
+    };
     if (!onPlaza)
       for (let t = -sec.paveR + 0.45; t < sec.paveL - 0.3; t += 1.2)
-        paintStrip(net, w, tiles, s0, s1, t + 0.3, 0.6, false, hidden);
+        paintLine(
+          tiles,
+          surf,
+          ...pt(0.6, t + 0.3),
+          ...pt(3.6, t + 0.3),
+          0.6,
+          false,
+        );
     // stop bar across the lanes coming in
     let tIn0: number;
     let tIn1: number;
@@ -2067,6 +2088,10 @@ function crossings(
     // (in 0.6 m pieces across: each one is tested against the higher road's pavement on its own)
     const lo = Math.min(tIn0, tIn1) + 0.15;
     const hi = Math.max(tIn0, tIn1) - 0.15;
+    if (!onPlaza) {
+      paintLine(tiles, surf, ...pt(4.525, lo), ...pt(4.525, hi), 0.45, false);
+      continue;
+    }
     const pieces = Math.max(1, Math.round((hi - lo) / 0.6));
     for (let k = 0; k < pieces; k++)
       paintStrip(
@@ -2507,17 +2532,19 @@ export function streetSpacePoints(
     // (never into a parkway's own corridor: its verges and median, `parkwayCorridor`)
     const corridor = field.parkwayCorridor(x, z, CORRIDOR_EDGE);
     const margin = Math.max(cutMargin(net, field, x, z), corridor);
-    cm[k] = mm(margin);
     // (a vertex on the outline can fall just outside the field's cells: the height next to it)
     // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
     const h =
       margin < 0 ? underNear(field, x, z) : field.underDrawn(x, z, true);
     // (nor rising beside it, in the strip out to a bridge's end wall: the street's slope down under the deck stood up
-    // in pieces behind the parkway's barrier, Union Tpke 6 660-6 690 m)
-    if (
-      h === undefined ||
-      (corridor > -CORRIDOR_RISE_REACH && h > CORRIDOR_EDGE.h + CORRIDOR_RISE)
-    ) {
+    // in pieces behind the parkway's barrier, Union Tpke 6 660-6 690 m; clipped there like the open cut, on the line
+    // where it passes that rise - no 1 m teeth where whole cells were dropped)
+    const rise =
+      h !== undefined && corridor > -CORRIDOR_RISE_REACH
+        ? h - CORRIDOR_EDGE.h - CORRIDOR_RISE
+        : -Infinity;
+    cm[k] = mm(Math.max(margin, rise));
+    if (h === undefined) {
       hs[k] = NaN;
       return;
     }
@@ -3169,6 +3196,67 @@ function paintedMedians(net: Network, field: NetField, tiles: Tiles): void {
 const PAINT_STEP = 0.3;
 const PAINT_MIN_RUN = 0.5;
 
+/** A straight painted line from a to b, `width` wide, on the surface `surf` gives (undefined = none there). */
+function paintLine(
+  tiles: Tiles,
+  surf: (x: number, z: number) => number | undefined,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  width: number,
+  yellow: boolean | RGB,
+): void {
+  const L = Math.hypot(bx - ax, bz - az);
+  if (L < PAINT_MIN_RUN) return;
+  // (sampled finely: a line never spans land or an island between two paved points; the pieces the paving clips
+  // it into are kept from PAINT_MIN_RUN long - no loose bits)
+  const n = Math.max(1, Math.ceil(L / PAINT_STEP));
+  const ox = (-(bz - az) / L) * (width / 2);
+  const oz = ((bx - ax) / L) * (width / 2);
+  const acc = tiles.at('paint', ax, az);
+  // (a bus lane's red under the lane lines on it)
+  const lift = yellow === BUS_RED ? PAINT_LIFT / 2 : PAINT_LIFT;
+  const runs: [number, number, number, number][][] = [];
+  let run: [number, number, number, number][] | undefined;
+  for (let k = 0; k <= n; k++) {
+    const x = ax + ((bx - ax) * k) / n;
+    const z = az + ((bz - az) * k) / n;
+    const h = surf(x, z);
+    // (and none across a step in the paving: a kerb, a slab edge)
+    if (
+      h === undefined ||
+      (run && Math.abs(h - run[run.length - 1][2]) > PAINT_STEP * 0.3)
+    ) {
+      run = undefined;
+      if (h === undefined) continue;
+    }
+    if (!run) runs.push((run = []));
+    run.push([x, z, h, (L * k) / n]);
+  }
+  for (const r of runs) {
+    if (r.length < 2 || r[r.length - 1][3] - r[0][3] < PAINT_MIN_RUN) continue;
+    let prev: [number, number, number, number] | undefined;
+    for (const [x, z, h, s] of r) {
+      const d = s / PAINT_TILE;
+      const a = acc.v(x - ox, h + lift, z - oz, 0, d, WHITE);
+      const b = acc.v(x + ox, h + lift, z + oz, 1, d, WHITE);
+      if (yellow) {
+        const c = yellow === true ? YELLOW : yellow;
+        acc.col.splice(a * 3, 3, ...c);
+        acc.col.splice(b * 3, 3, ...c);
+      }
+      if (prev) {
+        // (face up whichever way the line runs)
+        const up = (x - prev[2]) * oz - (z - prev[3]) * ox > 0;
+        if (up) acc.idx.push(prev[0], prev[1], b, prev[0], b, a);
+        else acc.idx.push(prev[0], b, prev[1], prev[0], a, b);
+      }
+      prev = [a, b, x, z];
+    }
+  }
+}
+
 /** Yellow-hatched painted islands and NYC ladder crosswalks on the surface `surf` gives (undefined = none there). */
 function markings(
   tiles: Tiles,
@@ -3185,57 +3273,7 @@ function markings(
     bz: number,
     width: number,
     yellow: boolean | RGB,
-  ) => {
-    const L = Math.hypot(bx - ax, bz - az);
-    if (L < PAINT_MIN_RUN) return;
-    // (sampled finely: a line never spans land or an island between two paved points; the pieces the paving clips
-    // it into are kept from PAINT_MIN_RUN long - no loose bits)
-    const n = Math.max(1, Math.ceil(L / PAINT_STEP));
-    const ox = (-(bz - az) / L) * (width / 2);
-    const oz = ((bx - ax) / L) * (width / 2);
-    const acc = tiles.at('paint', ax, az);
-    // (a bus lane's red under the lane lines on it)
-    const lift = yellow === BUS_RED ? PAINT_LIFT / 2 : PAINT_LIFT;
-    const runs: [number, number, number, number][][] = [];
-    let run: [number, number, number, number][] | undefined;
-    for (let k = 0; k <= n; k++) {
-      const x = ax + ((bx - ax) * k) / n;
-      const z = az + ((bz - az) * k) / n;
-      const h = surf(x, z);
-      // (and none across a step in the paving: a kerb, a slab edge)
-      if (
-        h === undefined ||
-        (run && Math.abs(h - run[run.length - 1][2]) > PAINT_STEP * 0.3)
-      ) {
-        run = undefined;
-        if (h === undefined) continue;
-      }
-      if (!run) runs.push((run = []));
-      run.push([x, z, h, (L * k) / n]);
-    }
-    for (const r of runs) {
-      if (r.length < 2 || r[r.length - 1][3] - r[0][3] < PAINT_MIN_RUN)
-        continue;
-      let prev: [number, number, number, number] | undefined;
-      for (const [x, z, h, s] of r) {
-        const d = s / PAINT_TILE;
-        const a = acc.v(x - ox, h + lift, z - oz, 0, d, WHITE);
-        const b = acc.v(x + ox, h + lift, z + oz, 1, d, WHITE);
-        if (yellow) {
-          const c = yellow === true ? YELLOW : yellow;
-          acc.col.splice(a * 3, 3, ...c);
-          acc.col.splice(b * 3, 3, ...c);
-        }
-        if (prev) {
-          // (face up whichever way the line runs)
-          const up = (x - prev[2]) * oz - (z - prev[3]) * ox > 0;
-          if (up) acc.idx.push(prev[0], prev[1], b, prev[0], b, a);
-          else acc.idx.push(prev[0], b, prev[1], prev[0], a, b);
-        }
-        prev = [a, b, x, z];
-      }
-    }
-  };
+  ) => paintLine(tiles, surf, ax, az, bx, bz, width, yellow);
   for (const [ax, az, bx, bz, w] of bus) line(ax, az, bx, bz, w, BUS_RED);
   for (const p of painted) {
     if (p.length < 6) continue;
@@ -3658,7 +3696,7 @@ function roadFences(net: Network, field: NetField, w: Way, parts: Parts): void {
  * thin lines across each lane (drive video 1:32), not a crosswalk. */
 const BAR_N = 5;
 const BAR_STEP = 1.2;
-const BAR_L = 0.15;
+const BAR_L = 0.35;
 const BAR_GAP = 0.5;
 
 /** White bars across each lane of the stage road (`NetworkDef.laneBars`): a group of short ones, one per lane. */
@@ -3926,6 +3964,15 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
     for (const kind of [WALL_CUT, WALL_FILL]) {
       // (a fill wall is a parapet on the ground: the deck parapet's face line, one coping where the two meet)
       const tWall = kind === WALL_FILL ? sg * (foot + PARAPET_OUT) : tCut;
+      const streetBehind = (i0: number, i1: number) => {
+        let n = 0;
+        for (let i = i0; i <= i1; i++) {
+          const fr = frameAt(w, w.al.s[i]);
+          if (field.underDrawn(...lat(fr, tCut + sg * WALL_BACK)) !== undefined)
+            n++;
+        }
+        return n * 2 > i1 - i0 + 1;
+      };
       for (const [i0, i1] of styledRuns(net, w, side, kind)) {
         if (i1 - i0 < 1) continue;
         // (a lane wall in the hall is not built: the carriageway's barrier runs on there, `hallColumns`)
@@ -3966,6 +4013,10 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           const u = Math.max(0, 1 - d / JOINT_EASE);
           return u * u * (3 - 2 * u);
         };
+        // (a cut wall with the city street space behind most of it: that paving is the land, the wall a thin body - no
+        // 3 m coping standing over the street as a grey slab, Kew Gardens 6 950 m)
+        const thin =
+          kind === WALL_CUT && (w.wallLane[side][i0] || streetBehind(i0, i1));
         for (const s of rowsBetween(w, s0, s1)) {
           const fr = frameAt(w, s);
           // (a joint end reaches a little past the node: the two ways' walls overlap there, no wedge where they kink)
@@ -4022,7 +4073,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                   jTop;
             face.push({ x, z, bot: E - 0.3, top });
             // the back of the coping drops to the land it holds (a lane wall is a thin body in the gap)
-            const back = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
+            const back = thin || w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
             const [rx, rz] = lat(fr, tWall + v + sg * back);
             rear.push({
               x: rx,
@@ -4109,9 +4160,9 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         // coping / cap: a slab on top reaching back over the land behind
         const back =
           kind === WALL_CUT
-            ? sg * (w.wallLane[side][i0] ? LANE_WALL_W : WALL_BACK)
+            ? sg * (thin ? LANE_WALL_W : WALL_BACK)
             : -sg * FILL_W;
-        if (kind === WALL_CUT && !w.wallLane[side][i0]) {
+        if (kind === WALL_CUT && !thin) {
           // the coping in the wall's stone; behind it, over a wall carrying a street's edge or with one right behind, the sidewalk
           // (drive videos s06 0:55-0:59: a thin coping, the railing, then the pavement - no band of stone)
           const tc = tWall + sg * WALL_COPING;
@@ -4144,6 +4195,13 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             if (!w.wallCarried[side][kk]) return 0;
             for (let o = 0.5; o <= CAP_REACH; o += 0.5) {
               const off = tWall + back + sg * o;
+              // (the city street space paves the land behind the wall: no cap over it, which stood as a grey slab
+              // over the street, Kew Gardens 6 950 m)
+              if (
+                field.underDrawn(r.x + r.tz * off, r.z - r.tx * off) !==
+                undefined
+              )
+                return 0;
               const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
               if (hit && hit.surface !== 'grass' && Math.abs(hit.h - r.y) < 0.6)
                 return o;
