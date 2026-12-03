@@ -38,7 +38,7 @@ import {
   RAIL_POST,
   RAIL_STEEL,
 } from '../barrier-mesh';
-import { chainLinkMaterial } from '../cut-wall-mesh';
+import { chainLinkMaterial, weatheredFace } from '../cut-wall-mesh';
 import {
   clearancePlateTexture,
   feetInches,
@@ -4222,7 +4222,11 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           });
           flush();
         }
-        b.wall(face, color);
+        // (a concrete cut wall: cast panels with their joints, rain streaks from the coping, a damp foot - the released
+        // map's weathered walls, in the retaining walls' grey; reversed: that face's winding runs the other way)
+        if (kind === WALL_CUT && style.wall !== 'stone')
+          weatheredFace(b, [...face].reverse(), RETAIN);
+        else b.wall(face, color);
         if (inner.length) b.wall(inner, color);
         if (rear.length) b.wall(rear, color);
         // coping / cap: a slab on top reaching back over the land behind
@@ -4675,19 +4679,12 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     }
     // a pier wall in the median of each divided road beneath (both carriageways' crossings), else piers under long
     // decks, clear of the roads beneath
-    const piers = medianPiers(
-      net,
-      field,
-      w,
-      s0,
-      s1,
-      edgeL,
-      edgeR,
-      p,
-      abutStone,
-    );
+    const clear = net.deckClearSpan(w);
+    const piers = clear
+      ? 0
+      : medianPiers(net, field, w, s0, s1, edgeL, edgeR, p, abutStone);
     const len = s1 - s0;
-    if (len > 28 && !own && !piers) {
+    if (len > 28 && !own && !piers && !clear) {
       const n = Math.round(len / 24);
       for (let k = 1; k < n; k++) {
         const s = s0 + (len * k) / n;
