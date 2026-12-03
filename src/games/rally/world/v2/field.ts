@@ -53,6 +53,11 @@ const CORRIDOR_PAD = 0.3;
 const MEDIAN_MAX = 12;
 const CONTACT_MAX = 2;
 const CORRIDOR_NEAR = new Map<number, Projection>();
+/** `NetField.goreIsland`: widest land between a ramp and the road it leaves or joins (m). */
+const GORE_MAX = 45;
+const GORE_NEAR = new Map<number, Projection>();
+const isRampOrLimited = (w: Way): boolean =>
+  isLimited(w) || w.kind === 'motorway_link' || w.kind === 'trunk_link';
 /** Terrain under a meshed element sits this far below it (the mesh is the surface). */
 const SINK = 0.04;
 /** The land this far (m) under the city street space's paving (drawn with no depth bias: more room than SINK). */
@@ -940,6 +945,53 @@ export class NetField {
       }
     return best;
   }
+
+  /**
+   * A gore island: open land between a ramp and the carriageway (or ramp) it leaves or joins, under GORE_MAX m across:
+   * the distance (m) from (x, z) to the nearer of the two pavement edges; -1 elsewhere (on a road, a median between
+   * two carriageways, city land). Drawn as worn verge land, not a lawn (TerrainGenerator.paintGore).
+   */
+  goreIsland(x: number, z: number): number {
+    const near = this.net.nearLines(
+      x,
+      z,
+      GORE_MAX,
+      GORE_NEAR,
+      (q) => !isRampOrLimited(q) || q.internal,
+    );
+    const sides = this.gGore;
+    sides.length = 0;
+    for (const [wi, p] of near) {
+      const w = this.net.ways[wi];
+      if (this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
+      if (w.st[k] !== ST_GROUND) continue;
+      const sg = p.t >= 0 ? 1 : -1;
+      const pave = Math.abs(
+        worldT(w, p.i, p.f, sg * (sg > 0 ? w.sec.paveL : w.sec.paveR)),
+      );
+      const e = Math.abs(p.t) - pave;
+      // (on a pavement: no island)
+      if (e < 0) return -1;
+      sides.push({ w, e, vx: w.al.tz[k] * sg, vz: -w.al.tx[k] * sg });
+    }
+    // (only the nearest road each way: past a carriageway, the land beyond it is not this island - the median beside
+    // a ramp's carriageway)
+    const nearest = (a: (typeof sides)[number]): boolean =>
+      !sides.some((c) => c.e < a.e && a.vx * c.vx + a.vz * c.vz > 0.5);
+    let best = Infinity;
+    for (const a of sides)
+      for (const b of sides) {
+        if (a.w === b.w || a.vx * b.vx + a.vz * b.vz > -0.3) continue;
+        if (a.e + b.e > GORE_MAX || !nearest(a) || !nearest(b)) continue;
+        // (a ramp on at least one side: two carriageways' median is not a gore)
+        if (isLimited(a.w) && isLimited(b.w)) continue;
+        best = Math.min(best, a.e, b.e);
+      }
+    return best === Infinity ? -1 : best;
+  }
+
+  private readonly gGore: { w: Way; e: number; vx: number; vz: number }[] = [];
 
   /** Trench way w runs on the ground at the level of the plaza holding (x, z) there (within PLAZA_GRADE). */
   private plazaGrade(

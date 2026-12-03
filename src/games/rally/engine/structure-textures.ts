@@ -122,7 +122,7 @@ export interface SignBoard {
   /** Last line smaller ("1/4 MILE", "NEXT RIGHT"); omitted = none. */
   small?: string;
   /** Arrow under the text: 'down' (this lane), 'right' / 'left' (exit), omitted = none. */
-  arrow?: 'down' | 'right' | 'left';
+  arrow?: 'down' | 'right' | 'left' | 'upRight';
   /** A yellow warning board instead: the winding-road arrow and its advisory speed plate (mph); `lines` unused. */
   winding?: number;
 }
@@ -175,6 +175,7 @@ export function signBoardTexture(b: SignBoard): Texture {
       ctx.translate(w / 2, h - 70);
       if (b.arrow === 'right') ctx.rotate(-Math.PI / 2);
       if (b.arrow === 'left') ctx.rotate(Math.PI / 2);
+      if (b.arrow === 'upRight') ctx.rotate((-3 * Math.PI) / 4);
       ctx.beginPath();
       ctx.moveTo(0, 40);
       ctx.lineTo(-38, -4);

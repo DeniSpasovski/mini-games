@@ -679,7 +679,8 @@ export interface SignBoardDef {
   lines: string[];
   /** Smaller last line ("1/4 MILE"). */
   small?: string;
-  arrow?: 'down' | 'right' | 'left';
+  /** 'upRight': up and to the right (the exit lane leaving ahead). */
+  arrow?: 'down' | 'right' | 'left' | 'upRight';
   /** A yellow winding-road warning board with this advisory speed (mph) in place of a guide board. */
   winding?: number;
 }
@@ -696,11 +697,18 @@ export interface OverheadSignDef {
   splits?: { minX?: number; ahead?: number };
   /** Every gantry on lattice legs with a braced box-truss beam (a city expressway's big guide gantries). */
   lattice?: boolean;
-  /** Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default). */
+  /** ... the lattice legs slim ladders (two tubes and rungs, well under 1 m wide) instead of 2 m towers. */
+  slimLegs?: boolean;
+  /**
+   * Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default);
+   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges, `backs` grey board
+   * backs over the other carriageway (its own boards face the other way).
+   */
   signs?: {
     along: number;
     boards: SignBoardDef[];
-    span?: 'cantilever' | 'portal';
+    span?: 'cantilever' | 'portal' | 'both';
+    backs?: number;
   }[];
 }
 

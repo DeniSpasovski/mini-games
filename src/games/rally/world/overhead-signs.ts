@@ -22,13 +22,16 @@ export interface GantryPlan {
   /** A gantry over another road (an interchange split): its own frame instead of the stage road at `along`. */
   frame?: { x: number; y: number; z: number; tx: number; tz: number };
   /** 'cantilever' = one post on the right, the arm over the right lane; 'portal' = posts both sides, a beam across. */
-  span: 'cantilever' | 'portal';
+  span: 'cantilever' | 'portal' | 'both';
   /** Posts: lateral distance from the road centre (+ = left) and how far the ground there is below the road centre. */
   posts: { lateral: number; drop: number }[];
-  /** Boards along the beam: lateral centre (+ = left) and content. */
-  boards: { lateral: number; def: SignBoardDef; w?: number }[];
+  /** Boards along the beam: lateral centre (+ = left) and content; `back` = only a board's grey back (the other
+   * carriageway's board seen from behind). */
+  boards: { lateral: number; def: SignBoardDef; w?: number; back?: boolean }[];
   /** Lattice legs + a braced box-truss beam (OverheadSignDef `lattice`) instead of round posts. */
   lattice?: boolean;
+  /** ... on slim ladder legs (OverheadSignDef `slimLegs`). */
+  slim?: boolean;
 }
 
 export interface OverheadSigns {
@@ -38,6 +41,8 @@ export interface OverheadSigns {
 
 /** Posts stand this far beyond the road edge (behind the barrier and the lamp posts), m. */
 const POST_CLEAR = 2.1;
+/** A gantry over both carriageways looks this far across the median for the other one (m). */
+const BOTH_REACH = 40;
 /** Exit sign ahead of the ramp mouth (m). */
 const EXIT_AHEAD = 130;
 export const POST_RADIUS = 0.25;
@@ -112,15 +117,18 @@ export function overheadSigns(
   junctions: readonly Junction[],
   /** On a road-network map: the lateral of the stage road's barrier at `along` on that side (+1 left), if one stands. */
   barrierAt?: (along: number, side: 1 | -1) => number | undefined,
+  /** On a road-network map: (x, z) is on any road's pavement (a gantry over both carriageways finds the other one). */
+  onRoad?: (x: number, z: number) => boolean,
 ): OverheadSigns {
   const out: OverheadSigns = { gantries: [], colliders: [] };
   const def = map.overheadSigns;
   if (!def) return out;
   const plans: {
     along: number;
-    span: 'cantilever' | 'portal';
+    span: 'cantilever' | 'portal' | 'both';
     boards: SignBoardDef[];
     frame?: SplitFrame;
+    backs?: number;
   }[] = [];
 
   if (def.exits && net) {
@@ -166,7 +174,12 @@ export function overheadSigns(
     }
   }
   for (const s of def.signs ?? [])
-    plans.push({ along: s.along, span: s.span ?? 'portal', boards: s.boards });
+    plans.push({
+      along: s.along,
+      span: s.span ?? 'portal',
+      boards: s.boards,
+      backs: s.backs,
+    });
   if (def.splits && net)
     for (const sp of splitSigns(net, ground, def.splits))
       plans.push({ along: 0, span: 'portal', ...sp });
@@ -200,8 +213,40 @@ export function overheadSigns(
     // lanes beyond)
     const postAt = (side: 1 | -1): number =>
       (p.frame ? undefined : barrierAt?.(p.along, side)) ?? clear(side);
+    // over both carriageways: on the median side across the other carriageway to clear land beyond its edge (its middle
+    // kept for the board backs); a lone road (no other within BOTH_REACH m) keeps the plain clear post
+    let otherMid: number | undefined;
+    const paved = (lat: number): boolean => {
+      const x = s.x + s.tz * lat;
+      const z = s.z - s.tx * lat;
+      if (onRoad) return onRoad(x, z);
+      if (!net) return false;
+      net.query(x, z, postQ, 'tarmac');
+      return postQ.found && postQ.distance <= postQ.halfWidth + 0.5;
+    };
+    const across = (side: 1 | -1): number => {
+      let lat = side * edge;
+      let enter: number | undefined;
+      for (let k = 0; k < BOTH_REACH * 10; k++) {
+        const on = paved(lat);
+        if (on && enter === undefined) enter = lat;
+        if (!on && enter !== undefined) {
+          otherMid = (enter + lat) / 2;
+          // past its edge, clear of any road beyond (a service road)
+          let post = lat + side * (POST_CLEAR - 0.5);
+          for (let j = 0; j < 200 && paved(post); j++) post += side * 0.1;
+          return post;
+        }
+        lat += side * 0.1;
+      }
+      return clear(side);
+    };
     const posts = (
-      p.span === 'portal' ? [postAt(1), postAt(-1)] : [postAt(-1)]
+      p.span === 'both'
+        ? [across(1), clear(-1)]
+        : p.span === 'portal'
+          ? [postAt(1), postAt(-1)]
+          : [postAt(-1)]
     ).map((lateral) => ({ lateral, drop: drop(lateral) }));
     // Boards: a cantilever hangs its boards over the right half of the road; a portal spreads them across. Between
     // posts on the barriers the boards fit the span between them (narrower boards where two do not fit).
@@ -220,21 +265,31 @@ export function overheadSigns(
         ? inner / k
         : Math.max(s.halfWidth * 1.1, BOARD_PITCH);
     const mid = onBarriers ? (posts[0].lateral + posts[1].lateral) / 2 : 0;
-    const boards = p.boards.map((def2, i) => {
+    const boards: GantryPlan['boards'] = p.boards.map((def2, i) => {
       const lateral =
         p.span === 'portal'
           ? mid + ((k - 1) / 2 - i) * pitch
-          : -s.halfWidth * 0.5 - i * 3.9;
+          : p.span === 'both'
+            ? ((k - 1) / 2 - i) * BOARD_PITCH
+            : -s.halfWidth * 0.5 - i * 3.9;
       return pitch < BOARD_PITCH && p.span === 'portal'
         ? { lateral, def: def2, w: pitch - (BOARD_PITCH - BOARD_W) }
         : { lateral, def: def2 };
     });
+    if (p.span === 'both' && otherMid !== undefined)
+      for (let i = 0; i < (p.backs ?? 0); i++)
+        boards.push({
+          lateral: otherMid + (((p.backs ?? 0) - 1) / 2 - i) * BOARD_PITCH,
+          def: { lines: [] },
+          back: true,
+        });
     out.gantries.push({
       along: p.along,
       span: p.span,
       posts,
       boards,
       ...(def.lattice ? { lattice: true } : {}),
+      ...(def.slimLegs ? { slim: true } : {}),
       ...(p.frame ? { frame: p.frame } : {}),
     });
     for (const post of posts) {

@@ -29,7 +29,6 @@ import type { World } from './world';
  */
 
 const STEEL = '#9ea4a8';
-const DARK = '#2b2e33';
 /** Board size (m): the texture is 1024 x 640. */
 const BOARD_W = 3.8;
 const BOARD_H = BOARD_W * (640 / 1024);
@@ -38,6 +37,10 @@ const TRUSS_H = 0.9;
 /** Lattice leg: chord spacing and brace step (m). */
 const LEG = 0.9;
 const LEG_STEP = 1.1;
+/** Slim ladder leg: tube spacing across the travel direction (m). */
+const SLIM_LEG = 0.6;
+/** A board's grey back. */
+const BACK = '#8d9196';
 
 const matCache = new Map<string, MeshStandardMaterial>();
 function textured(t: Texture): MeshStandardMaterial {
@@ -73,8 +76,30 @@ function gantry(g: GantryPlan): {
   const solids: BufferGeometry[] = [];
   const maps = new Map<Texture, BufferGeometry[]>();
   const beamY = GANTRY_CLEARANCE + BOARD_H + 0.3;
+  // Slim lattice legs: a ladder of two tubes and rungs across the travel direction on a small footing (the video's
+  // gantries over both carriageways).
+  if (g.lattice && g.slim)
+    for (const p of g.posts) {
+      const y0 = -p.drop - 0.3;
+      const top = beamY + TRUSS_H;
+      const h = top - y0;
+      solids.push(box(0.7, 0.6, 1.2, p.lateral, y0 + 0.3, 0, '#8e8c86'));
+      for (const dz of [-SLIM_LEG / 2, SLIM_LEG / 2])
+        solids.push(
+          solid(
+            new CylinderGeometry(0.09, 0.1, h, 8).translate(
+              p.lateral,
+              (top + y0) / 2,
+              dz,
+            ),
+            STEEL,
+          ),
+        );
+      for (let y = y0 + 0.9; y < top; y += LEG_STEP)
+        solids.push(box(0.05, 0.05, SLIM_LEG, p.lateral, y, 0));
+    }
   // Lattice legs: four angle chords on a footing, ladder braces and diagonals on every face.
-  if (g.lattice)
+  else if (g.lattice)
     for (const p of g.posts) {
       const y0 = -p.drop - 0.3;
       const top = beamY + TRUSS_H;
@@ -169,17 +194,24 @@ function gantry(g: GantryPlan): {
           ),
         );
   }
-  // Boards hung under the beam, face towards the oncoming driver (-Z), dark back.
+  // Boards hung under the beam, face towards the oncoming driver (-Z), grey back (drive video 1:14).
   for (const b of g.boards) {
-    const tex = signBoardTexture(b.def);
     const bw = b.w ?? BOARD_W;
     const bh = bw * (640 / 1024);
     const y = beamY - 0.15 - bh / 2;
+    // (the other carriageway's board from behind: its grey back and hangers only)
+    if (b.back) {
+      solids.push(box(bw, bh * 0.85, 0.05, b.lateral, y, 0.0, BACK));
+      for (const dx of [-bw * 0.3, bw * 0.3])
+        solids.push(box(0.08, 0.3, 0.08, b.lateral + dx, beamY - 0.15, 0));
+      continue;
+    }
+    const tex = signBoardTexture(b.def);
     const face = new PlaneGeometry(bw, bh)
       .rotateY(Math.PI)
       .translate(b.lateral, y, -0.03);
     maps.set(tex, [...(maps.get(tex) ?? []), face.toNonIndexed()]);
-    solids.push(box(bw, bh, 0.05, b.lateral, y, 0.0, DARK));
+    solids.push(box(bw, bh, 0.05, b.lateral, y, 0.0, BACK));
     for (const dx of [-bw * 0.3, bw * 0.3])
       solids.push(box(0.08, 0.3, 0.08, b.lateral + dx, beamY - 0.15, 0));
   }
