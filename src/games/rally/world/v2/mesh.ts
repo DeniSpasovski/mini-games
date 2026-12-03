@@ -2608,6 +2608,8 @@ function underNear(field: NetField, x: number, z: number): number | undefined {
 const CORRIDOR_RISE_REACH = 3;
 const CORRIDOR_RISE = 0.3;
 const CORRIDOR_EDGE = { h: 0 };
+/** ... nor on a gore island: cut this far (m) past the island's pavement edges. */
+const GORE_CUT = 1;
 export function streetSpacePoints(
   net: Network,
   field: NetField,
@@ -2618,7 +2620,14 @@ export function streetSpacePoints(
   pts.forEach(([x, z], k) => {
     // (never into a parkway's own corridor: its verges and median, `parkwayCorridor`)
     const corridor = field.parkwayCorridor(x, z, CORRIDOR_EDGE);
-    const margin = Math.max(cutMargin(net, field, x, z), corridor);
+    // (nor on a gore island between a ramp and its road: grass to the pavements' edges, no strip of city paving left
+    // along the barrier with a saw-tooth edge - the run-out past the finish, 7 650 m)
+    const gore = field.goreIsland(x, z);
+    const margin = Math.max(
+      cutMargin(net, field, x, z),
+      corridor,
+      gore < 0 ? -Infinity : gore + GORE_CUT,
+    );
     // (a vertex on the outline can fall just outside the field's cells: the height next to it)
     // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
     const h =

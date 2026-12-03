@@ -153,6 +153,8 @@ const WALL_GRADE_FALL = 0.5;
  * BETWEEN_HUMP of the higher edge (the streets dipping under a bridge take the land with them; no mound of old land). */
 const BETWEEN_MAX = 26;
 const BETWEEN_HUMP = 0.4;
+/** A gore island between a ramp and its road lies no lower than this under the plane between their edges (m). */
+const GORE_DIP = 0.3;
 /** An island: roads within BETWEEN_MAX all round it (no gap wider than this between their directions, rad) - it lies
  * level with them like the land between two (v1: the islands of a junction at kerb height, no mound of old land). */
 const ISLAND_GAP = 2.6;
@@ -1443,6 +1445,7 @@ export class NetField {
   // groundAt's working lists, emptied on each call (no call inside it asks for the ground again): no arrays made per
   // height sample
   private readonly gSide: {
+    w: Way;
     d: number;
     E: number;
     dp: number;
@@ -1708,6 +1711,7 @@ export class NetField {
           (left ? w.sec.paveL : w.sec.paveR) +
           (els[0]?.kind === 'kerb' ? els[0].w : 0);
         const cand = {
+          w,
           d,
           E,
           dp: u - pe,
@@ -1829,6 +1833,17 @@ export class NetField {
         const between = Math.max(a.E, b.E) + BETWEEN_HUMP;
         cap = Math.min(cap, between);
         floor = Math.min(floor, between);
+        // (a gore island between a ramp and the road it leaves or joins: graded edge to edge, a shallow dip at most -
+        // no 1 m hollow behind the barrier with the slab's side standing over it; the run-out past the finish, 7 650 m)
+        if (
+          isRampOrLimited(a.w) &&
+          isRampOrLimited(b.w) &&
+          !(isLimited(a.w) && isLimited(b.w))
+        )
+          floor = Math.max(
+            floor,
+            (a.E * b.d + b.E * a.d) / Math.max(1e-3, a.d + b.d) - GORE_DIP,
+          );
       }
     }
     // the land beside a junction's paving: its edge's cut / fill slope (a road's daylight), the paving not counting as
