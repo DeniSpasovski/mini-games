@@ -1569,12 +1569,13 @@ export class NetField {
         // the land under a deck stays under its soffit (at an abutment the approach fill ends at the deck end)
         const footD = p.t >= 0 ? w.sec.footL : w.sec.footR;
         const soffit = this.net.surfaceAt(w, p.i, p.f, 0) - DECK_DEPTH - 0.15;
-        // (the other carriageway's deck running on past the stage road's, which is back on the ground beside it: the
-        // strip between them lies level from edge to edge, not down under the deck - 4 858 / 4 926 m)
+        // (one carriageway's deck running on past the other's, which is back on the ground beside it - at either end
+        // of a twin bridge: the strip between them lies level from edge to edge, not down under the deck - 4 858 /
+        // 4 926 m, 2 750 m)
         if (
           Math.abs(p.t) > footD &&
           Math.abs(p.t) - footD < STRIP_MAX &&
-          this.besideGroundStage(w, k, p.t)
+          this.besideGroundTwin(w, k, p, near)
         ) {
           const sg = p.t >= 0 ? -1 : 1;
           edges.push({
@@ -1958,20 +1959,30 @@ export class NetField {
   }
 
   /**
-   * Sample k of the stage road's other carriageway `w` lies on a deck while the stage road beside it, on the side of
-   * lateral `t`, runs on the ground.
+   * Sample k of a carriageway `w` (the stage road or its other carriageway) lies on a deck, and the point (`p`, beside
+   * it) lies between it and the other carriageway on the ground, both edges within STRIP_MAX.
    */
-  private besideGroundStage(w: Way, k: number, t: number): boolean {
-    const st = w.corr?.[k];
-    if (st === undefined || Number.isNaN(st)) return false;
-    const stage = this.net.stage;
-    const step = stage.al.length / Math.max(1, stage.al.n - 1);
-    const j = Math.min(stage.al.n - 1, Math.max(0, Math.round(st / step)));
-    if (stage.st[j] !== ST_GROUND) return false;
-    const d =
-      (stage.al.x[j] - w.al.x[k]) * w.al.tz[k] -
-      (stage.al.z[j] - w.al.z[k]) * w.al.tx[k];
-    return d > 0 === t > 0;
+  private besideGroundTwin(
+    w: Way,
+    k: number,
+    p: Projection,
+    near: Map<number, Projection>,
+  ): boolean {
+    if (!w.stage && !w.corr) return false;
+    const ut = Math.abs(p.t);
+    for (const [qi, q] of near) {
+      const o = this.net.ways[qi];
+      if (o === w || (o.stage ? !w.corr : !(o.corr && w.stage))) continue;
+      const ko = q.f < 0.5 ? q.i : q.i + 1;
+      if (o.st[ko] !== ST_GROUND) continue;
+      const uo = Math.abs(q.t);
+      const footO = q.t >= 0 ? o.sec.footL : o.sec.footR;
+      if (uo < footO || uo - footO > STRIP_MAX) continue;
+      // (between the two: their lines further apart than either is from the point)
+      const d = Math.hypot(w.al.x[k] - o.al.x[ko], w.al.z[k] - o.al.z[ko]);
+      if (d > 0.75 * (ut + uo)) return true;
+    }
+    return false;
   }
 
   /** Top of a tunnel's roof slab at (x, z) (the street level over the trench), undefined off every slab. */

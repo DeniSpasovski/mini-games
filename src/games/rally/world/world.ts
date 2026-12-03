@@ -326,9 +326,8 @@ export class World implements GroundProvider {
         this.landmarks.some((l) => l.occupies(x, z, 1.5)) ||
         // No trees hanging into an underpass trench.
         this.gen.inUnderpassTrench(x, z) ||
-        // v2: nothing on a road section, junction or sidewalk corner (+ a metre), nor on / under a deck's structure.
+        // v2: nothing on a road section, junction or sidewalk corner (+ a metre).
         !!this.gen.netField?.occupied(x, z, 1) ||
-        !!this.gen.netField?.net.overDeck(x, z) ||
         // Nothing grows on a culvert's walls or in its gully.
         this.gen.nearCulvert(x, z, 2.5) ||
         // Nothing grows on a service park's level lot.
@@ -350,6 +349,10 @@ export class World implements GroundProvider {
         treeSetback: map.treeSetback,
         treeCrownClear: map.treeCrownClear,
         heroTrees: map.heroTrees,
+        // v2: nothing on or under a deck's structure.
+        dropAt: this.gen.netField
+          ? (x, z) => this.gen.netField!.net.overDeck(x, z)
+          : undefined,
         // (read when the scatter streams in, after the runs are built below)
         railAt: (along, side) => {
           let o = -1;

@@ -1041,6 +1041,9 @@ export class Network {
     land: (x: number, z: number, self: Way) => number,
   ): void {
     this.decksOverLanes();
+    // (the decks run on over the lanes beneath: the twin decks' shared stretch again, as long as the decks are now)
+    this.twinDecks();
+    this.medianBoxes = undefined;
     this.divides = [];
     this.portalRuns = [];
     for (const w of this.ways) this.wallsOf(w, surfaceAt, onRoad, land);
@@ -3681,6 +3684,12 @@ export class Network {
    * two parapets side by side with the land showing up between them.
    */
   private twinDecks(): void {
+    // (run again once the decks are final: the earlier pass's spans give way to the new ones)
+    const prev = new Set(this.twinSpans);
+    for (let k = this.medianDecks.length - 1; k >= 0; k--)
+      if (prev.has(this.medianDecks[k])) this.medianDecks.splice(k, 1);
+    this.twinSpans.length = 0;
+    this.twins.length = 0;
     const stage = this.stage;
     const step = stage.al.length / Math.max(1, stage.al.n - 1);
     for (const w of this.ways) {
@@ -3705,8 +3714,10 @@ export class Network {
           b = Math.max(b, st);
         }
         if (b > a) {
-          this.medianDecks.push([a - TWIN_DECK_PAD, b + TWIN_DECK_PAD]);
-          this.twins.push(w);
+          const span: [number, number] = [a - TWIN_DECK_PAD, b + TWIN_DECK_PAD];
+          this.medianDecks.push(span);
+          this.twinSpans.push(span);
+          if (!this.twins.includes(w)) this.twins.push(w);
         }
       }
     }
@@ -3795,6 +3806,8 @@ export class Network {
 
   /** The other carriageway's ways on a deck beside the stage road's (`twinDecks`). */
   private readonly twins: Way[] = [];
+  /** `twinDecks`' own entries of `medianDecks`. */
+  private readonly twinSpans: [number, number][] = [];
 
   /** The other carriageway's sample nearest the stage station `st` on a twin deck (one structure with the stage road's). */
   twinAt(st: number): { w: Way; i: number } | undefined {
