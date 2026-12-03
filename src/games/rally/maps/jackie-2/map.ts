@@ -193,7 +193,8 @@ export const jackie2Map: MapDef = {
     goreHatch: true,
     laneBars: [1780],
     // pale cement-concrete pavement with sealed joints east of the Queens Blvd tunnel (drive video 5:30-5:49, opposite
-    // lane 0:36-0:38); asphalt through the tunnel and at both portals (opposite lane 0:41-0:44 and 0:55-0:59)
+    // lane 0:36-0:38); asphalt through the tunnel and at both portals (opposite lane 0:41-0:44 and 0:55-0:59). The
+    // interchange's ramps and flyovers past the finish stay asphalt: only the parkway's own lanes are seen in the videos
     pavement: [{ from: 7474, to: 8000, surface: 'concrete' }],
     // the Queens Blvd tunnel's built-up steel girders: 12'-8" / 12'-10" under them on its plates (lidar deck top less
     // the floor less the slab)

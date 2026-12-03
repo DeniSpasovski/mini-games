@@ -196,7 +196,7 @@ const effRank = (w: Way) =>
 /** A motorway / trunk way running along the stage road within this centre distance (m) is its other carriageway
  * (a mainline converging from further out has its own profile and crossings). */
 const CORRIDOR = 18;
-/** A highway ramp takes the pavement of the stage road within this distance (m, `NetworkDef.pavement`). */
+/** A tunnel lane running on past the portal takes the pavement of the stage road within this distance (m, `NetworkDef.pavement`). */
 const PAVEMENT_REACH = 120;
 /** A bore's soffit where the map's `tunnels` name none: plain beams this deep (m), and how far from the stage road a
  * bore takes the stage's stretch (m, `girderAt`). */
@@ -3850,9 +3850,10 @@ export class Network {
   pavementAt(w: Way, i: number): 'concrete' | undefined {
     if (!this.pavement.length) return undefined;
     let st = this.stationOf(w, i);
-    // a highway ramp: the station of the stage road nearest to it (the interchange is paved alike)
+    // a tunnel lane that runs on past the portal: the station of the stage road nearest to it (paved alike); the
+    // interchange's ramps and flyovers stay asphalt, only the parkway's own concrete is seen in the drive videos
     // (asked once per triangle of the street space: kept per sample, the network is final by the mesh build)
-    if (Number.isNaN(st) && w.tpl.pave === 'asphalt_hw') {
+    if (Number.isNaN(st) && w.tpl.id === 'nyc_tunnel_lane') {
       const key = w.index * 65536 + i;
       const kept = this.rampStation.get(key);
       if (kept !== undefined) st = kept;
