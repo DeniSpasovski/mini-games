@@ -251,7 +251,11 @@ log('cells');
 describe('jackie 2: street space self-checks', () => {
   test('a. every street space cell is paved (bare m2 per 100 m of stage)', () => {
     const cells = [...space.entries()].filter(([, c]) => !overCut(c));
-    const bare = cells.filter(([k]) => !top.has(k));
+    // (the parkway's own corridor, its verges and a narrow median, is never street space, nor is street space rising
+    // over its foot within 3 m of it: `parkwayCorridor`, v2/mesh.ts `streetSpacePoints`)
+    const bare = cells.filter(
+      ([k, c]) => !top.has(k) && field.parkwayCorridor(c.x, c.z) <= -3,
+    );
     const per = new Map<number, number>();
     for (const [, c] of bare)
       per.set(

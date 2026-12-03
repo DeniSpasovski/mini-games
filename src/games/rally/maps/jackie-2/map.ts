@@ -683,7 +683,7 @@ export const jackie2Map: MapDef = {
       to: 7800,
       faceRoad: true,
     },
-    // Crowds at the start, the splits and the finish (behind the barriers; on the right past 165 m lies the entrance
+    // Crowds at the start, the splits and the finish (behind the barriers; on the left past 165 m lies the entrance
     // ramp's hatched gore, open to the lanes: none there).
     {
       asset: 'spectator',
@@ -697,7 +697,7 @@ export const jackie2Map: MapDef = {
     {
       asset: 'spectator',
       at: [180, 210],
-      side: 'left',
+      side: 'right',
       offset: 3.6,
       count: 6,
       spread: 12,
