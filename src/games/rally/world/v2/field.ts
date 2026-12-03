@@ -43,6 +43,8 @@ import { SINK_RAMP, SLAB_SINKS } from '../road-slab';
  * Pure (node tests run it); the heightfield and physics call it per sample, so it uses a segment grid.
  */
 
+/** `NetField.top`'s rank of a hit on a way's verge / sidewalk band: below every pavement (way ranks are 0..). */
+const VERGE_RANK = -0.5;
 /** Terrain under a meshed element sits this far below it (the mesh is the surface). */
 const SINK = 0.04;
 /** The land this far (m) under the city street space's paving (drawn with no depth bias: more room than SINK). */
@@ -2189,7 +2191,9 @@ export class NetField {
         -gx / l,
         1 / l,
         -gz / l,
-        w.tpl.rank,
+        // (its verge / sidewalk band under another way's pavement - a ramp merging alongside, the start's merge - is
+        // that pavement's: the paving wins over the strip it covers)
+        Math.abs(p.t) > pv ? VERGE_RANK : w.tpl.rank,
       );
     }
     const slab = this.slabAt(x, z);

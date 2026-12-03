@@ -65,6 +65,7 @@ import {
 import {
   DECK_DEPTH,
   goreAt,
+  hostEdgeAcross,
   type Junction,
   type Network,
   type Plaza,
@@ -1127,19 +1128,9 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
       const p = near.get(host.index);
       if (!p || p.s < host.cut0 || p.s > host.al.length - host.cut1)
         return undefined;
-      const hx =
-        host.al.x[p.i] +
-        (host.al.x[Math.min(host.al.n - 1, p.i + 1)] - host.al.x[p.i]) * p.f;
-      const hz =
-        host.al.z[p.i] +
-        (host.al.z[Math.min(host.al.n - 1, p.i + 1)] - host.al.z[p.i]) * p.f;
-      // the host's centre and its near edge, as laterals in this way's frame
-      const tH = (hx - fr.x) * fr.tz - (hz - fr.z) * fr.tx;
-      const sg = Math.sign(tH) || 1;
-      const pave = p.t >= 0 ? host.sec.paveL : host.sec.paveR;
-      const edge = tH - sg * pave;
-      const hEdge = net.surfaceAt(host, p.i, p.f, Math.sign(p.t) * pave);
-      return { sg, edge, hEdge };
+      // the host's near edge along this frame's cross line (`hostEdgeAcross`: on its surveyed width, `worldT`)
+      const e = hostEdgeAcross(net, host, p, fr.tx, fr.tz);
+      return e && { sg: e.sg, edge: e.u, hEdge: e.h };
     };
     // row points (x, h, z, u, v per column), then their vertices in each material's mesh (made on first use)
     // (a way with a gore has one more column per side: its pavement edge, or out on its host's edge over the gore
@@ -3701,12 +3692,16 @@ function goreHatches(net: Network, field: NetField, tiles: Tiles): void {
       outer = [];
     };
     for (let i = 0; i < w.al.n; i++) {
-      const t = g.t[i];
       const pave = g.side[i] > 0 ? w.sec.paveL : w.sec.paveR;
-      if (Number.isNaN(t) || Math.abs(t) - pave < GORE_HATCH_MIN) {
+      // (the paved wedge, `goreAt`: back to the ramp's edge at the island's nose)
+      const u = Number.isNaN(g.t[i])
+        ? 0
+        : (goreAt(w, i, 0, g.side[i] > 0)?.u ?? 0);
+      if (u - pave < GORE_HATCH_MIN) {
         flush();
         continue;
       }
+      const t = g.side[i] * u;
       const fr = frameAt(w, w.al.s[i]);
       inner.push(...lat(fr, g.side[i] * pave));
       const [x, z] = [fr.x + fr.tz * t, fr.z - fr.tx * t];
@@ -5105,9 +5100,10 @@ export function barrierRuns(
       const z = w.al.z[i] - w.al.tx[i] * worldT(w, i, 0, t);
       const h = net.surfaceAt(w, i, 0, t);
       // open where a ramp merges in / out, or where the roadway alongside outranks this one (its barrier stands in
-      // the gap); a painted gore alongside keeps the barrier up to its nose (in a hall the lane wall beside it is not
+      // the gap); a painted gore alongside opens it too, up to the gore's end (the aerial photos: the hatching lies on
+      // one pavement with the main road, the barrier starts behind it) (in a hall the lane wall beside it is not
       // built: the barrier runs on through, `hallLane`)
-      const o = field.pavedByOther(x, z, h, w, 1.2, 3, false);
+      const o = field.pavedByOther(x, z, h, w, 1.2, 3);
       // never across another road's pavement (a street crossing it at grade, a ramp's end under it): it would block
       // the lanes - a street running alongside whose edge only grazes the line keeps it (Union Tpke beside the
       // parkway west of Queens Blvd: one barrier between the two)
