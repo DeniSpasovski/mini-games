@@ -4346,25 +4346,10 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
 function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
   const L = w.al.length;
   for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
-    // (the structure to the deck's own ends, under a junction's pavement too, where a road passes under that end: a
-    // skewed bridge's junction stands on it, not on the air over the road beneath - Myrtle Ave at 82nd Ave; parapets
-    // stop at the junction)
-    const e0 = Math.max(0, w.al.s[i0] - (i0 > 0 ? 1 : 0));
-    const e1 = Math.min(L, w.al.s[i1] + (i1 < w.al.n - 1 ? 1 : 0));
-    const ed = net.deckEdges(w);
-    const spans = (a: number, b: number): boolean => {
-      for (let s = a; s <= b; s += 1) {
-        const fr = frameAt(w, s);
-        const y = net.surfaceAt(w, fr.i, fr.f, 0);
-        for (const t of [-(ed?.[1] ?? w.sec.footR), 0, ed?.[0] ?? w.sec.footL])
-          if (field.top(...lat(fr, t), y - 3)) return true;
-      }
-      return false;
-    };
-    const s0 = e0 < w.cut0 && spans(e0, w.cut0) ? e0 : Math.max(w.cut0, e0);
-    const s1 =
-      e1 > L - w.cut1 && spans(L - w.cut1, e1) ? e1 : Math.min(L - w.cut1, e1);
-    if (s1 - s0 < 2) continue;
+    // (the structure to the deck's own ends where a road passes under that end, `deckSpan`)
+    const span = deckSpan(net, field, w, i0, i1);
+    if (!span) continue;
+    const [s0, s1] = span;
     const ss = rowsBetween(w, s0, s1);
     const mid = frameAt(w, (s0 + s1) / 2);
     const p = parts.at(mid.x, mid.z);
@@ -4568,7 +4553,16 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
       }
       // (a Jersey edge: where no precast barrier stands on the deck - a run cut short - the barrier is cast on it)
       const precast = jersey ? barrierRuns(net, field, w, 1) : [];
-      for (const [r0, r1] of parapetRuns(net, field, w, side, i0, i1)) {
+      for (const [r0, r1] of deckParapetRuns(
+        net,
+        field,
+        w,
+        side,
+        i0,
+        i1,
+        s0,
+        s1,
+      )) {
         const fa: { x: number; z: number; bot: number; top: number }[] = [];
         const pa: typeof fa = [];
         const cap: Row[] = [];
@@ -5636,6 +5630,84 @@ function portalPlates(
 }
 
 // --- barriers --------------------------------------------------------------------------------------------------------------
+
+/**
+ * The structure of way `w`'s deck run [i0, i1] along it (m): to the deck's own ends, under a junction's pavement too,
+ * where a road passes under that end (a skewed bridge's junction stands on it, not on the air over the road beneath -
+ * Myrtle Ave at 82nd Ave), else to the junction cuts. Undefined when under 2 m.
+ */
+export function deckSpan(
+  net: Network,
+  field: NetField,
+  w: Way,
+  i0: number,
+  i1: number,
+): [number, number] | undefined {
+  const L = w.al.length;
+  const e0 = Math.max(0, w.al.s[i0] - (i0 > 0 ? 1 : 0));
+  const e1 = Math.min(L, w.al.s[i1] + (i1 < w.al.n - 1 ? 1 : 0));
+  const ed = net.deckEdges(w);
+  const spans = (a: number, b: number): boolean => {
+    for (let s = a; s <= b; s += 1) {
+      const fr = frameAt(w, s);
+      const y = net.surfaceAt(w, fr.i, fr.f, 0);
+      for (const t of [-(ed?.[1] ?? w.sec.footR), 0, ed?.[0] ?? w.sec.footL])
+        if (field.top(...lat(fr, t), y - 3)) return true;
+    }
+    return false;
+  };
+  const s0 = e0 < w.cut0 && spans(e0, w.cut0) ? e0 : Math.max(w.cut0, e0);
+  const s1 =
+    e1 > L - w.cut1 && spans(L - w.cut1, e1) ? e1 : Math.min(L - w.cut1, e1);
+  return s1 - s0 < 2 ? undefined : [s0, s1];
+}
+
+/**
+ * A deck's parapet runs on one side within its structure [s0, s1] (`deckSpan`): past a junction's cut too, where the
+ * structure runs on over a road beneath (Myrtle Ave's railing along the whole girder), open where the junction or a
+ * street leaves that side at the deck's level. The mesh and the colliders share it.
+ */
+export function deckParapetRuns(
+  net: Network,
+  field: NetField,
+  w: Way,
+  side: 0 | 1,
+  i0: number,
+  i1: number,
+  s0: number,
+  s1: number,
+): [number, number][] {
+  const L = w.al.length;
+  const sg = side === 0 ? 1 : -1;
+  const foot = side === 0 ? w.sec.footL : w.sec.footR;
+  const edge = Math.max(foot + PARAPET_OUT, net.deckEdges(w)?.[side] ?? 0);
+  const runs: [number, number][] = [];
+  for (const [a, b] of parapetRuns(net, field, w, side, i0, i1, true, true)) {
+    const c0 = Math.max(a, s0);
+    const c1 = Math.min(b, s1);
+    if (c1 - c0 < 2) continue;
+    const n = Math.ceil(c1 - c0);
+    let r0 = -1;
+    let prev = c0;
+    for (let k = 0; k <= n + 1; k++) {
+      const sv = c0 + ((c1 - c0) * Math.min(k, n)) / n;
+      let ok = k <= n;
+      if (ok && (sv < w.cut0 || sv > L - w.cut1)) {
+        const fr = frameAt(w, sv);
+        const h = net.surfaceAt(w, fr.i, fr.f, sg * foot);
+        const hit = field.top(...lat(fr, sg * (edge + 0.6)), h + 1);
+        if (hit && Math.abs(hit.h - h) < 1.5) ok = false;
+      }
+      if (ok && r0 < 0) r0 = sv;
+      if (!ok && r0 >= 0) {
+        if (prev - r0 >= 2) runs.push([r0, prev]);
+        r0 = -1;
+      }
+      prev = sv;
+    }
+  }
+  return runs;
+}
 
 /**
  * Where a deck's parapet stands on one side: the deck's samples, not where another road runs alongside at its level

@@ -5334,7 +5334,11 @@ export class Network {
             (q) => q !== up,
           ).get(up.index);
           if (!p) continue;
-          const upFoot = p.t >= 0 ? up.sec.footL : up.sec.footR;
+          // (out to the structure's own edges where it is wider than the street, map `deckStyles` edges)
+          const upFoot = Math.max(
+            p.t >= 0 ? up.sec.footL : up.sec.footR,
+            this.deckEdges(up)?.[p.t >= 0 ? 0 : 1] ?? 0,
+          );
           if (Math.abs(p.t) <= upFoot + 1) underDeck[i] = 1;
         }
       }
@@ -5355,7 +5359,11 @@ export class Network {
           const q = this.ways[qi];
           const k = Math.min(q.al.n - 1, p.f < 0.5 ? p.i : p.i + 1);
           const qFoot = p.t >= 0 ? q.sec.footL : q.sec.footR;
-          if (q.st[k] !== ST_DECK || Math.abs(p.t) > qFoot + 1) continue;
+          const qEdge = Math.max(
+            qFoot,
+            this.deckEdges(q)?.[p.t >= 0 ? 0 : 1] ?? 0,
+          );
+          if (q.st[k] !== ST_DECK || Math.abs(p.t) > qEdge + 1) continue;
           const h =
             this.surfaceAt(
               q,
