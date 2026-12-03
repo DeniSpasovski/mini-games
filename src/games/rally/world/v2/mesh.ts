@@ -109,6 +109,11 @@ const WALL_BACK = 3.1;
 const WALL_COPING = 0.6;
 /** A wing's body top lies this far under its coping: below the retained earth behind it (field.ts, 0.15 under). */
 const WING_SINK = 0.35;
+/**
+ * Rain streaks down a concrete cut wall from its coping, in metres (cut-wall-mesh.ts weatheredFace): soft and as long
+ * on a low wall beside an abutment as on the tall cut beside it, not dark stripes over a low wall's whole height.
+ */
+const WALL_RAIN = { reach: [0.8, 3.2], dark: [0.1, 0.28], share: 0.7 } as const;
 /** A carried wall's cap reaches on over the land behind it to the street it holds, this far at most (m). */
 const CAP_REACH = 6;
 /** A bore wall past its headwall takes the top of the cut wall within this many samples (else the land's). */
@@ -4269,7 +4274,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         // (a concrete cut wall: cast panels with their joints, rain streaks from the coping, a damp foot - the released
         // map's weathered walls, in the retaining walls' grey; reversed: that face's winding runs the other way)
         if (kind === WALL_CUT && style.wall !== 'stone')
-          weatheredFace(b, [...face].reverse(), RETAIN);
+          weatheredFace(b, [...face].reverse(), RETAIN, WALL_RAIN);
         else b.wall(face, color);
         if (inner.length) b.wall(inner, color);
         if (rear.length) b.wall(rear, color);
