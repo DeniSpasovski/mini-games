@@ -350,6 +350,11 @@ const CORR_END_LOOK = 4;
  */
 const SIDE_REACH = 30;
 const SIDE_LEVEL = 3;
+/** A street crossing the stage road (its line more than ~30 deg off the stage's: the skewed bridges at 1 256 and
+ * 3 568 m cross at ~40 deg) this close to the stage's centre line (m: both carriageways and their walls) has the stage's
+ * wall look (`wallStyle`). */
+const CROSS_REACH = 35;
+const CROSS_ALONG = 0.86;
 /** Tunnelled roadways within this of each other (m) share one slab. */
 const TRENCH_REACH = 40;
 /** The other carriageway blends from the stage road's profile back to its own over this length (m). */
@@ -4061,13 +4066,40 @@ export class Network {
       if (!Number.isNaN(st)) dl = this.ways[0].tpl.daylight;
     }
     const out = { wall: dl.wall, fence: dl.fence };
-    if (Number.isNaN(st)) return out;
+    if (Number.isNaN(st)) {
+      // (a street passing under or over the stage road: its walls there are the parkway structure's wing and
+      // retaining walls, in the stage's wall look at that station - not a pale concrete face of their own beside a
+      // stone bridge, 1 256 / 2 764 / 3 568 m and the side tunnels)
+      const cs = this.crossStation(w, i);
+      if (Number.isNaN(cs)) return out;
+      out.wall = this.ways[0].tpl.daylight.wall;
+      for (const r of this.wallStyles)
+        if (cs >= r.from && cs <= r.to && r.wall) out.wall = r.wall;
+      return out;
+    }
     for (const r of this.wallStyles)
       if (st >= r.from && st <= r.to) {
         if (r.wall) out.wall = r.wall;
         if (r.fence) out.fence = r.fence;
       }
     return out;
+  }
+
+  /** The stage station where sample i of a way crossing the stage road lies within CROSS_REACH of it, else NaN. */
+  private crossStation(w: Way, i: number): number {
+    const stage = this.ways[0];
+    if (!stage?.stage || w === stage) return NaN;
+    const pr = this.nearLines(
+      w.al.x[i],
+      w.al.z[i],
+      CROSS_REACH,
+      this.paveNear,
+      (q) => !q.stage,
+    ).get(stage.index);
+    if (!pr) return NaN;
+    const along =
+      w.al.tx[i] * stage.al.tx[pr.i] + w.al.tz[i] * stage.al.tz[pr.i];
+    return Math.abs(along) < CROSS_ALONG ? pr.s : NaN;
   }
 
   /** The stage station beside sample i of a way running along the stage road in its cut (SIDE_REACH), else NaN. */

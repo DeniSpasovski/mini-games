@@ -294,6 +294,9 @@ const STEEL_GIRDER_GAP = 2.2;
 /** Top of a tunnel slab (weathered concrete paving). */
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
+/** A retaining wall's poured concrete: weathered light grey, darker than a deck's fresh concrete (drive video 1:39 -
+ * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face). */
+const RETAIN: RGB = [0.66, 0.65, 0.61];
 /** A wall's concrete apron at road level (dirty, darker than the wall above it: drive video 1:42). */
 const APRON: RGB = [0.52, 0.51, 0.48];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
@@ -2048,16 +2051,16 @@ const CROSSING_ONE = 15;
  * arm paints none (two ladders 4.7 m apart one behind the other on Kew Gardens Road at the Queens Blvd plaza, 7 420 m). */
 const CROSSING_TWIN = 6;
 
-/** Distance from (x, z) to the segments of a polyline (flat x, z) running across direction (dx, dz) (within 60 deg of
- * square to it): a crossing over the same street, not one over the next arm round the corner. */
-function acrossDist(
+/** The nearest point to (x, z) on the segments of a polyline (flat x, z) running across direction (dx, dz) (within 60
+ * deg of square to it), and its distance: a crossing over the same street, not one over the next arm round the corner. */
+function acrossNearest(
   pts: number[],
   x: number,
   z: number,
   dx: number,
   dz: number,
-): number {
-  let best = Infinity;
+): { d: number; x: number; z: number } {
+  let best = { d: Infinity, x, z };
   for (let k = 0; k + 3 < pts.length; k += 2) {
     const ax = pts[k];
     const az = pts[k + 1];
@@ -2066,7 +2069,10 @@ function acrossDist(
     const l2 = ex * ex + ez * ez || 1e-9;
     if (Math.abs(ex * dx + ez * dz) > 0.5 * Math.sqrt(l2)) continue;
     const u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
-    best = Math.min(best, Math.hypot(ax + ex * u - x, az + ez * u - z));
+    const px = ax + ex * u;
+    const pz = az + ez * u;
+    const d = Math.hypot(px - x, pz - z);
+    if (d < best.d) best = { d, x: px, z: pz };
   }
   return best;
 }
@@ -2119,14 +2125,18 @@ function crossings(
     };
     // (the plaza's own crossing over this arm, from OSM: painted by the plaza)
     const [mx, mz] = pt(2.1, (sec.paveL - sec.paveR) / 2);
-    const twin = net.plazas.some(
-      (p) =>
-        mx > p.minX - 10 &&
-        mx < p.maxX + 10 &&
-        mz > p.minZ - 10 &&
-        mz < p.maxZ + 10 &&
-        p.crosswalks.some((c) => acrossDist(c, mx, mz, ox, oz) < CROSSING_TWIN),
-    );
+    // (how far out along the arm that crossing lies: the stop bar stands behind it)
+    let twinD: number | undefined;
+    for (const p of net.plazas) {
+      if (mx < p.minX - 10 || mx > p.maxX + 10) continue;
+      if (mz < p.minZ - 10 || mz > p.maxZ + 10) continue;
+      for (const c of p.crosswalks) {
+        const n = acrossNearest(c, mx, mz, ox, oz);
+        if (n.d < CROSSING_TWIN)
+          twinD = 2.1 + (n.x - mx) * ox + (n.z - mz) * oz;
+      }
+    }
+    const twin = twinD !== undefined;
     if (!onPlaza && !twin && (a.atEnd || room >= CROSSING_ONE))
       for (let t = -sec.paveR + 0.45; t < sec.paveL - 0.3; t += 1.2)
         paintLine(
@@ -2157,7 +2167,9 @@ function crossings(
     const lo = Math.min(tIn0, tIn1) + 0.15;
     const hi = Math.max(tIn0, tIn1) - 0.15;
     if (!onPlaza) {
-      paintLine(tiles, surf, ...pt(4.525, lo), ...pt(4.525, hi), 0.45, false);
+      // (behind the plaza's own crossing where it has one: never left standing in front of it, 2 438,-1 747)
+      const bar = twinD !== undefined ? twinD + 2.8 : 4.525;
+      paintLine(tiles, surf, ...pt(bar, lo), ...pt(bar, hi), 0.45, false);
       continue;
     }
     const pieces = Math.max(1, Math.round((hi - lo) / 0.6));
@@ -3210,9 +3222,10 @@ function plazaPaint(field: NetField, pl: Plaza, tiles: Tiles): void {
   );
   const surf = (x: number, z: number): number | undefined => {
     // (a crossing running on past the area: on the street there, or the city street space)
+    // (never on a lawn there: no bars across the grass corner, Kew Gardens 7 420 m)
     if (!inPolygon(pl.area, x, z)) {
       const t = field.top(x, z);
-      if (t && t.surface !== 'grass') return t.h;
+      if (t) return t.surface !== 'grass' ? t.h : undefined;
       return field.underDrawn(x, z);
     }
     if (raised.some((il) => inPolygon(il.pts, x, z))) return undefined;
@@ -4173,7 +4186,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         }
         const p = parts.at(face[0].x, face[0].z);
         const b = style.wall === 'stone' ? p.stone : p.conc;
-        const color = style.wall === 'stone' ? STONE : CONC;
+        const color = style.wall === 'stone' ? STONE : RETAIN;
         // on top of a cut wall holding open land: the railing / chain-link of that stretch (not on a lane wall, a
         // tunnel wall or a wall carrying another road's edge - but the stage road's chain-link runs on along the rim
         // over that, as on the tall wall past the Cypress Hills St arch, video 1:42, unless the map's road fence
@@ -4346,20 +4359,22 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     // a one-off structure from the map data (`NetworkDef.decks`): its own parapet type, one span (no piers)
     const own = net.ownDeckAt(w, (s0 + s1) / 2);
     const jersey = own?.parapet === 'jersey';
-    const stone =
-      !jersey &&
+    const masonry =
       net.deckFacing(w) !== 'concrete' &&
       (net.deckStyle(w, mid.i) === 'stone' || overStone);
+    const stone = !jersey && masonry;
     // a painted plate-girder bridge (map `deckStyles`): steel fascia and girders, the abutments stay masonry (or the
     // map's `abutment`)
     const steel = net.deckFacing(w) === 'steel';
     const face = steel ? p.paint : stone ? p.stone : p.conc;
     const faceCol = steel ? STEEL_PAINT : stone ? STONE : CONC;
+    // (a stone bridge given a modern Jersey parapet keeps its masonry abutments: no pale concrete walls beside the
+    // street under it, 2 764 / 3 568 m; a concrete abutment is weathered like the retaining walls, not near-white)
     const abutStone =
-      (net.deckAbutment(w) ?? (stone || steel ? 'stone' : 'concrete')) ===
+      (net.deckAbutment(w) ?? (masonry || steel ? 'stone' : 'concrete')) ===
       'stone';
     const abut = abutStone ? p.stone : p.conc;
-    const abutCol = abutStone ? STONE : CONC;
+    const abutCol = abutStone ? STONE : RETAIN;
     // the structure wider than the street (map `deckStyles` edges, lidar): a sidewalk out to the parapet
     const edges = net.deckEdges(w);
     // (not on a side joined to another deck of the structure: the slab between them is the deck there, `pairSlabs`)
@@ -4995,6 +5010,10 @@ function pairSlabs(net: Network, w: Way, parts: Parts): void {
 
 /** Earth over a street bore's slab under the parkway stands this far over the slab top (m). */
 const SLAB_EARTH = 0.04;
+/** The earth over a street's bore is filled up to the highest land these far beyond the slab's sides (m), at most
+ * COVER_MAX over the slab (m): level with the median's humps, never sunk under them. */
+const COVER_PROBE = [1.5, 3, 4.5];
+const COVER_MAX = 2.5;
 
 /** Share of the sky light under a tunnel roof (dark inside, the lamps and the portals' daylight only: drive videos). */
 export const TUNNEL_SHADE = 0.8;
@@ -5225,6 +5244,24 @@ function tunnel(
     p.conc.wall(sideR, CONC);
     // a street's bore under the parkway (no street grid on it): earth over the slab where no road runs on it - the
     // median and the banks over the bore are grass, as round it
+    // (filled up to the land beside the bore: the earth runs on level with the median and the banks either side, not
+    // a sheet sunk between humps with the slab's pale sides showing - Wesley Way, 2 580 m)
+    const cover = ss.map((s) => {
+      const fr = frameAt(w, s);
+      return [-1, 1].map((sg) =>
+        Math.max(
+          ...COVER_PROBE.map((o) =>
+            field.ground(...lat(fr, sg * ((sg > 0 ? reachL : reachR) + o))),
+          ),
+        ),
+      );
+    });
+    const earth = (r: number, c: number): number => {
+      const y = top[r][c][1] + SLAB_EARTH;
+      const [gR, gL] = cover[r];
+      const g = gR + ((gL - gR) * c) / nCol;
+      return Math.min(Math.max(y, g), y + COVER_MAX);
+    };
     if (!w.stage && !w.corr)
       for (let r = 0; r + 1 < top.length; r++)
         for (let c = 0; c < nCol; c++) {
@@ -5233,7 +5270,11 @@ function tunnel(
             top[r][c + 1],
             top[r + 1][c],
             top[r + 1][c + 1],
-          ];
+          ].map(([x, , z], k): [number, number, number] => [
+            x,
+            earth(r + (k >> 1), c + (k & 1)),
+            z,
+          ]);
           const mx = (q[0][0] + q[3][0]) / 2;
           const mz = (q[0][2] + q[3][2]) / 2;
           const my = (q[0][1] + q[3][1]) / 2;
@@ -5244,7 +5285,7 @@ function tunnel(
             continue;
           const acc = tiles.at('lawn', mx, mz);
           const [a, b, cc, d] = q.map(([x, y, z]) =>
-            acc.v(x, y + SLAB_EARTH, z, x / 4, z / 4),
+            acc.v(x, y, z, x / 4, z / 4),
           );
           acc.quad(a, b, cc, d);
         }
