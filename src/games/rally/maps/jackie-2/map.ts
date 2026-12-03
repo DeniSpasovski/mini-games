@@ -216,8 +216,9 @@ export const jackie2Map: MapDef = {
       // the overpasses' structures wider than their streets (USGS lidar, the deck seen over the stage road): sidewalks
       // out to the parapets; Cypress Hills St's two carriageways on one deck, the median between them closed
       { way: '126109614', edges: [6.5, 8.4] },
-      { way: '631895243', edges: [4, 9.8] },
-      { way: '631895241', edges: [4, 7.7] },
+      // (Cypress Hills St: one plain concrete arch, chain-link on low parapets - drive video 1:39)
+      { way: '631895243', edges: [4, 9.8], facing: 'concrete' },
+      { way: '631895241', edges: [4, 7.7], facing: 'concrete' },
       { way: '5706853', edges: [13, 13] },
     ],
     // Queens Blvd x Union Tpke over the Queens Blvd tunnel (the end zone): one paved plaza from the survey, the OSM

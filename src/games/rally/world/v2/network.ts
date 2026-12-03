@@ -360,6 +360,13 @@ const CORRIDOR_LEVEL = 1.5;
 const CORRIDOR_GAP = 60;
 /** Two decks of one way closer than this (m) join into one span (the median of a divided road below). */
 const DECK_JOIN = 30;
+/** Twin carriageway decks with at most this much between their outer feet (m) are one structure (`twinDecks`). */
+const TWIN_DECK_GAP = 13;
+/** ... over their common stretch and this much past it (m: a sample step either side). */
+const TWIN_DECK_PAD = 2;
+/** ... and a divided street's two carriageways' decks at most this far apart (m between feet, `pairDecks`). */
+const PAIR_DECK_GAP = 6;
+const PAIR_DECK_MIN = 20;
 /** Ways within this of each other (edge to edge, m) and parallel face each other: no parking / sidewalk on that side. */
 const MEDIAN_REACH = 9;
 /** Wall decisions: probe distances beyond the wall line (m). */
@@ -411,6 +418,8 @@ const WALL_SURVEY_PICK = 0.5;
 const WALL_SURVEY_BRIDGE = 8;
 /** Lateral offsets beyond the wall line where another road at this level makes one platform (no wall). */
 const PLATFORM_PROBES = [0.3, 1.6, 3.2];
+/** Probes past a way's foot for the other carriageway across a median under a deck (m, `MEDIAN_PIER_MAX`). */
+const MEDIAN_PROBES = [4.5, 6, 8, 10, 12, 14];
 /**
  * Two roads side by side are one platform within this height step (m); a higher step between them leaves no room
  * for a slope and is walled (below the template's `maxCut`, which is for open land).
@@ -976,6 +985,8 @@ export class Network {
     this.tagSets = data.tagSets;
     this.findCrossings();
     this.joinDecks();
+    this.twinDecks();
+    this.pairDecks();
     this.nearCrossings();
     // --- 4. vertical design -----------------------------------------------------------------------------------------
     this.profiles(pins);
@@ -3507,6 +3518,150 @@ export class Network {
   }
 
   /**
+   * The stage road and its other carriageway on decks over the same stations, their parapets at most TWIN_DECK_GAP m
+   * apart: one structure (NYC: every twin parkway bridge is one), the median between them decked (`medianDecks`) - no
+   * two parapets side by side with the land showing up between them.
+   */
+  private twinDecks(): void {
+    const stage = this.stage;
+    const step = stage.al.length / Math.max(1, stage.al.n - 1);
+    for (const w of this.ways) {
+      if (!w.corr || w.stage) continue;
+      for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
+        let a = Infinity;
+        let b = -Infinity;
+        for (let i = i0; i <= i1; i++) {
+          const st = w.corr[i];
+          if (Number.isNaN(st)) continue;
+          const j = Math.min(
+            stage.al.n - 1,
+            Math.max(0, Math.round(st / step)),
+          );
+          if (stage.st[j] !== ST_DECK) continue;
+          const gap =
+            Math.hypot(w.al.x[i] - stage.al.x[j], w.al.z[i] - stage.al.z[j]) -
+            w.sec.footL -
+            stage.sec.footL;
+          if (gap > TWIN_DECK_GAP) continue;
+          a = Math.min(a, st);
+          b = Math.max(b, st);
+        }
+        if (b > a) {
+          this.medianDecks.push([a - TWIN_DECK_PAD, b + TWIN_DECK_PAD]);
+          this.twins.push(w);
+        }
+      }
+    }
+  }
+
+  /**
+   * Two other ways (a divided street's carriageways, one name) on decks side by side, parallel, their feet at most PAIR_DECK_GAP
+   * m apart: one structure, no parapet on their inner sides, the gap decked (`pairSlabs`). Per way: the side facing the
+   * other, the arc-length range and the other way.
+   */
+  readonly deckPairs: {
+    w: Way;
+    side: 0 | 1;
+    from: number;
+    to: number;
+    other: Way;
+  }[] = [];
+
+  private pairDecks(): void {
+    const decked = this.ways.filter(
+      (w) => !w.stage && !w.corr && !w.internal && w.st.includes(ST_DECK),
+    );
+    for (const a of decked)
+      for (const b of decked) {
+        // (the two carriageways of one named street: ramps and other streets beside a deck stay apart)
+        if (a === b || !a.name || a.name !== b.name) continue;
+        let side: 0 | 1 | undefined;
+        let from = Infinity;
+        let to = -Infinity;
+        for (let i = 0; i < a.al.n; i++) {
+          if (a.st[i] !== ST_DECK) continue;
+          let bj = -1;
+          let bd = Infinity;
+          for (let j = 0; j < b.al.n; j++) {
+            if (b.st[j] !== ST_DECK) continue;
+            const d = Math.hypot(b.al.x[j] - a.al.x[i], b.al.z[j] - a.al.z[i]);
+            if (d < bd) {
+              bd = d;
+              bj = j;
+            }
+          }
+          if (bj < 0 || bd > 30) continue;
+          if (
+            Math.abs(a.al.tx[i] * b.al.tx[bj] + a.al.tz[i] * b.al.tz[bj]) < 0.9
+          )
+            continue;
+          const v =
+            (b.al.x[bj] - a.al.x[i]) * a.al.tz[i] -
+            (b.al.z[bj] - a.al.z[i]) * a.al.tx[i];
+          const sd: 0 | 1 = v >= 0 ? 0 : 1;
+          const footA = sd === 0 ? a.sec.footL : a.sec.footR;
+          const facing =
+            (a.al.x[i] - b.al.x[bj]) * b.al.tz[bj] -
+              (a.al.z[i] - b.al.z[bj]) * b.al.tx[bj] >=
+            0;
+          const footB = facing ? b.sec.footL : b.sec.footR;
+          const gap = Math.abs(v) - footA - footB;
+          // (side by side: not the next piece of the same road, ahead or behind)
+          if (gap > PAIR_DECK_GAP || gap < -1 || Math.abs(v) < footA) continue;
+          if (side !== undefined && side !== sd) continue;
+          side = sd;
+          from = Math.min(from, a.al.s[i]);
+          to = Math.max(to, a.al.s[i]);
+        }
+        // (a stretch long enough to be a bridge's span, not two ramps' ends brushing)
+        if (side !== undefined && to - from >= PAIR_DECK_MIN)
+          this.deckPairs.push({
+            w: a,
+            side,
+            from: from - 1,
+            to: to + 1,
+            other: b,
+          });
+      }
+  }
+
+  /** Way `w`'s side `side` at sample i faces another deck of one structure with it: no edge, the gap decked. */
+  innerDeckOf(w: Way, i: number, side: 0 | 1): boolean {
+    if (w.st[i] !== ST_DECK) return false;
+    if (w.stage || w.corr) return side === 0 && this.medianDeckOf(w, i);
+    const s = w.al.s[i];
+    return this.deckPairs.some(
+      (p) => p.w === w && p.side === side && s >= p.from && s <= p.to,
+    );
+  }
+
+  /** The other carriageway's ways on a deck beside the stage road's (`twinDecks`). */
+  private readonly twins: Way[] = [];
+
+  /** The other carriageway's sample nearest the stage station `st` on a twin deck (one structure with the stage road's). */
+  twinAt(st: number): { w: Way; i: number } | undefined {
+    let best: { w: Way; i: number } | undefined;
+    let bd = 3;
+    for (const w of this.twins)
+      for (let i = 0; i < w.al.n; i++) {
+        const d = Math.abs(w.corr![i] - st);
+        if (w.st[i] === ST_DECK && d < bd) {
+          bd = d;
+          best = { w, i };
+        }
+      }
+    return best;
+  }
+
+  /** Sample i of way `w` (the stage road or its other carriageway) lies on a deck whose median is decked too. */
+  medianDeckOf(w: Way, i: number): boolean {
+    if (!w.stage && !w.corr) return false;
+    if (w.st[i] !== ST_DECK) return false;
+    const st = this.stationOf(w, i);
+    return !Number.isNaN(st) && this.medianDeckAt(st);
+  }
+
+  /**
    * A way ending on top of / against another one it does not share a node with (a street running into the side of the
    * sunken parkway, a lane end over a tunnel): over a tunnel it is a crossing on the slab; anywhere else its end is cut
    * back to clear the other way's section and wall.
@@ -3930,7 +4085,7 @@ export class Network {
   }
 
   /** The map's deck look of way `w` (`NetworkDef.deckStyles` by OSM way id), undefined = the template's. */
-  deckFacing(w: Way): 'steel' | undefined {
+  deckFacing(w: Way): 'steel' | 'concrete' | undefined {
     const osm = w.id.split('.')[0];
     return this.deckStyles.find((d) => d.way === osm)?.facing;
   }
@@ -5035,6 +5190,20 @@ export class Network {
           }
           type[i] = WALL_CUT;
           top[i] = w.slab![i];
+          continue;
+        }
+        // (under a deck on a divided road's median side - the other carriageway across the median at this level -
+        // no abutment wall: the median runs on under the deck to its pier, `medianPiers`)
+        if (
+          !other &&
+          Number.isFinite(soffit[i]) &&
+          soffit[i] > E + UNDERPASS_MIN &&
+          MEDIAN_PROBES.some((p) => {
+            const lw = worldT(w, i, 0, (foot + p) * sg);
+            return !!onRoad(x[i] + tz[i] * lw, z[i] - tx[i] * lw, E, w);
+          })
+        ) {
+          banned[i] = 1;
           continue;
         }
         if (
