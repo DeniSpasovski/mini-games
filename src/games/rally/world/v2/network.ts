@@ -438,11 +438,17 @@ export const WALL_NONE = 0;
 export const WALL_CUT = 1;
 export const WALL_FILL = 2;
 
+/** Ways a and b share one bridge deck (`EdgeData.deckWith`): edge to edge, one structure. */
+export const sharesDeck = (a: Way, b: Way): boolean =>
+  a.deckWith === b.id || b.deckWith === a.id;
+
 export interface Way {
   index: number;
   id: string;
   kind: string;
   name?: string;
+  /** The way (id) whose roadway shares one bridge deck with this one (`EdgeData.deckWith`). */
+  deckWith?: string;
   stage: boolean;
   oneway: boolean;
   tpl: Template;
@@ -1706,6 +1712,7 @@ export class Network {
       e.name,
     );
     (w as Way & { edge: EdgeData }).edge = e;
+    if (e.deckWith) w.deckWith = e.deckWith;
     if (e.widths?.length) w.widths = { st: e.widths, scale: 1 };
   }
 
@@ -2469,8 +2476,27 @@ export class Network {
         this.nearLines(x[i], z[i], reach, near, (q) => q === w || !outranks(q));
         let best = 0;
         let bestRank = -Infinity;
+        // beside the roadway it shares a deck with (`sharesDeck`): that one sets the gap, not the roads it runs on as
+        let partner: Way | undefined;
         for (const [qi, p] of near) {
           const q = this.ways[qi];
+          if (sharesDeck(w, q) && p.s > 0.5 && p.s < q.al.length - 0.5)
+            partner = q;
+        }
+        for (const [qi, p] of near) {
+          const q = this.ways[qi];
+          if (
+            partner &&
+            q !== partner &&
+            (this.sharesNode(q, partner) ||
+              (q.stage &&
+                partner.nodes.some(
+                  (id) =>
+                    (this.nodes.get(id)?.stage ?? -1) >= 0 ||
+                    this.stageRunOn.has(id),
+                )))
+          )
+            continue;
           const k = p.f < 0.5 ? p.i : Math.min(q.al.n - 1, p.i + 1);
           const dot = tx[i] * q.al.tx[k] + tz[i] * q.al.tz[k];
           if (crossing(qi, w.al.s[i])) continue;
@@ -2526,11 +2552,15 @@ export class Network {
             ? qSide +
               wSide * (2 * smoothstep(0, MERGE_TAPER, dEnd) - 1) -
               MERGE_OVERLAP
-            : roadways
-              ? (qLeft ? q.sec.paveL : q.sec.paveR) * widthK(q, p.s) +
-                (wLeft ? w.sec.paveL : w.sec.paveR) * widthK(w, s) +
-                NEIGHBOUR_GAP
-              : qSide + wSide + 0.9;
+            : sharesDeck(w, q)
+              ? // (one roadbed: the two roadways edge to edge, nothing between them)
+                (qLeft ? q.sec.paveL : q.sec.paveR) +
+                (wLeft ? w.sec.paveL : w.sec.paveR)
+              : roadways
+                ? (qLeft ? q.sec.paveL : q.sec.paveR) * widthK(q, p.s) +
+                  (wLeft ? w.sec.paveL : w.sec.paveR) * widthK(w, s) +
+                  NEIGHBOUR_GAP
+                : qSide + wSide + 0.9;
           const cur = p.t * sgn;
           if (cur >= need) continue;
           const push = (need - cur) * (wLeft ? -1 : 1) * fade;
@@ -3600,7 +3630,8 @@ export class Network {
     for (const a of decked)
       for (const b of decked) {
         // (the two carriageways of one named street: ramps and other streets beside a deck stay apart)
-        if (a === b || !a.name || a.name !== b.name) continue;
+        if (a === b) continue;
+        if (!sharesDeck(a, b) && (!a.name || a.name !== b.name)) continue;
         let side: 0 | 1 | undefined;
         let from = Infinity;
         let to = -Infinity;

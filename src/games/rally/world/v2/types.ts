@@ -47,6 +47,11 @@ export interface EdgeData {
   surveyWidth?: number;
   /** Parkway mainline: surveyed width per station [m along, carriageway width m] (network_survey.py `centre`). */
   widths?: [number, number][];
+  /**
+   * The edge (id) whose roadway shares one bridge deck with this one (a ramp's lanes beside the street's on one
+   * roadbed): the two run edge to edge and their decks are one structure (`Network.sharesDeck`).
+   */
+  deckWith?: string;
 }
 
 export interface StageSpanData {
