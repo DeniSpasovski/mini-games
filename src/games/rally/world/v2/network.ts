@@ -71,6 +71,8 @@ const UNDERPASS_MIN = 2.5;
 const WING_END = 0.4;
 /** ... within this many samples. */
 const WING_MAX = 8;
+/** A wing stops where another way's footprint lies this far behind its face (m, out to the body's back, mesh WALL_BACK). */
+const WING_CLEAR = [0.3, 1.5, 2.8, 4.5, 6.5];
 /** ... and only under a deck crossing at least this steeply (sin of the angle): one running alongside is a viaduct. */
 const UNDERPASS_SIN = 0.5;
 /** ... except this close to the deck's end (m along it): there the deck rests on the wall (its abutment). */
@@ -5549,6 +5551,24 @@ export class Network {
             j += dir, m++
           ) {
             if (banned[j] || abut[j] || w.st[j] !== ST_GROUND) break;
+            // (another way's footprint within the wing's body - stairs or a path coming down the bank to the road: the
+            // wing stops before it, the way keeps its landing and railing)
+            const E0 = this.surfaceAt(w, j, 0, sg * foot);
+            if (
+              WING_CLEAR.some((o) => {
+                const lo = worldT(
+                  w,
+                  j,
+                  0,
+                  (foot + wallOff(w, j, side) + o) * sg,
+                );
+                return (
+                  surfaceAt(x[j] + tz[j] * lo, z[j] - tx[j] * lo, w, E0) !==
+                  undefined
+                );
+              })
+            )
+              break;
             const l = foot + wallOff(w, j, side) + PROBES[0];
             const lw = worldT(w, j, 0, l * sg);
             const E = this.surfaceAt(w, j, 0, sg * foot);
@@ -5709,6 +5729,15 @@ export class Network {
           }
         }
       }
+      // (a wing running into another cut wall comes down to that wall's top and runs on level with it - no notch where
+      // the two meet, Union Tpke 6 678 m)
+      for (const [a, b] of runsOf(wing, 1))
+        for (const k of [a - 1, b + 1]) {
+          if (k < 0 || k >= n || type[k] !== WALL_CUT || wing[k] || isSeat(k))
+            continue;
+          for (let i = a; i <= b; i++)
+            if (type[i] === WALL_CUT) top[i] = Math.max(top[i], top[k]);
+        }
       // no cut wall rises over a road above its line (a street's embankment edge, the end of a deck's fill): its top
       // stays under that road's pavement, or under its soffit on a deck, and carries no fence
       const boreKept = new Uint8Array(n);

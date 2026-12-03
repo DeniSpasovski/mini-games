@@ -107,6 +107,8 @@ const MERGE_LINE_GAP = 1;
 const WALL_BACK = 3.1;
 /** The stone coping on top of a cut wall (m back from its face). */
 const WALL_COPING = 0.6;
+/** A wing's body top lies this far under its coping: below the retained earth behind it (field.ts, 0.15 under). */
+const WING_SINK = 0.35;
 /** A carried wall's cap reaches on over the land behind it to the street it holds, this far at most (m). */
 const CAP_REACH = 6;
 /** A bore wall past its headwall takes the top of the cut wall within this many samples (else the land's). */
@@ -3879,7 +3881,9 @@ function styledRuns(
 ): [number, number][] {
   const out: [number, number][] = [];
   const keyOf = (i: number) =>
-    JSON.stringify(wallLook(net, w, i)) + +hallLane(w, side, i);
+    JSON.stringify(wallLook(net, w, i)) +
+    +hallLane(w, side, i) +
+    +w.wallWing[side][i];
   for (const [i0, i1] of runsOf(w.wall[side], kind)) {
     let a = i0;
     let key = keyOf(i0);
@@ -4056,6 +4060,9 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         // (a lane wall in the hall is not built: the carriageway's barrier runs on there, `hallColumns`)
         if (hallLane(w, side, (i0 + i1) >> 1)) continue;
         const style = wallLook(net, w, (i0 + i1) >> 1);
+        // (an underpass wall's wing past the deck, `Network.wallsOf`: a run's last sample is its own, the first may be
+        // the wall it steps down from)
+        const wingRun = kind === WALL_CUT && !!w.wallWing[side][i1];
         // (a bore running on past its tunnel's own headwall: the wall there is the cut's, not the tunnel's up to the
         // slab - no block of it standing out of the portal)
         const past = new Uint8Array(w.al.n);
@@ -4126,7 +4133,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             // stands a little above the land it holds
             // (a lane wall in a tunnel is the hall's outer barrier: a low wall under a column row, `hallColumns`)
             const bk = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
-            const top =
+            let top =
               w.st[kk] === ST_TUNNEL && w.slab && !past[kk]
                 ? w.wallLane[side][kk]
                   ? E + HALL_WALL_H
@@ -4145,6 +4152,22 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                   ) +
                   0.12 +
                   jTop;
+            // (a wing's open end: its last metre comes down to the land in front of it, the bank meeting the coping -
+            // no end face with the bank's toe standing out in front of it)
+            const tip =
+              wingRun &&
+              ((s === s1 &&
+                i1 + 1 < w.al.n &&
+                w.wall[side][i1 + 1] !== WALL_CUT) ||
+                (s === s0 &&
+                  !!w.wallWing[side][i0] &&
+                  i0 > 0 &&
+                  w.wall[side][i0 - 1] !== WALL_CUT));
+            if (tip) {
+              const [gx, gz] = lat(fr, tWall + v - sg * 0.3);
+              const g = Math.max(E, field.ground(gx, gz));
+              top = Math.min(top, g + 0.15);
+            }
             face.push({ x, z, bot: E - 0.3, top });
             // the back of the coping drops to the land it holds (a lane wall is a thin body in the gap)
             const back = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
@@ -4164,7 +4187,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                     E,
                     field.ground(rx + fr.tz * sg * 0.8, rz - fr.tx * sg * 0.8),
                   ) - 0.4,
-              top,
+              top: wingRun ? top - WING_SINK : top,
             });
             cap.push(rowOf(fr, top, sideShift(fr, side) + v));
           } else {
@@ -4241,7 +4264,20 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           kind === WALL_CUT
             ? sg * (w.wallLane[side][i0] ? LANE_WALL_W : WALL_BACK)
             : -sg * FILL_W;
-        if (kind === WALL_CUT && !w.wallLane[side][i0]) {
+        if (wingRun) {
+          // a wing: the stone coping along its face, the body behind it under the earth it holds (no wide slab on top
+          // seen from the driver's seat, as on the abutment it steps down from)
+          const tc = tWall + sg * WALL_COPING;
+          b.strip(cap, [tWall - sg * 0.08, 0, 0], [tc, 0, 0], color, false);
+          b.strip(cap, [tc, 0, 0], [tc, -WING_SINK, 0], color);
+          b.strip(
+            cap,
+            [tc, -WING_SINK, 0],
+            [tWall + back, -WING_SINK, 0],
+            color,
+            false,
+          );
+        } else if (kind === WALL_CUT && !w.wallLane[side][i0]) {
           // the coping in the wall's stone; behind it, over a wall carrying a street's edge or with one right behind, the sidewalk
           // (drive videos s06 0:55-0:59: a thin coping, the railing, then the pavement - no band of stone)
           const tc = tWall + sg * WALL_COPING;
@@ -5135,13 +5171,19 @@ export function tunnelRoofs(net: Network): DryZone[] {
           net.surfaceAt(w, fa.i, fa.f, 0),
           net.surfaceAt(w, fb.i, fb.f, 0),
         );
+        // (never over the slab's top along the zone: on a bore climbing under the parkway the soffit at its high end
+        // stood over the road on the slab at its low end - that road shaded as in the bore, Valley Rd 2 870 m)
+        let slabTop = Infinity;
+        for (let i = fa.i; i <= Math.min(w.al.n - 1, fb.i + 1); i++)
+          if (w.st[i] === ST_TUNNEL)
+            slabTop = Math.min(slabTop, w.slab[i] - SLAB_UNDER - 0.05);
         out.push({
           ax,
           az,
           bx,
           bz,
           radius: (edgeL + edgeR) / 2 + 0.6,
-          top: top + w.tpl.clearance + 0.45,
+          top: Math.min(top + w.tpl.clearance + 0.45, slabTop),
           shade: net.tunnelAt(w, fa.i)?.shade ?? TUNNEL_SHADE,
           ends: (k === 0 ? 1 : 0) + (k === n - 1 ? 2 : 0),
         });
