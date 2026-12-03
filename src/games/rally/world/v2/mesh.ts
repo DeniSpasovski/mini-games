@@ -2040,6 +2040,36 @@ export function solidLaneRuns(
 /** Crosswalks (NYC ladder) and stop bars on the arms of a junction with sidewalks. */
 /** A crossing's ladder runs along its arm unless the way at the cut turns further from it than this (cos, ~20 deg). */
 const CROSSING_BEND = 0.94;
+/** A way shorter than this between its junctions (m) gets one crossing, at its far end: two ladders side by side with a
+ * stop bar between them otherwise (80th Road between Kew Gardens Road and Queens Blvd, 7 420 m): one ladder, its stop bar
+ * and the other ladder take 12 m, and two ladders 2 m apart still read as one doubled. */
+const CROSSING_ONE = 15;
+/** A survey plaza's OSM crossing across the same street this close to a junction arm's ladder (m) is that crossing: the
+ * arm paints none (two ladders 4.7 m apart one behind the other on Kew Gardens Road at the Queens Blvd plaza, 7 420 m). */
+const CROSSING_TWIN = 6;
+
+/** Distance from (x, z) to the segments of a polyline (flat x, z) running across direction (dx, dz) (within 60 deg of
+ * square to it): a crossing over the same street, not one over the next arm round the corner. */
+function acrossDist(
+  pts: number[],
+  x: number,
+  z: number,
+  dx: number,
+  dz: number,
+): number {
+  let best = Infinity;
+  for (let k = 0; k + 3 < pts.length; k += 2) {
+    const ax = pts[k];
+    const az = pts[k + 1];
+    const ex = pts[k + 2] - ax;
+    const ez = pts[k + 3] - az;
+    const l2 = ex * ex + ez * ez || 1e-9;
+    if (Math.abs(ex * dx + ez * dz) > 0.5 * Math.sqrt(l2)) continue;
+    const u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+    best = Math.min(best, Math.hypot(ax + ex * u - x, az + ez * u - z));
+  }
+  return best;
+}
 
 function crossings(
   net: Network,
@@ -2087,7 +2117,17 @@ function crossings(
         return undefined;
       return hidden(x, z, top.h) ? undefined : top.h;
     };
-    if (!onPlaza)
+    // (the plaza's own crossing over this arm, from OSM: painted by the plaza)
+    const [mx, mz] = pt(2.1, (sec.paveL - sec.paveR) / 2);
+    const twin = net.plazas.some(
+      (p) =>
+        mx > p.minX - 10 &&
+        mx < p.maxX + 10 &&
+        mz > p.minZ - 10 &&
+        mz < p.maxZ + 10 &&
+        p.crosswalks.some((c) => acrossDist(c, mx, mz, ox, oz) < CROSSING_TWIN),
+    );
+    if (!onPlaza && !twin && (a.atEnd || room >= CROSSING_ONE))
       for (let t = -sec.paveR + 0.45; t < sec.paveL - 0.3; t += 1.2)
         paintLine(
           tiles,

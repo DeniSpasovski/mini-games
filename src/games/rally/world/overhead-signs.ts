@@ -25,8 +25,8 @@ export interface GantryPlan {
   span: 'cantilever' | 'portal' | 'both';
   /** Posts: lateral distance from the road centre (+ = left) and how far the ground there is below the road centre. */
   posts: { lateral: number; drop: number }[];
-  /** Boards along the beam: lateral centre (+ = left) and content; `back` = only a board's grey back (the other
-   * carriageway's board seen from behind). */
+  /** Boards along the beam: lateral centre (+ = left) and content; `back` = a board over the other carriageway: its
+   * face (def) turned to that carriageway's driver, its grey back to ours. */
   boards: { lateral: number; def: SignBoardDef; w?: number; back?: boolean }[];
   /** Lattice legs + a braced box-truss beam (OverheadSignDef `lattice`) instead of round posts. */
   lattice?: boolean;
@@ -128,7 +128,7 @@ export function overheadSigns(
     span: 'cantilever' | 'portal' | 'both';
     boards: SignBoardDef[];
     frame?: SplitFrame;
-    backs?: number;
+    other?: SignBoardDef[];
   }[] = [];
 
   if (def.exits && net) {
@@ -178,7 +178,7 @@ export function overheadSigns(
       along: s.along,
       span: s.span ?? 'portal',
       boards: s.boards,
-      backs: s.backs,
+      other: s.other,
     });
   if (def.splits && net)
     for (const sp of splitSigns(net, ground, def.splits))
@@ -277,10 +277,12 @@ export function overheadSigns(
         : { lateral, def: def2 };
     });
     if (p.span === 'both' && otherMid !== undefined)
-      for (let i = 0; i < (p.backs ?? 0); i++)
+      // (left to right as the other carriageway's driver sees them, looking back along -z: from -x to +x)
+      for (const [i, d] of (p.other ?? []).entries())
         boards.push({
-          lateral: otherMid + (((p.backs ?? 0) - 1) / 2 - i) * BOARD_PITCH,
-          def: { lines: [] },
+          lateral:
+            otherMid + (i - ((p.other ?? []).length - 1) / 2) * BOARD_PITCH,
+          def: d,
           back: true,
         });
     out.gantries.push({

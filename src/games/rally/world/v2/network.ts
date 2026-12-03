@@ -542,7 +542,13 @@ export function goreAt(
   // the island's nose: past GORE_NOSE m of wedge the paving falls back from the host's edge to this way's own over the
   // rest of the wedge (a pointed island, no square end across it where the wedge reaches GORE_MAX)
   const wedge = full - pave;
-  const u = pave + wedge * (1 - smoothstep(GORE_NOSE, GORE_MAX, wedge));
+  // (no wider than GORE_NOSE past the edge: the apron tapers back from the island's tip, never bulges out first)
+  let u =
+    pave +
+    Math.min(wedge, GORE_NOSE) * (1 - smoothstep(GORE_NOSE, GORE_MAX, wedge));
+  // (the segment past the wedge's last sample: back to this way's own edge across it, not held out to its end and
+  // dropped there - a stepped nose, 4 385 m)
+  if (k >= 0) u = pave + (u - pave) * (k === b ? f : 1 - f);
   // (on the wedge's plane, this way's edge to the host's)
   const h = hEdge + ((hHost - hEdge) * (u - pave)) / Math.max(0.01, wedge);
   return sgOk && u > pave + 0.02 ? { u, h, nose: u < full - 0.01 } : undefined;

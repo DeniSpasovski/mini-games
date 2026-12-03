@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { merge, paint, planarUV } from '../engine/geo';
 import { getMaterial } from '../engine/materials';
-import { signBoardTexture } from '../engine/structure-textures';
+import { signBoardShape, signBoardTexture } from '../engine/structure-textures';
 import {
   GANTRY_CLEARANCE,
   POST_RADIUS,
@@ -39,14 +39,15 @@ const LEG = 0.9;
 const LEG_STEP = 1.1;
 /** Slim ladder leg: tube spacing across the travel direction (m). */
 const SLIM_LEG = 0.6;
-/** A board's grey back. */
+/** A board's grey back (drive video 1:14: the other carriageway's boards seen from behind). */
 const BACK = '#8d9196';
 
 const matCache = new Map<string, MeshStandardMaterial>();
 function textured(t: Texture): MeshStandardMaterial {
   let m = matCache.get(t.uuid);
   if (!m) {
-    m = new MeshStandardMaterial({ map: t, roughness: 0.65 });
+    // (alphaTest: the clear tab row beside a board's tab is open, not black)
+    m = new MeshStandardMaterial({ map: t, roughness: 0.65, alphaTest: 0.5 });
     matCache.set(t.uuid, m);
   }
   return m;
@@ -199,21 +200,49 @@ function gantry(g: GantryPlan): {
     const bw = b.w ?? BOARD_W;
     const bh = bw * (640 / 1024);
     const y = beamY - 0.15 - bh / 2;
-    // (the other carriageway's board from behind: its grey back and hangers only)
-    if (b.back) {
-      solids.push(box(bw, bh * 0.85, 0.05, b.lateral, y, 0.0, BACK));
-      for (const dx of [-bw * 0.3, bw * 0.3])
-        solids.push(box(0.08, 0.3, 0.08, b.lateral + dx, beamY - 0.15, 0));
-      continue;
-    }
+    // (a board over the other carriageway faces its driver (+Z), its grey back to ours)
     const tex = signBoardTexture(b.def);
-    const face = new PlaneGeometry(bw, bh)
-      .rotateY(Math.PI)
-      .translate(b.lateral, y, -0.03);
+    const face = b.back
+      ? new PlaneGeometry(bw, bh).translate(b.lateral, y, 0.03)
+      : new PlaneGeometry(bw, bh)
+          .rotateY(Math.PI)
+          .translate(b.lateral, y, -0.03);
     maps.set(tex, [...(maps.get(tex) ?? []), face.toNonIndexed()]);
-    solids.push(box(bw, bh, 0.05, b.lateral, y, 0.0, BACK));
+    // the back follows the face's outline: the board under its tab row, the tab plate (nothing beside it)
+    const shape = signBoardShape(b.def);
+    const top = beamY - 0.15;
+    const rowH = shape.top * bh;
+    const boardTop = top - rowH;
+    solids.push(
+      box(bw, bh - rowH, 0.05, b.lateral, boardTop - (bh - rowH) / 2, 0, BACK),
+    );
+    if (shape.tab) {
+      const [u0, u1] = shape.tab;
+      const uc = ((u0 + u1) / 2 - 0.5) * bw;
+      solids.push(
+        box(
+          (u1 - u0) * bw,
+          rowH,
+          0.05,
+          b.lateral + (b.back ? uc : -uc),
+          top - rowH / 2,
+          0,
+          BACK,
+        ),
+      );
+    }
+    // hangers from the beam down to the board's top
     for (const dx of [-bw * 0.3, bw * 0.3])
-      solids.push(box(0.08, 0.3, 0.08, b.lateral + dx, beamY - 0.15, 0));
+      solids.push(
+        box(
+          0.08,
+          beamY - boardTop,
+          0.08,
+          b.lateral + dx,
+          (beamY + boardTop) / 2,
+          0,
+        ),
+      );
   }
   return { solid: solids, textured: maps };
 }

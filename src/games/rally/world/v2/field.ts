@@ -54,7 +54,7 @@ const MEDIAN_MAX = 12;
 const CONTACT_MAX = 2;
 const CORRIDOR_NEAR = new Map<number, Projection>();
 /** `NetField.goreIsland`: widest land between a ramp and the road it leaves or joins (m). */
-const GORE_MAX = 45;
+const GORE_ISLAND_MAX = 45;
 const GORE_NEAR = new Map<number, Projection>();
 const isRampOrLimited = (w: Way): boolean =>
   isLimited(w) || w.kind === 'motorway_link' || w.kind === 'trunk_link';
@@ -947,7 +947,7 @@ export class NetField {
   }
 
   /**
-   * A gore island: open land between a ramp and the carriageway (or ramp) it leaves or joins, under GORE_MAX m across:
+   * A gore island: open land between a ramp and the carriageway (or ramp) it leaves or joins, under GORE_ISLAND_MAX m across:
    * the distance (m) from (x, z) to the nearer of the two pavement edges; -1 elsewhere (on a road, a median between
    * two carriageways, city land). Drawn as worn verge land, not a lawn (TerrainGenerator.paintGore).
    */
@@ -955,7 +955,7 @@ export class NetField {
     const near = this.net.nearLines(
       x,
       z,
-      GORE_MAX,
+      GORE_ISLAND_MAX,
       GORE_NEAR,
       (q) => !isRampOrLimited(q) || q.internal,
     );
@@ -983,7 +983,7 @@ export class NetField {
     for (const a of sides)
       for (const b of sides) {
         if (a.w === b.w || a.vx * b.vx + a.vz * b.vz > -0.3) continue;
-        if (a.e + b.e > GORE_MAX || !nearest(a) || !nearest(b)) continue;
+        if (a.e + b.e > GORE_ISLAND_MAX || !nearest(a) || !nearest(b)) continue;
         // (a ramp on at least one side: two carriageways' median is not a gore)
         if (isLimited(a.w) && isLimited(b.w)) continue;
         best = Math.min(best, a.e, b.e);

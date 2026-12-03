@@ -751,12 +751,19 @@ export const jackie2Map: MapDef = {
     signs: [
       // exit 2 (drive video 1:04), the exit 4 advance gantry with its winding-road warning (1:49), exit 4 a quarter mile
       // on (2:24) and at the exit (2:43)
-      // over both carriageways (drive video 1:04): exit 3 advance on the left, exit 2 leaving ahead on the right; two board
-      // backs face the other way
+      // over both carriageways (drive video 1:04): exit 3 advance on the left, exit 2 leaving ahead on the right; over the
+      // other carriageway the parkway's end and exit 1 (opposite-lane video 7:09)
       {
         along: 1040,
         span: 'both',
-        backs: 2,
+        other: [
+          {
+            lines: ['Pennsylvania Ave', 'E New York Ave'],
+            small: '1/2 MILE',
+            foot: 'PARKWAY ENDS',
+          },
+          { tab: 'EXIT 1', lines: ['Bushwick Ave'], arrow: 'upRight' },
+        ],
         boards: [
           { tab: 'EXIT 3', lines: ['Cypress Hills St'], small: '1¼ MILE' },
           {
@@ -799,7 +806,10 @@ export const jackie2Map: MapDef = {
       {
         along: 7094,
         span: 'both',
-        backs: 1,
+        // the other carriageway's exit 6 advance board (opposite-lane video 1:15)
+        other: [
+          { tab: 'EXIT 6', lines: ['Metropolitan Ave'], small: '1/4 MILE' },
+        ],
         boards: [
           {
             tab: 'EXITS 8 E-W',

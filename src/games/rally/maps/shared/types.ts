@@ -683,6 +683,8 @@ export interface SignBoardDef {
   arrow?: 'down' | 'right' | 'left' | 'upRight';
   /** A yellow winding-road warning board with this advisory speed (mph) in place of a guide board. */
   winding?: number;
+  /** A yellow plate along the board's foot ("PARKWAY ENDS"). */
+  foot?: string;
 }
 
 export interface OverheadSignDef {
@@ -701,14 +703,14 @@ export interface OverheadSignDef {
   slimLegs?: boolean;
   /**
    * Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default);
-   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges, `backs` grey board
-   * backs over the other carriageway (its own boards face the other way).
+   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; `other` = the
+   * boards over the other carriageway, facing its driver, left to right as that driver sees them (grey backs to us).
    */
   signs?: {
     along: number;
     boards: SignBoardDef[];
     span?: 'cantilever' | 'portal' | 'both';
-    backs?: number;
+    other?: SignBoardDef[];
   }[];
 }
 
