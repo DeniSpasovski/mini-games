@@ -5159,6 +5159,12 @@ const COVER_PROBE = [1.5, 3, 4.5];
 /** ... drawn in this many pieces a side per slab cell (the cells are ~1.5 m). */
 const EARTH_SUB = 3;
 const COVER_MAX = 2.5;
+/** A carriageway under the earth's corner counts this far below or above it (m): the earth filled up to the banks
+ * (COVER_MAX) stands that much over the road, and still ends on its edge (no dark teeth over its shoulder). */
+const EARTH_TOL = COVER_MAX + 1;
+/** ... and beside it the earth no higher than a slope up from its pavement's edge (rise over run), this far out (m). */
+const EARTH_RAMP = 0.6;
+const EARTH_RAMP_W = (COVER_MAX + 1) / EARTH_RAMP;
 
 /** Share of the sky light under a tunnel roof (dark inside, the lamps and the portals' daylight only: drive videos). */
 export const TUNNEL_SHADE = 0.8;
@@ -5427,6 +5433,17 @@ function tunnel(
             earth(r + (k >> 1), c + (k & 1)),
             z,
           ]);
+          // (the slab's top under the earth: the ramp beside a carriageway never sinks the earth into it)
+          const floor = [
+            top[r][c][1],
+            top[r][c + 1][1],
+            top[r + 1][c][1],
+            top[r + 1][c + 1][1],
+          ];
+          const floorAt = (u: number, v: number): number =>
+            SLAB_EARTH +
+            (floor[0] * (1 - u) + floor[1] * u) * (1 - v) +
+            (floor[2] * (1 - u) + floor[3] * u) * v;
           // (in EARTH_SUB x EARTH_SUB pieces: up to the edge of a carriageway over it, no pale slab corner left bare
           // between the grass and the pavement)
           const at = (u: number, v: number): [number, number, number] =>
@@ -5442,13 +5459,19 @@ function tunnel(
               const [mx, my, mz] = at((u0 + u1) / 2, (v0 + v1) / 2);
               if (field.plazaPaving(mx, mz) !== undefined) continue;
               const corners = [at(u0, v0), at(u1, v0), at(u0, v1), at(u1, v1)];
+              const floors = [
+                floorAt(u0, v0),
+                floorAt(u1, v0),
+                floorAt(u0, v1),
+                floorAt(u1, v1),
+              ];
               const paved = corners.map(([x, y, z]) =>
-                field.pavedByOther(x, z, y, w, 0, 1.5),
+                field.pavedByOther(x, z, y, w, 0, EARTH_TOL),
               );
               if (paved.every(Boolean)) continue;
               if (
                 !paved.some(Boolean) &&
-                field.pavedByOther(mx, mz, my, w, 0.2, 1.5) !== undefined
+                field.pavedByOther(mx, mz, my, w, 0.2, EARTH_TOL) !== undefined
               )
                 continue;
               // (a corner on a carriageway's pavement moves out across it onto its edge line, at most at its level: the
@@ -5459,7 +5482,41 @@ function tunnel(
                 const p =
                   o &&
                   net.nearLines(x, z, 40, near, (q) => q !== o).get(o.index);
-                if (!o || !p) return acc.v(x, y, z, x / 4, z / 4);
+                if (!o || !p) {
+                  // (beside a carriageway: no higher than a slope up from its edge, the earth's rise to the bank
+                  // behind it one smooth ramp - no dark teeth of grid pieces dropping from the bank to the edge)
+                  const v = field.pavedByOther(
+                    x,
+                    z,
+                    y,
+                    w,
+                    EARTH_RAMP_W,
+                    EARTH_TOL,
+                  );
+                  const pv =
+                    v &&
+                    net.nearLines(x, z, 40, near, (q) => q !== v).get(v.index);
+                  let yv = y;
+                  if (v && pv) {
+                    const sd = pv.t >= 0 ? 1 : -1;
+                    const pave = sd > 0 ? v.sec.paveL : v.sec.paveR;
+                    const out = Math.max(
+                      0,
+                      sd *
+                        (worldT(v, pv.i, pv.f, pv.t) -
+                          worldT(v, pv.i, pv.f, sd * pave)),
+                    );
+                    yv = Math.min(
+                      y,
+                      Math.max(
+                        floors[k],
+                        net.surfaceAt(v, pv.i, pv.f, sd * pave) +
+                          EARTH_RAMP * out,
+                      ),
+                    );
+                  }
+                  return acc.v(x, yv, z, x / 4, z / 4);
+                }
                 const sd = p.t >= 0 ? 1 : -1;
                 const pave = sd > 0 ? o.sec.paveL : o.sec.paveR;
                 // (in world metres: the projection's lateral is the section's on a way narrowed or widened by `k`)
