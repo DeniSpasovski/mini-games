@@ -427,7 +427,7 @@ export class TreeLibrary {
       v.loaded.slot = allPixels.length;
       allPixels.push(v.pixels);
       spheres.push(g.info.sphere);
-      crowns.push(g.info.crown);
+      crowns.push(g.info.shadeCrown);
       heights.push(g.info.height);
       bounds.push(impostorBounds(v.pixels));
       report(++done / jobs.length);
@@ -480,7 +480,8 @@ export class TreeLibrary {
     const levels = meshes.levels.map(geometry);
     const sprites = spriteGeometry(meshes.sprites);
     const quads = quadSprites(meshes.sprites);
-    for (const g of [sprites, quads.geometry]) crownAttributes(g, info.crown);
+    for (const g of [sprites, quads.geometry])
+      crownAttributes(g, info.shadeCrown);
     const tex = spriteTextures(def.foliage.leaf);
     const pixels =
       cachedImpostor ??

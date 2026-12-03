@@ -478,9 +478,14 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (`CARD_VALUE` / `CARD_HUE`, vertex only), so a crown is never one flat tone; inside a card a smooth hue / value pattern
   over the atlas (`LEAF_HUE` / `LEAF_VALUE`, patches of two or three leaves, no texture fetch, faded out where a pixel spans
   a patch) sets leaf against leaf. The atlas is near grey, so the colour is the species palette's (`foliage.palette`):
-  summer broadleaf palettes sit at hue ~110-125 (CIE LCh), chroma ~25-40, like sunlit leaves; conifers stay bluer and
-  duller. The light through a back-lit leaf (`FOLIAGE_TERM`) is its albedo less most of the blue: yellow-green. Seen from below a card shows a share of its
-  leaves' paler underside (`vTreeUnder`, `UNDER_MIN`..1 per card). Impostors (far forest too) shade their crown like the
+  summer broadleaf palettes (and the green stops of the spring / autumn ramps, `trees/seasons.ts`) sit at hue ~110-125
+  (CIE LCh), chroma ~25-40, like sunlit leaves; conifers stay bluer and duller; spring's fresh greens no lighter than
+  L* 44. On a season ramp a leaf mixes its two neighbouring colours, but picks one where they are far apart (`RAMP_PICK`
+  in `trees/mesh.ts`: green leaf or yellow broom bloom, never a muddy mix); blossom is not drawn (petals on leaf cards
+  read as dead leaves). A sprite's own crown shades it by its depth along the sun in the crown's ellipsoid
+  (`fitShadeCrown`: the radii that hold most of the leaves, so one long limb does not size it); near the camera half of
+  that is a seeded sun-fleck-or-shade roll per card (`DAPPLE_MIX`). The light through a back-lit leaf (`FOLIAGE_TERM`)
+  is its albedo less most of the blue: yellow-green. Seen from below a card shows a share of its leaves' paler underside (`vTreeUnder`, `UNDER_MIN`..1 per card). Impostors (far forest too) shade their crown like the
   far sprites: the light through the crown's ellipsoid to the pixel's baked point (`IMPOSTOR_SELF_SHADE`), on the sun and
   the sky, so a far tree has a darker heart and underside; their third atlas layer holds the sprites' thickness and AO
   (the AO darkens the sky light only, as on the sprites).
