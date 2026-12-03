@@ -12,7 +12,8 @@ import {
   PARAPET_H,
   PARAPET_IN,
   PARAPET_OUT,
-  parapetRuns,
+  deckParapetRuns,
+  deckSpan,
   pierClear,
   roadFenceRuns,
 } from './mesh';
@@ -359,16 +360,27 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
           push(boxAlong(a.x, a.z, b.x, b.z, Math.min(a.y, b.y) - 0.1, 2, 0.2));
         }
     // deck parapets
-    for (const [i0, i1] of runsOf(w.st, ST_DECK))
+    for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
+      const span = deckSpan(net, field, w, i0, i1);
+      if (!span) continue;
       for (const side of [0, 1] as const) {
         const sg = side === 0 ? 1 : -1;
         const foot = side === 0 ? w.sec.footL : w.sec.footR;
         const t = sg * (foot + (PARAPET_IN + PARAPET_OUT) / 2);
-        for (const [s0, s1] of parapetRuns(net, field, w, side, i0, i1))
+        for (const [s0, s1] of deckParapetRuns(
+          net,
+          field,
+          w,
+          side,
+          i0,
+          i1,
+          ...span,
+        ))
           along(w, s0, s1, t, PARAPET_H, PARAPET_OUT - PARAPET_IN, (fr) =>
             net.surfaceAt(w, fr.i, fr.f, sg * foot),
           );
       }
+    }
     // retaining walls: the face is solid (the land steps up behind it only after the setback)
     for (const side of [0, 1] as const) {
       const sg = side === 0 ? 1 : -1;

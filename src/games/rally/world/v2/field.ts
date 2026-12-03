@@ -153,6 +153,8 @@ const WALL_GRADE_FALL = 0.5;
  * BETWEEN_HUMP of the higher edge (the streets dipping under a bridge take the land with them; no mound of old land). */
 const BETWEEN_MAX = 26;
 const BETWEEN_HUMP = 0.4;
+/** A gore island between a ramp and its road lies no lower than this under the plane between their edges (m). */
+const GORE_DIP = 0.3;
 /** An island: roads within BETWEEN_MAX all round it (no gap wider than this between their directions, rad) - it lies
  * level with them like the land between two (v1: the islands of a junction at kerb height, no mound of old land). */
 const ISLAND_GAP = 2.6;
@@ -170,6 +172,13 @@ const REACH = 16;
  * through it in teeth; the slope lies behind the wall. More than a 1 m cell's diagonal.
  */
 const WALL_CELL = 1.6;
+/**
+ * Behind a cut wall carrying a street's edge its cap's paving reaches on to that street, this far past the wall line at
+ * most (mesh.ts WALL_BACK + CAP_REACH + its margin, m); the drawn land there stays this far over the wall's top (under
+ * the paving, which lies at the top + its coping's 0.12).
+ */
+const CARRIED_PAD = 9.5;
+const CARRIED_UNDER = 0.04;
 /**
  * A strip between two roads' verges is a plane edge to edge up to this slope (rise over width); steeper, with more
  * than STEP_MIN between the edges, it lies level with the lower edge (the 1 m mesh would draw the slope as waves).
@@ -1436,6 +1445,7 @@ export class NetField {
   // groundAt's working lists, emptied on each call (no call inside it asks for the ground again): no arrays made per
   // height sample
   private readonly gSide: {
+    w: Way;
     d: number;
     E: number;
     dp: number;
@@ -1473,6 +1483,9 @@ export class NetField {
     const net = this.net;
     let foot = Infinity;
     let cap = Infinity;
+    // (the caps a strip between two roads' edges keeps: a deck's soffit, a wall's foot - not the bank rising behind a
+    // farther road's cut wall, which would sink the strip below both edges)
+    let capNear = Infinity;
     let floor = -Infinity;
     // (each road's own cut / fill slope from its foot: dropped inside a narrow strip, whose plane runs edge to edge)
     let dayCap = Infinity;
@@ -1566,8 +1579,27 @@ export class NetField {
         // the land under a deck stays under its soffit (at an abutment the approach fill ends at the deck end)
         const footD = p.t >= 0 ? w.sec.footL : w.sec.footR;
         const soffit = this.net.surfaceAt(w, p.i, p.f, 0) - DECK_DEPTH - 0.15;
+        // (one carriageway's deck running on past the other's, which is back on the ground beside it - at either end
+        // of a twin bridge: the strip between them lies level from edge to edge, not down under the deck - 4 858 /
+        // 4 926 m, 2 750 m)
+        if (
+          Math.abs(p.t) > footD &&
+          Math.abs(p.t) - footD < STRIP_MAX &&
+          this.besideGroundTwin(w, k, p, near)
+        ) {
+          const sg = p.t >= 0 ? -1 : 1;
+          edges.push({
+            w,
+            d: Math.abs(p.t) - footD,
+            E: net.surfaceAt(w, p.i, p.f, -sg * footD),
+            vx: w.al.tz[k] * sg,
+            vz: -w.al.tx[k] * sg,
+          });
+          continue;
+        }
         if (Math.abs(p.t) <= footD + DECK_HOLD) {
           cap = Math.min(cap, soffit);
+          capNear = Math.min(capNear, soffit);
           deckUnder = Math.min(deckUnder, soffit);
         } else if (w.stage || w.corr) {
           // (beside a carriageway's deck: maybe in a decked median, `Network.medianDecks`)
@@ -1679,6 +1711,7 @@ export class NetField {
           (left ? w.sec.paveL : w.sec.paveR) +
           (els[0]?.kind === 'kerb' ? els[0].w : 0);
         const cand = {
+          w,
           d,
           E,
           dp: u - pe,
@@ -1698,6 +1731,7 @@ export class NetField {
         const setback = st === ST_TUNNEL ? SLAB_REACH : WALL_SETBACK;
         if (d < wo + setback) {
           cap = Math.min(cap, E);
+          capNear = Math.min(capNear, E);
           // up to the setback the land is this road's, whatever runs above (a street whose footprint reaches over the
           // wall line would pull terrain vertices up in front of the face: spikes at the wall foot)
           hard = Math.min(hard, E);
@@ -1799,6 +1833,17 @@ export class NetField {
         const between = Math.max(a.E, b.E) + BETWEEN_HUMP;
         cap = Math.min(cap, between);
         floor = Math.min(floor, between);
+        // (a gore island between a ramp and the road it leaves or joins: graded edge to edge, a shallow dip at most -
+        // no 1 m hollow behind the barrier with the slab's side standing over it; the run-out past the finish, 7 650 m)
+        if (
+          isRampOrLimited(a.w) &&
+          isRampOrLimited(b.w) &&
+          !(isLimited(a.w) && isLimited(b.w))
+        )
+          floor = Math.max(
+            floor,
+            (a.E * b.d + b.E * a.d) / Math.max(1e-3, a.d + b.d) - GORE_DIP,
+          );
       }
     }
     // the land beside a junction's paving: its edge's cut / fill slope (a road's daylight), the paving not counting as
@@ -1880,7 +1925,7 @@ export class NetField {
         )
           b = e;
       if (b && a.d + b.d < STRIP_MAX) {
-        return Math.min(stripHeight(a.E, b.E, a.d, b.d), hard, cap);
+        return Math.min(stripHeight(a.E, b.E, a.d, b.d), hard, capNear);
       }
     }
     if (verge.length) {
@@ -1933,6 +1978,33 @@ export class NetField {
     if (floor > h) h = floor;
     if (cap < h) h = cap;
     return Math.min(h, hard);
+  }
+
+  /**
+   * Sample k of a carriageway `w` (the stage road or its other carriageway) lies on a deck, and the point (`p`, beside
+   * it) lies between it and the other carriageway on the ground, both edges within STRIP_MAX.
+   */
+  private besideGroundTwin(
+    w: Way,
+    k: number,
+    p: Projection,
+    near: Map<number, Projection>,
+  ): boolean {
+    if (!w.stage && !w.corr) return false;
+    const ut = Math.abs(p.t);
+    for (const [qi, q] of near) {
+      const o = this.net.ways[qi];
+      if (o === w || (o.stage ? !w.corr : !(o.corr && w.stage))) continue;
+      const ko = q.f < 0.5 ? q.i : q.i + 1;
+      if (o.st[ko] !== ST_GROUND) continue;
+      const uo = Math.abs(q.t);
+      const footO = q.t >= 0 ? o.sec.footL : o.sec.footR;
+      if (uo < footO || uo - footO > STRIP_MAX) continue;
+      // (between the two: their lines further apart than either is from the point)
+      const d = Math.hypot(w.al.x[k] - o.al.x[ko], w.al.z[k] - o.al.z[ko]);
+      if (d > 0.75 * (ut + uo)) return true;
+    }
+    return false;
   }
 
   /** Top of a tunnel's roof slab at (x, z) (the street level over the trench), undefined off every slab. */
@@ -2077,6 +2149,10 @@ export class NetField {
             Math.min(1, (PLAZA_EASE - e) / (PLAZA_EASE - 1)),
         );
     }
+    // under the paving a wall carrying a street's edge reaches on with to that street (mesh.ts CAP_REACH): the drawn
+    // land no higher than it, never coming through it in grass patches (Cypress Hills St, 1 990 m)
+    const pad = this.carriedPad(x, z);
+    if (pad !== undefined) sink = Math.max(sink, this.ground(x, z) - pad);
     // under a cut wall's coping past the WALL_CELL band: the drawn land up at the retained earth (physics keeps its
     // setback trench), so no 1 m mesh triangle dips from the earth behind the coping into the trench (stairs along
     // the wall's back)
@@ -2085,6 +2161,63 @@ export class NetField {
       if (up !== undefined) return Math.min(0, this.ground(x, z) - up);
     }
     return sink;
+  }
+
+  /** Ways with walls carrying a street's edge, by the box their cap's paving can reach (`carriedPad`). */
+  private carriedGrid?: Grid<number>;
+
+  /**
+   * The highest the drawn land may stand at (x, z) where it lies behind a cut wall carrying a street's edge, out to
+   * where that wall's paving can reach (CARRIED_PAD past the wall line): just under the paving's top (the wall's top
+   * + its coping).
+   */
+  private carriedPad(x: number, z: number): number | undefined {
+    if (!this.carriedGrid) {
+      const g = (this.carriedGrid = new Grid<number>(16));
+      for (const w of this.net.ways) {
+        if (w.internal) continue;
+        const r =
+          Math.max(w.sec.footL, w.sec.footR) +
+          w.tpl.daylight.wallOffset +
+          maxVerge(w) +
+          CARRIED_PAD +
+          1;
+        for (const side of [0, 1] as const)
+          for (let i = 0; i < w.al.n; i++) {
+            if (w.wall[side][i] !== WALL_CUT || !w.wallCarried[side][i])
+              continue;
+            g.add(
+              w.index,
+              w.al.x[i] - r,
+              w.al.z[i] - r,
+              w.al.x[i] + r,
+              w.al.z[i] + r,
+            );
+          }
+      }
+    }
+    const ids = this.carriedGrid.at(x, z);
+    if (!ids.length) return undefined;
+    let out: number | undefined;
+    for (const [wi, p] of this.nearest(x, z)) {
+      if (!ids.includes(wi)) continue;
+      const w = this.net.ways[wi];
+      if (this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : p.i + 1;
+      if (w.st[k] !== ST_GROUND) continue;
+      const side = p.t >= 0 ? 0 : 1;
+      if (w.wall[side][k] !== WALL_CUT || !w.wallCarried[side][k]) continue;
+      if (w.wallLane[side][k]) continue;
+      const wo = wallOff(w, k, side);
+      const d = Math.abs(p.t) - (side === 0 ? w.sec.footL : w.sec.footR);
+      if (d < wo + WALL_CELL || d > wo + CARRIED_PAD) continue;
+      const top = retainedTop(w, side, p) + CARRIED_UNDER;
+      // (not under a road standing higher than the paving out there: its own slab holds the land - Metropolitan
+      // Avenue's wall below the stage road at 6 260 m)
+      if (this.pavedByOther(x, z, top + 50.5, w, 1.5, 50)) continue;
+      out = out === undefined ? top : Math.min(out, top);
+    }
+    return out;
   }
 
   /** The retained earth's level over (x, z) where it lies under a cut wall's coping, past the WALL_CELL band. */
