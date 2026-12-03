@@ -103,7 +103,19 @@ export interface NetPark {
 export type NetworkPatch =
   | { op: 'moveNode'; node: number; to: [number, number]; note?: string }
   | { op: 'dropEdge'; edge: string; note?: string }
-  | { op: 'addEdge'; edge: EdgeData; note?: string }
+  | {
+      op: 'addEdge';
+      edge: EdgeData;
+      /** Its tags as a new tag set (in place of `edge.tags`' indices into the imported ones). */
+      tagSet?: TagSet;
+      note?: string;
+    }
+  /** A node the import left out (a way beyond its corridor): [id, x, z, flags, stage m or -1]. */
+  | {
+      op: 'addNode';
+      node: [number, number, number, number, number];
+      note?: string;
+    }
   | { op: 'setTemplate'; edge: string; template: string; note?: string }
   | {
       op: 'setLanes';

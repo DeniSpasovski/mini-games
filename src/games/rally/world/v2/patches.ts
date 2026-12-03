@@ -59,7 +59,10 @@ export function applyPatches(
         ids = byId();
         break;
       case 'addEdge':
-        edges.push(p.edge);
+        if (p.tagSet) {
+          sets.push(p.tagSet);
+          edges.push({ ...p.edge, tags: [[0, sets.length - 1]] });
+        } else edges.push(p.edge);
         ids = byId();
         break;
       case 'setTemplate': {
@@ -87,6 +90,9 @@ export function applyPatches(
         });
         break;
       }
+      case 'addNode':
+        if (!nodes.some((q) => q[0] === p.node[0])) nodes.push([...p.node]);
+        break;
       case 'pinHeight':
         pins.set(p.node, p.y);
         break;

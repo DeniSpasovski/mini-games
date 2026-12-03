@@ -1,5 +1,50 @@
 [
   {
+    "op": "addNode",
+    "node": [42879697, 3186.0, -2147.1, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [2771355670, 3171.4, -2349.8, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [4117030431, 3176.8, -2160.1, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [6400430379, 2708.32, -1841.05, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [7835195166, 3031.3, -2216.5, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [9894953446, 3174.7, -2147.6, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [9894953460, 3180.2, -2150.0, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [9894953464, 3037.96, -2135.28, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [13293883503, 3253.1, -2155.2, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
     "op": "setStructure",
     "edge": "126077113.0",
     "from": 140,
@@ -60,5 +105,119 @@
     "to": 335,
     "kind": "bridge",
     "note": "OSM way 1079430123: the path's bridge over the parkway and its ramps, carried on along the Union Tpke viaduct's side to where the viaduct lands (s 335)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1449300286.0",
+      "kind": "cycleway",
+      "pts": [
+        3174.7, -2147.6, 3173.6, -2145.9, 3173.0, -2145.1, 3171.9, -2143.9,
+        3170.0, -2142.6, 3167.8, -2142.0, 3166.0, -2141.9, 3162.0, -2142.1,
+        3150.8, -2143.2, 3141.2, -2144.1, 3130.3, -2144.4, 3119.9, -2143.6,
+        3109.2, -2142.7, 3038.0, -2135.3
+      ],
+      "nodes": [9894953446, 9894953464],
+      "tags": [[0, 0]],
+      "name": "Kew Gardens Interchange Shared Use Path"
+    },
+    "tagSet": {
+      "surface": "asphalt"
+    },
+    "note": "the shared use path on east from the S ramp's top under the Van Wyck and its ramps to Park Drive East (NY State 2024 aerial)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1079430124.0",
+      "kind": "cycleway",
+      "pts": [3180.2, -2150.0, 3174.7, -2147.6],
+      "nodes": [9894953460, 9894953446],
+      "tags": [[0, 0]]
+    },
+    "tagSet": {
+      "surface": "asphalt"
+    },
+    "note": "the path's last metres to the walk at Park Drive East"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "839654696.0",
+      "kind": "service",
+      "pts": [
+        3031.3, -2216.5, 3051.1, -2204.1, 3054.1, -2199.3, 3052.9, -2192.6,
+        3048.5, -2178.0, 3048.5, -2172.9, 3050.2, -2168.5, 3054.6, -2163.4,
+        3065.7, -2158.8, 3082.3, -2155.6, 3151.4, -2154.4, 3169.2, -2154.5,
+        3176.8, -2160.1
+      ],
+      "nodes": [7835195166, 4117030431],
+      "tags": [[0, 0]],
+      "template": "nyc_service"
+    },
+    "tagSet": {},
+    "note": "the yard / parking lot's driveway under the Van Wyck from Park Drive East (private: the import drops driveways)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "226504911.0",
+      "kind": "tertiary",
+      "pts": [
+        3186.0, -2147.1, 3182.9, -2148.0, 3180.2, -2150.0, 3178.7, -2153.0,
+        3177.6, -2155.8, 3176.8, -2160.1
+      ],
+      "nodes": [42879697, 4117030431],
+      "tags": [[0, 0]],
+      "name": "Park Drive East",
+      "oneway": true
+    },
+    "tagSet": {
+      "lanes": 1,
+      "surface": "asphalt",
+      "maxspeed": 25
+    },
+    "note": "Park Drive East from the Union Tpke service road"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "839654693.0",
+      "kind": "tertiary",
+      "pts": [
+        3176.8, -2160.1, 3174.8, -2222.6, 3172.7, -2297.8, 3171.4, -2349.8
+      ],
+      "nodes": [4117030431, 2771355670],
+      "tags": [[0, 0]],
+      "name": "Park Drive East",
+      "oneway": true
+    },
+    "tagSet": {
+      "parking": [1, 1],
+      "surface": "asphalt"
+    },
+    "note": "Park Drive East south under the Van Wyck past the lot"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1449300287.0",
+      "kind": "tertiary",
+      "pts": [
+        3253.1, -2155.2, 3205.5, -2148.9, 3196.0, -2147.7, 3190.9, -2147.1,
+        3188.1, -2147.3, 3186.0, -2147.1
+      ],
+      "nodes": [13293883503, 42879697],
+      "tags": [[0, 0]],
+      "name": "Union Turnpike",
+      "oneway": true
+    },
+    "tagSet": {
+      "lanes": 1,
+      "surface": "asphalt",
+      "maxspeed": 25,
+      "turnFwd": "right"
+    },
+    "note": "the Union Tpke service road east of the Van Wyck, onto Park Drive East"
   }
 ]
