@@ -8,6 +8,7 @@ import type {
   ScatterRule,
 } from '../shared/types';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
+import { inPolygon } from '../../world/v2/alignment';
 import data from './data.json';
 import horizon from './horizon.json';
 // The trees along the parkway from 1 000 to 5 600 m, where they stand and as tall as they are (USGS 2017 lidar,
@@ -82,6 +83,16 @@ const heightmap = await groundGrids(
 const START_HEIGHT = 32.9;
 /** Covers where mown grass grows (detail layer). */
 const LAWN = ['grass', 'shrub', 'bare', 'cemetery'];
+
+/**
+ * Planimetric roadbed pieces that are not road any more (a point inside each): the strip between the Union Tpke ramp and
+ * Union Tpke past the finish is brush in the NY State 2024 aerial (the planimetric survey predates the interchange's
+ * rebuild).
+ */
+const STALE_ROADBED: [number, number][] = [
+  [2985, -1916],
+  [3040, -1928],
+];
 
 export const jackie2Map: MapDef = {
   ...info,
@@ -260,7 +271,13 @@ export const jackie2Map: MapDef = {
       },
     ],
     // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
-    streetSpace: { ...streetSpace, walk: [...streetSpace.walk, ...forecourts] },
+    streetSpace: {
+      ...streetSpace,
+      road: streetSpace.road.filter(
+        (u) => !STALE_ROADBED.some(([x, z]) => inPolygon(u.area, x, z)),
+      ),
+      walk: [...streetSpace.walk, ...forecourts],
+    },
     // its heights, baked (tests/rally/jackie2-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
     streetSpaceBake: () =>
       readBin(new URL('./street-space-heights.bin', import.meta.url)),
