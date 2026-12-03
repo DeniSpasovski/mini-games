@@ -33,6 +33,7 @@ import {
   WebGLCubeRenderTarget,
   type WebGLRenderer,
 } from 'three';
+import { carSurroundUniforms } from './car-reflections';
 import { urlParam } from './url-param';
 import {
   canopyLift,
@@ -271,8 +272,9 @@ const V2 = {
    */
   leafThru: 0.6,
   /**
-   * The share of the sun on a near leaf card (`setSkyVis`, `SUN_TERMS`): this sun is matched on open ground, where the
-   * default look added the sun disc its env map spread; its leaves never took that, and at full sun lit tips went pale.
+   * The share of the sun on leaves, near cards to the far forest (`setSkyVis`, `SUN_TERMS`): this sun is matched on
+   * open ground, where the default look added the sun disc its env map spread; its leaves never took that, and at full
+   * sun lit tips went pale.
    */
   leafLit: 0.7,
   /**
@@ -282,6 +284,8 @@ const V2 = {
    */
   adaptStops: 1,
   adaptTime: 1.5,
+  /** The env map's sunlit ground a car reflects at full lift (`adapt`): shade, roughly the sky's share of its light. */
+  shadeGround: 0.3,
   /**
    * A low sun (`lowSunLift`): once the clear sky's light falls below `duskFrom` of noon's, the exposure makes up
    * `duskStops` of the further drop, as an eye does at dusk; without it the shade goes dark and blue where the default
@@ -885,6 +889,14 @@ export class Environment {
         : this.daylight
           ? this.v2Exposure * this.v2Lift
           : this.def.exposure) * displayExposure();
+    // light=v2: under trees the ground a car reflects is in shade, not the env map's sunlit disc (lifted by the
+    // exposure, it turned glass, mirrors and rims beige).
+    const shade = this.daylight ? Math.log2(this.v2Lift) / V2.adaptStops : 0;
+    carSurroundUniforms.wsEnvGround.value = MathUtils.lerp(
+      1,
+      V2.shadeGround,
+      shade,
+    );
   }
 
   /** `light=v2`: the exposure lift under trees (`adapt`) and when it was last eased (-1 = snap on the next call). */

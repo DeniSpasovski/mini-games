@@ -87,7 +87,7 @@ export const worldUniforms = {
   wsLeafSun: { value: 1 },
   /** `?light=v2` (`setSkyVis`): the share of the light through the leaves (`FOLIAGE_TERM`) a sunlit leaf passes, 1 = the default look's. */
   wsLeafThru: { value: 1 },
-  /** `?light=v2` (`setSkyVis`): the share of the sun on a near leaf card (`SUN_TERMS`), 1 = the default look's. */
+  /** `?light=v2` (`setSkyVis`): the share of the sun on leaves, near cards to the far forest (`SUN_TERMS`), 1 = the default look's. */
   wsLeafLit: { value: 1 },
   /** Baked terrain light (world/terrain-light.ts: R the shadow line, G sky in view, B its penumbra), its ground mapping and strengths. */
   wsTerrain: { value: null as Texture | null },
@@ -380,7 +380,7 @@ export function setEnvDiffuse(share: number): void {
  * `?light=v2`: the sky's light on everything but the ground (which has its own terms) dimmed by the stand of trees
  * round it (`SKY_VIS`); `cut` = [sideways / down, up] at a closed stand, `leaves` the share a crown's foliage gets,
  * `leafSun` the share of the sun a leaf gets in its own crown's shade, `leafThru` the share of the light through the
- * leaves (both `FOLIAGE_TERM`), `leafLit` the share of the sun on a near leaf card (`SUN_TERMS`).
+ * leaves (both `FOLIAGE_TERM`), `leafLit` the share of the sun on leaves, near cards to the far forest (`SUN_TERMS`).
  */
 export function setSkyVis(
   cut: readonly [number, number] | null,
@@ -1169,8 +1169,13 @@ const SUN_TERMS = /* glsl */ `
 			wsSelfT = tiSelfT;
 			#ifdef USE_LIGHT_PROBES
 				wsSelfT *= mix( wsLeafSun, 1.0, wsSelfT );
+				// The near cards' share of the sun, else a far tree is lighter than it turns up close.
+				directLight.color *= wsLeafLit;
 			#endif
 			directLight.color *= wsSelfT;
+		#elif defined( RALLY_LEAVES ) && defined( USE_LIGHT_PROBES )
+			// The far forest past the impostors: the same share.
+			directLight.color *= wsLeafLit;
 		#endif
 		float wsSunVis = 1.0;
 		float wsNearW = 0.0;
