@@ -259,11 +259,9 @@ export const jackie2Map: MapDef = {
       // the overpasses' structures wider than their streets (USGS lidar, the deck seen over the stage road): sidewalks
       // out to the parapets; Cypress Hills St's two carriageways on one deck, the median between them closed
       { way: '126109614', edges: [6.5, 8.4] },
-      // (Cypress Hills St: one plain concrete arch, chain-link on low parapets - drive video 1:39)
-      // (the deck's south-west edge from the 2024 aerial: 8 m from this carriageway's line, a 1.5 m sidewalk and the bike lane
-      // on the curb, not the 9.8 m of the lidar, which includes the corner pier's mass)
-      { way: '631895243', edges: [4, 8], facing: 'concrete' },
-      { way: '631895241', edges: [4, 7.7], facing: 'concrete' },
+      // (Cypress Hills St: its structure is `bridges` below; its edges from the same lidar)
+      { way: '631895243', edges: [4, 8.8], facing: 'concrete' },
+      { way: '631895241', edges: [4, 5.7], facing: 'concrete' },
       { way: '5706853', edges: [13, 13] },
     ],
     // Queens Blvd x Union Tpke over the Queens Blvd tunnel (the end zone): one paved plaza from the survey, the OSM
@@ -319,6 +317,21 @@ export const jackie2Map: MapDef = {
     // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls
     // included): v1's 36 m minimum span, so the cut walls of the road below end under the decks at the abutments; the
     // videos show the roadside Jersey barrier carried over both as a concrete parapet
+    // Cypress Hills St over the parkway (~1 990 m): one span, its deck from the USGS lidar (top 51.9 m, the cut's floor
+    // 47 m beneath) and the NYC retaining walls ending at its corners; plain concrete, an arched underside, a low parapet
+    // under a chain-link fence (drive video 1:39); NYC bridge list BIN 2230040, one span
+    bridges: [
+      {
+        name: 'Cypress Hills St',
+        ways: ['631895243', '631895241'],
+        outline: [
+          -1642.7, 635.4, -1627.4, 649.4, -1646.9, 661.6, -1668.6, 641.8,
+        ],
+        depth: [0.9, 2.2],
+        parapet: 1.0,
+        fence: 1.9,
+      },
+    ],
     decks: [
       // both carriageways over the cemetery road Memory Road / Highland Way II (~2 760 m, a 6 m cut): one structure,
       // the median between the decks decked too (drive video 2:10-2:11: the median barrier runs on over it)

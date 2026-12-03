@@ -80,7 +80,7 @@ import {
   type Way,
   worldT,
 } from './network';
-import type { NetPark } from './types';
+import type { NetBridge, NetPark } from './types';
 import { mm, type StreetSpacePoints, underKey } from './street-space-bake';
 
 /**
@@ -301,9 +301,6 @@ const STEEL_GIRDER_GAP = 2.2;
 /** Top of a tunnel slab (weathered concrete paving). */
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
-/** A decked gap this narrow or less (m) between a divided street's carriageways is its median line, dressed as its road. */
-const PAIR_STREET_GAP = 2;
-const STREET_TOP: RGB = [0.3, 0.3, 0.32];
 /** A retaining wall's poured concrete: weathered light grey, darker than a deck's fresh concrete (drive video 1:39 -
  * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face). */
 const RETAIN: RGB = [0.66, 0.65, 0.61];
@@ -1067,6 +1064,7 @@ export function* netMeshJob(
     }
     if (++n % 20 === 0) yield;
   }
+  for (const b of net.bridges) surveyedBridge(net, field, b, parts);
   if (net.goreHatch) goreHatches(net, field, tiles);
   for (const j of net.junctions) {
     // (a junction inside a survey plaza: the plaza is its paving and has the crosswalks; its stop bars on the plaza)
@@ -4403,6 +4401,8 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
 // --- decks + tunnels ---------------------------------------------------------------------------------------------------------
 
 function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
+  // (a bridge with its own survey is built whole from it, `surveyedBridges`)
+  if (net.bridgeOf(w)) return;
   const L = w.al.length;
   for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
     // (the structure to the deck's own ends where a road passes under that end, `deckSpan`)
@@ -5096,11 +5096,173 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
   flush();
 }
 
+/** A surveyed bridge's parapet: thickness (m) and its coping's overhang past the fascia. */
+const BRIDGE_PARAPET_T = 0.35;
+/** Grid cells along / across a surveyed bridge's slab. */
+const BRIDGE_CELLS = 12;
+
+/** A point on a surveyed bridge's deck: u along its fascias (0 at the first abutment), v across (0 on the first fascia). */
+export function bridgePoint(
+  b: NetBridge,
+  u: number,
+  v: number,
+): [number, number] {
+  const o = b.outline;
+  const ax = o[0] + (o[2] - o[0]) * u;
+  const az = o[1] + (o[3] - o[1]) * u;
+  const bx = o[6] + (o[4] - o[6]) * u;
+  const bz = o[7] + (o[5] - o[7]) * u;
+  return [ax + (bx - ax) * v, az + (bz - az) * v];
+}
+
+/** The deck top of a surveyed bridge at (x, z): the nearest of its streets' deck surfaces (their own height line). */
+export function bridgeTop(
+  net: Network,
+  b: NetBridge,
+  x: number,
+  z: number,
+): number {
+  let best = Infinity;
+  let y = 0;
+  for (const w of net.ways) {
+    if (net.bridgeOf(w) !== b) continue;
+    const { n, x: wx, z: wz } = w.al;
+    for (let i = 0; i < n; i++) {
+      const d = Math.hypot(wx[i] - x, wz[i] - z);
+      if (d < best) {
+        best = d;
+        y = net.surfaceAt(w, i, 0, 0);
+      }
+    }
+  }
+  return y;
+}
+
+/** The slab's depth under the top at u along the span: the arch's crown at the middle, its springing at the abutments. */
+function bridgeDepth(b: NetBridge, u: number): number {
+  const k = 2 * u - 1;
+  return b.depth[0] + (b.depth[1] - b.depth[0]) * k * k;
+}
+
+/**
+ * A street bridge from its own survey (`NetworkDef.bridges`): one slab over the whole outline (the streets' ribbons on
+ * it, the sidewalks its own top), its underside arched from abutment to abutment, plain concrete fascias, a concrete
+ * parapet with the chain-link fence on each fascia, and the abutment walls down to the ground along the outline's ends
+ * (drive video 1:39: Cypress Hills St).
+ */
+function surveyedBridge(
+  net: Network,
+  field: NetField,
+  b: NetBridge,
+  parts: Parts,
+): void {
+  const N = BRIDGE_CELLS;
+  const [cx, cz] = bridgePoint(b, 0.5, 0.5);
+  const p = parts.at(cx, cz);
+  const tops: number[][] = [];
+  for (let i = 0; i <= N; i++) {
+    tops.push([]);
+    for (let j = 0; j <= N; j++)
+      tops[i].push(bridgeTop(net, b, ...bridgePoint(b, i / N, j / N)));
+  }
+  const top: [number, number, number][][] = [];
+  const bot: [number, number, number][][] = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N;
+    const dp = bridgeDepth(b, u);
+    const rt: [number, number, number][] = [];
+    const rb: [number, number, number][] = [];
+    for (let j = 0; j <= N; j++) {
+      const [x, z] = bridgePoint(b, u, j / N);
+      rt.push([x, tops[i][j] - 0.04, z]);
+      rb.push([x, tops[i][j] - dp, z]);
+    }
+    top.push(rt);
+    bot.push(rb);
+  }
+  for (const rows of [top, bot]) {
+    p.conc.grid(rows, CONC);
+    p.conc.grid(
+      rows.map((r) => [...r].reverse()),
+      CONC,
+    );
+  }
+  // fascias + parapets (v 0 and 1), the parapet's inner face, its cap and the fence on it
+  for (const v of [0, 1]) {
+    const inward = v === 0 ? 1 : -1;
+    const [ix, iz] = bridgePoint(b, 0.5, v + inward * 0.01);
+    const [ox, oz] = bridgePoint(b, 0.5, v);
+    const wdt = Math.hypot(ix - ox, iz - oz) / 0.01;
+    const t = BRIDGE_PARAPET_T / wdt;
+    const face: { x: number; z: number; bot: number; top: number }[] = [];
+    const back: typeof face = [];
+    const cap: Row[] = [];
+    let d = 0;
+    for (let i = 0; i <= N * 2; i++) {
+      const u = i / (N * 2);
+      const [x, z] = bridgePoint(b, u, v);
+      const [bx, bz] = bridgePoint(b, u, v + inward * t);
+      const y = bridgeTop(net, b, x, z);
+      face.push({ x, z, bot: y - bridgeDepth(b, u), top: y + b.parapet });
+      back.push({ x: bx, z: bz, bot: y - 0.04, top: y + b.parapet });
+      const [nx, nz] = bridgePoint(b, Math.min(1, u + 0.01), v);
+      const [px, pz] = bridgePoint(b, Math.max(0, u - 0.01), v);
+      const l = Math.hypot(nx - px, nz - pz) || 1;
+      if (i) d += Math.hypot(x - face[i - 1].x, z - face[i - 1].z);
+      cap.push({
+        x: (x + bx) / 2,
+        z: (z + bz) / 2,
+        y: y + b.parapet,
+        tx: (nx - px) / l,
+        tz: (nz - pz) / l,
+        d,
+        hw: 0,
+      });
+    }
+    for (const w of [face, back]) {
+      p.conc.wall(w, DECK_FACE);
+      p.conc.wall([...w].reverse(), DECK_FACE);
+    }
+    p.conc.grid(
+      face.map((f, k) => [
+        [f.x, f.top, f.z],
+        [back[k].x, back[k].top, back[k].z],
+      ]),
+      CONC,
+    );
+    p.conc.grid(
+      face.map((f, k) => [
+        [back[k].x, back[k].top, back[k].z],
+        [f.x, f.top, f.z],
+      ]),
+      CONC,
+    );
+    if (b.fence > 0) chainLink(p, cap, 0, 0, b.fence);
+  }
+  // abutments: the outline's ends, from the ground to the arch's springing
+  for (const u of [0, 1]) {
+    const pts: { x: number; z: number; bot: number; top: number }[] = [];
+    for (let j = 0; j <= N; j++) {
+      const [x, z] = bridgePoint(b, u, j / N);
+      const y = bridgeTop(net, b, x, z);
+      pts.push({
+        x,
+        z,
+        bot: field.ground(x, z) - 0.5,
+        top: y - bridgeDepth(b, u) + 0.02,
+      });
+    }
+    p.conc.wall(pts, RETAIN);
+    p.conc.wall([...pts].reverse(), RETAIN);
+  }
+}
+
 /**
  * The deck between two ways of one structure side by side (`Network.deckPairs`, a divided street's two carriageways):
  * top from foot to foot, soffit between the fascia lines, built once per pair.
  */
 function pairSlabs(net: Network, w: Way, parts: Parts): void {
+  if (net.bridgeOf(w)) return;
   for (const pr of net.deckPairs) {
     if (pr.w !== w || w.index > pr.other.index) continue;
     const o = pr.other;
@@ -5144,20 +5306,11 @@ function pairSlabs(net: Network, w: Way, parts: Parts): void {
     }
     if (top.length < 2) continue;
     const p = parts.at(top[0][0][0], top[0][0][2]);
-    // (a narrow gap is the street's own painted median: it takes the road's dark tone on top, not the pale concrete of a
-    // wide median slab)
-    const mid = top[top.length >> 1];
-    const wide =
-      Math.hypot(mid[0][0] - mid[1][0], mid[0][2] - mid[1][2]) >
-      PAIR_STREET_GAP;
-    for (const [rows, col] of [
-      [top, wide ? CONC : STREET_TOP],
-      [bot, CONC],
-    ] as const) {
-      p.conc.grid(rows as [number, number, number][][], col);
+    for (const rows of [top, bot]) {
+      p.conc.grid(rows, CONC);
       p.conc.grid(
-        rows.map((r) => [r[1], r[0]]) as [number, number, number][][],
-        col,
+        rows.map((r) => [r[1], r[0]]),
+        CONC,
       );
     }
   }
