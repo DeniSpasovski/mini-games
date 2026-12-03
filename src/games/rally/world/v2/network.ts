@@ -355,6 +355,8 @@ const SIDE_LEVEL = 3;
  * wall look (`wallStyle`). */
 const CROSS_REACH = 35;
 const CROSS_ALONG = 0.86;
+/** ... and so do its walls on from there while they run on unbroken, this far along it (m: Memory Rd's cut, 2 764 m). */
+const CROSS_RUN = 120;
 /** Tunnelled roadways within this of each other (m) share one slab. */
 const TRENCH_REACH = 40;
 /** The other carriageway blends from the stage road's profile back to its own over this length (m). */
@@ -4110,6 +4112,50 @@ export class Network {
 
   /** The stage station where sample i of a way crossing the stage road lies within CROSS_REACH of it, else NaN. */
   private crossStation(w: Way, i: number): number {
+    const near = this.crossNear(w, i);
+    if (!Number.isNaN(near)) return near;
+    // (past the reach: a street's walls running on from it unbroken, in the look where they start - not the
+    // parkway's own other ways, which have their own stations)
+    let run = this.crossRuns.get(w);
+    if (!run) {
+      run = [];
+      const parkway = this.ways.find((u) => u.corr && u.name)?.name;
+      if (w.corr || (parkway && w.name === parkway)) {
+        this.crossRuns.set(w, run);
+        return NaN;
+      }
+      const walled = (k: number) =>
+        w.wall[0][k] !== WALL_NONE || w.wall[1][k] !== WALL_NONE;
+      for (let k = 0; k < w.al.n; k++) {
+        const st = this.crossNear(w, k);
+        if (Number.isNaN(st) || !walled(k)) continue;
+        for (const dir of [-1, 1]) {
+          const nb = k + dir;
+          if (nb < 0 || nb >= w.al.n || !Number.isNaN(this.crossNear(w, nb)))
+            continue;
+          // (the reach's last sample on this side: its walls run on)
+          let e = nb;
+          while (
+            e >= 0 &&
+            e < w.al.n &&
+            walled(e) &&
+            Math.abs(w.al.s[e] - w.al.s[k]) <= CROSS_RUN
+          )
+            e += dir;
+          if (e !== nb)
+            run.push([Math.min(nb, e - dir), Math.max(nb, e - dir), st]);
+        }
+      }
+      this.crossRuns.set(w, run);
+    }
+    for (const [a, b, st] of run) if (i >= a && i <= b) return st;
+    return NaN;
+  }
+
+  /** Per way: sample ranges whose walls run on unbroken from a stretch within CROSS_REACH, and that stretch's station. */
+  private readonly crossRuns = new Map<Way, [number, number, number][]>();
+
+  private crossNear(w: Way, i: number): number {
     const stage = this.ways[0];
     if (!stage?.stage || w === stage) return NaN;
     const pr = this.nearLines(

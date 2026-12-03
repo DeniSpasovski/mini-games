@@ -89,9 +89,15 @@ function hash01(n: number): number {
  * vertex colours can carry the dirt - dark rain streaks running down from the coping (one length and strength per
  * column), a damp dark band along the foot with green-grey moss in patches, the odd lighter repaired panel.
  */
-function weatheredFace(
+export function weatheredFace(
   b: Builder,
   pts: { x: number; z: number; bot: number; top: number }[],
+  // (old cast concrete bleached pale and warm by the sun: brighter than the new wall's grey)
+  base: readonly [number, number, number] = [
+    CONC[0] * 1.28,
+    CONC[1] * 1.22,
+    CONC[2] * 1.1,
+  ],
 ): void {
   // columns every ~0.5 m between the row points
   const cols: { x: number; z: number; bot: number; top: number; u: number }[] =
@@ -159,11 +165,10 @@ function weatheredFace(
       if (f < reach) k -= streak * (1 - f / reach);
       const damp = 1 - Math.min(1, fromFoot / 0.9);
       k -= 0.32 * damp;
-      // (old cast concrete bleached pale and warm by the sun: brighter than the new wall's grey)
       const col: [number, number, number] = [
-        CONC[0] * 1.28 * k * (1 - 0.12 * moss * damp),
-        CONC[1] * 1.22 * k * (1 - 0.02 * moss * damp),
-        CONC[2] * 1.1 * k * (1 - 0.16 * moss * damp),
+        base[0] * k * (1 - 0.12 * moss * damp),
+        base[1] * k * (1 - 0.02 * moss * damp),
+        base[2] * k * (1 - 0.16 * moss * damp),
       ];
       b.pos.push(c.x, y, c.z);
       b.col.push(...col);
