@@ -22,7 +22,8 @@
   },
   {
     "op": "dropEdge",
-    "edge": "1084963558.0"
+    "edge": "1084963558.0",
+    "note": "the direct movement is Highland Blvd's left lanes over the survey plaza (no ribbon of its own)"
   },
   {
     "op": "dropEdge",
@@ -48,24 +49,6 @@
       "tags": [
         [0, 3],
         [10, 320]
-      ],
-      "oneway": true,
-      "surveyWidth": 3.95
-    }
-  },
-  {
-    "op": "addEdge",
-    "edge": {
-      "id": "1084963558.0",
-      "kind": "motorway_link",
-      "pts": [
-        -2914.29, 2030.98, -2907.2, 2028.0, -2898.0, 2023.6, -2891.0, 2020.9,
-        -2884.0, 2017.8
-      ],
-      "nodes": [9941478068, 9941478070],
-      "tags": [
-        [0, 3],
-        [2, 320]
       ],
       "oneway": true,
       "surveyWidth": 3.95

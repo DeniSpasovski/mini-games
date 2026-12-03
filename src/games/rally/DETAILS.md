@@ -676,7 +676,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   inner face (no skirt, `slabSkirt`). A tunnel's slab top, side walls and headwalls come down under any street crossing
   them lower than the slab's level (`NetField.streetBelow`), so no slab face stands in a street's lanes.
 - **Survey plazas** (`NetworkDef.plazas`, jackie_2: v1's Kew Gardens `junction.json`, lane-start
-  `junction-lane-start.json` and its own Queens Blvd box `junction-qb-east.json`, all `plaza_islands.py`): one paved
+  `junction-lane-start.json`, its own Queens Blvd box `junction-qb-east.json` and Highland Blvd at the start ramp
+  `junction-highland.json`, all `plaza_islands.py`): one paved
   surface (`plazaSurface`); painted islands (NYC median 360010) get a yellow outline + hatch and the OSM zebra crossings
   ladder bars (`plazaPaint`, `markings`). Streets running onto it are cut back
   to a sample past its edge and pin its rim; streets wholly inside and the junctions inside are left out

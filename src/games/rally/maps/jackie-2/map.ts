@@ -20,6 +20,9 @@ import kewGardens from '../jackie/junction.json';
 import laneStart from '../jackie/junction-lane-start.json';
 // Queens Blvd SE of Kew Gardens (bus lane, medians, kerbed islands): this map's own survey area (same script)
 import qbEast from './junction-qb-east.json';
+// Highland Blvd where the start ramp leaves it, south of the shared bridge: loop mouth, nose island, painted hatch (same
+// script, --area)
+import highland from './junction-highland.json';
 
 /**
  * The paved triangle beside the hall's east portal (2024 aerial): the record's sidewalk strip along its south-west side
@@ -255,6 +258,11 @@ export const jackie2Map: MapDef = {
             : il,
         ),
         crosswalks: qbEast.crosswalks,
+      },
+      {
+        area: highland.area,
+        islands: highland.islands,
+        crosswalks: highland.crosswalks,
       },
     ],
     // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
