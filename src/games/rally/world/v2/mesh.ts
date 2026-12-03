@@ -5457,10 +5457,12 @@ function tunnel(
                 if (!o || !p) return acc.v(x, y, z, x / 4, z / 4);
                 const sd = p.t >= 0 ? 1 : -1;
                 const pave = sd > 0 ? o.sec.paveL : o.sec.paveR;
-                const e = worldT(o, p.i, p.f, sd * pave);
+                // (in world metres: the projection's lateral is the section's on a way narrowed or widened by `k`)
+                const dt =
+                  worldT(o, p.i, p.f, sd * pave) - worldT(o, p.i, p.f, p.t);
                 const j = Math.min(o.al.n - 1, p.i);
-                const ex = x + o.al.tz[j] * (e - p.t);
-                const ez = z - o.al.tx[j] * (e - p.t);
+                const ex = x + o.al.tz[j] * dt;
+                const ez = z - o.al.tx[j] * dt;
                 const ey = Math.min(y, net.surfaceAt(o, p.i, p.f, sd * pave));
                 return acc.v(ex, ey, ez, ex / 4, ez / 4);
               });
