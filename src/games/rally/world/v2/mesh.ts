@@ -301,6 +301,9 @@ const STEEL_GIRDER_GAP = 2.2;
 /** Top of a tunnel slab (weathered concrete paving). */
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
+/** A decked gap this narrow or less (m) between a divided street's carriageways is its median line, dressed as its road. */
+const PAIR_STREET_GAP = 2;
+const STREET_TOP: RGB = [0.3, 0.3, 0.32];
 /** A retaining wall's poured concrete: weathered light grey, darker than a deck's fresh concrete (drive video 1:39 -
  * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face). */
 const RETAIN: RGB = [0.66, 0.65, 0.61];
@@ -5141,11 +5144,20 @@ function pairSlabs(net: Network, w: Way, parts: Parts): void {
     }
     if (top.length < 2) continue;
     const p = parts.at(top[0][0][0], top[0][0][2]);
-    for (const rows of [top, bot]) {
-      p.conc.grid(rows, CONC);
+    // (a narrow gap is the street's own painted median: it takes the road's dark tone on top, not the pale concrete of a
+    // wide median slab)
+    const mid = top[top.length >> 1];
+    const wide =
+      Math.hypot(mid[0][0] - mid[1][0], mid[0][2] - mid[1][2]) >
+      PAIR_STREET_GAP;
+    for (const [rows, col] of [
+      [top, wide ? CONC : STREET_TOP],
+      [bot, CONC],
+    ] as const) {
+      p.conc.grid(rows as [number, number, number][][], col);
       p.conc.grid(
-        rows.map((r) => [r[1], r[0]]),
-        CONC,
+        rows.map((r) => [r[1], r[0]]) as [number, number, number][][],
+        col,
       );
     }
   }

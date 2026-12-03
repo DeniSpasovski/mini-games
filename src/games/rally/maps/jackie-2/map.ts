@@ -260,7 +260,9 @@ export const jackie2Map: MapDef = {
       // out to the parapets; Cypress Hills St's two carriageways on one deck, the median between them closed
       { way: '126109614', edges: [6.5, 8.4] },
       // (Cypress Hills St: one plain concrete arch, chain-link on low parapets - drive video 1:39)
-      { way: '631895243', edges: [4, 9.8], facing: 'concrete' },
+      // (the deck's south-west edge from the 2024 aerial: 8 m from this carriageway's line, a 1.5 m sidewalk and the bike lane
+      // on the curb, not the 9.8 m of the lidar, which includes the corner pier's mass)
+      { way: '631895243', edges: [4, 8], facing: 'concrete' },
       { way: '631895241', edges: [4, 7.7], facing: 'concrete' },
       { way: '5706853', edges: [13, 13] },
     ],
