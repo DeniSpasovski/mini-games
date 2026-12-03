@@ -4086,10 +4086,24 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         const deck0 = kind === WALL_FILL && i0 > 0 && w.st[i0 - 1] === ST_DECK;
         const deck1 =
           kind === WALL_FILL && i1 < w.al.n - 1 && w.st[i1 + 1] === ST_DECK;
-        const s0 = deck0 ? w.al.s[i0 - 1] + 1 : Math.max(0, w.al.s[i0] - 1);
+        // (a wall whose wing runs on from its end stops on their shared sample: its metre past it stood up out of the
+        // falling wing as a spike, start bridge 108 m)
+        const toWing = (j: number) =>
+          kind === WALL_CUT &&
+          !wingRun &&
+          j >= 0 &&
+          j < w.al.n &&
+          !!w.wallWing[side][j];
+        const s0 = deck0
+          ? w.al.s[i0 - 1] + 1
+          : toWing(i0 - 1)
+            ? w.al.s[i0]
+            : Math.max(0, w.al.s[i0] - 1);
         const s1 = deck1
           ? w.al.s[i1 + 1] - 1
-          : Math.min(w.al.length, w.al.s[i1] + 1);
+          : toWing(i1 + 1)
+            ? w.al.s[i1]
+            : Math.min(w.al.length, w.al.s[i1] + 1);
         // (at a joint the next way's wall runs on: line and top ease to where the two meet)
         const j0 = i0 === 0 ? jointStep(net, w, 0, side, kind) : undefined;
         const j1 =
@@ -5394,6 +5408,7 @@ function tunnel(
       const g = gR + ((gL - gR) * c) / nCol;
       return Math.min(Math.max(y, g), y + COVER_MAX);
     };
+    const near = new Map<number, Projection>();
     if (!w.stage && !w.corr)
       for (let r = 0; r + 1 < top.length; r++)
         for (let c = 0; c < nCol; c++) {
@@ -5420,18 +5435,35 @@ function tunnel(
               const [u0, u1] = [a0 / EARTH_SUB, (a0 + 1) / EARTH_SUB];
               const [v0, v1] = [b0 / EARTH_SUB, (b0 + 1) / EARTH_SUB];
               const [mx, my, mz] = at((u0 + u1) / 2, (v0 + v1) / 2);
+              if (field.plazaPaving(mx, mz) !== undefined) continue;
+              const corners = [at(u0, v0), at(u1, v0), at(u0, v1), at(u1, v1)];
+              const paved = corners.map(([x, y, z]) =>
+                field.pavedByOther(x, z, y, w, 0, 1.5),
+              );
+              if (paved.every(Boolean)) continue;
               if (
-                field.pavedByOther(mx, mz, my, w, 0.2, 1.5) ||
-                field.plazaPaving(mx, mz) !== undefined
+                !paved.some(Boolean) &&
+                field.pavedByOther(mx, mz, my, w, 0.2, 1.5) !== undefined
               )
                 continue;
+              // (a corner on a carriageway's pavement moves out across it onto its edge line, at most at its level: the
+              // grass ends on the road's own edge, no saw teeth of grid cells along it - Wesley Way, 2 575 m)
               const acc = tiles.at('lawn', mx, mz);
-              const [a, b, cc, d] = [
-                at(u0, v0),
-                at(u1, v0),
-                at(u0, v1),
-                at(u1, v1),
-              ].map(([x, y, z]) => acc.v(x, y, z, x / 4, z / 4));
+              const [a, b, cc, d] = corners.map(([x, y, z], k) => {
+                const o = paved[k];
+                const p =
+                  o &&
+                  net.nearLines(x, z, 40, near, (q) => q !== o).get(o.index);
+                if (!o || !p) return acc.v(x, y, z, x / 4, z / 4);
+                const sd = p.t >= 0 ? 1 : -1;
+                const pave = sd > 0 ? o.sec.paveL : o.sec.paveR;
+                const e = worldT(o, p.i, p.f, sd * pave);
+                const j = Math.min(o.al.n - 1, p.i);
+                const ex = x + o.al.tz[j] * (e - p.t);
+                const ez = z - o.al.tx[j] * (e - p.t);
+                const ey = Math.min(y, net.surfaceAt(o, p.i, p.f, sd * pave));
+                return acc.v(ex, ey, ez, ex / 4, ez / 4);
+              });
               acc.quad(a, b, cc, d);
             }
         }
