@@ -310,6 +310,9 @@ export interface NetBridge {
   depth: [number, number];
   /** Parapet height over the deck top (m) and the chain-link fence on it (m, 0 = none). */
   parapet: number;
+  /** Sidewalk width along each fascia (m from the fascia, the parapet on it; NYC planimetric sidewalks): the first
+   * fascia's, then the second's. The roadbed between them is paved under the streets. */
+  walks: [number, number];
   fence: number;
   note?: string;
 }

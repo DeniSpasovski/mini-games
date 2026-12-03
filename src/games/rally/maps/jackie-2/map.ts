@@ -158,9 +158,8 @@ export const jackie2Map: MapDef = {
       // barrier, the rail running off along the exit ramps
       { from: 1130, to: 1200, barrier: 'none', carriageway: 'stage' },
       { from: 1405, to: 1500, barrier: 'none', carriageway: 'stage' },
-      { from: 1885, to: 1945, barrier: 'none', carriageway: 'stage' },
-      // Jersey up to the Cypress Hills St arch (1:38-1:40, lidar 1 940-1 985), then the tall concrete wall is the edge
-      { from: 1945, to: 1995, barrier: 'jersey', carriageway: 'stage' },
+      // a kerb and the grass bank up to the Cypress Hills St arch (1:38-1:40, owner), then the tall concrete wall is the edge
+      { from: 1885, to: 1995, barrier: 'none', carriageway: 'stage' },
       { from: 1995, to: 2105, cutBarrier: 'none', carriageway: 'stage' },
       { from: 2100, to: 2150, barrier: 'jersey', carriageway: 'stage' },
       // the deck's Jersey parapet runs on past its east end (2:55-2:56)
@@ -319,7 +318,7 @@ export const jackie2Map: MapDef = {
     // videos show the roadside Jersey barrier carried over both as a concrete parapet
     // Cypress Hills St over the parkway (~1 990 m): one span, its deck from the USGS lidar (top 51.9 m, the cut's floor
     // 47 m beneath) and the NYC retaining walls ending at its corners; plain concrete, an arched underside, a low parapet
-    // under a chain-link fence (drive video 1:39); NYC bridge list BIN 2230040, one span
+    // under a chain-link fence (drive video 1:39), sidewalks on both sides; NYC bridge list BIN 2230040, one span
     bridges: [
       {
         name: 'Cypress Hills St',
@@ -330,6 +329,8 @@ export const jackie2Map: MapDef = {
         depth: [0.9, 2.2],
         parapet: 1.0,
         fence: 1.9,
+        // the NYC planimetric sidewalks across the deck (north, south)
+        walks: [3.7, 4.2],
       },
     ],
     decks: [

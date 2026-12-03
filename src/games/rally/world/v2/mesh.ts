@@ -1064,7 +1064,7 @@ export function* netMeshJob(
     }
     if (++n % 20 === 0) yield;
   }
-  for (const b of net.bridges) surveyedBridge(net, field, b, parts);
+  for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
   if (net.goreHatch) goreHatches(net, field, tiles);
   for (const j of net.junctions) {
     // (a junction inside a survey plaza: the plaza is its paving and has the crosswalks; its stop bars on the plaza)
@@ -5100,6 +5100,18 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
 const BRIDGE_PARAPET_T = 0.35;
 /** Grid cells along / across a surveyed bridge's slab. */
 const BRIDGE_CELLS = 12;
+/** A surveyed bridge's sidewalk kerb over the roadbed (m), the kerb's face and the parapet's cap. */
+const BRIDGE_KERB = 0.15;
+const BRIDGE_KERB_C: RGB = [0.6, 0.59, 0.56];
+const BRIDGE_CAP: RGB = [0.62, 0.61, 0.58];
+/** Its soffit: old concrete in the shade, stained darker than the fascia (drive video 1:39). */
+const BRIDGE_SOFFIT: RGB = [0.5, 0.49, 0.46];
+/** Short rain streaks down the parapet's inner face from its cap (m). */
+const BRIDGE_PARAPET_RAIN = {
+  reach: [0.2, 0.8],
+  dark: [0.06, 0.16],
+  share: 0.5,
+} as const;
 
 /** A point on a surveyed bridge's deck: u along its fascias (0 at the first abutment), v across (0 on the first fascia). */
 export function bridgePoint(
@@ -5122,11 +5134,14 @@ export function bridgeTop(
   x: number,
   z: number,
 ): number {
-  let best = Infinity;
-  let y = 0;
+  // (each street's nearest sample, weighted by how near: no step half way between two carriageways)
+  let sw = 0;
+  let sy = 0;
   for (const w of net.ways) {
     if (net.bridgeOf(w) !== b) continue;
     const { n, x: wx, z: wz } = w.al;
+    let best = Infinity;
+    let y = 0;
     for (let i = 0; i < n; i++) {
       const d = Math.hypot(wx[i] - x, wz[i] - z);
       if (d < best) {
@@ -5134,8 +5149,11 @@ export function bridgeTop(
         y = net.surfaceAt(w, i, 0, 0);
       }
     }
+    const k = 1 / (best + 1) ** 2;
+    sw += k;
+    sy += y * k;
   }
-  return y;
+  return sw ? sy / sw : 0;
 }
 
 /** The slab's depth under the top at u along the span: the arch's crown at the middle, its springing at the abutments. */
@@ -5155,45 +5173,92 @@ function surveyedBridge(
   field: NetField,
   b: NetBridge,
   parts: Parts,
+  tiles: Tiles,
 ): void {
   const N = BRIDGE_CELLS;
   const [cx, cz] = bridgePoint(b, 0.5, 0.5);
   const p = parts.at(cx, cz);
-  const tops: number[][] = [];
-  for (let i = 0; i <= N; i++) {
-    tops.push([]);
-    for (let j = 0; j <= N; j++)
-      tops[i].push(bridgeTop(net, b, ...bridgePoint(b, i / N, j / N)));
+  // the fascias' width across (m per unit v) at the middle: the sidewalks' and parapets' share of v
+  const [ax, az] = bridgePoint(b, 0.5, 0);
+  const [bx, bz] = bridgePoint(b, 0.5, 1);
+  const across = Math.hypot(bx - ax, bz - az);
+  const tp = BRIDGE_PARAPET_T / across;
+  const w0 = b.walks[0] / across;
+  const w1 = 1 - b.walks[1] / across;
+  const topAt = (u: number, v: number) => {
+    const [x, z] = bridgePoint(b, u, v);
+    return [x, bridgeTop(net, b, x, z), z] as const;
+  };
+  // a grid of the deck top between v0 and v1, `lift` over it, in `mat` (world-mapped like the street space)
+  const deckGrid = (
+    mat: MatId,
+    tex: number,
+    v0: number,
+    v1: number,
+    lift: number,
+    cols: number,
+  ) => {
+    const acc = tiles.at(mat, cx, cz);
+    const ids: number[][] = [];
+    for (let i = 0; i <= N; i++) {
+      ids.push([]);
+      for (let j = 0; j <= cols; j++) {
+        const [x, y, z] = topAt(i / N, v0 + ((v1 - v0) * j) / cols);
+        const id = acc.v(x, y + lift, z, x / tex, z / tex);
+        acc.up.push(id);
+        ids[i].push(id);
+      }
+    }
+    for (let i = 0; i < N; i++)
+      for (let j = 0; j < cols; j++) {
+        const [q, r, t, k] = [
+          ids[i][j],
+          ids[i][j + 1],
+          ids[i + 1][j],
+          ids[i + 1][j + 1],
+        ];
+        // (faces up whichever way the outline turns)
+        const [x0, , z0] = topAt(i / N, v0);
+        const [x1, , z1] = topAt((i + 1) / N, v0);
+        const [x2, , z2] = topAt(i / N, v1);
+        const up = (x1 - x0) * (z2 - z0) - (z1 - z0) * (x2 - x0) < 0;
+        if (up) acc.idx.push(q, t, k, q, k, r);
+        else acc.idx.push(q, k, t, q, r, k);
+      }
+  };
+  // the roadbed under the streets, the sidewalks on their kerbs along the parapets
+  deckGrid('underRoad', TEX, w0, w1, -ROAD_UNDER, 8);
+  deckGrid('sidewalk', SIDEWALK_TEX, tp, w0, BRIDGE_KERB, 2);
+  deckGrid('sidewalk', SIDEWALK_TEX, w1, 1 - tp, BRIDGE_KERB, 2);
+  for (const v of [w0, w1]) {
+    const face: { x: number; z: number; bot: number; top: number }[] = [];
+    for (let i = 0; i <= N; i++) {
+      const [x, y, z] = topAt(i / N, v);
+      face.push({ x, z, bot: y - ROAD_UNDER - 0.05, top: y + BRIDGE_KERB });
+    }
+    p.conc.wall(face, BRIDGE_KERB_C);
+    p.conc.wall([...face].reverse(), BRIDGE_KERB_C);
   }
-  const top: [number, number, number][][] = [];
+  // the arched soffit, under the whole outline
   const bot: [number, number, number][][] = [];
   for (let i = 0; i <= N; i++) {
     const u = i / N;
     const dp = bridgeDepth(b, u);
-    const rt: [number, number, number][] = [];
     const rb: [number, number, number][] = [];
     for (let j = 0; j <= N; j++) {
-      const [x, z] = bridgePoint(b, u, j / N);
-      rt.push([x, tops[i][j] - 0.04, z]);
-      rb.push([x, tops[i][j] - dp, z]);
+      const [x, y, z] = topAt(u, j / N);
+      rb.push([x, y - dp, z]);
     }
-    top.push(rt);
     bot.push(rb);
   }
-  for (const rows of [top, bot]) {
-    p.conc.grid(rows, CONC);
-    p.conc.grid(
-      rows.map((r) => [...r].reverse()),
-      CONC,
-    );
-  }
+  p.conc.grid(bot, BRIDGE_SOFFIT);
+  p.conc.grid(
+    bot.map((r) => [...r].reverse()),
+    BRIDGE_SOFFIT,
+  );
   // fascias + parapets (v 0 and 1), the parapet's inner face, its cap and the fence on it
   for (const v of [0, 1]) {
     const inward = v === 0 ? 1 : -1;
-    const [ix, iz] = bridgePoint(b, 0.5, v + inward * 0.01);
-    const [ox, oz] = bridgePoint(b, 0.5, v);
-    const wdt = Math.hypot(ix - ox, iz - oz) / 0.01;
-    const t = BRIDGE_PARAPET_T / wdt;
     const face: { x: number; z: number; bot: number; top: number }[] = [];
     const back: typeof face = [];
     const cap: Row[] = [];
@@ -5201,17 +5266,17 @@ function surveyedBridge(
     for (let i = 0; i <= N * 2; i++) {
       const u = i / (N * 2);
       const [x, z] = bridgePoint(b, u, v);
-      const [bx, bz] = bridgePoint(b, u, v + inward * t);
+      const [bx2, bz2] = bridgePoint(b, u, v + inward * tp);
       const y = bridgeTop(net, b, x, z);
       face.push({ x, z, bot: y - bridgeDepth(b, u), top: y + b.parapet });
-      back.push({ x: bx, z: bz, bot: y - 0.04, top: y + b.parapet });
+      back.push({ x: bx2, z: bz2, bot: y, top: y + b.parapet });
       const [nx, nz] = bridgePoint(b, Math.min(1, u + 0.01), v);
       const [px, pz] = bridgePoint(b, Math.max(0, u - 0.01), v);
       const l = Math.hypot(nx - px, nz - pz) || 1;
       if (i) d += Math.hypot(x - face[i - 1].x, z - face[i - 1].z);
       cap.push({
-        x: (x + bx) / 2,
-        z: (z + bz) / 2,
+        x: (x + bx2) / 2,
+        z: (z + bz2) / 2,
         y: y + b.parapet,
         tx: (nx - px) / l,
         tz: (nz - pz) / l,
@@ -5219,32 +5284,29 @@ function surveyedBridge(
         hw: 0,
       });
     }
-    for (const w of [face, back]) {
-      p.conc.wall(w, DECK_FACE);
-      p.conc.wall([...w].reverse(), DECK_FACE);
-    }
-    p.conc.grid(
+    // (weathered like the cut walls beside it: rain streaks from the parapet's top, drive video 1:39)
+    weatheredFace(p.conc, face, RETAIN, WALL_RAIN);
+    weatheredFace(p.conc, [...face].reverse(), RETAIN, WALL_RAIN);
+    weatheredFace(p.conc, back, RETAIN, BRIDGE_PARAPET_RAIN);
+    weatheredFace(p.conc, [...back].reverse(), RETAIN, BRIDGE_PARAPET_RAIN);
+    for (const rows of [
       face.map((f, k) => [
         [f.x, f.top, f.z],
         [back[k].x, back[k].top, back[k].z],
       ]),
-      CONC,
-    );
-    p.conc.grid(
       face.map((f, k) => [
         [back[k].x, back[k].top, back[k].z],
         [f.x, f.top, f.z],
       ]),
-      CONC,
-    );
+    ] as [number, number, number][][][])
+      p.conc.grid(rows, BRIDGE_CAP);
     if (b.fence > 0) chainLink(p, cap, 0, 0, b.fence);
   }
   // abutments: the outline's ends, from the ground to the arch's springing
   for (const u of [0, 1]) {
     const pts: { x: number; z: number; bot: number; top: number }[] = [];
     for (let j = 0; j <= N; j++) {
-      const [x, z] = bridgePoint(b, u, j / N);
-      const y = bridgeTop(net, b, x, z);
+      const [x, y, z] = topAt(u, j / N);
       pts.push({
         x,
         z,
@@ -5252,8 +5314,8 @@ function surveyedBridge(
         top: y - bridgeDepth(b, u) + 0.02,
       });
     }
-    p.conc.wall(pts, RETAIN);
-    p.conc.wall([...pts].reverse(), RETAIN);
+    weatheredFace(p.conc, pts, RETAIN, WALL_RAIN);
+    weatheredFace(p.conc, [...pts].reverse(), RETAIN, WALL_RAIN);
   }
 }
 
