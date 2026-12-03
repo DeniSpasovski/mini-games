@@ -960,7 +960,7 @@ export class NetField {
    * the distance (m) from (x, z) to the nearer of the two pavement edges; -1 elsewhere (on a road, a median between
    * two carriageways, city land). Drawn as worn verge land, not a lawn (TerrainGenerator.paintGore).
    */
-  goreIsland(x: number, z: number): number {
+  goreIsland(x: number, z: number, plane?: { h: number }): number {
     const near = this.net.nearLines(
       x,
       z,
@@ -982,7 +982,20 @@ export class NetField {
       const e = Math.abs(p.t) - pave;
       // (on a pavement: no island)
       if (e < 0) return -1;
-      sides.push({ w, e, vx: w.al.tz[k] * sg, vz: -w.al.tx[k] * sg });
+      sides.push({
+        w,
+        e,
+        vx: w.al.tz[k] * sg,
+        vz: -w.al.tx[k] * sg,
+        h: plane
+          ? this.net.surfaceAt(
+              w,
+              p.i,
+              p.f,
+              sg * (sg > 0 ? w.sec.paveL : w.sec.paveR),
+            )
+          : 0,
+      });
     }
     // (only the nearest road each way: past a carriageway, the land beyond it is not this island - the median beside
     // a ramp's carriageway)
@@ -995,12 +1008,24 @@ export class NetField {
         if (a.e + b.e > GORE_ISLAND_MAX || !nearest(a) || !nearest(b)) continue;
         // (a ramp on at least one side: two carriageways' median is not a gore)
         if (isLimited(a.w) && isLimited(b.w)) continue;
-        best = Math.min(best, a.e, b.e);
+        if (Math.min(a.e, b.e) < best) {
+          best = Math.min(a.e, b.e);
+          // (the plane between the two pavement edges, by distance)
+          if (plane)
+            plane.h = (a.h * b.e + b.h * a.e) / Math.max(1e-3, a.e + b.e);
+        }
       }
     return best === Infinity ? -1 : best;
   }
 
-  private readonly gGore: { w: Way; e: number; vx: number; vz: number }[] = [];
+  private readonly gGore: {
+    w: Way;
+    e: number;
+    vx: number;
+    vz: number;
+    h: number;
+  }[] = [];
+  private readonly gorePlane = { h: 0 };
 
   /** Trench way w runs on the ground at the level of the plaza holding (x, z) there (within PLAZA_GRADE). */
   private plazaGrade(
@@ -1511,6 +1536,8 @@ export class NetField {
     const edges = this.gEdges;
     edges.length = 0;
     let onMesh = false;
+    // (a ramp's edge within BETWEEN_MAX: the point may lie on a gore island)
+    let rampNear = false;
     const bores = this.gBores;
     bores.length = 0;
     let inBore = false;
@@ -1719,6 +1746,7 @@ export class NetField {
           vx: w.al.tz[k] * sg,
           vz: -w.al.tx[k] * sg,
         };
+        if (isRampOrLimited(w) && !isLimited(w)) rampNear = true;
         if (side.length < 2) side.push(cand);
         else if (d < side[0].d || d < side[1].d)
           side[side[0].d > side[1].d ? 0 : 1] = cand;
@@ -1971,6 +1999,13 @@ export class NetField {
     if (!strip) {
       cap = Math.min(cap, dayCap);
       floor = Math.max(floor, dayFloor);
+    }
+    // (a gore island, wherever it lies - not only between the two nearest edges: no strip of the old land left
+    // between a road's fill slope and the graded island, the far end of the run-out, 7 690 m)
+    if (rampNear) {
+      const g = this.goreIsland(x, z, this.gorePlane);
+      if (g >= 0)
+        floor = Math.max(floor, Math.min(cap, this.gorePlane.h - GORE_DIP));
     }
     // (the retained fill behind an abutment wall reaches up to the deck it carries: no gap under its side over the land)
     if (behindCarried && deckUnder < Infinity)
