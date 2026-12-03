@@ -376,6 +376,27 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // A shared use path (walkers and bikes) of its own beside the highways: a narrow concrete ribbon, no kerb, no
+    // paint, no lamps; on a bridge it gets the deck and parapets of any way.
+    t('nyc_shared_path', {
+      rank: 1,
+      laneW: 2.1,
+      lanes: [1, 1],
+      onewayLanes: 2,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.3,
+      pave: 'asphalt_hw',
+      centreLine: 'none',
+      smoothing: 20,
+      maxGrade: 0.09,
+      daylight: { ...STREET_DAYLIGHT, maxCut: 1.8, maxFill: 1.8 },
+      clearance: 2.6,
+      deck: 'concrete',
+      lampEvery: 0,
+      parked: 0,
+    }),
     // Unpaved park track: terrain only (shaped + dirt splat), no mesh.
     t('park_track', {
       rank: 0,
@@ -495,6 +516,7 @@ const PACKS: Record<PackId, Pack> = {
       residential: 'nyc_residential',
       living_street: 'nyc_residential',
       service: 'nyc_service',
+      cycleway: 'nyc_shared_path',
       track: 'park_track',
     },
     fallback: 'nyc_service',
