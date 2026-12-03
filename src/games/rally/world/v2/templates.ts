@@ -96,6 +96,11 @@ export interface Template {
   lampOff?: number;
   /** Barrier along the way's cut walls (none by default: the wall is the edge). */
   cutBarrier?: 'jersey';
+  /**
+   * The left (median) barrier stands only where the road beside it is SHARED_MEDIAN_REACH m away or more: closer, that
+   * road's own median barrier is the one between them (the stage road's opposite carriageway).
+   */
+  sharedMedian?: boolean;
   /** The lamp asset (default `street_lamp`). */
   lampAsset?: string;
   /**
@@ -194,7 +199,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampOff: 2.4,
       parked: 0,
     }),
-    // The opposite carriageway beside the stage road: the stage road's median barrier is the shared one.
+    // The opposite carriageway beside the stage road: where the two run side by side the stage road's median barrier
+    // is the shared one (it outranks this one, barrierRuns); where they part (a grass median, a median slab between
+    // twin decks) this one has its own on the median edge (both carriageways alike: the stage runs either way).
     t('nyc_parkway_twin', {
       rank: 9,
       laneW: 3.35,
@@ -209,7 +216,8 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       surface: 'tarmac',
       edgeLines: true,
       centreLine: 'none',
-      barrier: [undefined, 'guard_rail'],
+      barrier: ['jersey', 'guard_rail'],
+      sharedMedian: true,
       daylight: {
         cut: 1.5,
         maxCut: 2.2,

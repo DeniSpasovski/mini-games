@@ -249,6 +249,13 @@ function jerseyLook(
 export const JERSEY_END = 4;
 /** Barrier centre beyond the pavement edge (m). */
 export const BARRIER_OFF = 0.45;
+/**
+ * `sharedMedian`: the road beside this close (m, from the barrier line to its pavement) shares its barrier - the usual
+ * 1.5-3 m median of the stage road with one Jersey; a wider one (a grass median, a median slab) has one on each side.
+ * The barrier of its own is never shorter than SHARED_MEDIAN_MIN m (no stubs where the median's width wavers).
+ */
+const SHARED_MEDIAN_REACH = 3.8;
+const SHARED_MEDIAN_MIN = 30;
 /** Barrier pieces a sample apart (m) are one run; a run shorter than BARRIER_MIN m is dropped. */
 const BARRIER_JOIN = 2.6;
 /** A run of one kind ending this short (m) of the next kind's start runs on to it. */
@@ -302,9 +309,10 @@ const STEEL_GIRDER_GAP = 2.2;
 /** Top of a tunnel slab (weathered concrete paving). */
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
-/** A retaining wall's poured concrete: weathered light grey, darker than a deck's fresh concrete (drive video 1:39 -
- * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face). */
-const RETAIN: RGB = [0.66, 0.65, 0.61];
+/** A retaining wall's poured concrete: weathered mid grey, darker than a deck's fresh concrete (drive video 1:39 -
+ * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face; in the sun about
+ * as bright as the Jerseys in front of it, in shade darker). */
+const RETAIN: RGB = [0.57, 0.56, 0.53];
 /** A wall's concrete apron at road level (dirty, darker than the wall above it: drive video 1:42). */
 const APRON: RGB = [0.52, 0.51, 0.48];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
@@ -472,7 +480,7 @@ function structureMaterials() {
   stone.envMapIntensity = SHADE_SKY;
   const concrete = b.concrete.clone();
   concrete.color.setScalar(0.6);
-  concrete.envMapIntensity = SHADE_SKY;
+  concrete.envMapIntensity = CONCRETE_SKY;
   // (the `conc` builders' uv unit is 4 m, `Parts`)
   const rep = 4 / CAST_SCAN_M;
   const map = imageTexture(castConcreteUrl, 1024, 1024, 'v2:cast-concrete');
@@ -561,6 +569,11 @@ function paintedSteel(): MeshStandardMaterial {
 }
 /** Sky (environment) light on the v2 structures relative to other materials. */
 const SHADE_SKY = 3.2;
+/**
+ * ... on their cast concrete (walls, copings, abutments): less, so a wall in shade is a mid grey about as bright as the
+ * Jerseys in front of it (drive video 1:39), not a pale face that outshines them; in the sun it hardly changes.
+ */
+const CONCRETE_SKY = 2.2;
 /** A tunnel's soffit and girders: the structures' concrete / painted steel with the light from below (CEILING_BOUNCE). */
 let ceilMats:
   { concrete: MeshStandardMaterial; steel: MeshStandardMaterial } | undefined;
@@ -4299,7 +4312,11 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             });
             cap.push(rowOf(fr, top, sideShift(fr, side) + v));
           } else {
-            const top = E + PARAPET_H + jTop;
+            // (under the map's Jersey for this stretch, `barrierRuns`: a low edge beam as on the deck beside it)
+            const top =
+              E +
+              (jerseyOnFill(net, w, side, k) ? DECK_EDGE_H : PARAPET_H) +
+              jTop;
             const [ox, oz] = lat(fr, tWall + v + sg * 0.05);
             // (the DRAWN land at its foot, a little out and further down the bank: the face reaches it, no gap)
             let ground = Infinity;
@@ -6017,6 +6034,8 @@ export function barrierRuns(
 ): [number, number][] {
   const kind = atCutWall ? w.tpl.cutBarrier : w.sec.barrier[side];
   if (!kind || w.internal) return [];
+  if (side === 0 && !atCutWall && w.tpl.sharedMedian)
+    minLen = Math.max(minLen, SHARED_MEDIAN_MIN);
   const sg = side === 0 ? 1 : -1;
   const t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + BARRIER_OFF);
   const L = w.al.length;
@@ -6049,7 +6068,9 @@ export function barrierRuns(
     }
     let good =
       deckOk &&
-      (atCutWall ? w.wall[side][i] === WALL_CUT : w.wall[side][i] === 0) &&
+      (atCutWall
+        ? w.wall[side][i] === WALL_CUT
+        : w.wall[side][i] === 0 || jerseyOnFill(net, w, side, i)) &&
       (joint0 || s > w.cut0 + 1) &&
       (joint1 || s < L - w.cut1 - 1) &&
       !(w.merge0 && s < net.rampRailFrom(w)) &&
@@ -6069,7 +6090,14 @@ export function barrierRuns(
       // (and a street's pavement reaching over a limited-access road's barrier line is a junction beside or under it,
       // never an opening: the 2024 aerial photo at Union Tpke, 7 080-7 095, the barrier unbroken past the junction)
       const on = field.pavedByOther(x, z, h, w, 0, 3, false);
-      if (on && !alongside(net, w, i, on, x, z) && !streetBeside(w, on))
+      // (a shared median: the higher road close beside has the barrier between them)
+      const shared =
+        side === 0 &&
+        !atCutWall &&
+        w.tpl.sharedMedian &&
+        field.pavedByOther(x, z, h, w, SHARED_MEDIAN_REACH, 3);
+      if (shared && shared.tpl.rank > w.tpl.rank) good = false;
+      else if (on && !alongside(net, w, i, on, x, z) && !streetBeside(w, on))
         good = false;
       else if (o) {
         const merging = o.into.includes(w) || w.into.includes(o);
@@ -6097,6 +6125,19 @@ export function barrierRuns(
     }
   }
   return out;
+}
+
+/**
+ * The map's Jersey on the outer side (`wallStyles` barrier) over a fill wall: the barrier runs on along it (one line
+ * from the bank onto the deck, not a fill-wall parapet between two Jersey ends: 82nd Rd, video 3:50-3:53), the wall
+ * under it a low edge beam.
+ */
+function jerseyOnFill(net: Network, w: Way, side: 0 | 1, i: number): boolean {
+  return (
+    side === 1 &&
+    w.wall[side][i] === WALL_FILL &&
+    net.outerBarrier(w, i) === 'jersey'
+  );
 }
 
 /** Street o's pavement next to limited-access road w is never an at-grade crossing of it (only ramps meet it). */

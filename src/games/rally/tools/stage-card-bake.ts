@@ -29,7 +29,11 @@ import { TerrainGrid } from '../world/terrain-renderer';
 import { RENDER_MARGIN, World } from '../world/world';
 import {
   CARD_MARGIN,
+  type CardRect,
+  cardPoint,
   encodeHeights,
+  mapFolder,
+  routeRect,
   stageCardHash,
   STAGE_CARD_VERSION,
   type StageCardData,
@@ -39,6 +43,13 @@ import {
 
 /** Long side of the baked image (px) and of the height grid (vertices). */
 const IMAGE = 2048;
+/** Long side (px) of a card turned along the route (`MapDef.previewCut`): long and thin, so more pixels along it. */
+const IMAGE_TURNED = 4096;
+/**
+ * A turned card's corners reach out further than a north-up one's, past the map's bounds where the land has no data
+ * (cut lakes, the ground rising to the edge): there the picture fades into the floor colour over this width (m).
+ */
+const BOUNDS_FADE = 200;
 const GRID = 257;
 /** Outer fraction of the image faded into the floor colour (no hard card edge in the view). */
 const FADE = 0.07;
@@ -86,36 +97,28 @@ export async function bakeStageCard(
   seasonCanopies(world.placedAssets(), season, seasonMonth(map.environment));
   const box = stageBox(world);
 
-  // Card rectangle: the route's bounding box + CARD_MARGIN, inside the map's terrain, snapped to the height grid.
+  // Card rectangle: the route's bounding box + CARD_MARGIN, inside the map's terrain, snapped to the height grid; or
+  // (`previewCut: 'route'`) the smallest rectangle round the route, turned to follow it.
   const b = map.bounds;
-  const mx0 = Math.max(b.minX - RENDER_MARGIN, box.x0 - CARD_MARGIN);
-  const mx1 = Math.min(b.maxX + RENDER_MARGIN, box.x1 + CARD_MARGIN);
-  const mz0 = Math.max(b.minZ - RENDER_MARGIN, box.z0 - CARD_MARGIN);
-  const mz1 = Math.min(b.maxZ + RENDER_MARGIN, box.z1 + CARD_MARGIN);
-  const d = Math.max(mx1 - mx0, mz1 - mz0) / (GRID - 1);
-  const nx = Math.round((mx1 - mx0) / d) + 1;
-  const nz = Math.round((mz1 - mz0) / d) + 1;
-  const rect = { x0: mx0, z0: mz0, w: (nx - 1) * d, h: (nz - 1) * d };
-
-  // Heights: the same grid sampler as the aerial terrain.
-  log(`${mapId}: heights ${nx} x ${nz}`);
-  const grid = new TerrainGrid(world.gen, rect.x0, rect.z0, d, nx, nz);
-  grid.heights(0, nz + 2);
-  const pos = new Float32Array(nx * nz * 3);
-  grid.vertices(
-    0,
-    nz,
-    pos,
-    new Float32Array(nx * nz * 3),
-    new Uint8Array(nx * nz * 4),
+  const { rect, nx, nz, heights } =
+    map.previewCut === 'route'
+      ? turnedGrid(world, CARD_MARGIN)
+      : northUpGrid(world, {
+          x0: Math.max(b.minX - RENDER_MARGIN, box.x0 - CARD_MARGIN),
+          x1: Math.min(b.maxX + RENDER_MARGIN, box.x1 + CARD_MARGIN),
+          z0: Math.max(b.minZ - RENDER_MARGIN, box.z0 - CARD_MARGIN),
+          z1: Math.min(b.maxZ + RENDER_MARGIN, box.z1 + CARD_MARGIN),
+        });
+  log(
+    `${mapId}: heights ${nx} x ${nz}${rect.a !== undefined ? ` (turned ${Math.round(MathUtils.radToDeg(rect.a))} deg)` : ''}`,
   );
-  const heights = new Float32Array(nx * nz);
-  for (let k = 0; k < heights.length; k++) heights[k] = pos[k * 3 + 1];
 
   // Scene: terrain, roads (+ buildings / landmarks / bridges), canopy discs, props - lit by the map's own sun.
   const scene = new Scene();
   const long = Math.max(rect.w, rect.h);
   const maxTex = renderer.capabilities.maxTextureSize;
+  // Long side of the picture (px); a turned card is long and thin, so more along it (about the same pixel count).
+  const image = rect.a !== undefined ? Math.min(IMAGE_TURNED, maxTex) : IMAGE;
   const env = new Environment(
     scene,
     renderer,
@@ -167,7 +170,7 @@ export async function bakeStageCard(
     1,
     CANOPY_GROW,
     MathUtils.smoothstep(
-      long / IMAGE,
+      long / image,
       CANOPY_GROW_SCALE[0],
       CANOPY_GROW_SCALE[1],
     ),
@@ -215,10 +218,12 @@ export async function bakeStageCard(
   sun.shadow.normalBias = 1.5;
   sun.shadow.needsUpdate = true;
 
-  // Straight down, screen-up = -Z: image top = z0 (texture v = 1 at z0).
+  // Straight down, screen-up = the card's -v side (north-up: -Z): image top = v 0 (texture v = 1 there).
   log(`${mapId}: render`);
-  const w = Math.round((IMAGE * rect.w) / long);
-  const h = Math.round((IMAGE * rect.h) / long);
+  const w = Math.round((image * rect.w) / long);
+  const h = Math.round((image * rect.h) / long);
+  const mid = cardPoint(rect, 0.5, 0.5);
+  const ang = rect.a ?? 0;
   const cam = new OrthographicCamera(
     -rect.w / 2,
     rect.w / 2,
@@ -227,19 +232,42 @@ export async function bakeStageCard(
     1,
     20000,
   );
-  cam.up.set(0, 0, -1);
-  cam.position.set(rect.x0 + rect.w / 2, 9000, rect.z0 + rect.h / 2);
-  cam.lookAt(rect.x0 + rect.w / 2, 0, rect.z0 + rect.h / 2);
+  cam.up.set(Math.sin(ang), 0, -Math.cos(ang));
+  cam.position.set(mid.x, 9000, mid.z);
+  cam.lookAt(mid.x, 0, mid.z);
   cam.updateProjectionMatrix();
-  const target = new WebGLRenderTarget(w, h, { type: FloatType, samples: 4 });
-  renderer.setRenderTarget(target);
-  renderer.render(scene, cam);
   const px = new Float32Array(w * h * 4);
-  renderer.readRenderTargetPixels(target, 0, 0, w, h, px);
-  renderer.setRenderTarget(null);
+  const shoot = (samples: number) => {
+    const target = new WebGLRenderTarget(w, h, { type: FloatType, samples });
+    renderer.setRenderTarget(target);
+    renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(target, 0, 0, w, h, px);
+    renderer.setRenderTarget(null);
+    target.dispose();
+  };
+  shoot(4);
+  // Software GL (a headless browser) reads a multisampled float target back as NaN: once more without MSAA.
+  if (px.some(Number.isNaN)) {
+    log(`${mapId}: no MSAA on this GPU, rendering without it`);
+    shoot(0);
+  }
 
   const route = stagePoints(world, 8);
-  const { jpeg, thumb, floor } = encodeImage(px, w, h);
+  // A turned card: faded out at the map's bounds too (image x, y from the top-left -> 0..1, 1 = well inside).
+  const inMap =
+    rect.a === undefined
+      ? undefined
+      : (x: number, y: number) => {
+          const p = cardPoint(rect, (x + 0.5) / w, (y + 0.5) / h);
+          const m = Math.min(
+            p.x - b.minX,
+            b.maxX - p.x,
+            p.z - b.minZ,
+            b.maxZ - p.z,
+          );
+          return Math.max(0, Math.min(1, m / BOUNDS_FADE));
+        };
+  const { jpeg, thumb, floor } = encodeImage(px, w, h, inMap);
 
   const data: StageCardData = {
     version: STAGE_CARD_VERSION,
@@ -263,7 +291,6 @@ export async function bakeStageCard(
   worldUniforms.wsCloud.value.x = saved.cloud;
   worldUniforms.wsFog.value.w = saved.fog;
   worldUniforms.wsWind.value.z = saved.wind;
-  target.dispose();
   terrain.dispose();
   trees.dispose();
   streamer.dispose();
@@ -275,7 +302,7 @@ export async function bakeStageCard(
 
   log(`${mapId}: save`);
   const res = await fetch(
-    `/__dev/stage-card?map=${encodeURIComponent(info.map)}&stage=${encodeURIComponent(stageId)}&season=${season}&own=${own}`,
+    `/__dev/stage-card?map=${encodeURIComponent(mapFolder(info.map))}&stage=${encodeURIComponent(stageId)}&season=${season}&own=${own}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -285,6 +312,53 @@ export async function bakeStageCard(
   const msg = await res.text();
   if (!res.ok) throw new Error(`${mapId}: ${msg}`);
   return `${mapId} ${season}: ${msg} (${w} x ${h}, ${((performance.now() - t0) / 1000).toFixed(1)} s)`;
+}
+
+interface CardGrid {
+  rect: CardRect;
+  nx: number;
+  nz: number;
+  heights: Float32Array;
+}
+
+/** North-up card over [x0, x1] x [z0, z1], snapped to the height grid: the same grid sampler as the aerial terrain. */
+function northUpGrid(
+  world: World,
+  m: { x0: number; x1: number; z0: number; z1: number },
+): CardGrid {
+  const d = Math.max(m.x1 - m.x0, m.z1 - m.z0) / (GRID - 1);
+  const nx = Math.round((m.x1 - m.x0) / d) + 1;
+  const nz = Math.round((m.z1 - m.z0) / d) + 1;
+  const rect = { x0: m.x0, z0: m.z0, w: (nx - 1) * d, h: (nz - 1) * d };
+  const grid = new TerrainGrid(world.gen, rect.x0, rect.z0, d, nx, nz);
+  grid.heights(0, nz + 2);
+  const pos = new Float32Array(nx * nz * 3);
+  grid.vertices(
+    0,
+    nz,
+    pos,
+    new Float32Array(nx * nz * 3),
+    new Uint8Array(nx * nz * 4),
+  );
+  const heights = new Float32Array(nx * nz);
+  for (let k = 0; k < heights.length; k++) heights[k] = pos[k * 3 + 1];
+  return { rect, nx, nz, heights };
+}
+
+/** Card turned along the route (`MapDef.previewCut: 'route'`): the smallest rectangle round it + `margin`. */
+function turnedGrid(world: World, margin: number): CardGrid {
+  const r = routeRect(stagePoints(world, 10), margin);
+  const d = r.w / (GRID - 1);
+  const nx = GRID;
+  const nz = Math.round(r.h / d) + 1;
+  const rect = { ...r, h: (nz - 1) * d };
+  const heights = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const p = cardPoint(rect, i / (nx - 1), j / (nz - 1));
+      heights[j * nx + i] = world.gen.meshHeight(p.x, p.z);
+    }
+  return { rect, nx, nz, heights };
 }
 
 /**
@@ -304,21 +378,29 @@ function seasonCanopies(
       );
 }
 
-/** Linear float pixels (bottom row first) -> sRGB JPEG with faded edges; the floor colour = the faded edge. */
+/**
+ * Linear float pixels (bottom row first) -> sRGB JPEG with faded edges (and where `inMap` is below 1); the floor colour =
+ * the faded edge.
+ */
 function encodeImage(
   px: Float32Array,
   w: number,
   h: number,
+  inMap?: (x: number, y: number) => number,
 ): { jpeg: string; thumb: string; floor: Color } {
   const toSrgb = (c: number) => {
     const v = Math.max(0, Math.min(1, c));
     return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
   };
-  // Floor = the image's average, a little darker (reads as the far-off land around the stage).
+  // Floor = the image's average (of the map's land), a little darker (reads as the far-off land around the stage).
   const avg = [0, 0, 0];
-  for (let k = 0; k < w * h; k++)
-    for (let c = 0; c < 3; c++) avg[c] += px[k * 4 + c];
-  for (let c = 0; c < 3; c++) avg[c] = (avg[c] / (w * h)) * 0.85;
+  let sum = 0;
+  for (let k = 0; k < w * h; k++) {
+    const wt = inMap ? inMap(k % w, h - 1 - Math.floor(k / w)) : 1;
+    sum += wt;
+    for (let c = 0; c < 3; c++) avg[c] += px[k * 4 + c] * wt;
+  }
+  for (let c = 0; c < 3; c++) avg[c] = (avg[c] / sum) * 0.85;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -333,6 +415,7 @@ function encodeImage(
         1,
         Math.min(x, w - 1 - x) / fx,
         Math.min(y, h - 1 - y) / fz,
+        inMap ? inMap(x, y) : 1,
       );
       const t = e * e * (3 - 2 * e);
       const k = (src * w + x) * 4;
