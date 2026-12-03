@@ -201,10 +201,12 @@ const effRank = (w: Way) =>
  * (a mainline converging from further out has its own profile and crossings). */
 const CORRIDOR = 18;
 /**
- * A way tagged concrete in OSM (or an untagged highway ramp) takes the pavement of the stage road within this distance
- * (m, `NetworkDef.pavement`): the interchange.
+ * An untagged highway ramp takes the pavement of the stage road within this distance (m, `NetworkDef.pavement`): the
+ * interchange. A way tagged concrete in OSM takes it out to PAVEMENT_REACH_TAGGED (its whole length there: the tag is
+ * the source, the stage station only says which stretch of the stage it lies beside).
  */
 const PAVEMENT_REACH = 120;
+const PAVEMENT_REACH_TAGGED = 450;
 /** A bore's soffit where the map's `tunnels` name none: plain beams this deep (m), and how far from the stage road a
  * bore takes the stage's stretch (m, `girderAt`). */
 export const TUNNEL_GIRDER_DEFAULT = 0.5;
@@ -4156,7 +4158,7 @@ export class Network {
         this.nearLines(
           w.al.x[i],
           w.al.z[i],
-          PAVEMENT_REACH,
+          osm === 'concrete' ? PAVEMENT_REACH_TAGGED : PAVEMENT_REACH,
           this.paveNear,
           (q) => !q.stage,
         );
