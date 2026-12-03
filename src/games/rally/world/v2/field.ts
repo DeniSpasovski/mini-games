@@ -1473,6 +1473,9 @@ export class NetField {
     const net = this.net;
     let foot = Infinity;
     let cap = Infinity;
+    // (the caps a strip between two roads' edges keeps: a deck's soffit, a wall's foot - not the bank rising behind a
+    // farther road's cut wall, which would sink the strip below both edges)
+    let capNear = Infinity;
     let floor = -Infinity;
     // (each road's own cut / fill slope from its foot: dropped inside a narrow strip, whose plane runs edge to edge)
     let dayCap = Infinity;
@@ -1536,11 +1539,10 @@ export class NetField {
       ) {
         const lf = p.t >= 0;
         const els = lf ? w.sec.left : w.sec.right;
+        const pv = lf ? w.sec.paveL : w.sec.paveR;
+        const gn = goreAt(w, p.i, p.f, lf);
         const pe =
-          Math.max(
-            lf ? w.sec.paveL : w.sec.paveR,
-            goreAt(w, p.i, p.f, lf)?.u ?? 0,
-          ) + (els[0]?.kind === 'kerb' ? els[0].w : 0);
+          Math.max(pv, gn?.u ?? 0) + (els[0]?.kind === 'kerb' ? els[0].w : 0);
         const ue = Math.abs(p.t);
         // (not across a cut wall: the earth behind it is held at its top, the strip ends at the wall)
         if (
@@ -1552,7 +1554,12 @@ export class NetField {
           edges.push({
             w,
             d: ue - pe,
-            E: net.surfaceAt(w, p.i, p.f, lf ? pe : -pe),
+            // (at a gore's nose: its wedge's edge, on the plane up to the host's edge - not this way's own cross
+            // slope carried out there, a trough along the island with the wedge's side standing over it)
+            E:
+              gn && gn.u > pv
+                ? gn.h
+                : net.surfaceAt(w, p.i, p.f, lf ? pe : -pe),
             vx: w.al.tz[k] * sg,
             vz: -w.al.tx[k] * sg,
           });
@@ -1562,8 +1569,27 @@ export class NetField {
         // the land under a deck stays under its soffit (at an abutment the approach fill ends at the deck end)
         const footD = p.t >= 0 ? w.sec.footL : w.sec.footR;
         const soffit = this.net.surfaceAt(w, p.i, p.f, 0) - DECK_DEPTH - 0.15;
+        // (one carriageway's deck running on past the other's, which is back on the ground beside it - at either end
+        // of a twin bridge: the strip between them lies level from edge to edge, not down under the deck - 4 858 /
+        // 4 926 m, 2 750 m)
+        if (
+          Math.abs(p.t) > footD &&
+          Math.abs(p.t) - footD < STRIP_MAX &&
+          this.besideGroundTwin(w, k, p, near)
+        ) {
+          const sg = p.t >= 0 ? -1 : 1;
+          edges.push({
+            w,
+            d: Math.abs(p.t) - footD,
+            E: net.surfaceAt(w, p.i, p.f, -sg * footD),
+            vx: w.al.tz[k] * sg,
+            vz: -w.al.tx[k] * sg,
+          });
+          continue;
+        }
         if (Math.abs(p.t) <= footD + DECK_HOLD) {
           cap = Math.min(cap, soffit);
+          capNear = Math.min(capNear, soffit);
           deckUnder = Math.min(deckUnder, soffit);
         } else if (w.stage || w.corr) {
           // (beside a carriageway's deck: maybe in a decked median, `Network.medianDecks`)
@@ -1689,8 +1715,12 @@ export class NetField {
       }
       if (wt === WALL_CUT) {
         held = true;
-        if (d < wo + WALL_SETBACK) {
+        // (a bore's wall: its roof slab rests on it out to SLAB_REACH, the earth over it from there - no slot down to
+        // the floor between the slab's edge and the land; Wesley Way under the median, 2 572-2 590 m)
+        const setback = st === ST_TUNNEL ? SLAB_REACH : WALL_SETBACK;
+        if (d < wo + setback) {
           cap = Math.min(cap, E);
+          capNear = Math.min(capNear, E);
           // up to the setback the land is this road's, whatever runs above (a street whose footprint reaches over the
           // wall line would pull terrain vertices up in front of the face: spikes at the wall foot)
           hard = Math.min(hard, E);
@@ -1698,7 +1728,7 @@ export class NetField {
           // retained earth: level with the wall's top right behind it, eased to the land further back; above it the
           // land is a bank rising from the coping (a lowered wall, `wallStyles` maxHeight: no terrain cliff over it)
           const top = retainedTop(w, left ? 0 : 1, p) - 0.15;
-          const back = d - wo - WALL_SETBACK;
+          const back = Math.max(0, d - wo - WALL_SETBACK);
           if (w.wallCarried[left ? 0 : 1][k]) behindCarried = true;
           if (d < wo + WALL_HOLD)
             floor = Math.max(
@@ -1873,7 +1903,7 @@ export class NetField {
         )
           b = e;
       if (b && a.d + b.d < STRIP_MAX) {
-        return Math.min(stripHeight(a.E, b.E, a.d, b.d), hard, cap);
+        return Math.min(stripHeight(a.E, b.E, a.d, b.d), hard, capNear);
       }
     }
     if (verge.length) {
@@ -1926,6 +1956,33 @@ export class NetField {
     if (floor > h) h = floor;
     if (cap < h) h = cap;
     return Math.min(h, hard);
+  }
+
+  /**
+   * Sample k of a carriageway `w` (the stage road or its other carriageway) lies on a deck, and the point (`p`, beside
+   * it) lies between it and the other carriageway on the ground, both edges within STRIP_MAX.
+   */
+  private besideGroundTwin(
+    w: Way,
+    k: number,
+    p: Projection,
+    near: Map<number, Projection>,
+  ): boolean {
+    if (!w.stage && !w.corr) return false;
+    const ut = Math.abs(p.t);
+    for (const [qi, q] of near) {
+      const o = this.net.ways[qi];
+      if (o === w || (o.stage ? !w.corr : !(o.corr && w.stage))) continue;
+      const ko = q.f < 0.5 ? q.i : q.i + 1;
+      if (o.st[ko] !== ST_GROUND) continue;
+      const uo = Math.abs(q.t);
+      const footO = q.t >= 0 ? o.sec.footL : o.sec.footR;
+      if (uo < footO || uo - footO > STRIP_MAX) continue;
+      // (between the two: their lines further apart than either is from the point)
+      const d = Math.hypot(w.al.x[k] - o.al.x[ko], w.al.z[k] - o.al.z[ko]);
+      if (d > 0.75 * (ut + uo)) return true;
+    }
+    return false;
   }
 
   /** Top of a tunnel's roof slab at (x, z) (the street level over the trench), undefined off every slab. */
@@ -2388,6 +2445,9 @@ export class NetField {
     }
     const slab = this.slabAt(x, z);
     if (slab !== undefined) consider(slab, 'concrete', 0, 1, 0, 0);
+    // (the decked median between twin carriageway decks: one slab, drivable from either side)
+    const md = net.medianDeckTop(x, z);
+    if (md !== undefined) consider(md, 'concrete', 0, 1, 0, 0);
     const ph = this.plazaHeight(x, z);
     if (ph !== undefined) consider(ph, 'asphalt_city', 0, 1, 0, 5);
     for (const ji of this.jgrid.at(x, z)) {

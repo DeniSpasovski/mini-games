@@ -64,6 +64,13 @@ export const ST_TUNNEL = 2;
 export const DECK_DEPTH = 1.3;
 /** `wallsOf`: an underpass wall under a deck only where its soffit stands this far above the road (m). */
 const UNDERPASS_MIN = 2.5;
+/**
+ * `wallsOf`: an underpass wall's wing past the deck (its top falling WALL_END_SLOPE per metre) ends this far over the
+ * land behind it ...
+ */
+const WING_END = 0.4;
+/** ... within this many samples. */
+const WING_MAX = 8;
 /** ... and only under a deck crossing at least this steeply (sin of the angle): one running alongside is a viaduct. */
 const UNDERPASS_SIN = 0.5;
 /** ... except this close to the deck's end (m along it): there the deck rests on the wall (its abutment). */
@@ -170,6 +177,10 @@ const MERGE_OVERLAP = 0.3;
 const GORE_MAX = 9;
 /** Wedge width (m) past which a gore's paving falls back to the way's own edge: the island's nose (`goreAt`). */
 const GORE_NOSE = 3.5;
+/** A gore's paving runs on under a deck (`Way.gore` roofed) from this far before it (m along the way). */
+const GORE_ROOF_LEAD = 20;
+/** ... a deck at least this high over the gore (m): overhead, not the one the ramp joins. */
+const GORE_ROOF_CLEAR = 3;
 /** How far from its merge node a way looks for its gore (m along it). */
 const GORE_REACH = 220;
 /** A junction arm whose way lies this far (m) off its straight line at the cut is re-aimed at it (`aimArms`). */
@@ -355,6 +366,10 @@ const SIDE_LEVEL = 3;
  * wall look (`wallStyle`). */
 const CROSS_REACH = 35;
 const CROSS_ALONG = 0.86;
+/** ... and so do its walls on from there while they run on unbroken, this far along it (m: Memory Rd's cut, 2 764 m). */
+const CROSS_RUN = 120;
+/** A decked median's widest reach between twin decks' edges (m, `medianDeckTop`). */
+const MEDIAN_DECK_REACH = 16;
 /** Tunnelled roadways within this of each other (m) share one slab. */
 const TRENCH_REACH = 40;
 /** The other carriageway blends from the stage road's profile back to its own over this length (m). */
@@ -486,6 +501,8 @@ export interface Way {
   wallCarried: [Uint8Array, Uint8Array];
   /** Per side: the wall is a lane wall in a tunnel (thin, between this roadway and the higher-ranked one beside it). */
   wallLane: [Uint8Array, Uint8Array];
+  /** Per side: the wall is an underpass wall's wing past the deck (stepping down, no fence on it). */
+  wallWing: [Uint8Array, Uint8Array];
   /** Per side: no cut wall here, a higher road's fill wall stands this far out from the foot (m; 0 = none) and is the
    * one face down to this road (the land between lies at this road's level). */
   wallFaced: [Float32Array, Float32Array];
@@ -510,6 +527,8 @@ export interface Way {
     h: Float64Array;
     he: Float64Array;
     side: Int8Array;
+    /** 1 where the wedge lies under a deck (no light, no rain - nothing grows there): paved to the host's edge. */
+    roofed?: Uint8Array;
   };
   /**
    * Surveyed width per station (the stage: `stage.widths`; a parkway mainline: its edge's `widths`), m along = s * scale
@@ -553,10 +572,14 @@ export function goreAt(
   // the island's nose: past GORE_NOSE m of wedge the paving falls back from the host's edge to this way's own over the
   // rest of the wedge (a pointed island, no square end across it where the wedge reaches GORE_MAX)
   const wedge = full - pave;
+  // (under a deck: paved on to the host's edge, no island - concrete under the parkway's overpasses)
+  const roofed =
+    !!g.roofed && (a < 0 || g.roofed[a] === 1) && (b < 0 || g.roofed[b] === 1);
   // (no wider than GORE_NOSE past the edge: the apron tapers back from the island's tip, never bulges out first)
-  let u =
-    pave +
-    Math.min(wedge, GORE_NOSE) * (1 - smoothstep(GORE_NOSE, GORE_MAX, wedge));
+  let u = roofed
+    ? full
+    : pave +
+      Math.min(wedge, GORE_NOSE) * (1 - smoothstep(GORE_NOSE, GORE_MAX, wedge));
   // (the segment past the wedge's last sample: back to this way's own edge across it, not held out to its end and
   // dropped there - a stepped nose, 4 385 m)
   if (k >= 0) u = pave + (u - pave) * (k === b ? f : 1 - f);
@@ -1033,6 +1056,9 @@ export class Network {
     land: (x: number, z: number, self: Way) => number,
   ): void {
     this.decksOverLanes();
+    // (the decks run on over the lanes beneath: the twin decks' shared stretch again, as long as the decks are now)
+    this.twinDecks();
+    this.medianBoxes = undefined;
     this.divides = [];
     this.portalRuns = [];
     for (const w of this.ways) this.wallsOf(w, surfaceAt, onRoad, land);
@@ -1182,12 +1208,19 @@ export class Network {
     const reach = Math.round(DECK_REACH / STEP);
     const overLane = (w: Way, i: number): boolean => {
       const { x, z, tx, tz } = w.al;
-      const parkway = w.stage || !!w.corr;
+      // (or a structure wider than the street: its abutments stand behind the cut walls beneath too)
+      const parkway = w.stage || !!w.corr || !!this.deckEdges(w);
       for (const side of [0, 1] as const) {
         const sg = side === 0 ? 1 : -1;
         const foot = side === 0 ? w.sec.footL : w.sec.footR;
         const E = this.surfaceAt(w, i, 0, sg * foot);
-        const lw = worldT(w, i, 0, sg * (foot + 0.6));
+        // (a structure wider than the street, map `deckStyles` edges: its own edge - Myrtle Ave, drive video 3:33-3:35)
+        const lw = worldT(
+          w,
+          i,
+          0,
+          sg * Math.max(foot + 0.6, this.deckEdges(w)?.[side] ?? 0),
+        );
         this.nearLines(
           x[i] + tz[i] * lw,
           z[i] - tx[i] * lw,
@@ -1266,8 +1299,9 @@ export class Network {
         if (w.st[atEnd ? w.al.n - 1 : 0] !== ST_DECK) continue;
         const nd = this.nodes.get(w.nodes[atEnd ? 1 : 0]);
         if (!nd) continue;
-        // (the parkway's carriageways: a way of its own in OSM on each side of every joint)
-        if (!w.corr) continue;
+        // (the parkway's carriageways: a way of its own in OSM on each side of every joint; a structure wider than the
+        // street, map `deckStyles` edges: its approach ways listed with it)
+        if (!w.corr && !this.deckEdges(w)) continue;
         const on = nd.ends.filter(
           (o) =>
             o.way !== w &&
@@ -1635,6 +1669,7 @@ export class Network {
       wall: [new Uint8Array(n), new Uint8Array(n)],
       wallTop: [new Float64Array(n), new Float64Array(n)],
       wallCarried: [new Uint8Array(n), new Uint8Array(n)],
+      wallWing: [new Uint8Array(n), new Uint8Array(n)],
       wallLane: [new Uint8Array(n), new Uint8Array(n)],
       wallFaced: [new Float32Array(n), new Float32Array(n)],
     };
@@ -1732,6 +1767,99 @@ export class Network {
     }
     t.seal();
     this.lineTable = t;
+  }
+
+  private readonly nearDeck = new Map<number, Projection>();
+  /** (x, z) lies on a deck's structure: its run, out to its edges (map `deckStyles` edges, else its feet). */
+  overDeck(
+    x: number,
+    z: number,
+    skip?: (w: Way) => boolean,
+    above = -Infinity,
+  ): boolean {
+    this.nearLines(x, z, 20, this.nearDeck, skip);
+    for (const [wi, p] of this.nearDeck) {
+      const w = this.ways[wi];
+      const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
+      if (w.st[k] !== ST_DECK) continue;
+      // (`above`: only a deck that high over there - not the one a ramp merges onto)
+      if (this.surfaceAt(w, p.i, p.f, 0) < above) continue;
+      const e = this.deckEdges(w);
+      const edge = p.t >= 0 ? (e?.[0] ?? w.sec.footL) : (e?.[1] ?? w.sec.footR);
+      if (Math.abs(p.t) <= edge) return true;
+    }
+    return false;
+  }
+
+  private readonly nearMedian = new Map<number, Projection>();
+  private medianBoxes?: [number, number, number, number][];
+  /**
+   * Top of the decked median between the stage road's deck and its other carriageway's (`medianDecks`, one structure:
+   * the slab `medianDecks` in mesh.ts draws) at (x, z): level from one deck's edge to the other's, undefined elsewhere.
+   */
+  medianDeckTop(x: number, z: number): number | undefined {
+    if (!this.medianDecks.length) return undefined;
+    const st = this.stage;
+    if (!this.medianBoxes) {
+      // (each decked run's box around the stage road's line, the median's width past it)
+      const pad = MEDIAN_DECK_REACH + 12;
+      this.medianBoxes = this.medianDecks.map(([a, b]) => {
+        const box: [number, number, number, number] = [
+          Infinity,
+          Infinity,
+          -Infinity,
+          -Infinity,
+        ];
+        for (let i = 0; i < st.al.n; i++) {
+          if (st.al.s[i] < a - 2 || st.al.s[i] > b + 2) continue;
+          box[0] = Math.min(box[0], st.al.x[i] - pad);
+          box[1] = Math.min(box[1], st.al.z[i] - pad);
+          box[2] = Math.max(box[2], st.al.x[i] + pad);
+          box[3] = Math.max(box[3], st.al.z[i] + pad);
+        }
+        return box;
+      });
+    }
+    if (
+      !this.medianBoxes.some(
+        (b) => x >= b[0] && z >= b[1] && x <= b[2] && z <= b[3],
+      )
+    )
+      return undefined;
+    this.nearLines(
+      x,
+      z,
+      MEDIAN_DECK_REACH + 12,
+      this.nearMedian,
+      (w) => !w.stage && !w.corr,
+    );
+    // (the edge each deck shows the point: its height, the distance past it, the outward normal)
+    let a: { h: number; d: number; vx: number; vz: number } | undefined;
+    let b: typeof a;
+    for (const [wi, p] of this.nearMedian) {
+      const w = this.ways[wi];
+      const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
+      if (w.st[k] !== ST_DECK) continue;
+      const foot = p.t >= 0 ? w.sec.footL : w.sec.footR;
+      // (on a deck: its own surface)
+      if (Math.abs(p.t) <= foot) return undefined;
+      const s = w.stage ? p.s : (w.corr?.[k] ?? NaN);
+      if (Number.isNaN(s) || !this.medianDeckAt(s)) continue;
+      const sg = p.t >= 0 ? 1 : -1;
+      const e = {
+        h: this.surfaceAt(w, p.i, p.f, sg * foot),
+        d: Math.abs(p.t) - foot,
+        vx: w.al.tz[k] * sg,
+        vz: -w.al.tx[k] * sg,
+      };
+      if (w.stage) {
+        if (!a || e.d < a.d) a = e;
+      } else if (!b || e.d < b.d) b = e;
+    }
+    // (between the two: their edges face each other across it)
+    if (!a || !b || a.vx * b.vx + a.vz * b.vz > -0.3) return undefined;
+    if (a.d + b.d > MEDIAN_DECK_REACH) return undefined;
+    return a.h + ((b.h - a.h) * a.d) / Math.max(0.01, a.d + b.d);
   }
 
   /** Nearest centreline point of every way near (x, z) within `reach` (m): way index -> projection. */
@@ -2277,6 +2405,38 @@ export class Network {
         g.h[i] = e.h;
         g.he[i] = this.surfaceAt(w, i, 0, e.sg * inner);
         g.side[i] = e.sg;
+        // (the wedge's middle under a third way's deck)
+        const mt = (e.sg * (inner + e.sg * e.u)) / 2;
+        const mx = w.al.x[i] + w.al.tz[i] * mt;
+        const mz = w.al.z[i] - w.al.tx[i] * mt;
+        if (
+          w.st[i] !== ST_DECK &&
+          this.overDeck(
+            mx,
+            mz,
+            (q) => q === w || q === host,
+            e.h + GORE_ROOF_CLEAR,
+          )
+        ) {
+          g.roofed ??= new Uint8Array(n);
+          g.roofed[i] = 1;
+        }
+      }
+      // (an island tip just short of a deck: paved on into the shade, not a sliver of land ending under it)
+      const r = g?.roofed;
+      if (r) {
+        // (each roofed run's first sample, found before any is extended: the lead never chains back along the way)
+        const starts: number[] = [];
+        for (let i = 1; i < n; i++) if (r[i] && !r[i - 1]) starts.push(i);
+        for (const i of starts)
+          for (
+            let j = i - 1;
+            j >= 0 &&
+            !Number.isNaN(g!.t[j]) &&
+            w.al.s[i] - w.al.s[j] <= GORE_ROOF_LEAD;
+            j--
+          )
+            r[j] = 1;
       }
       if (g) w.gore = g;
     }
@@ -3579,6 +3739,12 @@ export class Network {
    * two parapets side by side with the land showing up between them.
    */
   private twinDecks(): void {
+    // (run again once the decks are final: the earlier pass's spans give way to the new ones)
+    const prev = new Set(this.twinSpans);
+    for (let k = this.medianDecks.length - 1; k >= 0; k--)
+      if (prev.has(this.medianDecks[k])) this.medianDecks.splice(k, 1);
+    this.twinSpans.length = 0;
+    this.twins.length = 0;
     const stage = this.stage;
     const step = stage.al.length / Math.max(1, stage.al.n - 1);
     for (const w of this.ways) {
@@ -3603,8 +3769,10 @@ export class Network {
           b = Math.max(b, st);
         }
         if (b > a) {
-          this.medianDecks.push([a - TWIN_DECK_PAD, b + TWIN_DECK_PAD]);
-          this.twins.push(w);
+          const span: [number, number] = [a - TWIN_DECK_PAD, b + TWIN_DECK_PAD];
+          this.medianDecks.push(span);
+          this.twinSpans.push(span);
+          if (!this.twins.includes(w)) this.twins.push(w);
         }
       }
     }
@@ -3694,6 +3862,8 @@ export class Network {
 
   /** The other carriageway's ways on a deck beside the stage road's (`twinDecks`). */
   private readonly twins: Way[] = [];
+  /** `twinDecks`' own entries of `medianDecks`. */
+  private readonly twinSpans: [number, number][] = [];
 
   /** The other carriageway's sample nearest the stage station `st` on a twin deck (one structure with the stage road's). */
   twinAt(st: number): { w: Way; i: number } | undefined {
@@ -4133,6 +4303,50 @@ export class Network {
 
   /** The stage station where sample i of a way crossing the stage road lies within CROSS_REACH of it, else NaN. */
   private crossStation(w: Way, i: number): number {
+    const near = this.crossNear(w, i);
+    if (!Number.isNaN(near)) return near;
+    // (past the reach: a street's walls running on from it unbroken, in the look where they start - not the
+    // parkway's own other ways, which have their own stations)
+    let run = this.crossRuns.get(w);
+    if (!run) {
+      run = [];
+      const parkway = this.ways.find((u) => u.corr && u.name)?.name;
+      if (w.corr || (parkway && w.name === parkway)) {
+        this.crossRuns.set(w, run);
+        return NaN;
+      }
+      const walled = (k: number) =>
+        w.wall[0][k] !== WALL_NONE || w.wall[1][k] !== WALL_NONE;
+      for (let k = 0; k < w.al.n; k++) {
+        const st = this.crossNear(w, k);
+        if (Number.isNaN(st) || !walled(k)) continue;
+        for (const dir of [-1, 1]) {
+          const nb = k + dir;
+          if (nb < 0 || nb >= w.al.n || !Number.isNaN(this.crossNear(w, nb)))
+            continue;
+          // (the reach's last sample on this side: its walls run on)
+          let e = nb;
+          while (
+            e >= 0 &&
+            e < w.al.n &&
+            walled(e) &&
+            Math.abs(w.al.s[e] - w.al.s[k]) <= CROSS_RUN
+          )
+            e += dir;
+          if (e !== nb)
+            run.push([Math.min(nb, e - dir), Math.max(nb, e - dir), st]);
+        }
+      }
+      this.crossRuns.set(w, run);
+    }
+    for (const [a, b, st] of run) if (i >= a && i <= b) return st;
+    return NaN;
+  }
+
+  /** Per way: sample ranges whose walls run on unbroken from a stretch within CROSS_REACH, and that stretch's station. */
+  private readonly crossRuns = new Map<Way, [number, number, number][]>();
+
+  private crossNear(w: Way, i: number): number {
     const stage = this.ways[0];
     if (!stage?.stage || w === stage) return NaN;
     const pr = this.nearLines(
@@ -4318,8 +4532,20 @@ export class Network {
 
   /** Way `w`'s deck edges left / right of its line from the map's `deckStyles` (OSM way id), undefined = its section's. */
   deckEdges(w: Way): [number, number] | undefined {
+    let e = this.edgesOf.get(w);
+    if (e === undefined) {
+      const osm = w.id.split('.')[0];
+      e = this.deckStyles.find((d) => d.way === osm)?.edges ?? null;
+      this.edgesOf.set(w, e);
+    }
+    return e ?? undefined;
+  }
+  private readonly edgesOf = new Map<Way, [number, number] | null>();
+
+  /** Way `w`'s deck is one clear span (map `deckStyles` piers 'none'): no pier beneath it. */
+  deckClearSpan(w: Way): boolean {
     const osm = w.id.split('.')[0];
-    return this.deckStyles.find((d) => d.way === osm)?.edges;
+    return this.deckStyles.find((d) => d.way === osm)?.piers === 'none';
   }
 
   /** Way `w`'s deck abutments when the map's `deckStyles` names them (OSM way id), undefined = by the deck's face. */
@@ -5152,6 +5378,11 @@ export class Network {
       // different stations, the open stretch of each keeps its own wall
       const underDeck = new Uint8Array(n);
       const soffit = new Float64Array(n).fill(Infinity);
+      // (the samples whose wall is an underpass wall up to a soffit)
+      const abut = new Uint8Array(n);
+      // (the samples of an underpass wall's wing past the deck, below)
+      const wing = w.wallWing[side];
+      wing.fill(0);
       const near = new Map<number, Projection>();
       // (a deck over the next way of the same road - the carriageway split at a joint node under the deck - covers this
       // way's end too: the crossing names only the way it was found on)
@@ -5183,7 +5414,11 @@ export class Network {
             (q) => q !== up,
           ).get(up.index);
           if (!p) continue;
-          const upFoot = p.t >= 0 ? up.sec.footL : up.sec.footR;
+          // (out to the structure's own edges where it is wider than the street, map `deckStyles` edges)
+          const upFoot = Math.max(
+            p.t >= 0 ? up.sec.footL : up.sec.footR,
+            this.deckEdges(up)?.[p.t >= 0 ? 0 : 1] ?? 0,
+          );
           if (Math.abs(p.t) <= upFoot + 1) underDeck[i] = 1;
         }
       }
@@ -5204,7 +5439,11 @@ export class Network {
           const q = this.ways[qi];
           const k = Math.min(q.al.n - 1, p.f < 0.5 ? p.i : p.i + 1);
           const qFoot = p.t >= 0 ? q.sec.footL : q.sec.footR;
-          if (q.st[k] !== ST_DECK || Math.abs(p.t) > qFoot + 1) continue;
+          const qEdge = Math.max(
+            qFoot,
+            this.deckEdges(q)?.[p.t >= 0 ? 0 : 1] ?? 0,
+          );
+          if (q.st[k] !== ST_DECK || Math.abs(p.t) > qEdge + 1) continue;
           const h =
             this.surfaceAt(
               q,
@@ -5299,6 +5538,7 @@ export class Network {
           top[i] = soffit[i];
           // (the deck's edge rests on it: no fence or parapet on top)
           carried[i] = 1;
+          abut[i] = 1;
           continue;
         }
         if (other && !underDeck[i] && this.unrelated(w, other, i))
@@ -5343,6 +5583,33 @@ export class Network {
           top[i] = E + 1.0;
         }
       }
+      // an underpass wall's end past the deck: a wing stepping down to the land behind it (its top below, as the walls
+      // there), not the fill it holds up to the soffit ending in a bank beside the road (along the stage road and its
+      // other carriageway: the streets keep their walls as they are)
+      for (const [a, b] of w.stage || w.corr ? runsOf(abut, 1) : [])
+        for (const dir of [-1, 1]) {
+          let prev = top[dir < 0 ? a : b];
+          for (
+            let j = (dir < 0 ? a : b) + dir, m = 0;
+            j >= 0 && j < n && m < WING_MAX;
+            j += dir, m++
+          ) {
+            if (banned[j] || abut[j] || w.st[j] !== ST_GROUND) break;
+            const l = foot + wallOff(w, j, side) + PROBES[0];
+            const lw = worldT(w, j, 0, l * sg);
+            const E = this.surfaceAt(w, j, 0, sg * foot);
+            const behind =
+              surfaceAt(x[j] + tz[j] * lw, z[j] - tx[j] * lw, w, E) ??
+              land(x[j] + tz[j] * lw, z[j] - tx[j] * lw, w);
+            const want = prev - WALL_END_SLOPE * Math.abs(s[j] - s[j - dir]);
+            if (want < Math.max(behind, E) + WING_END) break;
+            if (type[j] === WALL_CUT && top[j] >= want) break;
+            type[j] = WALL_CUT;
+            top[j] = want;
+            wing[j] = 1;
+            prev = want;
+          }
+        }
       // (survey gaps: kept only where short, between two walls - a joint end counts as the next way's wall)
       for (let i = 1; i < n - 1; i += 2)
         if (gap[i - 1] && gap[i + 1]) gap[i] = 1;
@@ -5465,6 +5732,8 @@ export class Network {
           Number.isFinite(soffit[i])
         )
           top[i] = soffit[i];
+        // (a wing added past the deck: its top only from the seat's, below)
+        else if (wing[i] && type[i] === WALL_CUT) top[i] = -Infinity;
       // beside the abutment the wall steps down from the soffit along the road as a wing (drive videos: the wing's top
       // slopes away from the deck), never a block standing up on the wall at the deck's edge
       const isSeat = (k: number) =>

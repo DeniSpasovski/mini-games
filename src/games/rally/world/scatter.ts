@@ -49,6 +49,11 @@ export interface ScatterContext {
   treeCrownClear?: MapDef['treeCrownClear'];
   /** `MapDef.heroTrees`: pack models standing in for generated trees near the stage road. */
   heroTrees?: MapDef['heroTrees'];
+  /**
+   * No instance here (v2: on or under a deck), tested after placement: the others keep the draws, placement indices
+   * and so the poses and sizes they had without it.
+   */
+  dropAt?: (x: number, z: number) => boolean;
   /** The crop standing at a point (rules with `crop`; world/terrain-gen.ts `cropAt`). */
   cropAt?: (x: number, z: number) => string | undefined;
   /** Direction of the field strips (rad, `landcover.fields.angle`): `rows.fields` rules run along it. */
@@ -361,7 +366,8 @@ export class ScatterField {
 
   /** Add a hand-placed / road-side instance (call before streaming starts). */
   /** `onWall`: it stands on a retaining wall's top ground (terrain-gen `wallGround`), not in the cut under it. */
-  addFixed(inst: ScatterInstance, onWall = false): void {
+  /** `real`: a tree where it really stands (`addRealTrees`), left out where `ScatterContext.dropAt` says. */
+  addFixed(inst: ScatterInstance, onWall = false, real = false): void {
     // No hand-placed tree or shrub on a rock cut's face either.
     if (isTreeType(inst.asset) && this.ctx.cutAt && !onWall) {
       const q = this.road.query(inst.x, inst.z, this.q);
@@ -374,6 +380,7 @@ export class ScatterField {
     }
     if (isTreeType(inst.asset))
       this.poseTree(inst, 0x40000000 + this.fixedTrees++);
+    if (real && this.ctx.dropAt?.(inst.x, inst.z)) return;
     const cs = this.chunkSize;
     const k = key(Math.floor(inst.x / cs), Math.floor(inst.z / cs));
     let list = this.fixed.get(k);
@@ -458,17 +465,21 @@ export class ScatterField {
           )
             variant = v;
         const scale = Math.min(1.4, Math.max(0.5, want / heights[variant]));
-        this.addFixed({
-          asset: hero,
-          variant,
-          x,
-          y: this.hf.height(x, z) - (def.sink ?? 0) * scale,
-          z,
-          rotY: u(6) * Math.PI * 2,
-          scale,
-          tiltX: Math.cos(tiltA) * tiltM,
-          tiltZ: Math.sin(tiltA) * tiltM,
-        });
+        this.addFixed(
+          {
+            asset: hero,
+            variant,
+            x,
+            y: this.hf.height(x, z) - (def.sink ?? 0) * scale,
+            z,
+            rotY: u(6) * Math.PI * 2,
+            scale,
+            tiltX: Math.cos(tiltA) * tiltM,
+            tiltZ: Math.sin(tiltA) * tiltM,
+          },
+          false,
+          true,
+        );
       }
       const [sLo, sHi] =
         (cover !== undefined ? def.coverScale?.[cover] : undefined) ??
@@ -486,7 +497,7 @@ export class ScatterField {
         tiltZ: Math.sin(tiltA) * tiltM,
       };
       if (!heights?.length) {
-        this.addFixed(inst);
+        this.addFixed(inst, false, true);
         if (def.crownClear !== undefined && q.found && assetSolid(asset))
           this.clearCrown(inst, def.crownClear, rd, scale);
         if (def.lean && (towardX || towardZ) && rd < def.lean.within) {
@@ -1143,7 +1154,8 @@ export class ScatterField {
     this.stats.ms += performance.now() - since;
     if (salt === 0) this.stats.chunks++;
     else this.stats.details++;
-    return out;
+    const drop = this.ctx.dropAt;
+    return drop ? out.filter((p) => !drop(p.x, p.z)) : out;
   }
 
   /**

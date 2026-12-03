@@ -349,6 +349,10 @@ export class World implements GroundProvider {
         treeSetback: map.treeSetback,
         treeCrownClear: map.treeCrownClear,
         heroTrees: map.heroTrees,
+        // v2: nothing on or under a deck's structure.
+        dropAt: this.gen.netField
+          ? (x, z) => this.gen.netField!.net.overDeck(x, z)
+          : undefined,
         // (read when the scatter streams in, after the runs are built below)
         railAt: (along, side) => {
           let o = -1;

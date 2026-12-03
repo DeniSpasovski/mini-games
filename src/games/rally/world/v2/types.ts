@@ -235,6 +235,8 @@ export interface NetworkDef {
      * the deck out to the parapet (a deck is never narrower than its street).
      */
     edges?: [number, number];
+    /** 'none': one clear span, no pier in the median beneath nor along it (drive video). */
+    piers?: 'none';
   }[];
   /**
    * Junction plazas from a survey (v1's `junction.json` / `junction-cores.json`, scripts/realmap/plaza_islands.py): one
