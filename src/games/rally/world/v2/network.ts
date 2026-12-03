@@ -64,6 +64,13 @@ export const ST_TUNNEL = 2;
 export const DECK_DEPTH = 1.3;
 /** `wallsOf`: an underpass wall under a deck only where its soffit stands this far above the road (m). */
 const UNDERPASS_MIN = 2.5;
+/**
+ * `wallsOf`: an underpass wall's wing past the deck (its top falling WALL_END_SLOPE per metre) ends this far over the
+ * land behind it ...
+ */
+const WING_END = 0.4;
+/** ... within this many samples. */
+const WING_MAX = 8;
 /** ... and only under a deck crossing at least this steeply (sin of the angle): one running alongside is a viaduct. */
 const UNDERPASS_SIN = 0.5;
 /** ... except this close to the deck's end (m along it): there the deck rests on the wall (its abutment). */
@@ -488,6 +495,8 @@ export interface Way {
   wallCarried: [Uint8Array, Uint8Array];
   /** Per side: the wall is a lane wall in a tunnel (thin, between this roadway and the higher-ranked one beside it). */
   wallLane: [Uint8Array, Uint8Array];
+  /** Per side: the wall is an underpass wall's wing past the deck (stepping down, no fence on it). */
+  wallWing: [Uint8Array, Uint8Array];
   /** Per side: no cut wall here, a higher road's fill wall stands this far out from the foot (m; 0 = none) and is the
    * one face down to this road (the land between lies at this road's level). */
   wallFaced: [Float32Array, Float32Array];
@@ -1654,6 +1663,7 @@ export class Network {
       wall: [new Uint8Array(n), new Uint8Array(n)],
       wallTop: [new Float64Array(n), new Float64Array(n)],
       wallCarried: [new Uint8Array(n), new Uint8Array(n)],
+      wallWing: [new Uint8Array(n), new Uint8Array(n)],
       wallLane: [new Uint8Array(n), new Uint8Array(n)],
       wallFaced: [new Float32Array(n), new Float32Array(n)],
     };
@@ -4476,9 +4486,15 @@ export class Network {
 
   /** Way `w`'s deck edges left / right of its line from the map's `deckStyles` (OSM way id), undefined = its section's. */
   deckEdges(w: Way): [number, number] | undefined {
-    const osm = w.id.split('.')[0];
-    return this.deckStyles.find((d) => d.way === osm)?.edges;
+    let e = this.edgesOf.get(w);
+    if (e === undefined) {
+      const osm = w.id.split('.')[0];
+      e = this.deckStyles.find((d) => d.way === osm)?.edges ?? null;
+      this.edgesOf.set(w, e);
+    }
+    return e ?? undefined;
   }
+  private readonly edgesOf = new Map<Way, [number, number] | null>();
 
   /** Way `w`'s deck is one clear span (map `deckStyles` piers 'none'): no pier beneath it. */
   deckClearSpan(w: Way): boolean {
@@ -5316,6 +5332,11 @@ export class Network {
       // different stations, the open stretch of each keeps its own wall
       const underDeck = new Uint8Array(n);
       const soffit = new Float64Array(n).fill(Infinity);
+      // (the samples whose wall is an underpass wall up to a soffit)
+      const abut = new Uint8Array(n);
+      // (the samples of an underpass wall's wing past the deck, below)
+      const wing = w.wallWing[side];
+      wing.fill(0);
       const near = new Map<number, Projection>();
       // (a deck over the next way of the same road - the carriageway split at a joint node under the deck - covers this
       // way's end too: the crossing names only the way it was found on)
@@ -5471,6 +5492,7 @@ export class Network {
           top[i] = soffit[i];
           // (the deck's edge rests on it: no fence or parapet on top)
           carried[i] = 1;
+          abut[i] = 1;
           continue;
         }
         if (other && !underDeck[i] && this.unrelated(w, other, i))
@@ -5515,6 +5537,33 @@ export class Network {
           top[i] = E + 1.0;
         }
       }
+      // an underpass wall's end past the deck: a wing stepping down to the land behind it (its top below, as the walls
+      // there), not the fill it holds up to the soffit ending in a bank beside the road (along the stage road and its
+      // other carriageway: the streets keep their walls as they are)
+      for (const [a, b] of w.stage || w.corr ? runsOf(abut, 1) : [])
+        for (const dir of [-1, 1]) {
+          let prev = top[dir < 0 ? a : b];
+          for (
+            let j = (dir < 0 ? a : b) + dir, m = 0;
+            j >= 0 && j < n && m < WING_MAX;
+            j += dir, m++
+          ) {
+            if (banned[j] || abut[j] || w.st[j] !== ST_GROUND) break;
+            const l = foot + wallOff(w, j, side) + PROBES[0];
+            const lw = worldT(w, j, 0, l * sg);
+            const E = this.surfaceAt(w, j, 0, sg * foot);
+            const behind =
+              surfaceAt(x[j] + tz[j] * lw, z[j] - tx[j] * lw, w, E) ??
+              land(x[j] + tz[j] * lw, z[j] - tx[j] * lw, w);
+            const want = prev - WALL_END_SLOPE * Math.abs(s[j] - s[j - dir]);
+            if (want < Math.max(behind, E) + WING_END) break;
+            if (type[j] === WALL_CUT && top[j] >= want) break;
+            type[j] = WALL_CUT;
+            top[j] = want;
+            wing[j] = 1;
+            prev = want;
+          }
+        }
       // (survey gaps: kept only where short, between two walls - a joint end counts as the next way's wall)
       for (let i = 1; i < n - 1; i += 2)
         if (gap[i - 1] && gap[i + 1]) gap[i] = 1;
@@ -5637,6 +5686,8 @@ export class Network {
           Number.isFinite(soffit[i])
         )
           top[i] = soffit[i];
+        // (a wing added past the deck: its top only from the seat's, below)
+        else if (wing[i] && type[i] === WALL_CUT) top[i] = -Infinity;
       // beside the abutment the wall steps down from the soffit along the road as a wing (drive videos: the wing's top
       // slopes away from the deck), never a block standing up on the wall at the deck's edge
       const isSeat = (k: number) =>

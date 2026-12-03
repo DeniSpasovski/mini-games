@@ -4221,6 +4221,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             );
             const open =
               !w.wallLane[side][kk] &&
+              !w.wallWing[side][kk] &&
               (!w.wallCarried[side][kk] || carriedFence(kk)) &&
               w.st[kk] !== ST_TUNNEL;
             if (open) run.push(r);
