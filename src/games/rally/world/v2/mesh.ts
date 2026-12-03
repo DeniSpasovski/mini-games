@@ -65,6 +65,7 @@ import {
 import {
   DECK_DEPTH,
   goreAt,
+  hostEdgeAcross,
   type Junction,
   type Network,
   type Plaza,
@@ -1123,19 +1124,9 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
       const p = near.get(host.index);
       if (!p || p.s < host.cut0 || p.s > host.al.length - host.cut1)
         return undefined;
-      const hx =
-        host.al.x[p.i] +
-        (host.al.x[Math.min(host.al.n - 1, p.i + 1)] - host.al.x[p.i]) * p.f;
-      const hz =
-        host.al.z[p.i] +
-        (host.al.z[Math.min(host.al.n - 1, p.i + 1)] - host.al.z[p.i]) * p.f;
-      // the host's centre and its near edge, as laterals in this way's frame
-      const tH = (hx - fr.x) * fr.tz - (hz - fr.z) * fr.tx;
-      const sg = Math.sign(tH) || 1;
-      const pave = p.t >= 0 ? host.sec.paveL : host.sec.paveR;
-      const edge = tH - sg * pave;
-      const hEdge = net.surfaceAt(host, p.i, p.f, Math.sign(p.t) * pave);
-      return { sg, edge, hEdge };
+      // the host's near edge along this frame's cross line (`hostEdgeAcross`: on its surveyed width, `worldT`)
+      const e = hostEdgeAcross(net, host, p, fr.tx, fr.tz);
+      return e && { sg: e.sg, edge: e.u, hEdge: e.h };
     };
     // row points (x, h, z, u, v per column), then their vertices in each material's mesh (made on first use)
     // (a way with a gore has one more column per side: its pavement edge, or out on its host's edge over the gore
@@ -1156,8 +1147,9 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
           t = h0.edge + h0.sg * MERGE_UNDERLAP;
           h = h0.hEdge - 0.02;
         } else if (g) {
-          t = Math.sign(t0) * (g.u + MERGE_UNDERLAP);
-          h = g.h - 0.02;
+          // (under the host's edge where it reaches it; at the island's nose its own edge on the land)
+          t = Math.sign(t0) * (g.u + (g.nose ? 0 : MERGE_UNDERLAP));
+          h = g.h - (g.nose ? 0 : 0.02);
         } else h = net.surfaceAt(w, fr.i, fr.f, t);
         const [x, z] = lat(fr, t);
         r.push(x, h, z, t / TEX, fr.s / TEX);
@@ -1313,17 +1305,16 @@ export function skirtRow(
 ): SkirtRow {
   const fr = frameAt(w, s);
   const sg = left ? 1 : -1;
-  const t = left ? w.sec.paveL : -w.sec.paveR;
+  // (over its own gore wedge: paved on to the host's edge, none; at the island's nose the wedge's edge on the land)
+  const g = goreAt(w, fr.i, fr.f, left);
+  const t = g ? sg * g.u : left ? w.sec.paveL : -w.sec.paveR;
   const [x, z] = lat(fr, t);
   const [xt, zt] = lat(fr, t + sg * SKIRT_W);
-  const h = net.surfaceAt(w, fr.i, fr.f, t);
+  const h = g ? g.h : net.surfaceAt(w, fr.i, fr.f, t);
   return {
     edge: [x, h, z],
     toe: [xt, h - SKIRT_DEPTH, zt],
-    // (none over its own gore wedge: paved on to the host's edge)
-    open:
-      !goreAt(w, fr.i, fr.f, left) &&
-      !field.pavedByOther(xt, zt, h, w, 0.05, 0.5),
+    open: (!g || g.nose) && !field.pavedByOther(xt, zt, h, w, 0.05, 0.5),
   };
 }
 
@@ -2497,6 +2488,10 @@ function underNear(field: NetField, x: number, z: number): number | undefined {
  * The cut margin and the height of the street space at each point (mm steps, NaN = no height): worked out from the
  * field, or read from the bake (street-space-bake.ts) by `underSurface`. Exported for the bake and its test.
  */
+/** Street space within this far (m) of a parkway's corridor never stands over this much above its foot (m). */
+const CORRIDOR_RISE_REACH = 3;
+const CORRIDOR_RISE = 0.3;
+const CORRIDOR_EDGE = { h: 0 };
 export function streetSpacePoints(
   net: Network,
   field: NetField,
@@ -2505,13 +2500,20 @@ export function streetSpacePoints(
   const cm = new Float64Array(pts.length);
   const hs = new Float64Array(pts.length);
   pts.forEach(([x, z], k) => {
-    const margin = cutMargin(net, field, x, z);
+    // (never into a parkway's own corridor: its verges and median, `parkwayCorridor`)
+    const corridor = field.parkwayCorridor(x, z, CORRIDOR_EDGE);
+    const margin = Math.max(cutMargin(net, field, x, z), corridor);
     cm[k] = mm(margin);
     // (a vertex on the outline can fall just outside the field's cells: the height next to it)
     // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
     const h =
       margin < 0 ? underNear(field, x, z) : field.underDrawn(x, z, true);
-    if (h === undefined) {
+    // (nor rising beside it, in the strip out to a bridge's end wall: the street's slope down under the deck stood up
+    // in pieces behind the parkway's barrier, Union Tpke 6 660-6 690 m)
+    if (
+      h === undefined ||
+      (corridor > -CORRIDOR_RISE_REACH && h > CORRIDOR_EDGE.h + CORRIDOR_RISE)
+    ) {
       hs[k] = NaN;
       return;
     }
@@ -2741,6 +2743,7 @@ function barrierFoot(
 function underMedians(net: Network, field: NetField, tiles: Tiles): void {
   const free = (x: number, z: number) => {
     if (cutMargin(net, field, x, z) > -0.3) return undefined;
+    if (field.parkwayCorridor(x, z) > -0.3) return undefined;
     if (barrierFoot(net, x, z, field.underDrawn(x, z)) !== undefined)
       return undefined;
     const h = field.underDrawn(x, z);
@@ -3645,10 +3648,11 @@ function roadFences(net: Network, field: NetField, w: Way, parts: Parts): void {
   }
 }
 
-/** A lane bar group (`NetworkDef.laneBars`): bars, their spacing and length along, and the gap at the lane line (m). */
-const BAR_N = 6;
-const BAR_STEP = 0.9;
-const BAR_L = 0.45;
+/** A lane bar group (`NetworkDef.laneBars`): bars, their spacing and length along, and the gap at the lane line (m): five
+ * thin lines across each lane (drive video 1:32), not a crosswalk. */
+const BAR_N = 5;
+const BAR_STEP = 1.2;
+const BAR_L = 0.15;
 const BAR_GAP = 0.5;
 
 /** White bars across each lane of the stage road (`NetworkDef.laneBars`): a group of short ones, one per lane. */
@@ -3695,12 +3699,16 @@ function goreHatches(net: Network, field: NetField, tiles: Tiles): void {
       outer = [];
     };
     for (let i = 0; i < w.al.n; i++) {
-      const t = g.t[i];
       const pave = g.side[i] > 0 ? w.sec.paveL : w.sec.paveR;
-      if (Number.isNaN(t) || Math.abs(t) - pave < GORE_HATCH_MIN) {
+      // (the paved wedge, `goreAt`: back to the ramp's edge at the island's nose)
+      const u = Number.isNaN(g.t[i])
+        ? 0
+        : (goreAt(w, i, 0, g.side[i] > 0)?.u ?? 0);
+      if (u - pave < GORE_HATCH_MIN) {
         flush();
         continue;
       }
+      const t = g.side[i] * u;
       const fr = frameAt(w, w.al.s[i]);
       inner.push(...lat(fr, g.side[i] * pave));
       const [x, z] = [fr.x + fr.tz * t, fr.z - fr.tx * t];
@@ -5099,9 +5107,10 @@ export function barrierRuns(
       const z = w.al.z[i] - w.al.tx[i] * worldT(w, i, 0, t);
       const h = net.surfaceAt(w, i, 0, t);
       // open where a ramp merges in / out, or where the roadway alongside outranks this one (its barrier stands in
-      // the gap); a painted gore alongside keeps the barrier up to its nose (in a hall the lane wall beside it is not
+      // the gap); a painted gore alongside opens it too, up to the gore's end (the aerial photos: the hatching lies on
+      // one pavement with the main road, the barrier starts behind it) (in a hall the lane wall beside it is not
       // built: the barrier runs on through, `hallLane`)
-      const o = field.pavedByOther(x, z, h, w, 1.2, 3, false);
+      const o = field.pavedByOther(x, z, h, w, 1.2, 3);
       // never across another road's pavement (a street crossing it at grade, a ramp's end under it): it would block
       // the lanes - a street running alongside whose edge only grazes the line keeps it (Union Tpke beside the
       // parkway west of Queens Blvd: one barrier between the two)

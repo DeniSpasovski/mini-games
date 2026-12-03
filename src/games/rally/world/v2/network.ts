@@ -168,8 +168,12 @@ const MERGE_TAPER = 55;
 const MERGE_OVERLAP = 0.3;
 /** A merging way's gore is paved while its host's edge is this close to its own (m); past it the roads part (verge). */
 const GORE_MAX = 9;
+/** Wedge width (m) past which a gore's paving falls back to the way's own edge: the island's nose (`goreAt`). */
+const GORE_NOSE = 3.5;
 /** How far from its merge node a way looks for its gore (m along it). */
 const GORE_REACH = 220;
+/** A junction arm whose way lies this far (m) off its straight line at the cut is re-aimed at it (`aimArms`). */
+const ARM_BEND = 1;
 /** Pavement gap between two roadways running side by side without merging (m): room for one barrier / lane wall. */
 const NEIGHBOUR_GAP = 0.8;
 /** A street junction beside a roadway: slack beyond the sections' gap (m), the most a node moves, the ease along its arms. */
@@ -484,7 +488,12 @@ export interface Way {
    * that edge lies within GORE_MAX of this way's pavement (NaN elsewhere), the host's surface there and the side it
    * lies on. The pavement reaches out to it (`goreAt`): the wedge between ramp and host is paved, no verge, no slab side.
    */
-  gore?: { t: Float64Array; h: Float64Array; side: Int8Array };
+  gore?: {
+    t: Float64Array;
+    h: Float64Array;
+    he: Float64Array;
+    side: Int8Array;
+  };
   /**
    * Surveyed width per station (the stage: `stage.widths`; a parkway mainline: its edge's `widths`), m along = s * scale
    * (`widthK`): the right-of-way pass keeps neighbours apart at these widths, `stageScale` / `mainlineScale` narrow to them.
@@ -501,14 +510,15 @@ export interface Way {
 
 /**
  * Way `w`'s gore pavement at sample i + fraction f on the side `left`: the lateral |t| it reaches (beyond its own
- * pavement edge) and the host's surface there; undefined where it has none on that side.
+ * pavement edge), the surface there and whether it falls short of the host's edge (`nose`: the island's nose, its edge
+ * on the land); undefined where it has none on that side.
  */
 export function goreAt(
   w: Way,
   i: number,
   f: number,
   left: boolean,
-): { u: number; h: number } | undefined {
+): { u: number; h: number; nose: boolean } | undefined {
   const g = w.gore;
   if (!g) return undefined;
   const j = Math.min(w.al.n - 1, i + 1);
@@ -516,13 +526,59 @@ export function goreAt(
   const b = Number.isNaN(g.t[j]) || g.side[j] > 0 !== left ? -1 : j;
   if (a < 0 && b < 0) return undefined;
   const k = a < 0 ? b : b < 0 ? a : -1;
-  const u =
+  const full =
     k >= 0 ? Math.abs(g.t[k]) : Math.abs(g.t[a] + (g.t[b] - g.t[a]) * f);
-  const h = k >= 0 ? g.h[k] : g.h[a] + (g.h[b] - g.h[a]) * f;
+  const hHost = k >= 0 ? g.h[k] : g.h[a] + (g.h[b] - g.h[a]) * f;
+  const hEdge = k >= 0 ? g.he[k] : g.he[a] + (g.he[b] - g.he[a]) * f;
   // (the host's edge inside this way's pavement, or past its centre: nothing to pave)
   const pave = left ? w.sec.paveL : w.sec.paveR;
   const sgOk = (k >= 0 ? g.t[k] : g.t[a]) * (left ? 1 : -1) > 0;
-  return sgOk && u > pave + 0.02 ? { u, h } : undefined;
+  // the island's nose: past GORE_NOSE m of wedge the paving falls back from the host's edge to this way's own over the
+  // rest of the wedge (a pointed island, no square end across it where the wedge reaches GORE_MAX)
+  const wedge = full - pave;
+  const u = pave + wedge * (1 - smoothstep(GORE_NOSE, GORE_MAX, wedge));
+  // (on the wedge's plane, this way's edge to the host's)
+  const h = hEdge + ((hHost - hEdge) * (u - pave)) / Math.max(0.01, wedge);
+  return sgOk && u > pave + 0.02 ? { u, h, nose: u < full - 0.01 } : undefined;
+}
+
+/**
+ * Where the line across a way at (x, z) (tangent (tx, tz), laterals + left) meets the near pavement edge of `host`
+ * (its surveyed width, `worldT`): the lateral `u` along that line, the side `sg` the host's centre lies on, and the
+ * host's surface at the edge point. `p` is (x, z) projected on the host. Measured along the way's own cross line, not
+ * square to the host: where the two meet at an angle the edge lies 1 / cos further out (a gore or a ramp's stitch
+ * measured square stopped short of the main road, a strip of verge between the two pavements).
+ */
+export function hostEdgeAcross(
+  net: Network,
+  host: Way,
+  p: Projection,
+  tx: number,
+  tz: number,
+): { u: number; sg: number; h: number } | undefined {
+  const al = host.al;
+  const c = tx * al.tx[p.i] + tz * al.tz[p.i];
+  if (Math.abs(c) < 0.5) return undefined;
+  const side = Math.sign(p.t) || 1;
+  const pave = side > 0 ? host.sec.paveL : host.sec.paveR;
+  const eW = side * Math.abs(worldT(host, p.i, p.f, side * pave));
+  // (the point R + u N on the way's cross line lies at host lateral p.t + u c)
+  const u = (eW - p.t) / c;
+  // the edge point's station on the host: moved along it by u (N . T_host)
+  const s2 = Math.min(
+    al.length,
+    Math.max(0, p.s + u * (tz * al.tx[p.i] - tx * al.tz[p.i])),
+  );
+  const i2 = Math.min(al.n - 2, sampleAt(al, s2));
+  const f2 = Math.min(
+    1,
+    Math.max(0, (s2 - al.s[i2]) / (al.s[i2 + 1] - al.s[i2] || 1)),
+  );
+  return {
+    u,
+    sg: -side * Math.sign(c),
+    h: net.surfaceAt(host, i2, f2, side * pave),
+  };
 }
 
 /** Pavement scale of way `w` at sample i + fraction f (1 = its template section). */
@@ -2159,32 +2215,27 @@ export class Network {
         this.nearLines(w.al.x[i], w.al.z[i], 40, near, (q) => q !== host);
         const p = near.get(host.index);
         if (!p || p.s < host.cut0 || p.s > host.al.length - host.cut1) continue;
-        const k1 = Math.min(host.al.n - 1, p.i + 1);
         if (
           Math.abs(
             w.al.tx[i] * host.al.tx[p.i] + w.al.tz[i] * host.al.tz[p.i],
           ) < 0.7
         )
           continue;
-        const hx = host.al.x[p.i] + (host.al.x[k1] - host.al.x[p.i]) * p.f;
-        const hz = host.al.z[p.i] + (host.al.z[k1] - host.al.z[p.i]) * p.f;
-        // the host's centre and its near edge (world metres) as laterals in this way's frame
-        const tH =
-          (hx - w.al.x[i]) * w.al.tz[i] - (hz - w.al.z[i]) * w.al.tx[i];
-        const sg = Math.sign(tH) || 1;
-        const tE =
-          Math.sign(p.t) * (p.t >= 0 ? host.sec.paveL : host.sec.paveR);
-        const edge = tH - sg * Math.abs(worldT(host, p.i, p.f, tE));
-        const inner = sg > 0 ? w.sec.paveL : w.sec.paveR;
-        if (sg * edge - inner >= GORE_MAX) continue;
+        // the host's near edge along this way's cross line (`hostEdgeAcross`)
+        const e = hostEdgeAcross(this, host, p, w.al.tx[i], w.al.tz[i]);
+        if (!e) continue;
+        const inner = e.sg > 0 ? w.sec.paveL : w.sec.paveR;
+        if (e.sg * e.u - inner >= GORE_MAX) continue;
         g ??= {
           t: new Float64Array(n).fill(NaN),
           h: new Float64Array(n),
+          he: new Float64Array(n),
           side: new Int8Array(n),
         };
-        g.t[i] = edge;
-        g.h[i] = this.surfaceAt(host, p.i, p.f, tE);
-        g.side[i] = sg;
+        g.t[i] = e.u;
+        g.h[i] = e.h;
+        g.he[i] = this.surfaceAt(w, i, 0, e.sg * inner);
+        g.side[i] = e.sg;
       }
       if (g) w.gore = g;
     }
@@ -2580,6 +2631,38 @@ export class Network {
     };
   }
 
+  /**
+   * Re-aims each junction arm whose way bends away from its straight line within the cut (its point at the cut more
+   * than ARM_BEND m off): the arm's direction becomes the chord to that point. True when any arm moved.
+   */
+  private aimArms(arms: JunctionArm[]): boolean {
+    let moved = false;
+    for (const a of arms) {
+      const al = a.way.al;
+      const s = a.atEnd ? al.length - a.cut : a.cut;
+      const i = Math.min(al.n - 2, sampleAt(al, s));
+      const f = Math.min(
+        1,
+        Math.max(0, (s - al.s[i]) / (al.s[i + 1] - al.s[i] || 1)),
+      );
+      const x = al.x[i] + (al.x[i + 1] - al.x[i]) * f;
+      const z = al.z[i] + (al.z[i + 1] - al.z[i]) * f;
+      const ex = a.ox + a.dx * a.cut;
+      const ez = a.oz + a.dz * a.cut;
+      if (Math.hypot(x - ex, z - ez) <= ARM_BEND) continue;
+      const l = Math.hypot(x - a.ox, z - a.oz);
+      if (l < 1) continue;
+      const dx = (x - a.ox) / l;
+      const dz = (z - a.oz) / l;
+      // (aimed already: the chord is shorter than the bent way's length, that offset stays)
+      if (dx * a.dx + dz * a.dz > 0.9995) continue;
+      a.dx = dx;
+      a.dz = dz;
+      moved = true;
+    }
+    return moved;
+  }
+
   private buildJunctions(): void {
     const stage = this.stage;
     const pr = { x: 0, z: 0, tx: 0, tz: 0 };
@@ -2617,7 +2700,7 @@ export class Network {
         node.kind = 'joint';
         continue;
       }
-      const arms = sortArms(
+      let arms = sortArms(
         node.ends.map((e) => this.armOf(node, e.way, e.atEnd)),
       );
       if (arms.length === 2) {
@@ -2641,6 +2724,12 @@ export class Network {
       }
       node.kind = 'junction';
       junctionCuts(arms);
+      // (an arm that bends away within its cut - a loop ramp leaving the junction - aimed at its way's point at the
+      // cut, the cuts again: the outline's arm end meets the way's own start, no grass between the two)
+      for (let k = 0; k < 3 && this.aimArms(arms); k++) {
+        arms = sortArms(arms);
+        junctionCuts(arms);
+      }
       for (const a of arms) {
         if (a.atEnd) a.way.cut1 = a.cut;
         else a.way.cut0 = a.cut;
