@@ -766,6 +766,7 @@ export class World implements GroundProvider {
               side === 1 ? 0 : 1,
             )
         : undefined,
+      v2field ? (x, z) => v2field.onPaving(x, z) : undefined,
     );
     for (const c of this.overheadSigns.colliders)
       this.scatter.addFixedCollider(c);
