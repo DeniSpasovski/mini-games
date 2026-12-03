@@ -721,8 +721,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   parkway yellow (`YELLOW`).
 - **Shadows**: every v2 caster has its own depth material (`plainDepthMaterial`): three's shared one switches program by
   draw order, so the load's warm frame missed the railings' double-sided variant (a mid-stage stall).
-- **Stage ends**: a way running straight on from the stage road's first / last node carries the road on; it is never a
-  merge (`stageNodes`), so the run-out leads into the interchange.
+- **Stage ends**: a way running straight on from the stage road's last node, or arriving in line at its first one
+  (`runsOnAtStageEnd`: the Jackie 2 start ramp), carries the road on; it is never a merge (`stageNodes`), so the run-out
+  leads into the interchange and the start ramp ends at the stage road's first sample, at its height.
 - **Spans**: a deck's abutment stops at the soffit over a road passing under the deck end; a junction polygon over a road a
   storey below is a deck (soffit + fascia).
 - **Physics**: inside a section the section is the surface (kerbs, decks, tunnel floors exact); a blind probe on the stage

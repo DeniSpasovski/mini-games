@@ -14,5 +14,91 @@
     "to": 207,
     "kind": "bridge",
     "note": "the deck spans the cut wall to wall at its 39 deg skew: both deck edges over the parkway cut from s 155 (twin's outer wall) to s 207 (the stage's right wall, which carries its edge from there) (drive videos our 4:55-4:56, opposite 1:33-1:35)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "126109621.0",
+    "note": "Highland Blvd ramps onto the parkway (stage start): the loop and direct ramps join over the parkway into one two-lane ramp ending at the stage start, no crossing ribbons"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1084963558.0"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1084963560.0"
+  },
+  {
+    "op": "moveNode",
+    "node": 9941478070,
+    "to": [-2884.0, 2017.8]
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "126109621.0",
+      "kind": "motorway_link",
+      "pts": [
+        -2918.43, 1997.61, -2919.31, 2002.55, -2919.59, 2006.01, -2919.2,
+        2009.0, -2918.05, 2012.53, -2916.68, 2014.87, -2914.56, 2016.78,
+        -2912.41, 2018.41, -2909.91, 2019.66, -2907.62, 2019.73, -2905.34,
+        2019.58, -2884.0, 2017.8
+      ],
+      "nodes": [1398910675, 9941478070],
+      "tags": [
+        [0, 3],
+        [10, 320]
+      ],
+      "oneway": true,
+      "surveyWidth": 3.95
+    }
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1084963558.0",
+      "kind": "motorway_link",
+      "pts": [
+        -2914.29, 2030.98, -2907.2, 2028.0, -2898.0, 2023.6, -2891.0, 2020.9,
+        -2884.0, 2017.8
+      ],
+      "nodes": [9941478068, 9941478070],
+      "tags": [
+        [0, 3],
+        [2, 320]
+      ],
+      "oneway": true,
+      "surveyWidth": 3.95
+    }
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1084963560.0",
+      "kind": "motorway_link",
+      "pts": [
+        -2884.0, 2017.8, -2879.2, 2017.1, -2874.3, 2016.6, -2869.4, 2016.3,
+        -2864.5, 2015.9, -2859.7, 2015.3, -2855.0, 2014.4, -2850.4, 2013.1,
+        -2846.1, 2011.06
+      ],
+      "nodes": [9941478070, 42463791],
+      "tags": [[0, 321]],
+      "oneway": true,
+      "surveyWidth": 7.9
+    }
+  },
+  {
+    "op": "pinHeight",
+    "node": 42463791,
+    "y": 0.4,
+    "note": "the ramp meets the stage road start at its own height"
+  },
+  {
+    "op": "setStructure",
+    "edge": "1084963560.0",
+    "from": 4,
+    "to": 36,
+    "kind": "bridge",
+    "note": "one deck over the parkway carries the merged ramp"
   }
 ]

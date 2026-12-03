@@ -1858,24 +1858,38 @@ export class Network {
     this.clearNodes();
   }
 
-  /** Nodes at the stage road's end where the road runs straight on (`runsOnFromStageEnd`): joined to the stage there. */
-  private readonly stageRunOn = new Set<number>();
+  /**
+   * Nodes at the stage road's ends where a road runs straight on (`runsOnAtStageEnd`): joined to the stage there, by
+   * node id -> the stage station it joins at.
+   */
+  private readonly stageRunOn = new Map<number, number>();
 
-  /** Node at the stage road's last sample whose every arm leaves in line with the stage's end (the road running on). */
-  private runsOnFromStageEnd(node: NetNode): boolean {
+  /**
+   * The stage station a node joins where a road runs straight on at the stage road's first or last sample (every arm
+   * in line with the stage there, a ramp arriving at the start, the finish's road leaving it), else -1.
+   */
+  private runsOnAtStageEnd(node: NetNode): number {
     const st = this.stage.al;
-    const n = st.n - 1;
-    if (Math.hypot(node.x - st.x[n], node.z - st.z[n]) > STAGE_END_JOIN)
-      return false;
-    return node.ends.every((e) => {
-      const a = e.way.al;
-      const k = e.atEnd ? a.n - 1 : 0;
-      const sg = e.atEnd ? -1 : 1;
-      return (
-        a.tx[k] * sg * st.tx[n] + a.tz[k] * sg * st.tz[n] >
-        Math.cos(STAGE_END_TURN)
-      );
-    });
+    for (const [k, station] of [
+      [st.n - 1, st.length],
+      [0, 0],
+    ] as const) {
+      if (Math.hypot(node.x - st.x[k], node.z - st.z[k]) > STAGE_END_JOIN)
+        continue;
+      // (at the end the arms leave forward, at the start they arrive from behind: the sign of the stage's direction)
+      const dir = k === 0 ? -1 : 1;
+      const inLine = node.ends.every((e) => {
+        const a = e.way.al;
+        const j = e.atEnd ? a.n - 1 : 0;
+        const sg = (e.atEnd ? -1 : 1) * dir;
+        return (
+          a.tx[j] * sg * st.tx[k] + a.tz[j] * sg * st.tz[k] >
+          Math.cos(STAGE_END_TURN)
+        );
+      });
+      if (inLine) return station;
+    }
+    return -1;
   }
 
   /**
@@ -1895,8 +1909,9 @@ export class Network {
         node.kind = 'end';
         // (the stage's own end with the road running straight on from it: it stays there, the road paved on past the
         // finish - pushed off the stage it would leave a gap of bare land in front of a stopped car)
-        if (this.runsOnFromStageEnd(node)) {
-          this.stageRunOn.add(node.id);
+        const runOn = this.runsOnAtStageEnd(node);
+        if (runOn >= 0) {
+          this.stageRunOn.set(node.id, runOn);
           continue;
         }
       } else if (node.ends.length < 2) continue;
@@ -4636,7 +4651,7 @@ export class Network {
         continue;
       }
       if (this.stageRunOn.has(node.id)) {
-        node.h = valueAt(stage.al, base[0], stage.al.length);
+        node.h = valueAt(stage.al, base[0], this.stageRunOn.get(node.id)!);
         continue;
       }
       let rank = -1;
