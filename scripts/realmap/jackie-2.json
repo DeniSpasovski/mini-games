@@ -3,6 +3,7 @@
   "name": "The Jackie 2",
   "folder": "src/games/rally/maps/jackie-2",
   "origin": [40.698, -73.863],
+  "streetSpaceKeepOut": [[-1642.7, 635.4, -1627.4, 649.4, -1646.9, 661.6, -1668.6, 641.8]],
   "waypoints": [
     [40.6799051, -73.8966863],
     [40.6988507, -73.8689168],

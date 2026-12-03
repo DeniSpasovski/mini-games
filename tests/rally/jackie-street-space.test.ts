@@ -313,7 +313,8 @@ describe('jackie 2: street space self-checks', () => {
       // (within the terrain mesh's own sampling of it: 0.1 m)
       if (world.gen.height(c.x, c.z) > y + 0.1) {
         above++;
-        if (aboveAt.length < 12) aboveAt.push(k);
+        if (aboveAt.length < 12)
+          aboveAt.push(`${k}:${(world.gen.height(c.x, c.z) - y).toFixed(2)}`);
       }
     }
     const island = mat('island');
@@ -329,8 +330,9 @@ describe('jackie 2: street space self-checks', () => {
       `[jackie2 street] land above paving: ${above} of ${n} cells (${aboveAt.join(' ')}); raised island on real roadbed ${raised} m2,` +
         ` sidewalk paving on real roadbed ${walkOnRoad} m2`,
     );
-    // (two cells by the stage's cut edge west of the Kew end, 0.3 m: the paving's clip line)
-    expect(above).toBeLessThanOrEqual(5);
+    // (cells by the stage's cut edge west of the Kew end, 0.3 m: the paving's clip line; one by the Cypress Hills St
+    // deck's north corner, 0.4 m, where the bank meets the abutment)
+    expect(above).toBeLessThanOrEqual(6);
     expect(raised).toBeLessThan(10);
   });
 

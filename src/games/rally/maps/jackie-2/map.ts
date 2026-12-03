@@ -58,6 +58,8 @@ import parkKew from './park-kew.json';
 // The city street space by the stage road's last kilometre: roadbed, sidewalks, medians (scripts/realmap/street_space.py:
 // NYC planimetrics)
 import streetSpace from './street-space.json';
+// ... and round the Cypress Hills St bridge (~1 990 m)
+import streetSpaceCypress from './street-space-cypress.json';
 // Protected bike lanes and painted medians (scripts/realmap/nyc_lanes.py: NYC DOT Bike Routes, NYC planimetrics)
 import markings from './markings.json';
 import patches from './network-patches.json';
@@ -301,7 +303,12 @@ export const jackie2Map: MapDef = {
       },
     ],
     // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
-    streetSpace: { ...streetSpace, walk: [...streetSpace.walk, ...forecourts] },
+    streetSpace: {
+      ...streetSpace,
+      road: [...streetSpace.road, ...streetSpaceCypress.road],
+      walk: [...streetSpace.walk, ...streetSpaceCypress.walk, ...forecourts],
+      medians: [...streetSpace.medians, ...streetSpaceCypress.medians],
+    },
     // its heights, baked (tests/rally/jackie2-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
     streetSpaceBake: () =>
       readBin(new URL('./street-space-heights.bin', import.meta.url)),

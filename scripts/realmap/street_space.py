@@ -10,6 +10,11 @@ Output (world frame of `bake.py` Proj: +X east, +Z south), cut into TILE m squar
 
     python scripts/realmap/street_space.py scripts/realmap/jackie-2.json sources/maps/jackie-2/nyc/kew/kew \\
         src/games/rally/maps/jackie-2/street-space.json 150 6800
+    python scripts/realmap/street_space.py scripts/realmap/jackie-2.json sources/maps/jackie-2/nyc/cypress/cy \\
+        src/games/rally/maps/jackie-2/street-space-cypress.json 60 1850 2150
+
+An end (viewer metres) bounds a piece of the route; the config's `streetSpaceKeepOut` outlines (x, z flat lists: the
+surveyed bridges' decks, paved by the bridge itself) are left out like the plazas.
 """
 
 import json
@@ -41,13 +46,14 @@ def parts(g):
     return [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon' and p.area >= MIN_AREA]
 
 
-def main(config, prefix, out, reach='150', start='0'):
+def main(config, prefix, out, reach='150', start='0', end=''):
     cfg = json.load(open(config))
     proj = Proj(*cfg['origin'])
     folder = os.path.join(ROOT, cfg['folder'])
     route = LineString(json.load(open(os.path.join(folder, 'route.json')))['route'])
     s0 = max(0.0, float(start) - VIEWER_OFFSET)
-    near = substring(route, s0, route.length).buffer(float(reach))
+    s1 = float(end) - VIEWER_OFFSET if end else route.length
+    near = substring(route, s0, s1).buffer(float(reach))
     tr = lambda g: transform(lambda lon, lat, z=None: proj.fwd(lat, lon), g)  # noqa: E731
     layers = {}
     for layer in ('roadbed', 'sidewalk', 'median'):
@@ -61,6 +67,8 @@ def main(config, prefix, out, reach='150', start='0'):
         a = json.load(open(os.path.join(folder, name)))['area']
         plazas.append(Polygon(list(zip(a[0::2], a[1::2]))).buffer(0))
     keep_out = unary_union(plazas).buffer(-PLAZA_OVERLAP)
+    for o in cfg.get('streetSpaceKeepOut', []):
+        keep_out = keep_out.union(Polygon(list(zip(o[0::2], o[1::2]))).buffer(0))
 
     def union(gs):
         return unary_union(gs).buffer(0.05).buffer(-0.05).intersection(near).difference(keep_out)
@@ -109,4 +117,4 @@ def main(config, prefix, out, reach='150', start='0'):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:6])
+    main(*sys.argv[1:7])
