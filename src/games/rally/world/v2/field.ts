@@ -1689,7 +1689,10 @@ export class NetField {
       }
       if (wt === WALL_CUT) {
         held = true;
-        if (d < wo + WALL_SETBACK) {
+        // (a bore's wall: its roof slab rests on it out to SLAB_REACH, the earth over it from there - no slot down to
+        // the floor between the slab's edge and the land; Wesley Way under the median, 2 572-2 590 m)
+        const setback = st === ST_TUNNEL ? SLAB_REACH : WALL_SETBACK;
+        if (d < wo + setback) {
           cap = Math.min(cap, E);
           // up to the setback the land is this road's, whatever runs above (a street whose footprint reaches over the
           // wall line would pull terrain vertices up in front of the face: spikes at the wall foot)
@@ -1698,7 +1701,7 @@ export class NetField {
           // retained earth: level with the wall's top right behind it, eased to the land further back; above it the
           // land is a bank rising from the coping (a lowered wall, `wallStyles` maxHeight: no terrain cliff over it)
           const top = retainedTop(w, left ? 0 : 1, p) - 0.15;
-          const back = d - wo - WALL_SETBACK;
+          const back = Math.max(0, d - wo - WALL_SETBACK);
           if (w.wallCarried[left ? 0 : 1][k]) behindCarried = true;
           if (d < wo + WALL_HOLD)
             floor = Math.max(
