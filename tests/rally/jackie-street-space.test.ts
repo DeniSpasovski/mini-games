@@ -250,7 +250,10 @@ const topPlaza = (c: Cell) =>
 log('cells');
 describe('jackie 2: street space self-checks', () => {
   test('a. every street space cell is paved (bare m2 per 100 m of stage)', () => {
-    const cells = [...space.entries()].filter(([, c]) => !overCut(c));
+    // (nor a gore island between a ramp and its road: grass, `goreIsland`, v2/mesh.ts `streetSpacePoints`)
+    const cells = [...space.entries()].filter(
+      ([, c]) => !overCut(c) && field.goreIsland(c.x, c.z) < 0,
+    );
     // (the parkway's own corridor, its verges and a narrow median, is never street space, nor is street space rising
     // over its foot within 3 m of it: `parkwayCorridor`, v2/mesh.ts `streetSpacePoints`)
     const bare = cells.filter(
