@@ -198,6 +198,11 @@ const CROSS_HOLD = 40;
 const FOOTPRINT_BACK = 2.4;
 const DECK_SEAT = 2;
 const NODE_EASE = 30;
+/** A split (`splitDecks`): how far along the two branches are kept side by side (m), the parent's widening ease (m). */
+const SPLIT_REACH = 160;
+const SPLIT_WIDEN = 40;
+/** ... and the most a shared surveyed roadbed widens the branches (`splitDecks`). */
+const SPLIT_SHARE_MAX = 1.4;
 /** OSM ramps (`*_link`): the only ways that merge into another road. */
 const isRamp = (w: Way) => /_link$/.test(w.kind);
 /** Right of way: template rank, kerbless roadways above kerbed streets of the same rank, the stage road above all. */
@@ -484,6 +489,8 @@ export interface Way {
   merge1: boolean;
   /** The way each merge end runs into [start, end]. */
   into: [Way | null, Way | null];
+  /** [start, end] is a branch of a split laid beside its sibling (`splitDecks`): it runs on beside it, not onto it. */
+  split?: [boolean, boolean];
   /** Divided road: the stage road's station beside each sample (NaN where this way is no carriageway of it). */
   corr?: Float64Array;
   /** Both ends inside one junction cluster: no surface of its own. */
@@ -819,7 +826,11 @@ export class Network {
   private deckSpots?: { pts: Float64Array; grid: Grid<number> };
   /** `NetworkDef.spotTops`: the boxes, and per spot in one the roads it counts for (`spotOwners`). */
   private spotTops: [number, number, number, number][] = [];
+  /** `NetworkDef.splitDecks`: the boxes. */
+  private splitBoxes: [number, number, number, number][] = [];
   private spotOwner = new Map<number, Set<Way>>();
+  /** ... the spots on a split's deck by its node (each branch's, wherever it lies across the deck). */
+  private spotAtSplit = new Set<number>();
   /** Surveyed retaining wall segments [x0, z0, x1, z1] flat + grid, the stage metres the survey covers. */
   private surveyWalls?: { segs: number[]; grid: Grid<number>; until: number };
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
@@ -929,6 +940,7 @@ export class Network {
     this.spots = spotsOf(def.data.survey?.heights);
     this.deckSpots = spotsOf(def.data.survey?.decks);
     this.spotTops = def.spotTops ?? [];
+    this.splitBoxes = def.splitDecks ?? [];
     // --- 1. ways ---------------------------------------------------------------------------------------------
     this.stage = this.addStage(def, road);
     // the OSM layers before any structure is solved (right of way needs them: a road crossing under a bridge is no neighbour)
@@ -1008,10 +1020,16 @@ export class Network {
       this.lines = new Grid<number>(24);
       this.indexLines();
     }
+    // (after it: a branch beside its sibling on their deck is no neighbour to push off)
+    if (this.splitDecks()) {
+      this.lines = new Grid<number>(24);
+      this.indexLines();
+    }
     this.buildSections();
     // the stage pavement and the parkway mainlines at their surveyed widths (after the layout passes: every alignment
     // stays where it was)
     this.mainlineScale();
+    this.widenSplits();
     this.stageScale(data, road);
     // --- 2. junctions ---------------------------------------------------------------------------------------------
     this.buildJunctions();
@@ -2190,6 +2208,11 @@ export class Network {
       const f = 1 - smoothstep(0, reach, from);
       pts.push(x[i] + dx * f, z[i] + dz * f);
     }
+    this.realign(w, pts);
+  }
+
+  /** Way `w` on a new line (x, z pairs): its per-sample arrays start over. */
+  private realign(w: Way, pts: number[]): void {
     w.al = alignPolyline(pts);
     this.linesStale = true;
     const nn = w.al.n;
@@ -2202,6 +2225,201 @@ export class Network {
     w.wallCarried = [new Uint8Array(nn), new Uint8Array(nn)];
     w.wallLane = [new Uint8Array(nn), new Uint8Array(nn)];
     w.wallFaced = [new Float32Array(nn), new Float32Array(nn)];
+  }
+
+  /** Splits whose parent end is narrower than its two branches side by side: [way, at end, half width L, R] (m). */
+  private splitWiden: [Way, boolean, number, number][] = [];
+
+  /**
+   * One-way splits in the `NetworkDef.splitDecks` boxes (a merge joint where a one-way road parts into two one-way branches, or two join into one): OSM
+   * draws both branches from the one node, so they would overlap for tens of metres on what is one deck. Each branch
+   * moves out to lie beside the other (touching, inner edge to inner edge) until their own lines part, and at the node
+   * out to the parent's edge on its side (the parent wider: the gore between them is paved). A parent narrower than the
+   * two side by side widens into the node (`widenSplits`).
+   */
+  private splitDecks(): boolean {
+    let moved = false;
+    for (const node of this.nodes.values()) {
+      if (!node.merge || node.stage >= 0 || node.ends.length !== 3) continue;
+      if (
+        !this.splitBoxes.some(
+          (b) =>
+            node.x >= b[0] &&
+            node.x <= b[1] &&
+            node.z >= b[2] &&
+            node.z <= b[3],
+        )
+      )
+        continue;
+      if (!node.ends.every((e) => e.way.oneway && !e.way.stage)) continue;
+      const arms = node.ends.map((e) => this.armOf(node, e.way, e.atEnd));
+      const dot = (p: number, q: number) =>
+        arms[p].dx * arms[q].dx + arms[p].dz * arms[q].dz;
+      const pi = [0, 1, 2].find((p) => {
+        const [q, r] = [0, 1, 2].filter((k) => k !== p);
+        return dot(p, q) < -0.9 && dot(p, r) < -0.9 && dot(q, r) > 0.9;
+      });
+      if (pi === undefined) continue;
+      const par = arms[pi];
+      const kids = arms.filter((_, k) => k !== pi);
+      // (two ramps, or two roads: a ramp beside its road is a merge, tapering in under the road's edge)
+      if (isRamp(kids[0].way) !== isRamp(kids[1].way)) continue;
+      // arm frame: u away from the node along the branches, n its left
+      let ux = kids[0].dx + kids[1].dx;
+      let uz = kids[0].dz + kids[1].dz;
+      const ul = Math.hypot(ux, uz) || 1;
+      ux /= ul;
+      uz /= ul;
+      const nx = uz;
+      const nz = -ux;
+      // the branches' points by distance from the node
+      const along = (a: JunctionArm) => {
+        const al = a.way.al;
+        const d = new Float64Array(al.n);
+        for (let i = 0; i < al.n; i++)
+          d[i] = a.atEnd ? al.length - al.s[i] : al.s[i];
+        return d;
+      };
+      const at = (a: JunctionArm, dist: number): [number, number] => {
+        const al = a.way.al;
+        const s = a.atEnd ? al.length - dist : dist;
+        const i = Math.max(0, Math.min(al.n - 2, sampleAt(al, s)));
+        const f = Math.max(
+          0,
+          Math.min(1, (s - al.s[i]) / (al.s[i + 1] - al.s[i] || 1)),
+        );
+        return [
+          al.x[i] + (al.x[i + 1] - al.x[i]) * f,
+          al.z[i] + (al.z[i + 1] - al.z[i]) * f,
+        ];
+      };
+      const reach = Math.min(
+        SPLIT_REACH,
+        kids[0].way.al.length - 10,
+        kids[1].way.al.length - 10,
+      );
+      if (reach < 20) continue;
+      // which branch lies left: the side the second lies on where they have parted most within reach
+      const [ax, az] = at(kids[0], reach);
+      const [bx, bz] = at(kids[1], reach);
+      const side1 = Math.sign((bx - ax) * nx + (bz - az) * nz) || 1;
+      // a branch's half widths outward / inward (its own left is the arm frame's left when it starts at the node)
+      const halves = (a: JunctionArm, sg: number): [number, number] => {
+        const left = sg > 0 !== a.atEnd;
+        const s = a.way.sec;
+        return left ? [s.paveL, s.paveR] : [s.paveR, s.paveL];
+      };
+      const sg = [-side1, side1];
+      // branches on one surveyed roadbed (each edge's survey width spans both: within 15 % of each other and wider
+      // than the two side by side): each takes its share while they run side by side
+      const sw = kids.map(
+        (a) => (a.way as Way & { edge?: EdgeData }).edge?.surveyWidth ?? 0,
+      );
+      const both =
+        kids[0].way.sec.paveL +
+        kids[0].way.sec.paveR +
+        kids[1].way.sec.paveL +
+        kids[1].way.sec.paveR;
+      const shared =
+        sw[0] > 0 &&
+        sw[1] > 0 &&
+        Math.abs(sw[0] - sw[1]) <= 0.15 * Math.max(sw[0], sw[1])
+          ? (sw[0] + sw[1]) / 2
+          : 0;
+      const kc = Math.min(SPLIT_SHARE_MAX, Math.max(1, shared / both));
+      const [out0, in0] = halves(kids[0], sg[0]).map((v) => v * kc);
+      const [out1, in1] = halves(kids[1], sg[1]).map((v) => v * kc);
+      const sep = in0 + in1;
+      // the parent's half width on each side of the arm frame (its own left is the frame's left when it ends here)
+      const pHalf = (s: number) =>
+        s > 0 === par.atEnd ? par.way.sec.paveL : par.way.sec.paveR;
+      const target = [
+        Math.max(sep / 2, pHalf(sg[0]) - out0),
+        Math.max(sep / 2, pHalf(sg[1]) - out1),
+      ];
+      // per branch: its move out for the two side by side (never growing away from the node: the branches only part;
+      // eased out before the reach) and the whole move (at the node, out to the parent's edge)
+      const besides: Float64Array[] = [];
+      const offs = kids.map((a, k) => {
+        const other = kids[1 - k];
+        const d = along(a);
+        const side = new Float64Array(d.length);
+        for (let i = 0; i < d.length; i++) {
+          if (d[i] > reach) continue;
+          const [ox, oz] = at(other, d[i]);
+          const gap = Math.hypot(a.way.al.x[i] - ox, a.way.al.z[i] - oz);
+          side[i] = Math.max(0, (sep - gap) / 2);
+        }
+        const order = [...d.keys()].sort((p, q) => d[q] - d[p]);
+        let m = 0;
+        for (const i of order) {
+          m = Math.max(m, side[i]);
+          side[i] = m * (1 - smoothstep(reach - NODE_EASE, reach, d[i]));
+        }
+        besides.push(side);
+        return side.map((v, i) =>
+          Math.max(v, target[k] * (1 - smoothstep(0, NODE_EASE, d[i]))),
+        );
+      });
+      for (let k = 0; k < 2; k++) {
+        const w = kids[k].way;
+        const al = w.al;
+        const off = offs[k];
+        // (out along its own normal: the frame's left is the branch's left when it starts at the node)
+        const o = kids[k].atEnd ? -sg[k] : sg[k];
+        const pts: number[] = [];
+        for (let i = 0; i < al.n; i++)
+          pts.push(
+            al.x[i] + al.tz[i] * o * off[i],
+            al.z[i] - al.tx[i] * o * off[i],
+          );
+        const d0 = along(kids[k]);
+        this.realign(w, pts);
+        moved = true;
+        w.split ??= [false, false];
+        w.split[kids[k].atEnd ? 1 : 0] = true;
+        // (its share of the roadbed while beside the other, back to its own section as they part)
+        if (kc > 1) {
+          const d1 = along(kids[k]);
+          const share = new Float64Array(w.al.n);
+          for (let i = 0; i < w.al.n; i++) {
+            let j = 0;
+            let best = Infinity;
+            for (let q = 0; q < d0.length; q++)
+              if (Math.abs(d0[q] - d1[i]) < best) {
+                best = Math.abs(d0[q] - d1[i]);
+                j = q;
+              }
+            share[i] = 1 + (kc - 1) * Math.min(1, besides[k][j] / (sep / 2));
+          }
+          w.k = share;
+        }
+      }
+      // a parent narrower than the branches side by side: widened into the node
+      const need = [target[0] + out0, target[1] + out1];
+      // (the frame's left is the parent's left when it ends here; need[0] is on branch 0's side)
+      const [nL, nR] =
+        sg[0] > 0 === par.atEnd ? [need[0], need[1]] : [need[1], need[0]];
+      if (nL > par.way.sec.paveL + 0.05 || nR > par.way.sec.paveR + 0.05)
+        this.splitWiden.push([par.way, par.atEnd, nL, nR]);
+    }
+    return moved;
+  }
+
+  /** The parents of `splitDecks` widened into their node: pavement scale up to the branches' width over SPLIT_WIDEN m. */
+  private widenSplits(): void {
+    for (const [w, atEnd, nL, nR] of this.splitWiden) {
+      const { n, s } = w.al;
+      const L = w.al.length;
+      const kEnd = (nL + nR) / (w.sec.paveL + w.sec.paveR);
+      const k = w.k ?? new Float64Array(n).fill(1);
+      for (let i = 0; i < n; i++) {
+        const d = atEnd ? L - s[i] : s[i];
+        const e = 1 - smoothstep(0, SPLIT_WIDEN, d);
+        k[i] = Math.max(k[i], 1 + (kEnd - 1) * e);
+      }
+      w.k = k;
+    }
   }
 
   /** Way `w`'s end lies on an OSM bridge (its first / last segment's tags). */
@@ -4598,6 +4816,13 @@ export class Network {
     const spots = this.spots;
     if (!spots || !this.spotTops.length) return;
     const near = new Map<number, Projection>();
+    // (a spot on a split's deck by its node lies on every way there: the branches moved off the node, `splitDecks`)
+    this.spotAtSplit.clear();
+    const joints = [...this.nodes.values()].filter(
+      (nd) =>
+        nd.ends.some((e) => e.way.split?.[e.atEnd ? 1 : 0]) &&
+        this.inSpotTops(nd.x, nd.z),
+    );
     for (let k = 0; k < spots.pts.length / 3; k++) {
       const sx = spots.pts[k * 3];
       const sz = spots.pts[k * 3 + 2];
@@ -4607,6 +4832,14 @@ export class Network {
         const q = this.ways[qi];
         const half = Math.max(q.sec.paveL, q.sec.paveR) * scaleAt(q, p.i);
         if (Math.abs(p.t) <= half) on.push(q);
+      }
+      for (const nd of joints) {
+        const r = Math.max(
+          ...nd.ends.map((e) => Math.min(e.way.sec.paveL, e.way.sec.paveR)),
+        );
+        if (Math.hypot(sx - nd.x, sz - nd.z) > r) continue;
+        for (const e of nd.ends) if (!on.includes(e.way)) on.push(e.way);
+        this.spotAtSplit.add(k);
       }
       const owners = new Set<Way>();
       for (const q of on)
@@ -4677,7 +4910,11 @@ export class Network {
         const along = dx * tx[i] + dz * tz[i];
         const lat = dx * tz[i] - dz * tx[i];
         if (Math.abs(along) > SPOT_ALONG) continue;
-        if (lat > halfL * scaleAt(w, i) || -lat > halfR * scaleAt(w, i))
+        // (a split's node spot counts for each branch: `spotOwners`)
+        if (
+          !this.spotAtSplit.has(k) &&
+          (lat > halfL * scaleAt(w, i) || -lat > halfR * scaleAt(w, i))
+        )
           continue;
         const y = spots.pts[k * 3 + 1];
         if (top) {

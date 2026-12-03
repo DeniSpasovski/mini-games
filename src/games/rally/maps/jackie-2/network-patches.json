@@ -219,5 +219,46 @@
       "turnFwd": "right"
     },
     "note": "the Union Tpke service road east of the Van Wyck, onto Park Drive East"
+  },
+  {
+    "op": "moveNode",
+    "node": 42880141,
+    "to": [2996.46, -2059.65],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "25482310.0",
+    "at": [2998.82, -2068.94],
+    "to": [3001.5, -2065.98],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "25482310.0",
+    "at": [3006.17, -2076.22],
+    "to": [3007.85, -2074.37],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "25482310.0",
+    "at": [3012.39, -2081.68],
+    "to": [3013.06, -2080.94],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "608343128.0",
+    "at": [2969.32, -2028.06],
+    "to": [2971.32, -2026.56],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "683336723.0",
+    "at": [2963.56, -2032.91],
+    "to": [2965.56, -2031.41],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
   }
 ]

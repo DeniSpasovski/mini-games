@@ -321,6 +321,9 @@ export const jackie2Map: MapDef = {
       [2880, 3400, -2320, -2060],
       [3080, 3400, -2060, -1850],
     ],
+    // the Union Tpke fork and the Van Wyck ramp split south of it: each one deck, the branches side by side (the 2024
+    // NYS orthophoto)
+    splitDecks: [[2980, 3060, -2110, -2050]],
     streetSpace: {
       ...streetSpace,
       road: streetSpace.road.filter(

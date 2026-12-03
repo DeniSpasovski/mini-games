@@ -53,6 +53,25 @@ export function applyPatches(
         }
         break;
       }
+      case 'movePoint': {
+        // one vertex of an edge (not a node's: `moveNode`), traced on the aerial
+        const e = ids.get(p.edge);
+        const pts = e ? [...e.pts] : [];
+        let k = 0;
+        while (
+          k < pts.length &&
+          Math.hypot(pts[k] - p.at[0], pts[k + 1] - p.at[1]) > 0.1
+        )
+          k += 2;
+        if (!e || k >= pts.length) {
+          missing.push(p);
+          break;
+        }
+        pts[k] = p.to[0];
+        pts[k + 1] = p.to[1];
+        e.pts = pts;
+        break;
+      }
       case 'dropEdge':
         if (!ids.has(p.edge)) missing.push(p);
         edges = edges.filter((e) => e.id !== p.edge);

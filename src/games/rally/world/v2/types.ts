@@ -102,6 +102,14 @@ export interface NetPark {
 /** Hand edits of the imported graph, by stable id (network-patches.json). */
 export type NetworkPatch =
   | { op: 'moveNode'; node: number; to: [number, number]; note?: string }
+  /** One vertex of an edge, at `at` (within 0.1 m), moved to `to` (the road's line traced on the aerial). */
+  | {
+      op: 'movePoint';
+      edge: string;
+      at: [number, number];
+      to: [number, number];
+      note?: string;
+    }
   | { op: 'dropEdge'; edge: string; note?: string }
   | {
       op: 'addEdge';
@@ -266,6 +274,11 @@ export interface NetworkDef {
    * land - its deck's top or its fill - and for no road under it. For an interchange the lidar spots do not cover.
    */
   spotTops?: [number, number, number, number][];
+  /**
+   * Boxes [x0, x1, z0, z1] where a one-way road parting into two (or two joining into one) is one deck: the branches lie
+   * side by side from the node (`Network.splitDecks`), not overlapping along OSM's lines drawn from the one point.
+   */
+  splitDecks?: [number, number, number, number][];
   /**
    * City street space beside the stage road (scripts/realmap/street_space.py, NYC planimetric roadbed / sidewalk /
    * median): paved under every road, sidewalk and junction (NetField `underDrawn`), so no land shows between the street
