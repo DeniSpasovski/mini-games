@@ -316,8 +316,8 @@ const CONC: RGB = [0.8, 0.78, 0.75];
 const RETAIN: RGB = [0.4, 0.39, 0.37];
 /** A wall's concrete apron at road level (dirty, darker than the wall above it: drive video 1:42). */
 const APRON: RGB = [0.52, 0.51, 0.48];
-/** ... at a `wallStyles` low wall: the road's asphalt shoulder runs up to its foot (drive video 1:39). */
-const APRON_LOW: RGB = [0.13, 0.13, 0.13];
+/** A `wallStyles` low wall's top (its face colour in the sun read as a white line: drive video 1:39). */
+const LOW_CAP: RGB = [0.26, 0.25, 0.24];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
 const WALK: RGB = [0.74, 0.73, 0.7];
 /** ... found by a road surface this far behind the cap's back edge (m). */
@@ -1082,7 +1082,7 @@ export function* netMeshJob(
     pairSlabs(net, w, parts);
     tunnel(net, field, w, parts, tiles);
     barriers(net, field, w, parts);
-    wallAprons(net, field, w, parts);
+    wallAprons(net, field, w, parts, tiles);
     if (w.stage) {
       roadFences(net, field, w, parts);
       laneBars(net, w, tiles);
@@ -4365,6 +4365,13 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         const p = parts.at(face[0].x, face[0].z);
         const b = style.wall === 'stone' ? p.stone : p.conc;
         const color = style.wall === 'stone' ? STONE : RETAIN;
+        // (a `wallStyles` low wall's flat top: weathered like its face, no bright coping line - drive video 1:39)
+        const capColor: RGB =
+          kind === WALL_CUT &&
+          side === 1 &&
+          net.lowWallAt(w, (i0 + i1) >> 1) !== undefined
+            ? LOW_CAP
+            : color;
         // on top of a cut wall holding open land: the railing / chain-link of that stretch (not on a lane wall, a
         // tunnel wall or a wall carrying another road's edge - but the stage road's chain-link runs on along the rim
         // over that, as on the tall wall past the Cypress Hills St arch, video 1:42, unless the map's road fence
@@ -4500,7 +4507,8 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                   WALK,
                   false,
                 );
-              else b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], color, false);
+              else
+                b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], capColor, false);
             }
             a = k;
           }
@@ -4509,7 +4517,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             cap,
             [kind === WALL_FILL ? tWall : tWall - sg * 0.08, 0, 0],
             [tWall + back, 0, 0],
-            color,
+            capColor,
             false,
           );
         // end faces close the body (a wall is an object, not a skin)
@@ -6610,7 +6618,13 @@ function railModel(sg: number, u0: number): Builder {
  * Where the map makes a cut wall the road's edge (`wallStyles` cutBarrier 'none'): a concrete apron at the road edge's
  * level from the pavement to the wall's face, no earth between them (drive video 1:42).
  */
-function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
+function wallAprons(
+  net: Network,
+  field: NetField,
+  w: Way,
+  parts: Parts,
+  tiles: Tiles,
+): void {
   if (!w.tpl.cutBarrier) return;
   for (const side of [0, 1] as const) {
     const sg = side === 0 ? 1 : -1;
@@ -6619,9 +6633,23 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
     for (const [s0, s1] of barrierRuns(net, field, w, side, true, 0)) {
       let rows: Row[] = [];
       let face: number[] = [];
+      let frs: Frame[] = [];
       let low = false;
       const flush = () => {
-        if (rows.length >= 2) {
+        if (rows.length >= 2 && low) {
+          // (at a low wall the lane's own asphalt runs on as the shoulder up to its foot: drive video 1:39)
+          const acc = tiles.at(pavedMat(w), rows[0].x, rows[0].z);
+          const vs = rows.map((r, k) =>
+            [sg * pave, sg * face[k]].map((t) => {
+              const [x, z] = lat(frs[k], t);
+              return acc.v(x, r.y, z, t / TEX, frs[k].s / TEX);
+            }),
+          );
+          for (let k = 0; k + 1 < rows.length; k++)
+            if (side === 0)
+              acc.quad(vs[k][0], vs[k][1], vs[k + 1][0], vs[k + 1][1]);
+            else acc.quad(vs[k][1], vs[k][0], vs[k + 1][1], vs[k + 1][0]);
+        } else if (rows.length >= 2) {
           // (the face's lateral varies along: one strip per row pair, from the pavement edge to the face)
           const p = parts.at(rows[0].x, rows[0].z);
           for (let k = 0; k + 1 < rows.length; k++) {
@@ -6631,13 +6659,14 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
               pr,
               side === 0 ? [sg * pave, 0, 0] : [sg * o, 0, 0],
               side === 0 ? [sg * o, 0, 0] : [sg * pave, 0, 0],
-              low ? APRON_LOW : APRON,
+              APRON,
               false,
             );
           }
         }
         rows = [];
         face = [];
+        frs = [];
       };
       for (const s of rowsBetween(w, s0, s1)) {
         const i = sampleAt(w.al, s);
@@ -6651,9 +6680,11 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
             // (the run goes on in the other colour from this row)
             const r = rows[rows.length - 1];
             const f = face[face.length - 1];
+            const q = frs[frs.length - 1];
             flush();
             rows.push(r);
             face.push(f);
+            frs.push(q);
           }
           low = lw;
         }
@@ -6666,6 +6697,7 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
           ),
         );
         face.push(foot + wallOff(w, i, side));
+        frs.push(fr);
       }
       flush();
     }
