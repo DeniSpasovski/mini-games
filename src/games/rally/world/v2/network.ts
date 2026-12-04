@@ -180,6 +180,14 @@ const MERGE_TAPER = 55;
 const MERGE_OVERLAP = 0.3;
 /** A merging way's gore is paved while its host's edge is this close to its own (m); past it the roads part (verge). */
 const GORE_MAX = 9;
+/**
+ * A carriageway beside the stage road's median Jersey (`sharedMedian`, no barrier of its own): the strip up to this
+ * wide (m, its pavement edge to the stage road's) is paved - one hard median, the Jersey standing on asphalt with both
+ * carriageways' pavement to its foot (drive video; 82nd Rd, 5 000 m: a grass strip there read as a missing barrier).
+ * The heights of the two edges within MEDIAN_GORE_DH (m): a bank between them stays land.
+ */
+const MEDIAN_GORE_MAX = 4.25;
+const MEDIAN_GORE_DH = 0.6;
 /** Wedge width (m) past which a gore's paving falls back to the way's own edge: the island's nose (`goreAt`). */
 const GORE_NOSE = 3.5;
 /** A gore's paving runs on under a deck (`Way.gore` roofed) from this far before it (m along the way). */
@@ -385,6 +393,8 @@ const CROSS_ALONG = 0.86;
 const CROSS_RUN = 120;
 /** A decked median's widest reach between twin decks' edges (m, `medianDeckTop`). */
 const MEDIAN_DECK_REACH = 16;
+/** A wall's coping reaches this far behind its face (m, mesh.ts WALL_BACK). */
+const SEAT_BACK = 3.1;
 /** A `wallStyles` low wall stands where the land behind it rises at least this much over the road edge (m). */
 const LOW_WALL_MIN = 0.3;
 /** A median running up to a decked median: levelled edge to edge over this many m (along the stage road) off the slab's
@@ -551,6 +561,8 @@ export interface Way {
     side: Int8Array;
     /** 1 where the wedge lies under a deck (no light, no rain - nothing grows there): paved to the host's edge. */
     roofed?: Uint8Array;
+    /** 1 where the wedge is the median beside the stage road's Jersey (`medianGores`): paved to the host's edge. */
+    median?: Uint8Array;
   };
   /**
    * Surveyed width per station (the stage: `stage.widths`; a parkway mainline: its edge's `widths`), m along = s * scale
@@ -595,8 +607,9 @@ export function goreAt(
   // rest of the wedge (a pointed island, no square end across it where the wedge reaches GORE_MAX)
   const wedge = full - pave;
   // (under a deck: paved on to the host's edge, no island - concrete under the parkway's overpasses)
-  const roofed =
-    !!g.roofed && (a < 0 || g.roofed[a] === 1) && (b < 0 || g.roofed[b] === 1);
+  const allOn = (r?: Uint8Array) =>
+    !!r && (a < 0 || r[a] === 1) && (b < 0 || r[b] === 1);
+  const roofed = allOn(g.roofed) || allOn(g.median);
   // (no wider than GORE_NOSE past the edge: the apron tapers back from the island's tip, never bulges out first)
   let u = roofed
     ? full
@@ -1078,6 +1091,7 @@ export class Network {
     this.crossSlopes();
     this.coupleMerges();
     this.gores();
+    this.medianGores();
     this.surveyVerges();
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
@@ -2803,6 +2817,58 @@ export class Network {
             j--
           )
             r[j] = 1;
+      }
+      if (g) w.gore = g;
+    }
+  }
+
+  /** The strip between a `sharedMedian` carriageway and the stage road's median Jersey, paved (MEDIAN_GORE_MAX). */
+  private medianGores(): void {
+    const near = new Map<number, Projection>();
+    for (const w of this.ways) {
+      if (w.stage || w.internal || w.gore || !w.tpl.sharedMedian) continue;
+      const n = w.al.n;
+      let g: Way['gore'];
+      for (let i = 0; i < n; i++) {
+        // (on twin decks too: the median slab's top is this paving there, `medianDecks`)
+        if (w.st[i] === ST_TUNNEL) continue;
+        this.nearLines(
+          w.al.x[i],
+          w.al.z[i],
+          w.sec.paveL + MEDIAN_GORE_MAX + 12,
+          near,
+          (q) => !q.stage,
+        );
+        for (const [hi, p] of near) {
+          const host = this.ways[hi];
+          if (host.st[p.i] === ST_TUNNEL) continue;
+          if (p.s < host.cut0 || p.s > host.al.length - host.cut1) continue;
+          if (
+            Math.abs(
+              w.al.tx[i] * host.al.tx[p.i] + w.al.tz[i] * host.al.tz[p.i],
+            ) < 0.9
+          )
+            continue;
+          const e = hostEdgeAcross(this, host, p, w.al.tx[i], w.al.tz[i]);
+          if (!e || e.sg < 0) continue;
+          const gap = e.u - w.sec.paveL;
+          if (gap < 0.05 || gap > MEDIAN_GORE_MAX) continue;
+          const he = this.surfaceAt(w, i, 0, w.sec.paveL);
+          if (Math.abs(e.h - he) > MEDIAN_GORE_DH) continue;
+          g ??= {
+            t: new Float64Array(n).fill(NaN),
+            h: new Float64Array(n),
+            he: new Float64Array(n),
+            side: new Int8Array(n),
+            median: new Uint8Array(n),
+          };
+          g.t[i] = e.u;
+          g.h[i] = e.h;
+          g.he[i] = he;
+          g.side[i] = 1;
+          g.median![i] = 1;
+          break;
+        }
       }
       if (g) w.gore = g;
     }
@@ -6378,6 +6444,42 @@ export class Network {
           }
         }
       }
+      // (a side road's wall under the parkway's edge - a skew deck or its fill crossing over the coping - stays under
+      // that road's surface: its coping rose out through the parkway's parapet otherwise, Highland Way 2 748 m)
+      if (!w.stage && !w.corr)
+        for (let i = 0; i < n; i++) {
+          if (type[i] !== WALL_CUT || w.st[i] === ST_TUNNEL) continue;
+          for (const back of [0, SEAT_BACK]) {
+            const lw = worldT(
+              w,
+              i,
+              0,
+              (foot + wallOff(w, i, side) + back) * sg,
+            );
+            for (const [qi, p] of this.nearLines(
+              x[i] + tz[i] * lw,
+              z[i] - tx[i] * lw,
+              20,
+              near,
+              (q) => q === w,
+            )) {
+              const q = this.ways[qi];
+              if (!q.stage && !q.corr) continue;
+              const qFoot = p.t >= 0 ? q.sec.footL : q.sec.footR;
+              if (Math.abs(p.t) > qFoot + 0.5) continue;
+              const k = Math.min(q.al.n - 1, p.f < 0.5 ? p.i : p.i + 1);
+              const h =
+                this.surfaceAt(
+                  q,
+                  p.i,
+                  p.f,
+                  Math.sign(p.t) * Math.min(Math.abs(p.t), qFoot),
+                ) - (q.st[k] === ST_DECK ? DECK_DEPTH : 0.15);
+              if (h > this.surfaceAt(w, i, 0, 0) + 1)
+                top[i] = Math.min(top[i], h);
+            }
+          }
+        }
       // (a wing running into another cut wall comes down to that wall's top and runs on level with it - no notch where
       // the two meet, Union Tpke 6 678 m)
       for (const [a, b] of runsOf(wing, 1))

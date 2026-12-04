@@ -5168,27 +5168,42 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
   // (top from each deck's foot - no parapet on the median side, `parapetRuns` - the soffit from its fascia line)
   type Edge = { x: number; z: number; y: number; tx: number; tz: number };
   let run: [Edge, Edge][] = [];
+  // (where the corridor way's median paving covers the slab, `Network.medianGores`: no concrete top there)
+  let paved: boolean[] = [];
   const flush = () => {
     if (run.length >= 2) {
       const p = parts.at(run[0][0].x, run[0][0].z);
       // (top and soffit, each wound both ways: the run's direction along the corridor decides which one faces out)
       for (const dy of [0, -DECK_DEPTH]) {
-        const rows = run.map(([a, b]) =>
-          dy === 0
-            ? [
-                [a.tx, a.y, a.tz],
-                [b.tx, b.y, b.tz],
-              ]
-            : [
-                [a.x, a.y + dy, a.z],
-                [b.x, b.y + dy, b.z],
-              ],
-        ) as [number, number, number][][];
-        p.conc.grid(rows, CONC);
-        p.conc.grid(
-          rows.map((r) => [r[1], r[0]]),
-          CONC,
-        );
+        const pieces: [Edge, Edge][][] = [];
+        if (dy === 0) {
+          let cur: [Edge, Edge][] = [];
+          run.forEach((r, k) => {
+            if (paved[k]) {
+              if (cur.length >= 2) pieces.push(cur);
+              cur = [];
+            } else cur.push(r);
+          });
+          if (cur.length >= 2) pieces.push(cur);
+        } else pieces.push(run);
+        for (const piece of pieces) {
+          const rows = piece.map(([a, b]) =>
+            dy === 0
+              ? [
+                  [a.tx, a.y, a.tz],
+                  [b.tx, b.y, b.tz],
+                ]
+              : [
+                  [a.x, a.y + dy, a.z],
+                  [b.x, b.y + dy, b.z],
+                ],
+          ) as [number, number, number][][];
+          p.conc.grid(rows, CONC);
+          p.conc.grid(
+            rows.map((r) => [r[1], r[0]]),
+            CONC,
+          );
+        }
       }
       for (const [a, b] of [run[0], run[run.length - 1]])
         p.conc.wall(
@@ -5200,6 +5215,7 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
         );
     }
     run = [];
+    paved = [];
   };
   for (let i = 0; i < w.al.n; i++) {
     const st = w.corr[i];
@@ -5233,6 +5249,7 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
       continue;
     }
     run.push([a, b]);
+    paved.push(w.gore?.median?.[i] === 1);
   }
   flush();
 }
