@@ -455,8 +455,12 @@ export function setupGravelRibbon(
         }
       : {}),
   };
-  m.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) =>
-    gravelShader(shader, true, holes);
+  // (no holes: the very same patch as before, so the released maps' road materials stay as they were)
+  m.onBeforeCompile = holes
+    ? (shader: WebGLProgramParametersWithUniforms) =>
+        gravelShader(shader, true, holes)
+    : (shader: WebGLProgramParametersWithUniforms) =>
+        gravelShader(shader, true);
   m.customProgramCacheKey = () =>
     relief ? 'gravel-road-ribbon-holes' : 'gravel-road-ribbon';
   m.needsUpdate = true;
