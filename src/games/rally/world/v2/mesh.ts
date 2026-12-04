@@ -65,6 +65,8 @@ import {
 import {
   DECK_DEPTH,
   goreAt,
+  BARRIER_OFF,
+  barrierOff,
   hostEdgeAcross,
   type Junction,
   type Network,
@@ -247,8 +249,7 @@ function jerseyLook(
 }
 /** Length of the turned-down end of a free Jersey run (m). */
 export const JERSEY_END = 4;
-/** Barrier centre beyond the pavement edge (m). */
-export const BARRIER_OFF = 0.45;
+export { BARRIER_OFF };
 /**
  * `sharedMedian`: the road beside this close (m, from the barrier line to its pavement) shares its barrier - the usual
  * 1.5-3 m median of the stage road with one Jersey; a wider one (a grass median, a median slab) has one on each side.
@@ -6543,7 +6544,10 @@ export function barrierLateral(
       if (s < a || s > b) continue;
       const fr = frameAt(w, s);
       const sg = side === 0 ? 1 : -1;
-      const t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + BARRIER_OFF);
+      const t =
+        sg *
+        ((side === 0 ? w.sec.paveL : w.sec.paveR) +
+          barrierOff(w, side, fr.i, fr.f));
       return sideShift(fr, side) + t;
     }
   return undefined;
@@ -6728,24 +6732,21 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
     for (const { kind, runs } of barrierPlan(net, field, w, side))
       for (const [s0, s1] of runs) {
         const rows: Row[] = [];
-        for (const s of rowsBetween(w, s0, s1)) {
-          const fr = frameAt(w, s);
-          rows.push(
-            rowOf(fr, net.surfaceAt(w, fr.i, fr.f, t), sideShift(fr, side)),
+        // (the stage road's median Jersey centred in a shared median: each row moved out by its own offset, `barrierOff`)
+        const rowAt = (fr: Frame): Row => {
+          const off = barrierOff(w, side, fr.i, fr.f) - BARRIER_OFF;
+          return rowOf(
+            fr,
+            net.surfaceAt(w, fr.i, fr.f, t + sg * off),
+            sideShift(fr, side) + sg * off,
           );
-        }
+        };
+        for (const s of rowsBetween(w, s0, s1)) rows.push(rowAt(frameAt(w, s)));
         if (rows.length < 2) continue;
         const p = parts.at(rows[0].x, rows[0].z);
         if (kind === 'jersey') {
           // one strip per precast section: a dark joint between them, each a little lighter / darker (weathering)
-          const row = (d: number) => {
-            const fr = frameAt(w, d);
-            return rowOf(
-              fr,
-              net.surfaceAt(w, fr.i, fr.f, t),
-              sideShift(fr, side),
-            );
-          };
+          const row = (d: number) => rowAt(frameAt(w, d));
           let j = 0;
           // (the sections start at the run's start: where it carries on from the previous way piece, a joint there -
           // a colour changes only at a section's joint, never part way along one)
