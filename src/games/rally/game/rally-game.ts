@@ -898,6 +898,9 @@ export class RallyGame {
     this.farForest.fillNow(this.camera.position);
     this.canopy.update(performance.now(), undefined, Infinity);
     progress(0.96, 'Compiling shaders');
+    // For the target the frames draw into (High: the post effects' scene target, see `PostFx.sceneTarget`).
+    const warmTarget = this.post?.sceneTarget ?? null;
+    this.renderer.setRenderTarget(warmTarget);
     await this.renderer.compileAsync(this.scene, this.camera);
     progress(0.98, 'First frame');
     const culled: Object3D[] = [];
@@ -905,7 +908,9 @@ export class RallyGame {
       if (o.frustumCulled) culled.push(o);
       o.frustumCulled = false;
     });
+    this.renderer.setRenderTarget(warmTarget);
     this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
     this.trees.checkPrepass(this.renderer, this.scene, this.camera);
     // The wheat's depth prepass trusts the trees' check (same approach: one program, LESS-OR-EQUAL lit pass).
     setCropPrepass(this.trees.prepassOn);
@@ -2320,6 +2325,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       !replay &&
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
     this.crew?.update(ahead ? Infinity : camDistance);
+    this.crew?.steer(this.model.steeringAngle);
     if (this.crew) this.crew.group.visible = !ahead;
 
     // --- streaming ----------------------------------------------------------------------------

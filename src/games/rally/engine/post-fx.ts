@@ -27,8 +27,13 @@ import { worldUniforms } from './world-shading';
 
 /** Night glow strength at full darkness; scaled by the square of `Environment.lightNeed`. */
 const NIGHT_STRENGTH = 0.5;
-/** Linear scene brightness above which things glow at night. The beam lights the ground to tens, so lamp lenses and reflectors are emissive far above it (`night-glow.ts`). */
-const NIGHT_THRESHOLD = 20;
+/**
+ * Linear scene brightness from which things glow at night, fading in over NIGHT_KNEE above it. Lamp lenses (~45) and
+ * reflectors in the beam (`night-glow.ts`) sit above it; the beam lights the road just ahead of the car to 20-30, which
+ * with a hard cut at 20 glowed as a blob over the bonnet.
+ */
+const NIGHT_THRESHOLD = 25;
+const NIGHT_KNEE = 20;
 const NIGHT_RADIUS = 0.35;
 
 /**
@@ -576,6 +581,9 @@ export class PostFx {
       NIGHT_RADIUS,
       NIGHT_THRESHOLD,
     );
+    (
+      this.nightBloom.highPassUniforms as Record<string, { value: number }>
+    ).smoothWidth.value = NIGHT_KNEE;
     // Normals come from the depth (no second scene render). Passing the depth to the constructor trips over a missing
     // normal target (three r186), so it is set after.
     this.gtao = new GTAOPass(world, camera, 1, 1);
@@ -589,6 +597,14 @@ export class PostFx {
     this.set(this.opts);
     renderer.domElement.addEventListener('resized', this.onResize);
     this.resize();
+  }
+
+  /**
+   * Where the scene is drawn: shader programs depend on the target (at night it is not tone mapped or encoded, by day it
+   * is flagged as the canvas), so the load's warm-up compiles with this bound, or the night programs build mid-stage.
+   */
+  get sceneTarget(): WebGLRenderTarget | null {
+    return this.active ? this.scene : null;
   }
 
   /** True when any effect is on or the scene is drawn at a render scale (else the caller renders directly). */

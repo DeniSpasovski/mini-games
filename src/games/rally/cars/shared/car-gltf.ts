@@ -163,19 +163,18 @@ export function splitBy(
 }
 
 /**
- * The steering wheel of a cockpit model brought back to the driver (`wheel.pull`): its triangles (rim, spokes, hub) are
- * cut out of the model's parts and moved along the column. Returns the column to draw, from the wheel's hub to the dash
- * (the model's own column when the wheel was pulled off it; `wheel.column`: the model has none), or undefined.
+ * The steering wheel of a cockpit model cut out of the model's parts (rim, spokes, hub), so that it can turn with the
+ * steering, and brought back to the driver (`wheel.pull`): moved along the column. Returns the pieces of the wheel and
+ * the column to draw, from the wheel's hub to the dash (the model's own column when the wheel was pulled off it;
+ * `wheel.column`: the model has none), or no column.
  * `obj` is the loaded model before it is added to the car, so its world space is the cockpit's model space.
  */
 export function fitWheel(
   obj: Object3D,
   cp: Cockpit,
-): { from: Vector3; to: Vector3 } | undefined {
+): { wheel: Mesh[]; column?: { from: Vector3; to: Vector3 } } {
   const pull = cp.wheel.pull ?? 0;
-  if (!pull && !cp.wheel.column) return undefined;
   obj.updateMatrixWorld(true);
-  const at = new Vector3(...cp.wheel.at);
   const axis = wheelAxis(cp);
   const meshes: Mesh[] = [];
   obj.traverse((o) => {
@@ -183,28 +182,17 @@ export function fitWheel(
     if (m.isMesh && m.visible && m.userData.partName !== 'glass')
       meshes.push(m);
   });
-  const d = new Vector3();
-  const moved: Mesh[] = [];
-  if (pull)
-    for (const m of meshes) {
-      const piece = splitBy(m, m.matrixWorld, (c) => {
-        d.copy(c).sub(at);
-        const along = d.dot(axis);
-        return (
-          along > -WHEEL_DEPTH &&
-          along < WHEEL_DEPTH &&
-          d.addScaledVector(axis, -along).length() < cp.wheel.r + WHEEL_GRIP
-        );
-      });
-      if (!piece) continue;
-      piece.userData.partName = m.userData.partName;
-      const p = piece.parent ?? obj;
-      const a = p.worldToLocal(new Vector3());
-      const b = p.worldToLocal(axis.clone().multiplyScalar(-pull));
-      piece.position.add(b.sub(a));
-      moved.push(piece);
-    }
+  const moved = cutWheel(meshes, cp);
+  for (const piece of moved) {
+    if (!pull) continue;
+    const p = piece.parent ?? obj;
+    const a = p.worldToLocal(new Vector3());
+    const b = p.worldToLocal(axis.clone().multiplyScalar(-pull));
+    piece.position.add(b.sub(a));
+  }
+  if (!pull && !cp.wheel.column) return { wheel: moved };
   // The column: from the back of the (moved) hub forward to whatever the model has there (its column or the dash).
+  const at = new Vector3(...cp.wheel.at);
   const from = wheelAt(cp).addScaledVector(axis, 0.03);
   const start = at.clone().addScaledVector(axis, WHEEL_DEPTH);
   const ray = new Raycaster(start, axis, 0, 0.6);
@@ -213,7 +201,41 @@ export function fitWheel(
     false,
   )[0];
   const to = start.addScaledVector(axis, (hit?.distance ?? 0.2) + 0.01);
-  return { from, to };
+  return { wheel: moved, column: { from, to } };
+}
+
+/**
+ * The triangles of the steering wheel modelled at `cp.wheel.at` (rim, spokes, hub) cut out of `meshes` into pieces
+ * beside them: one per mesh that has any. `toModel` takes world space to the cockpit's model space (default: the same).
+ */
+export function cutWheel(
+  meshes: Mesh[],
+  cp: Cockpit,
+  toModel?: Matrix4,
+): Mesh[] {
+  const at = new Vector3(...cp.wheel.at);
+  const axis = wheelAxis(cp);
+  const d = new Vector3();
+  const out: Mesh[] = [];
+  for (const m of meshes) {
+    m.updateWorldMatrix(true, false);
+    const frame = toModel
+      ? toModel.clone().multiply(m.matrixWorld)
+      : m.matrixWorld;
+    const piece = splitBy(m, frame, (c) => {
+      d.copy(c).sub(at);
+      const along = d.dot(axis);
+      return (
+        along > -WHEEL_DEPTH &&
+        along < WHEEL_DEPTH &&
+        d.addScaledVector(axis, -along).length() < cp.wheel.r + WHEEL_GRIP
+      );
+    });
+    if (!piece) continue;
+    piece.userData.partName = m.userData.partName;
+    out.push(piece);
+  }
+  return out;
 }
 
 /** How far a steering wheel reaches either side of its rim's plane (hub, spokes, rim), and past the rim (m). */

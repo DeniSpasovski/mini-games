@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   CylinderGeometry,
   SphereGeometry,
   TorusGeometry,
@@ -589,7 +590,8 @@ export function buildZastavaBody(): {
     0.004,
   );
   face(cabin, ip, rrect(0, 0, 0.41, 0.12, 0.028), [], 0.004);
-  slab(cabin, ip, -0.23, 0.23, 0.06, 0.085, 0, 0.075);
+  // The visor stays clear of the steering wheel, which is cut out of these parts to turn.
+  slab(cabin, ip, -0.23, 0.23, 0.06, 0.085, 0, 0.05);
   for (const [a, r] of [
     [-0.15, 0.033],
     [-0.055, 0.045],
@@ -688,18 +690,40 @@ export function buildZastavaBody(): {
         box(0.11, 0.009, 0.009, sx * 0.075, -0.015, 0.075, 0, 0, sx * -0.12),
       ),
     );
-  const rim = new TorusGeometry(0.19, 0.011, 8, 32);
+  const rim = new TorusGeometry(0.19, 0.013, 10, 40);
   trimParts.push(wheelAt(rim).toNonIndexed());
   rim.dispose();
-  // Two spokes dipping slightly below the centre, chrome horn bar + boss.
-  for (const sx of [1, -1])
-    trimParts.push(
-      wheelAt(box(0.16, 0.016, 0.012, sx * 0.1, -0.02, 0.012, 0, 0, sx * 0.22)),
-    );
-  chromeParts.push(
-    wheelAt(rbox(0.17, 0.034, 0.02, 0.012, 0, -0.008, 0.024)),
-    wheelAt(cyl(0.028, 0.03, 14, 0, 0, 0.012, 'z')),
-  );
+  // Two wide flat spokes, out and a little down from the hub, wider at the rim and set back toward the hub.
+  for (const sx of [1, -1]) {
+    const plate = new BoxGeometry(0.15, 1, 0.012, 4, 1, 1);
+    const at = plate.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      const t = at.getX(i) / 0.15 + 0.5;
+      at.setXYZ(
+        i,
+        at.getX(i) + 0.113,
+        at.getY(i) * lerp(0.05, 0.078, t),
+        at.getZ(i) + lerp(0.022, 0, t),
+      );
+    }
+    plate.rotateZ(sx > 0 ? -0.33 : Math.PI + 0.33);
+    const spoke = plate.toNonIndexed();
+    plate.dispose();
+    spoke.computeVertexNormals();
+    trimParts.push(wheelAt(spoke));
+  }
+  // The round horn pad in the middle, all black like the rest of the wheel.
+  const pad = new CylinderGeometry(0.06, 0.052, 0.05, 28);
+  pad.rotateX(Math.PI / 2);
+  pad.translate(0, 0, 0.005);
+  trimParts.push(wheelAt(pad).toNonIndexed());
+  pad.dispose();
+  const cap = new SphereGeometry(0.046, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  cap.rotateX(-Math.PI / 2);
+  cap.scale(1, 1, 0.22);
+  cap.translate(0, 0, -0.02);
+  trimParts.push(wheelAt(cap).toNonIndexed());
+  cap.dispose();
   // Front seats: cushion, backrest, head rest, lowered as a whole (`SEAT_DROP`) into the floor.
   for (const x of [0.34, -0.34])
     cabinParts.push(

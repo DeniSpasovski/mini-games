@@ -455,9 +455,10 @@ export const petralicaMap: MapDef = {
       spread: 18,
     },
   ],
-  // Steel guard rails over the E-871 bridge (1097-1141 m), a few metres past each end over the embankments.
+  // Steel guard rails over the E-871 bridge (1097-1141 m), a few metres past each end over the embankments. The offset
+  // keeps the posts on the deck's 0.45 m edge strip (the rail's outer face is offset + 0.18 m).
   barriers: [
-    { kind: 'guardrail', side: 'both', offset: 0.9, from: 1085, to: 1147 },
+    { kind: 'guardrail', side: 'both', offset: 0.27, from: 1085, to: 1147 },
   ],
   // Benches, dustbins and utility cabinets along the street through Petralica.
   streetDressing: { village: [{ from: VILLAGE, to: CLIMB }] },
