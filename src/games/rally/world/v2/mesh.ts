@@ -1247,6 +1247,7 @@ export function* netMeshJob(
     tunnel(net, field, w, parts, tiles);
     barriers(net, field, w, parts);
     wallAprons(net, field, w, parts, tiles);
+    cutVerges(net, field, w, parts);
     if (w.stage) {
       roadFences(net, field, w, parts);
       laneBars(net, w, tiles);
@@ -7170,6 +7171,101 @@ function wallAprons(
       flush();
     }
   }
+}
+
+/**
+ * A street in an open cut (its approach to a short tunnel, Austin St at 7 140 m): the strip between its pavement edge and
+ * the cut wall's face is a concrete apron at the road's level (`wallAprons`' look), no earth on the trench floor.
+ */
+function cutVerges(net: Network, field: NetField, w: Way, parts: Parts): void {
+  if (w.stage || w.tpl.cutBarrier || w.internal) return;
+  const ports = streetPortals(net);
+  // (a trench: walls both sides, near a street tunnel's portal - not a street along a cut wall with a grass verge)
+  const trench = (i: number) =>
+    w.wall[0][i] === WALL_CUT &&
+    w.wall[1][i] === WALL_CUT &&
+    w.st[i] !== ST_TUNNEL &&
+    ports.some(
+      ([x, z]) => Math.hypot(w.al.x[i] - x, w.al.z[i] - z) < CUT_VERGE_PORTAL,
+    );
+  for (const side of [0, 1] as const) {
+    const sg = side === 0 ? 1 : -1;
+    const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+    const foot = side === 0 ? w.sec.footL : w.sec.footR;
+    const cut = (i: number) =>
+      trench(i) && foot + wallOff(w, i, side) - pave > CUT_VERGE_MIN;
+    let i0 = -1;
+    for (let i = 0; i <= w.al.n; i++) {
+      if (i < w.al.n && cut(i)) {
+        if (i0 < 0) i0 = i;
+        continue;
+      }
+      if (i0 >= 0 && i - 1 > i0) {
+        const rows: Row[] = [];
+        const face: number[] = [];
+        for (const s of rowsBetween(w, w.al.s[i0], w.al.s[i - 1])) {
+          const fr = frameAt(w, s);
+          rows.push(
+            rowOf(
+              fr,
+              net.surfaceAt(w, fr.i, fr.f, sg * pave) + 0.01,
+              sideShift(fr, side),
+            ),
+          );
+          face.push(foot + wallOff(w, sampleAt(w.al, s), side));
+        }
+        const p = parts.at(rows[0].x, rows[0].z);
+        // (over the land drawn at the wall's foot where it lies higher: the apron rises to it, no earth showing)
+        const rise = (r: Row, t: number) =>
+          Math.max(
+            0,
+            field.ground(r.x + r.tz * t, r.z - r.tx * t) -
+              field.meshSink(r.x + r.tz * t, r.z - r.tx * t) -
+              r.y +
+              0.03,
+          );
+        for (let k = 0; k + 1 < rows.length; k++) {
+          const pr = [rows[k], rows[k + 1]];
+          const o = Math.min(face[k], face[k + 1]);
+          const dIn = Math.max(...pr.map((r) => rise(r, sg * (pave + 0.2))));
+          const dOut = Math.max(...pr.map((r) => rise(r, sg * (o - 0.2))));
+          p.conc.strip(
+            pr,
+            side === 0 ? [sg * pave, dIn, 0] : [sg * o, dOut, 0],
+            side === 0 ? [sg * o, dOut, 0] : [sg * pave, dIn, 0],
+            APRON,
+            false,
+          );
+        }
+      }
+      i0 = -1;
+    }
+  }
+}
+/** A cut wall's face this far out past the pavement edge at least (m) has an apron in front of it (`cutVerges`), within
+ * this far of a street tunnel's portal (m). */
+const CUT_VERGE_MIN = 0.3;
+const CUT_VERGE_PORTAL = 60;
+/** The portals (x, z) of the streets' tunnels (not the stage road's), once per network. */
+const portalsOf = new WeakMap<Network, [number, number][]>();
+function streetPortals(net: Network): [number, number][] {
+  let ps = portalsOf.get(net);
+  if (ps) return ps;
+  ps = [];
+  for (const w of net.ways) {
+    if (w.stage || w.internal) continue;
+    for (let i = 0; i < w.al.n; i++)
+      if (
+        w.st[i] === ST_TUNNEL &&
+        (i === 0 ||
+          i === w.al.n - 1 ||
+          w.st[i - 1] !== ST_TUNNEL ||
+          w.st[i + 1] !== ST_TUNNEL)
+      )
+        ps.push([w.al.x[i], w.al.z[i]]);
+  }
+  portalsOf.set(net, ps);
+  return ps;
 }
 
 function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
