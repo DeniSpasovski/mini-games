@@ -19,6 +19,7 @@ import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
 import jerseyUrl from '../../engine/facades/jersey.webp';
 import jerseyNormalUrl from '../../engine/facades/jersey_n.webp';
 import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
+import type { SurfaceId } from '../../physics/surfaces';
 import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
 import type { DryZone } from '../../engine/world-shading';
@@ -322,6 +323,10 @@ const APRON: RGB = [0.52, 0.51, 0.48];
 const LOW_CAP: RGB = [0.26, 0.25, 0.24];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
 const WALK: RGB = [0.74, 0.73, 0.7];
+/** A street's roadway (lanes, their paint): the pavement behind a carrying wall's coping stops at it. */
+const ROADWAY = new Set<SurfaceId>(['asphalt_city', 'tarmac', 'paint']);
+/** ... and the wall's body beyond it lies this far under its cap (m), under that street. */
+const LEDGE_SINK = 0.3;
 /** ... found by a road surface this far behind the cap's back edge (m). */
 const WALK_PROBE = 1.5;
 const STONE: RGB = [0.95, 0.92, 0.86];
@@ -4550,6 +4555,43 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           weatheredFace(b, [...face].reverse(), RETAIN, WALL_RAIN);
         else b.wall(face, color);
         if (inner.length) b.wall(inner, color);
+        // (a cut wall's cap - not a wing's, nor a lane wall's - over a street or sidewalk behind it is that pavement)
+        const ledge = kind === WALL_CUT && !w.wallLane[side][i0] && !wingRun;
+        // (a street or its sidewalk just behind the cap, at the cap's level: the cap is that pavement)
+        const paved = cap.map((r, k) => {
+          if (!ledge) return false;
+          const kk = Math.min(
+            i1,
+            Math.max(
+              i0,
+              i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
+            ),
+          );
+          if (w.wallCarried[side][kk]) return true;
+          const off = tWall + sg * WALL_BACK + sg * WALK_PROBE;
+          const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
+          return !!hit && Math.abs(hit.h - r.y) < 1;
+        });
+        const carriedAt = (k: number) => paved[k];
+        // (a street's roadway right behind the coping: the pavement stops at it - a ledge as wide as the land between,
+        // never a slab over that street's lanes and edge line, Kew Gardens 6 950 m)
+        const capBack = cap.map((r, k) => {
+          if (!paved[k]) return tWall + sg * WALL_BACK;
+          for (let o = WALL_COPING + 0.1; o < WALL_BACK; o += 0.1) {
+            const off = tWall + sg * o;
+            const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
+            if (hit && ROADWAY.has(hit.surface) && Math.abs(hit.h - r.y) < 0.6)
+              return tWall + sg * Math.max(WALL_COPING + 0.2, o);
+          }
+          return tWall + sg * WALL_BACK;
+        });
+        // (beyond a short ledge the body's top lies under that street: no slab edge standing out of its lanes)
+        const short = capBack.map(
+          (t, k) => paved[k] && Math.abs(t - tWall) < WALL_BACK - 0.05,
+        );
+        rear.forEach((r, k) => {
+          if (short[k]) r.top -= LEDGE_SINK;
+        });
         if (rear.length) b.wall(rear, color);
         // coping / cap: a slab on top reaching back over the land behind
         const back =
@@ -4574,21 +4616,6 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           // (drive videos s06 0:55-0:59: a thin coping, the railing, then the pavement - no band of stone)
           const tc = tWall + sg * WALL_COPING;
           b.strip(cap, [tWall - sg * 0.08, 0, 0], [tc, 0, 0], color, false);
-          // (a street or its sidewalk just behind the cap, at the cap's level: the cap is that pavement)
-          const paved = cap.map((r, k) => {
-            const kk = Math.min(
-              i1,
-              Math.max(
-                i0,
-                i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
-              ),
-            );
-            if (w.wallCarried[side][kk]) return true;
-            const off = tWall + back + sg * WALK_PROBE;
-            const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
-            return !!hit && Math.abs(hit.h - r.y) < 1;
-          });
-          const carriedAt = (k: number) => paved[k];
           // (a wall carrying a street's edge a few metres back: the cap reaches on to that edge - no strip of land
           // dug down between the coping and the street, nor a mound standing in it)
           const reach = cap.map((r, k) => {
@@ -4631,15 +4658,25 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             if (k < cap.length && carriedAt(k) === carriedAt(a)) continue;
             const run = cap.slice(a, Math.min(cap.length, k + 1));
             if (run.length >= 2) {
-              if (carriedAt(a))
-                p.conc.strip(
-                  run,
-                  [tc, 0, 0],
+              if (carriedAt(a)) {
+                const hw = run.map((r, j) => ({
+                  ...r,
+                  hw: capBack[a + j] - tc,
+                }));
+                p.conc.strip(hw, [tc, 0, 0], [tc, 0, 1], WALK, false);
+                // (the body's top beyond a short ledge: sunk under the street, with a step down at the ledge's edge)
+                b.strip(
+                  hw.map((r, j) => ({
+                    ...r,
+                    y: r.y - (short[a + j] ? LEDGE_SINK : 0),
+                  })),
+                  [tc, 0, 1],
                   [tWall + back, 0, 0],
-                  WALK,
+                  capColor,
                   false,
                 );
-              else
+                b.strip(hw, [tc, 0, 1], [tc, -LEDGE_SINK, 1], capColor);
+              } else
                 b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], capColor, false);
             }
             a = k;
