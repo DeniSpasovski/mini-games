@@ -155,9 +155,9 @@
     "stage": "vodno",
     "car": "skoda_rally",
     "season": "summer",
-    "tod": 10,
+    "tod": 8.5,
     "spawn": 4400,
-    "note": "View up the north face from the finish end: antenna mast, cable car, Millennium Cross (free camera 100 m above the slope; the car waits behind it)",
+    "note": "View up the north face from the finish end: antenna mast, cable car, Millennium Cross (free camera 100 m above the slope; the car waits behind it). 08:30: the morning sun on the face of the cross toward the camera (at 10:00 that face is in its own shade and the lattice fades into the sky)",
     "cam": {
       "atWorld": [170, -31, 100],
       "lookWorld": [-600, 775],
