@@ -62,6 +62,8 @@ import type {
 export const ST_GROUND = 0;
 export const ST_DECK = 1;
 export const ST_TUNNEL = 2;
+/** A tunnel's bore may be this much wider a side than its approach and still run on from it at the portal (m). */
+const PORTAL_WIDEN = 1.2;
 /** Deck surface to soffit (m). */
 export const DECK_DEPTH = 1.3;
 /** `wallsOf`: an underpass wall under a deck only where its soffit stands this far above the road (m). */
@@ -3659,8 +3661,17 @@ export class Network {
         // the same street continues, or a ramp changes width / loses its sidewalk in a gentle bend: no polygon, the
         // wider surface simply runs on (a polygon there cut both arms back and left a gap)
         const gentle = a.dx * b.dx + a.dz * b.dz < -0.9;
+        // a street tunnel's portal: the road runs on into its bore (a little wider) - no junction patch at the portal
+        // line with a seam across the road and the walls of both stopping short of it, the bank showing between
+        // (Austin St 7 140 m)
+        const portal =
+          straight &&
+          !!a.way.tags.tunnel !== !!b.way.tags.tunnel &&
+          Math.abs(a.hwL - b.hwR) < PORTAL_WIDEN &&
+          Math.abs(a.hwR - b.hwL) < PORTAL_WIDEN;
         if (
           (straight && same) ||
+          portal ||
           (gentle && a.way.tpl.kerbH === 0 && b.way.tpl.kerbH === 0)
         ) {
           node.kind = 'joint';

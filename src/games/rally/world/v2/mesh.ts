@@ -32,6 +32,7 @@ import {
   railing,
   type RGB,
   type Row,
+  type SP,
 } from '../bridge-mesh';
 import {
   guardRailMaterial,
@@ -1312,7 +1313,7 @@ export function* netMeshJob(
     waySurface(net, field, w, tiles);
     wayPaint(net, field, w, tiles);
     turnArrows(net, field, w, tiles);
-    walls(net, field, w, parts);
+    walls(net, field, w, parts, tiles);
     hallColumns(net, w, parts);
     decks(net, field, w, parts);
     medianDecks(net, w, parts);
@@ -1759,6 +1760,24 @@ function meshHeight(field: NetField, x: number, z: number): number {
     (g(x0, z0) * (1 - fx) + g(x0 + 1, z0) * fx) * (1 - fz) +
     (g(x0, z0 + 1) * (1 - fx) + g(x0 + 1, z0 + 1) * fx) * fz
   );
+}
+
+/** A strip of street asphalt along rows (a -> b like `Builder.strip`), the street paving's own world-space texture. */
+function asphaltStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
+  if (rows.length < 2) return;
+  const mid = rows[rows.length >> 1];
+  const acc = tiles.at('junction', mid.x, mid.z);
+  let prev: [number, number] | undefined;
+  for (const r of rows) {
+    const [ia, ib] = [a, b].map(([off, dy, frac]) => {
+      const l = off + frac * r.hw;
+      const x = r.x + r.tz * l;
+      const z = r.z - r.tx * l;
+      return acc.v(x, r.y + dy, z, x / TEX, z / TEX);
+    });
+    if (prev) acc.quad(prev[1], prev[0], ib, ia);
+    prev = [ia, ib];
+  }
 }
 
 /** Shade of the slab's side (dark: the asphalt's cut edge, not lit like the top). */
@@ -2727,11 +2746,12 @@ function cutMargin(
   const lat = field.cutLateral(x, z);
   if (lat === -Infinity) return -CUT_FAR;
   const line = portalLine(net, x, z);
-  const along = line
-    ? -((x - line.x) * line.tx + (z - line.z) * line.tz) * line.inward
-    : field.openCut(x, z)
-      ? CUT_FAR
-      : -CUT_FAR;
+  // (away from a portal the wall lines alone: their true distance on the paving side too - a flat -CUT_FAR there put
+  // the clip on the inner vertex of every grid edge across the line, the paving's edge in 1 m teeth over the coping,
+  // Austin St 7 140 m)
+  if (!line) return lat;
+  const along =
+    -((x - line.x) * line.tx + (z - line.z) * line.tz) * line.inward;
   return Math.min(lat, along);
 }
 
@@ -4689,7 +4709,13 @@ function jointStep(
   };
 }
 
-function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
+function walls(
+  net: Network,
+  field: NetField,
+  w: Way,
+  parts: Parts,
+  tiles: Tiles,
+): void {
   const dl = w.tpl.daylight;
   for (const side of [0, 1] as const) {
     const sg = side === 0 ? 1 : -1;
@@ -4929,7 +4955,10 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         // (a cut wall's cap - not a wing's, nor a lane wall's - over a street or sidewalk behind it is that pavement)
         const ledge = kind === WALL_CUT && !w.wallLane[side][i0] && !wingRun;
         // (a street or its sidewalk just behind the cap, at the cap's level: the cap is that pavement)
+        // (a street's asphalt behind it, not a sidewalk: the cap is that street's paving out to the coping)
+        const street: boolean[] = [];
         const paved = cap.map((r, k) => {
+          street[k] = false;
           if (!ledge) return false;
           const kk = Math.min(
             i1,
@@ -4943,6 +4972,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
           // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
           const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
+          street[k] = !!hit && hit.surface.startsWith('asphalt');
           if (w.wallCarried[side][kk])
             return level || !hit || hit.h > r.y - WALL_STREET_KERB;
           return level;
@@ -5027,17 +5057,28 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             }
             return 0;
           });
-          if (reach.some((o) => o > 0))
-            p.conc.strip(
-              cap.map((r, k) => ({
-                ...r,
-                hw: reach[k] + (reach[k] ? 0.3 : 0),
-              })),
-              [tWall + back - sg * 0.05, 0, 0],
-              [tWall + back - sg * 0.05, 0, sg],
-              WALK,
-              false,
-            );
+          // (a street behind: its asphalt, Austin St 7 140 m - the concrete was a sidewalk standing where there is none)
+          const paving = (run: Row[], a: SP, b: SP, asphalt: boolean): void => {
+            if (asphalt) asphaltStrip(tiles, run, a, b);
+            else p.conc.strip(run, a, b, WALK, false);
+          };
+          if (reach.some((o) => o > 0)) {
+            const rows = cap.map((r, k) => ({
+              ...r,
+              hw: reach[k] + (reach[k] ? 0.3 : 0),
+            }));
+            let a = 0;
+            for (let k = 1; k <= rows.length; k++) {
+              if (k < rows.length && street[k] === street[a]) continue;
+              paving(
+                rows.slice(Math.max(0, a - 1), Math.min(rows.length, k + 1)),
+                [tWall + back - sg * 0.05, 0, 0],
+                [tWall + back - sg * 0.05, 0, sg],
+                street[a],
+              );
+              a = k;
+            }
+          }
           let a = 0;
           for (let k = 1; k <= cap.length; k++) {
             if (k < cap.length && carriedAt(k) === carriedAt(a)) continue;
@@ -5051,7 +5092,19 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                   ...r,
                   hw: capBack[a + j] - tc,
                 }));
-                p.conc.strip(hw, [tc, 0, 0], [tc, 0, 1], WALK, false);
+                // (a street's asphalt out to the coping, `street`; a short ledge stays its own concrete strip)
+                const asph = (j: number) => street[a + j] && !short[a + j];
+                let c = 0;
+                for (let q = 1; q <= hw.length; q++) {
+                  if (q < hw.length && asph(q) === asph(c)) continue;
+                  const sub = hw.slice(
+                    Math.max(0, c - 1),
+                    Math.min(hw.length, q + 1),
+                  );
+                  if (sub.length >= 2)
+                    paving(sub, [tc, 0, 0], [tc, 0, 1], asph(c));
+                  c = q;
+                }
                 // (the body's top beyond a short ledge: sunk under the street, with a step down at the ledge's edge)
                 b.strip(
                   hw.map((r, j) => ({
