@@ -377,6 +377,8 @@ type MatId =
   | 'island'
   | 'lawn'
   | 'kerb'
+  | 'edgeKerb'
+  | 'kerbDirt'
   | 'paint'
   | 'underWalk'
   | 'underRoad'
@@ -424,6 +426,21 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       roughness: 0.9,
       metalness: 0,
     }),
+    // the parkway's sloped edge kerb (`edgeKerb`): the Jerseys' weathered precast scan, its grimy foot at the road
+    edgeKerb: jerseyMaterial(),
+    // road grit swept into the corner at that kerb's foot: blended over the asphalt like the paint
+    kerbDirt: new MeshStandardMaterial({
+      map: getTexture('kerb_dirt'),
+      vertexColors: true,
+      transparent: true,
+      alphaTest: 0.02,
+      depthWrite: false,
+      roughness: 0.95,
+      metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -8,
+    }),
     // the worn paint tile of v1 / Vodno (world/road-markings.ts): blended, so a line stays soft from afar
     paint: new MeshStandardMaterial({
       map: getTexture('road_paint'),
@@ -460,7 +477,7 @@ class Tiles {
       if (!mesh) continue;
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
-      if (id === 'paint') mesh.renderOrder = -0.1;
+      if (id === 'paint' || id === 'kerbDirt') mesh.renderOrder = -0.1;
       group.add(mesh);
     }
   }
@@ -1256,7 +1273,14 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
         tiles.at('kerb', mid.x, mid.z),
       );
     }
-    edgeKerb(net, field, w, frames, tiles.at('kerb', mid.x, mid.z));
+    edgeKerb(
+      net,
+      field,
+      w,
+      frames,
+      tiles.at('edgeKerb', mid.x, mid.z),
+      tiles.at('kerbDirt', mid.x, mid.z),
+    );
   }
   // kerbs, sidewalks - not where another road's pavement lies (a street's sidewalk never crosses a ramp lane), nor on
   // a plaza's paving (its surveyed islands stand there: a street's sidewalk end would stand loose on the plaza)
@@ -1344,7 +1368,8 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
 /**
  * The parkway's low concrete kerb on its outer edge where the map has no barrier there (`wallStyles` barrier 'none'):
  * a sloped (mountable) face, not an upright one (drive video 0:42, 1:21-1:31: a pale band leaning back from a dark joint
- * at the asphalt to the mown grass; the 3DEP lidar shows no step over about 0.1 m there). Across from the pavement edge:
+ * at the asphalt to the mown grass; the 3DEP lidar shows no step over about 0.1 m there), weathered (the Jerseys' scan)
+ * with road grit swept into the corner at its foot (`kerb_dirt`). Across from the pavement edge:
  * the joint EDGE_KERB_JOINT, the face rising EDGE_KERB_H over EDGE_KERB_RUN, a rounded top to EDGE_KERB_W, the back
  * down to the grass. Visual only (a car rolls over it).
  */
@@ -1352,19 +1377,26 @@ const EDGE_KERB_JOINT = 0.03;
 const EDGE_KERB_RUN = 0.3;
 const EDGE_KERB_W = 0.42;
 const EDGE_KERB_H = 0.11;
+/** The grit in the corner at its foot: reaching this far out over the asphalt (m; `kerb_dirt`, ragged inside it). */
+const KERB_DIRT_W = 0.35;
+/** The kerb's tint over the Jersey scan (`edgeKerb`). */
+const KERB_TONE: RGB = [0.9, 0.94, 1];
 function edgeKerb(
   net: Network,
   field: NetField,
   w: Way,
   frames: Frame[],
   acc: Acc,
+  dirt: Acc,
 ): void {
   if (!(w.stage || w.corr)) return;
   const t0 = -w.sec.paveR;
   const tj = t0 - EDGE_KERB_JOINT;
   const tf = tj - EDGE_KERB_RUN;
   const t1 = t0 - EDGE_KERB_W;
+  const td = t0 + KERB_DIRT_W;
   const rows: number[][] = [];
+  const dirtRows: number[][] = [];
   const on: boolean[] = [];
   for (const fr of frames) {
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
@@ -1372,6 +1404,7 @@ function edgeKerb(
     const [xj, zj] = lat(fr, tj);
     const [xf, zf] = lat(fr, tf);
     const [xb, zb] = lat(fr, t1);
+    const [xd, zd] = lat(fr, td);
     const h = net.surfaceAt(w, fr.i, fr.f, t0);
     on.push(
       net.outerBarrier(w, k) === 'none' &&
@@ -1382,19 +1415,34 @@ function edgeKerb(
     const land = Math.min(h, faceLand(field, fr, xb, zb, -1));
     const bot = Math.max(h - 1, land - 0.05);
     const top = h + EDGE_KERB_H;
+    // (uv: 4 m a unit, `jerseyMaterial`; up the profile from the joint, so the scan's grimy foot lies at the road)
     const u = fr.s / 4;
-    const run = Math.hypot(EDGE_KERB_RUN, EDGE_KERB_H);
+    const vf = EDGE_KERB_JOINT / 4;
+    const vt = vf + Math.hypot(EDGE_KERB_RUN, EDGE_KERB_H) / 4;
+    const vb = vt + (EDGE_KERB_W - EDGE_KERB_JOINT - EDGE_KERB_RUN) / 4;
+    // (a cooler grey than the Jerseys' tan: the drive video's kerb is pale grey concrete)
+    const v = (x: number, y: number, z: number, vv: number, c: number) => {
+      const i = acc.v(x, y, z, u, vv);
+      acc.col.splice(i * 3, 3, ...KERB_TONE.map((t) => t * c));
+      return i;
+    };
     rows.push([
-      // the joint: a dark line where the asphalt meets the concrete
-      acc.v(xa, h + 0.004, za, u, 0, 0.3),
-      acc.v(xj, h + 0.006, zj, u, EDGE_KERB_JOINT / 4, 0.3),
+      // the joint: dark where the asphalt meets the concrete
+      v(xa, h + 0.004, za, 0, 0.45),
+      v(xj, h + 0.006, zj, vf, 0.45),
       // the sloped face, then the top, then the back
-      acc.v(xj, h + 0.006, zj, u, 0, 0.92),
-      acc.v(xf, top - 0.01, zf, u, run / 4, 0.92),
-      acc.v(xf, top - 0.01, zf, u, 0, 0.86),
-      acc.v(xb, top, zb, u, (EDGE_KERB_W - EDGE_KERB_RUN) / 4, 0.86),
-      acc.v(xb, top, zb, u, 0, 0.7),
-      acc.v(xb, bot, zb, u, (top - bot) / 4, 0.7),
+      v(xj, h + 0.006, zj, vf, 0.95),
+      v(xf, top - 0.01, zf, vt, 0.95),
+      v(xf, top - 0.01, zf, vt, 0.9),
+      v(xb, top, zb, vb, 0.9),
+      v(xb, top, zb, vb, 0.75),
+      v(xb, bot, zb, vb + (top - bot) / 4, 0.75),
+    ]);
+    // (u across: 0 in the corner, 1 out on the road; v along, `kerb_dirt` 4 m a repeat)
+    const hd = net.surfaceAt(w, fr.i, fr.f, td);
+    dirtRows.push([
+      dirt.v(xa, h + PAINT_LIFT, za, 0.01, fr.s / 4),
+      dirt.v(xd, hd + PAINT_LIFT, zd, 0.99, fr.s / 4),
     ]);
   }
   for (let k = 0; k + 1 < frames.length; k++) {
@@ -1409,6 +1457,9 @@ function edgeKerb(
       [7, 6],
     ])
       acc.quad(a[p], a[q], b[p], b[q]);
+    const da = dirtRows[k];
+    const db = dirtRows[k + 1];
+    dirt.quad(da[0], da[1], db[0], db[1]);
   }
 }
 

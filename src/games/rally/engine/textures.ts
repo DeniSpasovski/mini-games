@@ -40,6 +40,7 @@ export type TextureId =
   | 'road_cracks'
   | 'road_tarmac_plain'
   | 'road_paint'
+  | 'kerb_dirt'
   | 'road_arrow_left'
   | 'road_arrow_straight'
   | 'road_parkway'
@@ -1639,6 +1640,60 @@ const DEFS: Record<TextureId, TexDef> = {
         bite(0, rng.next() * h, w, rng.range(10, 46));
       }
       ctx.globalCompositeOperation = 'source-over';
+    },
+  },
+  kerb_dirt: {
+    name: 'Grit and dirt swept into the corner of a kerb (alpha; u across from the kerb foot at 0 to 0.3 m out on the road, v along 4 m)',
+    size: [64, 512],
+    color: true,
+    draw(ctx, w, h) {
+      // (drive video: a dark grey-brown band of road grime against the concrete, ragged on its road side, with light
+      // grit specks and the odd dead leaf; densest right in the corner)
+      const n1 = tileNoise(w, h, 4, 5, 611);
+      const n2 = tileNoise(w, h, 16, 3, 612);
+      const img = ctx.createImageData(w, h);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          const u = x / (w - 1);
+          // the band's ragged edge: how far out the dirt reaches here (0.35-1 of the strip)
+          const reach = 0.35 + 0.65 * n1[y * w];
+          const a = Math.max(0, 1 - u / reach) ** 1.2 * (0.7 + 0.3 * n2[i]);
+          const dark = 0.75 + 0.5 * n2[i];
+          img.data[i * 4] = 66 * dark;
+          img.data[i * 4 + 1] = 53 * dark;
+          img.data[i * 4 + 2] = 38 * dark;
+          img.data[i * 4 + 3] = Math.min(255, a * 220);
+        }
+      ctx.putImageData(img, 0, 0);
+      const rng = new Rng(613);
+      // grit: light and dark specks, thickest in the corner
+      for (let i = 0; i < 900; i++) {
+        const x = Math.abs(rng.range(-1, 1) * rng.next()) * w * 0.8;
+        const y = rng.next() * h;
+        const l = rng.chance(0.5) ? rng.range(120, 165) : rng.range(25, 45);
+        ctx.fillStyle = `rgba(${l},${l * 0.95},${l * 0.85},${rng.range(0.5, 0.95)})`;
+        const sw = rng.range(1, 2.5);
+        const sh = rng.range(1, 2.5);
+        // (wrapped along only: across, the kerb side and the road side differ)
+        for (const dy of [-h, 0, h]) ctx.fillRect(x, y + dy, sw, sh);
+      }
+      // a few dead leaves caught in the corner
+      for (let i = 0; i < 14; i++) {
+        const x = rng.range(1, w * 0.3);
+        const y = rng.next() * h;
+        ctx.fillStyle = `rgba(${rng.range(70, 105)},${rng.range(52, 70)},${rng.range(28, 38)},0.9)`;
+        const [rx, ry, rot] = [
+          rng.range(2, 4),
+          rng.range(3, 6),
+          rng.range(0, 3.1),
+        ];
+        for (const dy of [-h, 0, h]) {
+          ctx.beginPath();
+          ctx.ellipse(x, y + dy, rx, ry, rot, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     },
   },
   road_arrow_left: {
