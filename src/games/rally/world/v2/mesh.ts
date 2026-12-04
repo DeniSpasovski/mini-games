@@ -387,10 +387,75 @@ type MatId =
   | 'kerb'
   | 'edgeKerb'
   | 'kerbDirt'
+  | 'vergeDirt'
   | 'paint'
   | 'underWalk'
   | 'underRoad'
   | 'underConcrete';
+
+/**
+ * The worn verge behind the parkway's edge kerb (drive videos 1:21-1:23, 2:58-2:59; review kerb-dist): bare earth and
+ * fine gravel from the kerb's back VERGE_W m out, its far edge ragged into the grass, here and there the grass reaching
+ * the kerb. The terrain's own `dirt` tile in world space (uv = x, z over VERGE_TILE m), blended over the grass; the vertex
+ * colour's red carries the share of the way across (0 at the kerb, 1 at the strip's outer edge), not a tint.
+ */
+const VERGE_W = 1.5;
+const VERGE_TILE = 2.5;
+const VERGE_TINT: RGB = [1.4, 1.34, 1.22];
+function vergeDirtMaterial(): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({
+    map: getTexture('dirt'),
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.95,
+    metalness: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  });
+  m.onBeforeCompile = (sh) => {
+    addWorldUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vVdP;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vVdP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vVdP;
+${CW_NOISE_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `{
+    float across = vColor.r;
+    vec2 q = vVdP.xz;
+    // the far edge: 1.0 - 1.5 m out, ragged; patches where the grass comes up to the kerb
+    float edge = 0.55 + 0.45 * cwFbm( q * 0.6 + 3.0 ) + 0.22 * ( cwNoise( q * 2.5 ) - 0.5 );
+    float a = 1.0 - smoothstep( edge - 0.22, edge, across );
+    a *= smoothstep( 0.22, 0.4, cwFbm( q * 0.12 + 9.0 ) );
+    // tufts of grass in the dirt
+    a *= 1.0 - 0.6 * smoothstep( 0.7, 0.85, cwNoise( q * 2.2 + 4.0 ) ) * smoothstep( 0.2, 0.7, across );
+    // (pale grey-brown packed earth and fine gravel, not the field's red-brown soil)
+    vec3 c = diffuseColor.rgb;
+    c = mix( c, vec3( dot( c, vec3( 0.3, 0.55, 0.15 ) ) ), 0.55 );
+    diffuseColor.rgb = c * vec3( ${VERGE_TINT.map((c) => c.toFixed(2)).join(', ')} ) * ( 0.85 + 0.3 * cwFbm( q * 1.3 ) );
+    diffuseColor.a *= a;
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'v2-verge-dirt';
+  return m;
+}
 
 let mats: Record<MatId, MeshStandardMaterial> | undefined;
 function materials(): Record<MatId, MeshStandardMaterial> {
@@ -449,6 +514,8 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8,
     }),
+    // the bare earth verge behind that kerb (`edgeKerb`): the terrain's dirt, blended over the grass
+    vergeDirt: vergeDirtMaterial(),
     // the worn paint tile of v1 / Vodno (world/road-markings.ts): blended, so a line stays soft from afar
     paint: new MeshStandardMaterial({
       map: getTexture('road_paint'),
@@ -485,7 +552,8 @@ class Tiles {
       if (!mesh) continue;
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
-      if (id === 'paint' || id === 'kerbDirt') mesh.renderOrder = -0.1;
+      if (id === 'paint' || id === 'kerbDirt' || id === 'vergeDirt')
+        mesh.renderOrder = -0.1;
       group.add(mesh);
     }
   }
@@ -1421,6 +1489,7 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
       frames,
       tiles.at('edgeKerb', mid.x, mid.z),
       tiles.at('kerbDirt', mid.x, mid.z),
+      tiles.at('vergeDirt', mid.x, mid.z),
     );
   }
   // kerbs, sidewalks - not where another road's pavement lies (a street's sidewalk never crosses a ramp lane), nor on
@@ -1520,6 +1589,9 @@ const EDGE_KERB_W = 0.42;
 const EDGE_KERB_H = 0.11;
 /** The grit in the corner at its foot: reaching this far out over the asphalt (m; `kerb_dirt`, ragged inside it). */
 const KERB_DIRT_W = 0.35;
+/** The verge strip's columns across and its lift over the drawn land (m). */
+const VERGE_COLS = 4;
+const VERGE_LIFT = 0.03;
 /** The kerb's tint over the Jersey scan (`edgeKerb`). */
 const KERB_TONE: RGB = [0.9, 0.94, 1];
 function edgeKerb(
@@ -1529,6 +1601,7 @@ function edgeKerb(
   frames: Frame[],
   acc: Acc,
   dirt: Acc,
+  verge: Acc,
 ): void {
   if (!(w.stage || w.corr)) return;
   const t0 = -w.sec.paveR;
@@ -1538,6 +1611,7 @@ function edgeKerb(
   const td = t0 + KERB_DIRT_W;
   const rows: number[][] = [];
   const dirtRows: number[][] = [];
+  const vergeRows: number[][] = [];
   const on: boolean[] = [];
   for (const fr of frames) {
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
@@ -1580,6 +1654,23 @@ function edgeKerb(
       v(xb, bot, zb, vb + (top - bot) / 4, 0.75),
     ]);
     // (u across: 0 in the corner, 1 out on the road; v along, `kerb_dirt` 4 m a repeat)
+    // (the verge: draped on the drawn land from the kerb's back out, VERGE_COLS columns)
+    const vr: number[] = [];
+    for (let j = 0; j <= VERGE_COLS; j++) {
+      const f = j / VERGE_COLS;
+      const [xv, zv] = lat(fr, t1 - f * VERGE_W);
+      const y = field.ground(xv, zv) - field.meshSink(xv, zv) + VERGE_LIFT;
+      const i = verge.v(
+        xv,
+        j ? y : Math.max(y, bot + VERGE_LIFT),
+        zv,
+        xv / VERGE_TILE,
+        zv / VERGE_TILE,
+      );
+      verge.col.splice(i * 3, 3, f, f, f);
+      vr.push(i);
+    }
+    vergeRows.push(vr);
     const hd = net.surfaceAt(w, fr.i, fr.f, td);
     dirtRows.push([
       dirt.v(xa, h + PAINT_LIFT, za, 0.01, fr.s / 4),
@@ -1601,6 +1692,10 @@ function edgeKerb(
     const da = dirtRows[k];
     const db = dirtRows[k + 1];
     dirt.quad(da[0], da[1], db[0], db[1]);
+    const va = vergeRows[k];
+    const vb = vergeRows[k + 1];
+    for (let j = 0; j < VERGE_COLS; j++)
+      verge.quad(va[j + 1], va[j], vb[j + 1], vb[j]);
   }
 }
 
