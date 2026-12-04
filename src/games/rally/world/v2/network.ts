@@ -189,6 +189,14 @@ const GORE_MAX = 9;
  */
 const MEDIAN_GORE_MAX = 4.25;
 const MEDIAN_GORE_DH = 0.6;
+/**
+ * A `plainSide` street's paving runs on to the stage road's barrier centre where that is at most this far past its edge
+ * (m) and the stage road's edge at most PLAIN_GORE_DH below or above it (a step the barrier hides), no wall between.
+ */
+const PLAIN_GORE_MAX = 2.5;
+/** ... drawn MERGE_UNDERLAP (mesh.ts, 0.3 m) on past `Way.gore`'s edge: stored this much short, its edge at the centre. */
+const PLAIN_GORE_IN = 0.3;
+const PLAIN_GORE_DH = 0.45;
 /** Barrier centre beyond the pavement edge (m). */
 export const BARRIER_OFF = 0.45;
 /** The shared median Jersey's centre eased over this many samples each way (~2 m apart): no wiggle with the gap. */
@@ -1132,6 +1140,7 @@ export class Network {
     this.coupleMerges();
     this.gores();
     this.medianGores();
+    this.plainGores();
     this.portalIslands();
     this.surveyVerges();
     for (let i = 0; i < road.samples.length; i++) {
@@ -2946,6 +2955,84 @@ export class Network {
         (il) =>
           il.kind === 'painted' || il.pts.length < 6 || !overhangs(il.pts),
       );
+  }
+
+  /**
+   * A `plainSide` street beside the stage road: its paving runs on, at its own level, to the centre of the stage road's
+   * barrier (Union Tpke at Kew Gardens: one roadbed up to the parkway's Jersey, NYC planimetric) - no strip of land or
+   * slab side at the barrier's foot. Not past a wall of the stage road's, nor over a step the barrier cannot hide.
+   */
+  private plainGores(): void {
+    const near = new Map<number, Projection>();
+    const pt = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const w of this.ways) {
+      if (w.stage || w.gore) continue;
+      const plain = [0, 1].map((sd) => this.plainSides.has(`${w.id}/${sd}`));
+      if (!plain[0] && !plain[1]) continue;
+      const n = w.al.n;
+      let g: Way['gore'];
+      for (let i = 0; i < n; i++) {
+        if (w.st[i] !== ST_GROUND) continue;
+        this.nearLines(
+          w.al.x[i],
+          w.al.z[i],
+          Math.max(w.sec.paveL, w.sec.paveR) + PLAIN_GORE_MAX + 12,
+          near,
+          (q) => !q.stage,
+        );
+        for (const [hi, p] of near) {
+          const host = this.ways[hi];
+          if (host.st[p.i] !== ST_GROUND) continue;
+          if (p.s < host.cut0 || p.s > host.al.length - host.cut1) continue;
+          if (
+            Math.abs(
+              w.al.tx[i] * host.al.tx[p.i] + w.al.tz[i] * host.al.tz[p.i],
+            ) < 0.9
+          )
+            continue;
+          const hs = p.t >= 0 ? 0 : 1;
+          if (host.wall[hs][p.i] !== WALL_NONE) continue;
+          // the barrier's centre where it is drawn (`barrierLateral`: section laterals through `worldT`, a narrowed
+          // stage pavement), across this way's own cross line
+          const hg = hs === 0 ? 1 : -1;
+          const hp = hs === 0 ? host.sec.paveL : host.sec.paveR;
+          const tb = worldT(
+            host,
+            p.i,
+            p.f,
+            hg * (hp + barrierOff(host, hs, p.i, p.f)),
+          );
+          pointAt(host.al, p.s, pt);
+          const across = (t: number) =>
+            (pt.x + pt.tz * t - w.al.x[i]) * w.al.tz[i] -
+            (pt.z - pt.tx * t - w.al.z[i]) * w.al.tx[i];
+          const ub = across(tb);
+          const sd = ub > 0 ? 0 : 1;
+          if (!plain[sd]) continue;
+          const pave = sd === 0 ? w.sec.paveL : w.sec.paveR;
+          const u = Math.abs(ub);
+          if (u - PLAIN_GORE_IN - pave < 0.05 || u - pave > PLAIN_GORE_MAX)
+            continue;
+          const he = this.surfaceAt(w, i, 0, (sd === 0 ? 1 : -1) * pave);
+          const hh = this.surfaceAt(host, p.i, p.f, hg * hp);
+          if (Math.abs(hh - he) > PLAIN_GORE_DH) continue;
+          g ??= {
+            t: new Float64Array(n).fill(NaN),
+            h: new Float64Array(n),
+            he: new Float64Array(n),
+            side: new Int8Array(n),
+            median: new Uint8Array(n),
+          };
+          g.t[i] = (sd === 0 ? 1 : -1) * (u - PLAIN_GORE_IN);
+          g.h[i] = he;
+          g.he[i] = he;
+          g.side[i] = sd === 0 ? 1 : -1;
+          g.median![i] = 1;
+          break;
+        }
+      }
+      if (g) w.gore = g;
+    }
   }
 
   /** The strip between a `sharedMedian` carriageway and the stage road's median Jersey, paved (MEDIAN_GORE_MAX). */
