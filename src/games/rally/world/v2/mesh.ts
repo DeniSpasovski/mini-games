@@ -316,6 +316,8 @@ const CONC: RGB = [0.8, 0.78, 0.75];
 const RETAIN: RGB = [0.4, 0.39, 0.37];
 /** A wall's concrete apron at road level (dirty, darker than the wall above it: drive video 1:42). */
 const APRON: RGB = [0.52, 0.51, 0.48];
+/** ... at a `wallStyles` low wall: the road's asphalt shoulder runs up to its foot (drive video 1:39). */
+const APRON_LOW: RGB = [0.13, 0.13, 0.13];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
 const WALK: RGB = [0.74, 0.73, 0.7];
 /** ... found by a road surface this far behind the cap's back edge (m). */
@@ -1709,6 +1711,9 @@ function wayPaint(net: Network, field: NetField, w: Way, tiles: Tiles): void {
   if (w.cut1 > p1) wayLines(net, field, w, tiles, L - w.cut1, b1, true);
 }
 
+/** A city street shorter than this between its junctions' cuts (m) paints no lane dashes (`wayLines`). */
+const SHORT_LINK = 24;
+
 /** Way w's lines over [s0, s1]: on its pavement, or `onPlaza` on the survey plaza's paving it is cut back from. */
 function wayLines(
   net: Network,
@@ -1744,7 +1749,18 @@ function wayLines(
     );
     return !!o && (o.into.includes(w) || w.into.includes(o));
   };
+  // (a city street's short link between two junctions keeps no lane dashes: two loose dashes between the junctions'
+  // paving read as lines ending in the middle of it - Union Tpke at Austin St, 7 140 m)
+  const shortLink =
+    !onPlaza &&
+    w.tpl.kerbH > 0 &&
+    !w.stage &&
+    !w.corr &&
+    w.cut0 > 0 &&
+    w.cut1 > 0 &&
+    w.al.length - w.cut0 - w.cut1 < SHORT_LINK;
   for (const line of w.sec.paint) {
+    if (shortLink && line.dash) continue;
     const ts = line.double ? [line.t - 0.11, line.t + 0.11] : [line.t];
     for (const t of ts) {
       if (
@@ -6603,6 +6619,7 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
     for (const [s0, s1] of barrierRuns(net, field, w, side, true, 0)) {
       let rows: Row[] = [];
       let face: number[] = [];
+      let low = false;
       const flush = () => {
         if (rows.length >= 2) {
           // (the face's lateral varies along: one strip per row pair, from the pavement edge to the face)
@@ -6614,7 +6631,7 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
               pr,
               side === 0 ? [sg * pave, 0, 0] : [sg * o, 0, 0],
               side === 0 ? [sg * o, 0, 0] : [sg * pave, 0, 0],
-              APRON,
+              low ? APRON_LOW : APRON,
               false,
             );
           }
@@ -6627,6 +6644,18 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
         if (net.cutBarrierAt(w, i) !== 'none') {
           flush();
           continue;
+        }
+        const lw = side === 1 && net.lowWallAt(w, i) !== undefined;
+        if (lw !== low) {
+          if (rows.length) {
+            // (the run goes on in the other colour from this row)
+            const r = rows[rows.length - 1];
+            const f = face[face.length - 1];
+            flush();
+            rows.push(r);
+            face.push(f);
+          }
+          low = lw;
         }
         const fr = frameAt(w, s);
         rows.push(

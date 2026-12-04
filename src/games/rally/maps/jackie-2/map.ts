@@ -174,8 +174,20 @@ export const jackie2Map: MapDef = {
       // barrier, the rail running off along the exit ramps
       { from: 1130, to: 1200, barrier: 'none', carriageway: 'stage' },
       { from: 1405, to: 1500, barrier: 'none', carriageway: 'stage' },
-      // a kerb and the grass bank up to the Cypress Hills St arch (1:38-1:40, owner), then the tall concrete wall is the edge
-      { from: 1885, to: 1995, barrier: 'none', carriageway: 'stage' },
+      // a kerb and the grass verge, then a low plain concrete wall at the foot of the grass bank up to the Cypress Hills St
+      // arch, running into its abutment (video 1:38-1:40; lidar: returns about 1 m over the edge 1 940-1 985 m), then the
+      // tall concrete wall is the edge
+      { from: 1885, to: 1940, barrier: 'none', carriageway: 'stage' },
+      {
+        from: 1940,
+        to: 1995,
+        barrier: 'none',
+        cutBarrier: 'none',
+        wall: 'concrete',
+        fence: 'none',
+        lowWall: 0.9,
+        carriageway: 'stage',
+      },
       { from: 1995, to: 2105, cutBarrier: 'none', carriageway: 'stage' },
       { from: 2100, to: 2150, barrier: 'jersey', carriageway: 'stage' },
       // the deck's Jersey parapet runs on past its east end (2:55-2:56)
@@ -542,6 +554,8 @@ export const jackie2Map: MapDef = {
     // (no low limbs in the lanes: a tree standing below a fill or a deck - 82nd Rd, 5 020-5 040 - has its crown at the
     // road's height; the parkway's trees are cut back over the lanes, the crowns spread over them high up)
     crownClear: 0,
+    // (on the 82nd Rd fill the crowns below reach over the right lane at a chase camera's height)
+    crownClearHigh: [{ from: 4995, to: 5035, height: 7 }],
   },
   scatter: [
     {

@@ -385,6 +385,8 @@ const CROSS_ALONG = 0.86;
 const CROSS_RUN = 120;
 /** A decked median's widest reach between twin decks' edges (m, `medianDeckTop`). */
 const MEDIAN_DECK_REACH = 16;
+/** A `wallStyles` low wall stands where the land behind it rises at least this much over the road edge (m). */
+const LOW_WALL_MIN = 0.3;
 /** A median running up to a decked median: levelled edge to edge over this many m (along the stage road) off the slab's
  * ends (`medianApproach`). */
 const MEDIAN_APPROACH = 16;
@@ -3216,6 +3218,28 @@ export class Network {
       radius: r,
       maxCut: Math.min(45, al.length * 0.45),
       cut: 0,
+      end: (side: 1 | -1, c: number, extra: number): [number, number] => {
+        const s = atEnd ? al.length - c : c;
+        const i = Math.min(al.n - 2, sampleAt(al, s));
+        const f = Math.min(
+          1,
+          Math.max(0, (s - al.s[i]) / (al.s[i + 1] - al.s[i] || 1)),
+        );
+        const x = al.x[i] + (al.x[i + 1] - al.x[i]) * f;
+        const z = al.z[i] + (al.z[i + 1] - al.z[i]) * f;
+        const t =
+          (atEnd ? -1 : 1) *
+          side *
+          ((side > 0
+            ? atEnd
+              ? sec.paveR
+              : sec.paveL
+            : atEnd
+              ? sec.paveL
+              : sec.paveR) +
+            extra);
+        return [x + al.tz[i] * t, z - al.tx[i] * t];
+      },
     };
   }
 
@@ -4715,7 +4739,11 @@ export class Network {
       return out;
     }
     for (const r of this.wallStyles)
-      if (st >= r.from && st <= r.to) {
+      if (
+        st >= r.from &&
+        st <= r.to &&
+        (!r.carriageway || this.onCarriageway(w, r))
+      ) {
         if (r.wall) out.wall = r.wall;
         if (r.fence) out.fence = r.fence;
       }
@@ -4903,6 +4931,18 @@ export class Network {
     for (const r of this.wallStyles)
       if (r.maxHeight && st >= r.from && st <= r.to)
         out = Math.min(out, r.maxHeight);
+    return out;
+  }
+
+  /** The low wall height on way `w`'s outer side at sample i (map `wallStyles` lowWall, its carriageway), else undefined. */
+  lowWallAt(w: Way, i: number): number | undefined {
+    if (!w.stage && !w.corr) return undefined;
+    const st = this.stationOf(w, i);
+    if (Number.isNaN(st)) return undefined;
+    let out: number | undefined;
+    for (const r of this.wallStyles)
+      if (r.lowWall && st >= r.from && st <= r.to && this.onCarriageway(w, r))
+        out = r.lowWall;
     return out;
   }
 
@@ -6127,6 +6167,13 @@ export class Network {
         }
         const cut = hi - E;
         const fill = E - lo;
+        // (a low wall at the bank's foot where the map says so, `wallStyles` lowWall: whatever the cut)
+        const low = side === 1 ? this.lowWallAt(w, i) : undefined;
+        if (low !== undefined && !carried[i] && cut > LOW_WALL_MIN) {
+          type[i] = WALL_CUT;
+          top[i] = E + low;
+          continue;
+        }
         if (this.surveyedWall(w, i, side) === false) {
           if (cut <= 2 * dl.maxCut) continue;
           gap[i] = 1;
@@ -6271,6 +6318,8 @@ export class Network {
             );
             // a lower wall where the map says so (the land above it is a bank, field.ts)
             if (!carried[i]) top[i] = Math.min(top[i], E + this.wallMax(w, i));
+            const low = side === 1 ? this.lowWallAt(w, i) : undefined;
+            if (low !== undefined && !carried[i]) top[i] = E + low;
           } else top[i] = E + 1.0;
         }
       }

@@ -167,6 +167,11 @@ export interface NetworkDef {
     fence?: 'railing' | 'chainlink' | 'none';
     /** A cut wall there stands at most this high over the road (m): the land above it is a bank. */
     maxHeight?: number;
+    /**
+     * A low wall at the foot of the bank on the outer side (m high, flat top): a cut wall wherever the land behind it
+     * rises, even where the cut alone would be a grass bank; the bank starts at its top (drive video 1:39).
+     */
+    lowWall?: number;
     /** The outer barrier of that stretch (both carriageways) in place of the template's ('none': an open verge). */
     barrier?: 'jersey' | 'guard_rail' | 'none';
     /** The barrier at the foot of a cut wall there in place of the template's `cutBarrier` ('none': the wall is the edge). */
