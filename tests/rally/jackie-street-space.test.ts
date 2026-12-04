@@ -357,7 +357,8 @@ describe('jackie 2: street space self-checks', () => {
             else missed.push([x, z]);
           }
         }
-    const junctions = net.junctions.filter((j) => j.plaza);
+    // (a street changing width at a node - two arms, no crossing lanes - has no paint of its own to show)
+    const junctions = net.junctions.filter((j) => j.plaza && j.arms.length > 2);
     const painted = junctions.filter((j) => {
       for (let x = Math.floor(j.minX); x <= j.maxX; x++)
         for (let z = Math.floor(j.minZ); z <= j.maxZ; z++)

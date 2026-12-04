@@ -677,7 +677,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   inner face (no skirt, `slabSkirt`). A tunnel's slab top, side walls and headwalls come down under any street crossing
   them lower than the slab's level (`NetField.streetBelow`), so no slab face stands in a street's lanes.
 - **Survey plazas** (`NetworkDef.plazas`, jackie_2: v1's Kew Gardens `junction.json`, lane-start
-  `junction-lane-start.json` and its own Queens Blvd box `junction-qb-east.json`, all `plaza_islands.py`): one paved
+  `junction-lane-start.json`, its own Queens Blvd box `junction-qb-east.json` and Highland Blvd at the start ramp
+  `junction-highland.json`, all `plaza_islands.py`): one paved
   surface (`plazaSurface`); painted islands (NYC median 360010) get a yellow outline + hatch and the OSM zebra crossings
   ladder bars (`plazaPaint`, `markings`). Streets running onto it are cut back
   to a sample past its edge and pin its rim; streets wholly inside and the junctions inside are left out
@@ -722,8 +723,17 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   parkway yellow (`YELLOW`).
 - **Shadows**: every v2 caster has its own depth material (`plainDepthMaterial`): three's shared one switches program by
   draw order, so the load's warm frame missed the railings' double-sided variant (a mid-stage stall).
-- **Stage ends**: a way running straight on from the stage road's first / last node carries the road on; it is never a
-  merge (`stageNodes`), so the run-out leads into the interchange.
+- **Stage ends**: a way running straight on from the stage road's last node, or arriving in line at its first one
+  (`runsOnAtStageEnd`: the Jackie 2 start ramp), carries the road on; it is never a merge (`stageNodes`), so the run-out
+  leads into the interchange and the start ramp ends at the stage road's first sample, at its height.
+- **Shared decks**: an edge's `deckWith` names the edge whose roadway is on the same bridge roadbed (the Jackie 2 start
+  ramp beside Highland Blvd). The two run edge to edge (`separate`: the roads the partner runs on as do not push it off)
+  and their decks are one structure (`pairDecks`, its slab only under them). Their facing sides keep no kerb, median or
+  edge line (`buildSections`), the wedge between them is paved and driven like a merge's gore (`gores`), and no barrier
+  stands between them or between the stage road and the partner (`sharedRoadbed`).
+- **Painted gores** (`NetworkDef.paintedGores`): a white outline and chevrons on the pavement, each chevron's point on
+  the gore's middle line toward its first vertex (the Jackie 2 start ramp's gore beside Highland Blvd, from the NYS 2024
+  orthophoto).
 - **Spans**: a deck's abutment stops at the soffit over a road passing under the deck end; a junction polygon over a road a
   storey below is a deck (soffit + fascia).
 - **Physics**: inside a section the section is the surface (kerbs, decks, tunnel floors exact); a blind probe on the stage
