@@ -994,7 +994,8 @@ function pulloffStone(
   const EDGE = new Color('#ceb295');
   const all = [...outline, ...holes.flat()];
   const tris = ShapeUtils.triangulateShape(outline, holes).flatMap(
-    ([a, b, c]) => subdivide([all[a], all[b], all[c]], 0.6),
+    // (1.8 m: the pad's ramp bends the ground less than the decal's 4 cm lift over a 1.8 m edge)
+    ([a, b, c]) => subdivide([all[a], all[b], all[c]], 1.8),
   );
   const pos: number[] = [];
   const nor: number[] = [];
@@ -1058,7 +1059,7 @@ function pulloffStone(
         -wx * fs + wz * fc,
       ];
     });
-    for (const [a, b, d] of PEBBLE_FACES)
+    for (const [a, b, d] of PEBBLE_TOP)
       for (const k of [a, b, d]) {
         spos.push(...v[k]);
         uv.push((x + v[k][0] * 0.7) / 2.6, (z + v[k][1] * 3) / 2.6);
@@ -1192,6 +1193,9 @@ const PEBBLE_FACES: [number, number, number][] = [
   [8, 6, 7],
   [9, 8, 1],
 ];
+
+/** The faces a sunk pebble shows: the ones under its middle are pressed flat into the grit (hidden), so they are left out. */
+const PEBBLE_TOP = PEBBLE_FACES.filter((f) => f.some((k) => PEBBLE[k][1] > 0));
 
 /** The big hairpin (~2 000 m; its car park and trail start at ~1 830 m): the closed side road's gravel piles, the hikers' car park and the trail start (`trail-lot.ts`). */
 const AT_WORLD: Site = { x: 0, z: 0, yaw: 0 };
