@@ -30,6 +30,15 @@ export function castConcrete(): MeshStandardMaterial {
   }));
 }
 
+/** The weathering's value noise and fbm (GLSL: `cwHash`, `cwNoise`, `cwFbm`), shared with the v2 cast concrete. */
+export const CW_NOISE_GLSL = `float cwHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float cwNoise( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( cwHash( i ), cwHash( i + vec2( 1, 0 ) ), f.x ), mix( cwHash( i + vec2( 0, 1 ) ), cwHash( i + vec2( 1, 1 ) ), f.x ), f.y );
+}
+float cwFbm( vec2 p ) { return 0.55 * cwNoise( p ) + 0.3 * cwNoise( p * 2.3 + 7.1 ) + 0.15 * cwNoise( p * 5.1 + 3.7 ); }`;
+
 let weathered: MeshStandardMaterial | undefined;
 
 /**
@@ -66,13 +75,7 @@ vCwN = normalize( mat3( modelMatrix ) * objectNormal );`,
 varying float vCwH;
 varying vec3 vCwP;
 varying vec3 vCwN;
-float cwHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
-float cwNoise( vec2 p ) {
-  vec2 i = floor( p ), f = fract( p );
-  f = f * f * ( 3.0 - 2.0 * f );
-  return mix( mix( cwHash( i ), cwHash( i + vec2( 1, 0 ) ), f.x ), mix( cwHash( i + vec2( 0, 1 ) ), cwHash( i + vec2( 1, 1 ) ), f.x ), f.y );
-}
-float cwFbm( vec2 p ) { return 0.55 * cwNoise( p ) + 0.3 * cwNoise( p * 2.3 + 7.1 ) + 0.15 * cwNoise( p * 5.1 + 3.7 ); }`,
+${CW_NOISE_GLSL}`,
       )
       .replace(
         '#include <color_fragment>',
