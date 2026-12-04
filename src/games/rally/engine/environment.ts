@@ -238,8 +238,14 @@ const V2 = {
   lit: 6.9,
   /** Camera height for the sky (m): the maps lie 300-1500 m up; the sky barely changes over that. */
   altitude: 600,
-  /** Share of the sky's diffuse light used (`setEnvDiffuse`): all of it, so the noon sky / sun ratio stays ~0.17. */
-  envDiffuse: 1,
+  /**
+   * The sky's diffuse light over the physical sky's (`setEnvDiffuse`, the probe): more than all of it stands in for the
+   * light bounced off sunlit ground, walls and leaves the model leaves out; at 1 (noon sky / sun ~0.17) shade read
+   * near black. The exposure meters against it (`applyDaylight`), so sunlit ground stays put.
+   */
+  envDiffuse: 1.5,
+  /** That fill's colour toward grey (0 = the sky's blue): the bounced share is not sky blue, and shade went navy. */
+  fillGrey: 0.4,
   /** A cloud deck lets this share of the clear day's light through, more as the sun breaks through (`WeatherLook.sun`). */
   deckMin: 0.15,
   deckSun: 0.8,
@@ -979,7 +985,8 @@ export class Environment {
     this.hemi.intensity = this.probe.intensity > 0 ? 0 : V2.envDiffuse;
     const noon = this.noonLight(def);
     this.v2Exposure =
-      ((def.exposure * V2.lit) / noon.ground) *
+      ((def.exposure * V2.lit) /
+        (noon.ground + noon.sky * (V2.envDiffuse - 1))) *
       lowSunLift(luminance(day.sky), noon.sky, V2.duskFrom, V2.duskStops);
     setAerial(HAZE_TAIL, undefined, day.extinction);
     return V2.envDiffuse;
@@ -1154,7 +1161,11 @@ export class Environment {
         setTreeSky(probe.sh.coefficients, v2 ? 0 : intensity * diffuse);
         if (v2 && this.daylight) {
           this.probe.sh.copy(probe.sh);
-          for (const c of this.probe.sh.coefficients) c.multiply(V2_WHITE_V);
+          for (const c of this.probe.sh.coefficients) {
+            c.multiply(V2_WHITE_V);
+            const grey = 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z;
+            c.lerp(new Vector3(grey, grey, grey), V2.fillGrey);
+          }
           this.probe.intensity = intensity * diffuse;
           this.hemi.intensity = 0;
         }
