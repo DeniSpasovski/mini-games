@@ -1,5 +1,5 @@
 /**
- * Physical clear-sky daylight (`?light=v2`, engine/environment.ts): the Earth atmosphere of Bruneton / Hillaire
+ * Physical clear-sky daylight (engine/environment.ts): the Earth atmosphere of Bruneton / Hillaire
  * (Rayleigh, Mie aerosols, ozone over a spherical planet) integrated on the CPU once per sun angle. It gives the sun's
  * colour and strength at the ground, a sky-view table of the sky's radiance (the dome and the env map draw it), the
  * sky's light on flat ground and the horizon's colour all round (the aerial perspective's in-scattered light), all in
@@ -459,7 +459,7 @@ function whiteBalance(): RGB {
   return balance;
 }
 
-/** Daylight for a sun elevation (deg) through an atmosphere: everything `Environment` needs for `light=v2`. */
+/** Daylight for a sun elevation (deg) through an atmosphere: everything `Environment` needs for daylight. */
 export function daylight(
   sunElevation: number,
   opts: AtmosphereOptions,
@@ -488,7 +488,7 @@ export function daylight(
   };
 }
 
-/** The light (luminance) on sunlit flat ground under a clear noon sun through an atmosphere: `light=v2`'s exposure reference. */
+/** The light (luminance) on sunlit flat ground under a clear noon sun through an atmosphere: daylight's exposure reference. */
 export function noonGroundLight(opts: AtmosphereOptions): number {
   const day = daylight(NOON_ELEVATION, opts);
   return (
@@ -498,7 +498,7 @@ export function noonGroundLight(opts: AtmosphereOptions): number {
 }
 
 /**
- * `light=v2`'s exposure lift (x) for a low sun, from the clear sky's light on the ground now and at noon: once it falls
+ * Daylight's exposure lift (x) for a low sun, from the clear sky's light on the ground now and at noon: once it falls
  * below `from` of noon, the exposure makes up `k` of the further drop (in stops), as an eye does at dusk; 1 all day.
  */
 export function lowSunLift(
@@ -511,7 +511,7 @@ export function lowSunLift(
 }
 
 /**
- * `light=v2`'s exposure lift (x) under trees for the crown cover round the camera (0..1): none in the open or at a
+ * Daylight's exposure lift (x) under trees for the crown cover round the camera (0..1): none in the open or at a
  * stand's edge (a sunlit road beside the trees keeps its exposure), `stops` inside a closed stand.
  */
 export function canopyLift(cover: number, stops: number): number {

@@ -2651,7 +2651,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         Math.min(1.5, Math.max(0.3, slack)),
       );
     setCanopyLocalMap(this.canopy.localMap);
-    // light=v2: the exposure opens up under trees (a no-op for the default look).
+    // Daylight: the exposure opens up under trees (a no-op for the per-map look).
     this.env.adapt(this.canopy.coverAt(p.x, p.z));
     this.farForest?.update(p);
     const tl = this.terrainLight;

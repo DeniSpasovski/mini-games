@@ -217,8 +217,7 @@ const LOOKS: Record<string, Partial<EnvironmentDef>> = {
  * - `bounce`: the ground's albedo x how much of it a wall sees unshaded.
  * - `warmLow`: how fast a sinking sun turns golden (exponent on its lowness): with the sun carrying the light, a
  *   mid-morning sun (~20 deg) must stay near white or the whole scene goes yellow.
- * `CLASSIC_LIGHT` = the sky at three quarters of the sun, no bounce: the studio's softboxes are tuned for it, and
- * `?look=classic` shows it in game (dry weather only).
+ * `CLASSIC_LIGHT` = the sky at three quarters of the sun, no bounce: the studio's softboxes are tuned for it.
  */
 /** `?haze=off`: the fog mixed in after tone mapping (the look before the aerial perspective). */
 const HAZE_OFF = urlString('haze') === 'off';
@@ -227,21 +226,13 @@ const HAZE_TAIL = 1.2;
 setAerial(HAZE_TAIL);
 
 /**
- * `?light=v2` (dev comparison; default off): sun, sky dome, sky light, haze and exposure from one physical atmosphere
- * (engine/atmosphere.ts) instead of the per-map numbers. By day outside the studio only; night keeps its own look.
- * Read at each `apply`: change the URL and call `Environment.relight()` to switch on the same page.
- */
-export function lightV2(): boolean {
-  return urlString('light') === 'v2';
-}
-/**
- * `light=v2` numbers. One exposure all day, like the default look: the map's own exposure (a weather's included) x
- * `lit` / the light on sunlit flat ground at this map's noon, so a sunlit surface lands where it does in the default look
- * and a low sun or a cloud deck reads dimmer.
+ * Daylight numbers. One exposure all day, like the per-map look: the map's own exposure (a weather's included)
+ * x `lit` / the light on sunlit flat ground at this map's noon, so a sunlit surface lands where it does in the per-map
+ * look and a low sun or a cloud deck reads dimmer.
  */
 const V2 = {
   /**
-   * The default look's light on a sunlit surface at noon: its sun, sky and fill plus the sun disc its env map spreads
+   * The per-map look's light on a sunlit surface at noon: its sun, sky and fill plus the sun disc its env map spreads
    * over every face (matched on paired stills of sunlit road, gravel and walls).
    */
   lit: 6.9,
@@ -258,22 +249,22 @@ const V2 = {
   standCut: [0.8, 0.45] as const,
   /**
    * The share of the sky a crown's leaves see past the rest of the crown (`setSkyVis`), on top of their baked AO: the
-   * default look's foliage takes about this much less sky than the ground (it never sampled the env map).
+   * per-map look's foliage takes about this much less sky than the ground (it never sampled the env map).
    */
   leaves: 0.4,
   /**
-   * The share of the sun a leaf gets in its own crown's shade (`setSkyVis`): that light was tuned to the default look's
-   * sun, and this one also carries the fill the default look's env map spread from the sun disc.
+   * The share of the sun a leaf gets in its own crown's shade (`setSkyVis`): that light was tuned to the per-map look's
+   * sun, and this one also carries the fill the per-map look's env map spread from the sun disc.
    */
   leafSun: 0.7,
   /**
-   * The share of the light through the leaves a sunlit leaf passes (`setSkyVis`, `FOLIAGE_TERM`): tuned to the default
+   * The share of the light through the leaves a sunlit leaf passes (`setSkyVis`, `FOLIAGE_TERM`): tuned to the per-map
    * look's sun, at full strength it washed back-lit near cards out to one pale tone under this one.
    */
   leafThru: 0.6,
   /**
    * The share of the sun on leaves, near cards to the far forest (`setSkyVis`, `SUN_TERMS`): this sun is matched on
-   * open ground, where the default look added the sun disc its env map spread; its leaves never took that, and at full
+   * open ground, where the per-map look added the sun disc its env map spread; its leaves never took that, and at full
    * sun lit tips went pale.
    */
   leafLit: 0.7,
@@ -288,14 +279,14 @@ const V2 = {
   shadeGround: 0.3,
   /**
    * A low sun (`lowSunLift`): once the clear sky's light falls below `duskFrom` of noon's, the exposure makes up
-   * `duskStops` of the further drop, as an eye does at dusk; without it the shade goes dark and blue where the default
+   * `duskStops` of the further drop, as an eye does at dusk; without it the shade goes dark and blue where the per-map
    * look keeps its warm fill. By sun height only: nothing above ~30 deg, ~x1.05 at 22 deg, x1.6 at 8 deg.
    */
   duskFrom: 0.8,
   duskStops: 0.6,
   /**
    * Camera white balance on the scene's light (sun, sky light; not the dome or the haze), r g b at unit luminance: a
-   * little cooler than the atmosphere's neutral noon, so a sunlit grey road has the default look's colour (without it
+   * little cooler than the atmosphere's neutral noon, so a sunlit grey road has the per-map look's colour (without it
    * the frame reads yellow).
    */
   white: [0.9 / 0.9947, 1 / 0.9947, 1.22 / 0.9947] as const,
@@ -457,7 +448,7 @@ function patchSky(sky: Sky): Sky {
 }
 
 /**
- * `?light=v2`: the sky dome drawn from the physical atmosphere's sky-view table (engine/atmosphere.ts, scene light),
+ * Daylight: the sky dome drawn from the physical atmosphere's sky-view table (engine/atmosphere.ts, scene light),
  * its clouds lit by the same sun and sky, the sun disc in the sun's own colour (`SKY_V2`, `setSkyV2`).
  */
 const SKY_V2_PARS = /* glsl */ `
@@ -470,7 +461,7 @@ vec3 skyView( vec3 dir, vec3 sunDir ) {
 	vec2 uv = ( vec2( az, v ) * vec2( ${SKY_LUT_W - 1}.0, ${SKY_LUT_H - 1}.0 ) + 0.5 ) / vec2( ${SKY_LUT_W}.0, ${SKY_LUT_H}.0 );
 	return texture2D( skyLut, uv ).rgb;
 }`;
-/** Either / or (`SKY_V2` defined = light=v2): a define, so the compiler drops the Preetham terms the v2 sky leaves unused. */
+/** Either / or (`SKY_V2` defined = daylight): a define, so the compiler drops the Preetham terms the v2 sky leaves out. */
 const v2Or = (v2: string, old: string) =>
   `\n#ifdef SKY_V2\n${v2}\n#else\n${old}\n#endif\n`;
 const SKY_V2: Record<string, string> = {
@@ -494,7 +485,7 @@ const SKY_V2: Record<string, string> = {
   ),
 };
 
-/** The light=v2 sky program on / off (a define: recompiles on change). */
+/** The daylight sky program on / off (a define: recompiles on change). */
 function setSkyV2(sky: Sky, on: boolean): void {
   const d = sky.material.defines as Record<string, string>;
   if (on === 'SKY_V2' in d) return;
@@ -522,7 +513,7 @@ export class Environment {
   readonly sun = new DirectionalLight(0xfff1dc, 3);
   readonly hemi = new HemisphereLight(0xbcd2ee, 0x4a4630, 0.18);
   /**
-   * `light=v2`: the env scene's diffuse light (sky + ground disc) as SH9 for EVERY material (Lambert ones - trees,
+   * Daylight: the env scene's diffuse light (sky + ground disc) as SH9 for EVERY material (Lambert ones - trees,
    * crops, far forest, the horizon backdrop - take no IBL), while the env map gives reflections only (`setEnvDiffuse(0)`).
    * Added to the scene only then (it changes every program).
    */
@@ -549,13 +540,13 @@ export class Environment {
   private envDiffuse = 1;
   /** The sun's intensity before a fog layer dims it (`update`). */
   private sunBase = 0;
-  /** `?light=v2` daylight of this apply (null: the per-map light, at night and in the studio). */
+  /** The physical daylight of this apply (null: the per-map light, at night and in the studio). */
   daylight: Daylight | null = null;
-  /** `light=v2`: exposure from the metered light, before the display's factor. */
+  /** Daylight: exposure from the metered light, before the display's factor. */
   private v2Exposure = 1;
-  /** `light=v2`: the env map's ground disc radiance (scene units). */
+  /** Daylight: the env map's ground disc radiance (scene units). */
   private v2Ground = new Color();
-  /** `light=v2`: the haze's light round the view (the sky's horizon). */
+  /** Daylight: the haze's light round the view (the sky's horizon). */
   private v2Horizon: Daylight['horizon'] | null = null;
   private skyLut?: DataTexture;
   private nightSky: NightSky;
@@ -651,20 +642,17 @@ export class Environment {
   /** Re-apply settings (sun angle, fog, exposure) and rebuild the env map; `studio` = with softboxes (or keep). */
   apply(def: EnvironmentDef, studio = this.studio): void {
     this.source = def;
-    // Evening golden hour (~17:00 till night): the map's `goldenHour` look over its day look (light=v2: its grade
-    // only; the atmosphere gives the sky, the light and the exposure).
+    // Evening golden hour (~17:00 till night): the map's `goldenHour` look over its day look (its grade only; the
+    // atmosphere gives the sky, the light and the exposure).
     const at =
       def.timeOfDay !== undefined
         ? (urlNumber('tod') ?? def.timeOfDay)
         : undefined;
     if (def.goldenHour && !studio && at !== undefined && isGoldenHour(at))
-      def = lightV2()
-        ? { ...def, grade: def.goldenHour.grade ?? def.grade }
-        : { ...def, ...def.goldenHour };
+      def = { ...def, grade: def.goldenHour.grade ?? def.grade };
     const look = ownValue(LOOKS, urlString('look') ?? '');
     if (look) def = { ...def, ...look };
-    const light =
-      studio || urlString('look') === 'classic' ? CLASSIC_LIGHT : DAY_LIGHT;
+    const light = studio ? CLASSIC_LIGHT : DAY_LIGHT;
     this.weather = studio ? 'dry' : weatherParam(urlString('weather'));
     this.weatherLook = weatherLook(this.weather, this.stageWeather);
     def = weatherEnv(def, this.weatherLook);
@@ -733,7 +721,8 @@ export class Environment {
     this.daylight = null;
     setSkyV2(this.sky, false);
     setAerial(HAZE_TAIL);
-    if (lightV2() && !this.night && !this.studio) {
+    // By day the physical daylight (engine/atmosphere.ts); night and the studio: the per-map light.
+    if (!this.night && !this.studio) {
       envDiffuse = this.applyDaylight(def, elevation);
     } else if (this.night) {
       // Moon: dim and blue; the headlights' own shadow map (game/headlights.ts) carries the scene, so the moon casts
@@ -783,7 +772,7 @@ export class Environment {
       }
     }
     this.envDiffuse = envDiffuse;
-    // light=v2: the sky's diffuse light comes from the probe (`rebuildEnvMap`), the env map gives reflections only.
+    // Daylight: the sky's diffuse light comes from the probe (`rebuildEnvMap`), the env map gives reflections only.
     setEnvDiffuse(this.daylight ? 0 : envDiffuse);
     setSkyVis(
       this.daylight ? V2.standCut : null,
@@ -792,7 +781,7 @@ export class Environment {
       V2.leafThru,
       V2.leafLit,
     );
-    // In the scene only under light=v2: a light probe turns on USE_LIGHT_PROBES in every program.
+    // In the scene only under daylight: a light probe turns on USE_LIGHT_PROBES in every program.
     if (this.daylight) this.scene.add(this.probe);
     else {
       this.probe.removeFromParent();
@@ -889,7 +878,7 @@ export class Environment {
         : this.daylight
           ? this.v2Exposure * this.v2Lift
           : this.def.exposure) * displayExposure();
-    // light=v2: under trees the ground a car reflects is in shade, not the env map's sunlit disc (lifted by the
+    // Daylight: under trees the ground a car reflects is in shade, not the env map's sunlit disc (lifted by the
     // exposure, it turned glass, mirrors and rims beige).
     const shade = this.daylight ? Math.log2(this.v2Lift) / V2.adaptStops : 0;
     carSurroundUniforms.wsEnvGround.value = MathUtils.lerp(
@@ -899,13 +888,13 @@ export class Environment {
     );
   }
 
-  /** `light=v2`: the exposure lift under trees (`adapt`) and when it was last eased (-1 = snap on the next call). */
+  /** Daylight: the exposure lift under trees (`adapt`) and when it was last eased (-1 = snap on the next call). */
   private v2Lift = 1;
   private liftAt = -1;
 
   /**
-   * `light=v2` by day, every frame: ease the exposure toward the lift for the crown cover round the camera (0..1,
-   * `CanopyShadows.coverAt`). Snaps after a relight or a pause; a no-op for the default look.
+   * Daylight by day, every frame: ease the exposure toward the lift for the crown cover round the camera (0..1,
+   * `CanopyShadows.coverAt`). Snaps after a relight or a pause; a no-op for the per-map look.
    */
   adapt(cover: number, now = performance.now()): void {
     const goal = this.daylight ? canopyLift(cover, V2.adaptStops) : 1;
@@ -919,7 +908,7 @@ export class Environment {
   }
 
   /**
-   * `?light=v2` by day: the sun, the sky dome and its light, the ground's bounce, the haze and the exposure from the
+   * Daylight by day: the sun, the sky dome and its light, the ground's bounce, the haze and the exposure from the
    * physical atmosphere at this sun height (engine/atmosphere.ts); a weather's cloud deck passes a share of the clear
    * day's light. Returns the share of the env map's diffuse light to use.
    */
@@ -997,7 +986,7 @@ export class Environment {
   }
 
   /**
-   * `light=v2`: the light on sunlit flat ground and the sky's share of it under a clear noon sun through this map's air
+   * Daylight: the light on sunlit flat ground and the sky's share of it under a clear noon sun through this map's air
    * (cached per air).
    */
   private noonLight(def: EnvironmentDef): { ground: number; sky: number } {
@@ -1064,7 +1053,7 @@ export class Environment {
     dst.skyLut.value = src.skyLut.value;
     (dst.skySunE.value as Color).copy(src.skySunE.value);
     (dst.skyAmb.value as Color).copy(src.skyAmb.value);
-    // light=v2: no sun disc in the env map (the sun is the directional light; its disc in the PMREM lit everything twice).
+    // Daylight: no sun disc in the env map (the sun is the directional light; its disc in the PMREM lit all twice).
     if (this.daylight) dst.showSunDisc.value = 0;
     // Studio: a dim grey room instead of the sky, so the strip lights below dominate the reflections.
     if (nightDome) {
@@ -1143,7 +1132,7 @@ export class Environment {
     this.envMap = this.pmrem.fromScene(envScene, 0, 0.1, 2000).texture;
     this.scene.environment = this.envMap;
     // Key/fill balance: keep IBL + hemi low enough that sun shadows read clearly.
-    // light=v2: the sky is in scene light already.
+    // Daylight: the sky is in scene light already.
     this.scene.environmentIntensity = this.night
       ? NIGHT.envIntensity
       : this.daylight
@@ -1160,7 +1149,7 @@ export class Environment {
     const v2 = !!this.daylight;
     void LightProbeGenerator.fromCubeRenderTarget(this.renderer, cube)
       .then((probe) => {
-        // light=v2: the probe lights everything, trees included (their own SH term off); the hemisphere light
+        // Daylight: the probe lights everything, trees included (their own SH term off); the hemisphere light
         // carried the sky until it was ready.
         setTreeSky(probe.sh.coefficients, v2 ? 0 : intensity * diffuse);
         if (v2 && this.daylight) {

@@ -13,7 +13,7 @@ const HAZY = { mie: mieFromTurbidity(4), altitude: 600, albedo: 0.15 };
 const CLEAR = { mie: mieFromTurbidity(2), altitude: 600, albedo: 0.15 };
 const sinD = (deg: number) => Math.sin((deg * Math.PI) / 180);
 
-describe('light=v2 atmosphere', () => {
+describe('physical light atmosphere', () => {
   const noon = daylight(58, HAZY);
   const morning = daylight(20, HAZY);
   const low = daylight(5, HAZY);
@@ -64,7 +64,7 @@ describe('light=v2 atmosphere', () => {
   });
 });
 
-describe('light=v2 exposure reference', () => {
+describe('physical light exposure reference', () => {
   test('the noon light on sunlit ground: mostly sun, more sky through hazier air', () => {
     const opts = { mie: mieFromTurbidity(2), altitude: 600, albedo: 0.15 };
     const day = daylight(58, opts);
@@ -80,7 +80,7 @@ describe('light=v2 exposure reference', () => {
   });
 });
 
-describe('light=v2 exposure under trees', () => {
+describe('physical light exposure under trees', () => {
   test('no lift in the open or at the edge of a stand, the full lift in a closed stand, rising in between', () => {
     expect(canopyLift(0, 1)).toBe(1);
     expect(canopyLift(0.3, 1)).toBe(1);
@@ -95,7 +95,7 @@ describe('light=v2 exposure under trees', () => {
   });
 });
 
-describe('light=v2 exposure for a low sun', () => {
+describe('physical light exposure for a low sun', () => {
   test('none while the sky keeps most of its noon light, then a share of the further drop in stops', () => {
     const noonSky = luminance(daylight(58, HAZY).sky);
     for (const el of [58, 45, 30]) {

@@ -45,7 +45,7 @@ texture.needsUpdate = true;
 /**
  * Shared by every `carEnv` material. `wsSurroundOn`: x = strength (0 = the sky env only: studio, car viewer, quality
  * low), y = the car's diffuse sky light factor (1 = open sky; the covered share of the sky lights it less).
- * `wsEnvGround`: the env map's ground in the reflections (light=v2 under trees: less, `Environment.refreshExposure`).
+ * `wsEnvGround`: the env map's ground in the reflections (daylight under trees: less, `Environment.refreshExposure`).
  */
 export const carSurroundUniforms = {
   wsSurround: { value: texture },

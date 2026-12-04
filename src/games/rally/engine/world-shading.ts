@@ -79,15 +79,15 @@ export const worldUniforms = {
   /** Forest floor (`GroundTint.shade`, 0 = off): the share of the sky light the crowns shut out over the ground under them. */
   wsCanopyAO: { value: 0 },
   /**
-   * `?light=v2` (`setSkyVis`, `SKY_VIS`): the sky light a stand of trees shuts out round a point. x on (0 = off), y the
+   * Daylight (`setSkyVis`, `SKY_VIS`): the sky light a stand of trees shuts out round a point. x on (0 = off), y the
    * share it cuts off a face turned sideways / down, z off a face turned up, w the share of the sky a crown's leaves get.
    */
   wsSkyVis: { value: new Vector4(0, 0, 0, 0) },
-  /** `?light=v2` (`setSkyVis`): the share of the sun a leaf gets in its own crown's shade, 1 = the default look's. */
+  /** Daylight (`setSkyVis`): the share of the sun a leaf gets in its own crown's shade, 1 = the per-map look's. */
   wsLeafSun: { value: 1 },
-  /** `?light=v2` (`setSkyVis`): the share of the light through the leaves (`FOLIAGE_TERM`) a sunlit leaf passes, 1 = the default look's. */
+  /** Daylight (`setSkyVis`): the share of the light through the leaves (`FOLIAGE_TERM`) a sunlit leaf passes, 1 = the per-map look's. */
   wsLeafThru: { value: 1 },
-  /** `?light=v2` (`setSkyVis`): the share of the sun on leaves, near cards to the far forest (`SUN_TERMS`), 1 = the default look's. */
+  /** Daylight (`setSkyVis`): the share of the sun on leaves, near cards to the far forest (`SUN_TERMS`), 1 = the per-map look's. */
   wsLeafLit: { value: 1 },
   /** Baked terrain light (world/terrain-light.ts: R the shadow line, G sky in view, B its penumbra), its ground mapping and strengths. */
   wsTerrain: { value: null as Texture | null },
@@ -138,7 +138,7 @@ export const worldUniforms = {
    */
   wsHaze: { value: new Vector4(0, 0, 0, 0) },
   /**
-   * `?light=v2` (`setSkyHaze`): the haze's light varies round the view like the sky's horizon, rgb x cos(azimuth from
+   * Daylight (`setSkyHaze`): the haze's light varies round the view like the sky's horizon, rgb x cos(azimuth from
    * the sun) added to `wsHaze.rgb`, w = 1 on; `wsHazeLobe` x cos^12 is the glow round a low sun.
    */
   wsHazeSun: { value: new Vector4(0, 0, 0, 0) },
@@ -377,7 +377,7 @@ export function setEnvDiffuse(share: number): void {
 }
 
 /**
- * `?light=v2`: the sky's light on everything but the ground (which has its own terms) dimmed by the stand of trees
+ * Daylight: the sky's light on everything but the ground (which has its own terms) dimmed by the stand of trees
  * round it (`SKY_VIS`); `cut` = [sideways / down, up] at a closed stand, `leaves` the share a crown's foliage gets,
  * `leafSun` the share of the sun a leaf gets in its own crown's shade, `leafThru` the share of the light through the
  * leaves (both `FOLIAGE_TERM`), `leafLit` the share of the sun on leaves, near cards to the far forest (`SUN_TERMS`).
@@ -479,7 +479,7 @@ export function setHaze(display: Color | null, exposure = 1): void {
 }
 
 /**
- * `?light=v2`: the haze lit by the physical sky (engine/atmosphere.ts `horizonFit`, scene light, no tone-mapping
+ * Daylight: the haze lit by the physical sky (engine/atmosphere.ts `horizonFit`, scene light, no tone-mapping
  * inverse): a + b cos(azimuth from the sun) + d cos^12, so far land fades into the horizon of the sky behind it.
  */
 export function setSkyHaze(
@@ -494,7 +494,7 @@ export function setSkyHaze(
 const _haze = new Color();
 
 /**
- * Tail of the haze's optical depth (see `HAZE_FRAGMENT`) and how much more blue is dimmed than red; `weights` (`?light=v2`:
+ * Tail of the haze's optical depth (see `HAZE_FRAGMENT`) and how much more blue is dimmed than red; `weights` (daylight:
  * the atmosphere's extinction per channel, engine/atmosphere.ts) replaces the fixed red / blue ones.
  */
 export function setAerial(
@@ -1157,9 +1157,9 @@ const SUN_TERMS = /* glsl */ `
 			// Its own crown's shade (trees/materials.ts SPRITE_SHADOW_LOOKUP): the maps only add the other casters'.
 			wsSelfT = vTreeSelfT;
 			#ifdef USE_LIGHT_PROBES
-				// ?light=v2: the light that gets into the crown's shade takes only \`wsLeafSun\` of the sun (FOLIAGE_TERM).
+				// Daylight: the light that gets into the crown's shade takes only \`wsLeafSun\` of the sun (FOLIAGE_TERM).
 				wsSelfT *= mix( wsLeafSun, 1.0, wsSelfT );
-				// ... and a near card \`wsLeafLit\` of all its sun: the sun is matched on open ground, where the default look also
+				// ... and a near card \`wsLeafLit\` of all its sun: the sun is matched on open ground, where the per-map look also
 				// spread the sun disc from its env map; its leaves never took that, and at full sun the lit tips blew out pale.
 				directLight.color *= wsLeafLit;
 			#endif
@@ -1246,7 +1246,7 @@ const FOLIAGE_TERM = /* glsl */ `
 				float wsFwd = saturate( dot( - geometryViewDir, directLight.direction ) );
 				wsFwd *= wsFwd;
 				wsFwd *= wsFwd;
-				// ?light=v2 (\`wsLeafThru\`): tuned to the default look's sun, it whitened a back-lit card under the stronger one.
+				// Daylight (\`wsLeafThru\`): tuned to the per-map look's sun, it whitened a back-lit card under the stronger one.
 				float wsThru = float( RALLY_FOLIAGE );
 				#ifdef USE_LIGHT_PROBES
 					wsThru *= wsLeafThru;
@@ -1261,8 +1261,8 @@ const FOLIAGE_TERM = /* glsl */ `
 				reflectedLight.directDiffuse += directLight.color * mix( vec3( 1.0 ), material.diffuseColor / max( material.diffuseColor.g, 1e-3 ), 0.7 ) * ( 0.06 * wsGlint * saturate( dot( geometryNormal, directLight.direction ) ) );
 				// In the crown's shadow a leaf still gets the sun through and off the leaves round it (a leaf passes ~10 %
 				// and reflects as much, green-yellow): more light again than the sky gives it, so a crown's underside is
-				// not black. ?light=v2 (\`wsLeafSun\`): its sun is the default look's plus the fill the default look's env map
-				// spread from the sun disc, so the light in the shade, tuned to the default look's sun, takes a share of it.
+				// not black. daylight (\`wsLeafSun\`): its sun is the per-map look's plus the fill the per-map look's env map
+				// spread from the sun disc, so the light in the shade, tuned to the per-map look's sun, takes a share of it.
 				#ifdef USE_LIGHT_PROBES
 					wsSunC *= wsLeafSun;
 				#endif
@@ -1527,7 +1527,7 @@ const TERRAIN_SKY = /* glsl */ `
 `;
 
 /**
- * `?light=v2` (the only look with a light probe, so the default look never compiles it): everything but the ground
+ * Daylight (the only look with a light probe, so the per-map look never compiles it): everything but the ground
  * (`TERRAIN_SKY`, `CANOPY_FLOOR`) takes the sky the terrain leaves in view and loses the share a stand of trees round it
  * shuts out: the canopy cover averaged over ~24 m (one fetch of mip 3 of the 3 m canopy texture), more off a face turned
  * sideways or down (a crown's flank, a trunk) than off one turned up. A lone tree stays in the open sky. Leaves (tree
