@@ -475,12 +475,16 @@ interface ConiferShape {
    * 0.2-0.45 m).
    */
   sprayFrom?: number;
+  /** Needle clusters along each side spray (default 1, at its end): 2 = a twig with a tuft half way and one at its tip. */
+  sprayLeaves?: number;
   limbJitter?: [number, number];
   deadLimbs?: number;
   curl?: number;
   stubs?: { p: number; len: [number, number] };
   /** Share of the second-generation shoots that fork (an open, irregular crown; default 0: the layered whorls). */
   forks?: number;
+  /** The leader's top nods over by this many degrees (a hemlock's drooping tip; default 0: straight up). */
+  nod?: number;
 }
 
 /**
@@ -526,7 +530,13 @@ function conifer(o: ConiferShape): SpeciesDef {
       cond: `k < ${N}`,
       succ: `F(l)${leaf(0)}${whorl}>(rnd(10,40))A(l*${o.taper},k+1)`,
     },
-    { pred: 'A(l,k)', cond: `k >= ${N}`, succ: 'F(l*0.8)L' },
+    {
+      pred: 'A(l,k)',
+      cond: `k >= ${N}`,
+      succ: o.nod
+        ? `F(l*0.45)L&(${(o.nod * 0.4).toFixed(1)})F(l*0.35)L&(${(o.nod * 0.6).toFixed(1)})F(l*0.3)L`
+        : 'F(l*0.8)L',
+    },
   ];
   if (o.stubs)
     rules.push(
@@ -536,9 +546,11 @@ function conifer(o: ConiferShape): SpeciesDef {
   // Side sprays are needle tufts off the limb (no wood of their own): the branch budget draws every limb's axis out to
   // its needles instead of the first internodes of a thousand side shoots.
   const sprayFrom = o.sprayFrom ?? o.leafFrom - 2;
+  const sl = o.sprayLeaves ?? 1;
+  const sprayTwig = `f(l*${(0.6 / sl).toFixed(3)})L`.repeat(sl);
   const spray = (g: number) =>
     g >= sprayFrom
-      ? `[+(rnd(${s0},${s1}))f(l*0.6)L][-(rnd(${s0},${s1}))f(l*0.6)L]`
+      ? `[+(rnd(${s0},${s1}))${sprayTwig}][-(rnd(${s0},${s1}))${sprayTwig}]`
       : '';
   const curl = o.curl ? `^(rnd(${o.curl * 0.5},${o.curl * 1.5}))` : '';
   const dead = o.deadLimbs ?? 0;
@@ -761,6 +773,113 @@ export const TALL_BLACK_PINE = conifer({
   // Thin: the limbs the needles hang on show (the branch cap thickens it to fit).
   twigRadius: 0.006,
   collisionRadius: 0.1,
+  variants: 4,
+});
+
+/**
+ * Eastern hemlock of the Pennsylvania hollows, about 15-20 m: a broad, dense, very dark cone on a short bare foot, many
+ * near-level limbs drooping at their tips (a soft, feathery outline, no stiff whorls), fine flat needle sprays all along
+ * them; dark red-brown furrowed bark.
+ */
+export const HEMLOCK = conifer({
+  name: 'Hemlock',
+  bole: 1.8,
+  // (few long whorls: the turtle's heading shrinks over many rolls and a long leader stops growing, trees/math.ts rotate)
+  whorls: 11,
+  step: 1.25,
+  taper: 0.975,
+  perWhorl: 4,
+  limb: 4.2,
+  shape: 'cone',
+  // Low limbs slightly below level, the top ones rising: a broad cone with a nodding leader.
+  pitch: [100, 66],
+  // Uneven limb lengths: a soft, ragged outline, not a spruce's clean cone.
+  limbJitter: [0.55, 1.3],
+  deadLimbs: 0.1,
+  curl: -3,
+  spray: [40, 70],
+  leafFrom: 1,
+  sprayFrom: 0,
+  stubs: { p: 0.5, len: [0.2, 0.5] },
+  // The limb tips droop.
+  tropism: [0, -1, 0],
+  tropismStrength: 0.18,
+  // The leader's tip droops.
+  nod: 70,
+  baseRadius: 0.24,
+  bark: {
+    color: '#5e4a3e',
+    texture: 'furrowed',
+    scan: 'pine',
+    foot: { color: '#46382f', height: 3 },
+    tiling: 1.2,
+  },
+  foliage: {
+    kind: 'needles',
+    spriteSize: 1.1,
+    leaf: 'pine',
+    palette: ['#2e3d2f', '#334431', '#2b3a2d', '#32432f'],
+  },
+  scale: [0.9, 1.25],
+  maxSprites: 520,
+  maxBranchTriangles: 2200,
+  twigRadius: 0.006,
+  collisionRadius: 0.12,
+  variants: 4,
+});
+
+/**
+ * Eastern white pine, the tallest tree of the Pennsylvania woods, about 20-26 m: a straight dark-grey trunk bare to
+ * about 0.4 of its height but for dead stubs, then long level limbs in open tiers with sky between them, curving up at
+ * their ends, the top a ragged, flattened plume; soft blue-green needle tufts on the limbs' outer halves.
+ */
+export const WHITE_PINE = conifer({
+  name: 'White pine',
+  bole: 8,
+  whorls: 13,
+  step: 1.15,
+  taper: 0.975,
+  perWhorl: 5,
+  limb: 5.4,
+  // Long limbs to near the top: the plume, not a cone.
+  shape: 'column',
+  pitch: [90, 66],
+  curl: 4,
+  limbJitter: [0.45, 1.3],
+  forks: 0.18,
+  deadLimbs: 0.1,
+  spray: [45, 78],
+  // Needles along the whole limb in side twigs: a tier reads as a flat open plate, the tiers apart with sky between.
+  leafFrom: 0,
+  sprayFrom: 0,
+  // (each side twig with a tuft half way and one at its end: flat sprays at the limb ends)
+  sprayLeaves: 2,
+  stubs: { p: 0.45, len: [0.3, 0.9] },
+  tropism: [0, -1, 0],
+  tropismStrength: 0.05,
+  baseRadius: 0.27,
+  bark: {
+    color: '#5b5650',
+    texture: 'furrowed',
+    scan: 'pine',
+    foot: { color: '#423e39', height: 4 },
+    tiling: 1.2,
+  },
+  foliage: {
+    kind: 'needles',
+    // Soft tassels of long needles (trees/leaftex.ts `tassel`) towards the limb tips, not a solid plate.
+    spriteSize: 0.75,
+    // (its own atlas: long soft needles, trees/leaftex.ts LONG_NEEDLES)
+    leaf: 'longpine',
+    // A soft, pale blue-green: the lightest crown in the meadow, far lighter than the hemlock.
+    palette: ['#6f8c80', '#78958a', '#68857b', '#73907f'],
+  },
+  scale: [0.95, 1.15],
+  maxSprites: 1600,
+  maxBranchTriangles: 2600,
+  // Limbs thick enough to read as wood carrying the needles, not as wires against the sky.
+  twigRadius: 0.02,
+  collisionRadius: 0.12,
   variants: 4,
 });
 
@@ -1491,6 +1610,8 @@ export const SPECIES: readonly SpeciesDef[] = [
   BARE_OAK,
   BARE_LOCUST,
   DEAD_PINE,
+  HEMLOCK,
+  WHITE_PINE,
 ];
 
 const byName = new Map(SPECIES.map((s) => [s.name, s]));
@@ -1510,6 +1631,8 @@ export const TREE_TYPES: Readonly<Record<string, string>> = {
   plantation_pine: 'Plantation pine',
   black_pine: 'Black pine',
   tall_black_pine: 'Tall black pine',
+  hemlock_tree: 'Hemlock',
+  white_pine: 'White pine',
   juniper: 'Juniper',
   oak_tree: 'Oak',
   beech_tree: 'Beech',

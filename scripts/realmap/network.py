@@ -110,6 +110,44 @@ def extend_stage(network, metres):
     print(f'  runout: +{acc[cut]:.1f} m along {e["id"]}')
 
 
+def stage_line(cfg, proj, network):
+    """Config `stageLine` {file, step}: the stage road's line from a survey (a GeoJSON LineString, lon / lat [/ height],
+    e.g. traced through lidar ground) in place of the OpenStreetMap route: `stage.cps` every `step` m along it, its
+    length, and every node on the route moved onto it (its station re-measured, the ends of its edges with it).
+    Returns the line [n, 2] world metres."""
+    sl = cfg['stageLine']
+    g = json.load(open(os.path.join(ROOT, sl['file'])))
+    line = next(f for f in g['features'] if f['geometry']['type'] == 'LineString')['geometry']['coordinates']
+    p = np.array([proj.fwd(c[1], c[0]) for c in line], float)
+    acc = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+    step = sl.get('step', 10)
+    n = max(2, int(round(acc[-1] / step)))
+    at = np.linspace(0, acc[-1], n + 1)
+    cps = np.stack([np.interp(at, acc, p[:, 0]), np.interp(at, acc, p[:, 1])], 1)
+    st = network['stage']
+    st['cps'] = [[round(float(x), 2), round(float(z), 2)] for x, z in cps]
+    st['length'] = round(float(acc[-1]), 1)
+    st['spans'] = []
+    fine_at = np.arange(0, acc[-1], 0.5)
+    fine = np.stack([np.interp(fine_at, acc, p[:, 0]), np.interp(fine_at, acc, p[:, 1])], 1)
+    kd = cKDTree(fine)
+    moved = {}
+    for nd in network['nodes']:
+        if nd[4] < 0:
+            continue
+        _, i = kd.query([nd[1], nd[2]])
+        moved[nd[0]] = (round(float(fine[i, 0]), 2), round(float(fine[i, 1]), 2))
+        nd[1], nd[2] = moved[nd[0]]
+        nd[4] = round(float(fine_at[i]), 2)
+    for e in network['edges']:
+        for k, idx in ((0, 0), (1, len(e['pts']) - 2)):
+            m = moved.get(e['nodes'][k])
+            if m:
+                e['pts'][idx], e['pts'][idx + 1] = m
+    print(f'  stage line: {acc[-1]:.1f} m from {sl["file"]}, {len(cps)} control points, {len(moved)} route nodes moved')
+    return fine
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 CACHE = os.path.join(HERE, '.cache')
@@ -196,7 +234,11 @@ def main():
         return min(la0, la1), max(la0, la1), lo0, lo1
 
     print('osm...')
-    nodes, ntags, ways, _rels = ovp.load_base(ll_box(cfg['osmBox'], 150), CACHE)
+    if cfg.get('osm', {}).get('source') == 'api':
+        # (the plain OSM API, as bake.py: a small rural box, no Overpass mirror needed)
+        nodes, ntags, ways, _rels = bake.load_osm(*ll_box(cfg['osmBox'], 150))
+    else:
+        nodes, ntags, ways, _rels = ovp.load_base(ll_box(cfg['osmBox'], 150), CACHE)
     print(f'  {len(nodes)} nodes, {len(ways)} ways')
 
     print('route...')
@@ -399,6 +441,9 @@ def main():
         'tagSets': tag_sets,
         'edges': out_edges,
     }
+    if cfg.get('stageLine'):
+        smooth = stage_line(cfg, proj, network)
+        route_kd = cKDTree(smooth)
     network_survey.apply(cfg, ROOT, proj, network, smooth)
     extend_stage(network, cfg.get('runout', 0))
     with open(os.path.join(folder, 'network.json'), 'w') as f:

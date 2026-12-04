@@ -644,6 +644,16 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   (`separate`, the node push) keep their gaps at the surveyed widths (`widthK`). Bores side by side share one row of
   roof zones (`mergeHalls`). Up to `survey.wallsUntil` the stage's cut / fill
   walls stand only beside a surveyed retaining wall (`surveyedWall`), else a bank.
+- **Surveyed gravel stage** (`NetworkDef.surveyed`, `rattler`, pack `pa-forest`): the stage way takes its height, the fall
+  of each half and its width per metre from `road-survey.json` (lidar, `scripts/realmap/road_survey.py`; no design fit, a
+  template's `minK` lets it narrow to one car), and `v2/relief.ts` `RoadRelief` adds the relief the lidar cannot see by rules
+  (wheel tracks + ridge on the driven line, a thin band of loose stones along each edge, washboard on 7-12 % climbs and braking zones, seeded potholes where
+  water stands: flats, shade, low spots, draws, junction mouths). One function for the mesh (`gravelSurface`: a ribbon on
+  the v1 gravel shader, 0.5 m rows), the physics (`NetField.top`: potholes softened to a tyre's footprint) and the shader
+  (`gravel-road.ts` GR_HOLES: each hole per pixel from `gpuHoles`, ragged rim, silt floor). In rain the holes and low spots
+  fill from the bottom (`holeGap` by wetness) instead of the seeded puddles, and the car wades in that water
+  (`Ground.puddle` -> `NetField.holeWater`). The terrain sinks `Template.sink` under gravel so it stays below the holes.
+  Lidar ground cells more than `survey.lidar.despike` m off the DEM are stray returns, filled like holes.
 - **Road slab** (the v1 road slab rules on v2 sections): `NetField.meshSink` cuts the drawn terrain `SLAB_SINKS.asphalt` under the
   pavement (ramped over `SINK_RAMP`), drops the verge `EDGE_DROP` past a kerbless edge, never under a deck, a tunnel or a
   way passing under another; `slabSkirt` draws the slab's side (`SKIRT_DEPTH` down, `SKIRT_W` out, dark), none on other paving.
@@ -1045,6 +1055,9 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 | `jackie` · `jackie_2` (08:00)                                | spring | **15 / 21**   | 20 / 38     | 22 / 39     | 22 / 34 | 16 / 16 |
 |                                                              | summer | **24 / 31**   | 28 / 50     | 30 / 51     | 30 / 45 | 24 / 24 |
 |                                                              | autumn | **12 / 13**   | 17 / 26     | 19 / 27     | 19 / 23 | 14 / 14 |
+| `rattler` (15:30)                                            | spring | 8 / 8         | 16 / 24     | **18 / 25** | 16 / 17 | 7 / 7   |
+|                                                              | summer | 15 / 16       | 24 / 34     | **26 / 36** | 23 / 26 | 14 / 14 |
+|                                                              | autumn | 4 / 4         | 12 / 18     | **14 / 19** | 11 / 11 | 4 / 4   |
 
 <!-- /temps-matrix -->
 

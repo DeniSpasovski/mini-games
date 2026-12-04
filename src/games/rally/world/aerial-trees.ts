@@ -41,18 +41,19 @@ let disc: CircleGeometry | undefined;
  * Canopy of a tree type (its species' crown, trees/placement.ts) or an asset (measured from its farthest LOD,
  * variant 0). Also used by canopy-shadows.ts.
  */
-export function canopyOf(id: string): Canopy {
-  let c = canopies.get(id);
+export function canopyOf(id: string, variant = 0): Canopy {
+  const key = variant ? `${id}#${variant}` : id;
+  let c = canopies.get(key);
   if (c) return c;
   if (isTreeType(id)) {
-    const t = treeCanopy(id);
+    const t = treeCanopy(id, variant);
     c = {
       radius: t.radius,
       height: t.height,
       ry: t.ry,
       color: new Color(...t.color),
     };
-    canopies.set(id, c);
+    canopies.set(key, c);
     return c;
   }
   const meta = getAssetMeta(id);
@@ -101,6 +102,13 @@ export function isVegetation(asset: string): boolean {
   return isTreeType(asset) || getAssetMeta(asset).category === 'vegetation';
 }
 
+const fixedColors = new Map<string, Color>();
+function fixedColor(hex: string): Color {
+  let c = fixedColors.get(hex);
+  if (!c) fixedColors.set(hex, (c = new Color(hex)));
+  return c;
+}
+
 export class AerialTrees {
   readonly mesh: InstancedMesh;
   private material = new MeshStandardMaterial({ roughness: 1 });
@@ -111,6 +119,15 @@ export class AerialTrees {
     private grow = 1,
     /** Colour multiplier (a baked card matches the far forest's brighter crowns). */
     private gain = 1,
+    /** Each tree in its own variant's colour (a baked card, `MapDef.previewCard`), not variant 0's. */
+    private variants = false,
+    /**
+     * A card in another season: the trees not yet turned keep these (summer) colours, by tree type; `turned` = the
+     * share that shows the season's colour (default all).
+     */
+    private still?: { colors: Map<string, Color>; turned: number },
+    /** Tree type -> the type whose crown colour its discs take, or a '#rrggbb' colour (`MapDef.previewCard.colorAs`). */
+    private colorAs: Record<string, string> = {},
   ) {
     disc ??= new CircleGeometry(1, 10).rotateX(-Math.PI / 2);
     this.mesh = new InstancedMesh(disc, this.material, 0);
@@ -140,6 +157,23 @@ export class AerialTrees {
           if (!isVegetation(inst.asset)) continue;
           const c = canopyOf(inst.asset);
           const r = c.radius * inst.scale * this.grow;
+          const src = this.colorAs[inst.asset] ?? inst.asset;
+          const fixed = src.startsWith('#') ? fixedColor(src) : undefined;
+          // (a tree's colour is its own variant's: autumn crowns turn at their own pace, the conifers stay dark)
+          const keep =
+            this.still &&
+            hash3(Math.floor(inst.x * 3), Math.floor(inst.z * 3), 17) /
+              4294967296 >=
+              this.still.turned
+              ? this.still.colors.get(src)
+              : undefined;
+          const color = fixed
+            ? fixed
+            : keep
+              ? keep
+              : this.variants
+                ? canopyOf(src, isTreeType(inst.asset) ? inst.variant : 0).color
+                : canopyOf(src).color;
           // Column-major matrix: scale (r, 1, r), translate to canopy height.
           mats.push(r, 0, 0, 0, 0, 1, 0, 0, 0, 0, r, 0);
           mats.push(inst.x, inst.y + c.height * inst.scale, inst.z, 1);
@@ -148,7 +182,7 @@ export class AerialTrees {
             (hash3(Math.floor(inst.x * 7), Math.floor(inst.z * 7), 9) /
               4294967296) *
               0.24;
-          tint.copy(c.color).multiplyScalar(j * this.gain);
+          tint.copy(color).multiplyScalar(j * this.gain);
           cols.push(tint.r, tint.g, tint.b);
         }
         yield;

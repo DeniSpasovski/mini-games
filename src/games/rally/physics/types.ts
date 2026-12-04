@@ -61,6 +61,8 @@ export interface GroundProvider {
   ): number;
   /** Water surface height at (x, z) (canals / rivers), NaN where there is no water. */
   waterLevel?(x: number, z: number): number;
+  /** Water standing on the road at (x, z) on ground `wet` 0..1 (m deep); default the seeded puddles (puddles.ts). */
+  puddle?(x: number, z: number, wet: number): number;
 }
 
 export interface VehicleControls {

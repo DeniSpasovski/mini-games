@@ -1304,10 +1304,20 @@ const WET_PHYSICAL = /* glsl */ `
 				#endif
 			}
 		#endif
-		#ifdef RALLY_PUDDLES
+		#if defined( RALLY_PUDDLES ) || defined( WS_LOW_WATER )
 			// Standing water (puddles.ts, the physics' field): a damp rim, a thin film at the shore, a clear dark mirror in
 			// the middle that the rain's rings run over. Over gravel the water is muddy: it keeps the ground's colour.
-			vec3 wsPv = wsPuddle( wsPw.xz, wsWetAmt );
+			#if defined( GR_HOLES )
+				// (a surveyed gravel stage: the water stands in its own holes and hollows, gravel-road.ts)
+				vec3 wsPv = grHoleWater( grHole.x, wsWetAmt );
+				#define WS_LEVEL_WATER
+			#elif defined( WS_LOW_WATER )
+				// (the terrain: a surveyed stage's low spots on the grass shoulder, terrain-material.ts)
+				vec3 wsPv = wsLowWater( wsPw.xz, wsWetAmt );
+				#define WS_LEVEL_WATER
+			#else
+				vec3 wsPv = wsPuddle( wsPw.xz, wsWetAmt );
+			#endif
 			wsPd = wsPv.x * wsUp;
 			wsPdDeep = wsPv.y * wsUp;
 			float wsRim = wsPv.z * wsUp;
@@ -1316,8 +1326,21 @@ const WET_PHYSICAL = /* glsl */ `
 			if ( wsPd > 0.0 ) {
 				float wsRate = clamp( wsWet.y / 8.0, 0.0, 1.0 );
 				diffuseColor.rgb *= 1.0 - ( 0.3 + 0.3 * wsPdDeep ) * wsPd;
-				roughnessFactor = mix( roughnessFactor, mix( 0.2, 0.06, wsPdDeep ) + 0.05 * wsRate, wsPd );
+				#ifdef WS_LEVEL_WATER
+					// (a hole or a hollow in the dirt: brown, silty water you cannot see the bottom through when deep)
+					diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.05, 0.036, 0.022 ), wsPd * ( 0.6 + 0.35 * wsPdDeep ) );
+				#endif
+				#ifdef WS_LEVEL_WATER
+					// (silt in suspension and a skin of fines: a duller mirror than a puddle on tarmac)
+					roughnessFactor = mix( roughnessFactor, mix( 0.16, 0.06, wsPdDeep ) + 0.05 * wsRate, wsPd );
+				#else
+					roughnessFactor = mix( roughnessFactor, mix( 0.2, 0.06, wsPdDeep ) + 0.05 * wsRate, wsPd );
+				#endif
 				vec3 wsFlat = nonPerturbedNormal;
+				#ifdef WS_LEVEL_WATER
+					// (water in a hole lies level, not along the road's fall)
+					wsFlat = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+				#endif
 				float wsNear = 1.0 - smoothstep( 8.0, 26.0, length( vViewPosition ) );
 				if ( wsRate > 0.0 && wsNear > 0.0 ) {
 					vec2 wsRip = wsRipples( wsPw.xz, wsTime, wsRate * 0.9 ) * ( 0.17 * wsNear * ( 0.35 + 0.65 * wsPdDeep ) );
@@ -1336,7 +1359,7 @@ const WET_PHYSICAL = /* glsl */ `
  * wobbles. Muddy water over gravel mirrors less, the thin shore film less than the deep middle.
  */
 const PUDDLE_SKY = /* glsl */ `
-	#if defined( RALLY_PUDDLES ) && defined( USE_FOG )
+	#if ( defined( RALLY_PUDDLES ) || defined( WS_LOW_WATER ) ) && defined( USE_FOG )
 		if ( wsPd > 0.0 ) {
 			vec3 wsUpS = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 			float wsCos = saturate( dot( geometryNormal, geometryViewDir ) );
@@ -1348,7 +1371,27 @@ const PUDDLE_SKY = /* glsl */ `
 			#else
 				float wsClear = 1.0;
 			#endif
-			reflectedLight.indirectSpecular += wsSky * wsF * wsPd * mix( 0.3, 0.75, wsPdDeep ) * wsClear * 0.4;
+			float wsMirror = 0.4;
+			#ifdef WS_LEVEL_WATER
+				// (brown silty water in a hole or a hollow: looking down into it, little of the overcast's sheet, the brown water and
+				// a hint of the bottom; towards grazing the full Fresnel mirror of the sky and the tree line comes back)
+				float wsGraze = smoothstep( 0.5, 0.92, 1.0 - wsCos );
+				reflectedLight.indirectDiffuse *= 1.0 - 0.5 * wsPd;
+				// (the forest's edge in the mirror: a ragged line of dark crowns low over the horizon, gaps between the trunks)
+				vec3 wsRw = ( vec4( reflect( - geometryViewDir, geometryNormal ), 0.0 ) * viewMatrix ).xyz;
+				float wsAz = atan( wsRw.z, wsRw.x ) * 7.0;
+				float wsAi = floor( wsAz );
+				float wsAf = smoothstep( 0.0, 1.0, wsAz - wsAi );
+				float wsTop = 0.1 + 0.24 * mix( fract( sin( wsAi * 127.1 ) * 43758.5453 ), fract( sin( ( wsAi + 1.0 ) * 127.1 ) * 43758.5453 ), wsAf );
+				float wsTree = 1.0 - smoothstep( wsTop - 0.025, wsTop + 0.025, wsElev );
+				float wsGap = smoothstep( 0.55, 0.85, fract( sin( floor( wsAz * 6.0 ) * 311.7 ) * 43758.5453 ) );
+				wsSky *= mix( 1.0, mix( 0.12, 0.45, wsGap ), wsTree );
+				// (the environment map has no trees: its bright overcast stays only where the mirror shows open sky, and looking
+				// down into the water little of it at all)
+				reflectedLight.indirectSpecular *= 1.0 - wsPd * mix( 0.75, 0.9 * wsTree * ( 1.0 - 0.4 * wsGap ), wsGraze );
+				wsMirror = mix( 0.4, 0.9, wsGraze );
+			#endif
+			reflectedLight.indirectSpecular += wsSky * wsF * wsPd * mix( 0.3, 0.75, wsPdDeep ) * wsClear * wsMirror;
 		}
 	#endif
 `;

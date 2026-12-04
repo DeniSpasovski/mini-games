@@ -1,0 +1,91 @@
+{
+  "id": "rattler",
+  "name": "Rattler",
+  "out": "sources/maps/rattler/bake/data.json",
+  "folder": "src/games/rally/maps/rattler",
+  "origin": [41.6166, -77.3206],
+  "waypoints": [
+    [41.6011827, -77.2981109],
+    [41.6166, -77.3122],
+    [41.6320091, -77.3431704]
+  ],
+  "dem": {
+    "source": "3dep",
+    "cell": 5,
+    "credit": "Elevation: USGS 3D Elevation Program (3DEP) bare-earth DEM, public domain"
+  },
+  "heightBase": 300,
+  "detail": {
+    "cell": 10,
+    "extent": [-2800, 2800, -2600, 2600]
+  },
+  "outer": {
+    "cell": 50,
+    "extent": [-8000, 8000, -8000, 8000]
+  },
+  "landcover": {
+    "cell": 5,
+    "extent": [-2600, 2600, -2400, 2400],
+    "highTrees": "trees",
+    "osmWood": "trees"
+  },
+  "canopy": {},
+  "routeSmoothSigma": 4,
+  "routeTolerance": 0.8,
+  "minCornerRadius": 20,
+  "stage": 1,
+  "buildings": {
+    "microsoft": false,
+    "worldcover": false,
+    "manual": []
+  },
+  "osmBox": [-2600, 2600, -2400, 2400],
+  "route": {
+    "highways": false
+  },
+  "corridor": {
+    "streets": 220,
+    "highways": 220
+  },
+  "terrainFrom": "sources/maps/rattler/bake/data.json",
+  "horizonFrom": "sources/maps/rattler/bake/horizon.json",
+  "buildingsCorridor": 260,
+  "survey": {
+    "lidar": {
+      "ept": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/PA_Northcentral_B3_2019/",
+      "corridor": 60,
+      "from": 0,
+      "tile": 64,
+      "route": true,
+      "cache": "sources/maps/rattler/lidar",
+      "bin": true,
+      "box": [1792, 1920, 1600, 1792],
+      "despike": 5
+    }
+  },
+  "horizon": {
+    "radius": 25000
+  },
+  "stageLine": {
+    "file": "sources/maps/rattler/survey/rattler_centre.geojson",
+    "step": 10
+  },
+  "osm": {
+    "source": "api"
+  },
+  "roadSurvey": {
+    "csv": "sources/maps/rattler/survey/rattler_survey.csv",
+    "features": "sources/maps/rattler/survey/rattler_features.json",
+    "out": "src/games/rally/maps/rattler/road-survey.json",
+    "heightSigma": 1,
+    "heightSigmaAt": [[5400, 5445, 2, 10]],
+    "shoulder": 1.2,
+    "gravel": [
+      [0, 2060, 5.25],
+      [2060, 100000, 4.3]
+    ],
+    "minWidth": 3.9,
+    "maxWidth": 5.8,
+    "rough": [[5480, 5510]]
+  }
+}

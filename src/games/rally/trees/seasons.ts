@@ -26,6 +26,13 @@ const PALETTES: Readonly<
   'Tall black pine': {
     spring: ['#46563b', '#4c5b3d', '#415139', '#465941'],
   },
+  // (pale new shoots at the limb tips in spring)
+  Hemlock: {
+    spring: ['#34462f', '#3b4d31', '#30412d', '#4a5d36'],
+  },
+  'White pine': {
+    spring: ['#6c8a78', '#74917d', '#66836f', '#829a74'],
+  },
   Oak: {
     spring: ['#5c513a', '#5c5c39', '#586437', '#4f6037', '#475a37'],
     autumn: ['#3a4f30', '#585c37', '#7e7241', '#866f4a', '#785a44', '#685444'],

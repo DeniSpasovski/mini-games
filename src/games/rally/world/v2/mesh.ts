@@ -47,6 +47,7 @@ import {
 } from '../../engine/structure-textures';
 import { farShadowCaster } from '../far-shadow';
 import { SKIRT_DEPTH, SKIRT_W } from '../road-slab';
+import { gravelBase, setupGravelRibbon } from '../gravel-road';
 import type { World } from '../world';
 import {
   inPolygon,
@@ -72,6 +73,7 @@ import {
   type Under,
   runsOf,
   scaleAt,
+  sectionT,
   ST_DECK,
   ST_TUNNEL,
   WALL_CUT,
@@ -427,6 +429,14 @@ function materials(): Record<MatId, MeshStandardMaterial> {
 
 class Tiles {
   private map = new Map<string, Acc>();
+  private gravels = new Map<string, GravelAcc>();
+  /** The gravel ribbon piece of the tile at (x, z) (a surveyed stage's own: its holes in the shader). */
+  gravel(x: number, z: number, relief?: GravelRelief): GravelAcc {
+    const k = `${relief ? 'stage:' : ''}${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+    let a = this.gravels.get(k);
+    if (!a) this.gravels.set(k, (a = new GravelAcc(relief)));
+    return a;
+  }
   at(mat: MatId, x: number, z: number): Acc {
     const k = `${mat}:${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
     let a = this.map.get(k);
@@ -435,6 +445,10 @@ class Tiles {
   }
   build(group: Group): void {
     const m = materials();
+    for (const acc of this.gravels.values()) {
+      const mesh = acc.build();
+      if (mesh) group.add(mesh);
+    }
     for (const [k, acc] of this.map) {
       const id = k.slice(0, k.indexOf(':')) as MatId;
       const mesh = acc.build(m[id]);
@@ -1113,6 +1127,10 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
   const mid = frames[frames.length >> 1];
+  if (w.tpl.pave === 'gravel') {
+    gravelSurface(net, w, s0, s1, tiles);
+    return;
+  }
   if (w.tpl.pave !== 'terrain') {
     // pavement columns (crown at 0, every <= 3.5 m)
     const cols: number[] = [];
@@ -1306,6 +1324,163 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
       u += e.w;
     }
   }
+}
+
+/** Gravel ribbon rows along a surveyed stage / another gravel way (m) and the most column spacing across it (m). */
+const GRAVEL_ROW_STAGE = 0.5;
+const GRAVEL_ROW = 1;
+const GRAVEL_COL = 0.45;
+/** How far the ribbon reaches past the gravel's edge into the verge, where its stones thin out (m). */
+const GRAVEL_OUT = 0.4;
+/** Metres of road per gravel texture v (gravel-road.ts GR_TEXLEN). */
+const GRAVEL_TEX = 7;
+
+/**
+ * A gravel way's ribbon (the terrain's own gravel, world/gravel-road.ts): rows every GRAVEL_ROW(_STAGE) m, columns
+ * every GRAVEL_COL m out to GRAVEL_OUT past each edge, each vertex on the way's surface (on a surveyed stage its relief:
+ * tracks, ridge, edge stones, washboard, potholes - the shape the physics drives). Its wheel tracks follow the stage's driven
+ * line (`RoadRelief.line`), the same the relief's tracks lie on.
+ */
+function gravelSurface(
+  net: Network,
+  w: Way,
+  s0: number,
+  s1: number,
+  tiles: Tiles,
+): void {
+  const rel = w.relief;
+  const step = rel ? GRAVEL_ROW_STAGE : GRAVEL_ROW;
+  const nr = Math.max(1, Math.ceil((s1 - s0) / step));
+  const sec = w.sec;
+  let widest = 0;
+  for (let i = 0; i < w.al.n; i++)
+    widest = Math.max(widest, (sec.paveL + sec.paveR) * scaleAt(w, i));
+  const nc = Math.max(4, Math.ceil((widest + 2 * GRAVEL_OUT) / GRAVEL_COL));
+  // one ribbon piece per tile it starts in (rows shared at the joins: no crack)
+  let acc: GravelAcc | undefined;
+  let prev: number[] | undefined;
+  let prevRow: number[] | undefined;
+  for (let r = 0; r <= nr; r++) {
+    const s = Math.min(s1, s0 + r * step);
+    const fr = frameAt(w, s);
+    const k = scaleAt(w, fr.i, fr.f);
+    const hl = sec.paveL * k;
+    const hr = sec.paveR * k;
+    const line = rel ? rel.r.lineAt(s * rel.k) : 0;
+    const span = hl + hr + 2 * GRAVEL_OUT;
+    const a = tiles.gravel(fr.x, fr.z, rel);
+    const row: number[] = [];
+    for (let c = 0; c <= nc; c++) {
+      const u = c / nc;
+      const tw = -(hr + GRAVEL_OUT) + u * span;
+      const ts = sectionT(w, fr.i, fr.f, tw);
+      const h = net.surfaceAt(w, fr.i, fr.f, ts);
+      row.push(
+        fr.x + fr.tz * tw,
+        h,
+        fr.z - fr.tx * tw,
+        // (u: 0 = right edge of the ribbon, 1 = left; the fade's 0.075 of it lies about GRAVEL_OUT past the edge)
+        0.012 + 0.976 * u,
+        s / GRAVEL_TEX,
+        tw - line,
+        (tw >= 0 ? hl : hr) - Math.abs(tw),
+        line,
+      );
+    }
+    if (a !== acc) {
+      // a new piece: repeat the last row in it, so the pieces join
+      acc = a;
+      prevRow = prev ? acc.row(prev, nc) : undefined;
+    }
+    const cur = acc.row(row, nc);
+    if (prevRow)
+      for (let c = 0; c < nc; c++)
+        acc.quad(prevRow[c], prevRow[c + 1], cur[c], cur[c + 1]);
+    prevRow = cur;
+    prev = row;
+  }
+}
+
+/** A gravel ribbon piece: position, uv and the wheel-track frame `grX` (gravel-road.ts) per vertex. */
+class GravelAcc {
+  constructor(private relief?: GravelRelief) {}
+  pos: number[] = [];
+  uv: number[] = [];
+  grX: number[] = [];
+  idx: number[] = [];
+  /** Adds a row of vertices (8 values each: x, y, z, u, v, grX); returns their indices. */
+  row(vals: number[], nc: number): number[] {
+    const out: number[] = [];
+    for (let c = 0; c <= nc; c++) {
+      const o = c * 8;
+      out.push(this.pos.length / 3);
+      this.pos.push(vals[o], vals[o + 1], vals[o + 2]);
+      this.uv.push(vals[o + 3], vals[o + 4]);
+      this.grX.push(vals[o + 5], vals[o + 6], vals[o + 7]);
+    }
+    return out;
+  }
+  /** Quad between two rows (a, b on the earlier row, c, d on the later; across = right to left). */
+  quad(a: number, b: number, c: number, d: number): void {
+    this.idx.push(a, c, d, a, d, b);
+  }
+  build(): Mesh | undefined {
+    if (!this.idx.length) return undefined;
+    const g = new BufferGeometry();
+    g.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array(this.pos), 3),
+    );
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
+    g.setAttribute('grX', new BufferAttribute(new Float32Array(this.grX), 3));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const m = new Mesh(g, gravelMaterial(this.relief));
+    m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    // before the terrain (0): its fragments under the road fail the depth test and are never shaded (v1's ribbon)
+    m.renderOrder = -0.2;
+    m.name = 'net:gravel';
+    return m;
+  }
+}
+
+/** A surveyed stage's relief (Way.relief): its holes go in its ribbon's shader. */
+type GravelRelief = NonNullable<Way['relief']>;
+let gravelMat: MeshStandardMaterial | undefined;
+const stageGravelMats = new WeakMap<GravelRelief, MeshStandardMaterial>();
+/**
+ * The gravel ribbon's material: v1's gravel road (road-mesh.ts `getRoadMaterial('road')`), on the same shader; a
+ * surveyed stage's has its potholes and low spots per pixel, and the water in them (gravel-road.ts GR_HOLES).
+ */
+function gravelMaterial(relief?: GravelRelief): MeshStandardMaterial {
+  if (relief) {
+    let m = stageGravelMats.get(relief);
+    if (!m) {
+      m = new MeshStandardMaterial({
+        ...gravelBase(),
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -6,
+      });
+      m.defines = { RALLY_GROUND: 1, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
+      setupGravelRibbon(m, relief);
+      stageGravelMats.set(relief, m);
+    }
+    return m;
+  }
+  if (gravelMat) return gravelMat;
+  const m = new MeshStandardMaterial({
+    ...gravelBase(),
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -6,
+  });
+  m.defines = { RALLY_GROUND: 1, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
+  setupGravelRibbon(m);
+  gravelMat = m;
+  return m;
 }
 
 /** Shade of the slab's side (dark: the asphalt's cut edge, not lit like the top). */
@@ -5140,6 +5315,50 @@ const COVER_PROBE = [1.5, 3, 4.5];
 /** ... drawn in this many pieces a side per slab cell (the cells are ~1.5 m). */
 const EARTH_SUB = 3;
 const COVER_MAX = 2.5;
+
+/**
+ * A surveyed stage's lidar low spots in world space, for the terrain's water on the shoulder (terrain-material.ts
+ * `setLowWater`, the same dishes as relief.ts `lowDips`): per spot two texels (centre x, z, reach, depth) and (first
+ * axis texel, count, half length, half width), then its axis every metre (x, z, metres from the middle, 0). Undefined
+ * when the stage has none.
+ */
+export function lowWaterData(
+  net: Network,
+): { data: Float32Array; count: number } | undefined {
+  const w = net.ways.find((q) => q.relief);
+  const rel = w?.relief;
+  if (!w || !rel || !rel.r.lows.length) return undefined;
+  const lows = rel.r.lows;
+  const pts: number[] = [];
+  const heads: number[] = [];
+  let at = 2 * lows.length;
+  for (const p of lows) {
+    const mid = (p.s0 + p.s1) / 2;
+    const half = (p.s1 - p.s0) / 2;
+    const first = at;
+    let cx = 0;
+    let cz = 0;
+    let m = 0;
+    const axis: [number, number][] = [];
+    for (let st = p.s0; st <= p.s1 + 1e-6; st += 1) {
+      const fr = frameAt(w, Math.min(w.al.length, Math.max(0, st / rel.k)));
+      const x = fr.x + fr.tz * p.t;
+      const z = fr.z - fr.tx * p.t;
+      axis.push([x, z]);
+      pts.push(x, z, st - mid, 0);
+      cx += x;
+      cz += z;
+      m++;
+      at++;
+    }
+    cx /= m;
+    cz /= m;
+    const reach =
+      Math.max(...axis.map(([x, z]) => Math.hypot(x - cx, z - cz))) + p.rt;
+    heads.push(cx, cz, reach, p.d, first, m, half, p.rt);
+  }
+  return { data: new Float32Array([...heads, ...pts]), count: lows.length };
+}
 
 /** Share of the sky light under a tunnel roof (dark inside, the lamps and the portals' daylight only: drive videos). */
 export const TUNNEL_SHADE = 0.8;
