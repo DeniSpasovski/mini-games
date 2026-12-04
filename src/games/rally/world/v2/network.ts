@@ -6,6 +6,7 @@ import {
   Grid,
   inPolygon,
   limitGrade,
+  pointAt,
   type Projection,
   projectOnSegment,
   SegTable,
@@ -1019,6 +1020,14 @@ export class Network {
     if (road.runoutFrom < road.length)
       this.runoutFrom = Math.max(1, sampleAt(this.stage.al, road.runoutFrom));
     this.holdTunnels(data, road);
+    // (the survey narrows the parkway only from `surveyWidthsFrom` on: the template's width before it)
+    const from = def.surveyWidthsFrom;
+    if (from !== undefined && data.stage.widths?.length) {
+      const tplW = this.stage.sec.paveL + this.stage.sec.paveR;
+      data.stage.widths = data.stage.widths.map(([m, wd]) =>
+        m < from ? [m, Math.max(wd, tplW)] : [m, wd],
+      );
+    }
     if (data.stage.widths?.length) {
       const w = this.stage;
       w.widths = {
@@ -1057,6 +1066,7 @@ export class Network {
       this.nodes.get(w.nodes[0])?.ends.push({ way: w, atEnd: false });
       this.nodes.get(w.nodes[1])?.ends.push({ way: w, atEnd: true });
     }
+    if (from !== undefined) this.surveyWidthsFrom(from);
     // a mainline's surveyed width carries on only through a joint with another surveyed one
     for (const w of this.ways)
       if (!w.stage && w.widths)
@@ -4608,6 +4618,30 @@ export class Network {
     for (let i = n - 2; i >= 0; i--)
       d[i] = Math.min(d[i], d[i + 1] + (s[i + 1] - s[i]));
     return d;
+  }
+
+  /** `NetworkDef.surveyWidthsFrom`: a limited-access mainline's survey stations beside the stage before it at template width. */
+  private surveyWidthsFrom(from: number): void {
+    const st = this.stage;
+    const scale = st.widths?.scale ?? 1;
+    const pt = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const w of this.ways) {
+      if (w.stage || !w.widths || !/^(motorway|trunk)$/.test(w.kind)) continue;
+      const tplW = w.sec.paveL + w.sec.paveR;
+      w.widths.st = w.widths.st.map(([m, wd]) => {
+        pointAt(w.al, Math.min(w.al.length, m), pt);
+        let bd = Infinity;
+        let bs = 0;
+        for (let i = 0; i < st.al.n; i++) {
+          const d = (st.al.x[i] - pt.x) ** 2 + (st.al.z[i] - pt.z) ** 2;
+          if (d < bd) {
+            bd = d;
+            bs = st.al.s[i];
+          }
+        }
+        return bs * scale < from ? [m, Math.max(wd, tplW)] : [m, wd];
+      });
+    }
   }
 
   /** Parkway mainlines at their surveyed width per station (`widthK`: eased back to the template into a junction). */

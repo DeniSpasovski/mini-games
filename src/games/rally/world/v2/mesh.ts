@@ -76,6 +76,7 @@ import {
   sharesDeck,
   scaleAt,
   ST_DECK,
+  ST_GROUND,
   ST_TUNNEL,
   WALL_CUT,
   WALL_FILL,
@@ -1255,6 +1256,7 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
         tiles.at('kerb', mid.x, mid.z),
       );
     }
+    edgeKerb(net, field, w, frames, tiles.at('kerb', mid.x, mid.z));
   }
   // kerbs, sidewalks - not where another road's pavement lies (a street's sidewalk never crosses a ramp lane), nor on
   // a plaza's paving (its surveyed islands stand there: a street's sidewalk end would stand loose on the plaza)
@@ -1336,6 +1338,63 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
       }
       u += e.w;
     }
+  }
+}
+
+/**
+ * The parkway's low concrete kerb on its outer edge where the map has no barrier there (`wallStyles` barrier 'none'):
+ * EDGE_KERB_W wide, EDGE_KERB_H over the pavement, mown grass behind it (drive video 0:42, 1:21-1:31). Visual only (a
+ * car rolls over it).
+ */
+const EDGE_KERB_W = 0.25;
+const EDGE_KERB_H = 0.13;
+function edgeKerb(
+  net: Network,
+  field: NetField,
+  w: Way,
+  frames: Frame[],
+  acc: Acc,
+): void {
+  if (!(w.stage || w.corr)) return;
+  const t0 = -w.sec.paveR;
+  const t1 = t0 - EDGE_KERB_W;
+  const rows: number[][] = [];
+  const on: boolean[] = [];
+  for (const fr of frames) {
+    const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
+    const [xa, za] = lat(fr, t0);
+    const [xb, zb] = lat(fr, t1);
+    const h = net.surfaceAt(w, fr.i, fr.f, t0);
+    on.push(
+      net.outerBarrier(w, k) === 'none' &&
+        w.st[k] === ST_GROUND &&
+        w.wall[1][k] === 0 &&
+        !field.pavedByOther(xb, zb, h, w, 0.3, 0.6),
+    );
+    const land = Math.min(h, faceLand(field, fr, xb, zb, -1));
+    const bot = Math.max(h - 1, land - 0.05);
+    const top = h + EDGE_KERB_H;
+    const u = fr.s / 4;
+    rows.push([
+      acc.v(xa, h - 0.02, za, u, 0, 0.82),
+      acc.v(xa, top, za, u, EDGE_KERB_H / 4, 0.82),
+      acc.v(xa, top, za, u, 0, 1),
+      acc.v(xb, top, zb, u, EDGE_KERB_W / 4, 1),
+      acc.v(xb, top, zb, u, 0, 0.82),
+      acc.v(xb, bot, zb, u, (top - bot) / 4, 0.82),
+    ]);
+  }
+  for (let k = 0; k + 1 < frames.length; k++) {
+    if (!on[k] || !on[k + 1]) continue;
+    const a = rows[k];
+    const b = rows[k + 1];
+    // (the right side: each face wound to face out of the road, up, and out to the grass)
+    for (const [p, q] of [
+      [1, 0],
+      [3, 2],
+      [5, 4],
+    ])
+      acc.quad(a[p], a[q], b[p], b[q]);
   }
 }
 

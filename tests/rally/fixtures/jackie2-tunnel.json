@@ -1,5 +1,5 @@
 {
-  "note": "Queens Blvd tunnel area of jackie_2 (v2): every way with a tunnel run, its section and its alignment + profile around the run (s, x, z, y every 3rd sample). Re-captured 2026-11-25 with the deck heights from lidar (bridge and overpass tops, the land under them bridged, the stage's dips eased only around them): heights moved up to 0.8 m on purpose (the short underpasses under the stage), the alignment did not move.",
+  "note": "Queens Blvd tunnel area of jackie_2 (v2): every way with a tunnel run, its section and its alignment + profile around the run (s, x, z, y every 3rd sample). Re-captured 2026-11-25 with the deck heights from lidar (bridge and overpass tops, the land under them bridged, the stage's dips eased only around them): heights moved up to 0.8 m on purpose (the short underpasses under the stage), the alignment did not move. The street bore at -1181,406 re-captured 2026-12-04: it is one sample longer and its end moved 0.1-0.3 m under the parkway widened to its painted lanes.",
   "ways": {
     "stage": {
       "sec": [
@@ -411,51 +411,51 @@
       "runs": [
         [
           0,
-          19
+          20
         ]
       ],
       "rows": [
         [
           0,
-          -1181.41,
-          406.3,
-          4.13
+          -1181.51,
+          406.1,
+          4.15
         ],
         [
-          5.98,
-          -1176.5,
-          409.7,
-          3.76
+          5.78,
+          -1176.77,
+          409.41,
+          3.78
         ],
         [
-          11.95,
-          -1171.59,
-          413.11,
-          3.42
+          11.57,
+          -1172.04,
+          412.75,
+          3.45
         ],
         [
-          17.93,
-          -1166.68,
-          416.51,
-          3.06
+          17.35,
+          -1167.31,
+          416.07,
+          3.11
         ],
         [
-          23.9,
-          -1161.86,
-          420.05,
-          2.99
+          23.13,
+          -1162.65,
+          419.5,
+          3
         ],
         [
-          29.88,
-          -1157.14,
-          423.72,
-          2.99
+          28.92,
+          -1158.15,
+          423.12,
+          3
         ],
         [
-          35.85,
-          -1152.38,
-          427.32,
-          2.99
+          34.7,
+          -1153.63,
+          426.73,
+          3
         ]
       ]
     },
