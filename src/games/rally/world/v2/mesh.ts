@@ -1343,11 +1343,15 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
 
 /**
  * The parkway's low concrete kerb on its outer edge where the map has no barrier there (`wallStyles` barrier 'none'):
- * EDGE_KERB_W wide, EDGE_KERB_H over the pavement, mown grass behind it (drive video 0:42, 1:21-1:31). Visual only (a
- * car rolls over it).
+ * a sloped (mountable) face, not an upright one (drive video 0:42, 1:21-1:31: a pale band leaning back from a dark joint
+ * at the asphalt to the mown grass; the 3DEP lidar shows no step over about 0.1 m there). Across from the pavement edge:
+ * the joint EDGE_KERB_JOINT, the face rising EDGE_KERB_H over EDGE_KERB_RUN, a rounded top to EDGE_KERB_W, the back
+ * down to the grass. Visual only (a car rolls over it).
  */
-const EDGE_KERB_W = 0.25;
-const EDGE_KERB_H = 0.13;
+const EDGE_KERB_JOINT = 0.03;
+const EDGE_KERB_RUN = 0.3;
+const EDGE_KERB_W = 0.42;
+const EDGE_KERB_H = 0.11;
 function edgeKerb(
   net: Network,
   field: NetField,
@@ -1357,12 +1361,16 @@ function edgeKerb(
 ): void {
   if (!(w.stage || w.corr)) return;
   const t0 = -w.sec.paveR;
+  const tj = t0 - EDGE_KERB_JOINT;
+  const tf = tj - EDGE_KERB_RUN;
   const t1 = t0 - EDGE_KERB_W;
   const rows: number[][] = [];
   const on: boolean[] = [];
   for (const fr of frames) {
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
     const [xa, za] = lat(fr, t0);
+    const [xj, zj] = lat(fr, tj);
+    const [xf, zf] = lat(fr, tf);
     const [xb, zb] = lat(fr, t1);
     const h = net.surfaceAt(w, fr.i, fr.f, t0);
     on.push(
@@ -1375,24 +1383,30 @@ function edgeKerb(
     const bot = Math.max(h - 1, land - 0.05);
     const top = h + EDGE_KERB_H;
     const u = fr.s / 4;
+    const run = Math.hypot(EDGE_KERB_RUN, EDGE_KERB_H);
     rows.push([
-      acc.v(xa, h - 0.02, za, u, 0, 0.82),
-      acc.v(xa, top, za, u, EDGE_KERB_H / 4, 0.82),
-      acc.v(xa, top, za, u, 0, 1),
-      acc.v(xb, top, zb, u, EDGE_KERB_W / 4, 1),
-      acc.v(xb, top, zb, u, 0, 0.82),
-      acc.v(xb, bot, zb, u, (top - bot) / 4, 0.82),
+      // the joint: a dark line where the asphalt meets the concrete
+      acc.v(xa, h + 0.004, za, u, 0, 0.3),
+      acc.v(xj, h + 0.006, zj, u, EDGE_KERB_JOINT / 4, 0.3),
+      // the sloped face, then the top, then the back
+      acc.v(xj, h + 0.006, zj, u, 0, 0.92),
+      acc.v(xf, top - 0.01, zf, u, run / 4, 0.92),
+      acc.v(xf, top - 0.01, zf, u, 0, 0.86),
+      acc.v(xb, top, zb, u, (EDGE_KERB_W - EDGE_KERB_RUN) / 4, 0.86),
+      acc.v(xb, top, zb, u, 0, 0.7),
+      acc.v(xb, bot, zb, u, (top - bot) / 4, 0.7),
     ]);
   }
   for (let k = 0; k + 1 < frames.length; k++) {
     if (!on[k] || !on[k + 1]) continue;
     const a = rows[k];
     const b = rows[k + 1];
-    // (the right side: each face wound to face out of the road, up, and out to the grass)
+    // (the right side: each face wound to face up and out of the road, the back out to the grass)
     for (const [p, q] of [
       [1, 0],
       [3, 2],
       [5, 4],
+      [7, 6],
     ])
       acc.quad(a[p], a[q], b[p], b[q]);
   }
