@@ -35,6 +35,7 @@ import {
 } from './templates';
 import type {
   EdgeData,
+  NetBridge,
   NetPark,
   NetworkData,
   NetworkDef,
@@ -455,11 +456,17 @@ export const WALL_NONE = 0;
 export const WALL_CUT = 1;
 export const WALL_FILL = 2;
 
+/** Ways a and b share one bridge deck (`EdgeData.deckWith`): edge to edge, one structure. */
+export const sharesDeck = (a: Way, b: Way): boolean =>
+  a.deckWith === b.id || b.deckWith === a.id;
+
 export interface Way {
   index: number;
   id: string;
   kind: string;
   name?: string;
+  /** The way (id) whose roadway shares one bridge deck with this one (`EdgeData.deckWith`). */
+  deckWith?: string;
   stage: boolean;
   oneway: boolean;
   tpl: Template;
@@ -782,6 +789,8 @@ export class Network {
   readonly busLanes: number[][];
   /** Painted median outlines (`NetworkDef.paintedMedians`). */
   readonly paintedMedians: number[][];
+  /** Painted gores (`NetworkDef.paintedGores`). */
+  readonly paintedGores: number[][];
   /** The roads in the trench under a plaza (`trimToPlazas`): their open cut is never paved over. */
   readonly trench = new Set<Way>();
   readonly crossings: Crossing[] = [];
@@ -884,6 +893,7 @@ export class Network {
     this.bikeLanes = def.bikeLanes ?? [];
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
+    this.paintedGores = def.paintedGores ?? [];
     this.wallStyles = def.wallStyles ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
@@ -934,6 +944,7 @@ export class Network {
     // the OSM layers before any structure is solved (right of way needs them: a road crossing under a bridge is no neighbour)
     this.tagSets = data.tagSets;
     this.deckDefs = def.decks ?? [];
+    this.bridges = def.bridges ?? [];
     const sc = road.runoutFrom / Math.max(1, data.stage.length);
     this.stageSpans = data.stage.spans.map((sp) => [
       sp.from * sc,
@@ -1743,6 +1754,7 @@ export class Network {
       e.name,
     );
     (w as Way & { edge: EdgeData }).edge = e;
+    if (e.deckWith) w.deckWith = e.deckWith;
     if (e.widths?.length) w.widths = { st: e.widths, scale: 1 };
   }
 
@@ -1975,6 +1987,7 @@ export class Network {
       const hits = [0, 0];
       const rooms: number[][] = [[], []];
       let probes = 0;
+      let deckSide: 0 | 1 | undefined;
       for (let i = 1; i + 1 < w.al.n; i += 4) {
         probes++;
         const x = w.al.x[i];
@@ -2005,6 +2018,11 @@ export class Network {
           const room = Math.abs(lat) - halfLanes - halfOf(q);
           if (room > MEDIAN_REACH) continue;
           const side = lat >= 0 ? 0 : 1;
+          // (the roadway it shares a deck with: one pavement, no median, kerb or edge line between them)
+          if (sharesDeck(w, q)) {
+            deckSide = side;
+            continue;
+          }
           best[side] = Math.min(best[side], Math.max(0, room));
         }
         for (const side of [0, 1] as const)
@@ -2029,6 +2047,15 @@ export class Network {
         room,
         deck: !!w.tags.bridge,
       });
+      if (deckSide === 0) {
+        w.sec.left = [];
+        w.sec.footL = w.sec.paveL;
+        w.sec.paint = w.sec.paint.filter((m) => !(m.edge && m.t > 0));
+      } else if (deckSide === 1) {
+        w.sec.right = [];
+        w.sec.footR = w.sec.paveR;
+        w.sec.paint = w.sec.paint.filter((m) => !(m.edge && m.t < 0));
+      }
     }
   }
 
@@ -2066,24 +2093,38 @@ export class Network {
     this.clearNodes();
   }
 
-  /** Nodes at the stage road's end where the road runs straight on (`runsOnFromStageEnd`): joined to the stage there. */
-  private readonly stageRunOn = new Set<number>();
+  /**
+   * Nodes at the stage road's ends where a road runs straight on (`runsOnAtStageEnd`): joined to the stage there, by
+   * node id -> the stage station it joins at.
+   */
+  private readonly stageRunOn = new Map<number, number>();
 
-  /** Node at the stage road's last sample whose every arm leaves in line with the stage's end (the road running on). */
-  private runsOnFromStageEnd(node: NetNode): boolean {
+  /**
+   * The stage station a node joins where a road runs straight on at the stage road's first or last sample (every arm
+   * in line with the stage there, a ramp arriving at the start, the finish's road leaving it), else -1.
+   */
+  private runsOnAtStageEnd(node: NetNode): number {
     const st = this.stage.al;
-    const n = st.n - 1;
-    if (Math.hypot(node.x - st.x[n], node.z - st.z[n]) > STAGE_END_JOIN)
-      return false;
-    return node.ends.every((e) => {
-      const a = e.way.al;
-      const k = e.atEnd ? a.n - 1 : 0;
-      const sg = e.atEnd ? -1 : 1;
-      return (
-        a.tx[k] * sg * st.tx[n] + a.tz[k] * sg * st.tz[n] >
-        Math.cos(STAGE_END_TURN)
-      );
-    });
+    for (const [k, station] of [
+      [st.n - 1, st.length],
+      [0, 0],
+    ] as const) {
+      if (Math.hypot(node.x - st.x[k], node.z - st.z[k]) > STAGE_END_JOIN)
+        continue;
+      // (at the end the arms leave forward, at the start they arrive from behind: the sign of the stage's direction)
+      const dir = k === 0 ? -1 : 1;
+      const inLine = node.ends.every((e) => {
+        const a = e.way.al;
+        const j = e.atEnd ? a.n - 1 : 0;
+        const sg = (e.atEnd ? -1 : 1) * dir;
+        return (
+          a.tx[j] * sg * st.tx[k] + a.tz[j] * sg * st.tz[k] >
+          Math.cos(STAGE_END_TURN)
+        );
+      });
+      if (inLine) return station;
+    }
+    return -1;
   }
 
   /**
@@ -2103,8 +2144,9 @@ export class Network {
         node.kind = 'end';
         // (the stage's own end with the road running straight on from it: it stays there, the road paved on past the
         // finish - pushed off the stage it would leave a gap of bare land in front of a stopped car)
-        if (this.runsOnFromStageEnd(node)) {
-          this.stageRunOn.add(node.id);
+        const runOn = this.runsOnAtStageEnd(node);
+        if (runOn >= 0) {
+          this.stageRunOn.set(node.id, runOn);
           continue;
         }
       } else if (node.ends.length < 2) continue;
@@ -2351,7 +2393,11 @@ export class Network {
     const near = new Map<number, Projection>();
     for (const w of this.ways) {
       // (the stage road keeps its own edge rules: verges, kerbs, barriers by station)
-      if (w.stage || (!w.merge0 && !w.merge1)) continue;
+      // a roadway sharing a deck (`sharesDeck`): the wedge between it and its partner paved over its whole length
+      const deck = w.deckWith
+        ? this.ways.find((q) => q.id === w.deckWith)
+        : undefined;
+      if (w.stage || (!w.merge0 && !w.merge1 && !deck)) continue;
       const n = w.al.n;
       const L = w.al.length;
       let g: Way['gore'];
@@ -2359,11 +2405,17 @@ export class Network {
         const s = w.al.s[i];
         const d0 = w.merge0 ? s : Infinity;
         const d1 = w.merge1 ? L - s : Infinity;
-        if (Math.min(d0, d1) > GORE_REACH) continue;
-        const host = (d0 <= d1 ? w.into[0] : w.into[1])!;
+        const merge = Math.min(d0, d1) <= GORE_REACH;
+        if (!merge && !deck) continue;
+        const host = merge ? (d0 <= d1 ? w.into[0] : w.into[1])! : deck!;
         this.nearLines(w.al.x[i], w.al.z[i], 40, near, (q) => q !== host);
         const p = near.get(host.index);
-        if (!p || p.s < host.cut0 || p.s > host.al.length - host.cut1) continue;
+        // (a deck partner's wedge runs on past its trimmed end: over the plaza it starts from, no sliver at the tip)
+        if (
+          !p ||
+          (merge && (p.s < host.cut0 || p.s > host.al.length - host.cut1))
+        )
+          continue;
         if (
           Math.abs(
             w.al.tx[i] * host.al.tx[p.i] + w.al.tz[i] * host.al.tz[p.i],
@@ -2616,8 +2668,27 @@ export class Network {
         this.nearLines(x[i], z[i], reach, near, (q) => q === w || !outranks(q));
         let best = 0;
         let bestRank = -Infinity;
+        // beside the roadway it shares a deck with (`sharesDeck`): that one sets the gap, not the roads it runs on as
+        let partner: Way | undefined;
         for (const [qi, p] of near) {
           const q = this.ways[qi];
+          if (sharesDeck(w, q) && p.s > 0.5 && p.s < q.al.length - 0.5)
+            partner = q;
+        }
+        for (const [qi, p] of near) {
+          const q = this.ways[qi];
+          if (
+            partner &&
+            q !== partner &&
+            (this.sharesNode(q, partner) ||
+              (q.stage &&
+                partner.nodes.some(
+                  (id) =>
+                    (this.nodes.get(id)?.stage ?? -1) >= 0 ||
+                    this.stageRunOn.has(id),
+                )))
+          )
+            continue;
           const k = p.f < 0.5 ? p.i : Math.min(q.al.n - 1, p.i + 1);
           const dot = tx[i] * q.al.tx[k] + tz[i] * q.al.tz[k];
           if (crossing(qi, w.al.s[i])) continue;
@@ -2673,11 +2744,15 @@ export class Network {
             ? qSide +
               wSide * (2 * smoothstep(0, MERGE_TAPER, dEnd) - 1) -
               MERGE_OVERLAP
-            : roadways
-              ? (qLeft ? q.sec.paveL : q.sec.paveR) * widthK(q, p.s) +
-                (wLeft ? w.sec.paveL : w.sec.paveR) * widthK(w, s) +
-                NEIGHBOUR_GAP
-              : qSide + wSide + 0.9;
+            : sharesDeck(w, q)
+              ? // (one roadbed: the two roadways edge to edge, nothing between them)
+                (qLeft ? q.sec.paveL : q.sec.paveR) +
+                (wLeft ? w.sec.paveL : w.sec.paveR)
+              : roadways
+                ? (qLeft ? q.sec.paveL : q.sec.paveR) * widthK(q, p.s) +
+                  (wLeft ? w.sec.paveL : w.sec.paveR) * widthK(w, s) +
+                  NEIGHBOUR_GAP
+                : qSide + wSide + 0.9;
           const cur = p.t * sgn;
           if (cur >= need) continue;
           const push = (need - cur) * (wLeft ? -1 : 1) * fade;
@@ -3462,6 +3537,44 @@ export class Network {
   private tagSets: TagSet[] = [];
   private stageSpans: [number, number, number][] = [];
   private deckDefs: NonNullable<NetworkDef['decks']> = [];
+  /** The bridges built from their own survey (`NetworkDef.bridges`). */
+  bridges: NetBridge[] = [];
+
+  /** The surveyed bridge way `w` crosses on (`NetworkDef.bridges`), if any. */
+  bridgeOf(w: Way): NetBridge | undefined {
+    const osm = w.id.split('.')[0];
+    return this.bridges.find((b) => b.ways.includes(osm));
+  }
+
+  /** [from, to] along way `w` over a surveyed bridge's outline: its corners projected onto the way's line. */
+  outlineRange(w: Way, b: NetBridge): [number, number] {
+    const { n, s, x, z } = w.al;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let k = 0; k + 1 < b.outline.length; k += 2) {
+      const px = b.outline[k];
+      const pz = b.outline[k + 1];
+      let best = Infinity;
+      let bs = 0;
+      for (let i = 0; i + 1 < n; i++) {
+        const dx = x[i + 1] - x[i];
+        const dz = z[i + 1] - z[i];
+        const l2 = dx * dx + dz * dz || 1;
+        const f = Math.max(
+          0,
+          Math.min(1, ((px - x[i]) * dx + (pz - z[i]) * dz) / l2),
+        );
+        const d = Math.hypot(x[i] + dx * f - px, z[i] + dz * f - pz);
+        if (d < best) {
+          best = d;
+          bs = s[i] + (s[i + 1] - s[i]) * f;
+        }
+      }
+      lo = Math.min(lo, bs);
+      hi = Math.max(hi, bs);
+    }
+    return [lo, hi];
+  }
   /** Stage stations [from, to] of the one-off decks whose median is decked too (`NetworkDef.decks` `median`). */
   readonly medianDecks: [number, number][] = [];
 
@@ -3652,7 +3765,12 @@ export class Network {
             // (a one-off structure from the map data: at least its own length, and over the whole skewed footprint)
             const id = lower.id.split('.')[0];
             const own = this.deckDefs.find((d) => d.under.includes(id));
-            if (own) {
+            // (a bridge with its own survey: the deck over its outline, wherever the crossing lies)
+            const rec = this.bridgeOf(upper);
+            if (rec) {
+              const [a, b] = this.outlineRange(upper, rec);
+              this.markRange(upper, a, b, ST_DECK);
+            } else if (own) {
               const [a, b] = this.skewFootprint(upper, lower, sU, sL);
               const from = Math.min(sU - own.length / 2, a - DECK_SEAT);
               const to = Math.max(sU + own.length / 2, b + DECK_SEAT);
@@ -3755,7 +3873,8 @@ export class Network {
     for (const a of decked)
       for (const b of decked) {
         // (the two carriageways of one named street: ramps and other streets beside a deck stay apart)
-        if (a === b || !a.name || a.name !== b.name) continue;
+        if (a === b) continue;
+        if (!sharesDeck(a, b) && (!a.name || a.name !== b.name)) continue;
         let side: 0 | 1 | undefined;
         let from = Infinity;
         let to = -Infinity;
@@ -3807,6 +3926,20 @@ export class Network {
   }
 
   /** Way `w`'s side `side` at sample i faces another deck of one structure with it: no edge, the gap decked. */
+  /**
+   * Ways w and o are one roadbed (`sharesDeck`), or one is the stage road and the other shares one with the way the
+   * stage road runs on from (the Jackie 2 start ramp beside Highland Blvd): no barrier between them.
+   */
+  sharedRoadbed(w: Way, o: Way): boolean {
+    if (sharesDeck(w, o)) return true;
+    if (w.stage === o.stage) return false;
+    const other = w.stage ? o : w;
+    for (const id of this.stageRunOn.keys())
+      if (this.nodes.get(id)?.ends.some((e) => sharesDeck(e.way, other)))
+        return true;
+    return false;
+  }
+
   innerDeckOf(w: Way, i: number, side: 0 | 1): boolean {
     if (w.st[i] !== ST_DECK) return false;
     if (w.stage || w.corr) return side === 0 && this.medianDeckOf(w, i);
@@ -5146,7 +5279,7 @@ export class Network {
         continue;
       }
       if (this.stageRunOn.has(node.id)) {
-        node.h = valueAt(stage.al, base[0], stage.al.length);
+        node.h = valueAt(stage.al, base[0], this.stageRunOn.get(node.id)!);
         continue;
       }
       let rank = -1;
