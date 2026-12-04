@@ -21,7 +21,7 @@ import jerseyNormalUrl from '../../engine/facades/jersey_n.webp';
 import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
-import type { DryZone } from '../../engine/world-shading';
+import { addWorldUniforms, type DryZone } from '../../engine/world-shading';
 import { getTexture, type TextureId } from '../../engine/textures';
 import { hash3, hashString } from '../../../../shared/rng';
 import {
@@ -39,6 +39,7 @@ import {
   RAIL_STEEL,
 } from '../barrier-mesh';
 import { chainLinkMaterial, weatheredFace } from '../cut-wall-mesh';
+import { CW_NOISE_GLSL } from '../weathered-concrete';
 import {
   clearancePlateTexture,
   feetInches,
@@ -120,11 +121,9 @@ const WING_SINK = 0.35;
 const WALL_RAIN = { reach: [0.8, 3.2], dark: [0.1, 0.28], share: 0.7 } as const;
 /** A carried wall's cap reaches on over the land behind it to the street it holds, this far at most (m). */
 const CAP_REACH = 6;
-/** A street's paving just behind a cut wall (`walls`): the coping comes down to a kerb over it (m) when it lies at most
- * this far under it (m). */
+/** A street's paving right behind a cut wall (`walls`): the wall's cap is that pavement where it lies within
+ * WALL_STREET_LEVEL of the cap's top, or (a wall carrying it) at most WALL_STREET_KERB under it (m). */
 const WALL_STREET_KERB = 0.12;
-const WALL_STREET_DROP = 0.8;
-/** ... and its cap is that street's pavement where the street lies within this of the cap's top (m). */
 const WALL_STREET_LEVEL = 0.35;
 /** A bore wall past its headwall takes the top of the cut wall within this many samples (else the land's). */
 const PAST_REACH = 6;
@@ -541,8 +540,74 @@ function structureMaterials() {
   concrete.emissive.setHex(0xd8d2c4);
   concrete.emissiveMap = map;
   concrete.emissiveIntensity = CONCRETE_BOUNCE;
+  castFormwork(concrete);
   return (structMats = { stone, concrete });
 }
+/**
+ * Cast-in-place concrete's face (drive videos: the walls at 4 282 m and Metropolitan Ave): the formwork's plywood panels
+ * (FORM_W x FORM_H m) printed as thin dark joints with a tie hole grid (FORM_TIE m), and run-off staining - darker
+ * streaks running down the face and blotches - on every vertical face of the material, in world space (the walls'
+ * uvs run per run). Faded out where a joint would be under a pixel (no moire far off). Noise as the culverts'
+ * weathering (`CW_NOISE_GLSL`).
+ */
+const FORM_W = 2.44;
+const FORM_H = 1.22;
+const FORM_TIE = 0.61;
+function castFormwork(m: MeshStandardMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    addWorldUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vFwP;
+varying vec3 vFwN;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vFwP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+vFwN = normalize( mat3( modelMatrix ) * objectNormal );`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vFwP;
+varying vec3 vFwN;
+${CW_NOISE_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  {
+    float vert = 1.0 - smoothstep( 0.35, 0.6, abs( vFwN.y ) );
+    if ( vert > 0.0 ) {
+      // (along the face: the world axis closest to it, steady over a face whose normals wander - no chevrons)
+      float a = abs( vFwN.x ) > abs( vFwN.z ) ? vFwP.z : vFwP.x;
+      float y = vFwP.y;
+      float px = max( fwidth( a ), fwidth( y ) );
+      float near = 1.0 - smoothstep( 0.012, 0.035, px );
+      vec2 f = fract( vec2( a / ${FORM_W.toFixed(2)}, y / ${FORM_H.toFixed(2)} ) );
+      vec2 d = min( f, 1.0 - f ) * vec2( ${FORM_W.toFixed(2)}, ${FORM_H.toFixed(2)} );
+      float jw = max( 0.008, px );
+      float joint = 1.0 - smoothstep( jw * 0.5, jw * 1.5, min( d.x, d.y ) );
+      vec2 t = ( fract( vec2( a, y ) / ${FORM_TIE.toFixed(2)} + 0.5 ) - 0.5 ) * ${FORM_TIE.toFixed(2)};
+      float tie = 1.0 - smoothstep( 0.012, 0.02 + px, length( t ) );
+      // run-off: streaks down the face, heavier under the panel joints, and blotches
+      float streak = cwNoise( vec2( a * 3.1, y * 0.35 ) );
+      float run = smoothstep( 0.55, 0.85, streak ) * ( 0.55 + 0.45 * cwFbm( vec2( a * 0.7, y * 0.2 ) ) );
+      float blot = cwFbm( vec2( a, y ) * 0.8 + 5.0 );
+      diffuseColor.rgb *= mix( 1.0, 0.86 + 0.24 * blot, vert );
+      diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.68, 0.65, 0.6 ), vert * run * 0.55 );
+      diffuseColor.rgb *= 1.0 - vert * near * ( 0.32 * joint + 0.5 * tie );
+    }
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'v2-cast-formwork';
+}
+
 /**
  * Every Jersey (median, wall foot, ramp): one precast concrete, the CC0 Poly Haven barrier scan `concrete_road_barrier_02`
  * (`scripts/facades/bake-jersey.py`: weathered tan face, grey aggregate and grime at the foot), one tile per JERSEY_TEX_M m
@@ -595,13 +660,79 @@ let railMat: MeshStandardMaterial | undefined;
 /** A steel deck's painted girders (`deckStyles` 'steel'): dull paint, vertex colour (not the railings' bare metal). */
 let paintMat: MeshStandardMaterial | undefined;
 function paintedSteel(): MeshStandardMaterial {
-  return (paintMat ??= new MeshStandardMaterial({
+  if (paintMat) return paintMat;
+  paintMat = new MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.78,
     metalness: 0.1,
     side: DoubleSide,
     envMapIntensity: SHADE_SKY,
-  }));
+  });
+  weatheredSteel(paintMat);
+  return paintMat;
+}
+/**
+ * Old painted and galvanised steel out in the weather (drive video 3:34-3:36, Myrtle Ave: the girders' paint chalky
+ * and patchy, dark run-off down the fascia, the railing a dull grey with dirt and rust spots): world-space blotches that
+ * fade the colour towards a pale chalky grey, grime streaks running down the vertical faces, rust spots with their
+ * bleed under them, and dirt on the tops. Noise as the cast concrete's (`castFormwork`, `CW_NOISE_GLSL`).
+ */
+function weatheredSteel(m: MeshStandardMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    addWorldUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vWsP;
+varying vec3 vWsN;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vWsP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+vWsN = normalize( mat3( modelMatrix ) * objectNormal );`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vWsP;
+varying vec3 vWsN;
+${CW_NOISE_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  {
+    vec3 N = normalize( vWsN );
+    float vert = 1.0 - smoothstep( 0.35, 0.6, abs( N.y ) );
+    // along the face (vertical faces: the world axis closest to it, steady over a face whose normals wander) or the
+    // ground plane (tops, soffits)
+    vec2 q = vert > 0.5 ? vec2( abs( N.x ) > abs( N.z ) ? vWsP.z : vWsP.x, vWsP.y ) : vWsP.xz;
+    vec3 c = diffuseColor.rgb;
+    float l = dot( c, vec3( 0.3, 0.5, 0.2 ) );
+    // chalky, faded paint in patches
+    float fade = smoothstep( 0.3, 0.72, cwFbm( q * vec2( 0.45, 0.9 ) + 3.0 ) );
+    c = mix( c, mix( vec3( l ), c, 0.45 ) * 1.3 + 0.02, fade * 0.85 );
+    // fine mottling
+    c *= 0.8 + 0.34 * cwFbm( q * 3.7 + 11.0 );
+    // grime running down the faces
+    float run = smoothstep( 0.4, 0.8, cwNoise( vec2( q.x * 2.3, q.y * 0.3 ) ) ) * ( 0.4 + 0.6 * cwFbm( q * vec2( 0.6, 0.15 ) ) );
+    c = mix( c, c * vec3( 0.5, 0.48, 0.44 ), vert * run * 0.8 );
+    // rust spots and their bleed under them
+    float spot = smoothstep( 0.76, 0.9, cwFbm( q * 2.6 + 21.0 ) );
+    float bleed = smoothstep( 0.7, 0.88, cwFbm( vec2( q.x * 2.6, q.y * 0.55 ) + 21.0 ) ) * vert;
+    vec3 rust = vec3( 0.17, 0.1, 0.06 ) * ( 0.75 + 0.5 * cwNoise( q * 9.0 ) );
+    c = mix( c, rust, clamp( spot * 0.7 + bleed * 0.22, 0.0, 0.7 ) );
+    // dirt settled on the tops
+    float top = smoothstep( 0.6, 0.9, N.y );
+    c = mix( c, vec3( 0.2, 0.18, 0.15 ), top * ( 0.35 + 0.35 * cwFbm( q * 1.7 ) ) );
+    diffuseColor.rgb = c;
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'v2-weathered-steel';
 }
 /** Sky (environment) light on the v2 structures relative to other materials. */
 const SHADE_SKY = 3.2;
@@ -3938,7 +4069,9 @@ const PIPE_POST = 2.4;
 const PIPE_ARM_H = 1.35;
 const PIPE_ARM_OUT = 0.45;
 const PIPE_ARM_STEPS = 9;
-const GALVANISED: RGB = [0.6, 0.61, 0.6];
+/** The arm bar's half thickness along the rail (m). */
+const PIPE_ARM_HL = 0.018;
+const GALVANISED: RGB = [0.44, 0.45, 0.44];
 
 /** A pipe railing along `rows` at lateral `off` (`sg`: the deck's side, + = left; the arms lean out that way). */
 function pipeRail(b: Builder, rows: Row[], off: number, sg: number): void {
@@ -3975,23 +4108,30 @@ function pipeRail(b: Builder, rows: Row[], off: number, sg: number): void {
           y + top + 0.04,
           col,
         );
-      // its arm: on up from the top rail, bending out over the road beneath
-      for (let j = 0; j < PIPE_ARM_STEPS; j++) {
-        const t = (j + 0.5) / PIPE_ARM_STEPS;
-        const out = PIPE_ARM_OUT * t * t;
-        const y0 = y + top + (PIPE_ARM_H * j) / PIPE_ARM_STEPS;
-        b.box(
-          cx + r.tz * sg * out,
-          cz - r.tx * sg * out,
-          r.tx,
-          r.tz,
-          0.018,
-          0.02 + 0.06 * t,
-          y0,
-          y0 + PIPE_ARM_H / PIPE_ARM_STEPS + 0.015,
-          col,
+      // its arm: a bar swept on up from the top rail, bending out over the road beneath (smooth, no stepped boxes)
+      const ring: [number, number, number][][] = [];
+      for (let j = 0; j <= PIPE_ARM_STEPS; j++) {
+        const t = j / PIPE_ARM_STEPS;
+        const out = sg * PIPE_ARM_OUT * t * t;
+        const ay = y + top + PIPE_ARM_H * t;
+        const ax = cx + r.tz * out;
+        const az = cz - r.tx * out;
+        const hn = 0.02 + 0.04 * t;
+        ring.push(
+          [
+            [-PIPE_ARM_HL, -hn],
+            [PIPE_ARM_HL, -hn],
+            [PIPE_ARM_HL, hn],
+            [-PIPE_ARM_HL, hn],
+            [-PIPE_ARM_HL, -hn],
+          ].map(([al, ac]) => [
+            ax + r.tx * al + r.tz * ac,
+            ay,
+            az + r.tz * al - r.tx * ac,
+          ]),
         );
       }
+      b.grid(ring, col);
     }
   }
 }
@@ -4511,22 +4651,6 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                   ) +
                   0.12 +
                   jTop;
-            // (a street's paving just behind, a little under the coping: the wall's top at that paving's kerb height -
-            // its body is the sidewalk there, no slab standing out of the corner up to the kerb, Myrtle Ave's NE corner)
-            if (w.st[kk] !== ST_TUNNEL && !w.wallLane[side][kk]) {
-              const [px, pz] = lat(
-                fr,
-                tWall + v + sg * (WALL_BACK + WALK_PROBE),
-              );
-              const hit = field.top(px, pz, top);
-              if (
-                hit &&
-                hit.surface !== 'grass' &&
-                hit.h < top - WALL_STREET_KERB &&
-                hit.h > top - WALL_STREET_DROP
-              )
-                top = Math.max(E + 0.6, hit.h + WALL_STREET_KERB);
-            }
             // (a wing's open end: its last metre comes down to the land in front of it, the bank meeting the coping -
             // no end face with the bank's toe standing out in front of it)
             const tip =
@@ -4697,7 +4821,9 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                 i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
               ),
             );
-            if (!w.wallCarried[side][kk]) return 0;
+            // (only where the cap is that pavement: no slab at the cap's height standing over a lower sidewalk, a
+            // grey ramp up from it - Myrtle Ave's NE corner)
+            if (!w.wallCarried[side][kk] || !paved[k]) return 0;
             for (let o = 0.5; o <= CAP_REACH; o += 0.5) {
               const off = tWall + back + sg * o;
               // (the city street space paves the land behind the wall: no cap over it, which stood as a grey slab
@@ -5085,9 +5211,10 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
           );
         }
         // (a map's pipe railing on the girder's parapet in place of the chain-link: Myrtle Ave, drive video 3:34)
+        // (on the painted steel's weathered material: dull galvanising, grime and rust bleed)
         if (!jersey && cap.length >= 2 && net.deckRailing(w) === 'pipe')
           pipeRail(
-            p.metal,
+            p.paint,
             cap,
             sg * (inner + (PARAPET_IN + edge - inner) / 2),
             sg,
