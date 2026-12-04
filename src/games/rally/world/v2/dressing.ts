@@ -20,6 +20,7 @@ import {
   roadFenceRuns,
 } from './mesh';
 import {
+  barrierOff,
   DECK_DEPTH,
   type Network,
   runsOf,
@@ -315,7 +316,9 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       const tm = lt(a);
       const mx = (a.x + b.x) / 2 + ((a.tz + b.tz) / 2) * tm;
       const mz = (a.z + b.z) / 2 - ((a.tx + b.tx) / 2) * tm;
-      if (field.pavedByOther(mx, mz, y + h / 2, w, 0.3, h / 2 + 0.6)) continue;
+      // (a paved median under a shared Jersey is no lane: `gores` off, `Network.medianGores`)
+      if (field.pavedByOther(mx, mz, y + h / 2, w, 0.3, h / 2 + 0.6, false))
+        continue;
       push(
         boxAlong(
           a.x + a.tz * lt(a),
@@ -342,14 +345,17 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
           const a = s0 > w.cut0 + 1 ? s0 + cut : s0;
           const b = s1 < w.al.length - w.cut1 - 1 ? s1 - cut : s1;
           if (b - a < 0.5) continue;
+          // (the stage road's median Jersey centred in a shared median, `barrierOff`)
+          const tAt = (i: number, f = 0) =>
+            t + sg * (barrierOff(w, side, i, f) - BARRIER_OFF);
           along(
             w,
             a,
             b,
-            t,
+            tAt,
             kind === 'jersey' ? JERSEY_H : 0.8,
             kind === 'jersey' ? 0.6 : 0.25,
-            (fr) => net.surfaceAt(w, fr.i, fr.f, t),
+            (fr) => net.surfaceAt(w, fr.i, fr.f, tAt(fr.i, fr.f)),
           );
         }
     }

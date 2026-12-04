@@ -334,8 +334,9 @@ describe('jackie 2: street space self-checks', () => {
         ` sidewalk paving on real roadbed ${walkOnRoad} m2`,
     );
     // (cells by the stage's cut edge west of the Kew end, 0.3 m: the paving's clip line; one by the Cypress Hills St
-    // deck's north corner, 0.4 m, where the bank meets the abutment)
-    expect(above).toBeLessThanOrEqual(6);
+    // deck's north corner, 0.4 m, where the bank meets the abutment; since the parkway keeps its full lanes, one in the
+    // gore nose between the north carriageway and its ramp at 2 030 m, 0.7 m, one at the cut edge by the street at 1 870 m)
+    expect(above).toBeLessThanOrEqual(8);
     expect(raised).toBeLessThan(10);
   });
 

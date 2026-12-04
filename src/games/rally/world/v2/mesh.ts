@@ -66,6 +66,8 @@ import {
 import {
   DECK_DEPTH,
   goreAt,
+  BARRIER_OFF,
+  barrierOff,
   hostEdgeAcross,
   type Junction,
   type Network,
@@ -76,6 +78,7 @@ import {
   scaleAt,
   sectionT,
   ST_DECK,
+  ST_GROUND,
   ST_TUNNEL,
   WALL_CUT,
   WALL_FILL,
@@ -249,8 +252,7 @@ function jerseyLook(
 }
 /** Length of the turned-down end of a free Jersey run (m). */
 export const JERSEY_END = 4;
-/** Barrier centre beyond the pavement edge (m). */
-export const BARRIER_OFF = 0.45;
+export { BARRIER_OFF };
 /**
  * `sharedMedian`: the road beside this close (m, from the barrier line to its pavement) shares its barrier - the usual
  * 1.5-3 m median of the stage road with one Jersey; a wider one (a grass median, a median slab) has one on each side.
@@ -1272,6 +1274,7 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
         tiles.at('kerb', mid.x, mid.z),
       );
     }
+    edgeKerb(net, field, w, frames, tiles.at('kerb', mid.x, mid.z));
   }
   // kerbs, sidewalks - not where another road's pavement lies (a street's sidewalk never crosses a ramp lane), nor on
   // a plaza's paving (its surveyed islands stand there: a street's sidewalk end would stand loose on the plaza)
@@ -1511,6 +1514,63 @@ function gravelMaterial(relief?: GravelRelief): MeshStandardMaterial {
   setupGravelRibbon(m);
   gravelMat = m;
   return m;
+}
+
+/**
+ * The parkway's low concrete kerb on its outer edge where the map has no barrier there (`wallStyles` barrier 'none'):
+ * EDGE_KERB_W wide, EDGE_KERB_H over the pavement, mown grass behind it (drive video 0:42, 1:21-1:31). Visual only (a
+ * car rolls over it).
+ */
+const EDGE_KERB_W = 0.25;
+const EDGE_KERB_H = 0.13;
+function edgeKerb(
+  net: Network,
+  field: NetField,
+  w: Way,
+  frames: Frame[],
+  acc: Acc,
+): void {
+  if (!(w.stage || w.corr)) return;
+  const t0 = -w.sec.paveR;
+  const t1 = t0 - EDGE_KERB_W;
+  const rows: number[][] = [];
+  const on: boolean[] = [];
+  for (const fr of frames) {
+    const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
+    const [xa, za] = lat(fr, t0);
+    const [xb, zb] = lat(fr, t1);
+    const h = net.surfaceAt(w, fr.i, fr.f, t0);
+    on.push(
+      net.outerBarrier(w, k) === 'none' &&
+        w.st[k] === ST_GROUND &&
+        w.wall[1][k] === 0 &&
+        !field.pavedByOther(xb, zb, h, w, 0.3, 0.6),
+    );
+    const land = Math.min(h, faceLand(field, fr, xb, zb, -1));
+    const bot = Math.max(h - 1, land - 0.05);
+    const top = h + EDGE_KERB_H;
+    const u = fr.s / 4;
+    rows.push([
+      acc.v(xa, h - 0.02, za, u, 0, 0.82),
+      acc.v(xa, top, za, u, EDGE_KERB_H / 4, 0.82),
+      acc.v(xa, top, za, u, 0, 1),
+      acc.v(xb, top, zb, u, EDGE_KERB_W / 4, 1),
+      acc.v(xb, top, zb, u, 0, 0.82),
+      acc.v(xb, bot, zb, u, (top - bot) / 4, 0.82),
+    ]);
+  }
+  for (let k = 0; k + 1 < frames.length; k++) {
+    if (!on[k] || !on[k + 1]) continue;
+    const a = rows[k];
+    const b = rows[k + 1];
+    // (the right side: each face wound to face out of the road, up, and out to the grass)
+    for (const [p, q] of [
+      [1, 0],
+      [3, 2],
+      [5, 4],
+    ])
+      acc.quad(a[p], a[q], b[p], b[q]);
+  }
 }
 
 /** Shade of the slab's side (dark: the asphalt's cut edge, not lit like the top). */
@@ -6762,7 +6822,10 @@ export function barrierLateral(
       if (s < a || s > b) continue;
       const fr = frameAt(w, s);
       const sg = side === 0 ? 1 : -1;
-      const t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + BARRIER_OFF);
+      const t =
+        sg *
+        ((side === 0 ? w.sec.paveL : w.sec.paveR) +
+          barrierOff(w, side, fr.i, fr.f));
       return sideShift(fr, side) + t;
     }
   return undefined;
@@ -6947,24 +7010,21 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
     for (const { kind, runs } of barrierPlan(net, field, w, side))
       for (const [s0, s1] of runs) {
         const rows: Row[] = [];
-        for (const s of rowsBetween(w, s0, s1)) {
-          const fr = frameAt(w, s);
-          rows.push(
-            rowOf(fr, net.surfaceAt(w, fr.i, fr.f, t), sideShift(fr, side)),
+        // (the stage road's median Jersey centred in a shared median: each row moved out by its own offset, `barrierOff`)
+        const rowAt = (fr: Frame): Row => {
+          const off = barrierOff(w, side, fr.i, fr.f) - BARRIER_OFF;
+          return rowOf(
+            fr,
+            net.surfaceAt(w, fr.i, fr.f, t + sg * off),
+            sideShift(fr, side) + sg * off,
           );
-        }
+        };
+        for (const s of rowsBetween(w, s0, s1)) rows.push(rowAt(frameAt(w, s)));
         if (rows.length < 2) continue;
         const p = parts.at(rows[0].x, rows[0].z);
         if (kind === 'jersey') {
           // one strip per precast section: a dark joint between them, each a little lighter / darker (weathering)
-          const row = (d: number) => {
-            const fr = frameAt(w, d);
-            return rowOf(
-              fr,
-              net.surfaceAt(w, fr.i, fr.f, t),
-              sideShift(fr, side),
-            );
-          };
+          const row = (d: number) => rowAt(frameAt(w, d));
           let j = 0;
           // (the sections start at the run's start: where it carries on from the previous way piece, a joint there -
           // a colour changes only at a section's joint, never part way along one)

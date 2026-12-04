@@ -7,6 +7,7 @@ import {
   Grid,
   inPolygon,
   limitGrade,
+  pointAt,
   type Projection,
   projectOnSegment,
   SegTable,
@@ -190,6 +191,19 @@ const GORE_MAX = 9;
  */
 const MEDIAN_GORE_MAX = 4.25;
 const MEDIAN_GORE_DH = 0.6;
+/** Barrier centre beyond the pavement edge (m). */
+export const BARRIER_OFF = 0.45;
+/** The shared median Jersey's centre eased over this many samples each way (~2 m apart): no wiggle with the gap. */
+const MEDIAN_BAR_EASE = 10;
+
+/** Way w's barrier centre on `side` past its pavement edge at sample i + f (m): BARRIER_OFF, or `Way.medianBar`. */
+export function barrierOff(w: Way, side: 0 | 1, i: number, f = 0): number {
+  const m = side === 0 ? w.medianBar : undefined;
+  if (!m) return BARRIER_OFF;
+  const a = Math.min(m.length - 1, Math.max(0, i));
+  const b = Math.min(m.length - 1, a + 1);
+  return m[a] + (m[b] - m[a]) * f;
+}
 /** Wedge width (m) past which a gore's paving falls back to the way's own edge: the island's nose (`goreAt`). */
 const GORE_NOSE = 3.5;
 /** A gore's paving runs on under a deck (`Way.gore` roofed) from this far before it (m along the way). */
@@ -576,6 +590,11 @@ export interface Way {
     /** 1 where the wedge is the median beside the stage road's Jersey (`medianGores`): paved to the host's edge. */
     median?: Uint8Array;
   };
+  /**
+   * The stage road's median Jersey centre past its left pavement edge per sample (m), where a carriageway beside it shares
+   * it over a paved median (`medianGores`): the middle of the median, eased along the road; BARRIER_OFF elsewhere.
+   */
+  medianBar?: Float64Array;
   /**
    * Surveyed width per station (the stage: `stage.widths`; a parkway mainline: its edge's `widths`), m along = s * scale
    * (`widthK`): the right-of-way pass keeps neighbours apart at these widths, `stageScale` / `mainlineScale` narrow to them.
@@ -1014,6 +1033,14 @@ export class Network {
     if (road.runoutFrom < road.length)
       this.runoutFrom = Math.max(1, sampleAt(this.stage.al, road.runoutFrom));
     this.holdTunnels(data, road);
+    // (the survey narrows the parkway only from `surveyWidthsFrom` on: the template's width before it)
+    const from = def.surveyWidthsFrom;
+    if (from !== undefined && data.stage.widths?.length) {
+      const tplW = this.stage.sec.paveL + this.stage.sec.paveR;
+      data.stage.widths = data.stage.widths.map(([m, wd]) =>
+        m < from ? [m, Math.max(wd, tplW)] : [m, wd],
+      );
+    }
     if (data.stage.widths?.length) {
       const w = this.stage;
       w.widths = {
@@ -1052,6 +1079,7 @@ export class Network {
       this.nodes.get(w.nodes[0])?.ends.push({ way: w, atEnd: false });
       this.nodes.get(w.nodes[1])?.ends.push({ way: w, atEnd: true });
     }
+    if (from !== undefined) this.surveyWidthsFrom(from);
     // a mainline's surveyed width carries on only through a joint with another surveyed one
     for (const w of this.ways)
       if (!w.stage && w.widths)
@@ -2910,6 +2938,46 @@ export class Network {
       }
       if (g) w.gore = g;
     }
+    // the shared Jersey in the middle of the paved median (drive video: one barrier, the same shoulder each side)
+    const st = this.stage;
+    const n = st.al.n;
+    const raw = new Float64Array(n).fill(BARRIER_OFF);
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      this.nearLines(
+        st.al.x[i],
+        st.al.z[i],
+        st.sec.paveL + MEDIAN_GORE_MAX + 12,
+        near,
+        (q) => !q.gore?.median,
+      );
+      for (const [qi, p] of near) {
+        const q = this.ways[qi];
+        if (q.gore?.median?.[p.i] !== 1 && q.gore?.median?.[p.i + 1] !== 1)
+          continue;
+        const e = hostEdgeAcross(this, q, p, st.al.tx[i], st.al.tz[i]);
+        if (!e || e.sg < 0) continue;
+        const gap = e.u - worldT(st, i, 0, st.sec.paveL);
+        if (gap > MEDIAN_GORE_MAX + 0.5) continue;
+        raw[i] = Math.max(BARRIER_OFF, gap / 2);
+        any = true;
+        break;
+      }
+    }
+    if (any) {
+      const m = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        let c = 0;
+        for (let j = i - MEDIAN_BAR_EASE; j <= i + MEDIAN_BAR_EASE; j++) {
+          if (j < 0 || j >= n) continue;
+          sum += raw[j];
+          c++;
+        }
+        m[i] = Math.max(BARRIER_OFF, sum / c);
+      }
+      st.medianBar = m;
+    }
   }
 
   // --- right of way ----------------------------------------------------------------------------------------------------
@@ -4588,6 +4656,30 @@ export class Network {
     for (let i = n - 2; i >= 0; i--)
       d[i] = Math.min(d[i], d[i + 1] + (s[i + 1] - s[i]));
     return d;
+  }
+
+  /** `NetworkDef.surveyWidthsFrom`: a limited-access mainline's survey stations beside the stage before it at template width. */
+  private surveyWidthsFrom(from: number): void {
+    const st = this.stage;
+    const scale = st.widths?.scale ?? 1;
+    const pt = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const w of this.ways) {
+      if (w.stage || !w.widths || !/^(motorway|trunk)$/.test(w.kind)) continue;
+      const tplW = w.sec.paveL + w.sec.paveR;
+      w.widths.st = w.widths.st.map(([m, wd]) => {
+        pointAt(w.al, Math.min(w.al.length, m), pt);
+        let bd = Infinity;
+        let bs = 0;
+        for (let i = 0; i < st.al.n; i++) {
+          const d = (st.al.x[i] - pt.x) ** 2 + (st.al.z[i] - pt.z) ** 2;
+          if (d < bd) {
+            bd = d;
+            bs = st.al.s[i];
+          }
+        }
+        return bs * scale < from ? [m, Math.max(wd, tplW)] : [m, wd];
+      });
+    }
   }
 
   /** Parkway mainlines at their surveyed width per station (`widthK`: eased back to the template into a junction). */

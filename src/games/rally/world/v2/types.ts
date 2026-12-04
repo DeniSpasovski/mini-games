@@ -155,6 +155,12 @@ export type PackId = 'nyc' | 'mk-rural' | 'pa-forest';
 
 export interface NetworkDef {
   data: NetworkData;
+  /**
+   * The parkway's surveyed widths (the stage road's and the limited-access mainlines' `widths`) narrow its pavement
+   * only from this stage station on (m); before it the template's lanes and shoulders stand (aerial photo: the city
+   * map's roadbed outlines run inside the painted edge lines there).
+   */
+  surveyWidthsFrom?: number;
   patches?: NetworkPatch[];
   pack: PackId;
   /**
