@@ -162,10 +162,11 @@ const t = (id: string, o: Partial<Template>): Template => ({
 /** Every template by id (`setTemplate` patches name them). */
 export const TEMPLATES: Record<string, Template> = Object.fromEntries(
   [
-    // The 1930s parkway: two narrow lanes, a concrete median barrier, stone walls in the cuts, stone-faced bridges.
+    // The 1930s parkway: two lanes (3.6 m: the 2024 aerial reads 7.0-7.7 m between the painted lines), a concrete
+    // median barrier, stone walls in the cuts, stone-faced bridges.
     t('nyc_parkway', {
       rank: 10,
-      laneW: 3.35,
+      laneW: 3.6,
       lanes: [2, 0],
       onewayLanes: 2,
       parkW: 0,
@@ -206,7 +207,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     // twin decks) this one has its own on the median edge (both carriageways alike: the stage runs either way).
     t('nyc_parkway_twin', {
       rank: 9,
-      laneW: 3.35,
+      laneW: 3.6,
       lanes: [2, 0],
       onewayLanes: 2,
       parkW: 0,

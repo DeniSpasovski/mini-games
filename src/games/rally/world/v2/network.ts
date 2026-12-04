@@ -2904,6 +2904,7 @@ export class Network {
     const st = this.stage;
     const n = st.al.n;
     const raw = new Float64Array(n).fill(BARRIER_OFF);
+    const on = new Uint8Array(n);
     let any = false;
     for (let i = 0; i < n; i++) {
       this.nearLines(
@@ -2922,6 +2923,7 @@ export class Network {
         const gap = e.u - worldT(st, i, 0, st.sec.paveL);
         if (gap > MEDIAN_GORE_MAX + 0.5) continue;
         raw[i] = Math.max(BARRIER_OFF, gap / 2);
+        on[i] = 1;
         any = true;
         break;
       }
@@ -2938,6 +2940,15 @@ export class Network {
         }
         m[i] = Math.max(BARRIER_OFF, sum / c);
       }
+      // (the ease stays on the paving: back to BARRIER_OFF at the paved median's ends, never past them over the dirt)
+      const off = new Float64Array(n).fill(Infinity);
+      for (let i = 0, d = Infinity; i < n; i++) off[i] = d = on[i] ? d + 1 : 0;
+      for (let i = n - 1, d = Infinity; i >= 0; i--)
+        off[i] = Math.min(off[i], (d = on[i] ? d + 1 : 0));
+      for (let i = 0; i < n; i++)
+        m[i] =
+          BARRIER_OFF +
+          (m[i] - BARRIER_OFF) * Math.min(1, off[i] / MEDIAN_BAR_EASE);
       st.medianBar = m;
     }
   }
