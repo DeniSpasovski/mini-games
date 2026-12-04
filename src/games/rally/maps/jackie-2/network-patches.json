@@ -126,5 +126,11 @@
     "to": 36,
     "kind": "bridge",
     "note": "one deck over the parkway carries the merged ramp"
+  },
+  {
+    "op": "pinHeight",
+    "node": 775973903,
+    "y": 9.2,
+    "note": "Memory Road / Highland Way junction south of the cemetery underpass at 2 750 m: at grade (lidar 9.4); the underpass lane dips from it, not the whole cemetery corner 4 m down"
   }
 ]

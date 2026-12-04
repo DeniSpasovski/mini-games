@@ -215,6 +215,8 @@ function stripHeight(aE: number, bE: number, da: number, db: number): number {
 function sat(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
+/** ... a median's land off a decked median's end may stand this far (m) off the level between its edges, at MEDIAN_APPROACH. */
+const APPROACH_GIVE = 2.5;
 /** A strip between two roads narrower than this (m, verge to verge) is one plane from edge to edge. */
 const STRIP_MAX = 8;
 
@@ -2010,6 +2012,14 @@ export class NetField {
     // (the retained fill behind an abutment wall reaches up to the deck it carries: no gap under its side over the land)
     if (behindCarried && deckUnder < Infinity)
       floor = Math.max(floor, Math.min(deckUnder, cap));
+    // (a median running up to a decked median: level edge to edge at the slab's end, its own land MEDIAN_APPROACH off it
+    // - no mound standing over the slab, 2 744 m)
+    const ma = net.medianApproach(x, z);
+    if (ma) {
+      const give = (1 - ma.f) * APPROACH_GIVE;
+      floor = Math.max(floor, Math.min(cap, ma.h - give));
+      cap = Math.min(cap, ma.h + give);
+    }
     if (floor > h) h = floor;
     if (cap < h) h = cap;
     return Math.min(h, hard);

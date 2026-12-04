@@ -373,6 +373,9 @@ const CROSS_ALONG = 0.86;
 const CROSS_RUN = 120;
 /** A decked median's widest reach between twin decks' edges (m, `medianDeckTop`). */
 const MEDIAN_DECK_REACH = 16;
+/** A median running up to a decked median: levelled edge to edge over this many m (along the stage road) off the slab's
+ * ends (`medianApproach`). */
+const MEDIAN_APPROACH = 16;
 /** Tunnelled roadways within this of each other (m) share one slab. */
 const TRENCH_REACH = 40;
 /** The other carriageway blends from the stage road's profile back to its own over this length (m). */
@@ -1066,6 +1069,7 @@ export class Network {
     // (the decks run on over the lanes beneath: the twin decks' shared stretch again, as long as the decks are now)
     this.twinDecks();
     this.medianBoxes = undefined;
+    this.approachBoxes = undefined;
     this.divides = [];
     this.portalRuns = [];
     for (const w of this.ways) this.wallsOf(w, surfaceAt, onRoad, land);
@@ -1868,6 +1872,84 @@ export class Network {
     if (a.d + b.d > MEDIAN_DECK_REACH) return undefined;
     return a.h + ((b.h - a.h) * a.d) / Math.max(0.01, a.d + b.d);
   }
+
+  /**
+   * A point of the median between the stage road and its other carriageway within MEDIAN_APPROACH of a decked median
+   * (`medianDecks`): the level from one pavement edge to the other (`h`) and how close to the slab it lies (`f`, 1 at its
+   * end, 0 MEDIAN_APPROACH off it) - so the median's land meets the slab's end at its top, not as a mound standing over
+   * it (2 744 m). Undefined elsewhere.
+   */
+  medianApproach(x: number, z: number): { h: number; f: number } | undefined {
+    if (!this.medianDecks.length) return undefined;
+    const st = this.stage;
+    if (!this.approachBoxes) {
+      const pad = MEDIAN_DECK_REACH + 12;
+      this.approachBoxes = this.medianDecks.map(([a, b]) => {
+        const box: [number, number, number, number] = [
+          Infinity,
+          Infinity,
+          -Infinity,
+          -Infinity,
+        ];
+        for (let i = 0; i < st.al.n; i++) {
+          const s = st.al.s[i];
+          if (s < a - MEDIAN_APPROACH - 2 || s > b + MEDIAN_APPROACH + 2)
+            continue;
+          box[0] = Math.min(box[0], st.al.x[i] - pad);
+          box[1] = Math.min(box[1], st.al.z[i] - pad);
+          box[2] = Math.max(box[2], st.al.x[i] + pad);
+          box[3] = Math.max(box[3], st.al.z[i] + pad);
+        }
+        return box;
+      });
+    }
+    if (
+      !this.approachBoxes.some(
+        (b) => x >= b[0] && z >= b[1] && x <= b[2] && z <= b[3],
+      )
+    )
+      return undefined;
+    this.nearLines(
+      x,
+      z,
+      MEDIAN_DECK_REACH + 12,
+      this.nearMedian,
+      (w) => !w.stage && !w.corr,
+    );
+    let a:
+      { h: number; d: number; vx: number; vz: number; gap: number } | undefined;
+    let b: typeof a;
+    for (const [wi, p] of this.nearMedian) {
+      const w = this.ways[wi];
+      const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
+      const foot = p.t >= 0 ? w.sec.footL : w.sec.footR;
+      if (Math.abs(p.t) <= foot) return undefined;
+      const s = w.stage ? p.s : (w.corr?.[k] ?? NaN);
+      if (Number.isNaN(s)) continue;
+      let gap = Infinity;
+      for (const [r0, r1] of this.medianDecks)
+        gap = Math.min(gap, s < r0 ? r0 - s : s > r1 ? s - r1 : 0);
+      if (gap > MEDIAN_APPROACH) continue;
+      const sg = p.t >= 0 ? 1 : -1;
+      const e = {
+        h: this.surfaceAt(w, p.i, p.f, sg * foot),
+        d: Math.abs(p.t) - foot,
+        vx: w.al.tz[k] * sg,
+        vz: -w.al.tx[k] * sg,
+        gap,
+      };
+      if (w.stage) {
+        if (!a || e.d < a.d) a = e;
+      } else if (!b || e.d < b.d) b = e;
+    }
+    if (!a || !b || a.vx * b.vx + a.vz * b.vz > -0.3) return undefined;
+    if (a.d + b.d > MEDIAN_DECK_REACH) return undefined;
+    return {
+      h: a.h + ((b.h - a.h) * a.d) / Math.max(0.01, a.d + b.d),
+      f: 1 - Math.min(a.gap, b.gap) / MEDIAN_APPROACH,
+    };
+  }
+  private approachBoxes?: [number, number, number, number][];
 
   /** Nearest centreline point of every way near (x, z) within `reach` (m): way index -> projection. */
   nearLines(
@@ -5111,7 +5193,9 @@ export class Network {
             s: c.sL,
             y: yl - down,
             flat: flatL,
-            g: L.stage ? 0.035 : Math.min(0.06, L.tpl.maxGrade),
+            g: L.stage
+              ? 0.035
+              : (L.tpl.dipGrade ?? Math.min(0.06, L.tpl.maxGrade)),
             mode: 'down',
           };
           shape(L.al, bl, d.s, d.y, d.flat, d.g, d.mode);

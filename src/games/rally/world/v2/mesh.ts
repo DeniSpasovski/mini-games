@@ -252,10 +252,11 @@ export const BARRIER_OFF = 0.45;
 /**
  * `sharedMedian`: the road beside this close (m, from the barrier line to its pavement) shares its barrier - the usual
  * 1.5-3 m median of the stage road with one Jersey; a wider one (a grass median, a median slab) has one on each side.
- * The barrier of its own is never shorter than SHARED_MEDIAN_MIN m (no stubs where the median's width wavers).
+ * The barrier of its own is never shorter than SHARED_MEDIAN_MIN m (no stubs where the median's width wavers or the
+ * carriageways part over open paving, past the finish).
  */
 const SHARED_MEDIAN_REACH = 3.8;
-const SHARED_MEDIAN_MIN = 30;
+const SHARED_MEDIAN_MIN = 50;
 /** Barrier pieces a sample apart (m) are one run; a run shorter than BARRIER_MIN m is dropped. */
 const BARRIER_JOIN = 2.6;
 /** A run of one kind ending this short (m) of the next kind's start runs on to it. */
@@ -310,9 +311,9 @@ const STEEL_GIRDER_GAP = 2.2;
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
 /** A retaining wall's poured concrete: weathered mid grey, darker than a deck's fresh concrete (drive video 1:39 -
- * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face; in the sun about
- * as bright as the Jerseys in front of it, in shade darker). */
-const RETAIN: RGB = [0.57, 0.56, 0.53];
+ * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face; the video's walls
+ * are about as bright as the asphalt beside them, 0.85-1.05 of it). */
+const RETAIN: RGB = [0.4, 0.39, 0.37];
 /** A wall's concrete apron at road level (dirty, darker than the wall above it: drive video 1:42). */
 const APRON: RGB = [0.52, 0.51, 0.48];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
@@ -479,7 +480,7 @@ function structureMaterials() {
   stone.color.setRGB(0.8, 0.78, 0.75);
   stone.envMapIntensity = SHADE_SKY;
   const concrete = b.concrete.clone();
-  concrete.color.setScalar(0.6);
+  concrete.color.setScalar(CONCRETE_ALBEDO);
   concrete.envMapIntensity = CONCRETE_SKY;
   // (the `conc` builders' uv unit is 4 m, `Parts`)
   const rep = 4 / CAST_SCAN_M;
@@ -505,6 +506,11 @@ function structureMaterials() {
   concrete.normalMap = normalMap;
   concrete.roughnessMap = roughnessMap;
   concrete.roughness = 1;
+  // (the Jerseys' bounce light, `jerseyMaterial`: a face in shade - a deck's fascia, the far wall - stays a mid grey,
+  // not near black beside the sunlit wall; the same cast concrete in the drive video 1:39)
+  concrete.emissive.setHex(0xd8d2c4);
+  concrete.emissiveMap = map;
+  concrete.emissiveIntensity = CONCRETE_BOUNCE;
   return (structMats = { stone, concrete });
 }
 /**
@@ -574,6 +580,11 @@ const SHADE_SKY = 3.2;
  * Jerseys in front of it (drive video 1:39), not a pale face that outshines them; in the sun it hardly changes.
  */
 const CONCRETE_SKY = 2.2;
+/** The cast concrete's albedo scale (times the wall / deck vertex colours): darker than the bridges' 0.6 - a cut wall in the
+ * sun read as a pale face, half again brighter than the asphalt (drive video 1:39: about as bright as the road). */
+const CONCRETE_ALBEDO = 0.35;
+/** ... and its bounce light (emissive, times the scan's colour). */
+const CONCRETE_BOUNCE = 0.15;
 /** A tunnel's soffit and girders: the structures' concrete / painted steel with the light from below (CEILING_BOUNCE). */
 let ceilMats:
   { concrete: MeshStandardMaterial; steel: MeshStandardMaterial } | undefined;

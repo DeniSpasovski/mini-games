@@ -101,6 +101,8 @@ export interface Template {
    * road's own median barrier is the one between them (the stage road's opposite carriageway).
    */
   sharedMedian?: boolean;
+  /** Grade of its dip under a road crossing over it (default 6 %, or its maxGrade if less). */
+  dipGrade?: number;
   /** The lamp asset (default `street_lamp`). */
   lampAsset?: string;
   /**
@@ -380,6 +382,10 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       centreLine: 'none',
       smoothing: 30,
       maxGrade: 0.15,
+      // (a lane through a low underpass: down to it and back up close to the bridge, not a 6 % trench 80 m long - the
+      // cemetery underpass at the Jackie's 2 750 m, lidar: the lanes at grade 20 m from the parkway)
+      dipGrade: 0.16,
+      clearance: 3.6,
       daylight: { ...STREET_DAYLIGHT, maxCut: 1.8, maxFill: 1.8 },
       lampEvery: 0,
       parked: 0,
