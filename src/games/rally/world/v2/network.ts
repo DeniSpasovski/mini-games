@@ -5267,7 +5267,7 @@ export class Network {
   }
 
   /** Way `w`'s deck railing when the map's `deckStyles` names one (OSM way id), undefined = the chain-link. */
-  deckRailing(w: Way): 'picket' | undefined {
+  deckRailing(w: Way): 'pipe' | undefined {
     const osm = w.id.split('.')[0];
     return this.deckStyles.find((d) => d.way === osm)?.railing;
   }

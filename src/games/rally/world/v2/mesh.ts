@@ -124,6 +124,8 @@ const CAP_REACH = 6;
  * this far under it (m). */
 const WALL_STREET_KERB = 0.12;
 const WALL_STREET_DROP = 0.8;
+/** ... and its cap is that street's pavement where the street lies within this of the cap's top (m). */
+const WALL_STREET_LEVEL = 0.35;
 /** A bore wall past its headwall takes the top of the cut wall within this many samples (else the land's). */
 const PAST_REACH = 6;
 /** A tunnel lane wall's thickness (m). */
@@ -3925,65 +3927,68 @@ function chainLink(
   }
 }
 
-/** A picket railing (`deckStyles` railing 'picket'): height over the parapet, picket and post spacing (m); its posts'
- * tops curve in over the deck, this high and this far (m). */
-const PICKET_H = 1.15;
-const PICKET_EVERY = 0.16;
-const PICKET_POST = 2.4;
-const PICKET_CURVE_H = 0.55;
-const PICKET_CURVE_IN = 0.3;
-const PICKET_CURVE_STEPS = 6;
-
 /**
- * A painted steel picket railing along `rows` at lateral `off` (`sg`: the deck's side, + = left): top and bottom rails,
- * square pickets between, heavier posts whose tops curve in over the deck.
+ * A deck's pipe railing (`deckStyles` railing 'pipe', Myrtle Ave, drive video 3:34): galvanised pipe rails on posts of
+ * paired flat bars, each post carried on above as a bare arm curving out over the road beneath. Rail heights over the
+ * parapet (m), post spacing (m), the arms' rise over the top rail and their reach out at the top (m).
  */
-function picketRail(b: Builder, rows: Row[], off: number, sg: number): void {
-  const col = STEEL_PAINT;
-  for (const [lo, hi] of [
-    [PICKET_H - 0.05, PICKET_H],
-    [0.08, 0.13],
-  ]) {
-    b.strip(rows, [off - 0.03, lo, 0], [off - 0.03, hi, 0], col);
-    b.strip(rows, [off + 0.03, hi, 0], [off + 0.03, lo, 0], col);
-    b.strip(rows, [off - 0.03, hi, 0], [off + 0.03, hi, 0], col, false);
-    b.strip(rows, [off + 0.03, lo, 0], [off - 0.03, lo, 0], col, false);
+const PIPE_RAILS = [0.12, 0.38, 0.64, 0.9, 1.15];
+const PIPE_R = 0.025;
+const PIPE_POST = 2.4;
+const PIPE_ARM_H = 1.35;
+const PIPE_ARM_OUT = 0.45;
+const PIPE_ARM_STEPS = 9;
+const GALVANISED: RGB = [0.6, 0.61, 0.6];
+
+/** A pipe railing along `rows` at lateral `off` (`sg`: the deck's side, + = left; the arms lean out that way). */
+function pipeRail(b: Builder, rows: Row[], off: number, sg: number): void {
+  const col = GALVANISED;
+  const top = PIPE_RAILS[PIPE_RAILS.length - 1];
+  for (const h of PIPE_RAILS) {
+    const [lo, hi] = [h - PIPE_R, h + PIPE_R];
+    b.strip(rows, [off - PIPE_R, lo, 0], [off - PIPE_R, hi, 0], col);
+    b.strip(rows, [off + PIPE_R, hi, 0], [off + PIPE_R, lo, 0], col);
+    b.strip(rows, [off - PIPE_R, hi, 0], [off + PIPE_R, hi, 0], col, false);
+    b.strip(rows, [off + PIPE_R, lo, 0], [off - PIPE_R, lo, 0], col, false);
   }
-  let pick = rows[0].d + PICKET_EVERY / 2;
-  let post = rows[0].d;
+  let post = rows[0].d + 0.3;
   for (let k = 0; k + 1 < rows.length; k++) {
     const r = rows[k];
     const q = rows[k + 1];
     const len = q.d - r.d;
     if (len <= 0) continue;
-    const at = (d: number) => {
-      const f = (d - r.d) / len;
-      const x = r.x + (q.x - r.x) * f;
-      const z = r.z + (q.z - r.z) * f;
+    for (; post <= q.d; post += PIPE_POST) {
+      const f = (post - r.d) / len;
+      const cx = r.x + (q.x - r.x) * f + r.tz * off;
+      const cz = r.z + (q.z - r.z) * f - r.tx * off;
       const y = r.y + (q.y - r.y) * f;
-      return { x: x + r.tz * off, z: z - r.tx * off, y };
-    };
-    for (; pick <= q.d; pick += PICKET_EVERY) {
-      const { x, z, y } = at(pick);
-      b.box(x, z, r.tx, r.tz, 0.011, 0.011, y + 0.1, y + PICKET_H - 0.03, col);
-    }
-    for (; post <= q.d; post += PICKET_POST) {
-      const { x, z, y } = at(post);
-      b.box(x, z, r.tx, r.tz, 0.035, 0.035, y - 0.02, y + PICKET_H + 0.02, col);
-      // the top: a short gooseneck bending in over the deck
-      for (let j = 0; j < PICKET_CURVE_STEPS; j++) {
-        const t = (j + 0.5) / PICKET_CURVE_STEPS;
-        const inward = PICKET_CURVE_IN * t * t;
-        const y0 = y + PICKET_H + (PICKET_CURVE_H * j) / PICKET_CURVE_STEPS;
+      // the post: two flat bars a hand apart along the rail
+      for (const a of [-0.045, 0.045])
         b.box(
-          x - r.tz * sg * inward,
-          z + r.tx * sg * inward,
+          cx + r.tx * a,
+          cz + r.tz * a,
           r.tx,
           r.tz,
-          0.025,
-          0.025 + 0.05 * t,
+          0.008,
+          0.035,
+          y - 0.05,
+          y + top + 0.04,
+          col,
+        );
+      // its arm: on up from the top rail, bending out over the road beneath
+      for (let j = 0; j < PIPE_ARM_STEPS; j++) {
+        const t = (j + 0.5) / PIPE_ARM_STEPS;
+        const out = PIPE_ARM_OUT * t * t;
+        const y0 = y + top + (PIPE_ARM_H * j) / PIPE_ARM_STEPS;
+        b.box(
+          cx + r.tz * sg * out,
+          cz - r.tx * sg * out,
+          r.tx,
+          r.tz,
+          0.018,
+          0.02 + 0.06 * t,
           y0,
-          y0 + PICKET_CURVE_H / PICKET_CURVE_STEPS + 0.02,
+          y0 + PIPE_ARM_H / PIPE_ARM_STEPS + 0.015,
           col,
         );
       }
@@ -4672,10 +4677,14 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                 i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
               ),
             );
-            if (w.wallCarried[side][kk]) return true;
             const off = tWall + back + sg * WALK_PROBE;
             const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
-            return !!hit && Math.abs(hit.h - r.y) < 1;
+            // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
+            // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
+            const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
+            if (w.wallCarried[side][kk])
+              return level || !hit || hit.h > r.y - WALL_STREET_KERB;
+            return level;
           });
           const carriedAt = (k: number) => paved[k];
           // (a wall carrying a street's edge a few metres back: the cap reaches on to that edge - no strip of land
@@ -4718,7 +4727,10 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           let a = 0;
           for (let k = 1; k <= cap.length; k++) {
             if (k < cap.length && carriedAt(k) === carriedAt(a)) continue;
-            const run = cap.slice(a, Math.min(cap.length, k + 1));
+            // (the step between a paved stretch and the coping is the coping's: no pale slab sloping up to it)
+            const run = carriedAt(a)
+              ? cap.slice(a, k)
+              : cap.slice(Math.max(0, a - 1), Math.min(cap.length, k + 1));
             if (run.length >= 2) {
               if (carriedAt(a))
                 p.conc.strip(
@@ -5072,10 +5084,10 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
             false,
           );
         }
-        // (a map's picket railing on the girder's parapet in place of the chain-link: Myrtle Ave, drive video 3:34)
-        if (!jersey && cap.length >= 2 && net.deckRailing(w) === 'picket')
-          picketRail(
-            p.paint,
+        // (a map's pipe railing on the girder's parapet in place of the chain-link: Myrtle Ave, drive video 3:34)
+        if (!jersey && cap.length >= 2 && net.deckRailing(w) === 'pipe')
+          pipeRail(
+            p.metal,
             cap,
             sg * (inner + (PARAPET_IN + edge - inner) / 2),
             sg,
