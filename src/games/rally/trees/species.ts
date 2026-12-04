@@ -706,7 +706,7 @@ export const BLACK_PINE = conifer({
     kind: 'needles',
     spriteSize: 1.2,
     leaf: 'pine',
-    palette: ['#384837', '#3e4d39', '#344434', '#3b4c3d'],
+    palette: ['#37492f', '#3e4e30', '#33452c', '#394d36'],
   },
   scale: [0.9, 1.2],
   maxSprites: 400,
