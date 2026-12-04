@@ -62,6 +62,8 @@ import parkKew from './park-kew.json';
 // The city street space by the stage road's last kilometre: roadbed, sidewalks, medians (scripts/realmap/street_space.py:
 // NYC planimetrics)
 import streetSpace from './street-space.json';
+// ... and round the Cypress Hills St bridge (~1 990 m)
+import streetSpaceCypress from './street-space-cypress.json';
 // Protected bike lanes and painted medians (scripts/realmap/nyc_lanes.py: NYC DOT Bike Routes, NYC planimetrics)
 import markings from './markings.json';
 import patches from './network-patches.json';
@@ -172,9 +174,8 @@ export const jackie2Map: MapDef = {
       // barrier, the rail running off along the exit ramps
       { from: 1130, to: 1200, barrier: 'none', carriageway: 'stage' },
       { from: 1405, to: 1500, barrier: 'none', carriageway: 'stage' },
-      { from: 1885, to: 1945, barrier: 'none', carriageway: 'stage' },
-      // Jersey up to the Cypress Hills St arch (1:38-1:40, lidar 1 940-1 985), then the tall concrete wall is the edge
-      { from: 1945, to: 1995, barrier: 'jersey', carriageway: 'stage' },
+      // a kerb and the grass bank up to the Cypress Hills St arch (1:38-1:40, owner), then the tall concrete wall is the edge
+      { from: 1885, to: 1995, barrier: 'none', carriageway: 'stage' },
       { from: 1995, to: 2105, cutBarrier: 'none', carriageway: 'stage' },
       { from: 2100, to: 2150, barrier: 'jersey', carriageway: 'stage' },
       // the deck's Jersey parapet runs on past its east end (2:55-2:56)
@@ -275,9 +276,9 @@ export const jackie2Map: MapDef = {
       // the overpasses' structures wider than their streets (USGS lidar, the deck seen over the stage road): sidewalks
       // out to the parapets; Cypress Hills St's two carriageways on one deck, the median between them closed
       { way: '126109614', edges: [6.5, 8.4] },
-      // (Cypress Hills St: one plain concrete arch, chain-link on low parapets - drive video 1:39)
-      { way: '631895243', edges: [4, 9.8], facing: 'concrete' },
-      { way: '631895241', edges: [4, 7.7], facing: 'concrete' },
+      // (Cypress Hills St: its structure is `bridges` below; its edges from the same lidar)
+      { way: '631895243', edges: [4, 8.8], facing: 'concrete' },
+      { way: '631895241', edges: [4, 5.7], facing: 'concrete' },
       { way: '5706853', edges: [13, 13] },
     ],
     // Queens Blvd x Union Tpke over the Queens Blvd tunnel (the end zone): one paved plaza from the survey, the OSM
@@ -342,10 +343,14 @@ export const jackie2Map: MapDef = {
     splitDecks: [[2980, 3060, -2110, -2050]],
     streetSpace: {
       ...streetSpace,
-      road: streetSpace.road.filter(
-        (u) => !STALE_ROADBED.some(([x, z]) => inPolygon(u.area, x, z)),
-      ),
-      walk: [...streetSpace.walk, ...forecourts],
+      road: [
+        ...streetSpace.road.filter(
+          (u) => !STALE_ROADBED.some(([x, z]) => inPolygon(u.area, x, z)),
+        ),
+        ...streetSpaceCypress.road,
+      ],
+      walk: [...streetSpace.walk, ...streetSpaceCypress.walk, ...forecourts],
+      medians: [...streetSpace.medians, ...streetSpaceCypress.medians],
     },
     // its heights, baked (tests/rally/jackie2-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
     streetSpaceBake: () =>
@@ -373,6 +378,23 @@ export const jackie2Map: MapDef = {
     // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls
     // included): v1's 36 m minimum span, so the cut walls of the road below end under the decks at the abutments; the
     // videos show the roadside Jersey barrier carried over both as a concrete parapet
+    // Cypress Hills St over the parkway (~1 990 m): one span, its deck from the USGS lidar (top 51.9 m, the cut's floor
+    // 47 m beneath) and the NYC retaining walls ending at its corners; plain concrete, an arched underside, a low parapet
+    // under a chain-link fence (drive video 1:39), sidewalks on both sides; NYC bridge list BIN 2230040, one span
+    bridges: [
+      {
+        name: 'Cypress Hills St',
+        ways: ['631895243', '631895241'],
+        outline: [
+          -1642.7, 635.4, -1627.4, 649.4, -1646.9, 661.6, -1668.6, 641.8,
+        ],
+        depth: [0.9, 2.2],
+        parapet: 1.0,
+        fence: 1.9,
+        // the NYC planimetric sidewalks across the deck (north, south)
+        walks: [3.7, 4.2],
+      },
+    ],
     decks: [
       // both carriageways over the cemetery road Memory Road / Highland Way II (~2 760 m, a 6 m cut): one structure,
       // the median between the decks decked too (drive video 2:10-2:11: the median barrier runs on over it)
