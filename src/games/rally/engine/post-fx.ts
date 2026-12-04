@@ -581,7 +581,9 @@ export class PostFx {
       NIGHT_RADIUS,
       NIGHT_THRESHOLD,
     );
-    this.nightBloom.highPassUniforms.smoothWidth.value = NIGHT_KNEE;
+    (
+      this.nightBloom.highPassUniforms as Record<string, { value: number }>
+    ).smoothWidth.value = NIGHT_KNEE;
     // Normals come from the depth (no second scene render). Passing the depth to the constructor trips over a missing
     // normal target (three r186), so it is set after.
     this.gtao = new GTAOPass(world, camera, 1, 1);
