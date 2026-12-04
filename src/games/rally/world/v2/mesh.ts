@@ -3558,7 +3558,14 @@ function paintedMedians(net: Network, field: NetField, tiles: Tiles): void {
     cz /= p.length / 2;
     return !net.plazas.some((pl) => inPolygon(pl.area, cx, cz));
   });
-  markings(tiles, (x, z) => field.top(x, z)?.h, own, [], true, net.busLanes);
+  // (never across the parkway's lanes or its shoulder to the wall: an outline drawn over the stage road, 6 300 m)
+  const surf = (x: number, z: number): number | undefined => {
+    const h = field.top(x, z)?.h;
+    if (h === undefined) return undefined;
+    const lim = field.limitedAt(x, z, h, 1.2, 1.5);
+    return lim && lim.tpl.rank >= 9 ? undefined : h;
+  };
+  markings(tiles, surf, own, [], true, net.busLanes);
 }
 
 /** A painted gore's chevrons: this far apart along it (m). */

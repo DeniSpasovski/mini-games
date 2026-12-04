@@ -2740,11 +2740,18 @@ export class NetField {
    * A limited-access road's pavement (a motorway / trunk mainline, not a ramp) at (x, z) within `tol` of height y: a
    * street never crosses one at grade, so none of its paint or openings belong there.
    */
-  limitedAt(x: number, z: number, y: number, tol = 1.2): Way | undefined {
+  limitedAt(
+    x: number,
+    z: number,
+    y: number,
+    tol = 1.2,
+    pad = 0,
+  ): Way | undefined {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (w.internal || !isLimited(w) || this.beyondEnds(w, p, x, z)) continue;
-      if (Math.abs(p.t) > (p.t >= 0 ? w.sec.paveL : w.sec.paveR)) continue;
+      if (Math.abs(p.t) > (p.t >= 0 ? w.sec.paveL : w.sec.paveR) + pad)
+        continue;
       if (p.s < w.cut0 || p.s > w.al.length - w.cut1) continue;
       if (Math.abs(this.net.surfaceAt(w, p.i, p.f, p.t) - y) > tol) continue;
       return w;

@@ -143,7 +143,7 @@ export const jackie2Map: MapDef = {
     patches: patches as NetworkPatch[],
     pack: 'nyc',
     // (the city map's roadbed outlines run inside the painted edge lines before Kew Gardens: 2024 aerial photo, 6.6-7.6
-    // m between the lines at 900-6 200 m, the template's two 3.35 m lanes; from Kew Gardens on the kerbs do narrow it)
+    // m between the lines at 900-6 200 m, the template's two 3.6 m lanes; from Kew Gardens on the kerbs do narrow it)
     surveyWidthsFrom: 6700,
     // retaining wall look per stretch (drive videos, our lane): stone + picket railing by default (the 1930s parkway,
     // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
