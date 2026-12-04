@@ -721,9 +721,9 @@ describe('vodno car park surroundings', () => {
     }
   });
 
-  test('the garden terraces, the park strip and the east end of the lot are painted grass terrain (rough, part bare earth at the Vidikovec), not decals', () => {
+  test("the garden terraces, the park strip, the east end of the lot and the grass under the pull-off's trees are painted grass terrain (rough, part bare earth at the Vidikovec), not decals", () => {
     const lawns = vodnoMap.terrain.lawns!;
-    expect(lawns.length).toBe(6);
+    expect(lawns.length).toBe(10);
     const out = new Float32Array(4);
     for (const lawn of lawns) {
       const poly = Array.isArray(lawn) ? lawn : lawn.pts;
