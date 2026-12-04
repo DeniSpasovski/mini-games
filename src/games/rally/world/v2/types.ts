@@ -272,6 +272,11 @@ export interface NetworkDef {
     edges?: [number, number];
     /** 'none': one clear span, no pier in the median beneath nor along it (drive video). */
     piers?: 'none';
+    /**
+     * 'picket': a painted steel picket railing with curved-top posts on the parapet in place of the chain-link (drive
+     * video).
+     */
+    railing?: 'picket';
   }[];
   /**
    * Junction plazas from a survey (v1's `junction.json` / `junction-cores.json`, scripts/realmap/plaza_islands.py): one

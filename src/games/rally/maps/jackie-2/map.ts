@@ -275,11 +275,27 @@ export const jackie2Map: MapDef = {
       { from: 6900, to: 7620 },
     ],
     deckStyles: [
-      // Myrtle Ave over the parkway: a painted plate-girder bridge on masonry abutments (drive video 3:34-3:36)
+      // Myrtle Ave over the parkway: a painted plate-girder bridge on masonry abutments, a picket railing on it (drive video
+      // 3:34-3:36)
       // (skewed: the structure runs on over the Myrtle ways either side of it, OSM's bridge way is only its middle)
-      { way: '126080187', facing: 'steel', edges: [16, 12.7] },
-      { way: '732709802', facing: 'steel', edges: [16, 12.7] },
-      { way: '497155092', facing: 'steel', edges: [16, 12.7] },
+      {
+        way: '126080187',
+        facing: 'steel',
+        edges: [16, 12.7],
+        railing: 'picket',
+      },
+      {
+        way: '732709802',
+        facing: 'steel',
+        edges: [16, 12.7],
+        railing: 'picket',
+      },
+      {
+        way: '497155092',
+        facing: 'steel',
+        edges: [16, 12.7],
+        railing: 'picket',
+      },
       // Union Tpke over the parkway: dark steel girders under the slab, mesh fence, poured concrete abutments (video
       // our 4:55-4:56, opposite 1:33-1:35); one span, only the Jersey in the median beneath (opposite 1:32-1:34)
       {
