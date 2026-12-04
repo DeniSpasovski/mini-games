@@ -911,7 +911,6 @@ function thinRows(
   const outL = sec.paveL + sec.left.reduce((a, e) => a + e.w, 0);
   const outR = sec.paveR + sec.right.reduce((a, e) => a + e.w, 0);
   const ts = [-outR - 2, -outR, -sec.paveR, 0, sec.paveL, outL, outL + 2];
-  const base = pavedMat(w);
   const rows = ss.map((s) => {
     const fr = frameAt(w, s);
     const pts = ts.map((t) => {
@@ -943,8 +942,7 @@ function thinRows(
       });
     // (what else a row decides: its pavement, each side's skirt open or not, a wall or deck there; and no face down
     // to lower land beside it - `slabSkirt`, `kerbFace` - whose foot follows the land row by row)
-    let mat =
-      base !== 'asphalt' && net.pavementAt(w, fr.i) === 'concrete' ? '1' : '0';
+    let mat = net.pavementAt(w, fr.i) === 'concrete' ? '1' : '0';
     let faced = false;
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
     for (const left of [true, false]) {
@@ -1148,9 +1146,7 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
     // is split into one mesh per material at the row
     const base = pavedMat(w);
     const matOf = (fr: Frame): MatId =>
-      base !== 'asphalt' && net.pavementAt(w, fr.i) === 'concrete'
-        ? 'concrete_pave'
-        : base;
+      net.pavementAt(w, fr.i) === 'concrete' ? 'concrete_pave' : base;
     const acc = tiles.at(base, mid.x, mid.z);
     // a merging way is stitched to its host's pavement edge: its columns inside the host move onto the edge (at the
     // host's surface), so the ramp's own pavement is exactly the part outside the host - no seam, no double edge
@@ -2808,9 +2804,7 @@ function segsNear(
 function concreteBed(net: Network, x: number, z: number): boolean {
   // (no concrete segment within reach: the nearest way there is not paved in concrete)
   const concrete = (w: Way, i: number) =>
-    !w.internal &&
-    pavedMat(w) !== 'asphalt' &&
-    net.pavementAt(w, i) === 'concrete';
+    !w.internal && net.pavementAt(w, i) === 'concrete';
   if (!segsNear(net, 'concrete', CONCRETE_BED_REACH, concrete, x, z))
     return false;
   let best: [Way, Projection] | undefined;
@@ -2826,7 +2820,7 @@ function concreteBed(net: Network, x: number, z: number): boolean {
   }
   if (!best) return false;
   const [w, p] = best;
-  return pavedMat(w) !== 'asphalt' && net.pavementAt(w, p.i) === 'concrete';
+  return net.pavementAt(w, p.i) === 'concrete';
 }
 
 /** Past a way's foot on a side with a barrier, this far (m): the barrier's and its foot's ground, no raised median. */
