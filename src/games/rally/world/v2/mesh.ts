@@ -401,7 +401,7 @@ type MatId =
  */
 const VERGE_W = 1.5;
 const VERGE_TILE = 2.5;
-const VERGE_TINT: RGB = [1.4, 1.34, 1.22];
+const VERGE_TINT: RGB = [1.85, 1.68, 1.42];
 function vergeDirtMaterial(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({
     map: getTexture('dirt'),
@@ -447,7 +447,7 @@ ${CW_NOISE_GLSL}`,
     a *= 1.0 - 0.6 * smoothstep( 0.7, 0.85, cwNoise( q * 2.2 + 4.0 ) ) * smoothstep( 0.2, 0.7, across );
     // (pale grey-brown packed earth and fine gravel, not the field's red-brown soil)
     vec3 c = diffuseColor.rgb;
-    c = mix( c, vec3( dot( c, vec3( 0.3, 0.55, 0.15 ) ) ), 0.55 );
+    c = mix( c, vec3( dot( c, vec3( 0.3, 0.55, 0.15 ) ) ), 0.6 );
     diffuseColor.rgb = c * vec3( ${VERGE_TINT.map((c) => c.toFixed(2)).join(', ')} ) * ( 0.85 + 0.3 * cwFbm( q * 1.3 ) );
     diffuseColor.a *= a;
   }`,
@@ -1590,8 +1590,11 @@ const EDGE_KERB_H = 0.11;
 /** The grit in the corner at its foot: reaching this far out over the asphalt (m; `kerb_dirt`, ragged inside it). */
 const KERB_DIRT_W = 0.35;
 /** The verge strip's columns across and its lift over the drawn land (m). */
-const VERGE_COLS = 4;
-const VERGE_LIFT = 0.03;
+const VERGE_COLS = 6;
+const VERGE_LIFT = 0.04;
+/** ... its rows along (m), and the steepest land across it (rise per m) it lies on. */
+const VERGE_STEP = 0.5;
+const VERGE_SLOPE = 0.6;
 /** The kerb's tint over the Jersey scan (`edgeKerb`). */
 const KERB_TONE: RGB = [0.9, 0.94, 1];
 function edgeKerb(
@@ -1611,7 +1614,8 @@ function edgeKerb(
   const td = t0 + KERB_DIRT_W;
   const rows: number[][] = [];
   const dirtRows: number[][] = [];
-  const vergeRows: number[][] = [];
+  const vergeRows: [number, number][][] = [];
+  const vergeFoot: number[] = [];
   const on: boolean[] = [];
   for (const fr of frames) {
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
@@ -1654,23 +1658,13 @@ function edgeKerb(
       v(xb, bot, zb, vb + (top - bot) / 4, 0.75),
     ]);
     // (u across: 0 in the corner, 1 out on the road; v along, `kerb_dirt` 4 m a repeat)
-    // (the verge: draped on the drawn land from the kerb's back out, VERGE_COLS columns)
-    const vr: number[] = [];
-    for (let j = 0; j <= VERGE_COLS; j++) {
-      const f = j / VERGE_COLS;
-      const [xv, zv] = lat(fr, t1 - f * VERGE_W);
-      const y = field.ground(xv, zv) - field.meshSink(xv, zv) + VERGE_LIFT;
-      const i = verge.v(
-        xv,
-        j ? y : Math.max(y, bot + VERGE_LIFT),
-        zv,
-        xv / VERGE_TILE,
-        zv / VERGE_TILE,
-      );
-      verge.col.splice(i * 3, 3, f, f, f);
-      vr.push(i);
-    }
-    vergeRows.push(vr);
+    // (the verge: its columns from the kerb's back out, draped on the land after the loop)
+    vergeRows.push(
+      Array.from({ length: VERGE_COLS + 1 }, (_, j) =>
+        lat(fr, t1 - (j / VERGE_COLS) * VERGE_W),
+      ),
+    );
+    vergeFoot.push(bot);
     const hd = net.surfaceAt(w, fr.i, fr.f, td);
     dirtRows.push([
       dirt.v(xa, h + PAINT_LIFT, za, 0.01, fr.s / 4),
@@ -1692,11 +1686,69 @@ function edgeKerb(
     const da = dirtRows[k];
     const db = dirtRows[k + 1];
     dirt.quad(da[0], da[1], db[0], db[1]);
-    const va = vergeRows[k];
-    const vb = vergeRows[k + 1];
-    for (let j = 0; j < VERGE_COLS; j++)
-      verge.quad(va[j + 1], va[j], vb[j + 1], vb[j]);
+    vergeStrip(field, verge, vergeRows[k], vergeRows[k + 1], vergeFoot[k]);
   }
+}
+
+/**
+ * One stretch of the verge strip between two kerb rows: cut into VERGE_STEP m rows along, each column on the drawn
+ * terrain mesh's own height (`meshHeight`: its 1 m grid, so no triangle of a bank behind the kerb pokes through the
+ * strip in teeth) plus VERGE_LIFT. None where the land across it is steeper than VERGE_SLOPE (a cut bank).
+ */
+function vergeStrip(
+  field: NetField,
+  verge: Acc,
+  a: [number, number][],
+  b: [number, number][],
+  foot: number,
+): void {
+  const len = Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]);
+  const n = Math.max(1, Math.ceil(len / VERGE_STEP));
+  let prev: number[] | undefined;
+  for (let r = 0; r <= n; r++) {
+    const f = r / n;
+    const ys: number[] = [];
+    const ps = a.map(([x, z], j) => {
+      const px = x + (b[j][0] - x) * f;
+      const pz = z + (b[j][1] - z) * f;
+      ys.push(meshHeight(field, px, pz) + VERGE_LIFT);
+      return [px, pz];
+    });
+    if (Math.abs(ys[VERGE_COLS] - ys[0]) / VERGE_W > VERGE_SLOPE) {
+      prev = undefined;
+      continue;
+    }
+    const row = ps.map(([px, pz], j) => {
+      const i = verge.v(
+        px,
+        j ? ys[j] : Math.max(ys[j], foot + VERGE_LIFT),
+        pz,
+        px / VERGE_TILE,
+        pz / VERGE_TILE,
+      );
+      const c = j / VERGE_COLS;
+      verge.col.splice(i * 3, 3, c, c, c);
+      return i;
+    });
+    if (prev)
+      for (let j = 0; j < VERGE_COLS; j++)
+        verge.quad(prev[j + 1], prev[j], row[j + 1], row[j]);
+    prev = row;
+  }
+}
+
+/** The drawn terrain mesh's height at (x, z): its 1 m grid corners (the land less `meshSink`), bilinear between them. */
+function meshHeight(field: NetField, x: number, z: number): number {
+  const x0 = Math.floor(x);
+  const z0 = Math.floor(z);
+  const fx = x - x0;
+  const fz = z - z0;
+  const g = (gx: number, gz: number) =>
+    field.ground(gx, gz) - field.meshSink(gx, gz);
+  return (
+    (g(x0, z0) * (1 - fx) + g(x0 + 1, z0) * fx) * (1 - fz) +
+    (g(x0, z0 + 1) * (1 - fx) + g(x0 + 1, z0 + 1) * fx) * fz
+  );
 }
 
 /** Shade of the slab's side (dark: the asphalt's cut edge, not lit like the top). */
