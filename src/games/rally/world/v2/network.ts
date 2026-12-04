@@ -897,6 +897,10 @@ export class Network {
   private readonly pavement: NonNullable<NetworkDef['pavement']>;
   private readonly tunnelDefs: NonNullable<NetworkDef['tunnels']>;
   private readonly openBeside: NonNullable<NetworkDef['openBeside']>;
+  /** Nodes a patch placed and holds (`moveNode` `hold`): `clearNodes` and `separate` leave them. */
+  private heldNodes = new Set<number>();
+  /** Edges whose line a patch holds (`holdLine`): `separate` leaves them where the data has them. */
+  private heldLines = new Set<string>();
   private readonly medianFences: NonNullable<NetworkDef['medianFences']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
@@ -990,11 +994,13 @@ export class Network {
           (road.runoutFrom / Math.max(1, def.data.stage.length)),
       };
     }
-    const { data, pins, structures, missing } = applyPatches(
+    const { data, pins, held, heldLines, structures, missing } = applyPatches(
       def.data,
       def.patches,
     );
     this.missingPatches = missing;
+    this.heldNodes = held;
+    this.heldLines = heldLines;
     this.spots = spotsOf(def.data.survey?.heights);
     this.deckSpots = spotsOf(def.data.survey?.decks);
     this.spotTops = def.spotTops ?? [];
@@ -1558,6 +1564,29 @@ export class Network {
         }
         // a raised wall runs on at each end while the street it holds still stands over this road (its face down to
         // where the two meet, no wall end stepping down into a bank between them)
+        // (and from where a carried wall stands into the carried samples beside it that hold none: wallsOf marks a
+        // stretch carried by the street behind it, its wall only where it stood)
+        const stands = Uint8Array.from({ length: w.al.n }, (_, i) =>
+          type[i] === WALL_CUT && w.wallCarried[side][i] === 1 ? 1 : 0,
+        );
+        const runOn = (i: number, dir: 1 | -1): boolean => {
+          // (one sample missed between: the next one's street)
+          const j = soft[i]
+            ? i
+            : soft[i + dir] && type[i] !== WALL_FILL
+              ? i + dir
+              : -1;
+          if (j < 0) return false;
+          const E = this.surfaceAt(w, i, 0, sg * foot);
+          raised[i] = 1;
+          type[i] = WALL_CUT;
+          w.wallCarried[side][i] = 1;
+          w.wallTop[side][i] = E + soft[j] - 0.15;
+          const [q, qs, k] = softDrop[j]!;
+          for (const kk of [k - 1, k, k + 1])
+            if (kk >= 0 && kk < q.al.n) drop.push([q, qs, kk, w, side]);
+          return true;
+        };
         for (const [i0, i1] of runsOf(w.wallCarried[side], 1))
           for (const [from, dir] of [
             [i0 - 1, -1],
@@ -1565,25 +1594,23 @@ export class Network {
           ] as const)
             for (
               let i = from;
-              i >= 0 && i < w.al.n && !w.wallCarried[side][i];
+              i >= 0 && i < w.al.n && !w.wallCarried[side][i] && runOn(i, dir);
               i += dir
-            ) {
-              // (one sample missed between: the next one's street)
-              const j = soft[i]
-                ? i
-                : soft[i + dir] && type[i] !== WALL_FILL
-                  ? i + dir
-                  : -1;
-              if (j < 0) break;
-              const E = this.surfaceAt(w, i, 0, sg * foot);
-              raised[i] = 1;
-              type[i] = WALL_CUT;
-              w.wallCarried[side][i] = 1;
-              w.wallTop[side][i] = E + soft[j] - 0.15;
-              const [q, qs, k] = softDrop[j]!;
-              for (const kk of [k - 1, k, k + 1])
-                if (kk >= 0 && kk < q.al.n) drop.push([q, qs, kk, w, side]);
-            }
+            );
+        for (const [i0, i1] of runsOf(stands, 1))
+          for (const [from, dir] of [
+            [i0 - 1, -1],
+            [i1 + 1, 1],
+          ] as const)
+            for (
+              let i = from;
+              i >= 0 &&
+              i < w.al.n &&
+              w.wallCarried[side][i] &&
+              type[i] !== WALL_CUT &&
+              runOn(i, dir);
+              i += dir
+            );
         // the raised wall: one run over short gaps (tops between), stepping down at an end on open land as wallsOf's
         const top = w.wallTop[side];
         const runs = runsOf(type, WALL_CUT);
@@ -2290,7 +2317,7 @@ export class Network {
   private clearNodes(): void {
     const near = new Map<number, Projection>();
     for (const node of this.nodes.values()) {
-      if (!node.ends.length) continue;
+      if (!node.ends.length || this.heldNodes.has(node.id)) continue;
       // a node on the stage road whose arms all run on beside it (a lane's end, a service road's joint) is no stage
       // junction: it moves off like any other
       if (node.stage >= 0) {
@@ -3070,7 +3097,7 @@ export class Network {
       (a, b) => effRank(b) - effRank(a) || a.index - b.index,
     );
     for (const w of order) {
-      if (w.stage) continue;
+      if (w.stage || this.heldLines.has(w.id)) continue;
       const { n, x, z, tx, tz } = w.al;
       const off = new Float64Array(n);
       let any = false;
@@ -3268,7 +3295,10 @@ export class Network {
       const fixed = (nd: NetNode | undefined, merge: boolean) =>
         !!nd &&
         !merge &&
-        (nd.ends.length > 2 || nd.stage >= 0 || this.stageRunOn.has(nd.id));
+        (nd.ends.length > 2 ||
+          nd.stage >= 0 ||
+          this.stageRunOn.has(nd.id) ||
+          this.heldNodes.has(nd.id));
       const fixed0 = fixed(n0, w.merge0);
       const fixed1 = fixed(n1, w.merge1);
       const pts: number[] = [];

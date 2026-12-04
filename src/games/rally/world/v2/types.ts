@@ -106,7 +106,14 @@ export interface NetPark {
 
 /** Hand edits of the imported graph, by stable id (network-patches.json). */
 export type NetworkPatch =
-  | { op: 'moveNode'; node: number; to: [number, number]; note?: string }
+  | {
+      op: 'moveNode';
+      node: number;
+      to: [number, number];
+      /** The node stays there: the right-of-way passes (`clearNodes`, a joint moving with its way) leave it (survey). */
+      hold?: boolean;
+      note?: string;
+    }
   /** One vertex of an edge, at `at` (within 0.1 m), moved to `to` (the road's line traced on the aerial). */
   | {
       op: 'movePoint';
@@ -138,6 +145,8 @@ export type NetworkPatch =
       note?: string;
     }
   | { op: 'pinHeight'; node: number; y: number; note?: string }
+  /** The edge's line stays where the data (and its `movePoint`s) put it: the right-of-way pass never moves it. */
+  | { op: 'holdLine'; edge: string; note?: string }
   | {
       op: 'setStructure';
       edge: string;

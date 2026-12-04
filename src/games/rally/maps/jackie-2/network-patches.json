@@ -378,5 +378,50 @@
     "node": 775973903,
     "y": 9.2,
     "note": "Memory Road / Highland Way junction south of the cemetery underpass at 2 750 m: at grade (lidar 9.4); the underpass lane dips from it, not the whole cemetery corner 4 m down"
+  },
+  {
+    "op": "moveNode",
+    "node": 42855436,
+    "to": [2370.66, -1573.02],
+    "hold": true,
+    "note": "Union Tpke eastbound at Grenfell St: on the NYC planimetric roadbed (kerb ~2 m beyond the parkway's), not pushed off the parkway by Grenfell St's width"
+  },
+  {
+    "op": "holdLine",
+    "edge": "220105354.0",
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "holdLine",
+    "edge": "220105354.1",
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "movePoint",
+    "edge": "220105354.0",
+    "at": [2298.59, -1523.87],
+    "to": [2299.69, -1522.47],
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "movePoint",
+    "edge": "220105354.1",
+    "at": [2391.59, -1590.63],
+    "to": [2392.67, -1589.07],
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "movePoint",
+    "edge": "220105354.1",
+    "at": [2427.34, -1615.98],
+    "to": [2428.39, -1614.5],
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "movePoint",
+    "edge": "220105354.1",
+    "at": [2445.14, -1628.6],
+    "to": [2446.22, -1627.08],
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
   }
 ]
