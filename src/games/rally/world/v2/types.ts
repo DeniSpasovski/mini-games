@@ -107,8 +107,28 @@ export interface NetPark {
 /** Hand edits of the imported graph, by stable id (network-patches.json). */
 export type NetworkPatch =
   | { op: 'moveNode'; node: number; to: [number, number]; note?: string }
+  /** One vertex of an edge, at `at` (within 0.1 m), moved to `to` (the road's line traced on the aerial). */
+  | {
+      op: 'movePoint';
+      edge: string;
+      at: [number, number];
+      to: [number, number];
+      note?: string;
+    }
   | { op: 'dropEdge'; edge: string; note?: string }
-  | { op: 'addEdge'; edge: EdgeData; note?: string }
+  | {
+      op: 'addEdge';
+      edge: EdgeData;
+      /** Its tags as a new tag set (in place of `edge.tags`' indices into the imported ones). */
+      tagSet?: TagSet;
+      note?: string;
+    }
+  /** A node the import left out (a way beyond its corridor): [id, x, z, flags, stage m or -1]. */
+  | {
+      op: 'addNode';
+      node: [number, number, number, number, number];
+      note?: string;
+    }
   | { op: 'setTemplate'; edge: string; template: string; note?: string }
   | {
       op: 'setLanes';
@@ -191,7 +211,11 @@ export interface NetworkDef {
    * Pavement per stretch of the stage road (m along; both carriageways and the highway ramps there by stage station):
    * 'concrete' = pale cement-concrete slabs with sealed joints (drive videos: from the Queens Blvd tunnel portal on).
    */
-  pavement?: { from: number; to: number; surface: 'concrete' }[];
+  pavement?: {
+    from: number;
+    to: number;
+    surface: 'concrete';
+  }[];
   /**
    * Stretches of the stage road (m along) where an unrelated road beside its carriageways at their level is open to
    * them - a barrier between, no dividing wall (`Network.dividingWalls`; the lidar sees none there).
@@ -249,6 +273,17 @@ export interface NetworkDef {
     /** OSM zebra crossings over it (x, z polylines): NYC ladder bars painted across each, inside the area. */
     crosswalks?: number[][];
   }[];
+  /**
+   * Boxes [x0, x1, z0, z1] where the survey's spot heights (`survey.heights`, the city's aerial spot elevations) lie on
+   * the top surface seen from the air: there a spot counts for the topmost road at that point at any height over the
+   * land - its deck's top or its fill - and for no road under it. For an interchange the lidar spots do not cover.
+   */
+  spotTops?: [number, number, number, number][];
+  /**
+   * Boxes [x0, x1, z0, z1] where a one-way road parting into two (or two joining into one) is one deck: the branches lie
+   * side by side from the node (`Network.splitDecks`), not overlapping along OSM's lines drawn from the one point.
+   */
+  splitDecks?: [number, number, number, number][];
   /**
    * City street space beside the stage road (scripts/realmap/street_space.py, NYC planimetric roadbed / sidewalk /
    * median): paved under every road, sidewalk and junction (NetField `underDrawn`), so no land shows between the street

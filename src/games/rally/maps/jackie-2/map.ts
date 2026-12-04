@@ -9,6 +9,7 @@ import type {
   ScatterRule,
 } from '../shared/types';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
+import { inPolygon } from '../../world/v2/alignment';
 import data from './data.json';
 import horizon from './horizon.json';
 // The trees along the parkway from 1 000 to 5 600 m, where they stand and as tall as they are (USGS 2017 lidar,
@@ -123,6 +124,16 @@ function bankPad(bin: number): PadDef {
 /** Covers where mown grass grows (detail layer). */
 const LAWN = ['grass', 'shrub', 'bare', 'cemetery'];
 
+/**
+ * Planimetric roadbed pieces that are not road any more (a point inside each): the strip between the Union Tpke ramp and
+ * Union Tpke past the finish is brush in the NY State 2024 aerial (the planimetric survey predates the interchange's
+ * rebuild).
+ */
+const STALE_ROADBED: [number, number][] = [
+  [2985, -1916],
+  [3040, -1928],
+];
+
 export const jackie2Map: MapDef = {
   ...info,
   // one-off buildings at the Kew Gardens end (maps/jackie-2/landmarks/kew-blocks.ts)
@@ -231,9 +242,11 @@ export const jackie2Map: MapDef = {
     weatheredBarriers: [{ from: 0, to: 6600 }],
     goreHatch: true,
     laneBars: [1780],
-    // pale cement-concrete pavement with sealed joints east of the Queens Blvd tunnel (drive video 5:30-5:49, opposite
-    // lane 0:36-0:38); asphalt through the tunnel and at both portals (opposite lane 0:41-0:44 and 0:55-0:59)
-    pavement: [{ from: 7474, to: 8000, surface: 'concrete' }],
+    // pale cement-concrete pavement with sealed joints from ~25 m past the finish (drive video 5:30-5:49, opposite
+    // lane 0:36-0:38; the NY State 2024 aerial puts the change at 7 525 on both carriageways), and every
+    // interchange road OSM tags concrete (they match the aerial); asphalt through the tunnel, at both portals and on
+    // the Union Tpke lanes out of the tunnel
+    pavement: [{ from: 7525, to: 8000, surface: 'concrete' }],
     // the Queens Blvd tunnel's built-up steel girders: 12'-8" / 12'-10" under them on its plates (lidar deck top less
     // the floor less the slab)
     // (the hall is daylit from its portals and the open lanes beside it: girders and walls read grey, drive video s05)
@@ -319,9 +332,23 @@ export const jackie2Map: MapDef = {
       },
     ],
     // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
+    // the Kew Gardens interchange past the lidar box (south of z -2 060, east of x 3 080): the city's spot elevations
+    // are the heights of its flyovers and of the roads on fill under them (NYC Open Data, aerial survey: top surface)
+    spotTops: [
+      [2880, 3400, -2320, -2060],
+      [3080, 3400, -2060, -1850],
+    ],
+    // the Union Tpke fork and the Van Wyck ramp split south of it: each one deck, the branches side by side (the 2024
+    // NYS orthophoto)
+    splitDecks: [[2980, 3060, -2110, -2050]],
     streetSpace: {
       ...streetSpace,
-      road: [...streetSpace.road, ...streetSpaceCypress.road],
+      road: [
+        ...streetSpace.road.filter(
+          (u) => !STALE_ROADBED.some(([x, z]) => inPolygon(u.area, x, z)),
+        ),
+        ...streetSpaceCypress.road,
+      ],
       walk: [...streetSpace.walk, ...streetSpaceCypress.walk, ...forecourts],
       medians: [...streetSpace.medians, ...streetSpaceCypress.medians],
     },
