@@ -54,6 +54,101 @@ export const SREDNO_BUS_WIDTHS = [LOW.hw, LOW.hw];
 /** Local z of the top lot's two long sides and of the lower lot's (south, north): the scatter areas, tests. */
 export const SREDNO_BANDS = { top: TOP_Z, low: LOW_Z };
 /** Vidikovec viewpoint lot beside the hairpin: a terrace along the road, on its outer (north) side. */
+/** The gravel pull-off at ~2 300 m (left going up; the `gazebo_pulloff` pad in ../lots.ts and its gazebo landmark): its outline. */
+export const PULLOFF_GRAVEL: [number, number][] = [
+  // (traced by eye from the aerial: the open ground by the road, round the wooded island in its middle and the clump of
+  // trees in front of the gazebo, a strip by the road between them and the road, and a narrow track north behind a grass strip by the road: the bus
+  // drive video at 12:30-12:36)
+  [1942.4, -225.2],
+  [1940.3, -225.6],
+  [1939.2, -229],
+  [1938.4, -234],
+  [1936, -237.6],
+  [1930.5, -238.4],
+  [1928.4, -236.4],
+  [1924.5, -236.2],
+  [1919, -235.6],
+  [1915.5, -237],
+  [1916, -239.6],
+  [1920.6, -239.8],
+  [1923, -238.8],
+  [1926.8, -239.2],
+  [1929.6, -242],
+  [1929.6, -246],
+  [1927.4, -249],
+  [1923.5, -249.6],
+  [1921.2, -250.4],
+  [1920.4, -254],
+  [1923.6, -258.6],
+  [1928.4, -262.2],
+  [1931.8, -266],
+  [1932, -273.5],
+  [1932.6, -282.5],
+  [1935.4, -282.5],
+  [1935.2, -273],
+  [1935.4, -265.6],
+  [1936.4, -263.1],
+  // (the road side: 0.35 m off the asphalt's edge, following its curve)
+  [1936.3, -260.5],
+  [1936.5, -258.0],
+  [1936.7, -255.4],
+  [1937.0, -252.9],
+  [1937.4, -250.4],
+  [1937.8, -247.9],
+  [1938.3, -245.4],
+  [1938.8, -242.9],
+  [1939.4, -240.4],
+  [1940.0, -238.0],
+  [1940.7, -235.5],
+  [1941.4, -233.1],
+  [1942.2, -230.7],
+  [1943.1, -228.3],
+  [1943.7, -225.8],
+];
+/** How many of PULLOFF_GRAVEL's last points (with its first) run along the road's edge. */
+export const PULLOFF_FRONTAGE_FROM = PULLOFF_GRAVEL.length - 16;
+/**
+ * The grass under the pull-off's trees (`MapDef.terrain.lawns`, rough): the wooded island, the clump by the gazebo, the row
+ * of trees past the north end and the strip between the north track and the road.
+ */
+export const PULLOFF_LAWNS: [number, number][][] = [
+  [
+    [1928.6, -262.6],
+    [1931.4, -265.8],
+    [1931.6, -273.5],
+    [1932.2, -284],
+    [1927, -285],
+    [1926, -272],
+    [1925.6, -264],
+  ],
+  [
+    [1935.8, -265.4],
+    [1937.2, -265.4],
+    [1937.8, -283],
+    [1935.8, -283],
+    [1935.6, -273],
+  ],
+  [
+    [1921.4, -240.4],
+    [1926.4, -239.8],
+    [1929, -242.4],
+    [1929, -245.8],
+    [1927, -248.6],
+    [1922.4, -249.6],
+    [1920.4, -246],
+  ],
+  [
+    [1928.6, -237.4],
+    [1935.6, -237],
+    [1937.8, -233.5],
+    [1938.6, -228.5],
+    [1939.5, -225.8],
+    [1935, -225.4],
+    [1929.5, -227.8],
+    [1926.5, -231.5],
+  ],
+];
+
 export const VIDIKOVEC_LOT: Site = { x: 1565, z: -586, yaw: 0 };
 export const VIDIKOVEC_LOT_CENTRE: [number, number][] = [
   [1621, -581],
