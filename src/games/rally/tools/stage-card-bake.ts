@@ -345,9 +345,19 @@ function northUpGrid(
   return { rect, nx, nz, heights };
 }
 
-/** Card turned along the route (`MapDef.previewCut: 'route'`): the smallest rectangle round it + `margin`. */
+/** A turned card's short side: this many times the route's width + margins (centred on it). */
+const TURNED_WIDEN = 1.2;
+/** Card turned along the route (`MapDef.previewCut: 'route'`): the smallest rectangle round it + `margin`, widened. */
 function turnedGrid(world: World, margin: number): CardGrid {
-  const r = routeRect(stagePoints(world, 10), margin);
+  const t = routeRect(stagePoints(world, 10), margin);
+  // (wider across the route than the margin alone gives: a long thin strip read as too thin on the menu)
+  const extra = (t.h * (TURNED_WIDEN - 1)) / 2;
+  const r = {
+    ...t,
+    x0: t.x0 + Math.sin(t.a) * extra,
+    z0: t.z0 - Math.cos(t.a) * extra,
+    h: t.h + 2 * extra,
+  };
   const d = r.w / (GRID - 1);
   const nx = GRID;
   const nz = Math.round(r.h / d) + 1;
