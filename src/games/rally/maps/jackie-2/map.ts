@@ -9,6 +9,7 @@ import type {
   ScatterRule,
 } from '../shared/types';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
+import { inPolygon } from '../../world/v2/alignment';
 import data from './data.json';
 import horizon from './horizon.json';
 // The trees along the parkway from 1 000 to 5 600 m, where they stand and as tall as they are (USGS 2017 lidar,
@@ -21,6 +22,9 @@ import kewGardens from '../jackie/junction.json';
 import laneStart from '../jackie/junction-lane-start.json';
 // Queens Blvd SE of Kew Gardens (bus lane, medians, kerbed islands): this map's own survey area (same script)
 import qbEast from './junction-qb-east.json';
+// Highland Blvd where the start ramp leaves it, south of the shared bridge: loop mouth, nose island, painted hatch (same
+// script, --area)
+import highland from './junction-highland.json';
 
 /**
  * The paved triangle beside the hall's east portal (2024 aerial): the record's sidewalk strip along its south-west side
@@ -58,6 +62,8 @@ import parkKew from './park-kew.json';
 // The city street space by the stage road's last kilometre: roadbed, sidewalks, medians (scripts/realmap/street_space.py:
 // NYC planimetrics)
 import streetSpace from './street-space.json';
+// ... and round the Cypress Hills St bridge (~1 990 m)
+import streetSpaceCypress from './street-space-cypress.json';
 // Protected bike lanes and painted medians (scripts/realmap/nyc_lanes.py: NYC DOT Bike Routes, NYC planimetrics)
 import markings from './markings.json';
 import patches from './network-patches.json';
@@ -118,6 +124,16 @@ function bankPad(bin: number): PadDef {
 /** Covers where mown grass grows (detail layer). */
 const LAWN = ['grass', 'shrub', 'bare', 'cemetery'];
 
+/**
+ * Planimetric roadbed pieces that are not road any more (a point inside each): the strip between the Union Tpke ramp and
+ * Union Tpke past the finish is brush in the NY State 2024 aerial (the planimetric survey predates the interchange's
+ * rebuild).
+ */
+const STALE_ROADBED: [number, number][] = [
+  [2985, -1916],
+  [3040, -1928],
+];
+
 export const jackie2Map: MapDef = {
   ...info,
   // one-off buildings at the Kew Gardens end (maps/jackie-2/landmarks/kew-blocks.ts)
@@ -158,9 +174,20 @@ export const jackie2Map: MapDef = {
       // barrier, the rail running off along the exit ramps
       { from: 1130, to: 1200, barrier: 'none', carriageway: 'stage' },
       { from: 1405, to: 1500, barrier: 'none', carriageway: 'stage' },
-      { from: 1885, to: 1945, barrier: 'none', carriageway: 'stage' },
-      // Jersey up to the Cypress Hills St arch (1:38-1:40, lidar 1 940-1 985), then the tall concrete wall is the edge
-      { from: 1945, to: 1995, barrier: 'jersey', carriageway: 'stage' },
+      // a kerb and the grass verge, then a low plain concrete wall at the foot of the grass bank up to the Cypress Hills St
+      // arch, running into its abutment (video 1:38-1:40; lidar: returns about 1 m over the edge 1 940-1 985 m), then the
+      // tall concrete wall is the edge
+      { from: 1885, to: 1940, barrier: 'none', carriageway: 'stage' },
+      {
+        from: 1940,
+        to: 1995,
+        barrier: 'none',
+        cutBarrier: 'none',
+        wall: 'concrete',
+        fence: 'none',
+        lowWall: 0.9,
+        carriageway: 'stage',
+      },
       { from: 1995, to: 2105, cutBarrier: 'none', carriageway: 'stage' },
       { from: 2100, to: 2150, barrier: 'jersey', carriageway: 'stage' },
       // the deck's Jersey parapet runs on past its east end (2:55-2:56)
@@ -227,9 +254,11 @@ export const jackie2Map: MapDef = {
     weatheredBarriers: [{ from: 0, to: 6600 }],
     goreHatch: true,
     laneBars: [1780],
-    // pale cement-concrete pavement with sealed joints east of the Queens Blvd tunnel (drive video 5:30-5:49, opposite
-    // lane 0:36-0:38); asphalt through the tunnel and at both portals (opposite lane 0:41-0:44 and 0:55-0:59)
-    pavement: [{ from: 7474, to: 8000, surface: 'concrete' }],
+    // pale cement-concrete pavement with sealed joints from ~25 m past the finish (drive video 5:30-5:49, opposite
+    // lane 0:36-0:38; the NY State 2024 aerial puts the change at 7 525 on both carriageways), and every
+    // interchange road OSM tags concrete (they match the aerial); asphalt through the tunnel, at both portals and on
+    // the Union Tpke lanes out of the tunnel
+    pavement: [{ from: 7525, to: 8000, surface: 'concrete' }],
     // the Queens Blvd tunnel's built-up steel girders: 12'-8" / 12'-10" under them on its plates (lidar deck top less
     // the floor less the slab)
     // (the hall is daylit from its portals and the open lanes beside it: girders and walls read grey, drive video s05)
@@ -259,9 +288,9 @@ export const jackie2Map: MapDef = {
       // the overpasses' structures wider than their streets (USGS lidar, the deck seen over the stage road): sidewalks
       // out to the parapets; Cypress Hills St's two carriageways on one deck, the median between them closed
       { way: '126109614', edges: [6.5, 8.4] },
-      // (Cypress Hills St: one plain concrete arch, chain-link on low parapets - drive video 1:39)
-      { way: '631895243', edges: [4, 9.8], facing: 'concrete' },
-      { way: '631895241', edges: [4, 7.7], facing: 'concrete' },
+      // (Cypress Hills St: its structure is `bridges` below; its edges from the same lidar)
+      { way: '631895243', edges: [4, 8.8], facing: 'concrete' },
+      { way: '631895241', edges: [4, 5.7], facing: 'concrete' },
       { way: '5706853', edges: [13, 13] },
     ],
     // Queens Blvd x Union Tpke over the Queens Blvd tunnel (the end zone): one paved plaza from the survey, the OSM
@@ -300,9 +329,41 @@ export const jackie2Map: MapDef = {
         ),
         crosswalks: qbEast.crosswalks,
       },
+      {
+        // (its east edge out to the start ramp's south corner, before its north one at -2883.8 / 2014.97: the ramp's first
+        // cross line over the bridge end is skewed, no gap left under its corner)
+        area: highland.area.flatMap((v, i, a) =>
+          i % 2
+            ? []
+            : a[i + 1] === 2014.97
+              ? [-2882.95, 2022.1, v, a[i + 1]]
+              : [v, a[i + 1]],
+        ),
+        islands: highland.islands,
+        crosswalks: highland.crosswalks,
+      },
     ],
     // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
-    streetSpace: { ...streetSpace, walk: [...streetSpace.walk, ...forecourts] },
+    // the Kew Gardens interchange past the lidar box (south of z -2 060, east of x 3 080): the city's spot elevations
+    // are the heights of its flyovers and of the roads on fill under them (NYC Open Data, aerial survey: top surface)
+    spotTops: [
+      [2880, 3400, -2320, -2060],
+      [3080, 3400, -2060, -1850],
+    ],
+    // the Union Tpke fork and the Van Wyck ramp split south of it: each one deck, the branches side by side (the 2024
+    // NYS orthophoto)
+    splitDecks: [[2980, 3060, -2110, -2050]],
+    streetSpace: {
+      ...streetSpace,
+      road: [
+        ...streetSpace.road.filter(
+          (u) => !STALE_ROADBED.some(([x, z]) => inPolygon(u.area, x, z)),
+        ),
+        ...streetSpaceCypress.road,
+      ],
+      walk: [...streetSpace.walk, ...streetSpaceCypress.walk, ...forecourts],
+      medians: [...streetSpace.medians, ...streetSpaceCypress.medians],
+    },
     // its heights, baked (tests/rally/jackie2-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
     streetSpaceBake: () =>
       readBin(new URL('./street-space-heights.bin', import.meta.url)),
@@ -314,9 +375,38 @@ export const jackie2Map: MapDef = {
       [2733.2, -1777.6, 2748.2, -1769.0, 2.9],
     ],
     paintedMedians: markings.painted,
+    // the white chevron gore between the start ramp and Highland Blvd on their one bridge (NYS 2024 orthophoto: 0.5 m
+    // at its west tip to 2 m at the nose; its edges on the two roads' pavement edges, the nose at the stage start)
+    paintedGores: [
+      [
+        -2884.5, 2022.27, -2883, 2022.01, -2880, 2021.34, -2876, 2020.67, -2872,
+        2020.05, -2868, 2019.42, -2864, 2018.76, -2860, 2018.15, -2856, 2017.52,
+        -2852, 2016.82, -2849, 2016.2, -2846.5, 2015.54, -2844.81, 2014.98,
+        -2844.41, 2015.86, -2844.81, 2016.74, -2846.5, 2017.11, -2849, 2017.61,
+        -2852, 2018.16, -2856, 2018.83, -2860, 2019.42, -2864, 2019.89, -2868,
+        2020.29, -2872, 2020.7, -2876, 2021.19, -2880, 2021.86, -2883, 2022.53,
+      ],
+    ],
     // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls
     // included): v1's 36 m minimum span, so the cut walls of the road below end under the decks at the abutments; the
     // videos show the roadside Jersey barrier carried over both as a concrete parapet
+    // Cypress Hills St over the parkway (~1 990 m): one span, its deck from the USGS lidar (top 51.9 m, the cut's floor
+    // 47 m beneath) and the NYC retaining walls ending at its corners; plain concrete, an arched underside, a low parapet
+    // under a chain-link fence (drive video 1:39), sidewalks on both sides; NYC bridge list BIN 2230040, one span
+    bridges: [
+      {
+        name: 'Cypress Hills St',
+        ways: ['631895243', '631895241'],
+        outline: [
+          -1642.7, 635.4, -1627.4, 649.4, -1646.9, 661.6, -1668.6, 641.8,
+        ],
+        depth: [0.9, 2.2],
+        parapet: 1.0,
+        fence: 1.9,
+        // the NYC planimetric sidewalks across the deck (north, south)
+        walks: [3.7, 4.2],
+      },
+    ],
     decks: [
       // both carriageways over the cemetery road Memory Road / Highland Way II (~2 760 m, a 6 m cut): one structure,
       // the median between the decks decked too (drive video 2:10-2:11: the median barrier runs on over it)
@@ -464,6 +554,8 @@ export const jackie2Map: MapDef = {
     // (no low limbs in the lanes: a tree standing below a fill or a deck - 82nd Rd, 5 020-5 040 - has its crown at the
     // road's height; the parkway's trees are cut back over the lanes, the crowns spread over them high up)
     crownClear: 0,
+    // (on the 82nd Rd fill the crowns below reach over the right lane at a chase camera's height)
+    crownClearHigh: [{ from: 4995, to: 5035, height: 7 }],
   },
   scatter: [
     {

@@ -49,6 +49,11 @@ export interface EdgeData {
   surveyWidth?: number;
   /** Parkway mainline: surveyed width per station [m along, carriageway width m] (network_survey.py `centre`). */
   widths?: [number, number][];
+  /**
+   * The edge (id) whose roadway shares one bridge deck with this one (a ramp's lanes beside the street's on one
+   * roadbed): the two run edge to edge and their decks are one structure (`Network.sharesDeck`).
+   */
+  deckWith?: string;
 }
 
 export interface StageSpanData {
@@ -104,8 +109,28 @@ export interface NetPark {
 /** Hand edits of the imported graph, by stable id (network-patches.json). */
 export type NetworkPatch =
   | { op: 'moveNode'; node: number; to: [number, number]; note?: string }
+  /** One vertex of an edge, at `at` (within 0.1 m), moved to `to` (the road's line traced on the aerial). */
+  | {
+      op: 'movePoint';
+      edge: string;
+      at: [number, number];
+      to: [number, number];
+      note?: string;
+    }
   | { op: 'dropEdge'; edge: string; note?: string }
-  | { op: 'addEdge'; edge: EdgeData; note?: string }
+  | {
+      op: 'addEdge';
+      edge: EdgeData;
+      /** Its tags as a new tag set (in place of `edge.tags`' indices into the imported ones). */
+      tagSet?: TagSet;
+      note?: string;
+    }
+  /** A node the import left out (a way beyond its corridor): [id, x, z, flags, stage m or -1]. */
+  | {
+      op: 'addNode';
+      node: [number, number, number, number, number];
+      note?: string;
+    }
   | { op: 'setTemplate'; edge: string; template: string; note?: string }
   | {
       op: 'setLanes';
@@ -156,6 +181,11 @@ export interface NetworkDef {
     fence?: 'railing' | 'chainlink' | 'none';
     /** A cut wall there stands at most this high over the road (m): the land above it is a bank. */
     maxHeight?: number;
+    /**
+     * A low wall at the foot of the bank on the outer side (m high, flat top): a cut wall wherever the land behind it
+     * rises, even where the cut alone would be a grass bank; the bank starts at its top (drive video 1:39).
+     */
+    lowWall?: number;
     /** The outer barrier of that stretch (both carriageways) in place of the template's ('none': an open verge). */
     barrier?: 'jersey' | 'guard_rail' | 'none';
     /** The barrier at the foot of a cut wall there in place of the template's `cutBarrier` ('none': the wall is the edge). */
@@ -200,7 +230,11 @@ export interface NetworkDef {
    * Pavement per stretch of the stage road (m along; both carriageways and the highway ramps there by stage station):
    * 'concrete' = pale cement-concrete slabs with sealed joints (drive videos: from the Queens Blvd tunnel portal on).
    */
-  pavement?: { from: number; to: number; surface: 'concrete' }[];
+  pavement?: {
+    from: number;
+    to: number;
+    surface: 'concrete';
+  }[];
   /**
    * Stretches of the stage road (m along) where an unrelated road beside its carriageways at their level is open to
    * them - a barrier between, no dividing wall (`Network.dividingWalls`; the lidar sees none there).
@@ -259,6 +293,17 @@ export interface NetworkDef {
     crosswalks?: number[][];
   }[];
   /**
+   * Boxes [x0, x1, z0, z1] where the survey's spot heights (`survey.heights`, the city's aerial spot elevations) lie on
+   * the top surface seen from the air: there a spot counts for the topmost road at that point at any height over the
+   * land - its deck's top or its fill - and for no road under it. For an interchange the lidar spots do not cover.
+   */
+  spotTops?: [number, number, number, number][];
+  /**
+   * Boxes [x0, x1, z0, z1] where a one-way road parting into two (or two joining into one) is one deck: the branches lie
+   * side by side from the node (`Network.splitDecks`), not overlapping along OSM's lines drawn from the one point.
+   */
+  splitDecks?: [number, number, number, number][];
+  /**
    * City street space beside the stage road (scripts/realmap/street_space.py, NYC planimetric roadbed / sidewalk /
    * median): paved under every road, sidewalk and junction (NetField `underDrawn`), so no land shows between the street
    * ribbons where the survey has street; the raised medians stand a kerb high on it. Pieces: an outline and its holes.
@@ -285,6 +330,11 @@ export interface NetworkDef {
   bikeLanes?: number[][];
   /** Painted medians (NYC planimetric 360010 outlines, x, z): a yellow outline + hatch on the paving under each. */
   paintedMedians?: number[][];
+  /**
+   * Painted gores outside the survey plazas (x, z outlines traced on the aerial): a white outline and chevrons on the
+   * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).
+   */
+  paintedGores?: number[][];
   /** Red bus lanes: [x0, z0, x1, z1, width] lane centrelines (m), painted on the paving under them. */
   busLanes?: number[][];
   /**
@@ -293,6 +343,7 @@ export interface NetworkDef {
    * fitted one - room for the cut walls of the road below to end at the abutments (v1 `lengthenBridges`); one span
    * from abutment to abutment (no piers).
    */
+  bridges?: NetBridge[];
   decks?: {
     under: string[];
     length: number;
@@ -319,4 +370,29 @@ export interface GravelStone {
   relief?: number;
   tracks?: number;
   stretches?: [number, number, number, number][];
+}
+
+/**
+ * One street bridge over the parkway built from its own survey (NetworkDef `bridges`), not fitted from the crossing:
+ * the deck's outline from the lidar and the NYC retaining walls, the streets on it by OSM way id. The ways' decks run
+ * over the outline only; the structure (slab, arched fascias, parapets, fence, abutments) follows the outline.
+ */
+export interface NetBridge {
+  name: string;
+  /** OSM way ids of the streets on the deck. */
+  ways: string[];
+  /**
+   * The deck's corners (x, z) in order around it: two fascia edges, each followed by an abutment edge (outline[0..1]
+   * and outline[2..3] are the fascias, the parapets stand on them).
+   */
+  outline: number[];
+  /** Slab depth under the top at the span's middle and at the abutments (m): the fascia's arched lower edge. */
+  depth: [number, number];
+  /** Parapet height over the deck top (m) and the chain-link fence on it (m, 0 = none). */
+  parapet: number;
+  /** Sidewalk width along each fascia (m from the fascia, the parapet on it; NYC planimetric sidewalks): the first
+   * fascia's, then the second's. The roadbed between them is paved under the streets. */
+  walks: [number, number];
+  fence: number;
+  note?: string;
 }

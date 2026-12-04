@@ -30,13 +30,14 @@ import {
   Vector3,
   type ColorRepresentation,
   type Material,
-  type Object3D,
+  Object3D,
   type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { autoHull, type Vehicle } from '../../physics/vehicle';
 import type { CarPartGeometry } from './car-parts';
 import {
+  cutWheel,
   fitSeats,
   fitWheel,
   hasImportedModel,
@@ -51,6 +52,7 @@ import {
 } from './livery';
 import { paintParams, type PaintFinish } from './paint-finish';
 import { buildProfileParts } from './profile-body';
+import { wheelAt, wheelAxis } from './cockpit';
 import { axleRadius, tyreSizeFor, type Axle } from '../../physics/car-tyres';
 import type { TyreId } from '../../physics/tyres';
 import {
@@ -84,7 +86,7 @@ import {
   type BadgeTarget,
   type RallyBadge,
 } from './rally-badge';
-import type { CarAtlas, CarDef } from './types';
+import type { CarAtlas, CarDef, Cockpit } from './types';
 import { carEnv } from '../../engine/world-shading';
 
 /**
@@ -115,6 +117,11 @@ export interface CarModelOptions {
 
 /** A brake disc mesh whose rim set has no disc any more (shared, never disposed: draws nothing). */
 const NO_DISC = new BufferGeometry();
+/**
+ * How far the steering wheel turns at full lock (rad): less than a rally car's real lock (about one and a half turns),
+ * so that the driver can turn it with both hands kept on the rim.
+ */
+const STEERING_LOCK = (90 * Math.PI) / 180;
 
 // --- shared materials ------------------------------------------------------------
 // Decal-type materials (they sit a few mm above the body) get a depth bias.
@@ -561,6 +568,17 @@ export class CarModel {
   readonly wheelPos: Vector3[];
   readonly wheelSteer = [0, 0, 0, 0];
   readonly wheelSpin = [0, 0, 0, 0];
+  /**
+   * How far the steering wheel is turned (rad, about its column toward the dash: + = clockwise to the driver, a right
+   * turn), set from the front wheels by `syncWheels`. The crew's hands follow it (game/car-crew.ts).
+   */
+  steeringAngle = 0;
+  private steering?: {
+    pivot: Object3D;
+    base: Matrix4;
+    at: Vector3;
+    axis: Vector3;
+  };
 
   constructor(
     readonly def: CarDef,
@@ -679,6 +697,18 @@ export class CarModel {
     // Imported model (if present) replaces the procedural body once loaded. The procedural body is
     // only a fallback for a failed load: never show it while the real model is downloading.
     const willImport = hasImportedModel(def) && !opts.fallback;
+    // A hand-built cockpit's steering wheel turns with the steering too.
+    const ownCockpit = def.model.glass ? def.model.cockpit : undefined;
+    if (custom && ownCockpit && !willImport) {
+      this.body.updateWorldMatrix(true, false);
+      const toBody = this.body.matrixWorld.clone().invert();
+      const wheel = cutWheel(
+        procedural.filter((m) => m.visible),
+        ownCockpit,
+        toBody,
+      );
+      this.steeringPivot(this.body, wheel, ownCockpit);
+    }
     if (willImport) for (const m of procedural) m.visible = false;
     this.imported = willImport
       ? loadImportedCar(def)
@@ -752,7 +782,9 @@ export class CarModel {
             // The steering wheel within the driver's reach, on its column (cockpit.wheel.pull / column).
             const cockpit = def.model.glass ? def.model.cockpit : undefined;
             if (cockpit) fitSeats(obj, cockpit);
-            const column = cockpit && fitWheel(obj, cockpit);
+            const fit = cockpit && fitWheel(obj, cockpit);
+            if (fit) this.steeringPivot(obj, fit.wheel, cockpit);
+            const column = fit?.column;
             if (column) {
               const len = column.from.distanceTo(column.to);
               const tube = new CylinderGeometry(0.021, 0.026, len, 14, 1);
@@ -1072,10 +1104,56 @@ export class CarModel {
     this.debug.add(new AxesHelper(0.8));
   }
 
+  /**
+   * The steering wheel's pieces (`wheel`, cut out of the cockpit model) onto a pivot in `parent` that turns about the
+   * column with the steering (`syncWheels`). `parent`: the car body, or the imported model the pieces were cut from
+   * (its own matrix places it in the body).
+   */
+  private steeringPivot(parent: Object3D, wheel: Mesh[], cp: Cockpit): void {
+    if (!wheel.length) return;
+    parent.updateMatrixWorld(true);
+    const pivot = new Object3D();
+    pivot.name = 'steering wheel';
+    pivot.matrixAutoUpdate = false;
+    // The pivot's own frame is the car body's: undo whatever places `parent` in it.
+    const base =
+      parent === this.body ? new Matrix4() : parent.matrix.clone().invert();
+    pivot.matrix.copy(base);
+    parent.add(pivot);
+    pivot.updateMatrixWorld(true);
+    for (const m of wheel) pivot.attach(m);
+    const c = wheelAt(cp);
+    this.steering = {
+      pivot,
+      base,
+      at: c,
+      axis: wheelAxis(cp),
+    };
+    this.syncSteering();
+  }
+
+  /** The steering wheel turned to `steeringAngle`. */
+  private syncSteering(): void {
+    const s = this.steering;
+    if (!s) return;
+    const m = s.pivot.matrix;
+    m.copy(s.base)
+      .multiply(this.m.makeTranslation(s.at.x, s.at.y, s.at.z))
+      .multiply(this.m.makeRotationAxis(s.axis, this.steeringAngle))
+      .multiply(this.m.makeTranslation(-s.at.x, -s.at.y, -s.at.z));
+    s.pivot.matrixWorldNeedsUpdate = true;
+  }
+
   // --- runtime ---------------------------------------------------------------------------
 
   /** Push wheelPos / wheelSteer / wheelSpin into the instanced wheel meshes. */
   syncWheels(): void {
+    // The steering wheel: the front wheels' angle as a share of full lock, times the wheel's own lock.
+    const p = this.def.physics;
+    const lock = ((p.maxSteerDeg * Math.PI) / 180) * (p.front.steer || 1);
+    const share = -(this.wheelSteer[0] + this.wheelSteer[1]) / 2 / lock;
+    this.steeringAngle = Math.max(-1, Math.min(1, share)) * STEERING_LOCK;
+    this.syncSteering();
     for (let i = 0; i < 4; i++) {
       const right = i % 2 === 1;
       this.q.setFromAxisAngle(Y_AXIS, this.wheelSteer[i]);

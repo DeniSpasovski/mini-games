@@ -105,6 +105,13 @@ export interface Template {
   lampOff?: number;
   /** Barrier along the way's cut walls (none by default: the wall is the edge). */
   cutBarrier?: 'jersey';
+  /**
+   * The left (median) barrier stands only where the road beside it is SHARED_MEDIAN_REACH m away or more: closer, that
+   * road's own median barrier is the one between them (the stage road's opposite carriageway).
+   */
+  sharedMedian?: boolean;
+  /** Grade of its dip under a road crossing over it (default 6 %, or its maxGrade if less). */
+  dipGrade?: number;
   /** The lamp asset (default `street_lamp`). */
   lampAsset?: string;
   /**
@@ -210,7 +217,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampOff: 2.4,
       parked: 0,
     }),
-    // The opposite carriageway beside the stage road: the stage road's median barrier is the shared one.
+    // The opposite carriageway beside the stage road: where the two run side by side the stage road's median barrier
+    // is the shared one (it outranks this one, barrierRuns); where they part (a grass median, a median slab between
+    // twin decks) this one has its own on the median edge (both carriageways alike: the stage runs either way).
     t('nyc_parkway_twin', {
       rank: 9,
       laneW: 3.35,
@@ -225,7 +234,8 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       surface: 'tarmac',
       edgeLines: true,
       centreLine: 'none',
-      barrier: [undefined, 'guard_rail'],
+      barrier: ['jersey', 'guard_rail'],
+      sharedMedian: true,
       daylight: {
         cut: 1.5,
         maxCut: 2.2,
@@ -388,7 +398,32 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       centreLine: 'none',
       smoothing: 30,
       maxGrade: 0.15,
+      // (a lane through a low underpass: down to it and back up close to the bridge, not a 6 % trench 80 m long - the
+      // cemetery underpass at the Jackie's 2 750 m, lidar: the lanes at grade 20 m from the parkway)
+      dipGrade: 0.16,
+      clearance: 3.6,
       daylight: { ...STREET_DAYLIGHT, maxCut: 1.8, maxFill: 1.8 },
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // A shared use path (walkers and bikes) of its own beside the highways: a narrow concrete ribbon, no kerb, no
+    // paint, no lamps; on a bridge it gets the deck and parapets of any way.
+    t('nyc_shared_path', {
+      rank: 1,
+      laneW: 2.1,
+      lanes: [1, 1],
+      onewayLanes: 2,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.3,
+      pave: 'asphalt_hw',
+      centreLine: 'none',
+      smoothing: 20,
+      maxGrade: 0.09,
+      daylight: { ...STREET_DAYLIGHT, maxCut: 1.8, maxFill: 1.8 },
+      clearance: 2.6,
+      deck: 'concrete',
       lampEvery: 0,
       parked: 0,
     }),
@@ -621,6 +656,7 @@ const PACKS: Record<PackId, Pack> = {
       residential: 'nyc_residential',
       living_street: 'nyc_residential',
       service: 'nyc_service',
+      cycleway: 'nyc_shared_path',
       track: 'park_track',
     },
     fallback: 'nyc_service',

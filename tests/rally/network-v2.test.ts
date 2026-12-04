@@ -263,7 +263,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       for (const w of net.ways)
         for (const e of [0, 1] as const) {
           const host = w.into[e];
-          if (!host) continue;
+          // (a split's branch runs on beside its sibling on their one deck, `splitDecks`)
+          if (!host || w.split?.[e]) continue;
           merges++;
           // the last 20 m before the merge node: the way's centre reaches the host's pavement (the mesh stitches the
           // rest) at the host's height

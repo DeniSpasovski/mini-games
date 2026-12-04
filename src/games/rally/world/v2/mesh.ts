@@ -72,6 +72,7 @@ import {
   type Plaza,
   type Under,
   runsOf,
+  sharesDeck,
   scaleAt,
   sectionT,
   ST_DECK,
@@ -82,7 +83,7 @@ import {
   type Way,
   worldT,
 } from './network';
-import type { NetPark } from './types';
+import type { NetBridge, NetPark } from './types';
 import { mm, type StreetSpacePoints, underKey } from './street-space-bake';
 
 /**
@@ -111,6 +112,11 @@ const WALL_BACK = 3.1;
 const WALL_COPING = 0.6;
 /** A wing's body top lies this far under its coping: below the retained earth behind it (field.ts, 0.15 under). */
 const WING_SINK = 0.35;
+/**
+ * Rain streaks down a concrete cut wall from its coping, in metres (cut-wall-mesh.ts weatheredFace): soft and as long
+ * on a low wall beside an abutment as on the tall cut beside it, not dark stripes over a low wall's whole height.
+ */
+const WALL_RAIN = { reach: [0.8, 3.2], dark: [0.1, 0.28], share: 0.7 } as const;
 /** A carried wall's cap reaches on over the land behind it to the street it holds, this far at most (m). */
 const CAP_REACH = 6;
 /** A bore wall past its headwall takes the top of the cut wall within this many samples (else the land's). */
@@ -245,6 +251,14 @@ function jerseyLook(
 export const JERSEY_END = 4;
 /** Barrier centre beyond the pavement edge (m). */
 export const BARRIER_OFF = 0.45;
+/**
+ * `sharedMedian`: the road beside this close (m, from the barrier line to its pavement) shares its barrier - the usual
+ * 1.5-3 m median of the stage road with one Jersey; a wider one (a grass median, a median slab) has one on each side.
+ * The barrier of its own is never shorter than SHARED_MEDIAN_MIN m (no stubs where the median's width wavers or the
+ * carriageways part over open paving, past the finish).
+ */
+const SHARED_MEDIAN_REACH = 3.8;
+const SHARED_MEDIAN_MIN = 50;
 /** Barrier pieces a sample apart (m) are one run; a run shorter than BARRIER_MIN m is dropped. */
 const BARRIER_JOIN = 2.6;
 /** A run of one kind ending this short (m) of the next kind's start runs on to it. */
@@ -298,11 +312,14 @@ const STEEL_GIRDER_GAP = 2.2;
 /** Top of a tunnel slab (weathered concrete paving). */
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
-/** A retaining wall's poured concrete: weathered light grey, darker than a deck's fresh concrete (drive video 1:39 -
- * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face). */
-const RETAIN: RGB = [0.66, 0.65, 0.61];
+/** A retaining wall's poured concrete: weathered mid grey, darker than a deck's fresh concrete (drive video 1:39 -
+ * at CONC with the structures' extra sky light a cut wall in the sun read as a blank near-white face; the video's walls
+ * are about as bright as the asphalt beside them, 0.85-1.05 of it). */
+const RETAIN: RGB = [0.4, 0.39, 0.37];
 /** A wall's concrete apron at road level (dirty, darker than the wall above it: drive video 1:42). */
 const APRON: RGB = [0.52, 0.51, 0.48];
+/** A `wallStyles` low wall's top (its face colour in the sun read as a white line: drive video 1:39). */
+const LOW_CAP: RGB = [0.26, 0.25, 0.24];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
 const WALK: RGB = [0.74, 0.73, 0.7];
 /** ... found by a road surface this far behind the cap's back edge (m). */
@@ -479,8 +496,8 @@ function structureMaterials() {
   stone.color.setRGB(0.8, 0.78, 0.75);
   stone.envMapIntensity = SHADE_SKY;
   const concrete = b.concrete.clone();
-  concrete.color.setScalar(0.6);
-  concrete.envMapIntensity = SHADE_SKY;
+  concrete.color.setScalar(CONCRETE_ALBEDO);
+  concrete.envMapIntensity = CONCRETE_SKY;
   // (the `conc` builders' uv unit is 4 m, `Parts`)
   const rep = 4 / CAST_SCAN_M;
   const map = imageTexture(castConcreteUrl, 1024, 1024, 'v2:cast-concrete');
@@ -505,6 +522,11 @@ function structureMaterials() {
   concrete.normalMap = normalMap;
   concrete.roughnessMap = roughnessMap;
   concrete.roughness = 1;
+  // (the Jerseys' bounce light, `jerseyMaterial`: a face in shade - a deck's fascia, the far wall - stays a mid grey,
+  // not near black beside the sunlit wall; the same cast concrete in the drive video 1:39)
+  concrete.emissive.setHex(0xd8d2c4);
+  concrete.emissiveMap = map;
+  concrete.emissiveIntensity = CONCRETE_BOUNCE;
   return (structMats = { stone, concrete });
 }
 /**
@@ -569,6 +591,16 @@ function paintedSteel(): MeshStandardMaterial {
 }
 /** Sky (environment) light on the v2 structures relative to other materials. */
 const SHADE_SKY = 3.2;
+/**
+ * ... on their cast concrete (walls, copings, abutments): less, so a wall in shade is a mid grey about as bright as the
+ * Jerseys in front of it (drive video 1:39), not a pale face that outshines them; in the sun it hardly changes.
+ */
+const CONCRETE_SKY = 2.2;
+/** The cast concrete's albedo scale (times the wall / deck vertex colours): darker than the bridges' 0.6 - a cut wall in the
+ * sun read as a pale face, half again brighter than the asphalt (drive video 1:39: about as bright as the road). */
+const CONCRETE_ALBEDO = 0.35;
+/** ... and its bounce light (emissive, times the scan's colour). */
+const CONCRETE_BOUNCE = 0.15;
 /** A tunnel's soffit and girders: the structures' concrete / painted steel with the light from below (CEILING_BOUNCE). */
 let ceilMats:
   { concrete: MeshStandardMaterial; steel: MeshStandardMaterial } | undefined;
@@ -906,7 +938,6 @@ function thinRows(
   const outL = sec.paveL + sec.left.reduce((a, e) => a + e.w, 0);
   const outR = sec.paveR + sec.right.reduce((a, e) => a + e.w, 0);
   const ts = [-outR - 2, -outR, -sec.paveR, 0, sec.paveL, outL, outL + 2];
-  const base = pavedMat(w);
   const rows = ss.map((s) => {
     const fr = frameAt(w, s);
     const pts = ts.map((t) => {
@@ -938,8 +969,7 @@ function thinRows(
       });
     // (what else a row decides: its pavement, each side's skirt open or not, a wall or deck there; and no face down
     // to lower land beside it - `slabSkirt`, `kerbFace` - whose foot follows the land row by row)
-    let mat =
-      base !== 'asphalt' && net.pavementAt(w, fr.i) === 'concrete' ? '1' : '0';
+    let mat = net.pavementAt(w, fr.i) === 'concrete' ? '1' : '0';
     let faced = false;
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
     for (const left of [true, false]) {
@@ -1066,13 +1096,14 @@ export function* netMeshJob(
     pairSlabs(net, w, parts);
     tunnel(net, field, w, parts, tiles);
     barriers(net, field, w, parts);
-    wallAprons(net, field, w, parts);
+    wallAprons(net, field, w, parts, tiles);
     if (w.stage) {
       roadFences(net, field, w, parts);
       laneBars(net, w, tiles);
     }
     if (++n % 20 === 0) yield;
   }
+  for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
   if (net.goreHatch) goreHatches(net, field, tiles);
   for (const j of net.junctions) {
     // (a junction inside a survey plaza: the plaza is its paving and has the crosswalks; its stop bars on the plaza)
@@ -1099,6 +1130,7 @@ export function* netMeshJob(
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
+  paintedGores(net, field, tiles);
   tiles.build(group);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
@@ -1145,9 +1177,7 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
     // is split into one mesh per material at the row
     const base = pavedMat(w);
     const matOf = (fr: Frame): MatId =>
-      base !== 'asphalt' && net.pavementAt(w, fr.i) === 'concrete'
-        ? 'concrete_pave'
-        : base;
+      net.pavementAt(w, fr.i) === 'concrete' ? 'concrete_pave' : base;
     const acc = tiles.at(base, mid.x, mid.z);
     // a merging way is stitched to its host's pavement edge: its columns inside the host move onto the edge (at the
     // host's surface), so the ramp's own pavement is exactly the part outside the host - no seam, no double edge
@@ -1856,6 +1886,9 @@ function wayPaint(net: Network, field: NetField, w: Way, tiles: Tiles): void {
   if (w.cut1 > p1) wayLines(net, field, w, tiles, L - w.cut1, b1, true);
 }
 
+/** A city street shorter than this between its junctions' cuts (m) paints no lane dashes (`wayLines`). */
+const SHORT_LINK = 24;
+
 /** Way w's lines over [s0, s1]: on its pavement, or `onPlaza` on the survey plaza's paving it is cut back from. */
 function wayLines(
   net: Network,
@@ -1891,7 +1924,18 @@ function wayLines(
     );
     return !!o && (o.into.includes(w) || w.into.includes(o));
   };
+  // (a city street's short link between two junctions keeps no lane dashes: two loose dashes between the junctions'
+  // paving read as lines ending in the middle of it - Union Tpke at Austin St, 7 140 m)
+  const shortLink =
+    !onPlaza &&
+    w.tpl.kerbH > 0 &&
+    !w.stage &&
+    !w.corr &&
+    w.cut0 > 0 &&
+    w.cut1 > 0 &&
+    w.al.length - w.cut0 - w.cut1 < SHORT_LINK;
   for (const line of w.sec.paint) {
+    if (shortLink && line.dash) continue;
     const ts = line.double ? [line.t - 0.11, line.t + 0.11] : [line.t];
     for (const t of ts) {
       if (
@@ -2778,6 +2822,8 @@ function underNear(field: NetField, x: number, z: number): number | undefined {
 const CORRIDOR_RISE_REACH = 3;
 const CORRIDOR_RISE = 0.3;
 const CORRIDOR_EDGE = { h: 0 };
+/** ... nor on a gore island: cut this far (m) past the island's pavement edges. */
+const GORE_CUT = 1;
 export function streetSpacePoints(
   net: Network,
   field: NetField,
@@ -2788,7 +2834,14 @@ export function streetSpacePoints(
   pts.forEach(([x, z], k) => {
     // (never into a parkway's own corridor: its verges and median, `parkwayCorridor`)
     const corridor = field.parkwayCorridor(x, z, CORRIDOR_EDGE);
-    const margin = Math.max(cutMargin(net, field, x, z), corridor);
+    // (nor on a gore island between a ramp and its road: grass to the pavements' edges, no strip of city paving left
+    // along the barrier with a saw-tooth edge - the run-out past the finish, 7 650 m)
+    const gore = field.goreIsland(x, z);
+    const margin = Math.max(
+      cutMargin(net, field, x, z),
+      corridor,
+      gore < 0 ? -Infinity : gore + GORE_CUT,
+    );
     // (a vertex on the outline can fall just outside the field's cells: the height next to it)
     // (never up through a drawn surface: its field is smoothed between cells, the street over it has its own heights)
     const h =
@@ -2953,9 +3006,7 @@ function segsNear(
 function concreteBed(net: Network, x: number, z: number): boolean {
   // (no concrete segment within reach: the nearest way there is not paved in concrete)
   const concrete = (w: Way, i: number) =>
-    !w.internal &&
-    pavedMat(w) !== 'asphalt' &&
-    net.pavementAt(w, i) === 'concrete';
+    !w.internal && net.pavementAt(w, i) === 'concrete';
   if (!segsNear(net, 'concrete', CONCRETE_BED_REACH, concrete, x, z))
     return false;
   let best: [Way, Projection] | undefined;
@@ -2971,7 +3022,7 @@ function concreteBed(net: Network, x: number, z: number): boolean {
   }
   if (!best) return false;
   const [w, p] = best;
-  return pavedMat(w) !== 'asphalt' && net.pavementAt(w, p.i) === 'concrete';
+  return net.pavementAt(w, p.i) === 'concrete';
 }
 
 /** Past a way's foot on a side with a barrier, this far (m): the barrier's and its foot's ground, no raised median. */
@@ -3448,6 +3499,90 @@ function paintedMedians(net: Network, field: NetField, tiles: Tiles): void {
     return !net.plazas.some((pl) => inPolygon(pl.area, cx, cz));
   });
   markings(tiles, (x, z) => field.top(x, z)?.h, own, [], true, net.busLanes);
+}
+
+/** A painted gore's chevrons: this far apart along it (m). */
+const CHEVRON_STEP = 4;
+
+/**
+ * Painted gores (`NetworkDef.paintedGores`): a white outline and chevrons on the highest paving under them, each
+ * chevron's point on the gore's middle line toward its tip, its arms running on to the two edges (NYC gore markings).
+ */
+function paintedGores(net: Network, field: NetField, tiles: Tiles): void {
+  const surf = (x: number, z: number) => field.top(x, z)?.h;
+  for (const p of net.paintedGores) {
+    const m = p.length / 2;
+    if (m < 3) continue;
+    for (let k = 0; k < m; k++) {
+      const q = (k + 1) % m;
+      paintLine(
+        tiles,
+        surf,
+        p[k * 2],
+        p[k * 2 + 1],
+        p[q * 2],
+        p[q * 2 + 1],
+        OUTLINE_W,
+        false,
+      );
+    }
+    // the gore's axis: from its tip (first vertex) to the middle of the far end
+    let fx = 0;
+    let fz = 0;
+    let far = -1;
+    for (let k = 1; k < m; k++) {
+      const d = Math.hypot(p[k * 2] - p[0], p[k * 2 + 1] - p[1]);
+      if (d > far) far = d;
+    }
+    let n = 0;
+    for (let k = 1; k < m; k++)
+      if (Math.hypot(p[k * 2] - p[0], p[k * 2 + 1] - p[1]) > far * 0.8) {
+        fx += p[k * 2];
+        fz += p[k * 2 + 1];
+        n++;
+      }
+    fx /= n;
+    fz /= n;
+    const L = Math.hypot(fx - p[0], fz - p[1]);
+    if (L < 2) continue;
+    const ux = (fx - p[0]) / L;
+    const uz = (fz - p[1]) / L;
+    // the outline's cross section at d along the axis: [lo, hi] across it (undefined past the outline)
+    const across = (d: number): [number, number] | undefined => {
+      const ts: number[] = [];
+      for (let k = 0; k < m; k++) {
+        const q = (k + 1) % m;
+        const da = (p[k * 2] - p[0]) * ux + (p[k * 2 + 1] - p[1]) * uz - d;
+        const db = (p[q * 2] - p[0]) * ux + (p[q * 2 + 1] - p[1]) * uz - d;
+        if (da < 0 === db < 0) continue;
+        const f = da / (da - db);
+        const x = p[k * 2] + (p[q * 2] - p[k * 2]) * f - p[0];
+        const z = p[k * 2 + 1] + (p[q * 2 + 1] - p[k * 2 + 1]) * f - p[1];
+        ts.push(-x * uz + z * ux);
+      }
+      if (ts.length < 2) return undefined;
+      return [Math.min(...ts), Math.max(...ts)];
+    };
+    const at = (d: number, t: number): [number, number] => [
+      p[0] + ux * d - uz * t,
+      p[1] + uz * d + ux * t,
+    ];
+    for (let d = CHEVRON_STEP / 2; d < L - 0.5; d += CHEVRON_STEP) {
+      const c = across(d);
+      if (!c || c[1] - c[0] < 0.6) continue;
+      const mid = (c[0] + c[1]) / 2;
+      const half = (c[1] - c[0]) / 2 - OUTLINE_W;
+      // (the point toward the tip, where traffic meets it; the arms run on away from it at 45 degrees to each edge)
+      for (const sg of [-1, 1]) {
+        const e = across(d + half);
+        if (!e) continue;
+        const edge = sg < 0 ? e[0] + OUTLINE_W : e[1] - OUTLINE_W;
+        const [ax, az] = at(d, mid);
+        const [bx, bz] = at(d + Math.abs(edge - mid), edge);
+        paintLine(tiles, surf, ax, az, bx, bz, HATCH_W, false);
+      }
+    }
+  }
 }
 
 /** A marking line's sample step and its shortest piece left after the paving clips it (m). */
@@ -4261,10 +4396,24 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         const deck0 = kind === WALL_FILL && i0 > 0 && w.st[i0 - 1] === ST_DECK;
         const deck1 =
           kind === WALL_FILL && i1 < w.al.n - 1 && w.st[i1 + 1] === ST_DECK;
-        const s0 = deck0 ? w.al.s[i0 - 1] + 1 : Math.max(0, w.al.s[i0] - 1);
+        // (a wall whose wing runs on from its end stops on their shared sample: its metre past it stood up out of the
+        // falling wing as a spike, start bridge 108 m)
+        const toWing = (j: number) =>
+          kind === WALL_CUT &&
+          !wingRun &&
+          j >= 0 &&
+          j < w.al.n &&
+          !!w.wallWing[side][j];
+        const s0 = deck0
+          ? w.al.s[i0 - 1] + 1
+          : toWing(i0 - 1)
+            ? w.al.s[i0]
+            : Math.max(0, w.al.s[i0] - 1);
         const s1 = deck1
           ? w.al.s[i1 + 1] - 1
-          : Math.min(w.al.length, w.al.s[i1] + 1);
+          : toWing(i1 + 1)
+            ? w.al.s[i1]
+            : Math.min(w.al.length, w.al.s[i1] + 1);
         // (at a joint the next way's wall runs on: line and top ease to where the two meet)
         const j0 = i0 === 0 ? jointStep(net, w, 0, side, kind) : undefined;
         const j1 =
@@ -4366,7 +4515,11 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             });
             cap.push(rowOf(fr, top, sideShift(fr, side) + v));
           } else {
-            const top = E + PARAPET_H + jTop;
+            // (under the map's Jersey for this stretch, `barrierRuns`: a low edge beam as on the deck beside it)
+            const top =
+              E +
+              (jerseyOnFill(net, w, side, k) ? DECK_EDGE_H : PARAPET_H) +
+              jTop;
             const [ox, oz] = lat(fr, tWall + v + sg * 0.05);
             // (the DRAWN land at its foot, a little out and further down the bank: the face reaches it, no gap)
             let ground = Infinity;
@@ -4387,6 +4540,13 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         const p = parts.at(face[0].x, face[0].z);
         const b = style.wall === 'stone' ? p.stone : p.conc;
         const color = style.wall === 'stone' ? STONE : RETAIN;
+        // (a `wallStyles` low wall's flat top: weathered like its face, no bright coping line - drive video 1:39)
+        const capColor: RGB =
+          kind === WALL_CUT &&
+          side === 1 &&
+          net.lowWallAt(w, (i0 + i1) >> 1) !== undefined
+            ? LOW_CAP
+            : color;
         // on top of a cut wall holding open land: the railing / chain-link of that stretch (not on a lane wall, a
         // tunnel wall or a wall carrying another road's edge - but the stage road's chain-link runs on along the rim
         // over that, as on the tall wall past the Cypress Hills St arch, video 1:42, unless the map's road fence
@@ -4430,7 +4590,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
         // (a concrete cut wall: cast panels with their joints, rain streaks from the coping, a damp foot - the released
         // map's weathered walls, in the retaining walls' grey; reversed: that face's winding runs the other way)
         if (kind === WALL_CUT && style.wall !== 'stone')
-          weatheredFace(b, [...face].reverse(), RETAIN);
+          weatheredFace(b, [...face].reverse(), RETAIN, WALL_RAIN);
         else b.wall(face, color);
         if (inner.length) b.wall(inner, color);
         if (rear.length) b.wall(rear, color);
@@ -4522,7 +4682,8 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                   WALK,
                   false,
                 );
-              else b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], color, false);
+              else
+                b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], capColor, false);
             }
             a = k;
           }
@@ -4531,7 +4692,7 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             cap,
             [kind === WALL_FILL ? tWall : tWall - sg * 0.08, 0, 0],
             [tWall + back, 0, 0],
-            color,
+            capColor,
             false,
           );
         // end faces close the body (a wall is an object, not a skin)
@@ -4556,6 +4717,8 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
 // --- decks + tunnels ---------------------------------------------------------------------------------------------------------
 
 function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
+  // (a bridge with its own survey is built whole from it, `surveyedBridges`)
+  if (net.bridgeOf(w)) return;
   const L = w.al.length;
   for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
     // (the structure to the deck's own ends where a road passes under that end, `deckSpan`)
@@ -5180,27 +5343,42 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
   // (top from each deck's foot - no parapet on the median side, `parapetRuns` - the soffit from its fascia line)
   type Edge = { x: number; z: number; y: number; tx: number; tz: number };
   let run: [Edge, Edge][] = [];
+  // (where the corridor way's median paving covers the slab, `Network.medianGores`: no concrete top there)
+  let paved: boolean[] = [];
   const flush = () => {
     if (run.length >= 2) {
       const p = parts.at(run[0][0].x, run[0][0].z);
       // (top and soffit, each wound both ways: the run's direction along the corridor decides which one faces out)
       for (const dy of [0, -DECK_DEPTH]) {
-        const rows = run.map(([a, b]) =>
-          dy === 0
-            ? [
-                [a.tx, a.y, a.tz],
-                [b.tx, b.y, b.tz],
-              ]
-            : [
-                [a.x, a.y + dy, a.z],
-                [b.x, b.y + dy, b.z],
-              ],
-        ) as [number, number, number][][];
-        p.conc.grid(rows, CONC);
-        p.conc.grid(
-          rows.map((r) => [r[1], r[0]]),
-          CONC,
-        );
+        const pieces: [Edge, Edge][][] = [];
+        if (dy === 0) {
+          let cur: [Edge, Edge][] = [];
+          run.forEach((r, k) => {
+            if (paved[k]) {
+              if (cur.length >= 2) pieces.push(cur);
+              cur = [];
+            } else cur.push(r);
+          });
+          if (cur.length >= 2) pieces.push(cur);
+        } else pieces.push(run);
+        for (const piece of pieces) {
+          const rows = piece.map(([a, b]) =>
+            dy === 0
+              ? [
+                  [a.tx, a.y, a.tz],
+                  [b.tx, b.y, b.tz],
+                ]
+              : [
+                  [a.x, a.y + dy, a.z],
+                  [b.x, b.y + dy, b.z],
+                ],
+          ) as [number, number, number][][];
+          p.conc.grid(rows, CONC);
+          p.conc.grid(
+            rows.map((r) => [r[1], r[0]]),
+            CONC,
+          );
+        }
       }
       for (const [a, b] of [run[0], run[run.length - 1]])
         p.conc.wall(
@@ -5212,6 +5390,7 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
         );
     }
     run = [];
+    paved = [];
   };
   for (let i = 0; i < w.al.n; i++) {
     const st = w.corr[i];
@@ -5245,8 +5424,232 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
       continue;
     }
     run.push([a, b]);
+    paved.push(w.gore?.median?.[i] === 1);
   }
   flush();
+}
+
+/** A surveyed bridge's parapet: thickness (m) and its coping's overhang past the fascia. */
+const BRIDGE_PARAPET_T = 0.35;
+/** Grid cells along / across a surveyed bridge's slab. */
+const BRIDGE_CELLS = 12;
+/** A surveyed bridge's sidewalk kerb over the roadbed (m), the kerb's face and the parapet's cap. */
+const BRIDGE_KERB = 0.15;
+const BRIDGE_KERB_C: RGB = [0.6, 0.59, 0.56];
+const BRIDGE_CAP: RGB = [0.62, 0.61, 0.58];
+/** Its soffit: old concrete in the shade, stained darker than the fascia (drive video 1:39). */
+const BRIDGE_SOFFIT: RGB = [0.5, 0.49, 0.46];
+/** Short rain streaks down the parapet's inner face from its cap (m). */
+const BRIDGE_PARAPET_RAIN = {
+  reach: [0.2, 0.8],
+  dark: [0.06, 0.16],
+  share: 0.5,
+} as const;
+
+/** A point on a surveyed bridge's deck: u along its fascias (0 at the first abutment), v across (0 on the first fascia). */
+export function bridgePoint(
+  b: NetBridge,
+  u: number,
+  v: number,
+): [number, number] {
+  const o = b.outline;
+  const ax = o[0] + (o[2] - o[0]) * u;
+  const az = o[1] + (o[3] - o[1]) * u;
+  const bx = o[6] + (o[4] - o[6]) * u;
+  const bz = o[7] + (o[5] - o[7]) * u;
+  return [ax + (bx - ax) * v, az + (bz - az) * v];
+}
+
+/** The deck top of a surveyed bridge at (x, z): the nearest of its streets' deck surfaces (their own height line). */
+export function bridgeTop(
+  net: Network,
+  b: NetBridge,
+  x: number,
+  z: number,
+): number {
+  // (each street's nearest sample, weighted by how near: no step half way between two carriageways)
+  let sw = 0;
+  let sy = 0;
+  for (const w of net.ways) {
+    if (net.bridgeOf(w) !== b) continue;
+    const { n, x: wx, z: wz } = w.al;
+    let best = Infinity;
+    let y = 0;
+    for (let i = 0; i < n; i++) {
+      const d = Math.hypot(wx[i] - x, wz[i] - z);
+      if (d < best) {
+        best = d;
+        y = net.surfaceAt(w, i, 0, 0);
+      }
+    }
+    const k = 1 / (best + 1) ** 2;
+    sw += k;
+    sy += y * k;
+  }
+  return sw ? sy / sw : 0;
+}
+
+/** The slab's depth under the top at u along the span: the arch's crown at the middle, its springing at the abutments. */
+function bridgeDepth(b: NetBridge, u: number): number {
+  const k = 2 * u - 1;
+  return b.depth[0] + (b.depth[1] - b.depth[0]) * k * k;
+}
+
+/**
+ * A street bridge from its own survey (`NetworkDef.bridges`): one slab over the whole outline (the streets' ribbons on
+ * it, the sidewalks its own top), its underside arched from abutment to abutment, plain concrete fascias, a concrete
+ * parapet with the chain-link fence on each fascia, and the abutment walls down to the ground along the outline's ends
+ * (drive video 1:39: Cypress Hills St).
+ */
+function surveyedBridge(
+  net: Network,
+  field: NetField,
+  b: NetBridge,
+  parts: Parts,
+  tiles: Tiles,
+): void {
+  const N = BRIDGE_CELLS;
+  const [cx, cz] = bridgePoint(b, 0.5, 0.5);
+  const p = parts.at(cx, cz);
+  // the fascias' width across (m per unit v) at the middle: the sidewalks' and parapets' share of v
+  const [ax, az] = bridgePoint(b, 0.5, 0);
+  const [bx, bz] = bridgePoint(b, 0.5, 1);
+  const across = Math.hypot(bx - ax, bz - az);
+  const tp = BRIDGE_PARAPET_T / across;
+  const w0 = b.walks[0] / across;
+  const w1 = 1 - b.walks[1] / across;
+  const topAt = (u: number, v: number) => {
+    const [x, z] = bridgePoint(b, u, v);
+    return [x, bridgeTop(net, b, x, z), z] as const;
+  };
+  // a grid of the deck top between v0 and v1, `lift` over it, in `mat` (world-mapped like the street space)
+  const deckGrid = (
+    mat: MatId,
+    tex: number,
+    v0: number,
+    v1: number,
+    lift: number,
+    cols: number,
+  ) => {
+    const acc = tiles.at(mat, cx, cz);
+    const ids: number[][] = [];
+    for (let i = 0; i <= N; i++) {
+      ids.push([]);
+      for (let j = 0; j <= cols; j++) {
+        const [x, y, z] = topAt(i / N, v0 + ((v1 - v0) * j) / cols);
+        const id = acc.v(x, y + lift, z, x / tex, z / tex);
+        acc.up.push(id);
+        ids[i].push(id);
+      }
+    }
+    for (let i = 0; i < N; i++)
+      for (let j = 0; j < cols; j++) {
+        const [q, r, t, k] = [
+          ids[i][j],
+          ids[i][j + 1],
+          ids[i + 1][j],
+          ids[i + 1][j + 1],
+        ];
+        // (faces up whichever way the outline turns)
+        const [x0, , z0] = topAt(i / N, v0);
+        const [x1, , z1] = topAt((i + 1) / N, v0);
+        const [x2, , z2] = topAt(i / N, v1);
+        const up = (x1 - x0) * (z2 - z0) - (z1 - z0) * (x2 - x0) < 0;
+        if (up) acc.idx.push(q, t, k, q, k, r);
+        else acc.idx.push(q, k, t, q, r, k);
+      }
+  };
+  // the roadbed under the streets, the sidewalks on their kerbs along the parapets
+  deckGrid('underRoad', TEX, w0, w1, -ROAD_UNDER, 8);
+  deckGrid('sidewalk', SIDEWALK_TEX, tp, w0, BRIDGE_KERB, 2);
+  deckGrid('sidewalk', SIDEWALK_TEX, w1, 1 - tp, BRIDGE_KERB, 2);
+  for (const v of [w0, w1]) {
+    const face: { x: number; z: number; bot: number; top: number }[] = [];
+    for (let i = 0; i <= N; i++) {
+      const [x, y, z] = topAt(i / N, v);
+      face.push({ x, z, bot: y - ROAD_UNDER - 0.05, top: y + BRIDGE_KERB });
+    }
+    p.conc.wall(face, BRIDGE_KERB_C);
+    p.conc.wall([...face].reverse(), BRIDGE_KERB_C);
+  }
+  // the arched soffit, under the whole outline
+  const bot: [number, number, number][][] = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N;
+    const dp = bridgeDepth(b, u);
+    const rb: [number, number, number][] = [];
+    for (let j = 0; j <= N; j++) {
+      const [x, y, z] = topAt(u, j / N);
+      rb.push([x, y - dp, z]);
+    }
+    bot.push(rb);
+  }
+  p.conc.grid(bot, BRIDGE_SOFFIT);
+  p.conc.grid(
+    bot.map((r) => [...r].reverse()),
+    BRIDGE_SOFFIT,
+  );
+  // fascias + parapets (v 0 and 1), the parapet's inner face, its cap and the fence on it
+  for (const v of [0, 1]) {
+    const inward = v === 0 ? 1 : -1;
+    const face: { x: number; z: number; bot: number; top: number }[] = [];
+    const back: typeof face = [];
+    const cap: Row[] = [];
+    let d = 0;
+    for (let i = 0; i <= N * 2; i++) {
+      const u = i / (N * 2);
+      const [x, z] = bridgePoint(b, u, v);
+      const [bx2, bz2] = bridgePoint(b, u, v + inward * tp);
+      const y = bridgeTop(net, b, x, z);
+      face.push({ x, z, bot: y - bridgeDepth(b, u), top: y + b.parapet });
+      back.push({ x: bx2, z: bz2, bot: y, top: y + b.parapet });
+      const [nx, nz] = bridgePoint(b, Math.min(1, u + 0.01), v);
+      const [px, pz] = bridgePoint(b, Math.max(0, u - 0.01), v);
+      const l = Math.hypot(nx - px, nz - pz) || 1;
+      if (i) d += Math.hypot(x - face[i - 1].x, z - face[i - 1].z);
+      cap.push({
+        x: (x + bx2) / 2,
+        z: (z + bz2) / 2,
+        y: y + b.parapet,
+        tx: (nx - px) / l,
+        tz: (nz - pz) / l,
+        d,
+        hw: 0,
+      });
+    }
+    // (weathered like the cut walls beside it: rain streaks from the parapet's top, drive video 1:39)
+    weatheredFace(p.conc, face, RETAIN, WALL_RAIN);
+    weatheredFace(p.conc, [...face].reverse(), RETAIN, WALL_RAIN);
+    weatheredFace(p.conc, back, RETAIN, BRIDGE_PARAPET_RAIN);
+    weatheredFace(p.conc, [...back].reverse(), RETAIN, BRIDGE_PARAPET_RAIN);
+    for (const rows of [
+      face.map((f, k) => [
+        [f.x, f.top, f.z],
+        [back[k].x, back[k].top, back[k].z],
+      ]),
+      face.map((f, k) => [
+        [back[k].x, back[k].top, back[k].z],
+        [f.x, f.top, f.z],
+      ]),
+    ] as [number, number, number][][][])
+      p.conc.grid(rows, BRIDGE_CAP);
+    if (b.fence > 0) chainLink(p, cap, 0, 0, b.fence);
+  }
+  // abutments: the outline's ends, from the ground to the arch's springing
+  for (const u of [0, 1]) {
+    const pts: { x: number; z: number; bot: number; top: number }[] = [];
+    for (let j = 0; j <= N; j++) {
+      const [x, y, z] = topAt(u, j / N);
+      pts.push({
+        x,
+        z,
+        bot: field.ground(x, z) - 0.5,
+        top: y - bridgeDepth(b, u) + 0.02,
+      });
+    }
+    weatheredFace(p.conc, pts, RETAIN, WALL_RAIN);
+    weatheredFace(p.conc, [...pts].reverse(), RETAIN, WALL_RAIN);
+  }
 }
 
 /**
@@ -5254,6 +5657,7 @@ function medianDecks(net: Network, w: Way, parts: Parts): void {
  * top from foot to foot, soffit between the fascia lines, built once per pair.
  */
 function pairSlabs(net: Network, w: Way, parts: Parts): void {
+  if (net.bridgeOf(w)) return;
   for (const pr of net.deckPairs) {
     if (pr.w !== w || w.index > pr.other.index) continue;
     const o = pr.other;
@@ -5297,7 +5701,8 @@ function pairSlabs(net: Network, w: Way, parts: Parts): void {
     }
     if (top.length < 2) continue;
     const p = parts.at(top[0][0][0], top[0][0][2]);
-    for (const rows of [top, bot]) {
+    // (one roadbed: the pavement between them is the paved gore wedge, `Network.gores`; the slab under it only)
+    for (const rows of sharesDeck(w, o) ? [bot] : [top, bot]) {
       p.conc.grid(rows, CONC);
       p.conc.grid(
         rows.map((r) => [r[1], r[0]]),
@@ -5315,6 +5720,12 @@ const COVER_PROBE = [1.5, 3, 4.5];
 /** ... drawn in this many pieces a side per slab cell (the cells are ~1.5 m). */
 const EARTH_SUB = 3;
 const COVER_MAX = 2.5;
+/** A carriageway under the earth's corner counts this far below or above it (m): the earth filled up to the banks
+ * (COVER_MAX) stands that much over the road, and still ends on its edge (no dark teeth over its shoulder). */
+const EARTH_TOL = COVER_MAX + 1;
+/** ... and beside it the earth no higher than a slope up from its pavement's edge (rise over run), this far out (m). */
+const EARTH_RAMP = 0.6;
+const EARTH_RAMP_W = (COVER_MAX + 1) / EARTH_RAMP;
 
 /**
  * A surveyed stage's lidar low spots in world space, for the terrain's water on the shoulder (terrain-material.ts
@@ -5613,6 +6024,7 @@ function tunnel(
       const g = gR + ((gL - gR) * c) / nCol;
       return Math.min(Math.max(y, g), y + COVER_MAX);
     };
+    const near = new Map<number, Projection>();
     if (!w.stage && !w.corr)
       for (let r = 0; r + 1 < top.length; r++)
         for (let c = 0; c < nCol; c++) {
@@ -5626,6 +6038,17 @@ function tunnel(
             earth(r + (k >> 1), c + (k & 1)),
             z,
           ]);
+          // (the slab's top under the earth: the ramp beside a carriageway never sinks the earth into it)
+          const floor = [
+            top[r][c][1],
+            top[r][c + 1][1],
+            top[r + 1][c][1],
+            top[r + 1][c + 1][1],
+          ];
+          const floorAt = (u: number, v: number): number =>
+            SLAB_EARTH +
+            (floor[0] * (1 - u) + floor[1] * u) * (1 - v) +
+            (floor[2] * (1 - u) + floor[3] * u) * v;
           // (in EARTH_SUB x EARTH_SUB pieces: up to the edge of a carriageway over it, no pale slab corner left bare
           // between the grass and the pavement)
           const at = (u: number, v: number): [number, number, number] =>
@@ -5639,18 +6062,77 @@ function tunnel(
               const [u0, u1] = [a0 / EARTH_SUB, (a0 + 1) / EARTH_SUB];
               const [v0, v1] = [b0 / EARTH_SUB, (b0 + 1) / EARTH_SUB];
               const [mx, my, mz] = at((u0 + u1) / 2, (v0 + v1) / 2);
+              if (field.plazaPaving(mx, mz) !== undefined) continue;
+              const corners = [at(u0, v0), at(u1, v0), at(u0, v1), at(u1, v1)];
+              const floors = [
+                floorAt(u0, v0),
+                floorAt(u1, v0),
+                floorAt(u0, v1),
+                floorAt(u1, v1),
+              ];
+              const paved = corners.map(([x, y, z]) =>
+                field.pavedByOther(x, z, y, w, 0, EARTH_TOL),
+              );
+              if (paved.every(Boolean)) continue;
               if (
-                field.pavedByOther(mx, mz, my, w, 0.2, 1.5) ||
-                field.plazaPaving(mx, mz) !== undefined
+                !paved.some(Boolean) &&
+                field.pavedByOther(mx, mz, my, w, 0.2, EARTH_TOL) !== undefined
               )
                 continue;
+              // (a corner on a carriageway's pavement moves out across it onto its edge line, at most at its level: the
+              // grass ends on the road's own edge, no saw teeth of grid cells along it - Wesley Way, 2 575 m)
               const acc = tiles.at('lawn', mx, mz);
-              const [a, b, cc, d] = [
-                at(u0, v0),
-                at(u1, v0),
-                at(u0, v1),
-                at(u1, v1),
-              ].map(([x, y, z]) => acc.v(x, y, z, x / 4, z / 4));
+              const [a, b, cc, d] = corners.map(([x, y, z], k) => {
+                const o = paved[k];
+                const p =
+                  o &&
+                  net.nearLines(x, z, 40, near, (q) => q !== o).get(o.index);
+                if (!o || !p) {
+                  // (beside a carriageway: no higher than a slope up from its edge, the earth's rise to the bank
+                  // behind it one smooth ramp - no dark teeth of grid pieces dropping from the bank to the edge)
+                  const v = field.pavedByOther(
+                    x,
+                    z,
+                    y,
+                    w,
+                    EARTH_RAMP_W,
+                    EARTH_TOL,
+                  );
+                  const pv =
+                    v &&
+                    net.nearLines(x, z, 40, near, (q) => q !== v).get(v.index);
+                  let yv = y;
+                  if (v && pv) {
+                    const sd = pv.t >= 0 ? 1 : -1;
+                    const pave = sd > 0 ? v.sec.paveL : v.sec.paveR;
+                    const out = Math.max(
+                      0,
+                      sd *
+                        (worldT(v, pv.i, pv.f, pv.t) -
+                          worldT(v, pv.i, pv.f, sd * pave)),
+                    );
+                    yv = Math.min(
+                      y,
+                      Math.max(
+                        floors[k],
+                        net.surfaceAt(v, pv.i, pv.f, sd * pave) +
+                          EARTH_RAMP * out,
+                      ),
+                    );
+                  }
+                  return acc.v(x, yv, z, x / 4, z / 4);
+                }
+                const sd = p.t >= 0 ? 1 : -1;
+                const pave = sd > 0 ? o.sec.paveL : o.sec.paveR;
+                // (in world metres: the projection's lateral is the section's on a way narrowed or widened by `k`)
+                const dt =
+                  worldT(o, p.i, p.f, sd * pave) - worldT(o, p.i, p.f, p.t);
+                const j = Math.min(o.al.n - 1, p.i);
+                const ex = x + o.al.tz[j] * dt;
+                const ez = z - o.al.tx[j] * dt;
+                const ey = Math.min(y, net.surfaceAt(o, p.i, p.f, sd * pave));
+                return acc.v(ex, ey, ez, ex / 4, ez / 4);
+              });
               acc.quad(a, b, cc, d);
             }
         }
@@ -6050,6 +6532,8 @@ export function barrierRuns(
 ): [number, number][] {
   const kind = atCutWall ? w.tpl.cutBarrier : w.sec.barrier[side];
   if (!kind || w.internal) return [];
+  if (side === 0 && !atCutWall && w.tpl.sharedMedian)
+    minLen = Math.max(minLen, SHARED_MEDIAN_MIN);
   const sg = side === 0 ? 1 : -1;
   const t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + BARRIER_OFF);
   const L = w.al.length;
@@ -6082,7 +6566,9 @@ export function barrierRuns(
     }
     let good =
       deckOk &&
-      (atCutWall ? w.wall[side][i] === WALL_CUT : w.wall[side][i] === 0) &&
+      (atCutWall
+        ? w.wall[side][i] === WALL_CUT
+        : w.wall[side][i] === 0 || jerseyOnFill(net, w, side, i)) &&
       (joint0 || s > w.cut0 + 1) &&
       (joint1 || s < L - w.cut1 - 1) &&
       !(w.merge0 && s < net.rampRailFrom(w)) &&
@@ -6102,12 +6588,20 @@ export function barrierRuns(
       // (and a street's pavement reaching over a limited-access road's barrier line is a junction beside or under it,
       // never an opening: the 2024 aerial photo at Union Tpke, 7 080-7 095, the barrier unbroken past the junction)
       const on = field.pavedByOther(x, z, h, w, 0, 3, false);
-      if (on && !alongside(net, w, i, on, x, z) && !streetBeside(w, on))
+      // (a shared median: the higher road close beside has the barrier between them)
+      const shared =
+        side === 0 &&
+        !atCutWall &&
+        w.tpl.sharedMedian &&
+        field.pavedByOther(x, z, h, w, SHARED_MEDIAN_REACH, 3);
+      if (shared && shared.tpl.rank > w.tpl.rank) good = false;
+      else if (on && !alongside(net, w, i, on, x, z) && !streetBeside(w, on))
         good = false;
       else if (o) {
         const merging = o.into.includes(w) || w.into.includes(o);
         const outranked = o.tpl.rank > w.tpl.rank;
-        if (merging || outranked) good = false;
+        // (one roadbed with it: the painted gore between them, no barrier - `Network.sharedRoadbed`)
+        if (merging || outranked || net.sharedRoadbed(w, o)) good = false;
       }
     }
     ok.push(good);
@@ -6129,6 +6623,19 @@ export function barrierRuns(
     }
   }
   return out;
+}
+
+/**
+ * The map's Jersey on the outer side (`wallStyles` barrier) over a fill wall: the barrier runs on along it (one line
+ * from the bank onto the deck, not a fill-wall parapet between two Jersey ends: 82nd Rd, video 3:50-3:53), the wall
+ * under it a low edge beam.
+ */
+function jerseyOnFill(net: Network, w: Way, side: 0 | 1, i: number): boolean {
+  return (
+    side === 1 &&
+    w.wall[side][i] === WALL_FILL &&
+    net.outerBarrier(w, i) === 'jersey'
+  );
 }
 
 /** Street o's pavement next to limited-access road w is never an at-grade crossing of it (only ramps meet it). */
@@ -6347,7 +6854,13 @@ function railModel(sg: number, u0: number): Builder {
  * Where the map makes a cut wall the road's edge (`wallStyles` cutBarrier 'none'): a concrete apron at the road edge's
  * level from the pavement to the wall's face, no earth between them (drive video 1:42).
  */
-function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
+function wallAprons(
+  net: Network,
+  field: NetField,
+  w: Way,
+  parts: Parts,
+  tiles: Tiles,
+): void {
   if (!w.tpl.cutBarrier) return;
   for (const side of [0, 1] as const) {
     const sg = side === 0 ? 1 : -1;
@@ -6356,8 +6869,23 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
     for (const [s0, s1] of barrierRuns(net, field, w, side, true, 0)) {
       let rows: Row[] = [];
       let face: number[] = [];
+      let frs: Frame[] = [];
+      let low = false;
       const flush = () => {
-        if (rows.length >= 2) {
+        if (rows.length >= 2 && low) {
+          // (at a low wall the lane's own asphalt runs on as the shoulder up to its foot: drive video 1:39)
+          const acc = tiles.at(pavedMat(w), rows[0].x, rows[0].z);
+          const vs = rows.map((r, k) =>
+            [sg * pave, sg * face[k]].map((t) => {
+              const [x, z] = lat(frs[k], t);
+              return acc.v(x, r.y, z, t / TEX, frs[k].s / TEX);
+            }),
+          );
+          for (let k = 0; k + 1 < rows.length; k++)
+            if (side === 0)
+              acc.quad(vs[k][0], vs[k][1], vs[k + 1][0], vs[k + 1][1]);
+            else acc.quad(vs[k][1], vs[k][0], vs[k + 1][1], vs[k + 1][0]);
+        } else if (rows.length >= 2) {
           // (the face's lateral varies along: one strip per row pair, from the pavement edge to the face)
           const p = parts.at(rows[0].x, rows[0].z);
           for (let k = 0; k + 1 < rows.length; k++) {
@@ -6374,12 +6902,27 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
         }
         rows = [];
         face = [];
+        frs = [];
       };
       for (const s of rowsBetween(w, s0, s1)) {
         const i = sampleAt(w.al, s);
         if (net.cutBarrierAt(w, i) !== 'none') {
           flush();
           continue;
+        }
+        const lw = side === 1 && net.lowWallAt(w, i) !== undefined;
+        if (lw !== low) {
+          if (rows.length) {
+            // (the run goes on in the other colour from this row)
+            const r = rows[rows.length - 1];
+            const f = face[face.length - 1];
+            const q = frs[frs.length - 1];
+            flush();
+            rows.push(r);
+            face.push(f);
+            frs.push(q);
+          }
+          low = lw;
         }
         const fr = frameAt(w, s);
         rows.push(
@@ -6390,6 +6933,7 @@ function wallAprons(net: Network, field: NetField, w: Way, parts: Parts): void {
           ),
         );
         face.push(foot + wallOff(w, i, side));
+        frs.push(fr);
       }
       flush();
     }

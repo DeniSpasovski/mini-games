@@ -501,7 +501,15 @@ export class ScatterField {
       if (!heights?.length) {
         this.addFixed(inst, false, true);
         if (def.crownClear !== undefined && q.found && assetSolid(asset))
-          this.clearCrown(inst, def.crownClear, rd, scale);
+          this.clearCrown(
+            inst,
+            def.crownClear,
+            rd,
+            scale,
+            def.crownClearHigh?.find(
+              (r) => q.along >= r.from && q.along <= r.to,
+            )?.height ?? LOW_CLEAR,
+          );
         if (def.lean && (towardX || towardZ) && rd < def.lean.within) {
           const [a, b] = def.lean.deg;
           addLean(
@@ -1170,11 +1178,12 @@ export class ScatterField {
     allow: number,
     rd: number,
     scale: number,
+    low = LOW_CLEAR,
   ): void {
     const q = this.road.query(inst.x, inst.z, this.q);
     if (!q.found) return;
     this.toRoad.state = 0;
-    let over = this.lowOverRoad(inst, q, rd);
+    let over = this.lowOverRoad(inst, q, rd, low);
     if (!(over > allow)) return;
     const index = 0x40000000 + this.fixedTrees - 1;
     for (let k = 1; k <= REPOSE_TRIES && over > allow; k++) {
@@ -1184,7 +1193,7 @@ export class ScatterField {
         pose = inst.tree;
       inst.scale = scale;
       this.poseTree(inst, mix32(index, k));
-      const o = this.lowOverRoad(inst, q, rd);
+      const o = this.lowOverRoad(inst, q, rd, low);
       if (o < over) over = o;
       else {
         inst.variant = v;
@@ -1212,7 +1221,12 @@ export class ScatterField {
    * How far (m) a placed tree's low leaves (under LOW_CLEAR above the road) reach past the stage road's edge: its
    * variant's leaf points posed (rotation, scale) and projected towards the road, plus the leaf sprites' reach.
    */
-  private lowOverRoad(inst: ScatterInstance, q: RoadQuery, rd: number): number {
+  private lowOverRoad(
+    inst: ScatterInstance,
+    q: RoadQuery,
+    rd: number,
+    low = LOW_CLEAR,
+  ): number {
     const f = variantFoliage(inst.tree!.species, inst.variant);
     const k = inst.scale;
     if (rd > variantInfo(inst.tree!.species, inst.variant).radius * k)
@@ -1237,7 +1251,7 @@ export class ScatterField {
     const nz = dir.z;
     const c = Math.cos(inst.rotY);
     const s = Math.sin(inst.rotY);
-    const lowY = (q.height + LOW_CLEAR - inst.y) / k;
+    const lowY = (q.height + low - inst.y) / k;
     const p = f.points;
     let best = -Infinity;
     for (let i = 0; i < p.length; i += 3) {

@@ -71,6 +71,11 @@ export interface MapDef {
     turned?: number;
     colorAs?: Record<string, string>;
   };
+  /**
+   * Stage card cut: 'route' = the smallest rectangle round the stage (turned to follow it, a longer and sharper
+   * picture) instead of the north-up box. Needs a re-bake.
+   */
+  previewCut?: 'route';
   terrain: TerrainDef;
   /** Far land around a real map (terrain + land cover, no roads / buildings), drawn as a backdrop: world/horizon.ts. */
   horizon?: HorizonDef;
@@ -281,6 +286,7 @@ export type MapInfo = Pick<
   | 'seed'
   | 'bounds'
   | 'previewRelief'
+  | 'previewCut'
   | 'environment'
   | 'credits'
   | 'sources'
@@ -557,6 +563,9 @@ export interface RealTreesDef {
    * by what is left (at most 4 m): a tree below a fill or a deck, its crown at the lanes' height. world/scatter.ts.
    */
   crownClear?: number;
+  /** Stage stretches (stations, m) where `crownClear` keeps leaves up to `height` m over the road off it (in place of 4
+   * m): a crown below a fill reaching over the lanes at a chase camera's height. */
+  crownClearHigh?: { from: number; to: number; height: number }[];
   /**
    * Model trees (catalog assets, e.g. `pack_pine`) in place of the generated ones within `dist` m of the road edge, by
    * the land cover class: the variant whose height (`heights[asset]`, m per variant at scale 1) is nearest the tree's

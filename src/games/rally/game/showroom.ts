@@ -42,6 +42,7 @@ import { setGroundMoisture, setGroundTint } from '../world/terrain-material';
 import { RENDER_MARGIN, World } from '../world/world';
 import {
   cardMesh,
+  cardPoint,
   LARGE_MAP_AREA,
   loadStageCard,
   loadStageCardData,
@@ -900,9 +901,8 @@ function cardView(mapId: string, wantSeason?: Season): MapView {
       points,
       size: d.size,
       floor: {
-        x: d.rect.x0 + d.rect.w / 2,
+        ...cardPoint(d.rect, 0.5, 0.5),
         y: base - 5,
-        z: d.rect.z0 + d.rect.h / 2,
         radius: Math.max(d.rect.w, d.rect.h) * 4,
         color: floorOf(card.season),
       },

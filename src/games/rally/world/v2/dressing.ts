@@ -12,6 +12,8 @@ import {
   PARAPET_H,
   PARAPET_IN,
   PARAPET_OUT,
+  bridgePoint,
+  bridgeTop,
   deckParapetRuns,
   deckSpan,
   pierClear,
@@ -359,8 +361,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
           const b = rows[k];
           push(boxAlong(a.x, a.z, b.x, b.z, Math.min(a.y, b.y) - 0.1, 2, 0.2));
         }
-    // deck parapets
-    for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
+    // deck parapets (a surveyed bridge's are its own, below)
+    for (const [i0, i1] of net.bridgeOf(w) ? [] : runsOf(w.st, ST_DECK)) {
       const span = deckSpan(net, field, w, i0, i1);
       if (!span) continue;
       for (const side of [0, 1] as const) {
@@ -443,6 +445,20 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       }
     }
   }
+  // a surveyed bridge's parapets along its fascias (`NetworkDef.bridges`, mesh.ts surveyedBridge)
+  for (const b of net.bridges)
+    for (const v of [0, 1]) {
+      const n = 12;
+      for (let k = 0; k < n; k++) {
+        const [ax, az] = bridgePoint(b, k / n, v);
+        const [bx, bz] = bridgePoint(b, (k + 1) / n, v);
+        const y = Math.min(
+          bridgeTop(net, b, ax, az),
+          bridgeTop(net, b, bx, bz),
+        );
+        push(boxAlong(ax, az, bx, bz, y - 0.1, b.parapet + 0.1, 0.4));
+      }
+    }
   // park fountains: the basin rim (v2/mesh.ts `fountain`)
   for (const pk of net.parks)
     for (const f of pk.fountains)

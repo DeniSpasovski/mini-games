@@ -27,6 +27,11 @@ export interface ArmGeo {
   maxCut: number;
   /** Result: distance from the node where the arm's own surface stops. */
   cut: number;
+  /**
+   * The way's own pavement edge point at distance c from the node, `extra` m past the kerb face on the arm's left (+1)
+   * / right (-1): where the way's side strip starts (it runs square to the way, not to the arm's aimed line).
+   */
+  end?: (side: 1 | -1, c: number, extra: number) => [number, number];
 }
 
 export interface CornerGeo {
@@ -78,6 +83,11 @@ function edgePt(
     a.ox + a.dx * c + side * leftX(a) * hw,
     a.oz + a.dz * c + side * leftZ(a) * hw,
   ];
+}
+
+/** An arm's edge point at its cut: on its way's own edge where the arm knows it (`ArmGeo.end`). */
+function cutPt(a: ArmGeo, side: 1 | -1, extra = 0): [number, number] {
+  return a.end?.(side, a.cut, extra) ?? edgePt(a, side, a.cut, extra);
 }
 
 interface Gap {
@@ -216,8 +226,10 @@ export function junctionOutline(arms: ArmGeo[]): {
     const a = arms[i];
     const b = arms[(i + 1) % n];
     const g = gaps[i];
-    const aR = edgePt(a, -1, a.cut);
-    const aL = edgePt(a, 1, a.cut);
+    // (the arm's end on its way's own edge points: the way's surface starts square to the way, not to the arm's aimed
+    // line - no wedge of bare ground between them, Kew Gardens 7 000 m)
+    const aR = cutPt(a, -1);
+    const aL = cutPt(a, 1);
     poly.push(aR[0], aR[1], aL[0], aL[1]);
     // kerb path from a's left end to b's right end (exclusive)
     const path: [number, number][] = [];
@@ -236,14 +248,16 @@ export function junctionOutline(arms: ArmGeo[]): {
     for (const p of path) poly.push(p[0], p[1]);
     // sidewalk corner
     if (a.swL > 0 && b.swR > 0 && (g.kind === 'inner' || g.kind === 'outer')) {
-      const aLo = edgePt(a, 1, a.cut, a.swL);
-      const bRo = edgePt(b, -1, b.cut, b.swR);
+      // (the outer ends on the ways' own side strips: an arm aimed off its way's line left a wedge of bare ground
+      // between the corner and the sidewalk, Kew Gardens 7 000 m)
+      const aLo = cutPt(a, 1, a.swL);
+      const bRo = cutPt(b, -1, b.swR);
       const [ox, oz] = edgePt(a, 1, 0, a.swL);
       const [qx, qz] = edgePt(b, -1, 0, b.swR);
       const hit = intersect(ox, oz, a.dx, a.dz, qx, qz, b.dx, b.dz);
       const cp: number[] = [aL[0], aL[1]];
       for (const p of path) cp.push(p[0], p[1]);
-      const bR = edgePt(b, -1, b.cut);
+      const bR = cutPt(b, -1);
       cp.push(bR[0], bR[1], bRo[0], bRo[1]);
       if (
         hit &&
@@ -263,9 +277,9 @@ export function junctionOutline(arms: ArmGeo[]): {
         });
     } else if (a.swL > 0 && b.swR > 0 && g.kind === 'straight') {
       // a straight continuation (a class / width change): bridge the two sidewalks
-      const aLo = edgePt(a, 1, a.cut, a.swL);
-      const bR = edgePt(b, -1, b.cut);
-      const bRo = edgePt(b, -1, b.cut, b.swR);
+      const aLo = cutPt(a, 1, a.swL);
+      const bR = cutPt(b, -1);
+      const bRo = cutPt(b, -1, b.swR);
       const cp = [aL[0], aL[1], bR[0], bR[1], bRo[0], bRo[1], aLo[0], aLo[1]];
       if (simple(cp) && Math.abs(area(cp)) > 0.3)
         corners.push({ poly: cp, a: i, b: (i + 1) % n, kerbN: 2 });

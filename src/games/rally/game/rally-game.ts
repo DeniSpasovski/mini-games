@@ -2327,6 +2327,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       !replay &&
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
     this.crew?.update(ahead ? Infinity : camDistance);
+    this.crew?.steer(this.model.steeringAngle);
     if (this.crew) this.crew.group.visible = !ahead;
 
     // --- streaming ----------------------------------------------------------------------------

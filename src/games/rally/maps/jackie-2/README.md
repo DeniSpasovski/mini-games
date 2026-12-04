@@ -30,7 +30,7 @@ python scripts/realmap/network.py scripts/realmap/jackie-2.json   # re-import th
 | Protected bike lanes                                                                                                      | [NYC DOT Bike Routes](https://data.cityofnewyork.us/d/mzxg-pwib) (NYC Open Data)                                                                                                         | no restrictions on use; credit NYC DOT                                           |
 | Roadside look (walls, barriers, signs)                                                                                    | YouTube drive videos of the parkway                                                                                                                                                      | reference only, nothing copied                                                   |
 
-The baked map files (`network.json`, `data.json`, `route.json`, `horizon.json`, `junction-qb-east.json`, `park-kew.json`,
+The baked map files (`network.json`, `data.json`, `route.json`, `horizon.json`, `junction-qb-east.json`, `junction-highland.json`, `park-kew.json`,
 `markings.json`) are a derived database of OpenStreetMap and stay
 under the ODbL; `network.json` also carries the NYC survey widths and spot heights (`scripts/realmap/network_survey.py`). Terrain, land cover and buildings are copied from the `jackie` bake (`scripts/realmap/network.py`, config
 `terrainFrom`). The height grids' values (the 1 m lidar tiles and the coarser grids) are in `ground.bin`, compressed
