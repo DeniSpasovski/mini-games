@@ -5676,6 +5676,14 @@ const SLAB_EARTH = 0.04;
 const COVER_PROBE = [1.5, 3, 4.5];
 /** ... drawn in this many pieces a side per slab cell (the cells are ~1.5 m). */
 const EARTH_SUB = 3;
+/** Offsets (m) where an earth piece over a slab looks for the street space beside it: one metre out, the outline's cells. */
+const EARTH_STREET_PROBE: [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
 const COVER_MAX = 2.5;
 /** A carriageway under the earth's corner counts this far below or above it (m): the earth filled up to the banks
  * (COVER_MAX) stands that much over the road, and still ends on its edge (no dark teeth over its shoulder). */
@@ -5977,6 +5985,18 @@ function tunnel(
               const [mx, my, mz] = at((u0 + u1) / 2, (v0 + v1) / 2);
               if (field.plazaPaving(mx, mz) !== undefined) continue;
               const corners = [at(u0, v0), at(u1, v0), at(u0, v1), at(u1, v1)];
+              // (on the city street space's outline over the slab: the piece paved like the street around it, no grass
+              // squares in the asphalt at the parkway barrier's foot - the Austin St bore, Kew Gardens, 2 490 m)
+              const streetAt = (x: number, z: number, y: number) => {
+                for (const [dx, dz] of EARTH_STREET_PROBE) {
+                  const h = field.underDrawn(x + dx, z + dz, true);
+                  if (h !== undefined && Math.abs(h - y) < EARTH_TOL) return h;
+                }
+                return undefined;
+              };
+              const street = [[mx, my, mz], ...corners].some(
+                ([x, y, z]) => streetAt(x, z, y) !== undefined,
+              );
               const floors = [
                 floorAt(u0, v0),
                 floorAt(u1, v0),
@@ -5994,7 +6014,8 @@ function tunnel(
                 continue;
               // (a corner on a carriageway's pavement moves out across it onto its edge line, at most at its level: the
               // grass ends on the road's own edge, no saw teeth of grid cells along it - Wesley Way, 2 575 m)
-              const acc = tiles.at('lawn', mx, mz);
+              const acc = tiles.at(street ? 'underRoad' : 'lawn', mx, mz);
+              const tex = street ? TEX : 4;
               const [a, b, cc, d] = corners.map(([x, y, z], k) => {
                 const o = paved[k];
                 const p =
@@ -6033,7 +6054,8 @@ function tunnel(
                       ),
                     );
                   }
-                  return acc.v(x, yv, z, x / 4, z / 4);
+                  if (street) yv = Math.min(yv, streetAt(x, z, yv) ?? yv);
+                  return acc.v(x, yv, z, x / tex, z / tex);
                 }
                 const sd = p.t >= 0 ? 1 : -1;
                 const pave = sd > 0 ? o.sec.paveL : o.sec.paveR;
@@ -6044,7 +6066,7 @@ function tunnel(
                 const ex = x + o.al.tz[j] * dt;
                 const ez = z - o.al.tx[j] * dt;
                 const ey = Math.min(y, net.surfaceAt(o, p.i, p.f, sd * pave));
-                return acc.v(ex, ey, ez, ex / 4, ez / 4);
+                return acc.v(ex, ey, ez, ex / tex, ez / tex);
               });
               acc.quad(a, b, cc, d);
             }

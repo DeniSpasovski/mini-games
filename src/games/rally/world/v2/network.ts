@@ -193,6 +193,11 @@ const MEDIAN_GORE_DH = 0.6;
 export const BARRIER_OFF = 0.45;
 /** The shared median Jersey's centre eased over this many samples each way (~2 m apart): no wiggle with the gap. */
 const MEDIAN_BAR_EASE = 10;
+/** A plaza island within this of a tunnel portal's footways lies across its headwall (`portalIslands`, m) ... */
+const PORTAL_ISLAND_PAD = 1;
+/** ... and reaching this far out over its open cut (m), from no further than PORTAL_ISLAND_REACH in or out. */
+const PORTAL_ISLAND_OUT = 1.2;
+const PORTAL_ISLAND_REACH = 8;
 
 /** Way w's barrier centre on `side` past its pavement edge at sample i + f (m): BARRIER_OFF, or `Way.medianBar`. */
 export function barrierOff(w: Way, side: 0 | 1, i: number, f = 0): number {
@@ -1126,6 +1131,7 @@ export class Network {
     this.coupleMerges();
     this.gores();
     this.medianGores();
+    this.portalIslands();
     this.surveyVerges();
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
@@ -2875,6 +2881,56 @@ export class Network {
       }
       if (g) w.gore = g;
     }
+  }
+
+  /**
+   * A survey plaza's raised island lying across a tunnel portal (a sidewalk outline drawn over the headwall, half of it
+   * out over the open cut: Austin St under Union Tpke, 7 140 m) is left out; the plaza's paving runs to the portal.
+   */
+  private portalIslands(): void {
+    // each portal: its centre, the way out of the bore, the half width it opens over
+    const portals: number[][] = [];
+    for (const w of this.ways) {
+      if (w.internal) continue;
+      const n = w.al.n;
+      for (let i = 0; i < n; i++) {
+        if (w.st[i] !== ST_TUNNEL) continue;
+        const r = Math.max(w.sec.footL, w.sec.footR) + PORTAL_ISLAND_PAD;
+        for (const d of [-1, 1]) {
+          const j = i + d;
+          if (j >= 0 && j < n && w.st[j] === ST_TUNNEL) continue;
+          portals.push([
+            w.al.x[i],
+            w.al.z[i],
+            d * w.al.tx[i],
+            d * w.al.tz[i],
+            r,
+          ]);
+        }
+      }
+    }
+    if (!portals.length) return;
+    // (an island that ends at the portal - a median on the street over a bore's roof - stays)
+    const overhangs = (pts: number[]) =>
+      portals.some(([x, z, ox, oz, r]) => {
+        let inside = false;
+        let out = false;
+        for (let k = 0; k < pts.length; k += 2) {
+          const dx = pts[k] - x;
+          const dz = pts[k + 1] - z;
+          const along = dx * ox + dz * oz;
+          if (Math.abs(dx * oz - dz * ox) > r) continue;
+          if (along < 0 && along > -PORTAL_ISLAND_REACH) inside = true;
+          if (along > PORTAL_ISLAND_OUT && along < PORTAL_ISLAND_REACH)
+            out = true;
+        }
+        return inside && out;
+      });
+    for (const pl of this.plazas)
+      pl.islands = pl.islands.filter(
+        (il) =>
+          il.kind === 'painted' || il.pts.length < 6 || !overhangs(il.pts),
+      );
   }
 
   /** The strip between a `sharedMedian` carriageway and the stage road's median Jersey, paved (MEDIAN_GORE_MAX). */
