@@ -230,7 +230,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
     like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
-    (`CanopyShadows.coverAt`), never by the frame, so it cannot chase itself; the env map's sunlit ground a car
+    (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`), never by the frame, so it
+    cannot chase itself; the env map's sunlit ground a car
     reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
     light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
     the scene light (`V2.white`), the map's own tone curve (ACES) and grade.

@@ -1577,8 +1577,13 @@ varying vec2 vTiCrownR;
 	vec4 tiTA = texture( tlAtlas, vec3( tiUN, tiA + 2.0 ) ) * tiInvN;
 	float tlThickness = tiTA.r;
 	float tiAO = tiTA.g;
-	// Depth: the baked surface sits this far behind the quad (baked 1 = the sphere's front = the quad, 0 = its back).
-	vec3 tiView = - vViewPosition + vTiToCamView * ( ( tiNormal.w * tiInvN ) * 2.0 - 2.0 ) * vTiDepth;
+	// Depth: the baked surface sits this far behind the quad (baked 1 = the sphere's front = the quad, 0 = its back;
+	// a far impostor's quad stands through the centre, so 0.5 is the quad there).
+	#ifdef TREE_IMPOSTOR_FLAT
+		vec3 tiView = - vViewPosition + vTiToCamView * ( ( tiNormal.w * tiInvN ) * 2.0 - 1.0 ) * vTiDepth;
+	#else
+		vec3 tiView = - vViewPosition + vTiToCamView * ( ( tiNormal.w * tiInvN ) * 2.0 - 2.0 ) * vTiDepth;
+	#endif
 	vec4 tiClip = projectionMatrix * vec4( tiView, 1.0 );
 	#ifndef TREE_IMPOSTOR_FLAT
 		gl_FragDepth = clamp( tiClip.z / tiClip.w * 0.5 + 0.5, 0.0, 1.0 );
@@ -1587,6 +1592,6 @@ ${IMPOSTOR_SELF_SHADE}`,
       );
   };
   m.customProgramCacheKey = () =>
-    `tree-impostor-v14-${spheres.length}${flat ? '-flat' : ''}${grid ? `-${grid.key}` : ''}`;
+    `tree-impostor-v15-${spheres.length}${flat ? '-flat' : ''}${grid ? `-${grid.key}` : ''}`;
   return m;
 }

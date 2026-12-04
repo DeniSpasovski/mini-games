@@ -1,5 +1,6 @@
 import {
   Color,
+  MathUtils,
   type Object3D,
   PerspectiveCamera,
   Quaternion,
@@ -231,6 +232,11 @@ const TERRAIN_LIGHT_FADE = 1 / 90;
 const GLARE =
   typeof location === 'undefined' ||
   new URLSearchParams(location.search).get('glare') !== '0';
+/**
+ * Daylight: the exposure opens up under trees only while the camera is among them; above the crowns (a free or photo
+ * camera high over a forest) the lift fades out between these heights above the ground (m).
+ */
+const UNDER_TREES_HEIGHT: [number, number] = [25, 45];
 /** Road spray on hard ground (lit like the dust). */
 const SPRAY_COLOR = 0xd4d9de;
 /** Take photo renders its frame with this long edge (px; 4K UHD), at most PHOTO_MAX_UPSCALE x the screen's resolution. */
@@ -2652,7 +2658,9 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       );
     setCanopyLocalMap(this.canopy.localMap);
     // Daylight: the exposure opens up under trees (a no-op for the per-map look).
-    this.env.adapt(this.canopy.coverAt(p.x, p.z));
+    const above = p.y - this.world.heightAt(p.x, p.z);
+    const among = 1 - MathUtils.smoothstep(above, ...UNDER_TREES_HEIGHT);
+    this.env.adapt(this.canopy.coverAt(p.x, p.z) * among);
     this.farForest?.update(p);
     const tl = this.terrainLight;
     if (tl && slack !== undefined && tl.strength < 1) {
