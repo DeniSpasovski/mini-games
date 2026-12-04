@@ -147,6 +147,18 @@ export type NetworkPatch =
   | { op: 'pinHeight'; node: number; y: number; note?: string }
   /** The edge's line stays where the data (and its `movePoint`s) put it: the right-of-way pass never moves it. */
   | { op: 'holdLine'; edge: string; note?: string }
+  /**
+   * The edge's side (0 left, 1 right) facing the stage road has no kerb or planted strip: its paving runs on to what
+   * stands beside it (the street space, a Jersey, a wall's ledge), as on the survey's roadbed.
+   */
+  | {
+      op: 'plainSide';
+      edge: string;
+      side: 0 | 1;
+      /** Its paving runs on this far past the pavement edge (m) at the street's level, up to what stands there. */
+      apron?: number;
+      note?: string;
+    }
   | {
       op: 'setStructure';
       edge: string;

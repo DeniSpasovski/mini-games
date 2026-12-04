@@ -906,6 +906,8 @@ export class Network {
   private heldNodes = new Set<number>();
   /** Edges whose line a patch holds (`holdLine`): `separate` leaves them where the data has them. */
   private heldLines = new Set<string>();
+  /** Way sides a patch leaves plain (`plainSide`, "<way id>/<side>"): no kerb or planted strip there. */
+  private plainSides = new Map<string, number>();
   private readonly medianFences: NonNullable<NetworkDef['medianFences']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
@@ -999,13 +1001,12 @@ export class Network {
           (road.runoutFrom / Math.max(1, def.data.stage.length)),
       };
     }
-    const { data, pins, held, heldLines, structures, missing } = applyPatches(
-      def.data,
-      def.patches,
-    );
+    const { data, pins, held, heldLines, plainSides, structures, missing } =
+      applyPatches(def.data, def.patches);
     this.missingPatches = missing;
     this.heldNodes = held;
     this.heldLines = heldLines;
+    this.plainSides = plainSides;
     this.spots = spotsOf(def.data.survey?.heights);
     this.deckSpots = spotsOf(def.data.survey?.decks);
     this.spotTops = def.spotTops ?? [];
@@ -2235,6 +2236,20 @@ export class Network {
         room,
         deck: !!w.tags.bridge,
       });
+      // (a patched plain side: the paving runs on, at its level, to what stands beside it - its edge line kept)
+      for (const side of [0, 1] as const) {
+        const apron = this.plainSides.get(`${w.id}/${side}`);
+        if (apron === undefined) continue;
+        if (side === 0) {
+          w.sec.left = [];
+          w.sec.paveL += apron;
+          w.sec.footL = w.sec.paveL;
+        } else {
+          w.sec.right = [];
+          w.sec.paveR += apron;
+          w.sec.footR = w.sec.paveR;
+        }
+      }
       if (deckSide === 0) {
         w.sec.left = [];
         w.sec.footL = w.sec.paveL;

@@ -423,5 +423,12 @@
     "at": [2445.14, -1628.6],
     "to": [2446.22, -1627.08],
     "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "plainSide",
+    "edge": "220105354.1",
+    "side": 0,
+    "note": "Union Tpke eastbound past Grenfell St: its paving runs at its own level to the parkway's Jersey (NYC roadbed), no kerb or planted strip on the parkway side",
+    "apron": 0.9
   }
 ]
