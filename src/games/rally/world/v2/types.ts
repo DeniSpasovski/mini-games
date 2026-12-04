@@ -281,6 +281,11 @@ export interface NetworkDef {
     edges?: [number, number];
     /** 'none': one clear span, no pier in the median beneath nor along it (drive video). */
     piers?: 'none';
+    /**
+     * 'pipe': galvanised pipe rails on paired posts whose bare arms curve out over the road beneath, in place of the
+     * chain-link (drive video).
+     */
+    railing?: 'pipe';
   }[];
   /**
    * Junction plazas from a survey (v1's `junction.json` / `junction-cores.json`, scripts/realmap/plaza_islands.py): one

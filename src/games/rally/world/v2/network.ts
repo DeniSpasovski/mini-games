@@ -5296,6 +5296,12 @@ export class Network {
     return this.deckStyles.find((d) => d.way === osm)?.piers === 'none';
   }
 
+  /** Way `w`'s deck railing when the map's `deckStyles` names one (OSM way id), undefined = the chain-link. */
+  deckRailing(w: Way): 'pipe' | undefined {
+    const osm = w.id.split('.')[0];
+    return this.deckStyles.find((d) => d.way === osm)?.railing;
+  }
+
   /** Way `w`'s deck abutments when the map's `deckStyles` names them (OSM way id), undefined = by the deck's face. */
   deckAbutment(w: Way): 'stone' | 'concrete' | undefined {
     const osm = w.id.split('.')[0];

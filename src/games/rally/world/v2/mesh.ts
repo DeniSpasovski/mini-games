@@ -121,6 +121,12 @@ const WING_SINK = 0.35;
 const WALL_RAIN = { reach: [0.8, 3.2], dark: [0.1, 0.28], share: 0.7 } as const;
 /** A carried wall's cap reaches on over the land behind it to the street it holds, this far at most (m). */
 const CAP_REACH = 6;
+/** A street's paving just behind a cut wall (`walls`): the coping comes down to a kerb over it (m) when it lies at most
+ * this far under it (m). */
+const WALL_STREET_KERB = 0.12;
+const WALL_STREET_DROP = 0.8;
+/** ... and its cap is that street's pavement where the street lies within this of the cap's top (m). */
+const WALL_STREET_LEVEL = 0.35;
 /** A bore wall past its headwall takes the top of the cut wall within this many samples (else the land's). */
 const PAST_REACH = 6;
 /** A tunnel lane wall's thickness (m). */
@@ -310,6 +316,9 @@ const GIRDER_FLANGE = 0.16;
 const GIRDER_FLANGE_T = 0.04;
 const GIRDER_STIFFENER = 1.8;
 const STEEL_GIRDER_GAP = 2.2;
+/** A deck's top past its street's cut reaches out (step, m) only while the ground under it lies this far down (m). */
+const DECK_TOP_STEP = 0.5;
+const DECK_TOP_DROP = 0.6;
 /** Top of a tunnel slab (weathered concrete paving). */
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
@@ -3923,6 +3932,75 @@ function chainLink(
   }
 }
 
+/**
+ * A deck's pipe railing (`deckStyles` railing 'pipe', Myrtle Ave, drive video 3:34): galvanised pipe rails on posts of
+ * paired flat bars, each post carried on above as a bare arm curving out over the road beneath. Rail heights over the
+ * parapet (m), post spacing (m), the arms' rise over the top rail and their reach out at the top (m).
+ */
+const PIPE_RAILS = [0.12, 0.38, 0.64, 0.9, 1.15];
+const PIPE_R = 0.025;
+const PIPE_POST = 2.4;
+const PIPE_ARM_H = 1.35;
+const PIPE_ARM_OUT = 0.45;
+const PIPE_ARM_STEPS = 9;
+const GALVANISED: RGB = [0.6, 0.61, 0.6];
+
+/** A pipe railing along `rows` at lateral `off` (`sg`: the deck's side, + = left; the arms lean out that way). */
+function pipeRail(b: Builder, rows: Row[], off: number, sg: number): void {
+  const col = GALVANISED;
+  const top = PIPE_RAILS[PIPE_RAILS.length - 1];
+  for (const h of PIPE_RAILS) {
+    const [lo, hi] = [h - PIPE_R, h + PIPE_R];
+    b.strip(rows, [off - PIPE_R, lo, 0], [off - PIPE_R, hi, 0], col);
+    b.strip(rows, [off + PIPE_R, hi, 0], [off + PIPE_R, lo, 0], col);
+    b.strip(rows, [off - PIPE_R, hi, 0], [off + PIPE_R, hi, 0], col, false);
+    b.strip(rows, [off + PIPE_R, lo, 0], [off - PIPE_R, lo, 0], col, false);
+  }
+  let post = rows[0].d + 0.3;
+  for (let k = 0; k + 1 < rows.length; k++) {
+    const r = rows[k];
+    const q = rows[k + 1];
+    const len = q.d - r.d;
+    if (len <= 0) continue;
+    for (; post <= q.d; post += PIPE_POST) {
+      const f = (post - r.d) / len;
+      const cx = r.x + (q.x - r.x) * f + r.tz * off;
+      const cz = r.z + (q.z - r.z) * f - r.tx * off;
+      const y = r.y + (q.y - r.y) * f;
+      // the post: two flat bars a hand apart along the rail
+      for (const a of [-0.045, 0.045])
+        b.box(
+          cx + r.tx * a,
+          cz + r.tz * a,
+          r.tx,
+          r.tz,
+          0.008,
+          0.035,
+          y - 0.05,
+          y + top + 0.04,
+          col,
+        );
+      // its arm: on up from the top rail, bending out over the road beneath
+      for (let j = 0; j < PIPE_ARM_STEPS; j++) {
+        const t = (j + 0.5) / PIPE_ARM_STEPS;
+        const out = PIPE_ARM_OUT * t * t;
+        const y0 = y + top + (PIPE_ARM_H * j) / PIPE_ARM_STEPS;
+        b.box(
+          cx + r.tz * sg * out,
+          cz - r.tx * sg * out,
+          r.tx,
+          r.tz,
+          0.018,
+          0.02 + 0.06 * t,
+          y0,
+          y0 + PIPE_ARM_H / PIPE_ARM_STEPS + 0.015,
+          col,
+        );
+      }
+    }
+  }
+}
+
 /** A ground fence's default distance from the pavement edge (m), height, its sample step and the low wall's height. */
 const ROAD_FENCE_OFF = 2.2;
 const ROAD_FENCE_H: Record<'chainlink' | 'green' | 'slatted', number> = {
@@ -4438,6 +4516,22 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                   ) +
                   0.12 +
                   jTop;
+            // (a street's paving just behind, a little under the coping: the wall's top at that paving's kerb height -
+            // its body is the sidewalk there, no slab standing out of the corner up to the kerb, Myrtle Ave's NE corner)
+            if (w.st[kk] !== ST_TUNNEL && !w.wallLane[side][kk]) {
+              const [px, pz] = lat(
+                fr,
+                tWall + v + sg * (WALL_BACK + WALK_PROBE),
+              );
+              const hit = field.top(px, pz, top);
+              if (
+                hit &&
+                hit.surface !== 'grass' &&
+                hit.h < top - WALL_STREET_KERB &&
+                hit.h > top - WALL_STREET_DROP
+              )
+                top = Math.max(E + 0.6, hit.h + WALL_STREET_KERB);
+            }
             // (a wing's open end: its last metre comes down to the land in front of it, the bank meeting the coping -
             // no end face with the bank's toe standing out in front of it)
             const tip =
@@ -4567,10 +4661,14 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
               i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
             ),
           );
-          if (w.wallCarried[side][kk]) return true;
           const off = tWall + sg * WALL_BACK + sg * WALK_PROBE;
           const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
-          return !!hit && Math.abs(hit.h - r.y) < 1;
+          // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
+          // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
+          const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
+          if (w.wallCarried[side][kk])
+            return level || !hit || hit.h > r.y - WALL_STREET_KERB;
+          return level;
         });
         const carriedAt = (k: number) => paved[k];
         // (a street's roadway right behind the coping: the pavement stops at it - a ledge as wide as the land between,
@@ -4656,7 +4754,10 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           let a = 0;
           for (let k = 1; k <= cap.length; k++) {
             if (k < cap.length && carriedAt(k) === carriedAt(a)) continue;
-            const run = cap.slice(a, Math.min(cap.length, k + 1));
+            // (the step between a paved stretch and the coping is the coping's: no pale slab sloping up to it)
+            const run = carriedAt(a)
+              ? cap.slice(a, k)
+              : cap.slice(Math.max(0, a - 1), Math.min(cap.length, k + 1));
             if (run.length >= 2) {
               if (carriedAt(a)) {
                 const hw = run.map((r, j) => ({
@@ -4903,14 +5004,35 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
           rows.filter((r) => r.d < w.cut0),
           rows.filter((r) => r.d > L - w.cut1),
         ])
-          if (piece.length >= 2)
-            p.conc.strip(
-              piece,
-              [sg * foot, -0.02, 0],
-              [sg * edge, -0.02, 0],
-              CONC,
-              false,
+          if (piece.length >= 2) {
+            // (out only as far as it covers a drop - the road beneath, its cut: over the earth behind an abutment at
+            // the deck's level the ground carries on, no pale wedge of slab beside the wall - Myrtle Ave's NE corner)
+            const reach = piece.map((r) => {
+              let t = foot;
+              for (
+                let u = foot + DECK_TOP_STEP;
+                u <= edge + 1e-6;
+                u += DECK_TOP_STEP
+              ) {
+                const l = sg * u;
+                if (
+                  field.ground(r.x + r.tz * l, r.z - r.tx * l) >
+                  r.y - DECK_TOP_DROP
+                )
+                  break;
+                t = u;
+              }
+              return t > edge - DECK_TOP_STEP ? edge : t;
+            });
+            const grid = piece.map((r, k): [number, number, number][] =>
+              [foot, reach[k]].map((t): [number, number, number] => [
+                r.x + r.tz * sg * t,
+                r.y - 0.02,
+                r.z - r.tx * sg * t,
+              ]),
             );
+            if (reach.some((t) => t > foot + 0.1)) p.conc.grid(grid, CONC);
+          }
         for (const dy of [-SLAB_BAND, 0])
           band.strip(
             rows,
@@ -4999,7 +5121,15 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
             false,
           );
         }
-        if (overStone && !jersey && cap.length >= 2)
+        // (a map's pipe railing on the girder's parapet in place of the chain-link: Myrtle Ave, drive video 3:34)
+        if (!jersey && cap.length >= 2 && net.deckRailing(w) === 'pipe')
+          pipeRail(
+            p.metal,
+            cap,
+            sg * (inner + (PARAPET_IN + edge - inner) / 2),
+            sg,
+          );
+        else if (overStone && !jersey && cap.length >= 2)
           chainLink(
             p,
             cap,
