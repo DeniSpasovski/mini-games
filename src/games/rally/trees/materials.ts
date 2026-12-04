@@ -24,12 +24,15 @@ import { addWorldUniforms } from '../engine/world-shading';
 import { BAYER_DITHER_8 } from '../world/lod-fade';
 import {
   ALPHA_TEST,
+  CLUSTER_COLS,
+  CLUSTER_ROWS,
   spriteAtlas,
   type LeafStyle,
   type SpriteAtlas,
 } from './leaftex';
 import { imageReady, imageTexture } from '../engine/image-texture';
 import { mix32, unit } from './math';
+import type { Crown } from './mesh';
 import {
   FAR_RAMP,
   FAR_SPRITES,
@@ -233,6 +236,8 @@ varying vec3 vSprRight;
 varying vec3 vSprUp;
 /** Share of the sun its own crown lets through to the sprite (SPRITE_SHADOW_LOOKUP). */
 varying float vTreeSelfT;
+/** How much of its underside a card shows (TREE_UNDERSIDE): per card, from below. */
+varying float vTreeUnder;
 ${TREE_SPRITE_AXES}
 #endif
 varying vec2 vTreeKeep;
@@ -314,6 +319,20 @@ const VERTEX_MAIN = /* glsl */ `
 	#endif
 `;
 
+/** Per-card spread of a leaf sprite's value (0.3 = +-15 %) and hue (turns) round its tree's tint (`SPRITE_PROJECT`). */
+const CARD_VALUE = 0.3;
+const CARD_HUE = 0.025;
+/**
+ * Leaf to leaf inside a card (`FRAGMENT_COLOR`): hue (turns, +-) and value (+-) spread over a smooth pattern with
+ * patches about `LEAF_SPREAD_PX` pixels of a `LEAF_SPREAD_IMAGE` px atlas image across (two or three leaves).
+ */
+const LEAF_HUE = 0.018;
+const LEAF_VALUE = 0.07;
+const LEAF_SPREAD_PX = 40;
+const LEAF_SPREAD_IMAGE = 512;
+/** The least share of its underside a card seen from below shows (`vTreeUnder`): leaves tilt, not all face down. */
+const UNDER_MIN = 0.3;
+
 /**
  * Replaces project_vertex for sprites (every pass): the sprite centre (`transformed`, already swayed) in the world, a
  * leaf card fixed along its heading or a billboard facing the camera position, its x axis along the sprite's heading
@@ -348,6 +367,12 @@ const SPRITE_PROJECT = /* glsl */ `
 	#ifndef TREE_SHADOW_PASS
 		vSprRight = ( viewMatrix * vec4( sprR, 0.0 ) ).xyz;
 		vSprUp = ( viewMatrix * vec4( sprU, 0.0 ) ).xyz;
+		// Each card a little lighter or darker and warmer or cooler than its neighbours (seeded by its centre, mean 1):
+		// a crown is never one flat tone where the light on its cards is alike.
+		float sprJit = fract( sin( dot( position, vec3( 39.346, 11.135, 83.155 ) ) ) * 43758.5453 );
+		vTreeTint += vec2( ${CARD_HUE.toFixed(3)} * ( fract( sprJit * 7.31 ) - 0.5 ), vTreeTint.y * ${CARD_VALUE.toFixed(2)} * ( sprJit - 0.5 ) );
+		// Seen from below (full at 30 deg up), a card shows its leaves' underside by how far they tilt: a share per card.
+		vTreeUnder = saturate( 2.0 * normalize( sprCentre - tlCam ).y ) * mix( ${UNDER_MIN.toFixed(2)}, 1.0, fract( sprJit * 13.17 ) );
 	#endif
 `;
 
@@ -362,6 +387,11 @@ const CROWN_EXTINCTION = 0.55;
  * the smooth mean over DAPPLE_FADE metres, as the clump normals do, so the impostor (baked with the mean) still matches.
  */
 const DAPPLE_SHADE = 0.06;
+/**
+ * How much of that fleck-or-shade roll a near sprite takes (the rest is the smooth mean): all of it split a sunlit
+ * crown into a few full-sun clumps among dark ones, a single limb outside the crown reading far lighter than the rest.
+ */
+const DAPPLE_MIX = 0.5;
 const DAPPLE_FADE: [number, number] = [30, 70];
 /** The shadow lookup sits this far (m) past the crown's sunward surface: clear of its own shadow proxies. */
 const CROWN_EXIT = 0.6;
@@ -383,7 +413,7 @@ const SPRITE_SHADOW_LOOKUP = /* glsl */ `
 	float tcOut = tcDisc > 0.0 ? max( ( - tcB + sqrt( tcDisc ) ) / tcA, 0.0 ) : 0.0;
 	float tcT = exp( - ${CROWN_EXTINCTION.toFixed(2)} * tcOut );
 	float tcRoll = fract( sin( dot( position, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
-	float tcLit = mix( ${DAPPLE_SHADE.toFixed(2)}, 1.0, smoothstep( tcRoll - 0.08, tcRoll + 0.08, tcT ) );
+	float tcLit = mix( tcT, mix( ${DAPPLE_SHADE.toFixed(2)}, 1.0, smoothstep( tcRoll - 0.08, tcRoll + 0.08, tcT ) ), ${DAPPLE_MIX.toFixed(2)} );
 	vTreeSelfT = mix( tcLit, tcT, smoothstep( ${DAPPLE_FADE[0].toFixed(1)}, ${DAPPLE_FADE[1].toFixed(1)}, distance( sprWorld, tlCam ) ) );
 	vec4 worldPosition = vec4( sprWorld + wsSunDir * ( tcOut + ${CROWN_EXIT.toFixed(2)} ), 1.0 );
 `;
@@ -419,6 +449,7 @@ uniform float tlDepthOnly;
 varying vec3 vSprRight;
 varying vec3 vSprUp;
 varying float vTreeSelfT;
+varying float vTreeUnder;
 #endif
 uniform float tlDebug;
 uniform vec3 tlSky[ 9 ];
@@ -462,10 +493,16 @@ const FRAGMENT_DITHER = /* glsl */ `
 const FRAGMENT_COLOR = /* glsl */ `
 	// Baked AO darkens the albedo a little (the ambient gets the rest, FRAGMENT_AMBIENT); sprites: the ambient only.
 	#ifdef TREE_SPRITE
-		diffuseColor.rgb = treeHue( diffuseColor.rgb, vTreeTint.x ) * vTreeTint.y;
+		// Leaf to leaf inside a card (the atlas is grey, the tint flat): a smooth hue / value pattern over the atlas
+		// (\`LEAF_SPREAD_PX\` image pixels, a few leaves), no texture fetch; it fades out where a pixel spans a patch.
+		vec2 tLp = vMapUv * vec2( ${CLUSTER_COLS * LEAF_SPREAD_IMAGE}.0, ${CLUSTER_ROWS * LEAF_SPREAD_IMAGE}.0 ) / ${LEAF_SPREAD_PX.toFixed(1)};
+		float tLn = sin( tLp.x * 1.7 + 2.0 * sin( tLp.y * 1.3 ) ) * sin( tLp.y * 1.9 + 1.5 * sin( tLp.x * 1.1 ) );
+		float tLv = sin( tLp.x * 1.23 - tLp.y * 0.71 + 3.0 * tLn );
+		float tLk = saturate( 1.5 - length( fwidth( tLp ) ) );
+		diffuseColor.rgb = treeHue( diffuseColor.rgb, vTreeTint.x + ${LEAF_HUE.toFixed(3)} * tLk * tLn ) * ( vTreeTint.y * ( 1.0 + ${LEAF_VALUE.toFixed(2)} * tLk * tLv ) );
 		#ifdef TREE_UNDERSIDE
 			// Seen from below, a broad leaf shows its underside: paler and greyer (~1.2 x, matte hairs and wax).
-			float tUnder = saturate( - 2.0 * dot( normalize( vViewPosition ), viewMatrix[ 1 ].xyz ) );
+			float tUnder = vTreeUnder;
 			vec3 tPale = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.1 ) * 1.2;
 			diffuseColor.rgb = mix( diffuseColor.rgb, tPale, tUnder );
 		#endif
@@ -478,10 +515,20 @@ const FRAGMENT_COLOR = /* glsl */ `
 
 /** After lights_fragment_end: baked AO on the ambient; the sky's diffuse light (SH) where IBL is not sampled. */
 const FRAGMENT_AMBIENT = /* glsl */ `
-	reflectedLight.indirectDiffuse *= vTreeAO;
-	#ifdef TREE_SPRITE
+	#ifdef TREE_IMPOSTOR
+		// The far sprites' AO, baked (IMPOSTOR_FRAGMENT's third layer).
+		float tlAO = tiAO;
+	#else
+		float tlAO = vTreeAO;
+	#endif
+	reflectedLight.indirectDiffuse *= tlAO;
+	#if defined( TREE_SPRITE ) || defined( TREE_IMPOSTOR )
 		// A leaf in the shade of the leaves above it sees less sky too (DAPPLE_SKY of it).
-		float tlSkyK = mix( DAPPLE_SKY, 1.0, vTreeSelfT );
+		#ifdef TREE_SPRITE
+			float tlSkyK = mix( DAPPLE_SKY, 1.0, vTreeSelfT );
+		#else
+			float tlSkyK = mix( DAPPLE_SKY, 1.0, tiSelfT );
+		#endif
 		reflectedLight.indirectDiffuse *= tlSkyK;
 	#endif
 	#ifdef TREE_SKY
@@ -491,10 +538,10 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 				// Foliage: the sky light of a leaf is soft whatever way its crown faces (light bounces between the
 				// leaves, and the ground), so the sky normal leans up and a little light is always there.
 				tSkyN = normalize( tSkyN + vec3( 0.0, TREE_SKY_LEAN, 0.0 ) );
-				reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * vTreeAO );
+				reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * tlAO );
 			#endif
-			reflectedLight.indirectDiffuse += shGetIrradianceAt( tSkyN, tlSky ) * BRDF_Lambert( material.diffuseColor ) * vTreeAO
-			#ifdef TREE_SPRITE
+			reflectedLight.indirectDiffuse += shGetIrradianceAt( tSkyN, tlSky ) * BRDF_Lambert( material.diffuseColor ) * tlAO
+			#if defined( TREE_SPRITE ) || defined( TREE_IMPOSTOR )
 				* tlSkyK
 			#endif
 			;
@@ -504,7 +551,7 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 		// Wood sees the ground and the leaves round it as much as the sky (a trunk stands upright), and under a canopy
 		// mostly those: that share of its ambient loses the sky's tint (a trunk in the shade reads grey-brown, not blue).
 		vec3 tAmb = reflectedLight.indirectDiffuse;
-		reflectedLight.indirectDiffuse = mix( vec3( dot( tAmb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * vec3( 1.0, 0.94, 0.8 ), tAmb, 0.3 * vTreeAO );
+		reflectedLight.indirectDiffuse = mix( vec3( dot( tAmb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * vec3( 1.0, 0.94, 0.8 ), tAmb, 0.3 * tlAO );
 		// The sky's sheen on rough bark (IBL specular, strong at grazing angles) is hidden by the same canopy.
 		reflectedLight.indirectSpecular *= vTreeAO * TREE_BARK_SHEEN;
 	#endif
@@ -1164,7 +1211,7 @@ function spriteLit(style: LeafStyle, depthOnly: boolean): MeshLambertMaterial {
     ...(style === 'pine' || style === 'juniper' ? {} : { TREE_UNDERSIDE: 1 }),
   };
   multi(m);
-  hookStandard(m, 'tree-sprite-v19', true, {
+  hookStandard(m, 'tree-sprite-v23', true, {
     tlSprNormal: { value: tex.normal },
     tlDepthOnly: { value: depthOnly ? 1 : 0 },
   });
@@ -1301,7 +1348,7 @@ export function hemiOctDecode(u: number, v: number): [number, number, number] {
   return [x / l, y / l, z / l];
 }
 
-/** Layers per variant in the impostor texture array: albedo + coverage, normal + depth, thickness. */
+/** Layers per variant in the impostor texture array: albedo + coverage, normal + depth, thickness + AO. */
 export const IMPOSTOR_LAYERS = 3;
 
 const IMPOSTOR_VERTEX = /* glsl */ `
@@ -1347,6 +1394,10 @@ const IMPOSTOR_VERTEX = /* glsl */ `
 	vTiRot2 = tRot[ 2 ];
 	vTiDepth = tiR;
 	vTiToCamView = normalize( ( viewMatrix * vec4( tiToCam, 0.0 ) ).xyz );
+	// Its crown's ellipsoid in the world (IMPOSTOR_SELF_SHADE): upright, so the yaw leaves its radii alone.
+	vec4 tiCrown = tlCrowns[ tiVariant ];
+	vTiCrown = tOrigin + tRot * tiCrown.xyz * tScale;
+	vTiCrownR = vec2( tiCrown.w, tlCrownsY[ tiVariant ] ) * tScale;
 `;
 
 /** Albedo (sRGB-decoded), coverage and the three samples' blend; the normal / depth / thickness after it. */
@@ -1381,6 +1432,24 @@ const IMPOSTOR_FRAGMENT = /* glsl */ `
 	diffuseColor.a = 1.0;
 `;
 
+/**
+ * An impostor's crown shade, the sprites' (SPRITE_SHADOW_LOOKUP at its smooth far end) from the baked surface: the
+ * pixel's point in the world from its baked depth, the light that reaches it through its crown's ellipsoid
+ * (`tiSelfT`: the sun in SUN_TERMS, the sky in FRAGMENT_AMBIENT). Without it a far crown was lit like a solid ball:
+ * one flat tone on its sunlit side, no darker heart or underside.
+ */
+const IMPOSTOR_SELF_SHADE = /* glsl */ `
+	vec3 tiP = cameraPosition + ( vec4( tiView, 0.0 ) * viewMatrix ).xyz;
+	vec3 tiR3 = vTiCrownR.xyx;
+	vec3 tiQ = ( tiP - vTiCrown ) / tiR3;
+	vec3 tiDs = wsSunDir / tiR3;
+	float tiDa = dot( tiDs, tiDs );
+	float tiDb = dot( tiQ, tiDs );
+	float tiDisc = tiDb * tiDb - tiDa * ( dot( tiQ, tiQ ) - 1.0 );
+	float tiOut = tiDisc > 0.0 ? max( ( - tiDb + sqrt( tiDisc ) ) / tiDa, 0.0 ) : 0.0;
+	float tiSelfT = exp( - ${CROWN_EXTINCTION.toFixed(2)} * tiOut );
+`;
+
 /** An impostor material whose vertex shader places its own trees (world/far-forest.ts): it sets `treeInst`,
  * `treeFade`, `instanceMatrix` and `tgOut` (the far end of its dither) before the tree code runs. */
 export interface ImpostorGrid {
@@ -1400,6 +1469,7 @@ export function impostorMaterial(
   atlas: Texture,
   spheres: { cy: number; r: number }[],
   bounds: [number, number, number, number][],
+  crowns: Crown[],
   flat = false,
   grid?: ImpostorGrid,
 ): MeshLambertMaterial {
@@ -1428,6 +1498,10 @@ export function impostorMaterial(
     tlBounds: {
       value: bounds.map((b) => new Vector4(b[0], b[1], b[2], b[3])),
     },
+    tlCrowns: {
+      value: crowns.map((c) => new Vector4(c.c[0], c.c[1], c.c[2], c.r[0])),
+    },
+    tlCrownsY: { value: crowns.map((c) => c.r[1]) },
   };
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
@@ -1454,12 +1528,14 @@ varying vec3 vTiRot2;
 varying float vTiDepth;
 varying vec3 vTiToCamView;
 varying float vTiLayer;
+varying vec3 vTiCrown;
+varying vec2 vTiCrownR;
 `;
     injectVertex(shader, false);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform vec2 tlSpheres[ TREE_VARIANTS ];\nuniform vec4 tlBounds[ TREE_VARIANTS ];\n${vary}`,
+        `#include <common>\nuniform vec2 tlSpheres[ TREE_VARIANTS ];\nuniform vec4 tlBounds[ TREE_VARIANTS ];\nuniform vec4 tlCrowns[ TREE_VARIANTS ];\nuniform float tlCrownsY[ TREE_VARIANTS ];\n${vary}`,
       )
       .replace(
         '#include <project_vertex>',
@@ -1497,17 +1573,25 @@ varying float vTiLayer;
 	vec3 tiN = mat3( vTiRot0, vTiRot1, vTiRot2 ) * ( tiNormal.xyz * tiInvN * 2.0 - 1.0 );
 	normal = normalize( ( viewMatrix * vec4( tiN, 0.0 ) ).xyz );
 	nonPerturbedNormal = normal;
-	// A crown's average leaf thickness (the thickness layer is not read: one texture fetch less per pixel).
-	float tlThickness = 0.5;
-	// Depth: the baked surface sits this far behind the quad (baked 1 = the sphere's front = the quad, 0 = its back).
-	vec3 tiView = - vViewPosition + vTiToCamView * ( ( tiNormal.w * tiInvN ) * 2.0 - 2.0 ) * vTiDepth;
+	// Leaf thickness (r) and the far sprites' AO (g) from the third layer, the heaviest view only.
+	vec4 tiTA = texture( tlAtlas, vec3( tiUN, tiA + 2.0 ) ) * tiInvN;
+	float tlThickness = tiTA.r;
+	float tiAO = tiTA.g;
+	// Depth: the baked surface sits this far behind the quad (baked 1 = the sphere's front = the quad, 0 = its back;
+	// a far impostor's quad stands through the centre, so 0.5 is the quad there).
+	#ifdef TREE_IMPOSTOR_FLAT
+		vec3 tiView = - vViewPosition + vTiToCamView * ( ( tiNormal.w * tiInvN ) * 2.0 - 1.0 ) * vTiDepth;
+	#else
+		vec3 tiView = - vViewPosition + vTiToCamView * ( ( tiNormal.w * tiInvN ) * 2.0 - 2.0 ) * vTiDepth;
+	#endif
 	vec4 tiClip = projectionMatrix * vec4( tiView, 1.0 );
 	#ifndef TREE_IMPOSTOR_FLAT
 		gl_FragDepth = clamp( tiClip.z / tiClip.w * 0.5 + 0.5, 0.0, 1.0 );
-	#endif`,
+	#endif
+${IMPOSTOR_SELF_SHADE}`,
       );
   };
   m.customProgramCacheKey = () =>
-    `tree-impostor-v13-${spheres.length}${flat ? '-flat' : ''}${grid ? `-${grid.key}` : ''}`;
+    `tree-impostor-v15-${spheres.length}${flat ? '-flat' : ''}${grid ? `-${grid.key}` : ''}`;
   return m;
 }

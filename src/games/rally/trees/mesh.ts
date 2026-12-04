@@ -82,7 +82,10 @@ export interface VariantMeshes {
   /** Segments drawn per branch level. */
   segments: [number, number];
   sprites: SpriteData;
+  /** The leaves' bounding ellipsoid (colour by exposure, AO, normals, shadow proxies, far trees). */
   crown: Crown;
+  /** The ellipsoid the sprites' own crown shades them through (trees/materials.ts, impostors). */
+  shadeCrown: Crown;
   /** Top of the tree incl. foliage (m) and its widest horizontal reach. */
   height: number;
   radius: number;
@@ -179,6 +182,31 @@ function fitCrown(sk: Skeleton, size: number): Crown {
   ry = Math.max(0.3, ry + size * 0.4);
   return { c, r: [rxz, ry, rxz] };
 }
+
+/**
+ * The ellipsoid a sprite's own crown shades it through (`VariantMeshes.shadeCrown`): the middle of the leaves' spread
+ * on each axis and the radii that hold most of them, not all. One long or low limb must not size it (as it does
+ * `fitCrown`): the rest of the crown would sit deep inside it, in its own shade on the sunlit side too, with only that
+ * limb in full sun.
+ */
+function fitShadeCrown(sk: Skeleton, size: number): Crown {
+  const ls = sk.leaves;
+  if (!ls.length) return { c: [0, sk.height * 0.6, 0], r: [1, 1, 1] };
+  const at = (v: number[], p: number) =>
+    v.sort((a, b) => a - b)[Math.round(p * (v.length - 1))];
+  const span = (k: 0 | 1 | 2): [number, number] => {
+    const v = ls.map((l) => l.pos[k]);
+    return [at(v, CROWN_FIT[0]), at(v, 1 - CROWN_FIT[0])];
+  };
+  const [x, y, z] = [span(0), span(1), span(2)];
+  const c: V3 = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2];
+  const flat = ls.map((l) => Math.hypot(l.pos[0] - c[0], l.pos[2] - c[2]));
+  const rxz = Math.max(0.3, at(flat, CROWN_FIT[1]) + size * 0.4);
+  const ry = Math.max(0.3, (y[1] - y[0]) / 2 + size * 0.4);
+  return { c, r: [rxz, ry, rxz] };
+}
+/** `fitShadeCrown`: the share of the leaves left outside at each end of an axis, and the share inside its horizontal radius. */
+const CROWN_FIT: [number, number] = [0.04, 0.92];
 
 /** Crown-relative position: ellipsoid "radius" (1 on its surface) and outward normal. */
 function crownAt(cr: Crown, p: V3): { e: number; n: V3 } {
@@ -442,11 +470,12 @@ function leafColor(
       ) *
       (pal.length - 1);
     const i = Math.min(pal.length - 2, Math.floor(t));
-    c = madd(
-      scale(hexToLinear(pal[i]), i + 1 - t),
-      hexToLinear(pal[i + 1]),
-      t - i,
-    );
+    const a = hexToLinear(pal[i]);
+    const b = hexToLinear(pal[i + 1]);
+    // Neighbours far apart on the ramp (green leaf, yellow bloom): a leaf is one or the other, never their muddy mix.
+    if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > RAMP_PICK)
+      c = rng.next() < t - i ? b : a;
+    else c = madd(scale(a, i + 1 - t), b, t - i);
   }
   // Sun leaves at the crown's surface and top are lighter and warmer, shade leaves inside darker and cooler; each clump
   // a little lighter or darker, warmer or cooler than its neighbours.
@@ -479,6 +508,8 @@ const CLUMP_VALUE = 0.09;
 const CLUMP_WARM = 0.035;
 /** How far a clump's leaves stand ahead of / behind the tree's stage on a season ramp, per unit of `turn` x 4. */
 const CLUMP_STAGE = 0.1;
+/** `leafColor`: two ramp colours this far apart (linear RGB) are picked between per leaf, not mixed. */
+const RAMP_PICK = 0.3;
 
 function mean(cs: V3[]): V3 {
   let m: V3 = [0, 0, 0];
@@ -828,6 +859,7 @@ export function buildMeshes(
     segments: br.segments,
     sprites: sp,
     crown: cr,
+    shadeCrown: fitShadeCrown(sk, def.foliage.spriteSize),
     height,
     radius,
     sphere: { cy, r: r * 1.02 },
