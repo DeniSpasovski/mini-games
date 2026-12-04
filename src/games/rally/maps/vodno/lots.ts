@@ -11,6 +11,8 @@ import {
   toWorld,
   PULLOFF_GRAVEL,
   PULLOFF_LAWNS,
+  ROADSIDE_GAZEBO,
+  ROADSIDE_GAZEBO_APOTHEM,
 } from './landmarks/sites';
 import {
   GARDEN,
@@ -297,6 +299,19 @@ export const LOT_PADS: PadDef[] = [
     // (rising gently away from the road, as the bank behind does: flat at the road's edge, 1.4 m up at the back)
     ramp: { from: [1938.8, -241.5], to: [1922.9, -237.7], lift: [-0.1, 1.4] },
     surface: 'gravel',
+  },
+  {
+    // The roadside gazebo near 1000 m (landmarks/index.ts): a level earth floor cut into the slope, so the posts stand on
+    // the ground and the hill no longer runs into its walls.
+    name: 'roadside_gazebo',
+    polygon: Array.from({ length: 16 }, (_, k) => {
+      const a = (k / 16) * Math.PI * 2;
+      const r = ROADSIDE_GAZEBO_APOTHEM + 1.6;
+      return toWorld(ROADSIDE_GAZEBO, Math.cos(a) * r, Math.sin(a) * r);
+    }).flat(),
+    blend: 5,
+    level: { at: [ROADSIDE_GAZEBO.x, ROADSIDE_GAZEBO.z], lift: 0 },
+    surface: 'dirt',
   },
 ];
 

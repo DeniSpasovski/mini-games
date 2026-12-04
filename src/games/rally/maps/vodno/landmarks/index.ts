@@ -196,6 +196,8 @@ import {
   inPolygon,
   PULLOFF_FRONTAGE_FROM,
   PULLOFF_GRAVEL,
+  ROADSIDE_GAZEBO,
+  ROADSIDE_GAZEBO_APOTHEM,
   UPPER_STATION,
   type Area,
   type Site,
@@ -710,9 +712,7 @@ export const startLotLandmark = landmark({
   build: buildStartLot,
 });
 
-/** The roadside gazebo near 1000 m: it stands on baked box 2688 (7.1 m wide) and replaces it. */
-const ROADSIDE_GAZEBO: Site = { x: 2106, z: -428.6, yaw: 0.346 };
-const ROADSIDE_GAZEBO_APOTHEM = 3.4;
+/** The roadside gazebo near 1000 m: it stands on baked box 2688 (7.1 m wide) and replaces it, on a levelled pad (`roadside_gazebo`, ../lots.ts). */
 export const roadsideGazeboLandmark = landmark({
   id: 'vodno-roadside-gazebo',
   areas: [{ site: ROADSIDE_GAZEBO, r: 5 }],

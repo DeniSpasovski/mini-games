@@ -439,3 +439,7 @@ export const VODNO_FLATS: FlatArea[] = [
     label: false,
   },
 ];
+
+/** The roadside gazebo near 1000 m (octagonal, `apothem` m to a side) and its levelled ground (`roadside_gazebo` pad in ../lots.ts). */
+export const ROADSIDE_GAZEBO: Site = { x: 2106, z: -428.6, yaw: 0.346 };
+export const ROADSIDE_GAZEBO_APOTHEM = 3.4;

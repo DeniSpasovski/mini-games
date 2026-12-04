@@ -480,6 +480,7 @@ describe('vodno car parks', () => {
       'trail_terrace',
       'trail_start',
       'gazebo_pulloff',
+      'roadside_gazebo',
     ]);
   });
 
