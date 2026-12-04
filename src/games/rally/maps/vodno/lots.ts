@@ -1,3 +1,4 @@
+import { Noise2D } from '../../../../shared/noise';
 import type { PadDef, PathDef } from '../shared/types';
 import { LOT_ROADS } from './landmarks/lot-road';
 import { PLAZA, roadZ } from './landmarks/restaurant';
@@ -8,6 +9,8 @@ import {
   SREDNO_BANDS,
   SREDNO_LOT,
   toWorld,
+  PULLOFF_GRAVEL,
+  PULLOFF_LAWNS,
 } from './landmarks/sites';
 import {
   GARDEN,
@@ -284,11 +287,7 @@ export const LOT_PADS: PadDef[] = [
     // The gravel pull-off at ~2 300 m on the left going up (the owner's photos): a gazebo stands on it and hikers park
     // there; flush with the road's edge, cut into the rising bank behind.
     name: 'gazebo_pulloff',
-    polygon: [
-      1942.4, -225.2, 1935.7, -226.1, 1927.3, -229.3, 1921.2, -236.1, 1921.4,
-      -244.6, 1926.3, -252.5, 1931.8, -258.6, 1934.7, -263.1, 1936.1, -263.1,
-      1943.7, -225.8,
-    ],
+    polygon: PULLOFF_GRAVEL.flat(),
     // (7 m: a footpath crosses the road 7.5 m off its corner)
     blend: 7,
     frontage: [
@@ -313,8 +312,44 @@ const REPLACED = new Set([
   '2094,-213',
 ]);
 
-/** Painted lawns (`MapDef.terrain.lawns`): the Sredno park strip, the two garden terraces and the trail start's bank. */
-export const LAWNS = lawnPolygons();
+/**
+ * Painted lawns (`MapDef.terrain.lawns`): the Sredno park strip, the two garden terraces, the trail start's bank and the
+ * rough grass under the trees of the gazebo pull-off.
+ */
+export const LAWNS = [
+  ...lawnPolygons(),
+  ...PULLOFF_LAWNS.map((l, i) => ({ pts: raggedEdge(l, 71 + i), wet: 0.6 })),
+];
+
+/**
+ * A lawn outline resampled every half metre and pushed in and out by up to ~0.7 m of noise, so the grass meets the
+ * gravel in a ragged line instead of a ruled one.
+ */
+function raggedEdge(poly: [number, number][], seed: number): number[] {
+  const noise = new Noise2D(seed);
+  const out: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    const len = Math.hypot(bx - ax, bz - az);
+    const nx = (bz - az) / len;
+    const nz = -(bx - ax) / len;
+    const n = Math.max(1, Math.round(len / 0.5));
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      const x = ax + (bx - ax) * t;
+      const z = az + (bz - az) * t;
+      // Ends of each side stay put (corners don't fold); the middle wanders.
+      const fade = Math.min(1, Math.min(t, 1 - t) * len * 0.8);
+      const d =
+        fade *
+        (0.5 * noise.fbm(x / 1.8, z / 1.8, 3) +
+          0.25 * noise.noise2(x / 0.45, z / 0.45));
+      out.push(x + nx * d, z + nz * d);
+    }
+  }
+  return out;
+}
 const vidikovecCut = lotMeshSink(VIDIKOVEC);
 const vidikovecTail = lotTailSink(VIDIKOVEC);
 /** The drawn terrain's cut at the Vidikovec's walls, its garden's and under its west tail (`MapDef.terrain.meshSink`): the largest. */

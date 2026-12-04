@@ -485,7 +485,8 @@ class MainMenu {
         this.panel.getBoundingClientRect().right -
         bg.getBoundingClientRect().left,
     );
-    this.showroom.setCar(this.car.id, this.livery, this.badge);
+    // The start screen car already wears the tyres + suspension it gets by default on the last picked stage.
+    this.showSetupCar();
     window.addEventListener('keydown', this.onKey);
     // Console handle: __rallyMenu.showroom
     (window as unknown as { __rallyMenu: MainMenu }).__rallyMenu = this;
