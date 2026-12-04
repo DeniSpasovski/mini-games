@@ -5,7 +5,7 @@ import {
   ROAD_LENGTH,
   START,
 } from '../../src/games/rally/maps/vodno/stages';
-import { Euler, Vector3 } from 'three';
+import { Euler, type Mesh, Vector3 } from 'three';
 import {
   carParksLandmark,
   trailLotLandmark,
@@ -69,6 +69,8 @@ import {
   cutWallColliders,
   retainingWallColliders,
 } from '../../src/games/rally/world/cut-wall-colliders';
+import { cutWallMeshJob } from '../../src/games/rally/world/cut-wall-mesh';
+import { PAINT_LINE } from '../../src/games/rally/maps/vodno/landmarks/graffiti-wall';
 import { CORNER_HOUSE } from '../../src/games/rally/maps/vodno/landmarks/start-blocks';
 import { wallSections } from '../../src/games/rally/maps/vodno/landmarks/start-wall';
 import { SKYLINE } from '../../src/games/rally/maps/vodno/skyline';
@@ -1122,6 +1124,28 @@ describe('vodno start street and first crossroad', () => {
       expect(r.lateral).toBeLessThan(0);
       expect(r.distance - r.halfWidth).toBeGreaterThan(0.3);
       expect(r.distance - r.halfWidth).toBeLessThan(4.5);
+    }
+  });
+
+  test('the graffiti is painted on the retaining wall: its line is the built face, its foot the face foot', () => {
+    const job = cutWallMeshJob(world);
+    let r = job.next();
+    while (!r.done) r = job.next();
+    const face: [number, number, number][] = [];
+    r.value!.traverse((o) => {
+      const p = (o as Mesh).geometry?.getAttribute('position');
+      if (p)
+        for (let i = 0; i < p.count; i++)
+          face.push([p.getX(i), p.getY(i), p.getZ(i)]);
+    });
+    for (let i = 0; i < PAINT_LINE.length; i += 3) {
+      const [x, z, foot] = PAINT_LINE.slice(i, i + 3);
+      // The face's lowest point on this line point (the paint floated 0.45 m off a line read in front of the face).
+      const on = face.filter((v) => Math.hypot(v[0] - x, v[2] - z) < 0.03);
+      expect(on.length).toBeGreaterThan(0);
+      expect(Math.abs(Math.min(...on.map((v) => v[1])) - foot)).toBeLessThan(
+        0.03,
+      );
     }
   });
 
