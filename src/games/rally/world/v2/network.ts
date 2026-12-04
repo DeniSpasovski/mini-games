@@ -35,6 +35,7 @@ import {
 } from './templates';
 import type {
   EdgeData,
+  NetBridge,
   NetPark,
   NetworkData,
   NetworkDef,
@@ -934,6 +935,7 @@ export class Network {
     // the OSM layers before any structure is solved (right of way needs them: a road crossing under a bridge is no neighbour)
     this.tagSets = data.tagSets;
     this.deckDefs = def.decks ?? [];
+    this.bridges = def.bridges ?? [];
     const sc = road.runoutFrom / Math.max(1, data.stage.length);
     this.stageSpans = data.stage.spans.map((sp) => [
       sp.from * sc,
@@ -3462,6 +3464,44 @@ export class Network {
   private tagSets: TagSet[] = [];
   private stageSpans: [number, number, number][] = [];
   private deckDefs: NonNullable<NetworkDef['decks']> = [];
+  /** The bridges built from their own survey (`NetworkDef.bridges`). */
+  bridges: NetBridge[] = [];
+
+  /** The surveyed bridge way `w` crosses on (`NetworkDef.bridges`), if any. */
+  bridgeOf(w: Way): NetBridge | undefined {
+    const osm = w.id.split('.')[0];
+    return this.bridges.find((b) => b.ways.includes(osm));
+  }
+
+  /** [from, to] along way `w` over a surveyed bridge's outline: its corners projected onto the way's line. */
+  outlineRange(w: Way, b: NetBridge): [number, number] {
+    const { n, s, x, z } = w.al;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let k = 0; k + 1 < b.outline.length; k += 2) {
+      const px = b.outline[k];
+      const pz = b.outline[k + 1];
+      let best = Infinity;
+      let bs = 0;
+      for (let i = 0; i + 1 < n; i++) {
+        const dx = x[i + 1] - x[i];
+        const dz = z[i + 1] - z[i];
+        const l2 = dx * dx + dz * dz || 1;
+        const f = Math.max(
+          0,
+          Math.min(1, ((px - x[i]) * dx + (pz - z[i]) * dz) / l2),
+        );
+        const d = Math.hypot(x[i] + dx * f - px, z[i] + dz * f - pz);
+        if (d < best) {
+          best = d;
+          bs = s[i] + (s[i + 1] - s[i]) * f;
+        }
+      }
+      lo = Math.min(lo, bs);
+      hi = Math.max(hi, bs);
+    }
+    return [lo, hi];
+  }
   /** Stage stations [from, to] of the one-off decks whose median is decked too (`NetworkDef.decks` `median`). */
   readonly medianDecks: [number, number][] = [];
 
@@ -3652,7 +3692,12 @@ export class Network {
             // (a one-off structure from the map data: at least its own length, and over the whole skewed footprint)
             const id = lower.id.split('.')[0];
             const own = this.deckDefs.find((d) => d.under.includes(id));
-            if (own) {
+            // (a bridge with its own survey: the deck over its outline, wherever the crossing lies)
+            const rec = this.bridgeOf(upper);
+            if (rec) {
+              const [a, b] = this.outlineRange(upper, rec);
+              this.markRange(upper, a, b, ST_DECK);
+            } else if (own) {
               const [a, b] = this.skewFootprint(upper, lower, sU, sL);
               const from = Math.min(sU - own.length / 2, a - DECK_SEAT);
               const to = Math.max(sU + own.length / 2, b + DECK_SEAT);

@@ -279,6 +279,7 @@ export interface NetworkDef {
    * fitted one - room for the cut walls of the road below to end at the abutments (v1 `lengthenBridges`); one span
    * from abutment to abutment (no piers).
    */
+  bridges?: NetBridge[];
   decks?: {
     under: string[];
     length: number;
@@ -289,4 +290,29 @@ export interface NetworkDef {
     parapet?: 'jersey';
     note?: string;
   }[];
+}
+
+/**
+ * One street bridge over the parkway built from its own survey (NetworkDef `bridges`), not fitted from the crossing:
+ * the deck's outline from the lidar and the NYC retaining walls, the streets on it by OSM way id. The ways' decks run
+ * over the outline only; the structure (slab, arched fascias, parapets, fence, abutments) follows the outline.
+ */
+export interface NetBridge {
+  name: string;
+  /** OSM way ids of the streets on the deck. */
+  ways: string[];
+  /**
+   * The deck's corners (x, z) in order around it: two fascia edges, each followed by an abutment edge (outline[0..1]
+   * and outline[2..3] are the fascias, the parapets stand on them).
+   */
+  outline: number[];
+  /** Slab depth under the top at the span's middle and at the abutments (m): the fascia's arched lower edge. */
+  depth: [number, number];
+  /** Parapet height over the deck top (m) and the chain-link fence on it (m, 0 = none). */
+  parapet: number;
+  /** Sidewalk width along each fascia (m from the fascia, the parapet on it; NYC planimetric sidewalks): the first
+   * fascia's, then the second's. The roadbed between them is paved under the streets. */
+  walks: [number, number];
+  fence: number;
+  note?: string;
 }
