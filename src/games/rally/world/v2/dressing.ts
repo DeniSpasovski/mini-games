@@ -21,6 +21,7 @@ import {
 } from './mesh';
 import {
   barrierOff,
+  jerseyFoot,
   DECK_DEPTH,
   type Network,
   runsOf,
@@ -404,7 +405,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
             tAt,
             kind === 'jersey' ? JERSEY_H : 0.8,
             kind === 'jersey' ? 0.6 : 0.25,
-            (fr) => net.surfaceAt(w, fr.i, fr.f, tAt(fr.i, fr.f)),
+            (fr) => jerseyFoot(net, w, side, fr.i, fr.f, false),
             true,
           );
         }

@@ -180,6 +180,12 @@ export interface NetworkDef {
    * map's roadbed outlines run inside the painted edge lines there).
    */
   surveyWidthsFrom?: number;
+  /**
+   * The carriageways' surveyed cross slope (scripts/realmap/lidar_bank.py): x, z, dx, dz, fall per point - a point on a
+   * carriageway's middle, its direction of travel and the slope across it (m per m, + = the left side higher). A one-way
+   * way running beside a point takes that slope (`Network.crossSlopes`), the bank rule only where none lies.
+   */
+  falls?: number[];
   patches?: NetworkPatch[];
   pack: PackId;
   /**

@@ -59,6 +59,13 @@
       "bin": true
     }
   },
+  "lidarBank": {
+    "step": 5,
+    "half": 3.0,
+    "shift": 2.0,
+    "names": ["Jackie Robinson Parkway"],
+    "out": "src/games/rally/maps/jackie-2/falls.json"
+  },
   "lidarCanopy": {
     "from": 0,
     "to": 6600,

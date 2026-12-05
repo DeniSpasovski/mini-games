@@ -123,6 +123,18 @@ const WALL_VERGE_MIN = 0.8;
 const WALL_VERGE_MAX = 12;
 /** The verge width is smoothed over this length (m). */
 const WALL_VERGE_SMOOTH = 12;
+/**
+ * Bank rule of a one-way way in a bend where no survey lies: |curvature| x BANK_PER_CURVE, up to its template's `bank`,
+ * eased over BANK_RUNOFF m (the lidar: R 200 m about 5 %).
+ */
+const BANK_PER_CURVE = 10;
+const BANK_RUNOFF = 40;
+/** A surveyed cross slope point (`NetworkDef.falls`) within FALL_REACH m of a way's sample, its direction within FALL_COS. */
+const FALL_REACH = 3.5;
+const FALL_COS = 0.9;
+/** ... eased into the rule over FALL_EASE m past the survey's gaps, smoothed over FALL_SMOOTH m. */
+const FALL_EASE = 20;
+const FALL_SMOOTH = 10;
 /** ... and eased out to nothing over this far (m) before it ends (`decideWalls`). */
 const WALL_VERGE_EASE = 14;
 const WALL_SURVEY_ALONG = 6;
@@ -212,6 +224,42 @@ const PORTAL_ISLAND_PAD = 1;
 /** ... and reaching this far out over its open cut (m), from no further than PORTAL_ISLAND_REACH in or out. */
 const PORTAL_ISLAND_OUT = 1.2;
 const PORTAL_ISLAND_REACH = 8;
+
+/**
+ * The foot height of way w's barrier on `side` at sample i + f: the surface at its line - for the median Jersey in a
+ * paved median (`Way.medianEdge`) the paving there, a plane from this edge to the far one, taken at the Jersey's lower face
+ * (its base buried on the higher side, never standing over the paving) - or at its middle (`lowFace` false: the collider).
+ */
+export function jerseyFoot(
+  net: Network,
+  w: Way,
+  side: 0 | 1,
+  i: number,
+  f: number,
+  lowFace = true,
+): number {
+  const off = barrierOff(w, side, i, f);
+  const sg = side === 0 ? 1 : -1;
+  const t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + off);
+  const y = net.surfaceAt(w, i, f, t);
+  const me = side === 0 ? w.medianEdge : undefined;
+  if (!me) return y;
+  const a = Math.min(me.gap.length - 1, Math.max(0, i));
+  const b = Math.min(me.gap.length - 1, a + 1);
+  const gap = me.gap[a] + (me.gap[b] - me.gap[a]) * f;
+  const fh = me.h[a] + (me.h[b] - me.h[a]) * f;
+  if (!(gap > 0.1) || Number.isNaN(fh)) return y;
+  const edge = net.surfaceAt(w, i, f, w.sec.paveL);
+  const slope = (fh - edge) / gap;
+  const foot =
+    edge + slope * off - (lowFace ? Math.abs(slope) * MEDIAN_FOOT_HALF : 0);
+  // (eased in from the paved median's ends, where the Jersey comes back to its own line)
+  const k = Math.min(1, Math.max(0, (off - BARRIER_OFF) / MEDIAN_FOOT_EASE));
+  return y + (foot - y) * k;
+}
+/** Half the Jersey's base width (m), and the offset past BARRIER_OFF over which its foot eases onto the median paving. */
+const MEDIAN_FOOT_HALF = 0.3;
+const MEDIAN_FOOT_EASE = 0.3;
 
 /** Way w's barrier centre on `side` past its pavement edge at sample i + f (m): BARRIER_OFF, or `Way.medianBar`. */
 export function barrierOff(w: Way, side: 0 | 1, i: number, f = 0): number {
@@ -607,6 +655,12 @@ export interface Way {
    * end there (`medianHandover`): one barrier handed from the carriageway beside onto this one, no hole between them.
    */
   medianLead?: [number, number][];
+  /**
+   * Where the median Jersey stands in a paved median (`medianGores`): per sample the median's width from the left
+   * pavement edge (m) and the far carriageway's edge height there, NaN elsewhere - the paving across it is a plane edge to
+   * edge, so where the two carriageways bank apart the Jersey stands on a step (`jerseyFoot`).
+   */
+  medianEdge?: { gap: Float64Array; h: Float64Array };
   /** Stations (m along) where a left barrier run of this way carries on into another way's, no sloped end (`medianHandover`). */
   barrierJoin?: number[];
   /**
@@ -916,6 +970,8 @@ export class Network {
   private spotAtSplit = new Set<number>();
   /** Surveyed retaining wall segments [x0, z0, x1, z1] flat + grid, the stage metres the survey covers. */
   private surveyWalls?: { segs: number[]; grid: Grid<number>; until: number };
+  /** The surveyed cross slope points (`NetworkDef.falls`) and their grid. */
+  private falls?: { pts: number[]; grid: Grid<number> };
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
@@ -1028,6 +1084,16 @@ export class Network {
     this.heldNodes = held;
     this.heldLines = heldLines;
     this.plainSides = plainSides;
+    if (def.falls?.length) {
+      const grid = new Grid<number>(16);
+      const r = FALL_REACH;
+      for (let j = 0; j * 5 < def.falls.length; j++) {
+        const fx = def.falls[j * 5];
+        const fz = def.falls[j * 5 + 1];
+        grid.add(j, fx - r, fz - r, fx + r, fz + r);
+      }
+      this.falls = { pts: def.falls, grid };
+    }
     this.spots = spotsOf(def.data.survey?.heights);
     this.deckSpots = spotsOf(def.data.survey?.decks);
     this.spotTops = def.spotTops ?? [];
@@ -3136,6 +3202,9 @@ export class Network {
     const st = this.stage;
     const n = st.al.n;
     const raw = new Float64Array(n).fill(BARRIER_OFF);
+    // (the paved median's width and the far carriageway's edge height there: the Jersey's foot on it, `barrierFoot`)
+    const gapW = new Float64Array(n).fill(NaN);
+    const farH = new Float64Array(n).fill(NaN);
     const on = new Uint8Array(n);
     let any = false;
     for (let i = 0; i < n; i++) {
@@ -3163,12 +3232,15 @@ export class Network {
         const gap = e.u - worldT(st, i, 0, st.sec.paveL);
         if (gap > MEDIAN_GORE_MAX + 0.5) continue;
         raw[i] = Math.max(BARRIER_OFF, gap / 2);
+        gapW[i] = gap;
+        farH[i] = e.h;
         on[i] = 1;
         any = true;
         break;
       }
     }
     if (any) {
+      st.medianEdge = { gap: gapW, h: farH };
       const m = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         let sum = 0;
@@ -6317,15 +6389,22 @@ export class Network {
       const L = w.al.length;
       const a = w.a;
       const c = w.c;
+      // the surveyed slope where the lidar has it (`NetworkDef.falls`), NaN elsewhere
+      const sv = w.sec.oneway ? this.surveyFalls(w) : undefined;
+      const n0 = this.nodes.get(w.nodes[0]);
+      const n1 = this.nodes.get(w.nodes[1]);
+      // (a joint with the survey on both sides of it carries the slope through: one carriageway, split in two pieces)
+      const flatAt = (nd: typeof n0, i: number) =>
+        !!nd &&
+        (nd.kind === 'junction' ||
+          (nd.kind === 'joint' && !(sv && !Number.isNaN(sv[i]))));
+      const flat0 = flatAt(n0, 0);
+      const flat1 = flatAt(n1, n - 1);
       const flatNear = (sv: number) => {
         // flat into junctions / joints: crossfall fades out over the last 18 m before the junction polygon
-        const n0 = this.nodes.get(w.nodes[0]);
-        const n1 = this.nodes.get(w.nodes[1]);
         let f = 1;
-        if (n0 && (n0.kind === 'junction' || n0.kind === 'joint'))
-          f = Math.min(f, smoothstep(w.cut0, w.cut0 + 18, sv));
-        if (n1 && (n1.kind === 'junction' || n1.kind === 'joint'))
-          f = Math.min(f, smoothstep(w.cut1, w.cut1 + 18, L - sv));
+        if (flat0) f = Math.min(f, smoothstep(w.cut0, w.cut0 + 18, sv));
+        if (flat1) f = Math.min(f, smoothstep(w.cut1, w.cut1 + 18, L - sv));
         return f;
       };
       if (!w.sec.oneway) {
@@ -6336,15 +6415,70 @@ export class Network {
       for (let i = 0; i < n; i++) {
         let v = 0.015;
         if (bank > 0) {
-          const e = Math.min(bank, Math.abs(k[i]) * 3.5);
+          const e = Math.min(bank, Math.abs(k[i]) * BANK_PER_CURVE);
           if (k[i] > 0) v = e > 0.015 ? -e : 0.015 - e * 2;
           else v = Math.max(0.015, e);
         }
         a[i] = v;
       }
-      smooth1d(a, Math.max(1, 30 / STEP));
+      smooth1d(a, Math.max(1, BANK_RUNOFF / STEP));
+      if (sv) {
+        // the survey where it lies, eased into the rule over FALL_EASE m at its gaps (decks, tunnels, past its ends)
+        const fill = new Float64Array(n).fill(NaN);
+        const dist = new Float64Array(n).fill(Infinity);
+        for (let pass = 0; pass < 2; pass++)
+          for (let j = 0; j < n; j++) {
+            const i = pass === 0 ? j : n - 1 - j;
+            if (!Number.isNaN(sv[i])) {
+              fill[i] = sv[i];
+              dist[i] = 0;
+              continue;
+            }
+            const p = pass === 0 ? i - 1 : i + 1;
+            if (p < 0 || p >= n) continue;
+            const d = dist[p] + Math.abs(s[i] - s[p]);
+            if (d < dist[i]) {
+              dist[i] = d;
+              fill[i] = fill[p];
+            }
+          }
+        for (let i = 0; i < n; i++)
+          if (!Number.isNaN(fill[i]))
+            a[i] += (fill[i] - a[i]) * (1 - smoothstep(0, FALL_EASE, dist[i]));
+        smooth1d(a, Math.max(1, FALL_SMOOTH / STEP));
+      }
       for (let i = 0; i < n; i++) a[i] *= flatNear(s[i]);
     }
+  }
+
+  /** Way w's surveyed cross slope per sample (`NetworkDef.falls`, + = left higher), NaN where no point lies beside it. */
+  private surveyFalls(w: Way): Float64Array | undefined {
+    const F = this.falls;
+    if (!F) return undefined;
+    const { n, x, z, tx, tz } = w.al;
+    const out = new Float64Array(n).fill(NaN);
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      let wt = 0;
+      for (const j of F.grid.at(x[i], z[i])) {
+        const o = j * 5;
+        const dx = F.pts[o] - x[i];
+        const dz = F.pts[o + 1] - z[i];
+        const d2 = dx * dx + dz * dz;
+        if (d2 > FALL_REACH * FALL_REACH) continue;
+        const dot = F.pts[o + 2] * tx[i] + F.pts[o + 3] * tz[i];
+        if (Math.abs(dot) < FALL_COS) continue;
+        const q = 1 / (d2 + 1);
+        sum += Math.sign(dot) * F.pts[o + 4] * q;
+        wt += q;
+      }
+      if (wt > 0) {
+        out[i] = sum / wt;
+        any = true;
+      }
+    }
+    return any ? out : undefined;
   }
 
   // --- walls ------------------------------------------------------------------------------------------------------------

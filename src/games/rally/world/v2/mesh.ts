@@ -71,6 +71,7 @@ import {
   goreAt,
   BARRIER_OFF,
   barrierOff,
+  jerseyFoot,
   hostEdgeAcross,
   type Junction,
   type Network,
@@ -7758,7 +7759,7 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
           const off = barrierOff(w, side, fr.i, fr.f) - BARRIER_OFF;
           return rowOf(
             fr,
-            net.surfaceAt(w, fr.i, fr.f, t + sg * off),
+            jerseyFoot(net, w, side, fr.i, fr.f),
             sideShift(fr, side) + sg * off,
           );
         };

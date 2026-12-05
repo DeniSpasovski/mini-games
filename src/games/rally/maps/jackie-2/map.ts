@@ -15,6 +15,7 @@ import horizon from './horizon.json';
 // The trees along the parkway from 1 000 to 5 600 m, where they stand and as tall as they are (USGS 2017 lidar,
 // scripts/realmap/lidar_canopy.py); that script also redraws the land cover there (woods, verge).
 import canopy from './canopy.json';
+import falls from './falls.json';
 import network from './network.json';
 // The Kew Gardens junction core: v1's survey plaza (NYC Planimetric roadbed + islands, scripts/realmap/plaza_islands.py)
 import kewGardens from '../jackie/junction.json';
@@ -145,6 +146,8 @@ export const jackie2Map: MapDef = {
     // (the city map's roadbed outlines run inside the painted edge lines before Kew Gardens: 2024 aerial photo, 6.6-7.6
     // m between the lines at 900-6 200 m, the template's two 3.6 m lanes; from Kew Gardens on the kerbs do narrow it)
     surveyWidthsFrom: 6700,
+    // the bends banked to the inside, 4-7 % on the long middle sweeps (USGS 3DEP lidar, scripts/realmap/lidar_bank.py)
+    falls: falls.falls,
     // retaining wall look per stretch (drive videos, our lane): stone + picket railing by default (the 1930s parkway,
     // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
     // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43);
