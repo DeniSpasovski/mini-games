@@ -195,9 +195,11 @@ const MEDIAN_GORE_DH = 0.6;
  * A `plainSide` street's paving runs on to the stage road's barrier centre where that is at most this far past its edge
  * (m) and the stage road's edge at most PLAIN_GORE_DH below or above it (a step the barrier hides), no wall between.
  */
-const PLAIN_GORE_MAX = 2.5;
+const PLAIN_GORE_MAX = 4.5;
 /** ... drawn MERGE_UNDERLAP (mesh.ts, 0.3 m) on past `Way.gore`'s edge: stored this much short, its edge at the centre. */
 const PLAIN_GORE_IN = 0.3;
+/** ... in runs of at least this many samples. */
+const PLAIN_GORE_RUN = 4;
 const PLAIN_GORE_DH = 0.45;
 /** Barrier centre beyond the pavement edge (m). */
 export const BARRIER_OFF = 0.45;
@@ -2980,7 +2982,8 @@ export class Network {
           w.al.z[i],
           Math.max(w.sec.paveL, w.sec.paveR) + PLAIN_GORE_MAX + 12,
           near,
-          (q) => !q.stage,
+          // (the stage road, or the parkway's other carriageway beside it: the reverse run's stage road)
+          (q) => !q.stage && !q.tpl.sharedMedian,
         );
         for (const [hi, p] of near) {
           const host = this.ways[hi];
@@ -3033,7 +3036,13 @@ export class Network {
           break;
         }
       }
-      if (g) w.gore = g;
+      if (!g) continue;
+      // (no lone samples: a spike of paving where the gap narrows for a moment)
+      const on = Uint8Array.from(g.t, (v) => (Number.isNaN(v) ? 0 : 1));
+      for (const [a, b] of runsOf(on, 1))
+        if (b - a + 1 < PLAIN_GORE_RUN)
+          for (let i = a; i <= b; i++) g.t[i] = NaN;
+      if (on.some((v, i) => v && !Number.isNaN(g.t[i]))) w.gore = g;
     }
   }
 

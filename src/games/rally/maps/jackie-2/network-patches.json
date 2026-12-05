@@ -429,5 +429,11 @@
     "edge": "220105354.1",
     "side": 0,
     "note": "Union Tpke eastbound past Grenfell St: one roadbed at its own level up to the parkway's Jersey (NYC planimetric), no kerb or planted strip on the parkway side"
+  },
+  {
+    "op": "plainSide",
+    "edge": "133803567.0",
+    "side": 0,
+    "note": "Union Tpke westbound past Burns St: one roadbed at its own level up to the parkway's Jersey (NYC planimetric), no kerb or planted strip on the parkway side"
   }
 ]
