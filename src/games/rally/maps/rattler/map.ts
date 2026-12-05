@@ -135,9 +135,10 @@ export const rattlerMap: MapDef = {
       // fine packed grey-tan stone under a dusty skin, paler wheel tracks (the onboards at 302, 2,365); near white in
       // the sun on the plateau and through the first meadow, pale in the finish meadow, red-brown packed past the finish
       stone: {
-        // (matched to the sunlit gravel of the onboard frames at 302, 1 899 and 2 365 m: a pale, nearly neutral grey-tan)
+        // (matched to the sunlit gravel of the onboard frames at 302, 1 899 and 2 365 m: a pale, nearly neutral grey-tan;
+        // retuned under the physical daylight, which lights it brighter than the old look)
         grey: 0.7,
-        bright: 1.45,
+        bright: 1.1,
         tint: [1.02, 1.0, 0.95],
         fine: 1.7,
         relief: 0.55,

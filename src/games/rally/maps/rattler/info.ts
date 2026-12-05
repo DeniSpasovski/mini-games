@@ -70,7 +70,7 @@ export const rattlerInfo: MapInfo = {
       vibrance: 0.08,
       vignette: 0.1,
       // (the shade of the onboards is grey-brown, not the sky's blue)
-      shadowTint: { color: '#8c7048', amount: 0.45 },
+      shadowTint: { color: '#8c7048', amount: 0.15 },
     },
     // (July: green undergrowth over the floor, brown leaf litter mostly under the hemlock)
     // (`crop`: the meadows' uncut grass under its seed heads, a desaturated straw-green; map.ts meadow splat)
