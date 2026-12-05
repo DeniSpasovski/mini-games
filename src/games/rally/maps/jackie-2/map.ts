@@ -156,9 +156,10 @@ export const jackie2Map: MapDef = {
       { from: 1950, to: 2100, wall: 'concrete', fence: 'chainlink' },
       { from: 2300, to: 2950, fence: 'chainlink' },
       // the decks at 4 252-4 308 (Forest Park Drive) and 5 032-5 052 and the fill wall before the latter:
-      // plain concrete parapets and walls, not stone (video 3:22-3:23, 3:51-3:53)
+      // plain concrete parapets and walls, not stone (video 3:22-3:23, 3:51-3:53) - the latter from the fill wall's start
+      // (4 977) under the Jersey: one wall, no stone run ending in it
       { from: 4240, to: 4320, deck: 'concrete', wall: 'concrete' },
-      { from: 5000, to: 5060, deck: 'concrete', wall: 'concrete' },
+      { from: 4975, to: 5060, deck: 'concrete', wall: 'concrete' },
       // the parkway's deck over Metropolitan Ave: concrete parapets and end walls on both carriageways (video 4:42-4:44)
       { from: 6240, to: 6345, deck: 'concrete', wall: 'concrete' },
       // board-formed concrete to the Union Tpke overpass, tan / grey ashlar with railings on both rims past it (4:57-5:08)

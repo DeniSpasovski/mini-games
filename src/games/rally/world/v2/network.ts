@@ -1633,7 +1633,15 @@ export class Network {
               ? undefined
               : this.surveyWallLat(w, i, side, WALL_SURVEY_BRIDGE);
             const own = Math.abs(lw);
+            // (never over the map's Jersey standing on the higher road's fill wall: that wall is the face, earth down to
+            // the street below - 82nd Rd, 4 995-5 015 (2024 aerial), not the street's wall with a slab up to the Jersey)
+            const jerseyFill =
+              qs === 1 &&
+              q.wall[qs][k] === WALL_FILL &&
+              this.outerBarrier(q, k) === 'jersey' &&
+              effRank(q) > effRank(w);
             if (
+              !jerseyFill &&
               sl !== undefined &&
               Math.abs(sl - own) <= WALL_SURVEY_HOLD &&
               Math.abs(own + gap - sl) > Math.abs(sl - own) + WALL_SURVEY_PICK
