@@ -8,6 +8,12 @@ export interface PatchResult {
   data: NetworkData;
   /** Node pins (m, world height) from `pinHeight`. */
   pins: Map<number, number>;
+  /** Nodes placed by `moveNode` with `hold`: the layout passes leave them there. */
+  held: Set<number>;
+  /** Edges whose line `holdLine` keeps where the data (with its `movePoint`s) has it. */
+  heldLines: Set<string>;
+  /** Edge sides `plainSide` leaves without a kerb or planted strip ("<edge>/<side>"), with their apron (m). */
+  plainSides: Map<string, number>;
   /** Structure overrides per edge id. */
   structures: Map<string, { from: number; to: number; kind: string }[]>;
   /** Patches whose target was not found. */
@@ -24,6 +30,9 @@ export function applyPatches(
   const byId = () => new Map(edges.map((e) => [e.id, e]));
   let ids = byId();
   const pins = new Map<number, number>();
+  const held = new Set<number>();
+  const heldLines = new Set<string>();
+  const plainSides = new Map<string, number>();
   const structures = new Map<
     string,
     { from: number; to: number; kind: string }[]
@@ -38,6 +47,7 @@ export function applyPatches(
           break;
         }
         const [, ox, oz] = n;
+        if (p.hold) held.add(p.node);
         n[1] = p.to[0];
         n[2] = p.to[1];
         // every edge vertex on the node moves with it
@@ -115,6 +125,15 @@ export function applyPatches(
       case 'pinHeight':
         pins.set(p.node, p.y);
         break;
+      case 'holdLine':
+        if (ids.has(p.edge)) heldLines.add(p.edge);
+        else missing.push(p);
+        break;
+      case 'plainSide':
+        if (ids.has(p.edge))
+          plainSides.set(`${p.edge}/${p.side}`, p.apron ?? 0);
+        else missing.push(p);
+        break;
       case 'setStructure': {
         if (!ids.has(p.edge)) {
           missing.push(p);
@@ -130,6 +149,9 @@ export function applyPatches(
   return {
     data: { ...src, nodes, edges, tagSets: sets },
     pins,
+    held,
+    heldLines,
+    plainSides,
     structures,
     missing,
   };

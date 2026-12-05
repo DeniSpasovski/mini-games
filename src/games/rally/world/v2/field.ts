@@ -187,6 +187,12 @@ const WALL_CELL = 1.6;
  */
 const CARRIED_PAD = 9.5;
 const CARRIED_UNDER = 0.04;
+/** A street space point behind a cut wall lies at least at the wall's top (`cutWallTop`) out to this far past its face
+ * (m: its cap, WALL_BACK, and a little more), where a drawn street or sidewalk within UNDER_WALL_LOOK m behind it lies
+ * within UNDER_WALL_LEVEL m of that top. */
+const UNDER_WALL_REACH = 5;
+const UNDER_WALL_LOOK = 6;
+const UNDER_WALL_LEVEL = 0.3;
 /**
  * A strip between two roads' verges is a plane edge to edge up to this slope (rise over width); steeper, with more
  * than STEP_MIN between the edges, it lies level with the lower edge (the 1 m mesh would draw the slope as waves).
@@ -2281,6 +2287,47 @@ export class NetField {
       // (not under a road standing higher than the paving out there: its own slab holds the land - Metropolitan
       // Avenue's wall below the stage road at 6 260 m)
       if (this.pavedByOther(x, z, top + 50.5, w, 1.5, 50)) continue;
+      out = out === undefined ? top : Math.min(out, top);
+    }
+    return out;
+  }
+
+  /**
+   * The top of a cut wall (not a lane's or a wing's) that (x, z) lies behind, out to `reach` past its face,
+   * with a street or sidewalk just behind at that top: the city street space's level there where nothing is drawn
+   * (mesh.ts `streetSpacePoints`), whether or not the wall carries a street's edge. Only once the walls are decided.
+   */
+  cutWallTop(
+    x: number,
+    z: number,
+    reach = UNDER_WALL_REACH,
+  ): number | undefined {
+    let out: number | undefined;
+    for (const [wi, p] of this.nearest(x, z)) {
+      const w = this.net.ways[wi];
+      if (w.internal || this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : p.i + 1;
+      if (w.st[k] !== ST_GROUND) continue;
+      const side = p.t >= 0 ? 0 : 1;
+      if (w.wall[side][k] !== WALL_CUT || w.wallLane[side][k]) continue;
+      if (w.wallWing[side][k]) continue;
+      const wo = wallOff(w, k, side);
+      const d = Math.abs(p.t) - (side === 0 ? w.sec.footL : w.sec.footR);
+      if (d < wo || d > wo + reach) continue;
+      const top = retainedTop(w, side, p);
+      // (only where a street or sidewalk just behind lies at that top: the paving runs on level to the coping)
+      const sg = side === 0 ? 1 : -1;
+      const nx = w.al.tz[k] * sg;
+      const nz = -w.al.tx[k] * sg;
+      let level = false;
+      for (let o = 0.5; o <= UNDER_WALL_LOOK && !level; o += 0.5) {
+        const hit = this.top(x + nx * o, z + nz * o);
+        level =
+          !!hit &&
+          hit.surface !== 'grass' &&
+          Math.abs(hit.h - top) < UNDER_WALL_LEVEL;
+      }
+      if (!level) continue;
       out = out === undefined ? top : Math.min(out, top);
     }
     return out;
