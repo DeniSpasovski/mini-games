@@ -140,6 +140,8 @@ const STREET_EDGE = 0.5;
 const PLAZA_GRADE = 1;
 /** At grade, the plaza paving runs this far in under a road's pavement edge (m). */
 const GRADE_UNDER = 0.3;
+/** `cutLateral` by a portal line: a trench road counts this far (m) past an end of its way piece (its bore beyond). */
+const PORTAL_PAST_END = 3;
 
 /**
  * The land rises behind a cut wall this far behind its face (hidden by the wall body + its coping, mesh.ts WALL_BACK):
@@ -894,14 +896,27 @@ export class NetField {
    * How far (x, z) lies inside the wall lines of a road in the trench below a plaza (m, < 0 outside them all; tunnel
    * or not): with the portal line, the edge the plaza paving is clipped to (mesh.ts `plazaSurface`).
    */
-  cutLateral(x: number, z: number): number {
+  cutLateral(x: number, z: number, toPortal = false): number {
     let best = -Infinity;
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
-      if (!this.net.trench.has(w) || this.beyondEnds(w, p, x, z)) continue;
+      // (`toPortal`: and a little past an end where the road goes on into its bore as another way, the headwall
+      // skewed across it)
+      if (
+        !this.net.trench.has(w) ||
+        this.beyondEnds(w, p, x, z, toPortal ? PORTAL_PAST_END : 0.3)
+      )
+        continue;
       const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
       // (a road in its tunnel under the paving: roofed, no open cut there)
-      if (w.st[k] === ST_TUNNEL || this.pavedOver(w, p, k, x, z)) continue;
+      // (`toPortal`: open up to its last tunnel sample, the caller clipping on the portal line - not roofed from the
+      // sample nearest, a metre short of or past the line, each road of the hall in its own place: a row of paved cells
+      // standing into the cut along the headwall fence, Queens Blvd west hall portal)
+      const roofed = toPortal
+        ? w.st[p.i] === ST_TUNNEL &&
+          w.st[Math.min(w.al.n - 1, p.i + 1)] === ST_TUNNEL
+        : w.st[k] === ST_TUNNEL;
+      if (roofed || this.pavedOver(w, p, k, x, z)) continue;
       const side = p.t >= 0 ? 0 : 1;
       // (where it runs at the plaza's level, the paving meets its pavement edge - its verge, kerb and sidewalk are
       // the plaza's there, a strip left out would show the earth; down in its cut, the wall line)
@@ -1445,14 +1460,20 @@ export class NetField {
   private qhit: number[] = [];
 
   /** (x, z) projects past the start / end of the way (beyond its end cap). */
-  private beyondEnds(w: Way, p: Projection, x: number, z: number): boolean {
+  private beyondEnds(
+    w: Way,
+    p: Projection,
+    x: number,
+    z: number,
+    reach = 0.3,
+  ): boolean {
     const al = w.al;
     if (p.i === 0 && p.f <= 0) {
-      return (x - al.x[0]) * al.tx[0] + (z - al.z[0]) * al.tz[0] < -0.3;
+      return (x - al.x[0]) * al.tx[0] + (z - al.z[0]) * al.tz[0] < -reach;
     }
     if (p.i === al.n - 2 && p.f >= 1) {
       const k = al.n - 1;
-      return (x - al.x[k]) * al.tx[k] + (z - al.z[k]) * al.tz[k] > 0.3;
+      return (x - al.x[k]) * al.tx[k] + (z - al.z[k]) * al.tz[k] > reach;
     }
     return false;
   }

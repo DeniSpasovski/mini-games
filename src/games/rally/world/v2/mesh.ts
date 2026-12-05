@@ -2790,8 +2790,8 @@ export function cutMargin(
   x: number,
   z: number,
 ): number {
-  const lat = field.cutLateral(x, z);
   const line = portalLine(net, x, z);
+  const lat = field.cutLateral(x, z, !!line);
   if (lat === -Infinity) {
     // (over the bore past its portal line: the true distance to that line too - a flat -CUT_FAR put the clip on the
     // inner vertex of every grid edge across it, the paving's edge in 1 m steps past the headwall fence, Queens Blvd
@@ -2806,6 +2806,7 @@ export function cutMargin(
       field.cutLateral(
         x - line.tx * line.inward * PORTAL_BAND,
         z - line.tz * line.inward * PORTAL_BAND,
+        true,
       ) > 0
     )
       return along;
@@ -2817,7 +2818,10 @@ export function cutMargin(
   if (!line) return lat;
   const along =
     -((x - line.x) * line.tx + (z - line.z) * line.tz) * line.inward;
-  return Math.min(lat, along);
+  // (outside both, the nearer of the two: past the wall lines over the bore just behind the portal line the line is
+  // the edge - the wall line's distance there put the clip 0.5 m out over the cut, teeth past the headwall fence,
+  // Queens Blvd west hall portal)
+  return lat < 0 && along < 0 ? Math.max(lat, along) : Math.min(lat, along);
 }
 
 /** A paving triangle steeper than 60 degrees and over PAVE_STEP_MAX m tall hangs between two levels - a corner took
@@ -2987,11 +2991,13 @@ function plazaSurface(
     );
     if (up) for (const i of ids) if (i >= 0) acc.up.push(i);
     for (const [a, b, c] of tris) {
-      if (hanging(pts, hs, a, b, c)) continue;
+      // (one across the cut's edge is clipped first, its corner down in the cut left out - a whole triangle dropped
+      // as hanging left 1.5 m teeth along the headwall fence, Queens Blvd west hall portal; the pieces are checked)
       if (cm && (cm[a] > 0 || cm[b] > 0 || cm[c] > 0)) {
         clipToCut(acc, pts, hs, cm, [a, b, c], ids, rise, tex, up);
         continue;
       }
+      if (hanging(pts, hs, a, b, c)) continue;
       if (ids[a] < 0 || ids[b] < 0 || ids[c] < 0) continue;
       const [ax, az] = pts[a];
       const [bx, bz] = pts[b];
@@ -6545,12 +6551,16 @@ function tunnel(
       // (the street surfaces on top are drawn over the slab: its top sits just under them)
       const row: [number, number, number][] = [];
       for (let c = 0; c <= nCol; c++) {
-        const [x, z] = lat(fr, -reachR + ((reachL + reachR) * c) / nCol);
+        const [x, z] = toPortal(
+          net,
+          fr,
+          ...lat(fr, -reachR + ((reachL + reachR) * c) / nCol),
+        );
         row.push([x, Math.max(bot, under(x, z, w.slab[k] - SLAB_UNDER)), z]);
       }
       top.push(row);
-      const [lx, lz] = lat(fr, reachL);
-      const [rx, rz] = lat(fr, -reachR);
+      const [lx, lz] = toPortal(net, fr, ...lat(fr, reachL));
+      const [rx, rz] = toPortal(net, fr, ...lat(fr, -reachR));
       sideL.push({ x: lx, z: lz, bot, top: row[nCol][1] });
       sideR.push({ x: rx, z: rz, bot, top: row[0][1] });
     }
@@ -6828,6 +6838,27 @@ function pastHeadwall(net: Network, w: Way, i: number): boolean {
  */
 /** The stage road's tunnel runs (asked for every street space point: the network is final by the mesh build). */
 const tunnelRuns = new WeakMap<Way, [number, number][]>();
+/**
+ * Point (x, z) of a bore's slab at frame fr, out past the stage's portal line over the open cut: slid back along the
+ * road onto that line. A road of the hall meeting the skewed headwall at its own station put its slab top's end out
+ * past the fence in steps, one per road (Queens Blvd west hall portal).
+ */
+function toPortal(
+  net: Network,
+  fr: Frame,
+  x: number,
+  z: number,
+): [number, number] {
+  const line = portalLine(net, x, z);
+  if (!line) return [x, z];
+  const along =
+    -((x - line.x) * line.tx + (z - line.z) * line.tz) * line.inward;
+  const d = (fr.tx * line.tx + fr.tz * line.tz) * line.inward;
+  if (along <= 0 || Math.abs(d) < 0.3) return [x, z];
+  const u = along / d;
+  return [x + fr.tx * u, z + fr.tz * u];
+}
+
 function portalLine(
   net: Network,
   x: number,
