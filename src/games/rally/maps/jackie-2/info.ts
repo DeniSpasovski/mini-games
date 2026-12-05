@@ -76,7 +76,8 @@ export const jackie2Info: MapInfo = {
   // drive video 3:27-3:32: litter and humus, the mown verge stays green).
   environment: {
     ...jackieInfo.environment,
-    groundTint: { ...jackieInfo.environment.groundTint!, shade: 0.55 },
+    // (summer grass a deeper, greener olive than The Jackie's: the drive video's verges, hue ~85 against the game's ~62)
+    groundTint: { grass: '#5c7d3c', amount: 0.7, shade: 0.55 },
     groundTints: {
       spring: { ...jackieInfo.environment.groundTints!.spring!, shade: 0.5 },
       autumn: { ...jackieInfo.environment.groundTints!.autumn!, shade: 0.5 },

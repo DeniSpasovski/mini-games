@@ -190,10 +190,12 @@ const JERSEY_TONE = 0.07;
  * with grime at the foot. Old and new are replaced in stretches: JERSEY_RUN sections share one age, JERSEY_OLD of the
  * stretches are old (seeded, `hash3` + JERSEY_SEED); the grime darkens the profile below JERSEY_GRIME_Y m.
  */
-const JERSEY_NEW: RGB = [0.95, 0.95, 0.95];
+// (the barrier scan is a tan concrete, r/b 1.27: the tints lean cool so the barriers read the videos' pale neutral grey,
+// colour check after the 2026-12 daylight: video r/b 1.0-1.15, game 1.3-1.45 before)
+const JERSEY_NEW: RGB = [0.9, 0.93, 0.97];
 const JERSEY_AGED: RGB = [0.82, 0.74, 0.62];
 /** One weathered look (`weatheredBarriers`): grey-brown concrete, its sections a little apart in tone (drive video). */
-const JERSEY_WEATHERED: RGB = [0.68, 0.63, 0.55];
+const JERSEY_WEATHERED: RGB = [0.57, 0.6, 0.64];
 const JERSEY_WEATHERED_TONE = 0.1;
 const JERSEY_RUN = 5;
 const JERSEY_OLD = 0.4;
@@ -739,7 +741,7 @@ function jerseyMaterial(): MeshStandardMaterial {
     roughness: 1,
     metalness: 0,
     envMapIntensity: SHADE_SKY,
-    emissive: 0xd8d2c4,
+    emissive: 0xcfd0cf,
     emissiveMap: map,
     emissiveIntensity: JERSEY_BOUNCE,
   }));
