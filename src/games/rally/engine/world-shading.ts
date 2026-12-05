@@ -80,6 +80,17 @@ export const worldUniforms = {
   wsCanopyLocalMap: { value: new Vector4(0, 0, 0, 0) },
   /** Forest floor (`GroundTint.shade`, 0 = off): the share of the sky light the crowns shut out over the ground under them. */
   wsCanopyAO: { value: 0 },
+  /**
+   * Daylight (`setSkyVis`, `SKY_VIS`): the sky light a stand of trees shuts out round a point. x on (0 = off), y the
+   * share it cuts off a face turned sideways / down, z off a face turned up, w the share of the sky a crown's leaves get.
+   */
+  wsSkyVis: { value: new Vector4(0, 0, 0, 0) },
+  /** Daylight (`setSkyVis`): the share of the sun a leaf gets in its own crown's shade, 1 = the per-map look's. */
+  wsLeafSun: { value: 1 },
+  /** Daylight (`setSkyVis`): the share of the light through the leaves (`FOLIAGE_TERM`) a sunlit leaf passes, 1 = the per-map look's. */
+  wsLeafThru: { value: 1 },
+  /** Daylight (`setSkyVis`): the share of the sun on leaves, near cards to the far forest (`SUN_TERMS`), 1 = the per-map look's. */
+  wsLeafLit: { value: 1 },
   /** Baked terrain light (world/terrain-light.ts: R the shadow line, G sky in view, B its penumbra), its ground mapping and strengths. */
   wsTerrain: { value: null as Texture | null },
   wsTerrainMap: { value: new Vector4(0, 0, 0, 0) },
@@ -128,6 +139,12 @@ export const worldUniforms = {
    * w = 1 on (the fog then works before tone mapping, `HAZE_FRAGMENT`), 0 = the plain display-space fog.
    */
   wsHaze: { value: new Vector4(0, 0, 0, 0) },
+  /**
+   * Daylight (`setSkyHaze`): the haze's light varies round the view like the sky's horizon, rgb x cos(azimuth from
+   * the sun) added to `wsHaze.rgb`, w = 1 on; `wsHazeLobe` x cos^12 is the glow round a low sun.
+   */
+  wsHazeSun: { value: new Vector4(0, 0, 0, 0) },
+  wsHazeLobe: { value: new Color(0, 0, 0) },
   /** xyz how much more each channel is dimmed than the mean (blue most: far land turns blue), w the haze's tail (see `HAZE_FRAGMENT`). */
   wsAerial: { value: new Vector4(0.87, 1.0, 1.2, 1.2) },
   /** Dirt on the player's car (`setCarDirt`): rgb the dust's colour (linear), w how dirty (0 = clean). */
@@ -362,6 +379,27 @@ export function setEnvDiffuse(share: number): void {
   worldUniforms.wsEnvCut.value = 1 - share;
 }
 
+/**
+ * Daylight: the sky's light on everything but the ground (which has its own terms) dimmed by the stand of trees
+ * round it (`SKY_VIS`); `cut` = [sideways / down, up] at a closed stand, `leaves` the share a crown's foliage gets,
+ * `leafSun` the share of the sun a leaf gets in its own crown's shade, `leafThru` the share of the light through the
+ * leaves (both `FOLIAGE_TERM`), `leafLit` the share of the sun on leaves, near cards to the far forest (`SUN_TERMS`).
+ */
+export function setSkyVis(
+  cut: readonly [number, number] | null,
+  leaves = 1,
+  leafSun = 1,
+  leafThru = 1,
+  leafLit = 1,
+): void {
+  const v = worldUniforms.wsSkyVis.value;
+  if (cut) v.set(1, cut[0], cut[1], leaves);
+  else v.x = 0;
+  worldUniforms.wsLeafSun.value = cut ? leafSun : 1;
+  worldUniforms.wsLeafThru.value = cut ? leafThru : 1;
+  worldUniforms.wsLeafLit.value = cut ? leafLit : 1;
+}
+
 /** Height where the fog has its nominal density (the ground at the focus point; call every frame). */
 export function setFogBase(height: number): void {
   worldUniforms.wsFogBase.value = height;
@@ -444,16 +482,38 @@ export function setHaze(display: Color | null, exposure = 1): void {
   }
   inverseAces(display, exposure, _haze);
   h.set(_haze.r, _haze.g, _haze.b, 1);
+  worldUniforms.wsHazeSun.value.w = 0;
+}
+
+/**
+ * Daylight: the haze lit by the physical sky (engine/atmosphere.ts `horizonFit`, scene light, no tone-mapping
+ * inverse): a + b cos(azimuth from the sun) + d cos^12, so far land fades into the horizon of the sky behind it.
+ */
+export function setSkyHaze(
+  a: readonly number[],
+  b: readonly number[],
+  d: readonly number[],
+): void {
+  worldUniforms.wsHaze.value.set(a[0], a[1], a[2], 1);
+  worldUniforms.wsHazeSun.value.set(b[0], b[1], b[2], 1);
+  worldUniforms.wsHazeLobe.value.setRGB(d[0], d[1], d[2]);
 }
 const _haze = new Color();
 
-/** Tail of the haze's optical depth (see `HAZE_FRAGMENT`) and how much more blue is dimmed than red. */
-export function setAerial(tail: number, blue = 1.2): void {
+/**
+ * Tail of the haze's optical depth (see `HAZE_FRAGMENT`) and how much more blue is dimmed than red; `weights` (daylight:
+ * the atmosphere's extinction per channel, engine/atmosphere.ts) replaces the fixed red / blue ones.
+ */
+export function setAerial(
+  tail: number,
+  blue = 1.2,
+  weights?: readonly number[],
+): void {
   const a = worldUniforms.wsAerial.value;
   // Weights that keep the mean (luminance) dimming as the plain fog's.
-  const r = 0.87;
-  const l = 0.2126 * r + 0.7152 + 0.0722 * blue;
-  a.set(r / l, 1 / l, blue / l, tail);
+  const w = weights ?? [0.87, 1, blue];
+  const l = 0.2126 * w[0] + 0.7152 * w[1] + 0.0722 * w[2];
+  a.set(w[0] / l, w[1] / l, w[2] / l, tail);
 }
 
 const ACES_IN = new Matrix3().set(
@@ -570,6 +630,8 @@ uniform float wsFogBase;
 uniform vec4 wsFogLayer;
 uniform vec3 wsFogLayerColor;
 uniform vec4 wsHaze;
+uniform vec4 wsHazeSun;
+uniform vec3 wsHazeLobe;
 uniform vec4 wsAerial;
 #ifdef RALLY_CAR_DIRT
 uniform vec4 wsCarDirt;
@@ -676,7 +738,14 @@ const HAZE_FRAGMENT = /* glsl */ `
 			gl_FragColor.rgb *= wsT;
 		#else
 			vec3 wsHz = wsHaze.rgb;
-			if ( wsFog.x + wsFog.y + wsFog.z > 0.0 ) {
+			if ( wsHazeSun.w > 0.5 ) {
+				// The sky's horizon round the view (\`setSkyHaze\`).
+				float wsC = dot( normalize( wsFogRay.xz + vec2( 1e-4 ) ), normalize( wsSunDir.xz + vec2( 1e-4 ) ) );
+				float wsL = max( wsC, 0.0 );
+				wsL *= wsL;
+				wsL *= wsL;
+				wsHz = max( wsHz + wsHazeSun.rgb * wsC + wsHazeLobe * ( wsL * wsL * wsL ), vec3( 0.0 ) );
+			} else if ( wsFog.x + wsFog.y + wsFog.z > 0.0 ) {
 				float wsSunAmt = max( dot( normalize( wsFogRay ), wsSunDir ), 0.0 );
 				wsSunAmt *= wsSunAmt;
 				wsSunAmt *= wsSunAmt;
@@ -815,6 +884,10 @@ uniform vec4 wsCanopyMap;
 uniform sampler2D wsCanopyLocal;
 uniform vec4 wsCanopyLocalMap;
 uniform float wsCanopyAO;
+uniform vec4 wsSkyVis;
+uniform float wsLeafSun;
+uniform float wsLeafThru;
+uniform float wsLeafLit;
 uniform vec4 wsShadowBox;
 uniform vec4 wsForest;
 uniform sampler2D wsTerrain;
@@ -1114,7 +1187,26 @@ const SUN_TERMS = /* glsl */ `
 		#if defined( TREE_SPRITE ) && ! defined( TREE_SHADOW_PASS )
 			// Its own crown's shade (trees/materials.ts SPRITE_SHADOW_LOOKUP): the maps only add the other casters'.
 			wsSelfT = vTreeSelfT;
+			#ifdef USE_LIGHT_PROBES
+				// Daylight: the light that gets into the crown's shade takes only \`wsLeafSun\` of the sun (FOLIAGE_TERM).
+				wsSelfT *= mix( wsLeafSun, 1.0, wsSelfT );
+				// ... and a near card \`wsLeafLit\` of all its sun: the sun is matched on open ground, where the per-map look also
+				// spread the sun disc from its env map; its leaves never took that, and at full sun the lit tips blew out pale.
+				directLight.color *= wsLeafLit;
+			#endif
 			directLight.color *= wsSelfT;
+		#elif defined( TREE_IMPOSTOR )
+			// The same crown shade for an impostor, from its baked depth (trees/materials.ts IMPOSTOR_SELF_SHADE).
+			wsSelfT = tiSelfT;
+			#ifdef USE_LIGHT_PROBES
+				wsSelfT *= mix( wsLeafSun, 1.0, wsSelfT );
+				// The near cards' share of the sun, else a far tree is lighter than it turns up close.
+				directLight.color *= wsLeafLit;
+			#endif
+			directLight.color *= wsSelfT;
+		#elif defined( RALLY_LEAVES ) && defined( USE_LIGHT_PROBES )
+			// The far forest past the impostors: the same share.
+			directLight.color *= wsLeafLit;
 		#endif
 		float wsSunVis = 1.0;
 		float wsNearW = 0.0;
@@ -1185,7 +1277,12 @@ const FOLIAGE_TERM = /* glsl */ `
 				float wsFwd = saturate( dot( - geometryViewDir, directLight.direction ) );
 				wsFwd *= wsFwd;
 				wsFwd *= wsFwd;
-				reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3( 1.0, 1.0, 0.3 ) * ( float( RALLY_FOLIAGE ) * ( wsWrap + 1.5 * wsFwd ) * ( 1.0 - tlThickness ) );
+				// Daylight (\`wsLeafThru\`): tuned to the per-map look's sun, it whitened a back-lit card under the stronger one.
+				float wsThru = float( RALLY_FOLIAGE );
+				#ifdef USE_LIGHT_PROBES
+					wsThru *= wsLeafThru;
+				#endif
+				reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3( 1.0, 1.0, 0.3 ) * ( wsThru * ( wsWrap + 1.5 * wsFwd ) * ( 1.0 - tlThickness ) );
 				// A leaf's waxy top catches the sun: a glint where its bent normal halves the view and the sun (F0 ~0.04,
 				// glossy), which is most of what makes a sunlit clump read lighter than its shaded side.
 				vec3 wsH = normalize( directLight.direction + geometryViewDir );
@@ -1195,7 +1292,11 @@ const FOLIAGE_TERM = /* glsl */ `
 				reflectedLight.directDiffuse += directLight.color * mix( vec3( 1.0 ), material.diffuseColor / max( material.diffuseColor.g, 1e-3 ), 0.7 ) * ( 0.06 * wsGlint * saturate( dot( geometryNormal, directLight.direction ) ) );
 				// In the crown's shadow a leaf still gets the sun through and off the leaves round it (a leaf passes ~10 %
 				// and reflects as much, green-yellow): more light again than the sky gives it, so a crown's underside is
-				// not black.
+				// not black. daylight (\`wsLeafSun\`): its sun is the per-map look's plus the fill the per-map look's env map
+				// spread from the sun disc, so the light in the shade, tuned to the per-map look's sun, takes a share of it.
+				#ifdef USE_LIGHT_PROBES
+					wsSunC *= wsLeafSun;
+				#endif
 				reflectedLight.directDiffuse += wsSunC * ( ( 1.0 - wsSunVis * wsSelfT ) * 0.08 ) * material.diffuseColor * vec3( 1.0, 1.0, 0.3 );
 			#else
 				float wsBack = saturate( dot( - geometryViewDir, directLight.direction ) );
@@ -1465,12 +1566,41 @@ const TERRAIN_SKY = /* glsl */ `
 #endif
 `;
 
-/** three's own `lights_fragment_end` + the ground's sky terms (terrain, then the forest floor), a tunnel roof's dark + the wet puddles' sky. */
+/**
+ * Daylight (the only look with a light probe, so the per-map look never compiles it): everything but the ground
+ * (`TERRAIN_SKY`, `CANOPY_FLOOR`) takes the sky the terrain leaves in view and loses the share a stand of trees round it
+ * shuts out: the canopy cover averaged over ~24 m (one fetch of mip 3 of the 3 m canopy texture), more off a face turned
+ * sideways or down (a crown's flank, a trunk) than off one turned up. A lone tree stays in the open sky. Leaves (tree
+ * sprites, impostors, the far forest: \`RALLY_LEAVES\`) see the sky past the other leaves of their crown: \`wsSkyVis.w\` of it.
+ */
+const SKY_VIS = /* glsl */ `
+#if defined( USE_LIGHT_PROBES ) && ! defined( RALLY_GROUND )
+	if ( wsSkyVis.x > 0.0 ) {
+		vec3 wsVp = wsWorldPos( geometryPosition );
+		float wsVis = wsTerrainLight( wsVp ).y;
+		if ( wsCanopyMap.z > 0.0 ) {
+			vec2 wsVu = ( wsVp.xz - wsCanopyMap.xy ) * wsCanopyMap.zw;
+			if ( wsVu.x > 0.0 && wsVu.y > 0.0 && wsVu.x < 1.0 && wsVu.y < 1.0 ) {
+				float wsStand = smoothstep( 0.15, 0.85, textureLod( wsCanopy, wsVu, 3.0 ).g );
+				float wsUp = saturate( inverseTransformDirection( geometryNormal, viewMatrix ).y );
+				wsVis *= 1.0 - wsStand * mix( wsSkyVis.y, wsSkyVis.z, wsUp );
+			}
+		}
+		#if defined( TREE_SPRITE ) || defined( TREE_IMPOSTOR ) || defined( RALLY_LEAVES )
+			wsVis *= wsSkyVis.w;
+		#endif
+		reflectedLight.indirectDiffuse *= wsVis;
+	}
+#endif
+`;
+
+/** three's own `lights_fragment_end` + the ground's sky terms (terrain, then the forest floor), the sky the stands shut out, a tunnel roof's dark + the wet puddles' sky. */
 function lightsEnd(wet: boolean): string {
   return (
     baseLightsEnd +
     TERRAIN_SKY +
     CANOPY_FLOOR +
+    SKY_VIS +
     ROOF_SKY +
     CAR_SURROUND_DIFFUSE +
     (wet ? PUDDLE_SKY : '')

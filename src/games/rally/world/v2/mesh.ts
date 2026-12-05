@@ -1780,6 +1780,19 @@ function asphaltStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
   }
 }
 
+/** A street-asphalt surface through rows of points (like `Builder.grid`), the street paving's world-space texture. */
+function asphaltGrid(tiles: Tiles, rows: [number, number, number][][]): void {
+  if (rows.length < 2) return;
+  const mid = rows[rows.length >> 1][rows[0].length >> 1];
+  const acc = tiles.at('junction', mid[0], mid[2]);
+  const ids = rows.map((r) =>
+    r.map(([x, y, z]) => acc.v(x, y, z, x / TEX, z / TEX)),
+  );
+  for (let i = 0; i + 1 < ids.length; i++)
+    for (let j = 0; j + 1 < ids[i].length; j++)
+      acc.quad(ids[i][j], ids[i][j + 1], ids[i + 1][j], ids[i + 1][j + 1]);
+}
+
 /** Shade of the slab's side (dark: the asphalt's cut edge, not lit like the top). */
 const SKIRT_SHADE = 0.32;
 
@@ -2625,16 +2638,30 @@ function crossings(
       }
     }
     const twin = twinD !== undefined;
-    if (!onPlaza && !twin && (a.atEnd || room >= CROSSING_ONE))
-      for (let t = -sec.paveR + 0.45; t < sec.paveL - 0.3; t += 1.2)
-        paintLine(
-          tiles,
-          surf,
-          ...pt(0.6, t + 0.3),
-          ...pt(3.6, t + 0.3),
-          0.6,
-          false,
-        );
+    if (!onPlaza && !twin && (a.atEnd || room >= CROSSING_ONE)) {
+      // (whole bars only, and none where most of them would lie off the pavement - over a trench beside the street,
+      // broken stubs of bars at Austin St's portal, 7 140 m)
+      const bars: number[] = [];
+      let all = 0;
+      for (let t = -sec.paveR + 0.45; t < sec.paveL - 0.3; t += 1.2) {
+        all++;
+        let whole = true;
+        for (const d of [0.6, 2.1, 3.6])
+          for (const e of [0, 0.6])
+            if (surf(...pt(d, t + e)) === undefined) whole = false;
+        if (whole) bars.push(t);
+      }
+      if (bars.length >= Math.max(2, all * CROSSING_KEEP))
+        for (const t of bars)
+          paintLine(
+            tiles,
+            surf,
+            ...pt(0.6, t + 0.3),
+            ...pt(3.6, t + 0.3),
+            0.6,
+            false,
+          );
+    }
     // stop bar across the lanes coming in
     let tIn0: number;
     let tIn1: number;
@@ -2657,7 +2684,14 @@ function crossings(
     if (!onPlaza) {
       // (behind the plaza's own crossing where it has one: never left standing in front of it, 2 438,-1 747)
       const bar = twinD !== undefined ? twinD + 2.8 : 4.525;
-      paintLine(tiles, surf, ...pt(bar, lo), ...pt(bar, hi), 0.45, false);
+      // (none where most of it would lie off the pavement: stubs of a bar over the trench beside the street, Austin
+      // St's portal, 7 140 m)
+      let on = 0;
+      let all = 0;
+      for (let t = lo; t <= hi; t += 0.3, all++)
+        if (surf(...pt(bar, t)) !== undefined) on++;
+      if (on >= all * CROSSING_KEEP)
+        paintLine(tiles, surf, ...pt(bar, lo), ...pt(bar, hi), 0.45, false);
       continue;
     }
     const pieces = Math.max(1, Math.round((hi - lo) / 0.6));
@@ -3736,6 +3770,10 @@ function plazaPaint(field: NetField, pl: Plaza, tiles: Tiles): void {
       )
         h = t;
     }
+    // (on the paving drawn on top where it lies higher than that road: bars under it showed as stubs, Austin St's
+    // portal, 7 140 m)
+    const top = field.plazaDrawn(x, z, PLAZA_UNDER);
+    if (h !== undefined && top !== undefined && top > h) h = top;
     // (no street paint on a parkway lane the survey area reaches over)
     if (h !== undefined && field.limitedAt(x, z, h)) return undefined;
     return h;
@@ -4022,6 +4060,9 @@ function markings(
     }
   }
 }
+
+/** A crosswalk keeps its bars only with at least this share of them on paving end to end. */
+const CROSSING_KEEP = 0.6;
 
 function triangulate(
   poly: number[],
@@ -6462,7 +6503,19 @@ function tunnel(
       sideL.push({ x: lx, z: lz, bot, top: row[nCol][1] });
       sideR.push({ x: rx, z: rz, bot, top: row[0][1] });
     }
-    p.conc.grid(top, SLAB_TOP);
+    // (under a survey plaza's streets: where their paving leaves it bare at the portal it is that street's asphalt,
+    // not a grey slab standing in the street - Austin St, 7 140 m)
+    const byPlaza = top.map((row) => {
+      const [x, , z] = row[row.length >> 1];
+      return field.plazaNear(x, z) !== undefined;
+    });
+    for (let a = 0, k = 1; k <= top.length; k++) {
+      if (k < top.length && byPlaza[k] === byPlaza[a]) continue;
+      const run = top.slice(Math.max(0, a - 1), k);
+      if (byPlaza[a]) asphaltGrid(tiles, run);
+      else p.conc.grid(run, SLAB_TOP);
+      a = k;
+    }
     p.conc.wall(sideL, CONC);
     p.conc.wall(sideR, CONC);
     // a street's bore under the parkway (no street grid on it): earth over the slab where no road runs on it - the
@@ -6534,9 +6587,12 @@ function tunnel(
                 }
                 return undefined;
               };
-              const street = [[mx, my, mz], ...corners].some(
-                ([x, y, z]) => streetAt(x, z, y) !== undefined,
-              );
+              // (and by a survey plaza's paving: the street's asphalt, no grass patch on top of the portal, Austin St)
+              const street =
+                field.plazaNear(mx, mz) !== undefined ||
+                [[mx, my, mz], ...corners].some(
+                  ([x, y, z]) => streetAt(x, z, y) !== undefined,
+                );
               const floors = [
                 floorAt(u0, v0),
                 floorAt(u1, v0),
