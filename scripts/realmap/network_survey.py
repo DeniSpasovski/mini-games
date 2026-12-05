@@ -517,7 +517,8 @@ def apply(cfg, root, proj, network, stage_line):
     sv = cfg.get('survey')
     if not sv:
         return
-    folder = find_path(root, sv['planimetrics'])
+    # (no city survey on a rural map: only the lidar ground, `lidar_terrain`)
+    folder = find_path(root, sv['planimetrics']) if sv.get('planimetrics') else None
     if folder:
         parts, tree = carriageways(folder, proj)
         if sv.get('centre'):
@@ -537,7 +538,7 @@ def apply(cfg, root, proj, network, stage_line):
         print(f'  survey: widths on {n} of {len(network["edges"])} edges, stage {sw} m, {len(st or [])} stations')
         if sv.get('centre'):
             print(f'  survey: widths per station on {mainline_widths(network, parts, tree, stage_line, bool(isinstance(sv['centre'], dict) and sv['centre'].get('bores')))} mainline edges')
-    else:
+    elif sv.get('planimetrics'):
         print(f'  survey: {sv["planimetrics"]} not found, no widths')
     if sv.get('spotHeights'):
         sp = json.load(open(os.path.join(root, sv['spotHeights'])))
@@ -664,6 +665,13 @@ def lidar_ground(lc, root, proj, coarse=None, structures=None, box=None):
             gx, gz = np.meshgrid(np.arange(i0, i1 + 1) + x0, np.arange(j0, j1 + 1) + z0)
             m = contains_xy(g, gx, gz)
             grid[j0 : j1 + 1, i0 : i1 + 1][m] = np.nan
+    if coarse is not None and lc.get('despike'):
+        # stray returns classed as ground (a crown, a mast): cells this far (m) off the bare-earth DEM are holes
+        dem = coarse(x0 + np.arange(cols)[None, :] + 0 * np.arange(rows)[:, None], z0 + np.arange(rows)[:, None] + 0 * np.arange(cols)[None, :])
+        bad = np.abs(grid - dem) > lc['despike']
+        if bad.any():
+            print(f'  lidar {box}: {int(bad.sum())} cells off the DEM by over {lc["despike"]} m dropped')
+            grid[bad] = np.nan
     have = ~np.isnan(grid)
     jj, ii = np.nonzero(have)
     qj, qi = np.nonzero(~have)

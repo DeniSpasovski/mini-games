@@ -683,6 +683,16 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   (`separate`, the node push) keep their gaps at the surveyed widths (`widthK`). Bores side by side share one row of
   roof zones (`mergeHalls`). Up to `survey.wallsUntil` the stage's cut / fill
   walls stand only beside a surveyed retaining wall (`surveyedWall`), else a bank.
+- **Surveyed gravel stage** (`NetworkDef.surveyed`, `rattler`, pack `pa-forest`): the stage way takes its height, the fall
+  of each half and its width per metre from `road-survey.json` (lidar, `scripts/realmap/road_survey.py`; no design fit, a
+  template's `minK` lets it narrow to one car), and `v2/relief.ts` `RoadRelief` adds the relief the lidar cannot see by rules
+  (wheel tracks + ridge on the driven line, a thin band of loose stones along each edge, washboard on 7-12 % climbs and braking zones, seeded potholes where
+  water stands: flats, shade, low spots, draws, junction mouths). One function for the mesh (`gravelSurface`: a ribbon on
+  the v1 gravel shader, 0.5 m rows), the physics (`NetField.top`: potholes softened to a tyre's footprint) and the shader
+  (`gravel-road.ts` GR_HOLES: each hole per pixel from `gpuHoles`, ragged rim, silt floor). In rain the holes and low spots
+  fill from the bottom (`holeGap` by wetness) instead of the seeded puddles, and the car wades in that water
+  (`Ground.puddle` -> `NetField.holeWater`). The terrain sinks `Template.sink` under gravel so it stays below the holes.
+  Lidar ground cells more than `survey.lidar.despike` m off the DEM are stray returns, filled like holes.
 - **Road slab** (the v1 road slab rules on v2 sections): `NetField.meshSink` cuts the drawn terrain `SLAB_SINKS.asphalt` under the
   pavement (ramped over `SINK_RAMP`), drops the verge `EDGE_DROP` past a kerbless edge, never under a deck, a tunnel or a
   way passing under another; `slabSkirt` draws the slab's side (`SKIRT_DEPTH` down, `SKIRT_W` out, dark), none on other paving.
@@ -1094,6 +1104,9 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 | `jackie` · `jackie_2` (08:00)                                | spring | **15 / 21**   | 20 / 38     | 22 / 39     | 22 / 34 | 16 / 16 |
 |                                                              | summer | **24 / 31**   | 28 / 50     | 30 / 51     | 30 / 45 | 24 / 24 |
 |                                                              | autumn | **12 / 13**   | 17 / 26     | 19 / 27     | 19 / 23 | 14 / 14 |
+| `rattler` (15:30)                                            | spring | 8 / 8         | 16 / 24     | **18 / 25** | 16 / 17 | 7 / 7   |
+|                                                              | summer | 15 / 16       | 24 / 34     | **26 / 36** | 23 / 26 | 14 / 14 |
+|                                                              | autumn | 4 / 4         | 12 / 18     | **14 / 19** | 11 / 11 | 4 / 4   |
 
 <!-- /temps-matrix -->
 
@@ -1105,31 +1118,35 @@ the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chas
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
 
-| Picture                        | Stage            | Car         | Position                    | Season, time  | Shows                                                                                                          |
-| ------------------------------ | ---------------- | ----------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| `ajvatovci/start-street.jpg`   | ajvatovci        | skoda_rally | 200 m                       | summer 07:30  | Start street between the warehouses                                                                            |
-| `ajvatovci/farmland-road.jpg`  | ajvatovci        | skoda_rally | 1500 m                      | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                                                      |
-| `ajvatovci/hill-road.jpg`      | ajvatovci        | skoda_rally | 2950 m                      | summer 07:30  | Village edge: first houses, crew at the junction                                                               |
-| `ajvatovci/night.jpg`          | ajvatovci        | skoda_rally | 1500 m                      | summer 01:00  | The farmland road at night, headlights on                                                                      |
-| `galichica/livada-pass.jpg`    | galichica_west   | skoda_rally | 14000 m                     | autumn 09:00  | Climb to the Livada pass, bare slope                                                                           |
-| `galichica/prespa-climb.jpg`   | galichica_east   | skoda_rally | 24000 m                     | spring 09:00  | Climb from Lake Prespa, lake on the right                                                                      |
-| `jackie/city-start.jpg`        | jackie           | skoda_rally | start                       | summer 08:00  | Just short of the START arch                                                                                   |
-| `jackie/parkway-bridge.jpg`    | jackie           | skoda_rally | 2700 m                      | summer 08:00  | Parkway, left bend, parked cars and crowd on the right                                                         |
-| `jackie/night.jpg`             | jackie           | skoda_rally | 2700 m                      | summer 01:00  | The parkway at night, street lamps lit                                                                         |
-| `jackie-2/city-start.jpg`      | jackie_2         | ford_gt3    | start                       | summer 08:00  | Start of the stage in East New York                                                                            |
-| `jackie-2/parkway.jpg`         | jackie_2         | ford_gt3    | 2700 m                      | summer 08:00  | Parkway bend, median Jersey and stone walls                                                                    |
-| `jackie-2/kew-gardens.jpg`     | jackie_2         | ford_gt3    | 6900 m                      | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                                                               |
-| `petralica/valley-road.jpg`    | petralica        | skoda_rally | 1900 m                      | summer 16:30  | Tarmac valley road, open fields, farms in the distance                                                         |
-| `petralica/mountain-climb.jpg` | petralica        | skoda_rally | 5500 m                      | summer 16:30  | Gravel climb, forested hill ahead                                                                              |
-| `petralica/night.jpg`          | petralica        | skoda_rally | 5600 m                      | summer 01:00  | The gravel at night, headlights on                                                                             |
-| `test/forest-stage.jpg`        | test             | skoda_rally | 600 m                       | summer 15:48  | Forest gravel between the pines, white marker posts                                                            |
-| `vodno/start-line.jpg`         | vodno            | skoda_rally | start                       | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                                                                     |
-| `vodno/hairpins.jpg`           | vodno            | skoda_rally | 1325 m                      | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                                                           |
-| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
-| `start.jpg`                    | ajvatovci        | zastava_101 | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
-| `ui-stage.jpg`                 | menu             | -           | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
-| `thumbnail.jpg`                | jackie           | skoda_rally | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
-| `public/og-image.jpg`          | portal home page | -           | -                           | -             | link preview 1200x630, taken after the cover                                                                   |
+| Picture                        | Stage            | Car           | Position                    | Season, time  | Shows                                                                                                          |
+| ------------------------------ | ---------------- | ------------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
+| `ajvatovci/start-street.jpg`   | ajvatovci        | skoda_rally   | 200 m                       | summer 07:30  | Start street between the warehouses                                                                            |
+| `ajvatovci/farmland-road.jpg`  | ajvatovci        | skoda_rally   | 1500 m                      | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                                                      |
+| `ajvatovci/hill-road.jpg`      | ajvatovci        | skoda_rally   | 2950 m                      | summer 07:30  | Village edge: first houses, crew at the junction                                                               |
+| `ajvatovci/night.jpg`          | ajvatovci        | skoda_rally   | 1500 m                      | summer 01:00  | The farmland road at night, headlights on                                                                      |
+| `galichica/livada-pass.jpg`    | galichica_west   | skoda_rally   | 14000 m                     | autumn 09:00  | Climb to the Livada pass, bare slope                                                                           |
+| `galichica/prespa-climb.jpg`   | galichica_east   | skoda_rally   | 24000 m                     | spring 09:00  | Climb from Lake Prespa, lake on the right                                                                      |
+| `jackie/city-start.jpg`        | jackie           | skoda_rally   | start                       | summer 08:00  | Just short of the START arch                                                                                   |
+| `jackie/parkway-bridge.jpg`    | jackie           | skoda_rally   | 2700 m                      | summer 08:00  | Parkway, left bend, parked cars and crowd on the right                                                         |
+| `jackie/night.jpg`             | jackie           | skoda_rally   | 2700 m                      | summer 01:00  | The parkway at night, street lamps lit                                                                         |
+| `jackie-2/city-start.jpg`      | jackie_2         | ford_gt3      | start                       | summer 08:00  | Start of the stage in East New York                                                                            |
+| `jackie-2/parkway.jpg`         | jackie_2         | ford_gt3      | 2700 m                      | summer 08:00  | Parkway bend, median Jersey and stone walls                                                                    |
+| `jackie-2/kew-gardens.jpg`     | jackie_2         | ford_gt3      | 6900 m                      | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                                                               |
+| `petralica/valley-road.jpg`    | petralica        | skoda_rally   | 1900 m                      | summer 16:30  | Tarmac valley road, open fields, farms in the distance                                                         |
+| `petralica/mountain-climb.jpg` | petralica        | skoda_rally   | 5500 m                      | summer 16:30  | Gravel climb, forested hill ahead                                                                              |
+| `petralica/night.jpg`          | petralica        | skoda_rally   | 5600 m                      | summer 01:00  | The gravel at night, headlights on                                                                             |
+| `rattler/ledge-climb.jpg`      | rattler          | subie_wrx_sti | 300 m                       | summer 15:30  | The climb on the ledge, hardwoods and birch                                                                    |
+| `rattler/mine-meadow.jpg`      | rattler          | subie_wrx_sti | 1880 m                      | summer 15:30  | Old mine meadows on the plateau                                                                                |
+| `rattler/finish-meadow.jpg`    | rattler          | subie_wrx_sti | 5480 m                      | summer 15:30  | Wet meadow before the finish, white pines over it                                                              |
+| `rattler/night.jpg`            | rattler          | subie_wrx_sti | 1880 m                      | summer 01:00  | The mine meadows at night, headlights on                                                                       |
+| `test/forest-stage.jpg`        | test             | skoda_rally   | 600 m                       | summer 15:48  | Forest gravel between the pines, white marker posts                                                            |
+| `vodno/start-line.jpg`         | vodno            | skoda_rally   | start                       | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                                                                     |
+| `vodno/hairpins.jpg`           | vodno            | skoda_rally   | 1325 m                      | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                                                           |
+| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally   | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
+| `start.jpg`                    | ajvatovci        | zastava_101   | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
+| `ui-stage.jpg`                 | menu             | -             | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
+| `thumbnail.jpg`                | jackie           | skoda_rally   | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
+| `public/og-image.jpg`          | portal home page | -             | -                           | -             | link preview 1200x630, taken after the cover                                                                   |
 
 ## Known limitations
 

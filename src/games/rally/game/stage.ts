@@ -349,6 +349,7 @@ export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   petralica: 1,
   jackie: 2,
   jackie_2: 1,
+  rattler: 1,
   galichica_west: 1,
   galichica_east: 1,
   prespa_ohrid: 1,

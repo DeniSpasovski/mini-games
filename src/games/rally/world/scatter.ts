@@ -214,6 +214,8 @@ export interface ScatterInstance {
   showWithin?: number;
   /** Detail: within its asset's `nearRoad` of a road, so drawn with the near LOD (catalog `nearRoad`). */
   near?: boolean;
+  /** Colour multiplier (r, g, b) from the rule (`ScatterRule.tint`): a plant in a map's own colour. */
+  tint?: [number, number, number];
   /** Detail: the extra grass near the roads (catalog `nearBoost`), thinned by the quality preset. */
   extra?: boolean;
   /**
@@ -1088,6 +1090,7 @@ export class ScatterField {
           scale: fit,
           tiltX,
           tiltZ,
+          ...(rule.tint ? { tint: rule.tint } : {}),
         };
         const hero = tree ? this.ctx.heroTrees : undefined;
         const swap = hero?.swap[rule.asset];

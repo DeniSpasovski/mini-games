@@ -86,6 +86,8 @@ export const VARIANT_SEEDS: Readonly<Record<string, readonly number[]>> = {
   'Bare oak': [2500806541, 3944580060, 862084218],
   'Bare locust': [1728467607, 2241591944, 3068857894],
   'Dead pine': [403697114, 1823714893, 1811637147],
+  Hemlock: [3137917149, 2105660741, 33649633, 1514693938],
+  'White pine': [355792699, 876654725, 3306822033, 740402359],
 };
 
 /** Seed of a species' variant: its kept seed, the same in every season. */
