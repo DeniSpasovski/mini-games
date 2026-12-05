@@ -1,7 +1,7 @@
 import { hashString, Rng } from '../../../../shared/rng';
 import type { StaticCollider } from '../../physics/types';
 import type { ScatterInstance } from '../scatter';
-import { pointAt, sampleAt } from './alignment';
+import { type Projection, pointAt, sampleAt } from './alignment';
 import type { NetField } from './field';
 import {
   BARRIER_OFF,
@@ -316,10 +316,21 @@ function boxAlong(
   };
 }
 
+/** A barrier's collider keeps on another way's pavement edge when that way runs within this cosine of its line. */
+const BESIDE_COS = 0.95;
+
 /** Solid parts of the network: barriers, deck parapets, retaining walls, piers. */
 export function netColliders(net: Network, field: NetField): StaticCollider[] {
   const out: StaticCollider[] = [];
   const push = (c: StaticCollider | undefined) => c && out.push(c);
+  const near = new Map<number, Projection>();
+  // (way o runs alongside frame fr at (x, z): within BESIDE_ANGLE of its direction, either way)
+  const besideOf = (o: Way, x: number, z: number, fr: Fr) => {
+    const p = net.nearLines(x, z, 15, near, (q) => q !== o).get(o.index);
+    if (!p) return false;
+    const j = Math.min(o.al.n - 1, p.i);
+    return Math.abs(o.al.tx[j] * fr.tx + o.al.tz[j] * fr.tz) > BESIDE_COS;
+  };
   const along = (
     w: Way,
     s0: number,
@@ -328,6 +339,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
     h: number,
     thick: number,
     base: (fr: Fr) => number,
+    beside = false,
   ) => {
     const lt = (fr: Fr) => {
       const t = typeof tAt === 'number' ? tAt : tAt(fr.i);
@@ -344,8 +356,18 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       const mx = (a.x + b.x) / 2 + ((a.tz + b.tz) / 2) * tm;
       const mz = (a.z + b.z) / 2 - ((a.tx + b.tx) / 2) * tm;
       // (a paved median under a shared Jersey is no lane: `gores` off, `Network.medianGores`)
-      if (field.pavedByOther(mx, mz, y + h / 2, w, 0.3, h / 2 + 0.6, false))
-        continue;
+      const o = field.pavedByOther(
+        mx,
+        mz,
+        y + h / 2,
+        w,
+        0.3,
+        h / 2 + 0.6,
+        false,
+      );
+      // (a barrier between two carriageways side by side stays solid on the other's edge: the shared median Jersey,
+      // centred in a narrow median, stands within a few cm of the twin's pavement - Kew Gardens, 6 770-7 520 m)
+      if (o && !(beside && besideOf(o, mx, mz, a))) continue;
       push(
         boxAlong(
           a.x + a.tz * lt(a),
@@ -383,6 +405,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
             kind === 'jersey' ? JERSEY_H : 0.8,
             kind === 'jersey' ? 0.6 : 0.25,
             (fr) => net.surfaceAt(w, fr.i, fr.f, tAt(fr.i, fr.f)),
+            true,
           );
         }
     }
