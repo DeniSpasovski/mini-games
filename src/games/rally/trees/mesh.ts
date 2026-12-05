@@ -430,7 +430,7 @@ function tube(
     for (let k = 0; k < sides; k++) {
       const i0 = base + ring * (sides + 1) + k;
       const i1 = i0 + sides + 1;
-      b.idx.push(i0, i1, i0 + 1, i0 + 1, i1, i1 + 1);
+      b.idx.push(i0, i0 + 1, i1, i0 + 1, i1 + 1, i1);
     }
 }
 

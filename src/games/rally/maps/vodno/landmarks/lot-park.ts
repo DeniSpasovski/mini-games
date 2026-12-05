@@ -1951,7 +1951,10 @@ export function parkColliders(
 // ---- The gazebo -----------------------------------------------------------------------------------------------
 
 /** The side of the gazebo that faces the lot is left open. */
-export function drawGazebo(l: Local): void {
+export function drawGazebo(
+  l: Local,
+  ground?: (x: number, z: number) => number,
+): void {
   const [lx, lz] = toLocal(GAZEBO, SREDNO.site.x, SREDNO.site.z) as V2;
   const a = Math.atan2(lz, lx);
   // Side k lies between corners k and k + 1, so it faces (k + 1) * 45 degrees.
@@ -1962,6 +1965,7 @@ export function drawGazebo(l: Local): void {
     roofKey: 'sheet',
     open: [k, (k + 4) % 8],
     tables: 3,
+    ground,
   });
 }
 
