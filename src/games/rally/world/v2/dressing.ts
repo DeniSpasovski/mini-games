@@ -46,6 +46,24 @@ const yawToward = (dx: number, dz: number): number => Math.atan2(dx, dz);
 const KERB_OUT_MAX = 6;
 /** Nothing parked / planted this close to a junction polygon (m). */
 const JUNCTION_GAP = 8;
+/** A verge lamp within this far (m along) past a retaining wall's end stands on that wall's coping instead, ... */
+const LAMP_WALL_REACH = 8;
+/** ... this far back from the wall's end (m). */
+const LAMP_WALL_IN = 0.8;
+/** The last sample of a cut wall on `side` within `reach` m of sample i (searching out from i), or -1. */
+function wallEnd(w: Way, side: 0 | 1, i: number, reach: number): number {
+  const s = w.al.s[i];
+  for (let d = 1; d < w.al.n; d++) {
+    let any = false;
+    for (const j of [i - d, i + d]) {
+      if (j < 0 || j >= w.al.n || Math.abs(w.al.s[j] - s) > reach) continue;
+      any = true;
+      if (w.wall[side][j] === WALL_CUT) return j;
+    }
+    if (!any) return -1;
+  }
+  return -1;
+}
 const CAR_SLOT = 6.4;
 
 interface Fr {
@@ -125,7 +143,7 @@ export function netInstances(
         s < to;
         s += tpl.lampEvery
       ) {
-        const fr = frameAt(w, s);
+        let fr = frameAt(w, s);
         if (!ground(fr.i)) continue;
         if (tpl.lampSide === 'right') side = 1;
         let t: number;
@@ -134,6 +152,15 @@ export function netInstances(
           // set back on the land past the pavement edge; not where a wall stands on that side
           if (w.wall[side][fr.i] !== WALL_NONE) continue;
           t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + tpl.lampOff);
+          // (just past a retaining wall's end: on its coping, not out in the street or on the ledge beyond it -
+          // Kew Gardens, Grenfell St 6 965 m)
+          const j = wallEnd(w, side, fr.i, LAMP_WALL_REACH);
+          if (j >= 0) {
+            const sj = w.al.s[j] + (j < fr.i ? -1 : 1) * LAMP_WALL_IN;
+            fr = frameAt(w, sj);
+            const foot = side === 0 ? w.sec.footL : w.sec.footR;
+            t = sg * (foot + wallOff(w, j, side) + 0.3);
+          }
         } else {
           let [mid, ew] = elementMid(w, side, 'sidewalk');
           if (Number.isNaN(mid)) [mid, ew] = elementMid(w, side, 'verge');

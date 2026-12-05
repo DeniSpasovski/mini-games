@@ -19,6 +19,7 @@ import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
 import jerseyUrl from '../../engine/facades/jersey.webp';
 import jerseyNormalUrl from '../../engine/facades/jersey_n.webp';
 import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
+import type { SurfaceId } from '../../physics/surfaces';
 import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
 import { addWorldUniforms, type DryZone } from '../../engine/world-shading';
@@ -333,6 +334,15 @@ const APRON: RGB = [0.52, 0.51, 0.48];
 const LOW_CAP: RGB = [0.26, 0.25, 0.24];
 /** The sidewalk behind a cut wall's coping where it carries a street's edge. */
 const WALK: RGB = [0.74, 0.73, 0.7];
+/** A street's roadway (lanes, their paint): the pavement behind a carrying wall's coping stops at it. */
+const ROADWAY = new Set<SurfaceId>(['asphalt_city', 'tarmac', 'paint']);
+/** ... and the wall's body beyond it lies this far under its cap (m), under that street. */
+const LEDGE_SINK = 0.3;
+/** ... and its street edge a kerb: a stone top this wide (m) and its face, in the survey kerbs' pale tone. */
+const LEDGE_KERB_W = 0.15;
+/** ... where the street's roadway lies this far or more under the ledge (m). */
+const LEDGE_KERB_STEP = 0.04;
+const LEDGE_KERB: RGB = [0.86, 0.85, 0.82];
 /** ... found by a road surface this far behind the cap's back edge (m). */
 const WALK_PROBE = 1.5;
 const STONE: RGB = [0.95, 0.92, 0.86];
@@ -3136,6 +3146,11 @@ const CORRIDOR_RISE = 0.3;
 const CORRIDOR_EDGE = { h: 0 };
 /** ... nor on a gore island: cut this far (m) past the island's pavement edges. */
 const GORE_CUT = 1;
+/** A street space point behind a cut wall is lifted to its top (`NetField.cutWallTop`) only past this much (m). */
+const UNDER_WALL_LIFT = 0.15;
+/** ... and kept under that top within this far of the wall's face (m: the ledge to the street's kerb; the land there is
+ * cut down to the road in the cut, NetField `wallCut`). */
+const UNDER_WALL_SINK_REACH = 1.6;
 export function streetSpacePoints(
   net: Network,
   field: NetField,
@@ -3181,7 +3196,18 @@ export function streetSpacePoints(
     const foot = barrierFoot(net, x, z, h, true);
     if (foot !== undefined && (field.top(x, z)?.h ?? -Infinity) > foot + 2.5)
       cap = Math.min(cap, foot);
-    hs[k] = mm(cap - ROAD_UNDER < h ? cap - ROAD_UNDER : h);
+    // (nothing drawn over it behind a cut wall, the street beyond at the wall's top: just under that top, not sloping
+    // down towards the road in the cut - the wall's cap stood up as a band with its face to the street - nor up through
+    // the ledge on the wall between it and the street's kerb, Union Tpke 7 228 m)
+    const wt = cap === Infinity ? field.cutWallTop(x, z) : undefined;
+    const y =
+      wt !== undefined &&
+      (wt - ROAD_UNDER > h + UNDER_WALL_LIFT ||
+        (h > wt - ROAD_UNDER / 2 &&
+          field.cutWallTop(x, z, UNDER_WALL_SINK_REACH) === wt))
+        ? wt - ROAD_UNDER
+        : h;
+    hs[k] = mm(cap - ROAD_UNDER < y ? cap - ROAD_UNDER : y);
   });
   return { cm, hs };
 }
@@ -5003,6 +5029,61 @@ function walls(
           weatheredFace(b, [...face].reverse(), RETAIN, WALL_RAIN);
         else b.wall(face, color);
         if (inner.length) b.wall(inner, color);
+        // (a cut wall's cap - not a wing's, nor a lane wall's - over a street or sidewalk behind it is that pavement)
+        const ledge = kind === WALL_CUT && !w.wallLane[side][i0] && !wingRun;
+        // (a street or its sidewalk just behind the cap, at the cap's level: the cap is that pavement)
+        // (a street's asphalt behind it, not a sidewalk: the cap is that street's paving out to the coping)
+        const street: boolean[] = [];
+        const paved = cap.map((r, k) => {
+          street[k] = false;
+          if (!ledge) return false;
+          const kk = Math.min(
+            i1,
+            Math.max(
+              i0,
+              i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
+            ),
+          );
+          const off = tWall + sg * WALL_BACK + sg * WALK_PROBE;
+          const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
+          // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
+          // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
+          const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
+          // (a city street's trench only: along the parkway's cut the top is a sidewalk, Queens Blvd 7 600 m)
+          street[k] =
+            !isLimited(w) && !!hit && hit.surface.startsWith('asphalt');
+          if (w.wallCarried[side][kk])
+            return level || !hit || hit.h > r.y - WALL_STREET_KERB;
+          return level;
+        });
+        const carriedAt = (k: number) => paved[k];
+        // (a street's roadway right behind the coping: the pavement stops at it - a ledge as wide as the land between,
+        // never a slab over that street's lanes and edge line, Kew Gardens 6 950 m)
+        // (and how far that roadway lies under the cap: a kerb's step)
+        const capStep = cap.map(() => 0);
+        const capBack = cap.map((r, k) => {
+          if (!paved[k]) return tWall + sg * WALL_BACK;
+          for (let o = WALL_COPING + 0.1; o < WALL_BACK; o += 0.1) {
+            const off = tWall + sg * o;
+            const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
+            if (
+              hit &&
+              ROADWAY.has(hit.surface) &&
+              Math.abs(hit.h - r.y) < 0.6
+            ) {
+              capStep[k] = r.y - hit.h;
+              return tWall + sg * Math.max(WALL_COPING + 0.2, o);
+            }
+          }
+          return tWall + sg * WALL_BACK;
+        });
+        // (beyond a short ledge the body's top lies under that street: no slab edge standing out of its lanes)
+        const short = capBack.map(
+          (t, k) => paved[k] && Math.abs(t - tWall) < WALL_BACK - 0.05,
+        );
+        rear.forEach((r, k) => {
+          if (short[k]) r.top -= LEDGE_SINK;
+        });
         if (rear.length) b.wall(rear, color);
         // coping / cap: a slab on top reaching back over the land behind
         const back =
@@ -5027,30 +5108,6 @@ function walls(
           // (drive videos s06 0:55-0:59: a thin coping, the railing, then the pavement - no band of stone)
           const tc = tWall + sg * WALL_COPING;
           b.strip(cap, [tWall - sg * 0.08, 0, 0], [tc, 0, 0], color, false);
-          // (a street or its sidewalk just behind the cap, at the cap's level: the cap is that pavement)
-          // (a street's asphalt behind it, not a sidewalk: the cap is that street's paving out to the coping)
-          const street: boolean[] = [];
-          const paved = cap.map((r, k) => {
-            const kk = Math.min(
-              i1,
-              Math.max(
-                i0,
-                i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
-              ),
-            );
-            const off = tWall + back + sg * WALK_PROBE;
-            const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
-            // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
-            // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
-            const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
-            // (a city street's trench only: along the parkway's cut the top is a sidewalk, Queens Blvd 7 600 m)
-            street[k] =
-              !isLimited(w) && !!hit && hit.surface.startsWith('asphalt');
-            if (w.wallCarried[side][kk])
-              return level || !hit || hit.h > r.y - WALL_STREET_KERB;
-            return level;
-          });
-          const carriedAt = (k: number) => paved[k];
           // (a wall carrying a street's edge a few metres back: the cap reaches on to that edge - no strip of land
           // dug down between the coping and the street, nor a mound standing in it)
           const reach = cap.map((r, k) => {
@@ -5110,22 +5167,66 @@ function walls(
               : cap.slice(Math.max(0, a - 1), Math.min(cap.length, k + 1));
             if (run.length >= 2) {
               if (carriedAt(a)) {
+                const hw = run.map((r, j) => ({
+                  ...r,
+                  hw: capBack[a + j] - tc,
+                }));
+                // (a street's asphalt out to the coping, `street`; a short ledge stays its own concrete strip)
+                const asph = (j: number) => street[a + j] && !short[a + j];
                 let c = 0;
-                for (let q = 1; q <= run.length; q++) {
-                  if (q < run.length && street[a + q] === street[a + c])
-                    continue;
-                  const sub = run.slice(
+                for (let q = 1; q <= hw.length; q++) {
+                  if (q < hw.length && asph(q) === asph(c)) continue;
+                  const sub = hw.slice(
                     Math.max(0, c - 1),
-                    Math.min(run.length, q + 1),
+                    Math.min(hw.length, q + 1),
                   );
                   if (sub.length >= 2)
-                    paving(
-                      sub,
-                      [tc, 0, 0],
-                      [tWall + back, 0, 0],
-                      street[a + c],
-                    );
+                    paving(sub, [tc, 0, 0], [tc, 0, 1], asph(c));
                   c = q;
+                }
+                // (the body's top beyond a short ledge: sunk under the street, with a step down at the ledge's edge)
+                b.strip(
+                  hw.map((r, j) => ({
+                    ...r,
+                    y: r.y - (short[a + j] ? LEDGE_SINK : 0),
+                  })),
+                  [tc, 0, 1],
+                  [tWall + back, 0, 0],
+                  capColor,
+                  false,
+                );
+                b.strip(hw, [tc, 0, 1], [tc, -LEDGE_SINK, 1], capColor);
+                // (a short ledge's street edge is a kerb, its stone top and face, on to the ledge's end - not only
+                // where the survey's sidewalk kerb runs: Grenfell corner 6 955 m, past the crosswalk)
+                let j0 = 0;
+                for (let j = 1; j <= hw.length; j++) {
+                  const kerbAt = (q: number) =>
+                    short[a + q] && capStep[a + q] > LEDGE_KERB_STEP;
+                  if (j < hw.length && kerbAt(j) === kerbAt(j0)) continue;
+                  const seg = hw.slice(j0, j);
+                  if (kerbAt(j0) && seg.length >= 2) {
+                    const kt = tc - sg * LEDGE_KERB_W;
+                    p.conc.strip(
+                      seg,
+                      [kt, 0.005, 1],
+                      [tc, 0.005, 1],
+                      LEDGE_KERB,
+                      false,
+                    );
+                    p.conc.strip(
+                      seg,
+                      [tc, 0.005, 1],
+                      [tc, -LEDGE_SINK, 1],
+                      LEDGE_KERB,
+                    );
+                    p.conc.strip(
+                      seg,
+                      [tc, -LEDGE_SINK, 1],
+                      [tc, 0.005, 1],
+                      LEDGE_KERB,
+                    );
+                  }
+                  j0 = j;
                 }
               } else
                 b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], capColor, false);
