@@ -5022,7 +5022,9 @@ function walls(
           // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
           // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
           const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
-          street[k] = !!hit && hit.surface.startsWith('asphalt');
+          // (a city street's trench only: along the parkway's cut the top is a sidewalk, Queens Blvd 7 600 m)
+          street[k] =
+            !isLimited(w) && !!hit && hit.surface.startsWith('asphalt');
           if (w.wallCarried[side][kk])
             return level || !hit || hit.h > r.y - WALL_STREET_KERB;
           return level;
