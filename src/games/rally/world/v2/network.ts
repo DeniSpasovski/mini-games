@@ -3073,9 +3073,17 @@ export class Network {
             ) < 0.9
           )
             continue;
-          const e = hostEdgeAcross(this, host, p, w.al.tx[i], w.al.tz[i]);
+          // (p.t and the twin's pavement are section metres on a narrowed way, `k`: the edge is found in world metres)
+          const e = hostEdgeAcross(
+            this,
+            host,
+            { ...p, t: worldT(host, p.i, p.f, p.t) },
+            w.al.tx[i],
+            w.al.tz[i],
+          );
           if (!e || e.sg < 0) continue;
-          const gap = e.u - w.sec.paveL;
+          const wp = Math.abs(worldT(w, i, 0, w.sec.paveL));
+          const gap = e.u - wp;
           if (gap < 0.05 || gap > MEDIAN_GORE_MAX) continue;
           const he = this.surfaceAt(w, i, 0, w.sec.paveL);
           if (Math.abs(e.h - he) > MEDIAN_GORE_DH) continue;
@@ -3086,7 +3094,7 @@ export class Network {
             side: new Int8Array(n),
             median: new Uint8Array(n),
           };
-          g.t[i] = e.u;
+          g.t[i] = e.u + (w.sec.paveL - wp);
           g.h[i] = e.h;
           g.he[i] = he;
           g.side[i] = 1;
@@ -3114,7 +3122,15 @@ export class Network {
         const q = this.ways[qi];
         if (q.gore?.median?.[p.i] !== 1 && q.gore?.median?.[p.i + 1] !== 1)
           continue;
-        const e = hostEdgeAcross(this, q, p, st.al.tx[i], st.al.tz[i]);
+        // (the projection's lateral in world metres: on a way narrowed by \`k\` (Kew Gardens) its section lateral put the
+        // Jersey half the narrowing past the median's middle, on the other carriageway's edge, and bent it where \`k\` eases)
+        const e = hostEdgeAcross(
+          this,
+          q,
+          { ...p, t: worldT(q, p.i, p.f, p.t) },
+          st.al.tx[i],
+          st.al.tz[i],
+        );
         if (!e || e.sg < 0) continue;
         const gap = e.u - worldT(st, i, 0, st.sec.paveL);
         if (gap > MEDIAN_GORE_MAX + 0.5) continue;
