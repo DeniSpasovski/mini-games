@@ -24,6 +24,7 @@ import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
 import { addWorldUniforms, type DryZone } from '../../engine/world-shading';
 import { getTexture, type TextureId } from '../../engine/textures';
+import { mapRoadCanopy } from '../../engine/road-surface';
 import { hash3, hashString } from '../../../../shared/rng';
 import {
   bridgeMaterials,
@@ -471,8 +472,11 @@ ${CW_NOISE_GLSL}`,
 }
 
 let mats: Record<MatId, MeshStandardMaterial> | undefined;
+/** The `mapRoadCanopy` the cached materials were made for. */
+let matsCanopy: boolean | undefined;
 function materials(): Record<MatId, MeshStandardMaterial> {
-  if (mats) return mats;
+  if (mats && matsCanopy === mapRoadCanopy()) return mats;
+  matsCanopy = mapRoadCanopy();
   const road = (tex: TextureId, layer: number, bumpScale = 1.1) => {
     const m = new MeshStandardMaterial({
       map: getTexture(tex),
@@ -485,7 +489,11 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       polygonOffsetFactor: -layer,
       polygonOffsetUnits: -layer * 2,
     });
-    m.defines = { RALLY_GROUND: 1 };
+    // (no baked tree shadows on the paving where the map says so: `RoadDef.noCanopyShade`; grass keeps them)
+    m.defines =
+      tex === 'grass' || mapRoadCanopy()
+        ? { RALLY_GROUND: 1 }
+        : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1 };
     return m;
   };
   mats = {

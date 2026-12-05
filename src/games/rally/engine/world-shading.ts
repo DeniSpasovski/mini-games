@@ -33,7 +33,8 @@ import {
  * - **Sun shadows:** three's lookup in the sun's shadow map is blended with the far shadow map (world/far-shadow.ts)
  *   by how much the sun's covers the fragment (`wsNearWeight`: its box edge and `wsNear` from the camera).
  * - **Canopy shadows:** ground materials (`defines.RALLY_GROUND`: terrain, roads, grass cards) lose the sun under a
- *   baked top-down tree-shadow texture (world/canopy-shadows.ts) - only where neither shadow map reaches.
+ *   baked top-down tree-shadow texture (world/canopy-shadows.ts) - only where neither shadow map reaches; not on a map's
+ *   paved roads with `RoadDef.noCanopyShade` (define `RALLY_NO_CANOPY`).
  * - **Height fog + sun glow:** `FogExp2` whose density falls off with height above the focus point (valleys hazier,
  *   hill tops and aerial views clearer) and a fog colour that warms towards the sun. Every material with `fog`
  *   (incl. the dust).
@@ -1238,7 +1239,10 @@ const SUN_TERMS = /* glsl */ `
 			directLight.color *= 1.0 - ( 1.0 - max( wsNearW, wsFarW ) ) * vWsCard.z;
 			material.diffuseColor = mix( material.diffuseColor, wsForest.rgb, vWsCard.w );
 		#elif defined( RALLY_GROUND )
+			// (a map's paved roads can go without them: \`RoadDef.noCanopyShade\`, no soft blotches on the tarmac past the maps)
+			#ifndef RALLY_NO_CANOPY
 			directLight.color *= wsCanopyShadow( wsWP, max( wsNearW, wsFarW ) );
+			#endif
 			// The far forest (no trees drawn there): the ground under the canopy takes the canopy's colour.
 			if ( wsForest.w > 0.0 && wsShadowBox.w > 0.0 ) {
 				float wsFd = texture2D( wsCanopy, ( wsWP.xz - wsCanopyMap.xy ) * wsCanopyMap.zw ).r;
