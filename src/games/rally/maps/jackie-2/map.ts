@@ -211,8 +211,9 @@ export const jackie2Map: MapDef = {
       { from: 4738, to: 4845, cutBarrier: 'guard_rail', carriageway: 'stage' },
       { from: 4845, to: 4864, barrier: 'jersey', carriageway: 'stage' },
       // past the 82nd Rd deck: its parapet from 25 m before it (lidar 5 003), a kerb, the rail, 90 m of Jersey at the
-      // foot of a bank (lidar 5 400-5 490), a kerb (3:50-4:02)
-      { from: 5000, to: 5055, barrier: 'jersey', carriageway: 'stage' },
+      // foot of a bank (lidar 5 400-5 490), a kerb (3:50-4:02) - the Jersey from the fill wall's start before the deck
+      // (4 978): one line along the wall onto the deck, not a parapet 2 m out past a bare slab between the two
+      { from: 4975, to: 5055, barrier: 'jersey', carriageway: 'stage' },
       { from: 5055, to: 5110, barrier: 'none', carriageway: 'stage' },
       { from: 5400, to: 5490, barrier: 'jersey', carriageway: 'stage' },
       { from: 5490, to: 5550, barrier: 'none', carriageway: 'stage' },
