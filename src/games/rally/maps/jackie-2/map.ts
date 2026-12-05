@@ -501,6 +501,8 @@ export const jackie2Map: MapDef = {
     shoulder: 0,
     ditch: 0,
     crown: 0,
+    // (no baked tree-shadow blotches on the parkway past the sun's shadow maps)
+    noCanopyShade: true,
     smoothing: 120,
     maxGrade: 0.07,
     gradeSmoothing: 50,

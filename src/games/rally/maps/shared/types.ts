@@ -957,6 +957,11 @@ export interface RoadDef {
    * under 1 = darker, old sun-baked asphalt (engine/road-surface.ts `setRoadTone`). Default 1.
    */
   tone?: number;
+  /**
+   * No baked tree shadows on this map's paved roads (world-shading.ts `RALLY_NO_CANOPY`): past the sun's shadow maps
+   * they lay soft blotches on the tarmac with no crown to match. The terrain and verges keep them. Default false.
+   */
+  noCanopyShade?: boolean;
   /** Window (m) used to smooth the terrain-following road height. */
   smoothing: number;
   /** Max longitudinal grade (0.12 = 12%). The terrain is cut / filled to match. Jumps (dy) are added after. */

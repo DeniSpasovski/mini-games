@@ -13,6 +13,7 @@ import {
   JUNCTION_OF,
   ROAD_SURFACE_LEN,
   type RoadSurfaceId,
+  mapRoadCanopy,
   mapRoadTone,
 } from '../engine/road-surface';
 import { getTexture } from '../engine/textures';
@@ -119,7 +120,7 @@ export function getRoadMaterial(
   // The stage road's rally tarmac wears (world/road-wear.ts; its mesh has the attributes).
   const wear = layer === 0 && WEAR_TEX.has(texture);
   // (the map's own tone too: a second map built in the same page gets its own materials)
-  const key = `${texture}:${layer}:${junction ?? ''}:${tone}:${mapRoadTone()}`;
+  const key = `${texture}:${layer}:${junction ?? ''}:${tone}:${mapRoadTone()}:${mapRoadCanopy()}`;
   let m = roadMaterials.get(key);
   if (!m) {
     const baked = isRoadSurface(texture);
@@ -149,6 +150,8 @@ export function getRoadMaterial(
       RALLY_GROUND: 1,
       RALLY_WET: baked || texture === 'road' ? 0.15 : 0.4,
       RALLY_PUDDLES: 1,
+      // (none on this map's roads: `RoadDef.noCanopyShade`)
+      ...(mapRoadCanopy() ? {} : { RALLY_NO_CANOPY: 1 }),
     };
     if (baked)
       applyRoadSurface(

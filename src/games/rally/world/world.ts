@@ -7,7 +7,7 @@ import {
 import { hashString } from '../../../shared/rng';
 import { mapSeason } from '../maps/shared/climate';
 import { setPackSeason } from '../assets/builders/tree-packs';
-import { setRoadTone } from '../engine/road-surface';
+import { setRoadCanopy, setRoadTone } from '../engine/road-surface';
 import type {
   BarrierRule,
   BuildingDef,
@@ -310,6 +310,7 @@ export class World implements GroundProvider {
     // Pack trees and shrubs wear the map's season (shared materials: set before anything is built).
     setPackSeason(mapSeason(map.environment));
     setRoadTone(map.road.tone ?? 1);
+    setRoadCanopy(!map.road.noCanopyShade);
     this.scatter = new ScatterField(
       this.analytic,
       this.road,

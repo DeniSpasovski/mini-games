@@ -123,6 +123,16 @@ export function mapRoadTone(): number {
   return roadTone;
 }
 
+let roadCanopy = true;
+/** `RoadDef.noCanopyShade` of the map being built (inverted): false = its paved road materials skip the baked tree shadows. */
+export function setRoadCanopy(on: boolean): void {
+  roadCanopy = on;
+}
+/** The flag set by `setRoadCanopy` (part of a road material's cache key: world/road-mesh.ts). */
+export function mapRoadCanopy(): boolean {
+  return roadCanopy;
+}
+
 /** Constants of the wear shader (world/road-wear.ts): the terrain's soil and gravel layers, dust / mud / rubber tones. */
 export const WEAR_DEFINES = [
   `#define RW_SOIL_LAYER ${GROUND_LAYER.soil.toFixed(1)}`,
