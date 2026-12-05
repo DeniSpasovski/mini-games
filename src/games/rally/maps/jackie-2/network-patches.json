@@ -435,5 +435,12 @@
     "edge": "133803567.0",
     "side": 0,
     "note": "Union Tpke westbound past Burns St: one roadbed at its own level up to the parkway's Jersey (NYC planimetric), no kerb or planted strip on the parkway side"
+  },
+  {
+    "op": "moveNode",
+    "node": 3324555369,
+    "to": [2572.71, -1754.15],
+    "hold": true,
+    "note": "Union Tpke service road at the side street by the trench (7 228 m): on the NYC planimetric roadbed (centre ~3.8 m from the retaining wall), not bowed 6 m into the block by the side street's width"
   }
 ]

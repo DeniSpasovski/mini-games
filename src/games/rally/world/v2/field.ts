@@ -2293,11 +2293,15 @@ export class NetField {
   }
 
   /**
-   * The top of a cut wall (not a lane's or a wing's) that (x, z) lies behind, out to UNDER_WALL_REACH past its face,
+   * The top of a cut wall (not a lane's or a wing's) that (x, z) lies behind, out to `reach` past its face,
    * with a street or sidewalk just behind at that top: the city street space's level there where nothing is drawn
    * (mesh.ts `streetSpacePoints`), whether or not the wall carries a street's edge. Only once the walls are decided.
    */
-  cutWallTop(x: number, z: number): number | undefined {
+  cutWallTop(
+    x: number,
+    z: number,
+    reach = UNDER_WALL_REACH,
+  ): number | undefined {
     let out: number | undefined;
     for (const [wi, p] of this.nearest(x, z)) {
       const w = this.net.ways[wi];
@@ -2309,7 +2313,7 @@ export class NetField {
       if (w.wallWing[side][k]) continue;
       const wo = wallOff(w, k, side);
       const d = Math.abs(p.t) - (side === 0 ? w.sec.footL : w.sec.footR);
-      if (d < wo || d > wo + UNDER_WALL_REACH) continue;
+      if (d < wo || d > wo + reach) continue;
       const top = retainedTop(w, side, p);
       // (only where a street or sidewalk just behind lies at that top: the paving runs on level to the coping)
       const sg = side === 0 ? 1 : -1;

@@ -3128,6 +3128,9 @@ const CORRIDOR_EDGE = { h: 0 };
 const GORE_CUT = 1;
 /** A street space point behind a cut wall is lifted to its top (`NetField.cutWallTop`) only past this much (m). */
 const UNDER_WALL_LIFT = 0.15;
+/** ... and kept under that top within this far of the wall's face (m: the ledge to the street's kerb; the land there is
+ * cut down to the road in the cut, NetField `wallCut`). */
+const UNDER_WALL_SINK_REACH = 1.6;
 export function streetSpacePoints(
   net: Network,
   field: NetField,
@@ -3173,11 +3176,15 @@ export function streetSpacePoints(
     const foot = barrierFoot(net, x, z, h, true);
     if (foot !== undefined && (field.top(x, z)?.h ?? -Infinity) > foot + 2.5)
       cap = Math.min(cap, foot);
-    // (nothing drawn over it behind a cut wall, the street beyond at the wall's top: at that top, not sloping down
-    // towards the road in the cut - the wall's cap stood up as a band with its face to the street, Union Tpke 7 228 m)
+    // (nothing drawn over it behind a cut wall, the street beyond at the wall's top: just under that top, not sloping
+    // down towards the road in the cut - the wall's cap stood up as a band with its face to the street - nor up through
+    // the ledge on the wall between it and the street's kerb, Union Tpke 7 228 m)
     const wt = cap === Infinity ? field.cutWallTop(x, z) : undefined;
     const y =
-      wt !== undefined && wt - ROAD_UNDER > h + UNDER_WALL_LIFT
+      wt !== undefined &&
+      (wt - ROAD_UNDER > h + UNDER_WALL_LIFT ||
+        (h > wt - ROAD_UNDER / 2 &&
+          field.cutWallTop(x, z, UNDER_WALL_SINK_REACH) === wt))
         ? wt - ROAD_UNDER
         : h;
     hs[k] = mm(cap - ROAD_UNDER < y ? cap - ROAD_UNDER : y);
