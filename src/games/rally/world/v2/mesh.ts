@@ -305,6 +305,8 @@ const PORTAL_LINE_REACH = 8;
  * vertex without a paving height of its own takes the nearest. */
 const CUT_FAR = 100;
 const CUT_EDGE_FILL = 2;
+/** Behind a portal line this far (m) a point the field still finds over the bore takes its distance to the line. */
+const PORTAL_BAND = 1.5;
 /**
  * A steel deck (`deckStyles` 'steel'): the fascia girders' dull grey-green paint (drive video 3:34-3:36, Myrtle Ave),
  * the slab's underside above its girders (m under the deck top) and the girder spacing across the deck (m).
@@ -2771,15 +2773,33 @@ function raisedIslands(pl: Plaza): Plaza['islands'] {
 }
 
 /** How far (x, z) lies inside the open cut below a plaza (m, < 0 on the paving side): wall lines and portal line. */
-function cutMargin(
+export function cutMargin(
   net: Network,
   field: NetField,
   x: number,
   z: number,
 ): number {
   const lat = field.cutLateral(x, z);
-  if (lat === -Infinity) return -CUT_FAR;
   const line = portalLine(net, x, z);
+  if (lat === -Infinity) {
+    // (over the bore past its portal line: the true distance to that line too - a flat -CUT_FAR put the clip on the
+    // inner vertex of every grid edge across it, the paving's edge in 1 m steps past the headwall fence, Queens Blvd
+    // west hall portal)
+    if (!line) return -CUT_FAR;
+    const along =
+      -((x - line.x) * line.tx + (z - line.z) * line.tz) * line.inward;
+    if (along < 0) return Math.max(along, -CUT_FAR);
+    // (just behind it, where the field's nearest sample is still the bore's: inside the walls a metre on into the cut)
+    if (
+      along < PORTAL_BAND &&
+      field.cutLateral(
+        x - line.tx * line.inward * PORTAL_BAND,
+        z - line.tz * line.inward * PORTAL_BAND,
+      ) > 0
+    )
+      return along;
+    return -CUT_FAR;
+  }
   // (away from a portal the wall lines alone: their true distance on the paving side too - a flat -CUT_FAR there put
   // the clip on the inner vertex of every grid edge across the line, the paving's edge in 1 m teeth over the coping,
   // Austin St 7 140 m)
