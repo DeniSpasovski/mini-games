@@ -304,6 +304,18 @@ function seasonCanopies(
       );
 }
 
+/**
+ * Highlight roll-off: the sunlit pixels of the card go above 1 (white roofs lit 1.4x), and a plain clamp turned them into
+ * flat white blobs. Above the knee a pixel's brightest channel eases towards 1 (colour kept); everything below is as lit.
+ */
+const ROLL_KNEE = 0.5;
+function rollOff(m: number): number {
+  if (m <= ROLL_KNEE) return m;
+  const e = m - ROLL_KNEE;
+  const room = 1 - ROLL_KNEE;
+  return ROLL_KNEE + (room * e) / (e + room);
+}
+
 /** Linear float pixels (bottom row first) -> sRGB JPEG with faded edges; the floor colour = the faded edge. */
 function encodeImage(
   px: Float32Array,
@@ -337,10 +349,14 @@ function encodeImage(
       const t = e * e * (3 - 2 * e);
       const k = (src * w + x) * 4;
       const o = (y * w + x) * 4;
-      for (let c = 0; c < 3; c++)
-        img.data[o + c] = Math.round(
-          255 * toSrgb(avg[c] + (px[k + c] - avg[c]) * t),
-        );
+      const r = avg[0] + (px[k] - avg[0]) * t;
+      const g = avg[1] + (px[k + 1] - avg[1]) * t;
+      const b = avg[2] + (px[k + 2] - avg[2]) * t;
+      const m = Math.max(r, g, b);
+      const s = m > ROLL_KNEE ? rollOff(m) / m : 1;
+      img.data[o] = Math.round(255 * toSrgb(r * s));
+      img.data[o + 1] = Math.round(255 * toSrgb(g * s));
+      img.data[o + 2] = Math.round(255 * toSrgb(b * s));
       img.data[o + 3] = 255;
     }
   }
