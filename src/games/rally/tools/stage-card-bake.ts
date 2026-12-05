@@ -305,14 +305,16 @@ function seasonCanopies(
 }
 
 /**
- * Highlight roll-off: the sunlit pixels of the card go above 1 (white roofs lit 1.4x), and a plain clamp turned them into
- * flat white blobs. Above the knee a pixel's brightest channel eases towards 1 (colour kept); everything below is as lit.
+ * Highlight roll-off: sunlit pale roofs come out of the bake brighter than 1 and a plain clamp turned them into flat white
+ * blobs, where an aerial photo of the same roofs is a light grey-cream (~0.6 linear). Above the knee a pixel's brightest
+ * channel eases towards CEIL (colour kept); everything below is as lit.
  */
-const ROLL_KNEE = 0.5;
+const ROLL_KNEE = 0.4;
+const ROLL_CEIL = 0.72;
 function rollOff(m: number): number {
   if (m <= ROLL_KNEE) return m;
   const e = m - ROLL_KNEE;
-  const room = 1 - ROLL_KNEE;
+  const room = ROLL_CEIL - ROLL_KNEE;
   return ROLL_KNEE + (room * e) / (e + room);
 }
 
