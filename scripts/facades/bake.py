@@ -27,7 +27,12 @@ TILES = {
     'drystone': ('stone_wall', 2.0, 0.62, 0.35, 1.0, 1.0, 1.15),
     'siding': ('white_planks_clean', 1.8, 0.85, 0.0, 1.0, 1.0, 1.0),
     'roof_clay': ('clay_roof_tiles_03', 2.6, None, 1.0, 1.0, 1.2, 1.0),
+    # Vodno's timber gazebos (kit keys `timber`, boards run along u; `timberPost`, the same turned so the grain runs up)
+    'timber': ('wood_plank_wall', 1.6, 0.62, 0.45, 1.0, 1.0, 1.2),
+    'timber_v': ('wood_plank_wall', 1.6, 0.62, 0.45, 1.0, 1.0, 1.2),
 }
+# Tiles turned a quarter way after baking.
+TURNED = {'timber_v'}
 # Scans repeated this often per tile (the rest is stretched): bay / scan size, at least 1.
 BAY = 3.2
 
@@ -63,6 +68,8 @@ def main():
             m = a.mean()
             a = (a - m) * contrast + m
         a = np.clip(a, 0, 1)
+        if name in TURNED:
+            a = np.rot90(a)
         Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, f'{name}.webp'), quality=82, method=6)
         print(name, pid, f'x{n}')
 

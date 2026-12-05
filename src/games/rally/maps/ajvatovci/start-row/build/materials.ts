@@ -229,6 +229,10 @@ export const MATS = {
     roughness: 0.95,
     envMapIntensity: 0.6,
   },
+  /** Weathered timber boards (the Vodno gazebos: walls, beams, rails, tables); boards run along u. */
+  timber: { map: 'facade_timber', tile: [3.2, 3.2], roughness: 0.9 },
+  /** The same turned a quarter way: grain up a post. */
+  timberPost: { map: 'facade_timber_v', tile: [3.2, 3.2], roughness: 0.9 },
   /** Hilltop bell tower: rubble stone masonry. */
   rubble: { map: 'lot_rubble', tile: [2, 2], roughness: 0.95 },
   /** Low concrete walls (the hilltop courtyard wall). */
@@ -293,6 +297,8 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   drystone: 'solid',
   limestone: 'solid',
   bark: 'solid',
+  timber: 'solid',
+  timberPost: 'solid',
   wall: 'solid',
   tiles: 'solid',
   brick: 'solid',
