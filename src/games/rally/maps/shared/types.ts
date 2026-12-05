@@ -5,6 +5,7 @@ import type { GearingId } from '../../physics/types';
 import type { SurfaceId } from '../../physics/surfaces';
 import type { TyreId } from '../../physics/tyres';
 import type { Season } from '../../season';
+import type { NetworkDef } from '../../world/v2/types';
 
 /**
  * Map format. A map is pure data: the world (heightfield, road, scatter) is
@@ -53,6 +54,11 @@ export interface MapDef {
    * for a flat city map so its terrain still reads from the air. Default 1. Changing it needs no re-bake.
    */
   previewRelief?: number;
+  /**
+   * Stage card cut: 'route' = the smallest rectangle round the stage (turned to follow it, a longer and sharper
+   * picture) instead of the north-up box. Needs a re-bake.
+   */
+  previewCut?: 'route';
   terrain: TerrainDef;
   /** Far land around a real map (terrain + land cover, no roads / buildings), drawn as a backdrop: world/horizon.ts. */
   horizon?: HorizonDef;
@@ -157,6 +163,8 @@ export interface MapDef {
    * (the gore area of a highway exit). City maps with a divided highway.
    */
   goreAreas?: boolean;
+  /** Gore wedges also where a ramp leaves / joins a `motorway` carriageway of the road network, on ramps east of this x (the Jackie interchange). */
+  gorePathsFromX?: number;
   /**
    * Junction plazas: outlines (`[x0, z0, x1, z1, ...]`, world m) of big city intersections on top of a portal slab
    * (`RoadSpan` kind `under`). Inside one the junction is a single plain asphalt surface at the slab top: no street
@@ -188,6 +196,8 @@ export interface MapDef {
   plazaSignals?: number[];
   /** Street trees on the junction areas' sidewalks (`[x, z, trunk diameter in inches, ...]`, world m). */
   plazaTrees?: number[];
+  /** Street trees of a city map: flat [x, z, trunk diameter (inch), ...] (NYC Street Tree Census), placed off roads / buildings / plazas. */
+  streetTrees?: number[];
   /**
    * Unpaved side roads (baked `dirt` paths: tracks, forest roads) are ribbon meshes with the gravel road texture, like
    * the paved ones - a road is an object, not only paint on the terrain (they are carved and splat-painted either way).
@@ -211,6 +221,22 @@ export interface MapDef {
   landcover?: LandcoverDef;
   /** Other roads, tracks and canals (not the stage road): ribbons, splat paint, canal carving. */
   paths?: PathDef[];
+  /**
+   * Surveyed heights on the streets [x, z, y] (world m, y after the heightmap offset): each ground street's profile is
+   * corrected to the ones on its carriageway before it is smoothed (spots standing above the land, on decks, are not used).
+   */
+  streetHeights?: [number, number, number][];
+  /**
+   * Surveyed retaining walls (polylines `[x0, z0, x1, z1, ...]`, world m): the terrain steps at each line - the land
+   * held at its top on the high side, at its foot on the other - and a wall stands on it (world/retaining-walls.ts).
+   */
+  retainingWalls?: number[][];
+  /**
+   * Measured bridge structures: a survey outline (`[x0, z0, x1, z1, ...]`, world m) and the spot elevations on it ([x, z, y],
+   * y after the heightmap offset). Every deck inside lies on the plane through those spots - one surface for the street
+   * and its ramps (`maps/shared/deck-fit.ts` `decksInOutline` turns the streets inside into decks).
+   */
+  deckStructures?: { outline: number[]; heights: [number, number, number][] }[];
   /** Lakes / ponds / reservoirs (OSM natural=water): carved basin + flat water surface. */
   lakes?: LakeDef[];
   /** Placeholder buildings from real footprints (house_pitched / building_flat assets). */
@@ -222,6 +248,12 @@ export interface MapDef {
    * fences and parked vehicles that replace the placeholder buildings under them.
    */
   landmarks?: string[];
+  /**
+   * Road engine v2 (world/v2/): the road network (imported graph + patches + template pack). A map with a network gets
+   * every road, junction, structure and wall from it; `road.points` is then only the stage road's alignment and
+   * `paths` / spans / walls / plazas are not used.
+   */
+  network?: NetworkDef;
 }
 
 /**
@@ -237,6 +269,7 @@ export type MapInfo = Pick<
   | 'seed'
   | 'bounds'
   | 'previewRelief'
+  | 'previewCut'
   | 'environment'
   | 'credits'
   | 'sources'
@@ -359,7 +392,9 @@ export interface HeightGridDef {
   cols: number;
   rows: number;
   /** base64 little-endian int16; height = base + value * step. */
-  data: string;
+  data?: string;
+  /** The same values already decoded (a map's `ground.bin`, maps/shared/ground-bin.ts) in place of `data`. */
+  values?: Int16Array;
 }
 
 /**
@@ -489,6 +524,13 @@ export interface RealTreesDef {
   trees: number[];
   /** Tree types by the land cover class at the tree, picked by hash (list one twice to weight it); classes left out grow none. */
   assets: Record<string, string[]>;
+  /**
+   * Trees `height` m or taller take their type from these lists instead (by cover, as `assets`; a cover left out keeps
+   * `assets`): tall species for the tall crowns, so a 25 m tree is not a small one blown up.
+   */
+  tall?: { height: number; assets: Record<string, string[]> };
+  /** The scale range per land cover class in place of `scale` (open parkland's few big specimen trees). */
+  coverScale?: Record<string, [number, number]>;
   minRoadDist: number;
   /** Default 1.5. */
   minPathDist?: number;
@@ -498,6 +540,15 @@ export interface RealTreesDef {
   /** Lean toward the stage road near it (`ScatterRule.lean`). */
   lean?: ScatterRule['lean'];
   sink?: number;
+  /**
+   * A tree whose low leaves (under 4 m above the stage road) reach more than this many m past its edge takes another
+   * pose (as `MapDef.treeCrownClear` does for the scattered trees), and if none keeps them off, steps back from the road
+   * by what is left (at most 4 m): a tree below a fill or a deck, its crown at the lanes' height. world/scatter.ts.
+   */
+  crownClear?: number;
+  /** Stage stretches (stations, m) where `crownClear` keeps leaves up to `height` m over the road off it (in place of 4
+   * m): a crown below a fill reaching over the lanes at a chase camera's height. */
+  crownClearHigh?: { from: number; to: number; height: number }[];
   /**
    * Model trees (catalog assets, e.g. `pack_pine`) in place of the generated ones within `dist` m of the road edge, by
    * the land cover class: the variant whose height (`heights[asset]`, m per variant at scale 1) is nearest the tree's
@@ -569,6 +620,37 @@ export interface PathDef {
   lanes?: number;
   /** Road name (motorways / main roads). */
   name?: string;
+  /**
+   * Street model of a city map (Jackie END BOX, baked data): measured from the NYC planimetric roadbed +
+   * centreline data. `lanes` stays the baked value; `width` = `curbWidth` for streets and ramps.
+   */
+  /** Curb to curb width (m) measured from the roadbed outline (else the centreline data's street width). */
+  curbWidth?: number;
+  /** Travel lanes with (`fwd`) / against (`back`) the path direction, parking / bike lanes left / right of it, shoulder m per side. */
+  layout?: {
+    fwd: number;
+    back: number;
+    parkL: number;
+    parkR: number;
+    bikeL: number;
+    bikeR: number;
+    shoulder: number;
+  };
+  /** Sidewalk width left / right of the path direction (m, 0 = none). */
+  sidewalk?: [number, number];
+  /** Tree lawn (grass strip) between the kerb and the sidewalk, left / right (m; absent = none). */
+  lawn?: [number, number];
+  /** Pavement material (OSM `surface`). */
+  pave?: 'asphalt' | 'concrete';
+  /** Paint: centre line, stop bar at the start / end of the path, `turn:lanes` strings (forward / backward). */
+  marks?: {
+    centre: 'double_yellow' | 'none';
+    stop: [number, number];
+    turn?: string;
+    turnBack?: string;
+  };
+  /** Posted speed (mph). */
+  speed?: number;
 }
 
 /** One culvert: a point on the stage road where a drainage line crosses it. */
@@ -606,7 +688,12 @@ export interface SignBoardDef {
   lines: string[];
   /** Smaller last line ("1/4 MILE"). */
   small?: string;
-  arrow?: 'down' | 'right' | 'left';
+  /** 'upRight': up and to the right (the exit lane leaving ahead). */
+  arrow?: 'down' | 'right' | 'left' | 'upRight';
+  /** A yellow winding-road warning board with this advisory speed (mph) in place of a guide board. */
+  winding?: number;
+  /** A yellow plate along the board's foot ("PARKWAY ENDS"). */
+  foot?: string;
 }
 
 export interface OverheadSignDef {
@@ -614,11 +701,25 @@ export interface OverheadSignDef {
   exits?: boolean;
   /** Number of the first exit (default 1). */
   firstExit?: number;
-  /** Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default). */
+  /**
+   * Guide signs at the splits of the other carriageways / ramps (an interchange beyond the stage road): a portal gantry
+   * `ahead` m (default 110) before every split east of `minX`, one board per direction naming the motorway it leads to.
+   */
+  splits?: { minX?: number; ahead?: number };
+  /** Every gantry on lattice legs with a braced box-truss beam (a city expressway's big guide gantries). */
+  lattice?: boolean;
+  /** ... the lattice legs slim ladders (two tubes and rungs, well under 1 m wide) instead of 2 m towers. */
+  slimLegs?: boolean;
+  /**
+   * Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default);
+   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; `other` = the
+   * boards over the other carriageway, facing its driver, left to right as that driver sees them (grey backs to us).
+   */
   signs?: {
     along: number;
     boards: SignBoardDef[];
-    span?: 'cantilever' | 'portal';
+    span?: 'cantilever' | 'portal' | 'both';
+    other?: SignBoardDef[];
   }[];
 }
 
@@ -649,6 +750,18 @@ export interface RoadSpan {
    * the headwall line at the start / end. The slab is only shortened: the end line passes through the corner it keeps.
    */
   skew?: [number, number];
+  /** `bridge` only: deck surface above the street beneath (m), instead of `RoadDef.bridgeClearance`. */
+  clearance?: number;
+  /**
+   * `bridge` only: length of the fill ramp from each abutment down to the lowered ground (m; default 14, at most 30 %
+   * of the span). Short where the real abutment is a wall standing right behind the street's sidewalk.
+   */
+  ramp?: number;
+  /**
+   * `bridge` only: the ground under the whole deck is lowered to clear it (a wide street, its medians and ramps
+   * beneath), not only beside the streets that pass under.
+   */
+  open?: boolean;
 }
 
 export interface NoiseLayer {
@@ -734,6 +847,11 @@ export interface TerrainDef {
   /** Graded lots / yards (real-world maps with landmarks), applied after the flat areas. */
   pads?: PadDef[];
   /**
+   * Built-up land cover read lot by lot (city maps): paved round each building (walks, patios, driveways), green in the
+   * yards a few metres out (TerrainGenerator.yardSplat, from the building footprints).
+   */
+  lotYards?: boolean;
+  /**
    * Lawns: closed polygons (flat [x0, z0, x1, z1, ...], world metres) where the terrain itself is painted lush green grass
    * (pure grass in the splat, wet in the grass moisture tint), with a metre of feather outside. For levelled gardens and
    * park strips: paint the ground instead of laying a green decal over a terrain that pokes through it. `{ pts, wet }`
@@ -787,13 +905,28 @@ export type RoadTexture =
   | 'road_parkway'
   | 'road_street'
   | 'road_street4'
-  | 'road_city';
+  | 'road_city'
+  | 'asphalt_street'
+  | 'asphalt_highway';
 
 /** The cover of an earth cut's face (RoadDef.earthCuts). */
 export type EarthCover = 'bare' | 'scrub' | 'grass';
 
 export interface RoadDef {
   points: RoadPoint[];
+  /**
+   * The ground rules made with the New York maps (world/terrain-gen.ts, heightfield.ts): past a street's end inside
+   * another road's ribbon the land is that road's (square ends), a street meeting another's side far off its level keeps
+   * it (the stem eases instead), the strip between two dipped streets side by side is a sunken median, and crests one or
+   * two cells wide left between two carves are thinned out of the height grids. Only the maps built with them set it
+   * (the road network maps have them always); the other maps' ground stays as it was.
+   */
+  groundRules?: 'nyc';
+  /**
+   * Run-out past the route's end (x, z points after `points`): sampled as a piece of its own at the same spacing, so
+   * every sample up to the old end stays exactly where it was (world/road.ts; `Road.runoutFrom`).
+   */
+  runout?: [number, number][];
   /** Default road width (m). */
   width: number;
   /** Loose gravel verge each side (m). */
@@ -807,6 +940,11 @@ export interface RoadDef {
    * under 1 = darker, old sun-baked asphalt (engine/road-surface.ts `setRoadTone`). Default 1.
    */
   tone?: number;
+  /**
+   * No baked tree shadows on this map's paved roads (world-shading.ts `RALLY_NO_CANOPY`): past the sun's shadow maps
+   * they lay soft blotches on the tarmac with no crown to match. The terrain and verges keep them. Default false.
+   */
+  noCanopyShade?: boolean;
   /** Window (m) used to smooth the terrain-following road height. */
   smoothing: number;
   /** Max longitudinal grade (0.12 = 12%). The terrain is cut / filled to match. Jumps (dy) are added after. */
@@ -850,6 +988,15 @@ export interface RoadDef {
    * structure: nothing is changed, informational / used for props).
    */
   spans?: RoadSpan[];
+  /**
+   * Surveyed road-surface heights [x, z, y] (world m, y after the heightmap offset) where the elevation model misses
+   * the road (a bare-earth DEM drops bridge decks): the terrain-following height is corrected to them before the
+   * smoothing - interpolated between points up to 200 m apart, faded out over 60 m past a lone one. Points off the
+   * carriageway are ignored.
+   */
+  heights?: [number, number, number][];
+  /** Height of a bridge deck's surface above the street beneath it (m, default 7.5). */
+  bridgeClearance?: number;
   /**
    * Cuts deeper than `minHeight` (m: the land beside the road is that much higher than the road) become sheer:
    * the road stays level out to `offset` m beyond the verge, then a stone retaining wall (cut-wall-mesh.ts) holds
@@ -1409,6 +1556,17 @@ export interface CityStreets {
  * Everything stays out of buildings and off other roads.
  */
 export interface StreetDressing {
+  /**
+   * Marker posts and bend chevrons along the ramps (`*_link` paths) whose middle lies east of `fromX` (the Jackie
+   * interchange): a post every `postEvery` m on the right-hand edge, a chevron board every `chevronEvery` m on the outside
+   * of every bend tighter than `maxRadius` m.
+   */
+  rampMarkers?: {
+    fromX: number;
+    postEvery: number;
+    chevronEvery: number;
+    maxRadius: number;
+  };
   /** Parked cars along the kerbs of streets near the stage road. */
   parked?: {
     /** OSM kinds of the streets. */
@@ -1431,14 +1589,15 @@ export interface StreetDressing {
   };
   /**
    * Emergency vehicles at the closed junction mouths ("everyone is at the party"): a police car first, behind it
-   * an ambulance and / or a fire truck (wide junctions), each with its own share (0..1).
+   * an ambulance and / or a fire truck (wide junctions), each with its own share (0..1). With `parked` streets, fire
+   * trucks and ambulances also stand lengthwise in a side-street lane near the stage (share per street, spread out).
    */
   emergency?: {
     /** Share of junctions with a police car behind the barrier. */
     police: number;
-    /** Share of the wider junctions (>= 6 m) with a fire truck. */
+    /** Share of the wider junctions (>= 5 m) / parked streets with a fire truck. */
     fire: number;
-    /** Share of junctions (>= 5 m) with an ambulance. */
+    /** Share of junctions (>= 5 m) / parked streets with an ambulance. */
     ambulance?: number;
   };
   /**
@@ -1486,6 +1645,11 @@ export interface PathBarrierRule {
   outer: { kind: 'jersey' | 'guardrail'; offset: number };
   /** How far across the median another carriageway may be to count as the median side (m). */
   medianReach?: number;
+  /**
+   * More kinds that get the same barriers, only on paths whose middle lies east of `minX` (a later import, the Jackie
+   * interchange: the ramps further west keep their approved look).
+   */
+  extra?: { kinds: string[]; minX: number; minWidth?: number };
 }
 
 export interface RoadsideRule {
@@ -1501,6 +1665,8 @@ export interface RoadsideRule {
   side: 'left' | 'right' | 'both' | 'outside' | 'inside';
   /** Distance from the road edge (m). */
   offset: number;
+  /** On the left side: this offset instead of `offset` (a median barrier there, a fence behind the right one). */
+  offsetLeft?: number;
   /** Instances per placement (crowds, bale stacks). */
   count?: number;
   /** Spread of a group along the road (m). */

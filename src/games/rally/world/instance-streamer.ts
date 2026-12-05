@@ -345,12 +345,20 @@ export class InstanceStreamer {
     if (this.job) {
       const t0 = performance.now();
       const budget = budgetMs ?? this.opts.budgetMs ?? 2;
+      const st = this.stats;
       while (performance.now() - t0 < budget) {
-        if (this.job.next().done) {
+        const ts = performance.now();
+        const done = this.job.next().done;
+        const step = performance.now() - ts;
+        st.steps++;
+        st.maxStepMs = Math.max(st.maxStepMs, step);
+        if (done) {
           this.job = null;
+          st.jobs++;
           break;
         }
       }
+      st.ms += performance.now() - t0;
     }
     if (this.opts.prefetch) this.prefetch();
     this.flushPacks();
@@ -1240,6 +1248,12 @@ export class InstanceStreamer {
       for (const m of b.meshes) m.visible = m.count > 0;
     this.parkCars?.settle();
   }
+
+  /**
+   * Totals since the start, for a benchmark harness (`__rally.streamer.stats`): rebuild jobs finished, their steps, the
+   * ms spent in them and the longest step (a step that runs over the frame's budget shows here).
+   */
+  readonly stats = { jobs: 0, steps: 0, ms: 0, maxStepMs: 0 };
 
   /** True while a rebuild job is in progress. */
   get busy(): boolean {

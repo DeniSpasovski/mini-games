@@ -1,0 +1,446 @@
+[
+  {
+    "op": "addNode",
+    "node": [42879697, 3186.0, -2147.1, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [2771355670, 3171.4, -2349.8, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [4117030431, 3176.8, -2160.1, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [6400430379, 2708.32, -1841.05, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [7835195166, 3031.3, -2216.5, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [9894953446, 3174.7, -2147.6, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [9894953460, 3180.2, -2150.0, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [9894953464, 3037.96, -2135.28, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "addNode",
+    "node": [13293883503, 3253.1, -2155.2, 0, -1],
+    "note": "an end of a way added here (beyond the import's corridor)"
+  },
+  {
+    "op": "setStructure",
+    "edge": "126077113.0",
+    "from": 140,
+    "to": 245,
+    "kind": "ground",
+    "note": "Union Tpke over the parkway (stage 6 670 m): the OSM bridge (s 158-230) runs on over the land beside the cut; ground there"
+  },
+  {
+    "op": "setStructure",
+    "edge": "126077113.0",
+    "from": 151,
+    "to": 207,
+    "kind": "bridge",
+    "note": "the deck spans the cut wall to wall at its 39 deg skew: both deck edges over the parkway cut from s 155 (twin's outer wall) to s 207 (the stage's right wall, which carries its edge from there) (drive videos our 4:55-4:56, opposite 1:33-1:35)"
+  },
+  {
+    "op": "pinHeight",
+    "node": 8821225260,
+    "y": -18.1,
+    "note": "ramp fork past the finish (2 963, -1 986): at the land (lidar), so the westbound ramp runs beside its twin at one level as in the aerial (it sat 2.7 m low in a trench)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1079430126.0",
+      "kind": "cycleway",
+      "name": "Kew Gardens Interchange Shared Use Path",
+      "pts": [
+        3037.96, -2135.28, 3029.13, -2135.3, 3021.26, -2134.29, 3013.46,
+        -2133.13, 3006.29, -2131.56, 3000.3, -2129.64, 2993.27, -2127.01,
+        2984.8, -2123.36, 2975.42, -2118.9, 2967.04, -2114.77, 2963.61,
+        -2112.96, 2962.02, -2111.81, 2960.77, -2110.29, 2960.09, -2108.71,
+        2959.87, -2106.66, 2960.07, -2104.75, 2960.75, -2102.57, 2962.29,
+        -2100.5, 2963.91, -2099.19, 2966.41, -2098.19, 2968.88, -2098.11,
+        2971.0, -2098.55, 2973.14, -2099.79, 2993.94, -2113.88, 2996.81,
+        -2115.51, 2998.99, -2116.03, 3001.22, -2115.91, 3003.33, -2115.17,
+        3005.13, -2113.86, 3006.49, -2112.11, 3007.28, -2110.06, 3007.48,
+        -2107.87, 3007.15, -2106.04, 3006.39, -2103.99, 3004.97, -2101.92,
+        2999.18, -2095.55, 2990.52, -2086.52, 2981.84, -2076.98, 2969.4,
+        -2063.25, 2958.7, -2050.52, 2949.45, -2038.9, 2939.67, -2026.59,
+        2930.05, -2013.07, 2922.62, -2002.51, 2914.77, -1990.87, 2905.73,
+        -1976.56, 2899.18, -1966.17, 2884.34, -1941.54, 2879.34, -1933.64,
+        2874.86, -1927.52, 2869.95, -1921.68, 2864.4, -1915.69, 2858.58,
+        -1909.87, 2851.65, -1903.93, 2845.28, -1899.14, 2838.7, -1894.32,
+        2829.42, -1888.73, 2818.65, -1882.52, 2808.93, -1877.46, 2800.69,
+        -1873.55, 2791.31, -1869.63, 2781.37, -1865.84, 2770.29, -1861.76,
+        2708.32, -1841.05
+      ],
+      "nodes": [9894953464, 6400430379],
+      "tags": [[0, 41]]
+    },
+    "note": "the shared use path through the interchange (OSM ways 1079430126, 1079430123, 412807861; the import takes no cycleways): the S ramp down from the Union Tpke viaduct at (2 990, -2 110), its bridge and the walk along the viaduct's north side (NY State 2024 aerial)"
+  },
+  {
+    "op": "setStructure",
+    "edge": "1079430126.0",
+    "from": 164,
+    "to": 335,
+    "kind": "bridge",
+    "note": "OSM way 1079430123: the path's bridge over the parkway and its ramps, carried on along the Union Tpke viaduct's side to where the viaduct lands (s 335)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1449300286.0",
+      "kind": "cycleway",
+      "pts": [
+        3174.7, -2147.6, 3173.6, -2145.9, 3173.0, -2145.1, 3171.9, -2143.9,
+        3170.0, -2142.6, 3167.8, -2142.0, 3166.0, -2141.9, 3162.0, -2142.1,
+        3150.8, -2143.2, 3141.2, -2144.1, 3130.3, -2144.4, 3119.9, -2143.6,
+        3109.2, -2142.7, 3038.0, -2135.3
+      ],
+      "nodes": [9894953446, 9894953464],
+      "tags": [[0, 0]],
+      "name": "Kew Gardens Interchange Shared Use Path"
+    },
+    "tagSet": {
+      "surface": "asphalt"
+    },
+    "note": "the shared use path on east from the S ramp's top under the Van Wyck and its ramps to Park Drive East (NY State 2024 aerial)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1079430124.0",
+      "kind": "cycleway",
+      "pts": [3180.2, -2150.0, 3174.7, -2147.6],
+      "nodes": [9894953460, 9894953446],
+      "tags": [[0, 0]]
+    },
+    "tagSet": {
+      "surface": "asphalt"
+    },
+    "note": "the path's last metres to the walk at Park Drive East"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "839654696.0",
+      "kind": "service",
+      "pts": [
+        3031.3, -2216.5, 3051.1, -2204.1, 3054.1, -2199.3, 3052.9, -2192.6,
+        3048.5, -2178.0, 3048.5, -2172.9, 3050.2, -2168.5, 3054.6, -2163.4,
+        3065.7, -2158.8, 3082.3, -2155.6, 3151.4, -2154.4, 3169.2, -2154.5,
+        3176.8, -2160.1
+      ],
+      "nodes": [7835195166, 4117030431],
+      "tags": [[0, 0]],
+      "template": "nyc_service"
+    },
+    "tagSet": {},
+    "note": "the yard / parking lot's driveway under the Van Wyck from Park Drive East (private: the import drops driveways)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "226504911.0",
+      "kind": "tertiary",
+      "pts": [
+        3186.0, -2147.1, 3182.9, -2148.0, 3180.2, -2150.0, 3178.7, -2153.0,
+        3177.6, -2155.8, 3176.8, -2160.1
+      ],
+      "nodes": [42879697, 4117030431],
+      "tags": [[0, 0]],
+      "name": "Park Drive East",
+      "oneway": true
+    },
+    "tagSet": {
+      "lanes": 1,
+      "surface": "asphalt",
+      "maxspeed": 25
+    },
+    "note": "Park Drive East from the Union Tpke service road"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "839654693.0",
+      "kind": "tertiary",
+      "pts": [
+        3176.8, -2160.1, 3174.8, -2222.6, 3172.7, -2297.8, 3171.4, -2349.8
+      ],
+      "nodes": [4117030431, 2771355670],
+      "tags": [[0, 0]],
+      "name": "Park Drive East",
+      "oneway": true
+    },
+    "tagSet": {
+      "parking": [1, 1],
+      "surface": "asphalt"
+    },
+    "note": "Park Drive East south under the Van Wyck past the lot"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1449300287.0",
+      "kind": "tertiary",
+      "pts": [
+        3253.1, -2155.2, 3205.5, -2148.9, 3196.0, -2147.7, 3190.9, -2147.1,
+        3188.1, -2147.3, 3186.0, -2147.1
+      ],
+      "nodes": [13293883503, 42879697],
+      "tags": [[0, 0]],
+      "name": "Union Turnpike",
+      "oneway": true
+    },
+    "tagSet": {
+      "lanes": 1,
+      "surface": "asphalt",
+      "maxspeed": 25,
+      "turnFwd": "right"
+    },
+    "note": "the Union Tpke service road east of the Van Wyck, onto Park Drive East"
+  },
+  {
+    "op": "moveNode",
+    "node": 42880141,
+    "to": [2996.46, -2059.65],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "25482310.0",
+    "at": [2998.82, -2068.94],
+    "to": [3001.5, -2065.98],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "25482310.0",
+    "at": [3006.17, -2076.22],
+    "to": [3007.85, -2074.37],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "25482310.0",
+    "at": [3012.39, -2081.68],
+    "to": [3013.06, -2080.94],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "608343128.0",
+    "at": [2969.32, -2028.06],
+    "to": [2971.32, -2026.56],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "movePoint",
+    "edge": "683336723.0",
+    "at": [2963.56, -2032.91],
+    "to": [2965.56, -2031.41],
+    "note": "Union Tpke deck at the Kew Gardens fork: its east edge on the 2024 NYS orthophoto lies ~4.5 m east of the OSM line"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "126109621.0",
+    "note": "Highland Blvd ramps onto the parkway (stage start): the loop and direct ramps join over the parkway into one two-lane ramp ending at the stage start, no crossing ribbons"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1084963558.0",
+    "note": "the direct movement is Highland Blvd's left lanes over the survey plaza (no ribbon of its own)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1084963560.0"
+  },
+  {
+    "op": "moveNode",
+    "node": 9941478070,
+    "to": [-2884.0, 2018.0]
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "126109621.0",
+      "kind": "motorway_link",
+      "pts": [
+        -2918.43, 1997.61, -2919.31, 2002.55, -2919.59, 2006.01, -2919.2,
+        2009.0, -2918.05, 2012.53, -2916.68, 2014.87, -2914.56, 2016.78,
+        -2912.41, 2018.41, -2909.91, 2019.66, -2907.62, 2019.73, -2905.34,
+        2019.58, -2884.0, 2018.0
+      ],
+      "nodes": [1398910675, 9941478070],
+      "tags": [
+        [0, 3],
+        [10, 320]
+      ],
+      "oneway": true,
+      "surveyWidth": 3.95
+    }
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1084963560.0",
+      "kind": "motorway_link",
+      "pts": [
+        -2884.0, 2018.0, -2880.4, 2017.2, -2875.4, 2016.4, -2869.6, 2015.5,
+        -2863.5, 2014.5, -2857.6, 2013.6, -2852.4, 2012.7, -2848.4, 2011.8,
+        -2846.1, 2011.06
+      ],
+      "nodes": [9941478070, 42463791],
+      "tags": [
+        [0, 359],
+        [7, 321]
+      ],
+      "oneway": true,
+      "surveyWidth": 7.9,
+      "deckWith": "5681241.0"
+    }
+  },
+  {
+    "op": "dropEdge",
+    "edge": "5681241.0",
+    "note": "Highland Blvd over the parkway: its surveyed roadbed (13.45 m) includes the ramp lanes beside it; its own lanes are 9.5 m, a painted gore 1 to 2 m wide between them and the ramp (NYS 2024 orthophoto)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "5681241.0",
+      "kind": "secondary",
+      "pts": [
+        -2914.29, 2030.98, -2892.62, 2028.4, -2878.11, 2025.0, -2858.44, 2022.7,
+        -2844.86, 2020.3, -2840.04, 2019.08, -2835.34, 2017.69, -2830.55,
+        2015.97, -2825.19, 2013.53, -2819.73, 2010.24, -2815.04, 2006.8,
+        -2809.98, 2002.05, -2805.0, 1997.1, -2800.97, 1991.77, -2797.62,
+        1986.34, -2795.29, 1982.29, -2780.64, 1956.05, -2771.8, 1939.85
+      ],
+      "nodes": [9941478068, 1398910673],
+      "tags": [
+        [0, 49],
+        [1, 110],
+        [2, 92],
+        [3, 110],
+        [4, 1],
+        [12, 110],
+        [15, 92],
+        [16, 110]
+      ],
+      "name": "Highland Boulevard",
+      "oneway": true,
+      "surveyWidth": 9.5
+    }
+  },
+  {
+    "op": "pinHeight",
+    "node": 9941478070,
+    "y": -0.45,
+    "note": "the ramp leaves Highland Blvd at its level at the bridge end"
+  },
+  {
+    "op": "pinHeight",
+    "node": 42463791,
+    "y": 0.4,
+    "note": "the ramp meets the stage road start at its own height"
+  },
+  {
+    "op": "setStructure",
+    "edge": "1084963560.0",
+    "from": 0,
+    "to": 36,
+    "kind": "bridge",
+    "note": "one deck over the parkway carries the merged ramp"
+  },
+  {
+    "op": "pinHeight",
+    "node": 775973903,
+    "y": 9.2,
+    "note": "Memory Road / Highland Way junction south of the cemetery underpass at 2 750 m: at grade (lidar 9.4); the underpass lane dips from it, not the whole cemetery corner 4 m down"
+  },
+  {
+    "op": "moveNode",
+    "node": 42855436,
+    "to": [2370.66, -1573.02],
+    "hold": true,
+    "note": "Union Tpke eastbound at Grenfell St: on the NYC planimetric roadbed (kerb ~2 m beyond the parkway's), not pushed off the parkway by Grenfell St's width"
+  },
+  {
+    "op": "holdLine",
+    "edge": "220105354.0",
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "holdLine",
+    "edge": "220105354.1",
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "movePoint",
+    "edge": "220105354.0",
+    "at": [2298.59, -1523.87],
+    "to": [2299.69, -1522.47],
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "movePoint",
+    "edge": "220105354.1",
+    "at": [2391.59, -1590.63],
+    "to": [2392.67, -1589.07],
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "movePoint",
+    "edge": "220105354.1",
+    "at": [2427.34, -1615.98],
+    "to": [2428.39, -1614.5],
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "movePoint",
+    "edge": "220105354.1",
+    "at": [2445.14, -1628.6],
+    "to": [2446.22, -1627.08],
+    "note": "Union Tpke eastbound at Kew Gardens: on the NYC planimetric roadbed, its kerb ~2 m beyond the parkway's with the retaining wall between"
+  },
+  {
+    "op": "plainSide",
+    "edge": "220105354.1",
+    "side": 0,
+    "note": "Union Tpke eastbound past Grenfell St: one roadbed at its own level up to the parkway's Jersey (NYC planimetric), no kerb or planted strip on the parkway side"
+  },
+  {
+    "op": "plainSide",
+    "edge": "133803567.0",
+    "side": 0,
+    "note": "Union Tpke westbound past Burns St: one roadbed at its own level up to the parkway's Jersey (NYC planimetric), no kerb or planted strip on the parkway side"
+  },
+  {
+    "op": "moveNode",
+    "node": 3324555369,
+    "to": [2572.71, -1754.15],
+    "hold": true,
+    "note": "Union Tpke service road at the side street by the trench (7 228 m): on the NYC planimetric roadbed (centre ~3.8 m from the retaining wall), not bowed 6 m into the block by the side street's width"
+  }
+]

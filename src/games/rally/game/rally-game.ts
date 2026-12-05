@@ -72,6 +72,7 @@ import {
   type TreeBenchReport,
 } from './tree-bench';
 import { buildRoadMeshSliced } from '../world/road-mesh';
+import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import { CanopyShadows } from '../world/canopy-shadows';
@@ -274,6 +275,8 @@ export class RallyGame {
   model!: CarModel;
   env!: Environment;
   terrain!: TerrainRenderer;
+  /** v2 maps: terrain samples built in a worker (its own World of the stage, built while this load runs). */
+  private terrainJobs?: TerrainJobs;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
@@ -455,6 +458,12 @@ export class RallyGame {
     );
     this.world.heightfield.cache = this.genCache;
     this.world.scatter.cache = this.genCache;
+    if (this.world.gen.net)
+      this.terrainJobs = new TerrainJobs({
+        map: opts.map.id,
+        stage: this.world.stageDef.id,
+        season: this.season,
+      });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
@@ -541,6 +550,7 @@ export class RallyGame {
       ],
       // Hills shade the valleys (both shadow maps): the low morning / evening sun on the passes.
       castShadow: true,
+      jobs: this.terrainJobs,
     });
     this.terrain.cache = this.genCache;
     this.scene.add(this.terrain.group);
@@ -828,8 +838,11 @@ export class RallyGame {
       this.scene.add(this.haze.points);
     }
     const rainRate = this.env.weatherLook.rain;
-    // Tunnels and the ground under bridge decks stay dry.
-    if (this.env.weatherLook.wet > 0) this.roofs = roofZones(this.world);
+    // Tunnels and the ground under bridge decks stay dry; a tunnel is dark inside. In dry weather only the zones that
+    // shade (a road-network map's bores): no zone for the shader to loop over where nothing would change.
+    const roofs = roofZones(this.world);
+    this.roofs =
+      this.env.weatherLook.wet > 0 ? roofs : roofs.filter((z) => !!z.shade);
     if (rainRate > 0) {
       this.rain = new Rain(RAIN_DROPS[q.name], rainRate, new Color());
       this.scene.add(this.rain.mesh);
