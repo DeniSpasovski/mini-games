@@ -108,12 +108,13 @@ function gazeboPad(
   site: Site,
   apothem: number,
   surface?: PadDef['surface'],
+  margin = 1.6,
 ): PadDef {
   return {
     name,
     polygon: Array.from({ length: 16 }, (_, k) => {
       const a = (k / 16) * Math.PI * 2;
-      const r = apothem + 1.6;
+      const r = apothem + margin;
       return toWorld(site, Math.cos(a) * r, Math.sin(a) * r);
     }).flat(),
     blend: 5,
@@ -342,7 +343,8 @@ export const LOT_PADS: PadDef[] = [
   ),
   gazeboPad('pulloff_gazebo', PULLOFF_GAZEBO, PULLOFF_GAZEBO_APOTHEM),
   gazeboPad('trail_shelter', TRAIL_SHELTER, TRAIL_SHELTER_APOTHEM, 'dirt'),
-  gazeboPad('island_gazebo', ISLAND_GAZEBO, ISLAND_GAZEBO_APOTHEM, 'dirt'),
+  // (the island's braced fence runs close by: a tight pad leaves it on the land)
+  gazeboPad('island_gazebo', ISLAND_GAZEBO, ISLAND_GAZEBO_APOTHEM, 'dirt', 0.6),
   gazeboPad('sredno_gazebo', GAZEBO, GAZEBO_APOTHEM, 'dirt'),
 ];
 
