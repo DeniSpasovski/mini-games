@@ -149,6 +149,16 @@ export const jackie2Map: MapDef = {
     // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
     // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43);
     wallStyles: [
+      // Myrtle Ave's north-east corner: no stone wall past the bridge, a low concrete wall at the road edge and the wooded
+      // bank behind it with a chain-link fence (drive video 3:34-3:37)
+      {
+        from: 4676,
+        to: 4738,
+        wall: 'concrete',
+        fence: 'chainlink',
+        lowWall: 0.9,
+        carriageway: 'stage',
+      },
       // poured concrete cut walls with chain-link on top past the arch (video 1:40-1:44)
       { from: 1950, to: 2100, wall: 'concrete', fence: 'chainlink' },
       { from: 2300, to: 2950, fence: 'chainlink' },
@@ -291,10 +301,11 @@ export const jackie2Map: MapDef = {
         edges: [16, 12.7],
         railing: 'pipe',
       },
+      // (this way's east end: the deck ends at the parkway's east kerb, the sidewalk runs straight on past it)
       {
         way: '497155092',
         facing: 'steel',
-        edges: [16, 12.7],
+        edges: [10, 12.7],
         railing: 'pipe',
       },
       // Union Tpke over the parkway: dark steel girders under the slab, mesh fence, poured concrete abutments (video

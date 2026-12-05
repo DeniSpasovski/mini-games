@@ -929,6 +929,8 @@ export class Network {
   private heldLines = new Set<string>();
   /** Way sides a patch leaves plain (`plainSide`, "<way id>/<side>"): no kerb or planted strip there. */
   private plainSides = new Map<string, number>();
+  /** Way sides a patch keeps an ordinary street side (`streetSide`, "<way id>/<side>"). */
+  private streetSides = new Set<string>();
   private readonly medianFences: NonNullable<NetworkDef['medianFences']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
@@ -1022,12 +1024,21 @@ export class Network {
           (road.runoutFrom / Math.max(1, def.data.stage.length)),
       };
     }
-    const { data, pins, held, heldLines, plainSides, structures, missing } =
-      applyPatches(def.data, def.patches);
+    const {
+      data,
+      pins,
+      held,
+      heldLines,
+      plainSides,
+      streetSides,
+      structures,
+      missing,
+    } = applyPatches(def.data, def.patches);
     this.missingPatches = missing;
     this.heldNodes = held;
     this.heldLines = heldLines;
     this.plainSides = plainSides;
+    this.streetSides = streetSides;
     this.spots = spotsOf(def.data.survey?.heights);
     this.deckSpots = spotsOf(def.data.survey?.decks);
     this.spotTops = def.spotTops ?? [];
@@ -2264,7 +2275,11 @@ export class Network {
       const median: [boolean, boolean] = [false, false];
       const room: [number, number] = [Infinity, Infinity];
       for (const side of [0, 1] as const) {
-        if (probes && hits[side] / probes > 0.4) {
+        if (
+          probes &&
+          hits[side] / probes > 0.4 &&
+          !this.streetSides.has(`${w.id}/${side}`)
+        ) {
           median[side] = true;
           const r = rooms[side].sort((a, b) => a - b);
           room[side] = r[r.length >> 1];
