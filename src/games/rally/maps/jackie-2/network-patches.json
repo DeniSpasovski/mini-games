@@ -442,5 +442,11 @@
     "to": [2572.71, -1754.15],
     "hold": true,
     "note": "Union Tpke service road at the side street by the trench (7 228 m): on the NYC planimetric roadbed (centre ~3.8 m from the retaining wall), not bowed 6 m into the block by the side street's width"
+  },
+  {
+    "op": "streetSide",
+    "edge": "497155092.1",
+    "side": 0,
+    "note": "Myrtle Ave past the parkway bridge: its north sidewalk runs straight on, the parkway is not beside it (the two part at about 30 degrees)"
   }
 ]

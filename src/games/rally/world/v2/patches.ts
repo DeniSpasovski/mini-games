@@ -14,6 +14,8 @@ export interface PatchResult {
   heldLines: Set<string>;
   /** Edge sides `plainSide` leaves without a kerb or planted strip ("<edge>/<side>"), with their apron (m). */
   plainSides: Map<string, number>;
+  /** Edge sides `streetSide` keeps an ordinary street side ("<edge>/<side>"): never a median strip. */
+  streetSides: Set<string>;
   /** Structure overrides per edge id. */
   structures: Map<string, { from: number; to: number; kind: string }[]>;
   /** Patches whose target was not found. */
@@ -33,6 +35,7 @@ export function applyPatches(
   const held = new Set<number>();
   const heldLines = new Set<string>();
   const plainSides = new Map<string, number>();
+  const streetSides = new Set<string>();
   const structures = new Map<
     string,
     { from: number; to: number; kind: string }[]
@@ -134,6 +137,10 @@ export function applyPatches(
           plainSides.set(`${p.edge}/${p.side}`, p.apron ?? 0);
         else missing.push(p);
         break;
+      case 'streetSide':
+        if (ids.has(p.edge)) streetSides.add(`${p.edge}/${p.side}`);
+        else missing.push(p);
+        break;
       case 'setStructure': {
         if (!ids.has(p.edge)) {
           missing.push(p);
@@ -152,6 +159,7 @@ export function applyPatches(
     held,
     heldLines,
     plainSides,
+    streetSides,
     structures,
     missing,
   };
