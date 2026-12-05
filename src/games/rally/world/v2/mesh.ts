@@ -21,7 +21,7 @@ import jerseyNormalUrl from '../../engine/facades/jersey_n.webp';
 import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
-import type { DryZone } from '../../engine/world-shading';
+import { addWorldUniforms, type DryZone } from '../../engine/world-shading';
 import { getTexture, type TextureId } from '../../engine/textures';
 import { hash3, hashString } from '../../../../shared/rng';
 import {
@@ -31,6 +31,7 @@ import {
   railing,
   type RGB,
   type Row,
+  type SP,
 } from '../bridge-mesh';
 import {
   guardRailMaterial,
@@ -39,6 +40,7 @@ import {
   RAIL_STEEL,
 } from '../barrier-mesh';
 import { chainLinkMaterial, weatheredFace } from '../cut-wall-mesh';
+import { CW_NOISE_GLSL } from '../weathered-concrete';
 import {
   clearancePlateTexture,
   feetInches,
@@ -122,6 +124,10 @@ const WING_SINK = 0.35;
 const WALL_RAIN = { reach: [0.8, 3.2], dark: [0.1, 0.28], share: 0.7 } as const;
 /** A carried wall's cap reaches on over the land behind it to the street it holds, this far at most (m). */
 const CAP_REACH = 6;
+/** A street's paving right behind a cut wall (`walls`): the wall's cap is that pavement where it lies within
+ * WALL_STREET_LEVEL of the cap's top, or (a wall carrying it) at most WALL_STREET_KERB under it (m). */
+const WALL_STREET_KERB = 0.12;
+const WALL_STREET_LEVEL = 0.35;
 /** A bore wall past its headwall takes the top of the cut wall within this many samples (else the land's). */
 const PAST_REACH = 6;
 /** A tunnel lane wall's thickness (m). */
@@ -311,6 +317,9 @@ const GIRDER_FLANGE = 0.16;
 const GIRDER_FLANGE_T = 0.04;
 const GIRDER_STIFFENER = 1.8;
 const STEEL_GIRDER_GAP = 2.2;
+/** A deck's top past its street's cut reaches out (step, m) only while the ground under it lies this far down (m). */
+const DECK_TOP_STEP = 0.5;
+const DECK_TOP_DROP = 0.6;
 /** Top of a tunnel slab (weathered concrete paving). */
 const SLAB_TOP: RGB = [0.62, 0.61, 0.59];
 const CONC: RGB = [0.8, 0.78, 0.75];
@@ -379,10 +388,77 @@ type MatId =
   | 'island'
   | 'lawn'
   | 'kerb'
+  | 'edgeKerb'
+  | 'kerbDirt'
+  | 'vergeDirt'
   | 'paint'
   | 'underWalk'
   | 'underRoad'
   | 'underConcrete';
+
+/**
+ * The worn verge behind the parkway's edge kerb (drive videos 1:21-1:23, 2:58-2:59; review kerb-dist): bare earth and
+ * fine gravel from the kerb's back VERGE_W m out, its far edge ragged into the grass, here and there the grass reaching
+ * the kerb. The terrain's own `dirt` tile in world space (uv = x, z over VERGE_TILE m), blended over the grass; the vertex
+ * colour's red carries the share of the way across (0 at the kerb, 1 at the strip's outer edge), not a tint.
+ */
+const VERGE_W = 1.5;
+const VERGE_TILE = 2.5;
+const VERGE_TINT: RGB = [1.85, 1.68, 1.42];
+function vergeDirtMaterial(): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({
+    map: getTexture('dirt'),
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.95,
+    metalness: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  });
+  m.onBeforeCompile = (sh) => {
+    addWorldUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vVdP;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vVdP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vVdP;
+${CW_NOISE_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `{
+    float across = vColor.r;
+    vec2 q = vVdP.xz;
+    // the far edge: 1.0 - 1.5 m out, ragged; patches where the grass comes up to the kerb
+    float edge = 0.55 + 0.45 * cwFbm( q * 0.6 + 3.0 ) + 0.22 * ( cwNoise( q * 2.5 ) - 0.5 );
+    float a = 1.0 - smoothstep( edge - 0.22, edge, across );
+    a *= smoothstep( 0.22, 0.4, cwFbm( q * 0.12 + 9.0 ) );
+    // tufts of grass in the dirt
+    a *= 1.0 - 0.6 * smoothstep( 0.7, 0.85, cwNoise( q * 2.2 + 4.0 ) ) * smoothstep( 0.2, 0.7, across );
+    // (pale grey-brown packed earth and fine gravel, not the field's red-brown soil)
+    vec3 c = diffuseColor.rgb;
+    c = mix( c, vec3( dot( c, vec3( 0.3, 0.55, 0.15 ) ) ), 0.6 );
+    diffuseColor.rgb = c * vec3( ${VERGE_TINT.map((c) => c.toFixed(2)).join(', ')} ) * ( 0.85 + 0.3 * cwFbm( q * 1.3 ) );
+    diffuseColor.a *= a;
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'v2-verge-dirt';
+  return m;
+}
 
 let mats: Record<MatId, MeshStandardMaterial> | undefined;
 function materials(): Record<MatId, MeshStandardMaterial> {
@@ -426,6 +502,23 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       roughness: 0.9,
       metalness: 0,
     }),
+    // the parkway's sloped edge kerb (`edgeKerb`): the Jerseys' weathered precast scan, its grimy foot at the road
+    edgeKerb: jerseyMaterial(),
+    // road grit swept into the corner at that kerb's foot: blended over the asphalt like the paint
+    kerbDirt: new MeshStandardMaterial({
+      map: getTexture('kerb_dirt'),
+      vertexColors: true,
+      transparent: true,
+      alphaTest: 0.02,
+      depthWrite: false,
+      roughness: 0.95,
+      metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -8,
+    }),
+    // the bare earth verge behind that kerb (`edgeKerb`): the terrain's dirt, blended over the grass
+    vergeDirt: vergeDirtMaterial(),
     // the worn paint tile of v1 / Vodno (world/road-markings.ts): blended, so a line stays soft from afar
     paint: new MeshStandardMaterial({
       map: getTexture('road_paint'),
@@ -474,7 +567,8 @@ class Tiles {
       if (!mesh) continue;
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
-      if (id === 'paint') mesh.renderOrder = -0.1;
+      if (id === 'paint' || id === 'kerbDirt' || id === 'vergeDirt')
+        mesh.renderOrder = -0.1;
       group.add(mesh);
     }
   }
@@ -529,8 +623,74 @@ function structureMaterials() {
   concrete.emissive.setHex(0xd8d2c4);
   concrete.emissiveMap = map;
   concrete.emissiveIntensity = CONCRETE_BOUNCE;
+  castFormwork(concrete);
   return (structMats = { stone, concrete });
 }
+/**
+ * Cast-in-place concrete's face (drive videos: the walls at 4 282 m and Metropolitan Ave): the formwork's plywood panels
+ * (FORM_W x FORM_H m) printed as thin dark joints with a tie hole grid (FORM_TIE m), and run-off staining - darker
+ * streaks running down the face and blotches - on every vertical face of the material, in world space (the walls'
+ * uvs run per run). Faded out where a joint would be under a pixel (no moire far off). Noise as the culverts'
+ * weathering (`CW_NOISE_GLSL`).
+ */
+const FORM_W = 2.44;
+const FORM_H = 1.22;
+const FORM_TIE = 0.61;
+function castFormwork(m: MeshStandardMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    addWorldUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vFwP;
+varying vec3 vFwN;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vFwP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+vFwN = normalize( mat3( modelMatrix ) * objectNormal );`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vFwP;
+varying vec3 vFwN;
+${CW_NOISE_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  {
+    float vert = 1.0 - smoothstep( 0.35, 0.6, abs( vFwN.y ) );
+    if ( vert > 0.0 ) {
+      // (along the face: the world axis closest to it, steady over a face whose normals wander - no chevrons)
+      float a = abs( vFwN.x ) > abs( vFwN.z ) ? vFwP.z : vFwP.x;
+      float y = vFwP.y;
+      float px = max( fwidth( a ), fwidth( y ) );
+      float near = 1.0 - smoothstep( 0.012, 0.035, px );
+      vec2 f = fract( vec2( a / ${FORM_W.toFixed(2)}, y / ${FORM_H.toFixed(2)} ) );
+      vec2 d = min( f, 1.0 - f ) * vec2( ${FORM_W.toFixed(2)}, ${FORM_H.toFixed(2)} );
+      float jw = max( 0.008, px );
+      float joint = 1.0 - smoothstep( jw * 0.5, jw * 1.5, min( d.x, d.y ) );
+      vec2 t = ( fract( vec2( a, y ) / ${FORM_TIE.toFixed(2)} + 0.5 ) - 0.5 ) * ${FORM_TIE.toFixed(2)};
+      float tie = 1.0 - smoothstep( 0.012, 0.02 + px, length( t ) );
+      // run-off: streaks down the face, heavier under the panel joints, and blotches
+      float streak = cwNoise( vec2( a * 3.1, y * 0.35 ) );
+      float run = smoothstep( 0.55, 0.85, streak ) * ( 0.55 + 0.45 * cwFbm( vec2( a * 0.7, y * 0.2 ) ) );
+      float blot = cwFbm( vec2( a, y ) * 0.8 + 5.0 );
+      diffuseColor.rgb *= mix( 1.0, 0.86 + 0.24 * blot, vert );
+      diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.68, 0.65, 0.6 ), vert * run * 0.55 );
+      diffuseColor.rgb *= 1.0 - vert * near * ( 0.32 * joint + 0.5 * tie );
+    }
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'v2-cast-formwork';
+}
+
 /**
  * Every Jersey (median, wall foot, ramp): one precast concrete, the CC0 Poly Haven barrier scan `concrete_road_barrier_02`
  * (`scripts/facades/bake-jersey.py`: weathered tan face, grey aggregate and grime at the foot), one tile per JERSEY_TEX_M m
@@ -583,13 +743,79 @@ let railMat: MeshStandardMaterial | undefined;
 /** A steel deck's painted girders (`deckStyles` 'steel'): dull paint, vertex colour (not the railings' bare metal). */
 let paintMat: MeshStandardMaterial | undefined;
 function paintedSteel(): MeshStandardMaterial {
-  return (paintMat ??= new MeshStandardMaterial({
+  if (paintMat) return paintMat;
+  paintMat = new MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.78,
     metalness: 0.1,
     side: DoubleSide,
     envMapIntensity: SHADE_SKY,
-  }));
+  });
+  weatheredSteel(paintMat);
+  return paintMat;
+}
+/**
+ * Old painted and galvanised steel out in the weather (drive video 3:34-3:36, Myrtle Ave: the girders' paint chalky
+ * and patchy, dark run-off down the fascia, the railing a dull grey with dirt and rust spots): world-space blotches that
+ * fade the colour towards a pale chalky grey, grime streaks running down the vertical faces, rust spots with their
+ * bleed under them, and dirt on the tops. Noise as the cast concrete's (`castFormwork`, `CW_NOISE_GLSL`).
+ */
+function weatheredSteel(m: MeshStandardMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    addWorldUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vWsP;
+varying vec3 vWsN;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vWsP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+vWsN = normalize( mat3( modelMatrix ) * objectNormal );`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vWsP;
+varying vec3 vWsN;
+${CW_NOISE_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  {
+    vec3 N = normalize( vWsN );
+    float vert = 1.0 - smoothstep( 0.35, 0.6, abs( N.y ) );
+    // along the face (vertical faces: the world axis closest to it, steady over a face whose normals wander) or the
+    // ground plane (tops, soffits)
+    vec2 q = vert > 0.5 ? vec2( abs( N.x ) > abs( N.z ) ? vWsP.z : vWsP.x, vWsP.y ) : vWsP.xz;
+    vec3 c = diffuseColor.rgb;
+    float l = dot( c, vec3( 0.3, 0.5, 0.2 ) );
+    // chalky, faded paint in patches
+    float fade = smoothstep( 0.3, 0.72, cwFbm( q * vec2( 0.45, 0.9 ) + 3.0 ) );
+    c = mix( c, mix( vec3( l ), c, 0.45 ) * 1.3 + 0.02, fade * 0.85 );
+    // fine mottling
+    c *= 0.8 + 0.34 * cwFbm( q * 3.7 + 11.0 );
+    // grime running down the faces
+    float run = smoothstep( 0.4, 0.8, cwNoise( vec2( q.x * 2.3, q.y * 0.3 ) ) ) * ( 0.4 + 0.6 * cwFbm( q * vec2( 0.6, 0.15 ) ) );
+    c = mix( c, c * vec3( 0.5, 0.48, 0.44 ), vert * run * 0.8 );
+    // rust spots and their bleed under them
+    float spot = smoothstep( 0.76, 0.9, cwFbm( q * 2.6 + 21.0 ) );
+    float bleed = smoothstep( 0.7, 0.88, cwFbm( vec2( q.x * 2.6, q.y * 0.55 ) + 21.0 ) ) * vert;
+    vec3 rust = vec3( 0.17, 0.1, 0.06 ) * ( 0.75 + 0.5 * cwNoise( q * 9.0 ) );
+    c = mix( c, rust, clamp( spot * 0.7 + bleed * 0.22, 0.0, 0.7 ) );
+    // dirt settled on the tops
+    float top = smoothstep( 0.6, 0.9, N.y );
+    c = mix( c, vec3( 0.2, 0.18, 0.15 ), top * ( 0.35 + 0.35 * cwFbm( q * 1.7 ) ) );
+    diffuseColor.rgb = c;
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'v2-weathered-steel';
 }
 /** Sky (environment) light on the v2 structures relative to other materials. */
 const SHADE_SKY = 3.2;
@@ -1091,7 +1317,7 @@ export function* netMeshJob(
     waySurface(net, field, w, tiles);
     wayPaint(net, field, w, tiles);
     turnArrows(net, field, w, tiles);
-    walls(net, field, w, parts);
+    walls(net, field, w, parts, tiles);
     hallColumns(net, w, parts);
     decks(net, field, w, parts);
     medianDecks(net, w, parts);
@@ -1099,6 +1325,7 @@ export function* netMeshJob(
     tunnel(net, field, w, parts, tiles);
     barriers(net, field, w, parts);
     wallAprons(net, field, w, parts, tiles);
+    cutVerges(net, field, w, parts);
     if (w.stage) {
       roadFences(net, field, w, parts);
       laneBars(net, w, tiles);
@@ -1274,7 +1501,15 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
         tiles.at('kerb', mid.x, mid.z),
       );
     }
-    edgeKerb(net, field, w, frames, tiles.at('kerb', mid.x, mid.z));
+    edgeKerb(
+      net,
+      field,
+      w,
+      frames,
+      tiles.at('edgeKerb', mid.x, mid.z),
+      tiles.at('kerbDirt', mid.x, mid.z),
+      tiles.at('vergeDirt', mid.x, mid.z),
+    );
   }
   // kerbs, sidewalks - not where another road's pavement lies (a street's sidewalk never crosses a ramp lane), nor on
   // a plaza's paving (its surveyed islands stand there: a street's sidewalk end would stand loose on the plaza)
@@ -1518,27 +1753,53 @@ function gravelMaterial(relief?: GravelRelief): MeshStandardMaterial {
 
 /**
  * The parkway's low concrete kerb on its outer edge where the map has no barrier there (`wallStyles` barrier 'none'):
- * EDGE_KERB_W wide, EDGE_KERB_H over the pavement, mown grass behind it (drive video 0:42, 1:21-1:31). Visual only (a
- * car rolls over it).
+ * a sloped (mountable) face, not an upright one (drive video 0:42, 1:21-1:31: a pale band leaning back from a dark joint
+ * at the asphalt to the mown grass; the 3DEP lidar shows no step over about 0.1 m there), weathered (the Jerseys' scan)
+ * with road grit swept into the corner at its foot (`kerb_dirt`). Across from the pavement edge:
+ * the joint EDGE_KERB_JOINT, the face rising EDGE_KERB_H over EDGE_KERB_RUN, a rounded top to EDGE_KERB_W, the back
+ * down to the grass. Visual only (a car rolls over it).
  */
-const EDGE_KERB_W = 0.25;
-const EDGE_KERB_H = 0.13;
+const EDGE_KERB_JOINT = 0.03;
+const EDGE_KERB_RUN = 0.3;
+const EDGE_KERB_W = 0.42;
+const EDGE_KERB_H = 0.11;
+/** The grit in the corner at its foot: reaching this far out over the asphalt (m; `kerb_dirt`, ragged inside it). */
+const KERB_DIRT_W = 0.35;
+/** The verge strip's columns across and its lift over the drawn land (m). */
+const VERGE_COLS = 6;
+const VERGE_LIFT = 0.04;
+/** ... its rows along (m), and the steepest land across it (rise per m) it lies on. */
+const VERGE_STEP = 0.5;
+const VERGE_SLOPE = 0.6;
+/** The kerb's tint over the Jersey scan (`edgeKerb`). */
+const KERB_TONE: RGB = [0.9, 0.94, 1];
 function edgeKerb(
   net: Network,
   field: NetField,
   w: Way,
   frames: Frame[],
   acc: Acc,
+  dirt: Acc,
+  verge: Acc,
 ): void {
   if (!(w.stage || w.corr)) return;
   const t0 = -w.sec.paveR;
+  const tj = t0 - EDGE_KERB_JOINT;
+  const tf = tj - EDGE_KERB_RUN;
   const t1 = t0 - EDGE_KERB_W;
+  const td = t0 + KERB_DIRT_W;
   const rows: number[][] = [];
+  const dirtRows: number[][] = [];
+  const vergeRows: [number, number][][] = [];
+  const vergeFoot: number[] = [];
   const on: boolean[] = [];
   for (const fr of frames) {
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
     const [xa, za] = lat(fr, t0);
+    const [xj, zj] = lat(fr, tj);
+    const [xf, zf] = lat(fr, tf);
     const [xb, zb] = lat(fr, t1);
+    const [xd, zd] = lat(fr, td);
     const h = net.surfaceAt(w, fr.i, fr.f, t0);
     on.push(
       net.outerBarrier(w, k) === 'none' &&
@@ -1549,28 +1810,152 @@ function edgeKerb(
     const land = Math.min(h, faceLand(field, fr, xb, zb, -1));
     const bot = Math.max(h - 1, land - 0.05);
     const top = h + EDGE_KERB_H;
+    // (uv: 4 m a unit, `jerseyMaterial`; up the profile from the joint, so the scan's grimy foot lies at the road)
     const u = fr.s / 4;
+    const vf = EDGE_KERB_JOINT / 4;
+    const vt = vf + Math.hypot(EDGE_KERB_RUN, EDGE_KERB_H) / 4;
+    const vb = vt + (EDGE_KERB_W - EDGE_KERB_JOINT - EDGE_KERB_RUN) / 4;
+    // (a cooler grey than the Jerseys' tan: the drive video's kerb is pale grey concrete)
+    const v = (x: number, y: number, z: number, vv: number, c: number) => {
+      const i = acc.v(x, y, z, u, vv);
+      acc.col.splice(i * 3, 3, ...KERB_TONE.map((t) => t * c));
+      return i;
+    };
     rows.push([
-      acc.v(xa, h - 0.02, za, u, 0, 0.82),
-      acc.v(xa, top, za, u, EDGE_KERB_H / 4, 0.82),
-      acc.v(xa, top, za, u, 0, 1),
-      acc.v(xb, top, zb, u, EDGE_KERB_W / 4, 1),
-      acc.v(xb, top, zb, u, 0, 0.82),
-      acc.v(xb, bot, zb, u, (top - bot) / 4, 0.82),
+      // the joint: dark where the asphalt meets the concrete
+      v(xa, h + 0.004, za, 0, 0.45),
+      v(xj, h + 0.006, zj, vf, 0.45),
+      // the sloped face, then the top, then the back
+      v(xj, h + 0.006, zj, vf, 0.95),
+      v(xf, top - 0.01, zf, vt, 0.95),
+      v(xf, top - 0.01, zf, vt, 0.9),
+      v(xb, top, zb, vb, 0.9),
+      v(xb, top, zb, vb, 0.75),
+      v(xb, bot, zb, vb + (top - bot) / 4, 0.75),
+    ]);
+    // (u across: 0 in the corner, 1 out on the road; v along, `kerb_dirt` 4 m a repeat)
+    // (the verge: its columns from the kerb's back out, draped on the land after the loop)
+    vergeRows.push(
+      Array.from({ length: VERGE_COLS + 1 }, (_, j) =>
+        lat(fr, t1 - (j / VERGE_COLS) * VERGE_W),
+      ),
+    );
+    vergeFoot.push(bot);
+    const hd = net.surfaceAt(w, fr.i, fr.f, td);
+    dirtRows.push([
+      dirt.v(xa, h + PAINT_LIFT, za, 0.01, fr.s / 4),
+      dirt.v(xd, hd + PAINT_LIFT, zd, 0.99, fr.s / 4),
     ]);
   }
   for (let k = 0; k + 1 < frames.length; k++) {
     if (!on[k] || !on[k + 1]) continue;
     const a = rows[k];
     const b = rows[k + 1];
-    // (the right side: each face wound to face out of the road, up, and out to the grass)
+    // (the right side: each face wound to face up and out of the road, the back out to the grass)
     for (const [p, q] of [
       [1, 0],
       [3, 2],
       [5, 4],
+      [7, 6],
     ])
       acc.quad(a[p], a[q], b[p], b[q]);
+    const da = dirtRows[k];
+    const db = dirtRows[k + 1];
+    dirt.quad(da[0], da[1], db[0], db[1]);
+    vergeStrip(field, verge, vergeRows[k], vergeRows[k + 1], vergeFoot[k]);
   }
+}
+
+/**
+ * One stretch of the verge strip between two kerb rows: cut into VERGE_STEP m rows along, each column on the drawn
+ * terrain mesh's own height (`meshHeight`: its 1 m grid, so no triangle of a bank behind the kerb pokes through the
+ * strip in teeth) plus VERGE_LIFT. None where the land across it is steeper than VERGE_SLOPE (a cut bank).
+ */
+function vergeStrip(
+  field: NetField,
+  verge: Acc,
+  a: [number, number][],
+  b: [number, number][],
+  foot: number,
+): void {
+  const len = Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]);
+  const n = Math.max(1, Math.ceil(len / VERGE_STEP));
+  let prev: number[] | undefined;
+  for (let r = 0; r <= n; r++) {
+    const f = r / n;
+    const ys: number[] = [];
+    const ps = a.map(([x, z], j) => {
+      const px = x + (b[j][0] - x) * f;
+      const pz = z + (b[j][1] - z) * f;
+      ys.push(meshHeight(field, px, pz) + VERGE_LIFT);
+      return [px, pz];
+    });
+    if (Math.abs(ys[VERGE_COLS] - ys[0]) / VERGE_W > VERGE_SLOPE) {
+      prev = undefined;
+      continue;
+    }
+    const row = ps.map(([px, pz], j) => {
+      const i = verge.v(
+        px,
+        j ? ys[j] : Math.max(ys[j], foot + VERGE_LIFT),
+        pz,
+        px / VERGE_TILE,
+        pz / VERGE_TILE,
+      );
+      const c = j / VERGE_COLS;
+      verge.col.splice(i * 3, 3, c, c, c);
+      return i;
+    });
+    if (prev)
+      for (let j = 0; j < VERGE_COLS; j++)
+        verge.quad(prev[j + 1], prev[j], row[j + 1], row[j]);
+    prev = row;
+  }
+}
+
+/** The drawn terrain mesh's height at (x, z): its 1 m grid corners (the land less `meshSink`), bilinear between them. */
+function meshHeight(field: NetField, x: number, z: number): number {
+  const x0 = Math.floor(x);
+  const z0 = Math.floor(z);
+  const fx = x - x0;
+  const fz = z - z0;
+  const g = (gx: number, gz: number) =>
+    field.ground(gx, gz) - field.meshSink(gx, gz);
+  return (
+    (g(x0, z0) * (1 - fx) + g(x0 + 1, z0) * fx) * (1 - fz) +
+    (g(x0, z0 + 1) * (1 - fx) + g(x0 + 1, z0 + 1) * fx) * fz
+  );
+}
+
+/** A strip of street asphalt along rows (a -> b like `Builder.strip`), the street paving's own world-space texture. */
+function asphaltStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
+  if (rows.length < 2) return;
+  const mid = rows[rows.length >> 1];
+  const acc = tiles.at('junction', mid.x, mid.z);
+  let prev: [number, number] | undefined;
+  for (const r of rows) {
+    const [ia, ib] = [a, b].map(([off, dy, frac]) => {
+      const l = off + frac * r.hw;
+      const x = r.x + r.tz * l;
+      const z = r.z - r.tx * l;
+      return acc.v(x, r.y + dy, z, x / TEX, z / TEX);
+    });
+    if (prev) acc.quad(prev[1], prev[0], ib, ia);
+    prev = [ia, ib];
+  }
+}
+
+/** A street-asphalt surface through rows of points (like `Builder.grid`), the street paving's world-space texture. */
+function asphaltGrid(tiles: Tiles, rows: [number, number, number][][]): void {
+  if (rows.length < 2) return;
+  const mid = rows[rows.length >> 1][rows[0].length >> 1];
+  const acc = tiles.at('junction', mid[0], mid[2]);
+  const ids = rows.map((r) =>
+    r.map(([x, y, z]) => acc.v(x, y, z, x / TEX, z / TEX)),
+  );
+  for (let i = 0; i + 1 < ids.length; i++)
+    for (let j = 0; j + 1 < ids[i].length; j++)
+      acc.quad(ids[i][j], ids[i][j + 1], ids[i + 1][j], ids[i + 1][j + 1]);
 }
 
 /** Shade of the slab's side (dark: the asphalt's cut edge, not lit like the top). */
@@ -2418,16 +2803,30 @@ function crossings(
       }
     }
     const twin = twinD !== undefined;
-    if (!onPlaza && !twin && (a.atEnd || room >= CROSSING_ONE))
-      for (let t = -sec.paveR + 0.45; t < sec.paveL - 0.3; t += 1.2)
-        paintLine(
-          tiles,
-          surf,
-          ...pt(0.6, t + 0.3),
-          ...pt(3.6, t + 0.3),
-          0.6,
-          false,
-        );
+    if (!onPlaza && !twin && (a.atEnd || room >= CROSSING_ONE)) {
+      // (whole bars only, and none where most of them would lie off the pavement - over a trench beside the street,
+      // broken stubs of bars at Austin St's portal, 7 140 m)
+      const bars: number[] = [];
+      let all = 0;
+      for (let t = -sec.paveR + 0.45; t < sec.paveL - 0.3; t += 1.2) {
+        all++;
+        let whole = true;
+        for (const d of [0.6, 2.1, 3.6])
+          for (const e of [0, 0.6])
+            if (surf(...pt(d, t + e)) === undefined) whole = false;
+        if (whole) bars.push(t);
+      }
+      if (bars.length >= Math.max(2, all * CROSSING_KEEP))
+        for (const t of bars)
+          paintLine(
+            tiles,
+            surf,
+            ...pt(0.6, t + 0.3),
+            ...pt(3.6, t + 0.3),
+            0.6,
+            false,
+          );
+    }
     // stop bar across the lanes coming in
     let tIn0: number;
     let tIn1: number;
@@ -2450,7 +2849,14 @@ function crossings(
     if (!onPlaza) {
       // (behind the plaza's own crossing where it has one: never left standing in front of it, 2 438,-1 747)
       const bar = twinD !== undefined ? twinD + 2.8 : 4.525;
-      paintLine(tiles, surf, ...pt(bar, lo), ...pt(bar, hi), 0.45, false);
+      // (none where most of it would lie off the pavement: stubs of a bar over the trench beside the street, Austin
+      // St's portal, 7 140 m)
+      let on = 0;
+      let all = 0;
+      for (let t = lo; t <= hi; t += 0.3, all++)
+        if (surf(...pt(bar, t)) !== undefined) on++;
+      if (on >= all * CROSSING_KEEP)
+        paintLine(tiles, surf, ...pt(bar, lo), ...pt(bar, hi), 0.45, false);
       continue;
     }
     const pieces = Math.max(1, Math.round((hi - lo) / 0.6));
@@ -2539,11 +2945,12 @@ function cutMargin(
   const lat = field.cutLateral(x, z);
   if (lat === -Infinity) return -CUT_FAR;
   const line = portalLine(net, x, z);
-  const along = line
-    ? -((x - line.x) * line.tx + (z - line.z) * line.tz) * line.inward
-    : field.openCut(x, z)
-      ? CUT_FAR
-      : -CUT_FAR;
+  // (away from a portal the wall lines alone: their true distance on the paving side too - a flat -CUT_FAR there put
+  // the clip on the inner vertex of every grid edge across the line, the paving's edge in 1 m teeth over the coping,
+  // Austin St 7 140 m)
+  if (!line) return lat;
+  const along =
+    -((x - line.x) * line.tx + (z - line.z) * line.tz) * line.inward;
   return Math.min(lat, along);
 }
 
@@ -3528,6 +3935,10 @@ function plazaPaint(field: NetField, pl: Plaza, tiles: Tiles): void {
       )
         h = t;
     }
+    // (on the paving drawn on top where it lies higher than that road: bars under it showed as stubs, Austin St's
+    // portal, 7 140 m)
+    const top = field.plazaDrawn(x, z, PLAZA_UNDER);
+    if (h !== undefined && top !== undefined && top > h) h = top;
     // (no street paint on a parkway lane the survey area reaches over)
     if (h !== undefined && field.limitedAt(x, z, h)) return undefined;
     return h;
@@ -3815,6 +4226,9 @@ function markings(
   }
 }
 
+/** A crosswalk keeps its bars only with at least this share of them on paving end to end. */
+const CROSSING_KEEP = 0.6;
+
 function triangulate(
   poly: number[],
   max: number,
@@ -4025,6 +4439,84 @@ function chainLink(
       r.y + base + h + 0.05,
       post,
     );
+  }
+}
+
+/**
+ * A deck's pipe railing (`deckStyles` railing 'pipe', Myrtle Ave, drive video 3:34): galvanised pipe rails on posts of
+ * paired flat bars, each post carried on above as a bare arm curving out over the road beneath. Rail heights over the
+ * parapet (m), post spacing (m), the arms' rise over the top rail and their reach out at the top (m).
+ */
+const PIPE_RAILS = [0.12, 0.38, 0.64, 0.9, 1.15];
+const PIPE_R = 0.025;
+const PIPE_POST = 2.4;
+const PIPE_ARM_H = 1.35;
+const PIPE_ARM_OUT = 0.45;
+const PIPE_ARM_STEPS = 9;
+/** The arm bar's half thickness along the rail (m). */
+const PIPE_ARM_HL = 0.018;
+const GALVANISED: RGB = [0.44, 0.45, 0.44];
+
+/** A pipe railing along `rows` at lateral `off` (`sg`: the deck's side, + = left; the arms lean out that way). */
+function pipeRail(b: Builder, rows: Row[], off: number, sg: number): void {
+  const col = GALVANISED;
+  const top = PIPE_RAILS[PIPE_RAILS.length - 1];
+  for (const h of PIPE_RAILS) {
+    const [lo, hi] = [h - PIPE_R, h + PIPE_R];
+    b.strip(rows, [off - PIPE_R, lo, 0], [off - PIPE_R, hi, 0], col);
+    b.strip(rows, [off + PIPE_R, hi, 0], [off + PIPE_R, lo, 0], col);
+    b.strip(rows, [off - PIPE_R, hi, 0], [off + PIPE_R, hi, 0], col, false);
+    b.strip(rows, [off + PIPE_R, lo, 0], [off - PIPE_R, lo, 0], col, false);
+  }
+  let post = rows[0].d + 0.3;
+  for (let k = 0; k + 1 < rows.length; k++) {
+    const r = rows[k];
+    const q = rows[k + 1];
+    const len = q.d - r.d;
+    if (len <= 0) continue;
+    for (; post <= q.d; post += PIPE_POST) {
+      const f = (post - r.d) / len;
+      const cx = r.x + (q.x - r.x) * f + r.tz * off;
+      const cz = r.z + (q.z - r.z) * f - r.tx * off;
+      const y = r.y + (q.y - r.y) * f;
+      // the post: two flat bars a hand apart along the rail
+      for (const a of [-0.045, 0.045])
+        b.box(
+          cx + r.tx * a,
+          cz + r.tz * a,
+          r.tx,
+          r.tz,
+          0.008,
+          0.035,
+          y - 0.05,
+          y + top + 0.04,
+          col,
+        );
+      // its arm: a bar swept on up from the top rail, bending out over the road beneath (smooth, no stepped boxes)
+      const ring: [number, number, number][][] = [];
+      for (let j = 0; j <= PIPE_ARM_STEPS; j++) {
+        const t = j / PIPE_ARM_STEPS;
+        const out = sg * PIPE_ARM_OUT * t * t;
+        const ay = y + top + PIPE_ARM_H * t;
+        const ax = cx + r.tz * out;
+        const az = cz - r.tx * out;
+        const hn = 0.02 + 0.04 * t;
+        ring.push(
+          [
+            [-PIPE_ARM_HL, -hn],
+            [PIPE_ARM_HL, -hn],
+            [PIPE_ARM_HL, hn],
+            [-PIPE_ARM_HL, hn],
+            [-PIPE_ARM_HL, -hn],
+          ].map(([al, ac]) => [
+            ax + r.tx * al + r.tz * ac,
+            ay,
+            az + r.tz * al - r.tx * ac,
+          ]),
+        );
+      }
+      b.grid(ring, col);
+    }
   }
 }
 
@@ -4423,7 +4915,13 @@ function jointStep(
   };
 }
 
-function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
+function walls(
+  net: Network,
+  field: NetField,
+  w: Way,
+  parts: Parts,
+  tiles: Tiles,
+): void {
   const dl = w.tpl.daylight;
   for (const side of [0, 1] as const) {
     const sg = side === 0 ? 1 : -1;
@@ -4685,6 +5183,8 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
           const tc = tWall + sg * WALL_COPING;
           b.strip(cap, [tWall - sg * 0.08, 0, 0], [tc, 0, 0], color, false);
           // (a street or its sidewalk just behind the cap, at the cap's level: the cap is that pavement)
+          // (a street's asphalt behind it, not a sidewalk: the cap is that street's paving out to the coping)
+          const street: boolean[] = [];
           const paved = cap.map((r, k) => {
             const kk = Math.min(
               i1,
@@ -4693,10 +5193,17 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                 i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
               ),
             );
-            if (w.wallCarried[side][kk]) return true;
             const off = tWall + back + sg * WALK_PROBE;
             const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
-            return !!hit && Math.abs(hit.h - r.y) < 1;
+            // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
+            // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
+            const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
+            // (a city street's trench only: along the parkway's cut the top is a sidewalk, Queens Blvd 7 600 m)
+            street[k] =
+              !isLimited(w) && !!hit && hit.surface.startsWith('asphalt');
+            if (w.wallCarried[side][kk])
+              return level || !hit || hit.h > r.y - WALL_STREET_KERB;
+            return level;
           });
           const carriedAt = (k: number) => paved[k];
           // (a wall carrying a street's edge a few metres back: the cap reaches on to that edge - no strip of land
@@ -4709,7 +5216,9 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
                 i0 + Math.round((k / Math.max(1, cap.length - 1)) * (i1 - i0)),
               ),
             );
-            if (!w.wallCarried[side][kk]) return 0;
+            // (only where the cap is that pavement: no slab at the cap's height standing over a lower sidewalk, a
+            // grey ramp up from it - Myrtle Ave's NE corner)
+            if (!w.wallCarried[side][kk] || !paved[k]) return 0;
             for (let o = 0.5; o <= CAP_REACH; o += 0.5) {
               const off = tWall + back + sg * o;
               // (the city street space paves the land behind the wall: no cap over it, which stood as a grey slab
@@ -4725,31 +5234,55 @@ function walls(net: Network, field: NetField, w: Way, parts: Parts): void {
             }
             return 0;
           });
-          if (reach.some((o) => o > 0))
-            p.conc.strip(
-              cap.map((r, k) => ({
-                ...r,
-                hw: reach[k] + (reach[k] ? 0.3 : 0),
-              })),
-              [tWall + back - sg * 0.05, 0, 0],
-              [tWall + back - sg * 0.05, 0, sg],
-              WALK,
-              false,
-            );
+          // (a street behind: its asphalt, Austin St 7 140 m - the concrete was a sidewalk standing where there is none)
+          const paving = (run: Row[], a: SP, b: SP, asphalt: boolean): void => {
+            if (asphalt) asphaltStrip(tiles, run, a, b);
+            else p.conc.strip(run, a, b, WALK, false);
+          };
+          if (reach.some((o) => o > 0)) {
+            const rows = cap.map((r, k) => ({
+              ...r,
+              hw: reach[k] + (reach[k] ? 0.3 : 0),
+            }));
+            let a = 0;
+            for (let k = 1; k <= rows.length; k++) {
+              if (k < rows.length && street[k] === street[a]) continue;
+              paving(
+                rows.slice(Math.max(0, a - 1), Math.min(rows.length, k + 1)),
+                [tWall + back - sg * 0.05, 0, 0],
+                [tWall + back - sg * 0.05, 0, sg],
+                street[a],
+              );
+              a = k;
+            }
+          }
           let a = 0;
           for (let k = 1; k <= cap.length; k++) {
             if (k < cap.length && carriedAt(k) === carriedAt(a)) continue;
-            const run = cap.slice(a, Math.min(cap.length, k + 1));
+            // (the step between a paved stretch and the coping is the coping's: no pale slab sloping up to it)
+            const run = carriedAt(a)
+              ? cap.slice(a, k)
+              : cap.slice(Math.max(0, a - 1), Math.min(cap.length, k + 1));
             if (run.length >= 2) {
-              if (carriedAt(a))
-                p.conc.strip(
-                  run,
-                  [tc, 0, 0],
-                  [tWall + back, 0, 0],
-                  WALK,
-                  false,
-                );
-              else
+              if (carriedAt(a)) {
+                let c = 0;
+                for (let q = 1; q <= run.length; q++) {
+                  if (q < run.length && street[a + q] === street[a + c])
+                    continue;
+                  const sub = run.slice(
+                    Math.max(0, c - 1),
+                    Math.min(run.length, q + 1),
+                  );
+                  if (sub.length >= 2)
+                    paving(
+                      sub,
+                      [tc, 0, 0],
+                      [tWall + back, 0, 0],
+                      street[a + c],
+                    );
+                  c = q;
+                }
+              } else
                 b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], capColor, false);
             }
             a = k;
@@ -4976,14 +5509,35 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
           rows.filter((r) => r.d < w.cut0),
           rows.filter((r) => r.d > L - w.cut1),
         ])
-          if (piece.length >= 2)
-            p.conc.strip(
-              piece,
-              [sg * foot, -0.02, 0],
-              [sg * edge, -0.02, 0],
-              CONC,
-              false,
+          if (piece.length >= 2) {
+            // (out only as far as it covers a drop - the road beneath, its cut: over the earth behind an abutment at
+            // the deck's level the ground carries on, no pale wedge of slab beside the wall - Myrtle Ave's NE corner)
+            const reach = piece.map((r) => {
+              let t = foot;
+              for (
+                let u = foot + DECK_TOP_STEP;
+                u <= edge + 1e-6;
+                u += DECK_TOP_STEP
+              ) {
+                const l = sg * u;
+                if (
+                  field.ground(r.x + r.tz * l, r.z - r.tx * l) >
+                  r.y - DECK_TOP_DROP
+                )
+                  break;
+                t = u;
+              }
+              return t > edge - DECK_TOP_STEP ? edge : t;
+            });
+            const grid = piece.map((r, k): [number, number, number][] =>
+              [foot, reach[k]].map((t): [number, number, number] => [
+                r.x + r.tz * sg * t,
+                r.y - 0.02,
+                r.z - r.tx * sg * t,
+              ]),
             );
+            if (reach.some((t) => t > foot + 0.1)) p.conc.grid(grid, CONC);
+          }
         for (const dy of [-SLAB_BAND, 0])
           band.strip(
             rows,
@@ -5072,7 +5626,16 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
             false,
           );
         }
-        if (overStone && !jersey && cap.length >= 2)
+        // (a map's pipe railing on the girder's parapet in place of the chain-link: Myrtle Ave, drive video 3:34)
+        // (on the painted steel's weathered material: dull galvanising, grime and rust bleed)
+        if (!jersey && cap.length >= 2 && net.deckRailing(w) === 'pipe')
+          pipeRail(
+            p.paint,
+            cap,
+            sg * (inner + (PARAPET_IN + edge - inner) / 2),
+            sg,
+          );
+        else if (overStone && !jersey && cap.length >= 2)
           chainLink(
             p,
             cap,
@@ -5786,6 +6349,14 @@ const SLAB_EARTH = 0.04;
 const COVER_PROBE = [1.5, 3, 4.5];
 /** ... drawn in this many pieces a side per slab cell (the cells are ~1.5 m). */
 const EARTH_SUB = 3;
+/** Offsets (m) where an earth piece over a slab looks for the street space beside it: one metre out, the outline's cells. */
+const EARTH_STREET_PROBE: [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
 const COVER_MAX = 2.5;
 /** A carriageway under the earth's corner counts this far below or above it (m): the earth filled up to the banks
  * (COVER_MAX) stands that much over the road, and still ends on its edge (no dark teeth over its shoulder). */
@@ -6068,7 +6639,19 @@ function tunnel(
       sideL.push({ x: lx, z: lz, bot, top: row[nCol][1] });
       sideR.push({ x: rx, z: rz, bot, top: row[0][1] });
     }
-    p.conc.grid(top, SLAB_TOP);
+    // (under a survey plaza's streets: where their paving leaves it bare at the portal it is that street's asphalt,
+    // not a grey slab standing in the street - Austin St, 7 140 m)
+    const byPlaza = top.map((row) => {
+      const [x, , z] = row[row.length >> 1];
+      return field.plazaNear(x, z) !== undefined;
+    });
+    for (let a = 0, k = 1; k <= top.length; k++) {
+      if (k < top.length && byPlaza[k] === byPlaza[a]) continue;
+      const run = top.slice(Math.max(0, a - 1), k);
+      if (byPlaza[a]) asphaltGrid(tiles, run);
+      else p.conc.grid(run, SLAB_TOP);
+      a = k;
+    }
     p.conc.wall(sideL, CONC);
     p.conc.wall(sideR, CONC);
     // a street's bore under the parkway (no street grid on it): earth over the slab where no road runs on it - the
@@ -6131,6 +6714,21 @@ function tunnel(
               const [mx, my, mz] = at((u0 + u1) / 2, (v0 + v1) / 2);
               if (field.plazaPaving(mx, mz) !== undefined) continue;
               const corners = [at(u0, v0), at(u1, v0), at(u0, v1), at(u1, v1)];
+              // (on the city street space's outline over the slab: the piece paved like the street around it, no grass
+              // squares in the asphalt at the parkway barrier's foot - the Austin St bore, Kew Gardens, 2 490 m)
+              const streetAt = (x: number, z: number, y: number) => {
+                for (const [dx, dz] of EARTH_STREET_PROBE) {
+                  const h = field.underDrawn(x + dx, z + dz, true);
+                  if (h !== undefined && Math.abs(h - y) < EARTH_TOL) return h;
+                }
+                return undefined;
+              };
+              // (and by a survey plaza's paving: the street's asphalt, no grass patch on top of the portal, Austin St)
+              const street =
+                field.plazaNear(mx, mz) !== undefined ||
+                [[mx, my, mz], ...corners].some(
+                  ([x, y, z]) => streetAt(x, z, y) !== undefined,
+                );
               const floors = [
                 floorAt(u0, v0),
                 floorAt(u1, v0),
@@ -6148,7 +6746,8 @@ function tunnel(
                 continue;
               // (a corner on a carriageway's pavement moves out across it onto its edge line, at most at its level: the
               // grass ends on the road's own edge, no saw teeth of grid cells along it - Wesley Way, 2 575 m)
-              const acc = tiles.at('lawn', mx, mz);
+              const acc = tiles.at(street ? 'underRoad' : 'lawn', mx, mz);
+              const tex = street ? TEX : 4;
               const [a, b, cc, d] = corners.map(([x, y, z], k) => {
                 const o = paved[k];
                 const p =
@@ -6187,7 +6786,8 @@ function tunnel(
                       ),
                     );
                   }
-                  return acc.v(x, yv, z, x / 4, z / 4);
+                  if (street) yv = Math.min(yv, streetAt(x, z, yv) ?? yv);
+                  return acc.v(x, yv, z, x / tex, z / tex);
                 }
                 const sd = p.t >= 0 ? 1 : -1;
                 const pave = sd > 0 ? o.sec.paveL : o.sec.paveR;
@@ -6198,7 +6798,7 @@ function tunnel(
                 const ex = x + o.al.tz[j] * dt;
                 const ez = z - o.al.tx[j] * dt;
                 const ey = Math.min(y, net.surfaceAt(o, p.i, p.f, sd * pave));
-                return acc.v(ex, ey, ez, ex / 4, ez / 4);
+                return acc.v(ex, ey, ez, ex / tex, ez / tex);
               });
               acc.quad(a, b, cc, d);
             }
@@ -7008,6 +7608,101 @@ function wallAprons(
       flush();
     }
   }
+}
+
+/**
+ * A street in an open cut (its approach to a short tunnel, Austin St at 7 140 m): the strip between its pavement edge and
+ * the cut wall's face is a concrete apron at the road's level (`wallAprons`' look), no earth on the trench floor.
+ */
+function cutVerges(net: Network, field: NetField, w: Way, parts: Parts): void {
+  if (w.stage || w.tpl.cutBarrier || w.internal) return;
+  const ports = streetPortals(net);
+  // (a trench: walls both sides, near a street tunnel's portal - not a street along a cut wall with a grass verge)
+  const trench = (i: number) =>
+    w.wall[0][i] === WALL_CUT &&
+    w.wall[1][i] === WALL_CUT &&
+    w.st[i] !== ST_TUNNEL &&
+    ports.some(
+      ([x, z]) => Math.hypot(w.al.x[i] - x, w.al.z[i] - z) < CUT_VERGE_PORTAL,
+    );
+  for (const side of [0, 1] as const) {
+    const sg = side === 0 ? 1 : -1;
+    const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+    const foot = side === 0 ? w.sec.footL : w.sec.footR;
+    const cut = (i: number) =>
+      trench(i) && foot + wallOff(w, i, side) - pave > CUT_VERGE_MIN;
+    let i0 = -1;
+    for (let i = 0; i <= w.al.n; i++) {
+      if (i < w.al.n && cut(i)) {
+        if (i0 < 0) i0 = i;
+        continue;
+      }
+      if (i0 >= 0 && i - 1 > i0) {
+        const rows: Row[] = [];
+        const face: number[] = [];
+        for (const s of rowsBetween(w, w.al.s[i0], w.al.s[i - 1])) {
+          const fr = frameAt(w, s);
+          rows.push(
+            rowOf(
+              fr,
+              net.surfaceAt(w, fr.i, fr.f, sg * pave) + 0.01,
+              sideShift(fr, side),
+            ),
+          );
+          face.push(foot + wallOff(w, sampleAt(w.al, s), side));
+        }
+        const p = parts.at(rows[0].x, rows[0].z);
+        // (over the land drawn at the wall's foot where it lies higher: the apron rises to it, no earth showing)
+        const rise = (r: Row, t: number) =>
+          Math.max(
+            0,
+            field.ground(r.x + r.tz * t, r.z - r.tx * t) -
+              field.meshSink(r.x + r.tz * t, r.z - r.tx * t) -
+              r.y +
+              0.03,
+          );
+        for (let k = 0; k + 1 < rows.length; k++) {
+          const pr = [rows[k], rows[k + 1]];
+          const o = Math.min(face[k], face[k + 1]);
+          const dIn = Math.max(...pr.map((r) => rise(r, sg * (pave + 0.2))));
+          const dOut = Math.max(...pr.map((r) => rise(r, sg * (o - 0.2))));
+          p.conc.strip(
+            pr,
+            side === 0 ? [sg * pave, dIn, 0] : [sg * o, dOut, 0],
+            side === 0 ? [sg * o, dOut, 0] : [sg * pave, dIn, 0],
+            APRON,
+            false,
+          );
+        }
+      }
+      i0 = -1;
+    }
+  }
+}
+/** A cut wall's face this far out past the pavement edge at least (m) has an apron in front of it (`cutVerges`), within
+ * this far of a street tunnel's portal (m). */
+const CUT_VERGE_MIN = 0.3;
+const CUT_VERGE_PORTAL = 60;
+/** The portals (x, z) of the streets' tunnels (not the stage road's), once per network. */
+const portalsOf = new WeakMap<Network, [number, number][]>();
+function streetPortals(net: Network): [number, number][] {
+  let ps = portalsOf.get(net);
+  if (ps) return ps;
+  ps = [];
+  for (const w of net.ways) {
+    if (w.stage || w.internal) continue;
+    for (let i = 0; i < w.al.n; i++)
+      if (
+        w.st[i] === ST_TUNNEL &&
+        (i === 0 ||
+          i === w.al.n - 1 ||
+          w.st[i - 1] !== ST_TUNNEL ||
+          w.st[i + 1] !== ST_TUNNEL)
+      )
+        ps.push([w.al.x[i], w.al.z[i]]);
+  }
+  portalsOf.set(net, ps);
+  return ps;
 }
 
 function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {

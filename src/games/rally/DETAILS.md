@@ -209,10 +209,33 @@ Per-map settings live in `MapDef.environment`; everything has a default.
 
 - **Light:** the sun follows `timeOfDay` (or `sunElevation` / `sunAzimuth`); a lower sun is warmer and dimmer (raise `exposure`).
   Cool sky fill + warm ground bounce; a PMREM of the sky gives paint, glass and water reflections.
-- **Sun against sky** (`DAY_LIGHT` in `engine/environment.ts`): on flat ground the sky gives about a third of the sun's
-  light, so cast shadows are dark; faces turned from the sun get the ground's bounce (the hemisphere light's ground
-  colour). Only the env map's diffuse share is cut (`envDiffuse`, `wsEnvCut`); reflections keep `envIntensity`. Under a
-  cloud deck it eases back to the full sky. The studio uses `CLASSIC_LIGHT` (sky at three quarters of the sun); `?look=classic` shows it in game.
+- **Per-map light** (the studio; night has its own, `engine/night.ts`): the map's numbers with
+  `CLASSIC_LIGHT` in `engine/environment.ts` (sky at three quarters of the sun, no bounce). `DAY_LIGHT` (sky a third of
+  the sun, warm bounce) stays the reference for the lamps' strength and the dusk blend.
+- **Physical light (the game's light by day, not in the studio):** one atmosphere model
+  (`engine/atmosphere.ts`: Rayleigh, Mie from the map's `turbidity`, ozone, multiple scattering; CPU, once per apply)
+  replaces `DAY_LIGHT`, `skyBrightness`, `fogColor` and all of `goldenHour` but its grade.
+  - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
+    disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light.
+  - Sky light: the env scene as a `LightProbe` (SH9) for every material (Lambert trees, crops, far forest and horizon take
+    no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
+    `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and
+    navy; the exposure meters against it. Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
+    terms, everything else takes the terrain's sky in view and loses the share the stand of trees round it shuts out
+    (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
+    (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
+    shade a leaf takes only a share of the sun (`V2.leafSun`), every leaf (near card, impostor, far forest) any sun (`V2.leafLit`, else lit tips
+    seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash
+    out): all were tuned to the per-map light's weaker sun.
+  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it.
+  - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
+    (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
+    like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
+    (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`), never by the frame, so it
+    cannot chase itself; the env map's sunlit ground a car
+    reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
+    light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
+    the scene light (`V2.white`), the map's own tone curve (ACES) and grade.
 - **Shadows:** three layers, each taking over where the one before ends, blended in `engine/world-shading.ts`
   (`SUN_TERMS`, `SUN_SHADOW`):
   - the sun's shadow map ahead of the camera (`quality.shadowExtent`, snapped to texels), every frame. Trees cast into
@@ -454,6 +477,21 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Generated trees' leaves** (`trees/leaves/<style>.webp` + `-n.webp`, `scripts/trees/bake-leaves.py`): the broadleaf and
   pine sprays are photo crops of the same LOLIPOP packs' leaf textures (normal + thickness from the pack normal map), decoded
   in the tree worker (`trees/leafphoto.ts`); node tests, vines and the narrow / juniper styles keep the drawn atlas (`leaftex.ts`).
+  Shading (`trees/materials.ts`): each card's value (+-15 %) and hue spread round its tree's tint, seeded by its centre
+  (`CARD_VALUE` / `CARD_HUE`, vertex only), so a crown is never one flat tone; inside a card a smooth hue / value pattern
+  over the atlas (`LEAF_HUE` / `LEAF_VALUE`, patches of two or three leaves, no texture fetch, faded out where a pixel spans
+  a patch) sets leaf against leaf. The atlas is near grey, so the colour is the species palette's (`foliage.palette`):
+  summer broadleaf palettes (and the green stops of the spring / autumn ramps, `trees/seasons.ts`) sit at hue ~110-125
+  (CIE LCh), chroma ~25-40, like sunlit leaves; conifers stay bluer and duller; spring's fresh greens no lighter than
+  L* 44. On a season ramp a leaf mixes its two neighbouring colours, but picks one where they are far apart (`RAMP_PICK`
+  in `trees/mesh.ts`: green leaf or yellow broom bloom, never a muddy mix); blossom is not drawn (petals on leaf cards
+  read as dead leaves). A sprite's own crown shades it by its depth along the sun in the crown's ellipsoid
+  (`fitShadeCrown`: the radii that hold most of the leaves, so one long limb does not size it); near the camera half of
+  that is a seeded sun-fleck-or-shade roll per card (`DAPPLE_MIX`). The light through a back-lit leaf (`FOLIAGE_TERM`)
+  is its albedo less most of the blue: yellow-green. Seen from below a card shows a share of its leaves' paler underside (`vTreeUnder`, `UNDER_MIN`..1 per card). Impostors (far forest too) shade their crown like the
+  far sprites: the light through the crown's ellipsoid to the pixel's baked point (`IMPOSTOR_SELF_SHADE`), on the sun and
+  the sky, so a far tree has a darker heart and underside; their third atlas layer holds the sprites' thickness and AO
+  (the AO darkens the sky light only, as on the sprites).
 - **Hero trees** (`pack_pine` / `pack_oak` / `pack_fir` / `pack_birch` / `pack_maple` / `pack_elm` / `pack_willow` / `pack_lilac` /
   `pack_bush`, `assets/builders/tree-packs.ts`): CC BY pack models, kept in the catalog but used by no map (every map grows
   generated trees only; they cost too much). The hooks stay: `MapDef.heroTrees` (a share of a species' scattered trees near
@@ -1074,8 +1112,8 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 
 ## Screenshots
 
-README / map / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, ids and
-every setting in `scripts/rally/screenshots.json`). Each is the game canvas at 1536x864 (no HUD), `quality=high`, car dropped on
+README / map / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--settle <s>`
+for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Each is the game canvas at 1536x864 (no HUD), `quality=high`, car dropped on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chase camera, dry weather, default livery, and the stage's
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
@@ -1097,7 +1135,7 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 | `test/forest-stage.jpg`        | test             | skoda_rally | 600 m                       | summer 15:48  | Forest gravel between the pines, white marker posts                                                            |
 | `vodno/start-line.jpg`         | vodno            | skoda_rally | start                       | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                                                                     |
 | `vodno/hairpins.jpg`           | vodno            | skoda_rally | 1325 m                      | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                                                           |
-| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally | 4400 m (free camera)        | summer 10:00  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
+| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
 | `start.jpg`                    | ajvatovci        | zastava_101 | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
 | `ui-stage.jpg`                 | menu             | -           | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
 | `thumbnail.jpg`                | jackie           | skoda_rally | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |

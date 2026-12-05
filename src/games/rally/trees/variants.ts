@@ -22,7 +22,7 @@ import {
  * `coverageMips`): cached variants and atlases regenerate. A re-baked photo leaf style (scripts/trees/bake-leaves.py)
  * changes its baked mean, which the keys carry (`photoStamp`).
  */
-export const GENERATOR_VERSION = 35;
+export const GENERATOR_VERSION = 44;
 
 /** A photo leaf style's bake in the cache keys (its mean shade), '' for a drawn style. */
 function photoStamp(style: LeafStyle): string {
@@ -40,6 +40,7 @@ export interface TreeVariantInfo {
   radius: number;
   sphere: { cy: number; r: number };
   crown: Crown;
+  shadeCrown: Crown;
   foliageColor: V3;
   /** Collision capsules (object space), 7 floats each: ax ay az bx by bz radius. */
   capsules: Float32Array;
@@ -131,6 +132,7 @@ export function generateVariant(
       radius: meshes.radius,
       sphere: meshes.sphere,
       crown: meshes.crown,
+      shadeCrown: meshes.shadeCrown,
       foliageColor: meshes.foliageColor,
       capsules: skeletonCapsules(sk, def),
     },

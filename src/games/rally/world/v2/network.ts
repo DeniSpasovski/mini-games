@@ -64,6 +64,8 @@ import type {
 export const ST_GROUND = 0;
 export const ST_DECK = 1;
 export const ST_TUNNEL = 2;
+/** A tunnel's bore may be this much wider a side than its approach and still run on from it at the portal (m). */
+const PORTAL_WIDEN = 1.2;
 /** Deck surface to soffit (m). */
 export const DECK_DEPTH = 1.3;
 /** `wallsOf`: an underpass wall under a deck only where its soffit stands this far above the road (m). */
@@ -195,6 +197,11 @@ const MEDIAN_GORE_DH = 0.6;
 export const BARRIER_OFF = 0.45;
 /** The shared median Jersey's centre eased over this many samples each way (~2 m apart): no wiggle with the gap. */
 const MEDIAN_BAR_EASE = 10;
+/** A plaza island within this of a tunnel portal's footways lies across its headwall (`portalIslands`, m) ... */
+const PORTAL_ISLAND_PAD = 1;
+/** ... and reaching this far out over its open cut (m), from no further than PORTAL_ISLAND_REACH in or out. */
+const PORTAL_ISLAND_OUT = 1.2;
+const PORTAL_ISLAND_REACH = 8;
 
 /** Way w's barrier centre on `side` past its pavement edge at sample i + f (m): BARRIER_OFF, or `Way.medianBar`. */
 export function barrierOff(w: Way, side: 0 | 1, i: number, f = 0): number {
@@ -1133,6 +1140,7 @@ export class Network {
     this.coupleMerges();
     this.gores();
     this.medianGores();
+    this.portalIslands();
     this.surveyVerges();
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
@@ -2888,6 +2896,56 @@ export class Network {
     }
   }
 
+  /**
+   * A survey plaza's raised island lying across a tunnel portal (a sidewalk outline drawn over the headwall, half of it
+   * out over the open cut: Austin St under Union Tpke, 7 140 m) is left out; the plaza's paving runs to the portal.
+   */
+  private portalIslands(): void {
+    // each portal: its centre, the way out of the bore, the half width it opens over
+    const portals: number[][] = [];
+    for (const w of this.ways) {
+      if (w.internal) continue;
+      const n = w.al.n;
+      for (let i = 0; i < n; i++) {
+        if (w.st[i] !== ST_TUNNEL) continue;
+        const r = Math.max(w.sec.footL, w.sec.footR) + PORTAL_ISLAND_PAD;
+        for (const d of [-1, 1]) {
+          const j = i + d;
+          if (j >= 0 && j < n && w.st[j] === ST_TUNNEL) continue;
+          portals.push([
+            w.al.x[i],
+            w.al.z[i],
+            d * w.al.tx[i],
+            d * w.al.tz[i],
+            r,
+          ]);
+        }
+      }
+    }
+    if (!portals.length) return;
+    // (an island that ends at the portal - a median on the street over a bore's roof - stays)
+    const overhangs = (pts: number[]) =>
+      portals.some(([x, z, ox, oz, r]) => {
+        let inside = false;
+        let out = false;
+        for (let k = 0; k < pts.length; k += 2) {
+          const dx = pts[k] - x;
+          const dz = pts[k + 1] - z;
+          const along = dx * ox + dz * oz;
+          if (Math.abs(dx * oz - dz * ox) > r) continue;
+          if (along < 0 && along > -PORTAL_ISLAND_REACH) inside = true;
+          if (along > PORTAL_ISLAND_OUT && along < PORTAL_ISLAND_REACH)
+            out = true;
+        }
+        return inside && out;
+      });
+    for (const pl of this.plazas)
+      pl.islands = pl.islands.filter(
+        (il) =>
+          il.kind === 'painted' || il.pts.length < 6 || !overhangs(il.pts),
+      );
+  }
+
   /** The strip between a `sharedMedian` carriageway and the stage road's median Jersey, paved (MEDIAN_GORE_MAX). */
   private medianGores(): void {
     const near = new Map<number, Projection>();
@@ -3509,8 +3567,19 @@ export class Network {
         // the same street continues, or a ramp changes width / loses its sidewalk in a gentle bend: no polygon, the
         // wider surface simply runs on (a polygon there cut both arms back and left a gap)
         const gentle = a.dx * b.dx + a.dz * b.dz < -0.9;
+        // a two-way street tunnel's portal: the road runs on into its bore (a little wider) - no junction patch at the
+        // portal line with a seam across the road and the walls of both stopping short of it, the bank showing between
+        // (Austin St 7 140 m); not yet the one-way ramps' (Woodhaven Blvd: their widths and lines step at the node)
+        const portal =
+          straight &&
+          !a.way.oneway &&
+          !b.way.oneway &&
+          !!a.way.tags.tunnel !== !!b.way.tags.tunnel &&
+          Math.abs(a.hwL - b.hwR) < PORTAL_WIDEN &&
+          Math.abs(a.hwR - b.hwL) < PORTAL_WIDEN;
         if (
           (straight && same) ||
+          portal ||
           (gentle && a.way.tpl.kerbH === 0 && b.way.tpl.kerbH === 0)
         ) {
           node.kind = 'joint';
@@ -5246,6 +5315,12 @@ export class Network {
   deckClearSpan(w: Way): boolean {
     const osm = w.id.split('.')[0];
     return this.deckStyles.find((d) => d.way === osm)?.piers === 'none';
+  }
+
+  /** Way `w`'s deck railing when the map's `deckStyles` names one (OSM way id), undefined = the chain-link. */
+  deckRailing(w: Way): 'pipe' | undefined {
+    const osm = w.id.split('.')[0];
+    return this.deckStyles.find((d) => d.way === osm)?.railing;
   }
 
   /** Way `w`'s deck abutments when the map's `deckStyles` names them (OSM way id), undefined = by the deck's face. */

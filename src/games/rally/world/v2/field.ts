@@ -64,6 +64,14 @@ const isRampOrLimited = (w: Way): boolean =>
 const SINK = 0.04;
 /** The land this far (m) under the city street space's paving (drawn with no depth bias: more room than SINK). */
 const UNDER_SINK = 0.1;
+/** Land just past the street space's outline at most this far over its paving (m) is sunk under the paving's edge. */
+const OUTLINE_FLUSH = 0.35;
+const OUTLINE_CELLS: [number, number][] = [
+  [-0.5, -0.5],
+  [0.5, -0.5],
+  [-0.5, 0.5],
+  [0.5, 0.5],
+];
 
 interface PlazaField {
   pl: Plaza;
@@ -1460,7 +1468,20 @@ export class NetField {
     for (let k = 0; k < memo.length; k += 4)
       if (memo[k] === x && memo[k + 1] === z && memo[k + 2] === (skip ?? null))
         return memo[k + 3] as number;
-    const h = this.groundAt(x, z, skip);
+    let h = this.groundAt(x, z, skip);
+    // (just past the city street space's outline, in its edge cells, where the land lies about level with its paving:
+    // under the paving's edge - the 1 m terrain cells across a slanted outline stood up through the sidewalk in saw
+    // teeth, 7 564 m)
+    if (this.under && this.underDrawn(x, z) === undefined) {
+      // (any edge cell the point is a corner of: a terrain vertex on that cell's far side too)
+      let uo: number | undefined;
+      for (const [dx, dz] of OUTLINE_CELLS) {
+        const v = this.underDrawn(x + dx, z + dz, true);
+        if (v !== undefined && (uo === undefined || v < uo)) uo = v;
+      }
+      if (uo !== undefined && h > uo - UNDER_SINK && h < uo + OUTLINE_FLUSH)
+        h = uo - UNDER_SINK;
+    }
     memo.splice(0, 4);
     memo.push(x, z, skip ?? null, h);
     return h;
