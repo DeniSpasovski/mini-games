@@ -120,6 +120,46 @@
     "note": "The gravel at night, headlights on"
   },
   {
+    "id": "rattler-ledge-climb",
+    "file": "src/games/rally/maps/rattler/screenshots/ledge-climb.jpg",
+    "stage": "rattler",
+    "car": "subie_wrx_sti",
+    "season": "summer",
+    "tod": 15.5,
+    "spawn": 300,
+    "note": "The climb on the ledge, hardwoods and birch"
+  },
+  {
+    "id": "rattler-mine-meadow",
+    "file": "src/games/rally/maps/rattler/screenshots/mine-meadow.jpg",
+    "stage": "rattler",
+    "car": "subie_wrx_sti",
+    "season": "summer",
+    "tod": 15.5,
+    "spawn": 1880,
+    "note": "Old mine meadows on the plateau"
+  },
+  {
+    "id": "rattler-finish-meadow",
+    "file": "src/games/rally/maps/rattler/screenshots/finish-meadow.jpg",
+    "stage": "rattler",
+    "car": "subie_wrx_sti",
+    "season": "summer",
+    "tod": 15.5,
+    "spawn": 5480,
+    "note": "Wet meadow before the finish, white pines over it"
+  },
+  {
+    "id": "rattler-night",
+    "file": "src/games/rally/maps/rattler/screenshots/night.jpg",
+    "stage": "rattler",
+    "car": "subie_wrx_sti",
+    "season": "summer",
+    "tod": 1,
+    "spawn": 1880,
+    "note": "The mine meadows at night, headlights on"
+  },
+  {
     "id": "test-forest-stage",
     "file": "src/games/rally/maps/test/screenshots/forest-stage.jpg",
     "stage": "test",

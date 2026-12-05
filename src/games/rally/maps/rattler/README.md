@@ -4,6 +4,14 @@ A narrow forest gravel road near Morris, south of Wellsboro, Pennsylvania, inspi
 hemlock, a rolling plateau past old mine meadows, sweeping bends through the woods and a last climb over a crest to the finish meadow.
 5.5 km timed. Map id `rattler`, test map (dev server only), on the v2 road engine (`src/games/rally/world/v2/`).
 
+![Ledge climb](screenshots/ledge-climb.jpg)
+
+|                                                                |
+| -------------------------------------------------------------- |
+| ![Old mine meadows](screenshots/mine-meadow.jpg)               |
+| ![Wet meadow before the finish](screenshots/finish-meadow.jpg) |
+| ![Rattler at night](screenshots/night.jpg)                     |
+
 The stage road is the road as the lidar measured it, metre by metre (`road-survey.json`, `scripts/realmap/road_survey.py`):
 height, the fall of each half, the driven width, the banks. On top of it `world/v2/relief.ts` lays what the lidar cannot
 see, where it really forms: packed wheel tracks with a loose ridge between them, a thin band of loose stones along each edge, washboard on the
