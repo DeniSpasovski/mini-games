@@ -190,7 +190,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       },
       smoothing: 120,
       maxGrade: 0.07,
-      bank: 0.04,
+      bank: 0.07, // (the lidar: 4-7 % in the middle sweeps, `NetworkDef.falls` where surveyed)
       clearance: 4.6,
       deck: 'stone',
       // cobra-head lamps on the outer verge (drive videos: right side only, none on the median)
@@ -232,7 +232,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       },
       smoothing: 120,
       maxGrade: 0.07,
-      bank: 0.04,
+      bank: 0.07,
       deck: 'stone',
       lampEvery: 42,
       cutBarrier: 'jersey',

@@ -75,8 +75,8 @@ describe.each(ALL_MAPS.map((m) => [m.id, m] as const))('map %s', (_id, map) => {
       const hc = world.heightAt(c.x, c.z);
       const hl = world.heightAt(c.x + lx, c.z + lz);
       const hr = world.heightAt(c.x - lx, c.z - lz);
-      // (v2 roads are banked in bends: up to 4 % across the half width)
-      const tol = map.network ? 0.2 : 0.15;
+      // (v2 roads are banked in bends: the parkway's surveyed bank up to 10 % across the half width)
+      const tol = map.network ? 0.1 * (c.halfWidth - 0.5) + 0.05 : 0.15;
       expect(Math.abs(hc - hl)).toBeLessThan(tol);
       expect(Math.abs(hc - hr)).toBeLessThan(tol);
       world.sampleGround(c.x, c.z, s);
