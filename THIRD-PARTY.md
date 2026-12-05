@@ -158,7 +158,7 @@ Four smoke sprites from Particle Pack 1.1 by Kenney (kenney.nl, CC0; the copy at
 
 ### Building textures (baked into `src/games/rally/engine/facades/`)
 
-CC0 scans from Poly Haven, resized to 512 px tiles by `scripts/facades/bake.py`: Painted Plaster Wall (Amal Kumar), Brick Wall 006 (Jan Burghardt), Red Brick (Rob Tuytel), Plaster Stone Wall 02 (Charlotte Baglioni), Concrete Wall 007 (Dario Barresi, Rico Cilliers, Charlotte Baglioni), Corrugated Iron 03 (Charlotte Baglioni), Concrete Slab Wall (Dimitrios Savva), Sandstone Blocks 05 (Rob Tuytel), White Planks Clean (Rob Tuytel), Clay Roof Tiles 03 (Amal Kumar), Stone Wall (Charlotte Baglioni, Dario Barresi; made grey for Vodno's dry-stone walls). No credit is required.
+CC0 scans from Poly Haven, resized to 512 px tiles by `scripts/facades/bake.py`: Painted Plaster Wall (Amal Kumar), Brick Wall 006 (Jan Burghardt), Red Brick (Rob Tuytel), Plaster Stone Wall 02 (Charlotte Baglioni), Concrete Wall 007 (Dario Barresi, Rico Cilliers, Charlotte Baglioni), Corrugated Iron 03 (Charlotte Baglioni), Concrete Slab Wall (Dimitrios Savva), Sandstone Blocks 05 (Rob Tuytel), White Planks Clean (Rob Tuytel), Clay Roof Tiles 03 (Amal Kumar), Stone Wall (Charlotte Baglioni, Dario Barresi; made grey for Vodno's dry-stone walls), Wood Plank Wall (Dimitrios Savva; the Vodno gazebos' timber, also turned for the posts). No credit is required.
 
 ### Kaboom environment light (baked into `src/games/kaboom/assets/hdri/`)
 

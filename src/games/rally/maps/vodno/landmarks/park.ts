@@ -1,4 +1,5 @@
 import {
+  Color,
   CylinderGeometry,
   IcosahedronGeometry,
   Matrix4,
@@ -18,6 +19,8 @@ import { placeAt, type Local, type V2, type V3 } from './common';
 export const WOOD = '#6d4a2b';
 export const LOG = '#5e3a20';
 export const DARK_WOOD = '#4a3320';
+/** The gazebos' low plank walls: dark red-brown stain over the timber boards. */
+const BOARDS = '#8a4a3a';
 const GREY = '#9ba1a5';
 const WHITE = '#ecece6';
 const BLUE = '#1d4fa3';
@@ -103,10 +106,10 @@ export function picnicTable(
   yaw: number,
 ): void {
   const m = placeAt(x, y, z, yaw);
-  l.box('paint', [-1, 0.74, -0.4], [1, 0.8, 0.4], WOOD, m);
+  l.box('timber', [-1, 0.74, -0.4], [1, 0.8, 0.4], WOOD, m);
   for (const s of [-1, 1]) {
     l.box(
-      'paint',
+      'timber',
       [-1, 0.42, s * 0.78 - 0.14],
       [1, 0.47, s * 0.78 + 0.14],
       WOOD,
@@ -114,7 +117,7 @@ export function picnicTable(
     );
     for (const e of [-0.8, 0.8])
       l.box(
-        'paint',
+        'timberPost',
         [e - 0.04, 0, s * 0.78 - 0.04],
         [e + 0.04, 0.42, s * 0.78 + 0.04],
         DARK_WOOD,
@@ -122,7 +125,13 @@ export function picnicTable(
       );
   }
   for (const e of [-0.7, 0.7])
-    l.box('paint', [e - 0.04, 0, -0.34], [e + 0.04, 0.74, 0.34], DARK_WOOD, m);
+    l.box(
+      'timberPost',
+      [e - 0.04, 0, -0.34],
+      [e + 0.04, 0.74, 0.34],
+      DARK_WOOD,
+      m,
+    );
 }
 
 /** A park bench, 1.7 m long along the piece's x, its back towards -z. */
@@ -400,7 +409,10 @@ export function logRail(
   }
 }
 
-/** A pitched pyramid roof over a regular `n`-gon: eave ring at `y0` (radius `r`), apex at `apex`. */
+/**
+ * A pitched pyramid roof over a regular `n`-gon: eave ring at `y0` (radius `r`), apex at `apex`. The sheets run down
+ * each slope (UVs along the eave and up the slope), with a cap along every hip.
+ */
 function pyramidRoof(
   l: Local,
   at: (px: number, pz: number) => V2,
@@ -411,6 +423,8 @@ function pyramidRoof(
   key: MatKey,
   color: string,
   under: string,
+  /** The hip caps' colour (none: bare hips). */
+  cap?: string,
 ): void {
   const ring: V2[] = [];
   for (let k = 0; k < n; k++) {
@@ -421,6 +435,14 @@ function pyramidRoof(
   for (let k = 0; k < n; k++) {
     const a = ring[k];
     const b = ring[(k + 1) % n];
+    // The slope's frame: u along the eave, v up the slope (metres).
+    const eave = new Vector3(b[0] - a[0], 0, b[1] - a[1]).normalize();
+    const mid = new Vector3((a[0] + b[0]) / 2, y0, (a[1] + b[1]) / 2);
+    const up = new Vector3(c[0], apex, c[1]).sub(mid).normalize();
+    const uvOf = (p: V3): V2 => {
+      const d = new Vector3(p[0] - a[0], p[1] - y0, p[2] - a[1]);
+      return [d.dot(eave), d.dot(up)];
+    };
     l.fan(
       key,
       [
@@ -430,10 +452,10 @@ function pyramidRoof(
       ],
       color,
       [0, 1, 0],
-      (p) => [p[0], p[2]],
+      uvOf,
     );
     l.fan(
-      'paint',
+      'timber',
       [
         [a[0], y0 - 0.1, a[1]],
         [b[0], y0 - 0.1, b[1]],
@@ -453,10 +475,24 @@ function pyramidRoof(
         [b[0], y0 - 0.1, b[1]],
         [a[0], y0 - 0.1, a[1]],
       ],
-      under,
+      color,
       out,
       () => [0, 0],
     );
+    if (cap) {
+      // (starting a little in from the eave corner, so the cap's end sits on the sheets)
+      const t = 0.04;
+      const sx = a[0] + (c[0] - a[0]) * t;
+      const sz = a[1] + (c[1] - a[1]) * t;
+      strut(
+        l,
+        [sx, y0 + (apex - y0) * t + 0.03, sz],
+        [c[0], apex + 0.03, c[1]],
+        0.1,
+        'paint',
+        cap,
+      );
+    }
   }
 }
 
@@ -470,6 +506,8 @@ export interface GazeboOptions {
   open?: number[];
   /** Picnic tables inside. */
   tables?: number;
+  /** The ground's height at a point (the piece's frame, same origin as `y`): the posts reach down to it on a slope. */
+  ground?: (x: number, z: number) => number;
 }
 
 /**
@@ -487,6 +525,13 @@ export function gazebo(
   const at = turn(cx, cz, yaw);
   const R = o.apothem / Math.cos(Math.PI / 8);
   const H = 2.5;
+  // The roof: its eave (top) at the beams' height, its sheets 10 cm thick. The posts and the wall plate on them stop
+  // under the sheets (the roof's underside over a point at distance `rad` from the centre), so none pokes through.
+  const eaveR = R + 0.75;
+  const eaveA = eaveR * Math.cos(Math.PI / 8);
+  const apexY = y + H + 1.9;
+  const underAt = (rad: number): number =>
+    y + H - 0.1 + (eaveA - rad) * ((apexY - (y + H)) / eaveA) - 0.03;
   const corner = (k: number): V2 => {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
     return at(Math.cos(a) * R, Math.sin(a) * R);
@@ -494,16 +539,34 @@ export function gazebo(
   const open = new Set(o.open ?? []);
   for (let k = 0; k < 8; k++) {
     const c = corner(k);
-    post(l, c[0], c[1], y - 0.4, y + H, 0.22, 'paint', LOG);
+    post(
+      l,
+      c[0],
+      c[1],
+      Math.min(y - 0.4, (o.ground?.(c[0], c[1]) ?? y) - 0.3),
+      underAt(R + 0.16),
+      0.22,
+      'timberPost',
+      LOG,
+    );
     if (!open.has(k)) {
       const d = corner((k + 1) % 8);
       // Low plank wall with a rail on top.
-      wallSeg(l, c, d, y + 0.2, y + 1.15, 0.07, 'paint', '#6b2e1f');
-      wallSeg(l, c, d, y + 1.15, y + 1.22, 0.14, 'paint', WOOD);
+      wallSeg(l, c, d, y + 0.2, y + 1.15, 0.07, 'timber', BOARDS);
+      wallSeg(l, c, d, y + 1.15, y + 1.22, 0.14, 'timber', WOOD);
     }
     const d2 = corner((k + 1) % 8);
-    // The beam on the posts' tops.
-    wallSeg(l, c, d2, y + H - 0.25, y + H, 0.16, 'paint', LOG);
+    // The wall plate on the posts' tops, up to the roof.
+    wallSeg(
+      l,
+      c,
+      d2,
+      underAt(R + 0.1) - 0.3,
+      underAt(R + 0.1),
+      0.16,
+      'timber',
+      LOG,
+    );
   }
   // Floor: packed earth, a little over the ground.
   const floor: V3[] = [];
@@ -513,16 +576,18 @@ export function gazebo(
   pyramidRoof(
     l,
     at,
-    y + H - 0.2,
-    R + 0.75,
-    y + H + 1.9,
+    y + H,
+    eaveR,
+    apexY,
     8,
     o.roofKey ?? 'sheet',
     o.roof,
-    '#5a4636',
+    '#8a6a50',
+    // (the hip caps: the roof's colour, darker)
+    `#${new Color(o.roof).multiplyScalar(0.55).getHexString()}`,
   );
   l.box(
-    'paint',
+    'timberPost',
     [cx - 0.1, y + H + 1.8, cz - 0.1],
     [cx + 0.1, y + H + 2.2, cz + 0.1],
     DARK_WOOD,
