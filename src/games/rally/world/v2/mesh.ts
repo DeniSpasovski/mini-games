@@ -3126,6 +3126,8 @@ const CORRIDOR_RISE = 0.3;
 const CORRIDOR_EDGE = { h: 0 };
 /** ... nor on a gore island: cut this far (m) past the island's pavement edges. */
 const GORE_CUT = 1;
+/** A street space point behind a cut wall is lifted to its top (`NetField.cutWallTop`) only past this much (m). */
+const UNDER_WALL_LIFT = 0.15;
 export function streetSpacePoints(
   net: Network,
   field: NetField,
@@ -3171,7 +3173,14 @@ export function streetSpacePoints(
     const foot = barrierFoot(net, x, z, h, true);
     if (foot !== undefined && (field.top(x, z)?.h ?? -Infinity) > foot + 2.5)
       cap = Math.min(cap, foot);
-    hs[k] = mm(cap - ROAD_UNDER < h ? cap - ROAD_UNDER : h);
+    // (nothing drawn over it behind a cut wall, the street beyond at the wall's top: at that top, not sloping down
+    // towards the road in the cut - the wall's cap stood up as a band with its face to the street, Union Tpke 7 228 m)
+    const wt = cap === Infinity ? field.cutWallTop(x, z) : undefined;
+    const y =
+      wt !== undefined && wt - ROAD_UNDER > h + UNDER_WALL_LIFT
+        ? wt - ROAD_UNDER
+        : h;
+    hs[k] = mm(cap - ROAD_UNDER < y ? cap - ROAD_UNDER : y);
   });
   return { cm, hs };
 }
