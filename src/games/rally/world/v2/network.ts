@@ -3529,11 +3529,13 @@ export class Network {
         // the same street continues, or a ramp changes width / loses its sidewalk in a gentle bend: no polygon, the
         // wider surface simply runs on (a polygon there cut both arms back and left a gap)
         const gentle = a.dx * b.dx + a.dz * b.dz < -0.9;
-        // a street tunnel's portal: the road runs on into its bore (a little wider) - no junction patch at the portal
-        // line with a seam across the road and the walls of both stopping short of it, the bank showing between
-        // (Austin St 7 140 m)
+        // a two-way street tunnel's portal: the road runs on into its bore (a little wider) - no junction patch at the
+        // portal line with a seam across the road and the walls of both stopping short of it, the bank showing between
+        // (Austin St 7 140 m); not yet the one-way ramps' (Woodhaven Blvd: their widths and lines step at the node)
         const portal =
           straight &&
+          !a.way.oneway &&
+          !b.way.oneway &&
           !!a.way.tags.tunnel !== !!b.way.tags.tunnel &&
           Math.abs(a.hwL - b.hwR) < PORTAL_WIDEN &&
           Math.abs(a.hwR - b.hwL) < PORTAL_WIDEN;
