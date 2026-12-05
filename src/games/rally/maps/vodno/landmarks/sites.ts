@@ -439,3 +439,19 @@ export const VODNO_FLATS: FlatArea[] = [
     label: false,
   },
 ];
+
+/** The roadside gazebo near 1000 m (octagonal, `apothem` m to a side) and its levelled ground (`roadside_gazebo` pad in ../lots.ts). */
+export const ROADSIDE_GAZEBO: Site = { x: 2106, z: -428.6, yaw: 0.346 };
+export const ROADSIDE_GAZEBO_APOTHEM = 3.4;
+
+/** A site's ground in its own frame, for a `Local` standing there: height at local (x, z) less the height at its origin. */
+export const groundIn =
+  (site: Site, ground: (x: number, z: number) => number) =>
+  (x: number, z: number): number => {
+    const [wx, wz] = toWorld(site, x, z);
+    return ground(wx, wz) - ground(site.x, site.z);
+  };
+
+/** The gravel pull-off's gazebo (at the end of the path, by the clump of trees: the aerial's dark square roof and the owner's photos). */
+export const PULLOFF_GAZEBO: Site = { x: 1927, z: -234, yaw: -1.912 };
+export const PULLOFF_GAZEBO_APOTHEM = 1.9;

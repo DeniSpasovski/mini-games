@@ -3,7 +3,11 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import type { BufferGeometry, InstancedMesh, Mesh } from 'three';
 import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
 import { inPolygon } from '../../src/games/rally/world/v2/alignment';
-import { barrierPlan, netMeshJob } from '../../src/games/rally/world/v2/mesh';
+import {
+  barrierPlan,
+  cutMargin,
+  netMeshJob,
+} from '../../src/games/rally/world/v2/mesh';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
 
@@ -242,7 +246,10 @@ for (const pl of net.plazas)
     for (let z = Math.floor(pl.minZ); z <= pl.maxZ; z++)
       if (inPolygon(pl.area, x + 0.5, z + 0.5)) addCell(x, z, 'road');
 /** Over the open cut (between the trench walls): the trench road and walls stand for the street space there. */
-const overCut = (c: Cell) => field.openCut(c.x, c.z);
+// (and just behind a portal line, where the paving's edge runs straight on the line though the field's cells still
+// find the bore: `cutMargin`)
+const overCut = (c: Cell) =>
+  field.openCut(c.x, c.z) || cutMargin(net, field, c.x, c.z) > 0;
 /** The Queens Blvd junction over the hall (the review's top plaza window). */
 const topPlaza = (c: Cell) =>
   c.x >= 2593 && c.x <= 2817 && c.z >= -1869 && c.z <= -1743;

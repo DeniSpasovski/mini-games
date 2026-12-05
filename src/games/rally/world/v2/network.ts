@@ -193,6 +193,16 @@ const GORE_MAX = 9;
  */
 const MEDIAN_GORE_MAX = 4.25;
 const MEDIAN_GORE_DH = 0.6;
+/**
+ * A `plainSide` street's paving runs on to the stage road's barrier centre where that is at most this far past its edge
+ * (m) and the stage road's edge at most PLAIN_GORE_DH below or above it (a step the barrier hides), no wall between.
+ */
+const PLAIN_GORE_MAX = 4.5;
+/** ... drawn MERGE_UNDERLAP (mesh.ts, 0.3 m) on past `Way.gore`'s edge: stored this much short, its edge at the centre. */
+const PLAIN_GORE_IN = 0.3;
+/** ... in runs of at least this many samples. */
+const PLAIN_GORE_RUN = 4;
+const PLAIN_GORE_DH = 0.45;
 /** Barrier centre beyond the pavement edge (m). */
 export const BARRIER_OFF = 0.45;
 /** The shared median Jersey's centre eased over this many samples each way (~2 m apart): no wiggle with the gap. */
@@ -916,6 +926,12 @@ export class Network {
   private readonly pavement: NonNullable<NetworkDef['pavement']>;
   private readonly tunnelDefs: NonNullable<NetworkDef['tunnels']>;
   private readonly openBeside: NonNullable<NetworkDef['openBeside']>;
+  /** Nodes a patch placed and holds (`moveNode` `hold`): `clearNodes` and `separate` leave them. */
+  private heldNodes = new Set<number>();
+  /** Edges whose line a patch holds (`holdLine`): `separate` leaves them where the data has them. */
+  private heldLines = new Set<string>();
+  /** Way sides a patch leaves plain (`plainSide`, "<way id>/<side>"): no kerb or planted strip there. */
+  private plainSides = new Map<string, number>();
   private readonly medianFences: NonNullable<NetworkDef['medianFences']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
@@ -1009,11 +1025,12 @@ export class Network {
           (road.runoutFrom / Math.max(1, def.data.stage.length)),
       };
     }
-    const { data, pins, structures, missing } = applyPatches(
-      def.data,
-      def.patches,
-    );
+    const { data, pins, held, heldLines, plainSides, structures, missing } =
+      applyPatches(def.data, def.patches);
     this.missingPatches = missing;
+    this.heldNodes = held;
+    this.heldLines = heldLines;
+    this.plainSides = plainSides;
     this.spots = spotsOf(def.data.survey?.heights);
     this.deckSpots = spotsOf(def.data.survey?.decks);
     this.spotTops = def.spotTops ?? [];
@@ -1140,6 +1157,7 @@ export class Network {
     this.coupleMerges();
     this.gores();
     this.medianGores();
+    this.plainGores();
     this.portalIslands();
     this.surveyVerges();
     for (let i = 0; i < road.samples.length; i++) {
@@ -1579,6 +1597,29 @@ export class Network {
         }
         // a raised wall runs on at each end while the street it holds still stands over this road (its face down to
         // where the two meet, no wall end stepping down into a bank between them)
+        // (and from where a carried wall stands into the carried samples beside it that hold none: wallsOf marks a
+        // stretch carried by the street behind it, its wall only where it stood)
+        const stands = Uint8Array.from({ length: w.al.n }, (_, i) =>
+          type[i] === WALL_CUT && w.wallCarried[side][i] === 1 ? 1 : 0,
+        );
+        const runOn = (i: number, dir: 1 | -1): boolean => {
+          // (one sample missed between: the next one's street)
+          const j = soft[i]
+            ? i
+            : soft[i + dir] && type[i] !== WALL_FILL
+              ? i + dir
+              : -1;
+          if (j < 0) return false;
+          const E = this.surfaceAt(w, i, 0, sg * foot);
+          raised[i] = 1;
+          type[i] = WALL_CUT;
+          w.wallCarried[side][i] = 1;
+          w.wallTop[side][i] = E + soft[j] - 0.15;
+          const [q, qs, k] = softDrop[j]!;
+          for (const kk of [k - 1, k, k + 1])
+            if (kk >= 0 && kk < q.al.n) drop.push([q, qs, kk, w, side]);
+          return true;
+        };
         for (const [i0, i1] of runsOf(w.wallCarried[side], 1))
           for (const [from, dir] of [
             [i0 - 1, -1],
@@ -1586,25 +1627,23 @@ export class Network {
           ] as const)
             for (
               let i = from;
-              i >= 0 && i < w.al.n && !w.wallCarried[side][i];
+              i >= 0 && i < w.al.n && !w.wallCarried[side][i] && runOn(i, dir);
               i += dir
-            ) {
-              // (one sample missed between: the next one's street)
-              const j = soft[i]
-                ? i
-                : soft[i + dir] && type[i] !== WALL_FILL
-                  ? i + dir
-                  : -1;
-              if (j < 0) break;
-              const E = this.surfaceAt(w, i, 0, sg * foot);
-              raised[i] = 1;
-              type[i] = WALL_CUT;
-              w.wallCarried[side][i] = 1;
-              w.wallTop[side][i] = E + soft[j] - 0.15;
-              const [q, qs, k] = softDrop[j]!;
-              for (const kk of [k - 1, k, k + 1])
-                if (kk >= 0 && kk < q.al.n) drop.push([q, qs, kk, w, side]);
-            }
+            );
+        for (const [i0, i1] of runsOf(stands, 1))
+          for (const [from, dir] of [
+            [i0 - 1, -1],
+            [i1 + 1, 1],
+          ] as const)
+            for (
+              let i = from;
+              i >= 0 &&
+              i < w.al.n &&
+              w.wallCarried[side][i] &&
+              type[i] !== WALL_CUT &&
+              runOn(i, dir);
+              i += dir
+            );
         // the raised wall: one run over short gaps (tops between), stepping down at an end on open land as wallsOf's
         const top = w.wallTop[side];
         const runs = runsOf(type, WALL_CUT);
@@ -2248,6 +2287,20 @@ export class Network {
         room,
         deck: !!w.tags.bridge,
       });
+      // (a patched plain side: the paving runs on, at its level, to what stands beside it - its edge line kept)
+      for (const side of [0, 1] as const) {
+        const apron = this.plainSides.get(`${w.id}/${side}`);
+        if (apron === undefined) continue;
+        if (side === 0) {
+          w.sec.left = [];
+          w.sec.paveL += apron;
+          w.sec.footL = w.sec.paveL;
+        } else {
+          w.sec.right = [];
+          w.sec.paveR += apron;
+          w.sec.footR = w.sec.paveR;
+        }
+      }
       if (deckSide === 0) {
         w.sec.left = [];
         w.sec.footL = w.sec.paveL;
@@ -2336,7 +2389,7 @@ export class Network {
   private clearNodes(): void {
     const near = new Map<number, Projection>();
     for (const node of this.nodes.values()) {
-      if (!node.ends.length) continue;
+      if (!node.ends.length || this.heldNodes.has(node.id)) continue;
       // a node on the stage road whose arms all run on beside it (a lane's end, a service road's joint) is no stage
       // junction: it moves off like any other
       if (node.stage >= 0) {
@@ -2946,6 +2999,91 @@ export class Network {
       );
   }
 
+  /**
+   * A `plainSide` street beside the stage road: its paving runs on, at its own level, to the centre of the stage road's
+   * barrier (Union Tpke at Kew Gardens: one roadbed up to the parkway's Jersey, NYC planimetric) - no strip of land or
+   * slab side at the barrier's foot. Not past a wall of the stage road's, nor over a step the barrier cannot hide.
+   */
+  private plainGores(): void {
+    const near = new Map<number, Projection>();
+    const pt = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const w of this.ways) {
+      if (w.stage || w.gore) continue;
+      const plain = [0, 1].map((sd) => this.plainSides.has(`${w.id}/${sd}`));
+      if (!plain[0] && !plain[1]) continue;
+      const n = w.al.n;
+      let g: Way['gore'];
+      for (let i = 0; i < n; i++) {
+        if (w.st[i] !== ST_GROUND) continue;
+        this.nearLines(
+          w.al.x[i],
+          w.al.z[i],
+          Math.max(w.sec.paveL, w.sec.paveR) + PLAIN_GORE_MAX + 12,
+          near,
+          // (the stage road, or the parkway's other carriageway beside it: the reverse run's stage road)
+          (q) => !q.stage && !q.tpl.sharedMedian,
+        );
+        for (const [hi, p] of near) {
+          const host = this.ways[hi];
+          if (host.st[p.i] !== ST_GROUND) continue;
+          if (p.s < host.cut0 || p.s > host.al.length - host.cut1) continue;
+          if (
+            Math.abs(
+              w.al.tx[i] * host.al.tx[p.i] + w.al.tz[i] * host.al.tz[p.i],
+            ) < 0.9
+          )
+            continue;
+          const hs = p.t >= 0 ? 0 : 1;
+          if (host.wall[hs][p.i] !== WALL_NONE) continue;
+          // the barrier's centre where it is drawn (`barrierLateral`: section laterals through `worldT`, a narrowed
+          // stage pavement), across this way's own cross line
+          const hg = hs === 0 ? 1 : -1;
+          const hp = hs === 0 ? host.sec.paveL : host.sec.paveR;
+          const tb = worldT(
+            host,
+            p.i,
+            p.f,
+            hg * (hp + barrierOff(host, hs, p.i, p.f)),
+          );
+          pointAt(host.al, p.s, pt);
+          const across = (t: number) =>
+            (pt.x + pt.tz * t - w.al.x[i]) * w.al.tz[i] -
+            (pt.z - pt.tx * t - w.al.z[i]) * w.al.tx[i];
+          const ub = across(tb);
+          const sd = ub > 0 ? 0 : 1;
+          if (!plain[sd]) continue;
+          const pave = sd === 0 ? w.sec.paveL : w.sec.paveR;
+          const u = Math.abs(ub);
+          if (u - PLAIN_GORE_IN - pave < 0.05 || u - pave > PLAIN_GORE_MAX)
+            continue;
+          const he = this.surfaceAt(w, i, 0, (sd === 0 ? 1 : -1) * pave);
+          const hh = this.surfaceAt(host, p.i, p.f, hg * hp);
+          if (Math.abs(hh - he) > PLAIN_GORE_DH) continue;
+          g ??= {
+            t: new Float64Array(n).fill(NaN),
+            h: new Float64Array(n),
+            he: new Float64Array(n),
+            side: new Int8Array(n),
+            median: new Uint8Array(n),
+          };
+          g.t[i] = (sd === 0 ? 1 : -1) * (u - PLAIN_GORE_IN);
+          g.h[i] = he;
+          g.he[i] = he;
+          g.side[i] = sd === 0 ? 1 : -1;
+          g.median![i] = 1;
+          break;
+        }
+      }
+      if (!g) continue;
+      // (no lone samples: a spike of paving where the gap narrows for a moment)
+      const on = Uint8Array.from(g.t, (v) => (Number.isNaN(v) ? 0 : 1));
+      for (const [a, b] of runsOf(on, 1))
+        if (b - a + 1 < PLAIN_GORE_RUN)
+          for (let i = a; i <= b; i++) g.t[i] = NaN;
+      if (on.some((v, i) => v && !Number.isNaN(g.t[i]))) w.gore = g;
+    }
+  }
+
   /** The strip between a `sharedMedian` carriageway and the stage road's median Jersey, paved (MEDIAN_GORE_MAX). */
   private medianGores(): void {
     const near = new Map<number, Projection>();
@@ -3166,7 +3304,7 @@ export class Network {
       (a, b) => effRank(b) - effRank(a) || a.index - b.index,
     );
     for (const w of order) {
-      if (w.stage) continue;
+      if (w.stage || this.heldLines.has(w.id)) continue;
       const { n, x, z, tx, tz } = w.al;
       const off = new Float64Array(n);
       let any = false;
@@ -3364,7 +3502,10 @@ export class Network {
       const fixed = (nd: NetNode | undefined, merge: boolean) =>
         !!nd &&
         !merge &&
-        (nd.ends.length > 2 || nd.stage >= 0 || this.stageRunOn.has(nd.id));
+        (nd.ends.length > 2 ||
+          nd.stage >= 0 ||
+          this.stageRunOn.has(nd.id) ||
+          this.heldNodes.has(nd.id));
       const fixed0 = fixed(n0, w.merge0);
       const fixed1 = fixed(n1, w.merge1);
       const pts: number[] = [];

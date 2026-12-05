@@ -1,7 +1,7 @@
 import { hashString, Rng } from '../../../../shared/rng';
 import type { StaticCollider } from '../../physics/types';
 import type { ScatterInstance } from '../scatter';
-import { pointAt, sampleAt } from './alignment';
+import { type Projection, pointAt, sampleAt } from './alignment';
 import type { NetField } from './field';
 import {
   BARRIER_OFF,
@@ -46,6 +46,24 @@ const yawToward = (dx: number, dz: number): number => Math.atan2(dx, dz);
 const KERB_OUT_MAX = 6;
 /** Nothing parked / planted this close to a junction polygon (m). */
 const JUNCTION_GAP = 8;
+/** A verge lamp within this far (m along) past a retaining wall's end stands on that wall's coping instead, ... */
+const LAMP_WALL_REACH = 8;
+/** ... this far back from the wall's end (m). */
+const LAMP_WALL_IN = 0.8;
+/** The last sample of a cut wall on `side` within `reach` m of sample i (searching out from i), or -1. */
+function wallEnd(w: Way, side: 0 | 1, i: number, reach: number): number {
+  const s = w.al.s[i];
+  for (let d = 1; d < w.al.n; d++) {
+    let any = false;
+    for (const j of [i - d, i + d]) {
+      if (j < 0 || j >= w.al.n || Math.abs(w.al.s[j] - s) > reach) continue;
+      any = true;
+      if (w.wall[side][j] === WALL_CUT) return j;
+    }
+    if (!any) return -1;
+  }
+  return -1;
+}
 const CAR_SLOT = 6.4;
 
 interface Fr {
@@ -125,7 +143,7 @@ export function netInstances(
         s < to;
         s += tpl.lampEvery
       ) {
-        const fr = frameAt(w, s);
+        let fr = frameAt(w, s);
         if (!ground(fr.i)) continue;
         if (tpl.lampSide === 'right') side = 1;
         let t: number;
@@ -134,6 +152,15 @@ export function netInstances(
           // set back on the land past the pavement edge; not where a wall stands on that side
           if (w.wall[side][fr.i] !== WALL_NONE) continue;
           t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + tpl.lampOff);
+          // (just past a retaining wall's end: on its coping, not out in the street or on the ledge beyond it -
+          // Kew Gardens, Grenfell St 6 965 m)
+          const j = wallEnd(w, side, fr.i, LAMP_WALL_REACH);
+          if (j >= 0) {
+            const sj = w.al.s[j] + (j < fr.i ? -1 : 1) * LAMP_WALL_IN;
+            fr = frameAt(w, sj);
+            const foot = side === 0 ? w.sec.footL : w.sec.footR;
+            t = sg * (foot + wallOff(w, j, side) + 0.3);
+          }
         } else {
           let [mid, ew] = elementMid(w, side, 'sidewalk');
           if (Number.isNaN(mid)) [mid, ew] = elementMid(w, side, 'verge');
@@ -289,10 +316,21 @@ function boxAlong(
   };
 }
 
+/** A barrier's collider keeps on another way's pavement edge when that way runs within this cosine of its line. */
+const BESIDE_COS = 0.95;
+
 /** Solid parts of the network: barriers, deck parapets, retaining walls, piers. */
 export function netColliders(net: Network, field: NetField): StaticCollider[] {
   const out: StaticCollider[] = [];
   const push = (c: StaticCollider | undefined) => c && out.push(c);
+  const near = new Map<number, Projection>();
+  // (way o runs alongside frame fr at (x, z): within BESIDE_ANGLE of its direction, either way)
+  const besideOf = (o: Way, x: number, z: number, fr: Fr) => {
+    const p = net.nearLines(x, z, 15, near, (q) => q !== o).get(o.index);
+    if (!p) return false;
+    const j = Math.min(o.al.n - 1, p.i);
+    return Math.abs(o.al.tx[j] * fr.tx + o.al.tz[j] * fr.tz) > BESIDE_COS;
+  };
   const along = (
     w: Way,
     s0: number,
@@ -301,6 +339,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
     h: number,
     thick: number,
     base: (fr: Fr) => number,
+    beside = false,
   ) => {
     const lt = (fr: Fr) => {
       const t = typeof tAt === 'number' ? tAt : tAt(fr.i);
@@ -317,8 +356,18 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       const mx = (a.x + b.x) / 2 + ((a.tz + b.tz) / 2) * tm;
       const mz = (a.z + b.z) / 2 - ((a.tx + b.tx) / 2) * tm;
       // (a paved median under a shared Jersey is no lane: `gores` off, `Network.medianGores`)
-      if (field.pavedByOther(mx, mz, y + h / 2, w, 0.3, h / 2 + 0.6, false))
-        continue;
+      const o = field.pavedByOther(
+        mx,
+        mz,
+        y + h / 2,
+        w,
+        0.3,
+        h / 2 + 0.6,
+        false,
+      );
+      // (a barrier between two carriageways side by side stays solid on the other's edge: the shared median Jersey,
+      // centred in a narrow median, stands within a few cm of the twin's pavement - Kew Gardens, 6 770-7 520 m)
+      if (o && !(beside && besideOf(o, mx, mz, a))) continue;
       push(
         boxAlong(
           a.x + a.tz * lt(a),
@@ -356,6 +405,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
             kind === 'jersey' ? JERSEY_H : 0.8,
             kind === 'jersey' ? 0.6 : 0.25,
             (fr) => net.surfaceAt(w, fr.i, fr.f, tAt(fr.i, fr.f)),
+            true,
           );
         }
     }

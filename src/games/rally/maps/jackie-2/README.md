@@ -5,6 +5,13 @@ junction, bridge, tunnel, retaining wall, kerb, sidewalk, lane line, barrier, st
 generated from the OpenStreetMap road network and lidar terrain - no per-site fixes in the map file. 7.4 km of 1930s
 parkway from East New York to the Queens Blvd tunnel at Kew Gardens. Map id `jackie_2`, test map (dev server only).
 
+![Parkway bend](screenshots/parkway.jpg)
+
+|                                                                   |
+| ----------------------------------------------------------------- |
+| ![Start of the stage](screenshots/city-start.jpg)                 |
+| ![Kew Gardens, Union Tpke alongside](screenshots/kew-gardens.jpg) |
+
 How it is built (details: rally `DETAILS.md` "Road engine v2"): `network.json` is the road graph imported from
 OpenStreetMap, `network-patches.json` holds hand edits by stable OSM id, the `nyc` template pack gives every road class its
 cross-section, and the engine solves heights, junctions, structures and walls at load.
