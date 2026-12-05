@@ -90,6 +90,36 @@
     "note": "The parkway at night, street lamps lit"
   },
   {
+    "id": "jackie2-city-start",
+    "file": "src/games/rally/maps/jackie-2/screenshots/city-start.jpg",
+    "stage": "jackie_2",
+    "car": "ford_gt3",
+    "season": "summer",
+    "tod": 8,
+    "spawn": "start",
+    "note": "Start of the stage in East New York"
+  },
+  {
+    "id": "jackie2-parkway",
+    "file": "src/games/rally/maps/jackie-2/screenshots/parkway.jpg",
+    "stage": "jackie_2",
+    "car": "ford_gt3",
+    "season": "summer",
+    "tod": 8,
+    "spawn": 2700,
+    "note": "Parkway bend, median Jersey and stone walls"
+  },
+  {
+    "id": "jackie2-kew-gardens",
+    "file": "src/games/rally/maps/jackie-2/screenshots/kew-gardens.jpg",
+    "stage": "jackie_2",
+    "car": "ford_gt3",
+    "season": "summer",
+    "tod": 8,
+    "spawn": 6900,
+    "note": "Kew Gardens, Union Tpke lanes beside the parkway"
+  },
+  {
     "id": "petralica-valley-road",
     "file": "src/games/rally/maps/petralica/screenshots/valley-road.jpg",
     "stage": "petralica",
