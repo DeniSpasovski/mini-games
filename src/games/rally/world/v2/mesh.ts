@@ -7213,16 +7213,119 @@ export function barrierRuns(
       if (a < 0) a = i;
     } else if (a >= 0) {
       // (a run ending at a deck's parapet reaches into it: no gap between the parapet's end and the barrier's)
-      const s0 =
+      let s0 =
         w.al.s[a] - (a > 0 && w.st[a - 1] === ST_DECK ? DECK_BARRIER_LAP : 0);
-      const s1 =
+      let s1 =
         w.al.s[i - 1] +
         (i < w.al.n && w.st[i] === ST_DECK ? DECK_BARRIER_LAP : 0);
+      // (on over a handover to the Jersey of the carriageway beside: `medianHandover`)
+      if (side === 0 && !atCutWall)
+        for (const [f, t] of w.medianLead ?? []) {
+          if (Math.abs(t - s0) < 1e-6) s0 = f;
+          if (Math.abs(f - s1) < 1e-6) s1 = t;
+        }
       if (s1 - s0 >= minLen) out.push([s0, s1]);
       a = -1;
     }
   }
   return out;
+}
+
+/** How far apart (m along) the stage's median Jersey end and the end of the Jersey beside it may be: `medianHandover`. */
+const HANDOVER_GAP = 12;
+/** ... and how far its line may step out to meet it, past BARRIER_OFF (m). */
+const HANDOVER_OUT = 2.5;
+/** The stage's Jersey eases from the handover point onto its own line over this far (m). */
+const HANDOVER_EASE = 20;
+/** ... starting this far into the other's end (m). */
+const HANDOVER_LAP = 0.3;
+
+/**
+ * Where the stage road's median Jersey starts or ends a few metres from the end of another carriageway's left Jersey
+ * (the parkway's start: a carriageway merging in from the left keeps the stage's line open, the Jersey beside it ends
+ * where that paving reaches the stage), the stage's Jersey runs on to that end and eases out to its line: one barrier,
+ * never a hole and a sideways step between two ends. Sets `Way.medianLead` and `Way.medianBar` on the stage. Run once,
+ * after the walls are decided (`barrierRuns` reads them).
+ */
+export function medianHandover(net: Network, field: NetField): void {
+  const st = net.stage;
+  if (st?.sec.barrier[0] !== 'jersey') return;
+  const al = st.al;
+  const pave = (i: number) => Math.abs(worldT(st, i, 0, st.sec.paveL));
+  const near = new Map<number, Projection>();
+  const runs = barrierRuns(net, field, st, 0);
+  const ends: { s: number; dir: -1 | 1 }[] = [];
+  for (const [a, b] of runs) ends.push({ s: a, dir: -1 }, { s: b, dir: 1 });
+  const others = new Map<Way, [number, number][]>();
+  const lead: [number, number][] = [];
+  let m = st.medianBar;
+  for (const end of ends) {
+    const i0 = Math.min(al.n - 1, sampleAt(al, end.s));
+    const px = al.x[i0];
+    const pz = al.z[i0];
+    let best: { s: number; d: number; q: Way; qs: number } | undefined;
+    net.nearLines(
+      px,
+      pz,
+      HANDOVER_GAP + 15,
+      near,
+      (q) => q.stage || q.internal || !q.sec.barrier[0],
+    );
+    for (const qi of near.keys()) {
+      const q = net.ways[qi];
+      let qr = others.get(q);
+      if (!qr) others.set(q, (qr = barrierRuns(net, field, q, 0)));
+      for (const [qa, qb] of qr)
+        for (const qs of [qa, qb]) {
+          const j = Math.min(q.al.n - 2, sampleAt(q.al, qs));
+          const f = Math.min(
+            1,
+            Math.max(0, (qs - q.al.s[j]) / (q.al.s[j + 1] - q.al.s[j] || 1)),
+          );
+          const [cx, cz] = [
+            q.al.x[j] + (q.al.x[j + 1] - q.al.x[j]) * f,
+            q.al.z[j] + (q.al.z[j + 1] - q.al.z[j]) * f,
+          ];
+          const lq =
+            Math.abs(worldT(q, j, f, q.sec.paveL)) + barrierOff(q, 0, j, f);
+          const qx = cx + q.al.tz[j] * lq;
+          const qz = cz - q.al.tx[j] * lq;
+          // that end on the stage: along it behind our start (ahead of our end), on its left, a step out from our line
+          const sp = net
+            .nearLines(qx, qz, 15, new Map(), (o) => o !== st)
+            .get(st.index);
+          if (!sp) continue;
+          const ds = (sp.s - end.s) * end.dir;
+          if (ds < 0.5 || ds > HANDOVER_GAP) continue;
+          const d = worldT(st, sp.i, sp.f, sp.t) - pave(sp.i);
+          if (d < BARRIER_OFF - 0.2 || d > BARRIER_OFF + HANDOVER_OUT) continue;
+          if (!best || Math.abs(ds) < Math.abs(best.s - end.s))
+            best = { s: sp.s, d, q, qs };
+        }
+    }
+    if (!best) continue;
+    m ??= new Float64Array(al.n).fill(BARRIER_OFF);
+    // the line from the handover point onto the stage's own: d there, easing to its offset HANDOVER_EASE on
+    const sE = end.s - end.dir * HANDOVER_EASE;
+    const iE = Math.min(al.n - 1, Math.max(0, sampleAt(al, sE)));
+    const dE = m[iE];
+    const lo = Math.min(best.s, sE);
+    const hi = Math.max(best.s, sE);
+    for (let i = 0; i < al.n; i++) {
+      const s = al.s[i];
+      if (s < lo - 2 || s > hi) continue;
+      const u = Math.min(1, Math.max(0, (s - best.s) / (sE - best.s)));
+      m[i] = best.d + (dE - best.d) * u;
+    }
+    // (a little into the other's end: no light between the two on the curve)
+    const s2 = best.s + end.dir * HANDOVER_LAP;
+    lead.push(end.dir < 0 ? [s2, end.s] : [end.s, s2]);
+    (st.barrierJoin ??= []).push(s2);
+    (best.q.barrierJoin ??= []).push(best.qs);
+  }
+  if (!lead.length) return;
+  st.medianBar = m;
+  st.medianLead = lead;
 }
 
 /**
@@ -7455,7 +7558,7 @@ function railModel(sg: number, u0: number): Builder {
 
 /**
  * Where the map makes a cut wall the road's edge (`wallStyles` cutBarrier 'none'): a concrete apron at the road edge's
- * level from the pavement to the wall's face, no earth between them (drive video 1:42).
+ * level from the pavement to the wall's face, no earth between them (drive video 1:42). The same under a cut's Jersey.
  */
 function wallAprons(
   net: Network,
@@ -7509,7 +7612,10 @@ function wallAprons(
       };
       for (const s of rowsBetween(w, s0, s1)) {
         const i = sampleAt(w.al, s);
-        if (net.cutBarrierAt(w, i) !== 'none') {
+        // (and under a Jersey at the road edge in a cut: the apron on to the wall's face behind it, no earth strip on the
+        // trench floor between the two - the Union Tpke trench, 6 620-6 960)
+        const ck = net.cutBarrierAt(w, i) ?? w.tpl.cutBarrier;
+        if (ck !== 'none' && ck !== 'jersey') {
           flush();
           continue;
         }
@@ -7675,9 +7781,17 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
             // a free run end (not where the run carries on into the next way piece) turns down into the ground over
             // JERSEY_END m: the sloped end of a precast run (drive videos 5:45-5:49 at the ramp merges)
             let sloped = false;
+            // (nor where it carries on into the Jersey of the carriageway beside: `medianHandover`)
+            const joined = (s: number) =>
+              side === 0 &&
+              !!w.barrierJoin?.some((j) => Math.abs(j - s) < 0.05);
             for (const r of seg) {
-              const fromA = s0 > w.cut0 + 1 ? r.d - s0 : Infinity;
-              const toB = s1 < w.al.length - w.cut1 - 1 ? s1 - r.d : Infinity;
+              const fromA =
+                s0 > w.cut0 + 1 && !joined(s0) ? r.d - s0 : Infinity;
+              const toB =
+                s1 < w.al.length - w.cut1 - 1 && !joined(s1)
+                  ? s1 - r.d
+                  : Infinity;
               const k = Math.min(fromA, toB) / JERSEY_END;
               if (k < 1) {
                 r.y -= JERSEY_H * (1 - Math.max(0, k)) * 1.05;

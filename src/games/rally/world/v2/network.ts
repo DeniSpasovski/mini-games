@@ -123,6 +123,8 @@ const WALL_VERGE_MIN = 0.8;
 const WALL_VERGE_MAX = 12;
 /** The verge width is smoothed over this length (m). */
 const WALL_VERGE_SMOOTH = 12;
+/** ... and eased out to nothing over this far (m) before it ends (`decideWalls`). */
+const WALL_VERGE_EASE = 14;
 const WALL_SURVEY_ALONG = 6;
 const WALL_SURVEY_SKEW = 0.75;
 /** Stage width per station: the narrowest pavement scale, and the ease back to the template near a tunnel (m). */
@@ -600,6 +602,13 @@ export interface Way {
    * it over a paved median (`medianGores`): the middle of the median, eased along the road; BARRIER_OFF elsewhere.
    */
   medianBar?: Float64Array;
+  /**
+   * Stretches (m along, [from, to]) the median Jersey runs on over where its own line is open, up to another way's Jersey
+   * end there (`medianHandover`): one barrier handed from the carriageway beside onto this one, no hole between them.
+   */
+  medianLead?: [number, number][];
+  /** Stations (m along) where a left barrier run of this way carries on into another way's, no sloped end (`medianHandover`). */
+  barrierJoin?: number[];
   /**
    * Surveyed width per station (the stage: `stage.widths`; a parkway mainline: its edge's `widths`), m along = s * scale
    * (`widthK`): the right-of-way pass keeps neighbours apart at these widths, `stageScale` / `mainlineScale` narrow to them.
@@ -1183,6 +1192,25 @@ export class Network {
           for (let i = 0; i < w.al.n; i++)
             if (w.wall[side][i] !== WALL_CUT || w.wallLane[side][i])
               w.wallOut[side][i] = 0;
+    // (and eases back to the template's wall over WALL_VERGE_EASE m before it ends: the wall bends in, never steps 1-2 m
+    // in one sample - the Union Tpke trench, 6 675 / 6 720 / 6 800 m, a stepped wall top)
+    for (const w of this.ways)
+      if (w.wallOut)
+        for (const o of w.wallOut) {
+          const n = o.length;
+          const d = new Float64Array(n).fill(Infinity);
+          for (let i = 0, k = Infinity; i < n; i++)
+            d[i] = k =
+              o[i] > 0 ? k + w.al.s[i] - w.al.s[Math.max(0, i - 1)] : 0;
+          for (let i = n - 1, k = Infinity; i >= 0; i--)
+            d[i] = Math.min(
+              d[i],
+              (k =
+                o[i] > 0 ? k + w.al.s[Math.min(n - 1, i + 1)] - w.al.s[i] : 0),
+            );
+          for (let i = 0; i < n; i++)
+            if (o[i] > 0) o[i] *= Math.min(1, d[i] / WALL_VERGE_EASE);
+        }
   }
 
   /**

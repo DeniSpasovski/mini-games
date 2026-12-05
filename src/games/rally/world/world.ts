@@ -47,7 +47,7 @@ import {
   type ScatterInstance,
 } from './scatter';
 import { overheadSigns, type OverheadSigns } from './overhead-signs';
-import { barrierLateral } from './v2/mesh';
+import { barrierLateral, medianHandover } from './v2/mesh';
 import { stageSigns, type StageSigns } from './stage-signs';
 import { nearestRoadPoint } from './road-distance';
 import {
@@ -260,6 +260,8 @@ export class World implements GroundProvider {
     const levelled = (x: number, z: number): number => this.gen.height(x, z);
     // v2 maps: the network's own slab cut (NetField.meshSink: same rules on the solved sections) replaces the ribbon slab
     const netField = this.gen.netField;
+    // (the stage's median Jersey handed on from the carriageway beside: before any barrier is planned)
+    if (netField) medianHandover(netField.net, netField);
     const slabSink = netField
       ? (x: number, z: number) => netField.meshSink(x, z)
       : (x: number, z: number) => this.slab.sink(x, z);
