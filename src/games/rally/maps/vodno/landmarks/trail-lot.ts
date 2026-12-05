@@ -543,8 +543,8 @@ const ISLAND_RAIL: V2[][] = [
     [2126.1, -69], [2123.1, -72.4], [2120.6, -76], [2118.4, -78.9], [2116.4, -81.6], [2113.3, -86.6], [2109.7, -91.9],
   ],
 ];
-// (1 m further into the island than the first fit, off the fence along its west side)
-export const ISLAND_GAZEBO: Site = { x: 2121, z: -84.4, yaw: -2.1 };
+// (3 m further into the island than the first fit, off the fence along its west side)
+export const ISLAND_GAZEBO: Site = { x: 2122.6, z: -85.6, yaw: -2.1 };
 export const ISLAND_GAZEBO_APOTHEM = 3;
 const ISLAND_TABLES: [number, number, number][] = [
   [2129.5, -79.5, 0.7],
