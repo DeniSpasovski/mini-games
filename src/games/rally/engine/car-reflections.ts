@@ -45,10 +45,12 @@ texture.needsUpdate = true;
 /**
  * Shared by every `carEnv` material. `wsSurroundOn`: x = strength (0 = the sky env only: studio, car viewer, quality
  * low), y = the car's diffuse sky light factor (1 = open sky; the covered share of the sky lights it less).
+ * `wsEnvGround`: the env map's ground in the reflections (daylight under trees: less, `Environment.refreshExposure`).
  */
 export const carSurroundUniforms = {
   wsSurround: { value: texture },
   wsSurroundOn: { value: new Vector2(0, 1) },
+  wsEnvGround: { value: 1 },
 };
 
 /** The texture's bytes (write, then `markSurroundDirty`). */
@@ -70,12 +72,15 @@ export function surroundOff(): void {
 export const CAR_SURROUND_PARS = /* glsl */ `
 uniform sampler2D wsSurround;
 uniform vec2 wsSurroundOn;
+uniform float wsEnvGround;
 float wsSurroundCov( vec4 a, vec4 b, float x ) {
 	x = clamp( x, 0.0, 7.0 );
 	return dot( a, max( vec4( 0.0 ), 1.0 - abs( x - vec4( 0.0, 1.0, 2.0, 3.0 ) ) ) ) +
 		dot( b, max( vec4( 0.0 ), 1.0 - abs( x - vec4( 4.0, 5.0, 6.0, 7.0 ) ) ) );
 }
 vec3 wsSurroundEnv( vec3 env, vec3 dir, float rough ) {
+	// The env map's ground (below its horizon), shaded under trees.
+	env *= mix( wsEnvGround, 1.0, smoothstep( -0.15, 0.05, dir.y ) );
 	if ( wsSurroundOn.x <= 0.0 ) return env;
 	// atan( 0, 0 ) is undefined (straight up / down).
 	float u = atan( dir.z, abs( dir.x ) + abs( dir.z ) < 1e-5 ? 1.0 : dir.x ) * 0.15915494;
