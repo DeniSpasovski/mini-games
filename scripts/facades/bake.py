@@ -31,6 +31,8 @@ TILES = {
     'timber': ('wood_plank_wall', 1.6, 0.62, 0.45, 1.0, 1.0, 1.2),
     'timber_v': ('wood_plank_wall', 1.6, 0.62, 0.45, 1.0, 1.0, 1.2),
 }
+# Tiles baked smaller (px): the gazebos' timber is seen from a few metres, never filling the screen.
+SMALL = {'timber': 256, 'timber_v': 256}
 # Tiles turned a quarter way after baking.
 TURNED = {'timber_v'}
 # Scans repeated this often per tile (the rest is stretched): bay / scan size, at least 1.
@@ -53,11 +55,12 @@ def main():
     for name in only:
         pid, size, lum, sat, gamma, gain, contrast = TILES[name]
         im = Image.open(find(src, pid)).convert('RGB')
+        sz = SMALL.get(name, SZ)
         n = max(1, round(BAY / size))
-        t = im.resize((SZ // n, SZ // n), Image.LANCZOS)
+        t = im.resize((sz // n, sz // n), Image.LANCZOS)
         a = np.asarray(t).astype(np.float32) / 255
         if n > 1:
-            a = np.tile(a, (n, n, 1))[:SZ, :SZ]
+            a = np.tile(a, (n, n, 1))[:sz, :sz]
         L = (a * [0.2126, 0.7152, 0.0722]).sum(2, keepdims=True)
         if sat < 1:
             a = L + (a - L) * sat
@@ -70,7 +73,7 @@ def main():
         a = np.clip(a, 0, 1)
         if name in TURNED:
             a = np.rot90(a)
-        Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, f'{name}.webp'), quality=82, method=6)
+        Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, f'{name}.webp'), quality=70 if name in SMALL else 82, method=6)
         print(name, pid, f'x{n}')
 
 

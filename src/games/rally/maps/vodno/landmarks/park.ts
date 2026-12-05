@@ -506,6 +506,8 @@ export interface GazeboOptions {
   open?: number[];
   /** Picnic tables inside. */
   tables?: number;
+  /** The ground's height at a point (the piece's frame, same origin as `y`): the posts reach down to it on a slope. */
+  ground?: (x: number, z: number) => number;
 }
 
 /**
@@ -537,7 +539,16 @@ export function gazebo(
   const open = new Set(o.open ?? []);
   for (let k = 0; k < 8; k++) {
     const c = corner(k);
-    post(l, c[0], c[1], y - 0.4, underAt(R + 0.16), 0.22, 'timberPost', LOG);
+    post(
+      l,
+      c[0],
+      c[1],
+      Math.min(y - 0.4, (o.ground?.(c[0], c[1]) ?? y) - 0.3),
+      underAt(R + 0.16),
+      0.22,
+      'timberPost',
+      LOG,
+    );
     if (!open.has(k)) {
       const d = corner((k + 1) % 8);
       // Low plank wall with a rail on top.

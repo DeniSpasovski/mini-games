@@ -198,6 +198,9 @@ import {
   PULLOFF_GRAVEL,
   ROADSIDE_GAZEBO,
   ROADSIDE_GAZEBO_APOTHEM,
+  PULLOFF_GAZEBO,
+  PULLOFF_GAZEBO_APOTHEM,
+  groundIn,
   UPPER_STATION,
   type Area,
   type Site,
@@ -589,7 +592,7 @@ export const carParksLandmark = landmark({
       for (const piece of parkPieces(lot)) drawPiece(l, piece, gy);
       if (lot === VIDIKOVEC) drawGarden(l, gy);
     }
-    drawGazebo(at(GAZEBO, 'gazebo'));
+    drawGazebo(at(GAZEBO, 'gazebo'), groundIn(GAZEBO, ground));
   },
 });
 
@@ -726,8 +729,9 @@ export const roadsideGazeboLandmark = landmark({
       3,
     ),
   ],
-  build: (at) =>
+  build: (at, ground) =>
     gazebo(at(ROADSIDE_GAZEBO, 'roadside-gazebo'), 0, 0, 0, 0, {
+      ground: groundIn(ROADSIDE_GAZEBO, ground),
       apothem: ROADSIDE_GAZEBO_APOTHEM,
       roof: '#3f6a3c',
       roofKey: 'sheet',
@@ -741,9 +745,6 @@ export const roadsideGazeboLandmark = landmark({
  * at its back, where the hiking trail leaves (the owner's photos).
  */
 const PULLOFF: Site = { x: 1943, z: -239.4, yaw: -1.828 };
-// (at the end of the path, by the clump of trees: the aerial's dark square roof and the owner's photos)
-const PULLOFF_GAZEBO: Site = { x: 1927, z: -234, yaw: -1.912 };
-const PULLOFF_GAZEBO_APOTHEM = 1.9;
 /** Trees and bushes round the pull-off (`PULLOFF` frame: x up the road, -z away from it; asset, scale). */
 const PULLOFF_PLANTS: [number, number, string, number][] = [
   // south of the gravel and round the gazebo, which stands at its south end where the hiking trail passes
@@ -904,6 +905,7 @@ export const pulloffGazeboLandmark = landmark({
   ],
   build: (at, ground) => {
     gazebo(at(PULLOFF_GAZEBO, 'pulloff-gazebo'), 0, 0, 0, 0, {
+      ground: groundIn(PULLOFF_GAZEBO, ground),
       apothem: PULLOFF_GAZEBO_APOTHEM,
       roof: '#2f4a33',
       roofKey: 'sheet',

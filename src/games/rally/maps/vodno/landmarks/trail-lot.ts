@@ -17,7 +17,14 @@ import {
   solarLamp,
 } from './park';
 import { lotPolygon, lotShape, TRAIL } from './car-parks';
-import { inPolygon, toLocal, toWorld, type Area, type Site } from './sites';
+import {
+  groundIn,
+  inPolygon,
+  toLocal,
+  toWorld,
+  type Area,
+  type Site,
+} from './sites';
 import { smoothHeights, unitV, wallRibbon } from './stone-wall';
 
 /**
@@ -537,7 +544,7 @@ const ISLAND_RAIL: V2[][] = [
   ],
 ];
 export const ISLAND_GAZEBO: Site = { x: 2120.2, z: -83.8, yaw: -2.1 };
-const ISLAND_GAZEBO_APOTHEM = 3;
+export const ISLAND_GAZEBO_APOTHEM = 3;
 const ISLAND_TABLES: [number, number, number][] = [
   [2129.5, -79.5, 0.7],
   [2137.5, -72.5, 2.2],
@@ -1119,6 +1126,7 @@ export function buildTrailLot(
   trailSlabs(trail, ground);
   trailRoots(trail, ground);
   gazebo(at(TRAIL_SHELTER, 'trail-shelter'), 0, 0, 0, 0, {
+    ground: groundIn(TRAIL_SHELTER, ground),
     apothem: TRAIL_SHELTER_APOTHEM,
     roof: '#5a4030',
     roofKey: 'sheet',
@@ -1143,6 +1151,7 @@ export function buildTrailLot(
       true,
     );
   gazebo(island, 0, iy(0, 0), 0, ISLAND_GAZEBO.yaw, {
+    ground: iy,
     apothem: ISLAND_GAZEBO_APOTHEM,
     roof: '#3f6a3c',
     roofKey: 'sheet',

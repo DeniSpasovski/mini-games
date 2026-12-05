@@ -481,6 +481,10 @@ describe('vodno car parks', () => {
       'trail_start',
       'gazebo_pulloff',
       'roadside_gazebo',
+      'pulloff_gazebo',
+      'trail_shelter',
+      'island_gazebo',
+      'sredno_gazebo',
     ]);
   });
 

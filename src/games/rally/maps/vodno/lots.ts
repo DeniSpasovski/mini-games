@@ -2,7 +2,13 @@ import { Noise2D } from '../../../../shared/noise';
 import type { PadDef, PathDef } from '../shared/types';
 import { LOT_ROADS } from './landmarks/lot-road';
 import { PLAZA, roadZ } from './landmarks/restaurant';
-import { TRAIL_TERRACE } from './landmarks/trail-lot';
+import {
+  ISLAND_GAZEBO,
+  ISLAND_GAZEBO_APOTHEM,
+  TRAIL_SHELTER,
+  TRAIL_SHELTER_APOTHEM,
+  TRAIL_TERRACE,
+} from './landmarks/trail-lot';
 import {
   LOT_WEST_X,
   RESTAURANT,
@@ -13,12 +19,17 @@ import {
   PULLOFF_LAWNS,
   ROADSIDE_GAZEBO,
   ROADSIDE_GAZEBO_APOTHEM,
+  PULLOFF_GAZEBO,
+  PULLOFF_GAZEBO_APOTHEM,
+  type Site,
 } from './landmarks/sites';
 import {
   GARDEN,
   gardenMeshSink,
   gardenFlightPolygon,
   gardenPadPolygon,
+  GAZEBO,
+  GAZEBO_APOTHEM,
   lawnPolygons,
   rampPad,
   stepsEdgeSink,
@@ -90,6 +101,27 @@ const VIDIKOVEC_FRONTAGE = [
   1500.2, -557.2, 1535, -574.6, 1553, -580.7, 1570.4, -584.9, 1591.3, -584.5,
   1603.7, -581.2,
 ];
+
+/** A gazebo's levelled floor: an octagon-ish ring 1.6 m past its posts at the land's height under its centre, holding over the lots' blends. */
+function gazeboPad(
+  name: string,
+  site: Site,
+  apothem: number,
+  surface?: PadDef['surface'],
+): PadDef {
+  return {
+    name,
+    polygon: Array.from({ length: 16 }, (_, k) => {
+      const a = (k / 16) * Math.PI * 2;
+      const r = apothem + 1.6;
+      return toWorld(site, Math.cos(a) * r, Math.sin(a) * r);
+    }).flat(),
+    blend: 5,
+    level: { at: [site.x, site.z], lift: 0 },
+    firm: true,
+    surface,
+  };
+}
 
 export const LOT_PADS: PadDef[] = [
   // The Vidikovec: at `VIDIKOVEC_LEVEL`, rising `VIDIKOVEC_RISE` to its far end (its mouth at the west tip follows the road down to it), the verge between the
@@ -300,19 +332,18 @@ export const LOT_PADS: PadDef[] = [
     ramp: { from: [1938.8, -241.5], to: [1922.9, -237.7], lift: [-0.1, 1.4] },
     surface: 'gravel',
   },
-  {
-    // The roadside gazebo near 1000 m (landmarks/index.ts): a level earth floor cut into the slope, so the posts stand on
-    // the ground and the hill no longer runs into its walls.
-    name: 'roadside_gazebo',
-    polygon: Array.from({ length: 16 }, (_, k) => {
-      const a = (k / 16) * Math.PI * 2;
-      const r = ROADSIDE_GAZEBO_APOTHEM + 1.6;
-      return toWorld(ROADSIDE_GAZEBO, Math.cos(a) * r, Math.sin(a) * r);
-    }).flat(),
-    blend: 5,
-    level: { at: [ROADSIDE_GAZEBO.x, ROADSIDE_GAZEBO.z], lift: 0 },
-    surface: 'dirt',
-  },
+  // The gazebos: a level earth floor cut or filled into the slope, so the posts stand on the ground and the hill no longer
+  // runs into their walls (the roadside one near 1000 m, the pull-off's, the trail's shelter, the hairpin island's, Sredno's).
+  gazeboPad(
+    'roadside_gazebo',
+    ROADSIDE_GAZEBO,
+    ROADSIDE_GAZEBO_APOTHEM,
+    'dirt',
+  ),
+  gazeboPad('pulloff_gazebo', PULLOFF_GAZEBO, PULLOFF_GAZEBO_APOTHEM),
+  gazeboPad('trail_shelter', TRAIL_SHELTER, TRAIL_SHELTER_APOTHEM, 'dirt'),
+  gazeboPad('island_gazebo', ISLAND_GAZEBO, ISLAND_GAZEBO_APOTHEM, 'dirt'),
+  gazeboPad('sredno_gazebo', GAZEBO, GAZEBO_APOTHEM, 'dirt'),
 ];
 
 /**
