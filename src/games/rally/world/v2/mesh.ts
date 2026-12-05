@@ -6194,6 +6194,8 @@ const SLAB_EARTH = 0.04;
 const COVER_PROBE = [1.5, 3, 4.5];
 /** ... drawn in this many pieces a side per slab cell (the cells are ~1.5 m). */
 const EARTH_SUB = 3;
+/** ... and on past the slab's sides this far (m), down to the land: over the band the land is cut for the bore. */
+const EARTH_SKIRT = 2.5;
 /** Offsets (m) where an earth piece over a slab looks for the street space beside it: one metre out, the outline's cells. */
 const EARTH_STREET_PROBE: [number, number][] = [
   [0, 0],
@@ -6475,26 +6477,47 @@ function tunnel(
       const g = gR + ((gL - gR) * c) / nCol;
       return Math.min(Math.max(y, g), y + COVER_MAX);
     };
+    // (and a skirt either side out past the land's cut for the bore, down to the land there: no strip of ground cut
+    // down to the street's level between the slab's side and the median showing the bore's walls - Wesley Way, 2 590 m)
+    const skirt = top.map((row, r) => {
+      const fr = frameAt(w, ss[r]);
+      return [
+        [-(reachR + EARTH_SKIRT), 0],
+        [reachL + EARTH_SKIRT, nCol],
+      ].map(([t, c]): [number, number, number] => {
+        const [x, z] = lat(fr, t);
+        const e = earth(r, c);
+        const g = field.ground(x, z);
+        return [x, g < row[c][1] - 0.5 ? e : Math.min(g, e + COVER_MAX), z];
+      });
+    });
+    const eTop = top.map((row, r) => [
+      skirt[r][0],
+      ...row.map(([x, , z], c): [number, number, number] => [
+        x,
+        earth(r, c),
+        z,
+      ]),
+      skirt[r][1],
+    ]);
+    const eFloor = (r: number, c: number) =>
+      c === 0 || c === nCol + 2 ? -1e6 : top[r][c - 1][1];
     const near = new Map<number, Projection>();
     if (!w.stage && !w.corr)
       for (let r = 0; r + 1 < top.length; r++)
-        for (let c = 0; c < nCol; c++) {
+        for (let c = 0; c < nCol + 2; c++) {
           const q = [
-            top[r][c],
-            top[r][c + 1],
-            top[r + 1][c],
-            top[r + 1][c + 1],
-          ].map(([x, , z], k): [number, number, number] => [
-            x,
-            earth(r + (k >> 1), c + (k & 1)),
-            z,
-          ]);
+            eTop[r][c],
+            eTop[r][c + 1],
+            eTop[r + 1][c],
+            eTop[r + 1][c + 1],
+          ];
           // (the slab's top under the earth: the ramp beside a carriageway never sinks the earth into it)
           const floor = [
-            top[r][c][1],
-            top[r][c + 1][1],
-            top[r + 1][c][1],
-            top[r + 1][c + 1][1],
+            eFloor(r, c),
+            eFloor(r, c + 1),
+            eFloor(r + 1, c),
+            eFloor(r + 1, c + 1),
           ];
           const floorAt = (u: number, v: number): number =>
             SLAB_EARTH +
