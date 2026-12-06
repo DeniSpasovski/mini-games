@@ -587,6 +587,7 @@ export class TerrainRenderer {
           nx,
           nz,
           CHUNK_CELLS / step,
+          true,
         ),
         pos: new Float32Array(vcount * 3),
         nor: new Float32Array(vcount * 3),
@@ -758,29 +759,10 @@ export class TerrainRenderer {
         nx,
         nz,
         CHUNK_CELLS / step,
+        true,
       );
       g.heights(0, nz + 2);
       g.vertices(0, nz, pos, nor, spl);
-      if (this.world.gen.net) {
-        // the lowest ground in the cell around each vertex: a road sunk between two coarse samples stays open
-        const gen = this.world.gen;
-        const wx = ox * this.cs;
-        const wz = oz * this.cs;
-        const r = (step * cell) / 2;
-        for (let v = 0; v < nx * nz; v++) {
-          const x = wx + pos[v * 3];
-          const z = wz + pos[v * 3 + 2];
-          let h = pos[v * 3 + 1];
-          for (const [dx, dz] of [
-            [r, 0],
-            [-r, 0],
-            [0, r],
-            [0, -r],
-          ])
-            h = Math.min(h, gen.meshHeight(x + dx, z + dz));
-          pos[v * 3 + 1] = h;
-        }
-      }
     }
 
     // Skirts: copies of the edge vertices pushed down.
@@ -879,6 +861,18 @@ export class TerrainRenderer {
   }
 }
 
+/** Unit offsets round a coarse vertex (`TerrainGrid.openRoads`). */
+const AROUND = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [0.7, 0.7],
+  [-0.7, 0.7],
+  [0.7, -0.7],
+  [-0.7, -0.7],
+];
+
 /**
  * Generator samples on a regular grid: `nx` x `nz` vertices `d` m apart from
  * (x0, z0), plus a 1-sample border for normals. Rows can be filled in slices
@@ -901,6 +895,8 @@ export class TerrainGrid {
     readonly nz: number,
     /** Vertex intervals per chunk side: a merged tile filters crests at its inner chunk edges as each chunk would. */
     readonly chunkStep = nx - 1,
+    /** A road network map's drawn terrain tiles: each vertex at the lowest ground around it (`vertices`). */
+    readonly openRoads = false,
   ) {
     this.m = nx + 2;
     const size = this.m * (nz + 2);
@@ -956,6 +952,18 @@ export class TerrainGrid {
               hs[k + m],
               NaN,
             );
+        if (this.openRoads && gen.net) {
+          // the lowest ground round each vertex (as the 1 m heightfield's crest opening, heightfield.ts): a road sunk
+          // between two coarse samples stays open, and a strip under 3 m wide between two trenches is no row of cones
+          // over the lanes - every coarse tile, the terrain worker's too
+          const x = this.x0 + i * d;
+          const z = this.z0 + j * d;
+          const r = Math.max(d / 2, 1.5);
+          let h = pos[v * 3 + 1];
+          for (const [dx, dz] of AROUND)
+            h = Math.min(h, gen.meshHeight(x + dx * r, z + dz * r));
+          pos[v * 3 + 1] = h;
+        }
         pos[v * 3 + 2] = j * d;
         const dx = hs[k - 1] - hs[k + 1];
         const dz = hs[k - m] - hs[k + m];

@@ -4857,14 +4857,18 @@ function walls(
           j >= 0 &&
           j < w.al.n &&
           !!w.wallWing[side][j];
+        // (where the wall runs on in another look, `styledRuns`: the two meet on their shared sample - each reaching a
+        // metre past it overlapped them, one face standing out of the other, 1 897 m in-game)
+        const split = (j: number) =>
+          j >= 0 && j < w.al.n && w.wall[side][j] === kind;
         const s0 = deck0
           ? w.al.s[i0 - 1] + 1
-          : toWing(i0 - 1)
+          : toWing(i0 - 1) || split(i0 - 1)
             ? w.al.s[i0]
             : Math.max(0, w.al.s[i0] - 1);
         const s1 = deck1
           ? w.al.s[i1 + 1] - 1
-          : toWing(i1 + 1)
+          : toWing(i1 + 1) || split(i1 + 1)
             ? w.al.s[i1]
             : Math.min(w.al.length, w.al.s[i1] + 1);
         // (at a joint the next way's wall runs on: line and top ease to where the two meet)

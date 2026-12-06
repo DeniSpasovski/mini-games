@@ -62,6 +62,19 @@ export const MATS = {
     envMapIntensity: 4,
     shadow: false,
   },
+  /**
+   * `glass` laid flat on a far wall face (no hole): pulled towards the camera like a decal - a few cm off the wall
+   * are under one step of the depth buffer hundreds of metres off, and the panes flickered through the wall.
+   */
+  farGlass: {
+    map: 'lot_glass',
+    tile: [1, 1],
+    roughness: 0.06,
+    metalness: 0.55,
+    envMapIntensity: 4,
+    shadow: false,
+    decal: 2,
+  },
   /** Clear balustrade glass. */
   railGlass: {
     tile: [1, 1],

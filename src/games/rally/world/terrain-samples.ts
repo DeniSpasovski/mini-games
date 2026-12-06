@@ -43,7 +43,7 @@ export function tileSamples(
   const pos = new Float32Array(vcount * 3);
   const nor = new Float32Array(vcount * 3);
   const spl = new Uint8Array(vcount * 4);
-  const grid = new TerrainGrid(world.gen, x, z, d, nx, nz, chunkStep);
+  const grid = new TerrainGrid(world.gen, x, z, d, nx, nz, chunkStep, true);
   grid.heights(0, nz + 2);
   grid.vertices(0, nz, pos, nor, spl);
   return { pos, nor, spl };

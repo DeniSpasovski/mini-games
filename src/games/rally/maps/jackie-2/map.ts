@@ -206,7 +206,8 @@ export const jackie2Map: MapDef = {
         carriageway: 'stage',
       },
       { from: 1995, to: 2105, cutBarrier: 'none', carriageway: 'stage' },
-      { from: 2100, to: 2150, barrier: 'jersey', carriageway: 'stage' },
+      // the Jersey starts in front of the cut wall's last metres, no gap where the wall ends (video 1:44-1:45)
+      { from: 2088, to: 2150, barrier: 'jersey', carriageway: 'stage' },
       // the deck's Jersey parapet runs on past its east end (2:55-2:56)
       { from: 3586, to: 3615, barrier: 'jersey', carriageway: 'stage' },
       { from: 3615, to: 3850, barrier: 'none', carriageway: 'stage' },

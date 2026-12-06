@@ -227,6 +227,8 @@ const MAX_FRAME = MAX_STEPS * STEP;
 const SCALE_VIEWPORT =
   typeof location === 'undefined' ||
   new URLSearchParams(location.search).get('scalevp') !== '0';
+/** Road network maps: the baked terrain light leaves out hills nearer than this (m; world/terrain-light.ts). */
+const TERRAIN_LIGHT_SKIP_NEAR = 150;
 /** The baked terrain light fades in by this much a frame once done (~1.5 s at 60 fps; world/terrain-light.ts). */
 const TERRAIN_LIGHT_FADE = 1 / 90;
 /** Sun glare (medium and high); `?glare=0` to compare without. */
@@ -660,6 +662,8 @@ export class RallyGame {
       (x, z) => this.world.analytic.height(x, z),
       map.bounds,
       this.env.sunDir,
+      // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
+      this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
     );
     if (q.farShadowSize > 0)
       this.far = new FarShadow(

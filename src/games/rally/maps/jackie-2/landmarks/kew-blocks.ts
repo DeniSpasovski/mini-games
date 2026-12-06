@@ -690,7 +690,7 @@ function window_(o: Out, st: BlockStyle, w: Win, m: Matrix4, r: number): void {
   // Far buildings (hundreds of metres off the road): the pane on the wall face, no reveals or trim.
   if (st.far) {
     o.poly(
-      'glass',
+      'farGlass',
       [
         [s0, y0, 0.03],
         [s1, y0, 0.03],
