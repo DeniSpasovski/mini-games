@@ -5558,14 +5558,59 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
           sCol,
           false,
         );
-        if (inner > foot + 0.05)
-          p.conc.strip(
-            walk,
-            [sg * foot, 0, 0],
-            [sg * (inner + PARAPET_IN), 0, 0],
-            CONC,
-            false,
-          );
+        if (inner > foot + 0.05) {
+          const far = inner + PARAPET_IN;
+          // (under a junction's pavement the deck's walk is the part the street's own paving and sidewalk leave
+          // free, over a drop only: the junction's asphalt reaches past the section's foot at a turned end, and over
+          // the earth behind an abutment the ground carries on - no grey slab on the lane or the bank, Myrtle Ave's
+          // NE corner)
+          const under = (r: Row) => r.d < w.cut0 || r.d > L - w.cut1;
+          const open = walk.filter((r) => !under(r));
+          if (open.length >= 2)
+            p.conc.strip(
+              open,
+              [sg * foot, 0, 0],
+              [sg * far, 0, 0],
+              CONC,
+              false,
+            );
+          for (const piece of [
+            walk.filter((r) => r.d < w.cut0),
+            walk.filter((r) => r.d > L - w.cut1),
+          ]) {
+            if (piece.length < 2) continue;
+            const ends = piece.map((r): [number, number] => {
+              const at = (t: number) => {
+                const l = sg * t;
+                return [r.x + r.tz * l, r.z - r.tx * l] as const;
+              };
+              let t = foot;
+              // (past the paving: no asphalt, no sidewalk of the street's)
+              for (; t < far; t += DECK_TOP_STEP) {
+                const top = field.top(...at(t));
+                if (!top || top.h < r.y - 1.5 || top.surface === 'grass') break;
+                if (!/^(asphalt|tarmac|paint|concrete)/.test(top.surface))
+                  break;
+              }
+              let u = t;
+              for (; u + DECK_TOP_STEP <= far; u += DECK_TOP_STEP)
+                if (
+                  field.ground(...at(u + DECK_TOP_STEP)) >
+                  r.y - DECK_TOP_DROP
+                )
+                  break;
+              return [Math.min(t, far), u > t ? u : t];
+            });
+            const grid = piece.map((r, k): [number, number, number][] =>
+              ends[k].map((t): [number, number, number] => [
+                r.x + r.tz * sg * t,
+                r.y,
+                r.z - r.tx * sg * t,
+              ]),
+            );
+            if (ends.some(([a, b]) => b > a + 0.1)) p.conc.grid(grid, CONC);
+          }
+        }
         // coping: the cap standing out over the parapet's outer face, its lip face below
         if (!jersey && cap.length >= 2) {
           sFace.strip(

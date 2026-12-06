@@ -159,6 +159,11 @@ export type NetworkPatch =
       apron?: number;
       note?: string;
     }
+  /**
+   * The edge's side (0 left, 1 right) is an ordinary street side with its kerb and sidewalk, though the stage road runs
+   * near it at a shallow angle (a street leaving the parkway's bridge at about 30 degrees is not running alongside it).
+   */
+  | { op: 'streetSide'; edge: string; side: 0 | 1; note?: string }
   | {
       op: 'setStructure';
       edge: string;
