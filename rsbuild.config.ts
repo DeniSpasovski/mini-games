@@ -1,9 +1,22 @@
-import { defineConfig, type EnvironmentConfig } from '@rsbuild/core';
+import {
+  defineConfig,
+  type EnvironmentConfig,
+  type RsbuildPlugin,
+} from '@rsbuild/core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { meshoptGlb } from './scripts/car-model/glb-meshopt.mjs';
 import { resolveGamePage, type GameManifest } from './src/portal/manifest';
+import { GAME_LIST } from './src/portal/release';
+import { robotsTxt, sitemapUrls, sitemapXml } from './src/portal/sitemap';
+import {
+  gameJsonLd,
+  gameUrl,
+  jsonLdText,
+  portalJsonLd,
+  portalNoscript,
+} from './src/portal/seo';
 
 /**
  * One Rsbuild environment per game + one for the portal, so every game builds
@@ -133,7 +146,26 @@ const portalMeta = {
   'twitter:card': 'summary_large_image',
 };
 
+/** sitemap.xml + robots.txt next to the portal's index.html (src/portal/sitemap.ts). */
+const sitemapPlugin: RsbuildPlugin = {
+  name: 'mini-games:sitemap',
+  setup(api) {
+    api.processAssets({ stage: 'additional' }, ({ compilation, sources }) => {
+      const urls = sitemapUrls(manifests, GAME_LIST, PORTAL_URL);
+      compilation.emitAsset(
+        'sitemap.xml',
+        new sources.RawSource(sitemapXml(urls)),
+      );
+      compilation.emitAsset(
+        'robots.txt',
+        new sources.RawSource(robotsTxt(PORTAL_URL)),
+      );
+    });
+  },
+};
+
 const portalEnvironment: EnvironmentConfig = {
+  plugins: [sitemapPlugin],
   source: { entry: { index: './src/portal/index.ts' } },
   output: {
     distPath: { root: 'dist' },
@@ -157,6 +189,39 @@ const portalEnvironment: EnvironmentConfig = {
     tags: [
       { tag: 'link', attrs: { rel: 'manifest', href: 'manifest.webmanifest' } },
       appleTouchIcon,
+      // One indexed address (not the GitHub Pages copy), site data for search, text for crawlers without JavaScript.
+      {
+        tag: 'link',
+        attrs: { rel: 'canonical', href: PORTAL_URL },
+        publicPath: false,
+      },
+      {
+        tag: 'script',
+        attrs: { type: 'application/ld+json' },
+        children: jsonLdText(
+          portalJsonLd(PORTAL_URL, 'Mini Games', PORTAL_DESCRIPTION),
+        ),
+      },
+      {
+        tag: 'noscript',
+        append: true,
+        head: false,
+        children: portalNoscript(
+          PORTAL_DESCRIPTION,
+          GAME_LIST.filter((e) => !e.hideInProd).flatMap((e) => {
+            const m = manifests.find((x) => x.id === e.id);
+            return m
+              ? [
+                  {
+                    title: m.title,
+                    description: m.description,
+                    href: m.url ?? gameUrl(PORTAL_URL, m),
+                  },
+                ]
+              : [];
+          }),
+        ),
+      },
     ],
   },
 };
@@ -178,6 +243,8 @@ function gameEnvironment(m: GameManifest): EnvironmentConfig {
       distPath: { root: `dist/games/${m.id}` },
       copy: [
         { from: 'public/icons/apple-touch-icon.png', to: 'icons' },
+        // Link preview of the play page: the game's own 1280x720 thumbnail.
+        { from: `src/games/${m.id}/thumbnail.jpg`, to: 'thumbnail.jpg' },
         ...(gamePublicFiles[m.id] ?? []),
       ],
     },
@@ -186,6 +253,24 @@ function gameEnvironment(m: GameManifest): EnvironmentConfig {
       meta: ({ entryName }) => ({
         ...baseMeta,
         ...gameMeta[m.id]?.(entryName),
+        // Play page: description + link preview. Tool pages (viewers, benchmarks) stay out of search results.
+        ...(entryName === 'index'
+          ? {
+              description: m.description,
+              'og:type': og('og:type', 'website'),
+              'og:site_name': og('og:site_name', 'Mini Games'),
+              'og:title': og('og:title', m.title),
+              'og:description': og('og:description', m.description),
+              'og:url': og('og:url', gameUrl(PORTAL_URL, m)),
+              'og:image': og(
+                'og:image',
+                `${gameUrl(PORTAL_URL, m)}thumbnail.jpg`,
+              ),
+              'og:image:width': og('og:image:width', '1280'),
+              'og:image:height': og('og:image:height', '720'),
+              'twitter:card': 'summary_large_image',
+            }
+          : { robots: 'noindex' }),
       }),
       tags: [
         // The installed home-screen app is the whole portal: game pages link the
@@ -197,6 +282,23 @@ function gameEnvironment(m: GameManifest): EnvironmentConfig {
           publicPath: false,
         },
         appleTouchIcon,
+        // Play page only: canonical address + site data for search.
+        (tags, { entryName }) =>
+          entryName === 'index'
+            ? [
+                ...tags,
+                {
+                  tag: 'link',
+                  attrs: { rel: 'canonical', href: gameUrl(PORTAL_URL, m) },
+                  publicPath: false,
+                },
+                {
+                  tag: 'script',
+                  attrs: { type: 'application/ld+json' },
+                  children: jsonLdText(gameJsonLd(PORTAL_URL, m)),
+                },
+              ]
+            : tags,
       ],
     },
   };
@@ -207,7 +309,7 @@ function gameEnvironment(m: GameManifest): EnvironmentConfig {
  * benchmarked or baking stage cards is never reloaded by file edits (other sessions, tools writing into src/).
  * Reload by hand to pick up changes.
  */
-export default defineConfig(({ envMode }) => ({
+export default defineConfig(({ envMode, command }) => ({
   environments: {
     portal: portalEnvironment,
     ...Object.fromEntries(
@@ -223,6 +325,11 @@ export default defineConfig(({ envMode }) => ({
       __MUSIC_FILES__: JSON.stringify(musicFiles),
       // `npm run build:test` (`--env-mode test`): the published build also offers the TEST cars / maps (release.ts).
       __TEST_BUILD__: JSON.stringify(envMode === 'test'),
+      // New on every production build: the key of the rally's disk cache of generated data (world/gen-cache.ts), so a
+      // changed generator or map never reads an old entry. A dev server's (`dev-` + its start) is off unless asked for.
+      __BUILD_ID__: JSON.stringify(
+        `${command === 'build' ? '' : 'dev-'}${Date.now().toString(36)}`,
+      ),
     },
   },
   output: {

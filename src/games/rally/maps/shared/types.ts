@@ -282,9 +282,9 @@ export interface PadDef {
   /**
    * The pad's own level instead of following the road along `frontage`: a number = a fixed level (m, before `lift`) for a lot
    * with no stage road beside it; `{ at, lift }` = a terrace (a house on a hillside), the land's height at `at` plus `lift`
-   * (default 0.1).
+   * (default 0.1); with `road`, the stage road's height nearest `at` instead of the land's.
    */
-  level?: number | { at: [number, number]; lift?: number };
+  level?: number | { at: [number, number]; lift?: number; road?: boolean };
   /** Metres above the road's centre line at the frontage (sidewalk height), default 0.1. */
   lift?: number;
   /** Surface inside the outline (physics + ground texture), default the land's own. */
@@ -294,6 +294,9 @@ export interface PadDef {
    * height: a lot that lies well under the road behind a wall.
    */
   hold?: boolean;
+  /** Inside its outline its own level holds over the blends of every other pad (buildings that stand close together);
+   * where two firm pads overlap, the one the point is deeper in. */
+  firm?: boolean;
   /**
    * A sloped pad (a ramp between two levelled terraces): instead of `lift` the level is the road's height at the frontage plus
    * `lift[0]` at `from`, `lift[1]` at `to` (world x, z), eased between them along that line and held beyond its ends
@@ -342,6 +345,8 @@ export interface BuildingDef {
     | 'church'
     | 'tomb';
   roof?: 'flat' | 'gable';
+  /** The roof's colour where a reference shows it (else a grey or brown picked by id). */
+  roofColor?: string;
   /** Real footprint outline, flat [dx, dz, ...] relative to (x, z) in world axes (absent = the box w x d). */
   poly?: number[];
 }
@@ -444,9 +449,10 @@ export interface LandcoverDef {
   };
   /**
    * Hand-drawn parcels painted over the baked raster (cells whose centre is inside `poly`, world x, z pairs): land the
-   * open data gets wrong (vineyards mapped as orchard or missing). Each becomes a zone of its own with `angle`.
+   * open data gets wrong (vineyards mapped as orchard or missing). Each becomes a zone of its own with `angle`. `over` =
+   * only the cells of these covers (a village's own gardens out of the one baked `urban` zone).
    */
-  paint?: { cover: string; angle?: number; poly: number[] }[];
+  paint?: { cover: string; angle?: number; poly: number[]; over?: string[] }[];
   /**
    * The real canopy (scripts/realmap/canopy.py): share of the ground under crowns (0-1) and the stand height (m). Scatter
    * rules with `canopy` thin and size their trees by it.
@@ -730,9 +736,15 @@ export interface TerrainDef {
   /**
    * Lawns: closed polygons (flat [x0, z0, x1, z1, ...], world metres) where the terrain itself is painted lush green grass
    * (pure grass in the splat, wet in the grass moisture tint), with a metre of feather outside. For levelled gardens and
-   * park strips: paint the ground instead of laying a green decal over a terrain that pokes through it.
+   * park strips: paint the ground instead of laying a green decal over a terrain that pokes through it. `{ pts, wet }`
+   * sets its grass moisture (0 = as dry as the land round it, 1 = lush; default 1): a rough, part-dry lawn.
    */
-  lawns?: number[][];
+  lawns?: (number[] | { pts: number[]; wet: number })[];
+  /**
+   * Dry ground: closed polygons (flat [x0, z0, ...], world metres) where the grass moisture is held at `moisture` (0 = dry
+   * ridge, 0.5 = neutral, 1 = wet) instead of the baked hollows: unwatered meadows and lots a valley floor would paint lush.
+   */
+  dryGround?: { poly: number[]; moisture: number }[];
   /**
    * A cut in the DRAWN terrain only (m, + = down; world x, z, `height` = the levelled terrain): where a wall holds a step the
    * 1 m terrain mesh cannot (a lot under a raised verge). Physics keeps the levelled heights.
@@ -1540,6 +1552,11 @@ export interface PropPlacement {
   scale?: number;
   /** Optional variant/seed. */
   variant?: number;
+  /**
+   * A vehicle standing on its wheels: half its wheel base and half its track (m). It is pitched and rolled to the
+   * ground under them (a sloping street) instead of standing level.
+   */
+  wheels?: [number, number];
 }
 
 export interface EnvironmentDef {

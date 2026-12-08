@@ -28,7 +28,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   (scatter, tree debug `F6`, road centreline, stage route + markers, chunk grid, splat, drainage lines + culverts `drain=1`, wireframe, fog); click the terrain for a picked point (position,
   height, slope, surface, cover; real maps: lat / lon, satellite and Street View links; "Drive from here"); buildings (`building=<id>`); `along=<m>&zoom=<f>`
   flies to a spot on the stage road.
-- **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), livery `seed`, `paint`, `tyre`, door plate `num` / `rally`, camera presets
+- **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), livery `seed`, `paint`, `tyre`, door plate `num` / `rally`, `crew`, camera presets
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
@@ -106,7 +106,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
-  cars with `physics.noTractionControl` / `noAbs`), car number (door plates), start camera. Saved in localStorage (`game/settings.ts`).
+  cars with `physics.noTractionControl` / `noAbs`), car number (door plates), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
 - **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the menu's median
   frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
 - **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present at
@@ -210,10 +210,33 @@ Per-map settings live in `MapDef.environment`; everything has a default.
 
 - **Light:** the sun follows `timeOfDay` (or `sunElevation` / `sunAzimuth`); a lower sun is warmer and dimmer (raise `exposure`).
   Cool sky fill + warm ground bounce; a PMREM of the sky gives paint, glass and water reflections.
-- **Sun against sky** (`DAY_LIGHT` in `engine/environment.ts`): on flat ground the sky gives about a third of the sun's
-  light, so cast shadows are dark; faces turned from the sun get the ground's bounce (the hemisphere light's ground
-  colour). Only the env map's diffuse share is cut (`envDiffuse`, `wsEnvCut`); reflections keep `envIntensity`. Under a
-  cloud deck it eases back to the full sky. The studio uses `CLASSIC_LIGHT` (sky at three quarters of the sun); `?look=classic` shows it in game.
+- **Per-map light** (the studio; night has its own, `engine/night.ts`): the map's numbers with
+  `CLASSIC_LIGHT` in `engine/environment.ts` (sky at three quarters of the sun, no bounce). `DAY_LIGHT` (sky a third of
+  the sun, warm bounce) stays the reference for the lamps' strength and the dusk blend.
+- **Physical light (the game's light by day, not in the studio):** one atmosphere model
+  (`engine/atmosphere.ts`: Rayleigh, Mie from the map's `turbidity`, ozone, multiple scattering; CPU, once per apply)
+  replaces `DAY_LIGHT`, `skyBrightness`, `fogColor` and all of `goldenHour` but its grade.
+  - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
+    disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light.
+  - Sky light: the env scene as a `LightProbe` (SH9) for every material (Lambert trees, crops, far forest and horizon take
+    no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
+    `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and
+    navy; the exposure meters against it. Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
+    terms, everything else takes the terrain's sky in view and loses the share the stand of trees round it shuts out
+    (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
+    (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
+    shade a leaf takes only a share of the sun (`V2.leafSun`), every leaf (near card, impostor, far forest) any sun (`V2.leafLit`, else lit tips
+    seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash
+    out): all were tuned to the per-map light's weaker sun.
+  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it.
+  - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
+    (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
+    like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
+    (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`), never by the frame, so it
+    cannot chase itself; the env map's sunlit ground a car
+    reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
+    light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
+    the scene light (`V2.white`), the map's own tone curve (ACES) and grade.
 - **Shadows:** three layers, each taking over where the one before ends, blended in `engine/world-shading.ts`
   (`SUN_TERMS`, `SUN_SHADOW`):
   - the sun's shadow map ahead of the camera (`quality.shadowExtent`, snapped to texels), every frame. Trees cast into
@@ -288,6 +311,12 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `world/ground-moisture.ts`). `groundTint.shade` darkens the floor under crowns and shuts that share of the sky light out (`CANOPY_FLOOR`,
   `engine/world-shading.ts`). The meadow scans carry the old tile's olive hue so each map's `groundTint` keeps its look. Chunks beyond the first LOD band use the cheaper `TERRAIN_FAR` material
   (`world/terrain-material.ts`): no relief, one tap per layer, no specular environment lookup.
+  - Ground PBR (`GROUND_PBR`; `?groundpbr=0` turns it off to compare): each colour tile's alpha is the scan's roughness pattern around the flat
+    terrain's mean (`ROUGH` in the bake); the normal tiles (`<layer>_n.webp`) are x | y as two grey halves (lossy WebP halves red / green, which bent
+    the normals ~10 degrees). Terrain and gravel road use both within the relief distance (`setTerrainDetail`, 45 m on High) and fade to a flat 0.96
+    roughness beyond it. Rule: the near detail must not shift the mean, or a band shows where it fades - the roughness mean stays the flat one, the
+    albedo makes up the light a tilted relief facet loses (`/ dot( normal, nonPerturbedNormal )`) and the fade starts early (`RELIEF_FADE`). Dry
+    gravel keeps half its specular (`GRAVEL_SPEC`, road and verge): the full grazing sheen turned the far road grey against the brown near road. Rebake: `python3 -I scripts/ground/bake.py sources/rally/polyhaven` (scans in `<id>/`, see its `DETAILS.md`).
 - **Effects:** dust, haze and water splash (`game/dust.ts`; sprites fade into the ground or water under them, `floor`), gravel spray as tumbling stones
   (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
 - **Car lamps** (`CarModel.setBrake(level, reversing)`, `part-materials.ts` `lamp()`, `cars/shared/lamp-halo.ts`): with the lights off a lamp is dark (by day
@@ -448,6 +477,21 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Generated trees' leaves** (`trees/leaves/<style>.webp` + `-n.webp`, `scripts/trees/bake-leaves.py`): the broadleaf and
   pine sprays are photo crops of the same LOLIPOP packs' leaf textures (normal + thickness from the pack normal map), decoded
   in the tree worker (`trees/leafphoto.ts`); node tests, vines and the narrow / juniper styles keep the drawn atlas (`leaftex.ts`).
+  Shading (`trees/materials.ts`): each card's value (+-15 %) and hue spread round its tree's tint, seeded by its centre
+  (`CARD_VALUE` / `CARD_HUE`, vertex only), so a crown is never one flat tone; inside a card a smooth hue / value pattern
+  over the atlas (`LEAF_HUE` / `LEAF_VALUE`, patches of two or three leaves, no texture fetch, faded out where a pixel spans
+  a patch) sets leaf against leaf. The atlas is near grey, so the colour is the species palette's (`foliage.palette`):
+  summer broadleaf palettes (and the green stops of the spring / autumn ramps, `trees/seasons.ts`) sit at hue ~110-125
+  (CIE LCh), chroma ~25-40, like sunlit leaves; conifers stay bluer and duller; spring's fresh greens no lighter than
+  L* 44. On a season ramp a leaf mixes its two neighbouring colours, but picks one where they are far apart (`RAMP_PICK`
+  in `trees/mesh.ts`: green leaf or yellow broom bloom, never a muddy mix); blossom is not drawn (petals on leaf cards
+  read as dead leaves). A sprite's own crown shades it by its depth along the sun in the crown's ellipsoid
+  (`fitShadeCrown`: the radii that hold most of the leaves, so one long limb does not size it); near the camera half of
+  that is a seeded sun-fleck-or-shade roll per card (`DAPPLE_MIX`). The light through a back-lit leaf (`FOLIAGE_TERM`)
+  is its albedo less most of the blue: yellow-green. Seen from below a card shows a share of its leaves' paler underside (`vTreeUnder`, `UNDER_MIN`..1 per card). Impostors (far forest too) shade their crown like the
+  far sprites: the light through the crown's ellipsoid to the pixel's baked point (`IMPOSTOR_SELF_SHADE`), on the sun and
+  the sky, so a far tree has a darker heart and underside; their third atlas layer holds the sprites' thickness and AO
+  (the AO darkens the sky light only, as on the sprites).
 - **Hero trees** (`pack_pine` / `pack_oak` / `pack_fir` / `pack_birch` / `pack_maple` / `pack_elm` / `pack_willow` / `pack_lilac` /
   `pack_bush`, `assets/builders/tree-packs.ts`): CC BY pack models, kept in the catalog but used by no map (every map grows
   generated trees only; they cost too much). The hooks stay: `MapDef.heroTrees` (a share of a species' scattered trees near
@@ -494,7 +538,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
     `world/road-mesh.ts`), the loose gravel pushed aside (a ridge between the tracks, a berm along each edge), water standing in the tracks when wet, and an
     edge that thins out into the verge (dithered; the ribbon is opaque and drawn before the terrain, so the terrain under it is not shaded twice). The gravel
     tile is darker and browner than the scan (`GRAVEL_LUM` / `GRAVEL_TINT` in `scripts/ground/bake.py`; `GROUND_MEAN.gravel` follows): compare it with the
-    verge in the map viewer (`along=300&zoom=0.2`) after changing the tile or either shader. The road bed has lumps and dips in the same order as the car's
+    verge in the map viewer (`along=300&zoom=0.2`) after changing the tile or either shader. Near the camera it takes the scan's normals and roughness
+    as the verge does (the packed tracks flatter and fully rough). The road bed has lumps and dips in the same order as the car's
     own bumps (`surfaceBump`, gravel 15 mm).
 - **Road paint** (`RoadDef.markings`): lane lines (solid or dashed) and left / straight arrows as thin meshes over the road
   (`world/road-markings.ts`: `roadPaint` is the pure geometry, `roadMarkingsMesh` the meshes; textures `road_paint`,
@@ -600,6 +645,13 @@ underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-r
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
 - Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed
   (`scripts/car-model/glb-meshopt.mjs`, about half the size, same meshes; `car-glb-meshopt.test.ts` checks every file).
+- **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-helmet.ts` + `crew-gear.ts`): a driver and co-driver in every car whose cockpit
+  shows through its glass. They are built for that car from `model.cockpit` (seat, steering wheel, roof and floor as modelled; `rhd` swaps the
+  seats; measured with `scripts/car-model/cockpit.py`): hips in the seat, hands on the rim of the car's own wheel, the co-driver with the pace
+  notes, closed-visor helmet (no face is drawn), head restraint and harness. Built in the people worker, a mid level by default and the full one
+  when the camera is within a few metres. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one in a demo cockpit.
+  - Suit and helmet match the livery without copying it: a painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives its colours and
+    motif (`CrewLivery`, `cars/shared/livery.ts`); without one the crew wears the paint colour with white panels (`plainCrew`).
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
   doors. Liveries carry no numbers or lettering.
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.
@@ -780,6 +832,20 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Loading ends with a warm-up (`RallyGame.init`): compile, then one render with culling off, so shaders (shadow pass
   included) and uploads happen behind the loading screen. A material first used mid-stage compiles then (a hitch): it
   must be in the scene at load (`assetIds` adds the world-placed assets).
+  Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
+  after the screen goes.
+- **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load
+  generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards; the tree
+  impostors are in the tree cache) is written
+  after the load in idle time; the next load of that stage reads it back in the worker (buffers handed over, no decoding
+  here) and takes it instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
+  no stale entry after any code or map change) and the scope `<map>|<stage>|<season>` (what `new World` is built from);
+  other builds' entries are deleted on the next write, 4 stages kept. A failed or slow read (> 3 s) generates as before.
+  Off unless Options -> Stage cache is on (`settings.stageCache`, default off: it takes disk space; switching it off
+  deletes the database) or `?gencache=1`; always off on a dev server without `?gencache=1`, keyed by the server's start
+  there (restart it after a generator change); `?gencache=0` off. Stats: `__rally.genCacheStats`.
+- The streamer's first fill (`InstanceStreamer.updateSliced`) and scatter chunk generation (`ScatterField.chunkSteps`)
+  run in slices, so no load step freezes the page for seconds.
 - Baked meshes are binary: a `*.data.ts` holds the numbers and its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
   `scripts/data/data-bin.mjs`). The data module fetches its file at its top level, so an import of it waits for the bytes;
   a decoder reads a mesh through `dataView` (a mesh is a view into the file, not its own buffer).
@@ -829,8 +895,8 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 
 ## Screenshots
 
-README / map / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, ids and
-every setting in `scripts/rally/screenshots.json`). Each is the game canvas at 1536x864 (no HUD), `quality=high`, car dropped on
+README / map / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--settle <s>`
+for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Each is the game canvas at 1536x864 (no HUD), `quality=high`, car dropped on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chase camera, dry weather, default livery, and the stage's
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
@@ -852,7 +918,7 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 | `test/forest-stage.jpg`        | test             | skoda_rally | 600 m                       | summer 15:48  | Forest gravel between the pines, white marker posts                                                            |
 | `vodno/start-line.jpg`         | vodno            | skoda_rally | start                       | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                                                                     |
 | `vodno/hairpins.jpg`           | vodno            | skoda_rally | 1325 m                      | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                                                           |
-| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally | 4400 m (free camera)        | summer 10:00  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
+| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
 | `start.jpg`                    | ajvatovci        | zastava_101 | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
 | `ui-stage.jpg`                 | menu             | -           | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
 | `thumbnail.jpg`                | jackie           | skoda_rally | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
@@ -862,5 +928,6 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 
 - Generation runs on the main thread, time-sliced: the load builds the road mesh in ~25 ms slices (`buildRoadMeshSliced`);
   terrain and scatter stream within per-frame budgets. On city maps the load cost is the road mesh and `new World` (one task).
+  The road mesh is not in the disk cache (meshes with materials, ~70 MB a stage).
 - Real-world map data is not lazy-loaded; a bare-earth DEM would help where the elevation model includes trees.
 - Not done: tyre relaxation length, co-driver pace notes, car damage.

@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   CylinderGeometry,
   SphereGeometry,
   TorusGeometry,
@@ -249,6 +250,12 @@ const addV = (p: V3, d: V3, k: number): V3 => [
   p[1] + d[1] * k,
   p[2] + d[2] * k,
 ];
+
+/**
+ * How far the front seats sit below the road car's (m): a rally fit, so that a crew in helmets fits under the roof.
+ * The cockpit's `seat.drop` (zastava-101.ts), where the crew sits.
+ */
+export const SEAT_DROP = 0.15;
 
 export function buildZastavaBody(): {
   paint: BufferGeometry;
@@ -583,7 +590,8 @@ export function buildZastavaBody(): {
     0.004,
   );
   face(cabin, ip, rrect(0, 0, 0.41, 0.12, 0.028), [], 0.004);
-  slab(cabin, ip, -0.23, 0.23, 0.06, 0.085, 0, 0.075);
+  // The visor stays clear of the steering wheel, which is cut out of these parts to turn.
+  slab(cabin, ip, -0.23, 0.23, 0.06, 0.085, 0, 0.05);
   for (const [a, r] of [
     [-0.15, 0.033],
     [-0.055, 0.045],
@@ -682,23 +690,46 @@ export function buildZastavaBody(): {
         box(0.11, 0.009, 0.009, sx * 0.075, -0.015, 0.075, 0, 0, sx * -0.12),
       ),
     );
-  const rim = new TorusGeometry(0.19, 0.011, 8, 32);
+  const rim = new TorusGeometry(0.19, 0.013, 10, 40);
   trimParts.push(wheelAt(rim).toNonIndexed());
   rim.dispose();
-  // Two spokes dipping slightly below the centre, chrome horn bar + boss.
-  for (const sx of [1, -1])
-    trimParts.push(
-      wheelAt(box(0.16, 0.016, 0.012, sx * 0.1, -0.02, 0.012, 0, 0, sx * 0.22)),
-    );
-  chromeParts.push(
-    wheelAt(rbox(0.17, 0.034, 0.02, 0.012, 0, -0.008, 0.024)),
-    wheelAt(cyl(0.028, 0.03, 14, 0, 0, 0.012, 'z')),
-  );
+  // Two wide flat spokes, out and a little down from the hub, wider at the rim and set back toward the hub.
+  for (const sx of [1, -1]) {
+    const plate = new BoxGeometry(0.15, 1, 0.012, 4, 1, 1);
+    const at = plate.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      const t = at.getX(i) / 0.15 + 0.5;
+      at.setXYZ(
+        i,
+        at.getX(i) + 0.113,
+        at.getY(i) * lerp(0.05, 0.078, t),
+        at.getZ(i) + lerp(0.022, 0, t),
+      );
+    }
+    plate.rotateZ(sx > 0 ? -0.33 : Math.PI + 0.33);
+    const spoke = plate.toNonIndexed();
+    plate.dispose();
+    spoke.computeVertexNormals();
+    trimParts.push(wheelAt(spoke));
+  }
+  // The round horn pad in the middle, all black like the rest of the wheel.
+  const pad = new CylinderGeometry(0.06, 0.052, 0.05, 28);
+  pad.rotateX(Math.PI / 2);
+  pad.translate(0, 0, 0.005);
+  trimParts.push(wheelAt(pad).toNonIndexed());
+  pad.dispose();
+  const cap = new SphereGeometry(0.046, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  cap.rotateX(-Math.PI / 2);
+  cap.scale(1, 1, 0.22);
+  cap.translate(0, 0, -0.02);
+  trimParts.push(wheelAt(cap).toNonIndexed());
+  cap.dispose();
+  // Front seats: cushion, backrest, head rest, lowered as a whole (`SEAT_DROP`) into the floor.
   for (const x of [0.34, -0.34])
     cabinParts.push(
-      rbox(0.48, 0.14, 0.5, 0.05, x, 0.5, -0.16),
-      rbox(0.46, 0.56, 0.12, 0.05, x, 0.8, -0.44, -0.2),
-      rbox(0.24, 0.15, 0.09, 0.035, x, 1.16, -0.515, -0.2),
+      rbox(0.48, 0.14, 0.5, 0.05, x, 0.5 - SEAT_DROP, -0.16),
+      rbox(0.46, 0.56, 0.12, 0.05, x, 0.8 - SEAT_DROP, -0.44, -0.2),
+      rbox(0.24, 0.15, 0.09, 0.035, x, 1.16 - SEAT_DROP, -0.515, -0.2),
     );
   cabinParts.push(
     rbox(1.26, 0.14, 0.46, 0.05, 0, 0.52, -1.0),

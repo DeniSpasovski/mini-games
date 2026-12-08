@@ -267,6 +267,15 @@ export class TerrainGenerator {
   private q: RoadQuery = newRoadQuery();
   private pq: PathQuery = newPathQuery();
   private pq2: PathQuery = newPathQuery();
+  /** Lane query of the firm pads (`PadField.applyFirm`). */
+  private firmQ: PathQuery = newPathQuery();
+
+  /** On (or within 0.5 m of) a lane: the firm pads leave it alone. */
+  private readonly onLane = (x: number, z: number): boolean => {
+    if (!this.paths) return false;
+    const fq = this.paths.query(x, z, this.firmQ);
+    return fq.found && fq.distance <= fq.halfWidth + 0.5;
+  };
   private cq: PathQuery = newPathQuery();
   private dq: RoadQuery = newRoadQuery();
   /** The splat's own road query (`paintScree`): the height queries keep theirs. */
@@ -2148,7 +2157,12 @@ export class TerrainGenerator {
   private heightUncapped(x: number, z: number): number {
     let base = this.naturalHeight(x, z);
     const q = this.road.query(x, z, this.q);
-    if (this.paths) base = this.carvePaths(x, z, base, q.found ? q.along : NaN);
+    if (this.paths) {
+      base = this.carvePaths(x, z, base, q.found ? q.along : NaN);
+      // Firm pads (buildings) hold their level over a lane's bank, never over the lane itself.
+      if (this.pads?.hasFirm)
+        base = this.pads.applyFirm(x, z, base, this.onLane);
+    }
     // A junction plaza stays level over the streets meeting in it (inside only: the streets ease onto it, fitPlazas).
     // Under a portal slab the walls carry it: the ground stays at a carriageway / lane's level out to its wall
     // line + setback, whatever street runs on top (a street along the slab edge pulled rock up in front of the wall).
@@ -2172,6 +2186,9 @@ export class TerrainGenerator {
     let carved = this.carveRoad(x, z, base, q);
     if (this.pads && q.distance > q.halfWidth)
       carved = this.pads.applyHeld(x, z, carved);
+    // ... and over the stage road's embankment, clear of its verge.
+    if (this.pads?.hasFirm && q.distance > q.halfWidth + 1.5)
+      carved = this.pads.applyFirm(x, z, carved, this.onLane);
     // On a junction area beside the stage road at grade: the area's surface (the road's embankment stops at it).
     if (
       !this.plazas.empty &&
@@ -3222,20 +3239,24 @@ export class TerrainGenerator {
     for (let i = 0; i < 4; i++) out[i] += (scree[i] - out[i]) * w;
   }
 
-  /** `MapDef.terrain.lawns` with their bounds. */
+  /** `MapDef.terrain.lawns` with their bounds and moisture. */
   private lawnPolys?: {
     pts: Float64Array;
+    wet: number;
     minX: number;
     maxX: number;
     minZ: number;
     maxZ: number;
   }[];
 
-  /** Pure grass inside a lawn polygon, feathered a metre outside it. */
+  /**
+   * Pure grass inside a lawn polygon, feathered a metre outside it; a rough lawn (`wet` < 1) is broken by patches of dry,
+   * bare earth (up to half its ground where it is driest).
+   */
   private paintLawns(x: number, z: number, out: Float32Array | number[]): void {
     const polys = (this.lawnPolys ??= (this.map.terrain.lawns ?? []).map(
-      (poly) => {
-        const pts = Float64Array.from(poly);
+      (lawn) => {
+        const pts = Float64Array.from(Array.isArray(lawn) ? lawn : lawn.pts);
         let minX = Infinity;
         let maxX = -Infinity;
         let minZ = Infinity;
@@ -3246,18 +3267,33 @@ export class TerrainGenerator {
           minZ = Math.min(minZ, pts[i + 1]);
           maxZ = Math.max(maxZ, pts[i + 1]);
         }
-        return { pts, minX, maxX, minZ, maxZ };
+        const wet = Array.isArray(lawn) ? 1 : lawn.wet;
+        return { pts, wet, minX, maxX, minZ, maxZ };
       },
     ));
     let w = 0;
+    let wet = 1;
     for (const p of polys) {
       if (x < p.minX - 1 || x > p.maxX + 1 || z < p.minZ - 1 || z > p.maxZ + 1)
         continue;
-      w = Math.max(w, 1 - smoothstep(0, 1, polygonDistance(p.pts, x, z)));
+      const pw = 1 - smoothstep(0, 1, polygonDistance(p.pts, x, z));
+      if (pw > w) {
+        w = pw;
+        wet = p.wet;
+      }
     }
     if (w <= 0) return;
+    let dirt = 0;
+    if (wet < 1) {
+      const n =
+        this.detailNoise.noise2(x / 3.1 - 41, z / 3.1 + 17) * 0.7 +
+        this.detailNoise.noise2(x / 0.9 + 5, z / 0.9 - 9) * 0.3;
+      dirt = (1 - wet) * smoothstep(0.05, 0.45, n);
+    }
     for (let i = 0; i < 4; i++)
-      out[i] = out[i] * (1 - w) + (i === SPLAT_GRASS ? w : 0);
+      out[i] =
+        out[i] * (1 - w) +
+        (i === SPLAT_GRASS ? w * (1 - dirt) : i === SPLAT_DIRT ? w * dirt : 0);
   }
 
   /** Land cover base weights (already in `out`) + road / path / channel paint + slope rock. */
