@@ -152,6 +152,15 @@ export const jackie2Map: MapDef = {
     // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
     // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43);
     wallStyles: [
+      // the Highland Way II underpass (2 744-2 790 m, in-game 2 587): its street walls hold the cemetery lawn, a thin stone
+      // coping with mown grass behind it - not a 3 m band of paving stones sloping up the cut (USGS lidar: land and wall
+      // tops agree with the map; no city wall lines here)
+      {
+        from: 2744,
+        to: 2790,
+        cap: 'lawn',
+        ways: ['1362347043', '1126549028'],
+      },
       // Myrtle Ave's north-east corner: no stone wall past the bridge, a low concrete wall at the road edge and the wooded
       // bank behind it with a chain-link fence (drive video 3:34-3:37)
       {

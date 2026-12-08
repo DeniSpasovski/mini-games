@@ -5236,7 +5236,11 @@ export class Network {
   wallStyle(
     w: Way,
     i: number,
-  ): { wall: 'stone' | 'concrete'; fence: 'railing' | 'chainlink' | 'none' } {
+  ): {
+    wall: 'stone' | 'concrete';
+    fence: 'railing' | 'chainlink' | 'none';
+    cap?: 'lawn';
+  } {
     let st = this.stationOf(w, i);
     let dl = w.tpl.daylight;
     if (Number.isNaN(st)) {
@@ -5244,7 +5248,17 @@ export class Network {
       st = this.sideStation(w, i);
       if (!Number.isNaN(st)) dl = this.ways[0].tpl.daylight;
     }
-    const out = { wall: dl.wall, fence: dl.fence };
+    const out: {
+      wall: 'stone' | 'concrete';
+      fence: 'railing' | 'chainlink' | 'none';
+      cap?: 'lawn';
+    } = { wall: dl.wall, fence: dl.fence };
+    // (a map's `wallStyles` cap for named ways: all of their walls)
+    if (this.wallStyles.length) {
+      const osm = w.id.split('.')[0];
+      for (const r of this.wallStyles)
+        if (r.cap && r.ways?.includes(osm)) out.cap = r.cap;
+    }
     if (Number.isNaN(st)) {
       // (a street passing under or over the stage road: its walls there are the parkway structure's wing and
       // retaining walls, in the stage's wall look at that station - not a pale concrete face of their own beside a
@@ -5253,17 +5267,22 @@ export class Network {
       if (Number.isNaN(cs)) return out;
       out.wall = this.ways[0].tpl.daylight.wall;
       for (const r of this.wallStyles)
-        if (cs >= r.from && cs <= r.to && r.wall) out.wall = r.wall;
+        if (!r.ways && cs >= r.from && cs <= r.to) {
+          if (r.wall) out.wall = r.wall;
+          if (r.cap) out.cap = r.cap;
+        }
       return out;
     }
     for (const r of this.wallStyles)
       if (
+        !r.ways &&
         st >= r.from &&
         st <= r.to &&
         (!r.carriageway || this.onCarriageway(w, r))
       ) {
         if (r.wall) out.wall = r.wall;
         if (r.fence) out.fence = r.fence;
+        if (r.cap) out.cap = r.cap;
       }
     return out;
   }

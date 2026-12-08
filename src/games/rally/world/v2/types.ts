@@ -218,6 +218,14 @@ export interface NetworkDef {
     carriageway?: 'stage' | 'opposite';
     /** The face and parapets of the carriageways' own decks in that stretch, over the template's `deck`. */
     deck?: 'stone' | 'concrete';
+    /**
+     * What lies behind a cut wall's stone coping out to the land (the cap that covers the drawn terrain's dip behind
+     * the face): 'lawn' = mown grass, not a band of stone (a street's cut under the parkway, drive videos). Streets
+     * crossing the stage road take it by the crossing's station.
+     */
+    cap?: 'lawn';
+    /** `cap` for these OSM ways (their whole length, any station): a street's walls past the crossing's reach too. */
+    ways?: string[];
   }[];
   /**
    * Stretches of the stage road (m along) where a chain-link fence stands on the median barrier (drive videos: opposite
