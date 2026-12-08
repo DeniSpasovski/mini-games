@@ -304,6 +304,20 @@ function seasonCanopies(
       );
 }
 
+/**
+ * Highlight roll-off: sunlit pale roofs come out of the bake brighter than 1 and a plain clamp turned them into flat white
+ * blobs, where an aerial photo of the same roofs is a light grey-cream (~0.6 linear). Above the knee a pixel's brightest
+ * channel eases towards CEIL (colour kept); everything below is as lit.
+ */
+const ROLL_KNEE = 0.4;
+const ROLL_CEIL = 0.72;
+function rollOff(m: number): number {
+  if (m <= ROLL_KNEE) return m;
+  const e = m - ROLL_KNEE;
+  const room = ROLL_CEIL - ROLL_KNEE;
+  return ROLL_KNEE + (room * e) / (e + room);
+}
+
 /** Linear float pixels (bottom row first) -> sRGB JPEG with faded edges; the floor colour = the faded edge. */
 function encodeImage(
   px: Float32Array,
@@ -337,10 +351,14 @@ function encodeImage(
       const t = e * e * (3 - 2 * e);
       const k = (src * w + x) * 4;
       const o = (y * w + x) * 4;
-      for (let c = 0; c < 3; c++)
-        img.data[o + c] = Math.round(
-          255 * toSrgb(avg[c] + (px[k + c] - avg[c]) * t),
-        );
+      const r = avg[0] + (px[k] - avg[0]) * t;
+      const g = avg[1] + (px[k + 1] - avg[1]) * t;
+      const b = avg[2] + (px[k + 2] - avg[2]) * t;
+      const m = Math.max(r, g, b);
+      const s = m > ROLL_KNEE ? rollOff(m) / m : 1;
+      img.data[o] = Math.round(255 * toSrgb(r * s));
+      img.data[o + 1] = Math.round(255 * toSrgb(g * s));
+      img.data[o + 2] = Math.round(255 * toSrgb(b * s));
       img.data[o + 3] = 255;
     }
   }

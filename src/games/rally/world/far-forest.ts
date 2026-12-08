@@ -371,6 +371,8 @@ export class FarForest {
     this.snap = snap;
     const material = new MeshLambertMaterial({ color: 0xffffff });
     material.name = 'far forest';
+    // Daylight: its leaves take the crowns' share of the sky (engine/world-shading.ts `SKY_VIS`).
+    material.defines = { RALLY_LEAVES: 1 };
     material.onBeforeCompile = (s) => {
       addWorldUniforms(s);
       Object.assign(s.uniforms, u);
@@ -817,6 +819,7 @@ export class FarForest {
       imp.atlas,
       imp.spheres,
       imp.bounds,
+      imp.crowns,
       true,
       {
         key: 'far-trees-v2',

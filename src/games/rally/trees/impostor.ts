@@ -29,7 +29,7 @@ import { TREE_SPRITE_AXES } from './sprite-attr';
  * Stage 4, impostor baking (spec: trees/Lod.md#levels): LOD0 branches and every foliage sprite (billboarded towards
  * each bake view) rendered from N x N directions over the upper hemisphere (hemi-octahedral grid, frame (i, j)
  * looks from `hemiOctDecode(i / (N-1), j / (N-1))`) into three atlases: albedo (sRGB) + coverage, object-space
- * normal + depth along the view (0.5 = the bounding sphere centre), and thickness. All are premultiplied by coverage
+ * normal + depth along the view (0.5 = the bounding sphere centre), and thickness + the sprites' AO. All are premultiplied by coverage
  * (empty texels are 0), so frame blending and mipmaps never pull in a background colour; the impostor shader divides
  * by the blended coverage and lights the result like the geometry (trees/materials.ts).
  */
@@ -138,9 +138,11 @@ void main() {
 		n = normalize( n + ( vR * tn.x + vU * tn.y ) * SPRITE_BEND );
 		thick = nt.w;
 	}
-	if ( uMode == 0 ) gl_FragColor = vec4( toSRGB( vColor * t.rgb * uGain * mix( 0.85, 1.0, vAO ) ), 1.0 );
+	// Albedo as the far sprites have it (their AO darkens the sky light only, trees/materials.ts FRAGMENT_AMBIENT), so
+	// the third layer carries it: thickness in r, AO in g (wood: none, AO 1 less the bark's own darkening).
+	if ( uMode == 0 ) gl_FragColor = vec4( toSRGB( vColor * t.rgb * uGain * ( uSprite == 1 ? 1.0 : mix( 0.85, 1.0, vAO ) ) ), 1.0 );
 	else if ( uMode == 1 ) gl_FragColor = vec4( n * 0.5 + 0.5, clamp( vDepth, 0.0, 1.0 ) );
-	else gl_FragColor = vec4( thick, thick, thick, 1.0 );
+	else gl_FragColor = vec4( thick, uSprite == 1 ? vAO : 1.0, thick, 1.0 );
 }`;
 
 const shared = {

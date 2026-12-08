@@ -30,7 +30,8 @@ export type LotTextureId =
   | 'lot_rubble'
   | 'lot_roof_tiles'
   | 'lot_brick'
-  | 'lot_rust_post';
+  | 'lot_rust_post'
+  | 'lot_shade_net';
 
 export interface LotTexDef {
   name: string;
@@ -900,6 +901,34 @@ export const LOT_DEFS: Record<LotTextureId, LotTexDef> = {
       ctx.putImageData(img, 0, 0);
       // Lichen / dust specks.
       grit(ctx, w, h, 833, 2500, 0.1);
+    },
+  },
+  lot_shade_net: {
+    // 1 m x 1 m, alpha: a building site's knitted shade cloth (HDPE tape): rows of flat tapes 4 mm apart with pinholes
+    // between their loops, a fine lace of thinner yarn, sun-faded blotches. Near white: the vertex colour dyes it.
+    name: 'Lot: knitted shade net (1 m, alpha)',
+    size: [256, 256],
+    color: true,
+    draw(ctx, w, h) {
+      const fade = tileNoise(w, h, 3, 4, 941, 0.55);
+      const fine = tileNoise(w, h, 32, 2, 947, 0.5);
+      const img = ctx.createImageData(w, h);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          const row = y % 4;
+          const course = Math.floor(y / 4) % 2;
+          // (a tape's ridge catches the light, the dip between rows is darker)
+          let v = row === 1 ? 236 : row === 0 ? 214 : row === 2 ? 222 : 190;
+          // (the lace: diagonal yarns crossing every other course)
+          if ((x + y + course * 3) % 8 === 0) v -= 22;
+          v *= 0.82 + 0.3 * fade[i] + 0.08 * (fine[i] - 0.5);
+          // (pinholes between the loops, staggered course to course)
+          const hole = row === 3 && (x + course * 3) % 6 < 2;
+          const a = hole ? 40 : row === 3 ? 200 : 250;
+          img.data.set([v, v, v * 0.98, a], i * 4);
+        }
+      ctx.putImageData(img, 0, 0);
     },
   },
   lot_rust_post: {

@@ -1,10 +1,12 @@
 import {
+  Color,
   CylinderGeometry,
   IcosahedronGeometry,
   Matrix4,
   Quaternion,
   Vector3,
 } from 'three';
+import { hash3 } from '../../../../../shared/rng';
 import type { MatKey } from '../../ajvatovci/start-row/build/materials';
 import { placeAt, type Local, type V2, type V3 } from './common';
 
@@ -17,6 +19,8 @@ import { placeAt, type Local, type V2, type V3 } from './common';
 export const WOOD = '#6d4a2b';
 export const LOG = '#5e3a20';
 export const DARK_WOOD = '#4a3320';
+/** The gazebos' low plank walls: dark red-brown stain over the timber boards. */
+const BOARDS = '#8a4a3a';
 const GREY = '#9ba1a5';
 const WHITE = '#ecece6';
 const BLUE = '#1d4fa3';
@@ -102,10 +106,10 @@ export function picnicTable(
   yaw: number,
 ): void {
   const m = placeAt(x, y, z, yaw);
-  l.box('paint', [-1, 0.74, -0.4], [1, 0.8, 0.4], WOOD, m);
+  l.box('timber', [-1, 0.74, -0.4], [1, 0.8, 0.4], WOOD, m);
   for (const s of [-1, 1]) {
     l.box(
-      'paint',
+      'timber',
       [-1, 0.42, s * 0.78 - 0.14],
       [1, 0.47, s * 0.78 + 0.14],
       WOOD,
@@ -113,7 +117,7 @@ export function picnicTable(
     );
     for (const e of [-0.8, 0.8])
       l.box(
-        'paint',
+        'timberPost',
         [e - 0.04, 0, s * 0.78 - 0.04],
         [e + 0.04, 0.42, s * 0.78 + 0.04],
         DARK_WOOD,
@@ -121,7 +125,13 @@ export function picnicTable(
       );
   }
   for (const e of [-0.7, 0.7])
-    l.box('paint', [e - 0.04, 0, -0.34], [e + 0.04, 0.74, 0.34], DARK_WOOD, m);
+    l.box(
+      'timberPost',
+      [e - 0.04, 0, -0.34],
+      [e + 0.04, 0.74, 0.34],
+      DARK_WOOD,
+      m,
+    );
 }
 
 /** A park bench, 1.7 m long along the piece's x, its back towards -z. */
@@ -399,7 +409,10 @@ export function logRail(
   }
 }
 
-/** A pitched pyramid roof over a regular `n`-gon: eave ring at `y0` (radius `r`), apex at `apex`. */
+/**
+ * A pitched pyramid roof over a regular `n`-gon: eave ring at `y0` (radius `r`), apex at `apex`. The sheets run down
+ * each slope (UVs along the eave and up the slope), with a cap along every hip.
+ */
 function pyramidRoof(
   l: Local,
   at: (px: number, pz: number) => V2,
@@ -410,6 +423,8 @@ function pyramidRoof(
   key: MatKey,
   color: string,
   under: string,
+  /** The hip caps' colour (none: bare hips). */
+  cap?: string,
 ): void {
   const ring: V2[] = [];
   for (let k = 0; k < n; k++) {
@@ -420,6 +435,14 @@ function pyramidRoof(
   for (let k = 0; k < n; k++) {
     const a = ring[k];
     const b = ring[(k + 1) % n];
+    // The slope's frame: u along the eave, v up the slope (metres).
+    const eave = new Vector3(b[0] - a[0], 0, b[1] - a[1]).normalize();
+    const mid = new Vector3((a[0] + b[0]) / 2, y0, (a[1] + b[1]) / 2);
+    const up = new Vector3(c[0], apex, c[1]).sub(mid).normalize();
+    const uvOf = (p: V3): V2 => {
+      const d = new Vector3(p[0] - a[0], p[1] - y0, p[2] - a[1]);
+      return [d.dot(eave), d.dot(up)];
+    };
     l.fan(
       key,
       [
@@ -429,10 +452,10 @@ function pyramidRoof(
       ],
       color,
       [0, 1, 0],
-      (p) => [p[0], p[2]],
+      uvOf,
     );
     l.fan(
-      'paint',
+      'timber',
       [
         [a[0], y0 - 0.1, a[1]],
         [b[0], y0 - 0.1, b[1]],
@@ -452,10 +475,24 @@ function pyramidRoof(
         [b[0], y0 - 0.1, b[1]],
         [a[0], y0 - 0.1, a[1]],
       ],
-      under,
+      color,
       out,
       () => [0, 0],
     );
+    if (cap) {
+      // (starting a little in from the eave corner, so the cap's end sits on the sheets)
+      const t = 0.04;
+      const sx = a[0] + (c[0] - a[0]) * t;
+      const sz = a[1] + (c[1] - a[1]) * t;
+      strut(
+        l,
+        [sx, y0 + (apex - y0) * t + 0.03, sz],
+        [c[0], apex + 0.03, c[1]],
+        0.1,
+        'paint',
+        cap,
+      );
+    }
   }
 }
 
@@ -469,6 +506,8 @@ export interface GazeboOptions {
   open?: number[];
   /** Picnic tables inside. */
   tables?: number;
+  /** The ground's height at a point (the piece's frame, same origin as `y`): the posts reach down to it on a slope. */
+  ground?: (x: number, z: number) => number;
 }
 
 /**
@@ -486,6 +525,13 @@ export function gazebo(
   const at = turn(cx, cz, yaw);
   const R = o.apothem / Math.cos(Math.PI / 8);
   const H = 2.5;
+  // The roof: its eave (top) at the beams' height, its sheets 10 cm thick. The posts and the wall plate on them stop
+  // under the sheets (the roof's underside over a point at distance `rad` from the centre), so none pokes through.
+  const eaveR = R + 0.75;
+  const eaveA = eaveR * Math.cos(Math.PI / 8);
+  const apexY = y + H + 1.9;
+  const underAt = (rad: number): number =>
+    y + H - 0.1 + (eaveA - rad) * ((apexY - (y + H)) / eaveA) - 0.03;
   const corner = (k: number): V2 => {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
     return at(Math.cos(a) * R, Math.sin(a) * R);
@@ -493,16 +539,34 @@ export function gazebo(
   const open = new Set(o.open ?? []);
   for (let k = 0; k < 8; k++) {
     const c = corner(k);
-    post(l, c[0], c[1], y - 0.4, y + H, 0.22, 'paint', LOG);
+    post(
+      l,
+      c[0],
+      c[1],
+      Math.min(y - 0.4, (o.ground?.(c[0], c[1]) ?? y) - 0.3),
+      underAt(R + 0.16),
+      0.22,
+      'timberPost',
+      LOG,
+    );
     if (!open.has(k)) {
       const d = corner((k + 1) % 8);
       // Low plank wall with a rail on top.
-      wallSeg(l, c, d, y + 0.2, y + 1.15, 0.07, 'paint', '#6b2e1f');
-      wallSeg(l, c, d, y + 1.15, y + 1.22, 0.14, 'paint', WOOD);
+      wallSeg(l, c, d, y + 0.2, y + 1.15, 0.07, 'timber', BOARDS);
+      wallSeg(l, c, d, y + 1.15, y + 1.22, 0.14, 'timber', WOOD);
     }
     const d2 = corner((k + 1) % 8);
-    // The beam on the posts' tops.
-    wallSeg(l, c, d2, y + H - 0.25, y + H, 0.16, 'paint', LOG);
+    // The wall plate on the posts' tops, up to the roof.
+    wallSeg(
+      l,
+      c,
+      d2,
+      underAt(R + 0.1) - 0.3,
+      underAt(R + 0.1),
+      0.16,
+      'timber',
+      LOG,
+    );
   }
   // Floor: packed earth, a little over the ground.
   const floor: V3[] = [];
@@ -512,16 +576,18 @@ export function gazebo(
   pyramidRoof(
     l,
     at,
-    y + H - 0.2,
-    R + 0.75,
-    y + H + 1.9,
+    y + H,
+    eaveR,
+    apexY,
     8,
     o.roofKey ?? 'sheet',
     o.roof,
-    '#5a4636',
+    '#8a6a50',
+    // (the hip caps: the roof's colour, darker)
+    `#${new Color(o.roof).multiplyScalar(0.55).getHexString()}`,
   );
   l.box(
-    'paint',
+    'timberPost',
     [cx - 0.1, y + H + 1.8, cz - 0.1],
     [cx + 0.1, y + H + 2.2, cz + 0.1],
     DARK_WOOD,
@@ -694,7 +760,64 @@ export function binocular(
     l.box('metal', [x0, 0.08, z0], [x1, 0.13, z1], '#7d8286', m);
 }
 
-/** A yellow steel lattice tower (the Vidikovec lookout): tapered, four legs, X bracing, a top platform and a solar panel. */
+/** Hex colour `a` mixed towards `b` by `t` (0..1). */
+function mixHex(a: string, b: string, t: number): string {
+  const ch = (h: string, i: number): number =>
+    parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
+  let out = '#';
+  for (let i = 0; i < 3; i++)
+    out += Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t)
+      .toString(16)
+      .padStart(2, '0');
+  return out;
+}
+
+const TOWER_PAINT = '#cfa526';
+const TOWER_FADED = '#b8a066';
+const TOWER_RUST = '#8a573b';
+const TOWER_RUST_DARK = '#5c3622';
+
+/**
+ * A weathered yellow steel member from `a` to `b`: cut into pieces about 0.7 m long, each faded paint, a rust stain or
+ * bare rust (more near the ground and where members meet), so the old paint reads patchy from the lot.
+ */
+function rustyStrut(
+  l: Local,
+  a: V3,
+  b: V3,
+  t: number,
+  seed: number,
+  ground: number,
+): void {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const n = Math.max(1, Math.round(len / 0.7));
+  const at = (u: number): V3 => [
+    a[0] + (b[0] - a[0]) * u,
+    a[1] + (b[1] - a[1]) * u,
+    a[2] + (b[2] - a[2]) * u,
+  ];
+  for (let k = 0; k < n; k++) {
+    const r = (hash3(seed, k, 31, 7211) % 1000) / 1000;
+    const r2 = (hash3(seed, k, 37, 7213) % 1000) / 1000;
+    const mid = at((k + 0.5) / n);
+    const low = Math.max(0, 1 - (mid[1] - ground) / 3);
+    const joint = k === 0 || k === n - 1 ? 0.18 : 0;
+    const rust = r + low * 0.35 + joint;
+    let color = mixHex(TOWER_PAINT, TOWER_FADED, r2 * 0.6);
+    if (rust > 1.05) color = mixHex(TOWER_RUST, TOWER_RUST_DARK, r2);
+    else if (rust > 0.8) color = mixHex(color, TOWER_RUST, 0.45 + r2 * 0.3);
+    strut(
+      l,
+      at(k / n),
+      at((k + 1) / n),
+      t,
+      rust > 0.8 ? 'paint' : 'metal',
+      color,
+    );
+  }
+}
+
+/** A yellow steel lattice tower (the Vidikovec lookout), its paint old and rusting: tapered, four legs, X bracing, a top platform and a solar panel. */
 export function latticeTower(
   l: Local,
   x: number,
@@ -704,7 +827,9 @@ export function latticeTower(
   height = 9,
 ): void {
   const at = turn(x, z, yaw);
-  const yellow = '#d6ab1c';
+  let member = 0;
+  const steel = (a: V3, b: V3, t: number): void =>
+    rustyStrut(l, a, b, t, member++, y);
   const half = (v: number): number => 1.15 - 0.45 * (v / height);
   const level = (v: number): V3[] =>
     [
@@ -718,18 +843,20 @@ export function latticeTower(
     });
   const base = level(-0.3);
   const top = level(height);
-  for (let i = 0; i < 4; i++) strut(l, base[i], top[i], 0.12, 'metal', yellow);
   const bays = 4;
   for (let b = 0; b < bays; b++) {
     const v0 = (height * b) / bays;
     const v1 = (height * (b + 1)) / bays;
     const lo = level(v0);
     const hi = level(v1);
+    // (the legs bay by bay: one straight line, base to top, as before)
+    const legLo = b === 0 ? base : lo;
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
-      strut(l, lo[i], hi[j], 0.05, 'metal', yellow);
-      strut(l, lo[j], hi[i], 0.05, 'metal', yellow);
-      strut(l, hi[i], hi[j], 0.06, 'metal', yellow);
+      steel(legLo[i], hi[i], 0.12);
+      steel(lo[i], hi[j], 0.05);
+      steel(lo[j], hi[i], 0.05);
+      steel(hi[i], hi[j], 0.06);
     }
   }
   // The top platform, a rail, a solar panel on a mast.
@@ -743,14 +870,7 @@ export function latticeTower(
   for (let i = 0; i < 4; i++) {
     const a = top[i];
     const b = top[(i + 1) % 4];
-    strut(
-      l,
-      [a[0], a[1] + 1, a[2]],
-      [b[0], b[1] + 1, b[2]],
-      0.05,
-      'metal',
-      yellow,
-    );
+    steel([a[0], a[1] + 1, a[2]], [b[0], b[1] + 1, b[2]], 0.05);
   }
   const mast = at(0, 0);
   strut(
