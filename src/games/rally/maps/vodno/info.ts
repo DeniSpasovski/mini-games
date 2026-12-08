@@ -81,6 +81,43 @@ export const vodnoInfo: MapInfo = {
     timeOfDay: 10,
     // Autumn is November: the oaks, hornbeams and locusts nearly bare (late autumn, trees/seasons.ts), the pines green.
     months: { spring: 4, summer: 7, autumn: 11 },
+    // The night sky over Skopje from its mountain: the city's glow over the whole northern sky (~Bortle 6-7), a darker
+    // south over the hills (engine/night-sky/). Skopje by district (centres), so the glow spreads as the city does.
+    nightSky: {
+      lat: data.meta.origin[0],
+      lon: data.meta.origin[1],
+      sqm: 19.2,
+      towns: [
+        { name: 'Centar', lat: 41.996, lon: 21.431, pop: 120000, radius: 2 },
+        { name: 'Karposh', lat: 42.006, lon: 21.395, pop: 60000, radius: 2 },
+        {
+          name: 'Kisela Voda',
+          lat: 41.979,
+          lon: 21.441,
+          pop: 60000,
+          radius: 2,
+        },
+        { name: 'Aerodrom', lat: 41.985, lon: 21.466, pop: 75000, radius: 2.5 },
+        { name: 'Gazi Baba', lat: 42.006, lon: 21.47, pop: 75000, radius: 3 },
+        {
+          name: 'Chair and Butel',
+          lat: 42.016,
+          lon: 21.44,
+          pop: 100000,
+          radius: 3,
+        },
+        {
+          name: 'Gjorche Petrov',
+          lat: 42.01,
+          lon: 21.352,
+          pop: 45000,
+          radius: 2,
+        },
+        { name: 'Saraj', lat: 41.996, lon: 21.33, pop: 35000, radius: 2.5 },
+        { name: 'Kumanovo', lat: 42.132, lon: 21.714, pop: 75000 },
+        { name: 'Tetovo', lat: 42.006, lon: 20.971, pop: 85000 },
+      ],
+    },
     cloudCoverage: 0.25,
     // Green forest with warm sun patches; keeps the valley haze of Skopje, a light warm grade.
     turbidity: 4,

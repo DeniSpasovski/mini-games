@@ -60,6 +60,9 @@ import {
   NightSky,
 } from './night';
 import type { EnvironmentDef } from '../maps/shared/types';
+import { seasonMonth } from '../maps/shared/climate';
+import { nightLight, type NightLight } from './night-sky/night-light';
+import { eyeHorizon, RealNightSky } from './night-sky/real-sky';
 import { getTexture } from './textures';
 import {
   setCarEnvSun,
@@ -556,6 +559,9 @@ export class Environment {
   private v2Horizon: Daylight['horizon'] | null = null;
   private skyLut?: DataTexture;
   private nightSky: NightSky;
+  /** The real night sky of a map with `nightSky` (built on its first night) and this night's light. */
+  private realSky?: RealNightSky;
+  private realLight: NightLight | null = null;
   private quality: QualitySettings;
   private target = new Object3D();
   private pmrem: PMREMGenerator;
@@ -707,18 +713,60 @@ export class Environment {
     if (fog) setWet(fog.damp, 0, this.stageBase + fog.top);
     else setWet(this.weatherLook.wet, this.weatherLook.rain);
     this.sunAzimuth = azimuth;
+    // A map with a real night sky: the moon, stars and sky glow of its place on the stage's month (`?moonday=<days>`
+    // after full moon: 7 = last quarter, 14 = moonless).
+    const real =
+      this.night && def.nightSky && hour !== undefined
+        ? nightLight(
+            def.nightSky,
+            seasonMonth(def),
+            hour,
+            {
+              // The night air holds less of the day's dust and haze.
+              mie: mieFromTurbidity(Math.max(2, def.turbidity - 2)),
+              altitude: V2.altitude,
+              albedo: V2.albedo,
+            },
+            Math.max(2, def.turbidity - 2),
+            urlNumber('moonday') ?? 0,
+          )
+        : null;
+    this.realLight = real;
     const lamp = this.night && hour !== undefined ? moonAt(hour) : null;
-    const phi = MathUtils.degToRad(90 - (lamp?.elevation ?? elevation));
-    const theta = MathUtils.degToRad(lamp?.azimuth ?? azimuth);
-    this.sunDir.setFromSphericalCoords(1, phi, theta);
+    if (real) {
+      // The moon's light from where it stands (kept above the horizon for the shadow box; dark when it is down).
+      const m = real.sky.moon;
+      const el = Math.max(3, real.sky.moonElevation);
+      this.sunDir.setFromSphericalCoords(
+        1,
+        MathUtils.degToRad(90 - el),
+        Math.atan2(m[0], m[2]),
+      );
+    } else {
+      const phi = MathUtils.degToRad(90 - (lamp?.elevation ?? elevation));
+      const theta = MathUtils.degToRad(lamp?.azimuth ?? azimuth);
+      this.sunDir.setFromSphericalCoords(1, phi, theta);
+    }
     u.sunPosition.value.copy(this.sunDir);
     this.sky.visible = !this.night;
     // No stars or moon through a cloud deck, rain or fog.
     const wl = this.weatherLook;
-    this.nightSky.visible =
-      this.night &&
-      !(wl.deck > 0 || wl.rain > 0 || wl.fog || (wl.clouds ?? 0) >= 1);
+    const clear = !(
+      wl.deck > 0 ||
+      wl.rain > 0 ||
+      wl.fog ||
+      (wl.clouds ?? 0) >= 1
+    );
+    this.nightSky.visible = this.night && !real && clear;
     this.nightSky.setMoon(this.sunDir);
+    if (real) {
+      if (!this.realSky) {
+        this.realSky = new RealNightSky();
+        this.scene.add(this.realSky.group);
+      }
+      this.realSky.set(real, this.renderer.getPixelRatio());
+    }
+    if (this.realSky) this.realSky.visible = !!real && clear;
     // Shadow camera axes (DirectionalLight looks at its target with up = +Y): x = up x dir, y = dir x x.
     this.lightRight.set(0, 1, 0).cross(this.sunDir).normalize();
     this.lightUp.copy(this.sunDir).cross(this.lightRight).normalize();
@@ -730,6 +778,19 @@ export class Environment {
     // By day the physical daylight (engine/atmosphere.ts); night and the studio: the per-map light.
     if (!this.night && !this.studio) {
       envDiffuse = this.applyDaylight(def, elevation);
+    } else if (real) {
+      // Real night: the moon's light through the air as the eye sees it, the sky's light from the env map (its dome
+      // is the same sky) - the hemisphere light keeps the sky's colour for the dust only.
+      const ml = real.moonLight;
+      const l = luminance(ml);
+      if (l > 0) this.sun.color.setRGB(ml[0] / l, ml[1] / l, ml[2] / l);
+      this.sun.intensity = l * this.weatherLook.sun;
+      this.sun.castShadow =
+        this.quality.name === 'high' && this.sun.intensity > 0;
+      const e = real.irradiance;
+      this.hemi.color.setRGB(e[0], e[1], e[2]);
+      this.hemi.groundColor.set(NIGHT.hemiGround);
+      this.hemi.intensity = 0;
     } else if (this.night) {
       // Moon: dim and blue; the headlights' own shadow map (game/headlights.ts) carries the scene, so the moon casts
       // shadows on high quality only. Cool sky fill, almost no ground bounce.
@@ -809,7 +870,8 @@ export class Environment {
 
     this.scene.fog = this.night
       ? new FogExp2(
-          new Color(NIGHT.fogColor),
+          // Real night: the sky's own horizon all round.
+          real ? new Color(...eyeHorizon(real)) : new Color(NIGHT.fogColor),
           def.fogDensity * NIGHT.fogDensity,
         )
       : new FogExp2(
@@ -1038,7 +1100,11 @@ export class Environment {
 
   private rebuildEnvMap(): void {
     const envScene = new Scene();
-    const nightDome = this.night ? dome(this.sunDir, 40) : null;
+    const nightDome = this.night
+      ? this.realLight && this.realSky
+        ? this.realSky.envDome()
+        : dome(this.sunDir, 40)
+      : null;
     const sky = patchSky(new Sky());
     sky.scale.setScalar(1000);
     const src = this.sky.material.uniforms;
@@ -1141,7 +1207,9 @@ export class Environment {
     // Key/fill balance: keep IBL + hemi low enough that sun shadows read clearly.
     // Daylight: the sky is in scene light already.
     this.scene.environmentIntensity = this.night
-      ? NIGHT.envIntensity
+      ? this.realLight
+        ? 1
+        : NIGHT.envIntensity
       : this.daylight
         ? 1
         : (this.def.envIntensity ?? 0.3);
@@ -1268,6 +1336,10 @@ export class Environment {
     const sky = this.sky.material.uniforms.skyFog.value as Vector4;
     if (sky.w > 0) sky.x = worldUniforms.wsFogLayer.value.x - cameraPos.y;
     this.nightSky.group.position.copy(cameraPos);
+    if (this.realSky) {
+      this.realSky.group.position.copy(cameraPos);
+      this.realSky.tick(this.time);
+    }
     setWorldTime(this.time);
     this.sky.material.uniforms.time.value =
       this.time * (this.def.cloudSpeed ?? 1);
@@ -1309,6 +1381,7 @@ export class Environment {
       this.warm.ground.dispose();
     }
     this.nightSky.dispose();
+    this.realSky?.dispose();
     this.envMap?.dispose();
     this.skyLut?.dispose();
     this.pmrem.dispose();

@@ -518,3 +518,25 @@ export function canopyLift(cover: number, stops: number): number {
   const t = Math.min(1, Math.max(0, (cover - 0.3) / 0.5));
   return 2 ** (stops * t * t * (3 - 2 * t));
 }
+
+/**
+ * Night: the sky lit by a source above the atmosphere (the moon), per unit of its luminance there (lux, normal to its
+ * light), with the day's camera white balance (so moonlight comes out the colour of sunlight: the night grade decides
+ * how blue it reads). `lut`: the sky-view table (`SKY_LUT_W` x `SKY_LUT_H` RGB radiance); `beam`: the source's light at
+ * the camera (RGB irradiance, normal to the beam).
+ */
+export function litBy(
+  elevation: number,
+  opts: AtmosphereOptions,
+): { lut: Float32Array; beam: RGB } {
+  const atm = atmosphereFor(opts);
+  const wb = whiteBalance();
+  const k = 1 / luminance(wb);
+  const lut = atm.skyView(elevation);
+  for (let i = 0; i < lut.length; i++) lut[i] *= wb[i % 3] * k;
+  const t = atm.transmittance(
+    opts.altitude,
+    Math.sin((Math.max(elevation, -1) * Math.PI) / 180),
+  );
+  return { lut, beam: [t[0] * wb[0] * k, t[1] * wb[1] * k, t[2] * wb[2] * k] };
+}
