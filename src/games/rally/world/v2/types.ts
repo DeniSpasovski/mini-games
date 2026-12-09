@@ -192,6 +192,12 @@ export interface NetworkDef {
    * way running beside a point takes that slope (`Network.crossSlopes`), the bank rule only where none lies.
    */
   falls?: number[];
+  /**
+   * Per `falls` point the lidar's height on that carriageway's middle (m, the survey's datum; null where none): the
+   * other carriageway stands this much over / under the stage road's at the same station (`Network.coupleTo`, the
+   * difference of two points - positions, not stations, so a map driving the other way round reads it as it is).
+   */
+  fallHeights?: (number | null)[];
   patches?: NetworkPatch[];
   pack: PackId;
   /**

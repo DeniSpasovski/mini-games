@@ -17,9 +17,12 @@ BANK_ALONG m along and `half` m across the carriageway's middle. The middle is s
 a deck or in a tunnel (no ground there). The slopes along each line are cleaned of single outliers (a running median
 over BANK_MEDIAN samples), smoothed over BANK_SMOOTH m and clamped to +-BANK_MAX.
 
-Output: { "source": ..., "step": m, "falls": [x, z, dx, dz, fall, ...] } - a point on the carriageway's middle, its
-direction of travel (unit, 3 decimals) and the cross slope there (m per m, + = the left side higher, 4 decimals): the
-network (`NetworkDef.falls`, network.ts `crossSlopes`) gives the one-way ways beside a point that slope.
+Output: { "source": ..., "step": m, "falls": [x, z, dx, dz, fall, ...], "heights": [h, ...] } - a point on the carriageway's
+middle, its direction of travel (unit, 3 decimals) and the cross slope there (m per m, + = the left side higher, 4
+decimals): the network (`NetworkDef.falls`, network.ts `crossSlopes`) gives the one-way ways beside a point that slope.
+`heights` holds per point the fitted plane's height on the carriageway's middle (m, the lidar's datum; single outliers
+cleaned like the slopes, not smoothed): only the difference between two carriageways counts (`NetworkDef.fallHeights`,
+network.ts `coupleTo`: the other carriageway's height over the stage road's).
 """
 
 import json
@@ -87,11 +90,11 @@ class Ground:
 
 
 def fit(ground, p, d, half, shift):
-    """-> cross slope (+ = left higher) at point p, direction d, or NaN."""
+    """-> (cross slope (+ = left higher), height on the carriageway's middle) at point p, direction d, or NaNs."""
     reach = half + shift + BANK_ALONG + 1
     c = ground.cells(p[0] - reach, p[0] + reach, p[1] - reach, p[1] + reach)
     if len(c) < BANK_MIN_CELLS:
-        return math.nan
+        return math.nan, math.nan
     dx, dz = c[:, 0] - p[0], c[:, 1] - p[1]
     al = dx * d[0] + dz * d[1]
     lat = dx * d[1] - dz * d[0]  # + = left of travel (x east, z south)
@@ -110,10 +113,23 @@ def fit(ground, p, d, half, shift):
         co = np.linalg.lstsq(A[keep], y[keep], rcond=None)[0]
         rms = float(np.sqrt(np.mean((A[keep] @ co - y[keep]) ** 2)))
         if best is None or rms < best[0]:
-            best = (rms, co[1])
+            best = (rms, co[1], co[0] + co[1] * off)
     if best is None or best[0] > BANK_RMS:
-        return math.nan
-    return float(best[1])
+        return math.nan, math.nan
+    return float(best[1]), float(best[2])
+
+
+def despike(f):
+    """Running median over BANK_MEDIAN samples (single outliers); NaN where the window holds too few fits."""
+    n = len(f)
+    h = BANK_MEDIAN // 2
+    med = np.full(n, np.nan)
+    for i in range(n):
+        w = f[max(0, i - h) : i + h + 1]
+        w = w[~np.isnan(w)]
+        if len(w) > h and not np.isnan(f[i]):
+            med[i] = np.median(w)
+    return med
 
 
 def clean(f, step):
@@ -150,20 +166,23 @@ def main(cfg_path):
         if e['kind'] == 'motorway' and e.get('name') in names:
             lines.append(np.asarray(e['pts'], float).reshape(-1, 2))
     falls = []
+    heights = []
     have = total = 0
     for line in lines:
         q, d = resample(line, step)
-        f = np.array([fit(ground, p, dd, half, shift) for p, dd in zip(q, d)])
-        f = clean(f, step)
-        for p, dd, v in zip(q, d, f):
+        fh = np.array([fit(ground, p, dd, half, shift) for p, dd in zip(q, d)]).reshape(-1, 2)
+        f = clean(fh[:, 0], step)
+        hs = despike(fh[:, 1])
+        for p, dd, v, h in zip(q, d, f, hs):
             total += 1
             if np.isnan(v):
                 continue
             have += 1
             falls += [round(p[0], 1), round(p[1], 1), round(dd[0], 3), round(dd[1], 3), round(float(v), 4)]
+            heights.append(None if np.isnan(h) else round(float(h), 2))
     out = os.path.join(ROOT, bc['out'])
     with open(out, 'w') as fh:
-        json.dump({'source': SOURCE, 'step': step, 'falls': falls}, fh, separators=(',', ':'))
+        json.dump({'source': SOURCE, 'step': step, 'falls': falls, 'heights': heights}, fh, separators=(',', ':'))
         fh.write('\n')
     print(f'lidar bank: {len(lines)} lines, {have} of {total} stations fitted -> {os.path.relpath(out, ROOT)}')
 

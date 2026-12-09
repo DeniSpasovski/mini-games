@@ -35,6 +35,7 @@ import {
   WALL_CUT,
   WALL_FILL,
   WALL_NONE,
+  jerseyFoot,
   runsOf,
   scaleAt,
   worldT,
@@ -295,7 +296,11 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
             continue;
           if (st < 20 || st > net.stage.al.length - 20) continue;
           n++;
-          const d = Math.abs(w.y[i] - valueAt(net.stage.al, net.stage.y, st));
+          // (on its surveyed height over the stage road's there, `corridorRise`)
+          const rise = net.rises.get(w)?.[i] ?? 0;
+          const d = Math.abs(
+            w.y[i] - valueAt(net.stage.al, net.stage.y, st) - rise,
+          );
           if (d > worst) {
             worst = d;
             at = `${w.id} @${w.al.s[i].toFixed(0)} (stage ${st.toFixed(0)} m)`;
@@ -307,6 +312,41 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       );
       expect(n).toBeGreaterThan(0);
       expect(worst).toBeLessThan(0.35);
+    });
+
+    test('Jackie 2 start median: the westbound carriageway on its lidar height, the strip to it paved, the Jersey full height', () => {
+      if (map.id !== 'jackie_2') return;
+      // (Deni, run 214, HUD ~70: "start lane barrier lower + ground visible" - the westbound carriageway lay on our
+      // profile, 3DEP lidar has it 0.3-0.5 m higher at 260-340 m; between them a grass strip under the Jersey)
+      const st = net.stage;
+      const at = (w: typeof st, s: number) => {
+        let j = 0;
+        while (j < w.al.n - 2 && w.al.s[j + 1] < s) j++;
+        return j;
+      };
+      let risen = 0;
+      for (const [w, r] of net.rises)
+        for (let i = 0; i < w.al.n; i++) {
+          const c = w.corr?.[i];
+          if (c !== undefined && c > 290 && c < 340) {
+            expect(r[i]).toBeGreaterThan(0.2);
+            expect(r[i]).toBeLessThan(0.6);
+            risen++;
+          }
+        }
+      expect(risen).toBeGreaterThan(5);
+      // the median strip from our pavement edge to the westbound one is paved (a median gore on its carriageway)
+      const wb = net.ways.find((w) => w.id === '886750772.0')!;
+      expect(wb.gore?.median?.some((v) => v === 1)).toBe(true);
+      // the Jersey's foot within 0.25 m of our pavement edge from the handover on (it read as a low barrier on a step)
+      for (let s = 248; s <= 300; s += 4) {
+        const i = at(st, s);
+        const edge = net.surfaceAt(st, i, 0, st.sec.paveL);
+        expect(Math.abs(jerseyFoot(net, st, 0, i, 0) - edge)).toBeLessThan(
+          0.25,
+        );
+        expect(st.medianEdge!.gap[i]).toBeLessThan(2.3);
+      }
     });
 
     test('stage width: the surveyed width per station, the template section near a tunnel or another pavement', () => {

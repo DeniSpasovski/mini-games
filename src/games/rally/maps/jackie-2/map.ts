@@ -148,6 +148,8 @@ export const jackie2Map: MapDef = {
     surveyWidthsFrom: 6700,
     // the bends banked to the inside, 4-7 % on the long middle sweeps (USGS 3DEP lidar, scripts/realmap/lidar_bank.py)
     falls: falls.falls,
+    // (and the other carriageway's height over ours: 0.2-0.5 m higher past the start, 230-700 m)
+    fallHeights: falls.heights,
     // retaining wall look per stretch (drive videos, our lane): stone + picket railing by default (the 1930s parkway,
     // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
     // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43);
