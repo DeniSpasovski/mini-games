@@ -3,7 +3,6 @@ import { loadTreePacks, type PackKind } from '../assets/builders/tree-packs';
 import { STAGES_LIST, released } from '../release';
 import { ajvatovciInfo } from './ajvatovci/info';
 import { galichicaInfo } from './galichica/info';
-import { jackieInfo } from './jackie/info';
 import { jackie2Info } from './jackie-2/info';
 import { petralicaInfo } from './petralica/info';
 import { testMap } from './test/map';
@@ -82,11 +81,6 @@ const ENTRIES: MapEntry[] = [
     info: galichicaInfo,
     load: async () => (await import('./galichica/map')).galichicaMap,
     models: ['park'],
-  },
-  {
-    info: jackieInfo,
-    load: async () => (await import('./jackie/map')).jackieMap,
-    models: ['park', 'yard'],
   },
   {
     info: jackie2Info,

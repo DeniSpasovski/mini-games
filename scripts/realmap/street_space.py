@@ -63,7 +63,7 @@ def main(config, prefix, out, reach='150', start='0', end=''):
             if f['geometry']
         ]
     plazas = []
-    for name in ('../jackie/junction.json', '../jackie/junction-lane-start.json', 'junction-qb-east.json'):
+    for name in ('junction.json', 'junction-lane-start.json', 'junction-qb-east.json'):
         a = json.load(open(os.path.join(folder, name)))['area']
         plazas.append(Polygon(list(zip(a[0::2], a[1::2]))).buffer(0))
     keep_out = unary_union(plazas).buffer(-PLAZA_OVERLAP)

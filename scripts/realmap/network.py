@@ -23,7 +23,8 @@ Writes into the config's `folder`:
                 Ids are OSM ids (edge id = first way id + piece index): stable across re-imports, so
                 network-patches.json survives one.
   data.json     terrain (height grids), land cover, lakes and the buildings within `buildingsCorridor` m of the route,
-                copied from the map named by `terrainFrom` (its bake: scripts/realmap/bake.py + extend.py / regrid.py)
+                copied from the map named by `terrainFrom` (its bake: scripts/realmap/bake.py + extend.py / regrid.py); without
+                `terrainFrom` the map's own data.json is kept
                 + config `cityBuildings`: the city footprints the bake has no building for (buildings.city_buildings; alone: --city-buildings [--dry])
   horizon.json  copied from `horizonFrom`
   route.json    the stage route's control points (the menus' outline, `info.ts`)
@@ -419,32 +420,34 @@ def main():
             hist[v] = hist.get(v, 0) + 1
         print('  node degree histogram:', dict(sorted(hist.items())))
 
-    # 5. Terrain, land cover, lakes, buildings from the source map's bake.
-    src = json.load(open(os.path.join(ROOT, cfg['terrainFrom'])))
-    b = src['buildings']
-    xi, zi = b['fields'].index('x'), b['fields'].index('z')
-    d = route_kd.query(np.array([[r[xi], r[zi]] for r in b['rows']]))[0]
-    keep = d <= cfg['buildingsCorridor']
-    rows = [r for r, k in zip(b['rows'], keep) if k]
-    ids = {str(r[b['fields'].index('id')]) for r in rows}
-    polys = {k: v for k, v in (b.get('polys') or {}).items() if k in ids}
-    data = {
-        'meta': {
-            'name': cfg['name'],
-            'origin': cfg['origin'],
-            'generated': network['meta']['generated'],
-            'sources': src['meta']['sources'],
-            'axes': src['meta']['axes'],
-            'terrainFrom': cfg['terrainFrom'],
-        },
-        'heightmap': src['heightmap'],
-        'landcover': src['landcover'],
-        'lakes': src.get('lakes', []),
-        'buildings': {**b, 'rows': rows, 'polys': polys},
-    }
-    with open(os.path.join(folder, 'data.json'), 'w') as f:
-        json.dump(data, f, separators=(',', ':'))
-    print(f'  data.json: {len(rows)} of {len(b["rows"])} buildings')
+    # 5. Terrain, land cover, lakes, buildings from the source map's bake (config `terrainFrom`; without it the map's
+    # own data.json is kept and only the steps below run on it).
+    if cfg.get('terrainFrom'):
+        src = json.load(open(os.path.join(ROOT, cfg['terrainFrom'])))
+        b = src['buildings']
+        xi, zi = b['fields'].index('x'), b['fields'].index('z')
+        d = route_kd.query(np.array([[r[xi], r[zi]] for r in b['rows']]))[0]
+        keep = d <= cfg['buildingsCorridor']
+        rows = [r for r, k in zip(b['rows'], keep) if k]
+        ids = {str(r[b['fields'].index('id')]) for r in rows}
+        polys = {k: v for k, v in (b.get('polys') or {}).items() if k in ids}
+        data = {
+            'meta': {
+                'name': cfg['name'],
+                'origin': cfg['origin'],
+                'generated': network['meta']['generated'],
+                'sources': src['meta']['sources'],
+                'axes': src['meta']['axes'],
+                'terrainFrom': cfg['terrainFrom'],
+            },
+            'heightmap': src['heightmap'],
+            'landcover': src['landcover'],
+            'lakes': src.get('lakes', []),
+            'buildings': {**b, 'rows': rows, 'polys': polys},
+        }
+        with open(os.path.join(folder, 'data.json'), 'w') as f:
+            json.dump(data, f, separators=(',', ':'))
+        print(f'  data.json: {len(rows)} of {len(b["rows"])} buildings')
     if cfg.get('cityBuildings'):
         buildings.city_buildings(cfg_path)
     network_survey.lidar_terrain(cfg, ROOT, proj, network, os.path.join(folder, 'data.json'))
