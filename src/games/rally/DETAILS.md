@@ -636,7 +636,11 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   beneath): the deck is at least `length` long and covers the lower road's skewed footprint, walls + coping included
   (`skewFootprint`); `median: true` decks the median between the two carriageways' decks too (`medianDecks`: slab,
   land held under its soffit); `parapet: 'jersey'` casts the roadside Jersey barrier on its edges (`jerseyParapet`,
-  concrete fascia). One span, no piers.
+  concrete fascia). One span, no piers. A deck also spans the at-grade junction at the lower way's end where its
+  paving reaches in under the upper way's footprint, plus `DECK_SEAT` (`junctionsUnder`): a street corner beside a bridge
+  lies under the deck, never buried in its approach fill. Checked by the network-v2 tests "terrain never stands above any
+  pavement" (1 m grid over every paved way, junction and plaza: the drawn land at most 2 cm over it, outside a bore) and
+  "decks span the roads under them" (the lower way's full width incl. sidewalks under the deck, no deck end over a lane).
 - **Heights**: each way's land profile is a designed vertical alignment (`designProfile`: PVIs fitted to the land within the
   class's tolerance, grade-limited, parabolic vertical curves), not a filtered ground line; clearances at every crossing (the
   upper way rises as far as its junction ends allow, the lower one dips for the rest, the stage road too); one height per
@@ -661,7 +665,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   share one platform and only its outer edges get walls. A cut / fill deeper than the template's `maxCut` / `maxFill` is a
   wall object (front, coping `WALL_BACK`, back face, end faces); the retained earth behind a cut wall stays level with its
   top (`WALL_HOLD`), the setback trench stays under the coping (the drawn land is up at the earth past `WALL_CELL`,
-  `copingLand`, and the coping reaches a cell diagonal beyond that: no stairs along its back); a wall carrying a street at the rim has no parapet
+  `copingLand`, never above a deck's pavement over it, and the coping reaches a cell diagonal beyond that: no stairs along its back); a wall carrying a street at the rim has no parapet
   (`wallCarried`). The drawn terrain drops to the low side's level within `WALL_CELL` of a wall face on its high side
   (`NetField.wallCut`, physics keeps its ground), so no 1 m mesh triangle bridges the face in teeth; in front of a fill
   wall it drops from the pavement edge (`fillBedFrom`) under a flat concrete bed. Coarse terrain LODs on v2 maps take the
@@ -716,7 +720,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Survey plazas** (`NetworkDef.plazas`, jackie: the Kew Gardens `junction.json`, lane-start
   `junction-lane-start.json`, its own Queens Blvd box `junction-qb-east.json` and Highland Blvd at the start ramp
   `junction-highland.json`, all `plaza_islands.py`): one paved
-  surface (`plazaSurface`); painted islands (NYC median 360010) get a yellow outline + hatch and the OSM zebra crossings
+  surface (`plazaSurface`); a map swaps a survey island for its own shape by kind and the point nearest its centroid
+  (`maps/shared/islands.ts` `replaceIsland`, throws when none lies within 3 m), never by its first vertex; painted islands (NYC median 360010) get a yellow outline + hatch and the OSM zebra crossings
   ladder bars (`plazaPaint`, `markings`). Streets running onto it are cut back
   to a sample past its edge and pin its rim; streets wholly inside and the junctions inside are left out
   (`Network.trimToPlazas`). The roads in the trench below (`Network.trench`) stay. Its height (`NetField.plazaField`) is
