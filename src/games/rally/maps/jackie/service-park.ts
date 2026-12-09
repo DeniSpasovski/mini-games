@@ -1,4 +1,4 @@
-import type { PlacedLot, ServicePark } from '../shared/types';
+import type { PlacedGate, PlacedLot, ServicePark } from '../shared/types';
 
 /**
  * Parc fermé of The Jackie: ten team cars parked along the kerb on both sides of the stage road at the start line (175 m),
@@ -29,9 +29,13 @@ export const WEST_CARRIAGEWAY: PlacedLot = {
   parallel: true,
 };
 
+/** The lane the crowd stands in ends in a Jersey tip beside the start arch: a row across its mouth. */
+export const LANE_GATE: PlacedGate = { along: 175, from: -14.65, to: -8.05 };
+
 export const JACKIE_PARK: ServicePark = {
   lots: [],
   placed: [EAST_STREET, WEST_CARRIAGEWAY],
+  gates: [LANE_GATE],
   bays: 10,
   ferme: true,
   crowd: 24,
