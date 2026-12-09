@@ -152,15 +152,6 @@ export const jackie2Map: MapDef = {
     // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
     // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43);
     wallStyles: [
-      // the Highland Way II underpass (2 744-2 790 m, in-game 2 587): its street walls hold the cemetery lawn, a thin stone
-      // coping with mown grass behind it - not a 3 m band of paving stones sloping up the cut (USGS lidar: land and wall
-      // tops agree with the map; no city wall lines here)
-      {
-        from: 2744,
-        to: 2790,
-        cap: 'lawn',
-        ways: ['1362347043', '1126549028'],
-      },
       // Myrtle Ave's north-east corner: no stone wall past the bridge, a low concrete wall at the road edge and the wooded
       // bank behind it with a chain-link fence (drive video 3:34-3:37)
       {
@@ -174,6 +165,12 @@ export const jackie2Map: MapDef = {
       // poured concrete cut walls with chain-link on top past the arch (video 1:40-1:44)
       { from: 1950, to: 2100, wall: 'concrete', fence: 'chainlink' },
       { from: 2300, to: 2950, fence: 'chainlink' },
+      // the old cemetery bridge's abutments and wing walls at ~2 760 m (NOAA 2017 lidar: wall tops 11-12.4 m over the
+      // parkway's 7.4-8.6 m, ~50 m on the stage's right, ~40 m on the other carriageway's; drive video 2:08): tall stone
+      { from: 2713, to: 2762, lowWall: 3.8, carriageway: 'stage' },
+      { from: 2750, to: 2762, lowWall: 4.9, carriageway: 'stage' },
+      { from: 2768, to: 2810, lowWall: 3.3, carriageway: 'opposite' },
+      { from: 2768, to: 2780, lowWall: 3.8, carriageway: 'opposite' },
       // the decks at 4 252-4 308 (Forest Park Drive) and 5 032-5 052 and the fill wall before the latter:
       // plain concrete parapets and walls, not stone (video 3:22-3:23, 3:51-3:53) - the latter from the fill wall's start
       // (4 977) under the Jersey: one wall, no stone run ending in it
@@ -453,14 +450,8 @@ export const jackie2Map: MapDef = {
       },
     ],
     decks: [
-      // both carriageways over the cemetery road Memory Road / Highland Way II (~2 760 m, a 6 m cut): one structure,
-      // the median between the decks decked too (drive video 2:10-2:11: the median barrier runs on over it)
-      {
-        under: ['1362347043', '1126549028'],
-        length: 36,
-        median: true,
-        parapet: 'jersey',
-      },
+      // (none at ~2 760 m: the cemetery lanes Memory Road / Highland Way II end on the abutments of their old bridge over
+      // the parkway, 4.8 m over it - NOAA 2017 lidar, NYS 2024 aerial, drive video 2:07-2:09; network-patches.json)
       // both carriageways over Forest Park Drive at ~40 degrees (OSM bridge 3 549-3 586 m; drive video 2:54-2:56)
       { under: ['5700267'], length: 36, parapet: 'jersey' },
       // both carriageways over Forest Park Drive (OSM bridge 4 252-4 310 m): one structure, the median

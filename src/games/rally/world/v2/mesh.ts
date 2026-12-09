@@ -1793,24 +1793,6 @@ function asphaltStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
   }
 }
 
-/** A strip of mown lawn through rows of points (the tile's own world-space grass, uv 1 per 4 m). */
-function lawnStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
-  if (rows.length < 2) return;
-  const mid = rows[rows.length >> 1];
-  const acc = tiles.at('lawn', mid.x, mid.z);
-  let prev: [number, number] | undefined;
-  for (const r of rows) {
-    const [ia, ib] = [a, b].map(([off, dy, frac]) => {
-      const l = off + frac * r.hw;
-      const x = r.x + r.tz * l;
-      const z = r.z - r.tx * l;
-      return acc.v(x, r.y + dy, z, x / 4, z / 4);
-    });
-    if (prev) acc.quad(prev[1], prev[0], ib, ia);
-    prev = [ia, ib];
-  }
-}
-
 /** A street-asphalt surface through rows of points (like `Builder.grid`), the street paving's world-space texture. */
 function asphaltGrid(tiles: Tiles, rows: [number, number, number][][]): void {
   if (rows.length < 2) return;
@@ -5267,22 +5249,6 @@ function walls(
                   }
                   j0 = j;
                 }
-              } else if (style.cap === 'lawn') {
-                // (the cap behind the coping is mown lawn out to the land: the dip it covers reads as grass, not a
-                // ramp of paving stones - a street's cut under the parkway, `wallStyles` cap)
-                b.strip(
-                  run,
-                  [tWall - sg * 0.08, 0, 0],
-                  [tc, 0, 0],
-                  capColor,
-                  false,
-                );
-                lawnStrip(
-                  tiles,
-                  run.map((r) => ({ ...r, hw: Math.abs(tWall + back - tc) })),
-                  [tc, 0, 0],
-                  [tc, 0, sg],
-                );
               } else
                 b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], capColor, false);
             }
