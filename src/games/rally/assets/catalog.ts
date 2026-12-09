@@ -1763,7 +1763,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
       'US freeway curve chevron: one bold black chevron on a portrait yellow board, on one post, high enough to read over a Jersey barrier. Variant 0 points left, 1 points right. Breakable like the chevron sign.',
     variants: 2,
     lods: [{ maxDistance: 500, castShadow: true }],
-    breakable: { r: 0.5, h: 2.5, slow: 0.95 },
+    breakable: { r: 0.5, h: 2.75, slow: 0.95 },
   },
   {
     id: 'us_road_sign',

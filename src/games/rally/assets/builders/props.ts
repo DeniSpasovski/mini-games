@@ -650,11 +650,11 @@ export const chevronSign = chevronBoard('chevron');
 export const chevronSignUs = chevronBoard('chevron_us');
 
 /**
- * The US freeway curve chevron (one bold chevron, portrait, about 0.76 x 0.91 m) on one square post, its foot ~1.6 m up
- * so the row reads over a Jersey barrier. Variant 0 points left, 1 points right.
+ * The US freeway curve chevron (one bold chevron, portrait, the freeway size 36 x 48 in: 0.91 x 1.22 m) on one square
+ * post, its foot ~1.5 m up so the row reads over a Jersey barrier. Variant 0 points left, 1 points right.
  */
 export const chevronSignW18: AssetBuilder = ({ variant, lod }) => {
-  const [W, H, Y] = [0.76, 0.91, 2.05];
+  const [W, H, Y] = [0.91, 1.22, 2.11];
   const metal: BufferGeometry[] = [];
   metal.push(
     box(
@@ -667,7 +667,7 @@ export const chevronSignW18: AssetBuilder = ({ variant, lod }) => {
       '#a7abaf',
     ),
   );
-  for (const y of [Y - 0.25, Y + 0.25])
+  for (const y of [Y - 0.35, Y + 0.35])
     metal.push(box(W - 0.06, 0.05, 0.025, 0, y, -0.025, '#b9bcbf'));
   metal.push(box(W, H, 0.004, 0, Y, -0.004, '#c4c6c8'));
   if (lod === 0)
