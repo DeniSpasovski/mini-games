@@ -27,10 +27,7 @@ import { getTexture, type TextureId } from '../../engine/textures';
 import { mapRoadCanopy } from '../../engine/road-surface';
 import { getRoadMaterial, pathTexture, texLength } from '../road-mesh';
 import { newRoadQuery } from '../road';
-import {
-  CITY_KINDS as CITY_STREET_KINDS,
-  JUNCTION_ASPHALT,
-} from '../junctions';
+import { JUNCTION_ASPHALT } from '../junctions';
 import { type RoadTexture, roadSurfaceAt } from '../../maps/shared/types';
 import { hash3, hashString } from '../../../../shared/rng';
 import {
@@ -1423,6 +1420,14 @@ function pavedMat(w: Way): MatId {
 function sideTexture(world: World, w: Way): RoadTexture | undefined {
   if (!world.gen.net?.stageRibbon || w.stage || w.tpl.pave !== 'asphalt')
     return undefined;
+  if (w.tpl.stageTarmac) {
+    // (the stage road's own tarmac at the way's middle, its lineless junction tile: one road with it)
+    const q = newRoadQuery();
+    const k = w.al.n >> 1;
+    world.road.query(w.al.x[k], w.al.z[k], q);
+    const at = roadSurfaceAt(world.map.road, q.found ? q.along : 0).texture;
+    return (JUNCTION_ASPHALT[at] ?? at) as RoadTexture;
+  }
   return pathTexture(w.kind, w.sec.paveL + w.sec.paveR, world.map.cityStreets);
 }
 
@@ -1435,27 +1440,31 @@ function mouthTexture(world: World, j: Junction): RoadTexture {
 }
 
 /**
- * Under the map's own stage ribbon a junction of side ways is paved in its main way's v1 tile (`sideTexture`: the widest
- * arm, a city street before a service road), its junction variant where it has one, not the network's junction asphalt:
- * the side ways and their junctions read as one road, as on the v1 map.
+ * Under the map's own stage ribbon a junction of side ways is paved in the v1 tile of the road running through it
+ * (`sideTexture`: the tile most of its arms share, the widest arm's on a tie; a lane laid with the stage road first), not
+ * the network's junction asphalt: the side ways and their junctions read as one road, as on the v1 map (446 m: the
+ * hotel lane's dark asphalt through the T, the town street ending on it).
  */
 function sideJunctionTexture(
   world: World,
   j: Junction,
 ): RoadTexture | undefined {
-  let best: RoadTexture | undefined;
-  let score = -Infinity;
+  const votes = new Map<RoadTexture, number>();
   for (const a of j.arms) {
     const tex = sideTexture(world, a.way);
     if (!tex) continue;
+    if (a.way.tpl.stageTarmac) return tex;
     const w = a.way.sec.paveL + a.way.sec.paveR;
-    const s = (CITY_STREET_KINDS.has(a.way.kind) ? 100 : 0) + w;
+    votes.set(tex, (votes.get(tex) ?? 0) + 1000 + w);
+  }
+  let best: RoadTexture | undefined;
+  let score = -Infinity;
+  for (const [tex, s] of votes)
     if (s > score) {
       score = s;
       best = tex;
     }
-  }
-  return best && ((JUNCTION_ASPHALT[best] ?? best) as RoadTexture);
+  return best;
 }
 
 function waySurface(

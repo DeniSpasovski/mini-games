@@ -70,6 +70,11 @@ export interface Template {
   /** Unpaved strip beyond everything (terrain at the section's outer height). */
   vergeW: number;
   pave: ElemMat;
+  /**
+   * Under a map's own stage ribbon: paved in the stage road's tarmac where it lies beside it (a lane of the same road
+   * widening at a junction), not a side road's tile.
+   */
+  stageTarmac?: boolean;
   surface: SurfaceId;
   /** Paint: motorway edge lines (yellow left, white right) / NYC street centre line. */
   edgeLines: boolean;
@@ -600,6 +605,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       sidewalkW: 0,
       vergeW: 0.6,
       pave: 'asphalt',
+      stageTarmac: true,
       surface: 'tarmac',
       centreLine: 'none',
       // (the hill road's own banks: the map's rock faces and fills, never a built wall)
@@ -627,6 +633,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       sidewalkW: 0,
       vergeW: 0.6,
       pave: 'asphalt',
+      stageTarmac: true,
       surface: 'tarmac',
       centreLine: 'none',
       // (the hill road's own banks: the map's rock faces and fills, never a built wall)

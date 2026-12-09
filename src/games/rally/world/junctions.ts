@@ -49,13 +49,13 @@ export const JUNCTION_ASPHALT: Readonly<Record<string, string>> = {
   road_tarmac: 'road_tarmac_junction',
   road_tarmac_kerbed: 'road_tarmac_junction',
   road_tarmac_lines: 'road_tarmac_plain_junction',
-  road_tarmac_new: 'road_tarmac_plain_junction',
+  road_tarmac_new: 'road_tarmac_new_junction',
   road_tarmac_plain: 'road_tarmac_plain_junction',
   road_tarmac_plain_kerbed: 'road_tarmac_plain_junction',
 };
 
 /** City streets (OSM kinds) that get city asphalt on maps with `cityStreets`. */
-export const CITY_KINDS = new Set([
+const CITY_KINDS = new Set([
   'primary',
   'secondary',
   'tertiary',

@@ -163,6 +163,33 @@
         { u: 0.95, w: 12, color: WHITE, fresh: true },
       ],
     },
+    /**
+     * The re-laid road's junctions and the lanes laid with it (Vodno's big hairpin widening to three lanes): the same
+     * fresh asphalt as a square world-aligned tile, no lines, wheel paths or edges.
+     */
+    road_tarmac_new_junction: {
+      seed: 13,
+      len: 7,
+      across: 7,
+      polish: 0,
+      exposed: 0.06,
+      cracks: 1,
+      snakes: 0,
+      joints: 0,
+      grain: 0.6,
+      tone: 0.08,
+      patches: 0,
+      dust: 0,
+      age: 0.1,
+      lift: 0.06,
+      warmTarget: [104, 103, 100],
+      relief: 0.35,
+      crackW: 0.5,
+      chips: 6000,
+      edgeBlend: false,
+      crumble: 0,
+      anyDir: true,
+    },
     /** The same surface without lines (Vodno's crossroad, where the road paint lies over it). */
     road_tarmac_plain: { ...VODNO, len: 7 },
     /** The same road along Vodno's kerbed city streets: no grit at the edges. */

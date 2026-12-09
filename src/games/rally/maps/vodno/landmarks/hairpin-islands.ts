@@ -147,9 +147,15 @@ export const hairpinSurface = (x: number, z: number) =>
       ? ('tarmac' as const)
       : undefined;
 
-/** The asphalt in the gaps (`ASPHALT_FILL`): the stage road's junction asphalt, 2 cm over the levelled land. */
+/** The asphalt in the gaps (`ASPHALT_FILL`): the re-laid stage road's lineless tile, 2 cm over the levelled land. */
 export const hairpinAsphalt = (ground: (x: number, z: number) => number) =>
-  lotAsphalt('hairpin asphalt', FILLS, ground, 0.02);
+  lotAsphalt(
+    'hairpin asphalt',
+    FILLS,
+    ground,
+    0.02,
+    'road_tarmac_new_junction',
+  );
 
 export function hairpinColliders(ground: TerrainSampler): StaticCollider[] {
   return [BOLLARD, ISLAND_SIGN, GIVE_WAY].map((p, i) =>
