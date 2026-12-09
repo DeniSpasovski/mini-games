@@ -249,6 +249,25 @@ const PROPS: SourceLink[] = [
   },
 ];
 
+const NIGHT_SKY: SourceLink[] = [
+  {
+    label: 'Yale Bright Star Catalogue (NASA HEASARC)',
+    url: 'https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html',
+    note: 'the stars of the night sky - public domain',
+  },
+  {
+    label: 'CGI Moon Kit (NASA Scientific Visualization Studio)',
+    url: 'https://svs.gsfc.nasa.gov/4720/',
+    note: 'the moon - NASA, public domain',
+  },
+  {
+    label:
+      'Deep Star Maps 2020 (NASA/Goddard Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC)',
+    url: 'https://svs.gsfc.nasa.gov/4851/',
+    note: 'the Milky Way',
+  },
+];
+
 const BUILT_WITH: SourceLink[] = [
   { label: 'three.js', url: 'https://threejs.org/', note: 'rendering, MIT' },
   { label: 'Rsbuild', url: 'https://rsbuild.rs/', note: 'build tooling, MIT' },
@@ -760,6 +779,8 @@ class MainMenu {
       ${links(PLANTS, '')}
       <h2>Props</h2>
       ${links(PROPS, '')}
+      <h2>Night sky</h2>
+      ${links(NIGHT_SKY, '')}
       <h2>Physics</h2>
       <h3>Tyres</h3>
       ${links(TYRE_RESEARCH, '')}
