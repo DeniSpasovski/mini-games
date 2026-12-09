@@ -112,6 +112,7 @@ import {
 } from './headlights';
 import { CameraRig } from './camera-rig';
 import { ParticleSystem } from './dust';
+import { emitSandBurst } from './sand-burst';
 import { GravelStones } from './gravel-stones';
 import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
 import { LampReflections } from './lamp-reflections';
@@ -2713,10 +2714,18 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       length: v.def.length,
       width: v.def.width,
     });
-    // Sturdy breakables (chevrons) take a bit of speed off the car.
+    // Sturdy breakables (chevrons, sand drums) take a bit of speed off the car; a drum also bursts into sand.
     for (const inst of hits) {
-      const slow = getAssetMeta(inst.asset).breakable?.slow;
-      if (slow) v.velocity.multiplyScalar(slow);
+      const b = getAssetMeta(inst.asset).breakable;
+      if (b?.slow) v.velocity.multiplyScalar(b.slow);
+      if (b?.burst === 'sand')
+        emitSandBurst(
+          this.dust,
+          this.gravel,
+          new Vector3(inst.x, inst.y + 0.5 * inst.scale, inst.z),
+          v.velocity,
+          this.opts.quality.particles / 2000,
+        );
     }
     this.breakables.update(dt, (inst, m) => this.streamer.setMatrix(inst, m));
   }

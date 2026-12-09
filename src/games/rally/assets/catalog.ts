@@ -67,7 +67,13 @@ export interface AssetMeta {
    * Knocked over when the car drives through it (no collider, the car is not slowed): falls down and costs a time
    * penalty (world/breakables.ts). `r` = radius and `h` = height (m, unscaled) of the hit test.
    */
-  breakable?: { r: number; h: number; slow?: number };
+  breakable?: {
+    r: number;
+    h: number;
+    slow?: number;
+    /** Bursts when hit: the car throws this spray (game/sand-burst.ts) as the drum tips over. */
+    burst?: 'sand';
+  };
   /**
    * Variants the load builds at the `lazy` LODs (default `[0]`): one per distinct set of materials, so every shader
    * compiles behind the loading screen (a test checks that no other variant adds one).
@@ -1715,13 +1721,13 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Sand barrel',
     category: 'structures',
     description:
-      'Yellow sand-filled crash cushion drum with a black lid, 0.9 m across, 1.05 m tall. Placed in rows in front of a rigid nose facing traffic (a gore Jersey, a rail end). Solid.',
+      'Yellow sand-filled crash cushion drum with a black lid, 0.9 m across, 1.05 m tall. Placed in rows in front of a rigid nose facing traffic (a gore Jersey, a rail end). Bursts when hit: tips over, sprays sand and takes a little speed off the car.',
     variants: 1,
     lods: [
       { maxDistance: 90, castShadow: true },
       { maxDistance: 350, castShadow: false },
     ],
-    colliders: [{ kind: 'cylinder', r: 0.45, h: 1.05 }],
+    breakable: { r: 0.45, h: 1.05, slow: 0.97, burst: 'sand' },
   },
   {
     id: 'barrier_delineator',

@@ -70,8 +70,10 @@ test('The Jackie: sand barrels only at the listed rigid noses, on paving', () =>
         over.push(`${b.nose.way.id} drum ${gap.toFixed(2)} m off ${q.id}`);
     }
   expect(over).toEqual([]);
-  // solid: the car hits them
-  expect(getAssetMeta('sand_barrel').colliders?.[0]?.kind).toBe('cylinder');
+  // not solid: the car bursts them (sand spray, a little speed lost)
+  const meta = getAssetMeta('sand_barrel');
+  expect(meta.colliders).toBeUndefined();
+  expect(meta.breakable?.burst).toBe('sand');
 }, 900_000);
 
 test('The Jackie: delineators only on the other carriageway median Jersey, on its top', () => {
