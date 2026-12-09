@@ -27,6 +27,8 @@ interface Fall {
   /** Tip-over rate at the hit (rad/s) and slide distance (m). */
   spin: number;
   slide: number;
+  /** Half width (m) of a fat prop (a sand drum) that tips about its bottom edge and lies on its side; 0 = a thin post. */
+  pivot: number;
   done: boolean;
 }
 
@@ -43,6 +45,7 @@ const _q = new Quaternion();
 const _r = new Quaternion();
 const _axis = new Vector3();
 const _p = new Vector3();
+const _pv = new Vector3();
 const _s = new Vector3();
 const _m = new Matrix4();
 
@@ -103,6 +106,7 @@ export class Breakables {
 
   private knock(inst: ScatterInstance, v: Vector3): void {
     const speed = Math.hypot(v.x, v.z);
+    const meta = getAssetMeta(inst.asset).breakable!;
     // Pushed along the car's travel; a near-standstill nudge tips it away from the road side it faces.
     const dx = speed > 0.5 ? v.x / speed : Math.sin(inst.rotY);
     const dz = speed > 0.5 ? v.z / speed : Math.cos(inst.rotY);
@@ -113,6 +117,7 @@ export class Breakables {
       dz,
       spin: Math.min(14, 1 + speed * 0.5),
       slide: Math.min(4, speed * 0.1),
+      pivot: meta.burst ? meta.r * inst.scale : 0,
       done: false,
     });
   }
@@ -155,8 +160,14 @@ function fallMatrix(
     inst.y +
     (s > 0.01 ? ground(x, z) - ground(inst.x, inst.z) : 0) +
     0.05 * Math.sin(angle);
+  // A drum tips about its bottom edge on the push side (not its base centre, which would sink half of it into the road).
+  _p.set(x, y, z);
+  if (f.pivot > 0) {
+    _pv.set(f.dx * f.pivot, 0, f.dz * f.pivot);
+    _p.add(_pv).sub(_pv.applyQuaternion(_r));
+  }
   out.compose(
-    _p.set(x, y, z),
+    _p,
     _q,
     _s.set(
       inst.scale * (inst.sx ?? 1),
