@@ -7886,6 +7886,28 @@ export function barrierPlan(
       }
       add(k, a, s1);
     }
+  // the map's dividers (`divider` patches): a Jersey there, in place of whatever else that side had
+  const div = net.dividerRuns(w, side);
+  if (div.length) {
+    for (const [k, pieces] of byKind)
+      byKind.set(
+        k,
+        pieces.flatMap(([a, b]) => {
+          let segs: [number, number][] = [[a, b]];
+          for (const [c, d] of div)
+            segs = segs.flatMap(([p, q]): [number, number][] =>
+              q <= c || p >= d
+                ? [[p, q]]
+                : [
+                    ...(p < c ? [[p, c] as [number, number]] : []),
+                    ...(q > d ? [[d, q] as [number, number]] : []),
+                  ],
+            );
+          return segs;
+        }),
+      );
+    for (const [a, b] of div) add('jersey', a, b);
+  }
   // one line where a run along a wall and one past it meet (a sample apart): no hole and no two ends between them
   const out: { kind: string; runs: [number, number][] }[] = [];
   for (const [k, pieces] of byKind) {

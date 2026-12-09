@@ -177,6 +177,19 @@ export type NetworkPatch =
       nose?: number;
       note?: string;
     }
+  /**
+   * A Jersey on the edge's side (0 left, 1 right) over [from, to] (m along it) between it and the roadway beside it,
+   * centred between the two lanes' edge lines: a split's divider the import has no line for (drive videos). Its start
+   * is a rigid nose facing the traffic (`cushion` lists its barrels); it stops where the gap gets too narrow for it.
+   */
+  | {
+      op: 'divider';
+      edge: string;
+      side: 0 | 1;
+      from: number;
+      to: number;
+      note?: string;
+    }
   | {
       op: 'setStructure';
       /** The edge id, or 'stage' for the stage route's own spans (`from` / `to` in its data metres). */
@@ -250,6 +263,18 @@ export interface NetworkDef {
    * lane 1:05-1:20, west of the Queens Blvd tunnel).
    */
   medianFences?: { from: number; to: number }[];
+  /**
+   * Stretches (m along the stage road; the opposite carriageway by its stage station) where white delineator posts
+   * stand on a carriageway's median Jersey: one slot every `every` m (default 60) and a share `missing` of them knocked
+   * off (default 0, by position). None on a `medianFences` stretch. `carriageway` as in `wallStyles` (default both).
+   */
+  medianDelineators?: {
+    from: number;
+    to: number;
+    carriageway?: 'stage' | 'opposite';
+    every?: number;
+    missing?: number;
+  }[];
   /**
    * Stretches of the stage road (m along) where the median between the two carriageways is a raised planting bed: its
    * land stands `rise` m over their edges, about at the median barriers' tops (lidar; aerial photos: low plants).

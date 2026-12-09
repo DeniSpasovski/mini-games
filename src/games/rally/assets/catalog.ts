@@ -1728,7 +1728,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Barrier delineator',
     category: 'structures',
     description:
-      'Pair of flat white posts with a yellow reflector, 0.55 m tall, bolted on a Jersey barrier top. Placed about every 40 m along the median Jersey of a divided limited-access road. Not solid (the Jersey is).',
+      'Flat white post with an amber reflector, 0.5 m tall, bolted on a Jersey barrier top. Placed along the median Jersey where the map lists it, some knocked off. Not solid (the Jersey is).',
     variants: 1,
     lods: [
       { maxDistance: 70, castShadow: false },

@@ -240,18 +240,16 @@ export const sandBarrel: AssetBuilder = ({ lod }) => {
 };
 
 /**
- * Barrier-top delineator: a pair of flat white posts side by side across a Jersey's top on a small base plate, one
- * with a yellow reflector at its head facing both ways; 0.55 m tall, faces across local X (traffic along X), standing
- * on the origin. Placed along the median Jersey (v2/dressing.ts `medianDelineators`).
+ * Barrier-top delineator: one flat white post on a small base plate with an amber reflector at its head facing both
+ * ways; 0.5 m tall, its broad face across local X (traffic along X), standing on the origin. Placed along the median
+ * Jersey where the map lists it (v2/dressing.ts `medianDelineators`).
  */
 export const barrierDelineator: AssetBuilder = ({ lod }) => {
-  const white = '#d8d9d3';
   const parts: BufferGeometry[] = [
-    box(0.05, 0.53, 0.09, 0, 0.285, 0.055, white),
-    box(0.05, 0.53, 0.09, 0, 0.285, -0.055, white),
-    box(0.064, 0.12, 0.074, 0, 0.47, 0.055, '#f2b70f'),
+    box(0.035, 0.5, 0.1, 0, 0.25, 0, '#d8d9d3'),
+    box(0.045, 0.1, 0.09, 0, 0.44, 0, '#f2a90f'),
   ];
-  if (lod === 0) parts.push(box(0.16, 0.02, 0.24, 0, 0.01, 0, '#8e8f8b'));
+  if (lod === 0) parts.push(box(0.08, 0.02, 0.14, 0, 0.01, 0, '#8e8f8b'));
   return {
     parts: [{ geometry: merge(parts), material: getMaterial('house') }],
   };

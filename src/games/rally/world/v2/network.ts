@@ -265,9 +265,12 @@ export function jerseyFoot(
 const MEDIAN_FOOT_HALF = 0.3;
 const MEDIAN_FOOT_EASE = 0.3;
 
-/** Way w's barrier centre on `side` past its pavement edge at sample i + f (m): BARRIER_OFF, or `Way.medianBar`. */
+/**
+ * Way w's barrier centre on `side` past its pavement edge at sample i + f (m): BARRIER_OFF, or `Way.medianBar`, or a
+ * `divider`'s (`Way.dividerBar`).
+ */
 export function barrierOff(w: Way, side: 0 | 1, i: number, f = 0): number {
-  const m = side === 0 ? w.medianBar : undefined;
+  const m = w.dividerBar?.[side] ?? (side === 0 ? w.medianBar : undefined);
   if (!m) return BARRIER_OFF;
   const a = Math.min(m.length - 1, Math.max(0, i));
   const b = Math.min(m.length - 1, a + 1);
@@ -283,6 +286,9 @@ const GORE_ROOF_CLEAR = 3;
 const GORE_REACH = 220;
 /** A junction arm whose way lies this far (m) off its straight line at the cut is re-aimed at it (`aimArms`). */
 const ARM_BEND = 1;
+/** A `divider` patch's Jersey looks this far for the roadway beside it (m), and needs this gap between the edge lines. */
+const DIVIDER_REACH = 20;
+const DIVIDER_GAP = 1.3;
 /** Pavement gap between two roadways running side by side without merging (m): room for one barrier / lane wall. */
 const NEIGHBOUR_GAP = 0.8;
 /** A street junction beside a roadway: slack beyond the sections' gap (m), the most a node moves, the ease along its arms. */
@@ -659,6 +665,8 @@ export interface Way {
    * it over a paved median (`medianGores`): the middle of the median, eased along the road; BARRIER_OFF elsewhere.
    */
   medianBar?: Float64Array;
+  /** A `divider` patch's Jersey centre past the pavement edge per sample (m), per side; BARRIER_OFF elsewhere. */
+  dividerBar?: [Float64Array | undefined, Float64Array | undefined];
   /**
    * Stretches (m along, [from, to]) the median Jersey runs on over where its own line is open, up to another way's Jersey
    * end there (`medianHandover`): one barrier handed from the carriageway beside onto this one, no hole between them.
@@ -1000,10 +1008,14 @@ export class Network {
   /** Way sides a patch leaves plain (`plainSide`, "<way id>/<side>"): no kerb or planted strip there. */
   /** Sand barrel rows per rigid nose ("<edge>/<side>", `cushion` patches; v2/dressing.ts `cushionPlan`). */
   cushions = new Map<string, { rows: number[]; nose: number }[]>();
+  /** Jersey dividers per way side ("<edge>/<side>", `divider` patches), clipped to where they fit (`dividers`). */
+  private dividerDefs = new Map<string, [number, number][]>();
+  private readonly dividerRunsOf = new Map<string, [number, number][]>();
   private plainSides = new Map<string, number>();
   /** Way sides a patch keeps an ordinary street side (`streetSide`, "<way id>/<side>"). */
   private streetSides = new Set<string>();
   private readonly medianFences: NonNullable<NetworkDef['medianFences']>;
+  private readonly delineators: NonNullable<NetworkDef['medianDelineators']>;
   private readonly medianBeds: NonNullable<NetworkDef['medianBeds']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
@@ -1068,6 +1080,7 @@ export class Network {
     this.tunnelDefs = def.tunnels ?? [];
     this.openBeside = def.openBeside ?? [];
     this.medianFences = def.medianFences ?? [];
+    this.delineators = def.medianDelineators ?? [];
     this.medianBeds = def.medianBeds ?? [];
     this.roadFences = def.roadFences ?? [];
     this.solidLanes = def.solidLanes ?? [];
@@ -1107,11 +1120,13 @@ export class Network {
       plainSides,
       streetSides,
       cushions,
+      dividers,
       structures,
       missing,
     } = applyPatches(def.data, def.patches);
     this.missingPatches = missing;
     this.cushions = cushions;
+    this.dividerDefs = dividers;
     this.heldNodes = held;
     this.heldLines = heldLines;
     this.plainSides = plainSides;
@@ -1251,6 +1266,7 @@ export class Network {
     this.coupleMerges();
     this.gores();
     this.medianGores();
+    this.dividers();
     this.plainGores();
     this.portalIslands();
     this.surveyVerges();
@@ -3185,6 +3201,80 @@ export class Network {
   }
 
   /** The strip between a `sharedMedian` carriageway and the stage road's median Jersey, paved (MEDIAN_GORE_MAX). */
+  /** Way w's `divider` runs on a side (m along it, [from, to]): clipped to where the gap between the edge lines fits it. */
+  dividerRuns(w: Way, side: 0 | 1): [number, number][] {
+    return this.dividerRunsOf.get(`${w.id}/${side}`) ?? [];
+  }
+
+  /**
+   * The map's `divider` patches: per sample in the run the Jersey's centre past the way's pavement edge, halfway between
+   * its lane edge line and the facing edge line of the nearest roadway on that side (`Way.dividerBar`), the run clipped
+   * to where that gap holds the barrier and its clearance (DIVIDER_GAP).
+   */
+  private dividers(): void {
+    for (const [key, spans] of this.dividerDefs) {
+      const cut = key.lastIndexOf('/');
+      const w = this.ways.find((q) => q.id === key.slice(0, cut));
+      if (!w) continue;
+      const side = Number(key.slice(cut + 1)) as 0 | 1;
+      const sg = side === 0 ? 1 : -1;
+      const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+      const lineOut = (q: Way, sd: 0 | 1) => {
+        const g = sd === 0 ? 1 : -1;
+        let e = 0;
+        for (const p of q.sec.paint)
+          if (p.edge && g * p.t > 0)
+            e = Math.max(e, g * p.t + (p.w * (p.double ? 3 : 1)) / 2);
+        return e || (sd === 0 ? q.sec.paveL : q.sec.paveR);
+      };
+      const own = lineOut(w, side);
+      const bar = new Float64Array(w.al.n);
+      for (let i = 0; i < w.al.n; i++) bar[i] = barrierOff(w, side, i);
+      const fits: boolean[] = [];
+      const near = new Map<number, Projection>();
+      for (let i = 0; i < w.al.n; i++) {
+        const s = w.al.s[i];
+        fits.push(false);
+        if (!spans.some(([a, b]) => s >= a && s <= b)) continue;
+        if (s < w.cut0 + 1 || s > w.al.length - w.cut1 - 1) continue;
+        const x = w.al.x[i];
+        const z = w.al.z[i];
+        near.clear();
+        this.nearLines(x, z, DIVIDER_REACH, near);
+        let best: { d: number; q: Way; t: number } | undefined;
+        for (const [k, p] of near) {
+          const q = this.ways[k];
+          // (a way ending there - one merging into this one's start - is no roadway beside it)
+          if (q === w || q.internal || p.s < 0.5 || p.s > q.al.length - 0.5)
+            continue;
+          const o = pointAt(q.al, p.s, { x: 0, z: 0, tx: 0, tz: 0 });
+          // its line on this side of ours (+ = left: the world lateral u lies at (x + tz u, z - tx u))
+          const lat = (o.x - x) * w.al.tz[i] - (o.z - z) * w.al.tx[i];
+          if (sg * lat <= 0) continue;
+          if (!best || Math.abs(lat) < best.d)
+            best = { d: Math.abs(lat), q, t: p.t };
+        }
+        if (!best) continue;
+        // (its edge line facing us: its left where our point lies left of its line)
+        const other = lineOut(best.q, best.t > 0 ? 0 : 1);
+        const gap = best.d - own - other;
+        if (gap < DIVIDER_GAP) continue;
+        fits[i] = true;
+        bar[i] = own + gap / 2 - pave;
+      }
+      const runs: [number, number][] = [];
+      for (const [i0, i1] of runsOf(Uint8Array.from(fits, Number), 1))
+        if (w.al.s[i1] - w.al.s[i0] >= 6) runs.push([w.al.s[i0], w.al.s[i1]]);
+      if (!runs.length) continue;
+      this.dividerRunsOf.set(key, runs);
+      w.dividerBar = [...(w.dividerBar ?? [undefined, undefined])] as [
+        Float64Array | undefined,
+        Float64Array | undefined,
+      ];
+      w.dividerBar[side] = bar;
+    }
+  }
+
   private medianGores(): void {
     const near = new Map<number, Projection>();
     for (const w of this.ways) {
@@ -5683,6 +5773,28 @@ export class Network {
   medianFenceAt(w: Way, i: number): boolean {
     const st = this.stationOf(w, i);
     return this.medianFences.some((r) => st >= r.from && st <= r.to);
+  }
+
+  /**
+   * The delineator posts on way `w`'s median Jersey at sample i (map `medianDelineators`, by stage station and
+   * carriageway; none under a median fence): their spacing, the share knocked off and the station, undefined = none.
+   * `other`: the rule for the carriageway on the far side of that Jersey (one barrier shared by both).
+   */
+  delineatorsAt(
+    w: Way,
+    i: number,
+    other = false,
+  ): { every: number; missing: number; st: number } | undefined {
+    if (!this.delineators.length || this.medianFenceAt(w, i)) return undefined;
+    const st = this.stationOf(w, i);
+    if (Number.isNaN(st)) return undefined;
+    const r = this.delineators.find(
+      (r) =>
+        st >= r.from &&
+        st <= r.to &&
+        this.onCarriageway(w, r) !== (other && !!r.carriageway),
+    );
+    return r && { every: r.every ?? 60, missing: r.missing ?? 0, st };
   }
 
   /** Way `w`'s barriers at sample i are all one weathered concrete (map `weatheredBarriers`, by stage station). */

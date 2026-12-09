@@ -74,14 +74,22 @@ test('The Jackie: sand barrels only at the listed rigid noses, on paving', () =>
   expect(getAssetMeta('sand_barrel').colliders?.[0]?.kind).toBe('cylinder');
 }, 900_000);
 
-test('The Jackie: delineators along the median Jersey, about every 40 m, on its top', () => {
+test('The Jackie: delineators only on the other carriageway median Jersey, on its top', () => {
   const world = new World(jackieMap);
   const net = world.gen.net!;
   const field = world.gen.netField!;
   const ds = medianDelineators(net, field);
-  const stage = net.ways.find((w) => w.stage)!;
-  // the stage road's median Jersey runs most of its length: one post every 40 m of it
-  expect(ds.length).toBeGreaterThan(stage.al.length / 40 / 2);
+  // the videos: posts on the westbound barrier only, from the Queens Blvd tunnel to before Cypress Hills St, about one
+  // every 120 m (some knocked off), none on the stage road's own
+  expect(ds.filter((d) => d.stage).length).toBe(0);
+  for (const d of ds) {
+    const st = d.st;
+    expect(st).toBeGreaterThanOrEqual(2100);
+    expect(st).toBeLessThanOrEqual(7530);
+    expect(st >= 6915 && st <= 7185).toBe(false);
+  }
+  expect(ds.length).toBeGreaterThan(25);
+  expect(ds.length).toBeLessThan(70);
   // each one on the Jersey's top: a Jersey's height over the paving at its line or just beside it (a split-level
   // median: the upper side; a sloped one buries the Jersey's foot a little on its higher side), none floating or buried
   const off: string[] = [];

@@ -241,23 +241,32 @@ export function rigidNoses(net: Network, field: NetField): RigidNose[] {
   return out;
 }
 
-/** Classes whose median Jersey carries delineators: the divided limited-access roads (not their ramps). */
-const DELIN_CLASSES = /^(motorway|trunk)$/;
-/** Delineator spacing along a median Jersey (m; drive videos: about one every 40 m), the first half that in from the run start. */
-const DELIN_EVERY = 40;
+/** One delineator post: where it stands, its way and stage station, and whether it faces the stage road's carriageway. */
+export interface Delineator {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  way: Way;
+  st: number;
+  stage: boolean;
+}
+
+/** How far past a median Jersey's line (m) the carriageway beyond it must be paved for the barrier to be shared by both. */
+const DELIN_SHARED = 1.6;
+/** A post facing the carriageway beyond a shared Jersey stands this far off its line, on the top's far edge (m). */
+const DELIN_EDGE = 0.06;
 
 /**
- * Barrier-top delineators along the median Jersey of a divided limited-access road (the drive videos: a pair of
- * white flat posts on the Jersey's top with a yellow reflector, about every 40 m), on its line at its top; none on its
- * turned-down free ends.
+ * Barrier-top delineators on the median Jersey where the map lists them (`medianDelineators`: the drive videos show
+ * one flat white post with an amber reflector on its top, on one carriageway's barrier only, some knocked off): one slot
+ * every `every` m along the way, on the barrier's line at its top (a Jersey shared by both carriageways: on its far
+ * edge where the rule is the far one's); none on its turned-down free ends.
  */
-export function medianDelineators(
-  net: Network,
-  field: NetField,
-): { x: number; y: number; z: number; yaw: number }[] {
-  const out: { x: number; y: number; z: number; yaw: number }[] = [];
+export function medianDelineators(net: Network, field: NetField): Delineator[] {
+  const out: Delineator[] = [];
   for (const w of net.ways) {
-    if (w.internal || !w.oneway || !DELIN_CLASSES.test(w.kind)) continue;
+    if (w.internal || !w.oneway) continue;
     for (const { kind, runs } of barrierPlan(net, field, w, 0)) {
       if (kind !== 'jersey') continue;
       for (const [s0, s1] of runs) {
@@ -267,16 +276,47 @@ export function medianDelineators(
         const free1 = s1 < w.al.length - w.cut1 - 1 && !joined(s1);
         const a = s0 + (free0 ? JERSEY_END + 1 : 0);
         const b = s1 - (free1 ? JERSEY_END + 1 : 0);
-        for (let s = s0 + DELIN_EVERY / 2; s < s1; s += DELIN_EVERY) {
-          if (s < a || s > b) continue;
+        let s = a;
+        while (s <= b) {
           const fr = frameAt(w, s);
           const t = w.sec.paveL + barrierOff(w, 0, fr.i, fr.f);
-          const u = worldT(w, fr.i, fr.f, t);
+          // the way's own carriageway, else the one beyond the barrier where it is shared by both (the posts on its
+          // far edge, facing that carriageway)
+          let rule = net.delineatorsAt(w, fr.i);
+          let far = 0;
+          if (!rule) {
+            const ub = worldT(w, fr.i, fr.f, t + DELIN_SHARED);
+            const o = field.pavedByOther(
+              fr.x + fr.tz * ub,
+              fr.z - fr.tx * ub,
+              net.surfaceAt(w, fr.i, fr.f, t),
+              w,
+              1,
+              3,
+            );
+            if (o?.oneway && o.stage !== w.stage) {
+              rule = net.delineatorsAt(w, fr.i, true);
+              far = DELIN_EDGE;
+            }
+          }
+          if (!rule) {
+            s += 5;
+            continue;
+          }
+          s += rule.every;
+          // the share knocked off, by position (the same posts gone on every load)
+          const h = Math.sin(fr.x * 12.9898 + fr.z * 78.233) * 43758.5453;
+          if (h - Math.floor(h) < rule.missing) continue;
+          const u = worldT(w, fr.i, fr.f, t + far);
           out.push({
             x: fr.x + fr.tz * u,
             z: fr.z - fr.tx * u,
             y: jerseyFoot(net, w, 0, fr.i, fr.f) + JERSEY_H,
-            yaw: yawAlong(fr.tx, fr.tz),
+            yaw: yawAlong(fr.tx, fr.tz) + (far ? Math.PI : 0),
+            way: w,
+            st: rule.st,
+            // (the carriageway it faces is the stage road's)
+            stage: !!w.stage !== !!far,
           });
         }
       }
@@ -514,7 +554,7 @@ export function netInstances(
   // sand barrels in front of the rigid noses the map lists (`cushion` patches)
   for (const b of cushionBarrels(net, field))
     put('sand_barrel', 0, b.x, b.y, b.z, b.yaw);
-  // delineators on the median Jersey of a divided limited-access road (`medianDelineators`)
+  // delineators on the median Jersey where the map lists them (`medianDelineators`)
   for (const d of medianDelineators(net, field))
     put('barrier_delineator', 0, d.x, d.y, d.z, d.yaw);
   // traffic signals: at junctions with an OSM signal node, one per incoming arm at its right-hand kerb

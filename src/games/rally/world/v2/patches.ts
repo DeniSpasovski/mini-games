@@ -19,6 +19,8 @@ export interface PatchResult {
   streetSides: Set<string>;
   /** Sand barrel rows per rigid nose from `cushion` ("<edge>/<side>" -> its noses' rows, by `nose`). */
   cushions: Map<string, { rows: number[]; nose: number }[]>;
+  /** Jersey dividers from `divider` ("<edge>/<side>" -> [from, to] m along the edge). */
+  dividers: Map<string, [number, number][]>;
   /** Structure overrides per edge id. */
   structures: Map<string, { from: number; to: number; kind: string }[]>;
   /** Patches whose target was not found. */
@@ -40,6 +42,7 @@ export function applyPatches(
   const plainSides = new Map<string, number>();
   const streetSides = new Set<string>();
   const cushions = new Map<string, { rows: number[]; nose: number }[]>();
+  const dividers = new Map<string, [number, number][]>();
   const structures = new Map<
     string,
     { from: number; to: number; kind: string }[]
@@ -158,6 +161,15 @@ export function applyPatches(
         ]);
         break;
       }
+      case 'divider': {
+        if (!ids.has(p.edge)) {
+          missing.push(p);
+          break;
+        }
+        const k = `${p.edge}/${p.side}`;
+        dividers.set(k, [...(dividers.get(k) ?? []), [p.from, p.to]]);
+        break;
+      }
       case 'setStructure': {
         if (p.edge === 'stage') {
           // the stage route's own OSM spans: cut [from, to] out of them, then lay the new kind there
@@ -210,6 +222,7 @@ export function applyPatches(
     plainSides,
     streetSides,
     cushions,
+    dividers,
     structures,
     missing,
   };

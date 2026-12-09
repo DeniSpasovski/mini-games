@@ -284,6 +284,14 @@ export const jackieMap: MapDef = {
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
     // to past Park Lane's approach (opposite lane 1:05-1:20)
     medianFences: [{ from: 6915, to: 7185 }],
+    // white posts with an amber reflector on the median Jersey's top: on the other carriageway's barrier only, from
+    // the Queens Blvd tunnel's east portal to ~100 m before Cypress Hills St (opposite-lane video 0:44-5:51; seen from
+    // our lane beyond the barrier's top, 2:10, 4:03-4:07), none in the tunnel or under the median fence; one every ~120 m
+    // left of a 60 m pitch
+    medianDelineators: [
+      { from: 2100, to: 7280, carriageway: 'opposite', missing: 0.5 },
+      { from: 7460, to: 7530, carriageway: 'opposite', missing: 0.5 },
+    ],
     // fences on the ground behind the outer rail (drive video): galvanised chain-link (1:14-1:17, 3:02-3:05, 3:30-3:32),
     // dark green mesh (2:33-2:41), teal privacy slats on a low wall along the cemeteries (1:45-2:05, 2:24-2:29)
     roadFences: [

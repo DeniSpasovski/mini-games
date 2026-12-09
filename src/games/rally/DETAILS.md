@@ -803,9 +803,13 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   patches (OSM way + side + nose index, rows front first, counts from the drive videos); a nose not listed gets none. A
   cluster centres on a paved gore's nose and steps onto the shoulder in front of a rail end, never closer than
   `BARREL_CLEAR` to the lane edge line (`edgeLineOut`). Test `tests/rally/jackie-cushions.test.ts`.
-- **Delineators** (`medianDelineators`): a pair of white posts with a yellow reflector on the median Jersey top of a
-  divided motorway / trunk (not its ramps), every `DELIN_EVERY` = 40 m, none on a turned-down end; the gore EXIT signs
-  carry a yellow object marker on each post (`us_road_sign` 0-3).
+- **Dividers** (`divider` patch, `Network.dividers`): a Jersey along one side of a way over the given stretch, centred
+  between its lane edge line and the facing edge line of the nearest roadway on that side (a split the import has no
+  line for: Exit 13W at Kew), clipped to where that gap is at least `DIVIDER_GAP` = 1.3 m; its start is a rigid nose.
+- **Delineators** (`medianDelineators`): a flat white post with an amber reflector on a median Jersey's top, only where
+  the map's `medianDelineators` lists it (stage stations + carriageway, spacing, share knocked off by position; none
+  under a `medianFences` stretch). On a Jersey shared by both carriageways a post for the far carriageway stands on the
+  top's far edge facing it. The gore EXIT signs carry a yellow object marker on each post (`us_road_sign` 0-3).
 - **Deck joints** (`mesh.ts` `deckJoints`): a strip-seal joint (dark seal between two header strips) across a motorway /
   trunk / ramp pavement at each end of its deck span where the deck meets the ground; none where the next way piece's
   deck carries on.
