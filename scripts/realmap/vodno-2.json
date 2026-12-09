@@ -20,6 +20,10 @@
     "streets": 220,
     "highways": 300
   },
+  "trails": {
+    "kinds": ["path", "footway"],
+    "corridor": 300
+  },
   "dropService": [
     "parking_aisle",
     "driveway",

@@ -207,7 +207,8 @@ export interface NetworkDef {
   /**
    * The stage road's pavement is the map's own stage ribbon (road-mesh.ts `stageRoadJob`: `RoadDef.texture`, `sections`,
    * `tone`, rally wear, `markings`) laid on the network's solved surface, not the template's tile: Vodno 2 keeps
-   * Vodno's checked old tarmac, lines and patches. The network still solves its heights, crown, banking and the ground.
+   * Vodno's checked old tarmac, lines and patches. The network still solves its heights, crown, banking and the ground; the stage Road keeps the map's own
+   * widths (not narrowed by `stage.widths` again).
    */
   stageRibbon?: boolean;
   /**
@@ -217,6 +218,11 @@ export interface NetworkDef {
    * fits it.
    */
   carvedLand?: boolean;
+  /**
+   * The side ways meeting the stage road count as the map's v1 junctions (`World.netMouths`): its own rails
+   * (`skipJunctions`), closures, roadside rules and corner fans leave their mouths open, as on the v1 map.
+   */
+  sideMouths?: boolean;
   pack: PackId;
   /**
    * Retaining wall look per stretch of the stage road (m along; the opposite carriageway by its stage station): the

@@ -337,15 +337,16 @@ splits), `closures` (barrier rows at side-road mouths, `stageMargin` = only alon
 map id, so stored times kept their keys. The world never depends on the stage: `World(map, stage)` keeps `road` (geometry) and adds `stageRoad` (the road, or
 its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilot.
 
-| map id      | name            | notes                                                                                                                                                          |
-| ----------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test`      | Forest Rally    | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                           |
-| `ajvatovci` | Ajvatovci Hill  | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                       |
-| `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb                                                                                            |
-| `jackie`    | The Jackie      | real world (New York), 7.3 km parkway with bridges and portals                                                                                                 |
-| `jackie_2`  | The Jackie 2    | the same parkway on the v2 road engine (`world/v2/`, test map), 7.4 km                                                                                         |
-| `galichica` | Galichica       | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test           |
-| `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car |
+| map id      | name              | notes                                                                                                                                                             |
+| ----------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test`      | Forest Rally      | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                              |
+| `ajvatovci` | Ajvatovci Hill    | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                          |
+| `petralica` | Petralica         | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb                                                                                               |
+| `jackie`    | The Jackie        | real world (New York), 7.3 km parkway with bridges and portals                                                                                                    |
+| `jackie_2`  | The Jackie 2      | the same parkway on the v2 road engine (`world/v2/`, test map), 7.4 km                                                                                            |
+| `vodno_2`   | Vodno Hillclimb 2 | Vodno on the v2 road engine (test map): its streets, lanes, tracks and hiking trails from one network, crown and banked bends, Vodno's road line, land and tarmac |
+| `galichica` | Galichica         | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test              |
+| `vodno`     | Vodno Hillclimb   | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car    |
 
 A map is `maps/<id>/map.ts` (gameplay and look) plus a baked `data.json` (`scripts/realmap/bake.py`: OpenStreetMap, ESA
 WorldCover, elevation). Format and helpers: `maps/shared/`. World axes: +X east, **+Z south**. How to build and verify maps:
@@ -612,8 +613,8 @@ underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-r
 
 ## Road engine v2 (`world/v2/`, maps with `MapDef.network`)
 
-A map with `network` gets every road from one model instead of the per-feature rules above (`jackie_2`; the other maps run
-v1). Plan + research: local `sources/rally/ROADS-V2.md`. The data shape is the switch: `World` / `TerrainGenerator` build a
+A map with `network` gets every road from one model instead of the per-feature rules above (`jackie_2`, `vodno_2`; the
+other maps run v1). Plan + research: local `sources/rally/ROADS-V2.md`. The data shape is the switch: `World` / `TerrainGenerator` build a
 `Network` when `map.network` is set, and `road-mesh.ts` runs `netMeshJob` instead of the stage / path ribbons.
 
 | Step      | File                         | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -792,6 +793,15 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
   each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
   run end is still swept.
+- **A v1 map on v2** (`vodno_2`, pack `mk-vodno`): the network keeps the old map's checked road where the open data is
+  coarse. `network.spotTrust` (m) lets the stage profile follow survey spots that far from the land (Vodno's own road line
+  as `spot-heights.json`, every 10 m: its cuts run ~8 m under the 30 m elevation data; `vodno2-survey` test);
+  `stageRibbon` draws the map's own stage ribbon (texture, lines, patches) on the network's surface and the stage Road
+  keeps the map's widths; `carvedLand` builds on the land carved by the map's v1 road rules (its banks, rock cuts, fills).
+  A two-way stage template banks too (`twoWayBank`: the outer crown turns up, then the whole road leans in, up to `bank`);
+  a template with `lanes[1] > 0` makes the stage two-way. Trails: config `trails` {kinds, corridor} in `network.py` brings
+  in footpaths (template `mk_trail`, `footpath`: terrain only, never a wall, no road level for another way's wall).
+  The map's own barriers break at every side way meeting the stage (`netMouths`, as v1's junctions).
 
 Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other
 carriageway on the stage profile, stage surface, slab sink + skirt, survey, the tunnel fixture, lamps, cut-wall barrier, land

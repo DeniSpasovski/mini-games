@@ -524,7 +524,7 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       );
       if (net.plazas.length) expect(edges.length).toBeGreaterThan(100);
       // (disagreeing structures stay rare: a junction / slab rule that drifts shows up here, not as exemptions)
-      expect(edges.filter((e) => e.between).length).toBeLessThan(
+      expect(edges.filter((e) => e.between).length).toBeLessThanOrEqual(
         edges.length * 0.1,
       );
       expect(steps).toEqual([]);

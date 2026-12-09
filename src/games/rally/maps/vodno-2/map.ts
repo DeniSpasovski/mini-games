@@ -48,8 +48,21 @@ export const vodno2Map: MapDef = {
     stageRibbon: true,
     // (the land carved for Vodno's stage road: its dug banks, rock cuts and tipped fills as they are)
     carvedLand: true,
-    // the big hairpin's cut through the spur is Vodno's shale face (`road.rockCuts`, `trenchFills`), not a wall
-    banks: [{ edge: 'stage', from: 1940, to: 2180 }],
+    // (Vodno's rails, barrier rows and roadside rules open at the side roads' mouths)
+    sideMouths: true,
+    // the big hairpin's cut through the spur is Vodno's shale face (`road.rockCuts`, `trenchFills`), not a wall; the
+    // closed side road's mouth and its road on past the sand piles are earth banks as there, as the lane beside the
+    // finish
+    banks: [
+      { edge: 'stage', from: 1940, to: 2180 },
+      ...['302741361.9', '302741361.0', '715926827.0', '362584627.3'].map(
+        (edge) => ({
+          edge,
+          from: 0,
+          to: 400,
+        }),
+      ),
+    ],
   },
   // The stage road: the route's control points; its height line (Vodno's own, the climb rule as there: the carve's
   // line), crown and banking come from the network.

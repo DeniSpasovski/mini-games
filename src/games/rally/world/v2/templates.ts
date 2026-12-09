@@ -89,6 +89,11 @@ export interface Template {
    * pavement leans to the inside of the bend up to `bank`); by default only one-way carriageways bank.
    */
   twoWayBank?: boolean;
+  /**
+   * A footpath / hiking trail: it never gets a retaining wall (earth banks only) and its bed is no road level for
+   * another way's walls (a trail above a road's cut is part of the bank).
+   */
+  footpath?: boolean;
   /** Free height a structure over this road must leave (m, surface to soffit). */
   clearance: number;
   /** Deck look when this road crosses over something. */
@@ -475,6 +480,35 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // North Macedonia: a hiking trail / footpath through the woods: terrain only (shaped + dirt splat), no mesh.
+    t('mk_trail', {
+      rank: 0,
+      footpath: true,
+      laneW: 1.4,
+      lanes: [1, 0],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.1,
+      pave: 'terrain',
+      surface: 'dirt',
+      centreLine: 'none',
+      smoothing: 15,
+      maxGrade: 0.45,
+      // (earth banks only: a trail never gets a wall)
+      daylight: {
+        cut: 1.2,
+        maxCut: 60,
+        fill: 1.5,
+        maxFill: 60,
+        wall: 'stone',
+        wallOffset: 0.3,
+        fence: 'none',
+      },
+      lampEvery: 0,
+      parked: 0,
+    }),
     t('mk_hill_gravel', {
       rank: 5,
       laneW: 2.6,
@@ -632,6 +666,8 @@ const PACKS: Record<PackId, Pack> = {
       living_street: 'mk_town_street',
       service: 'mk_village_street',
       track: 'mk_hill_gravel',
+      path: 'mk_trail',
+      footway: 'mk_trail',
     },
     fallback: 'mk_village_street',
   },

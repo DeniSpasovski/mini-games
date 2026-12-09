@@ -1,5 +1,12 @@
 [
   {
+    "op": "moveNode",
+    "node": 365838056,
+    "to": [1505.11, -1050.82],
+    "hold": true,
+    "note": "\u0421\u0430\u043b\u0432\u0430\u0434\u043e\u0440 \u0410\u0459\u0435\u043d\u0434\u0435's mouth at the 115 m bend: on the stage line (it was pulled 12 m back into the bank, the street ending short of the road)"
+  },
+  {
     "op": "dropEdge",
     "edge": "694830761.0",
     "note": "the big hairpin's outer one-way branch beside the stage: not on the ground (the island, its log fence and the closed side road's mouth; Vodno's references)"
@@ -10,10 +17,64 @@
     "note": "the big hairpin's inner one-way branch beside the stage: not on the ground (Vodno's references)"
   },
   {
-    "op": "setTemplate",
+    "op": "dropEdge",
+    "edge": "1352109666.0",
+    "note": "the hairpin's outer branch on to the side road (its first piece is dropped above)"
+  },
+  {
+    "op": "dropEdge",
     "edge": "32788210.0",
+    "note": "the hill road's last 14 m up onto the stage at 4 195 m: Vodno has the log fence over the drop there, the road ends below it"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694839345.0",
+    "note": "the link from the hairpin's outer branch into the side road: not on the ground (Vodno's references)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830758.0",
+    "note": "the side road's one-way link in from the stage (with its twin out, a kerbed island between): one plain mouth on Vodno, below"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830759.0",
+    "note": "the side road's one-way link out to the stage: one plain mouth on Vodno, below"
+  },
+  {
+    "op": "addNode",
+    "node": [9000000001, 2148.6, -68.6, 0, 2001],
+    "note": "the closed side road's mouth on the stage at the big hairpin (Vodno's junction, 2 001 m)"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "302741361.9",
+      "kind": "secondary",
+      "pts": [2148.6, -68.6, 2155.4, -63.4, 2161.54, -58.52],
+      "nodes": [9000000001, 365838283],
+      "tags": [[0, 10]],
+      "ref": "R2138"
+    },
+    "note": "the closed side road's one plain asphalt mouth up to its sand piles (Vodno's references)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "302741361.9",
     "template": "mk_village_street",
-    "note": "up the mountain (stage 4192 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+    "note": "the closed side road's mouth: a bare hill road"
+  },
+  {
+    "op": "pinHeight",
+    "node": 365838283,
+    "y": 82.7,
+    "note": "the closed side road at its sand piles (trail-lot.ts SIDE_ROAD_BLOCK): at the stage's level as on Vodno (the 30 m elevation data's spur put it 6 m up, over a fill wall)"
+  },
+  {
+    "op": "pinHeight",
+    "node": 3070145534,
+    "y": 82.2,
+    "note": "the closed side road past its piles: Vodno's level"
   },
   {
     "op": "setTemplate",
@@ -35,32 +96,20 @@
   },
   {
     "op": "setTemplate",
-    "edge": "694830758.0",
-    "template": "mk_village_street",
-    "note": "up the mountain (stage 1992 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
-  },
-  {
-    "op": "setTemplate",
-    "edge": "694830759.0",
-    "template": "mk_village_street",
-    "note": "up the mountain (stage 2015 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
-  },
-  {
-    "op": "setTemplate",
-    "edge": "694839345.0",
-    "template": "mk_village_street",
-    "note": "up the mountain (stage 2011 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
-  },
-  {
-    "op": "setTemplate",
     "edge": "715926827.0",
     "template": "mk_village_street",
     "note": "up the mountain (stage 2011 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
   },
   {
     "op": "setTemplate",
-    "edge": "1352109666.0",
+    "edge": "32788210.1.1",
     "template": "mk_village_street",
-    "note": "up the mountain (stage 2011 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+    "note": "up the mountain (stage 4192 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.2",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 4192 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
   }
 ]

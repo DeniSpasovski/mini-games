@@ -2645,78 +2645,86 @@ export class NetField {
         bestRank = rank;
       }
     };
-    // (only a way whose section holds the point counts: the footprint grid lists every one that may)
-    for (const [wi, p] of this.nearestFoot(x, z)) {
-      const w = net.ways[wi];
-      if (this.beyondEnds(w, p, x, z)) continue;
-      const left = p.t >= 0;
-      const gore = goreAt(w, p.i, p.f, left);
-      const footW = Math.max(left ? w.sec.footL : w.sec.footR, gore?.u ?? 0);
-      if (Math.abs(p.t) > footW) continue;
-      const L = w.al.length;
-      if (p.s < w.cut0 - 0.01 || p.s > L - w.cut1 + 0.01) continue;
-      const pv = left ? w.sec.paveL : w.sec.paveR;
-      if (gore && Math.abs(p.t) > pv) {
-        // the gore wedge drives like the pavement (its plane: the way's edge to the host's)
-        const tE = Math.sign(p.t) * pv;
-        const hg = this.goreH(w, p, gore);
-        const sl =
-          (gore.h - net.surfaceAt(w, p.i, p.f, tE)) /
-          Math.max(0.01, gore.u - pv);
+    // (only a way whose section holds the point counts: the footprint grid lists every one that may; a footpath's
+    // bed only where no road's section does, `Template.footpath`: a trail meeting a road never lifts its pavement)
+    const near = this.nearestFoot(x, z);
+    let foot = false;
+    for (let pass = 0; pass < (foot ? 2 : 1) && !(pass && best); pass++)
+      for (const [wi, p] of near) {
+        const w = net.ways[wi];
+        if (!!w.tpl.footpath !== (pass === 1)) {
+          foot ||= !pass;
+          continue;
+        }
+        if (this.beyondEnds(w, p, x, z)) continue;
+        const left = p.t >= 0;
+        const gore = goreAt(w, p.i, p.f, left);
+        const footW = Math.max(left ? w.sec.footL : w.sec.footR, gore?.u ?? 0);
+        if (Math.abs(p.t) > footW) continue;
+        const L = w.al.length;
+        if (p.s < w.cut0 - 0.01 || p.s > L - w.cut1 + 0.01) continue;
+        const pv = left ? w.sec.paveL : w.sec.paveR;
+        if (gore && Math.abs(p.t) > pv) {
+          // the gore wedge drives like the pavement (its plane: the way's edge to the host's)
+          const tE = Math.sign(p.t) * pv;
+          const hg = this.goreH(w, p, gore);
+          const sl =
+            (gore.h - net.surfaceAt(w, p.i, p.f, tE)) /
+            Math.max(0.01, gore.u - pv);
+          const k = p.f < 0.5 ? p.i : p.i + 1;
+          const gx = sl * (left ? 1 : -1) * w.al.tz[k];
+          const gz = -sl * (left ? 1 : -1) * w.al.tx[k];
+          const l = Math.hypot(gx, 1, gz);
+          consider(
+            hg,
+            this.surfaceOf(w, p.s, tE * 0.99),
+            -gx / l,
+            1 / l,
+            -gz / l,
+            // (over the host's verge: the paving wins)
+            Math.max(
+              w.tpl.rank,
+              ...w.into.map((q) => (q ? q.tpl.rank + 0.5 : 0)),
+            ),
+          );
+          continue;
+        }
+        const h = net.surfaceAt(w, p.i, p.f, p.t);
+        // normal from the same element: along the way + across within 0.2 m
+        const e = 0.5;
+        const i2 = Math.min(w.al.n - 2, p.i + 1);
+        const ds = w.al.s[i2 + 1] - w.al.s[i2] || 2;
+        const hs = net.surfaceAt(w, i2, 0, p.t);
+        const h0 = net.surfaceAt(w, p.i, 0, p.t);
+        const gs = (hs - h0) / ds;
+        const dt = 0.2;
+        const tIn = left ? Math.max(0, p.t - dt) : Math.min(0, p.t + dt);
+        // (per section metre: on a narrowed pavement a world metre is 1 / k of them)
+        const gt =
+          (h - net.surfaceAt(w, p.i, p.f, tIn)) /
+          (p.t - tIn || 1) /
+          (Math.abs(p.t) <= (left ? w.sec.paveL : w.sec.paveR)
+            ? scaleAt(w, p.i, p.f)
+            : 1);
         const k = p.f < 0.5 ? p.i : p.i + 1;
-        const gx = sl * (left ? 1 : -1) * w.al.tz[k];
-        const gz = -sl * (left ? 1 : -1) * w.al.tx[k];
+        const tx = w.al.tx[k];
+        const tz = w.al.tz[k];
+        // world gradient = gs * tangent + gt * left normal (tz, -tx)
+        const gx = gs * tx + gt * tz;
+        const gz = gs * tz - gt * tx;
         const l = Math.hypot(gx, 1, gz);
+        void e;
         consider(
-          hg,
-          this.surfaceOf(w, p.s, tE * 0.99),
+          h,
+          this.surfaceOf(w, p.s, p.t),
           -gx / l,
           1 / l,
           -gz / l,
-          // (over the host's verge: the paving wins)
-          Math.max(
-            w.tpl.rank,
-            ...w.into.map((q) => (q ? q.tpl.rank + 0.5 : 0)),
-          ),
+          // (its verge / sidewalk band under another way's pavement - a ramp merging alongside, the start's merge - is
+          // that pavement's: the paving wins over the strip it covers)
+          Math.abs(p.t) > pv ? VERGE_RANK : w.tpl.rank,
         );
-        continue;
       }
-      const h = net.surfaceAt(w, p.i, p.f, p.t);
-      // normal from the same element: along the way + across within 0.2 m
-      const e = 0.5;
-      const i2 = Math.min(w.al.n - 2, p.i + 1);
-      const ds = w.al.s[i2 + 1] - w.al.s[i2] || 2;
-      const hs = net.surfaceAt(w, i2, 0, p.t);
-      const h0 = net.surfaceAt(w, p.i, 0, p.t);
-      const gs = (hs - h0) / ds;
-      const dt = 0.2;
-      const tIn = left ? Math.max(0, p.t - dt) : Math.min(0, p.t + dt);
-      // (per section metre: on a narrowed pavement a world metre is 1 / k of them)
-      const gt =
-        (h - net.surfaceAt(w, p.i, p.f, tIn)) /
-        (p.t - tIn || 1) /
-        (Math.abs(p.t) <= (left ? w.sec.paveL : w.sec.paveR)
-          ? scaleAt(w, p.i, p.f)
-          : 1);
-      const k = p.f < 0.5 ? p.i : p.i + 1;
-      const tx = w.al.tx[k];
-      const tz = w.al.tz[k];
-      // world gradient = gs * tangent + gt * left normal (tz, -tx)
-      const gx = gs * tx + gt * tz;
-      const gz = gs * tz - gt * tx;
-      const l = Math.hypot(gx, 1, gz);
-      void e;
-      consider(
-        h,
-        this.surfaceOf(w, p.s, p.t),
-        -gx / l,
-        1 / l,
-        -gz / l,
-        // (its verge / sidewalk band under another way's pavement - a ramp merging alongside, the start's merge - is
-        // that pavement's: the paving wins over the strip it covers)
-        Math.abs(p.t) > pv ? VERGE_RANK : w.tpl.rank,
-      );
-    }
     const slab = this.slabAt(x, z);
     if (slab !== undefined) consider(slab, 'concrete', 0, 1, 0, 0);
     // (the decked median between twin carriageway decks: one slab, drivable from either side)
@@ -2801,6 +2809,8 @@ export class NetField {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (w === self || this.beyondEnds(w, p, x, z)) continue;
+      // (a footpath's bed is no road level for another way's wall: the bank runs on over it, `Template.footpath`)
+      if (w.tpl.footpath && !self.tpl.footpath) continue;
       const footW = p.t >= 0 ? w.sec.footL : w.sec.footR;
       if (Math.abs(p.t) > footW) continue;
       const h = this.net.surfaceAt(w, p.i, p.f, p.t);

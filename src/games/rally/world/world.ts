@@ -11,6 +11,8 @@ import type {
   BarrierRule,
   BuildingDef,
   MapDef,
+  PathDef,
+  SideRoadRail,
   StageDef,
 } from '../maps/shared/types';
 import { dropRailRules } from './drop-rails';
@@ -26,7 +28,11 @@ import {
   buildingCollider,
   buildingInstances,
 } from './buildings';
-import { AnalyticTerrain, Heightfield } from './heightfield';
+import {
+  AnalyticTerrain,
+  Heightfield,
+  type TerrainSampler,
+} from './heightfield';
 import { RoadSlab } from './road-slab';
 import { BARE_TWINS } from '../trees/placement';
 import { isTreeType } from '../trees/species';
@@ -34,13 +40,17 @@ import { culvertColliders, culvertStones } from './culverts';
 import { landmarksOf, type Landmark } from './landmarks';
 import {
   barrierColliders,
+  barrierPoint,
   barrierRuns,
+  frameAt,
   pathBarrierRuns,
   sideRoadRailRuns,
   type BarrierRun,
 } from './barriers';
-import { newPathQuery } from './real-data';
+import { newPathQuery, PathNetwork } from './real-data';
 import { newRoadQuery, type Road } from './road';
+import type { Network } from './v2/network';
+import type { Junction } from './junctions';
 import {
   roadsideInstances,
   ScatterField,
@@ -157,6 +167,11 @@ export interface TunnelAcoustics {
 
 export class World implements GroundProvider {
   readonly gen: TerrainGenerator;
+  /**
+   * The v2 network's side ways meeting the stage road as v1 junctions (`NetworkDef.sideMouths`): the map's v1 dressing -
+   * rails' `skipJunctions`, closures, roadside rules, corner fans - leaves their mouths open.
+   */
+  readonly netMouths: Junction[];
   /** The street space's baked heights (`NetworkDef.streetSpaceBake`) once loaded; `streetSpaceReady` settles then. */
   streetSpace?: Map<number, StreetSpacePoints[]>;
   readonly streetSpaceReady?: Promise<void>;
@@ -241,6 +256,10 @@ export class World implements GroundProvider {
         })
         .catch(() => {});
     this.road = this.gen.road;
+    this.netMouths =
+      this.gen.net && map.network?.sideMouths
+        ? netJunctions(this.gen.net, this.road)
+        : [];
     this.stageRoad = this.stageDef.reverse ? this.road.reversed() : this.road;
     const timing = this.stageDef.timing;
     const finish = this.stageRoad.length - timing.finishFromEnd;
@@ -443,7 +462,7 @@ export class World implements GroundProvider {
         this.analytic,
         map.roadside,
         map.seed,
-        this.gen.junctions,
+        [...this.gen.junctions, ...this.netMouths],
         this.gen.paths,
         map.country,
       ),
@@ -523,21 +542,24 @@ export class World implements GroundProvider {
     // A junction mouth on the median side (the opposite carriageway runs right there) does not open the median
     // barrier: a street cannot reach the stage road through the other carriageway.
     const cq = newPathQuery();
-    const mouths = this.gen.junctions.filter((j) => {
-      if (!net) return true;
-      const f = this.road.at(j.along);
-      const lat = j.side * (f.halfWidth + 3);
-      net.query(
-        f.x + f.tz * lat,
-        f.z - f.tx * lat,
-        cq,
-        'tarmac',
-        (qi) =>
-          !net.paths[qi].bridge &&
-          /^(motorway|trunk)$/.test(net.paths[qi].kind),
-      );
-      return !(cq.found && cq.distance <= cq.halfWidth + 1);
-    });
+    const mouths: { along: number; width: number; side: 1 | -1 }[] =
+      this.gen.junctions.filter((j) => {
+        if (!net) return true;
+        const f = this.road.at(j.along);
+        const lat = j.side * (f.halfWidth + 3);
+        net.query(
+          f.x + f.tz * lat,
+          f.z - f.tx * lat,
+          cq,
+          'tarmac',
+          (qi) =>
+            !net.paths[qi].bridge &&
+            /^(motorway|trunk)$/.test(net.paths[qi].kind),
+        );
+        return !(cq.found && cq.distance <= cq.halfWidth + 1);
+      });
+    // (`NetworkDef.sideMouths`: the network's side ways open the map's rails as v1's junctions do)
+    mouths.push(...this.netMouths);
     // The map's own rails, then the derived ones where the valley side drops away (the map's win).
     this.barrierRules = [
       ...(map.barriers ?? []),
@@ -608,7 +630,16 @@ export class World implements GroundProvider {
           (pi) => this.gen.isParkwayLane(pi),
         ),
       );
-    if (map.sideRoadRails && this.gen.paths)
+    if (map.sideRoadRails && this.gen.net && map.network?.sideMouths)
+      this.barrierRuns.push(
+        ...netSideRoadRails(
+          this.gen.net,
+          this.road,
+          this.analytic,
+          map.sideRoadRails,
+        ),
+      );
+    else if (map.sideRoadRails && this.gen.paths)
       this.barrierRuns.push(
         ...sideRoadRailRuns(this.gen.paths, this.road, map.sideRoadRails),
       );
@@ -911,8 +942,9 @@ export class World implements GroundProvider {
 
   /** The side-road junctions in stage-road terms (distance along the stage road, side of its direction of travel). */
   stageJunctions(): { along: number; width: number; side: 1 | -1 }[] {
-    if (!this.stageDef.reverse) return this.gen.junctions;
-    return this.gen.junctions.map((j) => ({
+    const js = [...this.gen.junctions, ...this.netMouths];
+    if (!this.stageDef.reverse) return js;
+    return js.map((j) => ({
       along: this.stageAlong(j.along),
       width: j.width,
       side: (j.side === 1 ? -1 : 1) as 1 | -1,
@@ -926,7 +958,7 @@ export class World implements GroundProvider {
     const out: ScatterInstance[] = [];
     const q = newRoadQuery();
     const pq = newPathQuery();
-    for (const j of this.gen.junctions) {
+    for (const j of [...this.gen.junctions, ...this.netMouths]) {
       if (j.width < (rule.minWidth ?? 2.5)) continue;
       if (rule.stageMargin !== undefined) {
         const a = this.stageAlong(j.along);
@@ -1537,4 +1569,108 @@ export class World implements GroundProvider {
     });
     return this.roadSpawn(q.found ? q.along : fallbackAlong);
   }
+}
+
+/**
+ * The side ways meeting the stage road of a v2 network as v1 junctions (`NetworkDef.sideMouths`): where each way's line
+ * leaves the stage road's edge, its direction away from it, its pavement width (paths: -1, no v1 path behind it).
+ */
+function netJunctions(net: Network, road: Road): Junction[] {
+  const q = newRoadQuery();
+  const out: Junction[] = [];
+  for (const w of net.ways) {
+    if (w.stage || w.internal || !w.sec) continue;
+    const { n, x, z } = w.al;
+    for (const atEnd of [false, true]) {
+      const i0 = atEnd ? n - 1 : 0;
+      road.query(x[i0], z[i0], q);
+      if (!q.found || q.distance > q.halfWidth + 8) continue;
+      const along = q.along;
+      // (walk in to where the way's line clears the stage road's edge)
+      const step = atEnd ? -1 : 1;
+      let i = i0;
+      while (i + step >= 0 && i + step < n) {
+        road.query(x[i], z[i], q);
+        if (q.found && q.distance >= q.halfWidth) break;
+        i += step;
+      }
+      road.query(x[i], z[i], q);
+      if (!q.found || q.distance < 1) continue;
+      const j = Math.min(n - 1, Math.max(0, i + step));
+      const l = Math.hypot(x[j] - x[i], z[j] - z[i]) || 1;
+      out.push({
+        x: x[i],
+        z: z[i],
+        dx: (x[j] - x[i]) / l,
+        dz: (z[j] - z[i]) / l,
+        width: w.sec.paveL + w.sec.paveR,
+        surface: w.tpl.surface === 'dirt' ? 'dirt' : 'tarmac',
+        kind: w.kind,
+        along,
+        side: q.lateral > 0 ? 1 : -1,
+        path: -1,
+      });
+    }
+  }
+  return out.sort((a, b) => a.along - b.along);
+}
+
+/**
+ * `MapDef.sideRoadRails` on a v2 network (`NetworkDef.sideMouths`): each rail laid out on the network's side ways as v1
+ * does on its paths (`sideRoadRailRuns`), then carried as a stage-road run whose whole line is its `bend` polyline (the
+ * barrier mesh and colliders read the stage road and the v1 paths only).
+ */
+function netSideRoadRails(
+  net: Network,
+  road: Road,
+  ground: TerrainSampler,
+  rules: readonly SideRoadRail[],
+): BarrierRun[] {
+  const ways = net.ways.filter((w) => !w.stage && !w.internal && w.sec);
+  const local = new PathNetwork(
+    ways.map((w): PathDef => {
+      const pts: number[] = [];
+      for (let i = 0; i < w.al.n; i++) pts.push(w.al.x[i], w.al.z[i]);
+      return {
+        kind: w.kind,
+        width: w.sec.paveL + w.sec.paveR,
+        surface: 'tarmac',
+        pts,
+      };
+    }),
+  );
+  const ctx = { road, net: local };
+  const out: BarrierRun[] = [];
+  for (const run of sideRoadRailRuns(local, road, rules)) {
+    const pts: number[][] = [];
+    for (let a = run.from; ; a += 0.5) {
+      const d = Math.min(a, run.to);
+      const p = barrierPoint(ctx, ground, run, d);
+      const last = pts[pts.length - 1];
+      pts.push([
+        p.x,
+        p.z,
+        last ? last[2] + Math.hypot(p.x - last[0], p.z - last[1]) : 0,
+      ]);
+      if (d >= run.to) break;
+    }
+    const len = pts[pts.length - 1][2];
+    if (len < 3) continue;
+    // (outward: away from the side way's centre, as on its path)
+    const m = pts[pts.length >> 1];
+    const f = frameAt(ctx, run, (run.from + run.to) / 2);
+    const k = Math.min(pts.length - 1, (pts.length >> 1) + 1);
+    const tx = pts[k][0] - pts[(pts.length >> 1) - 1][0];
+    const tz = pts[k][1] - pts[(pts.length >> 1) - 1][1];
+    const left = (m[0] - f.x) * tz - (m[1] - f.z) * tx > 0;
+    // (`start` just before 0: every row of the run reads its height off the polyline's ends, barrierPoint)
+    out.push({
+      rule: run.rule,
+      side: left ? 1 : -1,
+      from: 0,
+      to: len,
+      bend: { start: -1e-3, dir: 1, len: len + 1e-3, pts },
+    });
+  }
+  return out;
 }
