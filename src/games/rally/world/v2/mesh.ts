@@ -7455,7 +7455,9 @@ export function barrierRuns(
   atCutWall = false,
   minLen = 6,
 ): [number, number][] {
-  const kind = atCutWall ? w.tpl.cutBarrier : w.sec.barrier[side];
+  const kind = atCutWall
+    ? (w.tpl.cutBarrier ?? net.rampBarrier(w))
+    : w.sec.barrier[side];
   if (!kind || w.internal) return [];
   if (side === 0 && !atCutWall && w.tpl.sharedMedian)
     minLen = Math.max(minLen, SHARED_MEDIAN_MIN);
@@ -7716,8 +7718,9 @@ export function barrierPlan(
     // the outer side: the map's barrier for that stretch (`wallStyles` barrier), split where it changes
     for (const [s0, s1] of barrierRuns(net, field, w, side, false, 0)) {
       const kindAt = (s: number) =>
-        (side === 1 ? net.outerBarrier(w, sampleAt(w.al, s)) : undefined) ??
-        kind;
+        (side === 1
+          ? (net.outerBarrier(w, sampleAt(w.al, s)) ?? net.rampBarrier(w))
+          : undefined) ?? kind;
       let a = s0;
       let k = kindAt(s0);
       for (const s of rowsBetween(w, s0, s1)) {
@@ -7729,7 +7732,7 @@ export function barrierPlan(
       }
       add(k, a, s1);
     }
-  const cutKind = w.tpl.cutBarrier;
+  const cutKind = w.tpl.cutBarrier ?? net.rampBarrier(w);
   if (cutKind)
     // along the cut walls: the map's barrier at the wall's foot for that stretch (`wallStyles` cutBarrier), split where
     // it changes

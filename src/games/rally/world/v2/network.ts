@@ -5709,6 +5709,12 @@ export class Network {
     return this.rampRails.find((r) => r.way === osm)?.from ?? 80;
   }
 
+  /** Ramp `w`'s outer barrier kind where the map's `rampRails` names one (on along its cut walls' foot as well). */
+  rampBarrier(w: Way): 'jersey' | undefined {
+    const osm = w.id.split('.')[0];
+    return this.rampRails.find((r) => r.way === osm)?.kind;
+  }
+
   /** Way `w`'s deck edges left / right of its line from the map's `deckStyles` (OSM way id), undefined = its section's. */
   deckEdges(w: Way): [number, number] | undefined {
     let e = this.edgesOf.get(w);
