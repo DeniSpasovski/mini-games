@@ -69,6 +69,14 @@ resampled result is. The in-game credits come from each map's `meta.sources` (`r
 
 Some roads, properties and outlines were added or traced by hand on top of the open data. No imagery is in the repository.
 
+## Night sky (baked into `src/games/rally/engine/night-sky/` by `scripts/rally/night-sky-data.py`)
+
+| Data                                                         | Provider                                                                                                                                                   | Licence / attribution                                                                            | Files            |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------- |
+| Star positions, brightness and colour (9,001 stars to V 6.8) | [Yale Bright Star Catalogue, 5th revised ed.](https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html) (Hoffleit and Warren 1991), via NASA HEASARC | public domain                                                                                    | `stars.bin`      |
+| Moon colour map (LROC, resampled to 512x256)                 | [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/)                                                                                                            | NASA public domain; credit NASA's Scientific Visualization Studio                                | `moon.webp`      |
+| Milky Way brightness (resampled to 1024x512, grey)           | [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/)                                                                                                     | credit NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC | `milky-way.webp` |
+
 ## 3D models
 
 | File (`public/models/cars/`)                                                             | Source                                                                                                                                                                                                                                                                                             | Licence                   |

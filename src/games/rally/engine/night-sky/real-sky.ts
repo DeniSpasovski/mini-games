@@ -50,6 +50,8 @@ export const NIGHT_SKY_LOOK = {
   /** Gaussian sigma of a star (CSS px): about one device pixel wide, a little wider for the brightest. */
   starSigma: 0.55,
   moon: 1.1,
+  /** The disc drawn this many times its true size (0.5 deg): the moon as dramatic as the eye remembers it. */
+  moonScale: 2,
   glare: 0.08,
   milkyWay: 8,
   /**
@@ -413,7 +415,7 @@ export class RealNightSky {
       .normalize();
     u.uMoonW.value.crossVectors(md, north).normalize();
     v3(s.sun, u.uSunDir.value).normalize();
-    const r = (s.moonRadius * Math.PI) / 180;
+    const r = (s.moonRadius * NIGHT_SKY_LOOK.moonScale * Math.PI) / 180;
     u.uMoonCos.value = Math.cos(r);
     u.uMoonSin.value = Math.sin(r);
     // The disc through the air (its colour and dimming low down) at the display's level: the eye sees it in colour.

@@ -5,7 +5,7 @@ import {
   sampleSkyView,
   type AtmosphereOptions,
 } from '../atmosphere';
-import { fullMoonDay, skyAt, type SkyAt } from './ephemeris';
+import { skyAt, type SkyAt } from './ephemeris';
 
 /**
  * The light of a real night (DOM-free, tests run it in node): the moon from the ephemeris, the moonlit sky from the
@@ -24,7 +24,7 @@ export const magOfCd = (l: number): number =>
   -2.5 * Math.log10(Math.max(1e-12, l) / MAG0);
 /** The natural zenith sky of a dark site, average airglow (V mag / arcsec^2). */
 export const NATURAL_SQM = 21.6;
-/** The year the night runs in: only the moon's phase on the stage's month depends on it. */
+/** The year the night runs in: the moon's phase and place on the stage's month depend on it. */
 const YEAR = 2026;
 
 /** Sky table: azimuth 0..360 deg (from +Z = south towards +X = east) x elevation (rows, square-root scale). */
@@ -177,8 +177,9 @@ export interface NightLight {
 }
 
 /**
- * A night at `hour` (local solar, 12 = noon) in a month: the full-moon night of that month, `moonDays` later
- * (`?moonday=`: 7 = last quarter, 14 = no moon).
+ * A night at `hour` (local solar, 12 = noon) in a month: the night of its first day in `YEAR`, so the moon's phase and
+ * place follow the time of year (2026: full in April - July, waning gibbous in September - November, waxing gibbous in
+ * January), `moonDays` later (`?moonday=`: 14 = about new moon).
  */
 export function nightLight(
   def: NightSkyDef,
@@ -188,8 +189,7 @@ export function nightLight(
   turbidity: number,
   moonDays = 0,
 ): NightLight {
-  const full = fullMoonDay(def.lat, def.lon, YEAR, month, hour);
-  const when = new Date(Date.UTC(YEAR, month - 1, full + Math.round(moonDays)));
+  const when = new Date(Date.UTC(YEAR, month - 1, 1 + Math.round(moonDays)));
   const date = {
     year: when.getUTCFullYear(),
     month: when.getUTCMonth() + 1,
