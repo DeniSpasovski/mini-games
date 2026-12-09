@@ -240,6 +240,37 @@ describe('parc fermé: jackie (parallel on the roads beside the start)', () => {
     }
   });
 
+  test('the lane beside the start is closed at the Jersey tip, nobody stands past the barrier', () => {
+    const gate = world.stageDef.servicePark!.gates![0];
+    const rq = newRoadQuery();
+    // (`lateral` is left of travel: gate offsets are right-hand)
+    const rightOf = (x: number, z: number): number => {
+      world.stageRoad.query(x, z, rq);
+      return -rq.lateral;
+    };
+    const row = world.junctionInstances().filter((b) => {
+      world.stageRoad.query(b.x, b.z, rq);
+      return (
+        b.asset === 'road_barrier' &&
+        Math.abs(rq.along - world.stageDef.timing.start) < 3
+      );
+    });
+    expect(row.length).toBeGreaterThanOrEqual(3);
+    const sides = row.map((b) => rightOf(b.x, b.z));
+    expect(Math.min(...sides)).toBeGreaterThan(gate.from - 0.5);
+    expect(Math.max(...sides)).toBeLessThan(gate.to + 0.5);
+    // Nobody in the lane further along than the row, from the park or the corner fans.
+    const people = [...park.instances, ...world.cornerFans].filter(
+      (i) => i.asset === 'spectator' || i.asset === 'photographer',
+    );
+    expect(people.length).toBeGreaterThan(10);
+    for (const i of people) {
+      const side = rightOf(i.x, i.z);
+      const past = rq.along > gate.along && rq.along < gate.along + 150;
+      expect(past && side > gate.from - 1 && side < gate.to + 1).toBe(false);
+    }
+  });
+
   test('deterministic', () => {
     expect(new World(jackieMap).servicePark!.instances).toEqual(park.instances);
   });

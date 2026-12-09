@@ -416,6 +416,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   - **Parc fermé** (`ferme`): a row of team cars, noses to the tape, on a lay-by behind the start (`ServiceLot.bays`), each with its crew and, on a lot 12.5 m
     deep (`TENT_DEPTH`), its team tent and tool chest. On a street (Jackie, Vodno) the lot lies over the road (`paved`, no pad) and `parallel` parks the cars
     nose to tail along the kerb with a 3 x 6 m tent behind each.
+  - **Park gates** (`ServicePark.gates`, stage terms: metre along, two lateral ends): a barrier row across a side lane the crowd stands in, where its
+    Jersey ends beside the start (Jackie); the park's people and the corner fans stay on the near side (`World.pastGate`).
   - **Recovery truck** (`ServiceLot.tow`): `service_tow` (dump cab + roll-back deck, `build/truck-backs.ts`) and a marshal in a 9.5 m stretch at the lot's far
     end; make the lot that much longer.
 - **Park cars**: `team_car` only places the car and its collider. The car is a real released model at low quality

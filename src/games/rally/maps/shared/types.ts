@@ -1364,12 +1364,26 @@ export interface PlacedLot extends Omit<
   width?: number;
 }
 
+/**
+ * A barrier row across a side lane beside the stage road, in stage terms: where a lane's Jersey ends, so no car can turn
+ * into the crowd standing in it. Nobody stands past it (further along the stage, between `from` and `to`).
+ */
+export interface PlacedGate {
+  /** Metres along the stage road, in its direction of travel (StageDef.start terms). */
+  along: number;
+  /** The row's two ends, metres right (+) or left (-) of the stage road's centre line. */
+  from: number;
+  to: number;
+}
+
 /** A rally service park (paddock) at a stage start: team bays on the lots, a crowd on the public edge. */
 export interface ServicePark {
   /** Lots, filled in order until `bays` bays fit. */
   lots: ServiceLot[];
   /** Lots placed in stage terms (`PlacedLot`): the world sets them on their streets and fills them after `lots`. */
   placed?: PlacedLot[];
+  /** Barrier rows across the side lanes where the crowd stands (`PlacedGate`); road network maps. */
+  gates?: PlacedGate[];
   /** Team bays wanted (>= 10, a parc fermé: the cars); each holds a team car, its truck or van, tents, props and 6-12 people. */
   bays: number;
   /**

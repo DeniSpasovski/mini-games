@@ -103,6 +103,17 @@ import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
 import type { Way } from './v2/network';
 
+/** People assets of a service park (a park gate keeps them behind its row). */
+const PARK_PEOPLE = new Set([
+  'spectator',
+  'photographer',
+  'visitor',
+  'marshal',
+  'mechanic',
+  'crew',
+  'driver',
+]);
+
 /** A stage-road bridge this far above a street (m) spans it: the street's sidewalks run on beneath. */
 const BENEATH_CLEARANCE = 3;
 
@@ -313,6 +324,11 @@ export class World implements GroundProvider {
             parkQ.distance < parkQ.halfWidth + r + 2) ||
           (!!this.gen.lakes?.query(x, z, parkLq) && parkLq.sd < r + 2),
       });
+    // Nobody stands past a park gate (ServicePark.gates).
+    if (this.servicePark && parkDef?.gates?.length)
+      this.servicePark.instances = this.servicePark.instances.filter(
+        (i) => !PARK_PEOPLE.has(i.asset) || !this.pastGate(i.x, i.z),
+      );
     // Pack trees and shrubs wear the map's season (shared materials: set before anything is built).
     setPackSeason(mapSeason(map.environment));
     setRoadTone(map.road.tone ?? 1);
@@ -441,7 +457,7 @@ export class World implements GroundProvider {
             ? { finish: this.stage.finish }
             : { start: this.stage.start, finish: this.stage.finish },
           map.country,
-        )
+        ).filter((f) => !this.pastGate(f.x, f.z))
       : [];
     for (const inst of [
       ...roadsideInstances(
@@ -970,6 +986,28 @@ export class World implements GroundProvider {
     return { ...def, lots: [...def.lots, ...placed] };
   }
 
+  /**
+   * True past a park gate (ServicePark.gates): further along the stage than the row, in the lane it closes (between its
+   * ends, a metre more each side). Nobody stands there: the lane is open to traffic from the stage on that side.
+   */
+  private pastGate(x: number, z: number): boolean {
+    const gates = this.parkDef?.gates;
+    if (!gates?.length) return false;
+    const q = newRoadQuery();
+    this.road.query(x, z, q);
+    if (!q.found) return false;
+    const along = this.stageAlong(q.along);
+    // (`lateral` is left of the map road's direction; a stage run the other way has it on its right)
+    const right = this.stageDef.reverse ? q.lateral : -q.lateral;
+    return gates.some(
+      (g) =>
+        along > g.along &&
+        along < g.along + 150 &&
+        right > Math.min(g.from, g.to) - 1 &&
+        right < Math.max(g.from, g.to) + 1,
+    );
+  }
+
   /** Distance along the stage road of a point `along` the map's road. */
   stageAlong(along: number): number {
     return this.stageDef.reverse ? this.road.length - along : along;
@@ -1149,6 +1187,29 @@ export class World implements GroundProvider {
         break;
       }
     });
+    // Rows across the side lanes the crowd stands in (ServicePark.gates), square to the stage road.
+    for (const g of this.parkDef?.gates ?? []) {
+      const s = this.stageRoad.at(g.along);
+      const rotY = Math.atan2(-s.tx, -s.tz);
+      const n = Math.max(1, Math.ceil(Math.abs(g.to - g.from) / rule.length));
+      const mid = (g.from + g.to) / 2;
+      for (let i = 0; i < n; i++) {
+        const lat = mid + (i - (n - 1) / 2) * rule.length;
+        const x = s.x - s.tz * lat;
+        const z = s.z + s.tx * lat;
+        out.push({
+          asset: rule.asset,
+          variant: 0,
+          x,
+          y: this.analytic.height(x, z),
+          z,
+          rotY,
+          scale: 1,
+          tiltX: 0,
+          tiltZ: 0,
+        });
+      }
+    }
     for (const j of this.gen.junctions) {
       if (j.width < (rule.minWidth ?? 2.5)) continue;
       if (rule.stageMargin !== undefined) {
