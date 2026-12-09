@@ -148,6 +148,12 @@ export function retainingWallColliders(
 const FACE_REACH = 3;
 /** Depth of a rock face's colliders behind its foot (m). */
 const FACE_DEPTH = 1;
+/**
+ * Boxes left out at each end of a run of face (2 m each, 8 m): the drawn face sinks into the ground there (rock-cut-mesh.ts
+ * `END_TAPER`), so a car running wide meets the bank, not the square end of an unseen box (2 012 m on Vodno, where the
+ * face starts past the closed side road's mouth).
+ */
+const END_FREE = 4;
 
 /**
  * The rock faces of the stage road's natural cuts (RoadDef.rockCuts) as box colliders, one per 2 m of face: the drawn
@@ -164,6 +170,14 @@ export function rockFaceColliders(
   const out: StaticCollider[] = [];
   for (const side of [1, -1] as const) {
     let prev: { x: number; z: number; y: number } | undefined;
+    // (the boxes of the current run of face: its first and last `END_FREE` are dropped once it ends)
+    let run: StaticCollider[] = [];
+    const endRun = () => {
+      out.push(
+        ...run.slice(END_FREE, Math.max(END_FREE, run.length - END_FREE)),
+      );
+      run = [];
+    };
     for (let d = 0; d <= road.length; d += STEP) {
       // (outside the listed `stretches` there is no rock face: only the walls, `retainingWallColliders`)
       const sec =
@@ -186,7 +200,7 @@ export function rockFaceColliders(
         const len = Math.hypot(dx, dz);
         const y = Math.min(prev.y, face.y) - 0.5;
         const hx = len / 2 + 0.05;
-        out.push({
+        run.push({
           kind: 'box',
           x: (prev.x + face.x) / 2,
           z: (prev.z + face.z) / 2,
@@ -197,9 +211,10 @@ export function rockFaceColliders(
           rot: -Math.atan2(dz, dx),
           r: Math.hypot(hx, FACE_DEPTH / 2),
         });
-      }
+      } else if (!face) endRun();
       prev = face;
     }
+    endRun();
   }
   return out;
 }
