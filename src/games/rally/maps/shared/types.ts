@@ -1725,6 +1725,33 @@ export interface PropPlacement {
   wheels?: [number, number];
 }
 
+/** A town that lights the night sky over a map (`NightSkyDef.towns`). */
+export interface SkyGlowTown {
+  name: string;
+  lat: number;
+  lon: number;
+  /** People (the light scales with it, Walker's law). */
+  pop: number;
+  /** Half-width of its lit area (km); default from `pop`. */
+  radius?: number;
+}
+
+/** The night sky of a map (`EnvironmentDef.nightSky`). */
+export interface NightSkyDef {
+  /** The map's origin (deg, east +). */
+  lat: number;
+  lon: number;
+  /** Zenith sky brightness on a clear moonless night (V mag / arcsec^2; ~21.6 natural, 18 in a city centre). */
+  sqm: number;
+  /** The towns whose light makes up the brightness above the natural sky, by distance and size. */
+  towns: SkyGlowTown[];
+  /**
+   * How much the horizon toward each town outshines the zenith, x the default (distant towns' domes). Inside a city
+   * the glow comes from all round and the horizon only a few times the zenith: lower it there.
+   */
+  domes?: number;
+}
+
 export interface EnvironmentDef {
   /** Sun angles (deg; azimuth from +Z = south towards +X = east). Used when `timeOfDay` is not set. */
   sunElevation: number;
@@ -1745,6 +1772,11 @@ export interface EnvironmentDef {
    * October, `DEFAULT_MONTHS`). The stages' `temps` are researched for that month.
    */
   months?: Partial<Record<Season, number>>;
+  /**
+   * The real night sky over the map (engine/night-sky/): where it is (stars, moon), how bright its sky is and which
+   * towns light it. Without it a night run draws the plain night dome (engine/night.ts).
+   */
+  nightSky?: NightSkyDef;
   /** Override the sun colour / intensity (default: warmer and dimmer the lower the sun). */
   sunColor?: string;
   sunIntensity?: number;

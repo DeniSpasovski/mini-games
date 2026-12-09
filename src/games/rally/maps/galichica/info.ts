@@ -50,6 +50,21 @@ export const galichicaInfo: MapInfo = {
     // Early October, 09:00: clear dry mountain air, long views over both lakes.
     timeOfDay: 9,
     months: { spring: 5, summer: 7, autumn: 10 },
+    // The night sky over the national park's pass: a dark mountain sky (~Bortle 3), Ohrid and Struga glowing low over
+    // the lake to the north, Resen to the north-east, Pogradec to the south-west (engine/night-sky/). Town centres.
+    nightSky: {
+      lat: data.meta.origin[0],
+      lon: data.meta.origin[1],
+      sqm: 21.3,
+      towns: [
+        { name: 'Ohrid', lat: 41.117, lon: 20.802, pop: 45000 },
+        { name: 'Struga', lat: 41.178, lon: 20.676, pop: 30000 },
+        { name: 'Resen', lat: 41.089, lon: 21.012, pop: 9000 },
+        { name: 'Pogradec', lat: 40.902, lon: 20.652, pop: 20000 },
+        { name: 'Korca', lat: 40.618, lon: 20.781, pop: 50000 },
+        { name: 'Bitola', lat: 41.031, lon: 21.334, pop: 70000 },
+      ],
+    },
     cloudCoverage: 0.15,
     // Crisp alpine air: a deep blue sky, little haze, blue distance.
     turbidity: 2,
