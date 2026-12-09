@@ -180,7 +180,8 @@ export const jackie2Map: MapDef = {
       { from: 50, to: 280, barrier: 'jersey' },
       // the decks over Vermont Pl: a concrete Jersey parapet on the outer edge of both carriageways, the guard rail
       // ending against it (video 1:11-1:13, opposite lane 6:38-6:42)
-      { from: 1228, to: 1290, barrier: 'jersey' },
+      // (to past the opposite deck's east end at 1 291: no stone parapet stub standing on past its Jersey)
+      { from: 1228, to: 1296, barrier: 'jersey' },
       // mown grass to the kerb, no rail (video 1:21-1:31 and 3:09-3:15); concrete Jersey on the outer side through the
       // cemetery bends (1:47-2:35)
       { from: 1500, to: 1800, barrier: 'none' },
@@ -252,7 +253,12 @@ export const jackie2Map: MapDef = {
       { way: '5702840', from: 0 },
     ],
     // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
-    banks: [{ edge: '5700378.0', from: 30, to: 110 }],
+    // the westbound exit past the Vermont Pl decks: a grass bank behind its rail, no 20 m stone stub standing alone
+    // beside the carriageway's edge (opposite lane 6:38-6:42)
+    banks: [
+      { edge: '5700378.0', from: 30, to: 110 },
+      { edge: '1186631751.0', from: 50, to: 110 },
+    ],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
     // to past Park Lane's approach (opposite lane 1:05-1:20)
     medianFences: [{ from: 6915, to: 7185 }],

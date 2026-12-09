@@ -493,10 +493,12 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       polygonOffsetUnits: -layer * 2,
     });
     // (no baked tree shadows on the paving where the map says so: `RoadDef.noCanopyShade`; grass keeps them)
+    // (nor the forest floor's darkening under the crowns, world-shading.ts CANOPY_FLOOR: ragged dark pools on the
+    // lanes under the trees by the road, "oil spills", 3 200 m; the sun's tree shadows stay)
     m.defines =
       tex === 'grass' || mapRoadCanopy()
         ? { RALLY_GROUND: 1 }
-        : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1 };
+        : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1, RALLY_NO_FLOOR_SHADE: 1 };
     return m;
   };
   mats = {
