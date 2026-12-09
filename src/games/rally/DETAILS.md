@@ -475,7 +475,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   buried, the row ends where the slope eases under `minSlope` or at the chunk edge (Vodno: the steep spurs).
 - **Generated trees' leaves** (`trees/leaves/<style>.webp` + `-n.webp`, `scripts/trees/bake-leaves.py`): the broadleaf and
   pine sprays are photo crops of the same LOLIPOP packs' leaf textures (normal + thickness from the pack normal map), decoded
-  in the tree worker (`trees/leafphoto.ts`); node tests, vines and the narrow / juniper styles keep the drawn atlas (`leaftex.ts`).
+  in the tree worker (`trees/leafphoto.ts`; `scripts/trees/dim-leaf-stems.py` dims their pale stems so they read as twigs, not gold branches); node tests, vines and the narrow / juniper styles keep the drawn atlas (`leaftex.ts`).
   Shading (`trees/materials.ts`): each card's value (+-15 %) and hue spread round its tree's tint, seeded by its centre
   (`CARD_VALUE` / `CARD_HUE`, vertex only), so a crown is never one flat tone; inside a card a smooth hue / value pattern
   over the atlas (`LEAF_HUE` / `LEAF_VALUE`, patches of two or three leaves, no texture fetch, faded out where a pixel spans
