@@ -62,6 +62,19 @@ export const MATS = {
     envMapIntensity: 4,
     shadow: false,
   },
+  /**
+   * `glass` laid flat on a far wall face (no hole): pulled towards the camera like a decal - a few cm off the wall
+   * are under one step of the depth buffer hundreds of metres off, and the panes flickered through the wall.
+   */
+  farGlass: {
+    map: 'lot_glass',
+    tile: [1, 1],
+    roughness: 0.06,
+    metalness: 0.55,
+    envMapIntensity: 4,
+    shadow: false,
+    decal: 2,
+  },
   /** Clear balustrade glass. */
   railGlass: {
     tile: [1, 1],
@@ -241,6 +254,8 @@ export const MATS = {
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
   /** Terracotta brick infill (the Vodno crossroad hotel). */
   brick: { map: 'lot_brick', tile: [2, 2], roughness: 0.9 },
+  /** Face brick tinted per building (the Jackie 2 apartment blocks and towers at Kew Gardens). */
+  paleBrick: { map: 'lot_brick_pale', tile: [2, 2], roughness: 0.9 },
 } satisfies Record<string, MatDef>;
 
 export type MatKey = keyof typeof MATS;
@@ -302,6 +317,7 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   wall: 'solid',
   tiles: 'solid',
   brick: 'solid',
+  paleBrick: 'solid',
   sand: 'solid',
   aggregate: 'solid',
   sandSpill: 'patch',

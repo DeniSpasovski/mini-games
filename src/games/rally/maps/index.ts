@@ -4,6 +4,7 @@ import { STAGES_LIST, released } from '../release';
 import { ajvatovciInfo } from './ajvatovci/info';
 import { galichicaInfo } from './galichica/info';
 import { jackieInfo } from './jackie/info';
+import { jackie2Info } from './jackie-2/info';
 import { petralicaInfo } from './petralica/info';
 import { testMap } from './test/map';
 import { vodnoInfo } from './vodno/info';
@@ -87,6 +88,11 @@ const ENTRIES: MapEntry[] = [
     load: async () => (await import('./jackie/map')).jackieMap,
     models: ['park', 'yard'],
   },
+  {
+    info: jackie2Info,
+    load: async () => (await import('./jackie-2/map')).jackie2Map,
+    models: ['yard'],
+  },
 ];
 
 /** Every map's info, test-only ones included. */
@@ -153,6 +159,11 @@ export function loadMap(id: string): Promise<MapDef> {
     loading.set(info.id, p);
   }
   return p;
+}
+
+/** Just the full definition of map `id` (no prop models or tree packs: a worker's own `World` for terrain samples). */
+export function loadMapDef(id: string): Promise<MapDef> {
+  return ENTRIES.find((e) => e.info.id === id)!.load();
 }
 
 /** A stage (`getStage` fallback) with its full map: `new World(map, stage)`. */

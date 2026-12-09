@@ -10,14 +10,17 @@ import {
 import { SLAB_T } from './portals';
 import { newRoadQuery } from './road';
 import { newPathQuery } from './real-data';
+import { newWallQuery } from './retaining-walls';
 import {
   APPROACH_WALL,
+  CUT_RISE,
   CUT_SETBACK,
   cutShape,
   UNDERPASS_WALL,
 } from './terrain-gen';
 import { CUT_MIN_H } from './cut-wall-colliders';
 import type { World } from './world';
+import { inArea, ptsInArea, wayInArea, type MeshArea } from './mesh-area';
 
 /**
  * Retaining walls of the sheer cuts (RoadDef.cutWalls): wherever the land beside the stage road - or beside
@@ -39,6 +42,13 @@ const STREETS = new Set([
   'service',
 ]);
 const MIN_H = CUT_MIN_H;
+/** A carriageway's cut wall row with a surveyed wall this close behind its face is left to the survey (m). */
+const SURVEY_NEAR = 3;
+/**
+ * A surveyed wall with its line this far under a street ribbon (m) is a street crossing it: no wall there. Streets sit
+ * up to half a metre off the real kerb: a wall along a street's edge is built, the ribbon covers its first centimetres.
+ */
+const ROAD_OVER_WALL = 0.7;
 /** Underpass wall lines run this far past the ends of their way (m): a small overlap at the mitred joints. */
 const WALL_EXT = 0.3;
 /** Longest piece of one mesh (m of road). */
@@ -51,7 +61,8 @@ const CONC: [number, number, number] = [0.8, 0.78, 0.75];
 const STEEL: [number, number, number] = [0.52, 0.54, 0.55];
 
 let fenceMaterial: MeshStandardMaterial | undefined;
-function chainLinkMaterial(): MeshStandardMaterial {
+/** The chain-link mesh (alpha-tested texture, both sides): shared with the v2 walls (world/v2/mesh.ts). */
+export function chainLinkMaterial(): MeshStandardMaterial {
   return (fenceMaterial ??= new MeshStandardMaterial({
     map: chainLinkTexture(),
     transparent: true,
@@ -78,9 +89,22 @@ function hash01(n: number): number {
  * vertex colours can carry the dirt - dark rain streaks running down from the coping (one length and strength per
  * column), a damp dark band along the foot with green-grey moss in patches, the odd lighter repaired panel.
  */
-function weatheredFace(
+export function weatheredFace(
   b: Builder,
   pts: { x: number; z: number; bot: number; top: number }[],
+  // (old cast concrete bleached pale and warm by the sun: brighter than the new wall's grey)
+  base: readonly [number, number, number] = [
+    CONC[0] * 1.28,
+    CONC[1] * 1.22,
+    CONC[2] * 1.1,
+  ],
+  // (rain streaks in metres down from the coping, the same on a low wall as on a tall one: their length, how much
+  // darker they start and the share of columns with one; left out, they reach a share of each column's height)
+  rain?: {
+    reach: readonly [number, number];
+    dark: readonly [number, number];
+    share: number;
+  },
 ): void {
   // columns every ~0.5 m between the row points
   const cols: { x: number; z: number; bot: number; top: number; u: number }[] =
@@ -133,33 +157,54 @@ function weatheredFace(
   }
   // heights as fractions down from the top (streaks) and up from the foot (damp)
   const fr = [0, 0.04, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 1];
+  // (rain in metres: the bands at fixed depths below the coping and heights over the foot, as fractions per column)
+  const DOWN = [0, 0.15, 0.4, 0.8, 1.3, 2, 2.9, 4];
+  const UP = [0.9, 0.45, 0];
   const v0 = b.pos.length / 3;
   for (const c of all) {
     const ci = Math.floor(c.u / 0.5);
-    const streak = hash01(ci) < 0.8 ? 0.3 + 0.45 * hash01(ci + 0.5) : 0;
-    const reach = 0.3 + 0.65 * hash01(ci * 3.7);
+    const H = Math.max(1e-3, c.top - c.bot);
+    const rows = rain
+      ? [
+          ...DOWN.map((m) => Math.min(m / H, Math.max(0, 1 - UP[0] / H))),
+          ...UP.map((m) => Math.max(0, 1 - m / H)),
+        ]
+      : fr;
+    const streak = rain
+      ? hash01(ci) < rain.share
+        ? rain.dark[0] + (rain.dark[1] - rain.dark[0]) * hash01(ci + 0.5)
+        : 0
+      : hash01(ci) < 0.8
+        ? 0.3 + 0.45 * hash01(ci + 0.5)
+        : 0;
+    const reach = rain
+      ? Math.min(
+          0.85,
+          (rain.reach[0] + (rain.reach[1] - rain.reach[0]) * hash01(ci * 3.7)) /
+            H,
+        )
+      : 0.3 + 0.65 * hash01(ci * 3.7);
     const panel = Math.floor(c.u / 4);
     const repaired = hash01(panel * 9.1) < 0.12 ? 0.06 : 0;
     const moss = Math.max(0, Math.sin(c.u * 0.7 + 2 * hash01(panel)) - 0.3);
-    for (const f of fr) {
+    for (const f of rows) {
       const y = c.top - (c.top - c.bot) * f;
       const fromFoot = y - c.bot;
       let k = (1 + repaired) * (c.joint ? 0.4 : 1);
       if (f < reach) k -= streak * (1 - f / reach);
       const damp = 1 - Math.min(1, fromFoot / 0.9);
       k -= 0.32 * damp;
-      // (old cast concrete bleached pale and warm by the sun: brighter than the new wall's grey)
       const col: [number, number, number] = [
-        CONC[0] * 1.28 * k * (1 - 0.12 * moss * damp),
-        CONC[1] * 1.22 * k * (1 - 0.02 * moss * damp),
-        CONC[2] * 1.1 * k * (1 - 0.16 * moss * damp),
+        base[0] * k * (1 - 0.12 * moss * damp),
+        base[1] * k * (1 - 0.02 * moss * damp),
+        base[2] * k * (1 - 0.16 * moss * damp),
       ];
       b.pos.push(c.x, y, c.z);
       b.col.push(...col);
       b.uv.push(c.u / CONC_TS, y / CONC_TS);
     }
   }
-  const n = fr.length;
+  const n = rain ? DOWN.length + UP.length : fr.length;
   for (let i = 0; i < all.length - 1; i++)
     for (let j = 0; j < n - 1; j++) {
       const a = v0 + i * n + j;
@@ -217,6 +262,7 @@ interface Line {
 
 export function* cutWallMeshJob(
   world: World,
+  area?: MeshArea,
 ): Generator<void, Group | undefined> {
   const def = world.map.road;
   const cw = def.cutWalls;
@@ -247,6 +293,7 @@ export function* cutWallMeshJob(
   // Beside the parkway (the stage road or a carriageway, within its verge + cut-wall zone) an underpass wall never
   // stands above that road: the land higher up behind is the parkway's own cut, not the trench's.
   const wq = newRoadQuery();
+  const sq = newWallQuery();
   const cq = newPathQuery();
   const zone = def.shoulder + cw.offset + CUT_SETBACK + 2;
   const parkwayCap = (x: number, z: number): number => {
@@ -307,7 +354,16 @@ export function* cutWallMeshJob(
     for (const r of rows) {
       for (const l of [r.lat, r.back]) {
         const p = at(r, l);
-        conc.pos.push(p.x, r.top + 0.02, p.z);
+        // (just under the paving where a junction plaza paves over the wall top: the two fought along its edge)
+        const ph =
+          gen.plazas.empty || !gen.plazas.inside(p.x, p.z)
+            ? undefined
+            : gen.plazas.height(p.x, p.z);
+        conc.pos.push(
+          p.x,
+          ph === undefined ? r.top + 0.02 : Math.min(r.top + 0.02, ph - 0.03),
+          p.z,
+        );
         conc.col.push(0.76, 0.75, 0.72);
         conc.uv.push(l / 4, r.d / 4);
       }
@@ -438,6 +494,20 @@ export function* cutWallMeshJob(
       [0.9, 0.88, 0.84],
       false,
     );
+    // Square ends: the wall stops with a flat end face 0.4 m deep (a one-sided strip showed its open back as a slanted sliver
+    // where the approach street meets the land).
+    for (const r of [rows[0], rows[rows.length - 1]]) {
+      const f = at(r, r.lat);
+      const b = at(r, r.lat - sgn * 0.4);
+      const top = r.y + 0.14;
+      conc.wall(
+        [
+          { ...f, bot: r.bot, top },
+          { ...b, bot: r.bot, top },
+        ],
+        CONC,
+      );
+    }
     group.add(conc.build(mats.concrete));
   };
 
@@ -550,10 +620,24 @@ export function* cutWallMeshJob(
         // The last sample is always the line's end (2 m steps stopped up to 2 m short: a slot at every joint).
         const d = Math.min(d0, last);
         const s = line.at(d);
+        if (area && !inArea(area, s.x, s.z, s.x, s.z, 40)) {
+          build(rows);
+          rows = [];
+          continue;
+        }
         let top = NaN;
         let lat = side * (s.hw + line.offset - 0.05);
         let back = lat + side * (shape.setback + shape.rise + shape.over);
-        if (!line.skip(d)) {
+        // A carriageway's cut wall gives way to a surveyed wall standing there (one wall, the real line).
+        const surveyed =
+          line.path !== undefined &&
+          !!gen.walls?.query(
+            s.x + s.tz * (lat + side * 1.5),
+            s.z - s.tx * (lat + side * 1.5),
+            SURVEY_NEAR,
+            sq,
+          ).found;
+        if (!line.skip(d) && !surveyed) {
           const lq =
             lat + side * (shape.setback + shape.rise + shape.over + 0.1);
           const qx = s.x + s.tz * lq;
@@ -694,6 +778,88 @@ export function* cutWallMeshJob(
       yield;
     }
   }
+  // Surveyed retaining walls (MapDef.retainingWalls): the face on the line, from the foot to the top of the terrain's
+  // step (TerrainGenerator.applyWalls), the coping walk over the step behind it; the parkway's style where they stand.
+  const walls = gen.walls;
+  if (walls) {
+    const p = { x: 0, z: 0, tx: 0, tz: 0 };
+    const sideAt = (w: number, a: number): number => {
+      const acc = walls.acc[w];
+      let i = 0;
+      while (i < acc.length - 2 && acc[i + 1] < a) i++;
+      return walls.sides[w][i] || walls.sides[w][i + 1];
+    };
+    for (let w = 0; w < walls.length; w++) {
+      if (!ptsInArea(area, walls.lines[w], 20)) continue;
+      const acc = walls.acc[w];
+      const L = acc[acc.length - 1];
+      let rows: WallRow[] = [];
+      for (let a0 = 0; a0 < L + STEP - 1e-6; a0 += STEP) {
+        const a = Math.min(a0, L);
+        walls.pointAt(w, a, p);
+        const side = sideAt(w, a);
+        const low = walls.valueAt(walls.lows[w], w, a);
+        let top = walls.valueAt(walls.highs[w], w, a);
+        const back = side * (CUT_SETBACK + CUT_RISE + 0.35);
+        if (side) {
+          const bx = p.x + p.tz * back;
+          const bz = p.z - p.tx * back;
+          top = Math.min(top, soffitAt(p.x, p.z), soffitAt(bx, bz));
+          road.query(p.x, p.z, wq);
+          // Not across a road (the line reaches a junction / the parkway's edge), nor where the stage road's own cut
+          // wall already stands (a trench fill at the overlook): one wall, not two half a metre apart.
+          const zone = def.shoulder + cw.offset + CUT_SETBACK + 2;
+          if (
+            (wq.found && wq.distance <= wq.halfWidth + def.shoulder) ||
+            (wq.found &&
+              wq.distance <= wq.halfWidth + zone &&
+              gen.cutWeightAt(
+                p.x,
+                p.z,
+                gen.naturalHeight(p.x, p.z, false) - wq.height,
+                wq.along,
+                wq.height,
+              ) > 0.6) ||
+            (net &&
+              net.query(p.x, p.z, oq, 'tarmac', (qi) => !net.paths[qi].bridge)
+                .found &&
+              oq.distance <= oq.halfWidth - ROAD_OVER_WALL)
+          )
+            top = NaN;
+        }
+        if (!side || !(top - low > MIN_H)) {
+          build(rows);
+          rows = [];
+          continue;
+        }
+        road.query(p.x, p.z, rq);
+        rows.push({
+          x: p.x,
+          z: p.z,
+          y: low,
+          tx: p.tx,
+          tz: p.tz,
+          d: a,
+          lat: side * 0.001,
+          back,
+          top,
+          concrete: rq.found && rq.distance < 120 && rq.along >= concreteFrom,
+          fence: !onStreet(
+            p.x + p.tz * side * 0.3,
+            p.z - p.tx * side * 0.3,
+            top,
+          ),
+        });
+        if (rows.length >= PIECE / STEP) {
+          const last = rows[rows.length - 1];
+          build(rows);
+          rows = [last];
+        }
+      }
+      build(rows);
+      yield;
+    }
+  }
   // Overpass approaches: the streets within APPROACH_LEN m of an overpass deck end climb on a fill held by a concrete
   // retaining wall on each side (sheer terrain drop beyond APPROACH_WALL, see TerrainGenerator.carvePaths).
   if (net && gen.approaches.length) {
@@ -702,6 +868,7 @@ export function* cutWallMeshJob(
     for (const [pi, p] of net.paths.entries()) {
       if (p.bridge || p.surface !== 'tarmac' || !STREETS.has(p.kind)) continue;
       const L = net.lengths[pi];
+      if (!wayInArea(area, net, pi, 0, L, 20)) continue;
       // Skip streets that never come near a deck end.
       let near = false;
       for (let a = 0; a <= L && !near; a += 6) {

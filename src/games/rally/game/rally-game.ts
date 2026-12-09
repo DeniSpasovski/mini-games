@@ -72,6 +72,7 @@ import {
   type TreeBenchReport,
 } from './tree-bench';
 import { buildRoadMeshSliced } from '../world/road-mesh';
+import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import { CanopyShadows } from '../world/canopy-shadows';
@@ -226,6 +227,8 @@ const MAX_FRAME = MAX_STEPS * STEP;
 const SCALE_VIEWPORT =
   typeof location === 'undefined' ||
   new URLSearchParams(location.search).get('scalevp') !== '0';
+/** Road network maps: the baked terrain light leaves out hills nearer than this (m; world/terrain-light.ts). */
+const TERRAIN_LIGHT_SKIP_NEAR = 150;
 /** The baked terrain light fades in by this much a frame once done (~1.5 s at 60 fps; world/terrain-light.ts). */
 const TERRAIN_LIGHT_FADE = 1 / 90;
 /** Sun glare (medium and high); `?glare=0` to compare without. */
@@ -274,6 +277,8 @@ export class RallyGame {
   model!: CarModel;
   env!: Environment;
   terrain!: TerrainRenderer;
+  /** v2 maps: terrain samples built in a worker (its own World of the stage, built while this load runs). */
+  private terrainJobs?: TerrainJobs;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
@@ -455,6 +460,12 @@ export class RallyGame {
     );
     this.world.heightfield.cache = this.genCache;
     this.world.scatter.cache = this.genCache;
+    if (this.world.gen.net)
+      this.terrainJobs = new TerrainJobs({
+        map: opts.map.id,
+        stage: this.world.stageDef.id,
+        season: this.season,
+      });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
@@ -541,6 +552,7 @@ export class RallyGame {
       ],
       // Hills shade the valleys (both shadow maps): the low morning / evening sun on the passes.
       castShadow: true,
+      jobs: this.terrainJobs,
     });
     this.terrain.cache = this.genCache;
     this.scene.add(this.terrain.group);
@@ -650,6 +662,8 @@ export class RallyGame {
       (x, z) => this.world.analytic.height(x, z),
       map.bounds,
       this.env.sunDir,
+      // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
+      this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
     );
     if (q.farShadowSize > 0)
       this.far = new FarShadow(
@@ -828,8 +842,11 @@ export class RallyGame {
       this.scene.add(this.haze.points);
     }
     const rainRate = this.env.weatherLook.rain;
-    // Tunnels and the ground under bridge decks stay dry.
-    if (this.env.weatherLook.wet > 0) this.roofs = roofZones(this.world);
+    // Tunnels and the ground under bridge decks stay dry; a tunnel is dark inside. In dry weather only the zones that
+    // shade (a road-network map's bores): no zone for the shader to loop over where nothing would change.
+    const roofs = roofZones(this.world);
+    this.roofs =
+      this.env.weatherLook.wet > 0 ? roofs : roofs.filter((z) => !!z.shade);
     if (rainRate > 0) {
       this.rain = new Rain(RAIN_DROPS[q.name], rainRate, new Color());
       this.scene.add(this.rain.mesh);

@@ -9,7 +9,8 @@ export async function loadBin(url: URL): Promise<Bin> {
   return (offset, length) => bytes.subarray(offset, offset + length);
 }
 
-async function read(url: URL): Promise<Uint8Array> {
+/** The whole file's bytes (a baked file that is not a `*.data.ts` companion). */
+export async function read(url: URL): Promise<Uint8Array> {
   if (url.protocol === 'file:') {
     // Node (tests, scripts): the file itself.
     const fs = await import(/* webpackIgnore: true */ 'node:fs/promises');

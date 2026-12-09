@@ -87,10 +87,16 @@ export function shadowLine(
   sz: number,
   tanEl: number,
   cell: number,
+  /** Occluders nearer than this (m) are left out (`TerrainLight`'s `skipNear`). */
+  skipNear = 0,
 ): [number, number] {
   let line = -Infinity;
   let at = 0;
-  for (let t = 1.5; t * cell < SUN_REACH; t = t * SUN_GROWTH + 0.5) {
+  for (
+    let t = Math.max(1.5, skipNear / cell);
+    t * cell < SUN_REACH;
+    t = t * SUN_GROWTH + 0.5
+  ) {
     const x = gx + sx * t;
     const z = gz + sz * t;
     if (x < 0 || z < 0 || x > nx - 1 || z > nz - 1) break;
@@ -167,6 +173,11 @@ export class TerrainLight {
       maxZ: number;
     },
     sunDir: { x: number; y: number; z: number },
+    /**
+     * Leave out the hills nearer than this (m): the shadow maps cast them, and every wall, exactly around the camera,
+     * and on a road network map the 8 m line of a cut's own bank only smeared dark blotches over the lanes below it.
+     */
+    private readonly skipNear = 0,
   ) {
     const w = bounds.maxX - bounds.minX;
     const d = bounds.maxZ - bounds.minZ;
@@ -234,6 +245,7 @@ export class TerrainLight {
         this.sz,
         this.tanEl,
         c,
+        this.skipNear,
       );
       this.out[n * 4] = half(line - baseY);
       this.out[n * 4 + 1] = half(
