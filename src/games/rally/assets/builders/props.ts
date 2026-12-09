@@ -652,7 +652,8 @@ export const chevronSignUs = chevronBoard('chevron_us');
 /**
  * US post-mounted road signs, one per variant, their faces from the `us_signs` atlas (256 px cells, 4 x 2): 0-3 the
  * green EXIT 2-5 sign at a gore nose on two posts (EXIT 2 with the yellow 25 MPH plate under it), 4 SPEED LIMIT 45,
- * 5 the curve-right and 6 the winding-road diamond with the 25 MPH plate, on one post. Aluminium backs, galvanised
+ * 5 the curve-right and 6 the winding-road diamond with the 25 MPH plate, on one post. The gore sign's posts carry a
+ * yellow object marker each. Aluminium backs, galvanised
  * square posts; the face toward +Z.
  */
 export const usRoadSign: AssetBuilder = ({ variant }) => {
@@ -683,7 +684,14 @@ export const usRoadSign: AssetBuilder = ({ variant }) => {
     metal.push(box(0.065, top, 0.065, x, top / 2, -0.04, '#a7abaf'));
   if (v < 4) {
     face(1.4, 1.12, 2.3, [v * 256, 0, 256, 205]);
-    for (const x of [-0.45, 0.45]) post(x, 2.8);
+    for (const x of [-0.45, 0.45]) {
+      post(x, 2.8);
+      // a yellow object marker (OM diamond) on each post at the gore (drive videos 1:46, 3:25)
+      const om = new BoxGeometry(0.22, 0.22, 0.012);
+      om.rotateZ(Math.PI / 4);
+      om.translate(x, 0.8, 0.0);
+      metal.push(planarUV(paint(om, '#e9b512'), 1.3));
+    }
     if (v === 0) face(0.55, 0.55, 1.4, [768, 256, 256, 256]);
   } else if (v === 4) {
     face(0.62, 0.78, 1.9, [0, 256, 205, 256]);

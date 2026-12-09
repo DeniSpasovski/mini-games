@@ -754,8 +754,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   (no room for a slope), below the template's `maxCut` for open land (`wallsOf`). Walls under a deck reach its soffit
   (`UNDERPASS_*`), and no cut wall stands taller than a road passing above it (`WALL_UNDER_ROAD`, `WALL_FENCE_CLEAR`).
 - **Parkway look** (drive videos): lamps on the right verge only (`lampSide`, `lampOff`), a concrete barrier at the foot of
-  cut walls (`cutBarrier`, `barrierPlan`; a free Jersey run end turns down into the ground, `JERSEY_END`), a steel girder
-  ceiling with two lamp rows and steel columns in tunnels (the map's `tunnels` girder depth per tunnel sets the real clearance, `TUNNEL_GIRDER_DEFAULT` elsewhere; portal plates name the widest street carried, `portalPlates`), dark inside (`tunnelRoofs` -> world-shading `wsRoofAt`: no sun and `TUNNEL_SHADE` less sky light past `PORTAL_LIGHT` m, the zones game/rain.ts `roofZones` also keeps dry), turn arrows in each lane before a street's ends from OSM `turn:lanes` (`turnArrows`, `arrowGlyph`), a median barrier that stays up along a ramp's painted gore and opens only at the taper, a double solid lane line in winding runs of curves tighter than
+  cut walls (`cutBarrier`, `barrierPlan`; a free Jersey run end turns down into the ground, `JERSEY_END`), a steel
+  ceiling in tunnels (dark soffit, rusty-black stringers every `STRINGER_EVERY` m, a row of boxy lamps along each side; in a
+  hall deep rusty side girders on built-up off-white columns behind the barrier, `hallColumns`) (the map's `tunnels` girder depth per tunnel sets the real clearance, `TUNNEL_GIRDER_DEFAULT` elsewhere; portal plates name the widest street carried, `portalPlates`), dark inside (`tunnelRoofs` -> world-shading `wsRoofAt`: no sun and `TUNNEL_SHADE` less sky light past `PORTAL_LIGHT` m, the zones game/rain.ts `roofZones` also keeps dry), turn arrows in each lane before a street's ends from OSM `turn:lanes` (`turnArrows`, `arrowGlyph`), a median barrier that stays up along a ramp's painted gore and opens only at the taper, a double solid lane line in winding runs of curves tighter than
   `solidLaneRadius` (`solidLaneRuns`; a lone short bend keeps its dashes, `SOLID_MIN`; the other carriageway follows the stage road's curves), wall / fence style per stage stretch
   (`network.wallStyles`: concrete / stone wall, railing / chain-link / none on its rim, outer barrier jersey / guard rail /
   none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
@@ -796,6 +797,18 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
   each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
   run end is still swept.
+- **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
+  or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
+  (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, solid) only from the map's `cushion`
+  patches (OSM way + side + nose index, rows front first, counts from the drive videos); a nose not listed gets none. A
+  cluster centres on a paved gore's nose and steps onto the shoulder in front of a rail end, never closer than
+  `BARREL_CLEAR` to the lane edge line (`edgeLineOut`). Test `tests/rally/jackie-cushions.test.ts`.
+- **Delineators** (`medianDelineators`): a pair of white posts with a yellow reflector on the median Jersey top of a
+  divided motorway / trunk (not its ramps), every `DELIN_EVERY` = 40 m, none on a turned-down end; the gore EXIT signs
+  carry a yellow object marker on each post (`us_road_sign` 0-3).
+- **Deck joints** (`mesh.ts` `deckJoints`): a strip-seal joint (dark seal between two header strips) across a motorway /
+  trunk / ramp pavement at each end of its deck span where the deck meets the ground; none where the next way piece's
+  deck carries on.
 
 Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other
 carriageway on the stage profile, stage surface, slab sink + skirt, survey, the tunnel fixture, lamps, cut-wall barrier, land

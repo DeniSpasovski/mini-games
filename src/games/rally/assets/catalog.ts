@@ -1724,6 +1724,18 @@ export const ASSET_CATALOG: AssetMeta[] = [
     colliders: [{ kind: 'cylinder', r: 0.45, h: 1.05 }],
   },
   {
+    id: 'barrier_delineator',
+    name: 'Barrier delineator',
+    category: 'structures',
+    description:
+      'Pair of flat white posts with a yellow reflector, 0.55 m tall, bolted on a Jersey barrier top. Placed about every 40 m along the median Jersey of a divided limited-access road. Not solid (the Jersey is).',
+    variants: 1,
+    lods: [
+      { maxDistance: 70, castShadow: false },
+      { maxDistance: 260, castShadow: false },
+    ],
+  },
+  {
     id: 'guard_rail',
     name: 'Guard rail',
     category: 'structures',
@@ -1773,7 +1785,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'US road sign',
     category: 'markers',
     description:
-      'US post-mounted road signs, one per variant: 0-3 the green EXIT 2-5 gore sign on two posts (EXIT 2 with a 25 MPH plate), 4 SPEED LIMIT 45, 5 curve right and 6 winding road diamonds with a 25 MPH plate. Front faces +Z.',
+      'US post-mounted road signs, one per variant: 0-3 the green EXIT 2-5 gore sign on two posts with a yellow object marker on each (EXIT 2 with a 25 MPH plate), 4 SPEED LIMIT 45, 5 curve right and 6 winding road diamonds with a 25 MPH plate. Front faces +Z.',
     variants: 7,
     lods: [{ maxDistance: 500, castShadow: true }],
     breakable: { r: 0.5, h: 2.2, slow: 0.93 },

@@ -102,6 +102,9 @@ const BARREL_ALONG = 1.0;
 const BARREL_BACK = 0.65;
 /** A shoulder rail end's row steps in off the rail's line by this much more (m): its outer drum on the paving. */
 const BARREL_IN = 0.5;
+/** A drum's base radius (m) and the gap it keeps off its way's lane edge line (m; the video: just past the line). */
+const BARREL_R = 0.46;
+const BARREL_CLEAR = 0.3;
 const PAVED = /asphalt|concrete|tarmac|paint/;
 
 /** A rigid run's end facing the traffic of its side, on a limited-access way (`rigidNoses`). */
@@ -123,6 +126,8 @@ export interface RigidNose {
   iz: number;
   /** Paving on both sides of it (a gore between two roadways), not a shoulder with the land behind. */
   gore: boolean;
+  /** The farthest a drum's centre may stand towards the pavement (m along i from the nose): clear of the lane edge line. */
+  laneClear: number;
   /** Barrels per row, front row first, from the map's `cushion` patches; none listed = none. */
   rows: number[];
 }
@@ -201,7 +206,26 @@ export function rigidNoses(net: Network, field: NetField): RigidNose[] {
         const back = field.top(x - ix * 1.5, z - iz * 1.5, y + 1.5);
         const gore =
           !!back && PAVED.test(back.surface) && Math.abs(back.h - y) < 1;
-        found.push({ way: w, side, kind, s, x, z, y, ux, uz, ix, iz, gore });
+        const laneClear =
+          Math.abs(u) -
+          edgeLineOut(w, side, fr.i, fr.f) -
+          BARREL_CLEAR -
+          BARREL_R;
+        found.push({
+          way: w,
+          side,
+          kind,
+          s,
+          x,
+          z,
+          y,
+          ux,
+          uz,
+          ix,
+          iz,
+          gore,
+          laneClear,
+        });
       }
       found.sort((p, q) => p.s - q.s);
       const specs = net.cushions.get(`${w.id}/${side}`) ?? [];
@@ -215,6 +239,67 @@ export function rigidNoses(net: Network, field: NetField): RigidNose[] {
     }
   }
   return out;
+}
+
+/** Classes whose median Jersey carries delineators: the divided limited-access roads (not their ramps). */
+const DELIN_CLASSES = /^(motorway|trunk)$/;
+/** Delineator spacing along a median Jersey (m; drive videos: about one every 40 m), the first half that in from the run start. */
+const DELIN_EVERY = 40;
+
+/**
+ * Barrier-top delineators along the median Jersey of a divided limited-access road (the drive videos: a pair of
+ * white flat posts on the Jersey's top with a yellow reflector, about every 40 m), on its line at its top; none on its
+ * turned-down free ends.
+ */
+export function medianDelineators(
+  net: Network,
+  field: NetField,
+): { x: number; y: number; z: number; yaw: number }[] {
+  const out: { x: number; y: number; z: number; yaw: number }[] = [];
+  for (const w of net.ways) {
+    if (w.internal || !w.oneway || !DELIN_CLASSES.test(w.kind)) continue;
+    for (const { kind, runs } of barrierPlan(net, field, w, 0)) {
+      if (kind !== 'jersey') continue;
+      for (const [s0, s1] of runs) {
+        const joined = (s: number) =>
+          !!w.barrierJoin?.some((j) => Math.abs(j - s) < 0.05);
+        const free0 = s0 > w.cut0 + 1 && !joined(s0);
+        const free1 = s1 < w.al.length - w.cut1 - 1 && !joined(s1);
+        const a = s0 + (free0 ? JERSEY_END + 1 : 0);
+        const b = s1 - (free1 ? JERSEY_END + 1 : 0);
+        for (let s = s0 + DELIN_EVERY / 2; s < s1; s += DELIN_EVERY) {
+          if (s < a || s > b) continue;
+          const fr = frameAt(w, s);
+          const t = w.sec.paveL + barrierOff(w, 0, fr.i, fr.f);
+          const u = worldT(w, fr.i, fr.f, t);
+          out.push({
+            x: fr.x + fr.tz * u,
+            z: fr.z - fr.tx * u,
+            y: jerseyFoot(net, w, 0, fr.i, fr.f) + JERSEY_H,
+            yaw: yawAlong(fr.tx, fr.tz),
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** World lateral (m from the reference line) of the outer edge of way `w`'s lane edge line on a side, else its pavement edge. */
+export function edgeLineOut(w: Way, side: 0 | 1, i: number, f: number): number {
+  const sg = side === 0 ? 1 : -1;
+  let best = -1;
+  let bw = 0;
+  for (const p of w.sec.paint)
+    if (p.edge && sg * p.t > best) {
+      best = sg * p.t;
+      bw = p.w * (p.double ? 3 : 1);
+    }
+  if (best < 0)
+    return Math.abs(
+      worldT(w, i, f, sg * (side === 0 ? w.sec.paveL : w.sec.paveR)),
+    );
+  return Math.abs(worldT(w, i, f, sg * best)) + bw / 2;
 }
 
 /** The sand barrels of every nose with rows (`rigidNoses`): front row out ahead, centred on the nose's line. */
@@ -236,7 +321,11 @@ export function cushionBarrels(
       const d = BARREL_BACK + (R - 1 - k) * BARREL_ALONG;
       // (centred on a gore's nose; in front of a shoulder's rail end the row stands on the shoulder, its outer drum
       // in line with the rail)
-      const shift = n.gore ? 0 : ((m - 1) / 2) * BARREL_ACROSS + BARREL_IN;
+      // (never over the lane edge line: the inner drum steps out to clear it)
+      const shift = Math.min(
+        n.gore ? 0 : ((m - 1) / 2) * BARREL_ACROSS + BARREL_IN,
+        n.laneClear - ((m - 1) / 2) * BARREL_ACROSS,
+      );
       for (let j = 0; j < m; j++) {
         const l = (j - (m - 1) / 2) * BARREL_ACROSS + shift;
         const x = n.x + n.ux * d + n.ix * l;
@@ -425,6 +514,9 @@ export function netInstances(
   // sand barrels in front of the rigid noses the map lists (`cushion` patches)
   for (const b of cushionBarrels(net, field))
     put('sand_barrel', 0, b.x, b.y, b.z, b.yaw);
+  // delineators on the median Jersey of a divided limited-access road (`medianDelineators`)
+  for (const d of medianDelineators(net, field))
+    put('barrier_delineator', 0, d.x, d.y, d.z, d.yaw);
   // traffic signals: at junctions with an OSM signal node, one per incoming arm at its right-hand kerb
   for (const j of net.junctions) {
     if (j.plaza || !j.nodes.some((n) => n.flags & 1)) continue;

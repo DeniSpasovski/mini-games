@@ -239,6 +239,24 @@ export const sandBarrel: AssetBuilder = ({ lod }) => {
   return { parts: [{ geometry: g, material: getMaterial('house') }] };
 };
 
+/**
+ * Barrier-top delineator: a pair of flat white posts side by side across a Jersey's top on a small base plate, one
+ * with a yellow reflector at its head facing both ways; 0.55 m tall, faces across local X (traffic along X), standing
+ * on the origin. Placed along the median Jersey (v2/dressing.ts `medianDelineators`).
+ */
+export const barrierDelineator: AssetBuilder = ({ lod }) => {
+  const white = '#d8d9d3';
+  const parts: BufferGeometry[] = [
+    box(0.05, 0.53, 0.09, 0, 0.285, 0.055, white),
+    box(0.05, 0.53, 0.09, 0, 0.285, -0.055, white),
+    box(0.064, 0.12, 0.074, 0, 0.47, 0.055, '#f2b70f'),
+  ];
+  if (lod === 0) parts.push(box(0.16, 0.02, 0.24, 0, 0.01, 0, '#8e8f8b'));
+  return {
+    parts: [{ geometry: merge(parts), material: getMaterial('house') }],
+  };
+};
+
 /** Steel W-beam guard rail on posts, 4 m long along X, rail top 0.75 m. */
 export const guardRail: AssetBuilder = ({ lod }) => {
   const steel = '#b9bec2';

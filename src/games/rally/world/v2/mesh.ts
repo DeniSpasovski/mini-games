@@ -210,9 +210,9 @@ const JERSEY_BOUNCE = 0.2;
  * portals and open sides and the lamp rows hung from the girders light the soffit and girders a mid grey (drive video
  * s05), not the sky's black.
  */
-const CEILING_BOUNCE = 0.3;
+const CEILING_BOUNCE = 0.16;
 /** ... the girders a shade darker than the soffit, so each beam reads against it. */
-const GIRDER_BOUNCE = 0.18;
+const GIRDER_BOUNCE = 0.1;
 
 /** The colour of a precast barrier section (`JERSEY_NEW` / `JERSEY_AGED`) by its way, side and section index. */
 function jerseyColor(
@@ -292,17 +292,38 @@ const DECK_EDGE_H = 0.2;
 /** A fill wall's thickness: the deck parapet's (a parapet on the ground). */
 const FILL_W = PARAPET_OUT - PARAPET_IN;
 const SOFFIT: RGB = [0.45, 0.44, 0.42];
-/** Tunnel ceiling girders: spacing (m), depth under the soffit (m), dark painted steel. */
-const GIRDER_EVERY = 2.6;
+/** Dark painted steel (a steel deck's girders). */
 const GIRDER: RGB = [0.3, 0.28, 0.26];
-/** A tunnel's steel columns: light grey paint, this far in from the bore's wall line (m). */
-const COLUMN: RGB = [0.5, 0.51, 0.5];
+/**
+ * A tunnel's ceiling (drive video, westbound under Queens Blvd 0:48-0:54): a dark soffit between dense rusty-black
+ * stringers about every STRINGER_EVERY m, deep riveted side girders in dark rusty brown along the hall's column lines,
+ * built-up steel columns in off-white paint peeling to rust at the foot, boxy lamps in a row along each side.
+ */
+const TUNNEL_SOFFIT: RGB = [0.24, 0.23, 0.22];
+const STRINGER: RGB = [0.15, 0.12, 0.1];
+const STRINGER_EVERY = 1.1;
+/** Stringer half flange (m along). */
+const STRINGER_HALF = 0.1;
+const SIDE_GIRDER: RGB = [0.27, 0.19, 0.14];
+/** The side girder's half thickness (m across) and its depth below the stringers' underside (m). */
+const SIDE_GIRDER_HALF = 0.2;
+const SIDE_GIRDER_DROP = 0.45;
+/** A hall column: half sizes along / across (m), its paint, and the rusty foot (m tall). */
+const COLUMN_HALF: [number, number] = [0.24, 0.2];
+const COLUMN: RGB = [0.66, 0.65, 0.61];
+const COLUMN_RUST: RGB = [0.4, 0.3, 0.23];
+const COLUMN_RUST_H = 0.7;
+/** Tunnel lamps: a boxy fitting (half sizes along / across, m) every LAMP_EVERY stringers, this far in from the bore's edge. */
+const TLAMP_HALF: [number, number] = [0.32, 0.16];
+const TLAMP_EVERY = 4;
+const TLAMP_IN = 0.7;
+const TLAMP_HOUSING: RGB = [0.36, 0.36, 0.35];
 /** The hall's outer barrier (`hallColumns`): low wall height (m) and the column spacing along it (m). */
 const HALL_WALL_H = 1.1;
 /** How far from a lane wall the carriageway alongside is looked for (m), and the columns' centre behind its barrier. */
 const HALL_REACH = 15;
 const HALL_COLUMN_BACK = 0.55;
-const HALL_COLUMN_EVERY = 3 * GIRDER_EVERY;
+const HALL_COLUMN_EVERY = 7.8;
 /** A bore's end this far along from the stage road's portal shares its headwall line (`portalLine`, m). */
 const PORTAL_LINE_REACH = 8;
 /** A plaza's clip to the open cut (`cutMargin`): margin far from any cut, and the band outside its edge (m) where a
@@ -846,11 +867,15 @@ let ceilMats:
 function ceilingMaterials() {
   if (ceilMats) return ceilMats;
   const concrete = structureMaterials().concrete.clone();
-  concrete.emissive.setRGB(SOFFIT[0], SOFFIT[1], SOFFIT[2]);
+  concrete.emissive.setRGB(
+    TUNNEL_SOFFIT[0],
+    TUNNEL_SOFFIT[1],
+    TUNNEL_SOFFIT[2],
+  );
   concrete.emissiveMap = concrete.map;
   concrete.emissiveIntensity = CEILING_BOUNCE;
   const steel = paintedSteel().clone();
-  steel.emissive.setRGB(GIRDER[0], GIRDER[1], GIRDER[2]);
+  steel.emissive.setRGB(STRINGER[0], STRINGER[1], STRINGER[2]);
   steel.emissiveIntensity = GIRDER_BOUNCE;
   return (ceilMats = { concrete, steel });
 }
@@ -1327,6 +1352,7 @@ export function* netMeshJob(
     if (w.internal) continue;
     waySurface(net, field, w, tiles);
     wayPaint(net, field, w, tiles);
+    deckJoints(net, field, w, tiles);
     turnArrows(net, field, w, tiles);
     walls(net, field, w, parts, tiles);
     hallColumns(net, w, parts);
@@ -2201,6 +2227,75 @@ function wayPaint(net: Network, field: NetField, w: Way, tiles: Tiles): void {
   }
   if (w.cut0 > p0) wayLines(net, field, w, tiles, a0, w.cut0, true);
   if (w.cut1 > p1) wayLines(net, field, w, tiles, L - w.cut1, b1, true);
+}
+
+/** Classes whose deck ends carry a strip-seal expansion joint across the pavement (the limited-access roads, ramps). */
+const JOINT_CLASSES = /^(motorway|trunk)/;
+/** A strip-seal joint: the dark rubber seal between steel edges, and an elastomer header strip each side of it (m). */
+const JOINT_SLOT = 0.1;
+const JOINT_HEADER = 0.22;
+const JOINT_SLOT_RGB: RGB = [0.07, 0.07, 0.075];
+const JOINT_HEADER_RGB: RGB = [0.3, 0.3, 0.29];
+const JOINT_NEAR = new Map<number, Projection>();
+
+/**
+ * Strip-seal joints across a limited-access way's pavement where its deck meets the ground (`deckSpan`'s ends): a dark
+ * seal between two darker header strips, square to the way. None where the deck runs on into the next way piece's.
+ */
+function deckJoints(net: Network, field: NetField, w: Way, tiles: Tiles): void {
+  if (!JOINT_CLASSES.test(w.kind) || w.tpl.pave === 'terrain') return;
+  const L = w.al.length;
+  for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
+    const span = net.bridgeOf(w)
+      ? ([w.al.s[i0], w.al.s[i1]] as [number, number])
+      : deckSpan(net, field, w, i0, i1);
+    if (!span) continue;
+    for (const [s, out] of [
+      [span[0], -1],
+      [span[1], 1],
+    ] as const) {
+      if (s < w.cut0 + 0.5 || s > L - w.cut1 - 0.5) continue;
+      const fr = frameAt(w, s);
+      const y0 = net.surfaceAt(w, fr.i, fr.f, 0);
+      // (a way piece ending on its deck: the next piece's deck carries on there, no joint)
+      if (s < 1 || s > L - 1) {
+        const px = fr.x + fr.tx * out * 2;
+        const pz = fr.z + fr.tz * out * 2;
+        let on = false;
+        for (const [qi, p] of net.nearLines(
+          px,
+          pz,
+          4,
+          JOINT_NEAR,
+          (q) => q === w,
+        )) {
+          const q = net.ways[qi];
+          if (
+            q.st[p.i] === ST_DECK &&
+            Math.abs(net.surfaceAt(q, p.i, p.f, p.t) - y0) < 0.6
+          )
+            on = true;
+        }
+        if (on) continue;
+      }
+      const surf = (x: number, z: number) => {
+        const top = field.top(x, z, y0 + 0.5);
+        if (!top || top.surface === 'grass' || Math.abs(top.h - y0) > 0.4)
+          return undefined;
+        return top.h;
+      };
+      const lo = -w.sec.paveR + 0.05;
+      const hi = w.sec.paveL - 0.05;
+      for (const [d, width, rgb] of [
+        [-(JOINT_SLOT + JOINT_HEADER) / 2, JOINT_HEADER, JOINT_HEADER_RGB],
+        [0, JOINT_SLOT, JOINT_SLOT_RGB],
+        [(JOINT_SLOT + JOINT_HEADER) / 2, JOINT_HEADER, JOINT_HEADER_RGB],
+      ] as const) {
+        const f2 = frameAt(w, Math.min(L, Math.max(0, s + d)));
+        paintLine(tiles, surf, ...lat(f2, lo), ...lat(f2, hi), width, rgb);
+      }
+    }
+  }
 }
 
 /** A city street shorter than this between its junctions' cuts (m) paints no lane dashes (`wayLines`). */
@@ -4952,24 +5047,47 @@ function hallColumns(net: Network, w: Way, parts: Parts): void {
         beam.push(rowOf(fr, ceil - net.girderAt(w, fr.i), (c?.t ?? t) - t));
       }
       const p = parts.at(beam[0].x, beam[0].z);
-      // the long beam: a box section along the column line under the girders
-      p.girder.strip(beam, [t - 0.25, 0, 0], [t + 0.25, 0, 0], GIRDER, false);
+      // the side girder: a deep riveted plate girder along the column line, from the soffit down past the stringers
+      for (let k = 1; k < beam.length; k++) {
+        const a = beam[k - 1];
+        const b = beam[k];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 0.01) continue;
+        const ux = (b.x - a.x) / len;
+        const uz = (b.z - a.z) / len;
+        const [ax, az] = [a.x + uz * t, a.z - ux * t];
+        const [bx, bz] = [b.x + uz * t, b.z - ux * t];
+        const yb = Math.min(a.y, b.y);
+        p.girder.box(
+          (ax + bx) / 2,
+          (az + bz) / 2,
+          ux,
+          uz,
+          len / 2 + 0.02,
+          SIDE_GIRDER_HALF,
+          yb - SIDE_GIRDER_DROP,
+          yb + net.girderAt(w, 0),
+          SIDE_GIRDER,
+        );
+      }
       for (let s = s0 + HALL_COLUMN_EVERY / 2; s < s1; s += HALL_COLUMN_EVERY) {
         const fr = frameAt(w, s);
         const c = columnAt(fr, t);
         const [px, pz] = lat(fr, c?.t ?? t);
         const E = c?.floor ?? net.surfaceAt(w, fr.i, fr.f, sg * foot);
         const ceil = net.surfaceAt(w, fr.i, fr.f, 0) + w.tpl.clearance + 0.4;
+        const top = ceil - net.girderAt(w, fr.i) - SIDE_GIRDER_DROP;
+        p.paint.box(px, pz, fr.tx, fr.tz, ...COLUMN_HALF, E, top, COLUMN);
         p.paint.box(
           px,
           pz,
           fr.tx,
           fr.tz,
-          0.17,
-          0.16,
+          COLUMN_HALF[0] + 0.01,
+          COLUMN_HALF[1] + 0.01,
           E,
-          ceil - net.girderAt(w, fr.i),
-          COLUMN,
+          E + COLUMN_RUST_H,
+          COLUMN_RUST,
         );
       }
     }
@@ -6786,11 +6904,11 @@ function tunnel(
         hw: 0,
       });
     }
-    // the soffit is a steel girder ceiling (drive videos, Queens Blvd: transverse beams every GIRDER_EVERY m, dark
-    // steel) with a lamp row along each side hung from the girders
+    // the soffit is a steel ceiling (drive videos, Queens Blvd: transverse stringers every STRINGER_EVERY m, rusty
+    // black steel) with a row of boxy lamps along each side hung from the stringers
     const span = edgeL + edgeR + 1.2;
     const midT = (edgeL - edgeR) / 2;
-    for (let s = sa + GIRDER_EVERY / 2; s < sb; s += GIRDER_EVERY) {
+    for (let s = sa + STRINGER_EVERY / 2; s < sb; s += STRINGER_EVERY) {
       const fr = frameAt(w, s);
       const ceil = net.surfaceAt(w, fr.i, fr.f, 0) + w.tpl.clearance + 0.4;
       const girder = net.girderAt(w, fr.i);
@@ -6800,24 +6918,45 @@ function tunnel(
         cz,
         fr.tx,
         fr.tz,
-        0.12,
+        STRINGER_HALF,
         span / 2,
         ceil - girder,
         ceil,
-        GIRDER,
+        STRINGER,
       );
-      const n = Math.round((s - sa) / GIRDER_EVERY);
-      if (n % 3 === 0)
-        for (const t of [edgeL - 1.1, -(edgeR - 1.1)]) {
+      const n = Math.round((s - sa) / STRINGER_EVERY);
+      if (n % TLAMP_EVERY === 0)
+        for (const t of [edgeL - TLAMP_IN, -(edgeR - TLAMP_IN)]) {
           const [lx, lz] = lat(fr, t);
-          p.light.lamp(lx, lz, ceil - girder);
+          const y = ceil - girder;
+          p.paint.box(
+            lx,
+            lz,
+            fr.tx,
+            fr.tz,
+            ...TLAMP_HALF,
+            y - 0.2,
+            y,
+            TLAMP_HOUSING,
+          );
+          p.light.box(
+            lx,
+            lz,
+            fr.tx,
+            fr.tz,
+            TLAMP_HALF[0] - 0.04,
+            TLAMP_HALF[1] - 0.04,
+            y - 0.22,
+            y - 0.2,
+            [1, 0.96, 0.82],
+          );
         }
     }
     p.ceil.strip(
       roof,
       [-edgeR - 0.6, 0, 0],
       [edgeL + 0.6, 0, 0],
-      SOFFIT,
+      TUNNEL_SOFFIT,
       false,
     );
     // the slab's top (the street level over the trench) and its long edges down to the roof

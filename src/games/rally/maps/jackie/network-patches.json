@@ -529,13 +529,6 @@
   },
   {
     "op": "cushion",
-    "edge": "1014040491.0",
-    "side": 1,
-    "rows": [3, 3, 3],
-    "note": "Exit 13W gore at Kew, westbound: about 9 sand barrels in front of the wall nose, 3 in the front row (westbound video 0:13)"
-  },
-  {
-    "op": "cushion",
     "edge": "957814700.0",
     "side": 1,
     "rows": [2],
