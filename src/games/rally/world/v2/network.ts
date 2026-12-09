@@ -205,6 +205,8 @@ const GORE_MAX = 9;
  */
 const MEDIAN_GORE_MAX = 4.25;
 const MEDIAN_GORE_DH = 0.6;
+/** ... for a carriageway with its own median Jersey: up to where that Jersey yields to the stage road's (BARRIER_OFF + `barrierRuns` 1.2 m reach). */
+const MEDIAN_GORE_YIELD = 1.65;
 /**
  * A `plainSide` street's paving runs on to the stage road's barrier centre where that is at most this far past its edge
  * (m) and the stage road's edge at most PLAIN_GORE_DH below or above it (a step the barrier hides), no wall between.
@@ -485,6 +487,11 @@ const MEDIAN_APPROACH = 16;
 const TRENCH_REACH = 40;
 /** The other carriageway blends from the stage road's profile back to its own over this length (m). */
 const CORRIDOR_EASE = 60;
+/** Its surveyed height over the stage road's (`corridorRise`): smoothed over this (m), never more than this (m). */
+const CORRIDOR_RISE_SMOOTH = 40;
+const CORRIDOR_RISE_MAX = 1.5;
+/** ... a gap in the survey up to this long (m) is bridged from the fits beside it, a longer one eases to 0. */
+const CORRIDOR_RISE_GAP = 30;
 /** A carriageway whose land runs more than this above / below the stage road's is on another level (a ramp). */
 const CORRIDOR_LEVEL = 1.5;
 /** A shorter break in that level test (a bridge hole in the bare-earth DEM) keeps the carriageway in the corridor. */
@@ -971,7 +978,10 @@ export class Network {
   /** Surveyed retaining wall segments [x0, z0, x1, z1] flat + grid, the stage metres the survey covers. */
   private surveyWalls?: { segs: number[]; grid: Grid<number>; until: number };
   /** The surveyed cross slope points (`NetworkDef.falls`) and their grid. */
-  private falls?: { pts: number[]; grid: Grid<number> };
+  private falls?: { pts: number[]; h?: (number | null)[]; grid: Grid<number> };
+  /** Per corridor way its surveyed height over the stage road's at its station (`corridorRise`), made on first use. */
+  readonly rises = new Map<Way, Float64Array>();
+  private stageRise?: Float64Array;
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
@@ -1103,7 +1113,7 @@ export class Network {
         const fz = def.falls[j * 5 + 1];
         grid.add(j, fx - r, fz - r, fx + r, fz + r);
       }
-      this.falls = { pts: def.falls, grid };
+      this.falls = { pts: def.falls, h: def.fallHeights, grid };
     }
     this.spots = spotsOf(def.data.survey?.heights);
     this.deckSpots = spotsOf(def.data.survey?.decks);
@@ -3167,7 +3177,18 @@ export class Network {
   private medianGores(): void {
     const near = new Map<number, Projection>();
     for (const w of this.ways) {
-      if (w.stage || w.internal || w.gore || !w.tpl.sharedMedian) continue;
+      if (w.stage || w.internal || w.gore) continue;
+      // (a carriageway with its own median Jersey too, where it runs so close beside the stage road that its Jersey
+      // yields to the stage road's (`barrierRuns`): the stage road's Jersey stands in the strip, paved - the start's
+      // other carriageway, 248-270 m, had grass there and the Jersey on the lower verge)
+      const own = !w.tpl.sharedMedian;
+      if (
+        own &&
+        (w.sec.barrier[0] !== 'jersey' ||
+          /_link$/.test(w.kind) ||
+          w.into.some((q) => q?.stage))
+      )
+        continue;
       const n = w.al.n;
       let g: Way['gore'];
       for (let i = 0; i < n; i++) {
@@ -3201,7 +3222,8 @@ export class Network {
           if (!e || e.sg < 0) continue;
           const wp = Math.abs(worldT(w, i, 0, w.sec.paveL));
           const gap = e.u - wp;
-          if (gap < 0.05 || gap > MEDIAN_GORE_MAX) continue;
+          if (gap < 0.05 || gap > (own ? MEDIAN_GORE_YIELD : MEDIAN_GORE_MAX))
+            continue;
           const he = this.surfaceAt(w, i, 0, w.sec.paveL);
           if (Math.abs(e.h - he) > MEDIAN_GORE_DH) continue;
           g ??= {
@@ -3254,12 +3276,14 @@ export class Network {
         if (!e || e.sg < 0) continue;
         const gap = e.u - worldT(st, i, 0, st.sec.paveL);
         if (gap > MEDIAN_GORE_MAX + 0.5) continue;
+        // (the nearest carriageway's: past a carriageway's end its line's projection runs on, and from the start's
+        // 254-270 m the end of the one ahead read as a 3.5 m median over the close one's 1.5 m, the Jersey's foot 0.5 m up)
+        if (on[i] && !(gap < gapW[i])) continue;
         raw[i] = Math.max(BARRIER_OFF, gap / 2);
         gapW[i] = gap;
         farH[i] = e.h;
         on[i] = 1;
         any = true;
-        break;
       }
     }
     if (any) {
@@ -4247,6 +4271,7 @@ export class Network {
   private coupleTo(w: Way, ys: Float64Array, stageY: Float64Array): void {
     const stage = this.stage;
     const { st, dist } = this.corridorStations(w);
+    const rise = this.corridorRise(w, st);
     const n = w.al.n;
     let ease = CORRIDOR_EASE;
     for (let i = 0; i < n; i++) {
@@ -4254,14 +4279,122 @@ export class Network {
       const edge =
         (i > 0 && dist[i - 1] !== 0) || (i < n - 1 && dist[i + 1] !== 0);
       if (!edge) continue;
-      const step = Math.abs(valueAt(stage.al, stageY, st[i]) - ys[i]);
+      const step = Math.abs(valueAt(stage.al, stageY, st[i]) + rise[i] - ys[i]);
       ease = Math.max(ease, step / (w.tpl.maxGrade * 0.3));
     }
     for (let i = 0; i < n; i++) {
       if (Number.isNaN(st[i])) continue;
       const k = 1 - smoothstep(0, ease, dist[i]);
-      if (k > 0) ys[i] += (valueAt(stage.al, stageY, st[i]) - ys[i]) * k;
+      if (k > 0)
+        ys[i] += (valueAt(stage.al, stageY, st[i]) + rise[i] - ys[i]) * k;
     }
+  }
+
+  /**
+   * Corridor way w's height over the stage road's at its station `st` per sample (m, `stageRise` there; 0 outside the
+   * corridor): the start's westbound carriageway stands 0.2-0.5 m over ours, not level with it (a 0.4 m step under the
+   * median Jersey where the two lay on one profile).
+   */
+  private corridorRise(w: Way, st: Float64Array): Float64Array {
+    let r = this.rises.get(w);
+    if (r) return r;
+    r = new Float64Array(w.al.n);
+    this.rises.set(w, r);
+    const sr = (this.stageRise ??= this.makeStageRise());
+    const stage = this.stage;
+    for (let i = 0; i < w.al.n; i++)
+      if (!Number.isNaN(st[i])) r[i] = valueAt(stage.al, sr, st[i]);
+    return r;
+  }
+
+  /**
+   * The other carriageway's height over the stage road's per stage sample (m): the lidar's middle heights of the two
+   * (`NetworkDef.fallHeights`) where both lie on the ground in the corridor - one profile along the stations for every
+   * piece of it, so two pieces meet at one height - a short gap (a fit missing, a deck) bridged from the fits beside
+   * it, a longer one 0, smoothed over CORRIDOR_RISE_SMOOTH m.
+   */
+  private makeStageRise(): Float64Array {
+    const stage = this.stage;
+    const n = stage.al.n;
+    const r = new Float64Array(n);
+    const sm = this.surveyMiddles(stage);
+    if (!sm) return r;
+    const sum = new Float64Array(n);
+    const cnt = new Float64Array(n);
+    for (const w of this.ways) {
+      if (!w.corr) continue;
+      const own = this.surveyMiddles(w);
+      if (!own) continue;
+      const { st, dist } = this.corridorStations(w);
+      for (let i = 0; i < w.al.n; i++) {
+        if (Number.isNaN(st[i]) || dist[i] !== 0 || w.st[i] !== ST_GROUND)
+          continue;
+        const j = sampleAt(stage.al, st[i]);
+        if (stage.st[j] !== ST_GROUND || stage.st[j + 1] !== ST_GROUND)
+          continue;
+        const d = own[i] - valueAt(stage.al, sm, st[i]);
+        if (!Number.isFinite(d)) continue;
+        const k = stage.al.s[j + 1] - st[i] < st[i] - stage.al.s[j] ? j + 1 : j;
+        sum[k] += Math.max(-CORRIDOR_RISE_MAX, Math.min(CORRIDOR_RISE_MAX, d));
+        cnt[k]++;
+      }
+    }
+    for (let i = 0; i < n; i++) r[i] = cnt[i] ? sum[i] / cnt[i] : NaN;
+    // (a short gap bridged from the fits beside it; a longer one is 0)
+    const s = stage.al.s;
+    for (let i = 0; i < n;) {
+      if (!Number.isNaN(r[i])) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < n && Number.isNaN(r[j])) j++;
+      const a = i > 0 ? r[i - 1] : NaN;
+      const b = j < n ? r[j] : NaN;
+      const len = (j < n ? s[j] : s[n - 1]) - (i > 0 ? s[i - 1] : s[0]);
+      for (let k = i; k < j; k++) {
+        if (len > CORRIDOR_RISE_GAP || (Number.isNaN(a) && Number.isNaN(b)))
+          r[k] = 0;
+        else if (Number.isNaN(a)) r[k] = b;
+        else if (Number.isNaN(b)) r[k] = a;
+        else r[k] = a + ((b - a) * (s[k] - s[i - 1])) / (s[j] - s[i - 1]);
+      }
+      i = j;
+    }
+    smooth1d(r, Math.max(1, CORRIDOR_RISE_SMOOTH / STEP));
+    return r;
+  }
+
+  /** Way w's surveyed middle height per sample (`NetworkDef.fallHeights`, the points beside it), NaN where none. */
+  private surveyMiddles(w: Way): Float64Array | undefined {
+    const F = this.falls;
+    if (!F?.h) return undefined;
+    const { n, x, z, tx, tz } = w.al;
+    const out = new Float64Array(n).fill(NaN);
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      let wt = 0;
+      for (const j of F.grid.at(x[i], z[i])) {
+        const h = F.h[j];
+        if (h === null || h === undefined) continue;
+        const o = j * 5;
+        const dx = F.pts[o] - x[i];
+        const dz = F.pts[o + 1] - z[i];
+        const d2 = dx * dx + dz * dz;
+        if (d2 > FALL_REACH * FALL_REACH) continue;
+        if (Math.abs(F.pts[o + 2] * tx[i] + F.pts[o + 3] * tz[i]) < FALL_COS)
+          continue;
+        const q = 1 / (d2 + 1);
+        sum += h * q;
+        wt += q;
+      }
+      if (wt > 0) {
+        out[i] = sum / wt;
+        any = true;
+      }
+    }
+    return any ? out : undefined;
   }
 
   /**
@@ -6318,6 +6451,7 @@ export class Network {
       let sum = 0;
       let cnt = 0;
       let corrSt = NaN;
+      let corrRise = 0;
       for (const e of node.ends) {
         if (e.way.tpl.rank !== rank) continue;
         const b = base[e.way.index];
@@ -6327,14 +6461,19 @@ export class Network {
         const corr = e.way.corr;
         if (corr)
           for (let k = 0; k < CORR_END_LOOK && Number.isNaN(corrSt); k++) {
-            const c = corr[e.atEnd ? b.length - 1 - k : k];
-            if (c !== undefined && !Number.isNaN(c)) corrSt = c;
+            const j = e.atEnd ? b.length - 1 - k : k;
+            const c = corr[j];
+            if (c !== undefined && !Number.isNaN(c)) {
+              corrSt = c;
+              corrRise = this.rises.get(e.way)?.[j] ?? 0;
+            }
           }
       }
       node.h = cnt ? sum / cnt : 0;
-      // a node of the stage road's other carriageway sits on the stage road's profile at that station
+      // a node of the stage road's other carriageway sits on the stage road's profile at that station (and its surveyed
+      // height over it, `corridorRise`)
       if (!Number.isNaN(corrSt)) {
-        node.h = valueAt(stage.al, base[0], corrSt);
+        node.h = valueAt(stage.al, base[0], corrSt) + corrRise;
         onStage.add(node);
       }
       const f = floor.get(node.id);
