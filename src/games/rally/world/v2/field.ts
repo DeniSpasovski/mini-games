@@ -2933,12 +2933,27 @@ export class NetField {
     return false;
   }
 
-  occupied(x: number, z: number, pad = 0): boolean {
+  occupied(
+    x: number,
+    z: number,
+    pad = 0,
+    carriageway = false,
+    roadsOnly = carriageway,
+  ): boolean {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (this.beyondEnds(w, p, x, z)) continue;
+      // (`carriageway`: only the pavement - a v1 map's buildings stand to its paths' widths; `roadsOnly`: a footpath
+      // not at all)
+      if (roadsOnly && w.tpl.footpath) continue;
       const footW = Math.max(
-        p.t >= 0 ? w.sec.footL : w.sec.footR,
+        carriageway
+          ? p.t >= 0
+            ? w.sec.paveL
+            : w.sec.paveR
+          : p.t >= 0
+            ? w.sec.footL
+            : w.sec.footR,
         goreAt(w, p.i, p.f, p.t >= 0)?.u ?? 0,
       );
       if (Math.abs(p.t) <= footW + pad) return true;

@@ -2854,10 +2854,24 @@ export class TerrainGenerator {
     if (this.netField) {
       // (the road query too: the terrain mesh's splat reads `lastRoad` - stale, every vertex got the gravel shoulder)
       this.road.query(x, z, this.q);
-      return this.netField.ground(x, z);
+      return this.netGround(x, z);
     }
     const h = this.heightUncapped(x, z);
     return this.capUnderDecks(x, z, this.walls ? this.applyWalls(x, z, h) : h);
+  }
+
+  /** The network's ground (`NetField.ground`). */
+  private netGround(x: number, z: number): number {
+    const g = this.netField!.ground(x, z);
+    // (`carvedLand`: the map's pads - a building's terrace, a lot - hold their level over a network way's bank, never
+    // over its formation; a street's fill ran up the corner house's wall)
+    if (this.map.network?.carvedLand && this.pads) {
+      const k = 1 - (this.pads.apply(x, z, 1) - this.pads.apply(x, z, 0));
+      // (a trail's bed lies on the land: a pad holds over it too)
+      if (k > 0.001 && !this.netField!.occupied(x, z, 0.3, false, true))
+        return g + (this.heightUncapped(x, z) - g) * Math.min(1, k);
+    }
+    return g;
   }
 
   /** The cut under the road slabs (world/road-slab.ts `RoadSlab.sink`), set by the World: the terrain MESH only. */
@@ -3569,7 +3583,7 @@ export class TerrainGenerator {
   /** Top surface: the deck of a stage-road bridge where there is one, else the ground (`height`). */
   surfaceHeight(x: number, z: number): number {
     if (this.netField) {
-      const g = this.netField.ground(x, z);
+      const g = this.netGround(x, z);
       const t = this.netField.top(x, z);
       return t && t.h > g ? t.h : g;
     }

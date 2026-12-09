@@ -860,6 +860,9 @@ export class World implements GroundProvider {
    */
   private onNetRoad(b: BuildingDef): boolean {
     const f = this.gen.netField!;
+    // (a v1 map on the network, `carvedLand`: its buildings were placed to its paths' widths - only a street's
+    // carriageway clears one, as there)
+    const cw = f.net.carvedLand;
     const p = b.poly;
     if (p && p.length >= 6) {
       let mx = 0;
@@ -876,6 +879,7 @@ export class World implements GroundProvider {
             b.x + mx + (p[i] - mx) * 0.8,
             b.z + mz + (p[i + 1] - mz) * 0.8,
             0.3,
+            cw,
           )
         )
           return true;
@@ -892,7 +896,7 @@ export class World implements GroundProvider {
     ]) {
       const x = b.x + (u * b.w * c - v * b.d * s) / 2;
       const z = b.z + (u * b.w * s + v * b.d * c) / 2;
-      if (f.occupied(x, z, 0.3)) return true;
+      if (f.occupied(x, z, 0.3, cw)) return true;
     }
     return false;
   }
