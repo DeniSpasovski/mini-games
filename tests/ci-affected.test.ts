@@ -77,7 +77,7 @@ test('ci-affected: rally drives skip scenery, run for physics, cars and map road
 
   // Shared road / terrain code: every map's hills with the representative cars.
   const terrain = ['src/games/rally/world/terrain-gen.ts'];
-  expect(rally(terrain)).toContain('stage-jackie.test.ts');
+  expect(rally(terrain)).toContain('stage-jackie-2.test.ts');
   expect(ci.rallyCars(terrain).hillMaps).toBe('all');
   expect(ci.rallyCars(null)).toEqual({
     cars: 'all',

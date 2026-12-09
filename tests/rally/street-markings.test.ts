@@ -7,12 +7,10 @@ import {
   markingLines,
   straightJoint,
 } from '../../src/games/rally/world/street-markings';
-import { pathTexture } from '../../src/games/rally/world/road-mesh';
 import {
   junctionGlyphs,
   travelBand,
 } from '../../src/games/rally/world/street-glyphs';
-import data from '../../src/games/rally/maps/jackie/data.json';
 
 /** Paint only: the wear strips are checked on their own. */
 const paint = (p: PathDef) => markingLines(p).filter((l) => l.color !== 'wear');
@@ -157,9 +155,6 @@ describe('street markings layout', () => {
       'asphalt_highway',
     );
     expect(baseTexture(street({}))).toBe('asphalt_street');
-    for (const p of data.paths as PathDef[])
-      if (p.surface === 'tarmac')
-        expect(pathTexture(p.kind, p.width, true)).not.toBe('road_tarmac');
   });
 
   test('a straight OSM joint is found, a T junction is not', () => {

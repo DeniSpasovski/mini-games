@@ -39,6 +39,6 @@ python scripts/realmap/network.py scripts/realmap/jackie-2.json   # re-import th
 
 The baked map files (`network.json`, `data.json`, `route.json`, `horizon.json`, `junction-qb-east.json`, `junction-highland.json`, `park-kew.json`,
 `markings.json`) are a derived database of OpenStreetMap and stay
-under the ODbL; `network.json` also carries the NYC survey widths and spot heights (`scripts/realmap/network_survey.py`). Terrain, land cover and buildings are copied from the `jackie` bake (`scripts/realmap/network.py`, config
-`terrainFrom`). The height grids' values (the 1 m lidar tiles and the coarser grids) are in `ground.bin`, compressed
+under the ODbL; `network.json` also carries the NYC survey widths and spot heights (`scripts/realmap/network_survey.py`). Terrain, land cover and buildings come from the earlier Jackie bake (removed since: `data.json` is kept as it is and
+`scripts/realmap/network.py` leaves it alone when its config has no `terrainFrom`). The height grids' values (the 1 m lidar tiles and the coarser grids) are in `ground.bin`, compressed
 int16 beside `data.json`, which keeps each grid's box (`scripts/realmap/ground_bin.py`; `unpack` puts them back).

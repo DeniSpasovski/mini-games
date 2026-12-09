@@ -29,11 +29,11 @@ describe('map registry: light info vs full map', () => {
     expect(link('map=galichica&car=fiesta')).toBe(
       'stage=galichica_west&car=fiesta',
     );
-    expect(link('car=fiesta&map=jackie&spawn=500')).toBe(
-      'car=fiesta&stage=jackie&spawn=500',
+    expect(link('car=fiesta&map=vodno&spawn=500')).toBe(
+      'car=fiesta&stage=vodno&spawn=500',
     );
     expect(link('stage=prespa_ohrid&map=galichica')).toBe('stage=prespa_ohrid');
-    expect(link('stage=jackie')).toBeNull();
+    expect(link('stage=vodno')).toBeNull();
   });
 
   it('stage ids are unique across all maps', () => {

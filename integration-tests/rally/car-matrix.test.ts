@@ -2,7 +2,7 @@ import { describe, expect, test } from '@rstest/core';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import { Autopilot } from '../../src/games/rally/game/autopilot';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
-import { jackieMap } from '../../src/games/rally/maps/jackie/map';
+import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
 import { petralicaMap } from '../../src/games/rally/maps/petralica/map';
 import { getStage } from '../../src/games/rally/maps';
 import { stageClimate } from '../../src/games/rally/maps/shared/day-temperature';
@@ -29,7 +29,7 @@ import { launch } from './handling-harness';
  * src/games/rally/PHYSICS.md.
  */
 const DT = 1 / PHYSICS_HZ;
-const STAGES: MapDef[] = [testMap, petralicaMap, jackieMap, ajvatovciMap];
+const STAGES: MapDef[] = [testMap, petralicaMap, jackie2Map, ajvatovciMap];
 const worlds = new Map(STAGES.map((m) => [m.id, new World(m)]));
 
 /** A hill spot: where the wrong-tyre drive starts (rolling) and the road distance it must reach. */
@@ -244,12 +244,12 @@ test('cars rank by character: Bimmer wins on tarmac, Zastava is slowest', () => 
     return drive(car, map, rec, SETUP_FOR_TYRE[rec], false, true).t;
   };
   const [fabia, bimmer, zastava] = ['skoda_rally', 'bimmer_m3', 'zastava_101'];
-  for (const map of ['test', 'petralica', 'jackie']) {
+  for (const map of ['test', 'petralica', 'jackie_2']) {
     const [f, b, z] = [t(fabia, map), t(bimmer, map), t(zastava, map)];
     console.info(
       `[rank ${map}] fabia ${f.toFixed(1)}s, bimmer ${b.toFixed(1)}s, zastava ${z.toFixed(1)}s`,
     );
-    if (map === 'jackie') expect(b).toBeLessThan(f);
+    if (map === 'jackie_2') expect(b).toBeLessThan(f);
     expect(z).toBeGreaterThan(f);
     expect(z).toBeGreaterThan(b);
   }
@@ -262,11 +262,11 @@ test('fabia, same tyre: the right set-up alone is faster (limit driver) - soft o
     stiff: drive(car, 'test', 'mixed', 'stiff', true).t,
   };
   const tarmac = {
-    soft: drive(car, 'jackie', 'mixed', 'soft', true).t,
-    stiff: drive(car, 'jackie', 'mixed', 'stiff', true).t,
+    soft: drive(car, 'jackie_2', 'mixed', 'soft', true).t,
+    stiff: drive(car, 'jackie_2', 'mixed', 'stiff', true).t,
   };
   console.info(
-    `fabia mixed tyres: test soft ${gravel.soft.toFixed(1)} / stiff ${gravel.stiff.toFixed(1)}   jackie soft ${tarmac.soft.toFixed(1)} / stiff ${tarmac.stiff.toFixed(1)}`,
+    `fabia mixed tyres: test soft ${gravel.soft.toFixed(1)} / stiff ${gravel.stiff.toFixed(1)}   jackie_2 soft ${tarmac.soft.toFixed(1)} / stiff ${tarmac.stiff.toFixed(1)}`,
   );
   expect(gravel.soft).toBeLessThan(gravel.stiff);
   expect(tarmac.stiff).toBeLessThan(tarmac.soft);

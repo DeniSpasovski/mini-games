@@ -159,7 +159,7 @@ describe('trees', () => {
   test('placement is a function of the stage id and the placement index', () => {
     const a = placeTree('petralica', 42, 'pine_tree');
     expect(placeTree('petralica', 42, 'pine_tree')).toEqual(a);
-    expect(placeTree('jackie', 42, 'pine_tree')).not.toEqual(a);
+    expect(placeTree('vodno', 42, 'pine_tree')).not.toEqual(a);
     const def = getSpecies('Pine');
     expect(a.scale).toBeGreaterThanOrEqual(def.scale[0]);
     expect(a.scale).toBeLessThanOrEqual(def.scale[1]);
