@@ -2,7 +2,8 @@ import type { EdgeData, NetworkData, NetworkPatch } from './types';
 
 /**
  * Applies a map's hand edits (network-patches.json) to the imported graph, by stable id. Unknown ids are reported, never
- * silently skipped: a re-import that drops an id shows up in the dev console and the network test. Pure.
+ * silently skipped: a re-import that drops an id shows up in the dev console and the network test. Pure, but for the
+ * stage route's spans (`setStructure` on `stage`), set on the map's own stage data.
  */
 export interface PatchResult {
   data: NetworkData;
@@ -41,6 +42,7 @@ export function applyPatches(
     { from: number; to: number; kind: string }[]
   >();
   const missing: NetworkPatch[] = [];
+  let spans = src.stage.spans;
   for (const p of patches) {
     switch (p.op) {
       case 'moveNode': {
@@ -142,6 +144,30 @@ export function applyPatches(
         else missing.push(p);
         break;
       case 'setStructure': {
+        if (p.edge === 'stage') {
+          // the stage route's own OSM spans: cut [from, to] out of them, then lay the new kind there
+          spans = spans.flatMap((sp) =>
+            sp.to <= p.from || sp.from >= p.to
+              ? [sp]
+              : [
+                  ...(sp.from < p.from ? [{ ...sp, to: p.from }] : []),
+                  ...(sp.to > p.to ? [{ ...sp, from: p.to }] : []),
+                ],
+          );
+          if (p.kind !== 'ground')
+            spans = [
+              ...spans,
+              {
+                kind:
+                  p.kind === 'bridge'
+                    ? ('bridge' as const)
+                    : ('under' as const),
+                from: p.from,
+                to: p.to,
+              },
+            ].sort((a, b) => a.from - b.from);
+          break;
+        }
         if (!ids.has(p.edge)) {
           missing.push(p);
           break;
@@ -154,7 +180,15 @@ export function applyPatches(
     }
   }
   return {
-    data: { ...src, nodes, edges, tagSets: sets },
+    data: {
+      ...src,
+      // (the same stage object: the network narrows its `widths` in place and the map's data shows that; re-cutting the
+      // spans gives the same spans)
+      stage: Object.assign(src.stage, { spans }),
+      nodes,
+      edges,
+      tagSets: sets,
+    },
     pins,
     held,
     heldLines,
