@@ -20,6 +20,7 @@ import {
 import {
   type ArmGeo,
   clusterOutline,
+  filletOutline,
   type CornerGeo,
   junctionCuts,
   junctionOutline,
@@ -4043,8 +4044,8 @@ export class Network {
         );
       }
       const j = this.makeJunction(members, arms);
-      const poly = unionOutline(parts);
-      const { corners } = clusterOutline(arms, false);
+      const poly = filletOutline(unionOutline(parts), arms);
+      const { corners } = clusterOutline(arms, false, poly);
       for (const a of arms) {
         if (a.atEnd) a.way.cut1 = a.cut;
         else a.way.cut0 = a.cut;

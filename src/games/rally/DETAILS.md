@@ -803,6 +803,15 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   patches (OSM way + side + nose index, rows front first, counts from the drive videos); a nose not listed gets none. A
   cluster centres on a paved gore's nose and steps onto the shoulder in front of a rail end, never closer than
   `BARREL_CLEAR` to the lane edge line (`edgeLineOut`). Test `tests/rally/jackie-cushions.test.ts`.
+- **Cluster kerb returns** (`junction.ts` `filletOutline`, `kerbAlong`): a cluster's paved outline (the union of its
+  nodes' polygons) gets a fillet at every inside corner, radius from the nearest arm's class (3-6 m), at most 45 % of
+  either edge; slots under 30 deg (a gore, a median between side-by-side arms) stay sharp, paving only grows. A sidewalk
+  corner's kerb follows that outline between its two arms where the run is a kerb return (at most 1.6x the chord + 3 m,
+  not over the paving), else the chord. Test `tests/rally/junction-v2-fillets.test.ts`.
+- **Multi-level crossings**: the stage road and its other carriageway on decks within `TWIN_DECK_GAP` are one
+  structure with the median decked (`twinDecks`); a divided street's two decks within `PAIR_DECK_GAP` too (`pairDecks`:
+  Cypress Hills St at X2, Highland Blvd at the start). NOAA 2017 lidar deck returns agree (K and X2 one deck); the
+  cemetery crossing at U has no deck over the parkway.
 - **Dividers** (`divider` patch, `Network.dividers`): a Jersey along one side of a way over the given stretch, centred
   between its lane edge line and the facing edge line of the nearest roadway on that side (a split the import has no
   line for: Exit 13W at Kew), clipped to where that gap is at least `DIVIDER_GAP` = 1.3 m; its start is a rigid nose.
