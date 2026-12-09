@@ -1,7 +1,7 @@
 """A small city park from NYC open data + OpenStreetMap: its lawn, footpaths and fountain (v2 maps, `NetworkDef.parks`).
 
-    python scripts/realmap/park_block.py scripts/realmap/jackie-2.json sources/maps/jackie/nyc-planimetrics/endbox \
-        sources/maps/jackie/osm-kew-gardens-junction.json src/games/rally/maps/jackie-2/park-kew.json 2806,-1800
+    python scripts/realmap/park_block.py scripts/realmap/jackie.json sources/maps/jackie/nyc-planimetrics/endbox \
+        sources/maps/jackie/osm-kew-gardens-junction.json src/games/rally/maps/jackie/park-kew.json 2806,-1800
 
 - block: the land holding the seed point between the NYC Planimetric roadbeds (within REACH m);
 - lawn: the block minus the planimetric sidewalks (`landcover.paint` grass);

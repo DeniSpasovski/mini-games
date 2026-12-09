@@ -425,7 +425,7 @@ def write_csv(cfg, proj, rows, path):
 # --- city footprints for a v2 road-engine map (network.py) ---------------------------------------------------------
 # City building footprints for a v2 road-engine map: adds the NYC buildings its bake has no building for.
 #
-#     python scripts/realmap/network.py scripts/realmap/jackie-2.json --city-buildings [--dry]
+#     python scripts/realmap/network.py scripts/realmap/jackie.json --city-buildings [--dry]
 #
 # The map's data.json takes its buildings from the source map's bake (network.py step 5: OpenStreetMap + Microsoft
 # footprints, buildings.py). The bake reads single OSM outlines only and drops footprints that touch one of its roads, so

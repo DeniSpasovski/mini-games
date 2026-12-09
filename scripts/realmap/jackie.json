@@ -1,7 +1,7 @@
 {
-  "id": "jackie_2",
-  "name": "The Jackie 2",
-  "folder": "src/games/rally/maps/jackie-2",
+  "id": "jackie",
+  "name": "The Jackie",
+  "folder": "src/games/rally/maps/jackie",
   "origin": [40.698, -73.863],
   "streetSpaceKeepOut": [
     [-1642.7, 635.4, -1627.4, 649.4, -1646.9, 661.6, -1668.6, 641.8]
@@ -41,9 +41,9 @@
   "survey": {
     "planimetrics": "sources/maps/jackie/nyc-planimetrics",
     "centre": { "bores": true, "alongside": 25, "lanes": [[7100, 7600]] },
-    "spotHeights": "src/games/rally/maps/jackie-2/spot-heights.json",
+    "spotHeights": "src/games/rally/maps/jackie/spot-heights.json",
     "datum": 32.9,
-    "retainingWalls": "src/games/rally/maps/jackie-2/retaining-walls.json",
+    "retainingWalls": "src/games/rally/maps/jackie/retaining-walls.json",
     "wallsUntil": 6850,
     "lidarWalls": 7620,
     "lidar": {
@@ -62,7 +62,7 @@
     "half": 3.0,
     "shift": 2.0,
     "names": ["Jackie Robinson Parkway"],
-    "out": "src/games/rally/maps/jackie-2/falls.json"
+    "out": "src/games/rally/maps/jackie/falls.json"
   },
   "lidarCanopy": {
     "from": 0,
@@ -74,6 +74,6 @@
     "minHeight": 3,
     "minRadius": 1.2,
     "closed": 0.5,
-    "out": "src/games/rally/maps/jackie-2/canopy.json"
+    "out": "src/games/rally/maps/jackie/canopy.json"
   }
 }

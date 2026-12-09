@@ -77,13 +77,13 @@ into `DETAILS.md`, never up.
   (open work, local)
 - Rally maps: `maps/<id>/` = `info.ts` (menus, credits), `map.ts` (the world), `stages.ts` (its stages), baked data, README; local-only DETAILS (every source) +
   `TODO.md`; `maps/shared/` = format + helpers
-- Rally road engine v2 (`world/v2/`, maps with `MapDef.network`, so far `jackie-2`): road graph from
+- Rally road engine v2 (`world/v2/`, maps with `MapDef.network`, so far `jackie`): road graph from
   `scripts/realmap/network.py`, templates, junctions, structures, walls, terrain conform; rally `DETAILS.md` "Road engine v2"
-  The street space's heights are baked (`maps/jackie-2/street-space-heights.bin`): after a change to the street space, network or ground
-  there, `JACKIE_BAKE=1 npx rstest run tests/rally/jackie2-street-space-bake.test.ts` writes it again (the test fails until then).
+  The street space's heights are baked (`maps/jackie/street-space-heights.bin`): after a change to the street space, network or ground
+  there, `JACKIE_BAKE=1 npx rstest run tests/rally/jackie-street-space-bake.test.ts` writes it again (the test fails until then).
   Past 30 m from the stage road (`STAGE_NEAR`) the network is drawn with less precision; barriers are copies of one model
   each (rally `DETAILS.md` "Detail by distance", "Barrier pieces").
-  Its height grids are in `maps/jackie-2/ground.bin` (compressed int16, `scripts/realmap/ground_bin.py pack|unpack`), data.json keeps their boxes.
+  Its height grids are in `maps/jackie/ground.bin` (compressed int16, `scripts/realmap/ground_bin.py pack|unpack`), data.json keeps their boxes.
 - Rally cars: `cars/<car>/` = `<car>.ts`, README, local-only DETAILS (build notes + sources); `cars/shared/` = code for every car
 - 3, 2, 1 Kabooom (`src/games/kaboom/`): `STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, bots, architecture, performance, contract in `sim/types.ts`), `TASKS.md` (open work, local)
 - Hole Island: `src/games/hole/STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, levels, tiers, catalog, generator, debug, architecture), `TASKS.md`,
@@ -127,7 +127,7 @@ into `DETAILS.md`, never up.
   `buildings.py` (+ the NYC footprints a v2 map's bake lacks: `network.py --city-buildings`), `msroads.py` (Microsoft road detections), `horizon.py` (`horizon.json`), `extend.py` (terrain + water ring around a baked map), `plaza_islands.py` (city junction
   `junction.json`), `park_block.py` (a city park's lawn, paths, fountain), `nyc_lanes.py` (NYC DOT protected bike lanes), `street_space.py` (NYC planimetric roadbed, sidewalks and medians beside a stage road, paved under the v2 streets), `trace_route.py` (road parts OSM lacks, from a route screenshot), `dem_stream.py` (a stream OSM lacks, from
   the DEM), `nyc_pull.py` (NYC open data for the Jackie maps: the end box and the west corridor), `east.py` (grows a baked map east with the full bake's roads / land cover / terrain), `west.py` (grows it west: streets,
-  buildings, land cover), `regrid.py` (re-samples a baked map's heightmap grids from its DEM). Jackie v1 (its street model, parkway shift / width and the like, one-off scripts retired 2026-11) is removed; Jackie 2
+  buildings, land cover), `regrid.py` (re-samples a baked map's heightmap grids from its DEM). Jackie v1 (its street model, parkway shift / width and the like, one-off scripts retired 2026-11) is removed; Jackie
   measures the same from the NYC data in `network_survey.py`. `lidar_bank.py` (`falls.json`: the parkway's cross slope / bank in the bends from the 3DEP lidar ground, both carriageways; `NetworkDef.falls`). `dem_heightmap.py` (re-bakes only the heightmap from a local DEM, GLO-30 on Vodno), `culverts.py` (`culverts.json`: culverts where the DEM's drainage crosses the stage road), `rivers.py` (the "rivers" list in `horizon.json`, run after `horizon.py`), `leaf_type.py` (woods -> pine / mixed / broadleaf
   from a winter + summer Sentinel-2 scene, run after `bake.py`), `canopy.py` (`canopy.json`: canopy share / stand height grids and the
   real trees from the Meta / WRI canopy height map, run after `leaf_type.py`; config `ndviFill` closes its gaps from the summer Sentinel-2 scene, `--fill-only` re-applies just that), `lidar_canopy.py` (v2 maps: `canopy.json` trees and heights from the survey lidar along the stage, woods / verge land cover; config `lidarCanopy`), `features.py` (config `osm.features`: park furniture,

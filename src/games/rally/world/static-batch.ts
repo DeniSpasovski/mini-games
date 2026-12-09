@@ -11,7 +11,7 @@ const STATIC_ROAD_GROUPS = [
   'street-detail',
   'plazas',
   'gore',
-  // Jackie 2: the v2 road network's tiles (world/v2/mesh.ts) and the Kew buildings
+  // Jackie: the v2 road network's tiles (world/v2/mesh.ts) and the Kew buildings
   'net',
   'kew-buildings',
 ];

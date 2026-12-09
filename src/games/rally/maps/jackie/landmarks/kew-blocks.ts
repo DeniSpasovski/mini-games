@@ -172,7 +172,7 @@ function insideAny(x: number, z: number): boolean {
   return false;
 }
 
-/** The map's datum: game y = NAVD88 height - this (jackie-2/map.ts START_HEIGHT; the terrain is the same lidar). */
+/** The map's datum: game y = NAVD88 height - this (jackie/map.ts START_HEIGHT; the terrain is the same lidar). */
 const DATUM = 32.9;
 
 /** Game height of the survey's h = 0 (the building's lowest ground point). */
@@ -1785,7 +1785,7 @@ export function kewShare(b: BuildingDef): number {
 const REPLACE_SHARE = 1 / 3;
 
 export const kewBuildingsLandmark: Landmark = {
-  id: 'jackie-2-kew-buildings',
+  id: 'jackie-kew-buildings',
   occupies: occupied,
   // The footprint boxes of the city bake under these buildings.
   replaces: (b) => kewShare(b) >= REPLACE_SHARE || insideAny(b.x, b.z),

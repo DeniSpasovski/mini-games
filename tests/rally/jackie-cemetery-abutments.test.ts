@@ -1,5 +1,5 @@
 import { expect, rs, test } from '@rstest/core';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import { ST_DECK } from '../../src/games/rally/world/v2/network';
 import { World } from '../../src/games/rally/world/world';
 
@@ -27,7 +27,7 @@ rs.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
  * ground there (OSM's bridge tag is stale), each lane well up on the land beside the cut.
  */
 test('jackie 2 cemetery lanes end on their abutments, the parkway on the ground', () => {
-  const net = new World(jackie2Map).gen.net!;
+  const net = new World(jackieMap).gen.net!;
   let parkway = 0;
   for (const w of net.ways) {
     if (!w.stage && !w.corr) continue;

@@ -296,7 +296,7 @@ Fixing one: open the owner's camera link in your own preview (`__mapViewer.look(
 the page (`gen.height` vs `world.analytic.height`, `pathHeight`, path ends near the point - indices shift, find ways by position), fix the
 rule (never a per-bridge offset), re-check start / end and the other underpasses, run `city-maps` / `bridges` / `side-roads` tests.
 
-## Road engine v2 maps (`MapDef.network`, worked example `maps/jackie-2/`)
+## Road engine v2 maps (`MapDef.network`, worked example `maps/jackie/`)
 
 Every road comes from the network model (rally `DETAILS.md` "Road engine v2"): do not add v1 options (`paths`, spans, walls,
 plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.

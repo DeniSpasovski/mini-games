@@ -117,7 +117,7 @@ its recommended one.
 
 | Id            | Name        | Ring colour | Recommended on             | Feel                                                                   |
 | ------------- | ----------- | ----------- | -------------------------- | ---------------------------------------------------------------------- |
-| `tarmac`      | Tarmac Soft | red         | `jackie_2`                 | sharpest and stickiest on clean tarmac, warms fast                     |
+| `tarmac`      | Tarmac Soft | red         | `jackie`                   | sharpest and stickiest on clean tarmac, warms fast                     |
 | `tarmac_hard` | Tarmac Hard | orange      | no stage yet (a hot day)   | less peak grip, wider and hotter window, slow to warm                  |
 | `tarmac_wet`  | Tarmac Wet  | blue        | tarmac stages in the wet   | cut grooves clear the water; cool window, overheats on a dry road      |
 | `mixed`       | Mixed       | yellow      | `ajvatovci` (dusty tarmac) | all-rounder, never bad anywhere                                        |
@@ -435,7 +435,7 @@ character: the GT2 (slicks) is quickest on tarmac, the M3 and the rally cars are
 | `tests/rally/tyre-temp.test.ts`, `brakes.test.ts`                      | tyre temperature (grip curves, climate per stage, warm-up, donut, reset) and brakes (torque, pad windows, heat, fade, cooling, water)                                                                      |
 | `integration-tests/rally/handling.test.ts`                             | whole-car handling per car x tyre x set-up x surface (`handling-harness.ts`): steer ramps and steps, lift / power / brake mid-corner, handbrake, slalom, keyboard lock, braking, drops, jump landing, ruts |
 
-`tyres.test.ts` and `car-matrix.test.ts` import the four stages directly (`test`, `petralica`, `jackie_2`, `ajvatovci`): a new map goes there too, with its own
+`tyres.test.ts` and `car-matrix.test.ts` import the four stages directly (`test`, `petralica`, `jackie`, `ajvatovci`): a new map goes there too, with its own
 `stage-<map>.test.ts` (`tests/rally/stage-playtests.test.ts` fails without one). Cars under test (`cars-under-test.ts`): every car by default and on pushes to
 main; on a PR one car per drive type (Fabia, Zastava, M3 GT2) plus the cars it changed (`RALLY_CARS`, from `scripts/ci-affected.mjs`; `RALLY_CARS=all` runs
 every car, `RALLY_CARS=fiesta` adds one). On a PR the worst-pick hills run only for changed cars (every map) and map roads (representative cars):

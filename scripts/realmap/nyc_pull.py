@@ -25,16 +25,16 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(ROOT, 'sources', 'maps', 'jackie', 'nyc-planimetrics')
 MARGIN = 100  # m around the END BOX
 PAGE = 20000
-# The END BOX (world x0, x1, z0, z1; bake.py Proj at jackie-2.json's origin, +X east, +Z south) and the WEST corridor: the
-# route (maps/jackie-2/route.json) in CHUNK m pieces, each grown by REACH m (boxes wholly inside the END BOX skipped).
+# The END BOX (world x0, x1, z0, z1; bake.py Proj at jackie.json's origin, +X east, +Z south) and the WEST corridor: the
+# route (maps/jackie/route.json) in CHUNK m pieces, each grown by REACH m (boxes wholly inside the END BOX skipped).
 ENDBOX = (1500.0, 4300.0, -2300.0, -900.0)
-ROUTE = os.path.join(ROOT, 'src', 'games', 'rally', 'maps', 'jackie-2', 'route.json')
+ROUTE = os.path.join(ROOT, 'src', 'games', 'rally', 'maps', 'jackie', 'route.json')
 REACH = 560.0
 CHUNK = 600.0
 
 
 def proj():
-    return Proj(*json.load(open(os.path.join(HERE, 'jackie-2.json')))['origin'])
+    return Proj(*json.load(open(os.path.join(HERE, 'jackie.json')))['origin'])
 
 
 def corners_ll(x0, z0, x1, z1):

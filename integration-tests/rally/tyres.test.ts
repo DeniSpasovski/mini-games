@@ -7,7 +7,7 @@ import {
   SETUP_FOR_TYRE,
 } from '../../src/games/rally/physics/car-setup';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import { petralicaMap } from '../../src/games/rally/maps/petralica/map';
 import { getStage } from '../../src/games/rally/maps';
 import { stageClimate } from '../../src/games/rally/maps/shared/day-temperature';
@@ -86,7 +86,7 @@ describe('tyre data', () => {
   });
 
   test('every map recommends a known tyre', () => {
-    for (const m of [testMap, petralicaMap, jackie2Map])
+    for (const m of [testMap, petralicaMap, jackieMap])
       expect(TYRE_IDS).toContain(m.stages[0].tyre);
   });
 });
@@ -196,7 +196,7 @@ const report = (mapId: string, label: string, r: StageRun) =>
 const STAGES: MapDef[] = [
   testMap,
   petralicaMap,
-  jackie2Map,
+  jackieMap,
   ajvatovciMap,
   // Not Galichica or Vodno: the limit driver (`useExtraGrip`) cannot take its 11-12 m hairpins after fast straights on grippy tyres
   // (it runs wide into a side-track mouth); the stage autopilot drives it with every car (stage-galichica.test.ts, stage-vodno.test.ts).
@@ -237,8 +237,8 @@ describe.each(STAGES.map((m) => m.id))(
   600000,
 );
 
-test('jackie_2: tarmac tyres are worth it - tarmac < mixed < gravel by a margin', () => {
-  const r = runsFor(jackie2Map).limit;
+test('jackie: tarmac tyres are worth it - tarmac < mixed < gravel by a margin', () => {
+  const r = runsFor(jackieMap).limit;
   expect(r.tarmac.t).toBeLessThan(r.mixed.t);
   expect(r.mixed.t).toBeLessThan(r.gravel.t);
   // 5 % today; the margin guards "a human feels it", not an exact number.
