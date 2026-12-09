@@ -526,5 +526,19 @@
     "node": 99027622,
     "y": 12.4,
     "note": "lidar: the lane's top at the south abutment"
+  },
+  {
+    "op": "cushion",
+    "edge": "1014040491.0",
+    "side": 1,
+    "rows": [3, 3, 3],
+    "note": "Exit 13W gore at Kew, westbound: about 9 sand barrels in front of the wall nose, 3 in the front row (westbound video 0:13)"
+  },
+  {
+    "op": "cushion",
+    "edge": "957814700.0",
+    "side": 1,
+    "rows": [2],
+    "note": "the W-beam's blunt start on the shoulder after the entrance, westbound: 2 sand barrels side by side (westbound video 3:51-3:53)"
   }
 ]

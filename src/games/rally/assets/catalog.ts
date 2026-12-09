@@ -1711,6 +1711,19 @@ export const ASSET_CATALOG: AssetMeta[] = [
     colliders: [{ kind: 'box', hx: 2.85, hz: 0.95, h: 0.9, r: 3 }],
   },
   {
+    id: 'sand_barrel',
+    name: 'Sand barrel',
+    category: 'structures',
+    description:
+      'Yellow sand-filled crash cushion drum with a black lid, 0.9 m across, 1.05 m tall. Placed in rows in front of a rigid nose facing traffic (a gore Jersey, a rail end). Solid.',
+    variants: 1,
+    lods: [
+      { maxDistance: 90, castShadow: true },
+      { maxDistance: 350, castShadow: false },
+    ],
+    colliders: [{ kind: 'cylinder', r: 0.45, h: 1.05 }],
+  },
+  {
     id: 'guard_rail',
     name: 'Guard rail',
     category: 'structures',

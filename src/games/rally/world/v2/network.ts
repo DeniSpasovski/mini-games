@@ -998,6 +998,8 @@ export class Network {
   /** Edges whose line a patch holds (`holdLine`): `separate` leaves them where the data has them. */
   private heldLines = new Set<string>();
   /** Way sides a patch leaves plain (`plainSide`, "<way id>/<side>"): no kerb or planted strip there. */
+  /** Sand barrel rows per rigid nose ("<edge>/<side>", `cushion` patches; v2/dressing.ts `cushionPlan`). */
+  cushions = new Map<string, { rows: number[]; nose: number }[]>();
   private plainSides = new Map<string, number>();
   /** Way sides a patch keeps an ordinary street side (`streetSide`, "<way id>/<side>"). */
   private streetSides = new Set<string>();
@@ -1104,10 +1106,12 @@ export class Network {
       heldLines,
       plainSides,
       streetSides,
+      cushions,
       structures,
       missing,
     } = applyPatches(def.data, def.patches);
     this.missingPatches = missing;
+    this.cushions = cushions;
     this.heldNodes = held;
     this.heldLines = heldLines;
     this.plainSides = plainSides;

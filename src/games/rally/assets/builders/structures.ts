@@ -213,6 +213,32 @@ export const crashCushion: AssetBuilder = ({ lod }) => {
   return { parts: [{ geometry: g, material: getMaterial('house') }] };
 };
 
+/**
+ * One yellow sand barrel of a crash cushion cluster (NYC parkway gores, drive videos): a plastic drum 0.9 m across,
+ * its lower half flared out a little, a moulded ring at the waist and a shallow black lid; 1.05 m tall, centred on the
+ * origin. Placed in rows in front of a rigid nose (v2/dressing.ts `cushionBarrels`).
+ */
+export const sandBarrel: AssetBuilder = ({ lod }) => {
+  const seg = lod === 0 ? 16 : 8;
+  const yellow = '#efc21a';
+  const parts: BufferGeometry[] = [];
+  const ring = (r0: number, r1: number, h: number, y: number, c: string) => {
+    const g = new CylinderGeometry(r1, r0, h, seg, 1, false);
+    g.translate(0, y + h / 2, 0);
+    parts.push(setLayer(planarUV(paint(g, c, undefined, 0), 0.4), -1));
+  };
+  // flared base, then the upper drum; the waist ring between them
+  ring(0.46, 0.44, 0.42, 0, yellow);
+  if (lod === 0) ring(0.455, 0.455, 0.06, 0.42, '#d9ad12');
+  ring(0.43, 0.42, 0.47, lod === 0 ? 0.48 : 0.42, yellow);
+  // black lid: a low cone over the rim
+  ring(0.44, 0.3, 0.1, 0.95, '#1d1d1f');
+  if (lod === 0) ring(0.3, 0.12, 0.04, 1.05, '#1d1d1f');
+  const g = merge(parts);
+  shade(g, (_x, y) => 0.82 + 0.18 * Math.min(1, y));
+  return { parts: [{ geometry: g, material: getMaterial('house') }] };
+};
+
 /** Steel W-beam guard rail on posts, 4 m long along X, rail top 0.75 m. */
 export const guardRail: AssetBuilder = ({ lod }) => {
   const steel = '#b9bec2';

@@ -164,6 +164,19 @@ export type NetworkPatch =
    * near it at a shallow angle (a street leaving the parkway's bridge at about 30 degrees is not running alongside it).
    */
   | { op: 'streetSide'; edge: string; side: 0 | 1; note?: string }
+  /**
+   * Sand barrels in front of a rigid nose facing traffic (`rigidNoses`: a Jersey / rail / wall / parapet run starting
+   * in a gore) on the edge's side (0 left, 1 right): drums per row, front row first (drive videos; a nose with none
+   * listed gets none). `nose` = which of that side's noses, in order along the edge (default the first).
+   */
+  | {
+      op: 'cushion';
+      edge: string;
+      side: 0 | 1;
+      rows: number[];
+      nose?: number;
+      note?: string;
+    }
   | {
       op: 'setStructure';
       /** The edge id, or 'stage' for the stage route's own spans (`from` / `to` in its data metres). */

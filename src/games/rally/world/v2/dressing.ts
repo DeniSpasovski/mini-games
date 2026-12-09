@@ -92,6 +92,169 @@ function elementMid(w: Way, side: 0 | 1, kind: string): [number, number] {
   return [NaN, 0];
 }
 
+/** Classes whose rigid noses take crash cushions (the limited-access roads and their ramps). */
+const NOSE_CLASSES = /^(motorway|trunk|primary_link)/;
+/** A run start is a nose when traffic can reach it: paving at grade within this far ahead on its line (m). */
+const NOSE_AHEAD = [2, 4, 6];
+/** Sand barrel (`sand_barrel`) spacing across and along a cluster (m), its back row this far from the nose. */
+const BARREL_ACROSS = 0.95;
+const BARREL_ALONG = 1.0;
+const BARREL_BACK = 0.65;
+/** A shoulder rail end's row steps in off the rail's line by this much more (m): its outer drum on the paving. */
+const BARREL_IN = 0.5;
+const PAVED = /asphalt|concrete|tarmac|paint/;
+
+/** A rigid run's end facing the traffic of its side, on a limited-access way (`rigidNoses`). */
+export interface RigidNose {
+  way: Way;
+  side: 0 | 1;
+  /** Which of that way side's noses, in order along the way. */
+  nose: number;
+  kind: string;
+  s: number;
+  x: number;
+  z: number;
+  y: number;
+  /** Unit direction the traffic comes from (out of the nose, upstream). */
+  ux: number;
+  uz: number;
+  /** Unit direction across, towards the way's own pavement. */
+  ix: number;
+  iz: number;
+  /** Paving on both sides of it (a gore between two roadways), not a shoulder with the land behind. */
+  gore: boolean;
+  /** Barrels per row, front row first, from the map's `cushion` patches; none listed = none. */
+  rows: number[];
+}
+
+/**
+ * The rigid noses facing traffic: where a Jersey, rail, retaining wall or deck parapet starts on a limited-access way
+ * with paving at grade right ahead of it on its own line (a gore between two roadways, a rail's blunt start on a
+ * shoulder), its end facing the traffic of its side (a one-way way's run start; a two-way way's right run start / left
+ * run end). A grass gore's nose has land ahead, not paving: never a nose.
+ */
+export function rigidNoses(net: Network, field: NetField): RigidNose[] {
+  const out: RigidNose[] = [];
+  for (const w of net.ways) {
+    if (w.internal || !NOSE_CLASSES.test(w.kind)) continue;
+    for (const side of [0, 1] as const) {
+      const sg = side === 0 ? 1 : -1;
+      const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+      const foot = side === 0 ? w.sec.footL : w.sec.footR;
+      const runs: [string, number, number, (i: number) => number][] = [];
+      for (const { kind, runs: r } of barrierPlan(net, field, w, side))
+        for (const [a, b] of r)
+          runs.push([kind, a, b, (i) => pave + barrierOff(w, side, i)]);
+      for (const k of [WALL_CUT, WALL_FILL])
+        for (const [i0, i1] of runsOf(w.wall[side], k))
+          runs.push([
+            k === WALL_CUT ? 'wall' : 'fill_wall',
+            w.al.s[i0],
+            w.al.s[i1],
+            (i) =>
+              k === WALL_CUT
+                ? foot + wallOff(w, i, side)
+                : foot + w.tpl.daylight.wallOffset,
+          ]);
+      for (const [i0, i1] of net.bridgeOf(w) ? [] : runsOf(w.st, ST_DECK)) {
+        const span = deckSpan(net, field, w, i0, i1);
+        if (!span) continue;
+        for (const [a, b] of deckParapetRuns(
+          net,
+          field,
+          w,
+          side,
+          i0,
+          i1,
+          ...span,
+        ))
+          runs.push([
+            'parapet',
+            a,
+            b,
+            () => foot + (PARAPET_IN + PARAPET_OUT) / 2,
+          ]);
+      }
+      const found: Omit<RigidNose, 'nose' | 'rows'>[] = [];
+      for (const [kind, a, b, off] of runs) {
+        // (traffic of this side drives +s on a one-way way and on a two-way way's right; -s on its left)
+        const up = w.oneway || w.stage || side === 1 ? -1 : 1;
+        const s = up < 0 ? a : b;
+        if (s < w.cut0 + 0.5 || s > w.al.length - w.cut1 - 0.5) continue;
+        const fr = frameAt(w, s);
+        const t = sg * off(fr.i);
+        const u = worldT(w, fr.i, fr.f, t);
+        const x = fr.x + fr.tz * u;
+        const z = fr.z - fr.tx * u;
+        const y = net.surfaceAt(w, fr.i, fr.f, sg * pave);
+        const ux = up * fr.tx;
+        const uz = up * fr.tz;
+        const paved = NOSE_AHEAD.some((d) => {
+          const top = field.top(x + ux * d, z + uz * d, y + 1.5);
+          return !!top && PAVED.test(top.surface) && Math.abs(top.h - y) < 1;
+        });
+        if (!paved) continue;
+        // (one nose per place: a rail and the wall it runs into start together)
+        if (found.some((q) => Math.hypot(q.x - x, q.z - z) < 3)) continue;
+        const ix = -sg * fr.tz;
+        const iz = sg * fr.tx;
+        const back = field.top(x - ix * 1.5, z - iz * 1.5, y + 1.5);
+        const gore =
+          !!back && PAVED.test(back.surface) && Math.abs(back.h - y) < 1;
+        found.push({ way: w, side, kind, s, x, z, y, ux, uz, ix, iz, gore });
+      }
+      found.sort((p, q) => p.s - q.s);
+      const specs = net.cushions.get(`${w.id}/${side}`) ?? [];
+      found.forEach((n, k) =>
+        out.push({
+          ...n,
+          nose: k,
+          rows: specs.find((c) => c.nose === k)?.rows ?? [],
+        }),
+      );
+    }
+  }
+  return out;
+}
+
+/** The sand barrels of every nose with rows (`rigidNoses`): front row out ahead, centred on the nose's line. */
+export function cushionBarrels(
+  net: Network,
+  field: NetField,
+  noses = rigidNoses(net, field),
+): { nose: RigidNose; x: number; z: number; y: number; yaw: number }[] {
+  const out: {
+    nose: RigidNose;
+    x: number;
+    z: number;
+    y: number;
+    yaw: number;
+  }[] = [];
+  for (const n of noses) {
+    const R = n.rows.length;
+    n.rows.forEach((m, k) => {
+      const d = BARREL_BACK + (R - 1 - k) * BARREL_ALONG;
+      // (centred on a gore's nose; in front of a shoulder's rail end the row stands on the shoulder, its outer drum
+      // in line with the rail)
+      const shift = n.gore ? 0 : ((m - 1) / 2) * BARREL_ACROSS + BARREL_IN;
+      for (let j = 0; j < m; j++) {
+        const l = (j - (m - 1) / 2) * BARREL_ACROSS + shift;
+        const x = n.x + n.ux * d + n.ix * l;
+        const z = n.z + n.uz * d + n.iz * l;
+        const top = field.top(x, z, n.y + 1.5);
+        out.push({
+          nose: n,
+          x,
+          z,
+          y: top ? top.h : field.ground(x, z),
+          yaw: yawAlong(n.ux, n.uz),
+        });
+      }
+    });
+  }
+  return out;
+}
+
 export function netInstances(
   net: Network,
   field: NetField,
@@ -259,6 +422,9 @@ export function netInstances(
         }
       }
   }
+  // sand barrels in front of the rigid noses the map lists (`cushion` patches)
+  for (const b of cushionBarrels(net, field))
+    put('sand_barrel', 0, b.x, b.y, b.z, b.yaw);
   // traffic signals: at junctions with an OSM signal node, one per incoming arm at its right-hand kerb
   for (const j of net.junctions) {
     if (j.plaza || !j.nodes.some((n) => n.flags & 1)) continue;
