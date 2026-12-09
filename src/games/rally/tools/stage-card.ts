@@ -42,7 +42,7 @@ export const STAGE_CARD_VERSION = 4;
 export function cardImageName(stageId: string, season: Season): string {
   return `${stageId}-${season}`;
 }
-/** A map's folder under maps/ (an id's `_` is a `-` there: `jackie_2` lives in maps/jackie-2/). */
+/** A map's folder under maps/ (an id's `_` is a `-` there). */
 export function mapFolder(mapId: string): string {
   return mapId.replace(/_/g, '-');
 }

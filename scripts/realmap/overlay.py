@@ -2,7 +2,7 @@
 Satellite check: each top-down picture from `topdown.mjs` beside the aerial photo of the same box (`satellite.py`),
 and a 50 % blend of the two, to spot a wrong road line / width, forest edges, ground colours and buildings.
 
-    python scripts/realmap/overlay.py scripts/realmap/jackie.json [--mpp 0.5]
+    python scripts/realmap/overlay.py scripts/realmap/<map>.json [--mpp 0.5]
     python scripts/realmap/overlay.py scripts/realmap/vodno.json --image sources/maps/vodno/ortho/sheet.tif
 
 Reads sources/maps/<id>/topdown/tiles*.json, writes sources/maps/<id>/satellite-check/<along>.jpg (git-ignored: aerial

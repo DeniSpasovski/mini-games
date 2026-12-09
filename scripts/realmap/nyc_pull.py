@@ -26,9 +26,9 @@ OUT = os.path.join(ROOT, 'sources', 'maps', 'jackie', 'nyc-planimetrics')
 MARGIN = 100  # m around the END BOX
 PAGE = 20000
 # The END BOX (world x0, x1, z0, z1; bake.py Proj at jackie.json's origin, +X east, +Z south) and the WEST corridor: the
-# v1 route (maps/jackie/data.json) in CHUNK m pieces, each grown by REACH m (boxes wholly inside the END BOX skipped).
+# route (maps/jackie/route.json) in CHUNK m pieces, each grown by REACH m (boxes wholly inside the END BOX skipped).
 ENDBOX = (1500.0, 4300.0, -2300.0, -900.0)
-ROUTE = os.path.join(ROOT, 'src', 'games', 'rally', 'maps', 'jackie', 'data.json')
+ROUTE = os.path.join(ROOT, 'src', 'games', 'rally', 'maps', 'jackie', 'route.json')
 REACH = 560.0
 CHUNK = 600.0
 

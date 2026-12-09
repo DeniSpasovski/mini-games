@@ -11,10 +11,10 @@ route (3), then build (4-6). This skill is the intake and the order of work. Opt
 `AGENTS.md` "Public repo and licences".
 
 Worked examples, same shape every time (read their `DETAILS.md` first): mountain road `maps/vodno/`, rural `maps/ajvatovci/`,
-tarmac to gravel `maps/petralica/`, three stages on one map `maps/galichica/`, city parkway `maps/jackie/`. Where it exists on this
+tarmac to gravel `maps/petralica/`, three stages on one map `maps/galichica/`, city parkway on the v2 road engine `maps/jackie/`. Where it exists on this
 machine, `sources/maps/vodno/PLAN.md` is the model for your plan.
 
-New real maps use the baker (`scripts/realmap/bake.py`). The v2 road engine (`maps/jackie-2/`) is not the default: ask the orchestrator first.
+New real maps use the baker (`scripts/realmap/bake.py`). The v2 road engine (`maps/jackie/`) is not the default: ask the orchestrator first.
 
 ## 1. Ask first (one message; skip what is already given; never fill a gap from memory)
 

@@ -2,12 +2,12 @@
 Lidar bank: the parkway's surveyed cross slope (superelevation in the bends, crossfall on the straights) from the survey
 lidar's ground (survey.lidar, network_survey.py), both carriageways.
 
-    python scripts/realmap/lidar_bank.py scripts/realmap/jackie-2.json
+    python scripts/realmap/lidar_bank.py scripts/realmap/jackie.json
 
 Reads the bake config's "lidarBank" block:
 
     "lidarBank": { "step": 5, "half": 3.0, "shift": 2.0, "names": ["Jackie Robinson Parkway"],
-                   "out": "src/games/rally/maps/jackie-2/falls.json" }
+                   "out": "src/games/rally/maps/jackie/falls.json" }
 
 Along the stage line and along every one-way motorway edge with one of `names` (the other carriageway), every `step` m:
 a plane fitted to the lidar's 1 m ground cells (median ground return, the cached grids of `lidar_cache`) within

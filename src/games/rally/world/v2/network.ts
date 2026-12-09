@@ -4918,7 +4918,7 @@ export class Network {
   /** Way `w`'s side `side` at sample i faces another deck of one structure with it: no edge, the gap decked. */
   /**
    * Ways w and o are one roadbed (`sharesDeck`), or one is the stage road and the other shares one with the way the
-   * stage road runs on from (the Jackie 2 start ramp beside Highland Blvd): no barrier between them.
+   * stage road runs on from (the Jackie start ramp beside Highland Blvd): no barrier between them.
    */
   sharedRoadbed(w: Way, o: Way): boolean {
     if (sharesDeck(w, o)) return true;

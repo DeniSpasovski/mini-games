@@ -1,5 +1,5 @@
 import { expect, test } from '@rstest/core';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import { World } from '../../src/games/rally/world/world';
 
 /**
@@ -13,7 +13,7 @@ type Field = {
 };
 
 test('jackie 2 field answers do not depend on query order', () => {
-  const world = new World(jackie2Map);
+  const world = new World(jackieMap);
   const f = (world.gen as unknown as { netField: Field }).netField;
   const pts: number[] = [];
   for (let z = -1960; z <= -1580; z += 3)

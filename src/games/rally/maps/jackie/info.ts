@@ -1,32 +1,23 @@
 import type { MapInfo } from '../shared/types';
-import { type ShiftKey, shiftRouteXY } from '../shared/route-shift';
-import routeShiftKeys from './route-shift.json';
 import data from './route.json';
 import { jackieStages } from './stages';
 
 /**
- * Light part of the map (menus, stage select, URL defaults): everything the menus need without the baked data.
- * ./map.ts spreads it into the full `MapDef` and is loaded on demand (`loadMap`, ../index.ts).
- * `route` / `surfaces` are the menu's route outline and surface tags - tests/rally/map-registry.test.ts checks them
- * against the full map.
+ * Light part of the map (menus, stage select, URL defaults). ./map.ts spreads it into the full `MapDef`, loaded on
+ * demand (`loadMap`, ../index.ts). `route` = the stage route's control points (`scripts/realmap/network.py`).
  */
-/** The baked route + the run-out past the Queens Blvd portal, as baked (before `route-shift.json` moves it onto the real carriageway). */
-export const JACKIE_RAW_ROUTE: number[][] = [
-  ...data.route,
-  [2835, -1847],
-  [2866, -1858.6],
-  [2896, -1870.9],
-];
-
 export const jackieInfo: MapInfo = {
   id: 'jackie',
   name: 'The Jackie',
   stages: jackieStages,
-  seed: 4040,
+  seed: 4041,
   geo: { lat: data.meta.origin[0], lon: data.meta.origin[1] },
   credits: [
-    ...data.meta.sources,
-    'Parkway width, carriageway positions, road and street heights (spot elevations), retaining walls, street widths, lanes, sidewalks, junction surfaces, medians, street trees: NYC Planimetric Database, Street Centerline (CSCL) + Street Tree Census (NYC Open Data)',
+    'Roads, bridges, land use, buildings: (c) OpenStreetMap contributors (ODbL); Kew Gardens buildings OpenStreetMap lacks: NYC Building Footprints (NYC Open Data)',
+    'Walls and roofs of the buildings seen from the parkway: NYC 3-D Building Model (NYC Open Data)',
+    'Elevation: USGS 3D Elevation Program (3DEP) bare-earth DEM and NYC lidar point cloud, public domain; horizon: AWS Terrain Tiles (Terrarium)',
+    'Land cover: ESA WorldCover 10 m 2021 v200 (CC BY 4.0)',
+    'Roadside look: YouTube drive videos of the parkway - reference only, nothing copied',
   ],
   sources: [
     {
@@ -38,12 +29,12 @@ export const jackieInfo: MapInfo = {
     {
       label: 'OpenStreetMap',
       url: 'https://www.openstreetmap.org/copyright',
-      note: 'route, parkway carriageways + ramps, streets, bridges, land use, buildings with NYC roof heights - (c) OpenStreetMap contributors, ODbL',
+      note: 'road network (every street, ramp, bridge and tunnel), land use, buildings with NYC roof heights - (c) OpenStreetMap contributors, ODbL',
     },
     {
       label: 'USGS 3D Elevation Program (3DEP)',
       url: 'https://www.usgs.gov/3d-elevation-program',
-      note: 'bare-earth lidar elevation - US public domain',
+      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud - US public domain',
     },
     {
       label: 'AWS Terrain Tiles (Terrarium)',
@@ -56,15 +47,30 @@ export const jackieInfo: MapInfo = {
       note: 'land cover - contains modified Copernicus Sentinel data (2021), CC BY 4.0',
     },
     {
-      label:
-        'NYC Planimetric Database, Street Centerline (CSCL), Street Tree Census (NYC Open Data)',
+      label: 'NYC Planimetric Database (NYC Open Data)',
       url: 'https://opendata.cityofnewyork.us/',
-      note: 'the parkway carriageway width along the whole stage; street widths, lanes and sidewalks at the Kew Gardens end; street surface, medians and street trees of the junction - NYC Office of Technology and Innovation, NYC DOT, NYC Parks',
+      note: 'street widths (roadbed, medians), surveyed spot heights, Kew Gardens islands, painted medians and park - NYC Office of Technology and Innovation',
+    },
+    {
+      label: 'NYC Building Footprints (NYC Open Data)',
+      url: 'https://data.cityofnewyork.us/d/5zhs-2jue',
+      note: 'Kew Gardens buildings missing from OpenStreetMap (outline, roof height) - NYC Office of Technology and Innovation',
+    },
+    {
+      label: 'NYC 3-D Building Model (NYC Open Data)',
+      url: 'https://data.cityofnewyork.us/d/tnru-abg2',
+      note: 'walls and roofs of the buildings seen from the parkway (Kew Gardens, Cypress Hills, Woodhaven) - NYC Office of Technology and Innovation',
+    },
+    {
+      label: 'NYC DOT Bike Routes (NYC Open Data)',
+      url: 'https://data.cityofnewyork.us/d/mzxg-pwib',
+      note: 'protected bike lanes - NYC Department of Transportation',
     },
   ],
   stageNumber: 3,
-  // The stage area + a 2 km ring of terrain and water only (scripts/realmap/extend.py: no roads, buildings or scatter there).
-  bounds: { minX: -5150, maxX: 5550, minZ: -4300, maxZ: 4300 },
+  bounds: { minX: -3300, maxX: 3700, minZ: -2400, maxZ: 2400 },
+  previewRelief: 1.8,
+  previewCut: 'route',
   environment: {
     sunElevation: 42,
     sunAzimuth: 330,
@@ -159,13 +165,14 @@ export const jackieInfo: MapInfo = {
         vignette: 0.18,
       },
     },
-    groundTint: { grass: '#7d8f4c', amount: 0.55 },
+    // Summer grass a deeper, greener olive (the drive video's verges, hue ~85 against the game's ~62); under the lidar
+    // woods' closed crowns a dark forest floor (`shade`, drive video 3:27-3:32: litter and humus, the mown verge stays green).
+    groundTint: { grass: '#5c7d3c', amount: 0.7, shade: 0.55 },
     groundTints: {
-      spring: { grass: '#72a640', amount: 0.65, variety: 1 },
-      autumn: { grass: '#867438', amount: 0.65 },
+      spring: { grass: '#72a640', amount: 0.65, variety: 1, shade: 0.5 },
+      autumn: { grass: '#867438', amount: 0.65, shade: 0.5 },
     },
   },
-  // Baked route + the run-out past the Queens Blvd portal, shifted onto the real carriageway (see `road.points` in ./map.ts).
-  route: shiftRouteXY(JACKIE_RAW_ROUTE, routeShiftKeys as ShiftKey[]),
+  route: data.route,
   surfaces: ['tarmac'],
 };
