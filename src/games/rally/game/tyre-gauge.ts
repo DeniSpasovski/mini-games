@@ -10,6 +10,8 @@ import { tempLevel, type TempWindow } from '../physics/tyre-temp';
 
 /** Colour / number refreshes per second (temperatures move slowly; the steering follows every frame). */
 const COLOUR_HZ = 10;
+/** °C the tread surface must run over the core before the outline shows it. */
+const SURFACE_OUTLINE_GAP = 10;
 
 type Rgb = readonly [number, number, number];
 const WHITE: Rgb = [238, 240, 242];
@@ -45,8 +47,9 @@ export function brakeColor(level: number): Rgb {
 }
 
 export interface TyreGaugeState {
-  /** FL, FR, RL, RR (°C). */
+  /** FL, FR, RL, RR (°C): the core (the tyre's state, the fill) and the tread surface (the outline after a slide). */
   temps: readonly number[];
+  surfaces: readonly number[];
   window: TempWindow;
   /** Brake levels (`brakeLevel`) and disc temperatures (°C), same order. */
   brakes: readonly number[];
@@ -97,11 +100,23 @@ export class TyreGauge {
     this.nextColours = now + 1000 / COLOUR_HZ;
     s.temps.forEach((t, i) => {
       const level = Math.round(tempLevel(t, s.window) * 20) / 20;
+      const surf = s.surfaces[i];
+      // The outline takes the surface's colour while a slide has it clearly hotter than the core.
+      const hot = surf - t > SURFACE_OUTLINE_GAP;
+      const outline = hot
+        ? Math.round(tempLevel(surf, s.window) * 20) / 20
+        : -1;
       const el = this.tyres[i];
-      this.put(i, String(level), () => {
+      this.put(i, `${level}|${outline}`, () => {
         const [r, g, b] = tyreColor(level);
         el.style.backgroundColor = `rgba(${r}, ${g}, ${b}, 0.6)`;
-        el.title = `${Math.round(t)}°C`;
+        if (outline < 0) el.style.borderColor = el.style.boxShadow = '';
+        else {
+          const [ro, go, bo] = tyreColor(outline);
+          el.style.borderColor = `rgb(${ro}, ${go}, ${bo})`;
+          el.style.boxShadow = `0 0 4px 1px rgba(${ro}, ${go}, ${bo}, 0.8)`;
+        }
+        el.title = `${Math.round(t)}°C (surface ${Math.round(surf)}°C)`;
       });
     });
     s.brakes.forEach((b, i) => {

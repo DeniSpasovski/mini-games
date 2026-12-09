@@ -238,6 +238,8 @@ export class ReplayTrack {
       w.omega = L(wheelCol(k, W.omega));
       w.spin += w.omega * dt;
       w.temp = L(wheelCol(k, W.temp));
+      // Replays record the grip temperature only: the HUD shows it as both layers.
+      w.surfaceTemp = w.coreTemp = w.temp;
       w.brakeTemp = L(wheelCol(k, W.disc));
       w.steerAngle = steerRad * w.axle.steer;
       w.absFactor = fl & F_ABS_ACTIVE ? 0.5 : 1;
