@@ -128,6 +128,18 @@ export function glowSources(def: NightSkyDef): GlowSource[] {
   }));
 }
 
+/**
+ * An overcast night's cloud base in scene radiance, as the dark-adapted eye sees it: the towns' light bounced back off
+ * the deck (clouds over a town are ~3x its clear-night zenith glow, so a city's overcast sky is a lit orange-grey and a
+ * dark site's stays black). The moon and stars are gone behind it.
+ */
+export function overcastNight(def: NightSkyDef): RGB {
+  const glow = Math.max(0, cdOfMag(def.sqm) - cdOfMag(NATURAL_SQM)) * 3;
+  const c: RGB = [0, 0, 0];
+  for (let k = 0; k < 3; k++) c[k] = glow * (0.3 + 0.7 * GLOW_N[k]) * LUX;
+  return eyeColour(c, luminance(c) / LUX);
+}
+
 /** Moonless sky luminance (cd/m^2, no colour) and its town-glow share at a view direction: natural + towns. */
 function moonless(
   el: number,

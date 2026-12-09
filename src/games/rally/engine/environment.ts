@@ -59,10 +59,14 @@ import {
   NIGHT_SUN_ELEVATION,
   NightSky,
 } from './night';
-import type { EnvironmentDef } from '../maps/shared/types';
+import type { EnvironmentDef, NightSkyDef } from '../maps/shared/types';
 import { seasonMonth } from '../maps/shared/climate';
-import { nightLight, type NightLight } from './night-sky/night-light';
-import { eyeHorizon, RealNightSky } from './night-sky/real-sky';
+import {
+  nightLight,
+  overcastNight,
+  type NightLight,
+} from './night-sky/night-light';
+import { eyeHorizon, eyeSky, RealNightSky } from './night-sky/real-sky';
 import { getTexture } from './textures';
 import {
   setCarEnvSun,
@@ -517,6 +521,17 @@ function urlString(name: string): string | undefined {
  * fill, exponential fog and an image-based-lighting env map baked from the sky.
  * The same Environment is used by the game and all debug pages.
  */
+/** An overcast night's fog and sky colour over a map with a night sky: its town-lit cloud base, never below the plain night fog. */
+function overcastFog(def: NightSkyDef): Color {
+  const c = eyeSky(overcastNight(def));
+  const f = new Color(NIGHT.fogColor);
+  return new Color(
+    Math.max(c[0], f.r),
+    Math.max(c[1], f.g),
+    Math.max(c[2], f.b),
+  );
+}
+
 export class Environment {
   readonly sky = new Sky();
   readonly sun = new DirectionalLight(0xfff1dc, 3);
@@ -874,7 +889,12 @@ export class Environment {
     this.scene.fog = this.night
       ? new FogExp2(
           // Real night: the sky's own horizon all round.
-          real ? new Color(...eyeHorizon(real)) : new Color(NIGHT.fogColor),
+          real
+            ? new Color(...eyeHorizon(real))
+            : this.night && !clear && def.nightSky
+              ? // An overcast night: the cloud base lit by the towns below (never darker than the plain night fog).
+                overcastFog(def.nightSky)
+              : new Color(NIGHT.fogColor),
           def.fogDensity * NIGHT.fogDensity,
         )
       : new FogExp2(
