@@ -561,6 +561,9 @@ export class Environment {
   private nightSky: NightSky;
   /** The real night sky of a map with `nightSky` (built on its first night) and this night's light. */
   private realSky?: RealNightSky;
+  /** An overcast night's sky colour (the fog's) and, in fog weather, the fog layer's: `follow` blends them by height. */
+  private nightDeck: Color | null = null;
+  private nightFogLayer: Color | null = null;
   private realLight: NightLight | null = null;
   private quality: QualitySettings;
   private target = new Object3D();
@@ -881,8 +884,8 @@ export class Environment {
         );
     // An overcast night: no sky dome is drawn, so the cloud deck behind the land is the fog's own colour (the far ridges
     // fade into it instead of standing out as a band against black).
-    this.scene.background =
-      this.night && !clear ? this.scene.fog.color.clone() : null;
+    this.nightDeck = this.night && !clear ? this.scene.fog.color.clone() : null;
+    this.scene.background = this.nightDeck?.clone() ?? null;
     // Cloud shadows, height fog + sun glow, foliage wind (engine/world-shading.ts).
     setWorldShading({
       sunDir: this.sunDir,
@@ -920,6 +923,7 @@ export class Environment {
     const fog = this.weatherLook.fog;
     const sky = this.sky.material.uniforms.skyFog.value as Vector4;
     if (!fog) {
+      this.nightFogLayer = null;
       setFogLayer(null);
       sky.w = 0;
       return;
@@ -937,6 +941,7 @@ export class Environment {
       { top: this.stageBase + fog.top, visibility: fog.visibility },
       color,
     );
+    this.nightFogLayer = this.night ? color : null;
     const u = worldUniforms.wsFogLayer.value;
     sky.set(0, u.y, u.z, 1);
     (this.sky.material.uniforms.skyFogColor.value as Color).copy(color);
@@ -1339,6 +1344,15 @@ export class Environment {
     this.sky.position.copy(cameraPos);
     const sky = this.sky.material.uniforms.skyFog.value as Vector4;
     if (sky.w > 0) sky.x = worldUniforms.wsFogLayer.value.x - cameraPos.y;
+    // A foggy night: inside the fog the sky is the fog's own grey murk, above it the dark night over the layer.
+    const bg = this.scene.background;
+    if (this.nightDeck && this.nightFogLayer && bg instanceof Color) {
+      const depth = worldUniforms.wsFogLayer.value.x - cameraPos.y;
+      bg.copy(this.nightDeck).lerp(
+        this.nightFogLayer,
+        MathUtils.smoothstep(depth, -40, 10),
+      );
+    }
     this.nightSky.group.position.copy(cameraPos);
     if (this.realSky) {
       this.realSky.group.position.copy(cameraPos);
