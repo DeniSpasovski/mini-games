@@ -103,9 +103,8 @@ export class TyreGauge {
       const surf = s.surfaces[i];
       // The outline takes the surface's colour while a slide has it clearly hotter than the core.
       const hot = surf - t > SURFACE_OUTLINE_GAP;
-      const outline = hot
-        ? Math.round(tempLevel(surf, s.window) * 20) / 20
-        : -1;
+      // Coarse steps (a quarter of the window): a slide's surface swings fast, and each change repaints the gauge.
+      const outline = hot ? Math.round(tempLevel(surf, s.window) * 4) / 4 : -1;
       const el = this.tyres[i];
       this.put(i, `${level}|${outline}`, () => {
         const [r, g, b] = tyreColor(level);
@@ -114,7 +113,7 @@ export class TyreGauge {
         else {
           const [ro, go, bo] = tyreColor(outline);
           el.style.borderColor = `rgb(${ro}, ${go}, ${bo})`;
-          el.style.boxShadow = `0 0 4px 1px rgba(${ro}, ${go}, ${bo}, 0.8)`;
+          el.style.boxShadow = `0 0 0 1px rgb(${ro}, ${go}, ${bo})`;
         }
         el.title = `${Math.round(t)}°C (surface ${Math.round(surf)}°C)`;
       });
