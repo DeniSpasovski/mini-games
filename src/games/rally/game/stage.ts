@@ -349,6 +349,7 @@ export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   petralica: 1,
   // 3: the stage rebuilt on the v2 road engine took over the id (the old one ended at 2): every earlier time is kept as an old run
   jackie: 3,
+  jackie_westbound: 1,
   galichica_west: 1,
   galichica_east: 1,
   prespa_ohrid: 1,
