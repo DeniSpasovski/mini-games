@@ -419,6 +419,7 @@ type MatId =
   | 'stage'
   | 'concrete_pave'
   | 'junction'
+  | 'junctionHw'
   | 'sidewalk'
   | 'island'
   | 'lawn'
@@ -529,6 +530,8 @@ function materials(): Record<MatId, MeshStandardMaterial> {
     stage: road('asphalt_parkway', 3),
     concrete_pave: road('concrete_highway', 3, 0.6),
     junction: road('asphalt_street', 1),
+    // a junction whose highest-class road is a parkway / ramp: its asphalt, no street-tone patch where they meet (R2-1)
+    junctionHw: road('asphalt_parkway', 1),
     sidewalk: road('sidewalk', 1),
     // a plaza island's top: over the paving and the roads running under it, so its depth bias beats theirs (from afar
     // the asphalt's own bias would pull it through the island's top)
@@ -1395,7 +1398,7 @@ export function* netMeshJob(
   underMedians(net, field, tiles);
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
   const pads = net.medianPads.map(
-    (pad) => [pad, medianPad(field, pad, tiles)] as const,
+    (pad) => [pad.at, medianPad(field, pad.at, tiles, pad.rise)] as const,
   );
   medianBed(net, field, tiles, pads);
   bikeLanes(net, tiles);
@@ -3792,13 +3795,16 @@ const TIERS: [r: number, top: number][] = [
 
 /** A median's concrete pad above its land (`NetworkDef.medianPads`, convex outline, m). */
 const PAD_LIFT = 0.05;
+/** Texture repeat of an old footing's weathered cast concrete (m, the bridges' concrete). */
+const PAD_OLD_TEX = 3;
 
-/** A concrete pad in a median (`NetworkDef.medianPads`): a slab a hand over the land under it (a plane: it
+/** A concrete pad in a median (`NetworkDef.medianPads`): a slab `rise` (a hand) over the land under it (a plane: it
  * follows the bed's fall), sides into the land. Returns its top. */
 function medianPad(
   field: NetField,
   pad: number[],
   tiles: Tiles,
+  rise = PAD_LIFT,
 ): (x: number, z: number) => number {
   const n = pad.length / 2;
   if (n < 3) return () => -Infinity;
@@ -3843,18 +3849,22 @@ function medianPad(
   const plane = fitPlane(A, B);
   if (!plane) return () => -Infinity;
   const top = (x: number, z: number) =>
-    plane[0] + plane[1] * (x - cx) + plane[2] * (z - cz) + PAD_LIFT;
-  const acc = tiles.at('sidewalk', cx, cz);
-  const uv = (x: number, z: number): [number, number] => [
-    x / SIDEWALK_TEX,
-    z / SIDEWALK_TEX,
-  ];
-  const c = acc.v(cx, top(cx, cz), cz, ...uv(cx, cz));
+    plane[0] + plane[1] * (x - cx) + plane[2] * (z - cz) + rise;
+  // (a footing standing proud of the land - an old pier's base, lidar - is weathered cast concrete, not paving slabs)
+  const old = rise > 0.3;
+  const tex = old ? PAD_OLD_TEX : SIDEWALK_TEX;
+  const acc = tiles.at(old ? 'kerb' : 'sidewalk', cx, cz);
+  // (its top a shade under fresh, its sides grimier down to a dark foot where the soil splashes)
+  const cTop = old ? 0.88 : 1;
+  const cUp = old ? 0.8 : 1;
+  const cFoot = old ? 0.55 : 1;
+  const uv = (x: number, z: number): [number, number] => [x / tex, z / tex];
+  const c = acc.v(cx, top(cx, cz), cz, ...uv(cx, cz), cTop);
   for (let k = 0; k < n; k++) {
     const [ax, az] = [pad[k * 2], pad[k * 2 + 1]];
     const [bx, bz] = [pad[((k + 1) % n) * 2], pad[((k + 1) % n) * 2 + 1]];
-    const a = acc.v(ax, top(ax, az), az, ...uv(ax, az));
-    const b = acc.v(bx, top(bx, bz), bz, ...uv(bx, bz));
+    const a = acc.v(ax, top(ax, az), az, ...uv(ax, az), cTop);
+    const b = acc.v(bx, top(bx, bz), bz, ...uv(bx, bz), cTop);
     // (facing up whichever way the map's outline turns)
     if ((ax - cx) * (bz - cz) - (az - cz) * (bx - cx) < 0)
       acc.idx.push(c, a, b);
@@ -3869,14 +3879,15 @@ function medianPad(
     for (let i = 0; i <= m; i++) {
       const x = ax + ((bx - ax) * i) / m;
       const z = az + ((bz - az) * i) / m;
-      const d = (L * i) / m / SIDEWALK_TEX;
-      const up = acc.v(x, top(x, z), z, d, 0);
+      const d = (L * i) / m / tex;
+      const up = acc.v(x, top(x, z), z, d, 0, cUp);
       const dn = acc.v(
         x,
         land(x, z) - 0.2,
         z,
         d,
-        (top(x, z) - land(x, z) + 0.2) / SIDEWALK_TEX,
+        (top(x, z) - land(x, z) + 0.2) / tex,
+        cFoot,
       );
       if (prev) {
         if (out) acc.idx.push(prev[0], prev[1], dn, prev[0], dn, up);
@@ -4542,7 +4553,12 @@ function junctionSurface(
     }
     return acc;
   };
-  fill(j.poly, 'junction', 0, TEX);
+  // (one surface per junction: its highest-class road's asphalt)
+  let top = j.arms[0]?.way;
+  for (const a of j.arms)
+    if (a.way.tpl.rank > (top?.tpl.rank ?? -1)) top = a.way;
+  const own = top ? pavedMat(top) : 'asphalt';
+  fill(j.poly, own === 'asphalt' ? 'junction' : 'junctionHw', 0, TEX);
   if (bridged) {
     fill(j.poly, 'kerb', -DECK_DEPTH, TEX, true);
     const p = parts.at(cx, cz);

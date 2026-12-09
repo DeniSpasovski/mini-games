@@ -43,6 +43,9 @@ export interface CornerGeo {
   b: number;
 }
 
+/** Mean width (m) under which a long chord corner is a sliver, not a corner (`clusterOutline`). */
+const SLIVER_W = 0.6;
+
 const leftX = (a: ArmGeo) => a.dz;
 const leftZ = (a: ArmGeo) => -a.dx;
 
@@ -338,6 +341,7 @@ export function simple(p: number[]): boolean {
 export function clusterOutline(
   arms: ArmGeo[],
   grow = true,
+  paved?: number[],
 ): {
   poly: number[];
   corners: CornerGeo[];
@@ -398,7 +402,9 @@ export function clusterOutline(
     const [ox, oz] = edgePt(a, 1, 0, a.swL);
     const [qx, qz] = edgePt(b, -1, 0, b.swR);
     const hit = intersect(ox, oz, a.dx, a.dz, qx, qz, b.dx, b.dz);
-    const cp = [aL[0], aL[1], bR[0], bR[1], bRo[0], bRo[1]];
+    // only between arms that face each other across open ground (a short chord)
+    if (Math.hypot(bR[0] - aL[0], bR[1] - aL[1]) > 40) continue;
+    const tail: number[] = [bRo[0], bRo[1]];
     if (
       hit &&
       hit[0] > -6 &&
@@ -406,14 +412,250 @@ export function clusterOutline(
       hit[1] > -6 &&
       hit[1] < b.cut + 2
     )
-      cp.push(ox + a.dx * hit[0], oz + a.dz * hit[0]);
-    cp.push(aLo[0], aLo[1]);
-    // only between arms that face each other across open ground (a short chord)
-    if (Math.hypot(bR[0] - aL[0], bR[1] - aL[1]) > 40) continue;
+      tail.push(ox + a.dx * hit[0], oz + a.dz * hit[0]);
+    tail.push(aLo[0], aLo[1]);
+    // the kerb follows the paved outline (its kerb returns) where it can, else the chord
+    const kerb = paved ? kerbAlong(paved, a, b, aL, bR) : undefined;
+    const chordCp = [aL[0], aL[1], bR[0], bR[1], ...tail];
+    let cp = kerb ? [...kerb, ...tail] : chordCp;
+    let kerbN = (kerb?.length ?? 4) / 2;
+    if (
+      kerb &&
+      !(
+        simple(cp) &&
+        Math.abs(area(cp)) > 0.3 &&
+        Math.abs(area(cp)) < Math.abs(area(chordCp)) * 1.5 + 4 &&
+        !overPaving(cp, paved!)
+      )
+    ) {
+      cp = chordCp;
+      kerbN = 2;
+    }
+    // (a chord corner over twice a kerb return's length that is only a sliver - under SLIVER_W m wide on average - is
+    // a strip of sidewalk drawn across the junction, not a corner: X2's 27 m one)
+    const chord = Math.hypot(bR[0] - aL[0], bR[1] - aL[1]);
+    if (
+      kerbN === 2 &&
+      chord > Math.PI * Math.max(a.radius, b.radius) &&
+      Math.abs(area(cp)) / chord < SLIVER_W
+    )
+      continue;
     if (simple(cp) && Math.abs(area(cp)) > 0.3)
-      corners.push({ poly: cp, a: i, b: j, kerbN: 2 });
+      corners.push({ poly: cp, a: i, b: j, kerbN });
   }
   return { poly, corners };
+}
+
+/**
+ * The paved outline's run from arm a's left kerb end to arm b's right kerb end (the shorter way round), starting at
+ * `aL` and ending at `bR`: the kerb line of the sidewalk corner between them. Undefined when the run strays (longer
+ * than 1.6x the chord + 3 m: a kerb return, not a walk round an arm).
+ */
+function kerbAlong(
+  paved: number[],
+  a: ArmGeo,
+  b: ArmGeo,
+  aL: [number, number],
+  bR: [number, number],
+): number[] | undefined {
+  const n = paved.length / 2;
+  if (n < 3) return undefined;
+  const near = (q: [number, number]) => {
+    let bi = 0;
+    let bd = Infinity;
+    for (let k = 0; k < n; k++) {
+      const d = Math.hypot(paved[k * 2] - q[0], paved[k * 2 + 1] - q[1]);
+      if (d < bd) {
+        bd = d;
+        bi = k;
+      }
+    }
+    return [bi, bd] as const;
+  };
+  const [ia, da] = near(aL);
+  const [ib, db] = near(bR);
+  if (da > 2 || db > 2 || ia === ib) return undefined;
+  const walk = (step: 1 | -1) => {
+    const pts: number[] = [];
+    let len = 0;
+    let px = aL[0];
+    let pz = aL[1];
+    for (let k = ia; ; k = (k + step + n) % n) {
+      if (k !== ia && k !== ib) {
+        const x = paved[k * 2];
+        const z = paved[k * 2 + 1];
+        len += Math.hypot(x - px, z - pz);
+        pts.push(x, z);
+        px = x;
+        pz = z;
+      }
+      if (k === ib) break;
+    }
+    len += Math.hypot(bR[0] - px, bR[1] - pz);
+    return { pts, len };
+  };
+  const f = walk(1);
+  const r = walk(-1);
+  const w = f.len <= r.len ? f : r;
+  const chord = Math.hypot(bR[0] - aL[0], bR[1] - aL[1]);
+  if (w.len > chord * 1.6 + 3) return undefined;
+  // drop the arm-end lip points past either cut (they lie on the arms' own surfaces)
+  const along = (g: ArmGeo, x: number, z: number) =>
+    (x - g.ox) * g.dx + (z - g.oz) * g.dz;
+  const pts = w.pts;
+  while (pts.length >= 2 && along(a, pts[0], pts[1]) > a.cut - 0.05)
+    pts.splice(0, 2);
+  while (
+    pts.length >= 2 &&
+    along(b, pts[pts.length - 2], pts[pts.length - 1]) > b.cut - 0.05
+  )
+    pts.splice(pts.length - 2, 2);
+  return [aL[0], aL[1], ...pts, bR[0], bR[1]];
+}
+
+/** More than 4 % of polygon `p` (sampled on a 0.5 m grid) lies on the paved outline `paved`. */
+function overPaving(p: number[], paved: number[]): boolean {
+  let x0 = Infinity;
+  let z0 = Infinity;
+  let x1 = -Infinity;
+  let z1 = -Infinity;
+  for (let k = 0; k < p.length; k += 2) {
+    x0 = Math.min(x0, p[k]);
+    x1 = Math.max(x1, p[k]);
+    z0 = Math.min(z0, p[k + 1]);
+    z1 = Math.max(z1, p[k + 1]);
+  }
+  let n = 0;
+  let on = 0;
+  for (let z = z0 + 0.25; z < z1; z += 0.5)
+    for (let x = x0 + 0.25; x < x1; x += 0.5) {
+      if (!inPolygon(p, x, z)) continue;
+      n++;
+      if (inPolygon(paved, x, z) && polygonDistance(paved, x, z) > 0.3) on++;
+    }
+  return n > 0 && on > n * 0.04;
+}
+
+/** A notch in a paved outline narrower than this at its mouth (m) is paved over (`closeSlots`). */
+const SLOT_W = 1.6;
+
+/**
+ * Narrow slots in a cluster's paved outline - the land between two arms running side by side into it (a ramp pair's
+ * median, R2-1), at most SLOT_W across at the mouth and deeper than twice that - paved: the strip between them ends at
+ * the junction's edge instead of running into its paving as a dirt groove.
+ */
+export function closeSlots(poly: number[]): number[] {
+  let p = poly;
+  for (let guard = 0; guard < 20; guard++) {
+    const n = p.length / 2;
+    if (n < 6) return p;
+    const a0 = Math.abs(area(p));
+    let done = true;
+    for (let i = 0; i < n && done; i++) {
+      let len = 0;
+      for (let k = 1; k <= Math.min(16, n - 3); k++) {
+        const j = (i + k) % n;
+        const q = (i + k - 1) % n;
+        len += Math.hypot(p[j * 2] - p[q * 2], p[j * 2 + 1] - p[q * 2 + 1]);
+        if (k < 2) continue;
+        const gap = Math.hypot(
+          p[j * 2] - p[i * 2],
+          p[j * 2 + 1] - p[i * 2 + 1],
+        );
+        if (gap > SLOT_W || len < gap * 2 + 2) continue;
+        const mx = (p[i * 2] + p[j * 2]) / 2;
+        const mz = (p[i * 2 + 1] + p[j * 2 + 1]) / 2;
+        if (inPolygon(p, mx, mz)) continue;
+        // drop the vertices between i and j
+        const out: number[] = [];
+        for (let m = 0; m < n; m++) {
+          const d = (m - i + n) % n;
+          if (d > 0 && d < k) continue;
+          out.push(p[m * 2], p[m * 2 + 1]);
+        }
+        if (simple(out) && Math.abs(area(out)) > a0) {
+          p = out;
+          done = false;
+          break;
+        }
+      }
+    }
+    if (done) return p;
+  }
+  return p;
+}
+
+/**
+ * Kerb returns on a cluster's paved outline: every inside corner (a notch where two kerb lines meet, reflex for the
+ * paving) is rounded with a fillet of the nearest arm's kerb return radius (3-6 m by class), shortened so it never
+ * takes more than 45 % of either edge. Paving only grows (the fillet sits in the notch). Corners opening wider than
+ * 165 deg (nearly straight) or narrower than 30 deg (a gore or a median slot between side-by-side arms) stay sharp.
+ */
+export function filletOutline(raw: number[], arms: ArmGeo[]): number[] {
+  const poly = closeSlots(raw);
+  const n = poly.length / 2;
+  if (n < 4) return poly;
+  const ccw = area(poly) > 0;
+  const out: number[] = [];
+  const radiusAt = (x: number, z: number): number => {
+    let best = Infinity;
+    let r = 3;
+    for (const a of arms) {
+      // distance to the arm's centre line from its node to its cut
+      const t = Math.max(
+        0,
+        Math.min(a.cut, (x - a.ox) * a.dx + (z - a.oz) * a.dz),
+      );
+      const d = Math.hypot(a.ox + a.dx * t - x, a.oz + a.dz * t - z);
+      if (d < best) {
+        best = d;
+        r = a.radius;
+      }
+    }
+    return Math.min(6, r);
+  };
+  for (let i = 0; i < n; i++) {
+    const px = poly[((i + n - 1) % n) * 2];
+    const pz = poly[((i + n - 1) % n) * 2 + 1];
+    const vx = poly[i * 2];
+    const vz = poly[i * 2 + 1];
+    const nx = poly[((i + 1) % n) * 2];
+    const nz = poly[((i + 1) % n) * 2 + 1];
+    const lu = Math.hypot(px - vx, pz - vz);
+    const lw = Math.hypot(nx - vx, nz - vz);
+    const cr = (vx - px) * (nz - vz) - (vz - pz) * (nx - vx);
+    // reflex for the paving: turns against the ring's winding
+    const reflex = ccw ? cr < -1e-9 : cr > 1e-9;
+    if (!reflex || lu < 0.3 || lw < 0.3) {
+      out.push(vx, vz);
+      continue;
+    }
+    const ux = (px - vx) / lu;
+    const uz = (pz - vz) / lu;
+    const wx = (nx - vx) / lw;
+    const wz = (nz - vz) / lw;
+    const open = Math.acos(Math.max(-1, Math.min(1, ux * wx + uz * wz)));
+    const deg = (open * 180) / Math.PI;
+    if (deg > 165 || deg < 30) {
+      out.push(vx, vz);
+      continue;
+    }
+    const t = Math.min(
+      radiusAt(vx, vz) / Math.tan(open / 2),
+      0.45 * lu,
+      0.45 * lw,
+    );
+    if (t < 0.25) {
+      out.push(vx, vz);
+      continue;
+    }
+    const a: [number, number] = [vx + ux * t, vz + uz * t];
+    const b: [number, number] = [vx + wx * t, vz + wz * t];
+    out.push(a[0], a[1]);
+    for (const q of bezier(a, [vx, vz], b, 6)) out.push(q[0], q[1]);
+    out.push(b[0], b[1]);
+  }
+  return out;
 }
 
 /**
@@ -543,7 +785,7 @@ export function unionOutline(polys: number[][], cell = 0.4): number[] {
     if (!found || (ci === si && cj === sj)) break;
   }
   if (pts.length < 3) return [];
-  return simplifyClosed(pts, cell * 0.6).flat();
+  return simplifyClosed(pts, cell * 0.95).flat();
 }
 
 /** Douglas-Peucker on a closed ring. */

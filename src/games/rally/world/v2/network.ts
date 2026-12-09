@@ -20,6 +20,7 @@ import {
 import {
   type ArmGeo,
   clusterOutline,
+  filletOutline,
   type CornerGeo,
   junctionCuts,
   junctionOutline,
@@ -932,7 +933,7 @@ export class Network {
   /** Small city parks (`NetworkDef.parks`): footpaths and fountains. */
   readonly parks: NetPark[];
   /** Concrete pads in the medians (`NetworkDef.medianPads`). */
-  readonly medianPads: number[][];
+  readonly medianPads: { at: number[]; rise?: number }[];
   /** Protected bike lanes on street centrelines (`NetworkDef.bikeLanes`). */
   readonly bikeLanes: number[][];
   /** Red bus lanes (`NetworkDef.busLanes`). */
@@ -1067,7 +1068,9 @@ export class Network {
       }));
     this.underMedians = (sp?.medians ?? []).filter((m) => m.length >= 6);
     this.parks = def.parks ?? [];
-    this.medianPads = def.medianPads ?? [];
+    this.medianPads = (def.medianPads ?? []).map((p) =>
+      Array.isArray(p) ? { at: p } : p,
+    );
     this.bikeLanes = def.bikeLanes ?? [];
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
@@ -4043,8 +4046,8 @@ export class Network {
         );
       }
       const j = this.makeJunction(members, arms);
-      const poly = unionOutline(parts);
-      const { corners } = clusterOutline(arms, false);
+      const poly = filletOutline(unionOutline(parts), arms);
+      const { corners } = clusterOutline(arms, false, poly);
       for (const a of arms) {
         if (a.atEnd) a.way.cut1 = a.cut;
         else a.way.cut0 = a.cut;

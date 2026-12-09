@@ -277,9 +277,13 @@ export const jackieMap: MapDef = {
     // the cemetery stretch's median: a raised planting bed between the median barriers (NOAA 2017 lidar: ~0.9 m over
     // the lanes, a hand under the barrier tops here; aerial: low plants)
     medianBeds: [{ from: 2680, to: 2850, rise: 0.7 }],
-    // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete pad (NYS 2024 aerial, ~16 x 5 m)
+    // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete footing (NYS 2024 aerial, ~16 x 5 m;
+    // NOAA 2017 lidar: a flat top 0.9 m over the bed's ground around it)
     medianPads: [
-      [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
+      {
+        at: [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
+        rise: 0.9,
+      },
     ],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
     // to past Park Lane's approach (opposite lane 1:05-1:20)
