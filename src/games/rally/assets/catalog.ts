@@ -71,9 +71,11 @@ export interface AssetMeta {
     r: number;
     h: number;
     slow?: number;
-    /** Bursts when hit: the car throws this spray (game/sand-burst.ts) as the drum tips over. */
+    /** Bursts when hit: the car throws this spray (game/sand-burst.ts) and the drum is replaced by its `sand_spill` twin. */
     burst?: 'sand';
   };
+  /** Moved at run time (`InstanceStreamer.setMatrix`): its draw slot is tracked from the first draw, so a move shows at once. */
+  moves?: boolean;
   /**
    * Variants the load builds at the `lazy` LODs (default `[0]`): one per distinct set of materials, so every shader
    * compiles behind the loading screen (a test checks that no other variant adds one).
@@ -1721,13 +1723,27 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Sand barrel',
     category: 'structures',
     description:
-      'Yellow sand-filled crash cushion drum with a black lid, 0.9 m across, 1.05 m tall. Placed in rows in front of a rigid nose facing traffic (a gore Jersey, a rail end). Bursts when hit: tips over, sprays sand and takes a little speed off the car.',
+      'Yellow sand-filled crash cushion drum with a black lid, 0.9 m across, 1.05 m tall. Placed in rows in front of a rigid nose facing traffic (a gore Jersey, a rail end). Bursts when hit: sprays sand, leaves a `sand_spill` and takes a little speed off the car.',
     variants: 1,
     lods: [
       { maxDistance: 90, castShadow: true },
       { maxDistance: 350, castShadow: false },
     ],
     breakable: { r: 0.45, h: 1.05, slow: 0.97, burst: 'sand' },
+    moves: true,
+  },
+  {
+    id: 'sand_spill',
+    name: 'Sand spill',
+    category: 'structures',
+    description:
+      'A sand barrel burst open: a low heap of sand, the drum base ring, torn pieces of the yellow shell and the lid. Placed hidden (scale ~0) beside every sand barrel and shown when the barrel is hit. Not solid.',
+    variants: 1,
+    lods: [
+      { maxDistance: 90, castShadow: false },
+      { maxDistance: 250, castShadow: false },
+    ],
+    moves: true,
   },
   {
     id: 'barrier_delineator',

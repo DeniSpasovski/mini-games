@@ -29,6 +29,8 @@ interface Fall {
   slide: number;
   /** Half width (m) of a fat prop (a sand drum) that tips about its bottom edge and lies on its side; 0 = a thin post. */
   pivot: number;
+  /** A burst drum's twin (`sand_spill`): shown where the drum stood, the drum itself hidden. */
+  twin?: ScatterInstance;
   done: boolean;
 }
 
@@ -98,13 +100,17 @@ export class Breakables {
             Math.abs(_l.z) > car.length / 2 + r
           )
             continue;
-          this.knock(inst, car.velocity);
+          this.knock(inst, car.velocity, this.scatter.chunk(cx, cz).instances);
           out.push(inst);
         }
     return out;
   }
 
-  private knock(inst: ScatterInstance, v: Vector3): void {
+  private knock(
+    inst: ScatterInstance,
+    v: Vector3,
+    among: ScatterInstance[],
+  ): void {
     const speed = Math.hypot(v.x, v.z);
     const meta = getAssetMeta(inst.asset).breakable!;
     // Pushed along the car's travel; a near-standstill nudge tips it away from the road side it faces.
@@ -118,6 +124,7 @@ export class Breakables {
       spin: Math.min(14, 1 + speed * 0.5),
       slide: Math.min(4, speed * 0.1),
       pivot: meta.burst ? meta.r * inst.scale : 0,
+      twin: meta.burst ? twinOf(inst, among) : undefined,
       done: false,
     });
   }
@@ -127,6 +134,13 @@ export class Breakables {
     for (const f of this.falls.values()) {
       if (f.done) continue;
       f.t += dt;
+      if (f.twin) {
+        // A burst drum: gone at once, its spill shown in its place (flung a little along the push, growing as the cloud settles)
+        if (f.t === dt) draw(f.inst, _m.makeScale(0, 0, 0));
+        f.done = spillMatrix(f, this.ground, _m);
+        draw(f.twin, _m);
+        continue;
+      }
       f.done = fallMatrix(f, this.ground, _m);
       draw(f.inst, _m);
     }
@@ -134,7 +148,10 @@ export class Breakables {
 
   /** Stand every post back up (stage restart); `restore` gets each one that was down. */
   reset(restore: (inst: ScatterInstance) => void): void {
-    for (const inst of this.falls.keys()) restore(inst);
+    for (const f of this.falls.values()) {
+      restore(f.inst);
+      if (f.twin) restore(f.twin);
+    }
     this.falls.clear();
   }
 }
@@ -176,4 +193,42 @@ function fallMatrix(
     ),
   );
   return angle >= Math.PI / 2 && t > 1 / SLIDE_RATE + 0.6;
+}
+
+/** The `sand_spill` standing on the same spot as a burst drum (placed hidden beside it); undefined: the drum tips instead. */
+function twinOf(
+  inst: ScatterInstance,
+  among: ScatterInstance[],
+): ScatterInstance | undefined {
+  return among.find(
+    (i) =>
+      i.asset === 'sand_spill' &&
+      Math.abs(i.x - inst.x) < 0.05 &&
+      Math.abs(i.z - inst.z) < 0.05,
+  );
+}
+
+/** World matrix of a drum's spill `f.t` s after the hit; true once it lies still. */
+function spillMatrix(
+  f: Fall,
+  ground: (x: number, z: number) => number,
+  out: Matrix4,
+): boolean {
+  const { twin, inst, t } = f;
+  if (!twin) return true;
+  const s = f.slide * (1 - Math.exp(-SLIDE_RATE * t));
+  const x = inst.x + f.dx * s;
+  const z = inst.z + f.dz * s;
+  const grow = Math.min(0.8, 0.4 + t * 3);
+  _e.set(0, Math.atan2(f.dx, f.dz), 0);
+  out.compose(
+    _p.set(
+      x,
+      inst.y + (s > 0.01 ? ground(x, z) - ground(inst.x, inst.z) : 0),
+      z,
+    ),
+    _q.setFromEuler(_e),
+    _s.set(grow, grow, grow),
+  );
+  return t > 1 / SLIDE_RATE + 0.3;
 }

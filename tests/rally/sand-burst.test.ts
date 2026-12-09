@@ -1,7 +1,12 @@
 import { expect, test } from '@rstest/core';
-import { Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { getAssetMeta } from '../../src/games/rally/assets/catalog';
 import { emitSandBurst } from '../../src/games/rally/game/sand-burst';
+import { Breakables } from '../../src/games/rally/world/breakables';
+import type {
+  ScatterField,
+  ScatterInstance,
+} from '../../src/games/rally/world/scatter';
 
 /** A sand drum bursts into the car's own dust and gravel pools: puffs and grains, thrown with the car. */
 test('a sand drum burst emits puffs and grains that travel with the car', () => {
@@ -40,4 +45,47 @@ test('the sand barrel is breakable (bursts, slows the car), not solid', () => {
   expect(m.colliders).toBeUndefined();
   expect(m.breakable).toMatchObject({ burst: 'sand' });
   expect(m.breakable?.slow).toBeLessThan(1);
+  expect(getAssetMeta('sand_spill').colliders).toBeUndefined();
+});
+
+test('a hit sand drum vanishes and its hidden spill twin shows, reset hides it again', () => {
+  const drum: ScatterInstance = {
+    asset: 'sand_barrel',
+    variant: 0,
+    x: 5,
+    y: 0,
+    z: 5,
+    rotY: 0,
+    scale: 1,
+    tiltX: 0,
+    tiltZ: 0,
+  };
+  const spill: ScatterInstance = {
+    ...drum,
+    asset: 'sand_spill',
+    scale: 0.001,
+  };
+  const chunk = { instances: [drum, spill], colliders: [], breakables: [drum] };
+  const scatter = {
+    chunkSize: 64,
+    chunk: () => chunk,
+  } as unknown as ScatterField;
+  const b = new Breakables(scatter, () => 0);
+  const hits = b.hit({
+    position: new Vector3(5, 0.5, 4),
+    quaternion: new Quaternion(),
+    velocity: new Vector3(0, 0, 20),
+    length: 4,
+    width: 1.8,
+  });
+  expect(hits).toEqual([drum]);
+  const drawn = new Map<ScatterInstance, Matrix4>();
+  for (let i = 0; i < 90; i++)
+    b.update(1 / 60, (inst, m) => drawn.set(inst, m.clone()));
+  const scaleOf = (m: Matrix4) => new Vector3().setFromMatrixScale(m).toArray();
+  expect(scaleOf(drawn.get(drum)!)).toEqual([0, 0, 0]);
+  expect(scaleOf(drawn.get(spill)!)[0]).toBeGreaterThan(0.5);
+  const restored: ScatterInstance[] = [];
+  b.reset((inst) => restored.push(inst));
+  expect(restored).toEqual([drum, spill]);
 });
