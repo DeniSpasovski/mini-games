@@ -1745,6 +1745,11 @@ export interface NightSkyDef {
   sqm: number;
   /** The towns whose light makes up the brightness above the natural sky, by distance and size. */
   towns: SkyGlowTown[];
+  /**
+   * How much the horizon toward each town outshines the zenith, x the default (distant towns' domes). Inside a city
+   * the glow comes from all round and the horizon only a few times the zenith: lower it there.
+   */
+  domes?: number;
 }
 
 export interface EnvironmentDef {

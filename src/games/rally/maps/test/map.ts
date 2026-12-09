@@ -229,6 +229,8 @@ export const testMap: MapDef = {
   props: [],
   environment: {
     sunElevation: 32,
+    // A dark country sky (~Bortle 3) without towns, at the latitude of the Macedonian stages (engine/night-sky/).
+    nightSky: { lat: 42, lon: 21.5, sqm: 21.4, towns: [] },
     sunAzimuth: 215,
     // Same sun height as above (31.6 deg), so the time of day picker works here too.
     timeOfDay: 15.8,

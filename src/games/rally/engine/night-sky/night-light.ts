@@ -109,7 +109,7 @@ export function glowSources(def: NightSkyDef): GlowSource[] {
       azimuth: ((Math.atan2(east, south) * 180) / Math.PI + 360) % 360,
       distance: d,
       w: t.pop * near ** -2.5,
-      peak: Math.min(60, 6 + 2 * d),
+      peak: Math.max(1, Math.min(60, 6 + 2 * d) * (def.domes ?? 1)),
       height: Math.min(
         30,
         Math.max(5, (0.7 * Math.atan2(6, d) * 180) / Math.PI),

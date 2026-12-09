@@ -71,6 +71,62 @@ export const jackieInfo: MapInfo = {
     // Hazy morning on the parkway: low sun from the east (~29 deg). ?tod=<hours> to try others.
     timeOfDay: 8,
     months: { spring: 5, summer: 7, autumn: 10 },
+    // The night sky of New York City (~Bortle 9): an orange-grey city glow all round, brightest toward Manhattan in the
+    // west, only the brightest stars and the moon (engine/night-sky/). Borough and airport centres.
+    nightSky: {
+      lat: data.meta.origin[0],
+      lon: data.meta.origin[1],
+      sqm: 17.4,
+      // In the city: the glow comes from all round, the horizon a few times the zenith, not a distant town's dome.
+      domes: 0.3,
+      towns: [
+        {
+          name: 'Manhattan',
+          lat: 40.754,
+          lon: -73.984,
+          pop: 1600000,
+          radius: 4,
+        },
+        { name: 'Brooklyn', lat: 40.65, lon: -73.95, pop: 2600000, radius: 8 },
+        { name: 'Queens', lat: 40.72, lon: -73.8, pop: 2300000, radius: 9 },
+        { name: 'The Bronx', lat: 40.84, lon: -73.87, pop: 1400000, radius: 6 },
+        {
+          name: 'Staten Island',
+          lat: 40.58,
+          lon: -74.15,
+          pop: 500000,
+          radius: 7,
+        },
+        {
+          name: 'Jersey City and Newark',
+          lat: 40.73,
+          lon: -74.17,
+          pop: 1000000,
+          radius: 8,
+        },
+        {
+          name: 'Nassau County',
+          lat: 40.73,
+          lon: -73.59,
+          pop: 1400000,
+          radius: 12,
+        },
+        {
+          name: 'JFK Airport',
+          lat: 40.641,
+          lon: -73.778,
+          pop: 200000,
+          radius: 3,
+        },
+        {
+          name: 'LaGuardia Airport',
+          lat: 40.777,
+          lon: -73.872,
+          pop: 100000,
+          radius: 2,
+        },
+      ],
+    },
     // Natural city colours: facades and paint as they are, a lighter haze.
     turbidity: 4,
     rayleigh: 1.8,

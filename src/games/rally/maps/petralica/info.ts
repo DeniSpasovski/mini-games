@@ -57,6 +57,22 @@ export const petralicaInfo: MapInfo = {
     // Late afternoon: low warm sun from the WSW (~22 deg), long shadows. Try others with ?tod=<hours>.
     timeOfDay: 16.5,
     months: { spring: 5, summer: 7, autumn: 9 },
+    // The night sky over the hills of the north-east: a dark rural sky (~Bortle 3-4), Kriva Palanka glowing to the
+    // east, Kumanovo low in the west, Kratovo to the south (engine/night-sky/). Town centres.
+    nightSky: {
+      lat: data.meta.origin[0],
+      lon: data.meta.origin[1],
+      sqm: 21.2,
+      towns: [
+        { name: 'Kriva Palanka', lat: 42.202, lon: 22.331, pop: 14000 },
+        { name: 'Kratovo', lat: 42.078, lon: 22.18, pop: 6000 },
+        { name: 'Rankovce', lat: 42.17, lon: 22.117, pop: 1000 },
+        { name: 'Probishtip', lat: 42.002, lon: 22.179, pop: 8000 },
+        { name: 'Kumanovo', lat: 42.132, lon: 21.714, pop: 75000 },
+        { name: 'Kyustendil', lat: 42.283, lon: 22.691, pop: 40000 },
+        { name: 'Kochani', lat: 41.917, lon: 22.412, pop: 28000 },
+      ],
+    },
     // Late-afternoon warmth: warm highlights, golden grass, blue overhead.
     turbidity: 3,
     rayleigh: 2,
