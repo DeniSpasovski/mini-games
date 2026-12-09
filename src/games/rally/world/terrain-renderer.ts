@@ -873,6 +873,13 @@ const AROUND = [
   [-0.7, -0.7],
 ];
 
+/** A sample this much lower per metre than a coarse vertex is a cut, a wall's foot or a trench (`openRoads`). */
+const OPEN_DROP = 0.35;
+const AROUND16 = Array.from({ length: 16 }, (_, k) => [
+  Math.cos((k * Math.PI) / 8),
+  Math.sin((k * Math.PI) / 8),
+]);
+
 /**
  * Generator samples on a regular grid: `nx` x `nz` vertices `d` m apart from
  * (x0, z0), plus a 1-sample border for normals. Rows can be filled in slices
@@ -955,13 +962,28 @@ export class TerrainGrid {
         if (this.openRoads && gen.net) {
           // the lowest ground round each vertex (as the 1 m heightfield's crest opening, heightfield.ts): a road sunk
           // between two coarse samples stays open, and a strip under 3 m wide between two trenches is no row of cones
-          // over the lanes - every coarse tile, the terrain worker's too
+          // over the lanes - every coarse tile, the terrain worker's too. Out to a full step (and the triangles'
+          // diagonal): a vertex in a wall or a cut's bank stood up to 3 m over the lane next to it, a slope across the
+          // whole cell (cones along the walls at 270 km/h, 4 630 / 6 815 m, the Queens Blvd hall). Only samples on a
+          // way's footprint or a drop steeper than OPEN_DROP count, so open hillsides keep their height.
           const x = this.x0 + i * d;
           const z = this.z0 + j * d;
-          const r = Math.max(d / 2, 1.5);
           let h = pos[v * 3 + 1];
-          for (const [dx, dz] of AROUND)
-            h = Math.min(h, gen.meshHeight(x + dx * r, z + dz * r));
+          const r0 = Math.max(d / 2, 1.5);
+          const h0 = h;
+          const field = gen.netField;
+          const open = (sx: number, sz: number, r: number) => {
+            const y = gen.meshHeight(sx, sz);
+            if (
+              y < h &&
+              (h0 - y > OPEN_DROP * r || field?.occupied(sx, sz, 0.5))
+            )
+              h = y;
+          };
+          for (const [dx, dz] of AROUND) open(x + dx * r0, z + dz * r0, r0);
+          for (const [dx, dz] of AROUND16) open(x + dx * d, z + dz * d, d);
+          open(x + d, z + d, d * Math.SQRT2);
+          open(x - d, z - d, d * Math.SQRT2);
           pos[v * 3 + 1] = h;
         }
         pos[v * 3 + 2] = j * d;

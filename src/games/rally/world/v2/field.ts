@@ -182,6 +182,10 @@ const REACH = 16;
  * through it in teeth; the slope lies behind the wall. More than a 1 m cell's diagonal.
  */
 const WALL_CELL = 1.6;
+/** A cut wall's coping depth behind its face (mesh.ts WALL_BACK): `onWallTop`. */
+const WALL_TOP_BACK = 3.1;
+/** ... of which the stone coping and the rim right behind it (m): no trunk there wherever the land lies. */
+const WALL_COPING_KEEP = 1;
 /**
  * Behind a cut wall carrying a street's edge its cap's paving reaches on to that street, this far past the wall line at
  * most (mesh.ts WALL_BACK + CAP_REACH + its margin, m); the drawn land there stays this far over the wall's top (under
@@ -2397,6 +2401,35 @@ export class NetField {
       out = out === undefined ? top : Math.min(out, top);
     }
     return out;
+  }
+
+  /**
+   * (x, z) on a cut wall's top (its face out to the coping's back edge, mesh.ts WALL_BACK, + `pad`) or a fill wall's
+   * face: no tree or bush stands there (they stood rooted in the grey coping, 6 750 m).
+   */
+  onWallTop(x: number, z: number, pad = 0): boolean {
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      if (w.internal || this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : p.i + 1;
+      const left = p.t >= 0;
+      const wt = w.wall[left ? 0 : 1][k];
+      if (wt !== WALL_CUT && wt !== WALL_FILL) continue;
+      const tf =
+        (left ? w.sec.footL : w.sec.footR) + wallOff(w, k, left ? 0 : 1);
+      const u = Math.abs(p.t);
+      if (u < tf - pad) continue;
+      // (the face and its coping; the cap behind it only where it shows - the land behind lies below the wall's top - a
+      // tree rooted in the grass level with the coping stands on the rim, 2 430 m)
+      if (u <= tf + (wt === WALL_CUT ? WALL_COPING_KEEP : 0) + pad) return true;
+      if (
+        wt === WALL_CUT &&
+        u <= tf + WALL_TOP_BACK + pad &&
+        this.ground(x, z) < retainedTop(w, left ? 0 : 1, p) - 0.3
+      )
+        return true;
+    }
+    return false;
   }
 
   /**
