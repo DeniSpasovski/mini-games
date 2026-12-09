@@ -83,7 +83,13 @@ describe('Vodno rock cuts', () => {
           expect(k, `face at ${q.along.toFixed(0)} m`).toBeGreaterThanOrEqual(
             0,
           );
-          seen.add(k);
+          // (a stretch split by side, e.g. a different foot on one side, counts once: its range has the face)
+          seen.add(
+            stretches.findIndex(
+              (st) =>
+                st.from === stretches[k].from && st.to === stretches[k].to,
+            ),
+          );
         } else {
           expect(
             walls.some((w) => q.along > w.from - 5 && q.along < w.to + 5),
@@ -99,7 +105,13 @@ describe('Vodno rock cuts', () => {
           Math.max(...walls.map((w) => w.height)) + 1,
         );
     }
-    expect([...seen].sort((a, b) => a - b)).toEqual(stretches.map((_, k) => k));
+    expect([...seen].sort((a, b) => a - b)).toEqual([
+      ...new Set(
+        stretches.map((st) =>
+          stretches.findIndex((o) => o.from === st.from && o.to === st.to),
+        ),
+      ),
+    ]);
   });
 
   test('the trail lot colliders stay off the stage road', () => {
