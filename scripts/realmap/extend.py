@@ -1,7 +1,7 @@
 """
 Extension ring around an already baked real map: terrain heights + water only (no roads, buildings, land cover).
 
-    python scripts/realmap/extend.py scripts/realmap/jackie.json
+    python scripts/realmap/extend.py scripts/realmap/<map>.json
 
 Config block (the map's bake config):
 

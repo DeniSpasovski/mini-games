@@ -10,16 +10,9 @@ skills-lock.json
 src/games/rally/maps/*/data.json
 src/games/rally/maps/*/route.json
 src/games/rally/maps/*/horizon.json
-# Generated from NYC open data (scripts/realmap/: carriageway_offset, plaza_islands --cores, retaining_walls,
-# route_offset, parkway_width, spot_heights, streets, street_trees)
-src/games/rally/maps/jackie/carriageway-shift.json
-src/games/rally/maps/jackie/junction-cores.json
+# Generated from NYC open data (scripts/realmap/: retaining_walls, spot_heights)
 src/games/rally/maps/jackie/retaining-walls.json
-src/games/rally/maps/jackie/route-shift.json
-src/games/rally/maps/jackie/route-width.json
 src/games/rally/maps/jackie/spot-heights.json
-src/games/rally/maps/jackie/street-shifts.json
-src/games/rally/maps/jackie/street-trees.json
 src/games/rally/maps/*/culverts.json
 # Village tree crowns (the `trees` of scripts/realmap/canopy.py, cut to the village)
 src/games/rally/maps/ajvatovci/village-trees.json

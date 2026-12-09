@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@rstest/core';
 import { ALL_MAPS } from '../../src/games/rally/maps/all';
-import tunnelFixture from './fixtures/jackie2-tunnel.json';
+import tunnelFixture from './fixtures/jackie-tunnel.json';
 import {
   DRY_ZONES,
   type DryZone,
@@ -316,8 +316,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       expect(worst).toBeLessThan(0.35);
     });
 
-    test('Jackie 2 start median: the westbound carriageway on its lidar height, the strip to it paved, the Jersey full height', () => {
-      if (map.id !== 'jackie_2') return;
+    test('Jackie start median: the westbound carriageway on its lidar height, the strip to it paved, the Jersey full height', () => {
+      if (map.id !== 'jackie') return;
       // (Deni, run 214, HUD ~70: "start lane barrier lower + ground visible" - the westbound carriageway lay on our
       // profile, 3DEP lidar has it 0.3-0.5 m higher at 260-340 m; between them a grass strip under the Jersey)
       const st = net.stage;
@@ -553,7 +553,7 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
     });
 
     test('the Queens Blvd tunnel stays as designed (fixture)', () => {
-      if (map.id !== 'jackie_2') return;
+      if (map.id !== 'jackie') return;
       const fx = tunnelFixture.ways as Record<
         string,
         { sec: number[]; runs: number[][]; rows: number[][] }
@@ -585,7 +585,7 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
     });
 
     test('the Queens Blvd hall: low walls and columns on the outer barriers only, the median a barrier; its plates', () => {
-      if (map.id !== 'jackie_2') return;
+      if (map.id !== 'jackie') return;
       // (Deni: no pillars in the middle; pillars and lowered walls on the outer barriers, the outer lanes seen through):
       // the low wall + column row is the lane's wall on its parkway side (`hallColumns`), none on the parkway bores
       const parkway = [

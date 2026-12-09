@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   Group,
   Mesh,
+  type MeshStandardMaterial,
   type Vector3,
 } from 'three';
 import { mapSeason } from '../maps/shared/climate';
@@ -154,22 +155,12 @@ export class TerrainRenderer {
       mapSeason(world.map.environment),
     );
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
+    // Materials first drawn after the load (the far tiles of a v2 map come from the terrain worker after it; no culvert
+    // at the start line): an empty mesh carries each through the loading warm-up, so its program compiles there, and
+    // hides itself once drawn.
+    this.warmUp(getTerrainMaterial(true), 'terrain far warm-up');
     if (world.map.culverts && world.gen.culverts.length) {
-      // The holes material is first drawn mid-stage (no culvert at the start line): an empty mesh carries it through
-      // the loading warm-up, so its program compiles there, and hides itself once drawn.
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
-      g.setAttribute('normal', new BufferAttribute(new Float32Array(9), 3));
-      g.setAttribute('splat', new BufferAttribute(new Uint8Array(12), 4, true));
-      const warm = new Mesh(g, getTerrainMaterial(false, true));
-      warm.name = 'terrain holes warm-up';
-      warm.receiveShadow = true;
-      warm.frustumCulled = false;
-      warm.matrixAutoUpdate = false;
-      warm.onAfterRender = () => {
-        warm.visible = false;
-      };
-      this.group.add(warm);
+      this.warmUp(getTerrainMaterial(false, true), 'terrain holes warm-up');
       for (const s of world.gen.culverts)
         for (
           let cz = Math.floor((s.z - s.reach) / cs);
@@ -183,6 +174,22 @@ export class TerrainRenderer {
           )
             this.holed.add(key(cx, cz, 1));
     }
+  }
+
+  private warmUp(material: MeshStandardMaterial, name: string): void {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(9), 3));
+    g.setAttribute('splat', new BufferAttribute(new Uint8Array(12), 4, true));
+    const warm = new Mesh(g, material);
+    warm.name = name;
+    warm.receiveShadow = true;
+    warm.frustumCulled = false;
+    warm.matrixAutoUpdate = false;
+    warm.onAfterRender = () => {
+      warm.visible = false;
+    };
+    this.group.add(warm);
   }
 
   /** Terrain meshes (one draw call each). */

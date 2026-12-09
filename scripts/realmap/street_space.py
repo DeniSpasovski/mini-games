@@ -8,10 +8,10 @@ Output (world frame of `bake.py` Proj: +X east, +Z south), cut into TILE m squar
   - `road`: roadbed + medians, `walk`: sidewalks, each {area, holes} (the survey plazas' own areas left out);
   - `medians`: raised medians / traffic islands (sub codes 360080, 360020) as outlines.
 
-    python scripts/realmap/street_space.py scripts/realmap/jackie-2.json sources/maps/jackie-2/nyc/kew/kew \\
-        src/games/rally/maps/jackie-2/street-space.json 150 6800
-    python scripts/realmap/street_space.py scripts/realmap/jackie-2.json sources/maps/jackie-2/nyc/cypress/cy \\
-        src/games/rally/maps/jackie-2/street-space-cypress.json 60 1850 2150
+    python scripts/realmap/street_space.py scripts/realmap/jackie.json sources/maps/jackie-2/nyc/kew/kew \\
+        src/games/rally/maps/jackie/street-space.json 150 6800
+    python scripts/realmap/street_space.py scripts/realmap/jackie.json sources/maps/jackie-2/nyc/cypress/cy \\
+        src/games/rally/maps/jackie/street-space-cypress.json 60 1850 2150
 
 An end (viewer metres) bounds a piece of the route; the config's `streetSpaceKeepOut` outlines (x, z flat lists: the
 surveyed bridges' decks, paved by the bridge itself) are left out like the plazas.
@@ -63,7 +63,7 @@ def main(config, prefix, out, reach='150', start='0', end=''):
             if f['geometry']
         ]
     plazas = []
-    for name in ('../jackie/junction.json', '../jackie/junction-lane-start.json', 'junction-qb-east.json'):
+    for name in ('junction.json', 'junction-lane-start.json', 'junction-qb-east.json'):
         a = json.load(open(os.path.join(folder, name)))['area']
         plazas.append(Polygon(list(zip(a[0::2], a[1::2]))).buffer(0))
     keep_out = unary_union(plazas).buffer(-PLAZA_OVERLAP)

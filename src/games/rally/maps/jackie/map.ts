@@ -1,517 +1,510 @@
-import {
-  type CarriagewayShift,
-  shiftCarriageways,
-} from '../shared/carriageway-shift';
-import { decksInOutline, extendDecks } from '../shared/deck-fit';
-import { keepClearOfRoute } from '../shared/route-clearance';
-import { type ShiftKey, shiftRoute } from '../shared/route-shift';
-import { type StreetShift, shiftStreets } from '../shared/street-shift';
-import {
-  buildingsFromData,
-  fitBridgesToStreets,
-  lengthenBridges,
-  routePoints,
-  routeSpans,
-} from '../shared/real-map';
+import { forestEdge } from '../shared/forest-edge';
+import { buildingsFromData } from '../shared/real-map';
 import type {
-  HeightmapDef,
   HorizonDef,
   LakeDef,
   LandcoverDef,
   MapDef,
-  PathDef,
-  PlazaIsland,
+  PadDef,
+  ScatterRule,
 } from '../shared/types';
+import type { NetworkData, NetworkPatch } from '../../world/v2/types';
+import { inPolygon } from '../../world/v2/alignment';
 import data from './data.json';
-import retainingWalls from './retaining-walls.json';
-import spotHeights from './spot-heights.json';
 import horizon from './horizon.json';
-import junction from './junction.json';
-import junctionCores from './junction-cores.json';
-import streetTrees from './street-trees.json';
-import routeShiftKeys from './route-shift.json';
-import routeWidthKeys from './route-width.json';
-import streetShifts from './street-shifts.json';
-import carriagewayShifts from './carriageway-shift.json';
+// The trees along the parkway from 1 000 to 5 600 m, where they stand and as tall as they are (USGS 2017 lidar,
+// scripts/realmap/lidar_canopy.py); that script also redraws the land cover there (woods, verge).
+import canopy from './canopy.json';
+import falls from './falls.json';
+import network from './network.json';
+// The Kew Gardens junction core: the survey plaza (NYC Planimetric roadbed + islands, scripts/realmap/plaza_islands.py)
+import kewGardens from './junction.json';
+// Queens Blvd x the Jackie's lane start (R7080): the survey area of that junction (same script, --area)
 import laneStart from './junction-lane-start.json';
-import { JACKIE_RAW_ROUTE, jackieInfo as info } from './info';
-import { forestEdge } from '../shared/forest-edge';
+// Queens Blvd SE of Kew Gardens (bus lane, medians, kerbed islands): this map's own survey area (same script)
+import qbEast from './junction-qb-east.json';
+// Highland Blvd where the start ramp leaves it, south of the shared bridge: loop mouth, nose island, painted hatch (same
+// script, --area)
+import highland from './junction-highland.json';
 
 /**
- * "Jackie Robinson Parkway" - real-world city stage in New York: from Vermont Street (East New York,
- * Brooklyn) north-east along the 1930s Interboro / Jackie Robinson Parkway through the Cemetery of the
- * Evergreens, Highland Park, Cypress Hills Cemetery, Mount Lebanon and Forest Park to the Union Turnpike /
- * Grand Central Parkway interchange in Kew Gardens (Queens). 7.3 km, one carriageway of a divided parkway.
- *
- * Terrain (USGS 3DEP lidar bare earth), land cover (ESA WorldCover + OSM), roads, buildings (OSM with the
- * NYC roof heights, only 500 m either side of the stage) and the route are baked from open data by
- * `python scripts/realmap/bake.py scripts/realmap/jackie.json` into ./data.json - see ./DETAILS.md.
- * Edit THIS file for gameplay / look; re-bake only to change the source data.
- * World (0, 0) = 40.698 N, -73.863 E; +X east, +Z south. Task list: ./TODO.md.
+ * The paved triangle beside the hall's east portal (2024 aerial): the record's sidewalk strip along its south-west side
+ * widened out to the trench wall.
  */
-
-/**
- * Width of the stage road (m) `a` m along the route: the real carriageway (NYC planimetric roadbed minus the medians,
- * `route-width.json` from the NYC roadbed): two narrow lanes, 5.6-7.0 m, smoothed over ~200 m (the
- * finish cut's tunnel bores and walls follow it).
- */
-function roadWidth(a: number): number {
-  const k = routeWidthKeys as [number, number][];
-  if (a <= k[0][0]) return k[0][1];
-  if (a >= k[k.length - 1][0]) return k[k.length - 1][1];
-  let i = 0;
-  while (k[i + 1][0] < a) i++;
-  const t = (a - k[i][0]) / (k[i + 1][0] - k[i][0] || 1);
-  return k[i][1] + (k[i + 1][1] - k[i][1]) * t;
-}
-
-/** Covers where dry / mown grass grows (detail layer). */
-const LAWN = ['grass', 'shrub', 'bare', 'cemetery'];
-
-/**
- * The on-ramp behind the start (OSM way 126109619, from the Highland Blvd ramps under the Highland Blvd bridge to the
- * start waypoint). The route begins part-way along that way and the bake drops every way the route uses, so the
- * piece before route point 0 was missing (the stage road ended in the grass behind the start). Ends exactly on the
- * stage road's first point, at the stage road's width. OSM tags it motorway_link; `motorway` here gives it the stage
- * road's parkway lane markings (a link gets plain tarmac).
- */
-const START_RAMP: PathDef = {
-  kind: 'motorway',
-  width: roadWidth(0),
-  surface: 'tarmac',
-  oneway: true,
-  lanes: 2,
+const eastTriangle = {
+  kind: 'sidewalk',
   pts: [
-    -2847.1,
-    2009.4,
-    -2841.3,
-    2006.6,
-    -2836.0,
-    2003.7,
-    -2830.7,
-    1999.7,
-    -2826.1,
-    1995.3,
-    -2822.2,
-    1991.4,
-    -2818.8,
-    1987.1,
-    -2816.1,
-    1982.8,
-    -2813.7,
-    1978.2,
-    -2811.7,
-    1972.3,
-    -2810.5,
-    1967.0,
-    -2809.5,
-    1960.8,
-    -2809.3,
-    1955.3,
-    -2809.5,
-    1949.9,
-    -2810.2,
-    1944.1,
-    ...data.route[0],
+    2744.2, -1810.5, 2748.2, -1811.9, 2739.2, -1838.2, 2723.9, -1833.6, 2720.8,
+    -1832.6, 2720.3, -1832.2, 2719.7, -1831.0, 2719.5, -1829.9, 2719.8, -1828.9,
+    2720.5, -1827.7, 2725.5, -1823.4, 2741.7, -1810.5,
   ],
 };
 /**
- * Park Lane over the Union Tpke overlook deck (6 720 m): 4 lanes (OSM `lanes=4`; the bake makes every residential street
- * 5 m wide). The OSM pieces (two deck halves 4 m out of line, the south approach) become ONE straight 15.2 m path from
- * 40 m north of the deck to just past the south junction: one deck in the middle (bridgeOverUnderSpans), full width to
- * both deck ends; the lane drop to the 5 m one-way street north of it is on the ground. South of the junction OSM has
- * 3 lanes to the Forest Park Dr fork (10 m) and 2 beyond it (7 m): the widths step down, so no wide street end owns the
- * land of the narrow one past the fork (PathNetwork.query takes the full width; terrain came up through the lanes).
- * Matched by end points (path indices shift on a re-bake).
+ * Paved forecourts the planimetric sidewalks stop short of (2024 aerial): round the office block on Union Tpke past the
+ * Austin St ramp, and the plaza with the round planter at the foot of the tower by Austin St.
  */
-/** NYC street data (CSCL street width 50 ft): travel lanes and parking, curb to curb (m). */
-const PARK_LANE_WIDTH = 15.2;
-const PARK_LANE_N: [number, number] = [2272.5, -1535.1];
-const PARK_LANE_S: [number, number][] = [
-  [2290.1, -1515.6],
-  [2295.1, -1509.0],
-  [2305.7, -1497.0],
-];
-function parkLane(list: PathDef[]): PathDef[] {
-  const near = (x: number, z: number, [px, pz]: [number, number]) =>
-    Math.hypot(x - px, z - pz) < 2;
-  const out: PathDef[] = [];
-  let cut: number[] | undefined;
-  for (const p of list) {
-    const n = p.pts.length;
-    const ends: [number, number][] = [
-      [p.pts[0], p.pts[1]],
-      [p.pts[n - 2], p.pts[n - 1]],
-    ];
-    // The OSM pieces of the 4-lane street (dropped, replaced below).
-    if (
-      p.kind === 'residential' &&
-      (p.lanes ?? 0) >= 3 &&
-      ends.some(([x, z]) =>
-        [PARK_LANE_N, PARK_LANE_S[0], [2289, -1517] as [number, number]].some(
-          (e) => near(x, z, e),
-        ),
-      )
-    )
-      continue;
-    // Park Lane beyond the fork: 2 lanes.
-    if (
-      p.kind === 'residential' &&
-      p.lanes === 2 &&
-      ends.some(([x, z]) => near(x, z, PARK_LANE_S[2]))
-    )
-      out.push({ ...p, width: 7 });
-    // The one-way street north of it loses its last 40 m to the 4-lane path.
-    else if (
-      p.kind === 'residential' &&
-      !p.lanes &&
-      near(...ends[1], PARK_LANE_N) &&
-      n >= 4
-    ) {
-      const [ax, az, bx, bz] = p.pts.slice(n - 4);
-      const t = 1 - 40 / Math.hypot(bx - ax, bz - az);
-      if (t > 0.1) {
-        cut = [ax + (bx - ax) * t, az + (bz - az) * t];
-        out.push({ ...p, pts: [...p.pts.slice(0, n - 2), ...cut] });
-      } else out.push(p);
-    } else out.push(p);
-  }
-  if (!cut) return list;
-  out.push({
-    kind: 'residential',
-    width: PARK_LANE_WIDTH,
-    surface: 'tarmac',
-    lanes: 4,
-    pts: [...cut, ...PARK_LANE_N, ...PARK_LANE_S.slice(0, 2).flat()],
-  });
-  out.push({
-    kind: 'residential',
-    width: 10,
-    surface: 'tarmac',
-    lanes: 3,
-    pts: PARK_LANE_S.slice(1).flat(),
-  });
-  return out;
-}
-/**
- * OSM nodes moved (from -> to, m): the Union Tpke service roads beside the overlook slab hug the cut so closely that
- * their inner lanes lay over the open trench (the ribbon edge curled down into it) or on the wall's fence line. 1.5-2 m
- * away from the parkway; nothing else uses these nodes.
- */
-const MOVED_NODES: [number, number, number, number][] = [
-  [2264.0, -1526.7, 2262.7, -1528.3],
-  [2239.6, -1505.9, 2238.3, -1507.5],
-  // South service road east of the slab: its inner lane lay on the wall top / fence line.
-  [2298.7, -1524.0, 2299.6, -1522.8],
-];
-const moveNodes = (list: PathDef[]): PathDef[] =>
-  list.map((p) => {
-    let pts: number[] | undefined;
-    for (let k = 0; k < p.pts.length; k += 2)
-      for (const [fx, fz, tx, tz] of MOVED_NODES)
-        if (Math.hypot(p.pts[k] - fx, p.pts[k + 1] - fz) < 0.2) {
-          pts ??= [...p.pts];
-          pts[k] = tx;
-          pts[k + 1] = tz;
-        }
-    return pts ? { ...p, pts } : p;
-  });
-/**
- * East of the Queens Blvd portal the land is at the parkway's level: the westbound Union Tpke runs on into the inner
- * lane's bore. OSM ends it on the junction node at the slab corner, so it climbed 6 m in its last 40 m onto the junction
- * box and cut across the trench corner. Split at this node, its last 80 m become a parkway lane (stage-road level, into
- * the bore); the service road beside it keeps clear of it (parkway-lanes.ts).
- */
-const UNION_TPKE_EAST_LANE: [number, number] = [2817.0, -1862.5];
-/** Split the way with an inner node at (x, z) into two ways sharing that node. */
-const splitAt = (list: PathDef[], [x, z]: [number, number]): PathDef[] =>
-  list.flatMap((p) => {
-    for (let k = 2; k + 2 < p.pts.length; k += 2)
-      if (Math.hypot(p.pts[k] - x, p.pts[k + 1] - z) < 0.2)
-        return [
-          { ...p, pts: p.pts.slice(0, k + 2) },
-          { ...p, pts: p.pts.slice(k) },
-        ];
-    return [p];
-  });
-/**
- * The eastbound mirror: the inner lane ended at the east headwall (OSM leaves a 20 m gap to the Union Tpke beyond it, where
- * the at-grade service road from the junction box meets it). A lane piece (`UNION_TPKE_EB_LANE`) continues the bore to a
- * node 47 m along that street; the service road runs on beside it (outside the cut wall) and joins there.
- */
-const UNION_TPKE_EB_JOIN: [number, number] = [2814.2, -1830.1];
-const UNION_TPKE_EB_LANE: PathDef = {
-  kind: 'primary',
-  name: 'Union Turnpike',
-  width: 8,
-  surface: 'tarmac',
-  oneway: true,
-  lanes: 2,
-  junction: false,
-  pts: [2746.7, -1817.4, ...UNION_TPKE_EB_JOIN],
-};
-const unionTpkeEast = (list: PathDef[]): PathDef[] =>
-  list.map((p) => {
-    const [x0, z0] = [p.pts[0], p.pts[1]];
-    const [x1, z1] = [p.pts[p.pts.length - 2], p.pts[p.pts.length - 1]];
-    // The street beyond: starts at the join node.
-    if (Math.hypot(x0 - 2766.7, z0 + 1814.6) < 0.2 && p.kind === 'secondary')
-      return { ...p, pts: [...UNION_TPKE_EB_JOIN, ...p.pts.slice(2)] };
-    // The service road from the junction box: beside the lane, then into the join node.
-    if (Math.hypot(x1 - 2766.7, z1 + 1814.6) < 0.2)
-      return {
-        ...p,
-        pts: [
-          ...p.pts.slice(0, -2),
-          2768.9,
-          -1812.3,
-          2792.9,
-          -1816.8,
-          ...UNION_TPKE_EB_JOIN,
-        ],
-      };
-    return p;
-  });
-/**
- * Woodhaven Boulevard's main lanes under the parkway (B9, 4 750 m): OSM ways 1461894340 / 1461894342, tunnel=yes layer -1.
- * The bake drops street tunnels, so both directions ended at the parkway's edges and the lanes stood at deck level
- * under the bridge (the service roads beside them dipped). Added back between the baked ends: the underpass dip
- * (TerrainGenerator.dipUnderBridges) takes the whole boulevard down under the span.
- */
-const WOODHAVEN_UNDER: PathDef[] = [
-  [632.7, -630.4, 628.7, -636.9, 624.5, -643.1, 622.8, -645.5],
-  [616.0, -644.2, 617.6, -642.0, 621.3, -636.4, 625.7, -629.4, 626.8, -627.4],
-].map((pts) => ({
-  kind: 'primary',
-  name: 'Woodhaven Boulevard',
-  width: 8,
-  surface: 'tarmac',
-  oneway: true,
-  lanes: 2,
-  pts,
+const forecourts = [
+  [
+    2566, -1640, 2556, -1690, 2536, -1680.5, 2503.8, -1654.7, 2529.2, -1628.2,
+    2545.2, -1618,
+  ],
+  [
+    2447.7, -1575, 2435.1, -1589.9, 2467.3, -1617.1, 2470, -1613.9, 2470,
+    -1619.7, 2464.1, -1626.7, 2470, -1632, 2468.3, -1632, 2435.9, -1608.6,
+    2423.3, -1600.4, 2444.5, -1575,
+  ],
+].map((area, k) => ({
+  area,
+  // (the office block's own footprint left out)
+  holes: k === 0 ? [[2507, -1659, 2537, -1680, 2556, -1654, 2525, -1633]] : [],
 }));
-
-const basePaths = [
-  ...unionTpkeEast(
-    splitAt(parkLane(moveNodes(data.paths as PathDef[])), UNION_TPKE_EAST_LANE),
-  ),
-  START_RAMP,
-  UNION_TPKE_EB_LANE,
-  ...WOODHAVEN_UNDER,
-];
-
-/** Distance from (x, z) to the stage route (m). */
-function routeDistance(x: number, z: number): number {
-  let best = Infinity;
-  for (let i = 0; i + 1 < data.route.length; i++) {
-    const [ax, az] = data.route[i];
-    const [bx, bz] = data.route[i + 1];
-    const ex = bx - ax;
-    const ez = bz - az;
-    const t = Math.max(
-      0,
-      Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)),
-    );
-    best = Math.min(best, Math.hypot(ax + ex * t - x, az + ez * t - z));
-  }
-  return best;
-}
-/**
- * Street decks that stop over the road they cross (OSM bridge ways are shorter than the structure) are lengthened to
- * clear it (`maps/shared/deck-fit.ts`) - in the Kew Gardens grid and the interchange east of it (x > 2 000), never
- * within 25 m of the stage road (the approved B4 / B8 structures) or at the start bridge. The stage road's own spans
- * are fitted to the unextended streets (below).
- */
-/**
- * The opposite carriageway sits at its real distance from the stage road (`carriageway-shift.json`, written by
- * measured from the NYC roadbed; `maps/shared/carriageway-shift.ts`).
- * 57 streets whose OSM centre line is 0.8-3 m off the real pavement are moved onto it (`street-shifts.json`, written by
- * measured from the NYC roadbed; `maps/shared/street-shift.ts`: junction nodes move together, nodes that
- * touch a deck / ramp / hand-built street stay put). The stage road's spans are fitted to the unshifted streets (below).
- */
-const shiftedPaths = keepClearOfRoute(
-  shiftCarriageways(
-    shiftStreets(basePaths, streetShifts as StreetShift[]).paths,
-    carriagewayShifts as CarriagewayShift[],
-  ).paths,
-  info.route,
-  {
-    // Streets beside the parkway keep off its shoulder and guard rail (`maps/shared/route-clearance.ts`).
-    kinds: new Set([
-      'residential',
-      'service',
-      'tertiary',
-      'secondary',
-      'unclassified',
-      'living_street',
-    ]),
-    halfRoad: 3.7,
-    gap: 0.9,
-    step: 20,
-  },
-).paths;
-/**
- * The Highland Blvd bridge behind the start (Bushwick Ave end): one structure carries Highland Blvd and every ramp over
- * the parkway (NYC Planimetric Database transportation structure, 50 x 23 m; spot elevations 32.6-33.0 m all over it).
- * Every street / ramp inside the outline is deck; OSM had two narrow decks over the lanes only, the loop ramp sloping
- * down to the parkway between them and abutments standing at the lane edges.
- */
-const START_DECK = [
-  -2895.5, 2038.1, -2888.6, 2013.5, -2853.0, 2006.1, -2845.8, 2028.3,
-];
-/**
- * The loop ramp onto the start ramp (OSM motorway_link) ends on that deck where the bake dropped the way it merges into
- * (the stage route's own ramp): it joins the start ramp at the deck's east end.
- */
-const LOOP_RAMP_END: [number, number] = [-2874.6, 2013.3];
-/** (x, z) inside the outline `poly` ([x0, z0, x1, z1, ...]). */
-function insideOutline(poly: number[], x: number, z: number): boolean {
-  let inside = false;
-  const n = poly.length / 2;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const [xi, zi, xj, zj] = [
-      poly[i * 2],
-      poly[i * 2 + 1],
-      poly[j * 2],
-      poly[j * 2 + 1],
-    ];
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi)
-      inside = !inside;
-  }
-  return inside;
-}
-const START_RAMP_MERGE: [number, number] = [-2858.0, 2011.8];
-const joinedPaths = shiftedPaths.map((p) => {
-  const n = p.pts.length;
-  if (
-    p.kind !== 'motorway_link' ||
-    Math.hypot(
-      p.pts[n - 2] - LOOP_RAMP_END[0],
-      p.pts[n - 1] - LOOP_RAMP_END[1],
-    ) > 1
-  )
-    return p;
-  return { ...p, pts: [...p.pts, ...START_RAMP_MERGE] };
-});
-const paths = decksInOutline(
-  extendDecks(joinedPaths, {
-    minX: 2000,
-    skip: (x, z) => routeDistance(x, z) < 25,
-  }).paths,
-  START_DECK,
-  (p) => /^(motorway|trunk)$/.test(p.kind),
-);
-
-// The Union Tpke overlook slab (OSM tunnel 6 708-6 733 m) is as wide as Park Lane on top: 15.2 m street + kerbs and
-// 1.5 m sidewalks (18.5 m), centred on the crossing (6 719.75 m, nearly square to the road).
-const baseSpans = routeSpans(data.routeSpans).map((s) =>
-  s.kind === 'under' && Math.abs(s.from - 6708) < 1
-    ? { ...s, from: 6710.5, to: 6729 }
-    : s,
-);
-const fittedSpans = fitBridgesToStreets(
-  baseSpans,
-  data.route,
-  basePaths as never,
-  {
-    left: 20,
-    right: -9,
-    margin: 9,
-    maxGrow: 40,
-  },
-);
-// Long spans keep their length, except where a skewed street trench reaches the road edge just past an end (B6: a
-// sliver of verge hung over the trench at the deck corner) - a few metres at most.
-const edgeFitted = fitBridgesToStreets(
-  baseSpans,
-  data.route,
-  basePaths as never,
-  {
-    left: 9,
-    right: -9,
-    margin: 6,
-    maxGrow: 10,
-    maxCos: 0.97,
-  },
-);
-/**
- * Stage-road bridges whose real structure is much longer than OSM's bridge way (NYC Planimetric Database transportation
- * structures, projected on the route: the deck spans the whole street below, its skewed corners included). B9 at
- * Woodhaven Blvd spans the main lanes, the medians and both service roads (80 m); Metropolitan Ave 90 m.
- */
-const NYC_SPANS: Record<number, [number, number]> = {
-  4729: [4710, 4790],
-  6130: [6112, 6202],
-};
-const bridgeSpans = lengthenBridges(
-  baseSpans.map((s, i) => {
-    if (s.kind !== 'bridge') return s;
-    const nyc = NYC_SPANS[Math.round(s.from)];
-    // (the abutments are walls behind the sidewalks: a short fill ramp, the ground under the deck at street level)
-    if (nyc) return { ...s, from: nyc[0], to: nyc[1], ramp: 3, open: true };
-    return s.to - s.from < 36 ? fittedSpans[i] : edgeFitted[i];
-  }),
-  36,
-);
+// The fountain park east of Kew Gardens: lawn, footpaths, fountain (scripts/realmap/park_block.py: NYC planimetrics + OSM)
+import parkKew from './park-kew.json';
+// The city street space by the stage road's last kilometre: roadbed, sidewalks, medians (scripts/realmap/street_space.py:
+// NYC planimetrics)
+import streetSpace from './street-space.json';
+// ... and round the Cypress Hills St bridge (~1 990 m)
+import streetSpaceCypress from './street-space-cypress.json';
+// Protected bike lanes and painted medians (scripts/realmap/nyc_lanes.py: NYC DOT Bike Routes, NYC planimetrics)
+import markings from './markings.json';
+import patches from './network-patches.json';
+import kewShapes from './landmarks/kew-shapes.json';
+import { jackieInfo as info } from './info';
+import { read as readBin } from '../../../../shared/data-bin';
+import { groundGrids } from '../shared/ground-bin';
 
 /**
- * The stage road moved onto the real eastbound carriageway between 5 800 and 6 955 m (<= 1.5 m, mostly 1.1-1.5 m to the right;
- * `route-shift.json` from the NYC roadbed; zero within 40 m of every bridge span, the
- * overlook and the approved finish cut). Everything keyed to a distance along the road goes through `along` (the same
- * place on the road gets its new distance). The baked spans were fitted to the streets on the unshifted road (above).
+ * "The Jackie" - the Jackie Robinson Parkway on the v2 road engine (src/games/rally/world/v2/). Everything about the
+ * roads comes from `network.json` (the OpenStreetMap graph, `python scripts/realmap/network.py
+ * scripts/realmap/jackie.json`) + `network-patches.json` (hand edits by stable id) + the `nyc` template pack: lanes,
+ * kerbs, sidewalks, junctions, decks, the Queens Blvd tunnel, retaining walls, paint, barriers and lamps are derived.
+ * This file is gameplay and look only. World (0, 0) = 40.698 N, -73.863 E; +X east, +Z south.
  */
-const along = shiftRoute(
-  routePoints(JACKIE_RAW_ROUTE, () => 7.4),
-  routeShiftKeys as ShiftKey[],
-).alongMap;
 
-/** Height of the start above sea level (m): the heightmap's offset, so the start sits near y = 0. */
+// the height grids' values (1 m lidar tiles + the 10 / 20 / 50 m grids) are in ground.bin beside data.json
+const heightmap = await groundGrids(
+  data.heightmap,
+  new URL('./ground.bin', import.meta.url),
+);
+
+/** The stage starts ~33 m above sea level: y = 0 there. */
 const START_HEIGHT = 32.9;
 /**
- * NYC Planimetric Database spot elevations (`spot-heights.json`: m above sea level) in
- * world heights.
+ * Buildings (kew-shapes.json BIN) standing in a hollow under a bank: the lidar runs the bank on through the footprint
+ * (no ground measured under a roof), up to the eaves on the uphill side. Their ground is levelled at the building's own
+ * lowest point (the survey's), out to PAD_GROW m round the walls, and blends back up to the bank.
+ * 4555478: the house below the parkway at 1 375 m.
  */
-const surveyed = (pts: number[][]): [number, number, number][] =>
-  pts.map(([x, z, y]) => [x, z, y - START_HEIGHT]);
+const BANK_HOUSES = [4555478];
+const PAD_GROW = 2.5;
+function bankPad(bin: number): PadDef {
+  const sh = (
+    kewShapes as { bin: number; ground: number; rect: number[] }[]
+  ).find((k) => k.bin === bin)!;
+  const [x, z, w, d, a] = sh.rect;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  const hw = w / 2 + PAD_GROW;
+  const hd = d / 2 + PAD_GROW;
+  return {
+    name: `bank house ${bin}`,
+    polygon: [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].flatMap(([u, v]) => [
+      x + u * hw * c - v * hd * sn,
+      z + u * hw * sn + v * hd * c,
+    ]),
+    // (PadDef `lift` 0.1 on top)
+    level: sh.ground - START_HEIGHT - 0.1,
+    blend: 9,
+  };
+}
+/** Covers where mown grass grows (detail layer). */
+const LAWN = ['grass', 'shrub', 'bare', 'cemetery'];
 
-/** Headwall skew of the Queens Blvd portal (m along / m lateral at its start / end): parallel to Queens Blvd. */
-const QUEENS_BLVD_SKEW: [number, number] = [-0.26, -0.46];
 /**
- * ... and of the Myrtle Ave portal (B8, 4 511 m): the real bridge is a parallelogram (NYC Planimetric Database transportation
- * structure, Myrtle Ave crosses the parkway at ~37 deg): headwalls parallel to Myrtle Ave, not square to the parkway.
+ * Planimetric roadbed pieces that are not road any more (a point inside each): the strip between the Union Tpke ramp and
+ * Union Tpke past the finish is brush in the NY State 2024 aerial (the planimetric survey predates the interchange's
+ * rebuild).
  */
-const MYRTLE_AVE_SKEW: [number, number] = [-1.3, -1.27];
+const STALE_ROADBED: [number, number][] = [
+  [2985, -1916],
+  [3040, -1928],
+];
 
 export const jackieMap: MapDef = {
   ...info,
-  country: 'us',
+  // one-off buildings at the Kew Gardens end (maps/jackie/landmarks/kew-blocks.ts)
+  landmarks: ['jackie-kew-buildings'],
+  network: {
+    data: network as unknown as NetworkData,
+    patches: patches as NetworkPatch[],
+    pack: 'nyc',
+    // (the city map's roadbed outlines run inside the painted edge lines before Kew Gardens: 2024 aerial photo, 6.6-7.6
+    // m between the lines at 900-6 200 m, the template's two 3.6 m lanes; from Kew Gardens on the kerbs do narrow it)
+    surveyWidthsFrom: 6700,
+    // the bends banked to the inside, 4-7 % on the long middle sweeps (USGS 3DEP lidar, scripts/realmap/lidar_bank.py)
+    falls: falls.falls,
+    // (and the other carriageway's height over ours: 0.2-0.5 m higher past the start, 230-700 m)
+    fallHeights: falls.heights,
+    // retaining wall look per stretch (drive videos, our lane): stone + picket railing by default (the 1930s parkway,
+    // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
+    // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43);
+    wallStyles: [
+      // Myrtle Ave's north-east corner: no stone wall past the bridge, a low concrete wall at the road edge and the wooded
+      // bank behind it with a chain-link fence (drive video 3:34-3:37)
+      {
+        from: 4676,
+        to: 4738,
+        wall: 'concrete',
+        fence: 'chainlink',
+        lowWall: 0.9,
+        carriageway: 'stage',
+      },
+      // poured concrete cut walls with chain-link on top past the arch (video 1:40-1:44)
+      { from: 1950, to: 2100, wall: 'concrete', fence: 'chainlink' },
+      // the cemetery stretch's stone cut walls: thin, a coping with the lawn right behind it (aerial), not a 3 m stone cap
+      { from: 2300, to: 2950, fence: 'chainlink', cap: 'lawn' },
+      // the old cemetery bridge's abutments and wing walls at ~2 760 m (NOAA 2017 lidar: wall tops 11-12.4 m over the
+      // parkway's 7.4-8.6 m, ~50 m on the stage's right, ~40 m on the other carriageway's; drive video 2:08): tall stone
+      { from: 2713, to: 2762, lowWall: 3.8, carriageway: 'stage' },
+      { from: 2750, to: 2762, lowWall: 4.9, carriageway: 'stage' },
+      { from: 2768, to: 2810, lowWall: 3.3, carriageway: 'opposite' },
+      { from: 2768, to: 2780, lowWall: 3.8, carriageway: 'opposite' },
+      // the decks at 4 252-4 308 (Forest Park Drive) and 5 032-5 052 and the fill wall before the latter:
+      // plain concrete parapets and walls, not stone (video 3:22-3:23, 3:51-3:53) - the latter from the fill wall's start
+      // (4 977) under the Jersey: one wall, no stone run ending in it
+      { from: 4240, to: 4320, deck: 'concrete', wall: 'concrete' },
+      { from: 4975, to: 5060, deck: 'concrete', wall: 'concrete' },
+      // the parkway's deck over Metropolitan Ave: concrete parapets and end walls on both carriageways (video 4:42-4:44)
+      { from: 6240, to: 6345, deck: 'concrete', wall: 'concrete' },
+      // board-formed concrete to the Union Tpke overpass, tan / grey ashlar with railings on both rims past it (4:57-5:08)
+      { from: 6580, to: 6790, wall: 'concrete', fence: 'none', maxHeight: 2.6 },
+      // concrete barriers on the outer side: past the start bend (a grass verge before it, 0:16) to past the second arch
+      // (0:18-0:27), and from the ashlar cut before the Queens Blvd tunnel through the Kew Gardens interchange (5:22-5:50)
+      { from: 0, to: 50, barrier: 'none' },
+      { from: 50, to: 280, barrier: 'jersey' },
+      // the decks over Vermont Pl: a concrete Jersey parapet on the outer edge of both carriageways, the guard rail
+      // ending against it (video 1:11-1:13, opposite lane 6:38-6:42)
+      // (to past the opposite deck's east end at 1 291: no stone parapet stub standing on past its Jersey)
+      { from: 1228, to: 1296, barrier: 'jersey' },
+      // mown grass to the kerb, no rail (video 1:21-1:31 and 3:09-3:15); concrete Jersey on the outer side through the
+      // cemetery bends (1:47-2:35)
+      { from: 1500, to: 1800, barrier: 'none' },
+      { from: 2150, to: 3200, barrier: 'jersey' },
+      { from: 3950, to: 4100, barrier: 'none' },
+      // our carriageway's outer edge by the drive video, its ends by the lidar (a concrete barrier is a solid line of
+      // returns 0.6-1.1 m over the pavement at the edge; USGS 3DEP 2017): a kerb and mown grass where the video has no
+      // barrier, the rail running off along the exit ramps
+      { from: 1130, to: 1200, barrier: 'none', carriageway: 'stage' },
+      { from: 1405, to: 1500, barrier: 'none', carriageway: 'stage' },
+      // a kerb and the grass verge, then a low plain concrete wall at the foot of the grass bank up to the Cypress Hills St
+      // arch, running into its abutment (video 1:38-1:40; lidar: returns about 1 m over the edge 1 940-1 985 m), then the
+      // tall concrete wall is the edge
+      { from: 1885, to: 1940, barrier: 'none', carriageway: 'stage' },
+      {
+        from: 1940,
+        to: 1995,
+        barrier: 'none',
+        cutBarrier: 'none',
+        wall: 'concrete',
+        fence: 'none',
+        lowWall: 0.9,
+        carriageway: 'stage',
+      },
+      { from: 1995, to: 2105, cutBarrier: 'none', carriageway: 'stage' },
+      // the Jersey starts in front of the cut wall's last metres, no gap where the wall ends (video 1:44-1:45)
+      { from: 2088, to: 2150, barrier: 'jersey', carriageway: 'stage' },
+      // the deck's Jersey parapet runs on past its east end (2:55-2:56)
+      { from: 3586, to: 3615, barrier: 'jersey', carriageway: 'stage' },
+      { from: 3615, to: 3850, barrier: 'none', carriageway: 'stage' },
+      // a short concrete parapet over the Forest Park Greenway underpass (3:08, lidar: the ground drops 3 m behind it at
+      // 3 880-3 897)
+      { from: 3878, to: 3900, barrier: 'jersey', carriageway: 'stage' },
+      { from: 3900, to: 3950, barrier: 'none', carriageway: 'stage' },
+      // the Forest Park Drive deck: a concrete Jersey parapet on the outer edge (3:22-3:23)
+      { from: 4252, to: 4310, barrier: 'jersey', carriageway: 'stage' },
+      { from: 4350, to: 4605, barrier: 'none', carriageway: 'stage' },
+      // Jersey up to and under the Myrtle Ave bridge (3:34-3:37, lidar 4 620-4 645)
+      { from: 4605, to: 4718, barrier: 'jersey', carriageway: 'stage' },
+      { from: 4718, to: 4738, barrier: 'none', carriageway: 'stage' },
+      // the stone wall stands back past a grass strip: the rail at the road edge (3:41-3:45), the deck's parapet from
+      // 20 m before it (lidar 4 845)
+      { from: 4738, to: 4845, cutBarrier: 'guard_rail', carriageway: 'stage' },
+      { from: 4845, to: 4864, barrier: 'jersey', carriageway: 'stage' },
+      // past the 82nd Rd deck: its parapet from 25 m before it (lidar 5 003), a kerb, the rail, 90 m of Jersey at the
+      // foot of a bank (lidar 5 400-5 490), a kerb (3:50-4:02) - the Jersey from the fill wall's start before the deck
+      // (4 978): one line along the wall onto the deck, not a parapet 2 m out past a bare slab between the two
+      { from: 4975, to: 5055, barrier: 'jersey', carriageway: 'stage' },
+      { from: 5055, to: 5110, barrier: 'none', carriageway: 'stage' },
+      { from: 5400, to: 5490, barrier: 'jersey', carriageway: 'stage' },
+      { from: 5490, to: 5550, barrier: 'none', carriageway: 'stage' },
+      // concrete on both outer sides from where the stone cut opens up to the hall (opposite lane 1:03-1:11, lidar)
+      { from: 6940, to: 7800, barrier: 'jersey' },
+      // tall tan / grey ashlar on both sides out of the Queens Blvd tunnel to the interchange (5:33-5:36)
+      { from: 7300, to: 7470, wall: 'stone', fence: 'railing' },
+      // new poured concrete walls and parapets through the interchange past the ashlar (opposite lane 0:27-0:39)
+      {
+        from: 7470,
+        to: 8000,
+        wall: 'concrete',
+        deck: 'concrete',
+        fence: 'none',
+      },
+    ],
+    // the rail runs off along exits 3, 4 and 5 from where their lanes open (video 1:27-1:30, 2:40-2:44, 3:22-3:24)
+    rampRails: [
+      { way: '5700378', from: 30 },
+      { way: '38841954', from: 0 },
+      { way: '5702840', from: 0 },
+    ],
+    // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
+    banks: [
+      { edge: '5700378.0', from: 30, to: 110 },
+      // the westbound exit past the Vermont Pl decks: a grass bank behind its rail, no 20 m stone stub standing alone
+      // beside the carriageway's edge (opposite lane 6:38-6:42)
+      { edge: '1186631751.0', from: 50, to: 110 },
+    ],
+    // the cemetery stretch's median: a raised planting bed between the median barriers (NOAA 2017 lidar: ~0.9 m over
+    // the lanes, a hand under the barrier tops here; aerial: low plants)
+    medianBeds: [{ from: 2680, to: 2850, rise: 0.7 }],
+    // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete pad (NYS 2024 aerial, ~16 x 5 m)
+    medianPads: [
+      [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
+    ],
+    // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
+    // to past Park Lane's approach (opposite lane 1:05-1:20)
+    medianFences: [{ from: 6915, to: 7185 }],
+    // fences on the ground behind the outer rail (drive video): galvanised chain-link (1:14-1:17, 3:02-3:05, 3:30-3:32),
+    // dark green mesh (2:33-2:41), teal privacy slats on a low wall along the cemeteries (1:45-2:05, 2:24-2:29)
+    roadFences: [
+      { from: 1310, to: 1390, look: 'chainlink' },
+      { from: 2130, to: 2630, look: 'slatted' },
+      { from: 3005, to: 3100, look: 'slatted' },
+      { from: 3170, to: 3315, look: 'green', ramps: true },
+      { from: 3745, to: 3830, look: 'chainlink', offset: 5 },
+      { from: 4505, to: 4570, look: 'chainlink', offset: 5 },
+    ],
+    // double solid white between the lanes through the cemetery bends (1:50-2:35), the exit gores hatched, the bars
+    // across the lanes past exit 3 (1:32)
+    solidLanes: [{ from: 2255, to: 3205 }],
+    // one weathered grey-brown concrete on every Jersey through the wooded parkway, no new-white / tan stretches
+    weatheredBarriers: [{ from: 0, to: 6600 }],
+    goreHatch: true,
+    laneBars: [1780],
+    // pale cement-concrete pavement with sealed joints from ~25 m past the finish (drive video 5:30-5:49, opposite
+    // lane 0:36-0:38; the NY State 2024 aerial puts the change at 7 525 on both carriageways), and every
+    // interchange road OSM tags concrete (they match the aerial); asphalt through the tunnel, at both portals and on
+    // the Union Tpke lanes out of the tunnel
+    pavement: [{ from: 7525, to: 8000, surface: 'concrete' }],
+    // the Queens Blvd tunnel's built-up steel girders: 12'-8" / 12'-10" under them on its plates (lidar deck top less
+    // the floor less the slab)
+    // (the hall is daylit from its portals and the open lanes beside it: girders and walls read grey, drive video s05)
+    tunnels: [
+      { from: 7280, to: 7460, girder: 1.1, headwall: 'stone', shade: 0.6 },
+    ],
+    // the roads beside the parkway at its level are open to it, a barrier between (USGS lidar points: nothing over 0.9 m
+    // between them at 290-342, 6 969-7 011 and 7 165-7 523 - the Union Tpke lanes at Kew)
+    openBeside: [
+      { from: 250, to: 400 },
+      { from: 6900, to: 7620 },
+    ],
+    deckStyles: [
+      // Myrtle Ave over the parkway: a painted plate-girder bridge on masonry abutments, a pipe railing with tall curved
+      // arms on it (drive video 3:34-3:36)
+      // (skewed: the structure runs on over the Myrtle ways either side of it, OSM's bridge way is only its middle)
+      {
+        way: '126080187',
+        facing: 'steel',
+        edges: [16, 12.7],
+        railing: 'pipe',
+      },
+      {
+        way: '732709802',
+        facing: 'steel',
+        edges: [16, 12.7],
+        railing: 'pipe',
+      },
+      // (this way's east end: the deck ends at the parkway's east kerb, the sidewalk runs straight on past it)
+      {
+        way: '497155092',
+        facing: 'steel',
+        edges: [10, 12.7],
+        railing: 'pipe',
+      },
+      // Union Tpke over the parkway: dark steel girders under the slab, mesh fence, poured concrete abutments (video
+      // our 4:55-4:56, opposite 1:33-1:35); one span, only the Jersey in the median beneath (opposite 1:32-1:34)
+      {
+        way: '126077113',
+        facing: 'steel',
+        abutment: 'concrete',
+        piers: 'none',
+      },
+      // the overpasses' structures wider than their streets (USGS lidar, the deck seen over the stage road): sidewalks
+      // out to the parapets; Cypress Hills St's two carriageways on one deck, the median between them closed
+      { way: '126109614', edges: [6.5, 8.4] },
+      // (Cypress Hills St: its structure is `bridges` below; its edges from the same lidar)
+      { way: '631895243', edges: [4, 8.8], facing: 'concrete' },
+      { way: '631895241', edges: [4, 5.7], facing: 'concrete' },
+      { way: '5706853', edges: [13, 13] },
+    ],
+    // Queens Blvd x Union Tpke over the Queens Blvd tunnel (the end zone): one paved plaza from the survey, the OSM
+    // carriageways end on its rim (one source per junction)
+    plazas: [
+      {
+        area: kewGardens.area,
+        islands: kewGardens.islands.map((il) =>
+          il.pts[0] === 2744.19 && il.pts[1] === -1810.45 ? eastTriangle : il,
+        ),
+        crosswalks: kewGardens.crosswalks,
+      },
+      {
+        area: laneStart.area,
+        islands: laneStart.islands,
+        crosswalks: laneStart.crosswalks,
+      },
+      {
+        area: qbEast.area,
+        // (the triangle south-east of the hall's east portal is planted: lawn and a round bed, 2024 aerial; its kerb
+        // along the bus lane 1.3 m further in than the survey's outline, clear of the lane's red paint)
+        islands: qbEast.islands.map((il) =>
+          il.pts[0] === 2728.51 && il.pts[1] === -1777.52
+            ? {
+                ...il,
+                kind: 'planted',
+                pts: [
+                  2727.88,
+                  -1776.38,
+                  ...il.pts.slice(2, -4),
+                  2761.02,
+                  -1759.0,
+                ],
+              }
+            : il,
+        ),
+        crosswalks: qbEast.crosswalks,
+      },
+      {
+        // (its east edge out to the start ramp's south corner, before its north one at -2883.8 / 2014.97: the ramp's first
+        // cross line over the bridge end is skewed, no gap left under its corner)
+        area: highland.area.flatMap((v, i, a) =>
+          i % 2
+            ? []
+            : a[i + 1] === 2014.97
+              ? [-2882.95, 2022.1, v, a[i + 1]]
+              : [v, a[i + 1]],
+        ),
+        islands: highland.islands,
+        crosswalks: highland.crosswalks,
+      },
+    ],
+    // ... and the rest of the street space beside it, paved under the street ribbons (none of it bare land)
+    // the Kew Gardens interchange past the lidar box (south of z -2 060, east of x 3 080): the city's spot elevations
+    // are the heights of its flyovers and of the roads on fill under them (NYC Open Data, aerial survey: top surface)
+    spotTops: [
+      [2880, 3400, -2320, -2060],
+      [3080, 3400, -2060, -1850],
+    ],
+    // the Union Tpke fork and the Van Wyck ramp split south of it: each one deck, the branches side by side (the 2024
+    // NYS orthophoto)
+    splitDecks: [[2980, 3060, -2110, -2050]],
+    streetSpace: {
+      ...streetSpace,
+      road: [
+        ...streetSpace.road.filter(
+          (u) => !STALE_ROADBED.some(([x, z]) => inPolygon(u.area, x, z)),
+        ),
+        ...streetSpaceCypress.road,
+      ],
+      walk: [...streetSpace.walk, ...streetSpaceCypress.walk, ...forecourts],
+      medians: [...streetSpace.medians, ...streetSpaceCypress.medians],
+    },
+    // its heights, baked (tests/rally/jackie-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
+    streetSpaceBake: () =>
+      readBin(new URL('./street-space-heights.bin', import.meta.url)),
+    parks: [parkKew],
+    bikeLanes: markings.lanes,
+    // the two red bus lanes on Queens Blvd either side of the hall (2024 aerial)
+    busLanes: [
+      [2669.2, -1813.5, 2685.6, -1803.6, 2.9],
+      [2733.2, -1777.6, 2748.2, -1769.0, 2.9],
+    ],
+    paintedMedians: markings.painted,
+    // the white chevron gore between the start ramp and Highland Blvd on their one bridge (NYS 2024 orthophoto: 0.5 m
+    // at its west tip to 2 m at the nose; its edges on the two roads' pavement edges, the nose at the stage start)
+    paintedGores: [
+      [
+        -2884.5, 2022.27, -2883, 2022.01, -2880, 2021.34, -2876, 2020.67, -2872,
+        2020.05, -2868, 2019.42, -2864, 2018.76, -2860, 2018.15, -2856, 2017.52,
+        -2852, 2016.82, -2849, 2016.2, -2846.5, 2015.54, -2844.81, 2014.98,
+        -2844.41, 2015.86, -2844.81, 2016.74, -2846.5, 2017.11, -2849, 2017.61,
+        -2852, 2018.16, -2856, 2018.83, -2860, 2019.42, -2864, 2019.89, -2868,
+        2020.29, -2872, 2020.7, -2876, 2021.19, -2880, 2021.86, -2883, 2022.53,
+      ],
+    ],
+    // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls
+    // included): v1's 36 m minimum span, so the cut walls of the road below end under the decks at the abutments; the
+    // videos show the roadside Jersey barrier carried over both as a concrete parapet
+    // Cypress Hills St over the parkway (~1 990 m): one span, its deck from the USGS lidar (top 51.9 m, the cut's floor
+    // 47 m beneath) and the NYC retaining walls ending at its corners; plain concrete, an arched underside, a low parapet
+    // under a chain-link fence (drive video 1:39), sidewalks on both sides; NYC bridge list BIN 2230040, one span
+    bridges: [
+      {
+        name: 'Cypress Hills St',
+        ways: ['631895243', '631895241'],
+        outline: [
+          -1642.7, 635.4, -1627.4, 649.4, -1646.9, 661.6, -1668.6, 641.8,
+        ],
+        depth: [0.9, 2.2],
+        parapet: 1.0,
+        fence: 1.9,
+        // the NYC planimetric sidewalks across the deck (north, south)
+        walks: [3.7, 4.2],
+      },
+    ],
+    decks: [
+      // (none at ~2 760 m: the cemetery lanes Memory Road / Highland Way II end on the abutments of their old bridge over
+      // the parkway, 4.8 m over it - NOAA 2017 lidar, NYS 2024 aerial, drive video 2:07-2:09; network-patches.json)
+      // both carriageways over Forest Park Drive at ~40 degrees (OSM bridge 3 549-3 586 m; drive video 2:54-2:56)
+      { under: ['5700267'], length: 36, parapet: 'jersey' },
+      // both carriageways over Forest Park Drive (OSM bridge 4 252-4 310 m): one structure, the median
+      // barrier runs on over it, a concrete Jersey on the outer edges (drive video 3:22-3:23)
+      {
+        under: ['682644807'],
+        length: 58,
+        median: true,
+        parapet: 'jersey',
+      },
+    ],
+  },
   buildings: buildingsFromData(data.buildings),
-  // Far land around the map as a backdrop (scripts/realmap/horizon.py): terrain + water only (bays, rivers), no
-  // roads / buildings / trees - the config's `horizon.cover` keeps just the water channel.
   horizon: horizon as HorizonDef,
   terrain: {
     baseHeight: 0,
-    heightmap: { ...(data.heightmap as HeightmapDef), offset: START_HEIGHT },
+    heightmap: { ...heightmap, offset: START_HEIGHT },
     layers: [{ scale: 22, amplitude: 0.12, octaves: 2 }],
     edgeRise: 0,
-    // Parkway cuts / fills are grassed slopes, not bare rock (sheer cuts have their stone walls): only steeper than ~40 deg.
     rockSlope: [0.85, 1.25],
     flatAreas: [],
-    // The rowhouse blocks lot by lot: paved round each building, green yards behind.
+    pads: BANK_HOUSES.map(bankPad),
     lotYards: true,
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
     // Pine-needle carpet on the floor of the pine stands (world/ground-moisture.ts).
     needles: { pine: 1 },
-    // [grass, dirt, rock, gravel] - the city reads as pavement / concrete (rock + gravel greys).
+    // the fountain park's lawn (the raster has it as bare / urban cells)
+    paint: parkKew.lawn.map((poly) => ({ cover: 'grass', poly })),
+    // [grass, dirt, rock, gravel]
     splat: {
       grass: [0.92, 0.06, 0.02, 0],
       shrub: [0.7, 0.25, 0.05, 0],
       pine: [0.6, 0.4, 0, 0],
       trees: [0.78, 0.2, 0.02, 0],
       orchard: [0.8, 0.2, 0, 0],
-      // Built-up ground between the buildings: yards and lawns as much as pavement (a block is mostly back yards).
       urban: [0.4, 0.1, 0.32, 0.18],
       industrial: [0.05, 0.05, 0.4, 0.5],
       bare: [0.2, 0.5, 0.1, 0.2],
@@ -519,84 +512,106 @@ export const jackieMap: MapDef = {
       vineyard: [0.3, 0.7, 0, 0],
       cemetery: [0.88, 0.1, 0.02, 0],
       crop: [0.9, 0.1, 0, 0],
-      // The 2 km ring (scripts/realmap/extend.py): built-up ground grey like `urban`, the rest grass; no scatter.
       paved: [0.12, 0.08, 0.5, 0.3],
       open: [0.92, 0.06, 0.02, 0],
+      // (lidar_canopy.py) under the parkway's woods: low green between the plants - the litter and dark humus lie under the
+      // crowns only (the canopy texture), so a sunlit gap is not bare earth (drive video 3:12, 3:27-3:34); the mown verge
+      woods: [0.72, 0.22, 0.06, 0],
+      verge: [0.95, 0.03, 0.02, 0],
     },
   },
-  paths,
-  // The streets follow the NYC spot elevations on them too (ground streets; decks keep their clearance line).
-  streetHeights: surveyed(spotHeights.streets),
-  // The NYC retaining walls beside the parkway up to the Union Tpke overlook (`retaining-walls.json`).
-  retainingWalls: retainingWalls.walls,
-  // The Highland Blvd bridge behind the start: one deck surface through the NYC spot elevations on it (START_DECK).
-  deckStructures: [
-    {
-      outline: START_DECK,
-      heights: surveyed(spotHeights.streets).filter(([x, z]) =>
-        insideOutline(START_DECK, x, z),
-      ),
-    },
-  ],
   lakes: data.lakes as LakeDef[],
+  // The stage road: the route's control points; its height line, width, banking, structures come from the network.
   road: {
     groundRules: 'nyc',
-    // One carriageway of the parkway: two narrow lanes, no real shoulder, concrete barriers each side. The points carry
-    // the real width (`roadWidth`); this is the widest.
-    width: 7.0,
-    shoulder: 0.5,
+    points: network.stage.cps.map(([x, z]) => [x, z] as [number, number]),
+    // the run-out past the route's end (its own piece: the route's samples - the Queens Blvd tunnel - stay put)
+    runout: network.stage.runout?.pts.map(
+      ([x, z]) => [x, z] as [number, number],
+    ),
+    // the narrower pavement half (lanes + median shoulder) x 2: timing, autopilot, the off-stage line
+    width: 7.6,
+    shoulder: 0,
     ditch: 0,
-    crown: 0.02,
-    // Long vertical curves: at 140 km/h a short crest would launch the car.
+    crown: 0,
+    // (no baked tree-shadow blotches on the parkway past the sun's shadow maps)
+    noCanopyShade: true,
     smoothing: 120,
     maxGrade: 0.07,
-    // +7 % -> -7 % within 16 m (1.88 km) launched a car at 150 km/h: round the grade changes over 50 m.
     gradeSmoothing: 50,
     surface: 'tarmac',
     texture: 'road_parkway',
-    // Where the parkway runs on a bridge over a street (OSM bridge=yes): deck over lowered ground.
-    // Short bridges (under 36 m) grow to hold the whole street crossing beneath them (skewed: the footprint along the
-    // parkway is longer than the street is wide) + room for the abutment returns and the underpass walls, and are at
-    // least 36 m long. The long ones are left as they are.
-    // The parkway's bridges are low: 5.7 m from deck to the street below (NYC spot elevations at B9, 1 120 m, 3 430 m;
-    // Forest Park Dr 4.6 m).
-    bridgeClearance: 5.7,
-    // The bare-earth DEM drops the decks and their approach fills: the road follows the NYC spot elevations on it.
-    heights: surveyed(spotHeights.route),
-    // The Queens Blvd portal's ends follow Queens Blvd on top (skewed headwalls, the slab shortened at the corners).
-    spans: bridgeSpans.map((s) => {
-      const m = { ...s, from: along(s.from), to: along(s.to) };
-      if (s.kind !== 'under') {
-        if (Math.abs(s.from - 4113) < 1) return { ...m, clearance: 4.6 };
-        // B6: the NYC structure reaches 13 m further west than the deck (approved as it is) and the land under it is at
-        // street level (NYC spots): open under the whole deck, abutment walls at its ends.
-        if (Math.abs(s.from - 3413) < 3) return { ...m, ramp: 3, open: true };
-        return m;
-      }
-      if (s.from > 7100) return { ...m, skew: QUEENS_BLVD_SKEW };
-      if (Math.abs(s.from - 4511) < 20) return { ...m, skew: MYRTLE_AVE_SKEW };
-      return m;
-    }),
-    // Cuts deeper than 2.5 m are sheer, held back by a stone retaining wall (the parkway runs sunken there).
-    // Stone walls + picket railing on the old parkway; concrete + chain-link from the Kew Gardens approach on.
-    cutWalls: { minHeight: 2.5, offset: 1.6, concreteFrom: along(6900) },
-    // The 10 m DEM blurs the narrow Kew Gardens trench (7 040-7 190 m: the land beside the road reads up to 2 m below
-    // its rim): the Union Turnpike service roads and the street grid sit at the rim of the trench (NYC spots agree).
-    // Same at the Union Tpke overlook (6 711-6 728 m): the service roads at the rim of the cut overlapped the cut slope
-    // (their inner lanes over the trench floor, terrain through the asphalt); depths follow the streets' height.
-    trenchFills: [
-      { from: along(7035), to: along(7186), halfWidth: 75, depth: [0.3, 5.6] },
-      { from: along(6706), to: along(6732), halfWidth: 30, depth: [5.5, 5.6] },
-      { from: along(6732), to: along(6765), halfWidth: 30, depth: [5.6, 1.0] },
-    ],
-    // The baked route ends at the Union Turnpike (7 345 m); the finish is past the Queens Blvd portal, so the stage
-    // road runs on along the turnpike (OSM primary, same direction) for ~90 m: the run-out to stop in. Not baked
-    // (moving the end waypoint makes the baker take another route).
-    // (info.route is the shifted route)
-    points: routePoints(info.route, roadWidth),
+  },
+  // Every crown of the lidar within 110 m of the parkway from 1 000 to 5 600 m, where it stands (scripts/realmap/
+  // lidar_canopy.py): Forest Park, Highland Park and the cemeteries' oaks, beeches and locusts up to 25 m, evergreens
+  // among the graves. The generated woods stay beyond that band (`trees` cover); inside it the cover is `woods`.
+  // where our carriageway's edge is an open kerb (no rail since edge pass 1), the trees keep the mown verge clear as the
+  // rail's line did (the drive video: grass to the woods' edge, no trunk at the kerb)
+  treeSetback: [
+    [1125, 1205],
+    [1400, 1505],
+    [1880, 1950],
+    [3610, 3855],
+    [3895, 3955],
+    [4345, 4610],
+    [4713, 4743],
+    [4990, 5115],
+    [5485, 5555],
+  ].map(([from, to]) => ({ from, to, dist: 2.5, fade: 5 })),
+  realTrees: {
+    trees: canopy.trees,
+    assets: {
+      woods: ['oak_tree', 'locust_tree', 'hornbeam_tree', 'beech_tree'],
+      verge: ['oak_tree', 'locust_tree', 'hornbeam_tree'],
+      grass: ['oak_tree', 'locust_tree', 'beech_tree'],
+      shrub: ['oak_tree', 'locust_tree', 'hornbeam_tree'],
+      trees: ['oak_tree', 'locust_tree'],
+      pine: ['pine_tree'],
+      cemetery: [
+        'pine_tree',
+        'pine_tree',
+        'cypress_tree',
+        'oak_tree',
+        'beech_tree',
+      ],
+      urban: ['pale_tree', 'locust_tree', 'oak_tree'],
+      bare: ['locust_tree', 'oak_tree'],
+      industrial: ['locust_tree'],
+      paved: ['pale_tree'],
+    },
+    // (the tall crowns: species that are tall with slim trunks, not oaks blown up; no pale-barked planes in the woods -
+    // the video has none)
+    tall: {
+      height: 18,
+      assets: {
+        woods: ['beech_tree', 'locust_tree', 'beech_tree', 'hornbeam_tree'],
+        verge: ['beech_tree', 'locust_tree'],
+        grass: ['beech_tree', 'locust_tree'],
+        cemetery: ['beech_tree', 'locust_tree', 'tall_black_pine'],
+        urban: ['pale_tree', 'locust_tree'],
+      },
+    },
+    minRoadDist: 2.5,
+    minPathDist: 1.5,
+    scale: [0.4, 1.8],
+    // (the open parkland's trees - mown verge, lawns, the cemeteries - are big single specimens: few crowns there, each
+    // one broad; drive video 1:48-1:52, 2:23-2:26)
+    coverScale: {
+      verge: [0.85, 1.9],
+      grass: [0.85, 1.9],
+      cemetery: [0.8, 1.8],
+    },
+    tilt: 1.5,
+    sink: 0.2,
+    // (upright trunks: the crowns spread over the right lane, the trunks barely lean - drive video)
+    lean: { deg: [0, 3], within: 12 },
+    // (no low limbs in the lanes: a tree standing below a fill or a deck - 82nd Rd, 5 020-5 040 - has its crown at the
+    // road's height; the parkway's trees are cut back over the lanes, the crowns spread over them high up)
+    crownClear: 0,
+    // (on the 82nd Rd fill the crowns below reach over the right lane at a chase camera's height)
+    crownClearHigh: [{ from: 4995, to: 5035, height: 7 }],
   },
   scatter: [
-    // Forest Park / cemetery woodland: oaks, birches and a few pines.
     {
       asset: 'oak_tree',
       cover: ['trees'],
@@ -629,10 +644,25 @@ export const jackieMap: MapDef = {
     },
     {
       asset: 'bush',
-      cover: ['trees'],
+      cover: ['trees', 'woods'],
       density: 6,
       minRoadDist: 2,
       scale: [0.8, 1.4],
+      sink: 0.1,
+    },
+    // The cemetery stretch's raised median bed (`medianBeds`): low plants on it, none on the old pier's pad (aerial).
+    {
+      asset: 'pack_bush',
+      density: 400,
+      minRoadDist: 0.9,
+      maxRoadDist: 12,
+      minPathDist: 1,
+      along: [
+        [2690, 2752],
+        [2778, 2845],
+      ],
+      mask: { scale: 8, threshold: -0.2 },
+      scale: [0.4, 0.7],
       sink: 0.1,
     },
     // Industrial yards: pallet stacks, drums, crates, IBC tanks and a parked stacker (SimReady props), in clusters.
@@ -681,7 +711,6 @@ export const jackieMap: MapDef = {
       mask: { scale: 30, threshold: 0.1 },
       scale: [1, 1],
     },
-    // Cemetery lawn + park meadow: scattered ornamental trees.
     {
       asset: 'oak_tree',
       cover: ['cemetery', 'grass'],
@@ -712,14 +741,13 @@ export const jackieMap: MapDef = {
     },
     {
       asset: 'rock_small',
-      cover: ['trees', 'shrub'],
+      cover: ['trees', 'shrub', 'woods'],
       density: 0.6,
       minRoadDist: 1.4,
       scale: [0.6, 1.2],
       alignToGround: true,
       sink: 0.08,
     },
-    // Detail: mown grass, greener tufts under the trees.
     {
       asset: 'spring_grass',
       cover: LAWN,
@@ -729,6 +757,35 @@ export const jackieMap: MapDef = {
       maxSlope: 0.5,
       scale: [0.7, 1.3],
     },
+    // the mown verge: an even short sward, few tufts on it (drive video)
+    {
+      asset: 'spring_grass',
+      cover: ['verge'],
+      density: 70,
+      detail: true,
+      minRoadDist: 1,
+      maxSlope: 0.5,
+      scale: [0.55, 0.9],
+    },
+    // ferns in drifts on the woods floor (Forest Park, video 3:27-3:34): unfurling in spring, dead bracken in autumn
+    ...(
+      [
+        ['fern', ['spring'], [0.55, 0.8]],
+        ['fern', ['summer'], [0.8, 1.15]],
+        ['fern_autumn', ['autumn'], [0.8, 1.1]],
+      ] as const
+    ).map(([asset, season, scale]): ScatterRule => ({
+      asset,
+      season: [...season],
+      cover: ['woods'],
+      density: 30,
+      detail: true,
+      mask: { scale: 26, threshold: 0.1 },
+      minRoadDist: 2,
+      maxSlope: 0.45,
+      scale: [scale[0], scale[1]],
+      sink: 0.05,
+    })),
     {
       asset: 'grass_tuft',
       cover: ['trees', 'pine', 'orchard'],
@@ -737,158 +794,191 @@ export const jackieMap: MapDef = {
       minRoadDist: 1,
       scale: [0.7, 1.3],
     },
-    // Where the road cuts a wood: shrub belt and young trees along the verge (maps/shared/forest-edge.ts).
+    // The lidar woods' understorey: shrubs and brambles under the crowns (video 3:27-3:32, 3:54-3:59).
+    {
+      asset: 'thicket_shrub',
+      cover: ['woods'],
+      density: 4,
+      minRoadDist: 2,
+      mask: { scale: 40, threshold: -0.1 },
+      scale: [0.7, 1.2],
+      sink: 0.15,
+    },
+    {
+      asset: 'bramble_shrub',
+      cover: ['woods'],
+      density: 3,
+      minRoadDist: 1.5,
+      mask: { scale: 30, threshold: 0 },
+      scale: [0.8, 1.3],
+      sink: 0.1,
+    },
+    // Where the road cuts a wood: a closed belt of shrubs and young trees from the ground up along the verge (drive video
+    // 2:56, 3:19, 3:51-4:02: no sky through the first 20 m). Denser than the shared `forestEdge`, and on the parkway's
+    // cut / fill banks too (steeper than its 37 deg limit).
     ...forestEdge({
       woods: ['trees', 'pine'],
       young: ['birch_tree', 'oak_tree'],
       open: ['shrub'],
     }),
+    ...(
+      [
+        ['thicket_shrub', 12, 1.6, 22, [0.9, 1.5]],
+        ['hazelnut_tree', 5, 2.5, 24, [0.8, 1.3]],
+        ['bush', 8, 1.4, 18, [0.8, 1.4]],
+        ['bramble_shrub', 5, 1.4, 14, [0.9, 1.4]],
+        ['hornbeam_tree', 1.6, 2.5, 22, [0.4, 0.7]],
+        ['locust_tree', 1.2, 2.5, 22, [0.4, 0.7]],
+        ['oak_tree', 1.2, 3, 22, [0.35, 0.55]],
+      ] as const
+    ).map(([asset, density, minRoadDist, maxRoadDist, scale]): ScatterRule => ({
+      asset,
+      cover: ['woods'],
+      density,
+      minRoadDist,
+      maxRoadDist,
+      mask: { scale: 22, threshold: -0.35, group: 13 },
+      scale: [...scale],
+      maxSlope: 0.55,
+      lean: { deg: [0, 3], within: 12 },
+      sink: 0.15,
+    })),
   ],
-  // Concrete parapets on the bridges, a continuous Jersey wall along the median side and a steel guard
-  // rail on the outer side everywhere else (broken across the mouths of ramps / side roads).
-  barriers: [
-    { kind: 'jersey', side: 'both', offset: 0.45, onBridge: true },
+  roadside: [
+    // Curve warning boards on the outside of the tight bends (drive videos: US black arrows on yellow, behind the barriers;
+    // rows of them in the cemetery curves 2 600-2 900 m, the same bends that get the double lane line, `solidLaneRadius`).
+    // The run-out's ramps past the finish (7 500 m) get none.
     {
-      kind: 'jersey',
+      asset: 'chevron_sign_us',
+      to: 7500,
+      every: 16,
+      maxRadius: 130,
+      side: 'outside',
+      // (rows seen from the lane, as in the video 1:52-2:32: on the right just behind the Jersey, in front of the fences;
+      // on the median barrier itself for the right-hand bends)
+      offset: 1.5,
+      offsetLeft: 0.45,
+      faceRoad: true,
+    },
+    // Tall twin-arm masts on the median barrier past the Queens Blvd tunnel (drive video 5:37-5:49).
+    {
+      asset: 'twin_lamp',
+      every: 46,
       side: 'left',
       offset: 0.45,
-      onBridge: false,
-      // The left side is the median: a street there only meets the parkway across the opposite carriageway, so the
-      // wall is broken just wide enough for the closed mouth (the right-hand guard rail keeps a long ramp gap).
-      skipJunctions: 4,
-    },
-    {
-      kind: 'guardrail',
-      side: 'right',
-      offset: 0.55,
-      onBridge: false,
-      skipJunctions: 12,
-    },
-  ],
-  // The opposite carriageway (a path) gets the same walls: Jersey on the median side, guard rail outside.
-  pathBarriers: {
-    kinds: ['motorway'],
-    minWidth: 5.5,
-    median: { kind: 'jersey', offset: 0.45 },
-    outer: { kind: 'guardrail', offset: 0.55 },
-    medianReach: 40,
-    // The interchange east of the finish (imported later, scripts/realmap/east.py): its ramps get guard rails / Jersey walls too.
-    extra: { kinds: ['motorway_link'], minX: 2900, minWidth: 3.4 },
-  },
-  // The inner Union Turnpike lanes run down in the parkway's cut beside its carriageways (4 roadways side by side,
-  // the outer Union Tpke service roads at grade): OSM has them as primary streets.
-  parkwayLanes: { kinds: ['primary'], names: ['Union Turnpike'], reach: 22 },
-  // Parked cars on the side streets, crowds on the overpasses and behind the closed junction mouths, police
-  // cars and fire trucks standing at the junctions (all derived from the road network, see world/street-dressing.ts).
-  // Kerbs, sidewalks, crosswalks and lamps on the streets within 560 m of the parkway (world/street-detail.ts): the
-  // NYC street-model corridor (560 m, nyc_pull.py REACH), out to which the start area's streets are baked.
-  cityStreets: { reach: 560, sidewalk: 1.5, lampEvery: 34 },
-  streetDressing: {
-    parked: {
-      kinds: [
-        'primary',
-        'residential',
-        'service',
-        'tertiary',
-        'secondary',
-        'unclassified',
-        'living_street',
-      ],
-      reach: 130,
-      fill: 0.4,
-      taxiShare: 0.07,
-    },
-    spectators: { perDeck: 7, perJunction: 5, reach: 400 },
-    // The interchange east of the finish: marker posts along the ramps, chevrons on their bends.
-    rampMarkers: {
-      fromX: 2900,
-      postEvery: 25,
-      chevronEvery: 14,
-      maxRadius: 90,
-    },
-    // NYC: police, ambulance and fire truck at nearly every closed mouth.
-    emergency: { police: 0.85, fire: 0.4, ambulance: 0.55 },
-  },
-  roadside: [
-    // Cobra-head lamp posts along both sides of the parkway (on the verge behind the barriers).
-    {
-      asset: 'street_lamp',
-      every: 38,
-      side: 'both',
-      offset: 1.25,
-      faceRoad: true,
-      skipJunctions: 8,
-      onBridge: false,
-      scale: [1.05, 1.1],
-    },
-    {
-      asset: 'chevron_sign',
-      every: 16,
-      maxRadius: 90,
-      side: 'outside',
-      offset: 2.5,
+      from: 7340,
+      to: 7800,
       faceRoad: true,
     },
-    // Crowds at the start, the split points and the finish (behind the guard rail / Jersey wall).
+    // Crowds at the start, the splits and the finish (behind the barriers; on the left past 165 m lies the entrance
+    // ramp's hatched gore, open to the lanes: none there).
     {
       asset: 'spectator',
-      at: [
-        30, 62, 95, 1470, 1495, 2910, 2935, 4350, 4375, 5790, 5815, 7120, 7160,
-        7205, 7288,
-      ].map(along),
+      at: [150, 1600, 3050, 4450, 5900, 7440, 7460],
       side: 'both',
-      offset: 3.4,
+      offset: 3.6,
       count: 6,
       spread: 12,
-      depth: 3.5,
       faceRoad: true,
-      scale: [0.95, 1.05],
+    },
+    {
+      asset: 'spectator',
+      at: [180, 210],
+      side: 'right',
+      offset: 3.6,
+      count: 6,
+      spread: 12,
+      faceRoad: true,
     },
   ],
-  // Green guide signs on steel gantries: "EXIT n" before every ramp leaving the parkway, and the real sequence of
-  // boards at the Kew Gardens end (plain road names, no route shields).
-  goreAreas: true,
-  gorePathsFromX: 2900,
-  junctionPlazas: [
-    // Park Lane x Union Tpke at both ends of the overlook slab (6 720 m): between the headwalls (never on the trench
-    // rim beyond them, its fence stays), from inside the trench wall line (no slab edge parapet across Park Lane) to
-    // past the Park Lane deck ends (no deck parapets / abutments across the Union Tpke mouths).
-    [2279.4, -1514.1, 2293.0, -1525.1, 2301.2, -1515.0, 2287.6, -1504.0],
-    [2269.6, -1526.3, 2283.2, -1537.3, 2275.3, -1547.0, 2261.7, -1536.0],
+  // Signs on posts (drive video): the EXIT signs at the gore noses of exits 2-5 (1:07, 1:30, 2:44, 3:24), SPEED LIMIT
+  // 45 (1:24, 3:33), curve warnings with their 25 MPH plates (1:03, 2:23)
+  props: [
+    ...(
+      [
+        [1098, -8.9, 0],
+        [1734, -7.2, 1],
+        [3291, -7.7, 2],
+        [4373, -9.8, 3],
+        [1578, -7.6, 4],
+        [4597, -7.6, 4],
+        [1050, -7.2, 5],
+        [2990, -7.2, 5],
+      ] as const
+    ).map(([along, lateral, variant]) => ({
+      asset: 'us_road_sign',
+      along,
+      lateral,
+      variant,
+      rotY: 180,
+    })),
   ],
-  // The Kew Gardens junction core (Queens Blvd x Union Tpke on the finish slab): one source only - the NYC Planimetric
-  // Database roadbed within 3 m of the box, its medians / islands / sidewalks (scripts/realmap/plaza_islands.py); no OSM
-  // ribbons, lane lines or crossings inside (they did not line up with the survey). The streets leading in keep their
-  // own ribbons and paint and get their crosswalks at its edge.
-  // ... and the other big NYC intersections the survey marks (roadbed code 350010: the start's five-way junction, the
-  // Queens Blvd junctions either side of the portal): `junction-cores.json`, same script (--cores).
-  junctionAreas: [junction.area, ...junctionCores.cores.map((c) => c.area)],
-  // The street space where the inner Union Tpke lanes start (~6 960 m): the service roads, the lane mouths; it keeps the
-  // street ribbons (the same road look and painted lines as the streets leading to it).
-  ribbonAreas: [laneStart.area],
-  plazaIslands: [
-    ...junction.islands,
-    ...laneStart.islands,
-    ...junctionCores.cores.flatMap((c) => c.islands),
-  ] as PlazaIsland[],
-  // The signalled zebra crossings at the lane starts: OSM ways tagged crossing:markings=zebra (same script).
-  plazaCrosswalks: laneStart.crosswalks,
-  // Signals: OSM traffic_signals nodes; trees: NYC Street Tree Census 2015 (same script).
-  plazaSignals: [...junction.signals, ...laneStart.signals],
-  plazaTrees: [
-    ...junction.trees,
-    ...laneStart.trees,
-    ...junctionCores.cores.flatMap((c) => c.trees),
-  ],
-  // NYC Street Tree Census 2015 over the Kew Gardens end (`street-trees.json`).
-  streetTrees,
+  // Overhead signs: road names only, no shields; steel truss beams on lattice legs (drive videos 5:10, 5:41-5:46).
   overheadSigns: {
-    exits: true,
-    // The Kew Gardens interchange east of the finish: a gantry before every split (Grand Central / Van Wyck / Jackie).
-    splits: { minX: 2900, ahead: 110 },
+    lattice: true,
+    slimLegs: true,
     signs: [
+      // exit 2 (drive video 1:04), the exit 4 advance gantry with its winding-road warning (1:49), exit 4 a quarter mile
+      // on (2:24) and at the exit (2:43)
+      // over both carriageways (drive video 1:04): exit 3 advance on the left, exit 2 leaving ahead on the right; over the
+      // other carriageway the parkway's end and exit 1 (opposite-lane video 7:09)
       {
-        along: along(6960),
+        along: 1040,
+        span: 'both',
+        other: [
+          {
+            lines: ['Pennsylvania Ave', 'E New York Ave'],
+            small: '1/2 MILE',
+            foot: 'PARKWAY ENDS',
+          },
+          { tab: 'EXIT 1', lines: ['Bushwick Ave'], arrow: 'upRight' },
+        ],
+        boards: [
+          { tab: 'EXIT 3', lines: ['Cypress Hills St'], small: '1¼ MILE' },
+          {
+            tab: 'EXIT 2',
+            lines: ['Cypress Ave', 'Vermont Pl'],
+            arrow: 'upRight',
+          },
+        ],
+      },
+      {
+        along: 2231,
+        boards: [
+          { lines: [], winding: 25 },
+          { tab: 'EXIT 4', lines: ['Forest Park Dr'], small: '1/2 MILE' },
+        ],
+      },
+      {
+        along: 3015,
+        boards: [
+          { tab: 'EXIT 4', lines: ['Forest Park Dr'], small: 'RIGHT LANE' },
+        ],
+      },
+      {
+        along: 3250,
+        boards: [{ tab: 'EXIT 4', lines: ['Forest Park Dr'], arrow: 'right' }],
+      },
+      // Metropolitan Ave advance board (drive video 4:05): a right cantilever ~30 m before the NYAR rail bridge (OSM, 5 445 m).
+      {
+        along: 5410,
+        span: 'cantilever',
+        boards: [
+          {
+            tab: 'EXIT 6',
+            lines: ['Metropolitan Ave', 'Queens Blvd'],
+            small: '1/2 MILE',
+          },
+        ],
+      },
+      // The guide gantry in Kew Gardens (drive video 5:10): over the lane-start junction at Queens Blvd, where v1 has it.
+      {
+        along: 7094,
+        span: 'both',
+        // the other carriageway's exit 6 advance board (opposite-lane video 1:15)
+        other: [
+          { tab: 'EXIT 6', lines: ['Metropolitan Ave'], small: '1/4 MILE' },
+        ],
         boards: [
           {
             tab: 'EXITS 8 E-W',
@@ -904,15 +994,31 @@ export const jackieMap: MapDef = {
           },
         ],
       },
+      // The second guide gantry, out of the Queens Blvd tunnel before the finish (v1's place).
       {
-        along: along(7300),
+        along: 7433,
         boards: [
           { tab: 'EXITS 8 E-W', lines: ['Grand Central Pkwy'], arrow: 'down' },
           { tab: 'EXIT 7', lines: ['Van Wyck Expwy', 'Bronx'], arrow: 'right' },
         ],
       },
+      // The split past the finish (drive video 5:41, ~160 m past the Queens Blvd tunnel exit): over the run-out.
+      {
+        along: 7655,
+        boards: [
+          {
+            tab: 'EXIT 8 E',
+            lines: ['Grand Central Pkwy', 'Eastern Long Island'],
+            arrow: 'down',
+          },
+          {
+            tab: 'EXIT 7',
+            lines: ['Van Wyck Expwy', 'Bronx'],
+            arrow: 'right',
+          },
+        ],
+      },
     ],
   },
-  // Start / finish gantries, lines and split boards come from `stage` (world/stage-signs.ts).
-  props: [],
+  country: 'us',
 };

@@ -41,17 +41,16 @@ UI look and rules: [STYLEGUIDE.md](STYLEGUIDE.md).
 | --------------------------------------- | --------------------------- | ------------ | --------------- | ------------- |
 | [Petralica](maps/petralica/)            | North Macedonia (mountains) | 9.6 km       | gravel + tarmac | playable      |
 | [Ajvatovci Hill](maps/ajvatovci/)       | Ilinden, North Macedonia    | 4.5 km       | old tarmac      | playable      |
-| [Jackie Robinson Parkway](maps/jackie/) | New York City               | 7.3 km       | tarmac, bridges | playable      |
-| [The Jackie 2](maps/jackie-2/)          | New York City (v2 engine)   | 7.4 km       | tarmac, bridges | test          |
+| [The Jackie](maps/jackie/)              | New York City               | 7.4 km       | tarmac, bridges | playable      |
 | [Forest Rally](maps/test/)              | procedural forest           | 1.7 km       | gravel          | physics       |
 | [Galichica](maps/galichica/) (3 stages) | Lake Ohrid - Lake Prespa    | 12.7-27.4 km | mountain tarmac | West playable |
 | [Vodno Hillclimb](maps/vodno/)          | Skopje, North Macedonia     | 4.0 km       | mountain tarmac | playable      |
 
-[![Ajvatovci](maps/ajvatovci/screenshots/start-street.jpg)](maps/ajvatovci/) [![Jackie](maps/jackie/screenshots/parkway-bridge.jpg)](maps/jackie/)
+[![Ajvatovci](maps/ajvatovci/screenshots/start-street.jpg)](maps/ajvatovci/) [![The Jackie](maps/jackie/screenshots/parkway.jpg)](maps/jackie/)
 
 The stages run at any time of day, night included:
 
-[![Ajvatovci at night](maps/ajvatovci/screenshots/night.jpg)](maps/ajvatovci/) [![Jackie at night](maps/jackie/screenshots/night.jpg)](maps/jackie/)
+[![Ajvatovci at night](maps/ajvatovci/screenshots/night.jpg)](maps/ajvatovci/)
 
 ## Cars
 

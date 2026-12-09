@@ -522,11 +522,7 @@ export class ParkCars {
       if (!kit) continue;
       const d = Math.hypot(c.x - this.focus.x, c.z - this.focus.z);
       let lod = -1;
-      if (
-        this.enabled &&
-        d <= maxD &&
-        (c.showWithin === undefined || d <= c.showWithin)
-      )
+      if (this.enabled && d <= maxD && (c.showWithin === undefined || d <= c.showWithin))
         for (let i = 0; i < LOD_DISTANCE.length; i++)
           if (d < LOD_DISTANCE[i] * scale) {
             lod = i;

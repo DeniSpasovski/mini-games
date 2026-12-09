@@ -1,6 +1,6 @@
 """Grow a baked real map to the east with the full bake's data (roads, land cover, 10 m terrain) - the Jackie interchange.
 
-    python scripts/realmap/east.py scripts/realmap/jackie.json
+    python scripts/realmap/east.py scripts/realmap/<map>.json
 
 Config block (the map's bake config):
 

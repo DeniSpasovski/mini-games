@@ -1,6 +1,6 @@
 import { expect, rs, test } from '@rstest/core';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import { streetSpaceBakeOf } from '../../src/games/rally/world/v2/mesh';
 import {
   decodeStreetSpace,
@@ -10,7 +10,7 @@ import {
 import { World } from '../../src/games/rally/world/world';
 
 /**
- * Jackie 2's baked street space heights (maps/jackie-2/street-space-heights.bin, v2/street-space-bake.ts) match the
+ * Jackie's baked street space heights (maps/jackie/street-space-heights.bin, v2/street-space-bake.ts) match the
  * map data: worked out again here, they are the same bytes. JACKIE_BAKE=1 writes the file instead (after a change to
  * the street space, the network or the ground under it).
  */
@@ -33,12 +33,12 @@ rs.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
 );
 
 const FILE = new URL(
-  '../../src/games/rally/maps/jackie-2/street-space-heights.bin',
+  '../../src/games/rally/maps/jackie/street-space-heights.bin',
   import.meta.url,
 );
 
 test('jackie 2 street space bake matches the map', () => {
-  const world = new World(jackie2Map);
+  const world = new World(jackieMap);
   const net = world.gen.net!;
   const pieces = streetSpaceBakeOf(world);
   const bytes = encodeStreetSpace(pieces);
