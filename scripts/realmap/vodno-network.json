@@ -1,7 +1,8 @@
 {
-  "id": "vodno_2",
-  "name": "Vodno Hillclimb 2",
-  "folder": "src/games/rally/maps/vodno-2",
+  "id": "vodno",
+  "name": "Vodno Hillclimb",
+  "folder": "src/games/rally/maps/vodno",
+  "networkOnly": true,
   "origin": [41.97219, 21.40287],
   "waypoints": [
     [41.9824265, 21.4218115],
@@ -30,13 +31,10 @@
     "drive-through",
     "emergency_access"
   ],
-  "terrainFrom": "src/games/rally/maps/vodno/data.json",
-  "horizonFrom": "src/games/rally/maps/vodno/horizon.json",
-  "buildingsCorridor": 400,
   "runout": 0,
   "survey": {
-    "planimetrics": "sources/maps/vodno-2/none",
-    "spotHeights": "src/games/rally/maps/vodno-2/spot-heights.json",
+    "planimetrics": "sources/maps/vodno/none",
+    "spotHeights": "src/games/rally/maps/vodno/spot-heights.json",
     "datum": 0
   }
 }

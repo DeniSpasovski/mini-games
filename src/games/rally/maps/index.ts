@@ -8,7 +8,6 @@ import { jackie2Info } from './jackie-2/info';
 import { petralicaInfo } from './petralica/info';
 import { testMap } from './test/map';
 import { vodnoInfo } from './vodno/info';
-import { vodno2Info } from './vodno-2/info';
 import type { MapDef, MapInfo, StageDef, StageInfo } from './shared/types';
 
 /** The light `MapInfo` of a full map (small maps whose whole definition is always loaded). */
@@ -93,11 +92,6 @@ const ENTRIES: MapEntry[] = [
     info: jackie2Info,
     load: async () => (await import('./jackie-2/map')).jackie2Map,
     models: ['yard'],
-  },
-  {
-    info: vodno2Info,
-    load: async () => (await import('./vodno-2/map')).vodno2Map,
-    models: ['park', 'forest'],
   },
 ];
 

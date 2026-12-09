@@ -3,6 +3,7 @@ import {
   buildingsFromData,
   hairpinRails,
   routePoints,
+  shiftedRoute,
 } from '../shared/real-map';
 import type {
   BarrierRule,
@@ -24,6 +25,10 @@ import canopy from './canopy.json';
 import culverts from './culverts.json';
 import data from './data.json';
 import horizon from './horizon.json';
+import network from './network.json';
+import patches from './network-patches.json';
+import survey from './spot-heights.json';
+import type { NetworkData, NetworkPatch } from '../../world/v2/types';
 import { vodnoInfo as info } from './info';
 import { VODNO_FLATS } from './landmarks';
 import { VIDIKOVEC, firstRailPost } from './landmarks/car-parks';
@@ -75,6 +80,9 @@ import { FINISH, ROAD_LENGTH, START } from './stages';
  * by their canopy height, the town kept on the bake's terrain). Edit THIS file for the look; re-bake only to change the
  * source data.
  * World (0, 0) = 41.97219 N, 21.40287 E; +X east, +Z south. Task list: ./TODO.md.
+ *
+ * The roads are on the road network (`vodnoMap`, at the end of this file): the v1 rules here (`vodnoBase`) still carve
+ * the land for the stage road and hold everything else.
  */
 
 /** Height of the stage start (a street of the Vodno neighbourhood): y = 0 there. */
@@ -624,7 +632,12 @@ const props: PropPlacement[] = [
   { asset: 'antenna_mast', x: MAST.x, z: MAST.z },
 ];
 
-export const vodnoMap: MapDef = {
+/**
+ * Vodno by the v1 road rules: the stage road from the route with its profile, cuts and fills, every street a baked path.
+ * `vodnoMap` below moves its roads onto the road network; the survey of its stage road (`spot-heights.json`, every
+ * 10 m) is this map's (`vodno-survey` test).
+ */
+export const vodnoBase: MapDef = {
   ...info,
   country: 'mk',
   buildings: startBuildings(buildingsFromData(data.buildings)),
@@ -1713,9 +1726,70 @@ export const vodnoMap: MapDef = {
 };
 
 // The lay-bys follow the road's own line (laybys.ts): their pads are added once the road is defined.
-vodnoMap.terrain.pads!.push(...laybyPads(vodnoMap.road));
+vodnoBase.terrain.pads!.push(...laybyPads(vodnoBase.road));
 // The kerbed sidewalk of the start street: on the left in front of the garden walls (road-lines.ts).
-vodnoMap.cityStreets!.links = [
+vodnoBase.cityStreets!.links = [
   ...START_SIDEWALKS,
-  roadSidewalk(vodnoMap.road, 4, 120, 1),
+  roadSidewalk(vodnoBase.road, 4, 120, 1),
 ];
+
+/** The stage width per station (m along, m): the v1 road's own. */
+const widths = survey.widths as [number, number][];
+const widthAt = (along: number) => {
+  const i = Math.max(0, Math.min(widths.length - 1, Math.round(along / 10)));
+  return widths[i][1];
+};
+const net = network as unknown as NetworkData;
+/** The stage line: at the first crossroad it moves right with its widened side (crossroad.ts `laneShift`). */
+const cps = shiftedRoute(net.stage.cps, laneShift);
+/** The stage road: the route's control points; its height line (the v1 road's, the climb rule as there: the carve's
+ * line), crown and banking come from the network. */
+const stageRoad = { ...vodnoBase.road, points: routePoints(cps, widthAt) };
+const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
+
+/**
+ * Vodno on the road network (`src/games/rally/world/v2/`): the stage road and every street round it come from
+ * `network.json` (the OpenStreetMap graph, `python scripts/realmap/network.py scripts/realmap/vodno-network.json`) + the
+ * `mk-vodno` template pack: the town's kerbed streets with sidewalks and lamps at the start, lanes, forest tracks and
+ * hiking trails higher up, junctions, crown and banked bends. The stage road keeps its checked line: `spot-heights.json`
+ * holds `vodnoBase`'s stage heights and widths (every 10 m), the survey the network's profile follows. Terrain, land
+ * cover, woods, buildings, landmarks, rails, rock cuts and the stage road's own tarmac, lines and patches (`stageRibbon`)
+ * are `vodnoBase`'s.
+ */
+export const vodnoMap: MapDef = {
+  ...base,
+  network: {
+    data: { ...net, stage: { ...net.stage, cps, widths } },
+    // (hand edits by OSM id: the hairpin's one-way branches the references do not show)
+    patches: patches as NetworkPatch[],
+    pack: 'mk-vodno',
+    // (the spots are the v1 road's checked line: its cuts through the spurs run up to ~8 m under the 30 m elevation
+    // data's smoothed land)
+    spotTrust: 9,
+    stageRibbon: true,
+    // (the land carved for the stage road: its dug banks, rock cuts and tipped fills as they are)
+    carvedLand: true,
+    // (the rails, barrier rows and roadside rules open at the side roads' mouths)
+    sideMouths: true,
+    // the big hairpin's cut through the spur is the shale face (`road.rockCuts`, `trenchFills`), not a wall; the
+    // closed side road's mouth and its road on past the sand piles are earth banks as there, as the lane beside the
+    // finish
+    banks: [
+      { edge: 'stage', from: 1940, to: 2180 },
+      ...['302741361.9', '302741361.0', '715926827.0', '362584627.3'].map(
+        (edge) => ({
+          edge,
+          from: 0,
+          to: 400,
+        }),
+      ),
+    ],
+  },
+  road: stageRoad,
+  // (the network's streets carry their own kerbs and sidewalks: here only the start street's sidewalk along the stage
+  // road, in front of the garden walls)
+  cityStreets: {
+    ...vodnoBase.cityStreets!,
+    links: [roadSidewalk(stageRoad, 4, 120, 1)],
+  },
+};

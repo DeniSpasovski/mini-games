@@ -535,7 +535,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
-    // Vodno's hill road (maps/vodno-2): old two-lane tarmac, 5.8-6.4 m (the stage's surveyed widths narrow this
+    // Vodno's hill road (maps/vodno): old two-lane tarmac, 5.8-6.4 m (the stage's surveyed widths narrow this
     // template's 9.3 m, the crossroad's turning lane), a gravel verge, dug earth banks and tipped fills to the slopes
     // (no walls: the map's own rock cuts and retaining walls stand where the references show them), the bends banked.
     t('mk_vodno_stage', {
@@ -653,7 +653,7 @@ const PACKS: Record<PackId, Pack> = {
     },
     fallback: 'mk_village_street',
   },
-  // Vodno (maps/vodno-2): the hill road, the town's kerbed streets, lanes and forest tracks.
+  // Vodno (maps/vodno): the hill road, the town's kerbed streets, lanes and forest tracks.
   'mk-vodno': {
     stage: 'mk_vodno_stage',
     twin: 'mk_vodno_stage',

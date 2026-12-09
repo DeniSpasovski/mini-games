@@ -463,6 +463,8 @@ function nearestOf(al: Alignment, got: Float64Array, s: number): number {
 }
 /** The stage profile's residual to its survey is smoothed over this window before it is added back (m, `profiles`). */
 const RESIDUAL_WINDOW = 30;
+/** Window a footpath's profile smooths the land over (m): it lies on the ground (`Template.footpath`). */
+const FOOT_SMOOTH = 4;
 /** A carriageway node takes the stage road's height when one of its last this many samples has a corridor station. */
 const CORR_END_LOOK = 4;
 /**
@@ -1013,6 +1015,8 @@ export class Network {
   readonly goreHatch: boolean;
   /** `NetworkDef.stageRibbon`. */
   readonly stageRibbon: boolean;
+  /** `NetworkDef.carvedLand`: the land between two roads keeps its carved banks (`NetField` between-roads cap). */
+  readonly carvedLand: boolean;
   readonly laneBars: readonly number[];
   private readonly weathered: NonNullable<NetworkDef['weatheredBarriers']>;
   private readonly paveNear = new Map<number, Projection>();
@@ -1078,6 +1082,7 @@ export class Network {
     this.solidLanes = def.solidLanes ?? [];
     this.goreHatch = def.goreHatch ?? false;
     this.stageRibbon = def.stageRibbon ?? false;
+    this.carvedLand = def.carvedLand ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
     const sw = def.data.survey;
@@ -6170,6 +6175,12 @@ export class Network {
       // the designed profile: tangents + vertical curves fitted to the land within the class's tolerance
       const tol = w.tpl.tolerance ?? profileTol(w.tpl.rank);
       const design = (r: Float64Array, s: Float64Array) => {
+        // (a footpath lies on the land, `Template.footpath`: smoothed over a few metres, no designed grade line that
+        // cuts a trench through every rise)
+        if (w.tpl.footpath) {
+          smooth1d(r, Math.max(1, FOOT_SMOOTH / STEP));
+          return r;
+        }
         smooth1d(r, Math.max(1, 12 / STEP));
         return designProfile(
           r,

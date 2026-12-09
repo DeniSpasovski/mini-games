@@ -5,7 +5,6 @@ import { jackie2Map } from './jackie-2/map';
 import { petralicaMap } from './petralica/map';
 import { testMap } from './test/map';
 import { vodnoMap } from './vodno/map';
-import { vodno2Map } from './vodno-2/map';
 import type { MapDef, StageDef } from './shared/types';
 
 /**
@@ -20,7 +19,6 @@ export const ALL_MAPS: MapDef[] = [
   galichicaMap,
   jackieMap,
   jackie2Map,
-  vodno2Map,
 ];
 
 /** Every stage of every map with its full map (tests: `new World(map, stage)` per stage). */

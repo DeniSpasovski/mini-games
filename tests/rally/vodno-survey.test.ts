@@ -1,15 +1,16 @@
 import { expect, test } from '@rstest/core';
 import { writeFileSync } from 'node:fs';
-import { vodnoMap } from '../../src/games/rally/maps/vodno/map';
-import survey from '../../src/games/rally/maps/vodno-2/spot-heights.json';
+import { vodnoBase } from '../../src/games/rally/maps/vodno/map';
+import survey from '../../src/games/rally/maps/vodno/spot-heights.json';
 import { World } from '../../src/games/rally/world/world';
 
 /**
- * Vodno 2's stage survey (maps/vodno-2/spot-heights.json) is Vodno's own stage road: its heights and widths every
- * 10 m (the elevation data with the checked cuts, climb and lifts). VODNO2_BAKE=1 rewrites it from the Vodno map.
+ * Vodno's stage survey (maps/vodno/spot-heights.json), the line the network's stage profile follows, is the stage road
+ * of the v1 rules (`vodnoBase`): its heights and widths every 10 m (the elevation data with the checked cuts, climb and
+ * lifts). VODNO_BAKE=1 rewrites it.
  */
-test('Vodno 2 stage survey = the Vodno stage road', () => {
-  const w = new World(vodnoMap);
+test('Vodno stage survey = the v1 stage road', () => {
+  const w = new World(vodnoBase);
   const route: number[][] = [];
   const widths: number[][] = [];
   for (const s of w.road.samples) {
@@ -17,9 +18,9 @@ test('Vodno 2 stage survey = the Vodno stage road', () => {
     route.push([+s.x.toFixed(2), +s.z.toFixed(2), +s.y.toFixed(2)]);
     widths.push([Math.round(s.dist), +(s.halfWidth * 2).toFixed(2)]);
   }
-  if (process.env.VODNO2_BAKE) {
+  if (process.env.VODNO_BAKE) {
     writeFileSync(
-      'src/games/rally/maps/vodno-2/spot-heights.json',
+      'src/games/rally/maps/vodno/spot-heights.json',
       `${JSON.stringify({ source: survey.source, route, widths })}\n`,
     );
     return;

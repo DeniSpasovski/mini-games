@@ -7,6 +7,7 @@ import {
   type DitchDef,
   type EarthCover,
   type MapDef,
+  type PathDef,
 } from '../maps/shared/types';
 import type { SurfaceId } from '../physics/surfaces';
 import {
@@ -25,6 +26,7 @@ import {
 } from './culverts';
 import { connectPaths, type Junction } from './junctions';
 import { twinAt } from './twin-decks';
+import type { NetworkDef, NetworkPatch } from './v2/types';
 import {
   alignParallelDecks,
   alignTwinDeckEnds,
@@ -465,6 +467,10 @@ export class TerrainGenerator {
   readonly landcover?: Landcover;
   /** Other roads / tracks (not the stage road). */
   readonly paths?: PathNetwork;
+  /** The v2 network's side roads (not footpaths) as v1 paths, for the carve's cut rules (`NetworkDef.carvedLand`). */
+  private readonly sideWays?: PathNetwork;
+  /** The network's footpaths / hiking trails (`Template.footpath`): their dirt in the splat. */
+  private trails?: PathNetwork;
   /** Canals / drains / streams (carved channels). */
   readonly channels?: PathNetwork;
   /** Lakes / ponds / reservoirs (carved basins, one water level each). */
@@ -517,6 +523,8 @@ export class TerrainGenerator {
     );
     this.portals = new Portals([], this.road);
     this.plazas = new Plazas([], this.portals);
+    // (`NetworkDef.carvedLand`: the network's side roads keep their mouths out of the v1 rock / earth cuts, as v1's paths)
+    if (map.network?.carvedLand) this.sideWays = netSideWays(map.network);
     // Railway tracks join the other roads (after them: the road indices stay those of map.paths).
     const allPaths = [...(map.paths ?? []), ...railPaths(map.railways ?? [])];
     if (allPaths.length) {
@@ -638,6 +646,18 @@ export class TerrainGenerator {
         : (x: number, z: number) => this.naturalHeight(x, z);
       const net = (this.net = new Network(map.network, this.road, natural));
       const field = (this.netField = new NetField(net, natural));
+      const foot = net.ways.filter((w) => w.tpl.footpath && !w.internal);
+      if (foot.length)
+        this.trails = new PathNetwork(
+          foot.map((w) => ({
+            kind: 'path',
+            width: w.tpl.laneW,
+            surface: 'dirt',
+            pts: Array.from({ length: w.al.n * 2 }, (_, i) =>
+              i % 2 === 0 ? w.al.x[i >> 1] : w.al.z[i >> 1],
+            ),
+          })),
+        );
       net.decideWalls(
         // (a survey plaza behind the wall is paving at its level too: the wall holds it up to the higher of the two, no
         // earth slope or plaza edge standing over the wall top)
@@ -3118,9 +3138,21 @@ export class TerrainGenerator {
         (rc.stretches && !this.rockCutStretch(along, side)))
     )
       return 0;
-    let w = smoothstep(min, min + (wall ? 1 : 1.5), rise);
+    return smoothstep(min, min + (wall ? 1 : 1.5), rise) * this.mouthFade(x, z);
+  }
+
+  /**
+   * 0..1: how far a cut's bank keeps its face at (x, z) beside the mouth of another road (1 = clear of every mouth):
+   * the bank opens over 3-14 m from the side road's edge (map paths, or the network's side roads on `carvedLand`).
+   */
+  mouthFade(x: number, z: number): number {
+    let w = 1;
     if (this.paths) {
       const pq = this.paths.query(x, z, this.pq, undefined, this.roadOnGround);
+      if (pq.found) w *= smoothstep(3, 14, pq.distance - pq.halfWidth);
+    }
+    if (this.sideWays) {
+      const pq = this.sideWays.query(x, z, this.pq);
       if (pq.found) w *= smoothstep(3, 14, pq.distance - pq.halfWidth);
     }
     return w;
@@ -3161,6 +3193,10 @@ export class TerrainGenerator {
     if (w <= 0) return 0;
     if (this.paths) {
       const pq = this.paths.query(x, z, this.pq, undefined, this.roadOnGround);
+      if (pq.found) w *= smoothstep(3, 14, pq.distance - pq.halfWidth);
+    }
+    if (this.sideWays) {
+      const pq = this.sideWays.query(x, z, this.pq);
       if (pq.found) w *= smoothstep(3, 14, pq.distance - pq.halfWidth);
     }
     return w;
@@ -4184,6 +4220,20 @@ export class TerrainGenerator {
           );
       }
     }
+    // (the network's footpaths and hiking trails, `Template.footpath`: dirt on the land, as a map path's)
+    if (this.trails) {
+      const pq = this.trails.query(x, z, this.pq);
+      if (pq.found)
+        d = Math.max(
+          d,
+          1 -
+            smoothstep(
+              -0.6,
+              0.8,
+              pq.distance - Math.max(pq.halfWidth, minPathHw),
+            ),
+        );
+    }
     let mown = 0;
     if (this.channels) {
       const pq = this.channels.query(x, z, this.pq);
@@ -4514,4 +4564,42 @@ function outlineDistance(poly: number[], x: number, z: number): number {
     best = Math.min(best, Math.hypot(ax + ex * t - x, az + ez * t - z));
   }
   return best;
+}
+
+/** The side roads of a network definition (its edges with the patches' drops and additions; no footpaths, no stage). */
+/** Widths of the side roads that open a cut's bank (m): the baked v1 paths' own, by OSM kind. */
+const SIDE_WAY_WIDTH: Record<string, number> = {
+  primary: 7,
+  secondary: 7,
+  tertiary: 6,
+  residential: 5,
+  unclassified: 5,
+  service: 4,
+  track: 3.5,
+};
+
+function netSideWays(def: NetworkDef): PathNetwork | undefined {
+  const dropped = new Set(
+    (def.patches ?? []).flatMap((p: NetworkPatch) =>
+      p.op === 'dropEdge' ? [p.edge] : [],
+    ),
+  );
+  const added = (def.patches ?? []).flatMap((p) =>
+    p.op === 'addEdge' ? [p.edge] : [],
+  );
+  const paths: PathDef[] = [...def.data.edges, ...added]
+    .filter(
+      (e) =>
+        !dropped.has(e.id) &&
+        e.kind !== 'path' &&
+        e.kind !== 'footway' &&
+        e.pts.length >= 4,
+    )
+    .map((e) => ({
+      kind: e.kind,
+      width: SIDE_WAY_WIDTH[e.kind] ?? 5,
+      surface: 'tarmac',
+      pts: e.pts,
+    }));
+  return paths.length ? new PathNetwork(paths) : undefined;
 }

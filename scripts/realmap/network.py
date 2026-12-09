@@ -27,6 +27,7 @@ Writes into the config's `folder`:
                 + config `cityBuildings`: the city footprints the bake has no building for (buildings.city_buildings; alone: --city-buildings [--dry])
   horizon.json  copied from `horizonFrom`
   route.json    the stage route's control points (the menus' outline, `info.ts`)
+                config `networkOnly`: only network.json (a v1 map moved onto the network keeps its own bake: Vodno)
 
   survey        (config `survey`, network_survey.py): edges' `surveyWidth` (real roadbed curb to curb), the stage's
                 `stage.surveyWidth` / `stage.widths`, `survey.heights` (surveyed spot heights the profiles follow),
@@ -186,6 +187,8 @@ def main():
         extend_stage(network, cfg.get('runout', 0))
         with open(fn, 'w') as f:
             json.dump(network, f, separators=(',', ':'))
+        if cfg.get('networkOnly'):
+            return
         write_route(folder, cfg, network)
         if '--runout-only' not in sys.argv and '--no-terrain' not in sys.argv:
             network_survey.lidar_terrain(cfg, ROOT, proj, network, os.path.join(folder, 'data.json'))
@@ -415,7 +418,8 @@ def main():
     extend_stage(network, cfg.get('runout', 0))
     with open(os.path.join(folder, 'network.json'), 'w') as f:
         json.dump(network, f, separators=(',', ':'))
-    write_route(folder, cfg, network)
+    if not cfg.get('networkOnly'):
+        write_route(folder, cfg, network)
     kinds = {}
     for e in out_edges:
         kinds[e['kind']] = kinds.get(e['kind'], 0) + 1
@@ -431,7 +435,10 @@ def main():
             hist[v] = hist.get(v, 0) + 1
         print('  node degree histogram:', dict(sorted(hist.items())))
 
-    # 5. Terrain, land cover, lakes, buildings from the source map's bake.
+    # 5. Terrain, land cover, lakes, buildings from the source map's bake (config `networkOnly`: the map keeps its own
+    # bake - data.json, horizon.json, route.json - and only network.json is written).
+    if cfg.get('networkOnly'):
+        return
     src = json.load(open(os.path.join(ROOT, cfg['terrainFrom'])))
     b = src['buildings']
     xi, zi = b['fields'].index('x'), b['fields'].index('z')

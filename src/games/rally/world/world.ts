@@ -48,7 +48,7 @@ import {
   type BarrierRun,
 } from './barriers';
 import { newPathQuery, PathNetwork } from './real-data';
-import { newRoadQuery, type Road } from './road';
+import { newRoadQuery, type Road, type RoadQuery } from './road';
 import type { Network } from './v2/network';
 import type { Junction } from './junctions';
 import {
@@ -430,6 +430,7 @@ export class World implements GroundProvider {
     const crowdQ = newPathQuery();
     const fanQ = newPathQuery();
     const fanLq = newLakeQuery();
+    const fanRq = newRoadQuery();
     const fans = this.stageDef.cornerFans;
     this.cornerFans = fans
       ? cornerFanInstances(
@@ -448,7 +449,8 @@ export class World implements GroundProvider {
               fanQ.distance < fanQ.halfWidth + 1) ||
             (!!this.gen.channels?.query(x, z, fanQ).found &&
               fanQ.distance < fanQ.halfWidth + 3) ||
-            (!!this.gen.lakes?.query(x, z, fanLq) && fanLq.sd < 3),
+            (!!this.gen.lakes?.query(x, z, fanLq) && fanLq.sd < 3) ||
+            this.onRockFace(x, z, fanRq),
           // A park with its own press (`ServiceLot.press`) has the photographers at the start line.
           parkDef?.lots.some((l) => l.press !== undefined)
             ? { finish: this.stage.finish }
@@ -680,16 +682,18 @@ export class World implements GroundProvider {
       ))
         this.scatter.addFixed(inst);
     }
-    if (map.cityStreets && this.gen.paths) {
+    // (a network map, world/v2/: its streets draw their own kerbs; only the hand-placed links are laid here)
+    const streetNet =
+      this.gen.paths ?? (map.network ? new PathNetwork([]) : undefined);
+    if (map.cityStreets && streetNet) {
       const near = nearestRoadPoint(this.road, 12, map.cityStreets.until);
       this.streetDetail = streetDetail(map.cityStreets, {
         road: this.road,
-        net: this.gen.paths,
+        net: streetNet,
         roadDistance: (x, z) => near(x, z).d,
         blocked: (x, z, r) => this.buildings.contains(x, z, r),
         underpass: (pi, a) => this.beneathStage(pi, a),
-        skip: (pi) =>
-          this.gen.isParkwayLane(pi) || !!this.gen.paths!.paths[pi].bare,
+        skip: (pi) => this.gen.isParkwayLane(pi) || !!streetNet.paths[pi].bare,
         deck: (pi) => this.gen.isPortalDeck(pi),
         plaza: this.gen.plazas.empty
           ? undefined
@@ -706,7 +710,7 @@ export class World implements GroundProvider {
               !this.gen.plazas.inside(j.x, j.z, 2),
           ),
           this.road,
-          this.gen.paths,
+          streetNet,
         ),
       });
     }
@@ -933,6 +937,17 @@ export class World implements GroundProvider {
   /** A landmark keeps junction dressing off (x, z) (Landmark.keepsClear). */
   private keptClear(x: number, z: number): boolean {
     return this.landmarks.some((l) => l.keepsClear?.(x, z));
+  }
+
+  /** (x, z) is on the face of a rock cut beside the road (RoadDef.rockCuts): no one stands there. */
+  private onRockFace(x: number, z: number, q: RoadQuery): boolean {
+    if (!this.map.road.rockCuts) return false;
+    const nat = this.gen.naturalHeight(x, z);
+    if (nat - this.gen.height(x, z) < 0.4) return false;
+    if (!this.road.query(x, z, q).found) return false;
+    return (
+      this.gen.rockCutWeightAt(x, z, nat - q.height, q.along, q.lateral) > 0.05
+    );
   }
 
   /** Distance along the stage road of a point `along` the map's road. */

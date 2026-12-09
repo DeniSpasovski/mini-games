@@ -1919,7 +1919,9 @@ export class NetField {
         // (no higher than the face the slab side can draw: a taller drop keeps its bank)
         cap = Math.min(cap, Math.min(a.E, b.E));
         floor = Math.min(floor, Math.min(a.E, b.E));
-      } else {
+      } else if (!net.carvedLand) {
+        // (on a carved hillside, `NetworkDef.carvedLand`, the land between two roads is a spur with its own banks: no
+        // pit dug down to road level with its sides standing where the two roads stop facing each other)
         const between = Math.max(a.E, b.E) + BETWEEN_HUMP;
         cap = Math.min(cap, between);
         floor = Math.min(floor, between);
