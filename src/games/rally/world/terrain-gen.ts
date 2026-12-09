@@ -3311,7 +3311,9 @@ export class TerrainGenerator {
     const wall = this.rockCutWall(along, side);
     return wall
       ? hw + wall.offset + WALL_GAP
-      : hw + r.shoulder + r.rockCuts!.foot;
+      : hw +
+          r.shoulder +
+          (this.rockCutStretch(along, side)?.foot ?? r.rockCuts!.foot);
   }
 
   /**
@@ -4065,11 +4067,16 @@ export class TerrainGenerator {
     const rc = this.map.road.rockCuts;
     if (!rc) return;
     const sh = this.map.road.shoulder;
-    if (edge < sh || edge > sh + rc.foot + 2.5) return;
+    const far = Math.max(
+      rc.foot,
+      ...(rc.stretches ?? []).map((t) => t.foot ?? 0),
+    );
+    if (edge < sh || edge > sh + far + 2.5) return;
     const q = this.road.query(x, z, this.sq);
     if (!q.found) return;
     // (a retaining wall's foot is the grass verge)
     if (this.rockCutWall(q.along, q.lateral)) return;
+    const foot = this.rockCutStretch(q.along, q.lateral)?.foot ?? rc.foot;
     const w =
       this.rockCutWeightAt(
         x,
@@ -4078,8 +4085,8 @@ export class TerrainGenerator {
         q.along,
         q.lateral,
       ) *
-      smoothstep(sh, sh + 0.8, edge) *
-      (1 - smoothstep(sh + rc.foot + 0.5, sh + rc.foot + 2.5, edge));
+      smoothstep(sh + foot - rc.foot, sh + foot - rc.foot + 0.8, edge) *
+      (1 - smoothstep(sh + foot + 0.5, sh + foot + 2.5, edge));
     if (w <= 0) return;
     const scree = [0.05, 0.15, 0.5, 0.3];
     for (let i = 0; i < 4; i++) out[i] += (scree[i] - out[i]) * w;
@@ -4593,9 +4600,10 @@ const SIDE_WAY_WIDTH: Record<string, number> = {
 };
 
 function netSideWays(def: NetworkDef): PathNetwork | undefined {
+  // (a lane paved on to the stage road beside it, `plainSide`, is no mouth: the cut beyond it keeps its face)
   const dropped = new Set(
     (def.patches ?? []).flatMap((p: NetworkPatch) =>
-      p.op === 'dropEdge' ? [p.edge] : [],
+      p.op === 'dropEdge' || p.op === 'plainSide' ? [p.edge] : [],
     ),
   );
   const added = (def.patches ?? []).flatMap((p) =>

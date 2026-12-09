@@ -8,67 +8,14 @@
   },
   {
     "op": "dropEdge",
-    "edge": "694830761.0",
-    "note": "the big hairpin's outer one-way branch beside the stage: not on the ground (the island, its log fence and the closed side road's mouth; Vodno's references)"
-  },
-  {
-    "op": "dropEdge",
-    "edge": "694830763.0",
-    "note": "the big hairpin's inner one-way branch beside the stage: not on the ground (Vodno's references)"
-  },
-  {
-    "op": "dropEdge",
-    "edge": "1352109666.0",
-    "note": "the hairpin's outer branch on to the side road (its first piece is dropped above)"
-  },
-  {
-    "op": "dropEdge",
     "edge": "32788210.0",
     "note": "the hill road's last 14 m up onto the stage at 4 195 m: Vodno has the log fence over the drop there, the road ends below it"
   },
   {
-    "op": "dropEdge",
-    "edge": "694839345.0",
-    "note": "the link from the hairpin's outer branch into the side road: not on the ground (Vodno's references)"
-  },
-  {
-    "op": "dropEdge",
-    "edge": "694830758.0",
-    "note": "the side road's one-way link in from the stage (with its twin out, a kerbed island between): one plain mouth on Vodno, below"
-  },
-  {
-    "op": "dropEdge",
-    "edge": "694830759.0",
-    "note": "the side road's one-way link out to the stage: one plain mouth on Vodno, below"
-  },
-  {
-    "op": "addNode",
-    "node": [9000000001, 2148.6, -68.6, 0, 2001],
-    "note": "the closed side road's mouth on the stage at the big hairpin (Vodno's junction, 2 001 m)"
-  },
-  {
-    "op": "addEdge",
-    "edge": {
-      "id": "302741361.9",
-      "kind": "secondary",
-      "pts": [2148.6, -68.6, 2155.4, -63.4, 2161.54, -58.52],
-      "nodes": [9000000001, 365838283],
-      "tags": [[0, 10]],
-      "ref": "R2138"
-    },
-    "note": "the closed side road's one plain asphalt mouth up to its sand piles (Vodno's references)"
-  },
-  {
-    "op": "setTemplate",
-    "edge": "302741361.9",
-    "template": "mk_village_street",
-    "note": "the closed side road's mouth: a bare hill road"
-  },
-  {
     "op": "pinHeight",
     "node": 365838283,
-    "y": 82.7,
-    "note": "the closed side road at its sand piles (trail-lot.ts SIDE_ROAD_BLOCK): at the stage's level as on Vodno (the 30 m elevation data's spur put it 6 m up, over a fill wall)"
+    "y": 83.2,
+    "note": "the big hairpin's triangle islands junction, where the closed side road leaves (trail-lot.ts SIDE_ROAD_BLOCK piles just past it): at the stage road's level (the 30 m elevation data's spur put it 6 m up)"
   },
   {
     "op": "pinHeight",
@@ -111,5 +58,91 @@
     "edge": "32788210.2",
     "template": "mk_village_street",
     "note": "up the mountain (stage 4192 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830761.0",
+    "note": "the big hairpin's channelised junction (owner's photos): OSM's outer lane round the stage's exit leg lies 1 m too close for its kerbed island; redrawn below"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "694830761.9",
+      "kind": "secondary",
+      "pts": [
+        2015.99, -124.81, 2022.56, -118.43, 2026.58, -117.61, 2030.47, -116.86,
+        2034.57, -116.09, 2038.61, -115.46, 2042.6, -114.83, 2046.53, -114.12,
+        2050.42, -113.33, 2054.24, -112.47, 2057.97, -111.55, 2061.55, -110.57,
+        2065.11, -109.47, 2068.68, -108.32, 2072.2, -107.1, 2075.64, -105.74,
+        2078.95, -104.23, 2082.02, -102.6, 2084.98, -100.68, 2087.99, -98.43,
+        2090.92, -96.08, 2093.7, -93.65, 2096.3, -91.14, 2098.64, -88.57,
+        2100.81, -85.72, 2102.96, -82.55, 2105.15, -79.2, 2107.15, -76.05,
+        2109.18, -72.59, 2111.47, -68.86, 2114.16, -65.14, 2116.23, -62.14,
+        2119.86, -57.37, 2124.41, -53.52, 2129.78, -50.86, 2135.57, -49.39,
+        2141.55, -49.17, 2147.45, -50.21, 2149.4, -50.63
+      ],
+      "nodes": [365838303, 6525611462],
+      "tags": [[0, 10]],
+      "ref": "R2138",
+      "oneway": true
+    },
+    "note": "the big hairpin's channelised junction (owner's photos): the outer lane beside the stage's exit leg, a 3.6 m lane off the stage road's edge: painted chevrons from the split, then a 1.6 m kerbed brick island (landmarks/hairpin-islands.ts) to the triangle islands"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830761.9",
+    "template": "mk_vodno_lane",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830763.0",
+    "template": "mk_vodno_lane",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "1352109666.0",
+    "template": "mk_vodno_lane",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694839345.0",
+    "template": "mk_vodno_lane",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830758.0",
+    "template": "mk_vodno_lane",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "plainSide",
+    "edge": "694830761.9",
+    "side": 0,
+    "note": "the big hairpin's channelised junction (owner's photos): paved on to the stage road's edge (the island / painted area between is the map's own)"
+  },
+  {
+    "op": "plainSide",
+    "edge": "694830763.0",
+    "side": 0,
+    "note": "the big hairpin's channelised junction (owner's photos): paved on to the stage road's edge (the island / painted area between is the map's own)"
+  },
+  {
+    "op": "holdLine",
+    "edge": "694830761.9",
+    "note": "the big hairpin's channelised junction (owner's photos): the lane stays beside the stage road where drawn"
+  },
+  {
+    "op": "holdLine",
+    "edge": "694830763.0",
+    "note": "the big hairpin's channelised junction (owner's photos): the lane stays beside the stage road where drawn"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830759.0",
+    "note": "the big hairpin's channelised junction: the side road's lane back onto the stage road runs beside it inside the brick island's wide end (owner's photos: the island reaches the triangle islands)"
   }
 ]

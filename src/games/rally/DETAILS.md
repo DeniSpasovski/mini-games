@@ -806,6 +806,27 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   no road level for another way's wall). `cityStreets.links` are still laid on a network map (the start street's
   sidewalk along the stage road).
   The map's own barriers break at every side way meeting the stage (`netMouths`, as v1's junctions).
+- **Junctions on a v1 map moved to v2** (Vodno; the same steps for Ajvatovci, Palanka). Goal: every junction equal to or
+  better than v1. Steps:
+  1. List every side way within ~15 m of the stage road and shoot each junction in v1 (`vodnoBase`) and v2 from the
+     same cameras (air, approach, left, right); compare side by side, not from memory.
+  2. `network.sideMouths`: a side way that leaves the stage at an angle (not a merge, not a footpath) keeps its node on
+     the stage (`clearNodes` would push it ~6.5 m off, the Jackie rule) and gets a `stageMouth` junction: v1's fillets
+     (radius 1.4 x its width, 4-8 m), its outline 0.4 m under the stage edge, height eased from the stage edge onto the
+     way, drawn in v1's junction tarmac (`JUNCTION_ASPHALT`); a kerbed way gets sidewalk corners. The stage ribbon
+     blends into it (`world.netMouths` in `mouthJunctions`). Side ways take v1's path tiles (`pathTexture`).
+  3. `carvedLand`: side ways keep their grade line within `LAND_HOLD` of the land (no trench up a hillside); a way
+     close beside the stage road rides at its level (`besideStage`, `BESIDE_FULL` / `BESIDE_FADE`).
+  4. Roadside trees and closure rows: trees skip network pavement (`netField.occupied`), closure barriers skip
+     landmark paving (a car park lane).
+  5. Land shapes from v1 (`trenchFills`) fade 25 m past their ends; a fill that ends at a side road or a drop gets
+     `fade: [before, after]` (the big hairpin's rock face stops at its side road: no ridge over the drop).
+  6. Check OSM against the reference photos before dropping a way: Vodno's big hairpin is a channelised junction (outer
+     lanes behind kerbed islands). One-off junctions: redraw lanes with `addEdge` + `holdLine`, a lane template
+     (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark for the islands, paint and
+     signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails`
+     for rails along the lanes.
+  7. Re-shoot every junction and compare with v1 again; run the map's tests and its look fingerprint (Node 24).
 
 Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other
 carriageway on the stage profile, stage surface, slab sink + skirt, survey, the tunnel fixture, lamps, cut-wall barrier, land

@@ -25,6 +25,10 @@ import { plainDepthMaterial } from '../../engine/materials';
 import { addWorldUniforms, type DryZone } from '../../engine/world-shading';
 import { getTexture, type TextureId } from '../../engine/textures';
 import { mapRoadCanopy } from '../../engine/road-surface';
+import { getRoadMaterial, pathTexture, texLength } from '../road-mesh';
+import { newRoadQuery } from '../road';
+import { JUNCTION_ASPHALT } from '../junctions';
+import { type RoadTexture, roadSurfaceAt } from '../../maps/shared/types';
 import { hash3, hashString } from '../../../../shared/rng';
 import {
   bridgeMaterials,
@@ -392,12 +396,17 @@ class Acc {
   }
 }
 
+/** The network's own materials (`materials`). */
+type NetMatId = Exclude<MatId, `road:${string}`>;
+
 type MatId =
   | 'asphalt'
   | 'highway'
   | 'stage'
   | 'concrete_pave'
   | 'junction'
+  // a map's own v1 road tile (`stageRibbon`: its side ways and mouths), road-mesh.ts getRoadMaterial
+  | `road:${RoadTexture}`
   | 'sidewalk'
   | 'island'
   | 'lawn'
@@ -474,10 +483,10 @@ ${CW_NOISE_GLSL}`,
   return m;
 }
 
-let mats: Record<MatId, MeshStandardMaterial> | undefined;
+let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
 /** The `mapRoadCanopy` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
-function materials(): Record<MatId, MeshStandardMaterial> {
+function materials(): Record<NetMatId, MeshStandardMaterial> {
   if (mats && matsCanopy === mapRoadCanopy()) return mats;
   matsCanopy = mapRoadCanopy();
   const road = (tex: TextureId, layer: number, bumpScale = 1.1) => {
@@ -565,7 +574,7 @@ function materials(): Record<MatId, MeshStandardMaterial> {
 class Tiles {
   private map = new Map<string, Acc>();
   at(mat: MatId, x: number, z: number): Acc {
-    const k = `${mat}:${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+    const k = `${mat}|${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
     let a = this.map.get(k);
     if (!a) this.map.set(k, (a = new Acc()));
     return a;
@@ -573,8 +582,12 @@ class Tiles {
   build(group: Group): void {
     const m = materials();
     for (const [k, acc] of this.map) {
-      const id = k.slice(0, k.indexOf(':')) as MatId;
-      const mesh = acc.build(m[id]);
+      const id = k.slice(0, k.indexOf('|')) as MatId;
+      const mesh = acc.build(
+        id.startsWith('road:')
+          ? getRoadMaterial(id.slice(5) as RoadTexture, 1)
+          : m[id as NetMatId],
+      );
       if (!mesh) continue;
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
@@ -1325,7 +1338,7 @@ export function* netMeshJob(
   let n = 0;
   for (const w of net.ways) {
     if (w.internal) continue;
-    waySurface(net, field, w, tiles);
+    waySurface(net, field, w, tiles, sideTexture(world, w));
     wayPaint(net, field, w, tiles);
     turnArrows(net, field, w, tiles);
     walls(net, field, w, parts, tiles);
@@ -1351,8 +1364,8 @@ export function* netMeshJob(
       crossings(net, field, j, tiles, true);
       continue;
     }
-    junctionSurface(field, j, tiles, parts);
-    crossings(net, field, j, tiles);
+    junctionSurface(field, j, tiles, parts, j.mouth && mouthTexture(world, j));
+    if (!j.mouth) crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
@@ -1394,7 +1407,32 @@ function pavedMat(w: Way): MatId {
   return w.tpl.pave === 'asphalt_hw' ? 'highway' : 'asphalt';
 }
 
-function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
+/**
+ * Under the map's own stage ribbon (`stageRibbon`) its paved side ways keep the map's v1 road tiles (road-mesh.ts
+ * `pathTexture`: the village tarmac, a city map's street asphalt), not the network's street asphalt.
+ */
+function sideTexture(world: World, w: Way): RoadTexture | undefined {
+  if (!world.gen.net?.stageRibbon || w.stage || w.tpl.pave !== 'asphalt')
+    return undefined;
+  return pathTexture(w.kind, w.sec.paveL + w.sec.paveR, world.map.cityStreets);
+}
+
+/** A stage mouth's paving: the junction asphalt the stage ribbon blends into there (road-mesh.ts `junctionMouths`). */
+function mouthTexture(world: World, j: Junction): RoadTexture {
+  const q = newRoadQuery();
+  world.road.query((j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2, q);
+  const at = roadSurfaceAt(world.map.road, q.found ? q.along : 0).texture;
+  return (JUNCTION_ASPHALT[at] ?? 'road_tarmac_junction') as RoadTexture;
+}
+
+function waySurface(
+  net: Network,
+  field: NetField,
+  w: Way,
+  tiles: Tiles,
+  /** The map's own road tile (`sideTexture`): u across the pavement (0 = left edge), v along it. */
+  tex?: RoadTexture,
+): void {
   const L = w.al.length;
   const s0 = w.cut0;
   const s1 = L - w.cut1;
@@ -1416,7 +1454,8 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
     }
     // the pavement of each row: the map's (`pavement`, by stage station) or the template's; a way crossing a change
     // is split into one mesh per material at the row
-    const base = pavedMat(w);
+    const base: MatId = tex ? `road:${tex}` : pavedMat(w);
+    const tl = tex ? texLength(tex) : TEX;
     const matOf = (fr: Frame): MatId =>
       net.pavementAt(w, fr.i) === 'concrete' ? 'concrete_pave' : base;
     const acc = tiles.at(base, mid.x, mid.z);
@@ -1463,7 +1502,10 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
           h = g.h - (g.nose ? 0 : 0.02);
         } else h = net.surfaceAt(w, fr.i, fr.f, t);
         const [x, z] = lat(fr, t);
-        r.push(x, h, z, t / TEX, fr.s / TEX);
+        const u = !tex
+          ? t / TEX
+          : 0.5 - (t >= 0 ? t / sec.paveL : t / sec.paveR) / 2;
+        r.push(x, h, z, u, fr.s / tl);
       }
       return r;
     });
@@ -4399,6 +4441,8 @@ function junctionSurface(
   j: Junction,
   tiles: Tiles,
   parts: Parts,
+  /** A stage mouth's junction asphalt (`mouthTexture`). */
+  mouth?: RoadTexture,
 ): void {
   if (j.poly.length < 6) return;
   const cx = (j.minX + j.maxX) / 2;
@@ -4448,7 +4492,9 @@ function junctionSurface(
     }
     return acc;
   };
-  fill(j.poly, 'junction', 0, TEX);
+  // (a stage mouth: the junction asphalt's own tile, by world XZ as the stage ribbon samples it)
+  if (mouth) fill(j.poly, `road:${mouth}`, 0, texLength(mouth));
+  else fill(j.poly, 'junction', 0, TEX);
   if (bridged) {
     fill(j.poly, 'kerb', -DECK_DEPTH, TEX, true);
     const p = parts.at(cx, cz);

@@ -266,15 +266,19 @@ export class Portals {
       const q = this.road.query(x, z, this.q);
       if (q.found)
         for (const f of this.fills) {
-          const outside = Math.max(0, f.from - q.along, q.along - f.to);
-          if (outside > PAD_LAT || (f.side && f.side * q.lateral < 0)) continue;
+          // (beyond each end over its own fade, PAD_LAT by default)
+          const before = f.from - q.along;
+          const fade =
+            before > 0 ? (f.fade?.[0] ?? PAD_LAT) : (f.fade?.[1] ?? PAD_LAT);
+          const outside = Math.max(0, before, q.along - f.to);
+          if (outside > fade || (f.side && f.side * q.lateral < 0)) continue;
           const t = Math.min(
             1,
             Math.max(0, (q.along - f.from) / (f.to - f.from)),
           );
           const top = q.height + f.depth[0] + (f.depth[1] - f.depth[0]) * t;
           const w =
-            (1 - smoothstep(0, PAD_LAT, outside)) *
+            (outside > 0 ? 1 - smoothstep(0, fade, outside) : 1) *
             (1 - smoothstep(f.halfWidth, f.halfWidth + PAD_LAT, q.distance));
           if (w > 0 && top > h) h += (top - h) * w;
         }

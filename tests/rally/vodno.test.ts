@@ -292,6 +292,7 @@ describe('vodno landmarks (churches, platform, stations, towers)', () => {
     'vodno-roadside-gazebo',
     'vodno-pulloff-gazebo',
     'vodno-trail-lot',
+    'vodno-hairpin-islands',
     'vodno-osm-features',
   ];
 
@@ -948,7 +949,6 @@ describe('vodno car park surroundings', () => {
       ['right', 1322, 2],
       ['right', 1388, 1],
       ['left', 1668, 2],
-      ['left', 1895, 1],
       ['right', 2093, 1],
       ['right', 3020, 2],
       ['right', 3095, 1],

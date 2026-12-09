@@ -74,6 +74,13 @@ import {
 } from './hotel';
 import { buildNereziChurch } from './nerezi-church';
 import {
+  buildHairpinIslands,
+  HAIRPIN_ISLAND_AREAS,
+  hairpinColliders,
+  hairpinGround,
+  hairpinSurface,
+} from './hairpin-islands';
+import {
   buildRestaurant,
   RESTAURANT_AREAS,
   RESTAURANT_TREES,
@@ -1291,6 +1298,16 @@ export const trailLotLandmark = landmark({
   build: buildTrailLot,
 });
 
+/** The big hairpin's channelised junction on the road network (hairpin-islands.ts): paver and triangle islands, chevrons, signs. */
+export const hairpinIslandsLandmark = landmark({
+  id: 'vodno-hairpin-islands',
+  areas: HAIRPIN_ISLAND_AREAS,
+  colliders: hairpinColliders,
+  surfaceAt: hairpinSurface,
+  groundOverride: hairpinGround,
+  build: buildHairpinIslands,
+});
+
 /** The tennis courts round the start (start-courts.ts). */
 export const startCourtsLandmark = landmark({
   id: 'vodno-start-courts',
@@ -1467,6 +1484,7 @@ export const VODNO_LANDMARKS: Landmark[] = [
   roadsideGazeboLandmark,
   pulloffGazeboLandmark,
   trailLotLandmark,
+  hairpinIslandsLandmark,
   startCourtsLandmark,
   residenceRoofLandmark,
   startLotsLandmark,

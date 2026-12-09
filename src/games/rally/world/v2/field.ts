@@ -6,6 +6,7 @@ import {
   type Projection,
   projectOnSegment,
   SegTable,
+  smoothstep,
   valueAt,
 } from './alignment';
 import {
@@ -1367,6 +1368,7 @@ export class NetField {
 
   /** Junction paving height at (x, z) (extrapolated outside the polygon too: the corners use it). */
   junctionHeight(j: Junction, x: number, z: number): number {
+    if (j.mouth) return this.mouthHeight(j, x, z);
     let sw = 0;
     let sh = 0;
     for (const a of this.armH[j.index]) {
@@ -1382,6 +1384,41 @@ export class NetField {
     }
     return sw ? sh / sw : 0;
   }
+
+  /**
+   * A stage mouth's paving height (`Junction.mouth`): the stage's surface at its edge (beyond it, its edge's height),
+   * easing onto the side way's own surface (beyond its pavement, its edge's height) over the mouth's length.
+   */
+  private mouthHeight(j: Junction, x: number, z: number): number {
+    const net = this.net;
+    const st = net.stage;
+    const w = j.mouth!.way;
+    const near = this.closest(this.segs, this.mouthBest, x, z);
+    const p = near.get(st.index);
+    const q = near.get(w.index);
+    if (!p || !q) {
+      const a = this.armH[j.index][0];
+      return a.y + a.g * ((x - a.px) * a.dx + (z - a.pz) * a.dz);
+    }
+    const pave = p.t >= 0 ? st.sec.paveL : st.sec.paveR;
+    const he = net.surfaceAt(
+      st,
+      p.i,
+      p.f,
+      Math.max(-st.sec.paveR, Math.min(st.sec.paveL, p.t)),
+    );
+    const hw = net.surfaceAt(
+      w,
+      q.i,
+      q.f,
+      Math.max(-w.sec.paveR, Math.min(w.sec.paveL, q.t)),
+    );
+    const f = smoothstep(0, j.mouth!.len, Math.abs(p.t) - pave);
+    return he + (hw - he) * f;
+  }
+
+  /** `mouthHeight`'s own nearest-segment answers (its callers may be walking `best`). */
+  private mouthBest = new Map<number, Projection>();
 
   /** Nearest segment per way near (x, z): fills `best` (way index -> projection). */
   private nearest(x: number, z: number): Map<number, Projection> {

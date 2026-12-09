@@ -737,6 +737,11 @@ export interface TrenchFill {
    * away beside a hill road, so `rockCuts` makes the cut the photos show.
    */
   side?: 1 | -1;
+  /**
+   * Metres along the road over which the raise fades in before `from` / out after `to` (default 25 each): 0 where the
+   * spur ends sharp (Vodno's big hairpin: the closed side road leaves along the face, the drop beyond it).
+   */
+  fade?: [number, number];
 }
 
 /** A stretch of the stage road on a bridge (over a street / rail) or under a structure, by distance along (m). */
@@ -1045,6 +1050,8 @@ export interface RoadDef {
       to: number;
       side?: 1 | -1;
       look?: RockLook;
+      /** Its own `foot` (m past the verge): a lane and island between the road and the face (a channelised junction). */
+      foot?: number;
     }[];
     /**
      * Stretches where the cut is held by a low masonry retaining wall instead of a rock face (even inside `exclude`):

@@ -586,6 +586,35 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 38,
       parked: 0,
     }),
+    // A one-way lane beside the Vodno hill road where it is channelised (the big hairpin's outer lanes): the hill road's
+    // tarmac, 3.6 m, no kerbs (the islands between are the map's own).
+    t('mk_vodno_lane', {
+      rank: 6,
+      laneW: 3.6,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.6,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'none',
+      // (the hill road's own banks: the map's rock faces and fills, never a built wall)
+      daylight: {
+        cut: 1.1,
+        maxCut: 60,
+        fill: 1.25,
+        maxFill: 60,
+        wall: 'stone',
+        wallOffset: 0.4,
+        fence: 'none',
+      },
+      smoothing: 20,
+      maxGrade: 0.16,
+      lampEvery: 0,
+      parked: 0,
+    }),
     t('mk_village_street', {
       rank: 3,
       laneW: 2.8,

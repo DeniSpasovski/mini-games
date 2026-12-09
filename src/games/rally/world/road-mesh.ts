@@ -406,7 +406,10 @@ export function junctionMouths(world: World): Mouth[] {
   if (cached) return cached;
   const city = world.map.cityStreets;
   const mouths = mouthJunctions(
-    world.gen.junctions,
+    // (a v2 network under the map's own stage ribbon: its side ways' mouths, `NetworkDef.sideMouths`)
+    world.gen.net?.stageRibbon
+      ? [...world.gen.junctions, ...world.netMouths]
+      : world.gen.junctions,
     world.road,
     world.map,
     (pi) => world.gen.isParkwayLane(pi),

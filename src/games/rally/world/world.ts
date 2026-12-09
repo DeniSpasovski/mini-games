@@ -483,7 +483,9 @@ export class World implements GroundProvider {
           (l) =>
             l.occupies(inst.x, inst.z, 0.5) || !!l.surfaceAt?.(inst.x, inst.z),
         ) ||
-          this.buildings.contains(inst.x, inst.z, 0.5))
+          this.buildings.contains(inst.x, inst.z, 0.5) ||
+          // (v2: nor on a network road, junction or mouth: the hotel street's walnut at Vodno's 450 m)
+          !!this.gen.netField?.occupied(inst.x, inst.z, 1))
       )
         continue;
       // No crowd standing in a house (a crowd spot in a village).
@@ -1023,6 +1025,8 @@ export class World implements GroundProvider {
       const cx = j.x + j.dx * t;
       const cz = j.z + j.dz * t;
       if (this.keptClear(cx, cz)) continue;
+      // (nor across a landmark's own paving: a lot's aisle leaving through it, Vodno's Vidikovec lot at 2 855 m)
+      if (this.landmarks.some((l) => !!l.surfaceAt?.(cx, cz))) continue;
       for (let i = 0; i < n; i++) {
         const off = (i - (n - 1) / 2) * rule.length;
         const x = cx + Math.cos(rotY) * off;
