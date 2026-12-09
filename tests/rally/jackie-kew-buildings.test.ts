@@ -1,16 +1,16 @@
 import { describe, expect, test } from '@rstest/core';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
-import network from '../../src/games/rally/maps/jackie-2/network.json';
-import shapes from '../../src/games/rally/maps/jackie-2/landmarks/kew-shapes.json';
-import { KEW_STYLES } from '../../src/games/rally/maps/jackie-2/landmarks/kew-styles';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
+import network from '../../src/games/rally/maps/jackie/network.json';
+import shapes from '../../src/games/rally/maps/jackie/landmarks/kew-shapes.json';
+import { KEW_STYLES } from '../../src/games/rally/maps/jackie/landmarks/kew-styles';
 import {
   KEW_BUILDINGS,
   kewBuildingsLandmark as landmark,
   kewShare,
-} from '../../src/games/rally/maps/jackie-2/landmarks/kew-blocks';
+} from '../../src/games/rally/maps/jackie/landmarks/kew-blocks';
 
 /**
- * The one-off buildings at the Kew Gardens end of Jackie 2 (`maps/jackie-2/landmarks/kew-blocks.ts`): every record has
+ * The one-off buildings at the Kew Gardens end of Jackie (`maps/jackie/landmarks/kew-blocks.ts`): every record has
  * its survey shape and every shape its record, they replace the footprint boxes under them and nothing else, and
  * their solid boxes stay off the stage road.
  */
@@ -40,7 +40,7 @@ function distToStage(x: number, z: number): number {
 
 describe('jackie 2 Kew Gardens buildings', () => {
   test('the map uses the landmark and every record has its survey shape (and back)', () => {
-    expect(jackie2Map.landmarks).toContain(landmark.id);
+    expect(jackieMap.landmarks).toContain(landmark.id);
     const bins = new Set(shapes.map((s) => s.bin));
     for (const bin of Object.keys(KEW_STYLES))
       expect(bins.has(Number(bin))).toBe(true);
@@ -58,7 +58,7 @@ describe('jackie 2 Kew Gardens buildings', () => {
   });
 
   test('replaces the footprint boxes under the buildings, and only near them', () => {
-    const replaced = jackie2Map.buildings!.filter((b) => landmark.replaces(b));
+    const replaced = jackieMap.buildings!.filter((b) => landmark.replaces(b));
     expect(replaced.length).toBeGreaterThan(10);
     // (U-shaped blocks: the box centre lies in the yard, the box still goes)
     for (const id of [7917, 7949, 7954, 2707])
@@ -74,7 +74,7 @@ describe('jackie 2 Kew Gardens buildings', () => {
       7786: 'car park beside the tower south of Queens Blvd',
     };
     const bad: string[] = [];
-    for (const b of jackie2Map.buildings!) {
+    for (const b of jackieMap.buildings!) {
       const share = kewShare(b);
       if (
         landmark.replaces(b) ? share < (open[b.id] ? 0.2 : 0.4) : share >= 0.15

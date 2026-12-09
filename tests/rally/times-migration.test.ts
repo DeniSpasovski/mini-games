@@ -28,6 +28,7 @@ const RELEASED_BEFORE_SPLIT: Record<string, number> = {
   test: 1,
   ajvatovci: 1,
   petralica: 1,
+  jackie: 1,
 };
 
 function memoryStorage(initial: Record<string, string>): Storage {
@@ -58,7 +59,7 @@ const run = (time: number, car: string, ver?: number) => ({
 function playerBeforeSplit(): Record<string, string> {
   const s: Record<string, string> = {
     'rally.settings': JSON.stringify({
-      map: 'petralica',
+      map: 'jackie',
       car: 'fiesta',
       livery: 2,
     }),
@@ -70,6 +71,9 @@ function playerBeforeSplit(): Record<string, string> {
     ]),
     'rally.times.petralica': JSON.stringify([
       run(640.2, 'lancer_evo_6', STAGE_TIMES_VERSIONS.petralica),
+    ]),
+    'rally.times.jackie': JSON.stringify([
+      run(281.7, 'citroen_c4', STAGE_TIMES_VERSIONS.jackie),
     ]),
     'rally.best.petralica.skoda_rally': JSON.stringify({
       total: 655.1,
@@ -123,7 +127,8 @@ describe('times survive the map / stage split', () => {
     expect(pe.every((r) => !isOldRun(r, timesVersion('petralica')))).toBe(true);
     // The per-car best (the live split reference) is read by its own key.
     expect(loadBest(bestKey('petralica', 'skoda_rally'))?.total).toBe(655.1);
+    expect(loadTimes('jackie', CAR_IDS).map((r) => r.time)).toEqual([281.7]);
     // The menu opens on the last picked stage (settings `map`).
-    expect(getStage(loadSettings().map).id).toBe('petralica');
+    expect(getStage(loadSettings().map).id).toBe('jackie');
   });
 });

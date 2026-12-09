@@ -2,7 +2,7 @@ import { describe, expect, test } from '@rstest/core';
 import { Vector3 } from 'three';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import { Autopilot } from '../../src/games/rally/game/autopilot';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import {
   applySetup,
   SETUP_FOR_TYRE,
@@ -86,15 +86,15 @@ describe.each(ALL_CARS.filter((c) => hasGearings(c.physics)).map((c) => c.id))(
   },
 );
 
-test('jackie_2 recommends long gearing and the Fabia reaches 200 km/h on it', () => {
-  expect(jackie2Map.stages[0].gearing).toBe('long');
-  const world = new World(jackie2Map);
+test('jackie recommends long gearing and the Fabia reaches 200 km/h on it', () => {
+  expect(jackieMap.stages[0].gearing).toBe('long');
+  const world = new World(jackieMap);
   const def = applyGearing(
-    applySetup(car('skoda_rally'), SETUP_FOR_TYRE[jackie2Map.stages[0].tyre]),
+    applySetup(car('skoda_rally'), SETUP_FOR_TYRE[jackieMap.stages[0].tyre]),
     'long',
   );
   const v = new Vehicle(def, world);
-  v.setTyre(jackie2Map.stages[0].tyre);
+  v.setTyre(jackieMap.stages[0].tyre);
   const spawn = world.roadSpawn();
   v.reset(spawn.position, spawn.heading);
   // A driver who uses the car's speed (the stage tests' autopilot never goes past 151 km/h): the long straight
@@ -120,7 +120,7 @@ test('jackie_2 recommends long gearing and the Fabia reaches 200 km/h on it', ()
     }
   }
   console.info(
-    `[fabia long on jackie_2] ${t.toFixed(1)} s to ${ap.along.toFixed(0)} m, top ${(top * 3.6).toFixed(0)} km/h`,
+    `[fabia long on jackie] ${t.toFixed(1)} s to ${ap.along.toFixed(0)} m, top ${(top * 3.6).toFixed(0)} km/h`,
   );
   expect(ap.along).toBeGreaterThanOrEqual(5000);
   expect(top * 3.6).toBeGreaterThanOrEqual(200);

@@ -1,15 +1,15 @@
 import type { MapInfo } from '../shared/types';
 import data from './route.json';
-import { jackie2Stages } from './stages';
+import { jackieStages } from './stages';
 
 /**
  * Light part of the map (menus, stage select, URL defaults). ./map.ts spreads it into the full `MapDef`, loaded on
  * demand (`loadMap`, ../index.ts). `route` = the stage route's control points (`scripts/realmap/network.py`).
  */
-export const jackie2Info: MapInfo = {
-  id: 'jackie_2',
-  name: 'The Jackie 2',
-  stages: jackie2Stages,
+export const jackieInfo: MapInfo = {
+  id: 'jackie',
+  name: 'The Jackie',
+  stages: jackieStages,
   seed: 4041,
   geo: { lat: data.meta.origin[0], lon: data.meta.origin[1] },
   credits: [

@@ -60,9 +60,9 @@
     "note": "Climb from Lake Prespa, lake on the right"
   },
   {
-    "id": "jackie2-city-start",
-    "file": "src/games/rally/maps/jackie-2/screenshots/city-start.jpg",
-    "stage": "jackie_2",
+    "id": "jackie-city-start",
+    "file": "src/games/rally/maps/jackie/screenshots/city-start.jpg",
+    "stage": "jackie",
     "car": "ford_gt3",
     "season": "summer",
     "tod": 8,
@@ -70,9 +70,9 @@
     "note": "Start of the stage in East New York"
   },
   {
-    "id": "jackie2-parkway",
-    "file": "src/games/rally/maps/jackie-2/screenshots/parkway.jpg",
-    "stage": "jackie_2",
+    "id": "jackie-parkway",
+    "file": "src/games/rally/maps/jackie/screenshots/parkway.jpg",
+    "stage": "jackie",
     "car": "ford_gt3",
     "season": "summer",
     "tod": 8,
@@ -80,9 +80,9 @@
     "note": "Parkway bend, median Jersey and stone walls"
   },
   {
-    "id": "jackie2-kew-gardens",
-    "file": "src/games/rally/maps/jackie-2/screenshots/kew-gardens.jpg",
-    "stage": "jackie_2",
+    "id": "jackie-kew-gardens",
+    "file": "src/games/rally/maps/jackie/screenshots/kew-gardens.jpg",
+    "stage": "jackie",
     "car": "ford_gt3",
     "season": "summer",
     "tod": 8,
@@ -189,7 +189,7 @@
   {
     "id": "thumbnail",
     "file": "src/games/rally/thumbnail.jpg",
-    "stage": "jackie_2",
+    "stage": "jackie",
     "car": "skoda_rally",
     "season": "summer",
     "tod": 8,

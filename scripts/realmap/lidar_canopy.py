@@ -1,12 +1,12 @@
 """
 Lidar canopy: the woods along the stage road from the survey lidar (survey.lidar, network_survey.py), tree by tree.
 
-    python scripts/realmap/lidar_canopy.py scripts/realmap/jackie-2.json
+    python scripts/realmap/lidar_canopy.py scripts/realmap/jackie.json
 
 Reads the bake config's "lidarCanopy" block:
 
     "lidarCanopy": { "from": 1000, "to": 5600, "reach": 110, "verge": 30, "overhang": 7, "minHeight": 3,
-                     "out": "src/games/rally/maps/jackie-2/canopy.json" }
+                     "out": "src/games/rally/maps/jackie/canopy.json" }
 
 - The canopy height model: per 1 m cell the 95th percentile of every return but noise, buildings, water and overlap
   ground, less the ground (the lidar's own ground grid, network_survey.lidar_ground); building footprints are cut out.

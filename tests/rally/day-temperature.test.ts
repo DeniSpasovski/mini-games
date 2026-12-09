@@ -51,7 +51,7 @@ describe('air and road temperature of a stage (predefined)', () => {
     const t = stageTemps(vodno, 8, 'summer');
     expect([t.air, t.road]).toEqual([...vodno.temps.summer.early]);
     // A stage without slotHours uses the game's hours.
-    const jackie = STAGES.find((s) => s.id === 'jackie_2')!;
+    const jackie = STAGES.find((s) => s.id === 'jackie')!;
     expect(slotHour(jackie, TIMES_OF_DAY[1])).toBe(TIMES_OF_DAY[1].hour);
   });
 
@@ -137,7 +137,7 @@ describe('months', () => {
         expect(MONTH_NAMES[m - 1]).toBeTruthy();
       }
     }
-    const jackie = STAGES.find((s) => s.id === 'jackie_2')!.environment;
+    const jackie = STAGES.find((s) => s.id === 'jackie')!.environment;
     const ajvatovci = STAGES.find((s) => s.id === 'ajvatovci')!.environment;
     expect(MONTH_NAMES[seasonMonth(jackie, 'spring') - 1]).toBe('May');
     expect(MONTH_NAMES[seasonMonth(ajvatovci, 'spring') - 1]).toBe('April');

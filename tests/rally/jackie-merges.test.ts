@@ -1,6 +1,6 @@
 import { expect, rs, test } from '@rstest/core';
 import { appendFileSync } from 'node:fs';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import type { Projection } from '../../src/games/rally/world/v2/alignment';
 import {
   hostEdgeAcross,
@@ -10,7 +10,7 @@ import {
 import { World } from '../../src/games/rally/world/world';
 
 /**
- * Every ramp merging into or leaving another road on Jackie 2: across the join, from inside the ramp's pavement to inside
+ * Every ramp merging into or leaving another road on Jackie: across the join, from inside the ramp's pavement to inside
  * its host's, the drivable surface is paved all the way (no grass or gap between the two pavements) and has no step.
  * Walked where the host's edge lies within JOIN_GAP m of the ramp's own edge (the paved gore up to the island's nose), on
  * the parkway's own exits and entrances (into or out of the stage road or its other carriageway) between start and finish.
@@ -46,7 +46,7 @@ const STEP = 0.25;
 const STEP_MAX = 0.12;
 
 test('jackie 2 merges: paved and level from ramp to host', () => {
-  const world = new World(jackie2Map);
+  const world = new World(jackieMap);
   const net = world.gen.net!;
   const field = world.gen.netField!;
   const near = new Map<number, Projection>();

@@ -30,18 +30,18 @@ const TEMPS: StageTemps = {
 };
 
 /**
- * The stage on the Jackie 2 map (./map.ts): the Jackie Robinson Parkway on the v2 road engine.
+ * The stage on the Jackie map (./map.ts): the Jackie Robinson Parkway on the v2 road engine.
  */
-export const jackie2Stages: StageDef[] = [
+export const jackieStages: StageDef[] = [
   {
-    id: 'jackie_2',
-    name: 'The Jackie 2',
+    id: 'jackie',
+    name: 'The Jackie',
     year: 2026,
     temps: TEMPS,
     tyre: 'tarmac',
     gearing: 'long',
     description:
-      'The Jackie Robinson Parkway rebuilt on the v2 road engine: every road, junction, bridge, tunnel and retaining wall generated from OpenStreetMap and lidar terrain. 7.4 km of 1930s parkway from East New York to Kew Gardens.',
+      'A fast, narrow parkway in New York City, driven from East New York in Brooklyn into Queens: tight bends under tall trees, bridges overhead, a concrete median and walls close on both sides, and a long run into the Kew Gardens interchange.',
     // The finish at 7 500 m: past the Queens Blvd portal (7 320-7 407 m); the run-out carries on ~200 m along the
     // parkway (network.json `stage.runout`), ending before the flyover onto the Grand Central.
     timing: { start: 175, finishFromEnd: 202.9, splits: 4 },

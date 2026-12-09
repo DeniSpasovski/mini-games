@@ -69,14 +69,14 @@ import streetSpaceCypress from './street-space-cypress.json';
 import markings from './markings.json';
 import patches from './network-patches.json';
 import kewShapes from './landmarks/kew-shapes.json';
-import { jackie2Info as info } from './info';
+import { jackieInfo as info } from './info';
 import { read as readBin } from '../../../../shared/data-bin';
 import { groundGrids } from '../shared/ground-bin';
 
 /**
- * "The Jackie 2" - the Jackie Robinson Parkway on the v2 road engine (src/games/rally/world/v2/). Everything about the
+ * "The Jackie" - the Jackie Robinson Parkway on the v2 road engine (src/games/rally/world/v2/). Everything about the
  * roads comes from `network.json` (the OpenStreetMap graph, `python scripts/realmap/network.py
- * scripts/realmap/jackie-2.json`) + `network-patches.json` (hand edits by stable id) + the `nyc` template pack: lanes,
+ * scripts/realmap/jackie.json`) + `network-patches.json` (hand edits by stable id) + the `nyc` template pack: lanes,
  * kerbs, sidewalks, junctions, decks, the Queens Blvd tunnel, retaining walls, paint, barriers and lamps are derived.
  * This file is gameplay and look only. World (0, 0) = 40.698 N, -73.863 E; +X east, +Z south.
  */
@@ -135,10 +135,10 @@ const STALE_ROADBED: [number, number][] = [
   [3040, -1928],
 ];
 
-export const jackie2Map: MapDef = {
+export const jackieMap: MapDef = {
   ...info,
-  // one-off buildings at the Kew Gardens end (maps/jackie-2/landmarks/kew-blocks.ts)
-  landmarks: ['jackie-2-kew-buildings'],
+  // one-off buildings at the Kew Gardens end (maps/jackie/landmarks/kew-blocks.ts)
+  landmarks: ['jackie-kew-buildings'],
   network: {
     data: network as unknown as NetworkData,
     patches: patches as NetworkPatch[],
@@ -422,7 +422,7 @@ export const jackie2Map: MapDef = {
       walk: [...streetSpace.walk, ...streetSpaceCypress.walk, ...forecourts],
       medians: [...streetSpace.medians, ...streetSpaceCypress.medians],
     },
-    // its heights, baked (tests/rally/jackie2-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
+    // its heights, baked (tests/rally/jackie-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
     streetSpaceBake: () =>
       readBin(new URL('./street-space-heights.bin', import.meta.url)),
     parks: [parkKew],

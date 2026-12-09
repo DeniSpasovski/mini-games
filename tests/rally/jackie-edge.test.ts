@@ -1,13 +1,13 @@
 import { expect, rs, test } from '@rstest/core';
 import { appendFileSync } from 'node:fs';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import { sampleAt } from '../../src/games/rally/world/v2/alignment';
 import { barrierPlan } from '../../src/games/rally/world/v2/mesh';
 import { ST_DECK, WALL_CUT } from '../../src/games/rally/world/v2/network';
 import { World } from '../../src/games/rally/world/world';
 
 /**
- * Jackie 2's outer road edge from 1 000 to 5 600 m on both carriageways, every 25 m: rail, Jersey, deck parapet, cut
+ * Jackie's outer road edge from 1 000 to 5 600 m on both carriageways, every 25 m: rail, Jersey, deck parapet, cut
  * wall or an open verge. The self-check runs before each edge review pass; the list goes in its report (JACKIE_LOG).
  */
 const noCtx: unknown = new Proxy(
@@ -45,7 +45,7 @@ const SHORT: Record<string, string> = {
 };
 
 test('jackie 2 outer edge by stage metre, both carriageways', () => {
-  const world = new World(jackie2Map);
+  const world = new World(jackieMap);
   const net = world.gen.net!;
   const field = world.gen.netField!;
   // per carriageway, per STEP bin: the kind that holds the most metres of it

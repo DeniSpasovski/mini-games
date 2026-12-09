@@ -2,7 +2,7 @@ import { describe, expect, test } from '@rstest/core';
 import { STAGES } from '../../src/games/rally/maps';
 import { ajvatovciInfo } from '../../src/games/rally/maps/ajvatovci/info';
 import { galichicaInfo } from '../../src/games/rally/maps/galichica/info';
-import { jackie2Info } from '../../src/games/rally/maps/jackie-2/info';
+import { jackieInfo } from '../../src/games/rally/maps/jackie/info';
 import { petralicaInfo } from '../../src/games/rally/maps/petralica/info';
 import {
   mapSeason,
@@ -42,7 +42,7 @@ import {
 const MAPS = [
   ['galichica', galichicaInfo.environment, 12],
   ['ajvatovci', ajvatovciInfo.environment, 27],
-  ['jackie_2', jackie2Info.environment, 17],
+  ['jackie', jackieInfo.environment, 17],
   ['petralica', petralicaInfo.environment, 17],
   ['test', testMap.environment, 20],
 ] as const;
@@ -128,7 +128,7 @@ describe('seasons: air temperature', () => {
     test: 20,
     ajvatovci: 27,
     petralica: 28,
-    jackie_2: 24,
+    jackie: 24,
     galichica_west: 19,
     galichica_east: 19,
     prespa_ohrid: 19,
