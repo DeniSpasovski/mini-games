@@ -9,6 +9,7 @@ skills-lock.json
 # Generated real-world map data (scripts/realmap/bake.py)
 src/games/rally/maps/*/data.json
 src/games/rally/maps/*/route.json
+src/games/rally/maps/*/stage-route.json
 src/games/rally/maps/*/horizon.json
 # Generated from NYC open data (scripts/realmap/: retaining_walls, spot_heights)
 src/games/rally/maps/jackie/retaining-walls.json

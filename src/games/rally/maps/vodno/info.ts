@@ -2,6 +2,7 @@ import { shiftedRoute } from '../shared/real-map';
 import type { MapInfo } from '../shared/types';
 import { laneShift } from './crossroad';
 import data from './route.json';
+import stageRoute from './stage-route.json';
 import { vodnoStages } from './stages';
 
 /**
@@ -153,8 +154,9 @@ export const vodnoInfo: MapInfo = {
       autumn: { grass: '#86703f', amount: 0.62, shade: 0.55 },
     },
   },
-  // The road's centre line (the first crossroad's extra lane moves it): the same points as the full map's road.
-  route: shiftedRoute(data.route, laneShift),
+  // The road's centre line (the network's stage road, the first crossroad's extra lane moves it): the same points as the
+  // full map's road.
+  route: shiftedRoute(stageRoute.route, laneShift),
   // The road's surface, then each section's (the crossroad's wide stretch, the lined road, the re-laid asphalt and its
   // paler lay above the joint, the lined road again): see `infoOf` in ../index.ts.
   surfaces: ['tarmac', 'tarmac', 'tarmac', 'tarmac', 'tarmac', 'tarmac'],

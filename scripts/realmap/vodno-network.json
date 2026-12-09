@@ -3,6 +3,7 @@
   "name": "Vodno Hillclimb",
   "folder": "src/games/rally/maps/vodno",
   "networkOnly": true,
+  "routeFile": "stage-route.json",
   "origin": [41.97219, 21.40287],
   "waypoints": [
     [41.9824265, 21.4218115],
