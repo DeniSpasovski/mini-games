@@ -138,8 +138,36 @@ describe.each(CASES)('parc fermé: %s', (_, make, cars) => {
 describe('parc fermé: jackie (parallel on the roads beside the start)', () => {
   const world = new World(jackieMap);
   const park = world.servicePark!;
-  const def = world.stageDef.servicePark!;
+  const def = world.parkDef!;
   const cars = park.instances.filter((i) => i.asset === 'team_car');
+
+  test('the lots are placed in stage terms, one each side of the start, public edge to the stage', () => {
+    expect(world.stageDef.servicePark!.lots.length).toBe(0);
+    expect(world.stageDef.servicePark!.placed!.length).toBe(2);
+    const rq = newRoadQuery();
+    const sides = def.lots.map((lot) => {
+      const near = lotWorld(lot, lot.length / 2, 0);
+      const far = lotWorld(lot, lot.length / 2, lot.width);
+      world.stageRoad.query(near[0], near[1], rq);
+      const dNear = rq.distance;
+      const side = Math.sign(rq.lateral);
+      world.stageRoad.query(far[0], far[1], rq);
+      expect(rq.distance).toBeGreaterThan(dNear + lot.width - 0.5);
+      return side;
+    });
+    expect(sides[0]).toBe(-sides[1]);
+  });
+
+  test('the left lot is on the opposite carriageway, past the lane merging into the stage', () => {
+    const net = world.gen.netField!.net;
+    const opposite = net.ways.find((w) => w.id === '886750772.0')!;
+    const lot = def.lots[1];
+    const [x, z] = lotWorld(lot, lot.length / 2, lot.width / 2);
+    let d = Infinity;
+    for (let i = 0; i < opposite.al.n; i++)
+      d = Math.min(d, Math.hypot(opposite.al.x[i] - x, opposite.al.z[i] - z));
+    expect(d).toBeLessThan(5);
+  });
 
   test('5 cars on each of the two lots, nose to tail, no sheets', () => {
     expect(def.lots.length).toBe(2);
@@ -159,8 +187,7 @@ describe('parc fermé: jackie (parallel on the roads beside the start)', () => {
     for (const car of cars) {
       expect(world.gen.netField!.occupied(car.x, car.z, 0)).toBe(true);
       world.stageRoad.query(car.x, car.z, rq);
-      // (the west lot is on the lane beyond the median Jersey, which narrows past the start)
-      expect(rq.distance).toBeGreaterThan(rq.halfWidth + 3);
+      expect(rq.distance).toBeGreaterThan(rq.halfWidth + 6);
       expect(Math.abs(rq.along - world.stageDef.timing.start)).toBeLessThan(25);
     }
     expect(park.instances.some((i) => i.asset === 'spectator')).toBe(true);
@@ -197,6 +224,20 @@ describe('parc fermé: jackie (parallel on the roads beside the start)', () => {
           ),
         ),
       ).toBe(true);
+  });
+
+  test('police cars and fire engines wait in the closed ramps, behind the rows, clear of the stage', () => {
+    const all = world.junctionInstances();
+    const police = all.filter((i) => i.asset === 'police_car');
+    const fire = all.filter((i) => i.asset === 'fire_truck');
+    expect(police.length).toBeGreaterThanOrEqual(6);
+    expect(fire.length).toBeGreaterThanOrEqual(2);
+    const rq = newRoadQuery();
+    for (const v of [...police, ...fire]) {
+      world.stageRoad.query(v.x, v.z, rq);
+      expect(rq.distance - rq.halfWidth).toBeGreaterThan(4);
+      expect(world.gen.netField!.occupied(v.x, v.z, 0)).toBe(true);
+    }
   });
 
   test('deterministic', () => {

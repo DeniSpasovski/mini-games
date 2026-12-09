@@ -1,17 +1,16 @@
-import type { ServiceLot, ServicePark } from '../shared/types';
+import type { PlacedLot, ServicePark } from '../shared/types';
 
 /**
  * Parc fermé of The Jackie: ten team cars parked along the kerb on both sides of the stage road at the start line (175 m),
- * five on the parkway's service road east of it (Jackie Robinson Pkwy, way 886527299) and five on the lane of the
- * carriageway west of the median that merges into the stage past the start (way 1084963557), side-on to the start. Both
- * lots lie over those roads (`paved`, set on their centre lines and kerbs in network.json) and are `parallel`: the cars
- * nose to tail on the side facing the stage, the crowd on the strip between. Nothing is levelled, the roads keep their
- * own surface.
+ * side-on to the start: five on the parkway's service road right of the stage (way 886527299) and five on the opposite
+ * carriageway left of it (way 886750772, past the lane that merges into the stage). Placed in stage terms (`placed`:
+ * metre along the stage, metres right of its centre line), so a stage run the other way round can put them on its own
+ * sides. Both lie over those roads (`paved`) and are `parallel`: the cars nose to tail on the kerb facing the stage, the
+ * crowd on the strip between. Nothing is levelled, the roads keep their own surface.
  */
-export const EAST_STREET: ServiceLot = {
-  x: -2809.0,
-  z: 1853.3,
-  heading: -1.6921,
+export const EAST_STREET: PlacedLot = {
+  along: 175,
+  offset: 16,
   length: 42.5,
   width: 6.2,
   bays: 5,
@@ -20,10 +19,9 @@ export const EAST_STREET: ServiceLot = {
   tow: true,
 };
 
-export const WEST_LANE: ServiceLot = {
-  x: -2835.0,
-  z: 1853.3,
-  heading: 1.6008,
+export const WEST_CARRIAGEWAY: PlacedLot = {
+  along: 175,
+  offset: -20.5,
   length: 33,
   width: 6.2,
   bays: 5,
@@ -32,7 +30,8 @@ export const WEST_LANE: ServiceLot = {
 };
 
 export const JACKIE_PARK: ServicePark = {
-  lots: [EAST_STREET, WEST_LANE],
+  lots: [],
+  placed: [EAST_STREET, WEST_CARRIAGEWAY],
   bays: 10,
   ferme: true,
   crowd: 24,
