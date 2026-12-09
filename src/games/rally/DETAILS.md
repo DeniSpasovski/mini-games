@@ -342,7 +342,7 @@ its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilo
 | `test`      | Forest Rally    | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                           |
 | `ajvatovci` | Ajvatovci Hill  | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                       |
 | `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb                                                                                            |
-| `jackie_2`  | The Jackie 2    | the same parkway on the v2 road engine (`world/v2/`, test map), 7.4 km                                                                                         |
+| `jackie`    | The Jackie      | real world (New York), 7.4 km parkway with bridges and a tunnel, on the v2 road engine (`world/v2/`)                                                           |
 | `galichica` | Galichica       | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test           |
 | `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car |
 
@@ -611,7 +611,7 @@ underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-r
 
 ## Road engine v2 (`world/v2/`, maps with `MapDef.network`)
 
-A map with `network` gets every road from one model instead of the per-feature rules above (`jackie_2`; the other maps run
+A map with `network` gets every road from one model instead of the per-feature rules above (`jackie`; the other maps run
 the per-feature rules above). Plan + research: local `sources/rally/ROADS-V2.md`. The data shape is the switch: `World` / `TerrainGenerator` build a
 `Network` when `map.network` is set, and `road-mesh.ts` runs `netMeshJob` instead of the stage / path ribbons.
 
@@ -670,7 +670,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   way's pavement replace the DEM in its land profile (within `SPOT_TRUST` m of it). The width never applies within
   `TUNNEL_HOLD` m of a tunnel (`holdTunnels`); a spot over a bore's line and above the land is its roof, dropped only
   on the way's own bore (± `TUNNEL_ROOF`) and, for every way, over an OSM tunnel stub shorter than `TUNNEL_MIN`
-  (`surveyHeights`), so the Queens Blvd tunnel keeps its design (`tests/rally/fixtures/jackie2-tunnel.json`). The land
+  (`surveyHeights`), so the Queens Blvd tunnel keeps its design (`tests/rally/fixtures/jackie-tunnel.json`). The land
   over a bore is not its floor (the street on its roof): a bore's land profile joins its open ends (`profiles`).
   Lidar tiles: many small 1 m grids ahead of the 10 m one; `RealHeight` looks them up through a 128 m bucket index.
   Buildings: a real outline is kept off the network by its own corners (`World.onNetRoad`), not its bounding box.
@@ -713,7 +713,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Edges at walls and slabs**: in front of a fill wall and on a deck the pavement runs level to the wall's / parapet's
   inner face (no skirt, `slabSkirt`). A tunnel's slab top, side walls and headwalls come down under any street crossing
   them lower than the slab's level (`NetField.streetBelow`), so no slab face stands in a street's lanes.
-- **Survey plazas** (`NetworkDef.plazas`, jackie_2: the Kew Gardens `junction.json`, lane-start
+- **Survey plazas** (`NetworkDef.plazas`, jackie: the Kew Gardens `junction.json`, lane-start
   `junction-lane-start.json`, its own Queens Blvd box `junction-qb-east.json` and Highland Blvd at the start ramp
   `junction-highland.json`, all `plaza_islands.py`): one paved
   surface (`plazaSurface`); painted islands (NYC median 360010) get a yellow outline + hatch and the OSM zebra crossings
@@ -766,15 +766,15 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Shadows**: every v2 caster has its own depth material (`plainDepthMaterial`): three's shared one switches program by
   draw order, so the load's warm frame missed the railings' double-sided variant (a mid-stage stall).
 - **Stage ends**: a way running straight on from the stage road's last node, or arriving in line at its first one
-  (`runsOnAtStageEnd`: the Jackie 2 start ramp), carries the road on; it is never a merge (`stageNodes`), so the run-out
+  (`runsOnAtStageEnd`: the Jackie start ramp), carries the road on; it is never a merge (`stageNodes`), so the run-out
   leads into the interchange and the start ramp ends at the stage road's first sample, at its height.
-- **Shared decks**: an edge's `deckWith` names the edge whose roadway is on the same bridge roadbed (the Jackie 2 start
+- **Shared decks**: an edge's `deckWith` names the edge whose roadway is on the same bridge roadbed (the Jackie start
   ramp beside Highland Blvd). The two run edge to edge (`separate`: the roads the partner runs on as do not push it off)
   and their decks are one structure (`pairDecks`, its slab only under them). Their facing sides keep no kerb, median or
   edge line (`buildSections`), the wedge between them is paved and driven like a merge's gore (`gores`), and no barrier
   stands between them or between the stage road and the partner (`sharedRoadbed`).
 - **Painted gores** (`NetworkDef.paintedGores`): a white outline and chevrons on the pavement, each chevron's point on
-  the gore's middle line toward its first vertex (the Jackie 2 start ramp's gore beside Highland Blvd, from the NYS 2024
+  the gore's middle line toward its first vertex (the Jackie start ramp's gore beside Highland Blvd, from the NYS 2024
   orthophoto).
 - **Spans**: a deck's abutment stops at the soffit over a road passing under the deck end; a junction polygon over a road a
   storey below is a deck (soffit + fascia).
@@ -794,7 +794,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 
 Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other
 carriageway on the stage profile, stage surface, slab sink + skirt, survey, the tunnel fixture, lamps, cut-wall barrier, land
-between carriageways, colliders off other pavements), the generic world / stage tests; `integration-tests/rally/stage-jackie-2.test.ts` (autopilot, every car). `Network.debug` (`base`, `dips`) exposes the solver to tests and the map viewer
+between carriageways, colliders off other pavements), the generic world / stage tests; `integration-tests/rally/stage-jackie.test.ts` (autopilot, every car). `Network.debug` (`base`, `dips`) exposes the solver to tests and the map viewer
 (`window.__mapViewer.world.gen.net`).
 
 ## Cars
@@ -1095,7 +1095,7 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 | `galichica_west` · `galichica_east` · `prespa_ohrid` (09:00) | spring | **13 / 23**   | 18 / 36     | 20 / 37     | 19 / 30 | 10 / 10 |
 |                                                              | summer | **19 / 32**   | 25 / 47     | 28 / 48     | 27 / 41 | 16 / 16 |
 |                                                              | autumn | **9 / 13**    | 14 / 24     | 17 / 25     | 17 / 20 | 9 / 9   |
-| `jackie_2` (08:00)                                           | spring | **15 / 21**   | 20 / 38     | 22 / 39     | 22 / 34 | 16 / 16 |
+| `jackie` (08:00)                                             | spring | **15 / 21**   | 20 / 38     | 22 / 39     | 22 / 34 | 16 / 16 |
 |                                                              | summer | **24 / 31**   | 28 / 50     | 30 / 51     | 30 / 45 | 24 / 24 |
 |                                                              | autumn | **12 / 13**   | 17 / 26     | 19 / 27     | 19 / 23 | 14 / 14 |
 
@@ -1117,9 +1117,9 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 | `ajvatovci/night.jpg`          | ajvatovci        | skoda_rally | 1500 m                      | summer 01:00  | The farmland road at night, headlights on                                                                      |
 | `galichica/livada-pass.jpg`    | galichica_west   | skoda_rally | 14000 m                     | autumn 09:00  | Climb to the Livada pass, bare slope                                                                           |
 | `galichica/prespa-climb.jpg`   | galichica_east   | skoda_rally | 24000 m                     | spring 09:00  | Climb from Lake Prespa, lake on the right                                                                      |
-| `jackie-2/city-start.jpg`      | jackie_2         | ford_gt3    | start                       | summer 08:00  | Start of the stage in East New York                                                                            |
-| `jackie-2/parkway.jpg`         | jackie_2         | ford_gt3    | 2700 m                      | summer 08:00  | Parkway bend, median Jersey and stone walls                                                                    |
-| `jackie-2/kew-gardens.jpg`     | jackie_2         | ford_gt3    | 6900 m                      | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                                                               |
+| `jackie/city-start.jpg`        | jackie           | ford_gt3    | start                       | summer 08:00  | Start of the stage in East New York                                                                            |
+| `jackie/parkway.jpg`           | jackie           | ford_gt3    | 2700 m                      | summer 08:00  | Parkway bend, median Jersey and stone walls                                                                    |
+| `jackie/kew-gardens.jpg`       | jackie           | ford_gt3    | 6900 m                      | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                                                               |
 | `petralica/valley-road.jpg`    | petralica        | skoda_rally | 1900 m                      | summer 16:30  | Tarmac valley road, open fields, farms in the distance                                                         |
 | `petralica/mountain-climb.jpg` | petralica        | skoda_rally | 5500 m                      | summer 16:30  | Gravel climb, forested hill ahead                                                                              |
 | `petralica/night.jpg`          | petralica        | skoda_rally | 5600 m                      | summer 01:00  | The gravel at night, headlights on                                                                             |
@@ -1129,7 +1129,7 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 | `vodno/cross-ridge.jpg`        | vodno            | skoda_rally | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
 | `start.jpg`                    | ajvatovci        | zastava_101 | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
 | `ui-stage.jpg`                 | menu             | -           | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
-| `thumbnail.jpg`                | jackie_2         | skoda_rally | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
+| `thumbnail.jpg`                | jackie           | skoda_rally | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
 | `public/og-image.jpg`          | portal home page | -           | -                           | -             | link preview 1200x630, taken after the cover                                                                   |
 
 ## Known limitations

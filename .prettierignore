@@ -11,8 +11,8 @@ src/games/rally/maps/*/data.json
 src/games/rally/maps/*/route.json
 src/games/rally/maps/*/horizon.json
 # Generated from NYC open data (scripts/realmap/: retaining_walls, spot_heights)
-src/games/rally/maps/jackie-2/retaining-walls.json
-src/games/rally/maps/jackie-2/spot-heights.json
+src/games/rally/maps/jackie/retaining-walls.json
+src/games/rally/maps/jackie/spot-heights.json
 src/games/rally/maps/*/culverts.json
 # Village tree crowns (the `trees` of scripts/realmap/canopy.py, cut to the village)
 src/games/rally/maps/ajvatovci/village-trees.json

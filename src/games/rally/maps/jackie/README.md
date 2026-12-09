@@ -1,9 +1,9 @@
-# The Jackie 2
+# The Jackie
 
 The Jackie Robinson Parkway in New York City rebuilt on the **v2 road engine** (`src/games/rally/world/v2/`): every road,
 junction, bridge, tunnel, retaining wall, kerb, sidewalk, lane line, barrier, street lamp, street tree and parked car is
 generated from the OpenStreetMap road network, the NYC survey and lidar terrain by engine rules; the map file adds per-structure data (deck, wall and tunnel styles by OSM id, a few traced plazas and paint). 7.4 km of 1930s
-parkway from East New York to the Queens Blvd tunnel at Kew Gardens. Map id `jackie_2`, test map (dev server only).
+parkway from East New York to the Queens Blvd tunnel at Kew Gardens. Map id `jackie`.
 
 ![Parkway bend](screenshots/parkway.jpg)
 
@@ -17,9 +17,9 @@ OpenStreetMap, `network-patches.json` holds hand edits by stable OSM id, the `ny
 cross-section, and the engine solves heights, junctions, structures and walls at load.
 
 ```bash
-npm run dev     # /games/rally/?map=jackie_2&spawn=1000&mute=1
-                # /games/rally/map-viewer.html?map=jackie_2
-python scripts/realmap/network.py scripts/realmap/jackie-2.json   # re-import the road network
+npm run dev     # /games/rally/?map=jackie&spawn=1000&mute=1
+                # /games/rally/map-viewer.html?map=jackie
+python scripts/realmap/network.py scripts/realmap/jackie.json   # re-import the road network
 ```
 
 ## Data and credits

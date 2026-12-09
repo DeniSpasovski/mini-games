@@ -1,6 +1,6 @@
 import type { Group } from 'three';
 import { hilltopLandmark } from '../maps/ajvatovci/hilltop';
-import { kewBuildingsLandmark } from '../maps/jackie-2/landmarks/kew-blocks';
+import { kewBuildingsLandmark } from '../maps/jackie/landmarks/kew-blocks';
 import { startRowLandmark } from '../maps/ajvatovci/start-row';
 import { stationLandmark } from '../maps/ajvatovci/station';
 import { villageFarmsLandmark } from '../maps/ajvatovci/farms';

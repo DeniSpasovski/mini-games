@@ -1,7 +1,7 @@
 """
 Road network importer for the v2 road engine (maps with `MapDef.network`, world/v2/): OpenStreetMap ways -> a graph.
 
-    python scripts/realmap/network.py scripts/realmap/jackie-2.json [--stats] [--survey-only [--runout-only] [--no-terrain]] [--city-buildings]
+    python scripts/realmap/network.py scripts/realmap/jackie.json [--stats] [--survey-only [--runout-only] [--no-terrain]] [--city-buildings]
 
 --city-buildings  re-runs only the city footprints step (config `cityBuildings`, see data.json below); --dry: counts only
 --survey-only  re-applies the config's `survey` to the existing network.json (no OSM fetch: the graph stays as baked),

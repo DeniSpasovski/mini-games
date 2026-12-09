@@ -2,7 +2,7 @@ import type { Under } from './network';
 
 /**
  * The street space's per-point heights and cut margins (v2/mesh.ts `underSurface`), baked: about a million points on
- * Jackie 2, each asking the field half a dozen questions, were half of the road network's build at load.
+ * Jackie, each asking the field half a dozen questions, were half of the road network's build at load.
  *
  * Both are kept to the millimetre whether baked or worked out at load, so the two give the same mesh. Each piece of
  * street space carries a hash of its outline and its point count: a piece whose map data changed since the bake is

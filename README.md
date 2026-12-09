@@ -17,12 +17,12 @@ for a level, feel free to suggest it!
 
 [![Gravel Rally - Zastava at the Ajvatovci start](src/games/rally/screenshots/start.jpg)](src/games/rally/)
 
-|                                                                                               |                                                                                          |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| ![Rally, Ajvatovci start street](src/games/rally/maps/ajvatovci/screenshots/start-street.jpg) | ![Rally, Jackie Robinson Parkway](src/games/rally/maps/jackie-2/screenshots/parkway.jpg) |
-| ![Rally, Ajvatovci at night](src/games/rally/maps/ajvatovci/screenshots/night.jpg)            | ![Rally, Kew Gardens](src/games/rally/maps/jackie-2/screenshots/kew-gardens.jpg)         |
-| ![Hole Island, City Island](src/games/hole/screenshots/city-late.jpg)                         | ![Hole Island, Toy Emporium](src/games/hole/screenshots/toy-late.jpg)                    |
-| ![3, 2, 1 Kabooom, the Quarry arena](src/games/kaboom/screenshots/quarry.jpg)                 | ![3, 2, 1 Kabooom, Sea Deck](src/games/kaboom/screenshots/sea.jpg)                       |
+|                                                                                               |                                                                                        |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| ![Rally, Ajvatovci start street](src/games/rally/maps/ajvatovci/screenshots/start-street.jpg) | ![Rally, Jackie Robinson Parkway](src/games/rally/maps/jackie/screenshots/parkway.jpg) |
+| ![Rally, Ajvatovci at night](src/games/rally/maps/ajvatovci/screenshots/night.jpg)            | ![Rally, Kew Gardens](src/games/rally/maps/jackie/screenshots/kew-gardens.jpg)         |
+| ![Hole Island, City Island](src/games/hole/screenshots/city-late.jpg)                         | ![Hole Island, Toy Emporium](src/games/hole/screenshots/toy-late.jpg)                  |
+| ![3, 2, 1 Kabooom, the Quarry arena](src/games/kaboom/screenshots/quarry.jpg)                 | ![3, 2, 1 Kabooom, Sea Deck](src/games/kaboom/screenshots/sea.jpg)                     |
 
 ## What is in here
 

@@ -8,7 +8,7 @@ ground.bin is gzip of: b'GRD1', u32 grid count, u32 cell count, then the low byt
 Each cell is the zigzagged int16 difference to the plane through its left, upper and upper-left neighbours (the left or
 upper one alone on the first row / column), the grids in data.json order, rows of `cols` cells. The same int16 values
 as before, so the same heights bit for bit (src/games/rally/maps/shared/ground-bin.ts reads it; test
-tests/rally/jackie2-ground-bin.test.ts).
+tests/rally/jackie-ground-bin.test.ts).
 """
 
 import base64

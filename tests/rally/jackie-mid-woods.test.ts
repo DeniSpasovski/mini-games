@@ -1,7 +1,7 @@
 import { describe, expect, rs, test } from '@rstest/core';
 import { appendFileSync } from 'node:fs';
 import { getAsset } from '../../src/games/rally/assets/library';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import type { ScatterInstance } from '../../src/games/rally/world/scatter';
 import { World } from '../../src/games/rally/world/world';
@@ -9,7 +9,7 @@ import { isTreeType, speciesOfType } from '../../src/games/rally/trees/species';
 import { generateVariant } from '../../src/games/rally/trees/variants';
 
 /**
- * Jackie 2's woods from 1 200 to 5 400 m: the trees and plants beside the stage road and the share of bare ground near
+ * Jackie's woods from 1 200 to 5 400 m: the trees and plants beside the stage road and the share of bare ground near
  * its edge. The self-checks run before each review pass; the numbers go in its report (JACKIE_LOG=<file>).
  */
 const noCtx: unknown = new Proxy(
@@ -37,7 +37,7 @@ const report = (m: string) => {
 const FROM = 1200;
 const TO = 5400;
 const BIN = 200;
-const world = new World(jackie2Map);
+const world = new World(jackieMap);
 const road = world.road;
 const scatter = world.scatter;
 const rq = newRoadQuery();
@@ -97,7 +97,7 @@ const trisOf = (asset: string): number => {
   return n;
 };
 
-describe('Jackie 2 woods, 1 200 - 5 400 m', () => {
+describe('Jackie woods, 1 200 - 5 400 m', () => {
   test('trees per 200 m within 40 m of the road edge', () => {
     const bins = new Map<number, number>();
     for (const { i, s, d } of near)

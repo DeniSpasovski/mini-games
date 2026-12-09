@@ -1,7 +1,7 @@
 import { describe, expect, rs, test } from '@rstest/core';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import type { BufferGeometry, InstancedMesh, Mesh } from 'three';
-import { jackie2Map } from '../../src/games/rally/maps/jackie-2/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import { inPolygon } from '../../src/games/rally/world/v2/alignment';
 import {
   barrierPlan,
@@ -12,7 +12,7 @@ import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
 
 /**
- * Jackie 2's street space at the Kew end (NYC planimetric roadbed / sidewalk / median, `street-space.json`, and the
+ * Jackie's street space at the Kew end (NYC planimetric roadbed / sidewalk / median, `street-space.json`, and the
  * three survey plazas): what the built road mesh paves there, in 1 m cells. The self-checks run before each review
  * pass; the numbers go in its report (JACKIE_CELLS=<file> also writes the cells for the lidar comparison).
  */
@@ -43,7 +43,7 @@ const report = (m: string) => {
   console.info(m);
   if (process.env.JACKIE_LOG) appendFileSync(process.env.JACKIE_LOG, `${m}\n`);
 };
-const world = new World(jackie2Map);
+const world = new World(jackieMap);
 log('world');
 const net = world.gen.net!;
 const field = world.gen.netField!;
@@ -290,7 +290,7 @@ describe('jackie 2: street space self-checks', () => {
     const tp = cells.filter(([, c]) => topPlaza(c));
     const tpBare = tp.filter(([k]) => !top.has(k)).length;
     report(
-      `[jackie2 street] ${cells.length} m2 city street space (${space.size - cells.length} over the cut): bare ${bare.length} m2` +
+      `[jackie street] ${cells.length} m2 city street space (${space.size - cells.length} over the cut): bare ${bare.length} m2` +
         ` (road ${bare.filter(([, c]) => c.kind === 'road').length}, walk ${bare.filter(([, c]) => c.kind === 'walk').length});` +
         ` top plaza ${tp.length} m2, bare ${tpBare}; per 100 m: ${rows.map(([a, n]) => `${a}:${n}`).join(' ')};` +
         ` over the cut nothing drawn on ${cutBare.length} m2 (top plaza ${cutBare.filter(([, c]) => topPlaza(c)).length})`,
@@ -337,7 +337,7 @@ describe('jackie 2: street space self-checks', () => {
       if (walk.has(k)) walkOnRoad++;
     }
     report(
-      `[jackie2 street] land above paving: ${above} of ${n} cells (${aboveAt.join(' ')}); raised island on real roadbed ${raised} m2,` +
+      `[jackie street] land above paving: ${above} of ${n} cells (${aboveAt.join(' ')}); raised island on real roadbed ${raised} m2,` +
         ` sidewalk paving on real roadbed ${walkOnRoad} m2`,
     );
     // (cells by the stage's cut edge west of the Kew end, 0.3 m: the paving's clip line; one by the Cypress Hills St
@@ -378,7 +378,7 @@ describe('jackie 2: street space self-checks', () => {
       0,
     );
     report(
-      `[jackie2 street] ${crosswalks} record crosswalks: ${drawn} of ${bars} ladder bars drawn;` +
+      `[jackie street] ${crosswalks} record crosswalks: ${drawn} of ${bars} ladder bars drawn;` +
         ` lane paint at ${painted.length} of ${junctions.length} plaza junctions`,
     );
     if (process.env.JACKIE_CELLS)
@@ -426,7 +426,7 @@ describe('jackie 2: street space self-checks', () => {
       }
     }
     report(
-      `[jackie2 street] stage barriers 6600-7570: ${out.join('; ')}; ${unexpected} gaps away from a junction`,
+      `[jackie street] stage barriers 6600-7570: ${out.join('; ')}; ${unexpected} gaps away from a junction`,
     );
     expect(unexpected).toBe(0);
   });
@@ -446,7 +446,7 @@ describe('jackie 2: street space self-checks', () => {
       }
     }
     report(
-      `[jackie2 street] surfaces within 4 cm of each other: ${fight} m2 (${at.join(' ')})`,
+      `[jackie street] surfaces within 4 cm of each other: ${fight} m2 (${at.join(' ')})`,
     );
     if (process.env.JACKIE_CELLS)
       writeFileSync(
@@ -475,7 +475,7 @@ describe('jackie 2: street space self-checks', () => {
     );
     const roads = standUp.length - street.length;
     report(
-      `[jackie2 street] plaza / street space paving standing up: ${street.length} (${street.slice(0, 4).join('; ')});` +
+      `[jackie street] plaza / street space paving standing up: ${street.length} (${street.slice(0, 4).join('; ')});` +
         ` road ribbons ${roads} (${standUp
           .filter((t) => !street.includes(t))
           .map((t) => t.split(' [')[0])
@@ -531,7 +531,7 @@ describe('jackie 2: street space self-checks', () => {
       }
     }
     report(
-      `[jackie2 street] paint: ${paintTris.length} triangles, ${steep} standing up (${where.join(' ')}), ${off} not on a` +
+      `[jackie street] paint: ${paintTris.length} triangles, ${steep} standing up (${where.join(' ')}), ${off} not on a` +
         ` drawn surface`,
     );
     if (process.env.JACKIE_CELLS)
