@@ -2,7 +2,7 @@
 Re-samples a baked map's heightmap grids from its DEM, in place - nothing else in data.json changes (route, paths,
 buildings, land cover): after a DEM fix, without re-baking the roads.
 
-    python scripts/realmap/regrid.py scripts/realmap/jackie.json
+    python scripts/realmap/regrid.py scripts/realmap/<map>.json
 
 Each grid is rebuilt the way the script that made it built it:
   - the detail grid (bake.py): config "dem" (3DEP) over `detail.extent`, gaussian 1.1 cells

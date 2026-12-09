@@ -17,13 +17,13 @@ Output `maps/<map>/junction.json` (world frame of `bake.py` Proj: +X east, +Z so
 
 The Jackie junction core (Queens Blvd x Union Tpke on the finish slab):
 
-    python scripts/realmap/plaza_islands.py scripts/realmap/jackie.json sources/maps/jackie/nyc-planimetrics/kew-gardens \
-        src/games/rally/maps/jackie/junction.json         "2650.8,-1815.9,2668,-1840,2690,-1846,2712,-1848,2736.3,-1848.5,2750.8,-1806.3,2742,-1796,2728,-1784,2712,-1784,2695,-1780,2672.5,-1776.9"         sources/maps/jackie/osm-kew-gardens-junction.json "2652.7,-1812.4,2737.6,-1844.7,2749.7,-1809.1,2670.9,-1779.5" 3
+    python scripts/realmap/plaza_islands.py scripts/realmap/<map>.json sources/maps/jackie/nyc-planimetrics/kew-gardens \
+        src/games/rally/maps/jackie-2/junction.json         "2650.8,-1815.9,2668,-1840,2690,-1846,2712,-1848,2736.3,-1848.5,2750.8,-1806.3,2742,-1796,2728,-1784,2712,-1784,2695,-1780,2672.5,-1776.9"         sources/maps/jackie/osm-kew-gardens-junction.json "2652.7,-1812.4,2737.6,-1844.7,2749.7,-1809.1,2670.9,-1779.5" 3
 
 Junction cores at the other NYC intersections (one source: the survey's intersection polygon, `junction-cores.json`): the
 listed points first, then every intersection within AUTO_REACH m of the stage road that holds no bridge deck / highway ramp:
 
-    python scripts/realmap/plaza_islands.py --cores scripts/realmap/jackie.json src/games/rally/maps/jackie/junction-cores.json \
+    python scripts/realmap/plaza_islands.py --cores scripts/realmap/<map>.json src/games/rally/maps/<map>/junction-cores.json \
         -2919,2199 2750,-1736 2612,-1900
 
 Optional 7th argument: the reach around the clip polygon (default REACH). The 6th argument is the game's portal slab

@@ -1,6 +1,6 @@
 """Grow a baked real map to the west with the full bake's data (streets, buildings, land cover) - the Jackie start.
 
-    python scripts/realmap/west.py scripts/realmap/jackie.json
+    python scripts/realmap/west.py scripts/realmap/<map>.json
 
 Config block (the map's bake config):
 

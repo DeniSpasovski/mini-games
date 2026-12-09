@@ -1,7 +1,7 @@
 """
 Aerial photo of a stage area on the game's own grid, to compare with a top-down render of the map.
 
-    python scripts/realmap/satellite.py scripts/realmap/jackie.json --box -500 500 -500 500 --mpp 0.5
+    python scripts/realmap/satellite.py scripts/realmap/<map>.json --box -500 500 -500 500 --mpp 0.5
     python scripts/realmap/satellite.py scripts/realmap/vodno.json --image sources/maps/vodno/ortho/sheet.tif --box ...
 
 Writes sources/maps/<id>/satellite/<source>-<box>-<mpp>.png (git-ignored, never committed or served): north-up,
