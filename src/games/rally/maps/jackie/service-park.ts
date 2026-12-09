@@ -30,7 +30,7 @@ export const WEST_CARRIAGEWAY: PlacedLot = {
 };
 
 /** The lane the crowd stands in ends in a Jersey tip beside the start arch: a row across its mouth. */
-export const LANE_GATE: PlacedGate = { along: 175, from: -14.65, to: -8.05 };
+export const LANE_GATE: PlacedGate = { along: 192, from: -11.9, to: -6.2 };
 
 export const JACKIE_PARK: ServicePark = {
   lots: [],

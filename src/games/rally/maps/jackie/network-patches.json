@@ -526,5 +526,11 @@
     "node": 99027622,
     "y": 12.4,
     "note": "lidar: the lane's top at the south abutment"
+  },
+  {
+    "op": "goreNose",
+    "edge": "1084963557.1",
+    "nose": 0.8,
+    "note": "the lane beside the start keeps its thin grass island past the Jersey tip, to the NYC roadbed apex ~21 m on (NAIP aerial)"
   }
 ]

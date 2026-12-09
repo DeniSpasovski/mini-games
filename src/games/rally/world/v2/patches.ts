@@ -99,6 +99,12 @@ export function applyPatches(
         } else edges.push(p.edge);
         ids = byId();
         break;
+      case 'goreNose': {
+        const e = ids.get(p.edge);
+        if (e) e.goreNose = p.nose;
+        else missing.push(p);
+        break;
+      }
       case 'setTemplate': {
         const e = ids.get(p.edge);
         if (e) e.template = p.template;

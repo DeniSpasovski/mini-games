@@ -52,6 +52,8 @@ export interface EdgeData {
    * roadbed): the two run edge to edge and their decks are one structure (`Network.sharesDeck`).
    */
   deckWith?: string;
+  /** Its gore wedge (`goreAt`) turns to island once wider than this (m), not `GORE_NOSE`: a narrow real island kept (`goreNose` patch). */
+  goreNose?: number;
 }
 
 export interface StageSpanData {
@@ -151,6 +153,11 @@ export type NetworkPatch =
    * The edge's side (0 left, 1 right) facing the stage road has no kerb or planted strip: its paving runs on to what
    * stands beside it (the street space, a Jersey, a wall's ledge), as on the survey's roadbed.
    */
+  /**
+   * The edge's gore wedge (the strip between it and the road it merges into) is paved only where narrower than `nose` m
+   * (default 3.5): a narrower value keeps a thin real island (NYC roadbed) instead of paving it over.
+   */
+  | { op: 'goreNose'; edge: string; nose: number; note?: string }
   | {
       op: 'plainSide';
       edge: string;

@@ -584,6 +584,8 @@ export interface Way {
   name?: string;
   /** The way (id) whose roadway shares one bridge deck with this one (`EdgeData.deckWith`). */
   deckWith?: string;
+  /** Its gore's island nose (`EdgeData.goreNose`): wedge width past which the paving falls back; default GORE_NOSE. */
+  goreNose?: number;
   stage: boolean;
   oneway: boolean;
   tpl: Template;
@@ -714,6 +716,7 @@ export function goreAt(
   // the island's nose: past GORE_NOSE m of wedge the paving falls back from the host's edge to this way's own over the
   // rest of the wedge (a pointed island, no square end across it where the wedge reaches GORE_MAX)
   const wedge = full - pave;
+  const nose = w.goreNose ?? GORE_NOSE;
   // (under a deck: paved on to the host's edge, no island - concrete under the parkway's overpasses)
   const allOn = (r?: Uint8Array) =>
     !!r && (a < 0 || r[a] === 1) && (b < 0 || r[b] === 1);
@@ -721,8 +724,7 @@ export function goreAt(
   // (no wider than GORE_NOSE past the edge: the apron tapers back from the island's tip, never bulges out first)
   let u = roofed
     ? full
-    : pave +
-      Math.min(wedge, GORE_NOSE) * (1 - smoothstep(GORE_NOSE, GORE_MAX, wedge));
+    : pave + Math.min(wedge, nose) * (1 - smoothstep(nose, GORE_MAX, wedge));
   // (the segment past the wedge's last sample: back to this way's own edge across it, not held out to its end and
   // dropped there - a stepped nose, 4 385 m)
   if (k >= 0) u = pave + (u - pave) * (k === b ? f : 1 - f);
@@ -2009,6 +2011,7 @@ export class Network {
     );
     (w as Way & { edge: EdgeData }).edge = e;
     if (e.deckWith) w.deckWith = e.deckWith;
+    if (e.goreNose !== undefined) w.goreNose = e.goreNose;
     if (e.widths?.length) w.widths = { st: e.widths, scale: 1 };
   }
 
