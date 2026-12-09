@@ -713,10 +713,18 @@ export class Environment {
     if (fog) setWet(fog.damp, 0, this.stageBase + fog.top);
     else setWet(this.weatherLook.wet, this.weatherLook.rain);
     this.sunAzimuth = azimuth;
-    // A map with a real night sky: the moon, stars and sky glow of its place on the stage's month (`?moonday=<days>`
-    // after full moon: 7 = last quarter, 14 = moonless).
+    // No stars or moon through a cloud deck, rain or fog.
+    const wl = this.weatherLook;
+    const clear = !(
+      wl.deck > 0 ||
+      wl.rain > 0 ||
+      wl.fog ||
+      (wl.clouds ?? 0) >= 1
+    );
+    // A map with a real night sky on a clear night: the moon, stars and sky glow of its place on the stage's season
+    // date (`?moonday=<days>` later). Under a cloud deck the overcast night's own dark sky, fog and light.
     const real =
-      this.night && def.nightSky && hour !== undefined
+      this.night && clear && def.nightSky && hour !== undefined
         ? nightLight(
             def.nightSky,
             seasonMonth(def),
@@ -749,14 +757,6 @@ export class Environment {
     }
     u.sunPosition.value.copy(this.sunDir);
     this.sky.visible = !this.night;
-    // No stars or moon through a cloud deck, rain or fog.
-    const wl = this.weatherLook;
-    const clear = !(
-      wl.deck > 0 ||
-      wl.rain > 0 ||
-      wl.fog ||
-      (wl.clouds ?? 0) >= 1
-    );
     this.nightSky.visible = this.night && !real && clear;
     this.nightSky.setMoon(this.sunDir);
     if (real) {
@@ -766,7 +766,7 @@ export class Environment {
       }
       this.realSky.set(real, this.renderer.getPixelRatio());
     }
-    if (this.realSky) this.realSky.visible = !!real && clear;
+    if (this.realSky) this.realSky.visible = !!real;
     // Shadow camera axes (DirectionalLight looks at its target with up = +Y): x = up x dir, y = dir x x.
     this.lightRight.set(0, 1, 0).cross(this.sunDir).normalize();
     this.lightUp.copy(this.sunDir).cross(this.lightRight).normalize();
@@ -879,6 +879,10 @@ export class Environment {
           new Color(def.fogColor === 'sky' ? '#c3c9cf' : def.fogColor),
           def.fogDensity,
         );
+    // An overcast night: no sky dome is drawn, so the cloud deck behind the land is the fog's own colour (the far ridges
+    // fade into it instead of standing out as a band against black).
+    this.scene.background =
+      this.night && !clear ? this.scene.fog.color.clone() : null;
     // Cloud shadows, height fog + sun glow, foliage wind (engine/world-shading.ts).
     setWorldShading({
       sunDir: this.sunDir,
