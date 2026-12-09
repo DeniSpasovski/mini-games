@@ -735,6 +735,11 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **City parks** (`NetworkDef.parks`, `scripts/realmap/park_block.py`: the block between the NYC roadbeds, OSM footways,
   a fountain where an OSM footway ring closes round one): paths paved on the drawn land, a stone quatrefoil fountain with
   a cylinder collider (`parkMesh`, `fountain`); the lawn is `landcover.paint` grass.
+- **Raised median beds** (`NetworkDef.medianBeds`, by stage station): the land between the two carriageways' median
+  Jerseys stands `rise` m over their edges (one plane up to `BED_STRIP_MAX` wide, eased in over `BED_EASE`), under its own
+  lawn from Jersey to Jersey (`medianBed`: the 1 m terrain's step under the Jerseys never shows); a `scatter` rule with
+  `along` plants it. A concrete pad on it (`NetworkDef.medianPads`, a convex outline): a slab on a plane fitted to the land
+  (`medianPad`). Cut walls with `wallStyles` `cap: 'lawn'` read thin: a coping with the lawn right behind it.
 - **Protected bike lanes** (`NetworkDef.bikeLanes`, `scripts/realmap/nyc_lanes.py` -> `markings.json`, NYC DOT Bike Routes on
   the street centrelines): green, at the kerb of the outermost parallel roadway on the lane's side; a boulevard's service road
   (another roadway beside it on one side only) carries it on its median side (`bikeLanes`).

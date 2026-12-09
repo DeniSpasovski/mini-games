@@ -404,7 +404,11 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
           const step = field.ground(xe, ze) - field.ground(xo, zo) > 0.3;
           // (or a wall face's cut: a median barrier beside the edge, the land at its foot drops to the low side)
           const held = field.wallCut(xe, ze) >= se - 1e-6;
+          // (or a raised planting bed's edge, `medianBeds`: the median Jersey holds the bed, the land at its toe stays
+          // under the pavement edge and the bed's lawn lies over it)
+          const bed = net.medianBedRise(w, i) > 0;
           if (
+            !bed &&
             se > 0.0401 &&
             !step &&
             !held &&
@@ -668,7 +672,9 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
           const top =
             Math.max(w.y[i], valueAt(net.stage.al, net.stage.y, st)) +
             0.4 +
-            0.25;
+            0.25 +
+            // (a raised planting bed stands that much higher by design, `medianBeds`)
+            net.medianBedRise(w, i);
           const g = field.ground(mx, mz);
           if (g > top) {
             bad++;

@@ -235,6 +235,8 @@ function sat(v: number): number {
 const APPROACH_GIVE = 2.5;
 /** A strip between two roads narrower than this (m, verge to verge) is one plane from edge to edge. */
 const STRIP_MAX = 8;
+/** ... across a raised planting bed between the two carriageways (m, `medianBeds`): its whole width, one plane. */
+const BED_STRIP_MAX = 14;
 
 interface ArmH {
   px: number;
@@ -1521,6 +1523,7 @@ export class NetField {
   // height sample
   private readonly gSide: {
     w: Way;
+    k: number;
     d: number;
     E: number;
     dp: number;
@@ -1540,6 +1543,7 @@ export class NetField {
   }[] = [];
   private readonly gEdges: {
     w: Way;
+    k: number;
     d: number;
     E: number;
     vx: number;
@@ -1640,6 +1644,7 @@ export class NetField {
           const sg = lf ? -1 : 1;
           edges.push({
             w,
+            k,
             d: ue - pe,
             // (at a gore's nose: its wedge's edge, on the plane up to the host's edge - not this way's own cross
             // slope carried out there, a trough along the island with the wedge's side standing over it)
@@ -1667,6 +1672,7 @@ export class NetField {
           const sg = p.t >= 0 ? -1 : 1;
           edges.push({
             w,
+            k,
             d: Math.abs(p.t) - footD,
             E: net.surfaceAt(w, p.i, p.f, -sg * footD),
             vx: w.al.tz[k] * sg,
@@ -1789,6 +1795,7 @@ export class NetField {
           (els[0]?.kind === 'kerb' ? els[0].w : 0);
         const cand = {
           w,
+          k,
           d,
           E,
           dp: u - pe,
@@ -1894,8 +1901,9 @@ export class NetField {
       // (a narrow strip, under STRIP_MAX: one plane edge to edge - the 1 m mesh draws anything else as waves)
       const [a, b] = side;
       const dh = Math.abs(a.E - b.E);
-      if (a.dp + b.dp < STRIP_MAX) {
-        const plane = stripHeight(a.Ep, b.Ep, a.dp, b.dp);
+      if (a.dp + b.dp < this.stripMax(a, b)) {
+        // (a raised planting bed between the two carriageways, `medianBeds`: the plane that far over their edges)
+        const plane = stripHeight(a.Ep, b.Ep, a.dp, b.dp) + this.bedRise(a, b);
         strip = true;
         cap = Math.min(cap, plane);
         floor = plane;
@@ -2002,8 +2010,12 @@ export class NetField {
           (!b || e.d < b.d)
         )
           b = e;
-      if (b && a.d + b.d < STRIP_MAX) {
-        return Math.min(stripHeight(a.E, b.E, a.d, b.d), hard, capNear);
+      if (b && a.d + b.d < this.stripMax(a, b)) {
+        return Math.min(
+          stripHeight(a.E, b.E, a.d, b.d) + this.bedRise(a, b),
+          hard,
+          capNear,
+        );
       }
     }
     if (verge.length) {
@@ -2071,6 +2083,18 @@ export class NetField {
     if (floor > h) h = floor;
     if (cap < h) h = cap;
     return Math.min(h, hard);
+  }
+
+  /** The widest strip drawn as one plane between these two edges: wider across a raised planting bed (`medianBeds`). */
+  private stripMax(a: { w: Way; k: number }, b: { w: Way }): number {
+    return this.bedRise(a, b) > 0 ? BED_STRIP_MAX : STRIP_MAX;
+  }
+
+  /** A raised planting bed (`medianBeds`) between the stage road and its other carriageway: its rise there, else 0. */
+  private bedRise(a: { w: Way; k: number }, b: { w: Way }): number {
+    return (a.w.stage && b.w.corr) || (a.w.corr && b.w.stage)
+      ? this.net.medianBedRise(a.w, a.k)
+      : 0;
   }
 
   /**

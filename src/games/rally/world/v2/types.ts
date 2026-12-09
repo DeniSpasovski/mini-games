@@ -219,12 +219,28 @@ export interface NetworkDef {
     carriageway?: 'stage' | 'opposite';
     /** The face and parapets of the carriageways' own decks in that stretch, over the template's `deck`. */
     deck?: 'stone' | 'concrete';
+    /**
+     * What lies behind a cut wall's stone coping out to the land (the cap that covers the drawn terrain's dip behind
+     * the face): 'lawn' = mown grass, so the wall reads as a thin wall, not a 3 m band of stone on top (aerial photos).
+     * Streets crossing the stage road take it by the crossing's station.
+     */
+    cap?: 'lawn';
   }[];
   /**
    * Stretches of the stage road (m along) where a chain-link fence stands on the median barrier (drive videos: opposite
    * lane 1:05-1:20, west of the Queens Blvd tunnel).
    */
   medianFences?: { from: number; to: number }[];
+  /**
+   * Stretches of the stage road (m along) where the median between the two carriageways is a raised planting bed: its
+   * land stands `rise` m over their edges, about at the median barriers' tops (lidar; aerial photos: low plants).
+   */
+  medianBeds?: { from: number; to: number; rise: number }[];
+  /**
+   * Concrete pads in a median (x, z outlines, convex; aerial photos): a slab on a plane fitted to the land under it,
+   * its sides down into the land (an old pier's base).
+   */
+  medianPads?: number[][];
   /**
    * Fences on the ground beside the stage road's outer (right) side, by stage station (drive videos): `chainlink` =
    * galvanised mesh behind the rail, `green` = a tall dark green mesh, `slatted` = dark teal privacy slats in a mesh on a
