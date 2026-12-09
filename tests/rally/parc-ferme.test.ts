@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@rstest/core';
 import { Vector3 } from 'three';
 import { galichicaMap } from '../../src/games/rally/maps/galichica/map';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
 import { petralicaMap } from '../../src/games/rally/maps/petralica/map';
 import {
   lotContains,
@@ -19,7 +20,8 @@ import { World } from '../../src/games/rally/world/world';
 /**
  * Parcs fermés: a small row of team cars on a lay-by beside the road behind a stage start (ServicePark.ferme): the Test
  * map (4 cars, left of the run-up), Galichica West (6, Ohrid side) and Galichica East / Prespa to Ohrid (5, Prespa side).
- * Each car has its team's tent behind it and its crew round it.
+ * Each car has its team's tent behind it and its crew round it. The Jackie parks its cars along the two roads beside the
+ * start instead.
  */
 const CASES: [string, () => World, number][] = [
   ['test', () => new World(testMap), 4],
@@ -130,6 +132,75 @@ describe.each(CASES)('parc fermé: %s', (_, make, cars) => {
       world.stageRoad.query(car.x, car.z, q);
       expect(Math.abs(car.y - q.height)).toBeLessThan(1);
     }
+  });
+});
+
+describe('parc fermé: jackie (parallel on the roads beside the start)', () => {
+  const world = new World(jackieMap);
+  const park = world.servicePark!;
+  const def = world.stageDef.servicePark!;
+  const cars = park.instances.filter((i) => i.asset === 'team_car');
+
+  test('5 cars on each of the two lots, nose to tail, no sheets', () => {
+    expect(def.lots.length).toBe(2);
+    expect(cars.length).toBe(10);
+    for (const lot of def.lots)
+      expect(cars.filter((c) => lotContains(lot, c.x, c.z, 0.5)).length).toBe(
+        5,
+      );
+    expect(park.instances.some((i) => i.asset === 'ground_sheet')).toBe(false);
+    expect(
+      new Set(cars.map((c) => c.rotY.toFixed(1))).size,
+    ).toBeLessThanOrEqual(2);
+  });
+
+  test('every car stands on a road of the network beside the start, off the stage road, a crowd by them', () => {
+    const rq = newRoadQuery();
+    for (const car of cars) {
+      expect(world.gen.netField!.occupied(car.x, car.z, 0)).toBe(true);
+      world.stageRoad.query(car.x, car.z, rq);
+      // (the west lot is on the lane beyond the median Jersey, which narrows past the start)
+      expect(rq.distance).toBeGreaterThan(rq.halfWidth + 3);
+      expect(Math.abs(rq.along - world.stageDef.timing.start)).toBeLessThan(25);
+    }
+    expect(park.instances.some((i) => i.asset === 'spectator')).toBe(true);
+    expect(park.instances.some((i) => i.asset === 'photographer')).toBe(true);
+  });
+
+  test('a team tent behind the cars and the crew round them', () => {
+    const tents = park.instances.filter((i) => i.asset === 'gazebo_long');
+    expect(tents.length).toBe(10);
+    for (const tent of tents)
+      expect(def.lots.some((l) => lotContains(l, tent.x, tent.z, 0.5))).toBe(
+        true,
+      );
+    const team = park.instances.filter((i) =>
+      ['driver', 'crew', 'mechanic'].includes(i.asset),
+    );
+    expect(team.length).toBeGreaterThanOrEqual(25);
+  });
+
+  test('every ramp onto or off the stage road is closed by a row of barriers clear of its edge', () => {
+    const rows = world.junctionInstances();
+    const mouths = world.netMouths();
+    expect(mouths.length).toBeGreaterThanOrEqual(10);
+    const rq = newRoadQuery();
+    for (const b of rows) {
+      world.stageRoad.query(b.x, b.z, rq);
+      expect(rq.distance - rq.halfWidth).toBeGreaterThanOrEqual(3.9);
+    }
+    for (const { w } of mouths)
+      expect(
+        rows.some((b) =>
+          Array.from(w.al.x).some(
+            (x, i) => Math.hypot(x - b.x, w.al.z[i] - b.z) < 4,
+          ),
+        ),
+      ).toBe(true);
+  });
+
+  test('deterministic', () => {
+    expect(new World(jackieMap).servicePark!.instances).toEqual(park.instances);
   });
 });
 

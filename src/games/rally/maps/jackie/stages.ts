@@ -1,4 +1,5 @@
 import type { StageDef, StageTemps } from '../shared/types';
+import { JACKIE_PARK } from './service-park';
 
 /**
  * Air and road temperature (°C, `[air, road]`) by season and time of day: hardcoded for the stage, researched (the
@@ -45,5 +46,11 @@ export const jackieStages: StageDef[] = [
     // The finish at 7 500 m: past the Queens Blvd portal (7 320-7 407 m); the run-out carries on ~200 m along the
     // parkway (network.json `stage.runout`), ending before the flyover onto the Grand Central.
     timing: { start: 175, finishFromEnd: 202.9, splits: 4 },
+    // Side roads / ramps meeting the stage road are closed with barriers (as on a real stage).
+    closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
+    // Fans, marshals and photographers behind the tape in the bends, at the side-road mouths, the start and the finish.
+    cornerFans: { maxRadius: 160, chance: 0.6 },
+    // Parc fermé: ten team cars parked side-on to the start, five each side of the stage road (./service-park.ts).
+    servicePark: JACKIE_PARK,
   },
 ];

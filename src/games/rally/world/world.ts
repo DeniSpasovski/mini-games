@@ -99,6 +99,7 @@ import {
 } from './service-park';
 import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
+import type { Way } from './v2/network';
 
 /** A stage-road bridge this far above a street (m) spans it: the street's sidewalks run on beneath. */
 const BENEATH_CLEARANCE = 3;
@@ -909,8 +910,39 @@ export class World implements GroundProvider {
     return this.stageDef.reverse ? this.road.length - along : along;
   }
 
+  /**
+   * Road network maps: the ways that leave or join the stage road (its ramps, a carriageway merging into it), each from
+   * its end at the stage road: the way, the sample index there and the step (+1 / -1) walking away from the stage.
+   */
+  netMouths(): { w: Way; i: number; step: 1 | -1 }[] {
+    const net = this.gen.netField?.net;
+    if (!net) return [];
+    const stage = net.ways.filter((w) => w.stage);
+    const out: { w: Way; i: number; step: 1 | -1 }[] = [];
+    for (const w of net.ways) {
+      if (w.stage || w.internal) continue;
+      // (`into`: the way it leaves at its start, the way it joins at its end)
+      if (stage.some((s) => w.into[1] === s))
+        out.push({ w, i: w.al.n - 1, step: -1 });
+      if (stage.some((s) => w.into[0] === s)) out.push({ w, i: 0, step: 1 });
+    }
+    return out;
+  }
+
   /** The side-road junctions in stage-road terms (distance along the stage road, side of its direction of travel). */
   stageJunctions(): { along: number; width: number; side: 1 | -1 }[] {
+    if (!this.gen.junctions.length && this.gen.netField) {
+      // (a road network map: its ramps' mouths on the stage road)
+      return this.netMouths().map(({ w, i }) => {
+        const q = newRoadQuery();
+        this.road.query(w.al.x[i], w.al.z[i], q);
+        return {
+          along: this.stageAlong(q.along),
+          width: w.sec.paveL + w.sec.paveR,
+          side: q.lateral >= 0 !== !!this.stageDef.reverse ? 1 : -1,
+        };
+      });
+    }
     if (!this.stageDef.reverse) return this.gen.junctions;
     return this.gen.junctions.map((j) => ({
       along: this.stageAlong(j.along),
@@ -926,6 +958,52 @@ export class World implements GroundProvider {
     const out: ScatterInstance[] = [];
     const q = newRoadQuery();
     const pq = newPathQuery();
+    // (a road network map: a row across each ramp where it has left the stage road's edge by `setback`)
+    for (const { w, i: i0, step } of this.netMouths()) {
+      const width = w.sec.paveL + w.sec.paveR;
+      const n = Math.max(1, Math.ceil(width / rule.length));
+      const half = (n * rule.length) / 2;
+      const setback = rule.setback ?? 4;
+      const park = this.stageDef.servicePark;
+      for (let i = i0; i >= 0 && i < w.al.n; i += step) {
+        if (Math.abs(w.al.s[i] - w.al.s[i0]) > 120) break;
+        const dx = w.al.tx[i] * step;
+        const dz = w.al.tz[i] * step;
+        const rotY = Math.atan2(-dx, -dz);
+        // the row's centre on the way's centre line between its pavement edges
+        const mid = (w.sec.paveL - w.sec.paveR) / 2;
+        const cx = w.al.x[i] + w.al.tz[i] * mid;
+        const cz = w.al.z[i] - w.al.tx[i] * mid;
+        let clear = true;
+        for (const off of [-half, 0, half]) {
+          const x = cx + Math.cos(rotY) * off;
+          const z = cz - Math.sin(rotY) * off;
+          const rq = newRoadQuery();
+          this.road.query(x, z, rq);
+          if (rq.found && rq.distance - rq.halfWidth < setback) clear = false;
+          if (park && serviceParkOccupies(park, x, z, 2)) clear = false;
+        }
+        if (!clear) continue;
+        if (this.keptClear(cx, cz)) break;
+        for (let k = 0; k < n; k++) {
+          const off = (k - (n - 1) / 2) * rule.length;
+          const x = cx + Math.cos(rotY) * off;
+          const z = cz - Math.sin(rotY) * off;
+          out.push({
+            asset: rule.asset,
+            variant: 0,
+            x,
+            y: this.analytic.height(x, z),
+            z,
+            rotY,
+            scale: 1,
+            tiltX: 0,
+            tiltZ: 0,
+          });
+        }
+        break;
+      }
+    }
     for (const j of this.gen.junctions) {
       if (j.width < (rule.minWidth ?? 2.5)) continue;
       if (rule.stageMargin !== undefined) {
