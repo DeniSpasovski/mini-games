@@ -37,6 +37,7 @@ import {
   stoneRoad,
 } from '../../src/games/rally/maps/vodno/landmarks/lot-park';
 import { LOT_ROADS } from '../../src/games/rally/maps/vodno/landmarks/lot-road';
+import { stageAlong } from '../../src/games/rally/maps/vodno/hairpin-line';
 import {
   PLAZA,
   plazaSouth,
@@ -132,7 +133,7 @@ describe('vodno stage', () => {
   test('the hard-coded stage ends sit on the game road and at the owner points', () => {
     expect(Math.abs(world.road.length - ROAD_LENGTH)).toBeLessThan(15);
     expect(world.stage.start).toBe(START);
-    expect(world.stage.finish).toBeCloseTo(FINISH, 0);
+    expect(world.stage.finish).toBeCloseTo(stageAlong(FINISH), 0);
     expect(distTo(world.stage.start, ENDS.start)).toBeLessThan(30);
     // The finish line is on the road at Sredno Vodno, a few metres from the restaurant the owner's route ends at.
     expect(distTo(world.stage.finish, ENDS.finish)).toBeLessThan(60);
@@ -925,6 +926,9 @@ describe('vodno car park surroundings', () => {
   });
 
   test('the approach to the Vidikovec has a rusty guard rail on its drop, the climb white edge and centre lines', () => {
+    // (the metres of the references, `vodnoBase`'s: on the network map's stage line, longer past the big hairpin,
+    // through `stageAlong`)
+    const S = stageAlong;
     const rails = (map.barriers ?? []).filter((b) => b.kind === 'guardrail');
     const rusty = rails.filter((b) => b.rusty);
     expect(rusty.length).toBeGreaterThan(0);
@@ -933,28 +937,30 @@ describe('vodno car park surroundings', () => {
       rusty
         .filter((b) => b.side === 'right' && b.from! >= 2470 && b.to! <= 2840)
         .map((b) => [b.from, b.to]),
-    ).toEqual([
-      [2478, 2575],
-      [2680, 2715],
-      [2775, 2826],
-    ]);
+    ).toEqual(
+      [
+        [2478, 2575],
+        [2680, 2715],
+        [2775, 2826],
+      ].map((r) => r.map(S)),
+    );
     // The galvanised rails: between the road and the Vidikovec lot from its grass island's start (two-tier), the left
     // side after the first crossroad, and the runs the references show.
     expect(
       rails.filter((b) => !b.rusty).map((b) => [b.side, b.from, b.tiers ?? 1]),
     ).toEqual([
-      ['right', 2854, 2],
+      ['right', S(2854), 2],
       ['left', 500, 1],
       ['left', 780, 1],
       ['right', 1322, 2],
       ['right', 1388, 1],
-      ['left', 1668, 2],
-      ['right', 2093, 1],
-      ['right', 3020, 2],
-      ['right', 3095, 1],
-      ['right', 3400, 1],
-      ['right', 3463, 1],
-      ['right', 3715, 2],
+      ['left', S(1668), 2],
+      ['right', S(2093), 1],
+      ['right', S(3020), 2],
+      ['right', S(3095), 1],
+      ['right', S(3400), 1],
+      ['right', S(3463), 1],
+      ['right', S(3715), 2],
     ]);
     // No two rails on one side of the same stretch (a hairpin rail gives way to the referenced one).
     for (const a of rails)
@@ -967,9 +973,9 @@ describe('vodno car park surroundings', () => {
     expect(map.road.sections?.map((s) => [s.texture, s.from])).toEqual([
       ['road_tarmac_plain', WIDE_FROM],
       ['road_tarmac_lines', WIDE_TO],
-      ['road_tarmac_new', NEW_FROM],
-      ['road_tarmac_new', NEW_JOINT],
-      ['road_tarmac_plain', NEW_TO],
+      ['road_tarmac_new', S(NEW_FROM)],
+      ['road_tarmac_new', S(NEW_JOINT)],
+      ['road_tarmac_plain', S(NEW_TO)],
     ]);
     // The big repairs lie on the old road (below the re-laid stretch or past its far joint), on it (not past its edges).
     for (const p of PATCHES) {
@@ -1076,7 +1082,7 @@ describe('vodno start street and first crossroad', () => {
   test('the crossroad lanes are painted: edge lines, a double centre line on the texture line, a left-turn arrow and a straight arrow', () => {
     // (v1 rules: the map's baked paths / cut walls)
     const world = baseWorld();
-    expect(map.road.markings).toEqual([
+    expect(vodnoBase.road.markings).toEqual([
       ...MARKINGS,
       ...PATCHES,
       ...JUNCTION_PAINT,
