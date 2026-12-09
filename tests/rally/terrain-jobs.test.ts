@@ -1,5 +1,7 @@
 import { expect, rs, test } from '@rstest/core';
 import { type Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { jackieMap } from '../../src/games/rally/maps/jackie/map';
+import type { MapDef } from '../../src/games/rally/maps/shared/types';
 import { testMap } from '../../src/games/rally/maps/test/map';
 import type {
   TerrainAnswer,
@@ -67,16 +69,20 @@ function fakeJobs(world: World) {
   return { jobs: jobs as unknown as TerrainJobs, tick, sent: () => n };
 }
 
-test('tiles built from the terrain worker are the tiles built inline', () => {
-  const inline = new TerrainRenderer(new World(testMap), { viewDistance: 600 });
-  const worldB = new World(testMap);
-  const fake = fakeJobs(new World(testMap));
+/**
+ * Drives the inline and the worker-fed renderer over the same stretch and checks they hold the same tiles, vertex for
+ * vertex: the test map, and The Jackie (a road network map: its far tiles come from the worker, `openRoads` and all).
+ */
+function sameTiles(map: MapDef, from: number, to: number, step: number) {
+  const inline = new TerrainRenderer(new World(map), { viewDistance: 600 });
+  const worldB = new World(map);
+  const fake = fakeJobs(new World(map));
   const viaJobs = new TerrainRenderer(worldB, {
     viewDistance: 600,
     jobs: fake.jobs,
   });
   const road = worldB.road;
-  for (let s = 50; s < Math.min(road.length, 1250); s += 150) {
+  for (let s = from; s < Math.min(road.length, to); s += step) {
     const p = road.at(s);
     const focus = new Vector3(p.x, p.y + 1.5, p.z);
     for (let i = 0; i < 2000 && !inline.update(focus, 1e9); i++);
@@ -98,4 +104,13 @@ test('tiles built from the terrain worker are the tiles built inline', () => {
     }
   }
   expect(fake.sent()).toBeGreaterThan(20);
+}
+
+test('tiles built from the terrain worker are the tiles built inline', () => {
+  sameTiles(testMap, 50, 1250, 150);
 }, 120000);
+
+test('The Jackie: tiles built from the terrain worker are the tiles built inline', () => {
+  // the start, the cemetery cut and the Queens Blvd tunnel
+  sameTiles(jackieMap, 200, 7400, 3500);
+}, 900000);

@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
 import type {
   HorizonDef,
@@ -39,6 +40,11 @@ const eastTriangle = {
     2720.5, -1827.7, 2725.5, -1823.4, 2741.7, -1810.5,
   ],
 };
+/** Where the survey's sidewalk strip that `eastTriangle` replaces lies (its centroid, Kew Gardens record). */
+export const EAST_TRIANGLE_AT: [number, number] = [2733.1, -1820.5];
+/** Where the kerbed triangle south-east of the hall's east portal lies (its centroid, Queens Blvd east record). */
+export const PLANTED_TRIANGLE_AT: [number, number] = [2745.2, -1760.1];
+
 /**
  * Paved forecourts the planimetric sidewalks stop short of (2024 aerial): round the office block on Union Tpke past the
  * Austin St ramp, and the plaza with the round planter at the foot of the tower by Austin St.
@@ -356,8 +362,11 @@ export const jackieMap: MapDef = {
     plazas: [
       {
         area: kewGardens.area,
-        islands: kewGardens.islands.map((il) =>
-          il.pts[0] === 2744.19 && il.pts[1] === -1810.45 ? eastTriangle : il,
+        islands: replaceIsland(
+          kewGardens.islands,
+          'sidewalk',
+          EAST_TRIANGLE_AT,
+          () => eastTriangle,
         ),
         crosswalks: kewGardens.crosswalks,
       },
@@ -370,20 +379,15 @@ export const jackieMap: MapDef = {
         area: qbEast.area,
         // (the triangle south-east of the hall's east portal is planted: lawn and a round bed, 2024 aerial; its kerb
         // along the bus lane 1.3 m further in than the survey's outline, clear of the lane's red paint)
-        islands: qbEast.islands.map((il) =>
-          il.pts[0] === 2728.51 && il.pts[1] === -1777.52
-            ? {
-                ...il,
-                kind: 'planted',
-                pts: [
-                  2727.88,
-                  -1776.38,
-                  ...il.pts.slice(2, -4),
-                  2761.02,
-                  -1759.0,
-                ],
-              }
-            : il,
+        islands: replaceIsland(
+          qbEast.islands,
+          'island',
+          PLANTED_TRIANGLE_AT,
+          (il) => ({
+            ...il,
+            kind: 'planted',
+            pts: [2727.88, -1776.38, ...il.pts.slice(2, -4), 2761.02, -1759.0],
+          }),
         ),
         crosswalks: qbEast.crosswalks,
       },

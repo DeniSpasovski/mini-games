@@ -4762,22 +4762,65 @@ export class Network {
               this.markRange(upper, a, b, ST_DECK);
             } else if (own) {
               const [a, b] = this.skewFootprint(upper, lower, sU, sL);
-              const from = Math.min(sU - own.length / 2, a - DECK_SEAT);
-              const to = Math.max(sU + own.length / 2, b + DECK_SEAT);
+              const [ja, jb] = this.junctionsUnder(upper, lower, sU);
+              const from = Math.min(sU - own.length / 2, a - DECK_SEAT, ja);
+              const to = Math.max(sU + own.length / 2, b + DECK_SEAT, jb);
               this.markRange(upper, from, to, ST_DECK);
               if (own.median && upper.stage) this.medianDecks.push([from, to]);
               this.ownDecks.push([upper, from, to, own]);
-            } else
+            } else {
+              const [ja, jb] = this.junctionsUnder(upper, lower, sU);
               this.markRange(
                 upper,
-                sU - Math.min(half, 70),
-                sU + Math.min(half, 70),
+                Math.min(sU - Math.min(half, 70), ja),
+                Math.max(sU + Math.min(half, 70), jb),
                 ST_DECK,
               );
+            }
           }
         }
       }
     }
+  }
+
+  /**
+   * [from, to] along `upper` that its deck must also span: the at-grade junctions at the lower way's ends that reach in
+   * under the upper way's footprint, plus the abutment seats (a street corner right beside the bridge is under the
+   * deck, never buried in the approach fill). [Infinity, -Infinity] when none does.
+   */
+  private junctionsUnder(upper: Way, lower: Way, sU: number): [number, number] {
+    const reach = Math.max(upper.sec.footL, upper.sec.footR) + 0.5;
+    const near = new Map<number, Projection>();
+    let a = Infinity;
+    let b = -Infinity;
+    for (const j of this.junctions) {
+      if (j.plaza || !j.arms.some((r) => r.way === lower)) continue;
+      if (j.arms.some((r) => r.way === upper)) continue;
+      const p = j.poly;
+      const m = p.length / 2;
+      for (let k = 0; k < m; k++) {
+        const ax = p[2 * k];
+        const az = p[2 * k + 1];
+        const bx = p[(2 * k + 2) % p.length];
+        const bz = p[(2 * k + 3) % p.length];
+        const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+        for (let q = 0; q < steps; q++) {
+          const f = q / steps;
+          near.clear();
+          const hit = this.nearLines(
+            ax + (bx - ax) * f,
+            az + (bz - az) * f,
+            reach,
+            near,
+            (o) => o !== upper,
+          ).get(upper.index);
+          if (!hit || Math.abs(hit.s - sU) > 60) continue;
+          a = Math.min(a, hit.s - DECK_SEAT);
+          b = Math.max(b, hit.s + DECK_SEAT);
+        }
+      }
+    }
+    return [a, b];
   }
 
   /**
