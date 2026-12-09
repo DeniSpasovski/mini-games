@@ -3,6 +3,9 @@ import path from 'node:path';
 import { describe, expect, test } from '@rstest/core';
 import {
   cardImageName,
+  cardPoint,
+  mapFolder,
+  routeRect,
   type StageCardData,
 } from '../../src/games/rally/tools/stage-card';
 import { mapSeason } from '../../src/games/rally/maps/shared/climate';
@@ -24,7 +27,7 @@ describe('stage cards', () => {
   test.each(released.map((d) => [d.stage.id, d.map.id] as const))(
     '%s has a baked card',
     (id, mapId) => {
-      const dir = path.join(mapsDir, mapId, 'preview');
+      const dir = path.join(mapsDir, mapFolder(mapId), 'preview');
       const jsonFile = path.join(dir, `${id}.json`);
       expect(
         fs.existsSync(jsonFile),
@@ -52,7 +55,7 @@ describe('stage cards', () => {
         [d.stage.id, d.map.id, d.map, d.stage.season ?? undefined] as const,
     ),
   )('%s has a card picture for each season', (id, mapId, map, opens) => {
-    const dir = path.join(mapsDir, mapId, 'preview');
+    const dir = path.join(mapsDir, mapFolder(mapId), 'preview');
     const card = JSON.parse(
       fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'),
     ) as StageCardData;
@@ -74,5 +77,36 @@ describe('stage cards', () => {
       expect(card.seasons?.[season]?.hash).toBeTruthy();
       expect(card.seasons?.[season]?.floor).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+
+  // A card turned along the route (`MapDef.previewCut: 'route'`): the smallest rectangle round it, margin on every side.
+  test('routeRect fits a diagonal route tightly', () => {
+    const pts = Array.from({ length: 50 }, (_, i) => ({
+      x: i * 100,
+      z: i * 70 + 40 * Math.sin(i / 3),
+    }));
+    const r = routeRect(pts, 200);
+    expect(r.w).toBeGreaterThan(r.h);
+    expect(Math.abs(r.a)).toBeLessThanOrEqual(Math.PI / 2);
+    expect((r.a * 180) / Math.PI).toBeCloseTo(35, -1);
+    expect(r.h).toBeLessThan(600);
+    // Every point inside, at least the margin from each side (card coordinates back from the corner).
+    const c = Math.cos(r.a);
+    const s = Math.sin(r.a);
+    for (const p of pts) {
+      const dx = p.x - r.x0;
+      const dz = p.z - r.z0;
+      const u = dx * c + dz * s;
+      const v = -dx * s + dz * c;
+      expect(u).toBeGreaterThanOrEqual(199.9);
+      expect(u).toBeLessThanOrEqual(r.w - 199.9);
+      expect(v).toBeGreaterThanOrEqual(199.9);
+      expect(v).toBeLessThanOrEqual(r.h - 199.9);
+    }
+    const far = cardPoint(r, 1, 1);
+    expect(Math.hypot(far.x - r.x0, far.z - r.z0)).toBeCloseTo(
+      Math.hypot(r.w, r.h),
+      3,
+    );
   });
 });

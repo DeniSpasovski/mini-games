@@ -14,7 +14,10 @@ export const ajvatovciInfo: MapInfo = {
   stages: ajvatovciStages,
   seed: 4207,
   geo: { lat: data.meta.origin[0], lon: data.meta.origin[1] },
-  credits: data.meta.sources,
+  credits: [
+    ...data.meta.sources,
+    'Village trees: Meta and World Resources Institute, High Resolution Canopy Height Maps (CC BY 4.0), imagery (c) Maxar 2018-2020',
+  ],
   sources: [
     {
       label: 'Google Maps route (start -> Ajvatovci Hill)',
@@ -25,6 +28,11 @@ export const ajvatovciInfo: MapInfo = {
       label: 'OpenStreetMap',
       url: 'https://www.openstreetmap.org/copyright',
       note: 'route, roads, railways, canals, land use, buildings, power lines - (c) OpenStreetMap contributors, ODbL',
+    },
+    {
+      label: 'High Resolution Canopy Height Maps (Meta / WRI)',
+      url: 'https://registry.opendata.aws/dataforgood-fb-forests/',
+      note: 'the trees of the village gardens where they stand - Meta and World Resources Institute, imagery (c) Maxar 2018-2020, CC BY 4.0',
     },
     {
       label: 'AWS Terrain Tiles (Terrarium)',
@@ -61,6 +69,28 @@ export const ajvatovciInfo: MapInfo = {
     // Hot June morning, 07:30: low sun (~22 deg) in the east. ?tod=<hours> to try.
     timeOfDay: 7.5,
     months: { spring: 4, summer: 6, autumn: 10 },
+    // The night sky over the Skopje valley's east end: a rural sky (~Bortle 5) with Skopje's glow to the west, the
+    // airport's to the south, Kumanovo's to the north-east (engine/night-sky/). Positions: town centres.
+    nightSky: {
+      lat: data.meta.origin[0],
+      lon: data.meta.origin[1],
+      sqm: 20.4,
+      towns: [
+        { name: 'Skopje', lat: 41.996, lon: 21.432, pop: 600000, radius: 9 },
+        {
+          name: 'Skopje airport',
+          lat: 41.962,
+          lon: 21.621,
+          pop: 15000,
+          radius: 1.2,
+        },
+        { name: 'Ilinden', lat: 41.994, lon: 21.581, pop: 8000, radius: 1.5 },
+        { name: 'Petrovec', lat: 41.939, lon: 21.615, pop: 4000 },
+        { name: 'Kumanovo', lat: 42.132, lon: 21.714, pop: 75000 },
+        { name: 'Veles', lat: 41.716, lon: 21.775, pop: 43000 },
+        { name: 'Sveti Nikole', lat: 41.865, lon: 21.943, pop: 13000 },
+      ],
+    },
     cloudCoverage: 0.1,
     // Golden farmland morning: light warm haze, pale blue sky above, warm light.
     turbidity: 4,

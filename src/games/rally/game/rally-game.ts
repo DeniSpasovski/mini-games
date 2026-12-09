@@ -1,5 +1,6 @@
 import {
   Color,
+  MathUtils,
   type Object3D,
   PerspectiveCamera,
   Quaternion,
@@ -71,6 +72,7 @@ import {
   type TreeBenchReport,
 } from './tree-bench';
 import { buildRoadMeshSliced } from '../world/road-mesh';
+import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import { CanopyShadows } from '../world/canopy-shadows';
@@ -92,7 +94,13 @@ import {
   worldUniforms,
 } from '../engine/world-shading';
 import { World } from '../world/world';
+import {
+  GenCache,
+  globalGenCache,
+  setGenCacheEnabled,
+} from '../world/gen-cache';
 import { CarAudio } from './audio';
+import { CarCrew } from './car-crew';
 import { Autopilot, finishStopControls } from './autopilot';
 import { ContactShadow } from './contact-shadow';
 import {
@@ -219,12 +227,19 @@ const MAX_FRAME = MAX_STEPS * STEP;
 const SCALE_VIEWPORT =
   typeof location === 'undefined' ||
   new URLSearchParams(location.search).get('scalevp') !== '0';
+/** Road network maps: the baked terrain light leaves out hills nearer than this (m; world/terrain-light.ts). */
+const TERRAIN_LIGHT_SKIP_NEAR = 150;
 /** The baked terrain light fades in by this much a frame once done (~1.5 s at 60 fps; world/terrain-light.ts). */
 const TERRAIN_LIGHT_FADE = 1 / 90;
 /** Sun glare (medium and high); `?glare=0` to compare without. */
 const GLARE =
   typeof location === 'undefined' ||
   new URLSearchParams(location.search).get('glare') !== '0';
+/**
+ * Daylight: the exposure opens up under trees only while the camera is among them; above the crowns (a free or photo
+ * camera high over a forest) the lift fades out between these heights above the ground (m).
+ */
+const UNDER_TREES_HEIGHT: [number, number] = [25, 45];
 /** Road spray on hard ground (lit like the dust). */
 const SPRAY_COLOR = 0xd4d9de;
 /** Take photo renders its frame with this long edge (px; 4K UHD), at most PHOTO_MAX_UPSCALE x the screen's resolution. */
@@ -262,6 +277,8 @@ export class RallyGame {
   model!: CarModel;
   env!: Environment;
   terrain!: TerrainRenderer;
+  /** v2 maps: terrain samples built in a worker (its own World of the stage, built while this load runs). */
+  private terrainJobs?: TerrainJobs;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
@@ -332,6 +349,7 @@ export class RallyGame {
   /** Hill shadows past the shadow maps and sky light in valleys, baked in the background (world/terrain-light.ts). */
   private terrainLight?: TerrainLight;
   private hazeAcc = 0;
+  private crew?: CarCrew;
   private readonly dirtBox = new Vector3();
   audio: CarAudio;
   /** The run's weather as the sound was built for it (a replay export builds the same synth again). */
@@ -342,6 +360,12 @@ export class RallyGame {
   paused = false;
   /** Load phase durations (ms), filled by init(). */
   loadTimings: Record<string, number> = {};
+  /** What this load read from / wrote to the disk cache of generated data (world/gen-cache.ts). */
+  readonly genCache: GenCache;
+  /** Both disk caches' numbers (console: `__rally.genCacheStats`). */
+  get genCacheStats(): Record<string, unknown> {
+    return { stage: this.genCache.stats, global: globalGenCache().stats };
+  }
   /** F8: road-following AI drives (soak tests, screenshots). */
   autopilot?: Autopilot;
   /** Debug: the perf panel (` key / `?perf=1`, game/perf-panel.ts) while it exists. */
@@ -429,6 +453,19 @@ export class RallyGame {
       stageSeason({ season: stage.season, environment: opts.map.environment }),
     );
     this.world = new World(mapInSeason(opts.map, this.season), stage);
+    // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run.
+    setGenCacheEnabled(opts.settings.stageCache);
+    this.genCache = new GenCache(
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}`,
+    );
+    this.world.heightfield.cache = this.genCache;
+    this.world.scatter.cache = this.genCache;
+    if (this.world.gen.net)
+      this.terrainJobs = new TerrainJobs({
+        map: opts.map.id,
+        stage: this.world.stageDef.id,
+        season: this.season,
+      });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
@@ -515,7 +552,9 @@ export class RallyGame {
       ],
       // Hills shade the valleys (both shadow maps): the low morning / evening sun on the passes.
       castShadow: true,
+      jobs: this.terrainJobs,
     });
+    this.terrain.cache = this.genCache;
     this.scene.add(this.terrain.group);
     // Far land beyond the streamed terrain (real maps): a backdrop drawn behind everything, ~2 draws.
     if (map.horizon) {
@@ -530,6 +569,7 @@ export class RallyGame {
     // Second ground-scan taps + relief: a 45 m ring on high, 20 m on medium, none on low.
     setTerrainDetail(q.name === 'high' ? 45 : q.name === 'medium' ? 20 : 0);
     progress(0.3, 'Terrain');
+    await this.genCache.wait();
     // Load everything near the start synchronously-ish (time sliced).
     for (let i = 0; i < 400; i++) {
       const done = this.terrain.update(spawn.position, 40);
@@ -554,7 +594,7 @@ export class RallyGame {
       fade: true,
     });
     this.scene.add(this.streamer.group);
-    this.streamer.updateNow(spawn.position);
+    await this.streamer.updateSliced(spawn.position, frame);
     this.trees = new TreeRenderer(this.world, this.treeLibrary, {
       lodScale:
         q.treeLodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
@@ -622,6 +662,8 @@ export class RallyGame {
       (x, z) => this.world.analytic.height(x, z),
       map.bounds,
       this.env.sunDir,
+      // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
+      this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
     );
     if (q.farShadowSize > 0)
       this.far = new FarShadow(
@@ -679,6 +721,9 @@ export class RallyGame {
     const w = this.env.weatherLook;
     if (w.wet > 0) this.model.setWet();
     this.model.setDirtyBody();
+    this.crew?.dispose();
+    this.crew = new CarCrew(this.car, this.model.crewLivery);
+    this.model.body.add(this.crew.group);
     // Rain / fog: lights switched on, a rain / fog day under BEAM_MIN_NEED (`carLights`).
     const lights = carLights(this.env.lightNeed, w);
     if (this.env.lightNeed >= LIGHTS_MIN_NEED) {
@@ -797,8 +842,11 @@ export class RallyGame {
       this.scene.add(this.haze.points);
     }
     const rainRate = this.env.weatherLook.rain;
-    // Tunnels and the ground under bridge decks stay dry.
-    if (this.env.weatherLook.wet > 0) this.roofs = roofZones(this.world);
+    // Tunnels and the ground under bridge decks stay dry; a tunnel is dark inside. In dry weather only the zones that
+    // shade (a road-network map's bores): no zone for the shader to loop over where nothing would change.
+    const roofs = roofZones(this.world);
+    this.roofs =
+      this.env.weatherLook.wet > 0 ? roofs : roofs.filter((z) => !!z.shade);
     if (rainRate > 0) {
       this.rain = new Rain(RAIN_DROPS[q.name], rainRate, new Color());
       this.scene.add(this.rain.mesh);
@@ -859,7 +907,7 @@ export class RallyGame {
     await people;
     await this.streamer.whenBuilt();
     progress(0.95, 'Batching');
-    this.streamer.updateNow(spawn.position);
+    await this.streamer.updateSliced(spawn.position, frame);
     this.streamer.prewarm();
     this.trees.updateNow(this.camera, this.rig.steady);
     this.trees.prewarm(this.camera);
@@ -867,6 +915,9 @@ export class RallyGame {
     this.farForest.fillNow(this.camera.position);
     this.canopy.update(performance.now(), undefined, Infinity);
     progress(0.96, 'Compiling shaders');
+    // For the target the frames draw into (High: the post effects' scene target, see `PostFx.sceneTarget`).
+    const warmTarget = this.post?.sceneTarget ?? null;
+    this.renderer.setRenderTarget(warmTarget);
     await this.renderer.compileAsync(this.scene, this.camera);
     progress(0.98, 'First frame');
     const culled: Object3D[] = [];
@@ -874,7 +925,9 @@ export class RallyGame {
       if (o.frustumCulled) culled.push(o);
       o.frustumCulled = false;
     });
+    this.renderer.setRenderTarget(warmTarget);
     this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
     this.trees.checkPrepass(this.renderer, this.scene, this.camera);
     // The wheat's depth prepass trusts the trees' check (same approach: one program, LESS-OR-EQUAL lit pass).
     setCropPrepass(this.trees.prepassOn);
@@ -885,6 +938,9 @@ export class RallyGame {
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
     this.frame(0);
     rememberTextures(map.id);
+    // What this load generated goes to the disk cache in idle time (nothing more is recorded while driving).
+    void this.genCache.flush();
+    void globalGenCache().flush();
     this.loadMs = performance.now() - loadStart;
     progress(1, 'Ready');
   }
@@ -2278,10 +2334,16 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // In a replay the wheels turn at the playback rate: paused (photo) = full detail, slow motion = less smear.
     // Photo mode: full detail (its own motion blur spins the real tread).
     const playback = this.photo ? 0 : replay ? (dt > 0 ? fdt / dt : 0) : 1;
-    this.model.setTyreLod(
-      v.speed * 3.6 * playback,
-      this.camera.position.distanceTo(this.renderPos),
-    );
+    const camDistance = this.camera.position.distanceTo(this.renderPos);
+    this.model.setTyreLod(v.speed * 3.6 * playback, camDistance);
+    // From the hood or the bumper the crew is behind the camera: not drawn, and not built in full for it.
+    const ahead =
+      !this.photo &&
+      !replay &&
+      (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
+    this.crew?.update(ahead ? Infinity : camDistance);
+    this.crew?.steer(this.model.steeringAngle);
+    if (this.crew) this.crew.group.visible = !ahead;
 
     // --- streaming ----------------------------------------------------------------------------
     const camPos = this.camera.position;
@@ -2618,6 +2680,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         Math.min(1.5, Math.max(0.3, slack)),
       );
     setCanopyLocalMap(this.canopy.localMap);
+    // Daylight: the exposure opens up under trees (a no-op for the per-map look).
+    const above = p.y - this.world.heightAt(p.x, p.z);
+    const among = 1 - MathUtils.smoothstep(above, ...UNDER_TREES_HEIGHT);
+    this.env.adapt(this.canopy.coverAt(p.x, p.z) * among);
     this.farForest?.update(p);
     const tl = this.terrainLight;
     if (tl && slack !== undefined && tl.strength < 1) {

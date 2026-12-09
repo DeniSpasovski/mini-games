@@ -51,8 +51,15 @@ import {
 } from './lots';
 import { SKYLINE } from './skyline';
 import { JUNCTION_PAINT, PATCHES, SURFACE_SECTIONS } from './surface';
-import { START_SIDEWALKS, startBuildings, startStreets } from './start-area';
+import {
+  HALL_PAD,
+  START_DRY,
+  START_SIDEWALKS,
+  startBuildings,
+  startStreets,
+} from './start-area';
 import { START_LOT_PAD } from './landmarks/start-lot';
+import { COURT_PADS } from './landmarks/start-courts';
 import { FINISH, ROAD_LENGTH, START } from './stages';
 
 /**
@@ -515,13 +522,14 @@ const CABLE_CAR = [
 /**
  * Woods in bands from the road edge: a closed canopy at the verge, thinner across the slope where the crowns are still
  * drawn as sprites (the costly part of a tree; the road side within ~100 m is most of it), the full forest behind (trees
- * past 250 m are only impostors). [from, to, share of the density] (m).
+ * past 250 m are only impostors). The aerial photos show the north face's woods closed (85-95 % under crowns): the
+ * densities below close them. [from, to, share of the density] (m).
  */
 const WOOD_BANDS: [number, number | undefined, number][] = [
-  [0, 40, 1.4],
-  [40, 100, 1],
-  [100, 245, 0.8],
-  [245, undefined, 1],
+  [0, 40, 2],
+  [40, 100, 1.6],
+  [100, 245, 1.3],
+  [245, undefined, 1.6],
 ];
 
 /** Every wood cover (the bake's leaf type split, scripts/realmap/leaf_type.py): pine stands, mixed, oak coppice. */
@@ -644,8 +652,11 @@ export const vodnoMap: MapDef = {
       HOTEL_PAD,
       BUILDING_PAD,
       START_LOT_PAD,
+      ...COURT_PADS,
+      HALL_PAD,
     ],
     lawns: LAWNS,
+    dryGround: START_DRY,
     meshSink: LOT_MESH_SINK,
   },
   landcover: {
@@ -727,6 +738,8 @@ export const vodnoMap: MapDef = {
     crown: 0.04,
     // (the old road is darker than the country-road tile, as on the real road)
     tone: 0.72,
+    // (no baked tree-shadow blotches on the tarmac past the sun's shadow maps)
+    noCanopyShade: true,
     smoothing: 40,
     // The real road is graded (average 5.4 %, short ramps in the hairpins); the ~30 m elevation data on 30 % slopes
     // asks for 25 % in places (an OSM line a few metres off on a steep slope reads metres of height): cap it, the road
@@ -995,7 +1008,7 @@ export const vodnoMap: MapDef = {
       minRoadDist: 3.5,
       maxSlope: 0.75,
       mask: { ...PINE_BLOCKS, invert: true },
-      scale: [0.6, 1.1],
+      scale: [0.7, 1.25],
       tilt: 4,
       lean: { deg: [2, 5], within: 12 },
       sink: 0.25,
@@ -1006,18 +1019,19 @@ export const vodnoMap: MapDef = {
       minRoadDist: 3,
       maxSlope: 0.8,
       mask: { ...PINE_BLOCKS, invert: true },
-      scale: [0.7, 1.15],
+      scale: [0.8, 1.3],
       tilt: 5,
       lean: { deg: [2, 5], within: 12 },
       sink: 0.2,
     }),
-    // Oak coppice (downy / Turkey oak) with oriental hornbeam, crowns 6-12 m; planted black pines in small tight groups.
+    // Oak coppice (downy / Turkey oak) with oriental hornbeam, crowns 6-12 m that touch (the aerial photos: a closed
+    // canopy); planted black pines in small tight groups.
     ...banded(['oakwood'], {
       asset: 'hornbeam_tree',
       density: 4,
       minRoadDist: 3,
       maxSlope: 0.8,
-      scale: [0.7, 1.15],
+      scale: [0.8, 1.3],
       tilt: 5,
       lean: { deg: [2, 5], within: 12 },
       sink: 0.2,
@@ -1027,7 +1041,7 @@ export const vodnoMap: MapDef = {
       density: 7.5,
       minRoadDist: 3.5,
       maxSlope: 0.75,
-      scale: [0.6, 1.1],
+      scale: [0.7, 1.25],
       tilt: 4,
       lean: { deg: [2, 5], within: 12 },
       sink: 0.25,
@@ -1512,17 +1526,20 @@ export const vodnoMap: MapDef = {
       skipJunctions: 4,
     },
     // Lamps along Salvador Aljende street at the start (the run-up and the first stretch of the climb).
-    {
-      asset: 'street_lamp',
+    // (at the back of the kerb strip, in front of the rock cut; the ones by the two retaining walls at 296-492 m, whose
+    // faces are 0.8-0.85 m out, stand closer in so they are not in them)
+    ...[
+      { from: 0, to: 290, offset: 1 },
+      { from: 304, to: 456, offset: 0.55 },
+      { from: 494, to: START + 380, offset: 1 },
+    ].map((r) => ({
+      asset: 'street_lamp' as const,
       every: 38,
-      from: 0,
-      to: START + 380,
-      side: 'right',
-      // (at the back of the kerb strip: in front of the rock cut and the crossroad wall, not in them)
-      offset: 1,
+      ...r,
+      side: 'right' as const,
       minRadius: 40,
       faceRoad: true,
-    },
+    })),
     // The suburban start street (the run-up and the first 700 m of the climb): single trees and the odd bush along the
     // verge, with gaps between them; the trees stand back from the road, the bushes at its edge.
     {
@@ -1679,6 +1696,13 @@ export const vodnoMap: MapDef = {
     'vodno-start-blocks',
     'vodno-crossroad-hotel',
     'vodno-start-lot',
+    'vodno-start-courts',
+    'vodno-residence-roof',
+    'vodno-start-lots',
+    'vodno-start-towers',
+    'vodno-corner-house',
+    'vodno-start-site',
+    'vodno-graffiti-wall',
     'vodno-roadside-gazebo',
     'vodno-pulloff-gazebo',
     'vodno-trail-lot',

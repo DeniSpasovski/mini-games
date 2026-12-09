@@ -42,18 +42,83 @@ export const STAGE_CARD_VERSION = 4;
 export function cardImageName(stageId: string, season: Season): string {
   return `${stageId}-${season}`;
 }
+/** A map's folder under maps/ (an id's `_` is a `-` there). */
+export function mapFolder(mapId: string): string {
+  return mapId.replace(/_/g, '-');
+}
 /** Card = the stage's bounding rectangle + this margin (m): a tight cut, the rest of the map stays a surprise. */
 export const CARD_MARGIN = 500;
 /** Margin around the stage (m), so the start / finish poles and corners aren't at the view's edge. */
 const STAGE_MARGIN = 150;
+
+export interface CardRect {
+  x0: number;
+  z0: number;
+  w: number;
+  h: number;
+  a?: number;
+}
+
+/** Ground point (x, z) of card coordinates (u, v) in 0..1 (u along `w`, v along `h`; texture v = 1 - v). */
+export function cardPoint(
+  r: CardRect,
+  u: number,
+  v: number,
+): { x: number; z: number } {
+  const c = Math.cos(r.a ?? 0);
+  const s = Math.sin(r.a ?? 0);
+  const du = u * r.w;
+  const dv = v * r.h;
+  return { x: r.x0 + du * c - dv * s, z: r.z0 + du * s + dv * c };
+}
+
+/**
+ * The smallest rectangle round the points (every half degree), grown by `margin` on all sides: the long side is `w`,
+ * turned so the u axis points east-ish (|a| <= 90 deg, the picture is not upside down).
+ */
+export function routeRect(
+  points: { x: number; z: number }[],
+  margin: number,
+): Required<CardRect> {
+  let best: Required<CardRect> | null = null;
+  let area = Infinity;
+  for (let k = 0; k < 360; k++) {
+    const a = ((k / 2 - 90) * Math.PI) / 180;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    let u0 = Infinity;
+    let u1 = -Infinity;
+    let v0 = Infinity;
+    let v1 = -Infinity;
+    for (const p of points) {
+      const u = p.x * c + p.z * s;
+      const v = -p.x * s + p.z * c;
+      u0 = Math.min(u0, u);
+      u1 = Math.max(u1, u);
+      v0 = Math.min(v0, v);
+      v1 = Math.max(v1, v);
+    }
+    const w = u1 - u0 + 2 * margin;
+    const h = v1 - v0 + 2 * margin;
+    if (w < h || w * h >= area) continue;
+    area = w * h;
+    const uo = u0 - margin;
+    const vo = v0 - margin;
+    best = { x0: uo * c - vo * s, z0: uo * s + vo * c, w, h, a };
+  }
+  return best!;
+}
 
 export interface StageCardData {
   version: number;
   /** `stageCardHash(map, stage)` at bake time: a different hash = the map or stage changed since, re-bake. */
   hash: string;
   map: string;
-  /** Ground rectangle of the texture / grid (m): texture u = (x - x0) / w, v = 1 - (z - z0) / h. */
-  rect: { x0: number; z0: number; w: number; h: number };
+  /**
+   * Ground rectangle of the texture / grid (m), see `cardPoint`: north-up, texture u = (x - x0) / w, v = 1 - (z - z0) / h.
+   * `a` (radians, `MapDef.previewCut`) turns it about its corner (x0, z0): the u side runs along (cos a, sin a).
+   */
+  rect: CardRect;
   /** Height grid nx x nz over `rect`: base64 Uint16, height = min + value * step. */
   grid: { nx: number; nz: number; min: number; step: number; heights: string };
   /** Orbit centre (x, y, z) and framing size (m), see `stageBox`. */
@@ -276,7 +341,9 @@ export async function loadStageCardData(
   mapId: string,
   stageId: string,
 ): Promise<StageCardData> {
-  const json = await import(`../maps/${mapId}/preview/${stageId}.json`);
+  const json = await import(
+    `../maps/${mapFolder(mapId)}/preview/${stageId}.json`
+  );
   return (json.default ?? json) as StageCardData;
 }
 
@@ -299,7 +366,7 @@ export async function stageCardImageUrl(
 ): Promise<string | null> {
   try {
     const jpg = await import(
-      `../maps/${mapId}/preview/${cardImageName(stageId, season)}.jpg`
+      `../maps/${mapFolder(mapId)}/preview/${cardImageName(stageId, season)}.jpg`
     );
     return (jpg.default ?? jpg) as string;
   } catch {
@@ -335,7 +402,7 @@ async function loadSeasonImage(
   name: string,
 ): Promise<Texture | null> {
   try {
-    const jpg = await import(`../maps/${mapId}/preview/${name}.jpg`);
+    const jpg = await import(`../maps/${mapFolder(mapId)}/preview/${name}.jpg`);
     const texture = await new TextureLoader().loadAsync(
       (jpg.default ?? jpg) as string,
     );
@@ -418,9 +485,10 @@ export function cardMesh(card: StageCard, relief: number, base: number): Mesh {
       const k = j * nx + i;
       const u = i / (nx - 1);
       const v = j / (nz - 1);
-      pos[k * 3] = rect.x0 + u * rect.w;
+      const p = cardPoint(rect, u, v);
+      pos[k * 3] = p.x;
       pos[k * 3 + 1] = base + (hs[k] - base) * relief;
-      pos[k * 3 + 2] = rect.z0 + v * rect.h;
+      pos[k * 3 + 2] = p.z;
       uv[k * 2] = u;
       uv[k * 2 + 1] = 1 - v;
     }

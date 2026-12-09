@@ -85,7 +85,7 @@ const ENTRIES: MapEntry[] = [
   {
     info: jackieInfo,
     load: async () => (await import('./jackie/map')).jackieMap,
-    models: ['park', 'yard'],
+    models: ['yard'],
   },
 ];
 
@@ -153,6 +153,11 @@ export function loadMap(id: string): Promise<MapDef> {
     loading.set(info.id, p);
   }
   return p;
+}
+
+/** Just the full definition of map `id` (no prop models or tree packs: a worker's own `World` for terrain samples). */
+export function loadMapDef(id: string): Promise<MapDef> {
+  return ENTRIES.find((e) => e.info.id === id)!.load();
 }
 
 /** A stage (`getStage` fallback) with its full map: `new World(map, stage)`. */

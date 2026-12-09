@@ -14,6 +14,7 @@ import { facadePhotosReady, type FacadeId } from '../engine/facade-textures';
 import type { BuildingDef } from '../maps/shared/types';
 import { farShadowCaster } from './far-shadow';
 import type { World } from './world';
+import { inArea, type MeshArea } from './mesh-area';
 
 /**
  * Mesh buildings (BuildingDef.kind set - real-world maps whose footprints carry OSM heights):
@@ -123,7 +124,12 @@ function face(
   const cy = e1[2] * e2[0] - e1[0] * e2[2];
   const cz = e1[0] * e2[1] - e1[1] * e2[0];
   const q = cx * n[0] + cy * n[1] + cz * n[2] < 0 ? [...p].reverse() : p;
-  tri(a, q, n, q.map(() => c));
+  tri(
+    a,
+    q,
+    n,
+    q.map(() => c),
+  );
 }
 
 /** Facade wall quad a-b-c-d (outward normal (nx, nz)); bottom edge darker (fake AO). */
@@ -249,8 +255,11 @@ function macedonianStyle(
 
 export function* buildingMeshJob(
   world: World,
+  area?: MeshArea,
 ): Generator<void, Group | undefined> {
-  const list = world.buildings.buildings.filter((b) => b.kind);
+  const list = world.buildings.buildings.filter(
+    (b) => b.kind && inArea(area, b.x, b.z, b.x, b.z, 60),
+  );
   if (!list.length) return undefined;
   while (!facadePhotosReady) yield;
   const tiles = new Map<string, { walls: Map<FacadeId, Acc>; roof: Acc }>();
@@ -327,8 +336,9 @@ export function* buildingMeshJob(
       const V = b.d / 2 + 0.3;
       const yE = yw - 0.12;
       const yR = yw + rise;
-      const rc = rgb(pick(GABLE_ROOF, h >>> 9));
-      const rc2 = rgb(pick(GABLE_ROOF, h >>> 9), 0.82);
+      const gableRoof = b.roofColor ?? pick(GABLE_ROOF, h >>> 9);
+      const rc = rgb(gableRoof);
+      const rc2 = rgb(gableRoof, 0.82);
       for (const side of [1, -1]) {
         const a = P(-U, side * V, yE);
         const bb = P(U, side * V, yE);
@@ -354,7 +364,7 @@ export function* buildingMeshJob(
           q[1] - ROOF_T,
           q[2],
         ];
-        const edge = rgb(pick(GABLE_ROOF, h >>> 9), 0.55);
+        const edge = rgb(gableRoof, 0.55);
         face(roof, [a, bb, c, d].map(dn), [-nn[0], -nn[1], -nn[2]], edge);
         face(roof, [a, bb, dn(bb), dn(a)], [-sa * side, 0, ca * side], edge);
         face(roof, [a, d, dn(d), dn(a)], [-ca, 0, -sa], edge);
@@ -374,7 +384,7 @@ export function* buildingMeshJob(
       }
     } else {
       // Flat roof (polygon) a parapet below the wall tops.
-      const rcol = rgb(pick(FLAT_ROOF, h >>> 9));
+      const rcol = rgb(b.roofColor ?? pick(FLAT_ROOF, h >>> 9));
       const contour = ring.map(([x, z]) => new Vector2(x, z));
       const faces = ShapeUtils.triangulateShape(contour, []);
       for (const f of faces) {
@@ -444,7 +454,9 @@ export function* buildingMeshJob(
           b.angle,
           rgb(EXTRA, 1.05),
         );
+        // (a New York roof: none on the Macedonian blocks)
         if (
+          !MK_MAPS.has(world.map.id) &&
           (kind === 'row' || kind === 'apartment') &&
           b.h > 9 &&
           (h >> 9) % 2 === 0

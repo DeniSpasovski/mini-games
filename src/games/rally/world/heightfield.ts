@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import type { TerrainGenerator } from './terrain-gen';
+import type { GenCache } from './gen-cache';
 
 /**
  * Chunked, lazily generated, LRU-cached height grid (1 m cells by default).
@@ -12,6 +13,48 @@ import type { TerrainGenerator } from './terrain-gen';
  *   fx > fz : triangle (00, 10, 11)      else : (00, 01, 11)
  */
 export const CHUNK_CELLS = 64;
+
+/** A sample this far above both its neighbours along an axis is a one-cell crest (m). */
+const RIDGE = 0.5;
+
+/** Crest filter along one axis: samples `a2 a h b b2` (a2 / b2 NaN where the grid has no sample there). */
+function ridgeAxis(
+  h: number,
+  a2: number,
+  a: number,
+  b: number,
+  b2: number,
+): number {
+  // one cell wide
+  if (h > Math.max(a, b) + RIDGE) return Math.max(a, b) + 0.15;
+  // two cells wide (this sample and one neighbour stand above the samples either side of the pair)
+  if (!Number.isNaN(b2) && h > a + RIDGE && b > b2 + RIDGE && h > b2 + RIDGE)
+    return Math.max(a, b2) + 0.15;
+  if (!Number.isNaN(a2) && h > b + RIDGE && a > a2 + RIDGE && h > a2 + RIDGE)
+    return Math.max(b, a2) + 0.15;
+  return h;
+}
+
+/**
+ * Crests one or two cells wide out of a height grid: where two carves meet (a cut wall's sheer rise beside a street
+ * pulled down on the other side) the generator leaves a strip a metre wide at the higher level, and a grid samples it
+ * as a row of spikes. Such a sample is lowered to just above the land either side. `h` = the sample, then its x
+ * neighbours (2 left, 1 left, 1 right, 2 right) and z neighbours likewise; all raw, so neighbouring chunks agree on a
+ * shared sample (NaN where a grid has no sample 2 cells out: the two-cell test is skipped there, in both chunks).
+ */
+export function deRidge(
+  h: number,
+  l2: number,
+  l: number,
+  r: number,
+  r2: number,
+  u2: number,
+  u: number,
+  d: number,
+  d2: number,
+): number {
+  return Math.min(ridgeAxis(h, l2, l, r, r2), ridgeAxis(h, u2, u, d, d2));
+}
 
 /** Anything that can answer height / normal queries (cached heightfield or analytic generator). */
 export interface TerrainSampler {
@@ -68,6 +111,13 @@ export class GroundTerrain implements TerrainSampler {
   }
 }
 
+/** A chunk's numbers as the disk cache keeps them (world/gen-cache.ts). */
+export interface HeightArrays {
+  heights: Float32Array;
+  normals: Float32Array;
+  splat: Uint8Array;
+}
+
 export class HeightChunk {
   /** (N+3)^2 heights, includes a 1-sample border for normals. */
   readonly heights: Float32Array;
@@ -81,11 +131,13 @@ export class HeightChunk {
     readonly cx: number,
     readonly cz: number,
     readonly cell: number,
+    /** The arrays of an earlier build of this chunk (the disk cache), or new ones to fill. */
+    from?: HeightArrays,
   ) {
     const n = CHUNK_CELLS;
-    this.heights = new Float32Array((n + 3) * (n + 3));
-    this.normals = new Float32Array((n + 1) * (n + 1) * 3);
-    this.splat = new Uint8Array((n + 1) * (n + 1) * 4);
+    this.heights = from?.heights ?? new Float32Array((n + 3) * (n + 3));
+    this.normals = from?.normals ?? new Float32Array((n + 1) * (n + 1) * 3);
+    this.splat = from?.splat ?? new Uint8Array((n + 1) * (n + 1) * 4);
   }
 
   /** Height at grid vertex (i, j), i/j in [-1, N+1]. */
@@ -101,6 +153,8 @@ export class Heightfield implements TerrainSampler {
   private tmpSplat = new Float32Array(4);
   /** Number of chunks generated so far (for stats). */
   generated = 0;
+  /** The load's disk cache of chunks (world/gen-cache.ts); unset: always generated. */
+  cache?: GenCache;
 
   constructor(
     readonly gen: TerrainGenerator,
@@ -128,6 +182,7 @@ export class Heightfield implements TerrainSampler {
   chunk(cx: number, cz: number): HeightChunk {
     const k = key(cx, cz);
     let c = this.chunks.get(k);
+    if (!c) c = this.cached(cx, cz);
     if (!c) {
       const job = this.pending.get(k) ?? this.steps(cx, cz);
       let r = job.next();
@@ -148,6 +203,7 @@ export class Heightfield implements TerrainSampler {
   prepare(cx: number, cz: number, deadline: number): boolean {
     const k = key(cx, cz);
     if (this.chunks.has(k)) return true;
+    if (this.cached(cx, cz)) return true;
     let job = this.pending.get(k);
     if (!job) this.pending.set(k, (job = this.steps(cx, cz)));
     while (performance.now() < deadline) {
@@ -162,7 +218,36 @@ export class Heightfield implements TerrainSampler {
     return false;
   }
 
+  /** A chunk generated whole and not kept (the terrain worker: the arrays go to the page). */
+  build(cx: number, cz: number): HeightArrays {
+    const job = this.steps(cx, cz);
+    let r = job.next();
+    while (!r.done) r = job.next();
+    return r.value;
+  }
+
+  /** A chunk the terrain worker generated (world/terrain-jobs.ts); kept unless this thread has it already. */
+  put(cx: number, cz: number, a: HeightArrays): void {
+    const k = key(cx, cz);
+    if (this.chunks.has(k)) return;
+    const c = new HeightChunk(cx, cz, this.cell, a);
+    c.lastUsed = this.frame;
+    this.pending.delete(k);
+    this.chunks.set(k, c);
+  }
+
   private pending = new Map<number, Generator<void, HeightChunk>>();
+
+  /** The chunk from the disk cache (now in `chunks`), if the load read it. */
+  private cached(cx: number, cz: number): HeightChunk | undefined {
+    const a = this.cache?.take<HeightArrays>(`h:${cx},${cz}`);
+    if (!a) return undefined;
+    const c = new HeightChunk(cx, cz, this.cell, a);
+    c.lastUsed = this.frame;
+    this.pending.delete(key(cx, cz));
+    this.chunks.set(key(cx, cz), c);
+    return c;
+  }
 
   /** Chunk generation as a generator: yields after every row. */
   private *steps(cx: number, cz: number): Generator<void, HeightChunk> {
@@ -188,6 +273,43 @@ export class Heightfield implements TerrainSampler {
       }
       yield;
     }
+    // (the New York ground rules only: `TerrainGenerator.nycGround`)
+    if (gen.nycGround) {
+      // Thin crests out (a 3 x 3 morphological opening: the min, then the max of the mins): whatever stands more than RIDGE
+      // above what is left of it after the opening is a crest under 3 cells wide - a strip / blob left between two terrain
+      // carves, sampled as a row of spikes - and is lowered onto it. From the raw samples plus a second ring (computed here)
+      // so two chunks agree on the vertices they share. The stage road's own vertices are left alone.
+      const W = n + 3;
+      const W2 = n + 5;
+      const raw2 = new Float32Array(W2 * W2);
+      for (let j = -2; j <= n + 2; j++)
+        for (let i = -2; i <= n + 2; i++)
+          raw2[(j + 2) * W2 + (i + 2)] =
+            i >= -1 && i <= n + 1 && j >= -1 && j <= n + 1
+              ? c.heights[(j + 1) * W + (i + 1)]
+              : gen.height(x0 + i * cell, z0 + j * cell);
+      yield;
+      const ero = new Float32Array(W * W);
+      for (let j = -1; j <= n + 1; j++)
+        for (let i = -1; i <= n + 1; i++) {
+          let m = Infinity;
+          for (let dj = -1; dj <= 1; dj++)
+            for (let di = -1; di <= 1; di++)
+              m = Math.min(m, raw2[(j + 2 + dj) * W2 + (i + 2 + di)]);
+          ero[(j + 1) * W + (i + 1)] = m;
+        }
+      for (let j = 0; j <= n; j++)
+        for (let i = 0; i <= n; i++) {
+          const v = j * (n + 1) + i;
+          if (roadDist[v] <= roadHw[v] + 1) continue;
+          let open = -Infinity;
+          for (let dj = -1; dj <= 1; dj++)
+            for (let di = -1; di <= 1; di++)
+              open = Math.max(open, ero[(j + 1 + dj) * W + (i + 1 + di)]);
+          const k = (j + 1) * W + (i + 1);
+          if (c.heights[k] > open + RIDGE) c.heights[k] = open + 0.15;
+        }
+    }
     const sp = this.tmpSplat;
     let ni = 0;
     let si = 0;
@@ -211,6 +333,12 @@ export class Heightfield implements TerrainSampler {
       yield;
     }
     this.generated++;
+    if (this.cache?.recording)
+      this.cache.put(`h:${cx},${cz}`, {
+        heights: c.heights,
+        normals: c.normals,
+        splat: c.splat,
+      } satisfies HeightArrays);
     return c;
   }
 

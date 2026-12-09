@@ -35,14 +35,14 @@ const BEAM = /* glsl */ `
 const FRAG: Record<NightGlow, string> = {
   retro: /* glsl */ `
   {${BEAM}
-    totalEmissiveRadiance += diffuseColor.rgb * wsHead * ( inBeam * facing * reach * 70.0 / ( 1.0 + dHead * 0.02 ) );
+    totalEmissiveRadiance += diffuseColor.rgb * wsHead * ( inBeam * facing * reach * 100.0 / ( 1.0 + dHead * 0.02 ) );
   }`,
   sheeting: /* glsl */ `
   {${BEAM}
     totalEmissiveRadiance += diffuseColor.rgb * wsHead * ( inBeam * facing * reach * 2000.0 / ( 225.0 + dHead * dHead ) );
   }`,
   lamp: /* glsl */ `
-  totalEmissiveRadiance += diffuseColor.rgb * ( wsLamp * 60.0 );`,
+  totalEmissiveRadiance += diffuseColor.rgb * ( wsLamp * 80.0 );`,
   sign: /* glsl */ `
   totalEmissiveRadiance += diffuseColor.rgb * ( wsLamp * 2.2 );`,
 };

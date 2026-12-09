@@ -1,7 +1,7 @@
 {
   "id": "rally",
   "title": "Gravel Rally",
-  "version": "0.37.8",
+  "version": "0.39.1",
   "description": "Point-to-point gravel stages on real roads, with raycast vehicle physics.",
   "genre": "Rally",
   "inputs": "keyboard, pad, touch",
@@ -33,6 +33,14 @@
       "entry": "pages/asset-debug.ts",
       "title": "Rally · Asset debugger",
       "label": "Assets",
+      "dev": true,
+      "hideInProd": true
+    },
+    {
+      "id": "gpu-trial",
+      "entry": "pages/gpu-trial.ts",
+      "title": "Rally · GPU trial",
+      "label": "GPU trial",
       "dev": true,
       "hideInProd": true
     }

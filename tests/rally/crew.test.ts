@@ -1,0 +1,222 @@
+import { describe, expect, test } from '@rstest/core';
+import { Box3, Matrix4, Vector3 } from 'three';
+import {
+  DRIVER_BONES,
+  buildCrew,
+  crewSit,
+  driverPose,
+  driverRig,
+} from '../../src/games/rally/assets/builders/crew';
+import { BONE, BONES } from '../../src/games/rally/assets/builders/people-body';
+import { wheelAt } from '../../src/games/rally/cars/shared/cockpit';
+import { helmet } from '../../src/games/rally/assets/builders/crew-helmet';
+import { ALL_CARS } from '../../src/games/rally/cars';
+import {
+  crewLivery,
+  liveryInfo,
+  type CrewLivery,
+  type CrewMotif,
+} from '../../src/games/rally/cars/shared/livery';
+
+const MOTIFS: CrewMotif[] = [
+  'plain',
+  'stripes',
+  'slant',
+  'split',
+  'peaks',
+  'swoosh',
+  'checker',
+];
+const livery = (motif: CrewMotif): CrewLivery => ({
+  main: '#1f4fb5',
+  second: '#f2f2f2',
+  third: '#f0c020',
+  motif,
+});
+const tris = (parts: ReturnType<typeof buildCrew>): number =>
+  parts.reduce(
+    (n, p) =>
+      n +
+      (p.geometry.index?.count ?? p.geometry.getAttribute('position').count) /
+        3,
+    0,
+  );
+
+describe('rally crew in the seats', () => {
+  const cars = ALL_CARS.filter((c) => c.model.cockpit);
+
+  test('every car with a glazed cockpit model seats a crew', () => {
+    expect(cars.length).toBeGreaterThan(10);
+    for (const c of ALL_CARS)
+      if (c.model.cockpit) expect(c.model.glass, c.id).toBeTruthy();
+  });
+
+  test('driver on the wheel side, both under the roof, one size', () => {
+    for (const c of cars) {
+      const cp = c.model.cockpit!;
+      const d = crewSit(cp, false);
+      const k = crewSit(cp, true);
+      expect(Math.sign(d.hip.x), c.id).toBe(Math.sign(cp.wheel.at[0]));
+      expect(Math.sign(k.hip.x), c.id).toBe(-Math.sign(cp.wheel.at[0]));
+      expect(d.scale, c.id).toBe(k.scale);
+      expect(d.scale, c.id).toBeGreaterThanOrEqual(0.9);
+      // Both sit back in their seats: the wheel comes to the driver (cockpit.wheel.pull), not the driver to the wheel.
+      // Sat up, the driver's hips go a little further back into the seat than the slouched co-driver's.
+      expect(d.hip.z - k.hip.z, c.id).toBeGreaterThan(-0.05);
+      expect(d.hip.z - k.hip.z, c.id).toBeLessThan(0.06);
+      for (const codriver of [false, true]) {
+        const box = new Box3();
+        for (const p of buildCrew(codriver, 1, {
+          cockpit: cp,
+          livery: livery('plain'),
+        })) {
+          p.geometry.computeBoundingBox();
+          box.union(p.geometry.boundingBox!);
+        }
+        expect(box.max.y, c.id).toBeLessThanOrEqual(cp.roof);
+        expect(box.min.y, c.id).toBeGreaterThan(0);
+        expect(Math.abs(box.max.x) + Math.abs(box.min.x), c.id).toBeLessThan(2);
+      }
+    }
+  });
+
+  test('dressed for the livery: its own colours, a motif where it has graphics', () => {
+    const of = (id: string): CrewLivery => {
+      const def = ALL_CARS.find((c) => c.id === id)!;
+      return crewLivery(def, liveryInfo(def, 0), 0);
+    };
+    expect(of('fiesta').motif).toBe('peaks');
+    expect(of('lancer_evo_6').motif).toBe('stripes');
+    expect(of('subie_22b').motif).toBe('swoosh');
+    const plain = of('peugeot_206');
+    expect(plain.motif).toBe('plain');
+    expect(plain.main).toBe(
+      ALL_CARS.find((c) => c.id === 'peugeot_206')!.model.paint,
+    );
+    // Every livery gives a motif and three different colours.
+    for (const c of ALL_CARS) {
+      const lv = crewLivery(c, liveryInfo(c, 0), 0);
+      expect(MOTIFS, c.id).toContain(lv.motif);
+      expect(new Set([lv.main, lv.second, lv.third]).size, c.id).toBe(3);
+    }
+  });
+
+  test('every motif stays within the triangle budget', () => {
+    const cp = cars.find((c) => c.id === 'skoda_rally')!.model.cockpit!;
+    for (const motif of MOTIFS)
+      for (const codriver of [false, true]) {
+        const of = (lod: number): number =>
+          tris(
+            buildCrew(codriver, lod, { cockpit: cp, livery: livery(motif) }),
+          );
+        expect(of(0), motif).toBeLessThan(30000);
+        expect(of(1), motif).toBeLessThan(12000);
+      }
+  });
+
+  test('helmet shell faces outward in every design', () => {
+    for (const motif of MOTIFS) {
+      const h = helmet(livery(motif), true);
+      const p = h.shell.getAttribute('position');
+      const n = h.shell.getAttribute('normal');
+      let out = 0;
+      for (let i = 0; i < p.count; i++)
+        if (
+          p.getX(i) * n.getX(i) +
+            p.getY(i) * n.getY(i) +
+            p.getZ(i) * n.getZ(i) >
+          0
+        )
+          out++;
+      expect(out / p.count, motif).toBeGreaterThan(0.97);
+    }
+  });
+
+  test('rigged driver: posed with the wheel straight it is the built figure', () => {
+    for (const c of cars) {
+      const cp = c.model.cockpit!;
+      const lv = livery('slant');
+      const built = buildCrew(false, 1, { cockpit: cp, livery: lv });
+      const rigged = buildCrew(false, 1, {
+        cockpit: cp,
+        livery: lv,
+        rigged: true,
+      });
+      const bones = Array.from({ length: DRIVER_BONES }, () => new Matrix4());
+      driverPose(driverRig(cp), 0, bones);
+      rigged.forEach((part, k) => {
+        const g = part.geometry;
+        const pos = g.getAttribute('position');
+        const want = built[k].geometry.getAttribute('position');
+        expect(pos.count, c.id).toBe(want.count);
+        const si = g.getAttribute('skinIndex');
+        const sw = g.getAttribute('skinWeight');
+        const p = new Vector3();
+        const q = new Vector3();
+        const sum = new Vector3();
+        let worst = 0;
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i);
+          sum.set(0, 0, 0);
+          let w = 0;
+          for (let j = 0; j < 4; j++) {
+            const x = sw.getComponent(i, j);
+            w += x;
+            if (x > 0)
+              sum.addScaledVector(
+                q.copy(p).applyMatrix4(bones[si.getComponent(i, j)]),
+                x,
+              );
+          }
+          expect(Math.abs(w - 1), c.id).toBeLessThan(1e-4);
+          worst = Math.max(
+            worst,
+            sum.distanceTo(q.fromBufferAttribute(want, i)),
+          );
+        }
+        expect(worst, `${c.id} part ${k}`).toBeLessThan(1e-3);
+      });
+      // The co-driver is built in its pose either way.
+      const [co] = buildCrew(true, 1, {
+        cockpit: cp,
+        livery: lv,
+        rigged: true,
+      });
+      expect(co.geometry.getAttribute('skinIndex'), c.id).toBeUndefined();
+    }
+  });
+
+  test('rigged driver: the hands stay on the rim and the wrists in the gloves through the lock', () => {
+    for (const c of cars) {
+      const cp = c.model.cockpit!;
+      const rig = driverRig(cp);
+      const bones = Array.from({ length: DRIVER_BONES }, () => new Matrix4());
+      const hub = wheelAt(cp);
+      let last = [0, 0];
+      for (let a = -90; a <= 90; a += 15) {
+        const angle = (a * Math.PI) / 180;
+        const turned = driverPose(rig, angle, bones);
+        rig.arms.forEach((arm, i) => {
+          const tag = `${c.id} at ${a} deg, hand ${i}`;
+          // With the wheel, never past it, and without a jump from one step to the next.
+          expect(turned[i] * angle, tag).toBeGreaterThanOrEqual(0);
+          expect(Math.abs(turned[i]), tag).toBeLessThanOrEqual(
+            Math.abs(angle) + 1e-9,
+          );
+          if (a > -90)
+            expect(Math.abs(turned[i] - last[i]), tag).toBeLessThan(0.45);
+          // The fist stays round the rim.
+          const at = arm.grip.at.clone().applyMatrix4(bones[BONES + i]);
+          expect(Math.abs(at.distanceTo(hub) - cp.wheel.r), tag).toBeLessThan(
+            0.004,
+          );
+          // The forearm ends in the glove's wrist.
+          const glove = arm.wrist.clone().applyMatrix4(bones[BONES + i]);
+          const wrist = arm.mid.clone().applyMatrix4(bones[BONE.foreL + i]);
+          expect(glove.distanceTo(wrist), tag).toBeLessThan(0.006);
+        });
+        last = turned;
+      }
+    }
+  });
+});

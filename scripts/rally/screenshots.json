@@ -63,31 +63,41 @@
     "id": "jackie-city-start",
     "file": "src/games/rally/maps/jackie/screenshots/city-start.jpg",
     "stage": "jackie",
-    "car": "skoda_rally",
+    "car": "ford_gt3",
     "season": "summer",
     "tod": 8,
     "spawn": "start",
-    "note": "Just short of the START arch"
+    "note": "Start of the stage in East New York"
   },
   {
-    "id": "jackie-parkway-bridge",
-    "file": "src/games/rally/maps/jackie/screenshots/parkway-bridge.jpg",
+    "id": "jackie-parkway",
+    "file": "src/games/rally/maps/jackie/screenshots/parkway.jpg",
     "stage": "jackie",
-    "car": "skoda_rally",
+    "car": "ford_gt3",
     "season": "summer",
     "tod": 8,
     "spawn": 2700,
-    "note": "Parkway, left bend, parked cars and crowd on the right"
+    "note": "Parkway bend, median Jersey and stone walls"
   },
   {
     "id": "jackie-night",
     "file": "src/games/rally/maps/jackie/screenshots/night.jpg",
     "stage": "jackie",
-    "car": "skoda_rally",
+    "car": "ford_gt3",
     "season": "summer",
     "tod": 1,
     "spawn": 2700,
     "note": "The parkway at night, street lamps lit"
+  },
+  {
+    "id": "jackie-kew-gardens",
+    "file": "src/games/rally/maps/jackie/screenshots/kew-gardens.jpg",
+    "stage": "jackie",
+    "car": "ford_gt3",
+    "season": "summer",
+    "tod": 8,
+    "spawn": 6900,
+    "note": "Kew Gardens, Union Tpke lanes beside the parkway"
   },
   {
     "id": "petralica-valley-road",
@@ -155,9 +165,9 @@
     "stage": "vodno",
     "car": "skoda_rally",
     "season": "summer",
-    "tod": 10,
+    "tod": 8.5,
     "spawn": 4400,
-    "note": "View up the north face from the finish end: antenna mast, cable car, Millennium Cross (free camera 100 m above the slope; the car waits behind it)",
+    "note": "View up the north face from the finish end: antenna mast, cable car, Millennium Cross (free camera 100 m above the slope; the car waits behind it). 08:30: the morning sun on the face of the cross toward the camera (at 10:00 that face is in its own shade and the lattice fades into the sky)",
     "cam": {
       "atWorld": [170, -31, 100],
       "lookWorld": [-600, 775],

@@ -1,20 +1,38 @@
+import { Noise2D } from '../../../../shared/noise';
 import type { PadDef, PathDef } from '../shared/types';
 import { LOT_ROADS } from './landmarks/lot-road';
 import { PLAZA, roadZ } from './landmarks/restaurant';
+import {
+  ISLAND_GAZEBO,
+  ISLAND_GAZEBO_APOTHEM,
+  TRAIL_SHELTER,
+  TRAIL_SHELTER_APOTHEM,
+  TRAIL_TERRACE,
+} from './landmarks/trail-lot';
 import {
   LOT_WEST_X,
   RESTAURANT,
   SREDNO_BANDS,
   SREDNO_LOT,
   toWorld,
+  PULLOFF_GRAVEL,
+  PULLOFF_LAWNS,
+  ROADSIDE_GAZEBO,
+  ROADSIDE_GAZEBO_APOTHEM,
+  PULLOFF_GAZEBO,
+  PULLOFF_GAZEBO_APOTHEM,
+  type Site,
 } from './landmarks/sites';
 import {
   GARDEN,
   gardenMeshSink,
   gardenFlightPolygon,
   gardenPadPolygon,
+  GAZEBO,
+  GAZEBO_APOTHEM,
   lawnPolygons,
   rampPad,
+  stepsEdgeSink,
   vidikovecVerge,
 } from './landmarks/lot-park';
 import {
@@ -83,6 +101,29 @@ const VIDIKOVEC_FRONTAGE = [
   1500.2, -557.2, 1535, -574.6, 1553, -580.7, 1570.4, -584.9, 1591.3, -584.5,
   1603.7, -581.2,
 ];
+
+/** A gazebo's levelled floor: an octagon-ish ring 1.6 m past its posts at the land's height under its centre, holding over the lots' blends. */
+function gazeboPad(
+  name: string,
+  site: Site,
+  apothem: number,
+  surface?: PadDef['surface'],
+  margin = 1.6,
+  blend = 5,
+): PadDef {
+  return {
+    name,
+    polygon: Array.from({ length: 16 }, (_, k) => {
+      const a = (k / 16) * Math.PI * 2;
+      const r = apothem + margin;
+      return toWorld(site, Math.cos(a) * r, Math.sin(a) * r);
+    }).flat(),
+    blend,
+    level: { at: [site.x, site.z], lift: 0 },
+    firm: true,
+    surface,
+  };
+}
 
 export const LOT_PADS: PadDef[] = [
   // The Vidikovec: at `VIDIKOVEC_LEVEL`, rising `VIDIKOVEC_RISE` to its far end (its mouth at the west tip follows the road down to it), the verge between the
@@ -247,28 +288,42 @@ export const LOT_PADS: PadDef[] = [
     },
   },
   {
+    // The earth strip behind its north wall and the terrace at its far end (landmarks/trail-lot.ts `TRAIL_TERRACE`): bare ground at the slab's foot (a kerb's step under the asphalt),
+    // falling with the lot.
+    name: 'trail_terrace',
+    polygon: TRAIL_TERRACE.flat(),
+    blend: 3,
+    frontage: [2083.3, -224, 2084, -204],
+    surface: 'dirt',
+    ramp: {
+      from: [2089, -212],
+      to: [2121, -232],
+      // (the slab's own ground level: a higher one would bend the asphalt up along its north edge, its blend reaching under it)
+      lift: [PAD_LIFT, PAD_LIFT - TRAIL_FALL],
+    },
+  },
+  {
     // Beyond it the earth path down to the picnic shelter and the hiking trail east: one walkable slope instead of the
     // land's step at the lot's end.
     name: 'trail_start',
-    polygon: [2119, -240.2, 2126.5, -227.5, 2150, -238, 2148, -254, 2122, -254],
+    polygon: [
+      2112, -247, 2124, -246.3, 2130.5, -241.5, 2133, -234.5, 2150, -238, 2148,
+      -254, 2112, -254,
+    ],
     blend: 4,
     frontage: [2083.3, -224, 2084, -204],
     surface: 'dirt',
     ramp: {
       from: [2124, -232],
       to: [2142, -246],
-      lift: [PAD_LIFT - TRAIL_FALL + SLAB, -9.5],
+      lift: [PAD_LIFT - TRAIL_FALL, -9.5],
     },
   },
   {
     // The gravel pull-off at ~2 300 m on the left going up (the owner's photos): a gazebo stands on it and hikers park
     // there; flush with the road's edge, cut into the rising bank behind.
     name: 'gazebo_pulloff',
-    polygon: [
-      1942.4, -225.2, 1935.7, -226.1, 1927.3, -229.3, 1921.2, -236.1, 1921.4,
-      -244.6, 1926.3, -252.5, 1931.8, -258.6, 1934.7, -263.1, 1936.1, -263.1,
-      1943.7, -225.8,
-    ],
+    polygon: PULLOFF_GRAVEL.flat(),
     // (7 m: a footpath crosses the road 7.5 m off its corner)
     blend: 7,
     frontage: [
@@ -279,6 +334,26 @@ export const LOT_PADS: PadDef[] = [
     ramp: { from: [1938.8, -241.5], to: [1922.9, -237.7], lift: [-0.1, 1.4] },
     surface: 'gravel',
   },
+  // The gazebos: a level earth floor cut or filled into the slope, so the posts stand on the ground and the hill no longer
+  // runs into their walls (the roadside one near 1000 m, the pull-off's, the trail's shelter, the hairpin island's, Sredno's).
+  gazeboPad(
+    'roadside_gazebo',
+    ROADSIDE_GAZEBO,
+    ROADSIDE_GAZEBO_APOTHEM,
+    'dirt',
+  ),
+  gazeboPad('pulloff_gazebo', PULLOFF_GAZEBO, PULLOFF_GAZEBO_APOTHEM),
+  gazeboPad('trail_shelter', TRAIL_SHELTER, TRAIL_SHELTER_APOTHEM, 'dirt'),
+  // (the island's braced fence runs close by: a tight pad leaves it on the land)
+  gazeboPad(
+    'island_gazebo',
+    ISLAND_GAZEBO,
+    ISLAND_GAZEBO_APOTHEM,
+    'dirt',
+    0.6,
+    3,
+  ),
+  gazeboPad('sredno_gazebo', GAZEBO, GAZEBO_APOTHEM, 'dirt'),
 ];
 
 /**
@@ -293,8 +368,44 @@ const REPLACED = new Set([
   '2094,-213',
 ]);
 
-/** Painted lawns (`MapDef.terrain.lawns`): the Sredno park strip, the two garden terraces and the trail start's bank. */
-export const LAWNS: number[][] = lawnPolygons();
+/**
+ * Painted lawns (`MapDef.terrain.lawns`): the Sredno park strip, the two garden terraces, the trail start's bank and the
+ * rough grass under the trees of the gazebo pull-off.
+ */
+export const LAWNS = [
+  ...lawnPolygons(),
+  ...PULLOFF_LAWNS.map((l, i) => ({ pts: raggedEdge(l, 71 + i), wet: 0.6 })),
+];
+
+/**
+ * A lawn outline resampled every half metre and pushed in and out by up to ~0.7 m of noise, so the grass meets the
+ * gravel in a ragged line instead of a ruled one.
+ */
+function raggedEdge(poly: [number, number][], seed: number): number[] {
+  const noise = new Noise2D(seed);
+  const out: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    const len = Math.hypot(bx - ax, bz - az);
+    const nx = (bz - az) / len;
+    const nz = -(bx - ax) / len;
+    const n = Math.max(1, Math.round(len / 0.5));
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      const x = ax + (bx - ax) * t;
+      const z = az + (bz - az) * t;
+      // Ends of each side stay put (corners don't fold); the middle wanders.
+      const fade = Math.min(1, Math.min(t, 1 - t) * len * 0.8);
+      const d =
+        fade *
+        (0.5 * noise.fbm(x / 1.8, z / 1.8, 3) +
+          0.25 * noise.noise2(x / 0.45, z / 0.45));
+      out.push(x + nx * d, z + nz * d);
+    }
+  }
+  return out;
+}
 const vidikovecCut = lotMeshSink(VIDIKOVEC);
 const vidikovecTail = lotTailSink(VIDIKOVEC);
 /** The drawn terrain's cut at the Vidikovec's walls, its garden's and under its west tail (`MapDef.terrain.meshSink`): the largest. */
@@ -307,7 +418,9 @@ export const LOT_MESH_SINK = (
   const b = gardenMeshSink(x, z, height);
   const c = vidikovecTail(x, z);
   const ab = Math.abs(a) >= Math.abs(b) ? a : b;
-  return Math.abs(ab) >= c ? ab : c;
+  const abc = Math.abs(ab) >= c ? ab : c;
+  const d = stepsEdgeSink(x, z);
+  return Math.abs(abc) >= d ? abc : d;
 };
 
 /**

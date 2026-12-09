@@ -9,6 +9,8 @@ import slabUrl from './facades/slab.webp';
 import ashlarUrl from './facades/ashlar.webp';
 import sidingUrl from './facades/siding.webp';
 import drystoneUrl from './facades/drystone.webp';
+import timberUrl from './facades/timber.webp';
+import timberVUrl from './facades/timber_v.webp';
 import cutFaceUrl from './props/cut-face.color.webp';
 import pineBarkUrl from '../trees/bark/pine.webp';
 import pileSandUrl from './props/pile-sand.webp';
@@ -26,6 +28,9 @@ const PHOTO_URLS = {
   ashlar: ashlarUrl,
   siding: sidingUrl,
   drystone: drystoneUrl,
+  // (the Vodno gazebos' timber: boards along u, and turned so the grain runs up the posts; kit keys `timber` / `timberPost`)
+  timber: timberUrl,
+  timberV: timberVUrl,
   // (not facades: the Vodno trail start's stones and roots, landmark kit keys `limestone` / `bark`)
   cutFace: cutFaceUrl,
   pineBark: pineBarkUrl,
@@ -84,6 +89,8 @@ export type FacadeId =
   | 'facade_drystone'
   | 'facade_limestone'
   | 'facade_bark'
+  | 'facade_timber'
+  | 'facade_timber_v'
   | 'facade_sand'
   | 'facade_aggregate';
 
@@ -375,6 +382,24 @@ export const FACADE_DEFS: Record<FacadeId, FacadeDef> = {
     color: true,
     draw(ctx, W, H) {
       photo(ctx, 'pineBark', W, H);
+    },
+  },
+  facade_timber: {
+    // No building wears it: the gazebos' weathered timber boards (Poly Haven `wood_plank_wall`), browned by the vertex colour.
+    name: 'Landmark: timber boards (scan only)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      photo(ctx, 'timber', W, H);
+    },
+  },
+  facade_timber_v: {
+    // The same turned a quarter way: grain up the gazebo posts.
+    name: 'Landmark: timber posts (scan only)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      photo(ctx, 'timberV', W, H);
     },
   },
   facade_sand: {

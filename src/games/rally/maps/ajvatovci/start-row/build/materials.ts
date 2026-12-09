@@ -62,6 +62,19 @@ export const MATS = {
     envMapIntensity: 4,
     shadow: false,
   },
+  /**
+   * `glass` laid flat on a far wall face (no hole): pulled towards the camera like a decal - a few cm off the wall
+   * are under one step of the depth buffer hundreds of metres off, and the panes flickered through the wall.
+   */
+  farGlass: {
+    map: 'lot_glass',
+    tile: [1, 1],
+    roughness: 0.06,
+    metalness: 0.55,
+    envMapIntensity: 4,
+    shadow: false,
+    decal: 2,
+  },
   /** Clear balustrade glass. */
   railGlass: {
     tile: [1, 1],
@@ -96,6 +109,14 @@ export const MATS = {
     blend: true,
     doubleSided: true,
     shadow: false,
+  },
+  /** A building site's knitted shade net (alpha-tested: its pinholes), dyed by the vertex colour. */
+  shadeNet: {
+    map: 'lot_shade_net',
+    tile: [1, 1],
+    roughness: 0.9,
+    alphaTest: 0.5,
+    doubleSided: true,
   },
   /** Plain painted surfaces (trim, frames, posts): vertex colour only. */
   paint: { tile: [1, 1], roughness: 0.75 },
@@ -221,6 +242,10 @@ export const MATS = {
     roughness: 0.95,
     envMapIntensity: 0.6,
   },
+  /** Weathered timber boards (the Vodno gazebos: walls, beams, rails, tables); boards run along u. */
+  timber: { map: 'facade_timber', tile: [3.2, 3.2], roughness: 0.9 },
+  /** The same turned a quarter way: grain up a post. */
+  timberPost: { map: 'facade_timber_v', tile: [3.2, 3.2], roughness: 0.9 },
   /** Hilltop bell tower: rubble stone masonry. */
   rubble: { map: 'lot_rubble', tile: [2, 2], roughness: 0.95 },
   /** Low concrete walls (the hilltop courtyard wall). */
@@ -229,6 +254,8 @@ export const MATS = {
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
   /** Terracotta brick infill (the Vodno crossroad hotel). */
   brick: { map: 'lot_brick', tile: [2, 2], roughness: 0.9 },
+  /** Face brick tinted per building (the Jackie apartment blocks and towers at Kew Gardens). */
+  paleBrick: { map: 'lot_brick_pale', tile: [2, 2], roughness: 0.9 },
 } satisfies Record<string, MatDef>;
 
 export type MatKey = keyof typeof MATS;
@@ -285,9 +312,12 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   drystone: 'solid',
   limestone: 'solid',
   bark: 'solid',
+  timber: 'solid',
+  timberPost: 'solid',
   wall: 'solid',
   tiles: 'solid',
   brick: 'solid',
+  paleBrick: 'solid',
   sand: 'solid',
   aggregate: 'solid',
   sandSpill: 'patch',

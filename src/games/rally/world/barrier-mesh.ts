@@ -3,9 +3,11 @@ import {
   BufferGeometry,
   DoubleSide,
   Group,
+  Material,
   Mesh,
   MeshStandardMaterial,
 } from 'three';
+import { WEAR_DEFINES } from '../engine/road-surface';
 import { getTexture } from '../engine/textures';
 import {
   barrierPoint,
@@ -14,8 +16,11 @@ import {
   type BarrierRun,
 } from './barriers';
 import type { TerrainSampler } from './heightfield';
+import { inArea, type MeshArea } from './mesh-area';
 import type { World } from './world';
 import { bridgeMaterials } from './bridge-mesh';
+import { ROAD_BROKEN_EDGE, ROAD_NOISE } from './road-wear';
+import { getTerrainMaterial } from './terrain-material';
 
 /**
  * Continuous barriers: the cross section of a New Jersey wall / steel guard rail swept along the road
@@ -49,7 +54,7 @@ const JERSEY: [number, number][] = [
  * (crests at o = 0, the middle valley and the edges 6-8 cm back), 0.31 m tall. Open polyline: one double-sided sheet,
  * each segment lit by its own slope so the ribs read in any light.
  */
-const RAIL: [number, number][] = [
+export const RAIL: [number, number][] = [
   [0.08, 0.47],
   [0.06, 0.476],
   [0.015, 0.51],
@@ -528,7 +533,71 @@ const edgeProfile = (width: number): [number, number][] => [
   [0, -0.06],
 ];
 
-/** Flat kerb slabs along the asphalt edge (kind 'edge'): weathered pale concrete, a tone per 1 m slab. */
+const edgeKerbMats = new Map<number, MeshStandardMaterial>();
+/**
+ * The edge kerbs' concrete (per strip width): the verge's earth and gravel crumbled onto its outer edge, the stage road's
+ * own broken edge (world/road-wear.ts `rwBrokenEdge`), over about half the strip, ragged. From the slab's uv (`edgeKerb`):
+ * u = metres along / KERB_TS, v = (dy - o) / KERB_TS, so v * KERB_TS - 0.03 is metres in from the outer top edge (< 0 down
+ * its outer face).
+ */
+function edgeKerbMaterial(width: number): MeshStandardMaterial {
+  let m = edgeKerbMats.get(width);
+  if (m) return m;
+  const base = bridgeMaterials().concrete;
+  const mat = base.clone();
+  mat.onBeforeCompile = (shader, renderer) => {
+    Material.prototype.onBeforeCompile.call(mat, shader, renderer);
+    shader.uniforms.tGround = (
+      getTerrainMaterial().userData.uniforms as Record<
+        string,
+        { value: unknown }
+      >
+    ).tGround;
+    shader.uniforms.ekCore = { value: 0.3 * width };
+    shader.uniforms.ekLoose = { value: 0.9 * width };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vEkUv;\nvarying vec2 vEkXZ;',
+      )
+      .replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nvEkUv = uv;\nvEkXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;',
+      );
+    shader.fragmentShader = `${WEAR_DEFINES}\n${shader.fragmentShader}`
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform mediump sampler2DArray tGround;
+        uniform float ekCore;
+        uniform float ekLoose;
+        varying vec2 vEkUv;
+        varying vec2 vEkXZ;
+        ${ROAD_NOISE}
+        ${ROAD_BROKEN_EDGE}`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        {
+          float ekD = vEkUv.y * ${KERB_TS.toFixed(1)} - 0.03;
+          float along = vEkUv.x * ${KERB_TS.toFixed(1)};
+          vec2 wp = vEkXZ;
+          float pix = max( fwidth( ekD ), 1e-4 );
+          float band;
+          float br = rwBrokenEdge( ekD - ekCore, ekLoose, along, 2.0, pix, wp, band );
+          if ( br > 0.0 )
+            diffuseColor.rgb = mix( diffuseColor.rgb, rwBrokenColour( wp, dFdx( wp ), dFdy( wp ), diffuseColor.rgb ), br );
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () =>
+    Material.prototype.customProgramCacheKey.call(mat) + 'edge-kerb';
+  edgeKerbMats.set(width, (m = mat));
+  return m;
+}
+
+/** Flat kerb slabs along the asphalt edge (kind 'edge'): weathered pale concrete, a tone per 1 m slab (earth on its outer edge: `edgeKerbMaterial`). */
 function edgeKerb(
   acc: Acc,
   rows: Row[],
@@ -617,8 +686,24 @@ function convexNormal(prof: [number, number][], i: number): [number, number] {
   return [n[0] / l, n[1] / l];
 }
 
+/** Galvanised rail steel and its posts (weathered zinc gone grey-brown: a slim post, not a dark block), linear. */
+export const RAIL_STEEL: [number, number, number] = [0.52, 0.53, 0.53];
+export const RAIL_POST: [number, number, number] = [0.4, 0.37, 0.33];
+
+/** A galvanised guard rail's material: the grime map (`barrier_rail`, u = along / 8, v = height) over the vertex colour, duller than new zinc. */
+export function guardRailMaterial(): MeshStandardMaterial {
+  return new MeshStandardMaterial({
+    map: getTexture('barrier_rail'),
+    vertexColors: true,
+    roughness: 0.74,
+    metalness: 0.3,
+    side: DoubleSide,
+  });
+}
+
 export function* barrierMeshJob(
   world: World,
+  area?: MeshArea,
 ): Generator<void, Group | undefined> {
   const runs = world.barrierRuns;
   if (!runs.length) return undefined;
@@ -630,14 +715,7 @@ export function* barrierMeshJob(
     roughness: 0.93,
     metalness: 0,
   });
-  // Weathered: the grime map over the vertex colour, duller than new zinc.
-  const railMat = new MeshStandardMaterial({
-    map: getTexture('barrier_rail'),
-    vertexColors: true,
-    roughness: 0.74,
-    metalness: 0.3,
-    side: DoubleSide,
-  });
+  const railMat = guardRailMaterial();
   // Rusted rails are painted steel gone brown: not metallic (no sky-blue reflection).
   const rustMat = new MeshStandardMaterial({
     map: getTexture('barrier_rail'),
@@ -655,9 +733,8 @@ export function* barrierMeshJob(
   });
   const ctx: BarrierContext = { road: world.road, net: world.gen.paths };
   const white: [number, number, number] = [1, 1, 1];
-  const steel: [number, number, number] = [0.52, 0.53, 0.53];
-  // (weathered zinc gone grey-brown: a slim post, not a dark block)
-  const postCol: [number, number, number] = [0.4, 0.37, 0.33];
+  const steel = RAIL_STEEL;
+  const postCol = RAIL_POST;
   // (linear vertex colours: a weathered brown rust, the posts darker)
   const rustSteel: [number, number, number] = [0.26, 0.095, 0.04];
   const rustPost: [number, number, number] = [0.17, 0.065, 0.03];
@@ -676,6 +753,11 @@ export function* barrierMeshJob(
   for (const run of runs) {
     for (let from = run.from; from < run.to - 0.5; from += PIECE) {
       const to = Math.min(run.to, from + PIECE);
+      if (area) {
+        const a = frameAt(ctx, run, from);
+        const b = frameAt(ctx, run, to);
+        if (!inArea(area, a.x, a.z, b.x, b.z, PIECE / 2 + 20)) continue;
+      }
       const rows = rowsOf(ctx, world.analytic, run, from, to);
       if (run.rule.kind === 'kerb') {
         const fine: Row[] = [];
@@ -704,7 +786,11 @@ export function* barrierMeshJob(
         for (let d = from; d < to; d += step)
           fine.push(rowsOf(ctx, world.analytic, run, d, d + 0.01)[0]);
         fine.push(rows[rows.length - 1]);
-        const acc = tileAcc('kerb', rows[0].x, rows[0].z, kerbMat);
+        const w = run.rule.width ?? 0.5;
+        const acc =
+          run.rule.kind === 'edge'
+            ? tileAcc(`edge${w}`, rows[0].x, rows[0].z, edgeKerbMaterial(w))
+            : tileAcc('kerb', rows[0].x, rows[0].z, kerbMat);
         if (run.rule.kind === 'edge')
           edgeKerb(acc, fine, run, from === run.from, to === run.to);
         else gutter(acc, fine, run);

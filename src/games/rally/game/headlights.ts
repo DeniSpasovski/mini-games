@@ -132,7 +132,9 @@ export class Headlights {
       void main() {
         float t = 1.0 - vU.y;
         float rim = 1.0 - abs( dot( normalize( vN ), vV ) );
-        float f = exp( - t * 3.5 ) * ( 0.55 + 0.45 * ( 1.0 - rim ) ) * smoothstep( 0.0, 0.08, t ) * 0.55;
+        // Fades in over the first ~12 m: brighter near the lamps, the cones' tops show as a glowing blob over the
+        // bonnet from the chase and bonnet cameras.
+        float f = exp( - t * 2.0 ) * ( 0.55 + 0.45 * ( 1.0 - rim ) ) * smoothstep( 0.03, 0.45, t ) * 0.55;
         // Only the part above the lamps shows: the lower half would draw bright arcs where the cone meets the road.
         f *= smoothstep( - 0.1, 0.5, vH );
         // Seen from in front (looking into the lamps) the beam is the lamps' glare, not a lit wall of air; close to the

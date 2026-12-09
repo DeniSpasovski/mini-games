@@ -1,15 +1,25 @@
-import type { Group, Object3D } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  ShapeUtils,
+  Vector2,
+  type Group,
+  type Object3D,
+} from 'three';
 import { getAssetMeta } from '../../../assets/catalog';
 import { isTreeType } from '../../../trees/species';
 import { hash3 } from '../../../../../shared/rng';
+import { Noise2D, smoothstep } from '../../../../../shared/noise';
 import type { SurfaceId } from '../../../physics/surfaces';
 import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
 import type { Landmark } from '../../../world/landmarks';
-import type { ScatterInstance } from '../../../world/scatter';
+import { addLean, type ScatterInstance } from '../../../world/scatter';
 import type { World } from '../../../world/world';
 import { Local } from '../../ajvatovci/hilltop/build/shapes';
-import { Bucket } from '../../ajvatovci/start-row/build/kit';
+import { Bucket, subdivide } from '../../ajvatovci/start-row/build/kit';
+import { tileOf } from '../../ajvatovci/start-row/build/materials';
 import type { BuildingDef } from '../../shared/types';
 import { boxCollider, cylinderCollider, turnedBoxCollider } from './common';
 import {
@@ -80,6 +90,7 @@ import {
   buildCurvedBlock,
   CURVED_BLOCK,
   CURVED_BOX,
+  CORNER_HOUSE,
   CURVED_SIZE,
   GARDEN,
 } from './start-blocks';
@@ -96,8 +107,48 @@ import {
   START_LOT_AREAS,
   START_LOT_CARS,
   START_LOT_PLANTS,
+  lotAsphalt,
 } from './start-lot';
 import { buildStation } from './station';
+import {
+  START_LOT_OUTLINES,
+  START_LOTS_AREAS,
+  START_LOTS_CARS,
+  START_LOTS_SITE,
+} from './start-lots';
+import {
+  buildResidenceRoof,
+  RESIDENCE,
+  RESIDENCE_ID,
+  wallTop,
+} from './residence-roof';
+import { buildCourts, COURT_AREAS, courtColliders } from './start-courts';
+import {
+  buildCornerHouse,
+  CORNER,
+  CORNER_SITE,
+  CORNER_TOP,
+} from './corner-house';
+import { buildShell, buildYard, SHELLS, YARD, YARD_RECT } from './start-shells';
+import {
+  buildGraffitiWall,
+  graffitiMesh,
+  wallMesh,
+  graffitiWallColliders,
+  WALL_SITE as GRAFFITI_SITE,
+  wallStretches,
+} from './graffiti-wall';
+import {
+  ARCH,
+  ARCH_SITE,
+  ARCH_TOP,
+  buildArchBlock,
+  buildTerraceBlock,
+  TERRACE,
+  TERRACE_SITE,
+  TERRACE_TOP,
+  TOWER,
+} from './start-towers';
 import {
   buildTrailLot,
   ISLAND_PLANTS,
@@ -108,7 +159,10 @@ import {
   TRAIL_LOT_REPLACES,
   TRAIL_PINES,
   TRAIL_STAND_OAKS,
+  TRAIL_CARS,
+  TRAIL_TERRACE_PLANTS,
   TRAIL_START,
+  TRAIL_WOOD,
   TRAIL_UNDERSTOREY,
   TRAIL_VERGE,
   trailLotColliders,
@@ -137,7 +191,16 @@ import {
   STATION_LENGTH,
   STATION_WIDTH,
   SUMMIT_AREAS,
+  toLocal,
   toWorld,
+  inPolygon,
+  PULLOFF_FRONTAGE_FROM,
+  PULLOFF_GRAVEL,
+  ROADSIDE_GAZEBO,
+  ROADSIDE_GAZEBO_APOTHEM,
+  PULLOFF_GAZEBO,
+  PULLOFF_GAZEBO_APOTHEM,
+  groundIn,
   UPPER_STATION,
   type Area,
   type Site,
@@ -161,6 +224,8 @@ interface Plant {
   rotY?: number;
   /** Metres above the ground (a car on a raised paving). */
   lift?: number;
+  /** Lean it with the ground (a car on a sloping lot): its wheels sit on the slope instead of a level body sinking in. */
+  fit?: boolean;
 }
 
 interface Spec {
@@ -203,7 +268,7 @@ function landmark(spec: Spec): Landmark {
       (spec.plants ?? []).map((p, i) => {
         const [x, z] = toWorld(p.site, p.x, p.z);
         const h = hash3(i, 9, 5, 5101);
-        return {
+        const inst: ScatterInstance = {
           asset: p.asset,
           // Trees: the placement stage sets variant, rotation and scale (trees/placement.ts).
           variant:
@@ -217,6 +282,14 @@ function landmark(spec: Spec): Landmark {
           tiltX: 0,
           tiltZ: 0,
         };
+        if (p.fit) {
+          // (the ground's slope over the car's footprint: the body's up leans to the downhill side, square to it)
+          const gx = (ground.height(x + 1, z) - ground.height(x - 1, z)) / 2;
+          const gz = (ground.height(x, z + 1) - ground.height(x, z - 1)) / 2;
+          const g = Math.hypot(gx, gz);
+          if (g > 1e-4) addLean(inst, -gx / g, -gz / g, Math.atan(g));
+        }
+        return inst;
       }),
     *build(world: World): Generator<void, Group> {
       const bucket = new Bucket();
@@ -476,6 +549,7 @@ export const carParksLandmark = landmark({
         scale: 1,
         variant: c.variant,
         lift: SLAB,
+        fit: true,
         // The car model faces +x: turned `turn` from the site's x axis (three.js yaws the other way round).
         rotY: -(lot.site.yaw + c.turn),
       })),
@@ -518,7 +592,7 @@ export const carParksLandmark = landmark({
       for (const piece of parkPieces(lot)) drawPiece(l, piece, gy);
       if (lot === VIDIKOVEC) drawGarden(l, gy);
     }
-    drawGazebo(at(GAZEBO, 'gazebo'));
+    drawGazebo(at(GAZEBO, 'gazebo'), groundIn(GAZEBO, ground));
   },
 });
 
@@ -641,9 +715,7 @@ export const startLotLandmark = landmark({
   build: buildStartLot,
 });
 
-/** The roadside gazebo near 1000 m: it stands on baked box 2688 (7.1 m wide) and replaces it. */
-const ROADSIDE_GAZEBO: Site = { x: 2106, z: -428.6, yaw: 0.346 };
-const ROADSIDE_GAZEBO_APOTHEM = 3.4;
+/** The roadside gazebo near 1000 m: it stands on baked box 2688 (7.1 m wide) and replaces it, on a levelled pad (`roadside_gazebo`, ../lots.ts). */
 export const roadsideGazeboLandmark = landmark({
   id: 'vodno-roadside-gazebo',
   areas: [{ site: ROADSIDE_GAZEBO, r: 5 }],
@@ -657,8 +729,9 @@ export const roadsideGazeboLandmark = landmark({
       3,
     ),
   ],
-  build: (at) =>
+  build: (at, ground) =>
     gazebo(at(ROADSIDE_GAZEBO, 'roadside-gazebo'), 0, 0, 0, 0, {
+      ground: groundIn(ROADSIDE_GAZEBO, ground),
       apothem: ROADSIDE_GAZEBO_APOTHEM,
       roof: '#3f6a3c',
       roofKey: 'sheet',
@@ -672,8 +745,6 @@ export const roadsideGazeboLandmark = landmark({
  * at its back, where the hiking trail leaves (the owner's photos).
  */
 const PULLOFF: Site = { x: 1943, z: -239.4, yaw: -1.828 };
-const PULLOFF_GAZEBO: Site = { x: 1931.1, z: -225.7, yaw: -1.912 };
-const PULLOFF_GAZEBO_APOTHEM = 1.9;
 /** Trees and bushes round the pull-off (`PULLOFF` frame: x up the road, -z away from it; asset, scale). */
 const PULLOFF_PLANTS: [number, number, string, number][] = [
   // south of the gravel and round the gazebo, which stands at its south end where the hiking trail passes
@@ -698,24 +769,130 @@ const PULLOFF_PLANTS: [number, number, string, number][] = [
   [-17, -5, 'bush', 1],
   [19, -12, 'bush', 1],
   [4, -22.5, 'bush', 1],
-  [12, -20, 'bush', 1],
+];
+/**
+ * The loose stones on the pull-off (the owner's photos: pale crushed limestone, a sparse scatter of stones 2 - 6 cm across over it,
+ * thicker in clumps and away from the road where no wheels pass, a few 8 - 15 cm): where they lie (world x, z), size (m
+ * across), on a jittered 0.4 m grid inside the gravel's outline.
+ */
+/** The pull-off's road side (its outline's last points, 0.35 m off the asphalt): metres from it. */
+const PULLOFF_ROAD_SIDE = [
+  ...PULLOFF_GRAVEL.slice(PULLOFF_FRONTAGE_FROM),
+  PULLOFF_GRAVEL[0],
+];
+function pulloffRoadDist(x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 1; i < PULLOFF_ROAD_SIDE.length; i++) {
+    const [ax, az] = PULLOFF_ROAD_SIDE[i - 1];
+    const ex = PULLOFF_ROAD_SIDE[i][0] - ax;
+    const ez = PULLOFF_ROAD_SIDE[i][1] - az;
+    const t = Math.max(
+      0,
+      Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)),
+    );
+    best = Math.min(best, Math.hypot(x - ax - ex * t, z - az - ez * t));
+  }
+  return best;
+}
+function pulloffStones(): [number, number, number][] {
+  const STEP = 0.4;
+  const xs = PULLOFF_GRAVEL.map((p) => p[0]);
+  const zs = PULLOFF_GRAVEL.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const z0 = Math.min(...zs);
+  const nx = Math.ceil((Math.max(...xs) - x0) / STEP);
+  const nz = Math.ceil((Math.max(...zs) - z0) / STEP);
+  const u = (h: number, shift: number, bits: number) =>
+    ((h >>> shift) & ((1 << bits) - 1)) / ((1 << bits) - 1);
+  const out: [number, number, number][] = [];
+  for (let i = 0; i <= nx; i++)
+    for (let j = 0; j <= nz; j++) {
+      const h = hash3(i, j, 7, 9133);
+      const x = x0 + (i + u(h, 0, 8)) * STEP;
+      const z = z0 + (j + u(h, 8, 8)) * STEP;
+      if (!inPolygon(PULLOFF_GRAVEL, x, z)) continue;
+      // none on the asphalt or the strip along it (wheels sweep it clean)
+      if (pulloffRoadDist(x, z) < 0.6) continue;
+      // metres back from the road's edge (the frame's -z), and the 3 m clump the point falls in
+      const back = -toLocal(PULLOFF, x, z)[1];
+      const clump = u(
+        hash3(Math.floor(x / 3), Math.floor(z / 3), 3, 411),
+        0,
+        10,
+      );
+      const keep = 0.1 + 0.15 * smoothstep(1.5, 8, back) + 0.25 * clump;
+      if (u(h, 16, 10) > keep) continue;
+      const r = u(h, 26, 6);
+      out.push([
+        x,
+        z,
+        r < 0.92
+          ? 0.02 + 0.045 * (r / 0.92) ** 1.5
+          : 0.08 + 0.07 * ((r - 0.92) / 0.08),
+      ]);
+    }
+  return out;
+}
+export const PULLOFF_STONES = pulloffStones();
+/**
+ * The trees on the pull-off's grass (world x, z; asset, scale; the aerial): a big oak on the wooded island in the middle of
+ * the gravel with a hornbeam and bushes, and the clump of thin trees between the strip by the road and the gazebo.
+ */
+const WORLD: Site = { x: 0, z: 0, yaw: 0 };
+const PULLOFF_ISLANDS: [number, number, string, number][] = [
+  [1924.6, -244.4, 'oak_tree', 1.1],
+  [1922.2, -247.6, 'hornbeam_tree', 0.9],
+  [1927.6, -246, 'bush', 1],
+  [1921.8, -241.6, 'bush', 0.9],
+  [1932, -233, 'oak_tree', 1],
+  [1935.6, -230, 'hornbeam_tree', 0.9],
+  [1930.2, -229.4, 'young_tree', 1],
+  [1936.6, -235.4, 'young_tree', 0.9],
+  [1933.6, -236.4, 'bush', 0.8],
+  // the row past the north end, behind the track (pines over them on the bank)
+  [1929.8, -268.6, 'hornbeam_tree', 0.9],
+  [1929.4, -273.4, 'oak_tree', 1],
+  [1930.6, -277.6, 'young_tree', 1],
+  [1929.6, -281.4, 'hornbeam_tree', 0.95],
+  [1928, -276, 'pine_tree', 1],
+  [1927.4, -283.6, 'pine_tree', 0.95],
+  [1931, -271, 'bush', 0.8],
+  [1930.8, -279.8, 'bush', 0.8],
+  // (the drive videos: a close wall of broadleaf trees down to the grass, not a spaced row)
+  [1930.6, -266.4, 'oak_tree', 0.95],
+  [1931, -275.6, 'hornbeam_tree', 0.9],
+  [1931.2, -283.6, 'oak_tree', 1],
+  [1928.2, -265.6, 'oak_tree', 1.05],
+  [1927.8, -270.8, 'hornbeam_tree', 1],
+  [1926.8, -279.6, 'oak_tree', 1.05],
+  [1931.2, -268.8, 'young_tree', 0.9],
+  [1931.4, -281.8, 'bush', 0.9],
 ];
 export const pulloffGazeboLandmark = landmark({
   id: 'vodno-pulloff-gazebo',
   // the gravel (local +x = up the road, -z = away from it) and the gazebo
   areas: [
-    { site: PULLOFF, rect: [-13, 24, -15, -3] },
+    { site: WORLD, poly: PULLOFF_GRAVEL },
     { site: PULLOFF_GAZEBO, r: 3 },
   ],
   // Broadleaf trees round the gravel and close behind the gazebo, a couple at its edge by the road, bushes between (the
   // owner's photos: the pull-off is a clearing in the wood).
-  plants: PULLOFF_PLANTS.map(([x, z, asset, scale]) => ({
-    asset,
-    site: PULLOFF,
-    x,
-    z,
-    scale,
-  })),
+  plants: [
+    ...PULLOFF_ISLANDS.map(([x, z, asset, scale]) => ({
+      asset,
+      site: WORLD,
+      x,
+      z,
+      scale,
+    })),
+    ...PULLOFF_PLANTS.map(([x, z, asset, scale]) => ({
+      asset,
+      site: PULLOFF,
+      x,
+      z,
+      scale,
+    })),
+  ],
   colliders: (g) => [
     cylinderCollider(
       PULLOFF_GAZEBO,
@@ -726,15 +903,301 @@ export const pulloffGazeboLandmark = landmark({
       3,
     ),
   ],
-  build: (at) =>
+  build: (at, ground) => {
     gazebo(at(PULLOFF_GAZEBO, 'pulloff-gazebo'), 0, 0, 0, 0, {
+      ground: groundIn(PULLOFF_GAZEBO, ground),
       apothem: PULLOFF_GAZEBO_APOTHEM,
       roof: '#2f4a33',
       roofKey: 'sheet',
       open: [2],
       tables: 1,
-    }),
+    });
+    pulloffStone(at(PULLOFF, 'pulloff-stone'), ground);
+  },
 });
+
+/**
+ * The pull-off's crushed stone (the owner's photos: grey limestone grit, not the land's tan earth): the stone heaps' spill
+ * decal (`stoneSpill`, maps/shared/piles.ts) over the gravel's outline, its edge ragged and a little inside it, with worn
+ * patches where the earth under it shows (where cars turn in, the path to the gazebo).
+ */
+function pulloffStone(
+  l: Local,
+  ground: (x: number, z: number) => number,
+): void {
+  const noise = new Noise2D(2311);
+  const poly = PULLOFF_GRAVEL;
+  // (the outline's winding: inward is to the left of travel for a clockwise one, seen with +z down)
+  let area = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    area += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1];
+  const inward = area > 0 ? 1 : -1;
+  const outline: Vector2[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.round(len / 0.45));
+    // the edge's inward normal
+    const nx = (-(bz - az) / len) * inward;
+    const nz = ((bx - ax) / len) * inward;
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      const x = ax + (bx - ax) * t;
+      const z = az + (bz - az) * t;
+      // (a slow wander and a fine ragged bite: no straight run left)
+      const inset =
+        0.25 +
+        1.5 * (0.5 + 0.5 * noise.fbm(x / 2.4, z / 2.4, 3)) +
+        0.35 * (0.5 + 0.5 * noise.noise2(x / 0.55 + 31, z / 0.55));
+      outline.push(
+        new Vector2(x + nx * inset - l.site.x, z + nz * inset - l.site.z),
+      );
+    }
+  }
+  // worn patches (world x, z): centre, radii
+  const WORN: [number, number, number, number][] = [
+    [1933, -243, 1.6, 1.1],
+    [1928, -255, 1.2, 0.9],
+    [1934, -251, 1.1, 1.5],
+  ];
+  const holes = WORN.map(([cx, cz, rx, rz], h) => {
+    const ring: Vector2[] = [];
+    for (let j = 0; j < 20; j++) {
+      const a = (j / 20) * Math.PI * 2;
+      const k =
+        0.6 + 0.45 * noise.noise2(Math.cos(a) * 1.3 + h * 7, Math.sin(a) * 1.3);
+      const wx = cx + Math.cos(a) * rx * k;
+      const wz = cz + Math.sin(a) * rz * k;
+      ring.push(new Vector2(wx - l.site.x, wz - l.site.z));
+    }
+    return ring;
+  });
+  // The decal's colour blends into the land's own gravel at its edges (and the worn patches'): the scan's pale grey-beige
+  // in the middle (the photos' limestone), warming to the tan earth over its last 2.5 m, so no line shows where it ends.
+  const rings = [outline, ...holes];
+  const edgeDist = (x: number, z: number): number => {
+    let d = Infinity;
+    for (const r of rings)
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i];
+        const b = r[(i + 1) % r.length];
+        const ex = b.x - a.x;
+        const ez = b.y - a.y;
+        const t = Math.max(
+          0,
+          Math.min(1, ((x - a.x) * ex + (z - a.y) * ez) / (ex * ex + ez * ez)),
+        );
+        d = Math.min(d, Math.hypot(x - a.x - ex * t, z - a.y - ez * t));
+      }
+    return d;
+  };
+  const MID = new Color('#ccb8a0');
+  const EDGE = new Color('#ceb295');
+  const all = [...outline, ...holes.flat()];
+  const tris = ShapeUtils.triangulateShape(outline, holes).flatMap(
+    // (1.8 m: the pad's ramp bends the ground less than the decal's 4 cm lift over a 1.8 m edge)
+    ([a, b, c]) => subdivide([all[a], all[b], all[c]], 1.8),
+  );
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const tuv: number[] = [];
+  const tcol: number[] = [];
+  const [tu, tv] = tileOf('stoneSpill');
+  const c = new Color();
+  for (const t of tris) {
+    const cross =
+      (t[1].x - t[0].x) * (t[2].y - t[0].y) -
+      (t[1].y - t[0].y) * (t[2].x - t[0].x);
+    for (const p of cross > 0 ? [t[0], t[2], t[1]] : t) {
+      const wx = p.x + l.site.x;
+      const wz = p.y + l.site.z;
+      pos.push(p.x, ground(wx, wz) + 0.04, p.y);
+      nor.push(0, 1, 0);
+      tuv.push(wx / tu, wz / tv);
+      const w = smoothstep(
+        0.2,
+        2.5,
+        edgeDist(p.x, p.y) * (0.8 + 0.4 * noise.noise2(wx / 1.7, wz / 1.7)),
+      );
+      c.copy(EDGE).lerp(MID, w);
+      tcol.push(c.r, c.g, c.b);
+    }
+  }
+  const deck = new BufferGeometry();
+  deck.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  deck.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  deck.setAttribute('uv', new BufferAttribute(new Float32Array(tuv), 2));
+  deck.setAttribute('color', new BufferAttribute(new Float32Array(tcol), 3));
+  l.frame.add('stoneSpill', deck);
+  pulloffFringe(l, ground, outline, noise, EDGE);
+  // the loose stones: a rough, flattened 20-face pebble each, in the heaps' crushed stone scan, a little sunk in the grit
+  const spos: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  PULLOFF_STONES.forEach(([x, z, size], n) => {
+    const h = hash3(n, 3, 1, 7741);
+    const yaw = ((h & 1023) / 1023) * Math.PI * 2;
+    const c = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    const r = size / 2;
+    const ry = r * (0.45 + 0.25 * (((h >>> 10) & 255) / 255));
+    const rz = r * (0.7 + 0.3 * (((h >>> 18) & 255) / 255));
+    const tone = 0.88 + 0.22 * (((h >>> 26) & 63) / 63);
+    // (on the grit: the decal lies 4 cm over the ground)
+    const y0 = ground(x, z) + 0.04 - l.baseY - ry * 0.3;
+    const v = PEBBLE.map(([a, b, d], k) => {
+      const j = 0.75 + 0.5 * ((hash3(n, k, 2, 133) & 255) / 255);
+      const lx = a * r * j;
+      const lz = d * rz * j;
+      // (into the landmark's frame: world offset turned by the site's yaw)
+      const wx = x + lx * c - lz * sn - l.site.x;
+      const wz = z + lx * sn + lz * c - l.site.z;
+      const fc = Math.cos(l.site.yaw);
+      const fs = Math.sin(l.site.yaw);
+      return [
+        wx * fc + wz * fs,
+        y0 + Math.max(0, b) * ry * j * 2,
+        -wx * fs + wz * fc,
+      ];
+    });
+    for (const [a, b, d] of PEBBLE_TOP)
+      for (const k of [a, b, d]) {
+        spos.push(...v[k]);
+        uv.push((x + v[k][0] * 0.7) / 2.6, (z + v[k][1] * 3) / 2.6);
+        col.push(tone, tone, tone);
+      }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(spos), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.computeVertexNormals();
+  l.add('aggregate', g, '#efe5d6');
+}
+
+/**
+ * Grit spilled past the gravel's edge onto the earth (the photos: no clean line where the gravel ends): small ragged
+ * patches of the same decal in its edge colour just outside the outline, every metre or so, none by the road.
+ */
+function pulloffFringe(
+  l: Local,
+  ground: (x: number, z: number) => number,
+  outline: Vector2[],
+  noise: Noise2D,
+  color: Color,
+): void {
+  const [tu, tv] = tileOf('stoneSpill');
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const SIDES = 9;
+  const n = outline.length;
+  for (let i = 0; i < n; i++) {
+    const h = hash3(i, 5, 2, 6619);
+    if ((h & 255) > 150) continue;
+    const p = outline[i];
+    const a = outline[(i + n - 1) % n];
+    const b = outline[(i + 1) % n];
+    const dx = b.x - a.x;
+    const dz = b.y - a.y;
+    const len = Math.hypot(dx, dz) || 1;
+    // outward: away from the gravel (the side the next ring point is not on), checked against the gravel's own outline
+    let ox = dz / len;
+    let oz = -dx / len;
+    const wx0 = p.x + l.site.x;
+    const wz0 = p.y + l.site.z;
+    if (
+      inPolygon(PULLOFF_GRAVEL, wx0 + ox * 0.6, wz0 + oz * 0.6) &&
+      !inPolygon(PULLOFF_GRAVEL, wx0 - ox * 0.6, wz0 - oz * 0.6)
+    ) {
+      ox = -ox;
+      oz = -oz;
+    }
+    const out = 0.1 + 0.9 * (((h >>> 8) & 255) / 255);
+    const r = 0.2 + 0.45 * (((h >>> 16) & 255) / 255);
+    const cx = p.x + ox * out;
+    const cz = p.y + oz * out;
+    if (pulloffRoadDist(cx + l.site.x, cz + l.site.z) < 3.2) continue;
+    const ring: [number, number][] = [];
+    for (let k = 0; k < SIDES; k++) {
+      const t = (k / SIDES) * Math.PI * 2;
+      const rr =
+        r *
+        (0.6 +
+          0.5 *
+            (0.5 + 0.5 * noise.noise2(Math.cos(t) + i * 3.1, Math.sin(t) + i)));
+      ring.push([cx + Math.cos(t) * rr, cz + Math.sin(t) * rr]);
+    }
+    const vert = ([x, z]: [number, number]) => {
+      const wx = x + l.site.x;
+      const wz = z + l.site.z;
+      pos.push(x, ground(wx, wz) + 0.04, z);
+      nor.push(0, 1, 0);
+      uv.push(wx / tu, wz / tv);
+      col.push(color.r, color.g, color.b);
+    };
+    // a fan, counter-clockwise seen from above (+z down: clockwise in x, z)
+    for (let k = 0; k < SIDES; k++) {
+      vert([cx, cz]);
+      vert(ring[(k + 1) % SIDES]);
+      vert(ring[k]);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  l.frame.add('stoneSpill', g);
+}
+
+/** A unit icosahedron's corners and faces (the loose stones' shape before they are squashed and roughened). */
+const PEBBLE: [number, number, number][] = (() => {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const p: [number, number, number][] = [
+    [-1, t, 0],
+    [1, t, 0],
+    [-1, -t, 0],
+    [1, -t, 0],
+    [0, -1, t],
+    [0, 1, t],
+    [0, -1, -t],
+    [0, 1, -t],
+    [t, 0, -1],
+    [t, 0, 1],
+    [-t, 0, -1],
+    [-t, 0, 1],
+  ];
+  const l = Math.hypot(1, t);
+  return p.map(([a, b, c]) => [a / l, b / l, c / l]);
+})();
+const PEBBLE_FACES: [number, number, number][] = [
+  [0, 11, 5],
+  [0, 5, 1],
+  [0, 1, 7],
+  [0, 7, 10],
+  [0, 10, 11],
+  [1, 5, 9],
+  [5, 11, 4],
+  [11, 10, 2],
+  [10, 7, 6],
+  [7, 1, 8],
+  [3, 9, 4],
+  [3, 4, 2],
+  [3, 2, 6],
+  [3, 6, 8],
+  [3, 8, 9],
+  [4, 9, 5],
+  [2, 4, 11],
+  [6, 2, 10],
+  [8, 6, 7],
+  [9, 8, 1],
+];
+
+/** The faces a sunk pebble shows: the ones under its middle are pressed flat into the grit (hidden), so they are left out. */
+const PEBBLE_TOP = PEBBLE_FACES.filter((f) => f.some((k) => PEBBLE[k][1] > 0));
 
 /** The big hairpin (~2 000 m; its car park and trail start at ~1 830 m): the closed side road's gravel piles, the hikers' car park and the trail start (`trail-lot.ts`). */
 const AT_WORLD: Site = { x: 0, z: 0, yaw: 0 };
@@ -781,6 +1244,33 @@ export const trailLotLandmark = landmark({
       z,
       scale,
     })),
+    // Hikers' cars nosed in along the north wall (the aerial photos).
+    ...TRAIL_CARS.map(([x, z, turn, variant]) => ({
+      asset: 'street_car',
+      site: AT_WORLD,
+      x,
+      z,
+      scale: 1,
+      variant,
+      lift: SLAB,
+      rotY: -turn,
+      fit: true,
+    })),
+    ...TRAIL_TERRACE_PLANTS.map(([x, z, asset, scale]) => ({
+      asset,
+      site: AT_WORLD,
+      x,
+      z,
+      scale,
+    })),
+    // The wood right to the asphalt's south side and round its far end (the aerial photos).
+    ...TRAIL_WOOD.map(([x, z, asset, scale]) => ({
+      asset,
+      site: AT_WORLD,
+      x,
+      z,
+      scale,
+    })),
     ...TRAIL_VERGE.map(([x, z, asset, scale]) => ({
       asset,
       site: TRAIL_START,
@@ -801,6 +1291,168 @@ export const trailLotLandmark = landmark({
   build: buildTrailLot,
 });
 
+/** The tennis courts round the start (start-courts.ts). */
+export const startCourtsLandmark = landmark({
+  id: 'vodno-start-courts',
+  areas: COURT_AREAS,
+  colliders: courtColliders,
+  build: (at, ground) => buildCourts(at, ground),
+});
+
+/** The start lots' asphalt (and the cars on it) over the ground. */
+const LOTS_LIFT = 0.1;
+
+/** The car parks OSM maps as areas round the start (start-lots.ts): asphalt and parked cars. */
+export const startLotsLandmark = landmark({
+  id: 'vodno-start-lots',
+  areas: START_LOTS_AREAS,
+  colliders: () => [],
+  plants: START_LOTS_CARS.map(({ x, z, rotY, variant }) => ({
+    asset: 'street_car',
+    site: START_LOTS_SITE,
+    x: x - START_LOTS_SITE.x,
+    z: z - START_LOTS_SITE.z,
+    scale: 1,
+    variant,
+    rotY,
+    lift: LOTS_LIFT,
+  })),
+  meshes: (ground) => [
+    lotAsphalt('start lots asphalt', START_LOT_OUTLINES, ground, LOTS_LIFT),
+  ],
+  build: () => {},
+});
+
+/** The red tiled roofs on the Turkish residence by the start (residence-roof.ts): on the baked building's walls. */
+export const residenceRoofLandmark = landmark({
+  id: 'vodno-residence-roof',
+  areas: [],
+  colliders: () => [],
+  build: (at, ground, world) => {
+    const b = world.buildings.buildings.find((x) => x.id === RESIDENCE_ID);
+    if (b)
+      buildResidenceRoof(at(RESIDENCE, 'residence-roof'), wallTop(b, ground));
+  },
+});
+
+/** The curved-roof block, the six-storey block and the glass stair tower south of the start's car park (start-towers.ts). */
+export const startTowersLandmark = landmark({
+  id: 'vodno-start-towers',
+  areas: [
+    {
+      site: ARCH_SITE,
+      rect: [-ARCH.hw - 2, ARCH.hw + 2, -ARCH.hd - 2, ARCH.hd + 1],
+    },
+    {
+      site: TERRACE_SITE,
+      rect: [-TERRACE.hw - 2, TERRACE.hw, -TERRACE.hd - 4.5, TERRACE.hd + 1],
+    },
+  ],
+  colliders: (g) => [
+    boxCollider(
+      ARCH_SITE,
+      [-ARCH.hw, ARCH.hw, -ARCH.hd, ARCH.hd],
+      base(g, ARCH_SITE) - 2,
+      ARCH_TOP + 2,
+    ),
+    boxCollider(
+      TERRACE_SITE,
+      [-TERRACE.hw, TERRACE.hw, -TERRACE.hd, TERRACE.hd],
+      base(g, TERRACE_SITE) - 8,
+      TERRACE_TOP + 8,
+    ),
+    boxCollider(
+      TERRACE_SITE,
+      [TOWER[0], TOWER[1], TOWER[2], TOWER[3]],
+      base(g, TERRACE_SITE) - 8,
+      TERRACE_TOP + 8,
+    ),
+  ],
+  build: (at, ground) => {
+    buildArchBlock(at(ARCH_SITE, 'arch-block'), ground);
+    buildTerraceBlock(at(TERRACE_SITE, 'terrace-block'), ground);
+  },
+});
+
+/** The house on the bank at the corner before the blocks (corner-house.ts), in place of baked building 9. */
+export const cornerHouseLandmark = landmark({
+  id: 'vodno-corner-house',
+  areas: [
+    {
+      site: CORNER_SITE,
+      rect: [-CORNER.hw - 1, CORNER.hw + 1, -CORNER.hd - 1.2, CORNER.hd + 1],
+    },
+  ],
+  replaces: (b) => b.id === CORNER_HOUSE.id,
+  // (in 3 m pieces, the road-side half apart: the house stands close to the road at its middle)
+  colliders: (g) =>
+    Array.from(
+      { length: 8 },
+      (_, i) => -CORNER.hw + 1.5 + i * ((2 * CORNER.hw - 3) / 7),
+    ).flatMap((x) =>
+      [
+        [-CORNER.hd, 0],
+        [0, CORNER.hd],
+      ].map(([z0, z1]) =>
+        boxCollider(
+          CORNER_SITE,
+          [x - 1.5, x + 1.5, z0, z1],
+          base(g, CORNER_SITE) - 3,
+          CORNER_TOP + 3,
+        ),
+      ),
+    ),
+  build: (at, ground) =>
+    buildCornerHouse(at(CORNER_SITE, 'corner-house'), ground),
+});
+
+/** The building site on the left at 250-340 m (start-shells.ts): concrete-frame blocks and the yard by the road. */
+export const startSiteLandmark = landmark({
+  id: 'vodno-start-site',
+  areas: [
+    ...SHELLS.map((s) => ({
+      site: s.site,
+      rect: [-s.w / 2 - 1.5, s.w / 2 + 1.5, -s.d / 2 - 1.5, s.d / 2 + 1.5] as [
+        number,
+        number,
+        number,
+        number,
+      ],
+    })),
+    { site: YARD, rect: YARD_RECT },
+  ],
+  colliders: (g) => [
+    ...SHELLS.map((s) =>
+      boxCollider(
+        s.site,
+        [-s.w / 2, s.w / 2, -s.d / 2, s.d / 2],
+        base(g, s.site) - 3,
+        s.storeys * 3 + 6,
+      ),
+    ),
+    boxCollider(YARD, [6.3, 18.4, -1.3, 1.3], base(g, YARD) - 1, 4.5),
+  ],
+  build: (at, ground) => {
+    SHELLS.forEach((s, i) =>
+      buildShell(at(s.site, `shell-${i}`), s, i, ground),
+    );
+    buildYard(at(YARD, 'site-yard'), ground);
+  },
+});
+
+/** The graffiti-covered retaining wall on the right at 296-386 m (graffiti-wall.ts). */
+export const graffitiWallLandmark = landmark({
+  id: 'vodno-graffiti-wall',
+  areas: wallStretches().map(({ site, len }) => ({
+    site,
+    rect: [-0.5, len + 0.5, -0.3, 1.0] as [number, number, number, number],
+  })),
+  colliders: (g) => graffitiWallColliders((x, z) => g.height(x, z)),
+  meshes: (ground) => [wallMesh(ground), graffitiMesh()],
+  build: (at, ground) =>
+    buildGraffitiWall(at(GRAFFITI_SITE, 'graffiti-wall'), ground),
+});
+
 export const VODNO_LANDMARKS: Landmark[] = [
   srednoVodnoLandmark,
   summitLandmark,
@@ -815,5 +1467,12 @@ export const VODNO_LANDMARKS: Landmark[] = [
   roadsideGazeboLandmark,
   pulloffGazeboLandmark,
   trailLotLandmark,
+  startCourtsLandmark,
+  residenceRoofLandmark,
+  startLotsLandmark,
+  startTowersLandmark,
+  cornerHouseLandmark,
+  startSiteLandmark,
+  graffitiWallLandmark,
 ];
 export { VODNO_FLATS } from './sites';

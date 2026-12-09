@@ -81,6 +81,7 @@ const BY_MAP: Record<string, TextureId[]> = {
     'lot_roof_tiles',
     'lot_roofing',
     'lot_rust_post',
+    'lot_shade_net',
     'lot_sheet',
     'lot_solar',
     'macro',

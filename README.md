@@ -17,12 +17,12 @@ for a level, feel free to suggest it!
 
 [![Gravel Rally - Zastava at the Ajvatovci start](src/games/rally/screenshots/start.jpg)](src/games/rally/)
 
-|                                                                                               |                                                                                               |
-| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| ![Rally, Ajvatovci start street](src/games/rally/maps/ajvatovci/screenshots/start-street.jpg) | ![Rally, Jackie Robinson Parkway](src/games/rally/maps/jackie/screenshots/parkway-bridge.jpg) |
-| ![Rally, Ajvatovci at night](src/games/rally/maps/ajvatovci/screenshots/night.jpg)            | ![Rally, Jackie Robinson Parkway at night](src/games/rally/maps/jackie/screenshots/night.jpg) |
-| ![Hole Island, City Island](src/games/hole/screenshots/city-late.jpg)                         | ![Hole Island, Toy Emporium](src/games/hole/screenshots/toy-late.jpg)                         |
-| ![3, 2, 1 Kabooom, the Quarry arena](src/games/kaboom/screenshots/quarry.jpg)                 | ![3, 2, 1 Kabooom, Sea Deck](src/games/kaboom/screenshots/sea.jpg)                            |
+|                                                                                               |                                                                                        |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| ![Rally, Ajvatovci start street](src/games/rally/maps/ajvatovci/screenshots/start-street.jpg) | ![Rally, Jackie Robinson Parkway](src/games/rally/maps/jackie/screenshots/parkway.jpg) |
+| ![Rally, Ajvatovci at night](src/games/rally/maps/ajvatovci/screenshots/night.jpg)            | ![Rally, Kew Gardens](src/games/rally/maps/jackie/screenshots/kew-gardens.jpg)         |
+| ![Hole Island, City Island](src/games/hole/screenshots/city-late.jpg)                         | ![Hole Island, Toy Emporium](src/games/hole/screenshots/toy-late.jpg)                  |
+| ![3, 2, 1 Kabooom, the Quarry arena](src/games/kaboom/screenshots/quarry.jpg)                 | ![3, 2, 1 Kabooom, Sea Deck](src/games/kaboom/screenshots/sea.jpg)                     |
 
 ## What is in here
 
@@ -97,7 +97,7 @@ source-available rather than OSI "open source".
 Two things are **not** covered by that licence:
 
 - the baked map data of the real maps (in `src/games/rally/maps/<id>/`: `data.json`, `route.json`, `horizon.json`,
-  `junction*.json`, `canopy.json`, `culverts.json`, `buildings.csv`, `preview/<stage>.json` + its `<stage>-<season>.jpg` renders) is derived from OpenStreetMap and other open
+  `network.json`, `junction*.json`, `park-*.json`, `markings.json`, `canopy.json`, `culverts.json`, `buildings.csv`, `preview/<stage>.json` + its `<stage>-<season>.jpg` renders) is derived from OpenStreetMap and other open
   datasets and stays under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) with attribution, so it can be
   reused freely under those terms;
 - third-party models and data keep their own licences, see [`THIRD-PARTY.md`](THIRD-PARTY.md).

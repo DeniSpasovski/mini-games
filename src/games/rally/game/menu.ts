@@ -111,6 +111,7 @@ import {
 import { Showroom } from './showroom';
 import { replayUrl } from './replay/debug-export';
 import { confirmButton, nameForm, storageLine } from './replay/manage-ui';
+import { clearGenCache, setGenCacheEnabled } from '../world/gen-cache';
 import {
   deleteReplay,
   isNamed,
@@ -245,6 +246,25 @@ const PROPS: SourceLink[] = [
     label: 'Poly Haven models',
     url: 'https://polyhaven.com/models',
     note: 'service park table and chairs, generator, jerrycans, underpass wall lamps, power poles, village benches, bins, utility cabinets, picnic tables; the grass, nettles, dandelions, ferns and reeds by the roads; the rock bands - CC0',
+  },
+];
+
+const NIGHT_SKY: SourceLink[] = [
+  {
+    label: 'Yale Bright Star Catalogue (NASA HEASARC)',
+    url: 'https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html',
+    note: 'the stars of the night sky - public domain',
+  },
+  {
+    label: 'CGI Moon Kit (NASA Scientific Visualization Studio)',
+    url: 'https://svs.gsfc.nasa.gov/4720/',
+    note: 'the moon - NASA, public domain',
+  },
+  {
+    label:
+      'Deep Star Maps 2020 (NASA/Goddard Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC)',
+    url: 'https://svs.gsfc.nasa.gov/4851/',
+    note: 'the Milky Way',
   },
 ];
 
@@ -484,7 +504,8 @@ class MainMenu {
         this.panel.getBoundingClientRect().right -
         bg.getBoundingClientRect().left,
     );
-    this.showroom.setCar(this.car.id, this.livery, this.badge);
+    // The start screen car already wears the tyres + suspension it gets by default on the last picked stage.
+    this.showSetupCar();
     window.addEventListener('keydown', this.onKey);
     // Console handle: __rallyMenu.showroom
     (window as unknown as { __rallyMenu: MainMenu }).__rallyMenu = this;
@@ -758,6 +779,8 @@ class MainMenu {
       ${links(PLANTS, '')}
       <h2>Props</h2>
       ${links(PROPS, '')}
+      <h2>Night sky</h2>
+      ${links(NIGHT_SKY, '')}
       <h2>Physics</h2>
       <h3>Tyres</h3>
       ${links(TYRE_RESEARCH, '')}
@@ -1829,6 +1852,22 @@ export function buildOptions(opts: {
       (v) => set({ ambientOcclusion: v }),
     ),
     'soft shadows in corners and under cars · High graphics only · costs GPU',
+  );
+  row(
+    'Stage cache',
+    choice(
+      [
+        [false, 'Off'],
+        [true, 'On'],
+      ],
+      s.stageCache,
+      (v) => {
+        set({ stageCache: v });
+        if (v) setGenCacheEnabled(true);
+        else clearGenCache();
+      },
+    ),
+    'a stage played before loads faster · keeps up to ~300 MB on this device · Off deletes it',
   );
   const vol = document.createElement('input');
   vol.type = 'range';

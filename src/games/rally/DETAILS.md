@@ -13,6 +13,7 @@ sim-lite physics that is still fun on a keyboard.
 | Map viewer  | `/games/rally/map-viewer.html?map=test&stage=test&grid=1&splat=1`  | a map with one of its stages from above: layers, click to inspect, "Drive from here" (Tool pages below) |
 | Car viewer  | `/games/rally/car-viewer.html?car=skoda_rally&seed=5`              | one car: livery, door plate, pose, wheels, lights, specs, sound, on grass or a road backdrop            |
 | Asset debug | `/games/rally/asset-debug.html?asset=tree:pine_tree&season=autumn` | every prop, car (`car:<id>`), tree type (`tree:<type>`) and texture (`tex:<id>`) as the game draws it   |
+| GPU trial   | `/games/rally/gpu-trial.html?stage=vodno&r=webgpu`                 | v2 render core trial: one stretch of a stage in WebGPU / WebGL 2 fallback / today's renderer, benchmark |
 
 ### Tool pages
 
@@ -27,12 +28,16 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   (scatter, tree debug `F6`, road centreline, stage route + markers, chunk grid, splat, drainage lines + culverts `drain=1`, wireframe, fog); click the terrain for a picked point (position,
   height, slope, surface, cover; real maps: lat / lon, satellite and Street View links; "Drive from here"); buildings (`building=<id>`); `along=<m>&zoom=<f>`
   flies to a spot on the stage road.
-- **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), livery `seed`, `paint`, `tyre`, door plate `num` / `rally`, camera presets
+- **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), livery `seed`, `paint`, `tyre`, door plate `num` / `rally`, `crew`, camera presets
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
 - **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (props seed / variant / LOD / instances / gap / wire /
   bounds / colliders; box buildings Width / Wall height / Depth (`size=width,wall height,depth` in metres; shown with their windows and door); trees seed / variant / instances / season / leaves and a Tree tuning section: leaf cover, sprite size, sparse share / cover, light / clump colour spread, bare - regrown live, in the URL; cars livery seed; textures repeat), info, camera and scene; `F6` tree debug views.
+- **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
+  drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
+  (WebGLRenderer); generated trees as pack trees of the same height (`trees=0` drops them). "Run benchmark" (`run=1`) drives the camera down the
+  road at 90 km/h and reports fps, frame / CPU / GPU ms and draws (`__trialResult`). Own shell, not `viewer-shell.ts`.
 
 **URL parameters** (any of the play ones skips the menu):
 
@@ -92,14 +97,15 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 
 - **Menus** (`game/menu.ts`): welcome -> **select stage** (route outline of the stage and 150 m either side, orbiting 3D view of
   the stage, length, splits, best time; every stage shows a pre-baked stage card, `tools/stage-card.ts`, cropped to the stage +
-  500 m and re-baked with `?bakecard=<stage id>&season=all` / `?bakecards=1&season=all` only when asked, one picture per
+  500 m (north-up; `previewCut: 'route'` turns it along the route, 4096 px long, faded out past the map's bounds) and
+  re-baked with `?bakecard=<stage id>&season=all` / `?bakecards=1&season=all` only when asked, one picture per
   season, each with a small copy in the JSON that shows until the full picture has loaded; `stageCardHash` covers only
   what the card draws, so text edits need no re-bake) -> **select car** ->
   **Start stage** with the recommended set-up, or **Setup car** (small button left of the livery picker). The car stands in a 3D showroom (`game/showroom.ts`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
-  cars with `physics.noTractionControl` / `noAbs`), car number (door plates), start camera. Saved in localStorage (`game/settings.ts`).
+  cars with `physics.noTractionControl` / `noAbs`), car number (door plates), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
 - **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the menu's median
   frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
 - **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present at
@@ -203,10 +209,33 @@ Per-map settings live in `MapDef.environment`; everything has a default.
 
 - **Light:** the sun follows `timeOfDay` (or `sunElevation` / `sunAzimuth`); a lower sun is warmer and dimmer (raise `exposure`).
   Cool sky fill + warm ground bounce; a PMREM of the sky gives paint, glass and water reflections.
-- **Sun against sky** (`DAY_LIGHT` in `engine/environment.ts`): on flat ground the sky gives about a third of the sun's
-  light, so cast shadows are dark; faces turned from the sun get the ground's bounce (the hemisphere light's ground
-  colour). Only the env map's diffuse share is cut (`envDiffuse`, `wsEnvCut`); reflections keep `envIntensity`. Under a
-  cloud deck it eases back to the full sky. The studio uses `CLASSIC_LIGHT` (sky at three quarters of the sun); `?look=classic` shows it in game.
+- **Per-map light** (the studio; night has its own, `engine/night.ts`): the map's numbers with
+  `CLASSIC_LIGHT` in `engine/environment.ts` (sky at three quarters of the sun, no bounce). `DAY_LIGHT` (sky a third of
+  the sun, warm bounce) stays the reference for the lamps' strength and the dusk blend.
+- **Physical light (the game's light by day, not in the studio):** one atmosphere model
+  (`engine/atmosphere.ts`: Rayleigh, Mie from the map's `turbidity`, ozone, multiple scattering; CPU, once per apply)
+  replaces `DAY_LIGHT`, `skyBrightness`, `fogColor` and all of `goldenHour` but its grade.
+  - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
+    disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light.
+  - Sky light: the env scene as a `LightProbe` (SH9) for every material (Lambert trees, crops, far forest and horizon take
+    no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
+    `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and
+    navy; the exposure meters against it. Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
+    terms, everything else takes the terrain's sky in view and loses the share the stand of trees round it shuts out
+    (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
+    (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
+    shade a leaf takes only a share of the sun (`V2.leafSun`), every leaf (near card, impostor, far forest) any sun (`V2.leafLit`, else lit tips
+    seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash
+    out): all were tuned to the per-map light's weaker sun.
+  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it.
+  - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
+    (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
+    like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
+    (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`), never by the frame, so it
+    cannot chase itself; the env map's sunlit ground a car
+    reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
+    light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
+    the scene light (`V2.white`), the map's own tone curve (ACES) and grade.
 - **Shadows:** three layers, each taking over where the one before ends, blended in `engine/world-shading.ts`
   (`SUN_TERMS`, `SUN_SHADOW`):
   - the sun's shadow map ahead of the camera (`quality.shadowExtent`, snapped to texels), every frame. Trees cast into
@@ -281,6 +310,12 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `world/ground-moisture.ts`). `groundTint.shade` darkens the floor under crowns and shuts that share of the sky light out (`CANOPY_FLOOR`,
   `engine/world-shading.ts`). The meadow scans carry the old tile's olive hue so each map's `groundTint` keeps its look. Chunks beyond the first LOD band use the cheaper `TERRAIN_FAR` material
   (`world/terrain-material.ts`): no relief, one tap per layer, no specular environment lookup.
+  - Ground PBR (`GROUND_PBR`; `?groundpbr=0` turns it off to compare): each colour tile's alpha is the scan's roughness pattern around the flat
+    terrain's mean (`ROUGH` in the bake); the normal tiles (`<layer>_n.webp`) are x | y as two grey halves (lossy WebP halves red / green, which bent
+    the normals ~10 degrees). Terrain and gravel road use both within the relief distance (`setTerrainDetail`, 45 m on High) and fade to a flat 0.96
+    roughness beyond it. Rule: the near detail must not shift the mean, or a band shows where it fades - the roughness mean stays the flat one, the
+    albedo makes up the light a tilted relief facet loses (`/ dot( normal, nonPerturbedNormal )`) and the fade starts early (`RELIEF_FADE`). Dry
+    gravel keeps half its specular (`GRAVEL_SPEC`, road and verge): the full grazing sheen turned the far road grey against the brown near road. Rebake: `python3 -I scripts/ground/bake.py sources/rally/polyhaven` (scans in `<id>/`, see its `DETAILS.md`).
 - **Effects:** dust, haze and water splash (`game/dust.ts`; sprites fade into the ground or water under them, `floor`), gravel spray as tumbling stones
   (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
 - **Car lamps** (`CarModel.setBrake(level, reversing)`, `part-materials.ts` `lamp()`, `cars/shared/lamp-halo.ts`): with the lights off a lamp is dark (by day
@@ -307,7 +342,7 @@ its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilo
 | `test`      | Forest Rally    | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                           |
 | `ajvatovci` | Ajvatovci Hill  | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                       |
 | `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb                                                                                            |
-| `jackie`    | The Jackie      | real world (New York), 7.3 km parkway with bridges and portals                                                                                                 |
+| `jackie`    | The Jackie      | real world (New York), 7.4 km parkway with bridges and a tunnel, on the v2 road engine (`world/v2/`)                                                           |
 | `galichica` | Galichica       | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test           |
 | `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car |
 
@@ -441,6 +476,21 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Generated trees' leaves** (`trees/leaves/<style>.webp` + `-n.webp`, `scripts/trees/bake-leaves.py`): the broadleaf and
   pine sprays are photo crops of the same LOLIPOP packs' leaf textures (normal + thickness from the pack normal map), decoded
   in the tree worker (`trees/leafphoto.ts`); node tests, vines and the narrow / juniper styles keep the drawn atlas (`leaftex.ts`).
+  Shading (`trees/materials.ts`): each card's value (+-15 %) and hue spread round its tree's tint, seeded by its centre
+  (`CARD_VALUE` / `CARD_HUE`, vertex only), so a crown is never one flat tone; inside a card a smooth hue / value pattern
+  over the atlas (`LEAF_HUE` / `LEAF_VALUE`, patches of two or three leaves, no texture fetch, faded out where a pixel spans
+  a patch) sets leaf against leaf. The atlas is near grey, so the colour is the species palette's (`foliage.palette`):
+  summer broadleaf palettes (and the green stops of the spring / autumn ramps, `trees/seasons.ts`) sit at hue ~110-125
+  (CIE LCh), chroma ~25-40, like sunlit leaves; conifers stay bluer and duller; spring's fresh greens no lighter than
+  L* 44. On a season ramp a leaf mixes its two neighbouring colours, but picks one where they are far apart (`RAMP_PICK`
+  in `trees/mesh.ts`: green leaf or yellow broom bloom, never a muddy mix); blossom is not drawn (petals on leaf cards
+  read as dead leaves). A sprite's own crown shades it by its depth along the sun in the crown's ellipsoid
+  (`fitShadeCrown`: the radii that hold most of the leaves, so one long limb does not size it); near the camera half of
+  that is a seeded sun-fleck-or-shade roll per card (`DAPPLE_MIX`). The light through a back-lit leaf (`FOLIAGE_TERM`)
+  is its albedo less most of the blue: yellow-green. Seen from below a card shows a share of its leaves' paler underside (`vTreeUnder`, `UNDER_MIN`..1 per card). Impostors (far forest too) shade their crown like the
+  far sprites: the light through the crown's ellipsoid to the pixel's baked point (`IMPOSTOR_SELF_SHADE`), on the sun and
+  the sky, so a far tree has a darker heart and underside; their third atlas layer holds the sprites' thickness and AO
+  (the AO darkens the sky light only, as on the sprites).
 - **Hero trees** (`pack_pine` / `pack_oak` / `pack_fir` / `pack_birch` / `pack_maple` / `pack_elm` / `pack_willow` / `pack_lilac` /
   `pack_bush`, `assets/builders/tree-packs.ts`): CC BY pack models, kept in the catalog but used by no map (every map grows
   generated trees only; they cost too much). The hooks stay: `MapDef.heroTrees` (a share of a species' scattered trees near
@@ -487,7 +537,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
     `world/road-mesh.ts`), the loose gravel pushed aside (a ridge between the tracks, a berm along each edge), water standing in the tracks when wet, and an
     edge that thins out into the verge (dithered; the ribbon is opaque and drawn before the terrain, so the terrain under it is not shaded twice). The gravel
     tile is darker and browner than the scan (`GRAVEL_LUM` / `GRAVEL_TINT` in `scripts/ground/bake.py`; `GROUND_MEAN.gravel` follows): compare it with the
-    verge in the map viewer (`along=300&zoom=0.2`) after changing the tile or either shader. The road bed has lumps and dips in the same order as the car's
+    verge in the map viewer (`along=300&zoom=0.2`) after changing the tile or either shader. Near the camera it takes the scan's normals and roughness
+    as the verge does (the packed tracks flatter and fully rough). The road bed has lumps and dips in the same order as the car's
     own bumps (`surfaceBump`, gravel 15 mm).
 - **Road paint** (`RoadDef.markings`): lane lines (solid or dashed) and left / straight arrows as thin meshes over the road
   (`world/road-markings.ts`: `roadPaint` is the pure geometry, `roadMarkingsMesh` the meshes; textures `road_paint`,
@@ -532,14 +583,219 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `pads.ts`; Ajvatovci `start-row`, `hilltop`, `station`; Vodno's car parks, gate, start-street flats and wall, and the brick hotel behind the side street at
   the first crossroad: `maps/vodno/landmarks/`, `start-blocks.ts`, `start-wall.ts`, `hotel.ts`). A `PathDef.bare` street gets no kerbs / sidewalks / lamps
   inside `cityStreets` reach.
-- **City maps** (`jackie`): one-way carriageways, bridges and decks, portals, junction plazas, parkway lanes, continuous
+- **City maps** (Jackie v1, retired; the code is kept for the next city map): one-way carriageways, bridges and decks, portals, junction plazas, parkway lanes, continuous
   barriers, retaining walls, gores, overhead signs, kerbs / crosswalks / lamps, parked vehicles (`world/bridge-mesh.ts`,
-  `portals.ts`, `plazas.ts`, `parkway-lanes.ts`, `barriers.ts`, `cut-wall-mesh.ts`, `street-detail.ts`). Plaza queries look
-  only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all
+  `portals.ts`, `plazas.ts`, `parkway-lanes.ts`, `barriers.ts`, `cut-wall-mesh.ts`, `street-detail.ts`). Streets with the
+  street model (`PathDef.layout`) get a paint layer (`street-markings.ts` lines, `street-glyphs.ts` stop bars / arrows / bike
+  symbols, `merge-paint.ts` at carriageway splits), measured sidewalks, tree lawns and driveway kerb cuts; `terrain.lotYards`
+  greens the yards; `overheadSigns.splits` puts guide gantries over an interchange. The height grids drop one- and two-cell
+  crests (`deRidge`, `world/heightfield.ts`): a row of spikes where two terrain carves leave a thin strip between them.
+- **Surveyed heights and walls** (Jackie v1, retired): `road.heights`
+  (spot elevations on the stage road, `Road.applyHeights`), `streetHeights` (`TerrainGenerator.spotCorrections`),
+  `road.bridgeClearance` and a span's `clearance` / `ramp` / `open`, `retainingWalls` (terrain step `applyWalls` + the wall in
+  `cut-wall-mesh.ts`, `world/retaining-walls.ts`), measured bridge outlines (`decksInOutline` in `maps/shared/deck-fit.ts` +
+  `deckStructures`: every street inside is deck, on one plane through the spots, `TerrainGenerator.onDeckStructures`).
+  Test: `deck-fit.test.ts`.
+- **Junction cores** (`junctionAreas`, `world/plazas.ts` `insideCore`): one source (the survey's street surface), no ribbons or paint
+  inside; the streets leading in get a crosswalk at the core edge (`street-detail.ts`). `ribbonAreas` keep the ribbons.
+- **Network rules** (all maps): a side road is never joined to the stage road across another carriageway / parkway lane or a
+  street running alongside it (`connectPaths`); on a city map a street alongside never breaks the stage road's barrier (only
+  ramps / parkway lanes merge in); lane paint stops where another street crosses or meets at its level (`road-mesh.ts` `crossed`); the barrier
+  breaks over a gore wedge and starts behind its crash cushion (`gore.ts` `inGore`); a twin deck end that continues into another deck
+  is not grown (`alignTwinDeckEnds`); no shoulder gravel under the middle of a stage-road span (`TerrainGenerator.splat`).
+- Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all
   (`tests/rally/plaza-index.test.ts`).
 
 City-map rules (streets keep their own height line, no terrain through decks, bug-fix workflow): rally-maps skill "Bridges and
 underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-roads`, `water`, `railways`, `stage-signs`.
+
+## Road engine v2 (`world/v2/`, maps with `MapDef.network`)
+
+A map with `network` gets every road from one model instead of the per-feature rules above (`jackie`; the other maps run
+the per-feature rules above). Plan + research: local `sources/rally/ROADS-V2.md`. The data shape is the switch: `World` / `TerrainGenerator` build a
+`Network` when `map.network` is set, and `road-mesh.ts` runs `netMeshJob` instead of the stage / path ribbons.
+
+| Step      | File                         | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| import    | `scripts/realmap/network.py` | OSM ways -> `network.json`: junction-to-junction edges (way joints chained away, a tunnel is its own edge), nodes with OSM ids, per-segment tags, the stage route                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| survey    | `network_survey.py`          | config `survey`: `surveyWidth` per edge (NYC roadbed minus medians, curb to curb), `stage.widths`, `survey.heights` (spot heights), `survey.walls`, `survey.lidar` (1 m lidar ground tiles in `data.json` + lidar spot heights on the roadbed near the stage, one source per area); `--survey-only` re-applies it without an OSM fetch; `--city-buildings` adds the NYC footprints the bake lacks (`buildings.city_buildings`)                                                                                                                                                        |
+| patches   | `v2/patches.ts`              | `network-patches.json`: `moveNode` (`hold`: the layout passes leave it there), `holdLine` (the right-of-way pass leaves an edge on its traced line), `plainSide` (no kerb or planted strip on a side, its paving widened by `apron`, on to a stage barrier beside it), `streetSide` (a side that is never a median strip: its kerb and sidewalk stay), `dropEdge`, `addEdge`, `setTemplate`, `setLanes`, `pinHeight`, `setStructure` (edge `stage`: the stage route's own OSM bridge / tunnel spans, e.g. a stale bridge tag set to `ground`) by stable id (unknown ids are reported) |
+| templates | `v2/templates.ts`            | cross-section per OSM class and region pack (`nyc`, `mk-rural`): lanes, parking, shoulders, kerb, lawn, sidewalk, paint, barriers, daylight rule, design grade                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| network   | `v2/network.ts`              | sections (a side facing a parallel road gets a median, no parking / sidewalk), right of way (`separate`), stage merges, junctions, crossings, profiles, banking, walls                                                                                                                                                                                                                                                                                                                                                                                                                |
+| junctions | `v2/junction.ts`             | arms cut back at their kerb corners + kerb returns, one polygon per node, clusters (divided roads) as a union outline, sidewalk corners                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| field     | `v2/field.ts`                | `ground` (terrain conform: sections own the ground, the lower one wins, daylight slopes / walls) and `top` (the physics surface)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| meshes    | `v2/mesh.ts`                 | sections with a body, kerbs, sidewalks, junction paving, paint + crosswalks / stop bars, walls, decks, tunnel (roof slab, headwalls, lamps), barriers                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| dressing  | `v2/dressing.ts`             | lamps, street trees, parked cars, signals (instances) and the colliders of barriers, parapets, walls, piers                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+Rules the solver keeps (each one replaces v1 per-site fixes):
+
+- **Structures from the graph**: OSM bridge tags + every crossing without a shared node (by OSM `layer`) make the upper way a
+  deck over the lower one's section; a stage-road `under` span of 40 m+ or an OSM tunnel of 30 m+ is a tunnel: an open trench
+  under a roof slab mesh, the streets on top run on the slab. A way ending against another one without a node is cut back
+  clear of it, or (over a tunnel) lifted onto the slab. One-off bridges (`NetworkDef.decks`, by the OSM ids of the ways
+  beneath): the deck is at least `length` long and covers the lower road's skewed footprint, walls + coping included
+  (`skewFootprint`); `median: true` decks the median between the two carriageways' decks too (`medianDecks`: slab,
+  land held under its soffit); `parapet: 'jersey'` casts the roadside Jersey barrier on its edges (`jerseyParapet`,
+  concrete fascia). One span, no piers.
+- **Heights**: each way's land profile is a designed vertical alignment (`designProfile`: PVIs fitted to the land within the
+  class's tolerance, grade-limited, parabolic vertical curves), not a filtered ground line; clearances at every crossing (the
+  upper way rises as far as its junction ends allow, the lower one dips for the rest, the stage road too); one height per
+  junction node, the ways eased to it.
+- **Corridor**: the stage road's other carriageway (a motorway / trunk way alongside it at the same land level, `corridor`)
+  follows the stage road's profile at the same station (`coupleTo`, land profile and final profile), keeps its own crossing
+  dips and junction ends; its nodes sit on the stage profile. A short stage `under` span gives the street over it a deck;
+  two decks of one way closer than `DECK_JOIN` are one span (both carriageways + the median).
+- **Connectors**: a kerbless way joining a through road at a shallow angle (on the stage road or at any node with two arms in
+  line, `mergeNodes`) merges: no junction polygon, it runs edge to edge with its host and tapers in over `MERGE_TAPER`, takes
+  the host's plane (`coupleMerges`), its mesh is stitched to the host's pavement edge (`MERGE_STITCH`), its lines stop under
+  the host and the host's edge line is broken beside it (lines within `MERGE_LINE_GAP` of other paving stop; the merge's
+  edge columns run `MERGE_UNDERLAP` under the host, so no seam shows). While the host's edge lies within `GORE_MAX` of the ramp's, the
+  wedge between them is paved (`Way.gore`, `goreAt`: one more mesh column per side, driven as pavement, no slab side, the
+  terrain cut under it); past it the roads part over a verge.
+- **Right of way**: a lower-ranked way alongside a higher-ranked one is moved off it (sections + room for a wall / barrier),
+  never within `CROSS_HOLD` of where its OSM line crosses that road at another layer (`tagLayer`: a grade separation);
+  barriers, parapets, lamps, trees and cars never stand on another road; a way's kerb / sidewalk is cut where another
+  pavement lies.
+- **Platforms + walls**: a wall is decided from the land as the other roads shape it (`NetField.ground` without the way
+  itself) and never stands on or beside another road at its level (`PLATFORM_PROBES`, `sectionByOther`): roads in contact
+  share one platform and only its outer edges get walls. A cut / fill deeper than the template's `maxCut` / `maxFill` is a
+  wall object (front, coping `WALL_BACK`, back face, end faces); the retained earth behind a cut wall stays level with its
+  top (`WALL_HOLD`), the setback trench stays under the coping (the drawn land is up at the earth past `WALL_CELL`,
+  `copingLand`, and the coping reaches a cell diagonal beyond that: no stairs along its back); a wall carrying a street at the rim has no parapet
+  (`wallCarried`). The drawn terrain drops to the low side's level within `WALL_CELL` of a wall face on its high side
+  (`NetField.wallCut`, physics keeps its ground), so no 1 m mesh triangle bridges the face in teeth; in front of a fill
+  wall it drops from the pavement edge (`fillBedFrom`) under a flat concrete bed. Coarse terrain LODs on v2 maps take the
+  lowest ground in their cell, so sunken roads stay open from the air.
+- **Survey**: a surveyed width scales the template's pavement (not on motorway / trunk mainlines); the spot heights on a
+  way's pavement replace the DEM in its land profile (within `SPOT_TRUST` m of it). The width never applies within
+  `TUNNEL_HOLD` m of a tunnel (`holdTunnels`); a spot over a bore's line and above the land is its roof, dropped only
+  on the way's own bore (± `TUNNEL_ROOF`) and, for every way, over an OSM tunnel stub shorter than `TUNNEL_MIN`
+  (`surveyHeights`), so the Queens Blvd tunnel keeps its design (`tests/rally/fixtures/jackie-tunnel.json`). The land
+  over a bore is not its floor (the street on its roof): a bore's land profile joins its open ends (`profiles`).
+  Lidar tiles: many small 1 m grids ahead of the 10 m one; `RealHeight` looks them up through a 128 m bucket index.
+  Buildings: a real outline is kept off the network by its own corners (`World.onNetRoad`), not its bounding box.
+  The stage width per station (`stage.widths`, 200 m median) narrows the stage pavement (`stageScale`, `Way.k`; laterals
+  stay in section metres, `worldT` / `sectionT` convert), not within `TUNNEL_HOLD` of the stage's own tunnels nor where
+  another pavement touches its edge (`WIDTH_CONTACT`: a ramp, a gore). Parkway mainlines with `widths` (survey `centre`:
+  the importer also moves them and the stage onto the city roadbed's centre, bores kept) narrow the same way
+  (`mainlineScale`, eased to the template over `WIDTH_END_EASE` into a junction / bore); the right-of-way passes
+  (`separate`, the node push) keep their gaps at the surveyed widths (`widthK`). Bores side by side share one row of
+  roof zones (`mergeHalls`). Up to `survey.wallsUntil` the stage's cut / fill
+  walls stand only beside a surveyed retaining wall (`surveyedWall`), else a bank.
+- **Road slab** (the v1 road slab rules on v2 sections): `NetField.meshSink` cuts the drawn terrain `SLAB_SINKS.asphalt` under the
+  pavement (ramped over `SINK_RAMP`), drops the verge `EDGE_DROP` past a kerbless edge, never under a deck, a tunnel or a
+  way passing under another; `slabSkirt` draws the slab's side (`SKIRT_DEPTH` down, `SKIRT_W` out, dark), none on other paving.
+- **Land between roads**: two roads within `BETWEEN_MAX` m with the point between them keep the land within `BETWEEN_HUMP`
+  of the higher edge (no mound between carriageways). A strip under `STRIP_MAX` m between two pavement edges / kerb backs
+  is one surface edge to edge (`stripHeight`, overriding each road's own cut / fill slope): a plane, eased to level with
+  the lower edge once steeper than `STRIP_FLAT`; the higher road's side is then a concrete face down to the drawn land
+  (`slabSkirt` / `kerbFace`, `faceLand`), and `NetField.stepCut` drops the drawn terrain within `STEP_CELL` / `WALL_CELL` of that face on
+  both sides so the 1 m mesh draws no teeth along it.
+  A step only up to `STEP_FACE` (the face a slab side can draw); a taller drop keeps the plane / bank. Within
+  `EDGE_HOLD` past an edge the drawn land stays under it, between two edges under the plane edge to edge. Under a tunnel
+  slab the land past a bore's side is its floor (`TRENCH_FLOOR`), a lane wall's back reaches the lower bore's floor. A cut
+  wall takes its height from the land right behind it (`NEAR_PROBE`), steps down at an open run end (`WALL_END_SLOPE`)
+  and is banned only where its own wall line runs under a deck (also a deck found over the next way of the same road at
+  a joint); there it stands up to the soffit and the land behind it rises to the deck. The way's own end is not an open
+  end; at a joint the wall runs on to the node, also where the wall pass saw the next way as another road
+  (`jointWalls`), and the two ways' walls meet there as one: the narrower way's face line and both tops ease to the
+  other's over `JOINT_EASE`, each end reaching `JOINT_OVERLAP` past the node (mesh `jointStep`). A fill wall
+  within `WALL_DECK_JOIN` of a deck end on its side runs on to the deck (never over a road beneath), from its parapet's end
+  on the parapet's lines; its concrete bed reaches the scaled pavement edge (`sideShift`). A lower-ranked road's cut wall within
+  `FACE_GAP` in front of a higher road's fill wall gives way to it (`facedWalls`): one face, the land between at the
+  lower road's level (also with no wall of its own, where the bank would be steeper than 1:1). Before a lower-ranked
+  street's fill wall the parkway's carriageways keep their own wall, up to the street's edge, and the fill wall goes. A street dipping under a deck caps its junction ends with its own ramp (`profiles`). No slab
+  skirt face hangs from a deck edge.
+- **Nothing in a lane**: a deck runs on (heights kept) while its way's own section still reaches over a road a storey
+  below (`decksOverLanes`, a skewed crossing); a barrier opens over another road's pavement; a pier stands only where
+  no pavement lies between the land and the soffit along its whole length (`pierClear`, mesh and colliders); a signal
+  stands on its arm's own line, never on another road.
+- **Edges at walls and slabs**: in front of a fill wall and on a deck the pavement runs level to the wall's / parapet's
+  inner face (no skirt, `slabSkirt`). A tunnel's slab top, side walls and headwalls come down under any street crossing
+  them lower than the slab's level (`NetField.streetBelow`), so no slab face stands in a street's lanes.
+- **Survey plazas** (`NetworkDef.plazas`, jackie: the Kew Gardens `junction.json`, lane-start
+  `junction-lane-start.json`, its own Queens Blvd box `junction-qb-east.json` and Highland Blvd at the start ramp
+  `junction-highland.json`, all `plaza_islands.py`): one paved
+  surface (`plazaSurface`); painted islands (NYC median 360010) get a yellow outline + hatch and the OSM zebra crossings
+  ladder bars (`plazaPaint`, `markings`). Streets running onto it are cut back
+  to a sample past its edge and pin its rim; streets wholly inside and the junctions inside are left out
+  (`Network.trimToPlazas`). The roads in the trench below (`Network.trench`) stay. Its height (`NetField.plazaField`) is
+  the slab top over a bore, the rim pins at the street ends, the edge of a trench road running on the ground and of a
+  junction's own paving at its level (`atGrade`, `junctionPaving`), the paving cells along a slab / junction edge held at
+  its level, and a Laplace fill in between plus the spots' Gaussian residual on the free cells (`plazaResidual`), with
+  nothing over the open cut. No paving step over 5 cm at a slab / junction edge (`plazaEdgeSteps`, network-v2 test). A trench road's cells are its own only where it is drawn (`drawnFoot`); the plaza mesh runs on 3 cm under
+  them (`plazaDrawn`), so no gap opens along the 1 m grid. The land holds under its rim, easing back up to the land out to `PLAZA_EASE`, and it stays 3 cm under any street end lying on it. Its
+  surveyed level (`Plaza.level`, `plazaDips`) comes from the spots inside and within `PLAZA_RIM` outside, except those
+  belonging to a road in the cut below (each spot to its nearest road; over a bore only a spot above the land is roof).
+  Every street meets that level where it crosses the rim, a bore under it dips so its roof carries the plaza, and a
+  portal under it takes the plaza's level as its rim (`tunnelSlab`). A cut wall holds the higher of the road or the
+  plaza behind it (`decideWalls`, `plazaNear`). Islands also stand on the land beside the roads, never on a pavement
+  (`onPaving`).
+- **City parks** (`NetworkDef.parks`, `scripts/realmap/park_block.py`: the block between the NYC roadbeds, OSM footways,
+  a fountain where an OSM footway ring closes round one): paths paved on the drawn land, a stone quatrefoil fountain with
+  a cylinder collider (`parkMesh`, `fountain`); the lawn is `landcover.paint` grass.
+- **Raised median beds** (`NetworkDef.medianBeds`, by stage station): the land between the two carriageways' median
+  Jerseys stands `rise` m over their edges (one plane up to `BED_STRIP_MAX` wide, eased in over `BED_EASE`), under its own
+  lawn from Jersey to Jersey (`medianBed`: the 1 m terrain's step under the Jerseys never shows); a `scatter` rule with
+  `along` plants it. A concrete pad on it (`NetworkDef.medianPads`, a convex outline): a slab on a plane fitted to the land
+  (`medianPad`). Cut walls with `wallStyles` `cap: 'lawn'` read thin: a coping with the lawn right behind it.
+- **Protected bike lanes** (`NetworkDef.bikeLanes`, `scripts/realmap/nyc_lanes.py` -> `markings.json`, NYC DOT Bike Routes on
+  the street centrelines): green, at the kerb of the outermost parallel roadway on the lane's side; a boulevard's service road
+  (another roadway beside it on one side only) carries it on its median side (`bikeLanes`).
+- **Painted medians** (`NetworkDef.paintedMedians`, NYC planimetric 360010 via `nyc_lanes.py`): outside the plazas, a
+  yellow outline + hatch on the highest paving under each (a street on its deck), the same painter as the plazas' (`markings`).
+- **Bores under the stage**: the roof never stands above the stage where it crosses (`stageRoof`).
+- **Road beside road**: two roads side by side are one platform within `ROAD_STEP`; a higher step between them is walled
+  (no room for a slope), below the template's `maxCut` for open land (`wallsOf`). Walls under a deck reach its soffit
+  (`UNDERPASS_*`), and no cut wall stands taller than a road passing above it (`WALL_UNDER_ROAD`, `WALL_FENCE_CLEAR`).
+- **Parkway look** (drive videos): lamps on the right verge only (`lampSide`, `lampOff`), a concrete barrier at the foot of
+  cut walls (`cutBarrier`, `barrierPlan`; a free Jersey run end turns down into the ground, `JERSEY_END`), a steel girder
+  ceiling with two lamp rows and steel columns in tunnels (the map's `tunnels` girder depth per tunnel sets the real clearance, `TUNNEL_GIRDER_DEFAULT` elsewhere; portal plates name the widest street carried, `portalPlates`), dark inside (`tunnelRoofs` -> world-shading `wsRoofAt`: no sun and `TUNNEL_SHADE` less sky light past `PORTAL_LIGHT` m, the zones game/rain.ts `roofZones` also keeps dry), turn arrows in each lane before a street's ends from OSM `turn:lanes` (`turnArrows`, `arrowGlyph`), a median barrier that stays up along a ramp's painted gore and opens only at the taper, a double solid lane line in winding runs of curves tighter than
+  `solidLaneRadius` (`solidLaneRuns`; a lone short bend keeps its dashes, `SOLID_MIN`; the other carriageway follows the stage road's curves), wall / fence style per stage stretch
+  (`network.wallStyles`: concrete / stone wall, railing / chain-link / none on its rim, outer barrier jersey / guard rail /
+  none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
+  graded grass banks in place of cut walls by edge stretch (`network.banks`), ground fences that run on behind an exit
+  ramp's foot (`roadFences` `ramps`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
+  girders under a higher slab, masonry abutments), cement-concrete pavement per stretch
+  (`network.pavement`, tile `concrete_highway`; highway ramps take the nearest stage station). v2 parkways and ramps use
+  their own calm tile `asphalt_parkway` (v1 keeps `asphalt_highway`); v2 stone / concrete take more sky light so the
+  shade side is not dark slate (`structureMaterials`); the v2 concrete (walls, copings, abutments, decks, bores) is the
+  Poly Haven cast-concrete scan with its normal and roughness maps (`engine/facades/cast-concrete*.webp`,
+  `scripts/facades/bake-concrete.py`; the Jerseys use the weathered barrier scan `engine/facades/jersey*.webp` from `scripts/facades/bake-jersey.py`). Lines use the worn `road_paint` tile of v1 / Vodno, yellow a faded
+  parkway yellow (`YELLOW`).
+- **Shadows**: every v2 caster has its own depth material (`plainDepthMaterial`): three's shared one switches program by
+  draw order, so the load's warm frame missed the railings' double-sided variant (a mid-stage stall).
+- **Stage ends**: a way running straight on from the stage road's last node, or arriving in line at its first one
+  (`runsOnAtStageEnd`: the Jackie start ramp), carries the road on; it is never a merge (`stageNodes`), so the run-out
+  leads into the interchange and the start ramp ends at the stage road's first sample, at its height.
+- **Shared decks**: an edge's `deckWith` names the edge whose roadway is on the same bridge roadbed (the Jackie start
+  ramp beside Highland Blvd). The two run edge to edge (`separate`: the roads the partner runs on as do not push it off)
+  and their decks are one structure (`pairDecks`, its slab only under them). Their facing sides keep no kerb, median or
+  edge line (`buildSections`), the wedge between them is paved and driven like a merge's gore (`gores`), and no barrier
+  stands between them or between the stage road and the partner (`sharedRoadbed`).
+- **Painted gores** (`NetworkDef.paintedGores`): a white outline and chevrons on the pavement, each chevron's point on
+  the gore's middle line toward its first vertex (the Jackie start ramp's gore beside Highland Blvd, from the NYS 2024
+  orthophoto).
+- **Spans**: a deck's abutment stops at the soffit over a road passing under the deck end; a junction polygon over a road a
+  storey below is a deck (soffit + fascia).
+- **Physics**: inside a section the section is the surface (kerbs, decks, tunnel floors exact); a blind probe on the stage
+  road keeps the stage road. New surfaces `asphalt_city`, `concrete`, `paint` (lane lines, crosswalks) have their own grip.
+- **Detail by distance** (`STAGE_NEAR` = 30 m from the stage road): within it everything is drawn in full. Past it, rows
+  of a way that lie on the straight line between their neighbours are dropped (`thinRows`: its surface, kerbs, sidewalks;
+  paint strips; up to 10 m apart, 3 cm in plan, 3 mm in height), only where nothing else decides a row there: no other
+  road, plaza, wall, deck or face down to lower land beside it, the span's end rows too. Street space and junctions keep
+  their full triangulation (a coarser one moved visible paving).
+- **Order of queries**: the field's answers never hang on which point asked first (the terrain worker and the page ask
+  in different orders): a sample's at-grade test is its own (`besideAtGrade`), and its ground lookups use their own
+  nearest-way lists, not the ones the caller is still walking.
+- **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
+  each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
+  run end is still swept.
+
+Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other
+carriageway on the stage profile, stage surface, slab sink + skirt, survey, the tunnel fixture, lamps, cut-wall barrier, land
+between carriageways, colliders off other pavements), the generic world / stage tests; `integration-tests/rally/stage-jackie.test.ts` (autopilot, every car). `Network.debug` (`base`, `dips`) exposes the solver to tests and the map viewer
+(`window.__mapViewer.world.gen.net`).
 
 ## Cars
 
@@ -593,6 +849,13 @@ underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-r
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
 - Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed
   (`scripts/car-model/glb-meshopt.mjs`, about half the size, same meshes; `car-glb-meshopt.test.ts` checks every file).
+- **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-helmet.ts` + `crew-gear.ts`): a driver and co-driver in every car whose cockpit
+  shows through its glass. They are built for that car from `model.cockpit` (seat, steering wheel, roof and floor as modelled; `rhd` swaps the
+  seats; measured with `scripts/car-model/cockpit.py`): hips in the seat, hands on the rim of the car's own wheel, the co-driver with the pace
+  notes, closed-visor helmet (no face is drawn), head restraint and harness. Built in the people worker, a mid level by default and the full one
+  when the camera is within a few metres. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one in a demo cockpit.
+  - Suit and helmet match the livery without copying it: a painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives its colours and
+    motif (`CrewLivery`, `cars/shared/livery.ts`); without one the crew wears the paint colour with white panels (`plainCrew`).
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
   doors. Liveries carry no numbers or lettering.
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.
@@ -717,7 +980,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Terrain tiles merge per LOD band and reuse released geometry (`terrain-renderer.ts`, `MERGE`, `SPARE_TILES`). A block
   over the map edge merges too, cut to the map (`grid`): never a strip of single chunks along the edge.
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
-  (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; a warm-up mesh compiles the variant at load.
+  (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (a v2 map's far tiles come from the terrain worker after it).
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
 - Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`).
@@ -773,12 +1036,30 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Loading ends with a warm-up (`RallyGame.init`): compile, then one render with culling off, so shaders (shadow pass
   included) and uploads happen behind the loading screen. A material first used mid-stage compiles then (a hitch): it
   must be in the scene at load (`assetIds` adds the world-placed assets).
+  Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
+  after the screen goes.
+- **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load
+  generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards; the tree
+  impostors are in the tree cache) is written
+  after the load in idle time; the next load of that stage reads it back in the worker (buffers handed over, no decoding
+  here) and takes it instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
+  no stale entry after any code or map change) and the scope `<map>|<stage>|<season>` (what `new World` is built from);
+  other builds' entries are deleted on the next write, 4 stages kept. A failed or slow read (> 3 s) generates as before.
+  Off unless Options -> Stage cache is on (`settings.stageCache`, default off: it takes disk space; switching it off
+  deletes the database) or `?gencache=1`; always off on a dev server without `?gencache=1`, keyed by the server's start
+  there (restart it after a generator change); `?gencache=0` off. Stats: `__rally.genCacheStats`.
+- The streamer's first fill (`InstanceStreamer.updateSliced`) and scatter chunk generation (`ScatterField.chunkSteps`)
+  run in slices, so no load step freezes the page for seconds.
 - Baked meshes are binary: a `*.data.ts` holds the numbers and its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
   `scripts/data/data-bin.mjs`). The data module fetches its file at its top level, so an import of it waits for the bytes;
   a decoder reads a mesh through `dataView` (a mesh is a view into the file, not its own buffer).
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures; the tree workers read the IndexedDB cache. `play.ts` starts the tree workers (`warmTreeWorkers`) while the map
   data loads, so the Trees phase finds them running. `__rally.loadTimings` splits the load by phase.
+- Road network (v2) maps sample their terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`): it
+  builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
+  slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
+  answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
 - A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`). Long synchronous steps
   set their label and `paint()` first.
 
@@ -822,8 +1103,8 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 
 ## Screenshots
 
-README / map / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, ids and
-every setting in `scripts/rally/screenshots.json`). Each is the game canvas at 1536x864 (no HUD), `quality=high`, car dropped on
+README / map / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--settle <s>`
+for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Each is the game canvas at 1536x864 (no HUD), `quality=high`, car dropped on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chase camera, dry weather, default livery, and the stage's
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
@@ -836,16 +1117,17 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 | `ajvatovci/night.jpg`          | ajvatovci        | skoda_rally | 1500 m                      | summer 01:00  | The farmland road at night, headlights on                                                                      |
 | `galichica/livada-pass.jpg`    | galichica_west   | skoda_rally | 14000 m                     | autumn 09:00  | Climb to the Livada pass, bare slope                                                                           |
 | `galichica/prespa-climb.jpg`   | galichica_east   | skoda_rally | 24000 m                     | spring 09:00  | Climb from Lake Prespa, lake on the right                                                                      |
-| `jackie/city-start.jpg`        | jackie           | skoda_rally | start                       | summer 08:00  | Just short of the START arch                                                                                   |
-| `jackie/parkway-bridge.jpg`    | jackie           | skoda_rally | 2700 m                      | summer 08:00  | Parkway, left bend, parked cars and crowd on the right                                                         |
-| `jackie/night.jpg`             | jackie           | skoda_rally | 2700 m                      | summer 01:00  | The parkway at night, street lamps lit                                                                         |
+| `jackie/city-start.jpg`        | jackie           | ford_gt3    | start                       | summer 08:00  | Start of the stage in East New York                                                                            |
+| `jackie/parkway.jpg`           | jackie           | ford_gt3    | 2700 m                      | summer 08:00  | Parkway bend, median Jersey and stone walls                                                                    |
+| `jackie/night.jpg`              | jackie           | ford_gt3    | 2700 m                      | summer 01:00  | The parkway at night, street lamps lit                                                                         |
+| `jackie/kew-gardens.jpg`       | jackie           | ford_gt3    | 6900 m                      | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                                                               |
 | `petralica/valley-road.jpg`    | petralica        | skoda_rally | 1900 m                      | summer 16:30  | Tarmac valley road, open fields, farms in the distance                                                         |
 | `petralica/mountain-climb.jpg` | petralica        | skoda_rally | 5500 m                      | summer 16:30  | Gravel climb, forested hill ahead                                                                              |
 | `petralica/night.jpg`          | petralica        | skoda_rally | 5600 m                      | summer 01:00  | The gravel at night, headlights on                                                                             |
 | `test/forest-stage.jpg`        | test             | skoda_rally | 600 m                       | summer 15:48  | Forest gravel between the pines, white marker posts                                                            |
 | `vodno/start-line.jpg`         | vodno            | skoda_rally | start                       | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                                                                     |
 | `vodno/hairpins.jpg`           | vodno            | skoda_rally | 1325 m                      | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                                                           |
-| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally | 4400 m (free camera)        | summer 10:00  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
+| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
 | `start.jpg`                    | ajvatovci        | zastava_101 | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
 | `ui-stage.jpg`                 | menu             | -           | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
 | `thumbnail.jpg`                | jackie           | skoda_rally | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
@@ -855,5 +1137,6 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 
 - Generation runs on the main thread, time-sliced: the load builds the road mesh in ~25 ms slices (`buildRoadMeshSliced`);
   terrain and scatter stream within per-frame budgets. On city maps the load cost is the road mesh and `new World` (one task).
+  The road mesh is not in the disk cache (meshes with materials, ~70 MB a stage).
 - Real-world map data is not lazy-loaded; a bare-earth DEM would help where the elevation model includes trees.
 - Not done: tyre relaxation length, co-driver pace notes, car damage.

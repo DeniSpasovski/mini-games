@@ -30,7 +30,9 @@ export type LotTextureId =
   | 'lot_rubble'
   | 'lot_roof_tiles'
   | 'lot_brick'
-  | 'lot_rust_post';
+  | 'lot_brick_pale'
+  | 'lot_rust_post'
+  | 'lot_shade_net';
 
 export interface LotTexDef {
   name: string;
@@ -902,6 +904,34 @@ export const LOT_DEFS: Record<LotTextureId, LotTexDef> = {
       grit(ctx, w, h, 833, 2500, 0.1);
     },
   },
+  lot_shade_net: {
+    // 1 m x 1 m, alpha: a building site's knitted shade cloth (HDPE tape): rows of flat tapes 4 mm apart with pinholes
+    // between their loops, a fine lace of thinner yarn, sun-faded blotches. Near white: the vertex colour dyes it.
+    name: 'Lot: knitted shade net (1 m, alpha)',
+    size: [256, 256],
+    color: true,
+    draw(ctx, w, h) {
+      const fade = tileNoise(w, h, 3, 4, 941, 0.55);
+      const fine = tileNoise(w, h, 32, 2, 947, 0.5);
+      const img = ctx.createImageData(w, h);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          const row = y % 4;
+          const course = Math.floor(y / 4) % 2;
+          // (a tape's ridge catches the light, the dip between rows is darker)
+          let v = row === 1 ? 236 : row === 0 ? 214 : row === 2 ? 222 : 190;
+          // (the lace: diagonal yarns crossing every other course)
+          if ((x + y + course * 3) % 8 === 0) v -= 22;
+          v *= 0.82 + 0.3 * fade[i] + 0.08 * (fine[i] - 0.5);
+          // (pinholes between the loops, staggered course to course)
+          const hole = row === 3 && (x + course * 3) % 6 < 2;
+          const a = hole ? 40 : row === 3 ? 200 : 250;
+          img.data.set([v, v, v * 0.98, a], i * 4);
+        }
+      ctx.putImageData(img, 0, 0);
+    },
+  },
   lot_rust_post: {
     // Round around (u) x one 1 m bollard (v, bottom to top): bare rust with flakes of its old white paint, the faded
     // reflective squares of its top band and a black ring under the cap.
@@ -983,6 +1013,48 @@ export const LOT_DEFS: Record<LotTextureId, LotTexDef> = {
       grain(ctx, w, h, 844, 0.16);
       streaks(ctx, w, h, 845, 22, 0.05);
       grit(ctx, w, h, 846, 5000, 0.08);
+    },
+  },
+  lot_brick_pale: {
+    // 2 m x 2 m. Modular face brick in running bond, as on New York apartment blocks: 10 bricks (20 cm pitch) x 30
+    // courses (6.7 cm), each brick its own tone (a few darker fired ones), recessed mortar joints a little paler, light
+    // grime. Near white: the vertex colour gives each building its brick (red-brown, liver, buff, tan).
+    name: 'Lot: pale face brick (tinted per building, 2 m)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, w, h) {
+      const courses = 30;
+      const across = 10;
+      const ch = h / courses;
+      const bw = w / across;
+      ctx.fillStyle = 'rgb(226,224,218)';
+      ctx.fillRect(0, 0, w, h);
+      for (let row = 0; row < courses; row++) {
+        const y = row * ch;
+        const shift = (row % 2) * bw * 0.5;
+        for (let col = -1; col < across; col++) {
+          const x = col * bw + shift;
+          const r = hash3(col + across * 4, row, 3, 851) / 4294967296;
+          const dark = hash3(col + across * 4, row, 7, 852) % 9 === 0;
+          const tone = (dark ? 0.74 : 0.86) + 0.16 * r;
+          const warm = 0.97 + 0.05 * (hash3(col, row, 11, 853) / 4294967296);
+          const rgb = [218 * tone * warm, 208 * tone, (200 * tone) / warm];
+          for (const ox of [0, -w, w]) {
+            const bx = x + ox;
+            if (bx + bw < 0 || bx > w) continue;
+            ctx.fillStyle = `rgb(${rgb.map((v) => Math.min(255, v)).join(',')})`;
+            ctx.fillRect(bx + 2, y + 1.6, bw - 3.5, ch - 3.2);
+            // Lit top edge, shaded bottom edge: the joints read recessed.
+            ctx.fillStyle = 'rgba(255,250,240,0.14)';
+            ctx.fillRect(bx + 2, y + 1.6, bw - 3.5, 1.2);
+            ctx.fillStyle = 'rgba(30,20,10,0.22)';
+            ctx.fillRect(bx + 2, y + ch - 3.2, bw - 3.5, 1.6);
+          }
+        }
+      }
+      grain(ctx, w, h, 854, 0.14);
+      streaks(ctx, w, h, 855, 26, 0.06);
+      grit(ctx, w, h, 856, 5000, 0.08);
     },
   },
 };

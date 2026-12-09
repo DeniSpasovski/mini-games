@@ -20,6 +20,12 @@ import {
 import { speciesOfType, variantCount } from '../trees/species';
 import { mix32 } from '../trees/math';
 import { variantFoliage, variantInfo } from '../trees/variants';
+import {
+  packObjects,
+  unpackObjects,
+  type GenCache,
+  type PackedObjects,
+} from './gen-cache';
 import type { TerrainSampler } from './heightfield';
 import { newLakeQuery, type Lakes } from './lakes';
 import { newPathQuery, type Landcover, type PathNetwork } from './real-data';
@@ -43,6 +49,11 @@ export interface ScatterContext {
   treeCrownClear?: MapDef['treeCrownClear'];
   /** `MapDef.heroTrees`: pack models standing in for generated trees near the stage road. */
   heroTrees?: MapDef['heroTrees'];
+  /**
+   * No instance here (v2: on or under a deck), tested after placement: the others keep the draws, placement indices
+   * and so the poses and sizes they had without it.
+   */
+  dropAt?: (x: number, z: number) => boolean;
   /** The crop standing at a point (rules with `crop`; world/terrain-gen.ts `cropAt`). */
   cropAt?: (x: number, z: number) => string | undefined;
   /** Direction of the field strips (rad, `landcover.fields.angle`): `rows.fields` rules run along it. */
@@ -75,6 +86,8 @@ const CUT_CROWN = 3.5;
 /** `MapDef.treeCrownClear`: leaves lower than this above the road (m) count as low, and a tree tries this many other poses. */
 const LOW_CLEAR = 4;
 const REPOSE_TRIES = 8;
+/** `RealTreesDef.crownClear`: the furthest a real tree steps back from the stage road (m). */
+const CROWN_STEP = 4;
 
 /** Distance from the road edge (m) the trees keep clear at `along`: the largest of the setbacks there, eased at their ends. */
 export function setbackAt(
@@ -226,8 +239,13 @@ export const NEAR_DETAIL_MAX = 40;
 /** Boosted grass (catalog `nearBoost`) is denser this close to a road edge (m). */
 export const NEAR_BOOST_ROAD = 20;
 
-/** Candidate points `ScatterField.generateSteps` tests between yields. */
-const SLICE = 256;
+/**
+ * `ScatterField.generateSteps` yields once it has worked SLICE_MS since its last yield (checked every SLICE_CHECK
+ * candidates): a candidate's cost differs a hundredfold between maps (a v2 field query, landmark footprints), so a count
+ * alone let one step of a chunk run past the frame's budget.
+ */
+const SLICE_MS = 1;
+const SLICE_CHECK = 16;
 
 /** Runs a generator to its end and returns its result. */
 function drain<T>(g: Generator<void, T>): T {
@@ -243,11 +261,18 @@ const reachOf = (asset: string) => {
 
 export class ScatterField {
   private chunks = new Map<number, ScatterChunk>();
+  /** The load's disk cache of generated chunks (world/gen-cache.ts); unset: always generated. */
+  cache?: GenCache;
   /**
    * Chunks generated so far (`chunk`) and the last RECENT of them as [cx, cz] pairs in a ring (slot = count % RECENT):
    * a consumer reads what is new since its own count instead of polling `cachedChunk` over every key it waits for.
    */
   generated = 0;
+  /**
+   * Totals since the start, for a benchmark harness (`__rally.world.scatter.stats`): chunks and detail chunks
+   * generated (cache hits not counted) and the ms of work in them, yields left out.
+   */
+  readonly stats = { chunks: 0, details: 0, ms: 0 };
   readonly recent = new Int32Array(RECENT * 2);
   private details = new Map<number, ScatterInstance[]>();
   private nearDetails = new Map<number, ScatterInstance[]>();
@@ -341,7 +366,8 @@ export class ScatterField {
 
   /** Add a hand-placed / road-side instance (call before streaming starts). */
   /** `onWall`: it stands on a retaining wall's top ground (terrain-gen `wallGround`), not in the cut under it. */
-  addFixed(inst: ScatterInstance, onWall = false): void {
+  /** `real`: a tree where it really stands (`addRealTrees`), left out where `ScatterContext.dropAt` says. */
+  addFixed(inst: ScatterInstance, onWall = false, real = false): void {
     // No hand-placed tree or shrub on a rock cut's face either.
     if (isTreeType(inst.asset) && this.ctx.cutAt && !onWall) {
       const q = this.road.query(inst.x, inst.z, this.q);
@@ -354,6 +380,7 @@ export class ScatterField {
     }
     if (isTreeType(inst.asset))
       this.poseTree(inst, 0x40000000 + this.fixedTrees++);
+    if (real && this.ctx.dropAt?.(inst.x, inst.z)) return;
     const cs = this.chunkSize;
     const k = key(Math.floor(inst.x / cs), Math.floor(inst.z / cs));
     let list = this.fixed.get(k);
@@ -380,7 +407,12 @@ export class ScatterField {
       const x = t[i] + u(1) - 0.5;
       const z = t[i + 1] + u(2) - 0.5;
       const cover = lc?.coverAt(x, z);
-      const list = cover === undefined ? undefined : def.assets[cover];
+      const list =
+        cover === undefined
+          ? undefined
+          : def.tall && t[i + 2] >= def.tall.height
+            ? (def.tall.assets[cover] ?? def.assets[cover])
+            : def.assets[cover];
       if (!list?.length) continue;
       if (!this.inBounds(x, z) || this.excluded(x, z)) continue;
       const asset = list[Math.floor(u(3) * list.length)];
@@ -433,22 +465,26 @@ export class ScatterField {
           )
             variant = v;
         const scale = Math.min(1.4, Math.max(0.5, want / heights[variant]));
-        this.addFixed({
-          asset: hero,
-          variant,
-          x,
-          y: this.hf.height(x, z) - (def.sink ?? 0) * scale,
-          z,
-          rotY: u(6) * Math.PI * 2,
-          scale,
-          tiltX: Math.cos(tiltA) * tiltM,
-          tiltZ: Math.sin(tiltA) * tiltM,
-        });
+        this.addFixed(
+          {
+            asset: hero,
+            variant,
+            x,
+            y: this.hf.height(x, z) - (def.sink ?? 0) * scale,
+            z,
+            rotY: u(6) * Math.PI * 2,
+            scale,
+            tiltX: Math.cos(tiltA) * tiltM,
+            tiltZ: Math.sin(tiltA) * tiltM,
+          },
+          false,
+          true,
+        );
       }
-      const scale = Math.min(
-        def.scale[1],
-        Math.max(def.scale[0], t[i + 2] / typeHeight(asset)),
-      );
+      const [sLo, sHi] =
+        (cover !== undefined ? def.coverScale?.[cover] : undefined) ??
+        def.scale;
+      const scale = Math.min(sHi, Math.max(sLo, t[i + 2] / typeHeight(asset)));
       const inst: ScatterInstance = {
         asset,
         variant: 0,
@@ -461,7 +497,17 @@ export class ScatterField {
         tiltZ: Math.sin(tiltA) * tiltM,
       };
       if (!heights?.length) {
-        this.addFixed(inst);
+        this.addFixed(inst, false, true);
+        if (def.crownClear !== undefined && q.found && assetSolid(asset))
+          this.clearCrown(
+            inst,
+            def.crownClear,
+            rd,
+            scale,
+            def.crownClearHigh?.find(
+              (r) => q.along >= r.from && q.along <= r.to,
+            )?.height ?? LOW_CLEAR,
+          );
         if (def.lean && (towardX || towardZ) && rd < def.lean.within) {
           const [a, b] = def.lean.deg;
           addLean(
@@ -673,31 +719,51 @@ export class ScatterField {
   }
 
   chunk(cx: number, cz: number): ScatterChunk {
+    return drain(this.chunkSteps(cx, cz));
+  }
+
+  /**
+   * `chunk` a slice at a time (the streamer's jobs, the load's first fill); yields only while the chunk is not generated
+   * yet, the result is the same. Its generated part comes from the disk cache when the load read it (`cache`).
+   */
+  *chunkSteps(cx: number, cz: number): Generator<void, ScatterChunk> {
     const k = key(cx, cz);
     let c = this.chunks.get(k);
-    if (!c) {
-      const fixed = this.fixed.get(k) ?? [];
-      const instances = clearTrunks(
-        this.generate(cx, cz, this.rules, 0),
-        fixed,
-        this.fixedColliders.get(k) ?? [],
-      );
-      instances.push(...fixed);
-      c = {
-        instances,
-        colliders: [
-          ...instances.flatMap(collidersOf),
-          ...(this.fixedColliders.get(k) ?? []),
-        ],
-        breakables: instances.filter(
-          (i) => !i.tree && getAssetMeta(i.asset).breakable,
-        ),
-      };
-      this.chunks.set(k, c);
-      const r = (this.generated++ % RECENT) * 2;
-      this.recent[r] = cx;
-      this.recent[r + 1] = cz;
+    if (c) return c;
+    const id = `s:${cx},${cz}`;
+    const packed = this.cache?.take<PackedObjects>(id);
+    let generated = packed ? unpackObjects<ScatterInstance>(packed) : undefined;
+    if (!generated) {
+      generated = yield* this.generateSteps(cx, cz, this.rules, 0);
+      if (this.cache?.recording) {
+        const p = packObjects(generated);
+        if (p) this.cache.put(id, p);
+      }
     }
+    // Made meanwhile by a plain `chunk` call: keep that one (callers may hold it).
+    c = this.chunks.get(k);
+    if (c) return c;
+    const fixed = this.fixed.get(k) ?? [];
+    const instances = clearTrunks(
+      generated,
+      fixed,
+      this.fixedColliders.get(k) ?? [],
+    );
+    instances.push(...fixed);
+    c = {
+      instances,
+      colliders: [
+        ...instances.flatMap(collidersOf),
+        ...(this.fixedColliders.get(k) ?? []),
+      ],
+      breakables: instances.filter(
+        (i) => !i.tree && getAssetMeta(i.asset).breakable,
+      ),
+    };
+    this.chunks.set(k, c);
+    const r = (this.generated++ % RECENT) * 2;
+    this.recent[r] = cx;
+    this.recent[r + 1] = cz;
     return c;
   }
 
@@ -766,16 +832,7 @@ export class ScatterField {
       }
   }
 
-  private generate(
-    cx: number,
-    cz: number,
-    rules: ScatterRule[],
-    salt: number,
-  ): ScatterInstance[] {
-    return drain(this.generateSteps(cx, cz, rules, salt));
-  }
-
-  /** `generate`, yielding every `SLICE` candidate points. */
+  /** A chunk's instances of `rules`, yielding every `SLICE` candidate points. */
   private *generateSteps(
     cx: number,
     cz: number,
@@ -790,6 +847,8 @@ export class ScatterField {
     const x0 = cx * cs;
     const z0 = cz * cs;
     if (!this.inBounds(x0 + cs / 2, z0 + cs / 2)) return out;
+    let since = performance.now();
+    let tested = 0;
     for (let ri = 0; ri < rules.length; ri++) {
       const rule = rules[ri];
       // A rule for stretches of the stage road (`along`): only in the chunks beside them.
@@ -825,7 +884,14 @@ export class ScatterField {
       const nearRoad = tree ? undefined : getAssetMeta(rule.asset).nearRoad;
       const extra = this.extraRules.has(rule);
       for (let i = 0; i < count; i++) {
-        if (i % SLICE === SLICE - 1) yield;
+        if (
+          ++tested % SLICE_CHECK === 0 &&
+          performance.now() - since > SLICE_MS
+        ) {
+          this.stats.ms += performance.now() - since;
+          yield;
+          since = performance.now();
+        }
         const x = pts ? pts[i * 2] : x0 + rng.next() * cs;
         const z = pts ? pts[i * 2 + 1] : z0 + rng.next() * cs;
         if (coverMask && lc) {
@@ -1093,7 +1159,53 @@ export class ScatterField {
         out.push(inst);
       }
     }
-    return out;
+    this.stats.ms += performance.now() - since;
+    if (salt === 0) this.stats.chunks++;
+    else this.stats.details++;
+    const drop = this.ctx.dropAt;
+    return drop ? out.filter((p) => !drop(p.x, p.z)) : out;
+  }
+
+  /**
+   * A real tree's low leaves over the stage road (`RealTreesDef.crownClear`): the pose of REPOSE_TRIES that keeps them
+   * furthest off, then a step back from the road by what still reaches past `allow` (at most CROWN_STEP m).
+   */
+  private clearCrown(
+    inst: ScatterInstance,
+    allow: number,
+    rd: number,
+    scale: number,
+    low = LOW_CLEAR,
+  ): void {
+    const q = this.road.query(inst.x, inst.z, this.q);
+    if (!q.found) return;
+    this.toRoad.state = 0;
+    let over = this.lowOverRoad(inst, q, rd, low);
+    if (!(over > allow)) return;
+    const index = 0x40000000 + this.fixedTrees - 1;
+    for (let k = 1; k <= REPOSE_TRIES && over > allow; k++) {
+      const v = inst.variant,
+        r = inst.rotY,
+        sc = inst.scale,
+        pose = inst.tree;
+      inst.scale = scale;
+      this.poseTree(inst, mix32(index, k));
+      const o = this.lowOverRoad(inst, q, rd, low);
+      if (o < over) over = o;
+      else {
+        inst.variant = v;
+        inst.rotY = r;
+        inst.scale = sc;
+        inst.tree = pose;
+      }
+    }
+    if (over > allow && this.toRoad.state === 1) {
+      const d = Math.min(CROWN_STEP, over - allow);
+      const dy = inst.y - this.hf.height(inst.x, inst.z);
+      inst.x -= this.toRoad.x * d;
+      inst.z -= this.toRoad.z * d;
+      inst.y = this.hf.height(inst.x, inst.z) + dy;
+    }
   }
 
   private bq = newRoadQuery();
@@ -1106,7 +1218,12 @@ export class ScatterField {
    * How far (m) a placed tree's low leaves (under LOW_CLEAR above the road) reach past the stage road's edge: its
    * variant's leaf points posed (rotation, scale) and projected towards the road, plus the leaf sprites' reach.
    */
-  private lowOverRoad(inst: ScatterInstance, q: RoadQuery, rd: number): number {
+  private lowOverRoad(
+    inst: ScatterInstance,
+    q: RoadQuery,
+    rd: number,
+    low = LOW_CLEAR,
+  ): number {
     const f = variantFoliage(inst.tree!.species, inst.variant);
     const k = inst.scale;
     if (rd > variantInfo(inst.tree!.species, inst.variant).radius * k)
@@ -1131,7 +1248,7 @@ export class ScatterField {
     const nz = dir.z;
     const c = Math.cos(inst.rotY);
     const s = Math.sin(inst.rotY);
-    const lowY = (q.height + LOW_CLEAR - inst.y) / k;
+    const lowY = (q.height + low - inst.y) / k;
     const p = f.points;
     let best = -Infinity;
     for (let i = 0; i < p.length; i += 3) {
@@ -1359,8 +1476,12 @@ export function roadsideInstances(
           const da =
             count > 1 ? (i / (count - 1) - 0.5) * (rule.spread ?? 0) : 0;
           const p = road.at(along + da);
+          const off =
+            side > 0 && rule.offsetLeft !== undefined
+              ? rule.offsetLeft
+              : rule.offset;
           const lat =
-            side * (p.halfWidth + rule.offset + rng.next() * (rule.depth ?? 0));
+            side * (p.halfWidth + off + rng.next() * (rule.depth ?? 0));
           // left = (tz, -tx)
           const x = p.x + p.tz * lat;
           const z = p.z - p.tx * lat;
@@ -1374,7 +1495,7 @@ export function roadsideInstances(
           const sc = rule.scale ? rng.range(rule.scale[0], rule.scale[1]) : 1;
           // Chevrons: variant 0 points left, 1 points right (as seen by the driver).
           const variant =
-            rule.asset === 'chevron_sign'
+            rule.asset === 'chevron_sign' || rule.asset === 'chevron_sign_us'
               ? p.curvature > 0
                 ? 0
                 : 1
