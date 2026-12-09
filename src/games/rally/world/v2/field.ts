@@ -184,6 +184,8 @@ const REACH = 16;
 const WALL_CELL = 1.6;
 /** A cut wall's coping depth behind its face (mesh.ts WALL_BACK): `onWallTop`. */
 const WALL_TOP_BACK = 3.1;
+/** ... of which the stone coping and the rim right behind it (m): no trunk there wherever the land lies. */
+const WALL_COPING_KEEP = 1;
 /**
  * Behind a cut wall carrying a street's edge its cap's paving reaches on to that street, this far past the wall line at
  * most (mesh.ts WALL_BACK + CAP_REACH + its margin, m); the drawn land there stays this far over the wall's top (under
@@ -2392,9 +2394,14 @@ export class NetField {
       const tf =
         (left ? w.sec.footL : w.sec.footR) + wallOff(w, k, left ? 0 : 1);
       const u = Math.abs(p.t);
+      if (u < tf - pad) continue;
+      // (the face and its coping; the cap behind it only where it shows - the land behind lies below the wall's top - a
+      // tree rooted in the grass level with the coping stands on the rim, 2 430 m)
+      if (u <= tf + (wt === WALL_CUT ? WALL_COPING_KEEP : 0) + pad) return true;
       if (
-        u >= tf - pad &&
-        u <= tf + (wt === WALL_CUT ? WALL_TOP_BACK : 0) + pad
+        wt === WALL_CUT &&
+        u <= tf + WALL_TOP_BACK + pad &&
+        this.ground(x, z) < retainedTop(w, left ? 0 : 1, p) - 0.3
       )
         return true;
     }
