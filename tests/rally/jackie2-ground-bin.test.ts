@@ -9,7 +9,8 @@ import data from '../../src/games/rally/maps/jackie-2/data.json';
  * of every grid's values (little-endian, data.json order) as they were in data.json; a new lidar bake changes it.
  */
 const GRID_VALUES_SHA256 =
-  'c5422ece1e2673402e24032e5d907485144abc39baae019bf0b87de80f8fa2d2';
+  // (2026-12-09: the cemetery lanes' ramps at ~2 760 m filled in from the NOAA 2017 lidar, their bridge-class returns)
+  '5a2d16db5594d33c8c4e7929efdeedeedd4cfc41afbde9fb4034e052a0408da8';
 
 test('ground.bin holds the same grid values as the base64 grids did', () => {
   const grids = jackie2Map.terrain.heightmap!.grids;

@@ -331,6 +331,8 @@ export class World implements GroundProvider {
         this.gen.inUnderpassTrench(x, z) ||
         // v2: nothing on a road section, junction or sidewalk corner (+ a metre).
         !!this.gen.netField?.occupied(x, z, 1) ||
+        // v2: nor on a retaining wall's top
+        !!this.gen.netField?.onWallTop(x, z, 0.8) ||
         // Nothing grows on a culvert's walls or in its gully.
         this.gen.nearCulvert(x, z, 2.5) ||
         // Nothing grows on a service park's level lot.

@@ -376,8 +376,8 @@
   {
     "op": "pinHeight",
     "node": 775973903,
-    "y": 9.2,
-    "note": "Memory Road / Highland Way junction south of the cemetery underpass at 2 750 m: at grade (lidar 9.4); the underpass lane dips from it, not the whole cemetery corner 4 m down"
+    "y": 9.6,
+    "note": "Memory Road at Cypress Road (lidar 9.6): the lane climbs from here to its dead end on the old bridge's north abutment"
   },
   {
     "op": "moveNode",
@@ -448,5 +448,83 @@
     "edge": "497155092.1",
     "side": 0,
     "note": "Myrtle Ave past the parkway bridge: its north sidewalk runs straight on, the parkway is not beside it (the two part at about 30 degrees)"
+  },
+  {
+    "op": "setStructure",
+    "edge": "stage",
+    "from": 2750,
+    "to": 2772,
+    "kind": "ground",
+    "note": "no lane under or over the parkway at 2 760 m: the cemetery's bridge over it is gone (NOAA 2017 lidar, NYS 2024 aerial, drive video 2:07-2:09); the parkway runs on its own ground there (the OSM bridge tag is stale)"
+  },
+  {
+    "op": "setStructure",
+    "edge": "126097324.0",
+    "from": 950,
+    "to": 976,
+    "kind": "ground",
+    "note": "the opposite carriageway at the same spot: on the ground, not a bridge"
+  },
+  {
+    "op": "addNode",
+    "node": [99027621, -1061.62, 258.4, 0, -1],
+    "note": "Memory Road's dead end on the old north abutment: its corner on the parkway's wall line"
+  },
+  {
+    "op": "addNode",
+    "node": [99027622, -1051.57, 293.25, 0, -1],
+    "note": "Highland Way II's dead end on the old south abutment"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1126549028.0",
+    "note": "no lane under or over the parkway at 2 760 m: the cemetery's bridge over it is gone (NOAA 2017 lidar, NYS 2024 aerial, drive video 2:07-2:09); the lanes end on the abutments, 4.8 m over the parkway"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1126549028.0",
+      "kind": "service",
+      "pts": [
+        -1106.13, 213.3, -1081.01, 232.85, -1070.42, 241.64, -1064.73, 248.68,
+        -1061.62, 258.4
+      ],
+      "nodes": [775973903, 99027621],
+      "tags": [[0, 6]],
+      "name": "Memory Road",
+      "surveyWidth": 7.72
+    },
+    "note": "Memory Road up to its dead end (lidar: it climbs from 9.6 to 12.4 m)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1362347043.0"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1362347043.0",
+      "kind": "service",
+      "pts": [
+        -1051.57, 293.25, -1050.81, 296.18, -1055.12, 313.57, -1059.65, 326.45
+      ],
+      "nodes": [99027622, 775974109],
+      "tags": [[0, 6]],
+      "name": "Highland Way II",
+      "surveyWidth": 7.7
+    },
+    "note": "Highland Way II from its dead end (lidar 12.4 m, falling to 11 m)"
+  },
+  {
+    "op": "pinHeight",
+    "node": 99027621,
+    "y": 12.35,
+    "note": "lidar: the lane's top at the north abutment"
+  },
+  {
+    "op": "pinHeight",
+    "node": 99027622,
+    "y": 12.4,
+    "note": "lidar: the lane's top at the south abutment"
   }
 ]

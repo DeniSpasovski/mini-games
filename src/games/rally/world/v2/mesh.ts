@@ -493,10 +493,12 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       polygonOffsetUnits: -layer * 2,
     });
     // (no baked tree shadows on the paving where the map says so: `RoadDef.noCanopyShade`; grass keeps them)
+    // (nor the forest floor's darkening under the crowns, world-shading.ts CANOPY_FLOOR: ragged dark pools on the
+    // lanes under the trees by the road, "oil spills", 3 200 m; the sun's tree shadows stay)
     m.defines =
       tex === 'grass' || mapRoadCanopy()
         ? { RALLY_GROUND: 1 }
-        : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1 };
+        : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1, RALLY_NO_FLOOR_SHADE: 1 };
     return m;
   };
   mats = {
@@ -1366,6 +1368,10 @@ export function* netMeshJob(
     );
   underMedians(net, field, tiles);
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
+  const pads = net.medianPads.map(
+    (pad) => [pad, medianPad(field, pad, tiles)] as const,
+  );
+  medianBed(net, field, tiles, pads);
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
   paintedGores(net, field, tiles);
@@ -1787,6 +1793,24 @@ function asphaltStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
       const x = r.x + r.tz * l;
       const z = r.z - r.tx * l;
       return acc.v(x, r.y + dy, z, x / TEX, z / TEX);
+    });
+    if (prev) acc.quad(prev[1], prev[0], ib, ia);
+    prev = [ia, ib];
+  }
+}
+
+/** A strip of mown lawn through rows of points (the tile's own world-space grass, uv 1 per 4 m). */
+function lawnStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
+  if (rows.length < 2) return;
+  const mid = rows[rows.length >> 1];
+  const acc = tiles.at('lawn', mid.x, mid.z);
+  let prev: [number, number] | undefined;
+  for (const r of rows) {
+    const [ia, ib] = [a, b].map(([off, dy, frac]) => {
+      const l = off + frac * r.hw;
+      const x = r.x + r.tz * l;
+      const z = r.z - r.tx * l;
+      return acc.v(x, r.y + dy, z, x / 4, z / 4);
     });
     if (prev) acc.quad(prev[1], prev[0], ib, ia);
     prev = [ia, ib];
@@ -3671,6 +3695,208 @@ const TIERS: [r: number, top: number][] = [
   [0.3, 2.3],
 ];
 
+/** A median's concrete pad above its land (`NetworkDef.medianPads`, convex outline, m). */
+const PAD_LIFT = 0.05;
+
+/** A concrete pad in a median (`NetworkDef.medianPads`): a slab a hand over the land under it (a plane: it
+ * follows the bed's fall), sides into the land. Returns its top. */
+function medianPad(
+  field: NetField,
+  pad: number[],
+  tiles: Tiles,
+): (x: number, z: number) => number {
+  const n = pad.length / 2;
+  if (n < 3) return () => -Infinity;
+  const land = (x: number, z: number) =>
+    field.ground(x, z) - field.meshSink(x, z);
+  let cx = 0;
+  let cz = 0;
+  for (let k = 0; k < n; k++) {
+    cx += pad[k * 2] / n;
+    cz += pad[k * 2 + 1] / n;
+  }
+  // (a plane fitted to the land under it - the field's, not the sunk drawn terrain at the barriers - on a 0.5 m grid
+  // between the centre and each edge: it follows the bed's fall)
+  const A = [0, 0, 0, 0, 0, 0];
+  const B = [0, 0, 0];
+  for (let k = 0; k < n; k++) {
+    const [ax, az] = [pad[k * 2], pad[k * 2 + 1]];
+    const [bx, bz] = [pad[((k + 1) % n) * 2], pad[((k + 1) % n) * 2 + 1]];
+    const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5));
+    for (let i = 0; i <= m; i++) {
+      const ex = ax + ((bx - ax) * i) / m;
+      const ez = az + ((bz - az) * i) / m;
+      const r = Math.max(1, Math.ceil(Math.hypot(ex - cx, ez - cz) / 0.5));
+      for (let j = 0; j <= r; j++) {
+        const x = cx + ((ex - cx) * j) / r;
+        const z = cz + ((ez - cz) * j) / r;
+        // (the median's own land, not the carriageways' edges under its rim)
+        if (field.occupied(x, z)) continue;
+        const [u, v, h] = [x - cx, z - cz, field.ground(x, z)];
+        A[0] += 1;
+        A[1] += u;
+        A[2] += v;
+        A[3] += u * u;
+        A[4] += u * v;
+        A[5] += v * v;
+        B[0] += h;
+        B[1] += u * h;
+        B[2] += v * h;
+      }
+    }
+  }
+  const plane = fitPlane(A, B);
+  if (!plane) return () => -Infinity;
+  const top = (x: number, z: number) =>
+    plane[0] + plane[1] * (x - cx) + plane[2] * (z - cz) + PAD_LIFT;
+  const acc = tiles.at('sidewalk', cx, cz);
+  const uv = (x: number, z: number): [number, number] => [
+    x / SIDEWALK_TEX,
+    z / SIDEWALK_TEX,
+  ];
+  const c = acc.v(cx, top(cx, cz), cz, ...uv(cx, cz));
+  for (let k = 0; k < n; k++) {
+    const [ax, az] = [pad[k * 2], pad[k * 2 + 1]];
+    const [bx, bz] = [pad[((k + 1) % n) * 2], pad[((k + 1) % n) * 2 + 1]];
+    const a = acc.v(ax, top(ax, az), az, ...uv(ax, az));
+    const b = acc.v(bx, top(bx, bz), bz, ...uv(bx, bz));
+    // (facing up whichever way the map's outline turns)
+    if ((ax - cx) * (bz - cz) - (az - cz) * (bx - cx) < 0)
+      acc.idx.push(c, a, b);
+    else acc.idx.push(c, b, a);
+    // (the side faces away from the centre)
+    const out =
+      (bx - ax) * ((az + bz) / 2 - cz) - (bz - az) * ((ax + bx) / 2 - cx) > 0;
+    // its side down into the land, every <= 1 m
+    const L = Math.hypot(bx - ax, bz - az);
+    const m = Math.max(1, Math.ceil(L));
+    let prev: [number, number] | undefined;
+    for (let i = 0; i <= m; i++) {
+      const x = ax + ((bx - ax) * i) / m;
+      const z = az + ((bz - az) * i) / m;
+      const d = (L * i) / m / SIDEWALK_TEX;
+      const up = acc.v(x, top(x, z), z, d, 0);
+      const dn = acc.v(
+        x,
+        land(x, z) - 0.2,
+        z,
+        d,
+        (top(x, z) - land(x, z) + 0.2) / SIDEWALK_TEX,
+      );
+      if (prev) {
+        if (out) acc.idx.push(prev[0], prev[1], dn, prev[0], dn, up);
+        else acc.idx.push(prev[0], up, dn, prev[0], dn, prev[1]);
+      }
+      prev = [up, dn];
+    }
+  }
+  return top;
+}
+
+/** Least squares plane h = a + b u + c v from its sums (A: n, Σu, Σv, Σu², Σuv, Σv²; B: Σh, Σuh, Σvh); undefined if flat-out. */
+function fitPlane(
+  A: number[],
+  B: number[],
+): [number, number, number] | undefined {
+  const m = [
+    [A[0], A[1], A[2]],
+    [A[1], A[3], A[4]],
+    [A[2], A[4], A[5]],
+  ];
+  const det = (q: number[][]) =>
+    q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) -
+    q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0]) +
+    q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0]);
+  const d = det(m);
+  if (!(Math.abs(d) > 1e-9)) return undefined;
+  const col = (k: number) =>
+    det(m.map((r, i) => r.map((x, j) => (j === k ? B[i] : x))));
+  return [col(0) / d, col(1) / d, col(2) / d];
+}
+
+/** The planting bed's lawn over its land, this far from a carriageway's median Jersey centre (m: in its upper face). */
+const BED_TUCK = 0.05;
+/** ... and this far over the land (m), a little under a pad's top within its outline. */
+const BED_LIFT = 0.02;
+const BED_UNDER_PAD = 0.2;
+
+/**
+ * A raised planting bed between the stage road and its other carriageway (`NetworkDef.medianBeds`): a lawn over the
+ * field's raised land from one median Jersey to the other, so the 1 m terrain's step under the Jerseys never shows as
+ * teeth along their backs.
+ */
+function medianBed(
+  net: Network,
+  field: NetField,
+  tiles: Tiles,
+  pads: readonly (readonly [number[], (x: number, z: number) => number])[],
+): void {
+  const w = net.stage;
+  const L = w.al.s[w.al.n - 1];
+  const ACROSS = 0.5;
+  let prev: number[] | undefined;
+  let prevUnder: boolean[] = [];
+  let acc: ReturnType<Tiles['at']> | undefined;
+  for (let s = 0; s <= L; s += 1) {
+    const fr = frameAt(w, s);
+    if (!(net.medianBedRise(w, fr.i) > 0) || w.st[fr.i] !== ST_GROUND) {
+      prev = undefined;
+      continue;
+    }
+    const near = w.sec.paveL + barrierOff(w, 0, fr.i, fr.f) + BED_TUCK;
+    // the far carriageway's pavement edge: where the land drops off the bed again
+    let far = NaN;
+    let last = field.ground(...lat(fr, near + 1));
+    for (let t = near + 1.25; t < near + 20; t += 0.25) {
+      const h = field.ground(...lat(fr, t));
+      if (h < last - 0.3) {
+        far = t - 0.125 - BARRIER_OFF - BED_TUCK;
+        break;
+      }
+      last = h;
+    }
+    if (!(far > near + 1)) {
+      prev = undefined;
+      continue;
+    }
+    const m = Math.max(1, Math.ceil((far - near) / ACROSS));
+    acc ??= tiles.at('lawn', fr.x, fr.z);
+    const row: number[] = [];
+    const under: boolean[] = [];
+    for (let j = 0; j <= m; j++) {
+      const t = near + ((far - near) * j) / m;
+      const [x, z] = lat(fr, t);
+      // (the Jersey's upper face holds the bed at its edges: the land just past it there)
+      const tl = Math.min(Math.max(t, near + 0.25), far - 0.25);
+      let y = field.ground(...lat(fr, tl)) + BED_LIFT;
+      let u = false;
+      for (const [pad, top] of pads)
+        if (inPolygon(pad, x, z)) {
+          y = Math.min(y, top(x, z) - BED_UNDER_PAD);
+          u = true;
+        }
+      row.push(acc.v(x, y, z, x / 4, z / 4));
+      under.push(u);
+    }
+    if (prev && prev.length === row.length) {
+      for (let j = 0; j < m; j++)
+        // (none under a pad: the lawn's polygon offset would draw it over the pad's top)
+        if (!(prevUnder[j] && prevUnder[j + 1] && under[j] && under[j + 1]))
+          acc.quad(prev[j], prev[j + 1], row[j], row[j + 1]);
+    } else if (prev) {
+      // (a row of another count: each new point to the nearest of the last row)
+      for (let j = 0; j < m; j++) {
+        const a = prev[Math.round((j * (prev.length - 1)) / m)];
+        const b = prev[Math.round(((j + 1) * (prev.length - 1)) / m)];
+        if (a === b) acc.tri(a, row[j], row[j + 1]);
+        else acc.quad(a, b, row[j], row[j + 1]);
+      }
+    }
+    prev = row;
+    prevUnder = under;
+  }
+}
+
 /** A small park (`NetworkDef.parks`): its footpaths paved on the drawn land, its fountains in stone. */
 function parkMesh(
   field: NetField,
@@ -5249,6 +5475,22 @@ function walls(
                   }
                   j0 = j;
                 }
+              } else if (style.cap === 'lawn') {
+                // (the cap behind the coping is mown lawn out to the land: the dip it covers reads as grass, not a
+                // ramp of paving stones - a street's cut under the parkway, `wallStyles` cap)
+                b.strip(
+                  run,
+                  [tWall - sg * 0.08, 0, 0],
+                  [tc, 0, 0],
+                  capColor,
+                  false,
+                );
+                lawnStrip(
+                  tiles,
+                  run.map((r) => ({ ...r, hw: Math.abs(tWall + back - tc) })),
+                  [tc, 0, 0],
+                  [tc, 0, sg],
+                );
               } else
                 b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], capColor, false);
             }

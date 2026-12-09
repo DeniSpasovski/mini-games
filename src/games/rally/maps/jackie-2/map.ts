@@ -164,7 +164,14 @@ export const jackie2Map: MapDef = {
       },
       // poured concrete cut walls with chain-link on top past the arch (video 1:40-1:44)
       { from: 1950, to: 2100, wall: 'concrete', fence: 'chainlink' },
-      { from: 2300, to: 2950, fence: 'chainlink' },
+      // the cemetery stretch's stone cut walls: thin, a coping with the lawn right behind it (aerial), not a 3 m stone cap
+      { from: 2300, to: 2950, fence: 'chainlink', cap: 'lawn' },
+      // the old cemetery bridge's abutments and wing walls at ~2 760 m (NOAA 2017 lidar: wall tops 11-12.4 m over the
+      // parkway's 7.4-8.6 m, ~50 m on the stage's right, ~40 m on the other carriageway's; drive video 2:08): tall stone
+      { from: 2713, to: 2762, lowWall: 3.8, carriageway: 'stage' },
+      { from: 2750, to: 2762, lowWall: 4.9, carriageway: 'stage' },
+      { from: 2768, to: 2810, lowWall: 3.3, carriageway: 'opposite' },
+      { from: 2768, to: 2780, lowWall: 3.8, carriageway: 'opposite' },
       // the decks at 4 252-4 308 (Forest Park Drive) and 5 032-5 052 and the fill wall before the latter:
       // plain concrete parapets and walls, not stone (video 3:22-3:23, 3:51-3:53) - the latter from the fill wall's start
       // (4 977) under the Jersey: one wall, no stone run ending in it
@@ -180,7 +187,8 @@ export const jackie2Map: MapDef = {
       { from: 50, to: 280, barrier: 'jersey' },
       // the decks over Vermont Pl: a concrete Jersey parapet on the outer edge of both carriageways, the guard rail
       // ending against it (video 1:11-1:13, opposite lane 6:38-6:42)
-      { from: 1228, to: 1290, barrier: 'jersey' },
+      // (to past the opposite deck's east end at 1 291: no stone parapet stub standing on past its Jersey)
+      { from: 1228, to: 1296, barrier: 'jersey' },
       // mown grass to the kerb, no rail (video 1:21-1:31 and 3:09-3:15); concrete Jersey on the outer side through the
       // cemetery bends (1:47-2:35)
       { from: 1500, to: 1800, barrier: 'none' },
@@ -252,7 +260,19 @@ export const jackie2Map: MapDef = {
       { way: '5702840', from: 0 },
     ],
     // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
-    banks: [{ edge: '5700378.0', from: 30, to: 110 }],
+    banks: [
+      { edge: '5700378.0', from: 30, to: 110 },
+      // the westbound exit past the Vermont Pl decks: a grass bank behind its rail, no 20 m stone stub standing alone
+      // beside the carriageway's edge (opposite lane 6:38-6:42)
+      { edge: '1186631751.0', from: 50, to: 110 },
+    ],
+    // the cemetery stretch's median: a raised planting bed between the median barriers (NOAA 2017 lidar: ~0.9 m over
+    // the lanes, a hand under the barrier tops here; aerial: low plants)
+    medianBeds: [{ from: 2680, to: 2850, rise: 0.7 }],
+    // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete pad (NYS 2024 aerial, ~16 x 5 m)
+    medianPads: [
+      [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
+    ],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
     // to past Park Lane's approach (opposite lane 1:05-1:20)
     medianFences: [{ from: 6915, to: 7185 }],
@@ -444,14 +464,8 @@ export const jackie2Map: MapDef = {
       },
     ],
     decks: [
-      // both carriageways over the cemetery road Memory Road / Highland Way II (~2 760 m, a 6 m cut): one structure,
-      // the median between the decks decked too (drive video 2:10-2:11: the median barrier runs on over it)
-      {
-        under: ['1362347043', '1126549028'],
-        length: 36,
-        median: true,
-        parapet: 'jersey',
-      },
+      // (none at ~2 760 m: the cemetery lanes Memory Road / Highland Way II end on the abutments of their old bridge over
+      // the parkway, 4.8 m over it - NOAA 2017 lidar, NYS 2024 aerial, drive video 2:07-2:09; network-patches.json)
       // both carriageways over Forest Park Drive at ~40 degrees (OSM bridge 3 549-3 586 m; drive video 2:54-2:56)
       { under: ['5700267'], length: 36, parapet: 'jersey' },
       // both carriageways over Forest Park Drive (OSM bridge 4 252-4 310 m): one structure, the median
@@ -632,6 +646,21 @@ export const jackie2Map: MapDef = {
       density: 6,
       minRoadDist: 2,
       scale: [0.8, 1.4],
+      sink: 0.1,
+    },
+    // The cemetery stretch's raised median bed (`medianBeds`): low plants on it, none on the old pier's pad (aerial).
+    {
+      asset: 'pack_bush',
+      density: 400,
+      minRoadDist: 0.9,
+      maxRoadDist: 12,
+      minPathDist: 1,
+      along: [
+        [2690, 2752],
+        [2778, 2845],
+      ],
+      mask: { scale: 8, threshold: -0.2 },
+      scale: [0.4, 0.7],
       sink: 0.1,
     },
     // Industrial yards: pallet stacks, drums, crates, IBC tanks and a parked stacker (SimReady props), in clusters.

@@ -215,6 +215,8 @@ const PLAIN_GORE_IN = 0.3;
 /** ... in runs of at least this many samples. */
 const PLAIN_GORE_RUN = 4;
 const PLAIN_GORE_DH = 0.45;
+/** A raised median bed (`medianBeds`) slopes up over this far at each end (m along). */
+const BED_EASE = 4;
 /** Barrier centre beyond the pavement edge (m). */
 export const BARRIER_OFF = 0.45;
 /** The shared median Jersey's centre eased over this many samples each way (~2 m apart): no wiggle with the gap. */
@@ -914,6 +916,8 @@ export class Network {
   readonly underMedians: number[][];
   /** Small city parks (`NetworkDef.parks`): footpaths and fountains. */
   readonly parks: NetPark[];
+  /** Concrete pads in the medians (`NetworkDef.medianPads`). */
+  readonly medianPads: number[][];
   /** Protected bike lanes on street centrelines (`NetworkDef.bikeLanes`). */
   readonly bikeLanes: number[][];
   /** Red bus lanes (`NetworkDef.busLanes`). */
@@ -988,6 +992,7 @@ export class Network {
   /** Way sides a patch keeps an ordinary street side (`streetSide`, "<way id>/<side>"). */
   private streetSides = new Set<string>();
   private readonly medianFences: NonNullable<NetworkDef['medianFences']>;
+  private readonly medianBeds: NonNullable<NetworkDef['medianBeds']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
   readonly solidLanes: NonNullable<NetworkDef['solidLanes']>;
@@ -1038,6 +1043,7 @@ export class Network {
       }));
     this.underMedians = (sp?.medians ?? []).filter((m) => m.length >= 6);
     this.parks = def.parks ?? [];
+    this.medianPads = def.medianPads ?? [];
     this.bikeLanes = def.bikeLanes ?? [];
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
@@ -1050,6 +1056,7 @@ export class Network {
     this.tunnelDefs = def.tunnels ?? [];
     this.openBeside = def.openBeside ?? [];
     this.medianFences = def.medianFences ?? [];
+    this.medianBeds = def.medianBeds ?? [];
     this.roadFences = def.roadFences ?? [];
     this.solidLanes = def.solidLanes ?? [];
     this.goreHatch = def.goreHatch ?? false;
@@ -5236,7 +5243,11 @@ export class Network {
   wallStyle(
     w: Way,
     i: number,
-  ): { wall: 'stone' | 'concrete'; fence: 'railing' | 'chainlink' | 'none' } {
+  ): {
+    wall: 'stone' | 'concrete';
+    fence: 'railing' | 'chainlink' | 'none';
+    cap?: 'lawn';
+  } {
     let st = this.stationOf(w, i);
     let dl = w.tpl.daylight;
     if (Number.isNaN(st)) {
@@ -5244,7 +5255,11 @@ export class Network {
       st = this.sideStation(w, i);
       if (!Number.isNaN(st)) dl = this.ways[0].tpl.daylight;
     }
-    const out = { wall: dl.wall, fence: dl.fence };
+    const out: {
+      wall: 'stone' | 'concrete';
+      fence: 'railing' | 'chainlink' | 'none';
+      cap?: 'lawn';
+    } = { wall: dl.wall, fence: dl.fence };
     if (Number.isNaN(st)) {
       // (a street passing under or over the stage road: its walls there are the parkway structure's wing and
       // retaining walls, in the stage's wall look at that station - not a pale concrete face of their own beside a
@@ -5253,7 +5268,10 @@ export class Network {
       if (Number.isNaN(cs)) return out;
       out.wall = this.ways[0].tpl.daylight.wall;
       for (const r of this.wallStyles)
-        if (cs >= r.from && cs <= r.to && r.wall) out.wall = r.wall;
+        if (cs >= r.from && cs <= r.to) {
+          if (r.wall) out.wall = r.wall;
+          if (r.cap) out.cap = r.cap;
+        }
       return out;
     }
     for (const r of this.wallStyles)
@@ -5264,6 +5282,7 @@ export class Network {
       ) {
         if (r.wall) out.wall = r.wall;
         if (r.fence) out.fence = r.fence;
+        if (r.cap) out.cap = r.cap;
       }
     return out;
   }
@@ -5462,6 +5481,22 @@ export class Network {
       if (r.lowWall && st >= r.from && st <= r.to && this.onCarriageway(w, r))
         out = r.lowWall;
     return out;
+  }
+
+  /**
+   * How far the land between the carriageways stands over their edges at sample i of the stage road or its other
+   * carriageway (map `medianBeds`, by stage station): a raised planting bed; 0 elsewhere.
+   */
+  medianBedRise(w: Way, i: number): number {
+    if (!this.medianBeds.length || (!w.stage && !w.corr)) return 0;
+    const st = this.stationOf(w, i);
+    // (sloped down to the median's own level over its first and last BED_EASE m: no step at its ends)
+    for (const r of this.medianBeds)
+      if (st >= r.from && st <= r.to)
+        return (
+          r.rise * Math.min(1, (st - r.from) / BED_EASE, (r.to - st) / BED_EASE)
+        );
+    return 0;
   }
 
   /** A chain-link fence stands on the median barrier of way `w` at sample i (map `medianFences`, by stage station). */
