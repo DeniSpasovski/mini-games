@@ -60,36 +60,6 @@
     "note": "Climb from Lake Prespa, lake on the right"
   },
   {
-    "id": "jackie-city-start",
-    "file": "src/games/rally/maps/jackie/screenshots/city-start.jpg",
-    "stage": "jackie",
-    "car": "skoda_rally",
-    "season": "summer",
-    "tod": 8,
-    "spawn": "start",
-    "note": "Just short of the START arch"
-  },
-  {
-    "id": "jackie-parkway-bridge",
-    "file": "src/games/rally/maps/jackie/screenshots/parkway-bridge.jpg",
-    "stage": "jackie",
-    "car": "skoda_rally",
-    "season": "summer",
-    "tod": 8,
-    "spawn": 2700,
-    "note": "Parkway, left bend, parked cars and crowd on the right"
-  },
-  {
-    "id": "jackie-night",
-    "file": "src/games/rally/maps/jackie/screenshots/night.jpg",
-    "stage": "jackie",
-    "car": "skoda_rally",
-    "season": "summer",
-    "tod": 1,
-    "spawn": 2700,
-    "note": "The parkway at night, street lamps lit"
-  },
-  {
     "id": "jackie2-city-start",
     "file": "src/games/rally/maps/jackie-2/screenshots/city-start.jpg",
     "stage": "jackie_2",
@@ -219,7 +189,7 @@
   {
     "id": "thumbnail",
     "file": "src/games/rally/thumbnail.jpg",
-    "stage": "jackie",
+    "stage": "jackie_2",
     "car": "skoda_rally",
     "season": "summer",
     "tod": 8,

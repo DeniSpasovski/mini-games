@@ -17,10 +17,10 @@ import horizon from './horizon.json';
 import canopy from './canopy.json';
 import falls from './falls.json';
 import network from './network.json';
-// The Kew Gardens junction core: v1's survey plaza (NYC Planimetric roadbed + islands, scripts/realmap/plaza_islands.py)
-import kewGardens from '../jackie/junction.json';
-// Queens Blvd x the Jackie's lane start (R7080): v1's survey area of that junction (same script, --area)
-import laneStart from '../jackie/junction-lane-start.json';
+// The Kew Gardens junction core: the survey plaza (NYC Planimetric roadbed + islands, scripts/realmap/plaza_islands.py)
+import kewGardens from './junction.json';
+// Queens Blvd x the Jackie's lane start (R7080): the survey area of that junction (same script, --area)
+import laneStart from './junction-lane-start.json';
 // Queens Blvd SE of Kew Gardens (bus lane, medians, kerbed islands): this map's own survey area (same script)
 import qbEast from './junction-qb-east.json';
 // Highland Blvd where the start ramp leaves it, south of the shared bridge: loop mouth, nose island, painted hatch (same

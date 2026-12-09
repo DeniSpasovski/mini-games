@@ -2,7 +2,7 @@ import { describe, expect, test } from '@rstest/core';
 import { STAGES } from '../../src/games/rally/maps';
 import { ajvatovciInfo } from '../../src/games/rally/maps/ajvatovci/info';
 import { galichicaInfo } from '../../src/games/rally/maps/galichica/info';
-import { jackieInfo } from '../../src/games/rally/maps/jackie/info';
+import { jackie2Info } from '../../src/games/rally/maps/jackie-2/info';
 import { petralicaInfo } from '../../src/games/rally/maps/petralica/info';
 import {
   mapSeason,
@@ -42,7 +42,7 @@ import {
 const MAPS = [
   ['galichica', galichicaInfo.environment, 12],
   ['ajvatovci', ajvatovciInfo.environment, 27],
-  ['jackie', jackieInfo.environment, 17],
+  ['jackie_2', jackie2Info.environment, 17],
   ['petralica', petralicaInfo.environment, 17],
   ['test', testMap.environment, 20],
 ] as const;
@@ -128,7 +128,7 @@ describe('seasons: air temperature', () => {
     test: 20,
     ajvatovci: 27,
     petralica: 28,
-    jackie: 24,
+    jackie_2: 24,
     galichica_west: 19,
     galichica_east: 19,
     prespa_ohrid: 19,
@@ -166,13 +166,10 @@ describe('seasons: air temperature', () => {
   );
 
   test('the stages have their own temperatures; ?air= wins', () => {
-    // One stage per map: the three Galichica stages share one table; The Jackie 2 (the same parkway on the v2 road
-    // engine) shares The Jackie's.
-    const temps = [
-      ...new Map(
-        STAGES.filter((s) => s.id !== 'jackie_2').map((s) => [s.map, s]),
-      ).values(),
-    ].map((s) => JSON.stringify(s.temps));
+    // One stage per map: the three Galichica stages share one table.
+    const temps = [...new Map(STAGES.map((s) => [s.map, s])).values()].map(
+      (s) => JSON.stringify(s.temps),
+    );
     expect(new Set(temps).size).toBe(temps.length);
     const stage = STAGES.find((s) => s.id === 'ajvatovci')!;
     expect(stageClimate(stage, 12, 'summer', 3).air).toBe(3);

@@ -174,7 +174,7 @@ them (`kinds: undefined`) to keep box buildings. Then run the water / side-road 
 drain banks and small bridges that rural stages never had.
 Terrain-only ring (no roads / buildings / scatter, the baked stage data untouched): config `extend: { cell, extent }` +
 `python scripts/realmap/extend.py <config>` adds a height grid, OSM water ways + lakes (with their lidar `level`) and a
-`paved` / `open` land cover ring (give both a `splat`); then widen `bounds`. Worked example `maps/jackie/` (DETAILS "Terrain ring").
+`paved` / `open` land cover ring (give both a `splat`); then widen `bounds`. Worked example: the retired Jackie v1 (git history; DETAILS "Terrain ring").
 
 Buildings (real maps): the baker merges OSM + Microsoft ML footprints (`scripts/realmap/buildings.py`) into
 `data.buildings` (oriented boxes, type house / flat, wall height, floors) + `<map>/buildings.csv`; `World` places
@@ -190,18 +190,18 @@ OSM node) with `junction: false` - those get a bridge TODO, not barriers. `tests
 the junction / barrier count per map and checks the barriers are off the road; look at a few in game
 (`?spawn=<along>` from the test output) and note the count in the map DETAILS.md.
 
-City maps (example `maps/jackie/`, config `scripts/realmap/jackie.json`) - extra baker options and engine features:
+City maps (example: the retired Jackie v1, in git history) - extra baker options and engine features:
 
 - `osm: { source: "overpass" }` (`scripts/realmap/overpass.py`): the plain OSM API refuses a city-sized box. Base query for the
   whole box, then buildings only within `buildings.corridor` m of the route (default 220: a wide map must not model
   every building). Needs `curl` (TLS). `paths: { corridor, highwayCorridor }` limit the other roads the same way. To grow a
   baked map without moving anything already there: `scripts/realmap/east.py` / `west.py` (a scratch bake with a second OSM box,
-  only the missing paths / buildings / land cover appended; `maps/jackie/DETAILS.md` "East / West extension").
+  only the missing paths / buildings / land cover appended; Jackie v1 DETAILS "East / West extension", git history).
   `osm.footpaths: { kinds: ["path", "footway"], corridor }` adds foot ways (own query, appended last: roads / buildings unchanged; Vodno).
 - `dem: { source: "3dep", cell: 5 }`: USGS 3DEP lidar bare earth (US only, public domain) - no `canopy` to subtract.
   `scripts/realmap/regrid.py <config>` re-samples a baked map's heightmap grids from it in place (no re-bake). Check a new
   map's grid against independent heights (USGS point service, city spot elevations) before tuning structures on it.
-- Surveyed data (worked example `maps/jackie/DETAILS.md` "Survey heights and retaining walls"): `road.heights` (spot elevations on
+- Surveyed data (worked example: Jackie v1 DETAILS "Survey heights and retaining walls", git history): `road.heights` (spot elevations on
   the stage road: decks / fills a bare-earth DEM drops), `streetHeights` (on the streets), `road.bridgeClearance` / a span's
   `clearance`, `ramp`, `open` (measured structures), `retainingWalls` (wall lines: terrain step + wall mesh), a measured bridge
   outline: `decksInOutline` (`maps/shared/deck-fit.ts`, every street inside is deck) + `deckStructures` (one plane through its spots).
@@ -221,8 +221,8 @@ City maps (example `maps/jackie/`, config `scripts/realmap/jackie.json`) - extra
   `road.cutWalls` (sheer cuts with a stone retaining wall; `concreteFrom` = concrete + chain-link), `goreAreas` (hatched wedge between the road and a shallow ramp), `junctionPlazas` (outline of a big junction on a portal slab: one plain asphalt box, no crossing ribbons), `junctionAreas` +
   `plazaIslands` / `plazaCrosswalks` / `plazaSignals` / `plazaTrees` (the whole street space around a junction from open
   surface data, ONE source per junction - never mix OSM ribbons and survey islands in one box: height field, islands, markings,
-  furniture; NYC intersection polygons -> cores: `plaza_islands.py --cores`; worked example `maps/jackie/DETAILS.md` "Kew Gardens
-  junction"), an opposite carriageway at its real distance from the stage road (`carriageway-shift.json` data, `maps/shared/carriageway-shift.ts`), `parkwayLanes` (streets OSM draws beside the carriageways that really run down in the cut: treated as carriageways), `cityStreets` (city asphalt, kerbs, sidewalks, crosswalks, lamps),
+  furniture; NYC intersection polygons -> cores: `plaza_islands.py --cores`; worked example: Jackie v1 DETAILS "Kew Gardens
+  junction"), an opposite carriageway at its real distance from the stage road, `parkwayLanes` (streets OSM draws beside the carriageways that really run down in the cut: treated as carriageways), `cityStreets` (city asphalt, kerbs, sidewalks, crosswalks, lamps),
   `streetDressing` (parked cars, crowds, police / ambulance / fire vehicles, `village` street furniture: add `village` to the map's `models` in `maps/index.ts`), `overheadSigns` (green "EXIT n" gantries from the
   ramps + hand-placed boards), `road.trenchFills` (pad the land where the lidar has a void beside a sunken stretch). Streets
   crossing over a tunnelled parkway (`under` spans) become bridge decks automatically (`world/under-bridges.ts`) and the span
@@ -270,7 +270,7 @@ Owner rules - a review fails on any of these:
   a carriageway.
 - Fences / railings never cross a road: a rim fence keeps a street off the drop to the parkway, it never stands on a street, plaza or
   bridge deck, and never bridges a gap (one railing per run of fenced wall rows, `cut-wall-mesh.ts`). Where OSM puts a street's lane on
-  the wall line, move the street off the cut (`MOVED_NODES` in `maps/jackie/map.ts`); a junction plaza stays between the headwalls.
+  the wall line, move the street off the cut (`MOVED_NODES` in Jackie v1's map.ts, git history); a junction plaza stays between the headwalls.
   Check every new wall / plaza / street change at the bridge start and end for a railing across the road.
 
 Where it lives: path pipeline in `TerrainGen` (`world/under-bridges.ts`: `separateStreets`, `alignParallelDecks`, ...), trench and deck

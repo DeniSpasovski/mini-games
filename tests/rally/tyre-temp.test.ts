@@ -134,7 +134,7 @@ describe('climate', () => {
 
   test('a hot clear June morning heats the road more than an October morning in Queens', () => {
     const hot = stageClimate(getStage('ajvatovci'));
-    const cool = stageClimate(getStage('jackie'), undefined, 'autumn');
+    const cool = stageClimate(getStage('jackie_2'), undefined, 'autumn');
     expect(trackTemp(hot, SURFACES.tarmac)).toBeGreaterThan(
       trackTemp(cool, SURFACES.tarmac) + 5,
     );

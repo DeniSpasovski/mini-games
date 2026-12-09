@@ -285,7 +285,7 @@ export function* buildingMeshJob(
     const mk = MK_MAPS.has(world.map.id)
       ? macedonianStyle(kind, h, MOUNTAIN_MAPS.has(world.map.id))
       : undefined;
-    const jackie = world.map.id === 'jackie' || world.map.id === 'jackie_2';
+    const jackie = world.map.id === 'jackie_2';
     let style: FacadeId =
       mk?.facade ??
       (kind === 'apartment' && b.h > 30 && h % 3 === 0

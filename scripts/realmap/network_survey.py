@@ -4,9 +4,9 @@ heights, so a map follows the city's survey instead of OSM defaults.
 
     "survey": {
       "planimetrics": "sources/maps/jackie/nyc-planimetrics",   # *-roadbed.geojson + *-median.geojson (nyc_pull.py)
-      "spotHeights": "src/games/rally/maps/jackie/spot-heights.json",   # NYC spot elevations: route + streets [x, z, y]
+      "spotHeights": "src/games/rally/maps/jackie-2/spot-heights.json",   # NYC spot elevations: route + streets [x, z, y]
       "datum": 32.9,                                             # world y = survey y - datum (the heightmap offset)
-      "retainingWalls": "src/games/rally/maps/jackie/retaining-walls.json",   # NYC retaining walls: {walls: [[x, z, ...]]}
+      "retainingWalls": "src/games/rally/maps/jackie-2/retaining-walls.json",   # NYC retaining walls: {walls: [[x, z, ...]]}
       "wallsUntil": 6850                                         # stage m the wall survey covers (beyond: the daylight rule)
     }
 

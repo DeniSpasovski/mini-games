@@ -30,8 +30,6 @@
     "drive-through",
     "emergency_access"
   ],
-  "terrainFrom": "src/games/rally/maps/jackie/data.json",
-  "horizonFrom": "src/games/rally/maps/jackie/horizon.json",
   "buildingsCorridor": 320,
   "cityBuildings": {
     "footprints": "sources/maps/jackie/nyc-planimetrics/endbox-footprints.geojson",
@@ -43,9 +41,9 @@
   "survey": {
     "planimetrics": "sources/maps/jackie/nyc-planimetrics",
     "centre": { "bores": true, "alongside": 25, "lanes": [[7100, 7600]] },
-    "spotHeights": "src/games/rally/maps/jackie/spot-heights.json",
+    "spotHeights": "src/games/rally/maps/jackie-2/spot-heights.json",
     "datum": 32.9,
-    "retainingWalls": "src/games/rally/maps/jackie/retaining-walls.json",
+    "retainingWalls": "src/games/rally/maps/jackie-2/retaining-walls.json",
     "wallsUntil": 6850,
     "lidarWalls": 7620,
     "lidar": {
