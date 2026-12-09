@@ -2,6 +2,7 @@ import { expect, test } from '@rstest/core';
 import {
   area,
   type ArmGeo,
+  closeSlots,
   filletOutline,
   simple,
 } from '../../src/games/rally/world/v2/junction';
@@ -54,4 +55,15 @@ test('a narrow slot (a gore between side-by-side arms) stays sharp', () => {
   const t = Math.tan((10 * Math.PI) / 180) * 20;
   const V = [0, 0, 40, 0, 40, 20 - t, 20, 20, 40, 20 + t, 40, 40, 0, 40];
   expect(filletOutline(V, [arm(5, 20, 1, 0)])).toEqual(V);
+});
+
+test('a narrow slot between two arms running side by side is paved over', () => {
+  // a block with a 1 m wide, 6 m deep slot cut in from its right edge (x = 20) at z 9.5..10.5
+  const P = [0, 0, 20, 0, 20, 9.5, 14, 9.5, 14, 10.5, 20, 10.5, 20, 20, 0, 20];
+  const out = closeSlots(P);
+  expect(out.length).toBe(P.length - 4);
+  expect(Math.abs(area(out))).toBe(400);
+  // a wide bay stays
+  const B = [0, 0, 20, 0, 20, 6, 14, 6, 14, 14, 20, 14, 20, 20, 0, 20];
+  expect(closeSlots(B)).toEqual(B);
 });

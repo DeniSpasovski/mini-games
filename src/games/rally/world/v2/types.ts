@@ -282,9 +282,10 @@ export interface NetworkDef {
   medianBeds?: { from: number; to: number; rise: number }[];
   /**
    * Concrete pads in a median (x, z outlines, convex; aerial photos): a slab on a plane fitted to the land under it,
-   * its sides down into the land (an old pier's base).
+   * its sides down into the land (an old pier's base). `rise`: its top over that land (m, lidar; default a hand), in
+   * weathered concrete when it stands proud of the land.
    */
-  medianPads?: number[][];
+  medianPads?: (number[] | { at: number[]; rise: number })[];
   /**
    * Fences on the ground beside the stage road's outer (right) side, by stage station (drive videos): `chainlink` =
    * galvanised mesh behind the rail, `green` = a tall dark green mesh, `slatted` = dark teal privacy slats in a mesh on a

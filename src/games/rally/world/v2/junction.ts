@@ -43,6 +43,9 @@ export interface CornerGeo {
   b: number;
 }
 
+/** Mean width (m) under which a long chord corner is a sliver, not a corner (`clusterOutline`). */
+const SLIVER_W = 0.6;
+
 const leftX = (a: ArmGeo) => a.dz;
 const leftZ = (a: ArmGeo) => -a.dx;
 
@@ -428,6 +431,15 @@ export function clusterOutline(
       cp = chordCp;
       kerbN = 2;
     }
+    // (a chord corner over twice a kerb return's length that is only a sliver - under SLIVER_W m wide on average - is
+    // a strip of sidewalk drawn across the junction, not a corner: X2's 27 m one)
+    const chord = Math.hypot(bR[0] - aL[0], bR[1] - aL[1]);
+    if (
+      kerbN === 2 &&
+      chord > Math.PI * Math.max(a.radius, b.radius) &&
+      Math.abs(area(cp)) / chord < SLIVER_W
+    )
+      continue;
     if (simple(cp) && Math.abs(area(cp)) > 0.3)
       corners.push({ poly: cp, a: i, b: j, kerbN });
   }
@@ -524,13 +536,63 @@ function overPaving(p: number[], paved: number[]): boolean {
   return n > 0 && on > n * 0.04;
 }
 
+/** A notch in a paved outline narrower than this at its mouth (m) is paved over (`closeSlots`). */
+const SLOT_W = 1.6;
+
+/**
+ * Narrow slots in a cluster's paved outline - the land between two arms running side by side into it (a ramp pair's
+ * median, R2-1), at most SLOT_W across at the mouth and deeper than twice that - paved: the strip between them ends at
+ * the junction's edge instead of running into its paving as a dirt groove.
+ */
+export function closeSlots(poly: number[]): number[] {
+  let p = poly;
+  for (let guard = 0; guard < 20; guard++) {
+    const n = p.length / 2;
+    if (n < 6) return p;
+    const a0 = Math.abs(area(p));
+    let done = true;
+    for (let i = 0; i < n && done; i++) {
+      let len = 0;
+      for (let k = 1; k <= Math.min(16, n - 3); k++) {
+        const j = (i + k) % n;
+        const q = (i + k - 1) % n;
+        len += Math.hypot(p[j * 2] - p[q * 2], p[j * 2 + 1] - p[q * 2 + 1]);
+        if (k < 2) continue;
+        const gap = Math.hypot(
+          p[j * 2] - p[i * 2],
+          p[j * 2 + 1] - p[i * 2 + 1],
+        );
+        if (gap > SLOT_W || len < gap * 2 + 2) continue;
+        const mx = (p[i * 2] + p[j * 2]) / 2;
+        const mz = (p[i * 2 + 1] + p[j * 2 + 1]) / 2;
+        if (inPolygon(p, mx, mz)) continue;
+        // drop the vertices between i and j
+        const out: number[] = [];
+        for (let m = 0; m < n; m++) {
+          const d = (m - i + n) % n;
+          if (d > 0 && d < k) continue;
+          out.push(p[m * 2], p[m * 2 + 1]);
+        }
+        if (simple(out) && Math.abs(area(out)) > a0) {
+          p = out;
+          done = false;
+          break;
+        }
+      }
+    }
+    if (done) return p;
+  }
+  return p;
+}
+
 /**
  * Kerb returns on a cluster's paved outline: every inside corner (a notch where two kerb lines meet, reflex for the
  * paving) is rounded with a fillet of the nearest arm's kerb return radius (3-6 m by class), shortened so it never
  * takes more than 45 % of either edge. Paving only grows (the fillet sits in the notch). Corners opening wider than
  * 165 deg (nearly straight) or narrower than 30 deg (a gore or a median slot between side-by-side arms) stay sharp.
  */
-export function filletOutline(poly: number[], arms: ArmGeo[]): number[] {
+export function filletOutline(raw: number[], arms: ArmGeo[]): number[] {
+  const poly = closeSlots(raw);
   const n = poly.length / 2;
   if (n < 4) return poly;
   const ccw = area(poly) > 0;
