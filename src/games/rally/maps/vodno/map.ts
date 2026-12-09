@@ -37,6 +37,7 @@ import { GATE_PAD } from './landmarks/gate';
 import { BUILDING_PAD, HOTEL_PAD } from './landmarks/hotel';
 import { LOWER_NODE } from './landmarks/sites';
 import { BLOCK_PADS } from './landmarks/start-blocks';
+import { ASPHALT_FILL } from './landmarks/hairpin-islands';
 import { SIDE_ROAD_BLOCK, TRAIL_PATH } from './landmarks/trail-lot';
 import {
   CROSSROAD_BANK,
@@ -1759,6 +1760,18 @@ const stageRoad: RoadDef = {
   trenchFills: vodnoBase.road.trenchFills!.map((f) =>
     f.from === HAIRPIN_SPUR ? { ...f, from: 2014, fade: [3, 25] } : f,
   ),
+  // ... and past the rail on its outer edge (traced on the aerial) the land falls steeply towards the city: the elevation
+  // data's 30 m cells round it off to a gentle slope.
+  edgeDrops: [
+    {
+      // prettier-ignore
+      line: [2091.5, -168, 2094.6, -160, 2096.8, -150, 2101.1, -140, 2103.8, -135, 2107.4, -130, 2111.8, -125, 2118.2, -120.5, 2125.6, -115.6, 2132.6, -110.6, 2139.4, -105.6, 2145.6, -100.6, 2155.1, -90.5, 2161.7, -85.4, 2164.8, -80.2, 2166.8, -75.2, 2168.6, -70.1, 2170.2, -65.1, 2171.8, -60, 2172.8, -55, 2173.6, -50, 2174.3, -45, 2174.8, -40, 2175.3, -31],
+      side: 1,
+      slope: 1.1,
+      depth: 4.5,
+      reach: 16,
+    },
+  ],
   rockCuts: {
     ...vodnoBase.road.rockCuts!,
     stretches: vodnoBase.road.rockCuts!.stretches!.flatMap((t) =>
@@ -1795,6 +1808,9 @@ export const vodnoMap: MapDef = {
     stageRibbon: true,
     // (the land carved for the stage road: its dug banks, rock cuts and tipped fills as they are)
     carvedLand: true,
+    // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
+    // landmark's asphalt, hairpin-islands.ts)
+    levelGaps: ASPHALT_FILL,
     // (the rails, barrier rows and roadside rules open at the side roads' mouths)
     sideMouths: true,
     // the big hairpin's cut through the spur is the shale face (`road.rockCuts`, `trenchFills`), not a wall; the
@@ -1820,21 +1836,28 @@ export const vodnoMap: MapDef = {
     id === 'vodno-osm-features' ? ['vodno-hairpin-islands', id] : [id],
   ),
   // The big hairpin's outer lane runs outside the stage road on its approach (network-patches.json): the rail over the
-  // drop stands past the lane, not at the stage road's edge, and on to the junction; a short rail along the closed side
-  // road's west edge up to the sand piles (the owner's photos).
+  // drop stands past the lane, not at the stage road's edge, and on round the junction and up the closed side road's
+  // east edge to the sand piles (the owner's photos, the aerial).
   barriers: vodnoBase.barriers!.filter((r) => !overlaps(r, HAIRPIN_LANE)),
   sideRoadRails: [
     {
-      from: [2091, -168],
-      to: [2159.5, -66],
+      from: [2089.3, -162.3],
+      to: [2166, -57],
       side: 'left',
       offset: RAIL_OFFSET,
       rusty: true,
     },
     {
-      from: [2163.4, -50],
-      to: [SIDE_ROAD_BLOCK.x - 0.5, SIDE_ROAD_BLOCK.z + 2],
-      side: 'right',
+      from: [2167.2, -53],
+      to: [2169.6, -38.2],
+      side: 'left',
+      offset: RAIL_OFFSET,
+      rusty: true,
+    },
+    {
+      from: [2169.8, -36],
+      to: [SIDE_ROAD_BLOCK.x + 3, SIDE_ROAD_BLOCK.z],
+      side: 'left',
       offset: RAIL_OFFSET,
       rusty: true,
     },

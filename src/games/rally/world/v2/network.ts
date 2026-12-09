@@ -1029,6 +1029,8 @@ export class Network {
   private heldLines = new Set<string>();
   /** Way sides a patch leaves plain (`plainSide`, "<way id>/<side>"): no kerb or planted strip there. */
   private plainSides = new Map<string, number>();
+  /** Way sides whose plain paving runs further on to the stage road (`plainSide` `gore`, m). */
+  private plainGoreReach = new Map<string, number>();
   /** Way sides a patch keeps an ordinary street side (`streetSide`, "<way id>/<side>"). */
   private streetSides = new Set<string>();
   private readonly medianFences: NonNullable<NetworkDef['medianFences']>;
@@ -1041,6 +1043,8 @@ export class Network {
   readonly stageRibbon: boolean;
   /** `NetworkDef.carvedLand`: the land between two roads keeps its carved banks (`NetField` between-roads cap). */
   readonly carvedLand: boolean;
+  /** `NetworkDef.levelGaps`: the outlines. */
+  readonly levelGaps: number[][];
   /** `NetworkDef.sideMouths`: side ways meet the stage road at grade, in a paved mouth (`stageMouth`). */
   readonly sideMouths: boolean;
   readonly laneBars: readonly number[];
@@ -1109,6 +1113,7 @@ export class Network {
     this.goreHatch = def.goreHatch ?? false;
     this.stageRibbon = def.stageRibbon ?? false;
     this.carvedLand = def.carvedLand ?? false;
+    this.levelGaps = def.levelGaps ?? [];
     this.sideMouths = def.sideMouths ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
@@ -1143,6 +1148,7 @@ export class Network {
       held,
       heldLines,
       plainSides,
+      plainGores,
       streetSides,
       structures,
       missing,
@@ -1151,6 +1157,7 @@ export class Network {
     this.heldNodes = held;
     this.heldLines = heldLines;
     this.plainSides = plainSides;
+    this.plainGoreReach = plainGores;
     this.streetSides = streetSides;
     if (def.falls?.length) {
       const grid = new Grid<number>(16);
@@ -3166,6 +3173,12 @@ export class Network {
       if (w.stage || w.gore) continue;
       const plain = [0, 1].map((sd) => this.plainSides.has(`${w.id}/${sd}`));
       if (!plain[0] && !plain[1]) continue;
+      const reach = [0, 1].map(
+        (sd) => this.plainGoreReach.get(`${w.id}/${sd}`) ?? PLAIN_GORE_MAX,
+      );
+      const far = Math.max(...reach);
+      // (a lane parting from the stage road round a painted island: further, and at a wider angle)
+      const minDot = far > PLAIN_GORE_MAX ? 0.7 : 0.9;
       const n = w.al.n;
       let g: Way['gore'];
       for (let i = 0; i < n; i++) {
@@ -3173,7 +3186,7 @@ export class Network {
         this.nearLines(
           w.al.x[i],
           w.al.z[i],
-          Math.max(w.sec.paveL, w.sec.paveR) + PLAIN_GORE_MAX + 12,
+          Math.max(w.sec.paveL, w.sec.paveR) + far + 12,
           near,
           // (the stage road, or the parkway's other carriageway beside it: the reverse run's stage road)
           (q) => !q.stage && !q.tpl.sharedMedian,
@@ -3185,7 +3198,7 @@ export class Network {
           if (
             Math.abs(
               w.al.tx[i] * host.al.tx[p.i] + w.al.tz[i] * host.al.tz[p.i],
-            ) < 0.9
+            ) < minDot
           )
             continue;
           const hs = p.t >= 0 ? 0 : 1;
@@ -3209,8 +3222,7 @@ export class Network {
           if (!plain[sd]) continue;
           const pave = sd === 0 ? w.sec.paveL : w.sec.paveR;
           const u = Math.abs(ub);
-          if (u - PLAIN_GORE_IN - pave < 0.05 || u - pave > PLAIN_GORE_MAX)
-            continue;
+          if (u - PLAIN_GORE_IN - pave < 0.05 || u - pave > reach[sd]) continue;
           const he = this.surfaceAt(w, i, 0, (sd === 0 ? 1 : -1) * pave);
           const hh = this.surfaceAt(host, p.i, p.f, hg * hp);
           if (Math.abs(hh - he) > PLAIN_GORE_DH) continue;

@@ -15,6 +15,8 @@ export interface PatchResult {
   heldLines: Set<string>;
   /** Edge sides `plainSide` leaves without a kerb or planted strip ("<edge>/<side>"), with their apron (m). */
   plainSides: Map<string, number>;
+  /** ... and how far from the stage road's barrier line their paving may run on to it (`plainSide` `gore`, m). */
+  plainGores: Map<string, number>;
   /** Edge sides `streetSide` keeps an ordinary street side ("<edge>/<side>"): never a median strip. */
   streetSides: Set<string>;
   /** Structure overrides per edge id. */
@@ -36,6 +38,7 @@ export function applyPatches(
   const held = new Set<number>();
   const heldLines = new Set<string>();
   const plainSides = new Map<string, number>();
+  const plainGores = new Map<string, number>();
   const streetSides = new Set<string>();
   const structures = new Map<
     string,
@@ -135,9 +138,11 @@ export function applyPatches(
         else missing.push(p);
         break;
       case 'plainSide':
-        if (ids.has(p.edge))
+        if (ids.has(p.edge)) {
           plainSides.set(`${p.edge}/${p.side}`, p.apron ?? 0);
-        else missing.push(p);
+          if (p.gore !== undefined)
+            plainGores.set(`${p.edge}/${p.side}`, p.gore);
+        } else missing.push(p);
         break;
       case 'streetSide':
         if (ids.has(p.edge)) streetSides.add(`${p.edge}/${p.side}`);
@@ -193,6 +198,7 @@ export function applyPatches(
     held,
     heldLines,
     plainSides,
+    plainGores,
     streetSides,
     structures,
     missing,

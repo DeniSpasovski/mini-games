@@ -55,7 +55,7 @@ export const JUNCTION_ASPHALT: Readonly<Record<string, string>> = {
 };
 
 /** City streets (OSM kinds) that get city asphalt on maps with `cityStreets`. */
-const CITY_KINDS = new Set([
+export const CITY_KINDS = new Set([
   'primary',
   'secondary',
   'tertiary',

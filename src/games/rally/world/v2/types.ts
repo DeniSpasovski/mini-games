@@ -157,6 +157,11 @@ export type NetworkPatch =
       side: 0 | 1;
       /** Its paving runs on this far past the pavement edge (m) at the street's level, up to what stands there. */
       apron?: number;
+      /**
+       * Its paving runs on to the stage road's barrier line where that is up to this far past its edge (m; default
+       * 4.5), the two lines up to 45 degrees apart: a lane parting from the stage road round a painted island.
+       */
+      gore?: number;
       note?: string;
     }
   /**
@@ -218,6 +223,11 @@ export interface NetworkDef {
    * carve fits it.
    */
   carvedLand?: boolean;
+  /**
+   * Paved gaps between lanes that the ribbons leave bare (x, z outlines, their points under the ribbons round them): the
+   * land inside is the paving's level from the rim (`NetField` gapLevel), for an asphalt patch a map lays over it.
+   */
+  levelGaps?: number[][];
   /**
    * The side ways meeting the stage road count as the map's v1 junctions (`World.netMouths`): its own rails
    * (`skipJunctions`), closures, roadside rules and corner fans leave their mouths open, as on the v1 map.

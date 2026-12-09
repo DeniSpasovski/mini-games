@@ -560,6 +560,20 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
       world.road.bridgeAt(s.dist)
     )
       return 0;
+    // (another road's paving against the edge - a lane of a channelised junction beside it: no verge to crumble)
+    const net = gen.net;
+    if (net && gen.netField) {
+      const e = side * (s.halfWidth + 0.4);
+      if (
+        gen.netField.pavedByOther(
+          s.x + s.tz * e,
+          s.z - s.tx * e,
+          s.y,
+          net.stage,
+        )
+      )
+        return 0;
+    }
     const lat = side * (s.halfWidth + road.shoulder + 0.8);
     const x = s.x + s.tz * lat;
     const z = s.z - s.tx * lat;

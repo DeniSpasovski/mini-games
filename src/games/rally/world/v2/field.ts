@@ -2125,7 +2125,52 @@ export class NetField {
     }
     if (floor > h) h = floor;
     if (cap < h) h = cap;
+    // (a paved gap between lanes, `levelGaps`: the land is the paving's level from its rim, no hollow or hump)
+    const gap = this.gapLevel(x, z);
+    if (!Number.isNaN(gap)) h = gap;
     return Math.min(h, hard);
+  }
+
+  private gapRims?: {
+    poly: number[];
+    xs: number[];
+    zs: number[];
+    hs: number[];
+  }[];
+
+  /**
+   * The land in a paved gap between lanes (`NetworkDef.levelGaps`): the road surface at the outline's points (they lie
+   * under the ribbons round it), weighted by inverse squared distance; NaN outside every gap.
+   */
+  private gapLevel(x: number, z: number): number {
+    const gaps = this.net.levelGaps;
+    if (!gaps.length) return NaN;
+    this.gapRims ??= gaps.map((poly) => {
+      const xs: number[] = [];
+      const zs: number[] = [];
+      const hs: number[] = [];
+      for (let k = 0; k + 1 < poly.length; k += 2) {
+        const h = this.top(poly[k], poly[k + 1])?.h;
+        if (h === undefined) continue;
+        xs.push(poly[k]);
+        zs.push(poly[k + 1]);
+        hs.push(h);
+      }
+      return { poly, xs, zs, hs };
+    });
+    for (const g of this.gapRims) {
+      if (!g.hs.length || !inPolygon(g.poly, x, z)) continue;
+      let sw = 0;
+      let sh = 0;
+      for (let k = 0; k < g.hs.length; k++) {
+        const d2 = (x - g.xs[k]) ** 2 + (z - g.zs[k]) ** 2;
+        if (d2 < 1e-6) return g.hs[k];
+        sw += 1 / d2;
+        sh += g.hs[k] / d2;
+      }
+      return sh / sw;
+    }
+    return NaN;
   }
 
   /** The widest strip drawn as one plane between these two edges: wider across a raised planting bed (`medianBeds`). */

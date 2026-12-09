@@ -4,57 +4,68 @@ import type { TerrainSampler } from '../../../world/heightfield';
 import type { World } from '../../../world/world';
 import { cylinderCollider, placeAt, type Local, type V3 } from './common';
 import { inPolygon, type Area, type Site } from './sites';
+import { lotAsphalt } from './start-lot';
 
 /**
- * The big hairpin's channelised junction (~2 000 m; the owner's photos and the aerial view): the outer lane round the
- * stage road's exit leg (the network's lanes, network-patches.json) parts from it at painted chevrons, then runs behind
- * a long curved island of grey concrete pavers in a white kerb, which widens to the junction with the closed side road;
- * there a kerbed triangle island with a yellow-black bollard and a blue keep-right sign on its tip, a keep-right sign
- * on the paver island's end and a give-way sign at the side road's corner.
- * World metres; the outlines are the gaps between the lanes' pavements (laid out from the network's geometry).
+ * The big hairpin's channelised junction (~2 000 m), traced on the aerial view and matched to the owner's photos: the
+ * outer lane round the stage road's exit leg (the network's lanes, network-patches.json) runs behind a thin curved
+ * island of grey concrete pavers in a white kerb, pointed at both ends; between the lanes at the junction with the
+ * closed side road a painted triangle and a kerbed triangle island with a yellow-black bollard and a blue keep-right
+ * sign on its tip, a keep-right sign on the paver island's end and a give-way sign on the triangle island; up the side
+ * road a hatched wedge between its lanes. World metres.
  */
 
-// prettier-ignore
 /** The brick-paved island between the stage road and the outer lane (world x, z outline). */
-export const BRICK_ISLAND: number[] = [2071.44, -109.5, 2075.42, -107.94, 2079.17, -106.29, 2082.84, -104.38, 2084.62, -103.28, 2087.99, -100.89, 2091.19, -98.38, 2094.3, -95.74, 2097.28, -92.92, 2100.09, -89.88, 2102.6, -86.57, 2108.14, -78.16, 2113.26, -69.7, 2120.12, -60.08, 2121.31, -58.68, 2122.62, -57.39, 2125.53, -55.12, 2128.77, -53.38, 2132.24, -52.1, 2134.04, -51.65, 2137.71, -51.12, 2141.4, -51.12, 2145.12, -51.71, 2147.96, -52.32, 2148.57, -52.7, 2149.27, -52.71, 2156.4, -56.01, 2158.15, -57.59, 2158.45, -58.2, 2158.45, -59.59, 2157.76, -60.68, 2150.76, -65.05, 2150.57, -64.95, 2149.54, -63.36, 2148.0, -61.59, 2146.28, -60.0, 2144.42, -58.59, 2142.38, -57.4, 2140.08, -56.47, 2137.71, -55.9, 2135.31, -55.68, 2132.81, -55.82, 2130.4, -56.37, 2128.17, -57.2, 2126.07, -58.29, 2124.14, -59.6, 2120.86, -62.51, 2119.38, -64.06, 2116.63, -67.26, 2114.12, -70.74, 2108.94, -79.33, 2103.51, -87.54, 2101.23, -90.53, 2100.0, -91.95, 2095.96, -95.99, 2093.05, -98.53, 2088.48, -102.15, 2085.37, -104.34, 2082.16, -106.24, 2076.99, -108.7, 2071.97, -110.63, 2071.69, -110.52, 2071.42, -109.71];
-/** The painted chevron area where the outer lane splits off (world x, z outline) and its bars (x0, z0, x1, z1). */
+export const BRICK_ISLAND: number[] = [
+  2124.5, -56.6, 2127.5, -56.1, 2130, -55.8, 2133, -55.6, 2136, -55.5, 2139,
+  -55.45, 2142, -55.5, 2145, -55.6, 2148, -55.7, 2151, -55.8, 2154, -55.8, 2157,
+  -55.65, 2159.4, -55.4, 2157.5, -55.1, 2154, -54.8, 2151, -54.2, 2148, -53.6,
+  2145, -53.35, 2142, -53.2, 2139, -53.2, 2136, -53.3, 2133, -53.55, 2130,
+  -53.9, 2128, -54.4, 2126.3, -55.3,
+];
+/** The hatched wedge between the side road's lanes below the junction (world x, z outline). */
 export const CHEVRON_AREA: number[] = [
-  2016.51, -120.42, 2019.5, -117.79, 2020.88, -116.95, 2022.29, -116.57,
-  2025.98, -116.8, 2036.04, -117.03, 2040.16, -116.91, 2042.24, -116.69,
-  2050.22, -115.21, 2058.06, -113.38, 2063.9, -111.74, 2071.15, -109.38,
-  2071.66, -110.9, 2064.2, -113.16, 2060.45, -114.02, 2056.61, -114.72, 2034.83,
-  -117.87, 2024.91, -119.77, 2021.25, -120.61,
+  2170.7, -27.5, 2172.3, -18, 2172.4, -12, 2171.1, -8, 2169.8, -12, 2169.7, -18,
 ];
-export const CHEVRON_BARS: number[][] = [
-  [2071.38, -110.44, 2071.0, -110.98],
-  [2070.05, -109.86, 2068.78, -111.65],
-  [2067.79, -110.6, 2066.56, -112.32],
-  [2065.52, -111.34, 2064.34, -112.99],
-  [2063.29, -112.04, 2062.25, -113.48],
-  [2061.11, -112.65, 2060.18, -113.95],
-  [2058.94, -113.26, 2058.19, -114.31],
-  [2056.82, -113.79, 2056.2, -114.66],
-  [2054.73, -114.28, 2054.26, -114.94],
-  [2052.65, -114.77, 2052.32, -115.22],
-  [2050.56, -115.25, 2050.39, -115.5],
-  [2037.06, -117.12, 2036.82, -117.46],
-  [2035.31, -117.13, 2034.88, -117.74],
-  [2033.6, -117.09, 2032.87, -118.12],
-  [2031.89, -117.06, 2030.85, -118.51],
-  [2030.18, -117.02, 2028.84, -118.89],
-  [2028.47, -116.98, 2026.83, -119.28],
-  [2026.76, -116.94, 2024.81, -119.67],
-  [2025.08, -116.86, 2022.73, -120.15],
-  [2023.41, -116.76, 2020.76, -120.47],
-  [2021.59, -116.88, 2019.07, -120.4],
-  [2018.39, -118.93, 2017.38, -120.33],
+/** The wedge's slanted bars (x0, z0, x1, z1): every 1.6 m, clipped to the wedge. */
+export const CHEVRON_BARS: number[][] = (() => {
+  const out: number[][] = [];
+  const ring = CHEVRON_AREA;
+  const n = ring.length / 2;
+  for (let c = -30; c <= -6; c += 1.6) {
+    // a bar along z = c + 0.6 (x - 2171): where it crosses the outline
+    const hits: [number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      const ax = ring[i * 2];
+      const az = ring[i * 2 + 1];
+      const bx = ring[((i + 1) % n) * 2];
+      const bz = ring[((i + 1) % n) * 2 + 1];
+      const fa = az - (c + 0.6 * (ax - 2171));
+      const fb = bz - (c + 0.6 * (bx - 2171));
+      if (fa * fb > 0 || fa === fb) continue;
+      const t = fa / (fa - fb);
+      hits.push([ax + (bx - ax) * t, az + (bz - az) * t]);
+    }
+    if (hits.length === 2) out.push([...hits[0], ...hits[1]]);
+  }
+  return out;
+})();
+/** The kerbed triangle island at the side road's mouth (world x, z outline): its tip with the bollard faces the outer lane. */
+export const TRIANGLE: number[] = [2162.6, -52.4, 2159.2, -49.4, 2163.0, -45.4];
+/** The painted triangle between the stage road and the lane down, at the junction (world x, z outline). */
+export const PAINTED_TRIANGLE: number[] = [
+  2156.6, -67.6, 2159.2, -61.2, 2153.9, -61.2,
 ];
-/** The triangle island at the side road's mouth (world x, z outline): its tip with the bollard faces the outer lane. */
-export const TRIANGLE: number[] = [
-  2158.75, -48.01, 2161.18, -45.88, 2161.6, -45.66, 2161.85, -45.77, 2162.36,
-  -47.55, 2162.14, -48.85, 2160.9, -52.12, 2159.66, -53.04, 2159.21, -53.03,
-  2157.05, -51.78, 2155.86, -51.25, 2155.46, -50.64, 2155.53, -50.44, 2156.95,
-  -49.02, 2158.16, -48.22,
+
+/**
+ * The asphalt between the stage road and the lanes round the apex that the network's ribbons leave bare (the aerial: one
+ * paved surface from the stage road's outer edge to the lanes): the gap's outline from the network's paving, 0.5 m in
+ * under the ribbons at its rim (world x, z). The land under it is level (`NetworkDef.levelBetween`, map.ts).
+ */
+// prettier-ignore
+export const ASPHALT_FILL: number[][] = [
+  [2117.3, -65.7, 2117.3, -64.8, 2118.2, -64.2, 2118.3, -63.3, 2120.3, -61.3, 2121.2, -61.2, 2123.8, -58.3, 2124.6, -58.2, 2125.3, -57.3, 2128.2, -56.2, 2128.3, -55.8, 2129.6, -55.7, 2129.8, -55.3, 2131.1, -55.2, 2131.3, -54.8, 2139.2, -54.8, 2139.4, -55.2, 2141.6, -55.2, 2143.3, -52.8, 2144.6, -52.7, 2144.8, -52.3, 2150.7, -51.8, 2150.9, -52.2, 2152.7, -52.3, 2152.9, -52.7, 2154.7, -52.8, 2154.9, -53.2, 2157.2, -53.3, 2158.3, -54.2, 2160.2, -54.8, 2162.2, -56.8, 2162.2, -58.7, 2161.3, -59.3, 2161.2, -60.2, 2160.7, -60.7, 2155.4, -60.8, 2155.2, -61.7, 2154.8, -61.9, 2154.8, -64.1, 2155.2, -64.3, 2155.8, -67.7, 2156.2, -67.8, 2156.2, -70.2, 2155.2, -71.2, 2153.3, -71.2, 2151.8, -69.7, 2151.7, -68.4, 2151.3, -68.2, 2149.7, -64.4, 2148.8, -63.7, 2148.7, -62.8, 2146.2, -60.3, 2145.3, -60.2, 2144.7, -59.3, 2143.8, -59.2, 2143.2, -58.3, 2142.3, -58.2, 2141.1, -57.3, 2139.8, -57.2, 2139.6, -56.8, 2137.3, -56.7, 2137.1, -56.3, 2132.9, -56.3, 2132.7, -56.7, 2130.4, -56.8, 2130.2, -57.2, 2129.3, -57.3, 2129.2, -57.7, 2126.8, -58.3, 2126.2, -59.2, 2125.3, -59.3, 2124.7, -60.2, 2123.8, -60.3, 2118.2, -66.2],
+  [2149.8, -84.2, 2149.8, -83.3, 2150.7, -82.2, 2151.3, -80.3, 2152.2, -79.7, 2152.3, -78.8, 2153.7, -77.8, 2154.2, -78.3, 2154.2, -79.2, 2153.3, -80.3, 2152.2, -83.2, 2150.7, -84.7],
 ];
 
 /** Kerb height of the islands over the asphalt (m) and the kerb's top band (m). */
@@ -73,6 +84,8 @@ const ring = (pts: number[]): [number, number][] => {
 };
 const ISLANDS = [ring(BRICK_ISLAND), ring(TRIANGLE)];
 const CHEVRONS = ring(CHEVRON_AREA);
+const PAINTED = ring(PAINTED_TRIANGLE);
+const FILLS = ASPHALT_FILL.map(ring);
 
 /** The bollard on the triangle's tip (its point nearest the outer lane's end, 0.7 m in) and the way it faces. */
 const BOLLARD = (() => {
@@ -96,12 +109,18 @@ const ISLAND_SIGN = (() => {
   const tip = t.reduce((a, p) => (p[0] > a[0] ? p : a));
   return { x: tip[0] - 0.9, z: tip[1] + 0.1, yaw: Math.atan2(-1, 0) };
 })();
-/** The give-way sign on the side road's corner, facing traffic coming down it to the junction. */
-const GIVE_WAY = { x: 2170.2, z: -52.5, yaw: Math.atan2(0.2, 1) };
+/** The give-way sign on the triangle island, facing traffic coming down the side road to the junction. */
+const GIVE_WAY = { x: 2162.3, z: -47.1, yaw: Math.atan2(0.2, 1) };
 
 export const HAIRPIN_ISLAND_AREAS: Area[] = [
-  ...ISLANDS.map((poly) => ({ site: { x: 0, z: 0, yaw: 0 }, poly })),
+  ...[...ISLANDS, ...FILLS].map((poly) => ({
+    site: { x: 0, z: 0, yaw: 0 },
+    poly,
+  })),
 ];
+
+const inFill = (x: number, z: number): boolean =>
+  FILLS.some((p) => inPolygon(p, x, z));
 
 const inIsland = (x: number, z: number): boolean =>
   ISLANDS.some((p) => inPolygon(p, x, z));
@@ -113,8 +132,24 @@ export function hairpinGround(
   return (x, z) => (inIsland(x, z) ? ground.height(x, z) + KERB : NaN);
 }
 
+/**
+ * The hairpin's lanes are one road with the stage road (the downhill lanes, the link into the side road): no closure
+ * row across them where they part from it - the piles up the side road close it (trail-lot.ts).
+ */
+export const hairpinKeepsClear = (x: number, z: number): boolean =>
+  (x > 2080 && x < 2180 && z > -185 && z < -42) ||
+  (x > 2005 && x < 2035 && z > -135 && z < -110);
+
 export const hairpinSurface = (x: number, z: number) =>
-  inIsland(x, z) ? ('concrete' as const) : undefined;
+  inIsland(x, z)
+    ? ('concrete' as const)
+    : inFill(x, z)
+      ? ('tarmac' as const)
+      : undefined;
+
+/** The asphalt in the gaps (`ASPHALT_FILL`): the stage road's junction asphalt, 2 cm over the levelled land. */
+export const hairpinAsphalt = (ground: (x: number, z: number) => number) =>
+  lotAsphalt('hairpin asphalt', FILLS, ground, 0.02);
 
 export function hairpinColliders(ground: TerrainSampler): StaticCollider[] {
   return [BOLLARD, ISLAND_SIGN, GIVE_WAY].map((p, i) =>
@@ -279,7 +314,7 @@ function inset(ring: Vector2[], d: number): Vector2[] {
   });
 }
 
-/** The painted chevron area: its white outline and the slanted bars (paint 1 cm over the asphalt). */
+/** The painted chevron area (its white outline and the slanted bars) and the painted triangle (paint 1 cm over the asphalt). */
 function chevrons(
   l: Local,
   L: (x: number, z: number, h: number) => V3,
@@ -310,6 +345,12 @@ function chevrons(
     band(x0, z0, x1, z1, 0.15);
   }
   for (const [x0, z0, x1, z1] of CHEVRON_BARS) band(x0, z0, x1, z1, 0.3);
+  // the painted triangle: its outline only (the aerial)
+  for (let i = 0; i < PAINTED.length; i++) {
+    const [x0, z0] = PAINTED[i];
+    const [x1, z1] = PAINTED[(i + 1) % PAINTED.length];
+    band(x0, z0, x1, z1, 0.25);
+  }
 }
 
 function polyFan(

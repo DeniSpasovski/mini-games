@@ -65,28 +65,135 @@
     "note": "the big hairpin's channelised junction (owner's photos): OSM's outer lane round the stage's exit leg lies 1 m too close for its kerbed island; redrawn below"
   },
   {
+    "op": "moveNode",
+    "node": 365838283,
+    "to": [2166.0, -57.0],
+    "hold": true,
+    "note": "the big hairpin (traced on the aerial): the junction with the closed side road east of the triangle islands, where the lanes meet"
+  },
+  {
+    "op": "moveNode",
+    "node": 3070145534,
+    "to": [2169.6, -38.12],
+    "hold": true,
+    "note": "the big hairpin (traced on the aerial): the closed side road's middle (OSM's line runs 4 m west of the tarmac)"
+  },
+  {
+    "op": "movePoint",
+    "edge": "302741361.0",
+    "at": [2165.38, -48.64],
+    "to": [2168.4, -48.6],
+    "note": "the big hairpin (traced on the aerial): the closed side road's middle"
+  },
+  {
+    "op": "movePoint",
+    "edge": "302741361.0",
+    "at": [2165.29, -44.91],
+    "to": [2169.1, -44.9],
+    "note": "the big hairpin (traced on the aerial): the closed side road's middle"
+  },
+  {
+    "op": "movePoint",
+    "edge": "715926827.0",
+    "at": [2167.4, -11.35],
+    "to": [2170.2, -11.35],
+    "note": "the big hairpin (traced on the aerial): the closed side road's middle"
+  },
+  {
+    "op": "movePoint",
+    "edge": "1352109666.0",
+    "at": [2153.94, -52.69],
+    "to": [2154.0, -51.6],
+    "note": "the big hairpin (traced on the aerial): the lane on to the junction passes between the paver island's tip and the triangle island"
+  },
+  {
+    "op": "movePoint",
+    "edge": "1352109666.0",
+    "at": [2157.82, -54.58],
+    "to": [2158.0, -52.5],
+    "note": "the big hairpin (traced on the aerial): the lane on to the junction passes between the paver island's tip and the triangle island"
+  },
+  {
+    "op": "movePoint",
+    "edge": "1352109666.0",
+    "at": [2159.63, -56.3],
+    "to": [2161.6, -54.4],
+    "note": "the big hairpin (traced on the aerial): the lane on to the junction passes between the paver island's tip and the triangle island"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830763.0",
+    "note": "the big hairpin (traced on the aerial): OSM's lane down from the junction lies 2 m off the stage road's edge; redrawn below"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "694830763.9",
+      "kind": "tertiary",
+      "pts": [
+        2166.0, -57.0, 2165.0, -62.0, 2163.2, -68.0, 2160.6, -74.0, 2157.0,
+        -79.5, 2153.0, -84.2, 2149.47, -88.25, 2146.83, -91.7, 2143.99, -94.9,
+        2140.95, -97.95, 2137.62, -100.81, 2134.22, -103.32, 2130.86, -105.6,
+        2127.58, -107.8, 2124.16, -110.1, 2120.77, -112.27, 2117.49, -114.38,
+        2114.4, -116.49, 2111.38, -118.8, 2108.63, -121.14, 2106.05, -123.76,
+        2103.57, -126.61, 2101.22, -129.57, 2099.06, -132.61, 2097.14, -135.69,
+        2095.44, -138.99, 2093.91, -142.44, 2092.52, -145.99, 2091.35, -149.44,
+        2090.48, -152.97, 2089.85, -156.65, 2089.41, -160.42, 2089.13, -164.23,
+        2088.41, -168.05, 2087.8, -172.02, 2086.33, -176.03, 2085.04, -180.02,
+        2084.56, -182.47
+      ],
+      "nodes": [365838283, 5284725471],
+      "tags": [[0, 10]],
+      "oneway": true,
+      "name": "\u0421\u0430\u043b\u0432\u0430\u0434\u043e\u0440 \u0410\u0459\u0435\u043d\u0434\u0435"
+    },
+    "note": "the big hairpin (traced on the aerial): the lane down from the junction: on the stage road's edge along the approach (one stretch of tarmac with a painted line), east of the painted triangle to the junction"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830758.0",
+    "note": "the big hairpin (traced on the aerial): OSM's link from the approach into the side road runs over the painted triangle; redrawn east of it, beside the lane down"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "694830758.9",
+      "kind": "tertiary",
+      "pts": [
+        2150.33, -77.95, 2154.2, -74.5, 2157.6, -71.0, 2159.7, -67.6, 2161.0,
+        -63.6, 2162.6, -60.2, 2166.0, -57.0
+      ],
+      "nodes": [6525611490, 365838283],
+      "tags": [[0, 11]],
+      "oneway": true
+    },
+    "note": "the big hairpin (traced on the aerial): the link from the approach into the side road: off the stage road's edge east of the painted triangle, beside the lane down"
+  },
+  {
     "op": "addEdge",
     "edge": {
       "id": "694830761.9",
       "kind": "secondary",
       "pts": [
-        2015.99, -124.81, 2022.56, -118.43, 2026.58, -117.61, 2030.47, -116.86,
-        2034.57, -116.09, 2038.61, -115.46, 2042.6, -114.83, 2046.53, -114.12,
-        2050.42, -113.33, 2054.24, -112.47, 2057.97, -111.55, 2061.55, -110.57,
-        2065.11, -109.47, 2068.68, -108.32, 2072.2, -107.1, 2075.64, -105.74,
-        2078.95, -104.23, 2082.02, -102.6, 2084.98, -100.68, 2087.99, -98.43,
-        2090.92, -96.08, 2093.7, -93.65, 2096.3, -91.14, 2098.64, -88.57,
-        2100.81, -85.72, 2102.96, -82.55, 2105.15, -79.2, 2107.15, -76.05,
-        2109.18, -72.59, 2111.47, -68.86, 2114.16, -65.14, 2116.23, -62.14,
-        2119.86, -57.37, 2124.41, -53.52, 2129.78, -50.86, 2135.57, -49.39,
-        2141.55, -49.17, 2147.45, -50.21, 2149.4, -50.63
+        2015.99, -124.81, 2019.66, -124.0, 2023.51, -122.9, 2027.42, -122.03,
+        2031.34, -121.22, 2035.27, -120.42, 2039.22, -119.74, 2043.17, -119.12,
+        2047.13, -118.53, 2051.08, -117.93, 2055.02, -117.28, 2058.93, -116.56,
+        2062.8, -115.72, 2066.63, -114.67, 2070.4, -113.46, 2074.13, -112.11,
+        2077.77, -110.59, 2081.29, -108.81, 2084.64, -106.83, 2087.82, -104.58,
+        2090.88, -102.09, 2093.84, -99.5, 2096.68, -96.81, 2099.06, -93.73,
+        2101.06, -90.49, 2102.78, -87.08, 2104.39, -83.48, 2106.57, -80.13,
+        2108.61, -76.92, 2110.64, -73.46, 2112.88, -69.82, 2115.17, -65.97,
+        2116.26, -64.03, 2117.44, -62.1, 2118.74, -60.18, 2120.29, -58.3,
+        2122.13, -56.39, 2124.37, -54.53, 2126.83, -53.05, 2129.65, -52.07,
+        2132.81, -51.45, 2135.93, -51.36, 2139.1, -51.19, 2142.37, -51.4,
+        2149.4, -50.63
       ],
       "nodes": [365838303, 6525611462],
       "tags": [[0, 10]],
       "ref": "R2138",
       "oneway": true
     },
-    "note": "the big hairpin's channelised junction (owner's photos): the outer lane beside the stage's exit leg, a 3.6 m lane off the stage road's edge: painted chevrons from the split, then a 1.6 m kerbed brick island (landmarks/hairpin-islands.ts) to the triangle islands"
+    "note": "the big hairpin (traced on the aerial): the outer lane round the stage's exit leg: off the stage road's edge from where it leaves it, then behind the thin kerbed island (landmarks/hairpin-islands.ts) to the triangle islands"
   },
   {
     "op": "setTemplate",
@@ -96,9 +203,15 @@
   },
   {
     "op": "setTemplate",
-    "edge": "694830763.0",
+    "edge": "694830763.9",
     "template": "mk_vodno_lane",
     "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830758.9",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin (traced on the aerial): a one-way lane of the hill road's tarmac, no shoulder (the lane down runs beside it)"
   },
   {
     "op": "setTemplate",
@@ -113,12 +226,6 @@
     "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
   },
   {
-    "op": "setTemplate",
-    "edge": "694830758.0",
-    "template": "mk_vodno_lane",
-    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
-  },
-  {
     "op": "plainSide",
     "edge": "694830761.9",
     "side": 0,
@@ -126,9 +233,22 @@
   },
   {
     "op": "plainSide",
-    "edge": "694830763.0",
+    "edge": "694830763.9",
     "side": 0,
     "note": "the big hairpin's channelised junction (owner's photos): paved on to the stage road's edge (the island / painted area between is the map's own)"
+  },
+  {
+    "op": "plainSide",
+    "edge": "694830758.9",
+    "side": 0,
+    "note": "the big hairpin (traced on the aerial): paved on to the lane down beside it"
+  },
+  {
+    "op": "plainSide",
+    "edge": "694830758.9",
+    "side": 1,
+    "note": "the big hairpin (traced on the aerial): paved on to the stage road's edge round the painted triangle",
+    "gore": 8
   },
   {
     "op": "holdLine",
@@ -137,8 +257,13 @@
   },
   {
     "op": "holdLine",
-    "edge": "694830763.0",
+    "edge": "694830763.9",
     "note": "the big hairpin's channelised junction (owner's photos): the lane stays beside the stage road where drawn"
+  },
+  {
+    "op": "holdLine",
+    "edge": "694830758.9",
+    "note": "the big hairpin (traced on the aerial): the link stays where drawn"
   },
   {
     "op": "dropEdge",

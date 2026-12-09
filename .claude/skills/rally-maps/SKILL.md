@@ -314,8 +314,9 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
    `ground(x, z)`; in node a scratch test that writes its findings to a file (sections at a point, walls on roads, tight
    crossings, the autopilot's last steps before a crash) finds the rule that broke.
 6. Moving a v1 map onto v2 (Vodno, next Ajvatovci, Palanka): follow rally `DETAILS.md` "Junctions on a v1 map moved to
-   v2" for every junction (side mouths, land-following side ways, fill fades, one-off channelised junctions), shot side
-   by side with the v1 map from the same cameras.
+   v2" for every junction (side mouths, land-following side ways, fill fades, one-off channelised junctions traced on
+   the aerial, bare gaps paved with `levelGaps` + landmark asphalt), shot side by side with the v1 map from the same
+   cameras.
 
 ## Landmarks (hand-modelled streets / lots) and pads
 

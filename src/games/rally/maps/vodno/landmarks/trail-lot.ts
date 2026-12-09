@@ -38,10 +38,10 @@ import { smoothHeights, unitV, wallRibbon } from './stone-wall';
  */
 
 /**
- * The piles across the side road (ref-03, the owner's close-ups): at the OSM block node, just past the triangle-island
- * junction where both its lanes meet the side road, in view from the stage road. Local +x = towards the stage road.
+ * The piles across the side road (ref-03, the owner's close-ups; where the aerial shows them): 25 m up it from the
+ * triangle-island junction, in view from the stage road. Local +x = towards the stage road.
  */
-export const SIDE_ROAD_BLOCK: Site = { x: 2166, z: -35.5, yaw: -1.61 };
+export const SIDE_ROAD_BLOCK: Site = { x: 2169.4, z: -30.6, yaw: -1.57 };
 /** The piles (ref-03, `maps/shared/piles.ts`): local x along the road, z across it, radius, height, kind. */
 const PILES = new Piles(SIDE_ROAD_BLOCK, [
   [0, -3.7, 2.9, 1.5, 'sand'],

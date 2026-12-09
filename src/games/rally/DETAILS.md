@@ -826,6 +826,12 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
      (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark for the islands, paint and
      signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails`
      for rails along the lanes.
+     Trace a one-off junction on the aerial first (local only, never committed): lanes, islands, painted triangles, the
+     edge of the drop. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further
+     and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid,
+     outline each enclosed hole 0.5 m in under the ribbons, give it to `network.levelGaps` (the land levelled from the
+     rim's road heights) and lay asphalt over it from the landmark (`lotAsphalt`, surface `tarmac`, its areas keep trees
+     off). A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth).
   7. Re-shoot every junction and compare with v1 again; run the map's tests and its look fingerprint (Node 24).
 
 Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other

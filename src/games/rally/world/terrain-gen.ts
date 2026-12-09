@@ -2781,7 +2781,7 @@ export class TerrainGenerator {
     if (this.pads) h = this.pads.apply(x, z, h);
     // The top of a portal structure (street level) around the sunken parkway.
     if (portals && this.portals && !this.portals.empty)
-      h = this.portals.padRaise(x, z, h);
+      h = this.portals.dropLower(x, z, this.portals.padRaise(x, z, h));
     // Junction plazas on top of it: level.
     if (portals && this.plazas && !this.plazas.empty)
       h = this.plazas.level(x, z, h);

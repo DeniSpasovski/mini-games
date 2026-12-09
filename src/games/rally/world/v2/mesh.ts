@@ -27,7 +27,10 @@ import { getTexture, type TextureId } from '../../engine/textures';
 import { mapRoadCanopy } from '../../engine/road-surface';
 import { getRoadMaterial, pathTexture, texLength } from '../road-mesh';
 import { newRoadQuery } from '../road';
-import { JUNCTION_ASPHALT } from '../junctions';
+import {
+  CITY_KINDS as CITY_STREET_KINDS,
+  JUNCTION_ASPHALT,
+} from '../junctions';
 import { type RoadTexture, roadSurfaceAt } from '../../maps/shared/types';
 import { hash3, hashString } from '../../../../shared/rng';
 import {
@@ -1364,7 +1367,13 @@ export function* netMeshJob(
       crossings(net, field, j, tiles, true);
       continue;
     }
-    junctionSurface(field, j, tiles, parts, j.mouth && mouthTexture(world, j));
+    junctionSurface(
+      field,
+      j,
+      tiles,
+      parts,
+      j.mouth ? mouthTexture(world, j) : sideJunctionTexture(world, j),
+    );
     if (!j.mouth) crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
@@ -1423,6 +1432,30 @@ function mouthTexture(world: World, j: Junction): RoadTexture {
   world.road.query((j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2, q);
   const at = roadSurfaceAt(world.map.road, q.found ? q.along : 0).texture;
   return (JUNCTION_ASPHALT[at] ?? 'road_tarmac_junction') as RoadTexture;
+}
+
+/**
+ * Under the map's own stage ribbon a junction of side ways is paved in its main way's v1 tile (`sideTexture`: the widest
+ * arm, a city street before a service road), its junction variant where it has one, not the network's junction asphalt:
+ * the side ways and their junctions read as one road, as on the v1 map.
+ */
+function sideJunctionTexture(
+  world: World,
+  j: Junction,
+): RoadTexture | undefined {
+  let best: RoadTexture | undefined;
+  let score = -Infinity;
+  for (const a of j.arms) {
+    const tex = sideTexture(world, a.way);
+    if (!tex) continue;
+    const w = a.way.sec.paveL + a.way.sec.paveR;
+    const s = (CITY_STREET_KINDS.has(a.way.kind) ? 100 : 0) + w;
+    if (s > score) {
+      score = s;
+      best = tex;
+    }
+  }
+  return best && ((JUNCTION_ASPHALT[best] ?? best) as RoadTexture);
 }
 
 function waySurface(
@@ -4441,7 +4474,7 @@ function junctionSurface(
   j: Junction,
   tiles: Tiles,
   parts: Parts,
-  /** A stage mouth's junction asphalt (`mouthTexture`). */
+  /** A stage mouth's junction asphalt (`mouthTexture`), or the side ways' own tile (`sideJunctionTexture`). */
   mouth?: RoadTexture,
 ): void {
   if (j.poly.length < 6) return;
@@ -4492,7 +4525,7 @@ function junctionSurface(
     }
     return acc;
   };
-  // (a stage mouth: the junction asphalt's own tile, by world XZ as the stage ribbon samples it)
+  // (a stage mouth or a v1 side road junction: the tile by world XZ, as the stage ribbon samples it)
   if (mouth) fill(j.poly, `road:${mouth}`, 0, texLength(mouth));
   else fill(j.poly, 'junction', 0, TEX);
   if (bridged) {

@@ -744,6 +744,22 @@ export interface TrenchFill {
   fade?: [number, number];
 }
 
+/**
+ * A drop past a road edge traced on the aerial (a hairpin's outer edge over the valley): the ~30 m elevation data rounds
+ * it off to a gentle slope. Beyond `line` (on its `side`: 1 = left of the line's direction) the land falls from the
+ * stage road's height under the line, `lip` below it, at `slope` m per m, never more than `depth` under the data,
+ * easing back into the data by `reach` m out; the ends fade over 4 m. The roads' fills then build the bank down to it.
+ */
+export interface EdgeDrop {
+  /** Flat [x0, z0, x1, z1, ...] world metres. */
+  line: number[];
+  side: 1 | -1;
+  slope: number;
+  depth: number;
+  reach: number;
+  lip?: number;
+}
+
 /** A stretch of the stage road on a bridge (over a street / rail) or under a structure, by distance along (m). */
 export interface RoadSpan {
   kind: 'bridge' | 'under';
@@ -1114,6 +1130,8 @@ export interface RoadDef {
    * out 25 m beyond - the street grid at the rim of the trench. The cut walls then hold the trench open.
    */
   trenchFills?: TrenchFill[];
+  /** Where the land falls away past a traced road edge more steeply than the elevation data reads (`EdgeDrop`). */
+  edgeDrops?: EdgeDrop[];
   /**
    * Surface changes along the stage (e.g. asphalt valley road turning to gravel on the climb): each
    * entry applies from `from` metres along the road until the next one. `surface` / `texture` above

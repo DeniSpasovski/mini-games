@@ -2,16 +2,16 @@
   "node": 24,
   "length": 4473.73,
   "road": {
-    "Mesh": "73 meshes 71584 tris 9def906c38a9537b",
+    "Mesh": "73 meshes 71584 tris 4c250953cda70dbb",
     "aerialways": "1 meshes 60 tris ea2e21c8f4c9bbe6",
-    "barriers": "40 meshes 93420 tris c33482b5373b4b39",
+    "barriers": "40 meshes 93360 tris 324081c8686a0742",
     "buildings": "233 meshes 134817 tris 1e9d9ac061aecef2",
     "culverts": "2 meshes 2576 tris 88dace702ac06dcd",
     "cut-walls": "1 meshes 5088 tris 0e1f7985ccdb6b43",
-    "net": "89 meshes 87751 tris c1ebc547a46b28b0",
+    "net": "89 meshes 88745 tris 0460fa0ebb733ad5",
     "railways": "12 meshes 12744 tris d68a3b1392d43ad8",
     "road-markings": "8 meshes 3360 tris 7857dd52fb3a949c",
-    "rock-cuts": "15 meshes 3944 tris d63ada52e344f60e",
+    "rock-cuts": "15 meshes 3872 tris f9369428a9dabef6",
     "stage-signs": "10 meshes 7008 tris f71a479dcf949051",
     "street-detail": "1 meshes 2116 tris 33520f03642f0ab1",
     "vodno-car-parks": "12 meshes 23603 tris ffbd5970ac13d4c1",
@@ -19,9 +19,9 @@
     "vodno-crossroad-hotel": "2 meshes 4377 tris e489044a21e702c7",
     "vodno-gate": "5 meshes 1892 tris e347b9ab6e3676e1",
     "vodno-graffiti-wall": "3 meshes 468 tris 1e93b2dd0fee80fc",
-    "vodno-hairpin-islands": "3 meshes 10257 tris 3d165a2140091ec1",
+    "vodno-hairpin-islands": "4 meshes 4253 tris bd0a3db2d267ec4b",
     "vodno-nerezi": "1 meshes 2109 tris f95d0a5669927bbd",
-    "vodno-osm-features": "19 meshes 26310 tris 0e280d8f65f27c69",
+    "vodno-osm-features": "19 meshes 26310 tris 9a4c5618e786f6e0",
     "vodno-outposts": "2 meshes 1372 tris 2fa8341d015001f3",
     "vodno-pulloff-gazebo": "3 meshes 17328 tris c262fe6b3b9a4a4f",
     "vodno-residence-roof": "1 meshes 184 tris 53531f6253604c99",
@@ -35,9 +35,9 @@
     "vodno-start-site": "6 meshes 14328 tris 9f2ac4a93f3253ae",
     "vodno-start-towers": "6 meshes 8200 tris 9406b8904286f249",
     "vodno-summit": "4 meshes 2806 tris 784c6a137612c0ee",
-    "vodno-trail-lot": "7 meshes 22040 tris f0ba4d76447052e6"
+    "vodno-trail-lot": "7 meshes 22004 tris 6e4ebea7ff431829"
   },
-  "ground": "65766cf39d356e27",
+  "ground": "2fb4c81cd613fc01",
   "tiles": "5d52b69374e5dc94",
-  "scatter": "473d657352e0c0e9"
+  "scatter": "225ef75215b179a7"
 }
