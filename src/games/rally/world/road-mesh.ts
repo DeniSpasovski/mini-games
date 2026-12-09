@@ -573,7 +573,7 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
         gen.netField.occupied(ex, ez, 0, true))
     )
       return 0;
-    if (world.landmarks.some((l) => l.surfaceAt?.(ex, ez) === 'tarmac'))
+    if (net && world.landmarks.some((l) => l.surfaceAt?.(ex, ez) === 'tarmac'))
       return 0;
     const lat = side * (s.halfWidth + road.shoulder + 0.8);
     const x = s.x + s.tz * lat;
