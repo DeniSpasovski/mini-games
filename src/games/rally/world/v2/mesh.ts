@@ -1403,7 +1403,8 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
   const mid = frames[frames.length >> 1];
-  if (w.tpl.pave !== 'terrain') {
+  // (`stageRibbon`: the map's own stage ribbon is the stage's pavement, road-mesh.ts)
+  if (w.tpl.pave !== 'terrain' && !(w.stage && net.stageRibbon)) {
     // pavement columns (crown at 0, every <= 3.5 m)
     const cols: number[] = [];
     const span = sec.paveL + sec.paveR;

@@ -128,6 +128,8 @@ const WALL_VERGE_SMOOTH = 12;
  * eased over BANK_RUNOFF m (the lidar: R 200 m about 5 %).
  */
 const BANK_PER_CURVE = 10;
+/** A two-way road's crown: each half falls this much to its edge (m per m). */
+const CROWN = 0.02;
 const BANK_RUNOFF = 40;
 /** A surveyed cross slope point (`NetworkDef.falls`) within FALL_REACH m of a way's sample, its direction within FALL_COS. */
 const FALL_REACH = 3.5;
@@ -968,6 +970,8 @@ export class Network {
     surveyed: 0,
   };
   private readonly natural: NaturalHeight;
+  /** `NetworkDef.spotTrust` (m). */
+  private readonly spotTrust: number;
   /** Surveyed spot heights (x, y, z flat) and their grid (network_survey.py). */
   private spots?: { pts: Float64Array; grid: Grid<number> };
   /** The survey's deck tops (`survey.decks`): only the samples of a way on its own deck take them. */
@@ -1007,6 +1011,8 @@ export class Network {
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
   readonly solidLanes: NonNullable<NetworkDef['solidLanes']>;
   readonly goreHatch: boolean;
+  /** `NetworkDef.stageRibbon`. */
+  readonly stageRibbon: boolean;
   readonly laneBars: readonly number[];
   private readonly weathered: NonNullable<NetworkDef['weatheredBarriers']>;
   private readonly paveNear = new Map<number, Projection>();
@@ -1015,6 +1021,7 @@ export class Network {
 
   constructor(def: NetworkDef, road: Road, natural: NaturalHeight) {
     this.natural = natural;
+    this.spotTrust = def.spotTrust ?? SPOT_TRUST;
     this.plazas = (def.plazas ?? []).map((p) => {
       const xs = p.area.filter((_, i) => i % 2 === 0);
       const zs = p.area.filter((_, i) => i % 2 === 1);
@@ -1070,6 +1077,7 @@ export class Network {
     this.roadFences = def.roadFences ?? [];
     this.solidLanes = def.solidLanes ?? [];
     this.goreHatch = def.goreHatch ?? false;
+    this.stageRibbon = def.stageRibbon ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
     const sw = def.data.survey;
@@ -1622,6 +1630,8 @@ export class Network {
           const bare = type[i] === WALL_NONE;
           if ((type[i] !== WALL_CUT && !bare) || w.st[i] !== ST_GROUND)
             continue;
+          // (a graded bank by the map: never a wall, nor one carrying a street)
+          if (this.bankAt(w, w.al.s[i])) continue;
           const off = wallOff(w, i, side);
           const lw = worldT(w, i, 0, sg * (foot + off));
           const px = w.al.x[i] + w.al.tz[i] * lw;
@@ -1951,13 +1961,15 @@ export class Network {
       s[i] = p.dist;
     });
     const al = withFrames({ n, x, z, s, length: road.length });
+    const tpl = packTemplate(def.pack, 'motorway', 'stage');
     return this.newWay(
       'stage',
       'motorway',
       al,
-      packTemplate(def.pack, 'motorway', 'stage'),
+      tpl,
       {},
-      true,
+      // (a divided parkway's carriageway is one-way; a country road's stage template has lanes both ways)
+      tpl.lanes[1] === 0,
       [-1, -1],
       true,
       'stage',
@@ -5909,8 +5921,8 @@ export class Network {
         // any height; the ground's spots near the land)
         if (
           onDeck && w.st[i] === ST_DECK
-            ? y < raw[i] - SPOT_TRUST
-            : Math.abs(y - raw[i]) > SPOT_TRUST
+            ? y < raw[i] - this.spotTrust
+            : Math.abs(y - raw[i]) > this.spotTrust
         )
           continue;
         // (a spot over a tunnel, above the land, lies on its roof: not this road's height)
@@ -6604,8 +6616,25 @@ export class Network {
         if (flat1) f = Math.min(f, smoothstep(w.cut1, w.cut1 + 18, L - sv));
         return f;
       };
+      if (!w.sec.oneway && w.tpl.twoWayBank && w.tpl.bank > 0) {
+        // a two-way road's superelevation (`twoWayBank`): the outer half's crown turns up to level with the inner one
+        // (crown left = CROWN - e), then the whole pavement leans e to the inside of the bend (k > 0: the left)
+        for (let i = 0; i < n; i++) {
+          const e = Math.min(w.tpl.bank, Math.abs(k[i]) * BANK_PER_CURVE);
+          a[i] = k[i] > 0 ? -e : e;
+          c[i] = Math.max(0, CROWN - e);
+        }
+        smooth1d(a, Math.max(1, BANK_RUNOFF / STEP));
+        smooth1d(c, Math.max(1, BANK_RUNOFF / STEP));
+        for (let i = 0; i < n; i++) {
+          const f = flatNear(s[i]);
+          a[i] *= f;
+          c[i] = CROWN + (c[i] - CROWN) * f;
+        }
+        continue;
+      }
       if (!w.sec.oneway) {
-        for (let i = 0; i < n; i++) c[i] = 0.02 * flatNear(s[i]);
+        for (let i = 0; i < n; i++) c[i] = CROWN * flatNear(s[i]);
         continue;
       }
       const bank = w.tpl.bank;

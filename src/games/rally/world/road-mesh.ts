@@ -686,6 +686,8 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
   if (world.gen.net) {
     const net = yield* timed('net', netMeshJob(world));
     if (net) group.add(net);
+    // (`NetworkDef.stageRibbon`: the map's own stage ribbon on the network's surface)
+    if (world.gen.net.stageRibbon) yield* stageRoadJob(world, group);
   } else yield* stageRoadJob(world, group);
   const paths = world.gen.net
     ? undefined

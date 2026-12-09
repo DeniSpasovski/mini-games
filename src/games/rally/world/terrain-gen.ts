@@ -632,7 +632,10 @@ export class TerrainGenerator {
     if (map.retainingWalls?.length) this.buildWalls(map.retainingWalls);
     if (map.network) {
       // v2: the network owns the ground under the roads (world/v2/); the stage road's heights come from it.
-      const natural = (x: number, z: number) => this.naturalHeight(x, z);
+      // (`carvedLand`: the land as the v1 rules carve it for the stage road, its profile the Road's own)
+      const natural = map.network.carvedLand
+        ? (x: number, z: number) => this.heightUncapped(x, z)
+        : (x: number, z: number) => this.naturalHeight(x, z);
       const net = (this.net = new Network(map.network, this.road, natural));
       const field = (this.netField = new NetField(net, natural));
       net.decideWalls(

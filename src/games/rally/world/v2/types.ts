@@ -176,7 +176,7 @@ export type NetworkPatch =
     };
 
 /** Region packs: which templates a map's OSM classes get (`templates.ts`). */
-export type PackId = 'nyc' | 'mk-rural';
+export type PackId = 'nyc' | 'mk-rural' | 'mk-vodno';
 
 export interface NetworkDef {
   data: NetworkData;
@@ -199,6 +199,24 @@ export interface NetworkDef {
    */
   fallHeights?: (number | null)[];
   patches?: NetworkPatch[];
+  /**
+   * A surveyed spot counts for a profile within this of the land (m, default `SPOT_TRUST`): Vodno 2's spots are the
+   * checked v1 road line, cut and filled up to ~8 m through the 30 m elevation data's smoothed spurs.
+   */
+  spotTrust?: number;
+  /**
+   * The stage road's pavement is the map's own stage ribbon (road-mesh.ts `stageRoadJob`: `RoadDef.texture`, `sections`,
+   * `tone`, rally wear, `markings`) laid on the network's solved surface, not the template's tile: Vodno 2 keeps
+   * Vodno's checked old tarmac, lines and patches. The network still solves its heights, crown, banking and the ground.
+   */
+  stageRibbon?: boolean;
+  /**
+   * The land the network is built on is the terrain carved for the map's stage road by its v1 rules (`RoadDef`
+   * profile, `earthCuts`, `rockCuts`, `fills`, `trenchFills`, verges): the stage keeps its checked cuts, fills and
+   * banks, the network's own daylight only meets them. Vodno 2: its stage line is Vodno's (survey spots), so the carve
+   * fits it.
+   */
+  carvedLand?: boolean;
   pack: PackId;
   /**
    * Retaining wall look per stretch of the stage road (m along; the opposite carriageway by its stage station): the

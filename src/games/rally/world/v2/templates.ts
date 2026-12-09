@@ -84,6 +84,11 @@ export interface Template {
   tolerance?: number;
   /** Superelevation: max banking in bends (0 = none). */
   bank: number;
+  /**
+   * A two-way road banks too (a country road's superelevation: the outer half's crown turns up, then the whole
+   * pavement leans to the inside of the bend up to `bank`); by default only one-way carriageways bank.
+   */
+  twoWayBank?: boolean;
   /** Free height a structure over this road must leave (m, surface to soffit). */
   clearance: number;
   /** Deck look when this road crosses over something. */
@@ -122,6 +127,18 @@ const STREET_DAYLIGHT: Daylight = {
   fill: 2,
   maxFill: 1.4,
   wall: 'concrete',
+  wallOffset: 0.3,
+  fence: 'none',
+};
+
+/** North Macedonian town streets and village lanes on a hillside: dug earth banks and tipped fills, a stone wall only
+ * where a garden terrace stands higher than a storey. */
+const MK_DAYLIGHT: Daylight = {
+  cut: 1.2,
+  maxCut: 5,
+  fill: 1.5,
+  maxFill: 5,
+  wall: 'stone',
   wallOffset: 0.3,
   fence: 'none',
 };
@@ -484,6 +501,57 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // Vodno's hill road (maps/vodno-2): old two-lane tarmac, 5.8-6.4 m (the stage's surveyed widths narrow this
+    // template's 9.3 m, the crossroad's turning lane), a gravel verge, dug earth banks and tipped fills to the slopes
+    // (no walls: the map's own rock cuts and retaining walls stand where the references show them), the bends banked.
+    t('mk_vodno_stage', {
+      rank: 7,
+      laneW: 4.65,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.9,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'none',
+      daylight: {
+        cut: 1.1,
+        maxCut: 60,
+        fill: 1.25,
+        maxFill: 60,
+        wall: 'stone',
+        wallOffset: 0.4,
+        fence: 'none',
+      },
+      smoothing: 40,
+      maxGrade: 0.12,
+      tolerance: 0.3,
+      bank: 0.05,
+      twoWayBank: true,
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // The Vodno neighbourhood's streets at the stage start: kerbs, 1.4 m sidewalks, lamps.
+    t('mk_town_street', {
+      rank: 4,
+      laneW: 2.9,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0.15,
+      sidewalkW: 1.4,
+      vergeW: 0.4,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'none',
+      daylight: MK_DAYLIGHT,
+      smoothing: 30,
+      maxGrade: 0.16,
+      lampEvery: 38,
+      parked: 0,
+    }),
     t('mk_village_street', {
       rank: 3,
       laneW: 2.8,
@@ -496,6 +564,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       pave: 'asphalt',
       surface: 'tarmac_gravel',
       centreLine: 'none',
+      daylight: MK_DAYLIGHT,
       smoothing: 30,
       maxGrade: 0.16,
       lampEvery: 0,
@@ -545,6 +614,22 @@ const PACKS: Record<PackId, Pack> = {
       tertiary: 'mk_rural_tarmac',
       unclassified: 'mk_village_street',
       residential: 'mk_village_street',
+      service: 'mk_village_street',
+      track: 'mk_hill_gravel',
+    },
+    fallback: 'mk_village_street',
+  },
+  // Vodno (maps/vodno-2): the hill road, the town's kerbed streets, lanes and forest tracks.
+  'mk-vodno': {
+    stage: 'mk_vodno_stage',
+    twin: 'mk_vodno_stage',
+    byKind: {
+      secondary: 'mk_town_street',
+      tertiary: 'mk_town_street',
+      tertiary_link: 'mk_town_street',
+      unclassified: 'mk_village_street',
+      residential: 'mk_town_street',
+      living_street: 'mk_town_street',
       service: 'mk_village_street',
       track: 'mk_hill_gravel',
     },

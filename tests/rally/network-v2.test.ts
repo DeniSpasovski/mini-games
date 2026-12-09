@@ -272,7 +272,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       console.info(
         `[${map.id}] merges ${merges}, not on their host: ${bad}${at ? ` (first ${at})` : ''}`,
       );
-      expect(merges).toBeGreaterThan(0);
+      // (the parkway's ramps; a country road's side streets meet it at junctions)
+      if (map.network!.pack === 'nyc') expect(merges).toBeGreaterThan(0);
       expect(bad).toBe(0);
     });
 
@@ -310,7 +311,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       console.info(
         `[${map.id}] corridor samples ${n}, worst height difference ${worst.toFixed(2)} m at ${at}`,
       );
-      expect(n).toBeGreaterThan(0);
+      // (a divided parkway's other carriageway; a two-way country road has none)
+      if (map.network!.pack === 'nyc') expect(n).toBeGreaterThan(0);
       expect(worst).toBeLessThan(0.35);
     });
 
@@ -429,7 +431,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
         const mid = Math.min(1.5, (w.sec.paveL * scaleAt(w, i)) / 2);
         const [xi, zi] = at(w.sec.paveL - mid);
         n++;
-        const si = world.gen.sink!(xi, zi);
+        // (the v2 slab's own sink: a map's `terrain.meshSink` - Vodno's lots - may sink the drawn land deeper)
+        const si = field.meshSink(xi, zi);
         inside = Math.max(inside, si);
         if (si < SLAB_SINKS.asphalt - 1e-6 && mid >= 1) insideBad++;
         if (w.sec.left[0]?.kind !== 'kerb') {
@@ -543,7 +546,9 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       console.info(
         `[${map.id}] survey: ${scaled} ways at their surveyed width, ${off} near it; ${net.debug.surveyed} profile samples on spot heights`,
       );
-      expect(scaled).toBeGreaterThan(100);
+      // (widths only where the survey has a roadbed map: NYC planimetrics)
+      if (sv.edges.some((e) => e.surveyWidth))
+        expect(scaled).toBeGreaterThan(100);
       expect(net.debug.surveyed).toBeGreaterThan(200);
     });
 
@@ -818,6 +823,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       // (bores side by side share one row of zones: one portal zone per hall end at least)
       const a = zones.filter((z) => (z.ends ?? 0) & 1).length;
       const b = zones.filter((z) => (z.ends ?? 0) & 2).length;
+      expect(zones.length > 0).toBe(bores > 0);
+      if (!bores) return;
       expect(a).toBeGreaterThan(0);
       expect(a).toBeLessThanOrEqual(bores);
       expect(b).toBeGreaterThan(0);

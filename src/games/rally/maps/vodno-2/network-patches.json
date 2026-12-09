@@ -1,0 +1,66 @@
+[
+  {
+    "op": "dropEdge",
+    "edge": "694830761.0",
+    "note": "the big hairpin's outer one-way branch beside the stage: not on the ground (the island, its log fence and the closed side road's mouth; Vodno's references)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830763.0",
+    "note": "the big hairpin's inner one-way branch beside the stage: not on the ground (Vodno's references)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 4192 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.1",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 4290 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.0.1",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 4469 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "302741361.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 2004 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830758.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 1992 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830759.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 2015 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694839345.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 2011 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "715926827.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 2011 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "1352109666.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 2011 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  }
+]
