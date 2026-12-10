@@ -266,6 +266,9 @@ export const jackieMap: MapDef = {
       { way: '5700378', from: 30 },
       { way: '38841954', from: 0 },
       { way: '5702840', from: 0 },
+      // the on-ramp beside the westbound carriageway at 2 000-2 250: a low concrete barrier along its outer edge and at
+      // the foot of its concrete wall (drive video 1:41-1:48, far side)
+      { way: '5700488', from: 30, kind: 'jersey' },
     ],
     // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
     banks: [

@@ -41,6 +41,7 @@ export const STAGES_LIST: readonly ReleaseEntry[] = [
   { id: 'galichica_east', hideInProd: true },
   { id: 'prespa_ohrid', hideInProd: true },
   { id: 'jackie' },
+  { id: 'rattler', hideInProd: true },
   { id: 'jackie_westbound', hideInProd: true },
 ];
 

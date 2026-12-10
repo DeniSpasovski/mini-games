@@ -1590,6 +1590,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: PROP_LODS,
     colliders: [{ kind: 'cylinder', r: 0.07, h: 2.3 }],
   },
+  {
+    id: 'finish_board',
+    name: 'Flying finish board',
+    category: 'props',
+    description:
+      'Low square orange-red flying finish board with a black ring and a chequered flag (no wording) on a short wooden stake, one in each verge (StageDef.finishSign boards). Faces +Z. Breakable.',
+    variants: 1,
+    lods: PROP_LODS,
+    breakable: { r: 0.1, h: 1 },
+  },
   // --- highway structures ----------------------------------------------------------
   {
     id: 'power_pylon',
@@ -1763,7 +1773,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
       'US freeway curve chevron: one bold black chevron on a portrait yellow board, on one post, high enough to read over a Jersey barrier. Variant 0 points left, 1 points right. Breakable like the chevron sign.',
     variants: 2,
     lods: [{ maxDistance: 500, castShadow: true }],
-    breakable: { r: 0.5, h: 2.5, slow: 0.95 },
+    breakable: { r: 0.5, h: 2.75, slow: 0.95 },
   },
   {
     id: 'us_road_sign',
@@ -1774,6 +1784,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     variants: 7,
     lods: [{ maxDistance: 500, castShadow: true }],
     breakable: { r: 0.5, h: 2.2, slow: 0.93 },
+  },
+  {
+    id: 'forest_sign',
+    name: 'Forest road sign',
+    category: 'markers',
+    description:
+      'Small plain forest-road signs, no wording: 0-3 plates for a trunk (yellow, blue, green, pale), 4 white plate on a short wooden post, 5 blue disc on a white stake, 6 narrow white sign on a post with a thin post beside, 7 dark post with a green plate. Front faces +Z. Breakable.',
+    variants: 8,
+    lods: [{ maxDistance: 220, castShadow: false }],
+    breakable: { r: 0.1, h: 1.2 },
   },
 ];
 
