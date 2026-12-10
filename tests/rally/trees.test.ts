@@ -125,7 +125,9 @@ describe('trees', () => {
       expect(s1).toBeGreaterThan(0);
       const full =
         Math.min(sk.leaves.length, def.maxSprites) *
-        (def.foliage.leaf === 'pine' ? 1 : 2);
+        (def.foliage.leaf === 'pine' || def.foliage.leaf === 'longpine'
+          ? 1
+          : 2);
       // A thin (sparse) variant drops a seeded share of its points, a bare tree all of them.
       const cover = leafCover(def, variantSeed(def, 3));
       if (cover === 1) expect(meshes.sprites.count).toBe(full);
@@ -216,6 +218,14 @@ describe('trees', () => {
     const tbp = v('tall_black_pine').info;
     expect(tbp.height).toBeGreaterThan(bp.height * 1.5);
     expect(tbp.crown.c[1] - tbp.crown.r[1]).toBeGreaterThan(tbp.height * 0.55);
+    // Eastern hemlock: a dark cone needled low (its crown from below a fifth of its height), darker than the pine;
+    // the white pine the tallest conifer, bare to over a third of its height under its tiers.
+    const hem = v('hemlock_tree').info;
+    expect(hem.crown.c[1] - hem.crown.r[1]).toBeLessThan(hem.height * 0.2);
+    expect(hem.height).toBeGreaterThan(12);
+    const wp = v('white_pine').info;
+    expect(wp.height).toBeGreaterThan(pine.height * 1.2);
+    expect(wp.crown.c[1] - wp.crown.r[1]).toBeGreaterThan(wp.height * 0.35);
     // Pale-barked birch and plane, white against the oak's brown: at least twice the light (linear).
     const light = (hex: string) =>
       [1, 3, 5].reduce(
@@ -234,6 +244,8 @@ describe('trees', () => {
       'plantation_pine',
       'black_pine',
       'tall_black_pine',
+      'hemlock_tree',
+      'white_pine',
       'juniper',
       'cypress_tree',
       'hedge_cypress',
