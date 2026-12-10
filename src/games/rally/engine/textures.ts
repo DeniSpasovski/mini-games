@@ -73,6 +73,7 @@ export type TextureId =
   | 'bark_birch'
   | 'chevron'
   | 'chevron_us'
+  | 'chevron_w18'
   | 'us_signs'
   | 'water_normal'
   | FacadeId
@@ -1945,6 +1946,29 @@ const DEFS: Record<TextureId, TexDef> = {
       ctx.moveTo(40, y);
       ctx.lineTo(100, y - 38);
       ctx.lineTo(100, y + 38);
+      ctx.closePath();
+      ctx.fill();
+    },
+  },
+  chevron_w18: {
+    name: 'US curve chevron board (one bold chevron, black on yellow, portrait)',
+    size: [128, 160],
+    color: true,
+    draw(ctx, w, h) {
+      // retroreflective yellow to the edge (no border), one black chevron pointing left, its arms ~ a fifth of the width
+      ctx.fillStyle = '#f4c20d';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#111';
+      const cx = w / 2;
+      const cy = h / 2;
+      const t = 30;
+      ctx.beginPath();
+      ctx.moveTo(cx + 28, cy - 58);
+      ctx.lineTo(cx + 28 - t, cy - 58);
+      ctx.lineTo(cx - 34, cy);
+      ctx.lineTo(cx + 28 - t, cy + 58);
+      ctx.lineTo(cx + 28, cy + 58);
+      ctx.lineTo(cx - 34 + t, cy);
       ctx.closePath();
       ctx.fill();
     },

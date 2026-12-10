@@ -54,6 +54,8 @@ export interface EdgeData {
    * roadbed): the two run edge to edge and their decks are one structure (`Network.sharesDeck`).
    */
   deckWith?: string;
+  /** Its gore wedge (`goreAt`) turns to island once wider than this (m), not `GORE_NOSE`: a narrow real island kept (`goreNose` patch). */
+  goreNose?: number;
 }
 
 export interface StageSpanData {
@@ -153,6 +155,11 @@ export type NetworkPatch =
    * The edge's side (0 left, 1 right) facing the stage road has no kerb or planted strip: its paving runs on to what
    * stands beside it (the street space, a Jersey, a wall's ledge), as on the survey's roadbed.
    */
+  /**
+   * The edge's gore wedge (the strip between it and the road it merges into) is paved only where narrower than `nose` m
+   * (default 3.5): a narrower value keeps a thin real island (NYC roadbed) instead of paving it over.
+   */
+  | { op: 'goreNose'; edge: string; nose: number; note?: string }
   | {
       op: 'plainSide';
       edge: string;
@@ -231,7 +238,7 @@ export interface NetworkDef {
    */
   levelGaps?: number[][];
   /**
-   * The side ways meeting the stage road count as the map's v1 junctions (`World.netMouths`): its own rails
+   * The side ways meeting the stage road count as the map's v1 junctions (`World.sideMouths`): its own rails
    * (`skipJunctions`), closures, roadside rules and corner fans leave their mouths open, as on the v1 map.
    */
   sideMouths?: boolean;
@@ -271,6 +278,8 @@ export interface NetworkDef {
     cutBarrier?: 'jersey' | 'guard_rail' | 'none';
     /** `barrier` / `cutBarrier` for one carriageway only: the stage road's own, or the opposite one (default both). */
     carriageway?: 'stage' | 'opposite';
+    /** ... and only for these OSM edges (ids as in network.json, e.g. a lane beside the stage road). */
+    edges?: string[];
     /** The face and parapets of the carriageways' own decks in that stretch, over the template's `deck`. */
     deck?: 'stone' | 'concrete';
     /**
@@ -351,9 +360,10 @@ export interface NetworkDef {
   }[];
   /**
    * Exit ramps (OSM way id) whose outer rail starts this far along them (m) in place of 80 m past where they leave the
-   * road (drive videos: the rail runs off along the ramp from where its lane opens).
+   * road (drive videos: the rail runs off along the ramp from where its lane opens). `kind` 'jersey': a low concrete
+   * barrier in place of the rail, on along the foot of the ramp's cut walls too.
    */
-  rampRails?: { way: string; from: number }[];
+  rampRails?: { way: string; from: number; kind?: 'jersey' }[];
   /**
    * Stretches of a way (its edge id as in `NetworkPatch`, m along it) where the land beside it is a graded grass bank,
    * never a retaining wall (drive videos: the rail along an exit ramp with grass behind it).
@@ -435,6 +445,12 @@ export interface NetworkDef {
    * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).
    */
   paintedGores?: number[][];
+  /**
+   * Kerbed islands in a gore (traced on the city's roadbed outline): stations [along, lateral, lateral] in the stage
+   * road's terms (m, lateral + right), the last one the nose. A kerb high on the paving under it: mown grass, its last
+   * `nose` m concrete (the paving under it comes from the way's `goreNose`).
+   */
+  kerbedIslands?: { stations: [number, number, number][]; nose: number }[];
   /** Red bus lanes: [x0, z0, x1, z1, width] lane centrelines (m), painted on the paving under them. */
   busLanes?: number[][];
   /**

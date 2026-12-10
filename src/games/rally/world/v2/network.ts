@@ -254,8 +254,14 @@ export function jerseyFoot(
   if (!me) return y;
   const a = Math.min(me.gap.length - 1, Math.max(0, i));
   const b = Math.min(me.gap.length - 1, a + 1);
-  const gap = me.gap[a] + (me.gap[b] - me.gap[a]) * f;
-  const fh = me.h[a] + (me.h[b] - me.h[a]) * f;
+  // (where the paved median starts or ends between two samples - a handover from the Jersey of the carriageway beside,
+  // `medianHandover` - its plane holds to that end: not the paving's own edge there, a step up against the other
+  // Jersey's end, the start's other carriageway at 248 m)
+  const ok = (k: number) => me.gap[k] > 0.1 && !Number.isNaN(me.h[k]);
+  const k0 = ok(a) ? a : b;
+  const k1 = ok(b) ? b : a;
+  const gap = me.gap[k0] + (me.gap[k1] - me.gap[k0]) * f;
+  const fh = me.h[k0] + (me.h[k1] - me.h[k0]) * f;
   if (!(gap > 0.1) || Number.isNaN(fh)) return y;
   const edge = net.surfaceAt(w, i, f, w.sec.paveL);
   const slope = (fh - edge) / gap;
@@ -609,6 +615,8 @@ export interface Way {
   name?: string;
   /** The way (id) whose roadway shares one bridge deck with this one (`EdgeData.deckWith`). */
   deckWith?: string;
+  /** Its gore's island nose (`EdgeData.goreNose`): wedge width past which the paving falls back; default GORE_NOSE. */
+  goreNose?: number;
   stage: boolean;
   oneway: boolean;
   tpl: Template;
@@ -749,6 +757,7 @@ export function goreAt(
   // the island's nose: past GORE_NOSE m of wedge the paving falls back from the host's edge to this way's own over the
   // rest of the wedge (a pointed island, no square end across it where the wedge reaches GORE_MAX)
   const wedge = full - pave;
+  const nose = w.goreNose ?? GORE_NOSE;
   // (under a deck: paved on to the host's edge, no island - concrete under the parkway's overpasses)
   const allOn = (r?: Uint8Array) =>
     !!r && (a < 0 || r[a] === 1) && (b < 0 || r[b] === 1);
@@ -756,8 +765,7 @@ export function goreAt(
   // (no wider than GORE_NOSE past the edge: the apron tapers back from the island's tip, never bulges out first)
   let u = roofed
     ? full
-    : pave +
-      Math.min(wedge, GORE_NOSE) * (1 - smoothstep(GORE_NOSE, GORE_MAX, wedge));
+    : pave + Math.min(wedge, nose) * (1 - smoothstep(nose, GORE_MAX, wedge));
   // (the segment past the wedge's last sample: back to this way's own edge across it, not held out to its end and
   // dropped there - a stepped nose, 4 385 m)
   if (k >= 0) u = pave + (u - pave) * (k === b ? f : 1 - f);
@@ -973,6 +981,8 @@ export class Network {
   readonly paintedMedians: number[][];
   /** Painted gores (`NetworkDef.paintedGores`). */
   readonly paintedGores: number[][];
+  /** Kerbed gore islands (`NetworkDef.kerbedIslands`). */
+  readonly kerbedIslands: NonNullable<NetworkDef['kerbedIslands']>;
   /** The roads in the trench under a plaza (`trimToPlazas`): their open cut is never paved over. */
   readonly trench = new Set<Way>();
   readonly crossings: Crossing[] = [];
@@ -1111,6 +1121,7 @@ export class Network {
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
     this.paintedGores = def.paintedGores ?? [];
+    this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
@@ -2098,6 +2109,7 @@ export class Network {
     );
     (w as Way & { edge: EdgeData }).edge = e;
     if (e.deckWith) w.deckWith = e.deckWith;
+    if (e.goreNose !== undefined) w.goreNose = e.goreNose;
     if (e.widths?.length) w.widths = { st: e.widths, scale: 1 };
   }
 
@@ -5947,8 +5959,9 @@ export class Network {
   /** A `wallStyles` entry holds for way `w`'s carriageway (its `carriageway`: the stage's own, the opposite, both). */
   private onCarriageway(
     w: Way,
-    r: { carriageway?: 'stage' | 'opposite' },
+    r: { carriageway?: 'stage' | 'opposite'; edges?: string[] },
   ): boolean {
+    if (r.edges && !r.edges.includes(w.id)) return false;
     return !r.carriageway || (r.carriageway === 'stage' ? !!w.stage : !w.stage);
   }
 
@@ -5973,6 +5986,12 @@ export class Network {
   rampRailFrom(w: Way): number {
     const osm = w.id.split('.')[0];
     return this.rampRails.find((r) => r.way === osm)?.from ?? 80;
+  }
+
+  /** Ramp `w`'s outer barrier kind where the map's `rampRails` names one (on along its cut walls' foot as well). */
+  rampBarrier(w: Way): 'jersey' | undefined {
+    const osm = w.id.split('.')[0];
+    return this.rampRails.find((r) => r.way === osm)?.kind;
   }
 
   /** Way `w`'s deck edges left / right of its line from the map's `deckStyles` (OSM way id), undefined = its section's. */

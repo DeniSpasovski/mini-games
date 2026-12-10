@@ -526,5 +526,27 @@
     "node": 99027622,
     "y": 12.4,
     "note": "lidar: the lane's top at the south abutment"
+  },
+  {
+    "op": "goreNose",
+    "edge": "1084963557.1",
+    "nose": 8,
+    "note": "the wedge between the lane beside the start and the stage road is paved under its kerbed island (map.ts kerbedIslands), no thin strip of land"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "430619122.0",
+    "note": "no lane under the parkway at Wesley Way (2 585 m): its ends lie on the ground 4.7 m over the parkway's cut, no trench down to a portal (NOAA 2017 lidar); the cut's walls run on unbroken (drive video 2:03-2:04)"
+  },
+  {
+    "op": "pinHeight",
+    "node": 4298842663,
+    "y": 13.5,
+    "note": "lidar: Wesley Way's end on the ground at the cut's north rim"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "430619123.0",
+    "note": "the old crossing's 5 m stub on the south rim, hanging over the parkway's cut: the cemetery lane ends at its junction"
   }
 ]

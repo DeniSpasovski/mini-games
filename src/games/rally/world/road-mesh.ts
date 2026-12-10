@@ -408,7 +408,7 @@ export function junctionMouths(world: World): Mouth[] {
   const mouths = mouthJunctions(
     // (a v2 network under the map's own stage ribbon: its side ways' mouths, `NetworkDef.sideMouths`)
     world.gen.net?.stageRibbon
-      ? [...world.gen.junctions, ...world.netMouths]
+      ? [...world.gen.junctions, ...world.sideMouths]
       : world.gen.junctions,
     world.road,
     world.map,
