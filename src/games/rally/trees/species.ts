@@ -784,7 +784,6 @@ export const TALL_BLACK_PINE = conifer({
 export const HEMLOCK = conifer({
   name: 'Hemlock',
   bole: 1.8,
-  // (few long whorls: the turtle's heading shrinks over many rolls and a long leader stops growing, trees/math.ts rotate)
   whorls: 11,
   step: 1.25,
   taper: 0.975,
