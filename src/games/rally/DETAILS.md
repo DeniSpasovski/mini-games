@@ -1146,7 +1146,7 @@ README / map / cover pictures are retaken with `scripts/rally/screenshots.mjs` (
 for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Each is the game canvas at 1536x864 (no HUD), `quality=high`, car dropped on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chase camera, dry weather, default livery, and the stage's
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
-`/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
+`/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`. `spawn=@x_z_heading[_y]` drops the car anywhere (world metres, heading in degrees, `y` = a deck's surface height), free drive.
 
 | Picture                        | Stage            | Car         | Position                    | Season, time  | Shows                                                                                                          |
 | ------------------------------ | ---------------- | ----------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
