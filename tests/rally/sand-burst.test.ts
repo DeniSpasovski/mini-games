@@ -1,7 +1,10 @@
 import { expect, test } from '@rstest/core';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { getAssetMeta } from '../../src/games/rally/assets/catalog';
-import { emitSandBurst } from '../../src/games/rally/game/sand-burst';
+import {
+  emitSandBurst,
+  emitSandKick,
+} from '../../src/games/rally/game/sand-burst';
 import { Breakables } from '../../src/games/rally/world/breakables';
 import type {
   ScatterField,
@@ -85,7 +88,26 @@ test('a hit sand drum vanishes and its hidden spill twin shows, reset hides it a
   const scaleOf = (m: Matrix4) => new Vector3().setFromMatrixScale(m).toArray();
   expect(scaleOf(drawn.get(drum)!)).toEqual([0, 0, 0]);
   expect(scaleOf(drawn.get(spill)!)[0]).toBeGreaterThan(0.5);
+  // a wheel through the spill ploughs it once; another wheel does too, a far wheel does not
+  const at = new Vector3().setFromMatrixPosition(drawn.get(spill)!);
+  expect(b.plough(0, at.x, at.z)).toBe(true);
+  expect(b.plough(0, at.x, at.z)).toBe(false);
+  expect(b.plough(1, at.x + 0.3, at.z)).toBe(true);
+  expect(b.plough(2, at.x + 5, at.z)).toBe(false);
   const restored: ScatterInstance[] = [];
   b.reset((inst) => restored.push(inst));
   expect(restored).toEqual([drum, spill]);
+});
+
+test('a tyre ploughing sand kicks up a few puffs and grains', () => {
+  const n = { puff: 0, grain: 0 };
+  emitSandKick(
+    { emit: () => n.puff++ },
+    { emit: () => n.grain++ },
+    new Vector3(),
+    new Vector3(0, 0, 20),
+    1,
+  );
+  expect(n.puff).toBeGreaterThan(0);
+  expect(n.grain).toBeGreaterThan(n.puff);
 });

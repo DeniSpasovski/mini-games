@@ -70,3 +70,46 @@ export function emitSandBurst(
     );
   }
 }
+
+/** A tyre ploughing through spilled sand: a short spray kicked back and up from the wheel (`p`), more the faster it goes. */
+export function emitSandKick(
+  dust: Emitter,
+  gravel: Emitter,
+  p: Vector3,
+  v: Vector3,
+  quality: number,
+): void {
+  const speed = Math.hypot(v.x, v.z);
+  const power = Math.min(1.4, 0.4 + speed / 25);
+  const r = () => (Math.random() - 0.5) * 2;
+  const q = Math.max(0.35, Math.min(1, quality));
+  const at = new Vector3();
+  for (let i = 0, n = Math.max(1, Math.round(4 * q)); i < n; i++) {
+    at.set(p.x + r() * 0.2, p.y + 0.15, p.z + r() * 0.2);
+    dust.emit(
+      at,
+      v.x * 0.5 + r() * 1.6 * power,
+      0.8 + Math.random() * 2 * power,
+      v.z * 0.5 + r() * 1.6 * power,
+      0.45 + Math.random() * 0.4,
+      1.8 + Math.random() * 1.5,
+      0.9 + Math.random() * 0.9,
+      SAND,
+      0.7,
+    );
+  }
+  for (let i = 0, n = Math.max(2, Math.round(8 * q)); i < n; i++) {
+    at.set(p.x + r() * 0.2, p.y + 0.1, p.z + r() * 0.2);
+    gravel.emit(
+      at,
+      v.x * 0.5 + r() * 2 * power,
+      1 + Math.random() * 3 * power,
+      v.z * 0.5 + r() * 2 * power,
+      0.03 + Math.random() * 0.04,
+      0,
+      0.8 + Math.random() * 0.5,
+      GRAIN,
+      0.95,
+    );
+  }
+}

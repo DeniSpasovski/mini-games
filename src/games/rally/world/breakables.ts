@@ -31,6 +31,10 @@ interface Fall {
   pivot: number;
   /** A burst drum's twin (`sand_spill`): shown where the drum stood, the drum itself hidden. */
   twin?: ScatterInstance;
+  /** Where its spill lies now (XZ), and the wheels (bit per wheel) that already ploughed through it. */
+  sx: number;
+  sz: number;
+  plowed: number;
   done: boolean;
 }
 
@@ -39,6 +43,8 @@ const CLEAR_ABOVE = 0.45;
 /** Tip-over acceleration once the post is leaning (rad/s^2). */
 const TIP_ACCEL = 30;
 const SLIDE_RATE = 5;
+/** Radius (m) of a spill a wheel ploughs through. */
+const SPILL_R = 0.75;
 
 const _inv = new Quaternion();
 const _l = new Vector3();
@@ -125,6 +131,9 @@ export class Breakables {
       slide: Math.min(4, speed * 0.1),
       pivot: meta.burst ? meta.r * inst.scale : 0,
       twin: meta.burst ? twinOf(inst, among) : undefined,
+      sx: inst.x,
+      sz: inst.z,
+      plowed: 0,
       done: false,
     });
   }
@@ -144,6 +153,21 @@ export class Breakables {
       f.done = fallMatrix(f, this.ground, _m);
       draw(f.inst, _m);
     }
+  }
+
+  /**
+   * A wheel at (x, z) running through a spill (once per wheel and spill): true. `wheel` is 0-3. A spill is a heap about
+   * `SPILL_R` across, there from the moment its drum bursts.
+   */
+  plough(wheel: number, x: number, z: number): boolean {
+    let hit = false;
+    for (const f of this.falls.values()) {
+      if (!f.twin || f.plowed & (1 << wheel)) continue;
+      if (Math.hypot(f.sx - x, f.sz - z) > SPILL_R) continue;
+      f.plowed |= 1 << wheel;
+      hit = true;
+    }
+    return hit;
   }
 
   /** Stand every post back up (stage restart); `restore` gets each one that was down. */
@@ -217,8 +241,8 @@ function spillMatrix(
   const { twin, inst, t } = f;
   if (!twin) return true;
   const s = f.slide * (1 - Math.exp(-SLIDE_RATE * t));
-  const x = inst.x + f.dx * s;
-  const z = inst.z + f.dz * s;
+  const x = (f.sx = inst.x + f.dx * s);
+  const z = (f.sz = inst.z + f.dz * s);
   const grow = Math.min(0.8, 0.4 + t * 3);
   _e.set(0, Math.atan2(f.dx, f.dz), 0);
   out.compose(

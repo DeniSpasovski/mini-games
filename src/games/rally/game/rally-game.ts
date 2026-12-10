@@ -112,7 +112,7 @@ import {
 } from './headlights';
 import { CameraRig } from './camera-rig';
 import { ParticleSystem } from './dust';
-import { emitSandBurst } from './sand-burst';
+import { emitSandBurst, emitSandKick } from './sand-burst';
 import { GravelStones } from './gravel-stones';
 import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
 import { LampReflections } from './lamp-reflections';
@@ -2726,6 +2726,23 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
           v.velocity,
           this.opts.quality.particles / 2000,
         );
+    }
+    // A wheel running through spilled sand kicks it up and drags: 1.5 % of the speed per wheel and heap.
+    for (let i = 0; i < 4; i++) {
+      const w = v.wheels[i];
+      if (
+        !w.contact ||
+        !this.breakables.plough(i, w.contactPoint.x, w.contactPoint.z)
+      )
+        continue;
+      v.velocity.multiplyScalar(0.985);
+      emitSandKick(
+        this.dust,
+        this.gravel,
+        w.contactPoint,
+        v.velocity,
+        this.opts.quality.particles / 2000,
+      );
     }
     this.breakables.update(dt, (inst, m) => this.streamer.setMatrix(inst, m));
   }
