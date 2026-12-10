@@ -66,7 +66,7 @@ import {
 } from './start-area';
 import { START_LOT_PAD } from './landmarks/start-lot';
 import { COURT_PADS } from './landmarks/start-courts';
-import { FINISH, ROAD_LENGTH, START } from './stages';
+import { FINISH, ROAD_LENGTH, START, vodnoStages } from './stages';
 
 /**
  * "Vodno Hillclimb" - Mount Vodno above Skopje (North Macedonia): the 4 km hillclimb from the Vodno neighbourhood up the
@@ -646,6 +646,8 @@ const props: PropPlacement[] = [
  */
 export const vodnoBase: MapDef = {
   ...info,
+  // (on the route's own line: the info's stages are the network map's, ./hairpin-shift.ts)
+  stages: vodnoStages,
   country: 'mk',
   buildings: startBuildings(buildingsFromData(data.buildings)),
   horizon: horizon as HorizonDef,
@@ -1916,10 +1918,7 @@ export const vodnoMap: MapDef = {
   props: vodnoBase.props.map((p) =>
     p.along === undefined ? p : { ...p, along: stageAlong(p.along) },
   ),
-  stages: vodnoBase.stages.map((t) => ({
-    ...t,
-    cornerFans: t.cornerFans && span(t.cornerFans),
-  })),
+  stages: info.stages,
   sideRoadRails: [
     {
       from: [2089.3, -162.3],
