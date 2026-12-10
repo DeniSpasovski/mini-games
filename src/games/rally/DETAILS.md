@@ -475,7 +475,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   buried, the row ends where the slope eases under `minSlope` or at the chunk edge (Vodno: the steep spurs).
 - **Generated trees' leaves** (`trees/leaves/<style>.webp` + `-n.webp`, `scripts/trees/bake-leaves.py`): the broadleaf and
   pine sprays are photo crops of the same LOLIPOP packs' leaf textures (normal + thickness from the pack normal map), decoded
-  in the tree worker (`trees/leafphoto.ts`); node tests, vines and the narrow / juniper styles keep the drawn atlas (`leaftex.ts`).
+  in the tree worker (`trees/leafphoto.ts`; `scripts/trees/dim-leaf-stems.py` dims their pale stems so they read as twigs, not gold branches); node tests, vines and the narrow / juniper styles keep the drawn atlas (`leaftex.ts`).
   Shading (`trees/materials.ts`): each card's value (+-15 %) and hue spread round its tree's tint, seeded by its centre
   (`CARD_VALUE` / `CARD_HUE`, vertex only), so a crown is never one flat tone; inside a card a smooth hue / value pattern
   over the atlas (`LEAF_HUE` / `LEAF_VALUE`, patches of two or three leaves, no texture fetch, faded out where a pixel spans
@@ -1119,6 +1119,7 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 | `galichica/prespa-climb.jpg`   | galichica_east   | skoda_rally | 24000 m                     | spring 09:00  | Climb from Lake Prespa, lake on the right                                                                      |
 | `jackie/city-start.jpg`        | jackie           | ford_gt3    | start                       | summer 08:00  | Start of the stage in East New York                                                                            |
 | `jackie/parkway.jpg`           | jackie           | ford_gt3    | 2700 m                      | summer 08:00  | Parkway bend, median Jersey and stone walls                                                                    |
+| `jackie/night.jpg`              | jackie           | ford_gt3    | 2700 m                      | summer 01:00  | The parkway at night, street lamps lit                                                                         |
 | `jackie/kew-gardens.jpg`       | jackie           | ford_gt3    | 6900 m                      | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                                                               |
 | `petralica/valley-road.jpg`    | petralica        | skoda_rally | 1900 m                      | summer 16:30  | Tarmac valley road, open fields, farms in the distance                                                         |
 | `petralica/mountain-climb.jpg` | petralica        | skoda_rally | 5500 m                      | summer 16:30  | Gravel climb, forested hill ahead                                                                              |

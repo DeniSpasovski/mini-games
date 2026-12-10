@@ -80,6 +80,16 @@
     "note": "Parkway bend, median Jersey and stone walls"
   },
   {
+    "id": "jackie-night",
+    "file": "src/games/rally/maps/jackie/screenshots/night.jpg",
+    "stage": "jackie",
+    "car": "ford_gt3",
+    "season": "summer",
+    "tod": 1,
+    "spawn": 2700,
+    "note": "The parkway at night, street lamps lit"
+  },
+  {
     "id": "jackie-kew-gardens",
     "file": "src/games/rally/maps/jackie/screenshots/kew-gardens.jpg",
     "stage": "jackie",

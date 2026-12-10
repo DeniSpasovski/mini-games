@@ -11,6 +11,7 @@ parkway from East New York to the Queens Blvd tunnel at Kew Gardens. Map id `jac
 | ----------------------------------------------------------------- |
 | ![Start of the stage](screenshots/city-start.jpg)                 |
 | ![Kew Gardens, Union Tpke alongside](screenshots/kew-gardens.jpg) |
+| ![The parkway at night](screenshots/night.jpg)                     |
 
 How it is built (details: rally `DETAILS.md` "Road engine v2"): `network.json` is the road graph imported from
 OpenStreetMap, `network-patches.json` holds hand edits by stable OSM id, the `nyc` template pack gives every road class its
