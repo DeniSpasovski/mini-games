@@ -42,6 +42,7 @@ export type RoadSurfaceId =
   | 'road_tarmac_lines'
   | 'road_tarmac_new'
   | 'road_tarmac_new_junction'
+  | 'road_tarmac_new_plain'
   | 'road_tarmac_plain'
   | 'road_tarmac_plain_kerbed'
   | 'road_city'
@@ -59,6 +60,7 @@ export const ROAD_SURFACE_LEN: Record<RoadSurfaceId, number> = {
   road_tarmac_lines: 7,
   road_tarmac_new: 7,
   road_tarmac_new_junction: 7,
+  road_tarmac_new_plain: 7,
   road_tarmac_plain: 7,
   road_tarmac_plain_kerbed: 7,
   road_city: 8,
@@ -89,6 +91,7 @@ const TONE: Partial<Record<RoadSurfaceId, number>> = {
   road_tarmac_lines: 0.6,
   road_tarmac_new: 0.35,
   road_tarmac_new_junction: 0.35,
+  road_tarmac_new_plain: 0.35,
   road_tarmac_plain: 0.6,
   road_tarmac_plain_kerbed: 0.6,
 };
@@ -115,6 +118,7 @@ const TINT: Partial<Record<RoadSurfaceId, readonly [number, number, number]>> =
     // (the fresh tile is baked dark already: a touch warmer, not darker)
     road_tarmac_new: [0.96, 0.95, 0.93],
     road_tarmac_new_junction: [0.96, 0.95, 0.93],
+    road_tarmac_new_plain: [0.96, 0.95, 0.93],
   };
 
 let roadTone = 1;
@@ -309,7 +313,9 @@ export function applyRoadSurface(
     m.roughness = 1;
     const tint = TINT[id] ?? [1, 1, 1];
     const k =
-      (id === 'road_tarmac_new' || id === 'road_tarmac_new_junction'
+      (id === 'road_tarmac_new' ||
+      id === 'road_tarmac_new_junction' ||
+      id === 'road_tarmac_new_plain'
         ? 1
         : roadTone) * sectionTone;
     m.color.setRGB(tint[0] * k, tint[1] * k, tint[2] * k);

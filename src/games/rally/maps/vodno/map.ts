@@ -37,7 +37,7 @@ import { GATE_PAD } from './landmarks/gate';
 import { BUILDING_PAD, HOTEL_PAD } from './landmarks/hotel';
 import { LOWER_NODE } from './landmarks/sites';
 import { BLOCK_PADS } from './landmarks/start-blocks';
-import { ASPHALT_FILL } from './landmarks/hairpin-islands';
+import { ASPHALT_FILL, PAINTED_TO } from './landmarks/hairpin-islands';
 import { SIDE_ROAD_BLOCK, TRAIL_PATH } from './landmarks/trail-lot';
 import {
   CROSSROAD_BANK,
@@ -56,7 +56,7 @@ import {
   LOT_PADS,
 } from './lots';
 import { SKYLINE } from './skyline';
-import { JUNCTION_PAINT, PATCHES, SURFACE_SECTIONS } from './surface';
+import { JUNCTION_PAINT, NEW_FROM, PATCHES, SURFACE_SECTIONS } from './surface';
 import {
   HALL_PAD,
   START_DRY,
@@ -1769,11 +1769,32 @@ const span = <T extends { from?: number; to?: number }>(r: T): T => ({
 const pair = <T extends [number, number, ...unknown[]]>(p: T): T =>
   [stageAlong(p[0]), stageAlong(p[1]), ...p.slice(2)] as T;
 const baseRoad = vodnoBase.road;
+/**
+ * The big hairpin's junction on the stage line, from the re-laid road's start to the exit leg: the road is laid without
+ * lines and every line there is the landmark's paint (the owner's drawing, landmarks/hairpin-islands.ts).
+ */
+const PAINTED_FROM = stageAlong(NEW_FROM);
+const painted = (a: number) => a >= PAINTED_FROM && a < PAINTED_TO;
 const onStage: Partial<RoadDef> = {
-  markings: baseRoad.markings?.map((m) =>
-    m.kind === 'arrow' ? { ...m, at: stageAlong(m.at) } : span(m),
-  ),
-  sections: baseRoad.sections?.map((t) => ({ ...t, from: stageAlong(t.from) })),
+  markings: baseRoad.markings
+    ?.map((m) =>
+      m.kind === 'arrow' ? { ...m, at: stageAlong(m.at) } : span(m),
+    )
+    .filter((m) =>
+      m.kind === 'arrow'
+        ? !painted(m.at)
+        : m.kind === 'patch' || !(painted(m.from) && painted(m.to)),
+    ),
+  sections: baseRoad.sections
+    ?.map((t) => ({ ...t, from: stageAlong(t.from) }))
+    .flatMap((t) =>
+      t.from === PAINTED_FROM
+        ? [
+            { ...t, texture: 'road_tarmac_new_plain' as const },
+            { ...t, from: PAINTED_TO },
+          ]
+        : [t],
+    ),
   rockCuts: baseRoad.rockCuts && {
     ...baseRoad.rockCuts,
     exclude: baseRoad.rockCuts.exclude?.map(pair),
@@ -1884,11 +1905,13 @@ export const vodnoMap: MapDef = {
     // finish
     banks: [
       span({ edge: 'stage', from: 1940, to: 2180 }),
-      ...['302741361.0', '715926827.0', '362584627.3'].map((edge) => ({
-        edge,
-        from: 0,
-        to: 400,
-      })),
+      ...['302741361.9', '715926827.8', '715926827.9', '362584627.3'].map(
+        (edge) => ({
+          edge,
+          from: 0,
+          to: 400,
+        }),
+      ),
     ],
   },
   road: stageRoad,
@@ -1922,20 +1945,20 @@ export const vodnoMap: MapDef = {
   sideRoadRails: [
     {
       from: [2089.3, -162.3],
-      to: [2166, -57],
+      to: [2170.3, -57.6],
       side: 'left',
       offset: RAIL_OFFSET,
       rusty: true,
     },
     {
-      from: [2167.2, -53],
-      to: [2169.6, -38.2],
+      from: [2172.6, -53],
+      to: [2173.4, -38.2],
       side: 'left',
       offset: RAIL_OFFSET,
       rusty: true,
     },
     {
-      from: [2169.8, -36],
+      from: [2173.4, -36],
       to: [SIDE_ROAD_BLOCK.x + 3, SIDE_ROAD_BLOCK.z],
       side: 'left',
       offset: RAIL_OFFSET,

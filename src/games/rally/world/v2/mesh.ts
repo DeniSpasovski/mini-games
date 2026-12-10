@@ -1436,11 +1436,23 @@ function sideTexture(world: World, w: Way): RoadTexture | undefined {
   if (!world.gen.net?.stageRibbon || w.stage || w.tpl.pave !== 'asphalt')
     return undefined;
   if (w.tpl.stageTarmac) {
-    // (the stage road's own tarmac at the way's middle, its lineless junction tile: one road with it)
+    // (the stage road's own tarmac by the way's middle - or, a side road leaving it, where the stage road comes nearest
+    // that - its lineless junction tile: one road with it)
     const q = newRoadQuery();
     const k = w.al.n >> 1;
     world.road.query(w.al.x[k], w.al.z[k], q);
-    const at = roadSurfaceAt(world.map.road, q.found ? q.along : 0).texture;
+    let along = q.along;
+    if (!q.found) {
+      let best = Infinity;
+      for (const s of world.road.samples) {
+        const d = (s.x - w.al.x[k]) ** 2 + (s.z - w.al.z[k]) ** 2;
+        if (d < best) {
+          best = d;
+          along = s.dist;
+        }
+      }
+    }
+    const at = roadSurfaceAt(world.map.road, along).texture;
     return (JUNCTION_ASPHALT[at] ?? at) as RoadTexture;
   }
   return pathTexture(w.kind, w.sec.paveL + w.sec.paveR, world.map.cityStreets);

@@ -97,6 +97,7 @@ const BY_MAP: Record<string, TextureId[]> = {
     'road_tarmac',
     'road_tarmac_lines',
     'road_tarmac_new',
+    'road_tarmac_new_plain',
     'rock',
     'sidewalk',
     'vehicle_decals',

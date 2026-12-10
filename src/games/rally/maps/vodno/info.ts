@@ -157,7 +157,16 @@ export const vodnoInfo: MapInfo = {
   // The road's centre line (the network's stage road: the first crossroad's extra lane and the big hairpin move it): the same points as the
   // full map's road.
   route: shiftedRoute(stageRoute.route, stageShift),
-  // The road's surface, then each section's (the crossroad's wide stretch, the lined road, the re-laid asphalt and its
-  // paler lay above the joint, the lined road again): see `infoOf` in ../index.ts.
-  surfaces: ['tarmac', 'tarmac', 'tarmac', 'tarmac', 'tarmac', 'tarmac'],
+  // The road's surface, then each section's (the crossroad's wide stretch, the lined road, the re-laid asphalt - its
+  // painted stretch through the big hairpin's junction first - and its paler lay above the joint, the lined road
+  // again): see `infoOf` in ../index.ts.
+  surfaces: [
+    'tarmac',
+    'tarmac',
+    'tarmac',
+    'tarmac',
+    'tarmac',
+    'tarmac',
+    'tarmac',
+  ],
 };

@@ -164,6 +164,30 @@
       ],
     },
     /**
+     * The same road without lines or edge grit (Vodno's big hairpin, where the lanes beside it are one surface with it and
+     * every line is paint).
+     */
+    road_tarmac_new_plain: {
+      seed: 13,
+      len: 7,
+      polish: 0.12,
+      exposed: 0.06,
+      cracks: 1,
+      snakes: 0,
+      joints: 0,
+      grain: 0.6,
+      tone: 0.08,
+      patches: 0,
+      dust: 0,
+      age: 0.1,
+      lift: 0.06,
+      warmTarget: [104, 103, 100],
+      relief: 0.35,
+      crackW: 0.5,
+      chips: 6000,
+      lines: [],
+    },
+    /**
      * The re-laid road's junctions and the lanes laid with it (Vodno's big hairpin widening to three lanes): the same
      * fresh asphalt as a square world-aligned tile, no lines, wheel paths or edges.
      */

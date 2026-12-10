@@ -38,6 +38,7 @@ import {
 } from '../../src/games/rally/maps/vodno/landmarks/lot-park';
 import { LOT_ROADS } from '../../src/games/rally/maps/vodno/landmarks/lot-road';
 import { stageAlong } from '../../src/games/rally/maps/vodno/hairpin-line';
+import { PAINTED_TO } from '../../src/games/rally/maps/vodno/landmarks/hairpin-islands';
 import {
   PLAZA,
   plazaSouth,
@@ -970,10 +971,12 @@ describe('vodno car park surroundings', () => {
     // Edge and centre lines all along (the run-up street too), edge lines only where the crossroad's own paint is; the
     // re-laid upper road in fresh asphalt, the old tarmac again past the finish joint (no lines there).
     expect(map.road.texture).toBe('road_tarmac_lines');
+    // (through the big hairpin's junction the lines are the landmark's paint, the owner's drawing)
     expect(map.road.sections?.map((s) => [s.texture, s.from])).toEqual([
       ['road_tarmac_plain', WIDE_FROM],
       ['road_tarmac_lines', WIDE_TO],
-      ['road_tarmac_new', S(NEW_FROM)],
+      ['road_tarmac_new_plain', S(NEW_FROM)],
+      ['road_tarmac_new', PAINTED_TO],
       ['road_tarmac_new', S(NEW_JOINT)],
       ['road_tarmac_plain', S(NEW_TO)],
     ]);

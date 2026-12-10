@@ -943,6 +943,8 @@ export type RoadTexture =
   | 'road_tarmac_lines'
   /** Vodno's re-laid upper road: fresh dark asphalt, crisp lines. */
   | 'road_tarmac_new'
+  /** The same asphalt without lines (where every line is paint, `markings` or a landmark's). */
+  | 'road_tarmac_new_plain'
   | 'road_tarmac_plain'
   /** Vodno's road along kerbed city streets (no edge grit). */
   | 'road_tarmac_plain_kerbed'
