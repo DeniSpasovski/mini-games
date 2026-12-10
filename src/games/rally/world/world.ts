@@ -1,3 +1,4 @@
+import { puddleDepth } from '../puddles';
 import { Vector3 } from 'three';
 import {
   decodeStreetSpace,
@@ -47,7 +48,8 @@ import {
   type ScatterInstance,
 } from './scatter';
 import { overheadSigns, type OverheadSigns } from './overhead-signs';
-import { barrierLateral, medianHandover } from './v2/mesh';
+import { barrierLateral, lowWaterData, medianHandover } from './v2/mesh';
+import { setLowWater } from './terrain-material';
 import { stageSigns, type StageSigns } from './stage-signs';
 import { nearestRoadPoint } from './road-distance';
 import {
@@ -330,7 +332,9 @@ export class World implements GroundProvider {
         // No trees hanging into an underpass trench.
         this.gen.inUnderpassTrench(x, z) ||
         // v2: nothing on a road section, junction or sidewalk corner (+ a metre).
-        !!this.gen.netField?.occupied(x, z, 1) ||
+        !!this.gen.netField?.occupied(x, z, 1, true) ||
+        // A surveyed stage's low spots: the deep middle stays open water (grass only at the shallow edge).
+        (this.gen.netField?.holeWater(x, z, 1) ?? 0) > 0.015 ||
         // v2: nor on a retaining wall's top
         !!this.gen.netField?.onWallTop(x, z, 0.8) ||
         // Nothing grows on a culvert's walls or in its gully.
@@ -353,6 +357,7 @@ export class World implements GroundProvider {
         stageId: map.id,
         treeSetback: map.treeSetback,
         treeCrownClear: map.treeCrownClear,
+        treeCrownHigh: map.treeCrownHigh,
         heroTrees: map.heroTrees,
         // v2: nothing on or under a deck's structure.
         dropAt: this.gen.netField
@@ -496,6 +501,8 @@ export class World implements GroundProvider {
       for (const c of netColliders(this.gen.net, this.gen.netField))
         this.scatter.addFixedCollider(c);
     }
+    // a surveyed stage's low spots hold water on the grass shoulder too (every other map clears them)
+    setLowWater(this.gen.net ? lowWaterData(this.gen.net) : undefined);
     if (map.realTrees) this.scatter.addRealTrees(map.realTrees);
     for (const inst of this.servicePark?.instances ?? [])
       this.scatter.addFixed(inst);
@@ -755,8 +762,21 @@ export class World implements GroundProvider {
       this.analytic,
       this.stage,
       !!this.stageDef.reverse,
+      this.stageDef.finishSign,
     );
     for (const c of this.signs.colliders) this.scatter.addFixedCollider(c);
+    for (const b of this.signs.finishBoards)
+      this.scatter.addFixed({
+        asset: 'finish_board',
+        variant: 0,
+        x: b.x,
+        y: this.analytic.height(b.x, b.z),
+        z: b.z,
+        rotY: b.rotY,
+        scale: 1,
+        tiltX: 0,
+        tiltZ: 0,
+      });
     const v2net = this.gen.net;
     const v2field = this.gen.netField;
     this.overheadSigns = overheadSigns(
@@ -1316,6 +1336,11 @@ export class World implements GroundProvider {
       }
     }
     return out;
+  }
+
+  /** Water on the road (physics `Ground.puddle`): a surveyed stage's holes fill (relief.ts), elsewhere the puddles. */
+  puddle(x: number, z: number, wet: number): number {
+    return this.gen.netField?.holeWater(x, z, wet) ?? puddleDepth(x, z, wet);
   }
 
   waterLevel(x: number, z: number): number {

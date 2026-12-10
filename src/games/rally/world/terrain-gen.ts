@@ -3617,13 +3617,20 @@ export class TerrainGenerator {
       roadDist < Infinity && !this.underStageDeck(x, z, roadDist - roadHw);
     let gravel = 0;
     if (near)
-      gravel =
-        1 -
-        smoothstep(
-          roadHw + r.shoulder - 0.3,
-          roadHw + r.shoulder + 1.6,
-          roadDist,
-        );
+      gravel = r.cleanVerge
+        ? // (the grass edge wanders a few decimetres along the road)
+          1 -
+          smoothstep(
+            roadHw - 0.4,
+            roadHw + 0.25,
+            roadDist - 0.3 * this.detailNoise.noise2(x / 3.5, z / 3.5),
+          )
+        : 1 -
+          smoothstep(
+            roadHw + r.shoulder - 0.3,
+            roadHw + r.shoulder + 1.6,
+            roadDist,
+          );
     for (const f of this.map.terrain.flatAreas) {
       if (f.surface === 'gravel' || f.surface === 'gravel_loose') {
         const d = Math.hypot(x - f.x, z - f.z);
@@ -4157,7 +4164,7 @@ export class TerrainGenerator {
     let rk = Math.max(out[SPLAT_ROCK], rock);
     let gv = Math.max(out[SPLAT_GRAVEL], gravel);
     const sh = this.map.road.shoulder;
-    if (roadEdge < Infinity)
+    if (roadEdge < Infinity && !this.map.road.cleanVerge)
       d = Math.max(d, (1 - smoothstep(sh, sh + 4, roadEdge)) * 0.55);
     if (this.paths) {
       const pq = this.paths.query(x, z, this.pq, undefined, this.onGround);

@@ -20,6 +20,11 @@ import {
   roadFenceRuns,
 } from './mesh';
 import {
+  BARREL_ACROSS,
+  BARREL_ALONG,
+  BARREL_BACK,
+  BARREL_CLEAR,
+  BARREL_R,
   barrierOff,
   jerseyFoot,
   DECK_DEPTH,
@@ -96,15 +101,8 @@ function elementMid(w: Way, side: 0 | 1, kind: string): [number, number] {
 const NOSE_CLASSES = /^(motorway|trunk|primary_link)/;
 /** A run start is a nose when traffic can reach it: paving at grade within this far ahead on its line (m). */
 const NOSE_AHEAD = [2, 4, 6];
-/** Sand barrel (`sand_barrel`) spacing across and along a cluster (m), its back row this far from the nose. */
-const BARREL_ACROSS = 0.95;
-const BARREL_ALONG = 1.0;
-const BARREL_BACK = 0.65;
 /** A shoulder rail end's row steps in off the rail's line by this much more (m): its outer drum on the paving. */
 const BARREL_IN = 0.5;
-/** A drum's base radius (m) and the gap it keeps off its way's lane edge line (m; the video: just past the line). */
-const BARREL_R = 0.46;
-const BARREL_CLEAR = 0.3;
 const PAVED = /asphalt|concrete|tarmac|paint/;
 
 /** A rigid run's end facing the traffic of its side, on a limited-access way (`rigidNoses`). */

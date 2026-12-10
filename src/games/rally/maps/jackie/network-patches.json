@@ -548,5 +548,36 @@
     "side": 0,
     "rows": [3, 3, 3],
     "note": "the divider's nose at the Exit 13W split: a sand-barrel array, 3 across, about 9 in all (westbound video 0:12-0:13)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "430619122.0",
+    "note": "no lane under the parkway at Wesley Way (2 585 m): its ends lie on the ground 4.7 m over the parkway's cut, no trench down to a portal (NOAA 2017 lidar); the cut's walls run on unbroken (drive video 2:03-2:04)"
+  },
+  {
+    "op": "pinHeight",
+    "node": 4298842663,
+    "y": 13.5,
+    "note": "lidar: Wesley Way's end on the ground at the cut's north rim"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "430619123.0",
+    "note": "the old crossing's 5 m stub on the south rim, hanging over the parkway's cut: the cemetery lane ends at its junction"
+  },
+  {
+    "op": "divider",
+    "edge": "5700488.0",
+    "side": 0,
+    "from": 0,
+    "to": 140,
+    "note": "Exit 3 to Cypress Hills St, westbound: a Jersey between the parkway's lanes and the ramp's from the end of the hatched gore (westbound video 5:46-5:50)"
+  },
+  {
+    "op": "cushion",
+    "edge": "5700488.0",
+    "side": 0,
+    "rows": [2, 2],
+    "note": "that Jersey's nose: 4 sand barrels, 2 by 2 (westbound video 5:46-5:48)"
   }
 ]

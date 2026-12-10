@@ -17,7 +17,7 @@ import { getStage, loadStage } from '../maps';
 import { mapSeason, seasonMonth } from '../maps/shared/climate';
 import { mapInSeason } from '../maps/shared/season-map';
 import type { Season } from '../season';
-import { isTreeType, speciesOfType } from '../trees/species';
+import { isTreeType, speciesOfType, variantCount } from '../trees/species';
 import { seasonal } from '../trees/seasons';
 import { generateVariant, registerVariant } from '../trees/variants';
 import { AerialTerrain } from '../world/aerial-terrain';
@@ -94,7 +94,30 @@ export async function bakeStageCard(
   log(`${mapId} ${season}: world`);
   await breathe();
   const world = new World(map, stage);
-  seasonCanopies(world.placedAssets(), season, seasonMonth(map.environment));
+  // (`previewCard.turned`: the trees still green take their summer colour, measured before the season's are registered)
+  const turned = map.previewCard?.turned;
+  const still =
+    turned !== undefined && season !== 'summer'
+      ? {
+          turned,
+          colors: new Map(
+            [...world.placedAssets()].filter(isTreeType).map((id) => {
+              // (summer's variant 0, as a canopy disc: aerial-trees.ts canopyOf)
+              const f = generateVariant(speciesOfType(id), 0).info.foliageColor;
+              return [
+                id,
+                new Color(f[0] * 0.75, f[1] * 0.75, f[2] * 0.75),
+              ] as const;
+            }),
+          ),
+        }
+      : undefined;
+  seasonCanopies(
+    world.placedAssets(),
+    season,
+    seasonMonth(map.environment),
+    !!map.previewCard?.variants,
+  );
   const box = stageBox(world);
 
   // Card rectangle: the route's bounding box + CARD_MARGIN, inside the map's terrain, snapped to the height grid; or
@@ -175,7 +198,15 @@ export async function bakeStageCard(
       CANOPY_GROW_SCALE[1],
     ),
   );
-  const trees = new AerialTrees(world, grow, CANOPY_GAIN);
+  const card = map.previewCard ?? {};
+  const trees = new AerialTrees(
+    world,
+    grow * (card.crowns ?? 1),
+    CANOPY_GAIN,
+    !!card.variants,
+    still,
+    card.colorAs,
+  );
   trees.mesh.castShadow = true;
   trees.mesh.receiveShadow = true;
   content.add(trees.mesh);
@@ -253,6 +284,8 @@ export async function bakeStageCard(
   }
 
   const route = stagePoints(world, 8);
+  if (card.shade) hillshade(px, w, h, rect, heights, nx, nz, card.shade);
+  if (card.road) drawRoad(px, w, h, rect, route, card.road);
   // A turned card: faded out at the map's bounds too (image x, y from the top-left -> 0..1, 1 = well inside).
   const inMap =
     rect.a === undefined
@@ -379,13 +412,130 @@ function seasonCanopies(
   assets: Iterable<string>,
   season: Season,
   month: number,
+  /** Every variant's summary, not variant 0's alone (`MapDef.previewCard.variants`: each tree in its own colour). */
+  all = false,
 ): void {
   resetCanopies();
   for (const id of assets)
-    if (isTreeType(id))
-      registerVariant(
-        generateVariant(seasonal(speciesOfType(id), season, month), 0).info,
-      );
+    if (isTreeType(id)) {
+      const def = seasonal(speciesOfType(id), season, month);
+      for (let v = 0; v < (all ? variantCount(def) : 1); v++)
+        registerVariant(generateVariant(def, v).info);
+    }
+}
+
+/**
+ * Hillshade over the rendered card (`MapDef.previewCard.shade`): light from the north-west, 40 deg up, from the card's
+ * height grid (rows of `nx` along x from z0, spacing rect.w / (nx - 1)); flat ground keeps its colour. `px` is the
+ * float read-back, bottom row first.
+ */
+function hillshade(
+  px: Float32Array,
+  w: number,
+  h: number,
+  rect: CardRect,
+  heights: Float32Array,
+  nx: number,
+  nz: number,
+  strength: number,
+): void {
+  const d = rect.w / (nx - 1);
+  const at = (i: number, j: number) =>
+    heights[
+      Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))
+    ];
+  const alt = (40 * Math.PI) / 180;
+  // (the north-west light in the card's own axes: a turned card's rows run along its angle `a`)
+  const ca = Math.cos(rect.a ?? 0);
+  const sa = Math.sin(rect.a ?? 0);
+  const wx = -Math.cos(alt) * Math.SQRT1_2;
+  const wz = -Math.cos(alt) * Math.SQRT1_2;
+  const lx = wx * ca + wz * sa;
+  const lz = -wx * sa + wz * ca;
+  const ly = Math.sin(alt);
+  const shade = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const gx = (at(i + 1, j) - at(i - 1, j)) / (2 * d);
+      const gz = (at(i, j + 1) - at(i, j - 1)) / (2 * d);
+      const n = Math.hypot(gx, 1, gz);
+      shade[j * nx + i] = (-gx * lx + ly - gz * lz) / n / ly;
+    }
+  for (let r = 0; r < h; r++) {
+    const fj = ((h - 1 - r + 0.5) / h) * (nz - 1);
+    const j0 = Math.min(nz - 2, Math.floor(fj));
+    const tj = fj - j0;
+    for (let c = 0; c < w; c++) {
+      const fi = ((c + 0.5) / w) * (nx - 1);
+      const i0 = Math.min(nx - 2, Math.floor(fi));
+      const ti = fi - i0;
+      const s =
+        (shade[j0 * nx + i0] * (1 - ti) + shade[j0 * nx + i0 + 1] * ti) *
+          (1 - tj) +
+        (shade[(j0 + 1) * nx + i0] * (1 - ti) +
+          shade[(j0 + 1) * nx + i0 + 1] * ti) *
+          tj;
+      const f = Math.min(1.6, Math.max(0.35, 1 + strength * (s - 1)));
+      const k = (r * w + c) * 4;
+      px[k] *= f;
+      px[k + 1] *= f;
+      px[k + 2] *= f;
+    }
+  }
+}
+
+/** The stage road as a pale gravel line `width` px wide over the card (`MapDef.previewCard.road`), soft edged. */
+function drawRoad(
+  px: Float32Array,
+  w: number,
+  h: number,
+  rect: CardRect,
+  route: { x: number; z: number }[],
+  width: number,
+): void {
+  // (pale gravel, linear)
+  const col = [0.6, 0.55, 0.45];
+  const sx = w / rect.w;
+  const sy = h / rect.h;
+  const half = width / 2;
+  // Pixel (c, r from the top) of a world point (on a turned card, along its axes: stage-card.ts cardPoint).
+  const ca = Math.cos(rect.a ?? 0);
+  const sa = Math.sin(rect.a ?? 0);
+  const pt = route.map((p) => {
+    const dx = p.x - rect.x0;
+    const dz = p.z - rect.z0;
+    return [(dx * ca + dz * sa) * sx, (-dx * sa + dz * ca) * sy];
+  });
+  const cover = new Float32Array(w * h);
+  for (let n = 0; n + 1 < pt.length; n++) {
+    const [ax, ay] = pt[n];
+    const [bx, by] = pt[n + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const ll = dx * dx + dy * dy || 1;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - half - 1));
+    const x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx) + half + 1));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - half - 1));
+    const y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by) + half + 1));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const t = Math.max(
+          0,
+          Math.min(1, ((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / ll),
+        );
+        const dist = Math.hypot(x + 0.5 - ax - t * dx, y + 0.5 - ay - t * dy);
+        const a = Math.min(1, Math.max(0, half + 0.5 - dist));
+        const k = y * w + x;
+        if (a > cover[k]) cover[k] = a;
+      }
+  }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const a = cover[y * w + x] * 0.92;
+      if (!a) continue;
+      const k = ((h - 1 - y) * w + x) * 4;
+      for (let c = 0; c < 3; c++) px[k + c] += (col[c] - px[k + c]) * a;
+    }
 }
 
 /**

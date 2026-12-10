@@ -266,6 +266,9 @@ export const jackieMap: MapDef = {
       { way: '5700378', from: 30 },
       { way: '38841954', from: 0 },
       { way: '5702840', from: 0 },
+      // the on-ramp beside the westbound carriageway at 2 000-2 250: a low concrete barrier along its outer edge and at
+      // the foot of its concrete wall (drive video 1:41-1:48, far side)
+      { way: '5700488', from: 30, kind: 'jersey' },
     ],
     // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
     banks: [
@@ -862,11 +865,11 @@ export const jackieMap: MapDef = {
     })),
   ],
   roadside: [
-    // Curve warning boards on the outside of the tight bends (drive videos: US black arrows on yellow, behind the barriers;
-    // rows of them in the cemetery curves 2 600-2 900 m, the same bends that get the double lane line, `solidLaneRadius`).
-    // The run-out's ramps past the finish (7 500 m) get none.
+    // Curve warning boards on the outside of the tight bends (drive videos: the tall narrow chevron board, one black
+    // chevron on yellow, behind the barriers; rows of them in the cemetery curves 2 600-2 900 m, the same bends that get
+    // the double lane line, `solidLaneRadius`). The run-out's ramps past the finish (7 500 m) get none.
     {
-      asset: 'chevron_sign_us',
+      asset: 'chevron_sign_w18',
       to: 7500,
       every: 16,
       maxRadius: 130,
@@ -876,6 +879,8 @@ export const jackieMap: MapDef = {
       offset: 1.5,
       offsetLeft: 0.45,
       faceRoad: true,
+      // (turned to the driver coming round the bend, as the video's boards are: face-on they show edge-on down the row)
+      towardDriver: 55,
     },
     // Tall twin-arm masts on the median barrier past the Queens Blvd tunnel (drive video 5:37-5:49).
     {
