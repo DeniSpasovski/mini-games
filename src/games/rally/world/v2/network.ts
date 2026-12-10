@@ -935,6 +935,8 @@ export class Network {
   readonly paintedMedians: number[][];
   /** Painted gores (`NetworkDef.paintedGores`). */
   readonly paintedGores: number[][];
+  /** Kerbed gore islands (`NetworkDef.kerbedIslands`). */
+  readonly kerbedIslands: NonNullable<NetworkDef['kerbedIslands']>;
   /** The roads in the trench under a plaza (`trimToPlazas`): their open cut is never paved over. */
   readonly trench = new Set<Way>();
   readonly crossings: Crossing[] = [];
@@ -1060,6 +1062,7 @@ export class Network {
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
     this.paintedGores = def.paintedGores ?? [];
+    this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
@@ -5684,8 +5687,9 @@ export class Network {
   /** A `wallStyles` entry holds for way `w`'s carriageway (its `carriageway`: the stage's own, the opposite, both). */
   private onCarriageway(
     w: Way,
-    r: { carriageway?: 'stage' | 'opposite' },
+    r: { carriageway?: 'stage' | 'opposite'; edges?: string[] },
   ): boolean {
+    if (r.edges && !r.edges.includes(w.id)) return false;
     return !r.carriageway || (r.carriageway === 'stage' ? !!w.stage : !w.stage);
   }
 

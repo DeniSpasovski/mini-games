@@ -29,8 +29,8 @@ export const WEST_CARRIAGEWAY: PlacedLot = {
   parallel: true,
 };
 
-/** The lane the crowd stands in ends in a Jersey tip beside the start arch: a row across its mouth. */
-export const LANE_GATE: PlacedGate = { along: 192, from: -11.9, to: -6.2 };
+/** The lane the crowd stands in: a row across it at the nose of its kerbed island with the stage road (map.ts). */
+export const LANE_GATE: PlacedGate = { along: 196, from: -11.35, to: -5 };
 
 export const JACKIE_PARK: ServicePark = {
   lots: [],

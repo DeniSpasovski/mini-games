@@ -215,10 +215,10 @@ describe('parc fermé: jackie (parallel on the roads beside the start)', () => {
     const gate = world.stageDef.servicePark!.gates![0];
     for (const b of rows) {
       world.stageRoad.query(b.x, b.z, rq);
-      // (the lane gate stands behind the Jersey tip's island, not at a ramp mouth)
+      // (the lane gate ends at the nose of the lane's kerbed island, on the hatch beside it, not at a ramp mouth)
       const atGate = Math.abs(rq.along - gate.along) < 1.5;
       expect(rq.distance - rq.halfWidth).toBeGreaterThanOrEqual(
-        atGate ? 2.5 : 3.9,
+        atGate ? 0.8 : 3.9,
       );
     }
     for (const { w } of mouths)

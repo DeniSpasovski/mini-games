@@ -416,9 +416,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   - **Parc fermé** (`ferme`): a row of team cars, noses to the tape, on a lay-by behind the start (`ServiceLot.bays`), each with its crew and, on a lot 12.5 m
     deep (`TENT_DEPTH`), its team tent and tool chest. On a street (Jackie, Vodno) the lot lies over the road (`paved`, no pad) and `parallel` parks the cars
     nose to tail along the kerb with a 3 x 6 m tent behind each.
-  - **Park gates** (`ServicePark.gates`, stage terms: metre along, two lateral ends): a barrier row across a side lane the crowd stands in, where its
-    Jersey ends beside the start (Jackie); the park's people and the corner fans stay on the near side (`World.pastGate`). The lane's island is kept thin to its real apex by a
-    `goreNose` patch (a gore is otherwise paved where narrower than 3.5 m).
+  - **Park gates** (`ServicePark.gates`, stage terms: metre along, two lateral ends): a barrier row across a side lane the crowd stands in, at the
+    nose of its kerbed island beside the start (Jackie); the park's people and the corner fans stay on the near side (`World.pastGate`).
   - **Recovery truck** (`ServiceLot.tow`): `service_tow` (dump cab + roll-back deck, `build/truck-backs.ts`) and a marshal in a 9.5 m stretch at the lot's far
     end; make the lot that much longer.
 - **Park cars**: `team_car` only places the car and its collider. The car is a real released model at low quality
@@ -779,6 +778,10 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Painted gores** (`NetworkDef.paintedGores`): a white outline and chevrons on the pavement, each chevron's point on
   the gore's middle line toward its first vertex (the Jackie start ramp's gore beside Highland Blvd, from the NYS 2024
   orthophoto).
+- **Kerbed gore islands** (`NetworkDef.kerbedIslands`, stage terms: stations [along, lateral, lateral], the last the nose): a kerb high over
+  the paving, mown grass with its last `nose` m concrete, a kerb face round it; the open end drops to the land. The way's `goreNose` patch
+  paves the whole wedge under it (no strip of land between kerb and road). Jackie: the lane beside the start (Street View before the 2025
+  work zone). `wallStyles` `edges` limits a stretch to some OSM edges (Jackie: no Jersey between that lane and the stage road).
 - **Spans**: a deck's abutment stops at the soffit over a road passing under the deck end; a junction polygon over a road a
   storey below is a deck (soffit + fascia).
 - **Physics**: inside a section the section is the surface (kerbs, decks, tunnel floors exact); a blind probe on the stage

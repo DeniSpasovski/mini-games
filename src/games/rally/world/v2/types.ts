@@ -230,6 +230,8 @@ export interface NetworkDef {
     cutBarrier?: 'jersey' | 'guard_rail' | 'none';
     /** `barrier` / `cutBarrier` for one carriageway only: the stage road's own, or the opposite one (default both). */
     carriageway?: 'stage' | 'opposite';
+    /** ... and only for these OSM edges (ids as in network.json, e.g. a lane beside the stage road). */
+    edges?: string[];
     /** The face and parapets of the carriageways' own decks in that stretch, over the template's `deck`. */
     deck?: 'stone' | 'concrete';
     /**
@@ -394,6 +396,12 @@ export interface NetworkDef {
    * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).
    */
   paintedGores?: number[][];
+  /**
+   * Kerbed islands in a gore (traced on the city's roadbed outline): stations [along, lateral, lateral] in the stage
+   * road's terms (m, lateral + right), the last one the nose. A kerb high on the paving under it: mown grass, its last
+   * `nose` m concrete (the paving under it comes from the way's `goreNose`).
+   */
+  kerbedIslands?: { stations: [number, number, number][]; nose: number }[];
   /** Red bus lanes: [x0, z0, x1, z1, width] lane centrelines (m), painted on the paving under them. */
   busLanes?: number[][];
   /**

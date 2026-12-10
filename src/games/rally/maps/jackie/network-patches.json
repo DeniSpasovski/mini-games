@@ -530,7 +530,7 @@
   {
     "op": "goreNose",
     "edge": "1084963557.1",
-    "nose": 0.8,
-    "note": "the lane beside the start keeps its thin grass island past the Jersey tip, to the NYC roadbed apex ~21 m on (NAIP aerial)"
+    "nose": 8,
+    "note": "the wedge between the lane beside the start and the stage road is paved under its kerbed island (map.ts kerbedIslands), no thin strip of land"
   }
 ]
