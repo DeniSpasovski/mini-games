@@ -648,12 +648,12 @@ export const rattlerMap: MapDef = {
       minRoadDist: 0.3,
       scale: [0.6, 1.1],
     },
-    // the grass strip along the gravel (mown by the graders): green to the stones, its edge wandering 0.15 - 0.6 m off the
+    // the grass strip along the gravel (mown by the graders, short and thin in the onboards): green to the stones, its edge wandering 0.15 - 0.6 m off the
     // gravel (two clump fields, one the other's gaps), single tufts and loose stones in the stone band
     ...(
       [
-        ['grass_tuft', 400, [0.9, 1.3]],
-        ['spring_grass', 320, [1.1, 1.7]],
+        ['grass_tuft', 260, [0.5, 0.8]],
+        ['spring_grass', 200, [0.6, 1]],
       ] as const
     ).flatMap(([asset, density, scale]): ScatterRule[] =>
       [
@@ -673,11 +673,11 @@ export const rattlerMap: MapDef = {
     {
       asset: 'grass_tuft',
       cover: [...WOODS, 'meadow', 'wetmeadow', 'regrowth', 'cutverge', 'grass'],
-      density: 30,
+      density: 8,
       detail: true,
-      minRoadDist: -0.25,
+      minRoadDist: -0.1,
       maxRoadDist: 0.2,
-      scale: [0.6, 1],
+      scale: [0.4, 0.7],
     },
     {
       asset: 'rock_small',
