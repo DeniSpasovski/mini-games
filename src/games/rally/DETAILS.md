@@ -695,6 +695,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   With `roadSurvey.crown` the survey also fits the lidar ground across the gravel every metre: `tilt` (the whole road tipped
   to one side) and `crown` (centre above the edges, negative = a dish); `RoadRelief.shapeAt` lays that curve over the two
   flat falls. The `pa_gravel` daylight slopes (cut 0.5, fill 0.75) are steep enough to keep the lidar's banks beside the road.
+  `roadSurvey.brush` adds `brushL` / `brushR` (the share of the cells 1 - 10 m off the gravel with lidar growth 0.5 - 2.5 m
+  up, leaf-off): Rattler's map places its roadside shrubs at full density only where that is 12 % or more.
 - **Road slab** (the v1 road slab rules on v2 sections): `NetField.meshSink` cuts the drawn terrain `SLAB_SINKS.asphalt` under the
   pavement (ramped over `SINK_RAMP`), drops the verge `EDGE_DROP` past a kerbless edge, never under a deck, a tunnel or a
   way passing under another; `slabSkirt` draws the slab's side (`SKIRT_DEPTH` down, `SKIRT_W` out, dark), none on other paving.

@@ -87,6 +87,7 @@
     "minWidth": 3.9,
     "maxWidth": 5.8,
     "crown": true,
+    "brush": true,
     "rough": [[5480, 5510]]
   }
 }

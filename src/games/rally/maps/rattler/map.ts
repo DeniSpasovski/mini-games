@@ -48,6 +48,55 @@ const STRAW: [number, number, number] = [1.08, 1.12, 1.5];
 const MEADOW_STRAW: [number, number, number] = [0.95, 1.08, 1.15];
 const WOODS = ['trees', 'beech', 'pine', 'hemlock', 'plantation', 'birch'];
 
+/**
+ * Brush beside the road from the lidar (road-survey.json `brushL` / `brushR`: the share of the cells 1 - 10 m from the
+ * gravel holding growth 0.5 - 2.5 m up, per `brushStep` m, leaf-off): held over three steps, the stretches of each side at
+ * or over `min` % (under `max`). The onboards agree: grass and fern verges on the climb and the plateau woods, walls of
+ * young growth at 1 250 - 2 300, 4 100 - 4 300 and on the brow before the finish.
+ */
+function brushAlong(min: number, max = Infinity): [number, number, 1 | -1][] {
+  const out: [number, number, 1 | -1][] = [];
+  const step = survey.brushStep;
+  for (const [side, v] of [
+    [1, survey.brushL],
+    [-1, survey.brushR],
+  ] as const) {
+    let from = -1;
+    for (let i = 0; i <= v.length; i++) {
+      const m =
+        i < v.length
+          ? (v[Math.max(0, i - 1)] + v[i] + v[Math.min(v.length - 1, i + 1)]) /
+            3
+          : NaN;
+      const on = m >= min && m < max;
+      if (on && from < 0) from = i;
+      if (!on && from >= 0) {
+        out.push([from * step, i * step, side]);
+        from = -1;
+      }
+    }
+  }
+  return out;
+}
+/** The woody brush (not ferns, grass or trees): placed from the lidar, `brushAlong`. */
+const BRUSH = new Set([
+  'thicket_shrub',
+  'bush',
+  'bramble_shrub',
+  'hazelnut_tree',
+]);
+/** Brush at or over this (%, lidar): the rule's density; under it a fifth of it (an odd shrub in the ferns). */
+const BRUSHY = 12;
+const BRUSHY_ALONG = brushAlong(BRUSHY);
+const SPARSE_ALONG = brushAlong(-Infinity, BRUSHY);
+const byBrush = (r: ScatterRule): ScatterRule[] =>
+  BRUSH.has(r.asset)
+    ? [
+        { ...r, along: BRUSHY_ALONG },
+        { ...r, density: r.density / 5, along: SPARSE_ALONG },
+      ]
+    : [r];
+
 /** The stage line's points and their metres (the road's own control points). */
 const LINE = network.stage.cps.map(([x, z]) => [x, z] as [number, number]);
 const ALONG = LINE.reduce<number[]>(
@@ -400,19 +449,21 @@ export const rattlerMap: MapDef = {
         ['bramble_shrub', 4, [0.8, 1.2]],
         ['hazelnut_tree', 3, [0.7, 1.1]],
       ] as const
-    ).map(([asset, density, scale]): ScatterRule => ({
-      asset,
-      cover: ['trees', 'beech', 'hemlock', 'birch'],
-      density,
-      minRoadDist: asset === 'hazelnut_tree' ? 2 : 1,
-      maxRoadDist: 14,
-      minSlope: 0.45,
-      maxSlope: 1.5,
-      mask: { scale: 18, threshold: -0.3 },
-      scale: [scale[0], scale[1]],
-      alignToGround: false,
-      sink: 0.2,
-    })),
+    )
+      .map(([asset, density, scale]): ScatterRule => ({
+        asset,
+        cover: ['trees', 'beech', 'hemlock', 'birch'],
+        density,
+        minRoadDist: asset === 'hazelnut_tree' ? 2 : 1,
+        maxRoadDist: 14,
+        minSlope: 0.45,
+        maxSlope: 1.5,
+        mask: { scale: 18, threshold: -0.3 },
+        scale: [scale[0], scale[1]],
+        alignToGround: false,
+        sink: 0.2,
+      }))
+      .flatMap(byBrush),
     ...(
       [
         ['fern', ['spring'], [0.5, 0.8]],
@@ -472,18 +523,20 @@ export const rattlerMap: MapDef = {
         ['fern_autumn', ['autumn'], [0.8, 1.1], 150],
         ['bush', ['spring', 'summer', 'autumn'], [0.5, 0.9], 6],
       ] as const
-    ).map(([asset, season, scale, density]): ScatterRule => ({
-      asset,
-      season: [...season],
-      cover: ['trees', 'beech', 'birch'],
-      density,
-      detail: asset !== 'bush',
-      minRoadDist: 1,
-      maxRoadDist: 10,
-      maxSlope: 1.2,
-      scale: [scale[0], scale[1]],
-      sink: 0.05,
-    })),
+    )
+      .map(([asset, season, scale, density]): ScatterRule => ({
+        asset,
+        season: [...season],
+        cover: ['trees', 'beech', 'birch'],
+        density,
+        detail: asset !== 'bush',
+        minRoadDist: 1,
+        maxRoadDist: 10,
+        maxSlope: 1.2,
+        scale: [scale[0], scale[1]],
+        sink: 0.05,
+      }))
+      .flatMap(byBrush),
     // the brow before the finish: young birch, saplings and brush 6 - 12 m, set 3 - 4 m back from the gravel (open sky)
     ...(
       [
@@ -796,7 +849,7 @@ export const rattlerMap: MapDef = {
       woods: ['trees', 'beech'],
       young: ['beech_tree', 'hornbeam_tree', 'birch_tree'],
       open: ['shrub', 'meadow'],
-    }),
+    }).flatMap((r) => (r.cover?.includes('trees') ? byBrush(r) : [r])),
   ],
   // (low limbs over the gravel: the few trees that would hang into the cars' way take another pose)
   treeCrownClear: 1.2,

@@ -8,7 +8,7 @@ height line, the fall of each half, its width and where water stands (world/v2/r
 Config `roadSurvey`: {"csv": per-metre table, "features": features JSON, "out": "src/games/rally/maps/<id>/road-survey.json",
 "shoulder": m of the measured flat bench that is verge, not driven gravel (both sides together), "gravel": [[from, to,
 median m], ...] the driven gravel per stretch (videos): the bench's shape scaled to it, "minWidth" / "maxWidth",
-"crown": true = measure the cross shape from the lidar (below)}.
+"crown": true = measure the cross shape from the lidar (below), "brush": true = the brush beside the road (below)}.
 
 The table (one row per metre from the time control): z_m (ground height on the centre line), fall_left_pct /
 fall_right_pct (each half's fall to its edge, %), width_m (the flat bench between the breaks), canopy_over_road (0..1).
@@ -21,6 +21,11 @@ and the driven gravel across, outliers refitted -> `tilt` (its slope, + = left h
 (its middle over the chord between the edges: + = crowned, - = dished), each held over CROWN_SMOOTH m and clamped; the
 falls are then those to the parabola's edges. The points are cached in the lidar
 `cache` (git-ignored); needs laspy + lazrs.
+
+Brush (config `brush`): per BRUSH_STEP m and side, the share (%) of 1 m cells BRUSH_BAND m from the gravel's edge
+holding a lidar return (not ground) BRUSH_HAG m above the ground: shrubs, saplings, young growth -> `brushL` /
+`brushR`. The flight was leaf-off (March - May 2019): bare deciduous brush returns less than it shows in summer, so
+the map reads it as where, not how much.
 
 Written: heights in cm over `datum` (the first row's height), falls in 0.1 %, widths in cm, canopy in %.
 """
@@ -46,6 +51,10 @@ CROWN_MAX = 0.12  # m
 CROWN_TILT = 0.15  # m per m
 CROWN_CHUNK = 250  # stations per fetched box
 CROWN_GROUND = 2
+BRUSH_STEP = 10  # m
+BRUSH_BAND = (1, 10)  # m from the gravel's edge
+BRUSH_HAG = (0.5, 2.5)  # m above the ground
+BRUSH_REACH = 18  # m from the centre line: points kept
 
 
 def crown(rows, width, cfg):
@@ -113,6 +122,66 @@ def crown(rows, width, cfg):
     return np.clip(out[:, 0], -CROWN_TILT, CROWN_TILT), np.clip(out[:, 1], -CROWN_MAX, CROWN_MAX)
 
 
+def brush(rows, width, cfg):
+    """Share of the cells beside the gravel with brush in them, per BRUSH_STEP m: (left, right) in 0..1."""
+    from bake import Proj
+    from network_survey import lidar_points
+
+    lc = cfg['survey']['lidar']
+    proj = Proj(*cfg['origin'])
+    xz = np.array([proj.fwd(float(r['lat']), float(r['lon'])) for r in rows])
+    cache = os.path.join(ROOT, lc['cache'])
+    os.makedirs(cache, exist_ok=True)
+    pts = []
+    for i0 in range(0, len(rows), CROWN_CHUNK):
+        i1 = min(len(rows), i0 + CROWN_CHUNK)
+        fn = os.path.join(cache, f'veg-{i0}-{i1}.npz')
+        if not os.path.exists(fn):
+            a, b = max(0, i0 - 10), min(len(rows), i1 + 10)
+            x0, z0 = xz[a:b].min(0) - BRUSH_REACH - 2
+            x1, z1 = xz[a:b].max(0) + BRUSH_REACH + 2
+            p = lidar_points(lc['ept'], proj, (x0, x1, z0, z1))
+            near, _ = cKDTree(xz[a:b]).query(p[:, :2])
+            np.savez_compressed(fn, p=p[near < BRUSH_REACH].astype(np.float32))
+        pts.append(np.load(fn)['p'].astype(np.float64))
+    p = np.unique(np.concatenate(pts), axis=0)
+    # station / offset of each point (+ = left of travel; world +z is south)
+    e, n = xz[:, 0], -xz[:, 1]
+    te, tn = np.gradient(e), np.gradient(n)
+    tl = np.hypot(te, tn)
+    te, tn = te / tl, tn / tl
+    _, j = cKDTree(np.c_[e, n]).query(np.c_[p[:, 0], -p[:, 1]])
+    de, dn = p[:, 0] - e[j], -p[:, 1] - n[j]
+    s = j + de * te[j] + dn * tn[j]
+    t = te[j] * dn - tn[j] * de
+    y, cl = p[:, 2], p[:, 3]
+    # the ground per 1 m cell (median of its ground returns), the nearest cell's where a cell has none
+    si = np.round(s).astype(int)
+    ti = np.round(t).astype(int) + BRUSH_REACH + 2
+    key = si * 64 + ti
+    g = cl == CROWN_GROUND
+    o = np.argsort(key[g], kind='stable')
+    gk, gy = key[g][o], y[g][o]
+    uk, first = np.unique(gk, return_index=True)
+    gmed = np.array([np.median(a) for a in np.split(gy, first[1:])])
+    _, gi = cKDTree(np.c_[uk // 64, uk % 64]).query(np.c_[si, ti])
+    hag = y - gmed[gi]
+    off = np.abs(t) - width[np.clip(si, 0, len(width) - 1)] / 2
+    band = (off >= BRUSH_BAND[0]) & (off < BRUSH_BAND[1])
+    bush = band & (cl == 1) & (hag > BRUSH_HAG[0]) & (hag < BRUSH_HAG[1])
+    n_out = (len(rows) + BRUSH_STEP - 1) // BRUSH_STEP
+    out = np.zeros((2, n_out))
+    for k, side in enumerate((t > 0, t < 0)):
+        b = si // BRUSH_STEP
+        for i in range(n_out):
+            m = side & (b == i)
+            cells = len(np.unique(key[m & band]))
+            if cells:
+                out[k, i] = len(np.unique(key[m & bush])) / cells
+    print(f'brush: {len(p)} returns, median {np.median(out) * 100:.0f} % of the cells beside the road')
+    return out
+
+
 def main():
     cfg = json.load(open(sys.argv[1]))
     rc = cfg['roadSurvey']
@@ -162,12 +231,13 @@ def main():
         hw = width / 2
         fl = (shape[1] / hw - shape[0]) * 100
         fr = (shape[1] / hw + shape[0]) * 100
+    bush = brush(rows, width, cfg) if rc.get('brush') else None
     feats = json.load(open(os.path.join(ROOT, rc['features'])))
     out = {
         'meta': {
             'generated': 'scripts/realmap/road_survey.py ' + os.path.relpath(sys.argv[1], ROOT).replace(os.sep, '/'),
             'source': 'USGS 3D Elevation Program (3DEP) lidar point cloud, ground returns (public domain)',
-            'units': 'h cm over datum, falls and tilt 0.1 %, width cm, crown mm, canopy %; one value per metre from station 0',
+            'units': 'h cm over datum, falls and tilt 0.1 %, width cm, crown mm, canopy %; one value per metre from station 0; brush % per brushStep m',
         },
         'step': 1,
         'datum': round(datum, 3),
@@ -182,6 +252,11 @@ def main():
             else {}
         ),
         'canopy': [int(round(v * 100)) for v in can],
+        **(
+            {'brushStep': BRUSH_STEP, 'brushL': [int(round(v * 100)) for v in bush[0]], 'brushR': [int(round(v * 100)) for v in bush[1]]}
+            if bush is not None
+            else {}
+        ),
         'lowSpots': [
             {'s0': p['s0'], 's1': p['s1'], 't': p['t'], 'depth': round(p['depth_cm'] / 100, 3), 'area': p['area_m2']}
             for p in feats.get('closed_low_spots', [])
