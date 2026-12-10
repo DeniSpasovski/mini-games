@@ -86,6 +86,42 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       expect(net.missingPatches.length).toBe(0);
     });
 
+    test('hole water: only a surveyed stage has it (elsewhere the seeded puddles, puddles.ts)', () => {
+      const al = net.stage.al;
+      let defined = 0;
+      for (let i = 0; i < al.n; i += 7)
+        if (field.holeWater(al.x[i], al.z[i], 1) !== undefined) defined++;
+      if (!map.network?.surveyed) {
+        expect(defined).toBe(0);
+        return;
+      }
+      expect(defined).toBeGreaterThan(0);
+      // the lidar's low spots hold water in a downpour, also those out on the grass shoulder (relief.ts LOW_OUT)
+      const w = net.ways.find((q) => q.relief)!;
+      const rel = w.relief!;
+      let wet = 0;
+      let shoulder = 0;
+      for (const p of rel.r.lows) {
+        const st = (p.s0 + p.s1) / 2;
+        const sv = st / rel.k;
+        const i = Math.min(
+          al.n - 2,
+          al.s.findIndex((v) => v >= sv),
+        );
+        const x = w.al.x[i] + w.al.tz[i] * p.t;
+        const z = w.al.z[i] - w.al.tx[i] * p.t;
+        const d = field.holeWater(x, z, 1) ?? 0;
+        if (d > 0) wet++;
+        if (d > 0 && Math.abs(p.t) > rel.r.halfWidth(st) + 0.3) shoulder++;
+        expect(field.holeWater(x, z, 0)).toBe(0);
+      }
+      console.info(
+        `[${map.id}] low spots holding water in a downpour: ${wet} of ${rel.r.lows.length} (${shoulder} on the shoulder)`,
+      );
+      expect(wet).toBeGreaterThanOrEqual(rel.r.lows.length - 1);
+      expect(shoulder).toBeGreaterThan(0);
+    });
+
     test('profiles are smooth and within grade', () => {
       let worst = 0;
       let at = '';
@@ -272,7 +308,7 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       console.info(
         `[${map.id}] merges ${merges}, not on their host: ${bad}${at ? ` (first ${at})` : ''}`,
       );
-      // (the parkway's ramps; a country road's side streets meet it at junctions)
+      // (the parkway's ramps; a country road's side streets meet it at junctions; a forest stage has none)
       if (map.network!.pack === 'nyc') expect(merges).toBeGreaterThan(0);
       expect(bad).toBe(0);
     });
@@ -311,8 +347,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
       console.info(
         `[${map.id}] corridor samples ${n}, worst height difference ${worst.toFixed(2)} m at ${at}`,
       );
-      // (a divided parkway's other carriageway; a two-way country road has none)
-      if (map.network!.pack === 'nyc') expect(n).toBeGreaterThan(0);
+      // (a single carriageway has no other one)
+      if (net.ways.some((w) => w.corr)) expect(n).toBeGreaterThan(0);
       expect(worst).toBeLessThan(0.35);
     });
 
@@ -434,7 +470,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
         // (the v2 slab's own sink: a map's `terrain.meshSink` - Vodno's lots - may sink the drawn land deeper)
         const si = field.meshSink(xi, zi);
         inside = Math.max(inside, si);
-        if (si < SLAB_SINKS.asphalt - 1e-6 && mid >= 1) insideBad++;
+        if (si < (w.tpl.sink ?? SLAB_SINKS.asphalt) - 1e-6 && mid >= 1)
+          insideBad++;
         if (w.sec.left[0]?.kind !== 'kerb') {
           const [xe, ze] = at(w.sec.paveL + 0.1);
           const se = field.meshSink(xe, ze);
@@ -467,7 +504,9 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
         `[${map.id}] slab sink: ${n} samples, ${insideBad} shallow inside, ${edgeBad} deep past the edge ${edgeAt}`,
       );
       expect(n).toBeGreaterThan(50);
-      expect(inside).toBeCloseTo(SLAB_SINKS.asphalt, 5);
+      // (a gravel stage sinks deeper: its potholes and ruts, `Template.sink`)
+      const sink = w.tpl.sink ?? SLAB_SINKS.asphalt;
+      expect(inside).toBeCloseTo(sink, 5);
       expect(insideBad).toBe(0);
       expect(edgeBad).toBe(0);
       // the skirt: the slab's side below each kerbless pavement edge - SKIRT_DEPTH down, SKIRT_W out, not the old

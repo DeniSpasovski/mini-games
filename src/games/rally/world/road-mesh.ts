@@ -570,7 +570,7 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
       net &&
       gen.netField &&
       (gen.netField.pavedByOther(ex, ez, s.y, net.stage) ||
-        gen.netField.occupied(ex, ez, 0, true))
+        gen.netField.occupied(ex, ez, 0, false, true))
     )
       return 0;
     if (net && world.landmarks.some((l) => l.surfaceAt?.(ex, ez) === 'tarmac'))

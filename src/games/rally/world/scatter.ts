@@ -47,6 +47,8 @@ export interface ScatterContext {
   treeSetback?: MapDef['treeSetback'];
   /** `MapDef.treeCrownClear`: how far a roadside tree's crown may reach over the stage road's edge. */
   treeCrownClear?: MapDef['treeCrownClear'];
+  /** `MapDef.treeCrownHigh`: how far a roadside tree's higher leaves may reach over the stage road's edge. */
+  treeCrownHigh?: MapDef['treeCrownHigh'];
   /** `MapDef.heroTrees`: pack models standing in for generated trees near the stage road. */
   heroTrees?: MapDef['heroTrees'];
   /**
@@ -214,6 +216,8 @@ export interface ScatterInstance {
   showWithin?: number;
   /** Detail: within its asset's `nearRoad` of a road, so drawn with the near LOD (catalog `nearRoad`). */
   near?: boolean;
+  /** Colour multiplier (r, g, b) from the rule (`ScatterRule.tint`): a plant in a map's own colour. */
+  tint?: [number, number, number];
   /** Detail: the extra grass near the roads (catalog `nearBoost`), thinned by the quality preset. */
   extra?: boolean;
   /**
@@ -1088,6 +1092,7 @@ export class ScatterField {
           scale: fit,
           tiltX,
           tiltZ,
+          ...(rule.tint ? { tint: rule.tint } : {}),
         };
         const hero = tree ? this.ctx.heroTrees : undefined;
         const swap = hero?.swap[rule.asset];
@@ -1140,6 +1145,23 @@ export class ScatterField {
                 inst.scale = sc;
                 inst.tree = pose;
               }
+            }
+          }
+          // Higher limbs across the road (`MapDef.treeCrownHigh`): the tree steps back by what still reaches past `reach`.
+          const high = this.ctx.treeCrownHigh;
+          if (solid && high && q.found) {
+            this.toRoad.state = 0;
+            // (twice at most: a tree stepping down a slope drops its limbs toward the road's height)
+            let at = rd;
+            for (let step = 0; step < 2; step++) {
+              const over = this.lowOverRoad(inst, q, at, high.height);
+              if (!(over > high.reach) || this.toRoad.state !== 1) break;
+              const d = Math.min(CROWN_STEP, over - high.reach);
+              const dy = inst.y - ground.height(inst.x, inst.z);
+              inst.x -= this.toRoad.x * d;
+              inst.z -= this.toRoad.z * d;
+              inst.y = ground.height(inst.x, inst.z) + dy;
+              at += d;
             }
           }
         }

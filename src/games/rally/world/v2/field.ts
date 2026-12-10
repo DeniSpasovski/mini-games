@@ -5,6 +5,7 @@ import {
   polygonDistance,
   type Projection,
   projectOnSegment,
+  sampleAt,
   SegTable,
   smoothstep,
   valueAt,
@@ -31,6 +32,7 @@ import {
   worldT,
 } from './network';
 import { SINK_RAMP, SLAB_SINKS } from '../road-slab';
+import { LOW_OUT } from './relief';
 
 /**
  * Terrain and surface queries of a solved v2 network (`Network`): the roads own the ground under them.
@@ -2270,7 +2272,10 @@ export class NetField {
       const pave = left ? w.sec.paveL : w.sec.paveR;
       const e = Math.abs(p.t) - Math.max(pave, gore?.u ?? 0);
       if (e < 0)
-        sink = Math.max(sink, Math.min(1, -e / SINK_RAMP) * SLAB_SINKS.asphalt);
+        sink = Math.max(
+          sink,
+          Math.min(1, -e / SINK_RAMP) * (w.tpl.sink ?? SLAB_SINKS.asphalt),
+        );
       else {
         // just outside the edge (under its kerb / sidewalk, or the shoulder) the drawn land stays under the edge, so no
         // 1 m terrain cell rises over the pavement from a vertex beside it (grass along the gutters)
@@ -2286,8 +2291,10 @@ export class NetField {
         }
       }
       if (e < 0) continue;
+      // (a gravel edge thins out into the verge: no slab side, no drop)
       if (
         e < EDGE_EASE &&
+        w.tpl.pave !== 'gravel' &&
         (left ? w.sec.left : w.sec.right)[0]?.kind !== 'kerb'
       )
         sink = Math.max(sink, EDGE_DROP * (1 - e / EDGE_EASE));
@@ -2701,6 +2708,26 @@ export class NetField {
    * corners. Returns the highest at or below `maxY` + 0.6 (a probe from the car), or the highest of all for Infinity;
    * undefined off every road.
    */
+  /**
+   * Water standing in a surveyed stage's holes and low spots at (x, z) on ground `wet` 0..1 (m deep, relief.ts
+   * `waterAt`), on its gravel and shoulders; undefined off such a stage (the seeded puddles there, puddles.ts).
+   */
+  holeWater(x: number, z: number, wet: number): number | undefined {
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      const rel = w.relief;
+      if (!rel || this.beyondEnds(w, p, x, z)) continue;
+      const pv = p.t >= 0 ? w.sec.paveL : w.sec.paveR;
+      const u = Math.abs(p.t);
+      // (out over the shoulder as far as the low spots reach, relief.ts LOW_OUT)
+      if (u > pv + LOW_OUT) continue;
+      const kk = scaleAt(w, p.i, p.f);
+      const uw = u <= pv ? u * kk : pv * kk + (u - pv);
+      return rel.r.waterAt(p.s * rel.k, p.t >= 0 ? uw : -uw, wet);
+    }
+    return undefined;
+  }
+
   top(x: number, z: number, maxY = Infinity): TopHit | undefined {
     const net = this.net;
     let best: TopHit | undefined;
@@ -2770,6 +2797,43 @@ export class NetField {
               w.tpl.rank,
               ...w.into.map((q) => (q ? q.tpl.rank + 0.5 : 0)),
             ),
+          );
+          continue;
+        }
+        if (w.relief) {
+          // a surveyed gravel stage: its relief as a tyre feels it, the normal from the same surface 0.25 m around
+          const hp = net.surfaceAt(w, p.i, p.f, p.t, true);
+          const D = 0.25;
+          const at = (ds: number, dt: number) => {
+            const sv = p.s + ds;
+            const i = sampleAt(w.al, sv);
+            const di = w.al.s[i + 1] - w.al.s[i] || 1;
+            return net.surfaceAt(
+              w,
+              i,
+              Math.min(1, Math.max(0, (sv - w.al.s[i]) / di)),
+              p.t + dt,
+              true,
+            );
+          };
+          const gs = (at(D, 0) - at(-D, 0)) / (2 * D);
+          const gt =
+            (at(0, D) - at(0, -D)) /
+            (2 * D) /
+            (Math.abs(p.t) <= (left ? w.sec.paveL : w.sec.paveR)
+              ? scaleAt(w, p.i, p.f)
+              : 1);
+          const k = p.f < 0.5 ? p.i : p.i + 1;
+          const gx = gs * w.al.tx[k] + gt * w.al.tz[k];
+          const gz = gs * w.al.tz[k] - gt * w.al.tx[k];
+          const l = Math.hypot(gx, 1, gz);
+          consider(
+            hp,
+            this.surfaceOf(w, p.s, p.t),
+            -gx / l,
+            1 / l,
+            -gz / l,
+            Math.abs(p.t) > pv ? VERGE_RANK : w.tpl.rank,
           );
           continue;
         }
@@ -3019,12 +3083,15 @@ export class NetField {
     x: number,
     z: number,
     pad = 0,
+    plants = false,
     carriageway = false,
     roadsOnly = carriageway,
   ): boolean {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (this.beyondEnds(w, p, x, z)) continue;
+      // (`plants`, a grass verge: the scatter's own road distance keeps them off the stones)
+      if (plants && w.sec.tpl.vergePlants) continue;
       // (`carriageway`: only the pavement - a v1 map's buildings stand to its paths' widths; `roadsOnly`: a footpath
       // not at all)
       if (roadsOnly && w.tpl.footpath) continue;

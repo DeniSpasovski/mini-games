@@ -19,8 +19,12 @@ export type ElemKind =
   | 'median'
   | 'verge';
 
-/** Mesh material of an element; `terrain` = no mesh (the terrain is shaped to it and painted by the splat). */
-export type ElemMat = 'asphalt' | 'asphalt_hw' | 'concrete' | 'terrain';
+/**
+ * Mesh material of an element; `terrain` = no mesh (the terrain is shaped to it and painted by the splat); `gravel` = a
+ * fine gravel ribbon on the terrain's own gravel (world/gravel-road.ts), its edges thinning out into the verge.
+ */
+export type ElemMat =
+  'asphalt' | 'asphalt_hw' | 'concrete' | 'terrain' | 'gravel';
 
 export interface Elem {
   kind: ElemKind;
@@ -69,6 +73,11 @@ export interface Template {
   sidewalkW: number;
   /** Unpaved strip beyond everything (terrain at the section's outer height). */
   vergeW: number;
+  /**
+   * The verge is grass the scatter may grow on (a forest gravel road: grass and ferns to the stones); otherwise nothing
+   * grows on the section's foot and a metre beyond it (sidewalks, kerbs).
+   */
+  vergePlants?: boolean;
   pave: ElemMat;
   /**
    * Under a map's own stage ribbon: paved in the stage road's tarmac where it lies beside it (a lane of the same road
@@ -127,6 +136,13 @@ export interface Template {
   solidLaneRadius?: number;
   /** Street trees in the lawn / sidewalk every n m (0 = none). */
   treeEvery: number;
+  /**
+   * How far the drawn terrain sinks under the pavement (m, default `SLAB_SINKS.asphalt`): a gravel road's ribbon carries
+   * potholes and ruts deeper than the asphalt slab, so the 1 m terrain mesh must stay under them.
+   */
+  sink?: number;
+  /** The narrowest a surveyed stage width may scale this pavement (default 0.6): a forest road narrows to one car. */
+  minK?: number;
   /** Parked cars in the parking lanes (share of slots). */
   parked: number;
 }
@@ -669,6 +685,118 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // Pennsylvania forest township road (Wellsboro maps): crushed-stone gravel, no kerb, no paint; the stage's width,
+    // height line, crossfall and relief come from the lidar survey (`NetworkDef.surveyed`), not the template.
+    t('pa_gravel', {
+      rank: 7,
+      // (the widest the survey measures: `stageScale` narrows it per station)
+      laneW: 2.9,
+      lanes: [1, 1],
+      onewayLanes: 2,
+      parkW: 0,
+      shoulder: [0, 0],
+      kerbH: 0,
+      sidewalkW: 0,
+      // (a flat grass shoulder beside the gravel, the onboard videos)
+      vergeW: 1.5,
+      vergePlants: true,
+      pave: 'gravel',
+      surface: 'gravel',
+      centreLine: 'none',
+      // (the lidar's own banks: shale cut up to ~60 degrees beside the shoulder, drops of ~50; a gentler daylight
+      // would plane them off - 1 m too low at 150 and 500 m, 1 m too high at 250 m)
+      daylight: {
+        cut: 0.5,
+        maxCut: 12,
+        fill: 0.75,
+        maxFill: 12,
+        wall: 'stone',
+        wallOffset: 0.3,
+        fence: 'none',
+      },
+      smoothing: 40,
+      maxGrade: 0.18,
+      lampEvery: 0,
+      parked: 0,
+      sink: 0.16,
+      minK: 0.65,
+    }),
+    // A gravel side road off the stage (township / forest road): the same gravel, narrower.
+    t('pa_gravel_side', {
+      rank: 4,
+      laneW: 2.3,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.7,
+      pave: 'gravel',
+      surface: 'gravel',
+      centreLine: 'none',
+      daylight: {
+        cut: 1.2,
+        maxCut: 8,
+        fill: 1.5,
+        maxFill: 8,
+        wall: 'stone',
+        wallOffset: 0.3,
+        fence: 'none',
+      },
+      smoothing: 30,
+      maxGrade: 0.18,
+      lampEvery: 0,
+      parked: 0,
+      sink: 0.05,
+    }),
+    // Forest track / skid road / driveway: two earth ruts in the terrain, no mesh.
+    t('pa_track', {
+      rank: 1,
+      laneW: 1.6,
+      lanes: [1, 0],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.3,
+      pave: 'terrain',
+      surface: 'dirt',
+      centreLine: 'none',
+      smoothing: 25,
+      maxGrade: 0.22,
+      daylight: { ...STREET_DAYLIGHT, maxCut: 6, maxFill: 6 },
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // The paved state route in the valley (rural two-lane, no kerb).
+    t('pa_state_route', {
+      rank: 6,
+      laneW: 3.3,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      shoulder: [0.6, 0.6],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 1.2,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'double_yellow',
+      edgeLines: false,
+      daylight: {
+        cut: 1.5,
+        maxCut: 8,
+        fill: 2,
+        maxFill: 8,
+        wall: 'stone',
+        wallOffset: 0.4,
+        fence: 'none',
+      },
+      smoothing: 80,
+      maxGrade: 0.1,
+      lampEvery: 0,
+      parked: 0,
+    }),
   ].map((x) => [x.id, x]),
 );
 
@@ -735,6 +863,20 @@ const PACKS: Record<PackId, Pack> = {
       footway: 'mk_trail',
     },
     fallback: 'mk_village_street',
+  },
+  'pa-forest': {
+    stage: 'pa_gravel',
+    twin: 'pa_gravel',
+    byKind: {
+      primary: 'pa_state_route',
+      secondary: 'pa_state_route',
+      tertiary: 'pa_gravel_side',
+      unclassified: 'pa_gravel_side',
+      residential: 'pa_gravel_side',
+      service: 'pa_track',
+      track: 'pa_track',
+    },
+    fallback: 'pa_track',
   },
 };
 
@@ -935,7 +1077,7 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   const sum = (es: Elem[]) => es.reduce((a, e) => a + e.w, 0);
   // Paint.
   const paint: PaintLine[] = [];
-  if (tpl.pave !== 'terrain') {
+  if (tpl.pave !== 'terrain' && tpl.pave !== 'gravel') {
     const W = 0.12;
     if (o.oneway || lanesB === 0) {
       const n = lanesF;

@@ -55,6 +55,23 @@ export interface MapDef {
    */
   previewRelief?: number;
   /**
+   * Baked stage card of a forest map (tools/stage-card-bake.ts), all optional: `shade` = hillshade from the card's
+   * height grid over the image, 0..1 (flat crowns from above hide the hills); `road` = the stage road drawn over the
+   * crowns as a pale line this many pixels wide; `variants` = every tree in its own variant's colour (autumn turns
+   * tree by tree); `crowns` = the crown discs' radius x this (a closed canopy whose crowns touch, so the ground does not
+   * show through as green in autumn); `turned` = the share of trees in the season's colours on a spring / autumn card,
+   * the rest still in summer green (default all); `colorAs` = tree type -> the type whose crown colour its discs take
+   * on the card, or a '#rrggbb' disc colour (a crown that reads teal from above). Changing them needs a re-bake.
+   */
+  previewCard?: {
+    shade?: number;
+    road?: number;
+    variants?: boolean;
+    crowns?: number;
+    turned?: number;
+    colorAs?: Record<string, string>;
+  };
+  /**
    * Stage card cut: 'route' = the smallest rectangle round the stage (turned to follow it, a longer and sharper
    * picture) instead of the north-up box. Needs a re-bake.
    */
@@ -84,6 +101,12 @@ export interface MapDef {
    * take another pose (variant, rotation, size) that keeps them off: world/scatter.ts `lowOverRoad`.
    */
   treeCrownClear?: number;
+  /**
+   * Higher limbs too: a solid scattered tree whose leaves under `height` m above the stage road reach more than `reach` m
+   * past its edge steps back from the road by what is left (at most twice 4 m), pose unchanged. A big oak's limbs across a
+   * narrow forest road. world/scatter.ts.
+   */
+  treeCrownHigh?: { height: number; reach: number };
   /**
    * Hero trees near the stage road: within `dist` m of its edge, `share` of the scattered trees of a generated species
    * (the `swap` key: a tree asset id) stand as its pack model instead (`asset`, a `pack_*` id, at `scale` x the rule's scale), not nearer
@@ -989,6 +1012,11 @@ export interface RoadDef {
     lift?: [number, number][];
   };
   /**
+   * No worn earth strip or gravel spill painted beside the road: the gravel's own loose stones run straight into the
+   * grass (a surveyed gravel stage, whose ribbon draws its edge band: world/v2/mesh.ts GRAVEL_OUT).
+   */
+  cleanVerge?: boolean;
+  /**
    * Stretches where the verge is not gravel (painted only): `grass` = a strip of grass and moss to the asphalt (under a
    * guard rail), `litter` = earth and dead leaves; `side` +1 = left, both when left out.
    */
@@ -1296,6 +1324,11 @@ export interface StageDef {
   /** Driven against the map road's direction: distances count from the road's end. */
   reverse?: boolean;
   timing: StageTiming;
+  /**
+   * The finish line's furniture: `arch` (default) = the inflatable gantry with the stage name and clock; `boards` = a
+   * flying finish of a forest stage, only a low chequered-flag board on a stake in each verge (finish_board).
+   */
+  finishSign?: 'arch' | 'boards';
   /** Real-world maps: where another road / track meets the stage road, close its mouth (world/world.ts closures). */
   closures?: ClosureRule;
   /** Fan groups (tape, spectators, flags) on the inside of tight corners along the stage: world/corner-fans.ts. */
@@ -1407,6 +1440,8 @@ export interface ScatterRule {
    * (one clump of mixed shrubs; `invert` = the ground between); otherwise each rule has its own.
    */
   mask?: { scale: number; threshold: number; invert?: boolean; group?: number };
+  /** Colour multiplier (r, g, b) on every instance (grass and plants only: the scans in a map's own colour). */
+  tint?: [number, number, number];
   /**
    * Strips along the contour (terraces, planting rows on a logged slope): keep where the ground height, shifted by up to
    * `jitter` m of noise, falls in the first `width` (0-1) of each `period` m of height; `invert` = the ground between.
@@ -1909,6 +1944,11 @@ export interface GroundTint {
    * out (terrain, roads, ground plants; the sun's shadow maps still give the sun flecks).
    */
   shade?: number;
+  /**
+   * The sky's sheen on grass and litter, 0..1 (default 1, the full GGX reflection): under forest the grazing sheen of the
+   * blue sky reads as a pale mint frost on the floor 20 - 60 m out.
+   */
+  sheen?: number;
 }
 
 /**

@@ -1,8 +1,11 @@
 import {
   Color,
   DataTexture,
+  FloatType,
   MeshStandardMaterial,
+  NearestFilter,
   RedFormat,
+  RGBAFormat,
   Vector4,
 } from 'three';
 import type { EnvironmentDef } from '../maps/shared/types';
@@ -62,6 +65,89 @@ const NEUTRAL_MOISTURE = new DataTexture(
 NEUTRAL_MOISTURE.needsUpdate = true;
 
 /**
+ * A surveyed stage's low spots on the shoulder (`setLowWater`, world/v2/mesh.ts `lowWaterData`): in the rain the
+ * grass there holds the same water as the gravel beside it (gravel-road.ts `grHoleWater`).
+ */
+const lowWater = {
+  tLowWater: { value: lowWaterTexture(new Float32Array(4)) },
+  uLowWaterN: { value: 0 },
+};
+
+function lowWaterTexture(data: Float32Array): DataTexture {
+  const t = new DataTexture(data, data.length / 4, 1, RGBAFormat, FloatType);
+  t.minFilter = t.magFilter = NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** The stage's low spots for the terrain's water (undefined = none: every other map). */
+export function setLowWater(
+  d: { data: Float32Array; count: number } | undefined,
+): void {
+  lowWater.tLowWater.value.dispose();
+  lowWater.tLowWater.value = lowWaterTexture(d?.data ?? new Float32Array(4));
+  lowWater.uLowWaterN.value = d?.count ?? 0;
+}
+
+/**
+ * GLSL of the low spots' water (WS_LOW_WATER): `wsLowWater( xz, wet )` = vec3( cover, deep, rim ) as `grHoleWater`, from
+ * the deepest dish at xz (a cosine dish over the spot's metre axis, relief.ts `lowDips`).
+ */
+const LOW_WATER_GLSL = /* glsl */ `
+uniform highp sampler2D tLowWater;
+uniform int uLowWaterN;
+vec4 wsLowTex( int i ) { return texelFetch( tLowWater, ivec2( i, 0 ), 0 ); }
+float wsLowHash( vec2 i ) { return fract( sin( dot( i, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float wsLowNoise( vec2 p ) {
+  vec2 i = floor( p );
+  vec2 f = p - i;
+  vec2 u = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( wsLowHash( i ), wsLowHash( i + vec2( 1.0, 0.0 ) ), u.x ), mix( wsLowHash( i + vec2( 0.0, 1.0 ) ), wsLowHash( i + vec2( 1.0, 1.0 ) ), u.x ), u.y );
+}
+vec3 wsLowWater( vec2 p, float wet ) {
+  if ( wet <= 0.3 || uLowWaterN == 0 ) return vec3( 0.0 );
+  float best = 0.0;
+  for ( int j = 0; j < 32; j++ ) {
+    if ( j >= uLowWaterN ) break;
+    vec4 h = wsLowTex( 2 * j );
+    if ( distance( p, h.xy ) > h.z ) continue;
+    vec4 g = wsLowTex( 2 * j + 1 );
+    int k0 = int( g.x );
+    int n = int( g.y );
+    // the nearest axis point, then the spot's own (along, across) from the axis' direction there
+    float dm = 1e9;
+    int km = k0;
+    for ( int k = 0; k < 64; k++ ) {
+      if ( k >= n ) break;
+      vec2 a = wsLowTex( k0 + k ).xy - p;
+      float d = dot( a, a );
+      if ( d < dm ) { dm = d; km = k0 + k; }
+    }
+    vec4 c = wsLowTex( km );
+    vec2 dir = wsLowTex( min( km + 1, k0 + n - 1 ) ).xy - wsLowTex( max( km - 1, k0 ) ).xy;
+    dir /= max( length( dir ), 1e-4 );
+    vec2 v = p - c.xy;
+    float along = c.z + dot( v, dir );
+    // (no painted stripe: the pool's middle wanders and its width swells and pinches along it, 2 - 3 m)
+    float seed = dot( h.xy, vec2( 0.13, 0.29 ) );
+    float across = v.x * dir.y - v.y * dir.x;
+    across += g.w * 0.45 * ( wsLowNoise( vec2( along / 2.6 + seed, 4.3 ) ) - 0.5 );
+    float width = g.w * ( 0.55 + 0.8 * wsLowNoise( vec2( along / 1.9 - seed, 9.1 ) ) );
+    // (a ragged shore: the grass tufts and the ground's own lumps break the outline, metre and decimetre)
+    float q = length( vec2( along / max( g.z, 0.5 ), across / width ) );
+    q *= 1.0 + 0.36 * ( wsLowNoise( p / 0.9 + 3.1 ) - 0.5 ) + 0.18 * ( wsLowNoise( p / 0.25 + 7.7 ) - 0.5 );
+    if ( q < 1.0 ) best = max( best, h.w * 0.5 * ( 1.0 + cos( PI * q ) ) );
+  }
+  if ( best <= 0.0 ) return vec3( 0.0 );
+  // (the fill level broken by the grass and the ground's lumps: a soft, ragged shore; a wet dark band 20 - 40 cm round it)
+  float w = best - ( 0.005 + 0.08 * sqrt( 1.0 - clamp( ( wet - 0.3 ) / 0.6, 0.0, 1.0 ) ) );
+  w += 0.006 * ( wsLowNoise( p / 0.35 + 1.7 ) - 0.5 ) + 0.003 * ( wsLowNoise( p / 0.1 + 5.3 ) - 0.5 );
+  return vec3( smoothstep( -0.002, 0.009, w ), smoothstep( 0.008, 0.035, w ), smoothstep( -0.016, 0.0, w ) );
+}
+`;
+
+/**
  * The scans' own relief (their normal maps) in the near terrain: 1 = the scan's real slopes. Lit by a low sun the
  * stones, clumps and ruts throw their small shadows instead of the ground reading as a printed photo.
  */
@@ -113,6 +199,7 @@ export function getTerrainMaterial(
     uVariety: { value: 0 },
     /** Forest floor under the crowns 0..1 (`GroundTint.shade`): darker, browner humus soil. */
     uFloorShade: { value: 0 },
+    uSheen: { value: 1 },
     /** Bump strength (0 = flat, `setTerrainRelief`). */
     uRelief: { value: 1 },
     /** Distance (m) of the second taps and the relief (0 = off, `setTerrainDetail`). */
@@ -122,6 +209,7 @@ export function getTerrainMaterial(
       value: Array.from({ length: CULVERT_HOLES * 2 }, () => new Vector4()),
     },
     uCulvertN: { value: 0 },
+    ...lowWater,
   };
   sharedUniforms = uniforms;
   mat.userData.uniforms = uniforms;
@@ -130,6 +218,7 @@ export function getTerrainMaterial(
     RALLY_GROUND: 1,
     ...(far ? { TERRAIN_FAR: 1 } : {}),
     ...(holes && !far ? { TERRAIN_HOLES: 1 } : {}),
+    ...(far ? {} : { WS_LOW_WATER: 1 }),
     ...(GROUND_PBR ? { GROUND_PBR: 1 } : {}),
     RELIEF_FADE: RELIEF_FADE.toFixed(2),
     GRAVEL_SPEC: GRAVEL_SPEC.toFixed(2),
@@ -193,6 +282,7 @@ export function getTerrainMaterial(
         uniform float uTintAmount;
         uniform float uVariety;
         uniform float uFloorShade;
+        uniform float uSheen;
         uniform vec3 uTintCrop;
         uniform float uRelief;
         uniform sampler2D tMoist;
@@ -200,6 +290,9 @@ export function getTerrainMaterial(
         uniform float uMoist;
         uniform vec4 uCulvertHole[${CULVERT_HOLES * 2}];
         uniform int uCulvertN;
+        #ifdef WS_LOW_WATER
+        ${LOW_WATER_GLSL}
+        #endif
         varying vec4 vSplat;
         varying vec3 vWPos;
         varying float vUpY;
@@ -295,6 +388,8 @@ export function getTerrainMaterial(
         #ifdef GROUND_PBR
         // Dry gravel's sheen (GRAVEL_SPEC), by the gravel's share of the blend: the verge as the gravel road beside it.
         float gSpec = mix( 1.0, mix( GRAVEL_SPEC, 1.0, clamp( wsWet.x, 0.0, 1.0 ) ), wb.w );
+        // (the sky's sheen on grass and litter, \`GroundTint.sheen\`; wet ground keeps all of it)
+        gSpec *= mix( 1.0, mix( uSheen, 1.0, clamp( wsWet.x, 0.0, 1.0 ) ), wb.x + wbL );
         reflectedLight.directSpecular *= gSpec;
         reflectedLight.indirectSpecular *= gSpec;
         #endif`,
@@ -550,6 +645,7 @@ export function setGroundTint(
   u.uMoist.value = tint?.moisture ?? 1;
   u.uVariety.value = tint?.variety ?? 0;
   u.uFloorShade.value = tint?.shade ?? 0;
+  u.uSheen.value = tint?.sheen ?? 1;
   worldUniforms.wsCanopyAO.value = tint?.shade ?? 0;
   const look = SEASON_LOOK[season];
   u.uGroundLook.value.set(
