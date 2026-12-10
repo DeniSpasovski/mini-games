@@ -39,6 +39,7 @@ export const ALPHA_TEST = 0.5;
 /** Leaf styles: one atlas each (`species.foliage.leaf`), so species differ in leaf shape, not only in colour. */
 export type LeafStyle =
   | 'pine'
+  | 'longpine'
   | 'juniper'
   | 'ovate'
   | 'serrate'
@@ -58,11 +59,15 @@ export const LEAF_STYLES: readonly LeafStyle[] = [
   'palmate',
   'narrow',
   'small',
+  // (appended: the other styles keep their atlas seeds)
+  'longpine',
 ];
 
 /** The foliage kind (needle sprays or leaf bunches) of a style. */
 export function styleKind(style: LeafStyle): FoliageKind {
-  return style === 'pine' || style === 'juniper' ? 'needles' : 'broadleaf';
+  return style === 'pine' || style === 'longpine' || style === 'juniper'
+    ? 'needles'
+    : 'broadleaf';
 }
 
 /** What meshing reads of an atlas (no pixels): the same in node, a worker and the page. */
@@ -114,7 +119,7 @@ export function atlasShape(style: LeafStyle): AtlasShape {
   return {
     width: p.image * CLUSTER_COLS,
     height: p.image * CLUSTER_ROWS,
-    aligned: style !== 'pine',
+    aligned: style !== 'pine' && style !== 'longpine',
     grow: 1,
     outlines: p.outlines,
     mean: p.mean,
@@ -161,7 +166,10 @@ interface BroadStyle {
   bend: number;
 }
 
-const BROAD: Record<Exclude<LeafStyle, 'pine' | 'juniper'>, BroadStyle> = {
+const BROAD: Record<
+  Exclude<LeafStyle, 'pine' | 'longpine' | 'juniper'>,
+  BroadStyle
+> = {
   // Beech, sapling: smooth ovate, pointed tip.
   ovate: {
     len: [10, 14],
@@ -271,6 +279,14 @@ const PINE_NEEDLES: NeedleStyle = {
   perSide: [2, 3],
 };
 
+/**
+ * Eastern white pine (`longpine`): twig ends with long, fine needles (8-13 cm, five to a bundle) swept forward into
+ * soft tassels: twig length (px), needle length (px), needle radius (thick enough to survive the mips).
+ */
+const LONG_TWIG: [number, number] = [120, 165];
+const LONG_NEEDLE = 52;
+const LONG_RADIUS = 1.05;
+
 const atlases = new Map<LeafStyle, SpriteAtlas>();
 const profiles = new Map<LeafStyle, Float32Array>();
 
@@ -322,7 +338,8 @@ function srgb8(x: number): number {
 export function spriteAtlas(style: LeafStyle): SpriteAtlas {
   const cached = atlases.get(style);
   if (cached) return cached;
-  const IMAGE = style === 'pine' ? NEEDLE_IMAGE : BROAD_IMAGE;
+  const IMAGE =
+    style === 'pine' || style === 'longpine' ? NEEDLE_IMAGE : BROAD_IMAGE;
   const K = IMAGE / 256;
   const W = IMAGE * CLUSTER_COLS;
   const H = IMAGE * CLUSTER_ROWS;
@@ -514,13 +531,144 @@ export function spriteAtlas(style: LeafStyle): SpriteAtlas {
       }
     }
   };
+  /** A needle line from (x, y) at angle a, `nl` px long, curving by `bend` over its length, paler towards its tip. */
+  const needle = (
+    x: number,
+    y: number,
+    a: number,
+    nl: number,
+    bend: number,
+    v: number,
+    w: number,
+    tx: number,
+    ty: number,
+    radius: number,
+  ) => {
+    const steps = Math.max(1, Math.round(nl / (0.8 * K)));
+    for (let k = 0; k <= steps; k++) {
+      stamp(
+        x,
+        y,
+        radius * K,
+        v * (0.7 + 0.45 * (k / steps)),
+        w,
+        tx + tcos(a) * 0.3,
+        ty + tsin(a) * 0.3,
+        0,
+      );
+      a += (bend / steps) * (1 + k / steps);
+      x += tcos(a) * 0.8 * K;
+      y += tsin(a) * 0.8 * K;
+    }
+  };
+  /**
+   * White pine twig end (`longpine`): a bare twig whose outer half carries bundles of long needles swept forward
+   * (narrow angle to the twig), ending in a tuft that fans out ahead of it.
+   */
+  const tassel = (
+    x0: number,
+    y0: number,
+    len: number,
+    ang: number,
+    rnd: (k: number) => number,
+    v: number,
+    w: number,
+    tx: number,
+    ty: number,
+  ) => {
+    const dx = tcos(ang);
+    const dy = tsin(ang);
+    const gap = 4 * K;
+    for (let n = 0; n * gap <= len; n++) {
+      const f = (n * gap) / len;
+      const px = x0 + dx * len * f;
+      const py = y0 + dy * len * f;
+      // (the twig in 1 px steps: a solid line, not dots)
+      for (let h = 0; h < gap && n * gap + h <= len; h += K)
+        stamp(
+          px + dx * h,
+          py + dy * h,
+          (1.4 - 0.5 * f) * K,
+          v * 0.5,
+          w,
+          tx,
+          ty,
+          0,
+        );
+      if (f < 0.35) continue;
+      for (const side of [-1, 1])
+        for (let j = 0; j < 2; j++) {
+          const q = (k: number) =>
+            rnd(n * 40 + (side > 0 ? 20 : 0) + j * 5 + k + 1000);
+          if (q(0) < 0.2) continue;
+          const a = ang + side * (0.28 + 0.5 * q(1));
+          const nl = LONG_NEEDLE * K * (0.75 + 0.4 * q(2)) * (0.7 + 0.3 * f);
+          needle(
+            px,
+            py,
+            a,
+            nl,
+            side * -0.25 + (q(3) - 0.5) * 0.4,
+            v,
+            w,
+            tx,
+            ty,
+            LONG_RADIUS,
+          );
+        }
+    }
+    // The tip tuft.
+    const tx0 = x0 + dx * len;
+    const ty0 = y0 + dy * len;
+    for (let j = 0; j < 11; j++) {
+      const q = (k: number) => rnd(90000 + j * 7 + k);
+      const a = ang + (j / 10 - 0.5) * 1.1 + (q(0) - 0.5) * 0.15;
+      needle(
+        tx0,
+        ty0,
+        a,
+        LONG_NEEDLE * K * (0.6 + 0.35 * q(1)),
+        (q(2) - 0.5) * 0.5,
+        v,
+        w,
+        tx,
+        ty,
+        LONG_RADIUS,
+      );
+    }
+  };
   const c = IMAGE / 2;
   for (let img = 0; img < CLUSTER_IMAGES; img++) {
     ox = (img % CLUSTER_COLS) * IMAGE;
     oy = Math.floor(img / CLUSTER_COLS) * IMAGE;
     const r = (k: number) =>
       unit(mix32(mix32(0x1f3a + LEAF_STYLES.indexOf(style) * 977, img), k));
-    if (style === 'pine') {
+    if (style === 'longpine') {
+      // Two or three twig ends side by side, each a soft tassel of long needles swept forward off its outer half and a
+      // tuft at the tip (a fox tail): sprays from one centre read as a lobed leaf.
+      const n = 2 + (r(0) < 0.45 ? 1 : 0);
+      const base = r(1) * Math.PI * 2;
+      for (let i = 0; i < n; i++) {
+        const q = (k: number) => r(100 + i * 50 + k);
+        const ang = base + (i - (n - 1) / 2) * 0.32 + (q(0) - 0.5) * 0.2;
+        const len = (LONG_TWIG[0] + (LONG_TWIG[1] - LONG_TWIG[0]) * q(1)) * K;
+        const off = (i - (n - 1) / 2) * 26 * K + (q(2) - 0.5) * 10 * K;
+        // (the tip tuft stays inside the image)
+        const x0 = c - tcos(ang) * len * 0.62 - tsin(ang) * off;
+        const y0 = c - tsin(ang) * len * 0.62 + tcos(ang) * off;
+        tassel(
+          x0,
+          y0,
+          len,
+          ang,
+          (k) => r(5000 + i * 1000 + k),
+          0.75 + 0.35 * q(3),
+          (q(4) - 0.5) * 1.2,
+          (q(5) - 0.5) * 0.6,
+          (q(6) - 0.5) * 0.6,
+        );
+      }
+    } else if (style === 'pine') {
       const ns = PINE_NEEDLES;
       // Sprays radiating from near the centre, back to front.
       const n = ns.sprays[0] + Math.floor(r(0) * ns.sprays[1]);
@@ -846,7 +994,7 @@ export function spriteAtlas(style: LeafStyle): SpriteAtlas {
   const atlas = {
     width: W,
     height: H,
-    aligned: style !== 'pine',
+    aligned: style !== 'pine' && style !== 'longpine',
     grow: style === 'juniper' ? FROND_GROW : 1,
     albedo,
     normal,

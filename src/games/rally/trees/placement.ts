@@ -120,15 +120,22 @@ export function treeColliders(inst: Placed): StaticCollider[] {
   return out;
 }
 
-/** A tree type's crown seen from above at scale 1 (aerial previews, baked canopy shadows): variant 0's crown. */
-export function treeCanopy(asset: string): {
+/**
+ * A tree type's crown seen from above at scale 1 (aerial previews, baked canopy shadows): variant 0's crown, or
+ * `variant`'s (its own colour: in autumn each variant stands at its own stage of turning).
+ */
+export function treeCanopy(
+  asset: string,
+  variant = 0,
+): {
   radius: number;
   /** Crown centre height and vertical radius. */
   height: number;
   ry: number;
   color: V3;
 } {
-  const info = variantInfo(speciesOfType(asset).name, 0);
+  const def = speciesOfType(asset);
+  const info = variantInfo(def.name, variant % variantCount(def));
   const f = info.foliageColor;
   return {
     radius: info.crown.r[0] * 0.85,
@@ -148,6 +155,8 @@ export const BARE_TWINS: Readonly<Record<string, string>> = {
   locust_tree: 'bare_locust',
   black_pine: 'dead_pine',
   tall_black_pine: 'dead_pine',
+  white_pine: 'dead_pine',
+  hemlock_tree: 'dead_pine',
   pine_tree: 'dead_pine',
   plantation_pine: 'dead_pine',
 };

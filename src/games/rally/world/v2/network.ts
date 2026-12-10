@@ -1,3 +1,4 @@
+import { RoadRelief } from './relief';
 import type { Road } from '../road';
 import {
   type Alignment,
@@ -36,6 +37,7 @@ import {
 } from './templates';
 import type {
   EdgeData,
+  GravelStone,
   NetBridge,
   NetPark,
   NetworkData,
@@ -174,7 +176,7 @@ function surveyK(w: Way, m: number): number {
   }
   return Math.min(
     1,
-    Math.max(WIDTH_MIN_K, width / (w.sec.paveL + w.sec.paveR)),
+    Math.max(w.tpl.minK ?? WIDTH_MIN_K, width / (w.sec.paveL + w.sec.paveR)),
   );
 }
 
@@ -250,8 +252,14 @@ export function jerseyFoot(
   if (!me) return y;
   const a = Math.min(me.gap.length - 1, Math.max(0, i));
   const b = Math.min(me.gap.length - 1, a + 1);
-  const gap = me.gap[a] + (me.gap[b] - me.gap[a]) * f;
-  const fh = me.h[a] + (me.h[b] - me.h[a]) * f;
+  // (where the paved median starts or ends between two samples - a handover from the Jersey of the carriageway beside,
+  // `medianHandover` - its plane holds to that end: not the paving's own edge there, a step up against the other
+  // Jersey's end, the start's other carriageway at 248 m)
+  const ok = (k: number) => me.gap[k] > 0.1 && !Number.isNaN(me.h[k]);
+  const k0 = ok(a) ? a : b;
+  const k1 = ok(b) ? b : a;
+  const gap = me.gap[k0] + (me.gap[k1] - me.gap[k0]) * f;
+  const fh = me.h[k0] + (me.h[k1] - me.h[k0]) * f;
   if (!(gap > 0.1) || Number.isNaN(fh)) return y;
   const edge = net.surfaceAt(w, i, f, w.sec.paveL);
   const slope = (fh - edge) / gap;
@@ -635,6 +643,16 @@ export interface Way {
    * out to the surveyed wall line (`surveyVerges`); undefined = none.
    */
   wallOut?: [Float32Array, Float32Array];
+  /**
+   * A surveyed gravel stage (`NetworkDef.surveyed`): its measured surface and relief (`relief.ts`); station = m along x
+   * `k`, world height = `y0` + the survey's height over its datum.
+   */
+  relief?: {
+    r: RoadRelief;
+    k: number;
+    y0: number;
+    stone?: GravelStone;
+  };
   /**
    * Pavement scale per sample (the stage road: surveyed width per station / the template's, `stageScale`); undefined = 1.
    * Laterals are in SECTION metres everywhere (the template's section); `worldT` / `sectionT` convert at the world
@@ -1133,6 +1151,7 @@ export class Network {
     this.splitBoxes = def.splitDecks ?? [];
     // --- 1. ways ---------------------------------------------------------------------------------------------
     this.stage = this.addStage(def, road);
+    if (def.surveyed) this.surveyStage(def, data, road);
     // the OSM layers before any structure is solved (right of way needs them: a road crossing under a bridge is no neighbour)
     this.tagSets = data.tagSets;
     this.deckDefs = def.decks ?? [];
@@ -1967,6 +1986,31 @@ export class Network {
       true,
       'stage',
     );
+  }
+
+  /** The stage road on its road survey (`NetworkDef.surveyed`): stations, curvature, mouths -> its relief. */
+  private surveyStage(def: NetworkDef, data: NetworkData, road: Road): void {
+    const sv = def.surveyed!;
+    const w = this.stage;
+    const n = sv.data.h.length;
+    const k = (n - 1) / Math.max(1, road.runoutFrom);
+    const curv = new Float32Array(n);
+    for (let st = 0; st < n; st++) curv[st] = valueAt(w.al, w.al.k, st / k);
+    const sc = road.runoutFrom / Math.max(1, data.stage.length);
+    const mouths = data.nodes
+      .filter((nd) => nd[4] >= 0)
+      .map((nd) => nd[4] * sc * k);
+    w.relief = {
+      r: new RoadRelief(sv.data, { seed: sv.seed, curvature: curv, mouths }),
+      k,
+      y0: sv.y0,
+      stone: sv.stone,
+    };
+    // the driven width per station: the template's pavement scaled to it (`stageScale`)
+    const widths: [number, number][] = [];
+    for (let st = 0; st < n; st += 5)
+      widths.push([st / k / sc, sv.data.width[st] / 100]);
+    data.stage.widths = widths;
   }
 
   private addWay(e: EdgeData, sets: TagSet[], def: NetworkDef): void {
@@ -5214,7 +5258,7 @@ export class Network {
     for (let i = 0; i < n; i++) {
       const raw = Math.min(
         1,
-        Math.max(WIDTH_MIN_K, widthAt(s[i] / scale) / tpl),
+        Math.max(w.tpl.minK ?? WIDTH_MIN_K, widthAt(s[i] / scale) / tpl),
       );
       k[i] = 1 + (raw - 1) * smoothstep(0, WIDTH_EASE, d[i]);
       if (k[i] < 0.999) narrowed = true;
@@ -5716,6 +5760,12 @@ export class Network {
     return this.rampRails.find((r) => r.way === osm)?.from ?? 80;
   }
 
+  /** Ramp `w`'s outer barrier kind where the map's `rampRails` names one (on along its cut walls' foot as well). */
+  rampBarrier(w: Way): 'jersey' | undefined {
+    const osm = w.id.split('.')[0];
+    return this.rampRails.find((r) => r.way === osm)?.kind;
+  }
+
   /** Way `w`'s deck edges left / right of its line from the map's `deckStyles` (OSM way id), undefined = its section's. */
   deckEdges(w: Way): [number, number] | undefined {
     let e = this.edgesOf.get(w);
@@ -6190,6 +6240,12 @@ export class Network {
       };
       // the stage's run-out is a piece of its own from the route's end on: the fit is global (its PVIs follow the
       // ends), so the route before it - the Queens Blvd tunnel - keeps the profile it was designed with
+      if (w.relief) {
+        // a surveyed stage: the measured height line itself, no design fit (its crests, dips and bumps are the road)
+        const { r, k, y0 } = w.relief;
+        base.push(Float64Array.from(w.al.s, (sv) => y0 + r.height(sv * k)));
+        continue;
+      }
       const m = w.stage ? this.runoutFrom : n;
       if (m < n - 1) {
         const main = fit(raw.slice(0, m + 1), w.al.s.slice(0, m + 1));
@@ -6593,6 +6649,17 @@ export class Network {
       const L = w.al.length;
       const a = w.a;
       const c = w.c;
+      if (w.relief) {
+        // the measured fall of each half: left y - fL u, right y - fR u (a + c = fR, c - a = fL)
+        const { r, k: sk } = w.relief;
+        for (let i = 0; i < n; i++) {
+          const fl = r.fallLeft(s[i] * sk);
+          const fr = r.fallRight(s[i] * sk);
+          a[i] = (fr - fl) / 2;
+          c[i] = (fr + fl) / 2;
+        }
+        continue;
+      }
       // the surveyed slope where the lidar has it (`NetworkDef.falls`), NaN elsewhere
       const sv = w.sec.oneway ? this.surveyFalls(w) : undefined;
       const n0 = this.nodes.get(w.nodes[0]);
@@ -6688,7 +6755,8 @@ export class Network {
   // --- walls ------------------------------------------------------------------------------------------------------------
 
   /** Section surface height of way `w` at sample i (+ fraction f) and lateral t (+ left), clamped to the section. */
-  surfaceAt(w: Way, i: number, f: number, t: number): number {
+  surfaceAt(w: Way, i: number, f: number, t: number, phys = false): number {
+    if (w.relief) return this.surveyedAt(w, i, f, t, phys);
     const y = w.y[i] + (w.y[i + 1 < w.al.n ? i + 1 : i] - w.y[i]) * f;
     const a = w.a[i] + (w.a[i + 1 < w.al.n ? i + 1 : i] - w.a[i]) * f;
     const c = w.c[i] + (w.c[i + 1 < w.al.n ? i + 1 : i] - w.c[i]) * f;
@@ -6710,6 +6778,37 @@ export class Network {
       acc += e.w;
     }
     return h;
+  }
+
+  /**
+   * `surfaceAt` on a surveyed stage: the survey's height line between the 2 m samples too, its crossfall over world
+   * metres, the relief on the gravel (`phys`: as a tyre feels it) and the verge beyond at the edge's height.
+   */
+  private surveyedAt(
+    w: Way,
+    i: number,
+    f: number,
+    t: number,
+    phys: boolean,
+  ): number {
+    const { r, k, y0 } = w.relief!;
+    const j = i + 1 < w.al.n ? i + 1 : i;
+    const sv = w.al.s[i] + (w.al.s[j] - w.al.s[i]) * f;
+    const st = sv * k;
+    const a = w.a[i] + (w.a[j] - w.a[i]) * f;
+    const c = w.c[i] + (w.c[j] - w.c[i]) * f;
+    const sec = w.sec;
+    const left = t >= 0;
+    const pave = left ? sec.paveL : sec.paveR;
+    const kk = w.k ? scaleAt(w, i, f) : 1;
+    const u = Math.abs(t);
+    // world lateral: the pavement narrowed by kk, the elements beyond it at their own width
+    const uw = u <= pave ? u * kk : pave * kk + (u - pave);
+    const hw = pave * kk;
+    const tw = left ? uw : -uw;
+    const y = y0 + r.height(st);
+    const fall = a * (left ? 1 : -1) - c;
+    return y + fall * Math.min(uw, hw) + r.at(st, tw, hw, phys);
   }
 
   private wallsOf(

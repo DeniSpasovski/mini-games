@@ -7,13 +7,18 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
   'stage signs %s',
   (_id, { map, stage }) => {
     const world = new World(map, stage);
-    const { gantries, boards, colliders } = world.signs;
+    const { gantries, finishBoards, boards, colliders } = world.signs;
+    // A flying finish (`finishSign: 'boards'`): a board in each verge instead of the finish gantry.
+    const flying = stage.finishSign === 'boards';
     const q = newRoadQuery();
 
     test('a gantry at the start and the finish, a board pair per split', () => {
-      expect(gantries.map((g) => g.kind)).toEqual(['start', 'finish']);
+      expect(gantries.map((g) => g.kind)).toEqual(
+        flying ? ['start'] : ['start', 'finish'],
+      );
       expect(gantries[0].along).toBe(world.stage.start);
-      expect(gantries[1].along).toBe(world.stage.finish);
+      if (!flying) expect(gantries[1].along).toBe(world.stage.finish);
+      expect(finishBoards).toHaveLength(flying ? 2 : 0);
       expect(boards).toHaveLength(2 * stage.timing.splits);
       expect(stage.year).toBeGreaterThan(1900);
     });
@@ -25,7 +30,13 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
         expect(b.lateral).toBeGreaterThanOrEqual(s.halfWidth + 3);
       }
       // 2 pillars per gantry, 1 footprint box per board: none may reach into the carriageway.
-      expect(colliders).toHaveLength(4 + 2 * stage.timing.splits);
+      expect(colliders).toHaveLength(
+        (flying ? 2 : 4) + 2 * stage.timing.splits,
+      );
+      for (const b of finishBoards) {
+        world.road.query(b.x, b.z, q);
+        expect(q.distance).toBeGreaterThan(q.halfWidth + 0.5);
+      }
       for (const c of colliders) {
         world.road.query(c.x, c.z, q);
         if (q.found) expect(q.distance - c.r).toBeGreaterThan(q.halfWidth);

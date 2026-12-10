@@ -1,6 +1,8 @@
 import {
   DataTexture,
+  FloatType,
   Material,
+  NearestFilter,
   RGBAFormat,
   type MeshStandardMaterialParameters,
   type WebGLProgramParametersWithUniforms,
@@ -13,6 +15,8 @@ import {
 } from '../engine/ground-textures';
 import { getTexture } from '../engine/textures';
 import { addWorldUniforms } from '../engine/world-shading';
+import { HOLE_BIN_MAX, HOLE_ROW, type RoadRelief } from './v2/relief';
+import type { GravelStone } from './v2/types';
 import {
   GRAVEL_SHARP,
   GRAVEL_SPEC,
@@ -89,6 +93,7 @@ export function gravelBase(): MeshStandardMaterialParameters {
 export function gravelShader(
   shader: WebGLProgramParametersWithUniforms,
   fade: boolean,
+  holes?: HoleUniforms,
 ): void {
   const terrain = getTerrainMaterial().userData.uniforms as Record<
     string,
@@ -103,6 +108,7 @@ export function gravelShader(
     uDetail: terrain.uDetail,
     uScanRelief: terrain.uScanRelief,
   });
+  if (holes) Object.assign(shader.uniforms, holes);
   shader.vertexShader = shader.vertexShader
     .replace(
       '#include <common>',
@@ -142,6 +148,7 @@ export function gravelShader(
         vec2 i = floor( p ); vec2 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
         return mix( mix( grHash( i ), grHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( grHash( i + vec2( 0.0, 1.0 ) ), grHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
       }
+      ${HOLES_GLSL}
       // One scan tap by explicit gradients: p world metres, s = 1 / scan size (as the terrain's gTap).
       vec4 grTap4( vec2 p, float s, vec2 dx, vec2 dy ) {
         return textureGrad( tGround, vec3( p * s, GR_LAYER ), dx * s * GR_SHARP, dy * s * GR_SHARP );
@@ -163,6 +170,9 @@ export function gravelShader(
       `#include <map_fragment>
       float grH = 0.0;
       float grRut = 0.0;
+      // A hole here: depth (m), its slope along / across the road (m per m, + = deeper).
+      vec3 grHole = vec3( 0.0 );
+      float grHoleStone = 0.0;
       // The scan's roughness (colour alpha) and its normals' height steps along this pixel's screen x / y (GR_PBR).
       float grRgh = 0.96;
       vec2 grScanH = vec2( 0.0 );
@@ -312,6 +322,23 @@ export function gravelShader(
           grRut = rut;
         }
         #endif
+        #ifdef GR_HOLES
+        // A hole (relief.ts, the physics' own): its floor of washed-in fines, darker and finer than the road round it.
+        grHole = grHoleAt( vMapUv.y * GR_TEXLEN * uHoleK, vGrX.x + vGrX.z );
+        float grIn = smoothstep( 0.0, 0.02, grHole.x );
+        // (silt and fines settle in the floor: darker, browner, finer, with a few loose stones lying in it; the stones the
+        // tyres throw out lie round the rim; the ground just round it stays damp and darker)
+        float grStone = grIn * smoothstep( 0.64, 0.74, grNoise( vGWP * 9.0 + 3.0 ) ) * ( 0.6 + 0.4 * grNoise( vGWP * 2.3 ) );
+        grHoleStone = grStone;
+        diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.7, 0.66, 0.6 ), grIn ) * ( 1.0 + 0.5 * grStone ) * ( 1.0 + 0.14 * grHoleRim * ( 1.0 - grIn ) ) * ( 1.0 - 0.1 * grHoleNear * ( 1.0 - grIn ) );
+        grScanH *= 1.0 - 0.6 * grIn * ( 1.0 - grStone );
+        #endif
+        #ifdef GR_GREY
+        // (a map's own crushed stone: greyer / paler / warmer than the scan, NetworkDef.surveyed.stone, and by stretch:
+        // bleached in the sun, red-brown where another quarry's stone was spread, grHoleAt's grStretch)
+        a = mix( a, vec3( dot( a, vec3( 0.2126, 0.7152, 0.0722 ) ) ), GR_GREY ) * GR_BRIGHT * GR_TINT;
+        a *= ( 1.0 + grStretch.x ) * ( vec3( 1.0 ) + grStretch.y * vec3( 0.16, -0.02, -0.2 ) );
+        #endif
         // Same brightness variation as the terrain's ground.
         float macro = texture2D( tMacro, wp * 0.0031 ).r;
         diffuseColor.rgb *= a * mix( 0.78, 1.16, macro );
@@ -323,6 +350,10 @@ export function gravelShader(
         // physics/vehicle.ts surfaceBump), lit by the normal and a little darker in the dips.
         float lump = 1.6 * ( grNoise( wp / 1.3 + 17.0 ) - 0.5 ) + 1.0 * ( grNoise( wp / 0.45 + 5.0 ) - 0.5 );
         grH += lump * ( 1.0 - 0.5 * rut ) + 2.5 * grRoot;
+        #ifdef GR_HOLES
+        // (the rim's loose stones stand proud; the floor is smooth silt)
+        grH = grH * ( 1.0 - 0.6 * smoothstep( 0.0, 0.02, grHole.x ) ) + 1.2 * grHoleRim * ( 1.0 - smoothstep( 0.0, 0.02, grHole.x ) ) + 1.6 * grHoleStone;
+        #endif
         diffuseColor.rgb *= 1.0 + 0.07 * lump;
         ${
           fade
@@ -354,7 +385,26 @@ export function gravelShader(
       {
         // No branch: screen-space derivatives are undefined in non-uniform control flow (0 relief = same normal).
         float grFade = uDetail > 0.0 ? uRelief * ( 1.0 - smoothstep( uDetail * RELIEF_FADE, uDetail, length( vViewPosition ) ) ) : 0.0;
+        #ifdef GR_RELIEF
+        grFade *= GR_RELIEF;
+        #endif
         normal = grPerturb( - vViewPosition, normal, ( vec2( dFdx( grH ), dFdy( grH ) ) + grScanH ) * grFade, faceDirection );
+        #ifdef GR_HOLES
+        // The hole's wall at full resolution (the mesh rows are half a metre apart): its slope from road (s, t) to world
+        // x / z by the screen derivatives (d(s, t) / d(x, z) = Mst * inverse( Mxz )).
+        {
+          vec2 grSt = vec2( vMapUv.y * GR_TEXLEN * uHoleK, vGrX.x + vGrX.z );
+          mat2 Mst = mat2( dFdx( grSt ), dFdy( grSt ) );
+          mat2 Mxz = mat2( dFdx( vGWP ), dFdy( vGWP ) );
+          float det = determinant( Mxz );
+          if ( grHole.x > 0.0 && abs( det ) > 1e-8 ) {
+            vec2 g = transpose( Mst * inverse( Mxz ) ) * grHole.yz;
+            float near = 1.0 - smoothstep( 40.0, 80.0, length( vViewPosition ) );
+            // (the water's flat top covers it: grHoleWater)
+            normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz * near );
+          }
+        }
+        #endif
         #ifdef GR_PBR
         // Mean kept: the relief shades by its slope, not darker on average than the flat road past the fade (the terrain's rule).
         diffuseColor.rgb /= max( dot( normal, nonPerturbedNormal ), 0.6 );
@@ -376,10 +426,145 @@ export function gravelShader(
  * A gravel road ribbon material: opaque with a dithered edge (it lies 2 cm over the terrain it blends into; the mesh is
  * drawn before the terrain so the terrain under it fails the depth test and is not shaded twice).
  */
-export function setupGravelRibbon(m: Material & { defines?: object }): void {
-  m.defines = { ...(m.defines ?? {}), ...GRAVEL_DEFINES, GR_TRACKS: 1 };
-  m.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) =>
-    gravelShader(shader, true);
-  m.customProgramCacheKey = () => 'gravel-road-ribbon';
+export function setupGravelRibbon(
+  m: Material & { defines?: object },
+  relief?: {
+    r: RoadRelief;
+    k: number;
+    stone?: GravelStone;
+  },
+): void {
+  const holes =
+    relief && holeUniforms(relief.r, relief.k, relief.stone?.stretches);
+  const st = relief?.stone;
+  m.defines = {
+    ...(m.defines ?? {}),
+    ...GRAVEL_DEFINES,
+    GR_TRACKS: 1,
+    ...(relief ? { GR_HOLES: 1, GR_HOLE_N: relief.r.n } : {}),
+    ...(st
+      ? {
+          GR_GREY: st.grey.toFixed(3),
+          GR_BRIGHT: st.bright.toFixed(3),
+          GR_TINT: `vec3(${(st.tint ?? [1, 1, 1]).map((v) => v.toFixed(3)).join(', ')})`,
+          GR_RELIEF: (st.relief ?? 1).toFixed(3),
+          ...(st.fine
+            ? { GR_SCALE: (st.fine / GROUND_SCAN.gravel).toFixed(4) }
+            : {}),
+          ...(st.tracks ? { GR_TRACK_TONE: st.tracks.toFixed(3) } : {}),
+        }
+      : {}),
+  };
+  // (no holes: the very same patch as before, so the released maps' road materials stay as they were)
+  m.onBeforeCompile = holes
+    ? (shader: WebGLProgramParametersWithUniforms) =>
+        gravelShader(shader, true, holes)
+    : (shader: WebGLProgramParametersWithUniforms) =>
+        gravelShader(shader, true);
+  m.customProgramCacheKey = () =>
+    relief ? 'gravel-road-ribbon-holes' : 'gravel-road-ribbon';
   m.needsUpdate = true;
 }
+
+/** The surveyed stage's holes (relief.ts `gpuHoles`) for GR_HOLES. */
+export interface HoleUniforms {
+  tHoleRec: { value: DataTexture };
+  tHoleBin: { value: DataTexture };
+  /** Survey stations per metre of the ribbon's v (Way.relief.k). */
+  uHoleK: { value: number };
+}
+
+function holeUniforms(
+  r: RoadRelief,
+  k: number,
+  stretches?: [number, number, number, number][],
+): HoleUniforms {
+  const g = r.gpuHoles(stretches);
+  const tex = (data: Float32Array, rows: number) => {
+    const t = new DataTexture(data, HOLE_ROW, rows, RGBAFormat, FloatType);
+    t.minFilter = t.magFilter = NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  };
+  return {
+    tHoleRec: { value: tex(g.rec, g.recRows) },
+    tHoleBin: { value: tex(g.bin, g.binRows) },
+    uHoleK: { value: k },
+  };
+}
+
+/**
+ * GR_HOLES: the surveyed stage's potholes and low spots per pixel, the same shapes as relief.ts `dips` (visual): a
+ * pothole is a flat floor with a steep worn wall, a low spot a cosine dish. `grHoleAt( st, t )` = vec3( depth, slope
+ * along, slope across ); `grHoleWater( wet )` = the puddle cover / deep / damp rim (world-shading.ts `wsPuddle`'s
+ * shape) of the water standing in it, `holeGap` below the road.
+ */
+const HOLES_GLSL = /* glsl */ `
+#ifdef GR_HOLES
+uniform highp sampler2D tHoleRec;
+uniform highp sampler2D tHoleBin;
+uniform float uHoleK;
+vec4 grHoleTex( highp sampler2D t, int i ) { return texelFetch( t, ivec2( i % ${HOLE_ROW}, i / ${HOLE_ROW} ), 0 ); }
+// The loose stones thrown out of the holes round their rims (0..1), and the damp, darker ground just round a pothole
+// (0..1), set by grHoleAt.
+float grHoleRim = 0.0;
+float grHoleNear = 0.0;
+// The stone's brightness and warmth on this metre (GravelStone.stretches), set by grHoleAt.
+vec2 grStretch = vec2( 0.0 );
+vec3 grHoleAt( float st, float tt ) {
+  float rim = 0.0;
+  int m = int( floor( st ) );
+  if ( m < 0 || m >= GR_HOLE_N ) return vec3( 0.0 );
+  vec4 b = grHoleTex( tHoleBin, m );
+  grStretch = b.zw;
+  int k0 = int( b.x );
+  int cnt = int( b.y );
+  vec3 best = vec3( 0.0 );
+  for ( int j = 0; j < ${HOLE_BIN_MAX}; j++ ) {
+    if ( j >= cnt ) break;
+    vec4 p = grHoleTex( tHoleRec, ( k0 + j ) * 2 );
+    vec4 q = grHoleTex( tHoleRec, ( k0 + j ) * 2 + 1 );
+    float ds = st - p.x;
+    float dt = tt - p.y;
+    float a = ( ds * q.x + dt * q.y ) / p.z;
+    float c = ( dt * q.x - ds * q.y ) / p.w;
+    float r = sqrt( a * a + c * c );
+    // (visual only, cm: the tyres do not feel it) a ragged outline - lobes the size of the hole, then broken stone by
+    // stone -, a rim of thrown-out stones that is heavy on one side and gone on another, a floor of uneven depth
+    float lob = 0.0;
+    if ( q.w < 0.5 ) {
+      vec2 hn = vec2( a, c );
+      lob = grNoise( hn * 1.4 + p.xy * 3.7 );
+      r *= 1.0 + 0.42 * ( lob - 0.5 ) + 0.14 * ( grNoise( vec2( ds, dt ) * 7.0 + p.yx ) - 0.5 ) + 0.05 * ( grNoise( vec2( ds, dt ) * 22.0 + p.xy ) - 0.5 );
+      if ( r < 1.9 ) grHoleNear = max( grHoleNear, smoothstep( 1.9, 1.0, r ) );
+      float broken = smoothstep( 0.3, 0.7, grNoise( hn * 2.1 + p.yx * 5.3 + 4.0 ) );
+      if ( r < 1.4 ) rim = max( rim, broken * smoothstep( 1.4, 1.05, r ) * smoothstep( 0.9, 1.02, r ) );
+    }
+    if ( r >= 1.0 ) continue;
+    float d;
+    float dr;
+    if ( q.w < 0.5 ) {
+      float x = clamp( ( 1.0 - r ) / 0.45, 0.0, 1.0 );
+      float fl = 0.7 + 0.6 * grNoise( vec2( ds, dt ) * 3.3 + p.yx * 1.9 + 8.0 );
+      d = q.z * fl * x * x * ( 3.0 - 2.0 * x );
+      dr = - q.z * fl * 6.0 * x * ( 1.0 - x ) / 0.45;
+    } else {
+      d = q.z * 0.5 * ( 1.0 + cos( PI * r ) );
+      dr = - q.z * 0.5 * PI * sin( PI * r );
+    }
+    if ( d > best.x ) {
+      vec2 drds = ( a * vec2( q.x, q.y ) / p.z + c * vec2( - q.y, q.x ) / p.w ) / max( r, 1e-4 );
+      best = vec3( d, dr * drds );
+    }
+  }
+  grHoleRim = rim;
+  return best;
+}
+vec3 grHoleWater( float d, float wet ) {
+  if ( wet <= 0.3 ) return vec3( 0.0 );
+  float w = d - ( 0.005 + 0.08 * sqrt( 1.0 - clamp( ( wet - 0.3 ) / 0.6, 0.0, 1.0 ) ) );
+  return vec3( smoothstep( -0.002, 0.003, w ), smoothstep( 0.008, 0.04, w ), smoothstep( -0.03, 0.0, w ) * step( 0.002, d ) );
+}
+#endif
+`;
