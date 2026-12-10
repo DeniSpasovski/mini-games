@@ -598,11 +598,16 @@ export class RallyGame {
     });
     this.scene.add(this.streamer.group);
     await this.streamer.updateSliced(spawn.position, frame);
+    // The map may end its trees sooner (MapDef.forestDistance: a flat closed forest); the far forest follows.
+    const forestDistance = Math.min(
+      q.forestDistance,
+      map.forestDistance ?? Infinity,
+    );
     this.trees = new TreeRenderer(this.world, this.treeLibrary, {
       lodScale:
         q.treeLodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
       maxDistance: q.viewDistance,
-      forestDistance: q.forestDistance,
+      forestDistance,
       // Real tree shadows near the camera; the far shadow map's crowns, then the baked canopy shadows, take over.
       shadowDistance: q.treeShadowDistance,
       shadowExtent: q.shadowExtent,
@@ -633,7 +638,7 @@ export class RallyGame {
     this.farForest = new FarForest(
       this.world,
       this.treeLibrary,
-      q.forestDistance,
+      forestDistance,
       q.viewDistance,
       this.renderer.extensions.has('EXT_color_buffer_float') ||
         this.renderer.extensions.has('EXT_color_buffer_half_float'),
@@ -677,7 +682,7 @@ export class RallyGame {
         q.farShadowSize,
         q.farShadowExtent,
       );
-    setForest(forestColor(this.treeLibrary), q.forestDistance);
+    setForest(forestColor(this.treeLibrary), forestDistance);
     this.breakables = new Breakables(this.world.scatter, (x, z) =>
       this.world.heightAt(x, z),
     );
