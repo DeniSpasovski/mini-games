@@ -108,6 +108,12 @@ export interface MapDef {
    */
   treeCrownHigh?: { height: number; reach: number };
   /**
+   * Scattered trees end at most this far from the camera (m), below the quality's `forestDistance`; the far forest
+   * (far tree impostors, then the canopy shell) takes over from here. For a flat, closed forest, where the trees past it
+   * stand behind the first rows and only cost GPU time; not for a map with views over the woods (a climb, a ridge).
+   */
+  forestDistance?: number;
+  /**
    * Hero trees near the stage road: within `dist` m of its edge, `share` of the scattered trees of a generated species
    * (the `swap` key: a tree asset id) stand as its pack model instead (`asset`, a `pack_*` id, at `scale` x the rule's scale), not nearer
    * than `minRoadDist`. The forest beyond stays generated. world/scatter.ts.
@@ -1522,6 +1528,13 @@ export interface ScatterRule {
    * scrub under the canopy model's 3 m floor.
    */
   canopy?: { full: number; min: number; height?: number; open?: boolean };
+  /**
+   * Deep in the woods only `keep` of the instances (picked by a hash of the spot: the kept ones stay as they are): past
+   * `from` m from the stage road's edge and from every land cover cell outside `woods` (a meadow, a clearing, water:
+   * its tree line is a first row too). The first rows on every open side stay whole. `from` under the road query's
+   * reach (~30 m). world/scatter.ts, Landcover `depthAt`.
+   */
+  deep?: { from: number; keep: number; woods: string[] };
   /**
    * A rock band (asset `rock_outcrop`, world/outcrops.ts): each point grows a row of `pieces` along the contour, faces
    * down the slope, `step` m apart at scale 1 (default 2.6), leant back by `lean` x the slope angle (default 0.35);

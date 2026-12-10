@@ -220,6 +220,8 @@ export interface ScatterInstance {
   tint?: [number, number, number];
   /** Detail: the extra grass near the roads (catalog `nearBoost`), thinned by the quality preset. */
   extra?: boolean;
+  /** A tree kept in thinned deep woods (`ScatterRule.deep`): it counts this many trees in the canopy maps. */
+  weight?: number;
   /**
    * The instance streamer's cached draw data (`InstanceStreamer.dataOf`). A field, not a WeakMap: a WeakMap holding
    * every streamed instance (300k+) made 30-50 ms GC pauses while driving.
@@ -965,6 +967,23 @@ export class ScatterField {
         )
           continue;
         if (rule.maxRoadDist !== undefined && rd > rule.maxRoadDist) continue;
+        // Deep in the woods (`deep`): a hashed share kept, no draw from `rng` (the kept ones stay as they were), each
+        // standing in for the dropped ones in the canopy maps (`weight`).
+        let weight = 1;
+        if (
+          rule.deep &&
+          lc &&
+          rd >= rule.deep.from &&
+          lc.depthAt(rule.deep.woods, x, z) >= rule.deep.from
+        ) {
+          if (
+            hash3(Math.floor(x * 16), Math.floor(z * 16), ri, this.seed) /
+              4294967296 >=
+            rule.deep.keep
+          )
+            continue;
+          weight = 1 / rule.deep.keep;
+        }
         if (
           rule.along &&
           !(
@@ -1093,6 +1112,7 @@ export class ScatterField {
           tiltX,
           tiltZ,
           ...(rule.tint ? { tint: rule.tint } : {}),
+          ...(weight !== 1 ? { weight } : {}),
         };
         const hero = tree ? this.ctx.heroTrees : undefined;
         const swap = hero?.swap[rule.asset];

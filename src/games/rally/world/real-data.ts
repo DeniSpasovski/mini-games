@@ -340,6 +340,61 @@ export class Landcover {
     return zone < 0 ? undefined : this.def.zones[zone].cover;
   }
 
+  /** Per cover set: each cell's distance to the nearest cell of another cover (`depthAt`). */
+  private depths = new Map<string, Float32Array>();
+
+  /**
+   * Distance (m) from a point's cell to the nearest cell whose cover is not in `woods` (chamfer distance between cell
+   * centres; past the raster's edge counts as woods): how deep in the woods it stands. Infinity outside the raster.
+   * Built once per cover set (~1 M cells: tens of ms).
+   */
+  depthAt(woods: string[], x: number, z: number): number {
+    const d = this.def;
+    const i = Math.floor((x - d.originX) / d.cell);
+    const j = Math.floor((z - d.originZ) / d.cell);
+    if (i < 0 || j < 0 || i >= d.cols || j >= d.rows) return Infinity;
+    const key = woods.join(',');
+    let f = this.depths.get(key);
+    if (!f) this.depths.set(key, (f = this.depthField(woods)));
+    return f[j * d.cols + i];
+  }
+
+  private depthField(woods: string[]): Float32Array {
+    const { cols, rows, cell } = this.def;
+    const inside = this.zoneMask(woods);
+    const f = new Float32Array(cols * rows);
+    for (let k = 0; k < f.length; k++) f[k] = inside[this.zones[k]] ? 1e9 : 0;
+    const a = cell;
+    const b = cell * Math.SQRT2;
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < cols; i++) {
+        const k = j * cols + i;
+        let v = f[k];
+        if (v === 0) continue;
+        if (i > 0) v = Math.min(v, f[k - 1] + a);
+        if (j > 0) {
+          v = Math.min(v, f[k - cols] + a);
+          if (i > 0) v = Math.min(v, f[k - cols - 1] + b);
+          if (i < cols - 1) v = Math.min(v, f[k - cols + 1] + b);
+        }
+        f[k] = v;
+      }
+    for (let j = rows - 1; j >= 0; j--)
+      for (let i = cols - 1; i >= 0; i--) {
+        const k = j * cols + i;
+        let v = f[k];
+        if (v === 0) continue;
+        if (i < cols - 1) v = Math.min(v, f[k + 1] + a);
+        if (j < rows - 1) {
+          v = Math.min(v, f[k + cols] + a);
+          if (i < cols - 1) v = Math.min(v, f[k + cols + 1] + b);
+          if (i > 0) v = Math.min(v, f[k + cols - 1] + b);
+        }
+        f[k] = v;
+      }
+    return f;
+  }
+
   /** Bool per zone: zone's cover is in `covers`. */
   zoneMask(covers: string[]): Uint8Array {
     return new Uint8Array(
