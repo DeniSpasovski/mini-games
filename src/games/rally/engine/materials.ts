@@ -50,6 +50,7 @@ export type MaterialId =
   | 'fan_flag'
   | 'chevron'
   | 'chevron_us'
+  | 'chevron_w18'
   | 'us_signs'
   | 'reflector'
   | 'lamp_lens'
@@ -435,6 +436,7 @@ export function getMaterial(id: MaterialId): Material {
       break;
     case 'chevron':
     case 'chevron_us':
+    case 'chevron_w18':
       m = new MeshStandardMaterial({
         map: getTexture(id),
         roughness: 0.55,

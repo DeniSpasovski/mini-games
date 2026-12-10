@@ -39,8 +39,17 @@ export interface BoardPlan {
   distance: number;
 }
 
+/** A flying finish board (`StageDef.finishSign: 'boards'`): finish_board at the verge. */
+export interface FinishBoardPlan {
+  x: number;
+  z: number;
+  /** Yaw (three.js, about +Y): the board faces the approaching driver. */
+  rotY: number;
+}
+
 export interface StageSigns {
   gantries: GantryPlan[];
+  finishBoards: FinishBoardPlan[];
   boards: BoardPlan[];
   colliders: StaticCollider[];
 }
@@ -100,8 +109,14 @@ export function stageSigns(
   ground: TerrainSampler,
   stage: StageLayoutLike,
   reverse = false,
+  finishSign: 'arch' | 'boards' = 'arch',
 ): StageSigns {
-  const out: StageSigns = { gantries: [], boards: [], colliders: [] };
+  const out: StageSigns = {
+    gantries: [],
+    finishBoards: [],
+    boards: [],
+    colliders: [],
+  };
   const dropAt = (s: RoadSample, lat: number): number => {
     const p = roadLocal(s, lat);
     return s.y - ground.height(p.x, p.z);
@@ -120,6 +135,17 @@ export function stageSigns(
     ['finish', stage.finish],
   ] as const) {
     const s = road.at(along);
+    if (kind === 'finish' && finishSign === 'boards') {
+      // At the gravel edge, turned a little towards the road (the onboards: knee high, just off the verge).
+      for (const side of [1, -1] as const) {
+        const p = roadLocal(s, side * (s.halfWidth + 0.8));
+        out.finishBoards.push({
+          ...p,
+          rotY: Math.atan2(s.tx, s.tz) + Math.PI - side * 0.3,
+        });
+      }
+      continue;
+    }
     const half = Math.max(
       MIN_HALF,
       clearance(map, s, 1, PILLAR_CLEAR, road.length, reverse),

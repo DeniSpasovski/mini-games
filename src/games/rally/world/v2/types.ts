@@ -4,6 +4,8 @@
  * (`patches.ts`), never code in the map file. Pure types (node tests import them).
  */
 
+import type { RoadSurveyData } from './relief';
+
 /** Per-segment OSM tags the engine reads (network.json `tagSets`). */
 export interface TagSet {
   bridge?: boolean;
@@ -176,7 +178,7 @@ export type NetworkPatch =
     };
 
 /** Region packs: which templates a map's OSM classes get (`templates.ts`). */
-export type PackId = 'nyc' | 'mk-rural';
+export type PackId = 'nyc' | 'mk-rural' | 'pa-forest';
 
 export interface NetworkDef {
   data: NetworkData;
@@ -200,6 +202,18 @@ export interface NetworkDef {
   fallHeights?: (number | null)[];
   patches?: NetworkPatch[];
   pack: PackId;
+  /**
+   * The stage road measured per metre (a gravel stage's lidar road survey, maps/<id>/road-survey.json): its height line,
+   * the fall of each half and its width replace the designed profile, the crossfall rule and the template's width, and
+   * the relief the lidar cannot see is laid by rules (`world/v2/relief.ts`). `y0` = the world height of its datum.
+   */
+  surveyed?: {
+    data: RoadSurveyData;
+    y0: number;
+    seed: number;
+    /** The crushed stone's look (gravel-road.ts GR_GREY). */
+    stone?: GravelStone;
+  };
   /**
    * Retaining wall look per stretch of the stage road (m along; the opposite carriageway by its stage station): the
    * wall material and what stands on top, over the template's `daylight` (drive videos: board-formed concrete in some
@@ -303,9 +317,10 @@ export interface NetworkDef {
   }[];
   /**
    * Exit ramps (OSM way id) whose outer rail starts this far along them (m) in place of 80 m past where they leave the
-   * road (drive videos: the rail runs off along the ramp from where its lane opens).
+   * road (drive videos: the rail runs off along the ramp from where its lane opens). `kind` 'jersey': a low concrete
+   * barrier in place of the rail, on along the foot of the ramp's cut walls too.
    */
-  rampRails?: { way: string; from: number }[];
+  rampRails?: { way: string; from: number; kind?: 'jersey' }[];
   /**
    * Stretches of a way (its edge id as in `NetworkPatch`, m along it) where the land beside it is a graded grass bank,
    * never a retaining wall (drive videos: the rail along an exit ramp with grass behind it).
@@ -406,6 +421,22 @@ export interface NetworkDef {
     parapet?: 'jersey';
     note?: string;
   }[];
+}
+
+/**
+ * A surveyed gravel stage's crushed stone (gravel-road.ts GR_GREY): `grey` 0..1 toward its own grey, x `bright`, x
+ * `tint` (linear rgb); `fine` = stones this many times smaller than the scan, `relief` = x the stones' relief,
+ * `tracks` = the packed wheel tracks' tone (below 1 darker, above paler: fines and dust); `stretches` = [from, to,
+ * bright, warm] by survey station: x (1 + bright) and toward red-brown (warm > 0) or cool grey (< 0), eased over 30 m.
+ */
+export interface GravelStone {
+  grey: number;
+  bright: number;
+  tint?: [number, number, number];
+  fine?: number;
+  relief?: number;
+  tracks?: number;
+  stretches?: [number, number, number, number][];
 }
 
 /**
