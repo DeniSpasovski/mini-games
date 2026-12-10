@@ -180,6 +180,17 @@ export const jackieMap: MapDef = {
       { from: 2750, to: 2762, lowWall: 4.9, carriageway: 'stage' },
       { from: 2768, to: 2810, lowWall: 3.3, carriageway: 'opposite' },
       { from: 2768, to: 2780, lowWall: 3.8, carriageway: 'opposite' },
+      // Wesley Way's old abutment on the other carriageway's outer side (USGS 3DEP lidar: a concrete block 5-6 m over the
+      // westbound lanes right behind the Jersey, its lane's end on a platform 4.6 m up behind it; westbound video 5:14)
+      {
+        from: 2564,
+        to: 2580,
+        wall: 'concrete',
+        fence: 'chainlink',
+        lowWall: 5,
+        squareEnds: true,
+        carriageway: 'opposite',
+      },
       // the decks at 4 252-4 308 (Forest Park Drive) and 5 032-5 052 and the fill wall before the latter:
       // plain concrete parapets and walls, not stone (video 3:22-3:23, 3:51-3:53) - the latter from the fill wall's start
       // (4 977) under the Jersey: one wall, no stone run ending in it

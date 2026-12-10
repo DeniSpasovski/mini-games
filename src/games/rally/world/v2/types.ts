@@ -236,6 +236,8 @@ export interface NetworkDef {
      * rises, even where the cut alone would be a grass bank; the bank starts at its top (drive video 1:39).
      */
     lowWall?: number;
+    /** With `lowWall`: the wall's ends stand square at its full height (a block, an old abutment), no wing stepping down. */
+    squareEnds?: boolean;
     /** The outer barrier of that stretch (both carriageways) in place of the template's ('none': an open verge). */
     barrier?: 'jersey' | 'guard_rail' | 'none';
     /** The barrier at the foot of a cut wall there in place of the template's `cutBarrier` ('none': the wall is the edge). */

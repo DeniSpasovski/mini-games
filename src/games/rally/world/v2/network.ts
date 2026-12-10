@@ -5682,6 +5682,21 @@ export class Network {
   }
 
   /** The low wall height on way `w`'s outer side at sample i (map `wallStyles` lowWall, its carriageway), else undefined. */
+  /** `wallStyles` squareEnds at sample i of the stage road or its other carriageway (outer side). */
+  squareEndsAt(w: Way, i: number): boolean {
+    if (!w.stage && !w.corr) return false;
+    const st = this.stationOf(w, i);
+    if (Number.isNaN(st)) return false;
+    return this.wallStyles.some(
+      (r) =>
+        r.squareEnds &&
+        r.lowWall &&
+        st >= r.from &&
+        st <= r.to &&
+        this.onCarriageway(w, r),
+    );
+  }
+
   lowWallAt(w: Way, i: number): number | undefined {
     if (!w.stage && !w.corr) return undefined;
     const st = this.stationOf(w, i);
@@ -7237,6 +7252,7 @@ export class Network {
         if (!end0 && !end1) continue;
         for (let i = i0; i <= i1; i++) {
           if (w.st[i] === ST_TUNNEL || carried[i]) continue;
+          if (side === 1 && this.squareEndsAt(w, i)) continue;
           const along = Math.min(
             end0 ? s[i] - s[i0] : Infinity,
             end1 ? s[i1] - s[i] : Infinity,
