@@ -59,6 +59,8 @@ const _m = new Matrix4();
 
 export class Breakables {
   private falls = new Map<ScatterInstance, Fall>();
+  /** The falls that left a spill (a subset of `falls`). */
+  private spills: Fall[] = [];
 
   constructor(
     private scatter: ScatterField,
@@ -122,7 +124,7 @@ export class Breakables {
     // Pushed along the car's travel; a near-standstill nudge tips it away from the road side it faces.
     const dx = speed > 0.5 ? v.x / speed : Math.sin(inst.rotY);
     const dz = speed > 0.5 ? v.z / speed : Math.cos(inst.rotY);
-    this.falls.set(inst, {
+    const fall: Fall = {
       inst,
       t: 0,
       dx,
@@ -135,7 +137,9 @@ export class Breakables {
       sz: inst.z,
       plowed: 0,
       done: false,
-    });
+    };
+    this.falls.set(inst, fall);
+    if (fall.twin) this.spills.push(fall);
   }
 
   /** Advance the fall animations; `draw` gets the new world matrix of every post that moved (reused: copy it). */
@@ -170,6 +174,13 @@ export class Breakables {
     return hit;
   }
 
+  /** Is (x, z) inside a spilled-sand heap (a wheel there grips as on loose gravel, `Vehicle.sandAt`)? */
+  sandAt = (x: number, z: number): boolean => {
+    for (const f of this.spills)
+      if (Math.hypot(f.sx - x, f.sz - z) < SPILL_R) return true;
+    return false;
+  };
+
   /** Stand every post back up (stage restart); `restore` gets each one that was down. */
   reset(restore: (inst: ScatterInstance) => void): void {
     for (const f of this.falls.values()) {
@@ -177,6 +188,7 @@ export class Breakables {
       if (f.twin) restore(f.twin);
     }
     this.falls.clear();
+    this.spills.length = 0;
   }
 }
 

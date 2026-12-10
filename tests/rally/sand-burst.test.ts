@@ -1,5 +1,12 @@
 import { expect, test } from '@rstest/core';
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { ALL_CARS } from '../../src/games/rally/cars';
+import { SURFACES } from '../../src/games/rally/physics/surfaces';
+import type {
+  GroundProvider,
+  GroundSample,
+} from '../../src/games/rally/physics/types';
+import { PHYSICS_HZ, Vehicle } from '../../src/games/rally/physics/vehicle';
 import { getAssetMeta } from '../../src/games/rally/assets/catalog';
 import {
   emitSandBurst,
@@ -110,4 +117,37 @@ test('a tyre ploughing sand kicks up a few puffs and grains', () => {
   );
   expect(n.puff).toBeGreaterThan(0);
   expect(n.grain).toBeGreaterThan(n.puff);
+});
+
+/** Sand on the pavement: a wheel in a spill grips as on loose gravel, so the car stops later and the tyres see gravel_loose. */
+test('wheels in a sand spill grip like loose gravel (longer braking on tarmac)', () => {
+  const ground: GroundProvider = {
+    sampleGround(_x, _z, out: GroundSample) {
+      out.height = 0;
+      out.normal.set(0, 1, 0);
+      out.surface = SURFACES.tarmac;
+      return out;
+    },
+    queryColliders: () => 0,
+  };
+  const brakeFrom = (sand: boolean): { dist: number; surface: string } => {
+    const v = new Vehicle(
+      ALL_CARS.find((c) => c.id === 'skoda_rally')!.physics,
+      ground,
+    );
+    v.reset(new Vector3(0, 0, 0), 0);
+    for (let i = 0; i < PHYSICS_HZ * 2; i++) v.step(1 / PHYSICS_HZ);
+    if (sand) v.sandAt = () => true;
+    v.velocity.set(0, 0, 20);
+    v.controls.brake = 1;
+    const z0 = v.position.z;
+    for (let i = 0; i < PHYSICS_HZ * 6 && v.speed > 0.5; i++)
+      v.step(1 / PHYSICS_HZ);
+    return { dist: v.position.z - z0, surface: v.wheels[0].surface.id };
+  };
+  const plain = brakeFrom(false);
+  const sandy = brakeFrom(true);
+  expect(plain.surface).toBe('tarmac');
+  expect(sandy.surface).toBe('gravel_loose');
+  expect(sandy.dist).toBeGreaterThan(plain.dist * 1.15);
 });

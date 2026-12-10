@@ -697,6 +697,8 @@ export class RallyGame {
     // Rain and a wet road after it take grip (fog only dampens the look).
     this.vehicle.setWet(this.env.weatherLook.wet);
     this.vehicle.setTyre(this.opts.tyre);
+    // A burst sand drum's spill grips like loose gravel (the Jackie's crash cushions).
+    this.vehicle.sandAt = this.breakables.sandAt;
     // Tyre temperatures: the stage's predefined air and road for the season at the hour drawn (`?tod=`; `?air=<°C>` to
     // try other air). The table holds at the stage start; higher up the air and the road are colder.
     const air = new URLSearchParams(location.search).get('air');
