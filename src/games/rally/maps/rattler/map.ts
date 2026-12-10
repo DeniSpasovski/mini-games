@@ -474,7 +474,7 @@ export const rattlerMap: MapDef = {
       asset,
       season: [...season],
       cover: ['trees', 'beech', 'hemlock', 'birch'],
-      density: 90,
+      density: 55,
       detail: true,
       minRoadDist: 0.4,
       maxRoadDist: 12,
@@ -518,9 +518,9 @@ export const rattlerMap: MapDef = {
     // metre or two out, dense
     ...(
       [
-        ['fern', ['spring'], [0.5, 0.8], 150],
-        ['fern', ['summer'], [0.8, 1.25], 150],
-        ['fern_autumn', ['autumn'], [0.8, 1.1], 150],
+        ['fern', ['spring'], [0.45, 0.7], 80],
+        ['fern', ['summer'], [0.65, 1], 80],
+        ['fern_autumn', ['autumn'], [0.65, 0.95], 80],
         ['bush', ['spring', 'summer', 'autumn'], [0.5, 0.9], 6],
       ] as const
     )
@@ -632,7 +632,7 @@ export const rattlerMap: MapDef = {
       asset,
       season: [...season],
       cover: ['trees', 'beech'],
-      density: 60,
+      density: 35,
       detail: true,
       mask: { scale: 30, threshold: -0.2 },
       minRoadDist: 0.6,
