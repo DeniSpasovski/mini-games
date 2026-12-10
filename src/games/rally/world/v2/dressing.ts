@@ -320,6 +320,8 @@ function boxAlong(
 /** A cut wall's collider stands this far over its coping (m) where a railing / chain-link stands on it, else this. */
 const WALL_RIM_FENCE = 1.0;
 const WALL_RIM = 0.15;
+/** ... clear of another road's pavement at its top by this much (m, from the piece's centre). */
+const RIM_PAD = 1.6;
 
 /** A barrier's collider keeps on another way's pavement edge when that way runs within this cosine of its line. */
 const BESIDE_COS = 0.95;
@@ -345,6 +347,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
     thick: number,
     base: (fr: Fr) => number,
     beside = false,
+    /** How far past another way's pavement edge a piece still counts as on it (m). */
+    pad = 0.3,
   ) => {
     const lt = (fr: Fr) => {
       const t = typeof tAt === 'number' ? tAt : tAt(fr.i);
@@ -368,7 +372,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
         mz,
         y + h / 2,
         w,
-        0.3,
+        pad,
         h / 2 + 0.6,
         false,
       );
@@ -498,6 +502,10 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
                 : 0,
             0.6,
             (fr) => footY(fr) + 3,
+            false,
+            // (its top at another road's level: never out over that road's edge, the box's half length and thickness
+            // past its centre - the cemetery stretch, where a lane's wall top is the stage road's edge)
+            RIM_PAD,
           );
         }
     }
