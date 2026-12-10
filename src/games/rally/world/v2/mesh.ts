@@ -796,7 +796,7 @@ function paintedSteel(): MeshStandardMaterial {
  * fade the colour towards a pale chalky grey, grime streaks running down the vertical faces, rust spots with their
  * bleed under them, and dirt on the tops. Noise as the cast concrete's (`castFormwork`, `CW_NOISE_GLSL`).
  */
-function weatheredSteel(m: MeshStandardMaterial): void {
+function weatheredSteel(m: MeshStandardMaterial, rusty = false): void {
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
@@ -831,9 +831,7 @@ ${CW_NOISE_GLSL}`,
     vec2 q = vert > 0.5 ? vec2( abs( N.x ) > abs( N.z ) ? vWsP.z : vWsP.x, vWsP.y ) : vWsP.xz;
     vec3 c = diffuseColor.rgb;
     float l = dot( c, vec3( 0.3, 0.5, 0.2 ) );
-    // chalky, faded paint in patches
-    float fade = smoothstep( 0.3, 0.72, cwFbm( q * vec2( 0.45, 0.9 ) + 3.0 ) );
-    c = mix( c, mix( vec3( l ), c, 0.45 ) * 1.3 + 0.02, fade * 0.85 );
+${rusty ? RUSTY_STEEL_GLSL : CHALKY_PAINT_GLSL}
     // fine mottling
     c *= 0.8 + 0.34 * cwFbm( q * 3.7 + 11.0 );
     // grime running down the faces
@@ -851,8 +849,25 @@ ${CW_NOISE_GLSL}`,
   }`,
       );
   };
-  m.customProgramCacheKey = () => 'v2-weathered-steel';
+  m.customProgramCacheKey = () =>
+    rusty ? 'v2-weathered-steel-rusty' : 'v2-weathered-steel';
 }
+/** Painted steel in the open: chalky, faded paint in patches. */
+const CHALKY_PAINT_GLSL = `
+    float fade = smoothstep( 0.3, 0.72, cwFbm( q * vec2( 0.45, 0.9 ) + 3.0 ) );
+    c = mix( c, mix( vec3( l ), c, 0.45 ) * 1.3 + 0.02, fade * 0.85 );`;
+/**
+ * Old steel in a tunnel (drive video, westbound under Queens Blvd 0:48-0:54: the stringers and girders black with soot
+ * where the paint holds, rust-brown where it has flaked off): the paint in patches over rust, orange blooms of fresh
+ * rust, soot on the undersides.
+ */
+const RUSTY_STEEL_GLSL = `
+    float paint = smoothstep( 0.3, 0.56, cwFbm( q * vec2( 0.9, 1.8 ) + 5.0 ) );
+    vec3 scale = vec3( 0.2, 0.12, 0.07 ) * ( 0.6 + 0.7 * cwFbm( q * 5.3 + 7.0 ) );
+    c = mix( scale, c, paint );
+    float bloom = smoothstep( 0.74, 0.88, cwFbm( q * 3.1 + 31.0 ) );
+    c = mix( c, vec3( 0.3, 0.15, 0.07 ), bloom * 0.45 );
+    c *= 1.0 - smoothstep( 0.6, 0.9, -N.y ) * 0.35 * cwFbm( q * 1.3 + 2.0 );`;
 /** Sky (environment) light on the v2 structures relative to other materials. */
 const SHADE_SKY = 3.2;
 /**
@@ -879,6 +894,8 @@ function ceilingMaterials() {
   concrete.emissiveMap = concrete.map;
   concrete.emissiveIntensity = CEILING_BOUNCE;
   const steel = paintedSteel().clone();
+  // (a clone drops the shader patch: the tunnel's own, rusty)
+  weatheredSteel(steel, true);
   steel.emissive.setRGB(STRINGER[0], STRINGER[1], STRINGER[2]);
   steel.emissiveIntensity = GIRDER_BOUNCE;
   return (ceilMats = { concrete, steel });

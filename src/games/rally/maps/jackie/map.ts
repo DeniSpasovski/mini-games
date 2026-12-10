@@ -278,11 +278,12 @@ export const jackieMap: MapDef = {
     // the lanes, a hand under the barrier tops here; aerial: low plants)
     medianBeds: [{ from: 2680, to: 2850, rise: 0.7 }],
     // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete footing (NYS 2024 aerial, ~16 x 5 m;
-    // NOAA 2017 lidar: a flat top 0.9 m over the bed's ground around it)
+    // NOAA 2017 lidar: its flat top ~0.9 m over the lanes is the bed's own top - no step to the bed either side of it,
+    // so it stands a hand proud of the bed's soil)
     medianPads: [
       {
         at: [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
-        rise: 0.9,
+        rise: 0.15,
       },
     ],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
