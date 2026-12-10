@@ -833,7 +833,10 @@ void loadMap(state.map).then(async (map) => {
     pickLinks.innerHTML =
       (along !== null
         ? `<a href="./?stage=${world.stageDef.id}&spawn=${along.toFixed(0)}">▶ Drive ${world.stageDef.name} from here (${along.toFixed(0)} m)</a>`
-        : 'Not near the road.') +
+        : 'Not near the stage road.') +
+      // Anywhere else (a side road, a deck, off road): dropped on the picked spot, facing the stage's direction there
+      // (north without a stage road near), free drive.
+      ` · <a href="./?stage=${world.stageDef.id}&spawn=@${p.x.toFixed(1)}_${p.z.toFixed(1)}_${(((rq.found ? Math.atan2(world.stageRoad.at(rq.along).tx, world.stageRoad.at(rq.along).tz) * 57.2958 : 0) + 360) % 360).toFixed(0)}_${(p.y + 0.3).toFixed(2)}">▶ Drop the car on this spot</a>` +
       (geo
         ? `<br><a class="rv-ext" target="_blank" rel="noopener" href="https://www.google.com/maps/@${geo.lat.toFixed(6)},${geo.lon.toFixed(6)},250m/data=!3m1!1e3">Satellite (Google Maps)</a>` +
           ` · <a class="rv-ext" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${geo.lat.toFixed(6)},${geo.lon.toFixed(6)}">Street View</a>`
