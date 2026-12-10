@@ -940,6 +940,8 @@ export class Network {
   readonly stage: Way;
   /** Stage sample where the run-out (`RoadDef.runout`) begins: its profile is a piece of its own; n = none. */
   private runoutFrom = Infinity;
+  /** `NetworkDef.corridorFrom`: no corridor before this stage station (m). */
+  private corridorFrom = 0;
   /** Centreline segments (way, sample) for proximity queries. */
   lines = new Grid<number>(24);
   /** A way moved since `lines` was built (`shiftEnd`, `separate`): its segments may lie outside the cells listing them. */
@@ -1146,6 +1148,7 @@ export class Network {
     }
     if (road.runoutFrom < road.length)
       this.runoutFrom = Math.max(1, sampleAt(this.stage.al, road.runoutFrom));
+    this.corridorFrom = def.corridorFrom ?? 0;
     this.holdTunnels(data, road);
     // (the survey narrows the parkway only from `surveyWidthsFrom` on: the template's width before it)
     const from = def.surveyWidthsFrom;
@@ -1264,7 +1267,13 @@ export class Network {
       self: Way,
       ref: number,
     ) => number | undefined,
-    onRoad: (x: number, z: number, y: number, self: Way) => Way | undefined,
+    onRoad: (
+      x: number,
+      z: number,
+      y: number,
+      self: Way,
+      pad?: number,
+    ) => Way | undefined,
     land: (x: number, z: number, self: Way) => number,
   ): void {
     this.decksOverLanes();
@@ -1277,7 +1286,7 @@ export class Network {
     for (const w of this.ways) this.wallsOf(w, surfaceAt, onRoad, land);
     this.facedPortals();
     this.dividingWalls(land);
-    this.facedWalls();
+    this.facedWalls(onRoad);
     this.jointWalls();
     // (a verge leads only to a cut wall of the way's own: none in front of a fill wall, a lane wall or open land)
     for (const w of this.ways)
@@ -1595,7 +1604,15 @@ export class Network {
    * way round (a street's fill wall above the parkway's cut): the parkway's wall is the one face, up to the street's
    * edge, and the street's fill wall goes (v1: one ashlar wall along the parkway).
    */
-  private facedWalls(): void {
+  private facedWalls(
+    onRoad: (
+      x: number,
+      z: number,
+      y: number,
+      self: Way,
+      pad?: number,
+    ) => Way | undefined,
+  ): void {
     const near = new Map<number, Projection>();
     // fill wall samples of lower-ranked streets standing over a higher road's wall: dropped after the pass (with the
     // road and side whose carried wall replaces them)
@@ -1728,11 +1745,27 @@ export class Network {
               : -1;
           if (j < 0) return false;
           const E = this.surfaceAt(w, i, 0, sg * foot);
+          // (not on to a road beside it at its level - a street running in under the one it holds: no wall on or beside a
+          // road at its level, right at the wall's foot)
+          const lw = worldT(
+            w,
+            i,
+            0,
+            sg * (foot + wallOff(w, i, side) + PLATFORM_PROBES[0]),
+          );
+          const [q, qs, k] = softDrop[j]!;
+          const level = onRoad(
+            w.al.x[i] + w.al.tz[i] * lw,
+            w.al.z[i] - w.al.tx[i] * lw,
+            E,
+            w,
+            0,
+          );
+          if (level) return false;
           raised[i] = 1;
           type[i] = WALL_CUT;
           w.wallCarried[side][i] = 1;
           w.wallTop[side][i] = E + soft[j] - 0.15;
-          const [q, qs, k] = softDrop[j]!;
           for (const kk of [k - 1, k, k + 1])
             if (kk >= 0 && kk < q.al.n) drop.push([q, qs, kk, w, side]);
           return true;
@@ -4083,7 +4116,7 @@ export class Network {
         const p = near.get(0);
         if (!p) continue;
         // (the run-out past the route's end is no corridor: the carriageways there keep their own heights)
-        if (p.i >= this.runoutFrom) continue;
+        if (p.i >= this.runoutFrom || p.s < this.corridorFrom) continue;
         const j = Math.min(stage.al.n - 1, p.f < 0.5 ? p.i : p.i + 1);
         const dot = w.al.tx[i] * stage.al.tx[j] + w.al.tz[i] * stage.al.tz[j];
         if (Math.abs(dot) < 0.85) continue;
@@ -6713,7 +6746,13 @@ export class Network {
       self: Way,
       ref: number,
     ) => number | undefined,
-    onRoad: (x: number, z: number, y: number, self: Way) => Way | undefined,
+    onRoad: (
+      x: number,
+      z: number,
+      y: number,
+      self: Way,
+      pad?: number,
+    ) => Way | undefined,
     land: (x: number, z: number, self: Way) => number,
   ): void {
     if (w.internal) return;

@@ -1,10 +1,10 @@
 """
 The reverse of a v2 map: the stage moved onto the other carriageway, driven the other way. No OSM fetch: the forward
-map's baked network.json is rewritten.
+map's baked network.json is rewritten as a second stage of the same map.
 
     python scripts/realmap/reverse_stage.py scripts/realmap/jackie-westbound.json
 
-Config: {"from": forward map folder, "folder": out folder, "origin", "chain": [edge ids of the new stage in driving
+Config: {"from": forward map folder, "out": edits file, "route": menu outline file, "origin", "chain": [edge ids of the new stage in driving
 order], "runout": m, "routeSmoothSigma", "routeTolerance", "minCornerRadius"}.
 
 - The chain's edges become the stage (control points smoothed as network.py does, bridge / under spans, surveyed
@@ -12,7 +12,8 @@ order], "runout": m, "routeSmoothSigma", "routeTolerance", "minCornerRadius"}.
 - The forward stage becomes plain edges again (`<id base + k>.0`, cut at its junction nodes), sampled on its centripetal
   Catmull-Rom line (the engine's): a motorway_link up to the first junction (the forward start ramp), the parkway past
   it, with its bridge / under spans and surveyed widths; the other tags from the nearest chain segment.
-- stations.json: forward stage metres -> reverse stage metres (the map file moves its per-stretch records with it).
+- Written as edits of the forward network.json (`out`: the new stage block, edges / nodes dropped and added, new tag
+  sets), applied by the map when that stage is loaded, and the stage's control points for the menus (`route`).
 """
 
 import json
@@ -25,7 +26,7 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
-from network import ROOT, extend_stage, write_route  # noqa: E402
+from network import ROOT, extend_stage  # noqa: E402
 
 WIDE = 99.0  # a surveyed width wider than any template: the template's own
 STEP = 8.0  # m between the forward stage's sampled points on its new edges
@@ -82,8 +83,6 @@ def width_at(st, m):
 def main():
     cfg = json.load(open(sys.argv[1]))
     src = os.path.join(ROOT, cfg['from'])
-    out = os.path.join(ROOT, cfg['folder'])
-    os.makedirs(out, exist_ok=True)
     net = json.load(open(os.path.join(src, 'network.json')))
     sets = net['tagSets']
     edges = {e['id']: e for e in net['edges']}
@@ -289,28 +288,34 @@ def main():
     if old.get('boreWidths'):
         stage['boreWidths'] = True
     res = {**net, 'stage': stage, 'nodes': out_nodes, 'edges': rest, 'tagSets': sets}
-    res['meta'] = {**net['meta'], 'generated': f'scripts/realmap/reverse_stage.py {sys.argv[1]} (from {cfg["from"]})'}
     if res.get('survey', {}).get('wallsUntil'):
         res['survey'] = {**res['survey'], 'wallsUntil': round(length, 1)}
     extend_stage(res, cfg.get('runout', 0))
-    with open(os.path.join(out, 'network.json'), 'w') as f:
-        json.dump(res, f, separators=(',', ':'))
-    write_route(out, cfg, res)
 
-    # --- 4. forward metres -> reverse metres -------------------------------------------------------------------
-    rl = centripetal(stage['cps'], 1.0)
-    if res['stage'].get('runout'):
-        rl = np.vstack([rl, centripetal([stage['cps'][-1]] + res['stage']['runout']['pts'], 1.0)[1:]])
-    racc = cum(rl)
-    rscale = (length + res['stage'].get('runout', {}).get('length', 0)) / racc[-1]
-    rkd = cKDTree(rl)
-    table = []
-    for m in np.arange(0, facc[-1] * fscale, 10.0):
-        i = int(np.searchsorted(facc * fscale, m).clip(0, len(fl) - 1))
-        d, j = rkd.query(fl[i])
-        table.append([round(float(m), 1), round(float(racc[j] * rscale), 1), round(float(d), 1)])
-    with open(os.path.join(out, 'stations.json'), 'w') as f:
-        json.dump({'note': 'forward stage m -> reverse stage m, distance between the lines (m); reverse_stage.py', 'table': table}, f, separators=(',', ':'))
+    # --- 4. what differs from the forward network.json (the map applies it on load: one network, two stages) -------
+    def by_id(items, key):
+        return {key(x): x for x in items}
+
+    orig = json.load(open(os.path.join(src, 'network.json')))
+    fe, re_ = by_id(orig['edges'], lambda e: e['id']), by_id(res['edges'], lambda e: e['id'])
+    fn, rn = by_id(orig['nodes'], lambda n: n[0]), by_id(res['nodes'], lambda n: n[0])
+    n_sets = len(orig['tagSets'])
+    delta = {
+        'note': f'scripts/realmap/reverse_stage.py {sys.argv[1]}: the stage on the other carriageway, as edits of network.json',
+        'stage': res['stage'],
+        'dropEdges': [i for i in fe if i not in re_],
+        'edges': [e for i, e in re_.items() if fe.get(i) != e],
+        'dropNodes': [i for i in fn if i not in rn],
+        'nodes': [n for i, n in rn.items() if fn.get(i) != n],
+        'tagSets': res['tagSets'][n_sets:],
+        'survey': {'wallsUntil': res['survey']['wallsUntil']} if res.get('survey', {}).get('wallsUntil') else {},
+    }
+    with open(os.path.join(ROOT, cfg['out']), 'w') as f:
+        json.dump(delta, f, separators=(',', ':'))
+    # the menus' light route outline (the stage's info must not import the big file)
+    with open(os.path.join(ROOT, cfg['route']), 'w') as f:
+        json.dump({'route': res['stage']['cps']}, f, separators=(',', ':'))
+
     print(f'reverse stage {length:.0f} m (+ run-out {res["stage"].get("runout", {}).get("length", 0)} m), '
           f'{len(cps)} control points, spans: ' + ', '.join(f'{s["kind"]} {s["from"]}-{s["to"]}' for s in spans))  # fmt: skip
     print(f'forward stage -> {len(new_edges)} edges; nodes {len(out_nodes)} (was {len(net["nodes"])})')

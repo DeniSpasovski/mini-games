@@ -1,4 +1,7 @@
 import { forestEdge } from '../shared/forest-edge';
+import { chevronProps } from './chevrons';
+import { jackieStageMap } from './westbound';
+import westbound from './westbound.json';
 import { buildingsFromData } from '../shared/real-map';
 import type {
   HorizonDef,
@@ -134,6 +137,9 @@ const STALE_ROADBED: [number, number][] = [
   [2985, -1916],
   [3040, -1928],
 ];
+
+/** The stage template's pavement left / right of the stage line (m): both carriageways (the network's `stage.sec`). */
+export const STAGE_PAVE: [number, number] = [4.05, 4.35];
 
 export const jackieMap: MapDef = {
   ...info,
@@ -522,6 +528,8 @@ export const jackieMap: MapDef = {
   },
   lakes: data.lakes as LakeDef[],
   // The stage road: the route's control points; its height line, width, banking, structures come from the network.
+  // the westbound stage: the same world on the other carriageway (./westbound.ts)
+  stageMap: jackieStageMap,
   road: {
     groundRules: 'nyc',
     points: network.stage.cps.map(([x, z]) => [x, z] as [number, number]),
@@ -845,21 +853,6 @@ export const jackieMap: MapDef = {
     })),
   ],
   roadside: [
-    // Curve warning boards on the outside of the tight bends (drive videos: US black arrows on yellow, behind the barriers;
-    // rows of them in the cemetery curves 2 600-2 900 m, the same bends that get the double lane line, `solidLaneRadius`).
-    // The run-out's ramps past the finish (7 500 m) get none.
-    {
-      asset: 'chevron_sign_us',
-      to: 7500,
-      every: 16,
-      maxRadius: 130,
-      side: 'outside',
-      // (rows seen from the lane, as in the video 1:52-2:32: on the right just behind the Jersey, in front of the fences;
-      // on the median barrier itself for the right-hand bends)
-      offset: 1.5,
-      offsetLeft: 0.45,
-      faceRoad: true,
-    },
     // Tall twin-arm masts on the median barrier past the Queens Blvd tunnel (drive video 5:37-5:49).
     {
       asset: 'twin_lamp',
@@ -912,6 +905,38 @@ export const jackieMap: MapDef = {
       variant,
       rotY: 180,
     })),
+    // Curve chevrons (W1-8) on both carriageways, where the drive videos have them: rows on the outside of the cemetery
+    // S-bends and of one bend each in Forest Park; none on the other bends
+    ...chevronProps(
+      {
+        cps: network.stage.cps,
+        widths: network.stage.widths,
+        pave: STAGE_PAVE,
+        // eastbound video 1:14-1:18 (median), 1:52-2:16 (the S-bends: right, median, right, median), 2:25-2:32 (median)
+        rows: [
+          { from: 1290, to: 1450, every: 40 },
+          { from: 2326, to: 2454, every: 16 },
+          { from: 2462, to: 2556, every: 16 },
+          { from: 2588, to: 2685, every: 16 },
+          { from: 2706, to: 2755, every: 16 },
+          { from: 2929, to: 3059, every: 20 },
+        ],
+      },
+      {
+        cps: westbound.stage.cps,
+        widths: westbound.stage.widths,
+        pave: STAGE_PAVE,
+        // westbound video 1:53-1:55 (median), 4:34-5:40 (the S-bends: right, right, median, right, median)
+        rows: [
+          { from: 1831, to: 1942, every: 40 },
+          { from: 5006, to: 5151, every: 16 },
+          { from: 5310, to: 5370, every: 16 },
+          { from: 5383, to: 5474, every: 16 },
+          { from: 5504, to: 5620, every: 16 },
+          { from: 5627, to: 5746, every: 16 },
+        ],
+      },
+    ),
   ],
   // Overhead signs: road names only, no shields; steel truss beams on lattice legs (drive videos 5:10, 5:41-5:46).
   overheadSigns: {

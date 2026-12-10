@@ -1,4 +1,5 @@
 import type { StageDef, StageTemps } from '../shared/types';
+import westRoute from './westbound-route.json';
 
 /**
  * Air and road temperature (°C, `[air, road]`) by season and time of day: hardcoded for the stage, researched (the
@@ -30,7 +31,7 @@ const TEMPS: StageTemps = {
 };
 
 /**
- * The stage on the Jackie map (./map.ts): the Jackie Robinson Parkway on the v2 road engine.
+ * The stages on the Jackie map (./map.ts): the Jackie Robinson Parkway on the v2 road engine, eastbound and westbound.
  */
 export const jackieStages: StageDef[] = [
   {
@@ -45,5 +46,20 @@ export const jackieStages: StageDef[] = [
     // The finish at 7 500 m: past the Queens Blvd portal (7 320-7 407 m); the run-out carries on ~200 m along the
     // parkway (network.json `stage.runout`), ending before the flyover onto the Grand Central.
     timing: { start: 175, finishFromEnd: 202.9, splits: 4 },
+  },
+  // The same parkway driven the other way, on its westbound carriageway (./westbound.ts: `jackieMap.stageMap`)
+  {
+    id: 'jackie_westbound',
+    name: 'The Jackie Westbound',
+    year: 2026,
+    temps: TEMPS,
+    tyre: 'tarmac',
+    gearing: 'long',
+    description:
+      'The Jackie Robinson Parkway westbound: from the Kew Gardens interchange through the Queens Boulevard tunnel, past Forest Park and the cemeteries to East New York. 7.4 km of 1930s parkway on its other carriageway.',
+    // start past the Grand Central ramp's merge (481 m), finish where The Jackie starts on the other side (its 175 m),
+    // before the exit to Jamaica Ave
+    timing: { start: 520, finishFromEnd: 273, splits: 4 },
+    route: westRoute.route,
   },
 ];

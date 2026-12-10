@@ -4,7 +4,6 @@ import { STAGES_LIST, released } from '../release';
 import { ajvatovciInfo } from './ajvatovci/info';
 import { galichicaInfo } from './galichica/info';
 import { jackieInfo } from './jackie/info';
-import { jackieWestboundInfo } from './jackie-westbound/info';
 import { petralicaInfo } from './petralica/info';
 import { testMap } from './test/map';
 import { vodnoInfo } from './vodno/info';
@@ -36,7 +35,8 @@ export function stageInfo(map: MapInfo, stage: StageDef): StageInfo {
     credits: map.credits,
     geo: map.geo,
     surfaces: stage.reverse ? [...map.surfaces].reverse() : map.surfaces,
-    route: stage.reverse ? [...map.route].reverse() : map.route,
+    route:
+      stage.route ?? (stage.reverse ? [...map.route].reverse() : map.route),
     sources: [...(map.sources ?? []), ...(stage.sources ?? [])],
   };
 }
@@ -86,12 +86,6 @@ const ENTRIES: MapEntry[] = [
   {
     info: jackieInfo,
     load: async () => (await import('./jackie/map')).jackieMap,
-    models: ['yard'],
-  },
-  {
-    info: jackieWestboundInfo,
-    load: async () =>
-      (await import('./jackie-westbound/map')).jackieWestboundMap,
     models: ['yard'],
   },
 ];

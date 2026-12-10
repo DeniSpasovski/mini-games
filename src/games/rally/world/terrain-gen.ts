@@ -643,7 +643,8 @@ export class TerrainGenerator {
           const b = field.plazaNear(x, z);
           return a === undefined ? b : b === undefined ? a : Math.max(a, b);
         },
-        (x, z, y, self) => field.sectionByOther(x, z, y, self, 0.3, ROAD_STEP),
+        (x, z, y, self, pad = 0.3) =>
+          field.sectionByOther(x, z, y, self, pad, ROAD_STEP),
         (x, z, self) => field.ground(x, z, self),
       );
     }

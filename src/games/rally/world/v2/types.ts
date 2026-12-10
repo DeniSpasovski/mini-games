@@ -187,6 +187,11 @@ export interface NetworkDef {
    */
   surveyWidthsFrom?: number;
   /**
+   * Stage stations before this one (m) are no corridor: the other carriageway there keeps its own heights, as past the
+   * run-out's start (a stage driven the other way: where the first stage ran out).
+   */
+  corridorFrom?: number;
+  /**
    * The carriageways' surveyed cross slope (scripts/realmap/lidar_bank.py): x, z, dx, dz, fall per point - a point on a
    * carriageway's middle, its direction of travel and the slope across it (m per m, + = the left side higher). A one-way
    * way running beside a point takes that slope (`Network.crossSlopes`), the bank rule only where none lies.

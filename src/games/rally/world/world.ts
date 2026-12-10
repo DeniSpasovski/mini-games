@@ -223,14 +223,16 @@ export class World implements GroundProvider {
     return (this.moistureMap ??= yield* groundMoistureJob(this.gen, this.map));
   }
 
-  constructor(
-    readonly map: MapDef,
-    stage?: StageDef | string,
-  ) {
+  /** The map as this world's stage sees it (`MapDef.stageMap`: a stage on another line of the same map). */
+  readonly map: MapDef;
+
+  constructor(base: MapDef, stage?: StageDef | string) {
     this.stageDef =
       typeof stage === 'object'
         ? stage
-        : (map.stages.find((s) => s.id === stage) ?? map.stages[0]);
+        : (base.stages.find((s) => s.id === stage) ?? base.stages[0]);
+    const map = base.stageMap?.(base, this.stageDef) ?? base;
+    this.map = map;
     this.gen = new TerrainGenerator(map);
     const bake = map.network?.streetSpaceBake;
     if (bake)
