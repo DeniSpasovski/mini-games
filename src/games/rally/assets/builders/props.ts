@@ -749,6 +749,51 @@ export const usRoadSign: AssetBuilder = ({ variant }) => {
 };
 
 /**
+ * Small forest-road signs (no wording, plain colours). Plates nailed to a trunk (variants 0-3: the plate's back at the
+ * origin plane z = 0, its centre 1.7 m up, front +Z; place it against a tree): 0 small yellow square, 1 blue square,
+ * 2 green upright plate, 3 pale yellow-white square. On their own posts (4-7): 4 whitish plate on a short brown wooden
+ * post, 5 round blue marker on a white stake, 6 narrow upright white sign on a post with a thin metal post beside it,
+ * 7 dark wooden post with a small dark green plate.
+ */
+export const forestSign: AssetBuilder = ({ variant, seed }) => {
+  const v = variant % 8;
+  const rng = new Rng(seed);
+  const parts: BufferGeometry[] = [];
+  const plate = (w: number, h: number, y: number, z: number, color: string) => {
+    parts.push(box(w, h, 0.008, 0, y, z + 0.004, color, rng));
+    // two nail heads
+    for (const dy of [h / 2 - 0.025, -h / 2 + 0.025])
+      parts.push(box(0.008, 0.008, 0.004, 0, y + dy, z + 0.01, '#6d6a66'));
+  };
+  const wood = (w: number, top: number, x = 0) =>
+    parts.push(box(w, top, w, x, top / 2, 0, '#5b4632', rng));
+  if (v === 0) plate(0.13, 0.13, 1.7, 0, '#e8c21e');
+  else if (v === 1) plate(0.15, 0.15, 1.7, 0, '#2a63b8');
+  else if (v === 2) plate(0.17, 0.24, 1.7, 0, '#2f7a3e');
+  else if (v === 3) plate(0.2, 0.2, 1.7, 0, '#efe9c4');
+  else if (v === 4) {
+    wood(0.08, 0.95);
+    plate(0.32, 0.24, 0.8, 0.04, '#e9e7df');
+  } else if (v === 5) {
+    parts.push(box(0.04, 1.0, 0.025, 0, 0.5, 0, '#efefea', rng));
+    const disc = new CylinderGeometry(0.06, 0.06, 0.008, 14);
+    disc.rotateX(Math.PI / 2);
+    disc.translate(0, 0.9, 0.018);
+    parts.push(planarUV(paint(disc, '#1f5fc4'), 1.3));
+  } else if (v === 6) {
+    parts.push(box(0.05, 1.9, 0.05, 0, 0.95, -0.03, '#a7abaf'));
+    parts.push(box(0.022, 1.3, 0.022, 0.32, 0.65, 0, '#9a9ea2'));
+    plate(0.22, 0.62, 1.45, 0, '#f1f1ec');
+  } else {
+    wood(0.12, 1.75);
+    plate(0.42, 0.24, 1.5, 0.06, '#2c5a3a');
+  }
+  return {
+    parts: [{ geometry: merge(parts), material: getMaterial('props') }],
+  };
+};
+
+/**
  * Village street lamp: a tapered galvanised pole on a base flange (service door at knee height), an arm bent out over
  * the road (+Z = road side) and a flat LED head with its lens underneath.
  */

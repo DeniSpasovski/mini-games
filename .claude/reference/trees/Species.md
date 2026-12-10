@@ -33,6 +33,8 @@ Most species come from a family builder in trees/species.ts that writes the gram
 - plantation_pine is a plantation pine: a full, dense cone down to a short foot like the young planted hillside stands, as tall as the pine, grown cheaper (fewer, larger sprites).
 - black_pine is a black pine, an Austrian black pine: a long straight trunk bare but for dead stubs, under a flat umbrella of dark needle clumps on curving limbs, some of them died back, with gaps between.
 - tall_black_pine is a black pine of a closed stand, about 16-21 m: a slim trunk bare to over half its height but for a few dead stubs, under a ragged, open crown about 0.4 of its height: needle tufts along the outer half of near-level limbs that curve up, a fifth of the limbs died back to bare stubs, so sky shows between the clumps; dark grey bark (Vodno's trail start).
+- hemlock_tree is an eastern hemlock, about 12-19 m: a broad, dense, very dark cone on a short bare foot, uneven drooping limbs and a nodding leader (`nod`), needled low (Pennsylvania hollows, Rattler).
+- white_pine is an eastern white pine, about 17-22 m, the tallest conifer: a straight dark-grey trunk bare to about 0.4 of its height, long level limbs in open tiers with sky between them, a ragged flattened plume on top, pale blue-green needles in long, fine bundles drawn as soft tassels at the twig ends (its own `longpine` atlas, trees/leaftex.ts `tassel`; side twigs with two tufts each, `sprayLeaves`) (Rattler).
 - juniper is a juniper, a dark dense cone of spreading needled limbs, widest near the foot and needled almost to the ground, 2 to 3.5 m, drive-through.
 - oak_tree is an oak, a broad irregular field tree with a forking trunk and a rounded crown.
 - beech_tree is a mountain beech: a tall straight smooth pale-grey trunk under a dense rounded crown.
@@ -69,7 +71,7 @@ Most species come from a family builder in trees/species.ts that writes the gram
 
 ## Checks
 
-- A test checks every type's proportions and colours against its description: a columnar poplar, cypress, hedge cypress and juniper, a pine taller than wide and bare below a fifth of its height, a plantation pine as tall with fewer sprites, a walnut and a willow wider than tall, a black pine crown in its top third and the tall black pine's above 55 % of its height, half again as tall, pale birch and plane bark, needles on the conifers, autumn reds on the thicket, a cypress darker than the beech, low bushes, a fruit tree under an oak and a poplar over it.
+- A test checks every type's proportions and colours against its description: a columnar poplar, cypress, hedge cypress and juniper, a pine taller than wide and bare below a fifth of its height, a plantation pine as tall with fewer sprites, a walnut and a willow wider than tall, a black pine crown in its top third and the tall black pine's above 55 % of its height, half again as tall, a hemlock needled below a fifth of its height, a white pine taller than the pine and bare to over a third, pale birch and plane bark, needles on the conifers, autumn reds on the thicket, a cypress darker than the beech, low bushes, a fruit tree under an oak and a poplar over it.
 
 ## Identity
 
