@@ -4,7 +4,7 @@ import {
   decodeStreetSpace,
   type StreetSpacePoints,
 } from './v2/street-space-bake';
-import { hashString } from '../../../shared/rng';
+import { hash3, hashString, Rng } from '../../../shared/rng';
 import { mapSeason } from '../maps/shared/climate';
 import { setPackSeason } from '../assets/builders/tree-packs';
 import { setRoadCanopy, setRoadTone } from '../engine/road-surface';
@@ -12,6 +12,8 @@ import type {
   BarrierRule,
   BuildingDef,
   MapDef,
+  ServiceLot,
+  ServicePark,
   StageDef,
 } from '../maps/shared/types';
 import { dropRailRules } from './drop-rails';
@@ -101,6 +103,18 @@ import {
 } from './service-park';
 import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
+import type { Way } from './v2/network';
+
+/** People assets of a service park (a park gate keeps them behind its row). */
+const PARK_PEOPLE = new Set([
+  'spectator',
+  'photographer',
+  'visitor',
+  'marshal',
+  'mechanic',
+  'crew',
+  'driver',
+]);
 
 /** A stage-road bridge this far above a street (m) spans it: the street's sidewalks run on beneath. */
 const BENEATH_CLEARANCE = 3;
@@ -214,6 +228,8 @@ export class World implements GroundProvider {
   readonly cornerFans: ScatterInstance[];
   /** Service park beside the start (StageDef.servicePark, world/service-park.ts), also in `scatter`. */
   readonly servicePark?: ServiceParkLayout;
+  /** StageDef.servicePark with its stage-placed lots (`ServicePark.placed`) set on their streets, in `lots`. */
+  readonly parkDef?: ServicePark;
 
   /** Ground moisture texture for the grass tint (baked on first use, world/ground-moisture.ts). */
   get moisture(): GroundMoisture {
@@ -291,7 +307,8 @@ export class World implements GroundProvider {
       this.gen.buildingDistance = (x, z) => this.buildings.distance(x, z, 16);
     const b = { ...map.bounds, ...map.scatterBounds };
     const m = RENDER_MARGIN * 0.6;
-    const parkDef = this.stageDef.servicePark;
+    const parkDef = (this.parkDef =
+      this.stageDef.servicePark && this.placeLots(this.stageDef.servicePark));
     const parkQ = newPathQuery();
     const parkLq = newLakeQuery();
     if (parkDef)
@@ -311,6 +328,11 @@ export class World implements GroundProvider {
             parkQ.distance < parkQ.halfWidth + r + 2) ||
           (!!this.gen.lakes?.query(x, z, parkLq) && parkLq.sd < r + 2),
       });
+    // Nobody stands past a park gate (ServicePark.gates).
+    if (this.servicePark && parkDef?.gates?.length)
+      this.servicePark.instances = this.servicePark.instances.filter(
+        (i) => !PARK_PEOPLE.has(i.asset) || !this.pastGate(i.x, i.z),
+      );
     // Pack trees and shrubs wear the map's season (shared materials: set before anything is built).
     setPackSeason(mapSeason(map.environment));
     setRoadTone(map.road.tone ?? 1);
@@ -442,7 +464,7 @@ export class World implements GroundProvider {
             ? { finish: this.stage.finish }
             : { start: this.stage.start, finish: this.stage.finish },
           map.country,
-        )
+        ).filter((f) => !this.pastGate(f.x, f.z))
       : [];
     for (const inst of [
       ...roadsideInstances(
@@ -926,19 +948,207 @@ export class World implements GroundProvider {
     return this.landmarks.some((l) => l.keepsClear?.(x, z));
   }
 
+  /**
+   * A service park's stage-placed lots (`ServicePark.placed`) as world lots, after its own: each on the street at its
+   * stage metre and offset (the way whose pavement holds that point, nearest its middle), along it, its public edge on
+   * the kerb facing the stage; with no street there, along the stage road.
+   */
+  private placeLots(def: ServicePark): ServicePark {
+    if (!def.placed?.length) return def;
+    const ways = this.gen.netField?.net.ways ?? [];
+    const placed = def.placed.map(({ along, offset, width, ...rest }) => {
+      const s = this.stageRoad.at(along);
+      // (right of travel: (-tz, tx))
+      const px = s.x - s.tz * offset;
+      const pz = s.z + s.tx * offset;
+      let best: { w: Way; i: number; u: number } | undefined;
+      let bestD = Infinity;
+      for (const w of ways) {
+        if (w.stage) continue;
+        const { al, sec } = w;
+        for (let i = 0; i + 1 < al.n; i++) {
+          const dx = px - al.x[i];
+          const dz = pz - al.z[i];
+          if (Math.abs(dx) > 60 || Math.abs(dz) > 60) continue;
+          const u = dx * al.tx[i] + dz * al.tz[i];
+          if (u < 0 || u > al.s[i + 1] - al.s[i]) continue;
+          // (+ left of the way)
+          const t = dx * al.tz[i] - dz * al.tx[i];
+          if (t > sec.paveL || -t > sec.paveR) continue;
+          const d = Math.abs(t - (sec.paveL - sec.paveR) / 2);
+          if (d < bestD) [bestD, best] = [d, { w, i, u }];
+        }
+      }
+      const side = offset < 0 ? -1 : 1;
+      if (!best) {
+        // Off the streets: along the stage road, v away from it (lot frame: v = (-sin h, cos h)).
+        const heading = Math.atan2(s.tz * side, s.tx * side);
+        return { ...rest, x: px, z: pz, heading, width: width ?? 6.2 };
+      }
+      const { w, i, u } = best;
+      const [tx, tz] = [w.al.tx[i], w.al.tz[i]];
+      const fx = w.al.x[i] + tx * u;
+      const fz = w.al.z[i] + tz * u;
+      // The stage on the way's left (+1) or right (-1): the public edge is that kerb.
+      const toStage = (s.x - fx) * tz - (s.z - fz) * tx >= 0 ? 1 : -1;
+      const edge = toStage > 0 ? w.sec.paveL : -w.sec.paveR;
+      const wide = width ?? w.sec.paveL + w.sec.paveR;
+      const t = edge - (toStage * wide) / 2;
+      // u along the way, turned so v (its right) points away from the stage, i.e. to the way's side away from it.
+      const flip = toStage > 0 ? 1 : -1;
+      const lot: ServiceLot = {
+        ...rest,
+        x: fx + tz * t,
+        z: fz - tx * t,
+        heading: Math.atan2(tz * flip, tx * flip),
+        width: wide,
+      };
+      return lot;
+    });
+    return { ...def, lots: [...def.lots, ...placed] };
+  }
+
+  /**
+   * True past a park gate (ServicePark.gates): further along the stage than the row, in the lane it closes (between its
+   * ends, a metre more each side). Nobody stands there: the lane is open to traffic from the stage on that side.
+   */
+  private pastGate(x: number, z: number): boolean {
+    const gates = this.parkDef?.gates;
+    if (!gates?.length) return false;
+    const q = newRoadQuery();
+    this.road.query(x, z, q);
+    if (!q.found) return false;
+    const along = this.stageAlong(q.along);
+    // (`lateral` is left of the map road's direction; a stage run the other way has it on its right)
+    const right = this.stageDef.reverse ? q.lateral : -q.lateral;
+    return gates.some(
+      (g) =>
+        along > g.along &&
+        along < g.along + 150 &&
+        right > Math.min(g.from, g.to) - 1 &&
+        right < Math.max(g.from, g.to) + 1,
+    );
+  }
+
   /** Distance along the stage road of a point `along` the map's road. */
   stageAlong(along: number): number {
     return this.stageDef.reverse ? this.road.length - along : along;
   }
 
+  /**
+   * Road network maps: the ways that leave or join the stage road (its ramps, a carriageway merging into it), each from
+   * its end at the stage road: the way, the sample index there and the step (+1 / -1) walking away from the stage.
+   */
+  netMouths(): { w: Way; i: number; step: 1 | -1 }[] {
+    const net = this.gen.netField?.net;
+    if (!net) return [];
+    const stage = net.ways.filter((w) => w.stage);
+    const out: { w: Way; i: number; step: 1 | -1 }[] = [];
+    for (const w of net.ways) {
+      if (w.stage || w.internal) continue;
+      // (`into`: the way it leaves at its start, the way it joins at its end)
+      if (stage.some((s) => w.into[1] === s))
+        out.push({ w, i: w.al.n - 1, step: -1 });
+      if (stage.some((s) => w.into[0] === s)) out.push({ w, i: 0, step: 1 });
+    }
+    return out;
+  }
+
   /** The side-road junctions in stage-road terms (distance along the stage road, side of its direction of travel). */
   stageJunctions(): { along: number; width: number; side: 1 | -1 }[] {
+    if (!this.gen.junctions.length && this.gen.netField) {
+      // (a road network map: its ramps' mouths on the stage road)
+      return this.netMouths().map(({ w, i }) => {
+        const q = newRoadQuery();
+        this.road.query(w.al.x[i], w.al.z[i], q);
+        return {
+          along: this.stageAlong(q.along),
+          width: w.sec.paveL + w.sec.paveR,
+          side: q.lateral >= 0 !== !!this.stageDef.reverse ? 1 : -1,
+        };
+      });
+    }
     if (!this.stageDef.reverse) return this.gen.junctions;
     return this.gen.junctions.map((j) => ({
       along: this.stageAlong(j.along),
       width: j.width,
       side: (j.side === 1 ? -1 : 1) as 1 | -1,
     }));
+  }
+
+  /**
+   * Emergency vehicles in a closed ramp behind its barrier row (ClosureRule.emergency), queued up the ramp from the row
+   * at sample `i` (`step` walks away from the stage), on its pavement's middle (`mid` left of the centre line), nose to
+   * the stage: maybe a police car, then maybe a fire truck. None past the ramp's end or where a landmark keeps clear.
+   */
+  private rampVehicles(
+    w: Way,
+    i: number,
+    step: 1 | -1,
+    mid: number,
+    share: { police: number; fire: number },
+    seed: number,
+  ): ScatterInstance[] {
+    const out: ScatterInstance[] = [];
+    const al = w.al;
+    const rng = new Rng(hash3(seed, 71, 5, 13));
+    const us = this.map.country !== 'mk';
+    // A point `d` m up the ramp from the row: position and the direction away from the stage.
+    const at = (d: number) => {
+      const s = al.s[i] + step * d;
+      if (s < 0 || s > al.length) return undefined;
+      let k = 0;
+      while (k + 2 < al.n && al.s[k + 1] < s) k++;
+      const f = Math.min(
+        1,
+        Math.max(0, (s - al.s[k]) / (al.s[k + 1] - al.s[k])),
+      );
+      const tx = (al.tx[k] + (al.tx[k + 1] - al.tx[k]) * f) * step;
+      const tz = (al.tz[k] + (al.tz[k + 1] - al.tz[k]) * f) * step;
+      const x = al.x[k] + (al.x[k + 1] - al.x[k]) * f;
+      const z = al.z[k] + (al.z[k + 1] - al.z[k]) * f;
+      // (on the pavement's middle: `mid` to the way's own left)
+      const [lx, lz] = [al.tz[k] * mid, -al.tx[k] * mid];
+      return { x: x + lx, z: z + lz, tx, tz };
+    };
+    const height = (x: number, z: number) => this.analytic.height(x, z);
+    let end = 1.2;
+    const park = (
+      asset: string,
+      length: number,
+      halfL: number,
+      halfW: number,
+      jitter: number,
+    ) => {
+      const p = at(end + length / 2);
+      if (!p || this.keptClear(p.x, p.z)) return false;
+      // Nose (+X) towards the stage: against the walk.
+      const rotY = -Math.atan2(-p.tz, -p.tx) + rng.range(-jitter, jitter);
+      const g = onWheels(height, p.x, p.z, rotY, halfL, halfW);
+      out.push({
+        asset,
+        variant: 0,
+        x: p.x,
+        y: g.y,
+        z: p.z,
+        rotY,
+        scale: 1,
+        tiltX: g.tiltX,
+        tiltZ: g.tiltZ,
+      });
+      end += length + 1.2;
+      return true;
+    };
+    if (rng.chance(share.police)) park('police_car', 4.6, 1.9, 0.8, 0.1);
+    if (rng.chance(share.fire))
+      park(
+        us ? 'fire_truck' : 'fire_truck_mk',
+        9.2,
+        us ? 3.5 : 3,
+        us ? 1.2 : 1.1,
+        0.04,
+      );
+    return out;
   }
 
   /** Side-road mouths closed with a row of barriers (StageDef.closures; with `stageMargin` only along the stage). */
@@ -948,6 +1158,80 @@ export class World implements GroundProvider {
     const out: ScatterInstance[] = [];
     const q = newRoadQuery();
     const pq = newPathQuery();
+    // (a road network map: a row across each ramp where it has left the stage road's edge by `setback`)
+    const seed = hashString(this.stageDef.id);
+    this.netMouths().forEach(({ w, i: i0, step }, mi) => {
+      const width = w.sec.paveL + w.sec.paveR;
+      const n = Math.max(1, Math.ceil(width / rule.length));
+      const half = (n * rule.length) / 2;
+      const setback = rule.setback ?? 4;
+      const park = this.parkDef;
+      for (let i = i0; i >= 0 && i < w.al.n; i += step) {
+        if (Math.abs(w.al.s[i] - w.al.s[i0]) > 120) break;
+        const dx = w.al.tx[i] * step;
+        const dz = w.al.tz[i] * step;
+        const rotY = Math.atan2(-dx, -dz);
+        // the row's centre on the way's centre line between its pavement edges
+        const mid = (w.sec.paveL - w.sec.paveR) / 2;
+        const cx = w.al.x[i] + w.al.tz[i] * mid;
+        const cz = w.al.z[i] - w.al.tx[i] * mid;
+        let clear = true;
+        for (const off of [-half, 0, half]) {
+          const x = cx + Math.cos(rotY) * off;
+          const z = cz - Math.sin(rotY) * off;
+          const rq = newRoadQuery();
+          this.road.query(x, z, rq);
+          if (rq.found && rq.distance - rq.halfWidth < setback) clear = false;
+          if (park && serviceParkOccupies(park, x, z, 2)) clear = false;
+        }
+        if (!clear) continue;
+        if (this.keptClear(cx, cz)) break;
+        for (let k = 0; k < n; k++) {
+          const off = (k - (n - 1) / 2) * rule.length;
+          const x = cx + Math.cos(rotY) * off;
+          const z = cz - Math.sin(rotY) * off;
+          out.push({
+            asset: rule.asset,
+            variant: 0,
+            x,
+            y: this.analytic.height(x, z),
+            z,
+            rotY,
+            scale: 1,
+            tiltX: 0,
+            tiltZ: 0,
+          });
+        }
+        if (rule.emergency)
+          out.push(
+            ...this.rampVehicles(w, i, step, mid, rule.emergency, seed + mi),
+          );
+        break;
+      }
+    });
+    // Rows across the side lanes the crowd stands in (ServicePark.gates), square to the stage road.
+    for (const g of this.parkDef?.gates ?? []) {
+      const s = this.stageRoad.at(g.along);
+      const rotY = Math.atan2(-s.tx, -s.tz);
+      const n = Math.max(1, Math.ceil(Math.abs(g.to - g.from) / rule.length));
+      const mid = (g.from + g.to) / 2;
+      for (let i = 0; i < n; i++) {
+        const lat = mid + (i - (n - 1) / 2) * rule.length;
+        const x = s.x - s.tz * lat;
+        const z = s.z + s.tx * lat;
+        out.push({
+          asset: rule.asset,
+          variant: 0,
+          x,
+          y: this.analytic.height(x, z),
+          z,
+          rotY,
+          scale: 1,
+          tiltX: 0,
+          tiltZ: 0,
+        });
+      }
+    }
     for (const j of this.gen.junctions) {
       if (j.width < (rule.minWidth ?? 2.5)) continue;
       if (rule.stageMargin !== undefined) {

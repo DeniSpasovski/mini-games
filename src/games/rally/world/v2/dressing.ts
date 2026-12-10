@@ -317,6 +317,12 @@ function boxAlong(
   };
 }
 
+/** A cut wall's collider stands this far over its coping (m) where a railing / chain-link stands on it, else this. */
+const WALL_RIM_FENCE = 1.0;
+const WALL_RIM = 0.15;
+/** ... clear of another road's pavement at its top by this much (m, from the piece's centre). */
+const RIM_PAD = 1.6;
+
 /** A barrier's collider keeps on another way's pavement edge when that way runs within this cosine of its line. */
 const BESIDE_COS = 0.95;
 
@@ -337,10 +343,12 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
     s0: number,
     s1: number,
     tAt: number | ((i: number) => number),
-    h: number,
+    hAt: number | ((fr: Fr) => number),
     thick: number,
     base: (fr: Fr) => number,
     beside = false,
+    /** How far past another way's pavement edge a piece still counts as on it (m). */
+    pad = 0.3,
   ) => {
     const lt = (fr: Fr) => {
       const t = typeof tAt === 'number' ? tAt : tAt(fr.i);
@@ -351,6 +359,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       const a = frameAt(w, s);
       const b = frameAt(w, e);
       const y = Math.min(base(a), base(b)) - 0.1;
+      const h = typeof hAt === 'number' ? hAt : Math.max(hAt(a), hAt(b));
+      if (!(h > 0.05)) continue;
       // never solid through another road's pavement (a bore wall's end under the parkway above it): any pavement of
       // another way from the piece's foot up to its top
       const tm = lt(a);
@@ -362,7 +372,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
         mz,
         y + h / 2,
         w,
-        0.3,
+        pad,
         h / 2 + 0.6,
         false,
       );
@@ -467,6 +477,35 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
             kind === WALL_CUT ? 3 : PARAPET_H,
             lane ? 0.26 : 0.6,
             (fr) => net.surfaceAt(w, fr.i, fr.f, sg * foot),
+          );
+          // a cut wall taller than that holding open land: solid on up to its coping and the railing / chain-link on
+          // it (the land behind lies at the coping - a car on it drove through the wall's top and its rail into the cut,
+          // the street below the stage road at 3 700 m) - not where it carries a road's edge (that road is the top)
+          if (kind !== WALL_CUT || lane) continue;
+          const footY = (fr: Fr) => net.surfaceAt(w, fr.i, fr.f, sg * foot);
+          const open = (k: number) =>
+            !w.wallCarried[side][k] &&
+            !w.wallLane[side][k] &&
+            !w.wallWing[side][k];
+          const rim = (k: number) =>
+            open(k) && net.wallStyle(w, k).fence !== 'none'
+              ? WALL_RIM_FENCE
+              : WALL_RIM;
+          along(
+            w,
+            s0,
+            s1,
+            t,
+            (fr) =>
+              open(fr.i)
+                ? w.wallTop[side][fr.i] + rim(fr.i) - (footY(fr) + 3)
+                : 0,
+            0.6,
+            (fr) => footY(fr) + 3,
+            false,
+            // (its top at another road's level: never out over that road's edge, the box's half length and thickness
+            // past its centre - the cemetery stretch, where a lane's wall top is the stage road's edge)
+            RIM_PAD,
           );
         }
     }

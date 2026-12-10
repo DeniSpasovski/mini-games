@@ -87,7 +87,7 @@ const ENTRIES: MapEntry[] = [
   {
     info: jackieInfo,
     load: async () => (await import('./jackie/map')).jackieMap,
-    models: ['yard'],
+    models: ['park', 'yard'],
   },
   {
     info: rattlerInfo,
