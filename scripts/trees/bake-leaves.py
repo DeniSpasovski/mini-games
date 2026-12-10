@@ -14,6 +14,7 @@ sprite's vertex colour (the species palette over `mean`) is what a cluster avera
 `<style>.webp` = sRGB albedo + alpha; `<style>-n.webp` (half size) = the pack's normal map turned with the image
 (x = image right, y = down the rows, OpenGL-style tangent space as the drawn atlas), R / G = x / y, B = thickness
 (stacked or shaded leaves and wood: 1, one sunlit leaf: low); z is rebuilt at decode (trees/leafphoto.ts).
+Afterwards run scripts/trees/dim-leaf-stems.py (the pale stems; the baked `mean` stays as this script prints it).
 """
 import io
 import json
