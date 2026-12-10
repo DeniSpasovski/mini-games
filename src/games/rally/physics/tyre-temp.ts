@@ -24,18 +24,18 @@ export interface TempWindow {
   /** Grip factor left when stone cold / cooked (on hard ground; loose ground halves the loss). */
   cold: number;
   hot: number;
+  /**
+   * Share of the tread surface in the temperature grip follows (`gripTemp`; the rest is the core). The bulk of the tread
+   * tracks grip best; the surface's flash heat counts for more in a soft, high-hysteresis compound and less in a deep,
+   * stiff tread (more bulk to heat).
+   */
+  surface: number;
 }
 
 /** °C below the window over which a tyre goes from `cold` to full grip. */
 export const COLD_SPAN = 45;
 /** °C above the window over which a tyre goes from full grip to `hot`. */
 export const HOT_SPAN = 35;
-/**
- * Share of the surface temperature in the grip temperature (the rest is the core): on tarmac the whole patch works,
- * on loose ground the tread face biting the stones does, so grip there follows the surface more.
- */
-const SURFACE_SHARE = 0.4;
-const LOOSE_SURFACE_SHARE = 0.8;
 // Surface (°C/s): sliding friction work per unit of nominal load in, heat out to the core, the air (more with
 // speed) and the ground under the tyre.
 const SLIDE_HEAT = 3;
@@ -75,9 +75,8 @@ export function startTemp(c: Climate): number {
   return c.air;
 }
 
-/** The temperature grip follows (°C): the core plus a share of the surface (`loose` 0 = tarmac ... 1 = gravel). */
-export function gripTemp(surface: number, core: number, loose = 0): number {
-  const share = SURFACE_SHARE + (LOOSE_SURFACE_SHARE - SURFACE_SHARE) * loose;
+/** The temperature grip follows (°C): the core plus the compound's share (`TempWindow.surface`) of the surface. */
+export function gripTemp(surface: number, core: number, share: number): number {
   return core + share * (surface - core);
 }
 
@@ -108,6 +107,8 @@ export function tempLevel(t: number, w: TempWindow): number {
 export interface TyreHeatInput {
   surfaceTemp: number;
   coreTemp: number;
+  /** The compound's surface share (`TempWindow.surface`). */
+  surfaceShare: number;
   contact: boolean;
   /** Tyre force magnitude (N) and sliding speed of the contact patch (m/s). */
   force: number;
@@ -147,5 +148,5 @@ export function stepTemp(i: TyreHeatInput, c: Climate, dt: number): number {
   }
   i.surfaceTemp = Math.min(MAX_SURFACE, ts + rs * dt);
   i.coreTemp = Math.min(MAX_CORE, tc + rc * dt);
-  return gripTemp(i.surfaceTemp, i.coreTemp, i.contact ? i.surface.loose : 0);
+  return gripTemp(i.surfaceTemp, i.coreTemp, i.surfaceShare);
 }

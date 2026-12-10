@@ -230,6 +230,7 @@ export class Vehicle {
   private heatIn: TyreHeatInput = {
     surfaceTemp: 0,
     coreTemp: 0,
+    surfaceShare: 0.4,
     contact: false,
     force: 0,
     slideSpeed: 0,
@@ -946,6 +947,7 @@ export class Vehicle {
     const c = this.climate;
     if (!c || !this.tyre) return;
     const h = this.heatIn;
+    h.surfaceShare = TYRES[this.tyre].temp.surface;
     for (const w of this.wheels) {
       h.surfaceTemp = w.surfaceTemp;
       h.coreTemp = w.coreTemp;

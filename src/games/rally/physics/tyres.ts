@@ -70,7 +70,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     },
     slide: [0.95, 0.9],
     response: 0.8,
-    temp: { lo: 66, hi: 104, cold: 0.72, hot: 0.78 },
+    temp: { lo: 66, hi: 104, cold: 0.72, hot: 0.78, surface: 0.45 },
     wetLoss: 1.4,
     dryOnly: true,
   },
@@ -96,7 +96,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     },
     slide: [1, 0.92],
     response: 0.85,
-    temp: { lo: 78, hi: 120, cold: 0.7, hot: 0.86 },
+    temp: { lo: 78, hi: 120, cold: 0.7, hot: 0.86, surface: 0.3 },
     wetLoss: 1.5,
     dryOnly: true,
   },
@@ -123,7 +123,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     },
     slide: [1, 0.97],
     response: 1,
-    temp: { lo: 38, hi: 78, cold: 0.82, hot: 0.72 },
+    temp: { lo: 38, hi: 78, cold: 0.82, hot: 0.72, surface: 0.4 },
     wetLoss: 0.6,
   },
   mixed: {
@@ -148,7 +148,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     },
     slide: [1, 1],
     response: 1,
-    temp: { lo: 55, hi: 95, cold: 0.86, hot: 0.85 },
+    temp: { lo: 55, hi: 95, cold: 0.86, hot: 0.85, surface: 0.35 },
     wetLoss: 1,
   },
   gravel_hard: {
@@ -174,7 +174,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     },
     slide: [1.06, 1],
     response: 1.15,
-    temp: { lo: 58, hi: 98, cold: 0.86, hot: 0.88 },
+    temp: { lo: 58, hi: 98, cold: 0.86, hot: 0.88, surface: 0.25 },
     wetLoss: 0.9,
   },
   gravel: {
@@ -200,7 +200,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     },
     slide: [1.08, 1.03],
     response: 1.25,
-    temp: { lo: 46, hi: 86, cold: 0.9, hot: 0.83 },
+    temp: { lo: 46, hi: 86, cold: 0.9, hot: 0.83, surface: 0.3 },
     wetLoss: 0.85,
   },
 };

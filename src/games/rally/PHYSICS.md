@@ -316,7 +316,9 @@ without it the Tarmac tyre arrived at Petralica's gravel at 116 km/h and slid 30
 
 Cold tyres grip less, tyres overheated by sliding grip less, in between they are at full grip. Two temperatures per tyre:
 the tread **surface** (`WheelState.surfaceTemp`, moves in seconds) and the **core** (`coreTemp`, the carcass, moves over
-a minute or two); grip follows `temp` = core + 0.4 x (surface - core) on tarmac, up to 0.8 on loose ground (`gripTemp`). The HUD tyre shows the core (the tyre's state), its
+a minute or two); grip follows `temp` = core + share x (surface - core) (`gripTemp`), the share per compound (`TempWindow.surface`, table below):
+the bulk of the tread tracks grip best, the surface's flash heat counts more in a soft, high-hysteresis compound and less
+in a deep, stiff tread. The HUD tyre shows the core (the tyre's state), its
 outline the surface while a slide has it hotter than the core. Only with a climate (`Vehicle.setClimate`; the game sets it from the map, `null` = off, so tool
 pages and the reference tests above are unchanged).
 
@@ -349,14 +351,14 @@ pages and the reference tests above are unchanged).
   grip input (`tire.ts` and the cached surface tables are untouched); the autopilot's corner plan includes it
   (`tempGripFor`).
 
-| Tyre        | Window    | Cold grip | Overheated grip |
-| ----------- | --------- | --------- | --------------- |
-| Tarmac Soft | 66-104 °C |
-| Tarmac Hard | 78-120 °C |
-| Tarmac Wet  | 38-78 °C  |
-| Mixed       | 60-100 °C |
-| Gravel Hard | 58-98 °C  |
-| Gravel Soft | 46-86 °C  |
+| Tyre        | Window    | Cold grip | Overheated grip | Surface share |
+| ----------- | --------- | --------- | --------------- | ------------- |
+| Tarmac Soft | 66-104 °C | 0.72      | 0.78            | 0.45          |
+| Tarmac Hard | 78-120 °C | 0.70      | 0.86            | 0.30          |
+| Tarmac Wet  | 38-78 °C  | 0.82      | 0.72            | 0.40          |
+| Mixed       | 55-95 °C  | 0.86      | 0.85            | 0.35          |
+| Gravel Hard | 58-98 °C  | 0.86      | 0.88            | 0.25          |
+| Gravel Soft | 46-86 °C  | 0.90      | 0.83            | 0.30          |
 
 Feel targets (`tests/rally/tyre-temp.test.ts`, Skoda Rally, tarmac tyre, 20 °C): a 60 km/h circle brings the tyre into its window in about 40 s, a donut
 overheats it in seconds and a straight cools the surface back while the core stays warm; cold grip is clearly below warm. Real tyres: the surface reacts in
