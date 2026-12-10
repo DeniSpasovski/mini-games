@@ -205,6 +205,28 @@ export interface Projection {
   d: number;
 }
 
+/**
+ * Point at arc length `s`, its tangent the chord of the segment holding it: square to it is the line where the arc
+ * length `projectOnSegment` gives passes `s` (a way's end at a junction cut: its paving, the field and the junction's
+ * mouth all end on that one line).
+ */
+export function cutAt(
+  al: Alignment,
+  s: number,
+  out: { x: number; z: number; tx: number; tz: number },
+): typeof out {
+  pointAt(al, s, out);
+  const i = sampleAt(al, s);
+  const ex = al.x[i + 1] - al.x[i];
+  const ez = al.z[i + 1] - al.z[i];
+  const l = Math.hypot(ex, ez);
+  if (l > 1e-6) {
+    out.tx = ex / l;
+    out.tz = ez / l;
+  }
+  return out;
+}
+
 export function projectOnSegment(
   al: Alignment,
   i: number,
