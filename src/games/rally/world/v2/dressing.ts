@@ -340,6 +340,9 @@ export function edgeLineOut(w: Way, side: 0 | 1, i: number, f: number): number {
   return Math.abs(worldT(w, i, f, sg * best)) + bw / 2;
 }
 
+/** Scale of a prop placed hidden (`sand_spill`). */
+const HIDDEN_SCALE = 0.001;
+
 /** The sand barrels of every nose with rows (`rigidNoses`): front row out ahead, centred on the nose's line. */
 export function cushionBarrels(
   net: Network,
@@ -550,8 +553,11 @@ export function netInstances(
       }
   }
   // sand barrels in front of the rigid noses the map lists (`cushion` patches)
-  for (const b of cushionBarrels(net, field))
+  // (each with its burst twin standing hidden on the same spot: shown when the drum is hit)
+  for (const b of cushionBarrels(net, field)) {
     put('sand_barrel', 0, b.x, b.y, b.z, b.yaw);
+    put('sand_spill', 0, b.x, b.y, b.z, b.yaw, HIDDEN_SCALE);
+  }
   // delineators on the median Jersey where the map lists them (`medianDelineators`)
   for (const d of medianDelineators(net, field))
     put('barrier_delineator', 0, d.x, d.y, d.z, d.yaw);

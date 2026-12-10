@@ -820,7 +820,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   run end is still swept.
 - **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
   or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
-  (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, solid) only from the map's `cushion`
+  (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, breakable: it bursts into a sand spray (`game/sand-burst.ts`, the dust and gravel pools), is replaced by its hidden twin `sand_spill` (heap, torn shell, lid) and takes 3 % of the car's speed) only from the map's `cushion`
   patches (OSM way + side + nose index, rows front first, counts from the drive videos); a nose not listed gets none. A
   cluster centres on a paved gore's nose and steps onto the shoulder in front of a rail end, never closer than
   `BARREL_CLEAR` to the lane edge line (`edgeLineOut`). Test `tests/rally/jackie-cushions.test.ts`.

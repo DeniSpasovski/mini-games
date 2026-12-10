@@ -127,6 +127,7 @@ import {
   guardRail,
   jerseyBarrier,
   sandBarrel,
+  sandSpill,
   barrierDelineator,
 } from './builders/structures';
 import {
@@ -225,6 +226,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   guard_rail: guardRail,
   crash_cushion: crashCushion,
   sand_barrel: sandBarrel,
+  sand_spill: sandSpill,
   barrier_delineator: barrierDelineator,
   street_car: streetCar,
   taxi,
