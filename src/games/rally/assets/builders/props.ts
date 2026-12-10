@@ -650,6 +650,49 @@ export const chevronSign = chevronBoard('chevron');
 export const chevronSignUs = chevronBoard('chevron_us');
 
 /**
+ * The US freeway curve chevron (one bold chevron, portrait, the freeway size 36 x 48 in: 0.91 x 1.22 m) on one square
+ * post, its foot ~1.5 m up so the row reads over a Jersey barrier. Variant 0 points left, 1 points right.
+ */
+export const chevronSignW18: AssetBuilder = ({ variant, lod }) => {
+  const [W, H, Y] = [0.91, 1.22, 2.11];
+  const metal: BufferGeometry[] = [];
+  metal.push(
+    box(
+      0.065,
+      Y + H / 2 - 0.05,
+      0.065,
+      0,
+      (Y + H / 2 - 0.05) / 2,
+      -0.06,
+      '#a7abaf',
+    ),
+  );
+  for (const y of [Y - 0.35, Y + 0.35])
+    metal.push(box(W - 0.06, 0.05, 0.025, 0, y, -0.025, '#b9bcbf'));
+  metal.push(box(W, H, 0.004, 0, Y, -0.004, '#c4c6c8'));
+  if (lod === 0)
+    for (const [w, h, x, y] of [
+      [W, 0.02, 0, Y + H / 2 - 0.01],
+      [W, 0.02, 0, Y - H / 2 + 0.01],
+      [0.02, H, -W / 2 + 0.01, Y],
+      [0.02, H, W / 2 - 0.01, Y],
+    ] as const)
+      metal.push(box(w, h, 0.018, x, y, -0.011, '#b2b5b8'));
+  const front = new PlaneGeometry(W, H);
+  if (variant === 1) {
+    const uv = front.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  }
+  front.translate(0, Y, 0.001);
+  return {
+    parts: [
+      { geometry: merge(metal), material: getMaterial('props') },
+      { geometry: front.toNonIndexed(), material: getMaterial('chevron_w18') },
+    ],
+  };
+};
+
+/**
  * US post-mounted road signs, one per variant, their faces from the `us_signs` atlas (256 px cells, 4 x 2): 0-3 the
  * green EXIT 2-5 sign at a gore nose on two posts (EXIT 2 with the yellow 25 MPH plate under it), 4 SPEED LIMIT 45,
  * 5 the curve-right and 6 the winding-road diamond with the 25 MPH plate, on one post. Aluminium backs, galvanised

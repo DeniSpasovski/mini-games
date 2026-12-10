@@ -1710,6 +1710,8 @@ export interface RoadsideRule {
   depth?: number;
   /** Rotate to face the road (signs / spectators). */
   faceRoad?: boolean;
+  /** With `faceRoad`: turned this many degrees further, towards the driver coming along the stage (curve boards). */
+  towardDriver?: number;
   /** Line up with the road, local -X towards it (delineator posts). */
   alongRoad?: boolean;
   scale?: [number, number];
