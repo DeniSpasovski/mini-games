@@ -454,6 +454,8 @@ export const jackieMap: MapDef = {
       {
         // (its lane side 0.7 m off the lane's edge, the hatch there; its stage side 0.35 m off the stage road's)
         stations: [
+          [151, -4.4, -12.2],
+          [155, -4.4, -11.35],
           [160, -4.4, -10.3],
           [165, -4.4, -9.3],
           [170, -4.4, -8.3],
