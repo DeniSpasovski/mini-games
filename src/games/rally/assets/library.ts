@@ -7,6 +7,7 @@ import { crewSeated } from './builders/crew';
 import {
   chevronSign,
   chevronSignUs,
+  chevronSignW18,
   usRoadSign,
   forestSign,
   cobraLamp,
@@ -209,6 +210,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   marker_post: markerPost,
   chevron_sign: chevronSign,
   chevron_sign_us: chevronSignUs,
+  chevron_sign_w18: chevronSignW18,
   us_road_sign: usRoadSign,
   forest_sign: forestSign,
   house_door: houseDoor,

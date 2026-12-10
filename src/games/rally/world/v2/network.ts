@@ -252,8 +252,14 @@ export function jerseyFoot(
   if (!me) return y;
   const a = Math.min(me.gap.length - 1, Math.max(0, i));
   const b = Math.min(me.gap.length - 1, a + 1);
-  const gap = me.gap[a] + (me.gap[b] - me.gap[a]) * f;
-  const fh = me.h[a] + (me.h[b] - me.h[a]) * f;
+  // (where the paved median starts or ends between two samples - a handover from the Jersey of the carriageway beside,
+  // `medianHandover` - its plane holds to that end: not the paving's own edge there, a step up against the other
+  // Jersey's end, the start's other carriageway at 248 m)
+  const ok = (k: number) => me.gap[k] > 0.1 && !Number.isNaN(me.h[k]);
+  const k0 = ok(a) ? a : b;
+  const k1 = ok(b) ? b : a;
+  const gap = me.gap[k0] + (me.gap[k1] - me.gap[k0]) * f;
+  const fh = me.h[k0] + (me.h[k1] - me.h[k0]) * f;
   if (!(gap > 0.1) || Number.isNaN(fh)) return y;
   const edge = net.surfaceAt(w, i, f, w.sec.paveL);
   const slope = (fh - edge) / gap;
@@ -5745,6 +5751,12 @@ export class Network {
   rampRailFrom(w: Way): number {
     const osm = w.id.split('.')[0];
     return this.rampRails.find((r) => r.way === osm)?.from ?? 80;
+  }
+
+  /** Ramp `w`'s outer barrier kind where the map's `rampRails` names one (on along its cut walls' foot as well). */
+  rampBarrier(w: Way): 'jersey' | undefined {
+    const osm = w.id.split('.')[0];
+    return this.rampRails.find((r) => r.way === osm)?.kind;
   }
 
   /** Way `w`'s deck edges left / right of its line from the map's `deckStyles` (OSM way id), undefined = its section's. */
