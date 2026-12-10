@@ -155,10 +155,6 @@ export interface TunnelAcoustics {
   length: number;
 }
 
-/** `spawn=@x_z_heading[_y]` (`World.spawn`). */
-export const SPAWN_AT =
-  /^@(-?\d{1,6}(?:\.\d{1,2})?)_(-?\d{1,6}(?:\.\d{1,2})?)_(-?\d{1,3}(?:\.\d{1,2})?)(?:_(-?\d{1,4}(?:\.\d{1,2})?))?$/;
-
 export class World implements GroundProvider {
   readonly gen: TerrainGenerator;
   /** The street space's baked heights (`NetworkDef.streetSpaceBake`) once loaded; `streetSpaceReady` settles then. */
@@ -1515,27 +1511,10 @@ export class World implements GroundProvider {
     };
   }
 
-  /**
-   * Named spawn: "start", a flat-area name (e.g. "pad"), a number = metres along the road, or a spot anywhere in
-   * the world: `@x_z_heading[_y]` (metres, heading in degrees, `y` = the surface height there when it is not the
-   * ground, e.g. a deck).
-   */
+  /** Named spawn: "start", a flat-area name (e.g. "pad"), or a number = metres along the road. */
   spawn(name: string | number): Spawn {
     if (typeof name === 'number' || /^\d+(\.\d+)?$/.test(name))
       return this.roadSpawn(Number(name));
-    const at = SPAWN_AT.exec(name);
-    if (at) {
-      const x = Number(at[1]);
-      const z = Number(at[2]);
-      return {
-        position: new Vector3(
-          x,
-          at[4] === undefined ? this.heightAt(x, z) : Number(at[4]),
-          z,
-        ),
-        heading: (Number(at[3]) * Math.PI) / 180,
-      };
-    }
     const f = this.map.terrain.flatAreas.find((a) => a.name === name);
     if (f)
       return {

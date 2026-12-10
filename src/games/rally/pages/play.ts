@@ -31,7 +31,6 @@ import {
 } from '../game/touch-controls';
 import { formatDelta, formatTime, migrateTimes } from '../game/stage';
 import { DEFAULT_STAGE, getStage, loadStage, stageLinkParams } from '../maps';
-import { SPAWN_AT } from '../world/world';
 import { SETUP_FOR_TYRE, SETUP_IDS } from '../physics/car-setup';
 import { isGearingId } from '../physics/gearing';
 import { parseTyre, TYRES, wetTyre } from '../physics/tyres';
@@ -63,7 +62,7 @@ import {
 
 /**
  * /games/rally/                -> main menu (welcome -> stage -> car, options)
- * /games/rally/?stage=test&car=skoda_rally&livery=3&tyre=tarmac|mixed|gravel&susp=soft|medium|stiff&gear=short|medium|long&spawn=start|pad|<metres>|@x_z_heading[_y]&quality=high
+ * /games/rally/?stage=test&car=skoda_rally&livery=3&tyre=tarmac|mixed|gravel&susp=soft|medium|stiff&gear=short|medium|long&spawn=start|pad|<metres>&quality=high
  *                              -> straight into the stage (deep links from the tool pages, reloads)
  * Old links say `map=<id>`: every old map id is its stage's id, so it is read as the stage.
  */
@@ -210,11 +209,9 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     stage: getStage(raw.stage).id,
     car: getCar(raw.car).id,
     livery: paramInt(String(raw.livery), 0, 9999, 0),
-    spawn:
-      /^(\d{1,6}(\.\d{1,3})?|[a-z][a-z0-9_-]{0,31})$/.test(raw.spawn) ||
-      SPAWN_AT.test(raw.spawn)
-        ? raw.spawn
-        : 'start',
+    spawn: /^(\d{1,6}(\.\d{1,3})?|[a-z][a-z0-9_-]{0,31})$/.test(raw.spawn)
+      ? raw.spawn
+      : 'start',
   };
   const info = getStage(params.stage);
   const loading = overlay(

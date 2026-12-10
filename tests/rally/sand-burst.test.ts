@@ -13,7 +13,6 @@ import {
   emitSandKick,
 } from '../../src/games/rally/game/sand-burst';
 import { Breakables } from '../../src/games/rally/world/breakables';
-import { SPAWN_AT } from '../../src/games/rally/world/world';
 import type {
   ScatterField,
   ScatterInstance,
@@ -151,12 +150,4 @@ test('wheels in a sand spill grip like loose gravel (longer braking on tarmac)',
   expect(plain.surface).toBe('tarmac');
   expect(sandy.surface).toBe('gravel_loose');
   expect(sandy.dist).toBeGreaterThan(plain.dist * 1.15);
-});
-
-test('spawn=@x_z_heading_y drops the car at a spot anywhere in the world', () => {
-  const at = SPAWN_AT.exec('@2977.4_-1975_232.7_-17.4');
-  expect(at?.slice(1)).toEqual(['2977.4', '-1975', '232.7', '-17.4']);
-  expect(SPAWN_AT.test('@10_20_90')).toBe(true);
-  expect(SPAWN_AT.test('@10_20')).toBe(false);
-  expect(SPAWN_AT.test('@a_b_c')).toBe(false);
 });
