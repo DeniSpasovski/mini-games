@@ -1446,6 +1446,7 @@ export function* netMeshJob(
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
   paintedGores(net, field, tiles);
+  kerbedIslands(net, field, tiles);
   tiles.build(group);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
@@ -1891,6 +1892,8 @@ function edgeKerb(
       net.outerBarrier(w, k) === 'none' &&
         w.st[k] === ST_GROUND &&
         w.wall[1][k] === 0 &&
+        // (nor along its own paved gore on that side: the wedge's hatch runs on to the other road, `goreAt`)
+        !(w.gore && w.gore.t[k] < 0) &&
         !field.pavedByOther(xb, zb, h, w, 0.3, 0.6),
     );
     const land = Math.min(h, faceLand(field, fr, xb, zb, -1));
@@ -3839,6 +3842,139 @@ function underMedians(net: Network, field: NetField, tiles: Tiles): void {
         }
         prev = [lo, hi];
       }
+    }
+  }
+}
+
+/** A kerbed gore island's stations resampled this often (m); the last this long blends into the land (m). */
+const KERBED_STEP = 1;
+const KERBED_FADE = 2;
+/** Its kerb: this high over the paving, its sloped face this wide (m). */
+const KERBED_H = 0.15;
+const KERBED_IN = 0.15;
+
+/**
+ * Kerbed gore islands (`NetworkDef.kerbedIslands`): a kerb high over the paving under them (the way's `goreNose` paves
+ * the whole wedge, no thin strip of land between the kerbs), mown grass with a concrete nose and a kerb face round them;
+ * their open end (the wide one) drops to the land over KERBED_FADE.
+ */
+function kerbedIslands(net: Network, field: NetField, tiles: Tiles): void {
+  const al = net.stage.al;
+  const frame = (s: number) => {
+    let i = 0;
+    while (i < al.n - 2 && al.s[i + 1] < s) i++;
+    const f = Math.min(
+      1,
+      Math.max(0, (s - al.s[i]) / Math.max(1e-6, al.s[i + 1] - al.s[i])),
+    );
+    const tx = al.tx[i] + (al.tx[i + 1] - al.tx[i]) * f;
+    const tz = al.tz[i] + (al.tz[i + 1] - al.tz[i]) * f;
+    const l = Math.hypot(tx, tz) || 1;
+    return {
+      x: al.x[i] + (al.x[i + 1] - al.x[i]) * f,
+      z: al.z[i] + (al.z[i + 1] - al.z[i]) * f,
+      // (right of travel)
+      rx: -tz / l,
+      rz: tx / l,
+    };
+  };
+  // (the paving under the island: the highest surface there, else the land)
+  const base = (x: number, z: number) =>
+    field.top(x, z)?.h ?? field.ground(x, z);
+  for (const il of net.kerbedIslands) {
+    const st = il.stations;
+    if (st.length < 2) continue;
+    const s0 = st[0][0];
+    const s1 = st[st.length - 1][0];
+    const rows: { s: number; a: number; b: number }[] = [];
+    for (let s = s0; s < s1; s += KERBED_STEP) {
+      let k = 0;
+      while (k < st.length - 2 && st[k + 1][0] < s) k++;
+      const f = (s - st[k][0]) / Math.max(1e-6, st[k + 1][0] - st[k][0]);
+      rows.push({
+        s,
+        a: st[k][1] + (st[k + 1][1] - st[k][1]) * f,
+        b: st[k][2] + (st[k + 1][2] - st[k][2]) * f,
+      });
+    }
+    rows.push({ s: s1, a: st[st.length - 1][1], b: st[st.length - 1][2] });
+    // each row: its outline on the paving (side a, side b) and its top a kerb high over it (down to the land at the open
+    // end), set in from the outline by the kerb's sloped face (the parkway's edge kerb, the drive video's small kerb)
+    const rowsAt = rows.map((r) => {
+      const fr = frame(r.s);
+      const fade = Math.min(1, (r.s - s0) / KERBED_FADE);
+      const inset = Math.min(KERBED_IN, Math.abs(r.b - r.a) / 2);
+      const dir = Math.sign(r.b - r.a) || 1;
+      const at = (t: number) => {
+        const x = fr.x + fr.rx * t;
+        const z = fr.z + fr.rz * t;
+        const h = base(x, z);
+        return { x, z, h, top: h + KERBED_H * fade };
+      };
+      return {
+        foot: [at(r.a), at(r.b)],
+        top: [
+          at(r.a + dir * inset),
+          at((r.a + r.b) / 2),
+          at(r.b - dir * inset),
+        ],
+      };
+    });
+    const cx = rowsAt[0].top[1].x;
+    const cz = rowsAt[0].top[1].z;
+    const lawn = tiles.at('lawn', cx, cz);
+    const conc = tiles.at('edgeKerb', cx, cz);
+    // (wound facing up as the street medians are: by the turn in x, z)
+    const tri = (
+      acc: Acc,
+      a: number,
+      b: number,
+      c: number,
+      pa: { x: number; z: number },
+      pb: { x: number; z: number },
+      pc: { x: number; z: number },
+    ) => {
+      const cross =
+        (pb.x - pa.x) * (pc.z - pa.z) - (pb.z - pa.z) * (pc.x - pa.x);
+      if (cross < 0) acc.tri(a, b, c);
+      else acc.tri(a, c, b);
+    };
+    for (let k = 0; k + 1 < rows.length; k++) {
+      const isNose = rows[k + 1].s > s1 - il.nose;
+      const acc = isNose ? conc : lawn;
+      const tex = isNose ? 4 : TEX;
+      const id = (p: { x: number; z: number; top: number }) =>
+        acc.v(p.x, p.top, p.z, p.x / tex, p.z / tex, isNose ? 0.82 : 1);
+      const p0 = rowsAt[k].top;
+      const p1 = rowsAt[k + 1].top;
+      const r0 = p0.map(id);
+      const r1 = p1.map(id);
+      for (const i of [...r0, ...r1]) acc.up.push(i);
+      for (let c = 0; c < 2; c++) {
+        tri(acc, r0[c], r1[c], r1[c + 1], p0[c], p1[c], p1[c + 1]);
+        tri(acc, r0[c], r1[c + 1], r0[c + 1], p0[c], p1[c + 1], p0[c + 1]);
+      }
+    }
+    // the kerb's sloped face: up side a to the nose and back down side b, from the outline's foot to the top's edge,
+    // both windings
+    const ring = [
+      ...rowsAt.map((r) => [r.foot[0], r.top[0]] as const),
+      ...rowsAt.map((r) => [r.foot[1], r.top[2]] as const).reverse(),
+    ];
+    let prev: [number, number] | undefined;
+    let run = 0;
+    for (let k = 0; k < ring.length; k++) {
+      const [f, t] = ring[k];
+      if (k > 0)
+        run += Math.hypot(f.x - ring[k - 1][0].x, f.z - ring[k - 1][0].z);
+      // (uv as the edge kerb's: 4 m a unit, the scan's grimy foot at the road)
+      const lo = conc.v(f.x, f.h - 0.03, f.z, run / 4, 0, 0.85);
+      const hi = conc.v(t.x, t.top, t.z, run / 4, 0.06, 0.95);
+      if (prev) {
+        const [p0, p1] = prev;
+        conc.idx.push(p0, lo, hi, p0, hi, p1, p0, hi, lo, p0, p1, hi);
+      }
+      prev = [lo, hi];
     }
   }
 }
