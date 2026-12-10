@@ -813,6 +813,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   median or verge strip ends at the junction's edge. Test `tests/rally/junction-v2-fillets.test.ts`.
 - **Junction asphalt**: a junction's paving takes its highest-class road's asphalt (`junctionHw`, the parkway's, where a
   ramp or parkway leads; else the street's): one surface and tone per junction.
+- **Junction mouths** (`alignment.ts` `cutAt`): a street's end at a junction cut, the field's end of that street and the
+  junction's mouth all lie square to the chord of the segment holding the cut, so a bending street leaves no grass
+  wedge between its paving and the junction (Myrtle Ave at the deck end) and no gap in the paint over it.
 - **Median pads** (`medianPads`, outline or `{ at, rise }`): a concrete pad on a plane fitted to the median's land; one
   standing proud of it (`rise` over 0.3 m: the cemetery's old pier footing, NOAA 2017 lidar 0.9 m) is weathered cast
   concrete with grimy sides.

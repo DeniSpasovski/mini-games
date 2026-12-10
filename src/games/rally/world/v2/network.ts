@@ -7,6 +7,7 @@ import {
   inPolygon,
   limitGrade,
   pointAt,
+  cutAt,
   type Projection,
   projectOnSegment,
   SegTable,
@@ -3830,14 +3831,14 @@ export class Network {
       maxCut: Math.min(45, al.length * 0.45),
       cut: 0,
       end: (side: 1 | -1, c: number, extra: number): [number, number] => {
-        const s = atEnd ? al.length - c : c;
-        const i = Math.min(al.n - 2, sampleAt(al, s));
-        const f = Math.min(
-          1,
-          Math.max(0, (s - al.s[i]) / (al.s[i + 1] - al.s[i] || 1)),
-        );
-        const x = al.x[i] + (al.x[i + 1] - al.x[i]) * f;
-        const z = al.z[i] + (al.z[i + 1] - al.z[i]) * f;
+        // (square to the chord there, as the way's end row and the field have it: a sample's own tangent turned the
+        // mouth against them on a bending street, a wedge of grass between, Myrtle Ave at the deck end)
+        const { x, z, tx, tz } = cutAt(al, atEnd ? al.length - c : c, {
+          x: 0,
+          z: 0,
+          tx: 0,
+          tz: 0,
+        });
         const t =
           (atEnd ? -1 : 1) *
           side *
@@ -3849,7 +3850,7 @@ export class Network {
               ? sec.paveL
               : sec.paveR) +
             extra);
-        return [x + al.tz[i] * t, z - al.tx[i] * t];
+        return [x + tz * t, z - tx * t];
       },
     };
   }

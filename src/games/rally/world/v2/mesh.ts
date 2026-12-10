@@ -55,6 +55,7 @@ import type { World } from '../world';
 import {
   inPolygon,
   pointAt,
+  cutAt,
   polygonDistance,
   type Projection,
   sampleAt,
@@ -1124,7 +1125,17 @@ interface Frame {
 }
 
 function frameAt(w: Way, s: number): Frame {
-  const fr = pointAt(w.al, s, { x: 0, z: 0, tx: 0, tz: 0 });
+  // (a row on a junction cut: square to the line the junction's mouth and the field end on, `cutAt`)
+  const L = w.al.length;
+  const onCut =
+    (w.cut0 > 0 && Math.abs(s - w.cut0) < 1e-6) ||
+    (w.cut1 > 0 && Math.abs(s - (L - w.cut1)) < 1e-6);
+  const fr = (onCut ? cutAt : pointAt)(w.al, s, {
+    x: 0,
+    z: 0,
+    tx: 0,
+    tz: 0,
+  });
   const i = sampleAt(w.al, s);
   const ds = w.al.s[i + 1] - w.al.s[i] || 1;
   const f = Math.min(1, Math.max(0, (s - w.al.s[i]) / ds));
