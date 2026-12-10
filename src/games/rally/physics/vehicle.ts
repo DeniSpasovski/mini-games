@@ -1013,7 +1013,9 @@ export class Vehicle {
       if (!w.contact) continue;
       // A puddle on a wet road (puddles.ts: the same water the road shows) drags like shallow water.
       if (this.wet > 0 && PUDDLE_SURFACES.has(w.surface.id))
-        w.puddle = puddleDepth(w.contactPoint.x, w.contactPoint.z, this.wet);
+        w.puddle = ground.puddle
+          ? ground.puddle(w.contactPoint.x, w.contactPoint.z, this.wet)
+          : puddleDepth(w.contactPoint.x, w.contactPoint.z, this.wet);
       const level = ground.waterLevel
         ? ground.waterLevel(w.contactPoint.x, w.contactPoint.z)
         : -Infinity;

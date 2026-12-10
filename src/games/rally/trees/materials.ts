@@ -440,6 +440,7 @@ const VERTEX_COLLAPSE = /* glsl */ `
 const FRAGMENT_PARS = /* glsl */ `
 const float TREE_SKY_LEAN = 0.5;
 const float TREE_LEAF_FILL = 0.06;
+const float TREE_WOOD_FILL = 0.1;
 const float DAPPLE_SKY = 0.5;
 // Bark is matte and dusty: a third of the standard sky sheen (on a dark trunk the full one outshines its own brown: blue-grey).
 const float TREE_BARK_SHEEN = 0.35;
@@ -548,6 +549,9 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 		} else reflectedLight.indirectDiffuse *= FALLBACK_AMBIENT;
 	#endif
 	#if ! defined( TREE_SPRITE ) && ! defined( TREE_IMPOSTOR )
+		// Wood in a crown's shade is dark grey-brown, never black: leaves, trunks and the ground bounce light into it (the
+		// baked AO is for the leaves' own shading), so its ambient keeps a floor and a little fill.
+		reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_WOOD_FILL );
 		// Wood sees the ground and the leaves round it as much as the sky (a trunk stands upright), and under a canopy
 		// mostly those: that share of its ambient loses the sky's tint (a trunk in the shade reads grey-brown, not blue).
 		vec3 tAmb = reflectedLight.indirectDiffuse;
@@ -1208,7 +1212,9 @@ function spriteLit(style: LeafStyle, depthOnly: boolean): MeshLambertMaterial {
     FALLBACK_AMBIENT: FALLBACK_AMBIENT.toFixed(2),
     RALLY_FOLIAGE: 0.45,
     // Broad leaves have a pale underside; needles and scale leaves do not.
-    ...(style === 'pine' || style === 'juniper' ? {} : { TREE_UNDERSIDE: 1 }),
+    ...(style === 'pine' || style === 'longpine' || style === 'juniper'
+      ? {}
+      : { TREE_UNDERSIDE: 1 }),
   };
   multi(m);
   hookStandard(m, 'tree-sprite-v23', true, {

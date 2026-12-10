@@ -738,6 +738,11 @@ export class InstanceStreamer {
               ? 0
               : 1;
       }
+      if (inst.tint) {
+        r *= inst.tint[0];
+        g *= inst.tint[1];
+        b *= inst.tint[2];
+      }
       d = {
         m: placedMatrix(inst, new Float32Array(16)),
         t: r,

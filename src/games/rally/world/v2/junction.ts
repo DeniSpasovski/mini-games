@@ -46,6 +46,32 @@ export interface CornerGeo {
 /** Mean width (m) under which a long chord corner is a sliver, not a corner (`clusterOutline`). */
 const SLIVER_W = 0.6;
 
+/** A chord corner with more than this share of its area on the cluster's paving stands in the road (`clusterOutline`). */
+const ON_PAVING = 0.85;
+
+/** The share of polygon p's area (sampled every 0.25 m) inside the paved outline. */
+function pavedShare(p: number[], paved: number[]): number {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (let k = 0; k < p.length; k += 2) {
+    x0 = Math.min(x0, p[k]);
+    x1 = Math.max(x1, p[k]);
+    z0 = Math.min(z0, p[k + 1]);
+    z1 = Math.max(z1, p[k + 1]);
+  }
+  let n = 0;
+  let on = 0;
+  for (let x = x0; x <= x1; x += 0.25)
+    for (let z = z0; z <= z1; z += 0.25) {
+      if (!inPolygon(p, x, z)) continue;
+      n++;
+      if (inPolygon(paved, x, z)) on++;
+    }
+  return n ? on / n : 0;
+}
+
 const leftX = (a: ArmGeo) => a.dz;
 const leftZ = (a: ArmGeo) => -a.dx;
 
@@ -440,6 +466,9 @@ export function clusterOutline(
       Math.abs(area(cp)) / chord < SLIVER_W
     )
       continue;
+    // (nor one lying almost wholly on the cluster's own paving: a wedge of sidewalk standing in the middle of the
+    // junction, X2's 17 m one between the ramp and Cypress Hills St - a corner along the paving's edge keeps)
+    if (kerbN === 2 && paved && pavedShare(cp, paved) > ON_PAVING) continue;
     if (simple(cp) && Math.abs(area(cp)) > 0.3)
       corners.push({ poly: cp, a: i, b: j, kerbN });
   }

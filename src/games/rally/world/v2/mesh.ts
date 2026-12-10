@@ -51,6 +51,7 @@ import {
 } from '../../engine/structure-textures';
 import { farShadowCaster } from '../far-shadow';
 import { SKIRT_DEPTH, SKIRT_W } from '../road-slab';
+import { gravelBase, setupGravelRibbon } from '../gravel-road';
 import type { World } from '../world';
 import {
   inPolygon,
@@ -81,6 +82,7 @@ import {
   runsOf,
   sharesDeck,
   scaleAt,
+  sectionT,
   ST_DECK,
   ST_GROUND,
   ST_TUNNEL,
@@ -589,6 +591,14 @@ function materials(): Record<MatId, MeshStandardMaterial> {
 
 class Tiles {
   private map = new Map<string, Acc>();
+  private gravels = new Map<string, GravelAcc>();
+  /** The gravel ribbon piece of the tile at (x, z) (a surveyed stage's own: its holes in the shader). */
+  gravel(x: number, z: number, relief?: GravelRelief): GravelAcc {
+    const k = `${relief ? 'stage:' : ''}${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+    let a = this.gravels.get(k);
+    if (!a) this.gravels.set(k, (a = new GravelAcc(relief)));
+    return a;
+  }
   at(mat: MatId, x: number, z: number): Acc {
     const k = `${mat}:${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
     let a = this.map.get(k);
@@ -597,6 +607,10 @@ class Tiles {
   }
   build(group: Group): void {
     const m = materials();
+    for (const acc of this.gravels.values()) {
+      const mesh = acc.build();
+      if (mesh) group.add(mesh);
+    }
     for (const [k, acc] of this.map) {
       const id = k.slice(0, k.indexOf(':')) as MatId;
       const mesh = acc.build(m[id]);
@@ -796,7 +810,7 @@ function paintedSteel(): MeshStandardMaterial {
  * fade the colour towards a pale chalky grey, grime streaks running down the vertical faces, rust spots with their
  * bleed under them, and dirt on the tops. Noise as the cast concrete's (`castFormwork`, `CW_NOISE_GLSL`).
  */
-function weatheredSteel(m: MeshStandardMaterial): void {
+function weatheredSteel(m: MeshStandardMaterial, rusty = false): void {
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
@@ -831,9 +845,7 @@ ${CW_NOISE_GLSL}`,
     vec2 q = vert > 0.5 ? vec2( abs( N.x ) > abs( N.z ) ? vWsP.z : vWsP.x, vWsP.y ) : vWsP.xz;
     vec3 c = diffuseColor.rgb;
     float l = dot( c, vec3( 0.3, 0.5, 0.2 ) );
-    // chalky, faded paint in patches
-    float fade = smoothstep( 0.3, 0.72, cwFbm( q * vec2( 0.45, 0.9 ) + 3.0 ) );
-    c = mix( c, mix( vec3( l ), c, 0.45 ) * 1.3 + 0.02, fade * 0.85 );
+${rusty ? RUSTY_STEEL_GLSL : CHALKY_PAINT_GLSL}
     // fine mottling
     c *= 0.8 + 0.34 * cwFbm( q * 3.7 + 11.0 );
     // grime running down the faces
@@ -851,8 +863,25 @@ ${CW_NOISE_GLSL}`,
   }`,
       );
   };
-  m.customProgramCacheKey = () => 'v2-weathered-steel';
+  m.customProgramCacheKey = () =>
+    rusty ? 'v2-weathered-steel-rusty' : 'v2-weathered-steel';
 }
+/** Painted steel in the open: chalky, faded paint in patches. */
+const CHALKY_PAINT_GLSL = `
+    float fade = smoothstep( 0.3, 0.72, cwFbm( q * vec2( 0.45, 0.9 ) + 3.0 ) );
+    c = mix( c, mix( vec3( l ), c, 0.45 ) * 1.3 + 0.02, fade * 0.85 );`;
+/**
+ * Old steel in a tunnel (drive video, westbound under Queens Blvd 0:48-0:54: the stringers and girders black with soot
+ * where the paint holds, rust-brown where it has flaked off): the paint in patches over rust, orange blooms of fresh
+ * rust, soot on the undersides.
+ */
+const RUSTY_STEEL_GLSL = `
+    float paint = smoothstep( 0.3, 0.56, cwFbm( q * vec2( 0.9, 1.8 ) + 5.0 ) );
+    vec3 scale = vec3( 0.2, 0.12, 0.07 ) * ( 0.6 + 0.7 * cwFbm( q * 5.3 + 7.0 ) );
+    c = mix( scale, c, paint );
+    float bloom = smoothstep( 0.74, 0.88, cwFbm( q * 3.1 + 31.0 ) );
+    c = mix( c, vec3( 0.3, 0.15, 0.07 ), bloom * 0.45 );
+    c *= 1.0 - smoothstep( 0.6, 0.9, -N.y ) * 0.35 * cwFbm( q * 1.3 + 2.0 );`;
 /** Sky (environment) light on the v2 structures relative to other materials. */
 const SHADE_SKY = 3.2;
 /**
@@ -879,6 +908,8 @@ function ceilingMaterials() {
   concrete.emissiveMap = concrete.map;
   concrete.emissiveIntensity = CEILING_BOUNCE;
   const steel = paintedSteel().clone();
+  // (a clone drops the shader patch: the tunnel's own, rusty)
+  weatheredSteel(steel, true);
   steel.emissive.setRGB(STRINGER[0], STRINGER[1], STRINGER[2]);
   steel.emissiveIntensity = GIRDER_BOUNCE;
   return (ceilMats = { concrete, steel });
@@ -1415,6 +1446,7 @@ export function* netMeshJob(
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
   paintedGores(net, field, tiles);
+  kerbedIslands(net, field, tiles);
   tiles.build(group);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
@@ -1443,6 +1475,10 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
   const mid = frames[frames.length >> 1];
+  if (w.tpl.pave === 'gravel') {
+    gravelSurface(net, w, s0, s1, tiles);
+    return;
+  }
   if (w.tpl.pave !== 'terrain') {
     // pavement columns (crown at 0, every <= 3.5 m)
     const cols: number[] = [];
@@ -1645,6 +1681,163 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
   }
 }
 
+/** Gravel ribbon rows along a surveyed stage / another gravel way (m) and the most column spacing across it (m). */
+const GRAVEL_ROW_STAGE = 0.5;
+const GRAVEL_ROW = 1;
+const GRAVEL_COL = 0.45;
+/** How far the ribbon reaches past the gravel's edge into the verge, where its stones thin out (m). */
+const GRAVEL_OUT = 0.4;
+/** Metres of road per gravel texture v (gravel-road.ts GR_TEXLEN). */
+const GRAVEL_TEX = 7;
+
+/**
+ * A gravel way's ribbon (the terrain's own gravel, world/gravel-road.ts): rows every GRAVEL_ROW(_STAGE) m, columns
+ * every GRAVEL_COL m out to GRAVEL_OUT past each edge, each vertex on the way's surface (on a surveyed stage its relief:
+ * tracks, ridge, edge stones, washboard, potholes - the shape the physics drives). Its wheel tracks follow the stage's driven
+ * line (`RoadRelief.line`), the same the relief's tracks lie on.
+ */
+function gravelSurface(
+  net: Network,
+  w: Way,
+  s0: number,
+  s1: number,
+  tiles: Tiles,
+): void {
+  const rel = w.relief;
+  const step = rel ? GRAVEL_ROW_STAGE : GRAVEL_ROW;
+  const nr = Math.max(1, Math.ceil((s1 - s0) / step));
+  const sec = w.sec;
+  let widest = 0;
+  for (let i = 0; i < w.al.n; i++)
+    widest = Math.max(widest, (sec.paveL + sec.paveR) * scaleAt(w, i));
+  const nc = Math.max(4, Math.ceil((widest + 2 * GRAVEL_OUT) / GRAVEL_COL));
+  // one ribbon piece per tile it starts in (rows shared at the joins: no crack)
+  let acc: GravelAcc | undefined;
+  let prev: number[] | undefined;
+  let prevRow: number[] | undefined;
+  for (let r = 0; r <= nr; r++) {
+    const s = Math.min(s1, s0 + r * step);
+    const fr = frameAt(w, s);
+    const k = scaleAt(w, fr.i, fr.f);
+    const hl = sec.paveL * k;
+    const hr = sec.paveR * k;
+    const line = rel ? rel.r.lineAt(s * rel.k) : 0;
+    const span = hl + hr + 2 * GRAVEL_OUT;
+    const a = tiles.gravel(fr.x, fr.z, rel);
+    const row: number[] = [];
+    for (let c = 0; c <= nc; c++) {
+      const u = c / nc;
+      const tw = -(hr + GRAVEL_OUT) + u * span;
+      const ts = sectionT(w, fr.i, fr.f, tw);
+      const h = net.surfaceAt(w, fr.i, fr.f, ts);
+      row.push(
+        fr.x + fr.tz * tw,
+        h,
+        fr.z - fr.tx * tw,
+        // (u: 0 = right edge of the ribbon, 1 = left; the fade's 0.075 of it lies about GRAVEL_OUT past the edge)
+        0.012 + 0.976 * u,
+        s / GRAVEL_TEX,
+        tw - line,
+        (tw >= 0 ? hl : hr) - Math.abs(tw),
+        line,
+      );
+    }
+    if (a !== acc) {
+      // a new piece: repeat the last row in it, so the pieces join
+      acc = a;
+      prevRow = prev ? acc.row(prev, nc) : undefined;
+    }
+    const cur = acc.row(row, nc);
+    if (prevRow)
+      for (let c = 0; c < nc; c++)
+        acc.quad(prevRow[c], prevRow[c + 1], cur[c], cur[c + 1]);
+    prevRow = cur;
+    prev = row;
+  }
+}
+
+/** A gravel ribbon piece: position, uv and the wheel-track frame `grX` (gravel-road.ts) per vertex. */
+class GravelAcc {
+  constructor(private relief?: GravelRelief) {}
+  pos: number[] = [];
+  uv: number[] = [];
+  grX: number[] = [];
+  idx: number[] = [];
+  /** Adds a row of vertices (8 values each: x, y, z, u, v, grX); returns their indices. */
+  row(vals: number[], nc: number): number[] {
+    const out: number[] = [];
+    for (let c = 0; c <= nc; c++) {
+      const o = c * 8;
+      out.push(this.pos.length / 3);
+      this.pos.push(vals[o], vals[o + 1], vals[o + 2]);
+      this.uv.push(vals[o + 3], vals[o + 4]);
+      this.grX.push(vals[o + 5], vals[o + 6], vals[o + 7]);
+    }
+    return out;
+  }
+  /** Quad between two rows (a, b on the earlier row, c, d on the later; across = right to left). */
+  quad(a: number, b: number, c: number, d: number): void {
+    this.idx.push(a, c, d, a, d, b);
+  }
+  build(): Mesh | undefined {
+    if (!this.idx.length) return undefined;
+    const g = new BufferGeometry();
+    g.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array(this.pos), 3),
+    );
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
+    g.setAttribute('grX', new BufferAttribute(new Float32Array(this.grX), 3));
+    g.setIndex(this.idx);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const m = new Mesh(g, gravelMaterial(this.relief));
+    m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    // before the terrain (0): its fragments under the road fail the depth test and are never shaded (v1's ribbon)
+    m.renderOrder = -0.2;
+    m.name = 'net:gravel';
+    return m;
+  }
+}
+
+/** A surveyed stage's relief (Way.relief): its holes go in its ribbon's shader. */
+type GravelRelief = NonNullable<Way['relief']>;
+let gravelMat: MeshStandardMaterial | undefined;
+const stageGravelMats = new WeakMap<GravelRelief, MeshStandardMaterial>();
+/**
+ * The gravel ribbon's material: v1's gravel road (road-mesh.ts `getRoadMaterial('road')`), on the same shader; a
+ * surveyed stage's has its potholes and low spots per pixel, and the water in them (gravel-road.ts GR_HOLES).
+ */
+function gravelMaterial(relief?: GravelRelief): MeshStandardMaterial {
+  if (relief) {
+    let m = stageGravelMats.get(relief);
+    if (!m) {
+      m = new MeshStandardMaterial({
+        ...gravelBase(),
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -6,
+      });
+      m.defines = { RALLY_GROUND: 1, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
+      setupGravelRibbon(m, relief);
+      stageGravelMats.set(relief, m);
+    }
+    return m;
+  }
+  if (gravelMat) return gravelMat;
+  const m = new MeshStandardMaterial({
+    ...gravelBase(),
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -6,
+  });
+  m.defines = { RALLY_GROUND: 1, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
+  setupGravelRibbon(m);
+  gravelMat = m;
+  return m;
+}
+
 /**
  * The parkway's low concrete kerb on its outer edge where the map has no barrier there (`wallStyles` barrier 'none'):
  * a sloped (mountable) face, not an upright one (drive video 0:42, 1:21-1:31: a pale band leaning back from a dark joint
@@ -1699,6 +1892,8 @@ function edgeKerb(
       net.outerBarrier(w, k) === 'none' &&
         w.st[k] === ST_GROUND &&
         w.wall[1][k] === 0 &&
+        // (nor along its own paved gore on that side: the wedge's hatch runs on to the other road, `goreAt`)
+        !(w.gore && w.gore.t[k] < 0) &&
         !field.pavedByOther(xb, zb, h, w, 0.3, 0.6),
     );
     const land = Math.min(h, faceLand(field, fr, xb, zb, -1));
@@ -3647,6 +3842,139 @@ function underMedians(net: Network, field: NetField, tiles: Tiles): void {
         }
         prev = [lo, hi];
       }
+    }
+  }
+}
+
+/** A kerbed gore island's stations resampled this often (m); the last this long blends into the land (m). */
+const KERBED_STEP = 1;
+const KERBED_FADE = 2;
+/** Its kerb: this high over the paving, its sloped face this wide (m). */
+const KERBED_H = 0.15;
+const KERBED_IN = 0.15;
+
+/**
+ * Kerbed gore islands (`NetworkDef.kerbedIslands`): a kerb high over the paving under them (the way's `goreNose` paves
+ * the whole wedge, no thin strip of land between the kerbs), mown grass with a concrete nose and a kerb face round them;
+ * their open end (the wide one) drops to the land over KERBED_FADE.
+ */
+function kerbedIslands(net: Network, field: NetField, tiles: Tiles): void {
+  const al = net.stage.al;
+  const frame = (s: number) => {
+    let i = 0;
+    while (i < al.n - 2 && al.s[i + 1] < s) i++;
+    const f = Math.min(
+      1,
+      Math.max(0, (s - al.s[i]) / Math.max(1e-6, al.s[i + 1] - al.s[i])),
+    );
+    const tx = al.tx[i] + (al.tx[i + 1] - al.tx[i]) * f;
+    const tz = al.tz[i] + (al.tz[i + 1] - al.tz[i]) * f;
+    const l = Math.hypot(tx, tz) || 1;
+    return {
+      x: al.x[i] + (al.x[i + 1] - al.x[i]) * f,
+      z: al.z[i] + (al.z[i + 1] - al.z[i]) * f,
+      // (right of travel)
+      rx: -tz / l,
+      rz: tx / l,
+    };
+  };
+  // (the paving under the island: the highest surface there, else the land)
+  const base = (x: number, z: number) =>
+    field.top(x, z)?.h ?? field.ground(x, z);
+  for (const il of net.kerbedIslands) {
+    const st = il.stations;
+    if (st.length < 2) continue;
+    const s0 = st[0][0];
+    const s1 = st[st.length - 1][0];
+    const rows: { s: number; a: number; b: number }[] = [];
+    for (let s = s0; s < s1; s += KERBED_STEP) {
+      let k = 0;
+      while (k < st.length - 2 && st[k + 1][0] < s) k++;
+      const f = (s - st[k][0]) / Math.max(1e-6, st[k + 1][0] - st[k][0]);
+      rows.push({
+        s,
+        a: st[k][1] + (st[k + 1][1] - st[k][1]) * f,
+        b: st[k][2] + (st[k + 1][2] - st[k][2]) * f,
+      });
+    }
+    rows.push({ s: s1, a: st[st.length - 1][1], b: st[st.length - 1][2] });
+    // each row: its outline on the paving (side a, side b) and its top a kerb high over it (down to the land at the open
+    // end), set in from the outline by the kerb's sloped face (the parkway's edge kerb, the drive video's small kerb)
+    const rowsAt = rows.map((r) => {
+      const fr = frame(r.s);
+      const fade = Math.min(1, (r.s - s0) / KERBED_FADE);
+      const inset = Math.min(KERBED_IN, Math.abs(r.b - r.a) / 2);
+      const dir = Math.sign(r.b - r.a) || 1;
+      const at = (t: number) => {
+        const x = fr.x + fr.rx * t;
+        const z = fr.z + fr.rz * t;
+        const h = base(x, z);
+        return { x, z, h, top: h + KERBED_H * fade };
+      };
+      return {
+        foot: [at(r.a), at(r.b)],
+        top: [
+          at(r.a + dir * inset),
+          at((r.a + r.b) / 2),
+          at(r.b - dir * inset),
+        ],
+      };
+    });
+    const cx = rowsAt[0].top[1].x;
+    const cz = rowsAt[0].top[1].z;
+    const lawn = tiles.at('lawn', cx, cz);
+    const conc = tiles.at('edgeKerb', cx, cz);
+    // (wound facing up as the street medians are: by the turn in x, z)
+    const tri = (
+      acc: Acc,
+      a: number,
+      b: number,
+      c: number,
+      pa: { x: number; z: number },
+      pb: { x: number; z: number },
+      pc: { x: number; z: number },
+    ) => {
+      const cross =
+        (pb.x - pa.x) * (pc.z - pa.z) - (pb.z - pa.z) * (pc.x - pa.x);
+      if (cross < 0) acc.tri(a, b, c);
+      else acc.tri(a, c, b);
+    };
+    for (let k = 0; k + 1 < rows.length; k++) {
+      const isNose = rows[k + 1].s > s1 - il.nose;
+      const acc = isNose ? conc : lawn;
+      const tex = isNose ? 4 : TEX;
+      const id = (p: { x: number; z: number; top: number }) =>
+        acc.v(p.x, p.top, p.z, p.x / tex, p.z / tex, isNose ? 0.82 : 1);
+      const p0 = rowsAt[k].top;
+      const p1 = rowsAt[k + 1].top;
+      const r0 = p0.map(id);
+      const r1 = p1.map(id);
+      for (const i of [...r0, ...r1]) acc.up.push(i);
+      for (let c = 0; c < 2; c++) {
+        tri(acc, r0[c], r1[c], r1[c + 1], p0[c], p1[c], p1[c + 1]);
+        tri(acc, r0[c], r1[c + 1], r0[c + 1], p0[c], p1[c + 1], p0[c + 1]);
+      }
+    }
+    // the kerb's sloped face: up side a to the nose and back down side b, from the outline's foot to the top's edge,
+    // both windings
+    const ring = [
+      ...rowsAt.map((r) => [r.foot[0], r.top[0]] as const),
+      ...rowsAt.map((r) => [r.foot[1], r.top[2]] as const).reverse(),
+    ];
+    let prev: [number, number] | undefined;
+    let run = 0;
+    for (let k = 0; k < ring.length; k++) {
+      const [f, t] = ring[k];
+      if (k > 0)
+        run += Math.hypot(f.x - ring[k - 1][0].x, f.z - ring[k - 1][0].z);
+      // (uv as the edge kerb's: 4 m a unit, the scan's grimy foot at the road)
+      const lo = conc.v(f.x, f.h - 0.03, f.z, run / 4, 0, 0.85);
+      const hi = conc.v(t.x, t.top, t.z, run / 4, 0.06, 0.95);
+      if (prev) {
+        const [p0, p1] = prev;
+        conc.idx.push(p0, lo, hi, p0, hi, p1, p0, hi, lo, p0, p1, hi);
+      }
+      prev = [lo, hi];
     }
   }
 }
@@ -6766,6 +7094,50 @@ const EARTH_TOL = COVER_MAX + 1;
 const EARTH_RAMP = 0.6;
 const EARTH_RAMP_W = (COVER_MAX + 1) / EARTH_RAMP;
 
+/**
+ * A surveyed stage's lidar low spots in world space, for the terrain's water on the shoulder (terrain-material.ts
+ * `setLowWater`, the same dishes as relief.ts `lowDips`): per spot two texels (centre x, z, reach, depth) and (first
+ * axis texel, count, half length, half width), then its axis every metre (x, z, metres from the middle, 0). Undefined
+ * when the stage has none.
+ */
+export function lowWaterData(
+  net: Network,
+): { data: Float32Array; count: number } | undefined {
+  const w = net.ways.find((q) => q.relief);
+  const rel = w?.relief;
+  if (!w || !rel || !rel.r.lows.length) return undefined;
+  const lows = rel.r.lows;
+  const pts: number[] = [];
+  const heads: number[] = [];
+  let at = 2 * lows.length;
+  for (const p of lows) {
+    const mid = (p.s0 + p.s1) / 2;
+    const half = (p.s1 - p.s0) / 2;
+    const first = at;
+    let cx = 0;
+    let cz = 0;
+    let m = 0;
+    const axis: [number, number][] = [];
+    for (let st = p.s0; st <= p.s1 + 1e-6; st += 1) {
+      const fr = frameAt(w, Math.min(w.al.length, Math.max(0, st / rel.k)));
+      const x = fr.x + fr.tz * p.t;
+      const z = fr.z - fr.tx * p.t;
+      axis.push([x, z]);
+      pts.push(x, z, st - mid, 0);
+      cx += x;
+      cz += z;
+      m++;
+      at++;
+    }
+    cx /= m;
+    cz /= m;
+    const reach =
+      Math.max(...axis.map(([x, z]) => Math.hypot(x - cx, z - cz))) + p.rt;
+    heads.push(cx, cz, reach, p.d, first, m, half, p.rt);
+  }
+  return { data: new Float32Array([...heads, ...pts]), count: lows.length };
+}
+
 /** Share of the sky light under a tunnel roof (dark inside, the lamps and the portals' daylight only: drive videos). */
 export const TUNNEL_SHADE = 0.8;
 /** Length of one roof zone along a bore (m). */
@@ -7621,7 +7993,9 @@ export function barrierRuns(
   atCutWall = false,
   minLen = 6,
 ): [number, number][] {
-  const kind = atCutWall ? w.tpl.cutBarrier : w.sec.barrier[side];
+  const kind = atCutWall
+    ? (w.tpl.cutBarrier ?? net.rampBarrier(w))
+    : w.sec.barrier[side];
   if (!kind || w.internal) return [];
   if (side === 0 && !atCutWall && w.tpl.sharedMedian)
     minLen = Math.max(minLen, SHARED_MEDIAN_MIN);
@@ -7882,8 +8256,9 @@ export function barrierPlan(
     // the outer side: the map's barrier for that stretch (`wallStyles` barrier), split where it changes
     for (const [s0, s1] of barrierRuns(net, field, w, side, false, 0)) {
       const kindAt = (s: number) =>
-        (side === 1 ? net.outerBarrier(w, sampleAt(w.al, s)) : undefined) ??
-        kind;
+        (side === 1
+          ? (net.outerBarrier(w, sampleAt(w.al, s)) ?? net.rampBarrier(w))
+          : undefined) ?? kind;
       let a = s0;
       let k = kindAt(s0);
       for (const s of rowsBetween(w, s0, s1)) {
@@ -7895,7 +8270,7 @@ export function barrierPlan(
       }
       add(k, a, s1);
     }
-  const cutKind = w.tpl.cutBarrier;
+  const cutKind = w.tpl.cutBarrier ?? net.rampBarrier(w);
   if (cutKind)
     // along the cut walls: the map's barrier at the wall's foot for that stretch (`wallStyles` cutBarrier), split where
     // it changes

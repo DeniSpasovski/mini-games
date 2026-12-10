@@ -193,6 +193,9 @@ export const jackieMap: MapDef = {
       // (0:18-0:27), and from the ashlar cut before the Queens Blvd tunnel through the Kew Gardens interchange (5:22-5:50)
       { from: 0, to: 50, barrier: 'none' },
       { from: 50, to: 280, barrier: 'jersey' },
+      // (none between the lane beside the start and the stage road: their kerbed island and hatch, Street View before the
+      // 2025 work zone - the video's Jerseys there are the work zone's)
+      { from: 120, to: 280, barrier: 'none', edges: ['1084963557.1'] },
       // the decks over Vermont Pl: a concrete Jersey parapet on the outer edge of both carriageways, the guard rail
       // ending against it (video 1:11-1:13, opposite lane 6:38-6:42)
       // (to past the opposite deck's east end at 1 291: no stone parapet stub standing on past its Jersey)
@@ -266,6 +269,9 @@ export const jackieMap: MapDef = {
       { way: '5700378', from: 30 },
       { way: '38841954', from: 0 },
       { way: '5702840', from: 0 },
+      // the on-ramp beside the westbound carriageway at 2 000-2 250: a low concrete barrier along its outer edge and at
+      // the foot of its concrete wall (drive video 1:41-1:48, far side)
+      { way: '5700488', from: 30, kind: 'jersey' },
     ],
     // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
     banks: [
@@ -278,11 +284,12 @@ export const jackieMap: MapDef = {
     // the lanes, a hand under the barrier tops here; aerial: low plants)
     medianBeds: [{ from: 2680, to: 2850, rise: 0.7 }],
     // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete footing (NYS 2024 aerial, ~16 x 5 m;
-    // NOAA 2017 lidar: a flat top 0.9 m over the bed's ground around it)
+    // NOAA 2017 lidar: its flat top ~0.9 m over the lanes is the bed's own top - no step to the bed either side of it,
+    // so it stands a hand proud of the bed's soil)
     medianPads: [
       {
         at: [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
-        rise: 0.9,
+        rise: 0.15,
       },
     ],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
@@ -460,6 +467,27 @@ export const jackieMap: MapDef = {
         -2852, 2018.16, -2856, 2018.83, -2860, 2019.42, -2864, 2019.89, -2868,
         2020.29, -2872, 2020.7, -2876, 2021.19, -2880, 2021.86, -2883, 2022.53,
       ],
+    ],
+    // the kerbed island between the lane beside the start and the stage road (NYC planimetric roadbed outline; Street
+    // View before the 2025 work zone): mown grass, a concrete nose at the point ~20 m past the start, hatch either side
+    kerbedIslands: [
+      {
+        // (its lane side 0.7 m off the lane's edge, the hatch there; its stage side 0.35 m off the stage road's)
+        stations: [
+          [151, -4.4, -12.2],
+          [155, -4.4, -11.35],
+          [160, -4.4, -10.3],
+          [165, -4.4, -9.3],
+          [170, -4.4, -8.3],
+          [175, -4.4, -7.15],
+          [180, -4.4, -6.6],
+          [185, -4.4, -5.8],
+          [190, -4.4, -5.2],
+          [194.6, -4.45, -4.75],
+          [195.6, -4.55, -4.6],
+        ],
+        nose: 5,
+      },
     ],
     // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls
     // included): v1's 36 m minimum span, so the cut walls of the road below end under the decks at the abutments; the
@@ -861,11 +889,11 @@ export const jackieMap: MapDef = {
     })),
   ],
   roadside: [
-    // Curve warning boards on the outside of the tight bends (drive videos: US black arrows on yellow, behind the barriers;
-    // rows of them in the cemetery curves 2 600-2 900 m, the same bends that get the double lane line, `solidLaneRadius`).
-    // The run-out's ramps past the finish (7 500 m) get none.
+    // Curve warning boards on the outside of the tight bends (drive videos: the tall narrow chevron board, one black
+    // chevron on yellow, behind the barriers; rows of them in the cemetery curves 2 600-2 900 m, the same bends that get
+    // the double lane line, `solidLaneRadius`). The run-out's ramps past the finish (7 500 m) get none.
     {
-      asset: 'chevron_sign_us',
+      asset: 'chevron_sign_w18',
       to: 7500,
       every: 16,
       maxRadius: 130,
@@ -875,6 +903,8 @@ export const jackieMap: MapDef = {
       offset: 1.5,
       offsetLeft: 0.45,
       faceRoad: true,
+      // (turned to the driver coming round the bend, as the video's boards are: face-on they show edge-on down the row)
+      towardDriver: 55,
     },
     // Tall twin-arm masts on the median barrier past the Queens Blvd tunnel (drive video 5:37-5:49).
     {

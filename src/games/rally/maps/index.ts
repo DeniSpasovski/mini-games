@@ -4,6 +4,7 @@ import { STAGES_LIST, released } from '../release';
 import { ajvatovciInfo } from './ajvatovci/info';
 import { galichicaInfo } from './galichica/info';
 import { jackieInfo } from './jackie/info';
+import { rattlerInfo } from './rattler/info';
 import { petralicaInfo } from './petralica/info';
 import { testMap } from './test/map';
 import { vodnoInfo } from './vodno/info';
@@ -85,7 +86,12 @@ const ENTRIES: MapEntry[] = [
   {
     info: jackieInfo,
     load: async () => (await import('./jackie/map')).jackieMap,
-    models: ['yard'],
+    models: ['park', 'yard'],
+  },
+  {
+    info: rattlerInfo,
+    load: async () => (await import('./rattler/map')).rattlerMap,
+    models: [],
   },
 ];
 
