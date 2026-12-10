@@ -528,6 +528,12 @@
     "note": "lidar: the lane's top at the south abutment"
   },
   {
+    "op": "goreNose",
+    "edge": "1084963557.1",
+    "nose": 8,
+    "note": "the wedge between the lane beside the start and the stage road is paved under its kerbed island (map.ts kerbedIslands), no thin strip of land"
+  },
+  {
     "op": "dropEdge",
     "edge": "430619122.0",
     "note": "no lane under the parkway at Wesley Way (2 585 m): its ends lie on the ground 4.7 m over the parkway's cut, no trench down to a portal (NOAA 2017 lidar); the cut's walls run on unbroken (drive video 2:03-2:04)"
