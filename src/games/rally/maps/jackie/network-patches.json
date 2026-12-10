@@ -526,5 +526,11 @@
     "node": 99027622,
     "y": 12.4,
     "note": "lidar: the lane's top at the south abutment"
+  },
+  {
+    "op": "goreNose",
+    "edge": "1084963557.1",
+    "nose": 8,
+    "note": "the wedge between the lane beside the start and the stage road is paved under its kerbed island (map.ts kerbedIslands), no thin strip of land"
   }
 ]

@@ -187,6 +187,9 @@ export const jackieMap: MapDef = {
       // (0:18-0:27), and from the ashlar cut before the Queens Blvd tunnel through the Kew Gardens interchange (5:22-5:50)
       { from: 0, to: 50, barrier: 'none' },
       { from: 50, to: 280, barrier: 'jersey' },
+      // (none between the lane beside the start and the stage road: their kerbed island and hatch, Street View before the
+      // 2025 work zone - the video's Jerseys there are the work zone's)
+      { from: 120, to: 280, barrier: 'none', edges: ['1084963557.1'] },
       // the decks over Vermont Pl: a concrete Jersey parapet on the outer edge of both carriageways, the guard rail
       // ending against it (video 1:11-1:13, opposite lane 6:38-6:42)
       // (to past the opposite deck's east end at 1 291: no stone parapet stub standing on past its Jersey)
@@ -444,6 +447,27 @@ export const jackieMap: MapDef = {
         -2852, 2018.16, -2856, 2018.83, -2860, 2019.42, -2864, 2019.89, -2868,
         2020.29, -2872, 2020.7, -2876, 2021.19, -2880, 2021.86, -2883, 2022.53,
       ],
+    ],
+    // the kerbed island between the lane beside the start and the stage road (NYC planimetric roadbed outline; Street
+    // View before the 2025 work zone): mown grass, a concrete nose at the point ~20 m past the start, hatch either side
+    kerbedIslands: [
+      {
+        // (its lane side 0.7 m off the lane's edge, the hatch there; its stage side 0.35 m off the stage road's)
+        stations: [
+          [151, -4.4, -12.2],
+          [155, -4.4, -11.35],
+          [160, -4.4, -10.3],
+          [165, -4.4, -9.3],
+          [170, -4.4, -8.3],
+          [175, -4.4, -7.15],
+          [180, -4.4, -6.6],
+          [185, -4.4, -5.8],
+          [190, -4.4, -5.2],
+          [194.6, -4.45, -4.75],
+          [195.6, -4.55, -4.6],
+        ],
+        nose: 5,
+      },
     ],
     // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls
     // included): v1's 36 m minimum span, so the cut walls of the road below end under the decks at the abutments; the

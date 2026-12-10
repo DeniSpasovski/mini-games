@@ -212,9 +212,14 @@ describe('parc fermé: jackie (parallel on the roads beside the start)', () => {
     const mouths = world.netMouths();
     expect(mouths.length).toBeGreaterThanOrEqual(10);
     const rq = newRoadQuery();
+    const gate = world.stageDef.servicePark!.gates![0];
     for (const b of rows) {
       world.stageRoad.query(b.x, b.z, rq);
-      expect(rq.distance - rq.halfWidth).toBeGreaterThanOrEqual(3.9);
+      // (the lane gate ends at the nose of the lane's kerbed island, on the hatch beside it, not at a ramp mouth)
+      const atGate = Math.abs(rq.along - gate.along) < 1.5;
+      expect(rq.distance - rq.halfWidth).toBeGreaterThanOrEqual(
+        atGate ? 0.8 : 3.9,
+      );
     }
     for (const { w } of mouths)
       expect(
@@ -251,8 +256,7 @@ describe('parc fermé: jackie (parallel on the roads beside the start)', () => {
     const row = world.junctionInstances().filter((b) => {
       world.stageRoad.query(b.x, b.z, rq);
       return (
-        b.asset === 'road_barrier' &&
-        Math.abs(rq.along - world.stageDef.timing.start) < 3
+        b.asset === 'road_barrier' && Math.abs(rq.along - gate.along) < 1.5
       );
     });
     expect(row.length).toBeGreaterThanOrEqual(3);
