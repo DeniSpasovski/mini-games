@@ -779,7 +779,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   the gore's middle line toward its first vertex (the Jackie start ramp's gore beside Highland Blvd, from the NYS 2024
   orthophoto).
 - **Kerbed gore islands** (`NetworkDef.kerbedIslands`, stage terms: stations [along, lateral, lateral], the last the nose): a kerb high over
-  the paving, mown grass with its last `nose` m concrete, a kerb face round it; the open end drops to the land. The way's `goreNose` patch
+  the paving, mown grass with its last `nose` m weathered concrete, the parkway's sloped edge-kerb face round it; the open end drops to the land. The way's `goreNose` patch
   paves the whole wedge under it (no strip of land between kerb and road). Jackie: the lane beside the start (Street View before the 2025
   work zone). `wallStyles` `edges` limits a stretch to some OSM edges (Jackie: no Jersey between that lane and the stage road).
 - **Spans**: a deck's abutment stops at the soffit over a road passing under the deck end; a junction polygon over a road a

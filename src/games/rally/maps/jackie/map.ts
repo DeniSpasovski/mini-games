@@ -464,7 +464,7 @@ export const jackieMap: MapDef = {
           [194.6, -4.45, -4.75],
           [195.6, -4.55, -4.6],
         ],
-        nose: 7,
+        nose: 5,
       },
     ],
     // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls

@@ -1660,6 +1660,8 @@ function edgeKerb(
       net.outerBarrier(w, k) === 'none' &&
         w.st[k] === ST_GROUND &&
         w.wall[1][k] === 0 &&
+        // (nor along its own paved gore on that side: the wedge's hatch runs on to the other road, `goreAt`)
+        !(w.gore && w.gore.t[k] < 0) &&
         !field.pavedByOther(xb, zb, h, w, 0.3, 0.6),
     );
     const land = Math.min(h, faceLand(field, fr, xb, zb, -1));
@@ -3546,6 +3548,9 @@ function underMedians(net: Network, field: NetField, tiles: Tiles): void {
 /** A kerbed gore island's stations resampled this often (m); the last this long blends into the land (m). */
 const KERBED_STEP = 1;
 const KERBED_FADE = 2;
+/** Its kerb: this high over the paving, its sloped face this wide (m). */
+const KERBED_H = 0.15;
+const KERBED_IN = 0.15;
 
 /**
  * Kerbed gore islands (`NetworkDef.kerbedIslands`): a kerb high over the paving under them (the way's `goreNose` paves
@@ -3592,67 +3597,81 @@ function kerbedIslands(net: Network, field: NetField, tiles: Tiles): void {
       });
     }
     rows.push({ s: s1, a: st[st.length - 1][1], b: st[st.length - 1][2] });
-    // each row: side a, the middle, side b on the paving; the top a kerb high over it (down to the land at the open end)
-    const pts = rows.map((r) => {
+    // each row: its outline on the paving (side a, side b) and its top a kerb high over it (down to the land at the open
+    // end), set in from the outline by the kerb's sloped face (the parkway's edge kerb, the drive video's small kerb)
+    const rowsAt = rows.map((r) => {
       const fr = frame(r.s);
       const fade = Math.min(1, (r.s - s0) / KERBED_FADE);
-      return [r.a, (r.a + r.b) / 2, r.b].map((t) => {
+      const inset = Math.min(KERBED_IN, Math.abs(r.b - r.a) / 2);
+      const dir = Math.sign(r.b - r.a) || 1;
+      const at = (t: number) => {
         const x = fr.x + fr.rx * t;
         const z = fr.z + fr.rz * t;
         const h = base(x, z);
-        return { x, z, h, top: h + PLAZA_KERB * fade };
-      });
-    });
-    const cx = pts[0][1].x;
-    const cz = pts[0][1].z;
-    const lawn = tiles.at('lawn', cx, cz);
-    const nose = tiles.at('island', cx, cz);
-    for (let k = 0; k + 1 < rows.length; k++) {
-      const acc = rows[k + 1].s > s1 - il.nose ? nose : lawn;
-      const tex = acc === nose ? SIDEWALK_TEX : TEX;
-      const id = (p: { x: number; z: number; top: number }) =>
-        acc.v(p.x, p.top, p.z, p.x / tex, p.z / tex);
-      const r0 = pts[k].map(id);
-      const r1 = pts[k + 1].map(id);
-      for (const i of [...r0, ...r1]) acc.up.push(i);
-      // (wound facing up as the street medians are: by the turn in x, z)
-      const tri = (
-        a: number,
-        b: number,
-        c: number,
-        pa: { x: number; z: number },
-        pb: { x: number; z: number },
-        pc: { x: number; z: number },
-      ) => {
-        const cross =
-          (pb.x - pa.x) * (pc.z - pa.z) - (pb.z - pa.z) * (pc.x - pa.x);
-        if (cross < 0) acc.tri(a, b, c);
-        else acc.tri(a, c, b);
+        return { x, z, h, top: h + KERBED_H * fade };
       };
+      return {
+        foot: [at(r.a), at(r.b)],
+        top: [
+          at(r.a + dir * inset),
+          at((r.a + r.b) / 2),
+          at(r.b - dir * inset),
+        ],
+      };
+    });
+    const cx = rowsAt[0].top[1].x;
+    const cz = rowsAt[0].top[1].z;
+    const lawn = tiles.at('lawn', cx, cz);
+    const conc = tiles.at('edgeKerb', cx, cz);
+    // (wound facing up as the street medians are: by the turn in x, z)
+    const tri = (
+      acc: Acc,
+      a: number,
+      b: number,
+      c: number,
+      pa: { x: number; z: number },
+      pb: { x: number; z: number },
+      pc: { x: number; z: number },
+    ) => {
+      const cross =
+        (pb.x - pa.x) * (pc.z - pa.z) - (pb.z - pa.z) * (pc.x - pa.x);
+      if (cross < 0) acc.tri(a, b, c);
+      else acc.tri(a, c, b);
+    };
+    for (let k = 0; k + 1 < rows.length; k++) {
+      const isNose = rows[k + 1].s > s1 - il.nose;
+      const acc = isNose ? conc : lawn;
+      const tex = isNose ? 4 : TEX;
+      const id = (p: { x: number; z: number; top: number }) =>
+        acc.v(p.x, p.top, p.z, p.x / tex, p.z / tex, isNose ? 0.82 : 1);
+      const p0 = rowsAt[k].top;
+      const p1 = rowsAt[k + 1].top;
+      const r0 = p0.map(id);
+      const r1 = p1.map(id);
+      for (const i of [...r0, ...r1]) acc.up.push(i);
       for (let c = 0; c < 2; c++) {
-        const [p0, p1, q0, q1] = [
-          pts[k][c],
-          pts[k][c + 1],
-          pts[k + 1][c],
-          pts[k + 1][c + 1],
-        ];
-        tri(r0[c], r1[c], r1[c + 1], p0, q0, q1);
-        tri(r0[c], r1[c + 1], r0[c + 1], p0, q1, p1);
+        tri(acc, r0[c], r1[c], r1[c + 1], p0[c], p1[c], p1[c + 1]);
+        tri(acc, r0[c], r1[c + 1], r0[c + 1], p0[c], p1[c + 1], p0[c + 1]);
       }
     }
-    // the kerb face: up side a to the nose and back down side b, both windings
-    const kerb = tiles.at('kerb', cx, cz);
-    const ring = [...pts.map((r) => r[0]), ...pts.map((r) => r[2]).reverse()];
+    // the kerb's sloped face: up side a to the nose and back down side b, from the outline's foot to the top's edge,
+    // both windings
+    const ring = [
+      ...rowsAt.map((r) => [r.foot[0], r.top[0]] as const),
+      ...rowsAt.map((r) => [r.foot[1], r.top[2]] as const).reverse(),
+    ];
     let prev: [number, number] | undefined;
     let run = 0;
     for (let k = 0; k < ring.length; k++) {
-      const p = ring[k];
-      if (k > 0) run += Math.hypot(p.x - ring[k - 1].x, p.z - ring[k - 1].z);
-      const lo = kerb.v(p.x, p.h - 0.05, p.z, run / 4, 0, 0.9);
-      const hi = kerb.v(p.x, p.top, p.z, run / 4, 0.15, 0.95);
+      const [f, t] = ring[k];
+      if (k > 0)
+        run += Math.hypot(f.x - ring[k - 1][0].x, f.z - ring[k - 1][0].z);
+      // (uv as the edge kerb's: 4 m a unit, the scan's grimy foot at the road)
+      const lo = conc.v(f.x, f.h - 0.03, f.z, run / 4, 0, 0.85);
+      const hi = conc.v(t.x, t.top, t.z, run / 4, 0.06, 0.95);
       if (prev) {
         const [p0, p1] = prev;
-        kerb.idx.push(p0, lo, hi, p0, hi, p1, p0, hi, lo, p0, p1, hi);
+        conc.idx.push(p0, lo, hi, p0, hi, p1, p0, hi, lo, p0, p1, hi);
       }
       prev = [lo, hi];
     }
