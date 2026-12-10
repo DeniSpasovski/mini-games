@@ -872,6 +872,47 @@ export const fuelTrailer: AssetBuilder = ({ lod }) => {
 };
 
 /**
+ * Flying finish board: a low square orange-red board on a short wooden stake in the verge, a black ring round a
+ * chequered flag (symbol only, the forest stages' finish). Faces +Z.
+ */
+export const finishBoard: AssetBuilder = () => {
+  const Y = 0.58;
+  const disc = (r: number, z: number, color: string) =>
+    solid(
+      new CylinderGeometry(r, r, 0.004, 20)
+        .rotateX(Math.PI / 2)
+        .translate(0, Y, z),
+      color,
+    );
+  const parts: BufferGeometry[] = [
+    box(0.05, 0.95, 0.05, 0, 0.42, -0.035, '#7a5a3a'),
+    box(0.62, 0.62, 0.02, 0, Y, 0, '#ec4a2c'),
+    disc(0.25, 0.012, DARK),
+    disc(0.21, 0.015, '#ec4a2c'),
+  ];
+  // The flag: 4 x 3 checks on a pole leaning right, white under the black squares.
+  const q = 0.052;
+  const fx = 0.03;
+  const fy = Y + 0.03;
+  parts.push(box(4 * q, 3 * q, 0.004, fx, fy, 0.018, WHITE));
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 3; j++)
+      if ((i + j) % 2 === 0)
+        parts.push(
+          box(q, q, 0.004, fx - 1.5 * q + i * q, fy - q + j * q, 0.021, DARK),
+        );
+  parts.push(
+    solid(
+      new BoxGeometry(0.018, 0.34, 0.006)
+        .rotateZ(-0.3)
+        .translate(fx - 2 * q - 0.04, Y - 0.06, 0.02),
+      DARK,
+    ),
+  );
+  return finish(parts);
+};
+
+/**
  * Control board on a post (symbol only, no lettering): 0 yellow board with a black clock disc (start of the control
  * zone), 1 red board with a white bar (the control).
  */

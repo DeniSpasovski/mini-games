@@ -1208,7 +1208,9 @@ function spriteLit(style: LeafStyle, depthOnly: boolean): MeshLambertMaterial {
     FALLBACK_AMBIENT: FALLBACK_AMBIENT.toFixed(2),
     RALLY_FOLIAGE: 0.45,
     // Broad leaves have a pale underside; needles and scale leaves do not.
-    ...(style === 'pine' || style === 'juniper' ? {} : { TREE_UNDERSIDE: 1 }),
+    ...(style === 'pine' || style === 'longpine' || style === 'juniper'
+      ? {}
+      : { TREE_UNDERSIDE: 1 }),
   };
   multi(m);
   hookStandard(m, 'tree-sprite-v23', true, {
