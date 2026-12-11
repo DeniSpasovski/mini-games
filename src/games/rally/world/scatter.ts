@@ -38,6 +38,8 @@ import { splitRuns, tapeRun } from './tape';
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
 export interface ScatterContext {
   landcover?: Landcover;
+  /** Thin the deep woods (`ScatterRule.deep`): the stage only; free drive keeps every tree (still marked `deep`). */
+  thinDeep?: boolean;
   paths?: PathNetwork;
   channels?: PathNetwork;
   lakes?: Lakes;
@@ -960,7 +962,8 @@ export class ScatterField {
         const rd = q.found
           ? q.distance - q.halfWidth
           : (rule.minRoadDist ?? 0) > FAR_FLOOR ||
-              rule.maxRoadDist !== undefined
+              rule.maxRoadDist !== undefined ||
+              (rule.deep?.from ?? 0) > FAR_FLOOR
             ? this.farRoadDist(x, z)
             : Infinity;
         if (rule.minRoadDist !== undefined && rd < rule.minRoadDist) continue;
@@ -984,13 +987,14 @@ export class ScatterField {
           rd >= rule.deep.from &&
           lc.depthAt(rule.deep.woods, x, z) >= rule.deep.from
         ) {
+          const keep = this.ctx.thinDeep === false ? 1 : rule.deep.keep;
           if (
             hash3(Math.floor(x * 16), Math.floor(z * 16), ri, this.seed) /
               4294967296 >=
-            rule.deep.keep
+            keep
           )
             continue;
-          weight = 1 / rule.deep.keep;
+          weight = 1 / keep;
           deep = true;
         }
         if (

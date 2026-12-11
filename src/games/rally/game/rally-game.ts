@@ -452,14 +452,22 @@ export class RallyGame {
       urlParam('season'),
       stageSeason({ season: stage.season, environment: opts.map.environment }),
     );
-    this.world = new World(mapInSeason(opts.map, this.season), stage);
-    // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run.
+    // Any spawn other than the stage start (pad, ?spawn=<metres>) is free drive: no clock, no splits, no thinned woods.
+    this.freeDrive = opts.spawn !== 'start';
+    this.world = new World(
+      mapInSeason(opts.map, this.season),
+      stage,
+      !this.freeDrive,
+    );
+    // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
+    // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
     setGenCacheEnabled(opts.settings.stageCache);
     this.genCache = new GenCache(
       `${opts.map.id}|${this.world.stageDef.id}|${this.season}`,
     );
     this.world.heightfield.cache = this.genCache;
-    this.world.scatter.cache = this.genCache;
+    if (!(this.freeDrive && this.world.scatter.marksDeep))
+      this.world.scatter.cache = this.genCache;
     if (this.world.gen.net)
       this.terrainJobs = new TerrainJobs({
         map: opts.map.id,
@@ -470,8 +478,6 @@ export class RallyGame {
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
     this.audio = new CarAudio(this.car, this.soundWeather);
-    // Any spawn other than the stage start (pad, ?spawn=<metres>) is free drive: no clock, no splits.
-    this.freeDrive = opts.spawn !== 'start';
     this.stats = new StatsOverlay(this.renderer, container, false);
   }
 

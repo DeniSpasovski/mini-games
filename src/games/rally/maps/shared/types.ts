@@ -1531,8 +1531,9 @@ export interface ScatterRule {
   /**
    * Deep in the woods only `keep` of the instances (picked by a hash of the spot: the kept ones stay as they are): past
    * `from` m from the stage road's edge and from every land cover cell outside `woods` (a meadow, a clearing, water:
-   * its tree line is a first row too). The first rows on every open side stay whole. `from` under the road query's
-   * reach (~30 m). world/scatter.ts, Landcover `depthAt`.
+   * its tree line is a first row too). The first rows on every open side stay whole; past the road query's reach the
+   * road distance is the coarse far field's. Free drive keeps every tree (`ScatterContext.thinDeep`). world/scatter.ts,
+   * Landcover `depthAt`.
    */
   deep?: { from: number; keep: number; woods: string[] };
   /**
