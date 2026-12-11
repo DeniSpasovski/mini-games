@@ -244,6 +244,8 @@ export class World implements GroundProvider {
   constructor(
     readonly map: MapDef,
     stage?: StageDef | string,
+    /** Thin the deep woods (`ScatterRule.deep`); the game's free drive does not. */
+    thinDeep = true,
   ) {
     this.stageDef =
       typeof stage === 'object'
@@ -366,6 +368,7 @@ export class World implements GroundProvider {
       this.heightfield,
       {
         landcover: this.gen.landcover,
+        thinDeep,
         paths: this.gen.paths,
         channels: this.gen.channels,
         lakes: this.gen.lakes,

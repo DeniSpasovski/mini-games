@@ -1077,6 +1077,14 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   canopy shell). Its canopy map comes from the generated scatter chunks, elsewhere the tree rules (`estimate`); a map
   with a real canopy raster (`landcover.canopy`) raises it to the real canopy share and stand height (`realCanopy`), as
   the scatter's woods are thinner than the real ones. The far trees ramp from the scatter's cover to it (`FAR_RAMP`).
+- A map can end its trees sooner (`MapDef.forestDistance`, under the quality's): a flat closed forest (Rattler, 250 m),
+  where the trees past the first rows are hidden and cost only GPU time. Never on a map with views over the woods.
+- Such a forest also thins its depth (`ScatterRule.deep`): past `from` m from the road and from every cell outside its
+  woods covers (`Landcover.depthAt`), only a hashed share of the trees stays, so every tree line facing the road, a
+  meadow or water stays whole. Each kept tree counts for the dropped ones in the far forest and canopy shadow maps
+  (`ScatterInstance.weight`), and is always an impostor past 92 m (trees/draw.ts `hidden`); the first rows take their
+  level by size on screen. Stage only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler
+  keeps 30 % past 40 m, the stage's reset distance.
 - Render scale option (Auto / 100 / 85 / 70 %, `RENDER_SCALE`). Auto (`adaptScale`) steps down only while the GPU falls
   behind, stops when a step saved under 5 % and waits longer after each step up that did not hold. A step lands before
   the frame renders (a resize clears the canvas: after the render it showed a black frame). Not the default: each step is

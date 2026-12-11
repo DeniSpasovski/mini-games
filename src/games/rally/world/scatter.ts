@@ -38,6 +38,8 @@ import { splitRuns, tapeRun } from './tape';
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
 export interface ScatterContext {
   landcover?: Landcover;
+  /** Thin the deep woods (`ScatterRule.deep`): the stage only; free drive keeps every tree (still marked `deep`). */
+  thinDeep?: boolean;
   paths?: PathNetwork;
   channels?: PathNetwork;
   lakes?: Lakes;
@@ -220,6 +222,10 @@ export interface ScatterInstance {
   tint?: [number, number, number];
   /** Detail: the extra grass near the roads (catalog `nearBoost`), thinned by the quality preset. */
   extra?: boolean;
+  /** A tree kept in thinned deep woods (`ScatterRule.deep`): it counts this many trees in the canopy maps. */
+  weight?: number;
+  /** In the deep woods (`ScatterRule.deep`): behind the first rows on every open side, so drawn as an impostor. */
+  deep?: boolean;
   /**
    * The instance streamer's cached draw data (`InstanceStreamer.dataOf`). A field, not a WeakMap: a WeakMap holding
    * every streamed instance (300k+) made 30-50 ms GC pauses while driving.
@@ -285,6 +291,11 @@ export class ScatterField {
   private fixedColliders = new Map<number, StaticCollider[]>();
   private maskNoise: Noise2D;
   private rules: ScatterRule[];
+  /** Some rule marks its deep woods (`ScatterRule.deep`): the trees know whether they stand behind the first rows. */
+  get marksDeep(): boolean {
+    return (this.deepMarked ??= this.rules.some((r) => r.deep));
+  }
+  private deepMarked?: boolean;
   private detailRules: ScatterRule[];
   private nearRules: ScatterRule[];
   private q = newRoadQuery();
@@ -951,7 +962,8 @@ export class ScatterField {
         const rd = q.found
           ? q.distance - q.halfWidth
           : (rule.minRoadDist ?? 0) > FAR_FLOOR ||
-              rule.maxRoadDist !== undefined
+              rule.maxRoadDist !== undefined ||
+              (rule.deep?.from ?? 0) > FAR_FLOOR
             ? this.farRoadDist(x, z)
             : Infinity;
         if (rule.minRoadDist !== undefined && rd < rule.minRoadDist) continue;
@@ -965,6 +977,26 @@ export class ScatterField {
         )
           continue;
         if (rule.maxRoadDist !== undefined && rd > rule.maxRoadDist) continue;
+        // Deep in the woods (`deep`): a hashed share kept, no draw from `rng` (the kept ones stay as they were), each
+        // standing in for the dropped ones in the canopy maps (`weight`).
+        let weight = 1;
+        let deep = false;
+        if (
+          rule.deep &&
+          lc &&
+          rd >= rule.deep.from &&
+          lc.depthAt(rule.deep.woods, x, z) >= rule.deep.from
+        ) {
+          const keep = this.ctx.thinDeep === false ? 1 : rule.deep.keep;
+          if (
+            hash3(Math.floor(x * 16), Math.floor(z * 16), ri, this.seed) /
+              4294967296 >=
+            keep
+          )
+            continue;
+          weight = 1 / keep;
+          deep = true;
+        }
         if (
           rule.along &&
           !(
@@ -1093,6 +1125,8 @@ export class ScatterField {
           tiltX,
           tiltZ,
           ...(rule.tint ? { tint: rule.tint } : {}),
+          ...(weight !== 1 ? { weight } : {}),
+          ...(deep ? { deep } : {}),
         };
         const hero = tree ? this.ctx.heroTrees : undefined;
         const swap = hero?.swap[rule.asset];

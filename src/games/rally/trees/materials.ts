@@ -528,7 +528,8 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 		#ifdef TREE_SPRITE
 			float tlSkyK = mix( DAPPLE_SKY, 1.0, vTreeSelfT );
 		#else
-			float tlSkyK = mix( DAPPLE_SKY, 1.0, tiSelfT );
+			// (an impostor's bark: the wood's sky, below)
+			float tlSkyK = mix( 1.0, mix( DAPPLE_SKY, 1.0, tiSelfT ), tiLeaf );
 		#endif
 		reflectedLight.indirectDiffuse *= tlSkyK;
 	#endif
@@ -538,8 +539,13 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 			#if defined( TREE_SPRITE ) || defined( TREE_IMPOSTOR )
 				// Foliage: the sky light of a leaf is soft whatever way its crown faces (light bounces between the
 				// leaves, and the ground), so the sky normal leans up and a little light is always there.
-				tSkyN = normalize( tSkyN + vec3( 0.0, TREE_SKY_LEAN, 0.0 ) );
-				reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * tlAO );
+				#ifdef TREE_IMPOSTOR
+					tSkyN = normalize( tSkyN + vec3( 0.0, TREE_SKY_LEAN * tiLeaf, 0.0 ) );
+					reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * tlAO * tiLeaf );
+				#else
+					tSkyN = normalize( tSkyN + vec3( 0.0, TREE_SKY_LEAN, 0.0 ) );
+					reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * tlAO );
+				#endif
 			#endif
 			reflectedLight.indirectDiffuse += shGetIrradianceAt( tSkyN, tlSky ) * BRDF_Lambert( material.diffuseColor ) * tlAO
 			#if defined( TREE_SPRITE ) || defined( TREE_IMPOSTOR )
@@ -548,7 +554,14 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 			;
 		} else reflectedLight.indirectDiffuse *= FALLBACK_AMBIENT;
 	#endif
-	#if ! defined( TREE_SPRITE ) && ! defined( TREE_IMPOSTOR )
+	#if ! defined( TREE_SPRITE )
+		#ifdef TREE_IMPOSTOR
+			// An impostor's bark (its leaf share 0) as the wood up close: else its trunks stood pale against the dark
+			// trunks they turn into at LOD1.
+			float tlWood = 1.0 - tiLeaf;
+			vec3 tLeafAmb = reflectedLight.indirectDiffuse;
+			vec3 tLeafSpec = reflectedLight.indirectSpecular;
+		#endif
 		// Wood in a crown's shade is dark grey-brown, never black: leaves, trunks and the ground bounce light into it (the
 		// baked AO is for the leaves' own shading), so its ambient keeps a floor and a little fill.
 		reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_WOOD_FILL );
@@ -557,7 +570,11 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 		vec3 tAmb = reflectedLight.indirectDiffuse;
 		reflectedLight.indirectDiffuse = mix( vec3( dot( tAmb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * vec3( 1.0, 0.94, 0.8 ), tAmb, 0.3 * tlAO );
 		// The sky's sheen on rough bark (IBL specular, strong at grazing angles) is hidden by the same canopy.
-		reflectedLight.indirectSpecular *= vTreeAO * TREE_BARK_SHEEN;
+		reflectedLight.indirectSpecular *= tlAO * TREE_BARK_SHEEN;
+		#ifdef TREE_IMPOSTOR
+			reflectedLight.indirectDiffuse = mix( tLeafAmb, reflectedLight.indirectDiffuse, tlWood );
+			reflectedLight.indirectSpecular = mix( tLeafSpec, reflectedLight.indirectSpecular, tlWood );
+		#endif
 	#endif
 `;
 
@@ -1604,10 +1621,11 @@ varying vec2 vTiCrownR;
 	vec3 tiN = mat3( vTiRot0, vTiRot1, vTiRot2 ) * ( tiNormal.xyz * tiInvN * 2.0 - 1.0 );
 	normal = normalize( ( viewMatrix * vec4( tiN, 0.0 ) ).xyz );
 	nonPerturbedNormal = normal;
-	// Leaf thickness (r) and the far sprites' AO (g) from the third layer, the heaviest view only.
+	// Leaf thickness (r), AO (g) and the leaf share (b; the rest is bark) from the third layer, the heaviest view only.
 	vec4 tiTA = texture( tlAtlas, vec3( tiUN, tiA + 2.0 ) ) * tiInvN;
 	float tlThickness = tiTA.r;
 	float tiAO = tiTA.g;
+	float tiLeaf = clamp( tiTA.b, 0.0, 1.0 );
 	// Depth: the baked surface sits this far behind the quad (baked 1 = the sphere's front = the quad, 0 = its back;
 	// a far impostor's quad stands through the centre, so 0.5 is the quad there).
 	#ifdef TREE_IMPOSTOR_FLAT

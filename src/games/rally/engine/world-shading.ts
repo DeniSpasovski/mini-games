@@ -1201,8 +1201,8 @@ const SUN_TERMS = /* glsl */ `
 			wsSelfT = tiSelfT;
 			#ifdef USE_LIGHT_PROBES
 				wsSelfT *= mix( wsLeafSun, 1.0, wsSelfT );
-				// The near cards' share of the sun, else a far tree is lighter than it turns up close.
-				directLight.color *= wsLeafLit;
+				// The near cards' share of the sun, else a far tree is lighter than it turns up close (its bark: the wood's).
+				directLight.color *= mix( 1.0, wsLeafLit, tiLeaf );
 			#endif
 			directLight.color *= wsSelfT;
 		#elif defined( RALLY_LEAVES ) && defined( USE_LIGHT_PROBES )
