@@ -62,7 +62,7 @@ function landcover(): Landcover {
   } as LandcoverDef);
 }
 
-function field(lc: Landcover, keep: number): ScatterField {
+function field(lc: Landcover, keep: number, thinDeep = true): ScatterField {
   return new ScatterField(
     flat,
     road,
@@ -79,7 +79,7 @@ function field(lc: Landcover, keep: number): ScatterField {
     () => true,
     () => false,
     flat,
-    { landcover: lc },
+    { landcover: lc, thinDeep },
   );
 }
 
@@ -126,5 +126,16 @@ describe('scatter: woods thinned deep in the stand', () => {
       expect(p.deep).toBeUndefined();
     }
     expect(thin.marksDeep).toBe(true);
+  });
+
+  test('free drive (thinDeep false) keeps every tree, still marked deep', () => {
+    const lc = landcover();
+    const all = field(lc, 1).chunk(-2, -1).instances;
+    const free = field(lc, 0.3, false).chunk(-2, -1).instances;
+    expect(free.length).toBe(all.length);
+    for (const p of free) {
+      expect(p.deep).toBe(true);
+      expect(p.weight).toBeUndefined();
+    }
   });
 });
