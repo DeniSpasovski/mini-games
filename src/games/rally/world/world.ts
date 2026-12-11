@@ -1935,7 +1935,6 @@ function netJunctions(net: Network, road: Road): Junction[] {
       const i0 = atEnd ? n - 1 : 0;
       road.query(x[i0], z[i0], q);
       if (!q.found || q.distance > q.halfWidth + 8) continue;
-      const along = q.along;
       // (walk in to where the way's line clears the stage road's edge)
       const step = atEnd ? -1 : 1;
       let i = i0;
@@ -1948,15 +1947,35 @@ function netJunctions(net: Network, road: Road): Junction[] {
       if (!q.found || q.distance < 1) continue;
       const j = Math.min(n - 1, Math.max(0, i + step));
       const l = Math.hypot(x[j] - x[i], z[j] - z[i]) || 1;
+      // (the junction point is ON the stage edge, as v1's: the fillets round the corners from the edge's tangent there
+      // and the mouth's surfaces blend from that point's station - the first sample past the edge put them up to a
+      // sample out, the stage road's dusty edge left showing in the mouth)
+      let jx = x[i];
+      let jz = z[i];
+      const k = i - step;
+      if (k >= 0 && k < n && i !== i0) {
+        let lo = 0;
+        let hi = 1;
+        for (let it = 0; it < 20; it++) {
+          const t = (lo + hi) / 2;
+          road.query(x[k] + (x[i] - x[k]) * t, z[k] + (z[i] - z[k]) * t, q);
+          if (q.found && q.distance >= q.halfWidth) hi = t;
+          else lo = t;
+        }
+        jx = x[k] + (x[i] - x[k]) * hi;
+        jz = z[k] + (z[i] - z[k]) * hi;
+      }
+      road.query(jx, jz, q);
+      if (!q.found) continue;
       out.push({
-        x: x[i],
-        z: z[i],
+        x: jx,
+        z: jz,
         dx: (x[j] - x[i]) / l,
         dz: (z[j] - z[i]) / l,
         width: w.sec.paveL + w.sec.paveR,
         surface: w.tpl.surface === 'dirt' ? 'dirt' : 'tarmac',
         kind: w.kind,
-        along,
+        along: q.along,
         side: q.lateral > 0 ? 1 : -1,
         path: -1,
       });
