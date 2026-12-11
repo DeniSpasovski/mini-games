@@ -67,7 +67,15 @@ export interface AssetMeta {
    * Knocked over when the car drives through it (no collider, the car is not slowed): falls down and costs a time
    * penalty (world/breakables.ts). `r` = radius and `h` = height (m, unscaled) of the hit test.
    */
-  breakable?: { r: number; h: number; slow?: number };
+  breakable?: {
+    r: number;
+    h: number;
+    slow?: number;
+    /** Bursts when hit: the car throws this spray (game/sand-burst.ts) and the drum is replaced by its `sand_spill` twin. */
+    burst?: 'sand';
+  };
+  /** Moved at run time (`InstanceStreamer.setMatrix`): its draw slot is tracked from the first draw, so a move shows at once. */
+  moves?: boolean;
   /**
    * Variants the load builds at the `lazy` LODs (default `[0]`): one per distinct set of materials, so every shader
    * compiles behind the loading screen (a test checks that no other variant adds one).
@@ -1721,6 +1729,45 @@ export const ASSET_CATALOG: AssetMeta[] = [
     colliders: [{ kind: 'box', hx: 2.85, hz: 0.95, h: 0.9, r: 3 }],
   },
   {
+    id: 'sand_barrel',
+    name: 'Sand barrel',
+    category: 'structures',
+    description:
+      'Yellow sand-filled crash cushion drum with a black lid, 0.9 m across, 1.05 m tall. Placed in rows in front of a rigid nose facing traffic (a gore Jersey, a rail end). Bursts when hit: sprays sand, leaves a `sand_spill` and takes a little speed off the car.',
+    variants: 1,
+    lods: [
+      { maxDistance: 90, castShadow: true },
+      { maxDistance: 350, castShadow: false },
+    ],
+    breakable: { r: 0.45, h: 1.05, slow: 0.97, burst: 'sand' },
+    moves: true,
+  },
+  {
+    id: 'sand_spill',
+    name: 'Sand spill',
+    category: 'structures',
+    description:
+      'A sand barrel burst open: a low heap of sand, the drum base ring, torn pieces of the yellow shell and the lid. Placed hidden (scale ~0) beside every sand barrel and shown when the barrel is hit. Not solid.',
+    variants: 1,
+    lods: [
+      { maxDistance: 90, castShadow: false },
+      { maxDistance: 250, castShadow: false },
+    ],
+    moves: true,
+  },
+  {
+    id: 'barrier_delineator',
+    name: 'Barrier delineator',
+    category: 'structures',
+    description:
+      'Flat white post with an amber reflector, 0.5 m tall, bolted on a Jersey barrier top. Placed along the median Jersey where the map lists it, some knocked off. Not solid (the Jersey is).',
+    variants: 1,
+    lods: [
+      { maxDistance: 70, castShadow: false },
+      { maxDistance: 260, castShadow: false },
+    ],
+  },
+  {
     id: 'guard_rail',
     name: 'Guard rail',
     category: 'structures',
@@ -1780,7 +1827,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'US road sign',
     category: 'markers',
     description:
-      'US post-mounted road signs, one per variant: 0-3 the green EXIT 2-5 gore sign on two posts (EXIT 2 with a 25 MPH plate), 4 SPEED LIMIT 45, 5 curve right and 6 winding road diamonds with a 25 MPH plate. Front faces +Z.',
+      'US post-mounted road signs, one per variant: 0-3 the green EXIT 2-5 gore sign on two posts with a yellow object marker on each (EXIT 2 with a 25 MPH plate), 4 SPEED LIMIT 45, 5 curve right and 6 winding road diamonds with a 25 MPH plate. Front faces +Z.',
     variants: 7,
     lods: [{ maxDistance: 500, castShadow: true }],
     breakable: { r: 0.5, h: 2.2, slow: 0.93 },

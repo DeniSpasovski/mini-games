@@ -173,6 +173,32 @@ export type NetworkPatch =
    * near it at a shallow angle (a street leaving the parkway's bridge at about 30 degrees is not running alongside it).
    */
   | { op: 'streetSide'; edge: string; side: 0 | 1; note?: string }
+  /**
+   * Sand barrels in front of a rigid nose facing traffic (`rigidNoses`: a Jersey / rail / wall / parapet run starting
+   * in a gore) on the edge's side (0 left, 1 right): drums per row, front row first (drive videos; a nose with none
+   * listed gets none). `nose` = which of that side's noses, in order along the edge (default the first).
+   */
+  | {
+      op: 'cushion';
+      edge: string;
+      side: 0 | 1;
+      rows: number[];
+      nose?: number;
+      note?: string;
+    }
+  /**
+   * A Jersey on the edge's side (0 left, 1 right) over [from, to] (m along it) between it and the roadway beside it,
+   * centred between the two lanes' edge lines: a split's divider the import has no line for (drive videos). Its start
+   * is a rigid nose facing the traffic (`cushion` lists its barrels); it stops where the gap gets too narrow for it.
+   */
+  | {
+      op: 'divider';
+      edge: string;
+      side: 0 | 1;
+      from: number;
+      to: number;
+      note?: string;
+    }
   | {
       op: 'setStructure';
       /** The edge id, or 'stage' for the stage route's own spans (`from` / `to` in its data metres). */
@@ -261,15 +287,28 @@ export interface NetworkDef {
    */
   medianFences?: { from: number; to: number }[];
   /**
+   * Stretches (m along the stage road; the opposite carriageway by its stage station) where white delineator posts
+   * stand on a carriageway's median Jersey: one slot every `every` m (default 60) and a share `missing` of them knocked
+   * off (default 0, by position). None on a `medianFences` stretch. `carriageway` as in `wallStyles` (default both).
+   */
+  medianDelineators?: {
+    from: number;
+    to: number;
+    carriageway?: 'stage' | 'opposite';
+    every?: number;
+    missing?: number;
+  }[];
+  /**
    * Stretches of the stage road (m along) where the median between the two carriageways is a raised planting bed: its
    * land stands `rise` m over their edges, about at the median barriers' tops (lidar; aerial photos: low plants).
    */
   medianBeds?: { from: number; to: number; rise: number }[];
   /**
    * Concrete pads in a median (x, z outlines, convex; aerial photos): a slab on a plane fitted to the land under it,
-   * its sides down into the land (an old pier's base).
+   * its sides down into the land (an old pier's base). `rise`: its top over that land (m, lidar; default a hand), in
+   * weathered concrete when it stands proud of the land.
    */
-  medianPads?: number[][];
+  medianPads?: (number[] | { at: number[]; rise: number })[];
   /**
    * Fences on the ground beside the stage road's outer (right) side, by stage station (drive videos): `chainlink` =
    * galvanised mesh behind the rail, `green` = a tall dark green mesh, `slatted` = dark teal privacy slats in a mesh on a

@@ -2190,11 +2190,17 @@ export class NetField {
     // lies below the ground the upper one owns
     const cand: [Way, Projection, number][] = [];
     let top = -Infinity;
+    // (the lowest deck pavement over (x, z): the land raised to a coping below never comes up through it)
+    let deck = Infinity;
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (w.internal || this.beyondEnds(w, p, x, z)) continue;
       const k = p.f < 0.5 ? p.i : p.i + 1;
-      if (w.st[k] === ST_DECK) continue;
+      if (w.st[k] === ST_DECK) {
+        if (Math.abs(p.t) <= (p.t >= 0 ? w.sec.paveL : w.sec.paveR))
+          deck = Math.min(deck, this.net.surfaceAt(w, p.i, p.f, p.t));
+        continue;
+      }
       const L = w.al.length;
       if (p.s < w.cut0 - 0.01 || p.s > L - w.cut1 + 0.01) continue;
       const h = this.net.surfaceAt(w, p.i, p.f, p.t);
@@ -2312,7 +2318,11 @@ export class NetField {
     // the wall's back)
     if (sink <= 0) {
       const up = this.copingLand(x, z);
-      if (up !== undefined) return Math.min(0, this.ground(x, z) - up);
+      if (up !== undefined)
+        return Math.min(
+          0,
+          this.ground(x, z) - Math.min(up, deck - SLAB_SINKS.asphalt),
+        );
     }
     return sink;
   }

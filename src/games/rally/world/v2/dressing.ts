@@ -20,6 +20,11 @@ import {
   roadFenceRuns,
 } from './mesh';
 import {
+  BARREL_ACROSS,
+  BARREL_ALONG,
+  BARREL_BACK,
+  BARREL_CLEAR,
+  BARREL_R,
   barrierOff,
   jerseyFoot,
   DECK_DEPTH,
@@ -90,6 +95,294 @@ function elementMid(w: Way, side: 0 | 1, kind: string): [number, number] {
     u += e.w;
   }
   return [NaN, 0];
+}
+
+/** Classes whose rigid noses take crash cushions (the limited-access roads and their ramps). */
+const NOSE_CLASSES = /^(motorway|trunk|primary_link)/;
+/** A run start is a nose when traffic can reach it: paving at grade within this far ahead on its line (m). */
+const NOSE_AHEAD = [2, 4, 6];
+/** A shoulder rail end's row steps in off the rail's line by this much more (m): its outer drum on the paving. */
+const BARREL_IN = 0.5;
+const PAVED = /asphalt|concrete|tarmac|paint/;
+
+/** A rigid run's end facing the traffic of its side, on a limited-access way (`rigidNoses`). */
+export interface RigidNose {
+  way: Way;
+  side: 0 | 1;
+  /** Which of that way side's noses, in order along the way. */
+  nose: number;
+  kind: string;
+  s: number;
+  x: number;
+  z: number;
+  y: number;
+  /** Unit direction the traffic comes from (out of the nose, upstream). */
+  ux: number;
+  uz: number;
+  /** Unit direction across, towards the way's own pavement. */
+  ix: number;
+  iz: number;
+  /** Paving on both sides of it (a gore between two roadways), not a shoulder with the land behind. */
+  gore: boolean;
+  /** The farthest a drum's centre may stand towards the pavement (m along i from the nose): clear of the lane edge line. */
+  laneClear: number;
+  /** Barrels per row, front row first, from the map's `cushion` patches; none listed = none. */
+  rows: number[];
+}
+
+/**
+ * The rigid noses facing traffic: where a Jersey, rail, retaining wall or deck parapet starts on a limited-access way
+ * with paving at grade right ahead of it on its own line (a gore between two roadways, a rail's blunt start on a
+ * shoulder), its end facing the traffic of its side (a one-way way's run start; a two-way way's right run start / left
+ * run end). A grass gore's nose has land ahead, not paving: never a nose.
+ */
+export function rigidNoses(net: Network, field: NetField): RigidNose[] {
+  const out: RigidNose[] = [];
+  for (const w of net.ways) {
+    if (w.internal || !NOSE_CLASSES.test(w.kind)) continue;
+    for (const side of [0, 1] as const) {
+      const sg = side === 0 ? 1 : -1;
+      const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+      const foot = side === 0 ? w.sec.footL : w.sec.footR;
+      const runs: [string, number, number, (i: number) => number][] = [];
+      for (const { kind, runs: r } of barrierPlan(net, field, w, side))
+        for (const [a, b] of r)
+          runs.push([kind, a, b, (i) => pave + barrierOff(w, side, i)]);
+      for (const k of [WALL_CUT, WALL_FILL])
+        for (const [i0, i1] of runsOf(w.wall[side], k))
+          runs.push([
+            k === WALL_CUT ? 'wall' : 'fill_wall',
+            w.al.s[i0],
+            w.al.s[i1],
+            (i) =>
+              k === WALL_CUT
+                ? foot + wallOff(w, i, side)
+                : foot + w.tpl.daylight.wallOffset,
+          ]);
+      for (const [i0, i1] of net.bridgeOf(w) ? [] : runsOf(w.st, ST_DECK)) {
+        const span = deckSpan(net, field, w, i0, i1);
+        if (!span) continue;
+        for (const [a, b] of deckParapetRuns(
+          net,
+          field,
+          w,
+          side,
+          i0,
+          i1,
+          ...span,
+        ))
+          runs.push([
+            'parapet',
+            a,
+            b,
+            () => foot + (PARAPET_IN + PARAPET_OUT) / 2,
+          ]);
+      }
+      const found: Omit<RigidNose, 'nose' | 'rows'>[] = [];
+      for (const [kind, a, b, off] of runs) {
+        // (traffic of this side drives +s on a one-way way and on a two-way way's right; -s on its left)
+        const up = w.oneway || w.stage || side === 1 ? -1 : 1;
+        const s = up < 0 ? a : b;
+        if (s < w.cut0 + 0.5 || s > w.al.length - w.cut1 - 0.5) continue;
+        const fr = frameAt(w, s);
+        const t = sg * off(fr.i);
+        const u = worldT(w, fr.i, fr.f, t);
+        const x = fr.x + fr.tz * u;
+        const z = fr.z - fr.tx * u;
+        const y = net.surfaceAt(w, fr.i, fr.f, sg * pave);
+        const ux = up * fr.tx;
+        const uz = up * fr.tz;
+        const paved = NOSE_AHEAD.some((d) => {
+          const top = field.top(x + ux * d, z + uz * d, y + 1.5);
+          return !!top && PAVED.test(top.surface) && Math.abs(top.h - y) < 1;
+        });
+        if (!paved) continue;
+        // (one nose per place: a rail and the wall it runs into start together)
+        if (found.some((q) => Math.hypot(q.x - x, q.z - z) < 3)) continue;
+        const ix = -sg * fr.tz;
+        const iz = sg * fr.tx;
+        const back = field.top(x - ix * 1.5, z - iz * 1.5, y + 1.5);
+        const gore =
+          !!back && PAVED.test(back.surface) && Math.abs(back.h - y) < 1;
+        const laneClear =
+          Math.abs(u) -
+          edgeLineOut(w, side, fr.i, fr.f) -
+          BARREL_CLEAR -
+          BARREL_R;
+        found.push({
+          way: w,
+          side,
+          kind,
+          s,
+          x,
+          z,
+          y,
+          ux,
+          uz,
+          ix,
+          iz,
+          gore,
+          laneClear,
+        });
+      }
+      found.sort((p, q) => p.s - q.s);
+      const specs = net.cushions.get(`${w.id}/${side}`) ?? [];
+      found.forEach((n, k) =>
+        out.push({
+          ...n,
+          nose: k,
+          rows: specs.find((c) => c.nose === k)?.rows ?? [],
+        }),
+      );
+    }
+  }
+  return out;
+}
+
+/** One delineator post: where it stands, its way and stage station, and whether it faces the stage road's carriageway. */
+export interface Delineator {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  way: Way;
+  st: number;
+  stage: boolean;
+}
+
+/** How far past a median Jersey's line (m) the carriageway beyond it must be paved for the barrier to be shared by both. */
+const DELIN_SHARED = 1.6;
+/** A post facing the carriageway beyond a shared Jersey stands this far off its line, on the top's far edge (m). */
+const DELIN_EDGE = 0.06;
+
+/**
+ * Barrier-top delineators on the median Jersey where the map lists them (`medianDelineators`: the drive videos show
+ * one flat white post with an amber reflector on its top, on one carriageway's barrier only, some knocked off): one slot
+ * every `every` m along the way, on the barrier's line at its top (a Jersey shared by both carriageways: on its far
+ * edge where the rule is the far one's); none on its turned-down free ends.
+ */
+export function medianDelineators(net: Network, field: NetField): Delineator[] {
+  const out: Delineator[] = [];
+  for (const w of net.ways) {
+    if (w.internal || !w.oneway) continue;
+    for (const { kind, runs } of barrierPlan(net, field, w, 0)) {
+      if (kind !== 'jersey') continue;
+      for (const [s0, s1] of runs) {
+        const joined = (s: number) =>
+          !!w.barrierJoin?.some((j) => Math.abs(j - s) < 0.05);
+        const free0 = s0 > w.cut0 + 1 && !joined(s0);
+        const free1 = s1 < w.al.length - w.cut1 - 1 && !joined(s1);
+        const a = s0 + (free0 ? JERSEY_END + 1 : 0);
+        const b = s1 - (free1 ? JERSEY_END + 1 : 0);
+        let s = a;
+        while (s <= b) {
+          const fr = frameAt(w, s);
+          const t = w.sec.paveL + barrierOff(w, 0, fr.i, fr.f);
+          // the way's own carriageway, else the one beyond the barrier where it is shared by both (the posts on its
+          // far edge, facing that carriageway)
+          let rule = net.delineatorsAt(w, fr.i);
+          let far = 0;
+          if (!rule) {
+            const ub = worldT(w, fr.i, fr.f, t + DELIN_SHARED);
+            const o = field.pavedByOther(
+              fr.x + fr.tz * ub,
+              fr.z - fr.tx * ub,
+              net.surfaceAt(w, fr.i, fr.f, t),
+              w,
+              1,
+              3,
+            );
+            if (o?.oneway && o.stage !== w.stage) {
+              rule = net.delineatorsAt(w, fr.i, true);
+              far = DELIN_EDGE;
+            }
+          }
+          if (!rule) {
+            s += 5;
+            continue;
+          }
+          s += rule.every;
+          // the share knocked off, by position (the same posts gone on every load)
+          const h = Math.sin(fr.x * 12.9898 + fr.z * 78.233) * 43758.5453;
+          if (h - Math.floor(h) < rule.missing) continue;
+          const u = worldT(w, fr.i, fr.f, t + far);
+          out.push({
+            x: fr.x + fr.tz * u,
+            z: fr.z - fr.tx * u,
+            y: jerseyFoot(net, w, 0, fr.i, fr.f) + JERSEY_H,
+            yaw: yawAlong(fr.tx, fr.tz) + (far ? Math.PI : 0),
+            way: w,
+            st: rule.st,
+            // (the carriageway it faces is the stage road's)
+            stage: !!w.stage !== !!far,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** World lateral (m from the reference line) of the outer edge of way `w`'s lane edge line on a side, else its pavement edge. */
+export function edgeLineOut(w: Way, side: 0 | 1, i: number, f: number): number {
+  const sg = side === 0 ? 1 : -1;
+  let best = -1;
+  let bw = 0;
+  for (const p of w.sec.paint)
+    if (p.edge && sg * p.t > best) {
+      best = sg * p.t;
+      bw = p.w * (p.double ? 3 : 1);
+    }
+  if (best < 0)
+    return Math.abs(
+      worldT(w, i, f, sg * (side === 0 ? w.sec.paveL : w.sec.paveR)),
+    );
+  return Math.abs(worldT(w, i, f, sg * best)) + bw / 2;
+}
+
+/** Scale of a prop placed hidden (`sand_spill`). */
+const HIDDEN_SCALE = 0.001;
+
+/** The sand barrels of every nose with rows (`rigidNoses`): front row out ahead, centred on the nose's line. */
+export function cushionBarrels(
+  net: Network,
+  field: NetField,
+  noses = rigidNoses(net, field),
+): { nose: RigidNose; x: number; z: number; y: number; yaw: number }[] {
+  const out: {
+    nose: RigidNose;
+    x: number;
+    z: number;
+    y: number;
+    yaw: number;
+  }[] = [];
+  for (const n of noses) {
+    const R = n.rows.length;
+    n.rows.forEach((m, k) => {
+      const d = BARREL_BACK + (R - 1 - k) * BARREL_ALONG;
+      // (centred on a gore's nose; in front of a shoulder's rail end the row stands on the shoulder, its outer drum
+      // in line with the rail)
+      // (never over the lane edge line: the inner drum steps out to clear it)
+      const shift = Math.min(
+        n.gore ? 0 : ((m - 1) / 2) * BARREL_ACROSS + BARREL_IN,
+        n.laneClear - ((m - 1) / 2) * BARREL_ACROSS,
+      );
+      for (let j = 0; j < m; j++) {
+        const l = (j - (m - 1) / 2) * BARREL_ACROSS + shift;
+        const x = n.x + n.ux * d + n.ix * l;
+        const z = n.z + n.uz * d + n.iz * l;
+        const top = field.top(x, z, n.y + 1.5);
+        out.push({
+          nose: n,
+          x,
+          z,
+          y: top ? top.h : field.ground(x, z),
+          yaw: yawAlong(n.ux, n.uz),
+        });
+      }
+    });
+  }
+  return out;
 }
 
 export function netInstances(
@@ -259,6 +552,15 @@ export function netInstances(
         }
       }
   }
+  // sand barrels in front of the rigid noses the map lists (`cushion` patches)
+  // (each with its burst twin standing hidden on the same spot: shown when the drum is hit)
+  for (const b of cushionBarrels(net, field)) {
+    put('sand_barrel', 0, b.x, b.y, b.z, b.yaw);
+    put('sand_spill', 0, b.x, b.y, b.z, b.yaw, HIDDEN_SCALE);
+  }
+  // delineators on the median Jersey where the map lists them (`medianDelineators`)
+  for (const d of medianDelineators(net, field))
+    put('barrier_delineator', 0, d.x, d.y, d.z, d.yaw);
   // traffic signals: at junctions with an OSM signal node, one per incoming arm at its right-hand kerb
   for (const j of net.junctions) {
     if (j.plaza || !j.nodes.some((n) => n.flags & 1)) continue;

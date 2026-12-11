@@ -638,7 +638,11 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   beneath): the deck is at least `length` long and covers the lower road's skewed footprint, walls + coping included
   (`skewFootprint`); `median: true` decks the median between the two carriageways' decks too (`medianDecks`: slab,
   land held under its soffit); `parapet: 'jersey'` casts the roadside Jersey barrier on its edges (`jerseyParapet`,
-  concrete fascia). One span, no piers.
+  concrete fascia). One span, no piers. A deck also spans the at-grade junction at the lower way's end where its
+  paving reaches in under the upper way's footprint, plus `DECK_SEAT` (`junctionsUnder`): a street corner beside a bridge
+  lies under the deck, never buried in its approach fill. Checked by the network-v2 tests "terrain never stands above any
+  pavement" (1 m grid over every paved way, junction and plaza: the drawn land at most 2 cm over it, outside a bore) and
+  "decks span the roads under them" (the lower way's full width incl. sidewalks under the deck, no deck end over a lane).
 - **Heights**: each way's land profile is a designed vertical alignment (`designProfile`: PVIs fitted to the land within the
   class's tolerance, grade-limited, parabolic vertical curves), not a filtered ground line; clearances at every crossing (the
   upper way rises as far as its junction ends allow, the lower one dips for the rest, the stage road too); one height per
@@ -663,7 +667,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   share one platform and only its outer edges get walls. A cut / fill deeper than the template's `maxCut` / `maxFill` is a
   wall object (front, coping `WALL_BACK`, back face, end faces); the retained earth behind a cut wall stays level with its
   top (`WALL_HOLD`), the setback trench stays under the coping (the drawn land is up at the earth past `WALL_CELL`,
-  `copingLand`, and the coping reaches a cell diagonal beyond that: no stairs along its back); a wall carrying a street at the rim has no parapet
+  `copingLand`, never above a deck's pavement over it, and the coping reaches a cell diagonal beyond that: no stairs along its back); a wall carrying a street at the rim has no parapet
   (`wallCarried`). The drawn terrain drops to the low side's level within `WALL_CELL` of a wall face on its high side
   (`NetField.wallCut`, physics keeps its ground), so no 1 m mesh triangle bridges the face in teeth; in front of a fill
   wall it drops from the pavement edge (`fillBedFrom`) under a flat concrete bed. Coarse terrain LODs on v2 maps take the
@@ -735,7 +739,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Survey plazas** (`NetworkDef.plazas`, jackie: the Kew Gardens `junction.json`, lane-start
   `junction-lane-start.json`, its own Queens Blvd box `junction-qb-east.json` and Highland Blvd at the start ramp
   `junction-highland.json`, all `plaza_islands.py`): one paved
-  surface (`plazaSurface`); painted islands (NYC median 360010) get a yellow outline + hatch and the OSM zebra crossings
+  surface (`plazaSurface`); a map swaps a survey island for its own shape by kind and the point nearest its centroid
+  (`maps/shared/islands.ts` `replaceIsland`, throws when none lies within 3 m), never by its first vertex; painted islands (NYC median 360010) get a yellow outline + hatch and the OSM zebra crossings
   ladder bars (`plazaPaint`, `markings`). Streets running onto it are cut back
   to a sample past its edge and pin its rim; streets wholly inside and the junctions inside are left out
   (`Network.trimToPlazas`). The roads in the trench below (`Network.trench`) stay. Its height (`NetField.plazaField`) is
@@ -768,8 +773,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   (no room for a slope), below the template's `maxCut` for open land (`wallsOf`). Walls under a deck reach its soffit
   (`UNDERPASS_*`), and no cut wall stands taller than a road passing above it (`WALL_UNDER_ROAD`, `WALL_FENCE_CLEAR`).
 - **Parkway look** (drive videos): lamps on the right verge only (`lampSide`, `lampOff`), a concrete barrier at the foot of
-  cut walls (`cutBarrier`, `barrierPlan`; a free Jersey run end turns down into the ground, `JERSEY_END`), a steel girder
-  ceiling with two lamp rows and steel columns in tunnels (the map's `tunnels` girder depth per tunnel sets the real clearance, `TUNNEL_GIRDER_DEFAULT` elsewhere; portal plates name the widest street carried, `portalPlates`), dark inside (`tunnelRoofs` -> world-shading `wsRoofAt`: no sun and `TUNNEL_SHADE` less sky light past `PORTAL_LIGHT` m, the zones game/rain.ts `roofZones` also keeps dry), turn arrows in each lane before a street's ends from OSM `turn:lanes` (`turnArrows`, `arrowGlyph`), a median barrier that stays up along a ramp's painted gore and opens only at the taper, a double solid lane line in winding runs of curves tighter than
+  cut walls (`cutBarrier`, `barrierPlan`; a free Jersey run end turns down into the ground, `JERSEY_END`), a steel
+  ceiling in tunnels (dark soffit, rusty-black stringers every `STRINGER_EVERY` m, a row of boxy lamps along each side; in a
+  hall deep rusty side girders on built-up off-white columns behind the barrier, `hallColumns`) (the map's `tunnels` girder depth per tunnel sets the real clearance, `TUNNEL_GIRDER_DEFAULT` elsewhere; portal plates name the widest street carried, `portalPlates`), dark inside (`tunnelRoofs` -> world-shading `wsRoofAt`: no sun and `TUNNEL_SHADE` less sky light past `PORTAL_LIGHT` m, the zones game/rain.ts `roofZones` also keeps dry), turn arrows in each lane before a street's ends from OSM `turn:lanes` (`turnArrows`, `arrowGlyph`), a median barrier that stays up along a ramp's painted gore and opens only at the taper, a double solid lane line in winding runs of curves tighter than
   `solidLaneRadius` (`solidLaneRuns`; a lone short bend keeps its dashes, `SOLID_MIN`; the other carriageway follows the stage road's curves), wall / fence style per stage stretch
   (`network.wallStyles`: concrete / stone wall, railing / chain-link / none on its rim, outer barrier jersey / guard rail /
   none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
@@ -814,6 +820,42 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
   each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
   run end is still swept.
+- **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
+  or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
+  (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, breakable: it bursts into a sand spray (`game/sand-burst.ts`, the dust and gravel pools), is replaced by its hidden twin `sand_spill` (heap, torn shell, lid) and takes 3 % of the car's speed) only from the map's `cushion`
+  patches (OSM way + side + nose index, rows front first, counts from the drive videos); a nose not listed gets none. A
+  cluster centres on a paved gore's nose and steps onto the shoulder in front of a rail end, never closer than
+  `BARREL_CLEAR` to the lane edge line (`edgeLineOut`). Test `tests/rally/jackie-cushions.test.ts`.
+- **Cluster kerb returns** (`junction.ts` `filletOutline`, `kerbAlong`): a cluster's paved outline (the union of its
+  nodes' polygons) gets a fillet at every inside corner, radius from the nearest arm's class (3-6 m), at most 45 % of
+  either edge; slots under 30 deg (a gore, a median between side-by-side arms) stay sharp, paving only grows. A sidewalk
+  corner's kerb follows that outline between its two arms where the run is a kerb return (at most 1.6x the chord + 3 m,
+  not over the paving), else the chord; a chord corner longer than twice a kerb return that averages under `SLIVER_W`
+  wide is dropped (a sidewalk strip drawn across the junction, X2). Slots in the outline at most `SLOT_W` = 1.6 m
+  across at the mouth (the land between two arms running side by side into it) are paved first (`closeSlots`), so a
+  median or verge strip ends at the junction's edge. Test `tests/rally/junction-v2-fillets.test.ts`.
+- **Junction asphalt**: a junction's paving takes its highest-class road's asphalt (`junctionHw`, the parkway's, where a
+  ramp or parkway leads; else the street's): one surface and tone per junction.
+- **Junction mouths** (`alignment.ts` `cutAt`): a street's end at a junction cut, the field's end of that street and the
+  junction's mouth all lie square to the chord of the segment holding the cut, so a bending street leaves no grass
+  wedge between its paving and the junction (Myrtle Ave at the deck end) and no gap in the paint over it.
+- **Median pads** (`medianPads`, outline or `{ at, rise }`): a concrete pad on a plane fitted to the median's land; one
+  standing proud of it (`rise` over 0.3 m: the cemetery's old pier footing, NOAA 2017 lidar 0.9 m) is weathered cast
+  concrete with grimy sides.
+- **Multi-level crossings**: the stage road and its other carriageway on decks within `TWIN_DECK_GAP` are one
+  structure with the median decked (`twinDecks`); a divided street's two decks within `PAIR_DECK_GAP` too (`pairDecks`:
+  Cypress Hills St at X2, Highland Blvd at the start). NOAA 2017 lidar deck returns agree (K and X2 one deck); the
+  cemetery crossing at U has no deck over the parkway.
+- **Dividers** (`divider` patch, `Network.dividers`): a Jersey along one side of a way over the given stretch, centred
+  between its lane edge line and the facing edge line of the nearest roadway on that side (a split the import has no
+  line for: Exit 13W at Kew), clipped to where that gap is at least `DIVIDER_GAP` = 1.3 m; its start is a rigid nose.
+- **Delineators** (`medianDelineators`): a flat white post with an amber reflector on a median Jersey's top, only where
+  the map's `medianDelineators` lists it (stage stations + carriageway, spacing, share knocked off by position; none
+  under a `medianFences` stretch). On a Jersey shared by both carriageways a post for the far carriageway stands on the
+  top's far edge facing it. The gore EXIT signs carry a yellow object marker on each post (`us_road_sign` 0-3).
+- **Deck joints** (`mesh.ts` `deckJoints`): a strip-seal joint (dark seal between two header strips) across a motorway /
+  trunk / ramp pavement at each end of its deck span where the deck meets the ground; none where the next way piece's
+  deck carries on.
 
 Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other
 carriageway on the stage profile, stage surface, slab sink + skirt, survey, the tunnel fixture, lamps, cut-wall barrier, land
