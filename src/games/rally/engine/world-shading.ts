@@ -122,6 +122,8 @@ export const worldUniforms = {
   wsHead: { value: new Color(0, 0, 0) },
   wsHeadPos: { value: new Vector3() },
   wsHeadDir: { value: new Vector3(0, 0, 1) },
+  /** The car's up in world space (`setHeadBeam`): the low beam's cut-off follows the car's pitch and roll (`wsLowBeam`). */
+  wsCarUp: { value: new Vector3(0, 1, 0) },
   /** 0..1: how much the street lamps glow (`Environment.lightNeed`). */
   wsLamp: { value: 0 },
   /** The share of the env map's diffuse light that is cut (0 = all of it used; `setEnvDiffuse`). Reflections keep it all. */
@@ -1051,9 +1053,39 @@ const CARD_SHADOW_FRAGMENT = /* glsl */ `
 #endif
 `;
 
+/**
+ * A real low beam's vertical pattern on the car's head lamps (spot lights reaching past 20 m; the tail lamps' red spill
+ * reaches 5): a spot light is a flat cone, so a wall a few metres ahead was lit as hard as the road at 60 m, high above
+ * the lamps too, and the road just ahead of the bumper took the full beam at a tenth of the distance. A real low beam
+ * (UN ECE R112 / R149 test points) has a sharp cut-off just under the lamps' height: above it only a few percent
+ * (B50L, the oncoming driver's eyes, under ~2% of the hot spot), and it is aimed at the road far ahead, so the light
+ * falls off steeply towards the bumper. Angles are the ray's sine above the car's horizontal plane (`wsCarUp`).
+ */
+const LOW_BEAM = {
+  cut: -0.01,
+  soft: 0.012,
+  glare: 0.04,
+  hot: 0.035,
+  fall: 0.07,
+};
+const LOW_BEAM_PARS = /* glsl */ `
+uniform vec3 wsCarUp;
+#if NUM_SPOT_LIGHTS > 0
+void wsLowBeam( const in SpotLight s, inout IncidentLight l ) {
+	if ( s.distance < 20.0 || ! l.visible ) return;
+	vec3 up = dot( wsCarUp, wsCarUp ) > 0.25 ? wsCarUp : vec3( 0.0, 1.0, 0.0 );
+	float e = dot( - l.direction, normalize( ( viewMatrix * vec4( up, 0.0 ) ).xyz ) );
+	float d = max( - e - ${LOW_BEAM.hot.toFixed(3)}, 0.0 ) / ${LOW_BEAM.fall.toFixed(3)};
+	float above = smoothstep( ${(LOW_BEAM.cut - LOW_BEAM.soft).toFixed(3)}, ${(LOW_BEAM.cut + LOW_BEAM.soft).toFixed(3)}, e );
+	l.color *= mix( 1.0, ${LOW_BEAM.glare.toFixed(3)}, above ) / ( 1.0 + d * d );
+}
+#endif
+`;
+
 const LIGHTS_PARS = /* glsl */ `
 ${SMOOTH_PARS}
 ${CARD_VARYINGS}
+${LOW_BEAM_PARS}
 uniform vec3 wsNear;
 uniform vec4 wsFar;
 uniform vec4 wsFarDisc;
@@ -1712,6 +1744,17 @@ function install(): void {
     lights.slice(shadow + SUN_SHADOW.length, lineEnd) +
     FOLIAGE_TERM +
     lights.slice(lineEnd);
+  // Car head lamps: a low beam's cut-off and foreground fall-off (`wsLowBeam`).
+  const spotInfo =
+    'getSpotLightInfo( spotLight, geometryPosition, directLight );';
+  if (!chunks.lights_fragment_begin.includes(spotInfo))
+    throw new Error(
+      'world-shading: the spot light loop changed (three upgrade?)',
+    );
+  chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
+    spotInfo,
+    `${spotInfo}\n\t\twsLowBeam( spotLight, directLight );`,
+  );
   chunks.lights_fragment_end = lightsEnd(false);
   // Car reflections: the specular env lookup at the material's own `envMapIntensity` (see `carEnv`).
   let ibl = chunks.envmap_physical_pars_fragment;
