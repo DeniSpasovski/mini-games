@@ -117,8 +117,14 @@ describe('scatter: woods thinned deep in the stand', () => {
     const deepKeys = new Set(count(all, -2).map(key));
     for (const p of count(thin, -2)) expect(deepKeys.has(key(p))).toBe(true);
     // the kept deep trees stand in for the dropped ones in the canopy maps; the first rows count once
-    for (const p of count(thin, -2)) expect(p.weight).toBeCloseTo(1 / 0.3);
-    for (const p of count(thin, 0).filter((q) => q.x >= 48))
+    for (const p of count(thin, -2)) {
+      expect(p.weight).toBeCloseTo(1 / 0.3);
+      expect(p.deep).toBe(true);
+    }
+    for (const p of count(thin, 0).filter((q) => q.x >= 48)) {
       expect(p.weight).toBeUndefined();
+      expect(p.deep).toBeUndefined();
+    }
+    expect(thin.marksDeep).toBe(true);
   });
 });

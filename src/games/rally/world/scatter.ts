@@ -222,6 +222,8 @@ export interface ScatterInstance {
   extra?: boolean;
   /** A tree kept in thinned deep woods (`ScatterRule.deep`): it counts this many trees in the canopy maps. */
   weight?: number;
+  /** In the deep woods (`ScatterRule.deep`): behind the first rows on every open side, so drawn as an impostor. */
+  deep?: boolean;
   /**
    * The instance streamer's cached draw data (`InstanceStreamer.dataOf`). A field, not a WeakMap: a WeakMap holding
    * every streamed instance (300k+) made 30-50 ms GC pauses while driving.
@@ -287,6 +289,11 @@ export class ScatterField {
   private fixedColliders = new Map<number, StaticCollider[]>();
   private maskNoise: Noise2D;
   private rules: ScatterRule[];
+  /** Some rule marks its deep woods (`ScatterRule.deep`): the trees know whether they stand behind the first rows. */
+  get marksDeep(): boolean {
+    return (this.deepMarked ??= this.rules.some((r) => r.deep));
+  }
+  private deepMarked?: boolean;
   private detailRules: ScatterRule[];
   private nearRules: ScatterRule[];
   private q = newRoadQuery();
@@ -970,6 +977,7 @@ export class ScatterField {
         // Deep in the woods (`deep`): a hashed share kept, no draw from `rng` (the kept ones stay as they were), each
         // standing in for the dropped ones in the canopy maps (`weight`).
         let weight = 1;
+        let deep = false;
         if (
           rule.deep &&
           lc &&
@@ -983,6 +991,7 @@ export class ScatterField {
           )
             continue;
           weight = 1 / rule.deep.keep;
+          deep = true;
         }
         if (
           rule.along &&
@@ -1113,6 +1122,7 @@ export class ScatterField {
           tiltZ,
           ...(rule.tint ? { tint: rule.tint } : {}),
           ...(weight !== 1 ? { weight } : {}),
+          ...(deep ? { deep } : {}),
         };
         const hero = tree ? this.ctx.heroTrees : undefined;
         const swap = hero?.swap[rule.asset];
