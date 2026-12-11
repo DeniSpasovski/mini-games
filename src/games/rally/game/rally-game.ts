@@ -791,6 +791,7 @@ export class RallyGame {
           this.opts.settings.ambientOcclusion,
         ),
       );
+    this.post?.setMotionRigid(this.model.root);
     if (q.name !== 'low' && GLARE)
       this.glare = new SunGlare(this.renderer, this.scene, this.camera);
     // Street lamps light up at dusk / night, not for a rainy / foggy day (their pools would draw orange smears on the road).
@@ -2344,6 +2345,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       !this.photo &&
       !replay &&
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
+    if (this.post)
+      this.model.setGlassDepth(!(ahead && this.post.opts.motion > 0));
     this.crew?.update(ahead ? Infinity : camDistance);
     this.crew?.steer(this.model.steeringAngle);
     if (this.crew) this.crew.group.visible = !ahead;
@@ -2598,6 +2601,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.posePhotoSample(null);
     } else {
       this.photoView.length = 0;
+      if (post) post.dt = dt;
       if (post?.active) post.render();
       else this.renderer.render(this.scene, this.camera);
     }

@@ -271,6 +271,12 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution.
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
+- **Motion blur (High, trial, off):** `engine/motion-blur.ts`, on with `?mblur=1` (shutter 1/90 s) or `?mblur=<n>` (1/n s);
+  console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
+  render: a pixel's path comes from its depth and the camera's last two poses; the car is drawn once more, depth only, and
+  takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). The blur is the tile
+  filter of McGuire 2012. In the in-car views the car's own glass leaves the depth to the world (`CarModel.setGlassDepth`).
+  Not tracked: spinning wheels, other moving things, what draws without depth (dust, rain).
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.
