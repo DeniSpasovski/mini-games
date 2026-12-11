@@ -48,6 +48,8 @@ const TOP = 8;
 const MERGE_SLACK = 2;
 /** Metres of camera travel before the tile plan is redone (well inside the 10% LOD hysteresis). */
 const REPLAN = 8;
+/** Added to the rank of a build that only coarsens a tile (`plan`): after every other one. */
+const COARSEN_LAST = 1e6;
 /** Build time a tile near the car may take in a frame whatever the budget (ms): the car must never outrun it. */
 const URGENT_MS = 2.5;
 /** Tile builds handed to the terrain worker at once (`TerrainOptions.jobs`). */
@@ -119,6 +121,8 @@ export class TerrainRenderer {
   private heightAbove = 0;
   /** Where the tile plan was last made (re-planned after REPLAN m of travel). */
   private planned = { x: Infinity, z: Infinity, h: 0 };
+  /** Direction of travel between the last two plans (unit XZ; 0 = none yet): the builds ahead of it go first. */
+  private heading = { x: 0, z: 0 };
   private want = new Map<number, Want>();
   /** Builds of the current plan, nearest first; `next` = the first not yet done. */
   private todo: Want[] = [];
@@ -224,6 +228,14 @@ export class TerrainRenderer {
     }
     if (this.far && jobsOn) this.far.update();
     if (moved) {
+      const mx = focus.x - p.x;
+      const mz = focus.z - p.z;
+      const ml = Math.hypot(mx, mz);
+      // (not across a teleport: a restart, the map viewer's jumps)
+      if (ml > 0 && ml < 200) {
+        this.heading.x = mx / ml;
+        this.heading.z = mz / ml;
+      }
       p.x = focus.x;
       p.z = focus.z;
       p.h = h;
@@ -365,7 +377,22 @@ export class TerrainRenderer {
     const todo: Want[] = [];
     for (const [k, w] of want)
       if (this.tiles.get(k)?.lod !== w.lod) todo.push(w);
-    todo.sort((a, b2) => a.d - b2.d);
+    // Nearest first, but at speed one worker cannot keep up with every build: the ground ahead goes before the ground
+    // behind (counted as far again as it lies behind), and a tile coarser than the one there waits until the rest is
+    // built (the finer one stays meanwhile; a quarter of the builds on a drive).
+    const { x: hx, z: hz } = this.heading;
+    const rank = new Map<Want, number>();
+    for (const w of todo) {
+      const t = this.coveringTile(w.cx, w.cz);
+      const behind =
+        -((w.cx + w.span / 2) * cs - focus.x) * hx -
+        ((w.cz + w.span / 2) * cs - focus.z) * hz;
+      rank.set(
+        w,
+        w.d + Math.max(0, behind) + (t && t.lod < w.lod ? COARSEN_LAST : 0),
+      );
+    }
+    todo.sort((a, b2) => rank.get(a)! - rank.get(b2)!);
     // (worker answers for builds the new plan no longer has)
     if (this.inflight.size) {
       const keep = new Set(todo.map(spareKey));

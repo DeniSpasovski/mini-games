@@ -102,3 +102,41 @@ test('jackie land no way reaches keeps its height', () => {
     }
   expect(found).toBe(2);
 });
+
+test('jackie far ground never stands over the stage road', () => {
+  // world/far-ground.ts: 32 m vertices. Without the opening pass it stood up to 5 m over the sunken parkway and
+  // buried the road ahead whenever the streamed tiles fell behind at speed.
+  const world = new World(jackieMap);
+  const road = world.stageRoad;
+  const tiles = new Map<string, Float32Array>();
+  let worst = -Infinity;
+  for (let s = 0; s <= road.length; s += 8) {
+    const p = road.at(s);
+    const cx = Math.floor(p.x / 64);
+    const cz = Math.floor(p.z / 64);
+    let h = tiles.get(`${cx},${cz}`);
+    if (!h) {
+      const r = tileSamples(world, {
+        x: cx * 64,
+        z: cz * 64,
+        d: 32,
+        nx: 3,
+        nz: 3,
+        chunkStep: 2,
+      });
+      h = Float32Array.from({ length: 9 }, (_, v) => r.pos[v * 3 + 1]);
+      tiles.set(`${cx},${cz}`, h);
+    }
+    const fx = (p.x - cx * 64) / 32;
+    const fz = (p.z - cz * 64) / 32;
+    const i = Math.min(1, Math.floor(fx));
+    const j = Math.min(1, Math.floor(fz));
+    const u = fx - i;
+    const w = fz - j;
+    const y =
+      (h[j * 3 + i] * (1 - u) + h[j * 3 + i + 1] * u) * (1 - w) +
+      (h[j * 3 + 3 + i] * (1 - u) + h[j * 3 + 4 + i] * u) * w;
+    worst = Math.max(worst, y - p.y);
+  }
+  expect(worst).toBeLessThan(1.5);
+});
