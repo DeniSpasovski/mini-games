@@ -235,6 +235,11 @@ export class Vehicle {
   };
 
   private ground: GroundProvider;
+  /**
+   * Loose sand on the pavement (a burst sand drum's spill, world/breakables.ts): true where the point (x, z) lies in a
+   * heap. A wheel on one grips as on loose gravel, on any harder surface. Unset: none (tests, viewers, replays).
+   */
+  sandAt?: (x: number, z: number) => boolean;
   private sample: GroundSample = {
     height: 0,
     normal: new Vector3(0, 1, 0),
@@ -841,15 +846,22 @@ export class Vehicle {
       w.contact = true;
       w.ext = Math.max(0, t - w.radius);
       w.compression = w.axle.travel - w.ext;
-      w.surface = this.tyreSurfaces
-        ? this.tyreSurfaces[w.isFront ? 0 : 1][s.surface.id]
-        : s.surface;
       w.contactNormal.copy(s.normal);
       w.contactPoint.set(
         mountW.x + t * dx,
         mountW.y + t * dy,
         mountW.z + t * dz,
       );
+      // (Sand heaped on pavement or loose ground that is firmer than gravel: the tyre rides on loose stuff.)
+      const id =
+        this.sandAt &&
+        s.surface.loose < SURFACES.gravel_loose.loose &&
+        this.sandAt(w.contactPoint.x, w.contactPoint.z)
+          ? 'gravel_loose'
+          : s.surface.id;
+      w.surface = this.tyreSurfaces
+        ? this.tyreSurfaces[w.isFront ? 0 : 1][id]
+        : SURFACES[id];
       // Bump stop when the wheel would have to go past full compression.
       w.bumpStop = Math.max(0, w.radius - t);
     }

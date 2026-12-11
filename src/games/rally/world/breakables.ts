@@ -27,6 +27,14 @@ interface Fall {
   /** Tip-over rate at the hit (rad/s) and slide distance (m). */
   spin: number;
   slide: number;
+  /** Half width (m) of a fat prop (a sand drum) that tips about its bottom edge and lies on its side; 0 = a thin post. */
+  pivot: number;
+  /** A burst drum's twin (`sand_spill`): shown where the drum stood, the drum itself hidden. */
+  twin?: ScatterInstance;
+  /** Where its spill lies now (XZ), and the wheels (bit per wheel) that already ploughed through it. */
+  sx: number;
+  sz: number;
+  plowed: number;
   done: boolean;
 }
 
@@ -35,6 +43,8 @@ const CLEAR_ABOVE = 0.45;
 /** Tip-over acceleration once the post is leaning (rad/s^2). */
 const TIP_ACCEL = 30;
 const SLIDE_RATE = 5;
+/** Radius (m) of a spill a wheel ploughs through. */
+const SPILL_R = 0.75;
 
 const _inv = new Quaternion();
 const _l = new Vector3();
@@ -43,11 +53,14 @@ const _q = new Quaternion();
 const _r = new Quaternion();
 const _axis = new Vector3();
 const _p = new Vector3();
+const _pv = new Vector3();
 const _s = new Vector3();
 const _m = new Matrix4();
 
 export class Breakables {
   private falls = new Map<ScatterInstance, Fall>();
+  /** The falls that left a spill (a subset of `falls`). */
+  private spills: Fall[] = [];
 
   constructor(
     private scatter: ScatterField,
@@ -95,26 +108,38 @@ export class Breakables {
             Math.abs(_l.z) > car.length / 2 + r
           )
             continue;
-          this.knock(inst, car.velocity);
+          this.knock(inst, car.velocity, this.scatter.chunk(cx, cz).instances);
           out.push(inst);
         }
     return out;
   }
 
-  private knock(inst: ScatterInstance, v: Vector3): void {
+  private knock(
+    inst: ScatterInstance,
+    v: Vector3,
+    among: ScatterInstance[],
+  ): void {
     const speed = Math.hypot(v.x, v.z);
+    const meta = getAssetMeta(inst.asset).breakable!;
     // Pushed along the car's travel; a near-standstill nudge tips it away from the road side it faces.
     const dx = speed > 0.5 ? v.x / speed : Math.sin(inst.rotY);
     const dz = speed > 0.5 ? v.z / speed : Math.cos(inst.rotY);
-    this.falls.set(inst, {
+    const fall: Fall = {
       inst,
       t: 0,
       dx,
       dz,
       spin: Math.min(14, 1 + speed * 0.5),
       slide: Math.min(4, speed * 0.1),
+      pivot: meta.burst ? meta.r * inst.scale : 0,
+      twin: meta.burst ? twinOf(inst, among) : undefined,
+      sx: inst.x,
+      sz: inst.z,
+      plowed: 0,
       done: false,
-    });
+    };
+    this.falls.set(inst, fall);
+    if (fall.twin) this.spills.push(fall);
   }
 
   /** Advance the fall animations; `draw` gets the new world matrix of every post that moved (reused: copy it). */
@@ -122,15 +147,48 @@ export class Breakables {
     for (const f of this.falls.values()) {
       if (f.done) continue;
       f.t += dt;
+      if (f.twin) {
+        // A burst drum: gone at once, its spill shown in its place (flung a little along the push, growing as the cloud settles)
+        if (f.t === dt) draw(f.inst, _m.makeScale(0, 0, 0));
+        f.done = spillMatrix(f, this.ground, _m);
+        draw(f.twin, _m);
+        continue;
+      }
       f.done = fallMatrix(f, this.ground, _m);
       draw(f.inst, _m);
     }
   }
 
+  /**
+   * A wheel at (x, z) running through a spill (once per wheel and spill): true. `wheel` is 0-3. A spill is a heap about
+   * `SPILL_R` across, there from the moment its drum bursts.
+   */
+  plough(wheel: number, x: number, z: number): boolean {
+    let hit = false;
+    for (const f of this.falls.values()) {
+      if (!f.twin || f.plowed & (1 << wheel)) continue;
+      if (Math.hypot(f.sx - x, f.sz - z) > SPILL_R) continue;
+      f.plowed |= 1 << wheel;
+      hit = true;
+    }
+    return hit;
+  }
+
+  /** Is (x, z) inside a spilled-sand heap (a wheel there grips as on loose gravel, `Vehicle.sandAt`)? */
+  sandAt = (x: number, z: number): boolean => {
+    for (const f of this.spills)
+      if (Math.hypot(f.sx - x, f.sz - z) < SPILL_R) return true;
+    return false;
+  };
+
   /** Stand every post back up (stage restart); `restore` gets each one that was down. */
   reset(restore: (inst: ScatterInstance) => void): void {
-    for (const inst of this.falls.keys()) restore(inst);
+    for (const f of this.falls.values()) {
+      restore(f.inst);
+      if (f.twin) restore(f.twin);
+    }
     this.falls.clear();
+    this.spills.length = 0;
   }
 }
 
@@ -155,8 +213,14 @@ function fallMatrix(
     inst.y +
     (s > 0.01 ? ground(x, z) - ground(inst.x, inst.z) : 0) +
     0.05 * Math.sin(angle);
+  // A drum tips about its bottom edge on the push side (not its base centre, which would sink half of it into the road).
+  _p.set(x, y, z);
+  if (f.pivot > 0) {
+    _pv.set(f.dx * f.pivot, 0, f.dz * f.pivot);
+    _p.add(_pv).sub(_pv.applyQuaternion(_r));
+  }
   out.compose(
-    _p.set(x, y, z),
+    _p,
     _q,
     _s.set(
       inst.scale * (inst.sx ?? 1),
@@ -165,4 +229,42 @@ function fallMatrix(
     ),
   );
   return angle >= Math.PI / 2 && t > 1 / SLIDE_RATE + 0.6;
+}
+
+/** The `sand_spill` standing on the same spot as a burst drum (placed hidden beside it); undefined: the drum tips instead. */
+function twinOf(
+  inst: ScatterInstance,
+  among: ScatterInstance[],
+): ScatterInstance | undefined {
+  return among.find(
+    (i) =>
+      i.asset === 'sand_spill' &&
+      Math.abs(i.x - inst.x) < 0.05 &&
+      Math.abs(i.z - inst.z) < 0.05,
+  );
+}
+
+/** World matrix of a drum's spill `f.t` s after the hit; true once it lies still. */
+function spillMatrix(
+  f: Fall,
+  ground: (x: number, z: number) => number,
+  out: Matrix4,
+): boolean {
+  const { twin, inst, t } = f;
+  if (!twin) return true;
+  const s = f.slide * (1 - Math.exp(-SLIDE_RATE * t));
+  const x = (f.sx = inst.x + f.dx * s);
+  const z = (f.sz = inst.z + f.dz * s);
+  const grow = Math.min(0.8, 0.4 + t * 3);
+  _e.set(0, Math.atan2(f.dx, f.dz), 0);
+  out.compose(
+    _p.set(
+      x,
+      inst.y + (s > 0.01 ? ground(x, z) - ground(inst.x, inst.z) : 0),
+      z,
+    ),
+    _q.setFromEuler(_e),
+    _s.set(grow, grow, grow),
+  );
+  return t > 1 / SLIDE_RATE + 0.3;
 }

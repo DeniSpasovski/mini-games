@@ -8,6 +8,7 @@ import {
   inPolygon,
   limitGrade,
   pointAt,
+  cutAt,
   type Projection,
   projectOnSegment,
   SegTable,
@@ -21,6 +22,7 @@ import {
 import {
   type ArmGeo,
   clusterOutline,
+  filletOutline,
   type CornerGeo,
   junctionCuts,
   junctionOutline,
@@ -273,9 +275,12 @@ export function jerseyFoot(
 const MEDIAN_FOOT_HALF = 0.3;
 const MEDIAN_FOOT_EASE = 0.3;
 
-/** Way w's barrier centre on `side` past its pavement edge at sample i + f (m): BARRIER_OFF, or `Way.medianBar`. */
+/**
+ * Way w's barrier centre on `side` past its pavement edge at sample i + f (m): BARRIER_OFF, or `Way.medianBar`, or a
+ * `divider`'s (`Way.dividerBar`).
+ */
 export function barrierOff(w: Way, side: 0 | 1, i: number, f = 0): number {
-  const m = side === 0 ? w.medianBar : undefined;
+  const m = w.dividerBar?.[side] ?? (side === 0 ? w.medianBar : undefined);
   if (!m) return BARRIER_OFF;
   const a = Math.min(m.length - 1, Math.max(0, i));
   const b = Math.min(m.length - 1, a + 1);
@@ -291,6 +296,16 @@ const GORE_ROOF_CLEAR = 3;
 const GORE_REACH = 220;
 /** A junction arm whose way lies this far (m) off its straight line at the cut is re-aimed at it (`aimArms`). */
 const ARM_BEND = 1;
+/** A `divider` patch's Jersey looks this far for the roadway beside it (m), and needs this gap between the edge lines. */
+const DIVIDER_REACH = 20;
+const DIVIDER_GAP = 1.3;
+/** Sand barrel (`sand_barrel`, a `cushion` patch's rows) spacing across and along a cluster (m), its back row this far from the nose. */
+export const BARREL_ACROSS = 0.95;
+export const BARREL_ALONG = 1.0;
+export const BARREL_BACK = 0.65;
+/** A drum's base radius (m) and the gap it keeps off a lane edge line (m; the video: just past the line). */
+export const BARREL_R = 0.46;
+export const BARREL_CLEAR = 0.3;
 /** Pavement gap between two roadways running side by side without merging (m): room for one barrier / lane wall. */
 const NEIGHBOUR_GAP = 0.8;
 /** A street junction beside a roadway: slack beyond the sections' gap (m), the most a node moves, the ease along its arms. */
@@ -679,6 +694,8 @@ export interface Way {
    * it over a paved median (`medianGores`): the middle of the median, eased along the road; BARRIER_OFF elsewhere.
    */
   medianBar?: Float64Array;
+  /** A `divider` patch's Jersey centre past the pavement edge per sample (m), per side; BARRIER_OFF elsewhere. */
+  dividerBar?: [Float64Array | undefined, Float64Array | undefined];
   /**
    * Stretches (m along, [from, to]) the median Jersey runs on over where its own line is open, up to another way's Jersey
    * end there (`medianHandover`): one barrier handed from the carriageway beside onto this one, no hole between them.
@@ -944,7 +961,7 @@ export class Network {
   /** Small city parks (`NetworkDef.parks`): footpaths and fountains. */
   readonly parks: NetPark[];
   /** Concrete pads in the medians (`NetworkDef.medianPads`). */
-  readonly medianPads: number[][];
+  readonly medianPads: { at: number[]; rise?: number }[];
   /** Protected bike lanes on street centrelines (`NetworkDef.bikeLanes`). */
   readonly bikeLanes: number[][];
   /** Red bus lanes (`NetworkDef.busLanes`). */
@@ -1022,10 +1039,16 @@ export class Network {
   /** Edges whose line a patch holds (`holdLine`): `separate` leaves them where the data has them. */
   private heldLines = new Set<string>();
   /** Way sides a patch leaves plain (`plainSide`, "<way id>/<side>"): no kerb or planted strip there. */
+  /** Sand barrel rows per rigid nose ("<edge>/<side>", `cushion` patches; v2/dressing.ts `cushionPlan`). */
+  cushions = new Map<string, { rows: number[]; nose: number }[]>();
+  /** Jersey dividers per way side ("<edge>/<side>", `divider` patches), clipped to where they fit (`dividers`). */
+  private dividerDefs = new Map<string, [number, number][]>();
+  private readonly dividerRunsOf = new Map<string, [number, number][]>();
   private plainSides = new Map<string, number>();
   /** Way sides a patch keeps an ordinary street side (`streetSide`, "<way id>/<side>"). */
   private streetSides = new Set<string>();
   private readonly medianFences: NonNullable<NetworkDef['medianFences']>;
+  private readonly delineators: NonNullable<NetworkDef['medianDelineators']>;
   private readonly medianBeds: NonNullable<NetworkDef['medianBeds']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
@@ -1077,7 +1100,9 @@ export class Network {
       }));
     this.underMedians = (sp?.medians ?? []).filter((m) => m.length >= 6);
     this.parks = def.parks ?? [];
-    this.medianPads = def.medianPads ?? [];
+    this.medianPads = (def.medianPads ?? []).map((p) =>
+      Array.isArray(p) ? { at: p } : p,
+    );
     this.bikeLanes = def.bikeLanes ?? [];
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
@@ -1091,6 +1116,7 @@ export class Network {
     this.tunnelDefs = def.tunnels ?? [];
     this.openBeside = def.openBeside ?? [];
     this.medianFences = def.medianFences ?? [];
+    this.delineators = def.medianDelineators ?? [];
     this.medianBeds = def.medianBeds ?? [];
     this.roadFences = def.roadFences ?? [];
     this.solidLanes = def.solidLanes ?? [];
@@ -1129,10 +1155,14 @@ export class Network {
       heldLines,
       plainSides,
       streetSides,
+      cushions,
+      dividers,
       structures,
       missing,
     } = applyPatches(def.data, def.patches);
     this.missingPatches = missing;
+    this.cushions = cushions;
+    this.dividerDefs = dividers;
     this.heldNodes = held;
     this.heldLines = heldLines;
     this.plainSides = plainSides;
@@ -1274,6 +1304,7 @@ export class Network {
     this.coupleMerges();
     this.gores();
     this.medianGores();
+    this.dividers();
     this.plainGores();
     this.portalIslands();
     this.surveyVerges();
@@ -3264,6 +3295,102 @@ export class Network {
   }
 
   /** The strip between a `sharedMedian` carriageway and the stage road's median Jersey, paved (MEDIAN_GORE_MAX). */
+  /** Way w's `divider` runs on a side (m along it, [from, to]): clipped to where the gap between the edge lines fits it. */
+  dividerRuns(w: Way, side: 0 | 1): [number, number][] {
+    return this.dividerRunsOf.get(`${w.id}/${side}`) ?? [];
+  }
+
+  /**
+   * The map's `divider` patches: per sample in the run the Jersey's centre past the way's pavement edge, halfway between
+   * its lane edge line and the facing edge line of the nearest roadway on that side (`Way.dividerBar`), the run clipped
+   * to where that gap holds the barrier and its clearance (DIVIDER_GAP).
+   */
+  private dividers(): void {
+    for (const [key, spans] of this.dividerDefs) {
+      const cut = key.lastIndexOf('/');
+      const w = this.ways.find((q) => q.id === key.slice(0, cut));
+      if (!w) continue;
+      const side = Number(key.slice(cut + 1)) as 0 | 1;
+      const sg = side === 0 ? 1 : -1;
+      const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+      const lineOut = (q: Way, sd: 0 | 1) => {
+        const g = sd === 0 ? 1 : -1;
+        let e = 0;
+        for (const p of q.sec.paint)
+          if (p.edge && g * p.t > 0)
+            e = Math.max(e, g * p.t + (p.w * (p.double ? 3 : 1)) / 2);
+        return e || (sd === 0 ? q.sec.paveL : q.sec.paveR);
+      };
+      const own = lineOut(w, side);
+      const bar = new Float64Array(w.al.n);
+      for (let i = 0; i < w.al.n; i++) bar[i] = barrierOff(w, side, i);
+      const fits: boolean[] = [];
+      const gapAt = new Float64Array(w.al.n).fill(NaN);
+      const near = new Map<number, Projection>();
+      for (let i = 0; i < w.al.n; i++) {
+        const s = w.al.s[i];
+        fits.push(false);
+        if (!spans.some(([a, b]) => s >= a && s <= b)) continue;
+        if (s < w.cut0 + 1 || s > w.al.length - w.cut1 - 1) continue;
+        const x = w.al.x[i];
+        const z = w.al.z[i];
+        near.clear();
+        this.nearLines(x, z, DIVIDER_REACH, near);
+        let best: { d: number; q: Way; t: number } | undefined;
+        for (const [k, p] of near) {
+          const q = this.ways[k];
+          // (a way ending there - one merging into this one's start - is no roadway beside it)
+          if (q === w || q.internal || p.s < 0.5 || p.s > q.al.length - 0.5)
+            continue;
+          const o = pointAt(q.al, p.s, { x: 0, z: 0, tx: 0, tz: 0 });
+          // its line on this side of ours (+ = left: the world lateral u lies at (x + tz u, z - tx u))
+          const lat = (o.x - x) * w.al.tz[i] - (o.z - z) * w.al.tx[i];
+          if (sg * lat <= 0) continue;
+          if (!best || Math.abs(lat) < best.d)
+            best = { d: Math.abs(lat), q, t: p.t };
+        }
+        if (!best) continue;
+        // (its edge line facing us: its left where our point lies left of its line)
+        const other = lineOut(best.q, best.t > 0 ? 0 : 1);
+        const gap = best.d - own - other;
+        gapAt[i] = gap;
+        if (gap < DIVIDER_GAP) continue;
+        fits[i] = true;
+        bar[i] = own + gap / 2 - pave;
+      }
+      // (a nose with sand barrels in front of it starts where the gore holds them, front row included: centred on the
+      // nose, each drum clear of both edge lines - Exit 3 at Cypress Hills St)
+      const cushion = this.cushions.get(key)?.find((c) => c.nose === 0);
+      const need = cushion
+        ? (Math.max(...cushion.rows) - 1) * BARREL_ACROSS +
+          2 * (BARREL_R + BARREL_CLEAR)
+        : 0;
+      const reach = cushion
+        ? BARREL_BACK + (cushion.rows.length - 1) * BARREL_ALONG
+        : 0;
+      const gapBy = (s: number) => {
+        const j = sampleAt(w.al, s);
+        const ds = w.al.s[j + 1] - w.al.s[j] || 1;
+        const f = Math.min(1, Math.max(0, (s - w.al.s[j]) / ds));
+        return gapAt[j] + (gapAt[Math.min(w.al.n - 1, j + 1)] - gapAt[j]) * f;
+      };
+      const runs: [number, number][] = [];
+      for (const [a, i1] of runsOf(Uint8Array.from(fits, Number), 1)) {
+        let i0 = a;
+        if (!runs.length && cushion)
+          while (i0 < i1 && !(gapBy(w.al.s[i0] - reach) >= need)) i0++;
+        if (w.al.s[i1] - w.al.s[i0] >= 6) runs.push([w.al.s[i0], w.al.s[i1]]);
+      }
+      if (!runs.length) continue;
+      this.dividerRunsOf.set(key, runs);
+      w.dividerBar = [...(w.dividerBar ?? [undefined, undefined])] as [
+        Float64Array | undefined,
+        Float64Array | undefined,
+      ];
+      w.dividerBar[side] = bar;
+    }
+  }
+
   private medianGores(): void {
     const near = new Map<number, Projection>();
     for (const w of this.ways) {
@@ -3816,14 +3943,14 @@ export class Network {
       maxCut: Math.min(45, al.length * 0.45),
       cut: 0,
       end: (side: 1 | -1, c: number, extra: number): [number, number] => {
-        const s = atEnd ? al.length - c : c;
-        const i = Math.min(al.n - 2, sampleAt(al, s));
-        const f = Math.min(
-          1,
-          Math.max(0, (s - al.s[i]) / (al.s[i + 1] - al.s[i] || 1)),
-        );
-        const x = al.x[i] + (al.x[i + 1] - al.x[i]) * f;
-        const z = al.z[i] + (al.z[i + 1] - al.z[i]) * f;
+        // (square to the chord there, as the way's end row and the field have it: a sample's own tangent turned the
+        // mouth against them on a bending street, a wedge of grass between, Myrtle Ave at the deck end)
+        const { x, z, tx, tz } = cutAt(al, atEnd ? al.length - c : c, {
+          x: 0,
+          z: 0,
+          tx: 0,
+          tz: 0,
+        });
         const t =
           (atEnd ? -1 : 1) *
           side *
@@ -3835,7 +3962,7 @@ export class Network {
               ? sec.paveL
               : sec.paveR) +
             extra);
-        return [x + al.tz[i] * t, z - al.tx[i] * t];
+        return [x + tz * t, z - tx * t];
       },
     };
   }
@@ -4032,8 +4159,8 @@ export class Network {
         );
       }
       const j = this.makeJunction(members, arms);
-      const poly = unionOutline(parts);
-      const { corners } = clusterOutline(arms, false);
+      const poly = filletOutline(unionOutline(parts), arms);
+      const { corners } = clusterOutline(arms, false, poly);
       for (const a of arms) {
         if (a.atEnd) a.way.cut1 = a.cut;
         else a.way.cut0 = a.cut;
@@ -4845,22 +4972,65 @@ export class Network {
               this.markRange(upper, a, b, ST_DECK);
             } else if (own) {
               const [a, b] = this.skewFootprint(upper, lower, sU, sL);
-              const from = Math.min(sU - own.length / 2, a - DECK_SEAT);
-              const to = Math.max(sU + own.length / 2, b + DECK_SEAT);
+              const [ja, jb] = this.junctionsUnder(upper, lower, sU);
+              const from = Math.min(sU - own.length / 2, a - DECK_SEAT, ja);
+              const to = Math.max(sU + own.length / 2, b + DECK_SEAT, jb);
               this.markRange(upper, from, to, ST_DECK);
               if (own.median && upper.stage) this.medianDecks.push([from, to]);
               this.ownDecks.push([upper, from, to, own]);
-            } else
+            } else {
+              const [ja, jb] = this.junctionsUnder(upper, lower, sU);
               this.markRange(
                 upper,
-                sU - Math.min(half, 70),
-                sU + Math.min(half, 70),
+                Math.min(sU - Math.min(half, 70), ja),
+                Math.max(sU + Math.min(half, 70), jb),
                 ST_DECK,
               );
+            }
           }
         }
       }
     }
+  }
+
+  /**
+   * [from, to] along `upper` that its deck must also span: the at-grade junctions at the lower way's ends that reach in
+   * under the upper way's footprint, plus the abutment seats (a street corner right beside the bridge is under the
+   * deck, never buried in the approach fill). [Infinity, -Infinity] when none does.
+   */
+  private junctionsUnder(upper: Way, lower: Way, sU: number): [number, number] {
+    const reach = Math.max(upper.sec.footL, upper.sec.footR) + 0.5;
+    const near = new Map<number, Projection>();
+    let a = Infinity;
+    let b = -Infinity;
+    for (const j of this.junctions) {
+      if (j.plaza || !j.arms.some((r) => r.way === lower)) continue;
+      if (j.arms.some((r) => r.way === upper)) continue;
+      const p = j.poly;
+      const m = p.length / 2;
+      for (let k = 0; k < m; k++) {
+        const ax = p[2 * k];
+        const az = p[2 * k + 1];
+        const bx = p[(2 * k + 2) % p.length];
+        const bz = p[(2 * k + 3) % p.length];
+        const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+        for (let q = 0; q < steps; q++) {
+          const f = q / steps;
+          near.clear();
+          const hit = this.nearLines(
+            ax + (bx - ax) * f,
+            az + (bz - az) * f,
+            reach,
+            near,
+            (o) => o !== upper,
+          ).get(upper.index);
+          if (!hit || Math.abs(hit.s - sU) > 60) continue;
+          a = Math.min(a, hit.s - DECK_SEAT);
+          b = Math.max(b, hit.s + DECK_SEAT);
+        }
+      }
+    }
+    return [a, b];
   }
 
   /**
@@ -5734,6 +5904,28 @@ export class Network {
   medianFenceAt(w: Way, i: number): boolean {
     const st = this.stationOf(w, i);
     return this.medianFences.some((r) => st >= r.from && st <= r.to);
+  }
+
+  /**
+   * The delineator posts on way `w`'s median Jersey at sample i (map `medianDelineators`, by stage station and
+   * carriageway; none under a median fence): their spacing, the share knocked off and the station, undefined = none.
+   * `other`: the rule for the carriageway on the far side of that Jersey (one barrier shared by both).
+   */
+  delineatorsAt(
+    w: Way,
+    i: number,
+    other = false,
+  ): { every: number; missing: number; st: number } | undefined {
+    if (!this.delineators.length || this.medianFenceAt(w, i)) return undefined;
+    const st = this.stationOf(w, i);
+    if (Number.isNaN(st)) return undefined;
+    const r = this.delineators.find(
+      (r) =>
+        st >= r.from &&
+        st <= r.to &&
+        this.onCarriageway(w, r) !== (other && !!r.carriageway),
+    );
+    return r && { every: r.every ?? 60, missing: r.missing ?? 0, st };
   }
 
   /** Way `w`'s barriers at sample i are all one weathered concrete (map `weatheredBarriers`, by stage station). */

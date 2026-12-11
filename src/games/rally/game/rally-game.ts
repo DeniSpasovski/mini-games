@@ -112,6 +112,7 @@ import {
 } from './headlights';
 import { CameraRig } from './camera-rig';
 import { ParticleSystem } from './dust';
+import { emitSandBurst, emitSandKick } from './sand-burst';
 import { GravelStones } from './gravel-stones';
 import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
 import { LampReflections } from './lamp-reflections';
@@ -696,6 +697,8 @@ export class RallyGame {
     // Rain and a wet road after it take grip (fog only dampens the look).
     this.vehicle.setWet(this.env.weatherLook.wet);
     this.vehicle.setTyre(this.opts.tyre);
+    // A burst sand drum's spill grips like loose gravel (the Jackie's crash cushions).
+    this.vehicle.sandAt = this.breakables.sandAt;
     // Tyre temperatures: the stage's predefined air and road for the season at the hour drawn (`?tod=`; `?air=<°C>` to
     // try other air). The table holds at the stage start; higher up the air and the road are colder.
     const air = new URLSearchParams(location.search).get('air');
@@ -2713,10 +2716,35 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       length: v.def.length,
       width: v.def.width,
     });
-    // Sturdy breakables (chevrons) take a bit of speed off the car.
+    // Sturdy breakables (chevrons, sand drums) take a bit of speed off the car; a drum also bursts into sand.
     for (const inst of hits) {
-      const slow = getAssetMeta(inst.asset).breakable?.slow;
-      if (slow) v.velocity.multiplyScalar(slow);
+      const b = getAssetMeta(inst.asset).breakable;
+      if (b?.slow) v.velocity.multiplyScalar(b.slow);
+      if (b?.burst === 'sand')
+        emitSandBurst(
+          this.dust,
+          this.gravel,
+          new Vector3(inst.x, inst.y + 0.5 * inst.scale, inst.z),
+          v.velocity,
+          this.opts.quality.particles / 2000,
+        );
+    }
+    // A wheel running through spilled sand kicks it up and drags: 1.5 % of the speed per wheel and heap.
+    for (let i = 0; i < 4; i++) {
+      const w = v.wheels[i];
+      if (
+        !w.contact ||
+        !this.breakables.plough(i, w.contactPoint.x, w.contactPoint.z)
+      )
+        continue;
+      v.velocity.multiplyScalar(0.985);
+      emitSandKick(
+        this.dust,
+        this.gravel,
+        w.contactPoint,
+        v.velocity,
+        this.opts.quality.particles / 2000,
+      );
     }
     this.breakables.update(dt, (inst, m) => this.streamer.setMatrix(inst, m));
   }

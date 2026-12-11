@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { describe, expect, test } from '@rstest/core';
 import { ALL_MAPS } from '../../src/games/rally/maps/all';
 import tunnelFixture from './fixtures/jackie-tunnel.json';
@@ -10,6 +11,7 @@ import { World } from '../../src/games/rally/world/world';
 import {
   inPolygon,
   pointAt,
+  projectOnSegment,
   valueAt,
 } from '../../src/games/rally/world/v2/alignment';
 import {
@@ -29,6 +31,7 @@ import {
   SLAB_SINKS,
 } from '../../src/games/rally/world/road-slab';
 import {
+  DECK_DEPTH,
   ROAD_STEP,
   ST_DECK,
   ST_TUNNEL,
@@ -49,6 +52,10 @@ import {
 const NET_STAGES = ALL_MAPS.filter((m) => m.network).flatMap((m) =>
   m.stages.map((s) => [s.id, m, s] as const),
 );
+/** Drawn terrain this far above a pavement shows through it (m). */
+const TERRAIN_OVER = 0.02;
+/** Road paving (not verges or banks). */
+const PAVED = /asphalt|concrete|tarmac|paint/;
 
 describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
   const t0 = performance.now();
@@ -889,6 +896,151 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
           lit++;
     }
     expect(lit).toBe(0);
+  });
+
+  test('the drawn terrain never stands above any pavement, nor inside a bore', () => {
+    // every paved surface on a ~1 m grid: way pavements (decks and bore floors too), junction paving, survey plazas
+    const fr = { x: 0, z: 0, tx: 0, tz: 0 };
+    const found: Record<string, string[]> = {};
+    const fail = (kind: string, at: string) => (found[kind] ??= []).push(at);
+    let n = 0;
+    for (const w of net.ways) {
+      const L = w.al.length;
+      let k = 0;
+      for (let s = w.cut0; s <= L - w.cut1; s += 1) {
+        while (k + 2 < w.al.n && w.al.s[k + 1] <= s) k++;
+        const f = (s - w.al.s[k]) / (w.al.s[k + 1] - w.al.s[k] || 1);
+        pointAt(w.al, s, fr);
+        const st = w.st[f < 0.5 ? k : k + 1];
+        for (let t = -w.sec.paveR + 0.25; t <= w.sec.paveL - 0.25; t += 1) {
+          // (section metres: a surveyed pavement is narrowed per station)
+          const u = worldT(w, k, f, t);
+          const x = fr.x + fr.tz * u;
+          const z = fr.z - fr.tx * u;
+          const h = net.surfaceAt(w, k, f, t);
+          const d = world.gen.meshHeight(x, z) - h;
+          n++;
+          if (d <= TERRAIN_OVER) continue;
+          // (only drawn paving: none at a way's cut end, where its junction's paving takes over)
+          const over = field.top(x, z);
+          if (!over || !PAVED.test(over.surface)) continue;
+          // (under another pavement lying over this one - a way's end overlapping the road it meets - the land only has
+          // to stay under that one)
+          if (over.h - h < w.tpl.clearance && d <= over.h - h + TERRAIN_OVER)
+            continue;
+          // (a bore: the land over its roof is the hill above it)
+          if (st === ST_TUNNEL && d >= w.tpl.clearance) continue;
+          fail(
+            st === ST_TUNNEL ? 'bore' : st === ST_DECK ? 'deck' : 'way',
+            `${w.id} ${s.toFixed(0)} m (${x.toFixed(1)}, ${z.toFixed(1)}) +${d.toFixed(2)}`,
+          );
+        }
+      }
+    }
+    for (const j of net.junctions) {
+      if (j.plaza) continue;
+      for (let x = Math.ceil(j.minX); x <= j.maxX; x++)
+        for (let z = Math.ceil(j.minZ); z <= j.maxZ; z++) {
+          if (!inPolygon(j.poly, x, z)) continue;
+          n++;
+          const d = world.gen.meshHeight(x, z) - field.junctionHeight(j, x, z);
+          if (d > TERRAIN_OVER)
+            fail('junction', `j${j.index} (${x}, ${z}) +${d.toFixed(2)}`);
+        }
+    }
+    for (const p of net.plazas)
+      for (let x = Math.ceil(p.minX); x <= p.maxX; x++)
+        for (let z = Math.ceil(p.minZ); z <= p.maxZ; z++) {
+          if (!inPolygon(p.area, x, z)) continue;
+          const h = field.plazaHeight(x, z);
+          if (h === undefined) continue;
+          n++;
+          const d = world.gen.meshHeight(x, z) - h;
+          if (d > TERRAIN_OVER) fail('plaza', `(${x}, ${z}) +${d.toFixed(2)}`);
+        }
+    const kinds = Object.entries(found);
+    if (process.env.FOUND_OUT)
+      writeFileSync(process.env.FOUND_OUT, JSON.stringify(found));
+    console.info(
+      `[${map.id}] terrain over pavement: ${n} points, ${kinds.map(([k, v]) => `${k} ${v.length} (${v.slice(0, 3).join(' | ')})`).join(', ') || 'none'}`,
+    );
+    expect(kinds.map(([k, v]) => `${k} ${v.length}`)).toEqual([]);
+  });
+
+  test('decks span the roads under them, no deck ends over a pavement', () => {
+    const fr = { x: 0, z: 0, tx: 0, tz: 0 };
+    const pr = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+    const open: string[] = [];
+    // every point of the lower road's footprint (shoulders and sidewalks too) under the upper carriageway is deck
+    for (const c of net.crossings) {
+      if (c.overSlab) continue;
+      const U = c.upper;
+      const D = c.lower;
+      let k = 0;
+      for (
+        let s = Math.max(D.cut0, c.sL - 60);
+        s <= Math.min(D.al.length - D.cut1, c.sL + 60);
+        s += 0.5
+      ) {
+        pointAt(D.al, s, fr);
+        while (k + 2 < D.al.n && D.al.s[k + 1] <= s) k++;
+        for (const t of [
+          -D.sec.footR,
+          -D.sec.paveR,
+          0,
+          D.sec.paveL,
+          D.sec.footL,
+        ]) {
+          const u = worldT(D, k, 0, t);
+          const x = fr.x + fr.tz * u;
+          const z = fr.z - fr.tx * u;
+          let best: typeof pr | undefined;
+          for (let i = 0; i + 1 < U.al.n; i++) {
+            if (Math.abs(U.al.s[i] - c.sU) > 90) continue;
+            projectOnSegment(U.al, i, x, z, pr);
+            // (square to the segment, not past its end)
+            if (pr.d - Math.abs(pr.t) > 0.05) continue;
+            if (!best || pr.d < best.d) best = { ...pr };
+          }
+          if (
+            !best ||
+            best.t > worldT(U, best.i, best.f, U.sec.paveL) ||
+            best.t < worldT(U, best.i, best.f, -U.sec.paveR)
+          )
+            continue;
+          if (best.s < U.cut0 + 0.5 || best.s > U.al.length - U.cut1 - 0.5)
+            continue;
+          if (U.st[best.f < 0.5 ? best.i : best.i + 1] !== ST_DECK)
+            open.push(
+              `${U.id} over ${D.id} at (${x.toFixed(1)}, ${z.toFixed(1)})`,
+            );
+        }
+      }
+    }
+    // a deck's end stands on its abutment, never over another road's pavement
+    const endsOver: string[] = [];
+    for (const w of net.ways)
+      for (const [i0, i1] of runsOf(w.st, ST_DECK))
+        for (const i of [i0 > 0 ? i0 : -1, i1 < w.al.n - 1 ? i1 : -1]) {
+          if (i < 0) continue;
+          pointAt(w.al, w.al.s[i], fr);
+          const soffit = net.surfaceAt(w, i, 0, 0) - DECK_DEPTH;
+          for (let t = -w.sec.paveR; t <= w.sec.paveL; t += 0.5) {
+            const u = worldT(w, i, 0, t);
+            const x = fr.x + fr.tz * u;
+            const z = fr.z - fr.tx * u;
+            const under = field.top(x, z, soffit - 0.5);
+            if (under && PAVED.test(under.surface))
+              endsOver.push(
+                `${w.id} ${w.al.s[i].toFixed(0)} m (${x.toFixed(1)}, ${z.toFixed(1)})`,
+              );
+          }
+        }
+    console.info(
+      `[${map.id}] decks: ${open.length} footprint points uncovered (${[...new Set(open.map((o) => o.split(' at ')[0]))].join(', ')}), ${endsOver.length} deck-end points over pavement (${endsOver.slice(0, 3).join(' | ')})`,
+    );
+    expect(open).toEqual([]);
+    expect(endsOver).toEqual([]);
   });
 });
 
