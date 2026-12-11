@@ -58,7 +58,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 Perf panel (`` ` `` key in game or `perf=1`, `game/perf-panel.ts`): FPS, frame ms, CPU ms per frame step, GPU ms (timer
 queries; "Wait for GPU" measures it by a readback where they are missing), draw calls, triangles; switches for every
 costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects) and sliders (resolution, object /
-tree distance, shadow map). Remembered in localStorage, applied only while the panel exists.
+tree distance, shadow map, tree impostor threshold, near leaf edge smoothing). Remembered in localStorage, applied only while the panel exists.
 
 Console: `__rally.benchmark(240)` (avg / worst ms per frame, works with the tab hidden), `__rally.loadTimings`,
 `__rally.vehicle`, `__rallyProbe()` (what the camera draws), `__worldShading`, `__mapViewer`, `__carViewer`.
@@ -671,7 +671,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   (`wallCarried`). The drawn terrain drops to the low side's level within `WALL_CELL` of a wall face on its high side
   (`NetField.wallCut`, physics keeps its ground), so no 1 m mesh triangle bridges the face in teeth; in front of a fill
   wall it drops from the pavement edge (`fillBedFrom`) under a flat concrete bed. Coarse terrain LODs on v2 maps take the
-  lowest ground in their cell, so sunken roads stay open from the air.
+  lowest ground in their cell, so sunken roads stay open from the air (`TerrainGrid` `openRoads`: samples on a
+  half-step grid shared by neighbouring vertices; none where no way reaches, `NetField.quiet`, so steep natural slopes there
+  keep their height as on the 1 m ground).
 - **Survey**: a surveyed width scales the template's pavement (not on motorway / trunk mainlines); the spot heights on a
   way's pavement replace the DEM in its land profile (within `SPOT_TRUST` m of it). The width never applies within
   `TUNNEL_HOLD` m of a tunnel (`holdTunnels`); a spot over a bore's line and above the land is its roof, dropped only
@@ -1123,6 +1125,10 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
   answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
+  One worker keeps up at 200 km/h; more busy threads cost frame time on a laptop (CPU and GPU share its power). Until a
+  tile is in, these maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
+  sampled by the worker in strips nearest the start first, no road-opening pass). A chunk is left out of it while a streamed tile covers it; without it the sky showed through.
+  Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
 - A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`). Long synchronous steps
   set their label and `paint()` first.
 

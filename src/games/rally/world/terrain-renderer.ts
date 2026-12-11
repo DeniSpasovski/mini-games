@@ -10,6 +10,7 @@ import { mapSeason } from '../maps/shared/climate';
 import { farShadowCaster } from './far-shadow';
 import { CHUNK_CELLS, deRidge } from './heightfield';
 import type { GenCache } from './gen-cache';
+import { FarGround } from './far-ground';
 import type { TerrainAnswer, TerrainJobs } from './terrain-jobs';
 import type { TerrainGenerator } from './terrain-gen';
 import {
@@ -128,6 +129,8 @@ export class TerrainRenderer {
   /** Builds handed to the terrain worker by `spareKey`: when sent, and the answer once it is in (null: build here). */
   private inflight = new Map<string, { t: number; r?: TerrainAnswer | null }>();
   private inflightOpen = 0;
+  /** Low-detail ground under the whole map where no tile is built yet (worker-fed maps only, far-ground.ts). */
+  private far?: FarGround;
   /** Tile builds still wanted (for loading screens / stats). */
   pending = 0;
   /**
@@ -213,6 +216,13 @@ export class TerrainRenderer {
     const p = this.planned;
     const h = Math.max(0, heightAboveGround);
     const moved = Math.hypot(focus.x - p.x, focus.z - p.z, h - p.h) >= REPLAN;
+    const jobsOn = this.opts.jobs && !this.opts.jobs.failed;
+    if (!this.far && jobsOn) {
+      this.far = new FarGround(this.lim, this.cs, this.opts.jobs!, focus.z);
+      this.group.add(this.far.mesh);
+      for (const t of this.tiles.values()) this.coverTile(t);
+    }
+    if (this.far && jobsOn) this.far.update();
     if (moved) {
       p.x = focus.x;
       p.z = focus.z;
@@ -391,6 +401,7 @@ export class TerrainRenderer {
       if (covered) {
         this.disposeTile(t);
         this.tiles.delete(k);
+        this.coverTile(t);
       }
     }
   }
@@ -705,7 +716,9 @@ export class TerrainRenderer {
     mesh.updateMatrix();
     mesh.name = `terrain ${w.cx},${w.cz}${w.span > 1 ? ` x${w.span}` : ''}`;
     this.group.add(mesh);
-    this.tiles.set(k, { cx: w.cx, cz: w.cz, span: w.span, lod: w.lod, mesh });
+    const tile = { cx: w.cx, cz: w.cz, span: w.span, lod: w.lod, mesh };
+    this.tiles.set(k, tile);
+    this.coverTile(tile);
   }
 
   private buildGeometry(
@@ -856,7 +869,21 @@ export class TerrainRenderer {
     }
   }
 
+  /** Tell the far ground which of a tile's chunks a built tile covers now (after it was added or removed). */
+  private coverTile(t: Tile): void {
+    const far = this.far;
+    if (!far) return;
+    for (let j = 0; j < t.span; j++)
+      for (let i = 0; i < t.span; i++)
+        far.cover(t.cx + i, t.cz + j, !!this.coveringTile(t.cx + i, t.cz + j));
+  }
+
   dispose(): void {
+    if (this.far) {
+      this.group.remove(this.far.mesh);
+      this.far.dispose();
+      this.far = undefined;
+    }
     for (const t of this.tiles.values()) {
       this.group.remove(t.mesh);
       releaseGeometry(t.mesh.geometry);
@@ -868,24 +895,20 @@ export class TerrainRenderer {
   }
 }
 
-/** Unit offsets round a coarse vertex (`TerrainGrid.openRoads`). */
-const AROUND = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-  [0.7, 0.7],
-  [-0.7, 0.7],
-  [0.7, -0.7],
-  [-0.7, -0.7],
-];
+/**
+ * Samples round a coarse vertex (`TerrainGrid.openRoads`), in half vertex steps: the ring half a step out, a full step
+ * out along the axes and just past it, and the triangles' diagonal. On a half-step grid, so neighbouring vertices share
+ * them (each point sampled once a tile).
+ */
+const AROUND: [number, number][] = [];
+for (let b = -2; b <= 2; b++)
+  for (let a = -2; a <= 2; a++) {
+    const r2 = a * a + b * b;
+    if (r2 > 0 && (r2 <= 5 || (r2 === 8 && a === b))) AROUND.push([a, b]);
+  }
 
 /** A sample this much lower per metre than a coarse vertex is a cut, a wall's foot or a trench (`openRoads`). */
 const OPEN_DROP = 0.35;
-const AROUND16 = Array.from({ length: 16 }, (_, k) => [
-  Math.cos((k * Math.PI) / 8),
-  Math.sin((k * Math.PI) / 8),
-]);
 
 /**
  * Generator samples on a regular grid: `nx` x `nz` vertices `d` m apart from
@@ -899,6 +922,8 @@ export class TerrainGrid {
   private rd: Float32Array;
   private rh: Float32Array;
   private sp = [0, 0, 0, 0];
+  /** `openRoads`: heights on the half-step grid (NaN = not sampled yet) and whether a way's footprint holds each point (-1 = not asked). */
+  private half?: { w: number; h: Float32Array; occ: Int8Array };
 
   constructor(
     private gen: TerrainGenerator,
@@ -931,6 +956,17 @@ export class TerrainGrid {
         rh[k] = q.halfWidth;
       }
     }
+  }
+
+  /** The half-step grid `openRoads` samples on: over the bordered height grid, its even points those of `hs` (filled as the rows come). */
+  private halfGrid(): { w: number; h: Float32Array; occ: Int8Array } {
+    const w = 2 * (this.nx + 1) + 1;
+    const n = w * (2 * (this.nz + 1) + 1);
+    return {
+      w,
+      h: new Float32Array(n).fill(NaN),
+      occ: new Int8Array(n).fill(-1),
+    };
   }
 
   /**
@@ -966,31 +1002,47 @@ export class TerrainGrid {
               hs[k + m],
               NaN,
             );
-        if (this.openRoads && gen.net) {
+        // (none where no way reaches: the land there is natural - most of a far tile's vertices)
+        if (
+          this.openRoads &&
+          gen.net &&
+          !gen.netField?.quiet(
+            this.x0 + i * d - d,
+            this.z0 + j * d - d,
+            this.x0 + i * d + d,
+            this.z0 + j * d + d,
+          )
+        ) {
           // the lowest ground round each vertex (as the 1 m heightfield's crest opening, heightfield.ts): a road sunk
           // between two coarse samples stays open, and a strip under 3 m wide between two trenches is no row of cones
           // over the lanes - every coarse tile, the terrain worker's too. Out to a full step (and the triangles'
           // diagonal): a vertex in a wall or a cut's bank stood up to 3 m over the lane next to it, a slope across the
           // whole cell (cones along the walls at 270 km/h, 4 630 / 6 815 m, the Queens Blvd hall). Only samples on a
           // way's footprint or a drop steeper than OPEN_DROP count, so open hillsides keep their height.
-          const x = this.x0 + i * d;
-          const z = this.z0 + j * d;
           let h = pos[v * 3 + 1];
-          const r0 = Math.max(d / 2, 1.5);
           const h0 = h;
           const field = gen.netField;
-          const open = (sx: number, sz: number, r: number) => {
-            const y = gen.meshHeight(sx, sz);
-            if (
-              y < h &&
-              (h0 - y > OPEN_DROP * r || field?.occupied(sx, sz, 0.5))
-            )
-              h = y;
-          };
-          for (const [dx, dz] of AROUND) open(x + dx * r0, z + dz * r0, r0);
-          for (const [dx, dz] of AROUND16) open(x + dx * d, z + dz * d, d);
-          open(x + d, z + d, d * Math.SQRT2);
-          open(x - d, z - d, d * Math.SQRT2);
+          const half = (this.half ??= this.halfGrid());
+          // (the vertex on the half grid: 2 half steps a vertex, the grid starting one vertex out)
+          const hx = 2 * (i + 1);
+          const hz = 2 * (j + 1);
+          for (const [a, b] of AROUND) {
+            const q = (hz + b) * half.w + hx + a;
+            // (a vertex of the bordered grid: its height row is in)
+            const even = (a & 1) === 0 && (b & 1) === 0;
+            let y = even ? hs[((hz + b) / 2) * m + (hx + a) / 2] : half.h[q];
+            const sx = this.x0 + ((hx + a) / 2 - 1) * d;
+            const sz = this.z0 + ((hz + b) / 2 - 1) * d;
+            if (Number.isNaN(y)) y = half.h[q] = gen.meshHeight(sx, sz);
+            if (y >= h) continue;
+            const r = (d / 2) * Math.hypot(a, b);
+            if (h0 - y <= OPEN_DROP * r) {
+              if (half.occ[q] < 0)
+                half.occ[q] = field?.occupied(sx, sz, 0.5) ? 1 : 0;
+              if (!half.occ[q]) continue;
+            }
+            h = y;
+          }
           pos[v * 3 + 1] = h;
         }
         pos[v * 3 + 2] = j * d;

@@ -279,6 +279,14 @@ export class Grid<T> {
         l.push(item);
       }
   }
+  /** Some item is listed in a cell the box touches. */
+  any(minX: number, minZ: number, maxX: number, maxZ: number): boolean {
+    const c = this.cell;
+    for (let cz = Math.floor(minZ / c); cz <= Math.floor(maxZ / c); cz++)
+      for (let cx = Math.floor(minX / c); cx <= Math.floor(maxX / c); cx++)
+        if (this.cells.has(this.key(cx, cz))) return true;
+    return false;
+  }
   at(x: number, z: number): readonly T[] {
     return (
       this.cells.get(

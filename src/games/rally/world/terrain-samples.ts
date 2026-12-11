@@ -36,14 +36,15 @@ export function tileSamples(
     nx: number;
     nz: number;
     chunkStep: number;
+    closed?: boolean;
   },
 ): NonNullable<TerrainAnswer['tile']> {
-  const { x, z, d, nx, nz, chunkStep } = g;
+  const { x, z, d, nx, nz, chunkStep, closed } = g;
   const vcount = nx * nz + 2 * (nx + nz);
   const pos = new Float32Array(vcount * 3);
   const nor = new Float32Array(vcount * 3);
   const spl = new Uint8Array(vcount * 4);
-  const grid = new TerrainGrid(world.gen, x, z, d, nx, nz, chunkStep, true);
+  const grid = new TerrainGrid(world.gen, x, z, d, nx, nz, chunkStep, !closed);
   grid.heights(0, nz + 2);
   grid.vertices(0, nz, pos, nor, spl);
   return { pos, nor, spl };
