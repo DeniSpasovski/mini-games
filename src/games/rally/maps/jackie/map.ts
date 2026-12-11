@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
 import type {
   HorizonDef,
@@ -39,6 +40,11 @@ const eastTriangle = {
     2720.5, -1827.7, 2725.5, -1823.4, 2741.7, -1810.5,
   ],
 };
+/** Where the survey's sidewalk strip that `eastTriangle` replaces lies (its centroid, Kew Gardens record). */
+export const EAST_TRIANGLE_AT: [number, number] = [2733.1, -1820.5];
+/** Where the kerbed triangle south-east of the hall's east portal lies (its centroid, Queens Blvd east record). */
+export const PLANTED_TRIANGLE_AT: [number, number] = [2745.2, -1760.1];
+
 /**
  * Paved forecourts the planimetric sidewalks stop short of (2024 aerial): round the office block on Union Tpke past the
  * Austin St ramp, and the plaza with the round planter at the foot of the tower by Austin St.
@@ -277,13 +283,26 @@ export const jackieMap: MapDef = {
     // the cemetery stretch's median: a raised planting bed between the median barriers (NOAA 2017 lidar: ~0.9 m over
     // the lanes, a hand under the barrier tops here; aerial: low plants)
     medianBeds: [{ from: 2680, to: 2850, rise: 0.7 }],
-    // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete pad (NYS 2024 aerial, ~16 x 5 m)
+    // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete footing (NYS 2024 aerial, ~16 x 5 m;
+    // NOAA 2017 lidar: its flat top ~0.9 m over the lanes is the bed's own top - no step to the bed either side of it,
+    // so it stands a hand proud of the bed's soil)
     medianPads: [
-      [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
+      {
+        at: [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
+        rise: 0.15,
+      },
     ],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
     // to past Park Lane's approach (opposite lane 1:05-1:20)
     medianFences: [{ from: 6915, to: 7185 }],
+    // white posts with an amber reflector on the median Jersey's top: on the other carriageway's barrier only, from
+    // the Queens Blvd tunnel's east portal to ~100 m before Cypress Hills St (opposite-lane video 0:44-5:51; seen from
+    // our lane beyond the barrier's top, 2:10, 4:03-4:07), none in the tunnel or under the median fence; one every ~120 m
+    // left of a 60 m pitch
+    medianDelineators: [
+      { from: 2100, to: 7280, carriageway: 'opposite', missing: 0.5 },
+      { from: 7460, to: 7530, carriageway: 'opposite', missing: 0.5 },
+    ],
     // fences on the ground behind the outer rail (drive video): galvanised chain-link (1:14-1:17, 3:02-3:05, 3:30-3:32),
     // dark green mesh (2:33-2:41), teal privacy slats on a low wall along the cemeteries (1:45-2:05, 2:24-2:29)
     roadFences: [
@@ -362,8 +381,11 @@ export const jackieMap: MapDef = {
     plazas: [
       {
         area: kewGardens.area,
-        islands: kewGardens.islands.map((il) =>
-          il.pts[0] === 2744.19 && il.pts[1] === -1810.45 ? eastTriangle : il,
+        islands: replaceIsland(
+          kewGardens.islands,
+          'sidewalk',
+          EAST_TRIANGLE_AT,
+          () => eastTriangle,
         ),
         crosswalks: kewGardens.crosswalks,
       },
@@ -376,20 +398,15 @@ export const jackieMap: MapDef = {
         area: qbEast.area,
         // (the triangle south-east of the hall's east portal is planted: lawn and a round bed, 2024 aerial; its kerb
         // along the bus lane 1.3 m further in than the survey's outline, clear of the lane's red paint)
-        islands: qbEast.islands.map((il) =>
-          il.pts[0] === 2728.51 && il.pts[1] === -1777.52
-            ? {
-                ...il,
-                kind: 'planted',
-                pts: [
-                  2727.88,
-                  -1776.38,
-                  ...il.pts.slice(2, -4),
-                  2761.02,
-                  -1759.0,
-                ],
-              }
-            : il,
+        islands: replaceIsland(
+          qbEast.islands,
+          'island',
+          PLANTED_TRIANGLE_AT,
+          (il) => ({
+            ...il,
+            kind: 'planted',
+            pts: [2727.88, -1776.38, ...il.pts.slice(2, -4), 2761.02, -1759.0],
+          }),
         ),
         crosswalks: qbEast.crosswalks,
       },

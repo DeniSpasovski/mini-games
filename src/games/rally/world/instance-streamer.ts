@@ -802,6 +802,8 @@ export class InstanceStreamer {
     }
     bucket.used = this.commits;
     const i = bucket.sCount++;
+    // (A prop that moves at run time is tracked from its first draw, so its first move patches the drawn copy at once.)
+    if (d.meta.moves) this.moved.add(d);
     if (this.moved.has(d)) (d.staged ??= []).push({ bucket, i });
     if (i * 16 >= bucket.sMat.length) {
       const m = new Float32Array(bucket.sMat.length * 2);
