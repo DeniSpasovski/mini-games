@@ -84,7 +84,7 @@ export const PAINTED_TO = 2036;
  * road: each entry is a paint width (m) then a line's world x, z points. On the approach three lanes: the left one into
  * the corner and on down the side road, a hatched strip, the lane up; past the hatching a dashed line parts the lanes
  * into the corner and down the side road; the stage road's inner edge line round the corner; dashed give-way lines past
- * the triangles, an outline round each kerbed triangle drawn out to a nose; down the side road a solid and a dashed
+ * the triangles, an even outline round each kerbed triangle; down the side road a solid and a dashed
  * line, then a hatched strip between its two lanes. Traced from the drawing (the lines on the stage road moved in with
  * it where the drawn road is wider), each line then fitted with a smooth curve and its dashes cut evenly.
  */
@@ -173,8 +173,8 @@ export const PAINT_LINES: number[][] = [
   [0.15, 2163.93, -43.01, 2164.12, -41.82],
   [0.15, 2164.31, -40.49, 2164.47, -39.30],
   [0.15, 2164.63, -37.96, 2164.76, -36.76],
-  [0.15, 2156.56, -60.50, 2153.55, -60.56, 2156.48, -70.10, 2159.56, -60.44, 2156.56, -60.50],
-  [0.15, 2160.42, -49.59, 2162.74, -51.18, 2164.76, -42.44, 2158.11, -48.00, 2160.42, -49.59],
+  [0.15, 2156.56, -60.50, 2153.55, -60.56, 2156.49, -68.36, 2159.56, -60.44, 2156.56, -60.50],
+  [0.15, 2160.42, -49.59, 2162.74, -51.18, 2163.80, -44.03, 2158.11, -48.00, 2160.42, -49.59],
 ];
 
 /** Kerb height of the islands over the asphalt (m) and the kerb's top band (m). */
