@@ -449,6 +449,8 @@ export interface HeadlampMount {
   x: number;
   y: number;
   z: number;
+  /** One lamp's lit face as a disc of the same area, m radius (head lamps; `Headlights.sync`). */
+  lens?: number;
 }
 /** Halo of a reversing lens (`LampHalos` `reverse`) by day and at night. */
 const HALO_REVERSE_DAY = 0.1;

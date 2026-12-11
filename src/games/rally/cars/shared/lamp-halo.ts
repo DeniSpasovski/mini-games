@@ -671,7 +671,7 @@ export class LampHalos {
   mount(
     bodyTo: Matrix4,
     rear = false,
-  ): { x: number; y: number; z: number } | null {
+  ): { x: number; y: number; z: number; lens: number } | null {
     let area = 0;
     let x = 0;
     let y = 0;
@@ -690,7 +690,9 @@ export class LampHalos {
     if (!area) return null;
     if (rear) z = -z;
     const p = new Vector3(x / area, y / area, z).applyMatrix4(bodyTo);
-    return { x: p.x, y: p.y, z: p.z };
+    // One lamp's lit face as a disc of the same area (m radius): the beam's near field (`Headlights.sync`).
+    const lens = Math.sqrt(area / this.boxes.length / Math.PI);
+    return { x: p.x, y: p.y, z: p.z, lens };
   }
 
   /** Glow strength of the lamps (0 = off) and of the brake-only ones (a third brake light). */

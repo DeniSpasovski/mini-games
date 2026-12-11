@@ -124,6 +124,13 @@ export const worldUniforms = {
   wsHeadDir: { value: new Vector3(0, 0, 1) },
   /** The car's up in world space (`setHeadBeam`): the low beam's cut-off follows the car's pitch and roll (`wsLowBeam`). */
   wsCarUp: { value: new Vector3(0, 1, 0) },
+  /**
+   * The car's head lamps (`Headlights.sync`): the centred beams' light, from it to the right-hand lamp (half their
+   * spacing) and one lamp's lens radius (m), for the beam's near field (`wsLowBeam`).
+   */
+  wsHeadCentre: { value: new Vector3(0, -1e6, 0) },
+  wsHeadSide: { value: new Vector3() },
+  wsHeadLens: { value: 0.08 },
   /** 0..1: how much the street lamps glow (`Environment.lightNeed`). */
   wsLamp: { value: 0 },
   /** The share of the env map's diffuse light that is cut (0 = all of it used; `setEnvDiffuse`). Reflections keep it all. */
@@ -1059,7 +1066,8 @@ const CARD_SHADOW_FRAGMENT = /* glsl */ `
  * the lamps too, and the road just ahead of the bumper took the full beam at a tenth of the distance. A real low beam
  * (UN ECE R112 / R149 test points) has a sharp cut-off just under the lamps' height: above it only a few percent
  * (B50L, the oncoming driver's eyes, under ~2% of the hot spot), and it is aimed at the road far ahead, so the light
- * falls off steeply towards the bumper. Angles are the ray's sine above the car's horizontal plane (`wsCarUp`).
+ * falls off steeply towards the bumper. Up close the light comes from the car's two lamps, each a lens (`Headlights.sync`),
+ * not one point. Angles are the ray's sine above the car's horizontal plane (`wsCarUp`).
  */
 const LOW_BEAM = {
   cut: -0.01,
@@ -1070,9 +1078,28 @@ const LOW_BEAM = {
 };
 const LOW_BEAM_PARS = /* glsl */ `
 uniform vec3 wsCarUp;
+uniform vec3 wsHeadCentre;
+uniform vec3 wsHeadSide;
+uniform float wsHeadLens;
 #if NUM_SPOT_LIGHTS > 0
-void wsLowBeam( const in SpotLight s, inout IncidentLight l ) {
+void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	if ( s.distance < 20.0 || ! l.visible ) return;
+	// three lights it as one point (1 / r^2). The centred beams stand for both lamps: up close the light comes from the
+	// two lamps at their spacing, each a lit lens (a disc of radius a gives I / ( d^2 + a^2 ) on its axis), so a wall at
+	// the bumper shows two soft patches instead of one pinpoint. Far off it is 1.
+	vec3 toL = s.position - p;
+	float r2 = dot( toL, toL );
+	float a2 = wsHeadLens * wsHeadLens;
+	float near;
+	if ( distance( s.position, ( viewMatrix * vec4( wsHeadCentre, 1.0 ) ).xyz ) < 0.2 ) {
+		vec3 side = ( viewMatrix * vec4( wsHeadSide, 0.0 ) ).xyz;
+		vec3 l1 = toL + side;
+		vec3 l2 = toL - side;
+		near = 0.5 * r2 * ( 1.0 / ( dot( l1, l1 ) + a2 ) + 1.0 / ( dot( l2, l2 ) + a2 ) );
+	} else {
+		near = r2 / ( r2 + a2 );
+	}
+	l.color *= min( near, 1.0 );
 	vec3 up = dot( wsCarUp, wsCarUp ) > 0.25 ? wsCarUp : vec3( 0.0, 1.0, 0.0 );
 	float e = dot( - l.direction, normalize( ( viewMatrix * vec4( up, 0.0 ) ).xyz ) );
 	float d = max( - e - ${LOW_BEAM.hot.toFixed(3)}, 0.0 ) / ${LOW_BEAM.fall.toFixed(3)};
@@ -1753,7 +1780,7 @@ function install(): void {
     );
   chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
     spotInfo,
-    `${spotInfo}\n\t\twsLowBeam( spotLight, directLight );`,
+    `${spotInfo}\n\t\twsLowBeam( spotLight, geometryPosition, directLight );`,
   );
   chunks.lights_fragment_end = lightsEnd(false);
   // Car reflections: the specular env lookup at the material's own `envMapIntensity` (see `carEnv`).

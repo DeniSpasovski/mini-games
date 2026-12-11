@@ -8,7 +8,9 @@ import {
   type Object3D,
   ShaderMaterial,
   SpotLight,
+  Vector3,
 } from 'three';
+import { worldUniforms } from '../engine/world-shading';
 import type { QualityName } from '../engine/quality';
 import type { CarHeadlightsDef } from '../cars/shared/types';
 import type { CarPhysicsDef } from '../physics/types';
@@ -36,6 +38,8 @@ const CONE_RADIUS = 5.5;
 const LIGHT_AHEAD = 0.35;
 /** The default beam angle the cone radius is made for. */
 const CONE_ANGLE = 0.42;
+/** A lamp's lit face as a disc (m radius) until the model's own lamps are known (`moveTo`). */
+const LENS = 0.08;
 
 /** Lights level from which the car gets its full beams: spill + shadowed low beam (a rain / fog day stays under it, `Headlights` `day`). */
 export const BEAM_MIN_NEED = 0.4;
@@ -95,6 +99,9 @@ export class Headlights {
   /** Each spot light's lamp (-1 / 1 = x side x the lamp spacing, 0 = centred), aim (m ahead of the lamps) and target height. */
   private readonly aims: { side: number; ahead: number; y: number }[] = [];
   readonly color: Color;
+  /** The lamps (car space: x = half their spacing, y, z their face) and one lamp's lens radius, for `sync`. */
+  private readonly lamp = { x: 0, y: 0, z: 0, lens: LENS };
+  private readonly at = new Vector3();
   private readonly beamMat = new ShaderMaterial({
     uniforms: { uTint: { value: new Color() }, uGain: { value: 1 } },
     transparent: true,
@@ -161,6 +168,7 @@ export class Headlights {
       haze = 0,
     }: { day?: boolean; perLamp?: boolean; haze?: number } = {},
   ) {
+    Object.assign(this.lamp, { x: lamp.x, y: lamp.y, z: lamp.z });
     this.color = new Color(def.color);
     this.beamMat.uniforms.uTint.value
       .copy(this.color)
@@ -243,7 +251,13 @@ export class Headlights {
   }
 
   /** Move the beams to the car's own lamps (`CarModel.onHeadlamps`): each low beam and cone at its lamp, the spill between them. */
-  moveTo(lamp: { x: number; y: number; z: number }): void {
+  moveTo(lamp: { x: number; y: number; z: number; lens?: number }): void {
+    Object.assign(this.lamp, {
+      x: lamp.x,
+      y: lamp.y,
+      z: lamp.z,
+      lens: Math.min(0.2, Math.max(0.04, lamp.lens ?? LENS)),
+    });
     // The light itself sits a little ahead of the lamps: at their face it would floodlight the car's own bumper lip.
     const z = lamp.z + LIGHT_AHEAD;
     this.spots.forEach((l, i) => {
@@ -254,6 +268,22 @@ export class Headlights {
     this.cones.forEach((c, i) =>
       c.position.set((i ? 1 : -1) * lamp.x, lamp.y, lamp.z),
     );
+  }
+
+  /**
+   * Every frame (the lamps move with the car): where the beam's lamps really are, for the near field of the lit shaders
+   * (world-shading.ts `wsLowBeam`). The centred low beam and spill stand for both lamps; up close that one point would
+   * light a wall as a pinpoint, where the real pair lights two soft patches at the lamps' spacing, each from a lens.
+   */
+  sync(): void {
+    const g = this.group;
+    g.updateWorldMatrix(true, false);
+    const { x, y, z, lens } = this.lamp;
+    const u = worldUniforms;
+    u.wsHeadCentre.value.set(0, y, z + LIGHT_AHEAD).applyMatrix4(g.matrixWorld);
+    this.at.set(x, y, z + LIGHT_AHEAD).applyMatrix4(g.matrixWorld);
+    u.wsHeadSide.value.copy(this.at).sub(u.wsHeadCentre.value);
+    u.wsHeadLens.value = lens;
   }
 
   dispose(): void {
