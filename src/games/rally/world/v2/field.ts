@@ -269,6 +269,11 @@ export interface TopHit {
   nz: number;
 }
 
+/** An earth shoulder (`NetworkDef.shoulders`) lies this far under the paving's level (m)... */
+const SHOULDER_DIP = 0.06;
+/** ... and eases back to the land over this many metres past its width. */
+const SHOULDER_FADE = 1.5;
+
 /**
  * A cut wall's top at a projection along its way, between the two samples as the wall mesh draws its coping (the
  * nearest sample's would stand up to half a step's fall above the coping where the wall steps down to its end: grass
@@ -2130,7 +2135,107 @@ export class NetField {
     // (a paved gap between lanes, `levelGaps`: the land is the paving's level from its rim, no hollow or hump)
     const gap = this.gapLevel(x, z);
     if (!Number.isNaN(gap)) h = gap;
+    h = this.shoulderLevel(x, z, h);
     return Math.min(h, hard);
+  }
+
+  private shoulderRims?: {
+    line: number[];
+    width: number;
+    hs: number[];
+    /** Metres along the line at each point. */
+    ss: number[];
+    box: [number, number, number, number];
+  }[];
+
+  /**
+   * The land on an earth shoulder (`NetworkDef.shoulders`): SHOULDER_DIP under the paving's level at the nearest point
+   * of its edge line, out to its width, then easing back to the land `h` over SHOULDER_FADE m.
+   */
+  shoulderLevel(x: number, z: number, h: number): number {
+    const list = this.net.shoulders;
+    if (!list.length) return h;
+    this.shoulderRims ??= list.map(({ line, width }) => {
+      const hs: number[] = [];
+      const ss: number[] = [0];
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let z0 = Infinity;
+      let z1 = -Infinity;
+      const n = line.length / 2;
+      for (let k = 0; k < n; k++) {
+        const px = line[k * 2];
+        const pz = line[k * 2 + 1];
+        const a = Math.max(0, k - 1);
+        const b = Math.min(n - 1, k + 1);
+        const tx = line[b * 2] - line[a * 2];
+        const tz = line[b * 2 + 1] - line[a * 2 + 1];
+        const l = Math.hypot(tx, tz) || 1;
+        // (the paving's level a little in from its edge, on the line's right)
+        let y: number | undefined;
+        for (const t of [0.25, 0.6, 1.2])
+          y ??= this.top(px - (tz / l) * t, pz + (tx / l) * t)?.h;
+        hs.push(y ?? NaN);
+        if (k)
+          ss.push(
+            ss[k - 1] + Math.hypot(px - line[k * 2 - 2], pz - line[k * 2 - 1]),
+          );
+        x0 = Math.min(x0, px);
+        x1 = Math.max(x1, px);
+        z0 = Math.min(z0, pz);
+        z1 = Math.max(z1, pz);
+      }
+      const r = width + SHOULDER_FADE;
+      return {
+        line,
+        width,
+        hs,
+        ss,
+        box: [x0 - r, x1 + r, z0 - r, z1 + r] as [
+          number,
+          number,
+          number,
+          number,
+        ],
+      };
+    });
+    for (const sh of this.shoulderRims) {
+      const [bx0, bx1, bz0, bz1] = sh.box;
+      if (x < bx0 || x > bx1 || z < bz0 || z > bz1) continue;
+      const L = sh.line;
+      let best = Infinity;
+      let lat = 0;
+      let ref = NaN;
+      let along = 0;
+      for (let k = 0; k + 3 < L.length; k += 2) {
+        const ax = L[k];
+        const az = L[k + 1];
+        const tx = L[k + 2] - ax;
+        const tz = L[k + 3] - az;
+        const l2 = tx * tx + tz * tz;
+        const raw = ((x - ax) * tx + (z - az) * tz) / l2;
+        // (past the line's ends: no shoulder)
+        if (raw < 0 && k === 0) continue;
+        if (raw > 1 && k + 4 >= L.length) continue;
+        const t = Math.min(1, Math.max(0, raw));
+        const d = Math.hypot(x - ax - tx * t, z - az - tz * t);
+        if (d >= best) continue;
+        best = d;
+        // (left of the line's direction: +)
+        lat = ((x - ax) * tz - (z - az) * tx) / Math.sqrt(l2);
+        ref = sh.hs[k / 2] + (sh.hs[k / 2 + 1] - sh.hs[k / 2]) * t;
+        along = sh.ss[k / 2] + (sh.ss[k / 2 + 1] - sh.ss[k / 2]) * t;
+      }
+      if (lat <= 0 || Number.isNaN(ref)) continue;
+      // (eased in and out over its first and last metres, no step across the land at its ends)
+      const end = Math.min(along, sh.ss[sh.ss.length - 1] - along);
+      const f =
+        (1 - smoothstep(sh.width, sh.width + SHOULDER_FADE, lat)) *
+        smoothstep(0, SHOULDER_FADE * 2, end);
+      if (f <= 0) continue;
+      h += (ref - SHOULDER_DIP - h) * f;
+    }
+    return h;
   }
 
   private gapRims?: {

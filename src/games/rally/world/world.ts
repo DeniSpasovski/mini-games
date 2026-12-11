@@ -1965,6 +1965,9 @@ function netJunctions(net: Network, road: Road): Junction[] {
   return out.sort((a, b) => a.along - b.along);
 }
 
+/** Two side road rails that end and start closer than this (m) are one rail (`netSideRoadRails`). */
+const RAIL_JOIN_GAP = 8;
+
 /**
  * `MapDef.sideRoadRails` on a v2 network (`NetworkDef.sideMouths`): each rail laid out on the network's side ways as v1
  * does on its paths (`sideRoadRailRuns`), then carried as a stage-road run whose whole line is its `bend` polyline (the
@@ -1979,8 +1982,12 @@ function netSideRoadRails(
   const ways = net.ways.filter((w) => !w.stage && !w.internal && w.sec);
   const local = new PathNetwork(
     ways.map((w): PathDef => {
+      // (the middle of the paving, not the way's line: a way with more lanes one way than the other is paved wider on
+      // that side, and the rail stands off its paving's edge)
+      const c = (w.sec.paveL - w.sec.paveR) / 2;
       const pts: number[] = [];
-      for (let i = 0; i < w.al.n; i++) pts.push(w.al.x[i], w.al.z[i]);
+      for (let i = 0; i < w.al.n; i++)
+        pts.push(w.al.x[i] + w.al.tz[i] * c, w.al.z[i] - w.al.tx[i] * c);
       return {
         kind: w.kind,
         width: w.sec.paveL + w.sec.paveR,
@@ -2004,23 +2011,86 @@ function netSideRoadRails(
       ]);
       if (d >= run.to) break;
     }
-    const len = pts[pts.length - 1][2];
-    if (len < 3) continue;
+    if (pts[pts.length - 1][2] < 3) continue;
     // (outward: away from the side way's centre, as on its path)
     const m = pts[pts.length >> 1];
     const f = frameAt(ctx, run, (run.from + run.to) / 2);
     const k = Math.min(pts.length - 1, (pts.length >> 1) + 1);
     const tx = pts[k][0] - pts[(pts.length >> 1) - 1][0];
     const tz = pts[k][1] - pts[(pts.length >> 1) - 1][1];
-    const left = (m[0] - f.x) * tz - (m[1] - f.z) * tx > 0;
-    // (`start` just before 0: every row of the run reads its height off the polyline's ends, barrierPoint)
+    let left = (m[0] - f.x) * tz - (m[1] - f.z) * tx > 0;
+    let line = pts;
+    // A rail picked up on the next way where the last one stopped (a node between two ways) carries on as one rail,
+    // the gap at the node bridged straight.
+    const prev = out[out.length - 1];
+    const joined =
+      prev?.bend &&
+      prev.rule.rusty === run.rule.rusty &&
+      railJoin(prev.bend.pts, prev.side === 1, pts, left);
+    if (joined) {
+      out.pop();
+      line = joined.pts;
+      left = joined.left;
+    }
+    const len = line[line.length - 1][2];
+    // (its foot: the land under each point, eased over RAIL_FOOT_EASE m - the run is too long for one straight top
+    // between its ends; `start` just before 0, so every row of the run reads it, barrierPoint)
+    railFeet(line, ground);
     out.push({
       rule: run.rule,
       side: left ? 1 : -1,
       from: 0,
       to: len,
-      bend: { start: -1e-3, dir: 1, len: len + 1e-3, pts },
+      bend: { start: -1e-3, dir: 1, len: len + 1e-3, pts: line },
     });
   }
   return out;
+}
+
+/** A side road rail's foot follows the land under it averaged over this many metres either side (`netSideRoadRails`). */
+const RAIL_FOOT_EASE = 2;
+
+/** Each point of a rail polyline ([x, z, metres]) gets its foot height, the land under it eased along the rail. */
+function railFeet(pts: number[][], ground: TerrainSampler): void {
+  const raw = pts.map((p) => ground.height(p[0], p[1]));
+  let j0 = 0;
+  let j1 = 0;
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    while (j1 < pts.length && pts[j1][2] <= pts[i][2] + RAIL_FOOT_EASE)
+      sum += raw[j1++];
+    while (pts[j0][2] < pts[i][2] - RAIL_FOOT_EASE) sum -= raw[j0++];
+    pts[i][3] = sum / (j1 - j0);
+  }
+}
+
+/**
+ * Two rail polylines ([x, z, metres]) as one, each turned as it must be for the end of one to meet the start of the
+ * other within `RAIL_JOIN_GAP` with both rails on the same side of the line; undefined when they do not meet.
+ */
+function railJoin(
+  a: number[][],
+  aLeft: boolean,
+  b: number[][],
+  bLeft: boolean,
+): { pts: number[][]; left: boolean } | undefined {
+  let best: { ra: boolean; rb: boolean; d: number } | undefined;
+  for (const ra of [false, true])
+    for (const rb of [false, true]) {
+      if ((ra ? !aLeft : aLeft) !== (rb ? !bLeft : bLeft)) continue;
+      const p = ra ? a[0] : a[a.length - 1];
+      const q = rb ? b[b.length - 1] : b[0];
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (d < RAIL_JOIN_GAP && (!best || d < best.d)) best = { ra, rb, d };
+    }
+  if (!best) return undefined;
+  const pts: number[][] = [];
+  for (const p of [
+    ...(best.ra ? [...a].reverse() : a),
+    ...(best.rb ? [...b].reverse() : b),
+  ]) {
+    const l = pts[pts.length - 1];
+    pts.push([p[0], p[1], l ? l[2] + Math.hypot(p[0] - l[0], p[1] - l[1]) : 0]);
+  }
+  return { pts, left: best.ra ? !aLeft : aLeft };
 }

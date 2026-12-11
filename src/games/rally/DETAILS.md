@@ -852,7 +852,10 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
      and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid,
      outline each enclosed hole 0.5 m in under the ribbons, give it to `network.levelGaps` (the land levelled from the
      rim's road heights) and lay asphalt over it from the landmark (`lotAsphalt`, surface `tarmac`, its areas keep trees
-     off). A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth).
+     off). A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth); a
+     rail along that edge stands on `network.shoulders` (the paving's outer edge line: the land held at its level out
+     to `width`, bare earth drawn on it). `sideRoadRails` on a v2 network join into one rail across a node between two
+     ways and follow the land point by point; paint lines are fitted curves with evenly cut dashes, not raw traces.
   7. Re-shoot every junction and compare with v1 again; run the map's tests and its look fingerprint (Node 24).
 
 Tests: `tests/rally/network-v2.test.ts` (grades, clearances, walls never on a road, every merge on its host, the other

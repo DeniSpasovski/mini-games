@@ -1409,6 +1409,7 @@ export function* netMeshJob(
   paintedMedians(net, field, tiles);
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
+  for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);
   tiles.build(group);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
@@ -2006,6 +2007,7 @@ function vergeStrip(
   a: [number, number][],
   b: [number, number][],
   foot: number,
+  width = VERGE_W,
 ): void {
   const len = Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]);
   const n = Math.max(1, Math.ceil(len / VERGE_STEP));
@@ -2019,7 +2021,7 @@ function vergeStrip(
       ys.push(meshHeight(field, px, pz) + VERGE_LIFT);
       return [px, pz];
     });
-    if (Math.abs(ys[VERGE_COLS] - ys[0]) / VERGE_W > VERGE_SLOPE) {
+    if (Math.abs(ys[VERGE_COLS] - ys[0]) / width > VERGE_SLOPE) {
       prev = undefined;
       continue;
     }
@@ -2039,6 +2041,53 @@ function vergeStrip(
       for (let j = 0; j < VERGE_COLS; j++)
         verge.quad(prev[j + 1], prev[j], row[j + 1], row[j]);
     prev = row;
+  }
+}
+
+/**
+ * An earth shoulder past a paved edge (`NetworkDef.shoulders`, its land `NetField.shoulderLevel`): the verge's bare
+ * earth (`vergeStrip`) from the paving's edge out its width, the line's left.
+ */
+function shoulderDirt(
+  field: NetField,
+  sh: { line: number[]; width: number },
+  tiles: Tiles,
+): void {
+  const L = sh.line;
+  const n = L.length / 2;
+  const rows: [number, number][][] = [];
+  const foot: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const px = L[k * 2];
+    const pz = L[k * 2 + 1];
+    const a = Math.max(0, k - 1);
+    const b = Math.min(n - 1, k + 1);
+    const tx = L[b * 2] - L[a * 2];
+    const tz = L[b * 2 + 1] - L[a * 2 + 1];
+    const l = Math.hypot(tx, tz) || 1;
+    const nx = tz / l;
+    const nz = -tx / l;
+    rows.push(
+      Array.from({ length: VERGE_COLS + 1 }, (_, j): [number, number] => [
+        px + nx * (j / VERGE_COLS) * sh.width,
+        pz + nz * (j / VERGE_COLS) * sh.width,
+      ]),
+    );
+    // (its inner edge up to the paving's level a little in from the edge)
+    const y = field.top(px - nx * 0.25, pz - nz * 0.25)?.h;
+    foot.push(y === undefined ? -Infinity : y - 0.03);
+  }
+  for (let k = 0; k + 1 < n; k++) {
+    const mx = (L[k * 2] + L[k * 2 + 2]) / 2;
+    const mz = (L[k * 2 + 1] + L[k * 2 + 3]) / 2;
+    vergeStrip(
+      field,
+      tiles.at('vergeDirt', mx, mz),
+      rows[k],
+      rows[k + 1],
+      foot[k],
+      sh.width,
+    );
   }
 }
 

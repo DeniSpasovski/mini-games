@@ -1067,6 +1067,8 @@ export class Network {
   readonly carvedLand: boolean;
   /** `NetworkDef.levelGaps`: the outlines. */
   readonly levelGaps: number[][];
+  /** `NetworkDef.shoulders`. */
+  readonly shoulders: NonNullable<NetworkDef['shoulders']>;
   /** `NetworkDef.sideMouths`: side ways meet the stage road at grade, in a paved mouth (`stageMouth`). */
   readonly sideMouths: boolean;
   readonly laneBars: readonly number[];
@@ -1137,6 +1139,7 @@ export class Network {
     this.stageRibbon = def.stageRibbon ?? false;
     this.carvedLand = def.carvedLand ?? false;
     this.levelGaps = def.levelGaps ?? [];
+    this.shoulders = def.shoulders ?? [];
     this.sideMouths = def.sideMouths ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];

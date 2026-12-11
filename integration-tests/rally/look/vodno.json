@@ -2,13 +2,13 @@
   "node": 24,
   "length": 4479.31,
   "road": {
-    "Mesh": "74 meshes 71680 tris 2e7cb8f5c411c0b5",
+    "Mesh": "74 meshes 71680 tris aa00fd1fd9fd2d3b",
     "aerialways": "1 meshes 60 tris ea2e21c8f4c9bbe6",
-    "barriers": "40 meshes 94666 tris 2d3aba8a575e002a",
+    "barriers": "40 meshes 94892 tris 27640e45229b9cde",
     "buildings": "233 meshes 134817 tris 7543604424f4642b",
     "culverts": "2 meshes 2576 tris bbad7cd70bf21d0e",
     "cut-walls": "1 meshes 5088 tris ba90e38536ab4c27",
-    "net": "88 meshes 91743 tris 1e69799a8e4c84ad",
+    "net": "89 meshes 95973 tris 4c6f8009cb25e726",
     "railways": "12 meshes 12744 tris d68a3b1392d43ad8",
     "road-markings": "8 meshes 3268 tris 696053d266241b88",
     "rock-cuts": "15 meshes 3444 tris 2361ef33bf4be89c",
@@ -19,7 +19,7 @@
     "vodno-crossroad-hotel": "2 meshes 4377 tris f9b5354a1c64f5e3",
     "vodno-gate": "5 meshes 1892 tris 1af6f27046b80759",
     "vodno-graffiti-wall": "3 meshes 468 tris 42dce0d4b7062c61",
-    "vodno-hairpin-islands": "4 meshes 15056 tris 9c761f7db18ab4ed",
+    "vodno-hairpin-islands": "4 meshes 15170 tris 9997355ee18860d3",
     "vodno-nerezi": "1 meshes 2109 tris f95d0a5669927bbd",
     "vodno-osm-features": "19 meshes 26262 tris fe9c76fba6c666df",
     "vodno-outposts": "2 meshes 1372 tris 2fa8341d015001f3",
@@ -35,9 +35,9 @@
     "vodno-start-site": "6 meshes 14328 tris 9f2ac4a93f3253ae",
     "vodno-start-towers": "6 meshes 8200 tris 6b8ebf07c01543ed",
     "vodno-summit": "4 meshes 2806 tris 784c6a137612c0ee",
-    "vodno-trail-lot": "7 meshes 23255 tris c89c0d05e2210e0a"
+    "vodno-trail-lot": "7 meshes 23222 tris a727befdd89d1edb"
   },
-  "ground": "faa4a1e894fe8296",
+  "ground": "e027fb20d3807ed3",
   "tiles": "fd846708e0ffbc85",
   "scatter": "61908ff692e6cb2a"
 }

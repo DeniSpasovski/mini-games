@@ -37,7 +37,11 @@ import { GATE_PAD } from './landmarks/gate';
 import { BUILDING_PAD, HOTEL_PAD } from './landmarks/hotel';
 import { LOWER_NODE } from './landmarks/sites';
 import { BLOCK_PADS } from './landmarks/start-blocks';
-import { ASPHALT_FILL, PAINTED_TO } from './landmarks/hairpin-islands';
+import {
+  ASPHALT_FILL,
+  EAST_SHOULDER,
+  PAINTED_TO,
+} from './landmarks/hairpin-islands';
 import { SIDE_ROAD_BLOCK, TRAIL_PATH } from './landmarks/trail-lot';
 import {
   CROSSROAD_BANK,
@@ -1898,6 +1902,8 @@ export const vodnoMap: MapDef = {
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
     // landmark's asphalt, hairpin-islands.ts)
     levelGaps: ASPHALT_FILL,
+    // (the drop's edge past the approach and the side road: a dirt shoulder under the rail, not the rail over the fall)
+    shoulders: [{ line: EAST_SHOULDER, width: 1.8 }],
     // (the rails, barrier rows and roadside rules open at the side roads' mouths)
     sideMouths: true,
     // the big hairpin's cut through the spur is the shale face (`road.rockCuts`, `trenchFills`), not a wall; the

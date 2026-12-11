@@ -238,6 +238,13 @@ export interface NetworkDef {
    */
   levelGaps?: number[][];
   /**
+   * Earth shoulders past a paved edge (flat x, z along the paving's outer edge; the shoulder lies on the line's left):
+   * the land `width` m out held just under the paving's level, easing back to the land over SHOULDER_FADE m beyond, and
+   * drawn as bare earth (the verge's dirt) - the footing of a guard rail where the land falls away (`NetField`
+   * shoulderLevel).
+   */
+  shoulders?: { line: number[]; width: number }[];
+  /**
    * The side ways meeting the stage road count as the map's v1 junctions (`World.sideMouths`): its own rails
    * (`skipJunctions`), closures, roadside rules and corner fans leave their mouths open, as on the v1 map.
    */
