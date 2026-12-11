@@ -1044,6 +1044,10 @@ export class Network {
   /** Jersey dividers per way side ("<edge>/<side>", `divider` patches), clipped to where they fit (`dividers`). */
   private dividerDefs = new Map<string, [number, number][]>();
   private readonly dividerRunsOf = new Map<string, [number, number][]>();
+  /** Edge lines left unpainted per way side ("<edge>/<side>": [from, to] m along the way), `paintGore` patches. */
+  noEdgeLines = new Map<string, [number, number][]>();
+  /** Painted gores per way side ("<edge>/<side>": [tip, wide end] m along the way), `paintGore` patches. */
+  paintGoreSpans = new Map<string, [number, number][]>();
   private plainSides = new Map<string, number>();
   /** Way sides a patch keeps an ordinary street side (`streetSide`, "<way id>/<side>"). */
   private streetSides = new Set<string>();
@@ -1106,7 +1110,8 @@ export class Network {
     this.bikeLanes = def.bikeLanes ?? [];
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
-    this.paintedGores = def.paintedGores ?? [];
+    // (a copy: `paintGore` patches add theirs, and the map's own list is shared by its stages' worlds)
+    this.paintedGores = [...(def.paintedGores ?? [])];
     this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
     this.deckStyles = def.deckStyles ?? [];
@@ -1157,12 +1162,14 @@ export class Network {
       streetSides,
       cushions,
       dividers,
+      paintGores,
       structures,
       missing,
     } = applyPatches(def.data, def.patches);
     this.missingPatches = missing;
     this.cushions = cushions;
     this.dividerDefs = dividers;
+    this.paintGoreSpans = paintGores;
     this.heldNodes = held;
     this.heldLines = heldLines;
     this.plainSides = plainSides;
@@ -1305,6 +1312,7 @@ export class Network {
     this.gores();
     this.medianGores();
     this.dividers();
+    this.patchGores();
     this.plainGores();
     this.portalIslands();
     this.surveyVerges();
@@ -3388,6 +3396,76 @@ export class Network {
         Float64Array | undefined,
       ];
       w.dividerBar[side] = bar;
+    }
+  }
+
+  /**
+   * The `paintGore` patches' outlines, added to `paintedGores`: the other roadway's edge line facing the way, from the
+   * tip to the wide end, and the way's own edge line at the wide end; the way's own line left out up to there.
+   */
+  private patchGores(): void {
+    const near = new Map<number, Projection>();
+    const o = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const [key, spans] of this.paintGoreSpans) {
+      const cut = key.lastIndexOf('/');
+      const w = this.ways.find((q) => q.id === key.slice(0, cut));
+      if (!w) continue;
+      const side = Number(key.slice(cut + 1)) as 0 | 1;
+      const sg = side === 0 ? 1 : -1;
+      // an edge line's centre on a way's side (+ = left), section m
+      const lineT = (q: Way, g: number) => {
+        let e = 0;
+        for (const p of q.sec.paint)
+          if (p.edge && g * p.t > 0) e = Math.max(e, g * p.t);
+        return g * (e || (g > 0 ? q.sec.paveL : q.sec.paveR));
+      };
+      // the point at m s along way q, t (section m) off its line
+      const at = (q: Way, s: number, t: number): [number, number] => {
+        pointAt(q.al, s, o);
+        const j = sampleAt(q.al, s);
+        const ds = q.al.s[j + 1] - q.al.s[j] || 1;
+        const u = worldT(
+          q,
+          j,
+          Math.min(1, Math.max(0, (s - q.al.s[j]) / ds)),
+          t,
+        );
+        return [o.x + o.tz * u, o.z - o.tx * u];
+      };
+      for (const [from, to] of spans) {
+        const inner: number[] = [];
+        const steps = Math.max(1, Math.ceil((to - from) / 2));
+        for (let k = 0; k <= steps; k++) {
+          const s = from + ((to - from) * k) / steps;
+          const [x, z] = at(w, s, 0);
+          pointAt(w.al, s, o);
+          const tx = o.tx;
+          const tz = o.tz;
+          near.clear();
+          this.nearLines(x, z, DIVIDER_REACH, near);
+          let best: { d: number; q: Way; p: Projection } | undefined;
+          for (const [k, p] of near) {
+            const q = this.ways[k];
+            if (q === w || q.internal || p.s < 0.5 || p.s > q.al.length - 0.5)
+              continue;
+            const c = pointAt(q.al, p.s, { x: 0, z: 0, tx: 0, tz: 0 });
+            const lat = (c.x - x) * tz - (c.z - z) * tx;
+            if (sg * lat <= 0) continue;
+            if (!best || Math.abs(lat) < best.d)
+              best = { d: Math.abs(lat), q, p };
+          }
+          if (!best) continue;
+          inner.push(
+            ...at(best.q, best.p.s, lineT(best.q, best.p.t > 0 ? 1 : -1)),
+          );
+        }
+        if (inner.length < 6) continue;
+        this.paintedGores.push([...inner, ...at(w, to, lineT(w, sg))]);
+        this.noEdgeLines.set(key, [
+          ...(this.noEdgeLines.get(key) ?? []),
+          [0, to],
+        ]);
+      }
     }
   }
 

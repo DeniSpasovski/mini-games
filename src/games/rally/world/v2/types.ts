@@ -191,6 +191,20 @@ export type NetworkPatch =
    * centred between the two lanes' edge lines: a split's divider the import has no line for (drive videos). Its start
    * is a rigid nose facing the traffic (`cushion` lists its barrels); it stops where the gap gets too narrow for it.
    */
+  /**
+   * A white chevron gore on the edge's side (0 left, 1 right) over [from, to] (m along it), between it and the roadway
+   * beside it: an exit lane sharing that roadway's lane line up to the gore's tip (`from`). The outline runs along the
+   * other roadway's edge line and from the tip out to this edge's line at the wide end (`to`), chevrons between; this
+   * edge's own line on that side starts at `to`.
+   */
+  | {
+      op: 'paintGore';
+      edge: string;
+      side: 0 | 1;
+      from: number;
+      to: number;
+      note?: string;
+    }
   | {
       op: 'divider';
       edge: string;
