@@ -392,6 +392,22 @@ const GLARE_MIN = 0.1;
 const GLARE_MAX = 0.45;
 /** A bulb's own glare (`bulbGlares`), m across. */
 const GLARE_BULB = 0.24;
+/** A head lamp's lit unit (`LampHalos.mount`, root space, +x side): its face centre, its lens's half width and half height (m), round or a box. */
+export interface LampUnit {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  round: boolean;
+}
+/** Lit units per side (world-shading.ts HEAD_UNITS holds both sides). */
+const MAX_UNITS = 4;
+/** A bulb's lens radius (m): a small projector .. a big round bowl. */
+const UNIT_MIN = 0.03;
+const UNIT_MAX = 0.12;
+/** A lamp face this near square is round. */
+const ROUND_ASPECT = 1.3;
 
 /**
  * Camera-facing glare (`LampHalos.addGlare`): the quad turns to the camera round its centre and steps 1/2 its size towards it
@@ -552,6 +568,8 @@ export class LampHalos {
   private readonly brakeOnly: ShaderMaterial[] = [];
   /** Each lamp's box (body space), brake-only ones (a centred third brake light) left out: `mount`. */
   private readonly boxes: Box3[] = [];
+  /** Head lamps with a glare on each listed bulb: the bulbs (`mount` units). */
+  private readonly bulbs?: [number, number, number][];
   /** Running pieces of a lamp that also has brake-only ones: their glow gives way to the whole lamp's with the brake. */
   private readonly runningOnly: ShaderMaterial[] = [];
   /** Head lamp glares (`front`). */
@@ -583,6 +601,7 @@ export class LampHalos {
     } = {},
   ) {
     const reverse = !!opts.reverse;
+    if (opts.front) this.bulbs = opts.bulbs;
     const colour =
       opts.color !== undefined
         ? new Vector3(...new Color(opts.color).toArray())
@@ -671,7 +690,13 @@ export class LampHalos {
   mount(
     bodyTo: Matrix4,
     rear = false,
-  ): { x: number; y: number; z: number; lens: number } | null {
+  ): {
+    x: number;
+    y: number;
+    z: number;
+    lens: number;
+    units: LampUnit[];
+  } | null {
     let area = 0;
     let x = 0;
     let y = 0;
@@ -692,7 +717,61 @@ export class LampHalos {
     const p = new Vector3(x / area, y / area, z).applyMatrix4(bodyTo);
     // One lamp's lit face as a disc of the same area (m radius): the beam's near field (`Headlights.sync`).
     const lens = Math.sqrt(area / this.boxes.length / Math.PI);
-    return { x: p.x, y: p.y, z: p.z, lens };
+    return {
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      lens,
+      units: rear ? [] : this.units(bodyTo),
+    };
+  }
+
+  /**
+   * The lit units of the +x side's head lamps (root space through `bodyTo`): with a glare on each listed bulb, one round
+   * unit on each bulb, at the lamp's front (a bowl or projector lens, half way to the next one); else each lamp whole, as its face's box (a
+   * near-square face round). At most MAX_UNITS, the biggest kept.
+   */
+  private units(bodyTo: Matrix4): LampUnit[] {
+    const side = this.boxes.filter((b) => b.max.x + b.min.x > 0);
+    const out: LampUnit[] = [];
+    const scale = new Vector3().setFromMatrixScale(bodyTo);
+    const size = new Vector3();
+    const c = new Vector3();
+    if (this.bulbs?.length)
+      for (const b of side) {
+        const box = b.clone().expandByScalar(0.03);
+        const at: Vector3[] = [];
+        for (const [bx, by, bz] of this.bulbs) {
+          const q = new Vector3(Math.abs(bx), by, bz);
+          if (
+            box.containsPoint(q) &&
+            !at.some((o) => o.distanceTo(q) < GLARE_BULB / 4)
+          )
+            at.push(q);
+        }
+        b.getSize(size);
+        for (const q of at) {
+          let r = Math.min(size.x, size.y) / 2;
+          for (const o of at)
+            if (o !== q) r = Math.min(r, Math.hypot(o.x - q.x, o.y - q.y) / 2);
+          r = Math.min(UNIT_MAX, Math.max(UNIT_MIN, r)) * scale.x;
+          // (at the lamp's front: the light leaves through the cover, which must not light up itself)
+          const w = q.setZ(b.max.z).applyMatrix4(bodyTo);
+          out.push({ x: w.x, y: w.y, z: w.z, w: r, h: r, round: true });
+        }
+      }
+    if (!out.length)
+      for (const b of side) {
+        b.getSize(size);
+        b.getCenter(c);
+        const f = new Vector3(c.x, c.y, b.max.z).applyMatrix4(bodyTo);
+        let w = (size.x / 2) * scale.x;
+        let h = (size.y / 2) * scale.y;
+        const round = Math.max(w, h) < ROUND_ASPECT * Math.min(w, h);
+        if (round) w = h = Math.sqrt(w * h);
+        out.push({ x: f.x, y: f.y, z: f.z, w, h, round });
+      }
+    return out.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, MAX_UNITS);
   }
 
   /** Glow strength of the lamps (0 = off) and of the brake-only ones (a third brake light). */

@@ -11,10 +11,12 @@ import {
   Vector3,
 } from 'three';
 import {
+  HEAD_UNITS,
   HEAD_WALL_RAYS,
   HEAD_WALL_STEP,
   worldUniforms,
 } from '../engine/world-shading';
+import type { LampUnit } from '../cars/shared/lamp-halo';
 import type { QualityName } from '../engine/quality';
 import type { CarHeadlightsDef } from '../cars/shared/types';
 import type { CarPhysicsDef, StaticCollider } from '../physics/types';
@@ -44,6 +46,10 @@ const LIGHT_AHEAD = 0.35;
 const CONE_ANGLE = 0.42;
 /** A lamp's lit face as a disc (m radius) until the model's own lamps are known (`moveTo`). */
 const LENS = 0.08;
+/** The low beam's cut-off softness (sine of the angle, `wsHeadSoft`) at penumbra 0 and its growth with it: a projector
+ * (penumbra ~0.3) cuts within ~0.5 deg, an old halogen reflector (~0.9) over ~1.2 deg. */
+const SOFT_MIN = 0.002;
+const SOFT_PER_PENUMBRA = 0.021;
 /** Where the beam in the air is cut by a wall (`clip`): rays straight ahead and this share of the beam angle to each side. */
 const CLIP_SPREAD = 0.75;
 /** No wall in the way: the cone's own length and more. */
@@ -113,6 +119,10 @@ export class Headlights {
   readonly color: Color;
   /** The lamps (car space: x = half their spacing, y, z their face) and one lamp's lens radius, for `sync`. */
   private readonly lamp = { x: 0, y: 0, z: 0, lens: LENS };
+  /** The lit units of the +x lamp (car space, mirrored for -x): `moveTo`, one at the lamp until the model's are known. */
+  private units: LampUnit[] = [];
+  /** The cut-off's softness (`wsHeadSoft`). */
+  private readonly soft: number;
   private readonly at = new Vector3();
   private readonly mid = new Vector3();
   private readonly near: StaticCollider[] = [];
@@ -198,6 +208,8 @@ export class Headlights {
     }: { day?: boolean; perLamp?: boolean; haze?: number } = {},
   ) {
     Object.assign(this.lamp, { x: lamp.x, y: lamp.y, z: lamp.z });
+    this.units = [{ ...lamp, w: LENS, h: LENS, round: true }];
+    this.soft = SOFT_MIN + SOFT_PER_PENUMBRA * def.penumbra;
     this.color = new Color(def.color);
     this.beamMat.uniforms.uTint.value
       .copy(this.color)
@@ -282,13 +294,31 @@ export class Headlights {
   }
 
   /** Move the beams to the car's own lamps (`CarModel.onHeadlamps`): each low beam and cone at its lamp, the spill between them. */
-  moveTo(lamp: { x: number; y: number; z: number; lens?: number }): void {
+  moveTo(lamp: {
+    x: number;
+    y: number;
+    z: number;
+    lens?: number;
+    units?: LampUnit[];
+  }): void {
     Object.assign(this.lamp, {
       x: lamp.x,
       y: lamp.y,
       z: lamp.z,
       lens: Math.min(0.2, Math.max(0.04, lamp.lens ?? LENS)),
     });
+    this.units = lamp.units?.length
+      ? lamp.units.slice(0, HEAD_UNITS / 2)
+      : [
+          {
+            x: lamp.x,
+            y: lamp.y,
+            z: lamp.z,
+            w: this.lamp.lens,
+            h: this.lamp.lens,
+            round: true,
+          },
+        ];
     // The light itself sits a little ahead of the lamps: at their face it would floodlight the car's own bumper lip.
     const z = lamp.z + LIGHT_AHEAD;
     this.spots.forEach((l, i) => {
@@ -304,7 +334,8 @@ export class Headlights {
   /**
    * Every frame (the lamps move with the car): where the beam's lamps really are, for the near field of the lit shaders
    * (world-shading.ts `wsLowBeam`). The centred low beam and spill stand for both lamps; up close that one point would
-   * light a wall as a pinpoint, where the real pair lights two soft patches at the lamps' spacing, each from a lens.
+   * light a wall as a pinpoint, where the car's own lit units (bowls, projectors, whole lamps) light a patch each, each
+   * through its lens.
    */
   sync(): void {
     const g = this.group;
@@ -317,6 +348,21 @@ export class Headlights {
     this.at.set(x, y, z + LIGHT_AHEAD).applyMatrix4(g.matrixWorld);
     u.wsHeadSide.value.copy(this.at).sub(u.wsHeadCentre.value);
     u.wsHeadLens.value = lens;
+    u.wsHeadSoft.value = this.soft;
+    // Each lit unit, both sides: from the centred light to its face, and its lens.
+    const at = u.wsHeadUnit.value as Vector3[];
+    const lenses = u.wsHeadUnitLens.value as Vector3[];
+    let n = 0;
+    for (const side of [1, -1])
+      for (const unit of this.units) {
+        at[n]
+          .set(side * unit.x, unit.y, unit.z)
+          .applyMatrix4(g.matrixWorld)
+          .sub(u.wsHeadCentre.value);
+        lenses[n].set(unit.w, unit.h, unit.round ? 1 : 0);
+        n++;
+      }
+    u.wsHeadUnits.value = n;
   }
 
   /**
