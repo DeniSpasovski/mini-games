@@ -912,9 +912,11 @@ export interface Junction {
   plaza?: boolean;
   /**
    * A side way's mouth on the stage road (`NetworkDef.sideMouths`, `stageMouth`): its paving from the stage edge up the
-   * way to its cut, with a rounded corner each side; its height eases from the stage edge onto the way over `len` m.
+   * way to its cut, with a rounded corner each side; its height eases from the stage edge onto the way: along the way
+   * (m from the node), from where each of its edges leaves the stage edge (`cL` / `cR`, the arm's left / right) to the
+   * cut (`cut`), where the way's own surface starts.
    */
-  mouth?: { way: Way; atEnd: boolean; len: number };
+  mouth?: { way: Way; atEnd: boolean; cL: number; cR: number; cut: number };
 }
 
 /** A piece of city street space (`NetworkDef.streetSpace`) with its box: paved under the roads. */
@@ -4371,7 +4373,13 @@ export class Network {
         corners.push({ poly: outline, kerbN: m, a: 0, b: 0 });
       }
     const j = this.makeJunction([node], [arm]);
-    j.mouth = { way: w, atEnd, len: Math.max(1, len - c0) };
+    j.mouth = {
+      way: w,
+      atEnd,
+      cL: sides[0].c,
+      cR: sides[1].c,
+      cut: len,
+    };
     this.finishJunction(j, poly, corners);
   }
 

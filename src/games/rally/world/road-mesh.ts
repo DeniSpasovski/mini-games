@@ -454,12 +454,18 @@ export function junctionMouths(world: World): Mouth[] {
           line.push([ex + j.dx * d, ez + j.dz * d]);
         sides.set(sd, line);
       }
-    const outline = [...sides.get(1)!, ...[...sides.get(-1)!].reverse()];
+    let outline = [...sides.get(1)!, ...[...sides.get(-1)!].reverse()];
+    // (a v2 network's side way: its mouth's own paving, `stageMouth` - the stage edge blends into exactly the pad
+    // drawn there, not into a v1 outline beside it with the edge's dusty band left showing between the two)
+    const pad = j.path === -1 ? netMouthPoly(world, j) : undefined;
+    if (pad) outline = pad;
     const xs = outline.map((q) => q[0]);
     const zs = outline.map((q) => q[1]);
     const tex = pathTexture(j.kind, j.width, city);
+    // (a v2 mouth's pad has no dust strip round its corners: the stage edge's dusty band fades out over the full
+    // reach, not ending as a strip beside the pad)
     const fade =
-      tex === 'road_tarmac' &&
+      (tex === 'road_tarmac' || pad) &&
       !LINED.has(roadSurfaceAt(world.map.road, j.along).texture)
         ? BLEND_FADE
         : LINE_FADE;
@@ -473,6 +479,31 @@ export function junctionMouths(world: World): Mouth[] {
   });
   mouthCache.set(world, mouths);
   return mouths;
+}
+
+/** The v2 network's mouth paving (`Junction.mouth`) holding a side way's v1 junction point (`World.sideMouths`). */
+function netMouthPoly(world: World, j: Junction): number[][] | undefined {
+  const net = world.gen.net;
+  if (!net) return undefined;
+  const px = j.x + j.dx;
+  const pz = j.z + j.dz;
+  for (const m of net.junctions) {
+    if (!m.mouth) continue;
+    if (px < m.minX || px > m.maxX || pz < m.minZ || pz > m.maxZ) continue;
+    const o = m.poly;
+    let inside = false;
+    for (let a = 0, b = o.length - 2; a < o.length; b = a, a += 2)
+      if (
+        o[a + 1] > pz !== o[b + 1] > pz &&
+        px < ((o[b] - o[a]) * (pz - o[a + 1])) / (o[b + 1] - o[a + 1]) + o[a]
+      )
+        inside = !inside;
+    if (!inside) continue;
+    const out: number[][] = [];
+    for (let k = 0; k < o.length; k += 2) out.push([o[k], o[k + 1]]);
+    return out;
+  }
+  return undefined;
 }
 
 /** The point lies within `pad` m of a mouth's box (the junction's carve round it folds the terrain). */
@@ -525,6 +556,14 @@ function junctionBlend(mouths: Mouth[], x: number, z: number): number {
   return w;
 }
 
+/**
+ * The junction asphalt's weight at a point (`junctionBlend` over the world's mouths): a v2 side way under the map's own
+ * stage ribbon (`NetworkDef.sideMouths`) fades into its mouth as a v1 side road does (v2/mesh.ts `waySurface`).
+ */
+export function mouthBlendAt(world: World, x: number, z: number): number {
+  return junctionBlend(junctionMouths(world), x, z);
+}
+
 /** Side road kinds that carry vehicles out onto the stage road (mud), by how much; other dirt ways wash gravel out. */
 const MUD_KINDS: Record<string, number> = {
   track: 0.85,
@@ -575,6 +614,12 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
       return 0;
     if (net && world.landmarks.some((l) => l.surfaceAt?.(ex, ez) === 'tarmac'))
       return 0;
+    // (a v2 side way's mouth under the map's own ribbon: no crumbled edge where the edge fades into its pad - the
+    // dust ran on along the edge beside the pad's corner as a beige strip, the hotel lane at Vodno 446 m)
+    const mouth = net?.stageRibbon
+      ? junctionBlend(junctionMouths(world), ex, ez)
+      : 0;
+    if (mouth >= 1) return 0;
     const lat = side * (s.halfWidth + road.shoulder + 0.8);
     const x = s.x + s.tz * lat;
     const z = s.z - s.tx * lat;
@@ -584,7 +629,7 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
       1,
       splat[SPLAT_DIRT] + splat[SPLAT_ROCK] + splat[SPLAT_GRAVEL],
     );
-    return 0.55 + 0.45 * bare;
+    return (0.55 + 0.45 * bare) * (1 - mouth);
   };
   for (const side of [1, -1] as const) {
     const out = side > 0 ? vergeL : vergeR;

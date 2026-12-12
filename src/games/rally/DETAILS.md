@@ -842,8 +842,11 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   2. `network.sideMouths`: a side way that leaves the stage at an angle (not a merge, not a footpath) keeps its node on
      the stage (`clearNodes` would push it ~6.5 m off, the Jackie rule) and gets a `stageMouth` junction: v1's fillets
      (radius 1.4 x its width, 4-8 m), its outline 0.4 m under the stage edge, height eased from the stage edge onto the
-     way, drawn in v1's junction tarmac (`JUNCTION_ASPHALT`); a kerbed way gets sidewalk corners. The stage ribbon
-     blends into it (`world.netMouths` in `mouthJunctions`). Side ways take v1's path tiles (`pathTexture`).
+     way along the way up to its cut (no step there), drawn as the stage tile wholly in its junction asphalt by world XZ
+     (`roadj:` meshes, jw = 1); a kerbed way gets sidewalk corners. One surface, as v1: the stage ribbon blends into
+     exactly that pad (`netJunctions` puts the junction point on the stage edge; `junctionMouths` takes the pad outline,
+     6 m fade; no edge wear dust there) and the side way fades into it too (`mouthOf`). Side ways take v1's path tiles
+     (`pathTexture`).
   3. `carvedLand`: side ways keep their grade line within `LAND_HOLD` of the land (no trench up a hillside); a way
      close beside the stage road rides at its level (`besideStage`, `BESIDE_FULL` / `BESIDE_FADE`).
   4. Roadside trees and closure rows: trees skip network pavement (`netField.occupied`), closure barriers skip

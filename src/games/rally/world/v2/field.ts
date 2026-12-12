@@ -1394,12 +1394,16 @@ export class NetField {
 
   /**
    * A stage mouth's paving height (`Junction.mouth`): the stage's surface at its edge (beyond it, its edge's height),
-   * easing onto the side way's own surface (beyond its pavement, its edge's height) over the mouth's length.
+   * easing onto the side way's own surface (beyond its pavement, its edge's height) along the way, from where that line
+   * of it leaves the stage edge to the cut - so the paving meets the way's own surface at the cut with no step, however
+   * skewed the mouth (eased by the distance from the stage edge, the far side of a skewed mouth reached the cut short
+   * of the way's height: a 0.7 m step at the hotel lane, Vodno 448 m).
    */
   private mouthHeight(j: Junction, x: number, z: number): number {
     const net = this.net;
     const st = net.stage;
-    const w = j.mouth!.way;
+    const m = j.mouth!;
+    const w = m.way;
     const near = this.closest(this.segs, this.mouthBest, x, z);
     const p = near.get(st.index);
     const q = near.get(w.index);
@@ -1407,20 +1411,22 @@ export class NetField {
       const a = this.armH[j.index][0];
       return a.y + a.g * ((x - a.px) * a.dx + (z - a.pz) * a.dz);
     }
-    const pave = p.t >= 0 ? st.sec.paveL : st.sec.paveR;
     const he = net.surfaceAt(
       st,
       p.i,
       p.f,
       Math.max(-st.sec.paveR, Math.min(st.sec.paveL, p.t)),
     );
-    const hw = net.surfaceAt(
-      w,
-      q.i,
-      q.f,
-      Math.max(-w.sec.paveR, Math.min(w.sec.paveL, q.t)),
-    );
-    const f = smoothstep(0, j.mouth!.len, Math.abs(p.t) - pave);
+    const qt = Math.max(-w.sec.paveR, Math.min(w.sec.paveL, q.t));
+    const hw = net.surfaceAt(w, q.i, q.f, qt);
+    // (along the arm, away from the node; its left is the way's left when the way starts here)
+    const d = m.atEnd ? w.al.length - q.s : q.s;
+    const ta = m.atEnd ? -qt : qt;
+    const hwL = m.atEnd ? w.sec.paveR : w.sec.paveL;
+    const hwR = m.atEnd ? w.sec.paveL : w.sec.paveR;
+    const u = (ta + hwR) / (hwL + hwR || 1);
+    const c = m.cR + (m.cL - m.cR) * u;
+    const f = smoothstep(c, Math.max(c + 1, m.cut), d);
     return he + (hw - he) * f;
   }
 
