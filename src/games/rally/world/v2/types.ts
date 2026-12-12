@@ -409,8 +409,15 @@ export interface NetworkDef {
      * the deck out to the parapet (a deck is never narrower than its street).
      */
     edges?: [number, number];
-    /** 'none': one clear span, no pier in the median beneath nor along it (drive video). */
-    piers?: 'none';
+    /**
+     * 'none': one clear span, no pier in the median beneath nor along it (drive video). 'bents' (steel): a viaduct's
+     * round columns under cap beams in place of the pier walls, cross frames between its girders.
+     */
+    piers?: 'none' | 'bents';
+    /** Steel: the girders' paint (r, g, b), the dull grey-green when not given. */
+    paint?: [number, number, number];
+    /** Steel: 'concrete' = concrete parapets and slab edge on the painted girders (a modern viaduct). */
+    parapet?: 'concrete';
     /**
      * 'pipe': galvanised pipe rails on paired posts whose bare arms curve out over the road beneath, in place of the
      * chain-link (drive video).
@@ -480,6 +487,12 @@ export interface NetworkDef {
   /** Red bus lanes: [x0, z0, x1, z1, width] lane centrelines (m), painted on the paving under them. */
   busLanes?: number[][];
   /**
+   * Stone arches under street decks (the 1930s parkway's own bridges, drive video 0:18-0:26): one opening per record,
+   * `NetArch`. The decks' tops stay as they are; under them the face is masonry down to the ground with an arched
+   * opening over the roads `under`.
+   */
+  deckArches?: NetArch[];
+  /**
    * Bridges as one-off structures (NYC: every crossing is its own), by the OSM ids of the ways passing beneath: each
    * road crossing over one of them gets a deck `length` m long (along itself, centred on the crossing) in place of the
    * fitted one - room for the cut walls of the road below to end at the abutments (v1 `lengthenBridges`); one span
@@ -512,6 +525,25 @@ export interface GravelStone {
   relief?: number;
   tracks?: number;
   stretches?: [number, number, number, number][];
+}
+
+/**
+ * One arched opening of a stone bridge (NetworkDef `deckArches`). Its two fascias are deck sides of ways (edge id as in
+ * `NetworkPatch`, side 0 left / 1 right of the way's direction; both on one way, or the outer sides of two ways on one
+ * structure). The opening spans the roads `under` (edge ids, 'stage' = the stage road) from wall line to wall line,
+ * each abutment a straight wall between the fascias; along the rest of those deck sides the masonry stands down to the
+ * ground. `depth`: the structure under the deck top at the crown and at the springing (m). `plates`: the white
+ * clearance plates on each fascia over the lanes running in under it (crown, side) and the street's green name plate.
+ */
+export interface NetArch {
+  name: string;
+  fascias: [{ edge: string; side: 0 | 1 }, { edge: string; side: 0 | 1 }];
+  under: string[];
+  depth: [number, number];
+  /** The masonry's tint over the stone texture (r, g, b; the engine's pale limestone when not given). */
+  stone?: [number, number, number];
+  plates?: { crown: string; side: string; name?: string };
+  note?: string;
 }
 
 /**

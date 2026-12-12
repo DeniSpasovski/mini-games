@@ -158,6 +158,10 @@ function westbound(map: MapDef): MapDef {
   };
   // the eastbound edges this stage is made of (gone from its network): the map's hand edits of them are in the edits
   const dropped = new Set(E.dropEdges);
+  // ... and the edges the map's stage became here
+  const oldStage = E.edges
+    .map((e) => e.id)
+    .filter((id) => id.startsWith('99000000'));
   // the map's props by its stage line keep their places in the world
   const worldProp = (p: PropPlacement): PropPlacement => {
     if (p.along === undefined) return p;
@@ -211,6 +215,14 @@ function westbound(map: MapDef): MapDef {
       surveyWidthsFrom: undefined,
       // (the eastbound carriageway past the eastbound stage's end keeps its own heights there too)
       corridorFrom: rev(fwdRoad.runoutFrom),
+      // (the arches over the roads beneath: the map's stage is the edges that replaced it here, this stage's own edges
+      // are `stage`)
+      deckArches: fwd.deckArches?.map((a) => ({
+        ...a,
+        under: a.under.flatMap((id) =>
+          id === 'stage' ? oldStage : dropped.has(id) ? ['stage'] : [id],
+        ),
+      })),
       wallStyles: fwd.wallStyles?.map(sided),
       medianFences: fwd.medianFences?.map(span),
       roadFences: fwd.roadFences?.map(span),
