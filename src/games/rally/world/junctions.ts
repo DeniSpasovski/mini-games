@@ -85,9 +85,10 @@ export const pathTexture = (
             : 'road_city'
       : city
         ? // a city map has no village tarmac: ramps / narrow carriageways get highway asphalt, service roads city asphalt
+          // (or the map's own side street asphalt, `CityStreets.asphalt`: every side street one colour)
           /^(motorway|trunk)/.test(kind) || kind.endsWith('_link')
           ? 'asphalt_highway'
-          : 'road_city'
+          : (city.asphalt ?? 'road_city')
         : 'road_tarmac';
 /** Side road textures that get a junction mouth: plain tarmac and the city streets. */
 export const MOUTH_TEX = new Set<RoadTexture>([

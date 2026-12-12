@@ -1428,6 +1428,7 @@ export function* netMeshJob(
   let n = 0;
   for (const w of net.ways) {
     if (w.internal) continue;
+    if (w.tpl.footpath && net.stageRibbon) trailRibbon(world, field, w, tiles);
     waySurface(net, field, w, tiles, sideTexture(world, w), mouthOf(world, w));
     wayPaint(net, field, w, tiles);
     deckJoints(net, field, w, tiles);
@@ -1455,6 +1456,8 @@ export function* netMeshJob(
       crossings(net, field, j, tiles, true);
       continue;
     }
+    // (`stageRibbon`: a crossing of footpaths alone is no paving - the trails' ribbons draw it, `trailRibbon`)
+    if (net.stageRibbon && j.arms.every((a) => a.way.tpl.footpath)) continue;
     junctionSurface(
       field,
       j,
@@ -1604,6 +1607,79 @@ function sideJunctionTexture(
       best = tex;
     }
   return best;
+}
+
+/** Rows of a trail ribbon every this many m (`trailRibbon`): its end stops this close to a road's pavement. */
+const TRAIL_STEP = 0.5;
+/** A trail's ribbon reaches on from its end towards the stage road's edge at most this far (m). */
+const TRAIL_REACH = 3;
+
+/**
+ * Under the map's own stage ribbon (`stageRibbon`) a footpath (`Template.footpath`, terrain only) gets the v1 map's trail
+ * ribbon (road-mesh.ts: the gravel shader's trodden earth tread, u + 2) lying 3 cm over the land: the dirt splat alone
+ * did not show on the bare forest floor. It stops at any road's pavement (`roadPaved`), and from an end just off the
+ * stage road (its node pushed off the edge, network.ts `clearNodes`) it reaches on to the stage edge, as v1's does.
+ */
+function trailRibbon(
+  world: World,
+  field: NetField,
+  w: Way,
+  tiles: Tiles,
+): void {
+  const L = w.al.length;
+  if (L < 0.5) return;
+  const hf = world.analytic;
+  const q = newRoadQuery();
+  const hw = w.tpl.laneW / 2;
+  // (centre points: x, z, tx, tz, distance along)
+  const pts: number[][] = [];
+  const n = Math.max(1, Math.ceil(L / TRAIL_STEP));
+  for (let k = 0; k <= n; k++) {
+    const fr = pointAt(w.al, (L * k) / n, { x: 0, z: 0, tx: 0, tz: 0 });
+    pts.push([fr.x, fr.z, fr.tx, fr.tz, (L * k) / n]);
+  }
+  const offStage = (x: number, z: number) => {
+    world.road.query(x, z, q);
+    return !q.found || q.distance > q.halfWidth;
+  };
+  for (const atEnd of [false, true]) {
+    const e = pts[atEnd ? pts.length - 1 : 0];
+    world.road.query(e[0], e[1], q);
+    if (!q.found || q.distance - q.halfWidth > TRAIL_REACH) continue;
+    const sg = atEnd ? 1 : -1;
+    for (let d = TRAIL_STEP; d <= TRAIL_REACH; d += TRAIL_STEP) {
+      const x = e[0] + e[2] * sg * d;
+      const z = e[1] + e[3] * sg * d;
+      if (!offStage(x, z)) break;
+      const p = [x, z, e[2], e[3], e[4] + sg * d];
+      if (atEnd) pts.push(p);
+      else pts.unshift(p);
+    }
+  }
+  // (two trails crossing: each a few mm over the other, no flicker between their treads)
+  const lift = 0.03 + 0.004 * (w.index % 4);
+  const tl = texLength('road');
+  const acc = tiles.at('road:road', pts[0][0], pts[0][1]);
+  const across = [-1, -1 / 3, 1 / 3, 1];
+  let prev: number[] | undefined;
+  for (const [cx, cz, tx, tz, s] of pts) {
+    const ok = across.every(
+      (a) => !field.roadPaved(cx + tz * a * hw, cz - tx * a * hw),
+    );
+    if (!ok) {
+      prev = undefined;
+      continue;
+    }
+    const row = across.map((a) => {
+      const x = cx + tz * a * hw;
+      const z = cz - tx * a * hw;
+      return acc.v(x, hf.height(x, z) + lift, z, 2 + (1 - (a + 1) / 2), s / tl);
+    });
+    if (prev)
+      for (let c = 0; c + 1 < row.length; c++)
+        acc.quad(prev[c], prev[c + 1], row[c], row[c + 1]);
+    prev = row;
+  }
 }
 
 function waySurface(

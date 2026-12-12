@@ -3208,6 +3208,29 @@ export class NetField {
   }
 
   /** Inside any way section / junction / corner (scatter, buildings keep off). `pad` m beyond the edge counts too. */
+  /**
+   * On a road's pavement (`occupied` carriageway, no footpath) or in a junction a road runs into - not a junction of
+   * footpaths alone (a trail's own crossing: the trails' ribbons draw it, v2/mesh.ts `trailRibbon`).
+   */
+  roadPaved(x: number, z: number): boolean {
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      if (w.tpl.footpath || this.beyondEnds(w, p, x, z)) continue;
+      const pave = Math.max(
+        p.t >= 0 ? w.sec.paveL : w.sec.paveR,
+        goreAt(w, p.i, p.f, p.t >= 0)?.u ?? 0,
+      );
+      if (Math.abs(p.t) <= pave) return true;
+    }
+    for (const ji of this.jgrid.at(x, z)) {
+      const j = this.net.junctions[ji];
+      if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
+      if (j.arms.every((a) => a.way.tpl.footpath)) continue;
+      if (inPolygon(j.poly, x, z)) return true;
+    }
+    return false;
+  }
+
   /** (x, z) on a way's pavement (+ `pad`) or a junction's paving, at any height: a plaza island stops there. */
   onPaving(x: number, z: number, pad = 0): boolean {
     for (const [wi, p] of this.nearestFoot(x, z)) {

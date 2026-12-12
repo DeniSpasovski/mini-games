@@ -524,7 +524,8 @@ export class TerrainGenerator {
     this.portals = new Portals([], this.road);
     this.plazas = new Plazas([], this.portals);
     // (`NetworkDef.carvedLand`: the network's side roads keep their mouths out of the v1 rock / earth cuts, as v1's paths)
-    if (map.network?.carvedLand) this.sideWays = netSideWays(map.network);
+    if (map.network?.carvedLand)
+      this.sideWays = netSideWays(map.network, this.road);
     // Railway tracks join the other roads (after them: the road indices stay those of map.paths).
     const allPaths = [...(map.paths ?? []), ...railPaths(map.railways ?? [])];
     if (allPaths.length) {
@@ -3167,7 +3168,12 @@ export class TerrainGenerator {
     }
     if (this.sideWays) {
       const pq = this.sideWays.query(x, z, this.pq);
-      if (pq.found) w *= smoothstep(3, 14, pq.distance - pq.halfWidth);
+      // (a footpath's mouth opens only a few metres of bank: a trail, not a road)
+      if (pq.found)
+        w *=
+          pq.halfWidth * 2 <= FOOT_WIDTH
+            ? smoothstep(FOOT_FADE[0], FOOT_FADE[1], pq.distance - pq.halfWidth)
+            : smoothstep(3, 14, pq.distance - pq.halfWidth);
     }
     return w;
   }
@@ -3211,7 +3217,12 @@ export class TerrainGenerator {
     }
     if (this.sideWays) {
       const pq = this.sideWays.query(x, z, this.pq);
-      if (pq.found) w *= smoothstep(3, 14, pq.distance - pq.halfWidth);
+      // (a footpath's mouth opens only a few metres of bank: a trail, not a road)
+      if (pq.found)
+        w *=
+          pq.halfWidth * 2 <= FOOT_WIDTH
+            ? smoothstep(FOOT_FADE[0], FOOT_FADE[1], pq.distance - pq.halfWidth)
+            : smoothstep(3, 14, pq.distance - pq.halfWidth);
     }
     return w;
   }
@@ -4594,7 +4605,11 @@ function outlineDistance(poly: number[], x: number, z: number): number {
   return best;
 }
 
-/** The side roads of a network definition (its edges with the patches' drops and additions; no footpaths, no stage). */
+/** The side roads of a network definition (its edges with the patches' drops and additions; no stage), and the mouths of its footpaths up from the stage road. */
+/** A footpath from the stage road opens its cut's bank this far up it (m, `netSideWays`) ... */
+const FOOT_MOUTH = 12;
+/** ... over this distance from its edge (m, `mouthFade`). */
+const FOOT_FADE: [number, number] = [1, 5];
 /** Widths of the side roads that open a cut's bank (m): the baked v1 paths' own, by OSM kind. */
 const SIDE_WAY_WIDTH: Record<string, number> = {
   primary: 7,
@@ -4606,7 +4621,7 @@ const SIDE_WAY_WIDTH: Record<string, number> = {
   track: 3.5,
 };
 
-function netSideWays(def: NetworkDef): PathNetwork | undefined {
+function netSideWays(def: NetworkDef, road: Road): PathNetwork | undefined {
   // (a lane paved on to the stage road beside it, `plainSide`, is no mouth: the cut beyond it keeps its face)
   const dropped = new Set(
     (def.patches ?? []).flatMap((p: NetworkPatch) =>
@@ -4630,5 +4645,32 @@ function netSideWays(def: NetworkDef): PathNetwork | undefined {
       surface: 'tarmac',
       pts: e.pts,
     }));
+  // (a footpath up from the stage road: its first FOOT_MOUTH m - the bank opens into earth there and the trail climbs
+  // it, no rock face across its mouth: Vodno 3 858 m, as on the v1 map)
+  const q = newRoadQuery();
+  for (const e of [...def.data.edges, ...added]) {
+    if ((e.kind !== 'path' && e.kind !== 'footway') || dropped.has(e.id))
+      continue;
+    const n = e.pts.length / 2;
+    if (n < 2) continue;
+    for (const atEnd of [false, true]) {
+      const k = atEnd ? n - 1 : 0;
+      road.query(e.pts[k * 2], e.pts[k * 2 + 1], q);
+      if (!q.found || q.distance > q.halfWidth + 1) continue;
+      const pts: number[] = [];
+      let run = 0;
+      for (let m = 0; m < n && run <= FOOT_MOUTH; m++) {
+        const i = atEnd ? n - 1 - m : m;
+        if (m)
+          run += Math.hypot(
+            e.pts[i * 2] - pts[pts.length - 2],
+            e.pts[i * 2 + 1] - pts[pts.length - 1],
+          );
+        pts.push(e.pts[i * 2], e.pts[i * 2 + 1]);
+      }
+      if (pts.length >= 4)
+        paths.push({ kind: e.kind, width: FOOT_WIDTH, surface: 'dirt', pts });
+    }
+  }
   return paths.length ? new PathNetwork(paths) : undefined;
 }

@@ -1649,7 +1649,7 @@ export interface CityStreets {
   sidewalk?: number;
   /** Lamp spacing along the streets (m, 0 = none). */
   lampEvery?: number;
-  /** One asphalt for every city street (default: city asphalt, centre lines by width; world/road-mesh.ts pathTexture). */
+  /** One asphalt for every city street and service road (default: city asphalt, centre lines by width; pathTexture). */
   asphalt?: RoadTexture;
   /** Sidewalk stretches added by hand (corners and road ends the ways do not give). */
   links?: SidewalkLink[];

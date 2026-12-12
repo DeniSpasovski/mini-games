@@ -30,7 +30,8 @@ describe('Vodno rock cuts', () => {
 
   test('the rock faces are solid: boxes from their foot back, beside the road, never on it', () => {
     const boxes = rockFaceColliders(world.road, world.gen, vodnoMap.road);
-    expect(boxes.length).toBeGreaterThan(100);
+    // (94: the face opens at the trail up from 3 858 m, as on the v1 map)
+    expect(boxes.length).toBeGreaterThan(90);
     for (const b of boxes) {
       world.road.query(b.x, b.z, q);
       // (the box's road side, half its depth in front of its centre, stays off the road and its shoulder)
