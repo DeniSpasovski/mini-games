@@ -8,6 +8,21 @@
   },
   {
     "op": "dropEdge",
+    "edge": "694832076.0",
+    "note": "the Vidikovec car park's aisle at 2 860 m: the lot (landmarks/car-parks.ts) is its paving and grass island, as on the v1 map (lots.ts REPLACED)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694832076.1",
+    "note": "... and its piece up to the stage road"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1352109669.0",
+    "note": "... and the footway along it, on the lot (v1 clips footpaths at the lots)"
+  },
+  {
+    "op": "dropEdge",
     "edge": "32788210.0",
     "note": "the hill road's last 14 m up onto the stage at 4 195 m: Vodno has the log fence over the drop there, the road ends below it"
   },
