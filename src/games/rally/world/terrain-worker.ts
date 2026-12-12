@@ -52,6 +52,7 @@ scope.onmessage = async (e) => {
         chunk!.heights.buffer as ArrayBuffer,
         chunk!.normals.buffer as ArrayBuffer,
         chunk!.splat.buffer as ArrayBuffer,
+        chunk!.ground.buffer as ArrayBuffer,
         sink!.buffer as ArrayBuffer,
       ]);
     } else {

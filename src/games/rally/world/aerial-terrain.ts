@@ -101,6 +101,11 @@ export class AerialTerrain {
     geo.setAttribute('position', new BufferAttribute(pos, 3));
     geo.setAttribute('normal', new BufferAttribute(nor, 3));
     geo.setAttribute('splat', new BufferAttribute(spl, 4, true));
+    // (no rubble or bank shade: the near terrain material reads zeros)
+    geo.setAttribute(
+      'ground',
+      new BufferAttribute(new Uint8Array(nx * nz * 2), 2, true),
+    );
     geo.setAttribute('uv', new BufferAttribute(uv, 2));
     geo.setIndex(new BufferAttribute(idx, 1));
     geo.computeBoundingSphere();
