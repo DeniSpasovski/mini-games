@@ -569,7 +569,7 @@ export class LampHalos {
   /** Each lamp's box (body space), brake-only ones (a centred third brake light) left out: `mount`. */
   private readonly boxes: Box3[] = [];
   /** Head lamps with a glare on each listed bulb: the bulbs (`mount` units). */
-  private readonly bulbs?: [number, number, number][];
+  private readonly bulbs?: number[][];
   /** Running pieces of a lamp that also has brake-only ones: their glow gives way to the whole lamp's with the brake. */
   private readonly runningOnly: ShaderMaterial[] = [];
   /** Head lamp glares (`front`). */
@@ -595,7 +595,7 @@ export class LampHalos {
       reverse?: boolean;
       front?: boolean;
       color?: number;
-      bulbs?: [number, number, number][];
+      bulbs?: number[][];
       /** Opaque amber lenses beside the red ones: the red glow is cut over them, like over a lamp's own dark part. */
       covers?: Mesh[];
     } = {},
@@ -740,20 +740,23 @@ export class LampHalos {
     if (this.bulbs?.length)
       for (const b of side) {
         const box = b.clone().expandByScalar(0.03);
-        const at: Vector3[] = [];
-        for (const [bx, by, bz] of this.bulbs) {
+        const at: { q: Vector3; lens?: number }[] = [];
+        for (const [bx, by, bz, lens] of this.bulbs) {
           const q = new Vector3(Math.abs(bx), by, bz);
           if (
             box.containsPoint(q) &&
-            !at.some((o) => o.distanceTo(q) < GLARE_BULB / 4)
+            !at.some((o) => o.q.distanceTo(q) < GLARE_BULB / 4)
           )
-            at.push(q);
+            at.push({ q, lens });
         }
         b.getSize(size);
-        for (const q of at) {
-          let r = Math.min(size.x, size.y) / 2;
-          for (const o of at)
-            if (o !== q) r = Math.min(r, Math.hypot(o.x - q.x, o.y - q.y) / 2);
+        for (const { q, lens } of at) {
+          // (its measured lens, else half way to the next one, at most half the lamp)
+          let r = lens ?? Math.min(size.x, size.y) / 2;
+          if (lens === undefined)
+            for (const o of at)
+              if (o.q !== q)
+                r = Math.min(r, Math.hypot(o.q.x - q.x, o.q.y - q.y) / 2);
           r = Math.min(UNIT_MAX, Math.max(UNIT_MIN, r)) * scale.x;
           // (at the lamp's front: the light leaves through the cover, which must not light up itself)
           const w = q.setZ(b.max.z).applyMatrix4(bodyTo);
@@ -784,7 +787,7 @@ export class LampHalos {
   private addBulbGlares(
     lamp: Lamp,
     colour: Vector3,
-    bulbs: [number, number, number][],
+    bulbs: number[][],
   ): boolean {
     const side = Math.sign(lamp.box.min.x + lamp.box.max.x) || 1;
     const box = lamp.box.clone().expandByScalar(0.03);

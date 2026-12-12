@@ -196,8 +196,11 @@ export interface CarGltfDef {
    * this [|x|0, |x|1, y0, y1] box (true = the profile's front lamp box) light up with the headlights (CarModel.splitHeadBowls); with `headBulbs` they glow from the bulbs out.
    */
   headBowls?: true | [number, number, number, number];
-  /** The head lamps' bulbs / projector lenses ([|x|, y, z] centres, left side, mirrored): the model's pieces there light up (CarModel.splitHeadBulbs). */
-  headBulbs?: [number, number, number][];
+  /**
+   * The head lamps' bulbs / projector lenses ([|x|, y, z] centres, left side, mirrored): the model's pieces there light up
+   * (CarModel.splitHeadBulbs). A 4th value is the lens's radius (m) where it is measured (the beam's near field, `LampHalos.mount`).
+   */
+  headBulbs?: ([number, number, number] | [number, number, number, number])[];
   /** Parts inside the `headBowls` box that glow from the `headBulbs` (default the chrome bowls and the lamp housing). */
   headScatter?: string[];
   /** How bright the `headScatter` parts glow (1 = default; a big open reflector needs less to show its shading). */
