@@ -61,6 +61,10 @@ export const DRY_ZONES = 12;
 /** Daylight reaches this far into a tunnel from its portal before the roof's dark is full (m). */
 export const PORTAL_LIGHT = 8;
 
+/** Level rays `Headlights.clip` casts for walls in the beam, and their spacing (rad): +-1 rad, past the spill's width (0.85). */
+export const HEAD_WALL_RAYS = 11;
+export const HEAD_WALL_STEP = 0.2;
+
 export const worldUniforms = {
   wsTime: { value: 0 },
   wsSunDir: { value: new Vector3(0, 1, 0) },
@@ -132,6 +136,16 @@ export const worldUniforms = {
   wsHeadBack: { value: new Vector3() },
   wsHeadSide: { value: new Vector3() },
   wsHeadLens: { value: 0.08 },
+  /**
+   * Walls in the beam (`Headlights.clip`): the lamps' centre, the car's level forward and +x side, and per level ray (fanned
+   * HEAD_WALL_STEP rad apart from the car's -x side to its +x side) 1 / the distance to the wall (0 = none) and the wall's
+   * top above the lamps (m).
+   */
+  wsHeadO: { value: new Vector3() },
+  wsHeadF: { value: new Vector3(0, 0, 1) },
+  wsHeadR: { value: new Vector3(1, 0, 0) },
+  wsHeadInv: { value: new Array<number>(HEAD_WALL_RAYS).fill(0) },
+  wsHeadTop: { value: new Array<number>(HEAD_WALL_RAYS).fill(0) },
   /** 0..1: how much the street lamps glow (`Environment.lightNeed`). */
   wsLamp: { value: 0 },
   /** The share of the env map's diffuse light that is cut (0 = all of it used; `setEnvDiffuse`). Reflections keep it all. */
@@ -1085,6 +1099,11 @@ uniform vec3 wsHeadCentre;
 uniform vec3 wsHeadBack;
 uniform vec3 wsHeadSide;
 uniform float wsHeadLens;
+uniform vec3 wsHeadO;
+uniform vec3 wsHeadF;
+uniform vec3 wsHeadR;
+uniform float wsHeadInv[ ${HEAD_WALL_RAYS} ];
+uniform float wsHeadTop[ ${HEAD_WALL_RAYS} ];
 #if NUM_SPOT_LIGHTS > 0
 void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	if ( s.distance < 20.0 ) return;
@@ -1128,6 +1147,28 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	// instead of seeing it glow, and it stays under the night glow's threshold.
 	float k = length( l.color ) / max( length( s.color ), 1e-6 );
 	l.color *= min( 1.0, ${(1 / (LOW_BEAM.clamp * LOW_BEAM.clamp)).toFixed(4)} / max( k, 1e-6 ) );
+	// A wall in the beam (\`Headlights.clip\`) keeps the light off what stands behind it, below the line from the lamps over
+	// its top: a spot light lights through walls (only one beam casts a shadow, on High).
+	vec3 rel = p - ( viewMatrix * vec4( wsHeadO, 1.0 ) ).xyz;
+	float al = dot( rel, ( viewMatrix * vec4( wsHeadF, 0.0 ) ).xyz );
+	float ac = dot( rel, ( viewMatrix * vec4( wsHeadR, 0.0 ) ).xyz );
+	float th = atan( ac, al ) / ${HEAD_WALL_STEP.toFixed(3)} + ${((HEAD_WALL_RAYS - 1) / 2).toFixed(1)};
+	if ( al > 0.0 && th >= 0.0 && th <= ${(HEAD_WALL_RAYS - 1).toFixed(1)} ) {
+		int i = min( int( th ), ${HEAD_WALL_RAYS - 2} );
+		float t = th - float( i );
+		float i0 = wsHeadInv[ i ];
+		float i1 = wsHeadInv[ i + 1 ];
+		float inv = mix( i0, i1, t );
+		if ( inv > 0.0 ) {
+			float top = i0 > 0.0 && i1 > 0.0 ? mix( wsHeadTop[ i ], wsHeadTop[ i + 1 ], t ) : ( i0 > 0.0 ? wsHeadTop[ i ] : wsHeadTop[ i + 1 ] );
+			float hit = 1.0 / inv;
+			float dist = length( vec2( al, ac ) );
+			float ht = dot( rel, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+			// (the wall's own face and top, within its thickness, stay lit)
+			float behind = smoothstep( hit + 0.25, hit + 0.6, dist );
+			l.color *= 1.0 - behind * ( 1.0 - smoothstep( top - 0.05, top + 0.05, ht * hit / dist ) );
+		}
+	}
 }
 #endif
 `;

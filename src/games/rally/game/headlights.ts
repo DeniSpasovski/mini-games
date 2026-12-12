@@ -10,7 +10,11 @@ import {
   SpotLight,
   Vector3,
 } from 'three';
-import { worldUniforms } from '../engine/world-shading';
+import {
+  HEAD_WALL_RAYS,
+  HEAD_WALL_STEP,
+  worldUniforms,
+} from '../engine/world-shading';
 import type { QualityName } from '../engine/quality';
 import type { CarHeadlightsDef } from '../cars/shared/types';
 import type { CarPhysicsDef, StaticCollider } from '../physics/types';
@@ -44,6 +48,10 @@ const LENS = 0.08;
 const CLIP_SPREAD = 0.75;
 /** No wall in the way: the cone's own length and more. */
 const NO_CLIP = 1000;
+/** Walls in the beam (`clip`): level rays this far apart (rad), as many as the arrays in world-shading.ts hold, this far (m). */
+const WALL_RAYS = HEAD_WALL_RAYS;
+const WALL_STEP = HEAD_WALL_STEP;
+const WALL_REACH = 40;
 
 /** Lights level from which the car gets its full beams: spill + shadowed low beam (a rain / fog day stays under it, `Headlights` `day`). */
 export const BEAM_MIN_NEED = 0.4;
@@ -312,14 +320,14 @@ export class Headlights {
   }
 
   /**
-   * Every frame in the game: where walls (barriers, buildings: box colliders that reach the lamps' height) cut the beam in
-   * the air, along three rays from between the lamps. `query` = the world's `queryColliders`.
+   * Every frame in the game: walls in the beam (barriers, buildings: box colliders at the lamps' height), along WALL_RAYS
+   * level rays fanned over the beam and the spill from the lamps' centre. The beam in the air stops at them, and the lit
+   * shaders keep the lamps' light off what stands behind them (world-shading.ts `wsLowBeam`): a spot light lights through
+   * walls, and only one beam casts a shadow, on High. `query` = the world's `queryColliders`.
    */
   clip(
     query: (x: number, z: number, r: number, out: StaticCollider[]) => number,
   ): void {
-    const clip = this.beamMat.uniforms.uClip.value as Vector3;
-    if (!this.cones.length) return;
     const g = this.group;
     g.updateWorldMatrix(true, false);
     const { y, z } = this.lamp;
@@ -327,28 +335,55 @@ export class Headlights {
     const ox = o.x;
     const oy = o.y;
     const oz = o.z;
-    const mid = this.mid
-      .set(0, y, z + CONE_LENGTH / 2)
+    const u = worldUniforms;
+    u.wsHeadO.value.copy(o);
+    // Level forward and the car's +x side.
+    const f = this.mid.set(0, 0, 1).transformDirection(g.matrixWorld);
+    const fl = Math.hypot(f.x, f.z) || 1;
+    const fx = f.x / fl;
+    const fz = f.z / fl;
+    const r = this.mid.set(1, 0, 0).transformDirection(g.matrixWorld);
+    const rl = Math.hypot(r.x, r.z) || 1;
+    const rx = r.x / rl;
+    const rz = r.z / rl;
+    u.wsHeadF.value.set(fx, 0, fz);
+    u.wsHeadR.value.set(rx, 0, rz);
+    const at = this.mid
+      .set(0, y, z + WALL_REACH / 2)
       .applyMatrix4(g.matrixWorld);
-    const n = query(mid.x, mid.z, CONE_LENGTH / 2 + 1, this.near);
-    const spread = this.beamMat.uniforms.uSpread.value as number;
-    for (let k = 0; k < 3; k++) {
-      const a = (k - 1) * spread;
-      const d = this.mid
-        .set(Math.sin(a), 0, Math.cos(a))
-        .transformDirection(g.matrixWorld);
-      const len = Math.hypot(d.x, d.z) || 1;
-      const dx = d.x / len;
-      const dz = d.z / len;
-      let best = NO_CLIP;
+    const n = query(at.x, at.z, WALL_REACH / 2 + 8, this.near);
+    const inv = u.wsHeadInv.value as number[];
+    const top = u.wsHeadTop.value as number[];
+    for (let k = 0; k < WALL_RAYS; k++) {
+      const a = (k - (WALL_RAYS - 1) / 2) * WALL_STEP;
+      const dx = fx * Math.cos(a) + rx * Math.sin(a);
+      const dz = fz * Math.cos(a) + rz * Math.sin(a);
+      let best = WALL_REACH;
+      let bestTop = 0;
       for (let i = 0; i < n; i++) {
         const c = this.near[i];
-        if (c.kind !== 'box' || c.y > oy + 0.3 || c.y + c.h < oy - 0.2)
+        if (c.kind !== 'box' || c.y > oy + 0.3 || c.y + c.h < oy - 0.5)
           continue;
         const t = rayBox(ox, oz, dx, dz, c);
-        if (t < best) best = t;
+        if (t < best) {
+          best = t;
+          bestTop = c.y + c.h - oy;
+        }
       }
-      clip.setComponent(k, best);
+      inv[k] = best < WALL_REACH ? 1 / Math.max(best, 0.05) : 0;
+      top[k] = bestTop;
+    }
+    // The beam in the air: straight ahead and to each side of it.
+    const spread = this.beamMat.uniforms.uSpread.value as number;
+    const clip = this.beamMat.uniforms.uClip.value as Vector3;
+    for (let k = 0; k < 3; k++) {
+      const t = Math.min(
+        WALL_RAYS - 1,
+        Math.max(0, ((k - 1) * spread) / WALL_STEP + (WALL_RAYS - 1) / 2),
+      );
+      const i = Math.min(WALL_RAYS - 2, Math.floor(t));
+      const w = inv[i] + (inv[i + 1] - inv[i]) * (t - i);
+      clip.setComponent(k, w > 0 ? 1 / w : NO_CLIP);
     }
   }
 
