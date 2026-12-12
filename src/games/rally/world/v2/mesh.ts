@@ -1462,7 +1462,8 @@ export function* netMeshJob(
       j.mouth ? mouthTexture(world, j) : sideJunctionTexture(j),
       j.mouth ? mouthTextures(world, j).stage : undefined,
     );
-    if (!j.mouth) crossings(net, field, j, tiles);
+    // (a stage mouth has the map's own lines; a through road's mouth its crosswalk, `throughJunctions`)
+    if (!j.mouth || j.mouth.host) crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
@@ -1545,8 +1546,12 @@ function mouthOf(
   // (its paving at the mouth's end)
   const tex = sideTexture(w, j.mouth.atEnd ? w.al.length : 0);
   if (!tex || !MOUTH_TEX.has(tex)) return undefined;
+  const to = mouthTexture(world, j);
+  if (!to) return undefined;
+  // (a through road's mouth, `throughJunctions`, is that road's own tile: nothing to fade into)
+  if (j.mouth.host) return undefined;
   return {
-    tex: mouthTexture(world, j),
+    tex: to,
     at: (x, z) => mouthBlendAt(world, x, z),
   };
 }
@@ -1555,13 +1560,23 @@ function mouthOf(
  * A stage mouth's paving: the junction asphalt the stage ribbon blends into there (road-mesh.ts `junctionMouths`), and
  * the stage road's own tile there (its material carries that asphalt by world XZ, as the ribbon's does).
  */
-function mouthTexture(world: World, j: Junction): RoadTexture {
+function mouthTexture(world: World, j: Junction): RoadTexture | undefined {
   return mouthTextures(world, j).junction;
 }
 function mouthTextures(
   world: World,
   j: Junction,
-): { stage: RoadTexture; junction: RoadTexture } {
+): { stage?: RoadTexture; junction?: RoadTexture } {
+  const host = j.mouth?.host?.[0];
+  if (host) {
+    // (a through road's mouth, `throughJunctions`: that road's tile where the two meet)
+    const at = sideTexture(
+      host,
+      host.nodes[1] === j.nodes[0].id ? host.al.length : 0,
+    );
+    // (laid by world XZ like a side junction's pad, `sideJunctionTexture`: one asphalt with the road, no pad showing)
+    return { junction: at };
+  }
   const q = newRoadQuery();
   world.road.query((j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2, q);
   // (the stage road's paving there, from its track)
@@ -1684,15 +1699,22 @@ function waySurface(
   const s1 = L - w.cut1;
   if (s1 - s0 < 0.4) return;
   const ss = thinRows(net, field, w, rowsBetween(w, s0, s1));
-  // (a row where the way's paving changes along it, `props.ts`: each stretch its own mesh, the change square across)
-  for (const sp of w.props.spans) {
-    const c = sp.from;
-    if (c <= s0 + 0.3 || c >= s1 - 0.3) continue;
-    if (w.props.at(c - 0.01).material === sp.props.material) continue;
+  const rowAt = (c: number) => {
+    if (c <= s0 + 0.3 || c >= s1 - 0.3) return;
     const k = ss.findIndex((v) => v >= c);
     if (Math.abs(ss[k] - c) < 0.3) ss[k] = c;
     else if (k > 0 && Math.abs(ss[k - 1] - c) < 0.3) ss[k - 1] = c;
     else ss.splice(k, 0, c);
+  };
+  // (a row where the way's paving changes along it, `props.ts`: each stretch its own mesh, the change square across)
+  for (const sp of w.props.spans)
+    if (w.props.at(sp.from - 0.01).material !== sp.props.material)
+      rowAt(sp.from);
+  // (... and where a mouth on its edge begins and ends, `throughJunctions`: its kerb and sidewalk stop exactly there)
+  for (const g of w.mouthGaps ?? []) {
+    rowAt(g.from);
+    rowAt((g.from + g.to) / 2);
+    rowAt(g.to);
   }
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
@@ -1861,8 +1883,12 @@ function waySurface(
     const fr = frames[k];
     const [x, z] = lat(fr, (t0 + t1) / 2);
     const h = net.surfaceAt(w, fr.i, fr.f, (t0 + t1) / 2);
+    // (the way it carries on as through a T, `joinThrough`, is the same road: its end row is this way's own)
+    const other = field.pavedByOther(x, z, h, w, 0.2, 1.5);
     return (
-      !field.pavedByOther(x, z, h, w, 0.2, 1.5) &&
+      (!other || net.sameRoad(w, other)) &&
+      // (nor in a mouth on this way's edge, `throughJunctions`: the road joining it is paved through them)
+      !(net.mouthHosts.has(w) && field.mouthOn(w, x, z)) &&
       field.plazaDrawn(x, z, 0) === undefined &&
       // (nor on the survey's roadbed: the street space paves it as the street it is - but not by a parkway, where the
       // street space is clipped back, `streetSpacePoints`)
@@ -1870,6 +1896,14 @@ function waySurface(
         field.roadbed(x, z) &&
         field.parkwayCorridor(x, z) <= -CORRIDOR_RISE_REACH
       )
+    );
+  };
+  // (a mouth on its edge, `Way.mouthGaps`: the stretch between rows k and k + 1 / row k lies in the opening)
+  const gapped = (k: number, left: boolean, row = false) => {
+    if (!w.mouthGaps) return false;
+    const s = row ? frames[k].s : (frames[k].s + frames[k + 1].s) / 2;
+    return w.mouthGaps.some(
+      (g) => g.left === left && s > g.from + 0.01 && s < g.to - 0.01,
     );
   };
   for (const side of [0, 1] as const) {
@@ -1900,6 +1934,7 @@ function waySurface(
         }
         for (let k = 0; k + 1 < frames.length; k++) {
           if (!clear(k, t0, t1) || !clear(k + 1, t0, t1)) continue;
+          if (gapped(k, side === 0)) continue;
           const [a, b] = side === 0 ? [0, 1] : [1, 0];
           acc.quad(face[k][a], face[k][b], face[k + 1][a], face[k + 1][b]);
           acc.quad(top[k][a], top[k][b], top[k + 1][a], top[k + 1][b]);
@@ -1925,12 +1960,20 @@ function waySurface(
         }
         for (let k = 0; k + 1 < frames.length; k++) {
           if (!clear(k, t0, t1) || !clear(k + 1, t0, t1)) continue;
+          if (gapped(k, side === 0)) continue;
           const [a, b] = side === 0 ? [0, 1] : [1, 0];
           acc.quad(rows[k][a], rows[k][b], rows[k + 1][a], rows[k + 1][b]);
         }
         // (its edge drop only where the strip itself is drawn)
-        skirt(net, w, frames, t1, 0.3, acc, side === 0, (k) =>
-          clear(k, t0, t1),
+        skirt(
+          net,
+          w,
+          frames,
+          t1,
+          0.3,
+          acc,
+          side === 0,
+          (k) => clear(k, t0, t1) && !gapped(k, side === 0, true),
         );
       }
       u += e.w;
@@ -3232,7 +3275,9 @@ function crossings(
   onPlaza = false,
 ): void {
   const pf = onPlaza ? field : undefined;
-  for (const a of j.arms) {
+  // (a mouth on a through road, `throughJunctions`: across that road too, each side of the mouth - no stop bar on it)
+  const hostArms = j.mouth?.hostArms ?? [];
+  for (const a of [...j.arms, ...hostArms]) {
     const w = a.way;
     if (w.tpl.kerbH <= 0 || w.tpl.sidewalkW <= 0) continue;
     // never painted on a higher-ranked road's pavement (a street whose OSM line bends onto the parkway beside it)
@@ -3244,7 +3289,7 @@ function crossings(
     const room = onPlaza
       ? L - (w.plazaCut?.[0] ?? w.cut0) - (w.plazaCut?.[1] ?? w.cut1)
       : L - w.cut0 - w.cut1;
-    if (room < 9) continue;
+    if (room - (hostArms.includes(a) ? a.cut : 0) < 9) continue;
     const at = (d: number) => (a.atEnd ? L - a.cut - d : a.cut + d);
     const sec = w.sec;
     // ladder bars along the street, 0.6 m wide every 1.2 m across the pavement
@@ -3308,6 +3353,7 @@ function crossings(
             false,
           );
     }
+    if (hostArms.includes(a)) continue;
     // stop bar across the lanes coming in
     let tIn0: number;
     let tIn1: number;

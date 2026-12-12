@@ -2,6 +2,7 @@ import { describe, expect, test } from '@rstest/core';
 import { ALL_MAPS } from '../../src/games/rally/maps/all';
 import { roadSurfaceAt } from '../../src/games/rally/maps/shared/types';
 import { World } from '../../src/games/rally/world/world';
+import { inPolygon } from '../../src/games/rally/world/v2/alignment';
 import { JUNCTION_ASPHALT } from '../../src/games/rally/world/junctions';
 import { applyPatches } from '../../src/games/rally/world/v2/patches';
 import {
@@ -171,6 +172,65 @@ describe.each(ALL_MAPS.filter((m) => m.network).map((m) => [m.id, m] as const))(
         );
       }
       expect(net.stage.props.at(0).role).toBe('primary');
+    });
+
+    test('through junctions: the road in line runs through a T uncut, the road joining it ends in a mouth on its edge', () => {
+      const field = world.gen.netField!;
+      const through = [...net.nodes.values()].filter((n) => n.through);
+      if (!map.network!.throughJunctions) {
+        expect(through.length).toBe(0);
+        expect(net.junctions.some((j) => j.mouth?.host)).toBe(false);
+        return;
+      }
+      expect(through.length).toBeGreaterThan(5);
+      for (const n of through) {
+        const [a, b] = n.through!;
+        expect(a).not.toBe(b);
+        // neither is cut back at the node, and they meet in one line there
+        const dir = (w: typeof a): [number, number] => {
+          const end = w.nodes[1] === n.id;
+          expect(end ? w.cut1 : w.cut0).toBe(0);
+          const i = end ? w.al.n - 1 : 0;
+          // (away from the node)
+          return [w.al.tx[i] * (end ? -1 : 1), w.al.tz[i] * (end ? -1 : 1)];
+        };
+        const da = dir(a);
+        const db = dir(b);
+        expect(da[0] * db[0] + da[1] * db[1]).toBeCloseTo(-1, 9);
+        // a lane laid with the stage road keeps its own junction (the big hairpin's islands)
+        for (const e of n.ends) expect(e.way.tpl.stageTarmac).toBeFalsy();
+        // every other paved road there ends on the through road's edge, in a mouth of its own
+        for (const e of n.ends) {
+          if (e.way === a || e.way === b || e.way.tpl.footpath) continue;
+          expect(e.atEnd ? e.way.cut1 : e.way.cut0).toBeGreaterThan(1);
+          const j = net.junctions.find(
+            (q) => q.mouth?.way === e.way && q.nodes[0] === n,
+          );
+          expect(j?.mouth?.host).toEqual([a, b]);
+          // the through road's kerb and sidewalk open for it
+          expect(
+            (a.mouthGaps?.length ?? 0) + (b.mouthGaps?.length ?? 0),
+          ).toBeGreaterThan(0);
+          // the mouth drives as one surface: no kerb of the through road across it
+          const poly = j!.poly;
+          let inside = 0;
+          for (let k = 0; k < poly.length; k += 2) {
+            // (a little inside the outline, towards its middle)
+            const cx = (j!.minX + j!.maxX) / 2;
+            const cz = (j!.minZ + j!.maxZ) / 2;
+            const x = poly[k] + (cx - poly[k]) * 0.15;
+            const z = poly[k + 1] + (cz - poly[k + 1]) * 0.15;
+            if (!inPolygon(poly, x, z)) continue;
+            inside++;
+            const top = field.top(x, z);
+            expect(top).toBeDefined();
+            expect(
+              Math.abs(top!.h - field.junctionHeight(j!, x, z)),
+            ).toBeLessThan(0.08);
+          }
+          expect(inside).toBeGreaterThan(poly.length / 6);
+        }
+      }
     });
 
     test("under the map's own stage ribbon the tracks hold the map's road tiles", () => {

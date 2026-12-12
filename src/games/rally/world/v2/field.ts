@@ -111,6 +111,8 @@ export const ROAD_UNDER = 0.1;
  * side (the skirt) shows, as on main's road slab. */
 const EDGE_DROP = 0.04;
 const EDGE_EASE = 0.6;
+/** The land this far behind a mouth's sidewalk corner lies no higher than the corner (m; `ground`). */
+const CORNER_VERGE = 1;
 /** `meshSink`: within this of a pavement edge (past its kerb) the drawn land stays EDGE_UNDER under the edge (m). */
 const EDGE_HOLD = 1;
 const EDGE_UNDER = 0.02;
@@ -1401,11 +1403,22 @@ export class NetField {
    */
   private mouthHeight(j: Junction, x: number, z: number): number {
     const net = this.net;
-    const st = net.stage;
+    let st = net.stage;
     const m = j.mouth!;
     const w = m.way;
     const near = this.closest(this.segs, this.mouthBest, x, z);
-    const p = near.get(st.index);
+    let p = near.get(st.index);
+    // (a through road's mouth, `Junction.mouth.host`: the nearer of its two ways)
+    if (m.host) {
+      p = undefined;
+      for (const h of m.host) {
+        const c = near.get(h.index);
+        if (c && (!p || c.d < p.d)) {
+          st = h;
+          p = c;
+        }
+      }
+    }
     const q = near.get(w.index);
     if (!p || !q) {
       const a = this.armH[j.index][0];
@@ -1956,7 +1969,16 @@ export class NetField {
     }
     for (const ji of this.jgrid.at(x, z)) {
       const j = net.junctions[ji];
-      if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
+      // (a mouth's sidewalk corners stand on open land, not between two roads' sidewalks: the land a little way
+      // behind them is held down with them, or the bank's edge runs ragged along the sidewalk's back)
+      const pad = j.mouth ? CORNER_VERGE : 0;
+      if (
+        x < j.minX - pad ||
+        x > j.maxX + pad ||
+        z < j.minZ - pad ||
+        z > j.maxZ + pad
+      )
+        continue;
       if (inPolygon(j.poly, x, z)) {
         const jh = this.junctionHeight(j, x, z);
         if (jh < ownedTop - UNDER_PLAZA) continue;
@@ -1965,7 +1987,10 @@ export class NetField {
         continue;
       }
       for (const c of j.corners)
-        if (inPolygon(c.poly, x, z)) {
+        if (
+          inPolygon(c.poly, x, z) ||
+          (pad > 0 && polygonDistance(c.poly, x, z) < pad)
+        ) {
           const jh = this.junctionHeight(j, x, z);
           if (jh >= ownedTop - UNDER_PLAZA)
             foot = Math.min(foot, jh + c.rise - SINK);
@@ -2922,6 +2947,13 @@ export class NetField {
         const L = w.al.length;
         if (p.s < w.cut0 - 0.01 || p.s > L - w.cut1 + 0.01) continue;
         const pv = left ? w.sec.paveL : w.sec.paveR;
+        // (its kerb / sidewalk band under a mouth on its edge is the mouth's paving: no kerb to climb in the mouth)
+        if (
+          Math.abs(p.t) > pv &&
+          net.mouthHosts.has(w) &&
+          this.mouthOn(w, x, z)
+        )
+          continue;
         if (gore && Math.abs(p.t) > pv) {
           // the gore wedge drives like the pavement (its plane: the way's edge to the host's)
           const tE = Math.sign(p.t) * pv;
@@ -3226,6 +3258,20 @@ export class NetField {
       const j = this.net.junctions[ji];
       if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
       if (j.arms.every((a) => a.way.tpl.footpath)) continue;
+      if (inPolygon(j.poly, x, z)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * (x, z) in a mouth on way `w`'s edge (`Junction.mouth.host`, `throughJunctions`): the mouth's paving runs over `w`'s
+   * kerb and sidewalk there - they open for the road joining it.
+   */
+  mouthOn(w: Way, x: number, z: number): boolean {
+    for (const ji of this.jgrid.at(x, z)) {
+      const j = this.net.junctions[ji];
+      if (!j.mouth?.host?.includes(w)) continue;
+      if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
       if (inPolygon(j.poly, x, z)) return true;
     }
     return false;

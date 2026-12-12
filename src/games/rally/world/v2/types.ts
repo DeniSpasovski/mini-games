@@ -285,6 +285,13 @@ export interface NetworkDef {
    * (`skipJunctions`), closures, roadside rules and corner fans leave their mouths open, as on the v1 map.
    */
   sideMouths?: boolean;
+  /**
+   * Roads 2.5 through junctions: where one road runs through a T (two arms in line, `Network.throughPair`) it is not
+   * cut back - its pavement, kerbs and sidewalks run on, and the road joining it ends on its edge in a paved mouth with
+   * rounded corners (`Junction.mouth`), as the side ways on the stage road do (`sideMouths`). Without it every arm
+   * of a junction is cut back and one pad paves the space between them.
+   */
+  throughJunctions?: boolean;
   pack: PackId;
   /**
    * The stage road measured per metre (a gravel stage's lidar road survey, maps/<id>/road-survey.json): its height line,

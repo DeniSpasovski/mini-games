@@ -38,6 +38,7 @@ import {
   paved,
   type PropSpan,
   PropTrack,
+  ROLE_ORDER,
   roleOf,
   SURFACINGS,
   type SurfacingId,
@@ -600,6 +601,25 @@ const CARRIED_NOTCH = 0.2;
 const STAGE_END_JOIN = 3;
 /** A side way leaves the stage road at a mouth (`NetworkDef.sideMouths`) within this |cos| of its line (~35 deg). */
 const MOUTH_COS = 0.82;
+/** Two arms of a T are one road running through it within this cos of straight on (~32 deg; `throughJunctions`). */
+const THROUGH_COS = -0.85;
+/** ... the third arm leaving that line at 45 deg or more (|cos| below this): a slip lane's long thin wedge keeps its pad. */
+const THROUGH_SIDE_COS = 0.7;
+/** ... their pavement edges within this of each other (m): a road that changes width there keeps its pad. */
+const THROUGH_WIDTH = 0.6;
+/**
+ * A through road's arms and the road joining it are judged again this far out from the node (m): a road that bends
+ * away just past the node, or a street swinging in beside it, makes no clean T (the corner inside the bend too sharp).
+ */
+const THROUGH_FAR = 16;
+/** A through junction needs this much of each arm to itself (m): a second junction nearer and their mouths overlap. */
+const THROUGH_CLEAR = 26;
+/** A through road's line near its node, for a mouth on its edge (`hostLine`): this far each way (m). */
+const HOST_REACH = 60;
+/** The two ways of a through road bend into one line over this far each side of their node (m; `joinThrough`). */
+const THROUGH_EASE = 10;
+/** A through road's crosswalk starts this far past the end of the mouth's opening on it (m; `Junction.mouth.hostArms`). */
+const HOST_CROSSING = 0.4;
 /** Segments per rounded corner of a stage mouth. */
 const MOUTH_ARC = 8;
 /** A stage mouth's paving reaches this far inside the stage edge, under the stage's own pavement (m). */
@@ -657,6 +677,17 @@ export interface Way {
   props: PropTrack;
   /** Node ids at the start / end (-1 = none: the stage road). */
   nodes: [number, number];
+  /**
+   * Ends [start, end] where the way carries on as another way of one road through a T (`joinThrough`): the point its
+   * curve runs on to past that end (the other way's line) and its own direction there, shared with the other way.
+   */
+  lead?: [[number, number] | undefined, [number, number] | undefined];
+  endDir?: [[number, number] | undefined, [number, number] | undefined];
+  /**
+   * Stretches (m along) of its left / right edge a mouth opens (`throughJunctions`): no kerb or sidewalk of its own
+   * there - the mouth's paving and the joining road's sidewalk corners stand in their place.
+   */
+  mouthGaps?: { from: number; to: number; left: boolean }[];
   al: Alignment;
   /** Centreline height, cross slope (one-way: + = left side higher, y + a t) and crown (two-way: y - c |t|). */
   y: Float64Array;
@@ -891,6 +922,24 @@ export function sectionT(w: Way, i: number, f: number, t: number): number {
   return Math.sign(t) * (u <= pave * k ? u / k : u + pave * (1 - k));
 }
 
+/**
+ * A road's edge near a node on the side a way leaves it, for that way's mouth on it (`Network.stageMouth`): the edge
+ * point at a station (`inset` m inside the pavement), a point's station and its offset from the line towards that side,
+ * the pavement half width on that side at a station, and the line's direction at the node.
+ */
+interface MouthLine {
+  edge: (s: number, inset: number) => [number, number];
+  onStage: (x: number, z: number) => { s: number; lat: number };
+  paveAt: (s: number) => number;
+  tx0: number;
+  tz0: number;
+  /**
+   * A through road: opens its edge on the arm's side between two stations (`Way.mouthGaps`). Returns how far the
+   * opening runs out from the node along each of its two ways (m, 0 = not onto that way).
+   */
+  gap?: (s0: number, s1: number) => [number, number];
+}
+
 export interface NetNode {
   id: number;
   x: number;
@@ -905,6 +954,8 @@ export interface NetNode {
   kind: 'end' | 'joint' | 'junction' | 'stage';
   /** Ramps merge into a through road here (no junction polygon). */
   merge?: boolean;
+  /** The two ways that run through this node as one road (`NetworkDef.throughJunctions`): not cut back here. */
+  through?: [Way, Way];
 }
 
 export interface JunctionArm extends ArmGeo {
@@ -934,7 +985,20 @@ export interface Junction {
    * (m from the node), from where each of its edges leaves the stage edge (`cL` / `cR`, the arm's left / right) to the
    * cut (`cut`), where the way's own surface starts.
    */
-  mouth?: { way: Way; atEnd: boolean; cL: number; cR: number; cut: number };
+  mouth?: {
+    way: Way;
+    atEnd: boolean;
+    cL: number;
+    cR: number;
+    cut: number;
+    /** The road it opens onto where that is not the stage road: a through road's two ways (`throughJunctions`). */
+    host?: [Way, Way];
+    /**
+     * That road's two arms at the node, each `cut` where the mouth's opening ends on it (+ HOST_CROSSING): a
+     * crosswalk goes across the through road there, beside the mouth, as at any junction's arm - but no stop bar.
+     */
+    hostArms?: JunctionArm[];
+  };
 }
 
 /** A piece of city street space (`NetworkDef.streetSpace`) with its box: paved under the roads. */
@@ -1114,6 +1178,10 @@ export class Network {
   readonly shoulders: NonNullable<NetworkDef['shoulders']>;
   /** `NetworkDef.sideMouths`: side ways meet the stage road at grade, in a paved mouth (`stageMouth`). */
   readonly sideMouths: boolean;
+  /** `NetworkDef.throughJunctions`. */
+  readonly throughJunctions: boolean;
+  /** The ways a mouth opens onto (`Junction.mouth.host`): their kerbs and sidewalks open there. */
+  readonly mouthHosts = new Set<Way>();
   readonly laneBars: readonly number[];
   private readonly weathered: NonNullable<NetworkDef['weatheredBarriers']>;
   private readonly paveNear = new Map<number, Projection>();
@@ -1193,6 +1261,7 @@ export class Network {
     this.levelGaps = def.levelGaps ?? [];
     this.shoulders = def.shoulders ?? [];
     this.sideMouths = def.sideMouths ?? false;
+    this.throughJunctions = def.throughJunctions ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
     const sw = def.data.survey;
@@ -2861,7 +2930,14 @@ export class Network {
 
   /** Way `w` on a new line (x, z pairs): its per-sample arrays start over. */
   private realign(w: Way, pts: number[]): void {
-    w.al = alignPolyline(pts);
+    w.al = alignPolyline(pts, STEP, w.lead);
+    // (an end that carries on as another way, `joinThrough`: exactly in that road's line at the node)
+    w.endDir?.forEach((d, k) => {
+      if (!d) return;
+      const i = k ? w.al.n - 1 : 0;
+      w.al.tx[i] = d[0];
+      w.al.tz[i] = d[1];
+    });
     this.linesStale = true;
     const nn = w.al.n;
     w.y = new Float64Array(nn);
@@ -4163,7 +4239,11 @@ export class Network {
   private buildJunctions(): void {
     const stage = this.stage;
     const pr = { x: 0, z: 0, tx: 0, tz: 0 };
-    const mouths: { node: NetNode; e: NetNode['ends'][number] }[] = [];
+    const mouths: {
+      node: NetNode;
+      e: NetNode['ends'][number];
+      host?: [JunctionArm, JunctionArm];
+    }[] = [];
     for (const node of this.nodes.values()) {
       if (!node.ends.length) continue;
       if (node.stage >= 0) {
@@ -4234,6 +4314,51 @@ export class Network {
         }
       }
       node.kind = 'junction';
+      const through = this.throughJunctions
+        ? this.throughPair(arms)
+        : undefined;
+      if (through) {
+        // one road runs through: its two ways meet uncut, every other arm ends on its edge (a paved road in a mouth,
+        // `stageMouth`; a footpath at the edge)
+        node.through = [through[0].way, through[1].way];
+        this.joinThrough(through[0], through[1]);
+        through[0] = this.armOf(node, through[0].way, through[0].atEnd);
+        through[1] = this.armOf(node, through[1].way, through[1].atEnd);
+        const others = arms.filter(
+          (q) => q.way !== through[0].way && q.way !== through[1].way,
+        );
+        arms = [...through, ...others];
+        const [ta, tb] = through;
+        // (the through road's direction at the node: from a's side to b's)
+        const hx = tb.dx - ta.dx;
+        const hz = tb.dz - ta.dz;
+        const hl = Math.hypot(hx, hz) || 1;
+        for (const a of arms) {
+          let cut = 0;
+          if (a !== ta && a !== tb) {
+            const cos = Math.abs((a.dx * hx + a.dz * hz) / hl);
+            const left = (a.dx * hz - a.dz * hx) / hl > 0;
+            const side = Math.max(
+              left ? ta.hwR : ta.hwL,
+              left ? tb.hwL : tb.hwR,
+            );
+            cut = Math.min(
+              a.maxCut,
+              side / Math.max(0.3, Math.sqrt(1 - cos * cos)) + 0.2,
+            );
+            if (a.way.tpl.pave !== 'terrain')
+              mouths.push({
+                node,
+                e: { way: a.way, atEnd: a.atEnd },
+                host: through,
+              });
+          }
+          a.cut = cut;
+          if (a.atEnd) a.way.cut1 = cut;
+          else a.way.cut0 = cut;
+        }
+        continue;
+      }
       junctionCuts(arms);
       // (an arm that bends away within its cut - a loop ramp leaving the junction - aimed at its way's point at the
       // cut, the cuts again: the outline's arm end meets the way's own start, no grass between the two)
@@ -4257,6 +4382,10 @@ export class Network {
       return r;
     };
     let merged = false;
+    const buildMouths = () => {
+      for (const { node, e, host } of mouths)
+        this.stageMouth(node, e.way, e.atEnd, host);
+    };
     for (const w of this.ways) {
       if (w.stage) continue;
       const a = this.nodes.get(w.nodes[0]);
@@ -4272,7 +4401,10 @@ export class Network {
         }
       }
     }
-    if (!merged) return;
+    if (!merged) {
+      buildMouths();
+      return;
+    }
     const groups = new Map<NetNode, NetNode[]>();
     for (const n of this.nodes.values()) {
       if (!n.junction || !parent.has(n)) continue;
@@ -4341,7 +4473,160 @@ export class Network {
       this.junctions.push(j);
       for (const n of j.nodes) n.junction = j;
     });
-    for (const { node, e } of mouths) this.stageMouth(node, e.way, e.atEnd);
+    buildMouths();
+  }
+
+  /** Ways `a` and `b` are one road running through a T they share (`NetNode.through`). */
+  sameRoad(a: Way, b: Way): boolean {
+    for (const id of a.nodes) {
+      const t = this.nodes.get(id)?.through;
+      if (t && t.includes(a) && t.includes(b)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The two ways of a through road (`throughPair`) made one line at their node: OSM's two polylines meet there at an
+   * angle, and each way's end stands square to its own last segment - a wedge of grass on the outside of the bend, the
+   * kerbs overlapping on the inside. Each way's curve now runs through the node towards the other's point
+   * THROUGH_EASE m beyond it (its own points nearer than that dropped), and both ends take the one direction between
+   * those two points: one curve through the node, their end rows on one line.
+   */
+  private joinThrough(a: JunctionArm, b: JunctionArm): void {
+    const reach = Math.min(
+      THROUGH_EASE,
+      a.way.al.length * 0.4,
+      b.way.al.length * 0.4,
+    );
+    const at = (q: JunctionArm): [number, number] => {
+      const o = pointAt(q.way.al, q.atEnd ? q.way.al.length - reach : reach, {
+        x: 0,
+        z: 0,
+        tx: 0,
+        tz: 0,
+      });
+      return [o.x, o.z];
+    };
+    const pa = at(a);
+    const pb = at(b);
+    // the road's direction through the node, from a's side to b's
+    let tx = pb[0] - pa[0];
+    let tz = pb[1] - pa[1];
+    const l = Math.hypot(tx, tz) || 1;
+    tx /= l;
+    tz /= l;
+    for (const [q, own, other, sg] of [
+      [a, pa, pb, a.atEnd ? 1 : -1],
+      [b, pb, pa, b.atEnd ? -1 : 1],
+    ] as const) {
+      const w = q.way;
+      const al = w.al;
+      const L = al.length;
+      const k = q.atEnd ? al.n - 1 : 0;
+      // its points from `reach` on, the point at `reach`, the node
+      const far: number[] = [];
+      for (let i = 0; i < al.n; i++) {
+        const d = q.atEnd ? L - al.s[i] : al.s[i];
+        if (d > reach + 0.5) far.push(al.x[i], al.z[i]);
+      }
+      const pts = q.atEnd
+        ? [...far, own[0], own[1], al.x[k], al.z[k]]
+        : [al.x[k], al.z[k], own[0], own[1], ...far];
+      w.lead ??= [undefined, undefined];
+      w.endDir ??= [undefined, undefined];
+      w.lead[q.atEnd ? 1 : 0] = [other[0], other[1]];
+      w.endDir[q.atEnd ? 1 : 0] = [tx * sg, tz * sg];
+      this.realign(w, pts);
+    }
+  }
+
+  /**
+   * The two arms of a T that are one road running through it (`NetworkDef.throughJunctions`; `arms` ccw-sorted):
+   * exactly three paved arms (footpaths aside), two of them in line (`THROUGH_COS`) with pavement edges that meet
+   * (`THROUGH_WIDTH`), the third joining at an angle. Of two such pairs the one of the higher role wins (`props.ts`
+   * `ROLE_ORDER`), then the same road carrying on (one OSM way, one name), then the straighter. None where an arm
+   * merges, is a lane laid with the stage road (a channelised junction: the map's own islands), or at a crossing.
+   */
+  private throughPair(
+    arms: JunctionArm[],
+  ): [JunctionArm, JunctionArm] | undefined {
+    const paved = arms.filter((a) => !a.way.tpl.footpath);
+    if (paved.length !== 3) return undefined;
+    if (
+      paved.some(
+        (a) =>
+          a.way.tpl.stageTarmac ||
+          a.way.tpl.pave === 'terrain' ||
+          a.way.tpl.pave === 'gravel' ||
+          (a.atEnd ? a.way.merge1 : a.way.merge0),
+      )
+    )
+      return undefined;
+    // (each arm alone up to its next junction: two junctions close together stay one paved space)
+    for (const a of paved) {
+      if (a.way.al.length >= THROUGH_CLEAR) continue;
+      const far = this.nodes.get(a.way.nodes[a.atEnd ? 0 : 1]);
+      if (far && (far.stage >= 0 || far.ends.length > 2)) return undefined;
+    }
+    const role = (a: JunctionArm) =>
+      ROLE_ORDER[roleOf(a.way.kind, a.way.stage, a.way.tpl.footpath)];
+    // an arm's direction THROUGH_FAR m out (the chord from the node)
+    const far = (a: JunctionArm): [number, number] => {
+      const al = a.way.al;
+      const n = Math.min(al.n - 1, Math.round(THROUGH_FAR / STEP));
+      const i = a.atEnd ? al.n - 1 - n : n;
+      const dx = al.x[i] - a.ox;
+      const dz = al.z[i] - a.oz;
+      const l = Math.hypot(dx, dz) || 1;
+      return [dx / l, dz / l];
+    };
+    let best: [JunctionArm, JunctionArm] | undefined;
+    let score = -Infinity;
+    for (let i = 0; i < 3; i++)
+      for (let k = i + 1; k < 3; k++) {
+        const a = paved[i];
+        const b = paved[k];
+        const dot = a.dx * b.dx + a.dz * b.dz;
+        if (dot > THROUGH_COS) continue;
+        // (a loop meeting itself, a surveyed width: no one line to bend the two into)
+        if (a.way === b.way || a.way.k || b.way.k) continue;
+        if (
+          Math.abs(a.hwL - b.hwR) > THROUGH_WIDTH ||
+          Math.abs(a.hwR - b.hwL) > THROUGH_WIDTH
+        )
+          continue;
+        const same =
+          a.way.id.split('.')[0] === b.way.id.split('.')[0] ||
+          (!!a.way.name && a.way.name === b.way.name);
+        // (the third arm against the road's line through the node)
+        const c = paved.find((q) => q !== a && q !== b)!;
+        const hx = b.dx - a.dx;
+        const hz = b.dz - a.dz;
+        if (
+          Math.abs(c.dx * hx + c.dz * hz) / (Math.hypot(hx, hz) || 1) >
+          THROUGH_SIDE_COS
+        )
+          continue;
+        // (the same further out: still one line, the third arm still well off it and off each of its two legs)
+        const fa = far(a);
+        const fb = far(b);
+        const fc = far(c);
+        if (fa[0] * fb[0] + fa[1] * fb[1] > THROUGH_COS) continue;
+        if (
+          [fa, fb].some(
+            (f) =>
+              Math.abs(fc[0] * f[0] + fc[1] * f[1]) > THROUGH_SIDE_COS ||
+              Math.abs(c.dx * f[0] + c.dz * f[1]) > THROUGH_SIDE_COS,
+          )
+        )
+          continue;
+        const sc = Math.min(role(a), role(b)) * 10 + (same ? 5 : 0) - dot * 3;
+        if (sc > score) {
+          score = sc;
+          best = [a, b];
+        }
+      }
+    return best;
   }
 
   /**
@@ -4350,10 +4635,170 @@ export class Network {
    * 4 - 8 m; each arc a quadratic curve from the stage edge `radius` back from the corner to the way's edge, bowing
    * into the corner). Its outline runs MOUTH_UNDER inside the stage edge, under the stage's own pavement.
    */
-  private stageMouth(node: NetNode, w: Way, atEnd: boolean): void {
+  private stageMouth(
+    node: NetNode,
+    w: Way,
+    atEnd: boolean,
+    /** The through road it opens onto (`throughJunctions`: its two arms at the node); default the stage road. */
+    through?: [JunctionArm, JunctionArm],
+  ): void {
+    const arm = this.armOf(node, w, atEnd);
+    const host = through
+      ? this.pairLine(through, arm)
+      : this.stageLine(node, arm);
+    const { edge, onStage, paveAt, tx0, tz0 } = host;
+    const width = arm.hwL + arm.hwR;
+    const r = Math.min(8, Math.max(4, width * 1.4));
+    // each side (+1 = the arm's left): where its edge leaves the stage edge (c along the arm), the corner there and
+    // the stage station `r` back from it, away from the way
+    const lx = arm.dz;
+    const lz = -arm.dx;
+    const sides = ([1, -1] as const).map((side) => {
+      const e = side > 0 ? arm.hwL : -arm.hwR;
+      let c = 0;
+      for (; c < 40; c += 0.1) {
+        const q = onStage(
+          arm.ox + arm.dx * c + lx * e,
+          arm.oz + arm.dz * c + lz * e,
+        );
+        if (q.lat >= paveAt(q.s)) break;
+      }
+      const cx = arm.ox + arm.dx * c + lx * e;
+      const cz = arm.oz + arm.dz * c + lz * e;
+      const sC = onStage(cx, cz).s;
+      const away = Math.sign(side * (lx * tx0 + lz * tz0)) || 1;
+      return { side, c, cx, cz, sA: sC + away * r };
+    });
+    const reach = host.gap?.(sides[0].sA, sides[1].sA);
+    // the way's own surface starts where the nearer corner's arc ends (`r` up its edge from where it leaves the stage
+    // edge); the other corner's arc ends `r` up its own edge, over the way's start (a skewed mouth: no long wedge)
+    const c0 = Math.min(...sides.map((q) => q.c));
+    const len = Math.min(w.al.length - 0.5, c0 + r);
+    if (len < 1) return;
+    if (atEnd) w.cut1 = len;
+    else w.cut0 = len;
+    arm.cut = len;
+    // a corner's arc from the stage edge up to the way's edge
+    const arc = (q: (typeof sides)[number]): number[] => {
+      const [ax, az] = edge(q.sA, 0);
+      const [bx, bz] = arm.end!(
+        q.side,
+        Math.min(w.al.length - 0.5, Math.max(len, q.c + r)),
+        0,
+      );
+      // (onto a through road that curves: the arc leaves along that road's own edge there - its control point where
+      // the edge's tangent at the arc's start meets the way's edge line - so the sidewalk turning the corner lands
+      // square on the through road's; the corner point itself pointed it off the kerb line, a jog in the sidewalk)
+      let [kx, kz] = [q.cx, q.cz];
+      if (through) {
+        const [e0x, e0z] = edge(q.sA - 0.5, 0);
+        const [e1x, e1z] = edge(q.sA + 0.5, 0);
+        const hx = e1x - e0x;
+        const hz = e1z - e0z;
+        const wx = bx - q.cx;
+        const wz = bz - q.cz;
+        const den = hx * wz - hz * wx;
+        if (Math.abs(den) > 0.2 * Math.hypot(hx, hz) * Math.hypot(wx, wz)) {
+          const t = ((q.cx - ax) * wz - (q.cz - az) * wx) / den;
+          const ix = ax + hx * t;
+          const iz = az + hz * t;
+          if (Math.hypot(ix - q.cx, iz - q.cz) < r * 0.5) [kx, kz] = [ix, iz];
+        }
+      }
+      const out: number[] = [];
+      for (let k = 0; k <= MOUTH_ARC; k++) {
+        const t = k / MOUTH_ARC;
+        const u = 1 - t;
+        out.push(
+          u * u * ax + 2 * t * u * kx + t * t * bx,
+          u * u * az + 2 * t * u * kz + t * t * bz,
+        );
+      }
+      return out;
+    };
+    // the outline: along the stage edge (under it) from one corner's start to the other's, that arc up to the way's
+    // edge (back down it to the cut), across the way, the first arc back down
+    const [p, q] = sides;
+    const poly: number[] = [];
+    const n = Math.max(2, Math.ceil(Math.abs(q.sA - p.sA)));
+    for (let k = 0; k <= n; k++)
+      poly.push(...edge(p.sA + ((q.sA - p.sA) * k) / n, MOUTH_UNDER));
+    const arcQ = arc(q);
+    const arcP = arc(p);
+    poly.push(...arcQ);
+    if (q.c + r > len + 0.05) poly.push(...arm.end!(q.side, len, 0));
+    if (p.c + r > len + 0.05) poly.push(...arm.end!(p.side, len, 0));
+    for (let k = arcP.length - 2; k >= 0; k -= 2)
+      poly.push(arcP[k], arcP[k + 1]);
+    // a kerbed way's sidewalk turns round each corner onto the stage edge: its kerb on the arc, its back the arc moved
+    // out by the sidewalk's width (away from the paving)
+    const corners: CornerGeo[] = [];
+    if (w.tpl.kerbH > 0)
+      for (const [sd, pts] of [
+        [p, arcP],
+        [q, arcQ],
+      ] as const) {
+        const sw = sd.side > 0 ? arm.swL : arm.swR;
+        if (sw <= 0) continue;
+        const m = pts.length / 2;
+        const back: number[] = [];
+        const normal = (k: number): [number, number] => {
+          const a = Math.max(0, k - 1);
+          const b = Math.min(m - 1, k + 1);
+          const tx = pts[b * 2] - pts[a * 2];
+          const tz = pts[b * 2 + 1] - pts[a * 2 + 1];
+          const tl = Math.hypot(tx, tz) || 1;
+          return [tz / tl, -tx / tl];
+        };
+        // (out = away from the mouth's paving: the one side of the arc all along it, read at its middle against the
+        // outline itself - the corner point lies along the arc at its ends, and on the paved side of it at a mouth
+        // whose arcs flare the opening: the sidewalk lay in the road there, a band's width off the ones it joins)
+        const mid = m >> 1;
+        const [mx, mz] = normal(mid);
+        const sg = inPolygon(
+          poly,
+          pts[mid * 2] + mx * 0.3,
+          pts[mid * 2 + 1] + mz * 0.3,
+        )
+          ? -1
+          : 1;
+        for (let k = 0; k < m; k++) {
+          const [nx, nz] = normal(k);
+          back.push(pts[k * 2] + nx * sg * sw, pts[k * 2 + 1] + nz * sg * sw);
+        }
+        const outline = [...pts];
+        for (let k = m - 1; k >= 0; k--)
+          outline.push(back[k * 2], back[k * 2 + 1]);
+        corners.push({ poly: outline, kerbN: m, a: 0, b: 0 });
+      }
+    const j = this.makeJunction([node], [arm]);
+    j.mouth = {
+      way: w,
+      atEnd,
+      cL: sides[0].c,
+      cR: sides[1].c,
+      cut: len,
+      host: through && [through[0].way, through[1].way],
+      hostArms:
+        through &&
+        reach &&
+        through.map((t, k) => ({
+          ...this.armOf(node, t.way, t.atEnd),
+          cut: Math.min(t.way.al.length, reach[k] + HOST_CROSSING),
+        })),
+    };
+    if (through) for (const t of through) this.mouthHosts.add(t.way);
+    this.finishJunction(j, poly, corners);
+  }
+
+  /**
+   * The stage road's edge near `node` on the side `arm` leaves it, for the arm's mouth (`stageMouth`): the edge point
+   * at a station (`inset` m inside it), a point's station and signed offset from the line, the pavement half width on
+   * that side, and the line's direction at the node.
+   */
+  private stageLine(node: NetNode, arm: JunctionArm): MouthLine {
     const st = this.stage;
     const al = st.al;
-    const arm = this.armOf(node, w, atEnd);
     const i0 = Math.min(al.n - 1, Math.round(node.stage / STEP));
     const left = arm.dx * al.tz[i0] - arm.dz * al.tx[i0] > 0;
     const sg = left ? 1 : -1;
@@ -4388,117 +4833,123 @@ export class Network {
       const uz = z - al.z[bi];
       return {
         s: al.s[bi] + ux * al.tx[bi] + uz * al.tz[bi],
-        lat: ux * al.tz[bi] - uz * al.tx[bi],
+        lat: (ux * al.tz[bi] - uz * al.tx[bi]) * sg,
       };
     };
     const paveAt = (s: number) => {
       const i = Math.min(al.n - 2, sampleAt(al, Math.max(0, s)));
       return (left ? st.sec.paveL : st.sec.paveR) * scaleAt(st, i);
     };
-    const width = arm.hwL + arm.hwR;
-    const r = Math.min(8, Math.max(4, width * 1.4));
-    // each side (+1 = the arm's left): where its edge leaves the stage edge (c along the arm), the corner there and
-    // the stage station `r` back from it, away from the way
-    const lx = arm.dz;
-    const lz = -arm.dx;
-    const sides = ([1, -1] as const).map((side) => {
-      const e = side > 0 ? arm.hwL : -arm.hwR;
-      let c = 0;
-      for (; c < 40; c += 0.1) {
-        const q = onStage(
-          arm.ox + arm.dx * c + lx * e,
-          arm.oz + arm.dz * c + lz * e,
-        );
-        if (q.lat * sg >= paveAt(q.s)) break;
+    return { edge, onStage, paveAt, tx0: al.tx[i0], tz0: al.tz[i0] };
+  }
+
+  /**
+   * A through road's edge near its node on the side `arm` leaves it (`throughJunctions`), as `stageLine` gives the
+   * stage road's: one line through the node from the pair's first way (HOST_REACH m of it, towards the node) onto its
+   * second (away from it), stations from the node, each sample with its pavement half width on the arm's side.
+   */
+  private pairLine(
+    pair: [JunctionArm, JunctionArm],
+    arm: JunctionArm,
+  ): MouthLine {
+    const xs: number[] = [];
+    const zs: number[] = [];
+    const txs: number[] = [];
+    const tzs: number[] = [];
+    const ss: number[] = [];
+    const pl: number[] = [];
+    const pr: number[] = [];
+    pair.forEach((a, k) => {
+      const al = a.way.al;
+      const L = al.length;
+      // (k = 0: from HOST_REACH out, towards the node; k = 1: from the node out; the node's own sample once)
+      const idx: number[] = [];
+      for (let i = 0; i < al.n; i++) {
+        const d = a.atEnd ? L - al.s[i] : al.s[i];
+        if (d <= HOST_REACH && (k === 0 || d > 1e-6)) idx.push(i);
       }
-      const cx = arm.ox + arm.dx * c + lx * e;
-      const cz = arm.oz + arm.dz * c + lz * e;
-      const sC = onStage(cx, cz).s;
-      const away = Math.sign(side * (lx * al.tx[i0] + lz * al.tz[i0])) || 1;
-      return { side, c, cx, cz, sA: sC + away * r };
+      // (in the order of the line: ascending distance from the node on the second way, descending on the first)
+      const out = a.atEnd ? [...idx].reverse() : idx;
+      if (k === 0) out.reverse();
+      // the way runs with the line where it ends at the node on the first way / starts there on the second
+      const fwd = k === 0 ? a.atEnd : !a.atEnd;
+      for (const i of out) {
+        const d = a.atEnd ? L - al.s[i] : al.s[i];
+        const sc = scaleAt(a.way, i);
+        xs.push(al.x[i]);
+        zs.push(al.z[i]);
+        txs.push(fwd ? al.tx[i] : -al.tx[i]);
+        tzs.push(fwd ? al.tz[i] : -al.tz[i]);
+        ss.push(k === 0 ? -d : d);
+        pl.push((fwd ? a.way.sec.paveL : a.way.sec.paveR) * sc);
+        pr.push((fwd ? a.way.sec.paveR : a.way.sec.paveL) * sc);
+      }
     });
-    // the way's own surface starts where the nearer corner's arc ends (`r` up its edge from where it leaves the stage
-    // edge); the other corner's arc ends `r` up its own edge, over the way's start (a skewed mouth: no long wedge)
-    const c0 = Math.min(...sides.map((q) => q.c));
-    const len = Math.min(w.al.length - 0.5, c0 + r);
-    if (len < 1) return;
-    if (atEnd) w.cut1 = len;
-    else w.cut0 = len;
-    arm.cut = len;
-    // a corner's arc from the stage edge up to the way's edge
-    const arc = (q: (typeof sides)[number]): number[] => {
-      const [ax, az] = edge(q.sA, 0);
-      const [bx, bz] = arm.end!(
-        q.side,
-        Math.min(w.al.length - 0.5, Math.max(len, q.c + r)),
-        0,
+    const n = xs.length;
+    let i0 = 0;
+    for (let i = 1; i < n; i++) if (Math.abs(ss[i]) < Math.abs(ss[i0])) i0 = i;
+    const left = arm.dx * tzs[i0] - arm.dz * txs[i0] > 0;
+    const sg = left ? 1 : -1;
+    const pv = left ? pl : pr;
+    const seg = (s: number): [number, number] => {
+      let i = 0;
+      while (i < n - 2 && ss[i + 1] < s) i++;
+      const f = Math.min(
+        1,
+        Math.max(0, (s - ss[i]) / (ss[i + 1] - ss[i] || 1)),
       );
-      const out: number[] = [];
-      for (let k = 0; k <= MOUTH_ARC; k++) {
-        const t = k / MOUTH_ARC;
-        const u = 1 - t;
-        out.push(
-          u * u * ax + 2 * t * u * q.cx + t * t * bx,
-          u * u * az + 2 * t * u * q.cz + t * t * bz,
-        );
-      }
-      return out;
+      return [i, f];
     };
-    // the outline: along the stage edge (under it) from one corner's start to the other's, that arc up to the way's
-    // edge (back down it to the cut), across the way, the first arc back down
-    const [p, q] = sides;
-    const poly: number[] = [];
-    const n = Math.max(2, Math.ceil(Math.abs(q.sA - p.sA)));
-    for (let k = 0; k <= n; k++)
-      poly.push(...edge(p.sA + ((q.sA - p.sA) * k) / n, MOUTH_UNDER));
-    const arcQ = arc(q);
-    const arcP = arc(p);
-    poly.push(...arcQ);
-    if (q.c + r > len + 0.05) poly.push(...arm.end!(q.side, len, 0));
-    if (p.c + r > len + 0.05) poly.push(...arm.end!(p.side, len, 0));
-    for (let k = arcP.length - 2; k >= 0; k -= 2)
-      poly.push(arcP[k], arcP[k + 1]);
-    // a kerbed way's sidewalk turns round each corner onto the stage edge: its kerb on the arc, its back the arc moved
-    // out by the sidewalk's width (away from the paving)
-    const corners: CornerGeo[] = [];
-    if (w.tpl.kerbH > 0)
-      for (const [sd, pts] of [
-        [p, arcP],
-        [q, arcQ],
-      ] as const) {
-        const sw = sd.side > 0 ? arm.swL : arm.swR;
-        if (sw <= 0) continue;
-        const m = pts.length / 2;
-        const back: number[] = [];
-        for (let k = 0; k < m; k++) {
-          const a = Math.max(0, k - 1);
-          const b = Math.min(m - 1, k + 1);
-          const tx = pts[b * 2] - pts[a * 2];
-          const tz = pts[b * 2 + 1] - pts[a * 2 + 1];
-          const tl = Math.hypot(tx, tz) || 1;
-          let nx = tz / tl;
-          let nz = -tx / tl;
-          // (out = towards the corner, away from the paving)
-          if (nx * (sd.cx - pts[k * 2]) + nz * (sd.cz - pts[k * 2 + 1]) < 0) {
-            nx = -nx;
-            nz = -nz;
-          }
-          back.push(pts[k * 2] + nx * sw, pts[k * 2 + 1] + nz * sw);
+    const edge = (s: number, inset: number): [number, number] => {
+      const [i, f] = seg(Math.min(ss[n - 1], Math.max(ss[0], s)));
+      const x = xs[i] + (xs[i + 1] - xs[i]) * f;
+      const z = zs[i] + (zs[i + 1] - zs[i]) * f;
+      const pave = pv[i] + (pv[i + 1] - pv[i]) * f - inset;
+      return [x + tzs[i] * pave * sg, z - txs[i] * pave * sg];
+    };
+    const onStage = (x: number, z: number): { s: number; lat: number } => {
+      let best = Infinity;
+      let bi = i0;
+      for (let i = 0; i < n; i++) {
+        const d = (xs[i] - x) ** 2 + (zs[i] - z) ** 2;
+        if (d < best) {
+          best = d;
+          bi = i;
         }
-        const outline = [...pts];
-        for (let k = m - 1; k >= 0; k--)
-          outline.push(back[k * 2], back[k * 2 + 1]);
-        corners.push({ poly: outline, kerbN: m, a: 0, b: 0 });
       }
-    const j = this.makeJunction([node], [arm]);
-    j.mouth = {
-      way: w,
-      atEnd,
-      cL: sides[0].c,
-      cR: sides[1].c,
-      cut: len,
+      const ux = x - xs[bi];
+      const uz = z - zs[bi];
+      return {
+        s: ss[bi] + ux * txs[bi] + uz * tzs[bi],
+        lat: (ux * tzs[bi] - uz * txs[bi]) * sg,
+      };
     };
-    this.finishJunction(j, poly, corners);
+    const paveAt = (s: number) => {
+      const [i, f] = seg(Math.min(ss[n - 1], Math.max(ss[0], s)));
+      return pv[i] + (pv[i + 1] - pv[i]) * f;
+    };
+    const gap = (s0: number, s1: number): [number, number] => {
+      const lo = Math.min(s0, s1);
+      const hi = Math.max(s0, s1);
+      const reach: [number, number] = [Math.max(0, -lo), Math.max(0, hi)];
+      pair.forEach((a, k) => {
+        // (the line's stations on this way: before the node on the first, after it on the second)
+        const d0 = k === 0 ? Math.max(0, -hi) : Math.max(0, lo);
+        const d1 = k === 0 ? -lo : hi;
+        const L = a.way.al.length;
+        if (d1 <= d0 + 0.05) return;
+        const fwd = k === 0 ? a.atEnd : !a.atEnd;
+        const e0 = Math.min(L, d0);
+        const e1 = Math.min(L, d1);
+        (a.way.mouthGaps ??= []).push({
+          from: a.atEnd ? L - e1 : e0,
+          to: a.atEnd ? L - e0 : e1,
+          left: fwd ? left : !left,
+        });
+      });
+      return reach;
+    };
+    return { edge, onStage, paveAt, tx0: txs[i0], tz0: tzs[i0], gap };
   }
 
   /** A way's pavement as a closed outline (left edge out, right edge back). */

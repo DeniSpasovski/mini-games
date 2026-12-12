@@ -642,6 +642,23 @@ whose paving changes along it is drawn in one mesh per stretch, the change squar
 read from the track: lane counts over part of a way (the section is still one per way), the condition (the tiles' own
 artwork shows it), The Jackie's concrete stretch (`NetworkDef.pavement`, by stage station). Tests: `tests/rally/road-props`.
 
+Step 2 (done for T-junctions, `NetworkDef.throughJunctions`, on for Vodno): **through junctions**. Where two arms of
+a T are one road (`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third
+leaving at 45 deg or more - all judged at the node and again 16 m out, so a road that bends away past the node is no
+T; the higher role wins, then the same OSM way / name), that road is not cut back: its two ways are bent into one line
+through the node (`joinThrough`: each curve runs on towards the other's point 10 m past the node, both ends share one
+direction), so pavement, kerbs and sidewalks run on unbroken. The third road ends on its edge in a mouth (`stageMouth`
+with the through road as host, `Junction.mouth.host`: rounded corners, its sidewalks turned round them onto the
+through road's, a crosswalk across it), paved in the through road's own tile. The through road's kerb and sidewalk
+open exactly over the mouth (`Way.mouthGaps`), lamps keep out of it, the mouth drives as one surface (`NetField.top`
+skips the host's sidewalk band there), and the through road keeps a crosswalk each side of the mouth
+(`mouth.hostArms`) but no stop bar: it has the right of way. Left as pads for now: crossings (4 arms), slip lanes and
+Y's, roads that change width at the node, loops, a second junction within 26 m along any arm (their mouths would
+overlap), and any junction with a lane laid with the stage road (`stageTarmac`: the big hairpin's islands - step 3).
+Without the flag every arm of a junction is cut back and one pad paves the space (The Jackie, Rattler). A mouth's
+sidewalk corners lie outside its paving (`stageMouth` reads the side from the outline itself), and the land just
+behind them is held down with them (`CORNER_VERGE`).
+
 Rules the solver keeps (each one replaces v1 per-site fixes):
 
 - **Structures from the graph**: OSM bridge tags + every crossing without a shared node (by OSM `layer`) make the upper way a
