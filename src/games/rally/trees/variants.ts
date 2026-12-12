@@ -22,7 +22,7 @@ import {
  * `coverageMips`): cached variants and atlases regenerate. A re-baked photo leaf style (scripts/trees/bake-leaves.py)
  * changes its baked mean, which the keys carry (`photoStamp`).
  */
-export const GENERATOR_VERSION = 46;
+export const GENERATOR_VERSION = 47;
 
 /** A photo leaf style's bake in the cache keys (its mean shade), '' for a drawn style. */
 function photoStamp(style: LeafStyle): string {

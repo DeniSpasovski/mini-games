@@ -1390,6 +1390,32 @@ export class NetField {
     return this.closest(this.segs, this.best, x, z);
   }
 
+  /**
+   * Nothing of the network reaches into the box (no way's reach, junction, survey plaza or street space): `ground` is
+   * the natural land everywhere in it. Grid cells only, so it may say no where the land is natural after all.
+   */
+  quiet(minX: number, minZ: number, maxX: number, maxZ: number): boolean {
+    if (
+      this.segs.any(minX, minZ, maxX, maxZ) ||
+      this.fsegs.any(minX, minZ, maxX, maxZ) ||
+      this.jgrid.any(minX, minZ, maxX, maxZ) ||
+      this.jnear.any(minX, minZ, maxX, maxZ)
+    )
+      return false;
+    // (the street space's outline cells reach a cell past its pieces: `ground`)
+    if (this.under && this.ugrid.any(minX - 2, minZ - 2, maxX + 2, maxZ + 2))
+      return false;
+    for (const { pl } of this.plazaFields)
+      if (
+        maxX >= pl.minX &&
+        minX <= pl.maxX &&
+        maxZ >= pl.minZ &&
+        minZ <= pl.maxZ
+      )
+        return false;
+    return true;
+  }
+
   /** Nearest segment per way whose section (+ 1.5 m) may hold (x, z): the footprint queries. */
   private nearestFoot(x: number, z: number): Map<number, Projection> {
     // (`top` then `slabAt` ask for the same point: the last answer is still in `fbest`)
@@ -2164,11 +2190,17 @@ export class NetField {
     // lies below the ground the upper one owns
     const cand: [Way, Projection, number][] = [];
     let top = -Infinity;
+    // (the lowest deck pavement over (x, z): the land raised to a coping below never comes up through it)
+    let deck = Infinity;
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (w.internal || this.beyondEnds(w, p, x, z)) continue;
       const k = p.f < 0.5 ? p.i : p.i + 1;
-      if (w.st[k] === ST_DECK) continue;
+      if (w.st[k] === ST_DECK) {
+        if (Math.abs(p.t) <= (p.t >= 0 ? w.sec.paveL : w.sec.paveR))
+          deck = Math.min(deck, this.net.surfaceAt(w, p.i, p.f, p.t));
+        continue;
+      }
       const L = w.al.length;
       if (p.s < w.cut0 - 0.01 || p.s > L - w.cut1 + 0.01) continue;
       const h = this.net.surfaceAt(w, p.i, p.f, p.t);
@@ -2286,7 +2318,11 @@ export class NetField {
     // the wall's back)
     if (sink <= 0) {
       const up = this.copingLand(x, z);
-      if (up !== undefined) return Math.min(0, this.ground(x, z) - up);
+      if (up !== undefined)
+        return Math.min(
+          0,
+          this.ground(x, z) - Math.min(up, deck - SLAB_SINKS.asphalt),
+        );
     }
     return sink;
   }

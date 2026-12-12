@@ -20,6 +20,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
       nx: number;
       nz: number;
       chunkStep: number;
+      /** Skip the road-opening pass (TerrainGrid `openRoads`): the far ground. */
+      closed?: boolean;
     }
 );
 
@@ -33,7 +35,8 @@ export interface TerrainAnswer {
   tile?: { pos: Float32Array; nor: Float32Array; spl: Uint8Array };
 }
 
-// One worker: it holds a whole World of the stage (memory), and one keeps up with the streamer at rally speed.
+// One worker: it holds a whole World of the stage (memory), and one keeps up with the streamer at rally speed (more
+// busy threads cost frame time on a laptop: the CPU and GPU share its power).
 let pool: WorkerPool<TerrainAnswer> | undefined;
 function workers(): WorkerPool<TerrainAnswer> {
   pool ??= new WorkerPool<TerrainAnswer>(
@@ -86,6 +89,8 @@ export class TerrainJobs {
       nx: number;
       nz: number;
       chunkStep: number;
+      /** Skip the road-opening pass (TerrainGrid `openRoads`): the far ground. */
+      closed?: boolean;
     },
     done: (r: TerrainAnswer | null) => void,
   ): boolean {

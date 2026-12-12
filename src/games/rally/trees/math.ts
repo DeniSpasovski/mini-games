@@ -121,8 +121,13 @@ export const madd = (a: V3, b: V3, s: number): V3 => [
   a[2] + b[2] * s,
 ];
 
-/** Rotate `v` about the unit `axis` by `angle` (Rodrigues). */
-export function rotate(v: V3, axis: V3, angle: number): V3 {
+/**
+ * Rotate `v` about `axis` by `angle` (Rodrigues). The axis is made exactly unit length first: a roll turns the heading
+ * about itself, and with a heading a hair under 1 the formula shrinks it a little more on every roll (v * (c + |h|^2 *
+ * (1 - c))), so the error doubles each time and a long leader's steps shrank to nothing.
+ */
+export function rotate(v: V3, axisIn: V3, angle: number): V3 {
+  const axis = norm(axisIn);
   const c = tcos(angle);
   const s = tsin(angle);
   const k = dot(axis, v) * (1 - c);

@@ -53,7 +53,9 @@ test('jackie 2 merges: paved and level from ramp to host', () => {
   const bad: string[] = [];
   let walked = 0;
   for (const w of net.ways) {
-    if (w.internal || w.stage || (!w.merge0 && !w.merge1)) continue;
+    // (a `goreNose` patch keeps a thin real island there: the lane beside the start, NYC roadbed)
+    if (w.internal || w.stage || w.goreNose !== undefined) continue;
+    if (!w.merge0 && !w.merge1) continue;
     const L = w.al.length;
     for (let i = 0; i < w.al.n; i++) {
       const s = w.al.s[i];

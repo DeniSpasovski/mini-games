@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
 import type {
   HorizonDef,
@@ -39,6 +40,11 @@ const eastTriangle = {
     2720.5, -1827.7, 2725.5, -1823.4, 2741.7, -1810.5,
   ],
 };
+/** Where the survey's sidewalk strip that `eastTriangle` replaces lies (its centroid, Kew Gardens record). */
+export const EAST_TRIANGLE_AT: [number, number] = [2733.1, -1820.5];
+/** Where the kerbed triangle south-east of the hall's east portal lies (its centroid, Queens Blvd east record). */
+export const PLANTED_TRIANGLE_AT: [number, number] = [2745.2, -1760.1];
+
 /**
  * Paved forecourts the planimetric sidewalks stop short of (2024 aerial): round the office block on Union Tpke past the
  * Austin St ramp, and the plaza with the round planter at the foot of the tower by Austin St.
@@ -135,6 +141,28 @@ const STALE_ROADBED: [number, number][] = [
   [3040, -1928],
 ];
 
+// The Highland Blvd bridges' masonry over the engine's pale stone (drive video 0:20 / 0:25): grey ashlar on the
+// eastbound bridge, weathered brown-grey on the westbound one.
+const HIGHLAND_GREY: [number, number, number] = [0.5, 0.55, 0.72];
+const HIGHLAND_BROWN: [number, number, number] = [0.48, 0.5, 0.55];
+// The Kew Gardens interchange's flyovers (OSM ways with a deck there: the Van Wyck Expwy viaducts and the ramps) and
+// their girders' light blue paint (drive video westbound 0:05-0:17).
+const KEW_FLYOVERS = [
+  '25734649',
+  '25473449',
+  '5700621',
+  '5700253',
+  '125911613',
+  '468708004',
+  '541814109',
+  '953041316',
+  '1013715672',
+  '1014040494',
+  '1014040495',
+  '1014040496',
+  '1085366835',
+];
+const KEW_BLUE: [number, number, number] = [0.36, 0.58, 0.72];
 export const jackieMap: MapDef = {
   ...info,
   // one-off buildings at the Kew Gardens end (maps/jackie/landmarks/kew-blocks.ts)
@@ -187,6 +215,9 @@ export const jackieMap: MapDef = {
       // (0:18-0:27), and from the ashlar cut before the Queens Blvd tunnel through the Kew Gardens interchange (5:22-5:50)
       { from: 0, to: 50, barrier: 'none' },
       { from: 50, to: 280, barrier: 'jersey' },
+      // (none between the lane beside the start and the stage road: their kerbed island and hatch, Street View before the
+      // 2025 work zone - the video's Jerseys there are the work zone's)
+      { from: 120, to: 280, barrier: 'none', edges: ['1084963557.1'] },
       // the decks over Vermont Pl: a concrete Jersey parapet on the outer edge of both carriageways, the guard rail
       // ending against it (video 1:11-1:13, opposite lane 6:38-6:42)
       // (to past the opposite deck's east end at 1 291: no stone parapet stub standing on past its Jersey)
@@ -274,13 +305,26 @@ export const jackieMap: MapDef = {
     // the cemetery stretch's median: a raised planting bed between the median barriers (NOAA 2017 lidar: ~0.9 m over
     // the lanes, a hand under the barrier tops here; aerial: low plants)
     medianBeds: [{ from: 2680, to: 2850, rise: 0.7 }],
-    // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete pad (NYS 2024 aerial, ~16 x 5 m)
+    // the old cemetery bridge's pier base in that bed at ~2 760 m: a concrete footing (NYS 2024 aerial, ~16 x 5 m;
+    // NOAA 2017 lidar: its flat top ~0.9 m over the lanes is the bed's own top - no step to the bed either side of it,
+    // so it stands a hand proud of the bed's soil)
     medianPads: [
-      [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
+      {
+        at: [-1065.6, 280.6, -1054.6, 268.9, -1050.4, 272.8, -1061.6, 284.0],
+        rise: 0.15,
+      },
     ],
     // a chain-link fence on the median barrier where the parkway leaves the stone cut west of the Queens Blvd tunnel
     // to past Park Lane's approach (opposite lane 1:05-1:20)
     medianFences: [{ from: 6915, to: 7185 }],
+    // white posts with an amber reflector on the median Jersey's top: on the other carriageway's barrier only, from
+    // the Queens Blvd tunnel's east portal to ~100 m before Cypress Hills St (opposite-lane video 0:44-5:51; seen from
+    // our lane beyond the barrier's top, 2:10, 4:03-4:07), none in the tunnel or under the median fence; one every ~120 m
+    // left of a 60 m pitch
+    medianDelineators: [
+      { from: 2100, to: 7280, carriageway: 'opposite', missing: 0.5 },
+      { from: 7460, to: 7530, carriageway: 'opposite', missing: 0.5 },
+    ],
     // fences on the ground behind the outer rail (drive video): galvanised chain-link (1:14-1:17, 3:02-3:05, 3:30-3:32),
     // dark green mesh (2:33-2:41), teal privacy slats on a low wall along the cemeteries (1:45-2:05, 2:24-2:29)
     roadFences: [
@@ -353,14 +397,79 @@ export const jackieMap: MapDef = {
       { way: '631895243', edges: [4, 8.8], facing: 'concrete' },
       { way: '631895241', edges: [4, 5.7], facing: 'concrete' },
       { way: '5706853', edges: [13, 13] },
+      // the Kew Gardens interchange past the finish: its flyovers are new steel viaducts, light blue plate girders
+      // under pale concrete parapets on round-column bents (drive video westbound 0:05-0:17, every flyover in sight)
+      ...KEW_FLYOVERS.map((way) => ({
+        way,
+        facing: 'steel' as const,
+        paint: KEW_BLUE,
+        parapet: 'concrete' as const,
+        abutment: 'concrete' as const,
+        piers: 'bents' as const,
+      })),
+    ],
+    // Highland Blvd over the parkway behind the start line: the 1930s parkway's own stone-faced arch bridges (city bridge
+    // list: eastbound over the parkway, westbound over the parkway, westbound over the eastbound entrance ramp in two
+    // spans; drive video 0:18-0:26). Depths: the deck tops over the roads less the clearances, the posted ones a foot
+    // under the real ones; plates only where the video reads them.
+    deckArches: [
+      {
+        name: 'Highland Blvd eastbound over the parkway',
+        fascias: [
+          { edge: '1084963560.0', side: 0 },
+          { edge: '5681241.0', side: 1 },
+        ],
+        under: ['1084963557.1', '886750772.0'],
+        depth: [1.45, 2.5],
+        stone: HIGHLAND_GREY,
+        plates: {
+          crown: '11\'-8"',
+          side: '9\'-6"',
+          name: 'Highland Boulevard',
+        },
+      },
+      {
+        name: 'Highland Blvd westbound over the parkway',
+        fascias: [
+          { edge: '126109614.0', side: 0 },
+          { edge: '126109614.0', side: 1 },
+        ],
+        under: ['1084963557.1', '886750772.0'],
+        depth: [1.4, 2.6],
+        stone: HIGHLAND_BROWN,
+        plates: { crown: '11\'-8"', side: '9\'-2"' },
+      },
+      {
+        name: 'Highland Blvd westbound over the entrance ramp',
+        fascias: [
+          { edge: '126109614.0', side: 0 },
+          { edge: '126109614.0', side: 1 },
+        ],
+        under: ['stage'],
+        depth: [1.05, 1.9],
+        stone: HIGHLAND_BROWN,
+      },
+      {
+        name: 'Highland Blvd westbound over the service road',
+        fascias: [
+          { edge: '126109614.0', side: 0 },
+          { edge: '126109614.0', side: 1 },
+        ],
+        under: ['227074802.0'],
+        depth: [1.05, 1.9],
+        stone: HIGHLAND_BROWN,
+      },
     ],
     // Queens Blvd x Union Tpke over the Queens Blvd tunnel (the end zone): one paved plaza from the survey, the OSM
     // carriageways end on its rim (one source per junction)
     plazas: [
       {
         area: kewGardens.area,
-        islands: kewGardens.islands.map((il) =>
-          il.pts[0] === 2744.19 && il.pts[1] === -1810.45 ? eastTriangle : il,
+        islands: replaceIsland(
+          kewGardens.islands,
+          'sidewalk',
+          EAST_TRIANGLE_AT,
+          () => eastTriangle,
         ),
         crosswalks: kewGardens.crosswalks,
       },
@@ -373,20 +482,15 @@ export const jackieMap: MapDef = {
         area: qbEast.area,
         // (the triangle south-east of the hall's east portal is planted: lawn and a round bed, 2024 aerial; its kerb
         // along the bus lane 1.3 m further in than the survey's outline, clear of the lane's red paint)
-        islands: qbEast.islands.map((il) =>
-          il.pts[0] === 2728.51 && il.pts[1] === -1777.52
-            ? {
-                ...il,
-                kind: 'planted',
-                pts: [
-                  2727.88,
-                  -1776.38,
-                  ...il.pts.slice(2, -4),
-                  2761.02,
-                  -1759.0,
-                ],
-              }
-            : il,
+        islands: replaceIsland(
+          qbEast.islands,
+          'island',
+          PLANTED_TRIANGLE_AT,
+          (il) => ({
+            ...il,
+            kind: 'planted',
+            pts: [2727.88, -1776.38, ...il.pts.slice(2, -4), 2761.02, -1759.0],
+          }),
         ),
         crosswalks: qbEast.crosswalks,
       },
@@ -447,6 +551,27 @@ export const jackieMap: MapDef = {
         -2852, 2018.16, -2856, 2018.83, -2860, 2019.42, -2864, 2019.89, -2868,
         2020.29, -2872, 2020.7, -2876, 2021.19, -2880, 2021.86, -2883, 2022.53,
       ],
+    ],
+    // the kerbed island between the lane beside the start and the stage road (NYC planimetric roadbed outline; Street
+    // View before the 2025 work zone): mown grass, a concrete nose at the point ~20 m past the start, hatch either side
+    kerbedIslands: [
+      {
+        // (its lane side 0.7 m off the lane's edge, the hatch there; its stage side 0.35 m off the stage road's)
+        stations: [
+          [151, -4.4, -12.2],
+          [155, -4.4, -11.35],
+          [160, -4.4, -10.3],
+          [165, -4.4, -9.3],
+          [170, -4.4, -8.3],
+          [175, -4.4, -7.15],
+          [180, -4.4, -6.6],
+          [185, -4.4, -5.8],
+          [190, -4.4, -5.2],
+          [194.6, -4.45, -4.75],
+          [195.6, -4.55, -4.6],
+        ],
+        nose: 5,
+      },
     ],
     // One-off bridges (by the OSM ways beneath; each deck also covers the skewed footprint of the road below, walls
     // included): v1's 36 m minimum span, so the cut walls of the road below end under the decks at the abutments; the

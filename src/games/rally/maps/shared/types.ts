@@ -855,6 +855,23 @@ export interface TerrainDef {
    * and scree fanned out up to `reach` m (default 10) below them (world/terrain-gen.ts `paintTalus`).
    */
   talus?: { slope: [number, number]; reach?: number };
+  /**
+   * Patches of broken stone (the `rubble` ground scan) at the foot of the stage road's cut banks, where chips fall off
+   * the face (world/terrain-gen.ts `rubbleAt`): `at` 'rockCuts' = only below the `RoadDef.rockCuts` faces, 'banks' = below
+   * any steep bank that rises `minRise` m (default 1.2) within 4 m beyond its foot. `cover` 0..1 = share of the foot in
+   * patches; `tint` multiplies the grey scan (the local stone's colour, default white).
+   */
+  rubble?: {
+    at: 'rockCuts' | 'banks';
+    cover: number;
+    minRise?: number;
+    tint?: string;
+  };
+  /**
+   * Darker ground in hollows and along the foot of banks, baked per vertex from the 1 m terrain (ambient occlusion of
+   * the 1 - 4 m relief, on top of the screen-space AO and canopy shadows): its strength 0..1 (0 / unset = off).
+   */
+  bankShade?: number;
   /** Channel kinds (e.g. `stream`) whose bed is washed pebbles and stones instead of earth. */
   streamBeds?: string[];
   /**
@@ -1248,6 +1265,11 @@ export interface ClosureRule {
    * the map's road (a map with one stage over the whole road).
    */
   stageMargin?: number;
+  /**
+   * Road network maps: emergency vehicles waiting in the closed ramps behind the row, nose to the stage: a police car
+   * in this share of the ramps, then a fire truck (the map's country's) queued behind it in this share.
+   */
+  emergency?: { police: number; fire: number };
 }
 
 /** `[air, road]` in °C. */
@@ -1371,10 +1393,47 @@ export interface ServiceLot {
   showWithin?: number;
 }
 
+/**
+ * A service lot placed in stage terms (`ServicePark.placed`): where it stands is said from the driver's seat, so the
+ * stage data carries it and a stage run the other way round can put its lots on the other side.
+ */
+export interface PlacedLot extends Omit<
+  ServiceLot,
+  'x' | 'z' | 'heading' | 'width'
+> {
+  /** Middle of the lot, metres along the stage road in its direction of travel (StageDef.start terms). */
+  along: number;
+  /**
+   * Metres right (+) or left (-) of the stage road's centre line at `along`. The lot lies on the street found there
+   * (a road network map: the way whose pavement holds that point), along it and centred on it lengthwise, its public edge
+   * on the kerb facing the stage; with no street there it runs along the stage road, its public edge `offset` -
+   * `width` / 2 out.
+   */
+  offset: number;
+  /** Across the lot (m); default: the street's whole pavement (6.2 m off a street). */
+  width?: number;
+}
+
+/**
+ * A barrier row across a side lane beside the stage road, in stage terms: where a lane's Jersey ends, so no car can turn
+ * into the crowd standing in it. Nobody stands past it (further along the stage, between `from` and `to`).
+ */
+export interface PlacedGate {
+  /** Metres along the stage road, in its direction of travel (StageDef.start terms). */
+  along: number;
+  /** The row's two ends, metres right (+) or left (-) of the stage road's centre line. */
+  from: number;
+  to: number;
+}
+
 /** A rally service park (paddock) at a stage start: team bays on the lots, a crowd on the public edge. */
 export interface ServicePark {
   /** Lots, filled in order until `bays` bays fit. */
   lots: ServiceLot[];
+  /** Lots placed in stage terms (`PlacedLot`): the world sets them on their streets and fills them after `lots`. */
+  placed?: PlacedLot[];
+  /** Barrier rows across the side lanes where the crowd stands (`PlacedGate`); road network maps. */
+  gates?: PlacedGate[];
   /** Team bays wanted (>= 10, a parc fermé: the cars); each holds a team car, its truck or van, tents, props and 6-12 people. */
   bays: number;
   /**

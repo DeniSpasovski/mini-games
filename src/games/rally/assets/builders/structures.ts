@@ -3,6 +3,9 @@ import {
   BufferAttribute,
   BufferGeometry,
   CylinderGeometry,
+  ExtrudeGeometry,
+  Shape,
+  SphereGeometry,
   Vector3,
 } from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
@@ -211,6 +214,134 @@ export const crashCushion: AssetBuilder = ({ lod }) => {
   const g = merge(parts);
   shade(g, (_x, y) => 0.8 + 0.2 * Math.min(1, y * 1.2));
   return { parts: [{ geometry: g, material: getMaterial('house') }] };
+};
+
+/**
+ * One yellow sand barrel of a crash cushion cluster (NYC parkway gores, drive videos): a plastic drum 0.9 m across,
+ * its lower half flared out a little, a moulded ring at the waist and a shallow black lid; 1.05 m tall, centred on the
+ * origin. Placed in rows in front of a rigid nose (v2/dressing.ts `cushionBarrels`).
+ */
+export const sandBarrel: AssetBuilder = ({ lod }) => {
+  const seg = lod === 0 ? 16 : 8;
+  const yellow = '#efc21a';
+  const parts: BufferGeometry[] = [];
+  const ring = (r0: number, r1: number, h: number, y: number, c: string) => {
+    const g = new CylinderGeometry(r1, r0, h, seg, 1, false);
+    g.translate(0, y + h / 2, 0);
+    parts.push(setLayer(planarUV(paint(g, c, undefined, 0), 0.4), -1));
+  };
+  // flared base, then the upper drum; the waist ring between them
+  ring(0.46, 0.44, 0.42, 0, yellow);
+  if (lod === 0) ring(0.455, 0.455, 0.06, 0.42, '#d9ad12');
+  ring(0.43, 0.42, 0.47, lod === 0 ? 0.48 : 0.42, yellow);
+  // black lid: a low cone over the rim
+  ring(0.44, 0.3, 0.1, 0.95, '#1d1d1f');
+  if (lod === 0) ring(0.3, 0.12, 0.04, 1.05, '#1d1d1f');
+  const g = merge(parts);
+  shade(g, (_x, y) => 0.82 + 0.18 * Math.min(1, y));
+  return { parts: [{ geometry: g, material: getMaterial('house') }] };
+};
+
+/**
+ * A sand barrel burst open (what a car leaves of one): the sand spilled into a low heap, the drum's flared base ring
+ * under it, three torn pieces of the yellow shell lying and leaning on it and the black lid thrown to one side; about
+ * 1.9 m across, centred on the origin. Hidden (scale ~0) in the row until its drum is hit (world/breakables.ts).
+ */
+export const sandSpill: AssetBuilder = ({ lod }) => {
+  const rng = new Rng(11);
+  const parts: BufferGeometry[] = [];
+  const add = (g: BufferGeometry, c: string, j = 0) =>
+    parts.push(setLayer(planarUV(paint(g, c, rng, j), 0.4), -1));
+  // sand: a low dome, its rim ragged (displaced per vertex)
+  const heap = new SphereGeometry(
+    1,
+    lod === 0 ? 20 : 8,
+    lod === 0 ? 6 : 3,
+    0,
+    Math.PI * 2,
+    0,
+    Math.PI / 2,
+  );
+  const hp = heap.getAttribute('position');
+  for (let i = 0; i < hp.count; i++) {
+    const x = hp.getX(i);
+    const z = hp.getZ(i);
+    const k =
+      1 +
+      0.22 * Math.sin(Math.atan2(z, x) * 3 + 1) +
+      0.1 * Math.sin(x * 9 + z * 7);
+    hp.setXYZ(i, x * 0.72 * k, hp.getY(i) * 0.11 * k, z * 0.66 * k);
+  }
+  heap.computeVertexNormals();
+  add(heap, '#d3b57a', 0.05);
+  // the drum's flared base ring, half buried
+  add(
+    new CylinderGeometry(
+      0.46,
+      0.46,
+      0.07,
+      lod === 0 ? 16 : 8,
+      1,
+      false,
+    ).translate(0.04, 0.04, 0.02),
+    '#efc21a',
+  );
+  if (lod === 0) {
+    // torn shell pieces: arcs of the drum wall lying on their outside around the heap, one leaning on it
+    const piece = (
+      a0: number,
+      a1: number,
+      h: number,
+      x: number,
+      z: number,
+      yaw: number,
+      lean: number,
+    ) => {
+      const R = 0.44;
+      const sh = new Shape();
+      sh.absarc(0, 0, R, a0, a1, false);
+      sh.absarc(0, 0, R - 0.025, a1, a0, true);
+      const g = new ExtrudeGeometry(sh, {
+        depth: h,
+        bevelEnabled: false,
+        curveSegments: 10,
+      });
+      // extruded along z (the arc's axis), opening up when centred on -90 degrees; its lowest edge on the ground
+      g.translate(0, R, -h / 2);
+      g.rotateZ(lean);
+      g.rotateY(yaw);
+      g.translate(x, 0.01, z);
+      add(g, '#e8b814', 0.05);
+    };
+    const C = -Math.PI / 2;
+    piece(C - 0.8, C + 0.8, 0.4, -0.45, 0.7, 0.5, 0.05);
+    piece(C - 0.75, C + 0.75, 0.28, 0.85, 0.5, -0.9, 0.12);
+    piece(C - 0.7, C + 0.7, 0.34, 0.3, -0.85, 2.2, -0.08);
+    // the lid: a black cone ring thrown aside
+    const lid = new CylinderGeometry(0.2, 0.4, 0.07, 14, 1, false);
+    lid.rotateZ(0.18);
+    lid.translate(-1.05, 0.06, -0.3);
+    add(lid, '#1d1d1f');
+  }
+  const g = merge(parts);
+  shade(g, (_x, y) => 0.85 + 0.15 * Math.min(1, y * 3));
+  return { parts: [{ geometry: g, material: getMaterial('house') }] };
+};
+
+/**
+ * Barrier-top delineator: one flat white post on a small base plate with an amber reflector at its head facing both
+ * ways; 0.5 m tall, its broad face across local X (traffic along X), standing on the origin. Placed along the median
+ * Jersey where the map lists it (v2/dressing.ts `medianDelineators`).
+ */
+export const barrierDelineator: AssetBuilder = ({ lod }) => {
+  const parts: BufferGeometry[] = [
+    box(0.035, 0.5, 0.1, 0, 0.25, 0, '#d8d9d3'),
+    box(0.045, 0.1, 0.09, 0, 0.44, 0, '#f2a90f'),
+  ];
+  if (lod === 0) parts.push(box(0.08, 0.02, 0.14, 0, 0.01, 0, '#8e8f8b'));
+  return {
+    parts: [{ geometry: merge(parts), material: getMaterial('house') }],
+  };
 };
 
 /** Steel W-beam guard rail on posts, 4 m long along X, rail top 0.75 m. */

@@ -54,6 +54,8 @@ export interface EdgeData {
    * roadbed): the two run edge to edge and their decks are one structure (`Network.sharesDeck`).
    */
   deckWith?: string;
+  /** Its gore wedge (`goreAt`) turns to island once wider than this (m), not `GORE_NOSE`: a narrow real island kept (`goreNose` patch). */
+  goreNose?: number;
 }
 
 export interface StageSpanData {
@@ -153,6 +155,11 @@ export type NetworkPatch =
    * The edge's side (0 left, 1 right) facing the stage road has no kerb or planted strip: its paving runs on to what
    * stands beside it (the street space, a Jersey, a wall's ledge), as on the survey's roadbed.
    */
+  /**
+   * The edge's gore wedge (the strip between it and the road it merges into) is paved only where narrower than `nose` m
+   * (default 3.5): a narrower value keeps a thin real island (NYC roadbed) instead of paving it over.
+   */
+  | { op: 'goreNose'; edge: string; nose: number; note?: string }
   | {
       op: 'plainSide';
       edge: string;
@@ -166,6 +173,32 @@ export type NetworkPatch =
    * near it at a shallow angle (a street leaving the parkway's bridge at about 30 degrees is not running alongside it).
    */
   | { op: 'streetSide'; edge: string; side: 0 | 1; note?: string }
+  /**
+   * Sand barrels in front of a rigid nose facing traffic (`rigidNoses`: a Jersey / rail / wall / parapet run starting
+   * in a gore) on the edge's side (0 left, 1 right): drums per row, front row first (drive videos; a nose with none
+   * listed gets none). `nose` = which of that side's noses, in order along the edge (default the first).
+   */
+  | {
+      op: 'cushion';
+      edge: string;
+      side: 0 | 1;
+      rows: number[];
+      nose?: number;
+      note?: string;
+    }
+  /**
+   * A Jersey on the edge's side (0 left, 1 right) over [from, to] (m along it) between it and the roadway beside it,
+   * centred between the two lanes' edge lines: a split's divider the import has no line for (drive videos). Its start
+   * is a rigid nose facing the traffic (`cushion` lists its barrels); it stops where the gap gets too narrow for it.
+   */
+  | {
+      op: 'divider';
+      edge: string;
+      side: 0 | 1;
+      from: number;
+      to: number;
+      note?: string;
+    }
   | {
       op: 'setStructure';
       /** The edge id, or 'stage' for the stage route's own spans (`from` / `to` in its data metres). */
@@ -237,6 +270,8 @@ export interface NetworkDef {
     cutBarrier?: 'jersey' | 'guard_rail' | 'none';
     /** `barrier` / `cutBarrier` for one carriageway only: the stage road's own, or the opposite one (default both). */
     carriageway?: 'stage' | 'opposite';
+    /** ... and only for these OSM edges (ids as in network.json, e.g. a lane beside the stage road). */
+    edges?: string[];
     /** The face and parapets of the carriageways' own decks in that stretch, over the template's `deck`. */
     deck?: 'stone' | 'concrete';
     /**
@@ -252,15 +287,28 @@ export interface NetworkDef {
    */
   medianFences?: { from: number; to: number }[];
   /**
+   * Stretches (m along the stage road; the opposite carriageway by its stage station) where white delineator posts
+   * stand on a carriageway's median Jersey: one slot every `every` m (default 60) and a share `missing` of them knocked
+   * off (default 0, by position). None on a `medianFences` stretch. `carriageway` as in `wallStyles` (default both).
+   */
+  medianDelineators?: {
+    from: number;
+    to: number;
+    carriageway?: 'stage' | 'opposite';
+    every?: number;
+    missing?: number;
+  }[];
+  /**
    * Stretches of the stage road (m along) where the median between the two carriageways is a raised planting bed: its
    * land stands `rise` m over their edges, about at the median barriers' tops (lidar; aerial photos: low plants).
    */
   medianBeds?: { from: number; to: number; rise: number }[];
   /**
    * Concrete pads in a median (x, z outlines, convex; aerial photos): a slab on a plane fitted to the land under it,
-   * its sides down into the land (an old pier's base).
+   * its sides down into the land (an old pier's base). `rise`: its top over that land (m, lidar; default a hand), in
+   * weathered concrete when it stands proud of the land.
    */
-  medianPads?: number[][];
+  medianPads?: (number[] | { at: number[]; rise: number })[];
   /**
    * Fences on the ground beside the stage road's outer (right) side, by stage station (drive videos): `chainlink` =
    * galvanised mesh behind the rail, `green` = a tall dark green mesh, `slatted` = dark teal privacy slats in a mesh on a
@@ -340,8 +388,15 @@ export interface NetworkDef {
      * the deck out to the parapet (a deck is never narrower than its street).
      */
     edges?: [number, number];
-    /** 'none': one clear span, no pier in the median beneath nor along it (drive video). */
-    piers?: 'none';
+    /**
+     * 'none': one clear span, no pier in the median beneath nor along it (drive video). 'bents' (steel): a viaduct's
+     * round columns under cap beams in place of the pier walls, cross frames between its girders.
+     */
+    piers?: 'none' | 'bents';
+    /** Steel: the girders' paint (r, g, b), the dull grey-green when not given. */
+    paint?: [number, number, number];
+    /** Steel: 'concrete' = concrete parapets and slab edge on the painted girders (a modern viaduct). */
+    parapet?: 'concrete';
     /**
      * 'pipe': galvanised pipe rails on paired posts whose bare arms curve out over the road beneath, in place of the
      * chain-link (drive video).
@@ -402,8 +457,20 @@ export interface NetworkDef {
    * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).
    */
   paintedGores?: number[][];
+  /**
+   * Kerbed islands in a gore (traced on the city's roadbed outline): stations [along, lateral, lateral] in the stage
+   * road's terms (m, lateral + right), the last one the nose. A kerb high on the paving under it: mown grass, its last
+   * `nose` m concrete (the paving under it comes from the way's `goreNose`).
+   */
+  kerbedIslands?: { stations: [number, number, number][]; nose: number }[];
   /** Red bus lanes: [x0, z0, x1, z1, width] lane centrelines (m), painted on the paving under them. */
   busLanes?: number[][];
+  /**
+   * Stone arches under street decks (the 1930s parkway's own bridges, drive video 0:18-0:26): one opening per record,
+   * `NetArch`. The decks' tops stay as they are; under them the face is masonry down to the ground with an arched
+   * opening over the roads `under`.
+   */
+  deckArches?: NetArch[];
   /**
    * Bridges as one-off structures (NYC: every crossing is its own), by the OSM ids of the ways passing beneath: each
    * road crossing over one of them gets a deck `length` m long (along itself, centred on the crossing) in place of the
@@ -437,6 +504,25 @@ export interface GravelStone {
   relief?: number;
   tracks?: number;
   stretches?: [number, number, number, number][];
+}
+
+/**
+ * One arched opening of a stone bridge (NetworkDef `deckArches`). Its two fascias are deck sides of ways (edge id as in
+ * `NetworkPatch`, side 0 left / 1 right of the way's direction; both on one way, or the outer sides of two ways on one
+ * structure). The opening spans the roads `under` (edge ids, 'stage' = the stage road) from wall line to wall line,
+ * each abutment a straight wall between the fascias; along the rest of those deck sides the masonry stands down to the
+ * ground. `depth`: the structure under the deck top at the crown and at the springing (m). `plates`: the white
+ * clearance plates on each fascia over the lanes running in under it (crown, side) and the street's green name plate.
+ */
+export interface NetArch {
+  name: string;
+  fascias: [{ edge: string; side: 0 | 1 }, { edge: string; side: 0 | 1 }];
+  under: string[];
+  depth: [number, number];
+  /** The masonry's tint over the stone texture (r, g, b; the engine's pale limestone when not given). */
+  stone?: [number, number, number];
+  plates?: { crown: string; side: string; name?: string };
+  note?: string;
 }
 
 /**
