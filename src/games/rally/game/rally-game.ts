@@ -124,6 +124,7 @@ import { InputController, type InputAction } from './input';
 import { PAD_STEER_LABELS } from './pad-steering';
 import {
   BLOOM_MIX,
+  MOTION_SHUTTER,
   OBJECT_DISTANCE,
   RENDER_SCALE,
   type RallySettings,
@@ -789,8 +790,10 @@ export class RallyGame {
           this.env.lightNeed >= LIGHTS_MIN_NEED ? this.env.lightNeed : 0,
           BLOOM_MIX[this.opts.settings.bloom],
           this.opts.settings.ambientOcclusion,
+          MOTION_SHUTTER[this.opts.settings.motionBlur],
         ),
       );
+    this.post?.setMotionRigid(this.model.root);
     if (q.name !== 'low' && GLARE)
       this.glare = new SunGlare(this.renderer, this.scene, this.camera);
     // Street lamps light up at dusk / night, not for a rainy / foggy day (their pools would draw orange smears on the road).
@@ -971,10 +974,12 @@ export class RallyGame {
     this.autoScale = s.renderScale === 'auto';
     if (!this.autoScale || old.renderScale !== 'auto')
       this.setRenderScale(RENDER_SCALE[s.renderScale]);
-    // Bloom / AO (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
+    // Bloom / AO / motion blur (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
     if (old.bloom !== s.bloom) this.post?.set({ day: BLOOM_MIX[s.bloom] });
     if (old.ambientOcclusion !== s.ambientOcclusion)
       this.post?.set({ ao: s.ambientOcclusion });
+    if (old.motionBlur !== s.motionBlur)
+      this.post?.set({ motion: MOTION_SHUTTER[s.motionBlur] });
     this.model.setBadge({
       number: s.carNumber,
       rally: rallyName(this.world.stageDef.name),
@@ -2344,6 +2349,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       !this.photo &&
       !replay &&
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
+    if (this.post)
+      this.model.setGlassDepth(!(ahead && this.post.opts.motion > 0));
     this.crew?.update(ahead ? Infinity : camDistance);
     this.crew?.steer(this.model.steeringAngle);
     if (this.crew) this.crew.group.visible = !ahead;
@@ -2598,6 +2605,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.posePhotoSample(null);
     } else {
       this.photoView.length = 0;
+      if (post) post.dt = dt;
       if (post?.active) post.render();
       else this.renderer.render(this.scene, this.camera);
     }

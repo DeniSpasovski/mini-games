@@ -502,6 +502,8 @@ export class CarModel {
   private brakeLamps?: MeshStandardMaterial[];
   private headLamps: MeshStandardMaterial[] = [];
   private dusty: DustyTyre | null = null;
+  /** This car's own see-through glass (a car with `model.glass`). */
+  private ownGlass?: MeshStandardMaterial;
   /** Tyre level shares in use (tyre-lod.ts; full detail until `setTyreLod`). */
   private lod: TyreLodShares = FULL_TYRE;
   private tyreDust = { level: 0, color: new Color(0xb7a58a) };
@@ -613,6 +615,7 @@ export class CarModel {
         })
       : glassMat;
     if (carGlass !== glassMat) this.owned.push(carGlass);
+    if (carGlass !== glassMat) this.ownGlass = carGlass;
     const rimMat = createRimMaterial(
       def.model.rim.color,
       false,
@@ -1249,6 +1252,14 @@ export class CarModel {
       this.wheelSpin[i] = w.spin;
     }
     this.syncWheels();
+  }
+
+  /**
+   * Motion blur trial (engine/motion-blur.ts): seen from a seat, the windows leave the depth to the world behind them
+   * (the blur reads how far away each pixel is); from outside they write it as always (see `glassMat`).
+   */
+  setGlassDepth(write: boolean): void {
+    if (this.ownGlass) this.ownGlass.depthWrite = write;
   }
 
   /**
