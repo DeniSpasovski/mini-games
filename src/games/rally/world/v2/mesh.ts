@@ -28,7 +28,13 @@ import { mapRoadCanopy, type RoadSurfaceId } from '../../engine/road-surface';
 import { getRoadMaterial, mouthBlendAt, texLength } from '../road-mesh';
 import { newRoadQuery } from '../road';
 import { MOUTH_TEX } from '../junctions';
-import { junctionOf, SURFACINGS, type SurfacingId } from './props';
+import {
+  junctionOf,
+  type LinePaint,
+  type PlainTile,
+  SURFACINGS,
+  type SurfacingId,
+} from './props';
 import type { RoadTexture } from '../../maps/shared/types';
 import { hash3, hashString } from '../../../../shared/rng';
 import {
@@ -88,6 +94,7 @@ import {
   runsOf,
   sharesDeck,
   scaleAt,
+  scaled,
   sectionT,
   ST_DECK,
   ST_GROUND,
@@ -457,6 +464,7 @@ type MatId =
   | 'kerbDirt'
   | 'vergeDirt'
   | 'paint'
+  | 'paintFresh'
   | 'underWalk'
   | 'underRoad'
   | 'underConcrete';
@@ -608,6 +616,17 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8,
     }),
+    // fresh paint on a newly laid road (`PlainTile.fresh`): even, no worn specks - the new tiles' own lines
+    paintFresh: new MeshStandardMaterial({
+      color: FRESH_PAINT,
+      vertexColors: true,
+      roughness: 0.75,
+      metalness: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -8,
+    }),
   };
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);
   mats.island.color.copy(mats.sidewalk.color);
@@ -653,7 +672,12 @@ class Tiles {
       if (!mesh) continue;
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
-      if (id === 'paint' || id === 'kerbDirt' || id === 'vergeDirt')
+      if (
+        id === 'paint' ||
+        id === 'paintFresh' ||
+        id === 'kerbDirt' ||
+        id === 'vergeDirt'
+      )
         mesh.renderOrder = -0.1;
       group.add(mesh);
     }
@@ -1277,7 +1301,7 @@ function thinRows(
   w: Way,
   ss: number[],
 ): number[] {
-  if (w.stage || w.gore || w.merge0 || w.merge1 || w.k || ss.length < 3)
+  if (w.stage || w.gore || w.merge0 || w.merge1 || scaled(w) || ss.length < 3)
     return ss;
   const sec = w.sec;
   const outL = sec.paveL + sec.left.reduce((a, e) => a + e.w, 0);
@@ -1380,7 +1404,7 @@ function thinRows(
 }
 
 const lat = (fr: Frame, t0: number): [number, number] => {
-  const t = fr.w.k ? worldT(fr.w, fr.i, fr.f, t0) : t0;
+  const t = scaled(fr.w) ? worldT(fr.w, fr.i, fr.f, t0) : t0;
   return [fr.x + fr.tz * t, fr.z - fr.tx * t];
 };
 
@@ -1399,9 +1423,9 @@ function vergeAt(fr: Frame, side: 0 | 1): number {
  */
 function sideShift(fr: Frame, side: 0 | 1): number {
   const w = fr.w;
-  if (!w.k) return 0;
+  if (!scaled(w)) return 0;
   const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
-  return (side === 0 ? -1 : 1) * pave * (1 - scaleAt(w, fr.i, fr.f));
+  return (side === 0 ? -1 : 1) * pave * (1 - scaleAt(w, fr.i, fr.f, side));
 }
 
 /** A sweep row at frame fr, height y, moved `shift` m sideways (`sideShift`), half width hw. */
@@ -1451,6 +1475,7 @@ export function* netMeshJob(
     }
     if (++n % 20 === 0) yield;
   }
+  if (net.stageLines) stageLines(world, net, field, tiles);
   for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
   for (const o of archOpenings(net, field)) stoneArch(net, field, o, parts);
   if (net.goreHatch) goreHatches(net, field, tiles);
@@ -3025,6 +3050,155 @@ function wayLines(
             pf,
           );
     }
+  }
+}
+
+/** A lined road tile's plain twin (`Surfacing.plain`), the tile the stage ribbon lays under painted lines. */
+export function plainTwin(tex: RoadTexture): RoadTexture | undefined {
+  return SURFACINGS[tex as SurfacingId]?.plain?.tile as RoadTexture | undefined;
+}
+
+/** The stage road's painted lines (`stageLines`): rows this far apart (m), the shortest piece kept (m). */
+const STAGE_LINE_ROW = 0.5;
+const STAGE_LINE_MIN = 1;
+/** Fresh road paint's colour (sRGB; the worn tile's `ROAD_PAINT`, engine/textures.ts). */
+const FRESH_PAINT = '#d6d6ce';
+/** A paint piece shorter than this is left out (m). */
+const STAGE_LINE_PIECE = 0.05;
+/** Over the ribbon: v1's road paint lift over the land the ribbon lies on (world/road-markings.ts LIFT). */
+const STAGE_LINE_LIFT = 0.036;
+/** An edge line stops where another paving lies this far past the edge (m), or a mouth's blend passes this weight. */
+const STAGE_LINE_PROBE = 0.6;
+const STAGE_LINE_MOUTH = 0.2;
+
+/**
+ * Roads 2.5 (`NetworkDef.stageLines`): the stage road's lines as paint on its curve, where its paving's tile had them
+ * (`Surfacing.plain`: the ribbon lays the plain twin). Each edge line keeps `inset` m in from its own pavement edge (a
+ * road widening on one side moves that line alone), the centre line lies on the lane boundary (the reference line of a
+ * two-way road), so the lines are no longer a share of the road's width. An edge line stops where the edge opens: a
+ * side road's mouth, a lane or a landmark's paving beside it.
+ */
+function stageLines(
+  world: World,
+  net: Network,
+  field: NetField,
+  tiles: Tiles,
+): void {
+  const w = net.stage;
+  const hf = world.analytic;
+  for (const sp of w.props.spans) {
+    const plain = SURFACINGS[sp.props.material].plain;
+    if (!plain) continue;
+    const n = Math.max(1, Math.round((sp.to - sp.from) / STAGE_LINE_ROW));
+    const rows = Array.from(
+      { length: n + 1 },
+      (_, k) => sp.from + ((sp.to - sp.from) * k) / n,
+    );
+    // the lines: their world lateral at a frame (m, + left), the side whose edge stops them, their paint
+    const lines: {
+      at: (fr: Frame) => number;
+      edge: 0 | 1 | undefined;
+      paint: LinePaint;
+    }[] = [];
+    for (const side of [0, 1] as const) {
+      const sg = side === 0 ? 1 : -1;
+      const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+      lines.push({
+        at: (fr) => sg * (pave * scaleAt(w, fr.i, fr.f, side) - plain.inset),
+        edge: side,
+        paint: side === 0 ? plain.left : plain.right,
+      });
+    }
+    if (!w.sec.oneway)
+      lines.push({ at: () => 0, edge: undefined, paint: plain.centre });
+    const colour = plain.tone;
+    for (const line of lines) {
+      const shown = rows.map((s) => {
+        if (line.edge === undefined) return true;
+        const fr = frameAt(w, s);
+        const t = line.at(fr);
+        const sg = line.edge === 0 ? 1 : -1;
+        const o = t + sg * (plain.inset + STAGE_LINE_PROBE);
+        const ox = fr.x + fr.tz * o;
+        const oz = fr.z - fr.tx * o;
+        return (
+          mouthBlendAt(world, fr.x + fr.tz * t, fr.z - fr.tx * t) <
+            STAGE_LINE_MOUTH &&
+          !field.pavedByOther(ox, oz, hf.height(ox, oz), w, 0, 0.6) &&
+          !world.landmarks.some((l) => l.surfaceAt?.(ox, oz) === 'tarmac')
+        );
+      });
+      // runs of shown rows, each cut into the line's paint pieces, each piece one strip
+      for (let a = 0; a < rows.length;) {
+        if (!shown[a]) {
+          a++;
+          continue;
+        }
+        let b = a;
+        while (b + 1 < rows.length && shown[b + 1]) b++;
+        const s0 = rows[a];
+        const s1 = rows[b];
+        a = b + 1;
+        if (s1 - s0 < STAGE_LINE_MIN) continue;
+        for (const [p0, p1] of paintPieces(line.paint, plain.period, s0, s1))
+          stagePaint(w, hf, tiles, line.at, plain, colour, p0, p1);
+      }
+    }
+  }
+}
+
+/** The pieces of `paint` (repeating every `period` m of the road) inside [s0, s1]: one piece for a solid line. */
+export function paintPieces(
+  paint: LinePaint,
+  period: number,
+  s0: number,
+  s1: number,
+): [number, number][] {
+  if (paint === 'solid') return [[s0, s1]];
+  const out: [number, number][] = [];
+  for (let k = Math.floor(s0 / period); k * period < s1; k++)
+    for (const [a, b] of paint) {
+      const from = Math.max(s0, k * period + a);
+      const to = Math.min(s1, k * period + b);
+      if (to - from >= STAGE_LINE_PIECE) out.push([from, to]);
+    }
+  return out;
+}
+
+/** One strip of paint along `w` from s0 to s1 at the lateral `at` gives (rows every STAGE_LINE_ROW m). */
+function stagePaint(
+  w: Way,
+  hf: World['analytic'],
+  tiles: Tiles,
+  at: (fr: Frame) => number,
+  plain: PlainTile,
+  colour: number,
+  s0: number,
+  s1: number,
+): void {
+  const n = Math.max(1, Math.ceil((s1 - s0) / STAGE_LINE_ROW));
+  const fr0 = frameAt(w, s0);
+  const width = plain.width;
+  const acc = tiles.at(plain.fresh ? 'paintFresh' : 'paint', fr0.x, fr0.z);
+  let prev: [number, number] | undefined;
+  for (let k = 0; k <= n; k++) {
+    const fr = k === 0 ? fr0 : frameAt(w, s0 + ((s1 - s0) * k) / n);
+    const t = at(fr);
+    const ids = [-width / 2, width / 2].map((d) => {
+      const x = fr.x + fr.tz * (t + d);
+      const z = fr.z - fr.tx * (t + d);
+      return acc.v(
+        x,
+        hf.height(x, z) + STAGE_LINE_LIFT,
+        z,
+        d < 0 ? 0 : 1,
+        fr.s / PAINT_TILE,
+        colour,
+      );
+    }) as [number, number];
+    // (the right point first: wound to face up as the way's rows)
+    if (prev) acc.idx.push(prev[0], ids[0], ids[1], prev[0], ids[1], prev[1]);
+    prev = ids;
   }
 }
 

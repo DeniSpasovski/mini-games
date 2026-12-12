@@ -68,7 +68,7 @@ import { type MarkRow, MarkingBuilder } from './street-markings-mesh';
 import { stageSignMeshJob } from './stage-sign-mesh';
 import { buildingMeshJob } from './building-mesh';
 import { waterMeshJob } from './water-mesh';
-import { netMeshJob } from './v2/mesh';
+import { netMeshJob, plainTwin } from './v2/mesh';
 import { reedBedMeshJob } from './reed-bed';
 import type { World } from './world';
 import { GroundTerrain } from './heightfield';
@@ -466,7 +466,7 @@ export function junctionMouths(world: World): Mouth[] {
     // reach, not ending as a strip beside the pad)
     const fade =
       (tex === 'road_tarmac' || pad) &&
-      !LINED.has(roadSurfaceAt(world.map.road, j.along).texture)
+      !LINED.has(ribbonSurface(world, j.along).texture)
         ? BLEND_FADE
         : LINE_FADE;
     const box: Mouth['box'] = [
@@ -783,6 +783,21 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
   return group;
 }
 
+/**
+ * The stage road's surface at a distance along it as the ribbon lays it: the map's own (`RoadDef.sections`), or - where a
+ * v2 network paints the stage road's lines on its curve (`NetworkDef.stageLines`) - its tile's lineless twin
+ * (`Surfacing.plain`, v2/props.ts).
+ */
+function ribbonSurface(
+  world: World,
+  along: number,
+): ReturnType<typeof roadSurfaceAt> {
+  const at = roadSurfaceAt(world.map.road, along);
+  if (!world.gen.net?.stageLines) return at;
+  const plain = plainTwin(at.texture);
+  return plain ? { ...at, texture: plain } : at;
+}
+
 /** The stage road ribbon, one mesh per segment, and the dirt fade at its surface changes. */
 function* stageRoadJob(world: World, group: Group): Generator<void> {
   const samples = world.road.samples;
@@ -795,10 +810,10 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
   const starts: number[] = [];
   for (let i = 0; i < samples.length - 1;) {
     starts.push(i);
-    const at = roadSurfaceAt(world.map.road, samples[i].dist);
+    const at = ribbonSurface(world, samples[i].dist);
     let end = Math.min(samples.length - 1, i + SEGMENT);
     for (let j = i + 1; j <= end; j++) {
-      const next = roadSurfaceAt(world.map.road, samples[j].dist);
+      const next = ribbonSurface(world, samples[j].dist);
       if (next.texture !== at.texture || next.tone !== at.tone) {
         end = j;
         break;
@@ -838,7 +853,7 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
   for (const [si, start] of starts.entries()) {
     const end = starts[si + 1] ?? samples.length - 1;
     const rows = end - start + 1;
-    const segTex = roadSurfaceAt(world.map.road, samples[start].dist).texture;
+    const segTex = ribbonSurface(world, samples[start].dist).texture;
     // (+ two skirt vertices per row after the grid: the slab's chamfer down into the verge on each side)
     const nv = rows * (cols + 2);
     const pos = new Float32Array(nv * 3);
@@ -1006,10 +1021,10 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     const mesh = new Mesh(
       g,
       getRoadMaterial(
-        roadSurfaceAt(world.map.road, samples[start].dist).texture,
+        ribbonSurface(world, samples[start].dist).texture,
         0,
         undefined,
-        roadSurfaceAt(world.map.road, samples[start].dist).tone,
+        ribbonSurface(world, samples[start].dist).tone,
       ),
     );
     mesh.receiveShadow = true;

@@ -26,6 +26,7 @@ import {
 import type { MapDef } from '../maps/shared/types';
 import { loadQuality } from './quality';
 import { getTexture } from './textures';
+import { type Surfacing, SURFACINGS } from '../world/v2/props';
 
 /**
  * Baked asphalt for the paved roads: a colour map plus a normal map with the roughness packed in its alpha, per road
@@ -253,11 +254,17 @@ export function loadRoadSurface(
 /** The sets a map draws: its stage road, the paved side roads, and the city street kinds. Others load on demand. */
 export function roadSurfaceIds(map: MapDef): RoadSurfaceId[] {
   const ids = new Set<RoadSurfaceId>(['road_tarmac', 'road_tarmac_junction']);
+  // (a network that paints the stage's lines lays each lined tile's plain twin: world/v2/props.ts `plain`)
+  const lines = !!map.network?.stageLines;
   const add = (t?: string) => {
     if (t && isRoadSurface(t)) {
       ids.add(t);
       const j = JUNCTION_OF[t];
       if (j) ids.add(j);
+      const plain = lines
+        ? (SURFACINGS as Record<string, Surfacing | undefined>)[t]?.plain
+        : undefined;
+      if (plain) add(plain.tile);
     }
   };
   add(map.road.texture);

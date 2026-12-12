@@ -32,6 +32,7 @@ import {
   unionOutline,
 } from './junction';
 import { type Channel, channelise, enclosedGaps, paveGrid } from './islands';
+import type { LaneProfile } from './lanes';
 import { applyPatches } from './patches';
 import {
   junctionOf,
@@ -756,6 +757,14 @@ export interface Way {
    */
   k?: Float64Array;
   /**
+   * Its pavement widened [left, right] per sample on top of `k`, by the lanes it gains along its curve (roads 2.5,
+   * `NetworkDef.laneSpans`, `lanes.ts`): a multiplier on the side's pavement (1 = its section). Laterals stay in section
+   * metres; `worldT` / `sectionT` convert, the elements beyond the pavement move out with its edge.
+   */
+  kx?: [Float64Array, Float64Array];
+  /** Its lanes along the curve where their count changes (`laneSpans`): its lane lines are these, not the section's. */
+  lanes?: LaneProfile;
+  /**
    * A merging way's gore: per sample the lateral (this way's frame, + = left) of its host's near pavement edge, where
    * that edge lies within GORE_MAX of this way's pavement (NaN elsewhere), the host's surface there and the side it
    * lies on. The pavement reaches out to it (`goreAt`): the wedge between ramp and host is paved, no verge, no slab side.
@@ -888,19 +897,38 @@ export function hostEdgeAcross(
   };
 }
 
-/** Pavement scale of way `w` at sample i + fraction f (1 = its template section). */
-export function scaleAt(w: Way, i: number, f = 0): number {
-  const k = w.k;
-  if (!k) return 1;
-  const j = Math.min(k.length - 1, Math.max(0, i));
-  return k[j] + (k[Math.min(k.length - 1, j + 1)] - k[j]) * f;
+const sampled = (a: Float64Array, i: number, f: number): number => {
+  const j = Math.min(a.length - 1, Math.max(0, i));
+  return a[j] + (a[Math.min(a.length - 1, j + 1)] - a[j]) * f;
+};
+
+/**
+ * Pavement scale of way `w` at sample i + fraction f (1 = its template section): its width scale `k`, and on a side
+ * (0 left, 1 right) also the lanes it gains there (`kx`).
+ */
+export function scaleAt(w: Way, i: number, f = 0, side?: 0 | 1): number {
+  const k = w.k ? sampled(w.k, i, f) : 1;
+  return side !== undefined && w.kx ? k * sampled(w.kx[side], i, f) : k;
 }
 
-/** World lateral (m from the centreline, + left) of section lateral t on way `w` at sample i + f. */
-export function worldT(w: Way, i: number, f: number, t: number): number {
-  if (!w.k) return t;
-  const k = scaleAt(w, i, f);
-  const pave = t >= 0 ? w.sec.paveL : w.sec.paveR;
+/** Way `w`'s pavement is not its section's width somewhere (`k` / `kx`): laterals need converting. */
+export const scaled = (w: Way): boolean => !!(w.k || w.kx);
+
+/**
+ * World lateral (m from the centreline, + left) of section lateral t on way `w` at sample i + f. `extra` false: as if
+ * no lane were gained (`kx`) - a lane line of the lanes along the curve (`Way.lanes`) is placed in those metres.
+ */
+export function worldT(
+  w: Way,
+  i: number,
+  f: number,
+  t: number,
+  extra = true,
+): number {
+  if (!w.k && !(extra && w.kx)) return t;
+  const side = t >= 0 ? 0 : 1;
+  const k = scaleAt(w, i, f, extra ? side : undefined);
+  const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
   const u = Math.abs(t);
   return Math.sign(t) * (u <= pave ? u * k : u - pave * (1 - k));
 }
@@ -924,9 +952,10 @@ export function maxVerge(w: Way): number {
 
 /** Section lateral of world lateral t on way `w` at sample i + f (inverse of `worldT`). */
 export function sectionT(w: Way, i: number, f: number, t: number): number {
-  if (!w.k) return t;
-  const k = scaleAt(w, i, f);
-  const pave = t >= 0 ? w.sec.paveL : w.sec.paveR;
+  if (!scaled(w)) return t;
+  const side = t >= 0 ? 0 : 1;
+  const k = scaleAt(w, i, f, side);
+  const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
   const u = Math.abs(t);
   return Math.sign(t) * (u <= pave * k ? u / k : u + pave * (1 - k));
 }
@@ -1191,6 +1220,8 @@ export class Network {
   readonly goreHatch: boolean;
   /** `NetworkDef.stageRibbon`. */
   readonly stageRibbon: boolean;
+  /** `NetworkDef.stageLines` (only under `stageRibbon`). */
+  readonly stageLines: boolean;
   /** `NetworkDef.carvedLand`: the land between two roads keeps its carved banks (`NetField` between-roads cap). */
   readonly carvedLand: boolean;
   /** `NetworkDef.levelGaps`: the outlines (and each channel's fill, `buildChannels`). */
@@ -1280,6 +1311,7 @@ export class Network {
     this.solidLanes = def.solidLanes ?? [];
     this.goreHatch = def.goreHatch ?? false;
     this.stageRibbon = def.stageRibbon ?? false;
+    this.stageLines = this.stageRibbon && !!def.stageLines;
     this.carvedLand = def.carvedLand ?? false;
     this.levelGaps = [...(def.levelGaps ?? [])];
     this.shoulders = def.shoulders ?? [];
@@ -1553,9 +1585,8 @@ export class Network {
       const row = (s: number) => {
         const i = Math.min(w.al.n - 1, Math.round(s / STEP));
         const { x, z, tx, tz } = cutAt(w.al, s, fr);
-        const k = scaleAt(w, i);
-        const l = w.sec.paveL * k;
-        const r = w.sec.paveR * k;
+        const l = w.sec.paveL * scaleAt(w, i, 0, 0);
+        const r = w.sec.paveR * scaleAt(w, i, 0, 1);
         const open = (left: boolean) =>
           !!w.mouthGaps?.some(
             (g) => g.left === left && s >= g.from - 0.01 && s <= g.to + 0.01,
@@ -2848,7 +2879,7 @@ export class Network {
           if (skip?.(w)) continue;
           projectOnSegment(w.al, i, x, z, pr);
           if (pr.d > reach) continue;
-          if (w.k) pr.t = sectionT(w, pr.i, pr.f, pr.t);
+          if (scaled(w)) pr.t = sectionT(w, pr.i, pr.f, pr.t);
           const old = out.get(w.index);
           if (!old || pr.d < old.d) out.set(w.index, { ...pr });
         }
@@ -4509,10 +4540,10 @@ export class Network {
           if (e.atEnd ? e.way.merge1 : e.way.merge0) continue;
           const arm = this.armOf(node, e.way, e.atEnd);
           const cos = Math.abs(arm.dx * pr.tx + arm.dz * pr.tz);
+          const lf = arm.dx * pr.tz - arm.dz * pr.tx > 0;
           const side =
-            (arm.dx * pr.tz - arm.dz * pr.tx > 0
-              ? stage.sec.paveL
-              : stage.sec.paveR) * scaleAt(stage, i);
+            (lf ? stage.sec.paveL : stage.sec.paveR) *
+            scaleAt(stage, i, 0, lf ? 0 : 1);
           const cut = Math.min(
             arm.maxCut,
             side / Math.max(0.3, Math.sqrt(1 - cos * cos)) + 0.2,
@@ -4842,7 +4873,7 @@ export class Network {
         const dot = a.dx * b.dx + a.dz * b.dz;
         if (dot > THROUGH_COS) continue;
         // (a loop meeting itself, a surveyed width: no one line to bend the two into)
-        if (a.way === b.way || a.way.k || b.way.k) continue;
+        if (a.way === b.way || scaled(a.way) || scaled(b.way)) continue;
         if (
           Math.abs(a.hwL - b.hwR) > THROUGH_WIDTH ||
           Math.abs(a.hwR - b.hwL) > THROUGH_WIDTH
@@ -5066,7 +5097,8 @@ export class Network {
       const x = al.x[i] + (al.x[i + 1] - al.x[i]) * f;
       const z = al.z[i] + (al.z[i + 1] - al.z[i]) * f;
       const pave =
-        (left ? st.sec.paveL : st.sec.paveR) * scaleAt(st, i, f) - inset;
+        (left ? st.sec.paveL : st.sec.paveR) * scaleAt(st, i, f, left ? 0 : 1) -
+        inset;
       return [x + al.tz[i] * pave * sg, z - al.tx[i] * pave * sg];
     };
     // station and signed offset of a point from the stage line (the samples near the node)
@@ -5091,7 +5123,9 @@ export class Network {
     };
     const paveAt = (s: number) => {
       const i = Math.min(al.n - 2, sampleAt(al, Math.max(0, s)));
-      return (left ? st.sec.paveL : st.sec.paveR) * scaleAt(st, i);
+      return (
+        (left ? st.sec.paveL : st.sec.paveR) * scaleAt(st, i, 0, left ? 0 : 1)
+      );
     };
     return { edge, onStage, paveAt, tx0: al.tx[i0], tz0: al.tz[i0] };
   }
@@ -5128,14 +5162,19 @@ export class Network {
       const fwd = k === 0 ? a.atEnd : !a.atEnd;
       for (const i of out) {
         const d = a.atEnd ? L - al.s[i] : al.s[i];
-        const sc = scaleAt(a.way, i);
         xs.push(al.x[i]);
         zs.push(al.z[i]);
         txs.push(fwd ? al.tx[i] : -al.tx[i]);
         tzs.push(fwd ? al.tz[i] : -al.tz[i]);
         ss.push(k === 0 ? -d : d);
-        pl.push((fwd ? a.way.sec.paveL : a.way.sec.paveR) * sc);
-        pr.push((fwd ? a.way.sec.paveR : a.way.sec.paveL) * sc);
+        pl.push(
+          (fwd ? a.way.sec.paveL : a.way.sec.paveR) *
+            scaleAt(a.way, i, 0, fwd ? 0 : 1),
+        );
+        pr.push(
+          (fwd ? a.way.sec.paveR : a.way.sec.paveL) *
+            scaleAt(a.way, i, 0, fwd ? 1 : 0),
+        );
       }
     });
     const n = xs.length;
@@ -5211,8 +5250,8 @@ export class Network {
     const left: number[] = [];
     const right: number[] = [];
     for (let i = 0; i < n; i++) {
-      const l = w.sec.paveL * scaleAt(w, i);
-      const r = w.sec.paveR * scaleAt(w, i);
+      const l = w.sec.paveL * scaleAt(w, i, 0, 0);
+      const r = w.sec.paveR * scaleAt(w, i, 0, 1);
       left.push(x[i] + tz[i] * l, z[i] - tx[i] * l);
       right.push(x[i] - tz[i] * r, z[i] + tx[i] * r);
     }
@@ -7097,8 +7136,8 @@ export class Network {
       if (Math.abs(dx * tx[i] + dz * tz[i]) > SPOT_ALONG) continue;
       const lat = dx * tz[i] - dz * tx[i];
       if (
-        lat > w.sec.paveL * scaleAt(w, i) ||
-        -lat > w.sec.paveR * scaleAt(w, i)
+        lat > w.sec.paveL * scaleAt(w, i, 0, 0) ||
+        -lat > w.sec.paveR * scaleAt(w, i, 0, 1)
       )
         continue;
       ys.push(spots.pts[k * 3 + 1]);
@@ -7132,7 +7171,10 @@ export class Network {
       const on: Way[] = [];
       for (const [qi, p] of this.nearLines(sx, sz, 16, near)) {
         const q = this.ways[qi];
-        const half = Math.max(q.sec.paveL, q.sec.paveR) * scaleAt(q, p.i);
+        const half = Math.max(
+          q.sec.paveL * scaleAt(q, p.i, 0, 0),
+          q.sec.paveR * scaleAt(q, p.i, 0, 1),
+        );
         if (Math.abs(p.t) <= half) on.push(q);
       }
       for (const nd of joints) {
@@ -7215,7 +7257,8 @@ export class Network {
         // (a split's node spot counts for each branch: `spotOwners`)
         if (
           !this.spotAtSplit.has(k) &&
-          (lat > halfL * scaleAt(w, i) || -lat > halfR * scaleAt(w, i))
+          (lat > halfL * scaleAt(w, i, 0, 0) ||
+            -lat > halfR * scaleAt(w, i, 0, 1))
         )
           continue;
         const y = spots.pts[k * 3 + 1];
@@ -7474,7 +7517,8 @@ export class Network {
         const p = near.get(st.index);
         if (!p) continue;
         const ps = p.t >= 0 ? st.sec.paveL : st.sec.paveR;
-        const gap = Math.abs(p.t) - ps * scaleAt(st, p.i, p.f) - pave;
+        const gap =
+          Math.abs(p.t) - ps * scaleAt(st, p.i, p.f, p.t >= 0 ? 0 : 1) - pave;
         gaps[i] = gap;
         const k = Math.min(p.i + 1, base[st.index].length - 1);
         target[i] =
@@ -8119,7 +8163,7 @@ export class Network {
     const pave = left ? sec.paveL : sec.paveR;
     const u = Math.abs(t);
     // cross slope and crown over WORLD metres (a narrowed stage pavement keeps its slopes)
-    const kk = w.k ? scaleAt(w, i, f) : 1;
+    const kk = scaled(w) ? scaleAt(w, i, f, t >= 0 ? 0 : 1) : 1;
     const pav = (uu: number) => y + (a * (left ? uu : -uu) - c * uu) * kk;
     if (u <= pave) return pav(u);
     const base = pav(pave);
@@ -8154,7 +8198,7 @@ export class Network {
     const sec = w.sec;
     const left = t >= 0;
     const pave = left ? sec.paveL : sec.paveR;
-    const kk = w.k ? scaleAt(w, i, f) : 1;
+    const kk = scaled(w) ? scaleAt(w, i, f, t >= 0 ? 0 : 1) : 1;
     const u = Math.abs(t);
     // world lateral: the pavement narrowed by kk, the elements beyond it at their own width
     const uw = u <= pave ? u * kk : pave * kk + (u - pave);

@@ -22,6 +22,7 @@ import {
   ST_DECK,
   ST_GROUND,
   scaleAt,
+  scaled,
   sectionT,
   ST_TUNNEL,
   WALL_CUT,
@@ -1563,7 +1564,7 @@ export class NetField {
         f: 0,
         d: 0,
       });
-      if (w.k) pr.t = sectionT(w, pr.i, pr.f, pr.t);
+      if (scaled(w)) pr.t = sectionT(w, pr.i, pr.f, pr.t);
       best.set(wi, pr);
     }
     return best;
@@ -3026,7 +3027,7 @@ export class NetField {
             (at(0, D) - at(0, -D)) /
             (2 * D) /
             (Math.abs(p.t) <= (left ? w.sec.paveL : w.sec.paveR)
-              ? scaleAt(w, p.i, p.f)
+              ? scaleAt(w, p.i, p.f, left ? 0 : 1)
               : 1);
           const k = p.f < 0.5 ? p.i : p.i + 1;
           const gx = gs * w.al.tx[k] + gt * w.al.tz[k];
@@ -3057,7 +3058,7 @@ export class NetField {
           (h - net.surfaceAt(w, p.i, p.f, tIn)) /
           (p.t - tIn || 1) /
           (Math.abs(p.t) <= (left ? w.sec.paveL : w.sec.paveR)
-            ? scaleAt(w, p.i, p.f)
+            ? scaleAt(w, p.i, p.f, left ? 0 : 1)
             : 1);
         const k = p.f < 0.5 ? p.i : p.i + 1;
         const tx = w.al.tx[k];

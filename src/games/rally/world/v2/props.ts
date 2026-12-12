@@ -103,6 +103,26 @@ export type SurfacingId =
 /** A map road tile: the stage road textures and the junction asphalts they blend into (`engine/road-surface.ts`). */
 export type RoadTile = RoadTexture | 'road_tarmac_new_junction';
 
+/** A painted line along a road: `'solid'`, or its paint as [from, to] m pieces within each `period` (dashes, wear). */
+export type LinePaint = 'solid' | readonly (readonly [number, number])[];
+
+/** A lined tile's twin without lines, and its lines as paint (`Surfacing.plain`). */
+export interface PlainTile {
+  tile: RoadTile;
+  /** Edge lines' centres in from the pavement edges, and every line's width (m). */
+  inset: number;
+  width: number;
+  /** The paint's brightness (vertex colour) and the metres its pieces repeat over (the tile's length). */
+  tone: number;
+  period: number;
+  /** Crisp new paint (a new road's lines), not the worn paint tile. */
+  fresh?: boolean;
+  /** The left edge, centre (two-way roads) and right edge lines. */
+  left: LinePaint;
+  centre: LinePaint;
+  right: LinePaint;
+}
+
 export interface Surfacing {
   id: SurfacingId;
   base: PaveBase;
@@ -112,6 +132,13 @@ export interface Surfacing {
   junction?: RoadTile;
   /** Lane / edge lines are part of the tile (no painted lines on top). */
   lines: boolean;
+  /**
+   * The same tile without its lines, and those lines as they are on the road (m): edge lines `inset` in from each
+   * pavement edge, a centre line between the directions, `width` wide. Where the network paints a road's lines on its
+   * curve (`NetworkDef.stageLines`) it lays this tile and paints these: the lines keep their place when the road widens
+   * or gains a lane, instead of stretching with the tile.
+   */
+  plain?: PlainTile;
   /** The state its artwork shows (by eye), until the shader draws the track's own. */
   condition: Condition;
 }
@@ -163,20 +190,62 @@ export const SURFACINGS: Readonly<Record<SurfacingId, Surfacing>> = {
     false,
     USED,
   ),
-  road_tarmac_lines: tile(
-    'road_tarmac_lines',
-    'asphalt',
-    true,
-    USED,
-    'road_tarmac_plain_junction',
-  ),
-  road_tarmac_new: tile(
-    'road_tarmac_new',
-    'asphalt',
-    true,
-    FRESH,
-    'road_tarmac_new_junction',
-  ),
+  // (their baked lines: 13 px of 512 at u 0.05 / 0.5 / 0.95 over 2.08 half widths - about 0.15 m wide, 0.18 m in on
+  // a 5.8 m road)
+  road_tarmac_lines: {
+    ...tile(
+      'road_tarmac_lines',
+      'asphalt',
+      true,
+      USED,
+      'road_tarmac_plain_junction',
+    ),
+    // (the old road's worn lines, measured off the tile: broken left edge, gaps in the centre line)
+    plain: {
+      tile: 'road_tarmac_plain',
+      inset: 0.18,
+      width: 0.14,
+      tone: 0.68,
+      period: 7,
+      left: [
+        [0, 1.03],
+        [1.09, 1.41],
+        [1.81, 3.47],
+        [3.83, 5.36],
+        [5.77, 6.73],
+      ],
+      centre: [
+        [0, 4.57],
+        [4.95, 6.32],
+        [6.54, 7],
+      ],
+      right: [
+        [0.08, 3.16],
+        [3.23, 3.61],
+        [3.69, 7],
+      ],
+    },
+  },
+  road_tarmac_new: {
+    ...tile(
+      'road_tarmac_new',
+      'asphalt',
+      true,
+      FRESH,
+      'road_tarmac_new_junction',
+    ),
+    plain: {
+      tile: 'road_tarmac_new_plain',
+      inset: 0.18,
+      width: 0.14,
+      tone: 0.92,
+      period: 7,
+      fresh: true,
+      left: 'solid',
+      centre: 'solid',
+      right: 'solid',
+    },
+  },
   road_tarmac_new_plain: tile(
     'road_tarmac_new_plain',
     'asphalt',
