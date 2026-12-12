@@ -1148,10 +1148,21 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	vec3 cv = ( viewMatrix * vec4( wsHeadCentre, 1.0 ) ).xyz;
 	vec3 sideV = ( viewMatrix * vec4( wsHeadSide, 0.0 ) ).xyz;
 	vec3 so = s.position - cv;
-	// From about 3 m out one beam from the light's own lamp face (the centred ones: between the lamps, one pool on the road).
+	// Far out one beam from the light's own lamp face (the centred ones: between the lamps, one pool on the road).
 	vec3 lc = s.position - p + back;
 	float dc = length( lc );
 	float w = getSpotAttenuation( s.coneCos, s.penumbraCos, dot( lc / dc, s.direction ) ) * getDistanceAttenuation( dc, s.distance, s.decay ) * dc * dc / ( dc * dc + wsHeadLens * wsHeadLens );
+	if ( dc < 15.0 && dot( so, so ) < 0.04 ) {
+		// The centred beams out to ~15 m: one beam from each lamp, overlapping in the middle (each lamp's pool starts at its
+		// own side; further out they are one).
+		vec3 l1 = lc + sideV;
+		vec3 l2 = lc - sideV;
+		float d1 = length( l1 );
+		float d2 = length( l2 );
+		float w2 = 0.5 * ( getSpotAttenuation( s.coneCos, s.penumbraCos, dot( l1 / d1, s.direction ) ) * getDistanceAttenuation( d1, s.distance, s.decay ) * d1 * d1 / ( d1 * d1 + wsHeadLens * wsHeadLens )
+			+ getSpotAttenuation( s.coneCos, s.penumbraCos, dot( l2 / d2, s.direction ) ) * getDistanceAttenuation( d2, s.distance, s.decay ) * d2 * d2 / ( d2 * d2 + wsHeadLens * wsHeadLens ) );
+		w = mix( w2, w, smoothstep( 8.0, 15.0, dc ) );
+	}
 	if ( dc < 3.0 && wsHeadUnits > 0 ) {
 		// Closer, the light comes from the car's own lit units (the centred beams: all of them; a beam at one lamp: that
 		// side's), each lighting through its lens: a wall at the bumper shows a patch per unit, in the lens's shape.

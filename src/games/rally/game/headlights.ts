@@ -37,6 +37,11 @@ export const DEFAULT_HEADLIGHTS: CarHeadlightsDef = {
  * shows two hard-edged white pools in daylight. */
 const DAY_BEAM = 0.15;
 const DAY_ANGLE = 0.75;
+/** The beam in the air: none under this haze (clear air, `carLights`), full from this one (rain of ~2 km visibility, fog). */
+const MIN_HAZE = 0.02;
+const FULL_HAZE = 0.3;
+/** How much further (rad) than the car's beam angle its low beam fades out to the sides. */
+const EDGE_FADE = 0.2;
 /** Visible beam length (m) and the cone's radius at its far end. */
 const CONE_LENGTH = 28;
 const CONE_RADIUS = 5.5;
@@ -104,13 +109,13 @@ export function headlightMount(p: Pick<CarPhysicsDef, 'front' | 'rear'>): {
 /**
  * The car's headlights at night (`Environment.night`): a narrow bright low beam (both lamps as one; one from each lamp
  * with `perLamp`, the rain / fog lights), a wide dim spill for the verges and two soft additive cones for the beam seen
- * in the air. Children of the car, so they follow its pitch and roll. One low beam casts shadows on high quality only
+ * in rain / fog. Children of the car, so they follow its pitch and roll. One low beam casts shadows on high quality only
  * (one extra shadow pass over what the beam covers; medium / low keep the light and drop the shadow). Created before the
  * first compile: lights are compiled into every lit shader.
  * `day` (lights on in daytime rain / fog): the two low beams only, never shadowed - they show as a glare on the wet road
  * ahead; the spill, the shadow pass and the air cones show nothing in daylight (a cone seen from the side reads as a
  * glowing rod).
- * `haze` (0..1, rain / fog in the air) brightens the cones at night: droplets scatter the beam.
+ * `haze` (0..1, rain / fog in the air) shows the cones at night: droplets scatter the beam (clear air: no cones).
  */
 export class Headlights {
   readonly group = new Group();
@@ -222,11 +227,15 @@ export class Headlights {
     this.beamMat.uniforms.uTint.value
       .copy(this.color)
       .lerp(new Color(1, 1, 1), 0.2);
-    // Brighter lamps show a stronger beam in the air, old dim ones a faint one; rain and fog light it up a little (more
-    // and the cone's top shows as a white dome over the roof from the chase camera).
+    // The beam shows in the air only where something scatters it (rain, fog): in clear air a real beam is invisible, only
+    // what it lands on lights up. Brighter lamps show a stronger beam, old dim ones a faint one; thick fog a little more
+    // (more and the cone's top shows as a white dome over the roof from the chase camera).
     this.beamMat.uniforms.uSpread.value = def.angle * CLIP_SPREAD;
     this.beamMat.uniforms.uGain.value =
-      Math.min(1.4, 0.4 + 0.6 * def.power) * level * (1 + 0.4 * haze * haze);
+      Math.min(1.4, 0.4 + 0.6 * def.power) *
+      level *
+      Math.min(1, haze / FULL_HAZE) *
+      (1 + 0.4 * haze * haze);
     const spot = (
       side: number,
       aim: number,
@@ -257,13 +266,18 @@ export class Headlights {
     // Low beam: one per lamp, at the lamp (`perLamp`), one of them casting the shadow (high, night): what it hides the
     // other lamp still lights, the half shadow a real pair of lamps throws, for one shadow pass. Else both lamps as one,
     // centred (one spot light less in every lit shader).
+    // Across, a real low beam fades out smoothly to each side of its full core (the sharp edge is the cut-off on top,
+    // `wsLowBeam`): the core is the car's (`angle` x (1 - `penumbra`)), its edge fades out EDGE_FADE rad further, so the
+    // road shows a wide fan, not a round spotlight.
+    const core = def.angle * (1 - def.penumbra);
+    const across = def.angle + EDGE_FADE;
     for (const side of perLamp ? [-1, 1] : [0])
       spot(
         side,
         60,
         -0.9,
-        def.angle * (day ? DAY_ANGLE : 1),
-        day ? 1 : def.penumbra,
+        day ? def.angle * DAY_ANGLE : across,
+        day ? 1 : 1 - core / across,
         (perLamp ? BEAM / 2 : BEAM) * def.power * level * (day ? DAY_BEAM : 1),
         170,
         side !== -1 && quality === 'high' && !day,
@@ -280,7 +294,7 @@ export class Headlights {
         90,
         false,
       );
-    for (const side of day ? [] : [-1, 1]) {
+    for (const side of day || haze < MIN_HAZE ? [] : [-1, 1]) {
       const geo = new ConeGeometry(
         CONE_RADIUS * (def.angle / CONE_ANGLE),
         CONE_LENGTH,
