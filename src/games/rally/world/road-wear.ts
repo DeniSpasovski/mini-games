@@ -235,13 +235,13 @@ attribute vec2 rwC;
 varying vec3 vRwA;
 varying vec4 vRwB;
 varying vec2 vRwC;
-varying vec2 vRwXZ;`;
+varying vec3 vRwXZ;`;
 
 export const ROAD_WEAR_VERTEX = /* glsl */ `
 vRwA = rwA;
 vRwB = rwB;
 vRwC = rwC;
-vRwXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;`;
+vRwXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xzy;`;
 
 /** The road shaders' value noise (`rsHash` / `rsNoise`, engine/road-surface.ts). */
 export const ROAD_NOISE = /* glsl */ `
@@ -281,7 +281,9 @@ ${ROAD_BROKEN_EDGE}
 varying vec3 vRwA;
 varying vec4 vRwB;
 varying vec2 vRwC;
-varying vec2 vRwXZ;
+varying vec3 vRwXZ;
+uniform sampler2D tMacro;
+float rwLit = 0.0;
 float rwCover = 0.0;
 float rwMud = 0.0;
 float rwMudThick = 0.0;
@@ -298,7 +300,7 @@ float rwLine( float d, float hw, float pix ) {
 /** Inside the asphalt's map block (after the tone / patches: `rsM` = (u * 6, metres along)). */
 export const ROAD_WEAR_FRAGMENT = /* glsl */ `
 {
-  vec2 wp = vRwXZ;
+  vec2 wp = vRwXZ.xy;
   vec2 dpx = dFdx( wp );
   vec2 dpy = dFdy( wp );
   float lat = vRwA.x;
@@ -453,12 +455,24 @@ export const ROAD_WEAR_FRAGMENT = /* glsl */ `
       diffuseColor.rgb *= 1.0 - RW_RUB * rwRub;
     }
   }
+  // Fallen litter under the crowns (world/road-litter.ts): blown to the edges (~1 m) and a little along the centre, a
+  // thin scatter elsewhere, the four wheel paths swept clear by the traffic; flat on the smooth asphalt.
+  {
+    float ae = abs( lat );
+    float pathD = min( abs( ae - 0.42 * hw - 0.8 ), abs( ae - 0.42 * hw + 0.8 ) );
+    float lm = max( max( 1.0 - smoothstep( 0.2, 1.3, hw - ae ), 0.3 * ( 1.0 - smoothstep( 0.1, 0.6, ae ) ) ), 0.15 ) * smoothstep( 0.15, 0.55, pathD );
+    vec3 cl;
+    float lr;
+    rwLit = rlLitter( wp, vRwXZ.z, lm * ( 1.0 - rwCover ), 1.0, dpx, dpy, cl, lr ) * ( 1.0 - rwBroken );
+    diffuseColor.rgb = mix( diffuseColor.rgb, cl, rwLit );
+  }
 }`;
 
 /** After the roughness line: dust and mud are matte (wet: glossier), sealant and rubber a little smoother. */
 export const ROAD_WEAR_ROUGHNESS = /* glsl */ `
-roughnessFactor = mix( roughnessFactor, mix( 1.0 - 0.22 * rwMudThick, 0.55, wsWet.x ), max( rwCover, rwBroken ) ) * ( 1.0 - 0.3 * rwSeal - 0.12 * rwRub );`;
+roughnessFactor = mix( roughnessFactor, mix( 1.0 - 0.22 * rwMudThick, 0.55, wsWet.x ), max( rwCover, rwBroken ) ) * ( 1.0 - 0.3 * rwSeal - 0.12 * rwRub );
+roughnessFactor = mix( roughnessFactor, mix( 0.96, 0.6, wsWet.x ), rwLit );`;
 
 /** After the normal map: under dust and mud the asphalt grain is filled (flatter). */
 export const ROAD_WEAR_NORMAL = /* glsl */ `
-normal = normalize( mix( normal, nonPerturbedNormal, 0.75 * rwCover + 0.5 * rwSeal ) );`;
+normal = normalize( mix( normal, nonPerturbedNormal, min( 1.0, 0.75 * rwCover + 0.5 * rwSeal + 0.8 * rwLit ) ) );`;
