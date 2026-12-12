@@ -271,7 +271,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution.
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
-- **Motion blur (High, trial, off):** `engine/motion-blur.ts`, on with `?mblur=1` (shutter 1/90 s) or `?mblur=<n>` (1/n s);
+- **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
+  in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
   console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
   render: a pixel's path comes from its depth and the camera's last two poses; the car is drawn once more, depth only, and
   takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). The blur is the tile

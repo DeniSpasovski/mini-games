@@ -363,9 +363,10 @@ export class MotionBlur {
       const mesh = o as Mesh;
       if (mesh.isMesh) {
         const mat = mesh.material;
-        // Whatever writes depth is the car's surface in the picture's depth too (its glass as well).
+        // Whatever writes depth is the car's surface in the picture's depth too (its glass as well). One such
+        // material is enough: a tyre's second one is the print on its sidewall, which writes none.
         const solid = Array.isArray(mat)
-          ? mat.every((m) => m.depthWrite)
+          ? mat.some((m) => m.visible && m.depthWrite)
           : mat.depthWrite;
         if (solid) return;
       } else if (

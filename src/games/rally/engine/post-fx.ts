@@ -60,7 +60,7 @@ const AO = {
 };
 const AO_INTENSITY = 0.7;
 
-/** Motion blur trial (`?mblur=1`): the shutter time in s. */
+/** `?mblur=1`: the shutter time in s. */
 const MOTION_SHUTTER = 1 / 90;
 
 const QUAD_VERT = /* glsl */ `
@@ -407,7 +407,7 @@ export interface PostFxOptions {
   dropSpeed: number;
   /** Photo mode lens (depth of field, exposure); null = none. Lens drops are off while it is set. */
   photo: PhotoLens | null;
-  /** Motion blur while driving (trial, engine/motion-blur.ts): the shutter time in s, 0 = off. Not in photo mode. */
+  /** Motion blur while driving (engine/motion-blur.ts): the shutter time in s, 0 = off. Not in photo mode. */
   motion: number;
 }
 
@@ -945,18 +945,19 @@ export class PostFx {
 
 /**
  * The effects for a High quality page: night glow from `night`, day bloom mix and AO from the options; `?bloom=<mix>`
- * (0 = off) and `?ao=0|1` override them for testing. `?mblur=<n>` turns the motion blur trial on with a shutter of
- * 1/n s (`?mblur=1` = 1/90 s).
+ * (0 = off) and `?ao=0|1` override them for testing, `?mblur=<n>` the motion blur (a shutter of 1/n s, `?mblur=1` =
+ * 1/90 s, `?mblur=0` = off).
  */
 export function postFxFromUrl(
   night: number,
   day: number,
   ao: boolean,
+  motion = 0,
 ): PostFxOptions {
   const p = new URLSearchParams(location.search);
   const bloom = Number(p.get('bloom') ?? Number.NaN);
   const aoParam = p.get('ao');
-  const mblur = Number(p.get('mblur') ?? 0);
+  const mblur = Number(p.get('mblur') ?? Number.NaN);
   return {
     night,
     day: Number.isFinite(bloom) ? bloom : day,
@@ -964,7 +965,13 @@ export function postFxFromUrl(
     drops: 0,
     dropSpeed: 0,
     photo: null,
-    motion: mblur > 1 ? 1 / mblur : mblur > 0 ? MOTION_SHUTTER : 0,
+    motion: !Number.isFinite(mblur)
+      ? motion
+      : mblur > 1
+        ? 1 / mblur
+        : mblur > 0
+          ? MOTION_SHUTTER
+          : 0,
   };
 }
 

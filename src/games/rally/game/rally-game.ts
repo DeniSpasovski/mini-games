@@ -124,6 +124,7 @@ import { InputController, type InputAction } from './input';
 import { PAD_STEER_LABELS } from './pad-steering';
 import {
   BLOOM_MIX,
+  MOTION_SHUTTER,
   OBJECT_DISTANCE,
   RENDER_SCALE,
   type RallySettings,
@@ -789,6 +790,7 @@ export class RallyGame {
           this.env.lightNeed >= LIGHTS_MIN_NEED ? this.env.lightNeed : 0,
           BLOOM_MIX[this.opts.settings.bloom],
           this.opts.settings.ambientOcclusion,
+          MOTION_SHUTTER[this.opts.settings.motionBlur],
         ),
       );
     this.post?.setMotionRigid(this.model.root);
@@ -972,10 +974,12 @@ export class RallyGame {
     this.autoScale = s.renderScale === 'auto';
     if (!this.autoScale || old.renderScale !== 'auto')
       this.setRenderScale(RENDER_SCALE[s.renderScale]);
-    // Bloom / AO (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
+    // Bloom / AO / motion blur (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
     if (old.bloom !== s.bloom) this.post?.set({ day: BLOOM_MIX[s.bloom] });
     if (old.ambientOcclusion !== s.ambientOcclusion)
       this.post?.set({ ao: s.ambientOcclusion });
+    if (old.motionBlur !== s.motionBlur)
+      this.post?.set({ motion: MOTION_SHUTTER[s.motionBlur] });
     this.model.setBadge({
       number: s.carNumber,
       rally: rallyName(this.world.stageDef.name),
