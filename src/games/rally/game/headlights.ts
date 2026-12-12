@@ -215,7 +215,8 @@ export class Headlights {
       if (shadow) {
         l.castShadow = true;
         l.shadow.mapSize.set(2048, 2048);
-        l.shadow.camera.near = 1;
+        // (a wall at the bumper is well inside a metre: it still shades what is behind it)
+        l.shadow.camera.near = 0.1;
         l.shadow.camera.far = distance;
         shadowCasterLayers(l.shadow.camera);
         l.shadow.bias = -0.0008;
@@ -303,6 +304,8 @@ export class Headlights {
     const { x, y, z, lens } = this.lamp;
     const u = worldUniforms;
     u.wsHeadCentre.value.set(0, y, z + LIGHT_AHEAD).applyMatrix4(g.matrixWorld);
+    this.at.set(0, y, z).applyMatrix4(g.matrixWorld);
+    u.wsHeadBack.value.copy(this.at).sub(u.wsHeadCentre.value);
     this.at.set(x, y, z + LIGHT_AHEAD).applyMatrix4(g.matrixWorld);
     u.wsHeadSide.value.copy(this.at).sub(u.wsHeadCentre.value);
     u.wsHeadLens.value = lens;

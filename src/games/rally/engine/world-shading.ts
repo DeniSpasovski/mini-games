@@ -125,10 +125,11 @@ export const worldUniforms = {
   /** The car's up in world space (`setHeadBeam`): the low beam's cut-off follows the car's pitch and roll (`wsLowBeam`). */
   wsCarUp: { value: new Vector3(0, 1, 0) },
   /**
-   * The car's head lamps (`Headlights.sync`): the centred beams' light, from it to the right-hand lamp (half their
-   * spacing) and one lamp's lens radius (m), for the beam's near field (`wsLowBeam`).
+   * The car's head lamps (`Headlights.sync`): the centred beams' light, from it back to the lamp faces, from it to the
+   * right-hand lamp (half their spacing) and one lamp's lens radius (m), for the beam's near field (`wsLowBeam`).
    */
   wsHeadCentre: { value: new Vector3(0, -1e6, 0) },
+  wsHeadBack: { value: new Vector3() },
   wsHeadSide: { value: new Vector3() },
   wsHeadLens: { value: 0.08 },
   /** 0..1: how much the street lamps glow (`Environment.lightNeed`). */
@@ -1075,36 +1076,58 @@ const LOW_BEAM = {
   glare: 0.04,
   hot: 0.035,
   fall: 0.07,
+  /** Light on a surface (m): never more than the beam gives straight ahead at this distance. */
+  clamp: 4,
 };
 const LOW_BEAM_PARS = /* glsl */ `
 uniform vec3 wsCarUp;
 uniform vec3 wsHeadCentre;
+uniform vec3 wsHeadBack;
 uniform vec3 wsHeadSide;
 uniform float wsHeadLens;
 #if NUM_SPOT_LIGHTS > 0
 void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
-	if ( s.distance < 20.0 || ! l.visible ) return;
-	// three lights it as one point (1 / r^2). The centred beams stand for both lamps: up close the light comes from the
-	// two lamps at their spacing, each a lit lens (a disc of radius a gives I / ( d^2 + a^2 ) on its axis), so a wall at
-	// the bumper shows two soft patches instead of one pinpoint. Far off it is 1.
-	vec3 toL = s.position - p;
-	float r2 = dot( toL, toL );
+	if ( s.distance < 20.0 ) return;
+	// three lights it as one point (1 / r^2). Up close the light comes from the lamps' own faces, each a lit lens (a disc
+	// of radius a gives I / ( d^2 + a^2 ) on its axis). The centred beams stand for both lamps: there each lamp's own cone
+	// and distance light the surface, so a wall at the bumper shows two patches, one ahead of each lamp, not one between
+	// (blending to one beam from the lamps' centre by 3 m).
+	// Far off it is the same as before.
+	vec3 back = ( viewMatrix * vec4( wsHeadBack, 0.0 ) ).xyz;
 	float a2 = wsHeadLens * wsHeadLens;
-	float near;
+	vec3 toL = s.position - p;
 	if ( distance( s.position, ( viewMatrix * vec4( wsHeadCentre, 1.0 ) ).xyz ) < 0.2 ) {
 		vec3 side = ( viewMatrix * vec4( wsHeadSide, 0.0 ) ).xyz;
-		vec3 l1 = toL + side;
-		vec3 l2 = toL - side;
-		near = 0.5 * r2 * ( 1.0 / ( dot( l1, l1 ) + a2 ) + 1.0 / ( dot( l2, l2 ) + a2 ) );
+		vec3 l1 = toL + back + side;
+		vec3 l2 = toL + back - side;
+		float d1 = length( l1 );
+		float d2 = length( l2 );
+		float w1 = getSpotAttenuation( s.coneCos, s.penumbraCos, dot( l1 / d1, s.direction ) ) * getDistanceAttenuation( d1, s.distance, s.decay ) * d1 * d1 / ( d1 * d1 + a2 );
+		float w2 = getSpotAttenuation( s.coneCos, s.penumbraCos, dot( l2 / d2, s.direction ) ) * getDistanceAttenuation( d2, s.distance, s.decay ) * d2 * d2 / ( d2 * d2 + a2 );
+		// From about 3 m out one beam between the lamps (one pool on the road ahead, not two lobes).
+		vec3 lc = toL + back;
+		float dc = length( lc );
+		float wc = getSpotAttenuation( s.coneCos, s.penumbraCos, dot( lc / dc, s.direction ) ) * getDistanceAttenuation( dc, s.distance, s.decay ) * dc * dc / ( dc * dc + a2 );
+		float w = mix( 0.5 * ( w1 + w2 ), wc, smoothstep( 1.5, 3.0, dc ) );
+		l.color = s.color * w;
+		l.visible = w > 0.0;
 	} else {
-		near = r2 / ( r2 + a2 );
+		if ( ! l.visible ) return;
+		vec3 lf = toL + back;
+		float r2 = dot( toL, toL );
+		float d2 = dot( lf, lf );
+		l.color *= r2 / ( d2 + a2 );
 	}
-	l.color *= min( near, 1.0 );
+	if ( ! l.visible ) return;
 	vec3 up = dot( wsCarUp, wsCarUp ) > 0.25 ? wsCarUp : vec3( 0.0, 1.0, 0.0 );
 	float e = dot( - l.direction, normalize( ( viewMatrix * vec4( up, 0.0 ) ).xyz ) );
 	float d = max( - e - ${LOW_BEAM.hot.toFixed(3)}, 0.0 ) / ${LOW_BEAM.fall.toFixed(3)};
 	float above = smoothstep( ${(LOW_BEAM.cut - LOW_BEAM.soft).toFixed(3)}, ${(LOW_BEAM.cut + LOW_BEAM.soft).toFixed(3)}, e );
 	l.color *= mix( 1.0, ${LOW_BEAM.glare.toFixed(3)}, above ) / ( 1.0 + d * d );
+	// Up close no surface gets more light than one ${LOW_BEAM.clamp} m ahead: the eye (or a camera) stops down for a wall at the bumper
+	// instead of seeing it glow, and it stays under the night glow's threshold.
+	float k = length( l.color ) / max( length( s.color ), 1e-6 );
+	l.color *= min( 1.0, ${(1 / (LOW_BEAM.clamp * LOW_BEAM.clamp)).toFixed(4)} / max( k, 1e-6 ) );
 }
 #endif
 `;
