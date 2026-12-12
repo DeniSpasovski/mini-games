@@ -1152,8 +1152,10 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	vec3 rel = p - ( viewMatrix * vec4( wsHeadO, 1.0 ) ).xyz;
 	float al = dot( rel, ( viewMatrix * vec4( wsHeadF, 0.0 ) ).xyz );
 	float ac = dot( rel, ( viewMatrix * vec4( wsHeadR, 0.0 ) ).xyz );
-	float th = atan( ac, al ) / ${HEAD_WALL_STEP.toFixed(3)} + ${((HEAD_WALL_RAYS - 1) / 2).toFixed(1)};
-	if ( al > 0.0 && th >= 0.0 && th <= ${(HEAD_WALL_RAYS - 1).toFixed(1)} ) {
+	// (past the fan's edge the edge ray's wall: the lamps sit either side of the centre, so a point by a close wall can be
+	// wider of the centre than any lamp's light reaches from its own lamp)
+	float th = clamp( atan( ac, al ) / ${HEAD_WALL_STEP.toFixed(3)} + ${((HEAD_WALL_RAYS - 1) / 2).toFixed(1)}, 0.0, ${(HEAD_WALL_RAYS - 1).toFixed(1)} );
+	if ( al > 0.0 ) {
 		int i = min( int( th ), ${HEAD_WALL_RAYS - 2} );
 		float t = th - float( i );
 		float i0 = wsHeadInv[ i ];
