@@ -541,8 +541,12 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
     tile is darker and browner than the scan (`GRAVEL_LUM` / `GRAVEL_TINT` in `scripts/ground/bake.py`; `GROUND_MEAN.gravel` follows): compare it with the
     verge in the map viewer (`along=300&zoom=0.2`) after changing the tile or either shader. Near the camera it takes the scan's normals and roughness
     as the verge does (the packed tracks flatter and fully rough). The road bed has lumps and dips in the same order as the car's
-    own bumps (`surfaceBump`, gravel 15 mm). Under tree crowns the ribbon carries the verge's own floor litter (GR_LITTER: `wsCanopyCover`,
-    `groundTint.litter`, pine needles, autumn leaves): drifts along the edges and on the loose ridge, thin across the rest, none in the wheel tracks.
+    own bumps (`surfaceBump`, gravel 15 mm). Under tree crowns the ribbon carries the verge's own floor litter (`world/road-litter.ts`): drifts along the edges
+    and on the loose ridge, thin across the rest, none in the wheel tracks.
+- **Road litter** (`world/road-litter.ts` `rlLitter`): fallen leaves / needles on every road under the crowns, the terrain's own litter
+  (`wsCanopyCover`, `groundTint.litter` by season, pine-needle share, autumn leaves). Each road shader gives the mask: gravel (edges, ridge, not the
+  tracks), stage asphalt (`road-wear.ts`: edges and centre, not the four wheel paths), v2 paving (a flat scatter: highway 0.12, street 0.3,
+  sidewalk 0.6, `world/v2/mesh.ts`). `RoadDef.roadLitter` scales it per map, `climb` ramps it with the height above the stage start (Vodno).
 - **Road paint** (`RoadDef.markings`): lane lines (solid or dashed) and left / straight arrows as thin meshes over the road
   (`world/road-markings.ts`: `roadPaint` is the pure geometry, `roadMarkingsMesh` the meshes; textures `road_paint`,
   `road_arrow_left`, `road_arrow_straight`). Positions are measured from the road's left or right edge, so a lane keeps its

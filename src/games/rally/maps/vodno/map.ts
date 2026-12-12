@@ -740,6 +740,8 @@ export const vodnoMap: MapDef = {
     tone: 0.72,
     // (no baked tree-shadow blotches on the tarmac past the sun's shadow maps)
     noCanopyShade: true,
+    // (fallen leaves: few in the swept streets of the start, more as the road climbs into the oak woods)
+    roadLitter: { amount: 0.4, climb: { rise: [40, 250], amount: 2.5 } },
     smoothing: 40,
     // The real road is graded (average 5.4 %, short ramps in the hairpins); the ~30 m elevation data on 30 % slopes
     // asks for 25 % in places (an OSM line a few metres off on a steep slope reads metres of height): cap it, the road

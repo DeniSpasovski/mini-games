@@ -15,6 +15,11 @@ import {
 } from '../engine/ground-textures';
 import { getTexture } from '../engine/textures';
 import { addWorldUniforms } from '../engine/world-shading';
+import {
+  ROAD_LITTER_DEFINES,
+  ROAD_LITTER_GLSL,
+  addRoadLitterUniforms,
+} from './road-litter';
 import { HOLE_BIN_MAX, HOLE_ROW, type RoadRelief } from './v2/relief';
 import type { GravelStone } from './v2/types';
 import {
@@ -67,15 +72,7 @@ export const GRAVEL_DEFINES = {
   ...(GROUND_PBR ? { GR_PBR: 1 } : {}),
   RELIEF_FADE: RELIEF_FADE.toFixed(2),
   GRAVEL_SPEC: GRAVEL_SPEC.toFixed(2),
-  // The terrain's floor litter (GR_LITTER: leaf litter, pine needles, fresh autumn leaves).
-  GR_LIT_LAYER: GROUND_LAYER.litter.toFixed(1),
-  GR_LIT_SCALE: (1 / GROUND_SCAN.litter).toFixed(4),
-  GR_LIT_MEAN: GROUND_MEAN.litter.toFixed(4),
-  GR_NDL_LAYER: GROUND_LAYER.needles.toFixed(1),
-  GR_NDL_SCALE: (1 / GROUND_SCAN.needles).toFixed(4),
-  GR_NDL_MEAN: GROUND_MEAN.needles.toFixed(4),
-  GR_LEAF_LAYER: GROUND_LAYER.leaves.toFixed(1),
-  GR_LEAF_SCALE: (1 / GROUND_SCAN.leaves).toFixed(4),
+  ...ROAD_LITTER_DEFINES,
 };
 
 /**
@@ -118,18 +115,15 @@ export function gravelShader(
     uRelief: terrain.uRelief,
     uDetail: terrain.uDetail,
     uScanRelief: terrain.uScanRelief,
-    // (the floor litter: the season's amount, the forest floor's ragged crown edges, the pine-needle share)
-    uGroundLook: terrain.uGroundLook,
-    uFloorShade: terrain.uFloorShade,
-    tMoist: terrain.tMoist,
-    uMoistMap: terrain.uMoistMap,
   });
+  addRoadLitterUniforms(shader);
   if (holes) Object.assign(shader.uniforms, holes);
   shader.vertexShader = shader.vertexShader
     .replace(
       '#include <common>',
       `#include <common>
       varying vec2 vGWP;
+      varying float vGY;
       #ifdef GR_TRACKS
       attribute vec3 grX;
       varying vec3 vGrX;
@@ -139,6 +133,7 @@ export function gravelShader(
       '#include <project_vertex>',
       `#include <project_vertex>
       vGWP = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;
+      vGY = ( modelMatrix * vec4( transformed, 1.0 ) ).y;
       #ifdef GR_TRACKS
       vGrX = grX;
       #endif`,
@@ -153,13 +148,8 @@ export function gravelShader(
       uniform float uRelief;
       uniform float uDetail;
       uniform float uScanRelief;
-      #ifdef GR_LITTER
-      uniform vec4 uGroundLook;
-      uniform float uFloorShade;
-      uniform sampler2D tMoist;
-      uniform vec4 uMoistMap;
-      #endif
       varying vec2 vGWP;
+      varying float vGY;
       #ifdef GR_TRACKS
       varying vec3 vGrX;
       // Per tyre track pair: three fixed hashes (TYRE_HASH).
@@ -171,6 +161,7 @@ export function gravelShader(
         return mix( mix( grHash( i ), grHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( grHash( i + vec2( 0.0, 1.0 ) ), grHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
       }
       ${HOLES_GLSL}
+
       // One scan tap by explicit gradients: p world metres, s = 1 / scan size (as the terrain's gTap).
       vec4 grTap4( vec2 p, float s, vec2 dx, vec2 dy ) {
         return textureGrad( tGround, vec3( p * s, GR_LAYER ), dx * s * GR_SHARP, dy * s * GR_SHARP );
@@ -186,6 +177,14 @@ export function gravelShader(
         vec3 vGrad = sign( fDet ) * ( dHdxy.x * R1 + dHdxy.y * R2 );
         return normalize( abs( fDet ) * surf_norm - vGrad + surf_norm * 1e-6 );
       }`,
+    )
+    .replace(
+      '#include <lights_pars_begin>',
+      // (after the world shading's own functions: \`wsCanopyCover\`)
+      `#include <lights_pars_begin>
+      #ifdef GR_LITTER
+      ${ROAD_LITTER_GLSL}
+      #endif`,
     )
     .replace(
       '#include <map_fragment>',
@@ -370,42 +369,19 @@ export function gravelShader(
         a *= ( 1.0 + grStretch.x ) * ( vec3( 1.0 ) + grStretch.y * vec3( 0.16, -0.02, -0.2 ) );
         #endif
         #ifdef GR_LITTER
-        // Floor litter under the crowns: the terrain's own (world/terrain-material.ts), the same cover, season amount and
-        // needle share, so it runs on from the verge; masked to the edges and the ridge (grLitM), not in a hole's floor.
-        if ( uGroundLook.z > 0.0 ) {
-          float cover = wsCanopyCover( wp );
-          float floorCover = uFloorShade > 0.0 ? wsFloorCover( wp ) : cover;
-          float m2 = texture2D( tMacro, wp * 0.027 + 0.37 ).r;
-          float mg = texture2D( tMoist, ( wp - uMoistMap.xy ) * uMoistMap.zw ).g;
-          float needle = mg > 0.0 ? smoothstep( 0.3, 0.7, mg + ( m2 - 0.5 ) * 0.6 ) : 0.0;
-          float lit = clamp( ( floorCover - 0.08 ) / 0.45 + ( m2 - 0.5 ) * 0.9, 0.0, 1.0 ) * mix( uGroundLook.z, 0.85, needle );
-          // (in drifts along the road, a few metres long, ragged leaf by leaf)
-          lit *= grLitM * ( 0.3 + 0.9 * grNoise( wp / 1.8 + 41.0 ) + 0.35 * ( grNoise( wp / 0.35 + 13.0 ) - 0.5 ) );
+        // Floor litter under the crowns (world/road-litter.ts), masked to the edges and the ridge (grLitM), not in a hole's
+        // floor; it settles between the stones (the fine tap's dark gaps first).
+        {
+          float lm = grLitM;
           #ifdef GR_HOLES
-          lit *= 1.0 - smoothstep( 0.0, 0.02, grHole.x );
+          lm *= 1.0 - smoothstep( 0.0, 0.02, grHole.x );
           #endif
-          if ( lit > 0.02 ) {
-            // One scan: needles or leaf litter, dithered where they mix (the terrain's rule).
-            bool isN = needle > texture2D( tMacro, wp * 0.71 + 0.37 ).r;
-            float ls = isN ? GR_NDL_SCALE : GR_LIT_SCALE;
-            vec4 l4 = textureGrad( tGround, vec3( wp * ls, isN ? GR_NDL_LAYER : GR_LIT_LAYER ), dpx * ls, dpy * ls );
-            vec3 cl = l4.rgb;
-            float hl = dot( cl, vec3( 0.2126, 0.7152, 0.0722 ) ) / ( isN ? GR_NDL_MEAN : GR_LIT_MEAN );
-            // Fresh fallen leaves (autumn): golden, in drifts, thickest under the crowns (the terrain's).
-            if ( uGroundLook.w > 0.01 && needle < 0.98 ) {
-              vec3 cLeaf = textureGrad( tGround, vec3( wp * GR_LEAF_SCALE, GR_LEAF_LAYER ), dpx * GR_LEAF_SCALE, dpy * GR_LEAF_SCALE ).rgb * vec3( 1.3, 1.08, 0.62 );
-              float lp = uGroundLook.w * ( 1.0 - needle ) * clamp( smoothstep( 0.3, 0.6, texture2D( tMacro, wp * 0.06 + 0.77 ).r ) + ( cover - 0.55 ) * 1.6, 0.0, 1.0 );
-              cl = mix( cl, cLeaf, lp * 0.9 );
-            }
-            // Leaf by leaf between the stones: \`lit\` is the share of the ground covered; the scan's own leaves (bright) and the
-            // gaps between the big stones (dark in the gravel's fine tap) go first, a thin cover leaves the stones bare.
-            float hsA = dot( a4.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / GR_MEAN;
-            float lt = 0.5 - 0.35 * ( hl - 1.0 ) + 0.3 * ( hsA - 1.0 ) + 0.3 * ( grNoise( wp / 0.09 + 3.0 ) - 0.5 );
-            grLit = smoothstep( lt - 0.1, lt + 0.1, 1.6 * lit );
-            a = mix( a, cl, grLit );
-            grRgh = mix( grRgh, l4.a, grLit );
-            grScanH *= 1.0 - 0.7 * grLit;
-          }
+          vec3 cl;
+          float lr;
+          grLit = rlLitter( wp, vGY, lm, dot( a4.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / GR_MEAN, dpx, dpy, cl, lr );
+          a = mix( a, cl, grLit );
+          grRgh = mix( grRgh, lr, grLit );
+          grScanH *= 1.0 - 0.7 * grLit;
         }
         #endif
         // Same brightness variation as the terrain's ground.

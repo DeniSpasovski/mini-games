@@ -8,7 +8,11 @@ import {
   ROAD_WEAR_VERTEX,
   ROAD_WEAR_VERTEX_PARS,
 } from '../world/road-wear';
-import { getTerrainMaterial } from '../world/terrain-material';
+import {
+  ROAD_LITTER_DEFINES,
+  ROAD_LITTER_GLSL,
+  addRoadLitterUniforms,
+} from '../world/road-litter';
 import { GROUND_LAYER, GROUND_MEAN, GROUND_SCAN } from './ground-textures';
 import {
   DataTexture,
@@ -146,6 +150,7 @@ export const WEAR_DEFINES = [
   '#define RW_MUD 0.085',
   // darkening of a full rubber line
   '#define RW_RUB 0.6',
+  ...Object.entries(ROAD_LITTER_DEFINES).map(([k, v]) => `#define ${k} ${v}`),
 ].join('\n');
 
 export const isRoadSurface = (id: string): id is RoadSurfaceId =>
@@ -319,12 +324,8 @@ export function applyRoadSurface(
       shader.uniforms.rsPatchDark = patchDark;
       shader.uniforms.rsTone = tone;
       if (wear) {
-        shader.uniforms.tGround = (
-          getTerrainMaterial().userData.uniforms as Record<
-            string,
-            { value: unknown }
-          >
-        ).tGround;
+        // (tGround, tMacro and the litter's own: world/road-litter.ts)
+        addRoadLitterUniforms(shader);
         shader.vertexShader = shader.vertexShader
           .replace(
             '#include <common>',
@@ -334,7 +335,12 @@ export function applyRoadSurface(
             '#include <project_vertex>',
             `#include <project_vertex>${ROAD_WEAR_VERTEX}`,
           );
-        shader.fragmentShader = `${WEAR_DEFINES}\n${shader.fragmentShader}`;
+        shader.fragmentShader =
+          `${WEAR_DEFINES}\n${shader.fragmentShader}`.replace(
+            '#include <lights_pars_begin>',
+            // (after the world shading's own functions: \`wsCanopyCover\`)
+            `#include <lights_pars_begin>\n${ROAD_LITTER_GLSL}`,
+          );
       }
       // Junction blend: the same asphalt laid by world XZ, mixed in by `jw` (colour, normal, roughness, tone).
       const j = !!js;
