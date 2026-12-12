@@ -31,6 +31,7 @@ import {
   sortArms,
   unionOutline,
 } from './junction';
+import { type Channel, channelise, enclosedGaps, paveGrid } from './islands';
 import { applyPatches } from './patches';
 import {
   junctionOf,
@@ -619,6 +620,13 @@ const THROUGH_CLEAR = 26;
 const HOST_REACH = 60;
 /** The two ways of a through road bend into one line over this far each side of their node (m; `joinThrough`). */
 const THROUGH_EASE = 10;
+/** `buildChannels`: the whole network's pavements on cells this big to find enclosed spaces (m), each find again on ... */
+const CHANNEL_COARSE = 1;
+const CHANNEL_CELL = 0.2;
+/** ... with this much room round it (m). A space under / over these areas is no channel (m2): a crack, a block. */
+const CHANNEL_MARGIN = 8;
+const CHANNEL_MIN = 3;
+const CHANNEL_MAX = 600;
 /** A through road's crosswalk starts this far past the end of the mouth's opening on it (m; `Junction.mouth.hostArms`). */
 const HOST_CROSSING = 0.4;
 /** Segments per rounded corner of a stage mouth. */
@@ -1002,6 +1010,18 @@ export interface Junction {
   };
 }
 
+/** A space lanes enclose, worked into paving and kerbed islands (`NetworkDef.islands`, `Network.buildChannels`). */
+export interface NetChannel extends Channel {
+  /** The nearest road beside it: the fill takes its asphalt. */
+  way?: Way;
+  /** Its islands' kerb height (m): the tallest kerb of the roads round it. */
+  kerbH: number;
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+}
+
 /** A piece of city street space (`NetworkDef.streetSpace`) with its box: paved under the roads. */
 export interface Under {
   kind: 'road' | 'walk';
@@ -1173,8 +1193,10 @@ export class Network {
   readonly stageRibbon: boolean;
   /** `NetworkDef.carvedLand`: the land between two roads keeps its carved banks (`NetField` between-roads cap). */
   readonly carvedLand: boolean;
-  /** `NetworkDef.levelGaps`: the outlines. */
+  /** `NetworkDef.levelGaps`: the outlines (and each channel's fill, `buildChannels`). */
   readonly levelGaps: number[][];
+  /** `NetworkDef.islands`: the spaces lanes enclose, each worked into paving and kerbed islands (`buildChannels`). */
+  readonly channels: NetChannel[] = [];
   /** `NetworkDef.shoulders`. */
   readonly shoulders: NonNullable<NetworkDef['shoulders']>;
   /** `NetworkDef.sideMouths`: side ways meet the stage road at grade, in a paved mouth (`stageMouth`). */
@@ -1259,7 +1281,7 @@ export class Network {
     this.goreHatch = def.goreHatch ?? false;
     this.stageRibbon = def.stageRibbon ?? false;
     this.carvedLand = def.carvedLand ?? false;
-    this.levelGaps = def.levelGaps ?? [];
+    this.levelGaps = [...(def.levelGaps ?? [])];
     this.shoulders = def.shoulders ?? [];
     this.sideMouths = def.sideMouths ?? false;
     this.throughJunctions = def.throughJunctions ?? false;
@@ -1454,6 +1476,7 @@ export class Network {
     this.portalIslands();
     this.surveyVerges();
     this.resolveProps(road, props, city);
+    this.buildChannels(def);
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
       s.y = valueAt(this.stage.al, this.stage.y, s.dist);
@@ -1467,6 +1490,234 @@ export class Network {
    * junction asphalt where the two run together), then the map's `setProps` spans. A hand span whose paving is of
    * another family than the way's (asphalt on a gravel road) is reported with the missing patches, not laid.
    */
+  /**
+   * `NetworkDef.islands` (roads 2.5 step 3, v2/islands.ts): finds the spaces pavement encloses (every ground-level
+   * carriageway and junction paving rastered, 1 m cells for the whole network, then 0.2 m round each find) and works
+   * each into its paved fill and kerbed islands. A sidewalk corner of a junction standing in such a space is dropped:
+   * the island takes its place. The fills level the land under them (`levelGaps`).
+   */
+  private buildChannels(def: NetworkDef): void {
+    const opt = def.islands;
+    if (!opt) return;
+    const except = opt === true ? [] : (opt.except ?? []);
+    interface Piece {
+      poly: number[];
+      way?: Way;
+      minX: number;
+      minZ: number;
+      maxX: number;
+      maxZ: number;
+    }
+    const pieces: Piece[] = [];
+    const walks: {
+      w: Way;
+      left: boolean;
+      from: number;
+      to: number;
+      x: number;
+      z: number;
+    }[] = [];
+    const add = (poly: number[], way?: Way) => {
+      let minX = Infinity;
+      let minZ = Infinity;
+      let maxX = -Infinity;
+      let maxZ = -Infinity;
+      for (let k = 0; k < poly.length; k += 2) {
+        minX = Math.min(minX, poly[k]);
+        maxX = Math.max(maxX, poly[k]);
+        minZ = Math.min(minZ, poly[k + 1]);
+        maxZ = Math.max(maxZ, poly[k + 1]);
+      }
+      pieces.push({ poly, way, minX, minZ, maxX, maxZ });
+    };
+    const fr = { x: 0, z: 0, tx: 0, tz: 0 };
+    const sideW = (els: Section['left']) =>
+      els[0]?.kind === 'kerb'
+        ? els
+            .filter((e) => e.kind !== 'verge' && e.kind !== 'median')
+            .reduce((a, e) => a + e.w, 0)
+        : 0;
+    for (const w of this.ways) {
+      if (w.internal || w.tpl.footpath || w.tpl.pave === 'terrain') continue;
+      const L = w.al.length;
+      const s0 = w.stage ? 0 : w.cut0;
+      const s1 = w.stage ? L : L - w.cut1;
+      if (s1 - s0 < 0.5) continue;
+      const ss = [s0];
+      for (let i = Math.floor(s0 / STEP) + 1; i * STEP < s1 - 0.05; i++)
+        ss.push(i * STEP);
+      ss.push(s1);
+      const swL = sideW(w.sec.left);
+      const swR = sideW(w.sec.right);
+      // a row: the line's point, its left and right pavement edges, the backs of its sidewalks
+      const row = (s: number) => {
+        const i = Math.min(w.al.n - 1, Math.round(s / STEP));
+        const { x, z, tx, tz } = cutAt(w.al, s, fr);
+        const k = scaleAt(w, i);
+        const l = w.sec.paveL * k;
+        const r = w.sec.paveR * k;
+        const open = (left: boolean) =>
+          !!w.mouthGaps?.some(
+            (g) => g.left === left && s >= g.from - 0.01 && s <= g.to + 0.01,
+          );
+        return {
+          ground: w.st[i] === ST_GROUND,
+          c: [x, z],
+          l: [x + tz * l, z - tx * l],
+          r: [x - tz * r, z + tx * r],
+          wl:
+            swL > 0 && !open(true)
+              ? [x + tz * (l + swL), z - tx * (l + swL)]
+              : undefined,
+          wr:
+            swR > 0 && !open(false)
+              ? [x - tz * (r + swR), z + tx * (r + swR)]
+              : undefined,
+        };
+      };
+      let a = row(ss[0]);
+      for (let q0 = 0; q0 + 1 < ss.length; q0++) {
+        const b = row(ss[q0 + 1]);
+        if (a.ground && b.ground) {
+          add([...b.l, ...a.l, ...a.r, ...b.r], w);
+          // (its sidewalks: the middle of each stretch, to see later whether it stands in a channel)
+          for (const left of [true, false]) {
+            const p = left ? a.wl : a.wr;
+            const q = left ? b.wl : b.wr;
+            if (!p || !q) continue;
+            const e0 = left ? a.l : a.r;
+            const e1 = left ? b.l : b.r;
+            walks.push({
+              w,
+              left,
+              from: ss[q0],
+              to: ss[q0 + 1],
+              x: (p[0] + q[0] + e0[0] + e1[0]) / 4,
+              z: (p[1] + q[1] + e0[1] + e1[1]) / 4,
+            });
+          }
+        }
+        a = b;
+      }
+    }
+    for (const j of this.junctions)
+      if (!j.plaza && j.poly.length >= 6) add(j.poly);
+    if (!pieces.length) return;
+    let minX = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const p of pieces) {
+      minX = Math.min(minX, p.minX);
+      maxX = Math.max(maxX, p.maxX);
+      minZ = Math.min(minZ, p.minZ);
+      maxZ = Math.max(maxZ, p.maxZ);
+    }
+    const coarse = paveGrid(
+      pieces.map((p) => p.poly),
+      minX - 4,
+      minZ - 4,
+      maxX + 4,
+      maxZ + 4,
+      CHANNEL_COARSE,
+    );
+    for (const b of enclosedGaps(coarse, CHANNEL_MIN, CHANNEL_MAX)) {
+      // the find's box in the world, and room round it for the pavements that close it
+      const bx0 = coarse.minX + b.i0 * CHANNEL_COARSE;
+      const bz0 = coarse.minZ + b.j0 * CHANNEL_COARSE;
+      const bx1 = coarse.minX + (b.i1 + 1) * CHANNEL_COARSE;
+      const bz1 = coarse.minZ + (b.j1 + 1) * CHANNEL_COARSE;
+      if (
+        except.some((e) => bx0 < e[2] && bx1 > e[0] && bz0 < e[3] && bz1 > e[1])
+      )
+        continue;
+      const M = CHANNEL_MARGIN;
+      const near = pieces.filter(
+        (p) =>
+          p.minX < bx1 + M &&
+          p.maxX > bx0 - M &&
+          p.minZ < bz1 + M &&
+          p.maxZ > bz0 - M,
+      );
+      const fine = paveGrid(
+        near.map((p) => p.poly),
+        bx0 - M,
+        bz0 - M,
+        bx1 + M,
+        bz1 + M,
+        CHANNEL_CELL,
+      );
+      for (const c of channelise(fine, CHANNEL_MIN, CHANNEL_MAX)) {
+        if (c.cx < bx0 || c.cx > bx1 || c.cz < bz0 || c.cz > bz1) continue;
+        if (this.channels.some((o) => Math.hypot(o.cx - c.cx, o.cz - c.cz) < 1))
+          continue;
+        let way: Way | undefined;
+        let best = Infinity;
+        let kerbH = 0;
+        for (const p of near) {
+          if (!p.way) continue;
+          kerbH = Math.max(kerbH, p.way.tpl.kerbH);
+          if (p.way.stage) continue;
+          const d = Math.hypot(
+            (p.minX + p.maxX) / 2 - c.cx,
+            (p.minZ + p.maxZ) / 2 - c.cz,
+          );
+          if (d < best) [best, way] = [d, p.way];
+        }
+        const ch: NetChannel = {
+          ...c,
+          way,
+          kerbH: kerbH || 0.15,
+          minX: Infinity,
+          minZ: Infinity,
+          maxX: -Infinity,
+          maxZ: -Infinity,
+        };
+        for (const ring of c.fill)
+          for (let k = 0; k < ring.length; k += 2) {
+            ch.minX = Math.min(ch.minX, ring[k]);
+            ch.maxX = Math.max(ch.maxX, ring[k]);
+            ch.minZ = Math.min(ch.minZ, ring[k + 1]);
+            ch.maxZ = Math.max(ch.maxZ, ring[k + 1]);
+          }
+        this.channels.push(ch);
+        this.levelGaps.push(...c.fill);
+      }
+    }
+    if (!this.channels.length) return;
+    const inChannel = (x: number, z: number) =>
+      this.channels.some(
+        (ch) =>
+          x > ch.minX &&
+          x < ch.maxX &&
+          z > ch.minZ &&
+          z < ch.maxZ &&
+          ch.fill.some((ring) => inPolygon(ring, x, z)),
+      );
+    // a road's own kerb and sidewalk facing a channel open there (`Way.mouthGaps`): the channel's paving runs up to
+    // its pavement, the island behind it has the kerb
+    for (const k of walks) {
+      if (!inChannel(k.x, k.z)) continue;
+      const gaps = (k.w.mouthGaps ??= []);
+      const last = gaps[gaps.length - 1];
+      if (last && last.left === k.left && Math.abs(last.to - k.from) < 0.01)
+        last.to = k.to;
+      else gaps.push({ from: k.from, to: k.to, left: k.left });
+    }
+    // a junction's sidewalk corner standing in a channel: the island takes its place
+    for (const j of this.junctions)
+      j.corners = j.corners.filter((c) => {
+        let x = 0;
+        let z = 0;
+        const n = c.poly.length / 2;
+        for (let k = 0; k < n; k++) {
+          x += c.poly[k * 2] / n;
+          z += c.poly[k * 2 + 1] / n;
+        }
+        return !inChannel(x, z);
+      });
+  }
+
   private resolveProps(
     road: Road,
     spans: Map<string, PropSpan[]>,

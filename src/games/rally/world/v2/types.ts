@@ -292,6 +292,13 @@ export interface NetworkDef {
    * of a junction is cut back and one pad paves the space between them.
    */
   throughJunctions?: boolean;
+  /**
+   * Roads 2.5 step 3 (`v2/islands.ts`): a space lanes enclose - between a slip lane and its junction, a lane that
+   * leaves a bend and rejoins it - is never bare land. Where narrow it is paved, where wide enough a kerbed island
+   * stands in it, set back from the lanes, its ends rounded (a road's own sidewalk facing it gives way). `except`: boxes
+   * [minX, minZ, maxX, maxZ] the map draws itself (a surveyed or hand-drawn junction).
+   */
+  islands?: boolean | { except?: number[][] };
   pack: PackId;
   /**
    * The stage road measured per metre (a gravel stage's lidar road survey, maps/<id>/road-survey.json): its height line,

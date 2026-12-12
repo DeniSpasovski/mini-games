@@ -1911,6 +1911,8 @@ export const vodnoMap: MapDef = {
     // (the rails, barrier rows and roadside rules open at the side roads' mouths)
     sideMouths: true,
     throughJunctions: true,
+    // (the big hairpin's islands and paving are the owner's drawing, landmarks/hairpin-islands.ts)
+    islands: { except: [[2100, -110, 2200, -20]] },
     // the big hairpin's cut through the spur is the shale face (`road.rockCuts`, `trenchFills`), not a wall; the
     // closed side road's mouth and its road on past the sand piles are earth banks as there, as the lane beside the
     // finish

@@ -15,6 +15,7 @@ import {
   goreAt,
   type Junction,
   type NaturalHeight,
+  type NetChannel,
   type Plaza,
   type Network,
   type Under,
@@ -275,6 +276,27 @@ export interface TopHit {
 const SHOULDER_DIP = 0.06;
 /** ... and eases back to the land over this many metres past its width. */
 const SHOULDER_FADE = 1.5;
+
+/** A paved gap's outline with the road surface at its points (`NetField.gapLevel`). */
+interface GapRim {
+  poly: number[];
+  xs: number[];
+  zs: number[];
+  hs: number[];
+}
+
+/** The level a gap's rim gives (x, z): its points' heights weighted by inverse squared distance. */
+function rimLevel(g: GapRim, x: number, z: number): number {
+  let sw = 0;
+  let sh = 0;
+  for (let k = 0; k < g.hs.length; k++) {
+    const d2 = (x - g.xs[k]) ** 2 + (z - g.zs[k]) ** 2;
+    if (d2 < 1e-6) return g.hs[k];
+    sw += 1 / d2;
+    sh += g.hs[k] / d2;
+  }
+  return sh / sw;
+}
 
 /**
  * A cut wall's top at a projection along its way, between the two samples as the wall mesh draws its coping (the
@@ -1967,6 +1989,15 @@ export class NetField {
       onMesh = true;
       foot = Math.min(foot, ud - UNDER_SINK);
     }
+    // (a space lanes enclose, `Network.channels`: under its paving and islands, whatever sidewalk a road had there)
+    const chan = net.channels.length > 0 ? this.channelAt(x, z) : undefined;
+    if (chan) {
+      const g = this.channelLevel(chan.c, x, z);
+      if (!Number.isNaN(g)) {
+        onMesh = true;
+        foot = Math.min(foot, g - SINK);
+      }
+    }
     for (const ji of this.jgrid.at(x, z)) {
       const j = net.junctions[ji];
       // (a mouth's sidewalk corners stand on open land, not between two roads' sidewalks: the land a little way
@@ -2295,12 +2326,8 @@ export class NetField {
     return h;
   }
 
-  private gapRims?: {
-    poly: number[];
-    xs: number[];
-    zs: number[];
-    hs: number[];
-  }[];
+  private gapRimsBuilding = false;
+  private gapRims?: GapRim[];
 
   /**
    * The land in a paved gap between lanes (`NetworkDef.levelGaps`): the road surface at the outline's points (they lie
@@ -2309,30 +2336,27 @@ export class NetField {
   private gapLevel(x: number, z: number): number {
     const gaps = this.net.levelGaps;
     if (!gaps.length) return NaN;
-    this.gapRims ??= gaps.map((poly) => {
-      const xs: number[] = [];
-      const zs: number[] = [];
-      const hs: number[] = [];
-      for (let k = 0; k + 1 < poly.length; k += 2) {
-        const h = this.top(poly[k], poly[k + 1])?.h;
-        if (h === undefined) continue;
-        xs.push(poly[k]);
-        zs.push(poly[k + 1]);
-        hs.push(h);
-      }
-      return { poly, xs, zs, hs };
-    });
+    if (!this.gapRims) {
+      // (the roads' own surfaces at the rims: a channel's paving is laid from this, it does not count here)
+      this.gapRimsBuilding = true;
+      this.gapRims = gaps.map((poly) => {
+        const xs: number[] = [];
+        const zs: number[] = [];
+        const hs: number[] = [];
+        for (let k = 0; k + 1 < poly.length; k += 2) {
+          const h = this.top(poly[k], poly[k + 1])?.h;
+          if (h === undefined) continue;
+          xs.push(poly[k]);
+          zs.push(poly[k + 1]);
+          hs.push(h);
+        }
+        return { poly, xs, zs, hs };
+      });
+      this.gapRimsBuilding = false;
+    }
     for (const g of this.gapRims) {
       if (!g.hs.length || !inPolygon(g.poly, x, z)) continue;
-      let sw = 0;
-      let sh = 0;
-      for (let k = 0; k < g.hs.length; k++) {
-        const d2 = (x - g.xs[k]) ** 2 + (z - g.zs[k]) ** 2;
-        if (d2 < 1e-6) return g.hs[k];
-        sw += 1 / d2;
-        sh += g.hs[k] / d2;
-      }
-      return sh / sw;
+      return rimLevel(g, x, z);
     }
     return NaN;
   }
@@ -2950,8 +2974,10 @@ export class NetField {
         // (its kerb / sidewalk band under a mouth on its edge is the mouth's paving: no kerb to climb in the mouth)
         if (
           Math.abs(p.t) > pv &&
-          net.mouthHosts.has(w) &&
-          this.mouthOn(w, x, z)
+          ((net.mouthHosts.has(w) && this.mouthOn(w, x, z)) ||
+            (net.channels.length > 0 &&
+              !this.gapRimsBuilding &&
+              !!this.channelAt(x, z)))
         )
           continue;
         if (gore && Math.abs(p.t) > pv) {
@@ -3086,8 +3112,58 @@ export class NetField {
         j.rank,
       );
     }
+    // (a space lanes enclose, `Network.channels`: its paving level with the pavements round it, its islands a kerb
+    // higher)
+    const ch = this.gapRimsBuilding ? undefined : this.channelAt(x, z);
+    if (ch) {
+      const g = this.channelLevel(ch.c, x, z);
+      if (!Number.isNaN(g))
+        consider(
+          g + (ch.island ? ch.c.kerbH : 0),
+          ch.bed
+            ? 'grass'
+            : ch.island
+              ? 'concrete'
+              : (ch.c.way?.tpl.surface ?? 'asphalt_city'),
+          0,
+          1,
+          0,
+          1,
+        );
+    }
     void this.hits;
     return best;
+  }
+
+  /**
+   * The level of channel `c`'s paving at (x, z) (`Network.channels`): the roads' surfaces at its rim carried across it
+   * (`gapLevel`), on its outline and just past it too.
+   */
+  channelLevel(c: NetChannel, x: number, z: number): number {
+    // (its rims: built with every gap's on the first ask)
+    if (!this.gapRims) this.gapLevel(x, z);
+    let best: GapRim | undefined;
+    let bd = Infinity;
+    for (const g of this.gapRims ?? []) {
+      if (!g.hs.length || !c.fill.includes(g.poly)) continue;
+      const d = inPolygon(g.poly, x, z) ? 0 : polygonDistance(g.poly, x, z);
+      if (d < bd) [bd, best] = [d, g];
+    }
+    return best ? rimLevel(best, x, z) : NaN;
+  }
+
+  /** (x, z) in a channel (`Network.channels`): the channel, whether on one of its islands, and on its planted bed. */
+  channelAt(
+    x: number,
+    z: number,
+  ): { c: NetChannel; island: boolean; bed: boolean } | undefined {
+    for (const c of this.net.channels) {
+      if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+      if (!c.fill.some((ring) => inPolygon(ring, x, z))) continue;
+      const il = c.islands.find((i) => inPolygon(i.outline, x, z));
+      return { c, island: !!il, bed: !!il?.bed && inPolygon(il.bed, x, z) };
+    }
+    return undefined;
   }
 
   /**
@@ -3335,6 +3411,8 @@ export class NetField {
       if (inPolygon(j.poly, x, z)) return true;
       for (const c of j.corners) if (inPolygon(c.poly, x, z)) return true;
     }
+    // (a channel's paving and islands: no plant, rock or house on them)
+    if (!roadsOnly && this.channelAt(x, z)) return true;
     return false;
   }
 }

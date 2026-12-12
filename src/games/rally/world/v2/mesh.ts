@@ -81,6 +81,7 @@ import {
   jerseyFoot,
   hostEdgeAcross,
   type Junction,
+  type NetChannel,
   type Network,
   type Plaza,
   type Under,
@@ -1473,6 +1474,7 @@ export function* netMeshJob(
     if (!j.mouth || j.mouth.host) crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
+  for (const c of net.channels) channelSurface(field, c, tiles);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
   for (const u of net.under)
     underSurface(
@@ -1726,6 +1728,14 @@ function waySurface(
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
   const mid = frames[frames.length >> 1];
+  // (a mouth on its edge, `Way.mouthGaps`: the stretch between rows k and k + 1 / row k lies in the opening)
+  const gapped = (k: number, left: boolean, row = false) => {
+    if (!w.mouthGaps) return false;
+    const s = row ? frames[k].s : (frames[k].s + frames[k + 1].s) / 2;
+    return w.mouthGaps.some(
+      (g) => g.left === left && s > g.from + 0.01 && s < g.to - 0.01,
+    );
+  };
   if (w.tpl.pave === 'gravel') {
     gravelSurface(net, w, s0, s1, tiles);
     return;
@@ -1861,6 +1871,7 @@ function waySurface(
           side === 0,
           els[0].w,
           tiles.at('kerb', mid.x, mid.z),
+          (k) => gapped(k, side === 0),
         );
         continue;
       }
@@ -1903,14 +1914,6 @@ function waySurface(
         field.roadbed(x, z) &&
         field.parkwayCorridor(x, z) <= -CORRIDOR_RISE_REACH
       )
-    );
-  };
-  // (a mouth on its edge, `Way.mouthGaps`: the stretch between rows k and k + 1 / row k lies in the opening)
-  const gapped = (k: number, left: boolean, row = false) => {
-    if (!w.mouthGaps) return false;
-    const s = row ? frames[k].s : (frames[k].s + frames[k + 1].s) / 2;
-    return w.mouthGaps.some(
-      (g) => g.left === left && s > g.from + 0.01 && s < g.to - 0.01,
     );
   };
   for (const side of [0, 1] as const) {
@@ -2530,7 +2533,8 @@ function slabSkirt(
 }
 /**
  * The back of a kerb standing over lower land (a strip beside a road a storey lower, NetField.ground `STEP_SLOPE`): a
- * concrete face from the kerb's top down to the drawn land, where that lies more than 0.1 m lower.
+ * concrete face from the kerb's top down to the drawn land, where that lies more than 0.1 m lower; none over the
+ * stretches `open` (rows k to k + 1).
  */
 function kerbFace(
   net: Network,
@@ -2540,6 +2544,7 @@ function kerbFace(
   left: boolean,
   kerbW: number,
   acc: Acc,
+  open: (k: number) => boolean = () => false,
 ): void {
   const sg = left ? 1 : -1;
   const t = sg * ((left ? w.sec.paveL : w.sec.paveR) + kerbW);
@@ -2564,6 +2569,8 @@ function kerbFace(
   }
   for (let k = 0; k + 1 < frames.length; k++) {
     if ((!deep[k] && !deep[k + 1]) || paved[k] || paved[k + 1]) continue;
+    // (nor where the kerb itself is open: a mouth or a channel on this edge, `Way.mouthGaps`)
+    if (open(k)) continue;
     const [a, b] = left ? [0, 1] : [1, 0];
     acc.quad(rows[k][a], rows[k][b], rows[k + 1][a], rows[k + 1][b]);
   }
@@ -5324,6 +5331,90 @@ function junctionSurface(
       const b0 = acc.v(bx, hb, bz, 1, 0, 0.7);
       const b1 = acc.v(bx, hb - 0.3, bz, 1, 0.1, 0.6);
       acc.idx.push(a0, b0, b1, a0, b1, a1, a0, b1, b0, a0, a1, b1);
+    }
+  }
+}
+
+/** A planted island's soil lies this far under its kerb stones' top (m). */
+const ISLAND_SOIL = 0.03;
+/** A channel's fill dips this far under the pavements round it at its rim (m): no two pavings in one plane there. */
+const CHANNEL_DIP = 0.03;
+
+/**
+ * A space lanes enclose (`Network.channels`, roads 2.5 step 3): its fill paved in the asphalt of the road beside it,
+ * level with the pavements' edges from the gap's rim inwards and dipping under them outside it; its islands raised a
+ * kerb's height with a kerb face all round - concrete, or kerb stones round a planted bed (`Channel.islands` bed).
+ */
+function channelSurface(field: NetField, c: NetChannel, tiles: Tiles): void {
+  const cx = (c.minX + c.maxX) / 2;
+  const cz = (c.minZ + c.maxZ) / 2;
+  const tile = c.way && sideTexture(c.way, c.way.al.length / 2);
+  const mat: MatId = tile
+    ? `road:${tile}`
+    : c.way && pavedMat(c.way, c.way.al.length / 2) !== 'asphalt'
+      ? 'junctionHw'
+      : 'junction';
+  const tex = tile ? texLength(tile) : TEX;
+  // (rise: per point index of the triangulation - its outline's points first, then each hole's, then the split points)
+  const slab = (
+    poly: number[],
+    m: MatId,
+    rise: (k: number) => number,
+    ts: number,
+    max: number,
+    holes: number[][] = [],
+  ) => {
+    const acc = tiles.at(m, cx, cz);
+    const { pts, tris } = triangulate(poly, max, holes);
+    const ids = pts.map(([x, z], k) =>
+      acc.v(x, field.channelLevel(c, x, z) + rise(k), z, x / ts, z / ts),
+    );
+    for (const [a, b, q] of tris) {
+      const [ax, az] = pts[a];
+      const [bx, bz] = pts[b];
+      const [qx, qz] = pts[q];
+      const cross = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
+      if (cross < 0) acc.tri(ids[a], ids[b], ids[q]);
+      else acc.tri(ids[a], ids[q], ids[b]);
+    }
+  };
+  for (const ring of c.gap) slab(ring, mat, () => 0, tex, 2.5);
+  // (the strip from the gap's rim out under the pavements: level at the gap, dipped at the far side)
+  for (const ring of c.fill) {
+    const holes = c.gap.filter((g) => inPolygon(ring, g[0], g[1]));
+    const n = ring.length / 2;
+    slab(ring, mat, (k) => (k < n ? -CHANNEL_DIP : 0), tex, Infinity, holes);
+  }
+  const kerb = tiles.at('kerb', cx, cz);
+  for (const il of c.islands) {
+    // (a small island: concrete all over; a big one: its kerb stones round a planted bed, the soil just under their top)
+    if (il.bed) {
+      slab(il.outline, 'island', () => c.kerbH, SIDEWALK_TEX, Infinity, [
+        il.bed,
+      ]);
+      slab(il.bed, 'lawn', () => c.kerbH - ISLAND_SOIL, TEX, 2.5);
+    } else slab(il.outline, 'island', () => c.kerbH, SIDEWALK_TEX, 2.5);
+    const o = il.outline;
+    const n = o.length / 2;
+    // (which way the outline turns: each face wound to look out of the island - two windings on shared corners would
+    // cancel its normals)
+    let turn = 0;
+    for (let i = 0, j = n - 1; i < n; j = i++)
+      turn += o[j * 2] * o[i * 2 + 1] - o[i * 2] * o[j * 2 + 1];
+    let u = 0;
+    for (let k = 0; k < n; k++) {
+      const [ax, az] = [o[k * 2], o[k * 2 + 1]];
+      const [bx, bz] = [o[((k + 1) % n) * 2], o[((k + 1) % n) * 2 + 1]];
+      const ha = field.channelLevel(c, ax, az);
+      const hb = field.channelLevel(c, bx, bz);
+      const l = Math.hypot(bx - ax, bz - az);
+      const a0 = kerb.v(ax, ha - 0.05, az, u, 0, 0.9);
+      const a1 = kerb.v(ax, ha + c.kerbH, az, u, 0.15, 0.95);
+      const b0 = kerb.v(bx, hb - 0.05, bz, u + l, 0, 0.9);
+      const b1 = kerb.v(bx, hb + c.kerbH, bz, u + l, 0.15, 0.95);
+      u += l;
+      if (turn > 0) kerb.idx.push(a0, b1, b0, a0, a1, b1);
+      else kerb.idx.push(a0, b0, b1, a0, b1, a1);
     }
   }
 }

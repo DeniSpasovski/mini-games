@@ -8,7 +8,7 @@
     "buildings": "233 meshes 134757 tris 0a03c0332b24b93f",
     "culverts": "2 meshes 2576 tris bbad7cd70bf21d0e",
     "cut-walls": "1 meshes 5088 tris ba90e38536ab4c27",
-    "net": "92 meshes 243908 tris 613b4614b05ef6dc",
+    "net": "94 meshes 244736 tris 2f8a401dc1141ab2",
     "railways": "12 meshes 12744 tris d68a3b1392d43ad8",
     "road-markings": "8 meshes 3268 tris 696053d266241b88",
     "rock-cuts": "14 meshes 3396 tris 50005da7f486e6a1",
@@ -30,14 +30,14 @@
     "vodno-sredno-vodno": "2 meshes 1573 tris 7a644e5fcb4610b4",
     "vodno-start-blocks": "3 meshes 4849 tris 455e24769f5df71b",
     "vodno-start-courts": "20 meshes 16676 tris 39b92e6d174467d6",
-    "vodno-start-lot": "1 meshes 827 tris 192c4e1832365f2a",
+    "vodno-start-lot": "1 meshes 827 tris c2fbee1e835c8580",
     "vodno-start-lots": "1 meshes 13840 tris 3595123cdef3a8dd",
     "vodno-start-site": "6 meshes 14328 tris e11cc93e1f28e051",
     "vodno-start-towers": "6 meshes 8200 tris 6b8ebf07c01543ed",
     "vodno-summit": "4 meshes 2806 tris 784c6a137612c0ee",
     "vodno-trail-lot": "7 meshes 23222 tris bacc75c114bcfe7e"
   },
-  "ground": "6741386159f5a726",
-  "tiles": "9300baab375b7de6",
-  "scatter": "61c1aafdb9ca3b40"
+  "ground": "c0e8c783bba4b808",
+  "tiles": "db4ceca29833d1f5",
+  "scatter": "f5e89f099de88822"
 }

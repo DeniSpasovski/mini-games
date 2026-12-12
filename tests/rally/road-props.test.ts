@@ -233,6 +233,66 @@ describe.each(ALL_MAPS.filter((m) => m.network).map((m) => [m.id, m] as const))(
       }
     });
 
+    test('islands: a space lanes enclose is paved, with a kerbed island where it has room', () => {
+      const field = world.gen.netField!;
+      const opt = map.network!.islands;
+      if (!opt) {
+        expect(net.channels.length).toBe(0);
+        return;
+      }
+      expect(net.channels.length).toBeGreaterThan(0);
+      const except = opt === true ? [] : (opt.except ?? []);
+      for (const c of net.channels) {
+        // none where the map draws its own (the big hairpin)
+        for (const e of except)
+          expect(c.cx > e[0] && c.cx < e[2] && c.cz > e[1] && c.cz < e[3]).toBe(
+            false,
+          );
+        // its paving is level with the roads round it: no step onto it anywhere on its rim
+        for (const ring of c.gap)
+          for (let k = 0; k < ring.length; k += 2) {
+            const [x, z] = [ring[k], ring[k + 1]];
+            const out = field.top(x + (x - c.cx) * 0.08, z + (z - c.cz) * 0.08);
+            const at = field.top(x, z);
+            if (!out || !at || field.channelAt(x, z)?.island) continue;
+            expect(Math.abs(out.h - at.h)).toBeLessThan(0.06);
+          }
+        for (const il of c.islands) {
+          // an island stands a kerb high, clear of every lane, the land held under it
+          const o = il.outline;
+          let x = 0;
+          let z = 0;
+          for (let k = 0; k < o.length; k += 2) {
+            x += (o[k] * 2) / o.length;
+            z += (o[k + 1] * 2) / o.length;
+          }
+          const mid = field.channelAt(x, z);
+          if (mid?.island) {
+            const level = field.channelLevel(c, x, z);
+            expect(field.top(x, z)!.h).toBeCloseTo(level + c.kerbH, 6);
+            expect(field.top(x, z)!.surface).toBe(
+              mid.bed ? 'grass' : 'concrete',
+            );
+            expect(field.ground(x, z)).toBeLessThan(level);
+            expect(field.ground(x, z)).toBeGreaterThan(level - 0.1);
+          }
+          // (no point of its kerb on a carriageway)
+          for (let k = 0; k < o.length; k += 2)
+            expect(field.occupied(o[k], o[k + 1], 0, false, true)).toBe(false);
+        }
+      }
+      // (Vodno: the triangle by the start, planted)
+      if (map.id === 'vodno') {
+        const c = net.channels.find(
+          (q) => Math.hypot(q.cx - 1572, q.cz + 1152) < 5,
+        );
+        expect(c).toBeDefined();
+        expect(c!.islands.length).toBe(1);
+        expect(c!.islands[0].area).toBeGreaterThan(40);
+        expect(c!.islands[0].bed).toBeDefined();
+      }
+    });
+
     test("under the map's own stage ribbon the tracks hold the map's road tiles", () => {
       if (!net.stageRibbon) {
         // (the network draws the stage road in its own material)
