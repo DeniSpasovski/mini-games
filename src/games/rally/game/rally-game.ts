@@ -908,9 +908,9 @@ export class RallyGame {
     );
     progress(0.94, 'People');
     await people;
-    await this.streamer.whenBuilt();
     progress(0.95, 'Batching');
-    await this.streamer.updateSliced(spawn.position, frame);
+    // Around the camera (as every frame streams), the people close up waited for.
+    await this.streamer.loadView(this.camera.position, frame);
     this.streamer.prewarm();
     this.trees.updateNow(this.camera, this.rig.steady);
     this.trees.prewarm(this.camera);

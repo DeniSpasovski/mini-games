@@ -305,7 +305,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   (`world/ground-moisture.ts`, lush green) - do not lay a green decal over terrain.
 - **Surfaces:** bump relief on roads, rocks and terrain (off on low); grass cards use alpha-to-coverage with MSAA. Terrain ground = Poly Haven scans in one
   texture array (`engine/ground-textures.ts`, tiles in `engine/ground/`, `scripts/ground/bake.py`): grass per season, soil, gravel, rock, leaf litter, stubble
-  under crops. The splat channels blend by height (scan brightness), a blurred rotated second tap breaks the tiling and unused layers are not sampled. Leaf
+  under crops, rubble (the broken stone at the foot of cut banks, `terrain.rubble`). The splat channels blend by height (scan brightness), a blurred rotated second tap breaks the tiling and unused layers are not sampled. Leaf
   litter lies where the canopy texture has crowns (`wsCanopyCover`; `groundTint.litter`), with fresh coloured leaves in autumn; under pines a needle carpet in every season (`landcover.needles`, G of
   `world/ground-moisture.ts`). `groundTint.shade` darkens the floor under crowns and shuts that share of the sky light out (`CANOPY_FLOOR`,
   `engine/world-shading.ts`). The meadow scans carry the old tile's olive hue so each map's `groundTint` keeps its look. Chunks beyond the first LOD band use the cheaper `TERRAIN_FAR` material
@@ -472,6 +472,13 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
   channel kinds whose bed is pebbles and stones. Scatter `minSlope` puts crags and loose rocks on the steep ground only.
+  `rubble` lays patches of broken stone at the foot of the stage road's cut banks (below the `rockCuts` faces, or any steep
+  bank: `TerrainGenerator.rubbleAt`); `bankShade` darkens hollows and bank feet (ambient occlusion of the 1 - 4 m relief,
+  `heightfield.ts` `bankShade`). Both are baked per vertex of the near (1 m) terrain into its `ground` attribute, so only
+  the near material draws them (none past the first LOD band). Cost: the rubble scan is read only inside a patch (elsewhere one
+  varying and a multiply); one more ground layer (~1.7 MB GPU with mips); `bankShade` needs ~25 % more height samples per 1 m
+  chunk (a 4 m ring round it) and `rubbleAt` runs within 5 m of the road. Both are off unless the map sets them, and on v2 maps
+  the chunks are built in the terrain worker; on a v1 map (Vodno) on the page, time-sliced.
   Rock bands: a scatter rule with `outcrop` (asset `rock_outcrop`, two CC0 Poly Haven rock-face scans, `scripts/rocks/bake-outcrops.mjs`)
   grows a row of pieces along the contour from each point (`world/outcrops.ts`): faces down the slope, leant back, open backs
   buried, the row ends where the slope eases under `minSlope` or at the chunk edge (Vodno: the steep spurs).
@@ -811,7 +818,10 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
   graded grass banks in place of cut walls by edge stretch (`network.banks`), ground fences that run on behind an exit
   ramp's foot (`roadFences` `ramps`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
-  girders under a higher slab, masonry abutments), cement-concrete pavement per stretch
+  girders under a higher slab, masonry abutments; with `paint` / `parapet: 'concrete'` / `piers: 'bents'` a modern viaduct:
+  its own paint, concrete parapets, cross frames, round columns under cap beams), stone arches under street decks
+  (`network.deckArches`: per opening its two fascias, the roads under it, crown / springing depth, stone tint, clearance
+  and name plates; the deck tops stay as they are), cement-concrete pavement per stretch
   (`network.pavement`, tile `concrete_highway`; highway ramps take the nearest stage station). v2 parkways and ramps use
   their own calm tile `asphalt_parkway` (v1 keeps `asphalt_highway`); v2 stone / concrete take more sky light so the
   shade side is not dark slate (`structureMaterials`); the v2 concrete (walls, copings, abutments, decks, bores) is the

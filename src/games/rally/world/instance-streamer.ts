@@ -82,6 +82,14 @@ import type { World } from './world';
 const BINS = 360;
 /** Levels the workers build at once while driving (each takes the next as soon as one is done). */
 const MAX_PENDING = 4;
+/**
+ * Loading (`updateNow` / `updateSliced` / `loadView`): `lazy` levels needed within this many metres of camera movement
+ * are built too, not only the ones the view needs now, so the first metres the car or the camera moves swap no person
+ * to a stand-in.
+ */
+const LOAD_SLACK = 12;
+/** `loadView`: the longest wait (ms) for the worker-built levels of one round before the view is staged without them. */
+const LOAD_WAIT_MS = 15000;
 /** New `lazy` buckets one rebuild may start drawing (their geometry uploads to the GPU on the first draw). */
 const MAX_FRESH = 3;
 /** Without a worker: the pause between two builds on this thread (ms), at least this many times a build's own duration. */
@@ -430,6 +438,26 @@ export class InstanceStreamer {
     if (!sent) this.pending--;
   }
 
+  /**
+   * Loading screens: everything the view from `focus` needs, people close up included. A rebuild asks the worker for
+   * the levels the view needs (and those it needs within LOAD_SLACK m); this waits for them and stages the view again,
+   * until nothing new is asked for (a few rounds at most). Pass the camera position: the game streams around the
+   * camera, and a person drawn for another focus can need a level nobody built (a stand-in for the first seconds).
+   */
+  async loadView(focus: Vector3, pause: () => Promise<void>): Promise<void> {
+    for (let round = 0; round < 3; round++) {
+      if (this.pending) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          this.whenBuilt(),
+          new Promise<void>((r) => (timer = setTimeout(r, LOAD_WAIT_MS))),
+        ]);
+        clearTimeout(timer);
+      } else if (round > 0) return;
+      await this.updateSliced(focus, pause);
+    }
+  }
+
   /** Resolves when the worker has built every level asked of it (loading screens: then `updateSliced` stages them). */
   whenBuilt(): Promise<void> {
     return this.pending
@@ -471,7 +499,11 @@ export class InstanceStreamer {
       yield* this.rebuildJob(focus.clone(), false);
       if (!this.opts.prefetch) break;
       let inline = false;
-      for (let w = this.queue.next(0); w; w = this.queue.next(0)) {
+      for (
+        let w = this.queue.next(LOAD_SLACK);
+        w;
+        w = this.queue.next(LOAD_SLACK)
+      ) {
         this.queue.done(w);
         if (canBuildAway(w.asset)) this.request(w);
         else {
@@ -846,8 +878,9 @@ export class InstanceStreamer {
 
   /**
    * The LOD an instance is drawn at: a `lazy` level that is not built yet is asked for (the queue builds the one
-   * nearest to being needed first) and the next cheaper level stands in. The level in front of this one is asked for
-   * ahead of time, so it is there when the instance gets close.
+   * nearest to being needed first) and the next cheaper level stands in. The levels on both sides of the drawn one are
+   * asked for ahead of time: the closer one for when the instance gets close, the farther one for when the camera
+   * moves away (a person first drawn close up, at the start, would otherwise show the stand-in on the way out).
    */
   private built(
     inst: ScatterInstance,
@@ -866,14 +899,24 @@ export class InstanceStreamer {
       this.ask(inst, d, lod, dist);
       lod++;
     }
+    if (lods[lod].lazy && lods[lod + 1]?.lazy)
+      this.ask(
+        inst,
+        d,
+        lod + 1,
+        dist,
+        lods[lod].maxDistance * this.opts.lodScale - dist,
+      );
     return lod;
   }
 
+  /** `slack`: metres before the level is needed (default: the camera coming `dist` closer to the instance). */
   private ask(
     inst: ScatterInstance,
     d: InstanceData,
     lod: number,
     dist: number,
+    slack = dist - d.meta.lods[lod].maxDistance * this.opts.lodScale,
   ): void {
     if (hasAsset(inst.asset, inst.variant, lod)) return;
     this.queue.want({
@@ -881,7 +924,7 @@ export class InstanceStreamer {
       asset: inst.asset,
       variant: inst.variant,
       lod,
-      slack: dist - d.meta.lods[lod].maxDistance * this.opts.lodScale,
+      slack,
     });
   }
 

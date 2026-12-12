@@ -11,7 +11,7 @@
     "net": "92 meshes 243908 tris 613b4614b05ef6dc",
     "railways": "12 meshes 12744 tris d68a3b1392d43ad8",
     "road-markings": "8 meshes 3268 tris 696053d266241b88",
-    "rock-cuts": "14 meshes 3396 tris 126b3e305d3a07fb",
+    "rock-cuts": "14 meshes 3396 tris 50005da7f486e6a1",
     "stage-signs": "10 meshes 7008 tris 005509956bfd1f94",
     "street-detail": "1 meshes 2116 tris 6966d2589a026835",
     "vodno-car-parks": "12 meshes 23577 tris 55c72eec7e875b57",
@@ -37,7 +37,7 @@
     "vodno-summit": "4 meshes 2806 tris 784c6a137612c0ee",
     "vodno-trail-lot": "7 meshes 23222 tris bacc75c114bcfe7e"
   },
-  "ground": "90c7c139dd5465ea",
+  "ground": "6741386159f5a726",
   "tiles": "9300baab375b7de6",
   "scatter": "61c1aafdb9ca3b40"
 }
