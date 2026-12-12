@@ -6,7 +6,7 @@ import {
   Color,
   DoubleSide,
   Group,
-  type Material,
+  Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -52,6 +52,11 @@ import {
 import { farShadowCaster } from '../far-shadow';
 import { SKIRT_DEPTH, SKIRT_W } from '../road-slab';
 import { gravelBase, setupGravelRibbon } from '../gravel-road';
+import {
+  ROAD_LITTER_DEFINES,
+  ROAD_LITTER_GLSL,
+  addRoadLitterUniforms,
+} from '../road-litter';
 import type { World } from '../world';
 import {
   inPolygon,
@@ -505,13 +510,75 @@ ${CW_NOISE_GLSL}`,
   return m;
 }
 
+/**
+ * Fallen litter on the paving under the crowns (world/road-litter.ts), by how much traffic and sweeping leave: a
+ * highway's lanes are blown nearly clean, a street keeps some, a sidewalk most. No lanes here, so a scatter all across.
+ */
+const HIGHWAY_LITTER = 0.12;
+const STREET_LITTER = 0.3;
+const WALK_LITTER = 0.6;
+function pavingLitter(m: MeshStandardMaterial, amount: number): void {
+  Object.assign(m.defines ?? {}, ROAD_LITTER_DEFINES, {
+    RL_AMOUNT: amount.toFixed(2),
+  });
+  m.onBeforeCompile = (sh, renderer) => {
+    // (world shading hooks the default `onBeforeCompile`: keep it)
+    Material.prototype.onBeforeCompile.call(m, sh, renderer);
+    addRoadLitterUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vRlP;`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+vRlP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vRlP;
+uniform mediump sampler2DArray tGround;
+uniform sampler2D tMacro;
+float rlCov = 0.0;`,
+      )
+      .replace(
+        '#include <lights_pars_begin>',
+        // (after the world shading's own functions: \`wsCanopyCover\`)
+        `#include <lights_pars_begin>
+${ROAD_LITTER_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec2 dpx = dFdx( vRlP.xz );
+  vec2 dpy = dFdy( vRlP.xz );
+  vec3 cl;
+  float lr;
+  rlCov = rlLitter( vRlP.xz, vRlP.y, RL_AMOUNT, 1.0, dpx, dpy, cl, lr );
+  diffuseColor.rgb = mix( diffuseColor.rgb, cl, rlCov );
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix( roughnessFactor, 0.96, rlCov );`,
+      );
+  };
+  m.customProgramCacheKey = () => `v2-paving-litter-${amount}`;
+}
+
 let mats: Record<MatId, MeshStandardMaterial> | undefined;
 /** The `mapRoadCanopy` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
 function materials(): Record<MatId, MeshStandardMaterial> {
   if (mats && matsCanopy === mapRoadCanopy()) return mats;
   matsCanopy = mapRoadCanopy();
-  const road = (tex: TextureId, layer: number, bumpScale = 1.1) => {
+  const road = (tex: TextureId, layer: number, bumpScale = 1.1, litter = 0) => {
     const m = new MeshStandardMaterial({
       map: getTexture(tex),
       bumpMap: getTexture(tex),
@@ -530,28 +597,29 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       tex === 'grass' || mapRoadCanopy()
         ? { RALLY_GROUND: 1 }
         : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1, RALLY_NO_FLOOR_SHADE: 1 };
+    if (litter > 0) pavingLitter(m, litter);
     return m;
   };
   mats = {
-    asphalt: road('asphalt_street', 2),
+    asphalt: road('asphalt_street', 2, 1.1, STREET_LITTER),
     // the v2 parkway's own calm tile (v1 keeps asphalt_highway); cement concrete where the map says (`pavement`)
-    highway: road('asphalt_parkway', 2),
-    stage: road('asphalt_parkway', 3),
-    concrete_pave: road('concrete_highway', 3, 0.6),
-    junction: road('asphalt_street', 1),
+    highway: road('asphalt_parkway', 2, 1.1, HIGHWAY_LITTER),
+    stage: road('asphalt_parkway', 3, 1.1, HIGHWAY_LITTER),
+    concrete_pave: road('concrete_highway', 3, 0.6, HIGHWAY_LITTER),
+    junction: road('asphalt_street', 1, 1.1, STREET_LITTER),
     // a junction whose highest-class road is a parkway / ramp: its asphalt, no street-tone patch where they meet (R2-1)
-    junctionHw: road('asphalt_parkway', 1),
-    sidewalk: road('sidewalk', 1),
+    junctionHw: road('asphalt_parkway', 1, 1.1, HIGHWAY_LITTER),
+    sidewalk: road('sidewalk', 1, 1.1, WALK_LITTER),
     // a plaza island's top: over the paving and the roads running under it, so its depth bias beats theirs (from afar
     // the asphalt's own bias would pull it through the island's top)
-    island: road('sidewalk', 4),
+    island: road('sidewalk', 4, 1.1, WALK_LITTER),
     // a planted island's top (`kind: 'planted'`): mown grass inside the kerb
     lawn: road('grass', 4, 0.4),
     // the city street space under the roads (`underSurface`): no depth bias, so from far up the street over it never
     // loses to it (the paving's own bias would pull it through a ribbon ROAD_UNDER above)
-    underWalk: road('sidewalk', 0),
-    underRoad: road('asphalt_street', 0),
-    underConcrete: road('concrete_highway', 0, 0.6),
+    underWalk: road('sidewalk', 0, 1.1, WALK_LITTER),
+    underRoad: road('asphalt_street', 0, 1.1, STREET_LITTER),
+    underConcrete: road('concrete_highway', 0, 0.6, HIGHWAY_LITTER),
     kerb: new MeshStandardMaterial({
       map: getTexture('bridge_concrete'),
       vertexColors: true,

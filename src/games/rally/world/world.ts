@@ -1,3 +1,4 @@
+import { setRoadLitter } from './road-litter';
 import { puddleDepth } from '../puddles';
 import { Vector3 } from 'three';
 import {
@@ -335,6 +336,10 @@ export class World implements GroundProvider {
     setPackSeason(mapSeason(map.environment));
     setRoadTone(map.road.tone ?? 1);
     setRoadCanopy(!map.road.noCanopyShade);
+    setRoadLitter(
+      map.road.roadLitter,
+      this.roadSpawn(this.stage.start).position.y,
+    );
     this.scatter = new ScatterField(
       this.analytic,
       this.road,
