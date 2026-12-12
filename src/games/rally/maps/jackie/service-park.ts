@@ -68,6 +68,9 @@ export const WEST_PARK: ServicePark = {
       tow: true,
     },
   ],
+  // The closed exit ramp at the finish (way 5681161): its row runs on across the hatched gore to the stage road's
+  // edge, so no car turns in there (the ramp's own closure row covers only its lanes)
+  gates: [{ along: 7885, from: 4.4, to: 8.8 }],
   bays: 10,
   ferme: true,
   crowd: 24,
