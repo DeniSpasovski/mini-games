@@ -62,8 +62,8 @@ export const DRY_ZONES = 12;
 export const PORTAL_LIGHT = 8;
 
 /** Level rays `Headlights.clip` casts for walls in the beam, and their spacing (rad): +-1 rad, past the spill's width (0.85). */
-export const HEAD_WALL_RAYS = 11;
-export const HEAD_WALL_STEP = 0.2;
+export const HEAD_WALL_RAYS = 21;
+export const HEAD_WALL_STEP = 0.1;
 /** Lamp units a car's head lamps light from, both sides together (`Headlights.sync`, `wsLowBeam`). */
 export const HEAD_UNITS = 8;
 
@@ -154,13 +154,14 @@ export const worldUniforms = {
   /**
    * Walls in the beam (`Headlights.clip`): the lamps' centre, the car's level forward and +x side, and per level ray (fanned
    * HEAD_WALL_STEP rad apart from the car's -x side to its +x side) 1 / the distance to the wall (0 = none) and the wall's
-   * top above the lamps (m).
+   * top above the lamps (m); per gap between two rays 1 when both hit one wall (its face runs from hit to hit), else 0.
    */
   wsHeadO: { value: new Vector3() },
   wsHeadF: { value: new Vector3(0, 0, 1) },
   wsHeadR: { value: new Vector3(1, 0, 0) },
   wsHeadInv: { value: new Array<number>(HEAD_WALL_RAYS).fill(0) },
   wsHeadTop: { value: new Array<number>(HEAD_WALL_RAYS).fill(0) },
+  wsHeadJoin: { value: new Array<number>(HEAD_WALL_RAYS - 1).fill(0) },
   /** 0..1: how much the street lamps glow (`Environment.lightNeed`). */
   wsLamp: { value: 0 },
   /** The share of the env map's diffuse light that is cut (0 = all of it used; `setEnvDiffuse`). Reflections keep it all. */
@@ -1122,6 +1123,7 @@ uniform vec3 wsHeadF;
 uniform vec3 wsHeadR;
 uniform float wsHeadInv[ ${HEAD_WALL_RAYS} ];
 uniform float wsHeadTop[ ${HEAD_WALL_RAYS} ];
+uniform float wsHeadJoin[ ${HEAD_WALL_RAYS - 1} ];
 #if NUM_SPOT_LIGHTS > 0
 // One lit unit's light at p: from the nearest point of its lens (c = its centre; lens = half width, half height, 1 = round
 // of radius x; rx / ry = the car's right and up), through the beam's cone, a lens of that area softening it right at the face.
@@ -1183,19 +1185,24 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	vec3 rel = p - ( viewMatrix * vec4( wsHeadO, 1.0 ) ).xyz;
 	float al = dot( rel, ( viewMatrix * vec4( wsHeadF, 0.0 ) ).xyz );
 	float ac = dot( rel, ( viewMatrix * vec4( wsHeadR, 0.0 ) ).xyz );
-	// (past the fan's edge the edge ray's wall: the lamps sit either side of the centre, so a point by a close wall can be
-	// wider of the centre than any lamp's light reaches from its own lamp)
+	// Between two rays that hit one wall its face is the straight line from hit to hit (past the fan's edge, the edge pair's
+	// line goes on: the lamps sit either side of the centre, so a point by a close wall can be wider of the centre than any
+	// lamp's light reaches from its own lamp). A ray that misses, or hits another wall, blocks nothing beside it: no wall is
+	// smeared over the open road next to it.
 	float th = clamp( atan( ac, al ) / ${HEAD_WALL_STEP.toFixed(3)} + ${((HEAD_WALL_RAYS - 1) / 2).toFixed(1)}, 0.0, ${(HEAD_WALL_RAYS - 1).toFixed(1)} );
-	if ( al > 0.0 ) {
-		int i = min( int( th ), ${HEAD_WALL_RAYS - 2} );
-		float t = th - float( i );
-		float i0 = wsHeadInv[ i ];
-		float i1 = wsHeadInv[ i + 1 ];
-		float inv = mix( i0, i1, t );
-		if ( inv > 0.0 ) {
-			float top = i0 > 0.0 && i1 > 0.0 ? mix( wsHeadTop[ i ], wsHeadTop[ i + 1 ], t ) : ( i0 > 0.0 ? wsHeadTop[ i ] : wsHeadTop[ i + 1 ] );
-			float hit = 1.0 / inv;
-			float dist = length( vec2( al, ac ) );
+	int i = min( int( th ), ${HEAD_WALL_RAYS - 2} );
+	if ( al > 0.0 && wsHeadJoin[ i ] > 0.5 ) {
+		float a0 = ( float( i ) - ${((HEAD_WALL_RAYS - 1) / 2).toFixed(1)} ) * ${HEAD_WALL_STEP.toFixed(3)};
+		vec2 h0 = vec2( cos( a0 ), sin( a0 ) ) / wsHeadInv[ i ];
+		vec2 h1 = vec2( cos( a0 + ${HEAD_WALL_STEP.toFixed(3)} ), sin( a0 + ${HEAD_WALL_STEP.toFixed(3)} ) ) / wsHeadInv[ i + 1 ];
+		vec2 e = h1 - h0;
+		vec2 P = vec2( al, ac );
+		float dist = length( P );
+		// Along the line from the lamps to the point, where it meets the wall's face.
+		float c = ( P.x * e.y - P.y * e.x ) / dist;
+		float hit = abs( c ) > 1e-4 ? ( h0.x * e.y - h0.y * e.x ) / c : -1.0;
+		if ( hit > 0.0 ) {
+			float top = mix( wsHeadTop[ i ], wsHeadTop[ i + 1 ], clamp( th - float( i ), 0.0, 1.0 ) );
 			float ht = dot( rel, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 			// (the wall's own face and top, within its thickness, stay lit)
 			float behind = smoothstep( hit + 0.25, hit + 0.6, dist );

@@ -58,6 +58,8 @@ const NO_CLIP = 1000;
 const WALL_RAYS = HEAD_WALL_RAYS;
 const WALL_STEP = HEAD_WALL_STEP;
 const WALL_REACH = 40;
+/** Two rays' hits are one wall when the line between them is within ~25 deg of each hit box's run (`clip`). */
+const JOIN_SIN = 0.42;
 
 /** Lights level from which the car gets its full beams: spill + shadowed low beam (a rain / fog day stays under it, `Headlights` `day`). */
 export const BEAM_MIN_NEED = 0.4;
@@ -126,6 +128,12 @@ export class Headlights {
   private readonly at = new Vector3();
   private readonly mid = new Vector3();
   private readonly near: StaticCollider[] = [];
+  /** Per wall ray (`clip`): where it hit (world x, z) and the run of the wall it hit (rad, NaN = none). */
+  private readonly hits = Array.from({ length: WALL_RAYS }, () => ({
+    x: 0,
+    z: 0,
+    axis: NaN,
+  }));
   private readonly beamMat = new ShaderMaterial({
     uniforms: {
       uTint: { value: new Color() },
@@ -400,12 +408,15 @@ export class Headlights {
     const n = query(at.x, at.z, WALL_REACH / 2 + 8, this.near);
     const inv = u.wsHeadInv.value as number[];
     const top = u.wsHeadTop.value as number[];
+    const join = u.wsHeadJoin.value as number[];
+    const hits = this.hits;
     for (let k = 0; k < WALL_RAYS; k++) {
       const a = (k - (WALL_RAYS - 1) / 2) * WALL_STEP;
       const dx = fx * Math.cos(a) + rx * Math.sin(a);
       const dz = fz * Math.cos(a) + rz * Math.sin(a);
       let best = WALL_REACH;
       let bestTop = 0;
+      let wall: StaticCollider | undefined;
       for (let i = 0; i < n; i++) {
         const c = this.near[i];
         if (c.kind !== 'box' || c.y > oy + 0.3 || c.y + c.h < oy - 0.5)
@@ -414,10 +425,32 @@ export class Headlights {
         if (t < best) {
           best = t;
           bestTop = c.y + c.h - oy;
+          wall = c;
         }
       }
       inv[k] = best < WALL_REACH ? 1 / Math.max(best, 0.05) : 0;
       top[k] = bestTop;
+      const h = hits[k];
+      h.x = ox + dx * best;
+      h.z = oz + dz * best;
+      // The wall's run (its box's long side), as an angle.
+      h.axis = wall
+        ? (wall.hx ?? 0) >= (wall.hz ?? 0)
+          ? -(wall.rot ?? 0)
+          : Math.PI / 2 - (wall.rot ?? 0)
+        : NaN;
+    }
+    // Two neighbouring rays hit one wall when the line between their hits runs along both boxes (a chain of barrier
+    // boxes, a building's side), not across from one wall to another.
+    for (let k = 0; k < WALL_RAYS - 1; k++) {
+      const a = hits[k];
+      const b = hits[k + 1];
+      const run = Math.atan2(b.z - a.z, b.x - a.x);
+      join[k] =
+        Math.abs(Math.sin(run - a.axis)) < JOIN_SIN &&
+        Math.abs(Math.sin(run - b.axis)) < JOIN_SIN
+          ? 1
+          : 0;
     }
     // The beam in the air: straight ahead and to each side of it.
     const spread = this.beamMat.uniforms.uSpread.value as number;
