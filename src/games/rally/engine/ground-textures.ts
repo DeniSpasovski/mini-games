@@ -20,6 +20,7 @@ import litterUrl from './ground/litter.webp';
 import leavesUrl from './ground/leaves.webp';
 import stubbleUrl from './ground/stubble.webp';
 import needlesUrl from './ground/needles.webp';
+import rubbleUrl from './ground/rubble.webp';
 import grassSpringN from './ground/grass_spring_n.webp';
 import grassSummerN from './ground/grass_summer_n.webp';
 import grassAutumnN from './ground/grass_autumn_n.webp';
@@ -30,6 +31,7 @@ import litterN from './ground/litter_n.webp';
 import leavesN from './ground/leaves_n.webp';
 import stubbleN from './ground/stubble_n.webp';
 import needlesN from './ground/needles_n.webp';
+import rubbleN from './ground/rubble_n.webp';
 
 /**
  * Terrain scans (Poly Haven, CC0): one texture array, a layer per ground material, read by the terrain material
@@ -47,6 +49,7 @@ export const GROUND_LAYER = {
   leaves: 7,
   stubble: 8,
   needles: 9,
+  rubble: 10,
 } as const;
 export type GroundLayer = keyof typeof GROUND_LAYER;
 
@@ -62,6 +65,7 @@ export const GROUND_SCAN: Record<GroundLayer, number> = {
   leaves: 1.26,
   stubble: 2.0,
   needles: 2.0,
+  rubble: 3.0,
 };
 
 /** Mean linear luminance of each tile (scripts/ground/bake.py prints it): the terrain shader's brightness reference. */
@@ -76,6 +80,7 @@ export const GROUND_MEAN: Record<GroundLayer, number> = {
   leaves: 0.128,
   stubble: 0.09,
   needles: 0.105,
+  rubble: 0.15,
 };
 
 const URLS = [
@@ -89,6 +94,7 @@ const URLS = [
   leavesUrl,
   stubbleUrl,
   needlesUrl,
+  rubbleUrl,
 ];
 /**
  * The scans' own normal maps (OpenGL: +y up the image), same layers: the relief of the near terrain. Each file is x and
@@ -105,6 +111,7 @@ const NORMAL_URLS = [
   leavesN,
   stubbleN,
   needlesN,
+  rubbleN,
 ];
 const SIZE = 512;
 

@@ -106,7 +106,8 @@ Example: `maps/ajvatovci/` (`map.ts`, baked `data.json`, task list `TODO.md`, so
    DETAILS "Guard rails" / "Fill banks"); `osm.features: { corridor: 300 }` bakes park furniture / gates / fences into
    `data.json` "features" (`features.py`; place them with a map landmark, worked example Vodno `osm-features.ts`).
    `terrain.talus` / `terrain.streamBeds` and scatter `minSlope` give steep ground its bare rock, scree and crags and the
-   streams their pebble beds, scatter `outcrop` (asset `rock_outcrop`) rock bands along the contour (rally DETAILS "Natural
+   streams their pebble beds, `terrain.rubble` broken stone at the foot of cut banks, `terrain.bankShade` darker hollows and
+   bank feet, scatter `outcrop` (asset `rock_outcrop`) rock bands along the contour (rally DETAILS "Natural
    ground"); `landcover.needles` = pine-needle floor per cover, `fern` / `fern_autumn` (`season`) under shaded crowns;
    woods as layered stands of generated trees (`forestEdge()` for the verge belt, scatter `mask.group` / `contour` /
    `lean`): rally DETAILS "Stands"; pack models (`heroTrees`) are off the default path.

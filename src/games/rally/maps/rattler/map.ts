@@ -206,6 +206,9 @@ export const rattlerMap: MapDef = {
     baseHeight: 0,
     heightmap: { ...heightmap, offset: START_HEIGHT },
     layers: [{ scale: 18, amplitude: 0.15, octaves: 2 }],
+    // Shale chips at the foot of the cut banks, in patches; hollows and bank feet a shade darker.
+    rubble: { at: 'banks', cover: 0.45 },
+    bankShade: 0.6,
     edgeRise: 0,
     rockSlope: [0.9, 1.3],
     flatAreas: [],
