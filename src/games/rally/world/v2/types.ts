@@ -4,6 +4,7 @@
  * (`patches.ts`), never code in the map file. Pure types (node tests import them).
  */
 
+import type { PropSpan } from './props';
 import type { RoadSurveyData } from './relief';
 
 /** Per-segment OSM tags the engine reads (network.json `tagSets`). */
@@ -141,6 +142,15 @@ export type NetworkPatch =
       note?: string;
     }
   | { op: 'setTemplate'; edge: string; template: string; note?: string }
+  /**
+   * What the edge (`stage` = the stage road) is over [from, to] (m along it; default its whole length): its role in
+   * the network, its paving and the state of it (`props.ts`; later patches win). The paving stays in its family
+   * (asphalt and concrete tiles; a gravel road stays gravel).
+   */
+  | ({ op: 'setProps'; edge: string; note?: string } & Pick<
+      PropSpan,
+      'from' | 'to' | 'role' | 'material' | 'condition'
+    >)
   | {
       op: 'setLanes';
       edge: string;

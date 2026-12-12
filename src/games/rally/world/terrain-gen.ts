@@ -645,7 +645,12 @@ export class TerrainGenerator {
       const natural = map.network.carvedLand
         ? (x: number, z: number) => this.heightUncapped(x, z)
         : (x: number, z: number) => this.naturalHeight(x, z);
-      const net = (this.net = new Network(map.network, this.road, natural));
+      const net = (this.net = new Network(
+        map.network,
+        this.road,
+        natural,
+        map.cityStreets,
+      ));
       const field = (this.netField = new NetField(net, natural));
       const foot = net.ways.filter((w) => w.tpl.footpath && !w.internal);
       if (foot.length)

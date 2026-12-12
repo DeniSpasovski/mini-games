@@ -1,0 +1,200 @@
+import { describe, expect, test } from '@rstest/core';
+import { ALL_MAPS } from '../../src/games/rally/maps/all';
+import { roadSurfaceAt } from '../../src/games/rally/maps/shared/types';
+import { World } from '../../src/games/rally/world/world';
+import { JUNCTION_ASPHALT } from '../../src/games/rally/world/junctions';
+import { applyPatches } from '../../src/games/rally/world/v2/patches';
+import {
+  PropTrack,
+  ROLE_ORDER,
+  type RoadProps,
+  roleOf,
+  SURFACINGS,
+} from '../../src/games/rally/world/v2/props';
+import type { NetworkPatch } from '../../src/games/rally/world/v2/types';
+
+/**
+ * Roads 2.5 property tracks (world/v2/props.ts): what a road is, as a function of the distance along it. The track's
+ * own rules, the `setProps` patch, and on every network map that each way has one whole track of known values.
+ */
+const base: RoadProps = {
+  role: 'street',
+  lanes: [1, 1],
+  laneW: 3,
+  material: 'asphalt',
+  condition: SURFACINGS.asphalt.condition,
+};
+
+describe('property track', () => {
+  test('one piece until a span is laid; spans split it, later spans win', () => {
+    const t = new PropTrack(100, base);
+    expect(t.uniform).toBe(true);
+    t.set({ from: 20, to: 60, material: 'road_tarmac_new' });
+    t.set({ from: 50, to: 80, lanes: [2, 1] });
+    expect(t.spans.map((s) => [s.from, s.to])).toEqual([
+      [0, 20],
+      [20, 50],
+      [50, 60],
+      [60, 80],
+      [80, 100],
+    ]);
+    expect(t.at(10).material).toBe('asphalt');
+    expect(t.at(30).material).toBe('road_tarmac_new');
+    expect(t.at(30).lanes).toEqual([1, 1]);
+    expect(t.at(55).material).toBe('road_tarmac_new');
+    expect(t.at(55).lanes).toEqual([2, 1]);
+    expect(t.at(70).material).toBe('asphalt');
+    expect(t.at(70).lanes).toEqual([2, 1]);
+    expect(t.at(100).lanes).toEqual([1, 1]);
+    // a span boundary belongs to the piece that starts there
+    expect(t.at(20).material).toBe('road_tarmac_new');
+    expect(t.at(60).material).toBe('asphalt');
+  });
+
+  test('a new paving brings its own condition, a span can set its own', () => {
+    const t = new PropTrack(100, base);
+    t.set({ from: 0, to: 40, material: 'road_tarmac_new' });
+    expect(t.at(10).condition).toEqual(SURFACINGS.road_tarmac_new.condition);
+    t.set({ from: 0, to: 20, condition: { cracks: 0.9 } });
+    expect(t.at(10).condition.cracks).toBe(0.9);
+    expect(t.at(10).condition.age).toBe(
+      SURFACINGS.road_tarmac_new.condition.age,
+    );
+    expect(t.at(30).condition.cracks).toBe(
+      SURFACINGS.road_tarmac_new.condition.cracks,
+    );
+  });
+
+  test('pieces alike join again; spans off the way do nothing', () => {
+    const t = new PropTrack(100, base);
+    t.set({ from: 20, to: 60, role: 'service' });
+    t.set({ from: 20, to: 60, role: 'street' });
+    expect(t.uniform).toBe(true);
+    t.set({ from: 120, to: 140, role: 'service' });
+    t.set({ from: 50, to: 50, role: 'service' });
+    expect(t.uniform).toBe(true);
+    t.set({ from: 90, role: 'service' });
+    expect(t.spans.map((s) => [s.from, s.to, s.props.role])).toEqual([
+      [0, 90, 'street'],
+      [90, 100, 'service'],
+    ]);
+  });
+
+  test('roles by class: the stage road is primary, a link a ramp, a footpath a trail', () => {
+    expect(roleOf('residential', true)).toBe('primary');
+    expect(roleOf('motorway_link', false)).toBe('ramp');
+    expect(roleOf('path', false, true)).toBe('trail');
+    expect(roleOf('service', false)).toBe('service');
+    expect(roleOf('tertiary', false)).toBe('secondary');
+    expect(ROLE_ORDER.primary).toBeGreaterThan(ROLE_ORDER.street);
+    expect(ROLE_ORDER.street).toBeGreaterThan(ROLE_ORDER.service);
+    expect(ROLE_ORDER.service).toBeGreaterThan(ROLE_ORDER.trail);
+  });
+
+  test('every paving names itself; a junction asphalt is a paving in the list', () => {
+    for (const [id, s] of Object.entries(SURFACINGS)) {
+      expect(s.id).toBe(id);
+      if (s.junction) expect(SURFACINGS[s.junction]).toBeDefined();
+    }
+    expect(JUNCTION_ASPHALT.road_tarmac_new).toBe('road_tarmac_new_junction');
+    expect(JUNCTION_ASPHALT.road_parkway).toBeUndefined();
+  });
+});
+
+describe('setProps patch', () => {
+  const data = {
+    stage: { spans: [] },
+    nodes: [],
+    tagSets: [{}],
+    edges: [
+      {
+        id: '1.0',
+        kind: 'service',
+        oneway: false,
+        pts: [0, 0, 50, 0],
+        nodes: [1, 2],
+        tags: [[0, 0]],
+      },
+    ],
+  } as unknown as Parameters<typeof applyPatches>[0];
+
+  test('spans are kept per edge in patch order; unknown edges and pavings are reported', () => {
+    const patches = [
+      { op: 'setProps', edge: '1.0', from: 5, to: 20, material: 'road_city' },
+      { op: 'setProps', edge: 'stage', role: 'primary' },
+      { op: 'setProps', edge: '1.0', condition: { cracks: 1 } },
+      { op: 'setProps', edge: '9.0', material: 'road_city' },
+      { op: 'setProps', edge: '1.0', material: 'marble' },
+    ] as NetworkPatch[];
+    const r = applyPatches(data, patches);
+    expect(r.props.get('1.0')).toEqual([
+      {
+        from: 5,
+        to: 20,
+        role: undefined,
+        material: 'road_city',
+        condition: undefined,
+      },
+      {
+        from: undefined,
+        to: undefined,
+        role: undefined,
+        material: undefined,
+        condition: { cracks: 1 },
+      },
+    ]);
+    expect(r.props.get('stage')?.length).toBe(1);
+    expect(r.missing.length).toBe(2);
+  });
+});
+
+describe.each(ALL_MAPS.filter((m) => m.network).map((m) => [m.id, m] as const))(
+  'property tracks of %s',
+  (_id, map) => {
+    const world = new World(map);
+    const net = world.gen.net!;
+
+    test('every way has one whole track of known roles and pavings', () => {
+      for (const w of net.ways) {
+        const sp = w.props.spans;
+        expect(sp[0].from).toBe(0);
+        expect(sp[sp.length - 1].to).toBeCloseTo(w.al.length, 6);
+        for (let k = 0; k < sp.length; k++) {
+          if (k) expect(sp[k].from).toBe(sp[k - 1].to);
+          expect(sp[k].to).toBeGreaterThan(sp[k].from);
+          expect(ROLE_ORDER[sp[k].props.role]).toBeDefined();
+          expect(SURFACINGS[sp[k].props.material]).toBeDefined();
+          expect(sp[k].props.lanes[0]).toBeGreaterThanOrEqual(1);
+        }
+        expect(w.props.at(0).role).toBe(
+          roleOf(w.kind, w.stage, w.tpl.footpath),
+        );
+      }
+      expect(net.stage.props.at(0).role).toBe('primary');
+    });
+
+    test("under the map's own stage ribbon the tracks hold the map's road tiles", () => {
+      if (!net.stageRibbon) {
+        // (the network draws the stage road in its own material)
+        expect(net.stage.props.at(0).material).toBe('stage');
+        for (const w of net.ways)
+          for (const sp of w.props.spans)
+            expect(SURFACINGS[sp.props.material].tile).toBeUndefined();
+        return;
+      }
+      // the stage road: its surface sections, station by station
+      for (let s = 0; s < net.stage.al.length; s += 25)
+        expect(net.stage.props.at(s).material).toBe(
+          roadSurfaceAt(map.road, s).texture,
+        );
+      // a paved side way: one tile, a city map's street asphalt on its streets
+      for (const w of net.ways) {
+        if (w.stage || w.tpl.pave !== 'asphalt') continue;
+        const m = w.props.at(w.al.length / 2).material;
+        expect(SURFACINGS[m].tile).toBe(m);
+        if (map.cityStreets?.asphalt && !w.tpl.stageTarmac)
+          expect(m).toBe(map.cityStreets.asphalt);
+      }
+    });
+  },
+);

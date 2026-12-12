@@ -1,5 +1,7 @@
 import { RoadRelief } from './relief';
-import type { Road } from '../road';
+import { type CityStreets, roadSurfaceAt } from '../../maps/shared/types';
+import { pathTexture } from '../junctions';
+import { newRoadQuery, type Road } from '../road';
 import {
   type Alignment,
   alignPolyline,
@@ -31,7 +33,18 @@ import {
 } from './junction';
 import { applyPatches } from './patches';
 import {
+  junctionOf,
+  PAVE_ID,
+  paved,
+  type PropSpan,
+  PropTrack,
+  roleOf,
+  SURFACINGS,
+  type SurfacingId,
+} from './props';
+import {
   buildSection,
+  lanesOf,
   packTemplate,
   type Section,
   type Template,
@@ -637,6 +650,11 @@ export interface Way {
   tpl: Template;
   sec: Section;
   tags: TagSet;
+  /**
+   * What the road is along its curve (roads 2.5, `props.ts`): role, lanes, paving and its condition by distance along
+   * the way. Final once the network is built (`resolveProps`).
+   */
+  props: PropTrack;
   /** Node ids at the start / end (-1 = none: the stage road). */
   nodes: [number, number];
   al: Alignment;
@@ -1102,7 +1120,13 @@ export class Network {
   /** Wall samples beside another, unrelated road at their level (`dividingWalls`): way, side, sample, that road. */
   private divides: [Way, 0 | 1, number, Way][] = [];
 
-  constructor(def: NetworkDef, road: Road, natural: NaturalHeight) {
+  constructor(
+    def: NetworkDef,
+    road: Road,
+    natural: NaturalHeight,
+    /** The map's street tiles (`MapDef.cityStreets`): its side ways' paving under its own stage ribbon. */
+    city?: CityStreets,
+  ) {
     this.natural = natural;
     this.spotTrust = def.spotTrust ?? SPOT_TRUST;
     this.plazas = (def.plazas ?? []).map((p) => {
@@ -1206,6 +1230,7 @@ export class Network {
       streetSides,
       cushions,
       dividers,
+      props,
       structures,
       missing,
     } = applyPatches(def.data, def.patches);
@@ -1357,9 +1382,95 @@ export class Network {
     this.plainGores();
     this.portalIslands();
     this.surveyVerges();
+    this.resolveProps(road, props, city);
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
       s.y = valueAt(this.stage.al, this.stage.y, s.dist);
+    }
+  }
+
+  /**
+   * Every way's property track (`props.ts`), later sources winning: its template and section (role, lanes, paving), its
+   * OSM lane tags run by run, the map's own road tiles under its stage ribbon (`stageRibbon`: the stage road's
+   * `RoadDef.sections`; a side way's tile by class, `pathTexture`; a lane laid with the stage road in the stage road's
+   * junction asphalt where the two run together), then the map's `setProps` spans. A hand span whose paving is of
+   * another family than the way's (asphalt on a gravel road) is reported with the missing patches, not laid.
+   */
+  private resolveProps(
+    road: Road,
+    spans: Map<string, PropSpan[]>,
+    city?: CityStreets,
+  ): void {
+    const q = newRoadQuery();
+    for (const w of this.ways) {
+      const own: SurfacingId = w.stage ? 'stage' : PAVE_ID[w.tpl.pave];
+      const t = new PropTrack(w.al.length, {
+        role: roleOf(w.kind, w.stage, w.tpl.footpath),
+        lanes: [w.sec.lanesF, w.sec.lanesB],
+        laneW: w.tpl.laneW,
+        material: own,
+        condition: SURFACINGS[own].condition,
+      });
+      // OSM: the lanes tagged on each run of the edge (the section is still the way's one; a lane more over part of a
+      // way is on record here for the rules that will draw it)
+      const e = (w as Way & { edge?: EdgeData }).edge;
+      if (e && e.tags.length > 1) {
+        const vs = this.vertexS(w);
+        e.tags.forEach(([seg, ti], k) => {
+          const tg = this.tagSets[ti];
+          const next = e.tags[k + 1]?.[0];
+          const lanes = lanesOf(w.tpl, w.oneway, tg ?? {});
+          if (tg)
+            t.set({
+              from: vs[seg] ?? 0,
+              to: next === undefined ? undefined : vs[next],
+              lanes,
+            });
+        });
+      }
+      if (this.stageRibbon) {
+        if (w.stage) {
+          // (the map's stage road: its surface sections are its paving spans)
+          const secs = road.def.sections ?? [];
+          t.set({ material: road.def.texture ?? 'road' });
+          for (const sc of secs)
+            t.set({
+              from: sc.from,
+              material: roadSurfaceAt(road.def, sc.from).texture,
+            });
+        } else if (w.tpl.pave === 'asphalt') {
+          if (w.tpl.stageTarmac) {
+            // (the stage road's own tarmac by the way's middle - or, a side road leaving it, where the stage road
+            // comes nearest that - its lineless junction tile: one road with it)
+            const k = w.al.n >> 1;
+            road.query(w.al.x[k], w.al.z[k], q);
+            let along = q.along;
+            if (!q.found) {
+              let best = Infinity;
+              for (const sm of road.samples) {
+                const d = (sm.x - w.al.x[k]) ** 2 + (sm.z - w.al.z[k]) ** 2;
+                if (d < best) {
+                  best = d;
+                  along = sm.dist;
+                }
+              }
+            }
+            const at = roadSurfaceAt(road.def, along).texture;
+            t.set({ material: junctionOf(at) ?? at });
+          } else
+            t.set({
+              material: pathTexture(w.kind, w.sec.paveL + w.sec.paveR, city),
+            });
+        }
+      }
+      for (const sp of spans.get(w.id) ?? []) {
+        if (sp.material && paved(sp.material) !== paved(own)) {
+          this.missingPatches.push({ op: 'setProps', edge: w.id, ...sp });
+          continue;
+        }
+        t.set(sp);
+      }
+      w.props = t;
     }
   }
 
@@ -2024,6 +2135,13 @@ export class Network {
       tpl,
       sec: buildSection(tpl, { oneway, tags, median: [false, false] }),
       tags,
+      props: new PropTrack(al.length, {
+        role: roleOf(kind, stage, tpl.footpath),
+        lanes: tpl.lanes,
+        laneW: tpl.laneW,
+        material: stage ? 'stage' : PAVE_ID[tpl.pave],
+        condition: SURFACINGS[stage ? 'stage' : PAVE_ID[tpl.pave]].condition,
+      }),
       nodes,
       al,
       y: new Float64Array(n),

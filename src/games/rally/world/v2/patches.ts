@@ -1,3 +1,4 @@
+import { SURFACINGS, type PropSpan } from './props';
 import type { EdgeData, NetworkData, NetworkPatch } from './types';
 
 /**
@@ -23,6 +24,8 @@ export interface PatchResult {
   cushions: Map<string, { rows: number[]; nose: number }[]>;
   /** Jersey dividers from `divider` ("<edge>/<side>" -> [from, to] m along the edge). */
   dividers: Map<string, [number, number][]>;
+  /** Property spans per edge id (`stage` = the stage road) from `setProps`, in patch order. */
+  props: Map<string, PropSpan[]>;
   /** Structure overrides per edge id. */
   structures: Map<string, { from: number; to: number; kind: string }[]>;
   /** Patches whose target was not found. */
@@ -46,6 +49,7 @@ export function applyPatches(
   const streetSides = new Set<string>();
   const cushions = new Map<string, { rows: number[]; nose: number }[]>();
   const dividers = new Map<string, [number, number][]>();
+  const props = new Map<string, PropSpan[]>();
   const structures = new Map<
     string,
     { from: number; to: number; kind: string }[]
@@ -118,6 +122,21 @@ export function applyPatches(
         const e = ids.get(p.edge);
         if (e) e.template = p.template;
         else missing.push(p);
+        break;
+      }
+      case 'setProps': {
+        // (an unknown paving is reported like an unknown edge)
+        if (
+          (p.edge !== 'stage' && !ids.has(p.edge)) ||
+          (p.material !== undefined && !SURFACINGS[p.material])
+        ) {
+          missing.push(p);
+          break;
+        }
+        const { from, to, role, material, condition } = p;
+        const l = props.get(p.edge) ?? [];
+        l.push({ from, to, role, material, condition });
+        props.set(p.edge, l);
         break;
       }
       case 'setLanes': {
@@ -235,6 +254,7 @@ export function applyPatches(
     streetSides,
     cushions,
     dividers,
+    props,
     structures,
     missing,
   };

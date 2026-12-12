@@ -940,15 +940,15 @@ export interface SectionOpts {
   deck?: boolean;
 }
 
-/** The section of a way: lanes from its tags (else the template's), parking / sidewalks unless a side faces a road. */
-/** The most a surveyed curb-to-curb width may widen a template's pavement (an OSM width tag: 1.4). */
-const WIDTH_SURVEY_MAX = 1.6;
-
-export function buildSection(tpl: Template, o: SectionOpts): Section {
-  const tg = o.tags;
+/** Travel lanes [with, against] the way's direction: from its tags, else the template's. */
+export function lanesOf(
+  tpl: Template,
+  oneway: boolean,
+  tg: TagSet,
+): [number, number] {
   let lanesF: number;
   let lanesB: number;
-  if (o.oneway) {
+  if (oneway) {
     lanesF = tg.lanesFwd ?? tg.lanes ?? tpl.onewayLanes;
     lanesB = 0;
   } else if (tg.lanesFwd !== undefined || tg.lanesBack !== undefined) {
@@ -958,8 +958,16 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
     lanesF = Math.max(1, Math.ceil(tg.lanes / 2));
     lanesB = Math.max(1, tg.lanes - lanesF);
   } else [lanesF, lanesB] = tpl.lanes;
-  lanesF = Math.max(1, Math.min(6, lanesF));
-  lanesB = Math.max(0, Math.min(6, lanesB));
+  return [Math.max(1, Math.min(6, lanesF)), Math.max(0, Math.min(6, lanesB))];
+}
+
+/** The section of a way: lanes from its tags (else the template's), parking / sidewalks unless a side faces a road. */
+/** The most a surveyed curb-to-curb width may widen a template's pavement (an OSM width tag: 1.4). */
+const WIDTH_SURVEY_MAX = 1.6;
+
+export function buildSection(tpl: Template, o: SectionOpts): Section {
+  const tg = o.tags;
+  const [lanesF, lanesB] = lanesOf(tpl, o.oneway, tg);
   const lw = tpl.laneW;
   // Travel lanes: two-way = back lanes left of the reference line (the centre line), forward lanes right of it;
   // one-way = the lanes centred on it.
