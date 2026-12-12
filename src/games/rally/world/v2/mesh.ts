@@ -92,7 +92,7 @@ import {
   type Way,
   worldT,
 } from './network';
-import type { NetBridge, NetPark } from './types';
+import type { NetArch, NetBridge, NetPark } from './types';
 import { mm, type StreetSpacePoints, underKey } from './street-space-bake';
 
 /**
@@ -346,6 +346,12 @@ const GIRDER_FLANGE = 0.16;
 const GIRDER_FLANGE_T = 0.04;
 const GIRDER_STIFFENER = 1.8;
 const STEEL_GIRDER_GAP = 2.2;
+/** A painted viaduct (`deckStyles` paint): its inner girders in the deck's shade, this share of the fascia's paint. */
+const GIRDER_SHADE = 0.55;
+/** ... its cross frames (weathered brown bracing, drive video westbound 0:09): every so many m, a bar this deep (m). */
+const FRAME_EVERY = 6;
+const FRAME_BAR = 0.12;
+const FRAME_STEEL: RGB = [0.3, 0.2, 0.15];
 /** A deck's top past its street's cut reaches out (step, m) only while the ground under it lies this far down (m). */
 const DECK_TOP_STEP = 0.5;
 const DECK_TOP_DROP = 0.6;
@@ -1415,6 +1421,7 @@ export function* netMeshJob(
     if (++n % 20 === 0) yield;
   }
   for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
+  for (const o of archOpenings(net, field)) stoneArch(net, field, o, parts);
   if (net.goreHatch) goreHatches(net, field, tiles);
   for (const j of net.junctions) {
     // (a junction inside a survey plaza: the plaza is its paving and has the crosswalks; its stop bars on the plaza)
@@ -5998,10 +6005,42 @@ function walls(
 
 // --- decks + tunnels ---------------------------------------------------------------------------------------------------------
 
+/**
+ * A deck run's sides: how far the structure reaches past the street's feet (map `deckStyles` edges, lidar: a sidewalk
+ * out to the parapet) and its outer edges, left / right of the way's line (m).
+ */
+function deckSides(
+  net: Network,
+  w: Way,
+  i0: number,
+  i1: number,
+): { wideL: number; wideR: number; edgeL: number; edgeR: number } {
+  const edges = net.deckEdges(w);
+  // (not on a side joined to another deck of the structure: the slab between them is the deck there, `pairSlabs`)
+  const joined = (side: 0 | 1) => {
+    for (let i = i0; i <= i1; i++) if (net.innerDeckOf(w, i, side)) return true;
+    return false;
+  };
+  const wideL = joined(0)
+    ? 0
+    : Math.max(0, (edges?.[0] ?? 0) - w.sec.footL - PARAPET_OUT);
+  const wideR = joined(1)
+    ? 0
+    : Math.max(0, (edges?.[1] ?? 0) - w.sec.footR - PARAPET_OUT);
+  return {
+    wideL,
+    wideR,
+    edgeL: w.sec.footL + wideL + PARAPET_OUT,
+    edgeR: w.sec.footR + wideR + PARAPET_OUT,
+  };
+}
+
 function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
   // (a bridge with its own survey is built whole from it, `surveyedBridges`)
   if (net.bridgeOf(w)) return;
   const L = w.al.length;
+  // (a stone arch bridge, map `deckArches`: masonry down to the ground, the openings built by `stoneArch`)
+  const arch = archSidesOf(net, field, w);
   for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
     // (the structure to the deck's own ends where a road passes under that end, `deckSpan`)
     const span = deckSpan(net, field, w, i0, i1);
@@ -6024,37 +6063,31 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     const own = net.ownDeckAt(w, (s0 + s1) / 2);
     const jersey = own?.parapet === 'jersey';
     const masonry =
-      net.deckFacing(w) !== 'concrete' &&
-      (net.deckStyle(w, mid.i) === 'stone' || overStone);
+      !!arch ||
+      (net.deckFacing(w) !== 'concrete' &&
+        (net.deckStyle(w, mid.i) === 'stone' || overStone));
+    // (a low parapet under a tall chain-link fence: the street bridges over the parkway)
+    const fenced = overStone || !!arch;
     const stone = !jersey && masonry;
     // a painted plate-girder bridge (map `deckStyles`): steel fascia and girders, the abutments stay masonry (or the
     // map's `abutment`)
     const steel = net.deckFacing(w) === 'steel';
+    // (a modern steel viaduct, map `deckStyles`: its own paint, concrete parapets on the girders, bents under it)
+    const look = steel ? net.deckLook(w) : undefined;
+    const paintCol: RGB = look?.paint ?? STEEL_PAINT;
+    const concParapet = look?.parapet === 'concrete';
+    const bents = look?.piers === 'bents';
+    const stoneCol = (arch && archStone.get(w)) || STONE;
     const face = steel ? p.paint : stone ? p.stone : p.conc;
-    const faceCol = steel ? STEEL_PAINT : stone ? STONE : CONC;
+    const faceCol = steel ? paintCol : stone ? stoneCol : CONC;
     // (a stone bridge given a modern Jersey parapet keeps its masonry abutments: no pale concrete walls beside the
     // street under it, 2 764 / 3 568 m; a concrete abutment is weathered like the retaining walls, not near-white)
     const abutStone =
       (net.deckAbutment(w) ?? (masonry || steel ? 'stone' : 'concrete')) ===
       'stone';
     const abut = abutStone ? p.stone : p.conc;
-    const abutCol = abutStone ? STONE : RETAIN;
-    // the structure wider than the street (map `deckStyles` edges, lidar): a sidewalk out to the parapet
-    const edges = net.deckEdges(w);
-    // (not on a side joined to another deck of the structure: the slab between them is the deck there, `pairSlabs`)
-    const joined = (side: 0 | 1) => {
-      for (let i = i0; i <= i1; i++)
-        if (net.innerDeckOf(w, i, side)) return true;
-      return false;
-    };
-    const wideL = joined(0)
-      ? 0
-      : Math.max(0, (edges?.[0] ?? 0) - w.sec.footL - PARAPET_OUT);
-    const wideR = joined(1)
-      ? 0
-      : Math.max(0, (edges?.[1] ?? 0) - w.sec.footR - PARAPET_OUT);
-    const edgeL = w.sec.footL + wideL + PARAPET_OUT;
-    const edgeR = w.sec.footR + wideR + PARAPET_OUT;
+    const abutCol = abutStone ? stoneCol : RETAIN;
+    const { wideL, wideR, edgeL, edgeR } = deckSides(net, w, i0, i1);
     // (one half per side: on a narrowed pavement each side's edge moves in by its own shift; hw = that shift, so the
     // halves meet on the centreline)
     const soffitL: Row[] = [];
@@ -6073,27 +6106,64 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     }
     const under = steel ? p.paint : p.conc;
     const underCol = steel ? GIRDER : SOFFIT;
-    under.strip(soffitR, [-edgeR, 0, 0], [0, 0, -1], underCol, false);
-    under.strip(soffitL, [0, 0, 1], [edgeL, 0, 0], underCol, false);
+    if (!arch) {
+      under.strip(soffitR, [-edgeR, 0, 0], [0, 0, -1], underCol, false);
+      under.strip(soffitL, [0, 0, 1], [edgeL, 0, 0], underCol, false);
+    }
     if (steel) {
       // longitudinal girders under the slab (drive video: dark steel stringers across the parkway), web + bottom flange
       const n = Math.max(2, Math.round((edgeL + edgeR) / STEEL_GIRDER_GAP));
+      // (the inner girders wear the fascia's paint, seen in the deck's shade)
+      const inCol: RGB = look?.paint
+        ? [
+            paintCol[0] * GIRDER_SHADE,
+            paintCol[1] * GIRDER_SHADE,
+            paintCol[2] * GIRDER_SHADE,
+          ]
+        : GIRDER;
+      const at = (k: number) => -edgeR + 0.35 + ((edgeL + edgeR - 0.7) * k) / n;
       for (let k = 0; k <= n; k++) {
-        const t = -edgeR + 0.35 + ((edgeL + edgeR - 0.7) * k) / n;
+        const t = at(k);
         p.paint.strip(
           deckRows,
           [t, -STEEL_SLAB, 0],
           [t, -DECK_DEPTH, 0],
-          GIRDER,
+          inCol,
         );
         p.paint.strip(
           deckRows,
           [t - 0.18, -DECK_DEPTH, 0],
           [t + 0.18, -DECK_DEPTH, 0],
-          GIRDER,
+          inCol,
           false,
         );
       }
+      // cross frames between the girders: a chord under the slab, one over the bottom flanges, two diagonals per bay
+      if (bents)
+        for (let s = s0 + FRAME_EVERY / 2; s < s1; s += FRAME_EVERY) {
+          const fr = frameAt(w, s);
+          const y = net.surfaceAt(w, fr.i, fr.f, 0);
+          const hi = y - STEEL_SLAB - 0.08;
+          const lo = y - DECK_DEPTH + 0.08;
+          const pt = (t: number, h: number): [number, number, number] => {
+            const [x, z] = lat(fr, t);
+            return [x, h, z];
+          };
+          const bar = (t0: number, h0: number, t1: number, h1: number) =>
+            p.paint.grid(
+              [
+                [pt(t0, h0), pt(t1, h1)],
+                [pt(t0, h0 + FRAME_BAR), pt(t1, h1 + FRAME_BAR)],
+              ],
+              FRAME_STEEL,
+            );
+          bar(at(0), lo, at(n), lo);
+          bar(at(0), hi - FRAME_BAR, at(n), hi - FRAME_BAR);
+          for (let k = 0; k < n; k++) {
+            bar(at(k), lo, at(k + 1), hi - FRAME_BAR);
+            bar(at(k), hi - FRAME_BAR, at(k + 1), lo);
+          }
+        }
     }
     // fascia + parapet per side: the fascia (the slab's side) over the whole deck, the parapet on it open where another
     // road runs alongside at the deck's level (a ramp merging) - an open parapet never opens the side; neither on the
@@ -6109,17 +6179,15 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
       // in the deck's own face (a stone arch keeps its stone)
       const jersey =
         side === 1 && net.outerBarrier(w, (i0 + i1) >> 1) === 'jersey';
-      const sFace = jersey ? p.conc : face;
-      const sCol = jersey ? CONC : faceCol;
+      const sFace = jersey || concParapet ? p.conc : face;
+      const sCol = jersey || concParapet ? CONC : faceCol;
       // (a street bridge over the parkway: a low parapet under a tall chain-link fence - drive video 1:39)
-      const capH = jersey
-        ? DECK_EDGE_H
-        : overStone
-          ? FENCED_PARAPET_H
-          : PARAPET_H;
+      const capH = jersey ? DECK_EDGE_H : fenced ? FENCED_PARAPET_H : PARAPET_H;
+      // (an arch bridge's side: `arch` holds its openings along the way)
+      const openings = arch?.[side];
       // (the slab's edge a band standing out of it, a line along the bridge: concrete, on a stone arch its coping)
-      const band = steel ? p.paint : p.conc;
-      const bandCol = steel ? STEEL_PAINT : CONC;
+      const band = steel && !concParapet ? p.paint : p.conc;
+      const bandCol = steel && !concParapet ? paintCol : CONC;
       for (const [r0, r1] of parapetRuns(
         net,
         field,
@@ -6145,6 +6213,34 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
           ba.push({ x: bx, z: bz, bot: h - SLAB_BAND, top: h });
           rows.push(rowOf(fr, h, sideShift(fr, side)));
         }
+        if (openings?.length) {
+          // masonry from the deck's level down to the ground between the openings (walled fill)
+          let from = r0;
+          const solid: [number, number][] = [];
+          for (const [a, b] of openings) {
+            if (a > from) solid.push([from, Math.min(a, r1)]);
+            from = Math.max(from, b);
+          }
+          if (from < r1) solid.push([from, r1]);
+          for (const [a, b] of solid) {
+            if (b - a < 0.05) continue;
+            face.wall(
+              rowsBetween(w, a, b).map((q) => {
+                const fr = frameAt(w, q);
+                const [x, z] = lat(fr, sg * edge);
+                const [ox, oz] = lat(fr, sg * (edge + ARCH_GROUND_OUT));
+                return {
+                  x,
+                  z,
+                  bot: Math.min(field.ground(x, z), field.ground(ox, oz)) - 0.5,
+                  top: net.surfaceAt(w, fr.i, fr.f, sg * foot),
+                };
+              }),
+              faceCol,
+            );
+          }
+          continue;
+        }
         face.wall(fa, stone || steel ? faceCol : DECK_FACE);
         // (a plate girder's face: bottom flange and web stiffeners - drive video 3:34-3:36)
         if (steel && rows.length >= 2) {
@@ -6153,14 +6249,14 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
             bottom,
             [sg * edge, 0, 0],
             [sg * (edge + GIRDER_FLANGE), 0, 0],
-            STEEL_PAINT,
+            paintCol,
             false,
           );
           p.paint.strip(
             bottom,
             [sg * (edge + GIRDER_FLANGE), 0, 0],
             [sg * (edge + GIRDER_FLANGE), GIRDER_FLANGE_T, 0],
-            STEEL_PAINT,
+            paintCol,
           );
           let next = rows[0].d + GIRDER_STIFFENER / 2;
           for (let k = 0; k < rows.length; k++) {
@@ -6180,7 +6276,7 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
               0.06,
               fa[k].bot,
               fa[k].top,
-              STEEL_PAINT,
+              paintCol,
             );
           }
         }
@@ -6362,7 +6458,7 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
             sg * (inner + (PARAPET_IN + edge - inner) / 2),
             sg,
           );
-        else if (overStone && !jersey && cap.length >= 2)
+        else if (fenced && !jersey && cap.length >= 2)
           chainLink(
             p,
             cap,
@@ -6411,10 +6507,12 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     }
     // a pier wall in the median of each divided road beneath (both carriageways' crossings), else piers under long
     // decks, clear of the roads beneath
-    const clear = net.deckClearSpan(w);
-    const piers = clear
-      ? 0
-      : medianPiers(net, field, w, s0, s1, edgeL, edgeR, p, abutStone);
+    const clear = !!arch || net.deckClearSpan(w);
+    // (a viaduct stands on its bents alone, no wall in a median under it)
+    const piers =
+      clear || bents
+        ? 0
+        : medianPiers(net, field, w, s0, s1, edgeL, edgeR, p, abutStone);
     const len = s1 - s0;
     if (len > 28 && !own && !piers && !clear) {
       const n = Math.round(len / 24);
@@ -6455,9 +6553,71 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
               field.ground(fx, fz) - field.meshSink(fx, fz),
             );
           }
-        p.conc.box(pf.x, pf.z, pf.tx, pf.tz, 0.7, hn, foot - 0.3, top, CONC);
+        if (bents) {
+          // (the cap beam out under the outer girders where no road runs under its ends)
+          const full = (edgeL + edgeR) / 2 - 0.5;
+          const cap =
+            full > hn + 0.4 && pierClear(field, w, pf, full, top - BENT_CAP_H)
+              ? full
+              : hn + 0.3;
+          bent(p, pf, hn, cap, foot - 0.3, top);
+        } else
+          p.conc.box(pf.x, pf.z, pf.tx, pf.tz, 0.7, hn, foot - 0.3, top, CONC);
       }
     }
+  }
+}
+
+/**
+ * A viaduct's bent (`deckStyles` piers 'bents'; drive video westbound 0:05-0:17, the Kew Gardens interchange): round
+ * columns under a cap beam across the deck, the beam's underside stepped in towards the columns. Two columns at the
+ * ends of the pier's footprint (half length `hn` across the deck), one under a narrow ramp (a hammerhead).
+ */
+const BENT_COLUMN_R = 0.7;
+const BENT_SIDES = 12;
+const BENT_CAP_H = 1.1;
+const BENT_CAP_HALF = 0.7;
+/** New concrete, a shade under the parapets' (nothing on a structure is near white). */
+const BENT_CONC: RGB = [0.72, 0.71, 0.68];
+function bent(
+  p: ReturnType<Parts['at']>,
+  pf: { x: number; z: number; tx: number; tz: number },
+  hn: number,
+  cap: number,
+  foot: number,
+  top: number,
+): void {
+  const two = hn >= 2 * BENT_COLUMN_R + 0.1;
+  const at = two ? [-(hn - BENT_COLUMN_R), hn - BENT_COLUMN_R] : [0];
+  const mid = top - BENT_CAP_H / 2;
+  const haunch = Math.min(cap, (two ? hn : BENT_COLUMN_R) + 0.45);
+  p.conc.box(pf.x, pf.z, pf.tx, pf.tz, BENT_CAP_HALF, cap, mid, top, BENT_CONC);
+  p.conc.box(
+    pf.x,
+    pf.z,
+    pf.tx,
+    pf.tz,
+    BENT_CAP_HALF,
+    haunch,
+    top - BENT_CAP_H,
+    mid,
+    BENT_CONC,
+  );
+  for (const v of at) {
+    const cx = pf.x + pf.tz * v;
+    const cz = pf.z - pf.tx * v;
+    p.conc.wall(
+      Array.from({ length: BENT_SIDES + 1 }, (_, k) => {
+        const a = (k / BENT_SIDES) * Math.PI * 2;
+        return {
+          x: cx + Math.cos(a) * BENT_COLUMN_R,
+          z: cz + Math.sin(a) * BENT_COLUMN_R,
+          bot: foot,
+          top: top - BENT_CAP_H,
+        };
+      }),
+      BENT_CONC,
+    );
   }
 }
 
@@ -7009,6 +7169,324 @@ function surveyedBridge(
   }
 }
 
+// --- stone arches (`NetworkDef.deckArches`) --------------------------------------------------------------------------
+
+/** A stone arch's ring of upright stones along its edge: its height, a stone's width, how far it stands out (m). */
+const ARCH_RING_H = 0.72;
+const ARCH_STONE = 0.38;
+const ARCH_RING_OUT = 0.07;
+/** The ring's stones: darker than the coursed face over them, each its own tone (drive video 0:20). */
+const ARCH_RING_TONE = [0.62, 0.3] as const;
+/** The vault's cells along the span: one board band each, their tone this far apart (board-marked old concrete, 0:22). */
+const ARCH_CELLS = 24;
+const ARCH_BOARD_TONE = [0.84, 0.3] as const;
+const ARCH_SEED = 0x41c5;
+/** An opening's abutment stands this far in front of the wall line of the road beneath (m). */
+const ARCH_WALL_IN = 0.04;
+/** The masonry between the openings reaches the lower of the ground at its face and this far out from it (m). */
+const ARCH_GROUND_OUT = 0.6;
+/** Plates on the fascia: centred this far over the arch's edge (m), off the face. */
+const ARCH_PLATE_UP = 0.55;
+const ARCH_PLATE_OFF = 0.09;
+
+/** One fascia of an opening: a way's deck side, its edge and foot laterals, the abutments' stations along the way. */
+interface ArchFascia {
+  w: Way;
+  side: 0 | 1;
+  edge: number;
+  foot: number;
+  /** u = 0 / 1 of the span (a0 > a1 where the way runs against the first fascia's). */
+  a0: number;
+  a1: number;
+}
+interface ArchOpening {
+  def: NetArch;
+  f: [ArchFascia, ArchFascia];
+}
+const archCache = new WeakMap<Network, ArchOpening[]>();
+
+/** (x, z) lies between the wall lines of way `l` (its feet + the template's wall offset), not past its ends. */
+function inCorridor(l: Way, x: number, z: number): boolean {
+  const { n, x: lx, z: lz } = l.al;
+  const wo = l.tpl.daylight.wallOffset - ARCH_WALL_IN;
+  let best = Infinity;
+  let t = 0;
+  let past = false;
+  for (let i = 0; i + 1 < n; i++) {
+    if (Math.abs(lx[i] - x) > 80 || Math.abs(lz[i] - z) > 80) continue;
+    const dx = lx[i + 1] - lx[i];
+    const dz = lz[i + 1] - lz[i];
+    const l2 = dx * dx + dz * dz || 1;
+    const f0 = ((x - lx[i]) * dx + (z - lz[i]) * dz) / l2;
+    const f = Math.max(0, Math.min(1, f0));
+    const qx = lx[i] + dx * f;
+    const qz = lz[i] + dz * f;
+    const d = Math.hypot(x - qx, z - qz);
+    if (d < best) {
+      best = d;
+      t = ((x - qx) * dz - (z - qz) * dx) / Math.sqrt(l2);
+      past = (i === 0 && f0 < 0) || (i === n - 2 && f0 > 1);
+    }
+  }
+  return (
+    best < Infinity &&
+    !past &&
+    t <= l.sec.footL + wo &&
+    t >= -(l.sec.footR + wo)
+  );
+}
+
+/** A point of an opening's fascia at u along the span: its place on the deck's edge and the deck top there. */
+function archPoint(
+  net: Network,
+  f: ArchFascia,
+  u: number,
+): { x: number; z: number; y: number; tx: number; tz: number } {
+  const fr = frameAt(f.w, f.a0 + (f.a1 - f.a0) * u);
+  const sg = f.side === 0 ? 1 : -1;
+  const [x, z] = lat(fr, sg * f.edge);
+  return {
+    x,
+    z,
+    y: net.surfaceAt(f.w, fr.i, fr.f, sg * f.foot),
+    tx: fr.tx,
+    tz: fr.tz,
+  };
+}
+
+/** The structure's depth under the deck top at u along the span: the crown at the middle, the springing at the ends. */
+function archDepth(def: NetArch, u: number): number {
+  const k = 2 * u - 1;
+  return def.depth[0] + (def.depth[1] - def.depth[0]) * k * k;
+}
+
+/**
+ * The map's stone arches (`NetworkDef.deckArches`) placed on the network: per opening its two fascias with the
+ * abutments' stations, found where each deck edge lies over the roads beneath, wall line to wall line.
+ */
+function archOpenings(net: Network, field: NetField): ArchOpening[] {
+  let out = archCache.get(net);
+  if (out) return out;
+  out = [];
+  archCache.set(net, out);
+  for (const def of net.deckArches) {
+    const lowers = def.under
+      .map((id) => net.ways.find((q) => q.id === id))
+      .filter((q): q is Way => !!q);
+    const fs: ArchFascia[] = [];
+    for (const { edge: id, side } of def.fascias) {
+      const w = net.ways.find((q) => q.id === id);
+      if (!w) continue;
+      const sg = side === 0 ? 1 : -1;
+      let a0 = Infinity;
+      let a1 = -Infinity;
+      let edge = 0;
+      for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
+        const span = deckSpan(net, field, w, i0, i1);
+        if (!span) continue;
+        const sides = deckSides(net, w, i0, i1);
+        const e = side === 0 ? sides.edgeL : sides.edgeR;
+        for (let q = span[0]; q <= span[1]; q += 0.25) {
+          const [x, z] = lat(frameAt(w, q), sg * e);
+          if (!lowers.some((l) => inCorridor(l, x, z))) continue;
+          a0 = Math.min(a0, q);
+          a1 = Math.max(a1, q);
+          edge = e;
+        }
+      }
+      if (a1 - a0 >= 3)
+        fs.push({
+          w,
+          side,
+          edge,
+          foot: side === 0 ? w.sec.footL : w.sec.footR,
+          a0,
+          a1,
+        });
+    }
+    if (fs.length !== 2) continue;
+    // (abutment 0 joins the fascias' nearer ends)
+    const p0 = archPoint(net, fs[0], 0);
+    const q0 = archPoint(net, fs[1], 0);
+    const q1 = archPoint(net, fs[1], 1);
+    if (
+      Math.hypot(q0.x - p0.x, q0.z - p0.z) >
+      Math.hypot(q1.x - p0.x, q1.z - p0.z)
+    )
+      [fs[1].a0, fs[1].a1] = [fs[1].a1, fs[1].a0];
+    out.push({ def, f: [fs[0], fs[1]] });
+  }
+  return out;
+}
+
+const archSides = new WeakMap<
+  Network,
+  Map<Way, [[number, number][], [number, number][]]>
+>();
+/** An arch bridge way's own masonry tint (its first opening's `stone`). */
+const archStone = new WeakMap<Way, RGB>();
+/**
+ * The openings along way `w`'s deck sides [left, right] (m along it, in order), undefined when it is no arch bridge.
+ * Without `field` only what an earlier call found (the mesh job's ways come first).
+ */
+function archSidesOf(
+  net: Network,
+  field: NetField | undefined,
+  w: Way,
+): [[number, number][], [number, number][]] | undefined {
+  if (!net.deckArches.length) return undefined;
+  let m = archSides.get(net);
+  if (!m) {
+    if (!field) return undefined;
+    m = new Map();
+    archSides.set(net, m);
+    for (const o of archOpenings(net, field))
+      for (const f of o.f) {
+        let e = m.get(f.w);
+        if (!e) m.set(f.w, (e = [[], []]));
+        e[f.side].push([Math.min(f.a0, f.a1), Math.max(f.a0, f.a1)]);
+        if (o.def.stone && !archStone.has(f.w)) archStone.set(f.w, o.def.stone);
+      }
+    for (const e of m.values())
+      for (const l of e) l.sort((a, b) => a[0] - b[0]);
+  }
+  return m.get(w);
+}
+
+/**
+ * One opening of a stone arch bridge (`NetworkDef.deckArches`; drive video 0:18-0:26, the Highland Blvd bridges): the
+ * board-marked concrete vault from fascia to fascia, the abutment walls under its springing, on each fascia the coursed
+ * masonry over the arch with a ring of upright stones along its edge, and the plates. The deck top, the parapets and
+ * the masonry between the openings are the ways' own (`decks`).
+ */
+function stoneArch(
+  net: Network,
+  field: NetField,
+  o: ArchOpening,
+  parts: Parts,
+): void {
+  const { def, f } = o;
+  const stone = def.stone ?? STONE;
+  const N = ARCH_CELLS;
+  const A = Array.from({ length: N + 1 }, (_, i) =>
+    archPoint(net, f[0], i / N),
+  );
+  const B = Array.from({ length: N + 1 }, (_, i) =>
+    archPoint(net, f[1], i / N),
+  );
+  const mid = N >> 1;
+  const p = parts.at((A[mid].x + B[mid].x) / 2, (A[mid].z + B[mid].z) / 2);
+  const M = Math.max(
+    2,
+    Math.round(Math.hypot(B[mid].x - A[mid].x, B[mid].z - A[mid].z) / 3),
+  );
+  const across = (i: number, v: number): [number, number, number] => [
+    A[i].x + (B[i].x - A[i].x) * v,
+    A[i].y + (B[i].y - A[i].y) * v - archDepth(def, i / N),
+    A[i].z + (B[i].z - A[i].z) * v,
+  ];
+  const tone = (k: number, seed: number, t: readonly [number, number]) =>
+    t[0] + (t[1] * hash3(k, N, seed, ARCH_SEED)) / 0xffffffff;
+  // the vault: one band per cell, the boards' marks across the span
+  for (let i = 0; i < N; i++) {
+    const k = tone(i, 1, ARCH_BOARD_TONE);
+    p.conc.grid(
+      [i, i + 1].map((r) =>
+        Array.from({ length: M + 1 }, (_, j) => across(r, j / M)),
+      ),
+      [BRIDGE_SOFFIT[0] * k, BRIDGE_SOFFIT[1] * k, BRIDGE_SOFFIT[2] * k],
+    );
+  }
+  // the abutments: from the ground to the springing, stained like the cut walls
+  for (const i of [0, N])
+    weatheredFace(
+      p.conc,
+      Array.from({ length: 2 * M + 1 }, (_, j) => {
+        const [x, y, z] = across(i, j / (2 * M));
+        return { x, z, bot: field.ground(x, z) - 0.5, top: y + 0.02 };
+      }),
+      RETAIN,
+      WALL_RAIN,
+    );
+  f.forEach((q, n) => {
+    const own = n === 0 ? A : B;
+    const far = n === 0 ? B : A;
+    // the coursed face over the arch, up to the deck's level (the parapet on it is the deck's)
+    p.stone.wall(
+      own.map((a, i) => ({
+        x: a.x,
+        z: a.z,
+        bot: a.y - archDepth(def, i / N),
+        top: a.y,
+      })),
+      stone,
+    );
+    // out of the structure: away from the other fascia
+    const out = (i: number): [number, number] => {
+      const dx = own[i].x - far[i].x;
+      const dz = own[i].z - far[i].z;
+      const l = Math.hypot(dx, dz) || 1;
+      return [dx / l, dz / l];
+    };
+    // the ring: upright stones side by side along the arch's edge
+    const len = Math.abs(q.a1 - q.a0);
+    const stones = Math.max(1, Math.round(len / ARCH_STONE));
+    for (let k = 0; k < stones; k++) {
+      const u = (k + 0.5) / stones;
+      const a = archPoint(net, q, u);
+      const bot = a.y - archDepth(def, u) - 0.03;
+      const c = tone(k, 2 + n, ARCH_RING_TONE);
+      p.stone.box(
+        a.x,
+        a.z,
+        a.tx,
+        a.tz,
+        len / stones / 2 - 0.012,
+        ARCH_RING_OUT,
+        bot,
+        bot + ARCH_RING_H,
+        [stone[0] * c, stone[1] * c, stone[2] * c],
+      );
+    }
+    if (!def.plates) return;
+    // the plates, read by the drivers running in under this fascia: their lanes are the right half of the opening
+    const [ox, oz] = out(mid);
+    const right =
+      (own[N].x - own[0].x) * oz - (own[N].z - own[0].z) * ox > 0 ? 1 : -1;
+    const plate = (
+      tex: ReturnType<typeof clearancePlateTexture>,
+      u: number,
+      w: number,
+      h: number,
+    ) => {
+      const a = archPoint(net, q, u);
+      // (square to the fascia where it hangs: a skewed bridge's face is not square to the roads under it)
+      const sg = a.tz * ox - a.tx * oz > 0 ? 1 : -1;
+      const nx = a.tz * sg;
+      const nz = -a.tx * sg;
+      parts.plates.add(
+        tex,
+        a.x + nx * ARCH_PLATE_OFF,
+        a.y - archDepth(def, u) + ARCH_PLATE_UP,
+        a.z + nz * ARCH_PLATE_OFF,
+        nx,
+        nz,
+        w,
+        h,
+      );
+    };
+    plate(
+      clearancePlateTexture(def.plates.crown),
+      0.5 + 0.06 * right,
+      0.96,
+      0.6,
+    );
+    plate(clearancePlateTexture(def.plates.side), 0.5 + 0.4 * right, 0.96, 0.6);
+    if (def.plates.name)
+      plate(namePlateTexture(def.plates.name), 0.5 - 0.1 * right, 2.2, 0.55);
+  });
+}
+
 /**
  * The deck between two ways of one structure side by side (`Network.deckPairs`, a divided street's two carriageways):
  * top from foot to foot, soffit between the fascia lines, built once per pair.
@@ -7059,7 +7537,13 @@ function pairSlabs(net: Network, w: Way, parts: Parts): void {
     if (top.length < 2) continue;
     const p = parts.at(top[0][0][0], top[0][0][2]);
     // (one roadbed: the pavement between them is the paved gore wedge, `Network.gores`; the slab under it only)
-    for (const rows of sharesDeck(w, o) ? [bot] : [top, bot]) {
+    // (an arch bridge's vault is its underside, `stoneArch`)
+    const vault =
+      !!archSidesOf(net, undefined, w) || !!archSidesOf(net, undefined, o);
+    for (const rows of [
+      ...(sharesDeck(w, o) ? [] : [top]),
+      ...(vault ? [] : [bot]),
+    ]) {
       p.conc.grid(rows, CONC);
       p.conc.grid(
         rows.map((r) => [r[1], r[0]]),

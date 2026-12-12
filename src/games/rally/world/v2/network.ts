@@ -40,6 +40,7 @@ import {
 import type {
   EdgeData,
   GravelStone,
+  NetArch,
   NetBridge,
   NetPark,
   NetworkData,
@@ -1186,6 +1187,7 @@ export class Network {
     this.tagSets = data.tagSets;
     this.deckDefs = def.decks ?? [];
     this.bridges = def.bridges ?? [];
+    this.deckArches = def.deckArches ?? [];
     const sc = road.runoutFrom / Math.max(1, data.stage.length);
     this.stageSpans = data.stage.spans.map((sp) => [
       sp.from * sc,
@@ -4706,6 +4708,8 @@ export class Network {
   private deckDefs: NonNullable<NetworkDef['decks']> = [];
   /** The bridges built from their own survey (`NetworkDef.bridges`). */
   bridges: NetBridge[] = [];
+  /** The stone arches under street decks (`NetworkDef.deckArches`). */
+  deckArches: NetArch[] = [];
 
   /** The surveyed bridge way `w` crosses on (`NetworkDef.bridges`), if any. */
   bridgeOf(w: Way): NetBridge | undefined {
@@ -5969,6 +5973,12 @@ export class Network {
     return e ?? undefined;
   }
   private readonly edgesOf = new Map<Way, [number, number] | null>();
+
+  /** Way `w`'s own entry of the map's `deckStyles` (OSM way id): its paint, parapet and piers. */
+  deckLook(w: Way): NonNullable<NetworkDef['deckStyles']>[number] | undefined {
+    const osm = w.id.split('.')[0];
+    return this.deckStyles.find((d) => d.way === osm);
+  }
 
   /** Way `w`'s deck is one clear span (map `deckStyles` piers 'none'): no pier beneath it. */
   deckClearSpan(w: Way): boolean {

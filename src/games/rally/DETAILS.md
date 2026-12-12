@@ -781,7 +781,10 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
   graded grass banks in place of cut walls by edge stretch (`network.banks`), ground fences that run on behind an exit
   ramp's foot (`roadFences` `ramps`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
-  girders under a higher slab, masonry abutments), cement-concrete pavement per stretch
+  girders under a higher slab, masonry abutments; with `paint` / `parapet: 'concrete'` / `piers: 'bents'` a modern viaduct:
+  its own paint, concrete parapets, cross frames, round columns under cap beams), stone arches under street decks
+  (`network.deckArches`: per opening its two fascias, the roads under it, crown / springing depth, stone tint, clearance
+  and name plates; the deck tops stay as they are), cement-concrete pavement per stretch
   (`network.pavement`, tile `concrete_highway`; highway ramps take the nearest stage station). v2 parkways and ramps use
   their own calm tile `asphalt_parkway` (v1 keeps `asphalt_highway`); v2 stone / concrete take more sky light so the
   shade side is not dark slate (`structureMaterials`); the v2 concrete (walls, copings, abutments, decks, bores) is the
