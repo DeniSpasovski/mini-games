@@ -1118,6 +1118,9 @@ export class RallyGame {
     root.updateMatrixWorld();
     const c = this.headlights?.color;
     this.headlights?.sync();
+    this.headlights?.clip((x, z, r, out) =>
+      this.world.queryColliders(x, z, r, out),
+    );
     if (c) {
       this.lampPos.set(0, 0.7, 2).applyMatrix4(root.matrixWorld);
       this.lampDir.set(0, -0.02, 1).transformDirection(root.matrixWorld);
