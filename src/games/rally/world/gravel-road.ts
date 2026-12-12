@@ -15,6 +15,11 @@ import {
 } from '../engine/ground-textures';
 import { getTexture } from '../engine/textures';
 import { addWorldUniforms } from '../engine/world-shading';
+import {
+  ROAD_LITTER_DEFINES,
+  ROAD_LITTER_GLSL,
+  addRoadLitterUniforms,
+} from './road-litter';
 import { HOLE_BIN_MAX, HOLE_ROW, type RoadRelief } from './v2/relief';
 import type { GravelStone } from './v2/types';
 import {
@@ -32,7 +37,9 @@ import {
  * contrast, a little lower), the loose gravel the tyres push aside (a ridge between the tracks and a berm along each edge,
  * coarser), and an edge that thins out into the verge (dithered) instead of ending on a line. Near the camera the
  * scan's own normals and roughness (`GROUND_PBR`) as on the verge: the loose stones' tops catch a low sun, the packed
- * tracks are flatter and fully rough.
+ * tracks are flatter and fully rough. Under tree crowns (GR_LITTER) the forest floor's own litter lies on it as on the
+ * verge (`wsCanopyCover`, the season's litter, pine needles, autumn leaves): blown into the edges and the loose ridge,
+ * thin across the rest, none in the wheel tracks the cars keep clear.
  * Texture u runs across the road (0 = right edge, 1 = left edge), v along it (`texLength` metres).
  */
 /** A foot way's trodden tread: about half its width (half-width in u). */
@@ -65,6 +72,7 @@ export const GRAVEL_DEFINES = {
   ...(GROUND_PBR ? { GR_PBR: 1 } : {}),
   RELIEF_FADE: RELIEF_FADE.toFixed(2),
   GRAVEL_SPEC: GRAVEL_SPEC.toFixed(2),
+  ...ROAD_LITTER_DEFINES,
 };
 
 /**
@@ -108,12 +116,14 @@ export function gravelShader(
     uDetail: terrain.uDetail,
     uScanRelief: terrain.uScanRelief,
   });
+  addRoadLitterUniforms(shader);
   if (holes) Object.assign(shader.uniforms, holes);
   shader.vertexShader = shader.vertexShader
     .replace(
       '#include <common>',
       `#include <common>
       varying vec2 vGWP;
+      varying float vGY;
       #ifdef GR_TRACKS
       attribute vec3 grX;
       varying vec3 vGrX;
@@ -123,6 +133,7 @@ export function gravelShader(
       '#include <project_vertex>',
       `#include <project_vertex>
       vGWP = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;
+      vGY = ( modelMatrix * vec4( transformed, 1.0 ) ).y;
       #ifdef GR_TRACKS
       vGrX = grX;
       #endif`,
@@ -138,6 +149,7 @@ export function gravelShader(
       uniform float uDetail;
       uniform float uScanRelief;
       varying vec2 vGWP;
+      varying float vGY;
       #ifdef GR_TRACKS
       varying vec3 vGrX;
       // Per tyre track pair: three fixed hashes (TYRE_HASH).
@@ -149,6 +161,7 @@ export function gravelShader(
         return mix( mix( grHash( i ), grHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( grHash( i + vec2( 0.0, 1.0 ) ), grHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
       }
       ${HOLES_GLSL}
+
       // One scan tap by explicit gradients: p world metres, s = 1 / scan size (as the terrain's gTap).
       vec4 grTap4( vec2 p, float s, vec2 dx, vec2 dy ) {
         return textureGrad( tGround, vec3( p * s, GR_LAYER ), dx * s * GR_SHARP, dy * s * GR_SHARP );
@@ -166,6 +179,14 @@ export function gravelShader(
       }`,
     )
     .replace(
+      '#include <lights_pars_begin>',
+      // (after the world shading's own functions: \`wsCanopyCover\`)
+      `#include <lights_pars_begin>
+      #ifdef GR_LITTER
+      ${ROAD_LITTER_GLSL}
+      #endif`,
+    )
+    .replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       float grH = 0.0;
@@ -176,6 +197,9 @@ export function gravelShader(
       // The scan's roughness (colour alpha) and its normals' height steps along this pixel's screen x / y (GR_PBR).
       float grRgh = 0.96;
       vec2 grScanH = vec2( 0.0 );
+      // Floor litter's cover on this pixel (GR_LITTER) and where it may lie (1 = edge / ridge, 0 = wheel track).
+      float grLit = 0.0;
+      float grLitM = 1.0;
       {
         vec2 wp = vGWP;
         vec2 dpx = dFdx( wp );
@@ -212,6 +236,8 @@ export function gravelShader(
         if ( foot > 0.5 ) {
           float tread = 1.0 - abs( u - 0.5 + 0.12 * ( grNoise( vec2( vMapUv.y * 9.0, 3.0 ) ) - 0.5 ) ) * GR_TREAD_W;
           rut = pow( max( tread, 0.0 ), 0.7 );
+          // (litter off the trodden tread)
+          grLitM = 1.0 - 0.9 * smoothstep( 0.1, 0.6, rut );
           // A foot way is worn earth, not a road: soil all across, packed (the blurred tap), darker and warmer down the
           // tread, the gravel's stones only in patches off it, and now and then a root across the tread (one per 1.7 m
           // cell at most, slanted, its ends hidden in the verge).
@@ -316,6 +342,9 @@ export function gravelShader(
           float berm = 1.0 - smoothstep( 0.1, 0.55 + 1.4 * outM, vGrX.y );
           loose = max( ridge * ( 0.55 + 0.45 * grNoise( vec2( along / 6.0, 4.4 ) ) ), berm ) * ( 1.0 - rut );
           a *= mix( 1.0, clamp( hs, 0.5, 1.9 ), 0.35 * loose ) * ( 1.0 + 0.06 * loose );
+          // Where fallen litter stays: blown into a band along each edge (~1 m) and onto the loose ridge, thin across the
+          // rest; the tyres sweep the tracks clear, a single car's print too.
+          grLitM = max( max( 1.0 - smoothstep( 0.25, 1.6, vGrX.y ), 0.3 * ( 1.0 - smoothstep( 0.05, 0.7, abs( x ) ) ) * smoothstep( 0.3, 0.75, grNoise( vec2( along / 3.5, 7.0 ) ) ) ), 0.25 ) * ( 1.0 - smoothstep( 0.05, 0.45, rut ) );
           // Wet (engine/world-shading.ts wsWet.x): water stands in the packed tracks (darker, glossier: roughness below) and
           // drains out of the loose stones first.
           a *= 1.0 - 0.15 * wsWet.x * rut + 0.05 * wsWet.x * loose;
@@ -339,6 +368,22 @@ export function gravelShader(
         a = mix( a, vec3( dot( a, vec3( 0.2126, 0.7152, 0.0722 ) ) ), GR_GREY ) * GR_BRIGHT * GR_TINT;
         a *= ( 1.0 + grStretch.x ) * ( vec3( 1.0 ) + grStretch.y * vec3( 0.16, -0.02, -0.2 ) );
         #endif
+        #ifdef GR_LITTER
+        // Floor litter under the crowns (world/road-litter.ts), masked to the edges and the ridge (grLitM), not in a hole's
+        // floor; it settles between the stones (the fine tap's dark gaps first).
+        {
+          float lm = grLitM;
+          #ifdef GR_HOLES
+          lm *= 1.0 - smoothstep( 0.0, 0.02, grHole.x );
+          #endif
+          vec3 cl;
+          float lr;
+          grLit = rlLitter( wp, vGY, lm, dot( a4.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / GR_MEAN, dpx, dpy, cl, lr );
+          a = mix( a, cl, grLit );
+          grRgh = mix( grRgh, lr, grLit );
+          grScanH *= 1.0 - 0.7 * grLit;
+        }
+        #endif
         // Same brightness variation as the terrain's ground.
         float macro = texture2D( tMacro, wp * 0.0031 ).r;
         diffuseColor.rgb *= a * mix( 0.78, 1.16, macro );
@@ -350,6 +395,8 @@ export function gravelShader(
         // physics/vehicle.ts surfaceBump), lit by the normal and a little darker in the dips.
         float lump = 1.6 * ( grNoise( wp / 1.3 + 17.0 ) - 0.5 ) + 1.0 * ( grNoise( wp / 0.45 + 5.0 ) - 0.5 );
         grH += lump * ( 1.0 - 0.5 * rut ) + 2.5 * grRoot;
+        // (the litter lies flat over the stones)
+        grH *= 1.0 - 0.6 * grLit;
         #ifdef GR_HOLES
         // (the rim's loose stones stand proud; the floor is smooth silt)
         grH = grH * ( 1.0 - 0.6 * smoothstep( 0.0, 0.02, grHole.x ) ) + 1.2 * grHoleRim * ( 1.0 - smoothstep( 0.0, 0.02, grHole.x ) ) + 1.6 * grHoleStone;
@@ -441,6 +488,7 @@ export function setupGravelRibbon(
     ...(m.defines ?? {}),
     ...GRAVEL_DEFINES,
     GR_TRACKS: 1,
+    GR_LITTER: 1,
     ...(relief ? { GR_HOLES: 1, GR_HOLE_N: relief.r.n } : {}),
     ...(st
       ? {
@@ -462,7 +510,7 @@ export function setupGravelRibbon(
     : (shader: WebGLProgramParametersWithUniforms) =>
         gravelShader(shader, true);
   m.customProgramCacheKey = () =>
-    relief ? 'gravel-road-ribbon-holes' : 'gravel-road-ribbon';
+    relief ? 'gravel-road-ribbon-holes-lit' : 'gravel-road-ribbon-lit';
   m.needsUpdate = true;
 }
 

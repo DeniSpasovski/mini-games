@@ -985,6 +985,15 @@ export interface RoadDef {
    * they lay soft blotches on the tarmac with no crown to match. The terrain and verges keep them. Default false.
    */
   noCanopyShade?: boolean;
+  /**
+   * Fallen litter on the paved and gravel roads under the crowns (world/road-litter.ts): `amount` scales it (default
+   * 1); `climb` ramps it to `climb.amount` over `rise` metres above the stage start (a road climbing out of a town into
+   * the forest). (`litter` is the verge's earth band.)
+   */
+  roadLitter?: {
+    amount?: number;
+    climb?: { rise: [number, number]; amount: number };
+  };
   /** Window (m) used to smooth the terrain-following road height. */
   smoothing: number;
   /** Max longitudinal grade (0.12 = 12%). The terrain is cut / filled to match. Jumps (dy) are added after. */
