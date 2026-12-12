@@ -89,7 +89,10 @@ float rlLitter( vec2 wp, float y, float mask, float hBase, vec2 dpx, vec2 dpy, o
   // (and blown in from the stand round it: its crown cover over ~12 m, mip 2 of the 3 m canopy texture, so a road through
   // a wood gets leaves where no crown hangs right over it)
   if ( wsCanopyMap.z > 0.0 ) {
-    float stand = textureLod( wsCanopy, ( wp - wsCanopyMap.xy ) * wsCanopyMap.zw, 2.0 ).g;
+    vec2 su = ( wp - wsCanopyMap.xy ) * wsCanopyMap.zw;
+    float stand = textureLod( wsCanopy, su, 2.0 ).g;
+    // (an amount past 2.5 also gathers them from the woods ~25 m round, mip 3: a road whose woods stand back from it)
+    if ( amt > 2.5 ) stand = max( stand, min( 1.0, amt - 2.5 ) * textureLod( wsCanopy, su, 3.0 ).g );
     floorCover = max( floorCover, 0.85 * stand );
     cover = max( cover, 0.85 * stand );
   }

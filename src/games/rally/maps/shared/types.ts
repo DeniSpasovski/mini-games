@@ -970,8 +970,8 @@ export interface RoadDef {
   noCanopyShade?: boolean;
   /**
    * Fallen litter on the paved and gravel roads under the crowns (world/road-litter.ts): `amount` scales it (default
-   * 1); `climb` ramps it to `climb.amount` over `rise` metres above the stage start (a road climbing out of a town into
-   * the forest). (`litter` is the verge's earth band.)
+   * 1; past 2.5 it is also gathered from the woods ~25 m round); `climb` ramps it to `climb.amount` over `rise` metres
+   * above the stage start (a road climbing out of a town into the forest). (`litter` is the verge's earth band.)
    */
   roadLitter?: {
     amount?: number;
