@@ -1,5 +1,6 @@
 import type { StageDef, StageTemps } from '../shared/types';
-import { JACKIE_PARK } from './service-park';
+import { JACKIE_PARK, WEST_PARK } from './service-park';
+import westRoute from './westbound-route.json';
 
 /**
  * Air and road temperature (°C, `[air, road]`) by season and time of day: hardcoded for the stage, researched (the
@@ -31,7 +32,7 @@ const TEMPS: StageTemps = {
 };
 
 /**
- * The stage on the Jackie map (./map.ts): the Jackie Robinson Parkway on the v2 road engine.
+ * The stages on the Jackie map (./map.ts): the Jackie Robinson Parkway on the v2 road engine, eastbound and westbound.
  */
 export const jackieStages: StageDef[] = [
   {
@@ -58,5 +59,30 @@ export const jackieStages: StageDef[] = [
     cornerFans: { maxRadius: 160, chance: 0.6 },
     // Parc fermé: ten team cars parked side-on to the start, five each side of the stage road (./service-park.ts).
     servicePark: JACKIE_PARK,
+  },
+  // The same parkway driven the other way, on its westbound carriageway (./westbound.ts: `jackieMap.stageMap`)
+  {
+    id: 'jackie_westbound',
+    name: 'The Jackie Westbound',
+    year: 2026,
+    temps: TEMPS,
+    tyre: 'tarmac',
+    gearing: 'long',
+    description:
+      'The Jackie Robinson Parkway westbound: from the Kew Gardens interchange through the Queens Boulevard tunnel, past Forest Park and the cemeteries to East New York. 7.4 km of 1930s parkway on its other carriageway.',
+    // start past the Grand Central ramp's merge (481 m), finish where The Jackie starts on the other side (its 175 m),
+    // before the exit to Jamaica Ave
+    timing: { start: 520, finishFromEnd: 273, splits: 4 },
+    route: westRoute.route,
+    // Its own ramps closed, police and fire behind them; fans in the bends (the network's own mouths: World.netMouths)
+    closures: {
+      asset: 'road_barrier',
+      length: 2.2,
+      setback: 4,
+      emergency: { police: 0.85, fire: 0.4 },
+    },
+    cornerFans: { maxRadius: 160, chance: 0.6 },
+    // Parc fermé on the opposite carriageway before the start (./service-park.ts)
+    servicePark: WEST_PARK,
   },
 ];

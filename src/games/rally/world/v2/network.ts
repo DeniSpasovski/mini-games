@@ -980,6 +980,8 @@ export class Network {
   readonly stage: Way;
   /** Stage sample where the run-out (`RoadDef.runout`) begins: its profile is a piece of its own; n = none. */
   private runoutFrom = Infinity;
+  /** `NetworkDef.corridorFrom`: no corridor before this stage station (m). */
+  private corridorFrom = 0;
   /** Centreline segments (way, sample) for proximity queries. */
   lines = new Grid<number>(24);
   /** A way moved since `lines` was built (`shiftEnd`, `separate`): its segments may lie outside the cells listing them. */
@@ -1043,6 +1045,10 @@ export class Network {
   /** Jersey dividers per way side ("<edge>/<side>", `divider` patches), clipped to where they fit (`dividers`). */
   private dividerDefs = new Map<string, [number, number][]>();
   private readonly dividerRunsOf = new Map<string, [number, number][]>();
+  /** Edge lines left unpainted per way side ("<edge>/<side>": [from, to] m along the way), `paintGore` patches. */
+  noEdgeLines = new Map<string, [number, number][]>();
+  /** Painted gores per way side ("<edge>/<side>": [tip, wide end] m along the way), `paintGore` patches. */
+  paintGoreSpans = new Map<string, [number, number][]>();
   private plainSides = new Map<string, number>();
   /** Way sides a patch keeps an ordinary street side (`streetSide`, "<way id>/<side>"). */
   private streetSides = new Set<string>();
@@ -1105,7 +1111,8 @@ export class Network {
     this.bikeLanes = def.bikeLanes ?? [];
     this.busLanes = def.busLanes ?? [];
     this.paintedMedians = def.paintedMedians ?? [];
-    this.paintedGores = def.paintedGores ?? [];
+    // (a copy: `paintGore` patches add theirs, and the map's own list is shared by its stages' worlds)
+    this.paintedGores = [...(def.paintedGores ?? [])];
     this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
     this.deckStyles = def.deckStyles ?? [];
@@ -1156,12 +1163,14 @@ export class Network {
       streetSides,
       cushions,
       dividers,
+      paintGores,
       structures,
       missing,
     } = applyPatches(def.data, def.patches);
     this.missingPatches = missing;
     this.cushions = cushions;
     this.dividerDefs = dividers;
+    this.paintGoreSpans = paintGores;
     this.heldNodes = held;
     this.heldLines = heldLines;
     this.plainSides = plainSides;
@@ -1202,6 +1211,7 @@ export class Network {
     }
     if (road.runoutFrom < road.length)
       this.runoutFrom = Math.max(1, sampleAt(this.stage.al, road.runoutFrom));
+    this.corridorFrom = def.corridorFrom ?? 0;
     this.holdTunnels(data, road);
     // (the survey narrows the parkway only from `surveyWidthsFrom` on: the template's width before it)
     const from = def.surveyWidthsFrom;
@@ -1304,6 +1314,7 @@ export class Network {
     this.gores();
     this.medianGores();
     this.dividers();
+    this.patchGores();
     this.plainGores();
     this.portalIslands();
     this.surveyVerges();
@@ -1321,7 +1332,13 @@ export class Network {
       self: Way,
       ref: number,
     ) => number | undefined,
-    onRoad: (x: number, z: number, y: number, self: Way) => Way | undefined,
+    onRoad: (
+      x: number,
+      z: number,
+      y: number,
+      self: Way,
+      pad?: number,
+    ) => Way | undefined,
     land: (x: number, z: number, self: Way) => number,
   ): void {
     this.decksOverLanes();
@@ -1334,7 +1351,7 @@ export class Network {
     for (const w of this.ways) this.wallsOf(w, surfaceAt, onRoad, land);
     this.facedPortals();
     this.dividingWalls(land);
-    this.facedWalls();
+    this.facedWalls(onRoad);
     this.jointWalls();
     // (a verge leads only to a cut wall of the way's own: none in front of a fill wall, a lane wall or open land)
     for (const w of this.ways)
@@ -1652,7 +1669,15 @@ export class Network {
    * way round (a street's fill wall above the parkway's cut): the parkway's wall is the one face, up to the street's
    * edge, and the street's fill wall goes (v1: one ashlar wall along the parkway).
    */
-  private facedWalls(): void {
+  private facedWalls(
+    onRoad: (
+      x: number,
+      z: number,
+      y: number,
+      self: Way,
+      pad?: number,
+    ) => Way | undefined,
+  ): void {
     const near = new Map<number, Projection>();
     // fill wall samples of lower-ranked streets standing over a higher road's wall: dropped after the pass (with the
     // road and side whose carried wall replaces them)
@@ -1785,11 +1810,27 @@ export class Network {
               : -1;
           if (j < 0) return false;
           const E = this.surfaceAt(w, i, 0, sg * foot);
+          // (not on to a road beside it at its level - a street running in under the one it holds: no wall on or beside a
+          // road at its level, right at the wall's foot)
+          const lw = worldT(
+            w,
+            i,
+            0,
+            sg * (foot + wallOff(w, i, side) + PLATFORM_PROBES[0]),
+          );
+          const [q, qs, k] = softDrop[j]!;
+          const level = onRoad(
+            w.al.x[i] + w.al.tz[i] * lw,
+            w.al.z[i] - w.al.tx[i] * lw,
+            E,
+            w,
+            0,
+          );
+          if (level) return false;
           raised[i] = 1;
           type[i] = WALL_CUT;
           w.wallCarried[side][i] = 1;
           w.wallTop[side][i] = E + soft[j] - 0.15;
-          const [q, qs, k] = softDrop[j]!;
           for (const kk of [k - 1, k, k + 1])
             if (kk >= 0 && kk < q.al.n) drop.push([q, qs, kk, w, side]);
           return true;
@@ -3360,6 +3401,76 @@ export class Network {
     }
   }
 
+  /**
+   * The `paintGore` patches' outlines, added to `paintedGores`: the other roadway's edge line facing the way, from the
+   * tip to the wide end, and the way's own edge line at the wide end; the way's own line left out up to there.
+   */
+  private patchGores(): void {
+    const near = new Map<number, Projection>();
+    const o = { x: 0, z: 0, tx: 0, tz: 0 };
+    for (const [key, spans] of this.paintGoreSpans) {
+      const cut = key.lastIndexOf('/');
+      const w = this.ways.find((q) => q.id === key.slice(0, cut));
+      if (!w) continue;
+      const side = Number(key.slice(cut + 1)) as 0 | 1;
+      const sg = side === 0 ? 1 : -1;
+      // an edge line's centre on a way's side (+ = left), section m
+      const lineT = (q: Way, g: number) => {
+        let e = 0;
+        for (const p of q.sec.paint)
+          if (p.edge && g * p.t > 0) e = Math.max(e, g * p.t);
+        return g * (e || (g > 0 ? q.sec.paveL : q.sec.paveR));
+      };
+      // the point at m s along way q, t (section m) off its line
+      const at = (q: Way, s: number, t: number): [number, number] => {
+        pointAt(q.al, s, o);
+        const j = sampleAt(q.al, s);
+        const ds = q.al.s[j + 1] - q.al.s[j] || 1;
+        const u = worldT(
+          q,
+          j,
+          Math.min(1, Math.max(0, (s - q.al.s[j]) / ds)),
+          t,
+        );
+        return [o.x + o.tz * u, o.z - o.tx * u];
+      };
+      for (const [from, to] of spans) {
+        const inner: number[] = [];
+        const steps = Math.max(1, Math.ceil((to - from) / 2));
+        for (let k = 0; k <= steps; k++) {
+          const s = from + ((to - from) * k) / steps;
+          const [x, z] = at(w, s, 0);
+          pointAt(w.al, s, o);
+          const tx = o.tx;
+          const tz = o.tz;
+          near.clear();
+          this.nearLines(x, z, DIVIDER_REACH, near);
+          let best: { d: number; q: Way; p: Projection } | undefined;
+          for (const [k, p] of near) {
+            const q = this.ways[k];
+            if (q === w || q.internal || p.s < 0.5 || p.s > q.al.length - 0.5)
+              continue;
+            const c = pointAt(q.al, p.s, { x: 0, z: 0, tx: 0, tz: 0 });
+            const lat = (c.x - x) * tz - (c.z - z) * tx;
+            if (sg * lat <= 0) continue;
+            if (!best || Math.abs(lat) < best.d)
+              best = { d: Math.abs(lat), q, p };
+          }
+          if (!best) continue;
+          inner.push(
+            ...at(best.q, best.p.s, lineT(best.q, best.p.t > 0 ? 1 : -1)),
+          );
+        }
+        if (inner.length < 6) continue;
+        this.paintedGores.push([...inner, ...at(w, to, lineT(w, sg))]);
+        this.noEdgeLines.set(key, [
+          ...(this.noEdgeLines.get(key) ?? []),
+          [0, to],
+        ]);
+      }
+    }
+  }
+
   private medianGores(): void {
     const near = new Map<number, Projection>();
     for (const w of this.ways) {
@@ -3450,6 +3561,9 @@ export class Network {
         const q = this.ways[qi];
         if (q.gore?.median?.[p.i] !== 1 && q.gore?.median?.[p.i + 1] !== 1)
           continue;
+        // (not past the carriageway's end: its end's height held there while the gap closed stood the Jersey's foot up
+        // to 3 m over the road - the westbound stage's finish, beside the end of The Jackie's start lane)
+        if (p.s <= 0.01 || p.s >= q.al.length - 0.01) continue;
         // (the projection's lateral in world metres: on a way narrowed by \`k\` (Kew Gardens) its section lateral put the
         // Jersey half the narrowing past the median's middle, on the other carriageway's edge, and bent it where \`k\` eases)
         const e = hostEdgeAcross(
@@ -4262,7 +4376,7 @@ export class Network {
         const p = near.get(0);
         if (!p) continue;
         // (the run-out past the route's end is no corridor: the carriageways there keep their own heights)
-        if (p.i >= this.runoutFrom) continue;
+        if (p.i >= this.runoutFrom || p.s < this.corridorFrom) continue;
         const j = Math.min(stage.al.n - 1, p.f < 0.5 ? p.i : p.i + 1);
         const dot = w.al.tx[i] * stage.al.tx[j] + w.al.tz[i] * stage.al.tz[j];
         if (Math.abs(dot) < 0.85) continue;
@@ -5829,6 +5943,21 @@ export class Network {
   }
 
   /** The low wall height on way `w`'s outer side at sample i (map `wallStyles` lowWall, its carriageway), else undefined. */
+  /** `wallStyles` squareEnds at sample i of the stage road or its other carriageway (outer side). */
+  squareEndsAt(w: Way, i: number): boolean {
+    if (!w.stage && !w.corr) return false;
+    const st = this.stationOf(w, i);
+    if (Number.isNaN(st)) return false;
+    return this.wallStyles.some(
+      (r) =>
+        r.squareEnds &&
+        r.lowWall &&
+        st >= r.from &&
+        st <= r.to &&
+        this.onCarriageway(w, r),
+    );
+  }
+
   lowWallAt(w: Way, i: number): number | undefined {
     if (!w.stage && !w.corr) return undefined;
     const st = this.stationOf(w, i);
@@ -7021,7 +7150,13 @@ export class Network {
       self: Way,
       ref: number,
     ) => number | undefined,
-    onRoad: (x: number, z: number, y: number, self: Way) => Way | undefined,
+    onRoad: (
+      x: number,
+      z: number,
+      y: number,
+      self: Way,
+      pad?: number,
+    ) => Way | undefined,
     land: (x: number, z: number, self: Way) => number,
   ): void {
     if (w.internal) return;
@@ -7407,6 +7542,7 @@ export class Network {
         if (!end0 && !end1) continue;
         for (let i = i0; i <= i1; i++) {
           if (w.st[i] === ST_TUNNEL || carried[i]) continue;
+          if (side === 1 && this.squareEndsAt(w, i)) continue;
           const along = Math.min(
             end0 ? s[i] - s[i0] : Infinity,
             end1 ? s[i1] - s[i] : Infinity,

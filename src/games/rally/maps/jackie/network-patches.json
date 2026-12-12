@@ -560,15 +560,23 @@
     "op": "divider",
     "edge": "5700488.0",
     "side": 0,
-    "from": 0,
-    "to": 140,
-    "note": "Exit 3 to Cypress Hills St, westbound: a Jersey between the parkway's lanes and the ramp's from the end of the hatched gore (westbound video 5:46-5:50)"
+    "from": 108,
+    "to": 266,
+    "note": "Exit 3 to Cypress Hills St, westbound: a Jersey between the parkway's lanes and the ramp's from just past the wide end of the hatched gore all the way to the ramp's end at Cypress Hills St (westbound video 5:46-5:52, aerial)"
   },
   {
     "op": "cushion",
     "edge": "5700488.0",
     "side": 0,
-    "rows": [2, 2],
-    "note": "that Jersey's nose: 4 sand barrels, 2 by 2 (westbound video 5:46-5:48)"
+    "rows": [1, 2],
+    "note": "that Jersey's nose: 3 sand barrels, one in front and two behind (westbound video 5:47-5:49)"
+  },
+  {
+    "op": "paintGore",
+    "edge": "5700488.0",
+    "side": 0,
+    "from": 69.5,
+    "to": 103,
+    "note": "Exit 3's lane shares the parkway's lane line up to the gore's tip; the white chevron gore widens 34 m to its end just before the sand barrels (aerial, westbound video 5:46-5:49)"
   }
 ]

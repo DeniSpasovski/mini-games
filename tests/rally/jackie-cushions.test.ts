@@ -115,3 +115,33 @@ test('The Jackie: delineators only on the other carriageway median Jersey, on it
   expect(off).toEqual([]);
   expect(getAssetMeta('barrier_delineator').colliders ?? []).toEqual([]);
 }, 900_000);
+
+/**
+ * Exit 3 at Cypress Hills St, westbound (`paintGore`): a chevron gore from the exit lane's tip on the parkway's edge line
+ * out to the ramp's line at its wide end, the ramp's own line only past it, and the Jersey's nose with its 3 barrels
+ * (1 + 2) just after it (aerial, westbound video 5:46-5:49).
+ */
+test('The Jackie: Exit 3 westbound gets its painted gore before the barrels', () => {
+  const world = new World(jackieMap);
+  const net = world.gen.net!;
+  const field = world.gen.netField!;
+  const own = jackieMap.network!.paintedGores?.length ?? 0;
+  expect(net.paintedGores.length).toBe(own + 1);
+  const gore = net.paintedGores[own];
+  // its tip and wide end 34 m apart, the wide end 2-3.5 m across
+  const m = gore.length / 2;
+  const tip = [gore[0], gore[1]];
+  const end = [gore[(m - 2) * 2], gore[(m - 2) * 2 + 1]];
+  const out = [gore[(m - 1) * 2], gore[(m - 1) * 2 + 1]];
+  expect(Math.hypot(end[0] - tip[0], end[1] - tip[1])).toBeGreaterThan(32);
+  const wide = Math.hypot(out[0] - end[0], out[1] - end[1]);
+  expect(wide).toBeGreaterThan(2);
+  expect(wide).toBeLessThan(3.5);
+  expect(net.noEdgeLines.get('5700488.0/0')).toEqual([[0, 103]]);
+  // the barrels stand past the gore's wide end, at the Jersey's nose
+  const nose = rigidNoses(net, field).find(
+    (n) => n.way.id === '5700488.0' && n.side === 0,
+  )!;
+  expect(nose.rows).toEqual([1, 2]);
+  expect(nose.s).toBeGreaterThan(103);
+});

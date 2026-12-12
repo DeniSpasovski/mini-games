@@ -191,6 +191,20 @@ export type NetworkPatch =
    * centred between the two lanes' edge lines: a split's divider the import has no line for (drive videos). Its start
    * is a rigid nose facing the traffic (`cushion` lists its barrels); it stops where the gap gets too narrow for it.
    */
+  /**
+   * A white chevron gore on the edge's side (0 left, 1 right) over [from, to] (m along it), between it and the roadway
+   * beside it: an exit lane sharing that roadway's lane line up to the gore's tip (`from`). The outline runs along the
+   * other roadway's edge line and from the tip out to this edge's line at the wide end (`to`), chevrons between; this
+   * edge's own line on that side starts at `to`.
+   */
+  | {
+      op: 'paintGore';
+      edge: string;
+      side: 0 | 1;
+      from: number;
+      to: number;
+      note?: string;
+    }
   | {
       op: 'divider';
       edge: string;
@@ -221,6 +235,11 @@ export interface NetworkDef {
    * map's roadbed outlines run inside the painted edge lines there).
    */
   surveyWidthsFrom?: number;
+  /**
+   * Stage stations before this one (m) are no corridor: the other carriageway there keeps its own heights, as past the
+   * run-out's start (a stage driven the other way: where the first stage ran out).
+   */
+  corridorFrom?: number;
   /**
    * The carriageways' surveyed cross slope (scripts/realmap/lidar_bank.py): x, z, dx, dz, fall per point - a point on a
    * carriageway's middle, its direction of travel and the slope across it (m per m, + = the left side higher). A one-way
@@ -264,6 +283,8 @@ export interface NetworkDef {
      * rises, even where the cut alone would be a grass bank; the bank starts at its top (drive video 1:39).
      */
     lowWall?: number;
+    /** With `lowWall`: the wall's ends stand square at its full height (a block, an old abutment), no wing stepping down. */
+    squareEnds?: boolean;
     /** The outer barrier of that stretch (both carriageways) in place of the template's ('none': an open verge). */
     barrier?: 'jersey' | 'guard_rail' | 'none';
     /** The barrier at the foot of a cut wall there in place of the template's `cutBarrier` ('none': the wall is the edge). */

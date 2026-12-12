@@ -3002,6 +3002,22 @@ export class NetField {
     return best;
   }
 
+  /** The way whose pavement (+ `pad`) holds (x, z), with the point's projection on it; none off every way. */
+  pavingWay(
+    x: number,
+    z: number,
+    pad = 0,
+  ): { w: Way; p: Projection } | undefined {
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      if (w.internal || this.beyondEnds(w, p, x, z)) continue;
+      if (p.s < w.cut0 || p.s > w.al.length - w.cut1) continue;
+      if (Math.abs(p.t) <= (p.t >= 0 ? w.sec.paveL : w.sec.paveR) + pad)
+        return { w, p };
+    }
+    return undefined;
+  }
+
   /** Inside any way section / junction / corner (scatter, buildings keep off). `pad` m beyond the edge counts too. */
   /** (x, z) on a way's pavement (+ `pad`) or a junction's paving, at any height: a plaza island stops there. */
   onPaving(x: number, z: number, pad = 0): boolean {

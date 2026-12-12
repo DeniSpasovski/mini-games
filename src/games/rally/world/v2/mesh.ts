@@ -2550,7 +2550,17 @@ function wayLines(
       0,
       0.6,
     );
-    return !!o && (o.into.includes(w) || w.into.includes(o));
+    if (!o || !(o.into.includes(w) || w.into.includes(o))) return false;
+    // (solid beside the ramp's painted gore and its Jersey divider: `paintGore` / `divider` patches)
+    const near = new Map<number, Projection>();
+    net.nearLines(x, z, 12, near);
+    const p = near.get(o.index);
+    if (!p) return true;
+    const sd = p.t > 0 ? 0 : 1;
+    return ![
+      ...(net.paintGoreSpans.get(`${o.id}/${sd}`) ?? []),
+      ...net.dividerRuns(o, sd),
+    ].some(([a, b]) => p.s >= a - 1 && p.s <= b + 1);
   };
   // (a city street's short link between two junctions keeps no lane dashes: two loose dashes between the junctions'
   // paving read as lines ending in the middle of it - Union Tpke at Austin St, 7 140 m)
@@ -2565,52 +2575,73 @@ function wayLines(
   for (const line of w.sec.paint) {
     if (shortLink && line.dash) continue;
     const ts = line.double ? [line.t - 0.11, line.t + 0.11] : [line.t];
-    for (const t of ts) {
-      if (
-        !line.dash &&
-        line.edge &&
-        (w.merge0 || w.merge1 || w.tpl.rank >= 6)
-      ) {
-        let runFrom = s0;
-        for (let a = s0; a < s1; a += 3) {
-          const b = Math.min(s1, a + 3);
-          const beside = rampBeside((a + b) / 2, t);
-          if (beside) {
-            if (runFrom < a)
-              paintStrip(
-                net,
-                w,
-                tiles,
-                runFrom,
-                a,
-                t,
-                line.w,
-                line.color === 'yellow',
-                hidden,
-                pf,
-              );
-            if (Math.round(a / 3) % 3 === 0)
-              paintStrip(
-                net,
-                w,
-                tiles,
-                a,
-                b,
-                t,
-                line.w,
-                line.color === 'yellow',
-                hidden,
-                pf,
-              );
-            runFrom = b;
+    // (an edge line a `noEdgeLine` patch leaves out over part of the way: painted only on the rest)
+    const gaps = line.edge
+      ? (net.noEdgeLines.get(`${w.id}/${line.t > 0 ? 0 : 1}`) ?? [])
+      : [];
+    const runs = gaps.length ? keepRuns(s0, s1, gaps) : [[s0, s1]];
+    for (const t of ts)
+      for (const [s0, s1] of runs) {
+        if (
+          !line.dash &&
+          line.edge &&
+          (w.merge0 || w.merge1 || w.tpl.rank >= 6)
+        ) {
+          let runFrom = s0;
+          for (let a = s0; a < s1; a += 3) {
+            const b = Math.min(s1, a + 3);
+            const beside = rampBeside((a + b) / 2, t);
+            if (beside) {
+              if (runFrom < a)
+                paintStrip(
+                  net,
+                  w,
+                  tiles,
+                  runFrom,
+                  a,
+                  t,
+                  line.w,
+                  line.color === 'yellow',
+                  hidden,
+                  pf,
+                );
+              if (Math.round(a / 3) % 3 === 0)
+                paintStrip(
+                  net,
+                  w,
+                  tiles,
+                  a,
+                  b,
+                  t,
+                  line.w,
+                  line.color === 'yellow',
+                  hidden,
+                  pf,
+                );
+              runFrom = b;
+            }
           }
+          if (runFrom < s1)
+            paintStrip(
+              net,
+              w,
+              tiles,
+              runFrom,
+              s1,
+              t,
+              line.w,
+              line.color === 'yellow',
+              hidden,
+              pf,
+            );
+          continue;
         }
-        if (runFrom < s1)
+        if (!line.dash) {
           paintStrip(
             net,
             w,
             tiles,
-            runFrom,
+            s0,
             s1,
             t,
             line.w,
@@ -2618,59 +2649,64 @@ function wayLines(
             hidden,
             pf,
           );
-        continue;
-      }
-      if (!line.dash) {
-        paintStrip(
-          net,
-          w,
-          tiles,
-          s0,
-          s1,
-          t,
-          line.w,
-          line.color === 'yellow',
-          hidden,
-          pf,
-        );
-        continue;
-      }
-      // a white lane line in the tight curves of a template with `solidLaneRadius`: double solid there
-      const solid =
-        line.color === 'white' ? solidLaneRuns(w, s0, s1, net.stage) : [];
-      // (and the map's own double solid stretches of the stage road, `solidLanes`, merged with the curves')
-      if (line.color === 'white' && w.stage && net.solidLanes.length)
-        solid.splice(
-          0,
-          solid.length,
-          ...mergeRuns([
-            ...solid,
-            ...net.solidLanes.map((r): [number, number] => [
-              Math.max(s0, r.from),
-              Math.min(s1, r.to),
+          continue;
+        }
+        // a white lane line in the tight curves of a template with `solidLaneRadius`: double solid there
+        const solid =
+          line.color === 'white' ? solidLaneRuns(w, s0, s1, net.stage) : [];
+        // (and the map's own double solid stretches of the stage road, `solidLanes`, merged with the curves')
+        if (line.color === 'white' && w.stage && net.solidLanes.length)
+          solid.splice(
+            0,
+            solid.length,
+            ...mergeRuns([
+              ...solid,
+              ...net.solidLanes.map((r): [number, number] => [
+                Math.max(s0, r.from),
+                Math.min(s1, r.to),
+              ]),
             ]),
-          ]),
-        );
-      for (const [a, b] of solid)
-        for (const d of [-SOLID_GAP / 2, SOLID_GAP / 2])
-          paintStrip(net, w, tiles, a, b, t + d, line.w, false, hidden, pf);
-      const inSolid = (a: number) => solid.some(([u, v]) => a + 3 > u && a < v);
-      for (let a = Math.ceil(s0 / 12) * 12; a < s1; a += 12)
-        if (!inSolid(a))
-          paintStrip(
-            net,
-            w,
-            tiles,
-            a,
-            Math.min(s1, a + 3),
-            t,
-            line.w,
-            false,
-            hidden,
-            pf,
           );
-    }
+        for (const [a, b] of solid)
+          for (const d of [-SOLID_GAP / 2, SOLID_GAP / 2])
+            paintStrip(net, w, tiles, a, b, t + d, line.w, false, hidden, pf);
+        const inSolid = (a: number) =>
+          solid.some(([u, v]) => a + 3 > u && a < v);
+        for (let a = Math.ceil(s0 / 12) * 12; a < s1; a += 12)
+          if (!inSolid(a))
+            paintStrip(
+              net,
+              w,
+              tiles,
+              a,
+              Math.min(s1, a + 3),
+              t,
+              line.w,
+              false,
+              hidden,
+              pf,
+            );
+      }
   }
+}
+
+/** [s0, s1] less the runs `gaps` leaves out (each kept run at least 0.5 m long). */
+function keepRuns(
+  s0: number,
+  s1: number,
+  gaps: [number, number][],
+): [number, number][] {
+  let out: [number, number][] = [[s0, s1]];
+  for (const [a, b] of gaps)
+    out = out.flatMap(([u, v]): [number, number][] =>
+      b <= u || a >= v
+        ? [[u, v]]
+        : [
+            ...(a > u ? [[u, a] as [number, number]] : []),
+            ...(b < v ? [[b, v] as [number, number]] : []),
+          ],
+    );
+  return out.filter(([u, v]) => v - u >= 0.5);
 }
 
 /** A turn arrow's length, its stem's width, the head's length and width (m; NYC street arrows). */
@@ -5271,8 +5307,28 @@ function goreHatches(net: Network, field: NetField, tiles: Tiles): void {
       inner = [];
       outer = [];
     };
+    // (none where a patch paints that side's gore itself, `paintGore`, on to its Jersey's end past the barrels, or
+    // stands a Jersey in it, `divider`)
+    const patched = (i: number) => {
+      const sd = g.side[i] > 0 ? 0 : 1;
+      const s = w.al.s[i];
+      const div = net.dividerRuns(w, sd);
+      if (net.paintGoreSpans.has(`${w.id}/${sd}`))
+        return (
+          s <=
+          Math.max(
+            ...div.map(([, b]) => b + 1),
+            ...net.paintGoreSpans.get(`${w.id}/${sd}`)!.map(([, b]) => b),
+          )
+        );
+      return div.some(([a, b]) => s >= a - 1 && s <= b + 1);
+    };
     for (let i = 0; i < w.al.n; i++) {
       const pave = g.side[i] > 0 ? w.sec.paveL : w.sec.paveR;
+      if (patched(i)) {
+        flush();
+        continue;
+      }
       // (the paved wedge, `goreAt`: back to the ramp's edge at the island's nose)
       const u = Number.isNaN(g.t[i])
         ? 0

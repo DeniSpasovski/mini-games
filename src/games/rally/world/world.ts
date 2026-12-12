@@ -171,6 +171,9 @@ export interface TunnelAcoustics {
   length: number;
 }
 
+/** How far past a closed ramp's pavement a person standing in it steps onto the verge (m, `World.offRamp`). */
+const RAMP_VERGE = 1.8;
+
 export class World implements GroundProvider {
   readonly gen: TerrainGenerator;
   /** The street space's baked heights (`NetworkDef.streetSpaceBake`) once loaded; `streetSpaceReady` settles then. */
@@ -241,14 +244,16 @@ export class World implements GroundProvider {
     return (this.moistureMap ??= yield* groundMoistureJob(this.gen, this.map));
   }
 
-  constructor(
-    readonly map: MapDef,
-    stage?: StageDef | string,
-  ) {
+  /** The map as this world's stage sees it (`MapDef.stageMap`: a stage on another line of the same map). */
+  readonly map: MapDef;
+
+  constructor(base: MapDef, stage?: StageDef | string) {
     this.stageDef =
       typeof stage === 'object'
         ? stage
-        : (map.stages.find((s) => s.id === stage) ?? map.stages[0]);
+        : (base.stages.find((s) => s.id === stage) ?? base.stages[0]);
+    const map = base.stageMap?.(base, this.stageDef) ?? base;
+    this.map = map;
     this.gen = new TerrainGenerator(map);
     const bake = map.network?.streetSpaceBake;
     if (bake)
@@ -464,6 +469,8 @@ export class World implements GroundProvider {
           map.country,
         ).filter((f) => !this.pastGate(f.x, f.z))
       : [];
+    // (the ramps meeting the stage road: closed, a person standing in one steps off it, `offRamp`)
+    const ramps = new Set(this.netMouths().map((m) => m.w.index));
     for (const inst of [
       ...roadsideInstances(
         this.road,
@@ -505,6 +512,13 @@ export class World implements GroundProvider {
         );
         if (q.found && q.distance <= q.halfWidth + 0.5) continue;
       }
+      // ... nor in a closed ramp's lanes: onto its verge on the side away from the stage road, or none
+      if (
+        PEOPLE_ASSETS.includes(inst.asset) &&
+        ramps.size &&
+        !this.offRamp(inst, ramps)
+      )
+        continue;
       // Bushes on top of a retaining wall stand on its ground, not on the carve under it.
       const top = this.gen.wallGroundAt(inst.x, inst.z);
       if (top !== undefined) inst.y = Math.max(inst.y, top);
@@ -1026,6 +1040,39 @@ export class World implements GroundProvider {
         right > Math.min(g.from, g.to) - 1 &&
         right < Math.max(g.from, g.to) + 1,
     );
+  }
+
+  /**
+   * A person standing in a ramp that meets the stage road (`ramps`, way indices) steps onto its verge, RAMP_VERGE m past
+   * its pavement on the side away from the stage road (a finish crowd's edge in the closed entrance lane, The Jackie
+   * Westbound); false where that is paved too (drop it). True, unmoved, off the ramps.
+   */
+  private offRamp(inst: ScatterInstance, ramps: Set<number>): boolean {
+    const f = this.gen.netField;
+    const hit = f?.pavingWay(inst.x, inst.z, 0.6);
+    if (!f || !hit || !ramps.has(hit.w.index)) return true;
+    const { w, p } = hit;
+    const al = w.al;
+    const j = Math.min(al.n - 1, p.i + 1);
+    const fx = al.x[p.i] + (al.x[j] - al.x[p.i]) * p.f;
+    const fz = al.z[p.i] + (al.z[j] - al.z[p.i]) * p.f;
+    const [tx, tz] = [al.tx[p.i], al.tz[p.i]];
+    const q = newRoadQuery();
+    let best: [number, number] | undefined;
+    let far = -Infinity;
+    for (const sg of [1, -1]) {
+      const t = sg * ((sg > 0 ? w.sec.paveL : w.sec.paveR) + RAMP_VERGE);
+      // (+ t = left of the way: (tz, -tx))
+      const x = fx + tz * t;
+      const z = fz - tx * t;
+      this.road.query(x, z, q);
+      const d = q.found ? q.distance : Infinity;
+      if (d > far) [far, best] = [d, [x, z]];
+    }
+    if (!best || f.onPaving(best[0], best[1], 0.3)) return false;
+    [inst.x, inst.z] = best;
+    inst.y = this.analytic.height(inst.x, inst.z);
+    return true;
   }
 
   /** Distance along the stage road of a point `along` the map's road. */

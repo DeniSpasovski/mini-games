@@ -136,6 +136,12 @@ export interface StageCardData {
   seasons?: Partial<
     Record<Season, { hash: string; floor: string; thumb?: string }>
   >;
+  /**
+   * Another stage of the same map whose pictures (`cardImageName`) this card shows, its own route drawn over them: the
+   * same ground framed the same way (The Jackie Westbound on The Jackie's), no second set of images to bake and ship.
+   * Its rect, grid, floor and thumbs are that stage's too.
+   */
+  images?: string;
 }
 
 /**
@@ -365,8 +371,9 @@ export async function stageCardImageUrl(
   season: Season,
 ): Promise<string | null> {
   try {
+    const { images } = await loadStageCardData(mapId, stageId);
     const jpg = await import(
-      `../maps/${mapFolder(mapId)}/preview/${cardImageName(stageId, season)}.jpg`
+      `../maps/${mapFolder(mapId)}/preview/${cardImageName(images ?? stageId, season)}.jpg`
     );
     return (jpg.default ?? jpg) as string;
   } catch {
@@ -428,11 +435,12 @@ export async function loadStageCard(
   const card = data ?? (await loadStageCardData(mapId, stageId));
   const own = card.season ?? DEFAULT_SEASON;
   const want = season ?? own;
-  const image = await loadSeasonImage(mapId, cardImageName(stageId, want));
+  const pics = card.images ?? stageId;
+  const image = await loadSeasonImage(mapId, cardImageName(pics, want));
   if (image) return { data: card, texture: image, season: want };
   const base =
     want !== own
-      ? await loadSeasonImage(mapId, cardImageName(stageId, own))
+      ? await loadSeasonImage(mapId, cardImageName(pics, own))
       : null;
   if (!base) throw new Error(`no stage card image for ${stageId}`);
   return { data: card, texture: base, season: own };

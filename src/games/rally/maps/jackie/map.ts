@@ -1,4 +1,7 @@
 import { forestEdge } from '../shared/forest-edge';
+import { chevronProps } from './chevrons';
+import { jackieStageMap } from './westbound';
+import westbound from './westbound.json';
 import { replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
 import type {
@@ -141,6 +144,9 @@ const STALE_ROADBED: [number, number][] = [
   [3040, -1928],
 ];
 
+/** The stage template's pavement left / right of the stage line (m): both carriageways (the network's `stage.sec`). */
+export const STAGE_PAVE: [number, number] = [4.05, 4.35];
+
 // The Highland Blvd bridges' masonry over the engine's pale stone (drive video 0:20 / 0:25): grey ashlar on the
 // eastbound bridge, weathered brown-grey on the westbound one.
 const HIGHLAND_GREY: [number, number, number] = [0.5, 0.55, 0.72];
@@ -202,6 +208,17 @@ export const jackieMap: MapDef = {
       { from: 2750, to: 2762, lowWall: 4.9, carriageway: 'stage' },
       { from: 2768, to: 2810, lowWall: 3.3, carriageway: 'opposite' },
       { from: 2768, to: 2780, lowWall: 3.8, carriageway: 'opposite' },
+      // Wesley Way's old abutment on the other carriageway's outer side (USGS 3DEP lidar: a concrete block 5-6 m over the
+      // westbound lanes right behind the Jersey, its lane's end on a platform 4.6 m up behind it; westbound video 5:14)
+      {
+        from: 2564,
+        to: 2580,
+        wall: 'concrete',
+        fence: 'chainlink',
+        lowWall: 5,
+        squareEnds: true,
+        carriageway: 'opposite',
+      },
       // the decks at 4 252-4 308 (Forest Park Drive) and 5 032-5 052 and the fill wall before the latter:
       // plain concrete parapets and walls, not stone (video 3:22-3:23, 3:51-3:53) - the latter from the fill wall's start
       // (4 977) under the Jersey: one wall, no stone run ending in it
@@ -650,6 +667,8 @@ export const jackieMap: MapDef = {
   },
   lakes: data.lakes as LakeDef[],
   // The stage road: the route's control points; its height line, width, banking, structures come from the network.
+  // the westbound stage: the same world on the other carriageway (./westbound.ts)
+  stageMap: jackieStageMap,
   road: {
     groundRules: 'nyc',
     points: network.stage.cps.map(([x, z]) => [x, z] as [number, number]),
@@ -973,23 +992,6 @@ export const jackieMap: MapDef = {
     })),
   ],
   roadside: [
-    // Curve warning boards on the outside of the tight bends (drive videos: the tall narrow chevron board, one black
-    // chevron on yellow, behind the barriers; rows of them in the cemetery curves 2 600-2 900 m, the same bends that get
-    // the double lane line, `solidLaneRadius`). The run-out's ramps past the finish (7 500 m) get none.
-    {
-      asset: 'chevron_sign_w18',
-      to: 7500,
-      every: 16,
-      maxRadius: 130,
-      side: 'outside',
-      // (rows seen from the lane, as in the video 1:52-2:32: on the right just behind the Jersey, in front of the fences;
-      // on the median barrier itself for the right-hand bends)
-      offset: 1.5,
-      offsetLeft: 0.45,
-      faceRoad: true,
-      // (turned to the driver coming round the bend, as the video's boards are: face-on they show edge-on down the row)
-      towardDriver: 55,
-    },
     // Tall twin-arm masts on the median barrier past the Queens Blvd tunnel (drive video 5:37-5:49).
     {
       asset: 'twin_lamp',
@@ -1042,6 +1044,38 @@ export const jackieMap: MapDef = {
       variant,
       rotY: 180,
     })),
+    // Curve chevrons (W1-8) on both carriageways, where the drive videos have them: rows on the outside of the cemetery
+    // S-bends and of one bend each in Forest Park; none on the other bends
+    ...chevronProps(
+      {
+        cps: network.stage.cps,
+        widths: network.stage.widths,
+        pave: STAGE_PAVE,
+        // eastbound video 1:14-1:18 (median), 1:52-2:16 (the S-bends: right, median, right, median), 2:25-2:32 (median)
+        rows: [
+          { from: 1290, to: 1450, every: 40 },
+          { from: 2326, to: 2454, every: 16 },
+          { from: 2462, to: 2556, every: 16 },
+          { from: 2588, to: 2685, every: 16 },
+          { from: 2706, to: 2755, every: 16 },
+          { from: 2929, to: 3059, every: 20 },
+        ],
+      },
+      {
+        cps: westbound.stage.cps,
+        widths: westbound.stage.widths,
+        pave: STAGE_PAVE,
+        // westbound video 1:53-1:55 (median), 4:34-5:40 (the S-bends: right, right, median, right, median)
+        rows: [
+          { from: 1831, to: 1942, every: 40 },
+          { from: 5006, to: 5151, every: 16 },
+          { from: 5310, to: 5370, every: 16 },
+          { from: 5383, to: 5474, every: 16 },
+          { from: 5504, to: 5620, every: 16 },
+          { from: 5627, to: 5746, every: 16 },
+        ],
+      },
+    ),
   ],
   // Overhead signs: road names only, no shields; steel truss beams on lattice legs (drive videos 5:10, 5:41-5:46).
   overheadSigns: {
