@@ -77,7 +77,7 @@ into `DETAILS.md`, never up.
   (open work, local)
 - Rally maps: `maps/<id>/` = `info.ts` (menus, credits), `map.ts` (the world), `stages.ts` (its stages), baked data, README; local-only DETAILS (every source) +
   `TODO.md`; `maps/shared/` = format + helpers
-- Rally road engine v2 (`world/v2/`, maps with `MapDef.network`, so far `jackie`): road graph from
+- Rally road engine v2 (`world/v2/`, maps with `MapDef.network`, so far `jackie` and `vodno`): road graph from
   `scripts/realmap/network.py`, templates, junctions, structures, walls, terrain conform; rally `DETAILS.md` "Road engine v2"
   The street space's heights are baked (`maps/jackie/street-space-heights.bin`): after a change to the street space, network or ground
   there, `JACKIE_BAKE=1 npx rstest run tests/rally/jackie-street-space-bake.test.ts` writes it again (the test fails until then).

@@ -308,8 +308,13 @@ describe('parc fermé: vodno (parallel on the side street behind the start)', ()
     const pq = newPathQuery();
     const rq = newRoadQuery();
     for (const car of cars) {
-      const hit = world.gen.paths!.query(car.x, car.z, pq);
-      expect(hit.found && pq.distance < pq.halfWidth).toBe(true);
+      // (on a network map, world/v2/: on a street's formation)
+      const net = world.gen.netField;
+      if (net) expect(net.occupied(car.x, car.z)).toBe(true);
+      else {
+        const hit = world.gen.paths!.query(car.x, car.z, pq);
+        expect(hit.found && pq.distance < pq.halfWidth).toBe(true);
+      }
       world.stageRoad.query(car.x, car.z, rq);
       expect(rq.distance).toBeGreaterThan(rq.halfWidth + 20);
       expect(rq.along).toBeLessThan(world.stageDef.timing.start - 100);

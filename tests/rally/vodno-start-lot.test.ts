@@ -9,7 +9,7 @@ import {
   ARCH,
   ARCH_SITE,
 } from '../../src/games/rally/maps/vodno/landmarks/start-towers';
-import { vodnoMap } from '../../src/games/rally/maps/vodno/map';
+import { vodnoBase, vodnoMap } from '../../src/games/rally/maps/vodno/map';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
 
@@ -37,6 +37,8 @@ const inside = (poly: number[][], x: number, z: number): boolean => {
 
 describe('vodno start area', () => {
   test('streets: no one-way slips, the side street leaves the main street and the main street reaches the stage road', () => {
+    // (v1 rules: the map's baked paths, which the network map keeps for its land)
+    const world = new World(vodnoBase, vodnoBase.stages[0]);
     const near = world.gen.paths!.paths.filter((p) => {
       for (let i = 0; i < p.pts.length; i += 2)
         if (START_AREA(p.pts[i], p.pts[i + 1])) return true;

@@ -74,6 +74,15 @@ import {
 } from './hotel';
 import { buildNereziChurch } from './nerezi-church';
 import {
+  buildHairpinIslands,
+  HAIRPIN_ISLAND_AREAS,
+  hairpinColliders,
+  hairpinKeepsClear,
+  hairpinGround,
+  hairpinSurface,
+  hairpinAsphalt,
+} from './hairpin-islands';
+import {
   buildRestaurant,
   RESTAURANT_AREAS,
   RESTAURANT_TREES,
@@ -239,6 +248,8 @@ interface Spec {
   surfaceAt?: (x: number, z: number) => SurfaceId | undefined;
   /** The raised ground the car drives on (NaN elsewhere): a slab's top. */
   groundOverride?: Landmark['groundOverride'];
+  /** No junction dressing (closure rows, marshals) at (x, z): the landmark's own roads are open there. */
+  keepsClear?: (x: number, z: number) => boolean;
   /** Meshes of their own (a ground surface with its own material), added beside the bucket's. */
   meshes?: (ground: (x: number, z: number) => number) => Object3D[];
   /** Writes the structures into the bucket, `at` = a structure's frame on the ground under its site. */
@@ -264,6 +275,7 @@ function landmark(spec: Spec): Landmark {
     colliders: (ground) => spec.colliders(ground),
     surfaceAt: spec.surfaceAt,
     groundOverride: spec.groundOverride,
+    keepsClear: spec.keepsClear,
     instances: (ground): ScatterInstance[] =>
       (spec.plants ?? []).map((p, i) => {
         const [x, z] = toWorld(p.site, p.x, p.z);
@@ -1291,6 +1303,18 @@ export const trailLotLandmark = landmark({
   build: buildTrailLot,
 });
 
+/** The big hairpin's channelised junction on the road network (hairpin-islands.ts): paver and triangle islands, chevrons, signs. */
+export const hairpinIslandsLandmark = landmark({
+  id: 'vodno-hairpin-islands',
+  areas: HAIRPIN_ISLAND_AREAS,
+  colliders: hairpinColliders,
+  surfaceAt: hairpinSurface,
+  groundOverride: hairpinGround,
+  keepsClear: hairpinKeepsClear,
+  meshes: (ground) => [hairpinAsphalt(ground)],
+  build: buildHairpinIslands,
+});
+
 /** The tennis courts round the start (start-courts.ts). */
 export const startCourtsLandmark = landmark({
   id: 'vodno-start-courts',
@@ -1467,6 +1491,7 @@ export const VODNO_LANDMARKS: Landmark[] = [
   roadsideGazeboLandmark,
   pulloffGazeboLandmark,
   trailLotLandmark,
+  hairpinIslandsLandmark,
   startCourtsLandmark,
   residenceRoofLandmark,
   startLotsLandmark,

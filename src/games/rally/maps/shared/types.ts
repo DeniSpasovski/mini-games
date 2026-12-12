@@ -760,6 +760,27 @@ export interface TrenchFill {
    * away beside a hill road, so `rockCuts` makes the cut the photos show.
    */
   side?: 1 | -1;
+  /**
+   * Metres along the road over which the raise fades in before `from` / out after `to` (default 25 each): 0 where the
+   * spur ends sharp (Vodno's big hairpin: the closed side road leaves along the face, the drop beyond it).
+   */
+  fade?: [number, number];
+}
+
+/**
+ * A drop past a road edge traced on the aerial (a hairpin's outer edge over the valley): the ~30 m elevation data rounds
+ * it off to a gentle slope. Beyond `line` (on its `side`: 1 = left of the line's direction) the land falls from the
+ * stage road's height under the line, `lip` below it, at `slope` m per m, never more than `depth` under the data,
+ * easing back into the data by `reach` m out; the ends fade over 4 m. The roads' fills then build the bank down to it.
+ */
+export interface EdgeDrop {
+  /** Flat [x0, z0, x1, z1, ...] world metres. */
+  line: number[];
+  side: 1 | -1;
+  slope: number;
+  depth: number;
+  reach: number;
+  lip?: number;
 }
 
 /** A stretch of the stage road on a bridge (over a street / rail) or under a structure, by distance along (m). */
@@ -922,6 +943,8 @@ export type RoadTexture =
   | 'road_tarmac_lines'
   /** Vodno's re-laid upper road: fresh dark asphalt, crisp lines. */
   | 'road_tarmac_new'
+  /** The same asphalt without lines (where every line is paint, `markings` or a landmark's). */
+  | 'road_tarmac_new_plain'
   | 'road_tarmac_plain'
   /** Vodno's road along kerbed city streets (no edge grit). */
   | 'road_tarmac_plain_kerbed'
@@ -1073,6 +1096,8 @@ export interface RoadDef {
       to: number;
       side?: 1 | -1;
       look?: RockLook;
+      /** Its own `foot` (m past the verge): a lane and island between the road and the face (a channelised junction). */
+      foot?: number;
     }[];
     /**
      * Stretches where the cut is held by a low masonry retaining wall instead of a rock face (even inside `exclude`):
@@ -1135,6 +1160,8 @@ export interface RoadDef {
    * out 25 m beyond - the street grid at the rim of the trench. The cut walls then hold the trench open.
    */
   trenchFills?: TrenchFill[];
+  /** Where the land falls away past a traced road edge more steeply than the elevation data reads (`EdgeDrop`). */
+  edgeDrops?: EdgeDrop[];
   /**
    * Surface changes along the stage (e.g. asphalt valley road turning to gravel on the climb): each
    * entry applies from `from` metres along the road until the next one. `surface` / `texture` above
@@ -1622,7 +1649,7 @@ export interface CityStreets {
   sidewalk?: number;
   /** Lamp spacing along the streets (m, 0 = none). */
   lampEvery?: number;
-  /** One asphalt for every city street (default: city asphalt, centre lines by width; world/road-mesh.ts pathTexture). */
+  /** One asphalt for every city street and service road (default: city asphalt, centre lines by width; pathTexture). */
   asphalt?: RoadTexture;
   /** Sidewalk stretches added by hand (corners and road ends the ways do not give). */
   links?: SidewalkLink[];

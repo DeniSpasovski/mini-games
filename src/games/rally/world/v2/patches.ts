@@ -15,6 +15,8 @@ export interface PatchResult {
   heldLines: Set<string>;
   /** Edge sides `plainSide` leaves without a kerb or planted strip ("<edge>/<side>"), with their apron (m). */
   plainSides: Map<string, number>;
+  /** ... and how far from the stage road's barrier line their paving may run on to it (`plainSide` `gore`, m). */
+  plainGores: Map<string, number>;
   /** Edge sides `streetSide` keeps an ordinary street side ("<edge>/<side>"): never a median strip. */
   streetSides: Set<string>;
   /** Sand barrel rows per rigid nose from `cushion` ("<edge>/<side>" -> its noses' rows, by `nose`). */
@@ -40,6 +42,7 @@ export function applyPatches(
   const held = new Set<number>();
   const heldLines = new Set<string>();
   const plainSides = new Map<string, number>();
+  const plainGores = new Map<string, number>();
   const streetSides = new Set<string>();
   const cushions = new Map<string, { rows: number[]; nose: number }[]>();
   const dividers = new Map<string, [number, number][]>();
@@ -147,9 +150,11 @@ export function applyPatches(
         else missing.push(p);
         break;
       case 'plainSide':
-        if (ids.has(p.edge))
+        if (ids.has(p.edge)) {
           plainSides.set(`${p.edge}/${p.side}`, p.apron ?? 0);
-        else missing.push(p);
+          if (p.gore !== undefined)
+            plainGores.set(`${p.edge}/${p.side}`, p.gore);
+        } else missing.push(p);
         break;
       case 'streetSide':
         if (ids.has(p.edge)) streetSides.add(`${p.edge}/${p.side}`);
@@ -226,6 +231,7 @@ export function applyPatches(
     held,
     heldLines,
     plainSides,
+    plainGores,
     streetSides,
     cushions,
     dividers,

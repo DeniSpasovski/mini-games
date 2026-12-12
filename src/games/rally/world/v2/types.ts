@@ -166,6 +166,11 @@ export type NetworkPatch =
       side: 0 | 1;
       /** Its paving runs on this far past the pavement edge (m) at the street's level, up to what stands there. */
       apron?: number;
+      /**
+       * Its paving runs on to the stage road's barrier line where that is up to this far past its edge (m; default
+       * 4.5), the two lines up to 45 degrees apart: a lane parting from the stage road round a painted island.
+       */
+      gore?: number;
       note?: string;
     }
   /**
@@ -211,7 +216,7 @@ export type NetworkPatch =
     };
 
 /** Region packs: which templates a map's OSM classes get (`templates.ts`). */
-export type PackId = 'nyc' | 'mk-rural' | 'pa-forest';
+export type PackId = 'nyc' | 'mk-rural' | 'mk-vodno' | 'pa-forest';
 
 export interface NetworkDef {
   data: NetworkData;
@@ -234,6 +239,42 @@ export interface NetworkDef {
    */
   fallHeights?: (number | null)[];
   patches?: NetworkPatch[];
+  /**
+   * A surveyed spot counts for a profile within this of the land (m, default `SPOT_TRUST`): Vodno's spots are the
+   * checked v1 road line, cut and filled up to ~8 m through the 30 m elevation data's smoothed spurs.
+   */
+  spotTrust?: number;
+  /**
+   * The stage road's pavement is the map's own stage ribbon (road-mesh.ts `stageRoadJob`: `RoadDef.texture`, `sections`,
+   * `tone`, rally wear, `markings`) laid on the network's solved surface, not the template's tile: Vodno keeps its
+   * checked old tarmac, lines and patches. The network still solves its heights, crown, banking and the ground; the
+   * stage Road keeps the map's own widths (not narrowed by `stage.widths` again).
+   */
+  stageRibbon?: boolean;
+  /**
+   * The land the network is built on is the terrain carved for the map's stage road by its v1 rules (`RoadDef`
+   * profile, `earthCuts`, `rockCuts`, `fills`, `trenchFills`, verges): the stage keeps its checked cuts, fills and
+   * banks, the network's own daylight only meets them. Vodno: its stage line is the v1 road's (survey spots), so the
+   * carve fits it.
+   */
+  carvedLand?: boolean;
+  /**
+   * Paved gaps between lanes that the ribbons leave bare (x, z outlines, their points under the ribbons round them): the
+   * land inside is the paving's level from the rim (`NetField` gapLevel), for an asphalt patch a map lays over it.
+   */
+  levelGaps?: number[][];
+  /**
+   * Earth shoulders past a paved edge (flat x, z along the paving's outer edge; the shoulder lies on the line's left):
+   * the land `width` m out held just under the paving's level, easing back to the land over SHOULDER_FADE m beyond, and
+   * drawn as bare earth (the verge's dirt) - the footing of a guard rail where the land falls away (`NetField`
+   * shoulderLevel).
+   */
+  shoulders?: { line: number[]; width: number }[];
+  /**
+   * The side ways meeting the stage road count as the map's v1 junctions (`World.sideMouths`): its own rails
+   * (`skipJunctions`), closures, roadside rules and corner fans leave their mouths open, as on the v1 map.
+   */
+  sideMouths?: boolean;
   pack: PackId;
   /**
    * The stage road measured per metre (a gravel stage's lidar road survey, maps/<id>/road-survey.json): its height line,

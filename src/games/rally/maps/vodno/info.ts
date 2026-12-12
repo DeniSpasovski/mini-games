@@ -1,7 +1,8 @@
 import { shiftedRoute } from '../shared/real-map';
 import type { MapInfo } from '../shared/types';
-import { laneShift } from './crossroad';
+import { stageLineStages, stageShift } from './hairpin-shift';
 import data from './route.json';
+import stageRoute from './stage-route.json';
 import { vodnoStages } from './stages';
 
 /**
@@ -11,7 +12,7 @@ import { vodnoStages } from './stages';
 export const vodnoInfo: MapInfo = {
   id: 'vodno',
   name: 'Vodno Hillclimb',
-  stages: vodnoStages,
+  stages: stageLineStages(vodnoStages),
   seed: 5210,
   geo: { lat: data.meta.origin[0], lon: data.meta.origin[1] },
   credits: data.meta.sources,
@@ -153,9 +154,19 @@ export const vodnoInfo: MapInfo = {
       autumn: { grass: '#86703f', amount: 0.62, shade: 0.55 },
     },
   },
-  // The road's centre line (the first crossroad's extra lane moves it): the same points as the full map's road.
-  route: shiftedRoute(data.route, laneShift),
-  // The road's surface, then each section's (the crossroad's wide stretch, the lined road, the re-laid asphalt and its
-  // paler lay above the joint, the lined road again): see `infoOf` in ../index.ts.
-  surfaces: ['tarmac', 'tarmac', 'tarmac', 'tarmac', 'tarmac', 'tarmac'],
+  // The road's centre line (the network's stage road: the first crossroad's extra lane and the big hairpin move it): the same points as the
+  // full map's road.
+  route: shiftedRoute(stageRoute.route, stageShift),
+  // The road's surface, then each section's (the crossroad's wide stretch, the lined road, the re-laid asphalt - its
+  // painted stretch through the big hairpin's junction first - and its paler lay above the joint, the lined road
+  // again): see `infoOf` in ../index.ts.
+  surfaces: [
+    'tarmac',
+    'tarmac',
+    'tarmac',
+    'tarmac',
+    'tarmac',
+    'tarmac',
+    'tarmac',
+  ],
 };

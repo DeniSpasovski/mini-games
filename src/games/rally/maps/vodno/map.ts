@@ -4,6 +4,7 @@ import {
   hairpinRails,
   routePoints,
 } from '../shared/real-map';
+import { stageAlong, stageCps, stageNodes } from './hairpin-line';
 import type {
   BarrierRule,
   DropRails,
@@ -24,6 +25,10 @@ import canopy from './canopy.json';
 import culverts from './culverts.json';
 import data from './data.json';
 import horizon from './horizon.json';
+import network from './network.json';
+import patches from './network-patches.json';
+import survey from './spot-heights.json';
+import type { NetworkData, NetworkPatch } from '../../world/v2/types';
 import { vodnoInfo as info } from './info';
 import { VODNO_FLATS } from './landmarks';
 import { VIDIKOVEC, firstRailPost } from './landmarks/car-parks';
@@ -32,6 +37,11 @@ import { GATE_PAD } from './landmarks/gate';
 import { BUILDING_PAD, HOTEL_PAD } from './landmarks/hotel';
 import { LOWER_NODE } from './landmarks/sites';
 import { BLOCK_PADS } from './landmarks/start-blocks';
+import {
+  ASPHALT_FILL,
+  EAST_SHOULDER,
+  PAINTED_TO,
+} from './landmarks/hairpin-islands';
 import { SIDE_ROAD_BLOCK, TRAIL_PATH } from './landmarks/trail-lot';
 import {
   CROSSROAD_BANK,
@@ -50,7 +60,7 @@ import {
   LOT_PADS,
 } from './lots';
 import { SKYLINE } from './skyline';
-import { JUNCTION_PAINT, PATCHES, SURFACE_SECTIONS } from './surface';
+import { JUNCTION_PAINT, NEW_FROM, PATCHES, SURFACE_SECTIONS } from './surface';
 import {
   HALL_PAD,
   START_DRY,
@@ -60,7 +70,7 @@ import {
 } from './start-area';
 import { START_LOT_PAD } from './landmarks/start-lot';
 import { COURT_PADS } from './landmarks/start-courts';
-import { FINISH, ROAD_LENGTH, START } from './stages';
+import { FINISH, ROAD_LENGTH, START, vodnoStages } from './stages';
 
 /**
  * "Vodno Hillclimb" - Mount Vodno above Skopje (North Macedonia): the 4 km hillclimb from the Vodno neighbourhood up the
@@ -75,6 +85,9 @@ import { FINISH, ROAD_LENGTH, START } from './stages';
  * by their canopy height, the town kept on the bake's terrain). Edit THIS file for the look; re-bake only to change the
  * source data.
  * World (0, 0) = 41.97219 N, 21.40287 E; +X east, +Z south. Task list: ./TODO.md.
+ *
+ * The roads are on the road network (`vodnoMap`, at the end of this file): the v1 rules here (`vodnoBase`) still carve
+ * the land for the stage road and hold everything else.
  */
 
 /** Height of the stage start (a street of the Vodno neighbourhood): y = 0 there. */
@@ -106,6 +119,10 @@ const VIDIKOVEC_WALL = {
 } as const;
 /** The one real rock cut of the road: the big hairpin blasted through a spur (m along, `road.rockCuts`). */
 const ROCK_CUT: [number, number] = [1985, 2062];
+/** Where the raise of the big hairpin's spur starts (m along, `trenchFills`). */
+const HAIRPIN_SPUR = 1998;
+/** The network map: the shale face's foot past the verge on the hairpin's exit leg, behind the paver island and outer lane (m). */
+const HAIRPIN_LANE_FOOT = 6.2;
 /**
  * The rock faces of the road (m along, `road.rockCuts.stretches`; side +1 = left going up): the rock past the start
  * street, the big hairpin's cut through
@@ -251,6 +268,8 @@ const overlaps = (a: BarrierRule, b: BarrierRule) =>
   a.side === b.side && a.from! < b.to! && a.to! > b.from!;
 /** No rail on the outside of the big hairpin past the side road's mouth: the island with its log fence (trail-lot.ts). */
 const NO_RAIL: BarrierRule[] = [rail('left', 2005, 2050)];
+/** The network map's big hairpin: the outer lane beside the stage road's left edge on the approach (its rail is the lane's). */
+const HAIRPIN_LANE = rail('left', 1860, 2010);
 /**
  * No derived rail (m along): the lay-by and the kerbed grass verge below the 1350 m hairpin, the island outside the big
  * hairpin, the log fence over the drop before the finish (road-lines.ts) and the Vidikovec approach (own runs).
@@ -624,8 +643,15 @@ const props: PropPlacement[] = [
   { asset: 'antenna_mast', x: MAST.x, z: MAST.z },
 ];
 
-export const vodnoMap: MapDef = {
+/**
+ * Vodno by the v1 road rules: the stage road from the route with its profile, cuts and fills, every street a baked path.
+ * `vodnoMap` below moves its roads onto the road network; the survey of its stage road (`spot-heights.json`, every
+ * 10 m) is this map's (`vodno-survey` test).
+ */
+export const vodnoBase: MapDef = {
   ...info,
+  // (on the route's own line: the info's stages are the network map's, ./hairpin-shift.ts)
+  stages: vodnoStages,
   country: 'mk',
   buildings: startBuildings(buildingsFromData(data.buildings)),
   horizon: horizon as HorizonDef,
@@ -852,7 +878,7 @@ export const vodnoMap: MapDef = {
     // The big hairpin (2 000 m): the road is blasted through a spur the 30 m elevation data smooths to ~2 m - a 6-8 m
     // shale face round the outside of the bend and along the leg above it (the owner's photos).
     trenchFills: [
-      { from: 1998, to: 2105, halfWidth: 15, depth: [8, 6], side: 1 },
+      { from: HAIRPIN_SPUR, to: 2105, halfWidth: 15, depth: [8, 6], side: 1 },
       // ... the dug bank on the outside of the start street's left bend (the references: 3-5 m of bare pebbly earth; the
       // data reads ~1 m) ...
       { from: 162, to: 212, halfWidth: 8, depth: [4, 3.5], side: -1 },
@@ -1713,9 +1739,243 @@ export const vodnoMap: MapDef = {
 };
 
 // The lay-bys follow the road's own line (laybys.ts): their pads are added once the road is defined.
-vodnoMap.terrain.pads!.push(...laybyPads(vodnoMap.road));
+vodnoBase.terrain.pads!.push(...laybyPads(vodnoBase.road));
 // The kerbed sidewalk of the start street: on the left in front of the garden walls (road-lines.ts).
-vodnoMap.cityStreets!.links = [
+vodnoBase.cityStreets!.links = [
   ...START_SIDEWALKS,
-  roadSidewalk(vodnoMap.road, 4, 120, 1),
+  roadSidewalk(vodnoBase.road, 4, 120, 1),
 ];
+
+/** The stage width per station (m along the stage line, m): the v1 road's own. */
+const widths = (survey.widths as [number, number][]).map(
+  ([a, w]): [number, number] => [stageAlong(a), w],
+);
+const widthAt = (along: number) => {
+  let i = Math.max(0, Math.min(widths.length - 1, Math.round(along / 10)));
+  while (i > 0 && widths[i][0] > along + 5) i--;
+  while (i < widths.length - 1 && widths[i + 1][0] <= along + 5) i++;
+  return widths[i][1];
+};
+const net = network as unknown as NetworkData;
+/** The stage line: moved right at the first crossroad (its widened side) and onto the tarmac at the big hairpin
+ * (hairpin-line.ts). */
+const cps = stageCps;
+
+/**
+ * `vodnoBase`'s records by distance along its road, on the stage line (`stageAlong`: they keep their places in the
+ * world past the big hairpin, where the stage line is longer).
+ */
+const span = <T extends { from?: number; to?: number }>(r: T): T => ({
+  ...r,
+  ...(r.from === undefined ? {} : { from: stageAlong(r.from) }),
+  ...(r.to === undefined ? {} : { to: stageAlong(r.to) }),
+});
+const pair = <T extends [number, number, ...unknown[]]>(p: T): T =>
+  [stageAlong(p[0]), stageAlong(p[1]), ...p.slice(2)] as T;
+const baseRoad = vodnoBase.road;
+/**
+ * The big hairpin's junction on the stage line, from the re-laid road's start to the exit leg: the road is laid without
+ * lines and every line there is the landmark's paint (the owner's drawing, landmarks/hairpin-islands.ts).
+ */
+const PAINTED_FROM = stageAlong(NEW_FROM);
+const painted = (a: number) => a >= PAINTED_FROM && a < PAINTED_TO;
+const onStage: Partial<RoadDef> = {
+  markings: baseRoad.markings
+    ?.map((m) =>
+      m.kind === 'arrow' ? { ...m, at: stageAlong(m.at) } : span(m),
+    )
+    .filter((m) =>
+      m.kind === 'arrow'
+        ? !painted(m.at)
+        : m.kind === 'patch' || !(painted(m.from) && painted(m.to)),
+    ),
+  sections: baseRoad.sections
+    ?.map((t) => ({ ...t, from: stageAlong(t.from) }))
+    .flatMap((t) =>
+      t.from === PAINTED_FROM
+        ? [
+            { ...t, texture: 'road_tarmac_new_plain' as const },
+            { ...t, from: PAINTED_TO },
+          ]
+        : [t],
+    ),
+  rockCuts: baseRoad.rockCuts && {
+    ...baseRoad.rockCuts,
+    exclude: baseRoad.rockCuts.exclude?.map(pair),
+    stretches: baseRoad.rockCuts.stretches?.map(span),
+    walls: baseRoad.rockCuts.walls?.map(span),
+  },
+  earthCuts: baseRoad.earthCuts && {
+    ...baseRoad.earthCuts,
+    exclude: baseRoad.earthCuts.exclude?.map(pair),
+    covers: baseRoad.earthCuts.covers?.map(span),
+  },
+  fills: baseRoad.fills && {
+    ...baseRoad.fills,
+    exclude: baseRoad.fills.exclude?.map(pair),
+  },
+  cutWalls: baseRoad.cutWalls && {
+    ...baseRoad.cutWalls,
+    range: baseRoad.cutWalls.range && pair(baseRoad.cutWalls.range),
+  },
+  climb: baseRoad.climb && {
+    ...span(baseRoad.climb),
+    lift: baseRoad.climb.lift?.map(([a, l]): [number, number] => [
+      stageAlong(a),
+      l,
+    ]),
+  },
+  spans: baseRoad.spans?.map(span),
+  softVerges: baseRoad.softVerges?.map(span),
+  gravelVerges: baseRoad.gravelVerges?.map(span),
+};
+/** The stage road: the route's control points; its height line (the v1 road's, the climb rule as there: the carve's
+ * line), crown and banking come from the network. */
+const stageRoad: RoadDef = {
+  ...baseRoad,
+  ...onStage,
+  points: routePoints(cps, widthAt),
+  // The big hairpin as the network builds it (the owner's photos): the spur's raise starts past the junction with the
+  // closed side road (flat paving there, the drop on the approach's left, no ridge) and its shale face stands behind
+  // the outer lane and its paver island, not at the stage road's edge.
+  trenchFills: baseRoad.trenchFills!.map((f) =>
+    span(f.from === HAIRPIN_SPUR ? { ...f, from: 2014, fade: [3, 25] } : f),
+  ),
+  // ... and past the rail on its outer edge (traced on the aerial) the land falls steeply towards the city: the elevation
+  // data's 30 m cells round it off to a gentle slope.
+  edgeDrops: [
+    {
+      // prettier-ignore
+      line: [2091.5, -168, 2094.6, -160, 2096.8, -150, 2101.1, -140, 2103.8, -135, 2107.4, -130, 2111.8, -125, 2118.2, -120.5, 2125.6, -115.6, 2132.6, -110.6, 2139.4, -105.6, 2145.6, -100.6, 2155.1, -90.5, 2161.7, -85.4, 2164.8, -80.2, 2166.8, -75.2, 2168.6, -70.1, 2170.2, -65.1, 2171.8, -60, 2172.8, -55, 2173.6, -50, 2174.3, -45, 2174.8, -40, 2175.3, -31],
+      side: 1,
+      slope: 1.1,
+      depth: 4.5,
+      reach: 16,
+    },
+  ],
+  rockCuts: {
+    ...onStage.rockCuts!,
+    stretches: baseRoad.rockCuts!.stretches!.flatMap((t) =>
+      (t.from === ROCK_CUT[0]
+        ? [
+            { ...t, side: -1 as const },
+            { ...t, side: 1 as const, foot: HAIRPIN_LANE_FOOT },
+          ]
+        : [t]
+      ).map(span),
+    ),
+  },
+};
+const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
+
+/**
+ * Vodno on the road network (`src/games/rally/world/v2/`): the stage road and every street round it come from
+ * `network.json` (the OpenStreetMap graph, `python scripts/realmap/network.py scripts/realmap/vodno-network.json`) + the
+ * `mk-vodno` template pack: the town's kerbed streets with sidewalks and lamps at the start, lanes, forest tracks and
+ * hiking trails higher up, junctions, crown and banked bends. The stage road keeps its checked line: `spot-heights.json`
+ * holds `vodnoBase`'s stage heights and widths (every 10 m), the survey the network's profile follows. Terrain, land
+ * cover, woods, buildings, landmarks, rails, rock cuts and the stage road's own tarmac, lines and patches (`stageRibbon`)
+ * are `vodnoBase`'s.
+ */
+export const vodnoMap: MapDef = {
+  ...base,
+  network: {
+    data: {
+      ...net,
+      nodes: stageNodes(net.nodes),
+      stage: {
+        ...net.stage,
+        cps,
+        widths,
+        length: stageAlong(net.stage.length),
+      },
+    },
+    // (hand edits by OSM id: the big hairpin's channelised junction, side road mouths, templates)
+    patches: patches as NetworkPatch[],
+    pack: 'mk-vodno',
+    // (the spots are the v1 road's checked line: its cuts through the spurs run up to ~8 m under the 30 m elevation
+    // data's smoothed land)
+    spotTrust: 9,
+    stageRibbon: true,
+    // (the land carved for the stage road: its dug banks, rock cuts and tipped fills as they are)
+    carvedLand: true,
+    // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
+    // landmark's asphalt, hairpin-islands.ts)
+    levelGaps: ASPHALT_FILL,
+    // (the drop's edge past the approach and the side road: a dirt shoulder under the rail, not the rail over the fall)
+    shoulders: [{ line: EAST_SHOULDER, width: 1.8 }],
+    // (the rails, barrier rows and roadside rules open at the side roads' mouths)
+    sideMouths: true,
+    // the big hairpin's cut through the spur is the shale face (`road.rockCuts`, `trenchFills`), not a wall; the
+    // closed side road's mouth and its road on past the sand piles are earth banks as there, as the lane beside the
+    // finish
+    banks: [
+      span({ edge: 'stage', from: 1940, to: 2180 }),
+      ...['302741361.9', '715926827.8', '715926827.9', '362584627.3'].map(
+        (edge) => ({
+          edge,
+          from: 0,
+          to: 400,
+        }),
+      ),
+    ],
+  },
+  road: stageRoad,
+  // (the network's streets carry their own kerbs and sidewalks: here only the start street's sidewalk along the stage
+  // road, in front of the garden walls)
+  cityStreets: {
+    ...vodnoBase.cityStreets!,
+    links: [roadSidewalk(stageRoad, 4, 120, 1)],
+  }, // (the big hairpin's islands stand between the network's lanes)
+  landmarks: vodnoBase.landmarks!.flatMap((id) =>
+    id === 'vodno-osm-features' ? ['vodno-hairpin-islands', id] : [id],
+  ),
+  // The big hairpin's outer lane runs outside the stage road on its approach (network-patches.json): the rail over the
+  // drop stands past the lane, not at the stage road's edge, and on round the junction and up the closed side road's
+  // east edge to the sand piles (the owner's photos, the aerial).
+  barriers: vodnoBase
+    .barriers!.filter((r) => !overlaps(r, HAIRPIN_LANE))
+    .map(span),
+  roadside: vodnoBase.roadside.map((r) => ({
+    ...span(r),
+    at: r.at?.map(stageAlong),
+  })),
+  scatter: vodnoBase.scatter.map((r) =>
+    r.along ? { ...r, along: r.along.map(pair) } : r,
+  ),
+  treeSetback: vodnoBase.treeSetback?.map(span),
+  props: vodnoBase.props.map((p) =>
+    p.along === undefined ? p : { ...p, along: stageAlong(p.along) },
+  ),
+  stages: info.stages,
+  sideRoadRails: [
+    {
+      from: [2089.3, -162.3],
+      to: [2170.3, -57.6],
+      side: 'left',
+      offset: RAIL_OFFSET,
+      rusty: true,
+    },
+    {
+      from: [2172.6, -53],
+      to: [2173.4, -38.2],
+      side: 'left',
+      offset: RAIL_OFFSET,
+      rusty: true,
+    },
+    {
+      from: [2173.4, -36],
+      to: [SIDE_ROAD_BLOCK.x + 3, SIDE_ROAD_BLOCK.z],
+      side: 'left',
+      offset: RAIL_OFFSET,
+      rusty: true,
+    },
+  ],
+  dropRails: {
+    ...span(vodnoBase.dropRails!),
+    exclude: [
+      ...vodnoBase.dropRails!.exclude!,
+      { from: HAIRPIN_LANE.from!, to: HAIRPIN_LANE.to!, side: 'left' as const },
+    ].map(span),
+  },
+};

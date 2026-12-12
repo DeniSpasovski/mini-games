@@ -337,14 +337,14 @@ splits), `closures` (barrier rows at side-road mouths, `stageMargin` = only alon
 map id, so stored times kept their keys. The world never depends on the stage: `World(map, stage)` keeps `road` (geometry) and adds `stageRoad` (the road, or
 its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilot.
 
-| map id      | name            | notes                                                                                                                                                          |
-| ----------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test`      | Forest Rally    | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                           |
-| `ajvatovci` | Ajvatovci Hill  | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                       |
-| `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb                                                                                            |
-| `jackie`    | The Jackie      | real world (New York), 7.4 km parkway with bridges and a tunnel, on the v2 road engine (`world/v2/`)                                                           |
-| `galichica` | Galichica       | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test           |
-| `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car |
+| map id      | name            | notes                                                                                                                                                                                 |
+| ----------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test`      | Forest Rally    | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                                                  |
+| `ajvatovci` | Ajvatovci Hill  | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                                              |
+| `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb                                                                                                                   |
+| `jackie`    | The Jackie      | real world (New York), 7.4 km parkway with bridges and a tunnel, on the v2 road engine (`world/v2/`)                                                                                  |
+| `galichica` | Galichica       | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test                                  |
+| `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car, on the v2 road engine |
 
 A map is `maps/<id>/map.ts` (gameplay and look) plus a baked `data.json` (`scripts/realmap/bake.py`: OpenStreetMap, ESA
 WorldCover, elevation). Format and helpers: `maps/shared/`. World axes: +X east, **+Z south**. How to build and verify maps:
@@ -524,7 +524,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Road textures** (`RoadDef.texture`, per stretch in `sections`): gravel `road`; the tarmacs `road_tarmac` (Poly Haven Asphalt 04 scan, CC0, with hairline
   cracks and faint tyre / oil marks: Ajvatovci, Galichica, Petralica; the scan goes in `sources/textures/asphalt_04/`, listed in `PHOTOS` in
   `scripts/asphalt/bake.mjs`), `road_tarmac_kerbed` (no edge grit: Ajvatovci's kerbed start street), `road_tarmac_lines` (white edge and centre lines) and
-  `road_tarmac_plain` (no lines: Vodno's crossroad, where the road paint lies over it), `road_tarmac_new` (fresh dark asphalt: Vodno's re-laid road); `RoadDef.tone` darkens a map's baked tarmac and `sections[].tone` one stretch of it (`setRoadTone`, `engine/road-surface.ts`); `road_parkway` and the city asphalts (`road_city`, `road_street`,
+  `road_tarmac_plain` (no lines: Vodno's crossroad, where the road paint lies over it), `road_tarmac_new` (fresh dark asphalt: Vodno's re-laid road), `road_tarmac_new_plain` (the same without lines or edge grit: the big hairpin's junction, where every line is the landmark's paint); `RoadDef.tone` darkens a map's baked tarmac and `sections[].tone` one stretch of it (`setRoadTone`, `engine/road-surface.ts`); `road_parkway` and the city asphalts (`road_city`, `road_street`,
   `road_street4`, `junction_asphalt`).
   - The asphalts are baked images, not drawn at load: `engine/asphalt/<id>.<size>.{color,normal,rough}.webp` from `scripts/asphalt/bake.mjs` (tiles drawn by
     `gen.js` in headless Chromium; the output is committed, rerun after changing `gen.js`). High loads the 1024 px set, Medium / Low their own 512 px set.
@@ -613,8 +613,8 @@ underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-r
 
 ## Road engine v2 (`world/v2/`, maps with `MapDef.network`)
 
-A map with `network` gets every road from one model instead of the per-feature rules above (`jackie`; the other maps run
-the per-feature rules above). Plan + research: local `sources/rally/ROADS-V2.md`. The data shape is the switch: `World` / `TerrainGenerator` build a
+A map with `network` gets every road from one model instead of the per-feature rules above (`jackie`, `vodno`; the other
+maps run the per-feature rules above). Plan + research: local `sources/rally/ROADS-V2.md`. The data shape is the switch: `World` / `TerrainGenerator` build a
 `Network` when `map.network` is set, and `road-mesh.ts` runs `netMeshJob` instead of the stage / path ribbons.
 
 | Step      | File                         | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -820,6 +820,54 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
   each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
   run end is still swept.
+- **A v1 map on v2** (`vodno`, pack `mk-vodno`, `scripts/realmap/vodno-network.json` with `networkOnly`: only
+  network.json is written, the map keeps its own bake): the network keeps the old map's checked road where the open data
+  is coarse. `vodnoBase` (maps/vodno/map.ts) is the map by its v1 rules; `vodnoMap` moves its roads onto the network.
+  `network.spotTrust` (m) lets the stage profile follow survey spots that far from the land (the v1 road line as
+  `spot-heights.json`, every 10 m: its cuts run ~8 m under the 30 m elevation data; `vodno-survey` test, `VODNO_BAKE=1`
+  rewrites it); `stageRibbon` draws the map's own stage ribbon (texture, lines, patches) on the network's surface and the
+  stage Road keeps the map's widths; `carvedLand` builds on the land carved by the map's v1 road rules (its banks, rock
+  cuts, fills): the land between two roads keeps its banks (no level cap), and the rock faces and earth cuts open at the
+  network's side roads as at v1 paths (`mouthFade`; a face ends where the bank starts to open).
+  A two-way stage template banks too (`twoWayBank`: the outer crown turns up, then the whole road leans in, up to `bank`);
+  a template with `lanes[1] > 0` makes the stage two-way. Trails: config `trails` {kinds, corridor} in `network.py` brings
+  in footpaths (template `mk_trail`, `footpath`: terrain only with a dirt splat, its profile on the land, never a wall,
+  no road level for another way's wall). `cityStreets.links` are still laid on a network map (the start street's
+  sidewalk along the stage road).
+  The map's own barriers break at every side way meeting the stage (`netMouths`, as v1's junctions).
+- **Junctions on a v1 map moved to v2** (Vodno; the same steps for Ajvatovci, Palanka). Goal: every junction equal to or
+  better than v1. Steps:
+  1. List every side way within ~15 m of the stage road and shoot each junction in v1 (`vodnoBase`) and v2 from the
+     same cameras (air, approach, left, right); compare side by side, not from memory.
+  2. `network.sideMouths`: a side way that leaves the stage at an angle (not a merge, not a footpath) keeps its node on
+     the stage (`clearNodes` would push it ~6.5 m off, the Jackie rule) and gets a `stageMouth` junction: v1's fillets
+     (radius 1.4 x its width, 4-8 m), its outline 0.4 m under the stage edge, height eased from the stage edge onto the
+     way along the way up to its cut (no step there), drawn as the stage tile wholly in its junction asphalt by world XZ
+     (`roadj:` meshes, jw = 1); a kerbed way gets sidewalk corners. One surface, as v1: the stage ribbon blends into
+     exactly that pad (`netJunctions` puts the junction point on the stage edge; `junctionMouths` takes the pad outline,
+     6 m fade; no edge wear dust there) and the side way fades into it too (`mouthOf`). Side ways take v1's path tiles
+     (`pathTexture`).
+  3. `carvedLand`: side ways keep their grade line within `LAND_HOLD` of the land (no trench up a hillside); a way
+     close beside the stage road rides at its level (`besideStage`, `BESIDE_FULL` / `BESIDE_FADE`).
+  4. Roadside trees and closure rows: trees skip network pavement (`netField.occupied`), closure barriers skip
+     landmark paving (a car park lane).
+  5. Land shapes from v1 (`trenchFills`) fade 25 m past their ends; a fill that ends at a side road or a drop gets
+     `fade: [before, after]` (the big hairpin's rock face stops at its side road: no ridge over the drop).
+  6. Check OSM against the reference photos before dropping a way: Vodno's big hairpin is a channelised junction (outer
+     lanes behind kerbed islands). One-off junctions: redraw lanes with `addEdge` + `holdLine`, a lane template
+     (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark for the islands, paint and
+     signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails`
+     for rails along the lanes.
+     Trace a one-off junction on the aerial first (local only, never committed): lanes, islands, painted triangles, the
+     edge of the drop. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further
+     and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid,
+     outline each enclosed hole 0.5 m in under the ribbons, give it to `network.levelGaps` (the land levelled from the
+     rim's road heights) and lay asphalt over it from the landmark (`lotAsphalt`, surface `tarmac`, its areas keep trees
+     off). A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth); a
+     rail along that edge stands on `network.shoulders` (the paving's outer edge line: the land held at its level out
+     to `width`, bare earth drawn on it). `sideRoadRails` on a v2 network join into one rail across a node between two
+     ways and follow the land point by point; paint lines are fitted curves with evenly cut dashes, not raw traces.
+  7. Re-shoot every junction and compare with v1 again; run the map's tests and its look fingerprint (Node 24).
 - **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
   or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
   (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, breakable: it bursts into a sand spray (`game/sand-burst.ts`, the dust and gravel pools), is replaced by its hidden twin `sand_spill` (heap, torn shell, lid) and takes 3 % of the car's speed) only from the map's `cushion`

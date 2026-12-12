@@ -6,6 +6,8 @@ import type { TerrainGenerator } from './terrain-gen';
 export const MIN_FACE = 1.4;
 /** ... and of a retaining wall's (m). */
 export const MIN_WALL = 0.6;
+/** How clear of a side road's mouth a rock face stays (terrain-gen `mouthFade`). */
+const MOUTH_CLEAR = 0.9;
 
 /** One cross-section of a face: the road point it belongs to, the lateral span of the face and its side. */
 export interface Section {
@@ -64,6 +66,13 @@ export function rockCutSection(
   if (h(top) - h(foot) < (wall ? MIN_WALL : MIN_FACE)) return null;
   // The face must belong to this stretch of road (not to the other leg of a hairpin).
   const [tx, tz] = lat(top);
+  // Beside a side road's mouth the bank opens into earth (terrain-gen `mouthFade`): a face there would be half
+  // buried in the blended bank, so it ends where the bank starts to open.
+  if (
+    !wall &&
+    Math.min(gen.mouthFade(mx, mz), gen.mouthFade(tx, tz)) < MOUTH_CLEAR
+  )
+    return null;
   road.query(tx, tz, rq);
   if (!rq.found || Math.abs(rq.along - d) > 12) return null;
   return {

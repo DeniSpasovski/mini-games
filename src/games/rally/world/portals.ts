@@ -1,4 +1,4 @@
-import type { TrenchFill } from '../maps/shared/types';
+import type { EdgeDrop, TrenchFill } from '../maps/shared/types';
 import type { PathNetwork } from './real-data';
 import { newPathQuery } from './real-data';
 import { newRoadQuery, type Road, type RoadQuery } from './road';
@@ -214,15 +214,66 @@ export function buildPortals(
 export class Portals {
   private q: RoadQuery = newRoadQuery();
   private readonly fills: TrenchFill[];
+  private readonly drops: EdgeDrop[];
   constructor(
     readonly list: Portal[],
     private readonly road: Road,
   ) {
     this.fills = road.def.trenchFills ?? [];
+    this.drops = road.def.edgeDrops ?? [];
   }
 
   get empty(): boolean {
-    return this.list.length === 0 && this.fills.length === 0;
+    return (
+      this.list.length === 0 &&
+      this.fills.length === 0 &&
+      this.drops.length === 0
+    );
+  }
+
+  /** The land lowered past a traced edge (`RoadDef.edgeDrops`, never raised): `h` -> the fallen land's height. */
+  dropLower(x: number, z: number, h: number): number {
+    for (const dr of this.drops) {
+      const L = dr.line;
+      let best = Infinity;
+      let lat = 0;
+      let px = 0;
+      let pz = 0;
+      let endOut = 0;
+      for (let k = 0; k + 3 < L.length; k += 2) {
+        const ax = L[k];
+        const az = L[k + 1];
+        const tx = L[k + 2] - ax;
+        const tz = L[k + 3] - az;
+        const l2 = tx * tx + tz * tz;
+        const raw = ((x - ax) * tx + (z - az) * tz) / l2;
+        const t = Math.min(1, Math.max(0, raw));
+        const cx = ax + tx * t;
+        const cz = az + tz * t;
+        const d = Math.hypot(x - cx, z - cz);
+        if (d >= best) continue;
+        best = d;
+        px = cx;
+        pz = cz;
+        const l = Math.sqrt(l2);
+        // (left of the line's direction: +)
+        lat = ((x - ax) * tz - (z - az) * tx) / l;
+        endOut =
+          (k === 0 && raw < 0 ? -raw : 0) * l +
+          (k + 4 >= L.length && raw > 1 ? raw - 1 : 0) * l;
+      }
+      const d = lat * dr.side;
+      if (d <= 0 || d > dr.reach || endOut > 4) continue;
+      const q = this.road.query(px, pz, this.q);
+      if (!q.found) continue;
+      const target = q.height - (dr.lip ?? 0.3) - dr.slope * d;
+      const cut = Math.min(dr.depth, Math.max(0, h - target));
+      h -=
+        cut *
+        (1 - smoothstep(dr.reach * 0.6, dr.reach, d)) *
+        (1 - smoothstep(0, 4, endOut));
+    }
+    return h;
   }
 
   /** Portal row data at (x, z) when within `margin` m along of a span, else undefined. */
@@ -266,15 +317,19 @@ export class Portals {
       const q = this.road.query(x, z, this.q);
       if (q.found)
         for (const f of this.fills) {
-          const outside = Math.max(0, f.from - q.along, q.along - f.to);
-          if (outside > PAD_LAT || (f.side && f.side * q.lateral < 0)) continue;
+          // (beyond each end over its own fade, PAD_LAT by default)
+          const before = f.from - q.along;
+          const fade =
+            before > 0 ? (f.fade?.[0] ?? PAD_LAT) : (f.fade?.[1] ?? PAD_LAT);
+          const outside = Math.max(0, before, q.along - f.to);
+          if (outside > fade || (f.side && f.side * q.lateral < 0)) continue;
           const t = Math.min(
             1,
             Math.max(0, (q.along - f.from) / (f.to - f.from)),
           );
           const top = q.height + f.depth[0] + (f.depth[1] - f.depth[0]) * t;
           const w =
-            (1 - smoothstep(0, PAD_LAT, outside)) *
+            (outside > 0 ? 1 - smoothstep(0, fade, outside) : 1) *
             (1 - smoothstep(f.halfWidth, f.halfWidth + PAD_LAT, q.distance));
           if (w > 0 && top > h) h += (top - h) * w;
         }

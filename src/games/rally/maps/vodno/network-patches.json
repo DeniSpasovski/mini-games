@@ -1,0 +1,416 @@
+[
+  {
+    "op": "moveNode",
+    "node": 365838056,
+    "to": [1505.11, -1050.82],
+    "hold": true,
+    "note": "\u0421\u0430\u043b\u0432\u0430\u0434\u043e\u0440 \u0410\u0459\u0435\u043d\u0434\u0435's mouth at the 115 m bend: on the stage line (it was pulled 12 m back into the bank, the street ending short of the road)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694832076.0",
+    "note": "the Vidikovec car park's aisle at 2 860 m: the lot (landmarks/car-parks.ts) is its paving and grass island, as on the v1 map (lots.ts REPLACED)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694832076.1",
+    "note": "... and its piece up to the stage road"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1352109669.0",
+    "note": "... and the footway along it, on the lot (v1 clips footpaths at the lots)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "32788210.0",
+    "note": "the hill road's last 14 m up onto the stage at 4 195 m: Vodno has the log fence over the drop there, the road ends below it"
+  },
+  {
+    "op": "pinHeight",
+    "node": 365838283,
+    "y": 83.2,
+    "note": "the big hairpin's triangle islands junction, where the closed side road leaves (trail-lot.ts SIDE_ROAD_BLOCK piles just past it): at the stage road's level (the 30 m elevation data's spur put it 6 m up)"
+  },
+  {
+    "op": "pinHeight",
+    "node": 3070145534,
+    "y": 82.2,
+    "note": "the closed side road past its piles: Vodno's level"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.1",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 4290 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.0.1",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 4469 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "302741361.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 2004 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "715926827.0",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 2011 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.1.1",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 4192 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.2",
+    "template": "mk_village_street",
+    "note": "up the mountain (stage 4192 m): a bare hill road, no kerbs, sidewalks or lamps (Vodno: the town's streets end at 1 300 m)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830761.0",
+    "note": "the big hairpin's channelised junction (owner's photos): OSM's outer lane round the stage's exit leg lies 1 m too close for its kerbed island; redrawn below"
+  },
+  {
+    "op": "moveNode",
+    "node": 365838283,
+    "to": [2170.3, -57.61],
+    "hold": true,
+    "note": "the big hairpin (owner's drawing on the aerial): the junction with the closed side road east of the triangle islands, where the lanes meet"
+  },
+  {
+    "op": "moveNode",
+    "node": 3070145534,
+    "to": [2171.4, -38.19],
+    "hold": true,
+    "note": "the big hairpin (traced on the aerial): the closed side road's middle (OSM's line runs 4 m west of the tarmac)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830763.0",
+    "note": "the big hairpin (traced on the aerial): OSM's lane down from the junction lies 2 m off the stage road's edge; redrawn below"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "694830763.9",
+      "kind": "tertiary",
+      "pts": [
+        2170.3, -57.61, 2169.16, -62.71, 2168.06, -66.03, 2166.78, -69.29,
+        2165.43, -72.51, 2163.92, -75.67, 2162.31, -78.78, 2160.6, -81.82,
+        2158.78, -84.81, 2156.84, -87.72, 2154.77, -90.55, 2152.57, -93.26,
+        2150.15, -95.8, 2147.68, -98.27, 2145.02, -100.55, 2142.29, -102.74,
+        2139.42, -104.73, 2136.55, -106.74, 2133.66, -108.7, 2130.75, -110.65,
+        2127.84, -112.6, 2124.92, -114.52, 2122.0, -116.46, 2119.14, -118.46,
+        2116.31, -120.53, 2113.6, -122.73, 2110.97, -125.05, 2108.55, -127.57,
+        2106.26, -130.22, 2104.11, -132.98, 2102.13, -135.86, 2100.29, -138.84,
+        2098.62, -141.91, 2097.85, -145.41, 2096.67, -149.23, 2095.68, -153.1,
+        2094.89, -157.02, 2094.09, -160.94, 2093.32, -164.87, 2092.83, -168.83,
+        2089.19, -182.52
+      ],
+      "nodes": [365838283, 5284725471],
+      "tags": [[0, 10]],
+      "oneway": true,
+      "name": "\u0421\u0430\u043b\u0432\u0430\u0434\u043e\u0440 \u0410\u0459\u0435\u043d\u0434\u0435"
+    },
+    "note": "the big hairpin (owner's drawing on the aerial): the lane up the approach, its outer edge on the drawn edge of the tarmac"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830758.0",
+    "note": "the big hairpin (traced on the aerial): OSM's link from the approach into the side road runs over the painted triangle; redrawn east of it, beside the lane down"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "694830758.9",
+      "kind": "tertiary",
+      "pts": [
+        2152.43, -78.77, 2155.5, -73.2, 2159.4, -67.6, 2161.9, -62.6, 2165,
+        -59.2, 2170.3, -57.61
+      ],
+      "nodes": [6525611490, 365838283],
+      "tags": [[0, 11]],
+      "oneway": true
+    },
+    "note": "the big hairpin (owner's drawing on the aerial): the straight-on lane from the approach into the side road, east of the triangle island"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "694830761.9",
+      "kind": "secondary",
+      "pts": [
+        2015.99, -124.81, 2019.66, -124.0, 2023.51, -122.9, 2027.42, -122.03,
+        2031.34, -121.22, 2035.27, -120.42, 2039.22, -119.74, 2043.17, -119.12,
+        2047.13, -118.53, 2051.08, -117.93, 2055.02, -117.28, 2058.93, -116.56,
+        2062.8, -115.72, 2066.63, -114.67, 2070.4, -113.46, 2074.13, -112.11,
+        2077.77, -110.59, 2081.29, -108.81, 2084.64, -106.83, 2087.82, -104.58,
+        2090.88, -102.09, 2093.84, -99.5, 2098.66, -91.84, 2101.11, -89.34,
+        2103.38, -86.68, 2105.54, -83.93, 2107.58, -81.09, 2109.47, -78.14,
+        2111.23, -75.12, 2112.89, -72.04, 2114.45, -68.91, 2115.95, -65.75,
+        2117.4, -62.56, 2118.98, -59.44, 2120.64, -56.37, 2122.7, -53.54,
+        2125.08, -50.98, 2127.87, -48.88, 2130.95, -47.23, 2134.26, -46.1,
+        2137.67, -45.31, 2141.13, -44.8, 2144.61, -44.47, 2148.11, -44.41,
+        2153.3, -43.9
+      ],
+      "nodes": [365838303, 6525611462],
+      "tags": [[0, 10]],
+      "ref": "R2138",
+      "oneway": true
+    },
+    "note": "the big hairpin (owner's drawing on the aerial): the lane round the exit leg, south of the curved island, its outer edge on the drawn edge"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830761.9",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830763.9",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694830758.9",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin (traced on the aerial): a one-way lane of the hill road's tarmac, no shoulder (the lane down runs beside it)"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "1352109666.0",
+    "template": "mk_vodno_lane",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694839345.0",
+    "template": "mk_vodno_lane",
+    "note": "the big hairpin's channelised junction (owner's photos): a one-way lane of the hill road's tarmac"
+  },
+  {
+    "op": "plainSide",
+    "edge": "694830761.9",
+    "side": 0,
+    "note": "the big hairpin's channelised junction (owner's photos): paved on to the stage road's edge (the island / painted area between is the map's own)"
+  },
+  {
+    "op": "plainSide",
+    "edge": "694830763.9",
+    "side": 0,
+    "note": "the big hairpin's channelised junction (owner's photos): paved on to the stage road's edge (the island / painted area between is the map's own)"
+  },
+  {
+    "op": "plainSide",
+    "edge": "694830758.9",
+    "side": 0,
+    "note": "the big hairpin (traced on the aerial): paved on to the lane down beside it"
+  },
+  {
+    "op": "plainSide",
+    "edge": "694830758.9",
+    "side": 1,
+    "note": "the big hairpin (traced on the aerial): paved on to the stage road's edge round the painted triangle",
+    "gore": 8
+  },
+  {
+    "op": "holdLine",
+    "edge": "694830761.9",
+    "note": "the big hairpin's channelised junction (owner's photos): the lane stays beside the stage road where drawn"
+  },
+  {
+    "op": "holdLine",
+    "edge": "694830763.9",
+    "note": "the big hairpin's channelised junction (owner's photos): the lane stays beside the stage road where drawn"
+  },
+  {
+    "op": "holdLine",
+    "edge": "694830758.9",
+    "note": "the big hairpin (traced on the aerial): the link stays where drawn"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694830759.0",
+    "note": "the big hairpin's channelised junction: the side road's lane back onto the stage road runs beside it inside the brick island's wide end (owner's photos: the island reaches the triangle islands)"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "1352109666.0",
+    "note": "the big hairpin (owner's drawing on the aerial): redrawn below"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "1352109666.9",
+      "kind": "secondary",
+      "pts": [
+        2153.3, -43.9, 2155.5, -48, 2159, -52, 2163.5, -55, 2170.3, -57.61
+      ],
+      "nodes": [6525611462, 365838283],
+      "tags": [[0, 10]],
+      "oneway": true
+    },
+    "note": "the big hairpin (owner's drawing on the aerial): the lane from below the curved island on to the junction, between its tip and the triangle island"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "694839345.0",
+    "note": "the big hairpin (owner's drawing on the aerial): redrawn below"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "694839345.9",
+      "kind": "tertiary_link",
+      "pts": [
+        2153.3, -43.9, 2157, -42.2, 2160.5, -40.3, 2164.5, -38.9, 2171.4, -38.19
+      ],
+      "nodes": [6525611462, 3070145534],
+      "tags": [[0, 10]],
+      "oneway": true
+    },
+    "note": "the big hairpin (owner's drawing on the aerial): the lane from below the curved island into the side road"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "302741361.0",
+    "note": "the big hairpin (owner's drawing on the aerial): redrawn below"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "302741361.9",
+      "kind": "secondary",
+      "pts": [2170.3, -57.61, 2170.9, -48.11, 2171.2, -43.09, 2171.4, -38.19],
+      "nodes": [365838283, 3070145534],
+      "tags": [[0, 10]]
+    },
+    "note": "the big hairpin (owner's drawing on the aerial): the closed side road's mouth, as wide as drawn"
+  },
+  {
+    "op": "addNode",
+    "node": [9900000201, 2185.0, 39.45, 0, -1],
+    "note": "the big hairpin (owner's drawing on the aerial): where the drawn side road ends"
+  },
+  {
+    "op": "dropEdge",
+    "edge": "715926827.0",
+    "note": "the big hairpin (owner's drawing on the aerial): redrawn below"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "715926827.8",
+      "kind": "secondary",
+      "pts": [
+        2171.4, -38.19, 2171.9, -20.05, 2172.2, -10.06, 2172.59, -0.14, 2173.77,
+        9.69, 2176.02, 19.48, 2179.64, 29.26, 2185.0, 39.45
+      ],
+      "nodes": [3070145534, 9900000201],
+      "tags": [[0, 11]]
+    },
+    "note": "the big hairpin (owner's drawing on the aerial): the closed side road past the piles, as wide as drawn"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "715926827.9",
+      "kind": "secondary",
+      "pts": [
+        2185.0, 39.45, 2191.62, 46.16, 2205.87, 56.14, 2213.39, 60.3, 2249.38,
+        81.96, 2259.77, 90.73, 2266.66, 100.07, 2270.22, 111.13, 2271.08, 124.2
+      ],
+      "nodes": [9900000201, 3070145549],
+      "tags": [[0, 11]]
+    },
+    "note": "the big hairpin (owner's drawing on the aerial): the closed side road on down the hill (the aerial: two lanes, ~8 m)"
+  },
+  {
+    "op": "moveNode",
+    "node": 6525611462,
+    "to": [2153.3, -43.9],
+    "hold": true,
+    "note": "the big hairpin (owner's drawing on the aerial): where the lane below the curved island parts for the junction and the side road"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "1352109666.9",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin (owner's drawing on the aerial): the hill road's tarmac, one piece with the junction"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "694839345.9",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin (owner's drawing on the aerial): the hill road's tarmac, one piece with the junction"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "302741361.9",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin (owner's drawing on the aerial): the hill road's tarmac, one piece with the junction"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "715926827.8",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin (owner's drawing on the aerial): the hill road's tarmac, one piece with the junction"
+  },
+  {
+    "op": "setLanes",
+    "edge": "302741361.9",
+    "fwd": 2,
+    "back": 1,
+    "note": "the big hairpin (owner's drawing on the aerial): as wide as the tarmac"
+  },
+  {
+    "op": "setLanes",
+    "edge": "715926827.8",
+    "fwd": 2,
+    "back": 1,
+    "note": "the big hairpin (owner's drawing on the aerial): as wide as the tarmac"
+  },
+  {
+    "op": "setLanes",
+    "edge": "715926827.9",
+    "fwd": 2,
+    "back": 1,
+    "note": "the big hairpin (owner's drawing on the aerial): as wide as the tarmac"
+  },
+  {
+    "op": "holdLine",
+    "edge": "1352109666.9",
+    "note": "the big hairpin (owner's drawing on the aerial): the lane stays where drawn"
+  },
+  {
+    "op": "holdLine",
+    "edge": "694839345.9",
+    "note": "the big hairpin (owner's drawing on the aerial): the lane stays where drawn"
+  },
+  {
+    "op": "holdLine",
+    "edge": "302741361.9",
+    "note": "the big hairpin (owner's drawing on the aerial): the side road stays where drawn"
+  },
+  {
+    "op": "holdLine",
+    "edge": "715926827.8",
+    "note": "the big hairpin (owner's drawing on the aerial): the side road stays where drawn"
+  },
+  {
+    "op": "holdLine",
+    "edge": "715926827.9",
+    "note": "the big hairpin (owner's drawing on the aerial): the side road stays where drawn"
+  }
+]
