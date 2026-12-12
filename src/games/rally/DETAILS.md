@@ -475,7 +475,10 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `rubble` lays patches of broken stone at the foot of the stage road's cut banks (below the `rockCuts` faces, or any steep
   bank: `TerrainGenerator.rubbleAt`); `bankShade` darkens hollows and bank feet (ambient occlusion of the 1 - 4 m relief,
   `heightfield.ts` `bankShade`). Both are baked per vertex of the near (1 m) terrain into its `ground` attribute, so only
-  the near material draws them (none past the first LOD band).
+  the near material draws them (none past the first LOD band). Cost: the rubble scan is read only inside a patch (elsewhere one
+  varying and a multiply); one more ground layer (~1.7 MB GPU with mips); `bankShade` needs ~25 % more height samples per 1 m
+  chunk (a 4 m ring round it) and `rubbleAt` runs within 5 m of the road. Both are off unless the map sets them, and on v2 maps
+  the chunks are built in the terrain worker; on a v1 map (Vodno) on the page, time-sliced.
   Rock bands: a scatter rule with `outcrop` (asset `rock_outcrop`, two CC0 Poly Haven rock-face scans, `scripts/rocks/bake-outcrops.mjs`)
   grows a row of pieces along the contour from each point (`world/outcrops.ts`): faces down the slope, leant back, open backs
   buried, the row ends where the slope eases under `minSlope` or at the chunk edge (Vodno: the steep spurs).
