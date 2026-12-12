@@ -1,5 +1,5 @@
 import type { StageDef, StageTemps } from '../shared/types';
-import { JACKIE_PARK } from './service-park';
+import { JACKIE_PARK, WEST_PARK } from './service-park';
 import westRoute from './westbound-route.json';
 
 /**
@@ -74,5 +74,15 @@ export const jackieStages: StageDef[] = [
     // before the exit to Jamaica Ave
     timing: { start: 520, finishFromEnd: 273, splits: 4 },
     route: westRoute.route,
+    // Its own ramps closed, police and fire behind them; fans in the bends (the network's own mouths: World.netMouths)
+    closures: {
+      asset: 'road_barrier',
+      length: 2.2,
+      setback: 4,
+      emergency: { police: 0.85, fire: 0.4 },
+    },
+    cornerFans: { maxRadius: 160, chance: 0.6 },
+    // Parc fermé on the opposite carriageway before the start (./service-park.ts)
+    servicePark: WEST_PARK,
   },
 ];

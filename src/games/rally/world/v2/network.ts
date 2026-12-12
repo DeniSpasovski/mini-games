@@ -3559,6 +3559,9 @@ export class Network {
         const q = this.ways[qi];
         if (q.gore?.median?.[p.i] !== 1 && q.gore?.median?.[p.i + 1] !== 1)
           continue;
+        // (not past the carriageway's end: its end's height held there while the gap closed stood the Jersey's foot up
+        // to 3 m over the road - the westbound stage's finish, beside the end of The Jackie's start lane)
+        if (p.s <= 0.01 || p.s >= q.al.length - 0.01) continue;
         // (the projection's lateral in world metres: on a way narrowed by \`k\` (Kew Gardens) its section lateral put the
         // Jersey half the narrowing past the median's middle, on the other carriageway's edge, and bent it where \`k\` eases)
         const e = hostEdgeAcross(

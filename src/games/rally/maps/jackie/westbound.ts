@@ -240,12 +240,40 @@ function westbound(map: MapDef): MapDef {
         to: rev(7340),
         faceRoad: true,
       },
-      // Crowds at the start, the splits and the finish
+      // Crowds at the start, the splits and the finish (behind the barriers; on the right at the finish lies the hatched
+      // gore of The Jackie's entrance lane and that lane, open to traffic: the fans there stand on the grass past it)
       {
         asset: 'spectator',
-        at: [490, 2000, 3500, 5000, 6500, 7880, 7900],
+        at: [490, 2000, 3500, 5000, 6500],
         side: 'both',
         offset: 3.6,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+      {
+        asset: 'spectator',
+        at: [7880, 7900],
+        side: 'left',
+        offset: 3.6,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+      {
+        asset: 'spectator',
+        at: [7875],
+        side: 'right',
+        offset: 12.5,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+      {
+        asset: 'spectator',
+        at: [7895],
+        side: 'right',
+        offset: 15,
         count: 6,
         spread: 12,
         faceRoad: true,
