@@ -126,6 +126,11 @@ class Strip {
         true,
       ),
     );
+    // (the terrain material's rubble / bank shade: none on the skin)
+    geo.setAttribute(
+      'ground',
+      new BufferAttribute(new Uint8Array((P.length / 3) * 2), 2, true),
+    );
     geo.setIndex(this.idx);
     geo.computeVertexNormals();
     geo.computeBoundingSphere();

@@ -209,6 +209,10 @@ export function getTerrainMaterial(
       value: Array.from({ length: CULVERT_HOLES * 2 }, () => new Vector4()),
     },
     uCulvertN: { value: 0 },
+    /** Strength of the baked bank shade (`terrain.bankShade`, the near tiles' \`ground\`.y; 0 = off). */
+    uBankShade: { value: 0 },
+    /** Colour of the rubble scan (\`terrain.rubble.tint\`, a multiplier). */
+    uRubbleTint: { value: new Color(1, 1, 1) },
     ...lowWater,
   };
   sharedUniforms = uniforms;
@@ -233,6 +237,9 @@ export function getTerrainMaterial(
     GY_LEAVES: GROUND_LAYER.leaves.toFixed(1),
     GY_STUBBLE: GROUND_LAYER.stubble.toFixed(1),
     GY_NEEDLES: GROUND_LAYER.needles.toFixed(1),
+    GY_RUBBLE: GROUND_LAYER.rubble.toFixed(1),
+    GM_RUBBLE: GROUND_MEAN.rubble.toFixed(4),
+    GS_RUBBLE: (1 / GROUND_SCAN.rubble).toFixed(4),
     GM_NEEDLES: GROUND_MEAN.needles.toFixed(4),
     GS_NEEDLES: (1 / GROUND_SCAN.needles).toFixed(4),
     GM_GRASS: GROUND_MEAN.grassSummer.toFixed(4),
@@ -257,6 +264,11 @@ export function getTerrainMaterial(
         `#include <common>
         attribute vec4 splat;
         varying vec4 vSplat;
+        #ifndef TERRAIN_FAR
+        // [rubble patch, bank shade] (world/heightfield.ts \`ground\`): near tiles only
+        attribute vec2 ground;
+        varying vec2 vGround;
+        #endif
         varying vec3 vWPos;
         varying float vUpY;`,
       )
@@ -264,6 +276,9 @@ export function getTerrainMaterial(
         '#include <fog_vertex>',
         `#include <fog_vertex>
         vSplat = splat;
+        #ifndef TERRAIN_FAR
+        vGround = ground;
+        #endif
         vUpY = normal.y; // terrain meshes are only translated: object normal = world normal
         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       );
@@ -290,6 +305,11 @@ export function getTerrainMaterial(
         uniform float uMoist;
         uniform vec4 uCulvertHole[${CULVERT_HOLES * 2}];
         uniform int uCulvertN;
+        uniform float uBankShade;
+        uniform vec3 uRubbleTint;
+        #ifndef TERRAIN_FAR
+        varying vec2 vGround;
+        #endif
         #ifdef WS_LOW_WATER
         ${LOW_WATER_GLSL}
         #endif
@@ -395,6 +415,12 @@ export function getTerrainMaterial(
         #endif`,
       )
       .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+        // (the baked bank shade: the sky's light into a hollow / the foot of a bank)
+        reflectedLight.indirectDiffuse *= 1.0 - bankAO;`,
+      )
+      .replace(
         '#include <lights_fragment_maps>',
         `#ifdef TERRAIN_FAR
         // Rough ground: the specular environment lookup adds next to nothing here (far chunks only).
@@ -439,19 +465,32 @@ export function getTerrainMaterial(
         lit *= (1.0 - w.z) * (1.0 - 0.6 * w.w);
         // Forest floor: the soil under closed crowns is dark humus, broken up like the litter (none on gravel).
         float humus = uFloorShade * smoothstep(0.05, 0.6, floorCover) * (0.75 + 0.5 * macro2) * (1.0 - w.w);
-        w *= 1.0 - lit;
-        crop *= 1.0 - lit;
+        // Rubble at the foot of cut banks (\`terrain.rubble\`): the baked patch weight, its edge ragged by decimetre noise;
+        // leaf litter lies partly over it.
+        float rub = 0.0;
+        float bankAO = 0.0;
+        #ifndef TERRAIN_FAR
+        if (vGround.x > 0.004) {
+          float rn = texture2D(tMacro, wp * 0.37 + 0.11).r * 0.6 + texture2D(tMacro, wp * 1.3 + 0.47).r * 0.4;
+          // (a soft edge: the height blend lets the bigger stones out into the grass first; some soil between them)
+          rub = 0.85 * smoothstep(0.15, 0.85, vGround.x * 1.25 + (rn - 0.5) * 0.9) * min(1.0, vGround.x * 4.0);
+          lit *= 1.0 - 0.6 * rub;
+        }
+        bankAO = vGround.y * uBankShade;
+        #endif
+        w *= (1.0 - lit) * (1.0 - rub);
+        crop *= (1.0 - lit) * (1.0 - rub);
         // Scans of the layers in use only (a = weight + height, -1 = unused; r = relief height).
-        vec3 cGrass = vec3(0.0), cDirt = vec3(0.0), cRock = vec3(0.0), cGravel = vec3(0.0), cLit = vec3(0.0), cCrop = vec3(0.0);
-        float aG = -1.0, aD = -1.0, aR = -1.0, aV = -1.0, aL = -1.0, aC = -1.0;
+        vec3 cGrass = vec3(0.0), cDirt = vec3(0.0), cRock = vec3(0.0), cGravel = vec3(0.0), cLit = vec3(0.0), cCrop = vec3(0.0), cRub = vec3(0.0);
+        float aG = -1.0, aD = -1.0, aR = -1.0, aV = -1.0, aL = -1.0, aC = -1.0, aB = -1.0;
         // Relief height per layer: its scale at the scan's mean height (h.y = 1) unless sampled, so a layer crossing wCut
         // (sampled on one pixel, skipped on its neighbour) does not make the height jump: that jump made a row of dark
         // pixels along splat edges (the gravel at a bank top or a road side).
-        float rG = 0.12, rD = 0.35, rR = 0.5, rV = 0.5, rL = 0.4, rC = 0.1;
+        float rG = 0.12, rD = 0.35, rR = 0.5, rV = 0.5, rL = 0.4, rC = 0.1, rB = 0.5;
         // The scans' own surface slopes (normal maps), near the camera only.
-        vec2 sG = vec2(0.0), sD = vec2(0.0), sR = vec2(0.0), sV = vec2(0.0), sL = vec2(0.0), sC = vec2(0.0);
+        vec2 sG = vec2(0.0), sD = vec2(0.0), sR = vec2(0.0), sV = vec2(0.0), sL = vec2(0.0), sC = vec2(0.0), sB = vec2(0.0);
         // The scans' roughness per layer (\`gRgh\` after its \`gVar\`).
-        float kG = 0.96, kD = 0.96, kR = 0.96, kV = 0.96, kL = 0.96, kC = 0.96;
+        float kG = 0.96, kD = 0.96, kR = 0.96, kV = 0.96, kL = 0.96, kC = 0.96, kB = 0.96;
         vec2 h = vec2(1.0);
         // Second taps (tiling breakup, relief, fresh leaves) only within uDetail m (0 = never: medium / low quality).
         #ifdef TERRAIN_FAR
@@ -461,7 +500,7 @@ export function getTerrainMaterial(
         #endif
         // A layer can only show in the height blend if its weight is within ~0.5 of the strongest (heights are clamped to
         // 0.5..1.5): weaker ones are not sampled at all.
-        float wCut = max(0.02, max(max(max(w.x, w.y), max(w.z, w.w)), max(lit, crop)) - 0.5);
+        float wCut = max(0.02, max(max(max(w.x, w.y), max(w.z, w.w)), max(max(lit, crop), rub)) - 0.5);
         if (w.x > wCut) {
           cGrass = gVar(uGroundLook.x, wp, 1.0 / uGroundLook.y, GM_GRASS, dpx, dpy, near, h);
           kG = gRgh;
@@ -556,8 +595,18 @@ export function getTerrainMaterial(
           aC = crop + HB_K * (h.x - 1.0);
           rC = 0.1 * mix(1.0, h.y, smoothstep(wCut, wCut + 0.15, crop));
         }
+        #ifndef TERRAIN_FAR
+        if (rub > wCut) {
+          // (broken stone: the chips stand out of the soil and litter round them)
+          cRub = gVar(GY_RUBBLE, wp, GS_RUBBLE, GM_RUBBLE, dpx, dpy, near, h) * uRubbleTint;
+          kB = gRgh;
+          if (near > 0.0) sB = gSlope(GY_RUBBLE, wp, GS_RUBBLE, dpx, dpy);
+          aB = rub + 0.08 + HB_K * (h.x - 1.0);
+          rB = 0.5 * mix(1.0, h.y, smoothstep(wCut, wCut + 0.15, rub));
+        }
+        #endif
         // Height blend: a layer shows through where it stands higher than its neighbours (band HB_D).
-        float ma = max(max(max(aG, aD), max(aR, aV)), max(aL, aC));
+        float ma = max(max(max(aG, aD), max(aR, aV)), max(max(aL, aC), aB));
         vec4 wb = vec4(
           aG > -0.5 ? max(aG - ma + HB_D, 0.0) : 0.0,
           aD > -0.5 ? max(aD - ma + HB_D, 0.0) : 0.0,
@@ -566,32 +615,36 @@ export function getTerrainMaterial(
         );
         float wbL = aL > -0.5 ? max(aL - ma + HB_D, 0.0) : 0.0;
         float wbC = aC > -0.5 ? max(aC - ma + HB_D, 0.0) : 0.0;
-        float wbSum = max(1e-4, wb.x + wb.y + wb.z + wb.w + wbL + wbC);
+        float wbB = aB > -0.5 ? max(aB - ma + HB_D, 0.0) : 0.0;
+        float wbSum = max(1e-4, wb.x + wb.y + wb.z + wb.w + wbL + wbC + wbB);
         wb /= wbSum;
         wbL /= wbSum;
         wbC /= wbSum;
-        vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC;
+        wbB /= wbSum;
+        vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC + cRub * wbB;
         col *= mix(0.78, 1.16, macro);
+        // Bank shade: the foot of a bank and a hollow hold damp, darker soil (the sky light is cut in \`aomap\` below).
+        col *= 1.0 - 0.35 * bankAO;
         // Debug: the blended weights, grass green, dirt red, rock blue, gravel white, litter orange, crop yellow.
-        if (uDebugSplat > 0.5) col = vec3(0.0, 0.6, 0.0) * wb.x + vec3(0.6, 0.05, 0.0) * wb.y + vec3(0.0, 0.1, 0.8) * wb.z + vec3(0.7) * wb.w + vec3(0.8, 0.3, 0.0) * wbL + vec3(0.8, 0.7, 0.0) * wbC;
+        if (uDebugSplat > 0.5) col = vec3(0.0, 0.6, 0.0) * wb.x + vec3(0.6, 0.05, 0.0) * wb.y + vec3(0.0, 0.1, 0.8) * wb.z + vec3(0.7) * wb.w + vec3(0.8, 0.3, 0.0) * wbL + vec3(0.8, 0.7, 0.0) * wbC + vec3(0.8, 0.0, 0.8) * wbB;
         diffuseColor.rgb *= col;
         #ifndef TERRAIN_FAR
         // Height for the relief: the coarse scan tap per layer (smooth), by the splat weights (not the per-pixel height blend), rock / gravel bumpiest, grass nearly flat.
         // Centred on each layer's scale (rX - its default): the scales differ per layer, so their vertex-weighted sum is a slope
         // across every splat transition that changes with each triangle: a one-pixel line along the triangle edges (at the road side).
-        vec2 terrainSlope = (sG * wb.x + sD * wb.y + sR * wb.z + sV * wb.w + sL * wbL + sC * wbC) * near;
-        float terrainRough = kG * wb.x + kD * wb.y + kR * wb.z + kV * wb.w + kL * wbL + kC * wbC;
-        float terrainH = ((rG - 0.12) * w.x + (rD - 0.35) * w.y + (rR - 0.5) * w.z + (rV - 0.5) * w.w + (rL - 0.4) * lit + (rC - 0.1) * crop) * 4.0;
+        vec2 terrainSlope = (sG * wb.x + sD * wb.y + sR * wb.z + sV * wb.w + sL * wbL + sC * wbC + sB * wbB) * near;
+        float terrainRough = kG * wb.x + kD * wb.y + kR * wb.z + kV * wb.w + kL * wbL + kC * wbC + kB * wbB;
+        float terrainH = ((rG - 0.12) * w.x + (rD - 0.35) * w.y + (rR - 0.5) * w.z + (rV - 0.5) * w.w + (rL - 0.4) * lit + (rC - 0.1) * crop + (rB - 0.5) * rub) * 4.0;
         #endif
         `,
       );
   };
   mat.customProgramCacheKey = () =>
     far
-      ? 'rally-terrain-far-v12'
+      ? 'rally-terrain-far-v13'
       : holes
-        ? 'rally-terrain-holes-v18'
-        : 'rally-terrain-v18';
+        ? 'rally-terrain-holes-v19'
+        : 'rally-terrain-v19';
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;
@@ -654,6 +707,13 @@ export function setGroundTint(
     tint?.litter ?? look.litter,
     look.leaves,
   );
+}
+
+/** Strength of the baked bank shade (`TerrainDef.bankShade`; 0 = off) and the rubble's colour (`rubble.tint`). */
+export function setBankShade(strength: number, rubbleTint = '#ffffff'): void {
+  const u = getTerrainMaterial().userData.uniforms;
+  u.uBankShade.value = strength;
+  (u.uRubbleTint.value as Color).set(rubbleTint);
 }
 
 /** Map-wide ground moisture (world/ground-moisture.ts, `World.moisture`); null = neutral (slope + noise only). */

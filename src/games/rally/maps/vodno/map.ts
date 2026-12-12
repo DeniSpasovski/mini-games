@@ -643,6 +643,10 @@ export const vodnoMap: MapDef = {
     // Bare schist and its scree where the hillside steepens past ~25-30 deg (the elevation data tops out at ~30 deg
     // near the road: the spurs of 650-850 m, 1 300-1 400 m and 2 550-2 750 m).
     talus: { slope: [0.09, 0.13], reach: 12 },
+    // Chips fallen off the rock faces, in patches along their foot; hollows and bank feet a shade darker.
+    // (the chips weather brown like the faces above them)
+    rubble: { at: 'rockCuts', cover: 0.7, tint: '#d9b89a' },
+    bankShade: 0.6,
     flatAreas: VODNO_FLATS,
     pads: [
       ...LOT_PADS,
