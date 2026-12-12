@@ -300,6 +300,7 @@ export class RallyGame {
   private readonly lampColor = new Color();
   private lampPos = new Vector3();
   private lampDir = new Vector3();
+  private lampUp = new Vector3();
   private readonly tailColor = new Color();
   private readonly tailPos = new Vector3();
   streamer!: InstanceStreamer;
@@ -1116,6 +1117,10 @@ export class RallyGame {
     const root = this.model.root;
     root.updateMatrixWorld();
     const c = this.headlights?.color;
+    this.headlights?.sync();
+    this.headlights?.clip((x, z, r, out) =>
+      this.world.queryColliders(x, z, r, out),
+    );
     if (c) {
       this.lampPos.set(0, 0.7, 2).applyMatrix4(root.matrixWorld);
       this.lampDir.set(0, -0.02, 1).transformDirection(root.matrixWorld);
@@ -1123,7 +1128,8 @@ export class RallyGame {
       for (const p of [this.dust, this.splash, this.gravel, this.haze])
         p?.setHeadlight(this.lampColor, this.lampPos, this.lampDir);
       // Reflectors and reflective boards in the beam.
-      setHeadBeam(this.lampColor, this.lampPos, this.lampDir);
+      this.lampUp.set(0, 1, 0).transformDirection(root.matrixWorld);
+      setHeadBeam(this.lampColor, this.lampPos, this.lampDir, this.lampUp);
     }
     this.lampReflections?.setBrake(brake);
     this.lampReflections?.update(this.camera.position);

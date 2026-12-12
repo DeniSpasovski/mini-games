@@ -79,9 +79,15 @@ export function addNightGlow(m: MeshStandardMaterial, kind: NightGlow): void {
   m.customProgramCacheKey = () => `night-glow-${kind}`;
 }
 
-/** The car's low beam for the glow materials: colour x strength (black = off), world lamp position and aim. */
-export function setHeadBeam(color: Color, pos: Vector3, dir: Vector3): void {
+/** The car's low beam for the glow materials: colour x strength (black = off), world lamp position and aim, and the car's up (the beam's cut-off, world-shading.ts `wsLowBeam`). */
+export function setHeadBeam(
+  color: Color,
+  pos: Vector3,
+  dir: Vector3,
+  up: Vector3,
+): void {
   worldUniforms.wsHead.value.copy(color);
+  worldUniforms.wsCarUp.value.copy(up);
   worldUniforms.wsHeadPos.value.copy(pos);
   worldUniforms.wsHeadDir.value.copy(dir);
 }

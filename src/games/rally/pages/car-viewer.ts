@@ -691,6 +691,7 @@ function applyLamps(): void {
   reflections?.setLevels(lamps, lamps, brake);
 }
 shell.onFrame(() => reflections?.update(camera.position));
+shell.onFrame(() => headlights?.sync());
 /** Puts the crew in the seats of the car on show, or takes them out, as the panel has it. */
 function seatCrew(): void {
   if (state.crew && !crew && model) {

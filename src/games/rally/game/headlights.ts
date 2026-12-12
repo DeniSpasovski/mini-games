@@ -8,10 +8,18 @@ import {
   type Object3D,
   ShaderMaterial,
   SpotLight,
+  Vector3,
 } from 'three';
+import {
+  HEAD_UNITS,
+  HEAD_WALL_RAYS,
+  HEAD_WALL_STEP,
+  worldUniforms,
+} from '../engine/world-shading';
+import type { LampUnit } from '../cars/shared/lamp-halo';
 import type { QualityName } from '../engine/quality';
 import type { CarHeadlightsDef } from '../cars/shared/types';
-import type { CarPhysicsDef } from '../physics/types';
+import type { CarPhysicsDef, StaticCollider } from '../physics/types';
 import type { WeatherLook } from '../weather';
 import { shadowCasterLayers } from '../engine/layers';
 
@@ -36,6 +44,20 @@ const CONE_RADIUS = 5.5;
 const LIGHT_AHEAD = 0.35;
 /** The default beam angle the cone radius is made for. */
 const CONE_ANGLE = 0.42;
+/** A lamp's lit face as a disc (m radius) until the model's own lamps are known (`moveTo`). */
+const LENS = 0.08;
+/** The low beam's cut-off softness (sine of the angle, `wsHeadSoft`) at penumbra 0 and its growth with it: a projector
+ * (penumbra ~0.3) cuts within ~0.5 deg, an old halogen reflector (~0.9) over ~1.2 deg. */
+const SOFT_MIN = 0.002;
+const SOFT_PER_PENUMBRA = 0.021;
+/** Where the beam in the air is cut by a wall (`clip`): rays straight ahead and this share of the beam angle to each side. */
+const CLIP_SPREAD = 0.75;
+/** No wall in the way: the cone's own length and more. */
+const NO_CLIP = 1000;
+/** Walls in the beam (`clip`): level rays this far apart (rad), as many as the arrays in world-shading.ts hold, this far (m). */
+const WALL_RAYS = HEAD_WALL_RAYS;
+const WALL_STEP = HEAD_WALL_STEP;
+const WALL_REACH = 40;
 
 /** Lights level from which the car gets its full beams: spill + shadowed low beam (a rain / fog day stays under it, `Headlights` `day`). */
 export const BEAM_MIN_NEED = 0.4;
@@ -95,8 +117,23 @@ export class Headlights {
   /** Each spot light's lamp (-1 / 1 = x side x the lamp spacing, 0 = centred), aim (m ahead of the lamps) and target height. */
   private readonly aims: { side: number; ahead: number; y: number }[] = [];
   readonly color: Color;
+  /** The lamps (car space: x = half their spacing, y, z their face) and one lamp's lens radius, for `sync`. */
+  private readonly lamp = { x: 0, y: 0, z: 0, lens: LENS };
+  /** The lit units of the +x lamp (car space, mirrored for -x): `moveTo`, one at the lamp until the model's are known. */
+  private units: LampUnit[] = [];
+  /** The cut-off's softness (`wsHeadSoft`). */
+  private readonly soft: number;
+  private readonly at = new Vector3();
+  private readonly mid = new Vector3();
+  private readonly near: StaticCollider[] = [];
   private readonly beamMat = new ShaderMaterial({
-    uniforms: { uTint: { value: new Color() }, uGain: { value: 1 } },
+    uniforms: {
+      uTint: { value: new Color() },
+      uGain: { value: 1 },
+      // Distance (m) to the first wall along the beam: to the left, straight ahead and to the right (`clip`).
+      uClip: { value: new Vector3(NO_CLIP, NO_CLIP, NO_CLIP) },
+      uSpread: { value: 0.3 },
+    },
     transparent: true,
     depthWrite: false,
     fog: false,
@@ -109,8 +146,10 @@ export class Headlights {
       varying float vH;
       varying float vAlong;
       varying float vDist;
+      varying vec3 vLocal;
       void main() {
         vU = uv;
+        vLocal = position;
         vH = position.y;
         vN = normalize( normalMatrix * normal );
         vec4 mv = modelViewMatrix * vec4( position, 1.0 );
@@ -127,8 +166,11 @@ export class Headlights {
       varying float vH;
       varying float vAlong;
       varying float vDist;
+      varying vec3 vLocal;
       uniform vec3 uTint;
       uniform float uGain;
+      uniform vec3 uClip;
+      uniform float uSpread;
       void main() {
         float t = 1.0 - vU.y;
         float rim = 1.0 - abs( dot( normalize( vN ), vV ) );
@@ -140,6 +182,10 @@ export class Headlights {
         // Seen from in front (looking into the lamps) the beam is the lamps' glare, not a lit wall of air; close to the
         // camera the cone's surface would show as a hard plane.
         f *= smoothstep( - 0.75, - 0.1, vAlong ) * smoothstep( 1.5, 5.0, vDist );
+        // A wall in the way stops the beam: no lit air behind it (it showed as a glowing column over a barrier).
+        float side = clamp( atan( vLocal.x, max( vLocal.z, 1e-3 ) ) / uSpread, - 1.0, 1.0 );
+        float hit = side < 0.0 ? mix( uClip.y, uClip.x, - side ) : mix( uClip.y, uClip.z, side );
+        f *= 1.0 - smoothstep( hit - 1.5, hit, vLocal.z );
         f *= uGain;
         gl_FragColor = vec4( uTint * f, f );
         #include <tonemapping_fragment>
@@ -161,12 +207,16 @@ export class Headlights {
       haze = 0,
     }: { day?: boolean; perLamp?: boolean; haze?: number } = {},
   ) {
+    Object.assign(this.lamp, { x: lamp.x, y: lamp.y, z: lamp.z });
+    this.units = [{ ...lamp, w: LENS, h: LENS, round: true }];
+    this.soft = SOFT_MIN + SOFT_PER_PENUMBRA * def.penumbra;
     this.color = new Color(def.color);
     this.beamMat.uniforms.uTint.value
       .copy(this.color)
       .lerp(new Color(1, 1, 1), 0.2);
     // Brighter lamps show a stronger beam in the air, old dim ones a faint one; rain and fog light it up a little (more
     // and the cone's top shows as a white dome over the roof from the chase camera).
+    this.beamMat.uniforms.uSpread.value = def.angle * CLIP_SPREAD;
     this.beamMat.uniforms.uGain.value =
       Math.min(1.4, 0.4 + 0.6 * def.power) * level * (1 + 0.4 * haze * haze);
     const spot = (
@@ -185,7 +235,8 @@ export class Headlights {
       if (shadow) {
         l.castShadow = true;
         l.shadow.mapSize.set(2048, 2048);
-        l.shadow.camera.near = 1;
+        // (a wall at the bumper is well inside a metre: it still shades what is behind it)
+        l.shadow.camera.near = 0.1;
         l.shadow.camera.far = distance;
         shadowCasterLayers(l.shadow.camera);
         l.shadow.bias = -0.0008;
@@ -243,7 +294,31 @@ export class Headlights {
   }
 
   /** Move the beams to the car's own lamps (`CarModel.onHeadlamps`): each low beam and cone at its lamp, the spill between them. */
-  moveTo(lamp: { x: number; y: number; z: number }): void {
+  moveTo(lamp: {
+    x: number;
+    y: number;
+    z: number;
+    lens?: number;
+    units?: LampUnit[];
+  }): void {
+    Object.assign(this.lamp, {
+      x: lamp.x,
+      y: lamp.y,
+      z: lamp.z,
+      lens: Math.min(0.2, Math.max(0.04, lamp.lens ?? LENS)),
+    });
+    this.units = lamp.units?.length
+      ? lamp.units.slice(0, HEAD_UNITS / 2)
+      : [
+          {
+            x: lamp.x,
+            y: lamp.y,
+            z: lamp.z,
+            w: this.lamp.lens,
+            h: this.lamp.lens,
+            round: true,
+          },
+        ];
     // The light itself sits a little ahead of the lamps: at their face it would floodlight the car's own bumper lip.
     const z = lamp.z + LIGHT_AHEAD;
     this.spots.forEach((l, i) => {
@@ -256,12 +331,151 @@ export class Headlights {
     );
   }
 
+  /**
+   * Every frame (the lamps move with the car): where the beam's lamps really are, for the near field of the lit shaders
+   * (world-shading.ts `wsLowBeam`). The centred low beam and spill stand for both lamps; up close that one point would
+   * light a wall as a pinpoint, where the car's own lit units (bowls, projectors, whole lamps) light a patch each, each
+   * through its lens.
+   */
+  sync(): void {
+    const g = this.group;
+    g.updateWorldMatrix(true, false);
+    const { x, y, z, lens } = this.lamp;
+    const u = worldUniforms;
+    u.wsHeadCentre.value.set(0, y, z + LIGHT_AHEAD).applyMatrix4(g.matrixWorld);
+    this.at.set(0, y, z).applyMatrix4(g.matrixWorld);
+    u.wsHeadBack.value.copy(this.at).sub(u.wsHeadCentre.value);
+    this.at.set(x, y, z + LIGHT_AHEAD).applyMatrix4(g.matrixWorld);
+    u.wsHeadSide.value.copy(this.at).sub(u.wsHeadCentre.value);
+    u.wsHeadLens.value = lens;
+    u.wsHeadSoft.value = this.soft;
+    // Each lit unit, both sides: from the centred light to its face, and its lens.
+    const at = u.wsHeadUnit.value as Vector3[];
+    const lenses = u.wsHeadUnitLens.value as Vector3[];
+    let n = 0;
+    for (const side of [1, -1])
+      for (const unit of this.units) {
+        at[n]
+          .set(side * unit.x, unit.y, unit.z)
+          .applyMatrix4(g.matrixWorld)
+          .sub(u.wsHeadCentre.value);
+        lenses[n].set(unit.w, unit.h, unit.round ? 1 : 0);
+        n++;
+      }
+    u.wsHeadUnits.value = n;
+  }
+
+  /**
+   * Every frame in the game: walls in the beam (barriers, buildings: box colliders at the lamps' height), along WALL_RAYS
+   * level rays fanned over the beam and the spill from the lamps' centre. The beam in the air stops at them, and the lit
+   * shaders keep the lamps' light off what stands behind them (world-shading.ts `wsLowBeam`): a spot light lights through
+   * walls, and only one beam casts a shadow, on High. `query` = the world's `queryColliders`.
+   */
+  clip(
+    query: (x: number, z: number, r: number, out: StaticCollider[]) => number,
+  ): void {
+    const g = this.group;
+    g.updateWorldMatrix(true, false);
+    const { y, z } = this.lamp;
+    const o = this.at.set(0, y, z).applyMatrix4(g.matrixWorld);
+    const ox = o.x;
+    const oy = o.y;
+    const oz = o.z;
+    const u = worldUniforms;
+    u.wsHeadO.value.copy(o);
+    // Level forward and the car's +x side.
+    const f = this.mid.set(0, 0, 1).transformDirection(g.matrixWorld);
+    const fl = Math.hypot(f.x, f.z) || 1;
+    const fx = f.x / fl;
+    const fz = f.z / fl;
+    const r = this.mid.set(1, 0, 0).transformDirection(g.matrixWorld);
+    const rl = Math.hypot(r.x, r.z) || 1;
+    const rx = r.x / rl;
+    const rz = r.z / rl;
+    u.wsHeadF.value.set(fx, 0, fz);
+    u.wsHeadR.value.set(rx, 0, rz);
+    const at = this.mid
+      .set(0, y, z + WALL_REACH / 2)
+      .applyMatrix4(g.matrixWorld);
+    const n = query(at.x, at.z, WALL_REACH / 2 + 8, this.near);
+    const inv = u.wsHeadInv.value as number[];
+    const top = u.wsHeadTop.value as number[];
+    for (let k = 0; k < WALL_RAYS; k++) {
+      const a = (k - (WALL_RAYS - 1) / 2) * WALL_STEP;
+      const dx = fx * Math.cos(a) + rx * Math.sin(a);
+      const dz = fz * Math.cos(a) + rz * Math.sin(a);
+      let best = WALL_REACH;
+      let bestTop = 0;
+      for (let i = 0; i < n; i++) {
+        const c = this.near[i];
+        if (c.kind !== 'box' || c.y > oy + 0.3 || c.y + c.h < oy - 0.5)
+          continue;
+        const t = rayBox(ox, oz, dx, dz, c);
+        if (t < best) {
+          best = t;
+          bestTop = c.y + c.h - oy;
+        }
+      }
+      inv[k] = best < WALL_REACH ? 1 / Math.max(best, 0.05) : 0;
+      top[k] = bestTop;
+    }
+    // The beam in the air: straight ahead and to each side of it.
+    const spread = this.beamMat.uniforms.uSpread.value as number;
+    const clip = this.beamMat.uniforms.uClip.value as Vector3;
+    for (let k = 0; k < 3; k++) {
+      const t = Math.min(
+        WALL_RAYS - 1,
+        Math.max(0, ((k - 1) * spread) / WALL_STEP + (WALL_RAYS - 1) / 2),
+      );
+      const i = Math.min(WALL_RAYS - 2, Math.floor(t));
+      const w = inv[i] + (inv[i + 1] - inv[i]) * (t - i);
+      clip.setComponent(k, w > 0 ? 1 / w : NO_CLIP);
+    }
+  }
+
   dispose(): void {
     for (const c of this.cones) c.geometry.dispose();
     this.beamMat.dispose();
     for (const s of this.spots) s.shadow.map?.dispose();
     this.group.removeFromParent();
   }
+}
+
+/** Distance along a level ray (origin x, z, unit direction) to a box collider's sides (XZ), or NO_CLIP. */
+function rayBox(
+  x: number,
+  z: number,
+  dx: number,
+  dz: number,
+  c: StaticCollider,
+): number {
+  // Into the box frame (the inverse of its yaw), as the car's contacts do.
+  const cs = Math.cos(c.rot ?? 0);
+  const sn = Math.sin(c.rot ?? 0);
+  const px = (x - c.x) * cs - (z - c.z) * sn;
+  const pz = (x - c.x) * sn + (z - c.z) * cs;
+  const vx = dx * cs - dz * sn;
+  const vz = dx * sn + dz * cs;
+  const hx = c.hx ?? 0;
+  const hz = c.hz ?? 0;
+  let t0 = 0;
+  let t1 = NO_CLIP;
+  for (const [p, v, h] of [
+    [px, vx, hx],
+    [pz, vz, hz],
+  ]) {
+    if (Math.abs(v) < 1e-9) {
+      if (Math.abs(p) > h) return NO_CLIP;
+      continue;
+    }
+    let a = (-h - p) / v;
+    let b = (h - p) / v;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    if (t0 > t1) return NO_CLIP;
+  }
+  return t0;
 }
 
 /** Luminous intensity of the tail lamps' red spill (scene units): the running lights, and the brake pedal fully down. */

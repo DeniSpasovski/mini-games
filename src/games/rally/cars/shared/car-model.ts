@@ -66,7 +66,7 @@ import {
 import { BAKED_DUST_GAIN, buildTyre, rimLip, rimRadius } from './tyre-mesh';
 import { dustyTyre, tyreMaterial, type DustyTyre } from './tyre-tread';
 import { tyreLodShares, type TyreLodShares } from './tyre-lod';
-import { LampHalos } from './lamp-halo';
+import { LampHalos, type LampUnit } from './lamp-halo';
 import {
   splitBootLamp,
   splitCentreLamp,
@@ -449,6 +449,10 @@ export interface HeadlampMount {
   x: number;
   y: number;
   z: number;
+  /** One lamp's lit face as a disc of the same area, m radius (head lamps; `Headlights.sync`). */
+  lens?: number;
+  /** Head lamps: the lit units on the +x side (mirrored), each lighting the road through its own lens (`Headlights.sync`). */
+  units?: LampUnit[];
 }
 /** Halo of a reversing lens (`LampHalos` `reverse`) by day and at night. */
 const HALO_REVERSE_DAY = 0.1;
