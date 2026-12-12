@@ -1132,8 +1132,9 @@ float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, co
 	else uv = clamp( uv, - lens.xy, lens.xy );
 	vec3 L = c + rx * uv.x + ry * uv.y - p;
 	float d = max( length( L ), 1e-4 );
-	// Only what is ahead of the lens (the car's own lamp cover and bumper beside it stay dark).
-	return smoothstep( 0.0, 0.08, dot( v, - s.direction ) ) * getSpotAttenuation( s.coneCos, s.penumbraCos, dot( L / d, s.direction ) ) * getDistanceAttenuation( d, s.distance, s.decay ) * d * d / ( d * d + lens.x * lens.y );
+	// Only what is clear of the lens (the car's own lamp glass, which can stand a few cm proud of the lit parts, and the
+	// bumper beside it stay dark).
+	return smoothstep( 0.08, 0.25, dot( v, - s.direction ) ) * getSpotAttenuation( s.coneCos, s.penumbraCos, dot( L / d, s.direction ) ) * getDistanceAttenuation( d, s.distance, s.decay ) * d * d / ( d * d + lens.x * lens.y );
 }
 void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	if ( s.distance < 20.0 ) return;
