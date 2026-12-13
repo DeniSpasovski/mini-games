@@ -8220,8 +8220,8 @@ export class Network {
     onRoad: (x: number, z: number, y: number, self: Way) => Way | undefined,
     land: (x: number, z: number, self: Way) => number,
   ): void {
-    // (a footpath keeps to earth banks: `Template.footpath`)
-    if (w.internal || w.tpl.footpath) return;
+    // (a footpath keeps to earth banks: `Template.footpath`; a map's own stage ribbon has its own cuts, `stageRibbon`)
+    if (w.internal || w.tpl.footpath || (w.stage && this.stageRibbon)) return;
     const dl = w.tpl.daylight;
     const { n, x, z, tx, tz, s } = w.al;
     const L = w.al.length;

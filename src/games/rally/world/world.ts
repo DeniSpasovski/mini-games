@@ -1640,6 +1640,20 @@ export class World implements GroundProvider {
       }
       out.height = ground;
       hf.normal(x, z, out.normal);
+      // A landmark's raised paving (a car park's slab over the levelled ground): its top and surface.
+      for (const lift of this.groundFns) {
+        const h = lift(x, z);
+        if (Number.isNaN(h)) continue;
+        out.height = h;
+        for (const surface of this.surfaceFns) {
+          const id = surface(x, z);
+          if (id) {
+            out.surface = SURFACES[id];
+            break;
+          }
+        }
+        break;
+      }
       return out;
     }
     for (const surface of this.surfaceFns) {

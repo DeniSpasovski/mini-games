@@ -575,6 +575,31 @@ const MUD_KINDS: Record<string, number> = {
 };
 
 /**
+ * Another paving at (x, z) at about height `y` beside the map's own stage ribbon (`NetworkDef.stageRibbon`): a network
+ * road (a lane of a channelised junction, a side road's mouth pad) or a landmark's asphalt or kerbed island. The ribbon's
+ * edge there neither crumbles (`stageRoadWear`) nor drops a skirt (a dark seam line along the joint).
+ */
+function pavedOnNet(world: World, x: number, z: number, y: number): boolean {
+  const net = world.gen.net;
+  const field = world.gen.netField;
+  if (!net?.stageRibbon) return false;
+  if (
+    field &&
+    (field.pavedByOther(x, z, y, net.stage) ||
+      field.occupied(x, z, 0, false, true))
+  )
+    return true;
+  return world.landmarks.some((l) => {
+    const id = l.surfaceAt?.(x, z);
+    return id === 'tarmac' || id === 'concrete';
+  });
+}
+
+/** Past the stage road's edge (m): where another paving there closes its verge (`stageRoadWear`). */
+const PAVED_PROBE = [0.3, 0.9];
+/** Samples (~1 m) either side of such a paving that stay closed. */
+const PAVED_HOLD = 3;
+/**
  * The stage road's rally wear (world/road-wear.ts) when it has rally tarmac: the verge each side (what is beside the
  * edge: bare earth / gravel gives more than grass; nothing on a deck, a kerbed street or behind a barrier) and the dirt
  * mouths (tracks bring mud, paths wash gravel out, more where they come down to the road).
@@ -600,21 +625,10 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
       world.road.bridgeAt(s.dist)
     )
       return 0;
-    // (another road's paving against the edge - a lane of a channelised junction beside it, a side road's mouth pad, a
-    // landmark's asphalt: no verge to crumble)
     const net = gen.net;
     const e = side * (s.halfWidth + 0.4);
     const ex = s.x + s.tz * e;
     const ez = s.z - s.tx * e;
-    if (
-      net &&
-      gen.netField &&
-      (gen.netField.pavedByOther(ex, ez, s.y, net.stage) ||
-        gen.netField.occupied(ex, ez, 0, false, true))
-    )
-      return 0;
-    if (net && world.landmarks.some((l) => l.surfaceAt?.(ex, ez) === 'tarmac'))
-      return 0;
     // (a v2 side way's mouth under the map's own ribbon: no crumbled edge where the edge fades into its pad - the
     // dust ran on along the edge beside the pad's corner as a beige strip, the hotel lane at Vodno 446 m)
     const mouth = net?.stageRibbon
@@ -632,6 +646,18 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
     );
     return (0.55 + 0.45 * bare) * (1 - mouth);
   };
+  // Another road's paving against the edge - a lane of a channelised junction beside it, a side road's mouth pad, a
+  // landmark's asphalt or kerbed island: no verge to crumble. Probed every sample just past the edge and a little
+  // further, and held PAVED_HOLD samples either side, so the crumble never runs on along the joint between the two
+  // pavings (dark crack lines and earth-coloured bites across the hairpin's junction on Vodno).
+  const pavedBeside = (i: number, side: 1 | -1): boolean => {
+    const s = samples[i];
+    for (const d of PAVED_PROBE) {
+      const e = side * (s.halfWidth + d);
+      if (pavedOnNet(world, s.x + s.tz * e, s.z - s.tx * e, s.y)) return true;
+    }
+    return false;
+  };
   for (const side of [1, -1] as const) {
     const out = side > 0 ? vergeL : vergeR;
     let prev = at(0, side);
@@ -640,6 +666,18 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
       for (let k = 0; k < STEP && i + k < n; k++)
         out[i + k] = prev + ((next - prev) * k) / STEP;
       prev = next;
+    }
+    if (gen.net?.stageRibbon) {
+      const paved = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (pavedBeside(i, side)) paved[i] = 1;
+      for (let i = 0; i < n; i++)
+        if (paved[i])
+          for (
+            let k = Math.max(0, i - PAVED_HOLD);
+            k <= Math.min(n - 1, i + PAVED_HOLD);
+            k++
+          )
+            out[k] = 0;
     }
     // A barrier at the edge: no wheel goes off there. A kerb strip or lined gutter at the edge (kinds 'edge' / 'gutter')
     // closes it: no crumbled edge on the asphalt, the loose ground lies beyond the strip.
@@ -987,7 +1025,9 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
         let x = onBridge ? pos[e * 3] : s.x + s.tz * lat;
         let z = onBridge ? pos[e * 3 + 2] : s.z - s.tx * lat;
         // (none where a side road or a mouth corner carries on from the edge: the toe folds back onto it)
-        const flush = !onBridge && world.slab.paved(x, z, 'stage');
+        const flush =
+          !onBridge &&
+          (world.slab.paved(x, z, 'stage') || pavedOnNet(world, x, z, top));
         if (flush) {
           x = pos[e * 3];
           z = pos[e * 3 + 2];
