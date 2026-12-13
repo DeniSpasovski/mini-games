@@ -76,6 +76,7 @@ import {
 } from './lamp-islands';
 import {
   bulbScatter,
+  unlitZone,
   headLampOf,
   type LampNight,
   partMaterial,
@@ -1815,17 +1816,9 @@ export class CarModel {
     if (!main) return;
     const bottom = main.min.y;
     const c = new Vector3();
-    for (const mesh of meshes) {
-      mesh.userData.extrasChecked = true;
-      const extra = splitLampPieces(
-        mesh,
-        toBody,
-        (b) =>
-          b.getCenter(c).z < front - EXTRA_BEHIND ||
-          b.max.y < bottom - EXTRA_BELOW,
-        'extra',
-      );
-      if (!extra) continue;
+    const off = this.def.model.gltf.headDark;
+    const unlit = (mesh: Mesh, extra: Mesh | null): void => {
+      if (!extra) return;
       if (extra !== mesh) this.owned.push(extra.geometry, mesh.geometry);
       extra.userData.extrasChecked = true;
       const dark = (mesh.material as MeshStandardMaterial).clone();
@@ -1833,6 +1826,32 @@ export class CarModel {
       delete dark.userData.headLamp;
       this.owned.push(dark);
       extra.material = dark;
+    };
+    for (const mesh of meshes) {
+      mesh.userData.extrasChecked = true;
+      unlit(
+        mesh,
+        splitLampPieces(
+          mesh,
+          toBody,
+          (b) =>
+            b.getCenter(c).z < front - EXTRA_BEHIND ||
+            b.max.y < bottom - EXTRA_BELOW,
+          'extra',
+        ),
+      );
+      // A lamp the game never lights (the high beam), part of the lamp sheet's own piece: its glow masked by position.
+      if (off) {
+        const own = mesh.material as MeshStandardMaterial;
+        const m = own.clone();
+        // (its own data as is: the lamp's glow mask and load promise, which a clone's JSON copy loses)
+        m.userData = { ...own.userData };
+        m.onBeforeCompile = own.onBeforeCompile;
+        m.customProgramCacheKey = own.customProgramCacheKey;
+        const toBodyOf = toBody.clone().multiply(mesh.matrixWorld);
+        this.owned.push(unlitZone(m, toBodyOf, off));
+        mesh.material = m;
+      }
     }
   }
 

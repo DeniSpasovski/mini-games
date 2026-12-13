@@ -225,10 +225,11 @@ export const subieWrxSti: CarDef = {
       autoFit: false,
       atlas: subieWrxStiLivery,
       metallic: true,
-      // The LED projector (low and high beam, ~9 cm lens; the dome fitted on the model): the only light that throws the
-      // beam. The C ring round it is the running light, the inner part the turn signal.
+      // The LED projector (the low beam, ~9 cm lens; the dome fitted on the model): the only light that throws the beam.
+      // The C ring round it is the running light; the inner reflector is the high beam, dark (the game runs low beams).
       headBulbs: [[0.692, 0.634, 1.727, 0.045]],
       bulbGlares: true,
+      headDark: [0.44, 0.625, 0.57, 0.668],
     },
   },
 };
