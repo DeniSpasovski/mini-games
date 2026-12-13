@@ -1911,8 +1911,9 @@ export const vodnoMap: MapDef = {
     // (the rails, barrier rows and roadside rules open at the side roads' mouths)
     sideMouths: true,
     throughJunctions: true,
-    // (the stage road's lines are paint on its curve, not part of its tiles: they keep their place where it widens)
-    stageLines: true,
+    // (the stage road is drawn from the network's stage way, its lines paint on the curve: they keep their place
+    // where it widens)
+    stageOnNetwork: true,
     // (the big hairpin's islands and paving are the owner's drawing, landmarks/hairpin-islands.ts)
     islands: { except: [[2100, -110, 2200, -20]] },
     // the big hairpin's cut through the spur is the shale face (`road.rockCuts`, `trenchFills`), not a wall; the

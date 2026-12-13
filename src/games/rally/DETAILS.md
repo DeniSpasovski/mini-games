@@ -690,13 +690,13 @@ to come in step 3: lane lines that carry on through a junction and hatching on t
 Lane geometry (`v2/lanes.ts` `laneProfile`, not drawn yet): from a road's lane counts along its track, the pavement's
 extra width per side (tapers by role, laid in the wider run) and the lane lines per run.
 
-Step 4, first part (`NetworkDef.stageLines`, on for Vodno): **the stage road's lines are paint on its curve**, not part
-of its tile. A lined tile names its plain twin and its lines (`Surfacing.plain`: inset, width, tone, and each line's
+Step 4 (`NetworkDef.stageOnNetwork`, on for Vodno): **the network draws the stage road**. The ribbon's edges are the
+network stage way's pavement edges per side (`stageEdges`: a lane added along the road widens its side alone), and its
+**lines are paint on its curve**, not part of its tile. A lined tile names its plain twin and its lines (`Surfacing.plain`: inset, width, tone, and each line's
 paint pieces per tile length, measured off the tile, so the old road's worn and broken lines stay as they were). The
 ribbon lays the twin (`road-mesh.ts ribbonSurface`), `v2/mesh.ts stageLines` paints each edge line `inset` in from its
 own pavement edge (per-side scale `Way.kx`) and the centre line on the reference line; an edge line stops at a mouth, a
-lane or a landmark's paving beside it. New roads get even paint (`fresh`). Next: the stage pavement itself from the
-network's stage way (old ribbon off), then lanes added along the road. Tests: `tests/rally/road-stage-lines`.
+lane or a landmark's paving beside it. New roads get even paint (`fresh`). Next: lanes added along the road. Tests: `tests/rally/road-stage-lines`.
 
 Rules the solver keeps (each one replaces v1 per-site fixes):
 

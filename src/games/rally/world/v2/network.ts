@@ -1220,8 +1220,8 @@ export class Network {
   readonly goreHatch: boolean;
   /** `NetworkDef.stageRibbon`. */
   readonly stageRibbon: boolean;
-  /** `NetworkDef.stageLines` (only under `stageRibbon`). */
-  readonly stageLines: boolean;
+  /** `NetworkDef.stageOnNetwork` (only under `stageRibbon`). */
+  readonly stageOnNetwork: boolean;
   /** `NetworkDef.carvedLand`: the land between two roads keeps its carved banks (`NetField` between-roads cap). */
   readonly carvedLand: boolean;
   /** `NetworkDef.levelGaps`: the outlines (and each channel's fill, `buildChannels`). */
@@ -1311,7 +1311,7 @@ export class Network {
     this.solidLanes = def.solidLanes ?? [];
     this.goreHatch = def.goreHatch ?? false;
     this.stageRibbon = def.stageRibbon ?? false;
-    this.stageLines = this.stageRibbon && !!def.stageLines;
+    this.stageOnNetwork = this.stageRibbon && !!def.stageOnNetwork;
     this.carvedLand = def.carvedLand ?? false;
     this.levelGaps = [...(def.levelGaps ?? [])];
     this.shoulders = def.shoulders ?? [];

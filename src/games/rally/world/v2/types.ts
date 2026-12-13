@@ -262,13 +262,14 @@ export interface NetworkDef {
    */
   stageRibbon?: boolean;
   /**
-   * Roads 2.5: under the map's own stage ribbon, the stage road's lines are paint on its curve (`v2/mesh.ts`
-   * `stageLines`), not part of its tile: where the paving's tile carries lines (`Surfacing.plain`) the ribbon lays the
-   * plain twin and the network paints the edge lines a set distance in from each edge and the centre line on the lane
-   * boundary - so a line keeps its place where the road widens, narrows or gains a lane. They stop where a side road's
-   * mouth or another paving opens the edge.
+   * Roads 2.5: under the map's own stage ribbon, the stage road is drawn from the network's stage way: the ribbon's
+   * edges are the way's pavement edges, side by side (`Way.k` / `Way.kx`: a lane added along the road widens its side),
+   * and its lines are paint on the curve (`v2/mesh.ts` `stageLines`), not part of its tile: where the paving's tile
+   * carries lines (`Surfacing.plain`) the ribbon lays the plain twin and the network paints the edge lines a set
+   * distance in from each edge and the centre line on the lane boundary - so a line keeps its place where the road
+   * widens, narrows or gains a lane. They stop where a side road's mouth or another paving opens the edge.
    */
-  stageLines?: boolean;
+  stageOnNetwork?: boolean;
   /**
    * The land the network is built on is the terrain carved for the map's stage road by its v1 rules (`RoadDef`
    * profile, `earthCuts`, `rockCuts`, `fills`, `trenchFills`, verges): the stage keeps its checked cuts, fills and

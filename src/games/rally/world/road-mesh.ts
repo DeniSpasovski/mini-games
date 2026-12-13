@@ -68,7 +68,7 @@ import { type MarkRow, MarkingBuilder } from './street-markings-mesh';
 import { stageSignMeshJob } from './stage-sign-mesh';
 import { buildingMeshJob } from './building-mesh';
 import { waterMeshJob } from './water-mesh';
-import { netMeshJob, plainTwin } from './v2/mesh';
+import { netMeshJob, plainTwin, stageEdges } from './v2/mesh';
 import { reedBedMeshJob } from './reed-bed';
 import type { World } from './world';
 import { GroundTerrain } from './heightfield';
@@ -785,7 +785,7 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
 
 /**
  * The stage road's surface at a distance along it as the ribbon lays it: the map's own (`RoadDef.sections`), or - where a
- * v2 network paints the stage road's lines on its curve (`NetworkDef.stageLines`) - its tile's lineless twin
+ * v2 network paints the stage road's lines on its curve (`NetworkDef.stageOnNetwork`) - its tile's lineless twin
  * (`Surfacing.plain`, v2/props.ts).
  */
 function ribbonSurface(
@@ -793,9 +793,22 @@ function ribbonSurface(
   along: number,
 ): ReturnType<typeof roadSurfaceAt> {
   const at = roadSurfaceAt(world.map.road, along);
-  if (!world.gen.net?.stageLines) return at;
+  if (!world.gen.net?.stageOnNetwork) return at;
   const plain = plainTwin(at.texture);
   return plain ? { ...at, texture: plain } : at;
+}
+
+/**
+ * The stage ribbon's half widths per road sample, left and right (m): the samples' own, or under a network that draws
+ * the stage (`NetworkDef.stageOnNetwork`) the network stage way's pavement edges there (`stageEdges`, v2/mesh.ts).
+ */
+function stageSides(world: World): { l: Float64Array; r: Float64Array } {
+  const samples = world.road.samples;
+  const net = world.gen.net;
+  if (net?.stageOnNetwork) return stageEdges(net, samples);
+  const l = new Float64Array(samples.length);
+  samples.forEach((s, i) => (l[i] = s.halfWidth));
+  return { l, r: l };
 }
 
 /** The stage road ribbon, one mesh per segment, and the dirt fade at its surface changes. */
@@ -846,6 +859,9 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     overArms.push({ pts: arm, hw: p.widenEnd.width / 2 });
   });
   const rpq = newPathQuery();
+  // The road's half width on each side per sample (left, right): the map's own, or under a network that draws the
+  // stage (`stageOnNetwork`) its stage way's pavement edges (a lane added along the road widens its side alone).
+  const sides = stageSides(world);
   const line = drivenLine(samples);
   const tWear = performance.now();
   const wear = stageRoadWear(world, line);
@@ -874,13 +890,15 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
       const beside = blends ? besideLanes(world, s) : NO_BESIDE;
       // left = (tz, -tx)
       for (let c = 0; c < cols; c++) {
-        const lat = ACROSS[c] * s.halfWidth;
+        // (this column's side: + left)
+        const hw = ACROSS[c] >= 0 ? sides.l[start + r] : sides.r[start + r];
+        const lat = ACROSS[c] * hw;
         const x = s.x + s.tz * lat;
         const z = s.z - s.tx * lat;
         const v = r * cols + c;
         pos[v * 3] = x;
         // On a bridge the deck is not the ground: sample it at the road edge for the verge columns.
-        const lc = Math.max(-s.halfWidth, Math.min(s.halfWidth, lat));
+        const lc = Math.max(-hw, Math.min(hw, lat));
         const deck = onBridge
           ? world.gen.deckHeightAt(s.x + s.tz * lc, s.z - s.tx * lc)
           : NaN;
@@ -897,19 +915,19 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
         // the bend, for the wheel tracks and the loose gravel (world/gravel-road.ts).
         if (grX) {
           grX[v * 3] = lat - line[start + r];
-          grX[v * 3 + 1] = s.halfWidth - Math.abs(lat);
+          grX[v * 3 + 1] = hw - Math.abs(lat);
           grX[v * 3 + 2] = line[start + r];
         }
         // Rally wear: metres left of the centre, half width, driven line; dirt left / right, rubber, mud (0..255).
         if (rwA && rwB) {
           const i = start + r;
           rwA[v * 3] = lat;
-          rwA[v * 3 + 1] = s.halfWidth;
+          rwA[v * 3 + 1] = hw;
           rwA[v * 3 + 2] = line[i];
           rwB[v * 4] = Math.round(255 * wear!.dirtL[i]);
           rwB[v * 4 + 1] = Math.round(255 * wear!.dirtR[i]);
           rwB[v * 4 + 2] = Math.round(255 * wear!.rub[i]);
-          rwB[v * 4 + 3] = Math.round(255 * mudAt(wear!, i, lat, s.halfWidth));
+          rwB[v * 4 + 3] = Math.round(255 * mudAt(wear!, i, lat, hw));
           rwC![v * 2] = Math.round(255 * wear!.vergeL[i]);
           rwC![v * 2 + 1] = Math.round(255 * wear!.vergeR[i]);
         }
@@ -923,10 +941,7 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
         if (beside[lat >= 0 ? 0 : 1])
           jw[v] = Math.max(
             jw[v],
-            Math.min(
-              1,
-              Math.max(0, 1 - (s.halfWidth - Math.abs(lat)) / BESIDE_FADE),
-            ),
+            Math.min(1, Math.max(0, 1 - (hw - Math.abs(lat)) / BESIDE_FADE)),
           );
         if (blends && Math.abs(ACROSS[c]) > 0.5) {
           jw[v] = Math.max(jw[v], junctionBlend(mouths, x, z));
@@ -966,7 +981,8 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
         const e = r * cols + (side < 0 ? 0 : cols - 1);
         const k = rows * cols + r * 2 + (side < 0 ? 0 : 1);
         const top = pos[e * 3 + 1];
-        const lat = side * (s.halfWidth * STAGE_EDGE + SKIRT_W);
+        const hw = side < 0 ? sides.r[start + r] : sides.l[start + r];
+        const lat = side * (hw * STAGE_EDGE + SKIRT_W);
         let x = onBridge ? pos[e * 3] : s.x + s.tz * lat;
         let z = onBridge ? pos[e * 3 + 2] : s.z - s.tx * lat;
         // (none where a side road or a mouth corner carries on from the edge: the toe folds back onto it)
@@ -986,7 +1002,7 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
           for (let i = 0; i < 3; i++) nor[k * 3 + i] = nor[e * 3 + i];
         else skirtNormal(side * s.tz, -side * s.tx, nor, k);
         // (the road's edge strip mirrored onto it; on the gravel its ragged edge carries on down: stones spilling over)
-        uv[k * 2] = skirtU(uv[e * 2], 1 / (2.08 * s.halfWidth));
+        uv[k * 2] = skirtU(uv[e * 2], 1 / (2.08 * hw));
         uv[k * 2 + 1] = uv[e * 2 + 1];
         jw[k] = jw[e];
         if (grX) for (let i = 0; i < 3; i++) grX[k * 3 + i] = grX[e * 3 + i];

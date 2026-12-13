@@ -255,7 +255,7 @@ export function loadRoadSurface(
 export function roadSurfaceIds(map: MapDef): RoadSurfaceId[] {
   const ids = new Set<RoadSurfaceId>(['road_tarmac', 'road_tarmac_junction']);
   // (a network that paints the stage's lines lays each lined tile's plain twin: world/v2/props.ts `plain`)
-  const lines = !!map.network?.stageLines;
+  const lines = !!map.network?.stageOnNetwork;
   const add = (t?: string) => {
     if (t && isRoadSurface(t)) {
       ids.add(t);

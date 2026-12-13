@@ -135,7 +135,7 @@ export interface Surfacing {
   /**
    * The same tile without its lines, and those lines as they are on the road (m): edge lines `inset` in from each
    * pavement edge, a centre line between the directions, `width` wide. Where the network paints a road's lines on its
-   * curve (`NetworkDef.stageLines`) it lays this tile and paints these: the lines keep their place when the road widens
+   * curve (`NetworkDef.stageOnNetwork`) it lays this tile and paints these: the lines keep their place when the road widens
    * or gains a lane, instead of stretching with the tile.
    */
   plain?: PlainTile;

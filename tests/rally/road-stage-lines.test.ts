@@ -12,7 +12,7 @@ import {
 } from '../../src/games/rally/world/v2/props';
 
 /**
- * Roads 2.5 step 4 (NetworkDef.stageLines): the stage road's lines are paint on its curve, not part of its tile. A
+ * Roads 2.5 step 4 (NetworkDef.stageOnNetwork): the stage road's lines are paint on its curve, not part of its tile. A
  * lined tile names its plain twin and its lines; the paint repeats the tile's own wear; only Vodno has it on.
  */
 const lined = Object.values(SURFACINGS as Record<string, Surfacing>).filter(
@@ -57,7 +57,7 @@ describe('roads 2.5: stage lines', () => {
 
   test("only Vodno paints its stage's lines, and it preloads the plain twins", () => {
     for (const map of ALL_MAPS) {
-      if (!map.network?.stageLines) continue;
+      if (!map.network?.stageOnNetwork) continue;
       expect(map.id).toBe('vodno');
       const ids = roadSurfaceIds(map);
       for (const sec of map.road.sections ?? []) {
@@ -67,6 +67,6 @@ describe('roads 2.5: stage lines', () => {
         if (p) expect(ids).toContain(p.tile);
       }
     }
-    expect(ALL_MAPS.some((m) => m.network?.stageLines)).toBe(true);
+    expect(ALL_MAPS.some((m) => m.network?.stageOnNetwork)).toBe(true);
   });
 });

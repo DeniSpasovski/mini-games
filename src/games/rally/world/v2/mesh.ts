@@ -1475,7 +1475,7 @@ export function* netMeshJob(
     }
     if (++n % 20 === 0) yield;
   }
-  if (net.stageLines) stageLines(world, net, field, tiles);
+  if (net.stageOnNetwork) stageLines(world, net, field, tiles);
   for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
   for (const o of archOpenings(net, field)) stoneArch(net, field, o, parts);
   if (net.goreHatch) goreHatches(net, field, tiles);
@@ -3053,6 +3053,26 @@ function wayLines(
   }
 }
 
+/**
+ * The network stage way's pavement edges at each of the stage Road's samples (m, left and right of its line): the
+ * template's pavement times the way's scale on that side (`scaleAt`: surveyed widths, a lane added along the road).
+ * The stage way runs on the samples' own distances (`Network.addStage`), so sample i lies on the way at its `dist`.
+ */
+export function stageEdges(
+  net: Network,
+  samples: readonly { dist: number }[],
+): { l: Float64Array; r: Float64Array } {
+  const w = net.stage;
+  const l = new Float64Array(samples.length);
+  const r = new Float64Array(samples.length);
+  samples.forEach((p, k) => {
+    const fr = frameAt(w, p.dist);
+    l[k] = w.sec.paveL * scaleAt(w, fr.i, fr.f, 0);
+    r[k] = w.sec.paveR * scaleAt(w, fr.i, fr.f, 1);
+  });
+  return { l, r };
+}
+
 /** A lined road tile's plain twin (`Surfacing.plain`), the tile the stage ribbon lays under painted lines. */
 export function plainTwin(tex: RoadTexture): RoadTexture | undefined {
   return SURFACINGS[tex as SurfacingId]?.plain?.tile as RoadTexture | undefined;
@@ -3072,7 +3092,7 @@ const STAGE_LINE_PROBE = 0.6;
 const STAGE_LINE_MOUTH = 0.2;
 
 /**
- * Roads 2.5 (`NetworkDef.stageLines`): the stage road's lines as paint on its curve, where its paving's tile had them
+ * Roads 2.5 (`NetworkDef.stageOnNetwork`): the stage road's lines as paint on its curve, where its paving's tile had them
  * (`Surfacing.plain`: the ribbon lays the plain twin). Each edge line keeps `inset` m in from its own pavement edge (a
  * road widening on one side moves that line alone), the centre line lies on the lane boundary (the reference line of a
  * two-way road), so the lines are no longer a share of the road's width. An edge line stops where the edge opens: a
