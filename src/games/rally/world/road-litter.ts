@@ -84,18 +84,22 @@ float rlLitter( vec2 wp, float y, float mask, float hBase, vec2 dpx, vec2 dpy, o
   rgh = 0.96;
   float amt = mix( uRoadLitter.x, uRoadLitter.w, smoothstep( uRoadLitter.y, uRoadLitter.z, y ) );
   if ( uGroundLook.z <= 0.0 || mask * amt <= 0.0 ) return 0.0;
+  // (a map with no canopy texture at all: no trees to drop any)
+  if ( wsCanopyMap.z <= 0.0 && wsCanopyLocalMap.z <= 0.0 ) return 0.0;
+  // Crowns over the road, and the stand round it (crown cover over ~12 m, mip 2 of the 3 m canopy texture: leaves blow
+  // in where no crown hangs right over the road); an amount past 2.5 also gathers them from the woods ~25 m round (mip
+  // 3: a road whose woods stand back from it).
   float cover = wsCanopyCover( wp );
-  float floorCover = uFloorShade > 0.0 ? wsFloorCover( wp ) : cover;
-  // (and blown in from the stand round it: its crown cover over ~12 m, mip 2 of the 3 m canopy texture, so a road through
-  // a wood gets leaves where no crown hangs right over it)
+  float stand = 0.0;
   if ( wsCanopyMap.z > 0.0 ) {
     vec2 su = ( wp - wsCanopyMap.xy ) * wsCanopyMap.zw;
-    float stand = textureLod( wsCanopy, su, 2.0 ).g;
-    // (an amount past 2.5 also gathers them from the woods ~25 m round, mip 3: a road whose woods stand back from it)
+    stand = textureLod( wsCanopy, su, 2.0 ).g;
     if ( amt > 2.5 ) stand = max( stand, min( 1.0, amt - 2.5 ) * textureLod( wsCanopy, su, 3.0 ).g );
-    floorCover = max( floorCover, 0.85 * stand );
-    cover = max( cover, 0.85 * stand );
   }
+  // No trees near: nothing to lie here, and nothing more to read.
+  if ( max( cover, stand ) < 0.02 ) return 0.0;
+  float floorCover = max( uFloorShade > 0.0 ? wsFloorCover( wp ) : cover, 0.85 * stand );
+  cover = max( cover, 0.85 * stand );
   float m2 = texture2D( tMacro, wp * 0.027 + 0.37 ).r;
   float mg = texture2D( tMoist, ( wp - uMoistMap.xy ) * uMoistMap.zw ).g;
   float needle = mg > 0.0 ? smoothstep( 0.3, 0.7, mg + ( m2 - 0.5 ) * 0.6 ) : 0.0;
