@@ -31,7 +31,9 @@ import { MOUTH_TEX } from '../junctions';
 import {
   junctionOf,
   type LinePaint,
-  type PlainTile,
+  type LineSet,
+  LINE_SETS,
+  type RoadProps,
   SURFACINGS,
   type SurfacingId,
 } from './props';
@@ -3106,48 +3108,47 @@ function stageLines(
 ): void {
   const w = net.stage;
   const hf = world.analytic;
-  for (const sp of w.props.spans) {
-    const plain = SURFACINGS[sp.props.material].plain;
-    if (!plain) continue;
-    const n = Math.max(1, Math.round((sp.to - sp.from) / STAGE_LINE_ROW));
-    const rows = Array.from(
-      { length: n + 1 },
-      (_, k) => sp.from + ((sp.to - sp.from) * k) / n,
+  const edgeL = (fr: Frame) => w.sec.paveL * scaleAt(w, fr.i, fr.f, 0);
+  const edgeR = (fr: Frame) => w.sec.paveR * scaleAt(w, fr.i, fr.f, 1);
+  // (a stretch's edge line stops where the edge opens: a mouth, a lane or a landmark's paving beside it)
+  const open = (fr: Frame, t: number, sg: number, inset: number) => {
+    const o = t + sg * (inset + STAGE_LINE_PROBE);
+    const ox = fr.x + fr.tz * o;
+    const oz = fr.z - fr.tx * o;
+    return (
+      mouthBlendAt(world, fr.x + fr.tz * t, fr.z - fr.tx * t) >=
+        STAGE_LINE_MOUTH ||
+      field.pavedByOther(ox, oz, hf.height(ox, oz), w, 0, 0.6) ||
+      world.landmarks.some((l) => l.surfaceAt?.(ox, oz) === 'tarmac')
     );
-    // the lines: their world lateral at a frame (m, + left), the side whose edge stops them, their paint
-    const lines: {
-      at: (fr: Frame) => number;
-      edge: 0 | 1 | undefined;
-      paint: LinePaint;
-    }[] = [];
+  };
+  for (const sp of w.props.spans) {
+    const pr = sp.props;
+    const set: LineSet | undefined = pr.lines
+      ? LINE_SETS[pr.lines]
+      : SURFACINGS[pr.material].plain;
+    if (!set) continue;
+    const n = Math.max(1, Math.round((sp.to - sp.from) / STAGE_LINE_ROW));
+    const rows = Array.from({ length: n + 1 }, (_, k) =>
+      frameAt(w, sp.from + ((sp.to - sp.from) * k) / n),
+    );
+    const lines: StageLine[] = [];
     for (const side of [0, 1] as const) {
       const sg = side === 0 ? 1 : -1;
-      const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+      const at = (fr: Frame) =>
+        sg * ((side === 0 ? edgeL : edgeR)(fr) - set.inset);
+      const gap =
+        pr.gap === 'both' || pr.gap === (side === 0 ? 'left' : 'right');
       lines.push({
-        at: (fr) => sg * (pave * scaleAt(w, fr.i, fr.f, side) - plain.inset),
-        edge: side,
-        paint: side === 0 ? plain.left : plain.right,
+        at,
+        paint: side === 0 ? set.left : set.right,
+        // (a stretch's own lines open where its data says, a tile's where the edge opens)
+        shown: (fr) => !gap && (!!pr.lines || !open(fr, at(fr), sg, set.inset)),
       });
     }
-    if (!w.sec.oneway)
-      lines.push({ at: () => 0, edge: undefined, paint: plain.centre });
-    const colour = plain.tone;
+    lines.push(...laneLines(w, pr, set, edgeL, edgeR));
     for (const line of lines) {
-      const shown = rows.map((s) => {
-        if (line.edge === undefined) return true;
-        const fr = frameAt(w, s);
-        const t = line.at(fr);
-        const sg = line.edge === 0 ? 1 : -1;
-        const o = t + sg * (plain.inset + STAGE_LINE_PROBE);
-        const ox = fr.x + fr.tz * o;
-        const oz = fr.z - fr.tx * o;
-        return (
-          mouthBlendAt(world, fr.x + fr.tz * t, fr.z - fr.tx * t) <
-            STAGE_LINE_MOUTH &&
-          !field.pavedByOther(ox, oz, hf.height(ox, oz), w, 0, 0.6) &&
-          !world.landmarks.some((l) => l.surfaceAt?.(ox, oz) === 'tarmac')
-        );
-      });
+      const shown = rows.map((fr) => line.shown?.(fr) ?? true);
       // runs of shown rows, each cut into the line's paint pieces, each piece one strip
       for (let a = 0; a < rows.length;) {
         if (!shown[a]) {
@@ -3156,30 +3157,122 @@ function stageLines(
         }
         let b = a;
         while (b + 1 < rows.length && shown[b + 1]) b++;
-        const s0 = rows[a];
-        const s1 = rows[b];
+        const s0 = rows[a].s;
+        const s1 = rows[b].s;
         a = b + 1;
         if (s1 - s0 < STAGE_LINE_MIN) continue;
-        for (const [p0, p1] of paintPieces(line.paint, plain.period, s0, s1))
-          stagePaint(w, hf, tiles, line.at, plain, colour, p0, p1);
+        const origin = line.dashFromRun ? s0 : 0;
+        for (const [p0, p1] of paintPieces(
+          line.paint,
+          set.period,
+          s0,
+          s1,
+          origin,
+        ))
+          stagePaint(w, hf, tiles, line.at, set, line.width, p0, p1);
       }
     }
   }
 }
 
-/** The pieces of `paint` (repeating every `period` m of the road) inside [s0, s1]: one piece for a solid line. */
+/** One line of the stage road: its lateral (m, + left) at a row, its paint, where it shows (default everywhere). */
+interface StageLine {
+  at: (fr: Frame) => number;
+  paint: LinePaint;
+  shown?: (fr: Frame) => boolean;
+  /** Its width (default the set's), and whether its dashes start where its run does (lane lines) or at the road's 0. */
+  width?: number;
+  dashFromRun?: boolean;
+}
+
+/** A double centre line: each line this far off the lane boundary and this wide (m; Vodno's first crossroad). */
+const DOUBLE_LINE = { off: 0.12, width: 0.13 };
+/** A line between two lanes of one direction shows where the lane it opens is this share of a lane wide. */
+const LANE_ROOM = 0.45;
+
+/**
+ * A stretch's lines between its lanes (`RoadProps.lanes`): the line where the directions meet (`centre`: single,
+ * double or none) and the lines between lanes of one direction. With the template's lanes the directions meet on the
+ * reference line; where one direction has lanes the template does not (a lane added along the road) the other keeps
+ * its lanes, `laneW` each from its own edge, and the gaining side shares the rest - so the lines follow the lanes, not
+ * a share of the road's width, whether the road was widened by its lanes (`Way.kx`) or by the map's own widths.
+ */
+export function laneLines(
+  w: Way,
+  pr: RoadProps,
+  set: LineSet,
+  edgeL: (fr: Frame) => number,
+  edgeR: (fr: Frame) => number,
+): StageLine[] {
+  const [f, b] = pr.lanes;
+  const [f0, b0] = w.tpl.lanes;
+  const out: StageLine[] = [];
+  const meet: (fr: Frame) => number =
+    w.sec.oneway || (f === f0 && b === b0)
+      ? () => 0
+      : b === b0
+        ? (fr) => edgeL(fr) - b * pr.laneW
+        : f === f0
+          ? (fr) => f * pr.laneW - edgeR(fr)
+          : () => 0;
+  if (!w.sec.oneway && f > 0 && b > 0) {
+    const kind = pr.centre ?? 'single';
+    if (kind === 'single') out.push({ at: meet, paint: set.centre });
+    else if (kind === 'double')
+      for (const d of [-DOUBLE_LINE.off, DOUBLE_LINE.off])
+        out.push({
+          at: (fr) => meet(fr) + d,
+          paint: set.centre,
+          width: DOUBLE_LINE.width,
+        });
+  }
+  // the lanes of each direction share its part of the road; a line between them shows where the lane it opens is wide
+  // enough (`LANE_ROOM`)
+  const parts: [
+    number,
+    number,
+    (fr: Frame) => number,
+    (fr: Frame) => number,
+  ][] = w.sec.oneway
+    ? [[f, f0, (fr) => -edgeR(fr), edgeL]]
+    : [
+        [f, f0, (fr) => -edgeR(fr), meet],
+        [b, b0, meet, edgeL],
+      ];
+  for (const [nl, nl0, lo, hi] of parts)
+    for (let k = 1; k < nl; k++)
+      out.push({
+        at: (fr) => lo(fr) + ((hi(fr) - lo(fr)) * k) / nl,
+        paint: set.lane,
+        dashFromRun: true,
+        shown: (fr) =>
+          hi(fr) - lo(fr) - Math.min(nl - 1, nl0) * pr.laneW >=
+          LANE_ROOM * pr.laneW,
+      });
+  return out;
+}
+
+/**
+ * The pieces of `paint` (repeating every `period` m from `origin`, default the road's 0) inside [s0, s1]: one piece
+ * for a solid line.
+ */
 export function paintPieces(
   paint: LinePaint,
   period: number,
   s0: number,
   s1: number,
+  origin = 0,
 ): [number, number][] {
   if (paint === 'solid') return [[s0, s1]];
   const out: [number, number][] = [];
-  for (let k = Math.floor(s0 / period); k * period < s1; k++)
+  for (
+    let k = Math.floor((s0 - origin) / period);
+    origin + k * period < s1;
+    k++
+  )
     for (const [a, b] of paint) {
-      const from = Math.max(s0, k * period + a);
-      const to = Math.min(s1, k * period + b);
+      const from = Math.max(s0, origin + k * period + a);
+      const to = Math.min(s1, origin + k * period + b);
       if (to - from >= STAGE_LINE_PIECE) out.push([from, to]);
     }
   return out;
@@ -3191,15 +3284,15 @@ function stagePaint(
   hf: World['analytic'],
   tiles: Tiles,
   at: (fr: Frame) => number,
-  plain: PlainTile,
-  colour: number,
+  set: LineSet,
+  lineWidth: number | undefined,
   s0: number,
   s1: number,
 ): void {
   const n = Math.max(1, Math.ceil((s1 - s0) / STAGE_LINE_ROW));
   const fr0 = frameAt(w, s0);
-  const width = plain.width;
-  const acc = tiles.at(plain.fresh ? 'paintFresh' : 'paint', fr0.x, fr0.z);
+  const width = lineWidth ?? set.width;
+  const acc = tiles.at(set.fresh ? 'paintFresh' : 'paint', fr0.x, fr0.z);
   let prev: [number, number] | undefined;
   for (let k = 0; k <= n; k++) {
     const fr = k === 0 ? fr0 : frameAt(w, s0 + ((s1 - s0) * k) / n);
@@ -3213,7 +3306,7 @@ function stagePaint(
         z,
         d < 0 ? 0 : 1,
         fr.s / PAINT_TILE,
-        colour,
+        set.tone,
       );
     }) as [number, number];
     // (the right point first: wound to face up as the way's rows)

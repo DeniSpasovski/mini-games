@@ -133,9 +133,9 @@ export function applyPatches(
           missing.push(p);
           break;
         }
-        const { from, to, role, material, condition } = p;
+        const { op: _op, edge: _edge, note: _note, ...span } = p;
         const l = props.get(p.edge) ?? [];
-        l.push({ from, to, role, material, condition });
+        l.push(span);
         props.set(p.edge, l);
         break;
       }

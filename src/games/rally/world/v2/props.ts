@@ -106,22 +106,48 @@ export type RoadTile = RoadTexture | 'road_tarmac_new_junction';
 /** A painted line along a road: `'solid'`, or its paint as [from, to] m pieces within each `period` (dashes, wear). */
 export type LinePaint = 'solid' | readonly (readonly [number, number])[];
 
-/** A lined tile's twin without lines, and its lines as paint (`Surfacing.plain`). */
-export interface PlainTile {
-  tile: RoadTile;
+/** A road's painted lines (a lined tile's, `Surfacing.plain`, or a set of its own, `LINE_SETS`). */
+export interface LineSet {
   /** Edge lines' centres in from the pavement edges, and every line's width (m). */
   inset: number;
   width: number;
-  /** The paint's brightness (vertex colour) and the metres its pieces repeat over (the tile's length). */
+  /** The paint's brightness (vertex colour) and the metres its pieces repeat over (a tile's length, a dash cycle). */
   tone: number;
   period: number;
   /** Crisp new paint (a new road's lines), not the worn paint tile. */
   fresh?: boolean;
-  /** The left edge, centre (two-way roads) and right edge lines. */
+  /** The left edge, centre (two-way roads) and right edge lines, and the lines between lanes of one direction. */
   left: LinePaint;
   centre: LinePaint;
   right: LinePaint;
+  lane: LinePaint;
 }
+
+/** A lined tile's twin without lines, and its lines as paint (`Surfacing.plain`). */
+export interface PlainTile extends LineSet {
+  tile: RoadTile;
+}
+
+/**
+ * Line sets a property span can give a stretch of road (`RoadProps.lines`) whatever it is paved with: `white` = plain
+ * worn white paint (v1 road markings' look), solid edges and centre, 2 m dashes 3 m apart between lanes.
+ */
+export const LINE_SETS = {
+  white: {
+    inset: 0.205,
+    width: 0.15,
+    tone: 1,
+    period: 5,
+    left: 'solid',
+    centre: 'solid',
+    right: 'solid',
+    lane: [[0, 2]],
+  },
+} as const satisfies Record<string, LineSet>;
+export type LineSetId = keyof typeof LINE_SETS;
+
+/** The line between the directions: one line, a double line (`DOUBLE_LINE`), or none (a junction's mouth). */
+export type CentreLine = 'single' | 'double' | 'none';
 
 export interface Surfacing {
   id: SurfacingId;
@@ -224,6 +250,7 @@ export const SURFACINGS: Readonly<Record<SurfacingId, Surfacing>> = {
         [3.23, 3.61],
         [3.69, 7],
       ],
+      lane: [[0, 3]],
     },
   },
   road_tarmac_new: {
@@ -244,6 +271,7 @@ export const SURFACINGS: Readonly<Record<SurfacingId, Surfacing>> = {
       left: 'solid',
       centre: 'solid',
       right: 'solid',
+      lane: [[0, 3]],
     },
   },
   road_tarmac_new_plain: tile(
@@ -308,6 +336,14 @@ export interface RoadProps {
   laneW: number;
   material: SurfacingId;
   condition: Condition;
+  /** Its own painted lines (else its tile's, `Surfacing.plain`) and the kind of its centre line (default single). */
+  lines?: LineSetId;
+  centre?: CentreLine;
+  /**
+   * Edge lines left out over the stretch (a side road's mouth). A stretch with its own `lines` opens its edges only
+   * here; tile lines (`Surfacing.plain`) also stop by themselves where an edge opens (v2/mesh.ts `stageLines`).
+   */
+  gap?: 'left' | 'right' | 'both';
 }
 
 /**
@@ -322,6 +358,9 @@ export interface PropSpan {
   laneW?: number;
   material?: SurfacingId;
   condition?: Partial<Condition>;
+  lines?: LineSetId;
+  centre?: CentreLine;
+  gap?: 'left' | 'right' | 'both';
 }
 
 const same = (a: RoadProps, b: RoadProps): boolean =>
@@ -330,6 +369,9 @@ const same = (a: RoadProps, b: RoadProps): boolean =>
   a.lanes[1] === b.lanes[1] &&
   a.laneW === b.laneW &&
   a.material === b.material &&
+  a.lines === b.lines &&
+  a.centre === b.centre &&
+  a.gap === b.gap &&
   a.condition.age === b.condition.age &&
   a.condition.cracks === b.condition.cracks &&
   a.condition.patches === b.condition.patches &&
@@ -371,6 +413,9 @@ export class PropTrack {
         laneW: span.laneW ?? v.laneW,
         material,
         condition,
+        lines: span.lines ?? v.lines,
+        centre: span.centre ?? v.centre,
+        gap: span.gap ?? v.gap,
       };
     }
     // (neighbours alike are one piece again)

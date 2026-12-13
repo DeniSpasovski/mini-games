@@ -466,7 +466,8 @@ export function junctionMouths(world: World): Mouth[] {
     // reach, not ending as a strip beside the pad)
     const fade =
       (tex === 'road_tarmac' || pad) &&
-      !LINED.has(ribbonSurface(world, j.along).texture)
+      // (the map's own tile: where the network paints its lines they stop as the tile's did, `stageLines`)
+      !LINED.has(roadSurfaceAt(world.map.road, j.along).texture)
         ? BLEND_FADE
         : LINE_FADE;
     const box: Mouth['box'] = [

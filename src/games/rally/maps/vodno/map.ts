@@ -45,6 +45,8 @@ import {
 import { SIDE_ROAD_BLOCK, TRAIL_PATH } from './landmarks/trail-lot';
 import {
   CROSSROAD_BANK,
+  CROSSROAD_LINES,
+  CROSSROAD_PROPS,
   laneExtra,
   laneShift,
   MARKINGS,
@@ -1785,9 +1787,9 @@ const PAINTED_FROM = stageAlong(NEW_FROM);
 const painted = (a: number) => a >= PAINTED_FROM && a < PAINTED_TO;
 const onStage: Partial<RoadDef> = {
   markings: baseRoad.markings
-    ?.map((m) =>
-      m.kind === 'arrow' ? { ...m, at: stageAlong(m.at) } : span(m),
-    )
+    // (the first crossroad's lane lines: the network paints them from its lanes, `CROSSROAD_PROPS`)
+    ?.filter((m) => !CROSSROAD_LINES.has(m))
+    .map((m) => (m.kind === 'arrow' ? { ...m, at: stageAlong(m.at) } : span(m)))
     .filter((m) =>
       m.kind === 'arrow'
         ? !painted(m.at)
@@ -1895,7 +1897,11 @@ export const vodnoMap: MapDef = {
       },
     },
     // (hand edits by OSM id: the big hairpin's channelised junction, side road mouths, templates)
-    patches: patches as NetworkPatch[],
+    patches: [
+      ...(patches as NetworkPatch[]),
+      // (the first crossroad's third lane, as lanes on the stage road)
+      ...CROSSROAD_PROPS.map(span),
+    ],
     pack: 'mk-vodno',
     // (the spots are the v1 road's checked line: its cuts through the spurs run up to ~8 m under the 30 m elevation
     // data's smoothed land)

@@ -696,7 +696,13 @@ network stage way's pavement edges per side (`stageEdges`: a lane added along th
 paint pieces per tile length, measured off the tile, so the old road's worn and broken lines stay as they were). The
 ribbon lays the twin (`road-mesh.ts ribbonSurface`), `v2/mesh.ts stageLines` paints each edge line `inset` in from its
 own pavement edge (per-side scale `Way.kx`) and the centre line on the reference line; an edge line stops at a mouth, a
-lane or a landmark's paving beside it. New roads get even paint (`fresh`). Next: lanes added along the road. Tests: `tests/rally/road-stage-lines`.
+lane or a landmark's paving beside it. New roads get even paint (`fresh`). **Lines follow the lanes** (`laneLines`):
+the track's `lanes` place the centre line (single / double / none, `RoadProps.centre`) and the lines between lanes of
+one direction; with the template's lanes the directions meet on the reference line, where a side gains lanes the other
+keeps `laneW` per lane from its own edge and the gaining side shares the rest (a line between lanes shows once the lane
+it opens has room). A span can bring its own line set (`lines`, `LINE_SETS`) and edge gaps (`gap`); such a stretch
+opens its edges only by data. Vodno's first crossroad is this (`crossroad.ts CROSSROAD_PROPS`: a third lane uphill,
+white paint), its hand-painted lines are no longer drawn on the network map. Tests: `tests/rally/road-stage-lines`.
 
 Rules the solver keeps (each one replaces v1 per-site fixes):
 

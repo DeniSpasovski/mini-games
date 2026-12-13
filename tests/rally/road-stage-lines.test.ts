@@ -5,8 +5,10 @@ import {
   ROAD_SURFACE_LEN,
   roadSurfaceIds,
 } from '../../src/games/rally/engine/road-surface';
-import { paintPieces } from '../../src/games/rally/world/v2/mesh';
+import { World } from '../../src/games/rally/world/world';
+import { laneLines, paintPieces } from '../../src/games/rally/world/v2/mesh';
 import {
+  LINE_SETS,
   type Surfacing,
   SURFACINGS,
 } from '../../src/games/rally/world/v2/props';
@@ -68,5 +70,46 @@ describe('roads 2.5: stage lines', () => {
       }
     }
     expect(ALL_MAPS.some((m) => m.network?.stageOnNetwork)).toBe(true);
+  });
+
+  test('lines follow the lanes: a lane added on one side, the other keeps its lane from its edge', () => {
+    const map = ALL_MAPS.find((m) => m.id === 'vodno')!;
+    const net = new World(map).gen.net!;
+    const w = net.stage;
+    // (Vodno's first crossroad: two lanes uphill, the downhill lane 3.2 m from the left edge, a double centre line)
+    const pr = w.props.at(420);
+    expect(pr.lanes).toEqual([2, 1]);
+    expect(pr.lines).toBe('white');
+    expect(w.props.at(446).gap).toBe('left');
+    expect(w.props.at(446).centre).toBe('none');
+    expect(w.props.at(300).lanes).toEqual(w.tpl.lanes);
+    const fr = {} as never;
+    const at = (L: number, R: number) =>
+      laneLines(
+        w,
+        pr,
+        LINE_SETS.white,
+        () => L,
+        () => R,
+      );
+    // widened: 9.3 m, centre lines 1.45 m left of the reference line, the line between the uphill lanes in their middle
+    const wide = at(4.65, 4.65);
+    const ts = wide.map((l) => l.at(fr));
+    expect(ts[0]).toBeCloseTo(1.45 - 0.12);
+    expect(ts[1]).toBeCloseTo(1.45 + 0.12);
+    expect(ts[2]).toBeCloseTo((1.45 - 4.65) / 2);
+    expect(wide[2].shown!(fr)).toBe(true);
+    // not widened yet: the line between the uphill lanes waits for room
+    expect(at(3.2, 3.2)[2].shown!(fr)).toBe(false);
+    // the template's lanes: one centre line on the reference line, nothing between lanes
+    const plain = laneLines(
+      w,
+      w.props.at(300),
+      LINE_SETS.white,
+      () => 2.9,
+      () => 2.9,
+    );
+    expect(plain.length).toBe(1);
+    expect(plain[0].at(fr)).toBe(0);
   });
 });

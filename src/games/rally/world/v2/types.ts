@@ -144,12 +144,21 @@ export type NetworkPatch =
   | { op: 'setTemplate'; edge: string; template: string; note?: string }
   /**
    * What the edge (`stage` = the stage road) is over [from, to] (m along it; default its whole length): its role in
-   * the network, its paving and the state of it (`props.ts`; later patches win). The paving stays in its family
-   * (asphalt and concrete tiles; a gravel road stays gravel).
+   * the network, its lanes, its paving and the state of it, its painted lines (`props.ts`; later patches win). The
+   * paving stays in its family (asphalt and concrete tiles; a gravel road stays gravel).
    */
   | ({ op: 'setProps'; edge: string; note?: string } & Pick<
       PropSpan,
-      'from' | 'to' | 'role' | 'material' | 'condition'
+      | 'from'
+      | 'to'
+      | 'role'
+      | 'material'
+      | 'condition'
+      | 'lanes'
+      | 'laneW'
+      | 'lines'
+      | 'centre'
+      | 'gap'
     >)
   | {
       op: 'setLanes';
