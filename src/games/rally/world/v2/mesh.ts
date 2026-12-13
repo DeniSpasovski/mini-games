@@ -686,10 +686,12 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8,
     }),
-    // fresh paint on a newly laid road (`PlainTile.fresh`): even, no worn specks - the new tiles' own lines
+    // fresh paint on a newly laid road (`PlainTile.fresh`): even, no worn specks - the new tiles' own lines (drawn with
+    // the see-through things, after the paving: without a depth write of its own a paving drawn later would cover it)
     paintFresh: new MeshStandardMaterial({
       color: FRESH_PAINT,
       vertexColors: true,
+      transparent: true,
       roughness: 0.75,
       metalness: 0,
       depthWrite: false,
@@ -3160,6 +3162,16 @@ const STAGE_LINE_LIFT = 0.036;
 /** An edge line stops where another paving lies this far past the edge (m), or a mouth's blend passes this weight. */
 const STAGE_LINE_PROBE = 0.6;
 const STAGE_LINE_MOUTH = 0.2;
+/**
+ * A lane beside the stage road (`stageLines`): looked for this far past the edge (m), running within this |cos| of
+ * the road, its paving within this gap of the edge (m); the edge turns into a lane line where it is this wide (m), and
+ * its outer edge line shows down to this width (m).
+ */
+const STAGE_LANE_PROBE = 1.5;
+const STAGE_LANE_COS = 0.94;
+const STAGE_LANE_GAP = 0.6;
+const STAGE_LANE_WIDE = 2.5;
+const STAGE_LANE_TAPER = 0.4;
 
 /**
  * Roads 2.5 (`NetworkDef.stageOnNetwork`): the stage road's lines as paint on its curve, where its paving's tile had them
@@ -3190,6 +3202,34 @@ function stageLines(
       world.landmarks.some((l) => l.surfaceAt?.(ox, oz) === 'tarmac')
     );
   };
+  // a lane running on beside the edge (a third lane paved as its own way): the stage lateral of its outer edge
+  const near = new Map<number, Projection>();
+  const laneOut = (fr: Frame, sg: number, edge: number) => {
+    const ox = fr.x + fr.tz * sg * (edge + STAGE_LANE_PROBE);
+    const oz = fr.z - fr.tx * sg * (edge + STAGE_LANE_PROBE);
+    let out: number | undefined;
+    for (const [qi, p] of net.nearLines(
+      ox,
+      oz,
+      STAGE_LANE_PROBE + 1,
+      near,
+      (q) => q === w || q.internal || !!q.tpl.footpath,
+    )) {
+      const q = net.ways[qi];
+      const al = q.al;
+      const i = Math.min(al.n - 2, p.i);
+      if (Math.abs(fr.tx * al.tx[i] + fr.tz * al.tz[i]) < STAGE_LANE_COS)
+        continue;
+      const cx = al.x[i] + (al.x[i + 1] - al.x[i]) * p.f;
+      const cz = al.z[i] + (al.z[i + 1] - al.z[i]) * p.f;
+      const c = sg * ((cx - fr.x) * fr.tz - (cz - fr.z) * fr.tx);
+      const half = (q.sec.paveL + q.sec.paveR) / 2;
+      // (a lane against the edge, not a road beyond a verge)
+      if (c - half > edge + STAGE_LANE_GAP) continue;
+      out = Math.max(out ?? -Infinity, c + half);
+    }
+    return out;
+  };
   for (const sp of w.props.spans) {
     const pr = sp.props;
     const set: LineSet | undefined = pr.lines
@@ -3207,11 +3247,33 @@ function stageLines(
         sg * ((side === 0 ? edgeL : edgeR)(fr) - set.inset);
       const gap =
         pr.gap === 'both' || pr.gap === (side === 0 ? 'left' : 'right');
+      const edge = (fr: Frame) => (side === 0 ? edgeL : edgeR)(fr);
+      // a lane beside the edge: the road's edge line becomes a lane line (dashed) where the lane is a lane wide, and
+      // the lane's own outer edge carries the edge line until it tapers into the road
+      const room = (fr: Frame) => {
+        const o = laneOut(fr, sg, edge(fr));
+        return o === undefined ? 0 : o - edge(fr);
+      };
+      const wide = (fr: Frame) => room(fr) >= STAGE_LANE_WIDE;
       lines.push({
         at,
         paint: side === 0 ? set.left : set.right,
         // (a stretch's own lines open where its data says, a tile's where the edge opens)
-        shown: (fr) => !gap && (!!pr.lines || !open(fr, at(fr), sg, set.inset)),
+        shown: (fr) =>
+          !gap &&
+          (!!pr.lines || (!wide(fr) && !open(fr, at(fr), sg, set.inset))),
+      });
+      if (gap || pr.lines) continue;
+      lines.push({
+        at,
+        paint: set.lane,
+        dashFromRun: true,
+        shown: wide,
+      });
+      lines.push({
+        at: (fr) => sg * (edge(fr) + room(fr) - set.inset),
+        paint: side === 0 ? set.left : set.right,
+        shown: (fr) => room(fr) >= STAGE_LANE_TAPER,
       });
     }
     lines.push(...laneLines(w, pr, set, edgeL, edgeR));

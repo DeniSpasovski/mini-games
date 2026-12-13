@@ -216,14 +216,15 @@ const KERBS: BarrierRule[] = (
     [8, WIDE_FROM, 'right'],
     [WIDE_TO, 1998, 'left'],
     [1998, 2030, 'left', 1.4],
-    [2030, 2135, 'left'],
+    // (2042-2155: the third lane round the crescent runs on beside the left edge, tapering in, `694830761.9`)
+    [2030, 2042, 'left'],
     // (the lined ditches at 1688-1722 and 1772-1830 take the edge there, GUTTERS)
     [WIDE_TO, 1688, 'right'],
     [1722, 1772, 'right'],
     [1830, 1855, 'right'],
     [1855, 1895, 'right', 1.5],
     [1895, 2100, 'right'],
-    [2130, 2200, 'left'],
+    [2155, 2200, 'left'],
     [3665, 3800, 'left'],
     [3970, 4080, 'right'],
     [4290, 4400, 'right'],
