@@ -1103,8 +1103,11 @@ const CARD_SHADOW_FRAGMENT = /* glsl */ `
 const LOW_BEAM = {
   cut: -0.01,
   glare: 0.04,
-  hot: 0.035,
-  fall: 0.07,
+  /** Below the cut-off the intensity goes as (hot / (sine down + hot + cut))^fall, 1 at the cut-off, x gain. Measured
+   * low beams: ~20k cd at 0.6 deg down, ~8k at 2, ~2.5k at 4, ~800 at 8. */
+  hot: 0.015,
+  fall: 1.3,
+  gain: 3.5,
   /** Light on a surface (m): never more than the beam gives straight ahead at this distance. */
   clamp: 4,
 };
@@ -1184,9 +1187,11 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	l.visible = w > 0.0;
 	if ( ! l.visible ) return;
 	float e = dot( - l.direction, upV );
-	float d = max( - e - ${LOW_BEAM.hot.toFixed(3)}, 0.0 ) / ${LOW_BEAM.fall.toFixed(3)};
+	// Brightest just under the cut-off and falling off steadily below it, as a measured pattern does: the light reaches out
+	// along the road instead of pooling at the bumper and ending in a rim.
+	float below = ${LOW_BEAM.gain.toFixed(2)} * pow( ${LOW_BEAM.hot.toFixed(3)} / ( max( - e, ${(-LOW_BEAM.cut).toFixed(3)} ) + ${(LOW_BEAM.hot + LOW_BEAM.cut).toFixed(3)} ), ${LOW_BEAM.fall.toFixed(2)} );
 	float above = smoothstep( ${LOW_BEAM.cut.toFixed(3)} - wsHeadSoft, ${LOW_BEAM.cut.toFixed(3)} + wsHeadSoft, e );
-	l.color *= mix( 1.0, ${LOW_BEAM.glare.toFixed(3)}, above ) / ( 1.0 + d * d );
+	l.color *= mix( below, ${LOW_BEAM.glare.toFixed(3)}, above );
 	// Up close no surface gets more light than one ${LOW_BEAM.clamp} m ahead: the eye (or a camera) stops down for a wall at the bumper
 	// instead of seeing it glow, and it stays under the night glow's threshold.
 	float k = length( l.color ) / max( length( s.color ), 1e-6 );
@@ -1215,8 +1220,14 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 		if ( hit > 0.0 ) {
 			float top = mix( wsHeadTop[ i ], wsHeadTop[ i + 1 ], clamp( th - float( i ), 0.0, 1.0 ) );
 			float ht = dot( rel, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
-			// (the wall's own face and top, within its thickness, stay lit)
-			float behind = smoothstep( hit + 0.25, hit + 0.6, dist );
+			// How far past the wall's line the point is, across the wall (not along the ray: at a shallow angle a few cm of the
+			// sloped face, inside the collider's box, are metres along the ray). The wall's own face and top, within its
+			// thickness, stay lit; a long gap between hits on a curving wall leaves the curve's bow (chord^2 / 8 R, R >= 75 m).
+			vec2 n = normalize( vec2( e.y, - e.x ) );
+			n *= sign( dot( n, h0 ) + 1e-6 );
+			float past = dot( P - h0, n );
+			float bow = min( 0.4, dot( e, e ) / 600.0 );
+			float behind = smoothstep( 0.3 + bow, 0.65 + bow, past );
 			l.color *= 1.0 - behind * ( 1.0 - smoothstep( top - 0.05, top + 0.05, ht * hit / dist ) );
 		}
 	}
