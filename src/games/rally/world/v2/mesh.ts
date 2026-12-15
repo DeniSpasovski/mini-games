@@ -6,7 +6,7 @@ import {
   Color,
   DoubleSide,
   Group,
-  type Material,
+  Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -52,6 +52,11 @@ import {
 import { farShadowCaster } from '../far-shadow';
 import { SKIRT_DEPTH, SKIRT_W } from '../road-slab';
 import { gravelBase, setupGravelRibbon } from '../gravel-road';
+import {
+  ROAD_LITTER_DEFINES,
+  ROAD_LITTER_GLSL,
+  addRoadLitterUniforms,
+} from '../road-litter';
 import type { World } from '../world';
 import {
   inPolygon,
@@ -505,13 +510,75 @@ ${CW_NOISE_GLSL}`,
   return m;
 }
 
+/**
+ * Fallen litter on the paving under the crowns (world/road-litter.ts), by how much traffic and sweeping leave: a
+ * highway's lanes are blown nearly clean, a street keeps some, a sidewalk most. No lanes here, so a scatter all across.
+ */
+const HIGHWAY_LITTER = 0.12;
+const STREET_LITTER = 0.3;
+const WALK_LITTER = 0.6;
+function pavingLitter(m: MeshStandardMaterial, amount: number): void {
+  Object.assign(m.defines ?? {}, ROAD_LITTER_DEFINES, {
+    RL_AMOUNT: amount.toFixed(2),
+  });
+  m.onBeforeCompile = (sh, renderer) => {
+    // (world shading hooks the default `onBeforeCompile`: keep it)
+    Material.prototype.onBeforeCompile.call(m, sh, renderer);
+    addRoadLitterUniforms(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vRlP;`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+vRlP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vRlP;
+uniform mediump sampler2DArray tGround;
+uniform sampler2D tMacro;
+float rlCov = 0.0;`,
+      )
+      .replace(
+        '#include <lights_pars_begin>',
+        // (after the world shading's own functions: \`wsCanopyCover\`)
+        `#include <lights_pars_begin>
+${ROAD_LITTER_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec2 dpx = dFdx( vRlP.xz );
+  vec2 dpy = dFdy( vRlP.xz );
+  vec3 cl;
+  float lr;
+  rlCov = rlLitter( vRlP.xz, vRlP.y, RL_AMOUNT, 1.0, dpx, dpy, cl, lr );
+  diffuseColor.rgb = mix( diffuseColor.rgb, cl, rlCov );
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix( roughnessFactor, 0.96, rlCov );`,
+      );
+  };
+  m.customProgramCacheKey = () => `v2-paving-litter-${amount}`;
+}
+
 let mats: Record<MatId, MeshStandardMaterial> | undefined;
 /** The `mapRoadCanopy` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
 function materials(): Record<MatId, MeshStandardMaterial> {
   if (mats && matsCanopy === mapRoadCanopy()) return mats;
   matsCanopy = mapRoadCanopy();
-  const road = (tex: TextureId, layer: number, bumpScale = 1.1) => {
+  const road = (tex: TextureId, layer: number, bumpScale = 1.1, litter = 0) => {
     const m = new MeshStandardMaterial({
       map: getTexture(tex),
       bumpMap: getTexture(tex),
@@ -530,28 +597,29 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       tex === 'grass' || mapRoadCanopy()
         ? { RALLY_GROUND: 1 }
         : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1, RALLY_NO_FLOOR_SHADE: 1 };
+    if (litter > 0) pavingLitter(m, litter);
     return m;
   };
   mats = {
-    asphalt: road('asphalt_street', 2),
+    asphalt: road('asphalt_street', 2, 1.1, STREET_LITTER),
     // the v2 parkway's own calm tile (v1 keeps asphalt_highway); cement concrete where the map says (`pavement`)
-    highway: road('asphalt_parkway', 2),
-    stage: road('asphalt_parkway', 3),
-    concrete_pave: road('concrete_highway', 3, 0.6),
-    junction: road('asphalt_street', 1),
+    highway: road('asphalt_parkway', 2, 1.1, HIGHWAY_LITTER),
+    stage: road('asphalt_parkway', 3, 1.1, HIGHWAY_LITTER),
+    concrete_pave: road('concrete_highway', 3, 0.6, HIGHWAY_LITTER),
+    junction: road('asphalt_street', 1, 1.1, STREET_LITTER),
     // a junction whose highest-class road is a parkway / ramp: its asphalt, no street-tone patch where they meet (R2-1)
-    junctionHw: road('asphalt_parkway', 1),
-    sidewalk: road('sidewalk', 1),
+    junctionHw: road('asphalt_parkway', 1, 1.1, HIGHWAY_LITTER),
+    sidewalk: road('sidewalk', 1, 1.1, WALK_LITTER),
     // a plaza island's top: over the paving and the roads running under it, so its depth bias beats theirs (from afar
     // the asphalt's own bias would pull it through the island's top)
-    island: road('sidewalk', 4),
+    island: road('sidewalk', 4, 1.1, WALK_LITTER),
     // a planted island's top (`kind: 'planted'`): mown grass inside the kerb
     lawn: road('grass', 4, 0.4),
     // the city street space under the roads (`underSurface`): no depth bias, so from far up the street over it never
     // loses to it (the paving's own bias would pull it through a ribbon ROAD_UNDER above)
-    underWalk: road('sidewalk', 0),
-    underRoad: road('asphalt_street', 0),
-    underConcrete: road('concrete_highway', 0, 0.6),
+    underWalk: road('sidewalk', 0, 1.1, WALK_LITTER),
+    underRoad: road('asphalt_street', 0, 1.1, STREET_LITTER),
+    underConcrete: road('concrete_highway', 0, 0.6, HIGHWAY_LITTER),
     kerb: new MeshStandardMaterial({
       map: getTexture('bridge_concrete'),
       vertexColors: true,
@@ -646,10 +714,9 @@ function structureMaterials() {
   const b = bridgeMaterials();
   const stone = b.stone.clone();
   stone.color.setRGB(0.8, 0.78, 0.75);
-  stone.envMapIntensity = SHADE_SKY;
+  daylightFudge(stone, 0, SHADE_SKY);
   const concrete = b.concrete.clone();
   concrete.color.setScalar(CONCRETE_ALBEDO);
-  concrete.envMapIntensity = CONCRETE_SKY;
   // (the `conc` builders' uv unit is 4 m, `Parts`)
   const rep = 4 / CAST_SCAN_M;
   const map = imageTexture(castConcreteUrl, 1024, 1024, 'v2:cast-concrete');
@@ -678,7 +745,7 @@ function structureMaterials() {
   // not near black beside the sunlit wall; the same cast concrete in the drive video 1:39)
   concrete.emissive.setHex(0xd8d2c4);
   concrete.emissiveMap = map;
-  concrete.emissiveIntensity = CONCRETE_BOUNCE;
+  daylightFudge(concrete, CONCRETE_BOUNCE, CONCRETE_SKY);
   castFormwork(concrete);
   return (structMats = { stone, concrete });
 }
@@ -781,18 +848,18 @@ function jerseyMaterial(): MeshStandardMaterial {
   }
   // (a little of its own colour as light: the bounce off the cut walls and the road that keeps a barrier in shade a
   // light grey in the drive videos, not the sky's dark blue)
-  return (jerseyMat = new MeshStandardMaterial({
+  jerseyMat = new MeshStandardMaterial({
     map,
     normalMap,
     roughnessMap,
     vertexColors: true,
     roughness: 1,
     metalness: 0,
-    envMapIntensity: SHADE_SKY,
     emissive: 0xcfd0cf,
     emissiveMap: map,
-    emissiveIntensity: JERSEY_BOUNCE,
-  }));
+  });
+  daylightFudge(jerseyMat, JERSEY_BOUNCE, SHADE_SKY);
+  return jerseyMat;
 }
 /** The guard rails' galvanised steel (Vodno's W-beam, barrier-mesh.ts). */
 let railMat: MeshStandardMaterial | undefined;
@@ -805,8 +872,8 @@ function paintedSteel(): MeshStandardMaterial {
     roughness: 0.78,
     metalness: 0.1,
     side: DoubleSide,
-    envMapIntensity: SHADE_SKY,
   });
+  daylightFudge(paintMat, 0, SHADE_SKY);
   weatheredSteel(paintMat);
   return paintMat;
 }
@@ -891,6 +958,41 @@ const RUSTY_STEEL_GLSL = `
 /** Sky (environment) light on the v2 structures relative to other materials. */
 const SHADE_SKY = 3.2;
 /**
+ * The structures' extra sky light and bounce glow (emissive) stand in for the daylight that bounces off the road and
+ * the walls. At night there is none of it: moonlit concrete and the Jerseys would stay a pale flat grey under the dark
+ * trees. `setStructureNight` scales them away with how dark it is, down to this share of the emissive (and the sky
+ * light the plain scene gets).
+ */
+const NIGHT_BOUNCE = 0.1;
+interface Fudge {
+  m: MeshStandardMaterial;
+  emissive: number;
+  sky: number;
+}
+const fudged: Fudge[] = [];
+/** 0..1: how dark it is (`Environment.lightNeed`). */
+let structureNight = 0;
+function applyNight(f: Fudge): void {
+  f.m.emissiveIntensity =
+    f.emissive * (1 - (1 - NIGHT_BOUNCE) * structureNight);
+  f.m.envMapIntensity = f.sky + (Math.min(f.sky, 1) - f.sky) * structureNight;
+}
+/** Keep `m`'s bounce glow and extra sky light daylight-only (see `NIGHT_BOUNCE`). */
+function daylightFudge(
+  m: MeshStandardMaterial,
+  emissive: number,
+  sky: number,
+): void {
+  const f = { m, emissive, sky };
+  fudged.push(f);
+  applyNight(f);
+}
+/** Night level for the structure materials (the game and the viewers call it with `Environment.lightNeed`). */
+export function setStructureNight(level: number): void {
+  structureNight = level;
+  for (const f of fudged) applyNight(f);
+}
+/**
  * ... on their cast concrete (walls, copings, abutments): less, so a wall in shade is a mid grey about as bright as the
  * Jerseys in front of it (drive video 1:39), not a pale face that outshines them; in the sun it hardly changes.
  */
@@ -912,12 +1014,12 @@ function ceilingMaterials() {
     TUNNEL_SOFFIT[2],
   );
   concrete.emissiveMap = concrete.map;
-  concrete.emissiveIntensity = CEILING_BOUNCE;
+  daylightFudge(concrete, CEILING_BOUNCE, CONCRETE_SKY);
   const steel = paintedSteel().clone();
   // (a clone drops the shader patch: the tunnel's own, rusty)
   weatheredSteel(steel, true);
   steel.emissive.setRGB(STRINGER[0], STRINGER[1], STRINGER[2]);
-  steel.emissiveIntensity = GIRDER_BOUNCE;
+  daylightFudge(steel, GIRDER_BOUNCE, SHADE_SKY);
   return (ceilMats = { concrete, steel });
 }
 

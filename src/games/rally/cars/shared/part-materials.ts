@@ -6,6 +6,7 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
   type Material,
+  type Matrix4,
   type Vector3,
 } from 'three';
 import { addWorldUniforms } from '../../engine/world-shading';
@@ -90,6 +91,49 @@ function headLamp<M extends Material & { emissiveIntensity: number }>(
   m.userData.headLamp = { off, on };
   return m;
 }
+
+/**
+ * A lamp the game never lights inside a lit lamp sheet (a high beam beside the low beam): no glow inside the [|x|0, |x|1,
+ * y0, y1] box (body space; `toBody` = the mesh's own space -> body), soft at its edges so no triangle shows as a step.
+ */
+export function unlitZone<M extends Material>(
+  m: M,
+  toBody: Matrix4,
+  box: [number, number, number, number],
+): M {
+  const f = (x: number) => x.toFixed(5);
+  const e = toBody.elements.map(f).join(', ');
+  const [x0, x1, y0, y1] = box.map(f);
+  const s = f(UNLIT_EDGE);
+  const before = m.onBeforeCompile.bind(m);
+  const key = `${m.customProgramCacheKey()} unlitZone ${e} ${box.join()}`;
+  m.customProgramCacheKey = () => key;
+  m.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vZonePos;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvZonePos = transformed;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vZonePos;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          vec3 b = ( mat4( ${e} ) * vec4( vZonePos, 1.0 ) ).xyz;
+          float ax = abs( b.x );
+          float inside = smoothstep( ${x0} - ${s}, ${x0} + ${s}, ax ) * ( 1.0 - smoothstep( ${x1} - ${s}, ${x1} + ${s}, ax ) )
+            * smoothstep( ${y0} - ${s}, ${y0} + ${s}, b.y ) * ( 1.0 - smoothstep( ${y1} - ${s}, ${y1} + ${s}, b.y ) );
+          totalEmissiveRadiance *= 1.0 - inside;
+        }`,
+      );
+  };
+  return m;
+}
+/** Half the soft edge of an `unlitZone` (m). */
+const UNLIT_EDGE = 0.008;
 
 /**
  * The inside of a lit head lamp (reflector bowl, housing, cover) glows from its bulbs: brightest right round each bulb and
