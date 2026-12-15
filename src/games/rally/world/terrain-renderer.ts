@@ -16,6 +16,7 @@ import type { TerrainGenerator } from './terrain-gen';
 import {
   getTerrainMaterial,
   setCulvertHoles,
+  setBankShade,
   setGroundMoisture,
   setGroundTint,
 } from './terrain-material';
@@ -158,6 +159,10 @@ export class TerrainRenderer {
       mapSeason(world.map.environment),
     );
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
+    setBankShade(
+      world.map.terrain.bankShade ?? 0,
+      world.map.terrain.rubble?.tint,
+    );
     // Materials first drawn after the load (the far tiles of a v2 map come from the terrain worker after it; no culvert
     // at the start line): an empty mesh carries each through the loading warm-up, so its program compiles there, and
     // hides itself once drawn.
@@ -184,6 +189,7 @@ export class TerrainRenderer {
     g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(9), 3));
     g.setAttribute('splat', new BufferAttribute(new Uint8Array(12), 4, true));
+    g.setAttribute('ground', new BufferAttribute(new Uint8Array(6), 2, true));
     const warm = new Mesh(g, material);
     warm.name = name;
     warm.receiveShadow = true;
@@ -738,6 +744,8 @@ export class TerrainRenderer {
     const spl = sampled?.spl ?? new Uint8Array(vcount * 4);
     const cell = this.world.heightfield.cell;
     const skirt = 1.5 * step;
+    // (LOD0 only: the rubble patches and bank shade, `HeightChunk.ground`; the far material has neither)
+    const gnd = lod === 0 ? new Uint8Array(vcount * 2) : undefined;
 
     // Only LOD0 (near the car) needs the exact 1 m physics heightfield; coarser
     // LODs sample the generator at their own resolution (much cheaper).
@@ -767,6 +775,8 @@ export class TerrainRenderer {
           nor[v * 3 + 1] = c.normals[s * 3 + 1];
           nor[v * 3 + 2] = c.normals[s * 3 + 2];
           for (let q = 0; q < 4; q++) spl[v * 4 + q] = c.splat[s * 4 + q];
+          gnd![v * 2] = c.ground[s * 2];
+          gnd![v * 2 + 1] = c.ground[s * 2 + 1];
         }
       }
     } else if (!sampled) {
@@ -794,6 +804,7 @@ export class TerrainRenderer {
       pos[sv * 3 + 2] = pos[v * 3 + 2];
       nor.copyWithin(sv * 3, v * 3, v * 3 + 3);
       spl.copyWithin(sv * 4, v * 4, v * 4 + 4);
+      gnd?.copyWithin(sv * 2, v * 2, v * 2 + 2);
       sv++;
     };
     for (let i = 0; i < nx; i++) edge(i, 0);
@@ -805,6 +816,7 @@ export class TerrainRenderer {
     g.setAttribute('position', new BufferAttribute(pos, 3));
     g.setAttribute('normal', new BufferAttribute(nor, 3));
     g.setAttribute('splat', new BufferAttribute(spl, 4, true));
+    if (gnd) g.setAttribute('ground', new BufferAttribute(gnd, 2, true));
     g.setIndex(this.indexFor(nx, nz));
     g.computeBoundingSphere();
     g.computeBoundingBox();

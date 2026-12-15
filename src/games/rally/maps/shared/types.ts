@@ -855,6 +855,23 @@ export interface TerrainDef {
    * and scree fanned out up to `reach` m (default 10) below them (world/terrain-gen.ts `paintTalus`).
    */
   talus?: { slope: [number, number]; reach?: number };
+  /**
+   * Patches of broken stone (the `rubble` ground scan) at the foot of the stage road's cut banks, where chips fall off
+   * the face (world/terrain-gen.ts `rubbleAt`): `at` 'rockCuts' = only below the `RoadDef.rockCuts` faces, 'banks' = below
+   * any steep bank that rises `minRise` m (default 1.2) within 4 m beyond its foot. `cover` 0..1 = share of the foot in
+   * patches; `tint` multiplies the grey scan (the local stone's colour, default white).
+   */
+  rubble?: {
+    at: 'rockCuts' | 'banks';
+    cover: number;
+    minRise?: number;
+    tint?: string;
+  };
+  /**
+   * Darker ground in hollows and along the foot of banks, baked per vertex from the 1 m terrain (ambient occlusion of
+   * the 1 - 4 m relief, on top of the screen-space AO and canopy shadows): its strength 0..1 (0 / unset = off).
+   */
+  bankShade?: number;
   /** Channel kinds (e.g. `stream`) whose bed is washed pebbles and stones instead of earth. */
   streamBeds?: string[];
   /**
@@ -968,6 +985,15 @@ export interface RoadDef {
    * they lay soft blotches on the tarmac with no crown to match. The terrain and verges keep them. Default false.
    */
   noCanopyShade?: boolean;
+  /**
+   * Fallen litter on the paved and gravel roads under the crowns (world/road-litter.ts): `amount` scales it (default
+   * 1; past 2.5 it is also gathered from the woods ~25 m round); `climb` ramps it to `climb.amount` over `rise` metres
+   * above the stage start (a road climbing out of a town into the forest). (`litter` is the verge's earth band.)
+   */
+  roadLitter?: {
+    amount?: number;
+    climb?: { rise: [number, number]; amount: number };
+  };
   /** Window (m) used to smooth the terrain-following road height. */
   smoothing: number;
   /** Max longitudinal grade (0.12 = 12%). The terrain is cut / filled to match. Jumps (dy) are added after. */

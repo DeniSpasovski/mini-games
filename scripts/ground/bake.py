@@ -47,6 +47,7 @@ TILES = {
     'leaves': ('leaves_forest_ground', None, 0.9, 1.0, 0),
     'stubble': ('withered_grass', 0.09, 0.6, 1.0, 0),
     'needles': ('forrest_ground_03', 0.105, 0.95, 1.15, 0),
+    'rubble': ('rocks_ground_09', 0.15, 0.85, 1.05, 0),
 }
 
 
@@ -69,6 +70,7 @@ ROUGH = {
     'leaves': (0.95, 0.14),
     'stubble': (0.95, 0.12),
     'needles': (0.95, 0.12),
+    'rubble': (0.95, 0.2),
 }
 NORMAL_Q = 90
 

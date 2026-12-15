@@ -102,6 +102,9 @@ export const galichicaMap: MapDef = {
     maxGrade: 0.11,
     surface: 'tarmac',
     texture: 'road_tarmac',
+    // (a quiet mountain road through the woods: as many fallen leaves as the top of Vodno; its woods stand back from the
+    // road, so past 2.5 they are gathered from further round: world/road-litter.ts)
+    roadLitter: { amount: 3.5 },
     points: routePoints(data.route, () => 5.6),
   },
   scatter: [
