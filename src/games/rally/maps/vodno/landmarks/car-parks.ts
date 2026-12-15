@@ -825,7 +825,7 @@ const TAIL_REACH = 0.25;
  */
 const ROAD_SIDE_LIFT = 0.07;
 /** A lot's top within this far (m) past the road's clearance line is held to the road's top (`buildLot` y)... */
-const ROAD_HOLD = 0.6;
+const ROAD_HOLD = 1.2;
 /** ... at this much over the road's ground at its edge line (m: the ribbon lies 2 cm over it, the lot 1 cm over that, under its edge line)... */
 const ROAD_TOP_LIFT = 0.03;
 /** ... where it would stand less than this much higher (m; more is a raised lot behind its own wall). */
@@ -974,6 +974,34 @@ export const slabOutline = (lot: Lot): SlabOutline => {
 };
 
 /** True when the world point lies on the lot's slab. Runs for every ground sample on Vodno: the box rejects most. */
+/**
+ * The asphalt a lot lays on from its road side to the road's edge line (its tail and, on a cut lot, the rest of its road side
+ * on the clearance line; `buildLot`): local quads.
+ */
+function lotApron(lot: Lot): V2[][] {
+  const { left, dl } = lotShape(lot);
+  const quads: V2[][] = lotTail(lot).map(({ a, b, a2, b2 }) => [a, b, b2, a2]);
+  if (lot.outer)
+    for (let i = 0; i + 1 < left.length; i++) {
+      if (!(dl[i] < ROAD_CLEAR + 0.3 && dl[i + 1] < ROAD_CLEAR + 0.3)) continue;
+      const a2 = roadEdge(lot.site, left[i]);
+      const b2 = roadEdge(lot.site, left[i + 1]);
+      if (a2 && b2) quads.push([left[i], left[i + 1], b2, a2]);
+    }
+  return quads;
+}
+const aprons = new Map<Lot, V2[][]>();
+
+/** On a lot's asphalt: its slab, or the apron from its road side on to the road's edge (`lotApron`). */
+export function onLotPaving(lot: Lot, x: number, z: number): boolean {
+  if (onLot(lot, x, z)) return true;
+  let q = aprons.get(lot);
+  if (!q) aprons.set(lot, (q = lotApron(lot)));
+  if (!q.length) return false;
+  const [lx, lz] = toLocal(lot.site, x, z);
+  return q.some((p) => inPolygon(p, lx, lz));
+}
+
 export function onLot(lot: Lot, x: number, z: number): boolean {
   const { poly, box } = slabOutline(lot);
   if (x < box[0] || z < box[1] || x > box[2] || z > box[3]) return false;

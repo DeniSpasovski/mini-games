@@ -343,6 +343,12 @@ export interface PadDef {
   level?: number | { at: [number, number]; lift?: number; road?: boolean };
   /** Metres above the road's centre line at the frontage (sidewalk height), default 0.1. */
   lift?: number;
+  /**
+   * Level across the road's own line where `frontage` bends: each point takes the height of the frontage line where it is
+   * nearest (past an end, that end piece's slope carries on), not of the straight line from the first point to the last,
+   * whose skew to a bent road on a grade tilts the lot away from it.
+   */
+  bend?: boolean;
   /** Surface inside the outline (physics + ground texture), default the land's own. */
   surface?: SurfaceId;
   /**

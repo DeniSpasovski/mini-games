@@ -23,6 +23,8 @@ interface Pad {
   slope: number;
   /** A terrace (`PadDef.level` with `at`): this one level over the whole pad. */
   flat?: number;
+  /** `PadDef.bend`: the frontage knots in order, (x, z, level) each. */
+  line?: Float64Array;
   /** `PadDef.hold`: applied again over the stage road's embankment. */
   hold?: boolean;
   /** `PadDef.firm`: its level holds inside its outline over the other pads. */
@@ -85,6 +87,9 @@ export class PadField {
         if (road.query(x, z, q).found) knots.push({ x, z, h: q.height + lift });
       }
       if (knots.length < 2) continue;
+      const line = d.bend
+        ? Float64Array.from(knots.flatMap((k) => [k.x, k.z, k.h]))
+        : undefined;
       const first = knots[0];
       const last = knots[knots.length - 1];
       const length = Math.hypot(last.x - first.x, last.z - first.z) || 1;
@@ -106,6 +111,8 @@ export class PadField {
         along.map((a) => a.h),
         (along[along.length - 1].h - along[0].h) /
           Math.max(1e-6, along[along.length - 1].t - along[0].t),
+        undefined,
+        line,
       );
     }
   }
@@ -120,6 +127,7 @@ export class PadField {
     hs: number[],
     slope: number,
     flat?: number,
+    line?: Float64Array,
   ): void {
     const pts = Float64Array.from(d.polygon);
     let minX = Infinity;
@@ -167,6 +175,7 @@ export class PadField {
       hs,
       slope,
       flat,
+      line,
     };
     this.pads.push(pad);
     if (pad.firm) this.firm.push(pad);
@@ -179,6 +188,7 @@ export class PadField {
    */
   private level(p: Pad, x: number, z: number): number {
     if (p.flat !== undefined) return p.flat;
+    if (p.line) return this.rampOf(p, x, z, bentLevel(p.line, x, z));
     const t = (x - p.x0) * p.dx + (z - p.z0) * p.dz;
     const n = p.ts.length;
     let base: number;
@@ -191,6 +201,11 @@ export class PadField {
       const u = (t - p.ts[i - 1]) / (p.ts[i] - p.ts[i - 1] || 1);
       base = p.hs[i - 1] + (p.hs[i] - p.hs[i - 1]) * u;
     }
+    return this.rampOf(p, x, z, base);
+  }
+
+  /** `base` plus a ramp pad's lift at (x, z). */
+  private rampOf(p: Pad, x: number, z: number, base: number): number {
     const r = p.ramp;
     if (!r) return base;
     const u = Math.min(
@@ -347,4 +362,33 @@ export function distance(pts: Float64Array, x: number, z: number): number {
     best = Math.min(best, Math.hypot(x - (ax + ex * t), z - (az + ez * t)));
   }
   return inside ? 0 : best;
+}
+
+/**
+ * The level of the frontage line (`PadDef.bend`: knots x, z, level) where it is nearest (x, z); past an end, that end
+ * piece's slope carries on (up to 120 m).
+ */
+function bentLevel(line: Float64Array, x: number, z: number): number {
+  const n = line.length / 3;
+  let best = Infinity;
+  let h = line[2];
+  for (let i = 0; i + 1 < n; i++) {
+    const ax = line[i * 3];
+    const az = line[i * 3 + 1];
+    const dx = line[i * 3 + 3] - ax;
+    const dz = line[i * 3 + 4] - az;
+    const len2 = dx * dx + dz * dz || 1;
+    const len = Math.sqrt(len2);
+    let u = ((x - ax) * dx + (z - az) * dz) / len2;
+    // (the first piece runs on before its start, the last past its end)
+    const lo = i === 0 ? -120 / len : 0;
+    const hi = i + 2 === n ? 1 + 120 / len : 1;
+    u = Math.max(lo, Math.min(hi, u));
+    const d = Math.hypot(x - (ax + dx * u), z - (az + dz * u));
+    if (d < best) {
+      best = d;
+      h = line[i * 3 + 2] + (line[i * 3 + 5] - line[i * 3 + 2]) * u;
+    }
+  }
+  return h;
 }

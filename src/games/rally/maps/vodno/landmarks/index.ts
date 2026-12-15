@@ -27,6 +27,7 @@ import {
   buildLot,
   slabOutline,
   onLot,
+  onLotPaving,
   SLAB,
   slabHeight,
   SREDNO,
@@ -246,6 +247,7 @@ interface Spec {
   plants?: Plant[];
   /** The surface the car drives on where the landmark paves the ground (physics only). */
   surfaceAt?: (x: number, z: number) => SurfaceId | undefined;
+  pavedBesideRoad?: Landmark['pavedBesideRoad'];
   /** The raised ground the car drives on (NaN elsewhere): a slab's top. */
   groundOverride?: Landmark['groundOverride'];
   /** No junction dressing (closure rows, marshals) at (x, z): the landmark's own roads are open there. */
@@ -274,6 +276,7 @@ function landmark(spec: Spec): Landmark {
     replaces: (b) => onAreas(spec.areas, b.x, b.z, 0) || !!spec.replaces?.(b),
     colliders: (ground) => spec.colliders(ground),
     surfaceAt: spec.surfaceAt,
+    pavedBesideRoad: spec.pavedBesideRoad,
     groundOverride: spec.groundOverride,
     keepsClear: spec.keepsClear,
     instances: (ground): ScatterInstance[] =>
@@ -574,6 +577,8 @@ export const carParksLandmark = landmark({
     onLot(TRAIL, x, z)
       ? 'tarmac'
       : undefined,
+  // (the Vidikovec's apron on to the road's edge: no crumbled edge beside it)
+  pavedBesideRoad: (x, z) => onLotPaving(VIDIKOVEC, x, z),
   groundOverride: (ground) =>
     slabHeight([SREDNO, SREDNO_BUS, VIDIKOVEC, TRAIL], (x, z) =>
       ground.height(x, z),

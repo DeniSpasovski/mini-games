@@ -591,7 +591,7 @@ function pavedOnNet(world: World, x: number, z: number, y: number): boolean {
     return true;
   return world.landmarks.some((l) => {
     const id = l.surfaceAt?.(x, z);
-    return id === 'tarmac' || id === 'concrete';
+    return id === 'tarmac' || id === 'concrete' || !!l.pavedBesideRoad?.(x, z);
   });
 }
 
@@ -599,6 +599,17 @@ function pavedOnNet(world: World, x: number, z: number, y: number): boolean {
 const PAVED_PROBE = [0.3, 0.9];
 /** Samples (~1 m) either side of such a paving that stay closed. */
 const PAVED_HOLD = 3;
+/**
+ * The verge value of an edge closed by such a paving: byte 1 in `rwC` (no crumble at this looseness), which the shader reads
+ * as "paved beside": no litter blown against an edge another paving carries on from (`ROAD_WEAR_FRAGMENT`).
+ */
+const PAVED_VERGE = 1 / 255;
+/** A verge as its `rwC` byte: byte 1 is kept for `PAVED_VERGE`. */
+const vergeByte = (v: number): number => {
+  const b = Math.round(255 * v);
+  // (the verges are Float32: compare as such)
+  return b === 1 && v !== Math.fround(PAVED_VERGE) ? 2 : b;
+};
 /**
  * The stage road's rally wear (world/road-wear.ts) when it has rally tarmac: the verge each side (what is beside the
  * edge: bare earth / gravel gives more than grass; nothing on a deck, a kerbed street or behind a barrier) and the dirt
@@ -634,7 +645,7 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
     const mouth = net?.stageRibbon
       ? junctionBlend(junctionMouths(world), ex, ez)
       : 0;
-    if (mouth >= 1) return 0;
+    if (mouth >= 1) return PAVED_VERGE;
     const lat = side * (s.halfWidth + road.shoulder + 0.8);
     const x = s.x + s.tz * lat;
     const z = s.z - s.tx * lat;
@@ -677,7 +688,7 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
             k <= Math.min(n - 1, i + PAVED_HOLD);
             k++
           )
-            out[k] = 0;
+            out[k] = PAVED_VERGE;
     }
     // A barrier at the edge: no wheel goes off there. A kerb strip or lined gutter at the edge (kinds 'edge' / 'gutter')
     // closes it: no crumbled edge on the asphalt, the loose ground lies beyond the strip.
@@ -750,7 +761,12 @@ function besideLanes(world: World, s: RoadSample): [boolean, boolean] {
       gen.net && gen.netField
         ? gen.netField.pavedByOther(x, z, s.y, gen.net.stage)
         : undefined;
-    out[side > 0 ? 0 : 1] = !!w?.tpl.stageTarmac;
+    // (under the map's own ribbon any other road paved against the edge - a merging way laid edge to edge, a side
+    // road's pad - is one surface with it: no dusty rim across it, the side road past Vodno's finish)
+    out[side > 0 ? 0 : 1] =
+      !!w?.tpl.stageTarmac ||
+      (!!gen.net?.stageRibbon &&
+        (!!w || !!gen.netField?.occupied(x, z, 0, false, true)));
   }
   return out;
 }
@@ -967,8 +983,8 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
           rwB[v * 4 + 1] = Math.round(255 * wear!.dirtR[i]);
           rwB[v * 4 + 2] = Math.round(255 * wear!.rub[i]);
           rwB[v * 4 + 3] = Math.round(255 * mudAt(wear!, i, lat, hw));
-          rwC![v * 2] = Math.round(255 * wear!.vergeL[i]);
-          rwC![v * 2 + 1] = Math.round(255 * wear!.vergeR[i]);
+          rwC![v * 2] = vergeByte(wear!.vergeL[i]);
+          rwC![v * 2 + 1] = vergeByte(wear!.vergeR[i]);
         }
         // Across a junction mouth the edge band fades into the junction asphalt (only the outer columns, out to
         // where the side road's pad dips under: the stage road's own wheel paths run on through the junction).

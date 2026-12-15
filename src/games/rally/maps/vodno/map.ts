@@ -208,7 +208,7 @@ const VIDEO_RAILS: BarrierRule[] = [
  * The flush pale concrete strip along the asphalt edge (the references, m along): both sides from the start street to the big
  * hairpin (not over the crossroad, its own kerbs and paint, nor along the start street's sidewalks), wider
  * paved strips on the flat verge before the big hairpin and at the foot of its cut, the cut foot past the hairpin, the
- * inside of the 3 710 m bend, the valley side below the finish, the park side past the finish junction.
+ * inside of the 3 710 m bend, the valley side below the finish.
  */
 const KERBS: BarrierRule[] = (
   [
@@ -226,7 +226,7 @@ const KERBS: BarrierRule[] = (
     [2155, 2200, 'left'],
     [3665, 3800, 'left'],
     [3970, 4080, 'right'],
-    [4290, 4400, 'right'],
+    // (none along the finish lots, 4290-4400 right: their asphalt meets the road's edge)
   ] as const
 ).map(
   ([from, to, side, width]: readonly [

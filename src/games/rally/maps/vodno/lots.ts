@@ -224,10 +224,19 @@ export const LOT_PADS: PadDef[] = [
     polygon: lotPolygon(SREDNO, GRADED_MARGIN),
     blend: 6,
     // The road alongside the entrance and up to the lot (points of the game road, ./landmarks/lot-road.ts).
+    // (level across the bent road, not across its chord: on the 10 % climb the chord's skew tilted the lot off the road)
+    bend: true,
     frontage: [
       497.1, -315.3, 520.2, -321.7, 540.3, -327.9, 560.9, -331.8, 584.8, -332.6,
     ],
-    lift: PAD_LIFT,
+    // (by the finish corner the road banks up toward the lot, its edge ~10 cm over its centre line: the slab's top meets
+    // that edge there, not 30 cm under it behind a bank of the road's embankment; west of it the bank eases off)
+    ramp: {
+      from: [539.2, -327.6],
+      to: [518.2, -321.1],
+      lift: [PAD_LIFT + 0.31, PAD_LIFT + 0.15],
+      linear: true,
+    },
   },
   {
     // The strip of land between the two lots, levelled with them (left at its own height it stood ~0.8 m above both
@@ -243,6 +252,8 @@ export const LOT_PADS: PadDef[] = [
       ] as const
     ).flatMap(([x, z]) => toWorld(SREDNO_LOT, x, z)),
     blend: 3,
+    // (level across the bent road, not across its chord: on the 10 % climb the chord's skew tilted the lot off the road)
+    bend: true,
     frontage: [
       497.1, -315.3, 520.2, -321.7, 540.3, -327.9, 560.9, -331.8, 584.8, -332.6,
     ],
@@ -253,11 +264,17 @@ export const LOT_PADS: PadDef[] = [
     name: 'sredno_bus_lot',
     polygon: lotPolygon(SREDNO_BUS, GRADED_MARGIN),
     blend: 6,
+    // (level across the bent road, not across its chord: on the 10 % climb the chord's skew tilted the lot off the road)
+    bend: true,
     frontage: [
       528.8, -324.4, 514.5, -319.9, 500, -316, 485.3, -313.1, 470.3, -312.6,
       455.7, -315.7,
     ],
-    lift: PAD_LIFT,
+    // (the road falls toward it here: its edge ~10 cm under the centre line, the slab's top meets that edge)
+    lift: PAD_LIFT + 0.12,
+    // (its level holds over the road's embankment too: left to the embankment, its road side stood on the road's shoulder,
+    // a 15 cm ridge over the road with the ground poking through beside it)
+    hold: true,
   },
   {
     // The hikers' car park below the big hairpin (landmarks/car-parks.ts `TRAIL`): a gentle fall under its asphalt
