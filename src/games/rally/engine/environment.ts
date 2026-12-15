@@ -256,8 +256,14 @@ const V2 = {
   /** A cloud deck lets this share of the clear day's light through, more as the sun breaks through (`WeatherLook.sun`). */
   deckMin: 0.15,
   deckSun: 0.8,
-  /** Ground albedo (the ground disc of the env map, the bounce): its colour comes from the map's grass. */
+  /** Ground albedo for the atmosphere's second-order scattering. */
   albedo: 0.15,
+  /**
+   * The env map's ground disc (the bounce): the light it sends back as a share of the light on sunlit flat ground, and
+   * how far its colour (the map's grass mixed with earth) is greyed.
+   */
+  bounce: 0.15,
+  bounceGrey: 0.65,
   /** The sky light a closed stand of trees shuts out (`setSkyVis`): off a face turned sideways or down, off one turned up. */
   standCut: [0.8, 0.45] as const,
   /**
@@ -304,6 +310,23 @@ const V2 = {
    */
   white: [0.9 / 0.9947, 1 / 0.9947, 1.22 / 0.9947] as const,
 };
+
+/**
+ * `?light=2` (trial): shade and bounce as measured in real clear-sky HDRIs instead of the lifted fill above. The fill is
+ * the physical sky (x1, its own colour), the light neutral like a camera on daylight, and the bounce the map's ground
+ * at the share real ground sends back (~0.1 of the light on it, shadows and dark soil included), in its own colour. A
+ * wall turned from a high sun then gets ~12 % of the light on sunlit ground (was ~20 %), an underside ~10 % and warm.
+ * The exposure follows `envDiffuse` (`applyDaylight`), so sunlit ground stays where it was.
+ */
+const LIGHT_2 = urlString('light') === '2';
+if (LIGHT_2)
+  Object.assign(V2, {
+    envDiffuse: 1,
+    fillGrey: 0,
+    white: [1, 1, 1] as const,
+    bounce: 0.1,
+    bounceGrey: 0.2,
+  });
 
 const V2_WHITE = new Color(...V2.white);
 const V2_WHITE_V = new Vector3(...V2.white);
@@ -1065,8 +1088,8 @@ export class Environment {
       0.5,
     );
     const grey = luminance([g.r, g.g, g.b]);
-    g.lerp(new Color(grey, grey, grey), 0.65).multiplyScalar(
-      (V2.albedo * onGround) / Math.PI / Math.max(1e-3, grey),
+    g.lerp(new Color(grey, grey, grey), V2.bounceGrey).multiplyScalar(
+      (V2.bounce * onGround) / Math.PI / Math.max(1e-3, grey),
     );
     this.v2Ground.copy(g);
     // The hemisphere light carries the sky only until the probe is ready (`rebuildEnvMap`); its colour stays the sky's,
