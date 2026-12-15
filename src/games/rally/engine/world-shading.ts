@@ -1102,7 +1102,11 @@ const CARD_SHADOW_FRAGMENT = /* glsl */ `
  */
 const LOW_BEAM = {
   cut: -0.01,
-  glare: 0.04,
+  /** Above the cut-off, as a share of the light just under it: `glare` far up (ECE zone III: ~2% of the hot spot) plus
+   * `stray` right at the cut-off fading by e over `strayFade` (sine): ~11% at the line, ~5% a degree up. */
+  glare: 0.012,
+  stray: 0.1,
+  strayFade: 0.02,
   /** Below the cut-off the intensity goes as (hot / (sine down + hot + cut))^fall, 1 at the cut-off, x gain. Measured
    * low beams: ~20k cd at 0.6 deg down, ~8k at 2, ~2.5k at 4, ~800 at 8. */
   hot: 0.015,
@@ -1190,8 +1194,13 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	// Brightest just under the cut-off and falling off steadily below it, as a measured pattern does: the light reaches out
 	// along the road instead of pooling at the bumper and ending in a rim.
 	float below = ${LOW_BEAM.gain.toFixed(2)} * pow( ${LOW_BEAM.hot.toFixed(3)} / ( max( - e, ${(-LOW_BEAM.cut).toFixed(3)} ) + ${(LOW_BEAM.hot + LOW_BEAM.cut).toFixed(3)} ), ${LOW_BEAM.fall.toFixed(2)} );
-	float above = smoothstep( ${LOW_BEAM.cut.toFixed(3)} - wsHeadSoft, ${LOW_BEAM.cut.toFixed(3)} + wsHeadSoft, e );
-	l.color *= mix( below, ${LOW_BEAM.glare.toFixed(3)}, above );
+	// The cut-off's softness: the car's own, plus the lens's size seen from up close (a wall a few metres off sees the
+	// shield's edge through the whole lens, out of focus). Above it the light fades over a degree or two (stray light,
+	// the asphalt's bounce) to the few percent a low beam lets go up there, not straight to black.
+	float soft = wsHeadSoft + wsHeadLens / max( dc, 0.5 );
+	float above = smoothstep( ${LOW_BEAM.cut.toFixed(3)} - soft, ${LOW_BEAM.cut.toFixed(3)} + soft, e );
+	float tail = ${LOW_BEAM.gain.toFixed(2)} * ( ${LOW_BEAM.glare.toFixed(3)} + ${LOW_BEAM.stray.toFixed(3)} * exp( - max( e - ${LOW_BEAM.cut.toFixed(3)}, 0.0 ) / ${LOW_BEAM.strayFade.toFixed(3)} ) );
+	l.color *= mix( below, tail, above );
 	// Up close no surface gets more light than one ${LOW_BEAM.clamp} m ahead: the eye (or a camera) stops down for a wall at the bumper
 	// instead of seeing it glow, and it stays under the night glow's threshold.
 	float k = length( l.color ) / max( length( s.color ), 1e-6 );
