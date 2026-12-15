@@ -222,13 +222,16 @@ export const peugeot206: CarDef = {
         '"Peugeot 206" by Alvier, sketchfab.com/3d-models/peugeot-206-dc25a117378545e7a804c8594aa86938, CC BY 4.0 (converted + repainted)',
       autoFit: false,
       atlas: peugeot206Livery,
-      // The two ringed bowls, a bulb in each (measured on the model); the lamp's chrome back lit from them.
+      // The two ringed bowls, a bulb in each, at the rings' centres just behind them, lens inside the ring (measured on
+      // the model's ring meshes); the lamp's chrome back lit from them.
       headBowls: [0.31, 0.72, 0.58, 0.76],
       headBulbs: [
-        [0.55, 0.66, 1.435],
-        [0.62, 0.685, 1.38],
+        [0.546, 0.646, 1.505, 0.04],
+        [0.629, 0.679, 1.435, 0.036],
       ],
       headScatter: ['chrome', 'headled'],
+      // The bowls glow round their bulbs; the chrome shell round them only catches some of it (not the whole lamp lit).
+      scatterLevel: 0.35,
       bulbGlares: true,
     },
   },
