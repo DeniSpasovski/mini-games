@@ -1,9 +1,11 @@
 import {
   AdditiveBlending,
+  Box3,
   Color,
   ConeGeometry,
   DoubleSide,
   Group,
+  Matrix4,
   Mesh,
   type Object3D,
   ShaderMaterial,
@@ -132,6 +134,9 @@ export class Headlights {
   private readonly soft: number;
   private readonly at = new Vector3();
   private readonly mid = new Vector3();
+  /** The car's root and its body's box in the root's own space (`bodyBox`): its own lamps never light it. */
+  private readonly car: Object3D;
+  private readonly body = new Box3();
   private readonly near: StaticCollider[] = [];
   /** Per wall ray (`clip`): where it hit (world x, z) and the run of the wall it hit (rad, NaN = none). */
   private readonly hits = Array.from({ length: WALL_RAYS }, () => ({
@@ -312,7 +317,31 @@ export class Headlights {
       this.cones.push(cone);
       this.group.add(cone);
     }
+    this.car = car;
     car.add(this.group);
+    this.bodyBox();
+  }
+
+  /** The car's body as a box in its root's space (every visible mesh but the lamps' own beams). */
+  private bodyBox(): void {
+    const car = this.car;
+    car.updateWorldMatrix(true, true);
+    const toCar = new Matrix4().copy(car.matrixWorld).invert();
+    const m = new Matrix4();
+    const b = new Box3();
+    this.body.makeEmpty();
+    car.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh || !mesh.visible || this.group === o.parent) return;
+      const g = mesh.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (!g.boundingBox) return;
+      this.body.union(
+        b
+          .copy(g.boundingBox)
+          .applyMatrix4(m.multiplyMatrices(toCar, mesh.matrixWorld)),
+      );
+    });
   }
 
   /** Move the beams to the car's own lamps (`CarModel.onHeadlamps`): each low beam and cone at its lamp, the spill between them. */
@@ -329,6 +358,8 @@ export class Headlights {
       z: lamp.z,
       lens: Math.min(0.2, Math.max(0.04, lamp.lens ?? LENS)),
     });
+    // (the model's own lamps are in: its body is loaded)
+    this.bodyBox();
     this.units = lamp.units?.length
       ? lamp.units.slice(0, HEAD_UNITS / 2)
       : [
@@ -371,6 +402,14 @@ export class Headlights {
     u.wsHeadSide.value.copy(this.at).sub(u.wsHeadCentre.value);
     u.wsHeadLens.value = lens;
     u.wsHeadSoft.value = this.soft;
+    u.wsHeadToCar.value.copy(this.car.matrixWorld).invert();
+    if (this.body.isEmpty()) {
+      u.wsHeadBodyMin.value.set(1, 1, 1);
+      u.wsHeadBodyMax.value.set(-1, -1, -1);
+    } else {
+      u.wsHeadBodyMin.value.copy(this.body.min);
+      u.wsHeadBodyMax.value.copy(this.body.max);
+    }
     // Each lit unit, both sides: from the centred light to its face, and its lens.
     const at = u.wsHeadUnit.value as Vector3[];
     const lenses = u.wsHeadUnitLens.value as Vector3[];

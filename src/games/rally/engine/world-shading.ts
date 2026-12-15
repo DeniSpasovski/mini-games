@@ -152,6 +152,13 @@ export const worldUniforms = {
   /** The car's low beam cut-off softness (sine of the angle): a projector cuts sharp, an old reflector soft. */
   wsHeadSoft: { value: 0.012 },
   /**
+   * The car's own body (`Headlights.sync`): world to the car's own space, and its box there. A lamp lights nothing of its
+   * own car (its housing faces forward, the bonnet and bumper sit behind or below its lens). Empty box = none.
+   */
+  wsHeadToCar: { value: new Matrix4() },
+  wsHeadBodyMin: { value: new Vector3(1, 1, 1) },
+  wsHeadBodyMax: { value: new Vector3(-1, -1, -1) },
+  /**
    * Walls in the beam (`Headlights.clip`): the lamps' centre, the car's level forward and +x side, and per level ray (fanned
    * HEAD_WALL_STEP rad apart from the car's -x side to its +x side) 1 / the distance to the wall (0 = none) and the wall's
    * top above the lamps (m); per gap between two rays 1 when both hit one wall (its face runs from hit to hit), else 0.
@@ -1102,6 +1109,10 @@ const CARD_SHADOW_FRAGMENT = /* glsl */ `
  */
 const LOW_BEAM = {
   cut: -0.01,
+  /** No light below / above these sines (smoothstep from, to): a lamp lights the road from a few metres ahead (~-15
+   * deg) and nothing far over its own height, so not its own car's bumper or bonnet. */
+  floor: [-0.4, -0.22],
+  ceiling: [0.12, 0.3],
   /** Above the cut-off, as a share of the light just under it: `glare` far up (ECE zone III: ~2% of the hot spot) plus
    * `stray` right at the cut-off fading by e over `strayFade` (sine): ~11% at the line, ~5% a degree up. */
   glare: 0.012,
@@ -1125,6 +1136,9 @@ uniform vec3 wsHeadUnit[ ${HEAD_UNITS} ];
 uniform vec3 wsHeadUnitLens[ ${HEAD_UNITS} ];
 uniform int wsHeadUnits;
 uniform float wsHeadSoft;
+uniform mat4 wsHeadToCar;
+uniform vec3 wsHeadBodyMin;
+uniform vec3 wsHeadBodyMax;
 uniform vec3 wsHeadO;
 uniform vec3 wsHeadF;
 uniform vec3 wsHeadR;
@@ -1132,9 +1146,21 @@ uniform float wsHeadInv[ ${HEAD_WALL_RAYS} ];
 uniform float wsHeadTop[ ${HEAD_WALL_RAYS} ];
 uniform float wsHeadJoin[ ${HEAD_WALL_RAYS - 1} ];
 #if NUM_SPOT_LIGHTS > 0
+// The beam's vertical shape at sine e above the car's horizontal (soft = the cut-off's softness). Brightest just under the
+// cut-off and falling off steadily below it, as a measured pattern does: the light reaches out along the road instead
+// of pooling at the bumper and ending in a rim. Above it the light fades over a degree or two (stray light, the
+// asphalt's bounce) to the few percent a low beam lets go up there, not straight to black. A lamp lights nothing far
+// above or below its own height (its housing and reflector): not the car's own bonnet or bumper, and the road only
+// from a few metres ahead.
+float wsBeamShape( const in float e, const in float soft ) {
+	float below = ${LOW_BEAM.gain.toFixed(2)} * pow( ${LOW_BEAM.hot.toFixed(3)} / ( max( - e, ${(-LOW_BEAM.cut).toFixed(3)} ) + ${(LOW_BEAM.hot + LOW_BEAM.cut).toFixed(3)} ), ${LOW_BEAM.fall.toFixed(2)} );
+	float above = smoothstep( ${LOW_BEAM.cut.toFixed(3)} - soft, ${LOW_BEAM.cut.toFixed(3)} + soft, e );
+	float tail = ${LOW_BEAM.gain.toFixed(2)} * ( ${LOW_BEAM.glare.toFixed(3)} + ${LOW_BEAM.stray.toFixed(3)} * exp( - max( e - ${LOW_BEAM.cut.toFixed(3)}, 0.0 ) / ${LOW_BEAM.strayFade.toFixed(3)} ) );
+	return mix( below, tail, above ) * smoothstep( ${LOW_BEAM.floor[0].toFixed(2)}, ${LOW_BEAM.floor[1].toFixed(2)}, e ) * ( 1.0 - smoothstep( ${LOW_BEAM.ceiling[0].toFixed(2)}, ${LOW_BEAM.ceiling[1].toFixed(2)}, e ) );
+}
 // One lit unit's light at p: from the nearest point of its lens (c = its centre; lens = half width, half height, 1 = round
 // of radius x; rx / ry = the car's right and up), through the beam's cone, a lens of that area softening it right at the face.
-float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, const in vec3 p, const in vec3 rx, const in vec3 ry ) {
+float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, const in vec3 p, const in vec3 rx, const in vec3 ry, const in float soft ) {
 	vec3 v = p - c;
 	vec2 uv = vec2( dot( v, rx ), dot( v, ry ) );
 	if ( lens.z > 0.5 ) uv *= min( 1.0, lens.x / max( length( uv ), 1e-5 ) );
@@ -1143,10 +1169,22 @@ float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, co
 	float d = max( length( L ), 1e-4 );
 	// Only what is clear of the lens (the car's own lamp glass, which can stand a few cm proud of the lit parts, and the
 	// bumper beside it stay dark).
-	return smoothstep( 0.08, 0.25, dot( v, - s.direction ) ) * getSpotAttenuation( s.coneCos, s.penumbraCos, dot( L / d, s.direction ) ) * getDistanceAttenuation( d, s.distance, s.decay ) * d * d / ( d * d + lens.x * lens.y );
+	// (the beam's shape seen from this unit's centre, where its bulb / reflector sends the light from: up close the
+	// centred light's angles are far off the real lamp's, and the lens's edge sends nothing down onto the bumper)
+	return smoothstep( 0.08, 0.25, dot( v, - s.direction ) ) * getSpotAttenuation( s.coneCos, s.penumbraCos, dot( L / d, s.direction ) ) * getDistanceAttenuation( d, s.distance, s.decay ) * d * d / ( d * d + lens.x * lens.y )
+		* wsBeamShape( dot( normalize( v ), ry ), soft );
 }
 void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	if ( s.distance < 20.0 ) return;
+	// Nothing of the car's own body (a few cm round its box).
+	vec3 pc = ( wsHeadToCar * vec4( transpose( mat3( viewMatrix ) ) * ( p - viewMatrix[ 3 ].xyz ), 1.0 ) ).xyz;
+	vec3 out3 = max( wsHeadBodyMin - pc, pc - wsHeadBodyMax );
+	float own = 1.0 - smoothstep( 0.03, 0.08, max( out3.x, max( out3.y, out3.z ) ) );
+	if ( own > 0.999 ) {
+		l.color = vec3( 0.0 );
+		l.visible = false;
+		return;
+	}
 	// three lights it as one point (1 / r^2). Up close the light comes from the car's own lit units, each through its lens
 	// (a disc of radius a gives I / ( d^2 + a^2 ) on its axis), blending to one beam by 3 m. Far off it is the same as before.
 	vec3 up = dot( wsCarUp, wsCarUp ) > 0.25 ? wsCarUp : vec3( 0.0, 1.0, 0.0 );
@@ -1170,6 +1208,10 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 			+ getSpotAttenuation( s.coneCos, s.penumbraCos, dot( l2 / d2, s.direction ) ) * getDistanceAttenuation( d2, s.distance, s.decay ) * d2 * d2 / ( d2 * d2 + wsHeadLens * wsHeadLens ) );
 		w = mix( w2, w, smoothstep( 8.0, 15.0, dc ) );
 	}
+	// The cut-off's softness: the car's own, plus the lens's size seen from up close (a wall a few metres off sees the
+	// shield's edge through the whole lens, out of focus).
+	float soft = wsHeadSoft + wsHeadLens / max( dc, 0.5 );
+	w *= wsBeamShape( dot( - l.direction, upV ), soft );
 	if ( dc < 3.0 && wsHeadUnits > 0 ) {
 		// Closer, the light comes from the car's own lit units (the centred beams: all of them; a beam at one lamp: that
 		// side's), each lighting through its lens: a wall at the bumper shows a patch per unit, in the lens's shape.
@@ -1182,25 +1224,15 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 			if ( i >= wsHeadUnits ) break;
 			vec3 u = ( viewMatrix * vec4( wsHeadUnit[ i ], 0.0 ) ).xyz;
 			if ( ! centred && dot( u, sideV ) * sg <= 0.0 ) continue;
-			near += wsUnitLight( s, cv + u, wsHeadUnitLens[ i ], p, rx, upV );
+			near += wsUnitLight( s, cv + u, wsHeadUnitLens[ i ], p, rx, upV, soft );
 			n += 1.0;
 		}
 		if ( n > 0.0 ) w = mix( near / n, w, smoothstep( 1.5, 3.0, dc ) );
 	}
+	w *= 1.0 - own;
 	l.color = s.color * w;
 	l.visible = w > 0.0;
 	if ( ! l.visible ) return;
-	float e = dot( - l.direction, upV );
-	// Brightest just under the cut-off and falling off steadily below it, as a measured pattern does: the light reaches out
-	// along the road instead of pooling at the bumper and ending in a rim.
-	float below = ${LOW_BEAM.gain.toFixed(2)} * pow( ${LOW_BEAM.hot.toFixed(3)} / ( max( - e, ${(-LOW_BEAM.cut).toFixed(3)} ) + ${(LOW_BEAM.hot + LOW_BEAM.cut).toFixed(3)} ), ${LOW_BEAM.fall.toFixed(2)} );
-	// The cut-off's softness: the car's own, plus the lens's size seen from up close (a wall a few metres off sees the
-	// shield's edge through the whole lens, out of focus). Above it the light fades over a degree or two (stray light,
-	// the asphalt's bounce) to the few percent a low beam lets go up there, not straight to black.
-	float soft = wsHeadSoft + wsHeadLens / max( dc, 0.5 );
-	float above = smoothstep( ${LOW_BEAM.cut.toFixed(3)} - soft, ${LOW_BEAM.cut.toFixed(3)} + soft, e );
-	float tail = ${LOW_BEAM.gain.toFixed(2)} * ( ${LOW_BEAM.glare.toFixed(3)} + ${LOW_BEAM.stray.toFixed(3)} * exp( - max( e - ${LOW_BEAM.cut.toFixed(3)}, 0.0 ) / ${LOW_BEAM.strayFade.toFixed(3)} ) );
-	l.color *= mix( below, tail, above );
 	// Up close no surface gets more light than one ${LOW_BEAM.clamp} m ahead: the eye (or a camera) stops down for a wall at the bumper
 	// instead of seeing it glow, and it stays under the night glow's threshold.
 	float k = length( l.color ) / max( length( s.color ), 1e-6 );
