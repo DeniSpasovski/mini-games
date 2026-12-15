@@ -824,6 +824,12 @@ const TAIL_REACH = 0.25;
  * polygon offset pulls its gravel rim through any asphalt laid closer over it.
  */
 const ROAD_SIDE_LIFT = 0.07;
+/** A lot's top within this far (m) past the road's clearance line is held to the road's top (`buildLot` y)... */
+const ROAD_HOLD = 0.6;
+/** ... at this much over the road's ground at its edge line (m: the ribbon lies 2 cm over it, the lot 1 cm over that, under its edge line)... */
+const ROAD_TOP_LIFT = 0.03;
+/** ... where it would stand less than this much higher (m; more is a raised lot behind its own wall). */
+const ROAD_HOLD_MAX = 0.35;
 /** How far the drawn terrain is cut under a tail (m). */
 const TAIL_SINK = 0.15;
 /** How far a bank's lawn shelf lies under the verge's ground (m): hidden where the drawn terrain holds the ground. */
@@ -1144,7 +1150,20 @@ export function buildLot(l: Local, lot: Lot, ground: Ground): void {
   /** Height of a local point: the ground (the levelled pad) + dy, relative to the site. */
   const y = (p: V2, dy = SLAB): number => {
     const [wx, wz] = toWorld(site, p[0], p[1]);
-    return ground(wx, wz) - baseY + dy;
+    const g = ground(wx, wz);
+    // (on the road's clearance line the ground is the road's own shoulder: a slab laid on it stood a ridge over the road
+    // (the Vidikovec's west tip). Held to the road's top there; a lot well above the road, walled off, is left as it is.)
+    const h = nearestRoad(wx, wz);
+    if (h.d < ROAD_CLEAR + ROAD_HOLD) {
+      const s = Math.sign(h.lat) || 1;
+      const top =
+        ground(h.x + s * EDGE_LINE * -h.tz, h.z + s * EDGE_LINE * h.tx) +
+        ROAD_TOP_LIFT;
+      const held = top + Math.max(0, dy - SLAB);
+      const over = g + dy - held;
+      if (over > 0 && over < ROAD_HOLD_MAX) return held - baseY;
+    }
+    return g - baseY + dy;
   };
   const up: V3 = [0, 1, 0];
   const quad = (
