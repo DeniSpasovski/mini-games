@@ -102,7 +102,7 @@
     "op": "addEdge",
     "edge": {
       "id": "694830763.9",
-      "kind": "tertiary",
+      "kind": "tertiary_link",
       "pts": [
         2170.3, -57.61, 2169.16, -62.71, 2168.06, -66.03, 2166.78, -69.29,
         2165.43, -72.51, 2163.92, -75.67, 2162.31, -78.78, 2160.6, -81.82,
@@ -112,16 +112,21 @@
         2127.84, -112.6, 2124.92, -114.52, 2122.0, -116.46, 2119.14, -118.46,
         2116.31, -120.53, 2113.6, -122.73, 2110.97, -125.05, 2108.55, -127.57,
         2106.26, -130.22, 2104.11, -132.98, 2102.13, -135.86, 2100.29, -138.84,
-        2098.62, -141.91, 2097.85, -145.41, 2096.67, -149.23, 2095.68, -153.1,
-        2094.89, -157.02, 2094.09, -160.94, 2093.32, -164.87, 2092.83, -168.83,
-        2089.19, -182.52
+        2098.62, -141.91, 2097.85, -145.41, 2092.06, -149.27
       ],
       "nodes": [365838283, 5284725471],
       "tags": [[0, 10]],
       "oneway": true,
       "name": "\u0421\u0430\u043b\u0432\u0430\u0434\u043e\u0440 \u0410\u0459\u0435\u043d\u0434\u0435"
     },
-    "note": "the big hairpin (owner's drawing on the aerial): the lane up the approach, its outer edge on the drawn edge of the tarmac"
+    "note": "the big hairpin (owner's drawing on the aerial): the lane up the approach, its outer edge on the drawn edge of the tarmac; it tapers into the stage road where the drawn tarmac widens (below it the road is one, its two lanes centred)"
+  },
+  {
+    "op": "moveNode",
+    "node": 5284725471,
+    "to": [2092.06, -149.27],
+    "hold": true,
+    "note": "the big hairpin: the lane up the approach ends on the stage road where the owner's drawing widens (OSM ran it on beside the road down to 2084.6, -182.5)"
   },
   {
     "op": "dropEdge",
@@ -374,6 +379,12 @@
     "edge": "715926827.8",
     "template": "mk_vodno_link",
     "note": "the big hairpin (owner's drawing on the aerial): the hill road's tarmac, one piece with the junction"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "715926827.9",
+    "template": "mk_vodno_link",
+    "note": "the big hairpin: the closed side road on down the hill, the same hill road tarmac as past the piles (was the town street's kerbs and sidewalks from the crosswalk on)"
   },
   {
     "op": "setLanes",

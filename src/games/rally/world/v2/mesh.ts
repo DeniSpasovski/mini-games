@@ -3164,14 +3164,11 @@ const STAGE_LINE_PROBE = 0.6;
 const STAGE_LINE_MOUTH = 0.2;
 /**
  * A lane beside the stage road (`stageLines`): looked for this far past the edge (m), running within this |cos| of
- * the road, its paving within this gap of the edge (m); the edge turns into a lane line where it is this wide (m), and
- * its outer edge line shows down to this width (m).
+ * the road, its paving within this gap of the edge (m).
  */
 const STAGE_LANE_PROBE = 1.5;
 const STAGE_LANE_COS = 0.94;
 const STAGE_LANE_GAP = 0.6;
-const STAGE_LANE_WIDE = 2.5;
-const STAGE_LANE_TAPER = 0.4;
 
 /**
  * Roads 2.5 (`NetworkDef.stageOnNetwork`): the stage road's lines as paint on its curve, where its paving's tile had them
@@ -3248,32 +3245,16 @@ function stageLines(
       const gap =
         pr.gap === 'both' || pr.gap === (side === 0 ? 'left' : 'right');
       const edge = (fr: Frame) => (side === 0 ? edgeL : edgeR)(fr);
-      // a lane beside the edge: the road's edge line becomes a lane line (dashed) where the lane is a lane wide, and
-      // the lane's own outer edge carries the edge line until it tapers into the road
-      const room = (fr: Frame) => {
-        const o = laneOut(fr, sg, edge(fr));
-        return o === undefined ? 0 : o - edge(fr);
-      };
-      const wide = (fr: Frame) => room(fr) >= STAGE_LANE_WIDE;
+      // a lane or a widening paved beside the edge (its own way): the edge line runs on, inset from the stage road's
+      // edge (the owner's drawing at the big hairpin: lanes keep their width where the paving widens)
+      const beside = (fr: Frame) => laneOut(fr, sg, edge(fr)) !== undefined;
       lines.push({
         at,
         paint: side === 0 ? set.left : set.right,
         // (a stretch's own lines open where its data says, a tile's where the edge opens)
         shown: (fr) =>
           !gap &&
-          (!!pr.lines || (!wide(fr) && !open(fr, at(fr), sg, set.inset))),
-      });
-      if (gap || pr.lines) continue;
-      lines.push({
-        at,
-        paint: set.lane,
-        dashFromRun: true,
-        shown: wide,
-      });
-      lines.push({
-        at: (fr) => sg * (edge(fr) + room(fr) - set.inset),
-        paint: side === 0 ? set.left : set.right,
-        shown: (fr) => room(fr) >= STAGE_LANE_TAPER,
+          (!!pr.lines || beside(fr) || !open(fr, at(fr), sg, set.inset)),
       });
     }
     lines.push(...laneLines(w, pr, set, edgeL, edgeR));
