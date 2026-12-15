@@ -86,7 +86,7 @@ const vidikovecMouthRamp: PadDef['ramp'] = {
   from: toWorld(VIDIKOVEC.site, 33.7, -1) as [number, number],
   to: toWorld(VIDIKOVEC.site, VIDIKOVEC_MOUTH_X, -5) as [number, number],
   // (the slab's top at the road's edge there)
-  lift: [-2.55, 0],
+  lift: [-2.42, 0],
   linear: true,
 };
 /**

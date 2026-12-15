@@ -180,6 +180,8 @@ export const SREDNO: Lot = {
     middle: { from: 0.3, to: 0.9, aisle: 6 },
     straight: true,
   },
+  // (its east end at the finish corner opens onto the road: asphalt on to the road's edge, no strip of land between)
+  mouth: true,
 };
 export const SREDNO_BUS: Lot = {
   site: SREDNO_BUS_LOT,

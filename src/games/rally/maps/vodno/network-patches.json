@@ -122,6 +122,31 @@
     "note": "the big hairpin (owner's drawing on the aerial): the lane up the approach, its outer edge on the drawn edge of the tarmac; it tapers into the stage road where the drawn tarmac widens (below it the road is one, its two lanes centred)"
   },
   {
+    "op": "dropEdge",
+    "edge": "362584627.3",
+    "note": "the lane beside the finish: it forks off the stage road at a shallow angle, so it was pushed off the road with no mouth; redrawn below as a lane that merges into it"
+  },
+  {
+    "op": "addEdge",
+    "edge": {
+      "id": "362584627.9",
+      "kind": "service_link",
+      "pts": [
+        345.85, -397.84, 346.92, -396.89, 371.01, -375.56, 401.38, -348.98,
+        407.74, -343.87, 414.48, -338.87, 427.63, -329.42
+      ],
+      "nodes": [13655183930, 559917918],
+      "tags": [[0, 11]]
+    },
+    "note": "the lane beside the finish (OSM 362584627.3), forking off the stage road: it runs on beside the road into it"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "362584627.9",
+    "template": "mk_village_street",
+    "note": "the lane beside the finish: the village street it was as a service road"
+  },
+  {
     "op": "moveNode",
     "node": 5284725471,
     "to": [2092.06, -149.27],
