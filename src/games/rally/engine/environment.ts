@@ -45,6 +45,8 @@ import {
   SKY_LUT_H,
   SKY_LUT_W,
   type Daylight,
+  type SkyStats,
+  skyStats,
 } from './atmosphere';
 import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerator.js';
 import { ownValue, paramNumber } from '../../../shared/url-params';
@@ -228,6 +230,8 @@ const LOOKS: Record<string, Partial<EnvironmentDef>> = {
  */
 /** `?haze=off`: the fog mixed in after tone mapping (the look before the aerial perspective). */
 const HAZE_OFF = urlString('haze') === 'off';
+/** `?skyhue=1`: the sky's colour corrected toward photographed clear skies (engine/atmosphere.ts `SKY_HUE`). */
+const SKY_HUE = urlString('skyhue') === '1';
 /** How far past ~1 / density the haze keeps growing only linearly (`setAerial`): lower = clearer far ridges. */
 const HAZE_TAIL = 1.2;
 setAerial(HAZE_TAIL);
@@ -1014,6 +1018,7 @@ export class Environment {
       mie: mieFromTurbidity(def.turbidity),
       altitude: V2.altitude,
       albedo: V2.albedo,
+      hue: SKY_HUE,
     });
     this.daylight = day;
     const w = this.weatherLook;
@@ -1083,6 +1088,11 @@ export class Environment {
     return V2.envDiffuse;
   }
 
+  /** Console `__rally.env.skyCheck()`: the live sky's statistics (engine/sky-stats.ts), null by night or in the studio. */
+  skyCheck(): SkyStats | null {
+    return this.daylight ? skyStats(this.daylight, this.sunElevation) : null;
+  }
+
   /**
    * Daylight: the light on sunlit flat ground and the sky's share of it under a clear noon sun through this map's air
    * (cached per air).
@@ -1091,7 +1101,12 @@ export class Environment {
     const mie = mieFromTurbidity(def.turbidity);
     let e = this.noonCache.get(mie);
     if (e === undefined) {
-      const opts = { mie, altitude: V2.altitude, albedo: V2.albedo };
+      const opts = {
+        mie,
+        altitude: V2.altitude,
+        albedo: V2.albedo,
+        hue: SKY_HUE,
+      };
       e = {
         ground: noonGroundLight(opts),
         sky: luminance(daylight(NOON_ELEVATION, opts).sky),

@@ -102,6 +102,7 @@ into `DETAILS.md`, never up.
 - `scripts/portal/wordmarks.py`: a title in a font -> white outlined `wordmark.svg` (portal header and the game covers; usage in its header);
   `og-image.mjs`: retakes the portal's 1200x630 link preview `public/og-image.jpg` (dev server running)
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
+- `scripts/rally/sky-targets.py`: real clear-sky colour targets (`tests/rally/fixtures/sky-targets.json`, numbers only) from CC0 Poly Haven sky HDRIs (downloaded to a temp folder, never kept); `sky-check.mjs`: the rally atmosphere (`engine/atmosphere.ts`) against them
 - `scripts/rally/night-sky-data.py`: the rally night sky data (`engine/night-sky/`: `stars.bin`, `moon.webp`, `milky-way.webp`) from the Yale Bright Star Catalogue and the NASA SVS Moon Kit and Deep Star Maps (usage in its header)
 - `scripts/ground/bake.py`: the rally terrain tiles (`engine/ground/*.webp`) from Poly Haven scans (ids and tuning in the script)
 - `scripts/facades/bake.py`: the wall and roof tiles of the rally buildings (`engine/facades/*.webp`) from Poly Haven scans (ids and tuning in the script)
