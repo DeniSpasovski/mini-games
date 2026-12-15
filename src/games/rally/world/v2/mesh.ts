@@ -772,10 +772,9 @@ function structureMaterials() {
   const b = bridgeMaterials();
   const stone = b.stone.clone();
   stone.color.setRGB(0.8, 0.78, 0.75);
-  stone.envMapIntensity = SHADE_SKY;
+  daylightFudge(stone, 0, SHADE_SKY);
   const concrete = b.concrete.clone();
   concrete.color.setScalar(CONCRETE_ALBEDO);
-  concrete.envMapIntensity = CONCRETE_SKY;
   // (the `conc` builders' uv unit is 4 m, `Parts`)
   const rep = 4 / CAST_SCAN_M;
   const map = imageTexture(castConcreteUrl, 1024, 1024, 'v2:cast-concrete');
@@ -804,7 +803,7 @@ function structureMaterials() {
   // not near black beside the sunlit wall; the same cast concrete in the drive video 1:39)
   concrete.emissive.setHex(0xd8d2c4);
   concrete.emissiveMap = map;
-  concrete.emissiveIntensity = CONCRETE_BOUNCE;
+  daylightFudge(concrete, CONCRETE_BOUNCE, CONCRETE_SKY);
   castFormwork(concrete);
   return (structMats = { stone, concrete });
 }
@@ -907,18 +906,18 @@ function jerseyMaterial(): MeshStandardMaterial {
   }
   // (a little of its own colour as light: the bounce off the cut walls and the road that keeps a barrier in shade a
   // light grey in the drive videos, not the sky's dark blue)
-  return (jerseyMat = new MeshStandardMaterial({
+  jerseyMat = new MeshStandardMaterial({
     map,
     normalMap,
     roughnessMap,
     vertexColors: true,
     roughness: 1,
     metalness: 0,
-    envMapIntensity: SHADE_SKY,
     emissive: 0xcfd0cf,
     emissiveMap: map,
-    emissiveIntensity: JERSEY_BOUNCE,
-  }));
+  });
+  daylightFudge(jerseyMat, JERSEY_BOUNCE, SHADE_SKY);
+  return jerseyMat;
 }
 /** The guard rails' galvanised steel (Vodno's W-beam, barrier-mesh.ts). */
 let railMat: MeshStandardMaterial | undefined;
@@ -931,8 +930,8 @@ function paintedSteel(): MeshStandardMaterial {
     roughness: 0.78,
     metalness: 0.1,
     side: DoubleSide,
-    envMapIntensity: SHADE_SKY,
   });
+  daylightFudge(paintMat, 0, SHADE_SKY);
   weatheredSteel(paintMat);
   return paintMat;
 }
@@ -1017,6 +1016,41 @@ const RUSTY_STEEL_GLSL = `
 /** Sky (environment) light on the v2 structures relative to other materials. */
 const SHADE_SKY = 3.2;
 /**
+ * The structures' extra sky light and bounce glow (emissive) stand in for the daylight that bounces off the road and
+ * the walls. At night there is none of it: moonlit concrete and the Jerseys would stay a pale flat grey under the dark
+ * trees. `setStructureNight` scales them away with how dark it is, down to this share of the emissive (and the sky
+ * light the plain scene gets).
+ */
+const NIGHT_BOUNCE = 0.1;
+interface Fudge {
+  m: MeshStandardMaterial;
+  emissive: number;
+  sky: number;
+}
+const fudged: Fudge[] = [];
+/** 0..1: how dark it is (`Environment.lightNeed`). */
+let structureNight = 0;
+function applyNight(f: Fudge): void {
+  f.m.emissiveIntensity =
+    f.emissive * (1 - (1 - NIGHT_BOUNCE) * structureNight);
+  f.m.envMapIntensity = f.sky + (Math.min(f.sky, 1) - f.sky) * structureNight;
+}
+/** Keep `m`'s bounce glow and extra sky light daylight-only (see `NIGHT_BOUNCE`). */
+function daylightFudge(
+  m: MeshStandardMaterial,
+  emissive: number,
+  sky: number,
+): void {
+  const f = { m, emissive, sky };
+  fudged.push(f);
+  applyNight(f);
+}
+/** Night level for the structure materials (the game and the viewers call it with `Environment.lightNeed`). */
+export function setStructureNight(level: number): void {
+  structureNight = level;
+  for (const f of fudged) applyNight(f);
+}
+/**
  * ... on their cast concrete (walls, copings, abutments): less, so a wall in shade is a mid grey about as bright as the
  * Jerseys in front of it (drive video 1:39), not a pale face that outshines them; in the sun it hardly changes.
  */
@@ -1038,12 +1072,12 @@ function ceilingMaterials() {
     TUNNEL_SOFFIT[2],
   );
   concrete.emissiveMap = concrete.map;
-  concrete.emissiveIntensity = CEILING_BOUNCE;
+  daylightFudge(concrete, CEILING_BOUNCE, CONCRETE_SKY);
   const steel = paintedSteel().clone();
   // (a clone drops the shader patch: the tunnel's own, rusty)
   weatheredSteel(steel, true);
   steel.emissive.setRGB(STRINGER[0], STRINGER[1], STRINGER[2]);
-  steel.emissiveIntensity = GIRDER_BOUNCE;
+  daylightFudge(steel, GIRDER_BOUNCE, SHADE_SKY);
   return (ceilMats = { concrete, steel });
 }
 
