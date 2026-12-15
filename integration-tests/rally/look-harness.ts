@@ -321,7 +321,7 @@ export function describeLook(map: MapDef): void {
     for (const [name, v] of Object.entries(got.road))
       if (want.road[name] !== v)
         console.log(
-          `${map.id} ${name}:\n${(detail.get(name) ?? []).slice(0, 40).join('\n')}`,
+          `${map.id} ${name}:\n${(detail.get(name) ?? []).slice(0, 120).join('\n')}`,
         );
     expect(got).toEqual(want);
   }, 600_000);
