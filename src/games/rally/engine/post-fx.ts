@@ -35,6 +35,11 @@ const NIGHT_STRENGTH = 0.5;
 const NIGHT_THRESHOLD = 25;
 const NIGHT_KNEE = 20;
 const NIGHT_RADIUS = 0.35;
+/**
+ * Brightest a pixel counts for the night glow (linear): lamp lenses (~45) and reflectors in the beam glow as before, but a
+ * wall lit by the headlamps from a metre or two (hundreds) glows like a lamp, not as a halo over half the screen.
+ */
+const NIGHT_CAP = 80;
 
 /**
  * Daytime bloom (mix from the Bloom option, `BLOOM_MIX` in game/settings.ts): the whole HDR image, no threshold, blurred through a mip chain and mixed back in at a few percent
@@ -584,6 +589,15 @@ export class PostFx {
     (
       this.nightBloom.highPassUniforms as Record<string, { value: number }>
     ).smoothWidth.value = NIGHT_KNEE;
+    const pass = this.nightBloom.materialHighPassFilter;
+    const out = 'gl_FragColor = mix( outputColor, texel, alpha );';
+    if (!pass.fragmentShader.includes(out))
+      throw new Error('post-fx: the bloom high pass changed (three upgrade?)');
+    pass.fragmentShader = pass.fragmentShader.replace(
+      out,
+      `texel.rgb *= min( 1.0, ${NIGHT_CAP.toFixed(1)} / max( max( texel.r, max( texel.g, texel.b ) ), 1e-4 ) );\n${out}`,
+    );
+    pass.needsUpdate = true;
     // Normals come from the depth (no second scene render). Passing the depth to the constructor trips over a missing
     // normal target (three r186), so it is set after.
     this.gtao = new GTAOPass(world, camera, 1, 1);
