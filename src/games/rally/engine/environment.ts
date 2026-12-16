@@ -320,7 +320,8 @@ const V2 = {
  * `?light=2` (trial): a bright, soft, hazy summer day, as in a photo of the stage. More haze in the air (`haze`, added
  * to the map's turbidity: a whiter sky giving ~27 % of the light at 30 deg), its fill in its own colour (not greyed)
  * and lifted so a shadow on the road stays ~35-40 % of the sunlit road, the bounce in the ground's own colour at the
- * share real ground sends back (~0.1), the exposure up (`gain`, ~half a stop) and the grade less saturated, a little warm.
+ * share real ground sends back (~0.1), the light halfway from `V2.white` to neutral, the exposure up (`gain`, ~half a
+ * stop) and the grade less saturated, a little warm.
  */
 const LIGHT_2 = urlString('light') === '2';
 if (LIGHT_2)
@@ -333,6 +334,12 @@ if (LIGHT_2)
     gain: 1.4,
     saturation: 0.75,
     warmth: 0.05,
+    // Halfway from `V2.white` to neutral: a little of a camera's daylight warmth back.
+    white: V2.white
+      .map((c, i) => (c + [1, 1, 1][i]) / 2)
+      .map(
+        (c, _, w) => c / (w[0] * 0.2126 + w[1] * 0.7152 + w[2] * 0.0722),
+      ) as unknown as typeof V2.white,
   });
 
 const V2_WHITE = new Color(...V2.white);
