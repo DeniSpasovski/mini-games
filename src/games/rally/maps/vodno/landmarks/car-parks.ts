@@ -830,6 +830,31 @@ const ROAD_HOLD = 1.2;
 const ROAD_TOP_LIFT = 0.03;
 /** ... where it would stand less than this much higher (m; more is a raised lot behind its own wall). */
 const ROAD_HOLD_MAX = 0.35;
+/** A road joint's asphalt runs on this far under the ribbon's edge (m)... */
+const JOIN_UNDER = 0.25;
+/** ... its row at the ribbon's edge this far under the ribbon's top (m; the row under it twice that). */
+const JOIN_DROP = 0.01;
+/** A lot edge joins the road when the ribbon's edge is at most this far out in front of it (m)... */
+const JOIN_REACH = 2.5;
+/** Lot edges join the road in pieces this long at most (m). */
+const JOIN_PIECE = 1;
+/** a-b cut into pieces of at most JOIN_PIECE. */
+function edgePieces(a: V2, b: V2): [V2, V2][] {
+  const m = Math.max(
+    1,
+    Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / JOIN_PIECE),
+  );
+  const at = (t: number): V2 => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+  ];
+  return Array.from({ length: m }, (_, i) => [at(i / m), at((i + 1) / m)]);
+}
+/** ...in front of it: the cosine between the edge's outward normal and the way to the road (the bus lot's edge runs in
+ *  to the road at ~60 deg)... */
+const JOIN_FACING = 0.3;
+/** ...and at most this far above or below the slab's top there (m): past that the edge keeps its wall or bevel. */
+const JOIN_RISE = 0.45;
 /** How far the drawn terrain is cut under a tail (m). */
 const TAIL_SINK = 0.15;
 /** How far a bank's lawn shelf lies under the verge's ground (m): hidden where the drawn terrain holds the ground. */
@@ -903,12 +928,12 @@ export function lotTail(lot: Lot): TailPiece[] {
   return pieces;
 }
 
-/** `MapDef.terrain.meshSink` under a lot's tail (`lotTail`), out to its outer line and 1 m in under the road's ribbon: the
- * 1 m terrain mesh would poke through asphalt laid this close to the ground. */
+/** `MapDef.terrain.meshSink` under a lot's road joints and tail (`lotApron`), out to its edge and 1 m in under the road's
+ * ribbon: the 1 m terrain mesh would poke through asphalt laid this close to the ground. */
 export function lotTailSink(lot: Lot): (x: number, z: number) => number {
   let quads: V2[][] | undefined;
   return (x, z) => {
-    quads ??= lotTail(lot).map(({ a, b, a2, b2 }) => {
+    quads ??= lotApron(lot).map(([a, b, b2, a2]) => {
       const under = (p: V2, q: V2): V2 => {
         const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
         return [p[0] + (p[0] - q[0]) / l, p[1] + (p[1] - q[1]) / l];
@@ -979,15 +1004,42 @@ export const slabOutline = (lot: Lot): SlabOutline => {
  * on the clearance line; `buildLot`): local quads.
  */
 function lotApron(lot: Lot): V2[][] {
-  const { left, dl } = lotShape(lot);
   const quads: V2[][] = lotTail(lot).map(({ a, b, a2, b2 }) => [a, b, b2, a2]);
-  if (lot.outer)
-    for (let i = 0; i + 1 < left.length; i++) {
-      if (!(dl[i] < ROAD_CLEAR + 0.3 && dl[i + 1] < ROAD_CLEAR + 0.3)) continue;
-      const a2 = roadEdge(lot.site, left[i]);
-      const b2 = roadEdge(lot.site, left[i + 1]);
-      if (a2 && b2) quads.push([left[i], left[i + 1], b2, a2]);
+  // (every edge of the slab with the road out in front of it, as `buildLot`'s road joints: judged by where the road is)
+  const { poly } = slabOutline(lot);
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i];
+    const [x1, z1] = poly[(i + 1) % poly.length];
+    area += x0 * z1 - x1 * z0;
+  }
+  const w = Math.sign(area) || 1;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) continue;
+    // (outward: right of a-b on a counter-clockwise outline)
+    const nx = ((b[1] - a[1]) / len) * w;
+    const nz = (-(b[0] - a[0]) / len) * w;
+    const faces = (p: V2, e: V2 | undefined): boolean => {
+      if (!e) return false;
+      const dx = e[0] - p[0];
+      const dz = e[1] - p[1];
+      const l = Math.hypot(dx, dz);
+      // (roadEdge is the edge line, ~0.3 m in from the ribbon's edge)
+      return (
+        l > 0.05 &&
+        l < JOIN_REACH + 0.4 &&
+        (dx * nx + dz * nz) / l >= JOIN_FACING
+      );
+    };
+    for (const [p, q] of edgePieces(a, b)) {
+      const p2 = roadEdge(lot.site, p);
+      const q2 = roadEdge(lot.site, q);
+      if (faces(p, p2) && faces(q, q2)) quads.push([p, q, q2!, p2!]);
     }
+  }
   return quads;
 }
 const aprons = new Map<Lot, V2[][]>();
@@ -1170,7 +1222,21 @@ export function wallRuns(lot: Lot, solid = false): WallRun[] {
   return runs;
 }
 
-export function buildLot(l: Local, lot: Lot, ground: Ground): void {
+/**
+ * The stage ribbon's outer edge across from a world point (`buildLot`'s road joint): that point (world x, z) and the ribbon's
+ * top there (world y), or undefined with no road near.
+ */
+export type RoadJoint = (
+  x: number,
+  z: number,
+) => { x: number; z: number; y: number } | undefined;
+
+export function buildLot(
+  l: Local,
+  lot: Lot,
+  ground: Ground,
+  joint?: RoadJoint,
+): void {
   const { site } = lot;
   const baseY = ground(site.x, site.z);
   const { centre, left, right, hl, hr, dl, dr } = lotShape(lot);
@@ -1594,6 +1660,70 @@ export function buildLot(l: Local, lot: Lot, ground: Ground): void {
         }
   }
 
+  /**
+   * Asphalt from a lot edge a-b (local) on to the ribbon's edge across from it (`joint`) and JOIN_UNDER m under it: level
+   * across from the slab's top at a-b to just under the ribbon's top at its edge (not on the ground: the road's shoulder
+   * between stood ridges through it). False where the road is not beside a-b.
+   */
+  function roadJoin(a: V2, b: V2, nx: number, nz: number): boolean {
+    const across = (p: V2): [V2, V2, number] | undefined => {
+      const [wx, wz] = toWorld(site, p[0], p[1]);
+      const j = joint!(wx, wz);
+      if (!j) return undefined;
+      const e = toLocal(site, j.x, j.z) as V2;
+      const dx = e[0] - p[0];
+      const dz = e[1] - p[1];
+      const len = Math.hypot(dx, dz);
+      // (the slab's edge already on the road: nothing to join; nor where the road is not out in front of the edge)
+      if (len < 0.05 || len > JOIN_REACH) return undefined;
+      if ((dx * nx + dz * nz) / len < JOIN_FACING) return undefined;
+      if (Math.abs(j.y - baseY - y(p)) > JOIN_RISE) return undefined;
+      const under: V2 = [
+        e[0] + (dx / len) * JOIN_UNDER,
+        e[1] + (dz / len) * JOIN_UNDER,
+      ];
+      return [e, under, j.y - baseY];
+    };
+    const ja = across(a);
+    const jb = across(b);
+    if (!ja || !jb) return false;
+    const m = Math.max(
+      1,
+      Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5),
+    );
+    const k = 3;
+    const lerp = (p: V2, q: V2, t: number): V2 => [
+      p[0] + (q[0] - p[0]) * t,
+      p[1] + (q[1] - p[1]) * t,
+    ];
+    const ya = y(a);
+    const yb = y(b);
+    // across: k rows from the slab's edge to the ribbon's edge, then one under the ribbon
+    const pt = (u: number, v: number): V3 => {
+      const t = u / m;
+      const edge = lerp(ja[0], jb[0], t);
+      const top = ja[2] + (jb[2] - ja[2]) * t;
+      if (v > k) {
+        const p = lerp(ja[1], jb[1], t);
+        return [p[0], top - JOIN_DROP * 2, p[1]];
+      }
+      const lot = lerp(a, b, t);
+      const ly = ya + (yb - ya) * t;
+      const p = lerp(lot, edge, v / k);
+      return [p[0], ly + (top - JOIN_DROP - ly) * (v / k), p[1]];
+    };
+    for (let u = 0; u < m; u++)
+      for (let v = 0; v <= k; v++) {
+        const q = [pt(u, v), pt(u + 1, v), pt(u + 1, v + 1), pt(u, v + 1)];
+        const up1 =
+          (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) -
+          (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]);
+        if (up1 < 0) q.reverse();
+        l.fan('asphalt', q, LOT_ASPHALT, up, (c) => [c[0], c[2]]);
+      }
+    return true;
+  }
+
   // The open road side: a short bevel of asphalt from the slab's edge to the ground beside it (the road's shoulder), so the lot
   // levels out into the road's level - from higher to lower terrain or the other way - without a lip. The road is drawn over it.
   const BEVEL = 0.9;
@@ -1603,9 +1733,21 @@ export function buildLot(l: Local, lot: Lot, ground: Ground): void {
   const vertexNormal = (side: 1 | -1, k: number): V2 =>
     edgeNormal(side < 0 ? left : right, side, k);
   for (const e of edges) {
-    if (!e.open) continue;
     // (an open end with a mouth to the road has its own apron: buildMouth)
     if (e.cap && e.end !== undefined && mouths.has(e.end)) continue;
+    // Every edge - long side or end cap - with the ribbon's edge out in front of it, within JOIN_REACH and JOIN_RISE:
+    // asphalt from the slab's edge on to the ribbon's own edge and a little under it, its last row just under the ribbon's
+    // top - one clean joint, no ground, bevel or lip between, and nothing poking up through the road's edge. Judged by
+    // where the road is, not by which side of the lot an edge is on, so no lot needs its own case. (Beside a mouth it
+    // runs on past the mouth's flare: the same asphalt, mapped in world space, so the overlap does not show.)
+    // (in pieces of at most JOIN_PIECE: where an edge runs in to the road, its near part joins and the rest keeps its
+    // bevel)
+    if (joint) {
+      const pieces = edgePieces(e.a, e.b);
+      let joined = 0;
+      for (const [p, q] of pieces) if (roadJoin(p, q, e.nx, e.nz)) joined++;
+      if (joined === pieces.length) continue;
+    }
     // (nor do the long edges' rows next to a mouth: their bevels would step out of its apron)
     if (
       !e.cap &&
@@ -1613,6 +1755,7 @@ export function buildLot(l: Local, lot: Lot, ground: Ground): void {
       ((mouths.has(0) && e.end < 3) || (mouths.has(n - 1) && e.end > n - 5))
     )
       continue;
+    if (!e.open) continue;
     // A tail where the strip narrows to nothing along the road (the Vidikovec's west tip): no slab to bevel off, asphalt
     // from its line on to the road's edge instead.
     const t = e.end !== undefined && !e.cap ? tails.get(e.end) : undefined;

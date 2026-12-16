@@ -17,6 +17,8 @@ import type { TerrainSampler } from '../../../world/heightfield';
 import type { Landmark } from '../../../world/landmarks';
 import { addLean, type ScatterInstance } from '../../../world/scatter';
 import type { World } from '../../../world/world';
+import { newRoadQuery } from '../../../world/road';
+import { STAGE_EDGE } from '../../../world/road-slab';
 import { Local } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, subdivide } from '../../ajvatovci/start-row/build/kit';
 import { tileOf } from '../../ajvatovci/start-row/build/materials';
@@ -28,6 +30,7 @@ import {
   slabOutline,
   onLot,
   onLotPaving,
+  type RoadJoint,
   SLAB,
   slabHeight,
   SREDNO,
@@ -577,13 +580,30 @@ export const carParksLandmark = landmark({
     onLot(TRAIL, x, z)
       ? 'tarmac'
       : undefined,
-  // (the Vidikovec's apron on to the road's edge: no crumbled edge beside it)
-  pavedBesideRoad: (x, z) => onLotPaving(VIDIKOVEC, x, z),
+  // (the lots' asphalt on to the road's edge: no crumbled edge or leaves beside it)
+  pavedBesideRoad: (x, z) =>
+    [SREDNO, SREDNO_BUS, VIDIKOVEC, TRAIL].some((lot) =>
+      onLotPaving(lot, x, z),
+    ),
   groundOverride: (ground) =>
     slabHeight([SREDNO, SREDNO_BUS, VIDIKOVEC, TRAIL], (x, z) =>
       ground.height(x, z),
     ),
-  build: (at, ground) => {
+  build: (at, ground, world) => {
+    // The stage ribbon's outer edge across from a point (road-mesh.ts: its outer column at the half width x STAGE_EDGE,
+    // 2 cm over the ground there).
+    const q = newRoadQuery();
+    const joint: RoadJoint | undefined = world
+      ? (x, z) => {
+          if (!world.road.query(x, z, q).found || q.distance > 8)
+            return undefined;
+          const s = world.road.at(q.along);
+          const lat = (Math.sign(q.lateral) || 1) * q.halfWidth * STAGE_EDGE;
+          const ex = s.x + s.tz * lat;
+          const ez = s.z - s.tx * lat;
+          return { x: ex, z: ez, y: world.analytic.height(ex, ez) + 0.02 };
+        }
+      : undefined;
     for (const [lot, tile] of [
       [SREDNO, 'sredno-lot'],
       [SREDNO_BUS, 'sredno-bus-lot'],
@@ -591,7 +611,7 @@ export const carParksLandmark = landmark({
       [TRAIL, 'trail-lot-slab'],
     ] as const) {
       const l = at(lot.site, tile);
-      buildLot(l, lot, ground);
+      buildLot(l, lot, ground, joint);
       // Height of a point of the lot's frame over the frame's base.
       const base = ground(lot.site.x, lot.site.z);
       const gy = (x: number, z: number): number => {

@@ -762,11 +762,14 @@ function besideLanes(world: World, s: RoadSample): [boolean, boolean] {
         ? gen.netField.pavedByOther(x, z, s.y, gen.net.stage)
         : undefined;
     // (under the map's own ribbon any other road paved against the edge - a merging way laid edge to edge, a side
-    // road's pad - is one surface with it: no dusty rim across it, the side road past Vodno's finish)
+    // road's pad, a car park's asphalt joined on to it - is one surface with it: no dusty rim across it, the side road
+    // past Vodno's finish, its car parks)
     out[side > 0 ? 0 : 1] =
       !!w?.tpl.stageTarmac ||
       (!!gen.net?.stageRibbon &&
-        (!!w || !!gen.netField?.occupied(x, z, 0, false, true)));
+        (!!w ||
+          !!gen.netField?.occupied(x, z, 0, false, true) ||
+          world.landmarks.some((l) => !!l.pavedBesideRoad?.(x, z))));
   }
   return out;
 }

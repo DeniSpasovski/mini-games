@@ -424,8 +424,8 @@ function raggedEdge(poly: [number, number][], seed: number): number[] {
   return out;
 }
 const vidikovecCut = lotMeshSink(VIDIKOVEC);
-const vidikovecTail = lotTailSink(VIDIKOVEC);
-/** The drawn terrain's cut at the Vidikovec's walls, its garden's and under its west tail (`MapDef.terrain.meshSink`): the largest. */
+const joinSinks = [VIDIKOVEC, SREDNO, SREDNO_BUS, TRAIL].map(lotTailSink);
+/** The drawn terrain's cut at the Vidikovec's walls, its garden's and under the lots' road joints (`MapDef.terrain.meshSink`): the largest. */
 export const LOT_MESH_SINK = (
   x: number,
   z: number,
@@ -433,7 +433,8 @@ export const LOT_MESH_SINK = (
 ): number => {
   const a = vidikovecCut(x, z, height);
   const b = gardenMeshSink(x, z, height);
-  const c = vidikovecTail(x, z);
+  let c = 0;
+  for (const f of joinSinks) c = Math.max(c, f(x, z));
   const ab = Math.abs(a) >= Math.abs(b) ? a : b;
   const abc = Math.abs(ab) >= c ? ab : c;
   const d = stepsEdgeSink(x, z);
