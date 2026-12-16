@@ -32,7 +32,7 @@ stay next to the tests that use them. A new game gets its own `tests/<id>/`, `in
 ## CI (`.github/workflows/ci.yml`)
 
 Runs on pull requests and on pushes to `main`, nine jobs (`changes` picks the integration tests, the other eight run in parallel): rally tests, rally integration tests, hole tests, kaboom tests, kaboom integration tests,
-hole integration tests, a shared job (type check + lint + `test:shared`) and the browser smoke test (dev server + headless
+hole integration tests, a shared job (`npm run typecheck` for `src`, `tests/` and `integration-tests/`, lint, Prettier check, `test:shared`; locally `npm run check`) and the browser smoke test (dev server + headless
 Chrome on the SwiftShader GPU). A new script or folder needs a CI step in the same change, otherwise it silently never runs.
 
 **Browser smoke** (`npm run test:smoke`, against `npm run dev:noreload`: HMR reloads from other sessions cause false failures;

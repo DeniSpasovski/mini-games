@@ -11,7 +11,8 @@
 - `npm run preview` - preview the build
 - `npm run test` (rstest, fast `tests/` only; per game: `test:rally` / `test:hole` / `test:kaboom`) · `npm run test:integration` (slow playtests in `integration-tests/<game>/`) · `npm run test:watch` · `npm run lint` (rslint) · `npm run format` (Prettier)
 - `npm run test:smoke -- --base http://localhost:<port>` - headless Chrome loads a rally stage + map / car viewer, fails on any console / WebGL error (`testing` skill)
-- `npx tsc --noEmit -p tsconfig.json` - type check (the build does not)
+- `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on
+- `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots)
 
 ## Public repo and licences - read before adding anything
 
@@ -102,6 +103,7 @@ into `DETAILS.md`, never up.
 - `scripts/portal/wordmarks.py`: a title in a font -> white outlined `wordmark.svg` (portal header and the game covers; usage in its header);
   `og-image.mjs`: retakes the portal's 1200x630 link preview `public/og-image.jpg` (dev server running)
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
+- `scripts/rally/verify.mjs` + `verify-spots.json`: the same views as proof of a change (before | after sheet, console errors, draw calls, triangles); add a spot for a feature worth re-checking
 - `scripts/rally/night-sky-data.py`: the rally night sky data (`engine/night-sky/`: `stars.bin`, `moon.webp`, `milky-way.webp`) from the Yale Bright Star Catalogue and the NASA SVS Moon Kit and Deep Star Maps (usage in its header)
 - `scripts/ground/bake.py`: the rally terrain tiles (`engine/ground/*.webp`) from Poly Haven scans (ids and tuning in the script)
 - `scripts/facades/bake.py`: the wall and roof tiles of the rally buildings (`engine/facades/*.webp`) from Poly Haven scans (ids and tuning in the script)
@@ -187,7 +189,8 @@ into `DETAILS.md`, never up.
   other projects run node too.
 - The orchestrator (the session doing the work) runs the agents in `.claude/agents/` before reporting work done:
   `pre-report-check`, briefed with the user's exact words, the files it changed and the dev server URL; after a visual fix,
-  `visual-verify` on every camera link the user sent and the mirrored case (rear lamps, the other bridge end).
+  `visual-verify` on every camera link the user sent and the mirrored case (rear lamps, the other bridge end); a rally view is
+  also a `verify:rally` spot (before | after against main).
 - A small ask gets a small diff; name a bigger fix in one sentence instead of doing it.
 
 ## Pull requests and commits

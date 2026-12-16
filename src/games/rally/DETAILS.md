@@ -1200,6 +1200,8 @@ the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chas
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
 
+`scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change, not as repo pictures: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (before -> after) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
+
 | Picture                        | Stage            | Car           | Position                    | Season, time  | Shows                                                                                                          |
 | ------------------------------ | ---------------- | ------------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
 | `ajvatovci/start-street.jpg`   | ajvatovci        | skoda_rally   | 200 m                       | summer 07:30  | Start street between the warehouses                                                                            |
