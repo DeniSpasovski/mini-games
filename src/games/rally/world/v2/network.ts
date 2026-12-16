@@ -504,6 +504,10 @@ const CROSS_RUN = 120;
 const MEDIAN_DECK_REACH = 16;
 /** A wall's coping reaches this far behind its face (m, mesh.ts WALL_BACK). */
 const SEAT_BACK = 3.1;
+/** Probes under a cut wall's coping for a road behind it (m past its face). */
+const SEAT_PROBES = [0.5, 1.2, 2, 2.6, SEAT_BACK];
+/** A ramp of the parkway (a motorway / trunk link). */
+const PARKWAY_RAMP = /^(motorway|trunk)_link$/;
 /** A `wallStyles` low wall stands where the land behind it rises at least this much over the road edge (m). */
 const LOW_WALL_MIN = 0.3;
 /** A median running up to a decked median: levelled edge to edge over this many m (along the stage road) off the slab's
@@ -7390,6 +7394,30 @@ export class Network {
         if (cut > (carried[i] ? ROAD_STEP : dl.maxCut)) {
           type[i] = WALL_CUT;
           top[i] = Number.isFinite(nearTop) ? nearTop : hi;
+          // (a street's wall with a ramp of the parkway right behind its coping (the parkway's own edge: below): the
+          // wall carries that ramp's edge at its level, no stone slab standing over its lanes - the abutment by the
+          // on-ramp at westbound 6 788 m)
+          if (!carried[i] && !/^(motorway|trunk)/.test(w.kind))
+            for (const o of SEAT_PROBES) {
+              const lw = worldT(w, i, 0, (foot + wallOff(w, i, side) + o) * sg);
+              const px = x[i] + tz[i] * lw;
+              const pz = z[i] - tx[i] * lw;
+              const r = surfaceAt(px, pz, w, E);
+              if (r === undefined) continue;
+              const q = onRoad(px, pz, r, w);
+              if (
+                q &&
+                !q.stage &&
+                !q.corr &&
+                PARKWAY_RAMP.test(q.kind) &&
+                r - E > ROAD_STEP &&
+                r < top[i] + WALL_PARAPET
+              ) {
+                top[i] = Math.min(top[i], r);
+                carried[i] = 1;
+              }
+              break;
+            }
         } else if (fill > dl.maxFill) {
           type[i] = WALL_FILL;
           top[i] = E + 1.0;
