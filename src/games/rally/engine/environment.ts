@@ -264,8 +264,8 @@ const V2 = {
    */
   bounce: 0.15,
   bounceGrey: 0.65,
-  /** Haze added to the map's turbidity, the exposure's gain and the grade's saturation / warmth on top of the map's. */
-  haze: 0,
+  /** Aerosols x the map's (`mieFromTurbidity`), the exposure's gain and the grade's saturation / warmth on top of the map's. */
+  mieScale: 1,
   gain: 1,
   saturation: 1,
   warmth: 0,
@@ -317,30 +317,29 @@ const V2 = {
 };
 
 /**
- * `?light=2` (trial): a bright, soft, hazy summer day, as in a photo of the stage. More haze in the air (`haze`, added
- * to the map's turbidity: a whiter sky giving ~27 % of the light at 30 deg), its fill in its own colour (not greyed)
- * and lifted so a shadow on the road stays ~35-40 % of the sunlit road, the bounce in the ground's own colour at the
- * share real ground sends back (~0.1), the light halfway from `V2.white` to neutral, the exposure up (`gain`, ~half a
- * stop) and the grade less saturated, a little warm.
+ * `?light=2` (trial): a bright, soft, hazy summer day, matched on a photoreal render of the Jackie start. Three times the
+ * map's aerosols (`mieScale`: a pale sky giving ~35-40 % of the light, so a shadow on the road is ~40 % of the sunlit
+ * road) with the physical fill in its own colour, the bounce in the ground's own colour at the share real ground sends
+ * back (~0.1), warm light like a camera's daylight setting (grey road and concrete come out warm grey), leaves taking
+ * less light (`leaves`, `leafLit`: olive, not bright green), the exposure up (`gain`) and the grade less saturated.
  */
 const LIGHT_2 = urlString('light') === '2';
-if (LIGHT_2)
+if (LIGHT_2) {
+  const warm = [1.06, 1, 0.9];
+  const l = warm[0] * 0.2126 + warm[1] * 0.7152 + warm[2] * 0.0722;
   Object.assign(V2, {
-    haze: 2,
-    envDiffuse: 1.6,
+    mieScale: 3,
+    envDiffuse: 1.1,
     fillGrey: 0,
     bounce: 0.1,
     bounceGrey: 0.2,
+    leaves: 0.3,
+    leafLit: 0.55,
     gain: 1.4,
-    saturation: 0.75,
-    warmth: 0.05,
-    // Halfway from `V2.white` to neutral: a little of a camera's daylight warmth back.
-    white: V2.white
-      .map((c, i) => (c + [1, 1, 1][i]) / 2)
-      .map(
-        (c, _, w) => c / (w[0] * 0.2126 + w[1] * 0.7152 + w[2] * 0.0722),
-      ) as unknown as typeof V2.white,
+    saturation: 0.8,
+    white: warm.map((c) => c / l) as unknown as typeof V2.white,
   });
+}
 
 const V2_WHITE = new Color(...V2.white);
 const V2_WHITE_V = new Vector3(...V2.white);
@@ -1054,7 +1053,7 @@ export class Environment {
    */
   private applyDaylight(def: EnvironmentDef, elevation: number): number {
     const day = daylight(elevation, {
-      mie: mieFromTurbidity(def.turbidity + V2.haze),
+      mie: mieFromTurbidity(def.turbidity) * V2.mieScale,
       altitude: V2.altitude,
       albedo: V2.albedo,
     });
@@ -1132,7 +1131,7 @@ export class Environment {
    * (cached per air).
    */
   private noonLight(def: EnvironmentDef): { ground: number; sky: number } {
-    const mie = mieFromTurbidity(def.turbidity + V2.haze);
+    const mie = mieFromTurbidity(def.turbidity) * V2.mieScale;
     let e = this.noonCache.get(mie);
     if (e === undefined) {
       const opts = { mie, altitude: V2.altitude, albedo: V2.albedo };

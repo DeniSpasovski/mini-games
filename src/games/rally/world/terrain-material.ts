@@ -10,6 +10,7 @@ import {
 } from 'three';
 import type { EnvironmentDef } from '../maps/shared/types';
 import { getTexture } from '../engine/textures';
+import { urlParam } from '../engine/url-param';
 import {
   GROUND_LAYER,
   GROUND_MEAN,
@@ -703,10 +704,24 @@ const SEASON_LOOK: Record<
 };
 
 /** Per-map grass / crop recolour (EnvironmentDef.groundTint) and the season's scans; undefined = original colours. */
+/**
+ * `?light=2` (trial, engine/environment.ts `LIGHT_2`): the ground as in a photo, on every map: the scans' own mixed
+ * colour shows through (the tint at 0.6 of the map's), with depth (tussocks and hollows), litter and colour variety.
+ */
+const LIGHT_2_GROUND = urlParam('light') === '2';
+
 export function setGroundTint(
   tint: EnvironmentDef['groundTint'],
   season: Season = 'summer',
 ): void {
+  if (LIGHT_2_GROUND && tint)
+    tint = {
+      ...tint,
+      amount: (tint.amount ?? 0.85) * 0.6,
+      depth: Math.max(tint.depth ?? 0, 1),
+      litter: Math.max(tint.litter ?? 0, 0.35),
+      variety: Math.max(tint.variety ?? 0, 0.5),
+    };
   const u = getTerrainMaterial().userData.uniforms;
   u.uTintGrass.value.set(tint?.grass ?? '#ffffff');
   u.uTintAmount.value = tint ? (tint.amount ?? 0.85) : 0;

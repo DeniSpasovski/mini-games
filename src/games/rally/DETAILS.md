@@ -225,8 +225,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   - Sky light: the env scene as a `LightProbe` (SH9) for every material (Lambert trees, crops, far forest and horizon take
     no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
     `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and
-    navy; the exposure meters against it. `?light=2` (trial) is a bright, soft, hazy summer day instead: more haze,
-    a lifted fill in the sky's own colour, a coloured ground bounce, the exposure up, less saturation (`LIGHT_2`). Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
+    navy; the exposure meters against it. `?light=2` (trial) is a bright, soft, hazy summer day instead, matched on a
+    photoreal render: 3x aerosols, warm daylight, olive leaves, the scans' own ground colour with depth (`LIGHT_2`). Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
     terms, everything else takes the terrain's sky in view and loses the share the stand of trees round it shuts out
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
     (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
