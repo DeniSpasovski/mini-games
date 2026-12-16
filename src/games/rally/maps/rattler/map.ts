@@ -205,7 +205,11 @@ export const rattlerMap: MapDef = {
   terrain: {
     baseHeight: 0,
     heightmap: { ...heightmap, offset: START_HEIGHT },
-    layers: [{ scale: 18, amplitude: 0.15, octaves: 2 }],
+    // (a broad swell, and hummocks a few metres across: the floor is not a sheet)
+    layers: [
+      { scale: 18, amplitude: 0.15, octaves: 2 },
+      { scale: 3.2, amplitude: 0.07, octaves: 2 },
+    ],
     // Shale chips at the foot of the cut banks, in patches; hollows and bank feet a shade darker.
     rubble: { at: 'banks', cover: 0.45 },
     bankShade: 0.6,
@@ -623,6 +627,64 @@ export const rattlerMap: MapDef = {
       scale: [0.6, 1.3],
       alignToGround: true,
       sink: 0.08,
+    },
+    // the woodland floor within sight of the road: windfall limbs, root flares, old stumps and a few logs
+    // (several scales of small things, not just ferns on a flat sheet)
+    {
+      asset: 'forest_branches',
+      cover: WOODS,
+      density: 7,
+      detail: true,
+      minRoadDist: 0.8,
+      maxRoadDist: 22,
+      scale: [0.7, 1.3],
+      alignToGround: true,
+      sink: 0.02,
+    },
+    {
+      asset: 'forest_roots',
+      cover: WOODS,
+      density: 3,
+      detail: true,
+      minRoadDist: 1.2,
+      maxRoadDist: 22,
+      maxSlope: 0.5,
+      scale: [0.8, 1.4],
+      alignToGround: true,
+      sink: 0.03,
+    },
+    {
+      asset: 'forest_log',
+      cover: WOODS,
+      density: 0.9,
+      minRoadDist: TRUNK_GAP,
+      maxRoadDist: 30,
+      maxSlope: 0.25,
+      scale: [0.6, 1.1],
+      alignToGround: true,
+      sink: 0.16,
+    },
+    {
+      asset: 'forest_stump',
+      cover: WOODS,
+      density: 0.6,
+      minRoadDist: TRUNK_GAP,
+      maxRoadDist: 30,
+      scale: [0.8, 1.3],
+      sink: 0.05,
+    },
+    // forbs and tall weeds in drifts along the grass strip (goldenrod and fleabane in the onboards), taller than the mown edge
+    {
+      asset: 'tall_weeds',
+      season: ['summer'],
+      cover: [...WOODS, 'meadow', 'regrowth', 'grass'],
+      density: 22,
+      detail: true,
+      mask: { scale: 9, threshold: 0.15 },
+      minRoadDist: 0.7,
+      maxRoadDist: 7,
+      maxSlope: 0.5,
+      scale: [0.7, 1.1],
     },
     // ferns carpet the hardwood floor (hay-scented fern) in drifts, dead bracken in autumn; few under the hemlock
     ...(

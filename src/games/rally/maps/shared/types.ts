@@ -1994,6 +1994,11 @@ export interface GroundTint {
    * blue sky reads as a pale mint frost on the floor 20 - 60 m out.
    */
   sheen?: number;
+  /**
+   * Depth of the soft ground, 0..1 (default 0): tussocks and hummocks in the grass, litter and soil (a bump and darker hollows
+   * between them, `terrain-material.ts` `uDepth`), so the floor is not one flat sheet.
+   */
+  depth?: number;
 }
 
 /**
