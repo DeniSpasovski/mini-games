@@ -217,6 +217,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   replaces `DAY_LIGHT`, `skyBrightness`, `fogColor` and all of `goldenHour` but its grade.
   - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
     disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light.
+  - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
+    sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
   - Sky light: the env scene as a `LightProbe` (SH9) for every material (Lambert trees, crops, far forest and horizon take
     no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
     `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and

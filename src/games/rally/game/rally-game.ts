@@ -21,6 +21,7 @@ import { DAY_LIGHT, Environment } from '../engine/environment';
 import { LIGHTS_MIN_NEED } from '../engine/night';
 import { setHeadBeam, setLampGlow } from '../engine/night-glow';
 import { LampPools } from '../world/lamp-pools';
+import { setStructureNight } from '../world/v2/mesh';
 import { type PhotoLens, PostFx, postFxFromUrl } from '../engine/post-fx';
 import { SunGlare } from '../engine/sun-glare';
 import type { QualitySettings } from '../engine/quality';
@@ -300,6 +301,7 @@ export class RallyGame {
   private readonly lampColor = new Color();
   private lampPos = new Vector3();
   private lampDir = new Vector3();
+  private lampUp = new Vector3();
   private readonly tailColor = new Color();
   private readonly tailPos = new Vector3();
   streamer!: InstanceStreamer;
@@ -796,6 +798,8 @@ export class RallyGame {
     // Street lamps light up at dusk / night, not for a rainy / foggy day (their pools would draw orange smears on the road).
     const streetLamps = lights.day ? 0 : this.env.lightNeed;
     setLampGlow(streetLamps);
+    // (the structures' bounce glow is daylight only)
+    setStructureNight(this.env.lightNeed);
     if (streetLamps >= LIGHTS_MIN_NEED) {
       // Street lamps: light pools on the ground under the lamps (the lens glow is the `lamp_lens` material).
       this.scene.add(
@@ -1116,6 +1120,10 @@ export class RallyGame {
     const root = this.model.root;
     root.updateMatrixWorld();
     const c = this.headlights?.color;
+    this.headlights?.sync();
+    this.headlights?.clip((x, z, r, out) =>
+      this.world.queryColliders(x, z, r, out),
+    );
     if (c) {
       this.lampPos.set(0, 0.7, 2).applyMatrix4(root.matrixWorld);
       this.lampDir.set(0, -0.02, 1).transformDirection(root.matrixWorld);
@@ -1123,7 +1131,8 @@ export class RallyGame {
       for (const p of [this.dust, this.splash, this.gravel, this.haze])
         p?.setHeadlight(this.lampColor, this.lampPos, this.lampDir);
       // Reflectors and reflective boards in the beam.
-      setHeadBeam(this.lampColor, this.lampPos, this.lampDir);
+      this.lampUp.set(0, 1, 0).transformDirection(root.matrixWorld);
+      setHeadBeam(this.lampColor, this.lampPos, this.lampDir, this.lampUp);
     }
     this.lampReflections?.setBrake(brake);
     this.lampReflections?.update(this.camera.position);
