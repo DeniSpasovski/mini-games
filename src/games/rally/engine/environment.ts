@@ -264,6 +264,11 @@ const V2 = {
    */
   bounce: 0.15,
   bounceGrey: 0.65,
+  /** Haze added to the map's turbidity, the exposure's gain and the grade's saturation / warmth on top of the map's. */
+  haze: 0,
+  gain: 1,
+  saturation: 1,
+  warmth: 0,
   /** The sky light a closed stand of trees shuts out (`setSkyVis`): off a face turned sideways or down, off one turned up. */
   standCut: [0.8, 0.45] as const,
   /**
@@ -312,20 +317,22 @@ const V2 = {
 };
 
 /**
- * `?light=2` (trial): shade and bounce as measured in real clear-sky HDRIs instead of the lifted fill above. The fill is
- * the physical sky (x1, its own colour) and the bounce the map's ground at the share real ground sends back (~0.1 of
- * the light on it, shadows and dark soil included), in its own colour. A wall turned from a high sun then gets ~12 % of
- * the light on sunlit ground (was ~20 %), an underside ~10 % and warm. The light keeps `V2.white`: a neutral balance (as
- * the HDRIs are) turned the whole frame yellow with today's grass and ground colours. The exposure follows `envDiffuse`
- * (`applyDaylight`), so sunlit ground stays where it was.
+ * `?light=2` (trial): a bright, soft, hazy summer day, as in a photo of the stage. More haze in the air (`haze`, added
+ * to the map's turbidity: a whiter sky giving ~27 % of the light at 30 deg), its fill in its own colour (not greyed)
+ * and lifted so a shadow on the road stays ~35-40 % of the sunlit road, the bounce in the ground's own colour at the
+ * share real ground sends back (~0.1), the exposure up (`gain`, ~half a stop) and the grade less saturated, a little warm.
  */
 const LIGHT_2 = urlString('light') === '2';
 if (LIGHT_2)
   Object.assign(V2, {
-    envDiffuse: 1,
+    haze: 2,
+    envDiffuse: 1.6,
     fillGrey: 0,
     bounce: 0.1,
     bounceGrey: 0.2,
+    gain: 1.4,
+    saturation: 0.75,
+    warmth: 0.05,
   });
 
 const V2_WHITE = new Color(...V2.white);
@@ -906,7 +913,13 @@ export class Environment {
     setGrade(
       this.night || this.studio || urlString('grade') === 'off'
         ? null
-        : def.grade,
+        : LIGHT_2
+          ? {
+              ...def.grade,
+              saturation: (def.grade?.saturation ?? 1) * V2.saturation,
+              warmth: (def.grade?.warmth ?? 0) + V2.warmth,
+            }
+          : def.grade,
     );
 
     this.scene.fog = this.night
@@ -1034,7 +1047,7 @@ export class Environment {
    */
   private applyDaylight(def: EnvironmentDef, elevation: number): number {
     const day = daylight(elevation, {
-      mie: mieFromTurbidity(def.turbidity),
+      mie: mieFromTurbidity(def.turbidity + V2.haze),
       altitude: V2.altitude,
       albedo: V2.albedo,
     });
@@ -1101,7 +1114,8 @@ export class Environment {
     this.v2Exposure =
       ((def.exposure * V2.lit) /
         (noon.ground + noon.sky * (V2.envDiffuse - 1))) *
-      lowSunLift(luminance(day.sky), noon.sky, V2.duskFrom, V2.duskStops);
+      lowSunLift(luminance(day.sky), noon.sky, V2.duskFrom, V2.duskStops) *
+      V2.gain;
     setAerial(HAZE_TAIL, undefined, day.extinction);
     return V2.envDiffuse;
   }
@@ -1111,7 +1125,7 @@ export class Environment {
    * (cached per air).
    */
   private noonLight(def: EnvironmentDef): { ground: number; sky: number } {
-    const mie = mieFromTurbidity(def.turbidity);
+    const mie = mieFromTurbidity(def.turbidity + V2.haze);
     let e = this.noonCache.get(mie);
     if (e === undefined) {
       const opts = { mie, altitude: V2.altitude, albedo: V2.albedo };
