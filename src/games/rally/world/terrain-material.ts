@@ -703,13 +703,13 @@ const SEASON_LOOK: Record<
   },
 };
 
-/** Per-map grass / crop recolour (EnvironmentDef.groundTint) and the season's scans; undefined = original colours. */
 /**
  * `?light=2` (trial, engine/environment.ts `LIGHT_2`): the ground as in a photo, on every map: the scans' own mixed
  * colour shows through (the tint at 0.6 of the map's), with depth (tussocks and hollows), litter and colour variety.
  */
 const LIGHT_2_GROUND = urlParam('light') === '2';
 
+/** Per-map grass / crop recolour (EnvironmentDef.groundTint) and the season's scans; undefined = original colours. */
 export function setGroundTint(
   tint: EnvironmentDef['groundTint'],
   season: Season = 'summer',
