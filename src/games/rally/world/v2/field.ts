@@ -2159,8 +2159,12 @@ export class NetField {
         )
           b = e;
       if (b && a.d + b.d < this.stripMax(a, b)) {
+        // (beside the map's own stage ribbon, which draws no slab side down to a lower road: a plane edge to edge)
+        const ribbon = net.stageRibbon && (a.w.stage || b.w.stage);
         return Math.min(
-          stripHeight(a.E, b.E, a.d, b.d) + this.bedRise(a, b),
+          (ribbon
+            ? a.E + ((b.E - a.E) * a.d) / Math.max(1e-6, a.d + b.d)
+            : stripHeight(a.E, b.E, a.d, b.d)) + this.bedRise(a, b),
           hard,
           capNear,
         );
@@ -2191,10 +2195,20 @@ export class NetField {
           let h = v.h;
           for (const o of side) {
             if (o.vx * v.vx + o.vz * v.vz >= -0.3) continue;
+            // (the map's own stage ribbon draws no slab side down to a lower road: its verge keeps a bank, the strip
+            // a plane edge to edge - stepped down to the lower road it stood floating over a 2 m pit, Vodno 453-460 m
+            // beside the hotel lane)
+            const ribbon = net.stageRibbon && v.w.stage;
             if (v.d + o.dp < STRIP_MAX)
               // (a narrow strip: the verge is part of the strip edge to edge)
-              h = Math.min(h, stripHeight(v.E, o.Ep, v.d, o.dp));
+              h = Math.min(
+                h,
+                ribbon
+                  ? v.E + ((o.Ep - v.E) * v.d) / (v.d + o.dp)
+                  : stripHeight(v.E, o.Ep, v.d, o.dp),
+              );
             else if (
+              !ribbon &&
               v.E - o.E > STEP_MIN &&
               v.E - o.E <= STEP_FACE &&
               v.E - o.E > (v.d + o.d) * STEP_SLOPE
