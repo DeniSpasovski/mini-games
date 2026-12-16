@@ -368,17 +368,16 @@ export class StageTimer {
  * as an old `v0` run.
  */
 export const STAGE_TIMES_VERSIONS: Record<string, number> = {
-  // +1 on every released stage: a split / finish line crossed outside the road costs +10 s at the finish
-  test: 2,
-  ajvatovci: 3,
-  petralica: 2,
+  test: 1,
+  ajvatovci: 2,
+  petralica: 1,
   // 3: the stage rebuilt on the v2 road engine took over the id (the old one ended at 2): every earlier time is kept as an old run
-  jackie: 4,
+  jackie: 3,
   rattler: 1,
-  galichica_west: 2,
+  galichica_west: 1,
   galichica_east: 1,
   prespa_ohrid: 1,
-  vodno: 4,
+  vodno: 3,
 };
 export const CAR_TIMES_VERSIONS: Record<string, number> = {
   skoda_rally: 3,
