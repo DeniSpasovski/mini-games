@@ -313,17 +313,17 @@ const V2 = {
 
 /**
  * `?light=2` (trial): shade and bounce as measured in real clear-sky HDRIs instead of the lifted fill above. The fill is
- * the physical sky (x1, its own colour), the light neutral like a camera on daylight, and the bounce the map's ground
- * at the share real ground sends back (~0.1 of the light on it, shadows and dark soil included), in its own colour. A
- * wall turned from a high sun then gets ~12 % of the light on sunlit ground (was ~20 %), an underside ~10 % and warm.
- * The exposure follows `envDiffuse` (`applyDaylight`), so sunlit ground stays where it was.
+ * the physical sky (x1, its own colour) and the bounce the map's ground at the share real ground sends back (~0.1 of
+ * the light on it, shadows and dark soil included), in its own colour. A wall turned from a high sun then gets ~12 % of
+ * the light on sunlit ground (was ~20 %), an underside ~10 % and warm. The light keeps `V2.white`: a neutral balance (as
+ * the HDRIs are) turned the whole frame yellow with today's grass and ground colours. The exposure follows `envDiffuse`
+ * (`applyDaylight`), so sunlit ground stays where it was.
  */
 const LIGHT_2 = urlString('light') === '2';
 if (LIGHT_2)
   Object.assign(V2, {
     envDiffuse: 1,
     fillGrey: 0,
-    white: [1, 1, 1] as const,
     bounce: 0.1,
     bounceGrey: 0.2,
   });
