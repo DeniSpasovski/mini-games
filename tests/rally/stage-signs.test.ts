@@ -7,7 +7,7 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
   'stage signs %s',
   (_id, { map, stage }) => {
     const world = new World(map, stage);
-    const { gantries, finishBoards, boards, colliders } = world.signs;
+    const { gantries, finishBoards, boards, colliders, props } = world.signs;
     // A flying finish (`finishSign: 'boards'`): a board in each verge instead of the finish gantry.
     const flying = stage.finishSign === 'boards';
     const q = newRoadQuery();
@@ -40,6 +40,21 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
       for (const c of colliders) {
         world.road.query(c.x, c.z, q);
         if (q.found) expect(q.distance - c.r).toBeGreaterThan(q.halfWidth);
+      }
+    });
+
+    test('each gantry is rigged: guy lines, a generator for its blower, all off the road', () => {
+      expect(props.map((p) => p.asset)).toEqual(
+        gantries.map(() => 'generator'),
+      );
+      for (const p of props) {
+        world.stageRoad.query(p.x, p.z, q);
+        expect(q.distance).toBeGreaterThan(q.halfWidth + 1);
+      }
+      for (const g of gantries) {
+        expect(g.guys).toHaveLength(4);
+        for (const a of g.guys) expect(Math.abs(a.lat)).toBeGreaterThan(g.half);
+        expect(g.cable.length).toBeGreaterThan(2);
       }
     });
   },

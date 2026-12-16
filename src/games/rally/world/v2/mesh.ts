@@ -20,6 +20,7 @@ import jerseyUrl from '../../engine/facades/jersey.webp';
 import jerseyNormalUrl from '../../engine/facades/jersey_n.webp';
 import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import type { SurfaceId } from '../../physics/surfaces';
+import { KERBED_FADE, KERBED_H, KERBED_IN, KERBED_STEP } from './kerbed-island';
 import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
 import { addWorldUniforms, type DryZone } from '../../engine/world-shading';
@@ -3954,13 +3955,6 @@ function underMedians(net: Network, field: NetField, tiles: Tiles): void {
     }
   }
 }
-
-/** A kerbed gore island's stations resampled this often (m); the last this long blends into the land (m). */
-const KERBED_STEP = 1;
-const KERBED_FADE = 2;
-/** Its kerb: this high over the paving, its sloped face this wide (m). */
-const KERBED_H = 0.15;
-const KERBED_IN = 0.15;
 
 /**
  * Kerbed gore islands (`NetworkDef.kerbedIslands`): a kerb high over the paving under them (the way's `goreNose` paves

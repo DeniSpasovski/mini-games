@@ -9,8 +9,10 @@ import {
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
+  Quaternion,
   SphereGeometry,
   Vector2,
+  Vector3,
   type Texture,
 } from 'three';
 import { EVENT_COLOR } from '../assets/builders/teams';
@@ -26,6 +28,8 @@ import {
 } from '../engine/stage-sign-textures';
 import type { RoadSample } from './road';
 import {
+  BLOWER_FWD,
+  BLOWER_OUT,
   BOARD_H,
   BOARD_LEAN,
   BOARD_W,
@@ -33,6 +37,7 @@ import {
   type BoardPlan,
   type GantryPlan,
 } from './stage-signs';
+import { Rng } from '../../../shared/rng';
 import { farShadowCaster } from './far-shadow';
 import type { World } from './world';
 
@@ -174,6 +179,163 @@ const PALETTE: Record<GantryPlan['kind'], Colors> = {
 };
 
 const DARK = new Color('#1b1e23');
+/** Woven polypropylene sandbags (faded tan / olive), the guy lines' braided rope, the blower's cable. */
+const SANDBAG = ['#a8986f', '#c2b796', '#857b5a', '#b0a37e'].map(
+  (c) => new Color(c),
+);
+const ROPE = new Color('#d8d2b8');
+const CABLE = new Color('#16181b');
+
+/**
+ * A filled sandbag lying flat (~62 x 38 x 16 cm), its long side turned by `yaw`: a pillow (full in the middle, thin
+ * seams at the edges, flat underside) gathered into a tied neck at +X.
+ */
+function sandbag(
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  color: Color,
+  tilt = 0,
+): BufferGeometry {
+  const g = new BoxGeometry(1, 1, 1, 8, 2, 6);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const px = p.getX(i);
+    let py = p.getY(i);
+    let pz = p.getZ(i);
+    const fx = Math.sqrt(Math.max(0, 1 - (2 * px) ** 4));
+    const fz = Math.sqrt(Math.max(0, 1 - (2 * pz) ** 4));
+    py = (py + 0.5) * (0.12 + 0.88 * fx * fz) * (py > 0 ? 1 : 0.3);
+    // The neck: the last eighth on +X pinched to a third of the width.
+    if (px > 0.38) pz *= 1 - 0.65 * Math.min(1, (px - 0.38) / 0.12);
+    p.setXYZ(i, px, py, pz);
+  }
+  g.computeVertexNormals();
+  return solid(
+    g.scale(0.62, 0.16, 0.38).rotateZ(tilt).rotateY(yaw).translate(x, y, z),
+    color,
+  );
+}
+
+/** A thin straight line (rope, strap) from a to b, `r` m thick. */
+function line(
+  a: [number, number, number],
+  b: [number, number, number],
+  r: number,
+  color: Color,
+): BufferGeometry {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const len = Math.hypot(dx, dy, dz);
+  const g = new CylinderGeometry(r, r, len, 4, 1, true);
+  // Cylinder runs along +Y: turn it onto the line.
+  g.applyQuaternion(
+    new Quaternion().setFromUnitVectors(
+      new Vector3(0, 1, 0),
+      new Vector3(dx / len, dy / len, dz / len),
+    ),
+  );
+  g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  return solid(g, color);
+}
+
+/**
+ * What holds a real inflatable arch down: sandbags over each pillar's foot mat, a guy line from high on each pillar to a
+ * sandbag stack on a stake ahead of and behind it, and the blower at the foot of one pillar with its cable to the
+ * generator (a catalog asset, placed by the world).
+ */
+function rigging(g: GantryPlan, top: number, rng: Rng): BufferGeometry[] {
+  const out: BufferGeometry[] = [];
+  const bag = () => rng.pick(SANDBAG);
+  [g.half, -g.half].forEach((x, i) => {
+    const y0 = -g.drop[i]; // top of the foot mat
+    // Two bags across each side of the foot mat (the mat is 1.5 m square round the pillar).
+    for (const side of [-1, 1]) {
+      out.push(
+        sandbag(x + side * 0.55, y0, -0.36, (side * Math.PI) / 2, bag()),
+        sandbag(x + side * 0.55, y0, 0.36, (side * Math.PI) / 2, bag()),
+        sandbag(x, y0, side * 0.58, rng.range(-0.15, 0.15), bag()),
+      );
+    }
+  });
+  // Guy lines: from the pillar's outer side two thirds up to the anchors (stake + 3 stacked bags round it).
+  g.guys.forEach((a, k) => {
+    const pillarX = a.lat > 0 ? g.half : -g.half;
+    const out1 = Math.sign(a.lat);
+    const attachY = top * 0.72;
+    const ay = -a.drop;
+    const stake: [number, number, number] = [a.lat, ay + 0.35, a.fwd];
+    out.push(
+      line(
+        [pillarX + out1 * 0.4, attachY, Math.sign(a.fwd) * 0.25],
+        stake,
+        0.011,
+        ROPE,
+      ),
+      solid(
+        new CylinderGeometry(0.018, 0.012, 0.5, 5).translate(
+          a.lat,
+          ay + 0.2,
+          a.fwd,
+        ),
+        '#5d6166',
+      ),
+    );
+    const yaw = Math.atan2(a.lat - pillarX, a.fwd) + rng.range(-0.3, 0.3);
+    out.push(
+      sandbag(a.lat - 0.05, ay, a.fwd + 0.18, yaw + Math.PI / 2, bag()),
+      sandbag(a.lat + 0.05, ay, a.fwd - 0.18, yaw + Math.PI / 2, bag()),
+      sandbag(a.lat, ay + 0.1, a.fwd, yaw + Math.PI / 2 + 0.2, bag(), 0.05),
+    );
+    if (k % 2 && rng.chance(0.5))
+      out.push(sandbag(a.lat + 0.35, ay, a.fwd, yaw, bag()));
+  });
+  // The blower: a drum fan on a tube stand, grille out, motor on the back, its sleeve into the pillar foot.
+  const side = g.powerSide;
+  const px = side * g.half;
+  const bi = side > 0 ? 0 : 1;
+  const by = -g.drop[bi];
+  const bx = side * (g.half + BLOWER_OUT);
+  const fz = BLOWER_FWD;
+  const drum = (r: number, len: number, x: number, color: string) =>
+    solid(
+      new CylinderGeometry(r, r, len, 16)
+        .rotateZ(Math.PI / 2)
+        .translate(x, by + 0.38, fz),
+      color,
+    );
+  out.push(
+    drum(0.25, 0.3, bx, '#c23a2c'),
+    drum(0.255, 0.03, bx + side * 0.15, '#3a3d42'),
+    drum(0.21, 0.02, bx + side * 0.165, '#8d9196'),
+    drum(0.11, 0.2, bx + side * 0.25, '#2a2d31'),
+    // Stand: two tube feet across the drum.
+    box(0.05, 0.12, 0.5, bx - 0.08, by + 0.07, fz, '#2a2d31'),
+    box(0.05, 0.12, 0.5, bx + 0.08, by + 0.07, fz, '#2a2d31'),
+    solid(
+      new CylinderGeometry(0.17, 0.2, BLOWER_OUT - 0.15 - 0.4, 10)
+        .rotateZ(Math.PI / 2)
+        .translate(px + (side * (0.4 + BLOWER_OUT - 0.15)) / 2, by + 0.38, fz),
+      g.kind === 'start' ? '#2b3f8c' : '#a52419',
+    ),
+  );
+  // The power cable lying on the ground.
+  for (let i = 1; i < g.cable.length; i++) {
+    const a = g.cable[i - 1];
+    const b = g.cable[i];
+    out.push(
+      line(
+        [a.lat, -a.drop + 0.025, a.fwd],
+        [b.lat, -b.drop + 0.025, b.fwd],
+        0.012,
+        CABLE,
+      ),
+    );
+  }
+  return out;
+}
 
 /** Geometry (road-local) of one gantry, split by material. */
 function gantry(
@@ -253,6 +415,7 @@ function gantry(
     box(0.08, 0.14, 0.08, 0.6, clockY + 0.42, 0, '#8a8f96'),
   );
   add(clockTexture(g.kind), ...bothSides(1.7, 0.64, 0, clockY, 0.155));
+  solids.push(...rigging(g, top, new Rng(g.kind === 'start' ? 11 : 23)));
   return { solid: solids, textured: maps };
 }
 
