@@ -630,6 +630,9 @@ const CHANNEL_MIN = 3;
 const CHANNEL_MAX = 600;
 /** A through road's crosswalk starts this far past the end of the mouth's opening on it (m; `Junction.mouth.hostArms`). */
 const HOST_CROSSING = 0.4;
+/** A stage mouth whose corners leave the stage edge more than this far apart along the way (m) is cut past the farther
+ *  one (`stageMouth`). */
+const MOUTH_SKEW = 3;
 /** Segments per rounded corner of a stage mouth. */
 const MOUTH_ARC = 8;
 /** A stage mouth's paving reaches this far inside the stage edge, under the stage's own pavement (m). */
@@ -4956,8 +4959,15 @@ export class Network {
     const reach = host.gap?.(sides[0].sA, sides[1].sA);
     // the way's own surface starts where the nearer corner's arc ends (`r` up its edge from where it leaves the stage
     // edge); the other corner's arc ends `r` up its own edge, over the way's start (a skewed mouth: no long wedge)
+    // (unless the far corner's arc ends well past it: then the outline ran back down the way's edge from that arc's end to
+    // the cut, a sliver along the stage edge with bare ground between it and the paving, Vodno 449 m - the mouth then
+    // runs on to the far arc's end)
     const c0 = Math.min(...sides.map((q) => q.c));
-    const len = Math.min(w.al.length - 0.5, c0 + r);
+    const c1 = Math.max(...sides.map((q) => q.c));
+    const len = Math.min(
+      w.al.length - 0.5,
+      (c1 - c0 > MOUTH_SKEW ? c1 : c0) + r,
+    );
     if (len < 1) return;
     if (atEnd) w.cut1 = len;
     else w.cut0 = len;

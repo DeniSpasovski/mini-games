@@ -2049,7 +2049,12 @@ export class NetField {
       const dh = Math.abs(a.E - b.E);
       if (a.dp + b.dp < this.stripMax(a, b)) {
         // (a raised planting bed between the two carriageways, `medianBeds`: the plane that far over their edges)
-        const plane = stripHeight(a.Ep, b.Ep, a.dp, b.dp) + this.bedRise(a, b);
+        // (beside the map's own stage ribbon, which draws no slab side down to a lower road: the plane itself -
+        // stepped down to the lower edge, a 2 m pit beside the stage where a mouth opens its verge, Vodno 455-460 m)
+        const plane =
+          (net.stageRibbon && (a.w.stage || b.w.stage)
+            ? a.Ep + ((b.Ep - a.Ep) * a.dp) / Math.max(1e-6, a.dp + b.dp)
+            : stripHeight(a.Ep, b.Ep, a.dp, b.dp)) + this.bedRise(a, b);
         strip = true;
         cap = Math.min(cap, plane);
         floor = plane;
