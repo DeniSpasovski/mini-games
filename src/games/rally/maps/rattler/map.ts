@@ -167,9 +167,10 @@ const DEEP_WOODS = ['trees', 'beech', 'pine', 'hemlock', 'plantation', 'birch'];
 /**
  * The woods' tall trees (not the meadows' lone ones) keep 30 % past 40 m from the road and from every open side: the
  * flat stand is seen only through its first rows, and its hidden depth costs GPU time (rally DETAILS.md, Performance
- * rules). 40 m = the stage's reset (game/stage.ts CUT_MAX): no driver reaches a thinned stand.
+ * rules). 40 m = the stage's reset (game/stage.ts CUT_MAX): no driver reaches a thinned stand. Past 40 m from the road a tree line
+ * keeps its first 15 m (about three rows) as trees, the rest are impostors (the meadows' cost).
  */
-const DEEP = { from: 40, keep: 0.3, woods: DEEP_WOODS };
+const DEEP = { from: 40, keep: 0.3, woods: DEEP_WOODS, rows: 15 };
 /** The tall woods' rules thinned deep in the stand (`ScatterRule.deep`). */
 function thinWoods(rules: ScatterRule[]): ScatterRule[] {
   return rules.map((r) =>

@@ -1558,10 +1558,12 @@ export interface ScatterRule {
    * Deep in the woods only `keep` of the instances (picked by a hash of the spot: the kept ones stay as they are): past
    * `from` m from the stage road's edge and from every land cover cell outside `woods` (a meadow, a clearing, water:
    * its tree line is a first row too). The first rows on every open side stay whole; past the road query's reach the
-   * road distance is the coarse far field's. Free drive keeps every tree (`ScatterContext.thinDeep`). world/scatter.ts,
-   * Landcover `depthAt`.
+   * road distance is the coarse far field's. Free drive keeps every tree (`ScatterContext.thinDeep`). `rows` (m, default
+   * `from`): past `from` from the road, the trees deeper than this behind every open side are marked `deep` (always an
+   * impostor, trees/draw.ts) though not thinned: a tree line keeps its first rows as trees. world/scatter.ts, Landcover
+   * `depthAt`.
    */
-  deep?: { from: number; keep: number; woods: string[] };
+  deep?: { from: number; keep: number; woods: string[]; rows?: number };
   /**
    * A rock band (asset `rock_outcrop`, world/outcrops.ts): each point grows a row of `pieces` along the contour, faces
    * down the slope, `step` m apart at scale 1 (default 2.6), leant back by `lean` x the slope angle (default 0.35);

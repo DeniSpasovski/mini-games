@@ -62,7 +62,12 @@ function landcover(): Landcover {
   } as LandcoverDef);
 }
 
-function field(lc: Landcover, keep: number, thinDeep = true): ScatterField {
+function field(
+  lc: Landcover,
+  keep: number,
+  thinDeep = true,
+  rows?: number,
+): ScatterField {
   return new ScatterField(
     flat,
     road,
@@ -73,7 +78,7 @@ function field(lc: Landcover, keep: number, thinDeep = true): ScatterField {
         cover: ['wood'],
         density: 20,
         scale: [1, 1],
-        deep: { from: 20, keep, woods: ['wood'] },
+        deep: { from: 20, keep, woods: ['wood'], rows },
       },
     ],
     () => true,
@@ -126,6 +131,26 @@ describe('scatter: woods thinned deep in the stand', () => {
       expect(p.deep).toBeUndefined();
     }
     expect(thin.marksDeep).toBe(true);
+  });
+
+  test('rows: trees behind the first rows of a tree line marked deep, only past `from` thinned', () => {
+    const lc = landcover();
+    const all = field(lc, 1).chunk(0, -1).instances;
+    const rows = field(lc, 0.3, true, 12).chunk(0, -1).instances;
+    const depth = (p: { x: number; z: number }) =>
+      lc.depthAt(['wood'], p.x, p.z);
+    // chunk x 0..64: less than 20 m deep nothing is thinned, the same trees stand
+    const shallow = (p: { x: number; z: number }) => depth(p) < 20;
+    expect(rows.filter(shallow).length).toBe(all.filter(shallow).length);
+    const behind = rows.filter((p) => shallow(p) && depth(p) >= 12);
+    const first = rows.filter((p) => depth(p) < 12);
+    expect(behind.length).toBeGreaterThan(3);
+    expect(first.length).toBeGreaterThan(3);
+    for (const p of behind) {
+      expect(p.deep).toBe(true);
+      expect(p.weight).toBeUndefined();
+    }
+    for (const p of first) expect(p.deep).toBeUndefined();
   });
 
   test('free drive (thinDeep false) keeps every tree, still marked deep', () => {

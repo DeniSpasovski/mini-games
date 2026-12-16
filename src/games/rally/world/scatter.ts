@@ -977,25 +977,26 @@ export class ScatterField {
         )
           continue;
         if (rule.maxRoadDist !== undefined && rd > rule.maxRoadDist) continue;
-        // Deep in the woods (`deep`): a hashed share kept, no draw from `rng` (the kept ones stay as they were), each
-        // standing in for the dropped ones in the canopy maps (`weight`).
+        // Behind the first rows (`deep.rows`): marked `deep` (an impostor). Deep in the woods (`deep.from`): a hashed
+        // share kept, no draw from `rng` (the kept ones stay as they were), each standing in for the dropped ones in
+        // the canopy maps (`weight`).
         let weight = 1;
         let deep = false;
-        if (
-          rule.deep &&
-          lc &&
-          rd >= rule.deep.from &&
-          lc.depthAt(rule.deep.woods, x, z) >= rule.deep.from
-        ) {
-          const keep = this.ctx.thinDeep === false ? 1 : rule.deep.keep;
-          if (
-            hash3(Math.floor(x * 16), Math.floor(z * 16), ri, this.seed) /
-              4294967296 >=
-            keep
-          )
-            continue;
-          weight = 1 / keep;
-          deep = true;
+        if (rule.deep && lc && rd >= rule.deep.from) {
+          const depth = lc.depthAt(rule.deep.woods, x, z);
+          if (depth >= (rule.deep.rows ?? rule.deep.from)) {
+            deep = true;
+            if (depth >= rule.deep.from) {
+              const keep = this.ctx.thinDeep === false ? 1 : rule.deep.keep;
+              if (
+                hash3(Math.floor(x * 16), Math.floor(z * 16), ri, this.seed) /
+                  4294967296 >=
+                keep
+              )
+                continue;
+              weight = 1 / keep;
+            }
+          }
         }
         if (
           rule.along &&
