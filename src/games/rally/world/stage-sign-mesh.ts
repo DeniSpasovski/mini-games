@@ -104,41 +104,55 @@ function bothSides(
   return [plane(w, h, x, y, -z, Math.PI), plane(w, h, x, y, z)];
 }
 
-/** Inflatable column (lathe with a bulge per section), `y0` ground .. `top`, a dome on top. */
+/** Half width of a gantry pillar's rounded-square section (m); its banners lie on the front and back faces. */
+const PILLAR_HALF = 0.46;
+
+/**
+ * Inflatable column, `y0` ground .. `top`, a rounded top: a rounded-square section (the banner faces flat, like the
+ * real arches) with faint air seams every ~1 m, the bottom ~0.7 m in the accent colour.
+ */
 function pillar(
   y0: number,
   top: number,
   main: Color,
   accent: Color,
 ): BufferGeometry {
-  const R = 0.44;
+  const R = PILLAR_HALF - 0.02;
   const sections = Math.max(4, Math.round((top - y0) / 0.95));
   const len = (top - y0) / sections;
-  const pts: Vector2[] = [new Vector2(0, y0), new Vector2(R * 1.1, y0)];
+  const pts: Vector2[] = [new Vector2(0, y0), new Vector2(R, y0)];
   for (let i = 0; i < sections; i++)
-    for (let k = 1; k <= 5; k++) {
-      const f = k / 5;
+    for (let k = 1; k <= 4; k++) {
+      const f = k / 4;
       pts.push(
-        new Vector2(
-          R * 0.92 + 0.14 * Math.sin(Math.PI * f),
-          y0 + (i + f) * len,
-        ),
+        new Vector2(R + 0.02 * Math.sin(Math.PI * f), y0 + (i + f) * len),
       );
     }
   for (let k = 1; k <= 6; k++) {
     const a = (k / 6) * (Math.PI / 2);
-    pts.push(new Vector2(R * 0.92 * Math.cos(a), top + 0.42 * Math.sin(a)));
+    pts.push(new Vector2(R * Math.cos(a), top + 0.3 * Math.sin(a)));
   }
-  const g = paint(new LatheGeometry(pts, 14), main);
+  const g = new LatheGeometry(pts, 32);
+  // Round section -> rounded square (superellipse, n = 4).
   const p = g.getAttribute('position');
-  const c = g.getAttribute('color');
-  const dark = main.clone().multiplyScalar(0.84);
   for (let i = 0; i < p.count; i++) {
-    const sec = Math.min(sections - 1, Math.floor((p.getY(i) - y0) / len));
-    const col = sec === 0 ? accent : sec % 2 ? dark : main;
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const t = Math.atan2(x, z);
+    const k =
+      1 /
+      Math.pow(Math.abs(Math.cos(t)) ** 4 + Math.abs(Math.sin(t)) ** 4, 0.25);
+    p.setXYZ(i, x * k, p.getY(i), z * k);
+  }
+  g.computeVertexNormals();
+  const out = paint(g, main);
+  const op = out.getAttribute('position');
+  const c = out.getAttribute('color');
+  for (let i = 0; i < op.count; i++) {
+    const col = op.getY(i) < y0 + 0.95 ? accent : main;
     c.setXYZ(i, col.r, col.g, col.b);
   }
-  return planarUV(g, 1.3);
+  return planarUV(out, 1.3);
 }
 
 /** Round tube along X from -half to +half with rounded ends. */
@@ -318,7 +332,7 @@ function rigging(g: GantryPlan, top: number, rng: Rng): BufferGeometry[] {
       new CylinderGeometry(0.17, 0.2, BLOWER_OUT - 0.15 - 0.4, 10)
         .rotateZ(Math.PI / 2)
         .translate(px + (side * (0.4 + BLOWER_OUT - 0.15)) / 2, by + 0.38, fz),
-      g.kind === 'start' ? '#2b3f8c' : '#a52419',
+      '#30343a',
     ),
   );
   // The power cable lying on the ground.
@@ -390,11 +404,11 @@ function gantry(
           ),
         );
     });
-    // Vertical banner sleeve on the pillar with the name / year, readable from both directions.
-    solids.push(
-      box(0.9, 3.3, 1.1, x, 2.9, 0, col.main.clone().multiplyScalar(0.55)),
+    // Vertical banner on the pillar's front and back faces with the name / year.
+    add(
+      sideTexture(g.kind, title),
+      ...bothSides(0.8, 3.2, x, 2.9, PILLAR_HALF + 0.012),
     );
-    add(sideTexture(g.kind, title), ...bothSides(0.8, 3.2, x, 2.9, 0.555));
   });
 
   // Header: two tubes, dark backing and the banner (map name + year) on both faces.
