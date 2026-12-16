@@ -8679,7 +8679,7 @@ export function barrierRuns(
       (joint0 || s > w.cut0 + 1) &&
       (joint1 || s < L - w.cut1 - 1) &&
       !(w.merge0 && s < net.rampRailFrom(w)) &&
-      !(w.merge1 && L - s < 80);
+      !(w.merge1 && L - s < net.rampRailTo(w));
     if (good) {
       const x = w.al.x[i] + w.al.tz[i] * worldT(w, i, 0, t);
       const z = w.al.z[i] - w.al.tx[i] * worldT(w, i, 0, t);

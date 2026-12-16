@@ -6085,6 +6085,12 @@ export class Network {
     return this.rampRails.find((r) => r.way === osm)?.from ?? 80;
   }
 
+  /** How far short of where way `w` joins another road (m) its barriers end: the map's `rampRails` `to`, else 80. */
+  rampRailTo(w: Way): number {
+    const osm = w.id.split('.')[0];
+    return this.rampRails.find((r) => r.way === osm)?.to ?? 80;
+  }
+
   /** Ramp `w`'s outer barrier kind where the map's `rampRails` names one (on along its cut walls' foot as well). */
   rampBarrier(w: Way): 'jersey' | undefined {
     const osm = w.id.split('.')[0];

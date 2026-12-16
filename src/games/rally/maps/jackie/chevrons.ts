@@ -93,6 +93,8 @@ export function chevronProps(a: ChevronLine, b: ChevronLine): PropPlacement[] {
           z,
           rotY: (Math.atan2(back.x - x, back.z - z) * 180) / Math.PI,
           variant: left ? 1 : 0,
+          // (the median's: in its Jersey, wherever the network puts it)
+          ...(left ? { onBarrier: 4 } : {}),
         });
       }
     }

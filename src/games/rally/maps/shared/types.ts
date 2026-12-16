@@ -1836,6 +1836,11 @@ export interface PropPlacement {
    * ground under them (a sloping street) instead of standing level.
    */
   wheels?: [number, number];
+  /**
+   * Road network maps: stands in the line of the nearest barrier within this many metres (a board on the median Jersey,
+   * its post in the barrier, never on the pavement beside it), its yaw kept.
+   */
+  onBarrier?: number;
 }
 
 /** A town that lights the night sky over a map (`NightSkyDef.towns`). */

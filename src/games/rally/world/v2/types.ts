@@ -387,9 +387,10 @@ export interface NetworkDef {
   /**
    * Exit ramps (OSM way id) whose outer rail starts this far along them (m) in place of 80 m past where they leave the
    * road (drive videos: the rail runs off along the ramp from where its lane opens). `kind` 'jersey': a low concrete
-   * barrier in place of the rail, on along the foot of the ramp's cut walls too.
+   * barrier in place of the rail, on along the foot of the ramp's cut walls too. `to`: on-ramps, the outer rail runs on
+   * to this far (m) short of where the ramp joins the road, in place of 80 m (on to the parapet the merge lane meets).
    */
-  rampRails?: { way: string; from: number; kind?: 'jersey' }[];
+  rampRails?: { way: string; from?: number; to?: number; kind?: 'jersey' }[];
   /**
    * Stretches of a way (its edge id as in `NetworkPatch`, m along it) where the land beside it is a graded grass bank,
    * never a retaining wall (drive videos: the rail along an exit ramp with grass behind it).
