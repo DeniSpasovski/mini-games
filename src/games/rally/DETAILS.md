@@ -149,6 +149,9 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **Sectors:** one bar segment per sector, amber while running, green / yellow against your best run (faster / slower).
 - **Cutting** (`StageTimer.updateCut`): up to `CUT_WARN` (20 m off the road edge) is allowed. Past it the HUD shows `OFF STAGE`
   and a grace timer runs; when it ends, or past `CUT_MAX`, or on a later part of the road, the car is put back where it left.
+- **Missed gates:** a split / finish line crossed with the car's centre more than `GATE_MARGIN` (1 m) beyond the road edge (outside
+  its marker boards) is missed: `MISSED SPLIT n +10s at the finish` on the HUD, no reset; each miss adds `PENALTY_MISSED_GATE` (10 s)
+  to the stage time when the finish line is crossed (`StageTimer.missedGates`; the finish line itself counts too).
 - **Penalties:** manual reset +2 s (+10 s when flipped), forced reset +5 s. Knocked-over marker posts are free, chevron signs only slow the car a bit
   (`breakable` assets, `slow` in the catalog, `world/breakables.ts`): the car drives over them and they tip over until the stage restarts.
 - **Finish:** the car brakes itself to a stop on the run-off (`finishStopControls()`), so every map needs a run-off. The
@@ -471,6 +474,10 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   times bump), a few stones at the outlet. Sized and placed against the carved ground on first use (`gen.culverts`). In rain they run
   (`world/culvert-water.ts`): one muddy ribbon through each pipe, over the apron and down the gully, one draw call, built at full flow
   and lowered by the weather in the shader (nothing drawn when dry; a trickle stays after the rain). Looks only.
+- **Ground depth** (opt-in, `GroundTint.depth` 0..1, Rattler): clumps, tussocks and hummocks in the soft ground (grass, litter,
+  soil) from three `tMacro` octaves: a bump added to the relief and darker hollows (`terrain-material.ts` `uDepth`, no new
+  texture or lookup beyond three macro reads in the fragment shader). Pair it with a low `terrain.layers` hummock layer (1 m grid,
+  physics follows it) and the Rattler floor scatter (windfall limbs, root flares, logs, stumps, forbs within ~22 - 30 m of the road).
 - **Natural ground** (opt-in, `TerrainDef`): `talus` paints bare stony ground on natural slopes in its `slope` range (judged on
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
@@ -1143,9 +1150,11 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
   answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
-  One worker keeps up at 200 km/h; more busy threads cost frame time on a laptop (CPU and GPU share its power). Until a
+  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
+  the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
   tile is in, these maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
-  sampled by the worker in strips nearest the start first, no road-opening pass). A chunk is left out of it while a streamed tile covers it; without it the sky showed through.
+  roads opened as on the coarse tiles, sampled by the worker in strips nearest the start first). A chunk is left out of
+  it while a streamed tile covers it; without it the sky showed through.
   Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
 - A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`). Long synchronous steps
   set their label and `paint()` first.

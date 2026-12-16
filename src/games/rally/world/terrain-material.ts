@@ -200,6 +200,8 @@ export function getTerrainMaterial(
     /** Forest floor under the crowns 0..1 (`GroundTint.shade`): darker, browner humus soil. */
     uFloorShade: { value: 0 },
     uSheen: { value: 1 },
+    /** Ground depth 0..1 (`GroundTint.depth`): tussocks and hummocks in the soft ground (bump + hollows), 0 = flat as before. */
+    uDepth: { value: 0 },
     /** Bump strength (0 = flat, `setTerrainRelief`). */
     uRelief: { value: 1 },
     /** Distance (m) of the second taps and the relief (0 = off, `setTerrainDetail`). */
@@ -298,6 +300,7 @@ export function getTerrainMaterial(
         uniform float uVariety;
         uniform float uFloorShade;
         uniform float uSheen;
+        uniform float uDepth;
         uniform vec3 uTintCrop;
         uniform float uRelief;
         uniform sampler2D tMoist;
@@ -623,6 +626,18 @@ export function getTerrainMaterial(
         wbB /= wbSum;
         vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC + cRub * wbB;
         col *= mix(0.78, 1.16, macro);
+        // Ground depth (\`GroundTint.depth\`): clumps (~0.3 m), tussocks (~0.9 m) and hummocks (~3 m) in the soft ground (grass, litter, soil):
+        // darker in the hollows between them, a little lighter on their crowns (the bump is added to the relief below).
+        float dCav = 0.0;
+        float dSoft = 0.0;
+        if (uDepth > 0.0) {
+          float dTus = texture2D(tMacro, wp * 1.15 + 0.29).r;
+          float dHum = texture2D(tMacro, wp * 0.33 + 0.83).r;
+          dSoft = w.x + 0.8 * lit + 0.5 * w.y;
+          float dClu = texture2D(tMacro, wp * 3.7 + 0.51).r;
+          dCav = (dTus - 0.5) * 0.9 + (dHum - 0.5) * 0.7 + (dClu - 0.5) * 0.5;
+          col *= 1.0 + uDepth * dSoft * 0.9 * dCav;
+        }
         // Bank shade: the foot of a bank and a hollow hold damp, darker soil (the sky light is cut in \`aomap\` below).
         col *= 1.0 - 0.35 * bankAO;
         // Debug: the blended weights, grass green, dirt red, rock blue, gravel white, litter orange, crop yellow.
@@ -635,16 +650,17 @@ export function getTerrainMaterial(
         vec2 terrainSlope = (sG * wb.x + sD * wb.y + sR * wb.z + sV * wb.w + sL * wbL + sC * wbC + sB * wbB) * near;
         float terrainRough = kG * wb.x + kD * wb.y + kR * wb.z + kV * wb.w + kL * wbL + kC * wbC + kB * wbB;
         float terrainH = ((rG - 0.12) * w.x + (rD - 0.35) * w.y + (rR - 0.5) * w.z + (rV - 0.5) * w.w + (rL - 0.4) * lit + (rC - 0.1) * crop + (rB - 0.5) * rub) * 4.0;
+        terrainH += uDepth * dSoft * dCav * 0.8;
         #endif
         `,
       );
   };
   mat.customProgramCacheKey = () =>
     far
-      ? 'rally-terrain-far-v13'
+      ? 'rally-terrain-far-v14'
       : holes
-        ? 'rally-terrain-holes-v19'
-        : 'rally-terrain-v19';
+        ? 'rally-terrain-holes-v20'
+        : 'rally-terrain-v20';
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;
@@ -699,6 +715,7 @@ export function setGroundTint(
   u.uVariety.value = tint?.variety ?? 0;
   u.uFloorShade.value = tint?.shade ?? 0;
   u.uSheen.value = tint?.sheen ?? 1;
+  u.uDepth.value = tint?.depth ?? 0;
   worldUniforms.wsCanopyAO.value = tint?.shade ?? 0;
   const look = SEASON_LOOK[season];
   u.uGroundLook.value.set(
