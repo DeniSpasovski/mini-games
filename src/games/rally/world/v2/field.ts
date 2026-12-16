@@ -107,6 +107,9 @@ const UNDER_DECK_GAP = 2.5;
  * level with it, the two would flicker. */
 const UNDER_LAND_LIFT = 0.04;
 /** City street space under a drawn road / sidewalk / junction / plaza: this far below its top (m). */
+/** Metres out from the stage road's edge over which a stage mouth's paving eases from the stage's height to its own. */
+const MOUTH_EDGE_EASE = 2.5;
+
 export const ROAD_UNDER = 0.1;
 
 /** Just past a kerbless pavement edge the drawn verge lies this much lower (m), easing back over EDGE_EASE m: the slab's
@@ -1462,7 +1465,13 @@ export class NetField {
     const hwR = m.atEnd ? w.sec.paveL : w.sec.paveR;
     const u = (ta + hwR) / (hwL + hwR || 1);
     const c = m.cR + (m.cL - m.cR) * u;
-    const f = smoothstep(c, Math.max(c + 1, m.cut), d);
+    // (and beside the stage road's edge it keeps the stage's height, easing off over MOUTH_EDGE_EASE out from it: a
+    // skewed mouth's corner runs on along the edge past where the way's own height took over - Vodno 117 m, the
+    // ribbon's edge stood 35-65 cm over the corner's paving)
+    const out = Math.abs(p.t) - (p.t > 0 ? st.sec.paveL : st.sec.paveR);
+    const f =
+      smoothstep(c, Math.max(c + 1, m.cut), d) *
+      smoothstep(0, MOUTH_EDGE_EASE, out);
     return he + (hw - he) * f;
   }
 
