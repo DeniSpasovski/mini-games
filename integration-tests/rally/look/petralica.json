@@ -7,11 +7,11 @@
     "bridges": "35 meshes 28272 tris 3cb25787a2d2df71",
     "paths": "77 meshes 221061 tris 632d5c7a03e316c0",
     "properties": "2 meshes 7188 tris 631e0e5160f72316",
-    "stage-signs": "11 meshes 7136 tris d5a2d0eb958897d1",
+    "stage-signs": "11 meshes 15064 tris 3a2ada3262f52fc5",
     "surfaceFade": "1 meshes 648 tris 9aef3f293ab9095e",
     "water": "6 meshes 23512 tris 843c5108d4daa69c"
   },
   "ground": "4f6c450a5e58b6b6",
   "tiles": "af3b4da51088ce34",
-  "scatter": "e827eb20d7075794"
+  "scatter": "558a826dd7db90db"
 }

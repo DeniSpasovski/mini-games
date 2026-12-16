@@ -198,7 +198,7 @@ function sandbag(
   color: Color,
   tilt = 0,
 ): BufferGeometry {
-  const g = new BoxGeometry(1, 1, 1, 8, 2, 6);
+  const g = new BoxGeometry(1, 1, 1, 6, 1, 4);
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const px = p.getX(i);
