@@ -47,6 +47,8 @@ const STRAW: [number, number, number] = [1.08, 1.12, 1.5];
 /** The meadow's seeding grass: green stalks under paler heads (the 1 899 m onboard). */
 const MEADOW_STRAW: [number, number, number] = [0.95, 1.08, 1.15];
 const WOODS = ['trees', 'beech', 'pine', 'hemlock', 'plantation', 'birch'];
+/** October: the green grass cards dulled to the tired olive of the autumn verge (the cards have no autumn sheet). */
+const AUTUMN_GRASS: [number, number, number] = [1.3, 0.92, 0.68];
 
 /**
  * Brush beside the road from the lidar (road-survey.json `brushL` / `brushR`: the share of the cells 1 - 10 m from the
@@ -707,13 +709,25 @@ export const rattlerMap: MapDef = {
       scale: [scale[0], scale[1]],
       sink: 0.05,
     })),
+    // tufts on the hardwood floor; in autumn fewer (under the fallen leaves) and dulled
     {
       asset: 'grass_tuft',
+      season: ['spring', 'summer'],
       cover: ['trees', 'beech', 'young'],
       density: 50,
       detail: true,
       minRoadDist: 0.3,
       scale: [0.6, 1.1],
+    },
+    {
+      asset: 'grass_tuft',
+      season: ['autumn'],
+      cover: ['trees', 'beech', 'young'],
+      density: 18,
+      detail: true,
+      minRoadDist: 0.3,
+      scale: [0.6, 1.1],
+      tint: AUTUMN_GRASS,
     },
     // the grass strip along the gravel (mown by the graders, short and thin in the onboards): green to the stones, its edge wandering 0.15 - 0.6 m off the
     // gravel (two clump fields, one the other's gaps), single tufts and loose stones in the stone band
@@ -723,29 +737,38 @@ export const rattlerMap: MapDef = {
         ['spring_grass', 200, [0.6, 1]],
       ] as const
     ).flatMap(([asset, density, scale]): ScatterRule[] =>
-      [
-        [0.15, false],
-        [0.6, true],
-      ].map(([gap, invert]) => ({
+      (
+        [
+          [0.15, false, false],
+          [0.6, true, false],
+          [0.15, false, true],
+          [0.6, true, true],
+        ] as const
+      ).map(([gap, invert, autumn]) => ({
         asset,
+        // (still green in October, but tired)
+        season: autumn ? ['autumn'] : ['spring', 'summer'],
+        ...(autumn ? { tint: AUTUMN_GRASS } : {}),
         cover: WOODS,
         density,
         detail: true,
-        mask: { scale: 4, threshold: 0, invert: invert as boolean, group: 7 },
-        minRoadDist: gap as number,
+        mask: { scale: 4, threshold: 0, invert, group: 7 },
+        minRoadDist: gap,
         maxRoadDist: 3,
         scale: [scale[0], scale[1]],
       })),
     ),
-    {
+    ...([false, true] as const).map((autumn): ScatterRule => ({
       asset: 'grass_tuft',
+      season: autumn ? ['autumn'] : ['spring', 'summer'],
+      ...(autumn ? { tint: AUTUMN_GRASS } : {}),
       cover: [...WOODS, 'meadow', 'wetmeadow', 'regrowth', 'cutverge', 'grass'],
       density: 8,
       detail: true,
       minRoadDist: -0.1,
       maxRoadDist: 0.2,
       scale: [0.4, 0.7],
-    },
+    })),
     {
       asset: 'rock_small',
       cover: [...WOODS, 'meadow', 'wetmeadow', 'regrowth', 'cutverge', 'grass'],
