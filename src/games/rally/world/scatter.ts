@@ -1068,7 +1068,18 @@ export class ScatterField {
         }
         let tiltX = Math.cos(tiltA) * tiltM;
         let tiltZ = Math.sin(tiltA) * tiltM;
-        if (rule.alignToGround) {
+        let y = ground.height(x, z);
+        if (rule.span) {
+          // (both ends on the ground: the +X end at rotY's heading, YXZ order, so the pitch is the tilt about Z)
+          const l = rule.span * scale;
+          const dx = Math.cos(rotY) * l;
+          const dz = -Math.sin(rotY) * l;
+          const ha = ground.height(x + dx, z + dz);
+          const hb = ground.height(x - dx, z - dz);
+          tiltX = 0;
+          tiltZ = Math.atan2(ha - hb, 2 * l);
+          y = Math.min(y, (ha + hb) / 2);
+        } else if (rule.alignToGround) {
           tiltX += Math.atan2(n.z, n.y);
           tiltZ += -Math.atan2(n.x, n.y);
         }
@@ -1086,7 +1097,7 @@ export class ScatterField {
           asset: rule.asset,
           variant,
           x,
-          y: ground.height(x, z) - (rule.sink ?? 0) * fit,
+          y: y - (rule.sink ?? 0) * fit,
           z,
           rotY,
           scale: fit,

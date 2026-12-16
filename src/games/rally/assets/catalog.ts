@@ -519,6 +519,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: [{ maxDistance: 120, castShadow: false }],
   },
   {
+    id: 'green_weeds',
+    name: 'Green weeds',
+    category: 'vegetation',
+    fade: true,
+    description:
+      'Green nettle stands only, for summer woodland edges: the green cells of the nettle scan (no collision, detail layer only).',
+    variants: 3,
+    lods: [{ maxDistance: 120, castShadow: false }],
+  },
+  {
     id: 'dry_weeds',
     name: 'Dry weeds',
     category: 'vegetation',

@@ -1505,6 +1505,12 @@ export interface ScatterRule {
   tilt?: number;
   /** Align to terrain normal (rocks) instead of upright (trees). */
   alignToGround?: boolean;
+  /**
+   * Long props (logs): half length (m at scale 1) along the model's X. Laid on the ground at both ends (pitched to the
+   * line between the two ground heights, no roll) instead of tilted to the normal under its middle, so an end does not
+   * float over a hummock.
+   */
+  span?: number;
   /** Sink into the ground (m), hides bases on slopes. */
   sink?: number;
   /** Only on these land cover classes (maps with `landcover`). */

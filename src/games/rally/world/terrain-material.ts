@@ -482,6 +482,27 @@ export function getTerrainMaterial(
         }
         bankAO = vGround.y * uBankShade;
         #endif
+        // Ground depth (\`GroundTint.depth\`): hummocks (~3 m), tussocks (~0.9 m) and clumps (~0.3 m) in the soft ground (tMacro
+        // holds 4 blobs a tile: a blob is 1 / (4 x scale) m). In the hollows between them the sward thins over soil and last
+        // year's litter (our own soil and litter scans), and a soil patch's edge breaks up the same way; the hollows are
+        // darker and the bump goes into the relief (below).
+        float dCav = 0.0;
+        if (uDepth > 0.0) {
+          float dHum = texture2D(tMacro, wp * 0.083 + 0.83).r;
+          float dTus = texture2D(tMacro, wp * 0.28 + 0.29).r;
+          float dClu = texture2D(tMacro, wp * 0.83 + 0.51).r;
+          dCav = (dHum - 0.5) * 0.8 + (dTus - 0.5) * 0.8 + (dClu - 0.5) * 0.5;
+          // (bare where the tussocks and clumps part: small openings, not hummock-wide blotches; mostly old litter, a
+          // little soil, which alone reads orange in the sun)
+          float dGap = (dTus - 0.5) * 0.9 + (dClu - 0.5) * 0.6 + (dHum - 0.5) * 0.4;
+          float bare = uDepth * w.x * (1.0 - smoothstep(-0.32, -0.12, dGap)) * 0.55;
+          w.x -= bare;
+          w.y += bare * 0.12;
+          lit += (1.0 - lit) * bare * 0.88;
+          float dEdge = uDepth * 4.0 * w.x * w.y * (dTus - 0.5) * 0.9;
+          w.y = max(0.0, w.y + dEdge);
+          w.x = max(0.0, w.x - dEdge);
+        }
         w *= (1.0 - lit) * (1.0 - rub);
         crop *= (1.0 - lit) * (1.0 - rub);
         // Scans of the layers in use only (a = weight + height, -1 = unused; r = relief height).
@@ -627,18 +648,9 @@ export function getTerrainMaterial(
         wbB /= wbSum;
         vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC + cRub * wbB;
         col *= mix(0.78, 1.16, macro);
-        // Ground depth (\`GroundTint.depth\`): clumps (~0.3 m), tussocks (~0.9 m) and hummocks (~3 m) in the soft ground (grass, litter, soil):
-        // darker in the hollows between them, a little lighter on their crowns (the bump is added to the relief below).
-        float dCav = 0.0;
-        float dSoft = 0.0;
-        if (uDepth > 0.0) {
-          float dTus = texture2D(tMacro, wp * 1.15 + 0.29).r;
-          float dHum = texture2D(tMacro, wp * 0.33 + 0.83).r;
-          dSoft = w.x + 0.8 * lit + 0.5 * w.y;
-          float dClu = texture2D(tMacro, wp * 3.7 + 0.51).r;
-          dCav = (dTus - 0.5) * 0.9 + (dHum - 0.5) * 0.7 + (dClu - 0.5) * 0.5;
-          col *= 1.0 + uDepth * dSoft * 0.9 * dCav;
-        }
+        // (ground depth: the hollows darker, the crowns a little lighter)
+        float dSoft = uDepth > 0.0 ? w.x + 0.8 * lit + 0.5 * w.y : 0.0;
+        col *= 1.0 + uDepth * dSoft * 0.8 * dCav;
         // Bank shade: the foot of a bank and a hollow hold damp, darker soil (the sky light is cut in \`aomap\` below).
         col *= 1.0 - 0.35 * bankAO;
         // Debug: the blended weights, grass green, dirt red, rock blue, gravel white, litter orange, crop yellow.
@@ -651,17 +663,17 @@ export function getTerrainMaterial(
         vec2 terrainSlope = (sG * wb.x + sD * wb.y + sR * wb.z + sV * wb.w + sL * wbL + sC * wbC + sB * wbB) * near;
         float terrainRough = kG * wb.x + kD * wb.y + kR * wb.z + kV * wb.w + kL * wbL + kC * wbC + kB * wbB;
         float terrainH = ((rG - 0.12) * w.x + (rD - 0.35) * w.y + (rR - 0.5) * w.z + (rV - 0.5) * w.w + (rL - 0.4) * lit + (rC - 0.1) * crop + (rB - 0.5) * rub) * 4.0;
-        terrainH += uDepth * dSoft * dCav * 0.8;
+        terrainH += uDepth * dSoft * dCav * 2.4;
         #endif
         `,
       );
   };
   mat.customProgramCacheKey = () =>
     far
-      ? 'rally-terrain-far-v14'
+      ? 'rally-terrain-far-v15'
       : holes
-        ? 'rally-terrain-holes-v20'
-        : 'rally-terrain-v20';
+        ? 'rally-terrain-holes-v21'
+        : 'rally-terrain-v21';
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;
