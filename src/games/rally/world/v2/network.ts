@@ -570,6 +570,8 @@ const CARRIED_NOTCH = 0.2;
 // a node this near (m) the stage road's last sample, its arms within this turn (rad) of the stage's end: the road runs on
 const STAGE_END_JOIN = 3;
 const STAGE_END_TURN = 0.45;
+/** |cos| of an arm's angle with the stage road above which it runs along it (a merge, a lane beside it), below it a T. */
+const STAGE_ALONG = 0.82;
 /** A cut wall at most this far (m) in front of a higher road's fill wall gives way to it (`facedWalls`). */
 const FACE_GAP = 6;
 /** A projection this much further from a way's line than its lateral offset lies past the way's end (m). */
@@ -2516,7 +2518,7 @@ export class Network {
       for (const e of node.ends) {
         const arm = this.armOf(node, e.way, e.atEnd);
         const dot = arm.dx * tx + arm.dz * tz;
-        if (Math.abs(dot) <= 0.82) continue;
+        if (Math.abs(dot) <= STAGE_ALONG) continue;
         if (tip && dot * tip > 0) continue;
         if (isRamp(e.way) || /^(motorway|trunk)$/.test(e.way.kind))
           this.setMerge(e.way, e.atEnd, stage);
@@ -2561,6 +2563,23 @@ export class Network {
   }
 
   /**
+   * A node within the stage road (not at its ends) whose every arm leaves it across it, steeper than a merge: a side
+   * road's T into the stage road.
+   */
+  private teesIntoStage(node: NetNode): boolean {
+    const stage = this.stage;
+    if (node.stage <= 1 || node.stage >= stage.al.length - 1) return false;
+    const i = Math.min(stage.al.n - 1, Math.round(node.stage / STEP));
+    return node.ends.every((e) => {
+      const arm = this.armOf(node, e.way, e.atEnd);
+      return (
+        Math.abs(arm.dx * stage.al.tx[i] + arm.dz * stage.al.tz[i]) <=
+        STAGE_ALONG
+      );
+    });
+  }
+
+  /**
    * A street-grid junction lying on or against a roadway's section (OSM draws the service road's junctions at the
    * parkway's edge): the node moves off the roadway by the gap the sections need, and every arm follows it, eased in
    * over NODE_EASE m - the street never touches the highway, so its junction polygon and corners do not either.
@@ -2573,6 +2592,9 @@ export class Network {
       // junction: it moves off like any other
       if (node.stage >= 0) {
         if (node.ends.some((e) => e.way.into.includes(this.stage))) continue;
+        // (a side road meeting the stage road across it - a T, not a lane alongside - keeps its node on the stage road:
+        // it ends at the stage road's edge, `buildJunctions`; moved off it left a strip of land between the two)
+        if (this.teesIntoStage(node)) continue;
         node.stage = -1;
         node.kind = 'end';
         // (the stage's own end with the road running straight on from it: it stays there, the road paved on past the
