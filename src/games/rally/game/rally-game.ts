@@ -138,6 +138,7 @@ import {
   type RunRecord,
   formatTime,
   PENALTY_CUT,
+  PENALTY_MISSED_GATE,
   PENALTY_RESET,
   PENALTY_RESET_FLIPPED,
   FLIPPED_UP_Y,
@@ -1439,7 +1440,13 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         'small bad',
       );
     }
-    if (e.type === 'split') {
+    if (e.type === 'split' && e.missed) {
+      this.hud.message(
+        `MISSED SPLIT ${e.index! + 1}\n+${PENALTY_MISSED_GATE}s at the finish`,
+        2.5,
+        'small bad',
+      );
+    } else if (e.type === 'split') {
       const d =
         e.sectorDelta !== undefined ? `\n${formatDelta(e.sectorDelta)}` : '';
       this.hud.message(
@@ -1450,7 +1457,13 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       );
     }
     if (e.type === 'finish') {
-      this.hud.message('FINISH', 3, 'good');
+      if (e.missedGates)
+        this.hud.message(
+          `FINISH\n${e.missedGates} missed ${e.missedGates > 1 ? 'gates' : 'gate'} +${e.missedGates * PENALTY_MISSED_GATE}s`,
+          3.5,
+          'small bad',
+        );
+      else this.hud.message('FINISH', 3, 'good');
       const run: RunRecord = {
         time: e.time!,
         car: this.car.id,
