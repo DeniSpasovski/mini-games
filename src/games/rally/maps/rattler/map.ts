@@ -657,12 +657,13 @@ export const rattlerMap: MapDef = {
       asset: 'forest_log',
       cover: WOODS,
       density: 0.9,
-      minRoadDist: TRUNK_GAP,
+      // (a solid log 3 m long: its ends stay as far off the gravel as the trunks)
+      minRoadDist: 5,
       maxRoadDist: 30,
       maxSlope: 0.25,
       scale: [0.6, 1.1],
-      alignToGround: true,
-      sink: 0.16,
+      span: 1.45,
+      sink: 0.08,
     },
     {
       asset: 'forest_stump',
@@ -673,32 +674,19 @@ export const rattlerMap: MapDef = {
       scale: [0.8, 1.3],
       sink: 0.05,
     },
-    // forbs and tall weeds in drifts along the grass strip (goldenrod and fleabane in the onboards), taller than the mown edge
+    // green forbs (nettle stands) in drifts at the wood's edge, out past the mown grass strip (the onboards: a bright
+    // narrow strip at the stones, then weeds, ferns and saplings)
     {
-      asset: 'tall_weeds',
-      season: ['summer'],
-      cover: [...WOODS, 'meadow', 'regrowth', 'grass'],
-      density: 70,
-      detail: true,
-      mask: { scale: 7, threshold: -0.15 },
-      minRoadDist: 0.5,
-      maxRoadDist: 6,
-      maxSlope: 0.5,
-      scale: [0.9, 1.5],
-    },
-    // fern clumps on the shoulder, as in the onboards (the strip between the stones and the trees is ferns and forbs)
-    {
-      asset: 'fern',
+      asset: 'green_weeds',
       season: ['summer'],
       cover: WOODS,
-      density: 55,
+      density: 30,
       detail: true,
-      mask: { scale: 5, threshold: -0.1, group: 9 },
-      minRoadDist: 0.6,
-      maxRoadDist: 5,
+      mask: { scale: 9, threshold: 0.05 },
+      minRoadDist: 1.8,
+      maxRoadDist: 6,
       maxSlope: 0.5,
-      scale: [1, 1.5],
-      sink: 0.04,
+      scale: [0.8, 1.2],
     },
     // ferns carpet the hardwood floor (hay-scented fern) in drifts, dead bracken in autumn; few under the hemlock
     ...(
