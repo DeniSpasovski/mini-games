@@ -949,6 +949,9 @@ export interface Dip {
   mode: 'down' | 'up' | 'force';
 }
 
+/** A side road's walls start this far (m) past its cut where it meets the stage road at grade (`atGrade`). */
+const STAGE_TEE_WALL = 4;
+
 export class Network {
   readonly ways: Way[] = [];
   readonly nodes = new Map<number, NetNode>();
@@ -2573,6 +2576,8 @@ export class Network {
       // junction: it moves off like any other
       if (node.stage >= 0) {
         if (node.ends.some((e) => e.way.into.includes(this.stage))) continue;
+        // (a country road's side roads and tracks meet it at grade: a T at its edge, `atGrade`)
+        if (this.stage.tpl.atGrade) continue;
         node.stage = -1;
         node.kind = 'end';
         // (the stage's own end with the road running straight on from it: it stays there, the road paved on past the
@@ -7137,12 +7142,18 @@ export class Network {
       // (at a joint the same road runs on in the next way: its wall runs on to the node, no gap between the two)
       const joint0 = this.nodes.get(w.nodes[0])?.kind === 'joint' && !w.merge0;
       const joint1 = this.nodes.get(w.nodes[1])?.kind === 'joint' && !w.merge1;
+      // (a side road's T at the stage road's edge, `atGrade`: its walls start a few metres in, clear of the corner -
+      // on a skewed mouth the wall's line reaches the stage road sooner than the way's own)
+      const tee0 =
+        this.nodes.get(w.nodes[0])?.kind === 'stage' ? STAGE_TEE_WALL : 0;
+      const tee1 =
+        this.nodes.get(w.nodes[1])?.kind === 'stage' ? STAGE_TEE_WALL : 0;
       for (let i = 0; i < n; i++) {
         type[i] = WALL_NONE;
         if (w.st[i] === ST_DECK) continue;
         if (
-          (!joint0 && s[i] < w.cut0 + 1) ||
-          (!joint1 && s[i] > L - w.cut1 - 1)
+          (!joint0 && s[i] < w.cut0 + 1 + tee0) ||
+          (!joint1 && s[i] > L - w.cut1 - 1 - tee1)
         )
           continue;
         if ((w.merge0 && s[i] < 40) || (w.merge1 && L - s[i] < 40)) continue;

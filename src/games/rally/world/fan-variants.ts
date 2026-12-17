@@ -9,10 +9,11 @@ import type { Country } from '../maps/shared/types';
 /** Share of the standing fans that wave their country's hand flag. */
 export const FLAG_SHARE = 0.4;
 
-/** Index of the first hand-flag variant of a country (6 outfits each: North Macedonia, then the USA). */
+/** Index of the first hand-flag variant of a country (6 outfits each: North Macedonia, the USA, Germany). */
 const FLAG_BASE: Record<Country, number> = {
   mk: SPECTATOR_FLAG_FROM,
   us: SPECTATOR_FLAG_FROM + 6,
+  de: SPECTATOR_FLAG_FROM + 12,
 };
 
 /** The hand-flag spectator variant for `country`, picked by `r` in [0, 1). */

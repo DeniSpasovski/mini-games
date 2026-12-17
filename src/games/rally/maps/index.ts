@@ -5,6 +5,7 @@ import { ajvatovciInfo } from './ajvatovci/info';
 import { galichicaInfo } from './galichica/info';
 import { jackieInfo } from './jackie/info';
 import { rattlerInfo } from './rattler/info';
+import { glasbachInfo } from './glasbach/info';
 import { petralicaInfo } from './petralica/info';
 import { testMap } from './test/map';
 import { vodnoInfo } from './vodno/info';
@@ -92,6 +93,13 @@ const ENTRIES: MapEntry[] = [
     info: rattlerInfo,
     load: async () => (await import('./rattler/map')).rattlerMap,
     models: ['forest'],
+  },
+  {
+    info: glasbachInfo,
+    load: async () => (await import('./glasbach/map')).glasbachMap,
+    // (park: the race-day tables and the marshals' extinguisher stands; village: the bins; forest: the stumps and logs
+    // in the felled patches)
+    models: ['park', 'village', 'forest'],
   },
 ];
 

@@ -226,6 +226,12 @@ describe('trees', () => {
     expect(hem.height).toBeGreaterThan(12);
     const wp = v('white_pine').info;
     expect(wp.height).toBeGreaterThan(pine.height * 1.2);
+    // Norway spruce: taller and slimmer than the hemlock (a spire, crown narrower than a third of its height).
+    const spr = v('spruce_tree').info;
+    expect(spr.height).toBeGreaterThan(hem.height * 1.2);
+    expect(spr.crown.r[0] / spr.height).toBeLessThan(
+      hem.crown.r[0] / hem.height,
+    );
     expect(wp.crown.c[1] - wp.crown.r[1]).toBeGreaterThan(wp.height * 0.35);
     // Pale-barked birch and plane, white against the oak's brown: at least twice the light (linear).
     const light = (hex: string) =>
@@ -247,6 +253,7 @@ describe('trees', () => {
       'tall_black_pine',
       'hemlock_tree',
       'white_pine',
+      'spruce_tree',
       'juniper',
       'cypress_tree',
       'hedge_cypress',

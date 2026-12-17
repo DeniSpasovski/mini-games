@@ -37,7 +37,7 @@ export interface PlazaIsland {
  * the stage.
  */
 /** Countries a map can be in: their hand flags, and more later (spectator flags: world/fan-variants.ts). */
-export type Country = 'mk' | 'us';
+export type Country = 'mk' | 'us' | 'de';
 
 export interface MapDef {
   id: string;
@@ -952,6 +952,20 @@ export type RoadTexture =
 /** The cover of an earth cut's face (RoadDef.earthCuts). */
 export type EarthCover = 'bare' | 'scrub' | 'grass';
 
+/** A tyre chicane (`RoadDef.chicanes`): walls of stacked tyres from alternating road edges. */
+export interface ChicaneDef {
+  /** The first wall's station (m along the road). */
+  at: number;
+  /** Side of the first wall (+1 = left of the direction of travel); the next one stands on the other side. */
+  first: 1 | -1;
+  /** Walls (default 2: one S). */
+  walls?: number;
+  /** Metres between walls (default 24). */
+  gap?: number;
+  /** How far each wall reaches across the road from its edge (m, default: the road's half width, to the centre line). */
+  reach?: number;
+}
+
 export interface RoadDef {
   points: RoadPoint[];
   /**
@@ -1021,6 +1035,17 @@ export interface RoadDef {
    * grass (a surveyed gravel stage, whose ribbon draws its edge band: world/v2/mesh.ts GRAVEL_OUT).
    */
   cleanVerge?: boolean;
+  /**
+   * Race-day tyre chicanes on the road (a hill climb slows the cars before a fast stretch with walls of stacked tyres):
+   * built as solid `tyre_stack` props by the map (maps/shared/chicane.ts `chicaneProps`), and the autopilot weaves
+   * through them at walking-pace-plus (game/autopilot.ts).
+   */
+  chicanes?: ChicaneDef[];
+  /**
+   * Guard rails close along both edges (a hill-climb course): the autopilot cuts no corners there - a shorter look
+   * ahead and a pull back from the edge (game/autopilot.ts).
+   */
+  railed?: boolean;
   /**
    * Stretches where the verge is not gravel (painted only): `grass` = a strip of grass and moss to the asphalt (under a
    * guard rail), `litter` = earth and dead leaves; `side` +1 = left, both when left out.

@@ -211,7 +211,7 @@ export type NetworkPatch =
     };
 
 /** Region packs: which templates a map's OSM classes get (`templates.ts`). */
-export type PackId = 'nyc' | 'mk-rural' | 'pa-forest';
+export type PackId = 'nyc' | 'mk-rural' | 'pa-forest' | 'de-forest';
 
 export interface NetworkDef {
   data: NetworkData;

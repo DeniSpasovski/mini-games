@@ -2756,15 +2756,18 @@ function wayLines(
       for (const [a, b] of solid)
         for (const d of [-SOLID_GAP / 2, SOLID_GAP / 2])
           paintStrip(net, w, tiles, a, b, t + d, line.w, false, hidden, pf);
-      const inSolid = (a: number) => solid.some(([u, v]) => a + 3 > u && a < v);
-      for (let a = Math.ceil(s0 / 12) * 12; a < s1; a += 12)
+      const dashLen = line.dashLen ?? 3;
+      const every = line.dashEvery ?? 12;
+      const inSolid = (a: number) =>
+        solid.some(([u, v]) => a + dashLen > u && a < v);
+      for (let a = Math.ceil(s0 / every) * every; a < s1; a += every)
         if (!inSolid(a))
           paintStrip(
             net,
             w,
             tiles,
             a,
-            Math.min(s1, a + 3),
+            Math.min(s1, a + dashLen),
             t,
             line.w,
             false,
@@ -8571,6 +8574,48 @@ export function pierClear(
   return true;
 }
 
+/** A German rail opens this far (m) either side of a side road's pavement where it meets the stage road. */
+const DE_MOUTH = 3.5;
+/**
+ * Where a German rail (`railStyle` 'de') on the stage road opens for the side roads and tracks meeting it on side `side`:
+ * [from, to] m along `w`, the side road's pavement and DE_MOUTH m either side (the rails' ends lower into the ground on
+ * both sides of the mouth). Other rail styles run on as before.
+ */
+function railMouths(net: Network, w: Way, side: 0 | 1): [number, number][] {
+  if (w.tpl.railStyle !== 'de' || !w.stage) return [];
+  const out: [number, number][] = [];
+  const al = w.al;
+  for (const nd of net.nodes.values()) {
+    if (nd.stage < 0) continue;
+    for (const e of nd.ends) {
+      const o = e.way;
+      if (o === w || o.internal || o.stage) continue;
+      // (the node's place on w: its nearest sample, within the road's width)
+      let bi = -1;
+      let bd = Infinity;
+      for (let i = 0; i < al.n; i++) {
+        const d = Math.hypot(al.x[i] - nd.x, al.z[i] - nd.z);
+        if (d < bd) {
+          bd = d;
+          bi = i;
+        }
+      }
+      if (bi < 0 || bd > w.sec.paveL + w.sec.paveR + 2) continue;
+      // (the side it leaves to: + = left of w, as the lateral t)
+      const k = e.atEnd ? Math.max(0, o.al.n - 6) : Math.min(o.al.n - 1, 5);
+      const dx = o.al.x[k] - nd.x;
+      const dz = o.al.z[k] - nd.z;
+      const lat = dx * al.tz[bi] - dz * al.tx[bi];
+      if ((lat >= 0 ? 0 : 1) !== side) continue;
+      // (a skewed road's mouth is longer along the stage)
+      const sin = Math.max(0.35, Math.abs(lat) / (Math.hypot(dx, dz) || 1));
+      const half = (o.sec.paveL + o.sec.paveR) / 2 / sin + DE_MOUTH;
+      out.push([al.s[bi] - half, al.s[bi] + half]);
+    }
+  }
+  return out;
+}
+
 export function barrierRuns(
   net: Network,
   field: NetField,
@@ -8593,8 +8638,13 @@ export function barrierRuns(
   // (where the way carries straight on into the next piece the run goes up to its end: one line across the joint)
   const joint0 = net.nodes.get(w.nodes[0])?.kind === 'joint' && !w.merge0;
   const joint1 = net.nodes.get(w.nodes[1])?.kind === 'joint' && !w.merge1;
+  const mouths = !atCutWall ? railMouths(net, w, side) : [];
   for (let i = 0; i < w.al.n; i++) {
     const s = w.al.s[i];
+    if (mouths.some(([a, b]) => s > a && s < b)) {
+      ok.push(false);
+      continue;
+    }
     // on a deck the parapet is the barrier - except where another road runs alongside (the parapet opens there: two
     // carriageway decks side by side keep their median barrier)
     // (the median barrier runs on over a decked median: twin decks are one structure)
@@ -9013,6 +9063,46 @@ function jerseyModel(grime: number, u0: number): Builder {
   }
   return b;
 }
+/** German rail (`railStyle` 'de'): the post's centre behind the beam's ribs (m), the ramp at a free end (m long, m
+ * down), a delineator cap every this many m, its top over the ground (m), its colours (linear). */
+const DE_POST_BACK = 0.25;
+/** The second beam's drop under the first (m): two beams stacked on the same posts (barrier-mesh.ts `TIER2`). */
+const DE_TIER2 = 0.32;
+const DE_RAMP = 12;
+const DE_DROP = 0.8;
+const DE_DELINEATOR = 50;
+const DE_CAP_TOP = 1.02;
+const DE_WHITE: RGB = [0.78, 0.78, 0.76];
+const DE_BLACK: RGB = [0.03, 0.03, 0.03];
+/**
+ * A German rail post on side `sg` (+1 left of the way): the Sigma section (a 10 cm deep C of pressed steel, its back
+ * to the road, open away from it) up to just under the beam's top, and the spacer that holds the beam off it.
+ */
+function sigmaPost(sg: number): Builder {
+  const b = new Builder(8);
+  // (+Z = left of travel: the road is at -sg)
+  const road = -sg;
+  // the back (web) facing the road, the two flanges, their lips
+  b.box(0, road * 0.05, 1, 0, 0.03, 0.003, -0.2, 0.72, RAIL_POST);
+  for (const e of [-1, 1]) {
+    b.box(e * 0.028, 0, 1, 0, 0.003, 0.05, -0.2, 0.72, RAIL_POST);
+    b.box(e * 0.02, -road * 0.048, 1, 0, 0.008, 0.003, -0.2, 0.72, RAIL_POST);
+  }
+  // the spacer from the post's back to the beam's back (a deep C on its side)
+  const back = DE_POST_BACK - 0.08 - 0.05;
+  b.box(
+    0,
+    road * (0.05 + back / 2),
+    1,
+    0,
+    0.035,
+    back / 2,
+    0.47,
+    0.75,
+    RAIL_STEEL,
+  );
+  return b;
+}
 /** The W-beam panel on side `sg` (ribs to the road), its grime map from u0 (u = along / 8, v = height). */
 function railModel(sg: number, u0: number): Builder {
   const b = new Builder(8);
@@ -9333,8 +9423,34 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
         } else {
           // the galvanised W-beam on posts every 2 m of the hand-placed rails (barrier-mesh.ts `RAIL`, its grime map:
           // u = along / 8, v = height), the ribs facing the road
+          const de = w.tpl.railStyle === 'de';
           const beamT = t - sg * 0.12;
-          const postT = beamT + sg * 0.14;
+          const postT = beamT + sg * (de ? DE_POST_BACK : 0.14);
+          const ramped = new Set<Row>();
+          if (de) {
+            // (a German rail's free end - a side-road mouth, the run's start or end, not where it carries on into the
+            // next piece of the way - goes down into the ground over DE_RAMP m, posts and all)
+            const L = w.al.length;
+            const joint0 =
+              net.nodes.get(w.nodes[0])?.kind === 'joint' && !w.merge0;
+            const joint1 =
+              net.nodes.get(w.nodes[1])?.kind === 'joint' && !w.merge1;
+            const joined = (s: number) =>
+              !!w.barrierJoin?.some((j) => Math.abs(j - s) < 0.05);
+            const free0 = !(joint0 && s0 < 0.1) && !joined(s0);
+            const free1 = !(joint1 && s1 > L - 0.1) && !joined(s1);
+            for (const r of rows) {
+              const k =
+                Math.min(
+                  free0 ? r.d - s0 : Infinity,
+                  free1 ? s1 - r.d : Infinity,
+                ) / DE_RAMP;
+              if (k < 1) {
+                r.y -= DE_DROP * (1 - Math.max(0, k)) ** 1.5;
+                ramped.add(r);
+              }
+            }
+          }
           const at = (r: Row, off: number): [number, number, number] => [
             r.x + r.tz * off,
             r.y,
@@ -9368,13 +9484,29 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
               at(rows[k], beamT),
               at(rows[e], beamT),
             );
+            // (a German course rail: a second beam under the first on the same posts, the motorsport double rail)
+            if (de) {
+              const lo = (r: Row): [number, number, number] => {
+                const q = at(r, beamT);
+                return [q[0], q[1] - DE_TIER2, q[2]];
+              };
+              parts.pieces.place(
+                'rail',
+                key,
+                RAIL_PIECE,
+                lo(rows[k]),
+                lo(rows[e]),
+              );
+            }
             k = e;
           }
-          const post = parts.pieces.model('rail:post', () => {
-            const b = new Builder(8);
-            b.box(0, 0, 1, 0, 0.045, 0.04, -0.2, 0.78, RAIL_POST);
-            return b;
-          });
+          const post = de
+            ? parts.pieces.model(`rail:post:de:${sg}`, () => sigmaPost(sg))
+            : parts.pieces.model('rail:post', () => {
+                const b = new Builder(8);
+                b.box(0, 0, 1, 0, 0.045, 0.04, -0.2, 0.78, RAIL_POST);
+                return b;
+              });
           for (const r of rows)
             if (Math.round(r.d) % 2 === 0) {
               const q = at(r, postT);
@@ -9383,6 +9515,36 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
                 q[1],
                 q[2] + r.tz,
               ]);
+              // the white delineator cap on a post every 50 m (by the way's own metres), its black band at the top
+              if (
+                de &&
+                !ramped.has(r) &&
+                Math.round(r.d) % DE_DELINEATOR === 0
+              ) {
+                const top = r.y + DE_CAP_TOP;
+                p.paint.box(
+                  q[0],
+                  q[2],
+                  r.tx,
+                  r.tz,
+                  0.05,
+                  0.035,
+                  top - 0.42,
+                  top - 0.12,
+                  DE_WHITE,
+                );
+                p.paint.box(
+                  q[0],
+                  q[2],
+                  r.tx,
+                  r.tz,
+                  0.052,
+                  0.037,
+                  top - 0.12,
+                  top,
+                  DE_BLACK,
+                );
+              }
             }
         }
       }

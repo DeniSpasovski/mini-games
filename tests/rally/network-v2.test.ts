@@ -316,7 +316,8 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
         `[${map.id}] merges ${merges}, not on their host: ${bad}${at ? ` (first ${at})` : ''}`,
       );
       // (a forest stage has no ramps)
-      if (map.network!.pack !== 'pa-forest') expect(merges).toBeGreaterThan(0);
+      if (!['pa-forest', 'de-forest'].includes(map.network!.pack))
+        expect(merges).toBeGreaterThan(0);
       expect(bad).toBe(0);
     });
 

@@ -1,3 +1,8 @@
+import {
+  CHICANE_SPEED,
+  chicaneAhead,
+  chicaneLine,
+} from '../maps/shared/chicane';
 import { roadSurfaceAt } from '../maps/shared/types';
 import type { VehicleControls } from '../physics/types';
 import { PHYSICS_HZ, type Vehicle } from '../physics/vehicle';
@@ -67,8 +72,21 @@ export class Autopilot {
     const beta = moving ? Math.atan2(vLat, Math.max(0.5, vLong)) : 0;
 
     // Pure pursuit relative to the direction of travel.
-    const look = 8 + Math.max(0, speed) * 0.5;
+    // (in a tyre chicane a short look: pure pursuit cuts the corners, the walls' ends stand on that line)
+    const inChicane = chicaneAhead(this.road.def.chicanes, this.progress) === 0;
+    const railed = this.road.def.railed;
+    const look = inChicane
+      ? 5 + Math.max(0, speed) * 0.2
+      : railed
+        ? 6 + Math.max(0, speed) * 0.35
+        : 8 + Math.max(0, speed) * 0.5;
     const t = this.road.at(this.progress + look);
+    // (a tyre chicane: aim at its line, beside the centre; left = (tz, -tx))
+    const cl = chicaneLine(this.road.def.chicanes, this.progress + look);
+    if (cl) {
+      t.x += t.tz * cl;
+      t.z -= t.tx * cl;
+    }
     const travel = moving
       ? Math.atan2(v.velocity.x, v.velocity.z)
       : Math.atan2(v.forward.x, v.forward.z);
@@ -80,6 +98,15 @@ export class Autopilot {
     const delta = alpha * 1.6 + beta * 1.0;
     // Steer input + = right.
     out.steer = Math.max(-1, Math.min(1, -delta / maxSteer));
+    // (rails along both edges: pull back once the car's side comes within half a metre of the pavement edge)
+    if (railed && q.found) {
+      const over = Math.abs(q.lateral) - (q.halfWidth - 1.4);
+      if (over > 0)
+        out.steer = Math.max(
+          -1,
+          Math.min(1, out.steer + Math.sign(q.lateral) * over * 0.5),
+        );
+    }
 
     // Speed plan: for each point ahead, the speed we could still brake down
     // to its cornering limit (v^2 = v_corner^2 + 2 a d); take the minimum.
@@ -110,6 +137,13 @@ export class Autopilot {
       const braking = Math.max(0, d - flight);
       target = Math.min(target, Math.sqrt(vc * vc + 2 * decel * braking));
     }
+    // (a tyre chicane ahead: brake to walking-pace-plus in time, hold it through the walls)
+    const toChicane = chicaneAhead(this.road.def.chicanes, this.progress);
+    if (toChicane < Infinity)
+      target = Math.min(
+        target,
+        Math.sqrt(CHICANE_SPEED * CHICANE_SPEED + 2 * decel * toChicane),
+      );
     const lateral = q.found ? q.lateral : 0;
     this.lateral = lateral;
     target *= 1 - Math.min(0.5, Math.max(0, Math.abs(lateral) - 1.5) * 0.12);
@@ -160,7 +194,7 @@ export function finishStopControls(
   let brake = sp > 0.3 ? (sp < 1.5 ? 0.9 : Math.min(0.7, 0.45 + sp / 40)) : 0;
   // A short run-out (the road ends soon after the line): brake as hard as the ABS allows while the stopping
   // distance at ~0.5 g does not fit into the road left.
-  if (sp > 3 && pilot.roadLeft - 10 < (sp * sp) / (2 * 5) * 1.3) brake = 1;
+  if (sp > 3 && pilot.roadLeft - 10 < ((sp * sp) / (2 * 5)) * 1.3) brake = 1;
   // ABS (called once per physics step): locked wheels can't steer - from 150 km/h on gravel 0.7 locked all four and
   // slid the car off a bend. Eased, not switched every step (that bounced the car on its springs).
   if (sp > 3) {
