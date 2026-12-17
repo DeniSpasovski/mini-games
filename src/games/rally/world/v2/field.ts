@@ -1,3 +1,4 @@
+import { mouthPaved } from './mouths';
 import type { SurfaceId } from '../../physics/surfaces';
 import {
   Grid,
@@ -3442,6 +3443,8 @@ export class NetField {
     }
     // (a channel's paving and islands: no plant, rock or house on them)
     if (!roadsOnly && this.channelAt(x, z)) return true;
+    // (a side road's mouth on the stage road, its corner curves on the stage road's verge too)
+    for (const m of this.net.stageMouths) if (mouthPaved(m, x, z)) return true;
     return false;
   }
 }

@@ -162,6 +162,27 @@ function onTree(
   ];
 }
 
+/** Covers of the woods: a tree line facing anything else (meadow, wet meadow, young growth, water) is a first row. */
+const DEEP_WOODS = ['trees', 'beech', 'pine', 'hemlock', 'plantation', 'birch'];
+/**
+ * The woods' tall trees (not the meadows' lone ones) keep 30 % past 40 m from the road and from every open side: the
+ * flat stand is seen only through its first rows, and its hidden depth costs GPU time (rally DETAILS.md, Performance
+ * rules). 40 m = the stage's reset (game/stage.ts CUT_MAX): no driver reaches a thinned stand. Past 40 m from the road a tree line
+ * keeps its first 15 m (about three rows) as trees, the rest are impostors (the meadows' cost).
+ */
+const DEEP = { from: 40, keep: 0.3, woods: DEEP_WOODS, rows: 15 };
+/** The tall woods' rules thinned deep in the stand (`ScatterRule.deep`). */
+function thinWoods(rules: ScatterRule[]): ScatterRule[] {
+  return rules.map((r) =>
+    /_tree$|^white_pine$/.test(r.asset) &&
+    !r.rows &&
+    r.maxRoadDist === undefined &&
+    r.cover?.every((c) => DEEP_WOODS.includes(c))
+      ? { ...r, deep: DEEP }
+      : r,
+  );
+}
+
 export const rattlerMap: MapDef = {
   ...info,
   // (stage card: closed forest from above hides the 248 m of climb and the narrow gravel; trees turn one by one in autumn)
@@ -360,7 +381,10 @@ export const rattlerMap: MapDef = {
     // (the onboards: a band of loose stones straight into grass, ferns or leaf litter; no bare earth shoulder)
     cleanVerge: true,
   },
-  scatter: [
+  // Flat closed forest: past 250 m the trees stand behind the first rows (the meadows' tree lines are 40 - 100 m out);
+  // the far forest takes over there.
+  forestDistance: 250,
+  scatter: thinWoods([
     // Northern hardwoods: tall pole timber of beech, maple (beech stands in), oak and birch, thin straight trunks with
     // their crowns 15 - 25 m up and open underneath (the onboard at 300 m); hornbeam only as the young growth below.
     // The tree line stands about a metre from the gravel (lidar median), the crowns open over the road (a fifth of it
@@ -853,7 +877,7 @@ export const rattlerMap: MapDef = {
       young: ['beech_tree', 'hornbeam_tree', 'birch_tree'],
       open: ['shrub', 'meadow'],
     }).flatMap((r) => (r.cover?.includes('trees') ? byBrush(r) : [r])),
-  ],
+  ]),
   // (low limbs over the gravel: the few trees that would hang into the cars' way take another pose)
   treeCrownClear: 1.2,
   // (a few big oaks and birches whose limbs at 4 - 6 m would reach across the gravel stand a few metres further back)
