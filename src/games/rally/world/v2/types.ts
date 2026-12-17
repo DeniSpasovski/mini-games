@@ -389,8 +389,15 @@ export interface NetworkDef {
    * road (drive videos: the rail runs off along the ramp from where its lane opens). `kind` 'jersey': a low concrete
    * barrier in place of the rail, on along the foot of the ramp's cut walls too. `to`: on-ramps, the outer rail runs on
    * to this far (m) short of where the ramp joins the road, in place of 80 m (on to the parapet the merge lane meets).
+   * `deck` 'jersey': on the ramp's deck its outer edge is a Jersey, the road's own run on (no parapet of its own).
    */
-  rampRails?: { way: string; from?: number; to?: number; kind?: 'jersey' }[];
+  rampRails?: {
+    way: string;
+    from?: number;
+    to?: number;
+    kind?: 'jersey';
+    deck?: 'jersey';
+  }[];
   /**
    * Stretches of a way (its edge id as in `NetworkPatch`, m along it) where the land beside it is a graded grass bank,
    * never a retaining wall (drive videos: the rail along an exit ramp with grass behind it).

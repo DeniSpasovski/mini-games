@@ -61,6 +61,14 @@
     "note": "the deck spans the cut wall to wall at its 39 deg skew: both deck edges over the parkway cut from s 155 (twin's outer wall) to s 207 (the stage's right wall, which carries its edge from there) (drive videos our 4:55-4:56, opposite 1:33-1:35)"
   },
   {
+    "op": "setStructure",
+    "edge": "1186631751.0",
+    "from": 115,
+    "to": 131,
+    "kind": "bridge",
+    "note": "the westbound on-ramp's last metres past Vermont Pl: on the bridge's deck over the street (opposite lane video 6:30-6:31: its W-beam ends at the bridge Jersey)"
+  },
+  {
     "op": "pinHeight",
     "node": 8821225260,
     "y": -18.1,

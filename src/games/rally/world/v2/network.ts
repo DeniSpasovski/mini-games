@@ -507,6 +507,8 @@ const MEDIAN_DECK_REACH = 16;
 const SEAT_BACK = 3.1;
 /** Probes under a cut wall's coping for a road behind it (m past its face). */
 const SEAT_PROBES = [0.5, 1.2, 2, 2.6, SEAT_BACK];
+/** A ramp's deck over a street's wall is looked for about this far over the land behind the wall (m, ROAD_STEP each way). */
+const RAMP_DECK_OVER = 1.0;
 /** A ramp of the parkway (a motorway / trunk link). */
 const PARKWAY_RAMP = /^(motorway|trunk)_link$/;
 /** A `wallStyles` low wall stands where the land behind it rises at least this much over the road edge (m). */
@@ -6142,6 +6144,12 @@ export class Network {
     w: Way,
     i: number,
   ): 'jersey' | 'guard_rail' | 'none' | undefined {
+    // (a ramp's deck where the map's `rampRails` says so: the Jersey of the road it joins runs on along it)
+    if (w.st[i] === ST_DECK) {
+      const osm = w.id.split('.')[0];
+      if (this.rampRails.find((r) => r.way === osm)?.deck === 'jersey')
+        return 'jersey';
+    }
     const st = this.stationOf(w, i);
     if (Number.isNaN(st)) return undefined;
     let out: 'jersey' | 'guard_rail' | 'none' | undefined;
@@ -7515,16 +7523,19 @@ export class Network {
               const lw = worldT(w, i, 0, (foot + wallOff(w, i, side) + o) * sg);
               const px = x[i] + tz[i] * lw;
               const pz = z[i] - tx[i] * lw;
-              const r = surfaceAt(px, pz, w, E);
-              if (r === undefined) continue;
+              const seat = surfaceAt(px, pz, w, E);
+              // (the ramp on its own deck there, too far over this road for the land probes: about a parapet over the
+              // land behind the coping - the wall's smoothed top would stand through its lanes, westbound 6 776 m)
+              const r = seat ?? top[i] + RAMP_DECK_OVER;
               const q = onRoad(px, pz, r, w);
+              if (seat === undefined && !q) continue;
               if (
                 q &&
                 !q.stage &&
                 !q.corr &&
                 PARKWAY_RAMP.test(q.kind) &&
                 r - E > ROAD_STEP &&
-                r < top[i] + WALL_PARAPET
+                (seat === undefined || r < top[i] + WALL_PARAPET)
               ) {
                 top[i] = Math.min(top[i], r);
                 carried[i] = 1;

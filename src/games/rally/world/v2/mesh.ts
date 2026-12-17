@@ -8926,16 +8926,22 @@ export function barrierRuns(
       a = -1;
     }
   }
-  // (an on-ramp whose rail the map runs on to the merge, `rampRails` to 0: on to its very end, where the road's own
-  // barrier takes over - the merging pavement beside it opened its last metres, westbound video 6:30-6:31: the W-beam
-  // runs into the bridge Jersey)
+  // (an on-ramp whose rail the map runs on to the merge, `rampRails` to 0: on to its very end - or to its deck's
+  // Jersey - where the road's own barrier takes over - the merging pavement beside it opened its last metres,
+  // westbound video 6:30-6:31: the W-beam runs into the bridge Jersey)
   const last = out[out.length - 1];
   if (
     last &&
     !atCutWall &&
     w.merge1 &&
     net.rampRailTo(w) === 0 &&
-    L - last[1] < RAMP_RAIL_END
+    L - last[1] < RAMP_RAIL_END &&
+    !w.st.some(
+      (st, i) =>
+        st === ST_DECK &&
+        w.al.s[i] > last[1] &&
+        !(side === 1 && net.outerBarrier(w, i) === 'jersey'),
+    )
   )
     last[1] = L;
   return out;

@@ -311,9 +311,9 @@ export const jackieMap: MapDef = {
       // the on-ramp beside the westbound carriageway at 2 000-2 250: a low concrete barrier along its outer edge and at
       // the foot of its concrete wall (drive video 1:41-1:48, far side)
       { way: '5700488', from: 30, kind: 'jersey' },
-      // the westbound on-ramp past Exit 2 (Vermont Pl): its rail runs on along the merge lane up to the bridge's
-      // Jersey (opposite lane video 6:29-6:32)
-      { way: '1186631751', to: 0 },
+      // the westbound on-ramp past Exit 2 (Vermont Pl): its rail runs on along the merge lane up to the bridge, its last
+      // metres on the deck behind the bridge's Jersey (opposite lane video 6:29-6:32)
+      { way: '1186631751', to: 0, deck: 'jersey' },
     ],
     // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
     banks: [
