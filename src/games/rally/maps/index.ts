@@ -77,12 +77,13 @@ const ENTRIES: MapEntry[] = [
   {
     info: petralicaInfo,
     load: async () => (await import('./petralica/map')).petralicaMap,
-    models: ['park', 'village'],
+    // (forest: the woodland floor's limbs, stumps and logs)
+    models: ['park', 'village', 'forest'],
   },
   {
     info: galichicaInfo,
     load: async () => (await import('./galichica/map')).galichicaMap,
-    models: ['park'],
+    models: ['park', 'forest'],
   },
   {
     info: jackieInfo,
@@ -92,7 +93,7 @@ const ENTRIES: MapEntry[] = [
   {
     info: rattlerInfo,
     load: async () => (await import('./rattler/map')).rattlerMap,
-    models: [],
+    models: ['forest'],
   },
 ];
 
