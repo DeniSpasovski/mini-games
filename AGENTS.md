@@ -90,51 +90,13 @@ into `DETAILS.md`, never up.
   `TOY-STORE.md`, `ANIMAL-ISLAND.md`, `CONSTRUCTION-SITE.md` (map design, roster, open tasks)
 - `sources/cars/<car>/`, `sources/maps/<map>/` - files the user shared, git-ignored, never served. Models / data / licence files
   get a row in that folder's `DETAILS.md`; reference photos only in the local `NOTES.md`.
-- `scripts/ci-affected.mjs` - which integration tests CI runs for a change (`testing` skill)
-- `scripts/car-model/`: `scan-mesh.py` (run on every new model after the licence gate: split / panel edges / blob),
-  `assemble-kit.py` (model kit on a sprue -> one body STL), `segment-stl.py` (labels body parts: seeds, regions, boxes, tubes),
-  `stl-to-glb.mjs` (STL -> game GLB with livery-atlas UVs), `stl-wheel-extract.py` + `wheel-stl-to-glb.mjs` (a print model's own
-  rim; `stl-flatten-cap.py` flattens an emblem on its centre cap; `clipR` cuts the spokes on an exact circle and sinks their tips under the lip; `--two-sided` / `--bridge` close a one-sided rim barrel; `glb-wheel-straighten.py` re-centres a wheel GLB rim lip that sits off the axle; `glb-wheel-unshear.py` straightens a wheel GLB whose lip leans against the axle, the Bimmer GT2 BBS wheel's wobble), `chart-probe.py` (atlas chart per triangle, livery debugging), `bake-lamp-sheet.py` (a GLB's own lamp textures -> lamp
-  sheet), `glb-meshopt.mjs` (the build's GLB compression), `side-profile.mjs` (boxy profile from a GLB: fallback body + street cars), `door-plate.py` (rally door-plate position from a GLB: window line + mirror), `cockpit.py` (seat, steering wheel and roof of a GLB's cockpit for `model.cockpit`: where the crew sits);
-  the GLB import steps (`glb-to-parts-stl.py`, `glb-orient.py`, `glb-src-parts.py` ...) are in the `rally-car-import` skill; the street-car
-  and truck bakes (`street-pack-extract.py`, `bake-street-textures.py`, `bake-street-cars.mjs`, `bake-fire-trucks.mjs`, `bake-trucks.mjs`) are in rally `DETAILS.md`
-- `scripts/asphalt/`: `bake.mjs` + `gen.js` (the baked road asphalt tiles, `src/games/rally/engine/asphalt/`; `DETAILS.md` -> Road textures)
-- `scripts/portal/wordmarks.py`: a title in a font -> white outlined `wordmark.svg` (portal header and the game covers; usage in its header);
-  `og-image.mjs`: retakes the portal's 1200x630 link preview `public/og-image.jpg` (dev server running)
+- `scripts/ci-affected.mjs` - which integration tests CI runs for a change (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
+- `scripts/<dir>/`: bake and tool scripts; the header of each says what it does, its inputs and how to run it. Directories: `car-model` (GLB / STL car import: scan,
+  segment, convert, rims, boxy profile, cockpit, lamp sheets; the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
+  `asphalt`, `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
+  `particles`, `plants`, `crops`, `rally/night-sky-data.py`, `portal` (wordmarks, link preview), `data/data-bin.mjs` (moves a baked `*.data.ts`'s packed meshes into `<name>.data.bin`; every mesh baker runs it last),
+  `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
-- `scripts/rally/night-sky-data.py`: the rally night sky data (`engine/night-sky/`: `stars.bin`, `moon.webp`, `milky-way.webp`) from the Yale Bright Star Catalogue and the NASA SVS Moon Kit and Deep Star Maps (usage in its header)
-- `scripts/ground/bake.py`: the rally terrain tiles (`engine/ground/*.webp`) from Poly Haven scans (ids and tuning in the script)
-- `scripts/facades/bake.py`: the wall and roof tiles of the rally buildings (`engine/facades/*.webp`) from Poly Haven scans (ids and tuning in the script)
-- `scripts/kaboom/bake-hdri.py`: the small environment-light HDRIs of the Kaboom levels (`src/games/kaboom/assets/hdri/<level>.hdr`) from Poly Haven 1k HDRIs (ids in the script);
-  `bake-textures.py`: their detail tiles (`assets/textures/<level>.webp`) from Poly Haven 1k scans (ids in the script)
-- `scripts/people/`: `extract-base.py` (a base body GLB -> json with the face uv), `skin-map.py` (paints the face onto the skin map), `bake-base.mjs`
-  (simplifies, packs both bodies into `engine/people-base.data.ts`; run order in its header)
-- `scripts/props/bake-straw.py` - the rally hay bales' straw tile (`engine/props/straw.webp`) from the CC BY "Hay bales" scan (`sources/rally/hay-bales/`)
-- `scripts/props/bake-piles.py` - the sand / crushed-stone heap tiles (`engine/props/pile-*.webp`, `maps/shared/piles.ts`) from CC0 Poly Haven scans (`sources/rally/polyhaven/`)
-- `scripts/props/bake-simready.py` - the rally SimReady props, one group per run (`service` / `park` / `yard` / `village` / `forest`, `assets/builders/simready-<group>.data.ts`: tool chest, tyre rack, jack, park kit + power pole, yard props, village street furniture, forest-floor debris with its own texture atlas `engine/props/simready-forest.*.webp`) from CC BY NVIDIA SimReady Assets (`sources/rally/simready/`) and CC0 Poly Haven glTF models (`sources/rally/polyhaven/`; run with Blender: `blender -b --python ... -- sources/rally/simready`)
-- `scripts/rocks/bake-rocks.mjs` - the rally boulders and small rocks (`assets/builders/rock-models.data.ts`, `engine/props/rocks.*.webp`) from the CC0 Poly Haven "Rock Moss Set 01" (`sources/rally/rocks/`);
-  `bake-cut-face.py`: the road-cut rock face tile (`engine/props/cut-face.*.webp`, `RoadDef.rockCuts`) from the CC0 Poly Haven "Cliff Side" scan
-- `scripts/trees/bake-tree-packs.py` - the rally pack trees and shrubs (`assets/builders/tree-packs.data.ts`, `tree-packs/*`: `pack_pine` / `_oak` / `_fir` / `_birch` / `_maple` / `_elm` / `_willow` / `_lilac` / `_bush`, season leaves, far billboards) from seven CC BY packs by LOLIPOP and two by Jagobo (`sources/rally/trees-v3.5/`)
-- `scripts/trees/bake-bark.py` - the rally trees' scanned bark tiles and their normal tiles (`trees/bark/*.webp`) from CC0 Poly Haven bark scans + normal maps (`sources/rally/bark/`); prints `BARK_GAIN` for trees/materials.ts
-- `scripts/trees/bake-leaves.py` - the generated trees' photo leaf atlases (`trees/leaves/<style>.webp` + `-n.webp`, outlines in `trees/leaf-photos.data.ts`) from the leaf cluster textures of the CC BY LOLIPOP packs (`sources/rally/trees-v3.5/`; sprays per style in its `STYLES`)
-- `scripts/trees/dim-leaf-stems.py` - run after `bake-leaves.py`: dims the pale pack stems of the ovate / round / palmate leaf atlases (idempotent), so they do not glow in the leaf colour next to the dark wood
-- `scripts/data/data-bin.mjs` - moves the packed meshes of a baked `*.data.ts` into `<name>.data.bin` next to it (every mesh baker runs it last; read by `src/shared/data-bin.ts`)
-- `scripts/particles/bake-dust.py` - the rally dust puff atlas (`engine/particles/dust.webp`) from Kenney's CC0 Particle Pack (`sources/rally/kenney/`)
-- `scripts/plants/bake-plants.mjs` - the rally grass / weed / reed card atlases (`engine/plants/*.webp` + `plant-atlas.data.ts`) from CC0 Poly Haven plant
-  models and CC BY Sketchfab reed / cattail models (`sources/rally/plants/`; `--sheets reeds` rebakes one sheet): `layout.ts` places the clumps (seeded), headless Chromium renders, `pack.py` packs and measures
-- `scripts/plants/bake-seasons.py` - the rally reed / weed season sheets (`engine/plants/reeds-autumn.webp`, `reeds-winter.webp`, `weeds-rust.webp` + `season-sheets.data.ts`) recoloured per texel from `reeds.webp` / `weeds.webp`: `python3 -I scripts/plants/bake-seasons.py`
-- `scripts/crops/bake-crops.py` - the CC BY wheat / corn models (`sources/maps/ajvatovci/`) -> rally `crop-models.data.ts`
-- `scripts/realmap/`: `bake.py` (OSM roads, land cover, elevation, buildings -> `maps/<id>/data.json`), `overpass.py`,
-  `buildings.py` (+ the NYC footprints a v2 map's bake lacks: `network.py --city-buildings`), `msroads.py` (Microsoft road detections), `horizon.py` (`horizon.json`), `extend.py` (terrain + water ring around a baked map), `plaza_islands.py` (city junction
-  `junction.json`), `park_block.py` (a city park's lawn, paths, fountain), `nyc_lanes.py` (NYC DOT protected bike lanes), `street_space.py` (NYC planimetric roadbed, sidewalks and medians beside a stage road, paved under the v2 streets), `trace_route.py` (road parts OSM lacks, from a route screenshot), `dem_stream.py` (a stream OSM lacks, from
-  the DEM), `nyc_pull.py` (NYC open data for the Jackie maps: the end box and the west corridor), `east.py` (grows a baked map east with the full bake's roads / land cover / terrain), `west.py` (grows it west: streets,
-  buildings, land cover), `regrid.py` (re-samples a baked map's heightmap grids from its DEM). Jackie v1 (its street model, parkway shift / width and the like, one-off scripts retired 2026-11) is removed; Jackie
-  measures the same from the NYC data in `network_survey.py`. `lidar_bank.py` (`falls.json`: the parkway's cross slope / bank in the bends from the 3DEP lidar ground, both carriageways; `NetworkDef.falls`). `dem_heightmap.py` (re-bakes only the heightmap from a local DEM, GLO-30 on Vodno), `culverts.py` (`culverts.json`: culverts where the DEM's drainage crosses the stage road), `rivers.py` (the "rivers" list in `horizon.json`, run after `horizon.py`), `leaf_type.py` (woods -> pine / mixed / broadleaf
-  from a winter + summer Sentinel-2 scene, run after `bake.py`), `canopy.py` (`canopy.json`: canopy share / stand height grids and the
-  real trees from the Meta / WRI canopy height map, run after `leaf_type.py`; config `ndviFill` closes its gaps from the summer Sentinel-2 scene, `--fill-only` re-applies just that), `lidar_canopy.py` (v2 maps: `canopy.json` trees and heights from the survey lidar along the stage, woods / verge land cover; config `lidarCanopy`), `road_survey.py` (a surveyed gravel stage's `road-survey.json`: height, falls, width, canopy, low spots per metre from a lidar road survey CSV, with `crown` also the tilt and crown fitted to the lidar ground, with `brush` the brush beside the road per 10 m; config `roadSurvey`), `features.py` (config `osm.features`: park furniture,
-  barriers, single trees, signs and fence / wall / guard-rail lines -> `data.json` "features"; runs inside `bake.py` or alone),
-  satellite check: `satellite.py` (aerial photo of a box on the game's grid, git-ignored, never committed), `topdown.mjs`
-  (top-down pictures of the stage from the map viewer, dev server running), `overlay.py` (the two side by side + blended)
 
 ## Skills - read before these tasks (`.claude/skills/<name>/SKILL.md`)
 
@@ -196,6 +158,7 @@ into `DETAILS.md`, never up.
   scoring versions changed. No tables, file-by-file "How", test logs or investigation story (the diff and the thread have it).
 - No "Requested by ..." line and no links to claude.ai project threads or sessions (public repo, private links).
 - Commit messages: one short subject, a few bullets when several things changed; no `Claude-Session:` trailer.
+- CI rejects a PR description or commit with a project / session link, the "Requested by" line or a `Claude-Session:` trailer (`scripts/pr-hygiene.mjs`, workflow `pr-hygiene`).
 
 ## Docs
 

@@ -254,9 +254,9 @@ describe('service park (Ajvatovci start)', () => {
     expect(inStart.every((i) => i.showWithin === undefined)).toBe(true);
     // The back park has more people and is drawn only within 90 m.
     const inBack = on(back);
-    expect(
-      inBack.filter((i) => PEOPLE.has(i.asset)).length,
-    ).toBeGreaterThan(inStart.filter((i) => PEOPLE.has(i.asset)).length);
+    expect(inBack.filter((i) => PEOPLE.has(i.asset)).length).toBeGreaterThan(
+      inStart.filter((i) => PEOPLE.has(i.asset)).length,
+    );
     expect(inBack.every((i) => i.showWithin === back.showWithin)).toBe(true);
     expect(back.showWithin).toBe(90);
   });
