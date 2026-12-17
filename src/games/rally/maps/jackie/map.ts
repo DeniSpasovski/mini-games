@@ -979,6 +979,35 @@ export const jackieMap: MapDef = {
       old: ['woods', 'trees'],
       trunkGap: 3.2,
     }),
+    // thicker sward on the mown verge and the gore islands at the exits (the islands under the trees read bare and tan
+    // with 70 cards / 100 m2)
+    {
+      asset: 'spring_grass',
+      cover: ['verge'],
+      density: 120,
+      detail: true,
+      minRoadDist: 0.8,
+      maxSlope: 0.5,
+      scale: [0.55, 0.95],
+    },
+    // grass in the lidar woods too: low green between the plants (the splat says so, the cards did not: only the generated
+    // `trees` cover had tufts, so the floor near the exits and islands read as bare tan soil); thinner in autumn
+    ...(
+      [
+        [['spring', 'summer'], 170],
+        [['autumn'], 60],
+      ] as const
+    ).map(([season, density]): ScatterRule => ({
+      asset: 'grass_tuft',
+      season: [...season],
+      cover: ['woods'],
+      density,
+      detail: true,
+      mask: { scale: 9, threshold: -0.5 },
+      minRoadDist: 1,
+      maxSlope: 0.6,
+      scale: [0.7, 1.2],
+    })),
     // the open grass is not a carpet either: coarse tufts with a weed margin, patches of seeding grass on the slopes past
     // the mown strip and a few dry patches (summer; the mown strip itself keeps its even sward). After `forestFloor`: a
     // rule's index seeds its placement.
