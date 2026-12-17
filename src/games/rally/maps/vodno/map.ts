@@ -1,4 +1,5 @@
 import { greenInSpring, seedingGrass } from '../shared/seasonal-grass';
+import { forestFloor } from '../shared/forest-floor';
 import {
   buildingsFromData,
   hairpinRails,
@@ -1412,6 +1413,14 @@ export const vodnoMap: MapDef = {
       verge: 420,
       fallow: 180,
       fallowCover: ['grass', 'shrub', 'bare'],
+    }),
+    // The coppice floor near the road: dead limbs and old coppice stools (no big logs: thin wood, gathered for firewood)
+    ...forestFloor({
+      woods: [...WOODS, 'trees'],
+      trunkGap: 3.5,
+      limbs: 5,
+      stumps: 0.6,
+      underCrowns: true,
     }),
   ],
   roadside: [
