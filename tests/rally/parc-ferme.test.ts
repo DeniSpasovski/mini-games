@@ -97,9 +97,6 @@ describe.each(CASES)('parc fermé: %s', (_, make, cars) => {
       }
     for (const i of park.instances) {
       world.stageRoad.query(i.x, i.z, q);
-      // (the start control's rescue vehicles may wait on the run-up behind the start, a closed road)
-      if (/ambulance|fire_truck/.test(i.asset) && q.along < world.stage.start)
-        continue;
       expect(q.distance).toBeGreaterThan(q.halfWidth + 1);
     }
   });

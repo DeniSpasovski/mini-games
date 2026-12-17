@@ -1075,7 +1075,7 @@ function addStartControl(
     road.query(p.x, p.z, rq);
     if (
       ctx.blocked(p.x, p.z, r) ||
-      (off > 0 && rq.found && rq.distance < rq.halfWidth + 1.5) ||
+      (rq.found && rq.distance < rq.halfWidth + 1.5) ||
       (moved && lots.some((l) => lotContains(l, p.x, p.z, r)))
     )
       return false;
@@ -1138,9 +1138,9 @@ function addStartControl(
   put('marshal', 12, -1.5, 3.4, (p) => towardRoad(p) - 0.4, 0.4);
   put('marshal', 14, -24.5, 3.2, (p) => towardRoad(p), 0.4);
   // Rescue ambulance on the verge beyond the line, nose forward, level with the slope under its wheels, the fire engine
-  // of the map's country behind it. Where the verge there is blocked or too steep they park further on (up to 70 m),
-  // else on the other side of the road; on a mountain road with no level verge, on the run-up behind the start (the
-  // closed road the cars queue on), one behind the other on its right half.
+  // of the map's country behind it. Where the verge there is blocked or too steep (a mountain road's bank) they look for
+  // a level spot further on (up to 70 m), further off the road, on the other side, then on the verges before the start;
+  // with none they stay away. Never on the road.
   const us = ctx.country === 'us';
   const vehicles: [string, number, number, number, [number, number]][] = [
     ['ambulance', 14, 3.4, 3.4, [4.4, 1.8]],
@@ -1152,35 +1152,23 @@ function addStartControl(
       us ? [7, 2.4] : [6, 2.2],
     ],
   ];
-  let next = 0;
-  const back: [string, number, [number, number]][] = [];
+  const taken: { da: number; side: number }[] = [];
   for (const [asset, da0, off, r, wheels] of vehicles) {
-    let done = false;
-    for (const side of [1, -1])
-      for (let da = Math.max(da0, next); !done && da <= 70; da += 6)
-        if (
-          put(
-            asset,
-            0,
-            da,
-            off,
-            alongRoad,
-            r,
-            wheels,
-            side,
-            side < 0 || da !== da0,
-          )
-        ) {
-          done = true;
-          next = da + 10;
+    const ahead: number[] = [];
+    for (let da = da0; da <= 70; da += 6) ahead.push(da);
+    for (let da = -14; da >= -80 && start + da > 5; da -= 6) ahead.push(da);
+    search: for (const side of [1, -1])
+      for (const extra of [0, 3, 6])
+        for (const da of ahead) {
+          if (taken.some((t) => t.side === side && Math.abs(t.da - da) < 10))
+            continue;
+          const moved = side < 0 || extra > 0 || da !== da0;
+          if (
+            put(asset, 0, da, off + extra, alongRoad, r, wheels, side, moved)
+          ) {
+            taken.push({ da, side });
+            break search;
+          }
         }
-    if (!done) back.push([asset, r, wheels]);
   }
-  let da = -32;
-  for (const [asset, r, wheels] of back)
-    for (; da >= -80 && start + da > 5; da -= 4)
-      if (put(asset, 0, da, -1.3, alongRoad, r, wheels, 1, true)) {
-        da -= wheels[0] + 4;
-        break;
-      }
 }
