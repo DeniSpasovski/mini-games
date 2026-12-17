@@ -65,6 +65,49 @@ const AUTUMN_GRASS: [number, number, number] = [1.3, 0.92, 0.68];
  * the first on the straight past the meadow, just before the side street on the right (2 393 m); the second 300 m
  * before the finish, at the mouth of the forest road on the left (4 873 m), its first wall on the left.
  */
+/**
+ * Fire engines standing by on small side streets, nose toward the stage road, about 10 m up the street (European
+ * engine, `fire_truck_mk`): [x, z, yaw deg] at 530 m R, 1,122 m L, 1,815 m R, 3,507 m R, 3,721 m L.
+ */
+const FIRE_POSTS: [number, number, number][] = [
+  [-583.5, 1630.9, 112],
+  [-465.9, 1116.9, 50],
+  [-505.6, 458.5, -154],
+  [357.1, -672.0, -136],
+  [273.0, -909.1, 8],
+];
+
+/** The stretch (m) with no rail on the right, a grass verge (onboard video; its end past the finish is a guess). */
+const OPEN_RIGHT = [5050, 5250] as const;
+
+/** Tyre walls lining the left edge in front of the rail (onboard video): [from, to] m, at the 1,714 m side street and
+ * at the entry of the right-hander at ~2,100 m. */
+const TYRE_WALLS: [number, number][] = [
+  [1704, 1724],
+  [2094, 2112],
+];
+
+/** A tyre wall: one row of stacks along the left edge, between the tarmac and the rail. */
+function tyreWall([from, to]: [number, number]): PropPlacement[] {
+  const n = Math.round((to - from) / 0.74);
+  return Array.from({ length: n + 1 }, (_, i) => ({
+    asset: 'tyre_stack',
+    along: from + i * 0.74,
+    lateral: HALF + 0.55,
+    rotY: (i * 47) % 360,
+    variant: 1 + (i % 2),
+  }));
+}
+
+/**
+ * The recovery crews' corner (onboard video 2:14): two roll-back tow trucks on the service road left of the stage at
+ * ~4,760 m, nose back to the stage road: [x, z, yaw deg, colour variant].
+ */
+const RECOVERY: [number, number, number, number][] = [
+  [903.4, -1110.5, -96, 1],
+  [904.6, -1120.4, -101, 2],
+];
+
 const CHICANES: ChicaneDef[] = [
   { at: 2350, first: -1 },
   { at: 4836, first: 1 },
@@ -175,10 +218,33 @@ export const glasbachMap: MapDef = {
   network: {
     data: network as unknown as NetworkData,
     pack: 'de-forest',
+    patches: [
+      // the stage road below the start line, down to the valley road: the same road (L 1027), the stage's look
+      {
+        op: 'setTemplate',
+        edge: '295077879.0',
+        template: 'de_landstrasse',
+        note: 'stage road below the start',
+      },
+    ],
     // the road's own cross slope every 5 m, banked into the bends (state 1 m laser ground, scripts/realmap/lidar_bank.py)
     falls: falls.falls,
+    // no rail on the right for the last stretch to the finish and past it: a grass verge with delineator posts (onboard
+    // video, 2:24-2:26)
+    wallStyles: [
+      {
+        from: OPEN_RIGHT[0],
+        to: OPEN_RIGHT[1],
+        barrier: 'none',
+        carriageway: 'stage',
+      },
+    ],
   },
-  buildings: buildingsFromData(data.buildings),
+  // (wall heights from the state's LoD2 models: eaves over the lowest ground of each footprint)
+  buildings: buildingsFromData(data.buildings).map((b) => ({
+    ...b,
+    hFromLow: true,
+  })),
   horizon: horizon as HorizonDef,
   terrain: {
     baseHeight: 0,
@@ -650,6 +716,32 @@ export const glasbachMap: MapDef = {
   ],
   props: [
     ...chicaneProps(CHICANES, HALF),
+    // delineator posts on the open verge, every 50 m (German country road)
+    ...Array.from(
+      { length: Math.floor((OPEN_RIGHT[1] - OPEN_RIGHT[0]) / 50) + 1 },
+      (_, i) => ({
+        asset: 'marker_post',
+        along: OPEN_RIGHT[0] + i * 50,
+        lateral: -(HALF + 0.9),
+      }),
+    ),
+    ...TYRE_WALLS.flatMap(tyreWall),
+    ...RECOVERY.map(([x, z, rotY, variant]) => ({
+      asset: 'service_tow',
+      x,
+      z,
+      rotY,
+      variant,
+      wheels: [2.4, 1.1] as [number, number],
+    })),
+    ...FIRE_POSTS.map(([x, z, rotY], i) => ({
+      asset: 'fire_truck_mk',
+      x,
+      z,
+      rotY,
+      wheels: [3, 1.1] as [number, number],
+      variant: i,
+    })),
     // the start: tents and a food stand on the lot right of the road
     ...gazebos(20, -1, 4, 4),
     ...foodStand(60, -1, 7),

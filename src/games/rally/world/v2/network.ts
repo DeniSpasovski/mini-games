@@ -625,6 +625,8 @@ export interface Way {
   /** Its gore's island nose (`EdgeData.goreNose`): wedge width past which the paving falls back; default GORE_NOSE. */
   goreNose?: number;
   stage: boolean;
+  /** The stage road running on past its start or end (same template, joined at its end node): paved as the stage. */
+  stageLook?: boolean;
   oneway: boolean;
   tpl: Template;
   sec: Section;
@@ -1302,6 +1304,7 @@ export class Network {
     // --- 2. junctions ---------------------------------------------------------------------------------------------
     this.buildJunctions();
     this.buildMouths();
+    this.markStageLook();
     // --- 3. structures ---------------------------------------------------------------------------------------------
     this.corridor();
     this.structuresFromTags(data, structures, def, road);
@@ -3929,7 +3932,8 @@ export class Network {
     const swWayL = sideW(sec.left);
     const swWayR = sideW(sec.right);
     const r =
-      way.tpl.kerbH > 0
+      way.tpl.cornerR ??
+      (way.tpl.kerbH > 0
         ? way.tpl.rank >= 6
           ? 5.5
           : way.tpl.rank >= 4
@@ -3937,7 +3941,7 @@ export class Network {
             : 3.5
         : way.tpl.rank >= 7
           ? 9
-          : 3;
+          : 3);
     return {
       way,
       atEnd,
@@ -4279,15 +4283,33 @@ export class Network {
     }
   }
 
+  /** Ways of the stage road's template running straight on from its start or end (`stageRunOn`): `Way.stageLook`. */
+  private markStageLook(): void {
+    for (const w of this.ways)
+      if (
+        !w.stage &&
+        w.tpl.id === this.stage.tpl.id &&
+        w.nodes.some((id) => this.stageRunOn.has(id))
+      )
+        w.stageLook = true;
+  }
+
   private buildMouths(): void {
     for (const node of this.nodes.values()) {
       if (node.stage < 0 || node.kind !== 'stage') continue;
       for (const e of node.ends) {
         if (e.atEnd ? e.way.merge1 : e.way.merge0) continue;
-        // (unpaved side roads only: an asphalt side road meets the stage road as a paved T, `buildJunctions`)
-        if (!UNPAVED_MOUTH.has(e.way.tpl.pave)) continue;
+        // (an unpaved side road opens in gravel; an asphalt one only onto an at-grade country road (`atGrade`), its
+        // asphalt curving onto the stage road's edge - elsewhere it meets the stage road as a plain paved T)
+        const paved = !UNPAVED_MOUTH.has(e.way.tpl.pave);
+        if (paved && !this.stage.tpl.atGrade) continue;
         const m = stageMouth(e.way, e.atEnd, this.stage, node.stage);
-        if (m) this.stageMouths.push(m);
+        if (m)
+          this.stageMouths.push(
+            paved
+              ? { ...m, paved, start: e.atEnd ? e.way.cut1 : e.way.cut0 }
+              : m,
+          );
       }
     }
   }

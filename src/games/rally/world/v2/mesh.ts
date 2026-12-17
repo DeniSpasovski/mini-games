@@ -100,7 +100,9 @@ import {
 } from './network';
 import type { GravelStone, NetArch, NetBridge, NetPark } from './types';
 import {
+  MOUTH_REACH,
   MOUTH_UNDER,
+  mouthOnStage,
   mouthOnWay,
   mouthPaved,
   mouthStageOffset,
@@ -1585,7 +1587,7 @@ export function* netMeshJob(
 // --- way sections ----------------------------------------------------------------------------------------------------
 
 function pavedMat(w: Way): MatId {
-  if (w.stage) return 'stage';
+  if (w.stage || w.stageLook) return 'stage';
   return w.tpl.pave === 'asphalt_hw' ? 'highway' : 'asphalt';
 }
 
@@ -2012,6 +2014,10 @@ function mouthSurface(
   m: StageMouth,
   tiles: Tiles,
 ): void {
+  if (m.paved) {
+    pavedMouth(net, field, m, tiles);
+    return;
+  }
   const w = m.way;
   const L = w.al.length;
   const stone = sideStone(net);
@@ -2106,6 +2112,111 @@ function mouthSurface(
 }
 
 /**
+ * An asphalt side road's mouth on an at-grade stage road (`StageMouth.paved`): its own asphalt fills the gap from its
+ * ribbon's end to the stage road's edge and the two corner curves, MOUTH_UNDER m in under the stage road's paving. Its
+ * surface runs from the side road's own (its landing, `Network.mouthLandings`) into the stage road's edge over the
+ * curves' reach.
+ */
+function pavedMouth(
+  net: Network,
+  field: NetField,
+  m: StageMouth,
+  tiles: Tiles,
+): void {
+  const w = m.way;
+  const L = w.al.length;
+  const stage = net.stage;
+  const [cl, cr] = m.corners;
+  if (!cl || !cr) return;
+  // the ribbon's end corners (left, right of the way's own direction)
+  const cut = m.atEnd ? L - m.start : m.start;
+  const c = frameAt(w, cut);
+  // (left = the way's left normal (tz, -tx) of its own direction, `paveL`)
+  const edgePt = (h: number, side: 1 | -1): [number, number] => [
+    c.x + c.tz * h * side,
+    c.z - c.tx * h * side,
+  ];
+  const lc = edgePt(m.hl, 1);
+  const rc = edgePt(m.hr, -1);
+  // the stage road's edge normal, toward the side road
+  let nx = -(cr.kz - cl.kz);
+  let nz = cr.kx - cl.kx;
+  const nl = Math.hypot(nx, nz) || 1;
+  nx /= nl;
+  nz /= nl;
+  if ((c.x - cl.kx) * nx + (c.z - cl.kz) * nz < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  const arc = (k: (typeof m.corners)[number], fromA: boolean): number[] => {
+    const a0 = Math.atan2(k.az - k.cz, k.ax - k.cx);
+    let a1 = Math.atan2(k.ez - k.cz, k.ex - k.cx);
+    while (a1 - a0 > Math.PI) a1 -= 2 * Math.PI;
+    while (a1 - a0 < -Math.PI) a1 += 2 * Math.PI;
+    const n = Math.max(2, Math.ceil((Math.abs(a1 - a0) * k.r) / 0.4));
+    const out: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const f = fromA ? i / n : 1 - i / n;
+      const t = a0 + (a1 - a0) * f;
+      out.push(k.cx + Math.cos(t) * k.r, k.cz + Math.sin(t) * k.r);
+    }
+    return out;
+  };
+  const poly = [
+    ...lc,
+    ...arc(cl, true),
+    cl.ex - nx * MOUTH_UNDER,
+    cl.ez - nz * MOUTH_UNDER,
+    cr.ex - nx * MOUTH_UNDER,
+    cr.ez - nz * MOUTH_UNDER,
+    ...arc(cr, false),
+    ...rc,
+  ];
+  const mat = pavedMat(w);
+  const acc = tiles.at(mat, c.x, c.z);
+  const { pts, tris } = triangulate(poly, 1.2);
+  const pr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+  const ps: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+  const ids = pts.map(([x, z]) => {
+    const on = mouthOnWay(m, x, z, pr);
+    const s0 = m.atEnd ? L - on.fromEnd : on.fromEnd;
+    const fr = frameAt(w, Math.max(0, Math.min(L, s0)));
+    const t = Math.max(-m.hr, Math.min(m.hl, on.t));
+    const own = net.surfaceAt(w, fr.i, fr.f, sectionT(w, fr.i, fr.f, t));
+    const p = mouthOnStage(m, stage, x, z, ps);
+    const half =
+      (p.t >= 0 ? stage.sec.paveL : stage.sec.paveR) * scaleAt(stage, p.i, p.f);
+    const edge = net.surfaceAt(
+      stage,
+      p.i,
+      p.f,
+      Math.max(-half, Math.min(half, p.t)),
+    );
+    const off = mouthStageOffset(m, stage, x, z);
+    // (into the stage road's edge over the curves' reach; under its paving a little lower, hidden there)
+    const y =
+      own +
+      (edge - own) * smoothstep(MOUTH_REACH, 0, off) -
+      0.04 * smoothstep(0, -0.3, off);
+    return acc.v(
+      x,
+      Math.max(field.ground(x, z) + 0.02, y),
+      z,
+      x / TEX,
+      z / TEX,
+    );
+  });
+  for (const [a, b, q] of tris) {
+    const [ax, az] = pts[a];
+    const [bx, bz] = pts[b];
+    const [qx, qz] = pts[q];
+    const cross = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
+    if (cross < 0) acc.tri(ids[a], ids[b], ids[q]);
+    else acc.tri(ids[a], ids[q], ids[b]);
+  }
+}
+
+/**
  * The gravel ribbon's material: v1's gravel road (road-mesh.ts `getRoadMaterial('road')`), on the same shader; a
  * surveyed stage's has its potholes and low spots per pixel, and the water in them (gravel-road.ts GR_HOLES).
  */
@@ -2169,7 +2280,8 @@ function edgeKerb(
   dirt: Acc,
   verge: Acc,
 ): void {
-  if (!(w.stage || w.corr)) return;
+  // (not on a country road (`atGrade`): an open stretch there is a grass verge, delineator posts on it)
+  if (!(w.stage || w.corr) || w.tpl.atGrade) return;
   const t0 = -w.sec.paveR;
   const tj = t0 - EDGE_KERB_JOINT;
   const tf = tj - EDGE_KERB_RUN;

@@ -103,6 +103,8 @@ export interface Template {
    * junctions), instead of being moved off it beside it (a parkway's streets, which never touch it).
    */
   atGrade?: boolean;
+  /** Corner radius where it meets another road at a junction (m; default by class: 3 on a rural road, 9 on a highway). */
+  cornerR?: number;
   daylight: Daylight;
   /** Vertical design: minimum vertical curve length (m), grade limit and how far the designed profile may leave the
    * ground (m; default by class in `profileTol`). */
@@ -623,6 +625,8 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     // sides nearly all the way (a hill-climb course).
     t('de_landstrasse', {
       rank: 7,
+      // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
+      cornerR: 12,
       laneW: 2.75,
       lanes: [1, 1],
       // (the closed stage road is driven one way: both lanes are the stage's)
@@ -663,6 +667,8 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     // line, white edge lines.
     t('de_landstrasse_side', {
       rank: 6,
+      // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
+      cornerR: 12,
       laneW: 3,
       lanes: [1, 1],
       onewayLanes: 1,

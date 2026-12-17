@@ -21,7 +21,7 @@ export const MOUTH_REACH = 5;
 /** How far the mouth reaches in under the stage road's edge (m): hidden under its opaque paving. */
 export const MOUTH_UNDER = 0.6;
 
-interface Corner {
+export interface Corner {
   /** Where the side road's edge meets the stage road's edge. */
   kx: number;
   kz: number;
@@ -45,6 +45,11 @@ export interface StageMouth {
   hl: number;
   hr: number;
   corners: Corner[];
+  /**
+   * Asphalt (`mouthSurface`: the side road's own paving fills the gap to the stage road's edge and the two curves, its
+   * ribbon untouched, `start` = its cut); otherwise gravel, the ribbon drawn only from `start` on.
+   */
+  paved?: boolean;
   /** The stage road: sample range searched for projections, and the side of it the mouth lies on (+1 left). */
   i0: number;
   i1: number;
@@ -269,4 +274,15 @@ export function mouthStageOffset(
   const half =
     (m.side > 0 ? stage.sec.paveL : stage.sec.paveR) * scaleAt(stage, p.i, p.f);
   return p.t * m.side - half;
+}
+
+/** Where (x, z) projects on the stage road near the mouth (its samples i0..i1). */
+export function mouthOnStage(
+  m: StageMouth,
+  stage: Way,
+  x: number,
+  z: number,
+  out: Projection,
+): Projection {
+  return project(stage.al, m.i0, m.i1, x, z, out);
 }

@@ -387,6 +387,11 @@ export interface BuildingDef {
   angle: number;
   /** Wall height (m) - eaves for sloped roofs. */
   h: number;
+  /**
+   * `h` is measured from the footprint's lowest ground (a laser-scanned 3D model, LoD2), not its highest: on a slope
+   * the uphill side is that much lower (else the walls stand the slope's drop too tall, windows into the bank).
+   */
+  hFromLow?: boolean;
   floors: number;
   type: 'house' | 'flat';
   /** Footprint source, e.g. osm / ms (Microsoft ML footprints). */
