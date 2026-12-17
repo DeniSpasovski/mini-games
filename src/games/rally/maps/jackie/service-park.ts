@@ -39,6 +39,7 @@ export const JACKIE_PARK: ServicePark = {
   bays: 10,
   ferme: true,
   crowd: 24,
+  startControl: true,
 };
 
 /**
