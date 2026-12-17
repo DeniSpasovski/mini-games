@@ -138,8 +138,12 @@ for (const id of ids) {
   const a = after.find((r) => r.id === id);
   const b = before.find((r) => r.id === id);
   if (a?.errors.length) failed = true;
+  // At the stage start the crowd and scenery still stream in with load timing: the same build gave 774 and 893 draw
+  // calls on two loads. Compare the picture there; compare the counts on road spots (a number of metres).
+  const note =
+    spots.get(id).spawn === 'start' ? ' (start: varies by load)' : '';
   lines.push(
-    `| ${id} | ${a?.errors.length ?? '?'}${b ? ` (before ${b.errors.length})` : ''} | ${delta(b?.calls, a?.calls)} | ${delta(b?.triangles, a?.triangles)} |`,
+    `| ${id} | ${a?.errors.length ?? '?'}${b ? ` (before ${b.errors.length})` : ''} | ${delta(b?.calls, a?.calls)}${note} | ${delta(b?.triangles, a?.triangles)}${note} |`,
   );
 }
 for (const r of after)
