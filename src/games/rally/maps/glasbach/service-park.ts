@@ -51,4 +51,6 @@ export const GLASBACH_PARK: ServicePark = {
   bays: 12,
   ferme: true,
   crowd: 24,
+  // the start control (timekeepers' tent, boards, ambulance and fire engine): the officials' cabin stands there on race day
+  startControl: true,
 };
