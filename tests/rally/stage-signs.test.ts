@@ -57,5 +57,13 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
         expect(g.cable.length).toBeGreaterThan(2);
       }
     });
+
+    test('a start control at the start: the timekeeper tent and a control board', () => {
+      const park = world.servicePark?.instances ?? [];
+      expect(park.some((i) => i.asset === 'gazebo' && i.variant === 12)).toBe(
+        true,
+      );
+      expect(park.some((i) => i.asset === 'control_board')).toBe(true);
+    });
   },
 );
