@@ -10,8 +10,8 @@ import { NORMA_RED, normaM20FcLivery } from './livery';
 const AXLE_F = 1.586;
 const AXLE_R = AXLE_F - 2.735;
 
-/** Track slick against a rally competition tyre (PHYSICS.md "Tyre types"). */
-const SLICK = 1.12;
+/** Ultra-soft hill-climb slick against a rally competition tyre (PHYSICS.md "Tyre grade"; a track slick is 1.12). */
+const SLICK = 1.16;
 
 /** Body dimensions (also what the hull is fitted from); wheel radius = front tyre overall radius. */
 const BODY = {
@@ -72,15 +72,15 @@ const BRAKES: BrakeSet = {
 };
 
 /**
- * Norma M20 FC (`norma_m20_fc`) - open two-litre sports prototype (class CN) as raced in hill climbs. The model is our own,
+ * Norma M20 FC (`norma_m20_fc`) - open sports prototype in hill-climb trim (class E2-SC): a Honda race V8, ~750 hp on 600 kg. The model is our own,
  * built in code from the maker's drawings and photos (scripts/car-model/norma-m20-fc/build.py -> model.source.json).
  */
 export const normaM20Fc: CarDef = {
   id: 'norma_m20_fc',
   name: 'Norma M20 FC',
-  className: 'CN prototype · RWD',
+  className: 'E2-SC prototype · RWD',
   description:
-    'Open carbon sports prototype built for hill climbs and circuits: a 2.0 litre four behind the driver, a six-speed paddle-shift sequential box, slicks and a full-width wing on 570 kg.',
+    'Open carbon sports prototype in hill-climb trim: a Honda race V8 with about 750 hp behind the driver, a six-speed paddle-shift sequential box, ultra-soft slicks and a high-downforce wing package on 600 kg. More than 1,200 hp per tonne: feed the power in.',
   // Night headlights: one projector under a clear cover in each front wing.
   headlights: {
     power: 1.1,
@@ -89,10 +89,10 @@ export const normaM20Fc: CarDef = {
     penumbra: 0.4,
     spill: 0.18,
   },
-  // 2.0 l naturally aspirated four on throttle bodies, open race exhaust, sequential race box.
+  // Flat-plane race V8 on an open exhaust, sequential race box.
   sound: {
-    layout: 'i4',
-    displacement: 2.0,
+    layout: 'v8flat',
+    displacement: 4.0,
     exhaust: 1,
     intake: 0.9,
     pops: 0.5,
@@ -101,9 +101,11 @@ export const normaM20Fc: CarDef = {
     cam: 0.8,
   },
   physics: {
-    mass: 570,
+    mass: 600,
     ...BODY,
-    inertiaScale: 0.85,
+    // The V8 and gearbox hang behind the cockpit and the wing package sits on the tail: more of the mass is toward the ends.
+    // (Below ~1.1 the car loops under full throttle on loose ground, car-setup.test.ts.)
+    inertiaScale: 1.2,
     hardBumpStop: true,
     wheelWidth: 0.225,
     // Slicks 250/575-13 front, 270/600-13 rear; the rally compounds are 13 in sizes of the same height.
@@ -136,37 +138,37 @@ export const normaM20Fc: CarDef = {
       },
     ),
     engine: {
-      // 2.0 l NA four in CN trim: ~240 Nm at 7000, ~194 kW (260 hp) at 8200.
+      // Naturally aspirated 4.0 l race V8: ~555 Nm at 8500, ~560 kW (750 hp) at 10000.
       torqueCurve: [
-        [1500, 130],
-        [3000, 172],
-        [4000, 192],
-        [5000, 212],
-        [6000, 230],
-        [7000, 240],
-        [7600, 237],
-        [8200, 226],
-        [8600, 208],
+        [2000, 330],
+        [4000, 420],
+        [6000, 500],
+        [7500, 545],
+        [8500, 555],
+        [9500, 548],
+        [10000, 535],
+        [10500, 505],
+        [10800, 480],
       ],
-      idleRpm: 1200,
-      redlineRpm: 8600,
-      inertia: 0.09,
-      engineBrake: 38,
-      launchRpm: 5500,
+      idleRpm: 1500,
+      redlineRpm: 10800,
+      inertia: 0.11,
+      engineBrake: 55,
+      launchRpm: 6500,
     },
     gearbox: {
       ratios: [2.75, 2.06, 1.63, 1.36, 1.2, 1.095],
       reverse: 3.0,
-      finalDrive: 3.4,
+      finalDrive: 4.1,
       shiftTime: 0.06,
       efficiency: 0.92,
-      upshiftRpm: 8300,
-      downshiftRpm: 5800,
+      upshiftRpm: 10400,
+      downshiftRpm: 7200,
     },
     gearings: {
-      short: { finalDrive: 3.9 },
-      medium: { finalDrive: 3.4 },
-      long: { finalDrive: 3.0 },
+      short: { finalDrive: 4.6 },
+      medium: { finalDrive: 4.1 },
+      long: { finalDrive: 3.7 },
     },
     drivetrain: {
       frontSplit: 0,
@@ -175,8 +177,9 @@ export const normaM20Fc: CarDef = {
       rearDiffLock: 180,
     },
     brakes: BRAKES,
-    dragArea: 0.75,
-    downforceArea: 0.75,
+    // High-downforce hill-climb package: big multi-element wing, dive planes, tunnels under the floor.
+    dragArea: 0.88,
+    downforceArea: 0.95,
     // Fitted to norma_m20_fc.glb (tests/rally/hull-fit.test.ts prints the model's underside per zone).
     hull: bodyHull(BODY, 0.19, [
       { x: [0, 0.6], z: 2.3, r: 0.14, bottom: 0.076 },

@@ -1,8 +1,8 @@
 # Norma M20 FC (`norma_m20_fc`)
 
-An open two-litre sports prototype (class CN) in its single-seat hill-climb form. **The model is our own**, built in code
-from the maker's dimensioned drawings and from photos of the cars: no third-party mesh. In game it is **Norma M20 FC**: RWD, 570 kg,
-2.0 four behind the driver, slicks. Test car (`hideInProd`).
+An open sports prototype in its single-seat hill-climb form (class E2-SC). **The model is our own**, built in code
+from the maker's dimensioned drawings and from photos of the cars: no third-party mesh. In game it is **Norma M20 FC**:
+RWD, 600 kg, a Honda race V8 with about 750 hp behind the driver, ultra-soft slicks. Test car (`hideInProd`).
 
 - **Body:** raised wedge nose (centre section over wide low flanks), blunt front wings with a lamp pocket in each, tall
   side panels, engine cover running on from the cockpit sides with a carbon air box on the centre line, rear wing
@@ -28,9 +28,9 @@ npm run dev     # /games/rally/car-viewer.html?car=norma_m20_fc
 
 | Stat       | Value                                                                  |
 | ---------- | ---------------------------------------------------------------------- |
-| Drivetrain | RWD, 6-speed paddle-shift sequential, final drive 3.4 (short / long)   |
-| Engine     | 2.0 four, 240 Nm at 7000 rpm, about 260 hp at 8200 rpm, redline 8600   |
-| Mass       | 570 kg, wheelbase 2.735 m, track 1.61 / 1.56 m                         |
+| Drivetrain | RWD, 6-speed paddle-shift sequential, final drive 4.1 (short / long)   |
+| Engine     | 4.0 V8, 555 Nm at 8500 rpm, about 750 hp at 10000 rpm, redline 10800   |
+| Mass       | 600 kg, wheelbase 2.735 m, track 1.61 / 1.56 m                         |
 | Wheels     | 13 in: slicks 250/575 front, 270/600 rear; rally compounds same height |
 | Ride       | floor 3 cm off the road, splitter 7.5 cm: it scrapes on rough gravel   |
 
