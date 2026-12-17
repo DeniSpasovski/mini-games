@@ -1544,6 +1544,12 @@ export interface ScatterRule {
   tilt?: number;
   /** Align to terrain normal (rocks) instead of upright (trees). */
   alignToGround?: boolean;
+  /**
+   * Long props (logs): half length (m at scale 1) along the model's X. Laid on the ground at both ends (pitched to the
+   * line between the two ground heights, no roll) instead of tilted to the normal under its middle, so an end does not
+   * float over a hummock.
+   */
+  span?: number;
   /** Sink into the ground (m), hides bases on slopes. */
   sink?: number;
   /** Only on these land cover classes (maps with `landcover`). */
@@ -2043,6 +2049,11 @@ export interface GroundTint {
    * blue sky reads as a pale mint frost on the floor 20 - 60 m out.
    */
   sheen?: number;
+  /**
+   * Depth of the soft ground, 0..1 (default 0): tussocks and hummocks in the grass, litter and soil (a bump and darker hollows
+   * between them, `terrain-material.ts` `uDepth`), so the floor is not one flat sheet.
+   */
+  depth?: number;
 }
 
 /**

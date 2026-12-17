@@ -395,6 +395,8 @@ export const tallWeeds = tallCards(
   [...CELLS.nettles, ...CELLS.dryNettles],
   [0.75, 1.15],
 );
+/** Green nettle stands only (summer woodland edges: no dried stems among them). */
+export const greenWeeds = tallCards(CELLS.nettles, [0.75, 1.15]);
 /** The dried-off weeds only (yellow-brown nettles and docks). */
 export const dryWeeds = tallCards(CELLS.dryNettles, [0.7, 1.1]);
 
