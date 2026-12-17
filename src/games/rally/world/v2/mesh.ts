@@ -100,7 +100,6 @@ import {
 } from './network';
 import type { GravelStone, NetArch, NetBridge, NetPark } from './types';
 import {
-  MOUTH_REACH,
   MOUTH_UNDER,
   mouthOnStage,
   mouthOnWay,
@@ -2111,11 +2110,65 @@ function mouthSurface(
     }
 }
 
+/** Corner radius of a paved mouth's curves onto the stage road's edge (m). */
+const PAVED_MOUTH_R = 5;
+/** ...at most this far out from the side road's own pavement (m): an acute corner's long thin tail stops there. */
+const PAVED_MOUTH_OUT = 6;
+/** Grid of the paved mouth's outline (m). */
+const PAVED_MOUTH_CELL = 0.25;
+
+/** Squared Euclidean distance (cells^2) from each cell of an nx x nz grid to the nearest set cell (Felzenszwalb). */
+function sqDistance(set: Uint8Array, nx: number, nz: number): Float64Array {
+  const INF = 1e12;
+  const d = new Float64Array(nx * nz);
+  for (let k = 0; k < d.length; k++) d[k] = set[k] ? 0 : INF;
+  const n = Math.max(nx, nz);
+  const f = new Float64Array(n);
+  const out = new Float64Array(n);
+  const v = new Int32Array(n);
+  const zz = new Float64Array(n + 1);
+  const pass = (len: number) => {
+    let k = 0;
+    v[0] = 0;
+    zz[0] = -INF;
+    zz[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (sx <= zz[k]) {
+        k--;
+        sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      }
+      k++;
+      v[k] = q;
+      zz[k] = sx;
+      zz[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) {
+      while (zz[k + 1] < q) k++;
+      out[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  };
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) f[i] = d[j * nx + i];
+    pass(nx);
+    for (let i = 0; i < nx; i++) d[j * nx + i] = out[i];
+  }
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < nz; j++) f[j] = d[j * nx + i];
+    pass(nz);
+    for (let j = 0; j < nz; j++) d[j * nx + i] = out[j];
+  }
+  return d;
+}
+
 /**
  * An asphalt side road's mouth on an at-grade stage road (`StageMouth.paved`): its own asphalt fills the gap from its
- * ribbon's end to the stage road's edge and the two corner curves, MOUTH_UNDER m in under the stage road's paving. Its
- * surface runs from the side road's own (its landing, `Network.mouthLandings`) into the stage road's edge over the
- * curves' reach.
+ * ribbon's end to the stage road's edge and rounds both corners onto that edge. The outline is the closing of the side
+ * road's pavement and the stage road's (PAVED_MOUTH_R: a fillet of that radius in every corner, following the side
+ * road's own curve), cut at the ribbon's end, MOUTH_UNDER m in under the stage road's paving and PAVED_MOUTH_OUT m out
+ * from the side road; each grid triangle is clipped exactly to it, so the outline is smooth and meets the ribbon's end
+ * row. Its surface runs from the side road's own (its landing, `Network.mouthLandings`) into the stage road's edge.
  */
 function pavedMouth(
   net: Network,
@@ -2126,58 +2179,62 @@ function pavedMouth(
   const w = m.way;
   const L = w.al.length;
   const stage = net.stage;
-  const [cl, cr] = m.corners;
-  if (!cl || !cr) return;
-  // the ribbon's end corners (left, right of the way's own direction)
-  const cut = m.atEnd ? L - m.start : m.start;
-  const c = frameAt(w, cut);
-  // (left = the way's left normal (tz, -tx) of its own direction, `paveL`)
-  const edgePt = (h: number, side: 1 | -1): [number, number] => [
-    c.x + c.tz * h * side,
-    c.z - c.tx * h * side,
-  ];
-  const lc = edgePt(m.hl, 1);
-  const rc = edgePt(m.hr, -1);
-  // the stage road's edge normal, toward the side road
-  let nx = -(cr.kz - cl.kz);
-  let nz = cr.kx - cl.kx;
-  const nl = Math.hypot(nx, nz) || 1;
-  nx /= nl;
-  nz /= nl;
-  if ((c.x - cl.kx) * nx + (c.z - cl.kz) * nz < 0) {
-    nx = -nx;
-    nz = -nz;
-  }
-  const arc = (k: (typeof m.corners)[number], fromA: boolean): number[] => {
-    const a0 = Math.atan2(k.az - k.cz, k.ax - k.cx);
-    let a1 = Math.atan2(k.ez - k.cz, k.ex - k.cx);
-    while (a1 - a0 > Math.PI) a1 -= 2 * Math.PI;
-    while (a1 - a0 < -Math.PI) a1 += 2 * Math.PI;
-    const n = Math.max(2, Math.ceil((Math.abs(a1 - a0) * k.r) / 0.4));
-    const out: number[] = [];
-    for (let i = 0; i <= n; i++) {
-      const f = fromA ? i / n : 1 - i / n;
-      const t = a0 + (a1 - a0) * f;
-      out.push(k.cx + Math.cos(t) * k.r, k.cz + Math.sin(t) * k.r);
-    }
-    return out;
-  };
-  const poly = [
-    ...lc,
-    ...arc(cl, true),
-    cl.ex - nx * MOUTH_UNDER,
-    cl.ez - nz * MOUTH_UNDER,
-    cr.ex - nx * MOUTH_UNDER,
-    cr.ez - nz * MOUTH_UNDER,
-    ...arc(cr, false),
-    ...rc,
-  ];
-  const mat = pavedMat(w);
-  const acc = tiles.at(mat, c.x, c.z);
-  const { pts, tris } = triangulate(poly, 1.2);
+  const cell = PAVED_MOUTH_CELL;
+  const pad = PAVED_MOUTH_R + 2;
+  const x0 = m.minX - pad;
+  const z0 = m.minZ - pad;
+  const nx = Math.ceil((m.maxX + pad - x0) / cell) + 1;
+  const nz = Math.ceil((m.maxZ + pad - z0) / cell) + 1;
+  const n = nx * nz;
+  const fromEnd = new Float32Array(n);
+  const lat = new Float32Array(n);
+  const stageOff = new Float32Array(n);
+  const band = new Uint8Array(n);
+  const paved = new Uint8Array(n);
   const pr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      const x = x0 + i * cell;
+      const z = z0 + j * cell;
+      const on = mouthOnWay(m, x, z, pr);
+      fromEnd[k] = on.fromEnd;
+      lat[k] = on.t;
+      stageOff[k] = mouthStageOffset(m, stage, x, z);
+      band[k] =
+        on.t <= m.hl && on.t >= -m.hr && on.fromEnd < m.start + 20 ? 1 : 0;
+      paved[k] = band[k] || stageOff[k] <= 0 ? 1 : 0;
+    }
+  // the closing: out to R from the paving, then back in by R from what lies beyond that
+  const R = PAVED_MOUTH_R / cell;
+  const dPave = sqDistance(paved, nx, nz);
+  const beyond = new Uint8Array(n);
+  for (let k = 0; k < n; k++) beyond[k] = dPave[k] > R * R ? 1 : 0;
+  const dBeyond = sqDistance(beyond, nx, nz);
+  const dBand = sqDistance(band, nx, nz);
+  const cut = m.start;
+  // scalar fields, each >= 0 inside the mouth: closed paving, not under the stage road past MOUTH_UNDER, not on the
+  // side road's own ribbon, not past PAVED_MOUTH_OUT from it
+  const NF = 4;
+  const fields = new Float32Array(n * NF);
+  for (let k = 0; k < n; k++) {
+    const out = Math.max(lat[k] - m.hl, -m.hr - lat[k]);
+    fields[k * NF] = Math.sqrt(dBeyond[k]) * cell - PAVED_MOUTH_R;
+    fields[k * NF + 1] = stageOff[k] + MOUTH_UNDER;
+    fields[k * NF + 2] = Math.max(cut - fromEnd[k], out);
+    fields[k * NF + 3] = PAVED_MOUTH_OUT - Math.sqrt(dBand[k]) * cell;
+  }
+  const acc = tiles.at(
+    pavedMat(w),
+    (m.minX + m.maxX) / 2,
+    (m.minZ + m.maxZ) / 2,
+  );
   const ps: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
-  const ids = pts.map(([x, z]) => {
+  const ids = new Map<string, number>();
+  const vert = (x: number, z: number): number => {
+    const key = `${Math.round(x * 1000)},${Math.round(z * 1000)}`;
+    const had = ids.get(key);
+    if (had !== undefined) return had;
     const on = mouthOnWay(m, x, z, pr);
     const s0 = m.atEnd ? L - on.fromEnd : on.fromEnd;
     const fr = frameAt(w, Math.max(0, Math.min(L, s0)));
@@ -2193,27 +2250,84 @@ function pavedMouth(
       Math.max(-half, Math.min(half, p.t)),
     );
     const off = mouthStageOffset(m, stage, x, z);
-    // (into the stage road's edge over the curves' reach; under its paving a little lower, hidden there)
+    // (into the stage road's edge over the corner's reach; under its paving a little lower, hidden there)
     const y =
       own +
-      (edge - own) * smoothstep(MOUTH_REACH, 0, off) -
+      (edge - own) * smoothstep(PAVED_MOUTH_R, 0, off) -
       0.04 * smoothstep(0, -0.3, off);
-    return acc.v(
+    const id = acc.v(
       x,
       Math.max(field.ground(x, z) + 0.02, y),
       z,
       x / TEX,
       z / TEX,
     );
+    ids.set(key, id);
+    return id;
+  };
+  // clip a grid triangle to every field >= 0 (Sutherland-Hodgman, fields interpolated linearly)
+  type P = { x: number; z: number; f: number[] };
+  const pt = (k: number): P => ({
+    x: x0 + (k % nx) * cell,
+    z: z0 + Math.floor(k / nx) * cell,
+    f: Array.from({ length: NF }, (_, q) => fields[k * NF + q]),
   });
-  for (const [a, b, q] of tris) {
-    const [ax, az] = pts[a];
-    const [bx, bz] = pts[b];
-    const [qx, qz] = pts[q];
-    const cross = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
-    if (cross < 0) acc.tri(ids[a], ids[b], ids[q]);
-    else acc.tri(ids[a], ids[q], ids[b]);
-  }
+  const clip = (poly: P[], q: number): P[] => {
+    const out: P[] = [];
+    for (let a = 0; a < poly.length; a++) {
+      const A = poly[a];
+      const B = poly[(a + 1) % poly.length];
+      const ia = A.f[q] >= 0;
+      const ib = B.f[q] >= 0;
+      if (ia) out.push(A);
+      if (ia !== ib) {
+        const u = A.f[q] / (A.f[q] - B.f[q]);
+        out.push({
+          x: A.x + (B.x - A.x) * u,
+          z: A.z + (B.z - A.z) * u,
+          f: A.f.map((fa, r) => fa + (B.f[r] - fa) * u),
+        });
+      }
+    }
+    return out;
+  };
+  const emit = (tri: number[]) => {
+    let poly = tri.map(pt);
+    if (poly.every((p) => p.f.every((v) => v >= 0))) {
+      // (whole: no clipping)
+    } else {
+      for (let q = 0; q < NF && poly.length >= 3; q++) poly = clip(poly, q);
+    }
+    if (poly.length < 3) return;
+    const vs = poly.map((p) => vert(p.x, p.z));
+    for (let a = 1; a + 1 < vs.length; a++) {
+      const [ax, az] = [poly[0].x, poly[0].z];
+      const cross =
+        (poly[a].x - ax) * (poly[a + 1].z - az) -
+        (poly[a].z - az) * (poly[a + 1].x - ax);
+      if (Math.abs(cross) < 1e-6) continue;
+      if (cross < 0) acc.tri(vs[0], vs[a], vs[a + 1]);
+      else acc.tri(vs[0], vs[a + 1], vs[a]);
+    }
+  };
+  for (let j = 0; j + 1 < nz; j++)
+    for (let i = 0; i + 1 < nx; i++) {
+      const a = j * nx + i;
+      const b = a + 1;
+      const c = a + nx;
+      const d = c + 1;
+      // (skip cells wholly outside on one field)
+      let out = false;
+      for (let q = 0; q < NF && !out; q++)
+        out =
+          fields[a * NF + q] < 0 &&
+          fields[b * NF + q] < 0 &&
+          fields[c * NF + q] < 0 &&
+          fields[d * NF + q] < 0;
+      if (out) continue;
+      emit([a, b, d]);
+      emit([a, d, c]);
+    }
 }
 
 /**
@@ -5312,7 +5426,13 @@ function junctionSurface(
   for (const a of j.arms)
     if (a.way.tpl.rank > (top?.tpl.rank ?? -1)) top = a.way;
   const own = top ? pavedMat(top) : 'asphalt';
-  fill(j.poly, own === 'asphalt' ? 'junction' : 'junctionHw', 0, TEX);
+  // (a junction at the stage road's run-on takes the street asphalt: the parkway tile reads flat over a whole box)
+  fill(
+    j.poly,
+    own === 'asphalt' || top?.stageLook ? 'junction' : 'junctionHw',
+    0,
+    TEX,
+  );
   if (bridged) {
     fill(j.poly, 'kerb', -DECK_DEPTH, TEX, true);
     const p = parts.at(cx, cz);
