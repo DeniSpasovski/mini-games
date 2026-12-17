@@ -628,8 +628,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   ramps / parkway lanes merge in); lane paint stops where another street crosses or meets at its level (`road-mesh.ts` `crossed`); the barrier
   breaks over a gore wedge and starts behind its crash cushion (`gore.ts` `inGore`); a twin deck end that continues into another deck
   is not grown (`alignTwinDeckEnds`); no shoulder gravel under the middle of a stage-road span (`TerrainGenerator.splat`).
-- Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all
-  (`tests/rally/plaza-index.test.ts`).
+- Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all.
 
 City-map rules (streets keep their own height line, no terrain through decks, bug-fix workflow): rally-maps skill "Bridges and
 underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-roads`, `water`, `railways`, `stage-signs`.

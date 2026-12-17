@@ -55,6 +55,9 @@ changed cars (every map) and map roads (representative cars): `rally_hill_cars` 
 `main` and local runs drive every car everywhere. A playtest file per map lets the maps run side by side (rstest runs files in parallel). Run the matching script before pushing; after touching physics or a map also
 run `npm run test:integration:rally`.
 
+Repo-rule tests in `tests/` (shared job): `credits.test.ts` (every file in `public/models/cars/` has a `CREDITS.md` row), `doc-paths.test.ts` (repo
+paths in tracked docs / skills exist), `pr-hygiene.test.ts`. The `pr-hygiene` workflow checks each PR's description and commit messages.
+
 ## Gotchas
 
 - rstest path filters are substrings: `rstest tests/rally` would also match `integration-tests/rally`, so the regular scripts
