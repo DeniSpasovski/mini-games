@@ -8735,8 +8735,23 @@ export function barrierRuns(
       a = -1;
     }
   }
+  // (an on-ramp whose rail the map runs on to the merge, `rampRails` to 0: on to its very end, where the road's own
+  // barrier takes over - the merging pavement beside it opened its last metres, westbound video 6:30-6:31: the W-beam
+  // runs into the bridge Jersey)
+  const last = out[out.length - 1];
+  if (
+    last &&
+    !atCutWall &&
+    w.merge1 &&
+    net.rampRailTo(w) === 0 &&
+    L - last[1] < RAMP_RAIL_END
+  )
+    last[1] = L;
   return out;
 }
+
+/** An on-ramp's rail run on to the merge (`rampRails` to 0) reaches its end from this close (m). */
+const RAMP_RAIL_END = 12;
 
 /** How far apart (m along) the stage's median Jersey end and the end of the Jersey beside it may be: `medianHandover`. */
 const HANDOVER_GAP = 12;
