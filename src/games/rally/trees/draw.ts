@@ -1010,7 +1010,7 @@ export class TreeRenderer {
       staticJob: -1,
       batches: this.batchesOf(lv),
       budget: this.budget(lv),
-      faked: this.farFromRoad(inst.x, inst.z),
+      faked: this.hidden(inst),
       reach,
       home: null,
     };
@@ -1026,11 +1026,21 @@ export class TreeRenderer {
       : FOREST_REACH;
   }
 
-  private farFromRoad(x: number, z: number): boolean {
+  /**
+   * Always a static impostor (past IMPOSTOR_FROM): a tree the driver only sees through others. On a map that marks its
+   * deep woods (`ScatterRule.deep`) that is a tree behind the first rows on every open side (road, meadow, water) or
+   * past `fakeFrom` from the road, so a meadow's tree line keeps its level by its size on screen; elsewhere any tree
+   * past the road query's reach (~35 m).
+   */
+  private hidden(inst: ScatterInstance): boolean {
     const d = this.opts.fakeFrom;
     if (d === undefined) return false;
-    const q = this.world.road.query(x, z, _rq);
-    return !q.found || q.distance > d;
+    const q = this.world.road.query(inst.x, inst.z, _rq);
+    if (!this.world.scatter.marksDeep) return !q.found || q.distance > d;
+    if (inst.deep) return true;
+    return q.found
+      ? q.distance > d
+      : this.world.scatter.farRoadDist(inst.x, inst.z) > d;
   }
 
   /** A chunk's trees sorted into near / faked, with the faked ones' block of impostor instances (cached). */

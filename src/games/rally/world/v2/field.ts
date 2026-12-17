@@ -1,3 +1,4 @@
+import { mouthPaved } from './mouths';
 import type { SurfaceId } from '../../physics/surfaces';
 import {
   Grid,
@@ -3045,6 +3046,8 @@ export class NetField {
       if (inPolygon(j.poly, x, z)) return true;
       for (const c of j.corners) if (inPolygon(c.poly, x, z)) return true;
     }
+    // (a side road's mouth on the stage road, its corner curves on the stage road's verge too)
+    for (const m of this.net.stageMouths) if (mouthPaved(m, x, z)) return true;
     return false;
   }
 }

@@ -149,6 +149,9 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **Sectors:** one bar segment per sector, amber while running, green / yellow against your best run (faster / slower).
 - **Cutting** (`StageTimer.updateCut`): up to `CUT_WARN` (20 m off the road edge) is allowed. Past it the HUD shows `OFF STAGE`
   and a grace timer runs; when it ends, or past `CUT_MAX`, or on a later part of the road, the car is put back where it left.
+- **Missed gates:** a split / finish line crossed with the car's centre more than `GATE_MARGIN` (1 m) beyond the road edge (outside
+  its marker boards) is missed: `MISSED SPLIT n +10s at the finish` on the HUD, no reset; each miss adds `PENALTY_MISSED_GATE` (10 s)
+  to the stage time when the finish line is crossed (`StageTimer.missedGates`; the finish line itself counts too).
 - **Penalties:** manual reset +2 s (+10 s when flipped), forced reset +5 s. Knocked-over marker posts are free, chevron signs only slow the car a bit
   (`breakable` assets, `slow` in the catalog, `world/breakables.ts`): the car drives over them and they tip over until the stage restarts.
 - **Finish:** the car brakes itself to a stop on the run-off (`finishStopControls()`), so every map needs a run-off. The
@@ -470,6 +473,12 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   times bump), a few stones at the outlet. Sized and placed against the carved ground on first use (`gen.culverts`). In rain they run
   (`world/culvert-water.ts`): one muddy ribbon through each pipe, over the apron and down the gully, one draw call, built at full flow
   and lowered by the weather in the shader (nothing drawn when dry; a trickle stays after the rain). Looks only.
+- **Ground depth** (opt-in, `GroundTint.depth` 0..1, Rattler): hummocks (~3 m), tussocks (~0.9 m) and clumps (~0.3 m) in the
+  soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m): a bump added to the relief, darker
+  hollows, and where the tussocks part the sward thins over old litter and a little soil (our own scans, no recolour); soil
+  patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
+  grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
+  `span` lays a long prop (a log) on the ground at both ends instead of tilting it to the normal under its middle.
 - **Natural ground** (opt-in, `TerrainDef`): `talus` paints bare stony ground on natural slopes in its `slope` range (judged on
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
@@ -639,6 +648,7 @@ the per-feature rules above). Plan + research: local `sources/rally/ROADS-V2.md`
 | templates | `v2/templates.ts`            | cross-section per OSM class and region pack (`nyc`, `mk-rural`): lanes, parking, shoulders, kerb, lawn, sidewalk, paint, barriers, daylight rule, design grade                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | network   | `v2/network.ts`              | sections (a side facing a parallel road gets a median, no parking / sidewalk), right of way (`separate`), stage merges, junctions, crossings, profiles, banking, walls                                                                                                                                                                                                                                                                                                                                                                                                                |
 | junctions | `v2/junction.ts`             | arms cut back at their kerb corners + kerb returns, one polygon per node, clusters (divided roads) as a union outline, sidewalk corners                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| mouths    | `v2/mouths.ts`               | a side road meeting the stage road across it (a T) ends at its edge: gravel flared round two arcs onto the edge, running in under it (`mesh.ts` `mouthSurface`), its profile eased onto the edge (`Network.mouthLandings`)                                                                                                                                                                                                                                                                                                                                                            |
 | field     | `v2/field.ts`                | `ground` (terrain conform: sections own the ground, the lower one wins, daylight slopes / walls) and `top` (the physics surface)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | meshes    | `v2/mesh.ts`                 | sections with a body, kerbs, sidewalks, junction paving, paint + crosswalks / stop bars, walls, decks, tunnel (roof slab, headwalls, lamps), barriers                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | dressing  | `v2/dressing.ts`             | lamps, street trees, parked cars, signals (instances) and the colliders of barriers, parapets, walls, piers                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -1094,6 +1104,15 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   canopy shell). Its canopy map comes from the generated scatter chunks, elsewhere the tree rules (`estimate`); a map
   with a real canopy raster (`landcover.canopy`) raises it to the real canopy share and stand height (`realCanopy`), as
   the scatter's woods are thinner than the real ones. The far trees ramp from the scatter's cover to it (`FAR_RAMP`).
+- A map can end its trees sooner (`MapDef.forestDistance`, under the quality's): a flat closed forest (Rattler, 250 m),
+  where the trees past the first rows are hidden and cost only GPU time. Never on a map with views over the woods.
+- Such a forest also thins its depth (`ScatterRule.deep`): past `from` m from the road and from every cell outside its
+  woods covers (`Landcover.depthAt`), only a hashed share of the trees stays, so every tree line facing the road, a
+  meadow or water stays whole. Each kept tree counts for the dropped ones in the far forest and canopy shadow maps
+  (`ScatterInstance.weight`), and is always an impostor past 92 m (trees/draw.ts `hidden`); the first rows take their
+  level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Stage
+  only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
+  40 m, the stage's reset distance, and 15 m of rows.
 - Render scale option (Auto / 100 / 85 / 70 %, `RENDER_SCALE`). Auto (`adaptScale`) steps down only while the GPU falls
   behind, stops when a step saved under 5 % and waits longer after each step up that did not hold. A step lands before
   the frame renders (a resize clears the canvas: after the render it showed a black frame). Not the default: each step is
@@ -1142,9 +1161,11 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
   answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
-  One worker keeps up at 200 km/h; more busy threads cost frame time on a laptop (CPU and GPU share its power). Until a
+  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
+  the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
   tile is in, these maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
-  sampled by the worker in strips nearest the start first, no road-opening pass). A chunk is left out of it while a streamed tile covers it; without it the sky showed through.
+  roads opened as on the coarse tiles, sampled by the worker in strips nearest the start first). A chunk is left out of
+  it while a streamed tile covers it; without it the sky showed through.
   Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
 - A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`). Long synchronous steps
   set their label and `paint()` first.

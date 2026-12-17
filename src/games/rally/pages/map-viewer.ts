@@ -234,12 +234,17 @@ void loadMap(state.map).then(async (map) => {
   // tree on the map drawn one by one (500 k impostors on Galichica's overview) was most of the viewer's frame. Not the
   // game's impostor-only trees far from the road (`fakeFrom`) nor its coarser levels on medium: seen from above, the
   // impostors read as blobs.
+  // As in the game: the map may end its trees sooner (MapDef.forestDistance).
+  const forestDistance = Math.min(
+    quality.forestDistance,
+    world.map.forestDistance ?? Infinity,
+  );
   const trees = new TreeRenderer(world, treeLibrary, {
     lodScale: quality.lodScale,
     // The job only visits the scatter it draws; the rest of the map's, for the far forest's canopy map, comes from
     // `scatterFill` after the first frame (generated up front it held the first frame back for seconds).
-    maxDistance: quality.forestDistance + 2 * world.scatter.chunkSize,
-    forestDistance: quality.forestDistance,
+    maxDistance: forestDistance + 2 * world.scatter.chunkSize,
+    forestDistance,
     shadowDistance: quality.treeShadowDistance,
     rebuildDistance: 25,
     budgetMs: TREE_JOB_MS,
@@ -251,7 +256,7 @@ void loadMap(state.map).then(async (map) => {
     ? new FarForest(
         world,
         treeLibrary,
-        quality.forestDistance,
+        forestDistance,
         viewDistance,
         renderer.extensions.has('EXT_color_buffer_float') ||
           renderer.extensions.has('EXT_color_buffer_half_float'),
@@ -263,7 +268,7 @@ void loadMap(state.map).then(async (map) => {
     if (farForest.farTrees) trees.group.add(farForest.farTrees);
   }
   horizon?.setForest(canopyTone(treeLibrary, world), farForest?.canopy);
-  setForest(forestColor(treeLibrary), quality.forestDistance);
+  setForest(forestColor(treeLibrary), forestDistance);
   const treeStats = new TreeStatsOverlay(
     renderer.domElement.parentElement ?? document.body,
     trees,
