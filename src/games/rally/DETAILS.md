@@ -732,7 +732,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   drawn land and the physics agree: low grassy banks up to 18 cm in stretches tens of metres long (each side its own),
   hummocks 1.5 - 3 m across, a shallow worn scoop on the inside of tight bends; 0 at the gravel edge and the verge's outer
   edge. Sized for the 1 m land grid (finer tussocks stay in the ground shader and grass cards). `GravelStone.loose`
-  (`GR_LOOSE`, default 0.35) sets the stone contrast of the loose ridge and edge bands; Rattler 0.75 with `tracks` 1.3
+  (`GR_LOOSE`, default 0.35) sets the stone contrast of the loose ridge and edge bands; Rattler 0.75 with `tracks` 1.18
   (paler, smoother packed tracks, from the onboards).
 - **Road slab** (the v1 road slab rules on v2 sections): `NetField.meshSink` cuts the drawn terrain `SLAB_SINKS.asphalt` under the
   pavement (ramped over `SINK_RAMP`), drops the verge `EDGE_DROP` past a kerbless edge, never under a deck, a tunnel or a

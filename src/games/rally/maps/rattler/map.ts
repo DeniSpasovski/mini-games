@@ -217,7 +217,7 @@ export const rattlerMap: MapDef = {
         fine: 1.7,
         relief: 0.55,
         // (the two packed tracks paler and smoother, the middle and the edges loose and stony: the onboards)
-        tracks: 1.3,
+        tracks: 1.18,
         loose: 0.75,
         stretches: [
           [1600, 2060, 0.15, -0.2],
