@@ -64,6 +64,17 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
         true,
       );
       expect(park.some((i) => i.asset === 'control_board')).toBe(true);
+      // The rescue vehicles stand level (a verge or the run-up behind the start), never on the stage road past the line.
+      const rescue = park.filter((i) => /ambulance|fire_truck/.test(i.asset));
+      expect(rescue.length).toBe(2);
+      for (const v of rescue) {
+        expect(Math.max(Math.abs(v.tiltX), Math.abs(v.tiltZ))).toBeLessThan(
+          0.15,
+        );
+        world.stageRoad.query(v.x, v.z, q);
+        if (q.distance < q.halfWidth + 1)
+          expect(q.along).toBeLessThan(world.stage.start);
+      }
     });
   },
 );
