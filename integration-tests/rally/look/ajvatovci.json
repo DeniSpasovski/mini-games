@@ -9,7 +9,7 @@
     "paths": "374 meshes 1141784 tris 4fe09834443ee603",
     "railways": "162 meshes 190272 tris 0cb2225901ac56f2",
     "reed-beds": "52 meshes 163692 tris 2e179716ddbadaac",
-    "stage-signs": "10 meshes 7148 tris 01932bc39ddd3d63",
+    "stage-signs": "10 meshes 25528 tris 01e8ace3b850f012",
     "start-row": "184 meshes 548233 tris ee4d8958e3039962",
     "station": "6 meshes 3036 tris 79e024d13b2a7bcc",
     "village-farms": "10 meshes 20028 tris cdb6de75e28357a9",
@@ -17,5 +17,5 @@
   },
   "ground": "d6ed68f66fe693ae",
   "tiles": "c657fd4119d7d502",
-  "scatter": "07b80b902692b57c"
+  "scatter": "e5d31c5e4fa73fcc"
 }
