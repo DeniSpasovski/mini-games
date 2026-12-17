@@ -54,6 +54,7 @@ import {
 import { newPathQuery, PathNetwork } from './real-data';
 import { newRoadQuery, type Road, type RoadQuery } from './road';
 import type { Network } from './v2/network';
+import { inPolygon } from './v2/alignment';
 import type { Junction } from './junctions';
 import {
   roadsideInstances,
@@ -622,46 +623,67 @@ export class World implements GroundProvider {
           )
         : []),
     ];
+    // (the map's own stage ribbon: a stage mouth's paving and the sidewalks turning its corners take the road's edge -
+    // the edge strip ran on beside a corner's sidewalk, a pale band and a bare seam between it and the road, Vodno 117 m)
+    const v2 = this.gen.net;
+    const inMouth =
+      v2?.stageRibbon &&
+      ((x: number, z: number): boolean =>
+        v2.junctions.some(
+          (j) =>
+            j.mouth !== undefined &&
+            x > j.minX - 6 &&
+            x < j.maxX + 6 &&
+            z > j.minZ - 6 &&
+            z < j.maxZ + 6 &&
+            (inPolygon(j.poly, x, z) ||
+              j.corners.some((c) => inPolygon(c.poly, x, z))),
+        ));
+    const onPaths =
+      net &&
+      ((x: number, z: number, along: number): boolean => {
+        if (onLaneWall(x, z) || inGore(wedges, x, z)) return true;
+        // The opposite carriageway is what the median barrier separates: only ramps / streets break a run.
+        net.query(
+          x,
+          z,
+          bq,
+          'tarmac',
+          (qi) =>
+            !net.paths[qi].bridge &&
+            !/^(motorway|trunk)$/.test(net.paths[qi].kind),
+        );
+        if (
+          !bq.found ||
+          bq.distance > bq.halfWidth - 0.3 ||
+          Math.abs(
+            this.gen.pathHeight(bq.path, bq.along) - this.road.at(along).y,
+          ) >= 1.5
+        )
+          return false;
+        // On a city map a street alongside is a separate roadway (a service road hugging the parkway): the rail
+        // stands between them; only ramps / parkway lanes merge in.
+        const bp = net.paths[bq.path];
+        if (map.cityStreets && !bp.parkwayLane && !/_link$/.test(bp.kind))
+          return false;
+        // Only a road running alongside (a merge lane); a street crossing the line (a junction stub) does not.
+        const L = net.lengths[bq.path];
+        net.pointAt(bq.path, Math.max(0, bq.along - 2), ba);
+        net.pointAt(bq.path, Math.min(L, bq.along + 2), bb);
+        const f = this.road.at(along);
+        const bl = Math.hypot(bb.x - ba.x, bb.z - ba.z) || 1;
+        return (
+          Math.abs(((bb.x - ba.x) * f.tx + (bb.z - ba.z) * f.tz) / bl) > 0.8
+        );
+      });
     this.barrierRuns = barrierRuns(
       this.road,
       this.barrierRules,
       mouths,
-      net
-        ? (x, z, along) => {
-            if (onLaneWall(x, z) || inGore(wedges, x, z)) return true;
-            // The opposite carriageway is what the median barrier separates: only ramps / streets break a run.
-            net.query(
-              x,
-              z,
-              bq,
-              'tarmac',
-              (qi) =>
-                !net.paths[qi].bridge &&
-                !/^(motorway|trunk)$/.test(net.paths[qi].kind),
-            );
-            if (
-              !bq.found ||
-              bq.distance > bq.halfWidth - 0.3 ||
-              Math.abs(
-                this.gen.pathHeight(bq.path, bq.along) - this.road.at(along).y,
-              ) >= 1.5
-            )
-              return false;
-            // On a city map a street alongside is a separate roadway (a service road hugging the parkway): the rail
-            // stands between them; only ramps / parkway lanes merge in.
-            const bp = net.paths[bq.path];
-            if (map.cityStreets && !bp.parkwayLane && !/_link$/.test(bp.kind))
-              return false;
-            // Only a road running alongside (a merge lane); a street crossing the line (a junction stub) does not.
-            const L = net.lengths[bq.path];
-            net.pointAt(bq.path, Math.max(0, bq.along - 2), ba);
-            net.pointAt(bq.path, Math.min(L, bq.along + 2), bb);
-            const f = this.road.at(along);
-            const bl = Math.hypot(bb.x - ba.x, bb.z - ba.z) || 1;
-            return (
-              Math.abs(((bb.x - ba.x) * f.tx + (bb.z - ba.z) * f.tz) / bl) > 0.8
-            );
-          }
+      inMouth || onPaths
+        ? (x, z, along) =>
+            (inMouth ? inMouth(x, z) : false) ||
+            (onPaths ? onPaths(x, z, along) : false)
         : undefined,
     );
     if (map.pathBarriers && this.gen.paths)
