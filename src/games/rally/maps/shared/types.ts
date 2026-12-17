@@ -108,6 +108,12 @@ export interface MapDef {
    */
   treeCrownHigh?: { height: number; reach: number };
   /**
+   * Scattered trees end at most this far from the camera (m), below the quality's `forestDistance`; the far forest
+   * (far tree impostors, then the canopy shell) takes over from here. For a flat, closed forest, where the trees past it
+   * stand behind the first rows and only cost GPU time; not for a map with views over the woods (a climb, a ridge).
+   */
+  forestDistance?: number;
+  /**
    * Hero trees near the stage road: within `dist` m of its edge, `share` of the scattered trees of a generated species
    * (the `swap` key: a tree asset id) stand as its pack model instead (`asset`, a `pack_*` id, at `scale` x the rule's scale), not nearer
    * than `minRoadDist`. The forest beyond stays generated. world/scatter.ts.
@@ -1505,6 +1511,12 @@ export interface ScatterRule {
   tilt?: number;
   /** Align to terrain normal (rocks) instead of upright (trees). */
   alignToGround?: boolean;
+  /**
+   * Long props (logs): half length (m at scale 1) along the model's X. Laid on the ground at both ends (pitched to the
+   * line between the two ground heights, no roll) instead of tilted to the normal under its middle, so an end does not
+   * float over a hummock.
+   */
+  span?: number;
   /** Sink into the ground (m), hides bases on slopes. */
   sink?: number;
   /** Only on these land cover classes (maps with `landcover`). */
@@ -1548,6 +1560,16 @@ export interface ScatterRule {
    * scrub under the canopy model's 3 m floor.
    */
   canopy?: { full: number; min: number; height?: number; open?: boolean };
+  /**
+   * Deep in the woods only `keep` of the instances (picked by a hash of the spot: the kept ones stay as they are): past
+   * `from` m from the stage road's edge and from every land cover cell outside `woods` (a meadow, a clearing, water:
+   * its tree line is a first row too). The first rows on every open side stay whole; past the road query's reach the
+   * road distance is the coarse far field's. Free drive keeps every tree (`ScatterContext.thinDeep`). `rows` (m, default
+   * `from`): past `from` from the road, the trees deeper than this behind every open side are marked `deep` (always an
+   * impostor, trees/draw.ts) though not thinned: a tree line keeps its first rows as trees. world/scatter.ts, Landcover
+   * `depthAt`.
+   */
+  deep?: { from: number; keep: number; woods: string[]; rows?: number };
   /**
    * A rock band (asset `rock_outcrop`, world/outcrops.ts): each point grows a row of `pieces` along the contour, faces
    * down the slope, `step` m apart at scale 1 (default 2.6), leant back by `lean` x the slope angle (default 0.35);
@@ -1994,6 +2016,11 @@ export interface GroundTint {
    * blue sky reads as a pale mint frost on the floor 20 - 60 m out.
    */
   sheen?: number;
+  /**
+   * Depth of the soft ground, 0..1 (default 0): tussocks and hummocks in the grass, litter and soil (a bump and darker hollows
+   * between them, `terrain-material.ts` `uDepth`), so the floor is not one flat sheet.
+   */
+  depth?: number;
 }
 
 /**

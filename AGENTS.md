@@ -90,7 +90,7 @@ into `DETAILS.md`, never up.
   `TOY-STORE.md`, `ANIMAL-ISLAND.md`, `CONSTRUCTION-SITE.md` (map design, roster, open tasks)
 - `sources/cars/<car>/`, `sources/maps/<map>/` - files the user shared, git-ignored, never served. Models / data / licence files
   get a row in that folder's `DETAILS.md`; reference photos only in the local `NOTES.md`.
-- `scripts/ci-affected.mjs` - which integration tests CI runs for a change (`testing` skill)
+- `scripts/ci-affected.mjs` - which integration tests CI runs for a change (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
 - `scripts/<dir>/`: bake and tool scripts; the header of each says what it does, its inputs and how to run it. Directories: `car-model` (GLB / STL car import: scan,
   segment, convert, rims, boxy profile, cockpit, lamp sheets; the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
   `asphalt`, `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
@@ -158,6 +158,7 @@ into `DETAILS.md`, never up.
   scoring versions changed. No tables, file-by-file "How", test logs or investigation story (the diff and the thread have it).
 - No "Requested by ..." line and no links to claude.ai project threads or sessions (public repo, private links).
 - Commit messages: one short subject, a few bullets when several things changed; no `Claude-Session:` trailer.
+- CI rejects a PR description or commit with a project / session link, the "Requested by" line or a `Claude-Session:` trailer (`scripts/pr-hygiene.mjs`, workflow `pr-hygiene`).
 
 ## Docs
 
