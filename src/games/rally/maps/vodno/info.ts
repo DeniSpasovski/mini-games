@@ -141,6 +141,10 @@ export const vodnoInfo: MapInfo = {
       variety: 0.45,
       litter: 0.4,
       shade: 0.6,
+      // (a dry south-facing hill: tufts with dusty soil and a few schist chips between them in the open, leaves and
+      // soil under the coppice; the references show bare earth under the shrubs, not a lawn)
+      depth: 0.8,
+      bare: { soil: 0.6, stone: 0.15 },
     },
     // Summer is the map's own look; the grass of an April hillside and of an October one.
     groundTints: {
@@ -150,8 +154,16 @@ export const vodnoInfo: MapInfo = {
         variety: 1,
         litter: 0.6,
         shade: 0.55,
+        depth: 0.6,
+        bare: { soil: 0.45, stone: 0.15 },
       },
-      autumn: { grass: '#86703f', amount: 0.62, shade: 0.55 },
+      autumn: {
+        grass: '#86703f',
+        amount: 0.62,
+        shade: 0.55,
+        depth: 0.8,
+        bare: { soil: 0.6, stone: 0.15 },
+      },
     },
   },
   // The road's centre line (the network's stage road: the first crossroad's extra lane and the big hairpin move it): the same points as the

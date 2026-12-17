@@ -2054,6 +2054,17 @@ export interface GroundTint {
    * between them, `terrain-material.ts` `uDepth`), so the floor is not one flat sheet.
    */
   depth?: number;
+  /**
+   * What the openings between the tussocks show out in the open (no crowns over them), as soil and stone shares 0..1; the
+   * rest is litter. Default soil 0.12, stone 0 (under the crowns always so): a dry hillside shows dusty soil, karst turf
+   * its limestone.
+   */
+  bare?: {
+    soil?: number;
+    stone?: number;
+    /** The stone's mean colour (sRGB hex; default the map's rubble tint over the dark scan): pale for limestone. */
+    colour?: string;
+  };
 }
 
 /**
