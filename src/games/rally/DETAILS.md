@@ -275,9 +275,12 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
   console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
   render: a pixel's path comes from its depth and the camera's last two poses; the car is drawn once more, depth only, and
-  takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). The blur is the tile
-  filter of McGuire 2012. In the in-car views the car's own glass leaves the depth to the world (`CarModel.setGlassDepth`).
-  Not tracked: spinning wheels, other moving things, what draws without depth (dust, rain).
+  takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). Its wheels turn on
+  top of that (`CarModel.motionSpin`, `setWheelTurn`: tyres and rims are flagged in the same mask and go round their axle
+  by the wheel's speed; calipers and discs stand), so spokes, sidewall print and tread streak round the hub. The blur is
+  the tile filter of McGuire 2012 with the own-path samples and direction weights of Guertin 2014; the car and the world
+  only mix where one is clearly in front of the other. In the in-car views the car's own glass leaves the depth to the
+  world (`CarModel.setGlassDepth`). Not tracked: other moving things, what draws without depth (dust, rain).
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.

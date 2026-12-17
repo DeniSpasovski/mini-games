@@ -793,7 +793,7 @@ export class RallyGame {
           MOTION_SHUTTER[this.opts.settings.motionBlur],
         ),
       );
-    this.post?.setMotionRigid(this.model.root);
+    this.post?.setMotionRigid(this.model.root, this.model.motionSpin);
     if (q.name !== 'low' && GLARE)
       this.glare = new SunGlare(this.renderer, this.scene, this.camera);
     // Street lamps light up at dusk / night, not for a rainy / foggy day (their pools would draw orange smears on the road).
@@ -2344,6 +2344,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const playback = this.photo ? 0 : replay ? (dt > 0 ? fdt / dt : 0) : 1;
     const camDistance = this.camera.position.distanceTo(this.renderPos);
     this.model.setTyreLod(v.speed * 3.6 * playback, camDistance);
+    this.model.setWheelTurn(dt * playback);
     // From the hood or the bumper the crew is behind the camera: not drawn, and not built in full for it.
     const ahead =
       !this.photo &&

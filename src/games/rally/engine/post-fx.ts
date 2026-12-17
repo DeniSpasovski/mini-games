@@ -24,7 +24,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { gradeUniforms } from './grade';
-import { MotionBlur } from './motion-blur';
+import { MotionBlur, type MotionSpin } from './motion-blur';
 import { worldUniforms } from './world-shading';
 
 /** Night glow strength at full darkness; scaled by the square of `Environment.lightNeed`. */
@@ -518,6 +518,7 @@ export class PostFx {
   /** Driving motion blur (made on first use). */
   private motionBlur?: MotionBlur;
   private motionRigid: Object3D | null = null;
+  private motionSpin: MotionSpin | null = null;
   /** The frame's time step (s), set by the game before `render`: the motion blur's shutter is a share of it. */
   dt = 1 / 60;
   private readonly nightBloom: UnrealBloomPass;
@@ -692,10 +693,14 @@ export class PostFx {
     this.applyScale();
   }
 
-  /** What moves by itself in the motion blur (the car: sharp while the camera follows it). */
-  setMotionRigid(rigid: Object3D | null): void {
+  /**
+   * What moves by itself in the motion blur (the car: sharp while the camera follows it), and what turns on it (its
+   * wheels: they streak round their hubs).
+   */
+  setMotionRigid(rigid: Object3D | null, spin: MotionSpin | null = null): void {
     this.motionRigid = rigid;
-    this.motionBlur?.setRigid(rigid);
+    this.motionSpin = spin;
+    this.motionBlur?.setRigid(rigid, spin);
   }
 
   /** `__rally.post.motionDebug(true)`: the motion blur's velocities instead of the picture. */
@@ -810,7 +815,7 @@ export class PostFx {
     const photo = this.opts.photo;
     if (this.opts.motion > 0 && !photo) {
       if (!this.motionBlur) {
-        this.motionBlur = new MotionBlur(this.motionRigid);
+        this.motionBlur = new MotionBlur(this.motionRigid, this.motionSpin);
         this.motionBlur.setSize(this.a.width, this.a.height);
       }
       if (

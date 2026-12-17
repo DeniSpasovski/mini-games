@@ -1,4 +1,5 @@
 import {
+  Color,
   DepthTexture,
   DoubleSide,
   HalfFloatType,
@@ -14,24 +15,43 @@ import {
   type Texture,
   Vector2,
   Vector3,
+  Vector4,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 /**
- * Motion blur of the driving picture (trial, `?mblur=`): what a camera's open shutter does to everything that moves
- * across the frame. One scene render, as before; the blur is made from the finished image and its depth.
+ * Motion blur of the driving picture (the Motion blur option, `?mblur=`): what a camera's open shutter does to
+ * everything that moves across the frame. One scene render, as before; the blur is made from the finished image and
+ * its depth.
  *
  * - Velocity: the world stands still, so a pixel's path over the shutter follows from its depth and the camera's last
  *   two poses (the depth-reprojection of GPU Gems 3, ch. 27). The car moves by itself: it is drawn once more, depth
  *   only, into a mask, and its pixels take the path of its own last two poses (sharp in the chase and cockpit views,
- *   streaked past a trackside camera that stands still).
+ *   streaked past a trackside camera that stands still). Its wheels turn on top of that: what turns with them is
+ *   drawn once more into the mask as a flag, and those pixels also go round their axle (`MotionSpin`).
  * - Blur: the reconstruction filter of McGuire et al. 2012 ("A reconstruction filter for plausible motion blur"): the
  *   largest velocity of each tile and its neighbours sets how far a pixel looks along it, and every sample counts by
- *   its depth and its own velocity, so a fast post smears over the slow hills behind it and the still car keeps a
- *   clean outline against the streaked road.
+ *   its depth and its own velocity, so a fast post smears over the slow hills behind it. As in Guertin et al. 2014
+ *   ("A fast and stable feature-aware motion blur filter") every second sample lies along the pixel's own path and a
+ *   sample counts by how far its path runs along that line: a wheel streaks round its hub, not along the road. The
+ *   car and the world only mix where one is clearly in front of the other, so the car keeps a clean outline against
+ *   the streaked road.
  */
+
+/** A wheel of the rigid body: its centre and axle in the body's own space, and how far it turns this frame (rad). */
+export interface MotionWheel {
+  readonly centre: Vector3;
+  readonly axis: Vector3;
+  turn: number;
+}
+
+/** What turns on the rigid body: the meshes (drawn within it) and the wheels they turn with (at most 4). */
+export interface MotionSpin {
+  readonly meshes: readonly Object3D[];
+  readonly wheels: readonly MotionWheel[];
+}
 
 /** Longest streak either way from a pixel, as a share of the picture's height (also the tile size). */
 const MAX_BLUR = 0.02;
@@ -42,6 +62,9 @@ const CUT_SPEED = 140;
 const CUT_TURN = 0.6;
 /** Blur drawn for at most this many frame times (a very high frame rate with a slow shutter). */
 const MAX_EXPOSURE = 4;
+/** A wheel's turn goes to the shader as an angle of at most this (rad) and a factor: the streak stays a tangent. */
+const SPIN_STEP = 0.3;
+const WHEELS = 4;
 
 const QUAD_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -51,14 +74,18 @@ const QUAD_VERT = /* glsl */ `
   }`;
 
 /**
- * Half the path of each pixel over the shutter, in pixels (xy, at most `maxPx` long), and its distance in metres (z).
- * `reproject` takes this frame's clip position of a point of the still world to the last frame's; `reprojectRigid`
- * does the same for a point of the car.
+ * Half the path of each pixel over the shutter, in pixels (xy, at most `maxPx` long), its distance in metres (z), and
+ * (a) for the car the length of its path without the wheels' turn, -1 for the world. `reproject` takes this frame's
+ * clip position of a point of the still world to the last frame's; `reprojectRigid` does the same for a point of the
+ * car; `toRigid` / `fromRigid` go by way of the car's own space, where a wheel's pixels are turned back on their axle.
  */
 const VELOCITY = /* glsl */ `
   #include <packing>
-  uniform sampler2D tDepth, tMask;
-  uniform mat4 reproject, reprojectRigid;
+  uniform sampler2D tDepth, tMask, tSpin;
+  uniform mat4 reproject, reprojectRigid, toRigid, fromRigid;
+  uniform vec3 wheelCentre[ ${WHEELS} ];
+  uniform vec4 wheelTurn[ ${WHEELS} ];
+  uniform float wheelGain[ ${WHEELS} ];
   uniform vec2 depthUvScale, size;
   uniform float gain, maxPx, near, far;
   varying vec2 vUv;
@@ -72,10 +99,39 @@ const VELOCITY = /* glsl */ `
     bool rigid = m < 1.0 && abs( zm - z ) <= z * 0.03 + 0.03;
     vec4 clip = vec4( vUv * 2.0 - 1.0, ( rigid ? m : d ) * 2.0 - 1.0, 1.0 );
     vec4 prev = rigid ? reprojectRigid * clip : reproject * clip;
-    vec2 v = prev.w > 0.0 ? ( vUv - ( prev.xy / prev.w * 0.5 + 0.5 ) ) * size * gain : vec2( 0.0 );
+    vec2 uvPrev = prev.xy / prev.w * 0.5 + 0.5;
+    vec2 v = prev.w > 0.0 ? ( vUv - uvPrev ) * size * gain : vec2( 0.0 );
+    float own = - 1.0;
+    if ( rigid ) {
+      own = min( length( v ), maxPx );
+      if ( prev.w > 0.0 && texture2D( tSpin, vUv ).x > 0.5 ) {
+        // A wheel: the nearest one's. Turned back by a small angle, the step times the rest of the turn.
+        vec4 p4 = toRigid * clip;
+        vec3 p = p4.xyz / p4.w;
+        vec3 c = wheelCentre[ 0 ];
+        vec4 turn = wheelTurn[ 0 ];
+        float g = wheelGain[ 0 ];
+        float best = dot( p - c, p - c );
+        for ( int i = 1; i < ${WHEELS}; i++ ) {
+          vec3 q = p - wheelCentre[ i ];
+          float d2 = dot( q, q );
+          if ( d2 < best ) {
+            best = d2;
+            c = wheelCentre[ i ];
+            turn = wheelTurn[ i ];
+            g = wheelGain[ i ];
+          }
+        }
+        vec3 q = p - c;
+        float cs = cos( turn.w );
+        vec3 back = q * cs + cross( turn.xyz, q ) * sin( turn.w ) + turn.xyz * dot( turn.xyz, q ) * ( 1.0 - cs );
+        vec4 spun = fromRigid * vec4( c + back, 1.0 );
+        if ( spun.w > 0.0 ) v += ( uvPrev - ( spun.xy / spun.w * 0.5 + 0.5 ) ) * size * gain * g;
+      }
+    }
     float l = length( v );
     if ( l > maxPx ) v *= maxPx / l;
-    gl_FragColor = vec4( v, rigid ? zm : z, 1.0 );
+    gl_FragColor = vec4( v, rigid ? zm : z, own );
   }`;
 
 /** The longest velocity of each `k` px tile (every second pixel of it). */
@@ -165,6 +221,16 @@ const GATHER = /* glsl */ `
   float inFront( float a, float b ) {
     return clamp( 1.0 - ( a - b ) / ( 0.1 * min( a, b ) + 0.05 ), 0.0, 1.0 );
   }
+  // The same between two parts of the car (a tyre and the arch over it): a few centimetres decide.
+  float inFrontTight( float a, float b ) {
+    return clamp( 1.0 - ( a - b ) / 0.04, 0.0, 1.0 );
+  }
+  // 1 where a is in front of b by a clear margin: the car against the world (the road it stands on is not in front
+  // of its tyres, a post it passes is).
+  float clearFront( float a, float b ) {
+    float margin = 0.1 * min( a, b ) + 0.5;
+    return clamp( ( b - a ) / margin - 1.0, 0.0, 1.0 );
+  }
   void main() {
     vec2 px = gl_FragCoord.xy;
     float j = fract( ign( px ) + frame * 0.61803399 );
@@ -184,19 +250,47 @@ const GATHER = /* glsl */ `
     }
     bool coarse = 2.0 * lN > float( ${TAPS} );
     float zx = vx.z;
-    float lx = max( length( vx.xy ), 0.5 );
+    float lxRaw = length( vx.xy );
+    float lx = max( lxRaw, 0.5 );
+    // The car: its path without the wheels' turn (what its outline does against the world).
+    bool carX = vx.a >= 0.0;
+    float ax = max( vx.a, 0.5 );
+    vec2 dN = vN / lN;
+    bool moving = lxRaw > 0.5;
+    vec2 dX = moving ? vx.xy / lxRaw : dN;
     float w = 1.0 / lx;
     vec3 sum = fold( cx.rgb ) * w;
     for ( int i = 0; i < ${TAPS}; i++ ) {
       float t = mix( -1.0, 1.0, ( float( i ) + j ) / float( ${TAPS} ) );
-      vec2 d = vN * t;
+      // Every second sample along the pixel's own path, the others along the neighbourhood's longest.
+      bool own = moving && ( i - ( i / 2 ) * 2 == 1 );
+      vec2 d = ( own ? vx.xy : vN ) * t;
+      vec2 dir = own ? dX : dN;
       vec2 uv = vUv + d * texel;
       vec4 vy = texture2D( tVel, uv );
       float dist = length( d );
-      float ly = max( length( vy.xy ), 0.5 );
-      float a = inFront( vy.z, zx ) * cone( dist, ly )
-        + inFront( zx, vy.z ) * cone( dist, lx )
-        + cylinder( dist, ly ) * cylinder( dist, lx ) * 2.0;
+      float lyRaw = length( vy.xy );
+      float ly = max( lyRaw, 0.5 );
+      // How far the two paths run along this line.
+      float wA = abs( dot( dX, dir ) );
+      float wB = lyRaw > 0.5 ? abs( dot( vy.xy / lyRaw, dir ) ) : 1.0;
+      bool carY = vy.a >= 0.0;
+      float a;
+      if ( carX == carY ) {
+        float f = carX ? inFrontTight( vy.z, zx ) : inFront( vy.z, zx );
+        float b = carX ? inFrontTight( zx, vy.z ) : inFront( zx, vy.z );
+        a = f * cone( dist, ly ) * wB + b * cone( dist, lx ) * wA
+          + cylinder( dist, ly ) * cylinder( dist, lx ) * max( wA, wB ) * 2.0;
+      } else if ( carX ) {
+        // The world over the car: only what is clearly in front; behind the car's own streak, not behind its wheels'.
+        a = clearFront( vy.z, zx ) * cone( dist, ly ) * wB + inFront( zx, vy.z ) * cone( dist, ax ) * wA
+          + cylinder( dist, ly ) * cylinder( dist, ax ) * max( wA, wB ) * 2.0;
+      } else {
+        // The car over the world: by its own streak; behind the world's only where that is clearly in front.
+        float ay = max( vy.a, 0.5 );
+        a = inFront( vy.z, zx ) * cone( dist, ay ) * wB + clearFront( zx, vy.z ) * cone( dist, lx ) * wA
+          + cylinder( dist, ay ) * cylinder( dist, lx ) * max( wA, wB ) * 2.0;
+      }
       sum += ( coarse ? texture2D( tHalf, uv ).rgb : fold( texture2D( tDiffuse, uv ).rgb ) ) * a;
       w += a;
     }
@@ -228,11 +322,33 @@ export class MotionBlur {
   private frame = 0;
   private readonly mask: WebGLRenderTarget;
   private readonly maskScene = new Scene();
+  /** The mask's two materials: depth only (the whole car), then a flag in the colour (what turns with the wheels). */
+  private readonly maskDepth = new MeshBasicMaterial({
+    colorWrite: false,
+    side: DoubleSide,
+  });
+  private readonly maskFlag = new MeshBasicMaterial({
+    color: 0xffffff,
+    side: DoubleSide,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  private readonly clearColor = new Color();
   private readonly velocity = quadMaterial(VELOCITY, {
     tDepth: { value: null },
     tMask: { value: null },
+    tSpin: { value: null },
     reproject: { value: new Matrix4() },
     reprojectRigid: { value: new Matrix4() },
+    toRigid: { value: new Matrix4() },
+    fromRigid: { value: new Matrix4() },
+    wheelCentre: { value: wheelArray(() => new Vector3()) },
+    wheelTurn: { value: wheelArray(() => new Vector4(1, 0, 0, 0)) },
+    wheelGain: { value: wheelArray(() => 0) },
     depthUvScale: { value: new Vector2(1, 1) },
     size: { value: new Vector2(1, 1) },
     gain: { value: 0 },
@@ -281,8 +397,11 @@ export class MotionBlur {
   private readonly dir = new Vector3();
   private readonly hidden: Object3D[] = [];
 
-  /** `rigid`: what moves by itself as one body (the car); null = none. */
-  constructor(private rigid: Object3D | null) {
+  /** `rigid`: what moves by itself as one body (the car); null = none. `spin`: what turns on it (its wheels). */
+  constructor(
+    private rigid: Object3D | null,
+    private spin: MotionSpin | null = null,
+  ) {
     const target = (): WebGLRenderTarget => {
       const t = new WebGLRenderTarget(1, 1, {
         type: HalfFloatType,
@@ -304,15 +423,12 @@ export class MotionBlur {
       minFilter: NearestFilter,
       magFilter: NearestFilter,
     });
-    this.maskScene.overrideMaterial = new MeshBasicMaterial({
-      colorWrite: false,
-      side: DoubleSide,
-    });
     this.maskScene.matrixWorldAutoUpdate = false;
   }
 
-  setRigid(rigid: Object3D | null): void {
+  setRigid(rigid: Object3D | null, spin: MotionSpin | null = null): void {
     this.rigid = rigid;
+    this.spin = spin;
     this.fresh = true;
   }
 
@@ -351,11 +467,18 @@ export class MotionBlur {
     this.quad.render(r);
   }
 
-  /** The car's depth, alone (without its glows and other parts that leave the depth to what is behind them). */
+  /**
+   * The car's depth, alone (without its glows and other parts that leave the depth to what is behind them), and in the
+   * colour a flag where what shows is a part that turns with the wheels.
+   */
   private drawMask(r: WebGLRenderer, camera: PerspectiveCamera): void {
     const rigid = this.rigid;
     r.setRenderTarget(this.mask);
+    const alpha = r.getClearAlpha();
+    r.getClearColor(this.clearColor);
+    r.setClearColor(0x000000, 0);
     r.clear(true, true, false);
+    r.setClearColor(this.clearColor, alpha);
     if (!rigid || !rigid.visible) return;
     const hidden = this.hidden;
     rigid.traverse((o) => {
@@ -379,9 +502,22 @@ export class MotionBlur {
       hidden.push(o);
     });
     // The car stays in the game's scene: the mask scene only lists it.
-    this.maskScene.children[0] = rigid;
+    const list = this.maskScene.children;
+    list[0] = rigid;
+    this.maskScene.overrideMaterial = this.maskDepth;
     r.render(this.maskScene, camera);
-    this.maskScene.children.length = 0;
+    list.length = 0;
+    if (this.spin) {
+      for (const o of this.spin.meshes) if (o.visible) list.push(o);
+      if (list.length > 0) {
+        const auto = r.autoClear;
+        r.autoClear = false;
+        this.maskScene.overrideMaterial = this.maskFlag;
+        r.render(this.maskScene, camera);
+        r.autoClear = auto;
+        list.length = 0;
+      }
+    }
     for (const o of hidden) o.visible = true;
     hidden.length = 0;
   }
@@ -433,6 +569,29 @@ export class MotionBlur {
           .multiply(this.projInv);
         (u.reprojectRigid.value as Matrix4).copy(car);
         still &&= isIdentity(car);
+        // The same in two steps, by way of the car's own space (its wheels turn there).
+        (u.toRigid.value as Matrix4)
+          .copy(rigid.matrixWorld)
+          .invert()
+          .multiply(camera.matrixWorld)
+          .multiply(this.projInv);
+        (u.fromRigid.value as Matrix4)
+          .multiplyMatrices(this.lastView, this.lastRigid)
+          .premultiply(this.lastProj);
+        const centres = u.wheelCentre.value as Vector3[];
+        const turns = u.wheelTurn.value as Vector4[];
+        const gains = u.wheelGain.value as number[];
+        for (let i = 0; i < WHEELS; i++) {
+          const wheel = this.spin?.wheels[i];
+          const turn = wheel?.turn ?? 0;
+          const step = Math.max(-SPIN_STEP, Math.min(SPIN_STEP, turn));
+          gains[i] = Math.abs(step) > 1e-5 ? turn / step : 0;
+          if (!wheel) continue;
+          centres[i].copy(wheel.centre);
+          // Back in time: against the turn.
+          turns[i].set(wheel.axis.x, wheel.axis.y, wheel.axis.z, -step);
+          if (gains[i] !== 0) still = false;
+        }
       }
       if (still) draw = false;
     }
@@ -447,6 +606,7 @@ export class MotionBlur {
     this.drawMask(r, camera);
     u.tDepth.value = depth;
     u.tMask.value = this.mask.depthTexture;
+    u.tSpin.value = this.mask.texture;
     u.depthUvScale.value.copy(depthUvScale);
     u.gain.value = 0.5 * Math.min(MAX_EXPOSURE, shutter / dt);
     u.near.value = camera.near;
@@ -484,9 +644,14 @@ export class MotionBlur {
       this.gather,
     ])
       m.dispose();
-    (this.maskScene.overrideMaterial as MeshBasicMaterial).dispose();
+    this.maskDepth.dispose();
+    this.maskFlag.dispose();
     this.quad.dispose();
   }
+}
+
+function wheelArray<T>(make: () => T): T[] {
+  return Array.from({ length: WHEELS }, make);
 }
 
 /** True for a matrix that moves no pixel by a visible amount. */

@@ -1,4 +1,5 @@
 import { dirtyCar, wetCar } from '../../engine/world-shading';
+import type { MotionSpin, MotionWheel } from '../../engine/motion-blur';
 import { CornerSuspension } from './corner-suspension';
 import {
   AxesHelper,
@@ -570,6 +571,20 @@ export class CarModel {
   readonly wheelPos: Vector3[];
   readonly wheelSteer = [0, 0, 0, 0];
   readonly wheelSpin = [0, 0, 0, 0];
+  /** How fast each wheel turns (rad/s), from the vehicle: the motion blur's share of a turn per frame. */
+  readonly wheelOmega = [0, 0, 0, 0];
+  /**
+   * Motion blur (engine/motion-blur.ts): the meshes that turn with the wheels, and each wheel's centre, axle (this
+   * model's own space) and turn this frame (`setWheelTurn`).
+   */
+  readonly motionSpin: MotionSpin = {
+    meshes: [] as Object3D[],
+    wheels: [0, 1, 2, 3].map((): MotionWheel => ({
+      centre: new Vector3(),
+      axis: new Vector3(1, 0, 0),
+      turn: 0,
+    })),
+  };
   /**
    * How far the steering wheel is turned (rad, about its column toward the dash: + = clockwise to the driver, a right
    * turn), set from the front wheels by `syncWheels`. The crew's hands follow it (game/car-crew.ts).
@@ -1183,7 +1198,14 @@ export class CarModel {
       g.tireSharp.setMatrixAt(k, this.m);
       g.tireBlur.setMatrixAt(k, this.m);
       g.rim.setMatrixAt(k, this.m);
+      const wheel = this.motionSpin.wheels[i];
+      wheel.centre.copy(this.wheelPos[i]);
+      wheel.axis.copy(X_AXIS).applyQuaternion(this.q);
     }
+    const turning = this.motionSpin.meshes as Object3D[];
+    turning.length = 0;
+    for (const g of this.wheelGroups)
+      turning.push(g.tire, g.tireSharp, g.tireBlur, g.rim);
     for (const g of this.wheelGroups)
       for (const im of [
         g.tire,
@@ -1250,12 +1272,21 @@ export class CarModel {
       v.wheelLocalPosition(w, this.wheelPos[i]);
       this.wheelSteer[i] = w.steerAngle;
       this.wheelSpin[i] = w.spin;
+      this.wheelOmega[i] = w.omega;
     }
     this.syncWheels();
   }
 
+  /** Motion blur: how far the wheels turn in a frame of `dt` s of driving (0 = they stand, as in a paused replay). */
+  setWheelTurn(dt: number): void {
+    // The right wheels are the left ones turned round: their own turn runs the other way (syncWheels).
+    for (let i = 0; i < 4; i++)
+      this.motionSpin.wheels[i].turn =
+        (i % 2 === 1 ? -1 : 1) * this.wheelOmega[i] * dt;
+  }
+
   /**
-   * Motion blur trial (engine/motion-blur.ts): seen from a seat, the windows leave the depth to the world behind them
+   * Motion blur (engine/motion-blur.ts): seen from a seat, the windows leave the depth to the world behind them
    * (the blur reads how far away each pixel is); from outside they write it as always (see `glassMat`).
    */
   setGlassDepth(write: boolean): void {
