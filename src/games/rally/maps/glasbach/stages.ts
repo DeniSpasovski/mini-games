@@ -13,7 +13,7 @@ const TEMPS: StageTemps = {
     midday: [11, 17],
     afternoon: [13, 19],
     evening: [10, 10],
-    night: [4, 3],
+    night: [4, 4],
   },
   summer: {
     early: [13, 13],
@@ -24,10 +24,10 @@ const TEMPS: StageTemps = {
   },
   autumn: {
     early: [6, 6],
-    midday: [11, 15],
-    afternoon: [13, 16],
+    midday: [11, 16],
+    afternoon: [13, 18],
     evening: [10, 10],
-    night: [6, 5],
+    night: [6, 6],
   },
 };
 
@@ -46,14 +46,14 @@ export const glasbachStages: StageDef[] = [
     // top for the finish parking; placed on an onboard video), the stop zone on to the ridge junction.
     timing: { start: 15, finishFromEnd: 440, splits: 2 },
     closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
-    // Race day: people behind the rails on the bends (tape 2.7 m off the tarmac, behind the rail), flags.
+    // Race day: people behind the rails on the bends (tape 3.1 m off the tarmac, 2 m behind the rail), flags.
     cornerFans: {
       every: 30,
       maxRadius: 70,
       chance: 0.55,
       fans: [3, 9],
       flagChance: 0.7,
-      tapeOffset: 2.7,
+      tapeOffset: 3.1,
     },
     // The start queue behind the line and the finish parking at the top (./service-park.ts).
     servicePark: GLASBACH_PARK,
