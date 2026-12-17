@@ -366,7 +366,9 @@ export function gravelShader(
         // (a map's own crushed stone: greyer / paler / warmer than the scan, NetworkDef.surveyed.stone, and by stretch:
         // bleached in the sun, red-brown where another quarry's stone was spread, grHoleAt's grStretch)
         a = mix( a, vec3( dot( a, vec3( 0.2126, 0.7152, 0.0722 ) ) ), GR_GREY ) * GR_BRIGHT * GR_TINT;
+        #ifdef GR_HOLES
         a *= ( 1.0 + grStretch.x ) * ( vec3( 1.0 ) + grStretch.y * vec3( 0.16, -0.02, -0.2 ) );
+        #endif
         #endif
         #ifdef GR_LITTER
         // Floor litter under the crowns (world/road-litter.ts), masked to the edges and the ridge (grLitM), not in a hole's
@@ -480,10 +482,12 @@ export function setupGravelRibbon(
     k: number;
     stone?: GravelStone;
   },
+  /** Without a relief: a map's own stone all the same (a surveyed map's side roads). */
+  stone?: GravelStone,
 ): void {
   const holes =
     relief && holeUniforms(relief.r, relief.k, relief.stone?.stretches);
-  const st = relief?.stone;
+  const st = relief ? relief.stone : stone;
   m.defines = {
     ...(m.defines ?? {}),
     ...GRAVEL_DEFINES,
@@ -510,7 +514,11 @@ export function setupGravelRibbon(
     : (shader: WebGLProgramParametersWithUniforms) =>
         gravelShader(shader, true);
   m.customProgramCacheKey = () =>
-    relief ? 'gravel-road-ribbon-holes-lit' : 'gravel-road-ribbon-lit';
+    relief
+      ? 'gravel-road-ribbon-holes-lit'
+      : st
+        ? 'gravel-road-ribbon-stone-lit'
+        : 'gravel-road-ribbon-lit';
   m.needsUpdate = true;
 }
 

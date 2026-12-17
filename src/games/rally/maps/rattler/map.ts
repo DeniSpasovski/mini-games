@@ -47,6 +47,8 @@ const STRAW: [number, number, number] = [1.08, 1.12, 1.5];
 /** The meadow's seeding grass: green stalks under paler heads (the 1 899 m onboard). */
 const MEADOW_STRAW: [number, number, number] = [0.95, 1.08, 1.15];
 const WOODS = ['trees', 'beech', 'pine', 'hemlock', 'plantation', 'birch'];
+/** October: the green grass cards dulled to the tired olive of the autumn verge (the cards have no autumn sheet). */
+const AUTUMN_GRASS: [number, number, number] = [1.3, 0.92, 0.68];
 
 /**
  * Brush beside the road from the lidar (road-survey.json `brushL` / `brushR`: the share of the cells 1 - 10 m from the
@@ -160,6 +162,27 @@ function onTree(
     { asset: 'beech_tree', along, lateral, scale: 1, variant: 3 },
     { asset: 'forest_sign', along: along - 0.29, lateral, rotY: 180, variant },
   ];
+}
+
+/** Covers of the woods: a tree line facing anything else (meadow, wet meadow, young growth, water) is a first row. */
+const DEEP_WOODS = ['trees', 'beech', 'pine', 'hemlock', 'plantation', 'birch'];
+/**
+ * The woods' tall trees (not the meadows' lone ones) keep 30 % past 40 m from the road and from every open side: the
+ * flat stand is seen only through its first rows, and its hidden depth costs GPU time (rally DETAILS.md, Performance
+ * rules). 40 m = the stage's reset (game/stage.ts CUT_MAX): no driver reaches a thinned stand. Past 40 m from the road a tree line
+ * keeps its first 15 m (about three rows) as trees, the rest are impostors (the meadows' cost).
+ */
+const DEEP = { from: 40, keep: 0.3, woods: DEEP_WOODS, rows: 15 };
+/** The tall woods' rules thinned deep in the stand (`ScatterRule.deep`). */
+function thinWoods(rules: ScatterRule[]): ScatterRule[] {
+  return rules.map((r) =>
+    /_tree$|^white_pine$/.test(r.asset) &&
+    !r.rows &&
+    r.maxRoadDist === undefined &&
+    r.cover?.every((c) => DEEP_WOODS.includes(c))
+      ? { ...r, deep: DEEP }
+      : r,
+  );
 }
 
 export const rattlerMap: MapDef = {
@@ -364,7 +387,10 @@ export const rattlerMap: MapDef = {
     // (the onboards: a band of loose stones straight into grass, ferns or leaf litter; no bare earth shoulder)
     cleanVerge: true,
   },
-  scatter: [
+  // Flat closed forest: past 250 m the trees stand behind the first rows (the meadows' tree lines are 40 - 100 m out);
+  // the far forest takes over there.
+  forestDistance: 250,
+  scatter: thinWoods([
     // Northern hardwoods: tall pole timber of beech, maple (beech stands in), oak and birch, thin straight trunks with
     // their crowns 15 - 25 m up and open underneath (the onboard at 300 m); hornbeam only as the young growth below.
     // The tree line stands about a metre from the gravel (lidar median), the crowns open over the road (a fifth of it
@@ -707,13 +733,25 @@ export const rattlerMap: MapDef = {
       scale: [scale[0], scale[1]],
       sink: 0.05,
     })),
+    // tufts on the hardwood floor; in autumn fewer (under the fallen leaves) and dulled
     {
       asset: 'grass_tuft',
+      season: ['spring', 'summer'],
       cover: ['trees', 'beech', 'young'],
       density: 50,
       detail: true,
       minRoadDist: 0.3,
       scale: [0.6, 1.1],
+    },
+    {
+      asset: 'grass_tuft',
+      season: ['autumn'],
+      cover: ['trees', 'beech', 'young'],
+      density: 18,
+      detail: true,
+      minRoadDist: 0.3,
+      scale: [0.6, 1.1],
+      tint: AUTUMN_GRASS,
     },
     // the grass strip along the gravel (mown by the graders, short and thin in the onboards): green to the stones, its edge wandering 0.15 - 0.6 m off the
     // gravel (two clump fields, one the other's gaps), single tufts and loose stones in the stone band
@@ -723,29 +761,38 @@ export const rattlerMap: MapDef = {
         ['spring_grass', 200, [0.6, 1]],
       ] as const
     ).flatMap(([asset, density, scale]): ScatterRule[] =>
-      [
-        [0.15, false],
-        [0.6, true],
-      ].map(([gap, invert]) => ({
+      (
+        [
+          [0.15, false, false],
+          [0.6, true, false],
+          [0.15, false, true],
+          [0.6, true, true],
+        ] as const
+      ).map(([gap, invert, autumn]) => ({
         asset,
+        // (still green in October, but tired)
+        season: autumn ? ['autumn'] : ['spring', 'summer'],
+        ...(autumn ? { tint: AUTUMN_GRASS } : {}),
         cover: WOODS,
         density,
         detail: true,
-        mask: { scale: 4, threshold: 0, invert: invert as boolean, group: 7 },
-        minRoadDist: gap as number,
+        mask: { scale: 4, threshold: 0, invert, group: 7 },
+        minRoadDist: gap,
         maxRoadDist: 3,
         scale: [scale[0], scale[1]],
       })),
     ),
-    {
+    ...([false, true] as const).map((autumn): ScatterRule => ({
       asset: 'grass_tuft',
+      season: autumn ? ['autumn'] : ['spring', 'summer'],
+      ...(autumn ? { tint: AUTUMN_GRASS } : {}),
       cover: [...WOODS, 'meadow', 'wetmeadow', 'regrowth', 'cutverge', 'grass'],
       density: 8,
       detail: true,
       minRoadDist: -0.1,
       maxRoadDist: 0.2,
       scale: [0.4, 0.7],
-    },
+    })),
     {
       asset: 'rock_small',
       cover: [...WOODS, 'meadow', 'wetmeadow', 'regrowth', 'cutverge', 'grass'],
@@ -917,7 +964,7 @@ export const rattlerMap: MapDef = {
       young: ['beech_tree', 'hornbeam_tree', 'birch_tree'],
       open: ['shrub', 'meadow'],
     }).flatMap((r) => (r.cover?.includes('trees') ? byBrush(r) : [r])),
-  ],
+  ]),
   // (low limbs over the gravel: the few trees that would hang into the cars' way take another pose)
   treeCrownClear: 1.2,
   // (a few big oaks and birches whose limbs at 4 - 6 m would reach across the gravel stand a few metres further back)

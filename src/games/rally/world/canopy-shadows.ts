@@ -453,7 +453,7 @@ export class CanopyShadows {
           1,
           grid[k] +
             (global
-              ? DENSITY * (1 - q) * (1 - q)
+              ? DENSITY * (1 - q) * (1 - q) * (inst.weight ?? 1)
               : this.tune.density * (1 - smooth(0.55, 1, q))),
         );
         if (global) this.data[k * 2] = Math.round(grid[k] * 255);
