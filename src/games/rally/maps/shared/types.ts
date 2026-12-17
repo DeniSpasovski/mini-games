@@ -979,6 +979,21 @@ export interface RoadDef {
   shoulder: number;
   /** Ditch depth just outside the verge (m). */
   ditch: number;
+  /**
+   * The grass verge past the shoulder is not flat (world/verge-relief.ts `FIELD_VERGE`, terrain-gen.ts `carveRoad`):
+   * hummocks, the ditch's spoil / the plough's headland ridge on its field side in stretches, the ditch silted up or
+   * dug deeper along the road (`ditchVary`, share of `ditch`), the inside of tight bends worn down. Over `width` m past
+   * the shoulder (default 3.2), between `from` and `to` m along; built-up covers (`flat`) keep hummocks only, at half
+   * height. The drawn land and the physics read the same 1 m grid, so the car feels it.
+   */
+  verge?: {
+    amount?: number;
+    width?: number;
+    ditchVary?: number;
+    from?: number;
+    to?: number;
+    flat?: string[];
+  };
   /** Centre crown height (m). */
   crown: number;
   /**

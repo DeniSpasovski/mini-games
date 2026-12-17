@@ -456,6 +456,11 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Fill banks** (`RoadDef.fills`, `TerrainGen.carveRoad` / `paintFill`): the valley-side mirror of `rockCuts` - where the land 5 m
   past the verge lies `minDrop` m below the road, the verge holds to its rim and a straight `slope` bank of stony earth falls to the
   land (no ditch). With `dropRails` the rails stand on its rim (Vodno).
+- **Farm verge** (`RoadDef.verge`, `TerrainGen.carveRoad`, shape `FIELD_VERGE` in `world/verge-relief.ts`; Ajvatovci): past the
+  shoulder the grass is not flat - hummocks (to ~10 cm), the ditch's spoil / plough's headland ridge (to 25 cm) on the field side in
+  stretches, the road ditch silted or dug out along the road (`ditchVary`), filled in and worn on the inside of tight bends. Fades
+  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep the hummocks only, at half height. The
+  heightfield carries it, so the car feels it.
 - **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone; `walls` = low retaining walls); `earthCuts` (a
   steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the scatter roots on a covered face;
   `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).
@@ -728,7 +733,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   flat falls. The `pa_gravel` daylight slopes (cut 0.5, fill 0.75) are steep enough to keep the lidar's banks beside the road.
   `roadSurvey.brush` adds `brushL` / `brushR` (the share of the cells 1 - 10 m off the gravel with lidar growth 0.5 - 2.5 m
   up, leaf-off): Rattler's map places its roadside shrubs at full density only where that is 12 % or more.
-  `surveyed.verge` (0..1, default 0 = flat; Rattler 1) gives the grass verge its own relief in `RoadRelief.vergeAt`, so the
+  `surveyed.verge` (0..1, default 0 = flat; Rattler 1) gives the grass verge its own relief in `RoadRelief.vergeAt` (shape in
+  `world/verge-relief.ts`, shared with the v1 `RoadDef.verge`), so the
   drawn land and the physics agree: low grassy banks up to 18 cm in stretches tens of metres long (each side its own),
   hummocks 1.5 - 3 m across, a shallow worn scoop on the inside of tight bends; 0 at the gravel edge and the verge's outer
   edge. Sized for the 1 m land grid (finer tussocks stay in the ground shader and grass cards). `GravelStone.loose`
