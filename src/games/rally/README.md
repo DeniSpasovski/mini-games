@@ -71,6 +71,7 @@ The stages run at any time of day, night included:
 | [Porsche 911 (930)](cars/porsche-911-930/) | RWD   | 1975 911 Turbo from a CC BY Sketchfab GLB, kept as is (test)                   |
 | [Subaru WRX STI](cars/subie-wrx-sti/)      | AWD   | 2019 STI saloon from a CC BY Sketchfab GLB, kept as is                         |
 | [Fiat 126p](cars/pezetka/)                 | RWD   | 1970s rear-engined "Maluch" from a CC BY Sketchfab GLB, kept as is             |
+| [Norma M20 FC](cars/norma-m20-fc/)         | RWD   | open CN sports prototype, our own model built in code (test)                   |
 
 [![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava](cars/zastava-101/screenshots/front-34.jpg)](cars/zastava-101/)
 

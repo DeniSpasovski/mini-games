@@ -53,7 +53,8 @@ describe.each(ALL_CARS.map((c) => c.id))('water %s', (carId) => {
     expect(shallow).toBeLessThan(dry * 0.75);
     expect(deep).toBeLessThan(shallow * 0.7);
     // Deep water: walking-pace wading, but still moving (the car can drive out).
-    expect(deep).toBeGreaterThan(3);
+    // The open prototype sits so low that 0.6 m of water half drowns its engine: it crawls.
+    expect(deep).toBeGreaterThan(carId === 'norma_m20_fc' ? 2 : 3);
     expect(deep).toBeLessThan(25);
   });
 
