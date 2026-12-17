@@ -65,6 +65,7 @@ import {
   polygonDistance,
   type Projection,
   sampleAt,
+  smoothstep,
 } from './alignment';
 import {
   isLimited,
@@ -97,7 +98,14 @@ import {
   type Way,
   worldT,
 } from './network';
-import type { NetArch, NetBridge, NetPark } from './types';
+import type { GravelStone, NetArch, NetBridge, NetPark } from './types';
+import {
+  MOUTH_UNDER,
+  mouthOnWay,
+  mouthPaved,
+  mouthStageOffset,
+  type StageMouth,
+} from './mouths';
 import { mm, type StreetSpacePoints, underKey } from './street-space-bake';
 
 /**
@@ -667,10 +675,15 @@ class Tiles {
   private map = new Map<string, Acc>();
   private gravels = new Map<string, GravelAcc>();
   /** The gravel ribbon piece of the tile at (x, z) (a surveyed stage's own: its holes in the shader). */
-  gravel(x: number, z: number, relief?: GravelRelief): GravelAcc {
-    const k = `${relief ? 'stage:' : ''}${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+  gravel(
+    x: number,
+    z: number,
+    relief?: GravelRelief,
+    stone?: GravelStone,
+  ): GravelAcc {
+    const k = `${relief ? 'stage:' : stone ? 'side:' : ''}${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
     let a = this.gravels.get(k);
-    if (!a) this.gravels.set(k, (a = new GravelAcc(relief)));
+    if (!a) this.gravels.set(k, (a = new GravelAcc(relief, stone)));
     return a;
   }
   at(mat: MatId, x: number, z: number): Acc {
@@ -1525,6 +1538,7 @@ export function* netMeshJob(
   for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
   for (const o of archOpenings(net, field)) stoneArch(net, field, o, parts);
   if (net.goreHatch) goreHatches(net, field, tiles);
+  for (const m of net.stageMouths) mouthSurface(net, field, m, tiles);
   for (const j of net.junctions) {
     // (a junction inside a survey plaza: the plaza is its paving and has the crosswalks; its stop bars on the plaza)
     if (j.plaza) {
@@ -1813,6 +1827,14 @@ function gravelSurface(
   tiles: Tiles,
 ): void {
   const rel = w.relief;
+  // (a side road's end on the stage road's edge: its mouth is drawn from here on, `mouthSurface`)
+  for (const m of net.stageMouths)
+    if (m.way === w) {
+      if (m.atEnd) s1 = Math.min(s1, w.al.length - m.start);
+      else s0 = Math.max(s0, m.start);
+    }
+  if (s1 - s0 < 0.4) return;
+  const side = rel ? undefined : sideStone(net);
   const step = rel ? GRAVEL_ROW_STAGE : GRAVEL_ROW;
   const nr = Math.max(1, Math.ceil((s1 - s0) / step));
   const sec = w.sec;
@@ -1832,7 +1854,7 @@ function gravelSurface(
     const hr = sec.paveR * k;
     const line = rel ? rel.r.lineAt(s * rel.k) : 0;
     const span = hl + hr + 2 * GRAVEL_OUT;
-    const a = tiles.gravel(fr.x, fr.z, rel);
+    const a = tiles.gravel(fr.x, fr.z, rel, side);
     const row: number[] = [];
     for (let c = 0; c <= nc; c++) {
       const u = c / nc;
@@ -1867,7 +1889,10 @@ function gravelSurface(
 
 /** A gravel ribbon piece: position, uv and the wheel-track frame `grX` (gravel-road.ts) per vertex. */
 class GravelAcc {
-  constructor(private relief?: GravelRelief) {}
+  constructor(
+    private relief?: GravelRelief,
+    private stone?: GravelStone,
+  ) {}
   pos: number[] = [];
   uv: number[] = [];
   grX: number[] = [];
@@ -1888,6 +1913,15 @@ class GravelAcc {
   quad(a: number, b: number, c: number, d: number): void {
     this.idx.push(a, c, d, a, d, b);
   }
+  /** A triangle facing up, whatever the order of its corners. */
+  tri(a: number, b: number, c: number): void {
+    const p = this.pos;
+    const cross =
+      (p[b * 3] - p[a * 3]) * (p[c * 3 + 2] - p[a * 3 + 2]) -
+      (p[b * 3 + 2] - p[a * 3 + 2]) * (p[c * 3] - p[a * 3]);
+    if (cross < 0) this.idx.push(a, b, c);
+    else this.idx.push(a, c, b);
+  }
   build(): Mesh | undefined {
     if (!this.idx.length) return undefined;
     const g = new BufferGeometry();
@@ -1900,7 +1934,10 @@ class GravelAcc {
     g.setIndex(this.idx);
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    const m = new Mesh(g, gravelMaterial(this.relief));
+    const m = new Mesh(
+      g,
+      this.stone ? sideGravelMaterial(this.stone) : gravelMaterial(this.relief),
+    );
     m.receiveShadow = true;
     m.matrixAutoUpdate = false;
     // before the terrain (0): its fragments under the road fail the depth test and are never shaded (v1's ribbon)
@@ -1914,6 +1951,160 @@ class GravelAcc {
 type GravelRelief = NonNullable<Way['relief']>;
 let gravelMat: MeshStandardMaterial | undefined;
 const stageGravelMats = new WeakMap<GravelRelief, MeshStandardMaterial>();
+const sideGravelMats = new WeakMap<GravelStone, MeshStandardMaterial>();
+/** A surveyed map's side roads: its own crushed stone (`sideStone`), no holes. */
+function sideGravelMaterial(stone: GravelStone): MeshStandardMaterial {
+  let m = sideGravelMats.get(stone);
+  if (m) return m;
+  m = new MeshStandardMaterial({
+    ...gravelBase(),
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -6,
+  });
+  m.defines = { RALLY_GROUND: 1, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
+  setupGravelRibbon(m, undefined, stone);
+  sideGravelMats.set(stone, m);
+  return m;
+}
+
+const sideStones = new WeakMap<GravelStone, GravelStone>();
+/**
+ * The side roads' stone on a surveyed stage's map: the stage road's own crushed stone (the same quarry), a shade darker
+ * and browner (less traffic: more fines and loose stone on top). Undefined elsewhere (v1's gravel scan).
+ */
+function sideStone(net: Network): GravelStone | undefined {
+  const st = net.stage.relief?.stone;
+  if (!st) return undefined;
+  let s = sideStones.get(st);
+  if (!s) {
+    const [r, g, b] = st.tint ?? [1, 1, 1];
+    s = {
+      grey: st.grey * 0.8,
+      bright: st.bright * 0.9,
+      tint: [r * 1.04, g, b * 0.9],
+      fine: st.fine,
+      relief: st.relief,
+      tracks: st.tracks,
+    };
+    sideStones.set(st, s);
+  }
+  return s;
+}
+
+/**
+ * A side road's mouth on the stage road (`mouths.ts`): its gravel carried on from where its own ribbon starts to the
+ * stage road's edge and round the two corner curves, on a 0.3 m grid. The ribbon's edge fade (u) comes from each point's
+ * distance to the mouth's outline; along the stage road the paving runs on in under its edge, so the stage road's
+ * ragged edge shows the side road's stones through it. Its height is the ground's, eased onto the ribbon's own over the
+ * last 2 m before the ribbon starts.
+ */
+const MOUTH_NEAR = [
+  [0.5, 0],
+  [-0.5, 0],
+  [0, 0.5],
+  [0, -0.5],
+] as const;
+
+function mouthSurface(
+  net: Network,
+  field: NetField,
+  m: StageMouth,
+  tiles: Tiles,
+): void {
+  const w = m.way;
+  const L = w.al.length;
+  const stone = sideStone(net);
+  const span = m.hl + m.hr + 2 * GRAVEL_OUT;
+  const cell = 0.3;
+  const nx = Math.ceil((m.maxX - m.minX) / cell);
+  const nz = Math.ceil((m.maxZ - m.minZ) / cell);
+  const n = (nx + 1) * (nz + 1);
+  const paved = new Uint8Array(n);
+  const keep = new Uint8Array(n);
+  const fromEnd = new Float32Array(n);
+  const lat = new Float32Array(n);
+  const stageOff = new Float32Array(n);
+  const ins: number[] = [];
+  const outs: number[] = [];
+  const pr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+  for (let j = 0; j <= nz; j++)
+    for (let i = 0; i <= nx; i++) {
+      const k = j * (nx + 1) + i;
+      const x = m.minX + i * cell;
+      const z = m.minZ + j * cell;
+      const on = mouthOnWay(m, x, z, pr);
+      fromEnd[k] = on.fromEnd;
+      lat[k] = on.t;
+      paved[k] = mouthPaved(m, x, z) ? 1 : 0;
+      (paved[k] ? ins : outs).push(k);
+      stageOff[k] = mouthStageOffset(m, net.stage, x, z);
+      keep[k] =
+        on.fromEnd <= m.start + 0.6 && stageOff[k] >= -MOUTH_UNDER ? 1 : 0;
+    }
+  // signed distance to the outline (m, + inside), to GRAVEL_OUT + a little
+  const dist = new Float32Array(n);
+  const lim = GRAVEL_OUT + 1;
+  for (let k = 0; k < n; k++) {
+    const kx = k % (nx + 1);
+    const kz = (k / (nx + 1)) | 0;
+    let best = lim * lim;
+    for (const o of paved[k] ? outs : ins) {
+      const dx = (o % (nx + 1)) - kx;
+      const dz = ((o / (nx + 1)) | 0) - kz;
+      const d2 = (dx * dx + dz * dz) * cell * cell;
+      if (d2 < best) best = d2;
+    }
+    // (half a cell: the outline lies between a paved point and an unpaved one)
+    const d = Math.sqrt(best) - cell / 2;
+    dist[k] = paved[k] ? d : -d;
+  }
+  const ids = new Int32Array(n).fill(-1);
+  const cx = (m.minX + m.maxX) / 2;
+  const cz = (m.minZ + m.maxZ) / 2;
+  const acc = tiles.gravel(cx, cz, undefined, stone);
+  const vert = (k: number): number => {
+    if (ids[k] >= 0) return ids[k];
+    const x = m.minX + (k % (nx + 1)) * cell;
+    const z = m.minZ + ((k / (nx + 1)) | 0) * cell;
+    const s = m.atEnd ? L - fromEnd[k] : fromEnd[k];
+    const fr = frameAt(w, Math.max(0, Math.min(L, s)));
+    const t = Math.max(-m.hr, Math.min(m.hl, lat[k]));
+    const own = net.surfaceAt(w, fr.i, fr.f, sectionT(w, fr.i, fr.f, t));
+    // (the highest ground within half a metre: the terrain's 1 m cells cut across a crease in it stand above the
+    // exact height between their corners)
+    let g = field.ground(x, z);
+    for (const [dx, dz] of MOUTH_NEAR)
+      g = Math.max(g, field.ground(x + dx, z + dz));
+    // on the road's own surface (landed on the stage road's, `Network.mouthLandings`), over the corners falling off
+    // it onto the ground at most 1:1, never under the ground; under the stage road's edge a little lower than its
+    // paving (hidden there, no fighting it)
+    const off = Math.max(0, lat[k] >= 0 ? lat[k] - m.hl : -lat[k] - m.hr);
+    const under = 0.05 * smoothstep(0, -0.4, stageOff[k]);
+    const y = Math.max(g + 0.03, own - 0.01 - off) - under;
+    const u =
+      0.012 +
+      (0.976 * Math.min(span / 2, Math.max(0, dist[k] + GRAVEL_OUT))) / span;
+    const row = [x, y, z, u, s / GRAVEL_TEX, lat[k], dist[k], 0];
+    return (ids[k] = acc.row(row, 0)[0]);
+  };
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i;
+      const b = a + 1;
+      const c = a + nx + 1;
+      const d = c + 1;
+      if (!keep[a] || !keep[b] || !keep[c] || !keep[d]) continue;
+      if (Math.max(dist[a], dist[b], dist[c], dist[d]) <= -GRAVEL_OUT) continue;
+      const va = vert(a);
+      const vb = vert(b);
+      const vc = vert(c);
+      const vd = vert(d);
+      acc.tri(va, vb, vd);
+      acc.tri(va, vd, vc);
+    }
+}
+
 /**
  * The gravel ribbon's material: v1's gravel road (road-mesh.ts `getRoadMaterial('road')`), on the same shader; a
  * surveyed stage's has its potholes and low spots per pixel, and the water in them (gravel-road.ts GR_HOLES).
