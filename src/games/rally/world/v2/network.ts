@@ -33,6 +33,7 @@ import { applyPatches } from './patches';
 import { type StageMouth, stageMouth } from './mouths';
 import {
   buildSection,
+  type ElemMat,
   packTemplate,
   type Section,
   type Template,
@@ -573,6 +574,12 @@ const STAGE_END_JOIN = 3;
 const STAGE_END_TURN = 0.45;
 /** |cos| of an arm's angle with the stage road above which it runs along it (a merge, a lane beside it), below it a T. */
 const STAGE_ALONG = 0.82;
+
+/** Side-road paving that opens onto the stage road through a gravel mouth (`mouths.ts`); paved ones get a T. */
+const UNPAVED_MOUTH: ReadonlySet<ElemMat> = new Set<ElemMat>([
+  'gravel',
+  'terrain',
+]);
 /** A side road eases onto the stage road's edge over at least this far back from it (m), at most MOUTH_LANDING_GRADE. */
 const MOUTH_LANDING = 6;
 const MOUTH_LANDING_GRADE = 0.05;
@@ -2605,8 +2612,9 @@ export class Network {
         // (a side road meeting the stage road across it - a T, not a lane alongside - keeps its node on the stage road:
         // it ends at the stage road's edge, `buildJunctions`; moved off it left a strip of land between the two)
         if (this.teesIntoStage(node)) continue;
-        // (a country road's side roads and tracks meet it at grade: a T at its edge, `atGrade`)
-        if (this.stage.tpl.atGrade) continue;
+        // (a country road's side roads and tracks meet it at grade: a T at its edge, `atGrade`; not the road running
+        // straight on from the stage's start or end, joined below)
+        if (this.stage.tpl.atGrade && this.runsOnAtStageEnd(node) < 0) continue;
         node.stage = -1;
         node.kind = 'end';
         // (the stage's own end with the road running straight on from it: it stays there, the road paved on past the
@@ -4276,6 +4284,8 @@ export class Network {
       if (node.stage < 0 || node.kind !== 'stage') continue;
       for (const e of node.ends) {
         if (e.atEnd ? e.way.merge1 : e.way.merge0) continue;
+        // (unpaved side roads only: an asphalt side road meets the stage road as a paved T, `buildJunctions`)
+        if (!UNPAVED_MOUTH.has(e.way.tpl.pave)) continue;
         const m = stageMouth(e.way, e.atEnd, this.stage, node.stage);
         if (m) this.stageMouths.push(m);
       }

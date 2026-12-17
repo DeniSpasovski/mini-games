@@ -234,6 +234,8 @@ export const glasbachMap: MapDef = {
     gradeSmoothing: 30,
     surface: 'tarmac',
     texture: 'road_parkway',
+    // (no baked tree-shadow blotches on the tarmac past the sun's shadow maps: "oil stains" under the woods)
+    noCanopyShade: true,
     chicanes: CHICANES,
     railed: true,
   },
