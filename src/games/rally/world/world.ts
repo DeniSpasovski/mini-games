@@ -795,6 +795,19 @@ export class World implements GroundProvider {
       this.stageDef.finishSign,
     );
     for (const c of this.signs.colliders) this.scatter.addFixedCollider(c);
+    // The arch blowers' generators (stage-signs.ts).
+    for (const p of this.signs.props)
+      this.scatter.addFixed({
+        asset: p.asset,
+        variant: 0,
+        x: p.x,
+        y: this.analytic.height(p.x, p.z),
+        z: p.z,
+        rotY: p.rotY,
+        scale: 1,
+        tiltX: 0,
+        tiltZ: 0,
+      });
     for (const b of this.signs.finishBoards)
       this.scatter.addFixed({
         asset: 'finish_board',

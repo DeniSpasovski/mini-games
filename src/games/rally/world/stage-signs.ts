@@ -2,6 +2,7 @@ import type { MapDef } from '../maps/shared/types';
 import type { StaticCollider } from '../physics/types';
 import type { TerrainSampler } from './heightfield';
 import type { Road, RoadSample } from './road';
+import { kerbedIslandLift } from './v2/kerbed-island';
 
 /**
  * Stage furniture of every map, derived from `StageDef` (no per-map props needed): the start and
@@ -23,6 +24,27 @@ export interface GantryPlan {
   half: number;
   /** How far the ground at the left / right pillar is below the road centre (m, + = lower). */
   drop: [left: number, right: number];
+  /** Guy-line anchors (sandbag stacks): two per pillar, outside it, ahead of and behind the arch. */
+  guys: RoadPoint[];
+  /** The blower's power cable on the ground, from the generator to the blower at the pillar on `powerSide`. */
+  cable: RoadPoint[];
+  /** +1 = the left pillar has the blower and the generator, -1 = the right. */
+  powerSide: 1 | -1;
+}
+
+/** A point in the road-local frame of a gantry: `lat` m left of the centre line, `fwd` m ahead, `drop` = ground below the road centre. */
+export interface RoadPoint {
+  lat: number;
+  fwd: number;
+  drop: number;
+}
+
+/** A catalog asset the stage furniture places (the blower's generator). */
+export interface SignProp {
+  asset: string;
+  x: number;
+  z: number;
+  rotY: number;
 }
 
 export interface BoardPlan {
@@ -50,6 +72,7 @@ export interface FinishBoardPlan {
 export interface StageSigns {
   gantries: GantryPlan[];
   finishBoards: FinishBoardPlan[];
+  props: SignProp[];
   boards: BoardPlan[];
   colliders: StaticCollider[];
 }
@@ -60,6 +83,14 @@ const BOARD_CLEAR = 3;
 /** Narrowest gantry (pillar centre to the road centre line, m). */
 const MIN_HALF = 4.8;
 export const PILLAR_RADIUS = 0.55;
+/** Guy-line anchors: this far out from the pillar centre and this far ahead / behind it (m). */
+export const GUY_OUT = 0.8;
+export const GUY_FWD = 4.2;
+/** The generator stands this far out from the pillar on the approach side (m), the blower against the pillar foot. */
+const GEN_OUT = 2.4;
+const GEN_FWD = -2.2;
+export const BLOWER_OUT = 0.95;
+export const BLOWER_FWD = -0.5;
 /** Split board (temporary A-frame): its front panel turns this far from the road direction towards the road. */
 export const BOARD_TURN = (35 * Math.PI) / 180;
 /** Panel size (m): the board texture is 2 : 3. Panels lean by BOARD_LEAN from the ridge. */
@@ -114,12 +145,21 @@ export function stageSigns(
   const out: StageSigns = {
     gantries: [],
     finishBoards: [],
+    props: [],
     boards: [],
     colliders: [],
   };
-  const dropAt = (s: RoadSample, lat: number): number => {
-    const p = roadLocal(s, lat);
-    return s.y - ground.height(p.x, p.z);
+  // The ground under a piece `lat` m left of the stage road at `s`, `fwd` m ahead, below the road centre (+ = lower):
+  // the land, or the grass of a kerbed island over the paving (in the map road's terms, mirrored on a reverse stage).
+  const dropAt = (s: RoadSample, lat: number, fwd = 0): number => {
+    const p = roadLocal(s, lat, fwd);
+    const along = s.dist + fwd;
+    const lift = kerbedIslandLift(
+      map.network,
+      reverse ? road.length - along : along,
+      reverse ? lat : -lat,
+    );
+    return s.y - ground.height(p.x, p.z) - lift;
   };
   const cyl = (x: number, z: number, r: number, h: number): StaticCollider => ({
     kind: 'cylinder',
@@ -151,11 +191,54 @@ export function stageSigns(
       clearance(map, s, 1, PILLAR_CLEAR, road.length, reverse),
       clearance(map, s, -1, PILLAR_CLEAR, road.length, reverse),
     );
+    const at = (lat: number, fwd: number): RoadPoint => ({
+      lat,
+      fwd,
+      drop: dropAt(s, lat, fwd),
+    });
+    const guys: RoadPoint[] = [];
+    for (const side of [1, -1])
+      for (const f of [-1, 1])
+        guys.push(at(side * (half + GUY_OUT), f * GUY_FWD));
+    // The blower and its generator on the start's right (the timekeepers' side), the finish's left.
+    const powerSide: 1 | -1 = kind === 'start' ? -1 : 1;
+    const gen = { lat: powerSide * (half + GEN_OUT), fwd: GEN_FWD };
+    const blower = {
+      lat: powerSide * (half + BLOWER_OUT),
+      fwd: BLOWER_FWD,
+    };
+    // The cable leaves the generator's side towards the arch and lies in a loose curve to the blower's back.
+    const c0 = { lat: gen.lat - powerSide * 0.5, fwd: gen.fwd + 0.15 };
+    const c1 = { lat: blower.lat + powerSide * 0.35, fwd: blower.fwd };
+    const cable: RoadPoint[] = [];
+    const n = 8;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const bend = Math.sin(Math.PI * t) * 0.45;
+      cable.push(
+        at(
+          c0.lat + (c1.lat - c0.lat) * t,
+          c0.fwd + (c1.fwd - c0.fwd) * t - bend,
+        ),
+      );
+    }
     out.gantries.push({
       kind,
       along,
       half,
       drop: [dropAt(s, half), dropAt(s, -half)],
+      guys,
+      cable,
+      powerSide,
+    });
+    const gp = roadLocal(s, gen.lat, gen.fwd);
+    // Control panel (+Z) towards the arch.
+    out.props.push({
+      asset: 'generator',
+      ...gp,
+      rotY:
+        Math.atan2(s.tx, s.tz) +
+        Math.atan2(-powerSide * (GEN_OUT - BLOWER_OUT), BLOWER_FWD - GEN_FWD),
     });
     for (const lat of [half, -half]) {
       const p = roadLocal(s, lat);

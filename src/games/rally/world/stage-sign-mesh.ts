@@ -3,14 +3,17 @@ import {
   BufferGeometry,
   Color,
   CylinderGeometry,
+  Float32BufferAttribute,
   Group,
   LatheGeometry,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
+  Quaternion,
   SphereGeometry,
   Vector2,
+  Vector3,
   type Texture,
 } from 'three';
 import { EVENT_COLOR } from '../assets/builders/teams';
@@ -26,6 +29,8 @@ import {
 } from '../engine/stage-sign-textures';
 import type { RoadSample } from './road';
 import {
+  BLOWER_FWD,
+  BLOWER_OUT,
   BOARD_H,
   BOARD_LEAN,
   BOARD_W,
@@ -33,6 +38,7 @@ import {
   type BoardPlan,
   type GantryPlan,
 } from './stage-signs';
+import { Rng } from '../../../shared/rng';
 import { farShadowCaster } from './far-shadow';
 import type { World } from './world';
 
@@ -99,41 +105,128 @@ function bothSides(
   return [plane(w, h, x, y, -z, Math.PI), plane(w, h, x, y, z)];
 }
 
-/** Inflatable column (lathe with a bulge per section), `y0` ground .. `top`, a dome on top. */
+/** Half width of a gantry pillar's rounded-square section (m); its banners lie on the front and back faces. */
+const PILLAR_HALF = 0.46;
+
+/** Rounded square (superellipse, n = 4): the distance factor of the section at angle `t` from +Z. */
+const squircle = (t: number): number =>
+  1 / Math.pow(Math.abs(Math.cos(t)) ** 4 + Math.abs(Math.sin(t)) ** 4, 0.25);
+
+/** A pillar's air sections: about 1 m each from `y0` to `top`, and the radius (at the flat faces) at height `y`. */
+function pillarProfile(y0: number, top: number) {
+  const R = PILLAR_HALF - 0.02;
+  const sections = Math.max(4, Math.round((top - y0) / 0.95));
+  const len = (top - y0) / sections;
+  const radius = (y: number): number => {
+    const f = (y - y0) / len;
+    return R + 0.02 * Math.sin(Math.PI * (f - Math.floor(f)));
+  };
+  return { R, sections, len, radius };
+}
+
+/**
+ * Inflatable column, `y0` ground .. `top`, a rounded top: a rounded-square section (the banner faces flat, like the
+ * real arches) with faint air seams every ~1 m, the bottom ~0.7 m in the accent colour.
+ */
 function pillar(
   y0: number,
   top: number,
   main: Color,
   accent: Color,
 ): BufferGeometry {
-  const R = 0.44;
-  const sections = Math.max(4, Math.round((top - y0) / 0.95));
-  const len = (top - y0) / sections;
-  const pts: Vector2[] = [new Vector2(0, y0), new Vector2(R * 1.1, y0)];
+  const { R, sections, len } = pillarProfile(y0, top);
+  const pts: Vector2[] = [new Vector2(0, y0), new Vector2(R, y0)];
   for (let i = 0; i < sections; i++)
-    for (let k = 1; k <= 5; k++) {
-      const f = k / 5;
+    for (let k = 1; k <= 4; k++) {
+      const f = k / 4;
       pts.push(
-        new Vector2(
-          R * 0.92 + 0.14 * Math.sin(Math.PI * f),
-          y0 + (i + f) * len,
-        ),
+        new Vector2(R + 0.02 * Math.sin(Math.PI * f), y0 + (i + f) * len),
       );
     }
   for (let k = 1; k <= 6; k++) {
     const a = (k / 6) * (Math.PI / 2);
-    pts.push(new Vector2(R * 0.92 * Math.cos(a), top + 0.42 * Math.sin(a)));
+    pts.push(new Vector2(R * Math.cos(a), top + 0.3 * Math.sin(a)));
   }
-  const g = paint(new LatheGeometry(pts, 14), main);
+  const g = new LatheGeometry(pts, 32);
   const p = g.getAttribute('position');
-  const c = g.getAttribute('color');
-  const dark = main.clone().multiplyScalar(0.84);
   for (let i = 0; i < p.count; i++) {
-    const sec = Math.min(sections - 1, Math.floor((p.getY(i) - y0) / len));
-    const col = sec === 0 ? accent : sec % 2 ? dark : main;
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const k = squircle(Math.atan2(x, z));
+    p.setXYZ(i, x * k, p.getY(i), z * k);
+  }
+  g.computeVertexNormals();
+  const out = paint(g, main);
+  const op = out.getAttribute('position');
+  const c = out.getAttribute('color');
+  for (let i = 0; i < op.count; i++) {
+    const col = op.getY(i) < y0 + 0.95 ? accent : main;
     c.setXYZ(i, col.r, col.g, col.b);
   }
-  return planarUV(g, 1.3);
+  return planarUV(out, 1.3);
+}
+
+/**
+ * A banner `w` x `h` m wrapped round the +Z face of a pillar (pillarProfile), centred at height `yc`: it follows the
+ * rounded section into the corners and the air seams up the pillar, a few mm off the fabric (like a printed sleeve).
+ */
+function wrappedBanner(
+  radius: (y: number) => number,
+  w: number,
+  h: number,
+  yc: number,
+): BufferGeometry {
+  // Arc length of the unit section from t = 0, to turn a distance along the face into an angle.
+  const N = 256;
+  const ts: number[] = [0];
+  const arc: number[] = [0];
+  for (let i = 1; i <= N; i++) {
+    const t = (i / N) * (Math.PI / 2);
+    const t0 = ts[i - 1];
+    const ax = squircle(t0) * Math.sin(t0);
+    const az = squircle(t0) * Math.cos(t0);
+    const bx = squircle(t) * Math.sin(t);
+    const bz = squircle(t) * Math.cos(t);
+    ts.push(t);
+    arc.push(arc[i - 1] + Math.hypot(bx - ax, bz - az));
+  }
+  const angleAt = (s: number): number => {
+    const a = Math.abs(s);
+    let i = 1;
+    while (i < N && arc[i] < a) i++;
+    const f = (a - arc[i - 1]) / Math.max(1e-9, arc[i] - arc[i - 1]);
+    return Math.sign(s) * (ts[i - 1] + (ts[i] - ts[i - 1]) * f);
+  };
+  const nu = 16;
+  const nv = 24;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  for (let j = 0; j <= nv; j++) {
+    const y = yc - h / 2 + (h * j) / nv;
+    const r = radius(y) + 0.006;
+    for (let i = 0; i <= nu; i++) {
+      const u = i / nu;
+      const t = angleAt(((u - 0.5) * w) / r);
+      const k = r * squircle(t);
+      pos.push(k * Math.sin(t), y, k * Math.cos(t));
+      uv.push(u, j / nv);
+    }
+  }
+  const idx: number[] = [];
+  for (let j = 0; j < nv; j++)
+    for (let i = 0; i < nu; i++) {
+      const a = j * (nu + 1) + i;
+      const b = a + 1;
+      const c = b + nu + 1;
+      const d = a + nu + 1;
+      idx.push(a, b, c, a, c, d);
+    }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
 }
 
 /** Round tube along X from -half to +half with rounded ends. */
@@ -174,6 +267,163 @@ const PALETTE: Record<GantryPlan['kind'], Colors> = {
 };
 
 const DARK = new Color('#1b1e23');
+/** Woven polypropylene sandbags (faded tan / olive), the guy lines' braided rope, the blower's cable. */
+const SANDBAG = ['#a8986f', '#c2b796', '#857b5a', '#b0a37e'].map(
+  (c) => new Color(c),
+);
+const ROPE = new Color('#d8d2b8');
+const CABLE = new Color('#16181b');
+
+/**
+ * A filled sandbag lying flat (~62 x 38 x 16 cm), its long side turned by `yaw`: a pillow (full in the middle, thin
+ * seams at the edges, flat underside) gathered into a tied neck at +X.
+ */
+function sandbag(
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  color: Color,
+  tilt = 0,
+): BufferGeometry {
+  const g = new BoxGeometry(1, 1, 1, 6, 1, 4);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const px = p.getX(i);
+    let py = p.getY(i);
+    let pz = p.getZ(i);
+    const fx = Math.sqrt(Math.max(0, 1 - (2 * px) ** 4));
+    const fz = Math.sqrt(Math.max(0, 1 - (2 * pz) ** 4));
+    py = (py + 0.5) * (0.12 + 0.88 * fx * fz) * (py > 0 ? 1 : 0.3);
+    // The neck: the last eighth on +X pinched to a third of the width.
+    if (px > 0.38) pz *= 1 - 0.65 * Math.min(1, (px - 0.38) / 0.12);
+    p.setXYZ(i, px, py, pz);
+  }
+  g.computeVertexNormals();
+  return solid(
+    g.scale(0.62, 0.16, 0.38).rotateZ(tilt).rotateY(yaw).translate(x, y, z),
+    color,
+  );
+}
+
+/** A thin straight line (rope, strap) from a to b, `r` m thick. */
+function line(
+  a: [number, number, number],
+  b: [number, number, number],
+  r: number,
+  color: Color,
+): BufferGeometry {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const dz = b[2] - a[2];
+  const len = Math.hypot(dx, dy, dz);
+  const g = new CylinderGeometry(r, r, len, 4, 1, true);
+  // Cylinder runs along +Y: turn it onto the line.
+  g.applyQuaternion(
+    new Quaternion().setFromUnitVectors(
+      new Vector3(0, 1, 0),
+      new Vector3(dx / len, dy / len, dz / len),
+    ),
+  );
+  g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  return solid(g, color);
+}
+
+/**
+ * What holds a real inflatable arch down: sandbags over each pillar's foot mat, a guy line from high on each pillar to a
+ * sandbag stack on a stake ahead of and behind it, and the blower at the foot of one pillar with its cable to the
+ * generator (a catalog asset, placed by the world).
+ */
+function rigging(g: GantryPlan, top: number, rng: Rng): BufferGeometry[] {
+  const out: BufferGeometry[] = [];
+  const bag = () => rng.pick(SANDBAG);
+  [g.half, -g.half].forEach((x, i) => {
+    const y0 = -g.drop[i]; // top of the foot mat
+    // Two bags across each side of the foot mat (the mat is 1.5 m square round the pillar).
+    for (const side of [-1, 1]) {
+      out.push(
+        sandbag(x + side * 0.55, y0, -0.36, (side * Math.PI) / 2, bag()),
+        sandbag(x + side * 0.55, y0, 0.36, (side * Math.PI) / 2, bag()),
+        sandbag(x, y0, side * 0.58, rng.range(-0.15, 0.15), bag()),
+      );
+    }
+  });
+  // Guy lines: from the pillar's outer side two thirds up to the anchors (stake + 3 stacked bags round it).
+  g.guys.forEach((a, k) => {
+    const pillarX = a.lat > 0 ? g.half : -g.half;
+    const out1 = Math.sign(a.lat);
+    const attachY = top * 0.72;
+    const ay = -a.drop;
+    const stake: [number, number, number] = [a.lat, ay + 0.35, a.fwd];
+    out.push(
+      line(
+        [pillarX + out1 * 0.4, attachY, Math.sign(a.fwd) * 0.25],
+        stake,
+        0.011,
+        ROPE,
+      ),
+      solid(
+        new CylinderGeometry(0.018, 0.012, 0.5, 5).translate(
+          a.lat,
+          ay + 0.2,
+          a.fwd,
+        ),
+        '#5d6166',
+      ),
+    );
+    const yaw = Math.atan2(a.lat - pillarX, a.fwd) + rng.range(-0.3, 0.3);
+    out.push(
+      sandbag(a.lat - 0.05, ay, a.fwd + 0.18, yaw + Math.PI / 2, bag()),
+      sandbag(a.lat + 0.05, ay, a.fwd - 0.18, yaw + Math.PI / 2, bag()),
+      sandbag(a.lat, ay + 0.1, a.fwd, yaw + Math.PI / 2 + 0.2, bag(), 0.05),
+    );
+    if (k % 2 && rng.chance(0.5))
+      out.push(sandbag(a.lat + 0.35, ay, a.fwd, yaw, bag()));
+  });
+  // The blower: a drum fan on a tube stand, grille out, motor on the back, its sleeve into the pillar foot.
+  const side = g.powerSide;
+  const px = side * g.half;
+  const bi = side > 0 ? 0 : 1;
+  const by = -g.drop[bi];
+  const bx = side * (g.half + BLOWER_OUT);
+  const fz = BLOWER_FWD;
+  const drum = (r: number, len: number, x: number, color: string) =>
+    solid(
+      new CylinderGeometry(r, r, len, 16)
+        .rotateZ(Math.PI / 2)
+        .translate(x, by + 0.38, fz),
+      color,
+    );
+  out.push(
+    drum(0.25, 0.3, bx, '#c23a2c'),
+    drum(0.255, 0.03, bx + side * 0.15, '#3a3d42'),
+    drum(0.21, 0.02, bx + side * 0.165, '#8d9196'),
+    drum(0.11, 0.2, bx + side * 0.25, '#2a2d31'),
+    // Stand: two tube feet across the drum.
+    box(0.05, 0.12, 0.5, bx - 0.08, by + 0.07, fz, '#2a2d31'),
+    box(0.05, 0.12, 0.5, bx + 0.08, by + 0.07, fz, '#2a2d31'),
+    solid(
+      new CylinderGeometry(0.17, 0.2, BLOWER_OUT - 0.15 - 0.4, 10)
+        .rotateZ(Math.PI / 2)
+        .translate(px + (side * (0.4 + BLOWER_OUT - 0.15)) / 2, by + 0.38, fz),
+      '#30343a',
+    ),
+  );
+  // The power cable lying on the ground.
+  for (let i = 1; i < g.cable.length; i++) {
+    const a = g.cable[i - 1];
+    const b = g.cable[i];
+    out.push(
+      line(
+        [a.lat, -a.drop + 0.025, a.fwd],
+        [b.lat, -b.drop + 0.025, b.fwd],
+        0.012,
+        CABLE,
+      ),
+    );
+  }
+  return out;
+}
 
 /** Geometry (road-local) of one gantry, split by material. */
 function gantry(
@@ -228,11 +478,14 @@ function gantry(
           ),
         );
     });
-    // Vertical banner sleeve on the pillar with the name / year, readable from both directions.
-    solids.push(
-      box(0.9, 3.3, 1.1, x, 2.9, 0, col.main.clone().multiplyScalar(0.55)),
+    // Vertical banner wrapped round the pillar's front and back faces with the name / year.
+    const { radius } = pillarProfile(y0, top);
+    add(
+      sideTexture(g.kind, title),
+      ...[0, Math.PI].map((turn) =>
+        wrappedBanner(radius, 0.8, 3.2, 2.9).rotateY(turn).translate(x, 0, 0),
+      ),
     );
-    add(sideTexture(g.kind, title), ...bothSides(0.8, 3.2, x, 2.9, 0.555));
   });
 
   // Header: two tubes, dark backing and the banner (map name + year) on both faces.
@@ -253,6 +506,7 @@ function gantry(
     box(0.08, 0.14, 0.08, 0.6, clockY + 0.42, 0, '#8a8f96'),
   );
   add(clockTexture(g.kind), ...bothSides(1.7, 0.64, 0, clockY, 0.155));
+  solids.push(...rigging(g, top, new Rng(g.kind === 'start' ? 11 : 23)));
   return { solid: solids, textured: maps };
 }
 
