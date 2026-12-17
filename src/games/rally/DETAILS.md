@@ -276,6 +276,12 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution.
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
+- **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
+  64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
+  `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
+  material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
+  cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
+  `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.

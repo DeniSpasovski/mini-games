@@ -3,6 +3,7 @@ import './perf-panel.css';
 import type { Fog, Texture } from 'three';
 import { PanelSection } from '../../../shared/debug-panel';
 import { setCropPrepass } from '../engine/crops';
+import { GROUND_AO_STRENGTH } from '../engine/ground-ao';
 import { worldUniforms } from '../engine/world-shading';
 import { OBJECT_DISTANCE } from './settings';
 import type { TreePart } from '../trees/draw';
@@ -319,6 +320,16 @@ const SLIDERS: Slider[] = [
       s.map?.dispose();
       s.map = null;
     },
+  },
+  {
+    id: 'groundAO',
+    label: 'Ground occlusion (0 = off)',
+    section: 'Lighting',
+    min: 0,
+    max: 3,
+    step: 0.1,
+    value: () => GROUND_AO_STRENGTH,
+    set: (g, v) => g.groundAO?.setStrength(v),
   },
 ];
 
