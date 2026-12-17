@@ -6,6 +6,7 @@ import {
   NearestFilter,
   RedFormat,
   RGBAFormat,
+  Vector2,
   Vector4,
 } from 'three';
 import type { EnvironmentDef } from '../maps/shared/types';
@@ -203,6 +204,11 @@ export function getTerrainMaterial(
     uSheen: { value: 1 },
     /** Ground depth 0..1 (`GroundTint.depth`): tussocks and hummocks in the soft ground (bump + hollows), 0 = flat as before. */
     uDepth: { value: 0 },
+    /** Soil and stone shares of those hollows out in the open (`GroundTint.bare`); the rest is litter. */
+    uDepthBare: { value: new Vector2(0.12, 0) },
+    /** The stone's colour there (`GroundTint.bare.colour` / the rubble scan's mean; white = the rubble's own tint). */
+    uStoneTint: { value: new Color(1, 1, 1) },
+    uStoneOwn: { value: 0 },
     /** Bump strength (0 = flat, `setTerrainRelief`). */
     uRelief: { value: 1 },
     /** Distance (m) of the second taps and the relief (0 = off, `setTerrainDetail`). */
@@ -302,6 +308,9 @@ export function getTerrainMaterial(
         uniform float uFloorShade;
         uniform float uSheen;
         uniform float uDepth;
+        uniform vec2 uDepthBare;
+        uniform vec3 uStoneTint;
+        uniform float uStoneOwn;
         uniform vec3 uTintCrop;
         uniform float uRelief;
         uniform sampler2D tMoist;
@@ -472,6 +481,7 @@ export function getTerrainMaterial(
         // Rubble at the foot of cut banks (\`terrain.rubble\`): the baked patch weight, its edge ragged by decimetre noise;
         // leaf litter lies partly over it.
         float rub = 0.0;
+        float stoneW = 0.0;
         float bankAO = 0.0;
         #ifndef TERRAIN_FAR
         if (vGround.x > 0.004) {
@@ -497,8 +507,35 @@ export function getTerrainMaterial(
           float dGap = (dTus - 0.5) * 0.9 + (dClu - 0.5) * 0.6 + (dHum - 0.5) * 0.4;
           float bare = uDepth * w.x * (1.0 - smoothstep(-0.32, -0.12, dGap)) * 0.55;
           w.x -= bare;
-          w.y += bare * 0.12;
-          lit += (1.0 - lit) * bare * 0.88;
+          // (under the crowns that is old litter and a little soil; out in the open the map's own share of soil,
+          // \`GroundTint.bare\`: dusty soil on a dry hillside)
+          float bOpen = 1.0 - smoothstep(0.1, 0.5, floorCover);
+          float bSoil = mix(0.12, uDepthBare.x, bOpen);
+          // (soil past the litter's 12 % takes more of the opening from the grass: it has no litter's (1 - lit) on the grass
+          // to win the height blend with, so the dusty core of the opening shows and blades stand round its edge)
+          float bMore = bare * max(0.0, bSoil - 0.12) * 1.5;
+          w.x = max(0.0, w.x - bMore);
+          w.y += bare * bSoil + bMore;
+          lit += (1.0 - lit) * bare * (1.0 - bSoil);
+          // (stone, \`bare.stone\`: out in the open the bedrock breaks out of the crowns of the hummocks and clumps, through
+          // the turf and the soil alike, as limestone does through karst pasture)
+          if (uDepthBare.y > 0.0) {
+            // (the fine scales fade out by 40 m, or their 1.2 m repeat reads as a grid of dots; the stone gathers in
+            // outcrops tens of metres apart, and keeps off steep faces, where the scan smears)
+            float dFine = 1.0 - smoothstep(15.0, 40.0, length(vWPos - cameraPosition));
+            float dStone = (dHum - 0.5) * 0.8 + ((dTus - 0.5) * 0.35 + (dClu - 0.5) * 0.3) * dFine;
+            float dOut = smoothstep(0.38, 0.62, texture2D(tMacro, wp * 0.011 + 0.41).r);
+            float stone = min(1.0, uDepth * uDepthBare.y * 2.0) * bOpen * (w.x + w.y) * dOut * smoothstep(0.78, 0.92, vUpY)
+              * smoothstep(0.03, 0.15, dStone);
+            #ifdef TERRAIN_FAR
+            w.x *= 1.0 - stone;
+            w.y *= 1.0 - stone;
+            w.z += stone;
+            #else
+            rub = max(rub, stone);
+            stoneW = stone;
+            #endif
+          }
           float dEdge = uDepth * 4.0 * w.x * w.y * (dTus - 0.5) * 0.9;
           w.y = max(0.0, w.y + dEdge);
           w.x = max(0.0, w.x - dEdge);
@@ -623,7 +660,9 @@ export function getTerrainMaterial(
         #ifndef TERRAIN_FAR
         if (rub > wCut) {
           // (broken stone: the chips stand out of the soil and litter round them)
-          cRub = gVar(GY_RUBBLE, wp, GS_RUBBLE, GM_RUBBLE, dpx, dpy, near, h) * uRubbleTint;
+          // (the depth's stone in its own colour, \`bare.colour\`, where it outweighs the baked rubble)
+          vec3 rubTint = uStoneOwn > 0.5 ? mix(uRubbleTint, uStoneTint, clamp(stoneW / max(rub, 1e-4), 0.0, 1.0)) : uRubbleTint;
+          cRub = gVar(GY_RUBBLE, wp, GS_RUBBLE, GM_RUBBLE, dpx, dpy, near, h) * rubTint;
           kB = gRgh;
           if (near > 0.0) sB = gSlope(GY_RUBBLE, wp, GS_RUBBLE, dpx, dpy);
           aB = rub + 0.08 + HB_K * (h.x - 1.0);
@@ -670,10 +709,10 @@ export function getTerrainMaterial(
   };
   mat.customProgramCacheKey = () =>
     far
-      ? 'rally-terrain-far-v15'
+      ? 'rally-terrain-far-v16'
       : holes
-        ? 'rally-terrain-holes-v21'
-        : 'rally-terrain-v21';
+        ? 'rally-terrain-holes-v22'
+        : 'rally-terrain-v22';
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;
@@ -743,6 +782,14 @@ export function setGroundTint(
   u.uFloorShade.value = tint?.shade ?? 0;
   u.uSheen.value = tint?.sheen ?? 1;
   u.uDepth.value = tint?.depth ?? 0;
+  u.uDepthBare.value.set(tint?.bare?.soil ?? 0.12, tint?.bare?.stone ?? 0);
+  // (the scan's mean brought to the stone's colour: limestone is far paler than the dark rubble scan)
+  const stone = tint?.bare?.colour;
+  u.uStoneOwn.value = stone ? 1 : 0;
+  if (stone)
+    (u.uStoneTint.value as Color)
+      .set(stone)
+      .multiplyScalar(1 / GROUND_MEAN.rubble);
   worldUniforms.wsCanopyAO.value = tint?.shade ?? 0;
   const look = SEASON_LOOK[season];
   u.uGroundLook.value.set(

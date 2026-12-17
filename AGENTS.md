@@ -90,7 +90,7 @@ into `DETAILS.md`, never up.
   `TOY-STORE.md`, `ANIMAL-ISLAND.md`, `CONSTRUCTION-SITE.md` (map design, roster, open tasks)
 - `sources/cars/<car>/`, `sources/maps/<map>/` - files the user shared, git-ignored, never served. Models / data / licence files
   get a row in that folder's `DETAILS.md`; reference photos only in the local `NOTES.md`.
-- `scripts/ci-affected.mjs` - which integration tests CI runs for a change (`testing` skill)
+- `scripts/ci-affected.mjs` - which integration tests CI runs for a change (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
 - `scripts/car-model/`: `scan-mesh.py` (run on every new model after the licence gate: split / panel edges / blob),
   `assemble-kit.py` (model kit on a sprue -> one body STL), `segment-stl.py` (labels body parts: seeds, regions, boxes, tubes),
   `stl-to-glb.mjs` (STL -> game GLB with livery-atlas UVs), `stl-wheel-extract.py` + `wheel-stl-to-glb.mjs` (a print model's own
@@ -196,6 +196,7 @@ into `DETAILS.md`, never up.
   scoring versions changed. No tables, file-by-file "How", test logs or investigation story (the diff and the thread have it).
 - No "Requested by ..." line and no links to claude.ai project threads or sessions (public repo, private links).
 - Commit messages: one short subject, a few bullets when several things changed; no `Claude-Session:` trailer.
+- CI rejects a PR description or commit with a project / session link, the "Requested by" line or a `Claude-Session:` trailer (`scripts/pr-hygiene.mjs`, workflow `pr-hygiene`).
 
 ## Docs
 
