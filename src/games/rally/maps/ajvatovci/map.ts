@@ -313,6 +313,8 @@ export const ajvatovciMap: MapDef = {
       ...villagePoolPads(),
     ],
     ditches: DITCHES,
+    // Wheat and grass fields are not flat: plough lands, balks between parcels, tussocks and hummocks in the meadows.
+    fieldRelief: { meadowCovers: ['grass', 'shrub'] },
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),

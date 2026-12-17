@@ -461,6 +461,10 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   stretches, the road ditch silted or dug out along the road (`ditchVary`), filled in and worn on the inside of tight bends. Fades
   out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep the hummocks only, at half height. The
   heightfield carries it, so the car feels it.
+- **Field relief** (`TerrainDef.fieldRelief`, `TerrainGen.fieldReliefAt`; Ajvatovci): swells ~9 m across (about +-5 cm); wheat parcels
+  add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
+  add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added to the land before the roads are carved (the stage road's line is unchanged), held flat
+  on pads, flat areas and near channels.
 - **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone; `walls` = low retaining walls); `earthCuts` (a
   steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the scatter roots on a covered face;
   `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).

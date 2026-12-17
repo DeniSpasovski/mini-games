@@ -889,6 +889,13 @@ export interface TerrainDef {
    * the ditch (world/reed-bed.ts).
    */
   ditches?: DitchDef;
+  /**
+   * Open fields are not flat (world/terrain-gen.ts `fieldReliefAt`, on the land before the roads are carved): field
+   * parcels (`landcover.fields`) get the plough's broad lands along the strips, a raised balk between parcels and low
+   * swells; `meadow` covers get tussocky hummocks 1.5 - 3 m across over gentle swells. Strength 0..1 each (default 1
+   * where set). Held flat on pads, flat areas and next to channels; the road and lane banks blend it out as before.
+   */
+  fieldRelief?: { crop?: number; meadow?: number; meadowCovers?: string[] };
   flatAreas: FlatArea[];
   /** Graded lots / yards (real-world maps with landmarks), applied after the flat areas. */
   pads?: PadDef[];

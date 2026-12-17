@@ -2854,6 +2854,7 @@ export class TerrainGenerator {
 
   private heightUncapped(x: number, z: number): number {
     let base = this.naturalHeight(x, z);
+    if (this.map.terrain.fieldRelief) base += this.fieldReliefAt(x, z);
     const q = this.road.query(x, z, this.q);
     if (this.paths) {
       base = this.carvePaths(x, z, base, q.found ? q.along : NaN);
@@ -3539,6 +3540,62 @@ export class TerrainGenerator {
         (h - q.height) *
           smoothstep(hw + verge.outer + 0.1, hw + verge.outer + 0.4, d);
     return h;
+  }
+
+  private meadowZones?: Uint8Array;
+  /**
+   * The relief of open fields and meadows (m, `TerrainDef.fieldRelief`): sized for the 1 m land grid that the drawn land
+   * and the physics share. Swells ~9 m across (about +-5 cm) on both; field parcels: the plough's lands (ridges ~14 m
+   * apart along the strips, 5 cm), a raised balk (+10 cm) along the parcel edges; meadows: tussocky hummocks 1.5 - 3 m
+   * across (about +-6 cm). 0 on pads and flat areas and within 4 m of a channel's banks (ditch beds, the reed water).
+   */
+  private fieldReliefAt(x: number, z: number): number {
+    const fr = this.map.terrain.fieldRelief!;
+    const lc = this.landcover;
+    if (!lc) return 0;
+    const zone = lc.zoneAt(x, z);
+    if (zone < 0) return 0;
+    const field = !!this.fieldZones?.[zone] && !!this.map.landcover?.fields;
+    this.meadowZones ??= lc.zoneMask(fr.meadowCovers ?? ['grass']);
+    const meadow = !field && !!this.meadowZones[zone];
+    if (!field && !meadow) return 0;
+    const k = field ? (fr.crop ?? 1) : (fr.meadow ?? 1);
+    if (k <= 0) return 0;
+    for (const f of this.map.terrain.flatAreas)
+      if (Math.hypot(x - f.x, z - f.z) < f.radius + f.blend) return 0;
+    if (this.pads && this.pads.apply(x, z, -1e4) !== -1e4) return 0;
+    let hold = 1;
+    if (this.channels) {
+      const cq = this.channels.query(x, z, this.pq);
+      if (cq.found)
+        hold = smoothstep(
+          0,
+          4,
+          cq.distance - cq.halfWidth - this.bankOf(cq.path),
+        );
+      if (hold <= 0) return 0;
+    }
+    const nz = this.vergeNoise;
+    // (gentle swells a few metres across, both kinds)
+    let v = 0.14 * nz.fbm(x / 9 + 41.3, z / 9 - 17.9, 2);
+    if (field) {
+      const f = this.map.landcover!.fields!;
+      const across = -x * Math.sin(f.angle) + z * Math.cos(f.angle);
+      const along = x * Math.cos(f.angle) + z * Math.sin(f.angle);
+      // the plough's lands: low ridges along the strips, their spacing wandering
+      v +=
+        0.05 *
+        Math.sin(
+          (across / 14) * Math.PI * 2 + 1.7 * nz.noise2(along / 60, 3.1),
+        );
+      // the balk between parcels: a weedy raised strip the plough leaves
+      const edge = this.parcelAt(x, z).edge;
+      v += 0.1 * Math.max(0, 1 - (edge / 1.3) ** 2) ** 2;
+    } else {
+      // tussocks and hummocks, 1.5 - 3 m across
+      v += 0.18 * nz.fbm(x / 2.3 - 7.7, z / 2.3 + 3.3, 2);
+    }
+    return k * hold * v;
   }
 
   /** The verge's relief fades out over 12 m from a stage-road bridge's ends (its abutments, the banks below). */
