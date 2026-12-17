@@ -162,7 +162,7 @@ export function serviceParkInstances(
   const out = best!;
   const rng = new Rng(hash3(5, 11, 3, seed));
   addPublicEdge(out, def, ctx, rng);
-  if (def.startControl) addStartControl(out, ctx, rng);
+  if (def.startControl) addStartControl(out, ctx, rng, def.lots);
   // A lot that shows only up close: everything standing on it (and its tape, a few metres round it) carries the range.
   for (const lot of def.lots)
     if (lot.showWithin !== undefined)
@@ -1035,20 +1035,26 @@ function addPublicEdge(
   }
 }
 
+/** Steepest verge (rad, across or along) a start-control vehicle parks on. */
+const MAX_PARK_TILT = 0.14;
+
 /** Timekeeper tent, boards, marshals, a rescue ambulance and the fire engine on the right-hand verge at the start line. */
 function addStartControl(
   out: ServiceParkLayout,
   ctx: ServiceParkContext,
   rng: Rng,
+  /** The park's lots: a vehicle that looks further for a place stays off them. */
+  lots: ServiceLot[],
 ): void {
   const { road, start } = ctx;
   const rq = newRoadQuery();
   const spot = (
     da: number,
     off: number,
+    side = 1,
   ): { x: number; z: number; tx: number; tz: number } => {
     const s = road.at(start + da);
-    const lat = -(s.halfWidth + off);
+    const lat = -side * (s.halfWidth + off);
     return { x: s.x + s.tz * lat, z: s.z - s.tx * lat, tx: s.tx, tz: s.tz };
   };
   const put = (
@@ -1060,14 +1066,19 @@ function addStartControl(
     r: number,
     /** Wheel base and track (m) of a vehicle that follows the slope of the verge (nose-up and roll). */
     wheels?: [number, number],
-  ): void => {
-    const p = spot(da, off);
+    /** 1 = the right-hand verge, -1 = the left. */
+    side = 1,
+    /** Looking further for a place than the layout's own spot. */
+    moved = false,
+  ): boolean => {
+    const p = spot(da, off, side);
     road.query(p.x, p.z, rq);
     if (
       ctx.blocked(p.x, p.z, r) ||
-      (rq.found && rq.distance < rq.halfWidth + 1.5)
+      (rq.found && rq.distance < rq.halfWidth + 1.5) ||
+      (moved && lots.some((l) => lotContains(l, p.x, p.z, r)))
     )
-      return;
+      return false;
     const yaw = rotY(p);
     let y = ctx.height(p.x, p.z);
     let tiltX = 0;
@@ -1082,6 +1093,9 @@ function addStartControl(
       y = (fl + fr + rl + rr) / 4;
       tiltZ = Math.atan2(fl + fr - rl - rr, 2 * wheels[0]);
       tiltX = Math.atan2(fl + rl - fr - rr, 2 * wheels[1]);
+      // No vehicle parks on a bank steeper than ~8 degrees (a ledge road's cut slope): it stays away.
+      if (Math.max(Math.abs(tiltX), Math.abs(tiltZ)) > MAX_PARK_TILT)
+        return false;
     }
     out.instances.push({
       asset,
@@ -1094,6 +1108,7 @@ function addStartControl(
       tiltX,
       tiltZ,
     });
+    return true;
   };
   const alongRoad = (p: { tx: number; tz: number }) => yawAlong(p.tx, p.tz);
   const towardRoad = (p: { tx: number; tz: number }) => yawToward(p.tz, -p.tx);
@@ -1122,17 +1137,38 @@ function addStartControl(
   // One waves the flag at the line, one with a radio further back.
   put('marshal', 12, -1.5, 3.4, (p) => towardRoad(p) - 0.4, 0.4);
   put('marshal', 14, -24.5, 3.2, (p) => towardRoad(p), 0.4);
-  // Rescue ambulance on the verge beyond the line, nose forward, level with the slope under its wheels.
-  put('ambulance', 0, 14, 3.4, alongRoad, 3.4, [4.4, 1.8]);
-  // The fire engine of the map's country behind it.
+  // Rescue ambulance on the verge beyond the line, nose forward, level with the slope under its wheels, the fire engine
+  // of the map's country behind it. Where the verge there is blocked or too steep (a mountain road's bank) they look for
+  // a level spot further on (up to 70 m), further off the road, on the other side, then on the verges before the start;
+  // with none they stay away. Never on the road.
   const us = ctx.country === 'us';
-  put(
-    us ? 'fire_truck' : 'fire_truck_mk',
-    0,
-    24,
-    3.6,
-    alongRoad,
-    us ? 4.8 : 4.4,
-    us ? [7, 2.4] : [6, 2.2],
-  );
+  const vehicles: [string, number, number, number, [number, number]][] = [
+    ['ambulance', 14, 3.4, 3.4, [4.4, 1.8]],
+    [
+      us ? 'fire_truck' : 'fire_truck_mk',
+      24,
+      3.6,
+      us ? 4.8 : 4.4,
+      us ? [7, 2.4] : [6, 2.2],
+    ],
+  ];
+  const taken: { da: number; side: number }[] = [];
+  for (const [asset, da0, off, r, wheels] of vehicles) {
+    const ahead: number[] = [];
+    for (let da = da0; da <= 70; da += 6) ahead.push(da);
+    for (let da = -14; da >= -80 && start + da > 5; da -= 6) ahead.push(da);
+    search: for (const side of [1, -1])
+      for (const extra of [0, 3, 6])
+        for (const da of ahead) {
+          if (taken.some((t) => t.side === side && Math.abs(t.da - da) < 10))
+            continue;
+          const moved = side < 0 || extra > 0 || da !== da0;
+          if (
+            put(asset, 0, da, off + extra, alongRoad, r, wheels, side, moved)
+          ) {
+            taken.push({ da, side });
+            break search;
+          }
+        }
+  }
 }

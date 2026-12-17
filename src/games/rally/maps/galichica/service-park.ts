@@ -44,6 +44,7 @@ export const OHRID_PARK: ServicePark = {
   bays: 6,
   ferme: true,
   crowd: 24,
+  startControl: true,
 };
 
 export const PRESPA_PARK: ServicePark = {
@@ -51,4 +52,5 @@ export const PRESPA_PARK: ServicePark = {
   bays: 5,
   ferme: true,
   crowd: 24,
+  startControl: true,
 };
