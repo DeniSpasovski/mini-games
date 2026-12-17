@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { forestFloor } from '../shared/forest-floor';
 import { replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
 import type {
@@ -971,6 +972,13 @@ export const jackieMap: MapDef = {
       lean: { deg: [0, 3], within: 12 },
       sink: 0.15,
     })),
+    // the woods floor within sight of the road: windfall limbs, root flares, stumps and a few logs (at the END of the list:
+    // a rule's index seeds its placement)
+    ...forestFloor({
+      woods: ['woods', 'trees', 'pine'],
+      old: ['woods', 'trees'],
+      trunkGap: 3.2,
+    }),
   ],
   roadside: [
     // Curve warning boards on the outside of the tight bends (drive videos: the tall narrow chevron board, one black
