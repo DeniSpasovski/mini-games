@@ -2037,6 +2037,11 @@ export interface GroundTint {
    * lawns stay a short sward while its woods get the full tussocks and hollows.
    */
   depthOpen?: number;
+  /**
+   * Straw drifts and a stronger light / dark mottle in the grass, 0..1 (default 0): a sward that is not one even green, for
+   * unmown slopes and tired verges.
+   */
+  straw?: number;
 }
 
 /**

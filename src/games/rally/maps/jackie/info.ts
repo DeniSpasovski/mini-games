@@ -167,13 +167,16 @@ export const jackieInfo: MapInfo = {
     },
     // Summer grass a deeper, greener olive (the drive video's verges, hue ~85 against the game's ~62); under the lidar
     // woods' closed crowns a dark forest floor (`shade`, drive video 3:27-3:32: litter and humus, the mown verge stays green).
-    // Tussocks and hollows (`depth`) in the woods only, the mown verge and lawns stay a sward (`depthOpen`).
+    // Tussocks and hollows (`depth`): full in the woods, over half out on the open grass (`depthOpen`).
     groundTint: {
       grass: '#5c7d3c',
       amount: 0.7,
       shade: 0.55,
+      variety: 1,
       depth: 1,
-      depthOpen: 0.15,
+      depthOpen: 0.55,
+      straw: 0.6,
+      moisture: 0.55,
     },
     groundTints: {
       spring: {
@@ -182,14 +185,17 @@ export const jackieInfo: MapInfo = {
         variety: 1,
         shade: 0.5,
         depth: 1,
-        depthOpen: 0.15,
+        depthOpen: 0.55,
+        straw: 0.3,
       },
       autumn: {
         grass: '#867438',
         amount: 0.65,
         shade: 0.5,
+        variety: 0.5,
         depth: 1,
-        depthOpen: 0.15,
+        depthOpen: 0.55,
+        straw: 0.3,
       },
     },
   },

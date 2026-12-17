@@ -979,6 +979,41 @@ export const jackieMap: MapDef = {
       old: ['woods', 'trees'],
       trunkGap: 3.2,
     }),
+    // the open grass is not a carpet either: coarse tufts with a weed margin, patches of seeding grass on the slopes past
+    // the mown strip and a few dry patches (summer; the mown strip itself keeps its even sward). After `forestFloor`: a
+    // rule's index seeds its placement.
+    {
+      asset: 'grass_tuft',
+      cover: ['grass', 'verge', 'shrub'],
+      density: 36,
+      detail: true,
+      mask: { scale: 7, threshold: 0.05 },
+      minRoadDist: 1.4,
+      maxSlope: 0.6,
+      scale: [0.8, 1.4],
+    },
+    {
+      asset: 'tall_grass',
+      season: ['summer', 'autumn'],
+      cover: ['grass', 'shrub'],
+      density: 45,
+      detail: true,
+      mask: { scale: 12, threshold: 0.2 },
+      minRoadDist: 3,
+      maxSlope: 0.6,
+      scale: [0.9, 1.3],
+    },
+    {
+      asset: 'dry_grass',
+      season: ['summer'],
+      cover: ['grass', 'verge', 'shrub'],
+      density: 50,
+      detail: true,
+      mask: { scale: 9, threshold: 0.3 },
+      minRoadDist: 1.6,
+      maxSlope: 0.6,
+      scale: [0.45, 0.85],
+    },
   ],
   roadside: [
     // Curve warning boards on the outside of the tight bends (drive videos: the tall narrow chevron board, one black

@@ -203,6 +203,8 @@ export function getTerrainMaterial(
     uSheen: { value: 1 },
     /** Ground depth 0..1 (`GroundTint.depth`): tussocks and hummocks in the soft ground (bump + hollows), 0 = flat as before. */
     uDepth: { value: 0 },
+    /** Straw drifts and mottle in the grass (`GroundTint.straw`). */
+    uStraw: { value: 0 },
     /** Share of the depth kept out from under the crowns (`GroundTint.depthOpen`). */
     uDepthOpen: { value: 1 },
     /** Soil and stone shares of those hollows out in the open (`GroundTint.bare`); the rest is litter. */
@@ -309,6 +311,7 @@ export function getTerrainMaterial(
         uniform float uFloorShade;
         uniform float uSheen;
         uniform float uDepth;
+        uniform float uStraw;
         uniform float uDepthOpen;
         uniform vec2 uDepthBare;
         uniform vec3 uStoneTint;
@@ -585,8 +588,9 @@ export function getTerrainMaterial(
           // Clumps: a metre-scale drift between green and straw, and lighter tips over darker roots between them.
           float clump = texture2D(tMacro, wp * 0.43 + 0.13).r;
           float tuft = texture2D(tMacro, wp * 1.9 + 0.71).r;
-          cGrass = mix(cGrass, dot(cGrass, LUMA) * vec3(1.6, 1.32, 0.62), smoothstep(0.52, 0.85, clump) * 0.4);
-          cGrass *= 0.74 + 0.52 * tuft;
+          // (\`straw\`: more of the sward gone to straw, and a harder light and dark mottle from tuft to tuft)
+          cGrass = mix(cGrass, dot(cGrass, LUMA) * vec3(1.6, 1.32, 0.62), smoothstep(0.52 - 0.14 * uStraw, 0.85, clump) * (0.4 + 0.35 * uStraw));
+          cGrass *= 0.74 - 0.14 * uStraw + (0.52 + 0.3 * uStraw) * tuft;
           #endif
           vec3 cPatch = mix(cGrass * vec3(0.55, 0.8, 0.45), cGrass * vec3(1.35, 1.2, 0.6), smoothstep(0.38, 0.62, pv));
           cGrass = mix(cGrass, cPatch, uVariety);
@@ -713,10 +717,10 @@ export function getTerrainMaterial(
   };
   mat.customProgramCacheKey = () =>
     far
-      ? 'rally-terrain-far-v17'
+      ? 'rally-terrain-far-v18'
       : holes
-        ? 'rally-terrain-holes-v23'
-        : 'rally-terrain-v23';
+        ? 'rally-terrain-holes-v24'
+        : 'rally-terrain-v24';
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;
@@ -772,6 +776,7 @@ export function setGroundTint(
   u.uFloorShade.value = tint?.shade ?? 0;
   u.uSheen.value = tint?.sheen ?? 1;
   u.uDepth.value = tint?.depth ?? 0;
+  u.uStraw.value = tint?.straw ?? 0;
   u.uDepthOpen.value = tint?.depthOpen ?? 1;
   u.uDepthBare.value.set(tint?.bare?.soil ?? 0.12, tint?.bare?.stone ?? 0);
   // (the scan's mean brought to the stone's colour: limestone is far paler than the dark rubble scan)
