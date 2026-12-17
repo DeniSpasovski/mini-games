@@ -473,6 +473,12 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   times bump), a few stones at the outlet. Sized and placed against the carved ground on first use (`gen.culverts`). In rain they run
   (`world/culvert-water.ts`): one muddy ribbon through each pipe, over the apron and down the gully, one draw call, built at full flow
   and lowered by the weather in the shader (nothing drawn when dry; a trickle stays after the rain). Looks only.
+- **Ground depth** (opt-in, `GroundTint.depth` 0..1, Rattler): hummocks (~3 m), tussocks (~0.9 m) and clumps (~0.3 m) in the
+  soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m): a bump added to the relief, darker
+  hollows, and where the tussocks part the sward thins over old litter and a little soil (our own scans, no recolour); soil
+  patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
+  grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
+  `span` lays a long prop (a log) on the ground at both ends instead of tilting it to the normal under its middle.
 - **Natural ground** (opt-in, `TerrainDef`): `talus` paints bare stony ground on natural slopes in its `slope` range (judged on
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
