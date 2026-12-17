@@ -109,10 +109,28 @@ export const petralicaInfo: MapInfo = {
         vignette: 0.2,
       },
     },
-    groundTint: { grass: '#9d9562', amount: 0.6 },
+    // (`depth`: the dry hill pasture in tussocks with brown soil and a few stones between them, oak litter in the woods)
+    // (summer and autumn: the driest of the Macedonian maps, more bare soil than turf between the tufts)
+    groundTint: {
+      grass: '#9d9562',
+      amount: 0.6,
+      depth: 1,
+      bare: { soil: 0.8, stone: 0.15, colour: '#958d80' },
+    },
     groundTints: {
-      spring: { grass: '#76a048', amount: 0.7, variety: 1 },
-      autumn: { grass: '#82683c', amount: 0.7 },
+      spring: {
+        grass: '#76a048',
+        amount: 0.7,
+        variety: 1,
+        depth: 0.7,
+        bare: { soil: 0.45, stone: 0.1, colour: '#958d80' },
+      },
+      autumn: {
+        grass: '#82683c',
+        amount: 0.7,
+        depth: 1,
+        bare: { soil: 0.8, stone: 0.15, colour: '#958d80' },
+      },
     },
   },
   route: data.route,
