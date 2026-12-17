@@ -204,6 +204,8 @@ export const rattlerMap: MapDef = {
       data: survey as unknown as RoadSurveyData,
       y0: 0,
       seed: info.seed,
+      // (the grass verge is not a lawn: low grassy banks in stretches, hummocks, the inside of tight bends worn down)
+      verge: 1,
       // fine packed grey-tan stone under a dusty skin, paler wheel tracks (the onboards at 302, 2,365); near white in
       // the sun on the plateau and through the first meadow, pale in the finish meadow, red-brown packed past the finish
       stone: {
@@ -214,7 +216,9 @@ export const rattlerMap: MapDef = {
         tint: [1.02, 1.0, 0.95],
         fine: 1.7,
         relief: 0.55,
-        tracks: 1.1,
+        // (the two packed tracks paler and smoother, the middle and the edges loose and stony: the onboards)
+        tracks: 1.3,
+        loose: 0.75,
         stretches: [
           [1600, 2060, 0.15, -0.2],
           [5440, 5560, 0.12, -0.1],
