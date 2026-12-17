@@ -636,6 +636,10 @@ const HOST_CROSSING = 0.4;
 const MOUTH_SKEW = 3;
 /** Segments per rounded corner of a stage mouth. */
 const MOUTH_ARC = 8;
+/** A stage mouth's corner sidewalk starts this wide at the stage edge (m, the edge strip's width) ... */
+const MOUTH_WALK_START = 0.5;
+/** ... and reaches its full width this many arc segments on. */
+const MOUTH_WALK_TAPER = 3;
 /** A stage mouth's paving reaches this far inside the stage edge, under the stage's own pavement (m). */
 const MOUTH_UNDER = 0.4;
 const STAGE_END_TURN = 0.45;
@@ -5085,9 +5089,19 @@ export class Network {
         )
           ? -1
           : 1;
+        // (onto the stage road, which has no sidewalk to meet: the band starts as wide as the edge strip along it and
+        // widens over the arc's first stretch - its full width ended square on the verge, a hole of bare land beside the
+        // edge strip's end, Vodno 117 m)
         for (let k = 0; k < m; k++) {
           const [nx, nz] = normal(k);
-          back.push(pts[k * 2] + nx * sg * sw, pts[k * 2 + 1] + nz * sg * sw);
+          const bw = through
+            ? sw
+            : Math.min(
+                sw,
+                MOUTH_WALK_START +
+                  ((sw - MOUTH_WALK_START) * k) / MOUTH_WALK_TAPER,
+              );
+          back.push(pts[k * 2] + nx * sg * bw, pts[k * 2 + 1] + nz * sg * bw);
         }
         const outline = [...pts];
         for (let k = m - 1; k >= 0; k--)
