@@ -29,4 +29,5 @@ export const TEST_PARK: ServicePark = {
   bays: 4,
   ferme: true,
   crowd: 20,
+  startControl: true,
 };

@@ -53,7 +53,10 @@ describe.each(CASES)('parc fermé: %s', (_, make, cars) => {
   });
 
   test("a tent of the car's team behind each car, the crew round it", () => {
-    const tents = park.instances.filter((i) => i.asset === 'gazebo');
+    // (variant 12 = the white timekeeper tent of the start control, not a team's)
+    const tents = park.instances.filter(
+      (i) => i.asset === 'gazebo' && i.variant !== 12,
+    );
     expect(tents.length).toBe(cars);
     for (const tent of tents)
       expect(def.lots.some((l) => lotContains(l, tent.x, tent.z, 0.5))).toBe(
@@ -369,8 +372,12 @@ describe('recovery tow trucks', () => {
 });
 
 describe('stages without a park', () => {
-  test('Petralica has none (yet)', () => {
-    expect(petralicaMap.stages.every((s) => !s.servicePark)).toBe(true);
+  test('Petralica has none (yet): only the start control', () => {
+    for (const s of petralicaMap.stages) {
+      expect(s.servicePark?.lots.length ?? 0).toBe(0);
+      expect(s.servicePark?.placed?.length ?? 0).toBe(0);
+      expect(s.servicePark?.startControl).toBe(true);
+    }
   });
 
   test('Galichica West and East only get their own side', () => {
