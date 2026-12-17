@@ -30,6 +30,7 @@ import {
   unionOutline,
 } from './junction';
 import { applyPatches } from './patches';
+import { type StageMouth, stageMouth } from './mouths';
 import {
   buildSection,
   packTemplate,
@@ -574,6 +575,12 @@ const CARRIED_NOTCH = 0.2;
 // a node this near (m) the stage road's last sample, its arms within this turn (rad) of the stage's end: the road runs on
 const STAGE_END_JOIN = 3;
 const STAGE_END_TURN = 0.45;
+/** |cos| of an arm's angle with the stage road above which it runs along it (a merge, a lane beside it), below it a T. */
+const STAGE_ALONG = 0.82;
+/** A side road eases onto the stage road's edge over at least this far back from it (m), at most MOUTH_LANDING_GRADE. */
+const MOUTH_LANDING = 6;
+const MOUTH_LANDING_GRADE = 0.05;
+const MOUTH_LANDING_MAX = 20;
 /** A cut wall at most this far (m) in front of a higher road's fill wall gives way to it (`facedWalls`). */
 const FACE_GAP = 6;
 /** A projection this much further from a way's line than its lateral offset lies past the way's end (m). */
@@ -1298,6 +1305,7 @@ export class Network {
     this.stageScale(data, road);
     // --- 2. junctions ---------------------------------------------------------------------------------------------
     this.buildJunctions();
+    this.buildMouths();
     // --- 3. structures ---------------------------------------------------------------------------------------------
     this.corridor();
     this.structuresFromTags(data, structures, def, road);
@@ -1322,6 +1330,7 @@ export class Network {
     this.plainGores();
     this.portalIslands();
     this.surveyVerges();
+    this.mouthLandings();
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
       s.y = valueAt(this.stage.al, this.stage.y, s.dist);
@@ -2561,7 +2570,7 @@ export class Network {
       for (const e of node.ends) {
         const arm = this.armOf(node, e.way, e.atEnd);
         const dot = arm.dx * tx + arm.dz * tz;
-        if (Math.abs(dot) <= 0.82) continue;
+        if (Math.abs(dot) <= STAGE_ALONG) continue;
         if (tip && dot * tip > 0) continue;
         if (isRamp(e.way) || /^(motorway|trunk)$/.test(e.way.kind))
           this.setMerge(e.way, e.atEnd, stage);
@@ -2606,6 +2615,23 @@ export class Network {
   }
 
   /**
+   * A node within the stage road (not at its ends) whose every arm leaves it across it, steeper than a merge: a side
+   * road's T into the stage road.
+   */
+  private teesIntoStage(node: NetNode): boolean {
+    const stage = this.stage;
+    if (node.stage <= 1 || node.stage >= stage.al.length - 1) return false;
+    const i = Math.min(stage.al.n - 1, Math.round(node.stage / STEP));
+    return node.ends.every((e) => {
+      const arm = this.armOf(node, e.way, e.atEnd);
+      return (
+        Math.abs(arm.dx * stage.al.tx[i] + arm.dz * stage.al.tz[i]) <=
+        STAGE_ALONG
+      );
+    });
+  }
+
+  /**
    * A street-grid junction lying on or against a roadway's section (OSM draws the service road's junctions at the
    * parkway's edge): the node moves off the roadway by the gap the sections need, and every arm follows it, eased in
    * over NODE_EASE m - the street never touches the highway, so its junction polygon and corners do not either.
@@ -2618,6 +2644,9 @@ export class Network {
       // junction: it moves off like any other
       if (node.stage >= 0) {
         if (node.ends.some((e) => e.way.into.includes(this.stage))) continue;
+        // (a side road meeting the stage road across it - a T, not a lane alongside - keeps its node on the stage road:
+        // it ends at the stage road's edge, `buildJunctions`; moved off it left a strip of land between the two)
+        if (this.teesIntoStage(node)) continue;
         node.stage = -1;
         node.kind = 'end';
         // (the stage's own end with the road running straight on from it: it stays there, the road paved on past the
@@ -4280,6 +4309,90 @@ export class Network {
     const out = [...left];
     for (let i = n - 1; i >= 0; i--) out.push(right[i * 2], right[i * 2 + 1]);
     return out;
+  }
+
+  /** Side roads ending on the stage road's edge (a T): their mouths open onto it (`mouths.ts`). */
+  readonly stageMouths: StageMouth[] = [];
+
+  /**
+   * A side road's end on the stage road (its mouth) lands on the stage road's surface: from its cut to the node it lies on
+   * the stage road's own surface, and over MOUTH_LANDING m back from the cut it eases from there onto its own profile
+   * (which was pinned to the stage road's centre line at the node: on a steep side road it met the stage road's edge
+   * well below it, a step in the ground).
+   */
+  private mouthLandings(): void {
+    const stage = this.stage;
+    const pr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+    const near = (x: number, z: number, st: number) => {
+      let best = Infinity;
+      const p: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+      const c = Math.min(stage.al.n - 2, sampleAt(stage.al, st));
+      for (
+        let i = Math.max(0, c - 60);
+        i < Math.min(stage.al.n - 1, c + 60);
+        i++
+      ) {
+        projectOnSegment(stage.al, i, x, z, p);
+        if (p.d < best) {
+          best = p.d;
+          Object.assign(pr, p);
+        }
+      }
+      return pr;
+    };
+    for (const m of this.stageMouths) {
+      const w = m.way;
+      const al = w.al;
+      const L = al.length;
+      const cut = m.atEnd ? w.cut1 : w.cut0;
+      const node = this.nodes.get(w.nodes[m.atEnd ? 1 : 0]);
+      if (!node) continue;
+      // the stage road's surface under a point (within its pavement)
+      const stageY = (x: number, z: number) => {
+        const p = near(x, z, node.stage);
+        const half =
+          (p.t >= 0 ? stage.sec.paveL : stage.sec.paveR) *
+          scaleAt(stage, p.i, p.f);
+        return this.surfaceAt(
+          stage,
+          p.i,
+          p.f,
+          Math.max(-half, Math.min(half, p.t)),
+        );
+      };
+      const fromEnd = (k: number) => (m.atEnd ? L - al.s[k] : al.s[k]);
+      // the stage road's edge height where this road's centre line meets it, and the step to its own profile there
+      const c = cutAt(al, m.atEnd ? L - cut : cut, {
+        x: 0,
+        z: 0,
+        tx: 0,
+        tz: 0,
+      });
+      const hE = stageY(c.x, c.z);
+      const own = valueAt(al, w.y, m.atEnd ? L - cut : cut);
+      const step = hE - own;
+      const land = Math.min(
+        MOUTH_LANDING_MAX,
+        Math.max(MOUTH_LANDING, Math.abs(step) / MOUTH_LANDING_GRADE),
+      );
+      for (let k = 0; k < al.n; k++) {
+        const d = fromEnd(k) - cut;
+        if (d > land) continue;
+        if (d <= 0) w.y[k] = stageY(al.x[k], al.z[k]);
+        else w.y[k] += step * (1 - smoothstep(0, land, d));
+      }
+    }
+  }
+
+  private buildMouths(): void {
+    for (const node of this.nodes.values()) {
+      if (node.stage < 0 || node.kind !== 'stage') continue;
+      for (const e of node.ends) {
+        if (e.atEnd ? e.way.merge1 : e.way.merge0) continue;
+        const m = stageMouth(e.way, e.atEnd, this.stage, node.stage);
+        if (m) this.stageMouths.push(m);
+      }
+    }
   }
 
   private makeJunction(nodes: NetNode[], arms: JunctionArm[]): Junction {
