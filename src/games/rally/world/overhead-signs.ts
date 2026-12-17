@@ -21,8 +21,9 @@ export interface GantryPlan {
   along: number;
   /** A gantry over another road (an interchange split): its own frame instead of the stage road at `along`. */
   frame?: { x: number; y: number; z: number; tx: number; tz: number };
-  /** 'cantilever' = one post on the right, the arm over the right lane; 'portal' = posts both sides, a beam across. */
-  span: 'cantilever' | 'portal' | 'both';
+  /** 'cantilever' = one post on the right, the arm over the right lane; 'portal' = posts both sides, a beam across;
+   * 'both' = over both carriageways; 'other' = over the other carriageway only (OverheadSignDef `signs`). */
+  span: 'cantilever' | 'portal' | 'both' | 'other';
   /** Posts: lateral distance from the road centre (+ = left) and how far the ground there is below the road centre. */
   posts: { lateral: number; drop: number }[];
   /** Boards along the beam: lateral centre (+ = left) and content; `back` = a board over the other carriageway: its
@@ -119,16 +120,23 @@ export function overheadSigns(
   barrierAt?: (along: number, side: 1 | -1) => number | undefined,
   /** On a road-network map: (x, z) is on any road's pavement (a gantry over both carriageways finds the other one). */
   onRoad?: (x: number, z: number) => boolean,
+  /**
+   * A stage on another line of the map (`MapDef.stageMap`): the map's own stage line. The hand-placed gantries are the
+   * map's, by its metres: built on that line (the same in the world on every stage), `barrierAt` by its metres too.
+   */
+  line?: Road,
 ): OverheadSigns {
   const out: OverheadSigns = { gantries: [], colliders: [] };
   const def = map.overheadSigns;
   if (!def) return out;
   const plans: {
     along: number;
-    span: 'cantilever' | 'portal' | 'both';
+    span: GantryPlan['span'];
     boards: SignBoardDef[];
     frame?: SplitFrame;
     other?: SignBoardDef[];
+    /** By the map's own line (`line`). */
+    onLine?: boolean;
   }[] = [];
 
   if (def.exits && net) {
@@ -179,6 +187,7 @@ export function overheadSigns(
       span: s.span ?? 'portal',
       boards: s.boards,
       other: s.other,
+      ...(line ? { onLine: true } : {}),
     });
   if (def.splits && net)
     for (const sp of splitSigns(net, ground, def.splits))
@@ -188,7 +197,9 @@ export function overheadSigns(
   for (const p of plans) {
     const s = p.frame
       ? { ...p.frame, halfWidth: p.frame.hw }
-      : road.at(p.along);
+      : p.onLine
+        ? lineAt(line!, ground, p.along)
+        : road.at(p.along);
     const drop = (lat: number): number => {
       const x = s.x + s.tz * lat;
       const z = s.z - s.tx * lat;
@@ -241,12 +252,15 @@ export function overheadSigns(
       }
       return clear(side);
     };
+    // (over the other carriageway only: on the median's barrier and past that carriageway's far edge)
     const posts = (
       p.span === 'both'
         ? [across(1), clear(-1)]
-        : p.span === 'portal'
-          ? [postAt(1), postAt(-1)]
-          : [postAt(-1)]
+        : p.span === 'other'
+          ? [across(1), postAt(1)]
+          : p.span === 'portal'
+            ? [postAt(1), postAt(-1)]
+            : [postAt(-1)]
     ).map((lateral) => ({ lateral, drop: drop(lateral) }));
     // Boards: a cantilever hangs its boards over the right half of the road; a portal spreads them across. Between
     // posts on the barriers the boards fit the span between them (narrower boards where two do not fit).
@@ -276,7 +290,7 @@ export function overheadSigns(
         ? { lateral, def: def2, w: pitch - (BOARD_PITCH - BOARD_W) }
         : { lateral, def: def2 };
     });
-    if (p.span === 'both' && otherMid !== undefined)
+    if ((p.span === 'both' || p.span === 'other') && otherMid !== undefined)
       // (left to right as the other carriageway's driver sees them, looking back along -z: from -x to +x)
       for (const [i, d] of (p.other ?? []).entries())
         boards.push({
@@ -292,7 +306,11 @@ export function overheadSigns(
       boards,
       ...(def.lattice ? { lattice: true } : {}),
       ...(def.slimLegs ? { slim: true } : {}),
-      ...(p.frame ? { frame: p.frame } : {}),
+      ...(p.frame
+        ? { frame: p.frame }
+        : p.onLine
+          ? { frame: { x: s.x, y: s.y, z: s.z, tx: s.tx, tz: s.tz } }
+          : {}),
     });
     for (const post of posts) {
       const x = s.x + s.tz * post.lateral;
@@ -309,6 +327,12 @@ export function overheadSigns(
   }
   out.gantries.sort((a, b) => a.along - b.along);
   return out;
+}
+
+/** The map's own stage line at `along` (`overheadSigns` line): its frame on the drawn ground. */
+function lineAt(line: Road, ground: TerrainSampler, along: number) {
+  const s = line.at(along);
+  return { ...s, y: ground.height(s.x, s.z) };
 }
 
 const CARRIAGEWAY = /^(motorway|trunk)(_link)?$/;

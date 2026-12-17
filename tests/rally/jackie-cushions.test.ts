@@ -126,7 +126,8 @@ test('The Jackie: Exit 3 westbound gets its painted gore before the barrels', ()
   const net = world.gen.net!;
   const field = world.gen.netField!;
   const own = jackieMap.network!.paintedGores?.length ?? 0;
-  expect(net.paintedGores.length).toBe(own + 1);
+  // (two `paintGore` patches: this one, then the Kew 13W link's)
+  expect(net.paintedGores.length).toBe(own + 2);
   const gore = net.paintedGores[own];
   // its tip and wide end 34 m apart, the wide end 2-3.5 m across
   const m = gore.length / 2;

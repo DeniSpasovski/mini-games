@@ -747,13 +747,15 @@ export interface OverheadSignDef {
   slimLegs?: boolean;
   /**
    * Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default);
-   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; `other` = the
-   * boards over the other carriageway, facing its driver, left to right as that driver sees them (grey backs to us).
+   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; 'other' = over the
+   * other carriageway only (from the median's barrier past its far edge; `boards` empty); `other` = the boards over the
+   * other carriageway, facing its driver, left to right as that driver sees them (grey backs to us). They are the map's:
+   * by its own stage line's metres, the same in the world on a stage on another line (`stageMap`), seen from there.
    */
   signs?: {
     along: number;
     boards: SignBoardDef[];
-    span?: 'cantilever' | 'portal' | 'both';
+    span?: 'cantilever' | 'portal' | 'both' | 'other';
     other?: SignBoardDef[];
   }[];
 }

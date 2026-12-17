@@ -1071,6 +1071,8 @@ export class Network {
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
   readonly solidLanes: NonNullable<NetworkDef['solidLanes']>;
+  /** `NetworkDef.rampLineDots`. */
+  readonly rampLineDots: NetworkDef['rampLineDots'];
   readonly goreHatch: boolean;
   readonly laneBars: readonly number[];
   private readonly weathered: NonNullable<NetworkDef['weatheredBarriers']>;
@@ -1139,6 +1141,7 @@ export class Network {
     this.medianBeds = def.medianBeds ?? [];
     this.roadFences = def.roadFences ?? [];
     this.solidLanes = def.solidLanes ?? [];
+    this.rampLineDots = def.rampLineDots;
     this.goreHatch = def.goreHatch ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
@@ -5958,10 +5961,26 @@ export class Network {
     return Math.abs(dy) <= SIDE_LEVEL ? pr.s : NaN;
   }
 
-  /** The map's deck look of way `w` (`NetworkDef.deckStyles` by OSM way id), undefined = the template's. */
-  deckFacing(w: Way): 'steel' | 'concrete' | undefined {
+  /**
+   * The map's deck look of way `w` (`NetworkDef.deckStyles` by OSM way id), undefined = the template's; at `s` m along
+   * it also an entry for that stretch of it only (`from` / `to`).
+   */
+  deckFacing(w: Way, s?: number): 'steel' | 'concrete' | undefined {
+    return this.deckStyleAt(w, s)?.facing;
+  }
+
+  /** The `deckStyles` entry of way w (at s m along it: also one for that stretch only). */
+  private deckStyleAt(
+    w: Way,
+    s?: number,
+  ): NonNullable<NetworkDef['deckStyles']>[number] | undefined {
     const osm = w.id.split('.')[0];
-    return this.deckStyles.find((d) => d.way === osm)?.facing;
+    return this.deckStyles.find(
+      (d) =>
+        (d.way === osm || d.way === w.id) &&
+        (d.from === undefined ||
+          (s !== undefined && s >= d.from && s <= (d.to ?? Infinity))),
+    );
   }
 
   /** The map's pavement of way `w` at sample i (`NetworkDef.pavement` by stage station), undefined = the template's. */
@@ -6235,9 +6254,11 @@ export class Network {
   private readonly edgesOf = new Map<Way, [number, number] | null>();
 
   /** Way `w`'s own entry of the map's `deckStyles` (OSM way id): its paint, parapet and piers. */
-  deckLook(w: Way): NonNullable<NetworkDef['deckStyles']>[number] | undefined {
-    const osm = w.id.split('.')[0];
-    return this.deckStyles.find((d) => d.way === osm);
+  deckLook(
+    w: Way,
+    s?: number,
+  ): NonNullable<NetworkDef['deckStyles']>[number] | undefined {
+    return this.deckStyleAt(w, s);
   }
 
   /** Way `w`'s deck is one clear span (map `deckStyles` piers 'none'): no pier beneath it. */
@@ -6253,9 +6274,8 @@ export class Network {
   }
 
   /** Way `w`'s deck abutments when the map's `deckStyles` names them (OSM way id), undefined = by the deck's face. */
-  deckAbutment(w: Way): 'stone' | 'concrete' | undefined {
-    const osm = w.id.split('.')[0];
-    return this.deckStyles.find((d) => d.way === osm)?.abutment;
+  deckAbutment(w: Way, s?: number): 'stone' | 'concrete' | undefined {
+    return this.deckStyleAt(w, s)?.abutment;
   }
 
   /** The look of way `w`'s own deck at sample i (map `wallStyles` deck by stage station), the template's elsewhere. */

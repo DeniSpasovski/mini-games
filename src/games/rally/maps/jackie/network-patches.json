@@ -586,5 +586,13 @@
     "from": 69.5,
     "to": 103,
     "note": "Exit 3's lane shares the parkway's lane line up to the gore's tip; the white chevron gore widens 34 m to its end just before the sand barrels (aerial, westbound video 5:46-5:49)"
+  },
+  {
+    "op": "paintGore",
+    "edge": "1014040491.0",
+    "side": 0,
+    "from": 10,
+    "to": 45,
+    "note": "Kew: the painted chevron gore between the 13W link and the Grand Central ramp beside it, ~10-45 m along the link, no Jersey or barrels (2024 orthophoto, westbound video 0:26-0:32)"
   }
 ]

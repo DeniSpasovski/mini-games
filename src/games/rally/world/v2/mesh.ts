@@ -2880,9 +2880,12 @@ function wayLines(
           line.edge &&
           (w.merge0 || w.merge1 || w.tpl.rank >= 6)
         ) {
+          // (the map's lane-drop dots, `rampLineDots`: a dot at the start of each step)
+          const dots = net.rampLineDots;
+          const step = dots?.every ?? 3;
           let runFrom = s0;
-          for (let a = s0; a < s1; a += 3) {
-            const b = Math.min(s1, a + 3);
+          for (let a = s0; a < s1; a += step) {
+            const b = Math.min(s1, a + step);
             const beside = rampBeside((a + b) / 2, t);
             if (beside) {
               if (runFrom < a)
@@ -2898,13 +2901,13 @@ function wayLines(
                   hidden,
                   pf,
                 );
-              if (Math.round(a / 3) % 3 === 0)
+              if (dots || Math.round(a / 3) % 3 === 0)
                 paintStrip(
                   net,
                   w,
                   tiles,
                   a,
-                  b,
+                  dots ? Math.min(b, a + dots.dash) : b,
                   t,
                   line.w,
                   line.color === 'yellow',
@@ -6396,7 +6399,8 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     if (!span) continue;
     const [s0, s1] = span;
     const ss = rowsBetween(w, s0, s1);
-    const mid = frameAt(w, (s0 + s1) / 2);
+    const sMid = (s0 + s1) / 2;
+    const mid = frameAt(w, sMid);
     const p = parts.at(mid.x, mid.z);
     // a bridge over a road whose own decks are stone (the 1930s parkway) was built with it: stone face, chain-link on
     // the parapets (drive videos: every street arch over the parkway)
@@ -6413,16 +6417,16 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     const jersey = own?.parapet === 'jersey';
     const masonry =
       !!arch ||
-      (net.deckFacing(w) !== 'concrete' &&
+      (net.deckFacing(w, sMid) !== 'concrete' &&
         (net.deckStyle(w, mid.i) === 'stone' || overStone));
     // (a low parapet under a tall chain-link fence: the street bridges over the parkway)
     const fenced = overStone || !!arch;
     const stone = !jersey && masonry;
     // a painted plate-girder bridge (map `deckStyles`): steel fascia and girders, the abutments stay masonry (or the
     // map's `abutment`)
-    const steel = net.deckFacing(w) === 'steel';
+    const steel = net.deckFacing(w, sMid) === 'steel';
     // (a modern steel viaduct, map `deckStyles`: its own paint, concrete parapets on the girders, bents under it)
-    const look = steel ? net.deckLook(w) : undefined;
+    const look = steel ? net.deckLook(w, sMid) : undefined;
     const paintCol: RGB = look?.paint ?? STEEL_PAINT;
     const concParapet = look?.parapet === 'concrete';
     const bents = look?.piers === 'bents';
@@ -6432,8 +6436,8 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     // (a stone bridge given a modern Jersey parapet keeps its masonry abutments: no pale concrete walls beside the
     // street under it, 2 764 / 3 568 m; a concrete abutment is weathered like the retaining walls, not near-white)
     const abutStone =
-      (net.deckAbutment(w) ?? (masonry || steel ? 'stone' : 'concrete')) ===
-      'stone';
+      (net.deckAbutment(w, sMid) ??
+        (masonry || steel ? 'stone' : 'concrete')) === 'stone';
     const abut = abutStone ? p.stone : p.conc;
     const abutCol = abutStone ? stoneCol : RETAIN;
     const { wideL, wideR, edgeL, edgeR } = deckSides(net, w, i0, i1);
@@ -8609,6 +8613,8 @@ export function portalPlateText(
  */
 /** A bore's end this far (m) from its tunnel's straight headwall has no plates. */
 const PLATE_OFF_LINE = 2;
+/** Name plate centre past the left clearance plate's centre (m): half of each plate + 0.3 m. */
+const NAME_BESIDE = 0.48 + 1.1 + 0.3;
 
 function portalPlates(
   net: Network,
@@ -8652,19 +8658,43 @@ function portalPlates(
     }
     return [x + nx * 0.09, z + nz * 0.09] as const;
   };
-  const [cx, cz] = side(-1.7);
-  parts.plates.add(
-    clearancePlateTexture(clearance),
-    cx,
-    py,
-    cz,
-    nx,
-    nz,
-    0.96,
-    0.6,
-  );
+  // (the map's own plates for this carriageway's entry, `tunnels` entryPlates: a clearance over each lane)
+  const own = net
+    .tunnelAt(w, i)
+    ?.entryPlates?.find((r) =>
+      r.carriageway === 'stage'
+        ? !!w.stage
+        : !w.stage && /^(motorway|trunk)$/.test(w.kind),
+    );
+  const plates: [number, string][] = own
+    ? [
+        [-1.7, own.clearances[1]],
+        [0.9, own.clearances[0]],
+      ]
+    : [[-1.7, clearance]];
+  for (const [t, text] of plates) {
+    const [cx, cz] = side(t);
+    parts.plates.add(
+      clearancePlateTexture(text),
+      cx,
+      py,
+      cz,
+      nx,
+      nz,
+      0.96,
+      0.6,
+    );
+  }
   if (name) {
-    const [ax, az] = side(1.9);
+    let [ax, az] = side(1.9);
+    if (own) {
+      // beside the left lane's plate on the wall's face (a skewed bore's lateral is foreshortened on that face)
+      const [lx, lz] = side(0.9);
+      const [rx, rz] = side(-1.7);
+      const d = Math.hypot(lx - rx, lz - rz) || 1;
+      ax = lx + ((lx - rx) / d) * NAME_BESIDE;
+      az = lz + ((lz - rz) / d) * NAME_BESIDE;
+    }
     parts.plates.add(namePlateTexture(name), ax, py, az, nx, nz, 2.2, 0.55);
   }
 }
@@ -9214,6 +9244,18 @@ export function barrierLateral(
       return sideShift(fr, side) + t;
     }
   return undefined;
+}
+
+/** The world point (x, z) of the centre of w's barrier on `side` at arc length s (`barrierLateral`), if one stands. */
+export function barrierPoint(
+  net: Network,
+  field: NetField,
+  w: Way,
+  s: number,
+  side: 0 | 1,
+): [number, number] | undefined {
+  const t = barrierLateral(net, field, w, s, side);
+  return t === undefined ? undefined : lat(frameAt(w, s), t);
 }
 
 /** A precast Jersey section's model (m along) and a W-beam panel's (two post spacings). */

@@ -1,11 +1,6 @@
-import type {
-  MapDef,
-  OverheadSignDef,
-  PropPlacement,
-  StageDef,
-} from '../shared/types';
+import type { MapDef, PropPlacement, StageDef } from '../shared/types';
 import type { NetworkData } from '../../world/v2/types';
-import { Road } from '../../world/road';
+import { newRoadQuery, Road } from '../../world/road';
 import edits from './westbound.json';
 
 /**
@@ -98,32 +93,6 @@ function metres(fwd: Road, west: Road): (m: number) => number {
   };
 }
 
-type Gantry = NonNullable<OverheadSignDef['signs']>[number];
-
-/**
- * The map's gantries that are one truss over both carriageways in the westbound video: this carriageway's boards, by
- * the map's `along`.
- */
-const WEST_BOARDS: Record<number, Gantry['boards']> = {
-  // video 5:43: exit 2 half a mile on, exit 3 leaving ahead (the 30 mph exit plate on the right)
-  2231: [
-    { tab: 'EXIT 2', lines: ['Cypress Ave', 'Vermont Pl'], small: '1/2 MILE' },
-    { tab: 'EXIT 3', lines: ['Cypress Hills St'], arrow: 'upRight' },
-  ],
-  // video 4:47: exit 3 half a mile on, over the lanes leaving the cemetery bends
-  3015: [{ tab: 'EXIT 3', lines: ['Cypress Hills St'], small: '1/2 MILE' }],
-};
-
-/** Gantries over this carriageway the eastbound drive never passes under (westbound video), at this stage's metres. */
-const WEST_ONLY: Gantry[] = [
-  // video 6:45: exit 1 half a mile before its gore (~7 810 m), backs of the other carriageway's boards to the left
-  {
-    along: 6900,
-    span: 'both',
-    boards: [{ tab: 'EXIT 1', lines: ['Bushwick Ave'], small: '1/2 MILE' }],
-  },
-];
-
 const made = new WeakMap<MapDef, MapDef>();
 
 /** `MapDef.stageMap` of The Jackie: the map as the westbound stage sees it (other stages: the map itself). */
@@ -138,7 +107,8 @@ function westbound(map: MapDef): MapDef {
   const fwd = map.network!;
   const fwdRoad = new Road(map.road, () => 0);
   const road = westRoadDef(map);
-  const rev = metres(fwdRoad, new Road(road, () => 0));
+  const westRoad = new Road(road, () => 0);
+  const rev = metres(fwdRoad, westRoad);
   /** A stretch [from, to] of the map's stage on this one (the ends swap: it runs the other way). */
   const span = <T extends { from: number; to: number }>(r: T): T => ({
     ...r,
@@ -175,29 +145,6 @@ function westbound(map: MapDef): MapDef {
       rotY: (p.rotY ?? 0) + (Math.atan2(s.tx, s.tz) * 180) / Math.PI,
     };
   };
-  const signs = (def: OverheadSignDef): OverheadSignDef => ({
-    ...def,
-    signs: [
-      ...(def.signs ?? [])
-        .filter((s) => s.span === 'both' || WEST_BOARDS[s.along])
-        .map((s) =>
-          s.span === 'both'
-            ? {
-                ...s,
-                along: rev(s.along),
-                boards: s.other ?? [],
-                other: s.boards,
-              }
-            : {
-                along: rev(s.along),
-                span: 'both' as const,
-                boards: WEST_BOARDS[s.along],
-                other: s.boards,
-              },
-        ),
-      ...WEST_ONLY,
-    ],
-  });
   return {
     ...map,
     stageMap: undefined,
@@ -223,6 +170,18 @@ function westbound(map: MapDef): MapDef {
           id === 'stage' ? oldStage : dropped.has(id) ? ['stage'] : [id],
         ),
       })),
+      // (a deck look of an eastbound edge this stage is made of: on that stretch of this stage - the Kew flyover of the
+      // Grand Central ramp it starts on)
+      deckStyles: fwd.deckStyles?.flatMap((d) => {
+        const e = fwd.data.edges.find(
+          (x) => x.id.split('.')[0] === d.way && dropped.has(x.id),
+        );
+        if (!e) return [d];
+        const at = (k: number) =>
+          westRoad.query(e.pts[k], e.pts[k + 1], newRoadQuery()).along;
+        const [a, b] = [at(0), at(e.pts.length - 2)].sort((p, q) => p - q);
+        return [d, { ...d, way: 'stage', from: a, to: b }];
+      }),
       wallStyles: fwd.wallStyles?.map(sided),
       medianFences: fwd.medianFences?.map(span),
       roadFences: fwd.roadFences?.map(span),
@@ -230,7 +189,16 @@ function westbound(map: MapDef): MapDef {
       weatheredBarriers: fwd.weatheredBarriers?.map(span),
       laneBars: fwd.laneBars?.map(rev),
       pavement: fwd.pavement?.map(span),
-      tunnels: fwd.tunnels?.map(span),
+      tunnels: fwd.tunnels?.map((r) => ({
+        ...span(r),
+        entryPlates: r.entryPlates?.map((e) => ({
+          ...e,
+          carriageway:
+            e.carriageway === 'stage'
+              ? ('opposite' as const)
+              : ('stage' as const),
+        })),
+      })),
       openBeside: fwd.openBeside?.map(span),
     },
     road,
@@ -292,6 +260,5 @@ function westbound(map: MapDef): MapDef {
       },
     ],
     props: map.props.map(worldProp),
-    overheadSigns: map.overheadSigns && signs(map.overheadSigns),
   };
 }

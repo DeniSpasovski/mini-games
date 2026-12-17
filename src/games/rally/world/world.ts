@@ -44,14 +44,19 @@ import {
   type BarrierRun,
 } from './barriers';
 import { newPathQuery } from './real-data';
-import { newRoadQuery, type Road } from './road';
+import { newRoadQuery, Road } from './road';
 import {
   roadsideInstances,
   ScatterField,
   type ScatterInstance,
 } from './scatter';
 import { overheadSigns, type OverheadSigns } from './overhead-signs';
-import { barrierLateral, lowWaterData, medianHandover } from './v2/mesh';
+import {
+  barrierLateral,
+  barrierPoint,
+  lowWaterData,
+  medianHandover,
+} from './v2/mesh';
 import { setLowWater } from './terrain-material';
 import { stageSigns, type StageSigns } from './stage-signs';
 import { nearestRoadPoint } from './road-distance';
@@ -104,7 +109,8 @@ import {
 } from './service-park';
 import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
-import { worldT, type Way } from './v2/network';
+import { worldT, type Network, type Way } from './v2/network';
+import type { NetField } from './v2/field';
 
 /** People assets of a service park (a park gate keeps them behind its row). */
 const PARK_PEOPLE = new Set([
@@ -830,6 +836,8 @@ export class World implements GroundProvider {
       });
     const v2net = this.gen.net;
     const v2field = this.gen.netField;
+    // (a stage on another line of the map: the gantries are the map's, on its own stage line - the same in the world)
+    const line = map === base ? undefined : new Road(base.road, () => 0);
     this.overheadSigns = overheadSigns(
       map,
       this.road,
@@ -837,16 +845,20 @@ export class World implements GroundProvider {
       this.gen.paths,
       this.gen.junctions,
       v2net && v2field
-        ? (along, side) =>
-            barrierLateral(
-              v2net,
-              v2field,
-              v2net.stage,
-              along,
-              side === 1 ? 0 : 1,
-            )
+        ? line
+          ? (along, side) =>
+              lineBarrier(v2net, v2field, line, this.road, along, side)
+          : (along, side) =>
+              barrierLateral(
+                v2net,
+                v2field,
+                v2net.stage,
+                along,
+                side === 1 ? 0 : 1,
+              )
         : undefined,
       v2field ? (x, z) => v2field.onPaving(x, z) : undefined,
+      line,
     );
     for (const c of this.overheadSigns.colliders)
       this.scatter.addFixedCollider(c);
@@ -1948,3 +1960,43 @@ export class World implements GroundProvider {
     return this.roadSpawn(q.found ? q.along : fallbackAlong);
   }
 }
+
+/**
+ * The lateral (+ = left) from `line` at `along` of the barrier on that side of the road under it (the way paving the
+ * line there, either way round), or of this stage's own barrier on that side of the line (the median's Jersey is the
+ * stage's, `medianHandover`): a gantry of the map on a stage on another line stands on it (`overheadSigns` line).
+ */
+function lineBarrier(
+  net: Network,
+  field: NetField,
+  line: Road,
+  road: Road,
+  along: number,
+  side: 1 | -1,
+): number | undefined {
+  const s = line.at(along);
+  const off = (pt: [number, number] | undefined) =>
+    pt && (pt[0] - s.x) * s.tz - (pt[1] - s.z) * s.tx;
+  const on = field.pavingWay(s.x, s.z);
+  if (on) {
+    const { w, p } = on;
+    const same = w.al.tx[p.i] * s.tx + w.al.tz[p.i] * s.tz >= 0;
+    const t = off(
+      barrierPoint(net, field, w, p.s, (side === 1) === same ? 0 : 1),
+    );
+    if (t !== undefined) return t;
+  }
+  const q = road.query(s.x, s.z, newRoadQuery());
+  if (!q.found) return undefined;
+  let best: number | undefined;
+  for (const sd of [0, 1] as const) {
+    const t = off(barrierPoint(net, field, net.stage, q.along, sd));
+    if (t === undefined || Math.sign(t) !== side || Math.abs(t) > LINE_REACH)
+      continue;
+    if (best === undefined || Math.abs(t) < Math.abs(best)) best = t;
+  }
+  return best;
+}
+
+/** `lineBarrier` takes this stage's barrier within this far of the map's line (m): the median between the two. */
+const LINE_REACH = 15;

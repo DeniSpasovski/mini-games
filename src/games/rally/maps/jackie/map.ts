@@ -358,6 +358,9 @@ export const jackieMap: MapDef = {
     // double solid white between the lanes through the cemetery bends (1:50-2:35), the exit gores hatched, the bars
     // across the lanes past exit 3 (1:32)
     solidLanes: [{ from: 2255, to: 3205 }],
+    // the lane-drop line before an exit: short dots (westbound video 5:43-5:46, Exit 3: ~1 m every ~3.4 m; the US
+    // 3 ft dot with a 9 ft gap)
+    rampLineDots: { dash: 0.9, every: 3.6 },
     // one weathered grey-brown concrete on every Jersey through the wooded parkway, no new-white / tan stretches
     weatheredBarriers: [{ from: 0, to: 6600 }],
     goreHatch: true,
@@ -371,7 +374,18 @@ export const jackieMap: MapDef = {
     // the floor less the slab)
     // (the hall is daylit from its portals and the open lanes beside it: girders and walls read grey, drive video s05)
     tunnels: [
-      { from: 7280, to: 7460, girder: 1.1, headwall: 'stone', shade: 0.6 },
+      {
+        from: 7280,
+        to: 7460,
+        girder: 1.1,
+        headwall: 'stone',
+        shade: 0.6,
+        // the other carriageway's entry at the east portal: Queens Boulevard, 12'-8" over the left lane, 12'-10" over
+        // the right (opposite-lane video 0:48)
+        entryPlates: [
+          { carriageway: 'opposite', clearances: [`12'-8"`, `12'-10"`] },
+        ],
+      },
     ],
     // the roads beside the parkway at its level are open to it, a barrier between (USGS lidar points: nothing over 0.9 m
     // between them at 290-342, 6 969-7 011 and 7 165-7 523 - the Union Tpke lanes at Kew)
@@ -1109,17 +1123,40 @@ export const jackieMap: MapDef = {
           },
         ],
       },
+      // the westbound Exit 1 advance gantry over the other carriageway only (opposite-lane video 6:45; none over this
+      // carriageway in the drive video 1:04-1:14)
+      {
+        along: 1174,
+        span: 'other',
+        boards: [],
+        other: [{ tab: 'EXIT 1', lines: ['Bushwick Ave'], small: '1/2 MILE' }],
+      },
+      // one truss over both carriageways in the opposite-lane video: over the other, exit 2 half a mile on and exit 3
+      // leaving ahead (5:43, the 30 mph exit plate on the right) / exit 3 half a mile on (4:47)
       {
         along: 2231,
+        span: 'both',
         boards: [
           { lines: [], winding: 25 },
           { tab: 'EXIT 4', lines: ['Forest Park Dr'], small: '1/2 MILE' },
         ],
+        other: [
+          {
+            tab: 'EXIT 2',
+            lines: ['Cypress Ave', 'Vermont Pl'],
+            small: '1/2 MILE',
+          },
+          { tab: 'EXIT 3', lines: ['Cypress Hills St'], arrow: 'upRight' },
+        ],
       },
       {
         along: 3015,
+        span: 'both',
         boards: [
           { tab: 'EXIT 4', lines: ['Forest Park Dr'], small: 'RIGHT LANE' },
+        ],
+        other: [
+          { tab: 'EXIT 3', lines: ['Cypress Hills St'], small: '1/2 MILE' },
         ],
       },
       {

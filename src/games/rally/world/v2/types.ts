@@ -352,6 +352,11 @@ export interface NetworkDef {
   weatheredBarriers?: { from: number; to: number }[];
   /** Stretches of the stage road (m along) whose lane line is double solid white whatever the curve (`solidLaneRadius`). */
   solidLanes?: { from: number; to: number }[];
+  /**
+   * The edge line beside a ramp's lane merging in / splitting off: a dot `dash` m long every `every` m (the US lane-drop
+   * dotted line), in place of the engine's 3 m dash every 9 m.
+   */
+  rampLineDots?: { dash: number; every: number };
   /** The gores of the ramps leaving / joining the stage road hatched in white (paint between their edge lines). */
   goreHatch?: boolean;
   /** Groups of white bars across the stage road's lanes (m along: the first bar of each group; 5 bars, 4 m apart). */
@@ -383,6 +388,15 @@ export interface NetworkDef {
     headwall?: 'stone' | 'concrete';
     /** Share of the sky light its roof takes off (default TUNNEL_SHADE): less in a hall lit from its open sides. */
     shade?: number;
+    /**
+     * The plates over a carriageway's bore where it enters (drive videos), in place of the engine's (name plate on the
+     * left, one clearance plate on the right): the street's name plate and the posted clearance over each lane (left,
+     * right lane). 'opposite': the parkway's other carriageway (not the tunnel lanes beside it).
+     */
+    entryPlates?: {
+      carriageway: 'stage' | 'opposite';
+      clearances: [string, string];
+    }[];
   }[];
   /**
    * Exit ramps (OSM way id) whose outer rail starts this far along them (m) in place of 80 m past where they leave the
@@ -410,6 +424,9 @@ export interface NetworkDef {
    */
   deckStyles?: {
     way: string;
+    /** Only the decks of the way between these metres along it (a stage road made of several OSM ways). */
+    from?: number;
+    to?: number;
     facing?: 'steel' | 'concrete';
     abutment?: 'stone' | 'concrete';
     /**
