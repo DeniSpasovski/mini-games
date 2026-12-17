@@ -324,9 +324,14 @@ const V2 = {
  * less light (`leaves`, `leafLit`: olive, not bright green), the exposure up (`gain`) and the grade less saturated.
  */
 const LIGHT_2 = urlString('light') === '2';
-if (LIGHT_2) {
+/** The white balance at warmth 0 (today's cool camera white) and 1 (the trial's warm daylight), unit luminance. */
+const WHITE_COOL = [...V2.white];
+const WHITE_WARM = (() => {
   const warm = [1.06, 1, 0.9];
   const l = warm[0] * 0.2126 + warm[1] * 0.7152 + warm[2] * 0.0722;
+  return warm.map((c) => c / l);
+})();
+if (LIGHT_2)
   Object.assign(V2, {
     mieScale: 3,
     envDiffuse: 1.1,
@@ -337,12 +342,43 @@ if (LIGHT_2) {
     leafLit: 0.55,
     gain: 1.4,
     saturation: 0.8,
-    white: warm.map((c) => c / l) as unknown as typeof V2.white,
+    white: WHITE_WARM as unknown as typeof V2.white,
   });
-}
 
 const V2_WHITE = new Color(...V2.white);
 const V2_WHITE_V = new Vector3(...V2.white);
+
+/**
+ * Live light knobs (perf panel, section "Light"): the daylight's main settings, so they can be judged on the device
+ * itself. A change applies on the next `Environment.relight`. `white` is the warmth of the light: 0 = today's cool
+ * camera white, 1 = the `?light=2` warm daylight.
+ */
+export type LightKnob =
+  | 'gain'
+  | 'mieScale'
+  | 'envDiffuse'
+  | 'fillGrey'
+  | 'bounce'
+  | 'leaves'
+  | 'leafLit'
+  | 'saturation'
+  | 'white';
+let whiteMix = LIGHT_2 ? 1 : 0;
+export function lightKnob(k: LightKnob): number {
+  return k === 'white' ? whiteMix : V2[k];
+}
+export function setLightKnob(k: LightKnob, v: number): void {
+  if (k !== 'white') {
+    (V2 as unknown as Record<string, number>)[k] = v;
+    return;
+  }
+  whiteMix = v;
+  const c = WHITE_COOL.map((x, i) => x + (WHITE_WARM[i] - x) * v);
+  const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+  V2.white = c.map((x) => x / l) as unknown as typeof V2.white;
+  V2_WHITE.setRGB(V2.white[0], V2.white[1], V2.white[2]);
+  V2_WHITE_V.set(V2.white[0], V2.white[1], V2.white[2]);
+}
 
 export const DAY_LIGHT = {
   sun: 4.5,
@@ -919,7 +955,7 @@ export class Environment {
     setGrade(
       this.night || this.studio || urlString('grade') === 'off'
         ? null
-        : LIGHT_2
+        : LIGHT_2 || V2.saturation !== 1 || V2.warmth !== 0
           ? {
               ...def.grade,
               saturation: (def.grade?.saturation ?? 1) * V2.saturation,
