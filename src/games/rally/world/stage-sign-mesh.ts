@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   Color,
   CylinderGeometry,
+  Float32BufferAttribute,
   Group,
   LatheGeometry,
   Matrix4,
@@ -107,6 +108,22 @@ function bothSides(
 /** Half width of a gantry pillar's rounded-square section (m); its banners lie on the front and back faces. */
 const PILLAR_HALF = 0.46;
 
+/** Rounded square (superellipse, n = 4): the distance factor of the section at angle `t` from +Z. */
+const squircle = (t: number): number =>
+  1 / Math.pow(Math.abs(Math.cos(t)) ** 4 + Math.abs(Math.sin(t)) ** 4, 0.25);
+
+/** A pillar's air sections: about 1 m each from `y0` to `top`, and the radius (at the flat faces) at height `y`. */
+function pillarProfile(y0: number, top: number) {
+  const R = PILLAR_HALF - 0.02;
+  const sections = Math.max(4, Math.round((top - y0) / 0.95));
+  const len = (top - y0) / sections;
+  const radius = (y: number): number => {
+    const f = (y - y0) / len;
+    return R + 0.02 * Math.sin(Math.PI * (f - Math.floor(f)));
+  };
+  return { R, sections, len, radius };
+}
+
 /**
  * Inflatable column, `y0` ground .. `top`, a rounded top: a rounded-square section (the banner faces flat, like the
  * real arches) with faint air seams every ~1 m, the bottom ~0.7 m in the accent colour.
@@ -117,9 +134,7 @@ function pillar(
   main: Color,
   accent: Color,
 ): BufferGeometry {
-  const R = PILLAR_HALF - 0.02;
-  const sections = Math.max(4, Math.round((top - y0) / 0.95));
-  const len = (top - y0) / sections;
+  const { R, sections, len } = pillarProfile(y0, top);
   const pts: Vector2[] = [new Vector2(0, y0), new Vector2(R, y0)];
   for (let i = 0; i < sections; i++)
     for (let k = 1; k <= 4; k++) {
@@ -133,15 +148,11 @@ function pillar(
     pts.push(new Vector2(R * Math.cos(a), top + 0.3 * Math.sin(a)));
   }
   const g = new LatheGeometry(pts, 32);
-  // Round section -> rounded square (superellipse, n = 4).
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
     const z = p.getZ(i);
-    const t = Math.atan2(x, z);
-    const k =
-      1 /
-      Math.pow(Math.abs(Math.cos(t)) ** 4 + Math.abs(Math.sin(t)) ** 4, 0.25);
+    const k = squircle(Math.atan2(x, z));
     p.setXYZ(i, x * k, p.getY(i), z * k);
   }
   g.computeVertexNormals();
@@ -153,6 +164,69 @@ function pillar(
     c.setXYZ(i, col.r, col.g, col.b);
   }
   return planarUV(out, 1.3);
+}
+
+/**
+ * A banner `w` x `h` m wrapped round the +Z face of a pillar (pillarProfile), centred at height `yc`: it follows the
+ * rounded section into the corners and the air seams up the pillar, a few mm off the fabric (like a printed sleeve).
+ */
+function wrappedBanner(
+  radius: (y: number) => number,
+  w: number,
+  h: number,
+  yc: number,
+): BufferGeometry {
+  // Arc length of the unit section from t = 0, to turn a distance along the face into an angle.
+  const N = 256;
+  const ts: number[] = [0];
+  const arc: number[] = [0];
+  for (let i = 1; i <= N; i++) {
+    const t = (i / N) * (Math.PI / 2);
+    const t0 = ts[i - 1];
+    const ax = squircle(t0) * Math.sin(t0);
+    const az = squircle(t0) * Math.cos(t0);
+    const bx = squircle(t) * Math.sin(t);
+    const bz = squircle(t) * Math.cos(t);
+    ts.push(t);
+    arc.push(arc[i - 1] + Math.hypot(bx - ax, bz - az));
+  }
+  const angleAt = (s: number): number => {
+    const a = Math.abs(s);
+    let i = 1;
+    while (i < N && arc[i] < a) i++;
+    const f = (a - arc[i - 1]) / Math.max(1e-9, arc[i] - arc[i - 1]);
+    return Math.sign(s) * (ts[i - 1] + (ts[i] - ts[i - 1]) * f);
+  };
+  const nu = 16;
+  const nv = 24;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  for (let j = 0; j <= nv; j++) {
+    const y = yc - h / 2 + (h * j) / nv;
+    const r = radius(y) + 0.006;
+    for (let i = 0; i <= nu; i++) {
+      const u = i / nu;
+      const t = angleAt(((u - 0.5) * w) / r);
+      const k = r * squircle(t);
+      pos.push(k * Math.sin(t), y, k * Math.cos(t));
+      uv.push(u, j / nv);
+    }
+  }
+  const idx: number[] = [];
+  for (let j = 0; j < nv; j++)
+    for (let i = 0; i < nu; i++) {
+      const a = j * (nu + 1) + i;
+      const b = a + 1;
+      const c = b + nu + 1;
+      const d = a + nu + 1;
+      idx.push(a, b, c, a, c, d);
+    }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
 }
 
 /** Round tube along X from -half to +half with rounded ends. */
@@ -404,10 +478,13 @@ function gantry(
           ),
         );
     });
-    // Vertical banner on the pillar's front and back faces with the name / year.
+    // Vertical banner wrapped round the pillar's front and back faces with the name / year.
+    const { radius } = pillarProfile(y0, top);
     add(
       sideTexture(g.kind, title),
-      ...bothSides(0.8, 3.2, x, 2.9, PILLAR_HALF + 0.012),
+      ...[0, Math.PI].map((turn) =>
+        wrappedBanner(radius, 0.8, 3.2, 2.9).rotateY(turn).translate(x, 0, 0),
+      ),
     );
   });
 
