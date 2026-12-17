@@ -37,7 +37,7 @@ import { carSurroundUniforms } from './car-reflections';
 import { urlParam } from './url-param';
 
 /** Trial `?meter=1`: the frame brightness (mean log2 luminance) open ground has at lift 1 (`?meterkey=` to try others). */
-const METER_KEY = Number(urlParam('meterkey') ?? -1.6);
+const METER_KEY = Number(urlParam('meterkey') ?? -2);
 import {
   canopyLift,
   daylight,
@@ -997,12 +997,12 @@ export class Environment {
 
   /**
    * Trial `?meter=1`: a reading of the frame (centre-weighted mean log2 luminance of the picture, at the current lift)
-   * sets the lift `adapt` eases to: the frame's brightness at lift 1 brought to METER_KEY, within -0.75 .. +1.5 stops.
+   * sets the lift `adapt` eases to: the frame's brightness at lift 1 brought to METER_KEY, within -0.75 .. +1.25 stops.
    */
   meter(log2: number): void {
     if (!this.daylight) return;
     const atOne = log2 - Math.log2(this.v2Lift);
-    const stops = Math.min(1.5, Math.max(-0.75, METER_KEY - atOne));
+    const stops = Math.min(1.25, Math.max(-0.75, METER_KEY - atOne));
     this.meterGoal = 2 ** stops;
   }
   private liftAt = -1;

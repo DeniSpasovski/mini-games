@@ -380,7 +380,7 @@ export class ExposureMeter {
 /**
  * Light in the air (half resolution): a march from the camera to the visible surface (at most SHAFT_RANGE m) through
  * the sun's shadow map, jittered per pixel and frame (the temporal pass averages it), with a forward-peaked phase.
- * Outside the shadow map's box the air counts as lit. Alpha: the distance marched (for the depth-aware upsample).
+ * Air outside the shadow map's box adds nothing. Alpha: the distance marched (for the depth-aware upsample).
  */
 const SHAFT_RANGE = 70;
 const SHAFTS_FRAG = /* glsl */ `
@@ -410,7 +410,9 @@ const SHAFTS_FRAG = /* glsl */ `
       vec3 p = eye + dir * ( t * t * len );
       vec4 s = shadowMatrix * vec4( p, 1.0 );
       vec3 q = s.xyz / s.w;
-      float v = 1.0;
+      // Only the air inside the shadow map's box: past it nothing says where the shadows are, and counting it lit laid
+      // an even veil over open country (the map's fog already has that light).
+      float v = 0.0;
       if ( all( greaterThan( q, vec3( 0.0 ) ) ) && all( lessThan( q, vec3( 1.0 ) ) ) )
         v = texture( tShadow, vec3( q.xy, q.z - 0.0005 ) );
       lit += v * 2.0 * t;
@@ -483,8 +485,12 @@ export class LightShafts {
   });
   private frame = 0;
   private readonly viewProj = new Matrix4();
-  /** Scattering per metre at the map's haze (`?shaftdensity=` overrides; tuned by eye). */
-  scattering = Number(urlParam('shaftdensity') ?? 0.012);
+  /**
+   * Scattering per metre: the map's haze (its FogExp2 density, ~0.0003) x this: the forest air near the ground holds
+   * far more moisture and dust than the haze over the whole view (`?shaftdensity=` sets the scattering itself).
+   */
+  scatterPerFog = 25;
+  private readonly fixedScattering = Number(urlParam('shaftdensity') ?? 0);
 
   setSize(w: number, h: number): void {
     this.low.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
@@ -499,6 +505,7 @@ export class LightShafts {
     camera: PerspectiveCamera,
     sun: DirectionalLight,
     exposure: number,
+    fogDensity: number,
     out: WebGLRenderTarget,
   ): boolean {
     const map = sun.shadow.map;
@@ -533,7 +540,7 @@ export class LightShafts {
     (x.sunColor.value as Vector3)
       .set(sun.color.r, sun.color.g, sun.color.b)
       .multiplyScalar(sun.intensity * exposure);
-    x.density.value = this.scattering;
+    x.density.value = this.fixedScattering || fogDensity * this.scatterPerFog;
     (x.eye.value as Vector3).copy(camera.position);
     renderer.setRenderTarget(out);
     fsq.material = this.mix;
@@ -567,6 +574,9 @@ export class GpuTimer {
   private readonly avg = new Map<string, number>();
   private open: { name: string; q: WebGLQuery } | null = null;
   private lastLog = 0;
+  /** No timer extension (software renderers): `gl.finish()` around each pass and wall time instead (relative costs). */
+  private readonly finish: boolean;
+  private cpuOpen: { name: string; t: number } | null = null;
 
   constructor(renderer: WebGLRenderer) {
     this.gl = renderer.getContext() as WebGL2RenderingContext;
@@ -575,13 +585,25 @@ export class GpuTimer {
           'EXT_disjoint_timer_query_webgl2',
         ) as TimerExt | null)
       : null;
+    this.finish = TRIALS.gpuTime && !this.ext;
   }
 
   get on(): boolean {
-    return !!this.ext;
+    return !!this.ext || this.finish;
+  }
+
+  private add(name: string, ms: number): void {
+    const a = this.avg.get(name);
+    this.avg.set(name, a === undefined ? ms : a + (ms - a) / 30);
   }
 
   begin(name: string): void {
+    if (this.finish) {
+      this.end();
+      this.gl.finish();
+      this.cpuOpen = { name, t: performance.now() };
+      return;
+    }
     if (!this.ext) return;
     this.end();
     const q = this.gl.createQuery();
@@ -591,6 +613,12 @@ export class GpuTimer {
   }
 
   end(): void {
+    if (this.cpuOpen) {
+      this.gl.finish();
+      this.add(this.cpuOpen.name, performance.now() - this.cpuOpen.t);
+      this.cpuOpen = null;
+      return;
+    }
     if (!this.ext || !this.open) return;
     this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
     this.pending.push(this.open);
@@ -599,6 +627,7 @@ export class GpuTimer {
 
   /** Collect finished queries (once a frame). */
   poll(): void {
+    if (this.finish) this.log();
     if (!this.ext) return;
     const gl = this.gl;
     const disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT) as boolean;
@@ -609,18 +638,18 @@ export class GpuTimer {
       const ns = gl.getQueryParameter(p.q, gl.QUERY_RESULT) as number;
       gl.deleteQuery(p.q);
       if (disjoint) continue;
-      const ms = ns / 1e6;
-      const a = this.avg.get(p.name);
-      this.avg.set(p.name, a === undefined ? ms : a + (ms - a) / 30);
+      this.add(p.name, ns / 1e6);
     }
+    this.log();
+  }
+
+  private log(): void {
     const now = performance.now();
     if (now - this.lastLog > 2000 && this.avg.size) {
       this.lastLog = now;
       console.info(
         '[gpu ms]',
-        [...this.avg]
-          .map(([k, v]) => `${k} ${v.toFixed(2)}`)
-          .join(' | '),
+        [...this.avg].map(([k, v]) => `${k} ${v.toFixed(2)}`).join(' | '),
       );
     }
   }

@@ -96,7 +96,16 @@ export const worldUniforms = {
    * Trial `?bounce=1` (BOUNCE): x strength of the light that replaces the sky a stand of trees shuts out (0 = off);
    * leaf and ground albedo (linear) of that light.
    */
-  wsBounce: { value: new Vector4(1, 0, 0, 0) },
+  wsBounce: {
+    value: new Vector4(
+      typeof location === 'undefined'
+        ? 0
+        : Number(new URLSearchParams(location.search).get('bounce') ?? 0) || 0,
+      0,
+      0,
+      0,
+    ),
+  },
   wsBounceLeaf: { value: new Vector3(0.07, 0.11, 0.025) },
   wsBounceGround: { value: new Vector3(0.13, 0.115, 0.08) },
   /** Daylight (`setSkyVis`): the share of the sun a leaf gets in its own crown's shade, 1 = the per-map look's. */
@@ -1875,10 +1884,12 @@ const SKY_VIS = /* glsl */ `
 #endif
 `;
 
-/** Trial `?bounce=1`: the BOUNCE term in every lit program (main compiles without it). */
-const BOUNCE_TRIAL =
-  typeof location !== 'undefined' &&
-  new URLSearchParams(location.search).get('bounce') === '1';
+/** Trial `?bounce=<strength>` (1 = as modelled): the BOUNCE term in every lit program (main compiles without it). */
+const BOUNCE_STRENGTH =
+  typeof location === 'undefined'
+    ? 0
+    : Number(new URLSearchParams(location.search).get('bounce') ?? 0) || 0;
+const BOUNCE_TRIAL = BOUNCE_STRENGTH > 0;
 
 const BOUNCE_PARS = /* glsl */ `
 uniform vec4 wsBounce;

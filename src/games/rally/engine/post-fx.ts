@@ -847,6 +847,7 @@ export class PostFx {
           this.camera,
           hooks.sun,
           r.toneMappingExposure,
+          (this.world.fog as { density?: number } | null)?.density ?? 0,
           this.b,
         )
       )
