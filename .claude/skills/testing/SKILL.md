@@ -35,7 +35,7 @@ Runs on pull requests and on pushes to `main`; `changes` picks the integration t
 hole integration tests, a shared job (`npm run typecheck` for `src`, `tests/` and `integration-tests/`, lint, Prettier check, `test:shared`; locally `npm run check`) and the browser smoke test (dev server + headless
 Chrome on the SwiftShader GPU). A new script or folder needs a CI step in the same change, otherwise it silently never runs.
 
-**Shards**: the slow jobs are matrix jobs (rally tests 4 shards, rally integration 3, smoke 3 parts: stage drive, map viewer, the rest), so a run
+**Shards**: the slow jobs are matrix jobs (rally tests 2 shards, rally integration 3, smoke 3 parts: stage drive, map viewer, the rest), so a run
 takes the longest slice. `scripts/ci-shards.mjs <i>/<n> <folder or files>` prints one shard's test files, balanced by the seconds in
 `scripts/ci-shard-weights.json` (a file it does not list counts 5 s, and still runs in exactly one shard; `tests/ci-shards.test.ts` checks
 that). A new slow test file: refresh the weights (steps in the script header). Locally `npm run test:rally` still runs everything.

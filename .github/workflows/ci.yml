@@ -16,7 +16,7 @@ permissions:
 # (integration-tests/<game>), everything else (portal / shared + typecheck + lint) and a browser smoke test
 # (scripts/smoke.mjs: each affected game's pages in headless Chrome on the dev server, SwiftShader GPU;
 # skipped when no game is affected, e.g. docs only).
-# The slow suites are matrix jobs so a run takes the longest slice, not the sum: rally tests in 4 shards, rally integration
+# The slow suites are matrix jobs so a run takes the longest slice, not the sum: rally tests in 2 shards, rally integration
 # tests in 3, the smoke test in 3 parts (scripts/ci-shards.mjs shares the files out by their run time; the weights in
 # scripts/ci-shard-weights.json are a hint, a file they miss still runs in exactly one shard).
 # Integration tests are slow, so `changes` (scripts/ci-affected.mjs) picks the test files whose import closure
@@ -50,13 +50,13 @@ jobs:
           node scripts/ci-affected.mjs $base | tee -a "$GITHUB_OUTPUT"
 
   rally:
-    name: rally tests (${{ matrix.shard }}/4)
+    name: rally tests (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -65,7 +65,7 @@ jobs:
           cache: npm
       - run: npm ci
       # (the same excludes as `npm run test:rally`: a path filter is a substring match, `tests/rally/x` also matches `integration-tests/rally/x`)
-      - run: npx rstest run --exclude 'integration-tests/**' --exclude '.claude/**' $(node scripts/ci-shards.mjs ${{ matrix.shard }}/4 tests/rally)
+      - run: npx rstest run --exclude 'integration-tests/**' --exclude '.claude/**' $(node scripts/ci-shards.mjs ${{ matrix.shard }}/2 tests/rally)
 
   rally-integration:
     name: rally integration tests (${{ matrix.shard }}/3)
