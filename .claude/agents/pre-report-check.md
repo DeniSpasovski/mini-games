@@ -34,7 +34,7 @@ server URL.
    Kaboom files never name an existing game or franchise.
 7. **Screenshots.** Nothing new under `src/games/*/screenshots/` or `cars/*/screenshots/` unless it is a deliberate README
    image referenced from that README (16:9, no debug panels). Review / debug captures belong in `sources/`.
-8. **Docs.** Behaviour changes update the README / `DETAILS.md` / skill in the same change; READMEs stay about 60 lines; no
+8. **Docs.** Behaviour changes update the README / `DETAILS.md` / skill in the same change; READMEs aim for 60 lines (a test caps them at 120); no
    history ("was X", dates, rounds) or test logs in docs.
 9. **Secrets and personal data.** None in code, docs or config (keys, tokens, emails, private URLs, claude.ai links).
 10. **Git and processes.** Nothing staged that the orchestrator did not ask for (`git diff --cached --stat`); branch as expected
