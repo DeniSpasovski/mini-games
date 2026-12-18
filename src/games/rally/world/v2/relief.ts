@@ -1,5 +1,6 @@
 import { Noise2D } from '../../../../shared/noise';
 import { Rng } from '../../../../shared/rng';
+import { FOREST_VERGE, vergeShape } from '../verge-relief';
 
 /**
  * The surface of a surveyed gravel stage (`NetworkDef.surveyed`, road engine v2): what the lidar measured per metre
@@ -408,19 +409,11 @@ export class RoadRelief {
     const win = sstep(0.15, 0.55, u) * sstep(W, W - 0.35, u);
     if (win <= 0) return 0;
     const side = t >= 0 ? 1 : -1;
-    const nz = this.vNoise;
-    // the bank: 0 - 18 cm, its crest 0.6 - 0.9 m out, in stretches tens of metres long (each side its own)
-    const bankH = 0.18 * sstep(-0.2, 0.4, nz.noise2(st / 26, side * 5.3));
-    const crest = 0.75 + 0.15 * nz.noise2(st / 9, side * 2.1);
-    let v = bankH * bell((u - crest) / 0.55);
-    // hummocks: 1.5 - 3 m across
-    v += 0.07 * nz.fbm(st / 2.2, u / 1.6 + side * 11.7, 2);
-    // the inside of a tight bend: worn into a shallow scoop where wheels run over the edge
     const k =
       this.curv[Math.min(this.curv.length - 1, Math.max(0, Math.round(st)))];
-    if (k * side > 0)
-      v -= 0.06 * sstep(1 / 90, 1 / 35, Math.abs(k)) * bell((u - 0.5) / 0.6);
-    return this.verge * win * v;
+    return (
+      this.verge * win * vergeShape(this.vNoise, st, u, side, k, FOREST_VERGE)
+    );
   }
 
   /** Potholes and low spots only (m, <= 0): what holds water. */
