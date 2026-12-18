@@ -9,9 +9,9 @@ import {
 import targets from './fixtures/sky-targets.json';
 
 /** Real clear skies with the sun 15 deg up or more (scripts/rally/sky-targets.py). */
-const real = Object.values(targets as Record<string, SkyStats>).filter(
-  (s) => s.sunEl >= 15,
-);
+const real = Object.values(
+  targets as unknown as Record<string, SkyStats>,
+).filter((s) => s.sunEl >= 15);
 /** Sky patches and the total light; the sky's own light only in clear air (hazy air's aureole warms it past these skies). */
 const PAIRS = [
   'total_rg_bg',
