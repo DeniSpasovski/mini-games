@@ -1,6 +1,6 @@
 """
 The hard parts of the Norma M20 FC that sit on the body shell (body.py): floor and splitter with the nose pylons, dive
-planes, wing louvres, diffuser, rear wing on its swan-neck mounts, roll cage, mirrors, head lamps (projectors and clear
+planes, wing louvres, diffuser fences, three-element rear wing on its swan-neck mounts, front hoop and roof bars, mirrors, head lamps (projectors and clear
 covers in the body's lamp pockets), tail lamps, exhaust, seat and steering wheel. Same drawing frame as body.py (z = 0
 at the front axle). `parts()` -> [(part material, triangles), ...].
 """
@@ -9,7 +9,7 @@ import numpy as np
 
 import body as B
 from sdfkit import Points, Scene
-from solids import both, box, ellipsoid, lathe, prism, rounded, sheet, torus, tube
+from solids import both, box, ellipsoid, lathe, panel, prism, rounded, sheet, torus, tube
 
 # Driver: on the centre line, in front of the air box.
 SEAT_X = 0.0
@@ -17,11 +17,11 @@ WHEEL_AT = (SEAT_X, 0.54, -0.86)
 WHEEL_R = 0.125
 WHEEL_TILT = 14.0  # degrees back from upright
 
-WING_HALF = 0.905
+WING_HALF = 0.925
 
 
 def floor():
-    """Splitter under the nose, ramp between the front wheels, flat floor to the diffuser; the edge stands proud of the body."""
+    """Splitter under the nose, ramp between the front wheels, flat floor to the tunnels; the edge stands proud of the body."""
     out = []
     # splitter: full width in front of the wheels, corners cut
     out.append(
@@ -34,7 +34,12 @@ def floor():
     )
     # ramp between the front wheels down to the running floor
     out.append(prism([(0.34, 0.076), (0.34, 0.096), (-0.37, 0.052), (-0.37, 0.032)], -0.6, 0.6, 'x'))
-    half = [(0.6, -0.36), (0.945, -0.36), (0.945, -2.36), (0.575, -2.36), (0.575, -3.07)]
+    # behind the rear wheels' front edge it is cut away under the two tunnels; the keel between them runs to the tail
+    (t0, t1), tz = B.TUNNEL_X, B.TUNNEL_FRONT
+    half = [
+        (0.6, -0.36), (0.945, -0.36), (0.945, -2.36), (0.575, -2.36), (0.575, -3.07), (t1, -3.07), (t1, tz),
+        (t0, tz), (t0, B.TAIL),
+    ]  # fmt: skip
     plan = half + [(-x, z) for x, z in reversed(half)]
     out.append(prism(plan, 0.032, 0.052, 'y'))
     return np.concatenate(out)
@@ -45,21 +50,44 @@ def nose_pylons():
     return both(prism([(0.846, 0.09), (0.812, 0.2), (0.63, 0.2), (0.56, 0.09)], 0.062, 0.074, 'x'))
 
 
+DIVE_OUT = 0.958  # the planes' outer edge (half width)
+
+
+def _wing_side(y, z):
+    """Outer x of the front wing's skin at height y and station z (arrays)."""
+    x = np.arange(0.7, 0.99, 0.002)
+    p = np.stack(np.broadcast_arrays(x[None, :], y[:, None], z[:, None]), -1).reshape(-1, 3).astype(np.float32)
+    g = Points(p)
+    inside = (Scene(g).apply(B.body_ops(g)).d < 0).reshape(len(y), len(x))
+    return x[inside.shape[1] - 1 - inside[:, ::-1].argmax(1)]
+
+
+def _dive_plane(y0, y1, w0, w1, lip, z0=0.775, z1=0.375, n=26):
+    """One plane: from a point at the wing's front corner back along its side, climbing ever steeper and growing
+    wider, with a turned-up lip on its outer edge."""
+    t = np.linspace(0, 1, n)
+    z = z0 + (z1 - z0) * t
+    y = y0 + (y1 - y0) * t**1.9
+    skin = _wing_side(y, z)
+    inner = skin - 0.012
+    outer = np.minimum(skin + w0 + (w1 - w0) * t**0.7, DIVE_OUT)
+    top = np.stack([np.stack([inner, y, z], -1), np.stack([outer, y, z], -1)], 1)
+    out = [panel(top, (0, -0.005, 0))]
+    h = 0.004 + lip * t**1.2
+    wall = np.stack([np.stack([outer, y - 0.005, z], -1), np.stack([outer, y + h, z], -1)], 1)
+    out.append(panel(wall, (-0.004, 0, 0)))
+    return np.concatenate(out)
+
+
 def dive_planes():
-    """Two carbon planes round the outer corner of each front wing, rising to the rear."""
-    plan = [(0.72, 0.842), (0.86, 0.835), (0.925, 0.77), (0.948, 0.64), (0.948, 0.43), (0.85, 0.43), (0.72, 0.6)]
-    out = []
-    for y0, rise in ((0.125, 0.2), (0.25, 0.36)):
-        p = prism(plan, y0, y0 + 0.006, 'y')
-        p[:, :, 1] += rise * (0.842 - p[:, :, 2])
-        out.append(p)
-    return both(np.concatenate(out))
+    """Two carbon planes on the outer corner of each front wing: swept up to the rear, each with an end lip."""
+    return both(np.concatenate([_dive_plane(0.15, 0.335, 0.014, 0.06, 0.06), _dive_plane(0.3, 0.525, 0.012, 0.05, 0.04)]))
 
 
 def louvres():
     """Slats in the tray on top of each front wing, open to the rear."""
     out = []
-    for z0 in np.linspace(B.LOUVRE_Z[0] + 0.012, B.LOUVRE_Z[1] - 0.05, 6):
+    for z0 in np.linspace(B.LOUVRE_Z[0] + 0.012, B.LOUVRE_Z[1] - 0.05, 7):
         t = float(B.pont_top(np.array([z0 + 0.018]))[0])
         slat = [(z0 + 0.038, t - 0.017), (z0, t - 0.002), (z0, t + 0.002), (z0 + 0.038, t - 0.013)]
         out.append(prism(slat, B.LOUVRE_X[0] + 0.004, B.LOUVRE_X[1] - 0.004, 'x'))
@@ -128,10 +156,19 @@ def splitter_fences():
 
 
 def diffuser():
-    out = [prism([(-3.05, 0.032), (-3.05, 0.052), (-3.54, 0.2), (-3.54, 0.18)], -0.575, 0.575, 'x')]
-    strake = [(-3.07, 0.036), (-3.54, 0.036), (-3.54, 0.19)]
-    for x in (0.19, 0.42, 0.567):
-        out.append(both(prism(strake, x - 0.004, x + 0.004, 'x')))
+    """Under the tail: a fence down each tunnel's outer wall, a strake in the middle of each tunnel and two under the
+    ramp behind each rear wheel. They stand a little proud of the tail."""
+    back = B.TAIL - 0.03
+    z = np.linspace(-3.02, B.TAIL, 7)
+    roof = B.tunnel_roof(z)
+
+    def fin(x, top):
+        outline = [(z[0], 0.036), (back, 0.036), (back, top[-1])] + list(zip(z[::-1], top[::-1]))
+        return both(prism(outline, x - 0.004, x + 0.004, 'x'))
+
+    out = [fin(sum(B.TUNNEL_X) / 2, roof + 0.004), fin(B.TUNNEL_X[1], roof - 0.07)]
+    for x in (0.7, 0.86):
+        out.append(both(prism([(-3.075, 0.036), (back, 0.036), (back, 0.196), (-3.075, 0.121)], x - 0.004, x + 0.004, 'x')))
     return np.concatenate(out)
 
 
@@ -152,33 +189,38 @@ def aerofoil(le, te, thick, camber, n=14):
     return [tuple(p) for p in up] + [tuple(p) for p in dn[-2:0:-1]]
 
 
-MAIN = ((-3.355, 0.9), (-3.615, 0.948))
-FLAP = ((-3.6, 0.972), (-3.725, 1.028))
+# Rear wing, (z, y) of each element's leading and trailing edge: a deep main plane and two flaps, each steeper.
+MAIN = ((-3.29, 0.905), (-3.6, 0.975))
+FLAP = ((-3.582, 1.0), (-3.69, 1.062))
+FLAP2 = ((-3.678, 1.078), (-3.738, 1.136))
 
 
 def wing():
-    main = prism(aerofoil(*MAIN, 0.13, 0.05), -WING_HALF, WING_HALF, 'x')
-    flap = prism(aerofoil(*FLAP, 0.12, 0.06, 10), -WING_HALF, WING_HALF, 'x')
+    main = prism(aerofoil(*MAIN, 0.13, 0.06), -WING_HALF, WING_HALF, 'x')
+    flap = prism(aerofoil(*FLAP, 0.12, 0.07, 10), -WING_HALF, WING_HALF, 'x')
+    flap2 = prism(aerofoil(*FLAP2, 0.12, 0.07, 8), -WING_HALF, WING_HALF, 'x')
+    (tz, ty) = FLAP2[1]
+    gurney = prism([(tz + 0.004, ty - 0.004), (tz - 0.003, ty - 0.004), (tz - 0.003, ty + 0.014), (tz + 0.004, ty + 0.014)], -WING_HALF, WING_HALF, 'x')
     plate = [
-        (-3.28, 0.93), (-3.3, 0.975), (-3.4, 1.025), (-3.6, 1.07), (-3.7, 1.08), (-3.735, 1.07),
-        (-3.745, 1.04), (-3.72, 0.72), (-3.42, 0.72), (-3.38, 0.76), (-3.33, 0.86),
+        (-3.2, 0.86), (-3.21, 0.97), (-3.28, 1.06), (-3.45, 1.13), (-3.66, 1.17), (-3.735, 1.17),
+        (-3.745, 1.155), (-3.745, 0.7), (-3.72, 0.66), (-3.44, 0.66), (-3.36, 0.7), (-3.25, 0.8),
     ]  # fmt: skip
-    ends = both(prism(plate, WING_HALF, WING_HALF + 0.012, 'x'))
-    return np.concatenate([main, flap, ends])
+    # three louvre slots over the main plane
+    slots = [[(-3.36, y), (-3.54, y + 0.036), (-3.54, y + 0.048), (-3.36, y + 0.012)] for y in (1.0, 1.03, 1.06)]
+    ends = both(prism(plate, WING_HALF, WING_HALF + 0.012, 'x', holes=slots))
+    return np.concatenate([main, flap, flap2, gurney, ends])
 
 
 def wing_mounts():
     """Swan necks: two plates from the tail deck up and over the main plane, hung from its top."""
     neck = [
-        (-3.275, 0.44), (-3.23, 0.76), (-3.238, 0.95), (-3.285, 1.035), (-3.375, 1.066),
-        (-3.455, 1.045), (-3.5, 0.966), (-3.462, 0.962), (-3.437, 1.014), (-3.375, 1.034),
-        (-3.305, 1.01), (-3.27, 0.945), (-3.265, 0.77), (-3.33, 0.44),
+        (-3.215, 0.44), (-3.165, 0.76), (-3.172, 0.94), (-3.215, 1.02), (-3.31, 1.058), (-3.41, 1.04),
+        (-3.47, 0.94), (-3.432, 0.934), (-3.392, 1.006), (-3.315, 1.026), (-3.245, 0.998), (-3.208, 0.935),
+        (-3.2, 0.77), (-3.27, 0.44),
     ]  # fmt: skip
-    return both(prism(neck, 0.196, 0.204, 'x'))
+    return both(prism(neck, 0.195, 0.205, 'x'))
 
 
-HOOP_Z = -1.525
-HOOP = [(0.335, 0.62), (0.285, 1.045), (-0.285, 1.045), (-0.335, 0.62)]
 # Front hoop: its top corner and its foot on the scuttle (x, y, z), mirrored.
 HALO_TOP = (0.27, 1.0, -1.02)
 HALO_FOOT = (0.32, 0.6, -0.6)
@@ -191,15 +233,13 @@ def _on_leg(t):
 
 
 def cage():
-    """Main hoop behind the head, a front hoop leaning back over the scuttle, two roof bars between them, two back stays."""
-    main = rounded([(x, y, HOOP_Z) for x, y in HOOP], 0.1)
-    out = [tube(main, 0.024, 0.027, ref=(0, 0, 1))]
+    """A front hoop leaning back over the scuttle and two roof bars from it to the rear hoop's beam (the rear hoop is
+    part of the body: body.py `roll_hoop`)."""
     (tx, ty, tz), (fx, fy, fz) = HALO_TOP, HALO_FOOT
     front = rounded([(fx, fy, fz), (tx, ty, tz), (-tx, ty, tz), (-fx, fy, fz)], 0.07)
-    out.append(tube(front, 0.02, ref=(0, 0, 1)))
+    out = [tube(front, 0.02, ref=(0, 0, 1))]
     for sx in (1, -1):
-        out.append(tube([(sx * 0.262, 1.004, tz - 0.03), (sx * 0.275, 1.038, HOOP_Z)], 0.019, ref=(1, 0, 0)))
-        out.append(tube([(sx * 0.26, 1.0, HOOP_Z - 0.01), (sx * 0.33, 0.5, -1.95)], 0.019, ref=(1, 0, 0)))
+        out.append(tube([(sx * 0.262, 1.004, tz - 0.03), (sx * 0.292, 1.024, -1.47)], 0.019, ref=(1, 0, 0)))
     return np.concatenate(out)
 
 
@@ -236,9 +276,9 @@ def exhaust():
     """One pipe up out of the deck on the car's right, between the engine cover and the rear wing."""
     axis = np.array([-0.1, 0.8, -0.6])
     axis /= np.linalg.norm(axis)
-    at = (-0.44, 0.42, -2.42)
-    pipe = lathe(at, axis, [(0.0, 0.038), (0.21, 0.038), (0.21, 0.046), (0.2, 0.048), (0.0, 0.048)])
-    bore = lathe(at, axis, [(0.0, 0.01), (0.205, 0.0385)])  # dark, so the pipe reads hollow
+    at = (-0.4325, 0.36, -2.375)
+    pipe = lathe(at, axis, [(0.0, 0.038), (0.285, 0.038), (0.285, 0.046), (0.275, 0.048), (0.0, 0.048)])
+    bore = lathe(at, axis, [(0.075, 0.01), (0.28, 0.0385)])  # dark, so the pipe reads hollow
     return pipe, bore
 
 
@@ -286,7 +326,7 @@ def parts():
         ('carbonmatte', louvres()),
         ('carbon', splitter_fences()),
         ('carbon', wing()),
-        ('satin', wing_mounts()),
+        ('carbon', wing_mounts()),
         ('headchrome', bowl),
         ('headbulb', lens),
         ('carbonmatte', barrel),

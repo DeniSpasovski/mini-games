@@ -22,15 +22,25 @@ AXES = {
 }
 
 
-def prism(outline, w0, w1, axis='x'):
-    """A flat outline [(u, v), ...] (may be concave) pushed from w0 to w1 along `axis`."""
-    p = np.asarray(outline, np.float32)
-    n = len(p)
-    cap = earcut.triangulate_float32(p, np.array([n], np.uint32)).reshape(-1, 3)
-    lo = np.column_stack([p, np.full(n, w0, np.float32)])
-    hi = np.column_stack([p, np.full(n, w1, np.float32)])
-    i = np.arange(n)
-    j = (i + 1) % n
+def _ring(points, ccw):
+    p = np.asarray(points, np.float32)
+    x, y = p[:, 0].astype(np.float64), p[:, 1].astype(np.float64)
+    area = (x * np.roll(y, -1) - np.roll(x, -1) * y).sum()
+    return p if (area > 0) == ccw else p[::-1]
+
+
+def prism(outline, w0, w1, axis='x', holes=()):
+    """A flat outline [(u, v), ...] (may be concave, drawn either way round) pushed from w0 to w1 along `axis`;
+    `holes`: outlines of openings cut through it."""
+    rings = [_ring(outline, True)] + [_ring(h, False) for h in holes]
+    p = np.concatenate(rings)
+    ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
+    cap = earcut.triangulate_float32(p, ends).reshape(-1, 3)
+    lo = np.column_stack([p, np.full(len(p), w0, np.float32)])
+    hi = np.column_stack([p, np.full(len(p), w1, np.float32)])
+    i = np.arange(len(p))
+    j = i + 1
+    j[ends - 1] = np.concatenate([[0], ends[:-1]])  # each ring closes on its own first point
     tris = np.concatenate(
         [
             lo[cap][:, ::-1],
@@ -201,3 +211,22 @@ def sheet(top, offset):
         return q[:, ::-1] if flip else q
 
     return outward(np.concatenate([quads(top, False), quads(bot, True)]))
+
+
+def panel(top, offset):
+    """A closed thin panel over a grid of points top[i, j]: top face, underside (top + offset) and the edge between."""
+    top = np.asarray(top, np.float32)
+    bot = top + np.asarray(offset, np.float32)
+
+    def quads(g, flip):
+        a, b, c, d = g[:-1, :-1], g[1:, :-1], g[1:, 1:], g[:-1, 1:]
+        q = np.concatenate([np.stack([a, b, c], 2), np.stack([a, c, d], 2)]).reshape(-1, 3, 3)
+        return q[:, ::-1] if flip else q
+
+    def loop(g):
+        return np.concatenate([g[:-1, 0], g[-1, :-1], g[:0:-1, -1], g[0, :0:-1]])
+
+    p, q = loop(top), loop(bot)
+    pn, qn = np.roll(p, -1, 0), np.roll(q, -1, 0)
+    edge = np.concatenate([np.stack([pn, p, q], 1), np.stack([pn, q, qn], 1)])
+    return outward(np.concatenate([quads(top, False), quads(bot, True), edge]))

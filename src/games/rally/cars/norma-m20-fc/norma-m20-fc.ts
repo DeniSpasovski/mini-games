@@ -4,6 +4,7 @@ import type { BrakeSet } from '../../physics/brakes';
 import type { AxleDef } from '../../physics/types';
 import type { CarDef } from '../shared/types';
 import { profile } from './profile';
+import { buildNormaWheel } from './wheels';
 import { NORMA_RED, normaM20FcLivery } from './livery';
 
 /** Wheelbase 2.735 m (the maker's drawing); mid engine, ~42 % of the weight on the front axle. */
@@ -195,7 +196,15 @@ export const normaM20Fc: CarDef = {
   },
   model: {
     paint: NORMA_RED,
-    rim: { color: '#17181a', spokes: 10, style: 'spoke', caliper: '#b8bcc2' },
+    rim: {
+      color: '#17181a',
+      spokes: 10,
+      style: 'spoke',
+      caliper: '#4a4d53',
+      finish: 'satin',
+    },
+    // 13 in centre-lock racing wheels (wheels.ts).
+    wheels: buildNormaWheel,
     suspensionStyle: 'proto',
     // No drawn corner suspension: on this body its arms and joints poke through the deck and the channels beside the nose.
     // Open car, no glass in the model: this is the switch that seats the crew in its cockpit.
