@@ -160,7 +160,7 @@ export function finishStopControls(
   let brake = sp > 0.3 ? (sp < 1.5 ? 0.9 : Math.min(0.7, 0.45 + sp / 40)) : 0;
   // A short run-out (the road ends soon after the line): brake as hard as the ABS allows while the stopping
   // distance at ~0.5 g does not fit into the road left.
-  if (sp > 3 && pilot.roadLeft - 10 < (sp * sp) / (2 * 5) * 1.3) brake = 1;
+  if (sp > 3 && pilot.roadLeft - 10 < ((sp * sp) / (2 * 5)) * 1.3) brake = 1;
   // ABS (called once per physics step): locked wheels can't steer - from 150 km/h on gravel 0.7 locked all four and
   // slid the car off a bend. Eased, not switched every step (that bounced the car on its springs).
   if (sp > 3) {

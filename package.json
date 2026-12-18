@@ -11,7 +11,10 @@
     "dev": "rsbuild",
     "dev:noreload": "rsbuild dev --env-mode noreload",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "lint": "rslint",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tests/tsconfig.json && tsc --noEmit -p integration-tests/tsconfig.json",
+    "check": "npm run typecheck && npm run lint && npm run format:check",
     "preview": "rsbuild preview",
     "test": "rstest --exclude 'integration-tests/**' --exclude '.claude/**'",
     "test:rally": "rstest --exclude 'integration-tests/**' --exclude '.claude/**' tests/rally",
@@ -23,7 +26,8 @@
     "test:integration:hole": "rstest integration-tests/hole",
     "test:integration:kaboom": "rstest integration-tests/kaboom",
     "test:watch": "rstest --watch",
-    "test:smoke": "node scripts/smoke.mjs"
+    "test:smoke": "node scripts/smoke.mjs",
+    "verify:rally": "node scripts/rally/verify.mjs"
   },
   "devDependencies": {
     "@rsbuild/core": "^2.2.11",

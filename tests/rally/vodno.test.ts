@@ -1069,7 +1069,12 @@ describe('vodno start street and first crossroad', () => {
     expect(arrows.some((m) => m.arrow === 'left')).toBe(true);
     expect(arrows.some((m) => m.arrow === 'straight')).toBe(true);
     for (const m of MARKINGS) {
-      const [a, b] = m.kind === 'line' ? [m.from, m.to] : [m.at, m.at];
+      const [a, b] =
+        m.kind === 'line'
+          ? [m.from, m.to]
+          : m.kind === 'arrow'
+            ? [m.at, m.at]
+            : [m.from, m.to];
       // Edge and end of the centre line run a few metres over the texture's own lines.
       expect(a).toBeGreaterThanOrEqual(WIDE_FROM - 5);
       expect(b).toBeLessThanOrEqual(WIDE_TO + 5);

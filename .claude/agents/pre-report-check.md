@@ -19,8 +19,8 @@ server URL.
    e.g. a new page flag instead of `hideInProd`, new rules added to skills / standard docs for a small change). A one-line ask
    should be a one-line diff.
 2. **Line endings.** Every changed text file is LF (`git ls-files --eol <file>`, or look for `\r\n` in untracked ones).
-3. **Format, lint, types.** `npx prettier --check <changed files>` (only those, never a folder), `npm run lint`, and
-   `npx tsc --noEmit -p tsconfig.json` when a `.ts` file changed.
+3. **Format, lint, types.** `npm run check` (type check of `src`, `tests/` and `integration-tests/`, lint, Prettier on the
+   whole repo: the same gate CI runs).
 4. **Tests.** Run the script for each game touched (`npm run test:rally` / `test:hole` / `test:kaboom`, `test:shared` for
    portal / shared code); `npm run test:integration:rally` after physics or map changes (long: say so if you skip it). When
    rendering, shaders, loading, a map or a viewer changed and a dev server URL was given: `npm run test:smoke -- --base <url>`.

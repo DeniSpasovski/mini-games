@@ -435,7 +435,8 @@ export function drawPeopleNormal(ctx: Ctx, src: HTMLCanvasElement): void {
   const out = ctx.createImageData(nw, nh);
   const h = (x: number, y: number) =>
     a[
-      (Math.min(nh - 1, Math.max(0, y)) * nw + Math.min(nw - 1, Math.max(0, x))) *
+      (Math.min(nh - 1, Math.max(0, y)) * nw +
+        Math.min(nw - 1, Math.max(0, x))) *
         4
     ];
   const k = 0.9;
