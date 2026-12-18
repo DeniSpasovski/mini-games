@@ -58,7 +58,7 @@ No central registry needs editing.
 6. Restart `npm run dev` after adding a new game folder / page (entries are read at startup).
 7. Tests in `tests/<id>/`, a `test:<id>` npm script and a CI job (`testing` skill); keep game logic DOM-free so it is testable in node.
 8. Write the docs short (`AGENTS.md` "Write short"). Add `src/games/<id>/README.md` (high level: what it is, screenshot, how to play, feature list, links) and `src/games/<id>/DETAILS.md` (pages, keys, rules, architecture), and a row in the root `README.md` table.
-9. Verify: `npx tsc --noEmit -p tsconfig.json`, `npm run lint`, `npm run test`, `npm run build`.
+9. Verify: `npm run check`, `npm run test`, `npm run build`.
 
 ## Patterns worth copying from rally
 
