@@ -289,7 +289,8 @@ export interface NetworkDef {
   /**
    * Raised round flower beds by the road (aerial photos): a lawn top `h` m over the land at its centre inside a stone
    * edging of radius `r` (m); `wall` = a higher, darker wall along part of its edge (degrees from +x towards +z, `from`
-   * to `to`, `h` m over the land at the centre).
+   * to `to`, `h` m over the land at the centre); `paving` = the paved yard round it (x, z outline), slabs on the land up
+   * to the bed's edging.
    */
   beds?: {
     x: number;
@@ -297,6 +298,7 @@ export interface NetworkDef {
     r: number;
     h: number;
     wall?: { from: number; to: number; h: number };
+    paving?: number[];
     note?: string;
   }[];
   /**

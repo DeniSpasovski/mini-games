@@ -5016,6 +5016,7 @@ function raisedBed(
     stone.grid([...lid].reverse(), col);
   };
   band(0, Math.PI * 2, b.r - BED_EDGE, b.r, top + BED_EDGE_UP, BED_STONE);
+  if (b.paving) bedPaving(field, b.paving, b.x, b.z, b.r, tiles);
   if (b.wall) {
     const deg = Math.PI / 180;
     band(
@@ -5027,6 +5028,55 @@ function raisedBed(
       BED_WALL_C,
     );
   }
+}
+
+/** A bed's paved yard: grid cells (m) and their lift over the land (m). */
+const YARD_CELL = 0.2;
+const YARD_LIFT = 0.03;
+
+/** The paved yard round a raised bed: slabs on the land inside `poly`, up under the bed's edging. */
+function bedPaving(
+  field: NetField,
+  poly: number[],
+  cx: number,
+  cz: number,
+  r: number,
+  tiles: Tiles,
+): void {
+  const xs = poly.filter((_, i) => i % 2 === 0);
+  const zs = poly.filter((_, i) => i % 2 === 1);
+  const x0 = Math.min(...xs);
+  const z0 = Math.min(...zs);
+  const nx = Math.ceil((Math.max(...xs) - x0) / YARD_CELL);
+  const nz = Math.ceil((Math.max(...zs) - z0) / YARD_CELL);
+  const acc = tiles.at('sidewalk', cx, cz);
+  const ids = new Map<number, number>();
+  const vert = (i: number, j: number) => {
+    const key = j * (nx + 1) + i;
+    let id = ids.get(key);
+    if (id === undefined) {
+      const x = x0 + i * YARD_CELL;
+      const z = z0 + j * YARD_CELL;
+      const y = field.ground(x, z) - field.meshSink(x, z) + YARD_LIFT;
+      id = acc.v(x, y, z, x / SIDEWALK_TEX, z / SIDEWALK_TEX);
+      ids.set(key, id);
+    }
+    return id;
+  };
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + (i + 0.5) * YARD_CELL;
+      const z = z0 + (j + 0.5) * YARD_CELL;
+      // (its inner edge hidden under the bed's raised edging)
+      if (!inPolygon(poly, x, z) || Math.hypot(x - cx, z - cz) < r - 0.1)
+        continue;
+      const a = vert(i, j);
+      const bq = vert(i + 1, j);
+      const c = vert(i, j + 1);
+      const d = vert(i + 1, j + 1);
+      // (x right, z down the rows: these face up)
+      acc.idx.push(a, c, bq, bq, c, d);
+    }
 }
 
 /** A round stone fountain: a quatrefoil basin of radius r with its water, a tiered centrepiece. */

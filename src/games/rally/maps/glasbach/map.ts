@@ -143,20 +143,6 @@ const MOUTH_CORNERS: NonNullable<NetworkDef['mouthCorners']> = [
   },
   { at: 1818, side: 'R', edge: '295329281.0', reach: [1, 2], note: 'farmyard' },
   {
-    at: 2083,
-    side: 'R',
-    edge: '227342837.1',
-    reach: [1, 0.5],
-    note: 'drive round the grass bed',
-  },
-  {
-    at: 2096,
-    side: 'R',
-    edge: '831666730.0',
-    reach: [0.5, 1],
-    note: 'drive round the grass bed',
-  },
-  {
     at: 2396,
     side: 'R',
     edge: '257424969.2',
@@ -251,14 +237,17 @@ const MOUTH_CORNERS: NonNullable<NetworkDef['mouthCorners']> = [
 /** The raised flower bed at 2,090 m right (state aerial 2024: about 5.8 m across, 0.3 m off the road's edge). */
 const FLOWER_BED = { x: -498.3, z: 190.1, r: 2.9, h: 0.35 };
 
-/** ... the light gravel forecourt round it between the two drives (state aerial 2024). */
+/** ... the paved yard round it, from the road's edge to the lane behind it (state aerial 2024). */
+const YARD = [-501.7, 183.2, -495.2, 183.2, -495.2, 200.6, -501.7, 200.6];
+
+/** ... levelled with the road's edge. */
 const FORECOURT: PadDef = {
-  name: 'forecourt 2,090 m',
-  polygon: [-501.6, 183, -490.5, 183, -490.5, 200.5, -501.6, 200.5],
+  name: 'yard 2,090 m',
+  polygon: YARD,
   blend: 2,
-  frontage: [-501.7, 200.5, -501.7, 183],
+  frontage: [-501.7, 200.6, -501.7, 183.2],
   lift: -0.04,
-  surface: 'gravel',
+  surface: 'concrete',
 };
 
 /** The stretch (m) with no rail on the right, a grass verge (onboard video; its end past the finish is a guess). */
@@ -410,25 +399,10 @@ export const glasbachMap: MapDef = {
         template: 'de_landstrasse',
         note: 'stage road below the start',
       },
-      // the drive round the raised flower bed at 2,090 m: light gravel on the aerial, not asphalt
-      {
-        op: 'setTemplate',
-        edge: '227342837.1',
-        template: 'de_forest_track',
-        note: 'gravel forecourt, 2,083 m',
-      },
-      {
-        op: 'setTemplate',
-        edge: '831666730.0',
-        template: 'de_forest_track',
-        note: 'gravel forecourt, 2,096 m',
-      },
-      {
-        op: 'setTemplate',
-        edge: '831666728.0',
-        template: 'de_forest_track',
-        note: 'gravel forecourt behind the bed',
-      },
+      // the yard round the raised flower bed at 2,090 m is one paved forecourt up to the lane behind it (state aerial
+      // 2024), not two drives
+      { op: 'dropEdge', edge: '227342837.1', note: 'yard, 2,083 m' },
+      { op: 'dropEdge', edge: '831666730.0', note: 'yard, 2,096 m' },
     ],
     // the road's own cross slope every 5 m, banked into the bends (state 1 m laser ground, scripts/realmap/lidar_bank.py)
     falls: falls.falls,
@@ -436,7 +410,13 @@ export const glasbachMap: MapDef = {
     // video, 2:24-2:26)
     mouthCorners: MOUTH_CORNERS,
     // the raised round flower bed at 2,090 m right, its dark low wall on the road side (state aerial 2024)
-    beds: [{ ...FLOWER_BED, wall: { from: 130, to: 230, h: 0.6 } }],
+    beds: [
+      {
+        ...FLOWER_BED,
+        wall: { from: 130, to: 230, h: 0.6 },
+        paving: YARD,
+      },
+    ],
     wallStyles: [
       {
         from: OPEN_RIGHT[0],
@@ -444,6 +424,8 @@ export const glasbachMap: MapDef = {
         barrier: 'none',
         carriageway: 'stage',
       },
+      // no rail in front of the paved yard at 2,090 m (state aerial 2024)
+      { from: 2078, to: 2096, barrier: 'none', carriageway: 'stage' },
     ],
   },
   // (wall heights from the state's LoD2 models: eaves over the lowest ground of each footprint)
