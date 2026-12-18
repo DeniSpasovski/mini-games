@@ -2065,6 +2065,16 @@ export interface GroundTint {
     /** The stone's mean colour (sRGB hex; default the map's rubble tint over the dark scan): pale for limestone. */
     colour?: string;
   };
+  /**
+   * Share of `depth` kept out from under the tree crowns, 0..1 (default 1 = the same everywhere): a parkway's mown verge and
+   * lawns stay a short sward while its woods get the full tussocks and hollows.
+   */
+  depthOpen?: number;
+  /**
+   * Straw drifts and a stronger light / dark mottle in the grass, 0..1 (default 0): a sward that is not one even green, for
+   * unmown slopes and tired verges.
+   */
+  straw?: number;
 }
 
 /**

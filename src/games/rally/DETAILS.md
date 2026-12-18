@@ -479,6 +479,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
   grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
   `span` lays a long prop (a log) on the ground at both ends instead of tilting it to the normal under its middle.
+  `GroundTint.depthOpen` keeps only that share of the depth out from under the crowns (Jackie 0.15: the mown verge and lawns stay a
+  sward, the woods get the hollows); Jackie has no hummock terrain layer (driving equal) and floor scatter from `forestFloor`.
 - **Natural ground** (opt-in, `TerrainDef`): `talus` paints bare stony ground on natural slopes in its `slope` range (judged on
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
