@@ -352,6 +352,8 @@ export const ajvatovciMap: MapDef = {
       ...villagePoolPads(),
     ],
     ditches: DITCHES,
+    // Wheat and grass fields are not flat: plough lands, balks between parcels, tussocks and hummocks in the meadows.
+    fieldRelief: { meadowCovers: ['grass', 'shrub'] },
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
@@ -500,6 +502,12 @@ export const ajvatovciMap: MapDef = {
     width: 6,
     shoulder: 1.1,
     ditch: 0.3,
+    // Farmland is not a lawn: a bumpy verge, the ditch's spoil and the plough's ridge on the field side, the ditch silted
+    // or dug out along the road, the inside of the hairpins worn down; from the canal bridge on (the kerbed street before).
+    verge: {
+      from: data.routeSpans[0].to,
+      flat: ['urban', 'industrial', 'garden', 'cemetery'],
+    },
     crown: 0.04,
     smoothing: 60,
     maxGrade: 0.13,
