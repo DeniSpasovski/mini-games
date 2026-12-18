@@ -58,6 +58,7 @@ import { warmLevels } from '../world/people-warm';
 import { assetIds, InstanceStreamer } from '../world/instance-streamer';
 import { TreeRenderer } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
+import { treeUniforms } from '../trees/materials';
 import { TreeStatsOverlay } from '../trees/overlay';
 import { PerfPanel } from './perf-panel';
 import {
@@ -77,6 +78,7 @@ import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import { CanopyShadows } from '../world/canopy-shadows';
+import { TrunkShade } from '../world/trunk-shade';
 import { CarSurround } from '../world/car-surround';
 import { canopyTone, FarForest, forestColor } from '../world/far-forest';
 import { FarShadow } from '../world/far-shadow';
@@ -85,7 +87,10 @@ import { Horizon } from '../world/horizon';
 import {
   DRY_ZONES,
   setCanopyLocalMap,
+  setCanopyGaps,
   setCanopyShadows,
+  setTrunkShade,
+  setTrunkShadeMap,
   setDryZones,
   setForest,
   setCarDirt,
@@ -104,6 +109,7 @@ import { CarAudio } from './audio';
 import { CarCrew } from './car-crew';
 import { Autopilot, finishStopControls } from './autopilot';
 import { ContactShadow } from './contact-shadow';
+import { GROUND_AO_STRENGTH, GroundAO } from '../engine/ground-ao';
 import {
   carLights,
   Headlights,
@@ -125,6 +131,7 @@ import { InputController, type InputAction } from './input';
 import { PAD_STEER_LABELS } from './pad-steering';
 import {
   BLOOM_MIX,
+  MOTION_SHUTTER,
   OBJECT_DISTANCE,
   RENDER_SCALE,
   type RallySettings,
@@ -287,6 +294,8 @@ export class RallyGame {
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
   roadCull!: DistanceCull;
   contactShadow!: ContactShadow;
+  /** Medium / High: the sky light shut out round what stands on the ground (engine/ground-ao.ts). */
+  groundAO?: GroundAO;
   /** Night only (`env.night`): the car's lights. */
   private headlights?: Headlights;
   private tailLight?: TailLight;
@@ -346,6 +355,8 @@ export class RallyGame {
   private sprayPos = new Vector3();
   /** Far tree shadows, filled in as the streamer generates scatter (world/canopy-shadows.ts). */
   private canopy!: CanopyShadows;
+  /** Trunk feet around the camera (world/trunk-shade.ts; `environment.trunkShade`), null = off. */
+  private trunks: TrunkShade | null = null;
   /** The canopy shell and far trees (world/far-forest.ts); the perf panel moves their forest distance. */
   farForest!: FarForest;
   /** What the car reflects besides the sky: trees, far forest, terrain round it (world/car-surround.ts). */
@@ -673,6 +684,14 @@ export class RallyGame {
       map.environment.canopyShadow ?? 0.6,
       { texture: this.canopy.local, map: this.canopy.localMap },
     );
+    setCanopyGaps(map.environment.canopyGaps ?? 0);
+    treeUniforms.tlGaps.value = map.environment.canopyGaps ?? 0;
+    const trunkK = map.environment.trunkShade ?? 0;
+    this.trunks =
+      trunkK > 0
+        ? new TrunkShade(this.world, (b) => this.canopy.writeTrunks(b))
+        : null;
+    setTrunkShade(this.trunks ? trunkK : 0);
     this.terrainLight = new TerrainLight(
       (x, z) => this.world.analytic.height(x, z),
       map.bounds,
@@ -803,8 +822,10 @@ export class RallyGame {
           this.env.lightNeed >= LIGHTS_MIN_NEED ? this.env.lightNeed : 0,
           BLOOM_MIX[this.opts.settings.bloom],
           this.opts.settings.ambientOcclusion,
+          MOTION_SHUTTER[this.opts.settings.motionBlur],
         ),
       );
+    this.post?.setMotionRigid(this.model.root, this.model.motionSpin);
     if (q.name !== 'low' && GLARE)
       this.glare = new SunGlare(this.renderer, this.scene, this.camera);
     // Street lamps light up at dusk / night, not for a rainy / foggy day (their pools would draw orange smears on the road).
@@ -824,6 +845,12 @@ export class RallyGame {
         ).mesh,
       );
     }
+    if (q.name !== 'low' && GROUND_AO_STRENGTH !== 0)
+      this.groundAO = new GroundAO(this.renderer, () => [
+        this.trees?.group,
+        this.model?.root,
+        this.horizonGroup,
+      ]);
     // Soft dark patch under the car: grounds it at any shadow resolution.
     this.contactShadow = new ContactShadow(this.vehicle, (x, z) =>
       this.world.heightAt(x, z),
@@ -933,6 +960,10 @@ export class RallyGame {
     // Every chunk the trees' first job generated, into the canopy map now (not grown in during the countdown).
     this.farForest.fillNow(this.camera.position);
     this.canopy.update(performance.now(), undefined, Infinity);
+    if (this.trunks) {
+      this.trunks.update(this.camera.position, performance.now(), Infinity);
+      setTrunkShadeMap(this.trunks.map);
+    }
     progress(0.96, 'Compiling shaders');
     // For the target the frames draw into (High: the post effects' scene target, see `PostFx.sceneTarget`).
     const warmTarget = this.post?.sceneTarget ?? null;
@@ -987,10 +1018,12 @@ export class RallyGame {
     this.autoScale = s.renderScale === 'auto';
     if (!this.autoScale || old.renderScale !== 'auto')
       this.setRenderScale(RENDER_SCALE[s.renderScale]);
-    // Bloom / AO (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
+    // Bloom / AO / motion blur (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
     if (old.bloom !== s.bloom) this.post?.set({ day: BLOOM_MIX[s.bloom] });
     if (old.ambientOcclusion !== s.ambientOcclusion)
       this.post?.set({ ao: s.ambientOcclusion });
+    if (old.motionBlur !== s.motionBlur)
+      this.post?.set({ motion: MOTION_SHUTTER[s.motionBlur] });
     this.model.setBadge({
       number: s.carNumber,
       rally: rallyName(this.world.stageDef.name),
@@ -2372,11 +2405,14 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const playback = this.photo ? 0 : replay ? (dt > 0 ? fdt / dt : 0) : 1;
     const camDistance = this.camera.position.distanceTo(this.renderPos);
     this.model.setTyreLod(v.speed * 3.6 * playback, camDistance);
+    this.model.setWheelTurn(dt * playback);
     // From the hood or the bumper the crew is behind the camera: not drawn, and not built in full for it.
     const ahead =
       !this.photo &&
       !replay &&
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
+    if (this.post)
+      this.model.setGlassDepth(!(ahead && this.post.opts.motion > 0));
     this.crew?.update(ahead ? Infinity : camDistance);
     this.crew?.steer(this.model.steeringAngle);
     if (this.crew) this.crew.group.visible = !ahead;
@@ -2418,6 +2454,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     );
     // Shadow box ahead of the camera (where the player looks), not centred on the car.
     this.placeShadows(this.renderPos, dir);
+    this.groundAO?.update(
+      this.scene,
+      this.renderPos.x,
+      this.renderPos.y,
+      this.renderPos.z,
+    );
     this.env.follow(camPos);
     this.surround?.update(dt, this.renderPos, this.env);
     // The nearest roofed zones, looked up again only after the camera moved a few metres (a zone is ~12 m long).
@@ -2631,6 +2673,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.posePhotoSample(null);
     } else {
       this.photoView.length = 0;
+      if (post) post.dt = dt;
       if (post?.active) post.render();
       else this.renderer.render(this.scene, this.camera);
     }
@@ -2716,6 +2759,14 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         Math.min(1.5, Math.max(0.3, slack)),
       );
     setCanopyLocalMap(this.canopy.localMap);
+    if (this.trunks) {
+      this.trunks.update(
+        p,
+        performance.now(),
+        slack === undefined ? 1 : Math.min(1, Math.max(0.2, slack)),
+      );
+      setTrunkShadeMap(this.trunks.map);
+    }
     // Daylight: the exposure opens up under trees (a no-op for the per-map look).
     const above = p.y - this.world.heightAt(p.x, p.z);
     const among = 1 - MathUtils.smoothstep(above, ...UNDER_TREES_HEIGHT);

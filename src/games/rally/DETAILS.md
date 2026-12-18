@@ -276,6 +276,22 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution.
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
+- **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
+  64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
+  `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
+  material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
+  cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
+  `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
+- **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
+  in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
+  console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
+  render: a pixel's path comes from its depth and the camera's last two poses; the car is drawn once more, depth only, and
+  takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). Its wheels turn on
+  top of that (`CarModel.motionSpin`, `setWheelTurn`: tyres and rims are flagged in the same mask and go round their axle
+  by the wheel's speed; calipers and discs stand), so spokes, sidewall print and tread streak round the hub. The blur is
+  the tile filter of McGuire 2012 with the own-path samples and direction weights of Guertin 2014; the car and the world
+  only mix where one is clearly in front of the other. In the in-car views the car's own glass leaves the depth to the
+  world (`CarModel.setGlassDepth`). Not tracked: other moving things, what draws without depth (dust, rain).
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.
@@ -301,7 +317,11 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
 - **World shading** (tune live with `__worldShading`): cloud shadows, a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
-  around the camera, rebuilt from the generated scatter chunks every 64 m), height fog
+  around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler) opens sun flecks
+  in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
+  gap goes through the whole crown, small scattered ~0.4 m spots, trees/materials.ts `PROXY_HOLES`), trunk feet
+  (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk
+  baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
   warming towards the sun, wind, leaf translucency. Custom shaders must call `addWorldUniforms(shader)`. Flag cloth
   (`defines.RALLY_FLAG`: materials `flag` = the printed flag of North Macedonia, texture `flag_mk`; `fan_flag`) turns downwind
   and ripples; print the pattern on the cloth, never lay geometry over it (the wind shader moves vertices, not surfaces).
@@ -456,6 +476,15 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Fill banks** (`RoadDef.fills`, `TerrainGen.carveRoad` / `paintFill`): the valley-side mirror of `rockCuts` - where the land 5 m
   past the verge lies `minDrop` m below the road, the verge holds to its rim and a straight `slope` bank of stony earth falls to the
   land (no ditch). With `dropRails` the rails stand on its rim (Vodno).
+- **Farm verge** (`RoadDef.verge`, `TerrainGen.carveRoad`, shape `FIELD_VERGE` in `world/verge-relief.ts`; Ajvatovci): past the
+  shoulder the grass is not flat - hummocks (to ~10 cm), the ditch's spoil / plough's headland ridge (to 25 cm) on the field side in
+  stretches, the road ditch silted or dug out along the road (`ditchVary`), filled in and worn on the inside of tight bends. Fades
+  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep the hummocks only, at half height. The
+  heightfield carries it, so the car feels it.
+- **Field relief** (`TerrainDef.fieldRelief`, `TerrainGen.fieldReliefAt`; Ajvatovci): swells ~9 m across (about +-5 cm); wheat parcels
+  add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
+  add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added to the land before the roads are carved (the stage road's line is unchanged), held flat
+  on pads, flat areas and near channels.
 - **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone; `walls` = low retaining walls); `earthCuts` (a
   steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the scatter roots on a covered face;
   `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).
@@ -479,8 +508,6 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
   grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
   `span` lays a long prop (a log) on the ground at both ends instead of tilting it to the normal under its middle.
-  `GroundTint.depthOpen` keeps only that share of the depth out from under the crowns (Jackie 0.15: the mown verge and lawns stay a
-  sward, the woods get the hollows); Jackie has no hummock terrain layer (driving equal) and floor scatter from `forestFloor`.
 - **Natural ground** (opt-in, `TerrainDef`): `talus` paints bare stony ground on natural slopes in its `slope` range (judged on
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
@@ -668,22 +695,13 @@ whose paving changes along it is drawn in one mesh per stretch, the change squar
 read from the track: lane counts over part of a way (the section is still one per way), the condition (the tiles' own
 artwork shows it), The Jackie's concrete stretch (`NetworkDef.pavement`, by stage station). Tests: `tests/rally/road-props`.
 
-Step 2 (done for T-junctions, `NetworkDef.throughJunctions`, on for Vodno): **through junctions**. Where two arms of
-a T are one road (`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third
-leaving at 45 deg or more - all judged at the node and again 16 m out, so a road that bends away past the node is no
-T; the higher role wins, then the same OSM way / name), that road is not cut back: its two ways are bent into one line
-through the node (`joinThrough`: each curve runs on towards the other's point 10 m past the node, both ends share one
-direction), so pavement, kerbs and sidewalks run on unbroken. The third road ends on its edge in a mouth (`stageMouth`
-with the through road as host, `Junction.mouth.host`: rounded corners, its sidewalks turned round them onto the
-through road's, a crosswalk across it), paved in the through road's own tile. The through road's kerb and sidewalk
-open exactly over the mouth (`Way.mouthGaps`), lamps keep out of it, the mouth drives as one surface (`NetField.top`
-skips the host's sidewalk band there), and the through road keeps a crosswalk each side of the mouth
-(`mouth.hostArms`) but no stop bar: it has the right of way. Left as pads for now: crossings (4 arms), slip lanes and
-Y's, roads that change width at the node, loops, a second junction within 26 m along any arm (their mouths would
-overlap), and any junction with a lane laid with the stage road (`stageTarmac`: the big hairpin's islands - step 3).
-Without the flag every arm of a junction is cut back and one pad paves the space (The Jackie, Rattler). A mouth's
-sidewalk corners lie outside its paving (`stageMouth` reads the side from the outline itself), and the land just
-behind them is held down with them (`CORNER_VERGE`).
+Step 2 (`NetworkDef.throughJunctions`, Vodno): **through junctions**. Where two arms of a T are one road
+(`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third at 45 deg or more,
+judged at the node and 16 m out) that road is not cut back: `joinThrough` bends its two ways into one line, so pavement,
+kerbs and sidewalks run on unbroken. The third road ends in a mouth on its edge (`stageMouth` with the through road as
+host, `Junction.mouth.host`: rounded corners, sidewalks turned onto the host's, crosswalks each side, `mouth.hostArms`,
+no stop bar); the host's kerb and sidewalk open over it (`Way.mouthGaps`). Crossings, slip lanes, Y's, width changes,
+loops, junctions within 26 m of another and `stageTarmac` lanes stay pads (and every junction without the flag).
 
 Step 3, first part (`NetworkDef.islands`, on for Vodno): **islands from the lanes** (`v2/islands.ts`,
 `Network.buildChannels`). Where lanes part and meet again (a slip lane round a corner, a channelised junction) their
@@ -704,9 +722,6 @@ a place to the map's own drawing: Vodno's big hairpin keeps its hand-drawn islan
 but the real outer lane is far wider than the modelled one - lane widths by distance along the curve come first). Still
 to come in step 3: lane lines that carry on through a junction and hatching on the paved fills. Tests:
 `tests/rally/road-islands` (the geometry), `tests/rally/road-props` (every network map).
-
-Lane geometry (`v2/lanes.ts` `laneProfile`, not drawn yet): from a road's lane counts along its track, the pavement's
-extra width per side (tapers by role, laid in the wider run) and the lane lines per run.
 
 Step 4 (`NetworkDef.stageOnNetwork`, on for Vodno): **the network draws the stage road**. The ribbon's edges are the
 network stage way's pavement edges per side (`stageEdges`: a lane added along the road widens its side alone), and its
@@ -798,7 +813,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   flat falls. The `pa_gravel` daylight slopes (cut 0.5, fill 0.75) are steep enough to keep the lidar's banks beside the road.
   `roadSurvey.brush` adds `brushL` / `brushR` (the share of the cells 1 - 10 m off the gravel with lidar growth 0.5 - 2.5 m
   up, leaf-off): Rattler's map places its roadside shrubs at full density only where that is 12 % or more.
-  `surveyed.verge` (0..1, default 0 = flat; Rattler 1) gives the grass verge its own relief in `RoadRelief.vergeAt`, so the
+  `surveyed.verge` (0..1, default 0 = flat; Rattler 1) gives the grass verge its own relief in `RoadRelief.vergeAt` (shape in
+  `world/verge-relief.ts`, shared with the v1 `RoadDef.verge`), so the
   drawn land and the physics agree: low grassy banks up to 18 cm in stretches tens of metres long (each side its own),
   hummocks 1.5 - 3 m across, a shallow worn scoop on the inside of tight bends; 0 at the gravel edge and the verge's outer
   edge. Sized for the 1 m land grid (finer tussocks stay in the ground shader and grass cards). `GravelStone.loose`

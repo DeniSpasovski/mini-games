@@ -7,7 +7,7 @@ import { World } from '../../src/games/rally/world/world';
  * Same stage, same time: every stage that existed before the map / stage split drives exactly the same road, start,
  * splits and finish as before it (numbers captured from the code before the split, `fixtures/stage-identity.json`),
  * so its stored times stay comparable. A stage whose road really changes gets a times version bump and a new fixture
- * row (AGENTS.md "Rally times versions").
+ * row (asked of Deni first: the comment above `STAGE_TIMES_VERSIONS` in game/stage.ts).
  */
 type Row = Omit<(typeof fixture.stages)['test'], 'spawn'> & {
   spawn: { position: { x: number; z: number }; heading: number };

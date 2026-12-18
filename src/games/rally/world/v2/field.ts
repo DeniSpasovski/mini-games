@@ -521,23 +521,36 @@ export class NetField {
       }
     const mean = cnt ? sum / cnt : 0;
     for (let k = 0; k < h.length; k++) if (state[k] === 1) h[k] = mean;
+    // (only the free cells are visited, in the same raster order, summing the same neighbours in the same order: the
+    // grid is mostly cells nothing is drawn on)
+    const free: number[] = [];
+    for (let k = 0; k < state.length; k++) if (state[k] === 1) free.push(k);
+    const fixed = (kk: number) =>
+      kk >= 0 &&
+      kk < h.length &&
+      (state[kk] === 1 || state[kk] === 2 || state[kk] === 4);
     for (let it = 0; it < 400; it++)
-      for (let j = 0; j < nz; j++)
-        for (let i = 0; i < nx; i++) {
-          const k = j * nx + i;
-          if (state[k] !== 1) continue;
-          let a = 0;
-          let c = 0;
-          for (const kk of [k - 1, k + 1, k - nx, k + nx]) {
-            if (kk < 0 || kk >= h.length) continue;
-            const st = state[kk];
-            if (st === 1 || st === 2 || st === 4) {
-              a += h[kk];
-              c++;
-            }
-          }
-          if (c) h[k] = a / c;
+      for (const k of free) {
+        let a = 0;
+        let c = 0;
+        if (fixed(k - 1)) {
+          a += h[k - 1];
+          c++;
         }
+        if (fixed(k + 1)) {
+          a += h[k + 1];
+          c++;
+        }
+        if (fixed(k - nx)) {
+          a += h[k - nx];
+          c++;
+        }
+        if (fixed(k + nx)) {
+          a += h[k + nx];
+          c++;
+        }
+        if (c) h[k] = a / c;
+      }
     return { x0, z0, nx, nz, h, state, inside };
   }
 
