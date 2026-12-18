@@ -3,7 +3,6 @@ import { DangerMap, NEVER } from '../../src/games/kaboom/sim/danger';
 import {
   CHAIN_DELAY_S,
   FLAME_S,
-  FUSE_S,
   ROUND_S,
   SUDDEN_S,
   TICK_HZ,

@@ -143,7 +143,7 @@ export const vodnoInfo: MapInfo = {
       // (a dry south-facing hill: tufts with dusty soil and a few schist chips between them in the open, leaves and
       // soil under the coppice; the references show bare earth under the shrubs, not a lawn)
       depth: 0.8,
-      bare: { soil: 0.6, stone: 0.15 },
+      bare: { soil: 0.75, stone: 0.15 },
     },
     // Summer is the map's own look; the grass of an April hillside and of an October one.
     groundTints: {
@@ -161,7 +161,7 @@ export const vodnoInfo: MapInfo = {
         amount: 0.62,
         shade: 0.55,
         depth: 0.8,
-        bare: { soil: 0.6, stone: 0.15 },
+        bare: { soil: 0.75, stone: 0.15 },
       },
     },
   },

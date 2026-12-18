@@ -35,6 +35,8 @@ export interface RallySettings {
   /** Screen-space ambient occlusion (High graphics only): contact darkening in corners, under cars and plants. */
   /** Stored under its own key: an old `ao` was often just the old default, so only a pick made here counts. */
   ambientOcclusion: boolean;
+  /** Motion blur (High graphics only): the road and the trees streak with speed, the car stays sharp. */
+  motionBlur: MotionBlurLevel;
   /** Keep the data a stage load generates on this device (world/gen-cache.ts): a stage played before loads faster,
    * at up to a few hundred MB of disk, so off unless picked. */
   stageCache: boolean;
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: RallySettings = {
   renderScale: '100',
   bloom: 'off',
   ambientOcclusion: false,
+  motionBlur: 'off',
   stageCache: false,
   map: '',
   car: '',
@@ -98,11 +101,21 @@ export const BLOOM_MIX: Record<BloomLevel, number> = {
   strong: 0.04,
 };
 
+export type MotionBlurLevel = 'off' | 'low' | 'high';
+
+/** Motion blur option -> how long the camera's shutter stays open (s, engine/motion-blur.ts). */
+export const MOTION_SHUTTER: Record<MotionBlurLevel, number> = {
+  off: 0,
+  low: 1 / 180,
+  high: 1 / 90,
+};
+
 const KEY = 'rally.settings';
 
 const CAMERAS: readonly CameraMode[] = ['chase', 'chase_far', 'hood', 'bumper'];
 const DISTANCES = Object.keys(OBJECT_DISTANCE) as ObjectDistance[];
 const BLOOMS = Object.keys(BLOOM_MIX) as BloomLevel[];
+const MOTION_BLURS = Object.keys(MOTION_SHUTTER) as MotionBlurLevel[];
 const SCALES = Object.keys(RENDER_SCALE) as RenderScale[];
 
 function oneOf<T extends string>(v: unknown, allowed: readonly T[], def: T): T {
@@ -140,6 +153,7 @@ export function sanitizeSettings(raw: unknown): RallySettings {
     renderScale: oneOf(o.renderScale, SCALES, d.renderScale),
     bloom: oneOf(o.bloom, BLOOMS, d.bloom),
     ambientOcclusion: bool(o.ambientOcclusion, d.ambientOcclusion),
+    motionBlur: oneOf(o.motionBlur, MOTION_BLURS, d.motionBlur),
     stageCache: bool(o.stageCache, d.stageCache),
     map: typeof o.map === 'string' ? o.map : d.map,
     car: typeof o.car === 'string' ? o.car : d.car,

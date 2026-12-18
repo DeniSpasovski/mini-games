@@ -23,4 +23,5 @@ export const VODNO_PARK: ServicePark = {
   bays: 6,
   ferme: true,
   crowd: 30,
+  startControl: true,
 };

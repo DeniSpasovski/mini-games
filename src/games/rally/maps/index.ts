@@ -87,12 +87,13 @@ const ENTRIES: MapEntry[] = [
   {
     info: jackieInfo,
     load: async () => (await import('./jackie/map')).jackieMap,
-    models: ['park', 'yard'],
+    models: ['park', 'yard', 'forest'],
   },
   {
     info: rattlerInfo,
     load: async () => (await import('./rattler/map')).rattlerMap,
-    models: ['forest'],
+    // (park: the start control's table and the arch blower's generator)
+    models: ['park', 'forest'],
   },
 ];
 
