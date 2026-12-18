@@ -94,6 +94,12 @@ export const worldUniforms = {
   /** Sun flecks in the baked tree shadows (`environment.canopyGaps`, 0 = solid crowns; `wsCanopyDark`). */
   wsCanopyGaps: { value: 0 },
   /**
+   * Ground occlusion (engine/ground-ao.ts, `GROUND_AO`): R the sky a point on the ground sees past what stands round it,
+   * G the ground's height; its box (x0, z0, 1 / size) and strength (w, 0 = off).
+   */
+  wsGroundAO: { value: null as Texture | null },
+  wsGroundAOMap: { value: new Vector4(0, 0, 0, 0) },
+  /**
    * Daylight (`setSkyVis`, `SKY_VIS`): the sky light a stand of trees shuts out round a point. x on (0 = off), y the
    * share it cuts off a face turned sideways / down, z off a face turned up, w the share of the sky a crown's leaves get.
    */
@@ -1334,6 +1340,8 @@ uniform vec4 wsWet;
 uniform vec4 wsDryA[ ${DRY_ZONES} ];
 uniform vec4 wsDryB[ ${DRY_ZONES} ];
 uniform int wsDryN;
+uniform sampler2D wsGroundAO;
+uniform vec4 wsGroundAOMap;
 ${PUDDLE_GLSL}
 /** 1 under a roof (a tunnel, a bridge deck: \`setDryZones\`), 0 out in the rain, soft over the last metre. */
 float wsDryAt( vec3 wp ) {
@@ -1921,6 +1929,41 @@ const SKY_VIS = /* glsl */ `
 #endif
 `;
 
+/**
+ * Ground occlusion (engine/ground-ao.ts): the sky light the things standing round a point shut out. The ground reads its
+ * own texel; anything else the texel a little out from its face (its own footprint is "inside" the object), fading out
+ * over its first 0.6 m above the ground. Sky light only (the sun has its shadow maps); reflections half.
+ */
+const GROUND_AO = /* glsl */ `
+	if ( wsGroundAOMap.w != 0.0 ) {
+		vec3 wsAp = wsWorldPos( geometryPosition );
+		#ifdef RALLY_GROUND
+			vec2 wsAq = wsAp.xz;
+		#else
+			vec2 wsAq = wsAp.xz + inverseTransformDirection( geometryNormal, viewMatrix ).xz * 0.25;
+		#endif
+		vec2 wsAu = ( wsAq - wsGroundAOMap.xy ) * wsGroundAOMap.z;
+		vec2 wsAe = abs( wsAu * 2.0 - 1.0 );
+		float wsAf = 1.0 - smoothstep( 0.75, 0.95, max( wsAe.x, wsAe.y ) );
+		if ( wsAf > 0.0 ) {
+			vec2 wsAt = texture2D( wsGroundAO, wsAu ).rg;
+			#ifndef RALLY_GROUND
+				wsAf *= 1.0 - smoothstep( 0.05, 0.6, wsAp.y - wsAt.y );
+			#endif
+			float wsAv = mix( 1.0, wsAt.r, abs( wsGroundAOMap.w ) * wsAf );
+			reflectedLight.indirectDiffuse *= wsAv;
+			reflectedLight.indirectSpecular *= mix( 1.0, wsAv, 0.5 );
+			// \`?groundao=-1\`: the occlusion alone, grey.
+			if ( wsGroundAOMap.w < 0.0 ) {
+				reflectedLight.directDiffuse = vec3( 0.0 );
+				reflectedLight.directSpecular = vec3( 0.0 );
+				reflectedLight.indirectSpecular = vec3( 0.0 );
+				reflectedLight.indirectDiffuse = vec3( 0.25 * wsAv );
+			}
+		}
+	}
+`;
+
 /** three's own `lights_fragment_end` + the ground's sky terms (terrain, then the forest floor), the sky the stands shut out, a tunnel roof's dark + the wet puddles' sky. */
 function lightsEnd(wet: boolean): string {
   return (
@@ -1928,6 +1971,7 @@ function lightsEnd(wet: boolean): string {
     TERRAIN_SKY +
     CANOPY_FLOOR +
     SKY_VIS +
+    GROUND_AO +
     ROOF_SKY +
     CAR_SURROUND_DIFFUSE +
     (wet ? PUDDLE_SKY : '')
