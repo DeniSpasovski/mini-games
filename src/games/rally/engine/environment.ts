@@ -319,8 +319,8 @@ const V2 = {
 /**
  * `?light=2` (trial): a bright, soft, hazy summer day, matched on a photoreal render of the Jackie start. Three times the
  * map's aerosols (`mieScale`: a pale sky giving ~35-40 % of the light, so a shadow on the road is ~40 % of the sunlit
- * road) with the physical fill in its own colour, the bounce in the ground's own colour at the share real ground sends
- * back (~0.1), warm light like a camera's daylight setting (grey road and concrete come out warm grey), leaves taking
+ * road) with the physical fill mostly greyed, the bounce in the ground's own colour at the share real ground sends
+ * back (~0.1), light a little warmer than the per-map look (0.4 of the way to a camera's daylight setting), leaves taking
  * less light (`leaves`, `leafLit`: olive, not bright green), the exposure up (`gain`) and the grade less saturated.
  */
 const LIGHT_2 = urlString('light') === '2';
@@ -335,14 +335,13 @@ if (LIGHT_2)
   Object.assign(V2, {
     mieScale: 3,
     envDiffuse: 1.1,
-    fillGrey: 0,
+    fillGrey: 0.6,
     bounce: 0.1,
     bounceGrey: 0.2,
     leaves: 0.3,
     leafLit: 0.55,
     gain: 1.4,
     saturation: 0.8,
-    white: WHITE_WARM as unknown as typeof V2.white,
   });
 
 const V2_WHITE = new Color(...V2.white);
@@ -363,7 +362,7 @@ export type LightKnob =
   | 'leafLit'
   | 'saturation'
   | 'white';
-let whiteMix = LIGHT_2 ? 1 : 0;
+let whiteMix = 0;
 export function lightKnob(k: LightKnob): number {
   return k === 'white' ? whiteMix : V2[k];
 }
@@ -379,6 +378,8 @@ export function setLightKnob(k: LightKnob, v: number): void {
   V2_WHITE.setRGB(V2.white[0], V2.white[1], V2.white[2]);
   V2_WHITE_V.set(V2.white[0], V2.white[1], V2.white[2]);
 }
+// Matched on a render of the Vodno start: its sunlit road is a slightly warm grey, its shade grey (not blue).
+if (LIGHT_2) setLightKnob('white', 0.4);
 
 export const DAY_LIGHT = {
   sun: 4.5,
