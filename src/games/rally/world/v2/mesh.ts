@@ -99,7 +99,13 @@ import {
   type Way,
   worldT,
 } from './network';
-import type { GravelStone, NetArch, NetBridge, NetPark } from './types';
+import type {
+  GravelStone,
+  NetArch,
+  NetBridge,
+  NetPark,
+  NetworkDef,
+} from './types';
 import {
   MOUTH_UNDER,
   mouthOnStage,
@@ -1564,6 +1570,7 @@ export function* netMeshJob(
     );
   underMedians(net, field, tiles);
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
+  for (const b of net.beds) raisedBed(field, b, tiles, parts);
   const pads = net.medianPads.map(
     (pad) => [pad.at, medianPad(field, pad.at, tiles, pad.rise)] as const,
   );
@@ -2111,8 +2118,8 @@ function mouthSurface(
     }
 }
 
-/** Corner radius of a paved mouth's curves onto the stage road's edge (m). */
-const PAVED_MOUTH_R = 5;
+/** A paved mouth's surface eases from the side road's own height into the stage road's edge over this far (m). */
+const PAVED_MOUTH_BLEND = 5;
 /** ...at most this far out from the side road's own pavement (m): an acute corner's long thin tail stops there. */
 const PAVED_MOUTH_OUT = 6;
 /** Grid of the paved mouth's outline (m). */
@@ -2165,11 +2172,11 @@ function sqDistance(set: Uint8Array, nx: number, nz: number): Float64Array {
 
 /**
  * An asphalt side road's mouth on an at-grade stage road (`StageMouth.paved`): its own asphalt fills the gap from its
- * ribbon's end to the stage road's edge and rounds both corners onto that edge. The outline is the closing of the side
- * road's pavement and the stage road's (PAVED_MOUTH_R: a fillet of that radius in every corner, following the side
- * road's own curve), cut at the ribbon's end, MOUTH_UNDER m in under the stage road's paving and PAVED_MOUTH_OUT m out
- * from the side road; each grid triangle is clipped exactly to it, so the outline is smooth and meets the ribbon's end
- * row. Its surface runs from the side road's own (its landing, `Network.mouthLandings`) into the stage road's edge.
+ * ribbon's end to the stage road's edge and rounds both corners onto that edge. The outline is, on each side of the
+ * side road, the closing of its pavement and the stage road's by that corner's radius (`Corner.r`, from the reach the
+ * map measured for that corner: a fillet following the side road's own curve; a square corner keeps the two edges),
+ * cut at the ribbon's end, MOUTH_UNDER m in under the stage road's paving and PAVED_MOUTH_OUT m out from the side road;
+ * each grid triangle is clipped exactly to it, so the outline is smooth and meets the ribbon's end row. Its surface runs from the side road's own (its landing, `Network.mouthLandings`) into the stage road's edge.
  */
 function pavedMouth(
   net: Network,
@@ -2181,7 +2188,8 @@ function pavedMouth(
   const L = w.al.length;
   const stage = net.stage;
   const cell = PAVED_MOUTH_CELL;
-  const pad = PAVED_MOUTH_R + 2;
+  const radii = m.corners.map((c) => c.r);
+  const pad = Math.max(...radii) + 2;
   const x0 = m.minX - pad;
   const z0 = m.minZ - pad;
   const nx = Math.ceil((m.maxX + pad - x0) / cell) + 1;
@@ -2206,12 +2214,17 @@ function pavedMouth(
         on.t <= m.hl && on.t >= -m.hr && on.fromEnd < m.start + 20 ? 1 : 0;
       paved[k] = band[k] || stageOff[k] <= 0 ? 1 : 0;
     }
-  // the closing: out to R from the paving, then back in by R from what lies beyond that
-  const R = PAVED_MOUTH_R / cell;
+  // the closing by each corner's radius: out to R from the paving, then back in by R from what lies beyond that
+  // (corners[0] lies on the side road's left, + lateral)
   const dPave = sqDistance(paved, nx, nz);
-  const beyond = new Uint8Array(n);
-  for (let k = 0; k < n; k++) beyond[k] = dPave[k] > R * R ? 1 : 0;
-  const dBeyond = sqDistance(beyond, nx, nz);
+  const closings = radii.map((r) => {
+    const R = r / cell;
+    const beyond = new Uint8Array(n);
+    for (let k = 0; k < n; k++) beyond[k] = dPave[k] > R * R ? 1 : 0;
+    const d = sqDistance(beyond, nx, nz);
+    for (let k = 0; k < n; k++) d[k] = Math.sqrt(d[k]) * cell - r - cell / 2;
+    return d;
+  });
   const dBand = sqDistance(band, nx, nz);
   const cut = m.start;
   // scalar fields, each >= 0 inside the mouth: closed paving, not under the stage road past MOUTH_UNDER, not on the
@@ -2220,7 +2233,12 @@ function pavedMouth(
   const fields = new Float32Array(n * NF);
   for (let k = 0; k < n; k++) {
     const out = Math.max(lat[k] - m.hl, -m.hr - lat[k]);
-    fields[k * NF] = Math.sqrt(dBeyond[k]) * cell - PAVED_MOUTH_R;
+    // (the closing, or exactly inside the side road's band or under the stage road's paving)
+    fields[k * NF] = Math.max(
+      closings[lat[k] >= 0 ? 0 : 1][k],
+      Math.min(m.hl - lat[k], lat[k] + m.hr),
+      -stageOff[k],
+    );
     fields[k * NF + 1] = stageOff[k] + MOUTH_UNDER;
     fields[k * NF + 2] = Math.max(cut - fromEnd[k], out);
     fields[k * NF + 3] = PAVED_MOUTH_OUT - Math.sqrt(dBand[k]) * cell;
@@ -2254,7 +2272,7 @@ function pavedMouth(
     // (into the stage road's edge over the corner's reach; under its paving a little lower, hidden there)
     const y =
       own +
-      (edge - own) * smoothstep(PAVED_MOUTH_R, 0, off) -
+      (edge - own) * smoothstep(PAVED_MOUTH_BLEND, 0, off) -
       0.04 * smoothstep(0, -0.3, off);
     const id = acc.v(
       x,
@@ -4923,6 +4941,92 @@ function parkMesh(
     }
   }
   for (const f of pk.fountains) fountain(f.x, f.z, f.r, land(f.x, f.z), parts);
+}
+
+/** A raised bed's stone edging: this thick (m), its top this far over the lawn (m). */
+const BED_EDGE = 0.16;
+const BED_EDGE_UP = 0.05;
+/** ... its foot this far under the land (m), and its wall's thickness (m). */
+const BED_FOOT = 0.15;
+const BED_WALL = 0.25;
+const BED_STONE: RGB = [0.66, 0.63, 0.58];
+const BED_WALL_C: RGB = [0.3, 0.26, 0.22];
+
+/** A raised round flower bed (`NetworkDef.beds`): a lawn top in a stone edging, a higher dark wall along part of it. */
+function raisedBed(
+  field: NetField,
+  b: NonNullable<NetworkDef['beds']>[number],
+  tiles: Tiles,
+  parts: Parts,
+): void {
+  const land = (x: number, z: number) =>
+    field.ground(x, z) - field.meshSink(x, z);
+  const top = land(b.x, b.z) + b.h;
+  const { stone } = parts.at(b.x, b.z);
+  const N = 48;
+  const at = (rad: number, a: number): [number, number] => [
+    b.x + Math.cos(a) * rad,
+    b.z + Math.sin(a) * rad,
+  ];
+  // the lawn: a fan inside the edging
+  const lawn = tiles.at('lawn', b.x, b.z);
+  const c = lawn.v(b.x, top, b.z, b.x / TEX, b.z / TEX);
+  const ring: number[] = [];
+  const ringXZ: [number, number][] = [];
+  for (let k = 0; k < N; k++) {
+    const [x, z] = at(b.r - BED_EDGE, (k / N) * Math.PI * 2);
+    ring.push(lawn.v(x, top, z, x / TEX, z / TEX));
+    ringXZ.push([x, z]);
+  }
+  for (let k = 0; k < N; k++) {
+    const q = (k + 1) % N;
+    const [ax, az] = ringXZ[k];
+    const [bx, bz] = ringXZ[q];
+    const cross = (ax - b.x) * (bz - b.z) - (az - b.z) * (bx - b.x);
+    if (cross < 0) lawn.tri(c, ring[k], ring[q]);
+    else lawn.tri(c, ring[q], ring[k]);
+  }
+  // the edging and the wall: two faces each way (the builders' meshes are one-sided) and a top
+  const band = (
+    from: number,
+    to: number,
+    rIn: number,
+    rOut: number,
+    y: number,
+    col: RGB,
+  ) => {
+    const n = Math.max(2, Math.ceil(((to - from) / (Math.PI * 2)) * N));
+    const rows = (rad: number) => {
+      const pts = [];
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = at(rad, from + ((to - from) * k) / n);
+        pts.push({ x, z, bot: land(x, z) - BED_FOOT, top: y });
+      }
+      return pts;
+    };
+    for (const rad of [rIn, rOut]) {
+      const pts = rows(rad);
+      stone.wall(pts, col);
+      stone.wall([...pts].reverse(), col);
+    }
+    const lid = [rIn, rOut].map((rad) =>
+      rows(rad).map((p) => [p.x, y, p.z] as [number, number, number]),
+    );
+    stone.grid(lid, col);
+    stone.grid([...lid].reverse(), col);
+  };
+  band(0, Math.PI * 2, b.r - BED_EDGE, b.r, top + BED_EDGE_UP, BED_STONE);
+  if (b.wall) {
+    const deg = Math.PI / 180;
+    band(
+      b.wall.from * deg,
+      b.wall.to * deg,
+      b.r,
+      b.r + BED_WALL,
+      land(b.x, b.z) + b.wall.h,
+      BED_WALL_C,
+    );
+  }
 }
 
 /** A round stone fountain: a quatrefoil basin of radius r with its water, a tiered centrepiece. */

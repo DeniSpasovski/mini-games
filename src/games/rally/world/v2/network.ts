@@ -575,6 +575,10 @@ const STAGE_END_TURN = 0.45;
 /** |cos| of an arm's angle with the stage road above which it runs along it (a merge, a lane beside it), below it a T. */
 const STAGE_ALONG = 0.82;
 
+/** A `NetworkDef.mouthCorners` entry names the mouth whose node lies within this many m of its station. */
+const MOUTH_MATCH = 10;
+/** How far the corners of an asphalt side road's mouth the map has not measured round off (m): a plain corner. */
+const PAVED_MOUTH_REACH = 1;
 /** Side-road paving that opens onto the stage road through a gravel mouth (`mouths.ts`); paved ones get a T. */
 const UNPAVED_MOUTH: ReadonlySet<ElemMat> = new Set<ElemMat>([
   'gravel',
@@ -980,6 +984,7 @@ export class Network {
   readonly underMedians: number[][];
   /** Small city parks (`NetworkDef.parks`): footpaths and fountains. */
   readonly parks: NetPark[];
+  readonly beds: NonNullable<NetworkDef['beds']>;
   /** Concrete pads in the medians (`NetworkDef.medianPads`). */
   readonly medianPads: { at: number[]; rise?: number }[];
   /** Protected bike lanes on street centrelines (`NetworkDef.bikeLanes`). */
@@ -1046,6 +1051,7 @@ export class Network {
   readonly rises = new Map<Way, Float64Array>();
   private stageRise?: Float64Array;
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
+  private readonly mouthCorners: NonNullable<NetworkDef['mouthCorners']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
   private readonly banks: NonNullable<NetworkDef['banks']>;
@@ -1118,6 +1124,7 @@ export class Network {
       }));
     this.underMedians = (sp?.medians ?? []).filter((m) => m.length >= 6);
     this.parks = def.parks ?? [];
+    this.beds = def.beds ?? [];
     this.medianPads = (def.medianPads ?? []).map((p) =>
       Array.isArray(p) ? { at: p } : p,
     );
@@ -1127,6 +1134,7 @@ export class Network {
     this.paintedGores = def.paintedGores ?? [];
     this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
+    this.mouthCorners = def.mouthCorners ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
     this.banks = def.banks ?? [];
@@ -4303,7 +4311,28 @@ export class Network {
         // asphalt curving onto the stage road's edge - elsewhere it meets the stage road as a plain paved T)
         const paved = !UNPAVED_MOUTH.has(e.way.tpl.pave);
         if (paved && !this.stage.tpl.atGrade) continue;
-        const m = stageMouth(e.way, e.atEnd, this.stage, node.stage);
+        // (each corner's radius as measured for this mouth, `NetworkDef.mouthCorners`)
+        const m0 = stageMouth(e.way, e.atEnd, this.stage, node.stage);
+        if (!m0) continue;
+        const side = m0.side > 0 ? 'L' : 'R';
+        const given = this.mouthCorners
+          .filter(
+            (c) =>
+              c.side === side &&
+              Math.abs(c.at - node.stage) < MOUTH_MATCH &&
+              (!c.edge || c.edge === e.way.id),
+          )
+          .sort(
+            (a, b) => Math.abs(a.at - node.stage) - Math.abs(b.at - node.stage),
+          )[0];
+        const reaches =
+          given?.reach ??
+          (paved
+            ? ([PAVED_MOUTH_REACH, PAVED_MOUTH_REACH] as const)
+            : undefined);
+        const m = reaches
+          ? stageMouth(e.way, e.atEnd, this.stage, node.stage, reaches)
+          : m0;
         if (m)
           this.stageMouths.push(
             paved

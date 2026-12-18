@@ -7,10 +7,11 @@ import type {
   LakeDef,
   LandcoverDef,
   MapDef,
+  PadDef,
   PropPlacement,
   ScatterRule,
 } from '../shared/types';
-import type { NetworkData } from '../../world/v2/types';
+import type { NetworkData, NetworkDef } from '../../world/v2/types';
 import canopy from './canopy.json';
 import data from './data.json';
 import falls from './falls.json';
@@ -76,6 +77,189 @@ const FIRE_POSTS: [number, number, number][] = [
   [357.1, -672.0, -136],
   [273.0, -909.1, 8],
 ];
+
+/**
+ * How far each side road's corners round off onto the stage road's edge (m back along both edges: the corner
+ * before the side road, the one after), measured on the state's 20 cm aerial (2024) one by one, gravel forest roads
+ * too. "est." = under tree shade, read from the edge lines and kerbs around it.
+ */
+const MOUTH_CORNERS: NonNullable<NetworkDef['mouthCorners']> = [
+  {
+    at: 24,
+    side: 'R',
+    edge: '1349988370.0',
+    reach: [1, 1],
+    note: 'start lot entrance',
+  },
+  {
+    at: 432,
+    side: 'R',
+    edge: '243083224.0',
+    reach: [1.5, 0.5],
+    note: 'lane along the road: sharp grass nose after',
+  },
+  {
+    at: 529,
+    side: 'R',
+    edge: '37667603.0',
+    reach: [1, 4],
+    note: 'wide apron, sweeping east corner (est.)',
+  },
+  {
+    at: 865,
+    side: 'R',
+    edge: '194461656.1',
+    reach: [3, 0.5],
+    note: 'skewed: wall in the sharp corner after',
+  },
+  {
+    at: 1042,
+    side: 'L',
+    edge: '28955002.0',
+    reach: [5, 0.5],
+    note: 'skewed: grass wedge after, wide apron before',
+  },
+  {
+    at: 1119,
+    side: 'L',
+    edge: '28955002.0',
+    reach: [0.5, 4],
+    note: 'skewed: grass strip before',
+  },
+  { at: 1685, side: 'R', edge: '30899876.0', reach: [2, 2], note: 'est.' },
+  {
+    at: 1689,
+    side: 'L',
+    edge: '97704111.1',
+    reach: [1, 2],
+    note: 'south leg round the planted island',
+  },
+  {
+    at: 1711,
+    side: 'L',
+    edge: '28769690.0',
+    reach: [4, 3],
+    note: 'north leg round the planted island (est.)',
+  },
+  { at: 1818, side: 'R', edge: '295329281.0', reach: [1, 2], note: 'farmyard' },
+  {
+    at: 2083,
+    side: 'R',
+    edge: '227342837.1',
+    reach: [1, 0.5],
+    note: 'drive round the grass bed',
+  },
+  {
+    at: 2096,
+    side: 'R',
+    edge: '831666730.0',
+    reach: [0.5, 1],
+    note: 'drive round the grass bed',
+  },
+  {
+    at: 2396,
+    side: 'R',
+    edge: '257424969.2',
+    reach: [1.5, 1],
+    note: 'square T',
+  },
+  { at: 3507, side: 'R', edge: '129010265.0', reach: [2, 1], note: 'est.' },
+  {
+    at: 3724,
+    side: 'L',
+    edge: '26198463.0',
+    reach: [2, 0.5],
+    note: 'skewed: sharp corner after (est.)',
+  },
+  {
+    at: 3770,
+    side: 'L',
+    edge: '26198463.0',
+    reach: [0.5, 3],
+    note: 'skewed: grass wedge before',
+  },
+  { at: 4756, side: 'L', edge: '24481937.0', reach: [3, 1], note: 'est.' },
+  {
+    at: 4876,
+    side: 'L',
+    edge: '24481937.0',
+    reach: [0.5, 5],
+    note: 'skewed: grass strip before, wide sweep after',
+  },
+  {
+    at: 5547,
+    side: 'R',
+    edge: '36984887.0',
+    reach: [6, 1],
+    note: 'top junction, triangle island after',
+  },
+  {
+    at: 5574,
+    side: 'R',
+    edge: '876628861.0',
+    reach: [1, 1.5],
+    note: 'top junction, triangle island before',
+  },
+  // gravel forest roads
+  { at: 1812, side: 'L', edge: '793754342.1', reach: [1, 3], note: 'est.' },
+  {
+    at: 2088,
+    side: 'L',
+    edge: '129017434.0',
+    reach: [1, 1],
+    note: 'no mouth seen: edge line runs on (est.)',
+  },
+  {
+    at: 2694,
+    side: 'R',
+    edge: '1052310709.0',
+    reach: [1.5, 1.5],
+    note: 'est.',
+  },
+  { at: 2880, side: 'L', edge: '263945364.0', reach: [1.5, 1.5], note: 'est.' },
+  {
+    at: 3488,
+    side: 'L',
+    edge: '172849162.0',
+    reach: [0.5, 1],
+    note: 'gravel strip along the road, sharp before',
+  },
+  {
+    at: 4255,
+    side: 'L',
+    edge: '1052310704.0',
+    reach: [2, 2],
+    note: 'outside the hairpin (est.)',
+  },
+  {
+    at: 5453,
+    side: 'L',
+    edge: '370358179.1',
+    reach: [5, 2],
+    note: 'skewed: wide gravel apron before',
+  },
+  { at: 5497, side: 'L', edge: '370358181.0', reach: [0.5, 2], note: 'path' },
+  {
+    at: 5563,
+    side: 'L',
+    edge: '373671123.1',
+    reach: [3, 4],
+    note: 'top junction, gravel lot',
+  },
+];
+
+/** The raised flower bed at 2,090 m right (state aerial 2024: about 5.8 m across, 0.3 m off the road's edge). */
+const FLOWER_BED = { x: -498.3, z: 190.1, r: 2.9, h: 0.35 };
+
+/** ... the light gravel forecourt round it between the two drives (state aerial 2024). */
+const FORECOURT: PadDef = {
+  name: 'forecourt 2,090 m',
+  polygon: [-501.6, 183, -490.5, 183, -490.5, 200.5, -501.6, 200.5],
+  blend: 2,
+  frontage: [-501.7, 200.5, -501.7, 183],
+  lift: -0.04,
+  surface: 'gravel',
+};
 
 /** The stretch (m) with no rail on the right, a grass verge (onboard video; its end past the finish is a guess). */
 const OPEN_RIGHT = [5050, 5250] as const;
@@ -226,11 +410,33 @@ export const glasbachMap: MapDef = {
         template: 'de_landstrasse',
         note: 'stage road below the start',
       },
+      // the drive round the raised flower bed at 2,090 m: light gravel on the aerial, not asphalt
+      {
+        op: 'setTemplate',
+        edge: '227342837.1',
+        template: 'de_forest_track',
+        note: 'gravel forecourt, 2,083 m',
+      },
+      {
+        op: 'setTemplate',
+        edge: '831666730.0',
+        template: 'de_forest_track',
+        note: 'gravel forecourt, 2,096 m',
+      },
+      {
+        op: 'setTemplate',
+        edge: '831666728.0',
+        template: 'de_forest_track',
+        note: 'gravel forecourt behind the bed',
+      },
     ],
     // the road's own cross slope every 5 m, banked into the bends (state 1 m laser ground, scripts/realmap/lidar_bank.py)
     falls: falls.falls,
     // no rail on the right for the last stretch to the finish and past it: a grass verge with delineator posts (onboard
     // video, 2:24-2:26)
+    mouthCorners: MOUTH_CORNERS,
+    // the raised round flower bed at 2,090 m right, its dark low wall on the road side (state aerial 2024)
+    beds: [{ ...FLOWER_BED, wall: { from: 130, to: 230, h: 0.6 } }],
     wallStyles: [
       {
         from: OPEN_RIGHT[0],
@@ -256,7 +462,7 @@ export const glasbachMap: MapDef = {
     bankShade: 0.5,
     flatAreas: [],
     // the start's gravel lot (./service-park.ts)
-    pads: [startLotPad()],
+    pads: [startLotPad(), FORECOURT],
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
