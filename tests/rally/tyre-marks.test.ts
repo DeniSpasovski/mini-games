@@ -59,7 +59,9 @@ describe('tyre marks', () => {
       ctx as never,
     );
   });
-  afterEach(() => rs.restoreAllMocks());
+  afterEach(() => {
+    rs.restoreAllMocks();
+  });
 
   function run(slide: (step: number) => number, load = 3000, steps = 40) {
     const { ws, vehicle } = fake(1);

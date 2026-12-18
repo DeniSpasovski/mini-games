@@ -74,7 +74,7 @@ describe('vodno start area', () => {
   });
 
   test('the garage footprints on the lot are gone, the block at its south end is not on it', () => {
-    const ids = new Set(vodnoMap.buildings.map((b) => b.id));
+    const ids = new Set((vodnoMap.buildings ?? []).map((b) => b.id));
     expect(ids.has(53)).toBe(false);
     expect(ids.has(64)).toBe(false);
     // (the curved-roof block is a landmark, start-towers.ts)

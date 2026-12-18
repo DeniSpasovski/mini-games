@@ -1,7 +1,8 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "lib": ["DOM", "ES2022"],
     "types": ["@rsbuild/core/types", "node", "@testing-library/jest-dom"]
   },
-  "include": ["./"]
+  "include": ["./", "../src/env.d.ts"]
 }
