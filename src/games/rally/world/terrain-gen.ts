@@ -3963,12 +3963,13 @@ export class TerrainGenerator {
     const wob = this.detailNoise.fbm(x / 9 + 7, z / 9 - 3, 2);
     const grain = this.detailNoise.noise2(x / 1.3 + 31, z / 1.3 - 17);
     const band = 1 - smoothstep(0.8 + 1.6 * wob, 1.8 + 1.6 * wob, e);
+    // (aerials: worn at the pavement edges, grassy in the middle; fewer bare sandy patches than the first pass)
     const bare = smoothstep(
-      0.42,
-      0.62,
+      0.5,
+      0.7,
       this.detailNoise.fbm(x / 6 - 13, z / 6 + 29, 3),
     );
-    const g = (0.5 + 0.12 * grain) * (1 - bare) + 0.12 * bare;
+    const g = (0.68 + 0.12 * grain) * (1 - bare) + 0.18 * bare;
     const cover = [
       g * (1 - band) + 0.06 * band,
       (1 - g - 0.04) * (1 - band) + 0.74 * band,
