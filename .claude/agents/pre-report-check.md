@@ -24,16 +24,17 @@ server URL.
    portal / shared code); `npm run test:integration:rally` after physics or map changes (long: say so if you skip it). When
    rendering, shaders, loading, a map or a viewer changed and a dev server URL was given: `npm run test:smoke -- --base <url>`.
    Report failures with the first error lines; say which tests you did not run and why.
-4. **Versions** (do not bump, only report): rally stage road / layout / surface changes -> `STAGE_TIMES_VERSIONS` in
-   `game/stage.ts`, car handling -> `CAR_TIMES_VERSIONS` (shared physics = every car); cars / stages with `hideInProd` stay at 1.
-   Hole scoring or map content -> `MAP_SCORING_VERSIONS` in `game/scores.ts`. Bumps happen only when the user makes a build.
+4. **Versions** (never bump, only report): name the released rally stages / cars whose times the change affects
+   (`game/stage.ts`, comment above `STAGE_TIMES_VERSIONS`) so the orchestrator asks Deni; graphics / visual changes say
+   nothing about versions. Flag any bump in the diff he did not ask for. Hole scoring or map content ->
+   `MAP_SCORING_VERSIONS` in `game/scores.ts`.
 5. **Licences and credits.** A new external file (model, texture, sound, font, dataset) needs a licence that allows
    redistribution of the file and derivatives, a row in the README credits, `THIRD-PARTY.md` and `public/models/CREDITS.md`
    when it ships. An optimised / LOD copy of an already shipped model needs nothing. No trademarks or logos in liveries or signs.
    Kaboom files never name an existing game or franchise.
 6. **Screenshots.** A new file under `screenshots/` must be a deliberate README image (16:9, no debug panels); review /
    debug captures belong in `sources/`. (Unreferenced screenshots fail `tests/screenshots-used.test.ts`.)
-7. **Docs.** Behaviour changes update the README / `DETAILS.md` / skill in the same change; READMEs stay about 60 lines; no
+7. **Docs.** Behaviour changes update the README / `DETAILS.md` / skill in the same change; READMEs aim for 60 lines (a test caps them at 120); no
    history ("was X", dates, rounds) or test logs in docs.
 8. **Secrets and personal data.** None in code, docs or config (keys, tokens, emails, private URLs). (Private claude.ai
    links fail `tests/private-links.test.ts`.)
