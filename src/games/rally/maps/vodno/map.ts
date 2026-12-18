@@ -1418,6 +1418,7 @@ export const vodnoBase: MapDef = {
       sink: 0.04,
     },
     // Detail: dry grass in the open (green in spring), green tufts in the woods.
+    // (a third thinner in summer and autumn: the dry hill shows dusty soil between the tufts; spring keeps its full green)
     ...greenInSpring({
       asset: 'dry_grass',
       cover: DRY,
@@ -1426,7 +1427,7 @@ export const vodnoBase: MapDef = {
       minRoadDist: 1,
       maxSlope: 0.55,
       scale: [0.7, 1.4],
-    }),
+    }).map((r) => (r.season?.includes('summer') ? { ...r, density: 160 } : r)),
     {
       asset: 'grass_tuft',
       cover: [...WOODS, 'trees', 'orchard'],

@@ -1,5 +1,4 @@
 import { describe, expect, test } from '@rstest/core';
-import { Vector3 } from 'three';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import { applySetup } from '../../src/games/rally/physics/car-setup';
 import {
@@ -7,24 +6,15 @@ import {
   sizeFactors,
   tyreSizeFor,
 } from '../../src/games/rally/physics/car-tyres';
-import {
-  SURFACES,
-  type SurfaceId,
-} from '../../src/games/rally/physics/surfaces';
+import type { SurfaceId } from '../../src/games/rally/physics/surfaces';
 import {
   familyOf,
   TYRE_IDS,
   TYRES,
   type TyreId,
 } from '../../src/games/rally/physics/tyres';
-import type {
-  GroundProvider,
-  GroundSample,
-} from '../../src/games/rally/physics/types';
-import { PHYSICS_HZ, Vehicle } from '../../src/games/rally/physics/vehicle';
 
 /** Tyre types (physics/tyres.ts, src/games/rally/PHYSICS.md "Tyre types"): families, hard and soft, grade. */
-const DT = 1 / PHYSICS_HZ;
 const car = (id: string) => ALL_CARS.find((c) => c.id === id)!.physics;
 
 describe('families and compounds', () => {

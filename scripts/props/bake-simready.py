@@ -128,8 +128,9 @@ ASSETS = {
         "stump_b": ("../polyhaven/tree_stump_02", [1600, 450, 140], 0, {"tile": 1, "smooth": 70}),
         "log": ("../polyhaven/dead_tree_trunk", [1200, 350, 100], 0, {"tile": 2, "smooth": 70}),
         "trunk": ("../polyhaven/dead_tree_trunk_02", [2400, 600, 180], 0, {"tile": 3, "smooth": 70}),
-        # The scan is a cool grey (blue / green 0.8): warmed and darkened to weathered brown-grey deadwood (~0.62, lum 0.062).
-        "branches": ("../polyhaven/dry_branches_medium_01", [1500, 450, 150], 0, {"tile": 4, "smooth": 70, "gain": (0.92, 0.86, 0.67)}),
+        # The scan is a cool grey (blue / green 0.8): warmed to dry, sun-bleached brown-grey deadwood (sRGB ~115, 100, 75).
+        # Darker (lum 0.06) read near-black in full sun: the sticks are mostly lit side-on, the ground from above.
+        "branches": ("../polyhaven/dry_branches_medium_01", [1500, 450, 150], 0, {"tile": 4, "smooth": 70, "gain": (2.21, 1.98, 1.41)}),
         "roots_a": ("../polyhaven/pine_roots", [1400, 400, 120], 0, {"tile": 5, "smooth": 70, "keep": ["pine_roots_a"]}),
         "roots_b": ("../polyhaven/pine_roots", [1400, 400, 120], 0, {"tile": 6, "smooth": 70, "keep": ["pine_roots_b"]}),
     },

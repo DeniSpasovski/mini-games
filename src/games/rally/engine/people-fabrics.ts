@@ -112,8 +112,24 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
   // 3 belt leather: grain, stitching, a buckle at the front centre.
   P.cell(3, 150, 1, (ox, oy) => {
     speckle(ox, oy, S, 900, 0.12);
-    line(ox, oy + S * 0.12, ox + S, oy + S * 0.12, 'rgba(255,255,255,0.35)', 1.2, [5, 4]);
-    line(ox, oy + S * 0.88, ox + S, oy + S * 0.88, 'rgba(255,255,255,0.35)', 1.2, [5, 4]);
+    line(
+      ox,
+      oy + S * 0.12,
+      ox + S,
+      oy + S * 0.12,
+      'rgba(255,255,255,0.35)',
+      1.2,
+      [5, 4],
+    );
+    line(
+      ox,
+      oy + S * 0.88,
+      ox + S,
+      oy + S * 0.88,
+      'rgba(255,255,255,0.35)',
+      1.2,
+      [5, 4],
+    );
     ctx.fillStyle = 'rgba(210,210,215,0.95)';
     ctx.fillRect(ox + 2, oy + S * 0.04, 30, S * 0.92);
     ctx.fillStyle = 'rgba(70,70,75,0.9)';
@@ -158,10 +174,22 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
   P.cell(19, 246, 1, (ox, oy) => {
     speckle(ox, oy, S, 3200, 0.07);
     for (let k = 0; k < 40; k++)
-      blob(ox + rng.range(0, S), oy + rng.range(0, S), rng.range(8, 18), 'rgba(0,0,0,0.045)');
+      blob(
+        ox + rng.range(0, S),
+        oy + rng.range(0, S),
+        rng.range(8, 18),
+        'rgba(0,0,0,0.045)',
+      );
     // Kangaroo pocket across the front with its slanted opening.
     patch(X(ox, 0.02), Y(oy, 0.6), S * 0.34, S * 0.2, 0.45, 8);
-    line(X(ox, 0.02), Y(oy, 0.6), X(ox, 0.34), Y(oy, 0.64), 'rgba(0,0,0,0.5)', 2.4);
+    line(
+      X(ox, 0.02),
+      Y(oy, 0.6),
+      X(ox, 0.34),
+      Y(oy, 0.64),
+      'rgba(0,0,0,0.5)',
+      2.4,
+    );
     seam(X(ox, 0.5) - 2, Y(oy, 0.1), X(ox, 0.5) - 2, Y(oy, 1), 0.5);
     // Drawcord eyelets at the neck.
     for (const u of [0.03, 0.09]) {
@@ -177,7 +205,12 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
   P.cell(20, 246, 1, (ox, oy) => {
     speckle(ox, oy, S, 2600, 0.07);
     for (let k = 0; k < 24; k++)
-      blob(ox + rng.range(0, S), oy + rng.range(0, S), rng.range(8, 18), 'rgba(0,0,0,0.045)');
+      blob(
+        ox + rng.range(0, S),
+        oy + rng.range(0, S),
+        rng.range(8, 18),
+        'rgba(0,0,0,0.045)',
+      );
     seam(X(ox, 1) - 4, Y(oy, 0), X(ox, 1) - 4, Y(oy, 1), 0.5);
     seam(ox + 4, Y(oy, 0.06), ox + S - 4, Y(oy, 0.06), 0.6);
     for (let k = 0; k < 8; k++) {
@@ -192,11 +225,41 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
     zip(ox + 8, Y(oy, 0), Y(oy, 0.86));
     line(ox + 22, Y(oy, 0.02), ox + 22, Y(oy, 0.86), 'rgba(0,0,0,0.35)', 2);
     // Chest pocket, zipped, on the wearer's left and right (u mirrored) high on the chest.
-    line(X(ox, 0.22), Y(oy, 0.16), X(ox, 0.38), Y(oy, 0.14), 'rgba(0,0,0,0.65)', 2.6);
-    line(X(ox, 0.22), Y(oy, 0.16) + 3, X(ox, 0.38), Y(oy, 0.14) + 3, 'rgba(255,255,255,0.4)', 1, [3, 3]);
+    line(
+      X(ox, 0.22),
+      Y(oy, 0.16),
+      X(ox, 0.38),
+      Y(oy, 0.14),
+      'rgba(0,0,0,0.65)',
+      2.6,
+    );
+    line(
+      X(ox, 0.22),
+      Y(oy, 0.16) + 3,
+      X(ox, 0.38),
+      Y(oy, 0.14) + 3,
+      'rgba(255,255,255,0.4)',
+      1,
+      [3, 3],
+    );
     // Slanted hand pockets.
-    line(X(ox, 0.3), Y(oy, 0.5), X(ox, 0.42), Y(oy, 0.66), 'rgba(0,0,0,0.65)', 2.6);
-    line(X(ox, 0.3) + 3, Y(oy, 0.5), X(ox, 0.42) + 3, Y(oy, 0.66), 'rgba(255,255,255,0.4)', 1, [3, 3]);
+    line(
+      X(ox, 0.3),
+      Y(oy, 0.5),
+      X(ox, 0.42),
+      Y(oy, 0.66),
+      'rgba(0,0,0,0.65)',
+      2.6,
+    );
+    line(
+      X(ox, 0.3) + 3,
+      Y(oy, 0.5),
+      X(ox, 0.42) + 3,
+      Y(oy, 0.66),
+      'rgba(255,255,255,0.4)',
+      1,
+      [3, 3],
+    );
     seam(X(ox, 0.5) - 2, Y(oy, 0.12), X(ox, 0.5) - 2, Y(oy, 1), 0.7);
     seam(ox, Y(oy, 0.13), ox + S, Y(oy, 0.13), 0.5);
     seam(X(ox, 0.78), Y(oy, 0.13), X(ox, 0.78), Y(oy, 1), 0.5);
@@ -221,7 +284,14 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
     zip(ox + 8, Y(oy, 0), Y(oy, 0.9));
     line(ox + 22, Y(oy, 0.02), ox + 22, Y(oy, 0.9), 'rgba(0,0,0,0.3)', 2);
     patch(X(ox, 0.13), Y(oy, 0.14), S * 0.2, S * 0.12, 0.55);
-    line(X(ox, 0.13), Y(oy, 0.19), X(ox, 0.33), Y(oy, 0.19), 'rgba(0,0,0,0.6)', 2.4);
+    line(
+      X(ox, 0.13),
+      Y(oy, 0.19),
+      X(ox, 0.33),
+      Y(oy, 0.19),
+      'rgba(0,0,0,0.6)',
+      2.4,
+    );
     button(X(ox, 0.23), Y(oy, 0.2));
     // A pen pocket and a utility pocket at the hip.
     patch(X(ox, 0.34), Y(oy, 0.44), S * 0.16, S * 0.12, 0.45);
@@ -257,17 +327,46 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
     twill(ox, oy, 0.1, 3);
     seam(X(ox, 0.5) - 2, Y(oy, 0), X(ox, 0.5) - 2, Y(oy, 1), 0.7);
     patch(X(ox, 0.36), Y(oy, 0.26), S * 0.16, S * 0.2, 0.55);
-    line(X(ox, 0.36), Y(oy, 0.31), X(ox, 0.52), Y(oy, 0.31), 'rgba(0,0,0,0.6)', 2.4);
+    line(
+      X(ox, 0.36),
+      Y(oy, 0.31),
+      X(ox, 0.52),
+      Y(oy, 0.31),
+      'rgba(0,0,0,0.6)',
+      2.4,
+    );
     seam(X(ox, 0.7), Y(oy, 0.04), X(ox, 1), Y(oy, 0.04), 0.4);
     ctx.strokeStyle = 'rgba(0,0,0,0.4)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(ox, Y(oy, 0.52), S * 0.34, S * 0.08, 0, -Math.PI / 2, Math.PI / 2);
+    ctx.ellipse(
+      ox,
+      Y(oy, 0.52),
+      S * 0.34,
+      S * 0.08,
+      0,
+      -Math.PI / 2,
+      Math.PI / 2,
+    );
     ctx.stroke();
     for (let k = 0; k < 8; k++)
-      crease(X(ox, 0.1), Y(oy, 0.46 + k * 0.025), X(ox, 0.5), Y(oy, 0.46 + k * 0.025) + 4, 0.13, 5);
+      crease(
+        X(ox, 0.1),
+        Y(oy, 0.46 + k * 0.025),
+        X(ox, 0.5),
+        Y(oy, 0.46 + k * 0.025) + 4,
+        0.13,
+        5,
+      );
     for (let k = 0; k < 6; k++)
-      crease(X(ox, 0.1), Y(oy, 0.82 + k * 0.025), X(ox, 0.9), Y(oy, 0.82 + k * 0.025) + 4, 0.1, 5);
+      crease(
+        X(ox, 0.1),
+        Y(oy, 0.82 + k * 0.025),
+        X(ox, 0.9),
+        Y(oy, 0.82 + k * 0.025) + 4,
+        0.1,
+        5,
+      );
   });
 
   // 26 hi-vis vest: perforated mesh, the front strip, a seam down each side.
@@ -292,7 +391,15 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
     // Waistband with belt loops, front pocket scoop, back pockets.
     ctx.fillStyle = 'rgba(0,0,0,0.14)';
     ctx.fillRect(ox, Y(oy, 0), S, S * 0.05);
-    line(ox, Y(oy, 0.05), ox + S, Y(oy, 0.05), 'rgba(255,225,150,0.7)', 1.4, [4, 3]);
+    line(
+      ox,
+      Y(oy, 0.05),
+      ox + S,
+      Y(oy, 0.05),
+      'rgba(255,225,150,0.7)',
+      1.4,
+      [4, 3],
+    );
     for (const u of [0.22, 0.6]) {
       ctx.fillStyle = 'rgba(0,0,0,0.25)';
       ctx.fillRect(X(ox, u) - 3, Y(oy, 0), 6, S * 0.07);
@@ -314,15 +421,44 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
     seam(X(ox, 0.5) - 2, Y(oy, 0.05), X(ox, 0.5) - 2, Y(oy, 0.95), 1.2);
     for (let k = 0; k < 12; k++) {
       const x = X(ox, rng.range(0.05, 0.4));
-      line(x, Y(oy, 0.1), x + rng.range(-24, 24), Y(oy, rng.range(0.2, 0.3)), 'rgba(255,255,255,0.2)', 2);
+      line(
+        x,
+        Y(oy, 0.1),
+        x + rng.range(-24, 24),
+        Y(oy, rng.range(0.2, 0.3)),
+        'rgba(255,255,255,0.2)',
+        2,
+      );
     }
     for (let k = 0; k < 7; k++)
-      crease(X(ox, 0.1), Y(oy, 0.47 + k * 0.025), X(ox, 0.9), Y(oy, 0.47 + k * 0.025) + 6, 0.16, 4);
+      crease(
+        X(ox, 0.1),
+        Y(oy, 0.47 + k * 0.025),
+        X(ox, 0.9),
+        Y(oy, 0.47 + k * 0.025) + 6,
+        0.16,
+        4,
+      );
     for (let k = 0; k < 6; k++)
-      crease(X(ox, 0.1), Y(oy, 0.82 + k * 0.02), X(ox, 0.9), Y(oy, 0.82 + k * 0.02) + 3, 0.13, 4);
+      crease(
+        X(ox, 0.1),
+        Y(oy, 0.82 + k * 0.02),
+        X(ox, 0.9),
+        Y(oy, 0.82 + k * 0.02) + 3,
+        0.13,
+        4,
+      );
     ctx.fillStyle = 'rgba(0,0,0,0.2)';
     ctx.fillRect(ox, Y(oy, 0.93), S, S * 0.07);
-    line(ox, Y(oy, 0.93), ox + S, Y(oy, 0.93), 'rgba(255,225,150,0.7)', 1.5, [5, 3]);
+    line(
+      ox,
+      Y(oy, 0.93),
+      ox + S,
+      Y(oy, 0.93),
+      'rgba(255,225,150,0.7)',
+      1.5,
+      [5, 3],
+    );
   });
 
   // 28 twill (chinos, suit trousers): fine weave, the front crease, side seams, knee creases.
@@ -340,7 +476,14 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
     ctx.strokeStyle = 'rgba(0,0,0,0.3)';
     ctx.strokeRect(X(ox, 0.72), Y(oy, 0.08), S * 0.18, 4);
     for (let k = 0; k < 7; k++)
-      crease(X(ox, 0.1), Y(oy, 0.47 + k * 0.025), X(ox, 0.9), Y(oy, 0.47 + k * 0.025) + 5, 0.12, 5);
+      crease(
+        X(ox, 0.1),
+        Y(oy, 0.47 + k * 0.025),
+        X(ox, 0.9),
+        Y(oy, 0.47 + k * 0.025) + 5,
+        0.12,
+        5,
+      );
     speckle(ox, oy, S, 400, 0.04);
   });
 
@@ -351,11 +494,25 @@ export function drawFabrics(ctx: Ctx, rng: Rng, tools: Tools): void {
     ctx.fillRect(ox, Y(oy, 0), S, S * 0.04);
     seam(X(ox, 0.5) - 2, Y(oy, 0.04), X(ox, 0.5) - 2, Y(oy, 0.96), 0.7);
     patch(X(ox, 0.36), Y(oy, 0.22), S * 0.3, S * 0.22, 0.6);
-    line(X(ox, 0.36), Y(oy, 0.27), X(ox, 0.66), Y(oy, 0.27), 'rgba(0,0,0,0.6)', 2.6);
+    line(
+      X(ox, 0.36),
+      Y(oy, 0.27),
+      X(ox, 0.66),
+      Y(oy, 0.27),
+      'rgba(0,0,0,0.6)',
+      2.6,
+    );
     button(X(ox, 0.5), Y(oy, 0.3), 3.6);
     patch(X(ox, 0.4), Y(oy, 0.5), S * 0.2, S * 0.14, 0.4);
     for (let k = 0; k < 7; k++)
-      crease(X(ox, 0.1), Y(oy, 0.7 + k * 0.025), X(ox, 0.9), Y(oy, 0.7 + k * 0.025) + 5, 0.12, 5);
+      crease(
+        X(ox, 0.1),
+        Y(oy, 0.7 + k * 0.025),
+        X(ox, 0.9),
+        Y(oy, 0.7 + k * 0.025) + 5,
+        0.12,
+        5,
+      );
   });
 
   // 30 pleats: knife pleats round the skirt (u runs round it), a waistband seam, a faint sheen.

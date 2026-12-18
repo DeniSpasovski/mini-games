@@ -2582,7 +2582,13 @@ export class Network {
       .filter((nd) => nd[4] >= 0)
       .map((nd) => nd[4] * sc * k);
     w.relief = {
-      r: new RoadRelief(sv.data, { seed: sv.seed, curvature: curv, mouths }),
+      r: new RoadRelief(sv.data, {
+        seed: sv.seed,
+        curvature: curv,
+        mouths,
+        verge: sv.verge,
+        vergeW: packTemplate(def.pack, 'motorway', 'stage').vergeW,
+      }),
       k,
       y0: sv.y0,
       stone: sv.stone,

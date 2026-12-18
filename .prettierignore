@@ -21,3 +21,12 @@ src/games/rally/maps/ajvatovci/village-trees.json
 src/games/rally/maps/*/preview/stage-card.json
 # Generated car girth tables (scripts/car-model/girth-table.py)
 src/games/rally/cars/*/girth.json
+
+# More generated map data (scripts/realmap/: network.py, road_survey.py, canopy.py, the stage-card bake)
+src/games/rally/maps/*/network.json
+src/games/rally/maps/*/road-survey.json
+src/games/rally/maps/*/canopy.json
+src/games/rally/maps/*/preview/*.json
+
+# Editor / tool state
+.suspense/
