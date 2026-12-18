@@ -129,7 +129,8 @@ into `DETAILS.md`, never up.
   closures; `stages.ts`). Players only see stages; times, URLs and cards are keyed by stage id. Never rename a released stage id.
 - Rally release flags (`src/games/rally/release.ts`): `CARS_LIST` / `STAGES_LIST` list every car / stage; a new one gets `hideInProd: true` (dev only) first, remove it to ship (same flag as `GAME_LIST` and `game.json`, `src/shared/release.ts`).
 - Game `version` (`game.json`, `0.x.y`, minor = feature, patch = fix): bump only when the user says we are making a build.
-- Rally times versions: **ask Deni before bumping any.** What counts as a change and who bumps: the comment above
+- Rally times versions: **ask Deni before bumping any**, and only when a change affects times on a released stage / car
+  (graphics / visual PRs never ask or mention versions). What counts as a change and who bumps: the comment above
   `STAGE_TIMES_VERSIONS` in `game/stage.ts` (the one place for this rule).
 - Hole Island: scoring changes (points, tiers, bonus, times, map content) bump that map's `MAP_SCORING_VERSIONS` entry
   (`game/scores.ts`; `sim/` changes = every map).
