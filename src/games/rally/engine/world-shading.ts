@@ -87,6 +87,12 @@ export const worldUniforms = {
   wsCanopyLocalMap: { value: new Vector4(0, 0, 0, 0) },
   /** Forest floor (`GroundTint.shade`, 0 = off): the share of the sky light the crowns shut out over the ground under them. */
   wsCanopyAO: { value: 0 },
+  /** Trunk feet (world/trunk-shade.ts): the window texture, its ground mapping and the strength (0 = off). */
+  wsTrunk: { value: null as Texture | null },
+  wsTrunkMap: { value: new Vector4(0, 0, 0, 0) },
+  wsTrunkK: { value: 0 },
+  /** Sun flecks in the baked tree shadows (`environment.canopyGaps`, 0 = solid crowns; `wsCanopyDark`). */
+  wsCanopyGaps: { value: 0 },
   /**
    * Daylight (`setSkyVis`, `SKY_VIS`): the sky light a stand of trees shuts out round a point. x on (0 = off), y the
    * share it cuts off a face turned sideways / down, z off a face turned up, w the share of the sky a crown's leaves get.
@@ -342,6 +348,27 @@ export function setCanopyShadows(
   u.wsCanopyLocal.value = local?.texture ?? null;
   if (local) setCanopyLocalMap(local.map);
   u.wsShadowBox.value.w = texture ? strength : 0;
+}
+
+/** Trunk feet (world/trunk-shade.ts): its texture and ground mapping, and the strength (0 = off). */
+export function setTrunkShade(texture: Texture | null, strength: number): void {
+  worldUniforms.wsTrunk.value = texture;
+  worldUniforms.wsTrunkK.value = texture ? strength : 0;
+}
+
+/** Where the trunk-feet window is on the ground (after it moved). */
+export function setTrunkShadeMap(map: {
+  x0: number;
+  z0: number;
+  invW: number;
+  invD: number;
+}): void {
+  worldUniforms.wsTrunkMap.value.set(map.x0, map.z0, map.invW, map.invD);
+}
+
+/** Sun flecks in the baked tree shadows (`environment.canopyGaps`; 0 = solid crowns). */
+export function setCanopyGaps(gaps: number): void {
+  worldUniforms.wsCanopyGaps.value = gaps;
 }
 
 /** Where the local canopy window is on the ground (call after it moved: `CanopyShadows.update`). */
@@ -932,6 +959,10 @@ uniform vec4 wsCanopyMap;
 uniform sampler2D wsCanopyLocal;
 uniform vec4 wsCanopyLocalMap;
 uniform float wsCanopyAO;
+uniform float wsCanopyGaps;
+uniform sampler2D wsTrunk;
+uniform vec4 wsTrunkMap;
+uniform float wsTrunkK;
 uniform vec4 wsSkyVis;
 uniform float wsLeafSun;
 uniform float wsLeafThru;
@@ -972,7 +1003,20 @@ float wsCanopyDark( vec3 wp ) {
 			str = mix( str, min( str * 1.4, 0.9 ), lw );
 		}
 	}
+	// Sun flecks: gaps between the leaves (~0.5 m) and the branches (~1.2 m) the 1.5 m texels cannot hold.
+	if ( wsCanopyGaps > 0.0 && d > 0.0 ) {
+		float wsG1 = texture2D( wsMacro, wp.xz * 0.2 ).r;
+		float wsG2 = texture2D( wsMacro, wp.xz * 0.5 + 0.29 ).r;
+		d *= 1.0 - wsCanopyGaps * max( smoothstep( 0.6, 0.72, wsG1 ), smoothstep( 0.64, 0.74, wsG2 ) );
+	}
 	return str * d;
+}
+/** Trunk feet (0..1 x the strength; world/trunk-shade.ts): the ring of shut-out sky round a tree's trunk. */
+float wsTrunkAt( vec2 xz ) {
+	if ( wsTrunkK <= 0.0 ) return 0.0;
+	vec2 tu = ( xz - wsTrunkMap.xy ) * wsTrunkMap.zw;
+	if ( tu.x <= 0.0 || tu.y <= 0.0 || tu.x >= 1.0 || tu.y >= 1.0 ) return 0.0;
+	return wsTrunkK * texture2D( wsTrunk, tu ).r;
 }
 /** Where tree crowns stand over the ground (0..1; G of the baked canopy textures: under the crowns, not their shadow): leaf litter. */
 float wsCanopyCover( vec2 xz ) {
@@ -1061,6 +1105,7 @@ const CARD_VERTEX = /* glsl */ `
 				vWsCard.w = clamp( wsFd * 1.5, 0.0, 1.0 ) * smoothstep( wsForest.w * 0.75, wsForest.w, length( wsCardWP.xz - cameraPosition.xz ) );
 			}
 			if ( wsCanopyAO > 0.0 ) vWsCardAO = wsCanopyAO * smoothstep( 0.05, 0.7, wsFloorCover( wsCardWP.xz ) );
+			vWsCardAO = max( vWsCardAO, wsTrunkAt( wsCardWP.xz ) );
 		#endif
 	}
 `;
@@ -1761,6 +1806,14 @@ const CANOPY_FLOOR = /* glsl */ `
 		float wsUnder = wsCanopyAO * smoothstep( 0.05, 0.7, wsFloorCover( wsWorldPos( geometryPosition ).xz ) );
 		reflectedLight.indirectDiffuse *= 1.0 - wsUnder;
 		reflectedLight.indirectSpecular *= 1.0 - wsUnder;
+	}
+	// Trunk feet: the trunk and the litter piled against it shut out the sky; the soil there stays damp (a little off
+	// the sun's share too).
+	if ( wsTrunkK > 0.0 ) {
+		float wsTk = wsTrunkAt( wsWorldPos( geometryPosition ).xz );
+		reflectedLight.indirectDiffuse *= 1.0 - wsTk;
+		reflectedLight.indirectSpecular *= 1.0 - wsTk;
+		reflectedLight.directDiffuse *= 1.0 - 0.6 * wsTk;
 	}
 	#endif
 #endif

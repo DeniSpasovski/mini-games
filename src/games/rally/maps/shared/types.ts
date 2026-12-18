@@ -1924,6 +1924,17 @@ export interface EnvironmentDef {
   cloudShadow?: number;
   /** How dark the baked far tree shadows on the ground get (world/canopy-shadows.ts), 0..1 (default 0.6). */
   canopyShadow?: number;
+  /**
+   * Sun flecks through the tree crowns, 0..1 (default 0 = the plain leafy holes): the crowns' shadows in the sun's map
+   * open up (gaps lined up along the sun, trees/materials.ts `PROXY_HOLES`) and the baked far shadows get the same
+   * flecks (engine/world-shading.ts `wsCanopyDark`).
+   */
+  canopyGaps?: number;
+  /**
+   * Trunk feet (world/trunk-shade.ts), 0..1 (default 0 = off): the ground darkens in a ring round each tree's trunk
+   * (less sky light, damper soil and litter), baked around the camera.
+   */
+  trunkShade?: number;
   /** Foliage wind sway multiplier (default 1, 0 = still). */
   wind?: number;
   /**
