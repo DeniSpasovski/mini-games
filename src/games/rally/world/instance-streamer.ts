@@ -1348,7 +1348,11 @@ export function assetIds(world: World): Set<string> {
       .map((r) => r.asset),
     ...world.map.roadside.map((r) => r.asset),
     ...(world.stageDef.cornerFans ? CORNER_FAN_ASSETS : []),
-    ...(world.stageDef.servicePark ? SERVICE_PARK_ASSETS : []),
+    // (a start control alone places a few of them: those come in with the fixed instances below)
+    ...(world.stageDef.servicePark?.lots.length ||
+    world.stageDef.servicePark?.placed?.length
+      ? SERVICE_PARK_ASSETS
+      : []),
     ...world.map.props.map((p) => p.asset),
     ...(world.stageDef.props ?? []).map((p) => p.asset),
     // The pack models standing in for generated trees near the road.

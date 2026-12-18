@@ -12,7 +12,7 @@ concurrency:
 permissions:
   contents: read
 
-# Eight parallel jobs: regular tests per game, integration playtests per game
+# Nine jobs (`changes` + eight that run in parallel): regular tests per game, integration playtests per game
 # (integration-tests/<game>), everything else (portal / shared + typecheck + lint) and a browser smoke test
 # (scripts/smoke.mjs: each affected game's pages in headless Chrome on the dev server, SwiftShader GPU;
 # skipped when no game is affected, e.g. docs only).
@@ -145,10 +145,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Type check
-        run: npx tsc --noEmit -p tsconfig.json
+      - name: Type check (src, tests, integration tests)
+        run: npm run typecheck
       - name: Lint
         run: npm run lint
+      - name: Format (Prettier)
+        run: npm run format:check
       - name: Tests outside the game folders
         run: npm run test:shared
 

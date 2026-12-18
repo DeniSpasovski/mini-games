@@ -33,6 +33,7 @@ import { applyPatches } from './patches';
 import { type StageMouth, stageMouth } from './mouths';
 import {
   buildSection,
+  type ElemMat,
   packTemplate,
   type Section,
   type Template,
@@ -573,6 +574,12 @@ const STAGE_END_JOIN = 3;
 const STAGE_END_TURN = 0.45;
 /** |cos| of an arm's angle with the stage road above which it runs along it (a merge, a lane beside it), below it a T. */
 const STAGE_ALONG = 0.82;
+
+/** Side-road paving that opens onto the stage road through a gravel mouth (`mouths.ts`); paved ones get a T. */
+const UNPAVED_MOUTH: ReadonlySet<ElemMat> = new Set<ElemMat>([
+  'gravel',
+  'terrain',
+]);
 /** A side road eases onto the stage road's edge over at least this far back from it (m), at most MOUTH_LANDING_GRADE. */
 const MOUTH_LANDING = 6;
 const MOUTH_LANDING_GRADE = 0.05;
@@ -2043,7 +2050,13 @@ export class Network {
       .filter((nd) => nd[4] >= 0)
       .map((nd) => nd[4] * sc * k);
     w.relief = {
-      r: new RoadRelief(sv.data, { seed: sv.seed, curvature: curv, mouths }),
+      r: new RoadRelief(sv.data, {
+        seed: sv.seed,
+        curvature: curv,
+        mouths,
+        verge: sv.verge,
+        vergeW: packTemplate(def.pack, 'motorway', 'stage').vergeW,
+      }),
       k,
       y0: sv.y0,
       stone: sv.stone,
@@ -4271,6 +4284,8 @@ export class Network {
       if (node.stage < 0 || node.kind !== 'stage') continue;
       for (const e of node.ends) {
         if (e.atEnd ? e.way.merge1 : e.way.merge0) continue;
+        // (unpaved side roads only: an asphalt side road meets the stage road as a paved T, `buildJunctions`)
+        if (!UNPAVED_MOUTH.has(e.way.tpl.pave)) continue;
         const m = stageMouth(e.way, e.atEnd, this.stage, node.stage);
         if (m) this.stageMouths.push(m);
       }

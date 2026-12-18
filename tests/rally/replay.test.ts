@@ -36,7 +36,8 @@ import {
   findCorners,
   planTvCameras,
 } from '../../src/games/rally/game/replay/tv-cameras';
-import { Road, type RoadDef } from '../../src/games/rally/world/road';
+import type { RoadDef } from '../../src/games/rally/maps/shared/types';
+import { Road } from '../../src/games/rally/world/road';
 import { Rng } from '../../src/shared/rng';
 
 const HZ = 60;
