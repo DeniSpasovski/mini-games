@@ -1,9 +1,12 @@
 import {
+  Box3,
   type DirectionalLight,
   HalfFloatType,
   LinearFilter,
   Matrix4,
+  type Mesh,
   NearestFilter,
+  type Object3D,
   NoBlending,
   type PerspectiveCamera,
   RGBAFormat,
@@ -100,6 +103,10 @@ const TAA_FRAG = /* glsl */ `
   uniform vec3 eye;
   uniform vec3 prevEye;
   uniform float reset;
+  uniform mat4 carInv;
+  uniform mat4 carPrev;
+  uniform vec3 carMin;
+  uniform vec3 carMax;
   ${WORLD_FROM_DEPTH}
   varying vec2 vUv;
 
@@ -139,7 +146,8 @@ const TAA_FRAG = /* glsl */ `
   void main() {
     vec3 cur = squash( texture( tCur, vUv ).rgb );
     float z = texture( tDepth, vUv * depthUvScale ).r;
-    vec3 wp = worldAt( vUv - jitter, z );
+    // This pixel was drawn through the jittered projection: the point it shows sits \`jitter\` away on the still one.
+    vec3 wp = worldAt( vUv + jitter, z );
     float dist = z >= 1.0 ? 1e4 : distance( wp, eye );
     if ( reset > 0.5 ) { gl_FragColor = vec4( unsquash( cur ), dist ); return; }
 
@@ -154,8 +162,13 @@ const TAA_FRAG = /* glsl */ `
     m1 /= 9.0;
     vec3 sigma = sqrt( max( vec3( 0.0 ), m2 / 9.0 - m1 * m1 ) );
 
-    vec4 prev = prevViewProj * vec4( wp, 1.0 );
-    vec2 puv = prev.xy / prev.w * 0.5 + 0.5;
+    // The player's car moves with the camera: a point inside its box was where the car's last pose puts it.
+    vec3 pp = wp;
+    vec3 lp = ( carInv * vec4( wp, 1.0 ) ).xyz;
+    if ( all( greaterThan( lp, carMin ) ) && all( lessThan( lp, carMax ) ) ) pp = ( carPrev * vec4( lp, 1.0 ) ).xyz;
+    vec4 prev = prevViewProj * vec4( pp, 1.0 );
+    // The history is on the still pixel grid: move by the point's own motion only, not by the jitter.
+    vec2 puv = prev.xy / prev.w * 0.5 + 0.5 - jitter;
     bool inside = prev.w > 0.0 && all( greaterThan( puv, vec2( 0.0 ) ) ) && all( lessThan( puv, vec2( 1.0 ) ) );
     if ( z >= 1.0 ) { inside = true; puv = vUv; }
     if ( ! inside ) { gl_FragColor = vec4( unsquash( cur ), dist ); return; }
@@ -163,7 +176,7 @@ const TAA_FRAG = /* glsl */ `
     vec3 old = toYCoCg( squash( h.rgb ) );
 
     // Depth test: the history stored its distance from the camera then; this point is expected at its distance from it.
-    float expect = z >= 1.0 ? 1e4 : distance( wp, prevEye );
+    float expect = z >= 1.0 ? 1e4 : distance( pp, prevEye );
     float depthOk = 1.0 - smoothstep( 0.03, 0.12, abs( h.a - expect ) / max( 0.5, expect ) );
 
     float speed = length( ( puv - vUv ) / texel );
@@ -191,7 +204,16 @@ export class TemporalAA {
     eye: { value: new Vector3() },
     prevEye: { value: new Vector3() },
     reset: { value: 1 },
+    carInv: { value: new Matrix4() },
+    carPrev: { value: new Matrix4() },
+    // An empty box until a car is set (min above max): no point is inside it.
+    carMin: { value: new Vector3(1, 1, 1) },
+    carMax: { value: new Vector3(-1, -1, -1) },
   });
+  private car: Object3D | null = null;
+  private carBox: Box3 | null = null;
+  private readonly carPrev = new Matrix4();
+  private hasCarPrev = false;
   private frame = 0;
   private readonly saved = new Matrix4();
   private readonly viewProj = new Matrix4();
@@ -229,6 +251,36 @@ export class TemporalAA {
     camera.projectionMatrix.copy(this.saved);
   }
 
+  /** The player's car (it moves with the camera, so its pixels follow its own pose, not the world's). */
+  setRigid(car: Object3D | null): void {
+    this.car = car;
+    this.carBox = null;
+    this.hasCarPrev = false;
+  }
+
+  /** The car's box in its own frame, from its meshes as they stand (5 cm margin); null until it has any. */
+  private carBounds(car: Object3D): Box3 | null {
+    if (this.carBox) return this.carBox;
+    car.updateWorldMatrix(true, true);
+    const inv = car.matrixWorld.clone().invert();
+    const box = new Box3();
+    const m = new Matrix4();
+    car.traverse((o) => {
+      const g = (o as Mesh).geometry;
+      if (!(o as Mesh).isMesh || !g) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (g.boundingBox)
+        box.union(
+          g.boundingBox
+            .clone()
+            .applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)),
+        );
+    });
+    if (box.isEmpty()) return null;
+    this.carBox = box.expandByScalar(0.05);
+    return this.carBox;
+  }
+
   /** Forget the history (a cut, a resize, photo mode). */
   reset(): void {
     this.hasHistory = false;
@@ -263,6 +315,18 @@ export class TemporalAA {
     (u.eye.value as Vector3).copy(camera.position);
     (u.prevEye.value as Vector3).copy(this.prevEye);
     u.reset.value = this.hasHistory ? 0 : 1;
+    const car = this.car;
+    const box = car && this.carBounds(car);
+    if (car && box) {
+      (u.carInv.value as Matrix4).copy(car.matrixWorld).invert();
+      (u.carPrev.value as Matrix4).copy(
+        this.hasCarPrev ? this.carPrev : car.matrixWorld,
+      );
+      (u.carMin.value as Vector3).copy(box.min);
+      (u.carMax.value as Vector3).copy(box.max);
+      this.carPrev.copy(car.matrixWorld);
+      this.hasCarPrev = true;
+    }
     renderer.setRenderTarget(out);
     fsq.material = this.material;
     fsq.render(renderer);

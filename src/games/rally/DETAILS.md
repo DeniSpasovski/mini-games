@@ -276,7 +276,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution.
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
-  Trials (`engine/post-trials.ts`, High only): `?taa=1` temporal anti-aliasing (MSAA off), `?meter=1` exposure metered on
+  Trials (`engine/post-trials.ts`, High only): `?taa=1` temporal anti-aliasing (MSAA off; the player's car is reprojected by its own pose), `?meter=1` exposure metered on
   the frame (`Environment.meter`, `?meterkey=`), `?shafts=<1|steps>` sun shafts through the shadow map (`?shaftdensity=`),
   `?bounce=<strength>` canopy bounce light (`BOUNCE` in `engine/world-shading.ts`), `?gputime=1` ms per pass
   (`__rally.post.timings()`).

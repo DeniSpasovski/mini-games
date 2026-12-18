@@ -740,6 +740,7 @@ export class PostFx {
    */
   setMotionRigid(rigid: Object3D | null, spin: MotionSpin | null = null): void {
     this.motionRigid = rigid;
+    this.taa?.setRigid(rigid);
     this.motionSpin = spin;
     this.motionBlur?.setRigid(rigid, spin);
   }
