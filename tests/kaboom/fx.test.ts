@@ -94,6 +94,8 @@ test('fx: a blast lights its cross with fire, a flash, a shockwave, smoke, spark
     y: 5,
     owner: 0,
     arms: [2, 1, 0, 3],
+    bends: [],
+    bendCount: 0,
     chainDepth: 0,
   });
   fx.update(0);
@@ -133,6 +135,8 @@ test('fx: a 64-TNT blast cannot overflow the pools', () => {
       y: 1 + Math.floor(i / 20),
       owner: 0,
       arms: [2, 2, 2, 2],
+      bends: [],
+      bendCount: 0,
       chainDepth: i,
     });
   for (let i = 0; i < 200; i++)

@@ -1,0 +1,11 @@
+[
+  {
+    "id": "jackie-start-gate",
+    "stage": "jackie",
+    "car": "ford_gt3",
+    "season": "summer",
+    "tod": 8,
+    "spawn": "start",
+    "note": "Start gate, crowd and barriers at the Jackie start (a spot for structure and crowd changes there)"
+  }
+]
