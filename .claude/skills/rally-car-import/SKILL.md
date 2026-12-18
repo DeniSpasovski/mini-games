@@ -511,7 +511,7 @@ registered car; see `src/games/rally/PHYSICS.md`.
     drawn tile of faceted pyramids with a normal map, 6 mm pitch, no shipped texture). `side-profile.mjs` `LAMPS` must list new tail / lens part names.
 - A new car needs its own `suspensionStyle` (`suspension-mesh.test.ts`): add one to `SUSPENSION_STYLE_COLORS`.
 
-## Bump the times version (last step)
+## Times version (last step)
 
-Add the car's id to `CAR_TIMES_VERSIONS` in `game/stage.ts` (start at 1; a test fails without it). It stays at 1 while the car has `hideInProd` in `CARS_LIST` (a test checks); once released, handling changes bump it when the user says we are making a build (livery / model fixes
-never). Old times stay below the new ones.
+Add the car's id to `CAR_TIMES_VERSIONS` in `game/stage.ts` at 1 (a test fails without it). Later bumps only after asking Deni
+(the rule: the comment above `STAGE_TIMES_VERSIONS`).

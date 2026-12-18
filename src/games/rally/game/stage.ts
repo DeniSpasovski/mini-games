@@ -355,8 +355,10 @@ export class StageTimer {
  *   map change that moves its road bumps every stage on that map. Never rename a stage id (its times are keyed by it).
  * - Car (`CAR_TIMES_VERSIONS`): bump a car when ITS handling changes (stats, grip, setups, gearing). A new
  *   shared physics change bumps EVERY released car. Livery / model / visual fixes never bump anything. Test cars / maps
- *   (`release.ts` TEST_*) stay at 1 until they are released: nobody has official times on them yet. Bump only in a prod
- *   build (AGENTS.md "Rally times versions"): unshipped changes keep prod's numbers.
+ *   (`release.ts` TEST_*) stay at 1 until they are released: nobody has official times on them yet.
+ * - Who bumps: never bump on your own. Name the stages / cars a change affects in the PR and ask Deni; he decides
+ *   whether and when (at most once per prod release, so unshipped changes keep prod's numbers). A new stage / car still
+ *   adds its entry at 1 (a test checks).
  *
  * On every game start `migrateTimes` compares each number with the one stored next to the lists
  * (`rally.timesVersion.<map>`, `rally.carVersion.<car>`): runs from an older version are KEPT, tagged with the
