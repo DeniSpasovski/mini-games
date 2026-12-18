@@ -5645,11 +5645,25 @@ function wallLook(
   w: Way,
   i: number,
 ): ReturnType<Network['wallStyle']> {
-  if (pastHeadwall(net, w, i))
+  if (pastHeadwall(net, w, i)) {
     for (let d = 1; d <= PAST_REACH; d++)
       for (const j of [i - d, i + d])
         if (j >= 0 && j < w.al.n && w.st[j] !== ST_TUNNEL)
           return net.wallStyle(w, j);
+    // (a bore way ending just past the headwall: the cut's look on the way it runs on into - not the bore's grey wall
+    // standing out of the portal, Queens Blvd west service road)
+    const node = i < w.al.n / 2 ? w.nodes[0] : w.nodes[w.nodes.length - 1];
+    for (const o of net.ways) {
+      if (o === w) continue;
+      const j =
+        o.nodes[0] === node
+          ? 0
+          : o.nodes[o.nodes.length - 1] === node
+            ? o.al.n - 1
+            : -1;
+      if (j >= 0 && o.st[j] !== ST_TUNNEL) return net.wallStyle(o, j);
+    }
+  }
   return net.wallStyle(w, i);
 }
 
@@ -5872,9 +5886,12 @@ function walls(
       const tWall = kind === WALL_FILL ? sg * (foot + PARAPET_OUT) : tCut;
       for (const [i0, i1] of styledRuns(net, w, side, kind)) {
         if (i1 - i0 < 1) continue;
+        // (the run's own sample: its first may be the one it shares with the run before - a two-sample run took that
+        // run's look, the bore's grey wall standing out past the Queens Blvd west headwall)
+        const im = (i0 + i1 + 1) >> 1;
         // (a lane wall in the hall is not built: the carriageway's barrier runs on there, `hallColumns`)
-        if (hallLane(w, side, (i0 + i1) >> 1)) continue;
-        const style = wallLook(net, w, (i0 + i1) >> 1);
+        if (hallLane(w, side, im)) continue;
+        const style = wallLook(net, w, im);
         // (an underpass wall's wing past the deck, `Network.wallsOf`: a run's last sample is its own, the first may be
         // the wall it steps down from)
         const wingRun = kind === WALL_CUT && !!w.wallWing[side][i1];
@@ -5913,16 +5930,43 @@ function walls(
         // metre past it overlapped them, one face standing out of the other, 1 897 m in-game)
         const split = (j: number) =>
           j >= 0 && j < w.al.n && w.wall[side][j] === kind;
-        const s0 = deck0
+        let s0 = deck0
           ? w.al.s[i0 - 1] + 1
           : toWing(i0 - 1) || split(i0 - 1)
             ? w.al.s[i0]
             : Math.max(0, w.al.s[i0] - 1);
-        const s1 = deck1
+        let s1 = deck1
           ? w.al.s[i1 + 1] - 1
           : toWing(i1 + 1) || split(i1 + 1)
             ? w.al.s[i1]
             : Math.min(w.al.length, w.al.s[i1] + 1);
+        // (where a bore's wall meets the cut's at its tunnel's own headwall: both end on the portal line - the bore's
+        // wall reaching out to their shared sample stood up past the headwall as a grey strip, its top sloping up to
+        // the slab, Queens Blvd west portal)
+        const runPast = kind === WALL_CUT && !!past[im];
+        let onLine = false;
+        if (kind === WALL_CUT) {
+          const pastAt = (j: number) =>
+            j >= 0 && j < w.al.n && pastHeadwall(net, w, j);
+          const inside = (j: number) =>
+            j >= 0 && j < w.al.n && w.st[j] === ST_TUNNEL && !pastAt(j);
+          if (
+            runPast
+              ? inside(i0) && pastAt(i0 + 1)
+              : pastAt(i0) && inside(i0 + 1)
+          ) {
+            s0 = portalCross(net, w, i0, i0 + 1) ?? s0;
+            onLine = true;
+          }
+          if (
+            runPast
+              ? pastAt(i1) && inside(i1 + 1)
+              : inside(i1) && pastAt(i1 + 1)
+          ) {
+            s1 = portalCross(net, w, i1, i1 + 1) ?? s1;
+            onLine = true;
+          }
+        }
         // (at a joint the next way's wall runs on: line and top ease to where the two meet)
         const j0 = i0 === 0 ? jointStep(net, w, 0, side, kind) : undefined;
         const j1 =
@@ -5967,7 +6011,7 @@ function walls(
             // (a lane wall in a tunnel is the hall's outer barrier: a low wall under a column row, `hallColumns`)
             const bk = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
             let top =
-              w.st[kk] === ST_TUNNEL && w.slab && !past[kk]
+              w.st[kk] === ST_TUNNEL && w.slab && !(onLine ? runPast : past[kk])
                 ? w.wallLane[side][kk]
                   ? E + HALL_WALL_H
                   : Math.min(
@@ -5980,7 +6024,9 @@ function walls(
                       ),
                     )
                 : Math.max(
-                    past[kk] ? pastTop(kk) : wt[ka] + (wt[kb] - wt[ka]) * tf,
+                    (onLine ? runPast : past[kk])
+                      ? pastTop(kk)
+                      : wt[ka] + (wt[kb] - wt[ka]) * tf,
                     E + 0.6,
                   ) +
                   0.12 +
@@ -6051,9 +6097,7 @@ function walls(
         const color = style.wall === 'stone' ? STONE : RETAIN;
         // (a `wallStyles` low wall's flat top: weathered like its face, no bright coping line - drive video 1:39)
         const capColor: RGB =
-          kind === WALL_CUT &&
-          side === 1 &&
-          net.lowWallAt(w, (i0 + i1) >> 1) !== undefined
+          kind === WALL_CUT && side === 1 && net.lowWallAt(w, im) !== undefined
             ? LOW_CAP
             : color;
         // on top of a cut wall holding open land: the railing / chain-link of that stretch (not on a lane wall, a
@@ -8484,6 +8528,31 @@ function tunnel(
 }
 
 /** Sample i of bore `w` lies past its tunnel's own headwall line (the bore runs on beyond the portal in OSM). */
+/** Where way `w` crosses its tunnel's portal line between samples a and b (m along w), if it does. */
+function portalCross(
+  net: Network,
+  w: Way,
+  a: number,
+  b: number,
+): number | undefined {
+  const j = net.tunnelAt(w, a)?.headwall ? a : b;
+  const line = portalLine(net, w.al.x[j], w.al.z[j]);
+  if (!line) return undefined;
+  const d = (s: number) => {
+    const fr = frameAt(w, s);
+    return (fr.x - line.x) * line.tx + (fr.z - line.z) * line.tz;
+  };
+  let lo = w.al.s[a];
+  let hi = w.al.s[b];
+  const dl = d(lo);
+  if (Math.sign(dl) === Math.sign(d(hi))) return undefined;
+  for (let k = 0; k < 20; k++) {
+    const m = (lo + hi) / 2;
+    if (Math.sign(d(m)) === Math.sign(dl)) lo = m;
+    else hi = m;
+  }
+  return (lo + hi) / 2;
+}
 function pastHeadwall(net: Network, w: Way, i: number): boolean {
   if (w.st[i] !== ST_TUNNEL || !net.tunnelAt(w, i)?.headwall) return false;
   const line = portalLine(net, w.al.x[i], w.al.z[i]);

@@ -175,8 +175,12 @@ const ISLAND_GAP = 2.6;
 const ISLAND_RISE = 0.15;
 /** The land under a deck is held under its soffit out to this far (m) past its side. */
 const DECK_HOLD = 0.6;
-/** A tunnel's roof slab reaches this far beyond its wall line (m): it rests on the walls. */
-export const SLAB_REACH = 0.9;
+/**
+ * A tunnel's roof slab reaches this far beyond its wall line (m): it rests on the walls. The land is held at the bore's
+ * floor under it, so as far as WALL_SETBACK: a nearer rise put terrain triangles up in front of the bore's wall face
+ * (dark spikes at the wall foot in the Queens Blvd hall).
+ */
+export const SLAB_REACH = WALL_SETBACK;
 /** Footprint index margin beyond the section for daylight slopes (m). */
 const REACH = 16;
 /**
