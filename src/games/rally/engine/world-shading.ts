@@ -1006,11 +1006,10 @@ float wsCanopyDark( vec3 wp ) {
 			str = mix( str, min( str * 1.4, 0.9 ), lw );
 		}
 	}
-	// Sun flecks: gaps between the leaves (~0.5 m) and the branches (~1.2 m) the 1.5 m texels cannot hold.
+	// Sun flecks: small scattered gaps between the leaves (~0.5 m) the 1.5 m texels cannot hold.
 	if ( wsCanopyGaps > 0.0 && d > 0.0 ) {
-		float wsG1 = texture2D( wsMacro, wp.xz * 0.2 ).r;
-		float wsG2 = texture2D( wsMacro, wp.xz * 0.5 + 0.29 ).r;
-		d *= 1.0 - wsCanopyGaps * max( smoothstep( 0.6, 0.72, wsG1 ), smoothstep( 0.64, 0.74, wsG2 ) );
+		float wsG = texture2D( wsMacro, wp.xz * 0.5 + 0.29 ).r;
+		d *= 1.0 - 0.8 * wsCanopyGaps * smoothstep( 0.72, 0.8, wsG );
 	}
 	return str * d;
 }

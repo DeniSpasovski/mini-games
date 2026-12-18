@@ -1300,7 +1300,7 @@ const PROXY_HOLE_CELLS = 64;
 /** Holes where the bilinear noise passes this: 13 % of the crown, as the old 3D value noise past 0.72. */
 const PROXY_HOLE_CUT = 0.732;
 /** What share of a crown's shadow is open at `tlGaps` 1 (both gap sizes; for the comment). */
-const PROXY_GAP_SHARE = '~25 %';
+const PROXY_GAP_SHARE = '~6 %';
 
 /** The proxies' hole noise: one R8 texel per 0.6 m cell, bilinear in the shader (deterministic, made once). */
 function proxyHoleTexture(): Texture {
@@ -1326,12 +1326,10 @@ function proxyHoleTexture(): Texture {
 const PROXY_HOLES = /* glsl */ `
 	if ( tlGaps > 0.0 ) {
 		// Sun flecks: the point carried down the sun's ray to y = 0, so the crown's sunward face and its far face (and
-		// the crowns under it) share the gap and the sun gets through to the ground. Two sizes: leaf gaps ~0.6 m and
-		// openings between branches ~1.8 m; ${PROXY_GAP_SHARE} of the crown open at tlGaps 1.
+		// the crowns under it) share the gap and the sun gets through to the ground. Small, scattered gaps (~0.4 m
+		// cells, the noise's isolated peaks: round spots, not a network of holes); ${PROXY_GAP_SHARE} of the crown at tlGaps 1.
 		vec2 tpS = vTreeWorld.xz - wsSunDir.xz / max( wsSunDir.y, 0.15 ) * vTreeWorld.y;
-		vec2 tpP = tpS * ( 1.7 / ${PROXY_HOLE_CELLS.toFixed(1)} );
-		if ( texture2D( tlHoles, tpP ).r > ${PROXY_HOLE_CUT.toFixed(3)} - 0.06 * tlGaps ) discard;
-		if ( texture2D( tlHoles, tpP * 0.33 + 0.41 ).r > 1.0 - 0.13 * tlGaps ) discard;
+		if ( texture2D( tlHoles, tpS * ( 2.5 / ${PROXY_HOLE_CELLS.toFixed(1)} ) ).r > 0.86 - 0.06 * tlGaps ) discard;
 	} else {
 		vec2 tpP = ( vTreeWorld.xz + vTreeWorld.y * vec2( 0.37, 0.61 ) ) * ( 1.7 / ${PROXY_HOLE_CELLS.toFixed(1)} );
 		if ( texture2D( tlHoles, tpP ).r > ${PROXY_HOLE_CUT.toFixed(3)} ) discard;
@@ -1381,7 +1379,7 @@ export function treeDepthMaterial(kind: TreeDepthKind): MeshDepthMaterial {
     }
   };
   multi(m);
-  m.customProgramCacheKey = () => `tree-depth-v12-${kind}`;
+  m.customProgramCacheKey = () => `tree-depth-v13-${kind}`;
   materials.set(key, m);
   return m;
 }
