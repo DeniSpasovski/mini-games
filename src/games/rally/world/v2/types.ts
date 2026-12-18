@@ -246,6 +246,8 @@ export interface NetworkDef {
     seed: number;
     /** The crushed stone's look (gravel-road.ts GR_GREY). */
     stone?: GravelStone;
+    /** The grass verge's relief, 0..1 (relief.ts `vergeAt`; default 0 = flat): banks, hummocks, worn cut-ins. */
+    verge?: number;
   };
   /**
    * Retaining wall look per stretch of the stage road (m along; the opposite carriageway by its stage station): the
@@ -503,6 +505,8 @@ export interface GravelStone {
   fine?: number;
   relief?: number;
   tracks?: number;
+  /** Contrast of the loose stones on the ridge and along the edges (default 0.35): coarser, stonier than the tracks. */
+  loose?: number;
   stretches?: [number, number, number, number][];
 }
 
