@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Where a test goes (tests/ vs integration-tests/<game>), which npm script runs it and how the nine GitHub Actions jobs map to them. Use when adding, moving or running tests, or editing .github/workflows/ci.yml.
+description: Where a test goes (tests/ vs integration-tests/<game>), which npm script runs it and how the GitHub Actions jobs map to them. Use when adding, moving or running tests, or editing .github/workflows/ci.yml.
 ---
 
 # Testing layout
@@ -31,9 +31,14 @@ stay next to the tests that use them. A new game gets its own `tests/<id>/`, `in
 
 ## CI (`.github/workflows/ci.yml`)
 
-Runs on pull requests and on pushes to `main`, nine jobs (`changes` picks the integration tests, the other eight run in parallel): rally tests, rally integration tests, hole tests, kaboom tests, kaboom integration tests,
+Runs on pull requests and on pushes to `main`; `changes` picks the integration tests, the other jobs run in parallel: rally tests, rally integration tests, hole tests, kaboom tests, kaboom integration tests,
 hole integration tests, a shared job (`npm run typecheck` for `src`, `tests/` and `integration-tests/`, lint, Prettier check, `test:shared`; locally `npm run check`) and the browser smoke test (dev server + headless
 Chrome on the SwiftShader GPU). A new script or folder needs a CI step in the same change, otherwise it silently never runs.
+
+**Shards**: the slow jobs are matrix jobs (rally tests 4 shards, rally integration 3, smoke 3 parts: stage drive, map viewer, the rest), so a run
+takes the longest slice. `scripts/ci-shards.mjs <i>/<n> <folder or files>` prints one shard's test files, balanced by the seconds in
+`scripts/ci-shard-weights.json` (a file it does not list counts 5 s, and still runs in exactly one shard; `tests/ci-shards.test.ts` checks
+that). A new slow test file: refresh the weights (steps in the script header). Locally `npm run test:rally` still runs everything.
 
 **Browser smoke** (`npm run test:smoke`, against `npm run dev:noreload`: HMR reloads from other sessions cause false failures;
 `--base <url>`, `--stage`, `--car`, `--games rally,hole`, `--dist dist` for a build): drives a rally stage on autopilot, then loads

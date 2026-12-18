@@ -12,10 +12,13 @@ concurrency:
 permissions:
   contents: read
 
-# Nine jobs (`changes` + eight that run in parallel): regular tests per game, integration playtests per game
+# `changes` plus jobs that run in parallel: regular tests per game, integration playtests per game
 # (integration-tests/<game>), everything else (portal / shared + typecheck + lint) and a browser smoke test
 # (scripts/smoke.mjs: each affected game's pages in headless Chrome on the dev server, SwiftShader GPU;
 # skipped when no game is affected, e.g. docs only).
+# The slow suites are matrix jobs so a run takes the longest slice, not the sum: rally tests in 4 shards, rally integration
+# tests in 3, the smoke test in 3 parts (scripts/ci-shards.mjs shares the files out by their run time; the weights in
+# scripts/ci-shard-weights.json are a hint, a file they miss still runs in exactly one shard).
 # Integration tests are slow, so `changes` (scripts/ci-affected.mjs) picks the test files whose import closure
 # contains a changed file (rally drives: only physics, autopilot, car, road / terrain changes; the representative cars
 # plus the changed ones); a game with none is skipped (a skipped job counts as passed for required checks).
@@ -47,9 +50,13 @@ jobs:
           node scripts/ci-affected.mjs $base | tee -a "$GITHUB_OUTPUT"
 
   rally:
-    name: rally tests
+    name: rally tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -57,14 +64,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run test:rally
+      # (the same excludes as `npm run test:rally`: a path filter is a substring match, `tests/rally/x` also matches `integration-tests/rally/x`)
+      - run: npx rstest run --exclude 'integration-tests/**' --exclude '.claude/**' $(node scripts/ci-shards.mjs ${{ matrix.shard }}/4 tests/rally)
 
   rally-integration:
-    name: rally integration tests
+    name: rally integration tests (${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.rally != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -72,7 +84,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx rstest ${{ needs.changes.outputs.rally }}
+      # (an empty shard, when few files were picked, runs nothing)
+      - name: Run this shard's tests
+        run: |
+          files=$(node scripts/ci-shards.mjs ${{ matrix.shard }}/3 ${{ needs.changes.outputs.rally }})
+          if [ -n "$files" ]; then npx rstest $files; else echo "no test files in this shard"; fi
         env:
           RALLY_CARS: ${{ needs.changes.outputs.rally_cars }}
           RALLY_HILL_CARS: ${{ needs.changes.outputs.rally_hill_cars }}
@@ -155,11 +171,15 @@ jobs:
         run: npm run test:shared
 
   smoke:
-    name: browser smoke test
+    name: browser smoke test (part ${{ matrix.part }}/3)
     needs: changes
     if: needs.changes.outputs.smoke != ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -173,4 +193,4 @@ jobs:
           for i in $(seq 1 150); do curl -sf http://localhost:3000/ > /dev/null && exit 0; sleep 2; done
           cat dev-server.log; exit 1
       - name: Game and tool pages load without console / WebGL errors
-        run: npm run test:smoke -- --games ${{ needs.changes.outputs.smoke }}
+        run: npm run test:smoke -- --games ${{ needs.changes.outputs.smoke }} --part ${{ matrix.part }}
