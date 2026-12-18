@@ -56,6 +56,12 @@ export interface ReliefOptions {
   curvature: Float32Array;
   /** Stations of the side-road mouths (potholes gather there). */
   mouths?: number[];
+  /**
+   * The grass verge's own relief (`NetworkDef.surveyed.verge`, 0 = flat as before): a low grassy bank in stretches,
+   * hummocks and the worn cut-in on the inside of tight bends, over the verge's `vergeW` m; the car feels it.
+   */
+  verge?: number;
+  vergeW?: number;
 }
 
 /** One pothole: station, lateral, half sizes along / across (m), depth (m), rotation (rad). */
@@ -128,6 +134,11 @@ export class RoadRelief {
   /** Holes by station: indices of the holes touching metre k (CSR). */
   private readonly binStart: Int32Array;
   private readonly binIdx: Int32Array;
+  /** Verge relief strength (0 = flat), its width (m), its noise and the curvature per station (for the cut-ins). */
+  private readonly verge: number;
+  private readonly vergeW: number;
+  private readonly vNoise: Noise2D;
+  private readonly curv: Float32Array;
 
   constructor(data: RoadSurveyData, opts: ReliefOptions) {
     const n = data.h.length;
@@ -143,6 +154,10 @@ export class RoadRelief {
     this.tilt = shaped ? f32(data.tilt!, 0.001) : undefined;
     this.crown = shaped ? f32(data.crown!, 0.001) : undefined;
     const noise = new Noise2D(opts.seed);
+    this.verge = opts.verge ?? 0;
+    this.vergeW = opts.vergeW ?? 1.5;
+    this.vNoise = new Noise2D(opts.seed ^ 0x7e26e);
+    this.curv = Float32Array.from(opts.curvature);
     // the line cars drive: into the bends, never closer than 1.1 m to an edge
     const k = opts.curvature;
     this.line = new Float32Array(n);
@@ -357,7 +372,9 @@ export class RoadRelief {
     // (nothing past the verge: the relief fades out over the last 0.2 m beyond the edge; but the lidar's low spots run on
     // over the shoulder, where most of them lie - the edge of the crown and the grass beside it, where water stands)
     const onRoad = sstep(-0.6, -0.1, e);
-    const low = this.lowDips(st, t) * sstep(-LOW_OUT, 0.5 - LOW_OUT, e);
+    const low =
+      this.lowDips(st, t) * sstep(-LOW_OUT, 0.5 - LOW_OUT, e) +
+      (this.verge > 0 && e < -0.15 ? this.vergeAt(st, t, -e) : 0);
     if (onRoad <= 0) return low;
     const rd = this.lerpAt(this.rut, st);
     const tl = bell((x - TRACK) / 0.36);
@@ -378,6 +395,32 @@ export class RoadRelief {
     }
     v += this.holeDips(st, t, phys);
     return v * onRoad + low;
+  }
+
+  /**
+   * The verge's relief (m) at station st, lateral t, u m past the gravel's edge: a low grassy bank (the grader's spoil,
+   * grown over) in stretches, hummocks a metre or two across, and the inside of a tight bend worn down where wheels cut
+   * it. Sized for the drawn land's 1 m grid (the tussocks below that are the ground shader's); it rises from 0.15 m past
+   * the edge and is back to 0 at the verge's outer edge, so the cut / fill beyond starts where it did.
+   */
+  private vergeAt(st: number, t: number, u: number): number {
+    const W = this.vergeW;
+    const win = sstep(0.15, 0.55, u) * sstep(W, W - 0.35, u);
+    if (win <= 0) return 0;
+    const side = t >= 0 ? 1 : -1;
+    const nz = this.vNoise;
+    // the bank: 0 - 18 cm, its crest 0.6 - 0.9 m out, in stretches tens of metres long (each side its own)
+    const bankH = 0.18 * sstep(-0.2, 0.4, nz.noise2(st / 26, side * 5.3));
+    const crest = 0.75 + 0.15 * nz.noise2(st / 9, side * 2.1);
+    let v = bankH * bell((u - crest) / 0.55);
+    // hummocks: 1.5 - 3 m across
+    v += 0.07 * nz.fbm(st / 2.2, u / 1.6 + side * 11.7, 2);
+    // the inside of a tight bend: worn into a shallow scoop where wheels run over the edge
+    const k =
+      this.curv[Math.min(this.curv.length - 1, Math.max(0, Math.round(st)))];
+    if (k * side > 0)
+      v -= 0.06 * sstep(1 / 90, 1 / 35, Math.abs(k)) * bell((u - 0.5) / 0.6);
+    return this.verge * win * v;
   }
 
   /** Potholes and low spots only (m, <= 0): what holds water. */

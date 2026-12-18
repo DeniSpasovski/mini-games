@@ -485,6 +485,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
   grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
   `span` lays a long prop (a log) on the ground at both ends instead of tilting it to the normal under its middle.
+  `GroundTint.depthOpen` keeps only that share of the depth out from under the crowns (Jackie 0.15: the mown verge and lawns stay a
+  sward, the woods get the hollows); Jackie has no hummock terrain layer (driving equal) and floor scatter from `forestFloor`.
 - **Natural ground** (opt-in, `TerrainDef`): `talus` paints bare stony ground on natural slopes in its `slope` range (judged on
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
@@ -601,7 +603,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   footprints (`world/building-mesh.ts`). Box houses take wall / roof scans from one texture array (`engine/house-walls.ts`, UVs from the
   instance scale in the shader, which also keeps eaves, chimney and windows at their real size on any footprint; tiles in `engine/facades/`, `scripts/facades/bake.py`). A house is three instances (`world/buildings.ts` `buildingInstances`): the box, `house_windows` repeated along its walls and `house_door` on the ground at the front wall (downhill, else facing the nearest road). On Galichica / Petralica the share of rubble-stone houses
   grows with height (`buildingInstance`).
-- **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`).
+- **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`); each inflatable gantry is rigged like a real one (sandbags on the feet, four guy lines to sandbag anchors, a blower with its cable to a `generator`).
 - **Terrain by hand:** `terrain.pads` level the land round a lot (along the road: `frontage` + `lift`) or a house on a slope (a terrace: `PadDef.level`); the
   road's carve wins near the road, except under a `hold` pad (applied again over the road's embankment: a lot under the road behind a wall).
   A numeric `level` is a fixed height; a `ramp` slopes a pad (eased, or `linear`), also on top of a fixed level. `terrain.meshSink` moves only the
@@ -734,6 +736,12 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   flat falls. The `pa_gravel` daylight slopes (cut 0.5, fill 0.75) are steep enough to keep the lidar's banks beside the road.
   `roadSurvey.brush` adds `brushL` / `brushR` (the share of the cells 1 - 10 m off the gravel with lidar growth 0.5 - 2.5 m
   up, leaf-off): Rattler's map places its roadside shrubs at full density only where that is 12 % or more.
+  `surveyed.verge` (0..1, default 0 = flat; Rattler 1) gives the grass verge its own relief in `RoadRelief.vergeAt`, so the
+  drawn land and the physics agree: low grassy banks up to 18 cm in stretches tens of metres long (each side its own),
+  hummocks 1.5 - 3 m across, a shallow worn scoop on the inside of tight bends; 0 at the gravel edge and the verge's outer
+  edge. Sized for the 1 m land grid (finer tussocks stay in the ground shader and grass cards). `GravelStone.loose`
+  (`GR_LOOSE`, default 0.35) sets the stone contrast of the loose ridge and edge bands; Rattler 0.75 with `tracks` 1.18
+  (paler, smoother packed tracks, from the onboards).
 - **Road slab** (the v1 road slab rules on v2 sections): `NetField.meshSink` cuts the drawn terrain `SLAB_SINKS.asphalt` under the
   pavement (ramped over `SINK_RAMP`), drops the verge `EDGE_DROP` past a kerbless edge, never under a deck, a tunnel or a
   way passing under another; `slabSkirt` draws the slab's side (`SKIRT_DEPTH` down, `SKIRT_W` out, dark), none on other paving.
@@ -1223,6 +1231,8 @@ for the wait that lets trees stream in, default 60; ids and every setting in `sc
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chase camera, dry weather, default livery, and the stage's
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
+
+`scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change, not as repo pictures: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (before -> after; at a `start` spot the counts vary by load, compare them on road spots) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
 
 | Picture                        | Stage            | Car           | Position                    | Season, time  | Shows                                                                                                          |
 | ------------------------------ | ---------------- | ------------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |

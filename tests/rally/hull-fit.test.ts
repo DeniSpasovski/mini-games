@@ -19,7 +19,7 @@ function bodyPoints(car: CarDef): P[] | null {
   // custom body is then only the fallback for a missing file).
   const gltfFile = m.gltf && `public/models/cars/${m.gltf.file}`;
   if (m.custom && !(gltfFile && existsSync(gltfFile))) {
-    const b = m.custom.build();
+    const b = m.custom.build(car);
     const pts: P[] = [];
     for (const g of [b.paint, ...Object.values(b.parts)]) {
       const pos = g.getAttribute('position');
