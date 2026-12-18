@@ -321,7 +321,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
   gap goes through the whole crown, two sizes ~0.6 / 1.8 m, trees/materials.ts `PROXY_HOLES`), trunk feet
   (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk
-  baked from the scatter chunks every 24 m; less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
+  baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
   warming towards the sun, wind, leaf translucency. Custom shaders must call `addWorldUniforms(shader)`. Flag cloth
   (`defines.RALLY_FLAG`: materials `flag` = the printed flag of North Macedonia, texture `flag_mk`; `fan_flag`) turns downwind
   and ripples; print the pattern on the cloth, never lay geometry over it (the wind shader moves vertices, not surfaces).

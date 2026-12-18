@@ -687,8 +687,11 @@ export class RallyGame {
     setCanopyGaps(map.environment.canopyGaps ?? 0);
     treeUniforms.tlGaps.value = map.environment.canopyGaps ?? 0;
     const trunkK = map.environment.trunkShade ?? 0;
-    this.trunks = trunkK > 0 ? new TrunkShade(this.world) : null;
-    setTrunkShade(this.trunks?.texture ?? null, trunkK);
+    this.trunks =
+      trunkK > 0
+        ? new TrunkShade(this.world, (b) => this.canopy.writeTrunks(b))
+        : null;
+    setTrunkShade(this.trunks ? trunkK : 0);
     this.terrainLight = new TerrainLight(
       (x, z) => this.world.analytic.height(x, z),
       map.bounds,

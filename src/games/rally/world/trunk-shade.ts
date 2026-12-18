@@ -1,6 +1,6 @@
-import { DataTexture, LinearFilter, RedFormat, UnsignedByteType } from 'three';
 import { isTreeType } from '../trees/species';
 import { canopyOf } from './aerial-trees';
+import { LOCAL_N } from './canopy-shadows';
 import type { ScatterChunk } from './scatter';
 import type { World } from './world';
 
@@ -8,13 +8,14 @@ import type { World } from './world';
  * Trunk feet (`environment.trunkShade`): the ground darkens in a ring round each tree's trunk, where the trunk, its
  * root flare and the litter piled against it shut out the sky and the soil stays damp. A fine window (RES m per
  * texel, N a side) around the camera, rebuilt from the scatter chunks already generated after the camera moved MOVE
- * m, in time slices; the ground shaders read it in `CANOPY_FLOOR` (engine/world-shading.ts `wsTrunkAt`). Baked: no
- * cost per frame but the one texture fetch on the ground.
+ * m, in time slices, into the lower half of the local canopy texture (`CanopyShadows.writeTrunks`: no sampler of its
+ * own); the ground shaders read it in `CANOPY_FLOOR` (engine/world-shading.ts `wsTrunkAt`). Baked: no cost per frame
+ * but the one texture fetch on the ground.
  */
 const RES = 0.25;
-const N = 512;
+const N = LOCAL_N;
 /** Rebuild after the camera moved this far from the window's centre (m; the window reaches 64 m each way). */
-const MOVE = 24;
+const MOVE = 28;
 /** Trunk radius (m) for a tree this tall (m), between the bounds: a 24 m tree ~0.3 m. */
 const TRUNK_PER_M = 0.0125;
 const TRUNK_MIN = 0.08;
@@ -24,10 +25,8 @@ const REACH_BASE = 0.8;
 const REACH_PER_M = 0.035;
 
 export class TrunkShade {
-  readonly texture: DataTexture;
   /** x0, z0 (m), 1 / width, 1 / depth (1/m) of the window on the ground. */
   readonly map = { x0: 0, z0: 0, invW: 1 / (N * RES), invD: 1 / (N * RES) };
-  private data = new Uint8Array(N * N);
   private grid = new Float32Array(N * N);
   private bytes = new Uint8Array(N * N);
   private job: Generator<void> | null = null;
@@ -37,15 +36,11 @@ export class TrunkShade {
   /** Per scatter chunk: its trees as [x, z, trunk radius, ring reach], packed once. */
   private trees = new WeakMap<ScatterChunk, Float32Array>();
 
-  constructor(private world: World) {
-    const t = new DataTexture(this.data, N, N, RedFormat, UnsignedByteType);
-    t.magFilter = LinearFilter;
-    t.minFilter = LinearFilter;
-    t.unpackAlignment = 1;
-    t.name = 'trunk-shade';
-    t.needsUpdate = true;
-    this.texture = t;
-  }
+  constructor(
+    private world: World,
+    /** Takes the finished window (N x N, 0..255): `CanopyShadows.writeTrunks`. */
+    private sink: (bytes: Uint8Array) => void,
+  ) {}
 
   /** Start / continue the rebuild around `focus`, at most `budget` ms (loading passes Infinity). */
   update(focus: { x: number; z: number }, now: number, budget: number): void {
@@ -97,10 +92,9 @@ export class TrunkShade {
       for (let k = row * N; k < end; k++) bytes[k] = Math.round(grid[k] * 255);
       yield;
     }
-    this.data.set(bytes);
+    this.sink(bytes);
     this.map.x0 = x0;
     this.map.z0 = z0;
-    this.texture.needsUpdate = true;
     this.stale = missing;
   }
 

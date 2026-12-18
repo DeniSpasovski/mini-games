@@ -87,8 +87,7 @@ export const worldUniforms = {
   wsCanopyLocalMap: { value: new Vector4(0, 0, 0, 0) },
   /** Forest floor (`GroundTint.shade`, 0 = off): the share of the sky light the crowns shut out over the ground under them. */
   wsCanopyAO: { value: 0 },
-  /** Trunk feet (world/trunk-shade.ts): the window texture, its ground mapping and the strength (0 = off). */
-  wsTrunk: { value: null as Texture | null },
+  /** Trunk feet (world/trunk-shade.ts; in the local canopy texture's lower half): ground mapping, strength (0 = off). */
   wsTrunkMap: { value: new Vector4(0, 0, 0, 0) },
   wsTrunkK: { value: 0 },
   /** Sun flecks in the baked tree shadows (`environment.canopyGaps`, 0 = solid crowns; `wsCanopyDark`). */
@@ -356,10 +355,9 @@ export function setCanopyShadows(
   u.wsShadowBox.value.w = texture ? strength : 0;
 }
 
-/** Trunk feet (world/trunk-shade.ts): its texture and ground mapping, and the strength (0 = off). */
-export function setTrunkShade(texture: Texture | null, strength: number): void {
-  worldUniforms.wsTrunk.value = texture;
-  worldUniforms.wsTrunkK.value = texture ? strength : 0;
+/** Trunk feet strength (world/trunk-shade.ts; 0 = off). */
+export function setTrunkShade(strength: number): void {
+  worldUniforms.wsTrunkK.value = strength;
 }
 
 /** Where the trunk-feet window is on the ground (after it moved). */
@@ -966,7 +964,6 @@ uniform sampler2D wsCanopyLocal;
 uniform vec4 wsCanopyLocalMap;
 uniform float wsCanopyAO;
 uniform float wsCanopyGaps;
-uniform sampler2D wsTrunk;
 uniform vec4 wsTrunkMap;
 uniform float wsTrunkK;
 uniform vec4 wsSkyVis;
@@ -1005,7 +1002,7 @@ float wsCanopyDark( vec3 wp ) {
 		vec2 lu = ( wp.xz - wsCanopyLocalMap.xy ) * wsCanopyLocalMap.zw;
 		float lw = 1.0 - smoothstep( 0.38, 0.48, max( abs( lu.x - 0.5 ), abs( lu.y - 0.5 ) ) );
 		if ( lw > 0.0 ) {
-			d = mix( d, texture2D( wsCanopyLocal, lu ).r, lw );
+			d = mix( d, texture2D( wsCanopyLocal, vec2( lu.x, lu.y * 0.5 ) ).r, lw );
 			str = mix( str, min( str * 1.4, 0.9 ), lw );
 		}
 	}
@@ -1022,7 +1019,8 @@ float wsTrunkAt( vec2 xz ) {
 	if ( wsTrunkK <= 0.0 ) return 0.0;
 	vec2 tu = ( xz - wsTrunkMap.xy ) * wsTrunkMap.zw;
 	if ( tu.x <= 0.0 || tu.y <= 0.0 || tu.x >= 1.0 || tu.y >= 1.0 ) return 0.0;
-	return wsTrunkK * texture2D( wsTrunk, tu ).r;
+	// (the lower half of the local canopy texture, world/canopy-shadows.ts \`writeTrunks\`)
+	return wsTrunkK * texture2D( wsCanopyLocal, vec2( tu.x, 0.5 + 0.5 * clamp( tu.y, 0.002, 0.998 ) ) ).r;
 }
 /** Where tree crowns stand over the ground (0..1; G of the baked canopy textures: under the crowns, not their shadow): leaf litter. */
 float wsCanopyCover( vec2 xz ) {
@@ -1030,7 +1028,7 @@ float wsCanopyCover( vec2 xz ) {
 	if ( wsCanopyLocalMap.z > 0.0 ) {
 		vec2 lu = ( xz - wsCanopyLocalMap.xy ) * wsCanopyLocalMap.zw;
 		float lw = 1.0 - smoothstep( 0.38, 0.48, max( abs( lu.x - 0.5 ), abs( lu.y - 0.5 ) ) );
-		if ( lw > 0.0 ) d = mix( d, texture2D( wsCanopyLocal, lu ).g, lw );
+		if ( lw > 0.0 ) d = mix( d, texture2D( wsCanopyLocal, vec2( lu.x, lu.y * 0.5 ) ).g, lw );
 	}
 	return d;
 }
