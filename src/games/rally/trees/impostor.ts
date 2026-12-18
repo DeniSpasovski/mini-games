@@ -138,11 +138,12 @@ void main() {
 		n = normalize( n + ( vR * tn.x + vU * tn.y ) * SPRITE_BEND );
 		thick = nt.w;
 	}
-	// Albedo as the far sprites have it (their AO darkens the sky light only, trees/materials.ts FRAGMENT_AMBIENT), so
-	// the third layer carries it: thickness in r, AO in g (wood: none, AO 1 less the bark's own darkening).
+	// Albedo as the game draws it (bark: its own darkening, trees/materials.ts FRAGMENT_COLOR; the AO darkens the sky
+	// light, FRAGMENT_AMBIENT), so the third layer carries the AO: thickness in r, AO in g, leaf share in b (0 = bark:
+	// lit as the wood, not as leaves).
 	if ( uMode == 0 ) gl_FragColor = vec4( toSRGB( vColor * t.rgb * uGain * ( uSprite == 1 ? 1.0 : mix( 0.85, 1.0, vAO ) ) ), 1.0 );
 	else if ( uMode == 1 ) gl_FragColor = vec4( n * 0.5 + 0.5, clamp( vDepth, 0.0, 1.0 ) );
-	else gl_FragColor = vec4( thick, uSprite == 1 ? vAO : 1.0, thick, 1.0 );
+	else gl_FragColor = vec4( thick, vAO, uSprite == 1 ? 1.0 : 0.0, 1.0 );
 }`;
 
 const shared = {

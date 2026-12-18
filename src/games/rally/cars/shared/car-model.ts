@@ -67,7 +67,7 @@ import {
 import { BAKED_DUST_GAIN, buildTyre, rimLip, rimRadius } from './tyre-mesh';
 import { dustyTyre, tyreMaterial, type DustyTyre } from './tyre-tread';
 import { tyreLodShares, type TyreLodShares } from './tyre-lod';
-import { LampHalos } from './lamp-halo';
+import { LampHalos, type LampUnit } from './lamp-halo';
 import {
   splitBootLamp,
   splitCentreLamp,
@@ -77,6 +77,7 @@ import {
 } from './lamp-islands';
 import {
   bulbScatter,
+  unlitZone,
   headLampOf,
   type LampNight,
   partMaterial,
@@ -450,6 +451,10 @@ export interface HeadlampMount {
   x: number;
   y: number;
   z: number;
+  /** One lamp's lit face as a disc of the same area, m radius (head lamps; `Headlights.sync`). */
+  lens?: number;
+  /** Head lamps: the lit units on the +x side (mirrored), each lighting the road through its own lens (`Headlights.sync`). */
+  units?: LampUnit[];
 }
 /** Halo of a reversing lens (`LampHalos` `reverse`) by day and at night. */
 const HALO_REVERSE_DAY = 0.1;
@@ -1853,17 +1858,9 @@ export class CarModel {
     if (!main) return;
     const bottom = main.min.y;
     const c = new Vector3();
-    for (const mesh of meshes) {
-      mesh.userData.extrasChecked = true;
-      const extra = splitLampPieces(
-        mesh,
-        toBody,
-        (b) =>
-          b.getCenter(c).z < front - EXTRA_BEHIND ||
-          b.max.y < bottom - EXTRA_BELOW,
-        'extra',
-      );
-      if (!extra) continue;
+    const off = this.def.model.gltf.headDark;
+    const unlit = (mesh: Mesh, extra: Mesh | null): void => {
+      if (!extra) return;
       if (extra !== mesh) this.owned.push(extra.geometry, mesh.geometry);
       extra.userData.extrasChecked = true;
       const dark = (mesh.material as MeshStandardMaterial).clone();
@@ -1871,6 +1868,32 @@ export class CarModel {
       delete dark.userData.headLamp;
       this.owned.push(dark);
       extra.material = dark;
+    };
+    for (const mesh of meshes) {
+      mesh.userData.extrasChecked = true;
+      unlit(
+        mesh,
+        splitLampPieces(
+          mesh,
+          toBody,
+          (b) =>
+            b.getCenter(c).z < front - EXTRA_BEHIND ||
+            b.max.y < bottom - EXTRA_BELOW,
+          'extra',
+        ),
+      );
+      // A lamp the game never lights (the high beam), part of the lamp sheet's own piece: its glow masked by position.
+      if (off) {
+        const own = mesh.material as MeshStandardMaterial;
+        const m = own.clone();
+        // (its own data as is: the lamp's glow mask and load promise, which a clone's JSON copy loses)
+        m.userData = { ...own.userData };
+        m.onBeforeCompile = own.onBeforeCompile;
+        m.customProgramCacheKey = own.customProgramCacheKey;
+        const toBodyOf = toBody.clone().multiply(mesh.matrixWorld);
+        this.owned.push(unlitZone(m, toBodyOf, off));
+        mesh.material = m;
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { forestFloor } from '../shared/forest-floor';
 import { replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
 import type {
@@ -141,6 +142,28 @@ const STALE_ROADBED: [number, number][] = [
   [3040, -1928],
 ];
 
+// The Highland Blvd bridges' masonry over the engine's pale stone (drive video 0:20 / 0:25): grey ashlar on the
+// eastbound bridge, weathered brown-grey on the westbound one.
+const HIGHLAND_GREY: [number, number, number] = [0.5, 0.55, 0.72];
+const HIGHLAND_BROWN: [number, number, number] = [0.48, 0.5, 0.55];
+// The Kew Gardens interchange's flyovers (OSM ways with a deck there: the Van Wyck Expwy viaducts and the ramps) and
+// their girders' light blue paint (drive video westbound 0:05-0:17).
+const KEW_FLYOVERS = [
+  '25734649',
+  '25473449',
+  '5700621',
+  '5700253',
+  '125911613',
+  '468708004',
+  '541814109',
+  '953041316',
+  '1013715672',
+  '1014040494',
+  '1014040495',
+  '1014040496',
+  '1085366835',
+];
+const KEW_BLUE: [number, number, number] = [0.36, 0.58, 0.72];
 export const jackieMap: MapDef = {
   ...info,
   // one-off buildings at the Kew Gardens end (maps/jackie/landmarks/kew-blocks.ts)
@@ -375,6 +398,68 @@ export const jackieMap: MapDef = {
       { way: '631895243', edges: [4, 8.8], facing: 'concrete' },
       { way: '631895241', edges: [4, 5.7], facing: 'concrete' },
       { way: '5706853', edges: [13, 13] },
+      // the Kew Gardens interchange past the finish: its flyovers are new steel viaducts, light blue plate girders
+      // under pale concrete parapets on round-column bents (drive video westbound 0:05-0:17, every flyover in sight)
+      ...KEW_FLYOVERS.map((way) => ({
+        way,
+        facing: 'steel' as const,
+        paint: KEW_BLUE,
+        parapet: 'concrete' as const,
+        abutment: 'concrete' as const,
+        piers: 'bents' as const,
+      })),
+    ],
+    // Highland Blvd over the parkway behind the start line: the 1930s parkway's own stone-faced arch bridges (city bridge
+    // list: eastbound over the parkway, westbound over the parkway, westbound over the eastbound entrance ramp in two
+    // spans; drive video 0:18-0:26). Depths: the deck tops over the roads less the clearances, the posted ones a foot
+    // under the real ones; plates only where the video reads them.
+    deckArches: [
+      {
+        name: 'Highland Blvd eastbound over the parkway',
+        fascias: [
+          { edge: '1084963560.0', side: 0 },
+          { edge: '5681241.0', side: 1 },
+        ],
+        under: ['1084963557.1', '886750772.0'],
+        depth: [1.45, 2.5],
+        stone: HIGHLAND_GREY,
+        plates: {
+          crown: '11\'-8"',
+          side: '9\'-6"',
+          name: 'Highland Boulevard',
+        },
+      },
+      {
+        name: 'Highland Blvd westbound over the parkway',
+        fascias: [
+          { edge: '126109614.0', side: 0 },
+          { edge: '126109614.0', side: 1 },
+        ],
+        under: ['1084963557.1', '886750772.0'],
+        depth: [1.4, 2.6],
+        stone: HIGHLAND_BROWN,
+        plates: { crown: '11\'-8"', side: '9\'-2"' },
+      },
+      {
+        name: 'Highland Blvd westbound over the entrance ramp',
+        fascias: [
+          { edge: '126109614.0', side: 0 },
+          { edge: '126109614.0', side: 1 },
+        ],
+        under: ['stage'],
+        depth: [1.05, 1.9],
+        stone: HIGHLAND_BROWN,
+      },
+      {
+        name: 'Highland Blvd westbound over the service road',
+        fascias: [
+          { edge: '126109614.0', side: 0 },
+          { edge: '126109614.0', side: 1 },
+        ],
+        under: ['227074802.0'],
+        depth: [1.05, 1.9],
+        stone: HIGHLAND_BROWN,
+      },
     ],
     // Queens Blvd x Union Tpke over the Queens Blvd tunnel (the end zone): one paved plaza from the survey, the OSM
     // carriageways end on its rim (one source per junction)
@@ -887,6 +972,77 @@ export const jackieMap: MapDef = {
       lean: { deg: [0, 3], within: 12 },
       sink: 0.15,
     })),
+    // the woods floor within sight of the road: windfall limbs, root flares, stumps and a few logs (at the END of the list:
+    // a rule's index seeds its placement)
+    ...forestFloor({
+      woods: ['woods', 'trees', 'pine'],
+      old: ['woods', 'trees'],
+      trunkGap: 3.2,
+    }),
+    // thicker sward on the mown verge and the gore islands at the exits (the islands under the trees read bare and tan
+    // with 70 cards / 100 m2)
+    {
+      asset: 'spring_grass',
+      cover: ['verge'],
+      density: 120,
+      detail: true,
+      minRoadDist: 0.8,
+      maxSlope: 0.5,
+      scale: [0.55, 0.95],
+    },
+    // grass in the lidar woods too: low green between the plants (the splat says so, the cards did not: only the generated
+    // `trees` cover had tufts, so the floor near the exits and islands read as bare tan soil); thinner in autumn
+    ...(
+      [
+        [['spring', 'summer'], 170],
+        [['autumn'], 60],
+      ] as const
+    ).map(([season, density]): ScatterRule => ({
+      asset: 'grass_tuft',
+      season: [...season],
+      cover: ['woods'],
+      density,
+      detail: true,
+      mask: { scale: 9, threshold: -0.5 },
+      minRoadDist: 1,
+      maxSlope: 0.6,
+      scale: [0.7, 1.2],
+    })),
+    // the open grass is not a carpet either: coarse tufts with a weed margin, patches of seeding grass on the slopes past
+    // the mown strip and a few dry patches (summer; the mown strip itself keeps its even sward). After `forestFloor`: a
+    // rule's index seeds its placement.
+    {
+      asset: 'grass_tuft',
+      cover: ['grass', 'verge', 'shrub'],
+      density: 36,
+      detail: true,
+      mask: { scale: 7, threshold: 0.05 },
+      minRoadDist: 1.4,
+      maxSlope: 0.6,
+      scale: [0.8, 1.4],
+    },
+    {
+      asset: 'tall_grass',
+      season: ['summer', 'autumn'],
+      cover: ['grass', 'shrub'],
+      density: 45,
+      detail: true,
+      mask: { scale: 12, threshold: 0.2 },
+      minRoadDist: 3,
+      maxSlope: 0.6,
+      scale: [0.9, 1.3],
+    },
+    {
+      asset: 'dry_grass',
+      season: ['summer'],
+      cover: ['grass', 'verge', 'shrub'],
+      density: 50,
+      detail: true,
+      mask: { scale: 9, threshold: 0.3 },
+      minRoadDist: 1.6,
+      maxSlope: 0.6,
+      scale: [0.45, 0.85],
+    },
   ],
   roadside: [
     // Curve warning boards on the outside of the tight bends (drive videos: the tall narrow chevron board, one black

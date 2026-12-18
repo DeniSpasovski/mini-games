@@ -104,8 +104,7 @@ export class FarGround {
           nx: this.nx,
           nz,
           chunkStep: this.q,
-          // (no road-opening pass: ~27 height samples a vertex; a far road in a cut is out of sight anyway)
-          closed: true,
+          // (roads opened as on the coarse tiles: a far ground with none stood up to 5 m over Jackie's sunken roads)
         },
         (r) => this.put(s, r0 * this.q, nz, r),
       );

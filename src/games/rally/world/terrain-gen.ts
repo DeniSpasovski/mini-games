@@ -3963,12 +3963,13 @@ export class TerrainGenerator {
     const wob = this.detailNoise.fbm(x / 9 + 7, z / 9 - 3, 2);
     const grain = this.detailNoise.noise2(x / 1.3 + 31, z / 1.3 - 17);
     const band = 1 - smoothstep(0.8 + 1.6 * wob, 1.8 + 1.6 * wob, e);
+    // (aerials: worn at the pavement edges, grassy in the middle; fewer bare sandy patches than the first pass)
     const bare = smoothstep(
-      0.42,
-      0.62,
+      0.5,
+      0.7,
       this.detailNoise.fbm(x / 6 - 13, z / 6 + 29, 3),
     );
-    const g = (0.5 + 0.12 * grain) * (1 - bare) + 0.12 * bare;
+    const g = (0.68 + 0.12 * grain) * (1 - bare) + 0.18 * bare;
     const cover = [
       g * (1 - band) + 0.06 * band,
       (1 - g - 0.04) * (1 - band) + 0.74 * band,
@@ -4037,6 +4038,60 @@ export class TerrainGenerator {
     if (w <= 0) return;
     const scree = [0.05, 0.15, 0.5, 0.3];
     for (let i = 0; i < 4; i++) out[i] += (scree[i] - out[i]) * w;
+  }
+
+  /**
+   * 0..1: a patch of broken stone (`terrain.rubble`, the terrain material's rubble scan) at (x, z), `roadDist` m from the
+   * stage road's centre (half width `roadHw`): the chips fallen off a cut bank, lying on its foot and the lowest
+   * metre of its face, in patches of 2 - 6 m (the shader rags their edges). Not on the road's gravel.
+   */
+  rubbleAt(x: number, z: number, roadDist: number, roadHw: number): number {
+    const rb = this.map.terrain.rubble;
+    if (!rb || !(roadDist < Infinity)) return 0;
+    const edge = roadDist - roadHw;
+    if (edge < 0.2 || edge > 5) return 0;
+    const q = this.road.query(x, z, this.sq);
+    if (!q.found) return 0;
+    let foot: number;
+    if (rb.at === 'rockCuts') {
+      // (as the scree splat: the band below the face, `rockCuts.foot`; a retaining wall's foot is the grass verge)
+      const rc = this.map.road.rockCuts;
+      if (!rc || this.rockCutWall(q.along, q.lateral)) return 0;
+      const sh = this.map.road.shoulder;
+      if (edge > sh + rc.foot + 2.5) return 0;
+      foot =
+        this.rockCutWeightAt(
+          x,
+          z,
+          this.naturalHeight(x, z) - q.height,
+          q.along,
+          q.lateral,
+        ) *
+        smoothstep(sh - 0.2, sh + 0.5, edge) *
+        (1 - smoothstep(sh + rc.foot + 0.6, sh + rc.foot + 2.5, edge));
+    } else {
+      // The land beside the road: low here, rising steeply right behind (the toe) and on to a real bank further out.
+      const p = this.road.at(q.along);
+      const sd = q.lateral >= 0 ? 1 : -1;
+      const ox = p.tz * sd;
+      const oz = -p.tx * sd;
+      const h0 = this.naturalHeight(x, z) - p.y;
+      if (h0 > 1.6) return 0;
+      const h2 = this.naturalHeight(x + ox * 2, z + oz * 2) - p.y;
+      const h4 = this.naturalHeight(x + ox * 4, z + oz * 4) - p.y;
+      const minRise = rb.minRise ?? 1.2;
+      foot =
+        smoothstep(0.9, 1.5, h2 - h0) *
+        smoothstep(minRise, minRise + 0.8, Math.max(h2, h4)) *
+        (1 - smoothstep(0.5, 1.3, h0));
+    }
+    if (foot <= 0.01) return 0;
+    // Patches: two scales of noise, `cover` of the foot over the threshold.
+    const n =
+      0.65 * this.detailNoise.noise2(x / 4.2 + 13.1, z / 4.2 - 7.7) +
+      0.35 * this.detailNoise.noise2(x / 1.7 - 3.3, z / 1.7 + 21.9);
+    const t = 0.7 - 1.4 * rb.cover;
+    return foot * smoothstep(t - 0.2, t + 0.25, n);
   }
 
   /** `MapDef.terrain.lawns` with their bounds and moisture. */

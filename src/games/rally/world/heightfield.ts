@@ -116,6 +116,8 @@ export interface HeightArrays {
   heights: Float32Array;
   normals: Float32Array;
   splat: Uint8Array;
+  /** (N+1)^2 x 2, 0..255: [rubble patch, bank shade] (the terrain's `ground` attribute). */
+  ground: Uint8Array;
 }
 
 export class HeightChunk {
@@ -125,6 +127,8 @@ export class HeightChunk {
   readonly normals: Float32Array;
   /** (N+1)^2 RGBA splat weights 0..255 [grass, dirt, rock, gravel]. */
   readonly splat: Uint8Array;
+  /** (N+1)^2 x 2 [rubble, bank shade] 0..255 (`TerrainGenerator.rubbleAt`, `bankShade`). */
+  readonly ground: Uint8Array;
   lastUsed = 0;
 
   constructor(
@@ -138,6 +142,7 @@ export class HeightChunk {
     this.heights = from?.heights ?? new Float32Array((n + 3) * (n + 3));
     this.normals = from?.normals ?? new Float32Array((n + 1) * (n + 1) * 3);
     this.splat = from?.splat ?? new Uint8Array((n + 1) * (n + 1) * 4);
+    this.ground = from?.ground ?? new Uint8Array((n + 1) * (n + 1) * 2);
   }
 
   /** Height at grid vertex (i, j), i/j in [-1, N+1]. */
@@ -273,6 +278,9 @@ export class Heightfield implements TerrainSampler {
       }
       yield;
     }
+    // (the bank shade reads the heights as sampled: a neighbour chunk shares them, the crest filter below may not)
+    const shadeOn = (gen.map.terrain.bankShade ?? 0) > 0;
+    const raw = shadeOn ? c.heights.slice() : undefined;
     // (the New York ground rules only: `TerrainGenerator.nycGround`)
     if (gen.nycGround) {
       // Thin crests out (a 3 x 3 morphological opening: the min, then the max of the mins): whatever stands more than RIDGE
@@ -324,13 +332,23 @@ export class Heightfield implements TerrainSampler {
         c.normals[ni++] = dz / len;
         const x = x0 + i * cell;
         const z = z0 + j * cell;
-        gen.splat(x, z, 1 - ny, roadDist[si >> 2], roadHw[si >> 2], sp);
+        const v = si >> 2;
+        gen.splat(x, z, 1 - ny, roadDist[v], roadHw[v], sp);
         c.splat[si++] = Math.round(sp[0] * 255);
         c.splat[si++] = Math.round(sp[1] * 255);
         c.splat[si++] = Math.round(sp[2] * 255);
         c.splat[si++] = Math.round(sp[3] * 255);
+        c.ground[v * 2] = Math.round(
+          gen.rubbleAt(x, z, roadDist[v], roadHw[v]) * 255,
+        );
       }
       yield;
+    }
+    if (raw) {
+      yield;
+      bankShade(raw, c.ground, (i, j) =>
+        gen.height(x0 + i * cell, z0 + j * cell),
+      );
     }
     this.generated++;
     if (this.cache?.recording)
@@ -338,6 +356,7 @@ export class Heightfield implements TerrainSampler {
         heights: c.heights,
         normals: c.normals,
         splat: c.splat,
+        ground: c.ground,
       } satisfies HeightArrays);
     return c;
   }
@@ -413,6 +432,65 @@ export class Heightfield implements TerrainSampler {
     const o = (j * (CHUNK_CELLS + 1) + i) * 4;
     for (let k = 0; k < 4; k++) out[k] = c.splat[o + k] / 255;
   }
+}
+
+/** Cells round a chunk the bank shade looks out to (m on the 1 m grid). */
+const SHADE_R = 4;
+/** Directions the bank shade looks along (unit steps on the grid). */
+const SHADE_DIRS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+];
+/** Bank shade per unit of mean horizon above the local slope (0.35 = the foot of a ~45 degree bank on one side). */
+const SHADE_GAIN = 2.4;
+
+/**
+ * The bank shade (`terrain.bankShade`) of a chunk into `ground` (byte 1 of each vertex): ambient occlusion of the 1 - 4 m
+ * relief: in 8 directions the highest rise over the vertex's own tangent plane (so an even slope is not shaded, only a
+ * hollow, a ditch, the foot of a bank), as the sine of its angle, averaged. `heights` = the chunk's (N+3)^2 sampled
+ * heights (1-cell border); `far(i, j)` = the height of a grid point further out.
+ */
+export function bankShade(
+  heights: Float32Array,
+  ground: Uint8Array,
+  far: (i: number, j: number) => number,
+): void {
+  const n = CHUNK_CELLS;
+  const R = SHADE_R + 1;
+  const W = n + 1 + 2 * R;
+  const g = new Float32Array(W * W);
+  for (let j = -R; j <= n + R; j++)
+    for (let i = -R; i <= n + R; i++)
+      g[(j + R) * W + (i + R)] =
+        i >= -1 && i <= n + 1 && j >= -1 && j <= n + 1
+          ? heights[(j + 1) * (n + 3) + (i + 1)]
+          : far(i, j);
+  for (let j = 0; j <= n; j++)
+    for (let i = 0; i <= n; i++) {
+      const k = (j + R) * W + (i + R);
+      const h0 = g[k];
+      const gx = (g[k + 1] - g[k - 1]) / 2;
+      const gz = (g[k + W] - g[k - W]) / 2;
+      let sum = 0;
+      for (const [dx, dz] of SHADE_DIRS) {
+        const len = Math.hypot(dx, dz);
+        let best = 0;
+        for (let r = 1; r <= SHADE_R; r++) {
+          const rise = g[k + r * (dz * W + dx)] - h0 - r * (gx * dx + gz * dz);
+          const t = rise / (r * len);
+          if (t > best) best = t;
+        }
+        sum += best / Math.sqrt(1 + best * best);
+      }
+      const v = Math.min(1, (sum / SHADE_DIRS.length) * SHADE_GAIN);
+      ground[(j * (n + 1) + i) * 2 + 1] = Math.round(v * 255);
+    }
 }
 
 function key(cx: number, cz: number): number {

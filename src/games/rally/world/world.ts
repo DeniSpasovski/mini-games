@@ -1,3 +1,4 @@
+import { setRoadLitter } from './road-litter';
 import { puddleDepth } from '../puddles';
 import { Vector3 } from 'three';
 import {
@@ -244,6 +245,8 @@ export class World implements GroundProvider {
   constructor(
     readonly map: MapDef,
     stage?: StageDef | string,
+    /** Thin the deep woods (`ScatterRule.deep`); the game's free drive does not. */
+    thinDeep = true,
   ) {
     this.stageDef =
       typeof stage === 'object'
@@ -335,6 +338,10 @@ export class World implements GroundProvider {
     setPackSeason(mapSeason(map.environment));
     setRoadTone(map.road.tone ?? 1);
     setRoadCanopy(!map.road.noCanopyShade);
+    setRoadLitter(
+      map.road.roadLitter,
+      this.roadSpawn(this.stage.start).position.y,
+    );
     this.scatter = new ScatterField(
       this.analytic,
       this.road,
@@ -366,6 +373,7 @@ export class World implements GroundProvider {
       this.heightfield,
       {
         landcover: this.gen.landcover,
+        thinDeep,
         paths: this.gen.paths,
         channels: this.gen.channels,
         lakes: this.gen.lakes,
@@ -787,6 +795,19 @@ export class World implements GroundProvider {
       this.stageDef.finishSign,
     );
     for (const c of this.signs.colliders) this.scatter.addFixedCollider(c);
+    // The arch blowers' generators (stage-signs.ts).
+    for (const p of this.signs.props)
+      this.scatter.addFixed({
+        asset: p.asset,
+        variant: 0,
+        x: p.x,
+        y: this.analytic.height(p.x, p.z),
+        z: p.z,
+        rotY: p.rotY,
+        scale: 1,
+        tiltX: 0,
+        tiltZ: 0,
+      });
     for (const b of this.signs.finishBoards)
       this.scatter.addFixed({
         asset: 'finish_board',

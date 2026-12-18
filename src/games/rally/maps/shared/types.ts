@@ -108,6 +108,12 @@ export interface MapDef {
    */
   treeCrownHigh?: { height: number; reach: number };
   /**
+   * Scattered trees end at most this far from the camera (m), below the quality's `forestDistance`; the far forest
+   * (far tree impostors, then the canopy shell) takes over from here. For a flat, closed forest, where the trees past it
+   * stand behind the first rows and only cost GPU time; not for a map with views over the woods (a climb, a ridge).
+   */
+  forestDistance?: number;
+  /**
    * Hero trees near the stage road: within `dist` m of its edge, `share` of the scattered trees of a generated species
    * (the `swap` key: a tree asset id) stand as its pack model instead (`asset`, a `pack_*` id, at `scale` x the rule's scale), not nearer
    * than `minRoadDist`. The forest beyond stays generated. world/scatter.ts.
@@ -855,6 +861,23 @@ export interface TerrainDef {
    * and scree fanned out up to `reach` m (default 10) below them (world/terrain-gen.ts `paintTalus`).
    */
   talus?: { slope: [number, number]; reach?: number };
+  /**
+   * Patches of broken stone (the `rubble` ground scan) at the foot of the stage road's cut banks, where chips fall off
+   * the face (world/terrain-gen.ts `rubbleAt`): `at` 'rockCuts' = only below the `RoadDef.rockCuts` faces, 'banks' = below
+   * any steep bank that rises `minRise` m (default 1.2) within 4 m beyond its foot. `cover` 0..1 = share of the foot in
+   * patches; `tint` multiplies the grey scan (the local stone's colour, default white).
+   */
+  rubble?: {
+    at: 'rockCuts' | 'banks';
+    cover: number;
+    minRise?: number;
+    tint?: string;
+  };
+  /**
+   * Darker ground in hollows and along the foot of banks, baked per vertex from the 1 m terrain (ambient occlusion of
+   * the 1 - 4 m relief, on top of the screen-space AO and canopy shadows): its strength 0..1 (0 / unset = off).
+   */
+  bankShade?: number;
   /** Channel kinds (e.g. `stream`) whose bed is washed pebbles and stones instead of earth. */
   streamBeds?: string[];
   /**
@@ -968,6 +991,15 @@ export interface RoadDef {
    * they lay soft blotches on the tarmac with no crown to match. The terrain and verges keep them. Default false.
    */
   noCanopyShade?: boolean;
+  /**
+   * Fallen litter on the paved and gravel roads under the crowns (world/road-litter.ts): `amount` scales it (default
+   * 1; past 2.5 it is also gathered from the woods ~25 m round); `climb` ramps it to `climb.amount` over `rise` metres
+   * above the stage start (a road climbing out of a town into the forest). (`litter` is the verge's earth band.)
+   */
+  roadLitter?: {
+    amount?: number;
+    climb?: { rise: [number, number]; amount: number };
+  };
   /** Window (m) used to smooth the terrain-following road height. */
   smoothing: number;
   /** Max longitudinal grade (0.12 = 12%). The terrain is cut / filled to match. Jumps (dy) are added after. */
@@ -1479,6 +1511,12 @@ export interface ScatterRule {
   tilt?: number;
   /** Align to terrain normal (rocks) instead of upright (trees). */
   alignToGround?: boolean;
+  /**
+   * Long props (logs): half length (m at scale 1) along the model's X. Laid on the ground at both ends (pitched to the
+   * line between the two ground heights, no roll) instead of tilted to the normal under its middle, so an end does not
+   * float over a hummock.
+   */
+  span?: number;
   /** Sink into the ground (m), hides bases on slopes. */
   sink?: number;
   /** Only on these land cover classes (maps with `landcover`). */
@@ -1522,6 +1560,16 @@ export interface ScatterRule {
    * scrub under the canopy model's 3 m floor.
    */
   canopy?: { full: number; min: number; height?: number; open?: boolean };
+  /**
+   * Deep in the woods only `keep` of the instances (picked by a hash of the spot: the kept ones stay as they are): past
+   * `from` m from the stage road's edge and from every land cover cell outside `woods` (a meadow, a clearing, water:
+   * its tree line is a first row too). The first rows on every open side stay whole; past the road query's reach the
+   * road distance is the coarse far field's. Free drive keeps every tree (`ScatterContext.thinDeep`). `rows` (m, default
+   * `from`): past `from` from the road, the trees deeper than this behind every open side are marked `deep` (always an
+   * impostor, trees/draw.ts) though not thinned: a tree line keeps its first rows as trees. world/scatter.ts, Landcover
+   * `depthAt`.
+   */
+  deep?: { from: number; keep: number; woods: string[]; rows?: number };
   /**
    * A rock band (asset `rock_outcrop`, world/outcrops.ts): each point grows a row of `pieces` along the contour, faces
    * down the slope, `step` m apart at scale 1 (default 2.6), leant back by `lean` x the slope angle (default 0.35);
@@ -1968,6 +2016,32 @@ export interface GroundTint {
    * blue sky reads as a pale mint frost on the floor 20 - 60 m out.
    */
   sheen?: number;
+  /**
+   * Depth of the soft ground, 0..1 (default 0): tussocks and hummocks in the grass, litter and soil (a bump and darker hollows
+   * between them, `terrain-material.ts` `uDepth`), so the floor is not one flat sheet.
+   */
+  depth?: number;
+  /**
+   * What the openings between the tussocks show out in the open (no crowns over them), as soil and stone shares 0..1; the
+   * rest is litter. Default soil 0.12, stone 0 (under the crowns always so): a dry hillside shows dusty soil, karst turf
+   * its limestone.
+   */
+  bare?: {
+    soil?: number;
+    stone?: number;
+    /** The stone's mean colour (sRGB hex; default the map's rubble tint over the dark scan): pale for limestone. */
+    colour?: string;
+  };
+  /**
+   * Share of `depth` kept out from under the tree crowns, 0..1 (default 1 = the same everywhere): a parkway's mown verge and
+   * lawns stay a short sward while its woods get the full tussocks and hollows.
+   */
+  depthOpen?: number;
+  /**
+   * Straw drifts and a stronger light / dark mottle in the grass, 0..1 (default 0): a sward that is not one even green, for
+   * unmown slopes and tired verges.
+   */
+  straw?: number;
 }
 
 /**

@@ -543,7 +543,8 @@ export class FarForest {
       if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) continue;
       const k = j * this.nx + i;
       const r = lv.info.crown.r[0] * inst.scale;
-      const a = Math.PI * r * r;
+      // (a tree kept in thinned deep woods stands in for the dropped ones: `ScatterInstance.weight`)
+      const a = Math.PI * r * r * (inst.weight ?? 1);
       this.area[k] += a;
       this.top[k] += a * (inst.y + lv.info.height * inst.scale * TOP);
       // The cell's tree: each tree takes it with chance (its area / the area so far), so species keep their mix.

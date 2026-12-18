@@ -2,7 +2,6 @@ import { expect, test } from '@rstest/core';
 import { Rng } from '../../src/shared/rng';
 import {
   CHAIN_DELAY_S,
-  FUSE_S,
   PLAYER_RADIUS,
   ROUND_S,
   STEP,

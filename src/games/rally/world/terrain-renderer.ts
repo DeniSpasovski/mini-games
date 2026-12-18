@@ -16,6 +16,7 @@ import type { TerrainGenerator } from './terrain-gen';
 import {
   getTerrainMaterial,
   setCulvertHoles,
+  setBankShade,
   setGroundMoisture,
   setGroundTint,
 } from './terrain-material';
@@ -48,6 +49,8 @@ const TOP = 8;
 const MERGE_SLACK = 2;
 /** Metres of camera travel before the tile plan is redone (well inside the 10% LOD hysteresis). */
 const REPLAN = 8;
+/** Added to the rank of a build that only coarsens a tile (`plan`): after every other one. */
+const COARSEN_LAST = 1e6;
 /** Build time a tile near the car may take in a frame whatever the budget (ms): the car must never outrun it. */
 const URGENT_MS = 2.5;
 /** Tile builds handed to the terrain worker at once (`TerrainOptions.jobs`). */
@@ -119,6 +122,8 @@ export class TerrainRenderer {
   private heightAbove = 0;
   /** Where the tile plan was last made (re-planned after REPLAN m of travel). */
   private planned = { x: Infinity, z: Infinity, h: 0 };
+  /** Direction of travel between the last two plans (unit XZ; 0 = none yet): the builds ahead of it go first. */
+  private heading = { x: 0, z: 0 };
   private want = new Map<number, Want>();
   /** Builds of the current plan, nearest first; `next` = the first not yet done. */
   private todo: Want[] = [];
@@ -158,6 +163,10 @@ export class TerrainRenderer {
       mapSeason(world.map.environment),
     );
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
+    setBankShade(
+      world.map.terrain.bankShade ?? 0,
+      world.map.terrain.rubble?.tint,
+    );
     // Materials first drawn after the load (the far tiles of a v2 map come from the terrain worker after it; no culvert
     // at the start line): an empty mesh carries each through the loading warm-up, so its program compiles there, and
     // hides itself once drawn.
@@ -184,6 +193,7 @@ export class TerrainRenderer {
     g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(9), 3));
     g.setAttribute('splat', new BufferAttribute(new Uint8Array(12), 4, true));
+    g.setAttribute('ground', new BufferAttribute(new Uint8Array(6), 2, true));
     const warm = new Mesh(g, material);
     warm.name = name;
     warm.receiveShadow = true;
@@ -224,6 +234,14 @@ export class TerrainRenderer {
     }
     if (this.far && jobsOn) this.far.update();
     if (moved) {
+      const mx = focus.x - p.x;
+      const mz = focus.z - p.z;
+      const ml = Math.hypot(mx, mz);
+      // (not across a teleport: a restart, the map viewer's jumps)
+      if (ml > 0 && ml < 200) {
+        this.heading.x = mx / ml;
+        this.heading.z = mz / ml;
+      }
       p.x = focus.x;
       p.z = focus.z;
       p.h = h;
@@ -365,7 +383,22 @@ export class TerrainRenderer {
     const todo: Want[] = [];
     for (const [k, w] of want)
       if (this.tiles.get(k)?.lod !== w.lod) todo.push(w);
-    todo.sort((a, b2) => a.d - b2.d);
+    // Nearest first, but at speed one worker cannot keep up with every build: the ground ahead goes before the ground
+    // behind (counted as far again as it lies behind), and a tile coarser than the one there waits until the rest is
+    // built (the finer one stays meanwhile; a quarter of the builds on a drive).
+    const { x: hx, z: hz } = this.heading;
+    const rank = new Map<Want, number>();
+    for (const w of todo) {
+      const t = this.coveringTile(w.cx, w.cz);
+      const behind =
+        -((w.cx + w.span / 2) * cs - focus.x) * hx -
+        ((w.cz + w.span / 2) * cs - focus.z) * hz;
+      rank.set(
+        w,
+        w.d + Math.max(0, behind) + (t && t.lod < w.lod ? COARSEN_LAST : 0),
+      );
+    }
+    todo.sort((a, b2) => rank.get(a)! - rank.get(b2)!);
     // (worker answers for builds the new plan no longer has)
     if (this.inflight.size) {
       const keep = new Set(todo.map(spareKey));
@@ -738,6 +771,8 @@ export class TerrainRenderer {
     const spl = sampled?.spl ?? new Uint8Array(vcount * 4);
     const cell = this.world.heightfield.cell;
     const skirt = 1.5 * step;
+    // (LOD0 only: the rubble patches and bank shade, `HeightChunk.ground`; the far material has neither)
+    const gnd = lod === 0 ? new Uint8Array(vcount * 2) : undefined;
 
     // Only LOD0 (near the car) needs the exact 1 m physics heightfield; coarser
     // LODs sample the generator at their own resolution (much cheaper).
@@ -767,6 +802,8 @@ export class TerrainRenderer {
           nor[v * 3 + 1] = c.normals[s * 3 + 1];
           nor[v * 3 + 2] = c.normals[s * 3 + 2];
           for (let q = 0; q < 4; q++) spl[v * 4 + q] = c.splat[s * 4 + q];
+          gnd![v * 2] = c.ground[s * 2];
+          gnd![v * 2 + 1] = c.ground[s * 2 + 1];
         }
       }
     } else if (!sampled) {
@@ -794,6 +831,7 @@ export class TerrainRenderer {
       pos[sv * 3 + 2] = pos[v * 3 + 2];
       nor.copyWithin(sv * 3, v * 3, v * 3 + 3);
       spl.copyWithin(sv * 4, v * 4, v * 4 + 4);
+      gnd?.copyWithin(sv * 2, v * 2, v * 2 + 2);
       sv++;
     };
     for (let i = 0; i < nx; i++) edge(i, 0);
@@ -805,6 +843,7 @@ export class TerrainRenderer {
     g.setAttribute('position', new BufferAttribute(pos, 3));
     g.setAttribute('normal', new BufferAttribute(nor, 3));
     g.setAttribute('splat', new BufferAttribute(spl, 4, true));
+    if (gnd) g.setAttribute('ground', new BufferAttribute(gnd, 2, true));
     g.setIndex(this.indexFor(nx, nz));
     g.computeBoundingSphere();
     g.computeBoundingBox();

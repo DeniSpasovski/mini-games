@@ -1,4 +1,5 @@
 import { greenInSpring, seedingGrass } from '../shared/seasonal-grass';
+import { forestFloor } from '../shared/forest-floor';
 import {
   buildingsFromData,
   hairpinRails,
@@ -643,6 +644,10 @@ export const vodnoMap: MapDef = {
     // Bare schist and its scree where the hillside steepens past ~25-30 deg (the elevation data tops out at ~30 deg
     // near the road: the spurs of 650-850 m, 1 300-1 400 m and 2 550-2 750 m).
     talus: { slope: [0.09, 0.13], reach: 12 },
+    // Chips fallen off the rock faces, in patches along their foot; hollows and bank feet a shade darker.
+    // (the chips weather brown like the faces above them)
+    rubble: { at: 'rockCuts', cover: 0.7, tint: '#d9b89a' },
+    bankShade: 0.6,
     flatAreas: VODNO_FLATS,
     pads: [
       ...LOT_PADS,
@@ -740,6 +745,8 @@ export const vodnoMap: MapDef = {
     tone: 0.72,
     // (no baked tree-shadow blotches on the tarmac past the sun's shadow maps)
     noCanopyShade: true,
+    // (fallen leaves: few in the swept streets of the start, more as the road climbs into the oak woods)
+    roadLitter: { amount: 0.4, climb: { rise: [40, 250], amount: 2.5 } },
     smoothing: 40,
     // The real road is graded (average 5.4 %, short ramps in the hairpins); the ~30 m elevation data on 30 % slopes
     // asks for 25 % in places (an OSM line a few metres off on a steep slope reads metres of height): cap it, the road
@@ -1383,6 +1390,7 @@ export const vodnoMap: MapDef = {
       sink: 0.04,
     },
     // Detail: dry grass in the open (green in spring), green tufts in the woods.
+    // (a third thinner in summer and autumn: the dry hill shows dusty soil between the tufts; spring keeps its full green)
     ...greenInSpring({
       asset: 'dry_grass',
       cover: DRY,
@@ -1391,7 +1399,7 @@ export const vodnoMap: MapDef = {
       minRoadDist: 1,
       maxSlope: 0.55,
       scale: [0.7, 1.4],
-    }),
+    }).map((r) => (r.season?.includes('summer') ? { ...r, density: 160 } : r)),
     {
       asset: 'grass_tuft',
       cover: [...WOODS, 'trees', 'orchard'],
@@ -1406,6 +1414,14 @@ export const vodnoMap: MapDef = {
       verge: 420,
       fallow: 180,
       fallowCover: ['grass', 'shrub', 'bare'],
+    }),
+    // The coppice floor near the road: dead limbs and old coppice stools (no big logs: thin wood, gathered for firewood)
+    ...forestFloor({
+      woods: [...WOODS, 'trees'],
+      trunkGap: 3.5,
+      limbs: 5,
+      stumps: 0.6,
+      underCrowns: true,
     }),
   ],
   roadside: [

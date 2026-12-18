@@ -18,6 +18,7 @@ import horizon from './horizon.json';
 import { galichicaInfo as info } from './info';
 import { galichicaLotPads } from './service-park';
 import { forestEdge } from '../shared/forest-edge';
+import { forestFloor } from '../shared/forest-floor';
 
 /**
  * "Galichica" - the pass road over Galichica mountain (national park, North Macedonia) between Lake Ohrid (west, 693 m)
@@ -102,6 +103,9 @@ export const galichicaMap: MapDef = {
     maxGrade: 0.11,
     surface: 'tarmac',
     texture: 'road_tarmac',
+    // (a quiet mountain road through the woods: as many fallen leaves as the top of Vodno; its woods stand back from the
+    // road, so past 2.5 they are gathered from further round: world/road-litter.ts)
+    roadLitter: { amount: 3.5 },
     points: routePoints(data.route, () => 5.6),
   },
   scatter: [
@@ -341,6 +345,14 @@ export const galichicaMap: MapDef = {
       woods: ['trees', 'beech', 'pine'],
       young: ['hornbeam_tree', 'oak_tree'],
       open: ['shrub'],
+    }),
+    // The woodland floor near the road: limbs under the coppice, deadwood in the beech forest of the national park (logs,
+    // root flares, stumps)
+    ...forestFloor({
+      woods: ['beech', 'trees'],
+      old: ['beech'],
+      trunkGap: 3.5,
+      logs: 0.9,
     }),
   ],
   roadside: [
