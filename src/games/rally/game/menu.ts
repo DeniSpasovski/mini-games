@@ -89,6 +89,7 @@ import {
   loadSettings,
   saveSettings,
   type BloomLevel,
+  type MotionBlurLevel,
   type ObjectDistance,
   type RenderScale,
   type RallySettings,
@@ -1852,6 +1853,19 @@ export function buildOptions(opts: {
       (v) => set({ ambientOcclusion: v }),
     ),
     'soft shadows in corners and under cars · High graphics only · costs GPU',
+  );
+  row(
+    'Motion blur',
+    choice(
+      [
+        ['off', 'Off'],
+        ['low', 'Low'],
+        ['high', 'High'],
+      ] as [MotionBlurLevel, string][],
+      s.motionBlur,
+      (v) => set({ motionBlur: v }),
+    ),
+    'the road and trees streak with speed, the car stays sharp · High graphics only · costs GPU',
   );
   row(
     'Stage cache',
