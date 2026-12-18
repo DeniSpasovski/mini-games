@@ -9,8 +9,10 @@ import { World } from '../../src/games/rally/world/world';
  * so its stored times stay comparable. A stage whose road really changes gets a times version bump and a new fixture
  * row (AGENTS.md "Rally times versions").
  */
-type Row = (typeof fixture.stages)['test'];
-const rows = fixture.stages as Record<string, Row>;
+type Row = Omit<(typeof fixture.stages)['test'], 'spawn'> & {
+  spawn: { position: { x: number; z: number }; heading: number };
+};
+const rows: Record<string, Row> = fixture.stages;
 
 describe.each(
   ALL_STAGE_DEFS.filter((d) => rows[d.stage.id]).map(
