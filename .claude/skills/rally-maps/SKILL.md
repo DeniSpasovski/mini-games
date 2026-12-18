@@ -271,7 +271,7 @@ Owner rules - a review fails on any of these:
   a carriageway.
 - Fences / railings never cross a road: a rim fence keeps a street off the drop to the parkway, it never stands on a street, plaza or
   bridge deck, and never bridges a gap (one railing per run of fenced wall rows, `cut-wall-mesh.ts`). Where OSM puts a street's lane on
-  the wall line, move the street off the cut (`MOVED_NODES` in Jackie v1's map.ts, git history); a junction plaza stays between the headwalls.
+  the wall line, move the street off the cut; a junction plaza stays between the headwalls.
   Check every new wall / plaza / street change at the bridge start and end for a railing across the road.
 
 Where it lives: path pipeline in `TerrainGen` (`world/under-bridges.ts`: `separateStreets`, `alignParallelDecks`, ...), trench and deck
