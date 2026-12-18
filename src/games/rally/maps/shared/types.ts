@@ -897,6 +897,13 @@ export interface TerrainDef {
    * the ditch (world/reed-bed.ts).
    */
   ditches?: DitchDef;
+  /**
+   * Open fields are not flat (world/terrain-gen.ts `fieldReliefAt`, on the land before the roads are carved): field
+   * parcels (`landcover.fields`) get the plough's broad lands along the strips, a raised balk between parcels and low
+   * swells; `meadow` covers get tussocky hummocks 1.5 - 3 m across over gentle swells. Strength 0..1 each (default 1
+   * where set). Held flat on pads, flat areas and next to channels; the road and lane banks blend it out as before.
+   */
+  fieldRelief?: { crop?: number; meadow?: number; meadowCovers?: string[] };
   flatAreas: FlatArea[];
   /** Graded lots / yards (real-world maps with landmarks), applied after the flat areas. */
   pads?: PadDef[];
@@ -987,6 +994,21 @@ export interface RoadDef {
   shoulder: number;
   /** Ditch depth just outside the verge (m). */
   ditch: number;
+  /**
+   * The grass verge past the shoulder is not flat (world/verge-relief.ts `FIELD_VERGE`, terrain-gen.ts `carveRoad`):
+   * hummocks, the ditch's spoil / the plough's headland ridge on its field side in stretches, the ditch silted up or
+   * dug deeper along the road (`ditchVary`, share of `ditch`), the inside of tight bends worn down. Over `width` m past
+   * the shoulder (default 3.2), between `from` and `to` m along; built-up covers (`flat`) keep hummocks only, at half
+   * height. The drawn land and the physics read the same 1 m grid, so the car feels it.
+   */
+  verge?: {
+    amount?: number;
+    width?: number;
+    ditchVary?: number;
+    from?: number;
+    to?: number;
+    flat?: string[];
+  };
   /** Centre crown height (m). */
   crown: number;
   /**
@@ -1939,6 +1961,17 @@ export interface EnvironmentDef {
   cloudShadow?: number;
   /** How dark the baked far tree shadows on the ground get (world/canopy-shadows.ts), 0..1 (default 0.6). */
   canopyShadow?: number;
+  /**
+   * Sun flecks through the tree crowns, 0..1 (default 0 = the plain leafy holes): the crowns' shadows in the sun's map
+   * open up (gaps lined up along the sun, trees/materials.ts `PROXY_HOLES`) and the baked far shadows get the same
+   * flecks (engine/world-shading.ts `wsCanopyDark`).
+   */
+  canopyGaps?: number;
+  /**
+   * Trunk feet (world/trunk-shade.ts), 0..1 (default 0 = off): the ground darkens in a ring round each tree's trunk
+   * (less sky light, damper soil and litter), baked around the camera.
+   */
+  trunkShade?: number;
   /** Foliage wind sway multiplier (default 1, 0 = still). */
   wind?: number;
   /**
@@ -2046,6 +2079,12 @@ export interface GroundTint {
     stone?: number;
     /** The stone's mean colour (sRGB hex; default the map's rubble tint over the dark scan): pale for limestone. */
     colour?: string;
+    /**
+     * More stone up on the high pasture: from world height `from` m (map metres above the map's zero) to `to` m the stone
+     * share rises to `stone` and the outcrops grow (Galichica's top pasture: the karst plateau). A map with it also lets
+     * the far tiles' stone onto steeper ground.
+     */
+    high?: { from: number; to: number; stone: number };
   };
   /**
    * Share of `depth` kept out from under the tree crowns, 0..1 (default 1 = the same everywhere): a parkway's mown verge and

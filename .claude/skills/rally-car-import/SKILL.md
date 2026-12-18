@@ -417,7 +417,7 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   with a `url` reopens it (new tab id - pass it explicitly). A hung `navigate` means the same; do not retry in a loop.
 - **Converter changes (`stl-to-glb.mjs`, `chartBoxes`) must not move geometry**: after a rebuild compare the sorted vertex
   positions per primitive with the previous GLB (`np.allclose`) - only the UV chart assignment should differ.
-- **Check order after any livery change**: `npx tsc --noEmit`, `npm run lint`, `npm run test`, then the views. Lint / tsc errors
+- **Check order after any livery change**: `npm run check`, `npm run test`, then the views. Lint / tsc errors
   in other sessions' files are reported, not fixed.
 - Writing helper scripts: a Bash heredoc with an apostrophe in the body ("don't") fails with "unexpected EOF" - write the script
   with the Write tool and run the file. Python patches of long files: slice by unique anchors and `assert` they exist. On
@@ -464,7 +464,7 @@ script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB
   piece or black disc is a source part that was not dropped or recoloured: find its island (`glb-to-parts-stl.py` warning, or
   bbox of the part around the hub) and drop it.
 - Boxy profile baked and wired (step 6c): fallback body and street car checked.
-- `npx tsc --noEmit -p tsconfig.json`, `npm run lint`, `npm run test`.
+- `npm run check`, `npm run test`.
 - Car `README.md` (high level: description, 3 screenshots, credits + licence) and a **short** `DETAILS.md` (sources + links tables, the few
   measured numbers the code does not show, rebuild commands (orient -> segment -> convert -> view-glb), one line per non-obvious
   decision, no diary of what was tried - see `AGENTS.md` "Write short"; never a licence TODO: the gate is done before the import). `public/models/CREDITS.md` row,
@@ -511,7 +511,7 @@ registered car; see `src/games/rally/PHYSICS.md`.
     drawn tile of faceted pyramids with a normal map, 6 mm pitch, no shipped texture). `side-profile.mjs` `LAMPS` must list new tail / lens part names.
 - A new car needs its own `suspensionStyle` (`suspension-mesh.test.ts`): add one to `SUSPENSION_STYLE_COLORS`.
 
-## Bump the times version (last step)
+## Times version (last step)
 
-Add the car's id to `CAR_TIMES_VERSIONS` in `game/stage.ts` (start at 1; a test fails without it). It stays at 1 while the car has `hideInProd` in `CARS_LIST` (a test checks); once released, handling changes bump it when the user says we are making a build (livery / model fixes
-never). Old times stay below the new ones.
+Add the car's id to `CAR_TIMES_VERSIONS` in `game/stage.ts` at 1 (a test fails without it). Later bumps only after asking Deni
+(the rule: the comment above `STAGE_TIMES_VERSIONS`).
