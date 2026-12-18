@@ -104,6 +104,7 @@ import { CarAudio } from './audio';
 import { CarCrew } from './car-crew';
 import { Autopilot, finishStopControls } from './autopilot';
 import { ContactShadow } from './contact-shadow';
+import { GROUND_AO_STRENGTH, GroundAO } from '../engine/ground-ao';
 import {
   carLights,
   Headlights,
@@ -288,6 +289,8 @@ export class RallyGame {
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
   roadCull!: DistanceCull;
   contactShadow!: ContactShadow;
+  /** Medium / High: the sky light shut out round what stands on the ground (engine/ground-ao.ts). */
+  groundAO?: GroundAO;
   /** Night only (`env.night`): the car's lights. */
   private headlights?: Headlights;
   private tailLight?: TailLight;
@@ -827,6 +830,12 @@ export class RallyGame {
         ).mesh,
       );
     }
+    if (q.name !== 'low' && GROUND_AO_STRENGTH !== 0)
+      this.groundAO = new GroundAO(this.renderer, () => [
+        this.trees?.group,
+        this.model?.root,
+        this.horizonGroup,
+      ]);
     // Soft dark patch under the car: grounds it at any shadow resolution.
     this.contactShadow = new ContactShadow(this.vehicle, (x, z) =>
       this.world.heightAt(x, z),
@@ -2426,6 +2435,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     );
     // Shadow box ahead of the camera (where the player looks), not centred on the car.
     this.placeShadows(this.renderPos, dir);
+    this.groundAO?.update(
+      this.scene,
+      this.renderPos.x,
+      this.renderPos.y,
+      this.renderPos.z,
+    );
     this.env.follow(camPos);
     this.surround?.update(dt, this.renderPos, this.env);
     // The nearest roofed zones, looked up again only after the camera moved a few metres (a zone is ~12 m long).
