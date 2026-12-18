@@ -212,6 +212,8 @@ export const worldUniforms = {
   wsCarInv: { value: new Matrix4() },
   /** The car's half length, height and half width (m). */
   wsCarBox: { value: new Vector3(2, 1.4, 0.9) },
+  /** The car's front and rear axle z (model space), wheel radius (m) and paint wear in w (0 = new; `CAR_DIRT`). */
+  wsCarWheel: { value: new Vector4(1.3, -1.2, 0.32, 0) },
   /**
    * Dry zones under a roof (tunnels, bridge decks; `setDryZones`): capsules in x / z, a (x, z) to b (x, z) in `wsDryA`,
    * radius and the roof's height (world y; dry below it) in `wsDryB` xy, the sky light the roof takes off in `wsDryB` z
@@ -716,15 +718,42 @@ uniform vec4 wsAerial;
 uniform vec4 wsCarDirt;
 uniform mat4 wsCarInv;
 uniform vec3 wsCarBox;
+uniform vec4 wsCarWheel;
+float wsDirtH( vec2 i ) {
+	return fract( sin( dot( i, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+}
 float wsDirtN( vec2 p ) {
 	vec2 i = floor( p );
 	vec2 f = p - i;
 	f = f * f * ( 3.0 - 2.0 * f );
-	float a = fract( sin( dot( i, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
-	float b = fract( sin( dot( i + vec2( 1.0, 0.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
-	float c = fract( sin( dot( i + vec2( 0.0, 1.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
-	float d = fract( sin( dot( i + vec2( 1.0, 1.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
-	return mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y );
+	return mix( mix( wsDirtH( i ), wsDirtH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( wsDirtH( i + vec2( 0.0, 1.0 ) ), wsDirtH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}
+/** Three turned octaves of \`wsDirtN\` (one octave alone shows its square grid as blocks). */
+float wsDirtF( vec2 p ) {
+	const mat2 R = mat2( 0.8, -0.6, 0.6, 0.8 );
+	float a = wsDirtN( p );
+	p = R * p * 2.03 + 17.3;
+	a += 0.5 * wsDirtN( p );
+	p = R * p * 2.01 + 31.7;
+	a += 0.25 * wsDirtN( p );
+	return a / 1.75;
+}
+/**
+ * Round spots, one in a share \`density\` of the cells of p (cell 1): stone chips, dried drops. \`size\` the largest radius
+ * in cells, \`aa\` the cells per pixel (no derivatives here: this chunk is in the vertex shader too). Where a cell is
+ * under about a pixel the spots blur into their mean cover instead of flickering.
+ */
+float wsDirtSpots( vec2 p, float density, float size, float aa ) {
+	vec2 i = floor( p );
+	float h = wsDirtH( i + 0.37 );
+	float mean = density * 2.0 * size * size;
+	if ( h >= density ) return 0.6 * mean * smoothstep( 0.3, 0.9, aa );
+	vec2 c = 0.5 + ( 0.5 - size ) * ( vec2( wsDirtH( i + 3.7 ), wsDirtH( i + 9.1 ) ) * 2.0 - 1.0 );
+	float r = size * ( 0.45 + 0.55 * fract( h * 7.13 ) );
+	vec2 d = p - i - c;
+	float e = length( d ) * ( 0.85 + 0.3 * wsDirtH( i + floor( atan( d.y, d.x ) * 1.6 ) ) );
+	float spot = 1.0 - smoothstep( r - 0.6 * aa, r + 0.6 * aa, e );
+	return mix( spot, 0.6 * mean, smoothstep( 0.3, 0.9, aa ) );
 }
 #endif
 float wsLayerF( float h ) {
@@ -1058,6 +1087,18 @@ float wsFloorCover( vec2 xz ) {
 	float c = wsCanopyCover( xz + warp * 3.4 );
 	float n = wsFloorNoise( xz * 1.1 + 7.3 );
 	return clamp( c + ( n - 0.5 ) * 1.2 * ( 1.0 - c ) * smoothstep( 0.0, 0.25, c ), 0.0, 1.0 );
+}
+`;
+
+/**
+ * The sun a particle stands in (game/dust.ts, per sprite in its vertex shader, after \`WORLD_SHADING_DECL\`): under the
+ * clouds, past the hills and out of the baked tree shadows, 1 = clear. Dust in the forest's shade lights only by the
+ * sky; where a gap lets the sun through, it glows.
+ */
+export const PARTICLE_SUN = /* glsl */ `
+${SMOOTH_PARS}
+float wsParticleSun( vec3 wp ) {
+	return wsCloudShadow( wp ) * wsTerrainLight( wp ).x * ( 1.0 - wsCanopyDark( wp ) );
 }
 `;
 
@@ -1593,44 +1634,123 @@ const FOLIAGE_TERM = /* glsl */ `
  * metal keep their own.
  */
 /**
- * Dirt on the car (`dirtyCar` materials, `setCarDirt`): the dust the wheels throw settles low on the body - the sills,
- * the bumpers and behind the wheels, in streaks that reach higher where the spray hit - and on the tail, where the air
- * behind a car drops it; a thin film on the roof and bonnet. Dirt is matte: rough, no metal, and it dulls the clear coat
- * (`CAR_DIRT_END`). In the car's own space, so it rides with the body. Before the wet shading: rain darkens it.
+ * Dirt on the car (`dirtyCar` materials, `setCarDirt`), in the car's own space so it rides with the body; before the wet
+ * shading (rain darkens it):
+ * - the dust the wheels throw: low on the body (sills, bumpers), in a fan of dried drops behind each wheel, up the tail
+ *   where the air behind the car drops it, and in upright streaks on the flanks and the tail;
+ * - a pale dry film on the flat tops (bonnet, roof, boot), thicker towards their back edges, where the air slows;
+ * - wear of the paint (`wsCarWheel.w`, the livery's paint only: `RALLY_CAR_PAINT`): the gloss dulled where the gravel
+ *   sandblasts (nose, low front, sills, behind the wheels), small stone chips through to the primer on the front faces,
+ *   the lower doors and the arch lips, and rubbed scuffs on the bumper corners and arch lips. Nothing breaks off.
+ * Dirt is matte: rough, no metal, and it dulls the clear coat.
  */
 const CAR_DIRT = /* glsl */ `
 #ifdef RALLY_CAR_DIRT
 	float wsDirtA = 0.0;
+	float wsChip = 0.0;
+	float wsChipCore = 0.0;
+	float wsDull = 0.0;
+	float wsScuff = 0.0;
 	#ifdef USE_FOG
-	if ( wsCarDirt.w > 0.0 ) {
+	if ( wsCarDirt.w > 0.0 || wsCarWheel.w > 0.0 ) {
 		vec3 wsCp = ( wsCarInv * vec4( vFogWorld, 1.0 ) ).xyz;
 		vec3 wsCn = normalize( mat3( wsCarInv ) * ( transpose( mat3( viewMatrix ) ) * nonPerturbedNormal ) );
 		float wsH = wsCp.y / wsCarBox.y;
 		float wsRear = clamp( - wsCp.z / wsCarBox.x, 0.0, 1.0 );
-		// Streaks: long upright smears (thrown up by the wheels), patchy clouds, and fine splatter at the edges.
-		float wsStreak = wsDirtN( vec2( wsCp.z * 7.0 + wsCp.x * 3.0, wsCp.y * 0.9 ) );
-		float wsPatch = wsDirtN( wsCp.zy * 2.3 + wsCp.x );
-		float wsSpeck = wsDirtN( vec2( wsCp.z + wsCp.x, wsCp.y ) * 55.0 );
-		float wsLow = 1.0 - smoothstep( 0.08, 0.32 + 0.3 * wsStreak * wsCarDirt.w, wsH );
-		float wsBack = smoothstep( -0.25, -0.75, wsCn.z ) * smoothstep( 0.55, 0.95, wsRear ) * ( 0.45 + 0.4 * wsPatch );
-		float wsTop = smoothstep( 0.55, 0.9, wsCn.y ) * 0.22 * wsPatch;
-		float wsSide = abs( wsCn.x ) * ( 0.3 + 0.7 * smoothstep( 0.2, 1.0, wsRear + 0.3 ) );
-		wsDirtA = wsLow * ( 0.55 + 0.45 * wsPatch ) * ( 0.6 + 0.4 * wsSide ) + wsBack + wsTop;
-		wsDirtA *= wsCarDirt.w * ( 0.8 + 0.4 * wsSpeck );
-		wsDirtA = clamp( wsDirtA, 0.0, 0.92 );
-		vec3 wsDirtC = wsCarDirt.rgb * ( 0.8 + 0.35 * wsPatch );
-		diffuseColor.rgb = mix( diffuseColor.rgb, wsDirtC, wsDirtA );
-		roughnessFactor = mix( roughnessFactor, 0.9, wsDirtA );
-		metalnessFactor *= 1.0 - wsDirtA;
+		// The nearer wheel: its centre in the side view, how far behind it (+) and how far from its centre.
+		float wsR = wsCarWheel.z;
+		float wsAz = abs( wsCp.z - wsCarWheel.x ) < abs( wsCp.z - wsCarWheel.y ) ? wsCarWheel.x : wsCarWheel.y;
+		vec2 wsWd = vec2( wsAz - wsCp.z, wsCp.y - wsR );
+		float wsWr = length( wsWd );
+		float wsOuter = smoothstep( wsCarBox.z - 0.4, wsCarBox.z - 0.12, abs( wsCp.x ) );
+		float wsSideF = smoothstep( 0.3, 0.7, abs( wsCn.x ) );
+		// Metres per pixel here, for the spots' blur.
+		float wsPx = length( fwidth( wsCp ) );
+		// Arch lip: the band just outside the tyre, over the top half of the wheel, on the outer skin.
+		float wsLip = ( 1.0 - smoothstep( 0.05, 0.14, abs( wsWr - wsR - 0.1 ) ) ) * smoothstep( wsR * 0.45, wsR * 0.9, wsCp.y ) * wsOuter;
+		// Behind the wheel: the fan the tyre throws back and up (sill and doors behind the front wheel, bumper corner behind the rear).
+		float wsFan = smoothstep( wsR * 0.55, wsR * 1.05, wsWd.x ) * ( 1.0 - smoothstep( wsR + 0.25, wsR + 1.1, wsWr ) ) * smoothstep( wsR * 2.1, wsR * 1.3, wsCp.y ) * max( wsOuter * wsSideF, smoothstep( -0.3, -0.8, wsCn.z ) );
+		if ( wsCarDirt.w > 0.0 ) {
+			float wsLv = wsCarDirt.w;
+			float wsPatch = wsDirtF( wsCp.zy * 2.3 + wsCp.x * 1.7 );
+			float wsGrain = wsDirtF( vec2( wsCp.z + wsCp.x, wsCp.y + wsCp.x * 0.5 ) * 38.0 );
+			// Low band: ragged top edge, reaching higher with the dirt.
+			float wsEdge = wsDirtF( vec2( wsCp.z * 6.0 + wsCp.x * 3.0, wsCp.y * 1.5 ) );
+			float wsLow = 1.0 - smoothstep( 0.06, 0.26 + 0.34 * wsEdge * wsLv, wsH );
+			float wsSide = abs( wsCn.x ) * ( 0.3 + 0.7 * smoothstep( 0.2, 1.0, wsRear + 0.3 ) );
+			float wsBack = smoothstep( -0.25, -0.75, wsCn.z ) * smoothstep( 0.5, 0.95, wsRear ) * ( 0.4 + 0.45 * wsPatch );
+			// Upright streaks: on the flanks along z, on the tail along x; fading out upwards.
+			float wsU = abs( wsCn.x ) > abs( wsCn.z ) ? wsCp.z : wsCp.x;
+			float wsRun = wsDirtN( vec2( wsU * 16.0 + 4.0 * wsDirtN( vec2( wsCp.y * 3.0, wsU * 2.0 ) ), wsCp.y * 1.3 ) );
+			wsRun = smoothstep( 0.55, 0.85, wsRun ) * ( 1.0 - smoothstep( 0.25, 0.75, wsH ) ) * ( 1.0 - smoothstep( 0.35, 0.6, abs( wsCn.y ) ) );
+			wsRun *= 0.35 + 0.65 * max( smoothstep( -0.3, -0.7, wsCn.z ), smoothstep( 0.0, 0.5, wsRear + 0.2 ) );
+			// Dried drops behind the wheels: coarse and fine, thinning out away from the wheel.
+			float wsDrops = wsDirtSpots( vec2( wsCp.z + wsCp.x, wsCp.y ) * 70.0, 0.55 * wsFan, 0.32, wsPx * 70.0 ) + 0.7 * wsDirtSpots( vec2( wsCp.z - wsCp.x, wsCp.y ) * 160.0 + 5.0, 0.6 * wsFan, 0.3, wsPx * 160.0 );
+			wsDirtA = wsLow * ( 0.5 + 0.5 * wsPatch ) * ( 0.6 + 0.4 * wsSide ) + wsBack + wsFan * 0.35 * wsPatch + wsRun * ( 0.35 + 0.4 * wsLv ) + wsDrops;
+			wsDirtA *= wsLv * ( 0.85 + 0.3 * wsGrain );
+			wsDirtA = clamp( wsDirtA, 0.0, 0.92 );
+			vec3 wsDirtC = wsCarDirt.rgb * ( 0.75 + 0.4 * wsPatch );
+			diffuseColor.rgb = mix( diffuseColor.rgb, wsDirtC, wsDirtA );
+			// Dry dust on the tops: paler than the thrown dirt, an even film with a fine grain, more towards the back
+			// of each panel's run (the bonnet's front edge stays the cleanest).
+			float wsUp = smoothstep( 0.55, 0.9, wsCn.y );
+			float wsFilm = wsUp * ( 0.65 + 0.35 * wsGrain ) * ( 0.35 + 0.65 * smoothstep( 0.9, -0.6, wsCp.z / wsCarBox.x ) ) * ( 0.7 + 0.3 * wsPatch );
+			wsFilm *= 0.38 * smoothstep( 0.0, 0.6, wsLv );
+			vec3 wsDustC = mix( wsCarDirt.rgb, vec3( dot( wsCarDirt.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), 0.35 ) * 1.6;
+			diffuseColor.rgb = mix( diffuseColor.rgb, wsDustC, wsFilm );
+			wsDirtA = max( wsDirtA, wsFilm );
+			roughnessFactor = mix( roughnessFactor, 0.9, wsDirtA );
+			metalnessFactor *= 1.0 - wsDirtA;
+		}
+		#ifdef RALLY_CAR_PAINT
+		if ( wsCarWheel.w > 0.0 ) {
+			// Not on an atlas' matte patch (plastic arch extensions: roughness 1).
+			float wsW = wsCarWheel.w * ( 1.0 - smoothstep( 0.93, 0.98, roughnessFactor ) );
+			// Front faces: the bumper and everything low, up high only the leading edge (bonnet nose, not the whole bonnet).
+			float wsLead = smoothstep( wsCarBox.x - 0.5, wsCarBox.x - 0.2, wsCp.z );
+			float wsFront = smoothstep( 0.25, 0.75, wsCn.z ) * smoothstep( wsCarWheel.x - 0.3, wsCarWheel.x + 0.4, wsCp.z ) * max( 1.0 - smoothstep( 0.3, 0.5, wsH ), 0.8 * wsLead );
+			float wsSill = wsOuter * wsSideF * ( 1.0 - smoothstep( 0.22, 0.42, wsH ) );
+			float wsNear = max( wsFan * wsOuter * wsSideF, wsLip );
+			// Sandblasted gloss: front faces (most low down), sills, round and behind the wheels.
+			wsDull = wsW * clamp( wsFront + 0.7 * wsSill + 0.8 * wsNear, 0.0, 1.0 );
+			// Chips: the plane the face looks along, 1-2 mm specks and rarer 3-5 mm ones.
+			vec3 wsAn = abs( wsCn );
+			vec2 wsPl = wsAn.z > max( wsAn.x, wsAn.y ) ? wsCp.xy : ( wsAn.x > wsAn.y ? wsCp.zy : wsCp.xz );
+			float wsChipD = wsW * clamp( wsFront * ( 0.4 + 0.6 * ( 1.0 - smoothstep( 0.1, 0.35, wsH ) ) ) + 0.3 * wsSill + 0.6 * wsNear * ( 1.0 - smoothstep( 0.3, 0.5, wsH ) ), 0.0, 1.0 );
+			float wsBig = wsDirtSpots( wsPl * 70.0 + 11.0, 0.07 * wsChipD, 0.28, wsPx * 70.0 );
+			wsChip = max( wsDirtSpots( wsPl * 190.0, 0.28 * wsChipD, 0.3, wsPx * 190.0 ), wsBig );
+			wsChipCore = wsDirtSpots( wsPl * 70.0 + 11.0, 0.07 * wsChipD, 0.1, wsPx * 70.0 );
+			// Scuffs: rubbed paint along the bumper corners (front and back) and round the arch lips.
+			float wsCorner = smoothstep( 0.15, 0.55, wsAn.x ) * smoothstep( 0.15, 0.5, wsAn.z ) * ( 1.0 - smoothstep( 0.3, 0.5, wsH ) )
+				* max( smoothstep( wsCarWheel.x + wsR * 0.8, wsCarWheel.x + wsR * 1.6, wsCp.z ), smoothstep( wsCarWheel.y - wsR * 0.8, wsCarWheel.y - wsR * 1.6, wsCp.z ) );
+			float wsAlong = wsLip > 0.0 ? atan( wsWd.y, wsWd.x ) * wsR * 3.0 : wsCp.z * 1.5 + wsCp.x;
+			float wsAcross = wsLip > 0.0 ? wsWr * 45.0 : wsCp.y * 45.0;
+			float wsRub = smoothstep( 0.5, 0.8, wsDirtF( vec2( wsAlong, wsAcross ) ) );
+			wsScuff = wsW * wsRub * max( wsCorner, wsLip ) * 0.8;
+			// Under the dirt.
+			float wsUnder = 1.0 - 0.85 * wsDirtA;
+			wsChip *= wsUnder;
+			wsChipCore *= wsUnder;
+			wsScuff *= wsUnder;
+			vec3 wsPrimer = mix( vec3( 0.36, 0.36, 0.34 ), vec3( 0.05, 0.05, 0.055 ), wsChipCore );
+			diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.82 + vec3( 0.035 ), wsScuff );
+			diffuseColor.rgb = mix( diffuseColor.rgb, wsPrimer, wsChip );
+			roughnessFactor = max( roughnessFactor, 0.6 * max( wsChip, wsScuff ) );
+			roughnessFactor = mix( roughnessFactor, max( roughnessFactor, 0.6 ), 0.5 * wsDull );
+			metalnessFactor *= 1.0 - max( wsChip, wsScuff );
+		}
+		#endif
 	}
 	#endif
 #endif
 `;
 
+/** After three filled the physical material: dirt, chips, scuffs and the sandblasted gloss take the clear coat. */
 const CAR_DIRT_END = /* glsl */ `
 #if defined( RALLY_CAR_DIRT ) && defined( USE_CLEARCOAT )
-	material.clearcoat *= 1.0 - 0.9 * wsDirtA;
-	material.clearcoatRoughness = mix( material.clearcoatRoughness, 0.8, wsDirtA );
+	material.clearcoat *= ( 1.0 - 0.9 * wsDirtA ) * ( 1.0 - wsChip ) * ( 1.0 - 0.8 * wsScuff ) * ( 1.0 - 0.4 * wsDull );
+	material.clearcoatRoughness = mix( material.clearcoatRoughness, 0.42, wsDull );
+	material.clearcoatRoughness = mix( material.clearcoatRoughness, 0.8, max( wsDirtA, wsScuff ) );
 #endif
 `;
 
@@ -1844,26 +1964,31 @@ export function wetCar(m: Material): void {
 }
 
 /**
- * A body material of the player's car that gets dirty (`CAR_DIRT`, `setCarDirt`): paint, plastics and trim. Call
- * once per material, before its first compile.
+ * A body material of the player's car that gets dirty (`CAR_DIRT`, `setCarDirt`): paint, plastics and trim; the
+ * livery's paint (`userData.carPaint`) wears too (chips, scuffs, dulled gloss). Call once per material, before its
+ * first compile.
  */
 export function dirtyCar(m: Material): void {
   if (m.defines?.RALLY_CAR_DIRT !== undefined) return;
   m.defines = { ...m.defines, RALLY_CAR_DIRT: '' };
+  if (m.userData.carPaint) m.defines.RALLY_CAR_PAINT = '';
   m.needsUpdate = true;
 }
 
 /**
  * How dirty the car is (0 = clean, 1 = caked), the dust's colour (linear), the body's world matrix (model space: y = 0
- * ground, +z forward) and its half length, height and half width. Once per frame while the car is dirty.
+ * ground, +z forward), its half length, height and half width, and its front / rear axle z, wheel radius and paint wear
+ * (0..1). Once per frame.
  */
 export function setCarDirt(
   level: number,
   color: Color,
   body: Matrix4,
   box: Vector3,
+  wheels: Vector4,
 ): void {
   const u = worldUniforms;
+  u.wsCarWheel.value.copy(wheels);
   u.wsCarDirt.value.set(color.r, color.g, color.b, level);
   u.wsCarInv.value.copy(body).invert();
   u.wsCarBox.value.copy(box);

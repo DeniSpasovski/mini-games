@@ -622,6 +622,7 @@ export class CarModel {
       clearcoat: satin ? 0.25 : 1,
       clearcoatRoughness: satin ? 0.45 : 0.1,
     });
+    plainMat.userData.carPaint = true;
     const carGlass = def.model.glass
       ? new MeshStandardMaterial({
           color: def.model.glass.color,
@@ -790,6 +791,7 @@ export class CarModel {
                 clearcoat: 1,
                 clearcoatRoughness: 0.1,
               });
+              paintMat.userData.carPaint = true;
               this.owned.push(paintMat);
               const from: Mesh[] = [];
               obj.traverse((o) => {
@@ -1027,6 +1029,7 @@ export class CarModel {
     map.flipY = false; // glTF UV convention
     map.anisotropy = 8;
     const mat = new MeshPhysicalMaterial({ map, ...paintParams(finish) });
+    mat.userData.carPaint = true; // wears on a stage (engine/world-shading.ts `dirtyCar`)
     if (atlas.matteRect && !matte) {
       // Matte patch (wheel arches): rough + no clearcoat where the atlas says so.
       const [rx, ry, rw, rh] = atlas.matteRect;

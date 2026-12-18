@@ -7,6 +7,7 @@ import {
   Scene,
   Vector2,
   Vector3,
+  Vector4,
   type WebGLRenderer,
 } from 'three';
 import { urlParam } from '../engine/url-param';
@@ -366,6 +367,7 @@ export class RallyGame {
   private hazeAcc = 0;
   private crew?: CarCrew;
   private readonly dirtBox = new Vector3();
+  private readonly dirtWheel = new Vector4();
   audio: CarAudio;
   /** The run's weather as the sound was built for it (a replay export builds the same synth again). */
   private readonly soundWeather: { rain: number; wet: number };
@@ -1830,11 +1832,13 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const p = this.car.physics;
     this.model.body.updateWorldMatrix(true, false);
     this.dirtBox.set(p.length / 2, p.height, p.width / 2);
+    this.dirtWheel.set(p.front.z, p.rear.z, p.wheelRadius, this.tyreDust.wear);
     setCarDirt(
       this.tyreDust.bodyDirt,
       this.tyreDust.bodyColor,
       this.model.body.matrixWorld,
       this.dirtBox,
+      this.dirtWheel,
     );
   }
 
