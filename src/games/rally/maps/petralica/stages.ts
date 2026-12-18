@@ -1,3 +1,4 @@
+import { START_CONTROL_ONLY } from '../shared/service-lot';
 import type { StageDef, StageTemps } from '../shared/types';
 
 /**
@@ -45,5 +46,6 @@ export const petralicaStages: StageDef[] = [
     closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
     // Small fan groups (tape, spectators, flags) inside the tight corners.
     cornerFans: {},
+    servicePark: START_CONTROL_ONLY,
   },
 ];
