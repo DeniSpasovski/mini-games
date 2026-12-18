@@ -46,7 +46,8 @@ describe('tree multi-draw pool', () => {
     s.base = pool.alloc(64);
     pool.mark(s, 3, 5);
     pool.flush(null);
-    const data = treeUniforms.tmData.value!.image.data as Float32Array;
+    const data = (treeUniforms.tmData.value!.image as { data: Float32Array })
+      .data;
     for (const i of [3, 4]) {
       const o = (s.base + i) * 32;
       expect(Array.from(data.subarray(o, o + 16))).toEqual(
@@ -74,7 +75,8 @@ describe('tree multi-draw pool', () => {
     pool.flush(null);
     // Past the first 64 rows (64 x 256 trees).
     pool.alloc(64 * 256);
-    const data = treeUniforms.tmData.value!.image.data as Float32Array;
+    const data = (treeUniforms.tmData.value!.image as { data: Float32Array })
+      .data;
     expect(data.length).toBeGreaterThan(64 * 256 * 32);
     expect(data[(s.base + 63) * 32 + 16]).toBe(630);
   });

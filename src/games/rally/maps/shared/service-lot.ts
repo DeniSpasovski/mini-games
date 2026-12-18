@@ -1,4 +1,4 @@
-import type { PadDef, ServiceLot } from './types';
+import type { PadDef, ServiceLot, ServicePark } from './types';
 
 /** World point of lot coordinates (u along the lot from its west end, v across from the public edge). */
 export function lotWorld(
@@ -70,6 +70,13 @@ export function servicePad(
 }
 
 /** Width (m) of a dirt link (`ServiceLot.links`). */
+/** A stage start with no service park beside it: just the start control (timekeeper tent, boards, marshals, rescue). */
+export const START_CONTROL_ONLY: ServicePark = {
+  lots: [],
+  bays: 0,
+  startControl: true,
+};
+
 export const LINK_WIDTH = 5;
 
 /**

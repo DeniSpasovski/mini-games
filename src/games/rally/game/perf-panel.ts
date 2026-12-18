@@ -4,6 +4,7 @@ import type { Fog, Texture } from 'three';
 import { PanelSection } from '../../../shared/debug-panel';
 import { setCropPrepass } from '../engine/crops';
 import { urlParam } from '../engine/url-param';
+import { GROUND_AO_STRENGTH } from '../engine/ground-ao';
 import { worldUniforms } from '../engine/world-shading';
 import { type LightKnob, lightKnob, setLightKnob } from '../engine/environment';
 import { OBJECT_DISTANCE } from './settings';
@@ -364,6 +365,16 @@ const SLIDERS: Slider[] = [
   light('saturation', 'Saturation', 0.5, 1.3),
   light('leaves', 'Leaves: sky light', 0, 1),
   light('leafLit', 'Leaves: sunlight', 0.2, 1.2),
+  {
+    id: 'groundAO',
+    label: 'Ground occlusion (0 = off)',
+    section: 'Lighting',
+    min: 0,
+    max: 3,
+    step: 0.1,
+    value: () => GROUND_AO_STRENGTH,
+    set: (g, v) => g.groundAO?.setStrength(v),
+  },
 ];
 
 interface State {

@@ -77,7 +77,7 @@ const matSig = (m: Material): string => {
   ]) {
     const v = r[k];
     parts.push(
-      `${k}=${typeof v === 'number' ? v.toFixed(4) : v && typeof v === 'object' && 'x' in v ? `${(v as { x: number }).x.toFixed(4)},${(v as { y: number }).y.toFixed(4)}` : '-'}`,
+      `${k}=${typeof v === 'number' ? v.toFixed(4) : v && typeof v === 'object' && 'x' in v && 'y' in v ? `${Number(v.x).toFixed(4)},${Number(v.y).toFixed(4)}` : '-'}`,
     );
   }
   for (const k of [

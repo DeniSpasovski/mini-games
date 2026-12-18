@@ -153,7 +153,9 @@ describe('ajvatovci', () => {
     )!;
     for (const id of VILLAGE_FIX.added)
       expect(
-        farms.replaces({ id } as (typeof ajvatovciMap.buildings)[number]),
+        farms.replaces({ id } as NonNullable<
+          typeof ajvatovciMap.buildings
+        >[number]),
         `${id} has a model`,
       ).toBe(true);
     expect(farms.colliders(world.analytic).length).toBe(
@@ -192,7 +194,7 @@ describe('ajvatovci', () => {
     );
     expect(lc.coverAt(1710, -216)).toBe('vineyard');
     // The gardens are only the village's own cut of the one baked built-up zone.
-    const village = ajvatovciMap.buildings.filter(
+    const village = (ajvatovciMap.buildings ?? []).filter(
       (b) => b.x > 300 && b.x < 1700 && b.z > -400 && b.z < 40,
     );
     const covers = new Set(village.map((b) => lc.coverAt(b.x, b.z)));

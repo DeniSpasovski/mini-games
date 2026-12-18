@@ -1,5 +1,5 @@
 import { describe, expect, rs, test } from '@rstest/core';
-import { MeshBasicMaterial, Vector3 } from 'three';
+import { MeshBasicMaterial } from 'three';
 import { ALL_MAPS } from '../../src/games/rally/maps/all';
 import {
   type GenCache,
