@@ -9,6 +9,7 @@ import {
   NoBlending,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  type Object3D,
   type PerspectiveCamera,
   type Scene,
   ShaderMaterial,
@@ -31,6 +32,7 @@ import {
   TemporalAA,
   TRIALS,
 } from './post-trials';
+import { MotionBlur, type MotionSpin } from './motion-blur';
 import { worldUniforms } from './world-shading';
 
 /** Night glow strength at full darkness; scaled by the square of `Environment.lightNeed`. */
@@ -70,6 +72,9 @@ const AO = {
   samples: 12,
 };
 const AO_INTENSITY = 0.7;
+
+/** `?mblur=1`: the shutter time in s. */
+const MOTION_SHUTTER = 1 / 90;
 
 const QUAD_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -421,6 +426,8 @@ export interface PostFxOptions {
   dropSpeed: number;
   /** Photo mode lens (depth of field, exposure); null = none. Lens drops are off while it is set. */
   photo: PhotoLens | null;
+  /** Motion blur while driving (engine/motion-blur.ts): the shutter time in s, 0 = off. Not in photo mode. */
+  motion: number;
 }
 
 /** Photo mode motion blur (`PostFx.render`): the open shutter as many images of the scene, averaged. */
@@ -527,6 +534,12 @@ export class PostFx {
     aspect: { value: 1 },
     strength: { value: 1 },
   });
+  /** Driving motion blur (made on first use). */
+  private motionBlur?: MotionBlur;
+  private motionRigid: Object3D | null = null;
+  private motionSpin: MotionSpin | null = null;
+  /** The frame's time step (s), set by the game before `render`: the motion blur's shutter is a share of it. */
+  dt = 1 / 60;
   private readonly nightBloom: UnrealBloomPass;
   private readonly gtao: GTAOPass;
   private readonly output = new OutputPass();
@@ -558,6 +571,7 @@ export class PostFx {
       drops: 0,
       dropSpeed: 0,
       photo: null,
+      motion: 0,
       ...opts,
     };
     const depthTexture = new DepthTexture(1, 1);
@@ -654,6 +668,7 @@ export class PostFx {
       this.opts.ao ||
       this.opts.drops > 0 ||
       !!this.opts.photo ||
+      this.opts.motion > 0 ||
       this.scale < 1
     );
   }
@@ -703,6 +718,7 @@ export class PostFx {
     this.b.setSize(w, h);
     this.shutterMean?.setSize(w, h);
     this.shutter.done = 0;
+    this.motionBlur?.setSize(w, h);
     let mw = w;
     let mh = h;
     for (const m of this.mips) {
@@ -716,6 +732,21 @@ export class PostFx {
     this.shafts?.setSize(w, h);
     this.output.setSize(w, h);
     this.applyScale();
+  }
+
+  /**
+   * What moves by itself in the motion blur (the car: sharp while the camera follows it), and what turns on it (its
+   * wheels: they streak round their hubs).
+   */
+  setMotionRigid(rigid: Object3D | null, spin: MotionSpin | null = null): void {
+    this.motionRigid = rigid;
+    this.motionSpin = spin;
+    this.motionBlur?.setRigid(rigid, spin);
+  }
+
+  /** `__rally.post.motionDebug(true)`: the motion blur's velocities instead of the picture. */
+  motionDebug(on: boolean): void {
+    if (this.motionBlur) this.motionBlur.debug = on;
   }
 
   private pass(
@@ -868,6 +899,28 @@ export class PostFx {
       this.swap();
     }
 
+    if (this.opts.motion > 0 && !photo) {
+      t.begin('motion');
+      if (!this.motionBlur) {
+        this.motionBlur = new MotionBlur(this.motionRigid, this.motionSpin);
+        this.motionBlur.setSize(this.a.width, this.a.height);
+      }
+      if (
+        this.motionBlur.render(
+          r,
+          this.a.texture,
+          this.b,
+          this.scene.depthTexture as DepthTexture,
+          this.depthUvScale.value,
+          this.camera,
+          this.opts.motion,
+          this.dt,
+          this.display,
+        )
+      )
+        this.swap();
+    } else this.motionBlur?.reset();
+
     if (this.meter && hooks) {
       t.begin('meter');
       this.meter.update(r, this.quad, this.a, hooks.onMeter);
@@ -996,6 +1049,7 @@ export class PostFx {
     ])
       m.dispose();
     this.quad.dispose();
+    this.motionBlur?.dispose();
     this.nightBloom.dispose();
     this.gtao.dispose();
     this.output.dispose();
@@ -1004,16 +1058,19 @@ export class PostFx {
 
 /**
  * The effects for a High quality page: night glow from `night`, day bloom mix and AO from the options; `?bloom=<mix>`
- * (0 = off) and `?ao=0|1` override them for testing.
+ * (0 = off) and `?ao=0|1` override them for testing, `?mblur=<n>` the motion blur (a shutter of 1/n s, `?mblur=1` =
+ * 1/90 s, `?mblur=0` = off).
  */
 export function postFxFromUrl(
   night: number,
   day: number,
   ao: boolean,
+  motion = 0,
 ): PostFxOptions {
   const p = new URLSearchParams(location.search);
   const bloom = Number(p.get('bloom') ?? Number.NaN);
   const aoParam = p.get('ao');
+  const mblur = Number(p.get('mblur') ?? Number.NaN);
   return {
     night,
     day: Number.isFinite(bloom) ? bloom : day,
@@ -1021,6 +1078,13 @@ export function postFxFromUrl(
     drops: 0,
     dropSpeed: 0,
     photo: null,
+    motion: !Number.isFinite(mblur)
+      ? motion
+      : mblur > 1
+        ? 1 / mblur
+        : mblur > 0
+          ? MOTION_SHUTTER
+          : 0,
   };
 }
 

@@ -19,6 +19,7 @@ import data from './data.json';
 import horizon from './horizon.json';
 import { petralicaInfo as info } from './info';
 import { forestEdge } from '../shared/forest-edge';
+import { forestFloor } from '../shared/forest-floor';
 
 /**
  * "Petralica" - real-world mountain stage in Rankovce municipality, north-east North Macedonia: Ginovci village
@@ -378,6 +379,7 @@ export const petralicaMap: MapDef = {
       sink: 0.35,
     },
     // Detail: dry grass on the open slopes and field edges (green in spring), greener tufts under trees and in gardens.
+    // (thinner in summer and autumn: the dry hill shows bare soil between the tufts; spring keeps its full green)
     ...greenInSpring({
       asset: 'dry_grass',
       cover: DRY,
@@ -386,7 +388,7 @@ export const petralicaMap: MapDef = {
       minRoadDist: 1,
       maxSlope: 0.5,
       scale: [0.7, 1.4],
-    }),
+    }).map((r) => (r.season?.includes('summer') ? { ...r, density: 170 } : r)),
     ...greenInSpring({
       asset: 'dry_grass',
       cover: ['crop'],
@@ -415,6 +417,13 @@ export const petralicaMap: MapDef = {
       woods: ['trees', 'pine'],
       young: ['oak_tree'],
       open: ['shrub'],
+    }),
+    // The oak wood's floor near the road: limbs, root flares, stumps and a few logs
+    ...forestFloor({
+      woods: ['trees', 'pine'],
+      old: ['trees'],
+      trunkGap: 4,
+      logs: 0.5,
     }),
   ],
   roadside: [

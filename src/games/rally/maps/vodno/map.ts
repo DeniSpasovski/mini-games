@@ -1,4 +1,5 @@
 import { greenInSpring, seedingGrass } from '../shared/seasonal-grass';
+import { forestFloor } from '../shared/forest-floor';
 import {
   buildingsFromData,
   hairpinRails,
@@ -1389,6 +1390,7 @@ export const vodnoMap: MapDef = {
       sink: 0.04,
     },
     // Detail: dry grass in the open (green in spring), green tufts in the woods.
+    // (a third thinner in summer and autumn: the dry hill shows dusty soil between the tufts; spring keeps its full green)
     ...greenInSpring({
       asset: 'dry_grass',
       cover: DRY,
@@ -1397,7 +1399,7 @@ export const vodnoMap: MapDef = {
       minRoadDist: 1,
       maxSlope: 0.55,
       scale: [0.7, 1.4],
-    }),
+    }).map((r) => (r.season?.includes('summer') ? { ...r, density: 160 } : r)),
     {
       asset: 'grass_tuft',
       cover: [...WOODS, 'trees', 'orchard'],
@@ -1412,6 +1414,14 @@ export const vodnoMap: MapDef = {
       verge: 420,
       fallow: 180,
       fallowCover: ['grass', 'shrub', 'bare'],
+    }),
+    // The coppice floor near the road: dead limbs and old coppice stools (no big logs: thin wood, gathered for firewood)
+    ...forestFloor({
+      woods: [...WOODS, 'trees'],
+      trunkGap: 3.5,
+      limbs: 5,
+      stumps: 0.6,
+      underCrowns: true,
     }),
   ],
   roadside: [

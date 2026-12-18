@@ -199,9 +199,9 @@ describe.each(NET_MAPS.map((m) => [m.id, m] as const))(
             const o = field.sectionByOther(x, z, y, w, 0, ROAD_STEP);
             // (a way's joint end on the next way of the same road, wider there: that wall eases out to the wider
             // one's line, mesh.ts `jointStep`)
-            const end = i === 0 ? 0 : i === w.al.n - 1 ? 1 : -1;
+            const end = i === 0 ? 0 : i === w.al.n - 1 ? 1 : null;
             const joint =
-              end >= 0 &&
+              end !== null &&
               !!o &&
               o.nodes.includes(w.nodes[end]) &&
               net.nodes.get(w.nodes[end])?.kind === 'joint';

@@ -32,7 +32,7 @@ stay next to the tests that use them. A new game gets its own `tests/<id>/`, `in
 ## CI (`.github/workflows/ci.yml`)
 
 Runs on pull requests and on pushes to `main`, nine jobs (`changes` picks the integration tests, the other eight run in parallel): rally tests, rally integration tests, hole tests, kaboom tests, kaboom integration tests,
-hole integration tests, a shared job (type check + lint + `test:shared`) and the browser smoke test (dev server + headless
+hole integration tests, a shared job (`npm run typecheck` for `src`, `tests/` and `integration-tests/`, lint, Prettier check, `test:shared`; locally `npm run check`) and the browser smoke test (dev server + headless
 Chrome on the SwiftShader GPU). A new script or folder needs a CI step in the same change, otherwise it silently never runs.
 
 **Browser smoke** (`npm run test:smoke`, against `npm run dev:noreload`: HMR reloads from other sessions cause false failures;
@@ -54,6 +54,9 @@ changed cars (`rally_cars` -> `RALLY_CARS`); physics / autopilot = every car. Th
 changed cars (every map) and map roads (representative cars): `rally_hill_cars` / `rally_hill_maps` -> `RALLY_HILL_*`. Pushes to
 `main` and local runs drive every car everywhere. A playtest file per map lets the maps run side by side (rstest runs files in parallel). Run the matching script before pushing; after touching physics or a map also
 run `npm run test:integration:rally`.
+
+Repo-rule tests in `tests/` (shared job): `credits.test.ts` (every file in `public/models/cars/` has a `CREDITS.md` row), `doc-paths.test.ts` (repo
+paths in tracked docs / skills exist), `pr-hygiene.test.ts`. The `pr-hygiene` workflow checks each PR's description and commit messages.
 
 ## Gotchas
 

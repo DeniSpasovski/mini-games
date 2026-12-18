@@ -47,6 +47,8 @@ const STRAW: [number, number, number] = [1.08, 1.12, 1.5];
 /** The meadow's seeding grass: green stalks under paler heads (the 1 899 m onboard). */
 const MEADOW_STRAW: [number, number, number] = [0.95, 1.08, 1.15];
 const WOODS = ['trees', 'beech', 'pine', 'hemlock', 'plantation', 'birch'];
+/** October: the green grass cards dulled to the tired olive of the autumn verge (the cards have no autumn sheet). */
+const AUTUMN_GRASS: [number, number, number] = [1.3, 0.92, 0.68];
 
 /**
  * Brush beside the road from the lidar (road-survey.json `brushL` / `brushR`: the share of the cells 1 - 10 m from the
@@ -202,6 +204,8 @@ export const rattlerMap: MapDef = {
       data: survey as unknown as RoadSurveyData,
       y0: 0,
       seed: info.seed,
+      // (the grass verge is not a lawn: low grassy banks in stretches, hummocks, the inside of tight bends worn down)
+      verge: 1,
       // fine packed grey-tan stone under a dusty skin, paler wheel tracks (the onboards at 302, 2,365); near white in
       // the sun on the plateau and through the first meadow, pale in the finish meadow, red-brown packed past the finish
       stone: {
@@ -212,7 +216,9 @@ export const rattlerMap: MapDef = {
         tint: [1.02, 1.0, 0.95],
         fine: 1.7,
         relief: 0.55,
-        tracks: 1.1,
+        // (the two packed tracks paler and smoother, the middle and the edges loose and stony: the onboards)
+        tracks: 1.18,
+        loose: 0.75,
         stretches: [
           [1600, 2060, 0.15, -0.2],
           [5440, 5560, 0.12, -0.1],
@@ -226,7 +232,11 @@ export const rattlerMap: MapDef = {
   terrain: {
     baseHeight: 0,
     heightmap: { ...heightmap, offset: START_HEIGHT },
-    layers: [{ scale: 18, amplitude: 0.15, octaves: 2 }],
+    // (a broad swell, and hummocks a few metres across: the floor is not a sheet)
+    layers: [
+      { scale: 18, amplitude: 0.15, octaves: 2 },
+      { scale: 3.2, amplitude: 0.07, octaves: 2 },
+    ],
     // Shale chips at the foot of the cut banks, in patches; hollows and bank feet a shade darker.
     rubble: { at: 'banks', cover: 0.45 },
     bankShade: 0.6,
@@ -648,6 +658,66 @@ export const rattlerMap: MapDef = {
       alignToGround: true,
       sink: 0.08,
     },
+    // the woodland floor within sight of the road: windfall limbs, root flares, old stumps and a few logs
+    // (several scales of small things, not just ferns on a flat sheet)
+    {
+      asset: 'forest_branches',
+      cover: WOODS,
+      density: 7,
+      detail: true,
+      minRoadDist: 0.8,
+      maxRoadDist: 22,
+      scale: [0.7, 1.3],
+      alignToGround: true,
+      sink: 0.02,
+    },
+    {
+      asset: 'forest_roots',
+      cover: WOODS,
+      density: 3,
+      detail: true,
+      minRoadDist: 1.2,
+      maxRoadDist: 22,
+      maxSlope: 0.5,
+      scale: [0.8, 1.4],
+      alignToGround: true,
+      sink: 0.03,
+    },
+    {
+      asset: 'forest_log',
+      cover: WOODS,
+      density: 0.9,
+      // (a solid log 3 m long: its ends stay as far off the gravel as the trunks)
+      minRoadDist: 5,
+      maxRoadDist: 30,
+      maxSlope: 0.25,
+      scale: [0.6, 1.1],
+      span: 1.45,
+      sink: 0.08,
+    },
+    {
+      asset: 'forest_stump',
+      cover: WOODS,
+      density: 0.6,
+      minRoadDist: TRUNK_GAP,
+      maxRoadDist: 30,
+      scale: [0.8, 1.3],
+      sink: 0.05,
+    },
+    // green forbs (nettle stands) in drifts at the wood's edge, out past the mown grass strip (the onboards: a bright
+    // narrow strip at the stones, then weeds, ferns and saplings)
+    {
+      asset: 'green_weeds',
+      season: ['summer'],
+      cover: WOODS,
+      density: 30,
+      detail: true,
+      mask: { scale: 9, threshold: 0.05 },
+      minRoadDist: 1.8,
+      maxRoadDist: 6,
+      maxSlope: 0.5,
+      scale: [0.8, 1.2],
+    },
     // ferns carpet the hardwood floor (hay-scented fern) in drifts, dead bracken in autumn; few under the hemlock
     ...(
       [
@@ -667,13 +737,25 @@ export const rattlerMap: MapDef = {
       scale: [scale[0], scale[1]],
       sink: 0.05,
     })),
+    // tufts on the hardwood floor; in autumn fewer (under the fallen leaves) and dulled
     {
       asset: 'grass_tuft',
+      season: ['spring', 'summer'],
       cover: ['trees', 'beech', 'young'],
       density: 50,
       detail: true,
       minRoadDist: 0.3,
       scale: [0.6, 1.1],
+    },
+    {
+      asset: 'grass_tuft',
+      season: ['autumn'],
+      cover: ['trees', 'beech', 'young'],
+      density: 18,
+      detail: true,
+      minRoadDist: 0.3,
+      scale: [0.6, 1.1],
+      tint: AUTUMN_GRASS,
     },
     // the grass strip along the gravel (mown by the graders, short and thin in the onboards): green to the stones, its edge wandering 0.15 - 0.6 m off the
     // gravel (two clump fields, one the other's gaps), single tufts and loose stones in the stone band
@@ -683,29 +765,38 @@ export const rattlerMap: MapDef = {
         ['spring_grass', 200, [0.6, 1]],
       ] as const
     ).flatMap(([asset, density, scale]): ScatterRule[] =>
-      [
-        [0.15, false],
-        [0.6, true],
-      ].map(([gap, invert]) => ({
+      (
+        [
+          [0.15, false, false],
+          [0.6, true, false],
+          [0.15, false, true],
+          [0.6, true, true],
+        ] as const
+      ).map(([gap, invert, autumn]) => ({
         asset,
+        // (still green in October, but tired)
+        season: autumn ? ['autumn'] : ['spring', 'summer'],
+        ...(autumn ? { tint: AUTUMN_GRASS } : {}),
         cover: WOODS,
         density,
         detail: true,
-        mask: { scale: 4, threshold: 0, invert: invert as boolean, group: 7 },
-        minRoadDist: gap as number,
+        mask: { scale: 4, threshold: 0, invert, group: 7 },
+        minRoadDist: gap,
         maxRoadDist: 3,
         scale: [scale[0], scale[1]],
       })),
     ),
-    {
+    ...([false, true] as const).map((autumn): ScatterRule => ({
       asset: 'grass_tuft',
+      season: autumn ? ['autumn'] : ['spring', 'summer'],
+      ...(autumn ? { tint: AUTUMN_GRASS } : {}),
       cover: [...WOODS, 'meadow', 'wetmeadow', 'regrowth', 'cutverge', 'grass'],
       density: 8,
       detail: true,
       minRoadDist: -0.1,
       maxRoadDist: 0.2,
       scale: [0.4, 0.7],
-    },
+    })),
     {
       asset: 'rock_small',
       cover: [...WOODS, 'meadow', 'wetmeadow', 'regrowth', 'cutverge', 'grass'],

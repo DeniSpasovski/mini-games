@@ -280,6 +280,22 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   the frame (`Environment.meter`, `?meterkey=`), `?shafts=<1|steps>` sun shafts through the shadow map (`?shaftdensity=`),
   `?bounce=<strength>` canopy bounce light (`BOUNCE` in `engine/world-shading.ts`), `?gputime=1` ms per pass
   (`__rally.post.timings()`).
+- **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
+  64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
+  `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
+  material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
+  cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
+  `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
+- **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
+  in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
+  console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
+  render: a pixel's path comes from its depth and the camera's last two poses; the car is drawn once more, depth only, and
+  takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). Its wheels turn on
+  top of that (`CarModel.motionSpin`, `setWheelTurn`: tyres and rims are flagged in the same mask and go round their axle
+  by the wheel's speed; calipers and discs stand), so spokes, sidewall print and tread streak round the hub. The blur is
+  the tile filter of McGuire 2012 with the own-path samples and direction weights of Guertin 2014; the car and the world
+  only mix where one is clearly in front of the other. In the in-car views the car's own glass leaves the depth to the
+  world (`CarModel.setGlassDepth`). Not tracked: other moving things, what draws without depth (dust, rain).
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.
@@ -460,6 +476,15 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Fill banks** (`RoadDef.fills`, `TerrainGen.carveRoad` / `paintFill`): the valley-side mirror of `rockCuts` - where the land 5 m
   past the verge lies `minDrop` m below the road, the verge holds to its rim and a straight `slope` bank of stony earth falls to the
   land (no ditch). With `dropRails` the rails stand on its rim (Vodno).
+- **Farm verge** (`RoadDef.verge`, `TerrainGen.carveRoad`, shape `FIELD_VERGE` in `world/verge-relief.ts`; Ajvatovci): past the
+  shoulder the grass is not flat - hummocks (to ~10 cm), the ditch's spoil / plough's headland ridge (to 25 cm) on the field side in
+  stretches, the road ditch silted or dug out along the road (`ditchVary`), filled in and worn on the inside of tight bends. Fades
+  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep the hummocks only, at half height. The
+  heightfield carries it, so the car feels it.
+- **Field relief** (`TerrainDef.fieldRelief`, `TerrainGen.fieldReliefAt`; Ajvatovci): swells ~9 m across (about +-5 cm); wheat parcels
+  add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
+  add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added to the land before the roads are carved (the stage road's line is unchanged), held flat
+  on pads, flat areas and near channels.
 - **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone; `walls` = low retaining walls); `earthCuts` (a
   steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the scatter roots on a covered face;
   `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).
@@ -477,6 +502,12 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   times bump), a few stones at the outlet. Sized and placed against the carved ground on first use (`gen.culverts`). In rain they run
   (`world/culvert-water.ts`): one muddy ribbon through each pipe, over the apron and down the gully, one draw call, built at full flow
   and lowered by the weather in the shader (nothing drawn when dry; a trickle stays after the rain). Looks only.
+- **Ground depth** (opt-in, `GroundTint.depth` 0..1, Rattler): hummocks (~3 m), tussocks (~0.9 m) and clumps (~0.3 m) in the
+  soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m): a bump added to the relief, darker
+  hollows, and where the tussocks part the sward thins over old litter and a little soil (our own scans, no recolour); soil
+  patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
+  grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
+  `span` lays a long prop (a log) on the ground at both ends instead of tilting it to the normal under its middle.
 - **Natural ground** (opt-in, `TerrainDef`): `talus` paints bare stony ground on natural slopes in its `slope` range (judged on
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
@@ -593,7 +624,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   footprints (`world/building-mesh.ts`). Box houses take wall / roof scans from one texture array (`engine/house-walls.ts`, UVs from the
   instance scale in the shader, which also keeps eaves, chimney and windows at their real size on any footprint; tiles in `engine/facades/`, `scripts/facades/bake.py`). A house is three instances (`world/buildings.ts` `buildingInstances`): the box, `house_windows` repeated along its walls and `house_door` on the ground at the front wall (downhill, else facing the nearest road). On Galichica / Petralica the share of rubble-stone houses
   grows with height (`buildingInstance`).
-- **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`).
+- **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`); each inflatable gantry is rigged like a real one (sandbags on the feet, four guy lines to sandbag anchors, a blower with its cable to a `generator`).
 - **Terrain by hand:** `terrain.pads` level the land round a lot (along the road: `frontage` + `lift`) or a house on a slope (a terrace: `PadDef.level`); the
   road's carve wins near the road, except under a `hold` pad (applied again over the road's embankment: a lot under the road behind a wall).
   A numeric `level` is a fixed height; a `ramp` slopes a pad (eased, or `linear`), also on top of a fixed level. `terrain.meshSink` moves only the
@@ -626,8 +657,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   ramps / parkway lanes merge in); lane paint stops where another street crosses or meets at its level (`road-mesh.ts` `crossed`); the barrier
   breaks over a gore wedge and starts behind its crash cushion (`gore.ts` `inGore`); a twin deck end that continues into another deck
   is not grown (`alignTwinDeckEnds`); no shoulder gravel under the middle of a stage-road span (`TerrainGenerator.splat`).
-- Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all
-  (`tests/rally/plaza-index.test.ts`).
+- Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all.
 
 City-map rules (streets keep their own height line, no terrain through decks, bug-fix workflow): rally-maps skill "Bridges and
 underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-roads`, `water`, `railways`, `stage-signs`.
@@ -727,6 +757,13 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   flat falls. The `pa_gravel` daylight slopes (cut 0.5, fill 0.75) are steep enough to keep the lidar's banks beside the road.
   `roadSurvey.brush` adds `brushL` / `brushR` (the share of the cells 1 - 10 m off the gravel with lidar growth 0.5 - 2.5 m
   up, leaf-off): Rattler's map places its roadside shrubs at full density only where that is 12 % or more.
+  `surveyed.verge` (0..1, default 0 = flat; Rattler 1) gives the grass verge its own relief in `RoadRelief.vergeAt` (shape in
+  `world/verge-relief.ts`, shared with the v1 `RoadDef.verge`), so the
+  drawn land and the physics agree: low grassy banks up to 18 cm in stretches tens of metres long (each side its own),
+  hummocks 1.5 - 3 m across, a shallow worn scoop on the inside of tight bends; 0 at the gravel edge and the verge's outer
+  edge. Sized for the 1 m land grid (finer tussocks stay in the ground shader and grass cards). `GravelStone.loose`
+  (`GR_LOOSE`, default 0.35) sets the stone contrast of the loose ridge and edge bands; Rattler 0.75 with `tracks` 1.18
+  (paler, smoother packed tracks, from the onboards).
 - **Road slab** (the v1 road slab rules on v2 sections): `NetField.meshSink` cuts the drawn terrain `SLAB_SINKS.asphalt` under the
   pavement (ramped over `SINK_RAMP`), drops the verge `EDGE_DROP` past a kerbless edge, never under a deck, a tunnel or a
   way passing under another; `slabSkirt` draws the slab's side (`SKIRT_DEPTH` down, `SKIRT_W` out, dark), none on other paving.
@@ -1216,6 +1253,8 @@ for the wait that lets trees stream in, default 60; ids and every setting in `sc
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chase camera, dry weather, default livery, and the stage's
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
+
+`scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change, not as repo pictures: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (before -> after; at a `start` spot the counts vary by load, compare them on road spots) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
 
 | Picture                        | Stage            | Car           | Position                    | Season, time  | Shows                                                                                                          |
 | ------------------------------ | ---------------- | ------------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |

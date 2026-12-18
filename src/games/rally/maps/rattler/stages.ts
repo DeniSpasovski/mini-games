@@ -1,3 +1,4 @@
+import { START_CONTROL_ONLY } from '../shared/service-lot';
 import type { StageDef, StageTemps } from '../shared/types';
 
 /**
@@ -47,5 +48,6 @@ export const rattlerStages: StageDef[] = [
     // (the onboards: no arch, a low chequered-flag board in each verge at the flying finish)
     finishSign: 'boards',
     closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
+    servicePark: START_CONTROL_ONLY,
   },
 ];

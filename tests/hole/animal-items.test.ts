@@ -1,4 +1,3 @@
-import { writeFileSync } from 'node:fs';
 import { expect, test } from '@rstest/core';
 import { ANIMAL_ITEMS } from '../../src/games/hole/items/catalog';
 import { ANIMAL_DEFS } from '../../src/games/hole/items/catalog-animal';

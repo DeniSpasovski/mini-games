@@ -69,6 +69,8 @@ export const GRAVEL_DEFINES = {
   GR_SOIL_MEAN: GROUND_MEAN.soil.toFixed(4),
   /** Packed wheel tracks: fines pressed flat over the stones, this much darker than the loose gravel. */
   GR_TRACK_TONE: '0.8',
+  /** The loose stones the tyres push aside (ridge, edge berm): how much of each stone's own light / dark they keep. */
+  GR_LOOSE: '0.35',
   ...(GROUND_PBR ? { GR_PBR: 1 } : {}),
   RELIEF_FADE: RELIEF_FADE.toFixed(2),
   GRAVEL_SPEC: GRAVEL_SPEC.toFixed(2),
@@ -341,7 +343,7 @@ export function gravelShader(
           // On the outside of a bend the bank is wider: the gravel the slides throw out.
           float berm = 1.0 - smoothstep( 0.1, 0.55 + 1.4 * outM, vGrX.y );
           loose = max( ridge * ( 0.55 + 0.45 * grNoise( vec2( along / 6.0, 4.4 ) ) ), berm ) * ( 1.0 - rut );
-          a *= mix( 1.0, clamp( hs, 0.5, 1.9 ), 0.35 * loose ) * ( 1.0 + 0.06 * loose );
+          a *= mix( 1.0, clamp( hs, 0.5, 1.9 ), GR_LOOSE * loose ) * ( 1.0 + 0.06 * loose );
           // Where fallen litter stays: blown into a band along each edge (~1 m) and onto the loose ridge, thin across the
           // rest; the tyres sweep the tracks clear, a single car's print too.
           grLitM = max( max( 1.0 - smoothstep( 0.25, 1.6, vGrX.y ), 0.3 * ( 1.0 - smoothstep( 0.05, 0.7, abs( x ) ) ) * smoothstep( 0.3, 0.75, grNoise( vec2( along / 3.5, 7.0 ) ) ) ), 0.25 ) * ( 1.0 - smoothstep( 0.05, 0.45, rut ) );
@@ -504,6 +506,7 @@ export function setupGravelRibbon(
             ? { GR_SCALE: (st.fine / GROUND_SCAN.gravel).toFixed(4) }
             : {}),
           ...(st.tracks ? { GR_TRACK_TONE: st.tracks.toFixed(3) } : {}),
+          ...(st.loose ? { GR_LOOSE: st.loose.toFixed(3) } : {}),
         }
       : {}),
   };
