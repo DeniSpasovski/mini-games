@@ -57,7 +57,7 @@ into `DETAILS.md`, never up.
 
 **Write short** - how things work NOW, for someone who has not seen the session; not a diary.
 
-- README: aim for 60 lines, 120 at most (`tests/readme-length.test.ts`); a `DETAILS.md` past a few hundred lines gets condensed, not appended to.
+- README: aim for 60 lines, 120 at most (`tests/readme-length.test.ts`); a `DETAILS.md` is condensed, not appended to: rally's (the core reference) is capped at 1,400 lines, the others at 800 (`tests/details-length.test.ts`).
 - Say each fact once and link to it; name the code (file, function, setting) instead of retelling it.
 - Keep: what it is, how to use it, how it is wired, rules that must not break, the reason for a non-obvious decision (one sentence).
 - Leave out: history ("was X", rounds, dates - git has it), trial-and-error, bench logs, numbers that rot, trivia, what code /
