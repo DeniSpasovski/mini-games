@@ -2031,6 +2031,12 @@ export interface GroundTint {
     stone?: number;
     /** The stone's mean colour (sRGB hex; default the map's rubble tint over the dark scan): pale for limestone. */
     colour?: string;
+    /**
+     * More stone up on the high pasture: from world height `from` m (map metres above the map's zero) to `to` m the stone
+     * share rises to `stone` and the outcrops grow (Galichica's top pasture: the karst plateau). A map with it also lets
+     * the far tiles' stone onto steeper ground.
+     */
+    high?: { from: number; to: number; stone: number };
   };
   /**
    * Share of `depth` kept out from under the tree crowns, 0..1 (default 1 = the same everywhere): a parkway's mown verge and
