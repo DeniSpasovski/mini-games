@@ -294,6 +294,7 @@ export class RallyGame {
   terrain!: TerrainRenderer;
   /** v2 maps: terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
+  private grassJobs?: TerrainJobs;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
@@ -493,12 +494,16 @@ export class RallyGame {
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
       this.world.scatter.cache = this.genCache;
-    if (this.world.gen.net)
-      this.terrainJobs = new TerrainJobs({
-        map: opts.map.id,
-        stage: this.world.stageDef.id,
-        season: this.season,
-      });
+    const jobScope = {
+      map: opts.map.id,
+      stage: this.world.stageDef.id,
+      season: this.season,
+      gpuGrass,
+    };
+    if (this.world.gen.net) this.terrainJobs = new TerrainJobs(jobScope);
+    // The GPU grass' tiles come from that worker's own world while driving.
+    if (gpuGrass)
+      this.grassJobs = this.terrainJobs ?? new TerrainJobs(jobScope);
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
@@ -625,13 +630,14 @@ export class RallyGame {
       fade: true,
     });
     this.scene.add(this.streamer.group);
-    if (urlParam('grass') === 'gpu') {
+    if (this.grassJobs) {
       this.grass = new GpuGrass(
         this.renderer,
         new GrassField(this.world.scatter, this.world.gen),
         q,
         this.season,
         this.world.scatter.grassTints(),
+        this.grassJobs,
       );
       this.scene.add(this.grass.group);
     }
@@ -2285,6 +2291,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     lap('terrain');
     this.roadCull.update(cam.position);
     this.streamer.update(cam.position);
+    this.grass?.update(cam, 1);
     lap('scatter');
     if (trees) this.trees.update(cam);
     lap('trees');
@@ -2691,6 +2698,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         c.dispatchEvent(new CustomEvent('resized'));
       }
     }
+    // (photo mode's orbit: the grass rings and their rear cull follow the camera)
+    if (this.photo) this.grass?.update(this.camera, 1);
     const post = this.photo ? (this.post ?? this.photoPost) : this.post;
     if (this.photoShot && this.photo) this.photoLens ??= this.photo.lens;
     else this.photoLens = undefined;

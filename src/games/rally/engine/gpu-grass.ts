@@ -10,6 +10,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   NearestFilter,
+  RedFormat,
   RGBAFormat,
   Vector2,
   Vector3,
@@ -19,11 +20,15 @@ import {
 } from 'three';
 import {
   GrassField,
+  NEAR_TEXEL,
+  NEAR_TILES,
+  NEAR_WINDOW,
   TEXEL,
   TILE,
   TILES,
   WINDOW,
 } from '../world/gpu-grass-field';
+import type { TerrainJobs } from '../world/terrain-jobs';
 import { CELLS, GRASS_SHEET, cardColor, cellRect, plantSheet } from './grass';
 import { groundLitCard, worldUniforms } from './world-shading';
 
@@ -63,9 +68,12 @@ const RINGS: Record<string, Ring[]> = {
 };
 
 const KINDS = ['dry', 'green', 'spring'] as const;
+/** Tiles of one window out in the worker at once. */
+const MAX_ASKED = 2;
 
 const VERTEX_PARS = /* glsl */ `
 uniform highp sampler2D ggGround;
+uniform highp sampler2D ggNear;
 uniform vec4 ggRing;
 uniform vec4 ggCard;
 uniform vec3 ggCam;
@@ -96,6 +104,7 @@ float ggNoise( vec2 p ) {
 	float a = ggRand( c, 31u ), b = ggRand( c + uvec2( 1u, 0u ), 31u ), d = ggRand( c + uvec2( 0u, 1u ), 31u ), e = ggRand( c + uvec2( 1u, 1u ), 31u );
 	return mix( mix( a, b, f.x ), mix( d, e, f.x ), f.y ) * 2.0 - 1.0;
 }
+float ggNearTexel( ivec2 t ) { return texelFetch( ggNear, ivec2( mod( vec2( t ), ${NEAR_WINDOW}.0 ) ), 0 ).r; }
 vec4 ggTexel( ivec2 t ) { return texelFetch( ggGround, ivec2( mod( vec2( t ), ${WINDOW}.0 ) ), 0 ); }
 `;
 
@@ -119,6 +128,13 @@ const VERTEX_MAIN = /* glsl */ `
 		vec2 f = g - vec2( g0 );
 		vec4 a = ggTexel( g0 ), b = ggTexel( g0 + ivec2( 1, 0 ) ), c = ggTexel( g0 + ivec2( 0, 1 ) ), e = ggTexel( g0 + ivec2( 1, 1 ) );
 		vec4 s = mix( mix( a, b, f.x ), mix( c, e, f.x ), f.y );
+		// Near the camera the height of the 1 m window (the 2 m texels miss banks and ditch lips).
+		if ( d < 60.0 ) {
+			vec2 n = p / ${NEAR_TEXEL}.0 - 0.5;
+			ivec2 n0 = ivec2( floor( n ) );
+			vec2 nf = n - vec2( n0 );
+			s.r = mix( mix( ggNearTexel( n0 ), ggNearTexel( n0 + ivec2( 1, 0 ) ), nf.x ), mix( ggNearTexel( n0 + ivec2( 0, 1 ) ), ggNearTexel( n0 + ivec2( 1, 1 ) ), nf.x ), nf.y );
+		}
 		// The extra grass along the road (quality grassNear), as the scattered grass had it.
 		float boost = 1.0 + ( ggBoost - 1.0 ) * ( 1.0 - smoothstep( 17.0, 23.0, s.a ) );
 		if ( s.a > 0.6 && ggRand( id, 4u ) < s.g * ggDensity * boost * ggRing.x * ggRing.x ) {
@@ -212,23 +228,100 @@ function cardGeometry(planes: number, count: number): InstancedBufferGeometry {
   return g;
 }
 
+/** A toroidal window of tiles round the camera in a float texture, filled a tile at a time. */
+class Layer {
+  readonly texture: DataTexture;
+  readonly data: Float32Array;
+  private readonly tileTex: DataTexture;
+  /** The world tile each window slot holds, and the one asked of the worker. */
+  private readonly held = new Map<number, string>();
+  readonly asked = new Map<number, string>();
+  private readonly at = new Vector2();
+
+  constructor(
+    private readonly renderer: WebGLRenderer,
+    readonly near: boolean,
+    private readonly texel: number,
+    private readonly tiles: number,
+  ) {
+    const channels = near ? 1 : 4;
+    const float = (data: Float32Array, size: number) => {
+      const t = new DataTexture(
+        data,
+        size,
+        size,
+        near ? RedFormat : RGBAFormat,
+        FloatType,
+      );
+      t.minFilter = t.magFilter = NearestFilter;
+      t.generateMipmaps = false;
+      t.needsUpdate = true;
+      return t;
+    };
+    const size = TILE * tiles;
+    this.data = new Float32Array(TILE * TILE * channels);
+    this.texture = float(new Float32Array(size * size * channels), size);
+    this.tileTex = float(this.data, TILE);
+    renderer.initTexture(this.texture);
+  }
+
+  /** `data` into window slot `slot`, now holding the world tile `key`. */
+  put(slot: number, key: string): void {
+    this.tileTex.needsUpdate = true;
+    this.renderer.copyTextureToTexture(
+      this.tileTex,
+      this.texture,
+      null,
+      this.at.set(
+        (slot % this.tiles) * TILE,
+        Math.floor(slot / this.tiles) * TILE,
+      ),
+    );
+    this.held.set(slot, key);
+  }
+
+  /** Nearest first: the window's tiles that are neither held nor asked for. */
+  *missing(x: number, z: number) {
+    const n = this.tiles;
+    const span = TILE * this.texel;
+    const cx = Math.floor(x / span);
+    const cz = Math.floor(z / span);
+    const half = n >> 1;
+    for (let r = 0; r <= half; r++)
+      for (let dz = -r; dz <= r; dz++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+          // (an even window has one tile less on the far side)
+          if (n % 2 === 0 && (dx === half || dz === half)) continue;
+          const tx = cx + dx;
+          const tz = cz + dz;
+          const slot = (((tz % n) + n) % n) * n + (((tx % n) + n) % n);
+          const key = `${tx},${tz}`;
+          if (this.held.get(slot) === key || this.asked.get(slot) === key)
+            continue;
+          yield { tx, tz, slot, key };
+        }
+  }
+
+  dispose(): void {
+    this.texture.dispose();
+    this.tileTex.dispose();
+  }
+}
+
 export class GpuGrass {
   readonly group = new Group();
-  private readonly ground: DataTexture;
-  private readonly tileData = new Float32Array(TILE * TILE * 4);
-  private readonly tileTex: DataTexture;
-  /** The world tile each window slot holds. */
-  private readonly held = new Map<number, string>();
+  /** The near heights first: what the car is on. */
+  private readonly layers: [Layer, Layer];
   private readonly cam = { value: new Vector3() };
   private readonly fwd = { value: new Vector2(0, -1) };
   private readonly dir = new Vector3();
   private readonly materials: Material[] = [];
-  private readonly at = new Vector2();
-  /** ms spent filling tiles, and how many (measurements). */
+  /** ms spent filling tiles on this thread, and tiles filled (measurements). */
   readonly stats = { tiles: 0, ms: 0 };
 
   constructor(
-    private readonly renderer: WebGLRenderer,
+    renderer: WebGLRenderer,
     private readonly field: GrassField,
     quality: {
       name: string;
@@ -238,18 +331,13 @@ export class GpuGrass {
     },
     season: string,
     tints: { dry: number[]; green: number[] },
+    /** The terrain worker; tiles are filled on this thread until it is ready, at load, and if it fails. */
+    private readonly jobs?: TerrainJobs,
   ) {
     this.group.name = 'gpu grass';
-    const float = (data: Float32Array, size: number) => {
-      const t = new DataTexture(data, size, size, RGBAFormat, FloatType);
-      t.minFilter = t.magFilter = NearestFilter;
-      t.generateMipmaps = false;
-      t.needsUpdate = true;
-      return t;
-    };
-    this.ground = float(new Float32Array(WINDOW * WINDOW * 4), WINDOW);
-    this.tileTex = float(this.tileData, TILE);
-    renderer.initTexture(this.ground);
+    const near = new Layer(renderer, true, NEAR_TEXEL, NEAR_TILES);
+    const far = new Layer(renderer, false, TEXEL, TILES);
+    this.layers = [near, far];
     const cells = KINDS.flatMap((k) =>
       [0, 1, 2, 3].map((i) => {
         const pool: readonly number[] =
@@ -272,7 +360,8 @@ export class GpuGrass {
       m.defines = { RALLY_FOLIAGE: 0.25, RALLY_GROUND: 1 };
       m.name = `gpu grass ring ${n}`;
       const uniforms = {
-        ggGround: { value: this.ground },
+        ggGround: { value: far.texture },
+        ggNear: { value: near.texture },
         ggRing: { value: new Vector4(ring.cell, ring.r0, ring.r1, side) },
         ggCard: { value: new Vector4(0.9 * ring.wide, ring.tall, 1, reach) },
         ggCam: this.cam,
@@ -316,8 +405,13 @@ export class GpuGrass {
     }
   }
 
-  /** The tile being filled, kept across frames. */
-  private job?: { slot: number; key: string; steps: Generator<void, void> };
+  /** The tile being filled on this thread, kept across frames. */
+  private job?: {
+    layer: Layer;
+    slot: number;
+    key: string;
+    steps: Generator<void, void>;
+  };
 
   /** Place the rings at the camera and fill missing tiles, nearest first, for about `budget` ms. */
   update(camera: PerspectiveCamera, budget: number): void {
@@ -330,58 +424,64 @@ export class GpuGrass {
       l > 0.3 ? this.dir.x / l : 0,
       l > 0.3 ? this.dir.z / l : 0,
     );
+    // (an unlimited budget = the load: filled here, at once)
+    if (budget !== Infinity && this.jobs?.ready && !this.jobs.failed) {
+      this.job = undefined;
+      this.ask(p.x, p.z);
+      return;
+    }
     const t0 = performance.now();
     do {
-      this.job ??= this.nextTile(p.x, p.z);
+      this.job ??= this.startTile(p.x, p.z);
       const job = this.job;
       if (!job) return;
       const a = performance.now();
-      const done = job.steps.next().done;
-      if (done) {
-        this.tileTex.needsUpdate = true;
-        this.renderer.copyTextureToTexture(
-          this.tileTex,
-          this.ground,
-          null,
-          this.at.set(
-            (job.slot % TILES) * TILE,
-            Math.floor(job.slot / TILES) * TILE,
-          ),
-        );
-        this.held.set(job.slot, job.key);
-        this.job = undefined;
+      if (job.steps.next().done) {
+        job.layer.put(job.slot, job.key);
         this.stats.tiles++;
+        this.job = undefined;
       }
       this.stats.ms += performance.now() - a;
     } while (performance.now() - t0 < budget);
   }
 
-  private nextTile(x: number, z: number) {
-    const span = TILE * TEXEL;
-    const cx = Math.floor(x / span);
-    const cz = Math.floor(z / span);
-    const half = TILES / 2;
-    for (let r = 0; r <= half; r++)
-      for (let dz = -r; dz <= r; dz++)
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-          if (dx === half || dz === half) continue;
-          const tx = cx + dx;
-          const tz = cz + dz;
-          const sx = ((tx % TILES) + TILES) % TILES;
-          const sz = ((tz % TILES) + TILES) % TILES;
-          const slot = sz * TILES + sx;
-          const key = `${tx},${tz}`;
-          if (this.held.get(slot) === key) continue;
-          return { slot, key, steps: this.field.tile(tx, tz, this.tileData) };
-        }
+  private startTile(x: number, z: number) {
+    for (const layer of this.layers) {
+      const next = layer.missing(x, z).next().value;
+      if (!next) continue;
+      const { tx, tz, slot, key } = next;
+      const steps = layer.near
+        ? this.field.nearTile(tx, tz, layer.data)
+        : this.field.tile(tx, tz, layer.data);
+      return { layer, slot, key, steps };
+    }
     return undefined;
+  }
+
+  /** Ask the worker for the nearest missing tiles, a few at a time (the terrain's own jobs queue behind them). */
+  private ask(x: number, z: number): void {
+    for (const layer of this.layers) {
+      if (layer.asked.size >= MAX_ASKED) continue;
+      for (const { tx, tz, slot, key } of layer.missing(x, z)) {
+        const sent = this.jobs!.grass(tx, tz, layer.near, (r) => {
+          // (a later tile took the slot meanwhile: this one is for ground left behind)
+          if (layer.asked.get(slot) !== key) return;
+          layer.asked.delete(slot);
+          if (!r?.grass) return;
+          layer.data.set(r.grass);
+          layer.put(slot, key);
+          this.stats.tiles++;
+        });
+        if (!sent) return;
+        layer.asked.set(slot, key);
+        if (layer.asked.size >= MAX_ASKED) break;
+      }
+    }
   }
 
   dispose(): void {
     for (const m of this.materials) m.dispose();
     for (const c of this.group.children) (c as Mesh).geometry.dispose();
-    this.ground.dispose();
-    this.tileTex.dispose();
+    for (const l of this.layers) l.dispose();
   }
 }

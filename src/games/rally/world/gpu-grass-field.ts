@@ -11,6 +11,13 @@ export const TEXEL = 2;
 export const TILE = 32;
 export const TILES = 14;
 export const WINDOW = TILE * TILES;
+/**
+ * A second, heights-only window of 1 m texels round the camera (160 m) for the near ring: at 2 m a few in a hundred
+ * cards stand off the banks and ditch lips the 1 m terrain draws.
+ */
+export const NEAR_TEXEL = 1;
+export const NEAR_TILES = 5;
+export const NEAR_WINDOW = TILE * NEAR_TILES;
 
 export class GrassField {
   private spot: GrassSpot = { density: 0, dry: 0, clearance: 0 };
@@ -20,6 +27,18 @@ export class GrassField {
     private scatter: ScatterField,
     private ground: Pick<TerrainSampler, 'height'>,
   ) {}
+
+  /** Fill `out` (TILE²) with the near window's tile (tx, tz): ground heights, a row a step. */
+  *nearTile(tx: number, tz: number, out: Float32Array): Generator<void, void> {
+    for (let j = 0; j < TILE; j++) {
+      for (let i = 0; i < TILE; i++)
+        out[j * TILE + i] = this.ground.height(
+          (tx * TILE + i + 0.5) * NEAR_TEXEL,
+          (tz * TILE + j + 0.5) * NEAR_TEXEL,
+        );
+      yield;
+    }
+  }
 
   /** Fill `out` (TILE² x RGBA) with the tile whose first texel is (tx * TILE, tz * TILE), a row a step. */
   *tile(tx: number, tz: number, out: Float32Array): Generator<void, void> {
