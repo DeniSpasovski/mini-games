@@ -1115,7 +1115,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Terrain tiles merge per LOD band and reuse released geometry (`terrain-renderer.ts`, `MERGE`, `SPARE_TILES`). A block
   over the map edge merges too, cut to the map (`grid`): never a strip of single chunks along the edge.
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
-  (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (a v2 map's far tiles come from the terrain worker after it).
+  (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (far tiles come from the terrain worker once it is ready).
 - At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
   at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales

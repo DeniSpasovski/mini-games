@@ -168,7 +168,7 @@ export class TerrainRenderer {
       world.map.terrain.bankShade ?? 0,
       world.map.terrain.rubble?.tint,
     );
-    // Materials first drawn after the load (the far tiles of a v2 map come from the terrain worker after it; no culvert
+    // Materials first drawn after the load (far tiles come from the terrain worker after it; no culvert
     // at the start line): an empty mesh carries each through the loading warm-up, so its program compiles there, and
     // hides itself once drawn.
     this.warmUp(getTerrainMaterial(true), 'terrain far warm-up');
