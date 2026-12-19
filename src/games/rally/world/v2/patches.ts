@@ -26,6 +26,8 @@ export interface PatchResult {
   dividers: Map<string, [number, number][]>;
   /** Property spans per edge id (`stage` = the stage road) from `setProps`, in patch order. */
   props: Map<string, PropSpan[]>;
+  /** Painted gores from `paintGore` ("<edge>/<side>" -> [tip, wide end] m along the edge). */
+  paintGores: Map<string, [number, number][]>;
   /** Structure overrides per edge id. */
   structures: Map<string, { from: number; to: number; kind: string }[]>;
   /** Patches whose target was not found. */
@@ -50,6 +52,7 @@ export function applyPatches(
   const cushions = new Map<string, { rows: number[]; nose: number }[]>();
   const dividers = new Map<string, [number, number][]>();
   const props = new Map<string, PropSpan[]>();
+  const paintGores = new Map<string, [number, number][]>();
   const structures = new Map<
     string,
     { from: number; to: number; kind: string }[]
@@ -200,6 +203,15 @@ export function applyPatches(
         dividers.set(k, [...(dividers.get(k) ?? []), [p.from, p.to]]);
         break;
       }
+      case 'paintGore': {
+        if (!ids.has(p.edge)) {
+          missing.push(p);
+          break;
+        }
+        const k = `${p.edge}/${p.side}`;
+        paintGores.set(k, [...(paintGores.get(k) ?? []), [p.from, p.to]]);
+        break;
+      }
       case 'setStructure': {
         if (p.edge === 'stage') {
           // the stage route's own OSM spans: cut [from, to] out of them, then lay the new kind there
@@ -255,6 +267,7 @@ export function applyPatches(
     cushions,
     dividers,
     props,
+    paintGores,
     structures,
     missing,
   };

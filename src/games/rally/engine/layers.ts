@@ -7,6 +7,9 @@ import type { Camera } from 'three';
  */
 export const SHADOW_ONLY_LAYER = 6;
 
+/** The ground occlusion's depth cameras see only this: the meshes it lists for each of its renders (ground-ao.ts). */
+export const AO_LAYER = 8;
+
 /** A light's shadow camera sees the default layer and SHADOW_ONLY_LAYER. */
 export function shadowCasterLayers(camera: Camera): void {
   camera.layers.set(0);

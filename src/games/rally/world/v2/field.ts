@@ -52,6 +52,7 @@ import { LOW_OUT } from './relief';
 
 /** `NetField.top`'s rank of a hit on a way's verge / sidewalk band: below every pavement (way ranks are 0..). */
 const VERGE_RANK = -0.5;
+const VERGE_PLANT_GAP = 0.15;
 /** ... and the most it lets that paving lie below it (m). */
 const VERGE_YIELD = 0.15;
 /** `NetField.parkwayCorridor`: reach past a carriageway's foot, widest median, narrowest land between two carriageways (m). */
@@ -183,8 +184,12 @@ const ISLAND_GAP = 2.6;
 const ISLAND_RISE = 0.15;
 /** The land under a deck is held under its soffit out to this far (m) past its side. */
 const DECK_HOLD = 0.6;
-/** A tunnel's roof slab reaches this far beyond its wall line (m): it rests on the walls. */
-export const SLAB_REACH = 0.9;
+/**
+ * A tunnel's roof slab reaches this far beyond its wall line (m): it rests on the walls. The land is held at the bore's
+ * floor under it, so as far as WALL_SETBACK: a nearer rise put terrain triangles up in front of the bore's wall face
+ * (dark spikes at the wall foot in the Queens Blvd hall).
+ */
+export const SLAB_REACH = WALL_SETBACK;
 /** Footprint index margin beyond the section for daylight slopes (m). */
 const REACH = 16;
 /**
@@ -3382,7 +3387,6 @@ export class NetField {
     return best;
   }
 
-  /** Inside any way section / junction / corner (scatter, buildings keep off). `pad` m beyond the edge counts too. */
   /**
    * On a road's pavement (`occupied` carriageway, no footpath) or in a junction a road runs into - not a junction of
    * footpaths alone (a trail's own crossing: the trails' ribbons draw it, v2/mesh.ts `trailRibbon`).
@@ -3420,6 +3424,22 @@ export class NetField {
     return false;
   }
 
+  /** The way whose pavement (+ `pad`) holds (x, z), with the point's projection on it; none off every way. */
+  pavingWay(
+    x: number,
+    z: number,
+    pad = 0,
+  ): { w: Way; p: Projection } | undefined {
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      if (w.internal || this.beyondEnds(w, p, x, z)) continue;
+      if (p.s < w.cut0 || p.s > w.al.length - w.cut1) continue;
+      if (Math.abs(p.t) <= (p.t >= 0 ? w.sec.paveL : w.sec.paveR) + pad)
+        return { w, p };
+    }
+    return undefined;
+  }
+
   /** (x, z) on a way's pavement (+ `pad`) or a junction's paving, at any height: a plaza island stops there. */
   onPaving(x: number, z: number, pad = 0): boolean {
     for (const [wi, p] of this.nearestFoot(x, z)) {
@@ -3438,6 +3458,10 @@ export class NetField {
     return false;
   }
 
+  /**
+   * Inside any way section / junction / corner (scatter, buildings keep off). `pad` m beyond the edge counts too;
+   * `plants` on a grass verge (`Template.vergePlants`): only the pavement and VERGE_PLANT_GAP m beyond it.
+   */
   occupied(
     x: number,
     z: number,
@@ -3449,11 +3473,20 @@ export class NetField {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (this.beyondEnds(w, p, x, z)) continue;
-      // (`plants`, a grass verge: the scatter's own road distance keeps them off the stones)
-      if (plants && w.sec.tpl.vergePlants) continue;
       // (`carriageway`: only the pavement - a v1 map's buildings stand to its paths' widths; `roadsOnly`: a footpath
       // not at all)
       if (roadsOnly && w.tpl.footpath) continue;
+      // (`plants`, a grass verge: plants grow to the pavement's edge, never on it - the scatter's own road distance
+      // knows only the stage road)
+      if (plants && w.sec.tpl.vergePlants) {
+        // (a gravel or earth road keeps its grass: tufts in its middle and edges, the scatter's own rules)
+        if (w.sec.tpl.pave === 'gravel' || w.sec.tpl.pave === 'terrain')
+          continue;
+        const pave =
+          (p.t >= 0 ? w.sec.paveL : w.sec.paveR) * scaleAt(w, p.i, p.f);
+        if (Math.abs(p.t) <= pave + VERGE_PLANT_GAP) return true;
+        continue;
+      }
       const footW = Math.max(
         carriageway
           ? p.t >= 0
@@ -3482,6 +3515,15 @@ export class NetField {
     if (!roadsOnly && this.channelAt(x, z)) return true;
     // (a side road's mouth on the stage road, its corner curves on the stage road's verge too)
     for (const m of this.net.stageMouths) if (mouthPaved(m, x, z)) return true;
+    // (a raised bed and its paved yard, `NetworkDef.beds`)
+    for (const b of this.net.beds) {
+      if (Math.hypot(x - b.x, z - b.z) <= b.r + pad) return true;
+      if (
+        b.paving &&
+        (inPolygon(b.paving, x, z) || polygonDistance(b.paving, x, z) <= pad)
+      )
+        return true;
+    }
     return false;
   }
 }

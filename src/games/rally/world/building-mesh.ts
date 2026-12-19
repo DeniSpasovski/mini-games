@@ -277,7 +277,8 @@ export function* buildingMeshJob(
       hi = Math.max(hi, g);
     }
     const yb = lo - 0.25;
-    const yw = hi + b.h; // eaves / flat roof level
+    // eaves / flat roof level (a measured height from the lowest ground: at least a storey's door over the highest)
+    const yw = b.hFromLow ? Math.max(lo + b.h, hi + 2.4) : hi + b.h;
     const tk = `${Math.floor(b.x / TILE)},${Math.floor(b.z / TILE)}`;
     let tile = tiles.get(tk);
     if (!tile) tiles.set(tk, (tile = { walls: new Map(), roof: newAcc() }));

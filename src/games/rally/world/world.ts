@@ -52,8 +52,7 @@ import {
   type BarrierRun,
 } from './barriers';
 import { newPathQuery, PathNetwork } from './real-data';
-import { newRoadQuery, type Road, type RoadQuery } from './road';
-import type { Network } from './v2/network';
+import { newRoadQuery, Road, type RoadQuery } from './road';
 import { inPolygon } from './v2/alignment';
 import type { Junction } from './junctions';
 import {
@@ -62,7 +61,12 @@ import {
   type ScatterInstance,
 } from './scatter';
 import { overheadSigns, type OverheadSigns } from './overhead-signs';
-import { barrierLateral, lowWaterData, medianHandover } from './v2/mesh';
+import {
+  barrierLateral,
+  barrierPoint as meshBarrierPoint,
+  lowWaterData,
+  medianHandover,
+} from './v2/mesh';
 import { setLowWater } from './terrain-material';
 import { stageSigns, type StageSigns } from './stage-signs';
 import { nearestRoadPoint } from './road-distance';
@@ -115,7 +119,8 @@ import {
 } from './service-park';
 import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
-import type { Way } from './v2/network';
+import { worldT, type Network, type Way } from './v2/network';
+import type { NetField } from './v2/field';
 
 /** People assets of a service park (a park gate keeps them behind its row). */
 const PARK_PEOPLE = new Set([
@@ -182,6 +187,11 @@ export interface TunnelAcoustics {
   /** Portal length along the road (m). */
   length: number;
 }
+
+/** How far past a closed ramp's pavement a person standing in it steps onto the verge (m, `World.offRamp`). */
+const RAMP_VERGE = 1.8;
+/** Nothing of a service park stands within this of the stage road's pavement (m): its barrier stands there. */
+const PARK_STAGE_PAD = 1.2;
 
 export class World implements GroundProvider {
   readonly gen: TerrainGenerator;
@@ -258,8 +268,11 @@ export class World implements GroundProvider {
     return (this.moistureMap ??= yield* groundMoistureJob(this.gen, this.map));
   }
 
+  /** The map as this world's stage sees it (`MapDef.stageMap`: a stage on another line of the same map). */
+  readonly map: MapDef;
+
   constructor(
-    readonly map: MapDef,
+    base: MapDef,
     stage?: StageDef | string,
     /** Thin the deep woods (`ScatterRule.deep`); the game's free drive does not. */
     thinDeep = true,
@@ -267,7 +280,9 @@ export class World implements GroundProvider {
     this.stageDef =
       typeof stage === 'object'
         ? stage
-        : (map.stages.find((s) => s.id === stage) ?? map.stages[0]);
+        : (base.stages.find((s) => s.id === stage) ?? base.stages[0]);
+    const map = base.stageMap?.(base, this.stageDef) ?? base;
+    this.map = map;
     this.gen = new TerrainGenerator(map);
     const bake = map.network?.streetSpaceBake;
     if (bake)
@@ -340,6 +355,8 @@ export class World implements GroundProvider {
         seed: hashString(this.stageDef.id),
         country: map.country,
         blocked: (x, z, r, paved) =>
+          // (nothing of the park on the stage road's pavement or its barrier: a lot across its Jersey)
+          !!this.gen.netField?.pavingWay(x, z, r + PARK_STAGE_PAD)?.w.stage ||
           this.buildings.contains(x, z, r) ||
           this.landmarks.some((l) => l.occupies(x, z, r)) ||
           (!paved &&
@@ -494,6 +511,8 @@ export class World implements GroundProvider {
           map.country,
         ).filter((f) => !this.pastGate(f.x, f.z))
       : [];
+    // (the ramps meeting the stage road: closed, a person standing in one steps off it, `offRamp`)
+    const ramps = new Set(this.netMouths().map((m) => m.w.index));
     for (const inst of [
       ...roadsideInstances(
         this.road,
@@ -548,6 +567,13 @@ export class World implements GroundProvider {
         );
         if (q.found && q.distance <= q.halfWidth + 0.5) continue;
       }
+      // ... nor in a closed ramp's lanes: onto its verge on the side away from the stage road, or none
+      if (
+        PEOPLE_ASSETS.includes(inst.asset) &&
+        ramps.size &&
+        !this.offRamp(inst, ramps)
+      )
+        continue;
       // Bushes on top of a retaining wall stand on its ground, not on the carve under it.
       const top = this.gen.wallGroundAt(inst.x, inst.z);
       if (top !== undefined) inst.y = Math.max(inst.y, top);
@@ -892,6 +918,8 @@ export class World implements GroundProvider {
       });
     const v2net = this.gen.net;
     const v2field = this.gen.netField;
+    // (a stage on another line of the map: the gantries are the map's, on its own stage line - the same in the world)
+    const line = map === base ? undefined : new Road(base.road, () => 0);
     this.overheadSigns = overheadSigns(
       map,
       this.road,
@@ -899,16 +927,20 @@ export class World implements GroundProvider {
       this.gen.paths,
       this.gen.junctions,
       v2net && v2field
-        ? (along, side) =>
-            barrierLateral(
-              v2net,
-              v2field,
-              v2net.stage,
-              along,
-              side === 1 ? 0 : 1,
-            )
+        ? line
+          ? (along, side) =>
+              lineBarrier(v2net, v2field, line, this.road, along, side)
+          : (along, side) =>
+              barrierLateral(
+                v2net,
+                v2field,
+                v2net.stage,
+                along,
+                side === 1 ? 0 : 1,
+              )
         : undefined,
       v2field ? (x, z) => v2field.onPaving(x, z) : undefined,
+      line,
     );
     for (const c of this.overheadSigns.colliders)
       this.scatter.addFixedCollider(c);
@@ -1135,6 +1167,67 @@ export class World implements GroundProvider {
     );
   }
 
+  /**
+   * A person standing in a ramp that meets the stage road (`ramps`, way indices) steps onto its verge, RAMP_VERGE m past
+   * its pavement on the side away from the stage road (a finish crowd's edge in the closed entrance lane, The Jackie
+   * Westbound); false where that is paved too (drop it). True, unmoved, off the ramps.
+   */
+  private offRamp(inst: ScatterInstance, ramps: Set<number>): boolean {
+    const f = this.gen.netField;
+    const hit = f?.pavingWay(inst.x, inst.z, 0.6);
+    if (!f || !hit || !ramps.has(hit.w.index)) return true;
+    const { w, p } = hit;
+    const al = w.al;
+    const j = Math.min(al.n - 1, p.i + 1);
+    const fx = al.x[p.i] + (al.x[j] - al.x[p.i]) * p.f;
+    const fz = al.z[p.i] + (al.z[j] - al.z[p.i]) * p.f;
+    const [tx, tz] = [al.tx[p.i], al.tz[p.i]];
+    const q = newRoadQuery();
+    let best: [number, number] | undefined;
+    let far = -Infinity;
+    for (const sg of [1, -1]) {
+      const t = sg * ((sg > 0 ? w.sec.paveL : w.sec.paveR) + RAMP_VERGE);
+      // (+ t = left of the way: (tz, -tx))
+      const x = fx + tz * t;
+      const z = fz - tx * t;
+      this.road.query(x, z, q);
+      const d = q.found ? q.distance : Infinity;
+      if (d > far) [far, best] = [d, [x, z]];
+    }
+    if (!best || f.onPaving(best[0], best[1], 0.3)) return false;
+    [inst.x, inst.z] = best;
+    inst.y = this.analytic.height(inst.x, inst.z);
+    return true;
+  }
+
+  /** (x, z) moved onto the line of the nearest barrier of the network within `reach` m (`PropPlacement.onBarrier`). */
+  private onBarrier(x: number, z: number, reach: number): [number, number] {
+    const net = this.gen.net;
+    const field = this.gen.netField;
+    if (!net || !field) return [x, z];
+    let best: [number, number] = [x, z];
+    let bd = reach;
+    for (const [wi, p] of net.nearLines(x, z, reach + 12, new Map())) {
+      const w = net.ways[wi];
+      if (w.internal) continue;
+      const al = w.al;
+      const j = Math.min(al.n - 1, p.i + 1);
+      const fx = al.x[p.i] + (al.x[j] - al.x[p.i]) * p.f;
+      const fz = al.z[p.i] + (al.z[j] - al.z[p.i]) * p.f;
+      for (const side of [0, 1] as const) {
+        const lat = barrierLateral(net, field, w, p.s, side);
+        if (lat === undefined) continue;
+        // (+ = left of the way: (tz, -tx))
+        const t = worldT(w, p.i, p.f, lat);
+        const bx = fx + al.tz[p.i] * t;
+        const bz = fz - al.tx[p.i] * t;
+        const d = Math.hypot(bx - x, bz - z);
+        if (d < bd) [bd, best] = [d, [bx, bz]];
+      }
+    }
+    return best;
+  }
+
   /** Distance along the stage road of a point `along` the map's road. */
   stageAlong(along: number): number {
     return this.stageDef.reverse ? this.road.length - along : along;
@@ -1270,6 +1363,7 @@ export class World implements GroundProvider {
     const pq = newPathQuery();
     // (a road network map: a row across each ramp where it has left the stage road's edge by `setback`)
     const seed = hashString(this.stageDef.id);
+    const net = this.gen.net;
     // (a v1 map moved to v2 keeps its own side-road rows below, `sideMouths`)
     if (!this.sideMouths.length)
       this.netMouths().forEach(({ w, i: i0, step }, mi) => {
@@ -1288,12 +1382,21 @@ export class World implements GroundProvider {
           const cx = w.al.x[i] + w.al.tz[i] * mid;
           const cz = w.al.z[i] - w.al.tx[i] * mid;
           let clear = true;
+          // (a ramp running on beside the stage road behind a Jersey of its own (`divider` patch): the row stands behind
+          // the Jersey's nose, however close - Exit 3 at Cypress Hills St westbound)
+          const sw = w.al.s[i];
+          const fenced = ([0, 1] as const).some(
+            (sd) =>
+              !!net &&
+              net.dividerRuns(w, sd).some(([a, b]) => sw >= a && sw <= b),
+          );
           for (const off of [-half, 0, half]) {
             const x = cx + Math.cos(rotY) * off;
             const z = cz - Math.sin(rotY) * off;
             const rq = newRoadQuery();
             this.road.query(x, z, rq);
-            if (rq.found && rq.distance - rq.halfWidth < setback) clear = false;
+            if (!fenced && rq.found && rq.distance - rq.halfWidth < setback)
+              clear = false;
             if (park && serviceParkOccupies(park, x, z, 2)) clear = false;
           }
           if (!clear) continue;
@@ -1627,6 +1730,7 @@ export class World implements GroundProvider {
         z = s.z - s.tx * lat;
         rotY += Math.atan2(s.tx, s.tz);
       }
+      if (p.onBarrier) [x, z] = this.onBarrier(x, z, p.onBarrier);
       // Arches etc. stand on the road centre height so they don't float over ditches; a vehicle on its wheels.
       const ground = p.wheels
         ? onWheels(
@@ -2170,3 +2274,43 @@ function railJoin(
   }
   return { pts, left: best.ra ? !aLeft : aLeft };
 }
+
+/**
+ * The lateral (+ = left) from `line` at `along` of the barrier on that side of the road under it (the way paving the
+ * line there, either way round), or of this stage's own barrier on that side of the line (the median's Jersey is the
+ * stage's, `medianHandover`): a gantry of the map on a stage on another line stands on it (`overheadSigns` line).
+ */
+function lineBarrier(
+  net: Network,
+  field: NetField,
+  line: Road,
+  road: Road,
+  along: number,
+  side: 1 | -1,
+): number | undefined {
+  const s = line.at(along);
+  const off = (pt: [number, number] | undefined) =>
+    pt && (pt[0] - s.x) * s.tz - (pt[1] - s.z) * s.tx;
+  const on = field.pavingWay(s.x, s.z);
+  if (on) {
+    const { w, p } = on;
+    const same = w.al.tx[p.i] * s.tx + w.al.tz[p.i] * s.tz >= 0;
+    const t = off(
+      meshBarrierPoint(net, field, w, p.s, (side === 1) === same ? 0 : 1),
+    );
+    if (t !== undefined) return t;
+  }
+  const q = road.query(s.x, s.z, newRoadQuery());
+  if (!q.found) return undefined;
+  let best: number | undefined;
+  for (const sd of [0, 1] as const) {
+    const t = off(meshBarrierPoint(net, field, net.stage, q.along, sd));
+    if (t === undefined || Math.sign(t) !== side || Math.abs(t) > LINE_REACH)
+      continue;
+    if (best === undefined || Math.abs(t) < Math.abs(best)) best = t;
+  }
+  return best;
+}
+
+/** `lineBarrier` takes this stage's barrier within this far of the map's line (m): the median between the two. */
+const LINE_REACH = 15;

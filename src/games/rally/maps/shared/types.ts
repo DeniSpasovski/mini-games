@@ -37,7 +37,7 @@ export interface PlazaIsland {
  * the stage.
  */
 /** Countries a map can be in: their hand flags, and more later (spectator flags: world/fan-variants.ts). */
-export type Country = 'mk' | 'us';
+export type Country = 'mk' | 'us' | 'de';
 
 export interface MapDef {
   id: string;
@@ -46,6 +46,12 @@ export interface MapDef {
   country: Country;
   /** The stages on this map (menu order). A stage id is never renamed once released: times are stored by it. */
   stages: StageDef[];
+  /**
+   * The map as one of its stages sees it, where a stage runs on another line than `road` (the other carriageway of a
+   * divided road, driven the other way): the same world with that stage's road, network roles and records. Missing or
+   * returning `map`: the map as it is. Applied by `World` (it gets the map as given, e.g. in its season).
+   */
+  stageMap?: (map: MapDef, stage: StageDef) => MapDef;
   seed: number;
   /** Area that is rendered / streamed. Terrain outside rises to form a horizon. */
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -393,6 +399,11 @@ export interface BuildingDef {
   angle: number;
   /** Wall height (m) - eaves for sloped roofs. */
   h: number;
+  /**
+   * `h` is measured from the footprint's lowest ground (a laser-scanned 3D model, LoD2), not its highest: on a slope
+   * the uphill side is that much lower (else the walls stand the slope's drop too tall, windows into the bank).
+   */
+  hFromLow?: boolean;
   floors: number;
   type: 'house' | 'flat';
   /** Footprint source, e.g. osm / ms (Microsoft ML footprints). */
@@ -747,13 +758,15 @@ export interface OverheadSignDef {
   slimLegs?: boolean;
   /**
    * Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default);
-   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; `other` = the
-   * boards over the other carriageway, facing its driver, left to right as that driver sees them (grey backs to us).
+   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; 'other' = over the
+   * other carriageway only (from the median's barrier past its far edge; `boards` empty); `other` = the boards over the
+   * other carriageway, facing its driver, left to right as that driver sees them (grey backs to us). They are the map's:
+   * by its own stage line's metres, the same in the world on a stage on another line (`stageMap`), seen from there.
    */
   signs?: {
     along: number;
     boards: SignBoardDef[];
-    span?: 'cantilever' | 'portal' | 'both';
+    span?: 'cantilever' | 'portal' | 'both' | 'other';
     other?: SignBoardDef[];
   }[];
 }
@@ -994,6 +1007,20 @@ export type RoadTexture =
 /** The cover of an earth cut's face (RoadDef.earthCuts). */
 export type EarthCover = 'bare' | 'scrub' | 'grass';
 
+/** A tyre chicane (`RoadDef.chicanes`): walls of stacked tyres from alternating road edges. */
+export interface ChicaneDef {
+  /** The first wall's station (m along the road). */
+  at: number;
+  /** Side of the first wall (+1 = left of the direction of travel); the next one stands on the other side. */
+  first: 1 | -1;
+  /** Walls (default 2: one S). */
+  walls?: number;
+  /** Metres between walls (default 24). */
+  gap?: number;
+  /** How far each wall reaches across the road from its edge (m, default: the road's half width, to the centre line). */
+  reach?: number;
+}
+
 export interface RoadDef {
   points: RoadPoint[];
   /**
@@ -1078,6 +1105,17 @@ export interface RoadDef {
    * grass (a surveyed gravel stage, whose ribbon draws its edge band: world/v2/mesh.ts GRAVEL_OUT).
    */
   cleanVerge?: boolean;
+  /**
+   * Race-day tyre chicanes on the road (a hill climb slows the cars before a fast stretch with walls of stacked tyres):
+   * built as solid `tyre_stack` props by the map (maps/shared/chicane.ts `chicaneProps`), and the autopilot weaves
+   * through them at walking-pace-plus (game/autopilot.ts).
+   */
+  chicanes?: ChicaneDef[];
+  /**
+   * Guard rails close along both edges (a hill-climb course): the autopilot cuts no corners there - a shorter look
+   * ahead and a pull back from the edge (game/autopilot.ts).
+   */
+  railed?: boolean;
   /**
    * Stretches where the verge is not gravel (painted only): `grass` = a strip of grass and moss to the asphalt (under a
    * guard rail), `litter` = earth and dead leaves; `side` +1 = left, both when left out.
@@ -1390,6 +1428,8 @@ export interface StageDef {
   gearing?: GearingId;
   /** Driven against the map road's direction: distances count from the road's end. */
   reverse?: boolean;
+  /** The stage's own outline for the menus, where it runs on another line than the map's road (`MapDef.stageMap`). */
+  route?: number[][];
   timing: StageTiming;
   /**
    * The finish line's furniture: `arch` (default) = the inflatable gantry with the stage name and clock; `boards` = a
@@ -1905,6 +1945,11 @@ export interface PropPlacement {
    * ground under them (a sloping street) instead of standing level.
    */
   wheels?: [number, number];
+  /**
+   * Road network maps: stands in the line of the nearest barrier within this many metres (a board on the median Jersey,
+   * its post in the barrier, never on the pavement beside it), its yaw kept.
+   */
+  onBarrier?: number;
 }
 
 /** A town that lights the night sky over a map (`NightSkyDef.towns`). */

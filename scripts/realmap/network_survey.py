@@ -579,6 +579,8 @@ def apply(cfg, root, proj, network, stage_line):
 #     "lidar": {"ept": "<EPT folder url>", "box": [x0, x1, z0, z1], "corridor": 60, "from": 0, "tile": 64,
 #               "route": true, "cache": "sources/maps/<id>/lidar", "bin": true}
 #
+# `dgm` + `crs` in place of `ept`: a state's own 1 m ground grid tiles (projected GeoTIFFs or zips of them, a glob under the
+# checkout; Glasbach: the Thuringia DGM1) are sampled onto the 1 m cells instead of binning a point cloud.
 # `bin`: the height grids' values go to maps/<id>/ground.bin (compressed int16, scripts/realmap/ground_bin.py) and
 # data.json keeps only each grid's box.
 # `box` is fetched whole (the end zone: its buildings and streets); with `route` the rest of the corridor is fetched in
@@ -625,8 +627,15 @@ def lidar_cache(lc, root, proj, box):
     x0, x1, z0, z1 = box
     fn = os.path.join(root, lc['cache'], f'ground-{x0}_{x1}_{z0}_{z1}-raw.npz')
     have = dict(np.load(fn)) if os.path.exists(fn) else {}
+    if ('grid' not in have or 'low' not in have) and lc.get('dgm'):
+        # a state's own 1 m ground grid from its laser scan (`dgm`: its projected GeoTIFF tiles, zips of them too, `crs`)
+        have['grid'] = dgm_grid(lc, root, proj, box)
+        have['low'] = have['grid']
+        os.makedirs(os.path.dirname(fn), exist_ok=True)
+        np.savez_compressed(fn, **have)
+        print(f'  lidar (1 m ground grid): {np.mean(~np.isnan(have["grid"])):.0%} of the cells -> {os.path.relpath(fn, root)}')
     if 'grid' not in have or 'low' not in have:
-        pts = lidar_points(lc['ept'], proj, box)
+        pts = cloud_points(lc, proj, box)
         cols, rows = int(x1 - x0) + 1, int(z1 - z0) + 1
         have['grid'] = cell_stat(pts[np.isin(pts[:, 3], LIDAR_GROUND)], x0, z0, rows, cols, np.median)
         have['low'] = cell_stat(pts[pts[:, 3] != LIDAR_NOISE], x0, z0, rows, cols, lambda v: np.percentile(v, 10))
@@ -634,6 +643,55 @@ def lidar_cache(lc, root, proj, box):
         np.savez_compressed(fn, **have)
         print(f'  lidar: {len(pts)} points, ground in {np.mean(~np.isnan(have["grid"])):.0%} of the 1 m cells -> {os.path.relpath(fn, root)}')
     return fn
+
+
+_DGM = {}
+
+
+def dgm_grid(lc, root, proj, box):
+    """1 m world cells over `box` sampled (bilinear) from the projected 1 m ground grid tiles `dgm` (glob of GeoTIFFs or
+    zips holding them, CRS `crs`, e.g. EPSG:25832): NaN outside them."""
+    import io
+    import zipfile
+
+    from PIL import Image
+    from pyproj import Transformer
+    from scipy.ndimage import map_coordinates
+
+    key = lc['dgm']
+    if key not in _DGM:
+        parts = []
+        for p in sorted(glob.glob(os.path.join(root, key))):
+            ims = []
+            if p.endswith('.zip'):
+                z = zipfile.ZipFile(p)
+                ims = [Image.open(io.BytesIO(z.read(n))) for n in z.namelist() if n.lower().endswith(('.tif', '.tiff'))]
+            else:
+                ims = [Image.open(p)]
+            for im in ims:
+                sx, sy = im.tag_v2[33550][:2]
+                tie = im.tag_v2[33922]
+                parts.append((tie[3] - tie[0] * sx, tie[4] + tie[1] * sy, sx, sy, np.asarray(im, np.float32)))
+        sx, sy = parts[0][2], parts[0][3]
+        X0, Y1 = min(p[0] for p in parts), max(p[1] for p in parts)
+        cols = round((max(p[0] + p[4].shape[1] * sx for p in parts) - X0) / sx)
+        rows = round((Y1 - min(p[1] - p[4].shape[0] * sy for p in parts)) / sy)
+        a = np.full((rows, cols), np.nan, np.float32)
+        for x0, y1, _, _, v in parts:
+            i, j = round((x0 - X0) / sx), round((Y1 - y1) / sy)
+            a[j : j + v.shape[0], i : i + v.shape[1]] = v
+        a[a < -1000] = np.nan
+        _DGM[key] = (X0, Y1, sx, sy, a, Transformer.from_crs(4326, lc.get('crs', 'EPSG:25832'), always_xy=True))
+        print(f'  dgm: {len(parts)} tiles, {cols} x {rows} cells')
+    X0, Y1, sx, sy, a, fwd = _DGM[key]
+    x0, x1, z0, z1 = box
+    gx, gz = np.meshgrid(np.arange(x0, x1 + 1, dtype=float), np.arange(z0, z1 + 1, dtype=float))
+    lat, lon = proj.inv(gx.ravel(), gz.ravel())
+    e, n = fwd.transform(np.asarray(lon), np.asarray(lat))
+    ci, cj = (np.asarray(e) - X0) / sx - 0.5, (Y1 - np.asarray(n)) / sy - 0.5
+    out = map_coordinates(np.nan_to_num(a, nan=-9999), [cj, ci], order=1, mode='constant', cval=-9999)
+    out[out < -1000] = np.nan
+    return out.reshape(gx.shape).astype(np.float32)
 
 
 def lidar_ground(lc, root, proj, coarse=None, structures=None, box=None):
@@ -715,6 +773,44 @@ def coarse_height(hm):
         return (h[j, i] * (1 - tx) + h[j, i + 1] * tx) * (1 - tz) + (h[j + 1, i] * (1 - tx) + h[j + 1, i + 1] * tx) * tz
 
     return f
+
+
+def cloud_points(lc, proj, box):
+    """The survey's point cloud in world box (x0, x1, z0, z1) -> [n, 4] world x, z, height, class: the public EPT cloud
+    (`ept`) or local LAZ tiles (`laz`: a glob under the checkout, projected CRS `crs`)."""
+    if lc.get('laz'):
+        return laz_points(lc, proj, box)
+    return lidar_points(lc['ept'], proj, box)
+
+
+def laz_points(lc, proj, box):
+    """Points of local LAZ tiles (`laz` glob, CRS `crs`, heights as they are) in a world box."""
+    import laspy
+    from pyproj import Transformer
+
+    x0, x1, z0, z1 = box
+    fwd = Transformer.from_crs(4326, lc.get('crs', 'EPSG:25832'), always_xy=True)
+    inv = Transformer.from_crs(lc.get('crs', 'EPSG:25832'), 4326, always_xy=True)
+    lat, lon = proj.inv(np.array([x0, x1, x0, x1], float), np.array([z0, z0, z1, z1], float))
+    e, n = fwd.transform(lon, lat)
+    e0, e1, n0, n1 = min(e) - 2, max(e) + 2, min(n) - 2, max(n) + 2
+    out = []
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+    for fn in sorted(glob.glob(os.path.join(root, lc['laz']))):
+        with laspy.open(fn, laz_backend=laspy.LazBackend.LazrsParallel) as r:
+            h = r.header
+            if h.maxs[0] < e0 or h.mins[0] > e1 or h.maxs[1] < n0 or h.mins[1] > n1:
+                continue
+            for c in r.chunk_iterator(10_000_000):
+                x, y = np.asarray(c.x), np.asarray(c.y)
+                m = (x >= e0) & (x <= e1) & (y >= n0) & (y <= n1)
+                if not m.any():
+                    continue
+                lo, la = inv.transform(x[m], y[m])
+                wx, wz = proj.fwd(np.asarray(la), np.asarray(lo))
+                k = (wx >= x0) & (wx <= x1) & (wz >= z0) & (wz <= z1)
+                out.append(np.c_[wx[k], wz[k], np.asarray(c.z)[m][k], np.asarray(c.classification)[m][k]])
+    return np.vstack(out) if out else np.zeros((0, 4))
 
 
 def lidar_points(ept_url, proj, box):

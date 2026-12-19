@@ -11,8 +11,10 @@ import { scaleAt } from './network';
 /**
  * Side-road mouths on the stage road: where a side road ends at the stage road's edge (a T, `Network.buildJunctions`)
  * its gravel opens out in a curve on each side onto the stage road's edge instead of ending square on the verge. Each
- * corner is a circular arc tangent to the side road's edge and to the stage road's edge, MOUTH_REACH m back from the
- * corner along both (a tight curve on the acute side of a skewed T, a gentle one on the obtuse side). The mouth's paving
+ * corner is a circular arc tangent to the side road's edge and to the stage road's edge, reaching back from the corner
+ * along both as far as the map measured for that corner (`NetworkDef.mouthCorners`, aerial photos: some corners are
+ * square, some round off half a metre, some sweep wide), or else MOUTH_REACH m (a tight curve on the acute side of a
+ * skewed T, a gentle one on the obtuse side). The mouth's paving
  * reaches MOUTH_UNDER m in under the stage road's edge, so the stage road's ragged edge mixes the two gravels.
  */
 
@@ -21,7 +23,7 @@ export const MOUTH_REACH = 5;
 /** How far the mouth reaches in under the stage road's edge (m): hidden under its opaque paving. */
 export const MOUTH_UNDER = 0.6;
 
-interface Corner {
+export interface Corner {
   /** Where the side road's edge meets the stage road's edge. */
   kx: number;
   kz: number;
@@ -29,6 +31,8 @@ interface Corner {
   cx: number;
   cz: number;
   r: number;
+  /** The way the corner's curve runs along the stage road's edge: +1 towards higher stations (the corner after the side road). */
+  along: 1 | -1;
   /** Tangent points: on the side road's edge (a) and on the stage road's edge (e). */
   ax: number;
   az: number;
@@ -45,6 +49,11 @@ export interface StageMouth {
   hl: number;
   hr: number;
   corners: Corner[];
+  /**
+   * Asphalt (`mouthSurface`: the side road's own paving fills the gap to the stage road's edge and the two curves, its
+   * ribbon untouched, `start` = its cut); otherwise gravel, the ribbon drawn only from `start` on.
+   */
+  paved?: boolean;
   /** The stage road: sample range searched for projections, and the side of it the mouth lies on (+1 left). */
   i0: number;
   i1: number;
@@ -78,12 +87,17 @@ function project(
   return out;
 }
 
-/** The mouth of way `w`'s end `atEnd` on the stage road `stage`, whose station there is `station`. */
+/**
+ * The mouth of way `w`'s end `atEnd` on the stage road `stage`, whose station there is `station`; `reaches` = how far
+ * each corner's curve runs back along the two edges, as measured for it (m: the corner before the side road along the
+ * stage road, the one after; 0 = square; default MOUTH_REACH).
+ */
 export function stageMouth(
   w: Way,
   atEnd: boolean,
   stage: Way,
   station: number,
+  reaches?: readonly [number, number],
 ): StageMouth | undefined {
   const al = w.al;
   const L = al.length;
@@ -141,7 +155,10 @@ export function stageMouth(
     const etz = sp.tz * es;
     const cosP = Math.max(-0.999, Math.min(0.999, ax * etx + az * etz));
     const half2 = Math.acos(cosP) / 2;
-    const r = MOUTH_REACH * Math.tan(half2);
+    const along = es > 0 ? 1 : -1;
+    // (a square corner: a hair of reach, so the arc's centre stays on the bisector)
+    const reach = Math.max(0.05, reaches?.[along > 0 ? 1 : 0] ?? MOUTH_REACH);
+    const r = reach * Math.tan(half2);
     let bx = ax + etx;
     let bz = az + etz;
     const bl = Math.hypot(bx, bz) || 1;
@@ -154,10 +171,11 @@ export function stageMouth(
       cx: kx + bx * dc,
       cz: kz + bz * dc,
       r,
-      ax: kx + ax * MOUTH_REACH,
-      az: kz + az * MOUTH_REACH,
-      ex: kx + etx * MOUTH_REACH,
-      ez: kz + etz * MOUTH_REACH,
+      along,
+      ax: kx + ax * reach,
+      az: kz + az * reach,
+      ex: kx + etx * reach,
+      ez: kz + etz * reach,
     });
   }
   // the ribbon starts past both corners' tangent points on the side road (at least at its cut)
@@ -269,4 +287,15 @@ export function mouthStageOffset(
   const half =
     (m.side > 0 ? stage.sec.paveL : stage.sec.paveR) * scaleAt(stage, p.i, p.f);
   return p.t * m.side - half;
+}
+
+/** Where (x, z) projects on the stage road near the mouth (its samples i0..i1). */
+export function mouthOnStage(
+  m: StageMouth,
+  stage: Way,
+  x: number,
+  z: number,
+  out: Projection,
+): Projection {
+  return project(stage.al, m.i0, m.i1, x, z, out);
 }
