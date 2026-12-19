@@ -229,6 +229,58 @@ export const fiesta: CarDef = {
     // Door plate by the rule (scripts/car-model/door-plate.py), two parts by hand: the mirror sits mid-window on a
     // stalk, so the front edge is 23 cm behind the door shut line; the tilt follows the rising side crease (flat sill).
     doorBadge: { z: 0.25, y: 0.61, tilt: 4.1 },
+    // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim'],
+      arms: [
+        {
+          pivot: [-0.14, 0.884, 1.12],
+          axis: [-0.047, 0.846, 0.532],
+          lines: [
+            [
+              [-0.391, 1.012],
+              [-0.28, 1.082],
+              [-0.141, 1.121],
+            ],
+            [
+              [-0.199, 1.043],
+              [-0.405, 1.002],
+              [-0.581, 0.939],
+            ],
+            [
+              [-0.14, 1.12],
+              [-0.141, 1.121],
+            ],
+          ],
+          blade: [
+            [-0.199, 1.043],
+            [-0.581, 0.939],
+          ],
+          sweep: 100,
+        },
+        {
+          pivot: [0.6, 0.842, 1.005],
+          axis: [-0.072, 0.936, 0.346],
+          lines: [
+            [[0.601, 1.005]],
+            [
+              [0.396, 1.023],
+              [0.103, 1.048],
+              [-0.192, 1.046],
+            ],
+            [
+              [0.6, 1.005],
+              [0.601, 1.005],
+            ],
+          ],
+          blade: [
+            [0.396, 1.023],
+            [-0.192, 1.046],
+          ],
+          sweep: 85,
+        },
+      ],
+    },
     // No procedural suspension: the model carries its own arms and dampers (trim).
     gltf: {
       file: 'fiesta.glb',

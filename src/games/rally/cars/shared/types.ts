@@ -179,6 +179,9 @@ export interface CarModelDef {
 export interface CarWipers {
   /** Material names of the parts the wipers are modelled in (`trim`). */
   parts: string[];
+  /** How close to its lines a piece lies to be a wiper's (m; default 6 cm): less where nozzles sit under a blade. */
+  reach?: number;
+  /** One to three (the glass shader takes three). */
   arms: WiperDef[];
 }
 
@@ -188,13 +191,15 @@ export interface WiperDef {
   /** The spindle's axis: the windscreen's normal at the wiper, out of the glass. */
   axis: [number, number, number];
   /**
-   * Parked, seen from above (x, z): the arm from the pivot to the blade, and the blade's two ends. Every piece of the
-   * parts within 6 cm of these lines (a piece wholly so) is the wiper's.
+   * Parked, seen from above (x, z): lines along the wiper's pieces (arm, blade, caps), and the blade's two ends. Every
+   * piece of the parts lying wholly within `reach` of a wiper's lines is that wiper's.
    */
-  arm: [number, number][];
+  lines: [number, number][][];
   blade: [[number, number], [number, number]];
   /** How far the blade sweeps up the glass (degrees). */
   sweep: number;
+  /** Parked in the middle of its sweep, swinging half of it each way (a single wiper upright in the middle). */
+  centre?: boolean;
 }
 
 /** A painted piece cut out of a named part of the GLB (e.g. wing end plates out of the trim), see splitRecolor() in car-gltf.ts. */

@@ -4,7 +4,9 @@ import { WiperMotor } from '../../src/games/rally/cars/shared/wipers';
 /** The wipers' motor (cars/shared/wipers.ts): a wipe now and then on dust, steadily in rain, parks when switched off. */
 function run(m: WiperMotor, mode: 0 | 1 | 2 | 3, seconds: number): number[] {
   const out: number[] = [];
-  for (let t = 0; t < seconds; t += 0.02) out.push(m.update(0.02, mode));
+  // How far up the glass (the crank's turn of the phase the motor gives, as `turnWipers` turns a blade).
+  for (let t = 0; t < seconds; t += 0.02)
+    out.push(0.5 - 0.5 * Math.cos(2 * Math.PI * m.update(0.02, mode)));
   return out;
 }
 

@@ -10,8 +10,8 @@ import type { CarWipers, WiperDef } from './types';
  */
 
 /**
- * A piece of the parts is a wiper's when all of it lies this close to the wiper's lines seen from above, and none of it
- * further than DROP below the spindle's pivot (m).
+ * A piece of the parts is a wiper's when all of it lies this close to the wipers' lines seen from above (`reach`), and
+ * none of it further than DROP below the spindle's pivot (m).
  */
 const REACH = 0.06;
 const DROP = 0.1;
@@ -25,6 +25,8 @@ export interface Wiper {
   axis: Vector3;
   /** The full sweep, radians, signed so that + turns the blade up the glass. */
   sweep: number;
+  /** Parked in the middle of its sweep: it swings half of it each way. */
+  centre: boolean;
 }
 
 /** Distance from (x, z) to the nearest of `lines` (each a polyline in plan). */
@@ -63,16 +65,19 @@ function upTheGlass(d: WiperDef): number {
 }
 
 /**
- * The wipers of `def` cut out of `obj` (the loaded model before it is added to the car: its world space is the body's)
- * onto pivots in it, parked. Only whole pieces go (welded at their shared corners), so the cowl and the bonnet beside a
- * spindle stay where they are.
+ * The wipers of `def` cut out of the parts in `obj` onto pivots in it, parked. `toBody` places `obj` in the car body
+ * (a loaded model before it is added to the car: its own matrix; the body itself: none). Only whole pieces go (welded
+ * at their shared corners), so the cowl and the bonnet beside a spindle stay where they are.
  */
-export function cutWipers(obj: Object3D, def: CarWipers): Wiper[] {
+export function cutWipers(
+  obj: Object3D,
+  def: CarWipers,
+  toBody = new Matrix4(),
+): Wiper[] {
   obj.updateMatrixWorld(true);
-  const lines = def.arms.map((a): [number, number][][] => [
-    a.arm,
-    [...a.blade],
-  ]);
+  const local = obj.matrixWorld.clone().invert();
+  const lines = def.arms.map((a) => a.lines);
+  const reachMax = def.reach ?? REACH;
   const meshes: Mesh[] = [];
   obj.traverse((o) => {
     const m = o as Mesh;
@@ -82,6 +87,7 @@ export function cutWipers(obj: Object3D, def: CarWipers): Wiper[] {
   const pieces: Mesh[][] = def.arms.map(() => []);
   const v = new Vector3();
   for (const m of meshes) {
+    const frame = toBody.clone().multiply(local).multiply(m.matrixWorld);
     const g = m.geometry;
     const pos = g.getAttribute('position') as BufferAttribute;
     const idx = g.index;
@@ -93,7 +99,7 @@ export function cutWipers(obj: Object3D, def: CarWipers): Wiper[] {
     const corner = new Int32Array(pos.count);
     const far = new Float32Array(pos.count * def.arms.length);
     for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      v.fromBufferAttribute(pos, i).applyMatrix4(frame);
       const key =
         ((Math.round(v.x * 2000) + 8192) * 16384 +
           Math.round(v.y * 2000) +
@@ -121,24 +127,32 @@ export function cutWipers(obj: Object3D, def: CarWipers): Wiper[] {
       parent[root(corner[vert(t, 1)])] = a;
       parent[root(corner[vert(t, 2)])] = a;
     }
-    // Each piece's farthest corner from each wiper's lines.
-    const reach = new Map<number, Float32Array>();
+    // Each piece's farthest corner from the nearest wiper's lines: whole pieces only.
+    const reach = new Map<number, number>();
     for (let i = 0; i < pos.count; i++) {
       const r = root(corner[i]);
-      let f = reach.get(r);
-      if (!f) reach.set(r, (f = new Float32Array(lines.length)));
+      let near = Infinity;
       for (let w = 0; w < lines.length; w++)
-        f[w] = Math.max(f[w], far[i * lines.length + w]);
+        near = Math.min(near, far[i * lines.length + w]);
+      reach.set(r, Math.max(reach.get(r) ?? 0, near));
     }
+    // A piece taken goes to the wipers triangle by triangle, each to the nearest one's lines (some models have the
+    // wipers in one piece, where they touch).
     const owner = new Int8Array(tris).fill(-1);
     for (let t = 0; t < tris; t++) {
-      const f = reach.get(root(corner[vert(t, 0)]));
-      if (!f) continue;
-      for (let w = 0; w < lines.length; w++)
-        if (f[w] < REACH) {
+      if ((reach.get(root(corner[vert(t, 0)])) ?? Infinity) >= reachMax)
+        continue;
+      let best = Infinity;
+      for (let w = 0; w < lines.length; w++) {
+        const d =
+          far[vert(t, 0) * lines.length + w] +
+          far[vert(t, 1) * lines.length + w] +
+          far[vert(t, 2) * lines.length + w];
+        if (d < best) {
+          best = d;
           owner[t] = w;
-          break;
         }
+      }
     }
     // splitBy numbers the triangles of the geometry as it is: after each cut, those it kept, in order.
     let kept = Array.from({ length: tris }, (_, t) => t);
@@ -158,7 +172,7 @@ export function cutWipers(obj: Object3D, def: CarWipers): Wiper[] {
     const pivot = new Object3D();
     pivot.name = `wiper ${w}`;
     pivot.matrixAutoUpdate = false;
-    const base = obj.matrix.clone().invert();
+    const base = toBody.clone().invert();
     pivot.matrix.copy(base);
     obj.add(pivot);
     pivot.updateMatrixWorld(true);
@@ -169,19 +183,30 @@ export function cutWipers(obj: Object3D, def: CarWipers): Wiper[] {
       at: new Vector3(...d.pivot),
       axis: new Vector3(...d.axis).normalize(),
       sweep: (upTheGlass(d) * d.sweep * Math.PI) / 180,
+      centre: !!d.centre,
     });
   });
   return out;
 }
 
-/** The wipers turned to `f` of their sweep (0 parked, 1 at the top). */
-export function turnWipers(wipers: Wiper[], f: number): void {
+/**
+ * The wipers at `t` of a wipe (0 parked, 0.5 at the top, 1 parked again): the crank's turn, smooth out of and into the
+ * park and quickest mid-glass; one parked in the middle swings to one side and back through to the other.
+ */
+export function turnWipers(wipers: Wiper[], t: number): void {
   const m = new Matrix4();
   for (const w of wipers) {
     w.pivot.matrix
       .copy(w.base)
       .multiply(m.makeTranslation(w.at.x, w.at.y, w.at.z))
-      .multiply(m.makeRotationAxis(w.axis, w.sweep * f))
+      .multiply(
+        m.makeRotationAxis(
+          w.axis,
+          w.centre
+            ? 0.5 * w.sweep * Math.sin(2 * Math.PI * t)
+            : w.sweep * (0.5 - 0.5 * Math.cos(2 * Math.PI * t)),
+        ),
+      )
       .multiply(m.makeTranslation(-w.at.x, -w.at.y, -w.at.z));
     w.pivot.matrixWorldNeedsUpdate = true;
   }
@@ -205,10 +230,18 @@ export function wiperSweep(d: WiperDef): Matrix4 {
   if (a.length() > b.length()) [a, b] = [b, a];
   const r0 = a.length();
   const r1 = b.length();
-  const e = a.clone().normalize();
+  let e = a.clone().normalize();
   const s = upTheGlass(d);
-  const f = new Vector3().crossVectors(axis, e).multiplyScalar(s);
-  const phi = Math.atan2(b.dot(f), b.dot(e));
+  let f = new Vector3().crossVectors(axis, e).multiplyScalar(s);
+  if (d.centre) {
+    // Its sweep starts half of it back from the park.
+    const h = (d.sweep * Math.PI) / 360;
+    [e, f] = [
+      e.clone().multiplyScalar(Math.cos(h)).addScaledVector(f, -Math.sin(h)),
+      f.clone().multiplyScalar(Math.cos(h)).addScaledVector(e, Math.sin(h)),
+    ];
+  }
+  const phi = Math.atan2(b.dot(f), b.dot(e)) - Math.atan2(a.dot(f), a.dot(e));
   const m = new Matrix4();
   // Column-major: elements[4 * column + row].
   m.elements.splice(
@@ -241,7 +274,7 @@ const PAUSE_DUST = 3.5;
 
 /**
  * Runs the wipers: `update` once a frame with what the crew wants (0 off, 1 a wipe now and then, 2 steady, 3 fast);
- * returns how far up the sweep the blades are. A wipe once started runs to its end (the blades park at the bottom).
+ * returns how far through a wipe the blades are (`turnWipers`; 0 parked). A wipe once started runs to its end.
  */
 export class WiperMotor {
   /** How far through the wipe (0..1), < 0 parked. */
@@ -267,7 +300,6 @@ export class WiperMotor {
         return 0;
       }
     }
-    // The crank's turn: smooth out of and into the park, quickest mid-glass.
-    return 0.5 - 0.5 * Math.cos(2 * Math.PI * this.t);
+    return this.t;
   }
 }

@@ -655,7 +655,7 @@ export class CarModel {
 
     const addParts = (g: CarPartGeometry) => [
       this.addMesh(g.plain, plainMat),
-      this.addMesh(g.trim, trimMat),
+      this.named(this.addMesh(g.trim, trimMat), 'trim'),
       this.addMesh(g.carbon, carbonMat),
       this.addMesh(g.mesh, getMeshMaterial()),
       this.addMesh(g.glass, carGlass),
@@ -741,6 +741,11 @@ export class CarModel {
       );
       this.steeringPivot(this.body, wheel, ownCockpit);
     }
+    // A hand-built body's own wipers.
+    if (custom && def.model.wipers && !willImport) {
+      this.wipers = cutWipers(this.body, def.model.wipers);
+      this.wiperSweeps = def.model.wipers.arms.map(wiperSweep);
+    }
     if (willImport) for (const m of procedural) m.visible = false;
     this.imported = willImport
       ? loadImportedCar(def)
@@ -820,7 +825,7 @@ export class CarModel {
             // The model's own wipers, on their spindles.
             const wipers = def.model.wipers;
             if (wipers) {
-              this.wipers = cutWipers(obj, wipers);
+              this.wipers = cutWipers(obj, wipers, obj.matrix);
               this.wiperSweeps = wipers.arms.map(wiperSweep);
               turnWipers(this.wipers, this.wiperAt);
             }
@@ -1089,6 +1094,12 @@ export class CarModel {
     return m;
   }
 
+  /** `mesh` under a part's name (as an imported model's parts are named: `model.wipers.parts` finds them). */
+  private named(mesh: Mesh, name: string): Mesh {
+    mesh.userData.partName = name;
+    return mesh;
+  }
+
   private addMesh(
     g: BufferGeometry,
     mat: Material | Material[],
@@ -1300,7 +1311,7 @@ export class CarModel {
     this.syncWheels();
   }
 
-  /** The wipers `f` of the way up their sweep (0 parked). */
+  /** The wipers `f` of the way through a wipe (0 parked, see `turnWipers`). */
   setWipers(f: number): void {
     if (f === this.wiperAt) return;
     this.wiperAt = f;

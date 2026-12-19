@@ -214,8 +214,8 @@ export const worldUniforms = {
   wsCarBox: { value: new Vector3(2, 1.4, 0.9) },
   /** The car's front and rear axle z (model space), wheel radius (m) and paint wear in w (0 = new; `CAR_DIRT`). */
   wsCarWheel: { value: new Vector4(1.3, -1.2, 0.32, 0) },
-  // Where the car's two wipers sweep (cars/shared/wipers.ts wiperSweep); a sweep of 0 (column 0's w) = none.
-  wsCarWipe: { value: [new Matrix4(), new Matrix4()] },
+  // Where the car's wipers sweep, up to three (cars/shared/wipers.ts wiperSweep); a sweep of 0 (column 0's w) = none.
+  wsCarWipe: { value: [new Matrix4(), new Matrix4(), new Matrix4()] },
   /**
    * Dry zones under a roof (tunnels, bridge decks; `setDryZones`): capsules in x / z, a (x, z) to b (x, z) in `wsDryA`,
    * radius and the roof's height (world y; dry below it) in `wsDryB` xy, the sky light the roof takes off in `wsDryB` z
@@ -722,7 +722,7 @@ uniform mat4 wsCarInv;
 uniform vec3 wsCarBox;
 uniform vec4 wsCarWheel;
 #ifdef RALLY_CAR_GLASS
-uniform mat4 wsCarWipe[ 2 ];
+uniform mat4 wsCarWipe[ 3 ];
 /** How surely \`p\` (car body space) is on glass a wiper sweeps (\`wiperSweep\` in cars/shared/wipers.ts packs \`w\`). */
 float wsWiped( vec3 p, mat4 w ) {
 	if ( w[ 0 ].w <= 0.0 ) return 0.0;
@@ -1711,7 +1711,7 @@ const CAR_DIRT = /* glsl */ `
 			vec2 wsWb = vec2( wsCp.x - 0.55 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
 			// The car's own wipers where it has them, else two arcs from the scuttle.
 			float wsSwept = wsCarWipe[ 0 ][ 0 ].w > 0.0
-				? max( wsWiped( wsCp, wsCarWipe[ 0 ] ), wsWiped( wsCp, wsCarWipe[ 1 ] ) )
+				? max( max( wsWiped( wsCp, wsCarWipe[ 0 ] ), wsWiped( wsCp, wsCarWipe[ 1 ] ) ), wsWiped( wsCp, wsCarWipe[ 2 ] ) )
 				: max( 1.0 - smoothstep( 0.48, 0.56, length( wsWa ) ), 1.0 - smoothstep( 0.42, 0.5, length( wsWb ) ) ) * step( wsBase - 0.02, wsCp.y );
 			float wsG = 0.18
 				+ wsBackG * ( 0.7 + 0.25 * wsPatch ) * ( 0.75 + 0.25 * ( 1.0 - smoothstep( 0.6, 0.9, wsH ) ) )
