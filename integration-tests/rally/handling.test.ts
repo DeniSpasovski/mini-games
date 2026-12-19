@@ -99,6 +99,7 @@ describe('handling matrix (flat ground)', () => {
         // TC on: flooring it mid-corner gives a drift, never a spin (worst today: Bimmer on loose gravel, ~19 deg).
         // The Norma (rear drive, over 1,200 hp per tonne) is a tarmac prototype: floored mid-corner on loose ground it
         // spins even with TC. On tarmac TC holds it like the rest.
+        // Provisional: the car's handling on loose ground is to be tuned later; drop this then.
         const spinsOnLoose =
           cfg.car === 'norma_m20_fc' &&
           (s === 'gravel' || s === 'gravel_loose');

@@ -55,6 +55,7 @@ export function describeStages(
         if (carId === 'pezetka') ap.aggression = 0.3;
         // The Norma is a low, stiff tarmac prototype: at the usual pace it lands the test map's crest jump too fast for
         // the bend after it on gravel. Only there: it drives the other stages at the usual pace.
+        // Provisional: the car's handling on loose ground is to be tuned later; drop this then.
         if (carId === 'norma_m20_fc' && id === 'test') ap.aggression = 0.45;
         ap.reset(world.stage.start - 9);
         let t = 0;
