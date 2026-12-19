@@ -1,3 +1,4 @@
+import { chicaneSpan } from '../../src/games/rally/maps/shared/chicane';
 import { describe, expect, test } from '@rstest/core';
 import { Vector3 } from 'three';
 import { ALL_CARS } from '../../src/games/rally/cars';
@@ -56,14 +57,19 @@ describe.each(ALL_MAPS.map((m) => [m.id, m] as const))('map %s', (_id, map) => {
   });
 
   test('heightfield matches the generator at grid points', () => {
+    let n = 0;
     for (const [x, z] of [
       [0, 0],
       [17, -33],
       [-200, 150],
       [63, 64],
     ]) {
+      // (a point under a road's slab: the drawn land sinks under the pavement there, `gen.sink`)
+      if ((world.gen.sink?.(x, z) ?? 0) > 0.03) continue;
+      n++;
       expect(world.heightAt(x, z)).toBeCloseTo(world.gen.height(x, z), 4);
     }
+    expect(n).toBeGreaterThanOrEqual(2);
   });
 
   test('road surface is flat across its width and gravel', () => {
@@ -97,7 +103,14 @@ describe.each(ALL_MAPS.map((m) => [m.id, m] as const))('map %s', (_id, map) => {
     const q = newRoadQuery();
     // The stage up to 100 m past the finish; beyond that the run-out may be closed on purpose
     // (ajvatovci: a barrier row across the road before the monastery gate).
+    // (a race-day tyre chicane stands on the road on purpose: maps/shared/chicane.ts)
+    const inChicane = (a: number) =>
+      (map.road.chicanes ?? []).some((ch) => {
+        const [s0, s1] = chicaneSpan(ch);
+        return a > s0 - 14 && a < s1 + 14;
+      });
     for (let along = 0; along < world.stage.finish + 100; along += 10) {
+      if (inChicane(along)) continue;
       const c = world.road.at(along);
       const n = world.queryColliders(c.x, c.z, 12, out);
       for (let i = 0; i < n; i++) {

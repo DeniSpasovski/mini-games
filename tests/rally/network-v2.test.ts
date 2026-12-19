@@ -96,6 +96,78 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     expect(net.missingPatches.length).toBe(0);
   });
 
+  test('nothing grows or stands on a raised bed or its paved yard (NetworkDef.beds)', () => {
+    const cs = world.scatter.chunkSize;
+    for (const b of net.beds) {
+      const pts = b.paving ?? [b.x - b.r, b.z - b.r, b.x + b.r, b.z + b.r];
+      const xs = pts.filter((_, i) => i % 2 === 0);
+      const zs = pts.filter((_, i) => i % 2 === 1);
+      const on = (x: number, z: number) =>
+        Math.hypot(x - b.x, z - b.z) < b.r ||
+        (!!b.paving && inPolygon(b.paving, x, z));
+      const bad: string[] = [];
+      for (
+        let cx = Math.floor(Math.min(...xs) / cs);
+        cx <= Math.floor(Math.max(...xs) / cs);
+        cx++
+      )
+        for (
+          let cz = Math.floor(Math.min(...zs) / cs);
+          cz <= Math.floor(Math.max(...zs) / cs);
+          cz++
+        )
+          for (const inst of [
+            ...world.scatter.chunk(cx, cz).instances,
+            ...world.scatter.detail(cx, cz),
+            ...world.scatter.nearDetail(cx, cz),
+          ])
+            if (on(inst.x, inst.z))
+              bad.push(
+                `${inst.asset} (${inst.x.toFixed(1)}, ${inst.z.toFixed(1)})`,
+              );
+      // (the grass cards drawn by the terrain keep off what the field calls occupied)
+      for (let x = Math.min(...xs) + 0.25; x < Math.max(...xs); x += 0.5)
+        for (let z = Math.min(...zs) + 0.25; z < Math.max(...zs); z += 0.5)
+          if (on(x, z) && !field.occupied(x, z, 0.5))
+            bad.push(`grass at (${x.toFixed(1)}, ${z.toFixed(1)})`);
+      expect(bad.slice(0, 10)).toEqual([]);
+    }
+  });
+
+  test('nothing grows on any asphalt road (field.occupied with plants)', () => {
+    const cs = world.scatter.chunkSize;
+    const chunks = new Set<string>();
+    for (const w of net.ways) {
+      if (w.internal) continue;
+      for (let i = 0; i < w.al.n; i += 4)
+        chunks.add(
+          `${Math.floor(w.al.x[i] / cs)},${Math.floor(w.al.z[i] / cs)}`,
+        );
+    }
+    // (the map's own scatter: plants, rocks, litter - not the props and people placed on purpose)
+    const natural = new Set(world.map.scatter.map((r) => r.asset));
+    const bad: string[] = [];
+    for (const key of chunks) {
+      const [cx, cz] = key.split(',').map(Number);
+      for (const inst of [
+        ...world.scatter.chunk(cx, cz).instances,
+        ...world.scatter.detail(cx, cz),
+        ...world.scatter.nearDetail(cx, cz),
+      ])
+        if (
+          natural.has(inst.asset) &&
+          field.onPaving(inst.x, inst.z) &&
+          // (a gravel road's grass tufts are its own)
+          PAVED.test(field.top(inst.x, inst.z)?.surface ?? '') &&
+          Math.abs(world.heightAt(inst.x, inst.z) - inst.y) < 0.5
+        )
+          bad.push(
+            `${inst.asset} (${inst.x.toFixed(1)}, ${inst.z.toFixed(1)})`,
+          );
+    }
+    expect(bad.slice(0, 10)).toEqual([]);
+  });
+
   test('hole water: only a surveyed stage has it (elsewhere the seeded puddles, puddles.ts)', () => {
     const al = net.stage.al;
     let defined = 0;
@@ -315,7 +387,8 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       `[${map.id}] merges ${merges}, not on their host: ${bad}${at ? ` (first ${at})` : ''}`,
     );
     // (a forest stage has no ramps)
-    if (map.network!.pack !== 'pa-forest') expect(merges).toBeGreaterThan(0);
+    if (!['pa-forest', 'de-forest'].includes(map.network!.pack))
+      expect(merges).toBeGreaterThan(0);
     expect(bad).toBe(0);
   });
 

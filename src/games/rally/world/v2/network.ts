@@ -581,6 +581,10 @@ const STAGE_END_TURN = 0.45;
 /** |cos| of an arm's angle with the stage road above which it runs along it (a merge, a lane beside it), below it a T. */
 const STAGE_ALONG = 0.82;
 
+/** A `NetworkDef.mouthCorners` entry names the mouth whose node lies within this many m of its station. */
+const MOUTH_MATCH = 10;
+/** How far the corners of an asphalt side road's mouth the map has not measured round off (m): a plain corner. */
+const PAVED_MOUTH_REACH = 1;
 /** Side-road paving that opens onto the stage road through a gravel mouth (`mouths.ts`); paved ones get a T. */
 const UNPAVED_MOUTH: ReadonlySet<ElemMat> = new Set<ElemMat>([
   'gravel',
@@ -631,6 +635,8 @@ export interface Way {
   /** Its gore's island nose (`EdgeData.goreNose`): wedge width past which the paving falls back; default GORE_NOSE. */
   goreNose?: number;
   stage: boolean;
+  /** The stage road running on past its start or end (same template, joined at its end node): paved as the stage. */
+  stageLook?: boolean;
   oneway: boolean;
   tpl: Template;
   sec: Section;
@@ -969,6 +975,9 @@ export interface Dip {
   mode: 'down' | 'up' | 'force';
 }
 
+/** A side road's walls start this far (m) past its cut where it meets the stage road at grade (`atGrade`). */
+const STAGE_TEE_WALL = 4;
+
 export class Network {
   readonly ways: Way[] = [];
   readonly nodes = new Map<number, NetNode>();
@@ -981,6 +990,7 @@ export class Network {
   readonly underMedians: number[][];
   /** Small city parks (`NetworkDef.parks`): footpaths and fountains. */
   readonly parks: NetPark[];
+  readonly beds: NonNullable<NetworkDef['beds']>;
   /** Concrete pads in the medians (`NetworkDef.medianPads`). */
   readonly medianPads: { at: number[]; rise?: number }[];
   /** Protected bike lanes on street centrelines (`NetworkDef.bikeLanes`). */
@@ -1049,6 +1059,7 @@ export class Network {
   readonly rises = new Map<Way, Float64Array>();
   private stageRise?: Float64Array;
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
+  private readonly mouthCorners: NonNullable<NetworkDef['mouthCorners']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
   private readonly banks: NonNullable<NetworkDef['banks']>;
@@ -1127,6 +1138,7 @@ export class Network {
       }));
     this.underMedians = (sp?.medians ?? []).filter((m) => m.length >= 6);
     this.parks = def.parks ?? [];
+    this.beds = def.beds ?? [];
     this.medianPads = (def.medianPads ?? []).map((p) =>
       Array.isArray(p) ? { at: p } : p,
     );
@@ -1137,6 +1149,7 @@ export class Network {
     this.paintedGores = [...(def.paintedGores ?? [])];
     this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
+    this.mouthCorners = def.mouthCorners ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
     this.banks = def.banks ?? [];
@@ -1318,6 +1331,7 @@ export class Network {
     // --- 2. junctions ---------------------------------------------------------------------------------------------
     this.buildJunctions();
     this.buildMouths();
+    this.markStageLook();
     // --- 3. structures ---------------------------------------------------------------------------------------------
     this.corridor();
     this.structuresFromTags(data, structures, def, road);
@@ -2665,6 +2679,9 @@ export class Network {
         // (a side road meeting the stage road across it - a T, not a lane alongside - keeps its node on the stage road:
         // it ends at the stage road's edge, `buildJunctions`; moved off it left a strip of land between the two)
         if (this.teesIntoStage(node)) continue;
+        // (a country road's side roads and tracks meet it at grade: a T at its edge, `atGrade`; not the road running
+        // straight on from the stage's start or end, joined below)
+        if (this.stage.tpl.atGrade && this.runsOnAtStageEnd(node) < 0) continue;
         node.stage = -1;
         node.kind = 'end';
         // (the stage's own end with the road running straight on from it: it stays there, the road paved on past the
@@ -4052,7 +4069,8 @@ export class Network {
     const swWayL = sideW(sec.left);
     const swWayR = sideW(sec.right);
     const r =
-      way.tpl.kerbH > 0
+      way.tpl.cornerR ??
+      (way.tpl.kerbH > 0
         ? way.tpl.rank >= 6
           ? 5.5
           : way.tpl.rank >= 4
@@ -4060,7 +4078,7 @@ export class Network {
             : 3.5
         : way.tpl.rank >= 7
           ? 9
-          : 3;
+          : 3);
     return {
       way,
       atEnd,
@@ -4402,15 +4420,54 @@ export class Network {
     }
   }
 
+  /** Ways of the stage road's template running straight on from its start or end (`stageRunOn`): `Way.stageLook`. */
+  private markStageLook(): void {
+    for (const w of this.ways)
+      if (
+        !w.stage &&
+        w.tpl.id === this.stage.tpl.id &&
+        w.nodes.some((id) => this.stageRunOn.has(id))
+      )
+        w.stageLook = true;
+  }
+
   private buildMouths(): void {
     for (const node of this.nodes.values()) {
       if (node.stage < 0 || node.kind !== 'stage') continue;
       for (const e of node.ends) {
         if (e.atEnd ? e.way.merge1 : e.way.merge0) continue;
-        // (unpaved side roads only: an asphalt side road meets the stage road as a paved T, `buildJunctions`)
-        if (!UNPAVED_MOUTH.has(e.way.tpl.pave)) continue;
-        const m = stageMouth(e.way, e.atEnd, this.stage, node.stage);
-        if (m) this.stageMouths.push(m);
+        // (an unpaved side road opens in gravel; an asphalt one only onto an at-grade country road (`atGrade`), its
+        // asphalt curving onto the stage road's edge - elsewhere it meets the stage road as a plain paved T)
+        const paved = !UNPAVED_MOUTH.has(e.way.tpl.pave);
+        if (paved && !this.stage.tpl.atGrade) continue;
+        // (each corner's radius as measured for this mouth, `NetworkDef.mouthCorners`)
+        const m0 = stageMouth(e.way, e.atEnd, this.stage, node.stage);
+        if (!m0) continue;
+        const side = m0.side > 0 ? 'L' : 'R';
+        const given = this.mouthCorners
+          .filter(
+            (c) =>
+              c.side === side &&
+              Math.abs(c.at - node.stage) < MOUTH_MATCH &&
+              (!c.edge || c.edge === e.way.id),
+          )
+          .sort(
+            (a, b) => Math.abs(a.at - node.stage) - Math.abs(b.at - node.stage),
+          )[0];
+        const reaches =
+          given?.reach ??
+          (paved
+            ? ([PAVED_MOUTH_REACH, PAVED_MOUTH_REACH] as const)
+            : undefined);
+        const m = reaches
+          ? stageMouth(e.way, e.atEnd, this.stage, node.stage, reaches)
+          : m0;
+        if (m)
+          this.stageMouths.push(
+            paved
+              ? { ...m, paved, start: e.atEnd ? e.way.cut1 : e.way.cut0 }
+              : m,
+          );
       }
     }
   }
@@ -7438,12 +7495,18 @@ export class Network {
       // (at a joint the same road runs on in the next way: its wall runs on to the node, no gap between the two)
       const joint0 = this.nodes.get(w.nodes[0])?.kind === 'joint' && !w.merge0;
       const joint1 = this.nodes.get(w.nodes[1])?.kind === 'joint' && !w.merge1;
+      // (a side road's T at the stage road's edge, `atGrade`: its walls start a few metres in, clear of the corner -
+      // on a skewed mouth the wall's line reaches the stage road sooner than the way's own)
+      const tee0 =
+        this.nodes.get(w.nodes[0])?.kind === 'stage' ? STAGE_TEE_WALL : 0;
+      const tee1 =
+        this.nodes.get(w.nodes[1])?.kind === 'stage' ? STAGE_TEE_WALL : 0;
       for (let i = 0; i < n; i++) {
         type[i] = WALL_NONE;
         if (w.st[i] === ST_DECK) continue;
         if (
-          (!joint0 && s[i] < w.cut0 + 1) ||
-          (!joint1 && s[i] > L - w.cut1 - 1)
+          (!joint0 && s[i] < w.cut0 + 1 + tee0) ||
+          (!joint1 && s[i] > L - w.cut1 - 1 - tee1)
         )
           continue;
         if ((w.merge0 && s[i] < 40) || (w.merge1 && L - s[i] < 40)) continue;

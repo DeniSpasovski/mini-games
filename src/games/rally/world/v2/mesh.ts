@@ -99,9 +99,16 @@ import {
   type Way,
   worldT,
 } from './network';
-import type { GravelStone, NetArch, NetBridge, NetPark } from './types';
+import type {
+  GravelStone,
+  NetArch,
+  NetBridge,
+  NetPark,
+  NetworkDef,
+} from './types';
 import {
   MOUTH_UNDER,
+  mouthOnStage,
   mouthOnWay,
   mouthPaved,
   mouthStageOffset,
@@ -1563,6 +1570,7 @@ export function* netMeshJob(
     );
   underMedians(net, field, tiles);
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
+  for (const b of net.beds) raisedBed(field, b, tiles, parts);
   const pads = net.medianPads.map(
     (pad) => [pad.at, medianPad(field, pad.at, tiles, pad.rise)] as const,
   );
@@ -1586,7 +1594,7 @@ export function* netMeshJob(
 // --- way sections ----------------------------------------------------------------------------------------------------
 
 function pavedMat(w: Way): MatId {
-  if (w.stage) return 'stage';
+  if (w.stage || w.stageLook) return 'stage';
   return w.tpl.pave === 'asphalt_hw' ? 'highway' : 'asphalt';
 }
 
@@ -2013,6 +2021,10 @@ function mouthSurface(
   m: StageMouth,
   tiles: Tiles,
 ): void {
+  if (m.paved) {
+    pavedMouth(net, field, m, tiles);
+    return;
+  }
   const w = m.way;
   const L = w.al.length;
   const stone = sideStone(net);
@@ -2106,6 +2118,237 @@ function mouthSurface(
     }
 }
 
+/** A paved mouth's surface eases from the side road's own height into the stage road's edge over this far (m). */
+const PAVED_MOUTH_BLEND = 5;
+/** ...at most this far out from the side road's own pavement (m): an acute corner's long thin tail stops there. */
+const PAVED_MOUTH_OUT = 6;
+/** Grid of the paved mouth's outline (m). */
+const PAVED_MOUTH_CELL = 0.25;
+
+/** Squared Euclidean distance (cells^2) from each cell of an nx x nz grid to the nearest set cell (Felzenszwalb). */
+function sqDistance(set: Uint8Array, nx: number, nz: number): Float64Array {
+  const INF = 1e12;
+  const d = new Float64Array(nx * nz);
+  for (let k = 0; k < d.length; k++) d[k] = set[k] ? 0 : INF;
+  const n = Math.max(nx, nz);
+  const f = new Float64Array(n);
+  const out = new Float64Array(n);
+  const v = new Int32Array(n);
+  const zz = new Float64Array(n + 1);
+  const pass = (len: number) => {
+    let k = 0;
+    v[0] = 0;
+    zz[0] = -INF;
+    zz[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (sx <= zz[k]) {
+        k--;
+        sx = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      }
+      k++;
+      v[k] = q;
+      zz[k] = sx;
+      zz[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) {
+      while (zz[k + 1] < q) k++;
+      out[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  };
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) f[i] = d[j * nx + i];
+    pass(nx);
+    for (let i = 0; i < nx; i++) d[j * nx + i] = out[i];
+  }
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < nz; j++) f[j] = d[j * nx + i];
+    pass(nz);
+    for (let j = 0; j < nz; j++) d[j * nx + i] = out[j];
+  }
+  return d;
+}
+
+/**
+ * An asphalt side road's mouth on an at-grade stage road (`StageMouth.paved`): its own asphalt fills the gap from its
+ * ribbon's end to the stage road's edge and rounds both corners onto that edge. The outline is, on each side of the
+ * side road, the closing of its pavement and the stage road's by that corner's radius (`Corner.r`, from the reach the
+ * map measured for that corner: a fillet following the side road's own curve; a square corner keeps the two edges),
+ * cut at the ribbon's end, MOUTH_UNDER m in under the stage road's paving and PAVED_MOUTH_OUT m out from the side road;
+ * each grid triangle is clipped exactly to it, so the outline is smooth and meets the ribbon's end row. Its surface runs from the side road's own (its landing, `Network.mouthLandings`) into the stage road's edge.
+ */
+function pavedMouth(
+  net: Network,
+  field: NetField,
+  m: StageMouth,
+  tiles: Tiles,
+): void {
+  const w = m.way;
+  const L = w.al.length;
+  const stage = net.stage;
+  const cell = PAVED_MOUTH_CELL;
+  const radii = m.corners.map((c) => c.r);
+  const pad = Math.max(...radii) + 2;
+  const x0 = m.minX - pad;
+  const z0 = m.minZ - pad;
+  const nx = Math.ceil((m.maxX + pad - x0) / cell) + 1;
+  const nz = Math.ceil((m.maxZ + pad - z0) / cell) + 1;
+  const n = nx * nz;
+  const fromEnd = new Float32Array(n);
+  const lat = new Float32Array(n);
+  const stageOff = new Float32Array(n);
+  const band = new Uint8Array(n);
+  const paved = new Uint8Array(n);
+  const pr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      const x = x0 + i * cell;
+      const z = z0 + j * cell;
+      const on = mouthOnWay(m, x, z, pr);
+      fromEnd[k] = on.fromEnd;
+      lat[k] = on.t;
+      stageOff[k] = mouthStageOffset(m, stage, x, z);
+      band[k] =
+        on.t <= m.hl && on.t >= -m.hr && on.fromEnd < m.start + 20 ? 1 : 0;
+      paved[k] = band[k] || stageOff[k] <= 0 ? 1 : 0;
+    }
+  // the closing by each corner's radius: out to R from the paving, then back in by R from what lies beyond that
+  // (corners[0] lies on the side road's left, + lateral)
+  const dPave = sqDistance(paved, nx, nz);
+  const closings = radii.map((r) => {
+    const R = r / cell;
+    const beyond = new Uint8Array(n);
+    for (let k = 0; k < n; k++) beyond[k] = dPave[k] > R * R ? 1 : 0;
+    const d = sqDistance(beyond, nx, nz);
+    for (let k = 0; k < n; k++) d[k] = Math.sqrt(d[k]) * cell - r - cell / 2;
+    return d;
+  });
+  const dBand = sqDistance(band, nx, nz);
+  const cut = m.start;
+  // scalar fields, each >= 0 inside the mouth: closed paving, not under the stage road past MOUTH_UNDER, not on the
+  // side road's own ribbon, not past PAVED_MOUTH_OUT from it
+  const NF = 4;
+  const fields = new Float32Array(n * NF);
+  for (let k = 0; k < n; k++) {
+    const out = Math.max(lat[k] - m.hl, -m.hr - lat[k]);
+    // (the closing, or exactly inside the side road's band or under the stage road's paving)
+    fields[k * NF] = Math.max(
+      closings[lat[k] >= 0 ? 0 : 1][k],
+      Math.min(m.hl - lat[k], lat[k] + m.hr),
+      -stageOff[k],
+    );
+    fields[k * NF + 1] = stageOff[k] + MOUTH_UNDER;
+    fields[k * NF + 2] = Math.max(cut - fromEnd[k], out);
+    fields[k * NF + 3] = PAVED_MOUTH_OUT - Math.sqrt(dBand[k]) * cell;
+  }
+  const acc = tiles.at(
+    pavedMat(w),
+    (m.minX + m.maxX) / 2,
+    (m.minZ + m.maxZ) / 2,
+  );
+  const ps: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+  const ids = new Map<string, number>();
+  const vert = (x: number, z: number): number => {
+    const key = `${Math.round(x * 1000)},${Math.round(z * 1000)}`;
+    const had = ids.get(key);
+    if (had !== undefined) return had;
+    const on = mouthOnWay(m, x, z, pr);
+    const s0 = m.atEnd ? L - on.fromEnd : on.fromEnd;
+    const fr = frameAt(w, Math.max(0, Math.min(L, s0)));
+    const t = Math.max(-m.hr, Math.min(m.hl, on.t));
+    const own = net.surfaceAt(w, fr.i, fr.f, sectionT(w, fr.i, fr.f, t));
+    const p = mouthOnStage(m, stage, x, z, ps);
+    const half =
+      (p.t >= 0 ? stage.sec.paveL : stage.sec.paveR) * scaleAt(stage, p.i, p.f);
+    const edge = net.surfaceAt(
+      stage,
+      p.i,
+      p.f,
+      Math.max(-half, Math.min(half, p.t)),
+    );
+    const off = mouthStageOffset(m, stage, x, z);
+    // (into the stage road's edge over the corner's reach; under its paving a little lower, hidden there)
+    const y =
+      own +
+      (edge - own) * smoothstep(PAVED_MOUTH_BLEND, 0, off) -
+      0.04 * smoothstep(0, -0.3, off);
+    const id = acc.v(
+      x,
+      Math.max(field.ground(x, z) + 0.02, y),
+      z,
+      x / TEX,
+      z / TEX,
+    );
+    ids.set(key, id);
+    return id;
+  };
+  // clip a grid triangle to every field >= 0 (Sutherland-Hodgman, fields interpolated linearly)
+  type P = { x: number; z: number; f: number[] };
+  const pt = (k: number): P => ({
+    x: x0 + (k % nx) * cell,
+    z: z0 + Math.floor(k / nx) * cell,
+    f: Array.from({ length: NF }, (_, q) => fields[k * NF + q]),
+  });
+  const clip = (poly: P[], q: number): P[] => {
+    const out: P[] = [];
+    for (let a = 0; a < poly.length; a++) {
+      const A = poly[a];
+      const B = poly[(a + 1) % poly.length];
+      const ia = A.f[q] >= 0;
+      const ib = B.f[q] >= 0;
+      if (ia) out.push(A);
+      if (ia !== ib) {
+        const u = A.f[q] / (A.f[q] - B.f[q]);
+        out.push({
+          x: A.x + (B.x - A.x) * u,
+          z: A.z + (B.z - A.z) * u,
+          f: A.f.map((fa, r) => fa + (B.f[r] - fa) * u),
+        });
+      }
+    }
+    return out;
+  };
+  const emit = (tri: number[]) => {
+    let poly = tri.map(pt);
+    if (poly.every((p) => p.f.every((v) => v >= 0))) {
+      // (whole: no clipping)
+    } else {
+      for (let q = 0; q < NF && poly.length >= 3; q++) poly = clip(poly, q);
+    }
+    if (poly.length < 3) return;
+    const vs = poly.map((p) => vert(p.x, p.z));
+    for (let a = 1; a + 1 < vs.length; a++) {
+      const [ax, az] = [poly[0].x, poly[0].z];
+      const cross =
+        (poly[a].x - ax) * (poly[a + 1].z - az) -
+        (poly[a].z - az) * (poly[a + 1].x - ax);
+      if (Math.abs(cross) < 1e-6) continue;
+      if (cross < 0) acc.tri(vs[0], vs[a], vs[a + 1]);
+      else acc.tri(vs[0], vs[a + 1], vs[a]);
+    }
+  };
+  for (let j = 0; j + 1 < nz; j++)
+    for (let i = 0; i + 1 < nx; i++) {
+      const a = j * nx + i;
+      const b = a + 1;
+      const c = a + nx;
+      const d = c + 1;
+      // (skip cells wholly outside on one field)
+      let out = false;
+      for (let q = 0; q < NF && !out; q++)
+        out =
+          fields[a * NF + q] < 0 &&
+          fields[b * NF + q] < 0 &&
+          fields[c * NF + q] < 0 &&
+          fields[d * NF + q] < 0;
+      if (out) continue;
+      emit([a, b, d]);
+      emit([a, d, c]);
+    }
+}
+
 /**
  * The gravel ribbon's material: v1's gravel road (road-mesh.ts `getRoadMaterial('road')`), on the same shader; a
  * surveyed stage's has its potholes and low spots per pixel, and the water in them (gravel-road.ts GR_HOLES).
@@ -2170,7 +2413,8 @@ function edgeKerb(
   dirt: Acc,
   verge: Acc,
 ): void {
-  if (!(w.stage || w.corr)) return;
+  // (not on a country road (`atGrade`): an open stretch there is a grass verge, delineator posts on it)
+  if (!(w.stage || w.corr) || w.tpl.atGrade) return;
   const t0 = -w.sec.paveR;
   const tj = t0 - EDGE_KERB_JOINT;
   const tf = tj - EDGE_KERB_RUN;
@@ -2967,16 +3211,18 @@ function wayLines(
         for (const [a, b] of solid)
           for (const d of [-SOLID_GAP / 2, SOLID_GAP / 2])
             paintStrip(net, w, tiles, a, b, t + d, line.w, false, hidden, pf);
+        const dashLen = line.dashLen ?? 3;
+        const every = line.dashEvery ?? 12;
         const inSolid = (a: number) =>
-          solid.some(([u, v]) => a + 3 > u && a < v);
-        for (let a = Math.ceil(s0 / 12) * 12; a < s1; a += 12)
+          solid.some(([u, v]) => a + dashLen > u && a < v);
+        for (let a = Math.ceil(s0 / every) * every; a < s1; a += every)
           if (!inSolid(a))
             paintStrip(
               net,
               w,
               tiles,
               a,
-              Math.min(s1, a + 3),
+              Math.min(s1, a + dashLen),
               t,
               line.w,
               false,
@@ -4735,6 +4981,143 @@ function parkMesh(
   for (const f of pk.fountains) fountain(f.x, f.z, f.r, land(f.x, f.z), parts);
 }
 
+/** A raised bed's stone edging: this thick (m), its top this far over the lawn (m). */
+const BED_EDGE = 0.16;
+const BED_EDGE_UP = 0.05;
+/** ... its foot this far under the land (m), and its wall's thickness (m). */
+const BED_FOOT = 0.15;
+const BED_WALL = 0.25;
+const BED_STONE: RGB = [0.66, 0.63, 0.58];
+const BED_WALL_C: RGB = [0.3, 0.26, 0.22];
+
+/** A raised round flower bed (`NetworkDef.beds`): a lawn top in a stone edging, a higher dark wall along part of it. */
+function raisedBed(
+  field: NetField,
+  b: NonNullable<NetworkDef['beds']>[number],
+  tiles: Tiles,
+  parts: Parts,
+): void {
+  const land = (x: number, z: number) =>
+    field.ground(x, z) - field.meshSink(x, z);
+  const top = land(b.x, b.z) + b.h;
+  const { stone } = parts.at(b.x, b.z);
+  const N = 48;
+  const at = (rad: number, a: number): [number, number] => [
+    b.x + Math.cos(a) * rad,
+    b.z + Math.sin(a) * rad,
+  ];
+  // the lawn: a fan inside the edging
+  const lawn = tiles.at('lawn', b.x, b.z);
+  const c = lawn.v(b.x, top, b.z, b.x / TEX, b.z / TEX);
+  const ring: number[] = [];
+  const ringXZ: [number, number][] = [];
+  for (let k = 0; k < N; k++) {
+    const [x, z] = at(b.r - BED_EDGE, (k / N) * Math.PI * 2);
+    ring.push(lawn.v(x, top, z, x / TEX, z / TEX));
+    ringXZ.push([x, z]);
+  }
+  for (let k = 0; k < N; k++) {
+    const q = (k + 1) % N;
+    const [ax, az] = ringXZ[k];
+    const [bx, bz] = ringXZ[q];
+    const cross = (ax - b.x) * (bz - b.z) - (az - b.z) * (bx - b.x);
+    if (cross < 0) lawn.tri(c, ring[k], ring[q]);
+    else lawn.tri(c, ring[q], ring[k]);
+  }
+  // the edging and the wall: two faces each way (the builders' meshes are one-sided) and a top
+  const band = (
+    from: number,
+    to: number,
+    rIn: number,
+    rOut: number,
+    y: number,
+    col: RGB,
+  ) => {
+    const n = Math.max(2, Math.ceil(((to - from) / (Math.PI * 2)) * N));
+    const rows = (rad: number) => {
+      const pts = [];
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = at(rad, from + ((to - from) * k) / n);
+        pts.push({ x, z, bot: land(x, z) - BED_FOOT, top: y });
+      }
+      return pts;
+    };
+    for (const rad of [rIn, rOut]) {
+      const pts = rows(rad);
+      stone.wall(pts, col);
+      stone.wall([...pts].reverse(), col);
+    }
+    const lid = [rIn, rOut].map((rad) =>
+      rows(rad).map((p) => [p.x, y, p.z] as [number, number, number]),
+    );
+    stone.grid(lid, col);
+    stone.grid([...lid].reverse(), col);
+  };
+  band(0, Math.PI * 2, b.r - BED_EDGE, b.r, top + BED_EDGE_UP, BED_STONE);
+  if (b.paving) bedPaving(field, b.paving, b.x, b.z, b.r, tiles);
+  if (b.wall) {
+    const deg = Math.PI / 180;
+    band(
+      b.wall.from * deg,
+      b.wall.to * deg,
+      b.r,
+      b.r + BED_WALL,
+      land(b.x, b.z) + b.wall.h,
+      BED_WALL_C,
+    );
+  }
+}
+
+/** A bed's paved yard: grid cells (m) and their lift over the land (m). */
+const YARD_CELL = 0.2;
+const YARD_LIFT = 0.04;
+
+/** The paved yard round a raised bed: slabs on the land inside `poly`, up under the bed's edging. */
+function bedPaving(
+  field: NetField,
+  poly: number[],
+  cx: number,
+  cz: number,
+  r: number,
+  tiles: Tiles,
+): void {
+  const xs = poly.filter((_, i) => i % 2 === 0);
+  const zs = poly.filter((_, i) => i % 2 === 1);
+  const x0 = Math.min(...xs);
+  const z0 = Math.min(...zs);
+  const nx = Math.ceil((Math.max(...xs) - x0) / YARD_CELL);
+  const nz = Math.ceil((Math.max(...zs) - z0) / YARD_CELL);
+  const acc = tiles.at('sidewalk', cx, cz);
+  const ids = new Map<number, number>();
+  const vert = (i: number, j: number) => {
+    const key = j * (nx + 1) + i;
+    let id = ids.get(key);
+    if (id === undefined) {
+      const x = x0 + i * YARD_CELL;
+      const z = z0 + j * YARD_CELL;
+      // (over the drawn terrain mesh, bilinear between its 1 m corners: on the land's own height it dipped under it)
+      const y = meshHeight(field, x, z) + YARD_LIFT;
+      id = acc.v(x, y, z, x / SIDEWALK_TEX, z / SIDEWALK_TEX);
+      ids.set(key, id);
+    }
+    return id;
+  };
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + (i + 0.5) * YARD_CELL;
+      const z = z0 + (j + 0.5) * YARD_CELL;
+      // (its inner edge hidden under the bed's raised edging)
+      if (!inPolygon(poly, x, z) || Math.hypot(x - cx, z - cz) < r - 0.1)
+        continue;
+      const a = vert(i, j);
+      const bq = vert(i + 1, j);
+      const c = vert(i, j + 1);
+      const d = vert(i + 1, j + 1);
+      // (x right, z down the rows: these face up)
+      acc.idx.push(a, c, bq, bq, c, d);
+    }
+}
+
 /** A round stone fountain: a quatrefoil basin of radius r with its water, a tiered centrepiece. */
 function fountain(
   cx: number,
@@ -5230,7 +5613,13 @@ function junctionSurface(
   for (const a of j.arms)
     if (a.way.tpl.rank > (top?.tpl.rank ?? -1)) top = a.way;
   const own = top ? pavedMat(top) : 'asphalt';
-  fill(j.poly, own === 'asphalt' ? 'junction' : 'junctionHw', 0, TEX);
+  // (a junction at the stage road's run-on takes the street asphalt: the parkway tile reads flat over a whole box)
+  fill(
+    j.poly,
+    own === 'asphalt' || top?.stageLook ? 'junction' : 'junctionHw',
+    0,
+    TEX,
+  );
   if (bridged) {
     fill(j.poly, 'kerb', -DECK_DEPTH, TEX, true);
     const p = parts.at(cx, cz);
@@ -8911,6 +9300,48 @@ export function pierClear(
   return true;
 }
 
+/** A German rail opens this far (m) either side of a side road's pavement where it meets the stage road. */
+const DE_MOUTH = 3.5;
+/**
+ * Where a German rail (`railStyle` 'de') on the stage road opens for the side roads and tracks meeting it on side `side`:
+ * [from, to] m along `w`, the side road's pavement and DE_MOUTH m either side (the rails' ends lower into the ground on
+ * both sides of the mouth). Other rail styles run on as before.
+ */
+function railMouths(net: Network, w: Way, side: 0 | 1): [number, number][] {
+  if (w.tpl.railStyle !== 'de' || !w.stage) return [];
+  const out: [number, number][] = [];
+  const al = w.al;
+  for (const nd of net.nodes.values()) {
+    if (nd.stage < 0) continue;
+    for (const e of nd.ends) {
+      const o = e.way;
+      if (o === w || o.internal || o.stage) continue;
+      // (the node's place on w: its nearest sample, within the road's width)
+      let bi = -1;
+      let bd = Infinity;
+      for (let i = 0; i < al.n; i++) {
+        const d = Math.hypot(al.x[i] - nd.x, al.z[i] - nd.z);
+        if (d < bd) {
+          bd = d;
+          bi = i;
+        }
+      }
+      if (bi < 0 || bd > w.sec.paveL + w.sec.paveR + 2) continue;
+      // (the side it leaves to: + = left of w, as the lateral t)
+      const k = e.atEnd ? Math.max(0, o.al.n - 6) : Math.min(o.al.n - 1, 5);
+      const dx = o.al.x[k] - nd.x;
+      const dz = o.al.z[k] - nd.z;
+      const lat = dx * al.tz[bi] - dz * al.tx[bi];
+      if ((lat >= 0 ? 0 : 1) !== side) continue;
+      // (a skewed road's mouth is longer along the stage)
+      const sin = Math.max(0.35, Math.abs(lat) / (Math.hypot(dx, dz) || 1));
+      const half = (o.sec.paveL + o.sec.paveR) / 2 / sin + DE_MOUTH;
+      out.push([al.s[bi] - half, al.s[bi] + half]);
+    }
+  }
+  return out;
+}
+
 export function barrierRuns(
   net: Network,
   field: NetField,
@@ -8933,8 +9364,13 @@ export function barrierRuns(
   // (where the way carries straight on into the next piece the run goes up to its end: one line across the joint)
   const joint0 = net.nodes.get(w.nodes[0])?.kind === 'joint' && !w.merge0;
   const joint1 = net.nodes.get(w.nodes[1])?.kind === 'joint' && !w.merge1;
+  const mouths = !atCutWall ? railMouths(net, w, side) : [];
   for (let i = 0; i < w.al.n; i++) {
     const s = w.al.s[i];
+    if (mouths.some(([a, b]) => s > a && s < b)) {
+      ok.push(false);
+      continue;
+    }
     // on a deck the parapet is the barrier - except where another road runs alongside (the parapet opens there: two
     // carriageway decks side by side keep their median barrier)
     // (the median barrier runs on over a decked median: twin decks are one structure)
@@ -9386,6 +9822,46 @@ function jerseyModel(grime: number, u0: number): Builder {
   }
   return b;
 }
+/** German rail (`railStyle` 'de'): the post's centre behind the beam's ribs (m), the ramp at a free end (m long, m
+ * down), a delineator cap every this many m, its top over the ground (m), its colours (linear). */
+const DE_POST_BACK = 0.25;
+/** The second beam's drop under the first (m): two beams stacked on the same posts (barrier-mesh.ts `TIER2`). */
+const DE_TIER2 = 0.32;
+const DE_RAMP = 12;
+const DE_DROP = 0.8;
+const DE_DELINEATOR = 50;
+const DE_CAP_TOP = 1.02;
+const DE_WHITE: RGB = [0.78, 0.78, 0.76];
+const DE_BLACK: RGB = [0.03, 0.03, 0.03];
+/**
+ * A German rail post on side `sg` (+1 left of the way): the Sigma section (a 10 cm deep C of pressed steel, its back
+ * to the road, open away from it) up to just under the beam's top, and the spacer that holds the beam off it.
+ */
+function sigmaPost(sg: number): Builder {
+  const b = new Builder(8);
+  // (+Z = left of travel: the road is at -sg)
+  const road = -sg;
+  // the back (web) facing the road, the two flanges, their lips
+  b.box(0, road * 0.05, 1, 0, 0.03, 0.003, -0.2, 0.72, RAIL_POST);
+  for (const e of [-1, 1]) {
+    b.box(e * 0.028, 0, 1, 0, 0.003, 0.05, -0.2, 0.72, RAIL_POST);
+    b.box(e * 0.02, -road * 0.048, 1, 0, 0.008, 0.003, -0.2, 0.72, RAIL_POST);
+  }
+  // the spacer from the post's back to the beam's back (a deep C on its side)
+  const back = DE_POST_BACK - 0.08 - 0.05;
+  b.box(
+    0,
+    road * (0.05 + back / 2),
+    1,
+    0,
+    0.035,
+    back / 2,
+    0.47,
+    0.75,
+    RAIL_STEEL,
+  );
+  return b;
+}
 /** The W-beam panel on side `sg` (ribs to the road), its grime map from u0 (u = along / 8, v = height). */
 function railModel(sg: number, u0: number): Builder {
   const b = new Builder(8);
@@ -9706,8 +10182,34 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
         } else {
           // the galvanised W-beam on posts every 2 m of the hand-placed rails (barrier-mesh.ts `RAIL`, its grime map:
           // u = along / 8, v = height), the ribs facing the road
+          const de = w.tpl.railStyle === 'de';
           const beamT = t - sg * 0.12;
-          const postT = beamT + sg * 0.14;
+          const postT = beamT + sg * (de ? DE_POST_BACK : 0.14);
+          const ramped = new Set<Row>();
+          if (de) {
+            // (a German rail's free end - a side-road mouth, the run's start or end, not where it carries on into the
+            // next piece of the way - goes down into the ground over DE_RAMP m, posts and all)
+            const L = w.al.length;
+            const joint0 =
+              net.nodes.get(w.nodes[0])?.kind === 'joint' && !w.merge0;
+            const joint1 =
+              net.nodes.get(w.nodes[1])?.kind === 'joint' && !w.merge1;
+            const joined = (s: number) =>
+              !!w.barrierJoin?.some((j) => Math.abs(j - s) < 0.05);
+            const free0 = !(joint0 && s0 < 0.1) && !joined(s0);
+            const free1 = !(joint1 && s1 > L - 0.1) && !joined(s1);
+            for (const r of rows) {
+              const k =
+                Math.min(
+                  free0 ? r.d - s0 : Infinity,
+                  free1 ? s1 - r.d : Infinity,
+                ) / DE_RAMP;
+              if (k < 1) {
+                r.y -= DE_DROP * (1 - Math.max(0, k)) ** 1.5;
+                ramped.add(r);
+              }
+            }
+          }
           const at = (r: Row, off: number): [number, number, number] => [
             r.x + r.tz * off,
             r.y,
@@ -9741,13 +10243,29 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
               at(rows[k], beamT),
               at(rows[e], beamT),
             );
+            // (a German course rail: a second beam under the first on the same posts, the motorsport double rail)
+            if (de) {
+              const lo = (r: Row): [number, number, number] => {
+                const q = at(r, beamT);
+                return [q[0], q[1] - DE_TIER2, q[2]];
+              };
+              parts.pieces.place(
+                'rail',
+                key,
+                RAIL_PIECE,
+                lo(rows[k]),
+                lo(rows[e]),
+              );
+            }
             k = e;
           }
-          const post = parts.pieces.model('rail:post', () => {
-            const b = new Builder(8);
-            b.box(0, 0, 1, 0, 0.045, 0.04, -0.2, 0.78, RAIL_POST);
-            return b;
-          });
+          const post = de
+            ? parts.pieces.model(`rail:post:de:${sg}`, () => sigmaPost(sg))
+            : parts.pieces.model('rail:post', () => {
+                const b = new Builder(8);
+                b.box(0, 0, 1, 0, 0.045, 0.04, -0.2, 0.78, RAIL_POST);
+                return b;
+              });
           for (const r of rows)
             if (Math.round(r.d) % 2 === 0) {
               const q = at(r, postT);
@@ -9756,6 +10274,36 @@ function barriers(net: Network, field: NetField, w: Way, parts: Parts): void {
                 q[1],
                 q[2] + r.tz,
               ]);
+              // the white delineator cap on a post every 50 m (by the way's own metres), its black band at the top
+              if (
+                de &&
+                !ramped.has(r) &&
+                Math.round(r.d) % DE_DELINEATOR === 0
+              ) {
+                const top = r.y + DE_CAP_TOP;
+                p.paint.box(
+                  q[0],
+                  q[2],
+                  r.tx,
+                  r.tz,
+                  0.05,
+                  0.035,
+                  top - 0.42,
+                  top - 0.12,
+                  DE_WHITE,
+                );
+                p.paint.box(
+                  q[0],
+                  q[2],
+                  r.tx,
+                  r.tz,
+                  0.052,
+                  0.037,
+                  top - 0.12,
+                  top,
+                  DE_BLACK,
+                );
+              }
             }
         }
       }

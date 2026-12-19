@@ -61,7 +61,7 @@ def crown(rows, width, cfg):
     """The lidar's cross shape over the driven gravel per station: (tilt, + = the left edge higher (m per m); middle over
     the chord between the edges (m, + = crowned))."""
     from bake import Proj
-    from network_survey import lidar_points
+    from network_survey import cloud_points
 
     lc = cfg['survey']['lidar']
     proj = Proj(*cfg['origin'])
@@ -86,7 +86,7 @@ def crown(rows, width, cfg):
             a, b = max(0, i0 - 10), min(len(rows), i1 + 10)
             x0, z0 = xz[a:b].min(0) - 10
             x1, z1 = xz[a:b].max(0) + 10
-            p = lidar_points(lc['ept'], proj, (x0, x1, z0, z1))
+            p = cloud_points(lc, proj, (x0, x1, z0, z1))
             p = p[p[:, 3] == CROWN_GROUND][:, :3]
             near, _ = cKDTree(xz[a:b]).query(p[:, :2])
             np.savez_compressed(fn, p=p[near < 9])
@@ -125,7 +125,7 @@ def crown(rows, width, cfg):
 def brush(rows, width, cfg):
     """Share of the cells beside the gravel with brush in them, per BRUSH_STEP m: (left, right) in 0..1."""
     from bake import Proj
-    from network_survey import lidar_points
+    from network_survey import cloud_points
 
     lc = cfg['survey']['lidar']
     proj = Proj(*cfg['origin'])
@@ -140,7 +140,7 @@ def brush(rows, width, cfg):
             a, b = max(0, i0 - 10), min(len(rows), i1 + 10)
             x0, z0 = xz[a:b].min(0) - BRUSH_REACH - 2
             x1, z1 = xz[a:b].max(0) + BRUSH_REACH + 2
-            p = lidar_points(lc['ept'], proj, (x0, x1, z0, z1))
+            p = cloud_points(lc, proj, (x0, x1, z0, z1))
             near, _ = cKDTree(xz[a:b]).query(p[:, :2])
             np.savez_compressed(fn, p=p[near < BRUSH_REACH].astype(np.float32))
         pts.append(np.load(fn)['p'].astype(np.float64))

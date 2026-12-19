@@ -157,6 +157,7 @@ export const BARE_TWINS: Readonly<Record<string, string>> = {
   tall_black_pine: 'dead_pine',
   white_pine: 'dead_pine',
   hemlock_tree: 'dead_pine',
+  spruce_tree: 'dead_pine',
   pine_tree: 'dead_pine',
   plantation_pine: 'dead_pine',
 };

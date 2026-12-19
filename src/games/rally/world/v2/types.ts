@@ -225,7 +225,7 @@ export type NetworkPatch =
     };
 
 /** Region packs: which templates a map's OSM classes get (`templates.ts`). */
-export type PackId = 'nyc' | 'mk-rural' | 'pa-forest';
+export type PackId = 'nyc' | 'mk-rural' | 'pa-forest' | 'de-forest';
 
 export interface NetworkDef {
   data: NetworkData;
@@ -309,6 +309,35 @@ export interface NetworkDef {
    * lane 1:05-1:20, west of the Queens Blvd tunnel).
    */
   medianFences?: { from: number; to: number }[];
+  /**
+   * Raised round flower beds by the road (aerial photos): a lawn top `h` m over the land at its centre inside a stone
+   * edging of radius `r` (m); `wall` = a higher, darker wall along part of its edge (degrees from +x towards +z, `from`
+   * to `to`, `h` m over the land at the centre); `paving` = the paved yard round it (x, z outline), slabs on the land up
+   * to the bed's edging.
+   */
+  beds?: {
+    x: number;
+    z: number;
+    r: number;
+    h: number;
+    wall?: { from: number; to: number; h: number };
+    paving?: number[];
+    note?: string;
+  }[];
+  /**
+   * Side-road mouths on the stage road, corner by corner (`mouths.ts`): the mouth whose node lies near `at` (m along the
+   * stage road) on `side` (and on OSM edge `edge`, where given) rounds its corners off over `reach` (m back from the
+   * corner along both edges: the corner before the side road along the stage road, the one after; 0 = square).
+   * Measured one by one on aerial photos: some corners are square, some round off half a metre, some sweep wide.
+   * Unlisted: a gravel mouth's own MOUTH_REACH, 1 m on an asphalt one.
+   */
+  mouthCorners?: {
+    at: number;
+    side: 'L' | 'R';
+    edge?: string;
+    reach: [number, number];
+    note?: string;
+  }[];
   /**
    * Stretches (m along the stage road; the opposite carriageway by its stage station) where white delineator posts
    * stand on a carriageway's median Jersey: one slot every `every` m (default 60) and a share `missing` of them knocked

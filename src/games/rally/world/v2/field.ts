@@ -49,6 +49,7 @@ import { LOW_OUT } from './relief';
 
 /** `NetField.top`'s rank of a hit on a way's verge / sidewalk band: below every pavement (way ranks are 0..). */
 const VERGE_RANK = -0.5;
+const VERGE_PLANT_GAP = 0.15;
 /** ... and the most it lets that paving lie below it (m). */
 const VERGE_YIELD = 0.15;
 /** `NetField.parkwayCorridor`: reach past a carriageway's foot, widest median, narrowest land between two carriageways (m). */
@@ -3036,7 +3037,6 @@ export class NetField {
     return undefined;
   }
 
-  /** Inside any way section / junction / corner (scatter, buildings keep off). `pad` m beyond the edge counts too. */
   /** (x, z) on a way's pavement (+ `pad`) or a junction's paving, at any height: a plaza island stops there. */
   onPaving(x: number, z: number, pad = 0): boolean {
     for (const [wi, p] of this.nearestFoot(x, z)) {
@@ -3055,12 +3055,25 @@ export class NetField {
     return false;
   }
 
+  /**
+   * Inside any way section / junction / corner (scatter, buildings keep off). `pad` m beyond the edge counts too;
+   * `plants` on a grass verge (`Template.vergePlants`): only the pavement and VERGE_PLANT_GAP m beyond it.
+   */
   occupied(x: number, z: number, pad = 0, plants = false): boolean {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (this.beyondEnds(w, p, x, z)) continue;
-      // (`plants`, a grass verge: the scatter's own road distance keeps them off the stones)
-      if (plants && w.sec.tpl.vergePlants) continue;
+      // (`plants`, a grass verge: plants grow to the pavement's edge, never on it - the scatter's own road distance
+      // knows only the stage road)
+      if (plants && w.sec.tpl.vergePlants) {
+        // (a gravel or earth road keeps its grass: tufts in its middle and edges, the scatter's own rules)
+        if (w.sec.tpl.pave === 'gravel' || w.sec.tpl.pave === 'terrain')
+          continue;
+        const pave =
+          (p.t >= 0 ? w.sec.paveL : w.sec.paveR) * scaleAt(w, p.i, p.f);
+        if (Math.abs(p.t) <= pave + VERGE_PLANT_GAP) return true;
+        continue;
+      }
       const footW = Math.max(
         p.t >= 0 ? w.sec.footL : w.sec.footR,
         goreAt(w, p.i, p.f, p.t >= 0)?.u ?? 0,
@@ -3081,6 +3094,15 @@ export class NetField {
     }
     // (a side road's mouth on the stage road, its corner curves on the stage road's verge too)
     for (const m of this.net.stageMouths) if (mouthPaved(m, x, z)) return true;
+    // (a raised bed and its paved yard, `NetworkDef.beds`)
+    for (const b of this.net.beds) {
+      if (Math.hypot(x - b.x, z - b.z) <= b.r + pad) return true;
+      if (
+        b.paving &&
+        (inPolygon(b.paving, x, z) || polygonDistance(b.paving, x, z) <= pad)
+      )
+        return true;
+    }
     return false;
   }
 }

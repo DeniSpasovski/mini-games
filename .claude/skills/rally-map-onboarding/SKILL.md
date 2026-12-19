@@ -93,7 +93,9 @@ the elevation data; for now only Vodno keeps them). Check the route is unchanged
 time, each compared with the developer's pictures before the next: rock cuts and fill banks, rails, forest edge and floor, foot
 paths, car parks and landmarks. Rally-maps "Detail pass and review (lessons from Vodno)" has the traps: ask for pictures of the
 spot instead of trusting the data, keep shared-engine and foliage changes out of the map PR, and never thin the forest to fix limbs
-over the road. Landmarks we draw are "ai-generated" in README and credits.
+over the road. On a v2 country road, rally-maps "Joins, verges and paving" lists the fixes Glasbach needed after
+the owner's drive: do them while building (joins measured one by one on the aerial, nothing growing on asphalt,
+surfaces on the drawn terrain). Landmarks we draw are "ai-generated" in README and credits.
 
 ## 5. Verify, and ask for eyes
 
