@@ -382,6 +382,15 @@ export interface PadDef {
     lift: [number, number];
     linear?: boolean;
   };
+  /**
+   * A slant over the level the pad has otherwise (its frontage's, its ramp's): `lift[0]` m at `from`, `lift[1]` at `to`
+   * (world x, z), an even slope between them and held beyond its ends - a lot that falls away from the road with the land.
+   */
+  tilt?: {
+    from: [number, number];
+    to: [number, number];
+    lift: [number, number];
+  };
 }
 
 /** A building placed from a real footprint (oriented rectangle). */

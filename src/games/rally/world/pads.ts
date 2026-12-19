@@ -29,6 +29,8 @@ interface Pad {
   hold?: boolean;
   /** `PadDef.firm`: its level holds inside its outline over the other pads. */
   firm?: boolean;
+  /** A slant (`PadDef.tilt`) over its level, as `ramp` (always linear). */
+  tilt?: Pad['ramp'];
   /** A ramp (`PadDef.ramp`): its start, the unit direction and length, the lifts at the two ends. */
   ramp?: {
     x0: number;
@@ -140,26 +142,33 @@ export class PadField {
       minZ = Math.min(minZ, pts[i + 1]);
       maxZ = Math.max(maxZ, pts[i + 1]);
     }
-    let ramp: Pad['ramp'];
-    if (d.ramp) {
-      const rx = d.ramp.to[0] - d.ramp.from[0];
-      const rz = d.ramp.to[1] - d.ramp.from[1];
+    const sloped = (
+      r: {
+        from: [number, number];
+        to: [number, number];
+        lift: [number, number];
+      },
+      linear?: boolean,
+    ): Pad['ramp'] => {
+      const rx = r.to[0] - r.from[0];
+      const rz = r.to[1] - r.from[1];
       const len = Math.hypot(rx, rz) || 1;
-      ramp = {
-        x0: d.ramp.from[0],
-        z0: d.ramp.from[1],
+      return {
+        x0: r.from[0],
+        z0: r.from[1],
         dx: rx / len,
         dz: rz / len,
         len,
-        a: d.ramp.lift[0],
-        b: d.ramp.lift[1],
-        linear: d.ramp.linear,
+        a: r.lift[0],
+        b: r.lift[1],
+        linear,
       };
-    }
+    };
     const pad: Pad = {
       hold: d.hold,
       firm: d.firm,
-      ramp,
+      ramp: d.ramp && sloped(d.ramp, d.ramp.linear),
+      tilt: d.tilt && sloped(d.tilt, true),
       pts,
       minX: minX - d.blend,
       maxX: maxX + d.blend,
@@ -204,15 +213,16 @@ export class PadField {
     return this.rampOf(p, x, z, base);
   }
 
-  /** `base` plus a ramp pad's lift at (x, z). */
+  /** `base` plus a ramp pad's lift and its tilt at (x, z). */
   private rampOf(p: Pad, x: number, z: number, base: number): number {
-    const r = p.ramp;
-    if (!r) return base;
-    const u = Math.min(
-      1,
-      Math.max(0, ((x - r.x0) * r.dx + (z - r.z0) * r.dz) / r.len),
-    );
-    return base + r.a + (r.b - r.a) * (r.linear ? u : smoothstep(0, 1, u));
+    const along = (r: NonNullable<Pad['ramp']>): number => {
+      const u = Math.min(
+        1,
+        Math.max(0, ((x - r.x0) * r.dx + (z - r.z0) * r.dz) / r.len),
+      );
+      return r.a + (r.b - r.a) * (r.linear ? u : smoothstep(0, 1, u));
+    };
+    return base + (p.ramp ? along(p.ramp) : 0) + (p.tilt ? along(p.tilt) : 0);
   }
 
   /** Surface of a pad with one at (x, z) (inside its outline), else undefined. */

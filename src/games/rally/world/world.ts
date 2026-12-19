@@ -545,13 +545,14 @@ export class World implements GroundProvider {
         continue;
       // (v2 under the map's own stage ribbon: nothing stands on a network lane beside the stage road or on a landmark's
       // asphalt - the marker posts and hairpin chevrons of the road's edge where a junction's lanes run on from it, Vodno's
-      // big hairpin)
+      // big hairpin; a crowd may stand on a car park, Vodno's Vidikovec)
       if (
         this.gen.net?.stageRibbon &&
         (this.gen.netField?.occupied(inst.x, inst.z, 0.2, false, true) ||
-          this.landmarks.some(
-            (l) => l.surfaceAt?.(inst.x, inst.z) === 'tarmac',
-          ))
+          (!PEOPLE_ASSETS.includes(inst.asset) &&
+            this.landmarks.some(
+              (l) => l.surfaceAt?.(inst.x, inst.z) === 'tarmac',
+            )))
       )
         continue;
       // No crowd standing in a house (a crowd spot in a village).

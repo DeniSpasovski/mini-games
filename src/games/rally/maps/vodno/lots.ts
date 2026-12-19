@@ -61,6 +61,16 @@ const PAD_LIFT = -(SLAB + 0.1);
 const MOUTH_MARGIN = 0.8;
 /** The trail lot's fall from the road to its far end (m): a gentle slant, not the land's 6.5 m. */
 const TRAIL_FALL = 3;
+/**
+ * The Sredno lots fall gently away from the road with the land (the owner: "slanted in real life"; the elevation data has
+ * the land past their far ends ~2 m under their road ends): their frontage, extrapolated past the road's end, had them
+ * climb 3-4 m to the far end and stand 5 m over the park there. A slant from local x 20 to their far ends (x 63), m.
+ */
+const srednoTilt = (lift: number): PadDef['tilt'] => ({
+  from: toWorld(SREDNO_LOT, 20, 0) as [number, number],
+  to: toWorld(SREDNO_LOT, 63, 0) as [number, number],
+  lift: [0, lift],
+});
 /** The picnic shelter over the land's own height at its spot (m): on the clearing's level. */
 const TRAIL_SHELTER_LIFT = 3.6;
 /** Stage road points along the Vidikovec lot (its pad takes their heights). */
@@ -239,6 +249,7 @@ export const LOT_PADS: PadDef[] = [
       lift: [PAD_LIFT + 0.31, PAD_LIFT + 0.15],
       linear: true,
     },
+    tilt: srednoTilt(-4.5),
   },
   {
     // The strip of land between the two lots, levelled with them (left at its own height it stood ~0.8 m above both
@@ -260,6 +271,7 @@ export const LOT_PADS: PadDef[] = [
       497.1, -315.3, 520.2, -321.7, 540.3, -327.9, 560.9, -331.8, 584.8, -332.6,
     ],
     lift: -0.05,
+    tilt: srednoTilt(-4.5),
   },
   {
     // The smaller lot below it: a neck off the stage road, then the bay area.
@@ -274,6 +286,7 @@ export const LOT_PADS: PadDef[] = [
     ],
     // (the road falls toward it here: its edge ~10 cm under the centre line, the slab's top meets that edge)
     lift: PAD_LIFT + 0.12,
+    tilt: srednoTilt(-4.9),
     // (its level holds over the road's embankment too: left to the embankment, its road side stood on the road's shoulder,
     // a 15 cm ridge over the road with the ground poking through beside it)
     hold: true,

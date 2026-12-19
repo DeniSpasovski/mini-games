@@ -1645,6 +1645,18 @@ export const vodnoBase: MapDef = {
       depth: 3,
       faceRoad: true,
     },
+    // The Vidikovec car park (right, 2 838-2 935 m): the crowd in the lot behind its closed mouth and along the rail
+    // of its grass strip, looking down on the road.
+    {
+      asset: 'spectator',
+      at: [2852, 2862, 2873, 2884, 2896],
+      side: 'right',
+      offset: 5.5,
+      count: 9,
+      spread: 10,
+      depth: 4,
+      faceRoad: true,
+    },
     {
       asset: 'tape_post',
       at: [START + 25, 1500, 2650, FINISH - 30, FINISH + 20],

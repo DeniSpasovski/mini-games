@@ -56,6 +56,7 @@ import {
   parkPlants,
   STONE_ROAD_WIDTH,
   stoneRoadAreas,
+  srednoStairsArea,
 } from './lot-park';
 import {
   BOARD,
@@ -527,6 +528,8 @@ export const carParksLandmark = landmark({
       site: VIDIKOVEC.site,
       poly: slabOutline(VIDIKOVEC).poly,
     },
+    // The stairs between the two Sredno lots (trees grew on them once OSM's trail line under them was dropped).
+    { site: SREDNO.site, poly: srednoStairsArea() },
     // The stone road from the Sredno park entrance to the lower cable car station.
     ...stoneRoadAreas().map(({ x, z, r }) => ({
       site: { ...SREDNO_LOT, x, z },

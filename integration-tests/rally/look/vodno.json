@@ -2,19 +2,19 @@
   "node": 24,
   "length": 4479.31,
   "road": {
-    "Mesh": "72 meshes 71680 tris 567f80f2bec9e070",
+    "Mesh": "72 meshes 71680 tris 95d89288ca419530",
     "aerialways": "1 meshes 60 tris 7b34d99c6439a616",
     "barriers": "39 meshes 91336 tris 10f9c138bb67933e",
     "buildings": "233 meshes 134757 tris 63c249154d0c1b24",
     "culverts": "2 meshes 2576 tris bbad7cd70bf21d0e",
     "cut-walls": "1 meshes 5088 tris ba90e38536ab4c27",
-    "net": "105 meshes 300730 tris 62c2098891cbf0ea",
+    "net": "105 meshes 300574 tris 212255fe7994d95a",
     "railways": "12 meshes 12744 tris d68a3b1392d43ad8",
     "road-markings": "8 meshes 2128 tris 452d1ae06448ed85",
     "rock-cuts": "14 meshes 3384 tris 9be8d723451b5e03",
     "stage-signs": "10 meshes 25272 tris d494fa5fc5da6fba",
     "street-detail": "1 meshes 2116 tris 6966d2589a026835",
-    "vodno-car-parks": "12 meshes 25403 tris e1138e7e8c762e94",
+    "vodno-car-parks": "12 meshes 25403 tris dfc7038e877ab6bc",
     "vodno-corner-house": "2 meshes 2062 tris 02ce12578be2036c",
     "vodno-crossroad-hotel": "2 meshes 4377 tris b3e3bcb242f11af9",
     "vodno-gate": "5 meshes 1892 tris 1af6f27046b80759",
@@ -37,7 +37,7 @@
     "vodno-summit": "4 meshes 2806 tris 784c6a137612c0ee",
     "vodno-trail-lot": "7 meshes 23378 tris 0edfd8b9d9f08f68"
   },
-  "ground": "ec0308a2d59f1de7",
+  "ground": "471b590be0c1d1bf",
   "tiles": "21bbceef8a16cb43",
   "scatter": "0a6cb2b63b6cfe74"
 }
