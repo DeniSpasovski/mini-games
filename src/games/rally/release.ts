@@ -27,7 +27,7 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'merc_190' },
   { id: 'peugeot_206' },
   { id: 'audi_rs6' },
-  { id: 'porsche_911_930', hideInProd: true },
+  { id: 'porsche_911_930' },
   { id: 'subie_wrx_sti' },
   { id: 'pezetka' },
 ];
@@ -41,9 +41,9 @@ export const STAGES_LIST: readonly ReleaseEntry[] = [
   { id: 'galichica_east', hideInProd: true },
   { id: 'prespa_ohrid', hideInProd: true },
   { id: 'jackie' },
-  { id: 'rattler', hideInProd: true },
-  { id: 'jackie_westbound', hideInProd: true },
-  { id: 'glasbach', hideInProd: true },
+  { id: 'rattler' },
+  { id: 'jackie_westbound' },
+  { id: 'glasbach' },
 ];
 
 /** Weathers of the stage screen (`weather.ts`): dry always; a hidden one is offered (and read from `?weather=`) only on the dev server and test builds. */
