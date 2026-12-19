@@ -189,6 +189,58 @@ export const zastava101: CarDef = {
     custom: { atlas: zastavaAtlas, build: buildZastavaBody },
     // Rally plate: middle of the front door, just under the beltline.
     doorBadge: { z: 0.1, y: 0.606 },
+    // The body's own wipers (body.ts), measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim'],
+      arms: [
+        {
+          pivot: [0.362, 0.924, 0.594],
+          axis: [0.052, 0.749, 0.661],
+          lines: [
+            [
+              [0.37, 0.59],
+              [0.152, 0.566],
+            ],
+            [
+              [0.336, 0.551],
+              [-0.056, 0.572],
+            ],
+            [
+              [0.362, 0.594],
+              [0.37, 0.59],
+            ],
+          ],
+          blade: [
+            [0.336, 0.551],
+            [-0.056, 0.572],
+          ],
+          sweep: 95,
+        },
+        {
+          pivot: [-0.09, 0.933, 0.615],
+          axis: [-0.106, 0.791, 0.602],
+          lines: [
+            [
+              [-0.083, 0.612],
+              [-0.295, 0.557],
+            ],
+            [
+              [-0.111, 0.576],
+              [-0.501, 0.524],
+            ],
+            [
+              [-0.09, 0.615],
+              [-0.083, 0.612],
+            ],
+          ],
+          blade: [
+            [-0.111, 0.576],
+            [-0.501, 0.524],
+          ],
+          sweep: 90,
+        },
+      ],
+    },
     paintFinish: 'satin',
     glass: { color: 0x2a343c, opacity: 0.45 },
     // Seats, steering wheel and roof as modelled (scripts/car-model/cockpit.py): where the crew sits.

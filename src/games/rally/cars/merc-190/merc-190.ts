@@ -228,6 +228,52 @@ export const merc190: CarDef = {
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
     doorBadge: { z: 0.18, y: 0.6, tilt: 2.7 },
+    // The model's own wipers (its one arm), measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim'],
+      arms: [
+        {
+          pivot: [0, 0.919, 0.79],
+          axis: [0.005, 0.73, 0.683],
+          lines: [
+            [
+              [0.035, 0.803],
+              [0.086, 0.783],
+              [0.163, 0.78],
+            ],
+            [
+              [0.484, 0.69],
+              [0.277, 0.754],
+              [0.144, 0.772],
+            ],
+            [
+              [0.65, 0.629],
+              [0.463, 0.692],
+              [0.277, 0.728],
+            ],
+            [
+              [0.243, 0.732],
+              [0.439, 0.688],
+              [0.678, 0.616],
+            ],
+            [
+              [0.669, 0.619],
+              [0.462, 0.688],
+              [0.254, 0.732],
+            ],
+            [
+              [0, 0.79],
+              [0.035, 0.803],
+            ],
+          ],
+          blade: [
+            [0.678, 0.616],
+            [0.243, 0.732],
+          ],
+          sweep: 115,
+        },
+      ],
+    },
     gltf: {
       // A big flat lamp: its tight day halo needs more strength to read as lit.
       tailHalo: 1.7,

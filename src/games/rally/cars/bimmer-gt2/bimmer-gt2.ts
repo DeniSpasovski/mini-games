@@ -234,6 +234,23 @@ export const bimmerGt2: CarDef = {
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py), 5 cm lower by eye (the tall side skirt lifts the rule's sill).
     doorBadge: { z: 0.28, y: 0.58, tilt: 2.5 },
+    // The model has no wipers: ours (cars/shared/wipers.ts `build`), one long race wiper, its spindle under the bonnet's
+    // rear edge.
+    wipers: {
+      parts: [],
+      build: true,
+      arms: [
+        {
+          pivot: [-0.1, 0.905, 0.815],
+          axis: [0.081, 0.861, 0.502],
+          blade: [
+            [0, 0.765],
+            [0.46, 0.7],
+          ],
+          sweep: 120,
+        },
+      ],
+    },
     // No `suspension`: the wheel wells are closed by the liner (model.source.json `wheels`).
     gltf: {
       // E92 tail lamps: the outer half on the wing is the running lamp, the inner half on the boot lid lights with the

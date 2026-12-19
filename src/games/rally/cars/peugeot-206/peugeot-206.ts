@@ -216,6 +216,67 @@ export const peugeot206: CarDef = {
     // Door plate by the rule (scripts/car-model/door-plate.py): stuck over the black side moulding, like a sticker,
     // 4 cm further back so it sits in the door's flat middle.
     doorBadge: { z: 0.04, y: 0.66, tilt: 2.5, over: ['trim'] },
+    // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim'],
+      arms: [
+        {
+          pivot: [0.06, 0.979, 0.875],
+          axis: [0.01, 0.794, 0.608],
+          lines: [
+            [
+              [-0.398, 0.758],
+              [-0.116, 0.851],
+              [0.073, 0.874],
+            ],
+            [
+              [-0.187, 0.819],
+              [-0.431, 0.733],
+              [-0.638, 0.623],
+            ],
+            [
+              [0.06, 0.875],
+              [0.073, 0.874],
+            ],
+          ],
+          blade: [
+            [-0.187, 0.819],
+            [-0.638, 0.623],
+          ],
+          sweep: 100,
+        },
+        {
+          pivot: [0.55, 0.938, 0.8],
+          axis: [0.177, 0.797, 0.577],
+          lines: [
+            [
+              [0.491, 0.809],
+              [0.529, 0.797],
+              [0.585, 0.783],
+            ],
+            [
+              [0.059, 0.782],
+              [0.276, 0.802],
+              [0.501, 0.797],
+            ],
+            [
+              [0.341, 0.772],
+              [0.049, 0.779],
+              [-0.205, 0.766],
+            ],
+            [
+              [0.55, 0.8],
+              [0.529, 0.797],
+            ],
+          ],
+          blade: [
+            [0.341, 0.772],
+            [-0.205, 0.766],
+          ],
+          sweep: 75,
+        },
+      ],
+    },
     gltf: {
       file: 'peugeot_206.glb',
       credit:
