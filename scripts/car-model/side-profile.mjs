@@ -241,6 +241,8 @@ function outlineOf(mask, eps) {
   // Closed loop: top rear -> front, bottom front -> rear; simplified as two halves split at the point farthest from
   // the start.
   const loop = [...top, ...bottom.reverse()];
+  // An open car has no glass: no outline.
+  if (!loop.length) return [];
   const [z0, y0] = loop[0];
   let k = 0;
   loop.forEach(([z, y], i) => {
@@ -334,7 +336,9 @@ function lampBox(front) {
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const flat = (pts) => pts.map(([z, y]) => `${r3(z)}, ${r3(y)}`).join(', ');
 const box = (b) => `[${b.map(r3).join(', ')}]`;
-const [front, rear] = [lampBox(true), lampBox(false)];
+// A car without head lamps (a hill-climb prototype) still gets small ones on the boxy body.
+const noLamp = [halfWidth * 0.6, halfWidth * 0.86, maxY * 0.32, maxY * 0.4];
+const [front, rear] = [lampBox(true) ?? noLamp, lampBox(false) ?? noLamp];
 console.log(`import type { CarProfile } from '../shared/types';
 
 /**

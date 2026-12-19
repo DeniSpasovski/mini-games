@@ -25,6 +25,7 @@ import type { SetupPreset } from '../../physics/types';
  *   wrcgold - the same unit in gold (Citroen C4 WRC)
  *   sti   - yellow short coil-over (race geometry), piggyback reservoir
  *   gt3   - orange coil-over (race geometry; Ford Mustang GT3)
+ *   proto - black coil-over (race geometry; Norma M20 FC)
  *   estate - slate coil-over (road geometry; Audi RS6)
  *   saloon - green coil-over (touring-car geometry; Mercedes 190E)
  *   hatch - teal MacPherson strut (road geometry; Peugeot 206)
@@ -40,6 +41,7 @@ export type SuspensionStyle =
   | 'race'
   | 'gt'
   | 'gt3'
+  | 'proto'
   | 'saloon'
   | 'hatch'
   | 'estate'
@@ -60,6 +62,7 @@ export const SUSPENSION_STYLE_COLORS: Record<
   race: { body: 0xb9bdc3, chrome: 0xd2d5d9 },
   gt: { body: 0x2a56a8, chrome: 0xc4c8cc },
   gt3: { body: 0xd8561f, chrome: 0xc4c8cc },
+  proto: { body: 0x23262b, chrome: 0xc8ccd0 },
   saloon: { body: 0x2f8a4e, chrome: 0xc4c8cc },
   hatch: { body: 0x1f8f7a, chrome: 0x9a9da0 },
   estate: { body: 0x5a6068, chrome: 0xc4c8cc },

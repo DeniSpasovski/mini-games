@@ -25,6 +25,8 @@ body is painted by `<car>/livery.ts`.
   chart reads the LEFT side's paint at its (z, y) even if it is a bonnet crease.
 - Seed 0 = the reference scheme; other seeds reuse the shapes with `info.accent` / `accent2`. **No text, numbers or real
   brand logos** (door plate decal does the number; `rally-car-import` step 6).
+- A model built in code can cut a second paint colour into the mesh itself: `atlas.flatParts` (`{ material: [x, y, z] }`)
+  paints that labelled part from one flat patch of the side chart, so its edge never depends on the charts (`cars/norma-m20-fc/`).
 - Edit `livery.ts` (instant, HMR). Edit `model.source.json` `atlas.chartBoxes` or the converter and you must rebuild the GLB:
   `node scripts/car-model/stl-to-glb.mjs <car>/model.source.json sources/cars/<car>/<car>-parts.stl` (dev server restarts
   itself; reload the page).
