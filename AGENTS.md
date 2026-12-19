@@ -11,7 +11,8 @@
 - `npm run preview` - preview the build
 - `npm run test` (rstest, fast `tests/` only; per game: `test:rally` / `test:hole` / `test:kaboom`) · `npm run test:integration` (slow playtests in `integration-tests/<game>/`) · `npm run test:watch` · `npm run lint` (rslint) · `npm run format` (Prettier)
 - `npm run test:smoke -- --base http://localhost:<port>` - headless Chrome loads a rally stage + map / car viewer, fails on any console / WebGL error (`testing` skill)
-- `npx tsc --noEmit -p tsconfig.json` - type check (the build does not)
+- `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on
+- `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots)
 
 ## Public repo and licences - read before adding anything
 
@@ -56,7 +57,7 @@ into `DETAILS.md`, never up.
 
 **Write short** - how things work NOW, for someone who has not seen the session; not a diary.
 
-- README about 60 lines max; a `DETAILS.md` past a few hundred lines gets condensed, not appended to.
+- README: aim for 60 lines, 120 at most (`tests/readme-length.test.ts`); a `DETAILS.md` is condensed, not appended to: rally's (the core reference) is capped at 1,400 lines / 180 KB, the others at 800 lines / 90 KB (`tests/details-length.test.ts`).
 - Say each fact once and link to it; name the code (file, function, setting) instead of retelling it.
 - Keep: what it is, how to use it, how it is wired, rules that must not break, the reason for a non-obvious decision (one sentence).
 - Leave out: history ("was X", rounds, dates - git has it), trial-and-error, bench logs, numbers that rot, trivia, what code /
@@ -90,13 +91,14 @@ into `DETAILS.md`, never up.
   `TOY-STORE.md`, `ANIMAL-ISLAND.md`, `CONSTRUCTION-SITE.md` (map design, roster, open tasks)
 - `sources/cars/<car>/`, `sources/maps/<map>/` - files the user shared, git-ignored, never served. Models / data / licence files
   get a row in that folder's `DETAILS.md`; reference photos only in the local `NOTES.md`.
-- `scripts/ci-affected.mjs` - which integration tests CI runs for a change (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
+- `scripts/ci-affected.mjs` - which integration tests CI runs for a change, `scripts/ci-shards.mjs` - how CI splits the slow suites into balanced shards (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
 - `scripts/<dir>/`: bake and tool scripts; the header of each says what it does, its inputs and how to run it. Directories: `car-model` (GLB / STL car import: scan,
   segment, convert, rims, boxy profile, cockpit, lamp sheets; the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
   `asphalt`, `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
   `particles`, `plants`, `crops`, `rally/night-sky-data.py`, `portal` (wordmarks, link preview), `data/data-bin.mjs` (moves a baked `*.data.ts`'s packed meshes into `<name>.data.bin`; every mesh baker runs it last),
   `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
+- `scripts/rally/verify.mjs` + `verify-spots.json`: the same views as proof of a change (before | after sheet, console errors, draw calls, triangles); add a spot for a feature worth re-checking
 
 ## Skills - read before these tasks (`.claude/skills/<name>/SKILL.md`)
 
@@ -127,13 +129,9 @@ into `DETAILS.md`, never up.
   closures; `stages.ts`). Players only see stages; times, URLs and cards are keyed by stage id. Never rename a released stage id.
 - Rally release flags (`src/games/rally/release.ts`): `CARS_LIST` / `STAGES_LIST` list every car / stage; a new one gets `hideInProd: true` (dev only) first, remove it to ship (same flag as `GAME_LIST` and `game.json`, `src/shared/release.ts`).
 - Game `version` (`game.json`, `0.x.y`, minor = feature, patch = fix): bump only when the user says we are making a build.
-- Rally times versions (`game/stage.ts`): bump `STAGE_TIMES_VERSIONS[stage]` when a stage's road / layout / length / surfaces change (a map
-  change that moves its road bumps every stage on that map), `CAR_TIMES_VERSIONS[car]`
-  when that car's handling changes, every car for a shared physics change (livery / model fixes never); a new car / map adds its
-  entry (a test checks). Old times stay, listed below the new ones. Only changes shipped to prod count: bump when the user says
-  we are making a build; until then leave the numbers and say in the PR which cars / maps changed.
-  **Cars / stages with `hideInProd` in `CARS_LIST` / `STAGES_LIST` stay at 1 and are never bumped** (unreleased: no official times yet);
-  bumps start once the flag is removed (a test checks).
+- Rally times versions: **ask Deni before bumping any**, and only when a change affects times on a released stage / car
+  (graphics / visual PRs never ask or mention versions). What counts as a change and who bumps: the comment above
+  `STAGE_TIMES_VERSIONS` in `game/stage.ts` (the one place for this rule).
 - Hole Island: scoring changes (points, tiers, bonus, times, map content) bump that map's `MAP_SCORING_VERSIONS` entry
   (`game/scores.ts`; `sim/` changes = every map).
 
@@ -141,15 +139,17 @@ into `DETAILS.md`, never up.
 
 - Several sessions share this folder. Parallel work that edits files goes in its own worktree (`.claude/worktrees/<name>`);
   never switch the main folder's branch (other sessions are on it).
-- Stage, commit or push only when the user asks in that turn. "Push" means push (CI verifies), not a command to hand over.
-  On a shared PR branch: `git fetch` and rebase onto the remote tip first; never force-push without `--force-with-lease`.
+- Default: commit, push and open a draft PR (CI verifies). When the user asks for no commits (research, "keep local"), keep
+  the work local until they say push. On a shared PR branch: `git fetch` and rebase onto the remote tip first; never
+  force-push without `--force-with-lease`.
 - "Now" / "here" = inline in this session, not a background agent or scheduled task. A scheduled-task brief states the
   absolute local date and time, the git policy, the docs to read first and a report-back step.
 - Stop what you started when done (dev / static servers, headless Chrome) by your own PIDs, never by name or pattern:
   other projects run node too.
 - The orchestrator (the session doing the work) runs the agents in `.claude/agents/` before reporting work done:
   `pre-report-check`, briefed with the user's exact words, the files it changed and the dev server URL; after a visual fix,
-  `visual-verify` on every camera link the user sent and the mirrored case (rear lamps, the other bridge end).
+  `visual-verify` on every camera link the user sent and the mirrored case (rear lamps, the other bridge end); a rally view is
+  also a `verify:rally` spot (before | after against main).
 - A small ask gets a small diff; name a bigger fix in one sentence instead of doing it.
 
 ## Pull requests and commits

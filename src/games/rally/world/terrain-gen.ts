@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 import { Noise2D, smoothstep } from '../../../shared/noise';
+import { FIELD_VERGE, tightBend, vergeShape } from './verge-relief';
 import { hash3 } from '../../../shared/rng';
 import { mapSeason } from '../maps/shared/climate';
 import {
@@ -317,6 +318,9 @@ export class TerrainGenerator {
   private wallPq: PathQuery = newPathQuery();
   private noise: Noise2D;
   private detailNoise: Noise2D;
+  /** The verge's relief (`RoadDef.verge`). */
+  private vergeNoise: Noise2D;
+  private vergeFlat?: Uint8Array;
   private q: RoadQuery = newRoadQuery();
   private pq: PathQuery = newPathQuery();
   private pq2: PathQuery = newPathQuery();
@@ -496,6 +500,7 @@ export class TerrainGenerator {
   constructor(readonly map: MapDef) {
     this.noise = new Noise2D(map.seed);
     this.detailNoise = new Noise2D(map.seed + 101);
+    this.vergeNoise = new Noise2D(map.seed ^ 0x7e26e);
     if (map.terrain.heightmap)
       this.real = new RealHeight(map.terrain.heightmap);
     if (map.landcover) {
@@ -643,7 +648,8 @@ export class TerrainGenerator {
           const b = field.plazaNear(x, z);
           return a === undefined ? b : b === undefined ? a : Math.max(a, b);
         },
-        (x, z, y, self) => field.sectionByOther(x, z, y, self, 0.3, ROAD_STEP),
+        (x, z, y, self, pad = 0.3) =>
+          field.sectionByOther(x, z, y, self, pad, ROAD_STEP),
         (x, z, self) => field.ground(x, z, self),
       );
     }
@@ -2849,6 +2855,7 @@ export class TerrainGenerator {
 
   private heightUncapped(x: number, z: number): number {
     let base = this.naturalHeight(x, z);
+    if (this.map.terrain.fieldRelief) base += this.fieldReliefAt(x, z);
     const q = this.road.query(x, z, this.q);
     if (this.paths) {
       base = this.carvePaths(x, z, base, q.found ? q.along : NaN);
@@ -3450,6 +3457,34 @@ export class TerrainGenerator {
       const fill = Math.max(base, q.height - Math.max(0, d - rim) * f.slope);
       h += (fill - h) * fw;
     }
+    // The verge's own relief (`RoadDef.verge`): how much of it here, and the ditch silted / dug along the road.
+    const vg = r.verge;
+    const vergeK =
+      vg && q.along >= (vg.from ?? -Infinity) && q.along <= (vg.to ?? Infinity)
+        ? (vg.amount ?? 1) *
+          (1 - fw) *
+          (1 - Math.max(rw, ew)) *
+          this.vergeBridgeFade(q.along)
+        : 0;
+    const side = q.lateral >= 0 ? 1 : -1;
+    const curv = vergeK > 0 ? this.road.samples[q.index].curvature : 0;
+    // Side roads cross the ditch on a culvert: fill it in at their mouth (the verge's relief too).
+    let mouthK = -1;
+    const mouth = () => {
+      if (mouthK < 0) {
+        mouthK = 1;
+        if (this.paths) {
+          const pq = this.paths.query(x, z, this.pq, undefined, this.onGround);
+          if (pq.found)
+            mouthK = smoothstep(
+              0,
+              2.5,
+              Math.max(0, pq.distance - pq.halfWidth),
+            );
+        }
+      }
+      return mouthK;
+    };
     // Ditch just outside the verge, fading where the embankment is tall (no ditch on fills).
     const ditchCentre = hw + r.shoulder + 0.7;
     const x01 = (d - ditchCentre) / 1.1;
@@ -3460,16 +3495,41 @@ export class TerrainGenerator {
         bell *
         (1 - fw) *
         Math.max(0, 1 - Math.max(0, base - q.height) / 3);
-      // Side roads cross the ditch on a culvert: fill it in at their mouth.
-      if (ditch > 0.002 && this.paths) {
-        const pq = this.paths.query(x, z, this.pq, undefined, this.onGround);
-        if (pq.found)
-          ditch *= smoothstep(0, 2.5, Math.max(0, pq.distance - pq.halfWidth));
+      // (silted up in stretches, dug out deeper in others; filled in on the inside of a tight bend, worn by wheels)
+      if (vergeK > 0 && ditch > 0.002) {
+        const vary = vg!.ditchVary ?? 0.5;
+        ditch *= Math.max(
+          0,
+          1 +
+            vergeK *
+              (vary * this.vergeNoise.noise2(q.along / 34, side * 3.7) -
+                (curv * side > 0 ? 0.7 * tightBend(curv) : 0)),
+        );
       }
+      if (ditch > 0.002) ditch *= mouth();
       // So does a graded lot's entrance (a pad reaching the verge): no trough between the road and the lot.
       if (ditch > 0.002 && this.pads && this.pads.apply(x, z, -1e4) !== -1e4)
         ditch = 0;
       h -= ditch;
+    }
+    if (vergeK > 0) {
+      const u = d - hw - r.shoulder;
+      const W = vg!.width ?? 3.2;
+      const win = smoothstep(0.15, 0.55, u) * (1 - smoothstep(W - 0.6, W, u));
+      if (win > 0) {
+        // (built-up frontages: hummocks only, at half height - yards, gates, kerbs)
+        const flat = this.vergeFlatAt(x, z, vg!.flat);
+        const v = vergeShape(
+          this.vergeNoise,
+          q.along,
+          u,
+          side,
+          curv,
+          FIELD_VERGE,
+          flat ? 0 : 1,
+        );
+        h += vergeK * win * (flat ? 0.5 : 1) * v * mouth();
+      }
     }
     // Under an edge kerb or a lined ditch at the road edge (BarrierRule kinds 'edge' / 'gutter') the verge stays level
     // with the road edge to past its outer edge, so no bank or embankment blend rises over the strip (the coarse
@@ -3481,6 +3541,81 @@ export class TerrainGenerator {
         (h - q.height) *
           smoothstep(hw + verge.outer + 0.1, hw + verge.outer + 0.4, d);
     return h;
+  }
+
+  private meadowZones?: Uint8Array;
+  /**
+   * The relief of open fields and meadows (m, `TerrainDef.fieldRelief`): sized for the 1 m land grid that the drawn land
+   * and the physics share. Swells ~9 m across (about +-5 cm) on both; field parcels: the plough's lands (ridges ~14 m
+   * apart along the strips, 5 cm), a raised balk (+10 cm) along the parcel edges; meadows: tussocky hummocks 1.5 - 3 m
+   * across (about +-6 cm). 0 on pads and flat areas and within 4 m of a channel's banks (ditch beds, the reed water).
+   */
+  private fieldReliefAt(x: number, z: number): number {
+    const fr = this.map.terrain.fieldRelief!;
+    const lc = this.landcover;
+    if (!lc) return 0;
+    const zone = lc.zoneAt(x, z);
+    if (zone < 0) return 0;
+    const field = !!this.fieldZones?.[zone] && !!this.map.landcover?.fields;
+    this.meadowZones ??= lc.zoneMask(fr.meadowCovers ?? ['grass']);
+    const meadow = !field && !!this.meadowZones[zone];
+    if (!field && !meadow) return 0;
+    const k = field ? (fr.crop ?? 1) : (fr.meadow ?? 1);
+    if (k <= 0) return 0;
+    for (const f of this.map.terrain.flatAreas)
+      if (Math.hypot(x - f.x, z - f.z) < f.radius + f.blend) return 0;
+    if (this.pads && this.pads.apply(x, z, -1e4) !== -1e4) return 0;
+    let hold = 1;
+    if (this.channels) {
+      const cq = this.channels.query(x, z, this.pq);
+      if (cq.found)
+        hold = smoothstep(
+          0,
+          4,
+          cq.distance - cq.halfWidth - this.bankOf(cq.path),
+        );
+      if (hold <= 0) return 0;
+    }
+    const nz = this.vergeNoise;
+    // (gentle swells a few metres across, both kinds)
+    let v = 0.14 * nz.fbm(x / 9 + 41.3, z / 9 - 17.9, 2);
+    if (field) {
+      const f = this.map.landcover!.fields!;
+      const across = -x * Math.sin(f.angle) + z * Math.cos(f.angle);
+      const along = x * Math.cos(f.angle) + z * Math.sin(f.angle);
+      // the plough's lands: low ridges along the strips, their spacing wandering
+      v +=
+        0.05 *
+        Math.sin(
+          (across / 14) * Math.PI * 2 + 1.7 * nz.noise2(along / 60, 3.1),
+        );
+      // the balk between parcels: a weedy raised strip the plough leaves
+      const edge = this.parcelAt(x, z).edge;
+      v += 0.1 * Math.max(0, 1 - (edge / 1.3) ** 2) ** 2;
+    } else {
+      // tussocks and hummocks, 1.5 - 3 m across
+      v += 0.18 * nz.fbm(x / 2.3 - 7.7, z / 2.3 + 3.3, 2);
+    }
+    return k * hold * v;
+  }
+
+  /** The verge's relief fades out over 12 m from a stage-road bridge's ends (its abutments, the banks below). */
+  private vergeBridgeFade(along: number): number {
+    let k = 1;
+    for (const sp of this.road.bridges)
+      k = Math.min(
+        k,
+        smoothstep(4, 16, Math.max(sp.from - along, along - sp.to, 0)),
+      );
+    return k;
+  }
+
+  /** On a built-up cover (`RoadDef.verge.flat`): the verge keeps hummocks only. */
+  private vergeFlatAt(x: number, z: number, covers?: string[]): boolean {
+    if (!covers?.length || !this.landcover) return false;
+    this.vergeFlat ??= this.landcover.zoneMask(covers);
+    const zone = this.landcover.zoneAt(x, z);
+    return zone >= 0 && !!this.vergeFlat[zone];
   }
 
   private edgeVerges?: {
@@ -3963,12 +4098,13 @@ export class TerrainGenerator {
     const wob = this.detailNoise.fbm(x / 9 + 7, z / 9 - 3, 2);
     const grain = this.detailNoise.noise2(x / 1.3 + 31, z / 1.3 - 17);
     const band = 1 - smoothstep(0.8 + 1.6 * wob, 1.8 + 1.6 * wob, e);
+    // (aerials: worn at the pavement edges, grassy in the middle; fewer bare sandy patches than the first pass)
     const bare = smoothstep(
-      0.42,
-      0.62,
+      0.5,
+      0.7,
       this.detailNoise.fbm(x / 6 - 13, z / 6 + 29, 3),
     );
-    const g = (0.5 + 0.12 * grain) * (1 - bare) + 0.12 * bare;
+    const g = (0.68 + 0.12 * grain) * (1 - bare) + 0.18 * bare;
     const cover = [
       g * (1 - band) + 0.06 * band,
       (1 - g - 0.04) * (1 - band) + 0.74 * band,

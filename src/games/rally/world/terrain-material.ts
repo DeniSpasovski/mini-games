@@ -7,6 +7,7 @@ import {
   RedFormat,
   RGBAFormat,
   Vector2,
+  Vector3,
   Vector4,
 } from 'three';
 import type { EnvironmentDef } from '../maps/shared/types';
@@ -203,11 +204,17 @@ export function getTerrainMaterial(
     uSheen: { value: 1 },
     /** Ground depth 0..1 (`GroundTint.depth`): tussocks and hummocks in the soft ground (bump + hollows), 0 = flat as before. */
     uDepth: { value: 0 },
+    /** Straw drifts and mottle in the grass (`GroundTint.straw`). */
+    uStraw: { value: 0 },
+    /** Share of the depth kept out from under the crowns (`GroundTint.depthOpen`). */
+    uDepthOpen: { value: 1 },
     /** Soil and stone shares of those hollows out in the open (`GroundTint.bare`); the rest is litter. */
     uDepthBare: { value: new Vector2(0.12, 0) },
     /** The stone's colour there (`GroundTint.bare.colour` / the rubble scan's mean; white = the rubble's own tint). */
     uStoneTint: { value: new Color(1, 1, 1) },
     uStoneOwn: { value: 0 },
+    /** More stone on the high pasture (`GroundTint.bare.high`): from-height, to-height (world y, m) and the extra stone share. */
+    uStoneHigh: { value: new Vector3(0, 1, 0) },
     /** Bump strength (0 = flat, `setTerrainRelief`). */
     uRelief: { value: 1 },
     /** Distance (m) of the second taps and the relief (0 = off, `setTerrainDetail`). */
@@ -307,7 +314,10 @@ export function getTerrainMaterial(
         uniform float uFloorShade;
         uniform float uSheen;
         uniform float uDepth;
+        uniform float uStraw;
+        uniform float uDepthOpen;
         uniform vec2 uDepthBare;
+        uniform vec3 uStoneHigh;
         uniform vec3 uStoneTint;
         uniform float uStoneOwn;
         uniform vec3 uTintCrop;
@@ -496,7 +506,9 @@ export function getTerrainMaterial(
         // year's litter (our own soil and litter scans), and a soil patch's edge breaks up the same way; the hollows are
         // darker and the bump goes into the relief (below).
         float dCav = 0.0;
-        if (uDepth > 0.0) {
+        // (\`depthOpen\`: out from under the crowns the depth is that share of itself: a mown verge stays a sward)
+        float dK = uDepth * mix(uDepthOpen, 1.0, smoothstep(0.05, 0.5, floorCover));
+        if (dK > 0.0) {
           float dHum = texture2D(tMacro, wp * 0.083 + 0.83).r;
           float dTus = texture2D(tMacro, wp * 0.28 + 0.29).r;
           float dClu = texture2D(tMacro, wp * 0.83 + 0.51).r;
@@ -504,7 +516,7 @@ export function getTerrainMaterial(
           // (bare where the tussocks and clumps part: small openings, not hummock-wide blotches; mostly old litter, a
           // little soil, which alone reads orange in the sun)
           float dGap = (dTus - 0.5) * 0.9 + (dClu - 0.5) * 0.6 + (dHum - 0.5) * 0.4;
-          float bare = uDepth * w.x * (1.0 - smoothstep(-0.32, -0.12, dGap)) * 0.55;
+          float bare = dK * w.x * (1.0 - smoothstep(-0.32, -0.12, dGap)) * 0.55;
           w.x -= bare;
           // (under the crowns that is old litter and a little soil; out in the open the map's own share of soil,
           // \`GroundTint.bare\`: dusty soil on a dry hillside)
@@ -522,11 +534,25 @@ export function getTerrainMaterial(
             // (the fine scales fade out by 40 m, or their 1.2 m repeat reads as a grid of dots; the stone gathers in
             // outcrops tens of metres apart, and keeps off steep faces, where the scan smears)
             float dFine = 1.0 - smoothstep(15.0, 40.0, length(vWPos - cameraPosition));
-            float dStone = (dHum - 0.5) * 0.8 + ((dTus - 0.5) * 0.35 + (dClu - 0.5) * 0.3) * dFine;
-            float dOut = smoothstep(0.38, 0.62, texture2D(tMacro, wp * 0.011 + 0.41).r);
-            float stone = min(1.0, uDepth * uDepthBare.y * 2.0) * bOpen * (w.x + w.y) * dOut * smoothstep(0.78, 0.92, vUpY)
-              * smoothstep(0.03, 0.15, dStone);
+            // (the hummock crests' 12 m pattern gives way to 50 m knolls beyond ~150-400 m: on a far hillside it reads as a grid)
+            float dCrest = 1.0 - smoothstep(150.0, 400.0, length(vWPos - cameraPosition));
+            // (two unrelated scales, so the knolls do not line up in rows)
+            float dKnoll = (texture2D(tMacro, wp * 0.021 + 0.17).r - 0.5) * 0.5 + (texture2D(tMacro, wp * 0.0083 + 0.63).r - 0.5) * 0.45;
+            float dStone = mix(dKnoll, (dHum - 0.5) * 0.8, dCrest) + ((dTus - 0.5) * 0.35 + (dClu - 0.5) * 0.3) * dFine;
+            // (\`bare.high\`: up on the plateau the stone share rises, the outcrops widen and the crests break through sooner)
+            float sHigh = uStoneHigh.z > 0.0 ? smoothstep(uStoneHigh.x, uStoneHigh.y, vWPos.y) : 0.0;
+            float dOut = smoothstep(0.38 - 0.08 * sHigh, 0.62 - 0.1 * sHigh, texture2D(tMacro, wp * 0.011 + 0.41).r);
+            // (a map with \`high\` stone also lets the far tiles' stone onto steeper ground: the scan cannot smear that far out)
             #ifdef TERRAIN_FAR
+            float sSlope = uStoneHigh.z > 0.0 ? smoothstep(0.5, 0.78, vUpY) : smoothstep(0.78, 0.92, vUpY);
+            #else
+            float sSlope = smoothstep(0.78, 0.92, vUpY);
+            #endif
+            float stone = min(1.0, dK * (uDepthBare.y + uStoneHigh.z * sHigh) * 2.0) * bOpen * (w.x + w.y) * dOut * sSlope
+              * smoothstep(0.03 - 0.03 * sHigh, 0.15 - 0.04 * sHigh, dStone);
+            #ifdef TERRAIN_FAR
+            // (out there it is the plain rock scan, far paler than the grass: less of it, or a summit reads as snow)
+            stone *= 0.75;
             w.x *= 1.0 - stone;
             w.y *= 1.0 - stone;
             w.z += stone;
@@ -535,7 +561,7 @@ export function getTerrainMaterial(
             stoneW = stone;
             #endif
           }
-          float dEdge = uDepth * 4.0 * w.x * w.y * (dTus - 0.5) * 0.9;
+          float dEdge = dK * 4.0 * w.x * w.y * (dTus - 0.5) * 0.9;
           w.y = max(0.0, w.y + dEdge);
           w.x = max(0.0, w.x - dEdge);
         }
@@ -580,8 +606,9 @@ export function getTerrainMaterial(
           // Clumps: a metre-scale drift between green and straw, and lighter tips over darker roots between them.
           float clump = texture2D(tMacro, wp * 0.43 + 0.13).r;
           float tuft = texture2D(tMacro, wp * 1.9 + 0.71).r;
-          cGrass = mix(cGrass, dot(cGrass, LUMA) * vec3(1.6, 1.32, 0.62), smoothstep(0.52, 0.85, clump) * 0.4);
-          cGrass *= 0.74 + 0.52 * tuft;
+          // (\`straw\`: more of the sward gone to straw, and a harder light and dark mottle from tuft to tuft)
+          cGrass = mix(cGrass, dot(cGrass, LUMA) * vec3(1.6, 1.32, 0.62), smoothstep(0.52 - 0.14 * uStraw, 0.85, clump) * (0.4 + 0.35 * uStraw));
+          cGrass *= 0.74 - 0.14 * uStraw + (0.52 + 0.3 * uStraw) * tuft;
           #endif
           vec3 cPatch = mix(cGrass * vec3(0.55, 0.8, 0.45), cGrass * vec3(1.35, 1.2, 0.6), smoothstep(0.38, 0.62, pv));
           cGrass = mix(cGrass, cPatch, uVariety);
@@ -687,8 +714,8 @@ export function getTerrainMaterial(
         vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC + cRub * wbB;
         col *= mix(0.78, 1.16, macro);
         // (ground depth: the hollows darker, the crowns a little lighter)
-        float dSoft = uDepth > 0.0 ? w.x + 0.8 * lit + 0.5 * w.y : 0.0;
-        col *= 1.0 + uDepth * dSoft * 0.8 * dCav;
+        float dSoft = dK > 0.0 ? w.x + 0.8 * lit + 0.5 * w.y : 0.0;
+        col *= 1.0 + dK * dSoft * 0.8 * dCav;
         // Bank shade: the foot of a bank and a hollow hold damp, darker soil (the sky light is cut in \`aomap\` below).
         col *= 1.0 - 0.35 * bankAO;
         // Debug: the blended weights, grass green, dirt red, rock blue, gravel white, litter orange, crop yellow.
@@ -701,17 +728,17 @@ export function getTerrainMaterial(
         vec2 terrainSlope = (sG * wb.x + sD * wb.y + sR * wb.z + sV * wb.w + sL * wbL + sC * wbC + sB * wbB) * near;
         float terrainRough = kG * wb.x + kD * wb.y + kR * wb.z + kV * wb.w + kL * wbL + kC * wbC + kB * wbB;
         float terrainH = ((rG - 0.12) * w.x + (rD - 0.35) * w.y + (rR - 0.5) * w.z + (rV - 0.5) * w.w + (rL - 0.4) * lit + (rC - 0.1) * crop + (rB - 0.5) * rub) * 4.0;
-        terrainH += uDepth * dSoft * dCav * 2.4;
+        terrainH += dK * dSoft * dCav * 2.4;
         #endif
         `,
       );
   };
   mat.customProgramCacheKey = () =>
     far
-      ? 'rally-terrain-far-v16'
+      ? 'rally-terrain-far-v19'
       : holes
-        ? 'rally-terrain-holes-v22'
-        : 'rally-terrain-v22';
+        ? 'rally-terrain-holes-v25'
+        : 'rally-terrain-v25';
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;
@@ -767,7 +794,11 @@ export function setGroundTint(
   u.uFloorShade.value = tint?.shade ?? 0;
   u.uSheen.value = tint?.sheen ?? 1;
   u.uDepth.value = tint?.depth ?? 0;
+  u.uStraw.value = tint?.straw ?? 0;
+  u.uDepthOpen.value = tint?.depthOpen ?? 1;
   u.uDepthBare.value.set(tint?.bare?.soil ?? 0.12, tint?.bare?.stone ?? 0);
+  const high = tint?.bare?.high;
+  u.uStoneHigh.value.set(high?.from ?? 0, high?.to ?? 1, high?.stone ?? 0);
   // (the scan's mean brought to the stone's colour: limestone is far paler than the dark rubble scan)
   const stone = tint?.bare?.colour;
   u.uStoneOwn.value = stone ? 1 : 0;

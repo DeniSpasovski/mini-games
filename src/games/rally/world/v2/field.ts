@@ -175,8 +175,12 @@ const ISLAND_GAP = 2.6;
 const ISLAND_RISE = 0.15;
 /** The land under a deck is held under its soffit out to this far (m) past its side. */
 const DECK_HOLD = 0.6;
-/** A tunnel's roof slab reaches this far beyond its wall line (m): it rests on the walls. */
-export const SLAB_REACH = 0.9;
+/**
+ * A tunnel's roof slab reaches this far beyond its wall line (m): it rests on the walls. The land is held at the bore's
+ * floor under it, so as far as WALL_SETBACK: a nearer rise put terrain triangles up in front of the bore's wall face
+ * (dark spikes at the wall foot in the Queens Blvd hall).
+ */
+export const SLAB_REACH = WALL_SETBACK;
 /** Footprint index margin beyond the section for daylight slopes (m). */
 const REACH = 16;
 /**
@@ -487,23 +491,36 @@ export class NetField {
       }
     const mean = cnt ? sum / cnt : 0;
     for (let k = 0; k < h.length; k++) if (state[k] === 1) h[k] = mean;
+    // (only the free cells are visited, in the same raster order, summing the same neighbours in the same order: the
+    // grid is mostly cells nothing is drawn on)
+    const free: number[] = [];
+    for (let k = 0; k < state.length; k++) if (state[k] === 1) free.push(k);
+    const fixed = (kk: number) =>
+      kk >= 0 &&
+      kk < h.length &&
+      (state[kk] === 1 || state[kk] === 2 || state[kk] === 4);
     for (let it = 0; it < 400; it++)
-      for (let j = 0; j < nz; j++)
-        for (let i = 0; i < nx; i++) {
-          const k = j * nx + i;
-          if (state[k] !== 1) continue;
-          let a = 0;
-          let c = 0;
-          for (const kk of [k - 1, k + 1, k - nx, k + nx]) {
-            if (kk < 0 || kk >= h.length) continue;
-            const st = state[kk];
-            if (st === 1 || st === 2 || st === 4) {
-              a += h[kk];
-              c++;
-            }
-          }
-          if (c) h[k] = a / c;
+      for (const k of free) {
+        let a = 0;
+        let c = 0;
+        if (fixed(k - 1)) {
+          a += h[k - 1];
+          c++;
         }
+        if (fixed(k + 1)) {
+          a += h[k + 1];
+          c++;
+        }
+        if (fixed(k - nx)) {
+          a += h[k - nx];
+          c++;
+        }
+        if (fixed(k + nx)) {
+          a += h[k + nx];
+          c++;
+        }
+        if (c) h[k] = a / c;
+      }
     return { x0, z0, nx, nz, h, state, inside };
   }
 
@@ -3001,6 +3018,22 @@ export class NetField {
       if (!best || w.tpl.rank > best.tpl.rank) best = w;
     }
     return best;
+  }
+
+  /** The way whose pavement (+ `pad`) holds (x, z), with the point's projection on it; none off every way. */
+  pavingWay(
+    x: number,
+    z: number,
+    pad = 0,
+  ): { w: Way; p: Projection } | undefined {
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      if (w.internal || this.beyondEnds(w, p, x, z)) continue;
+      if (p.s < w.cut0 || p.s > w.al.length - w.cut1) continue;
+      if (Math.abs(p.t) <= (p.t >= 0 ? w.sec.paveL : w.sec.paveR) + pad)
+        return { w, p };
+    }
+    return undefined;
   }
 
   /** Inside any way section / junction / corner (scatter, buildings keep off). `pad` m beyond the edge counts too. */

@@ -64,14 +64,53 @@ const WILD = [
 ];
 
 /**
- * Grass detail by season: fresh spring grass in spring and summer; in autumn the olive meadow grass and a good share of
- * dry stalks (October on the plain: green low down, straw on top).
+ * Grass detail by season: fresh spring grass in spring; in autumn the olive meadow grass and a good share of dry
+ * stalks (October on the plain: green low down, straw on top). Summer is `summerStraw` (end of the scatter list).
  */
 const seasonalGrass = (r: ScatterRule): ScatterRule[] => [
-  { ...r, season: ['spring', 'summer'] },
+  { ...r, season: ['spring'] },
   { ...r, asset: 'grass_tuft', density: r.density * 0.65, season: ['autumn'] },
   { ...r, asset: 'dry_grass', density: r.density * 0.35, season: ['autumn'] },
 ];
+
+/**
+ * Summer grass detail: dry straw cards where spring has fresh green ones (the same covers), with a few green blades left (6 % of the spring grass).
+ */
+const summerStraw = (): ScatterRule[] =>
+  (
+    [
+      [WILD, 280, [0.7, 1.4]],
+      [['crop'], 45, [0.6, 1.1]],
+      [
+        ['orchard', 'young_orchard', 'trees', 'water', 'urban', 'garden'],
+        160,
+        [0.7, 1.3],
+      ],
+      [['vineyard'], 90, [0.6, 1.1]],
+    ] as const
+  ).flatMap(([cover, density, scale]): ScatterRule[] => [
+    {
+      asset: 'dry_grass',
+      cover: [...cover],
+      density: density * 0.85,
+      // (the scans' golden green brought to the valley's July straw)
+      tint: [1.1, 0.96, 0.7],
+      detail: true,
+      minRoadDist: 1,
+      maxSlope: 0.5,
+      scale: [...scale] as [number, number],
+      season: ['summer'],
+    },
+    {
+      asset: 'spring_grass',
+      cover: [...cover],
+      density: density * 0.06,
+      detail: true,
+      minRoadDist: 1,
+      scale: [...scale] as [number, number],
+      season: ['summer'],
+    },
+  ]);
 
 /**
  * The drains and the canal are field ditches (`terrain.ditches`): a V about 7 m across and 1.7 m deep, 0.4 m of murky
@@ -313,6 +352,8 @@ export const ajvatovciMap: MapDef = {
       ...villagePoolPads(),
     ],
     ditches: DITCHES,
+    // Wheat and grass fields are not flat: plough lands, balks between parcels, tussocks and hummocks in the meadows.
+    fieldRelief: { meadowCovers: ['grass', 'shrub'] },
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
@@ -461,6 +502,12 @@ export const ajvatovciMap: MapDef = {
     width: 6,
     shoulder: 1.1,
     ditch: 0.3,
+    // Farmland is not a lawn: a bumpy verge, the ditch's spoil and the plough's ridge on the field side, the ditch silted
+    // or dug out along the road, the inside of the hairpins worn down; from the canal bridge on (the kerbed street before).
+    verge: {
+      from: data.routeSpans[0].to,
+      flat: ['urban', 'industrial', 'garden', 'cemetery'],
+    },
     crown: 0.04,
     smoothing: 60,
     maxGrade: 0.13,
@@ -822,6 +869,9 @@ export const ajvatovciMap: MapDef = {
       young: ['oak_tree'],
       open: ['shrub'],
     }),
+    // Summer: the grass is straw by July, a little green only where the ground stays damp (kept at the END of the list: a
+    // rule inserted before it would re-roll the scatter of every rule after it).
+    ...summerStraw(),
   ],
   roadside: [
     // Lamps along the hill road (as on the street-view photos).

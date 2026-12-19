@@ -3088,7 +3088,17 @@ function wayLines(
       0,
       0.6,
     );
-    return !!o && (o.into.includes(w) || w.into.includes(o));
+    if (!o || !(o.into.includes(w) || w.into.includes(o))) return false;
+    // (solid beside the ramp's painted gore and its Jersey divider: `paintGore` / `divider` patches)
+    const near = new Map<number, Projection>();
+    net.nearLines(x, z, 12, near);
+    const p = near.get(o.index);
+    if (!p) return true;
+    const sd = p.t > 0 ? 0 : 1;
+    return ![
+      ...(net.paintGoreSpans.get(`${o.id}/${sd}`) ?? []),
+      ...net.dividerRuns(o, sd),
+    ].some(([a, b]) => p.s >= a - 1 && p.s <= b + 1);
   };
   // (a city street's short link between two junctions keeps no lane dashes: two loose dashes between the junctions'
   // paving read as lines ending in the middle of it - Union Tpke at Austin St, 7 140 m)
@@ -3103,52 +3113,76 @@ function wayLines(
   for (const line of w.sec.paint) {
     if (shortLink && line.dash) continue;
     const ts = line.double ? [line.t - 0.11, line.t + 0.11] : [line.t];
-    for (const t of ts) {
-      if (
-        !line.dash &&
-        line.edge &&
-        (w.merge0 || w.merge1 || w.tpl.rank >= 6)
-      ) {
-        let runFrom = s0;
-        for (let a = s0; a < s1; a += 3) {
-          const b = Math.min(s1, a + 3);
-          const beside = rampBeside((a + b) / 2, t);
-          if (beside) {
-            if (runFrom < a)
-              paintStrip(
-                net,
-                w,
-                tiles,
-                runFrom,
-                a,
-                t,
-                line.w,
-                line.color === 'yellow',
-                hidden,
-                pf,
-              );
-            if (Math.round(a / 3) % 3 === 0)
-              paintStrip(
-                net,
-                w,
-                tiles,
-                a,
-                b,
-                t,
-                line.w,
-                line.color === 'yellow',
-                hidden,
-                pf,
-              );
-            runFrom = b;
+    // (an edge line a `noEdgeLine` patch leaves out over part of the way: painted only on the rest)
+    const gaps = line.edge
+      ? (net.noEdgeLines.get(`${w.id}/${line.t > 0 ? 0 : 1}`) ?? [])
+      : [];
+    const runs = gaps.length ? keepRuns(s0, s1, gaps) : [[s0, s1]];
+    for (const t of ts)
+      for (const [s0, s1] of runs) {
+        if (
+          !line.dash &&
+          line.edge &&
+          (w.merge0 || w.merge1 || w.tpl.rank >= 6)
+        ) {
+          // (the map's lane-drop dots, `rampLineDots`: a dot at the start of each step)
+          const dots = net.rampLineDots;
+          const step = dots?.every ?? 3;
+          let runFrom = s0;
+          for (let a = s0; a < s1; a += step) {
+            const b = Math.min(s1, a + step);
+            const beside = rampBeside((a + b) / 2, t);
+            if (beside) {
+              if (runFrom < a)
+                paintStrip(
+                  net,
+                  w,
+                  tiles,
+                  runFrom,
+                  a,
+                  t,
+                  line.w,
+                  line.color === 'yellow',
+                  hidden,
+                  pf,
+                );
+              if (dots || Math.round(a / 3) % 3 === 0)
+                paintStrip(
+                  net,
+                  w,
+                  tiles,
+                  a,
+                  dots ? Math.min(b, a + dots.dash) : b,
+                  t,
+                  line.w,
+                  line.color === 'yellow',
+                  hidden,
+                  pf,
+                );
+              runFrom = b;
+            }
           }
+          if (runFrom < s1)
+            paintStrip(
+              net,
+              w,
+              tiles,
+              runFrom,
+              s1,
+              t,
+              line.w,
+              line.color === 'yellow',
+              hidden,
+              pf,
+            );
+          continue;
         }
-        if (runFrom < s1)
+        if (!line.dash) {
           paintStrip(
             net,
             w,
             tiles,
-            runFrom,
+            s0,
             s1,
             t,
             line.w,
@@ -3156,62 +3190,66 @@ function wayLines(
             hidden,
             pf,
           );
-        continue;
-      }
-      if (!line.dash) {
-        paintStrip(
-          net,
-          w,
-          tiles,
-          s0,
-          s1,
-          t,
-          line.w,
-          line.color === 'yellow',
-          hidden,
-          pf,
-        );
-        continue;
-      }
-      // a white lane line in the tight curves of a template with `solidLaneRadius`: double solid there
-      const solid =
-        line.color === 'white' ? solidLaneRuns(w, s0, s1, net.stage) : [];
-      // (and the map's own double solid stretches of the stage road, `solidLanes`, merged with the curves')
-      if (line.color === 'white' && w.stage && net.solidLanes.length)
-        solid.splice(
-          0,
-          solid.length,
-          ...mergeRuns([
-            ...solid,
-            ...net.solidLanes.map((r): [number, number] => [
-              Math.max(s0, r.from),
-              Math.min(s1, r.to),
+          continue;
+        }
+        // a white lane line in the tight curves of a template with `solidLaneRadius`: double solid there
+        const solid =
+          line.color === 'white' ? solidLaneRuns(w, s0, s1, net.stage) : [];
+        // (and the map's own double solid stretches of the stage road, `solidLanes`, merged with the curves')
+        if (line.color === 'white' && w.stage && net.solidLanes.length)
+          solid.splice(
+            0,
+            solid.length,
+            ...mergeRuns([
+              ...solid,
+              ...net.solidLanes.map((r): [number, number] => [
+                Math.max(s0, r.from),
+                Math.min(s1, r.to),
+              ]),
             ]),
-          ]),
-        );
-      for (const [a, b] of solid)
-        for (const d of [-SOLID_GAP / 2, SOLID_GAP / 2])
-          paintStrip(net, w, tiles, a, b, t + d, line.w, false, hidden, pf);
-      const dashLen = line.dashLen ?? 3;
-      const every = line.dashEvery ?? 12;
-      const inSolid = (a: number) =>
-        solid.some(([u, v]) => a + dashLen > u && a < v);
-      for (let a = Math.ceil(s0 / every) * every; a < s1; a += every)
-        if (!inSolid(a))
-          paintStrip(
-            net,
-            w,
-            tiles,
-            a,
-            Math.min(s1, a + dashLen),
-            t,
-            line.w,
-            false,
-            hidden,
-            pf,
           );
-    }
+        for (const [a, b] of solid)
+          for (const d of [-SOLID_GAP / 2, SOLID_GAP / 2])
+            paintStrip(net, w, tiles, a, b, t + d, line.w, false, hidden, pf);
+        const dashLen = line.dashLen ?? 3;
+        const every = line.dashEvery ?? 12;
+        const inSolid = (a: number) =>
+          solid.some(([u, v]) => a + dashLen > u && a < v);
+        for (let a = Math.ceil(s0 / every) * every; a < s1; a += every)
+          if (!inSolid(a))
+            paintStrip(
+              net,
+              w,
+              tiles,
+              a,
+              Math.min(s1, a + dashLen),
+              t,
+              line.w,
+              false,
+              hidden,
+              pf,
+            );
+      }
   }
+}
+
+/** [s0, s1] less the runs `gaps` leaves out (each kept run at least 0.5 m long). */
+function keepRuns(
+  s0: number,
+  s1: number,
+  gaps: [number, number][],
+): [number, number][] {
+  let out: [number, number][] = [[s0, s1]];
+  for (const [a, b] of gaps)
+    out = out.flatMap(([u, v]): [number, number][] =>
+      b <= u || a >= v
+        ? [[u, v]]
+        : [
+            ...(a > u ? [[u, a] as [number, number]] : []),
+            ...(b < v ? [[b, v] as [number, number]] : []),
+          ],
+    );
+  return out.filter(([u, v]) => v - u >= 0.5);
 }
 
 /** A turn arrow's length, its stem's width, the head's length and width (m; NYC street arrows). */
@@ -5948,8 +5986,28 @@ function goreHatches(net: Network, field: NetField, tiles: Tiles): void {
       inner = [];
       outer = [];
     };
+    // (none where a patch paints that side's gore itself, `paintGore`, on to its Jersey's end past the barrels, or
+    // stands a Jersey in it, `divider`)
+    const patched = (i: number) => {
+      const sd = g.side[i] > 0 ? 0 : 1;
+      const s = w.al.s[i];
+      const div = net.dividerRuns(w, sd);
+      if (net.paintGoreSpans.has(`${w.id}/${sd}`))
+        return (
+          s <=
+          Math.max(
+            ...div.map(([, b]) => b + 1),
+            ...net.paintGoreSpans.get(`${w.id}/${sd}`)!.map(([, b]) => b),
+          )
+        );
+      return div.some(([a, b]) => s >= a - 1 && s <= b + 1);
+    };
     for (let i = 0; i < w.al.n; i++) {
       const pave = g.side[i] > 0 ? w.sec.paveL : w.sec.paveR;
+      if (patched(i)) {
+        flush();
+        continue;
+      }
       // (the paved wedge, `goreAt`: back to the ramp's edge at the island's nose)
       const u = Number.isNaN(g.t[i])
         ? 0
@@ -5976,11 +6034,25 @@ function wallLook(
   w: Way,
   i: number,
 ): ReturnType<Network['wallStyle']> {
-  if (pastHeadwall(net, w, i))
+  if (pastHeadwall(net, w, i)) {
     for (let d = 1; d <= PAST_REACH; d++)
       for (const j of [i - d, i + d])
         if (j >= 0 && j < w.al.n && w.st[j] !== ST_TUNNEL)
           return net.wallStyle(w, j);
+    // (a bore way ending just past the headwall: the cut's look on the way it runs on into - not the bore's grey wall
+    // standing out of the portal, Queens Blvd west service road)
+    const node = i < w.al.n / 2 ? w.nodes[0] : w.nodes[w.nodes.length - 1];
+    for (const o of net.ways) {
+      if (o === w) continue;
+      const j =
+        o.nodes[0] === node
+          ? 0
+          : o.nodes[o.nodes.length - 1] === node
+            ? o.al.n - 1
+            : -1;
+      if (j >= 0 && o.st[j] !== ST_TUNNEL) return net.wallStyle(o, j);
+    }
+  }
   return net.wallStyle(w, i);
 }
 
@@ -6203,9 +6275,12 @@ function walls(
       const tWall = kind === WALL_FILL ? sg * (foot + PARAPET_OUT) : tCut;
       for (const [i0, i1] of styledRuns(net, w, side, kind)) {
         if (i1 - i0 < 1) continue;
+        // (the run's own sample: its first may be the one it shares with the run before - a two-sample run took that
+        // run's look, the bore's grey wall standing out past the Queens Blvd west headwall)
+        const im = (i0 + i1 + 1) >> 1;
         // (a lane wall in the hall is not built: the carriageway's barrier runs on there, `hallColumns`)
-        if (hallLane(w, side, (i0 + i1) >> 1)) continue;
-        const style = wallLook(net, w, (i0 + i1) >> 1);
+        if (hallLane(w, side, im)) continue;
+        const style = wallLook(net, w, im);
         // (an underpass wall's wing past the deck, `Network.wallsOf`: a run's last sample is its own, the first may be
         // the wall it steps down from)
         const wingRun = kind === WALL_CUT && !!w.wallWing[side][i1];
@@ -6244,16 +6319,43 @@ function walls(
         // metre past it overlapped them, one face standing out of the other, 1 897 m in-game)
         const split = (j: number) =>
           j >= 0 && j < w.al.n && w.wall[side][j] === kind;
-        const s0 = deck0
+        let s0 = deck0
           ? w.al.s[i0 - 1] + 1
           : toWing(i0 - 1) || split(i0 - 1)
             ? w.al.s[i0]
             : Math.max(0, w.al.s[i0] - 1);
-        const s1 = deck1
+        let s1 = deck1
           ? w.al.s[i1 + 1] - 1
           : toWing(i1 + 1) || split(i1 + 1)
             ? w.al.s[i1]
             : Math.min(w.al.length, w.al.s[i1] + 1);
+        // (where a bore's wall meets the cut's at its tunnel's own headwall: both end on the portal line - the bore's
+        // wall reaching out to their shared sample stood up past the headwall as a grey strip, its top sloping up to
+        // the slab, Queens Blvd west portal)
+        const runPast = kind === WALL_CUT && !!past[im];
+        let onLine = false;
+        if (kind === WALL_CUT) {
+          const pastAt = (j: number) =>
+            j >= 0 && j < w.al.n && pastHeadwall(net, w, j);
+          const inside = (j: number) =>
+            j >= 0 && j < w.al.n && w.st[j] === ST_TUNNEL && !pastAt(j);
+          if (
+            runPast
+              ? inside(i0) && pastAt(i0 + 1)
+              : pastAt(i0) && inside(i0 + 1)
+          ) {
+            s0 = portalCross(net, w, i0, i0 + 1) ?? s0;
+            onLine = true;
+          }
+          if (
+            runPast
+              ? pastAt(i1) && inside(i1 + 1)
+              : inside(i1) && pastAt(i1 + 1)
+          ) {
+            s1 = portalCross(net, w, i1, i1 + 1) ?? s1;
+            onLine = true;
+          }
+        }
         // (at a joint the next way's wall runs on: line and top ease to where the two meet)
         const j0 = i0 === 0 ? jointStep(net, w, 0, side, kind) : undefined;
         const j1 =
@@ -6298,7 +6400,7 @@ function walls(
             // (a lane wall in a tunnel is the hall's outer barrier: a low wall under a column row, `hallColumns`)
             const bk = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
             let top =
-              w.st[kk] === ST_TUNNEL && w.slab && !past[kk]
+              w.st[kk] === ST_TUNNEL && w.slab && !(onLine ? runPast : past[kk])
                 ? w.wallLane[side][kk]
                   ? E + HALL_WALL_H
                   : Math.min(
@@ -6311,7 +6413,9 @@ function walls(
                       ),
                     )
                 : Math.max(
-                    past[kk] ? pastTop(kk) : wt[ka] + (wt[kb] - wt[ka]) * tf,
+                    (onLine ? runPast : past[kk])
+                      ? pastTop(kk)
+                      : wt[ka] + (wt[kb] - wt[ka]) * tf,
                     E + 0.6,
                   ) +
                   0.12 +
@@ -6382,9 +6486,7 @@ function walls(
         const color = style.wall === 'stone' ? STONE : RETAIN;
         // (a `wallStyles` low wall's flat top: weathered like its face, no bright coping line - drive video 1:39)
         const capColor: RGB =
-          kind === WALL_CUT &&
-          side === 1 &&
-          net.lowWallAt(w, (i0 + i1) >> 1) !== undefined
+          kind === WALL_CUT && side === 1 && net.lowWallAt(w, im) !== undefined
             ? LOW_CAP
             : color;
         // on top of a cut wall holding open land: the railing / chain-link of that stretch (not on a lane wall, a
@@ -6724,7 +6826,8 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     if (!span) continue;
     const [s0, s1] = span;
     const ss = rowsBetween(w, s0, s1);
-    const mid = frameAt(w, (s0 + s1) / 2);
+    const sMid = (s0 + s1) / 2;
+    const mid = frameAt(w, sMid);
     const p = parts.at(mid.x, mid.z);
     // a bridge over a road whose own decks are stone (the 1930s parkway) was built with it: stone face, chain-link on
     // the parapets (drive videos: every street arch over the parkway)
@@ -6741,16 +6844,16 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     const jersey = own?.parapet === 'jersey';
     const masonry =
       !!arch ||
-      (net.deckFacing(w) !== 'concrete' &&
+      (net.deckFacing(w, sMid) !== 'concrete' &&
         (net.deckStyle(w, mid.i) === 'stone' || overStone));
     // (a low parapet under a tall chain-link fence: the street bridges over the parkway)
     const fenced = overStone || !!arch;
     const stone = !jersey && masonry;
     // a painted plate-girder bridge (map `deckStyles`): steel fascia and girders, the abutments stay masonry (or the
     // map's `abutment`)
-    const steel = net.deckFacing(w) === 'steel';
+    const steel = net.deckFacing(w, sMid) === 'steel';
     // (a modern steel viaduct, map `deckStyles`: its own paint, concrete parapets on the girders, bents under it)
-    const look = steel ? net.deckLook(w) : undefined;
+    const look = steel ? net.deckLook(w, sMid) : undefined;
     const paintCol: RGB = look?.paint ?? STEEL_PAINT;
     const concParapet = look?.parapet === 'concrete';
     const bents = look?.piers === 'bents';
@@ -6760,8 +6863,8 @@ function decks(net: Network, field: NetField, w: Way, parts: Parts): void {
     // (a stone bridge given a modern Jersey parapet keeps its masonry abutments: no pale concrete walls beside the
     // street under it, 2 764 / 3 568 m; a concrete abutment is weathered like the retaining walls, not near-white)
     const abutStone =
-      (net.deckAbutment(w) ?? (masonry || steel ? 'stone' : 'concrete')) ===
-      'stone';
+      (net.deckAbutment(w, sMid) ??
+        (masonry || steel ? 'stone' : 'concrete')) === 'stone';
     const abut = abutStone ? p.stone : p.conc;
     const abutCol = abutStone ? stoneCol : RETAIN;
     const { wideL, wideR, edgeL, edgeR } = deckSides(net, w, i0, i1);
@@ -8814,6 +8917,31 @@ function tunnel(
 }
 
 /** Sample i of bore `w` lies past its tunnel's own headwall line (the bore runs on beyond the portal in OSM). */
+/** Where way `w` crosses its tunnel's portal line between samples a and b (m along w), if it does. */
+function portalCross(
+  net: Network,
+  w: Way,
+  a: number,
+  b: number,
+): number | undefined {
+  const j = net.tunnelAt(w, a)?.headwall ? a : b;
+  const line = portalLine(net, w.al.x[j], w.al.z[j]);
+  if (!line) return undefined;
+  const d = (s: number) => {
+    const fr = frameAt(w, s);
+    return (fr.x - line.x) * line.tx + (fr.z - line.z) * line.tz;
+  };
+  let lo = w.al.s[a];
+  let hi = w.al.s[b];
+  const dl = d(lo);
+  if (Math.sign(dl) === Math.sign(d(hi))) return undefined;
+  for (let k = 0; k < 20; k++) {
+    const m = (lo + hi) / 2;
+    if (Math.sign(d(m)) === Math.sign(dl)) lo = m;
+    else hi = m;
+  }
+  return (lo + hi) / 2;
+}
 function pastHeadwall(net: Network, w: Way, i: number): boolean {
   if (w.st[i] !== ST_TUNNEL || !net.tunnelAt(w, i)?.headwall) return false;
   const line = portalLine(net, w.al.x[i], w.al.z[i]);
@@ -8937,6 +9065,8 @@ export function portalPlateText(
  */
 /** A bore's end this far (m) from its tunnel's straight headwall has no plates. */
 const PLATE_OFF_LINE = 2;
+/** Name plate centre past the left clearance plate's centre (m): half of each plate + 0.3 m. */
+const NAME_BESIDE = 0.48 + 1.1 + 0.3;
 
 function portalPlates(
   net: Network,
@@ -8980,19 +9110,43 @@ function portalPlates(
     }
     return [x + nx * 0.09, z + nz * 0.09] as const;
   };
-  const [cx, cz] = side(-1.7);
-  parts.plates.add(
-    clearancePlateTexture(clearance),
-    cx,
-    py,
-    cz,
-    nx,
-    nz,
-    0.96,
-    0.6,
-  );
+  // (the map's own plates for this carriageway's entry, `tunnels` entryPlates: a clearance over each lane)
+  const own = net
+    .tunnelAt(w, i)
+    ?.entryPlates?.find((r) =>
+      r.carriageway === 'stage'
+        ? !!w.stage
+        : !w.stage && /^(motorway|trunk)$/.test(w.kind),
+    );
+  const plates: [number, string][] = own
+    ? [
+        [-1.7, own.clearances[1]],
+        [0.9, own.clearances[0]],
+      ]
+    : [[-1.7, clearance]];
+  for (const [t, text] of plates) {
+    const [cx, cz] = side(t);
+    parts.plates.add(
+      clearancePlateTexture(text),
+      cx,
+      py,
+      cz,
+      nx,
+      nz,
+      0.96,
+      0.6,
+    );
+  }
   if (name) {
-    const [ax, az] = side(1.9);
+    let [ax, az] = side(1.9);
+    if (own) {
+      // beside the left lane's plate on the wall's face (a skewed bore's lateral is foreshortened on that face)
+      const [lx, lz] = side(0.9);
+      const [rx, rz] = side(-1.7);
+      const d = Math.hypot(lx - rx, lz - rz) || 1;
+      ax = lx + ((lx - rx) / d) * NAME_BESIDE;
+      az = lz + ((lz - rz) / d) * NAME_BESIDE;
+    }
     parts.plates.add(namePlateTexture(name), ax, py, az, nx, nz, 2.2, 0.55);
   }
 }
@@ -9245,7 +9399,7 @@ export function barrierRuns(
       (joint0 || s > w.cut0 + 1) &&
       (joint1 || s < L - w.cut1 - 1) &&
       !(w.merge0 && s < net.rampRailFrom(w)) &&
-      !(w.merge1 && L - s < 80);
+      !(w.merge1 && L - s < net.rampRailTo(w));
     if (good) {
       const x = w.al.x[i] + w.al.tz[i] * worldT(w, i, 0, t);
       const z = w.al.z[i] - w.al.tx[i] * worldT(w, i, 0, t);
@@ -9301,8 +9455,29 @@ export function barrierRuns(
       a = -1;
     }
   }
+  // (an on-ramp whose rail the map runs on to the merge, `rampRails` to 0: on to its very end - or to its deck's
+  // Jersey - where the road's own barrier takes over - the merging pavement beside it opened its last metres,
+  // westbound video 6:30-6:31: the W-beam runs into the bridge Jersey)
+  const last = out[out.length - 1];
+  if (
+    last &&
+    !atCutWall &&
+    w.merge1 &&
+    net.rampRailTo(w) === 0 &&
+    L - last[1] < RAMP_RAIL_END &&
+    !w.st.some(
+      (st, i) =>
+        st === ST_DECK &&
+        w.al.s[i] > last[1] &&
+        !(side === 1 && net.outerBarrier(w, i) === 'jersey'),
+    )
+  )
+    last[1] = L;
   return out;
 }
+
+/** An on-ramp's rail run on to the merge (`rampRails` to 0) reaches its end from this close (m). */
+const RAMP_RAIL_END = 12;
 
 /** How far apart (m along) the stage's median Jersey end and the end of the Jersey beside it may be: `medianHandover`. */
 const HANDOVER_GAP = 12;
@@ -9568,6 +9743,18 @@ export function barrierLateral(
       return sideShift(fr, side) + t;
     }
   return undefined;
+}
+
+/** The world point (x, z) of the centre of w's barrier on `side` at arc length s (`barrierLateral`), if one stands. */
+export function barrierPoint(
+  net: Network,
+  field: NetField,
+  w: Way,
+  s: number,
+  side: 0 | 1,
+): [number, number] | undefined {
+  const t = barrierLateral(net, field, w, s, side);
+  return t === undefined ? undefined : lat(frameAt(w, s), t);
 }
 
 /** A precast Jersey section's model (m along) and a W-beam panel's (two post spacings). */

@@ -542,8 +542,9 @@ describe('tree drawing (trees/Drawing.md)', () => {
     const { LessEqualDepth } = await import('three');
     for (const mat of [
       m.barkMaterial('furrowed'),
-      m.treeDepthMaterial(true),
-      m.treeDepthMaterial(false),
+      m.treeDepthMaterial('sprite'),
+      m.treeDepthMaterial('branch'),
+      m.treeDepthMaterial('proxy'),
     ]) {
       expect(mat.transparent).toBe(false);
       expect(mat.depthTest).toBe(true);

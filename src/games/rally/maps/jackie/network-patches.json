@@ -61,6 +61,14 @@
     "note": "the deck spans the cut wall to wall at its 39 deg skew: both deck edges over the parkway cut from s 155 (twin's outer wall) to s 207 (the stage's right wall, which carries its edge from there) (drive videos our 4:55-4:56, opposite 1:33-1:35)"
   },
   {
+    "op": "setStructure",
+    "edge": "1186631751.0",
+    "from": 115,
+    "to": 131,
+    "kind": "bridge",
+    "note": "the westbound on-ramp's last metres past Vermont Pl: on the bridge's deck over the street (opposite lane video 6:30-6:31: its W-beam ends at the bridge Jersey)"
+  },
+  {
     "op": "pinHeight",
     "node": 8821225260,
     "y": -18.1,
@@ -560,15 +568,31 @@
     "op": "divider",
     "edge": "5700488.0",
     "side": 0,
-    "from": 0,
-    "to": 140,
-    "note": "Exit 3 to Cypress Hills St, westbound: a Jersey between the parkway's lanes and the ramp's from the end of the hatched gore (westbound video 5:46-5:50)"
+    "from": 108,
+    "to": 266,
+    "note": "Exit 3 to Cypress Hills St, westbound: a Jersey between the parkway's lanes and the ramp's from just past the wide end of the hatched gore all the way to the ramp's end at Cypress Hills St (westbound video 5:46-5:52, aerial)"
   },
   {
     "op": "cushion",
     "edge": "5700488.0",
     "side": 0,
-    "rows": [2, 2],
-    "note": "that Jersey's nose: 4 sand barrels, 2 by 2 (westbound video 5:46-5:48)"
+    "rows": [1, 2],
+    "note": "that Jersey's nose: 3 sand barrels, one in front and two behind (westbound video 5:47-5:49)"
+  },
+  {
+    "op": "paintGore",
+    "edge": "5700488.0",
+    "side": 0,
+    "from": 69.5,
+    "to": 103,
+    "note": "Exit 3's lane shares the parkway's lane line up to the gore's tip; the white chevron gore widens 34 m to its end just before the sand barrels (aerial, westbound video 5:46-5:49)"
+  },
+  {
+    "op": "paintGore",
+    "edge": "1014040491.0",
+    "side": 0,
+    "from": 10,
+    "to": 45,
+    "note": "Kew: the painted chevron gore between the 13W link and the Grand Central ramp beside it, ~10-45 m along the link, no Jersey or barrels (2024 orthophoto, westbound video 0:26-0:32)"
   }
 ]

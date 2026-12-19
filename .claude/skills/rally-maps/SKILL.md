@@ -271,7 +271,7 @@ Owner rules - a review fails on any of these:
   a carriageway.
 - Fences / railings never cross a road: a rim fence keeps a street off the drop to the parkway, it never stands on a street, plaza or
   bridge deck, and never bridges a gap (one railing per run of fenced wall rows, `cut-wall-mesh.ts`). Where OSM puts a street's lane on
-  the wall line, move the street off the cut (`MOVED_NODES` in Jackie v1's map.ts, git history); a junction plaza stays between the headwalls.
+  the wall line, move the street off the cut; a junction plaza stays between the headwalls.
   Check every new wall / plaza / street change at the bridge start and end for a railing across the road.
 
 Where it lives: path pipeline in `TerrainGen` (`world/under-bridges.ts`: `separateStreets`, `alignParallelDecks`, ...), trench and deck
@@ -373,7 +373,7 @@ dev server only (TEST badge) and out of the published build. Remove the flag to 
 Files / links the user provides (models, reference photos, data downloads) go to `sources/` (git-ignored) and are
 listed in the car / map folder `DETAILS.md` - follow `.claude/skills/source-files/SKILL.md`.
 
-## Bump the times version (last step)
+## Times version (last step)
 
-A new stage adds its id to `STAGE_TIMES_VERSIONS` in `game/stage.ts` (start at 1). Changing a released stage's road, layout, length or surfaces bumps its entry (a map's road change bumps every stage on it), but only when the user says we are making a build;
-until then say in the PR which stage changed (AGENTS.md "Rally times versions"). A `hideInProd` stage stays at 1 until released (a test checks). Old times stay below the new ones.
+A new stage adds its id to `STAGE_TIMES_VERSIONS` in `game/stage.ts` at 1 (a test checks). Never bump a stage on your own: name the changed
+stages in the PR and ask Deni (the rule: the comment above `STAGE_TIMES_VERSIONS`).
