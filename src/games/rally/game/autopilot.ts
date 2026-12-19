@@ -21,6 +21,10 @@ const REF_MU = 0.86;
 const BRAKE_GAIN = 0.15;
 const BRAKE_REF_DECEL = 13.4;
 
+/** The foot brake after the finish line (0..1) at speed, and how fast it builds up (pedal per second). */
+const FINISH_BRAKE = 0.9;
+const FINISH_BRAKE_RAMP = 3;
+
 export class Autopilot {
   /** 0..1, scales cornering speed (1 = brave). */
   aggression = 0.6;
@@ -155,19 +159,24 @@ export function finishStopControls(
   out.throttle = 0;
   out.handbrake = 0;
   // Below 0.3 m/s release so Vehicle auto-hold (engages < 0.5 m/s, no pedals) parks it.
-  // (A floor of 0.45: a weak-braked car creeping on a slight downhill must still stop - and below walking pace a firm
-  // brake: on a 3 % run-out the 0.45 floor held a car at a steady 1.2 km/h crawl, never slow enough to park.)
-  let brake = sp > 0.3 ? (sp < 1.5 ? 0.9 : Math.min(0.7, 0.45 + sp / 40)) : 0;
+  // Firm while there is speed to shed (the car's own ABS keeps the tyres at their peak, so no lockup), easing off as
+  // it slows so the nose settles, and below walking pace a firm brake: on a 3 % run-out a lighter pedal held a car
+  // at a steady 1.2 km/h crawl, never slow enough to park.
+  let brake =
+    sp > 0.3 ? (sp < 1.5 ? 0.9 : Math.min(FINISH_BRAKE, 0.45 + sp / 20)) : 0;
   // A short run-out (the road ends soon after the line): brake as hard as the ABS allows while the stopping
   // distance at ~0.5 g does not fit into the road left.
   if (sp > 3 && pilot.roadLeft - 10 < ((sp * sp) / (2 * 5)) * 1.3) brake = 1;
-  // ABS (called once per physics step): locked wheels can't steer - from 150 km/h on gravel 0.7 locked all four and
-  // slid the car off a bend. Eased, not switched every step (that bounced the car on its springs).
+  // Built up smoothly (never a stab: the car dips onto its nose and the tyres load up). Without the car's ABS (the
+  // setting is off, or a car without one) the pilot eases the pedal itself from locked wheels - eased, not switched
+  // every step (that bounced the car on its springs).
   if (sp > 3) {
-    const locking = v.wheels.some((w) => w.contact && w.slipRatio < -0.2);
+    const locking =
+      (!v.abs || v.def.noAbs) &&
+      v.wheels.some((w) => w.contact && w.slipRatio < -0.2);
     brake = locking
       ? prevBrake - 3 / PHYSICS_HZ
-      : Math.min(brake, prevBrake + 1.5 / PHYSICS_HZ);
+      : Math.min(brake, prevBrake + FINISH_BRAKE_RAMP / PHYSICS_HZ);
   }
   out.brake = Math.max(0, brake);
   return out;
