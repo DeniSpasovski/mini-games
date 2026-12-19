@@ -54,8 +54,8 @@ export function describeStages(
         // The 23 hp, rear-engined Fiat 126p plows wide on the fast downhill bends at the pilot's usual pace.
         if (carId === 'pezetka') ap.aggression = 0.3;
         // The Norma is a low, stiff tarmac prototype: at the usual pace it lands the test map's crest jump too fast for
-        // the bend after it on gravel.
-        if (carId === 'norma_m20_fc') ap.aggression = 0.45;
+        // the bend after it on gravel. Only there: it drives the other stages at the usual pace.
+        if (carId === 'norma_m20_fc' && id === 'test') ap.aggression = 0.45;
         ap.reset(world.stage.start - 9);
         let t = 0;
         let minUp = 1;
