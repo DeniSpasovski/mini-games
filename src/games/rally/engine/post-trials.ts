@@ -258,16 +258,25 @@ export class TemporalAA {
     this.hasCarPrev = false;
   }
 
-  /** The car's box in its own frame, from its meshes as they stand (5 cm margin); null until it has any. */
+  /**
+   * The car's box in its own frame, from the meshes that draw into the depth (as the motion blur picks them; lamp glows
+   * and hidden helpers would stretch it over the road). 5 cm wider, but 3 cm short of the tyres' foot: the road under the
+   * car stays the world's. Measured again every second: the car's own model arrives after its stand-in body.
+   */
   private carBounds(car: Object3D): Box3 | null {
-    if (this.carBox) return this.carBox;
+    if (this.carBox && this.frame % 60 !== 0) return this.carBox;
     car.updateWorldMatrix(true, true);
     const inv = car.matrixWorld.clone().invert();
     const box = new Box3();
     const m = new Matrix4();
-    car.traverse((o) => {
-      const g = (o as Mesh).geometry;
-      if (!(o as Mesh).isMesh || !g) return;
+    car.traverseVisible((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh || !mesh.geometry) return;
+      const mats = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+      if (!mats.some((mat) => mat.visible && mat.depthWrite)) return;
+      const g = mesh.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       if (g.boundingBox)
         box.union(
@@ -276,9 +285,11 @@ export class TemporalAA {
             .applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)),
         );
     });
-    if (box.isEmpty()) return null;
-    this.carBox = box.expandByScalar(0.05);
-    return this.carBox;
+    if (box.isEmpty()) return this.carBox;
+    box.expandByScalar(0.05);
+    box.min.y += 0.08;
+    this.carBox = box;
+    return box;
   }
 
   /** Forget the history (a cut, a resize, photo mode). */
