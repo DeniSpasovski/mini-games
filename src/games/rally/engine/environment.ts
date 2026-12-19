@@ -319,7 +319,7 @@ const V2 = {
 /**
  * `?light=2` (trial): a bright, soft, hazy summer day, matched on a photoreal render of the Jackie start. Three times the
  * map's aerosols (`mieScale`: a pale sky giving ~35-40 % of the light, so a shadow on the road is ~40 % of the sunlit
- * road) with the physical fill mostly greyed, the bounce in the ground's own colour at the share real ground sends
+ * road) with the physical fill in its own colour, the bounce in the ground's own colour at the share real ground sends
  * back (~0.1), light a little warmer than the per-map look (0.4 of the way to a camera's daylight setting), leaves taking
  * less light (`leaves`, `leafLit`: olive, not bright green), the exposure up (`gain`) and the grade less saturated.
  */
@@ -335,7 +335,7 @@ if (LIGHT_2)
   Object.assign(V2, {
     mieScale: 3,
     envDiffuse: 1.1,
-    fillGrey: 0.6,
+    fillGrey: 0,
     bounce: 0.1,
     bounceGrey: 0.2,
     leaves: 0.3,
@@ -352,16 +352,18 @@ const V2_WHITE_V = new Vector3(...V2.white);
  * itself. A change applies on the next `Environment.relight`. `white` is the warmth of the light: 0 = today's cool
  * camera white, 1 = the `?light=2` warm daylight.
  */
-export type LightKnob =
-  | 'gain'
-  | 'mieScale'
-  | 'envDiffuse'
-  | 'fillGrey'
-  | 'bounce'
-  | 'leaves'
-  | 'leafLit'
-  | 'saturation'
-  | 'white';
+const LIGHT_KNOBS = [
+  'gain',
+  'mieScale',
+  'envDiffuse',
+  'fillGrey',
+  'bounce',
+  'leaves',
+  'leafLit',
+  'saturation',
+  'white',
+] as const;
+export type LightKnob = (typeof LIGHT_KNOBS)[number];
 let whiteMix = 0;
 export function lightKnob(k: LightKnob): number {
   return k === 'white' ? whiteMix : V2[k];
@@ -378,8 +380,16 @@ export function setLightKnob(k: LightKnob, v: number): void {
   V2_WHITE.setRGB(V2.white[0], V2.white[1], V2.white[2]);
   V2_WHITE_V.set(V2.white[0], V2.white[1], V2.white[2]);
 }
-// Matched on a render of the Vodno start: its sunlit road is a slightly warm grey, its shade grey (not blue).
+// At the full warm white the frame read yellow on a real screen (the road alone measures right at 1: judge by eye).
 if (LIGHT_2) setLightKnob('white', 0.4);
+/** `?knobs=gain:1.1,mieScale:2` sets light knobs from the link (a setting to compare on the device, to pass on). */
+export const LIGHT_KNOBS_URL = urlString('knobs') ?? '';
+for (const part of LIGHT_KNOBS_URL.split(',')) {
+  const [k, v] = part.split(':');
+  const knob = LIGHT_KNOBS.find((x) => x === k);
+  if (knob && v !== '' && Number.isFinite(Number(v)))
+    setLightKnob(knob, Number(v));
+}
 
 export const DAY_LIGHT = {
   sun: 4.5,

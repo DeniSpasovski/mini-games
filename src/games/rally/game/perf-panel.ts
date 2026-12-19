@@ -6,7 +6,12 @@ import { setCropPrepass } from '../engine/crops';
 import { urlParam } from '../engine/url-param';
 import { GROUND_AO_STRENGTH } from '../engine/ground-ao';
 import { worldUniforms } from '../engine/world-shading';
-import { type LightKnob, lightKnob, setLightKnob } from '../engine/environment';
+import {
+  LIGHT_KNOBS_URL,
+  type LightKnob,
+  lightKnob,
+  setLightKnob,
+} from '../engine/environment';
 import { OBJECT_DISTANCE } from './settings';
 import type { TreePart } from '../trees/draw';
 import { setNearSpriteSmoothing, treeUniforms } from '../trees/materials';
@@ -226,8 +231,8 @@ const light = (
 ): Slider => {
   const d = lightKnob(id);
   return {
-    // Per light mode: `?light=2` starts from other defaults.
-    id: `light${urlParam('light') ?? ''}.${id}`,
+    // Per light mode and `?knobs=` link: each starts from other defaults.
+    id: `light${urlParam('light') ?? ''}${LIGHT_KNOBS_URL && `[${LIGHT_KNOBS_URL}]`}.${id}`,
     label,
     section: 'Light',
     min,
