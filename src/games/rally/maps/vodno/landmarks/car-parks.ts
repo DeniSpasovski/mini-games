@@ -1003,6 +1003,34 @@ export const slabOutline = (lot: Lot): SlabOutline => {
  * The asphalt a lot lays on from its road side to the road's edge line (its tail and, on a cut lot, the rest of its road side
  * on the clearance line; `buildLot`): local quads.
  */
+/**
+ * A lot's mouth (`Lot.mouth`) at row i (local): its end a-b flared on to the road's edge a2-b2, as [a, b, b2, a2] (each
+ * corner flared away from the end's middle, along the road, as far as it is from the road's edge: 45 deg).
+ */
+function mouthQuad(lot: Lot, i: number): V2[] | undefined {
+  const { site } = lot;
+  const { centre, left, right } = lotShape(lot);
+  const [mx, mz] = toWorld(site, centre[i][0], centre[i][1]);
+  const toRoad = (p: V2): V2 | undefined => {
+    const [wx, wz] = toWorld(site, p[0], p[1]);
+    const h = nearestRoad(wx, wz);
+    if (!Number.isFinite(h.d) || h.d > ROAD_SIDE + 4) return undefined;
+    const side = Math.sign(h.lat) || 1;
+    const away = Math.sign((wx - mx) * h.tx + (wz - mz) * h.tz) || 1;
+    const f = Math.min(Math.max(0, Math.abs(h.lat) - MOUTH_EDGE), 2.5) * away;
+    return toLocal(
+      site,
+      h.x + side * MOUTH_EDGE * -h.tz + h.tx * f,
+      h.z + side * MOUTH_EDGE * h.tx + h.tz * f,
+    ) as V2;
+  };
+  const a = left[i];
+  const b = right[i];
+  const a2 = toRoad(a);
+  const b2 = toRoad(b);
+  return a2 && b2 ? [a, b, b2, a2] : undefined;
+}
+
 function lotApron(lot: Lot): V2[][] {
   const quads: V2[][] = lotTail(lot).map(({ a, b, a2, b2 }) => [a, b, b2, a2]);
   // (every edge of the slab with the road out in front of it, as `buildLot`'s road joints: judged by where the road is)
@@ -1044,11 +1072,16 @@ function lotApron(lot: Lot): V2[][] {
 }
 const aprons = new Map<Lot, V2[][]>();
 
-/** On a lot's asphalt: its slab, or the apron from its road side on to the road's edge (`lotApron`). */
+/** On a lot's asphalt: its slab, the apron from its road side on to the road's edge (`lotApron`) or its mouth. */
 export function onLotPaving(lot: Lot, x: number, z: number): boolean {
   if (onLot(lot, x, z)) return true;
   let q = aprons.get(lot);
-  if (!q) aprons.set(lot, (q = lotApron(lot)));
+  if (!q) {
+    q = lotApron(lot);
+    const m = lot.mouth ? mouthQuad(lot, 0) : undefined;
+    if (m) q = [...q, m];
+    aprons.set(lot, q);
+  }
   if (!q.length) return false;
   const [lx, lz] = toLocal(lot.site, x, z);
   return q.some((p) => inPolygon(p, lx, lz));
@@ -1557,26 +1590,9 @@ export function buildLot(
    * it all across. It follows the ground, easing from the slab's top to the road's level. False = no road near.
    */
   function buildMouth(i: number): boolean {
-    const [mx, mz] = toWorld(site, centre[i][0], centre[i][1]);
-    const toRoad = (p: V2): V2 | undefined => {
-      const [wx, wz] = toWorld(site, p[0], p[1]);
-      const h = nearestRoad(wx, wz);
-      if (!Number.isFinite(h.d) || h.d > ROAD_SIDE + 4) return undefined;
-      const side = Math.sign(h.lat) || 1;
-      // Flared away from the end's middle, along the road, as far as the corner is from the road's edge (45 deg).
-      const away = Math.sign((wx - mx) * h.tx + (wz - mz) * h.tz) || 1;
-      const f = Math.min(Math.max(0, Math.abs(h.lat) - MOUTH_EDGE), 2.5) * away;
-      return toLocal(
-        site,
-        h.x + side * MOUTH_EDGE * -h.tz + h.tx * f,
-        h.z + side * MOUTH_EDGE * h.tx + h.tz * f,
-      ) as V2;
-    };
-    const a = left[i];
-    const b = right[i];
-    const a2 = toRoad(a);
-    const b2 = toRoad(b);
-    if (!a2 || !b2) return false;
+    const q = mouthQuad(lot, i);
+    if (!q) return false;
+    const [a, b, b2, a2] = q;
     apron(a, b, a2, b2, 20, 8, ['a', 'b']);
     return true;
   }

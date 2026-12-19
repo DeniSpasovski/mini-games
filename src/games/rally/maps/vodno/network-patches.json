@@ -22,11 +22,6 @@
     "note": "... and the footway along it, on the lot (v1 clips footpaths at the lots)"
   },
   {
-    "op": "dropEdge",
-    "edge": "32788210.0",
-    "note": "the hill road's last 14 m up onto the stage at 4 195 m: Vodno has the log fence over the drop there, the road ends below it"
-  },
-  {
     "op": "pinHeight",
     "node": 365838283,
     "y": 83.2,
@@ -37,6 +32,12 @@
     "node": 3070145534,
     "y": 82.2,
     "note": "the closed side road past its piles: Vodno's level"
+  },
+  {
+    "op": "setTemplate",
+    "edge": "32788210.0",
+    "template": "mk_village_street",
+    "note": "the hill road's last 14 m up onto the stage at 4 195 m: a bare hill road as the rest of it, meeting the stage road in a mouth"
   },
   {
     "op": "setTemplate",

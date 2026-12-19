@@ -290,6 +290,9 @@ interface GapRim {
   hs: number[];
 }
 
+/** A paved gap's rim is read this often along its sides (m, `levelGaps`). */
+const GAP_RIM_STEP = 1;
+
 /** The level a gap's rim gives (x, z): its points' heights weighted by inverse squared distance. */
 function rimLevel(g: GapRim, x: number, z: number): number {
   let sw = 0;
@@ -2177,7 +2180,13 @@ export class NetField {
           (!b || e.d < b.d)
         )
           b = e;
-      if (b && a.d + b.d < this.stripMax(a, b)) {
+      // (not in a paved gap, `levelGaps`: its land is the paving's level from its whole rim, or the strip's plane
+      // ends in a step where it meets the gap's)
+      if (
+        b &&
+        a.d + b.d < this.stripMax(a, b) &&
+        Number.isNaN(this.gapLevel(x, z))
+      ) {
         // (beside the map's own stage ribbon, which draws no slab side down to a lower road: a plane edge to edge)
         const ribbon = net.stageRibbon && (a.w.stage || b.w.stage);
         return Math.min(
@@ -2386,12 +2395,27 @@ export class NetField {
         const xs: number[] = [];
         const zs: number[] = [];
         const hs: number[] = [];
-        for (let k = 0; k + 1 < poly.length; k += 2) {
-          const h = this.top(poly[k], poly[k + 1])?.h;
-          if (h === undefined) continue;
-          xs.push(poly[k]);
-          zs.push(poly[k + 1]);
-          hs.push(h);
+        // (along each side, not only at the corners: between two corners far apart the paving's edge can stand well
+        // over their level, a step at the rim)
+        const n = poly.length >> 1;
+        for (let k = 0; k < n; k++) {
+          const x0 = poly[k * 2];
+          const z0 = poly[k * 2 + 1];
+          const x1 = poly[((k + 1) % n) * 2];
+          const z1 = poly[((k + 1) % n) * 2 + 1];
+          const m = Math.max(
+            1,
+            Math.ceil(Math.hypot(x1 - x0, z1 - z0) / GAP_RIM_STEP),
+          );
+          for (let q = 0; q < m; q++) {
+            const x = x0 + ((x1 - x0) * q) / m;
+            const z = z0 + ((z1 - z0) * q) / m;
+            const h = this.top(x, z)?.h;
+            if (h === undefined) continue;
+            xs.push(x);
+            zs.push(z);
+            hs.push(h);
+          }
         }
         return { poly, xs, zs, hs };
       });

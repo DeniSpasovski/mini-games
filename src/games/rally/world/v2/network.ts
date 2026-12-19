@@ -5408,6 +5408,19 @@ export class Network {
         if (this.sideMouths && this.leavesStage(node, e)) continue;
         // (unpaved side roads only: an asphalt side road meets the stage road as a paved T, `buildJunctions`)
         if (!UNPAVED_MOUTH.has(e.way.tpl.pave)) continue;
+        // (nor where a paved side road leaves the stage road at the same node: the track joins that road, its gravel
+        // would spread over the road's own mouth)
+        if (
+          node.ends.some(
+            (o) =>
+              o.way !== e.way &&
+              !o.way.stage &&
+              !o.way.internal &&
+              !o.way.tpl.footpath &&
+              !UNPAVED_MOUTH.has(o.way.tpl.pave),
+          )
+        )
+          continue;
         const m = stageMouth(e.way, e.atEnd, this.stage, node.stage);
         if (m) this.stageMouths.push(m);
       }
