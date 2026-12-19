@@ -149,6 +149,8 @@ export function splitBy(
     for (const k of Object.keys(g.attributes))
       out.setAttribute(k, g.attributes[k]);
     out.setIndex(a);
+    // One car model's own (its `dispose` frees it); the attributes stay the cached file's.
+    out.userData.split = true;
     return out;
   };
   mesh.geometry = index(kept);
