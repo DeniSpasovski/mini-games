@@ -144,10 +144,10 @@ const VERTEX_MAIN = /* glsl */ `
 			float dryP = smoothstep( 0.08, 0.5, patchN ), lushP = smoothstep( -0.08, -0.5, patchN );
 			// In a lush spot the last card of a straw tuft is a low green one (the two-variant straw).
 			bool under = kind == 0.0 && PLANES_GT1 && ggPlane == float( PLANES_ - 1 ) && ggRand( id, 11u ) > smoothstep( -0.45, 0.45, patchN ) * 0.5 + 0.45;
-			if ( under ) kind = ggGreen;
+			if ( under ) kind = 1.0;
 			vec3 gain = ( 1.0 + vec3( 0.32, 0.1, -0.32 ) * dryP + vec3( -0.24, -0.07, -0.3 ) * lushP ) * ( 1.0 + ggNoise( p / 14.0 ) * 0.12 );
 			if ( under ) gain = mix( vec3( 1.0 ), gain, 0.3 ) * vec3( 2.0, 1.55, 1.1 );
-			gain *= ( 0.84 + 0.32 * ggRand( id, 12u ) ) * ggRuleTint[ kind == 0.0 ? 0 : 1 ];
+			gain *= ( 0.84 + 0.32 * ggRand( id, 12u ) ) * ggRuleTint[ under || kind == 0.0 ? 0 : 1 ];
 			int pick = int( kind ) * 4 + int( ggRand( id, 6u + uint( ggPlane ) ) * 3.999 );
 			float scale = 0.7 + 0.7 * ggRand( id, 7u );
 			float w = ggCard.x * ggCard.z * scale;
@@ -329,8 +329,7 @@ export class GpuGrass {
       detailDensity: number;
       antialias: boolean;
     },
-    season: string,
-    tints: { dry: number[]; green: number[] },
+    tints: { dry: number[]; green: number[]; spring: boolean },
     /** The terrain worker; tiles are filled on this thread until it is ready, at load, and if it fails. */
     private readonly jobs?: TerrainJobs,
   ) {
@@ -368,7 +367,7 @@ export class GpuGrass {
         ggFwd: this.fwd,
         ggBoost: { value: quality.grassNear },
         ggDensity: { value: quality.detailDensity },
-        ggGreen: { value: season === 'spring' ? 2 : 1 },
+        ggGreen: { value: tints.spring ? 2 : 1 },
         ggCells: { value: cells },
         ggTime: worldUniforms.wsTime,
         ggWind: worldUniforms.wsWind,

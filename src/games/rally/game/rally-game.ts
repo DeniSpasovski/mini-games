@@ -635,7 +635,6 @@ export class RallyGame {
         this.renderer,
         new GrassField(this.world.scatter, this.world.gen),
         q,
-        this.season,
         this.world.scatter.grassTints(),
         this.grassJobs,
       );

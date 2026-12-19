@@ -328,7 +328,12 @@ export class ScatterField {
   private grassRules: ScatterRule[] = [];
 
   /** The rules' own tint of straw and of green grass, weighted by density (the GPU grass wears it). */
-  grassTints(): { dry: number[]; green: number[] } {
+  grassTints(): {
+    dry: number[];
+    green: number[];
+    /** Most of the green grass is the fresh spring sheet (not the olive summer / autumn one). */
+    spring: boolean;
+  } {
     const sum = { dry: [0, 0, 0, 0], green: [0, 0, 0, 0] };
     for (const r of this.grassRules) {
       const s = sum[isStraw(r.asset) ? 'dry' : 'green'];
@@ -337,7 +342,16 @@ export class ScatterField {
     }
     const mean = (s: number[]) =>
       s[3] > 0 ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : [1, 1, 1];
-    return { dry: mean(sum.dry), green: mean(sum.green) };
+    const of = (asset: string) =>
+      this.grassRules.reduce(
+        (n, r) => n + (r.asset === asset ? r.density : 0),
+        0,
+      );
+    return {
+      dry: mean(sum.dry),
+      green: mean(sum.green),
+      spring: of('spring_grass') > of('grass_tuft'),
+    };
   }
 
   /** The cover of a spot for the GPU grass: the rules' densities. */
