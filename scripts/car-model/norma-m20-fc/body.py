@@ -225,9 +225,31 @@ def valley(g):
     return inter(0.02, (cover_w(g.Z) + 0.002) - ax, ax - out, floor - g.Y, g.Z + 2.12, -3.42 - g.Z, g.X)
 
 
+GROOVE_FLAT = 0.035  # level strip at the wall's foot, so the gill hoods stand clear of the flank
+
+
+def groove(g):
+    """The same wall on the car's left: there the rear wing's inner flank runs straight down to the wall's foot, so
+    both flanks of the cover (and their gills) stand as tall."""
+    ax = np.abs(g.X)
+    w = cover_w(g.Z)
+    rin = rear_in(g.Z) - 0.03
+    out = np.minimum(rin, w + 0.24)
+    crest = np.maximum(0.475, rear_top(g.Z) - HUMP_SLOPE * np.maximum(rin - out, 0))
+    vf = valley_floor(g.Z)
+    floor = vf + (crest - vf) * np.clip((ax - w - GROOVE_FLAT) / (out - w - GROOVE_FLAT), 0, 1)
+    return inter(0.02, (w + 0.002) - ax, ax - out, floor - g.Y, g.Z + 2.12, -3.42 - g.Z, -g.X)
+
+
+def wall_foot(g):
+    """Plan line of the crease where the cover's side wall turns into the bay's floor (right) or the wing's flank
+    (left): the border of the wall's paint. The gill hoods stand out of the wall and belong to it."""
+    return cover_w(g.Z) + 0.008 + 1.3 * cover_gills(g)
+
+
 def bay_shield(g):
     """The bay's floor and its outer wall, bare metal; the engine cover's flank stays paint."""
-    return inter(0, valley(g) - 0.006, (cover_w(g.Z) + 0.012) - np.abs(g.X))
+    return inter(0, valley(g) - 0.006, wall_foot(g) - np.abs(g.X))
 
 
 # --- engine cover + air box ------------------------------------------------------------------------------------------
@@ -363,6 +385,7 @@ LIP_DEPTH = 0.13
 ARCH = (0.665, 0.43, 0.1, 0.555)  # red dome under the arch: inner edge x, top y, corner radius; the arch's top y
 arch_back = lin((0.66, 0.6), (0.74, 0.45), (0.86, 0.2), (0.93, 0.1))
 GILLS = (0.105, -2.2, 7, 0.022)  # pitch, first gill z, gills, height
+STRIPE_Z = (-1.72, -3.4)  # the cover stripe: from the roll hoop's foot to the wing mounts
 GILL_LEN = 0.11  # down the cover's flank, from cover_side: across the stripe's lower half and on below it
 
 
@@ -377,11 +400,10 @@ def accent(g):
     dome = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) - r + np.minimum(np.maximum(qx, qy), 0)
     arch = inter(0, -dome, g.Y - top, arch_back(ax) - g.Z, (pont_in(g.Z) - 0.03) - ax)
     cw, lo, hi = SHOULDER
-    side = cover_side(g.Z)
-    grow = np.clip((-1.6 - g.Z) / 0.3, 0, 1)  # starts in a point beside the cockpit
-    low = np.maximum((side + hi) - (lo + hi + 0.012) * grow, valley_floor(g.Z) + 0.02)  # never out onto the deck
     edge = cover_w(g.Z)
-    saw = inter(0, (edge - cw - 0.004) - ax, ax - (edge + 0.03), low - g.Y, g.Z + 1.6, -3.4 - g.Z)
+    ends = np.maximum(g.Z - STRIPE_Z[0], STRIPE_Z[1] - g.Z)
+    # The cover's slanted shoulder and, below it, its side wall, down to the crease at the wall's foot.
+    saw = inter(0, (edge - cw - 0.004) - ax, ax - wall_foot(g), 0.33 - g.Y, ends)
     return np.minimum(np.minimum(smin(stripe, lip, 0.02), arch), saw)
 
 
@@ -395,7 +417,7 @@ def _gill(g):
     w = cover_w(g.Z)
     t = (cover_side(g.Z) - g.Y) / GILL_LEN
     mouth = 0.66 - 0.4 * (1 - np.clip(t, 0, 1)) ** 1.6
-    row = (q > 0) & (q < n) & (ax > w - SHOULDER[0] - 0.03) & (ax < w + 0.05)
+    row = (q > 0) & (q < n) & (ax > w - SHOULDER[0] - 0.03) & (ax < w + 0.035)
     return s, t, mouth, row
 
 
@@ -506,6 +528,7 @@ def body_ops(g):
         ('add', channel_floor(g), BODY, 0.012),
         ('add', keel(g), BODY, 0.01),
         ('cut', valley(g), BODY, 0.02),
+        ('cut', groove(g), BODY, 0.02),
         ('bump', cover_gills(g), BODY, 0),
         ('paint', accent(g), ACCENT, 0),
         ('paint', bay_shield(g), SHIELD, 0),
