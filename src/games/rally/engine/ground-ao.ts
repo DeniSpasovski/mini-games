@@ -20,6 +20,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { AO_LAYER } from './layers';
 import { urlParam } from './url-param';
 import { worldUniforms } from './world-shading';
 
@@ -226,6 +227,8 @@ export class GroundAO {
     /** 0 = off (no redraws), -1 = the debug view (`?groundao=`); the perf panel's "Ground occlusion" slider. */
     public strength = GROUND_AO_STRENGTH,
   ) {
+    this.down.layers.set(AO_LAYER);
+    this.up.layers.set(AO_LAYER);
     this.out.texture.name = 'ground occlusion';
     worldUniforms.wsGroundAO.value = this.out.texture;
   }
@@ -258,25 +261,19 @@ export class GroundAO {
 
     const ground: Drawn[] = [];
     const casters: Drawn[] = [];
-    const others: Object3D[] = [];
     const skip = new Set(this.skip().filter((o) => !!o));
     const walk = (o: Object3D): void => {
       if (!o.visible || skip.has(o)) return;
       const m = o as Drawn;
-      if (m.isMesh) {
+      // Lights stay in these renders: without them every depth material would need another program.
+      if ((o as { isLight?: boolean }).isLight) o.layers.enable(AO_LAYER);
+      else if (m.isMesh && o.layers.isEnabled(0)) {
         if (!m.isInstancedMesh && isGround(m.material)) ground.push(m);
         else if (m.castShadow && isSolid(m.material)) casters.push(m);
-        else others.push(m);
-      } else if (
-        (o as { isPoints?: boolean }).isPoints ||
-        (o as { isLine?: boolean }).isLine ||
-        (o as { isSprite?: boolean }).isSprite
-      )
-        others.push(o);
+      }
       for (const c of o.children) walk(c);
     };
     walk(scene);
-    for (const s of skip) others.push(s);
 
     const r = this.renderer;
     const prevTarget = r.getRenderTarget();
@@ -288,20 +285,14 @@ export class GroundAO {
     r.autoClear = true;
     scene.background = null;
     scene.overrideMaterial = null;
-    for (const o of others) o.visible = false;
-
     const mats = new Map<Drawn, Material | Material[]>();
     // Seen from straight above / below, both faces: a caster's shadow material often draws only its back faces.
     const sides = new Map<Material, Side>();
-    const draw = (
-      list: Drawn[],
-      hide: Drawn[],
-      cam: Camera,
-      target: WebGLRenderTarget,
-    ) => {
-      for (const m of hide) m.visible = false;
+    // Drawn by layer, not by hiding the rest: what shows itself during a render (LOD levels, the parked fleet's
+    // near / far split) would be drawn with its full material and compile a program mid-stage (0.4-3 s).
+    const draw = (list: Drawn[], cam: Camera, target: WebGLRenderTarget) => {
       for (const m of list) {
-        m.visible = true;
+        m.layers.enable(AO_LAYER);
         if (!mats.has(m)) mats.set(m, m.material);
         const d = (m.customDepthMaterial as Material) ?? this.depth;
         if (!sides.has(d)) sides.set(d, d.side);
@@ -311,16 +302,14 @@ export class GroundAO {
       r.setRenderTarget(target);
       r.clear(true, true, false);
       r.render(scene, cam);
+      for (const m of list) m.layers.disable(AO_LAYER);
     };
-    draw(ground, casters, this.down, this.base);
-    draw(casters, ground, this.down, this.top);
-    draw(casters, ground, this.up, this.bottom);
+    draw(ground, this.down, this.base);
+    draw(casters, this.down, this.top);
+    draw(casters, this.up, this.bottom);
     for (const [d, side] of sides) d.side = side;
 
     for (const [m, mat] of mats) m.material = mat;
-    for (const m of ground) m.visible = true;
-    for (const m of casters) m.visible = true;
-    for (const o of others) o.visible = true;
     scene.background = prevBg;
     scene.overrideMaterial = prevOverride;
 
