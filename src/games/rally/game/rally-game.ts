@@ -80,6 +80,9 @@ import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import { CanopyShadows } from '../world/canopy-shadows';
+import { GpuGrass } from '../engine/gpu-grass';
+import { GrassField } from '../world/gpu-grass-field';
+import { setGpuGrass } from '../world/scatter';
 import { TrunkShade } from '../world/trunk-shade';
 import { CarSurround } from '../world/car-surround';
 import { canopyTone, FarForest, forestColor } from '../world/far-forest';
@@ -298,6 +301,8 @@ export class RallyGame {
   contactShadow!: ContactShadow;
   /** Medium / High: the sky light shut out round what stands on the ground (engine/ground-ao.ts). */
   groundAO?: GroundAO;
+  /** `?grass=gpu` prototype. */
+  grass?: GpuGrass;
   /** Night only (`env.night`): the car's lights. */
   private headlights?: Headlights;
   private tailLight?: TailLight;
@@ -471,6 +476,9 @@ export class RallyGame {
     );
     // Any spawn other than the stage start (pad, ?spawn=<metres>) is free drive: no clock, no splits, no thinned woods.
     this.freeDrive = opts.spawn !== 'start';
+    // Prototype: the GPU places the grass (`?grass=gpu`, engine/gpu-grass.ts).
+    const gpuGrass = urlParam('grass') === 'gpu';
+    setGpuGrass(gpuGrass);
     this.world = new World(
       mapInSeason(opts.map, this.season),
       stage,
@@ -617,6 +625,16 @@ export class RallyGame {
       fade: true,
     });
     this.scene.add(this.streamer.group);
+    if (urlParam('grass') === 'gpu') {
+      this.grass = new GpuGrass(
+        this.renderer,
+        new GrassField(this.world.scatter, this.world.gen),
+        q,
+        this.season,
+        this.world.scatter.grassTints(),
+      );
+      this.scene.add(this.grass.group);
+    }
     await this.streamer.updateSliced(spawn.position, frame);
     // The map may end its trees sooner (MapDef.forestDistance: a flat closed forest); the far forest follows.
     const forestDistance = Math.min(
@@ -852,6 +870,7 @@ export class RallyGame {
         this.trees?.group,
         this.model?.root,
         this.horizonGroup,
+        this.grass?.group,
       ]);
     // Soft dark patch under the car: grounds it at any shadow resolution.
     this.contactShadow = new ContactShadow(this.vehicle, (x, z) =>
@@ -951,6 +970,7 @@ export class RallyGame {
       this.model.root.position,
       this.camera.getWorldDirection(this.camDir),
     );
+    this.grass?.update(this.camera, Infinity);
     progress(0.94, 'People');
     await people;
     progress(0.95, 'Batching');
@@ -2443,6 +2463,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;
     this.streamer.update(camPos, Math.min(8, Math.max(1, this.slack)));
+    this.grass?.update(this.camera, Math.min(1, Math.max(0.2, this.slack)));
     const tObjects = performance.now();
     this.slack -= tObjects - tTerrain;
     this.trees.setJobBudget(Math.min(1.5, Math.max(0.3, this.slack)));

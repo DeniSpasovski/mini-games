@@ -1171,6 +1171,10 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Only LOD0 casts shadows, so every LOD0 radius must reach the far edge of the shadow box (1.5 x `shadowExtent`).
 - The shadow pass is triangle bound: hidden parts do not cast, and a whole-area `InstancedMesh` is never culled.
 
+- **GPU grass (prototype, `?grass=gpu`):** `engine/gpu-grass.ts` places the grass cards in the vertex shader, one instanced
+  draw per distance ring (to 340 m on High), from a height / cover window round the camera (`world/gpu-grass-field.ts`,
+  `ScatterField.grassAt`); the grass detail assets are then not scattered (channel growth, weeds and reeds still are).
+
 **Loading**
 
 - Loading ends with a warm-up (`RallyGame.init`): compile, then one render with culling off, so shaders (shadow pass
