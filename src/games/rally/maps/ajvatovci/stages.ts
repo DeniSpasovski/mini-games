@@ -45,7 +45,13 @@ export const ajvatovciStages: StageDef[] = [
       'A short village stage in North Macedonia. It starts in the north of Ilinden, runs out along a farm road and then climbs Ajvatovci hill in tight switchbacks, finishing at the top beside the hilltop church. Old, narrow tarmac with a dusting of loose gravel.',
     timing: { start: 40, finishFromEnd: 150, splits: 3 },
     // Every side road / track meeting the stage road is closed with barriers (as on a real stage).
-    closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
+    closures: {
+      asset: 'road_barrier',
+      length: 2.2,
+      setback: 4,
+      // The service lane at ~3 465 m runs beside the road: its row is closer, the onlookers stand behind it.
+      rows: [{ x: 1460.7, z: -174.1, t: 19 }],
+    },
     cornerFans: {},
     servicePark: AJVATOVCI_PARK,
   },
