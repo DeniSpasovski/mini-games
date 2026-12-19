@@ -97,6 +97,8 @@ export function describeStages(
         const stopPilot = new Autopilot(world.stageRoad);
         stopPilot.reset(ap.along);
         for (let i = 0; i < PHYSICS_HZ * 15; i++) {
+          // As in game: the pedals are rewritten from the player's input every frame (every 4th physics step).
+          if (i % 4 === 0) v.controls.brake = 0;
           finishStopControls(stopPilot, v, v.controls);
           v.step(1 / PHYSICS_HZ);
         }
