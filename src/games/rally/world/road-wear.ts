@@ -282,7 +282,6 @@ varying vec3 vRwA;
 varying vec4 vRwB;
 varying vec2 vRwC;
 varying vec3 vRwXZ;
-uniform sampler2D tMacro;
 float rwLit = 0.0;
 float rwCover = 0.0;
 float rwMud = 0.0;
