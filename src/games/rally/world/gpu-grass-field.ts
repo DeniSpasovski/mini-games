@@ -67,7 +67,9 @@ export class GrassField {
         );
         out[k] = y;
         out[k + 1] = slope > 0.55 ? 0 : spot.density;
-        out[k + 2] = spot.dry;
+        // (straw per m², not its share: the shader divides after blending texels, so an empty one beside it
+        // does not turn the verge green)
+        out[k + 2] = out[k + 1] * spot.dry;
         out[k + 3] = spot.clearance;
       }
       yield;

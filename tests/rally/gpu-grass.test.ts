@@ -95,6 +95,8 @@ test('a tile holds the ground height and the cover of each texel, a row a step',
     const k = (j * TILE + i) * 4;
     expect(out[k]).toBeCloseTo(world.gen.height(x, z), 3);
     expect(out[k + 3]).toBeCloseTo(at(x, z).clearance, 4);
+    // straw per m², never more than all the grass there
+    expect(out[k + 2]).toBeLessThanOrEqual(out[k + 1] + 1e-6);
   }
 });
 

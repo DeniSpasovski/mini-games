@@ -138,7 +138,7 @@ const VERTEX_MAIN = /* glsl */ `
 		// The extra grass along the road (quality grassNear), as the scattered grass had it.
 		float boost = 1.0 + ( ggBoost - 1.0 ) * ( 1.0 - smoothstep( 17.0, 23.0, s.a ) );
 		if ( s.a > 0.6 && ggRand( id, 4u ) < s.g * ggDensity * boost * ggRing.x * ggRing.x ) {
-			float kind = ggRand( id, 5u ) < s.b ? 0.0 : ggGreen;
+			float kind = ggRand( id, 5u ) * s.g < s.b ? 0.0 : ggGreen;
 			// Meadow patches (world/meadow-patches.ts): yellower dry drifts, deeper green lush ones.
 			float patchN = ggNoise( p / 26.0 ) * 0.85 + ggNoise( p / 9.0 + vec2( 41.3, -17.9 ) ) * 0.45;
 			float dryP = smoothstep( 0.08, 0.5, patchN ), lushP = smoothstep( -0.08, -0.5, patchN );
