@@ -41,3 +41,39 @@ export const JACKIE_PARK: ServicePark = {
   crowd: 24,
   startControl: true,
 };
+
+/**
+ * Parc fermé of The Jackie Westbound: ten team cars in two rows of five on the eastbound carriageway left of the stage
+ * road (the twin carriageway of The Jackie's run-out), before its start line (520 m), the crowd on the median side.
+ */
+export const WEST_PARK: ServicePark = {
+  lots: [],
+  placed: [
+    {
+      along: 470,
+      offset: -11,
+      length: 33,
+      width: 6.2,
+      bays: 5,
+      paved: true,
+      parallel: true,
+    },
+    {
+      along: 508,
+      offset: -11,
+      length: 33,
+      width: 6.2,
+      bays: 5,
+      paved: true,
+      parallel: true,
+      tow: true,
+    },
+  ],
+  // The closed exit ramp at the finish (way 5681161): its row runs on across the hatched gore to the stage road's
+  // edge, so no car turns in there (the ramp's own closure row covers only its lanes)
+  gates: [{ along: 7885, from: 4.4, to: 8.8 }],
+  bays: 10,
+  ferme: true,
+  crowd: 24,
+  startControl: true,
+};

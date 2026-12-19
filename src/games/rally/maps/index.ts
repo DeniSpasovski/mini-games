@@ -36,7 +36,8 @@ export function stageInfo(map: MapInfo, stage: StageDef): StageInfo {
     credits: map.credits,
     geo: map.geo,
     surfaces: stage.reverse ? [...map.surfaces].reverse() : map.surfaces,
-    route: stage.reverse ? [...map.route].reverse() : map.route,
+    route:
+      stage.route ?? (stage.reverse ? [...map.route].reverse() : map.route),
     sources: [...(map.sources ?? []), ...(stage.sources ?? [])],
   };
 }

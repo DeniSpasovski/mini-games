@@ -46,6 +46,12 @@ export interface MapDef {
   country: Country;
   /** The stages on this map (menu order). A stage id is never renamed once released: times are stored by it. */
   stages: StageDef[];
+  /**
+   * The map as one of its stages sees it, where a stage runs on another line than `road` (the other carriageway of a
+   * divided road, driven the other way): the same world with that stage's road, network roles and records. Missing or
+   * returning `map`: the map as it is. Applied by `World` (it gets the map as given, e.g. in its season).
+   */
+  stageMap?: (map: MapDef, stage: StageDef) => MapDef;
   seed: number;
   /** Area that is rendered / streamed. Terrain outside rises to form a horizon. */
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -741,13 +747,15 @@ export interface OverheadSignDef {
   slimLegs?: boolean;
   /**
    * Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default);
-   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; `other` = the
-   * boards over the other carriageway, facing its driver, left to right as that driver sees them (grey backs to us).
+   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; 'other' = over the
+   * other carriageway only (from the median's barrier past its far edge; `boards` empty); `other` = the boards over the
+   * other carriageway, facing its driver, left to right as that driver sees them (grey backs to us). They are the map's:
+   * by its own stage line's metres, the same in the world on a stage on another line (`stageMap`), seen from there.
    */
   signs?: {
     along: number;
     boards: SignBoardDef[];
-    span?: 'cantilever' | 'portal' | 'both';
+    span?: 'cantilever' | 'portal' | 'both' | 'other';
     other?: SignBoardDef[];
   }[];
 }
@@ -1357,6 +1365,8 @@ export interface StageDef {
   gearing?: GearingId;
   /** Driven against the map road's direction: distances count from the road's end. */
   reverse?: boolean;
+  /** The stage's own outline for the menus, where it runs on another line than the map's road (`MapDef.stageMap`). */
+  route?: number[][];
   timing: StageTiming;
   /**
    * The finish line's furniture: `arch` (default) = the inflatable gantry with the stage name and clock; `boards` = a
@@ -1872,6 +1882,11 @@ export interface PropPlacement {
    * ground under them (a sloping street) instead of standing level.
    */
   wheels?: [number, number];
+  /**
+   * Road network maps: stands in the line of the nearest barrier within this many metres (a board on the median Jersey,
+   * its post in the barrier, never on the pavement beside it), its yaw kept.
+   */
+  onBarrier?: number;
 }
 
 /** A town that lights the night sky over a map (`NightSkyDef.towns`). */
