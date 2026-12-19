@@ -511,12 +511,11 @@ export class RallyGame {
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
       this.world.scatter.cache = this.genCache;
-    if (this.world.gen.net)
-      this.terrainJobs = new TerrainJobs({
-        map: opts.map.id,
-        stage: this.world.stageDef.id,
-        season: this.season,
-      });
+    this.terrainJobs = new TerrainJobs({
+      map: opts.map.id,
+      stage: this.world.stageDef.id,
+      season: this.season,
+    });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };

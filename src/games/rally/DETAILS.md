@@ -520,8 +520,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `heightfield.ts` `bankShade`). Both are baked per vertex of the near (1 m) terrain into its `ground` attribute, so only
   the near material draws them (none past the first LOD band). Cost: the rubble scan is read only inside a patch (elsewhere one
   varying and a multiply); one more ground layer (~1.7 MB GPU with mips); `bankShade` needs ~25 % more height samples per 1 m
-  chunk (a 4 m ring round it) and `rubbleAt` runs within 5 m of the road. Both are off unless the map sets them, and on v2 maps
-  the chunks are built in the terrain worker; on a v1 map (Vodno) on the page, time-sliced.
+  chunk (a 4 m ring round it) and `rubbleAt` runs within 5 m of the road. Both are off unless the map sets them, and
+  the chunks are built in the terrain worker (on the page, time-sliced, only until it is ready).
   Rock bands: a scatter rule with `outcrop` (asset `rock_outcrop`, two CC0 Poly Haven rock-face scans, `scripts/rocks/bake-outcrops.mjs`)
   grows a row of pieces along the contour from each point (`world/outcrops.ts`): faces down the slope, leant back, open backs
   buried, the row ends where the slope eases under `minSlope` or at the chunk edge (Vodno: the steep spurs).
@@ -1206,13 +1206,13 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures; the tree workers read the IndexedDB cache. `play.ts` starts the tree workers (`warmTreeWorkers`) while the map
   data loads, so the Trees phase finds them running. `__rally.loadTimings` splits the load by phase.
-- Road network (v2) maps sample their terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`): it
+- Every map samples its terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`): it
   builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
   answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
   One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
   the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
-  tile is in, these maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
+  tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
   roads opened as on the coarse tiles, sampled by the worker in strips nearest the start first). A chunk is left out of
   it while a streamed tile covers it; without it the sky showed through.
   Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.

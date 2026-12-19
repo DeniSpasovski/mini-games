@@ -228,7 +228,8 @@ export class TerrainRenderer {
     const h = Math.max(0, heightAboveGround);
     const moved = Math.hypot(focus.x - p.x, focus.z - p.z, h - p.h) >= REPLAN;
     const jobsOn = this.opts.jobs && !this.opts.jobs.failed;
-    if (!this.far && jobsOn) {
+    // (the far ground is the road network maps' own: their far tiles are too slow to stream)
+    if (!this.far && jobsOn && this.world.gen.net) {
       this.far = new FarGround(this.lim, this.cs, this.opts.jobs!, focus.z);
       this.group.add(this.far.mesh);
       for (const t of this.tiles.values()) this.coverTile(t);
