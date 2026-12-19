@@ -1639,6 +1639,7 @@ const FOLIAGE_TERM = /* glsl */ `
  * - the dust the wheels throw: low on the body (sills, bumpers), in a fan of dried drops behind each wheel, up the tail
  *   where the air behind the car drops it, and in upright streaks on the flanks and the tail;
  * - a pale dry film on the flat tops (bonnet, roof, boot), thicker towards their back edges, where the air slows;
+ * - on the windows (`RALLY_CAR_GLASS`) a dry film, thick on the rear screen, the windscreen clear in the wipers' arcs;
  * - wear of the paint (`wsCarWheel.w`, the livery's paint only: `RALLY_CAR_PAINT`): the gloss dulled where the gravel
  *   sandblasts (nose, low front, sills, behind the wheels), small stone chips through to the primer on the front faces,
  *   the lower doors and the arch lips, and rubbed scuffs on the bumper corners and arch lips. Nothing breaks off.
@@ -1670,6 +1671,42 @@ const CAR_DIRT = /* glsl */ `
 		float wsLip = ( 1.0 - smoothstep( 0.05, 0.14, abs( wsWr - wsR - 0.1 ) ) ) * smoothstep( wsR * 0.45, wsR * 0.9, wsCp.y ) * wsOuter;
 		// Behind the wheel: the fan the tyre throws back and up (sill and doors behind the front wheel, bumper corner behind the rear).
 		float wsFan = smoothstep( wsR * 0.55, wsR * 1.05, wsWd.x ) * ( 1.0 - smoothstep( wsR + 0.25, wsR + 1.1, wsWr ) ) * smoothstep( wsR * 2.1, wsR * 1.3, wsCp.y ) * max( wsOuter * wsSideF, smoothstep( -0.3, -0.8, wsCn.z ) );
+		#ifdef RALLY_CAR_GLASS
+		// Some models' glass has its normals facing into the cabin: lit from inside, a dust film on it stayed dark. Turn
+		// them out (away from the middle of the cabin).
+		vec3 wsCabin = vec3( 0.0, 0.45 * wsCarBox.y, 0.5 * ( wsCarWheel.x + wsCarWheel.y ) );
+		if ( dot( wsCn, wsCp - wsCabin ) < 0.0 ) {
+			normal = - normal;
+			wsCn = - wsCn;
+		}
+		if ( wsCarDirt.w > 0.0 ) {
+			// Windows: a dry film everywhere, thick on the rear screen (the dust the air behind the car drops), on the side
+			// windows more low down and towards the back, on the windscreen only outside the two wipers' arcs.
+			float wsLv = wsCarDirt.w;
+			float wsGrain = wsDirtF( vec2( wsCp.z + wsCp.x, wsCp.y + wsCp.x * 0.5 ) * 30.0 );
+			float wsPatch = wsDirtF( wsCp.zy * 2.0 + wsCp.x * 1.7 );
+			// Which pane by where it is, not by its normal's sign (some models' glass faces inwards).
+			float wsSideG = smoothstep( 0.45, 0.8, abs( wsCn.x ) );
+			float wsSplit = 0.5 * ( wsCarWheel.x + wsCarWheel.y ) - 0.35;
+			float wsBackG = ( 1.0 - wsSideG ) * step( wsCp.z, wsSplit );
+			float wsFrontG = ( 1.0 - wsSideG ) * ( 1.0 - step( wsCp.z, wsSplit ) );
+			float wsBase = wsCarBox.y * 0.64;
+			vec2 wsWa = vec2( wsCp.x + 0.08 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
+			vec2 wsWb = vec2( wsCp.x - 0.55 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
+			float wsSwept = max( 1.0 - smoothstep( 0.48, 0.56, length( wsWa ) ), 1.0 - smoothstep( 0.42, 0.5, length( wsWb ) ) ) * step( wsBase - 0.02, wsCp.y );
+			float wsG = 0.18
+				+ wsBackG * ( 0.7 + 0.25 * wsPatch ) * ( 0.75 + 0.25 * ( 1.0 - smoothstep( 0.6, 0.9, wsH ) ) )
+				+ wsSideG * ( 0.15 + 0.3 * ( 1.0 - smoothstep( 0.55, 0.8, wsH ) ) + 0.25 * smoothstep( 0.2, 1.0, wsRear ) )
+				+ wsFrontG * ( 1.0 - wsSwept ) * 0.45;
+			wsG *= wsLv * ( 0.75 + 0.5 * wsGrain ) * ( 1.0 - 0.85 * wsFrontG * wsSwept );
+			wsDirtA = clamp( wsG, 0.0, 0.9 );
+			vec3 wsDustC = mix( wsCarDirt.rgb, vec3( dot( wsCarDirt.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), 0.35 ) * 1.5;
+			diffuseColor.rgb = mix( diffuseColor.rgb, wsDustC, wsDirtA );
+			diffuseColor.a = mix( diffuseColor.a, 1.0, wsDirtA );
+			roughnessFactor = mix( roughnessFactor, 0.85, wsDirtA );
+			metalnessFactor *= 1.0 - wsDirtA;
+		}
+		#else
 		if ( wsCarDirt.w > 0.0 ) {
 			float wsLv = wsCarDirt.w;
 			float wsPatch = wsDirtF( wsCp.zy * 2.3 + wsCp.x * 1.7 );
@@ -1702,6 +1739,7 @@ const CAR_DIRT = /* glsl */ `
 			roughnessFactor = mix( roughnessFactor, 0.9, wsDirtA );
 			metalnessFactor *= 1.0 - wsDirtA;
 		}
+		#endif
 		#ifdef RALLY_CAR_PAINT
 		if ( wsCarWheel.w > 0.0 ) {
 			// Not on an atlas' matte patch (plastic arch extensions: roughness 1).
@@ -1965,13 +2003,14 @@ export function wetCar(m: Material): void {
 
 /**
  * A body material of the player's car that gets dirty (`CAR_DIRT`, `setCarDirt`): paint, plastics and trim; the
- * livery's paint (`userData.carPaint`) wears too (chips, scuffs, dulled gloss). Call once per material, before its
- * first compile.
+ * livery's paint (`userData.carPaint`) wears too (chips, scuffs, dulled gloss); `glass` gets the windows' dust film
+ * instead of the body's dirt. Call once per material, before its first compile.
  */
-export function dirtyCar(m: Material): void {
+export function dirtyCar(m: Material, glass = false): void {
   if (m.defines?.RALLY_CAR_DIRT !== undefined) return;
   m.defines = { ...m.defines, RALLY_CAR_DIRT: '' };
   if (m.userData.carPaint) m.defines.RALLY_CAR_PAINT = '';
+  if (glass) m.defines.RALLY_CAR_GLASS = '';
   m.needsUpdate = true;
 }
 

@@ -144,6 +144,7 @@ const glassMat = new MeshStandardMaterial({
   depthWrite: true,
   ...decal,
 });
+glassMat.userData.carGlass = true;
 /** Opaque glass: the boxy fallback's greenhouse lies over the painted body, so see-through glass would show paint. */
 const solidGlassMat = new MeshStandardMaterial({
   color: 0x1c2630,
@@ -151,6 +152,7 @@ const solidGlassMat = new MeshStandardMaterial({
   roughness: 0.04,
   envMapIntensity: 1.8,
 });
+solidGlassMat.userData.carGlass = true;
 const interiorMat = new MeshStandardMaterial({
   color: 0x2a2c30,
   roughness: 0.9,
@@ -635,6 +637,7 @@ export class CarModel {
           ...decal,
         })
       : glassMat;
+    carGlass.userData.carGlass = true;
     if (carGlass !== glassMat) this.owned.push(carGlass);
     if (carGlass !== glassMat) this.ownGlass = carGlass;
     const rimMat = createRimMaterial(
@@ -2066,7 +2069,8 @@ export class CarModel {
 
   /**
    * The body gets dirty on a stage (engine/world-shading.ts `dirtyCar`, the level via `setCarDirt`): its opaque paint,
-   * plastics and trim, not the glass, lamps, wheels or the crew (`userData.noDirt`). Before the first compile; once the model has loaded.
+   * plastics and trim, and a dust film on the windows (`dirtyCar` glass: any glass part, see-through too); not the
+   * lamps, wheels or the crew (`userData.noDirt`). Before the first compile; once the model has loaded.
    */
   setDirtyBody(): void {
     const walk = (o: Object3D, visit: (o: Object3D) => void): void => {
@@ -2085,10 +2089,12 @@ export class CarModel {
         for (const m of mats as MeshPhysicalMaterial[]) {
           if (!m || !(m as MeshStandardMaterial).isMeshStandardMaterial)
             continue;
-          if (m.transparent || (m.transmission ?? 0) > 0) continue;
           if (m.userData.brakeLamp || m.userData.headLamp) continue;
           if (m.emissiveMap || m.emissive.getHex() !== 0) continue;
-          dirtyCar(m);
+          const glass =
+            !!m.userData.carGlass || /^(vent)?glass(:2s)?$/.test(m.name);
+          if (!glass && (m.transparent || (m.transmission ?? 0) > 0)) continue;
+          dirtyCar(m, glass);
         }
       }),
     );
