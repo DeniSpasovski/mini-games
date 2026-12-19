@@ -826,6 +826,7 @@ export class CarModel {
             const wipers = def.model.wipers;
             if (wipers) {
               this.wipers = cutWipers(obj, wipers, obj.matrix);
+              for (const w of this.wipers) this.owned.push(...w.built);
               this.wiperSweeps = wipers.arms.map(wiperSweep);
               turnWipers(this.wipers, this.wiperAt);
             }

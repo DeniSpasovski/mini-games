@@ -181,6 +181,16 @@ export interface CarWipers {
   parts: string[];
   /** How close to its lines a piece lies to be a wiper's (m; default 6 cm): less where nozzles sit under a blade. */
   reach?: number;
+  /**
+   * Our own arms and blades, built on the glass from `pivot` and `blade`, in place of the model's: for a model with
+   * none, or whose own are fused into the scuttle (those the `lines` find are taken away).
+   */
+  build?: boolean;
+  /**
+   * The scuttle the wipers are modelled in one piece with, y = a + b·z + c·x² (body space): what of the pieces lies on
+   * it (within 6 mm) stays.
+   */
+  scuttle?: [number, number, number];
   /** One to three (the glass shader takes three). */
   arms: WiperDef[];
 }
@@ -194,7 +204,7 @@ export interface WiperDef {
    * Parked, seen from above (x, z): lines along the wiper's pieces (arm, blade, caps), and the blade's two ends. Every
    * piece of the parts lying wholly within `reach` of a wiper's lines is that wiper's.
    */
-  lines: [number, number][][];
+  lines?: [number, number][][];
   blade: [[number, number], [number, number]];
   /** How far the blade sweeps up the glass (degrees). */
   sweep: number;
