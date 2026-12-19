@@ -8,6 +8,7 @@ import {
   TRAIL_SHELTER,
   TRAIL_SHELTER_APOTHEM,
   TRAIL_TERRACE,
+  END_CLEARING,
 } from './landmarks/trail-lot';
 import {
   LOT_WEST_X,
@@ -60,6 +61,8 @@ const PAD_LIFT = -(SLAB + 0.1);
 const MOUTH_MARGIN = 0.8;
 /** The trail lot's fall from the road to its far end (m): a gentle slant, not the land's 6.5 m. */
 const TRAIL_FALL = 3;
+/** The picnic shelter over the land's own height at its spot (m): on the clearing's level. */
+const TRAIL_SHELTER_LIFT = 3.6;
 /** Stage road points along the Vidikovec lot (its pad takes their heights). */
 /**
  * The Vidikovec's level (world m, the ground under its slab) at the garden's west end (R1): the stage road's height there
@@ -108,8 +111,7 @@ function gazeboPad(
   site: Site,
   apothem: number,
   surface?: PadDef['surface'],
-  margin = 1.6,
-  blend = 5,
+  { margin = 1.6, blend = 5, lift = 0 } = {},
 ): PadDef {
   return {
     name,
@@ -119,7 +121,7 @@ function gazeboPad(
       return toWorld(site, Math.cos(a) * r, Math.sin(a) * r);
     }).flat(),
     blend,
-    level: { at: [site.x, site.z], lift: 0 },
+    level: { at: [site.x, site.z], lift },
     firm: true,
     surface,
   };
@@ -323,17 +325,16 @@ export const LOT_PADS: PadDef[] = [
     // Beyond it the earth path down to the picnic shelter and the hiking trail east: one walkable slope instead of the
     // land's step at the lot's end.
     name: 'trail_start',
-    polygon: [
-      2112, -247, 2124, -246.3, 2130.5, -241.5, 2133, -234.5, 2150, -238, 2148,
-      -254, 2112, -254,
-    ],
+    polygon: END_CLEARING.flat(),
     blend: 4,
     frontage: [2083.3, -224, 2084, -204],
     surface: 'dirt',
     ramp: {
       from: [2124, -232],
       to: [2142, -246],
-      lift: [PAD_LIFT - TRAIL_FALL, -9.5],
+      // (a step down at the outer wall, the shelter ~2 m under the lot's end and not in a 6 m pit below it; the land falls
+      // away past the clearing)
+      lift: [PAD_LIFT - TRAIL_FALL - 1.2, -6.5],
     },
   },
   {
@@ -360,16 +361,15 @@ export const LOT_PADS: PadDef[] = [
     'dirt',
   ),
   gazeboPad('pulloff_gazebo', PULLOFF_GAZEBO, PULLOFF_GAZEBO_APOTHEM),
-  gazeboPad('trail_shelter', TRAIL_SHELTER, TRAIL_SHELTER_APOTHEM, 'dirt'),
+  // (on the clearing's level: on the land's own, 3.6 m lower, the shelter sat in a pit under the wall)
+  gazeboPad('trail_shelter', TRAIL_SHELTER, TRAIL_SHELTER_APOTHEM, 'dirt', {
+    lift: TRAIL_SHELTER_LIFT,
+  }),
   // (the island's braced fence runs close by: a tight pad leaves it on the land)
-  gazeboPad(
-    'island_gazebo',
-    ISLAND_GAZEBO,
-    ISLAND_GAZEBO_APOTHEM,
-    'dirt',
-    0.6,
-    3,
-  ),
+  gazeboPad('island_gazebo', ISLAND_GAZEBO, ISLAND_GAZEBO_APOTHEM, 'dirt', {
+    margin: 0.6,
+    blend: 3,
+  }),
   gazeboPad('sredno_gazebo', GAZEBO, GAZEBO_APOTHEM, 'dirt'),
 ];
 

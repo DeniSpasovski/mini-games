@@ -311,15 +311,16 @@ const TRAIL_WOOD_AREA: V2[] = [
   [2152, -195],
   [2096, -195],
 ];
-/** The earth clearing past the outer wall (../lots.ts `trail_start`, world x, z). */
+/**
+ * The earth clearing past the outer wall (../lots.ts `trail_start`, world x, z): from the wall's own line (a gap between
+ * it and the terrace left a ditch along the wall's foot).
+ */
 export const END_CLEARING: V2[] = [
-  [2112, -247],
-  [2124, -246.3],
-  [2130.5, -241.5],
-  [2133, -234.5],
+  ...TRAIL_WALLS[4].slice(0, -1),
+  [2133, -229],
   [2150, -238],
   [2148, -254],
-  [2112, -254],
+  [2108.5, -254],
 ];
 /** The asphalt's outline (`lotPolygon(TRAIL)`, world x, z). */
 const TRAIL_SLAB: V2[] = (() => {
@@ -1069,7 +1070,9 @@ function rootTube(
   return pts;
 }
 
-/** The car park's dry-stone walls (`TRAIL_WALLS`): knee high, following the ground, resampled every ~2 m. */
+/** Where a wall reads the ground either side of its line (m). */
+const WALL_SIDE = 0.5;
+/** The car park's dry-stone walls (`TRAIL_WALLS`): knee high over the higher side, following the ground, resampled every ~2 m. */
 function lotWalls(l: Local, ground: (x: number, z: number) => number): void {
   for (const line of TRAIL_WALLS) {
     const pts: V2[] = [];
@@ -1098,9 +1101,12 @@ function lotWalls(l: Local, ground: (x: number, z: number) => number): void {
       const [tx, tz] = unitV(b[0] - a[0], b[1] - a[1]);
       p.push(toLocal(l.site, x, z));
       n.push([-tz, tx]);
-      const g = ground(x, z) - l.baseY;
-      lo.push(g - 0.4);
-      hi.push(g + 0.6);
+      // (a retaining wall: knee high over the higher side, its foot under the lower one)
+      const g = [0, WALL_SIDE, -WALL_SIDE].map(
+        (o) => ground(x - tz * o, z + tx * o) - l.baseY,
+      );
+      lo.push(Math.min(...g) - 0.4);
+      hi.push(Math.max(...g) + 0.6);
     });
     wallRibbon(l, {
       p,

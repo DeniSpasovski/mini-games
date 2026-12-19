@@ -124,7 +124,7 @@ import {
 } from './start-lot';
 import { buildStation } from './station';
 import {
-  START_LOT_OUTLINES,
+  START_LOT_SLABS,
   START_LOTS_AREAS,
   START_LOTS_CARS,
   START_LOTS_SITE,
@@ -1367,7 +1367,15 @@ export const startLotsLandmark = landmark({
     lift: LOTS_LIFT,
   })),
   meshes: (ground) => [
-    lotAsphalt('start lots asphalt', START_LOT_OUTLINES, ground, LOTS_LIFT),
+    lotAsphalt('start lots asphalt', START_LOT_SLABS.lot, ground, LOTS_LIFT),
+    // (the junction lot: the village street's tarmac, the street through it drawn over by the lot)
+    lotAsphalt(
+      'street lot asphalt',
+      START_LOT_SLABS.street,
+      ground,
+      LOTS_LIFT,
+      'road_tarmac_junction',
+    ),
   ],
   build: () => {},
 });
