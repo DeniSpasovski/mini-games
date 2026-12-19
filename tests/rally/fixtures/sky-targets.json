@@ -1,0 +1,112 @@
+{
+  "syferfontein_6d_clear_puresky": {
+    "sunEl": 5.8,
+    "skyShare": 0.549,
+    "sun_rg_bg": [1.224, 0.366],
+    "sky_rg_bg": [0.671, 1.542],
+    "total_rg_bg": [0.916, 1.021],
+    "zenith_rg_bg": [0.59, 1.797],
+    "midAnti_rg_bg": [0.539, 2.038],
+    "horizonSide_rg_bg": [0.725, 1.026],
+    "horizonAnti_rg_bg": [0.749, 0.959]
+  },
+  "syferfontein_18d_clear_puresky": {
+    "sunEl": 18.5,
+    "skyShare": 0.118,
+    "sun_rg_bg": [1.153, 0.617],
+    "sky_rg_bg": [0.647, 1.745],
+    "total_rg_bg": [1.092, 0.753],
+    "zenith_rg_bg": [0.535, 2.16],
+    "midAnti_rg_bg": [0.475, 2.557],
+    "horizonSide_rg_bg": [0.754, 1.192],
+    "horizonAnti_rg_bg": [0.821, 1.098]
+  },
+  "qwantani_late_afternoon_puresky": {
+    "sunEl": 19.2,
+    "skyShare": 0.341,
+    "sun_rg_bg": [1.239, 0.708],
+    "sky_rg_bg": [0.766, 1.346],
+    "total_rg_bg": [1.072, 0.933],
+    "zenith_rg_bg": [0.679, 1.577],
+    "midAnti_rg_bg": [0.653, 1.651],
+    "horizonSide_rg_bg": [0.867, 1.112],
+    "horizonAnti_rg_bg": [0.913, 1.075]
+  },
+  "qwantani_morning_puresky": {
+    "sunEl": 20.2,
+    "skyShare": 0.286,
+    "sun_rg_bg": [1.226, 0.723],
+    "sky_rg_bg": [0.739, 1.409],
+    "total_rg_bg": [1.081, 0.927],
+    "zenith_rg_bg": [0.659, 1.664],
+    "midAnti_rg_bg": [0.6, 1.813],
+    "horizonSide_rg_bg": [0.895, 1.073],
+    "horizonAnti_rg_bg": [0.849, 1.15]
+  },
+  "autumn_field_puresky": {
+    "sunEl": 29.0,
+    "skyShare": 0.17,
+    "sun_rg_bg": [1.119, 0.834],
+    "sky_rg_bg": [0.565, 1.739],
+    "total_rg_bg": [1.02, 0.995],
+    "zenith_rg_bg": [0.467, 2.047],
+    "midAnti_rg_bg": [0.437, 2.145],
+    "horizonSide_rg_bg": [0.619, 1.404],
+    "horizonAnti_rg_bg": [0.572, 1.43]
+  },
+  "qwantani_mid_morning_puresky": {
+    "sunEl": 40.3,
+    "skyShare": 0.132,
+    "sun_rg_bg": [1.073, 0.904],
+    "sky_rg_bg": [0.712, 1.501],
+    "total_rg_bg": [1.024, 0.985],
+    "zenith_rg_bg": [0.661, 1.639],
+    "midAnti_rg_bg": [0.623, 1.796],
+    "horizonSide_rg_bg": [0.85, 1.173],
+    "horizonAnti_rg_bg": [0.843, 1.209]
+  },
+  "qwantani_afternoon_puresky": {
+    "sunEl": 41.0,
+    "skyShare": 0.088,
+    "sun_rg_bg": [1.054, 0.933],
+    "sky_rg_bg": [0.674, 1.623],
+    "total_rg_bg": [1.019, 0.996],
+    "zenith_rg_bg": [0.617, 1.803],
+    "midAnti_rg_bg": [0.574, 1.93],
+    "horizonSide_rg_bg": [0.818, 1.22],
+    "horizonAnti_rg_bg": [0.778, 1.266]
+  },
+  "kloofendal_43d_clear_puresky": {
+    "sunEl": 43.1,
+    "skyShare": 0.229,
+    "sun_rg_bg": [1.061, 0.917],
+    "sky_rg_bg": [0.74, 1.457],
+    "total_rg_bg": [0.986, 1.043],
+    "zenith_rg_bg": [0.677, 1.683],
+    "midAnti_rg_bg": [0.559, 2.0],
+    "horizonSide_rg_bg": [0.788, 1.309],
+    "horizonAnti_rg_bg": [0.692, 1.47]
+  },
+  "qwantani_noon_puresky": {
+    "sunEl": 49.7,
+    "skyShare": 0.079,
+    "sun_rg_bg": [1.032, 0.964],
+    "sky_rg_bg": [0.669, 1.644],
+    "total_rg_bg": [1.003, 1.019],
+    "zenith_rg_bg": [0.621, 1.797],
+    "midAnti_rg_bg": [0.581, 1.918],
+    "horizonSide_rg_bg": [0.784, 1.276],
+    "horizonAnti_rg_bg": [0.781, 1.305]
+  },
+  "pizzo_pernice_puresky": {
+    "sunEl": 53.3,
+    "skyShare": 0.136,
+    "sun_rg_bg": [1.083, 0.918],
+    "sky_rg_bg": [0.677, 1.604],
+    "total_rg_bg": [1.026, 1.014],
+    "zenith_rg_bg": [0.646, 1.745],
+    "midAnti_rg_bg": [0.562, 1.878],
+    "horizonSide_rg_bg": [0.721, 1.341],
+    "horizonAnti_rg_bg": [0.704, 1.41]
+  }
+}
