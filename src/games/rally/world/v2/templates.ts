@@ -51,6 +51,12 @@ export interface Daylight {
   wallOffset: number;
   /** On top of a cut wall: picket railing (old parkway), chain-link, or nothing. */
   fence: 'railing' | 'chainlink' | 'none';
+  /**
+   * Behind a cut wall's coping: 'lawn' = grass falling to the land behind (a village wall: a thin stone wall with the
+   * earth it holds at its top), not the parkway's 3 m stone cap; `coping` = that wall's stone top (m deep).
+   */
+  cap?: 'lawn';
+  coping?: number;
 }
 
 export type BarrierKind = 'jersey' | 'guard_rail';
@@ -654,6 +660,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
         fill: 1.5,
         maxFill: 40,
         wall: 'stone',
+        // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
+        cap: 'lawn',
+        coping: 0.35,
         wallOffset: 0.4,
         fence: 'none',
       },
@@ -690,6 +699,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
         fill: 2,
         maxFill: 5,
         wall: 'stone',
+        // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
+        cap: 'lawn',
+        coping: 0.35,
         wallOffset: 0.4,
         fence: 'none',
       },
@@ -736,6 +748,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
         fill: 1.5,
         maxFill: 4,
         wall: 'stone',
+        // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
+        cap: 'lawn',
+        coping: 0.35,
         wallOffset: 0.3,
         fence: 'none',
       },

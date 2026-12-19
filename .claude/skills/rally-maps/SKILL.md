@@ -339,6 +339,9 @@ Every item below was a manual fix after the owner drove the stage. Do them while
   (`daylight.maxCut` high). Rails in the national style, open where the verge is open (`wallStyles` barrier 'none').
 - **Buildings from the state's 3D data** (LoD2 wall heights from the lowest ground, `BuildingDef.hFromLow`): none sunk
   into a slope. Ground darkening under trees on the road surface read as oil stains (`RoadDef.noCanopyShade`).
+- **The road on past the start / finish is the same road:** same line and cross slope at the joint (`alignRunOns`,
+  `runOnSlopes` on `atGrade` stages); a kink or a flat end shows as stepped edges and a crack across the road. A side
+  road meeting aslant ends clear of the stage's paving at both corners (its square end stood over the edge line).
 - **Review every join close up**, from car height in both driving directions and from above, before reporting: plants on
   paving, earth showing through, a jog where the side road's edge meets the mouth, the edge line across the mouth.
 - Baked JSON goes through prettier before the push (CI's format check).

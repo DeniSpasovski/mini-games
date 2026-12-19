@@ -2122,6 +2122,8 @@ function mouthSurface(
 const PAVED_MOUTH_BLEND = 5;
 /** ...at most this far out from the side road's own pavement (m): an acute corner's long thin tail stops there. */
 const PAVED_MOUTH_OUT = 6;
+/** ... and on in under the side road's own ribbon this far past its end (m). */
+const PAVED_MOUTH_LAP = 0.5;
 /** Grid of the paved mouth's outline (m). */
 const PAVED_MOUTH_CELL = 0.25;
 
@@ -2240,7 +2242,9 @@ function pavedMouth(
       -stageOff[k],
     );
     fields[k * NF + 1] = stageOff[k] + MOUTH_UNDER;
-    fields[k * NF + 2] = Math.max(cut - fromEnd[k], out);
+    // (on in under the ribbon's end row by PAVED_MOUTH_LAP: its end follows the way's own curve, the mouth's cut a
+    // straight line - a grass sliver showed between them)
+    fields[k * NF + 2] = Math.max(cut + PAVED_MOUTH_LAP - fromEnd[k], out);
     fields[k * NF + 3] = PAVED_MOUTH_OUT - Math.sqrt(dBand[k]) * cell;
   }
   const acc = tiles.at(
@@ -2273,14 +2277,17 @@ function pavedMouth(
     const y =
       own +
       (edge - own) * smoothstep(PAVED_MOUTH_BLEND, 0, off) -
-      0.04 * smoothstep(0, -0.3, off);
-    const id = acc.v(
-      x,
-      Math.max(field.ground(x, z) + 0.02, y),
-      z,
-      x / TEX,
-      z / TEX,
-    );
+      0.04 * smoothstep(0, -0.3, off) -
+      // (under the ribbon's end a little lower, hidden there)
+      0.03 * smoothstep(cut, cut + 0.2, on.fromEnd);
+    // (in under the stage road's paving: below its own surface there, which a bend's crossfall lifts or drops from
+    // the edge - the mouth showed through on the low side of a banked stage)
+    const yIn =
+      off < 0 ? Math.min(y, net.surfaceAt(stage, p.i, p.f, p.t) - 0.03) : y;
+    // (over the drawn terrain, not the exact land: its 1 m cells stand above the land between their corners and came
+    // up through the asphalt in steps)
+    const land = Math.max(field.ground(x, z), meshHeight(field, x, z));
+    const id = acc.v(x, Math.max(land + 0.02, yIn), z, x / TEX, z / TEX);
     ids.set(key, id);
     return id;
   };
@@ -2594,6 +2601,41 @@ function lawnStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
     });
     if (prev) acc.quad(prev[1], prev[0], ib, ia);
     prev = [ia, ib];
+  }
+}
+
+/** Lawn behind a wall's coping, from the coping's height at lateral t0 to the drawn land's at t1 (rows across). */
+function lawnToLand(
+  tiles: Tiles,
+  field: NetField,
+  rows: Row[],
+  t0: number,
+  t1: number,
+): void {
+  if (rows.length < 2) return;
+  const mid = rows[rows.length >> 1];
+  const acc = tiles.at('lawn', mid.x, mid.z);
+  const N = 4;
+  let prev: number[] | undefined;
+  for (const r of rows) {
+    const row: number[] = [];
+    const ox = r.x + r.tz * t1;
+    const oz = r.z - r.tx * t1;
+    const yo = meshHeight(field, ox, oz) + 0.03;
+    for (let j = 0; j <= N; j++) {
+      const u = j / N;
+      const l = t0 + (t1 - t0) * u;
+      const x = r.x + r.tz * l;
+      const z = r.z - r.tx * l;
+      // (eased: level at the coping, meeting the land's slope at the far edge)
+      const y = r.y + (yo - r.y) * u * u;
+      row.push(acc.v(x, y, z, x / 4, z / 4));
+    }
+    if (prev)
+      // (lawnStrip's winding: near -> far edge either side)
+      for (let j = 0; j < N; j++)
+        acc.quad(prev[j + 1], prev[j], row[j + 1], row[j]);
+    prev = row;
   }
 }
 
@@ -6281,6 +6323,11 @@ function walls(
         // (a lane wall in the hall is not built: the carriageway's barrier runs on there, `hallColumns`)
         if (hallLane(w, side, im)) continue;
         const style = wallLook(net, w, im);
+        // (a village wall, `Daylight.coping`: its body behind the thin top lies under the grass falling to the land)
+        const thin =
+          kind === WALL_CUT &&
+          style.cap === 'lawn' &&
+          style.coping !== undefined;
         // (an underpass wall's wing past the deck, `Network.wallsOf`: a run's last sample is its own, the first may be
         // the wall it steps down from)
         const wingRun = kind === WALL_CUT && !!w.wallWing[side][i1];
@@ -6455,7 +6502,11 @@ function walls(
                     E,
                     field.ground(rx + fr.tz * sg * 0.8, rz - fr.tx * sg * 0.8),
                   ) - 0.4,
-              top: wingRun ? top - WING_SINK : top,
+              top: wingRun
+                ? top - WING_SINK
+                : thin
+                  ? Math.min(top - WING_SINK, meshHeight(field, rx, rz) - 0.2)
+                  : top,
             });
             cap.push(rowOf(fr, top, sideShift(fr, side) + v));
           } else {
@@ -6596,7 +6647,7 @@ function walls(
           kind === WALL_CUT
             ? sg * (w.wallLane[side][i0] ? LANE_WALL_W : WALL_BACK)
             : -sg * FILL_W;
-        if (wingRun) {
+        if (wingRun && !thin) {
           // a wing: the stone coping along its face, the body behind it under the earth it holds (no wide slab on top
           // seen from the driver's seat, as on the abutment it steps down from)
           const tc = tWall + sg * WALL_COPING;
@@ -6737,19 +6788,24 @@ function walls(
               } else if (style.cap === 'lawn') {
                 // (the cap behind the coping is mown lawn out to the land: the dip it covers reads as grass, not a
                 // ramp of paving stones - a street's cut under the parkway, `wallStyles` cap)
+                const tl = tWall + sg * (style.coping ?? WALL_COPING);
                 b.strip(
                   run,
                   [tWall - sg * 0.08, 0, 0],
-                  [tc, 0, 0],
+                  [tl, 0, 0],
                   capColor,
                   false,
                 );
-                lawnStrip(
-                  tiles,
-                  run.map((r) => ({ ...r, hw: Math.abs(tWall + back - tc) })),
-                  [tc, 0, 0],
-                  [tc, 0, sg],
-                );
+                if (style.coping === undefined)
+                  lawnStrip(
+                    tiles,
+                    run.map((r) => ({ ...r, hw: Math.abs(tWall + back - tl) })),
+                    [tl, 0, 0],
+                    [tl, 0, sg],
+                  );
+                // (a village wall: the grass behind its top falls (or rises) to the drawn land at the cap's far edge -
+                // no lawn shelf standing over the field)
+                else lawnToLand(tiles, field, run, tl, tWall + back);
               } else
                 b.strip(run, [tc, 0, 0], [tWall + back, 0, 0], capColor, false);
             }
@@ -6769,10 +6825,31 @@ function walls(
           if ((k === 0 && deck0) || (k > 0 && deck1)) continue;
           const a = face[k];
           const o = other[k];
+          const bot = Math.min(a.bot, o.bot);
+          if (thin && style.coping !== undefined) {
+            // (a village wall: its end is the thin top's depth of stone, then the grass's own fall to the land
+            // (`lawnToLand`) - not a 3 m block sloping off the top)
+            const span = Math.hypot(o.x - a.x, o.z - a.z) || 1;
+            const c = Math.min(1, style.coping / span);
+            const land = meshHeight(field, o.x, o.z) + 0.03;
+            const pts = [{ x: a.x, z: a.z, bot, top: a.top }];
+            for (let q = 0; q <= 4; q++) {
+              const u = q / 4;
+              const f = c + (1 - c) * u;
+              pts.push({
+                x: a.x + (o.x - a.x) * f,
+                z: a.z + (o.z - a.z) * f,
+                bot,
+                top: a.top + (land - a.top) * u * u - (q ? 0.02 : 0),
+              });
+            }
+            b.wall(pts, color);
+            continue;
+          }
           b.wall(
             [
-              { x: a.x, z: a.z, bot: Math.min(a.bot, o.bot), top: a.top },
-              { x: o.x, z: o.z, bot: Math.min(a.bot, o.bot), top: o.top },
+              { x: a.x, z: a.z, bot, top: a.top },
+              { x: o.x, z: o.z, bot, top: o.top },
             ],
             color,
           );
