@@ -76,7 +76,7 @@ Conventions: body +Z forward, +Y up, **+X left**; steer input +1 = right; 240 Hz
   peak-grip steering - check both with `handling.test.ts` (keyboard lock rows) when touching either.
 - Crests in corners unload the tyres (loads can drop to ~40%) - a real hazard; place jumps on straights.
 
-## Bump the times version (last step)
+## Times version (last step)
 
-A handling change to one car bumps its `CAR_TIMES_VERSIONS` entry in `game/stage.ts`; a shared physics change (tyres, surfaces, drivetrain model, assists) bumps every released car (`hideInProd` cars stay at 1, a test checks). Bump only when the user says we are making a build; until then say in the PR
-which cars changed (AGENTS.md "Rally times versions"). Old times stay below the new ones.
+Never bump `CAR_TIMES_VERSIONS` (`game/stage.ts`) on your own: name the cars a change affects in the PR (a shared physics change
+affects every released car) and ask Deni (the rule: the comment above `STAGE_TIMES_VERSIONS`).

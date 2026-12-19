@@ -80,6 +80,9 @@ export const rattlerInfo: MapInfo = {
     envDiffuse: 0.48,
     // (the forest floor past the shadow map's reach: the baked crown shadows nearly as dark as the real ones)
     canopyShadow: 0.85,
+    // (the onboards: the sun breaks through the crowns in flecks on the road, not one solid shadow; dark feet round the trunks)
+    canopyGaps: 1,
+    trunkShade: 0.9,
     grade: {
       warmth: 0.05,
       contrast: 1.06,

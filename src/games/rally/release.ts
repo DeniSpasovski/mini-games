@@ -42,6 +42,7 @@ export const STAGES_LIST: readonly ReleaseEntry[] = [
   { id: 'prespa_ohrid', hideInProd: true },
   { id: 'jackie' },
   { id: 'rattler', hideInProd: true },
+  { id: 'jackie_westbound', hideInProd: true },
 ];
 
 /** Weathers of the stage screen (`weather.ts`): dry always; a hidden one is offered (and read from `?weather=`) only on the dev server and test builds. */

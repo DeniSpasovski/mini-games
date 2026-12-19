@@ -38,7 +38,9 @@ describe('stage cards', () => {
       ) as StageCardData;
       const own = card.season ?? 'summer';
       expect(
-        fs.existsSync(path.join(dir, `${cardImageName(id, own)}.jpg`)),
+        fs.existsSync(
+          path.join(dir, `${cardImageName(card.images ?? id, own)}.jpg`),
+        ),
       ).toBe(true);
       expect(card.map).toBe(id);
       expect(card.stage.length % 3).toBe(0);
@@ -68,7 +70,7 @@ describe('stage cards', () => {
         season !== opens
       )
         continue;
-      const name = cardImageName(id, season);
+      const name = cardImageName(card.images ?? id, season);
       expect(
         fs.existsSync(path.join(dir, `${name}.jpg`)),
         `no ${season} picture - bake /games/rally/?bakecard=${id}&season=${season}`,
