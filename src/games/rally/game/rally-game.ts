@@ -1,6 +1,7 @@
 import {
   Color,
   MathUtils,
+  type Mesh,
   type Object3D,
   PerspectiveCamera,
   Quaternion,
@@ -37,6 +38,7 @@ import {
   createRenderer,
   fixRenderSize,
 } from '../engine/renderer';
+import { plainDepthMaterial } from '../engine/materials';
 import { setClockTime } from '../engine/stage-sign-textures';
 import { setTextureAnisotropy } from '../engine/textures';
 import { SURFACES, type SurfaceId } from '../physics/surfaces';
@@ -964,6 +966,18 @@ export class RallyGame {
       this.trunks.update(this.camera.position, performance.now(), Infinity);
       setTrunkShadeMap(this.trunks.map);
     }
+    // Every caster's own shadow-pass material (as world/v2/mesh.ts): three's shared one switches program by draw order,
+    // so one the warm-up missed compiled mid-stage (a 0.1-0.7 s stall).
+    this.scene.traverse((o) => {
+      const m = o as Mesh;
+      if (
+        m.isMesh &&
+        m.castShadow &&
+        !m.customDepthMaterial &&
+        !Array.isArray(m.material)
+      )
+        m.customDepthMaterial = plainDepthMaterial(m.material);
+    });
     progress(0.96, 'Compiling shaders');
     // For the target the frames draw into (High: the post effects' scene target, see `PostFx.sceneTarget`).
     const warmTarget = this.post?.sceneTarget ?? null;
