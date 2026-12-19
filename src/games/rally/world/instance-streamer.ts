@@ -99,6 +99,13 @@ const SHARE = 3;
 const LAZY_BUDGET = 48 * 1024 * 1024;
 /** A level counts as unused after this many rebuilds without an instance (one per `rebuildDistance`: ~600 m). */
 const LAZY_GRACE = 60;
+/**
+ * A rebuild the camera has driven this far past (m) gets more time a frame, whatever the budget: +1 ms per BEHIND_STEP m
+ * further, up to BEHIND_MS. A sweep runs to ~1.2 km on the frame's spare 1 ms; at 150 km/h the grass came 200-300 m late.
+ */
+const BEHIND = 30;
+const BEHIND_STEP = 10;
+const BEHIND_MS = 6;
 /** Instances this close to the commit focus are always drawn (m). */
 const NEAR = 60;
 /** Re-pack the view window after the camera turned this far (rad). */
@@ -352,7 +359,14 @@ export class InstanceStreamer {
     }
     if (this.job) {
       const t0 = performance.now();
-      const budget = budgetMs ?? this.opts.budgetMs ?? 2;
+      const behind = Math.hypot(
+        focus.x - this.lastFocus.x,
+        focus.z - this.lastFocus.z,
+      );
+      const budget = Math.max(
+        budgetMs ?? this.opts.budgetMs ?? 2,
+        Math.min(BEHIND_MS, (behind - BEHIND) / BEHIND_STEP),
+      );
       const st = this.stats;
       while (performance.now() - t0 < budget) {
         const ts = performance.now();
