@@ -3,6 +3,7 @@ import {
   Color,
   CustomBlending,
   DepthTexture,
+  type DirectionalLight,
   HalfFloatType,
   LinearFilter,
   NoBlending,
@@ -24,6 +25,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { gradeUniforms } from './grade';
+import { LIGHT_SHAFTS, LightShafts } from './light-shafts';
 import { MotionBlur, type MotionSpin } from './motion-blur';
 import { urlParam } from './url-param';
 import { worldUniforms } from './world-shading';
@@ -549,6 +551,9 @@ export class PostFx {
   private readonly display: boolean;
   /** `LINEAR_DAY` by day: the aerial perspective runs in the scene's programs (`wsLinearOut`). */
   private readonly linearDay: boolean;
+  /** Sun shafts (`?shafts=1`, linear day chain only) and the sun they need (`setSun`). */
+  private readonly shafts: LightShafts | null;
+  private sun: DirectionalLight | null = null;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -579,6 +584,7 @@ export class PostFx {
       this.opts.night <= 0 &&
       worldUniforms.wsFogLayer.value.w <= 0;
     this.display = this.opts.night <= 0 && !this.linearDay;
+    this.shafts = this.linearDay && LIGHT_SHAFTS ? new LightShafts() : null;
     if (this.display) {
       // three tone maps, grades, encodes and fogs (fog comes after the tone mapping in its shaders) only for the canvas
       // or an XR target; flagged as one, this target gets exactly the canvas picture.
@@ -722,6 +728,7 @@ export class PostFx {
     }
     this.nightBloom.setSize(w, h);
     this.gtao.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+    this.shafts?.setSize(w, h);
     this.output.setSize(w, h);
     this.applyScale();
   }
@@ -730,6 +737,11 @@ export class PostFx {
    * What moves by itself in the motion blur (the car: sharp while the camera follows it), and what turns on it (its
    * wheels: they streak round their hubs).
    */
+  /** The sun for the shafts (`?shafts=1`). */
+  setSun(sun: DirectionalLight): void {
+    this.sun = sun;
+  }
+
   setMotionRigid(rigid: Object3D | null, spin: MotionSpin | null = null): void {
     this.motionRigid = rigid;
     this.motionSpin = spin;
@@ -851,6 +863,20 @@ export class PostFx {
       this.gtao.render(r, this.b, this.a, 0, false);
       this.swap();
     }
+    if (
+      this.shafts &&
+      this.sun &&
+      this.shafts.render(
+        r,
+        this.a,
+        this.scene.depthTexture as DepthTexture,
+        this.depthUvScale.value,
+        this.camera,
+        this.sun,
+        this.b,
+      )
+    )
+      this.swap();
 
     const photo = this.opts.photo;
     if (this.opts.motion > 0 && !photo) {
@@ -987,6 +1013,7 @@ export class PostFx {
     this.motionBlur?.dispose();
     this.nightBloom.dispose();
     this.gtao.dispose();
+    this.shafts?.dispose();
     this.output.dispose();
   }
 }

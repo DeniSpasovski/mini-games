@@ -826,6 +826,7 @@ export class RallyGame {
         ),
       );
     this.post?.setMotionRigid(this.model.root, this.model.motionSpin);
+    this.post?.setSun(this.env.sun);
     if (q.name !== 'low' && GLARE)
       this.glare = new SunGlare(this.renderer, this.scene, this.camera);
     // Street lamps light up at dusk / night, not for a rainy / foggy day (their pools would draw orange smears on the road).
