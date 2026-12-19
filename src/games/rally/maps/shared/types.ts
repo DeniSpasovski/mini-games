@@ -1333,6 +1333,8 @@ export interface ClosureRule {
   length: number;
   /** Distance from the stage road edge to the barrier row (m), default 4. */
   setback?: number;
+  /** Rows placed by hand: the junction within 6 m of (x, z) closes `t` m up its side road. */
+  rows?: { x: number; z: number; t: number }[];
   /** Skip side roads narrower than this (footpaths), default 2.5 m. */
   minWidth?: number;
   /**
