@@ -341,7 +341,7 @@ export class ScatterField {
   }
 
   /** The cover of a spot for the GPU grass: the rules' densities. */
-  grassAt(x: number, z: number, out: GrassSpot): void {
+  grassAt(x: number, z: number, steep: number, out: GrassSpot): void {
     out.density = out.dry = out.clearance = 0;
     if (!this.inBounds(x, z) || this.excluded(x, z)) return;
     const zone = this.ctx.landcover?.zoneAt(x, z) ?? -1;
@@ -357,19 +357,49 @@ export class ScatterField {
     for (const r of this.grassRules) {
       const mask = this.coverMasks.get(r);
       if (mask && !mask[zone]) continue;
+      // (the scatter's own filters; `steep` = 1 - the ground normal's y)
+      if (r.maxSlope !== undefined && steep > r.maxSlope) continue;
+      if (r.minSlope !== undefined && steep < r.minSlope) continue;
+      if (r.crop && this.ctx.cropAt?.(x, z) !== r.crop) continue;
+      if (r.fieldEdge) {
+        const e = this.ctx.fieldEdgeAt?.(x, z);
+        if (e === undefined || e < r.fieldEdge[0] || e > r.fieldEdge[1])
+          continue;
+      }
+      if (
+        r.along &&
+        !(
+          q.found &&
+          r.along.some(
+            ([a, b, sd]) =>
+              q.along >= a &&
+              q.along <= b &&
+              (sd === undefined || sd === (q.lateral >= 0 ? 1 : -1)),
+          )
+        )
+      )
+        continue;
       if (clear > (r.maxRoadDist ?? Infinity)) continue;
       if (clear < (r.minRoadDist ?? 0)) continue;
       // (patchy rules: the scatter's noise, its offset a rule's place among the grass rules)
       if (r.mask) {
+        const g = r.mask.group;
         const m = this.maskNoise.fbm(
-          x / r.mask.scale + this.grassRules.indexOf(r) * 3.1,
+          x / r.mask.scale +
+            (g === undefined
+              ? this.grassRules.indexOf(r) * 3.1
+              : 517 + g * 7.3),
           z / r.mask.scale,
           3,
         );
         if (r.mask.invert ? m > r.mask.threshold : m < r.mask.threshold)
           continue;
       }
-      const d = r.density / 1000;
+      const canopy = r.canopy && this.ctx.landcover?.canopy;
+      const keep = canopy
+        ? Math.min(1, canopyKeep(r.canopy!, canopy.cover.at(x, z)))
+        : 1;
+      const d = (r.density / 1000) * Math.max(0, keep);
       out.density += d;
       if (isStraw(r.asset)) dry += d;
     }

@@ -71,6 +71,7 @@ uniform vec4 ggCard;
 uniform vec3 ggCam;
 uniform vec2 ggFwd;
 uniform float ggBoost;
+uniform float ggDensity;
 uniform float ggGreen;
 uniform vec4 ggCells[ 12 ];
 uniform float ggTime;
@@ -120,7 +121,7 @@ const VERTEX_MAIN = /* glsl */ `
 		vec4 s = mix( mix( a, b, f.x ), mix( c, e, f.x ), f.y );
 		// The extra grass along the road (quality grassNear), as the scattered grass had it.
 		float boost = 1.0 + ( ggBoost - 1.0 ) * ( 1.0 - smoothstep( 17.0, 23.0, s.a ) );
-		if ( s.a > 0.6 && ggRand( id, 4u ) < s.g * boost * ggRing.x * ggRing.x ) {
+		if ( s.a > 0.6 && ggRand( id, 4u ) < s.g * ggDensity * boost * ggRing.x * ggRing.x ) {
 			float kind = ggRand( id, 5u ) < s.b ? 0.0 : ggGreen;
 			// Meadow patches (world/meadow-patches.ts): yellower dry drifts, deeper green lush ones.
 			float patchN = ggNoise( p / 26.0 ) * 0.85 + ggNoise( p / 9.0 + vec2( 41.3, -17.9 ) ) * 0.45;
@@ -229,7 +230,12 @@ export class GpuGrass {
   constructor(
     private readonly renderer: WebGLRenderer,
     private readonly field: GrassField,
-    quality: { name: string; grassNear: number; antialias: boolean },
+    quality: {
+      name: string;
+      grassNear: number;
+      detailDensity: number;
+      antialias: boolean;
+    },
     season: string,
     tints: { dry: number[]; green: number[] },
   ) {
@@ -272,6 +278,7 @@ export class GpuGrass {
         ggCam: this.cam,
         ggFwd: this.fwd,
         ggBoost: { value: quality.grassNear },
+        ggDensity: { value: quality.detailDensity },
         ggGreen: { value: season === 'spring' ? 2 : 1 },
         ggCells: { value: cells },
         ggTime: worldUniforms.wsTime,

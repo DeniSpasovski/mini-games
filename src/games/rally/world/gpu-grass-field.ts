@@ -6,10 +6,10 @@ import type { TerrainSampler } from './heightfield';
  * camera, each texel = ground height, grass plants per m², straw share and metres clear of the road.
  */
 
-/** Texel size (m), texels per tile side, tiles per window side: a 768 m window. */
+/** Texel size (m), texels per tile side, tiles per window side: an 896 m window (past the far ring from anywhere in the middle tile). */
 export const TEXEL = 2;
 export const TILE = 32;
-export const TILES = 12;
+export const TILES = 14;
 export const WINDOW = TILE * TILES;
 
 export class GrassField {
@@ -38,13 +38,14 @@ export class GrassField {
       for (let i = 0; i < TILE; i++) {
         const k = (j * TILE + i) * 4;
         const y = h[j * n + i];
+        const slope =
+          Math.hypot(h[j * n + i + 1] - y, h[(j + 1) * n + i] - y) / TEXEL;
         this.scatter.grassAt(
           (tx * TILE + i + 0.5) * TEXEL,
           (tz * TILE + j + 0.5) * TEXEL,
+          1 - 1 / Math.sqrt(1 + slope * slope),
           spot,
         );
-        const slope =
-          Math.hypot(h[j * n + i + 1] - y, h[(j + 1) * n + i] - y) / TEXEL;
         out[k] = y;
         out[k + 1] = slope > 0.55 ? 0 : spot.density;
         out[k + 2] = spot.dry;
