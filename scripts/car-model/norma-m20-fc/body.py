@@ -19,7 +19,7 @@ import numpy as np
 from sdfkit import Scene, inter, lin, prof, smax, smin
 
 # Labels of the faces (index into PARTS in build.py).
-BODY, DARK, COCKPIT, GRILLE, ACCENT, CARBON, LAMP, BLACK = 0, 1, 2, 3, 4, 5, 6, 7
+BODY, DARK, COCKPIT, GRILLE, ACCENT, CARBON, LAMP, BLACK, SHIELD = 0, 1, 2, 3, 4, 5, 6, 7, 8
 
 WHEELBASE = 2.735
 FRONT_R = 0.2875
@@ -32,10 +32,10 @@ FLOOR_TOP = 0.05
 floor_top = lin((0.3, 0.095), (-0.36, FLOOR_TOP))
 
 # --- central tub -------------------------------------------------------------------------------------------------
-# Half width in plan: a blunt prow widening to a one-seat cockpit.
+# Half width in plan: a shield, wide from the cockpit to the front axle line, then tapering to a blunt prow.
 tub_w = prof(
-    (0.862, 0.085), (0.85, 0.115), (0.8, 0.14), (0.5, 0.19), (0.2, 0.245), (-0.2, 0.31), (-0.5, 0.35),
-    (-0.75, 0.37), (-1.75, 0.37),
+    (0.862, 0.14), (0.85, 0.17), (0.8, 0.2), (0.6, 0.25), (0.4, 0.32), (0.2, 0.365), (0.0, 0.39), (-0.2, 0.405),
+    (-0.5, 0.425), (-0.75, 0.45), (-1.2, 0.48), (-1.75, 0.49),
 )
 # Top on the centreline (side view): nose tip, bonnet, cowl; behind the cowl it is the cockpit coaming.
 tub_top = prof(
@@ -62,7 +62,7 @@ def under(z):
 # The shoulders sink away to the deck and the flat top rounds off to a dome toward the tail.
 TUB_REAR = -1.75
 cover_w = prof(
-    (-1.75, 0.37), (-2.0, 0.36), (-2.3, 0.33), (-2.6, 0.29), (-3.0, 0.24), (-3.3, 0.2), (-3.525, 0.18),
+    (-1.75, 0.49), (-2.0, 0.46), (-2.3, 0.4), (-2.6, 0.34), (-2.9, 0.29), (-3.2, 0.24), (-3.525, 0.2),
 )
 cover_top = prof(
     (-1.75, 0.72), (-1.95, 0.735), (-2.15, 0.735), (-2.4, 0.715), (-2.7, 0.675), (-3.0, 0.62), (-3.3, 0.545),
@@ -115,12 +115,13 @@ def nose_base(g):
     return inter(0.012, ax - base_w(g.Z), g.Y - base_top(g.Z), under(g.Z) - g.Y, g.Z - BASE_FRONT, -0.5 - g.Z)
 
 
-def channel_mesh(g):
-    """Mesh in the channel between a flank and its wing (the coolers' intakes), set back from the lip."""
+def channel_floor(g):
+    """Painted floor of the shallow channel between a flank and its wing, from the lip back."""
     ax = np.abs(g.X)
     top = base_top(g.Z) - 0.045
-    face = g.Z - (0.52 - (g.Y - 0.1) * 0.7)
-    return inter(0.008, (base_w(g.Z) - 0.03) - ax, ax - (pont_in(g.Z) + 0.03), g.Y - top, 0.06 - g.Y, face, -0.45 - g.Z)
+    return inter(
+        0.008, (base_w(g.Z) - 0.03) - ax, ax - (pont_in(g.Z) + 0.03), g.Y - top, under(g.Z) - g.Y, g.Z - 0.8, -0.45 - g.Z
+    )
 
 
 # --- front wing pontoons -------------------------------------------------------------------------------------------
@@ -158,10 +159,11 @@ LOUVRE_Z = (-0.17, 0.17)  # over the tyre
 
 
 # --- side pods + rear deck -------------------------------------------------------------------------------------------
-# Plan edge: sweeps out from the tub behind the front wheel (the floor shows beside it), full width from mid car to the tail.
+# Plan edge: close to the tub behind the front wheel (an open channel there, the floor shows in it), then a sharp sweep
+# out to full width from mid car to the tail.
 pod_out = prof(
-    (-0.36, 0.44), (-0.4, 0.47), (-0.5, 0.53), (-0.6, 0.6), (-0.8, 0.7), (-1.0, 0.8), (-1.2, 0.87),
-    (-1.4, 0.915), (-1.5, HALF_W), (-3.44, HALF_W), (-3.5, 0.915), (-3.525, 0.88),
+    (-0.36, 0.44), (-0.6, 0.46), (-0.85, 0.5), (-1.0, 0.58), (-1.1, 0.7), (-1.2, 0.82), (-1.3, 0.89),
+    (-1.4, 0.92), (-1.5, HALF_W), (-3.44, HALF_W), (-3.5, 0.915), (-3.525, 0.88),
 )
 pod_top = prof(
     (-0.36, 0.55), (-0.6, 0.525), (-1.0, 0.478), (-2.2, 0.47), (-3.0, 0.48), (-3.525, 0.47),
@@ -171,50 +173,61 @@ pod_bottom = lin((-3.06, FLOOR_TOP), (-3.07, 0.115), (-3.525, 0.19))
 TAIL = -3.525
 
 
+# Beside the cockpit each pod rises to a rounded crown, with a groove between it and the tub; behind the cockpit it
+# sinks back to the deck under the rear wing humps.
+pod_crown = prof((-0.36, 0.52), (-0.6, 0.545), (-0.9, 0.555), (-1.5, 0.555), (-2.0, 0.55), (-2.3, 0.53), (-2.6, 0.47))
+POD_GROOVE = 0.035  # the groove's width along the tub
+
+
 def pods(g):
     ax = np.abs(g.X)
-    d = inter(0.045, ax - pod_out(g.Z), g.Y - pod_top(g.Z), pod_bottom(g.Z) - g.Y)
+    edge = np.where(g.Z > TUB_REAR, tub_w(g.Z), cover_w(g.Z)) + POD_GROOVE
+    width = pod_out(g.Z) - edge
+    v = np.clip((ax - edge) / np.maximum(width, 1e-3), 0, 1)
+    wide = np.clip((width - 0.03) / 0.34, 0, 1)  # the crown grows with the pod: none on the strip along the tub
+    base = pod_top(g.Z)
+    top = base + np.maximum(pod_crown(g.Z) - base, 0) * (1 - np.abs(2 * v - 1) ** 4) * wide * wide * (3 - 2 * wide)
+    d = inter(0.045, ax - pod_out(g.Z), g.Y - top, pod_bottom(g.Z) - g.Y)
     return inter(0.015, d, TAIL - g.Z, g.Z + 0.36)
-
-
-# Outer side panel: full width and tall from the front wing back to where the pod reaches it, so the pod's swept
-# leading edge sits in a channel behind it (dark from above in the top view).
-plate_top = prof((-0.34, 0.6), (-0.5, 0.575), (-0.9, 0.51), (-1.3, 0.482), (-1.6, 0.474))
-
-
-def side_plate(g):
-    ax = np.abs(g.X)
-    return inter(0.012, 0.898 - ax, ax - HALF_W, g.Y - plate_top(g.Z), FLOOR_TOP - g.Y, g.Z + 0.34, -1.6 - g.Z)
 
 
 # --- rear wings (humps over the rear wheels) -------------------------------------------------------------------------
 rear_in = prof(
-    (-2.18, 0.9), (-2.25, 0.74), (-2.35, 0.6), (-2.5, 0.53), (-2.7, 0.5), (-3.0, 0.52), (-3.2, 0.57),
-    (-3.35, 0.63), (-3.525, 0.68),
+    (-2.18, 0.9), (-2.25, 0.74), (-2.35, 0.6), (-2.5, 0.53), (-2.7, 0.5), (-3.0, 0.5), (-3.525, 0.5),
 )
 rear_top = prof(
-    (-2.18, 0.44), (-2.3, 0.5), (-2.4, 0.565), (-2.55, 0.622), (-2.7, 0.645), (-2.85, 0.636),
-    (-3.0, 0.61), (-3.2, 0.565), (-3.4, 0.522), (-3.525, 0.505),
+    (-2.18, 0.44), (-2.3, 0.5), (-2.4, 0.565), (-2.55, 0.622), (-2.7, 0.645), (-2.85, 0.64),
+    (-3.0, 0.618), (-3.2, 0.588), (-3.4, 0.558), (-3.525, 0.545),
 )
+HUMP_SLOPE = 0.9  # on the car's left the hump's inner flank runs down to the engine cover at this slope
 
 
 def rear_wings(g):
     ax = np.abs(g.X)
-    d = inter(0.075, rear_in(g.Z) - ax, ax - HALF_W, g.Y - rear_top(g.Z), 0.3 - g.Y)
+    rin = rear_in(g.Z) - 0.03
+    left = inter(0.075, (cover_w(g.Z) - 0.01) - ax, g.Y - (rear_top(g.Z) - HUMP_SLOPE * np.maximum(rin - ax, 0)))
+    right = inter(0.075, rear_in(g.Z) - ax, g.Y - rear_top(g.Z))
+    d = inter(0.04, np.where(g.X > 0, left, right), ax - HALF_W, 0.3 - g.Y)
     return inter(0.015, d, TAIL - g.Z, g.Z + 2.18)
 
 
-# The deck drops into a channel between the engine cover and each rear wing, so the cover's flank stands tall.
-valley_floor = prof((-1.95, 0.47), (-2.2, 0.405), (-3.2, 0.4), (-3.4, 0.47))
+# On the car's right the deck drops into the exhaust bay between the engine cover and the rear wing (a bare metal heat
+# shield, `bay_shield`); the exhaust comes up out of its floor (parts.py).
+valley_floor = prof((-2.1, 0.52), (-2.3, 0.41), (-3.2, 0.4), (-3.42, 0.5))
 
 
 def valley(g):
     ax = np.abs(g.X)
-    out = np.minimum(rear_in(g.Z) - 0.03, 0.75)
+    out = np.minimum(rear_in(g.Z) - 0.03, cover_w(g.Z) + 0.24)
     f = np.clip((ax - (out - 0.12)) / 0.12, 0, 1)
     vf = valley_floor(g.Z)
     floor = vf + (0.475 - vf) * f * f * (3 - 2 * f)
-    return inter(0.02, (cover_w(g.Z) + 0.002) - ax, ax - out, floor - g.Y, g.Z + 1.95, -3.4 - g.Z)
+    return inter(0.02, (cover_w(g.Z) + 0.002) - ax, ax - out, floor - g.Y, g.Z + 2.12, -3.42 - g.Z, g.X)
+
+
+def bay_shield(g):
+    """The bay's floor and its outer wall, bare metal; the engine cover's flank stays paint."""
+    return inter(0, valley(g) - 0.006, (cover_w(g.Z) + 0.012) - np.abs(g.X))
 
 
 # --- engine cover + air box ------------------------------------------------------------------------------------------
@@ -224,7 +237,7 @@ def valley(g):
 BOX_FRONT = -1.56
 RIDGE_REAR = -3.2
 RIDGE_UP = 0.075  # the ridge stands this far above the cover
-collar_w = prof((-1.56, 0.29), (-1.8, 0.225), (-2.0, 0.165), (-2.2, 0.115), (-2.5, 0.105))
+collar_w = prof((-1.56, 0.33), (-1.8, 0.25), (-2.0, 0.18), (-2.2, 0.125), (-2.5, 0.105))
 collar_up = prof((-1.56, 0.13), (-1.8, 0.105), (-2.0, 0.085), (-2.2, RIDGE_UP))
 collar_round = lin((-1.56, 0.04), (-1.95, 0.012))  # how far the top's edge sits below its middle
 ROOF_FRONT = -1.5
@@ -232,8 +245,8 @@ ROOF_REAR = -2.2
 roof_w = prof(
     (-1.5, 0.118), (-1.6, 0.128), (-1.82, 0.128), (-1.98, 0.11), (-2.08, 0.085), (-2.16, 0.05), (-2.2, 0.0),
 )
-roof_top = prof((-1.5, 1.125), (-1.58, 1.155), (-1.7, 1.16), (-1.85, 1.115), (-2.0, 1.02), (-2.12, 0.9), (-2.2, 0.78))
-MOUTH = (1.066, 1.132, 0.098)  # y from, y to, half width
+roof_top = prof((-1.5, 1.11), (-1.58, 1.14), (-1.7, 1.145), (-1.85, 1.1), (-2.0, 1.01), (-2.12, 0.895), (-2.2, 0.78))
+MOUTH = (1.056, 1.118, 0.098)  # y from, y to, half width
 
 
 def _crowned(g, w, top, shoulder, k):
@@ -265,7 +278,7 @@ HOOP_TOP = 1.05
 HOOP_FOOT = 0.6
 HOOP_WALL = 0.045  # the side plates' thickness
 HOOP_BEAM = 0.055  # the beam's depth
-hoop_out = lin((0.6, 0.388), (1.05, 0.335))  # outer half width by height
+hoop_out = lin((0.6, 0.47), (1.05, 0.4))  # outer half width by height
 hoop_front = lin((0.6, -1.43), (0.985, -1.475), (1.0, -1.445))  # front edge z by height
 hoop_rear = prof((0.6, -1.76), (0.75, -1.715), (0.9, -1.655), (1.05, -1.62))
 
@@ -306,8 +319,8 @@ def cockpit(g):
 
 def side_outlet(g):
     """Comet-shaped outlet in each side panel ahead of the rear wheel."""
-    f = np.clip((g.Z + 2.22) / 0.26, 0, 1)
-    return inter(0.01, np.abs(g.Y - 0.31) - (0.012 + 0.03 * np.sin(np.pi * f**0.6)), -2.22 - g.Z, g.Z + 1.96, 0.895 - np.abs(g.X))
+    f = np.clip((g.Z + 2.36) / 0.2, 0, 1)
+    return inter(0.01, np.abs(g.Y - 0.31) - (0.012 + 0.026 * np.sin(np.pi * f**0.6)), -2.36 - g.Z, g.Z + 2.16, 0.895 - np.abs(g.X))
 
 
 def rear_vent(g):
@@ -345,7 +358,7 @@ def tunnels(g):
 # --- paint -----------------------------------------------------------------------------------------------------------
 # Second colour: a stripe down each edge of the nose's centre section into the lip, an arch over the face of each front
 # wing, and a stripe down the slanted shoulder on each flank of the engine cover (a row of engine gills stands out of it).
-stripe_w = lin((0.862, 0.03), (0.7, 0.05), (0.3, 0.075), (-0.45, 0.075), (-0.8, 0.0))
+stripe_w = lin((0.862, 0.025), (0.7, 0.035), (0.3, 0.05), (-0.45, 0.05), (-0.8, 0.0))
 LIP_DEPTH = 0.13
 ARCH = (0.665, 0.43, 0.1, 0.555)  # red dome under the arch: inner edge x, top y, corner radius; the arch's top y
 arch_back = lin((0.66, 0.6), (0.74, 0.45), (0.86, 0.2), (0.93, 0.1))
@@ -357,7 +370,7 @@ def accent(g):
     ax = np.abs(g.X)
     w = tub_w(g.Z)
     red = w - stripe_w(g.Z)  # the centre section stays body colour inside this
-    stripe = inter(0, red - ax, ax - (w + 0.02), -0.8 - g.Z, g.Z - 0.9)
+    stripe = inter(0, red - ax, ax - (w + 0.02), -0.8 - g.Z, g.Z - 0.9, (tub_side(g.Z) - 0.13) - g.Y)  # not down the side walls
     lip = inter(0, (BASE_FRONT - LIP_DEPTH) - g.Z, red - ax, ax - (ARCH[0] + 0.01), g.Y - 0.37)
     x0, y0, r, top = ARCH
     qx, qy = (x0 + r) - ax, g.Y - (y0 - r)
@@ -448,6 +461,34 @@ def lamp_pocket(g):
     return inter(0.004, lamp_outline(a, s0), -LAMP_BACK - q, w - 0.08)
 
 
+# Radiator intake: an opening in the forward face of each pod's sweep out, with the core set back from the skin.
+RAD_X = (0.535, 0.87)  # the opening, across the car (the skin outside it is HALF_W)
+RAD_Y = (0.11, 0.42)
+RAD_DEPTH = 0.05  # the core, behind the pod's face
+RAD_R = 0.028  # corner radius
+
+
+def _rad(g):
+    """(the opening's outline seen from ahead, depth behind the pod's forward face) at each point."""
+    ax = np.abs(g.X)
+    h = 0.01
+    slope = (pod_out(g.Z - h) - pod_out(g.Z + h)) / (2 * h)
+    depth = (pod_out(g.Z) - ax) / np.sqrt(1 + slope**2)
+    outline = inter(RAD_R, RAD_X[0] - ax, ax - RAD_X[1], RAD_Y[0] - g.Y, g.Y - RAD_Y[1])
+    return np.maximum(np.maximum(outline, g.Z + 0.7), -1.5 - g.Z), depth
+
+
+def radiator_intake(g):
+    outline, depth = _rad(g)
+    return smax(outline, depth - RAD_DEPTH, 0.006)
+
+
+def radiator_core(g):
+    """The pocket's back wall is the core's mesh."""
+    outline, depth = _rad(g)
+    return np.maximum(outline - 0.01, np.abs(depth - RAD_DEPTH) - 0.004)
+
+
 def nose_underside(g):
     """The underside of the raised nose is bare carbon, not paint."""
     ax = np.abs(g.X)
@@ -462,14 +503,14 @@ def body_ops(g):
         ('add', nose_base(g), BODY, 0.02),
         ('add', rear_wings(g), BODY, 0.06),
         ('add', pontoon(g), BODY, 0.012),
-        ('add', side_plate(g), BODY, 0.012),
+        ('add', channel_floor(g), BODY, 0.012),
         ('add', keel(g), BODY, 0.01),
         ('cut', valley(g), BODY, 0.02),
         ('bump', cover_gills(g), BODY, 0),
         ('paint', accent(g), ACCENT, 0),
+        ('paint', bay_shield(g), SHIELD, 0),
         ('paint', gill_mouths(g), DARK, 0),
         ('paint', nose_underside(g), DARK, 0),
-        ('add', channel_mesh(g), GRILLE, 0.006),
         ('add', air_base(g), BLACK, 0.01),
         ('add', air_roof(g), CARBON, 0.012),
         ('cut', well(g, FRONT_HUB, 0.335, 0.297, 0.605), DARK, 0.012),
@@ -482,6 +523,8 @@ def body_ops(g):
         ('cut', air_box_mouth(g), DARK, 0.008),
         ('cut', tail_panel(g), GRILLE, 0.01),
         ('cut', side_outlet(g), DARK, 0.008),
+        ('cut', radiator_intake(g), DARK, 0.006),
+        ('paint', radiator_core(g), GRILLE, 0),
         ('cut', rear_vent(g), DARK, 0.01),
     ]
 

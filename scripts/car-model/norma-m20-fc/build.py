@@ -31,7 +31,7 @@ MATERIALS = [
 # 'bodyaccent' is painted too: model.source.json `atlas.flatParts` gives it the livery's second colour.
 SHELL = {
     body.BODY: 'body', body.DARK: 'trim', body.COCKPIT: 'interior', body.GRILLE: 'mesh', body.ACCENT: 'bodyaccent',
-    body.CARBON: 'carbon', body.LAMP: 'lamphousing', body.BLACK: 'trim',
+    body.CARBON: 'carbon', body.LAMP: 'lamphousing', body.BLACK: 'trim', body.SHIELD: 'satin',
 }  # fmt: skip
 
 

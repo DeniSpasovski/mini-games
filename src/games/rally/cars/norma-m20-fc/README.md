@@ -5,13 +5,14 @@ from the maker's dimensioned drawings and from photos of the cars: no third-part
 RWD, 600 kg, a Honda race V8 with about 750 hp behind the driver, ultra-soft slicks. Test car (`hideInProd`).
 
 - **Body:** raised wedge nose (centre section over wide low flanks), blunt front wings with a lamp pocket in each, tall
-  side panels, rear wing humps; one seat on the centre line. Wide black rear roll hoop (two side plates and a flat
+  open channel behind each front wheel that ends in a radiator intake, rounded side pods beside a wide centre tub, rear wing humps running to the tail, an exhaust bay with a
+  bare metal heat shield on the right; one seat on the centre line. Wide black rear roll hoop (two side plates and a flat
   beam). The engine cover steps up in three levels: a slanted shoulder, a raised middle, and the air box's black base
   running back as a flat ridge. Only the roof scoop on it is carbon.
 - **Hard parts:** splitter with two nose pylons, two swept dive planes on each front corner, wing louvres, flat floor
   running into two venturi tunnels under the tail, full-width three-element wing on swan-neck mounts, front hoop
   and roof bars, mirrors on the cage, head lamps (one round projector under a clear cover in each front
-  wing), tail lamps, exhaust up through the right of the deck, seat and steering wheel.
+  wing), tail lamps, short exhaust out of the bay floor, seat and steering wheel.
 - **Paint:** red with yellow stripes (nose edges and lip, an arch on each front wing, a stripe down each flank of the engine
   cover carrying a row of engine gills that open to the rear). The stripes are cut in the mesh (`body.py` `accent`), not drawn on
   charts. No logos or lettering.

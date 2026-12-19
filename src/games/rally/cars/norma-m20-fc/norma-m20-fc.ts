@@ -219,7 +219,8 @@ export const normaM20Fc: CarDef = {
     },
     // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
     profile,
-    doorBadge: { z: 0.55, y: 0.3 },
+    // On the side pod between the open channel behind the front wheel and the outlet ahead of the rear wheel.
+    doorBadge: { z: -0.255, y: 0.3 },
     gltf: {
       file: 'norma_m20_fc.glb',
       credit: "own model, built in code from the maker's drawings and photos",

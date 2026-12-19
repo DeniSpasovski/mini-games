@@ -168,7 +168,7 @@ def diffuser():
 
     out = [fin(sum(B.TUNNEL_X) / 2, roof + 0.004), fin(B.TUNNEL_X[1], roof - 0.07)]
     for x in (0.7, 0.86):
-        out.append(both(prism([(-3.075, 0.036), (back, 0.036), (back, 0.196), (-3.075, 0.121)], x - 0.004, x + 0.004, 'x')))
+        out.append(both(prism([(-3.075, 0.036), (back, 0.036), (back, 0.16), (-3.075, 0.105)], x - 0.004, x + 0.004, 'x')))
     return np.concatenate(out)
 
 
@@ -273,12 +273,13 @@ def tail():
 
 
 def exhaust():
-    """One pipe up out of the deck on the car's right, between the engine cover and the rear wing."""
-    axis = np.array([-0.1, 0.8, -0.6])
+    """One short pipe angled up and back out of the floor of the exhaust bay on the car's right (body.py `valley`); its
+    end stays under the deck line."""
+    axis = np.array([-0.05, 0.6, -0.8])
     axis /= np.linalg.norm(axis)
-    at = (-0.4325, 0.36, -2.375)
-    pipe = lathe(at, axis, [(0.0, 0.038), (0.285, 0.038), (0.285, 0.046), (0.275, 0.048), (0.0, 0.048)])
-    bore = lathe(at, axis, [(0.075, 0.01), (0.28, 0.0385)])  # dark, so the pipe reads hollow
+    at = (-0.45, 0.33, -2.3)
+    pipe = lathe(at, axis, [(0.0, 0.038), (0.2, 0.038), (0.2, 0.046), (0.19, 0.048), (0.0, 0.048)])
+    bore = lathe(at, axis, [(0.06, 0.01), (0.195, 0.0385)])  # dark, so the pipe reads hollow
     return pipe, bore
 
 
