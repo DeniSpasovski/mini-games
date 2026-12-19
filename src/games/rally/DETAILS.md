@@ -694,7 +694,6 @@ side way's tile by class), then `setProps` patches (`{ op: 'setProps', edge, fro
 whose paving changes along it is drawn in one mesh per stretch, the change square across at the span's end. Not yet
 read from the track: lane counts over part of a way (the section is still one per way), the condition (the tiles' own
 artwork shows it), The Jackie's concrete stretch (`NetworkDef.pavement`, by stage station). Tests: `tests/rally/road-props`.
-
 Step 2 (`NetworkDef.throughJunctions`, Vodno): **through junctions**. Where two arms of a T are one road
 (`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third at 45 deg or more,
 judged at the node and 16 m out) that road is not cut back: `joinThrough` bends its two ways into one line, so pavement,
