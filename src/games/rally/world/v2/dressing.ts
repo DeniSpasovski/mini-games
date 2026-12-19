@@ -770,10 +770,10 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
             s0,
             s1,
             (i: number) => {
+              // (a fill wall is a parapet on the ground, its face at PARAPET_IN as drawn (mesh.ts `walls`): solid from
+              // there out, not from the template's cut-wall line half a metre behind it)
               const tt =
-                kind === WALL_CUT
-                  ? t(i)
-                  : sg * (foot + w.tpl.daylight.wallOffset + 0.3);
+                kind === WALL_CUT ? t(i) : sg * (foot + PARAPET_IN + 0.3);
               return lane ? tt - sg * 0.17 : tt;
             },
             kind === WALL_CUT ? 3 : PARAPET_H,

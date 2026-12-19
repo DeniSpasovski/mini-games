@@ -6,6 +6,7 @@ import {
   type MeshStandardMaterial,
   type Vector3,
 } from 'three';
+import { plainDepthMaterial } from '../engine/materials';
 import { mapSeason } from '../maps/shared/climate';
 import { farShadowCaster } from './far-shadow';
 import { CHUNK_CELLS, deRidge } from './heightfield';
@@ -727,7 +728,10 @@ export class TerrainRenderer {
     if (old) {
       this.keep(old);
       old.mesh.geometry = geometry;
-      old.mesh.material = getTerrainMaterial(w.lod > 0, this.holed.has(k));
+      const mat = getTerrainMaterial(w.lod > 0, this.holed.has(k));
+      old.mesh.material = mat;
+      if (old.mesh.castShadow)
+        old.mesh.customDepthMaterial = plainDepthMaterial(mat);
       old.lod = w.lod;
       return;
     }
@@ -743,6 +747,8 @@ export class TerrainRenderer {
     mesh.receiveShadow = true;
     if (this.opts.castShadow) {
       mesh.castShadow = true;
+      // Its own shadow-pass program from the first tile: three's shared one switches by draw order.
+      mesh.customDepthMaterial = plainDepthMaterial(mesh.material);
       farShadowCaster(mesh);
     }
     mesh.matrixAutoUpdate = false;

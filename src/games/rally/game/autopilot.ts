@@ -1,3 +1,8 @@
+import {
+  CHICANE_SPEED,
+  chicaneAhead,
+  chicaneLine,
+} from '../maps/shared/chicane';
 import { roadSurfaceAt } from '../maps/shared/types';
 import type { VehicleControls } from '../physics/types';
 import { PHYSICS_HZ, type Vehicle } from '../physics/vehicle';
@@ -21,6 +26,10 @@ const REF_MU = 0.86;
 const BRAKE_GAIN = 0.15;
 const BRAKE_REF_DECEL = 13.4;
 
+/** The foot brake after the finish line (0..1) at speed, and how fast it builds up (pedal per second). */
+const FINISH_BRAKE = 0.9;
+const FINISH_BRAKE_RAMP = 3;
+
 export class Autopilot {
   /** 0..1, scales cornering speed (1 = brave). */
   aggression = 0.6;
@@ -36,6 +45,8 @@ export class Autopilot {
   private progress = 0;
   /** Signed distance from the centreline at the last drive() (+ = left). */
   lateral = 0;
+  /** The foot brake of the stop after the finish line (kept here: the game rewrites the car's pedals every frame). */
+  finishBrake = 0;
 
   constructor(private road: Road) {}
 
@@ -67,8 +78,21 @@ export class Autopilot {
     const beta = moving ? Math.atan2(vLat, Math.max(0.5, vLong)) : 0;
 
     // Pure pursuit relative to the direction of travel.
-    const look = 8 + Math.max(0, speed) * 0.5;
+    // (in a tyre chicane a short look: pure pursuit cuts the corners, the walls' ends stand on that line)
+    const inChicane = chicaneAhead(this.road.def.chicanes, this.progress) === 0;
+    const railed = this.road.def.railed;
+    const look = inChicane
+      ? 5 + Math.max(0, speed) * 0.2
+      : railed
+        ? 6 + Math.max(0, speed) * 0.35
+        : 8 + Math.max(0, speed) * 0.5;
     const t = this.road.at(this.progress + look);
+    // (a tyre chicane: aim at its line, beside the centre; left = (tz, -tx))
+    const cl = chicaneLine(this.road.def.chicanes, this.progress + look);
+    if (cl) {
+      t.x += t.tz * cl;
+      t.z -= t.tx * cl;
+    }
     const travel = moving
       ? Math.atan2(v.velocity.x, v.velocity.z)
       : Math.atan2(v.forward.x, v.forward.z);
@@ -80,6 +104,15 @@ export class Autopilot {
     const delta = alpha * 1.6 + beta * 1.0;
     // Steer input + = right.
     out.steer = Math.max(-1, Math.min(1, -delta / maxSteer));
+    // (rails along both edges: pull back once the car's side comes within half a metre of the pavement edge)
+    if (railed && q.found) {
+      const over = Math.abs(q.lateral) - (q.halfWidth - 1.4);
+      if (over > 0)
+        out.steer = Math.max(
+          -1,
+          Math.min(1, out.steer + Math.sign(q.lateral) * over * 0.5),
+        );
+    }
 
     // Speed plan: for each point ahead, the speed we could still brake down
     // to its cornering limit (v^2 = v_corner^2 + 2 a d); take the minimum.
@@ -110,6 +143,13 @@ export class Autopilot {
       const braking = Math.max(0, d - flight);
       target = Math.min(target, Math.sqrt(vc * vc + 2 * decel * braking));
     }
+    // (a tyre chicane ahead: brake to walking-pace-plus in time, hold it through the walls)
+    const toChicane = chicaneAhead(this.road.def.chicanes, this.progress);
+    if (toChicane < Infinity)
+      target = Math.min(
+        target,
+        Math.sqrt(CHICANE_SPEED * CHICANE_SPEED + 2 * decel * toChicane),
+      );
     const lateral = q.found ? q.lateral : 0;
     this.lateral = lateral;
     target *= 1 - Math.min(0.5, Math.max(0, Math.abs(lateral) - 1.5) * 0.12);
@@ -147,7 +187,7 @@ export function finishStopControls(
   v: Vehicle,
   out: VehicleControls,
 ): VehicleControls {
-  const prevBrake = out.brake;
+  const prevBrake = pilot.finishBrake;
   pilot.drive(v, out);
   const sp = Math.abs(v.speed);
   // Pull back towards the centreline while slowing down (+lateral = left -> steer right).
@@ -155,20 +195,26 @@ export function finishStopControls(
   out.throttle = 0;
   out.handbrake = 0;
   // Below 0.3 m/s release so Vehicle auto-hold (engages < 0.5 m/s, no pedals) parks it.
-  // (A floor of 0.45: a weak-braked car creeping on a slight downhill must still stop - and below walking pace a firm
-  // brake: on a 3 % run-out the 0.45 floor held a car at a steady 1.2 km/h crawl, never slow enough to park.)
-  let brake = sp > 0.3 ? (sp < 1.5 ? 0.9 : Math.min(0.7, 0.45 + sp / 40)) : 0;
+  // Firm while there is speed to shed (the car's own ABS keeps the tyres at their peak, so no lockup), easing off as
+  // it slows so the nose settles, and below walking pace a firm brake: on a 3 % run-out a lighter pedal held a car
+  // at a steady 1.2 km/h crawl, never slow enough to park.
+  let brake =
+    sp > 0.3 ? (sp < 1.5 ? 0.9 : Math.min(FINISH_BRAKE, 0.45 + sp / 20)) : 0;
   // A short run-out (the road ends soon after the line): brake as hard as the ABS allows while the stopping
   // distance at ~0.5 g does not fit into the road left.
   if (sp > 3 && pilot.roadLeft - 10 < ((sp * sp) / (2 * 5)) * 1.3) brake = 1;
-  // ABS (called once per physics step): locked wheels can't steer - from 150 km/h on gravel 0.7 locked all four and
-  // slid the car off a bend. Eased, not switched every step (that bounced the car on its springs).
+  // Built up smoothly (never a stab: the car dips onto its nose and the tyres load up). Without the car's ABS (the
+  // setting is off, or a car without one) the pilot eases the pedal itself from locked wheels - eased, not switched
+  // every step (that bounced the car on its springs).
   if (sp > 3) {
-    const locking = v.wheels.some((w) => w.contact && w.slipRatio < -0.2);
+    const locking =
+      (!v.abs || v.def.noAbs) &&
+      v.wheels.some((w) => w.contact && w.slipRatio < -0.2);
     brake = locking
       ? prevBrake - 3 / PHYSICS_HZ
-      : Math.min(brake, prevBrake + 1.5 / PHYSICS_HZ);
+      : Math.min(brake, prevBrake + FINISH_BRAKE_RAMP / PHYSICS_HZ);
   }
-  out.brake = Math.max(0, brake);
+  pilot.finishBrake = Math.max(0, brake);
+  out.brake = pilot.finishBrake;
   return out;
 }

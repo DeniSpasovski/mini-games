@@ -57,7 +57,7 @@ into `DETAILS.md`, never up.
 
 **Write short** - how things work NOW, for someone who has not seen the session; not a diary.
 
-- README: aim for 60 lines, 120 at most (`tests/readme-length.test.ts`); a `DETAILS.md` past a few hundred lines gets condensed, not appended to.
+- README: aim for 60 lines, 120 at most (`tests/readme-length.test.ts`); a `DETAILS.md` is condensed, not appended to: rally's (the core reference) is capped at 1,400 lines / 180 KB, the others at 800 lines / 90 KB (`tests/details-length.test.ts`).
 - Say each fact once and link to it; name the code (file, function, setting) instead of retelling it.
 - Keep: what it is, how to use it, how it is wired, rules that must not break, the reason for a non-obvious decision (one sentence).
 - Leave out: history ("was X", rounds, dates - git has it), trial-and-error, bench logs, numbers that rot, trivia, what code /
@@ -91,7 +91,7 @@ into `DETAILS.md`, never up.
   `TOY-STORE.md`, `ANIMAL-ISLAND.md`, `CONSTRUCTION-SITE.md` (map design, roster, open tasks)
 - `sources/cars/<car>/`, `sources/maps/<map>/` - files the user shared, git-ignored, never served. Models / data / licence files
   get a row in that folder's `DETAILS.md`; reference photos only in the local `NOTES.md`.
-- `scripts/ci-affected.mjs` - which integration tests CI runs for a change (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
+- `scripts/ci-affected.mjs` - which integration tests CI runs for a change, `scripts/ci-shards.mjs` - how CI splits the slow suites into balanced shards (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
 - `scripts/<dir>/`: bake and tool scripts; the header of each says what it does, its inputs and how to run it. Directories: `car-model` (GLB / STL car import: scan,
   segment, convert, rims, boxy profile, cockpit, lamp sheets; the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
   `asphalt`, `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
@@ -104,7 +104,7 @@ into `DETAILS.md`, never up.
 
 - `new-minigame` - add a game to the portal
 - `hole-content` - Hole Island item or map
-- `rally-maps` - create / edit rally maps, map viewer (bridges / underpasses: its own section)
+- `rally-maps` - create / edit rally maps, map viewer (bridges / underpasses and joins / paving on country roads: their own sections)
 - `rally-content` - rally assets and cars (procedural builders, LODs, liveries)
 - `rally-car-import` - import a 3D car model (LICENCE GATE first; every car gets its boxy `profile.ts`, step 6c; worked
   examples `cars/skoda-rally/`, `cars/bimmer-m3/`)

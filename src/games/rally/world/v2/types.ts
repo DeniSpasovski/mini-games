@@ -191,6 +191,20 @@ export type NetworkPatch =
    * centred between the two lanes' edge lines: a split's divider the import has no line for (drive videos). Its start
    * is a rigid nose facing the traffic (`cushion` lists its barrels); it stops where the gap gets too narrow for it.
    */
+  /**
+   * A white chevron gore on the edge's side (0 left, 1 right) over [from, to] (m along it), between it and the roadway
+   * beside it: an exit lane sharing that roadway's lane line up to the gore's tip (`from`). The outline runs along the
+   * other roadway's edge line and from the tip out to this edge's line at the wide end (`to`), chevrons between; this
+   * edge's own line on that side starts at `to`.
+   */
+  | {
+      op: 'paintGore';
+      edge: string;
+      side: 0 | 1;
+      from: number;
+      to: number;
+      note?: string;
+    }
   | {
       op: 'divider';
       edge: string;
@@ -211,7 +225,7 @@ export type NetworkPatch =
     };
 
 /** Region packs: which templates a map's OSM classes get (`templates.ts`). */
-export type PackId = 'nyc' | 'mk-rural' | 'pa-forest';
+export type PackId = 'nyc' | 'mk-rural' | 'pa-forest' | 'de-forest';
 
 export interface NetworkDef {
   data: NetworkData;
@@ -221,6 +235,11 @@ export interface NetworkDef {
    * map's roadbed outlines run inside the painted edge lines there).
    */
   surveyWidthsFrom?: number;
+  /**
+   * Stage stations before this one (m) are no corridor: the other carriageway there keeps its own heights, as past the
+   * run-out's start (a stage driven the other way: where the first stage ran out).
+   */
+  corridorFrom?: number;
   /**
    * The carriageways' surveyed cross slope (scripts/realmap/lidar_bank.py): x, z, dx, dz, fall per point - a point on a
    * carriageway's middle, its direction of travel and the slope across it (m per m, + = the left side higher). A one-way
@@ -266,6 +285,8 @@ export interface NetworkDef {
      * rises, even where the cut alone would be a grass bank; the bank starts at its top (drive video 1:39).
      */
     lowWall?: number;
+    /** With `lowWall`: the wall's ends stand square at its full height (a block, an old abutment), no wing stepping down. */
+    squareEnds?: boolean;
     /** The outer barrier of that stretch (both carriageways) in place of the template's ('none': an open verge). */
     barrier?: 'jersey' | 'guard_rail' | 'none';
     /** The barrier at the foot of a cut wall there in place of the template's `cutBarrier` ('none': the wall is the edge). */
@@ -288,6 +309,35 @@ export interface NetworkDef {
    * lane 1:05-1:20, west of the Queens Blvd tunnel).
    */
   medianFences?: { from: number; to: number }[];
+  /**
+   * Raised round flower beds by the road (aerial photos): a lawn top `h` m over the land at its centre inside a stone
+   * edging of radius `r` (m); `wall` = a higher, darker wall along part of its edge (degrees from +x towards +z, `from`
+   * to `to`, `h` m over the land at the centre); `paving` = the paved yard round it (x, z outline), slabs on the land up
+   * to the bed's edging.
+   */
+  beds?: {
+    x: number;
+    z: number;
+    r: number;
+    h: number;
+    wall?: { from: number; to: number; h: number };
+    paving?: number[];
+    note?: string;
+  }[];
+  /**
+   * Side-road mouths on the stage road, corner by corner (`mouths.ts`): the mouth whose node lies near `at` (m along the
+   * stage road) on `side` (and on OSM edge `edge`, where given) rounds its corners off over `reach` (m back from the
+   * corner along both edges: the corner before the side road along the stage road, the one after; 0 = square).
+   * Measured one by one on aerial photos: some corners are square, some round off half a metre, some sweep wide.
+   * Unlisted: a gravel mouth's own MOUTH_REACH, 1 m on an asphalt one.
+   */
+  mouthCorners?: {
+    at: number;
+    side: 'L' | 'R';
+    edge?: string;
+    reach: [number, number];
+    note?: string;
+  }[];
   /**
    * Stretches (m along the stage road; the opposite carriageway by its stage station) where white delineator posts
    * stand on a carriageway's median Jersey: one slot every `every` m (default 60) and a share `missing` of them knocked
@@ -333,6 +383,11 @@ export interface NetworkDef {
   weatheredBarriers?: { from: number; to: number }[];
   /** Stretches of the stage road (m along) whose lane line is double solid white whatever the curve (`solidLaneRadius`). */
   solidLanes?: { from: number; to: number }[];
+  /**
+   * The edge line beside a ramp's lane merging in / splitting off: a dot `dash` m long every `every` m (the US lane-drop
+   * dotted line), in place of the engine's 3 m dash every 9 m.
+   */
+  rampLineDots?: { dash: number; every: number };
   /** The gores of the ramps leaving / joining the stage road hatched in white (paint between their edge lines). */
   goreHatch?: boolean;
   /** Groups of white bars across the stage road's lanes (m along: the first bar of each group; 5 bars, 4 m apart). */
@@ -364,13 +419,30 @@ export interface NetworkDef {
     headwall?: 'stone' | 'concrete';
     /** Share of the sky light its roof takes off (default TUNNEL_SHADE): less in a hall lit from its open sides. */
     shade?: number;
+    /**
+     * The plates over a carriageway's bore where it enters (drive videos), in place of the engine's (name plate on the
+     * left, one clearance plate on the right): the street's name plate and the posted clearance over each lane (left,
+     * right lane). 'opposite': the parkway's other carriageway (not the tunnel lanes beside it).
+     */
+    entryPlates?: {
+      carriageway: 'stage' | 'opposite';
+      clearances: [string, string];
+    }[];
   }[];
   /**
    * Exit ramps (OSM way id) whose outer rail starts this far along them (m) in place of 80 m past where they leave the
    * road (drive videos: the rail runs off along the ramp from where its lane opens). `kind` 'jersey': a low concrete
-   * barrier in place of the rail, on along the foot of the ramp's cut walls too.
+   * barrier in place of the rail, on along the foot of the ramp's cut walls too. `to`: on-ramps, the outer rail runs on
+   * to this far (m) short of where the ramp joins the road, in place of 80 m (on to the parapet the merge lane meets).
+   * `deck` 'jersey': on the ramp's deck its outer edge is a Jersey, the road's own run on (no parapet of its own).
    */
-  rampRails?: { way: string; from: number; kind?: 'jersey' }[];
+  rampRails?: {
+    way: string;
+    from?: number;
+    to?: number;
+    kind?: 'jersey';
+    deck?: 'jersey';
+  }[];
   /**
    * Stretches of a way (its edge id as in `NetworkPatch`, m along it) where the land beside it is a graded grass bank,
    * never a retaining wall (drive videos: the rail along an exit ramp with grass behind it).
@@ -383,6 +455,9 @@ export interface NetworkDef {
    */
   deckStyles?: {
     way: string;
+    /** Only the decks of the way between these metres along it (a stage road made of several OSM ways). */
+    from?: number;
+    to?: number;
     facing?: 'steel' | 'concrete';
     abutment?: 'stone' | 'concrete';
     /**
