@@ -2,6 +2,7 @@ import {
   AddEquation,
   Color,
   CustomBlending,
+  type DirectionalLight,
   DepthTexture,
   HalfFloatType,
   LinearFilter,
@@ -24,6 +25,13 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { gradeUniforms } from './grade';
+import {
+  ExposureMeter,
+  GpuTimer,
+  LightShafts,
+  TemporalAA,
+  TRIALS,
+} from './post-trials';
 import { MotionBlur, type MotionSpin } from './motion-blur';
 import { worldUniforms } from './world-shading';
 
@@ -400,6 +408,12 @@ function quadMaterial(
   });
 }
 
+export interface TrialHooks {
+  sun: DirectionalLight;
+  /** The metered frame: centre-weighted mean log2 luminance of the picture. */
+  onMeter: (log2: number) => void;
+}
+
 export interface PostFxOptions {
   /** `Environment.lightNeed`: the night glow around lamps and reflectors from LIGHTS_MIN_NEED up. */
   night: number;
@@ -530,6 +544,12 @@ export class PostFx {
   private readonly gtao: GTAOPass;
   private readonly output = new OutputPass();
   readonly opts: PostFxOptions;
+  /** Trials (engine/post-trials.ts, URL flags): temporal anti-aliasing, the exposure meter, sun shafts, GPU timer. */
+  private readonly taa = TRIALS.taa ? new TemporalAA() : null;
+  private readonly meter = TRIALS.meter ? new ExposureMeter() : null;
+  private readonly shafts = TRIALS.shafts ? new LightShafts() : null;
+  private readonly timer: GpuTimer;
+  private hooks: TrialHooks | null = null;
   /**
    * Day: the scene is drawn exactly as on the canvas and the effects work on an HDR estimate of it (SANITIZE / ENCODE),
    * so with them off the picture is unchanged. Night: the scene is drawn linear and `OutputPass` tone maps it (the
@@ -557,7 +577,7 @@ export class PostFx {
     const depthTexture = new DepthTexture(1, 1);
     this.scene = new WebGLRenderTarget(1, 1, {
       type: HalfFloatType,
-      samples: antialias ? 4 : 0,
+      samples: antialias && !TRIALS.taa ? 4 : 0,
       depthTexture,
     });
     this.display = this.opts.night <= 0;
@@ -622,6 +642,7 @@ export class PostFx {
       scaledDepth(m, this.depthUvScale);
     // The grade lives in the tone-mapping chunk; OutputPass needs the shared uniforms or it renders ungraded.
     Object.assign(this.output.material.uniforms, gradeUniforms);
+    this.timer = new GpuTimer(renderer);
     this.set(this.opts);
     renderer.domElement.addEventListener('resized', this.onResize);
     this.resize();
@@ -638,6 +659,10 @@ export class PostFx {
   /** True when any effect is on or the scene is drawn at a render scale (else the caller renders directly). */
   get active(): boolean {
     return (
+      !!this.taa ||
+      !!this.meter ||
+      !!this.shafts ||
+      this.timer.on ||
       this.nightOn ||
       this.opts.day > 0 ||
       this.opts.ao ||
@@ -703,6 +728,8 @@ export class PostFx {
     }
     this.nightBloom.setSize(w, h);
     this.gtao.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+    this.taa?.setSize(w, h);
+    this.shafts?.setSize(w, h);
     this.output.setSize(w, h);
     this.applyScale();
   }
@@ -713,6 +740,7 @@ export class PostFx {
    */
   setMotionRigid(rigid: Object3D | null, spin: MotionSpin | null = null): void {
     this.motionRigid = rigid;
+    this.taa?.setRigid(rigid);
     this.motionSpin = spin;
     this.motionBlur?.setRigid(rigid, spin);
   }
@@ -812,22 +840,68 @@ export class PostFx {
   render(shutter?: Shutter): boolean {
     const r = this.renderer;
     const autoClear = r.autoClear;
+    const t = this.timer;
+    t.poll();
     this.sanitize.uniforms.tDiffuse.value = this.scene.texture;
-    if (shutter && shutter.samples > 1) this.renderShutter(shutter, autoClear);
+    const photo = this.opts.photo;
+    const blurring = !!shutter && shutter.samples > 1;
+    const taa = this.taa && !photo && !blurring ? this.taa : null;
+    if (!taa) this.taa?.reset();
+    t.begin('scene');
+    if (blurring && shutter) this.renderShutter(shutter, autoClear);
     else {
+      const w = this.scene.viewport.z;
+      const h = this.scene.viewport.w;
+      taa?.jitter(this.camera, w, h);
       r.setRenderTarget(this.scene);
       r.render(this.world, this.camera);
+      taa?.unjitter(this.camera);
       r.autoClear = false;
       this.pass(this.sanitize, this.a);
     }
 
     if (this.opts.ao) {
+      t.begin('ao');
       this.gtao.render(r, this.b, this.a, 0, false);
       this.swap();
     }
 
-    const photo = this.opts.photo;
+    const hooks = this.hooks;
+    if (this.shafts && hooks && this.display) {
+      t.begin('shafts');
+      if (
+        this.shafts.render(
+          r,
+          this.quad,
+          this.a,
+          this.scene,
+          this.depthUvScale.value,
+          this.camera,
+          hooks.sun,
+          r.toneMappingExposure,
+          (this.world.fog as { density?: number } | null)?.density ?? 0,
+          this.b,
+        )
+      )
+        this.swap();
+    }
+
+    if (taa) {
+      t.begin('taa');
+      taa.resolve(
+        r,
+        this.quad,
+        this.a,
+        this.scene,
+        this.depthUvScale.value,
+        this.camera,
+        this.b,
+      );
+      this.swap();
+    }
+
     if (this.opts.motion > 0 && !photo) {
+      t.begin('motion');
       if (!this.motionBlur) {
         this.motionBlur = new MotionBlur(this.motionRigid, this.motionSpin);
         this.motionBlur.setSize(this.a.width, this.a.height);
@@ -847,6 +921,13 @@ export class PostFx {
       )
         this.swap();
     } else this.motionBlur?.reset();
+
+    if (this.meter && hooks) {
+      t.begin('meter');
+      this.meter.update(r, this.quad, this.a, hooks.onMeter);
+    }
+    t.begin('effects');
+
     if (photo) {
       const u = this.lens.uniforms;
       const h = this.a.height;
@@ -932,14 +1013,28 @@ export class PostFx {
       u.aspect.value = look.width / look.height;
       this.pass(this.look, null);
     }
+    t.end();
     r.autoClear = autoClear;
     return !shutter || this.shutter.done >= this.shutter.total;
+  }
+
+  /** What the trials need from the game: the sun (shafts) and where a meter reading goes (exposure). */
+  attach(hooks: TrialHooks): void {
+    this.hooks = hooks;
+  }
+
+  /** GPU ms per pass (`?gputime=1`; empty without the timer extension). */
+  timings(): Record<string, number> {
+    return this.timer.timings();
   }
 
   dispose(): void {
     this.shutterMean?.dispose();
     this.renderer.domElement.removeEventListener('resized', this.onResize);
     for (const t of [this.scene, this.a, this.b, ...this.mips]) t.dispose();
+    this.taa?.dispose();
+    this.meter?.dispose();
+    this.shafts?.dispose();
     for (const m of [
       this.sanitize,
       this.sanitizeAdd,

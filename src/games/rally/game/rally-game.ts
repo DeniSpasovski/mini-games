@@ -825,6 +825,10 @@ export class RallyGame {
           MOTION_SHUTTER[this.opts.settings.motionBlur],
         ),
       );
+    this.post?.attach({
+      sun: this.env.sun,
+      onMeter: (log2) => this.env.meter(log2),
+    });
     this.post?.setMotionRigid(this.model.root, this.model.motionSpin);
     if (q.name !== 'low' && GLARE)
       this.glare = new SunGlare(this.renderer, this.scene, this.camera);

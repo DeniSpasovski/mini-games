@@ -35,6 +35,9 @@ import {
 } from 'three';
 import { carSurroundUniforms } from './car-reflections';
 import { urlParam } from './url-param';
+
+/** Trial `?meter=1`: the frame brightness (mean log2 luminance) open ground has at lift 1 (`?meterkey=` to try others). */
+const METER_KEY = Number(urlParam('meterkey') ?? -2);
 import {
   canopyLift,
   daylight,
@@ -1070,7 +1073,9 @@ export class Environment {
           : this.def.exposure) * displayExposure();
     // Daylight: under trees the ground a car reflects is in shade, not the env map's sunlit disc (lifted by the
     // exposure, it turned glass, mirrors and rims beige).
-    const shade = this.daylight ? Math.log2(this.v2Lift) / V2.adaptStops : 0;
+    const shade = this.daylight
+      ? MathUtils.clamp(Math.log2(this.v2Lift) / V2.adaptStops, 0, 1)
+      : 0;
     carSurroundUniforms.wsEnvGround.value = MathUtils.lerp(
       1,
       V2.shadeGround,
@@ -1080,6 +1085,19 @@ export class Environment {
 
   /** Daylight: the exposure lift under trees (`adapt`) and when it was last eased (-1 = snap on the next call). */
   private v2Lift = 1;
+  /** Trial `?meter=1` (engine/post-trials.ts): the lift the metered frame asks for (NaN = the canopy's lift). */
+  private meterGoal = Number.NaN;
+
+  /**
+   * Trial `?meter=1`: a reading of the frame (centre-weighted mean log2 luminance of the picture, at the current lift)
+   * sets the lift `adapt` eases to: the frame's brightness at lift 1 brought to METER_KEY, within -0.75 .. +1.25 stops.
+   */
+  meter(log2: number): void {
+    if (!this.daylight) return;
+    const atOne = log2 - Math.log2(this.v2Lift);
+    const stops = Math.min(1.25, Math.max(-0.75, METER_KEY - atOne));
+    this.meterGoal = 2 ** stops;
+  }
   private liftAt = -1;
 
   /**
@@ -1087,7 +1105,11 @@ export class Environment {
    * `CanopyShadows.coverAt`). Snaps after a relight or a pause; a no-op for the per-map look.
    */
   adapt(cover: number, now = performance.now()): void {
-    const goal = this.daylight ? canopyLift(cover, V2.adaptStops) : 1;
+    const goal = this.daylight
+      ? Number.isFinite(this.meterGoal)
+        ? this.meterGoal
+        : canopyLift(cover, V2.adaptStops)
+      : 1;
     const dt = (now - this.liftAt) / 1000;
     const k = this.liftAt < 0 || dt > 2 ? 1 : 1 - Math.exp(-dt / V2.adaptTime);
     this.liftAt = now;

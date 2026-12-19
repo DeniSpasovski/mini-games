@@ -103,6 +103,22 @@ export const worldUniforms = {
    * share it cuts off a face turned sideways / down, z off a face turned up, w the share of the sky a crown's leaves get.
    */
   wsSkyVis: { value: new Vector4(0, 0, 0, 0) },
+  /**
+   * Trial `?bounce=1` (BOUNCE): x strength of the light that replaces the sky a stand of trees shuts out (0 = off);
+   * leaf and ground albedo (linear) of that light.
+   */
+  wsBounce: {
+    value: new Vector4(
+      typeof location === 'undefined'
+        ? 0
+        : Number(new URLSearchParams(location.search).get('bounce') ?? 0) || 0,
+      0,
+      0,
+      0,
+    ),
+  },
+  wsBounceLeaf: { value: new Vector3(0.07, 0.11, 0.025) },
+  wsBounceGround: { value: new Vector3(0.13, 0.115, 0.08) },
   /** Daylight (`setSkyVis`): the share of the sun a leaf gets in its own crown's shade, 1 = the per-map look's. */
   wsLeafSun: { value: 1 },
   /** Daylight (`setSkyVis`): the share of the light through the leaves (`FOLIAGE_TERM`) a sunlit leaf passes, 1 = the per-map look's. */
@@ -1926,6 +1942,53 @@ const SKY_VIS = /* glsl */ `
 #endif
 `;
 
+/** Trial `?bounce=<strength>` (1 = as modelled): the BOUNCE term in every lit program (main compiles without it). */
+const BOUNCE_STRENGTH =
+  typeof location === 'undefined'
+    ? 0
+    : Number(new URLSearchParams(location.search).get('bounce') ?? 0) || 0;
+const BOUNCE_TRIAL = BOUNCE_STRENGTH > 0;
+
+const BOUNCE_PARS = /* glsl */ `
+uniform vec4 wsBounce;
+uniform vec3 wsBounceLeaf;
+uniform vec3 wsBounceGround;
+`;
+
+/**
+ * Trial `?bounce=1` (research doc "The Afterlight pool demo"): an ambient cube under the canopy. The sky the crowns
+ * shut out (\`SKY_VIS\`, \`CANOPY_FLOOR\`) is not black: it is replaced by what is there instead, the undersides of the
+ * crowns lit by the sun from above (leaf colour, seen by faces turned up and sideways) and the forest floor below (its
+ * sun flecks and the sky past the stand, seen by faces turned down). One fetch of the canopy texture more than SKY_VIS.
+ */
+const BOUNCE = /* glsl */ `
+#if defined( USE_LIGHT_PROBES ) && NUM_DIR_LIGHTS > 0
+	if ( wsBounce.x > 0.0 && wsCanopyMap.z > 0.0 ) {
+		vec3 wsBp = wsWorldPos( geometryPosition );
+		vec2 wsBu = ( wsBp.xz - wsCanopyMap.xy ) * wsCanopyMap.zw;
+		if ( wsBu.x > 0.0 && wsBu.y > 0.0 && wsBu.x < 1.0 && wsBu.y < 1.0 ) {
+			float wsBStand = smoothstep( 0.15, 0.85, textureLod( wsCanopy, wsBu, 3.0 ).g );
+			vec3 wsBn = inverseTransformDirection( geometryNormal, viewMatrix );
+			vec3 wsBUp = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz;
+			vec3 wsBSun = directionalLights[ 0 ].color * max( 0.0, dot( directionalLights[ 0 ].direction, wsBUp ) );
+			vec3 wsBSky = getLightProbeIrradiance( lightProbe, wsBUp );
+			float wsBHere = wsCanopyCover( wsBp.xz );
+			vec3 wsBGround = wsBounceGround * ( wsBSun * ( 1.0 - wsBHere ) + wsBSky * ( 1.0 - wsBStand ) );
+			vec3 wsBLeaf = wsBounceLeaf * wsBSun;
+			vec3 wsBCube = mix( wsBLeaf, wsBGround, 0.5 - 0.5 * wsBn.y );
+			#if defined( RALLY_GROUND ) && defined( WS_CARD_LAMBERT )
+				float wsBLost = vWsCardAO;
+			#elif defined( RALLY_GROUND )
+				float wsBLost = wsCanopyAO * smoothstep( 0.05, 0.7, wsFloorCover( wsBp.xz ) );
+			#else
+				float wsBLost = wsSkyVis.x > 0.0 ? wsBStand * mix( wsSkyVis.y, wsSkyVis.z, saturate( wsBn.y ) ) : 0.0;
+			#endif
+			reflectedLight.indirectDiffuse += wsBounce.x * wsBLost * wsBCube * BRDF_Lambert( material.diffuseColor );
+		}
+	}
+#endif
+`;
+
 /**
  * Ground occlusion (engine/ground-ao.ts): the sky light the things standing round a point shut out. The ground reads its
  * own texel; anything else the texel a little out from its face (its own footprint is "inside" the object), fading out
@@ -1971,6 +2034,7 @@ function lightsEnd(wet: boolean): string {
     GROUND_AO +
     ROOF_SKY +
     CAR_SURROUND_DIFFUSE +
+    (BOUNCE_TRIAL ? BOUNCE : '') +
     (wet ? PUDDLE_SKY : '')
   );
 }
@@ -1998,7 +2062,10 @@ function install(): void {
   chunks.beginnormal_vertex = chunks.beginnormal_vertex + FLAG_NORMAL;
   chunks.common = WORLD_SHADING_DECL + chunks.common;
   chunks.lights_pars_begin =
-    chunks.lights_pars_begin + TREE_SHADOW_WP_DECL + LIGHTS_PARS;
+    chunks.lights_pars_begin +
+    TREE_SHADOW_WP_DECL +
+    LIGHTS_PARS +
+    (BOUNCE_TRIAL ? BOUNCE_PARS : '');
   // Tree materials: their shadow lookup point (worldpos_vertex; sprites move it out of their own crown) for the far map.
   chunks.shadowmap_pars_vertex =
     chunks.shadowmap_pars_vertex + TREE_SHADOW_WP_DECL;
