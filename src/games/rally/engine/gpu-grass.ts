@@ -146,14 +146,14 @@ const VERTEX_MAIN = /* glsl */ `
 			bool under = kind == 0.0 && PLANES_GT1 && ggPlane == float( PLANES_ - 1 ) && ggRand( id, 11u ) > smoothstep( -0.45, 0.45, patchN ) * 0.5 + 0.45;
 			if ( under ) kind = ggGreen;
 			vec3 gain = ( 1.0 + vec3( 0.32, 0.1, -0.32 ) * dryP + vec3( -0.24, -0.07, -0.3 ) * lushP ) * ( 1.0 + ggNoise( p / 14.0 ) * 0.12 );
-			if ( under ) gain = mix( vec3( 1.0 ), gain, 0.3 ) * vec3( 1.5, 1.3, 1.1 );
+			if ( under ) gain = mix( vec3( 1.0 ), gain, 0.3 ) * vec3( 2.0, 1.55, 1.1 );
 			gain *= ( 0.84 + 0.32 * ggRand( id, 12u ) ) * ggRuleTint[ kind == 0.0 ? 0 : 1 ];
 			int pick = int( kind ) * 4 + int( ggRand( id, 6u + uint( ggPlane ) ) * 3.999 );
 			float scale = 0.7 + 0.7 * ggRand( id, 7u );
 			float w = ggCard.x * ggCard.z * scale;
 			// kind 0 (straw) stands taller than the fresh tufts
 			// (the verge's knee-high seeding straw stands by the road)
-			float h = ( kind == 0.0 ? 0.64 : 0.49 ) * ( under ? 0.65 : 1.0 ) * ( s.a < 3.5 && ggRand( id, 13u ) < 0.4 ? 1.5 : 1.0 ) * ggCard.y * scale * ( 1.0 - smoothstep( ggCard.w - 40.0, ggCard.w, d ) );
+			float h = ( kind == 0.0 ? 0.64 : 0.49 ) * ( under ? 0.55 : 1.0 ) * ( s.a < 3.5 && ggRand( id, 13u ) < 0.4 ? 1.5 : 1.0 ) * ggCard.y * scale * ( 1.0 - smoothstep( ggCard.w - 40.0, ggCard.w, d ) );
 			float turn = ggRand( id, 8u ) * 3.14159 + ggPlane * 3.14159 / float( PLANES_ );
 			// one card only: face the camera (a little off, so the rows do not comb)
 			if ( PLANES_ == 1 ) turn = atan( rel.x, -rel.y ) + ( ggRand( id, 8u ) - 0.5 ) * 0.9;
