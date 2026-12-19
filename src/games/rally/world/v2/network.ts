@@ -975,6 +975,16 @@ export interface Dip {
   mode: 'down' | 'up' | 'force';
 }
 
+/** The road running on from the stage's start / end is bent onto the stage's line over this far (m, `alignRunOns`). */
+const RUN_ON_BEND = 30;
+/** ... and takes the stage's cross slope at the joint, eased into its own over this far (m, `runOnSlopes`). */
+const RUN_ON_FALL = 20;
+/**
+ * An at-grade side road's cut moves out to clear its square end of the stage's paving; a sharply angled one (sin of
+ * its angle under SKEW_SIN) at most SKEW_ACUTE m - its long thin mouth covers the rest, and its grade stays.
+ */
+const SKEW_SIN = 0.6;
+const SKEW_ACUTE = 1;
 /** A side road's walls start this far (m) past its cut where it meets the stage road at grade (`atGrade`). */
 const STAGE_TEE_WALL = 4;
 
@@ -2610,6 +2620,46 @@ export class Network {
     }
     this.mergeNodes();
     this.clearNodes();
+    this.alignRunOns();
+  }
+
+  /**
+   * The road running straight on from the stage's start or end (`stageRunOn`) leaves it along the stage's own line:
+   * its last RUN_ON_BEND m bent onto that line - the two met at a kink (11 deg below Glasbach's start), each edge
+   * stepping out at the joint.
+   */
+  private alignRunOns(): void {
+    // (a country road's own run-on (`atGrade`); a city stage's run-out keeps its surveyed line)
+    if (!this.stage.tpl.atGrade) return;
+    const st = this.stage.al;
+    for (const [id, station] of this.stageRunOn) {
+      const node = this.nodes.get(id);
+      if (!node) continue;
+      const k = station > 0 ? st.n - 1 : 0;
+      // (away from the stage: back along it at its start, on ahead at its end)
+      const sg = station > 0 ? 1 : -1;
+      const dx = st.tx[k] * sg;
+      const dz = st.tz[k] * sg;
+      for (const e of node.ends) {
+        const w = e.way;
+        if (w.stage) continue;
+        const { n, x, z, s } = w.al;
+        const L = w.al.length;
+        const reach = Math.min(RUN_ON_BEND, L * 0.5);
+        const x0 = e.atEnd ? x[n - 1] : x[0];
+        const z0 = e.atEnd ? z[n - 1] : z[0];
+        const pts: number[] = [];
+        for (let i = 0; i < n; i++) {
+          const d = e.atEnd ? L - s[i] : s[i];
+          const f = 1 - smoothstep(0, reach, d);
+          pts.push(
+            x[i] + (x0 + dx * d - x[i]) * f,
+            z[i] + (z0 + dz * d - z[i]) * f,
+          );
+        }
+        this.realign(w, pts);
+      }
+    }
   }
 
   /**
@@ -4170,9 +4220,17 @@ export class Network {
             (arm.dx * pr.tz - arm.dz * pr.tx > 0
               ? stage.sec.paveL
               : stage.sec.paveR) * scaleAt(stage, i);
+          // (at grade, a side road meeting the stage aslant: its square end clear of the stage's paving at both
+          // corners, not only on its line - the acute corner stood over the stage's edge; the mouth fills the gap)
+          const skew = stage.tpl.atGrade
+            ? Math.max(e.way.sec.paveL, e.way.sec.paveR) * cos
+            : 0;
+          const sin = Math.max(0.3, Math.sqrt(1 - cos * cos));
           const cut = Math.min(
             arm.maxCut,
-            side / Math.max(0.3, Math.sqrt(1 - cos * cos)) + 0.2,
+            side / sin +
+              Math.min(sin < SKEW_SIN ? SKEW_ACUTE : Infinity, skew / sin) +
+              0.2,
           );
           if (e.atEnd) e.way.cut1 = cut;
           else e.way.cut0 = cut;
@@ -5912,6 +5970,7 @@ export class Network {
     wall: 'stone' | 'concrete';
     fence: 'railing' | 'chainlink' | 'none';
     cap?: 'lawn';
+    coping?: number;
   } {
     let st = this.stationOf(w, i);
     let dl = w.tpl.daylight;
@@ -5924,7 +5983,8 @@ export class Network {
       wall: 'stone' | 'concrete';
       fence: 'railing' | 'chainlink' | 'none';
       cap?: 'lawn';
-    } = { wall: dl.wall, fence: dl.fence };
+      coping?: number;
+    } = { wall: dl.wall, fence: dl.fence, cap: dl.cap, coping: dl.coping };
     if (Number.isNaN(st)) {
       // (a street passing under or over the stage road: its walls there are the parkway structure's wing and
       // retaining walls, in the stage's wall look at that station - not a pale concrete face of their own beside a
@@ -7273,6 +7333,39 @@ export class Network {
         smooth1d(a, Math.max(1, FALL_SMOOTH / STEP));
       }
       for (let i = 0; i < n; i++) a[i] *= flatNear(s[i]);
+    }
+    this.runOnSlopes();
+  }
+
+  /**
+   * A country road's run-on (`alignRunOns`) meets the stage at the stage's own cross slope, eased into its own over
+   * RUN_ON_FALL m: flat at the joint it stood up to 10 cm proud of a stage edge, a crack across the road.
+   */
+  private runOnSlopes(): void {
+    if (!this.stage.tpl.atGrade) return;
+    const st = this.stage;
+    for (const [id, station] of this.stageRunOn) {
+      const node = this.nodes.get(id);
+      if (!node) continue;
+      const k = station > 0 ? st.al.n - 1 : 0;
+      for (const e of node.ends) {
+        const w = e.way;
+        if (w.stage) continue;
+        const { n, s } = w.al;
+        const L = w.al.length;
+        const j = e.atEnd ? n - 1 : 0;
+        // (the same way round as the stage, or reversed: + = left higher on each)
+        const sg =
+          w.al.tx[j] * st.al.tx[k] + w.al.tz[j] * st.al.tz[k] >= 0 ? 1 : -1;
+        const aj = st.a[k] * sg;
+        const cj = st.c[k];
+        for (let i = 0; i < n; i++) {
+          const d = e.atEnd ? L - s[i] : s[i];
+          const f = 1 - smoothstep(0, RUN_ON_FALL, d);
+          w.a[i] += (aj - w.a[i]) * f;
+          w.c[i] += (cj - w.c[i]) * f;
+        }
+      }
     }
   }
 
