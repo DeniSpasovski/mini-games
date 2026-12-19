@@ -61,7 +61,7 @@ costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects
 tree distance, shadow map, tree impostor threshold, near leaf edge smoothing). Remembered in localStorage, applied only while the panel exists.
 
 Console: `__rally.benchmark(240)` (avg / worst ms per frame, works with the tab hidden), `__rally.loadTimings`,
-`__rally.vehicle`, `__rallyProbe()` (what the camera draws), `__worldShading`, `__mapViewer`, `__carViewer`.
+`__rally.vehicle`, `__rallyProbe()` (what the camera draws; `passes`: draw calls and triangles of a frame by pass, sun shadow included), `__worldShading`, `__mapViewer`, `__carViewer`.
 
 ## Photo mode (`game/photo/`)
 
