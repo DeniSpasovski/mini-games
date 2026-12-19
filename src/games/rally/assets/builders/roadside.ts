@@ -1,11 +1,13 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   CircleGeometry,
+  Color,
   CylinderGeometry,
 } from 'three';
 import { Rng } from '../../../../shared/rng';
-import { cylindricalUV, merge, paint, planarUV } from '../../engine/geo';
+import { merge, planarUV } from '../../engine/geo';
 import { getMaterial } from '../../engine/materials';
 import type { AssetBuilder } from '../types';
 import { box, finish, solid } from './vehicles';
@@ -497,11 +499,58 @@ export const logStack: AssetBuilder = ({ seed, variant, lod }) => {
   const near = lod === 0;
   const LOG = 4;
   const width = variant % 2 ? 3.5 : 5.5;
-  const sides = near ? 14 : 7;
   const BARK = ['#5f5448', '#6a5c4c', '#574c42', '#66584a'];
   const ENDS = ['#c4a272', '#bb9866', '#caa97a', '#b38f5e'];
   const MARK = ['#e0397a', '#2f7fd0', '#e8e8e8'];
-  const parts: BufferGeometry[] = [];
+  // Lay the pile out first: a log is buried when it has neighbours on both sides and the row above covers it.
+  type Log = {
+    x: number;
+    y: number;
+    r: number;
+    len: number;
+    dz: number;
+    row: number;
+  };
+  const rows: Log[][] = [];
+  let y = 0;
+  let half = width / 2;
+  while (half > 0.4 && y < 1.6) {
+    const rr = 0.13 + rng.next() * 0.06;
+    const logs: Log[] = [];
+    let x = -half + rr * (1 + rng.next() * 0.3);
+    while (x + rr <= half) {
+      const r = rr * (0.8 + rng.next() * 0.35);
+      logs.push({
+        x,
+        y: y + r,
+        r,
+        len: LOG + (rng.next() - 0.5) * 0.3,
+        dz: (rng.next() - 0.5) * 0.18,
+        row: rows.length,
+      });
+      x += 2 * rr * (0.98 + rng.next() * 0.08);
+    }
+    rows.push(logs);
+    // The next row sits in the hollows of this one.
+    y += rr * 1.7;
+    half -= rr * (1 + rng.next() * 0.6);
+  }
+  // Indexed pieces with their own UVs (shared vertices: a third of `paint`'s unshared triangles), coloured per vertex.
+  const tint = <G extends BufferGeometry>(
+    g: G,
+    color: string,
+    jitter: number,
+  ): G => {
+    const c = new Color(color);
+    const n = g.getAttribute('position').count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const j = 1 + (rng.next() - 0.5) * 2 * jitter;
+      arr.set([c.r * j, c.g * j, c.b * j], i * 3);
+    }
+    g.setAttribute('color', new BufferAttribute(arr, 3));
+    return g;
+  };
   const face = (
     r: number,
     x: number,
@@ -513,54 +562,58 @@ export const logStack: AssetBuilder = ({ seed, variant, lod }) => {
   ) => {
     const g = new CircleGeometry(r, n);
     if (back) g.rotateY(Math.PI);
-    return planarUV(paint(g.translate(x, y, z), color, rng, 0.05), 2.5);
+    return planarUV(tint(g.translate(x, y, z), color, 0.05), 2.5);
   };
-  let y = 0;
-  let half = width / 2;
-  let row = 0;
-  while (half > 0.4 && y < 1.6) {
-    const rr = 0.13 + rng.next() * 0.06;
-    let x = -half + rr * (1 + rng.next() * 0.3);
-    while (x + rr <= half) {
-      const r = rr * (0.8 + rng.next() * 0.35);
-      const cy = y + r;
-      const len = LOG + (rng.next() - 0.5) * 0.3;
-      const dz = (rng.next() - 0.5) * 0.18;
-      const bark = new CylinderGeometry(r, r * 1.03, len, sides, 1, true);
+  const parts: BufferGeometry[] = [];
+  rows.forEach((logs, k) => {
+    const above = rows[k + 1];
+    logs.forEach((l, i) => {
+      const buried =
+        i > 0 &&
+        i < logs.length - 1 &&
+        !!above?.length &&
+        above[0].x <= l.x - l.r * 0.5 &&
+        above[above.length - 1].x >= l.x + l.r * 0.5;
+      // A buried log shows only slivers of bark in the cracks: a coarse barrel does.
+      const sides = buried ? (near ? 6 : 5) : near ? 12 : 7;
+      const bark = new CylinderGeometry(l.r, l.r * 1.03, l.len, sides, 1, true);
+      const uv = bark.getAttribute('uv');
+      for (let j = 0; j < uv.count; j++)
+        uv.setXY(j, uv.getX(j) * 2, uv.getY(j) * l.len * 1.5);
       parts.push(
-        cylindricalUV(
-          paint(bark, BARK[rng.int(0, BARK.length - 1)], rng, 0.08),
-          1.5,
-          2,
-        )
+        tint(bark, BARK[rng.int(0, BARK.length - 1)], 0.08)
           .rotateX(Math.PI / 2)
-          .translate(x, cy, dz),
+          .translate(l.x, l.y, l.dz),
       );
       const end = ENDS[rng.int(0, ENDS.length - 1)];
       for (const s of [1, -1]) {
-        const z = dz + (s * len) / 2;
+        const z = l.dz + (s * l.len) / 2;
         const back = s < 0;
+        // Past 90 m an end is a couple of pixels: one disc of sawn wood.
+        if (!near) {
+          parts.push(face(l.r, l.x, l.y, z, end, back, 6));
+          continue;
+        }
         // the bark's rim, the sawn face, its darker heart (each a few mm proud of the one under it)
-        parts.push(face(r, x, cy, z, '#4a4038', back, sides));
-        parts.push(face(r * 0.9, x, cy, z + s * 0.003, end, back, sides));
-        if (near)
+        parts.push(face(l.r, l.x, l.y, z, '#4a4038', back, 12));
+        parts.push(face(l.r * 0.9, l.x, l.y, z + s * 0.003, end, back, 12));
+        parts.push(
+          face(
+            l.r * 0.38,
+            l.x + l.r * 0.08,
+            l.y - l.r * 0.05,
+            z + s * 0.006,
+            '#a07d50',
+            back,
+            8,
+          ),
+        );
+        if (l.row === 0 && rng.next() < 0.25)
           parts.push(
             face(
-              r * 0.38,
-              x + r * 0.08,
-              cy - r * 0.05,
-              z + s * 0.006,
-              '#a07d50',
-              back,
-              8,
-            ),
-          );
-        if (near && row === 0 && rng.next() < 0.25)
-          parts.push(
-            face(
-              r * 0.3,
-              x,
-              cy + r * 0.3,
+              l.r * 0.3,
+              l.x,
+              l.y + l.r * 0.3,
               z + s * 0.009,
               MARK[rng.int(0, MARK.length - 1)],
               back,
@@ -568,13 +621,8 @@ export const logStack: AssetBuilder = ({ seed, variant, lod }) => {
             ),
           );
       }
-      x += 2 * rr * (0.98 + rng.next() * 0.08);
-    }
-    // The next row sits in the hollows of this one.
-    y += rr * 1.7;
-    half -= rr * (1 + rng.next() * 0.6);
-    row++;
-  }
+    });
+  });
   return {
     parts: [{ geometry: merge(parts), material: getMaterial('props') }],
   };
