@@ -278,6 +278,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. Trial `?hdr=1`
   (`LINEAR_DAY`): by day too the scene is drawn linear and tone mapped once, last (`OutputPass`, as at night), so the
   effects work on the real light; the aerial haze then runs in the scene's programs (`wsLinearOut`). Not in fog weather.
+  With it, `?shafts=1` adds sun shafts (`engine/light-shafts.ts`): a shadow-map march in the air, only where light and shade
+  alternate (open country gets no veil); `?shaftdensity=<per m>` sets the scattering, `?shaftdebug=<k>` shows them alone.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
