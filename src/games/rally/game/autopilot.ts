@@ -40,6 +40,8 @@ export class Autopilot {
   private progress = 0;
   /** Signed distance from the centreline at the last drive() (+ = left). */
   lateral = 0;
+  /** The foot brake of the stop after the finish line (kept here: the game rewrites the car's pedals every frame). */
+  finishBrake = 0;
 
   constructor(private road: Road) {}
 
@@ -151,7 +153,7 @@ export function finishStopControls(
   v: Vehicle,
   out: VehicleControls,
 ): VehicleControls {
-  const prevBrake = out.brake;
+  const prevBrake = pilot.finishBrake;
   pilot.drive(v, out);
   const sp = Math.abs(v.speed);
   // Pull back towards the centreline while slowing down (+lateral = left -> steer right).
@@ -178,6 +180,7 @@ export function finishStopControls(
       ? prevBrake - 3 / PHYSICS_HZ
       : Math.min(brake, prevBrake + FINISH_BRAKE_RAMP / PHYSICS_HZ);
   }
-  out.brake = Math.max(0, brake);
+  pilot.finishBrake = Math.max(0, brake);
+  out.brake = pilot.finishBrake;
   return out;
 }
