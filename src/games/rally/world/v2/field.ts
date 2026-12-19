@@ -3048,6 +3048,15 @@ export class NetField {
     }
     // (a side road's mouth on the stage road, its corner curves on the stage road's verge too)
     for (const m of this.net.stageMouths) if (mouthPaved(m, x, z)) return true;
+    // (a raised bed and its paved yard, `NetworkDef.beds`)
+    for (const b of this.net.beds) {
+      if (Math.hypot(x - b.x, z - b.z) <= b.r + pad) return true;
+      if (
+        b.paving &&
+        (inPolygon(b.paving, x, z) || polygonDistance(b.paving, x, z) <= pad)
+      )
+        return true;
+    }
     return false;
   }
 }

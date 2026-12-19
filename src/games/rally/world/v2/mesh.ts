@@ -5032,7 +5032,7 @@ function raisedBed(
 
 /** A bed's paved yard: grid cells (m) and their lift over the land (m). */
 const YARD_CELL = 0.2;
-const YARD_LIFT = 0.03;
+const YARD_LIFT = 0.04;
 
 /** The paved yard round a raised bed: slabs on the land inside `poly`, up under the bed's edging. */
 function bedPaving(
@@ -5057,7 +5057,8 @@ function bedPaving(
     if (id === undefined) {
       const x = x0 + i * YARD_CELL;
       const z = z0 + j * YARD_CELL;
-      const y = field.ground(x, z) - field.meshSink(x, z) + YARD_LIFT;
+      // (over the drawn terrain mesh, bilinear between its 1 m corners: on the land's own height it dipped under it)
+      const y = meshHeight(field, x, z) + YARD_LIFT;
       id = acc.v(x, y, z, x / SIDEWALK_TEX, z / SIDEWALK_TEX);
       ids.set(key, id);
     }
