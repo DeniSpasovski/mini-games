@@ -134,6 +134,40 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     }
   });
 
+  test('nothing grows on any asphalt road (field.occupied with plants)', () => {
+    const cs = world.scatter.chunkSize;
+    const chunks = new Set<string>();
+    for (const w of net.ways) {
+      if (w.internal) continue;
+      for (let i = 0; i < w.al.n; i += 4)
+        chunks.add(
+          `${Math.floor(w.al.x[i] / cs)},${Math.floor(w.al.z[i] / cs)}`,
+        );
+    }
+    // (the map's own scatter: plants, rocks, litter - not the props and people placed on purpose)
+    const natural = new Set(world.map.scatter.map((r) => r.asset));
+    const bad: string[] = [];
+    for (const key of chunks) {
+      const [cx, cz] = key.split(',').map(Number);
+      for (const inst of [
+        ...world.scatter.chunk(cx, cz).instances,
+        ...world.scatter.detail(cx, cz),
+        ...world.scatter.nearDetail(cx, cz),
+      ])
+        if (
+          natural.has(inst.asset) &&
+          field.onPaving(inst.x, inst.z) &&
+          // (a gravel road's grass tufts are its own)
+          PAVED.test(field.top(inst.x, inst.z)?.surface ?? '') &&
+          Math.abs(world.heightAt(inst.x, inst.z) - inst.y) < 0.5
+        )
+          bad.push(
+            `${inst.asset} (${inst.x.toFixed(1)}, ${inst.z.toFixed(1)})`,
+          );
+    }
+    expect(bad.slice(0, 10)).toEqual([]);
+  });
+
   test('hole water: only a surveyed stage has it (elsewhere the seeded puddles, puddles.ts)', () => {
     const al = net.stage.al;
     let defined = 0;

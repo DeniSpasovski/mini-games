@@ -104,7 +104,7 @@ into `DETAILS.md`, never up.
 
 - `new-minigame` - add a game to the portal
 - `hole-content` - Hole Island item or map
-- `rally-maps` - create / edit rally maps, map viewer (bridges / underpasses: its own section)
+- `rally-maps` - create / edit rally maps, map viewer (bridges / underpasses and joins / paving on country roads: their own sections)
 - `rally-content` - rally assets and cars (procedural builders, LODs, liveries)
 - `rally-car-import` - import a 3D car model (LICENCE GATE first; every car gets its boxy `profile.ts`, step 6c; worked
   examples `cars/skoda-rally/`, `cars/bimmer-m3/`)

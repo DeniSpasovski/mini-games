@@ -315,6 +315,34 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
    `ground(x, z)`; in node a scratch test that writes its findings to a file (sections at a point, walls on roads, tight
    crossings, the autopilot's last steps before a crash) finds the rule that broke.
 
+### Joins, verges and paving on a v2 country road (lessons from Glasbach)
+
+Every item below was a manual fix after the owner drove the stage. Do them while building, then check each one close up.
+
+- **Side roads meet the stage at grade.** A country road's template takes `atGrade` (T at the stage edge, side-road walls
+  start past the cut, rails open at each mouth): never let a side road be pushed off the stage, leaving a grass gap.
+  Asphalt side roads get a paved mouth, gravel / earth ones a gravel mouth (`Network.buildMouths`).
+- **Measure every join corner on the aerial, one by one** (`NetworkDef.mouthCorners`: `[before, after]` reach in m along
+  both edges, with a note). Real corners range from none (0.5 m) to large (5-6 m); a blanket radius or a closing fills
+  wedges that are not there. Defaults only where there is no data, and say so ("est.").
+- **Junction size from the aerial** (`Template.cornerR`), the road before the start and after the finish in the stage's
+  own look (`Way.stageLook` / `setTemplate`), and real features at the edge (a raised flower bed, a paved yard:
+  `NetworkDef.beds`, pads with a `surface`) instead of a hole or an invented asphalt patch.
+- **Nothing grows on asphalt.** Every new paved surface (yard, pad, bed paving, mouth) must be in `NetField.occupied`
+  (scatter and the terrain's grass cards both ask it) and covered by a test (`network-v2`: "nothing grows on any
+  asphalt road", "nothing grows or stands on a raised bed"). Gravel and earth roads keep their own tufts.
+- **Lay surfaces on the drawn terrain, not the exact land.** The terrain mesh is 1 m cells, bilinear between corners,
+  and stands above `field.ground` between them: slabs, mouths and pads placed on `ground` show holes and stair steps of
+  earth. Use the mesh's height (`meshHeight` in `mesh.ts`) plus a few cm.
+- **Walls and banks as in the photos.** Check each retaining wall's height and top width against street-level pictures
+  (a village wall has a thin stone top with earth behind it, not a 3 m slab); the stage's own cuts may be earth banks
+  (`daylight.maxCut` high). Rails in the national style, open where the verge is open (`wallStyles` barrier 'none').
+- **Buildings from the state's 3D data** (LoD2 wall heights from the lowest ground, `BuildingDef.hFromLow`): none sunk
+  into a slope. Ground darkening under trees on the road surface read as oil stains (`RoadDef.noCanopyShade`).
+- **Review every join close up**, from car height in both driving directions and from above, before reporting: plants on
+  paving, earth showing through, a jog where the side road's edge meets the mouth, the edge line across the mouth.
+- Baked JSON goes through prettier before the push (CI's format check).
+
 ## Landmarks (hand-modelled streets / lots) and pads
 
 When a stretch of a real map needs more than placeholder boxes (the Ilinden street at the start of `ajvatovci`):
