@@ -256,8 +256,19 @@ const V2 = {
   /** A cloud deck lets this share of the clear day's light through, more as the sun breaks through (`WeatherLook.sun`). */
   deckMin: 0.15,
   deckSun: 0.8,
-  /** Ground albedo (the ground disc of the env map, the bounce): its colour comes from the map's grass. */
+  /** Ground albedo for the atmosphere's second-order scattering. */
   albedo: 0.15,
+  /**
+   * The env map's ground disc (the bounce): the light it sends back as a share of the light on sunlit flat ground, and
+   * how far its colour (the map's grass mixed with earth) is greyed.
+   */
+  bounce: 0.15,
+  bounceGrey: 0.65,
+  /** Aerosols x the map's (`mieFromTurbidity`), the exposure's gain and the grade's saturation / warmth on top of the map's. */
+  mieScale: 1,
+  gain: 1,
+  saturation: 1,
+  warmth: 0,
   /** The sky light a closed stand of trees shuts out (`setSkyVis`): off a face turned sideways or down, off one turned up. */
   standCut: [0.8, 0.45] as const,
   /**
@@ -305,8 +316,80 @@ const V2 = {
   white: [0.9 / 0.9947, 1 / 0.9947, 1.22 / 0.9947] as const,
 };
 
+/**
+ * `?light=2` (trial): a bright, soft, hazy summer day, matched on a photoreal render of the Jackie start. Three times the
+ * map's aerosols (`mieScale`: a pale sky giving ~35-40 % of the light, so a shadow on the road is ~40 % of the sunlit
+ * road) with the physical fill in its own colour, the bounce in the ground's own colour at the share real ground sends
+ * back (~0.1), light a little warmer than the per-map look (0.4 of the way to a camera's daylight setting), leaves taking
+ * less light (`leaves`, `leafLit`: olive, not bright green), the exposure up (`gain`) and the grade less saturated.
+ */
+const LIGHT_2 = urlString('light') === '2';
+/** The white balance at warmth 0 (today's cool camera white) and 1 (the trial's warm daylight), unit luminance. */
+const WHITE_COOL = [...V2.white];
+const WHITE_WARM = (() => {
+  const warm = [1.06, 1, 0.9];
+  const l = warm[0] * 0.2126 + warm[1] * 0.7152 + warm[2] * 0.0722;
+  return warm.map((c) => c / l);
+})();
+if (LIGHT_2)
+  Object.assign(V2, {
+    mieScale: 3,
+    envDiffuse: 1.1,
+    fillGrey: 0,
+    bounce: 0.1,
+    bounceGrey: 0.2,
+    leaves: 0.3,
+    leafLit: 0.55,
+    gain: 1.4,
+    saturation: 0.8,
+  });
+
 const V2_WHITE = new Color(...V2.white);
 const V2_WHITE_V = new Vector3(...V2.white);
+
+/**
+ * Live light knobs (perf panel, section "Light"): the daylight's main settings, so they can be judged on the device
+ * itself. A change applies on the next `Environment.relight`. `white` is the warmth of the light: 0 = today's cool
+ * camera white, 1 = the `?light=2` warm daylight.
+ */
+const LIGHT_KNOBS = [
+  'gain',
+  'mieScale',
+  'envDiffuse',
+  'fillGrey',
+  'bounce',
+  'leaves',
+  'leafLit',
+  'saturation',
+  'white',
+] as const;
+export type LightKnob = (typeof LIGHT_KNOBS)[number];
+let whiteMix = 0;
+export function lightKnob(k: LightKnob): number {
+  return k === 'white' ? whiteMix : V2[k];
+}
+export function setLightKnob(k: LightKnob, v: number): void {
+  if (k !== 'white') {
+    (V2 as unknown as Record<string, number>)[k] = v;
+    return;
+  }
+  whiteMix = v;
+  const c = WHITE_COOL.map((x, i) => x + (WHITE_WARM[i] - x) * v);
+  const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+  V2.white = c.map((x) => x / l) as unknown as typeof V2.white;
+  V2_WHITE.setRGB(V2.white[0], V2.white[1], V2.white[2]);
+  V2_WHITE_V.set(V2.white[0], V2.white[1], V2.white[2]);
+}
+// At the full warm white the frame read yellow on a real screen (the road alone measures right at 1: judge by eye).
+if (LIGHT_2) setLightKnob('white', 0.4);
+/** `?knobs=gain:1.1,mieScale:2` sets light knobs from the link (a setting to compare on the device, to pass on). */
+export const LIGHT_KNOBS_URL = urlString('knobs') ?? '';
+for (const part of LIGHT_KNOBS_URL.split(',')) {
+  const [k, v] = part.split(':');
+  const knob = LIGHT_KNOBS.find((x) => x === k);
+  if (knob && v !== '' && Number.isFinite(Number(v)))
+    setLightKnob(knob, Number(v));
+}
 
 export const DAY_LIGHT = {
   sun: 4.5,
@@ -883,7 +966,13 @@ export class Environment {
     setGrade(
       this.night || this.studio || urlString('grade') === 'off'
         ? null
-        : def.grade,
+        : LIGHT_2 || V2.saturation !== 1 || V2.warmth !== 0
+          ? {
+              ...def.grade,
+              saturation: (def.grade?.saturation ?? 1) * V2.saturation,
+              warmth: (def.grade?.warmth ?? 0) + V2.warmth,
+            }
+          : def.grade,
     );
 
     this.scene.fog = this.night
@@ -1011,7 +1100,7 @@ export class Environment {
    */
   private applyDaylight(def: EnvironmentDef, elevation: number): number {
     const day = daylight(elevation, {
-      mie: mieFromTurbidity(def.turbidity),
+      mie: mieFromTurbidity(def.turbidity) * V2.mieScale,
       altitude: V2.altitude,
       albedo: V2.albedo,
     });
@@ -1065,8 +1154,8 @@ export class Environment {
       0.5,
     );
     const grey = luminance([g.r, g.g, g.b]);
-    g.lerp(new Color(grey, grey, grey), 0.65).multiplyScalar(
-      (V2.albedo * onGround) / Math.PI / Math.max(1e-3, grey),
+    g.lerp(new Color(grey, grey, grey), V2.bounceGrey).multiplyScalar(
+      (V2.bounce * onGround) / Math.PI / Math.max(1e-3, grey),
     );
     this.v2Ground.copy(g);
     // The hemisphere light carries the sky only until the probe is ready (`rebuildEnvMap`); its colour stays the sky's,
@@ -1078,7 +1167,8 @@ export class Environment {
     this.v2Exposure =
       ((def.exposure * V2.lit) /
         (noon.ground + noon.sky * (V2.envDiffuse - 1))) *
-      lowSunLift(luminance(day.sky), noon.sky, V2.duskFrom, V2.duskStops);
+      lowSunLift(luminance(day.sky), noon.sky, V2.duskFrom, V2.duskStops) *
+      V2.gain;
     setAerial(HAZE_TAIL, undefined, day.extinction);
     return V2.envDiffuse;
   }
@@ -1088,7 +1178,7 @@ export class Environment {
    * (cached per air).
    */
   private noonLight(def: EnvironmentDef): { ground: number; sky: number } {
-    const mie = mieFromTurbidity(def.turbidity);
+    const mie = mieFromTurbidity(def.turbidity) * V2.mieScale;
     let e = this.noonCache.get(mie);
     if (e === undefined) {
       const opts = { mie, altitude: V2.altitude, albedo: V2.albedo };

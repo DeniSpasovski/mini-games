@@ -3,8 +3,15 @@ import './perf-panel.css';
 import type { Fog, Texture } from 'three';
 import { PanelSection } from '../../../shared/debug-panel';
 import { setCropPrepass } from '../engine/crops';
+import { urlParam } from '../engine/url-param';
 import { GROUND_AO_STRENGTH } from '../engine/ground-ao';
 import { worldUniforms } from '../engine/world-shading';
+import {
+  LIGHT_KNOBS_URL,
+  type LightKnob,
+  lightKnob,
+  setLightKnob,
+} from '../engine/environment';
 import { OBJECT_DISTANCE } from './settings';
 import type { TreePart } from '../trees/draw';
 import { setNearSpriteSmoothing, treeUniforms } from '../trees/materials';
@@ -207,6 +214,39 @@ const SWITCHES: Switch[] = [
 
 const far = () => treeUniforms.tlFar.value;
 
+/** One relight for a burst of slider moves (a relight rebuilds the env map). */
+let relightTimer = 0;
+const relightSoon = (g: RallyGame) => {
+  clearTimeout(relightTimer);
+  relightTimer = window.setTimeout(() => g.env.relight(), 120);
+};
+
+/** The daylight's knobs (engine/environment.ts `setLightKnob`), defaults as the page loaded them. */
+const light = (
+  id: LightKnob,
+  label: string,
+  min: number,
+  max: number,
+  step = 0.01,
+): Slider => {
+  const d = lightKnob(id);
+  return {
+    // Per light mode and `?knobs=` link: each starts from other defaults.
+    id: `light${urlParam('light') ?? ''}${LIGHT_KNOBS_URL && `[${LIGHT_KNOBS_URL}]`}.${id}`,
+    label,
+    section: 'Light',
+    min,
+    max,
+    step,
+    value: () => d,
+    set: (g, v) => {
+      if (v === lightKnob(id)) return;
+      setLightKnob(id, v);
+      relightSoon(g);
+    },
+  };
+};
+
 const SLIDERS: Slider[] = [
   {
     id: 'farStart',
@@ -321,6 +361,15 @@ const SLIDERS: Slider[] = [
       s.map = null;
     },
   },
+  light('gain', 'Exposure gain', 0.5, 2.5),
+  light('mieScale', 'Haze (x the map aerosols)', 0.5, 5, 0.05),
+  light('envDiffuse', 'Sky fill (shade brightness)', 0.5, 2.5),
+  light('fillGrey', 'Sky fill greyed', 0, 1),
+  light('bounce', 'Ground bounce', 0, 0.3),
+  light('white', 'Warmth (0 cool, 1 warm daylight)', 0, 1.5),
+  light('saturation', 'Saturation', 0.5, 1.3),
+  light('leaves', 'Leaves: sky light', 0, 1),
+  light('leafLit', 'Leaves: sunlight', 0.2, 1.2),
   {
     id: 'groundAO',
     label: 'Ground occlusion (0 = off)',
