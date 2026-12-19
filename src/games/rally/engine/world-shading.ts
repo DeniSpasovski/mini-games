@@ -214,6 +214,8 @@ export const worldUniforms = {
   wsCarBox: { value: new Vector3(2, 1.4, 0.9) },
   /** The car's front and rear axle z (model space), wheel radius (m) and paint wear in w (0 = new; `CAR_DIRT`). */
   wsCarWheel: { value: new Vector4(1.3, -1.2, 0.32, 0) },
+  // Where the car's two wipers sweep (cars/shared/wipers.ts wiperSweep); a sweep of 0 (column 0's w) = none.
+  wsCarWipe: { value: [new Matrix4(), new Matrix4()] },
   /**
    * Dry zones under a roof (tunnels, bridge decks; `setDryZones`): capsules in x / z, a (x, z) to b (x, z) in `wsDryA`,
    * radius and the roof's height (world y; dry below it) in `wsDryB` xy, the sky light the roof takes off in `wsDryB` z
@@ -719,6 +721,20 @@ uniform vec4 wsCarDirt;
 uniform mat4 wsCarInv;
 uniform vec3 wsCarBox;
 uniform vec4 wsCarWheel;
+#ifdef RALLY_CAR_GLASS
+uniform mat4 wsCarWipe[ 2 ];
+/** How surely \`p\` (car body space) is on glass a wiper sweeps (\`wiperSweep\` in cars/shared/wipers.ts packs \`w\`). */
+float wsWiped( vec3 p, mat4 w ) {
+	if ( w[ 0 ].w <= 0.0 ) return 0.0;
+	vec3 v = p - w[ 0 ].xyz;
+	v -= w[ 1 ].xyz * dot( v, w[ 1 ].xyz );
+	float r = length( v );
+	// The blade's angle parked at this radius (its ends at 0 and w[ 3 ].w), and how far past it the point is.
+	float a = atan( dot( v, w[ 3 ].xyz ), dot( v, w[ 2 ].xyz ) ) - w[ 3 ].w * clamp( ( r - w[ 1 ].w ) / ( w[ 2 ].w - w[ 1 ].w ), 0.0, 1.0 );
+	float e = 0.015 / max( r, 0.05 );
+	return smoothstep( w[ 1 ].w - 0.03, w[ 1 ].w, r ) * ( 1.0 - smoothstep( w[ 2 ].w, w[ 2 ].w + 0.03, r ) ) * smoothstep( - e, e, a ) * ( 1.0 - smoothstep( w[ 0 ].w - e, w[ 0 ].w + e, a ) );
+}
+#endif
 float wsDirtH( vec2 i ) {
 	return fract( sin( dot( i, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
 }
@@ -1693,7 +1709,10 @@ const CAR_DIRT = /* glsl */ `
 			float wsBase = wsCarBox.y * 0.64;
 			vec2 wsWa = vec2( wsCp.x + 0.08 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
 			vec2 wsWb = vec2( wsCp.x - 0.55 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
-			float wsSwept = max( 1.0 - smoothstep( 0.48, 0.56, length( wsWa ) ), 1.0 - smoothstep( 0.42, 0.5, length( wsWb ) ) ) * step( wsBase - 0.02, wsCp.y );
+			// The car's own wipers where it has them, else two arcs from the scuttle.
+			float wsSwept = wsCarWipe[ 0 ][ 0 ].w > 0.0
+				? max( wsWiped( wsCp, wsCarWipe[ 0 ] ), wsWiped( wsCp, wsCarWipe[ 1 ] ) )
+				: max( 1.0 - smoothstep( 0.48, 0.56, length( wsWa ) ), 1.0 - smoothstep( 0.42, 0.5, length( wsWb ) ) ) * step( wsBase - 0.02, wsCp.y );
 			float wsG = 0.18
 				+ wsBackG * ( 0.7 + 0.25 * wsPatch ) * ( 0.75 + 0.25 * ( 1.0 - smoothstep( 0.6, 0.9, wsH ) ) )
 				+ wsSideG * ( 0.15 + 0.3 * ( 1.0 - smoothstep( 0.55, 0.8, wsH ) ) + 0.25 * smoothstep( 0.2, 1.0, wsRear ) )
@@ -2031,6 +2050,15 @@ export function setCarDirt(
   u.wsCarDirt.value.set(color.r, color.g, color.b, level);
   u.wsCarInv.value.copy(body).invert();
   u.wsCarBox.value.copy(box);
+}
+
+/** Where the car's wipers sweep (`CarModel.wiperSweeps`; none: the windscreen's generic arcs). Once per frame. */
+export function setCarWipers(sweeps: readonly Matrix4[]): void {
+  const u = worldUniforms.wsCarWipe.value;
+  for (let i = 0; i < u.length; i++) {
+    if (sweeps[i]) u[i].copy(sweeps[i]);
+    else u[i].elements[3] = 0;
+  }
 }
 
 function wetShading(on: boolean): void {

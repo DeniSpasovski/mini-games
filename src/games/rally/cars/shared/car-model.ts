@@ -45,6 +45,7 @@ import {
   loadImportedCar,
   splitRecolor,
 } from './car-gltf';
+import { cutWipers, turnWipers, wiperSweep, type Wiper } from './wipers';
 import {
   crewLivery,
   liveryInfo,
@@ -524,6 +525,10 @@ export class CarModel {
   private headBuild = 0;
   /** The modelled head lamps' position (once they are known), see `onHeadlamps`. */
   headlampMount: HeadlampMount | null = null;
+  /** The imported model's own wipers once loaded (cars/shared/wipers.ts), and where they sweep (for the glass's dust). */
+  private wipers: Wiper[] = [];
+  wiperSweeps: Matrix4[] = [];
+  private wiperAt = 0;
   private headlampListeners: ((m: HeadlampMount) => void)[] = [];
   /** The modelled tail lamps' position (z = their rearmost face), see `onTaillamps`. */
   taillampMount: HeadlampMount | null = null;
@@ -812,6 +817,13 @@ export class CarModel {
             if (cockpit) fitSeats(obj, cockpit);
             const fit = cockpit && fitWheel(obj, cockpit);
             if (fit) this.steeringPivot(obj, fit.wheel, cockpit);
+            // The model's own wipers, on their spindles.
+            const wipers = def.model.wipers;
+            if (wipers) {
+              this.wipers = cutWipers(obj, wipers);
+              this.wiperSweeps = wipers.arms.map(wiperSweep);
+              turnWipers(this.wipers, this.wiperAt);
+            }
             const column = fit?.column;
             if (column) {
               const len = column.from.distanceTo(column.to);
@@ -1286,6 +1298,13 @@ export class CarModel {
       this.wheelOmega[i] = w.omega;
     }
     this.syncWheels();
+  }
+
+  /** The wipers `f` of the way up their sweep (0 parked). */
+  setWipers(f: number): void {
+    if (f === this.wiperAt) return;
+    this.wiperAt = f;
+    turnWipers(this.wipers, f);
   }
 
   /** Motion blur: how far the wheels turn in a frame of `dt` s of driving (0 = they stand, as in a paused replay). */

@@ -167,6 +167,34 @@ export interface CarModelDef {
     boolean | { /** Damper colour (default gold). */ damper: string };
   /** Visible coil-overs + arms in empty wheel wells (cars/shared/corner-suspension.ts), sized per car. */
   cornerSuspension?: CornerSuspensionDef;
+  /**
+   * The imported model's own windscreen wipers, cut out of its parts at load so that they sweep (cars/shared/wipers.ts);
+   * the windscreen's dust stays off the glass they sweep. Without it the wipers stay parked and the clear glass is a
+   * generic pair of arcs.
+   */
+  wipers?: CarWipers;
+}
+
+/** The windscreen wipers of an imported model (cars/shared/wipers.ts). Body space, metres; measured on the model. */
+export interface CarWipers {
+  /** Material names of the parts the wipers are modelled in (`trim`). */
+  parts: string[];
+  arms: WiperDef[];
+}
+
+export interface WiperDef {
+  /** A point on the spindle's axis (the middle of the pivot's cap). */
+  pivot: [number, number, number];
+  /** The spindle's axis: the windscreen's normal at the wiper, out of the glass. */
+  axis: [number, number, number];
+  /**
+   * Parked, seen from above (x, z): the arm from the pivot to the blade, and the blade's two ends. Every piece of the
+   * parts within 6 cm of these lines (a piece wholly so) is the wiper's.
+   */
+  arm: [number, number][];
+  blade: [[number, number], [number, number]];
+  /** How far the blade sweeps up the glass (degrees). */
+  sweep: number;
 }
 
 /** A painted piece cut out of a named part of the GLB (e.g. wing end plates out of the trim), see splitRecolor() in car-gltf.ts. */
