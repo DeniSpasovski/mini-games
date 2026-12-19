@@ -1124,7 +1124,9 @@ export class CarModel {
       this.debug.add(s);
       this.owned.push(s.geometry);
     }
-    this.debug.add(new AxesHelper(0.8));
+    const axes = new AxesHelper(0.8);
+    this.debug.add(axes);
+    this.owned.push(axes.geometry, axes.material as Material);
   }
 
   /**
@@ -2190,6 +2192,11 @@ export class CarModel {
     this.reverseHalos?.dispose();
     for (const g of this.wheelGroups) for (const geo of g.geoms) geo.dispose();
     this.clearBadge();
+    // The pieces cut out of the shared model (`splitBy`: steering wheel, recoloured parts): this car's own geometries.
+    this.root.traverse((o) => {
+      const g = (o as Mesh).geometry;
+      if (g?.userData.split) g.dispose();
+    });
     this.root.removeFromParent();
     for (const o of this.owned) o.dispose();
     for (const g of this.wheelGroups)

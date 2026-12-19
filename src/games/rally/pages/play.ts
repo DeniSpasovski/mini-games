@@ -1,4 +1,4 @@
-import { probeScene } from '../engine/perf-probe';
+import { probePasses, probeScene } from '../engine/perf-probe';
 import '../game/ui-tokens.css';
 import '../game/hud.css';
 import '../game/menu.css';
@@ -281,8 +281,17 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   beforeLeave = () => game.flushReplay();
   (window as unknown as { __rally: RallyGame }).__rally = game;
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
-  (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () =>
-    probeScene(game.scene, game.camera, game.renderer);
+  (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () => ({
+    ...probeScene(game.scene, game.camera, game.renderer),
+    passes: probePasses(
+      game.renderer,
+      [
+        [game.camera, 'main view'],
+        [game.env.sun.shadow.camera, 'sun shadow'],
+      ],
+      () => game.benchmark(1),
+    ),
+  });
 
   const nav = (o: Partial<typeof DEFAULTS>) => {
     game.trackQuit('spawn');

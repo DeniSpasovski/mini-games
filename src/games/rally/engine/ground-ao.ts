@@ -81,9 +81,9 @@ const OCCLUSION_FRAG = /* glsl */ `
   uniform float range;
   uniform float size;
   varying vec2 vUv;
-  float baseAt( vec2 u ) { return topY - texture( tBase, vec2( u.x, 1.0 - u.y ) ).r * range; }
-  float topAt( vec2 u ) { return topY - texture( tTop, vec2( u.x, 1.0 - u.y ) ).r * range; }
-  float bottomAt( vec2 u ) { return bottomY + texture( tBottom, u ).r * range; }
+  float baseAt( vec2 u ) { return topY - textureLod( tBase, vec2( u.x, 1.0 - u.y ), 0.0 ).r * range; }
+  float topAt( vec2 u ) { return topY - textureLod( tTop, vec2( u.x, 1.0 - u.y ), 0.0 ).r * range; }
+  float bottomAt( vec2 u ) { return bottomY + textureLod( tBottom, u, 0.0 ).r * range; }
   float ign( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
   void main() {
     float bz = texture( tBase, vec2( vUv.x, 1.0 - vUv.y ) ).r;
@@ -233,6 +233,16 @@ export class GroundAO {
     worldUniforms.wsGroundAO.value = this.out.texture;
   }
 
+  /**
+   * The load's warm-up: one redraw so this pass's own depth programs (the scene's fog, this target) link behind the
+   * loading screen. The next `update` draws again.
+   */
+  warm(scene: Scene, x: number, y: number, z: number): void {
+    this.cx = Number.NaN;
+    this.update(scene, x, y, z);
+    this.cx = Number.NaN;
+  }
+
   /** Redraw round `focus` when it moved `MOVE` m since the last one, or every `EVERY` frames. */
   update(scene: Scene, x: number, y: number, z: number): void {
     if (this.strength === 0) {
@@ -281,10 +291,14 @@ export class GroundAO {
     const prevClear = r.autoClear;
     const prevBg = scene.background;
     const prevOverride = scene.overrideMaterial;
+    const prevFog = scene.fog;
     r.shadowMap.autoUpdate = false;
     r.autoClear = true;
     scene.background = null;
     scene.overrideMaterial = null;
+    // As the shadow pass draws: a depth material first drawn here with the fog on would link a fogged program of its
+    // own, mid-stage (people close up, whose lazy buckets bring new materials).
+    scene.fog = null;
     const mats = new Map<Drawn, Material | Material[]>();
     // Seen from straight above / below, both faces: a caster's shadow material often draws only its back faces.
     const sides = new Map<Material, Side>();
@@ -312,6 +326,7 @@ export class GroundAO {
     for (const [m, mat] of mats) m.material = mat;
     scene.background = prevBg;
     scene.overrideMaterial = prevOverride;
+    scene.fog = prevFog;
 
     const u = this.occlusion.uniforms;
     u.topY.value = topY;

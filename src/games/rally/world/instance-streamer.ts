@@ -1275,31 +1275,54 @@ export class InstanceStreamer {
           }
           const bucket = this.buckets.get(key)!;
           for (const m of bucket.meshes) m.visible = true;
-          // The fade programs too (a fade's first frame must not compile one).
           if (bucket.fades)
             bucket.meshes.forEach((m, pi) => {
-              const twin = new InstancedMesh(
-                m.geometry,
+              // The fade programs too (a fade's first frame must not compile one).
+              this.warmTwin(
+                m,
                 bucket.fadeMats[pi],
-                1,
+                bucket.fadeDepth[pi],
+                bucket.castShadow,
               );
-              // Same program inputs as the mesh: instance colours, shadows.
-              if (m.instanceColor)
-                twin.instanceColor = new InstancedBufferAttribute(
-                  new Float32Array(3).fill(1),
-                  3,
+              // A bucket already fading here (instances new to the stream fade in) draws its fade materials: the
+              // plain ones it draws once the fades end.
+              if (bucket.fading) {
+                this.warmTwin(
+                  m,
+                  bucket.plainMats[pi],
+                  bucket.plainDepth[pi],
+                  bucket.castShadow,
                 );
-              twin.customDepthMaterial = bucket.fadeDepth[pi];
-              twin.castShadow = bucket.castShadow;
-              twin.receiveShadow = m.receiveShadow;
-              twin.frustumCulled = false;
-              this.warmTwins.push(twin);
-              this.group.add(twin);
+                const pre = bucket.plainPre[pi];
+                if (pre) this.warmTwin(m, pre, undefined, false);
+              }
             });
         }
       }
     }
     this.parkCars?.prewarm();
+  }
+
+  /** A one-instance stand-in drawing `mesh`'s geometry with another material, until `settle`. */
+  private warmTwin(
+    mesh: InstancedMesh,
+    material: Material,
+    depth: Material | undefined,
+    castShadow: boolean,
+  ): void {
+    const twin = new InstancedMesh(mesh.geometry, material, 1);
+    // Same program inputs as the mesh: instance colours, shadows.
+    if (mesh.instanceColor)
+      twin.instanceColor = new InstancedBufferAttribute(
+        new Float32Array(3).fill(1),
+        3,
+      );
+    if (depth) twin.customDepthMaterial = depth;
+    twin.castShadow = castShadow;
+    twin.receiveShadow = mesh.receiveShadow;
+    twin.frustumCulled = false;
+    this.warmTwins.push(twin);
+    this.group.add(twin);
   }
 
   /** Re-apply visibility after prewarm/compile. */

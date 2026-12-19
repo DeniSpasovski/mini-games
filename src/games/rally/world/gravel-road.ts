@@ -13,7 +13,6 @@ import {
   GROUND_PBR,
   GROUND_SCAN,
 } from '../engine/ground-textures';
-import { getTexture } from '../engine/textures';
 import { addWorldUniforms } from '../engine/world-shading';
 import {
   ROAD_LITTER_DEFINES,
@@ -113,7 +112,6 @@ export function gravelShader(
   Object.assign(shader.uniforms, {
     tGround: terrain.tGround,
     tGroundN: terrain.tGroundN,
-    tMacro: { value: getTexture('macro') },
     uRelief: terrain.uRelief,
     uDetail: terrain.uDetail,
     uScanRelief: terrain.uScanRelief,
@@ -146,7 +144,6 @@ export function gravelShader(
       `#include <common>
       uniform mediump sampler2DArray tGround;
       uniform mediump sampler2DArray tGroundN;
-      uniform sampler2D tMacro;
       uniform float uRelief;
       uniform float uDetail;
       uniform float uScanRelief;
@@ -389,7 +386,7 @@ export function gravelShader(
         }
         #endif
         // Same brightness variation as the terrain's ground.
-        float macro = texture2D( tMacro, wp * 0.0031 ).r;
+        float macro = texture2D( wsMacro, wp * 0.0031 ).r;
         diffuseColor.rgb *= a * mix( 0.78, 1.16, macro );
         // Relief height as the terrain's gravel (scale 0.5 around the mean, x 4), flatter in the ruts.
         grH = 2.0 * ( hy - 1.0 ) * ( 1.0 - 0.2 * rut ) * ( 1.0 + 0.8 * loose );
