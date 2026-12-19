@@ -199,6 +199,11 @@ export const worldUniforms = {
    */
   wsHaze: { value: new Vector4(0, 0, 0, 0) },
   /**
+   * 1 while the scene is drawn into a linear HDR target that is tone mapped later (`PostFx`, `?hdr=1` by day): the
+   * aerial perspective then runs although this program has no tone mapping of its own.
+   */
+  wsLinearOut: { value: 0 },
+  /**
    * Daylight (`setSkyHaze`): the haze's light varies round the view like the sky's horizon, rgb x cos(azimuth from
    * the sun) added to `wsHaze.rgb`, w = 1 on; `wsHazeLobe` x cos^12 is the glow round a low sun.
    */
@@ -709,6 +714,7 @@ uniform float wsFogBase;
 uniform vec4 wsFogLayer;
 uniform vec3 wsFogLayerColor;
 uniform vec4 wsHaze;
+uniform float wsLinearOut;
 uniform vec4 wsHazeSun;
 uniform vec3 wsHazeLobe;
 uniform vec4 wsAerial;
@@ -806,9 +812,15 @@ const FOG_DENSITY = /* glsl */ `
  * sun (the map's sun glow). Additive light (lamp pools) only dims.
  */
 const HAZE_FRAGMENT = /* glsl */ `
-#if defined( USE_FOG ) && defined( TONE_MAPPING ) && defined( FOG_EXP2 )
+#if defined( USE_FOG ) && defined( FOG_EXP2 )
+	// Before this program's own tone mapping, or the one a linear HDR target gets later (\`wsLinearOut\`).
+	#ifdef TONE_MAPPING
+		bool wsHazeHere = true;
+	#else
+		bool wsHazeHere = wsLinearOut > 0.5;
+	#endif
 	// (near pixels skipped: their optical depth stays under ~1e-3, invisible, even at the height falloff's 2.5x cap)
-	if ( wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
+	if ( wsHazeHere && wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
 		${FOG_DENSITY}
 		float wsX = wsFogDensity * vFogDepth;
 		float wsTauH = wsX * wsX / ( 1.0 + wsX / wsAerial.w );
@@ -842,6 +854,8 @@ const FOG_FRAGMENT = /* glsl */ `
 	#if defined( TONE_MAPPING ) && defined( FOG_EXP2 )
 		// Done before tone mapping (\`HAZE_FRAGMENT\`): only the fog layer below.
 		wsDisplayFog = wsHaze.w < 0.5;
+	#elif defined( FOG_EXP2 )
+		if ( wsLinearOut > 0.5 ) wsDisplayFog = wsHaze.w < 0.5;
 	#endif
 	if ( wsDisplayFog ) {
 		${FOG_DENSITY}
