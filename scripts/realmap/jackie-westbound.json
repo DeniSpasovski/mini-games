@@ -1,0 +1,30 @@
+{
+  "out": "src/games/rally/maps/jackie/westbound.json",
+  "route": "src/games/rally/maps/jackie/westbound-route.json",
+  "from": "src/games/rally/maps/jackie",
+  "origin": [40.698, -73.863],
+  "chain": [
+    "541814109.0",
+    "122738296.0",
+    "119968297.0",
+    "119968298.0",
+    "126077117.0",
+    "126077115.0",
+    "126079798.0",
+    "126080186.0",
+    "1461894637.0",
+    "126080185.0",
+    "126080371.0",
+    "957814700.0",
+    "126097324.0",
+    "958114651.0",
+    "958754994.0",
+    "126109617.0",
+    "886750772.0"
+  ],
+  "runout": 0,
+  "surveyWidthsFrom": 6700,
+  "routeSmoothSigma": 4,
+  "routeTolerance": 0.8,
+  "minCornerRadius": 25
+}

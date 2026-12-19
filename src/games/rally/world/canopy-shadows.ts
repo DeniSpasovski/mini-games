@@ -28,7 +28,7 @@ const UPLOAD_EVERY = 1500;
  * already generated after the camera moved LOCAL_MOVE m (or new chunks came in), in slices of LOCAL_BUDGET ms.
  */
 const LOCAL_RES = 1.5;
-const LOCAL_N = 512;
+export const LOCAL_N = 512;
 const LOCAL_MOVE = 64;
 const LOCAL_BUDGET = 1.5;
 /** Shadow density of one crown in the local window (overlaps add up to 1). */
@@ -139,7 +139,8 @@ export class CanopyShadows {
     invD: 1 / (LOCAL_N * LOCAL_RES),
   };
   /** R = shadow, G = leaf litter under the crowns (`wsCanopyCover`). */
-  private localData = new Uint8Array(LOCAL_N * LOCAL_N * 2);
+  /** Rows 0..N-1: the canopy; rows N..2N-1: the trunk feet (R; `writeTrunks`), sharing the ground shaders' sampler. */
+  private localData = new Uint8Array(LOCAL_N * LOCAL_N * 2 * 2);
   private localJob: Generator<void> | null = null;
   private localAt = { x: Infinity, z: Infinity };
   private localStale = true;
@@ -232,7 +233,7 @@ export class CanopyShadows {
     const l = new DataTexture(
       this.localData,
       LOCAL_N,
-      LOCAL_N,
+      LOCAL_N * 2,
       RGFormat,
       UnsignedByteType,
     );
@@ -349,6 +350,17 @@ export class CanopyShadows {
     this.localData.set(bytes);
     this.localMap.x0 = x0;
     this.localMap.z0 = z0;
+    this.local.needsUpdate = true;
+  }
+
+  /**
+   * The trunk feet window (world/trunk-shade.ts: N x N, 0..255) into the local texture's lower half (R): a texture of
+   * its own was one sampler too many for the near terrain's program on 16-unit GPUs (phones).
+   */
+  writeTrunks(bytes: Uint8Array): void {
+    const d = this.localData;
+    const o = LOCAL_N * LOCAL_N;
+    for (let k = 0; k < o; k++) d[(o + k) * 2] = bytes[k];
     this.local.needsUpdate = true;
   }
 

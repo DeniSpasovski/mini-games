@@ -7,6 +7,7 @@ import {
   RedFormat,
   RGBAFormat,
   Vector2,
+  Vector3,
   Vector4,
 } from 'three';
 import type { EnvironmentDef } from '../maps/shared/types';
@@ -212,6 +213,8 @@ export function getTerrainMaterial(
     /** The stone's colour there (`GroundTint.bare.colour` / the rubble scan's mean; white = the rubble's own tint). */
     uStoneTint: { value: new Color(1, 1, 1) },
     uStoneOwn: { value: 0 },
+    /** More stone on the high pasture (`GroundTint.bare.high`): from-height, to-height (world y, m) and the extra stone share. */
+    uStoneHigh: { value: new Vector3(0, 1, 0) },
     /** Bump strength (0 = flat, `setTerrainRelief`). */
     uRelief: { value: 1 },
     /** Distance (m) of the second taps and the relief (0 = off, `setTerrainDetail`). */
@@ -314,6 +317,7 @@ export function getTerrainMaterial(
         uniform float uStraw;
         uniform float uDepthOpen;
         uniform vec2 uDepthBare;
+        uniform vec3 uStoneHigh;
         uniform vec3 uStoneTint;
         uniform float uStoneOwn;
         uniform vec3 uTintCrop;
@@ -530,11 +534,25 @@ export function getTerrainMaterial(
             // (the fine scales fade out by 40 m, or their 1.2 m repeat reads as a grid of dots; the stone gathers in
             // outcrops tens of metres apart, and keeps off steep faces, where the scan smears)
             float dFine = 1.0 - smoothstep(15.0, 40.0, length(vWPos - cameraPosition));
-            float dStone = (dHum - 0.5) * 0.8 + ((dTus - 0.5) * 0.35 + (dClu - 0.5) * 0.3) * dFine;
-            float dOut = smoothstep(0.38, 0.62, texture2D(tMacro, wp * 0.011 + 0.41).r);
-            float stone = min(1.0, dK * uDepthBare.y * 2.0) * bOpen * (w.x + w.y) * dOut * smoothstep(0.78, 0.92, vUpY)
-              * smoothstep(0.03, 0.15, dStone);
+            // (the hummock crests' 12 m pattern gives way to 50 m knolls beyond ~150-400 m: on a far hillside it reads as a grid)
+            float dCrest = 1.0 - smoothstep(150.0, 400.0, length(vWPos - cameraPosition));
+            // (two unrelated scales, so the knolls do not line up in rows)
+            float dKnoll = (texture2D(tMacro, wp * 0.021 + 0.17).r - 0.5) * 0.5 + (texture2D(tMacro, wp * 0.0083 + 0.63).r - 0.5) * 0.45;
+            float dStone = mix(dKnoll, (dHum - 0.5) * 0.8, dCrest) + ((dTus - 0.5) * 0.35 + (dClu - 0.5) * 0.3) * dFine;
+            // (\`bare.high\`: up on the plateau the stone share rises, the outcrops widen and the crests break through sooner)
+            float sHigh = uStoneHigh.z > 0.0 ? smoothstep(uStoneHigh.x, uStoneHigh.y, vWPos.y) : 0.0;
+            float dOut = smoothstep(0.38 - 0.08 * sHigh, 0.62 - 0.1 * sHigh, texture2D(tMacro, wp * 0.011 + 0.41).r);
+            // (a map with \`high\` stone also lets the far tiles' stone onto steeper ground: the scan cannot smear that far out)
             #ifdef TERRAIN_FAR
+            float sSlope = uStoneHigh.z > 0.0 ? smoothstep(0.5, 0.78, vUpY) : smoothstep(0.78, 0.92, vUpY);
+            #else
+            float sSlope = smoothstep(0.78, 0.92, vUpY);
+            #endif
+            float stone = min(1.0, dK * (uDepthBare.y + uStoneHigh.z * sHigh) * 2.0) * bOpen * (w.x + w.y) * dOut * sSlope
+              * smoothstep(0.03 - 0.03 * sHigh, 0.15 - 0.04 * sHigh, dStone);
+            #ifdef TERRAIN_FAR
+            // (out there it is the plain rock scan, far paler than the grass: less of it, or a summit reads as snow)
+            stone *= 0.75;
             w.x *= 1.0 - stone;
             w.y *= 1.0 - stone;
             w.z += stone;
@@ -717,10 +735,10 @@ export function getTerrainMaterial(
   };
   mat.customProgramCacheKey = () =>
     far
-      ? 'rally-terrain-far-v18'
+      ? 'rally-terrain-far-v19'
       : holes
-        ? 'rally-terrain-holes-v24'
-        : 'rally-terrain-v24';
+        ? 'rally-terrain-holes-v25'
+        : 'rally-terrain-v25';
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;
@@ -779,6 +797,8 @@ export function setGroundTint(
   u.uStraw.value = tint?.straw ?? 0;
   u.uDepthOpen.value = tint?.depthOpen ?? 1;
   u.uDepthBare.value.set(tint?.bare?.soil ?? 0.12, tint?.bare?.stone ?? 0);
+  const high = tint?.bare?.high;
+  u.uStoneHigh.value.set(high?.from ?? 0, high?.to ?? 1, high?.stone ?? 0);
   // (the scan's mean brought to the stone's colour: limestone is far paler than the dark rubble scan)
   const stone = tint?.bare?.colour;
   u.uStoneOwn.value = stone ? 1 : 0;
