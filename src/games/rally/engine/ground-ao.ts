@@ -81,9 +81,9 @@ const OCCLUSION_FRAG = /* glsl */ `
   uniform float range;
   uniform float size;
   varying vec2 vUv;
-  float baseAt( vec2 u ) { return topY - texture( tBase, vec2( u.x, 1.0 - u.y ) ).r * range; }
-  float topAt( vec2 u ) { return topY - texture( tTop, vec2( u.x, 1.0 - u.y ) ).r * range; }
-  float bottomAt( vec2 u ) { return bottomY + texture( tBottom, u ).r * range; }
+  float baseAt( vec2 u ) { return topY - textureLod( tBase, vec2( u.x, 1.0 - u.y ), 0.0 ).r * range; }
+  float topAt( vec2 u ) { return topY - textureLod( tTop, vec2( u.x, 1.0 - u.y ), 0.0 ).r * range; }
+  float bottomAt( vec2 u ) { return bottomY + textureLod( tBottom, u, 0.0 ).r * range; }
   float ign( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }
   void main() {
     float bz = texture( tBase, vec2( vUv.x, 1.0 - vUv.y ) ).r;
