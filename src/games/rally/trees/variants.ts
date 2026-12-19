@@ -22,7 +22,7 @@ import {
  * `coverageMips`): cached variants and atlases regenerate. A re-baked photo leaf style (scripts/trees/bake-leaves.py)
  * changes its baked mean, which the keys carry (`photoStamp`).
  */
-export const GENERATOR_VERSION = 47;
+export const GENERATOR_VERSION = 48;
 
 /** A photo leaf style's bake in the cache keys (its mean shade), '' for a drawn style. */
 function photoStamp(style: LeafStyle): string {
@@ -88,6 +88,7 @@ export const VARIANT_SEEDS: Readonly<Record<string, readonly number[]>> = {
   'Dead pine': [403697114, 1823714893, 1811637147],
   Hemlock: [3137917149, 2105660741, 33649633, 1514693938],
   'White pine': [355792699, 876654725, 3306822033, 740402359],
+  Spruce: [4250868778, 590362104, 774267314, 2165939702],
 };
 
 /** Seed of a species' variant: its kept seed, the same in every season. */

@@ -149,6 +149,9 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **Sectors:** one bar segment per sector, amber while running, green / yellow against your best run (faster / slower).
 - **Cutting** (`StageTimer.updateCut`): up to `CUT_WARN` (20 m off the road edge) is allowed. Past it the HUD shows `OFF STAGE`
   and a grace timer runs; when it ends, or past `CUT_MAX`, or on a later part of the road, the car is put back where it left.
+- **Missed gates:** a split / finish line crossed with the car's centre more than `GATE_MARGIN` (1 m) beyond the road edge (outside
+  its marker boards) is missed: `MISSED SPLIT n +10s at the finish` on the HUD, no reset; each miss adds `PENALTY_MISSED_GATE` (10 s)
+  to the stage time when the finish line is crossed (`StageTimer.missedGates`; the finish line itself counts too).
 - **Penalties:** manual reset +2 s (+10 s when flipped), forced reset +5 s. Knocked-over marker posts are free, chevron signs only slow the car a bit
   (`breakable` assets, `slow` in the catalog, `world/breakables.ts`): the car drives over them and they tip over until the stage restarts.
 - **Finish:** the car brakes itself to a stop on the run-off (`finishStopControls()`), so every map needs a run-off. The
@@ -273,6 +276,22 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution.
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
+- **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
+  64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
+  `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
+  material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
+  cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
+  `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
+- **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
+  in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
+  console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
+  render: a pixel's path comes from its depth and the camera's last two poses; the car is drawn once more, depth only, and
+  takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). Its wheels turn on
+  top of that (`CarModel.motionSpin`, `setWheelTurn`: tyres and rims are flagged in the same mask and go round their axle
+  by the wheel's speed; calipers and discs stand), so spokes, sidewall print and tread streak round the hub. The blur is
+  the tile filter of McGuire 2012 with the own-path samples and direction weights of Guertin 2014; the car and the world
+  only mix where one is clearly in front of the other. In the in-car views the car's own glass leaves the depth to the
+  world (`CarModel.setGlassDepth`). Not tracked: other moving things, what draws without depth (dust, rain).
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.
@@ -298,7 +317,11 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
 - **World shading** (tune live with `__worldShading`): cloud shadows, a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
-  around the camera, rebuilt from the generated scatter chunks every 64 m), height fog
+  around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler) opens sun flecks
+  in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
+  gap goes through the whole crown, small scattered ~0.4 m spots, trees/materials.ts `PROXY_HOLES`), trunk feet
+  (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk
+  baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
   warming towards the sun, wind, leaf translucency. Custom shaders must call `addWorldUniforms(shader)`. Flag cloth
   (`defines.RALLY_FLAG`: materials `flag` = the printed flag of North Macedonia, texture `flag_mk`; `fan_flag`) turns downwind
   and ripples; print the pattern on the cloth, never lay geometry over it (the wind shader moves vertices, not surfaces).
@@ -453,6 +476,15 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Fill banks** (`RoadDef.fills`, `TerrainGen.carveRoad` / `paintFill`): the valley-side mirror of `rockCuts` - where the land 5 m
   past the verge lies `minDrop` m below the road, the verge holds to its rim and a straight `slope` bank of stony earth falls to the
   land (no ditch). With `dropRails` the rails stand on its rim (Vodno).
+- **Farm verge** (`RoadDef.verge`, `TerrainGen.carveRoad`, shape `FIELD_VERGE` in `world/verge-relief.ts`; Ajvatovci): past the
+  shoulder the grass is not flat - hummocks (to ~10 cm), the ditch's spoil / plough's headland ridge (to 25 cm) on the field side in
+  stretches, the road ditch silted or dug out along the road (`ditchVary`), filled in and worn on the inside of tight bends. Fades
+  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep the hummocks only, at half height. The
+  heightfield carries it, so the car feels it.
+- **Field relief** (`TerrainDef.fieldRelief`, `TerrainGen.fieldReliefAt`; Ajvatovci): swells ~9 m across (about +-5 cm); wheat parcels
+  add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
+  add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added to the land before the roads are carved (the stage road's line is unchanged), held flat
+  on pads, flat areas and near channels.
 - **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone; `walls` = low retaining walls); `earthCuts` (a
   steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the scatter roots on a covered face;
   `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).
@@ -470,6 +502,12 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   times bump), a few stones at the outlet. Sized and placed against the carved ground on first use (`gen.culverts`). In rain they run
   (`world/culvert-water.ts`): one muddy ribbon through each pipe, over the apron and down the gully, one draw call, built at full flow
   and lowered by the weather in the shader (nothing drawn when dry; a trickle stays after the rain). Looks only.
+- **Ground depth** (opt-in, `GroundTint.depth` 0..1, Rattler): hummocks (~3 m), tussocks (~0.9 m) and clumps (~0.3 m) in the
+  soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m): a bump added to the relief, darker
+  hollows, and where the tussocks part the sward thins over old litter and a little soil (our own scans, no recolour); soil
+  patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
+  grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
+  `span` lays a long prop (a log) on the ground at both ends instead of tilting it to the normal under its middle.
 - **Natural ground** (opt-in, `TerrainDef`): `talus` paints bare stony ground on natural slopes in its `slope` range (judged on
   the elevation data, `paintTalus`, cached on a 4 m lattice; coarse far terrain tiles paint the face only) and scree up to
   `reach` m below them, less under a closed canopy; `streamBeds` lists the
@@ -586,7 +624,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   footprints (`world/building-mesh.ts`). Box houses take wall / roof scans from one texture array (`engine/house-walls.ts`, UVs from the
   instance scale in the shader, which also keeps eaves, chimney and windows at their real size on any footprint; tiles in `engine/facades/`, `scripts/facades/bake.py`). A house is three instances (`world/buildings.ts` `buildingInstances`): the box, `house_windows` repeated along its walls and `house_door` on the ground at the front wall (downhill, else facing the nearest road). On Galichica / Petralica the share of rubble-stone houses
   grows with height (`buildingInstance`).
-- **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`).
+- **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`); each inflatable gantry is rigged like a real one (sandbags on the feet, four guy lines to sandbag anchors, a blower with its cable to a `generator`).
 - **Terrain by hand:** `terrain.pads` level the land round a lot (along the road: `frontage` + `lift`) or a house on a slope (a terrace: `PadDef.level`); the
   road's carve wins near the road, except under a `hold` pad (applied again over the road's embankment: a lot under the road behind a wall).
   A numeric `level` is a fixed height; a `ramp` slopes a pad (eased, or `linear`), also on top of a fixed level. `terrain.meshSink` moves only the
@@ -619,8 +657,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   ramps / parkway lanes merge in); lane paint stops where another street crosses or meets at its level (`road-mesh.ts` `crossed`); the barrier
   breaks over a gore wedge and starts behind its crash cushion (`gore.ts` `inGore`); a twin deck end that continues into another deck
   is not grown (`alignTwinDeckEnds`); no shoulder gravel under the middle of a stage-road span (`TerrainGenerator.splat`).
-- Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all
-  (`tests/rally/plaza-index.test.ts`).
+- Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all.
 
 City-map rules (streets keep their own height line, no terrain through decks, bug-fix workflow): rally-maps skill "Bridges and
 underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-roads`, `water`, `railways`, `stage-signs`.
@@ -639,6 +676,7 @@ the per-feature rules above). Plan + research: local `sources/rally/ROADS-V2.md`
 | templates | `v2/templates.ts`            | cross-section per OSM class and region pack (`nyc`, `mk-rural`): lanes, parking, shoulders, kerb, lawn, sidewalk, paint, barriers, daylight rule, design grade                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | network   | `v2/network.ts`              | sections (a side facing a parallel road gets a median, no parking / sidewalk), right of way (`separate`), stage merges, junctions, crossings, profiles, banking, walls                                                                                                                                                                                                                                                                                                                                                                                                                |
 | junctions | `v2/junction.ts`             | arms cut back at their kerb corners + kerb returns, one polygon per node, clusters (divided roads) as a union outline, sidewalk corners                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| mouths    | `v2/mouths.ts`               | a side road meeting the stage road across it (a T) ends at its edge: gravel flared round two arcs onto the edge, running in under it (`mesh.ts` `mouthSurface`), its profile eased onto the edge (`Network.mouthLandings`); an asphalt side road only on an `atGrade` country road, in its own asphalt (`pavedMouth`); each corner rounds off as far as the map measured it (`NetworkDef.mouthCorners`, aerial photos)                                                                                                                                                                |
 | field     | `v2/field.ts`                | `ground` (terrain conform: sections own the ground, the lower one wins, daylight slopes / walls) and `top` (the physics surface)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | meshes    | `v2/mesh.ts`                 | sections with a body, kerbs, sidewalks, junction paving, paint + crosswalks / stop bars, walls, decks, tunnel (roof slab, headwalls, lamps), barriers                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | dressing  | `v2/dressing.ts`             | lamps, street trees, parked cars, signals (instances) and the colliders of barriers, parapets, walls, piers                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -719,6 +757,13 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   flat falls. The `pa_gravel` daylight slopes (cut 0.5, fill 0.75) are steep enough to keep the lidar's banks beside the road.
   `roadSurvey.brush` adds `brushL` / `brushR` (the share of the cells 1 - 10 m off the gravel with lidar growth 0.5 - 2.5 m
   up, leaf-off): Rattler's map places its roadside shrubs at full density only where that is 12 % or more.
+  `surveyed.verge` (0..1, default 0 = flat; Rattler 1) gives the grass verge its own relief in `RoadRelief.vergeAt` (shape in
+  `world/verge-relief.ts`, shared with the v1 `RoadDef.verge`), so the
+  drawn land and the physics agree: low grassy banks up to 18 cm in stretches tens of metres long (each side its own),
+  hummocks 1.5 - 3 m across, a shallow worn scoop on the inside of tight bends; 0 at the gravel edge and the verge's outer
+  edge. Sized for the 1 m land grid (finer tussocks stay in the ground shader and grass cards). `GravelStone.loose`
+  (`GR_LOOSE`, default 0.35) sets the stone contrast of the loose ridge and edge bands; Rattler 0.75 with `tracks` 1.18
+  (paler, smoother packed tracks, from the onboards).
 - **Road slab** (the v1 road slab rules on v2 sections): `NetField.meshSink` cuts the drawn terrain `SLAB_SINKS.asphalt` under the
   pavement (ramped over `SINK_RAMP`), drops the verge `EDGE_DROP` past a kerbless edge, never under a deck, a tunnel or a
   way passing under another; `slabSkirt` draws the slab's side (`SKIRT_DEPTH` down, `SKIRT_W` out, dark), none on other paving.
@@ -1094,6 +1139,15 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   canopy shell). Its canopy map comes from the generated scatter chunks, elsewhere the tree rules (`estimate`); a map
   with a real canopy raster (`landcover.canopy`) raises it to the real canopy share and stand height (`realCanopy`), as
   the scatter's woods are thinner than the real ones. The far trees ramp from the scatter's cover to it (`FAR_RAMP`).
+- A map can end its trees sooner (`MapDef.forestDistance`, under the quality's): a flat closed forest (Rattler, 250 m),
+  where the trees past the first rows are hidden and cost only GPU time. Never on a map with views over the woods.
+- Such a forest also thins its depth (`ScatterRule.deep`): past `from` m from the road and from every cell outside its
+  woods covers (`Landcover.depthAt`), only a hashed share of the trees stays, so every tree line facing the road, a
+  meadow or water stays whole. Each kept tree counts for the dropped ones in the far forest and canopy shadow maps
+  (`ScatterInstance.weight`), and is always an impostor past 92 m (trees/draw.ts `hidden`); the first rows take their
+  level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Stage
+  only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
+  40 m, the stage's reset distance, and 15 m of rows.
 - Render scale option (Auto / 100 / 85 / 70 %, `RENDER_SCALE`). Auto (`adaptScale`) steps down only while the GPU falls
   behind, stops when a step saved under 5 % and waits longer after each step up that did not hold. A step lands before
   the frame renders (a resize clears the canvas: after the render it showed a black frame). Not the default: each step is
@@ -1142,9 +1196,11 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
   answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
-  One worker keeps up at 200 km/h; more busy threads cost frame time on a laptop (CPU and GPU share its power). Until a
+  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
+  the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
   tile is in, these maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
-  sampled by the worker in strips nearest the start first, no road-opening pass). A chunk is left out of it while a streamed tile covers it; without it the sky showed through.
+  roads opened as on the coarse tiles, sampled by the worker in strips nearest the start first). A chunk is left out of
+  it while a streamed tile covers it; without it the sky showed through.
   Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
 - A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`). Long synchronous steps
   set their label and `paint()` first.
@@ -1181,12 +1237,15 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 | `galichica_west` · `galichica_east` · `prespa_ohrid` (09:00) | spring | **13 / 23**   | 18 / 36     | 20 / 37     | 19 / 30 | 10 / 10 |
 |                                                              | summer | **19 / 32**   | 25 / 47     | 28 / 48     | 27 / 41 | 16 / 16 |
 |                                                              | autumn | **9 / 13**    | 14 / 24     | 17 / 25     | 17 / 20 | 9 / 9   |
-| `jackie` (08:00)                                             | spring | **15 / 21**   | 20 / 38     | 22 / 39     | 22 / 34 | 16 / 16 |
+| `jackie` · `jackie_westbound` (08:00)                        | spring | **15 / 21**   | 20 / 38     | 22 / 39     | 22 / 34 | 16 / 16 |
 |                                                              | summer | **24 / 31**   | 28 / 50     | 30 / 51     | 30 / 45 | 24 / 24 |
 |                                                              | autumn | **12 / 13**   | 17 / 26     | 19 / 27     | 19 / 23 | 14 / 14 |
 | `rattler` (15:30)                                            | spring | 8 / 8         | 16 / 24     | **18 / 25** | 16 / 17 | 7 / 7   |
 |                                                              | summer | 15 / 16       | 24 / 34     | **26 / 36** | 23 / 26 | 14 / 14 |
 |                                                              | autumn | 4 / 4         | 12 / 18     | **14 / 19** | 11 / 11 | 4 / 4   |
+| `glasbach` (14:00)                                           | spring | 4 / 4         | 11 / 17     | **13 / 19** | 10 / 10 | 4 / 4   |
+|                                                              | summer | 13 / 13       | 21 / 31     | **23 / 33** | 19 / 22 | 12 / 12 |
+|                                                              | autumn | 6 / 6         | 11 / 16     | **13 / 18** | 10 / 10 | 6 / 6   |
 
 <!-- /temps-matrix -->
 
@@ -1197,6 +1256,8 @@ for the wait that lets trees stream in, default 60; ids and every setting in `sc
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, default chase camera, dry weather, default livery, and the stage's
 own season and hour unless the row says otherwise (night = 01:00). The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
+
+`scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change, not as repo pictures: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (before -> after; at a `start` spot the counts vary by load, compare them on road spots) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
 
 | Picture                        | Stage            | Car           | Position                    | Season, time  | Shows                                                                                                          |
 | ------------------------------ | ---------------- | ------------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |

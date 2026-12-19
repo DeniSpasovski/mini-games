@@ -24,7 +24,6 @@ import {
 } from '../../src/games/kaboom/render/camera-rig';
 import { MAP_SIZES } from '../../src/games/kaboom/map/sizes';
 import {
-  CRITTERS,
   type CritterId,
   type PlayerInput,
 } from '../../src/games/kaboom/sim/types';
@@ -246,6 +245,7 @@ function menuApi(over: Partial<MenuApi> = {}): MenuApi & { calls: string[] } {
     onRestart: () => calls.push('restart'),
     onMainMenu: () => calls.push('menu'),
     onClick: () => {},
+    onTick: () => {},
     ...over,
   };
 }
@@ -386,9 +386,9 @@ test('menu: pause, options and results screens', () => {
     headline: 'You win the match!',
     rounds: 3,
     standings: [
-      { critter: 'mole', wins: 2, you: true, slot: 0 },
-      { critter: 'badger', wins: 1, you: false, slot: 1 },
-      { critter: 'beaver', wins: 0, you: false, slot: 2 },
+      { critter: 'mole', color: 0, wins: 2, booms: 0, you: true, slot: 0 },
+      { critter: 'badger', color: 0, wins: 1, booms: 0, you: false, slot: 1 },
+      { critter: 'beaver', color: 0, wins: 0, booms: 0, you: false, slot: 2 },
     ],
   });
   expect(root.querySelector('h2')!.textContent).toBe('You win the match!');

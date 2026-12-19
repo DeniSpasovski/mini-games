@@ -832,6 +832,56 @@ export const HEMLOCK = conifer({
 });
 
 /**
+ * Norway spruce of the Thuringian Forest, about 22-30 m: a tall, narrow, dark cone on a straight trunk, bare and grey
+ * with dead stubs for its lowest few metres in a stand; regular whorls, the low limbs sagging below level and turning up
+ * at their tips, the top ones rising to a spire-like leader; dense dark green needle sprays along the limbs; thin,
+ * scaly red-brown bark.
+ */
+export const SPRUCE = conifer({
+  name: 'Spruce',
+  bole: 4.5,
+  whorls: 18,
+  step: 1.15,
+  taper: 0.985,
+  perWhorl: 5,
+  limb: 3.6,
+  shape: 'cone',
+  // The low limbs hang a little below level, the top ones rise: a slim spire, not the hemlock's broad nodding cone.
+  pitch: [104, 52],
+  // (the limb tips turn up: a sagging limb with an upturned end)
+  curl: 6,
+  limbJitter: [0.75, 1.2],
+  deadLimbs: 0.12,
+  spray: [45, 75],
+  leafFrom: 1,
+  sprayFrom: 0,
+  stubs: { p: 0.6, len: [0.2, 0.6] },
+  tropism: [0, -1, 0],
+  tropismStrength: 0.1,
+  baseRadius: 0.3,
+  bark: {
+    color: '#6a5244',
+    texture: 'furrowed',
+    scan: 'pine',
+    foot: { color: '#4d4038', height: 2.5 },
+    tiling: 1.3,
+  },
+  foliage: {
+    kind: 'needles',
+    spriteSize: 1.0,
+    leaf: 'pine',
+    // A deep, slightly bluish dark green: darker than the beech beside it, greener than the hemlock.
+    palette: ['#2b3f2a', '#30472d', '#273a27', '#344a30'],
+  },
+  scale: [0.9, 1.2],
+  maxSprites: 700,
+  maxBranchTriangles: 2600,
+  twigRadius: 0.006,
+  collisionRadius: 0.14,
+  variants: 4,
+});
+
+/**
  * Eastern white pine, the tallest tree of the Pennsylvania woods, about 20-26 m: a straight dark-grey trunk bare to
  * about 0.4 of its height but for dead stubs, then long level limbs in open tiers with sky between them, curving up at
  * their ends, the top a ragged, flattened plume; soft blue-green needle tufts on the limbs' outer halves.
@@ -1615,6 +1665,7 @@ export const SPECIES: readonly SpeciesDef[] = [
   DEAD_PINE,
   HEMLOCK,
   WHITE_PINE,
+  SPRUCE,
 ];
 
 const byName = new Map(SPECIES.map((s) => [s.name, s]));
@@ -1636,6 +1687,7 @@ export const TREE_TYPES: Readonly<Record<string, string>> = {
   tall_black_pine: 'Tall black pine',
   hemlock_tree: 'Hemlock',
   white_pine: 'White pine',
+  spruce_tree: 'Spruce',
   juniper: 'Juniper',
   oak_tree: 'Oak',
   beech_tree: 'Beech',

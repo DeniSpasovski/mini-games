@@ -9,6 +9,8 @@
  *   node scripts/rally/screenshots.mjs --only start-street,night-ajvatovci   some (ids from the json)
  *   node scripts/rally/screenshots.mjs --list             ids and files
  *
+ * `--manifest <file>` takes another list (scripts/rally/verify.mjs uses it), `--report <file.json>` writes per picture the console errors, draw calls and
+ * triangles of one frame and the stage load time.
  * Options: `--settle <s>` (seconds to let trees stream in before each picture, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
  * repo's files, for a trial), `--quality high|medium|low`. Headless Chromium with the software GPU (a stage loads in
  * 1-2 minutes, a picture takes seconds); `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
@@ -42,6 +44,9 @@ const quality = opt('quality', 'high');
 // Seconds of real time to let trees and terrain stream in before each picture (a short wait left the Petralica forest out).
 const settleSeconds = Number(opt('settle', '60'));
 const only = opt('only')?.split(',');
+const reportFile = opt('report');
+/** Per picture: console errors, the cost of one frame and the stage load time (`--report`). */
+const report = [];
 const entries = JSON.parse(
   readFileSync(
     opt('manifest', path.join(root, 'scripts/rally/screenshots.json')),
@@ -72,9 +77,8 @@ const save = (file, dataUrl) => {
   console.log(`  saved ${path.relative(root, out)}`);
 };
 
-const { chromium } = await import(
-  process.env.PLAYWRIGHT_MODULE ?? 'playwright'
-);
+const playwright = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const chromium = playwright.chromium ?? playwright.default.chromium;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
   args: [
@@ -116,9 +120,14 @@ async function playGroup(group) {
     viewport: { width: W, height: H },
     deviceScaleFactor: 1,
   });
-  page.on('pageerror', (err) =>
-    console.log('  pageerror', String(err).slice(0, 200)),
-  );
+  const errors = [];
+  page.on('pageerror', (err) => {
+    console.log('  pageerror', String(err).slice(0, 200));
+    errors.push(`pageerror: ${String(err).slice(0, 200)}`);
+  });
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 200));
+  });
   await page.goto(playUrl(group[0]), { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction('!!(window.__rally && __rally.loadMs > 0)', null, {
     timeout: 1500000,
@@ -234,8 +243,19 @@ async function playGroup(group) {
         await wait(1500);
         g.frame(0.05);
         await wait(500);
+        // One frame's cost: count over every pass of it (the renderer resets its counters on each render call).
+        const info = g.renderer.info;
+        info.autoReset = false;
+        info.reset();
         g.frame(0);
+        const cost = {
+          calls: info.render?.calls ?? null,
+          triangles: info.render?.triangles ?? null,
+        };
+        info.autoReset = true;
         const out = {
+          cost,
+          loadMs: g.loadMs,
           full: g.renderer.domElement.toDataURL('image/jpeg', 0.9),
         };
         if (view.kind === 'thumbnail') {
@@ -266,6 +286,13 @@ async function playGroup(group) {
       { view: e, settle: settleSeconds },
     );
     save(e.file, data.full);
+    report.push({
+      id: e.id,
+      file: target(e.file),
+      loadMs: data.loadMs,
+      ...data.cost,
+      errors: [...errors],
+    });
     if (data.small) save(e.file.replace('.jpg', '-640.jpg'), data.small);
   }
   await page.close();
@@ -326,3 +353,4 @@ for (const e of entries.filter((x) => x.kind === 'og')) {
   await page.close();
 }
 await browser.close();
+if (reportFile) writeFileSync(reportFile, JSON.stringify(report, null, 2));

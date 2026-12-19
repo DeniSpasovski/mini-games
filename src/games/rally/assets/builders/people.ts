@@ -103,6 +103,7 @@ type Prop =
   | 'smallFlag'
   | 'flagMk'
   | 'flagUs'
+  | 'flagDe'
   | 'sign'
   | 'radio';
 
@@ -174,7 +175,7 @@ const POSES = {
     sway: -0.05,
     prop: 'smallFlag',
   },
-  // A fan waving a national hand flag (North Macedonia / USA).
+  // A fan waving a national hand flag (North Macedonia / USA / Germany).
   waveMk: {
     legL: limb(0, 0.06, 0),
     legR: limb(0, 0.06, 0),
@@ -190,6 +191,14 @@ const POSES = {
     armR: limb(0.2, 2.5, 0.5, 2.7),
     sway: -0.05,
     prop: 'flagUs',
+  },
+  waveDe: {
+    legL: limb(0, 0.06, 0),
+    legR: limb(0, 0.06, 0),
+    armL: limb(0.05, 0.12, 0.15),
+    armR: limb(0.2, 2.5, 0.5, 2.7),
+    sway: -0.05,
+    prop: 'flagDe',
   },
   camera: {
     legL: limb(0.1, 0.07, 0.05),
@@ -1081,7 +1090,7 @@ function propParts(
         block(0.2, 0.05, 0.012, hr.clone().add(v(0.1, 0.2, 0)), flag[1]),
       );
     markFlag(out.slice(f0), hr);
-  } else if (prop === 'flagMk' || prop === 'flagUs') {
+  } else if (prop === 'flagMk' || prop === 'flagUs' || prop === 'flagDe') {
     const f0 = out.length;
     out.push(
       tube(
@@ -1097,7 +1106,29 @@ function propParts(
     // Flag units: W x H, origin at the cloth centre, +y up.
     const W = 0.3;
     const H = 0.15;
-    if (prop === 'flagMk') {
+    if (prop === 'flagDe') {
+      // Germany: three equal horizontal bands, black, red, gold (3:5).
+      const band = H / 3;
+      (
+        [
+          ['#000000', 1],
+          ['#dd0000', 0],
+          ['#ffcc00', -1],
+        ] as const
+      ).forEach(([col, k]) =>
+        out.push(
+          block(
+            W,
+            band,
+            0.006,
+            v(c.x, c.y + band * k, c.z),
+            col,
+            undefined,
+            REFLECT,
+          ),
+        ),
+      );
+    } else if (prop === 'flagMk') {
       // North Macedonia: red field, a yellow disc and eight rays reaching the edges (a ray = two inner points near the
       // disc and two on the border).
       out.push(block(W, H, 0.006, c, '#d82126', undefined, REFLECT));
@@ -1552,7 +1583,7 @@ const SPECTATOR_POSES: PoseName[] = ['stand', 'wave', 'camera', 'pockets'];
 
 /** Variants from here on sit or squat at the roadside (outfit = variant % 6, pose = 3 seated ones). */
 export const SPECTATOR_STANDING = 24;
-/** Variants from here wave a hand flag: 6 outfits x (North Macedonia, USA). */
+/** Variants from here wave a hand flag: 6 outfits x (North Macedonia, USA, Germany). */
 const SPECTATOR_FLAG_FROM = 42;
 /** Plain hand flags (solid or two-tone, no national colour combinations). */
 const FAN_FLAGS: [string, string][] = [
@@ -1569,7 +1600,7 @@ const FAN_FLAGS: [string, string][] = [
   ['#d8327a', '#14a6b8'],
   ['#f2c21c', '#14181c'],
 ];
-const FLAG_POSES: PoseName[] = ['waveMk', 'waveUs'];
+const FLAG_POSES: PoseName[] = ['waveMk', 'waveUs', 'waveDe'];
 const SPECTATOR_SEATED: PoseName[] = ['sitGround', 'sitKnees', 'squat'];
 
 export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
@@ -1617,7 +1648,7 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
   const pose =
     variant >= SPECTATOR_FLAG_FROM
       ? FLAG_POSES[
-          Math.floor((variant - SPECTATOR_FLAG_FROM) / SPECTATOR_OUTFITS) % 2
+          Math.floor((variant - SPECTATOR_FLAG_FROM) / SPECTATOR_OUTFITS) % 3
         ]
       : variant >= SPECTATOR_STANDING
         ? SPECTATOR_SEATED[

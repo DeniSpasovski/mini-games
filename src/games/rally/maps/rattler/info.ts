@@ -80,6 +80,9 @@ export const rattlerInfo: MapInfo = {
     envDiffuse: 0.48,
     // (the forest floor past the shadow map's reach: the baked crown shadows nearly as dark as the real ones)
     canopyShadow: 0.85,
+    // (the onboards: the sun breaks through the crowns in flecks on the road, not one solid shadow; dark feet round the trunks)
+    canopyGaps: 1,
+    trunkShade: 0.9,
     grade: {
       warmth: 0.05,
       contrast: 1.06,
@@ -95,7 +98,10 @@ export const rattlerInfo: MapInfo = {
       grass: '#5f7e36',
       amount: 0.75,
       shade: 0.55,
-      litter: 0.2,
+      // (tussocks and hummocks in the floor; litter and colour patches a little more than the first look)
+      depth: 1,
+      litter: 0.35,
+      variety: 0.5,
       crop: '#8e9360',
       sheen: 0.3,
     },
@@ -105,9 +111,16 @@ export const rattlerInfo: MapInfo = {
         amount: 0.65,
         variety: 1,
         shade: 0.5,
+        depth: 1,
         crop: '#7f9a4c',
       },
-      autumn: { grass: '#8a7a3a', amount: 0.6, shade: 0.5, crop: '#9a8a55' },
+      autumn: {
+        grass: '#8a7a3a',
+        amount: 0.6,
+        shade: 0.5,
+        depth: 1,
+        crop: '#9a8a55',
+      },
     },
   },
   route: data.route,

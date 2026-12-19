@@ -32,7 +32,7 @@ UI look and rules: [STYLEGUIDE.md](STYLEGUIDE.md).
   and pads grip less, hot discs fade; HUD marks for both.
 - Replays of every run, saved in the browser: Broadcast, Trackside, chase, bonnet, bumper and Drone cameras, a timeline and speed
   control (video recording on the dev server only).
-- Stage timer with sectors, time penalties for cutting and knocking over marker posts, top-10 times per stage (stored locally).
+- Stage timer with sectors, time penalties for cutting, missing a split / finish line (+10 s at the finish) and knocking over marker posts, top-10 times per stage (stored locally).
   Tool pages (map viewer, car viewer, asset debugger) on the dev server.
 
 ## Stages

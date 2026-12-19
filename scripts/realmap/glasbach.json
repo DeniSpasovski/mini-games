@@ -1,0 +1,116 @@
+{
+  "id": "glasbach",
+  "name": "Glasbach",
+  "out": "sources/maps/glasbach/bake/data.json",
+  "folder": "src/games/rally/maps/glasbach",
+  "origin": [50.844, 10.367],
+  "waypoints": [
+    [50.8276348, 10.3525265],
+    [50.8542965, 10.3802904],
+    [50.8603617, 10.3809409]
+  ],
+  "dem": {
+    "file": "sources/maps/glasbach/dgm1-wgs84.tif",
+    "credit": "Elevation: Thuringia DGM1 from airborne laser scanning 2020-2025, (c) GDI-Th, CC BY 4.0"
+  },
+  "heightBase": 380,
+  "detail": {
+    "cell": 10,
+    "extent": [-2400, 2400, -2600, 2600]
+  },
+  "outer": {
+    "cell": 50,
+    "extent": [-8000, 8000, -8000, 8000]
+  },
+  "landcover": {
+    "cell": 5,
+    "extent": [-2200, 2200, -2400, 2400],
+    "highTrees": "pine",
+    "osmWood": "pine",
+    "leafType": {
+      "winter": "S2C_32UNB_20250309_0_L2A",
+      "summer": "S2B_32UNB_20250702_0_L2A",
+      "from": ["pine", "trees"],
+      "evergreen": "pine",
+      "mixed": "mixed",
+      "broadleaf": "beech",
+      "split": [0.35, 0.65]
+    }
+  },
+  "canopy": {},
+  "routeSmoothSigma": 4,
+  "routeTolerance": 0.8,
+  "minCornerRadius": 12,
+  "stage": 1,
+  "buildings": {
+    "microsoft": false,
+    "worldcover": false,
+    "manual": []
+  },
+  "osmBox": [-2200, 2200, -2400, 2400],
+  "route": {
+    "highways": false
+  },
+  "corridor": {
+    "streets": 220,
+    "highways": 220
+  },
+  "terrainFrom": "sources/maps/glasbach/bake/data.json",
+  "horizonFrom": "sources/maps/glasbach/bake/horizon.json",
+  "buildingsCorridor": 260,
+  "horizon": {
+    "radius": 25000
+  },
+  "osm": {
+    "source": "api"
+  },
+  "survey": {
+    "lidar": {
+      "dgm": "sources/maps/glasbach/th-dhm/dgm1_*.zip",
+      "crs": "EPSG:25832",
+      "corridor": 60,
+      "from": 0,
+      "tile": 64,
+      "route": true,
+      "cache": "sources/maps/glasbach/lidar",
+      "bin": true,
+      "box": [-1152, -960, 1728, 1920],
+      "laz": "sources/maps/glasbach/th-dhm/laz/*.laz"
+    }
+  },
+  "lidarBank": {
+    "step": 5,
+    "half": 2.5,
+    "shift": 1.0,
+    "names": [],
+    "out": "src/games/rally/maps/glasbach/falls.json",
+    "source": "Road cross slope: Thuringia DGM1 (airborne laser scanning 2020-2025, (c) GDI-Th, CC BY 4.0); scripts/realmap/lidar_bank.py"
+  },
+  "cadastre": {
+    "lod2": "sources/maps/glasbach/th-lod2/*.zip"
+  },
+  "lidarCanopy": {
+    "from": 0,
+    "to": 5600,
+    "reach": 110,
+    "minHeight": 3,
+    "minRadius": 1.2,
+    "closed": 0.5,
+    "covers": {
+      "closed": {
+        "beech": "lidar_beech",
+        "mixed": "lidar_mixed",
+        "pine": "lidar_pine",
+        "trees": "lidar_beech"
+      },
+      "open": {
+        "beech": "clearing",
+        "mixed": "clearing",
+        "pine": "clearing",
+        "trees": "clearing"
+      }
+    },
+    "source": "Tree heights: Thuringia airborne laser scanning point cloud (2022), (c) GDI-Th, CC BY 4.0",
+    "out": "src/games/rally/maps/glasbach/canopy.json"
+  }
+}

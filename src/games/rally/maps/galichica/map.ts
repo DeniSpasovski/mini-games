@@ -15,9 +15,10 @@ import type {
 } from '../shared/types';
 import data from './data.json';
 import horizon from './horizon.json';
-import { galichicaInfo as info } from './info';
+import { BASE_HEIGHT, galichicaInfo as info } from './info';
 import { galichicaLotPads } from './service-park';
 import { forestEdge } from '../shared/forest-edge';
+import { forestFloor } from '../shared/forest-floor';
 
 /**
  * "Galichica" - the pass road over Galichica mountain (national park, North Macedonia) between Lake Ohrid (west, 693 m)
@@ -31,9 +32,6 @@ import { forestEdge } from '../shared/forest-edge';
  * Edit THIS file for the look; re-bake only to change the source data. World (0, 0) = 40.955 N, 20.845 E;
  * +X east, +Z south. Task list: ./TODO.md.
  */
-
-/** Height of the park entrance (west start, on the hillside above Lake Ohrid): y = 0 there. */
-const BASE_HEIGHT = 882;
 
 /** Covers where dry grass grows (detail layer). */
 const DRY = ['grass', 'shrub', 'bare', 'pasture', 'urban'];
@@ -344,6 +342,14 @@ export const galichicaMap: MapDef = {
       woods: ['trees', 'beech', 'pine'],
       young: ['hornbeam_tree', 'oak_tree'],
       open: ['shrub'],
+    }),
+    // The woodland floor near the road: limbs under the coppice, deadwood in the beech forest of the national park (logs,
+    // root flares, stumps)
+    ...forestFloor({
+      woods: ['beech', 'trees'],
+      old: ['beech'],
+      trunkGap: 3.5,
+      logs: 0.9,
     }),
   ],
   roadside: [

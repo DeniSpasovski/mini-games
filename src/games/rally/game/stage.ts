@@ -28,6 +28,10 @@ export interface StageEvent {
   sectorDelta?: number;
   /** 'finish': penalty seconds included in `time`. */
   penalty?: number;
+  /** 'split' / 'finish': the car crossed this line outside the road (a missed gate; the penalty comes at the finish). */
+  missed?: boolean;
+  /** 'finish': how many lines (splits + finish) were missed. */
+  missedGates?: number;
   /** 'cut': where to put the car back (m along the road). */
   along?: number;
 }
@@ -39,6 +43,10 @@ export const PENALTY_RESET = 2;
 export const PENALTY_RESET_FLIPPED = 10;
 export const FLIPPED_UP_Y = 0.3;
 export const PENALTY_CUT = 5;
+/** A split / finish line crossed outside the road: this many seconds each, added at the finish (the car is not reset). */
+export const PENALTY_MISSED_GATE = 10;
+/** Metres beyond the road edge where a split / finish line still counts as passed (the marker boards stand at the edge). */
+export const GATE_MARGIN = 1;
 /** Progress only follows the road within this many metres of the current progress. */
 const WINDOW = 40;
 /** Metres beyond the road edge that start the off-stage warning (10 = strict). */
@@ -99,6 +107,8 @@ export class StageTimer {
   finishTime: number | null = null;
   /** Penalty seconds so far (already included in `time`). */
   penalty = 0;
+  /** Split / finish lines crossed outside the road so far (PENALTY_MISSED_GATE each, added at the finish). */
+  missedGates = 0;
   private q = newRoadQuery();
   private qLocal = newRoadQuery();
   private wrongTimer = 0;
@@ -129,6 +139,7 @@ export class StageTimer {
     this.countdown = COUNTDOWN;
     this.time = 0;
     this.penalty = 0;
+    this.missedGates = 0;
     this.splitTimes = [];
     this.finishTime = null;
     this.progress = progress;
@@ -243,9 +254,12 @@ export class StageTimer {
     const i = this.splitTimes.length;
     if (i < st.splits.length && this.progress >= st.splits[i]) {
       this.splitTimes.push(this.time);
+      const missed = this.outsideGate(q);
+      if (missed) this.missedGates++;
       const b = this.reference?.splits[i];
       this.emit({
         type: 'split',
+        missed,
         index: i,
         time: this.time,
         delta: b !== undefined ? this.time - b : undefined,
@@ -253,6 +267,9 @@ export class StageTimer {
       });
     }
     if (this.progress >= st.finish) {
+      const missed = this.outsideGate(q);
+      if (missed) this.missedGates++;
+      this.addPenalty(this.missedGates * PENALTY_MISSED_GATE);
       this.phase = 'finished';
       this.finishTime = this.time;
       const delta = this.reference
@@ -267,8 +284,15 @@ export class StageTimer {
         time: this.time,
         delta,
         penalty: this.penalty,
+        missed,
+        missedGates: this.missedGates,
       });
     }
+  }
+
+  /** The car crossed a split / finish line (query `q`, taken this frame) beyond the road edge, outside its markers. */
+  private outsideGate(q: RoadQuery): boolean {
+    return q.found && q.distance > q.halfWidth + GATE_MARGIN;
   }
 
   /** Off-stage warning / reset (see the file comment). True = the car was reset ('cut' emitted). */
@@ -331,8 +355,11 @@ export class StageTimer {
  *   map change that moves its road bumps every stage on that map. Never rename a stage id (its times are keyed by it).
  * - Car (`CAR_TIMES_VERSIONS`): bump a car when ITS handling changes (stats, grip, setups, gearing). A new
  *   shared physics change bumps EVERY released car. Livery / model / visual fixes never bump anything. Test cars / maps
- *   (`release.ts` TEST_*) stay at 1 until they are released: nobody has official times on them yet. Bump only in a prod
- *   build (AGENTS.md "Rally times versions"): unshipped changes keep prod's numbers.
+ *   (`release.ts` TEST_*) stay at 1 until they are released: nobody has official times on them yet.
+ * - Who bumps: never bump on your own. Ask only when a change hits one of the cases above on a released stage / car
+ *   (graphics / visual PRs never ask or mention versions; test cars / maps neither): name those stages / cars in the
+ *   PR and ask Deni; he decides whether and when (at most once per prod release, so unshipped changes keep prod's
+ *   numbers). A new stage / car still adds its entry at 1 (a test checks).
  *
  * On every game start `migrateTimes` compares each number with the one stored next to the lists
  * (`rally.timesVersion.<map>`, `rally.carVersion.<car>`): runs from an older version are KEPT, tagged with the
@@ -345,11 +372,14 @@ export class StageTimer {
  */
 export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   test: 1,
-  ajvatovci: 2,
+  // 3: the bumpy farmland verge and ditch (RoadDef.verge): running wide drives differently
+  ajvatovci: 3,
   petralica: 1,
   // 3: the stage rebuilt on the v2 road engine took over the id (the old one ended at 2): every earlier time is kept as an old run
   jackie: 3,
+  jackie_westbound: 1,
   rattler: 1,
+  glasbach: 1,
   galichica_west: 1,
   galichica_east: 1,
   prespa_ohrid: 1,

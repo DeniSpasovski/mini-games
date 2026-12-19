@@ -4,6 +4,7 @@ import { ajvatovciInfo } from '../../src/games/rally/maps/ajvatovci/info';
 import { galichicaInfo } from '../../src/games/rally/maps/galichica/info';
 import { jackieInfo } from '../../src/games/rally/maps/jackie/info';
 import { petralicaInfo } from '../../src/games/rally/maps/petralica/info';
+import type { EnvironmentDef } from '../../src/games/rally/maps/shared/types';
 import {
   mapSeason,
   stageSeason,
@@ -76,7 +77,7 @@ describe('seasons: every stage and map has all three', () => {
 });
 
 describe('seasons: ground', () => {
-  test.each(MAPS)(
+  test.each(MAPS.map(([id, env]) => [id, env] as const))(
     '%s has a ground tint of its own for each season',
     (_id, env) => {
       const own = mapSeason(env);

@@ -69,6 +69,8 @@ export const GRAVEL_DEFINES = {
   GR_SOIL_MEAN: GROUND_MEAN.soil.toFixed(4),
   /** Packed wheel tracks: fines pressed flat over the stones, this much darker than the loose gravel. */
   GR_TRACK_TONE: '0.8',
+  /** The loose stones the tyres push aside (ridge, edge berm): how much of each stone's own light / dark they keep. */
+  GR_LOOSE: '0.35',
   ...(GROUND_PBR ? { GR_PBR: 1 } : {}),
   RELIEF_FADE: RELIEF_FADE.toFixed(2),
   GRAVEL_SPEC: GRAVEL_SPEC.toFixed(2),
@@ -341,7 +343,7 @@ export function gravelShader(
           // On the outside of a bend the bank is wider: the gravel the slides throw out.
           float berm = 1.0 - smoothstep( 0.1, 0.55 + 1.4 * outM, vGrX.y );
           loose = max( ridge * ( 0.55 + 0.45 * grNoise( vec2( along / 6.0, 4.4 ) ) ), berm ) * ( 1.0 - rut );
-          a *= mix( 1.0, clamp( hs, 0.5, 1.9 ), 0.35 * loose ) * ( 1.0 + 0.06 * loose );
+          a *= mix( 1.0, clamp( hs, 0.5, 1.9 ), GR_LOOSE * loose ) * ( 1.0 + 0.06 * loose );
           // Where fallen litter stays: blown into a band along each edge (~1 m) and onto the loose ridge, thin across the
           // rest; the tyres sweep the tracks clear, a single car's print too.
           grLitM = max( max( 1.0 - smoothstep( 0.25, 1.6, vGrX.y ), 0.3 * ( 1.0 - smoothstep( 0.05, 0.7, abs( x ) ) ) * smoothstep( 0.3, 0.75, grNoise( vec2( along / 3.5, 7.0 ) ) ) ), 0.25 ) * ( 1.0 - smoothstep( 0.05, 0.45, rut ) );
@@ -366,7 +368,9 @@ export function gravelShader(
         // (a map's own crushed stone: greyer / paler / warmer than the scan, NetworkDef.surveyed.stone, and by stretch:
         // bleached in the sun, red-brown where another quarry's stone was spread, grHoleAt's grStretch)
         a = mix( a, vec3( dot( a, vec3( 0.2126, 0.7152, 0.0722 ) ) ), GR_GREY ) * GR_BRIGHT * GR_TINT;
+        #ifdef GR_HOLES
         a *= ( 1.0 + grStretch.x ) * ( vec3( 1.0 ) + grStretch.y * vec3( 0.16, -0.02, -0.2 ) );
+        #endif
         #endif
         #ifdef GR_LITTER
         // Floor litter under the crowns (world/road-litter.ts), masked to the edges and the ridge (grLitM), not in a hole's
@@ -480,10 +484,12 @@ export function setupGravelRibbon(
     k: number;
     stone?: GravelStone;
   },
+  /** Without a relief: a map's own stone all the same (a surveyed map's side roads). */
+  stone?: GravelStone,
 ): void {
   const holes =
     relief && holeUniforms(relief.r, relief.k, relief.stone?.stretches);
-  const st = relief?.stone;
+  const st = relief ? relief.stone : stone;
   m.defines = {
     ...(m.defines ?? {}),
     ...GRAVEL_DEFINES,
@@ -500,6 +506,7 @@ export function setupGravelRibbon(
             ? { GR_SCALE: (st.fine / GROUND_SCAN.gravel).toFixed(4) }
             : {}),
           ...(st.tracks ? { GR_TRACK_TONE: st.tracks.toFixed(3) } : {}),
+          ...(st.loose ? { GR_LOOSE: st.loose.toFixed(3) } : {}),
         }
       : {}),
   };
@@ -510,7 +517,11 @@ export function setupGravelRibbon(
     : (shader: WebGLProgramParametersWithUniforms) =>
         gravelShader(shader, true);
   m.customProgramCacheKey = () =>
-    relief ? 'gravel-road-ribbon-holes-lit' : 'gravel-road-ribbon-lit';
+    relief
+      ? 'gravel-road-ribbon-holes-lit'
+      : st
+        ? 'gravel-road-ribbon-stone-lit'
+        : 'gravel-road-ribbon-lit';
   m.needsUpdate = true;
 }
 

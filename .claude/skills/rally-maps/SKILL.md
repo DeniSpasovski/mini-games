@@ -271,7 +271,7 @@ Owner rules - a review fails on any of these:
   a carriageway.
 - Fences / railings never cross a road: a rim fence keeps a street off the drop to the parkway, it never stands on a street, plaza or
   bridge deck, and never bridges a gap (one railing per run of fenced wall rows, `cut-wall-mesh.ts`). Where OSM puts a street's lane on
-  the wall line, move the street off the cut (`MOVED_NODES` in Jackie v1's map.ts, git history); a junction plaza stays between the headwalls.
+  the wall line, move the street off the cut; a junction plaza stays between the headwalls.
   Check every new wall / plaza / street change at the bridge start and end for a railing across the road.
 
 Where it lives: path pipeline in `TerrainGen` (`world/under-bridges.ts`: `separateStreets`, `alignParallelDecks`, ...), trench and deck
@@ -314,6 +314,37 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
 5. Debug in the viewer: `__mapViewer.world.gen.net` (ways, nodes, junctions, crossings), `gen.netField.top(x, z, y)` /
    `ground(x, z)`; in node a scratch test that writes its findings to a file (sections at a point, walls on roads, tight
    crossings, the autopilot's last steps before a crash) finds the rule that broke.
+
+### Joins, verges and paving on a v2 country road (lessons from Glasbach)
+
+Every item below was a manual fix after the owner drove the stage. Do them while building, then check each one close up.
+
+- **Side roads meet the stage at grade.** A country road's template takes `atGrade` (T at the stage edge, side-road walls
+  start past the cut, rails open at each mouth): never let a side road be pushed off the stage, leaving a grass gap.
+  Asphalt side roads get a paved mouth, gravel / earth ones a gravel mouth (`Network.buildMouths`).
+- **Measure every join corner on the aerial, one by one** (`NetworkDef.mouthCorners`: `[before, after]` reach in m along
+  both edges, with a note). Real corners range from none (0.5 m) to large (5-6 m); a blanket radius or a closing fills
+  wedges that are not there. Defaults only where there is no data, and say so ("est.").
+- **Junction size from the aerial** (`Template.cornerR`), the road before the start and after the finish in the stage's
+  own look (`Way.stageLook` / `setTemplate`), and real features at the edge (a raised flower bed, a paved yard:
+  `NetworkDef.beds`, pads with a `surface`) instead of a hole or an invented asphalt patch.
+- **Nothing grows on asphalt.** Every new paved surface (yard, pad, bed paving, mouth) must be in `NetField.occupied`
+  (scatter and the terrain's grass cards both ask it) and covered by a test (`network-v2`: "nothing grows on any
+  asphalt road", "nothing grows or stands on a raised bed"). Gravel and earth roads keep their own tufts.
+- **Lay surfaces on the drawn terrain, not the exact land.** The terrain mesh is 1 m cells, bilinear between corners,
+  and stands above `field.ground` between them: slabs, mouths and pads placed on `ground` show holes and stair steps of
+  earth. Use the mesh's height (`meshHeight` in `mesh.ts`) plus a few cm.
+- **Walls and banks as in the photos.** Check each retaining wall's height and top width against street-level pictures
+  (a village wall has a thin stone top with earth behind it, not a 3 m slab); the stage's own cuts may be earth banks
+  (`daylight.maxCut` high). Rails in the national style, open where the verge is open (`wallStyles` barrier 'none').
+- **Buildings from the state's 3D data** (LoD2 wall heights from the lowest ground, `BuildingDef.hFromLow`): none sunk
+  into a slope. Ground darkening under trees on the road surface read as oil stains (`RoadDef.noCanopyShade`).
+- **The road on past the start / finish is the same road:** same line and cross slope at the joint (`alignRunOns`,
+  `runOnSlopes` on `atGrade` stages); a kink or a flat end shows as stepped edges and a crack across the road. A side
+  road meeting aslant ends clear of the stage's paving at both corners (its square end stood over the edge line).
+- **Review every join close up**, from car height in both driving directions and from above, before reporting: plants on
+  paving, earth showing through, a jog where the side road's edge meets the mouth, the edge line across the mouth.
+- Baked JSON goes through prettier before the push (CI's format check).
 
 ## Landmarks (hand-modelled streets / lots) and pads
 
@@ -373,7 +404,7 @@ dev server only (TEST badge) and out of the published build. Remove the flag to 
 Files / links the user provides (models, reference photos, data downloads) go to `sources/` (git-ignored) and are
 listed in the car / map folder `DETAILS.md` - follow `.claude/skills/source-files/SKILL.md`.
 
-## Bump the times version (last step)
+## Times version (last step)
 
-A new stage adds its id to `STAGE_TIMES_VERSIONS` in `game/stage.ts` (start at 1). Changing a released stage's road, layout, length or surfaces bumps its entry (a map's road change bumps every stage on it), but only when the user says we are making a build;
-until then say in the PR which stage changed (AGENTS.md "Rally times versions"). A `hideInProd` stage stays at 1 until released (a test checks). Old times stay below the new ones.
+A new stage adds its id to `STAGE_TIMES_VERSIONS` in `game/stage.ts` at 1 (a test checks). Never bump a stage on your own: name the changed
+stages in the PR and ask Deni (the rule: the comment above `STAGE_TIMES_VERSIONS`).

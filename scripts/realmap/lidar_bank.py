@@ -7,7 +7,7 @@ lidar's ground (survey.lidar, network_survey.py), both carriageways.
 Reads the bake config's "lidarBank" block:
 
     "lidarBank": { "step": 5, "half": 3.0, "shift": 2.0, "names": ["Jackie Robinson Parkway"],
-                   "out": "src/games/rally/maps/jackie/falls.json" }
+                   "out": "src/games/rally/maps/jackie/falls.json", "source": "<credit line, default the NYC lidar>" }
 
 Along the stage line and along every one-way motorway edge with one of `names` (the other carriageway), every `step` m:
 a plane fitted to the lidar's 1 m ground cells (median ground return, the cached grids of `lidar_cache`) within
@@ -182,7 +182,7 @@ def main(cfg_path):
             heights.append(None if np.isnan(h) else round(float(h), 2))
     out = os.path.join(ROOT, bc['out'])
     with open(out, 'w') as fh:
-        json.dump({'source': SOURCE, 'step': step, 'falls': falls, 'heights': heights}, fh, separators=(',', ':'))
+        json.dump({'source': bc.get('source', SOURCE), 'step': step, 'falls': falls, 'heights': heights}, fh, separators=(',', ':'))
         fh.write('\n')
     print(f'lidar bank: {len(lines)} lines, {have} of {total} stations fitted -> {os.path.relpath(out, ROOT)}')
 

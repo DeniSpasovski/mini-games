@@ -102,9 +102,9 @@ export interface AssetMeta {
 export const SPECTATOR_VARIANTS = 24;
 export const SPECTATOR_SEATED_FROM = 24;
 export const SPECTATOR_SEATED_COUNT = 18;
-/** Fans waving a hand flag (from variant 42): 6 outfits of North Macedonia, then 6 of the USA. */
+/** Fans waving a hand flag (from variant 42): 6 outfits of North Macedonia, 6 of the USA, then 6 of Germany. */
 export const SPECTATOR_FLAG_FROM = 42;
-export const SPECTATOR_FLAG_COUNT = 12;
+export const SPECTATOR_FLAG_COUNT = 18;
 
 /** Most grass the detail layer places near the camera (x the rule density; quality `grassNear` takes a share). */
 export const NEAR_GRASS = 5;
@@ -519,6 +519,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: [{ maxDistance: 120, castShadow: false }],
   },
   {
+    id: 'green_weeds',
+    name: 'Green weeds',
+    category: 'vegetation',
+    fade: true,
+    description:
+      'Green nettle stands only, for summer woodland edges: the green cells of the nettle scan (no collision, detail layer only).',
+    variants: 3,
+    lods: [{ maxDistance: 120, castShadow: false }],
+  },
+  {
     id: 'dry_weeds',
     name: 'Dry weeds',
     category: 'vegetation',
@@ -768,7 +778,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Spectator',
     category: 'props',
     description:
-      'Fan: one of two base bodies, dressed and styled per person (assets/builders/people.ts). Variant % 6 = outfit (jacket, T-shirt + cap, hoodie, hi-vis vest, backpack, supporter shirt), variant / 6 = pose (stand, wave, camera, hands in pockets); variants 24-41: sitting on the ground, knees up, squatting; 42-53: waving a North Macedonia (42-47) or USA (48-53) hand flag.',
+      'Fan: one of two base bodies, dressed and styled per person (assets/builders/people.ts). Variant % 6 = outfit (jacket, T-shirt + cap, hoodie, hi-vis vest, backpack, supporter shirt), variant / 6 = pose (stand, wave, camera, hands in pockets); variants 24-41: sitting on the ground, knees up, squatting; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag.',
     variants:
       SPECTATOR_VARIANTS + SPECTATOR_SEATED_COUNT + SPECTATOR_FLAG_COUNT,
     lods: PEOPLE_LODS,

@@ -108,11 +108,35 @@ export const ajvatovciInfo: MapInfo = {
       highlightTint: { color: '#ffd08a', amount: 0.12 },
       vignette: 0.15,
     },
-    // Summer: green meadows, wheat parcels the dull straw of the ground between the stalks (not yellow).
-    groundTint: { grass: '#6f8a3c', amount: 0.6, crop: '#a08f63' },
+    // Summer: the meadows are straw by July (`moisture` low: no lush hollows, `straw`: drifts of dry stalks) over dusty
+    // loam, wheat parcels the dull straw of the ground between the stalks (not yellow).
+    // (`depth`: the field margins, ditch banks and hill pasture in tussocks with dry loam between them; the fields
+    // themselves are the crop layer and stay as they are)
+    groundTint: {
+      grass: '#a89a5c',
+      amount: 0.78,
+      crop: '#a08f63',
+      moisture: 0.4,
+      straw: 0.6,
+      depth: 0.8,
+      bare: { soil: 0.75 },
+    },
     groundTints: {
-      spring: { grass: '#5fae2e', amount: 0.85, crop: '#6c9550', variety: 1 },
-      autumn: { grass: '#847636', amount: 0.85, crop: '#7e5f2e' },
+      spring: {
+        grass: '#5fae2e',
+        amount: 0.85,
+        crop: '#6c9550',
+        variety: 1,
+        depth: 0.45,
+        bare: { soil: 0.6 },
+      },
+      autumn: {
+        grass: '#847636',
+        amount: 0.85,
+        crop: '#7e5f2e',
+        depth: 0.6,
+        bare: { soil: 0.7 },
+      },
     },
   },
   route: data.route,

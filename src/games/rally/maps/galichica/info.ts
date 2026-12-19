@@ -2,6 +2,19 @@ import { ASPHALT_04_SOURCE, type MapInfo } from '../shared/types';
 import data from './route.json';
 import { galichicaStages } from './stages';
 
+/** Weathered limestone (the karst's grey-white blocks and chips), mean colour for the ground depth's stone. */
+const LIMESTONE = '#96928a';
+
+/** Height of the park entrance (west start, on the hillside above Lake Ohrid): world y = 0 there (map.ts). */
+export const BASE_HEIGHT = 882;
+
+/** The top pasture: more limestone from 1,400 m, the plateau of karst by 1,520 m (the pass is at 1,570 m). */
+const TOP_PASTURE = {
+  from: 1400 - BASE_HEIGHT,
+  to: 1520 - BASE_HEIGHT,
+  stone: 0.25,
+};
+
 /**
  * Light part of the Galichica map (menus, stage select, URL defaults): the map and its three stages. ./map.ts spreads
  * it into the full `MapDef` and is loaded on demand (`loadStage`, ../index.ts).
@@ -110,10 +123,31 @@ export const galichicaInfo: MapInfo = {
     },
     // Karst pasture: dry tawny grass in summer, fresh green in spring, ochre in autumn. Dark tints (a tint's brightness
     // scales the grass) and little of the dry-straw wash (`moisture`): at full strength it bleaches the steep sunny slopes to beige.
-    groundTint: { grass: '#857838', amount: 0.75, moisture: 0.4 },
+    // (`depth`: karst turf in tussocks with limestone and red soil showing between them out in the open, beech
+    // litter between them in the woods)
+    groundTint: {
+      grass: '#857838',
+      amount: 0.75,
+      moisture: 0.4,
+      depth: 1,
+      bare: { soil: 0.3, stone: 0.5, colour: LIMESTONE, high: TOP_PASTURE },
+    },
     groundTints: {
-      spring: { grass: '#6f8f3c', amount: 0.7, variety: 1, moisture: 0.5 },
-      autumn: { grass: '#80602c', amount: 0.75, moisture: 0.4 },
+      spring: {
+        grass: '#6f8f3c',
+        amount: 0.7,
+        variety: 1,
+        moisture: 0.5,
+        depth: 0.8,
+        bare: { soil: 0.3, stone: 0.5, colour: LIMESTONE, high: TOP_PASTURE },
+      },
+      autumn: {
+        grass: '#80602c',
+        amount: 0.75,
+        moisture: 0.4,
+        depth: 1,
+        bare: { soil: 0.3, stone: 0.5, colour: LIMESTONE, high: TOP_PASTURE },
+      },
     },
   },
   route: data.route,

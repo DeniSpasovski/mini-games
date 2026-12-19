@@ -8,6 +8,9 @@ Reads the bake config's "lidarCanopy" block:
     "lidarCanopy": { "from": 1000, "to": 5600, "reach": 110, "verge": 30, "overhang": 7, "minHeight": 3,
                      "out": "src/games/rally/maps/jackie/canopy.json" }
 
+`covers` ({"closed": {cover: new}, "open": {cover: new}}) replaces the land cover rule below: only the cells of the named
+covers change, under closed canopy or open (Glasbach keeps its woods by leaf type apart). `source`: the credit line.
+
 - The canopy height model: per 1 m cell the 95th percentile of every return but noise, buildings, water and overlap
   ground, less the ground (the lidar's own ground grid, network_survey.lidar_ground); building footprints are cut out.
   Cached per lidar region as `top-<box>.npz` beside the ground grids (git-ignored, in sources/).
@@ -35,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake import ROOT, Proj, rle_b64  # noqa: E402
 from canopy import crowns  # noqa: E402
 from leaf_type import rle_decode  # noqa: E402
-from network_survey import LIDAR_NOISE, lidar_ground, lidar_points, lidar_regions  # noqa: E402
+from network_survey import LIDAR_NOISE, cloud_points, lidar_ground, lidar_regions  # noqa: E402
 
 # Returns that are not canopy: building, low noise, water, overlap ground (this survey's classes: 17 holds the overlap
 # flight lines' unclassified returns, trees among them).
@@ -57,7 +60,7 @@ def top_grid(lc, proj, box):
     fn = os.path.join(ROOT, lc['cache'], f'top-{x0}_{x1}_{z0}_{z1}.npz')
     if os.path.exists(fn):
         return np.load(fn)['top']
-    pts = lidar_points(lc['ept'], proj, box)
+    pts = cloud_points(lc, proj, box)
     cls, n = np.unique(pts[:, 3], return_counts=True)
     pz = {int(c): np.percentile(pts[pts[:, 3] == c, 2], [10, 50, 90]).round(1).tolist() for c in cls}
     print(f'  {box}: {len(pts)} points, classes {dict(zip(cls.astype(int).tolist(), n.tolist()))}, height p10/50/90 {pz}')
@@ -199,6 +202,24 @@ def main(cfg_path):
     built = np.isin(nm[cur], ['urban', 'bare'])
     woodsy = np.isin(nm[cur], ['trees', 'pine', 'shrub', 'grass', 'open', 'crop', 'orchard'])
     new = cur.copy()
+    if lcfg.get('covers'):
+        # (a map's own rule, `covers`: {"closed": {cover: new cover}, "open": {cover: new cover}} - the cells of a cover
+        # under closed canopy / open take the new one, every other cell keeps its cover: woods by leaf type stay apart)
+        for key, m in (('closed', closed), ('open', ~closed)):
+            for a_, b_ in lcfg['covers'].get(key, {}).items():
+                if a_ not in names:
+                    continue
+                if b_ not in names:
+                    L['zones'].append({'cover': b_})
+                    names.append(b_)
+                new[~kept & m & (cur == names.index(a_))] = names.index(b_)
+        nm = np.asarray(names)
+        before = {n: int((nm[cur] == n).sum()) for n in np.unique(nm[cur])}
+        after = {n: int((nm[new] == n).sum()) for n in np.unique(nm[new])}
+        flat[sel] = new
+        L['rle'] = rle_b64(flat.reshape(L['rows'], L['cols']).astype(np.uint8))
+        print(f'  land cover in the band (cells of {cell} m): {before} -> {after}')
+        return finish(data, data_path, lcfg, xs, zs, th)
     new[~kept & closed & (woodsy | (built & (dd <= lcfg.get('verge', 30))))] = names.index('woods')
     new[~kept & ~closed & built & (dd <= lcfg.get('verge', 30))] = names.index('verge')
     # (open wood and grass in the band: mown `verge` too - its trees are the lidar's, the generated scatter adds none)
@@ -216,7 +237,12 @@ def main(cfg_path):
     flat[sel] = new
     L['rle'] = rle_b64(flat.reshape(L['rows'], L['cols']).astype(np.uint8))
     print(f'  land cover in the band (cells of {cell} m): {before} -> {after}')
-    data['meta']['sources'] = [x for x in data['meta']['sources'] if not x.startswith('Tree heights:')] + [SOURCE]
+    finish(data, data_path, lcfg, xs, zs, th)
+
+
+def finish(data, data_path, lcfg, xs, zs, th):
+    """Writes the land cover (data.json) and the trees (`out`)."""
+    data['meta']['sources'] = [x for x in data['meta']['sources'] if not x.startswith('Tree heights:')] + [lcfg.get('source', SOURCE)]
     with open(data_path, 'w', newline='\n') as f:
         json.dump(data, f, separators=(',', ':'))
 

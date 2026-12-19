@@ -37,7 +37,7 @@ export interface PlazaIsland {
  * the stage.
  */
 /** Countries a map can be in: their hand flags, and more later (spectator flags: world/fan-variants.ts). */
-export type Country = 'mk' | 'us';
+export type Country = 'mk' | 'us' | 'de';
 
 export interface MapDef {
   id: string;
@@ -46,6 +46,12 @@ export interface MapDef {
   country: Country;
   /** The stages on this map (menu order). A stage id is never renamed once released: times are stored by it. */
   stages: StageDef[];
+  /**
+   * The map as one of its stages sees it, where a stage runs on another line than `road` (the other carriageway of a
+   * divided road, driven the other way): the same world with that stage's road, network roles and records. Missing or
+   * returning `map`: the map as it is. Applied by `World` (it gets the map as given, e.g. in its season).
+   */
+  stageMap?: (map: MapDef, stage: StageDef) => MapDef;
   seed: number;
   /** Area that is rendered / streamed. Terrain outside rises to form a horizon. */
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -107,6 +113,12 @@ export interface MapDef {
    * narrow forest road. world/scatter.ts.
    */
   treeCrownHigh?: { height: number; reach: number };
+  /**
+   * Scattered trees end at most this far from the camera (m), below the quality's `forestDistance`; the far forest
+   * (far tree impostors, then the canopy shell) takes over from here. For a flat, closed forest, where the trees past it
+   * stand behind the first rows and only cost GPU time; not for a map with views over the woods (a climb, a ridge).
+   */
+  forestDistance?: number;
   /**
    * Hero trees near the stage road: within `dist` m of its edge, `share` of the scattered trees of a generated species
    * (the `swap` key: a tree asset id) stand as its pack model instead (`asset`, a `pack_*` id, at `scale` x the rule's scale), not nearer
@@ -381,6 +393,11 @@ export interface BuildingDef {
   angle: number;
   /** Wall height (m) - eaves for sloped roofs. */
   h: number;
+  /**
+   * `h` is measured from the footprint's lowest ground (a laser-scanned 3D model, LoD2), not its highest: on a slope
+   * the uphill side is that much lower (else the walls stand the slope's drop too tall, windows into the bank).
+   */
+  hFromLow?: boolean;
   floors: number;
   type: 'house' | 'flat';
   /** Footprint source, e.g. osm / ms (Microsoft ML footprints). */
@@ -735,13 +752,15 @@ export interface OverheadSignDef {
   slimLegs?: boolean;
   /**
    * Hand-placed gantries: distance along, boards left to right, cantilever (right side) or portal (both sides, default);
-   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; `other` = the
-   * boards over the other carriageway, facing its driver, left to right as that driver sees them (grey backs to us).
+   * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; 'other' = over the
+   * other carriageway only (from the median's barrier past its far edge; `boards` empty); `other` = the boards over the
+   * other carriageway, facing its driver, left to right as that driver sees them (grey backs to us). They are the map's:
+   * by its own stage line's metres, the same in the world on a stage on another line (`stageMap`), seen from there.
    */
   signs?: {
     along: number;
     boards: SignBoardDef[];
-    span?: 'cantilever' | 'portal' | 'both';
+    span?: 'cantilever' | 'portal' | 'both' | 'other';
     other?: SignBoardDef[];
   }[];
 }
@@ -883,6 +902,13 @@ export interface TerrainDef {
    * the ditch (world/reed-bed.ts).
    */
   ditches?: DitchDef;
+  /**
+   * Open fields are not flat (world/terrain-gen.ts `fieldReliefAt`, on the land before the roads are carved): field
+   * parcels (`landcover.fields`) get the plough's broad lands along the strips, a raised balk between parcels and low
+   * swells; `meadow` covers get tussocky hummocks 1.5 - 3 m across over gentle swells. Strength 0..1 each (default 1
+   * where set). Held flat on pads, flat areas and next to channels; the road and lane banks blend it out as before.
+   */
+  fieldRelief?: { crop?: number; meadow?: number; meadowCovers?: string[] };
   flatAreas: FlatArea[];
   /** Graded lots / yards (real-world maps with landmarks), applied after the flat areas. */
   pads?: PadDef[];
@@ -952,6 +978,20 @@ export type RoadTexture =
 /** The cover of an earth cut's face (RoadDef.earthCuts). */
 export type EarthCover = 'bare' | 'scrub' | 'grass';
 
+/** A tyre chicane (`RoadDef.chicanes`): walls of stacked tyres from alternating road edges. */
+export interface ChicaneDef {
+  /** The first wall's station (m along the road). */
+  at: number;
+  /** Side of the first wall (+1 = left of the direction of travel); the next one stands on the other side. */
+  first: 1 | -1;
+  /** Walls (default 2: one S). */
+  walls?: number;
+  /** Metres between walls (default 24). */
+  gap?: number;
+  /** How far each wall reaches across the road from its edge (m, default: the road's half width, to the centre line). */
+  reach?: number;
+}
+
 export interface RoadDef {
   points: RoadPoint[];
   /**
@@ -973,6 +1013,21 @@ export interface RoadDef {
   shoulder: number;
   /** Ditch depth just outside the verge (m). */
   ditch: number;
+  /**
+   * The grass verge past the shoulder is not flat (world/verge-relief.ts `FIELD_VERGE`, terrain-gen.ts `carveRoad`):
+   * hummocks, the ditch's spoil / the plough's headland ridge on its field side in stretches, the ditch silted up or
+   * dug deeper along the road (`ditchVary`, share of `ditch`), the inside of tight bends worn down. Over `width` m past
+   * the shoulder (default 3.2), between `from` and `to` m along; built-up covers (`flat`) keep hummocks only, at half
+   * height. The drawn land and the physics read the same 1 m grid, so the car feels it.
+   */
+  verge?: {
+    amount?: number;
+    width?: number;
+    ditchVary?: number;
+    from?: number;
+    to?: number;
+    flat?: string[];
+  };
   /** Centre crown height (m). */
   crown: number;
   /**
@@ -1021,6 +1076,17 @@ export interface RoadDef {
    * grass (a surveyed gravel stage, whose ribbon draws its edge band: world/v2/mesh.ts GRAVEL_OUT).
    */
   cleanVerge?: boolean;
+  /**
+   * Race-day tyre chicanes on the road (a hill climb slows the cars before a fast stretch with walls of stacked tyres):
+   * built as solid `tyre_stack` props by the map (maps/shared/chicane.ts `chicaneProps`), and the autopilot weaves
+   * through them at walking-pace-plus (game/autopilot.ts).
+   */
+  chicanes?: ChicaneDef[];
+  /**
+   * Guard rails close along both edges (a hill-climb course): the autopilot cuts no corners there - a shorter look
+   * ahead and a pull back from the edge (game/autopilot.ts).
+   */
+  railed?: boolean;
   /**
    * Stretches where the verge is not gravel (painted only): `grass` = a strip of grass and moss to the asphalt (under a
    * guard rail), `litter` = earth and dead leaves; `side` +1 = left, both when left out.
@@ -1329,6 +1395,8 @@ export interface StageDef {
   gearing?: GearingId;
   /** Driven against the map road's direction: distances count from the road's end. */
   reverse?: boolean;
+  /** The stage's own outline for the menus, where it runs on another line than the map's road (`MapDef.stageMap`). */
+  route?: number[][];
   timing: StageTiming;
   /**
    * The finish line's furniture: `arch` (default) = the inflatable gantry with the stage name and clock; `boards` = a
@@ -1505,6 +1573,12 @@ export interface ScatterRule {
   tilt?: number;
   /** Align to terrain normal (rocks) instead of upright (trees). */
   alignToGround?: boolean;
+  /**
+   * Long props (logs): half length (m at scale 1) along the model's X. Laid on the ground at both ends (pitched to the
+   * line between the two ground heights, no roll) instead of tilted to the normal under its middle, so an end does not
+   * float over a hummock.
+   */
+  span?: number;
   /** Sink into the ground (m), hides bases on slopes. */
   sink?: number;
   /** Only on these land cover classes (maps with `landcover`). */
@@ -1548,6 +1622,16 @@ export interface ScatterRule {
    * scrub under the canopy model's 3 m floor.
    */
   canopy?: { full: number; min: number; height?: number; open?: boolean };
+  /**
+   * Deep in the woods only `keep` of the instances (picked by a hash of the spot: the kept ones stay as they are): past
+   * `from` m from the stage road's edge and from every land cover cell outside `woods` (a meadow, a clearing, water:
+   * its tree line is a first row too). The first rows on every open side stay whole; past the road query's reach the
+   * road distance is the coarse far field's. Free drive keeps every tree (`ScatterContext.thinDeep`). `rows` (m, default
+   * `from`): past `from` from the road, the trees deeper than this behind every open side are marked `deep` (always an
+   * impostor, trees/draw.ts) though not thinned: a tree line keeps its first rows as trees. world/scatter.ts, Landcover
+   * `depthAt`.
+   */
+  deep?: { from: number; keep: number; woods: string[]; rows?: number };
   /**
    * A rock band (asset `rock_outcrop`, world/outcrops.ts): each point grows a row of `pieces` along the contour, faces
    * down the slope, `step` m apart at scale 1 (default 2.6), leant back by `lean` x the slope angle (default 0.35);
@@ -1828,6 +1912,11 @@ export interface PropPlacement {
    * ground under them (a sloping street) instead of standing level.
    */
   wheels?: [number, number];
+  /**
+   * Road network maps: stands in the line of the nearest barrier within this many metres (a board on the median Jersey,
+   * its post in the barrier, never on the pavement beside it), its yaw kept.
+   */
+  onBarrier?: number;
 }
 
 /** A town that lights the night sky over a map (`NightSkyDef.towns`). */
@@ -1902,6 +1991,17 @@ export interface EnvironmentDef {
   cloudShadow?: number;
   /** How dark the baked far tree shadows on the ground get (world/canopy-shadows.ts), 0..1 (default 0.6). */
   canopyShadow?: number;
+  /**
+   * Sun flecks through the tree crowns, 0..1 (default 0 = the plain leafy holes): the crowns' shadows in the sun's map
+   * open up (gaps lined up along the sun, trees/materials.ts `PROXY_HOLES`) and the baked far shadows get the same
+   * flecks (engine/world-shading.ts `wsCanopyDark`).
+   */
+  canopyGaps?: number;
+  /**
+   * Trunk feet (world/trunk-shade.ts), 0..1 (default 0 = off): the ground darkens in a ring round each tree's trunk
+   * (less sky light, damper soil and litter), baked around the camera.
+   */
+  trunkShade?: number;
   /** Foliage wind sway multiplier (default 1, 0 = still). */
   wind?: number;
   /**
@@ -1994,6 +2094,38 @@ export interface GroundTint {
    * blue sky reads as a pale mint frost on the floor 20 - 60 m out.
    */
   sheen?: number;
+  /**
+   * Depth of the soft ground, 0..1 (default 0): tussocks and hummocks in the grass, litter and soil (a bump and darker hollows
+   * between them, `terrain-material.ts` `uDepth`), so the floor is not one flat sheet.
+   */
+  depth?: number;
+  /**
+   * What the openings between the tussocks show out in the open (no crowns over them), as soil and stone shares 0..1; the
+   * rest is litter. Default soil 0.12, stone 0 (under the crowns always so): a dry hillside shows dusty soil, karst turf
+   * its limestone.
+   */
+  bare?: {
+    soil?: number;
+    stone?: number;
+    /** The stone's mean colour (sRGB hex; default the map's rubble tint over the dark scan): pale for limestone. */
+    colour?: string;
+    /**
+     * More stone up on the high pasture: from world height `from` m (map metres above the map's zero) to `to` m the stone
+     * share rises to `stone` and the outcrops grow (Galichica's top pasture: the karst plateau). A map with it also lets
+     * the far tiles' stone onto steeper ground.
+     */
+    high?: { from: number; to: number; stone: number };
+  };
+  /**
+   * Share of `depth` kept out from under the tree crowns, 0..1 (default 1 = the same everywhere): a parkway's mown verge and
+   * lawns stay a short sward while its woods get the full tussocks and hollows.
+   */
+  depthOpen?: number;
+  /**
+   * Straw drifts and a stronger light / dark mottle in the grass, 0..1 (default 0): a sward that is not one even green, for
+   * unmown slopes and tired verges.
+   */
+  straw?: number;
 }
 
 /**

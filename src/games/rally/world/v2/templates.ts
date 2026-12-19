@@ -51,6 +51,12 @@ export interface Daylight {
   wallOffset: number;
   /** On top of a cut wall: picket railing (old parkway), chain-link, or nothing. */
   fence: 'railing' | 'chainlink' | 'none';
+  /**
+   * Behind a cut wall's coping: 'lawn' = grass falling to the land behind (a village wall: a thin stone wall with the
+   * earth it holds at its top), not the parkway's 3 m stone cap; `coping` = that wall's stone top (m deep).
+   */
+  cap?: 'lawn';
+  coping?: number;
 }
 
 export type BarrierKind = 'jersey' | 'guard_rail';
@@ -82,9 +88,29 @@ export interface Template {
   surface: SurfaceId;
   /** Paint: motorway edge lines (yellow left, white right) / NYC street centre line. */
   edgeLines: boolean;
-  centreLine: 'double_yellow' | 'none';
+  /**
+   * A two-way road's white solid edge lines on both sides, `edgeInset` m in from the pavement edge (German rural road:
+   * the 12 cm narrow line, Schmalstrich).
+   */
+  edgeLinesTwoWay?: boolean;
+  edgeInset?: number;
+  /** Centre line: NYC double yellow, or a white dashed line (German Leitlinie: 6 m line, 12 m gap). */
+  centreLine: 'double_yellow' | 'white_dashed' | 'none';
   /** Barrier on the left / right edge (none on a side that has a wall or a deck parapet). */
   barrier: [BarrierKind | undefined, BarrierKind | undefined];
+  /**
+   * The guard rails' build: undefined = the W-beam on plain posts; 'de' = a German course rail: two beams stacked on
+   * Sigma posts every 2 m (the hill-climb double rail) with a spacer behind them, the free ends lowered into the ground over 12 m (side-road
+   * mouths, the run's start and end) and a white delineator cap with a black band on a post every 50 m.
+   */
+  railStyle?: 'de';
+  /**
+   * The side roads, lanes and tracks meeting this stage road end at its edge, at its level (a country road's T
+   * junctions), instead of being moved off it beside it (a parkway's streets, which never touch it).
+   */
+  atGrade?: boolean;
+  /** Corner radius where it meets another road at a junction (m; default by class: 3 on a rural road, 9 on a highway). */
+  cornerR?: number;
   daylight: Daylight;
   /** Vertical design: minimum vertical curve length (m), grade limit and how far the designed profile may leave the
    * ground (m; default by class in `profileTol`). */
@@ -600,6 +626,139 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // Germany, Thuringian Forest (Glasbach): the state road up the valley, 6 m of tarmac (two 2.75 m lanes and a 25 cm
+    // paved strip outside each edge line), white edge lines, no centre line (2024 aerial photo), guard rails on both
+    // sides nearly all the way (a hill-climb course).
+    t('de_landstrasse', {
+      rank: 7,
+      // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
+      cornerR: 12,
+      laneW: 2.75,
+      lanes: [1, 1],
+      // (the closed stage road is driven one way: both lanes are the stage's)
+      onewayLanes: 2,
+      parkW: 0,
+      shoulder: [0.25, 0.25],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 1.3,
+      vergePlants: true,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      edgeLines: false,
+      edgeLinesTwoWay: true,
+      edgeInset: 0.25,
+      centreLine: 'none',
+      barrier: ['guard_rail', 'guard_rail'],
+      railStyle: 'de',
+      atGrade: true,
+      // no retaining walls along the stage: its cuts are steep earth and grass banks, its fills fall away behind the
+      // rails (onboard video)
+      daylight: {
+        cut: 1,
+        maxCut: 40,
+        fill: 1.5,
+        maxFill: 40,
+        wall: 'stone',
+        // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
+        cap: 'lawn',
+        coping: 0.35,
+        wallOffset: 0.4,
+        fence: 'none',
+      },
+      smoothing: 60,
+      maxGrade: 0.13,
+      bank: 0.04,
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // The other state / district roads (the valley road at the start, the ridge road at the top): dashed white centre
+    // line, white edge lines.
+    t('de_landstrasse_side', {
+      rank: 6,
+      // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
+      cornerR: 12,
+      laneW: 3,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      shoulder: [0.25, 0.25],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 1.2,
+      vergePlants: true,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      edgeLines: false,
+      edgeLinesTwoWay: true,
+      edgeInset: 0.25,
+      centreLine: 'white_dashed',
+      daylight: {
+        cut: 1.5,
+        maxCut: 5,
+        fill: 2,
+        maxFill: 5,
+        wall: 'stone',
+        // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
+        cap: 'lawn',
+        coping: 0.35,
+        wallOffset: 0.4,
+        fence: 'none',
+      },
+      smoothing: 70,
+      maxGrade: 0.12,
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // A village street in Steinbach: narrow asphalt, no paint, no kerb, a grass or gravel strip by the fences.
+    t('de_village_street', {
+      rank: 3,
+      laneW: 2.5,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      pave: 'asphalt',
+      surface: 'tarmac_gravel',
+      centreLine: 'none',
+      smoothing: 30,
+      maxGrade: 0.18,
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // A forest road (crushed stone, Forstweg) or a field track.
+    t('de_forest_track', {
+      rank: 2,
+      laneW: 1.6,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      vergePlants: true,
+      pave: 'terrain',
+      surface: 'gravel',
+      centreLine: 'none',
+      daylight: {
+        cut: 1,
+        maxCut: 5,
+        fill: 1.5,
+        maxFill: 4,
+        wall: 'stone',
+        // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
+        cap: 'lawn',
+        coping: 0.35,
+        wallOffset: 0.3,
+        fence: 'none',
+      },
+      smoothing: 30,
+      maxGrade: 0.2,
+      lampEvery: 0,
+      parked: 0,
+    }),
     // The paved state route in the valley (rural two-lane, no kerb).
     t('pa_state_route', {
       rank: 6,
@@ -692,6 +851,21 @@ const PACKS: Record<PackId, Pack> = {
     },
     fallback: 'pa_track',
   },
+  'de-forest': {
+    stage: 'de_landstrasse',
+    twin: 'de_landstrasse',
+    byKind: {
+      primary: 'de_landstrasse_side',
+      secondary: 'de_landstrasse_side',
+      tertiary: 'de_landstrasse_side',
+      unclassified: 'de_village_street',
+      residential: 'de_village_street',
+      living_street: 'de_village_street',
+      service: 'de_village_street',
+      track: 'de_forest_track',
+    },
+    fallback: 'de_forest_track',
+  },
 };
 
 export function packTemplate(
@@ -720,6 +894,9 @@ export interface PaintLine {
   w: number;
   /** The pavement edge line: broken where a ramp runs alongside (the lane change). */
   edge?: boolean;
+  /** A dashed line's dash length and period (m; default 3 in 12, the US lane line). */
+  dashLen?: number;
+  dashEvery?: number;
 }
 
 /** A way's cross-section: the template applied to its tags and its surroundings. */
@@ -893,7 +1070,25 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   const paint: PaintLine[] = [];
   if (tpl.pave !== 'terrain' && tpl.pave !== 'gravel') {
     const W = 0.12;
-    if (o.oneway || lanesB === 0) {
+    if (tpl.edgeLinesTwoWay && (o.oneway || lanesB === 0)) {
+      // a two-way road driven one way (the closed stage): its own paint, white edges and the centre line it has
+      const inset = tpl.edgeInset ?? 0.1;
+      for (const t of [
+        laneL + tpl.shoulder[0] - inset,
+        -(laneR + tpl.shoulder[1] - inset),
+      ])
+        paint.push({ t, color: 'white', dash: false, double: false, w: W });
+      if (tpl.centreLine === 'white_dashed')
+        paint.push({
+          t: 0,
+          color: 'white',
+          dash: true,
+          double: false,
+          w: W,
+          dashLen: 6,
+          dashEvery: 18,
+        });
+    } else if (o.oneway || lanesB === 0) {
       const n = lanesF;
       const lw2 = (laneL * 2) / n;
       for (let i = 1; i < n; i++)
@@ -923,6 +1118,30 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
         });
       }
     } else {
+      if (tpl.edgeLinesTwoWay) {
+        const inset = tpl.edgeInset ?? 0.1;
+        for (const t of [
+          laneL + tpl.shoulder[0] - inset,
+          -(laneR + tpl.shoulder[1] - inset),
+        ])
+          paint.push({
+            t,
+            color: 'white',
+            dash: false,
+            double: false,
+            w: W,
+          });
+      }
+      if (tpl.centreLine === 'white_dashed')
+        paint.push({
+          t: 0,
+          color: 'white',
+          dash: true,
+          double: false,
+          w: W,
+          dashLen: 6,
+          dashEvery: 18,
+        });
       if (tpl.centreLine === 'double_yellow' && laneL + laneR >= 5.6)
         paint.push({
           t: 0,

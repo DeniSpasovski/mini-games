@@ -99,11 +99,6 @@ function withItem(kind: number) {
   return sim;
 }
 
-function breakCrate(sim: ReturnType<typeof simOn>): void {
-  sim.plantTnt(5, 1, 1, 2, 0.02);
-  for (let t = 0; t < 40; t++) sim.tick(idle());
-}
-
 test('a power-up shows up where its crate broke, stays through flames, and is taken by walking onto it', () => {
   const sim = withItem(PowerUp.Sticks);
   expect(sim.items[crateCell]).toBe(-1); // still hidden in the crate
