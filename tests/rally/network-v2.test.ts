@@ -146,6 +146,12 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     }
     // (the map's own scatter: plants, rocks, litter - not the props and people placed on purpose)
     const natural = new Set(world.map.scatter.map((r) => r.asset));
+    // (a landmark's own plants are placed on purpose: Vodno's weeds on the sand piles across a closed side road)
+    const spot = (i: { asset: string; x: number; z: number }) =>
+      `${i.asset} ${i.x.toFixed(2)} ${i.z.toFixed(2)}`;
+    const placed = new Set(
+      world.landmarks.flatMap((l) => l.instances(world.analytic)).map(spot),
+    );
     const bad: string[] = [];
     for (const key of chunks) {
       const [cx, cz] = key.split(',').map(Number);
@@ -156,6 +162,7 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       ])
         if (
           natural.has(inst.asset) &&
+          !placed.has(spot(inst)) &&
           field.onPaving(inst.x, inst.z) &&
           // (a gravel road's grass tufts are its own)
           PAVED.test(field.top(inst.x, inst.z)?.surface ?? '') &&
@@ -386,9 +393,8 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     console.info(
       `[${map.id}] merges ${merges}, not on their host: ${bad}${at ? ` (first ${at})` : ''}`,
     );
-    // (a forest stage has no ramps)
-    if (!['pa-forest', 'de-forest'].includes(map.network!.pack))
-      expect(merges).toBeGreaterThan(0);
+    // (the parkway's ramps; a country road's side streets meet it at junctions; a forest stage has none)
+    if (map.network!.pack === 'nyc') expect(merges).toBeGreaterThan(0);
     expect(bad).toBe(0);
   });
 
@@ -541,7 +547,8 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       const mid = Math.min(1.5, (w.sec.paveL * scaleAt(w, i)) / 2);
       const [xi, zi] = at(w.sec.paveL - mid);
       n++;
-      const si = world.gen.sink!(xi, zi);
+      // (the v2 slab's own sink: a map's `terrain.meshSink` - Vodno's lots - may sink the drawn land deeper)
+      const si = field.meshSink(xi, zi);
       inside = Math.max(inside, si);
       if (si < (w.tpl.sink ?? SLAB_SINKS.asphalt) - 1e-6 && mid >= 1)
         insideBad++;
@@ -658,7 +665,9 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     console.info(
       `[${map.id}] survey: ${scaled} ways at their surveyed width, ${off} near it; ${net.debug.surveyed} profile samples on spot heights`,
     );
-    expect(scaled).toBeGreaterThan(100);
+    // (widths only where the survey has a roadbed map: NYC planimetrics)
+    if (sv.edges.some((e) => e.surveyWidth))
+      expect(scaled).toBeGreaterThan(100);
     expect(net.debug.surveyed).toBeGreaterThan(200);
   });
 
@@ -924,9 +933,10 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       }
     }
     // (bores side by side share one row of zones: one portal zone per hall end at least)
-    if (!bores) return;
     const a = zones.filter((z) => (z.ends ?? 0) & 1).length;
     const b = zones.filter((z) => (z.ends ?? 0) & 2).length;
+    expect(zones.length > 0).toBe(bores > 0);
+    if (!bores) return;
     expect(a).toBeGreaterThan(0);
     expect(a).toBeLessThanOrEqual(bores);
     expect(b).toBeGreaterThan(0);

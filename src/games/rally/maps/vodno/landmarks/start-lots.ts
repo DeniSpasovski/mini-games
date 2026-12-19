@@ -16,6 +16,8 @@ interface Lot {
    * parked `parallel` along it; `fill` = the share of bays taken.
    */
   rows: { a: V2; b: V2; inset: number; fill: number; parallel?: boolean }[];
+  /** The village street runs through it: its asphalt, not the start lot's. */
+  street?: boolean;
 }
 
 const LOTS: Lot[] = [
@@ -84,6 +86,7 @@ const LOTS: Lot[] = [
   {
     // (OSM 37997768: the lot along the side street at the 560 m junction, bays on both long sides)
     name: 'junction-lot',
+    street: true,
     outline: [
       [1815.0, -813.3],
       [1844.1, -763.0],
@@ -123,7 +126,11 @@ const inside = (poly: V2[], x: number, z: number): boolean => {
 
 export const START_LOTS_SITE: Site = { x: 1580, z: -1210, yaw: 0 };
 
-export const START_LOT_OUTLINES: V2[][] = LOTS.map((l) => l.outline);
+/** The lots with the start lot's asphalt, and those on a street with the street's (`Lot.street`). */
+export const START_LOT_SLABS = {
+  lot: LOTS.filter((l) => !l.street).map((l) => l.outline),
+  street: LOTS.filter((l) => l.street).map((l) => l.outline),
+};
 
 /** Scatter stays off the lots. */
 export const START_LOTS_AREAS: Area[] = LOTS.map((l) => ({

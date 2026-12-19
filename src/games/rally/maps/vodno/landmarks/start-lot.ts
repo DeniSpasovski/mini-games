@@ -7,7 +7,10 @@ import {
   Vector2,
 } from 'three';
 import { subdivide } from '../../ajvatovci/start-row/build/kit';
-import { applyRoadSurface } from '../../../engine/road-surface';
+import {
+  applyRoadSurface,
+  type RoadSurfaceId,
+} from '../../../engine/road-surface';
 import type { PadDef } from '../../shared/types';
 import { KERB_W } from '../../../world/street-detail';
 import type { World } from '../../../world/world';
@@ -252,6 +255,7 @@ export function lotAsphalt(
   outlines: V2[][],
   ground: (x: number, z: number) => number,
   lift: number,
+  texture: RoadSurfaceId = 'road_tarmac_plain_junction',
 ): Mesh {
   const pos: number[] = [];
   const uv: number[] = [];
@@ -270,10 +274,15 @@ export function lotAsphalt(
       }
     }
   }
-  return asphaltMesh(name, pos, uv);
+  return asphaltMesh(name, pos, uv, texture);
 }
 
-function asphaltMesh(name: string, pos: number[], uv: number[]): Mesh {
+function asphaltMesh(
+  name: string,
+  pos: number[],
+  uv: number[],
+  texture: RoadSurfaceId = 'road_tarmac_plain_junction',
+): Mesh {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
@@ -289,7 +298,7 @@ function asphaltMesh(name: string, pos: number[], uv: number[]): Mesh {
     }),
   );
   m.material.defines = { RALLY_GROUND: 1 };
-  applyRoadSurface(m.material, 'road_tarmac_plain_junction');
+  applyRoadSurface(m.material, texture);
   m.name = name;
   m.receiveShadow = true;
   m.matrixAutoUpdate = false;

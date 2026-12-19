@@ -17,6 +17,8 @@ import type { TerrainSampler } from '../../../world/heightfield';
 import type { Landmark } from '../../../world/landmarks';
 import { addLean, type ScatterInstance } from '../../../world/scatter';
 import type { World } from '../../../world/world';
+import { newRoadQuery } from '../../../world/road';
+import { STAGE_EDGE } from '../../../world/road-slab';
 import { Local } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, subdivide } from '../../ajvatovci/start-row/build/kit';
 import { tileOf } from '../../ajvatovci/start-row/build/materials';
@@ -27,6 +29,8 @@ import {
   buildLot,
   slabOutline,
   onLot,
+  onLotPaving,
+  type RoadJoint,
   SLAB,
   slabHeight,
   SREDNO,
@@ -52,6 +56,7 @@ import {
   parkPlants,
   STONE_ROAD_WIDTH,
   stoneRoadAreas,
+  srednoStairsArea,
 } from './lot-park';
 import {
   BOARD,
@@ -73,6 +78,15 @@ import {
   hotelColliders,
 } from './hotel';
 import { buildNereziChurch } from './nerezi-church';
+import {
+  buildHairpinIslands,
+  HAIRPIN_ISLAND_AREAS,
+  hairpinColliders,
+  hairpinKeepsClear,
+  hairpinGround,
+  hairpinSurface,
+  hairpinAsphalt,
+} from './hairpin-islands';
 import {
   buildRestaurant,
   RESTAURANT_AREAS,
@@ -111,7 +125,7 @@ import {
 } from './start-lot';
 import { buildStation } from './station';
 import {
-  START_LOT_OUTLINES,
+  START_LOT_SLABS,
   START_LOTS_AREAS,
   START_LOTS_CARS,
   START_LOTS_SITE,
@@ -237,8 +251,11 @@ interface Spec {
   plants?: Plant[];
   /** The surface the car drives on where the landmark paves the ground (physics only). */
   surfaceAt?: (x: number, z: number) => SurfaceId | undefined;
+  pavedBesideRoad?: Landmark['pavedBesideRoad'];
   /** The raised ground the car drives on (NaN elsewhere): a slab's top. */
   groundOverride?: Landmark['groundOverride'];
+  /** No junction dressing (closure rows, marshals) at (x, z): the landmark's own roads are open there. */
+  keepsClear?: (x: number, z: number) => boolean;
   /** Meshes of their own (a ground surface with its own material), added beside the bucket's. */
   meshes?: (ground: (x: number, z: number) => number) => Object3D[];
   /** Writes the structures into the bucket, `at` = a structure's frame on the ground under its site. */
@@ -263,7 +280,9 @@ function landmark(spec: Spec): Landmark {
     replaces: (b) => onAreas(spec.areas, b.x, b.z, 0) || !!spec.replaces?.(b),
     colliders: (ground) => spec.colliders(ground),
     surfaceAt: spec.surfaceAt,
+    pavedBesideRoad: spec.pavedBesideRoad,
     groundOverride: spec.groundOverride,
+    keepsClear: spec.keepsClear,
     instances: (ground): ScatterInstance[] =>
       (spec.plants ?? []).map((p, i) => {
         const [x, z] = toWorld(p.site, p.x, p.z);
@@ -509,6 +528,8 @@ export const carParksLandmark = landmark({
       site: VIDIKOVEC.site,
       poly: slabOutline(VIDIKOVEC).poly,
     },
+    // The stairs between the two Sredno lots (trees grew on them once OSM's trail line under them was dropped).
+    { site: SREDNO.site, poly: srednoStairsArea() },
     // The stone road from the Sredno park entrance to the lower cable car station.
     ...stoneRoadAreas().map(({ x, z, r }) => ({
       site: { ...SREDNO_LOT, x, z },
@@ -562,11 +583,30 @@ export const carParksLandmark = landmark({
     onLot(TRAIL, x, z)
       ? 'tarmac'
       : undefined,
+  // (the lots' asphalt on to the road's edge: no crumbled edge or leaves beside it)
+  pavedBesideRoad: (x, z) =>
+    [SREDNO, SREDNO_BUS, VIDIKOVEC, TRAIL].some((lot) =>
+      onLotPaving(lot, x, z),
+    ),
   groundOverride: (ground) =>
     slabHeight([SREDNO, SREDNO_BUS, VIDIKOVEC, TRAIL], (x, z) =>
       ground.height(x, z),
     ),
-  build: (at, ground) => {
+  build: (at, ground, world) => {
+    // The stage ribbon's outer edge across from a point (road-mesh.ts: its outer column at the half width x STAGE_EDGE,
+    // 2 cm over the ground there).
+    const q = newRoadQuery();
+    const joint: RoadJoint | undefined = world
+      ? (x, z) => {
+          if (!world.road.query(x, z, q).found || q.distance > 8)
+            return undefined;
+          const s = world.road.at(q.along);
+          const lat = (Math.sign(q.lateral) || 1) * q.halfWidth * STAGE_EDGE;
+          const ex = s.x + s.tz * lat;
+          const ez = s.z - s.tx * lat;
+          return { x: ex, z: ez, y: world.analytic.height(ex, ez) + 0.02 };
+        }
+      : undefined;
     for (const [lot, tile] of [
       [SREDNO, 'sredno-lot'],
       [SREDNO_BUS, 'sredno-bus-lot'],
@@ -574,7 +614,7 @@ export const carParksLandmark = landmark({
       [TRAIL, 'trail-lot-slab'],
     ] as const) {
       const l = at(lot.site, tile);
-      buildLot(l, lot, ground);
+      buildLot(l, lot, ground, joint);
       // Height of a point of the lot's frame over the frame's base.
       const base = ground(lot.site.x, lot.site.z);
       const gy = (x: number, z: number): number => {
@@ -1291,6 +1331,18 @@ export const trailLotLandmark = landmark({
   build: buildTrailLot,
 });
 
+/** The big hairpin's channelised junction on the road network (hairpin-islands.ts): paver and triangle islands, chevrons, signs. */
+export const hairpinIslandsLandmark = landmark({
+  id: 'vodno-hairpin-islands',
+  areas: HAIRPIN_ISLAND_AREAS,
+  colliders: hairpinColliders,
+  surfaceAt: hairpinSurface,
+  groundOverride: hairpinGround,
+  keepsClear: hairpinKeepsClear,
+  meshes: (ground) => [hairpinAsphalt(ground)],
+  build: buildHairpinIslands,
+});
+
 /** The tennis courts round the start (start-courts.ts). */
 export const startCourtsLandmark = landmark({
   id: 'vodno-start-courts',
@@ -1318,7 +1370,15 @@ export const startLotsLandmark = landmark({
     lift: LOTS_LIFT,
   })),
   meshes: (ground) => [
-    lotAsphalt('start lots asphalt', START_LOT_OUTLINES, ground, LOTS_LIFT),
+    lotAsphalt('start lots asphalt', START_LOT_SLABS.lot, ground, LOTS_LIFT),
+    // (the junction lot: the village street's tarmac, the street through it drawn over by the lot)
+    lotAsphalt(
+      'street lot asphalt',
+      START_LOT_SLABS.street,
+      ground,
+      LOTS_LIFT,
+      'road_tarmac_junction',
+    ),
   ],
   build: () => {},
 });
@@ -1467,6 +1527,7 @@ export const VODNO_LANDMARKS: Landmark[] = [
   roadsideGazeboLandmark,
   pulloffGazeboLandmark,
   trailLotLandmark,
+  hairpinIslandsLandmark,
   startCourtsLandmark,
   residenceRoofLandmark,
   startLotsLandmark,

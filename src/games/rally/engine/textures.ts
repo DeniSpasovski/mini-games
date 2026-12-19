@@ -36,6 +36,8 @@ export type TextureId =
   | 'road_tarmac_plain_junction'
   | 'road_tarmac_lines'
   | 'road_tarmac_new'
+  | 'road_tarmac_new_junction'
+  | 'road_tarmac_new_plain'
   | 'road_patch'
   | 'road_cracks'
   | 'road_tarmac_plain'
@@ -1596,6 +1598,29 @@ const DEFS: Record<TextureId, TexDef> = {
       }
       ctx.fillStyle = '#dcdcd4';
       for (const u of [0.05, 0.5, 0.95]) ctx.fillRect(u * w - 6, 0, 12, h);
+    },
+  },
+  road_tarmac_new_junction: {
+    name: "Fresh dark asphalt without lines (Vodno's re-laid road at a junction, the lanes laid with it)",
+    size: [512, 512],
+    color: true,
+    draw(ctx, w, h) {
+      ctx.fillStyle = '#3c3b39';
+      ctx.fillRect(0, 0, w, h);
+      const rng = new Rng(67);
+      for (let i = 0; i < 9000; i++) {
+        const v = 50 + rng.int(0, 40);
+        ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+        ctx.fillRect(rng.next() * w, rng.next() * h, 1.5, 1.5);
+      }
+    },
+  },
+  road_tarmac_new_plain: {
+    name: "Fresh dark asphalt without lines (Vodno's re-laid road at the big hairpin, where the lines are paint)",
+    size: [512, 512],
+    color: true,
+    draw(ctx, w, h) {
+      DEFS.road_tarmac_new_junction.draw(ctx, w, h);
     },
   },
   road_tarmac_plain: {

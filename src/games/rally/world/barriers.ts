@@ -24,7 +24,8 @@ export interface BarrierRun {
   /**
    * Side-road rails: the stretch of the rail line next to `start` (path along) follows this polyline (rail points
    * x, z, cumulative length; `len` m long) out of a stage-road rail end instead of the path. Stage-road rails: the
-   * bent end to `BarrierRule.endAt` (`endBend`).
+   * bent end to `BarrierRule.endAt` (`endBend`). A fourth number on every point: the rail's foot there (else its top
+   * runs straight between the ground at the two ends).
    */
   bend?: { start: number; dir: 1 | -1; len: number; pts: number[][] };
   /** Set: the run follows this path of the network instead of the stage road. */
@@ -541,7 +542,17 @@ export function barrierPoint(
   let y = ground.height(x, z);
   if (run.path === undefined && (s.deck || y > s.y + 1)) y = s.y;
   const b = run.path === undefined ? run.bend : undefined;
-  if (b && along > b.start) {
+  if (b && along > b.start && b.pts[0].length > 3) {
+    // (a long side road rail: its foot on each point)
+    const d = Math.min(b.len, along - b.start);
+    let i = 1;
+    while (i < b.pts.length - 1 && b.pts[i][2] < d) i++;
+    const p = b.pts[i - 1];
+    const q = b.pts[i];
+    const k =
+      q[2] > p[2] ? Math.min(1, Math.max(0, (d - p[2]) / (q[2] - p[2]))) : 0;
+    y = p[3] + (q[3] - p[3]) * k;
+  } else if (b && along > b.start) {
     // A bent end's top runs straight from the bend's start to its end point (no hump over a kerb or a lot's edge).
     const [ex, ez] = b.pts[b.pts.length - 1];
     const k = Math.min(1, (along - b.start) / b.len);

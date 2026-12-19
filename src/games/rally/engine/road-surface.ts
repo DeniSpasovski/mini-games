@@ -30,6 +30,7 @@ import {
 import type { MapDef } from '../maps/shared/types';
 import { loadQuality } from './quality';
 import { getTexture } from './textures';
+import { type Surfacing, SURFACINGS } from '../world/v2/props';
 
 /**
  * Baked asphalt for the paved roads: a colour map plus a normal map with the roughness packed in its alpha, per road
@@ -45,6 +46,8 @@ export type RoadSurfaceId =
   | 'road_tarmac_plain_junction'
   | 'road_tarmac_lines'
   | 'road_tarmac_new'
+  | 'road_tarmac_new_junction'
+  | 'road_tarmac_new_plain'
   | 'road_tarmac_plain'
   | 'road_tarmac_plain_kerbed'
   | 'road_city'
@@ -61,6 +64,8 @@ export const ROAD_SURFACE_LEN: Record<RoadSurfaceId, number> = {
   road_tarmac_plain_junction: 7,
   road_tarmac_lines: 7,
   road_tarmac_new: 7,
+  road_tarmac_new_junction: 7,
+  road_tarmac_new_plain: 7,
   road_tarmac_plain: 7,
   road_tarmac_plain_kerbed: 7,
   road_city: 8,
@@ -90,6 +95,8 @@ export const JUNCTION_OF = JUNCTION_ASPHALT as Partial<
 const TONE: Partial<Record<RoadSurfaceId, number>> = {
   road_tarmac_lines: 0.6,
   road_tarmac_new: 0.35,
+  road_tarmac_new_junction: 0.35,
+  road_tarmac_new_plain: 0.35,
   road_tarmac_plain: 0.6,
   road_tarmac_plain_kerbed: 0.6,
 };
@@ -115,6 +122,8 @@ const TINT: Partial<Record<RoadSurfaceId, readonly [number, number, number]>> =
     ),
     // (the fresh tile is baked dark already: a touch warmer, not darker)
     road_tarmac_new: [0.96, 0.95, 0.93],
+    road_tarmac_new_junction: [0.96, 0.95, 0.93],
+    road_tarmac_new_plain: [0.96, 0.95, 0.93],
   };
 
 let roadTone = 1;
@@ -250,11 +259,17 @@ export function loadRoadSurface(
 /** The sets a map draws: its stage road, the paved side roads, and the city street kinds. Others load on demand. */
 export function roadSurfaceIds(map: MapDef): RoadSurfaceId[] {
   const ids = new Set<RoadSurfaceId>(['road_tarmac', 'road_tarmac_junction']);
+  // (a network that paints the stage's lines lays each lined tile's plain twin: world/v2/props.ts `plain`)
+  const lines = !!map.network?.stageOnNetwork;
   const add = (t?: string) => {
     if (t && isRoadSurface(t)) {
       ids.add(t);
       const j = JUNCTION_OF[t];
       if (j) ids.add(j);
+      const plain = lines
+        ? (SURFACINGS as Record<string, Surfacing | undefined>)[t]?.plain
+        : undefined;
+      if (plain) add(plain.tile);
     }
   };
   add(map.road.texture);
@@ -309,7 +324,12 @@ export function applyRoadSurface(
     m.normalScale = new Vector2(1, 1);
     m.roughness = 1;
     const tint = TINT[id] ?? [1, 1, 1];
-    const k = (id === 'road_tarmac_new' ? 1 : roadTone) * sectionTone;
+    const k =
+      (id === 'road_tarmac_new' ||
+      id === 'road_tarmac_new_junction' ||
+      id === 'road_tarmac_new_plain'
+        ? 1
+        : roadTone) * sectionTone;
     m.color.setRGB(tint[0] * k, tint[1] * k, tint[2] * k);
     const scale = { value: new Vector2(6, ROAD_SURFACE_LEN[id]) };
     const jLen = { value: junction ? ROAD_SURFACE_LEN[junction] : 1 };

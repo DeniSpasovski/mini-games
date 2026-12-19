@@ -41,6 +41,9 @@ const END_PHOTOGRAPHERS = 5;
 
 const VISITOR_VARIANTS = 48;
 const MARSHAL_VARIANTS = 24;
+/** A junction marshal stands this far off the road's edge (m), the first that is within MARSHAL_LEVEL of its level. */
+const MARSHAL_OFFSETS = [3.2, 2.6, 2.0, 1.5];
+const MARSHAL_LEVEL = 0.9;
 const PHOTOGRAPHER_VARIANTS = 24;
 
 /**
@@ -209,17 +212,32 @@ export function cornerFanInstances(
       const a = p0 + k * (j.width / 2 + 1.8);
       if (road.bridgeAt(a)) continue;
       const p = road.at(a);
-      const lat = j.side * (p.halfWidth + 3.2);
-      const x = p.x + p.tz * lat;
-      const z = p.z - p.tx * lat;
+      // (on the road's level: off the edge as far as the land beside it keeps near it - not down a bank below it)
+      let spot: { x: number; z: number; y: number } | undefined;
+      for (const off of MARSHAL_OFFSETS) {
+        const lat = j.side * (p.halfWidth + off);
+        const x = p.x + p.tz * lat;
+        const z = p.z - p.tx * lat;
+        const y = height(x, z);
+        if (Math.abs(y - p.y) > MARSHAL_LEVEL) continue;
+        spot = { x, z, y };
+        break;
+      }
+      if (!spot) continue;
+      const { x, z } = spot;
       if (blocked(x, z)) continue;
       const q = road.query(x, z, rq);
-      if (q.found && q.distance < q.halfWidth + 3) continue;
+      if (
+        q.found &&
+        q.distance <
+          q.halfWidth + MARSHAL_OFFSETS[MARSHAL_OFFSETS.length - 1] - 0.2
+      )
+        continue;
       out.push({
         asset: 'marshal',
         variant: v,
         x,
-        y: height(x, z),
+        y: spot.y,
         z,
         rotY:
           Math.atan2(p.tx, p.tz) +

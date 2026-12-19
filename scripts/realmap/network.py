@@ -28,6 +28,8 @@ Writes into the config's `folder`:
                 + config `cityBuildings`: the city footprints the bake has no building for (buildings.city_buildings; alone: --city-buildings [--dry])
   horizon.json  copied from `horizonFrom`
   route.json    the stage route's control points (the menus' outline, `info.ts`)
+                config `networkOnly`: only network.json and the route (to config `routeFile`): a v1 map moved onto
+                the network keeps its own bake (Vodno)
 
   survey        (config `survey`, network_survey.py): edges' `surveyWidth` (real roadbed curb to curb), the stage's
                 `stage.surveyWidth` / `stage.widths`, `survey.heights` (surveyed spot heights the profiles follow),
@@ -35,7 +37,8 @@ Writes into the config's `folder`:
   runout        (config `runout`, m, `extend_stage`): `stage.runout` = {pts, length}, the stage's run-out along the
                 parkway past the route's end (before any bridge); the engine samples it as its own piece
 
-Corridor: streets within `corridor.streets` m of the route, motorway / trunk (+ links) within `corridor.highways` m.
+Corridor: streets within `corridor.streets` m of the route, motorway / trunk (+ links) within `corridor.highways` m,
+config `trails` {kinds, corridor}: those footpath kinds (no sidewalks / crossings) within `corridor` m.
 """
 
 import json
@@ -202,7 +205,8 @@ def tag_set(t):
 
 def write_route(folder, cfg, network):
     """The menus' light route outline (maps/<id>/info.ts must not import the big files); the survey moves the stage."""
-    with open(os.path.join(folder, 'route.json'), 'w') as f:
+    # (config `routeFile`: a map that keeps its own route.json - `networkOnly` - gets the stage route in a file of its own)
+    with open(os.path.join(folder, cfg.get('routeFile', 'route.json')), 'w') as f:
         json.dump({'meta': {'origin': cfg['origin']}, 'route': network['stage']['cps']}, f, separators=(',', ':'))
 
 
@@ -225,6 +229,8 @@ def main():
         with open(fn, 'w') as f:
             json.dump(network, f, separators=(',', ':'))
         write_route(folder, cfg, network)
+        if cfg.get('networkOnly'):
+            return
         if '--runout-only' not in sys.argv and '--no-terrain' not in sys.argv:
             network_survey.lidar_terrain(cfg, ROOT, proj, network, os.path.join(folder, 'data.json'))
         return
@@ -240,6 +246,11 @@ def main():
         nodes, ntags, ways, _rels = bake.load_osm(*ll_box(cfg['osmBox'], 150))
     else:
         nodes, ntags, ways, _rels = ovp.load_base(ll_box(cfg['osmBox'], 150), CACHE)
+    if cfg.get('trails'):
+        fn, ft, fw, _ = ovp.load_footpaths(ll_box(cfg['osmBox'], 150), cfg['trails']['kinds'], CACHE)
+        nodes.update(fn)
+        ntags.update(ft)
+        ways.update({k: v for k, v in fw.items() if k not in ways})
     print(f'  {len(nodes)} nodes, {len(ways)} ways')
 
     print('route...')
@@ -265,6 +276,9 @@ def main():
     # 1. Runs: the kept pieces of every road way (stage segments and the parts outside the corridor dropped).
     cor = cfg['corridor']
     drop_service = set(cfg.get('dropService', ()))
+    # config `trails`: footpaths too ({kinds, corridor}: e.g. a hill's hiking trails, terrain-only dirt in the pack)
+    trails = cfg.get('trails') or {}
+    trail_kinds = set(trails.get('kinds', ()))
     tag_sets, tag_index = [], {}
 
     def tag_id(t):
@@ -279,14 +293,17 @@ def main():
     for wid, w in ways.items():
         t = w['tags']
         kind = t.get('highway')
-        if kind not in KINDS or t.get('area') == 'yes' or len(w['refs']) < 2:
+        trail = kind in trail_kinds
+        if (kind not in KINDS and not trail) or t.get('area') == 'yes' or len(w['refs']) < 2:
+            continue
+        if trail and t.get('footway') in ('sidewalk', 'crossing'):
             continue
         if kind == 'service' and t.get('service') in drop_service:
             continue
         refs = list(w['refs'])
         if t.get('oneway') == '-1':
             refs = refs[::-1]
-        lim = cor['highways'] if kind in BIG else cor['streets']
+        lim = trails['corridor'] if trail else cor['highways'] if kind in BIG else cor['streets']
         d = route_kd.query(np.array([pt(r) for r in refs]))[0]
         tid = tag_id(t)
         cur = [refs[0]]
@@ -466,7 +483,10 @@ def main():
         print('  node degree histogram:', dict(sorted(hist.items())))
 
     # 5. Terrain, land cover, lakes, buildings from the source map's bake (config `terrainFrom`; without it the map's
-    # own data.json is kept and only the steps below run on it).
+    # own data.json is kept and only the steps below run on it; config `networkOnly`: the map keeps its own bake -
+    # data.json, horizon.json, route.json - and only network.json is written).
+    if cfg.get('networkOnly'):
+        return
     if cfg.get('terrainFrom'):
         src = json.load(open(os.path.join(ROOT, cfg['terrainFrom'])))
         b = src['buildings']

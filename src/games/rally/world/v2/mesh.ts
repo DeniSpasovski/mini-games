@@ -25,7 +25,20 @@ import { imageTexture } from '../../engine/image-texture';
 import { plainDepthMaterial } from '../../engine/materials';
 import { addWorldUniforms, type DryZone } from '../../engine/world-shading';
 import { getTexture, type TextureId } from '../../engine/textures';
-import { mapRoadCanopy } from '../../engine/road-surface';
+import { mapRoadCanopy, type RoadSurfaceId } from '../../engine/road-surface';
+import { getRoadMaterial, mouthBlendAt, texLength } from '../road-mesh';
+import { newRoadQuery } from '../road';
+import { MOUTH_TEX } from '../junctions';
+import {
+  junctionOf,
+  type LinePaint,
+  type LineSet,
+  LINE_SETS,
+  type RoadProps,
+  SURFACINGS,
+  type SurfacingId,
+} from './props';
+import type { RoadTexture } from '../../maps/shared/types';
 import { hash3, hashString } from '../../../../shared/rng';
 import {
   bridgeMaterials,
@@ -83,12 +96,14 @@ import {
   jerseyFoot,
   hostEdgeAcross,
   type Junction,
+  type NetChannel,
   type Network,
   type Plaza,
   type Under,
   runsOf,
   sharesDeck,
   scaleAt,
+  scaled,
   sectionT,
   ST_DECK,
   ST_GROUND,
@@ -409,6 +424,8 @@ class Acc {
   idx: number[] = [];
   /** Vertices lit as facing straight up (a plaza's paving: its centimetre steps under the streets stay unlit). */
   up: number[] = [];
+  /** The junction asphalt's weight per vertex (a `roadj:` mesh: a side way fading into its stage mouth), by index. */
+  jw: number[] = [];
   v(x: number, y: number, z: number, u: number, w: number, c = 1): number {
     this.pos.push(x, y, z);
     this.uv.push(u, w);
@@ -422,7 +439,7 @@ class Acc {
   tri(a: number, b: number, c: number): void {
     this.idx.push(a, b, c);
   }
-  build(mat: Material): Mesh | undefined {
+  build(mat: Material, blend = false): Mesh | undefined {
     if (!this.idx.length) return undefined;
     const g = new BufferGeometry();
     g.setAttribute(
@@ -431,6 +448,11 @@ class Acc {
     );
     g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
+    if (blend) {
+      const jw = new Float32Array(this.pos.length / 3);
+      this.jw.forEach((v, i) => (jw[i] = v));
+      g.setAttribute('jw', new BufferAttribute(jw, 1));
+    }
     g.setIndex(this.idx);
     g.computeVertexNormals();
     const nor = g.getAttribute('normal');
@@ -443,6 +465,9 @@ class Acc {
   }
 }
 
+/** The network's own materials (`materials`). */
+type NetMatId = Exclude<MatId, `road:${string}` | `roadj:${string}`>;
+
 type MatId =
   | 'asphalt'
   | 'highway'
@@ -450,6 +475,10 @@ type MatId =
   | 'concrete_pave'
   | 'junction'
   | 'junctionHw'
+  // a map's own v1 road tile (`stageRibbon`: its side ways and mouths), road-mesh.ts getRoadMaterial
+  | `road:${RoadTexture}`
+  // ... fading into its stage mouth's junction asphalt (the second tile) by the vertices' `jw`, as v1's side roads do
+  | `roadj:${RoadTexture}>${RoadTexture}`
   | 'sidewalk'
   | 'island'
   | 'lawn'
@@ -458,6 +487,7 @@ type MatId =
   | 'kerbDirt'
   | 'vergeDirt'
   | 'paint'
+  | 'paintFresh'
   | 'underWalk'
   | 'underRoad'
   | 'underConcrete';
@@ -588,10 +618,10 @@ roughnessFactor = mix( roughnessFactor, 0.96, rlCov );`,
   m.customProgramCacheKey = () => `v2-paving-litter-${amount}`;
 }
 
-let mats: Record<MatId, MeshStandardMaterial> | undefined;
+let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
 /** The `mapRoadCanopy` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
-function materials(): Record<MatId, MeshStandardMaterial> {
+function materials(): Record<NetMatId, MeshStandardMaterial> {
   if (mats && matsCanopy === mapRoadCanopy()) return mats;
   matsCanopy = mapRoadCanopy();
   const road = (tex: TextureId, layer: number, bumpScale = 1.1, litter = 0) => {
@@ -672,6 +702,19 @@ function materials(): Record<MatId, MeshStandardMaterial> {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8,
     }),
+    // fresh paint on a newly laid road (`PlainTile.fresh`): even, no worn specks - the new tiles' own lines (drawn with
+    // the see-through things, after the paving: without a depth write of its own a paving drawn later would cover it)
+    paintFresh: new MeshStandardMaterial({
+      color: FRESH_PAINT,
+      vertexColors: true,
+      transparent: true,
+      roughness: 0.75,
+      metalness: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -8,
+    }),
   };
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);
   mats.island.color.copy(mats.sidewalk.color);
@@ -695,7 +738,7 @@ class Tiles {
     return a;
   }
   at(mat: MatId, x: number, z: number): Acc {
-    const k = `${mat}:${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+    const k = `${mat}|${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
     let a = this.map.get(k);
     if (!a) this.map.set(k, (a = new Acc()));
     return a;
@@ -707,12 +750,27 @@ class Tiles {
       if (mesh) group.add(mesh);
     }
     for (const [k, acc] of this.map) {
-      const id = k.slice(0, k.indexOf(':')) as MatId;
-      const mesh = acc.build(m[id]);
+      const id = k.slice(0, k.indexOf('|')) as MatId;
+      const [tex, jtex] = id.slice(id.indexOf(':') + 1).split('>');
+      const mesh = id.startsWith('roadj:')
+        ? acc.build(
+            getRoadMaterial(tex as RoadTexture, 1, jtex as RoadSurfaceId),
+            true,
+          )
+        : acc.build(
+            id.startsWith('road:')
+              ? getRoadMaterial(tex as RoadTexture, 1)
+              : m[id as NetMatId],
+          );
       if (!mesh) continue;
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
-      if (id === 'paint' || id === 'kerbDirt' || id === 'vergeDirt')
+      if (
+        id === 'paint' ||
+        id === 'paintFresh' ||
+        id === 'kerbDirt' ||
+        id === 'vergeDirt'
+      )
         mesh.renderOrder = -0.1;
       group.add(mesh);
     }
@@ -1370,7 +1428,7 @@ function thinRows(
   w: Way,
   ss: number[],
 ): number[] {
-  if (w.stage || w.gore || w.merge0 || w.merge1 || w.k || ss.length < 3)
+  if (w.stage || w.gore || w.merge0 || w.merge1 || scaled(w) || ss.length < 3)
     return ss;
   const sec = w.sec;
   const outL = sec.paveL + sec.left.reduce((a, e) => a + e.w, 0);
@@ -1473,7 +1531,7 @@ function thinRows(
 }
 
 const lat = (fr: Frame, t0: number): [number, number] => {
-  const t = fr.w.k ? worldT(fr.w, fr.i, fr.f, t0) : t0;
+  const t = scaled(fr.w) ? worldT(fr.w, fr.i, fr.f, t0) : t0;
   return [fr.x + fr.tz * t, fr.z - fr.tx * t];
 };
 
@@ -1492,9 +1550,9 @@ function vergeAt(fr: Frame, side: 0 | 1): number {
  */
 function sideShift(fr: Frame, side: 0 | 1): number {
   const w = fr.w;
-  if (!w.k) return 0;
+  if (!scaled(w)) return 0;
   const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
-  return (side === 0 ? -1 : 1) * pave * (1 - scaleAt(w, fr.i, fr.f));
+  return (side === 0 ? -1 : 1) * pave * (1 - scaleAt(w, fr.i, fr.f, side));
 }
 
 /** A sweep row at frame fr, height y, moved `shift` m sideways (`sideShift`), half width hw. */
@@ -1524,7 +1582,8 @@ export function* netMeshJob(
   let n = 0;
   for (const w of net.ways) {
     if (w.internal) continue;
-    waySurface(net, field, w, tiles);
+    if (w.tpl.footpath && net.stageRibbon) trailRibbon(world, field, w, tiles);
+    waySurface(net, field, w, tiles, mouthOf(world, w));
     wayPaint(net, field, w, tiles);
     deckJoints(net, field, w, tiles);
     turnArrows(net, field, w, tiles);
@@ -1543,6 +1602,7 @@ export function* netMeshJob(
     }
     if (++n % 20 === 0) yield;
   }
+  if (net.stageOnNetwork) stageLines(world, net, field, tiles);
   for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
   for (const o of archOpenings(net, field)) stoneArch(net, field, o, parts);
   if (net.goreHatch) goreHatches(net, field, tiles);
@@ -1553,10 +1613,21 @@ export function* netMeshJob(
       crossings(net, field, j, tiles, true);
       continue;
     }
-    junctionSurface(field, j, tiles, parts);
-    crossings(net, field, j, tiles);
+    // (`stageRibbon`: a crossing of footpaths alone is no paving - the trails' ribbons draw it, `trailRibbon`)
+    if (net.stageRibbon && j.arms.every((a) => a.way.tpl.footpath)) continue;
+    junctionSurface(
+      field,
+      j,
+      tiles,
+      parts,
+      j.mouth ? mouthTexture(world, j) : sideJunctionTexture(j),
+      j.mouth ? mouthTextures(world, j).stage : undefined,
+    );
+    // (a stage mouth has the map's own lines; a through road's mouth its crosswalk, `throughJunctions`)
+    if (!j.mouth || j.mouth.host) crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
+  for (const c of net.channels) channelSurface(field, c, tiles);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
   for (const u of net.under)
     underSurface(
@@ -1579,6 +1650,7 @@ export function* netMeshJob(
   paintedMedians(net, field, tiles);
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
+  for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);
   tiles.build(group);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
@@ -1593,25 +1665,237 @@ export function* netMeshJob(
 
 // --- way sections ----------------------------------------------------------------------------------------------------
 
-function pavedMat(w: Way): MatId {
+/** The network's own (world-tiled) material of each paving in the list (`props.ts`). */
+const NET_MAT: Partial<Record<SurfacingId, MatId>> = {
+  asphalt: 'asphalt',
+  asphalt_hw: 'highway',
+  stage: 'stage',
+  concrete: 'concrete_pave',
+};
+
+/** Way `w`'s paving at s (m along it; default its middle), from its property track (roads 2.5, `props.ts`). */
+const pavingAt = (w: Way, s = w.al.length / 2) =>
+  SURFACINGS[w.props.at(s).material];
+
+/** ... as one of the network's own materials (a way in a map road tile: asphalt under it). */
+function pavedMat(w: Way, s?: number): MatId {
   if (w.stage || w.stageLook) return 'stage';
-  return w.tpl.pave === 'asphalt_hw' ? 'highway' : 'asphalt';
+  return NET_MAT[pavingAt(w, s).id] ?? 'asphalt';
 }
 
-function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
+/**
+ * ... as a map road tile laid across the pavement (the map's own v1 tiles under its stage ribbon, `stageRibbon`: the
+ * village tarmac, a city map's street asphalt - `Network.resolveProps`; any way a `setProps` span gives one), not the
+ * network's street asphalt; undefined = none.
+ */
+function sideTexture(w: Way, s?: number): RoadTexture | undefined {
+  if (w.stage) return undefined;
+  return pavingAt(w, s).tile as RoadTexture | undefined;
+}
+
+/**
+ * A side way with a stage mouth (`Junction.mouth`) in a v1 tile that fades into junction asphalt (`MOUTH_TEX`): the
+ * mouth's asphalt and the weight it has at a point (road-mesh.ts `mouthBlendAt`) - one surface from the stage road
+ * through the mouth onto the way, no seam at its cut (the hotel lane, Vodno 448 m).
+ */
+function mouthOf(
+  world: World,
+  w: Way,
+): { tex: RoadTexture; at: (x: number, z: number) => number } | undefined {
+  const net = world.gen.net;
+  if (!net?.stageRibbon) return undefined;
+  const j = net.junctions.find((q) => q.mouth?.way === w);
+  if (!j?.mouth) return undefined;
+  // (its paving at the mouth's end)
+  const tex = sideTexture(w, j.mouth.atEnd ? w.al.length : 0);
+  if (!tex || !MOUTH_TEX.has(tex)) return undefined;
+  const to = mouthTexture(world, j);
+  if (!to) return undefined;
+  // (a through road's mouth, `throughJunctions`, is that road's own tile: nothing to fade into)
+  if (j.mouth.host) return undefined;
+  return {
+    tex: to,
+    at: (x, z) => mouthBlendAt(world, x, z),
+  };
+}
+
+/**
+ * A stage mouth's paving: the junction asphalt the stage ribbon blends into there (road-mesh.ts `junctionMouths`), and
+ * the stage road's own tile there (its material carries that asphalt by world XZ, as the ribbon's does).
+ */
+function mouthTexture(world: World, j: Junction): RoadTexture | undefined {
+  return mouthTextures(world, j).junction;
+}
+function mouthTextures(
+  world: World,
+  j: Junction,
+): { stage?: RoadTexture; junction?: RoadTexture } {
+  const host = j.mouth?.host?.[0];
+  if (host) {
+    // (a through road's mouth, `throughJunctions`: that road's tile where the two meet)
+    const at = sideTexture(
+      host,
+      host.nodes[1] === j.nodes[0].id ? host.al.length : 0,
+    );
+    // (laid by world XZ like a side junction's pad, `sideJunctionTexture`: one asphalt with the road, no pad showing)
+    return { junction: at };
+  }
+  const q = newRoadQuery();
+  world.road.query((j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2, q);
+  // (the stage road's paving there, from its track)
+  const at = world.gen.net!.stage.props.at(q.found ? q.along : 0).material;
+  return {
+    stage: at as RoadTexture,
+    junction: (junctionOf(at) ?? 'road_tarmac_junction') as RoadTexture,
+  };
+}
+
+/**
+ * Under the map's own stage ribbon a junction of side ways is paved in the v1 tile of the road running through it
+ * (`sideTexture`: the tile most of its arms share, the widest arm's on a tie; a lane laid with the stage road first), not
+ * the network's junction asphalt: the side ways and their junctions read as one road, as on the v1 map (446 m: the
+ * hotel lane's dark asphalt through the T, the town street ending on it).
+ */
+function sideJunctionTexture(j: Junction): RoadTexture | undefined {
+  const votes = new Map<RoadTexture, number>();
+  for (const a of j.arms) {
+    // (each arm's paving at its end on the junction)
+    const tex = sideTexture(a.way, a.atEnd ? a.way.al.length : 0);
+    if (!tex) continue;
+    if (a.way.tpl.stageTarmac) return tex;
+    const w = a.way.sec.paveL + a.way.sec.paveR;
+    votes.set(tex, (votes.get(tex) ?? 0) + 1000 + w);
+  }
+  let best: RoadTexture | undefined;
+  let score = -Infinity;
+  for (const [tex, s] of votes)
+    if (s > score) {
+      score = s;
+      best = tex;
+    }
+  return best;
+}
+
+/** Rows of a trail ribbon every this many m (`trailRibbon`): its end stops this close to a road's pavement. */
+const TRAIL_STEP = 0.5;
+/** A trail's ribbon reaches on from its end towards the stage road's edge at most this far (m). */
+const TRAIL_REACH = 3;
+
+/**
+ * Under the map's own stage ribbon (`stageRibbon`) a footpath (`Template.footpath`, terrain only) gets the v1 map's trail
+ * ribbon (road-mesh.ts: the gravel shader's trodden earth tread, u + 2) lying 3 cm over the land: the dirt splat alone
+ * did not show on the bare forest floor. It stops at any road's pavement (`roadPaved`), and from an end just off the
+ * stage road (its node pushed off the edge, network.ts `clearNodes`) it reaches on to the stage edge, as v1's does.
+ */
+function trailRibbon(
+  world: World,
+  field: NetField,
+  w: Way,
+  tiles: Tiles,
+): void {
+  const L = w.al.length;
+  if (L < 0.5) return;
+  const hf = world.analytic;
+  const q = newRoadQuery();
+  const hw = w.tpl.laneW / 2;
+  // (centre points: x, z, tx, tz, distance along)
+  const pts: number[][] = [];
+  const n = Math.max(1, Math.ceil(L / TRAIL_STEP));
+  for (let k = 0; k <= n; k++) {
+    const fr = pointAt(w.al, (L * k) / n, { x: 0, z: 0, tx: 0, tz: 0 });
+    pts.push([fr.x, fr.z, fr.tx, fr.tz, (L * k) / n]);
+  }
+  const offStage = (x: number, z: number) => {
+    world.road.query(x, z, q);
+    return !q.found || q.distance > q.halfWidth;
+  };
+  for (const atEnd of [false, true]) {
+    const e = pts[atEnd ? pts.length - 1 : 0];
+    world.road.query(e[0], e[1], q);
+    if (!q.found || q.distance - q.halfWidth > TRAIL_REACH) continue;
+    const sg = atEnd ? 1 : -1;
+    for (let d = TRAIL_STEP; d <= TRAIL_REACH; d += TRAIL_STEP) {
+      const x = e[0] + e[2] * sg * d;
+      const z = e[1] + e[3] * sg * d;
+      if (!offStage(x, z)) break;
+      const p = [x, z, e[2], e[3], e[4] + sg * d];
+      if (atEnd) pts.push(p);
+      else pts.unshift(p);
+    }
+  }
+  // (two trails crossing: each a few mm over the other, no flicker between their treads)
+  const lift = 0.03 + 0.004 * (w.index % 4);
+  const tl = texLength('road');
+  const acc = tiles.at('road:road', pts[0][0], pts[0][1]);
+  const across = [-1, -1 / 3, 1 / 3, 1];
+  let prev: number[] | undefined;
+  for (const [cx, cz, tx, tz, s] of pts) {
+    const ok = across.every(
+      (a) => !field.roadPaved(cx + tz * a * hw, cz - tx * a * hw),
+    );
+    if (!ok) {
+      prev = undefined;
+      continue;
+    }
+    const row = across.map((a) => {
+      const x = cx + tz * a * hw;
+      const z = cz - tx * a * hw;
+      return acc.v(x, hf.height(x, z) + lift, z, 2 + (1 - (a + 1) / 2), s / tl);
+    });
+    if (prev)
+      for (let c = 0; c + 1 < row.length; c++)
+        acc.quad(prev[c], prev[c + 1], row[c], row[c + 1]);
+    prev = row;
+  }
+}
+
+function waySurface(
+  net: Network,
+  field: NetField,
+  w: Way,
+  tiles: Tiles,
+  /** Its stage mouth's junction asphalt and weight by point (`mouthOf`): the way fades into it there. */
+  mouth?: { tex: RoadTexture; at: (x: number, z: number) => number },
+): void {
   const L = w.al.length;
   const s0 = w.cut0;
   const s1 = L - w.cut1;
   if (s1 - s0 < 0.4) return;
   const ss = thinRows(net, field, w, rowsBetween(w, s0, s1));
+  const rowAt = (c: number) => {
+    if (c <= s0 + 0.3 || c >= s1 - 0.3) return;
+    const k = ss.findIndex((v) => v >= c);
+    if (Math.abs(ss[k] - c) < 0.3) ss[k] = c;
+    else if (k > 0 && Math.abs(ss[k - 1] - c) < 0.3) ss[k - 1] = c;
+    else ss.splice(k, 0, c);
+  };
+  // (a row where the way's paving changes along it, `props.ts`: each stretch its own mesh, the change square across)
+  for (const sp of w.props.spans)
+    if (w.props.at(sp.from - 0.01).material !== sp.props.material)
+      rowAt(sp.from);
+  // (... and where a mouth on its edge begins and ends, `throughJunctions`: its kerb and sidewalk stop exactly there)
+  for (const g of w.mouthGaps ?? []) {
+    rowAt(g.from);
+    rowAt((g.from + g.to) / 2);
+    rowAt(g.to);
+  }
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
   const mid = frames[frames.length >> 1];
+  // (a mouth on its edge, `Way.mouthGaps`: the stretch between rows k and k + 1 / row k lies in the opening)
+  const gapped = (k: number, left: boolean, row = false) => {
+    if (!w.mouthGaps) return false;
+    const s = row ? frames[k].s : (frames[k].s + frames[k + 1].s) / 2;
+    return w.mouthGaps.some(
+      (g) => g.left === left && s > g.from + 0.01 && s < g.to - 0.01,
+    );
+  };
   if (w.tpl.pave === 'gravel') {
     gravelSurface(net, w, s0, s1, tiles);
     return;
   }
-  if (w.tpl.pave !== 'terrain') {
+  // (`stageRibbon`: the map's own stage ribbon is the stage's pavement, road-mesh.ts)
+  if (w.tpl.pave !== 'terrain' && !(w.stage && net.stageRibbon)) {
     // pavement columns (crown at 0, every <= 3.5 m)
     const cols: number[] = [];
     const span = sec.paveL + sec.paveR;
@@ -1621,11 +1905,28 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
       cols.push(0);
       cols.sort((a, b) => a - b);
     }
-    // the pavement of each row: the map's (`pavement`, by stage station) or the template's; a way crossing a change
-    // is split into one mesh per material at the row
-    const base = pavedMat(w);
-    const matOf = (fr: Frame): MatId =>
-      net.pavementAt(w, fr.i) === 'concrete' ? 'concrete_pave' : base;
+    // the pavement of each stretch between two rows: the map's (`pavement`, by stage station), else the way's own
+    // there (its property track, `props.ts`: one of the network's pavings, or a map road tile - u across the pavement,
+    // 0 = left edge, v along it - fading into its stage mouth's junction asphalt); a way crossing a change is split
+    // into one mesh per material at the row
+    const texOf = new Map<MatId, RoadTexture | undefined>();
+    const own = (s: number): MatId => {
+      const tex = sideTexture(w, s);
+      const m: MatId = !tex
+        ? pavedMat(w, s)
+        : mouth
+          ? `roadj:${tex}>${mouth.tex}`
+          : `road:${tex}`;
+      texOf.set(m, tex);
+      return m;
+    };
+    const base = own((s0 + s1) / 2);
+    const matOf = (fr: Frame, to: Frame): MatId =>
+      net.pavementAt(w, fr.i) === 'concrete'
+        ? 'concrete_pave'
+        : w.props.uniform
+          ? base
+          : own((fr.s + to.s) / 2);
     const acc = tiles.at(base, mid.x, mid.z);
     // a merging way is stitched to its host's pavement edge: its columns inside the host move onto the edge (at the
     // host's surface), so the ramp's own pavement is exactly the part outside the host - no seam, no double edge
@@ -1670,27 +1971,44 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
           h = g.h - (g.nose ? 0 : 0.02);
         } else h = net.surfaceAt(w, fr.i, fr.f, t);
         const [x, z] = lat(fr, t);
-        r.push(x, h, z, t / TEX, fr.s / TEX);
+        // (u of the network's world-tiled pavings, then of a tile laid edge to edge)
+        r.push(
+          x,
+          h,
+          z,
+          t / TEX,
+          0.5 - (t >= 0 ? t / sec.paveL : t / sec.paveR) / 2,
+        );
       }
       return r;
     });
     const rowsIn = new Map<Acc, number[][]>();
-    const rowOfIn = (a: Acc, k: number): number[] => {
+    const rowOfIn = (a: Acc, m: MatId, k: number): number[] => {
       let rows = rowsIn.get(a);
       if (!rows) rowsIn.set(a, (rows = []));
       if (!rows[k]) {
         const p = pts[k];
-        rows[k] = colsX.map((_, c) =>
-          a.v(p[c * 5], p[c * 5 + 1], p[c * 5 + 2], p[c * 5 + 3], p[c * 5 + 4]),
-        );
+        const tex = texOf.get(m);
+        const v0 = frames[k].s / (tex ? texLength(tex) : TEX);
+        rows[k] = colsX.map((_, c) => {
+          const v = a.v(
+            p[c * 5],
+            p[c * 5 + 1],
+            p[c * 5 + 2],
+            p[c * 5 + (tex ? 4 : 3)],
+            v0,
+          );
+          if (mouth) a.jw[v] = mouth.at(p[c * 5], p[c * 5 + 2]);
+          return v;
+        });
       }
       return rows[k];
     };
     for (let k = 0; k + 1 < frames.length; k++) {
-      const m = matOf(frames[k]);
+      const m = matOf(frames[k], frames[k + 1]);
       const a = m === base ? acc : tiles.at(m, mid.x, mid.z);
-      const r0 = rowOfIn(a, k);
-      const r1 = rowOfIn(a, k + 1);
+      const r0 = rowOfIn(a, m, k);
+      const r1 = rowOfIn(a, m, k + 1);
       for (let c = 0; c + 1 < colsX.length; c++)
         a.quad(r0[c], r0[c + 1], r1[c], r1[c + 1]);
     }
@@ -1707,6 +2025,7 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
           side === 0,
           els[0].w,
           tiles.at('kerb', mid.x, mid.z),
+          (k) => gapped(k, side === 0),
         );
         continue;
       }
@@ -1736,8 +2055,12 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
     const fr = frames[k];
     const [x, z] = lat(fr, (t0 + t1) / 2);
     const h = net.surfaceAt(w, fr.i, fr.f, (t0 + t1) / 2);
+    // (the way it carries on as through a T, `joinThrough`, is the same road: its end row is this way's own)
+    const other = field.pavedByOther(x, z, h, w, 0.2, 1.5);
     return (
-      !field.pavedByOther(x, z, h, w, 0.2, 1.5) &&
+      (!other || net.sameRoad(w, other)) &&
+      // (nor in a mouth on this way's edge, `throughJunctions`: the road joining it is paved through them)
+      !(net.mouthHosts.has(w) && field.mouthOn(w, x, z)) &&
       field.plazaDrawn(x, z, 0) === undefined &&
       // (nor on the survey's roadbed: the street space paves it as the street it is - but not by a parkway, where the
       // street space is clipped back, `streetSpacePoints`)
@@ -1775,6 +2098,7 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
         }
         for (let k = 0; k + 1 < frames.length; k++) {
           if (!clear(k, t0, t1) || !clear(k + 1, t0, t1)) continue;
+          if (gapped(k, side === 0)) continue;
           const [a, b] = side === 0 ? [0, 1] : [1, 0];
           acc.quad(face[k][a], face[k][b], face[k + 1][a], face[k + 1][b]);
           acc.quad(top[k][a], top[k][b], top[k + 1][a], top[k + 1][b]);
@@ -1800,12 +2124,20 @@ function waySurface(net: Network, field: NetField, w: Way, tiles: Tiles): void {
         }
         for (let k = 0; k + 1 < frames.length; k++) {
           if (!clear(k, t0, t1) || !clear(k + 1, t0, t1)) continue;
+          if (gapped(k, side === 0)) continue;
           const [a, b] = side === 0 ? [0, 1] : [1, 0];
           acc.quad(rows[k][a], rows[k][b], rows[k + 1][a], rows[k + 1][b]);
         }
         // (its edge drop only where the strip itself is drawn)
-        skirt(net, w, frames, t1, 0.3, acc, side === 0, (k) =>
-          clear(k, t0, t1),
+        skirt(
+          net,
+          w,
+          frames,
+          t1,
+          0.3,
+          acc,
+          side === 0,
+          (k) => clear(k, t0, t1) && !gapped(k, side === 0, true),
         );
       }
       u += e.w;
@@ -2518,6 +2850,7 @@ function vergeStrip(
   a: [number, number][],
   b: [number, number][],
   foot: number,
+  width = VERGE_W,
 ): void {
   const len = Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]);
   const n = Math.max(1, Math.ceil(len / VERGE_STEP));
@@ -2531,7 +2864,7 @@ function vergeStrip(
       ys.push(meshHeight(field, px, pz) + VERGE_LIFT);
       return [px, pz];
     });
-    if (Math.abs(ys[VERGE_COLS] - ys[0]) / VERGE_W > VERGE_SLOPE) {
+    if (Math.abs(ys[VERGE_COLS] - ys[0]) / width > VERGE_SLOPE) {
       prev = undefined;
       continue;
     }
@@ -2551,6 +2884,53 @@ function vergeStrip(
       for (let j = 0; j < VERGE_COLS; j++)
         verge.quad(prev[j + 1], prev[j], row[j + 1], row[j]);
     prev = row;
+  }
+}
+
+/**
+ * An earth shoulder past a paved edge (`NetworkDef.shoulders`, its land `NetField.shoulderLevel`): the verge's bare
+ * earth (`vergeStrip`) from the paving's edge out its width, the line's left.
+ */
+function shoulderDirt(
+  field: NetField,
+  sh: { line: number[]; width: number },
+  tiles: Tiles,
+): void {
+  const L = sh.line;
+  const n = L.length / 2;
+  const rows: [number, number][][] = [];
+  const foot: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const px = L[k * 2];
+    const pz = L[k * 2 + 1];
+    const a = Math.max(0, k - 1);
+    const b = Math.min(n - 1, k + 1);
+    const tx = L[b * 2] - L[a * 2];
+    const tz = L[b * 2 + 1] - L[a * 2 + 1];
+    const l = Math.hypot(tx, tz) || 1;
+    const nx = tz / l;
+    const nz = -tx / l;
+    rows.push(
+      Array.from({ length: VERGE_COLS + 1 }, (_, j): [number, number] => [
+        px + nx * (j / VERGE_COLS) * sh.width,
+        pz + nz * (j / VERGE_COLS) * sh.width,
+      ]),
+    );
+    // (its inner edge up to the paving's level a little in from the edge)
+    const y = field.top(px - nx * 0.25, pz - nz * 0.25)?.h;
+    foot.push(y === undefined ? -Infinity : y - 0.03);
+  }
+  for (let k = 0; k + 1 < n; k++) {
+    const mx = (L[k * 2] + L[k * 2 + 2]) / 2;
+    const mz = (L[k * 2 + 1] + L[k * 2 + 3]) / 2;
+    vergeStrip(
+      field,
+      tiles.at('vergeDirt', mx, mz),
+      rows[k],
+      rows[k + 1],
+      foot[k],
+      sh.width,
+    );
   }
 }
 
@@ -2762,7 +3142,8 @@ function slabSkirt(
 }
 /**
  * The back of a kerb standing over lower land (a strip beside a road a storey lower, NetField.ground `STEP_SLOPE`): a
- * concrete face from the kerb's top down to the drawn land, where that lies more than 0.1 m lower.
+ * concrete face from the kerb's top down to the drawn land, where that lies more than 0.1 m lower; none over the
+ * stretches `open` (rows k to k + 1).
  */
 function kerbFace(
   net: Network,
@@ -2772,6 +3153,7 @@ function kerbFace(
   left: boolean,
   kerbW: number,
   acc: Acc,
+  open: (k: number) => boolean = () => false,
 ): void {
   const sg = left ? 1 : -1;
   const t = sg * ((left ? w.sec.paveL : w.sec.paveR) + kerbW);
@@ -2796,6 +3178,8 @@ function kerbFace(
   }
   for (let k = 0; k + 1 < frames.length; k++) {
     if ((!deep[k] && !deep[k + 1]) || paved[k] || paved[k + 1]) continue;
+    // (nor where the kerb itself is open: a mouth or a channel on this edge, `Way.mouthGaps`)
+    if (open(k)) continue;
     const [a, b] = left ? [0, 1] : [1, 0];
     acc.quad(rows[k][a], rows[k][b], rows[k + 1][a], rows[k + 1][b]);
   }
@@ -3275,6 +3659,307 @@ function wayLines(
   }
 }
 
+/**
+ * The network stage way's pavement edges at each of the stage Road's samples (m, left and right of its line): the
+ * template's pavement times the way's scale on that side (`scaleAt`: surveyed widths, a lane added along the road).
+ * The stage way runs on the samples' own distances (`Network.addStage`), so sample i lies on the way at its `dist`.
+ */
+export function stageEdges(
+  net: Network,
+  samples: readonly { dist: number }[],
+): { l: Float64Array; r: Float64Array } {
+  const w = net.stage;
+  const l = new Float64Array(samples.length);
+  const r = new Float64Array(samples.length);
+  samples.forEach((p, k) => {
+    const fr = frameAt(w, p.dist);
+    l[k] = w.sec.paveL * scaleAt(w, fr.i, fr.f, 0);
+    r[k] = w.sec.paveR * scaleAt(w, fr.i, fr.f, 1);
+  });
+  return { l, r };
+}
+
+/** A lined road tile's plain twin (`Surfacing.plain`), the tile the stage ribbon lays under painted lines. */
+export function plainTwin(tex: RoadTexture): RoadTexture | undefined {
+  return SURFACINGS[tex as SurfacingId]?.plain?.tile as RoadTexture | undefined;
+}
+
+/** The stage road's painted lines (`stageLines`): rows this far apart (m), the shortest piece kept (m). */
+const STAGE_LINE_ROW = 0.5;
+const STAGE_LINE_MIN = 1;
+/** Fresh road paint's colour (sRGB; the worn tile's `ROAD_PAINT`, engine/textures.ts). */
+const FRESH_PAINT = '#d6d6ce';
+/** A paint piece shorter than this is left out (m). */
+const STAGE_LINE_PIECE = 0.05;
+/** Over the ribbon: v1's road paint lift over the land the ribbon lies on (world/road-markings.ts LIFT). */
+const STAGE_LINE_LIFT = 0.036;
+/** An edge line stops where another paving lies this far past the edge (m), or a mouth's blend passes this weight. */
+const STAGE_LINE_PROBE = 0.6;
+const STAGE_LINE_MOUTH = 0.2;
+/**
+ * A lane beside the stage road (`stageLines`): looked for this far past the edge (m), running within this |cos| of
+ * the road, its paving within this gap of the edge (m).
+ */
+const STAGE_LANE_PROBE = 1.5;
+const STAGE_LANE_COS = 0.94;
+const STAGE_LANE_GAP = 0.6;
+
+/**
+ * Roads 2.5 (`NetworkDef.stageOnNetwork`): the stage road's lines as paint on its curve, where its paving's tile had them
+ * (`Surfacing.plain`: the ribbon lays the plain twin). Each edge line keeps `inset` m in from its own pavement edge (a
+ * road widening on one side moves that line alone), the centre line lies on the lane boundary (the reference line of a
+ * two-way road), so the lines are no longer a share of the road's width. An edge line stops where the edge opens: a
+ * side road's mouth, a lane or a landmark's paving beside it.
+ */
+function stageLines(
+  world: World,
+  net: Network,
+  field: NetField,
+  tiles: Tiles,
+): void {
+  const w = net.stage;
+  const hf = world.analytic;
+  const edgeL = (fr: Frame) => w.sec.paveL * scaleAt(w, fr.i, fr.f, 0);
+  const edgeR = (fr: Frame) => w.sec.paveR * scaleAt(w, fr.i, fr.f, 1);
+  // (a stretch's edge line stops where the edge opens: a mouth, a lane or a landmark's paving beside it)
+  const open = (fr: Frame, t: number, sg: number, inset: number) => {
+    const o = t + sg * (inset + STAGE_LINE_PROBE);
+    const ox = fr.x + fr.tz * o;
+    const oz = fr.z - fr.tx * o;
+    return (
+      mouthBlendAt(world, fr.x + fr.tz * t, fr.z - fr.tx * t) >=
+        STAGE_LINE_MOUTH ||
+      field.pavedByOther(ox, oz, hf.height(ox, oz), w, 0, 0.6) ||
+      world.landmarks.some((l) => l.surfaceAt?.(ox, oz) === 'tarmac')
+    );
+  };
+  // a lane running on beside the edge (a third lane paved as its own way): the stage lateral of its outer edge
+  const near = new Map<number, Projection>();
+  const laneOut = (fr: Frame, sg: number, edge: number) => {
+    const ox = fr.x + fr.tz * sg * (edge + STAGE_LANE_PROBE);
+    const oz = fr.z - fr.tx * sg * (edge + STAGE_LANE_PROBE);
+    let out: number | undefined;
+    for (const [qi, p] of net.nearLines(
+      ox,
+      oz,
+      STAGE_LANE_PROBE + 1,
+      near,
+      (q) => q === w || q.internal || !!q.tpl.footpath,
+    )) {
+      const q = net.ways[qi];
+      const al = q.al;
+      const i = Math.min(al.n - 2, p.i);
+      if (Math.abs(fr.tx * al.tx[i] + fr.tz * al.tz[i]) < STAGE_LANE_COS)
+        continue;
+      const cx = al.x[i] + (al.x[i + 1] - al.x[i]) * p.f;
+      const cz = al.z[i] + (al.z[i + 1] - al.z[i]) * p.f;
+      const c = sg * ((cx - fr.x) * fr.tz - (cz - fr.z) * fr.tx);
+      const half = (q.sec.paveL + q.sec.paveR) / 2;
+      // (a lane against the edge, not a road beyond a verge)
+      if (c - half > edge + STAGE_LANE_GAP) continue;
+      out = Math.max(out ?? -Infinity, c + half);
+    }
+    return out;
+  };
+  for (const sp of w.props.spans) {
+    const pr = sp.props;
+    const set: LineSet | undefined = pr.lines
+      ? LINE_SETS[pr.lines]
+      : SURFACINGS[pr.material].plain;
+    if (!set) continue;
+    const n = Math.max(1, Math.round((sp.to - sp.from) / STAGE_LINE_ROW));
+    const rows = Array.from({ length: n + 1 }, (_, k) =>
+      frameAt(w, sp.from + ((sp.to - sp.from) * k) / n),
+    );
+    const lines: StageLine[] = [];
+    for (const side of [0, 1] as const) {
+      const sg = side === 0 ? 1 : -1;
+      const at = (fr: Frame) =>
+        sg * ((side === 0 ? edgeL : edgeR)(fr) - set.inset);
+      const gap =
+        pr.gap === 'both' || pr.gap === (side === 0 ? 'left' : 'right');
+      const edge = (fr: Frame) => (side === 0 ? edgeL : edgeR)(fr);
+      // a lane or a widening paved beside the edge (its own way): the edge line runs on, inset from the stage road's
+      // edge (the owner's drawing at the big hairpin: lanes keep their width where the paving widens)
+      const beside = (fr: Frame) => laneOut(fr, sg, edge(fr)) !== undefined;
+      lines.push({
+        at,
+        paint: side === 0 ? set.left : set.right,
+        // (a stretch's own lines open where its data says, a tile's where the edge opens)
+        shown: (fr) =>
+          !gap &&
+          (!!pr.lines || beside(fr) || !open(fr, at(fr), sg, set.inset)),
+      });
+    }
+    lines.push(...laneLines(w, pr, set, edgeL, edgeR));
+    for (const line of lines) {
+      const shown = rows.map((fr) => line.shown?.(fr) ?? true);
+      // runs of shown rows, each cut into the line's paint pieces, each piece one strip
+      for (let a = 0; a < rows.length;) {
+        if (!shown[a]) {
+          a++;
+          continue;
+        }
+        let b = a;
+        while (b + 1 < rows.length && shown[b + 1]) b++;
+        const s0 = rows[a].s;
+        const s1 = rows[b].s;
+        a = b + 1;
+        if (s1 - s0 < STAGE_LINE_MIN) continue;
+        const origin = line.dashFromRun ? s0 : 0;
+        for (const [p0, p1] of paintPieces(
+          line.paint,
+          set.period,
+          s0,
+          s1,
+          origin,
+        ))
+          stagePaint(w, hf, tiles, line.at, set, line.width, p0, p1);
+      }
+    }
+  }
+}
+
+/** One line of the stage road: its lateral (m, + left) at a row, its paint, where it shows (default everywhere). */
+interface StageLine {
+  at: (fr: Frame) => number;
+  paint: LinePaint;
+  shown?: (fr: Frame) => boolean;
+  /** Its width (default the set's), and whether its dashes start where its run does (lane lines) or at the road's 0. */
+  width?: number;
+  dashFromRun?: boolean;
+}
+
+/** A double centre line: each line this far off the lane boundary and this wide (m; Vodno's first crossroad). */
+const DOUBLE_LINE = { off: 0.12, width: 0.13 };
+/** A line between two lanes of one direction shows where the lane it opens is this share of a lane wide. */
+const LANE_ROOM = 0.45;
+
+/**
+ * A stretch's lines between its lanes (`RoadProps.lanes`): the line where the directions meet (`centre`: single,
+ * double or none) and the lines between lanes of one direction. With the template's lanes the directions meet on the
+ * reference line; where one direction has lanes the template does not (a lane added along the road) the other keeps
+ * its lanes, `laneW` each from its own edge, and the gaining side shares the rest - so the lines follow the lanes, not
+ * a share of the road's width, whether the road was widened by its lanes (`Way.kx`) or by the map's own widths.
+ */
+export function laneLines(
+  w: Way,
+  pr: RoadProps,
+  set: LineSet,
+  edgeL: (fr: Frame) => number,
+  edgeR: (fr: Frame) => number,
+): StageLine[] {
+  const [f, b] = pr.lanes;
+  const [f0, b0] = w.tpl.lanes;
+  const out: StageLine[] = [];
+  const meet: (fr: Frame) => number =
+    w.sec.oneway || (f === f0 && b === b0)
+      ? () => 0
+      : b === b0
+        ? (fr) => edgeL(fr) - b * pr.laneW
+        : f === f0
+          ? (fr) => f * pr.laneW - edgeR(fr)
+          : () => 0;
+  if (!w.sec.oneway && f > 0 && b > 0) {
+    const kind = pr.centre ?? 'single';
+    if (kind === 'single') out.push({ at: meet, paint: set.centre });
+    else if (kind === 'double')
+      for (const d of [-DOUBLE_LINE.off, DOUBLE_LINE.off])
+        out.push({
+          at: (fr) => meet(fr) + d,
+          paint: set.centre,
+          width: DOUBLE_LINE.width,
+        });
+  }
+  // the lanes of each direction share its part of the road; a line between them shows where the lane it opens is wide
+  // enough (`LANE_ROOM`)
+  const parts: [
+    number,
+    number,
+    (fr: Frame) => number,
+    (fr: Frame) => number,
+  ][] = w.sec.oneway
+    ? [[f, f0, (fr) => -edgeR(fr), edgeL]]
+    : [
+        [f, f0, (fr) => -edgeR(fr), meet],
+        [b, b0, meet, edgeL],
+      ];
+  for (const [nl, nl0, lo, hi] of parts)
+    for (let k = 1; k < nl; k++)
+      out.push({
+        at: (fr) => lo(fr) + ((hi(fr) - lo(fr)) * k) / nl,
+        paint: set.lane,
+        dashFromRun: true,
+        shown: (fr) =>
+          hi(fr) - lo(fr) - Math.min(nl - 1, nl0) * pr.laneW >=
+          LANE_ROOM * pr.laneW,
+      });
+  return out;
+}
+
+/**
+ * The pieces of `paint` (repeating every `period` m from `origin`, default the road's 0) inside [s0, s1]: one piece
+ * for a solid line.
+ */
+export function paintPieces(
+  paint: LinePaint,
+  period: number,
+  s0: number,
+  s1: number,
+  origin = 0,
+): [number, number][] {
+  if (paint === 'solid') return [[s0, s1]];
+  const out: [number, number][] = [];
+  for (
+    let k = Math.floor((s0 - origin) / period);
+    origin + k * period < s1;
+    k++
+  )
+    for (const [a, b] of paint) {
+      const from = Math.max(s0, origin + k * period + a);
+      const to = Math.min(s1, origin + k * period + b);
+      if (to - from >= STAGE_LINE_PIECE) out.push([from, to]);
+    }
+  return out;
+}
+
+/** One strip of paint along `w` from s0 to s1 at the lateral `at` gives (rows every STAGE_LINE_ROW m). */
+function stagePaint(
+  w: Way,
+  hf: World['analytic'],
+  tiles: Tiles,
+  at: (fr: Frame) => number,
+  set: LineSet,
+  lineWidth: number | undefined,
+  s0: number,
+  s1: number,
+): void {
+  const n = Math.max(1, Math.ceil((s1 - s0) / STAGE_LINE_ROW));
+  const fr0 = frameAt(w, s0);
+  const width = lineWidth ?? set.width;
+  const acc = tiles.at(set.fresh ? 'paintFresh' : 'paint', fr0.x, fr0.z);
+  let prev: [number, number] | undefined;
+  for (let k = 0; k <= n; k++) {
+    const fr = k === 0 ? fr0 : frameAt(w, s0 + ((s1 - s0) * k) / n);
+    const t = at(fr);
+    const ids = [-width / 2, width / 2].map((d) => {
+      const x = fr.x + fr.tz * (t + d);
+      const z = fr.z - fr.tx * (t + d);
+      return acc.v(
+        x,
+        hf.height(x, z) + STAGE_LINE_LIFT,
+        z,
+        d < 0 ? 0 : 1,
+        fr.s / PAINT_TILE,
+        set.tone,
+      );
+    }) as [number, number];
+    // (the right point first: wound to face up as the way's rows)
+    if (prev) acc.idx.push(prev[0], ids[0], ids[1], prev[0], ids[1], prev[1]);
+    prev = ids;
+  }
+}
+
 /** [s0, s1] less the runs `gaps` leaves out (each kept run at least 0.5 m long). */
 function keepRuns(
   s0: number,
@@ -3555,7 +4240,9 @@ function crossings(
   onPlaza = false,
 ): void {
   const pf = onPlaza ? field : undefined;
-  for (const a of j.arms) {
+  // (a mouth on a through road, `throughJunctions`: across that road too, each side of the mouth - no stop bar on it)
+  const hostArms = j.mouth?.hostArms ?? [];
+  for (const a of [...j.arms, ...hostArms]) {
     const w = a.way;
     if (w.tpl.kerbH <= 0 || w.tpl.sidewalkW <= 0) continue;
     // never painted on a higher-ranked road's pavement (a street whose OSM line bends onto the parkway beside it)
@@ -3567,7 +4254,7 @@ function crossings(
     const room = onPlaza
       ? L - (w.plazaCut?.[0] ?? w.cut0) - (w.plazaCut?.[1] ?? w.cut1)
       : L - w.cut0 - w.cut1;
-    if (room < 9) continue;
+    if (room - (hostArms.includes(a) ? a.cut : 0) < 9) continue;
     const at = (d: number) => (a.atEnd ? L - a.cut - d : a.cut + d);
     const sec = w.sec;
     // ladder bars along the street, 0.6 m wide every 1.2 m across the pavement
@@ -3631,6 +4318,7 @@ function crossings(
             false,
           );
     }
+    if (hostArms.includes(a)) continue;
     // stop bar across the lanes coming in
     let tIn0: number;
     let tIn1: number;
@@ -5601,6 +6289,10 @@ function junctionSurface(
   j: Junction,
   tiles: Tiles,
   parts: Parts,
+  /** A stage mouth's junction asphalt (`mouthTexture`), or the side ways' own tile (`sideJunctionTexture`). */
+  mouth?: RoadTexture,
+  /** A stage mouth's stage road tile (`mouthTextures`): the pad is its material at full junction weight. */
+  stageTex?: RoadTexture,
 ): void {
   if (j.poly.length < 6) return;
   const cx = (j.minX + j.maxX) / 2;
@@ -5612,6 +6304,7 @@ function junctionSurface(
     rise: number,
     tex: number,
     down = false,
+    jw?: number,
   ) => {
     const acc = tiles.at(mat, cx, cz);
     const { pts, tris } = triangulate(poly, 2.5);
@@ -5629,7 +6322,9 @@ function junctionSurface(
         !field.net.overDeck(x, z)
       )
         bridged = true;
-      return acc.v(x, h + rise, z, x / tex, z / tex);
+      const v = acc.v(x, h + rise, z, x / tex, z / tex);
+      if (jw !== undefined) acc.jw[v] = jw;
+      return v;
     });
     for (const [a, b, c] of tris) {
       if (hanging(pts, hs, a, b, c)) continue;
@@ -5650,18 +6345,29 @@ function junctionSurface(
     }
     return acc;
   };
-  // (one surface per junction: its highest-class road's asphalt)
-  let top = j.arms[0]?.way;
-  for (const a of j.arms)
-    if (a.way.tpl.rank > (top?.tpl.rank ?? -1)) top = a.way;
-  const own = top ? pavedMat(top) : 'asphalt';
-  // (a junction at the stage road's run-on takes the street asphalt: the parkway tile reads flat over a whole box)
-  fill(
-    j.poly,
-    own === 'asphalt' || top?.stageLook ? 'junction' : 'junctionHw',
-    0,
-    TEX,
-  );
+  // (a stage mouth: the stage road's material wholly its junction asphalt, sampled by world XZ exactly as the stage
+  // ribbon samples it where it blends into the mouth - one surface, no seam along the stage edge; a v1 side road
+  // junction: the tile by world XZ)
+  if (j.mouth && mouth && stageTex)
+    fill(j.poly, `roadj:${stageTex}>${mouth}`, 0, texLength(mouth), false, 1);
+  else if (mouth) fill(j.poly, `road:${mouth}`, 0, texLength(mouth));
+  else {
+    // (one surface per junction: its highest-class road's asphalt)
+    let top = j.arms[0]?.way;
+    for (const a of j.arms)
+      if (a.way.tpl.rank > (top?.tpl.rank ?? -1)) top = a.way;
+    // (its paving at its end on the junction, `props.ts`)
+    let end = 0;
+    for (const a of j.arms) if (a.way === top && a.atEnd) end = top.al.length;
+    const own = top ? pavedMat(top, end) : 'asphalt';
+    // (a junction at the stage road's run-on takes the street asphalt: the parkway tile reads flat over a whole box)
+    fill(
+      j.poly,
+      own === 'asphalt' || top?.stageLook ? 'junction' : 'junctionHw',
+      0,
+      TEX,
+    );
+  }
   if (bridged) {
     fill(j.poly, 'kerb', -DECK_DEPTH, TEX, true);
     const p = parts.at(cx, cz);
@@ -5712,6 +6418,90 @@ function junctionSurface(
       const b0 = acc.v(bx, hb, bz, 1, 0, 0.7);
       const b1 = acc.v(bx, hb - 0.3, bz, 1, 0.1, 0.6);
       acc.idx.push(a0, b0, b1, a0, b1, a1, a0, b1, b0, a0, a1, b1);
+    }
+  }
+}
+
+/** A planted island's soil lies this far under its kerb stones' top (m). */
+const ISLAND_SOIL = 0.03;
+/** A channel's fill dips this far under the pavements round it at its rim (m): no two pavings in one plane there. */
+const CHANNEL_DIP = 0.03;
+
+/**
+ * A space lanes enclose (`Network.channels`, roads 2.5 step 3): its fill paved in the asphalt of the road beside it,
+ * level with the pavements' edges from the gap's rim inwards and dipping under them outside it; its islands raised a
+ * kerb's height with a kerb face all round - concrete, or kerb stones round a planted bed (`Channel.islands` bed).
+ */
+function channelSurface(field: NetField, c: NetChannel, tiles: Tiles): void {
+  const cx = (c.minX + c.maxX) / 2;
+  const cz = (c.minZ + c.maxZ) / 2;
+  const tile = c.way && sideTexture(c.way, c.way.al.length / 2);
+  const mat: MatId = tile
+    ? `road:${tile}`
+    : c.way && pavedMat(c.way, c.way.al.length / 2) !== 'asphalt'
+      ? 'junctionHw'
+      : 'junction';
+  const tex = tile ? texLength(tile) : TEX;
+  // (rise: per point index of the triangulation - its outline's points first, then each hole's, then the split points)
+  const slab = (
+    poly: number[],
+    m: MatId,
+    rise: (k: number) => number,
+    ts: number,
+    max: number,
+    holes: number[][] = [],
+  ) => {
+    const acc = tiles.at(m, cx, cz);
+    const { pts, tris } = triangulate(poly, max, holes);
+    const ids = pts.map(([x, z], k) =>
+      acc.v(x, field.channelLevel(c, x, z) + rise(k), z, x / ts, z / ts),
+    );
+    for (const [a, b, q] of tris) {
+      const [ax, az] = pts[a];
+      const [bx, bz] = pts[b];
+      const [qx, qz] = pts[q];
+      const cross = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
+      if (cross < 0) acc.tri(ids[a], ids[b], ids[q]);
+      else acc.tri(ids[a], ids[q], ids[b]);
+    }
+  };
+  for (const ring of c.gap) slab(ring, mat, () => 0, tex, 2.5);
+  // (the strip from the gap's rim out under the pavements: level at the gap, dipped at the far side)
+  for (const ring of c.fill) {
+    const holes = c.gap.filter((g) => inPolygon(ring, g[0], g[1]));
+    const n = ring.length / 2;
+    slab(ring, mat, (k) => (k < n ? -CHANNEL_DIP : 0), tex, Infinity, holes);
+  }
+  const kerb = tiles.at('kerb', cx, cz);
+  for (const il of c.islands) {
+    // (a small island: concrete all over; a big one: its kerb stones round a planted bed, the soil just under their top)
+    if (il.bed) {
+      slab(il.outline, 'island', () => c.kerbH, SIDEWALK_TEX, Infinity, [
+        il.bed,
+      ]);
+      slab(il.bed, 'lawn', () => c.kerbH - ISLAND_SOIL, TEX, 2.5);
+    } else slab(il.outline, 'island', () => c.kerbH, SIDEWALK_TEX, 2.5);
+    const o = il.outline;
+    const n = o.length / 2;
+    // (which way the outline turns: each face wound to look out of the island - two windings on shared corners would
+    // cancel its normals)
+    let turn = 0;
+    for (let i = 0, j = n - 1; i < n; j = i++)
+      turn += o[j * 2] * o[i * 2 + 1] - o[i * 2] * o[j * 2 + 1];
+    let u = 0;
+    for (let k = 0; k < n; k++) {
+      const [ax, az] = [o[k * 2], o[k * 2 + 1]];
+      const [bx, bz] = [o[((k + 1) % n) * 2], o[((k + 1) % n) * 2 + 1]];
+      const ha = field.channelLevel(c, ax, az);
+      const hb = field.channelLevel(c, bx, bz);
+      const l = Math.hypot(bx - ax, bz - az);
+      const a0 = kerb.v(ax, ha - 0.05, az, u, 0, 0.9);
+      const a1 = kerb.v(ax, ha + c.kerbH, az, u, 0.15, 0.95);
+      const b0 = kerb.v(bx, hb - 0.05, bz, u + l, 0, 0.9);
+      const b1 = kerb.v(bx, hb + c.kerbH, bz, u + l, 0.15, 0.95);
+      u += l;
+      if (turn > 0) kerb.idx.push(a0, b1, b0, a0, a1, b1);
+      else kerb.idx.push(a0, b0, b1, a0, b1, a1);
     }
   }
 }
@@ -9980,7 +10770,7 @@ function wallAprons(
       const flush = () => {
         if (rows.length >= 2 && low) {
           // (at a low wall the lane's own asphalt runs on as the shoulder up to its foot: drive video 1:39)
-          const acc = tiles.at(pavedMat(w), rows[0].x, rows[0].z);
+          const acc = tiles.at(pavedMat(w, frs[0].s), rows[0].x, rows[0].z);
           const vs = rows.map((r, k) =>
             [sg * pave, sg * face[k]].map((t) => {
               const [x, z] = lat(frs[k], t);

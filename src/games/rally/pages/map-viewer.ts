@@ -8,6 +8,7 @@ import {
   CylinderGeometry,
   Group,
   Line,
+  type Material,
   LineBasicMaterial,
   LineSegments,
   Mesh,
@@ -100,6 +101,7 @@ const DEFAULTS = {
   far: false,
   labels: true,
   wire: false,
+  roadWire: false,
   /** Real-world maps: focus + inspect this building id ("stage 1 - building 12"). */
   building: 0,
   /** Fly to this distance along the stage road (m); 0 = overview. `zoom` scales the camera offset (default 1). */
@@ -672,6 +674,35 @@ void loadMap(state.map).then(async (map) => {
     getTerrainMaterial(false, true).wireframe = v;
     sync();
   });
+  // The road's own surfaces as triangles (the stage ribbon, the network's paving and paint, a landmark's asphalt and
+  // islands): where two meshes overlap or leave a gap shows as their edges. Structures and buildings stay shaded.
+  const wireSkip =
+    /^(buildings|barriers|railways|bridges|cut-walls|kew-buildings|street-detail|cabins)$|solid|glass|fence|lod\d/;
+  const roadWire = new Map<Material, boolean>();
+  const setRoadWire = (on: boolean) => {
+    if (!on) {
+      for (const [m, w] of roadWire) (m as MeshBasicMaterial).wireframe = w;
+      roadWire.clear();
+      return;
+    }
+    const walk = (o: Object3D) => {
+      if (wireSkip.test(o.name)) return;
+      const mats = (o as Mesh).isMesh ? [(o as Mesh).material].flat() : [];
+      for (const m of mats as Material[])
+        if ('wireframe' in m && !roadWire.has(m)) {
+          roadWire.set(m, (m as MeshBasicMaterial).wireframe);
+          (m as MeshBasicMaterial).wireframe = true;
+        }
+      for (const c of o.children) walk(c);
+    };
+    walk(road);
+  };
+  layers.checkbox('Road wireframe', state.roadWire, (v) => {
+    state.roadWire = v;
+    setRoadWire(v);
+    sync();
+  });
+  if (state.roadWire) setRoadWire(true);
   // A change reloads: the far forest is built with the world.
   layers.checkbox('Far view (far forest)', state.far, (v) => {
     state.far = v;
