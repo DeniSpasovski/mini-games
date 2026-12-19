@@ -4,7 +4,7 @@ A narrow tarmac hill climb in the Thuringian Forest, Germany, inspired by a real
 from the valley junction below Steinbach, past the edge of the village, through a tyre chicane by the meadow, up a stream
 valley and through beech and spruce switchbacks, a long hairpin and a last tyre chicane to the ridge. 5.1 km timed, about 250 m of
 climb, guard rails on both sides nearly all the way. Race day in June: people on the banks of every bend, gazebos, food
-stands and marshals. Map id `glasbach`, test map (dev server only), on the v2 road engine (`src/games/rally/world/v2/`,
+stands and marshals. Map id `glasbach`, on the v2 road engine (`src/games/rally/world/v2/`,
 pack `de-forest`).
 
 The ground is the state's 1 m laser-scan terrain: 1 m cells within 60 m of the road (its real crests, dips and cross slope), 10 m beyond.
