@@ -70,6 +70,10 @@ const RINGS: Record<string, Ring[]> = {
 const KINDS = ['dry', 'green', 'spring'] as const;
 /** Tiles of one window out in the worker at once. */
 const MAX_ASKED = 2;
+/** The camera moved further than this between two updates (m): a jump. */
+const JUMP = 40;
+/** A near height texel that holds none. */
+const NO_HEIGHT = -100000;
 
 const VERTEX_PARS = /* glsl */ `
 uniform highp sampler2D ggGround;
@@ -85,6 +89,7 @@ uniform vec4 ggCells[ 12 ];
 uniform float ggTime;
 uniform vec4 ggWind;
 uniform vec3 ggRuleTint[ 2 ];
+uniform vec2 ggRuleSize;
 attribute float ggPlane;
 flat out float vGgKind;
 out vec3 vGgRoot;
@@ -104,8 +109,9 @@ float ggNoise( vec2 p ) {
 	float a = ggRand( c, 31u ), b = ggRand( c + uvec2( 1u, 0u ), 31u ), d = ggRand( c + uvec2( 0u, 1u ), 31u ), e = ggRand( c + uvec2( 1u, 1u ), 31u );
 	return mix( mix( a, b, f.x ), mix( d, e, f.x ), f.y ) * 2.0 - 1.0;
 }
-float ggNearTexel( ivec2 t ) { return texelFetch( ggNear, ivec2( mod( vec2( t ), ${NEAR_WINDOW}.0 ) ), 0 ).r; }
-vec4 ggTexel( ivec2 t ) { return texelFetch( ggGround, ivec2( mod( vec2( t ), ${WINDOW}.0 ) ), 0 ); }
+// (whole numbers: a float mod can give the window size itself; made positive first, % of a negative is undefined)
+float ggNearTexel( ivec2 t ) { return texelFetch( ggNear, ( t + ${NEAR_WINDOW * 4096} ) % ${NEAR_WINDOW}, 0 ).r; }
+vec4 ggTexel( ivec2 t ) { return texelFetch( ggGround, ( t + ${WINDOW * 1024} ) % ${WINDOW}, 0 ); }
 `;
 
 const VERTEX_MAIN = /* glsl */ `
@@ -133,7 +139,9 @@ const VERTEX_MAIN = /* glsl */ `
 			vec2 n = p / ${NEAR_TEXEL}.0 - 0.5;
 			ivec2 n0 = ivec2( floor( n ) );
 			vec2 nf = n - vec2( n0 );
-			s.r = mix( mix( ggNearTexel( n0 ), ggNearTexel( n0 + ivec2( 1, 0 ) ), nf.x ), mix( ggNearTexel( n0 + ivec2( 0, 1 ) ), ggNearTexel( n0 + ivec2( 1, 1 ) ), nf.x ), nf.y );
+			vec4 h4 = vec4( ggNearTexel( n0 ), ggNearTexel( n0 + ivec2( 1, 0 ) ), ggNearTexel( n0 + ivec2( 0, 1 ) ), ggNearTexel( n0 + ivec2( 1, 1 ) ) );
+			// (a blanked tile holds no heights: the 2 m ones then)
+			if ( all( greaterThan( h4, vec4( ${NO_HEIGHT / 2}.0 ) ) ) ) s.r = mix( mix( h4.x, h4.y, nf.x ), mix( h4.z, h4.w, nf.x ), nf.y );
 		}
 		// The extra grass along the road (quality grassNear), as the scattered grass had it.
 		float boost = 1.0 + ( ggBoost - 1.0 ) * ( 1.0 - smoothstep( 17.0, 23.0, s.a ) );
@@ -149,7 +157,8 @@ const VERTEX_MAIN = /* glsl */ `
 			if ( under ) gain = mix( vec3( 1.0 ), gain, 0.3 ) * vec3( 2.0, 1.55, 1.1 );
 			gain *= ( 0.84 + 0.32 * ggRand( id, 12u ) ) * ggRuleTint[ under || kind == 0.0 ? 0 : 1 ];
 			int pick = int( kind ) * 4 + int( ggRand( id, 6u + uint( ggPlane ) ) * 3.999 );
-			float scale = 0.7 + 0.7 * ggRand( id, 7u );
+			// (round the rules' mean scale: straw x, green y)
+			float scale = ( 0.67 + 0.66 * ggRand( id, 7u ) ) * ( kind == 0.0 ? ggRuleSize.x : ggRuleSize.y );
 			float w = ggCard.x * ggCard.z * scale;
 			// kind 0 (straw) stands taller than the fresh tufts
 			// (the verge's knee-high seeding straw stands by the road)
@@ -303,6 +312,20 @@ class Layer {
         }
   }
 
+  /**
+   * After a jump of the camera: every slot holding ground left behind is emptied (no cover; no near height), so
+   * nothing stands on another place's ground while the tiles fill.
+   */
+  blankStale(x: number, z: number): void {
+    const stale = [...this.missing(x, z)].filter((t) => this.held.has(t.slot));
+    if (!stale.length) return;
+    this.data.fill(this.near ? NO_HEIGHT : 0);
+    for (const { slot } of stale) {
+      this.put(slot, '');
+      this.held.delete(slot);
+    }
+  }
+
   dispose(): void {
     this.texture.dispose();
     this.tileTex.dispose();
@@ -329,7 +352,12 @@ export class GpuGrass {
       detailDensity: number;
       antialias: boolean;
     },
-    tints: { dry: number[]; green: number[]; spring: boolean },
+    tints: {
+      dry: number[];
+      green: number[];
+      size: { dry: number; green: number };
+      spring: boolean;
+    },
     /** The terrain worker; tiles are filled on this thread until it is ready, at load, and if it fails. */
     private readonly jobs?: TerrainJobs,
   ) {
@@ -374,6 +402,7 @@ export class GpuGrass {
         ggGreenMap: { value: plantSheet(GRASS_SHEET.green) },
         ggSpringMap: { value: plantSheet(GRASS_SHEET.spring) },
         ggTint: { value: tint },
+        ggRuleSize: { value: new Vector2(tints.size.dry, tints.size.green) },
         ggRuleTint: {
           value: [new Vector3(...tints.dry), new Vector3(...tints.green)],
         },
@@ -412,9 +441,27 @@ export class GpuGrass {
     steps: Generator<void, void>;
   };
 
-  /** Place the rings at the camera and fill missing tiles, nearest first, for about `budget` ms. */
-  update(camera: PerspectiveCamera, budget: number): void {
+  /** The worker failed a tile: this thread fills from then on. */
+  private workerFailed = false;
+  private lastX = Infinity;
+  private lastZ = Infinity;
+
+  /**
+   * Place the rings at the camera and fill missing tiles, nearest first, for about `budget` ms. `here` = on this
+   * thread whatever the worker says (the load). False once nothing is left to fill on this thread.
+   */
+  update(camera: PerspectiveCamera, budget: number, here = false): boolean {
     const p = camera.position;
+    // (a reset to the road, a replay's camera cut: not the drive's own few metres a frame)
+    if (Math.hypot(p.x - this.lastX, p.z - this.lastZ) > JUMP) {
+      this.job = undefined;
+      for (const layer of this.layers) {
+        layer.asked.clear();
+        layer.blankStale(p.x, p.z);
+      }
+    }
+    this.lastX = p.x;
+    this.lastZ = p.z;
     this.cam.value.copy(p);
     camera.getWorldDirection(this.dir);
     const l = Math.hypot(this.dir.x, this.dir.z);
@@ -423,17 +470,16 @@ export class GpuGrass {
       l > 0.3 ? this.dir.x / l : 0,
       l > 0.3 ? this.dir.z / l : 0,
     );
-    // (an unlimited budget = the load: filled here, at once)
-    if (budget !== Infinity && this.jobs?.ready && !this.jobs.failed) {
+    if (!here && !this.workerFailed && this.jobs?.ready && !this.jobs.failed) {
       this.job = undefined;
       this.ask(p.x, p.z);
-      return;
+      return false;
     }
     const t0 = performance.now();
     do {
       this.job ??= this.startTile(p.x, p.z);
       const job = this.job;
-      if (!job) return;
+      if (!job) return false;
       const a = performance.now();
       if (job.steps.next().done) {
         job.layer.put(job.slot, job.key);
@@ -442,6 +488,7 @@ export class GpuGrass {
       }
       this.stats.ms += performance.now() - a;
     } while (performance.now() - t0 < budget);
+    return true;
   }
 
   private startTile(x: number, z: number) {
@@ -466,7 +513,10 @@ export class GpuGrass {
           // (a later tile took the slot meanwhile: this one is for ground left behind)
           if (layer.asked.get(slot) !== key) return;
           layer.asked.delete(slot);
-          if (!r?.grass) return;
+          if (!r?.grass) {
+            this.workerFailed = true;
+            return;
+          }
           layer.data.set(r.grass);
           layer.put(slot, key);
           this.stats.tiles++;

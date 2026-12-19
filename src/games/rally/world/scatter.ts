@@ -331,6 +331,8 @@ export class ScatterField {
   grassTints(): {
     dry: number[];
     green: number[];
+    /** The rules' mean instance scale of straw and of green grass. */
+    size: { dry: number; green: number };
     /** Most of the green grass is the fresh spring sheet (not the olive summer / autumn one). */
     spring: boolean;
   } {
@@ -342,6 +344,16 @@ export class ScatterField {
     }
     const mean = (s: number[]) =>
       s[3] > 0 ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : [1, 1, 1];
+    const size = (straw: boolean) => {
+      let n = 0;
+      let d = 0;
+      for (const r of this.grassRules)
+        if (isStraw(r.asset) === straw) {
+          n += ((r.scale[0] + r.scale[1]) / 2) * r.density;
+          d += r.density;
+        }
+      return d > 0 ? n / d : 1;
+    };
     const of = (asset: string) =>
       this.grassRules.reduce(
         (n, r) => n + (r.asset === asset ? r.density : 0),
@@ -350,6 +362,7 @@ export class ScatterField {
     return {
       dry: mean(sum.dry),
       green: mean(sum.green),
+      size: { dry: size(true), green: size(false) },
       spring: of('spring_grass') > of('grass_tuft'),
     };
   }
@@ -368,7 +381,14 @@ export class ScatterField {
       return;
     }
     let dry = 0;
+    // On a rock cut's face (the scatter's own test: only ground-aligned rules grow there).
+    const onCut =
+      !!this.ctx.cutAt &&
+      q.found &&
+      clear < CUT_REACH &&
+      this.ctx.cutAt(x, z, q) > 0.3;
     for (const r of this.grassRules) {
+      if (onCut && !r.alignToGround) continue;
       const mask = this.coverMasks.get(r);
       if (mask && !mask[zone]) continue;
       // (the scatter's own filters; `steep` = 1 - the ground normal's y)

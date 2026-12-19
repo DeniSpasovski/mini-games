@@ -975,7 +975,8 @@ export class RallyGame {
       this.model.root.position,
       this.camera.getWorldDirection(this.camDir),
     );
-    this.grass?.update(this.camera, Infinity);
+    // Every tile filled here, a slice a frame (the loading bar keeps moving).
+    while (this.grass?.update(this.camera, 12, true)) await frame();
     progress(0.94, 'People');
     await people;
     progress(0.95, 'Batching');

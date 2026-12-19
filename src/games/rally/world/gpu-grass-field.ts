@@ -12,11 +12,11 @@ export const TILE = 32;
 export const TILES = 14;
 export const WINDOW = TILE * TILES;
 /**
- * A second, heights-only window of 1 m texels round the camera (160 m) for the near ring: at 2 m a few in a hundred
+ * A second, heights-only window of 1 m texels round the camera (224 m: 96 m ahead at least, a margin over the 60 m the shader reads) for the near ring: at 2 m a few in a hundred
  * cards stand off the banks and ditch lips the 1 m terrain draws.
  */
 export const NEAR_TEXEL = 1;
-export const NEAR_TILES = 5;
+export const NEAR_TILES = 7;
 export const NEAR_WINDOW = TILE * NEAR_TILES;
 
 export class GrassField {
