@@ -103,6 +103,14 @@ import {
 } from './builders/landmarks';
 import { catenaryMast, powerPylon } from './builders/power';
 import {
+  busShelter,
+  busStopSign,
+  logStack,
+  officeContainer,
+  scaffoldTower,
+  startLights,
+} from './builders/roadside';
+import {
   carTrailer,
   controlBoard,
   finishBoard,
@@ -281,6 +289,12 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   fuel_trailer: fuelTrailer,
   control_board: controlBoard,
   finish_board: finishBoard,
+  start_lights: startLights,
+  office_container: officeContainer,
+  scaffold_tower: scaffoldTower,
+  bus_stop_sign: busStopSign,
+  bus_shelter: busShelter,
+  log_stack: logStack,
   reeds,
   cattails,
   cattails_dry: cattailsDry,

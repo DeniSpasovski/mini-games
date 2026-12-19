@@ -2707,6 +2707,7 @@ function slabSkirt(
   let anyFace = false;
   const side = left ? 0 : 1;
   const foot = left ? w.sec.footL : w.sec.footR;
+  const shade = w.tpl.skirtShade ?? SKIRT_SHADE;
   for (const fr of frames) {
     const row = skirtRow(net, field, w, fr.s, left);
     // in front of a fill wall / on a deck the pavement runs on, level, to the wall's / parapet's inner face (one line):
@@ -2740,7 +2741,7 @@ function slabSkirt(
         row.edge[2],
         fr.s / TEX,
         0,
-        walled ? 1 : SKIRT_SHADE + 0.1,
+        walled ? 1 : shade + 0.1,
       ),
       acc.v(
         row.toe[0],
@@ -2748,7 +2749,7 @@ function slabSkirt(
         row.toe[2],
         fr.s / TEX,
         SKIRT_DEPTH / TEX,
-        walled ? 1 : SKIRT_SHADE,
+        walled ? 1 : shade,
       ),
     ]);
   }
