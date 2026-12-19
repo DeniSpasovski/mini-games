@@ -281,6 +281,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
   material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
   cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
+  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not.
   `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
@@ -1172,6 +1173,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Loading ends with a warm-up (`RallyGame.init`): compile, then one render with culling off, so shaders (shadow pass
   included) and uploads happen behind the loading screen. A material first used mid-stage compiles then (a hitch): it
   must be in the scene at load (`assetIds` adds the world-placed assets).
+  The warm-up also redraws the ground occlusion once, and draws a bucket caught mid-fade with its plain materials too.
   Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
   after the screen goes.
 - **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load

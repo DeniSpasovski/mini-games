@@ -992,6 +992,9 @@ export class RallyGame {
     this.renderer.setRenderTarget(warmTarget);
     this.renderer.render(this.scene, this.camera);
     this.renderer.setRenderTarget(null);
+    // After the render above (it gave the shadow materials their maps), with nothing culled and the fade twins in.
+    const at = this.model.root.position;
+    this.groundAO?.warm(this.scene, at.x, at.y, at.z);
     this.trees.checkPrepass(this.renderer, this.scene, this.camera);
     // The wheat's depth prepass trusts the trees' check (same approach: one program, LESS-OR-EQUAL lit pass).
     setCropPrepass(this.trees.prepassOn);
