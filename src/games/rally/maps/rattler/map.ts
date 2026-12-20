@@ -1029,6 +1029,15 @@ export const rattlerMap: MapDef = {
     { asset: 'forest_sign', along: 4946, lateral: -3.3, rotY: 180, variant: 5 },
     { asset: 'forest_sign', along: 4955, lateral: -3.4, rotY: 180, variant: 6 },
     { asset: 'forest_sign', along: 5785, lateral: 3.6, rotY: 180, variant: 7 },
+    // short cut logs stacked beside the stop (the 5 760 m onboard): the shared log stack at 0.6 scale (2.4 m logs)
+    {
+      asset: 'log_stack',
+      x: -1881.6,
+      z: -1740,
+      rotY: 100,
+      scale: 0.6,
+      variant: 1,
+    },
   ],
   country: 'us',
 };
