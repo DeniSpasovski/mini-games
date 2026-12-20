@@ -59,3 +59,10 @@ test('corrupt saved times and best runs never throw', () => {
   store.set('rally.best.m.c', 'null');
   expect(loadBest('rally.best.m.c')).toBeNull();
 });
+
+test('render scale 50 is a valid option', () => {
+  expect(sanitizeSettings({ renderScale: '50' }).renderScale).toBe('50');
+  expect(sanitizeSettings({ renderScale: '40' }).renderScale).toBe(
+    DEFAULT_SETTINGS.renderScale,
+  );
+});
