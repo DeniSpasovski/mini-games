@@ -61,7 +61,7 @@ costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects
 tree distance, shadow map, tree impostor threshold, near leaf edge smoothing). Remembered in localStorage, applied only while the panel exists.
 
 Console: `__rally.benchmark(240)` (avg / worst ms per frame, works with the tab hidden), `__rally.loadTimings`,
-`__rally.vehicle`, `__rallyProbe()` (what the camera draws), `__worldShading`, `__mapViewer`, `__carViewer`.
+`__rally.vehicle`, `__rallyProbe()` (what the camera draws; `passes`: draw calls and triangles of a frame by pass, sun shadow included), `__worldShading`, `__mapViewer`, `__carViewer`.
 
 ## Photo mode (`game/photo/`)
 
@@ -281,6 +281,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
   material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
   cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
+  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not.
   `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
@@ -317,7 +318,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
 - **World shading** (tune live with `__worldShading`): cloud shadows, a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
-  around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler) opens sun flecks
+  around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler, Vodno, Galichica) opens sun flecks
   in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
   gap goes through the whole crown, small scattered ~0.4 m spots, trees/materials.ts `PROXY_HOLES`), trunk feet
   (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk
@@ -1046,6 +1047,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model kept as is (own lamps, rim, no interior), flat yellow paint, test car               |
 | `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model kept as is (own cockpit, lamps, rim), flat blue paint, released                    |
 | `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model kept as is (own cockpit, lamps, rim), blue-grey paint                  |
+| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), our own model built in code, red with yellow stripes, test car               |
 
 - A car is `cars/<car>/<car>.ts` (a `CarDef`: physics + model + sound) with its README. A GLB in `public/models/cars/` replaces the
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
@@ -1211,6 +1213,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   over the map edge merges too, cut to the map (`grid`): never a strip of single chunks along the edge.
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
   (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (a v2 map's far tiles come from the terrain worker after it).
+- At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
+  at 16: a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
 - Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`).
@@ -1275,6 +1279,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Loading ends with a warm-up (`RallyGame.init`): compile, then one render with culling off, so shaders (shadow pass
   included) and uploads happen behind the loading screen. A material first used mid-stage compiles then (a hitch): it
   must be in the scene at load (`assetIds` adds the world-placed assets).
+  The warm-up also redraws the ground occlusion once, and draws a bucket caught mid-fade with its plain materials too.
   Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
   after the screen goes.
 - **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load

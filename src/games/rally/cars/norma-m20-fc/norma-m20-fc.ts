@@ -1,0 +1,234 @@
+import { deriveSetups } from '../../physics/car-setup';
+import { bodyHull } from '../../physics/hull';
+import type { BrakeSet } from '../../physics/brakes';
+import type { AxleDef } from '../../physics/types';
+import type { CarDef } from '../shared/types';
+import { profile } from './profile';
+import { buildNormaWheel } from './wheels';
+import { NORMA_RED, normaM20FcLivery } from './livery';
+
+/** Wheelbase 2.735 m (the maker's drawing); mid engine, ~42 % of the weight on the front axle. */
+const AXLE_F = 1.586;
+const AXLE_R = AXLE_F - 2.735;
+
+/** Ultra-soft hill-climb slick against a rally competition tyre (PHYSICS.md "Tyre grade"; a track slick is 1.12). */
+const SLICK = 1.16;
+
+/** Body dimensions (also what the hull is fitted from); wheel radius = front tyre overall radius. */
+const BODY = {
+  length: 4.7,
+  width: 1.87,
+  height: 1.07,
+  comHeight: 0.3,
+  // 13 in wheels: front slick 575 mm tall, rear 600 mm.
+  wheelRadius: 0.2875,
+};
+
+const FRONT: AxleDef = {
+  z: AXLE_F,
+  track: 1.61,
+  spring: 43000,
+  bump: 1900,
+  rebound: 3400,
+  travel: 0.07,
+  antiRoll: 14000,
+  handbrakeTorque: 0,
+  steer: 1,
+  grip: 1.15,
+  forceHeight: 0.2,
+};
+
+const REAR: AxleDef = {
+  z: AXLE_R,
+  track: 1.56,
+  spring: 60000,
+  bump: 2650,
+  rebound: 4700,
+  travel: 0.07,
+  antiRoll: 9000,
+  handbrakeTorque: 1800,
+  steer: 0,
+  grip: 1.5,
+  forceHeight: 0.2,
+};
+
+/** Four-piston calipers on floating steel discs, 280 x 18 mm at both ends, race pads (PHYSICS.md "Brakes"). */
+const BRAKES: BrakeSet = {
+  front: {
+    type: 'vented',
+    diameter: 0.28,
+    thickness: 0.018,
+    pad: 'race',
+    clamp: 6200,
+    ducted: true,
+  },
+  rear: {
+    type: 'vented',
+    diameter: 0.28,
+    thickness: 0.018,
+    pad: 'race',
+    clamp: 5200,
+    ducted: true,
+  },
+};
+
+/**
+ * Norma M20 FC (`norma_m20_fc`) - open sports prototype in hill-climb trim (class E2-SC): a Honda race V8, ~750 hp on 600 kg. The model is our own,
+ * built in code from the maker's drawings and photos (scripts/car-model/norma-m20-fc/build.py -> model.source.json).
+ */
+export const normaM20Fc: CarDef = {
+  id: 'norma_m20_fc',
+  name: 'Norma M20 FC',
+  className: 'E2-SC prototype · RWD',
+  description:
+    'Open carbon sports prototype in hill-climb trim: a Honda race V8 with about 750 hp behind the driver, a six-speed paddle-shift sequential box, ultra-soft slicks and a high-downforce wing package on 600 kg. More than 1,200 hp per tonne: feed the power in.',
+  // Night headlights: one projector under a clear cover in each front wing.
+  headlights: {
+    power: 1.1,
+    color: 0xf2f4ff,
+    angle: 0.36,
+    penumbra: 0.4,
+    spill: 0.18,
+  },
+  // Flat-plane race V8 on an open exhaust, sequential race box.
+  sound: {
+    layout: 'v8flat',
+    displacement: 4.0,
+    exhaust: 1,
+    intake: 0.9,
+    pops: 0.5,
+    gearWhine: 0.9,
+    gearbox: 'sequential',
+    cam: 0.8,
+  },
+  physics: {
+    mass: 600,
+    ...BODY,
+    // The V8 and gearbox hang behind the cockpit and the wing package sits on the tail: more of the mass is toward the ends.
+    // (Below ~1.1 the car loops under full throttle on loose ground, car-setup.test.ts.)
+    inertiaScale: 1.2,
+    hardBumpStop: true,
+    wheelWidth: 0.225,
+    // Slicks 250/575-13 front, 270/600-13 rear; the rally compounds are 13 in sizes of the same height.
+    tyres: {
+      size: { width: 0.25, aspect: 49, rim: 13, grade: SLICK },
+      byCompound: {
+        mixed: { width: 0.205, aspect: 60, rim: 13 },
+        gravel: { width: 0.18, aspect: 68, rim: 13 },
+      },
+      rear: {
+        size: { width: 0.27, aspect: 50, rim: 13, grade: SLICK },
+        byCompound: {
+          mixed: { width: 0.225, aspect: 60, rim: 13 },
+          gravel: { width: 0.185, aspect: 70, rim: 13 },
+        },
+      },
+    },
+    wheelInertia: 0.9,
+    maxSteerDeg: 24,
+    front: FRONT,
+    rear: REAR,
+    setup: 'stiff',
+    // Low at every setting (a prototype's floor runs a few centimetres off the road).
+    setups: deriveSetups(
+      { front: FRONT, rear: REAR },
+      {
+        soft: { front: 26000, rear: 36000, travel: 0.09, ride: 0.02 },
+        medium: { front: 34000, rear: 47000, travel: 0.08, ride: 0.01 },
+        stiff: { front: 43000, rear: 60000, travel: 0.07, ride: 0 },
+      },
+    ),
+    engine: {
+      // Naturally aspirated 4.0 l race V8: ~555 Nm at 8500, ~560 kW (750 hp) at 10000.
+      torqueCurve: [
+        [2000, 330],
+        [4000, 420],
+        [6000, 500],
+        [7500, 545],
+        [8500, 555],
+        [9500, 548],
+        [10000, 535],
+        [10500, 505],
+        [10800, 480],
+      ],
+      idleRpm: 1500,
+      redlineRpm: 10800,
+      inertia: 0.11,
+      engineBrake: 55,
+      launchRpm: 6500,
+    },
+    gearbox: {
+      ratios: [2.75, 2.06, 1.63, 1.36, 1.2, 1.095],
+      reverse: 3.0,
+      finalDrive: 4.1,
+      shiftTime: 0.06,
+      efficiency: 0.92,
+      upshiftRpm: 10400,
+      downshiftRpm: 7200,
+    },
+    gearings: {
+      short: { finalDrive: 4.6 },
+      medium: { finalDrive: 4.1 },
+      long: { finalDrive: 3.7 },
+    },
+    drivetrain: {
+      frontSplit: 0,
+      centerLock: 0,
+      frontDiffLock: 0,
+      rearDiffLock: 180,
+    },
+    brakes: BRAKES,
+    // High-downforce hill-climb package: big multi-element wing, dive planes, tunnels under the floor.
+    dragArea: 0.88,
+    downforceArea: 0.95,
+    // Fitted to norma_m20_fc.glb (tests/rally/hull-fit.test.ts prints the model's underside per zone).
+    hull: bodyHull(BODY, 0.19, [
+      { x: [0, 0.6], z: 2.3, r: 0.14, bottom: 0.076 },
+      { x: [0.72], z: 2.1, r: 0.18, bottom: 0.076 },
+      { x: [0, 0.4], z: 1.4, r: 0.2, bottom: 0.06 },
+      { x: [0.72], z: 0.7, r: 0.2, bottom: 0.032 },
+      { x: [0], z: 0.6, r: 0.2, bottom: 0.032 },
+      { x: [0.72], z: -0.2, r: 0.2, bottom: 0.032 },
+      { x: [0], z: -0.3, r: 0.2, bottom: 0.032 },
+      { x: [0, 0.4], z: -1.2, r: 0.2, bottom: 0.032 },
+      { x: [0.19, 0.5], z: -1.72, r: 0.2, bottom: 0.04 },
+    ]),
+  },
+  model: {
+    paint: NORMA_RED,
+    rim: {
+      color: '#17181a',
+      spokes: 10,
+      style: 'spoke',
+      caliper: '#4a4d53',
+      finish: 'satin',
+    },
+    // 13 in centre-lock racing wheels (wheels.ts).
+    wheels: buildNormaWheel,
+    suspensionStyle: 'proto',
+    // No drawn corner suspension: on this body its arms and joints poke through the deck and the channels beside the nose.
+    // Open car, no glass in the model: this is the switch that seats the crew in its cockpit.
+    glass: { color: 0x141c24, opacity: 0.6 },
+    // One seat on the centre line, in front of the air box (scripts/car-model/norma-m20-fc/parts.py: seat, steering wheel, cage).
+    cockpit: {
+      solo: true,
+      seat: { x: 0, cushion: 0.11, back: [0.316, 0.14, 0.131, 0.71] },
+      wheel: { at: [0, 0.54, 0.726], r: 0.125, tilt: 14 },
+      roof: 0.99,
+      floor: 0.07,
+    },
+    // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
+    profile,
+    // On the side pod between the open channel behind the front wheel and the outlet ahead of the rear wheel.
+    doorBadge: { z: -0.255, y: 0.3 },
+    gltf: {
+      file: 'norma_m20_fc.glb',
+      credit: "own model, built in code from the maker's drawings and photos",
+      autoFit: false,
+      atlas: normaM20FcLivery,
+      // The cover over each lamp pocket is clear, and the projector lens under it is the bulb.
+      lampParts: { lenscover: 'lensclear' },
+      headBulbs: [[0.765, 0.486, 2.231]],
+    },
+  },
+};

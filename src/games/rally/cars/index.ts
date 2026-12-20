@@ -8,6 +8,7 @@ import { fordGt3 } from './ford-gt3/ford-gt3';
 import { merc190 } from './merc-190/merc-190';
 import { lancerEvo6 } from './lancer-evo-6/lancer-evo-6';
 import { peugeot206 } from './peugeot-206/peugeot-206';
+import { normaM20Fc } from './norma-m20-fc/norma-m20-fc';
 import { pezetka } from './pezetka/pezetka';
 import { porsche911930 } from './porsche-911-930/porsche-911-930';
 import type { CarDef } from './shared/types';
@@ -34,6 +35,7 @@ export const ALL_CARS: CarDef[] = [
   fordGt3,
   merc190,
   pezetka,
+  normaM20Fc,
   porsche911930,
 ];
 

@@ -1,11 +1,11 @@
 import {
   BufferAttribute,
+  BufferGeometry,
   CircleGeometry,
   CylinderGeometry,
   ExtrudeGeometry,
   PlaneGeometry,
   Shape,
-  type BufferGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { atlasUv, type AtlasChart, type AtlasLayout } from './atlas-painter';
@@ -20,6 +20,17 @@ import type { CarProfile } from './types';
 
 /** Side outline (z, y) extruded across `width`, centred on x = 0. */
 function slab(o: number[], width: number): BufferGeometry {
+  // An open car's profile has no glass outline.
+  if (o.length < 6) {
+    const empty = new BufferGeometry();
+    for (const [name, size] of [
+      ['position', 3],
+      ['normal', 3],
+      ['uv', 2],
+    ] as const)
+      empty.setAttribute(name, new BufferAttribute(new Float32Array(0), size));
+    return empty;
+  }
   const shape = new Shape();
   shape.moveTo(o[0], o[1]);
   for (let i = 2; i < o.length; i += 2) shape.lineTo(o[i], o[i + 1]);
