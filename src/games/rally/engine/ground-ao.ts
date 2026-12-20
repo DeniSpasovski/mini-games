@@ -2,7 +2,6 @@ import {
   type Camera,
   DepthTexture,
   DoubleSide,
-  FloatType,
   HalfFloatType,
   LinearFilter,
   type Material,
@@ -15,6 +14,7 @@ import {
   type Scene,
   ShaderMaterial,
   type Side,
+  UnsignedIntType,
   Vector2,
   type WebGLRenderer,
   WebGLRenderTarget,
@@ -156,7 +156,7 @@ function depthTarget(): WebGLRenderTarget {
     minFilter: NearestFilter,
     magFilter: NearestFilter,
   });
-  t.depthTexture = new DepthTexture(RES, RES, FloatType);
+  t.depthTexture = new DepthTexture(RES, RES, UnsignedIntType);
   t.depthTexture.minFilter = NearestFilter;
   t.depthTexture.magFilter = NearestFilter;
   return t;
