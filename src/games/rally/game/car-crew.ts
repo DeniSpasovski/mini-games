@@ -14,6 +14,7 @@ import {
   driverPose,
   driverRig,
   type CrewParams,
+  type DriverMotion,
   type DriverRig,
 } from '../assets/builders/crew';
 import { variantSeed } from '../assets/library';
@@ -45,6 +46,8 @@ export class CarCrew {
   /** The bones that pose the driver with the steering wheel, once a figure on them is in. */
   private bones?: DriverBones;
   private angle = 0;
+  private time = 0;
+  private readonly motion: DriverMotion = { breath: 0, bob: 0, sway: 0 };
 
   constructor(def: CarDef, livery: CrewLivery) {
     this.group.name = 'crew';
@@ -60,15 +63,24 @@ export class CarCrew {
   steer(angle: number): void {
     if (angle === this.angle) return;
     this.angle = angle;
-    this.bones?.set(angle);
+    this.bones?.set(angle, this.motion);
   }
 
-  /** Picks the level of detail for a camera `distance` m from the car. */
-  update(distance: number): void {
+  /** Picks the level of detail for a camera `distance` m from the car and advances subtle idle motion up close. */
+  update(distance: number, dt = 0): void {
     if (!this.params) return;
     // A band between the two, so a camera hovering at the limit does not swap every frame.
     if (distance < NEAR) this.show(0);
     else if (distance > NEAR + 1.5) this.show(1);
+    if (dt > 0 && distance < NEAR + 3 && this.bones) {
+      this.time += Math.min(dt, 0.1);
+      const t = this.time;
+      this.motion.breath = Math.sin(t * 1.45);
+      this.motion.bob =
+        Math.sin(t * 1.45 - 0.6) * 0.6 + Math.sin(t * 3.1) * 0.2;
+      this.motion.sway = Math.sin(t * 0.62) * 0.7 + Math.sin(t * 1.73) * 0.25;
+      this.bones.set(this.angle, this.motion);
+    }
   }
 
   private show(lod: number): void {
@@ -196,8 +208,8 @@ class DriverBones {
   }
 
   /** The wheel turned by `angle` (rad, about the column toward the dash: + = a right turn). */
-  set(angle: number): void {
-    driverPose(this.rig, angle, this.pose);
+  set(angle: number, motion?: DriverMotion): void {
+    driverPose(this.rig, angle, this.pose, motion);
     this.bones.forEach((b, i) => {
       b.matrix.copy(this.pose[i]);
       b.matrixWorldNeedsUpdate = true;

@@ -133,7 +133,7 @@ const CARBON = '#1c1d20';
 /** Harness webbing: the one that shows best on the suit. */
 const WEBBING = ['#b8202a', '#1d3f9c', '#18191c'];
 const GLOVE_COLOR = '#1a1b1f';
-const BALACLAVA = '#e6e4dc';
+const BALACLAVA = '#d6d4cb';
 
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 
@@ -639,9 +639,18 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
   const lf = rig.wrist.distanceTo(rig.elbow) + HAND;
   const lt = rig.kneeJ.distanceTo(rig.hipJ);
   const ls = rig.ankleJ.distanceTo(rig.kneeJ);
+  const inward = -side;
   const leanM = (lean: number): Matrix4 => new Matrix4().makeRotationX(-lean);
-  const headM = (lean: number): Matrix4 =>
-    new Matrix4().makeRotationX(lean * 0.9 + (codriver ? 0.38 : 0.04));
+  const headM = (lean: number): Matrix4 => {
+    const pitch = new Matrix4().makeRotationX(
+      lean * 0.9 + (codriver ? 0.36 : 0.04),
+    );
+    if (!codriver) return pitch;
+    // Co-driver angles slightly toward the notes and centre of the car instead of staring dead straight.
+    return pitch
+      .multiply(new Matrix4().makeRotationY(inward * 0.09))
+      .multiply(new Matrix4().makeRotationZ(-inward * 0.045));
+  };
 
   // Size and height: the helmet has to clear the roof (measured with the head up, the driver's, for both).
   const topOf = (lean: number): number => {
@@ -702,24 +711,31 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
         };
       });
     }
-    // The notes: held over the lap by both edges, tilted to the reader.
+    // The notes: held slightly canted by staggered hands (supporting spine hand lower, turning hand higher).
     const [at, up, nor] = bookOf();
+    const leftDir = nor.clone().cross(up).normalize();
     return [1, -1].map((sd) => ({
-      at: at.clone().addScaledVector(v(sd, 0, 0), 0.071),
+      at: at
+        .clone()
+        .addScaledVector(leftDir, sd * 0.071)
+        .addScaledVector(up, sd > 0 ? -0.024 : 0.022),
       bar: up,
-      outer: v(sd, 0, 0),
+      outer: leftDir.clone().multiplyScalar(sd),
       far: nor.clone().negate(),
       r: 0.005,
     }));
   };
   const bookOf = (): [Vector3, Vector3, Vector3] => {
     const a = 0.75;
-    // Below and ahead of the shoulders, within easy reach, clear of the thighs.
+    // Below and ahead of the shoulders, shifted slightly toward the car's centre and angled naturally in the wrists.
     const sh = v(0, rig.shoulder.y, rig.shoulder.z).applyMatrix4(leanM(lean));
+    const rot = new Matrix4()
+      .makeRotationY(inward * 0.09)
+      .multiply(new Matrix4().makeRotationZ(-inward * 0.07));
     return [
-      v(0, Math.max(sh.y - 0.25, LAP), sh.z + 0.39),
-      v(0, Math.sin(a), Math.cos(a)),
-      v(0, Math.cos(a), -Math.sin(a)),
+      v(inward * 0.012, Math.max(sh.y - 0.25, LAP), sh.z + 0.39),
+      v(0, Math.sin(a), Math.cos(a)).applyMatrix4(rot).normalize(),
+      v(0, Math.cos(a), -Math.sin(a)).applyMatrix4(rot).normalize(),
     ];
   };
 
@@ -735,7 +751,11 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
         sh,
         to,
         far: to.distanceTo(sh) / (lu + lf),
-        pole: v(sd * (codriver ? 0.8 : 0.55), -1, codriver ? -0.5 : -0.2),
+        pole: codriver
+          ? sd > 0
+            ? v(0.72, -1, -0.45)
+            : v(-0.88, -0.92, -0.56)
+          : v(sd * 0.55, -1, -0.2),
       };
     });
 
@@ -755,21 +775,30 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
       sit = place(lean, slide);
     }
   }
-  // Legs: feet in the footwell, the driver's on the pedals.
+  // Legs: natural asymmetry on pedals (driver: right foot extended on throttle/brake, left poised on clutch/dead pedal)
+  // and footrest (co-driver braced with staggered ankles and slight knee splay).
   const leg = [1, -1].map((sd) => {
     const hip = v(rig.hipJ.x * sd, rig.hipJ.y, rig.hipJ.z);
     const dy = (cp.floor + 0.1 - sit.hip.y) / sit.scale;
-    const dx = sd * 0.03;
-    const len = (lt + ls) * (codriver ? 0.86 : 0.92);
+    const dx = codriver ? (sd > 0 ? 0.046 : -0.036) : sd > 0 ? 0.048 : -0.044;
+    const stretch = codriver
+      ? sd > 0
+        ? 0.855
+        : 0.878
+      : sd > 0
+        ? 0.895
+        : 0.935;
+    const len = (lt + ls) * stretch;
     const dz = Math.sqrt(Math.max(0.04, len * len - dy * dy - dx * dx));
     const r = reach(
       hip,
       hip.clone().add(v(dx, dy, dz)),
       lt,
       ls,
-      v(sd * 0.2, 1, 0),
+      v(sd * 0.24, 1, 0),
     );
-    return { up: r.up, low: r.low, foot: -0.45 };
+    const foot = codriver ? (sd > 0 ? -0.49 : -0.39) : sd > 0 ? -0.52 : -0.36;
+    return { up: r.up, low: r.low, foot };
   });
 
   const grips = gripsOf(sit);
@@ -1035,13 +1064,24 @@ function restraint(
       out.push(
         slab(
           p[k].clone().addScaledVector(up, 0.006),
-          sideways.multiplyScalar(0.037),
-          d.multiplyScalar(0.016),
-          up.multiplyScalar(0.003),
+          sideways.clone().multiplyScalar(0.037),
+          d.clone().multiplyScalar(0.016),
+          up.clone().multiplyScalar(0.003),
           '#aeb1b7',
           REFLECT,
         ),
       );
+      if (hi)
+        out.push(
+          slab(
+            p[k].clone().addScaledVector(up, 0.0085),
+            sideways.clone().multiplyScalar(0.031),
+            d.clone().multiplyScalar(0.0035),
+            up.clone().multiplyScalar(0.0012),
+            '#222429',
+            HAT,
+          ),
+        );
     }
     // Lap strap: from the buckle round the hip and down to the seat, in one plane. Every point of it is as far out
     // as the suit reaches that way, across its whole width, so it lies on the seated body.
@@ -1501,7 +1541,19 @@ function unpose(g: BufferGeometry, bones: Matrix4[]): void {
 const TWIST = 0.2;
 const SIT_IN = 0.06;
 const LOOK = 0.32;
+/** Slight head tilt into a turn toward the apex (rad at full lock). */
+const HEAD_ROLL = 0.085;
 const SHRUG = 0.035;
+
+/** Subtle idle/living offsets passed optionally to `driverPose` (all zero = exact rest/steering pose). */
+export interface DriverMotion {
+  /** Chest breathing settle (-1..1). */
+  breath: number;
+  /** Subtle head pitch bob (-1..1). */
+  bob: number;
+  /** Subtle head glance/roll micro-drift (-1..1). */
+  sway: number;
+}
 /** How straight an arm is (of 1) before its shoulder starts to come forward. */
 const EASY = 0.88;
 /**
@@ -1587,19 +1639,24 @@ export function driverPose(
   rig: DriverRig,
   angle: number,
   out: Matrix4[],
+  motion?: DriverMotion,
 ): number[] {
   const share = Math.max(-1, Math.min(1, angle / TURNED_IN));
+  const breath = motion?.breath ?? 0;
+  const bob = motion?.bob ?? 0;
+  const sway = motion?.sway ?? 0;
   // Off the seat back: none of it round the straight-ahead, where the wheel only wanders.
-  const sit = SIT_IN * share * share;
+  const sit = SIT_IN * share * share + breath * 0.008;
   const lean = new Matrix4()
     .makeRotationX(sit)
     .multiply(rig.pose.lean)
     .multiply(new Matrix4().makeRotationY(-TWIST * share));
-  // The head stays level and looks into the corner.
+  // The head looks into the corner and leans slightly toward the apex (+Z roll dips right ear down on a right turn).
   const head = new Matrix4()
-    .makeRotationX(-sit * 0.9)
+    .makeRotationX(-sit * 0.9 + bob * 0.014)
     .multiply(rig.pose.head)
-    .multiply(new Matrix4().makeRotationY(-LOOK * share));
+    .multiply(new Matrix4().makeRotationY(-LOOK * share + sway * 0.018))
+    .multiply(new Matrix4().makeRotationZ(HEAD_ROLL * share + sway * 0.008));
   const { wheel, axis } = rig;
   const state = rig.arms.map((a, i) => {
     const sh = a.shoulder.clone().applyMatrix4(lean);
@@ -1658,7 +1715,19 @@ export function driverPose(
       const far = to.clone().sub(s.sh);
       const over = far.length() - Math.max(a.built, EASY * (a.lu + a.lf));
       s.shrug.copy(far).setLength(Math.max(0, Math.min(SHRUG, over)));
-      const r = reach(s.sh.clone().add(s.shrug), to, a.lu, a.lf, a.pole);
+      // The rising hand's elbow flares slightly outward while the falling hand's elbow tucks closer to the ribs.
+      const sd = i === 0 ? 1 : -1;
+      const lift = (at.y - a.grip.at.y) / 0.16;
+      const pole = a.pole
+        .clone()
+        .add(
+          v(
+            sd * Math.max(-0.18, Math.min(0.28, lift * 0.25)),
+            lift * 0.16,
+            -Math.abs(lift) * 0.08,
+          ),
+        );
+      const r = reach(s.sh.clone().add(s.shrug), to, a.lu, a.lf, pole);
       s.up = r.up;
       s.low = r.low;
     });
@@ -1723,15 +1792,24 @@ export function buildCrew(
   ]);
   const sock = posed(neck, bp.bones, warp, []);
   if (skin) rideBody(sock, neck.a.w);
-  const count = sock.getAttribute('position').count;
-  const sockColor = new Color(BALACLAVA).toArray();
-  sock.setAttribute(
-    'color',
-    new BufferAttribute(
-      Float32Array.from({ length: count * 3 }, (_, i) => sockColor[i % 3]),
-      3,
-    ),
-  );
+  const sockPos = sock.getAttribute('position');
+  const count = sockPos.count;
+  const sockColor = new Color(BALACLAVA);
+  const neckLo = abs.neck[0] - abs.hip - 0.08;
+  const neckHi = abs.head[1] - abs.hip - 0.1;
+  const sockColors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    // Subtle shading down the balaclava neck crease so it does not glow flat under the helmet rim.
+    const t = Math.max(
+      0,
+      Math.min(1, (sockPos.getY(i) - neckLo) / Math.max(0.05, neckHi - neckLo)),
+    );
+    const k = 0.78 + 0.22 * (1 - Math.abs(t * 2 - 1));
+    sockColors[i * 3] = sockColor.r * k;
+    sockColors[i * 3 + 1] = sockColor.g * k;
+    sockColors[i * 3 + 2] = sockColor.b * k;
+  }
+  sock.setAttribute('color', new BufferAttribute(sockColors, 3));
   sock.setAttribute('uv', new BufferAttribute(new Float32Array(count * 2), 2));
   const cloth = (list: Surf[]): BufferGeometry => {
     const s = easeArmpits(join(list), t.body.s);
@@ -1769,7 +1847,7 @@ export function buildCrew(
       parts.push(g);
     }
   });
-  if (sat.book) parts.push(...notes(...sat.book));
+  if (sat.book) parts.push(...notes(...sat.book, hi));
   for (const g of restraint(t, bp.bones, headAt, worn, webbingOn(lv), hi)) {
     if (skin) {
       const rides = g.userData.rides as Rides | undefined;

@@ -2447,7 +2447,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
     if (this.post)
       this.model.setGlassDepth(!(ahead && this.post.opts.motion > 0));
-    this.crew?.update(ahead ? Infinity : camDistance);
+    this.crew?.update(ahead ? Infinity : camDistance, dt * playback);
     this.crew?.steer(this.model.steeringAngle);
     if (this.crew) this.crew.group.visible = !ahead;
 
