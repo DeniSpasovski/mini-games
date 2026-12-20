@@ -217,8 +217,8 @@ const NEAR_FADE = 30;
 const SHADOW_OVERLAP = 35;
 /** Trees farther than this from the stage road (m) are only ever impostors (trees/draw.ts `fakeFrom`). */
 const FAKE_TREES_FROM = 250;
-/** Render scale Auto's steps (`RallyGame.adaptScale`): full down to the 70 % option. */
-const SCALE_STEPS = [1, 0.92, 0.85, 0.77, 0.7];
+/** Render scale Auto's steps (`RallyGame.adaptScale`): full down to the 50 % option. */
+const SCALE_STEPS = [1, 0.92, 0.85, 0.77, 0.7, 0.6, 0.5];
 /** A gantry clock is redrawn only while the camera is this close to it (m): each redraw uploads a texture. */
 const CLOCK_NEAR = 400;
 
