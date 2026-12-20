@@ -19,19 +19,24 @@ const modules = Promise.all([
   import('../maps/shared/season-map'),
   import('./world'),
   import('./terrain-samples'),
+  import('./scatter'),
+  import('./gpu-grass-field'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
 let current: { key: string; world: Promise<World> } | null = null;
+let grass: import('./gpu-grass-field').GrassField | undefined;
 
 /** The stage's world, one at a time (a new stage drops the old one). */
 function worldFor(s: TerrainScope): Promise<World> {
-  const key = `${s.map}|${s.stage}|${s.season}`;
+  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}`;
   if (current?.key !== key) {
+    grass = undefined;
     current = {
       key,
-      world: modules.then(async ([maps, season, { World }]) => {
+      world: modules.then(async ([maps, season, { World }, , scatter]) => {
         const map = await maps.loadMapDef(s.map);
+        scatter.setGpuGrass(!!s.gpuGrass);
         return new World(season.mapInSeason(map, s.season), s.stage);
       }),
     };
@@ -43,9 +48,21 @@ scope.onmessage = async (e) => {
   const job = e.data;
   try {
     const world = await worldFor(job.scope);
-    const [, , , { chunkSamples, tileSamples }] = await modules;
+    const [, , , { chunkSamples, tileSamples }, , field] = await modules;
     if (job.kind === 'warm') {
       scope.postMessage({ id: job.id } satisfies TerrainAnswer, []);
+    } else if (job.kind === 'grass') {
+      grass ??= new field.GrassField(world.scatter, world.gen);
+      const out = new Float32Array(
+        field.TILE * field.TILE * (job.near ? 1 : 4),
+      );
+      const steps = job.near
+        ? grass.nearTile(job.tx, job.tz, out)
+        : grass.tile(job.tx, job.tz, out);
+      while (!steps.next().done);
+      scope.postMessage({ id: job.id, grass: out } satisfies TerrainAnswer, [
+        out.buffer as ArrayBuffer,
+      ]);
     } else if (job.kind === 'chunk') {
       const { chunk, sink } = chunkSamples(world, job.cx, job.cz);
       scope.postMessage({ id: job.id, chunk, sink } satisfies TerrainAnswer, [

@@ -80,6 +80,9 @@ import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import { CanopyShadows } from '../world/canopy-shadows';
+import { GpuGrass } from '../engine/gpu-grass';
+import { GrassField } from '../world/gpu-grass-field';
+import { setGpuGrass } from '../world/scatter';
 import { TrunkShade } from '../world/trunk-shade';
 import { CarSurround } from '../world/car-surround';
 import { canopyTone, FarForest, forestColor } from '../world/far-forest';
@@ -291,6 +294,7 @@ export class RallyGame {
   terrain!: TerrainRenderer;
   /** v2 maps: terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
+  private grassJobs?: TerrainJobs;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
@@ -298,6 +302,8 @@ export class RallyGame {
   contactShadow!: ContactShadow;
   /** Medium / High: the sky light shut out round what stands on the ground (engine/ground-ao.ts). */
   groundAO?: GroundAO;
+  /** `?grass=gpu` prototype. */
+  grass?: GpuGrass;
   /** Night only (`env.night`): the car's lights. */
   private headlights?: Headlights;
   private tailLight?: TailLight;
@@ -471,6 +477,9 @@ export class RallyGame {
     );
     // Any spawn other than the stage start (pad, ?spawn=<metres>) is free drive: no clock, no splits, no thinned woods.
     this.freeDrive = opts.spawn !== 'start';
+    // Prototype: the GPU places the grass (`?grass=gpu`, engine/gpu-grass.ts).
+    const gpuGrass = urlParam('grass') === 'gpu';
+    setGpuGrass(gpuGrass);
     this.world = new World(
       mapInSeason(opts.map, this.season),
       stage,
@@ -485,12 +494,16 @@ export class RallyGame {
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
       this.world.scatter.cache = this.genCache;
-    if (this.world.gen.net)
-      this.terrainJobs = new TerrainJobs({
-        map: opts.map.id,
-        stage: this.world.stageDef.id,
-        season: this.season,
-      });
+    const jobScope = {
+      map: opts.map.id,
+      stage: this.world.stageDef.id,
+      season: this.season,
+      gpuGrass,
+    };
+    if (this.world.gen.net) this.terrainJobs = new TerrainJobs(jobScope);
+    // The GPU grass' tiles come from that worker's own world while driving.
+    if (gpuGrass)
+      this.grassJobs = this.terrainJobs ?? new TerrainJobs(jobScope);
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
@@ -617,6 +630,16 @@ export class RallyGame {
       fade: true,
     });
     this.scene.add(this.streamer.group);
+    if (this.grassJobs) {
+      this.grass = new GpuGrass(
+        this.renderer,
+        new GrassField(this.world.scatter, this.world.gen),
+        q,
+        this.world.scatter.grassTints(),
+        this.grassJobs,
+      );
+      this.scene.add(this.grass.group);
+    }
     await this.streamer.updateSliced(spawn.position, frame);
     // The map may end its trees sooner (MapDef.forestDistance: a flat closed forest); the far forest follows.
     const forestDistance = Math.min(
@@ -852,6 +875,7 @@ export class RallyGame {
         this.trees?.group,
         this.model?.root,
         this.horizonGroup,
+        this.grass?.group,
       ]);
     // Soft dark patch under the car: grounds it at any shadow resolution.
     this.contactShadow = new ContactShadow(this.vehicle, (x, z) =>
@@ -951,6 +975,8 @@ export class RallyGame {
       this.model.root.position,
       this.camera.getWorldDirection(this.camDir),
     );
+    // Every tile filled here, a slice a frame (the loading bar keeps moving).
+    while (this.grass?.update(this.camera, 12, true)) await frame();
     progress(0.94, 'People');
     await people;
     progress(0.95, 'Batching');
@@ -2265,6 +2291,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     lap('terrain');
     this.roadCull.update(cam.position);
     this.streamer.update(cam.position);
+    this.grass?.update(cam, 1);
     lap('scatter');
     if (trees) this.trees.update(cam);
     lap('trees');
@@ -2443,6 +2470,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;
     this.streamer.update(camPos, Math.min(8, Math.max(1, this.slack)));
+    this.grass?.update(this.camera, Math.min(1, Math.max(0.2, this.slack)));
     const tObjects = performance.now();
     this.slack -= tObjects - tTerrain;
     this.trees.setJobBudget(Math.min(1.5, Math.max(0.3, this.slack)));
@@ -2670,6 +2698,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         c.dispatchEvent(new CustomEvent('resized'));
       }
     }
+    // (photo mode's orbit: the grass rings and their rear cull follow the camera)
+    if (this.photo) this.grass?.update(this.camera, 1);
     const post = this.photo ? (this.post ?? this.photoPost) : this.post;
     if (this.photoShot && this.photo) this.photoLens ??= this.photo.lens;
     else this.photoLens = undefined;

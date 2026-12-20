@@ -7,11 +7,14 @@ export interface TerrainScope {
   map: string;
   stage: string;
   season: Season;
+  /** The GPU grass prototype is on (`?grass=gpu`): the world scatters no grass and answers `grass` tiles. */
+  gpuGrass?: boolean;
 }
 
 export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
+  | { kind: 'grass'; tx: number; tz: number; near: boolean }
   | {
       kind: 'tile';
       x: number;
@@ -31,6 +34,8 @@ export interface TerrainAnswer {
   /** A 1 m heightfield chunk and the drawn cut at each vertex of its LOD0 tile ((CHUNK_CELLS + 1)^2). */
   chunk?: HeightArrays;
   sink?: Float64Array;
+  /** A GPU grass tile (world/gpu-grass-field.ts). */
+  grass?: Float32Array;
   /** A coarse tile's vertices (with room for its skirts). */
   tile?: { pos: Float32Array; nor: Float32Array; spl: Uint8Array };
 }
@@ -79,6 +84,15 @@ export class TerrainJobs {
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
     return this.send({ kind: 'chunk', cx, cz }, done);
+  }
+
+  grass(
+    tx: number,
+    tz: number,
+    near: boolean,
+    done: (r: TerrainAnswer | null) => void,
+  ): boolean {
+    return this.send({ kind: 'grass', tx, tz, near }, done);
   }
 
   tile(
