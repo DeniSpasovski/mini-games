@@ -1664,6 +1664,8 @@ const FOLIAGE_TERM = /* glsl */ `
 const CAR_DIRT = /* glsl */ `
 #ifdef RALLY_CAR_DIRT
 	float wsDirtA = 0.0;
+	// How much of this pixel the wipers sweep (the windscreen's glass only), for the dust and the rain drops.
+	float wsSwipe = 0.0;
 	float wsChip = 0.0;
 	float wsChipCore = 0.0;
 	float wsDull = 0.0;
@@ -1695,24 +1697,25 @@ const CAR_DIRT = /* glsl */ `
 			normal = - normal;
 			wsCn = - wsCn;
 		}
+		// Which pane by where it is, not by its normal's sign (some models' glass faces inwards).
+		float wsSideG = smoothstep( 0.45, 0.8, abs( wsCn.x ) );
+		float wsSplit = 0.5 * ( wsCarWheel.x + wsCarWheel.y ) - 0.35;
+		float wsBackG = ( 1.0 - wsSideG ) * step( wsCp.z, wsSplit );
+		float wsFrontG = ( 1.0 - wsSideG ) * ( 1.0 - step( wsCp.z, wsSplit ) );
+		float wsBase = wsCarBox.y * 0.64;
+		vec2 wsWa = vec2( wsCp.x + 0.08 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
+		vec2 wsWb = vec2( wsCp.x - 0.55 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
+		// The car's own wipers where it has them, else two arcs from the scuttle.
+		float wsSwept = wsCarWipe[ 0 ][ 0 ].w > 0.0
+			? max( max( wsWiped( wsCp, wsCarWipe[ 0 ] ), wsWiped( wsCp, wsCarWipe[ 1 ] ) ), wsWiped( wsCp, wsCarWipe[ 2 ] ) )
+			: max( 1.0 - smoothstep( 0.48, 0.56, length( wsWa ) ), 1.0 - smoothstep( 0.42, 0.5, length( wsWb ) ) ) * step( wsBase - 0.02, wsCp.y );
+		wsSwipe = wsFrontG * wsSwept;
 		if ( wsCarDirt.w > 0.0 ) {
 			// Windows: a dry film everywhere, thick on the rear screen (the dust the air behind the car drops), on the side
 			// windows more low down and towards the back, on the windscreen only outside the two wipers' arcs.
 			float wsLv = wsCarDirt.w;
 			float wsGrain = wsDirtF( vec2( wsCp.z + wsCp.x, wsCp.y + wsCp.x * 0.5 ) * 30.0 );
 			float wsPatch = wsDirtF( wsCp.zy * 2.0 + wsCp.x * 1.7 );
-			// Which pane by where it is, not by its normal's sign (some models' glass faces inwards).
-			float wsSideG = smoothstep( 0.45, 0.8, abs( wsCn.x ) );
-			float wsSplit = 0.5 * ( wsCarWheel.x + wsCarWheel.y ) - 0.35;
-			float wsBackG = ( 1.0 - wsSideG ) * step( wsCp.z, wsSplit );
-			float wsFrontG = ( 1.0 - wsSideG ) * ( 1.0 - step( wsCp.z, wsSplit ) );
-			float wsBase = wsCarBox.y * 0.64;
-			vec2 wsWa = vec2( wsCp.x + 0.08 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
-			vec2 wsWb = vec2( wsCp.x - 0.55 * wsCarBox.z, ( wsCp.y - wsBase ) * 1.8 );
-			// The car's own wipers where it has them, else two arcs from the scuttle.
-			float wsSwept = wsCarWipe[ 0 ][ 0 ].w > 0.0
-				? max( max( wsWiped( wsCp, wsCarWipe[ 0 ] ), wsWiped( wsCp, wsCarWipe[ 1 ] ) ), wsWiped( wsCp, wsCarWipe[ 2 ] ) )
-				: max( 1.0 - smoothstep( 0.48, 0.56, length( wsWa ) ), 1.0 - smoothstep( 0.42, 0.5, length( wsWb ) ) ) * step( wsBase - 0.02, wsCp.y );
 			float wsG = 0.18
 				+ wsBackG * ( 0.7 + 0.25 * wsPatch ) * ( 0.75 + 0.25 * ( 1.0 - smoothstep( 0.6, 0.9, wsH ) ) )
 				+ wsSideG * ( 0.15 + 0.3 * ( 1.0 - smoothstep( 0.55, 0.8, wsH ) ) + 0.25 * smoothstep( 0.2, 1.0, wsRear ) )
@@ -1844,7 +1847,12 @@ const WET_PHYSICAL = /* glsl */ `
 				float h1 = fract( sin( dot( c, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
 				float h2 = fract( sin( dot( c, vec2( 269.5, 183.3 ) ) ) * 43758.5453 );
 				float h3 = fract( h1 * 17.13 + h2 * 3.7 );
-				if ( h3 > mix( 0.25, 0.75, wsUp ) * wsW ) continue;
+				// Under the wipers only the few drops landed since the last wipe.
+				#if defined( RALLY_CAR_GLASS ) && defined( RALLY_CAR_DIRT )
+					if ( h3 > mix( 0.25, 0.75, wsUp ) * wsW * ( 1.0 - 0.8 * wsSwipe ) ) continue;
+				#else
+					if ( h3 > mix( 0.25, 0.75, wsUp ) * wsW ) continue;
+				#endif
 				vec2 d = o + 0.15 + 0.7 * vec2( h1, h2 ) - wsBf;
 				float r = 0.12 + 0.26 * h3;
 				float l = length( d ) / r;

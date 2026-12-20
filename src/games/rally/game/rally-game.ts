@@ -277,9 +277,12 @@ const PHOTO_BLUR = {
 const EXPORT_RUN_UP = 1.5;
 const EXPORT_SETTLE_QUIET = 8;
 const EXPORT_SETTLE_MAX = 600;
-/** The wipers: a wipe now and then above this much dust raised (loose-ground m/s, `TyreDust.dusting`), fast past this rain. */
+/**
+ * The wipers: a wipe now and then above this much dust raised (loose-ground m/s, `TyreDust.dusting`), fast past this
+ * rain (mm/h: light rain ~2, heavy ~8).
+ */
 const DUSTY = 4;
-const RAIN_FAST_WIPE = 0.6;
+const RAIN_FAST_WIPE = 5;
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
 
