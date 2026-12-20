@@ -77,10 +77,13 @@ const MARCH = /* glsl */ `
       float t = ( float( i ) + j ) / ${STEPS.toFixed(1)};
       vec4 s = shadowMatrix * vec4( eye + dir * ( t * t * len ), 1.0 );
       vec3 q = s.xyz / s.w;
-      // Only the air inside the shadow map's box: past it nothing says where the shadows are.
-      if ( all( greaterThan( q, vec3( 0.0 ) ) ) && all( lessThan( q, vec3( 1.0 ) ) ) ) {
-        lit += texture( tShadow, vec3( q.xy, q.z - 0.0005 ) ) * 2.0 * t;
-        inBox += 2.0 * t;
+      // Only the air inside the shadow map's box: past it nothing says where the shadows are. Faded out over the box's
+      // last 4 % and the march's last 15 m, so the box sliding with the camera leaves no seam.
+      vec3 e = min( q, 1.0 - q );
+      float w = smoothstep( 0.0, 0.04, min( min( e.x, e.y ), e.z ) ) * ( 1.0 - smoothstep( ${(RANGE - 15).toFixed(1)}, ${RANGE.toFixed(1)}, t * t * len ) );
+      if ( w > 0.0 ) {
+        lit += texture( tShadow, vec3( q.xy, q.z - 0.0005 ) ) * 2.0 * t * w;
+        inBox += 2.0 * t * w;
       }
     }
     float f = inBox > 0.0 ? lit / inBox : 0.0;
@@ -109,7 +112,8 @@ const MIX = /* glsl */ `
     for ( int y = -1; y <= 1; y++ )
       for ( int x = -1; x <= 1; x++ ) {
         vec4 s = texture2D( tShafts, vUv + vec2( x, y ) * lowTexel );
-        float w = 1.0 / ( 0.05 + abs( s.a - len ) / max( 1.0, len ) );
+        // (falls off fast: a branch 8 m away in front of 70 m of air takes almost none of the air's shafts)
+        float w = exp( - abs( s.a - len ) / max( 0.5, 0.08 * len ) ) + 1e-4;
         sum += s.rgb * w;
         wsum += w;
       }
@@ -177,7 +181,13 @@ export class LightShafts {
     out: WebGLRenderTarget,
   ): boolean {
     const map = sun.shadow.map;
-    if (!map?.depthTexture || sun.intensity <= 0 || !sun.visible) return false;
+    // (a depth texture without compare mode would not read as a sampler2DShadow)
+    if (
+      !map?.depthTexture?.compareFunction ||
+      sun.intensity <= 0 ||
+      !sun.visible
+    )
+      return false;
     this.invViewProj
       .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       .invert();

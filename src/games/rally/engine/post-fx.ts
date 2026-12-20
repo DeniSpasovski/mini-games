@@ -24,7 +24,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { gradeUniforms } from './grade';
+import { gradeUniforms, setGradeViewport } from './grade';
 import { LIGHT_SHAFTS, LightShafts } from './light-shafts';
 import { MotionBlur, type MotionSpin } from './motion-blur';
 import { urlParam } from './url-param';
@@ -228,6 +228,7 @@ const DROPS = /* glsl */ `
   uniform float amount;
   uniform float speed;
   uniform float aspect;
+  uniform float glint;
   varying vec2 vUv;
   float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
   vec3 drop( vec2 uv, float cells, float seed, float size ) {
@@ -258,8 +259,8 @@ const DROPS = /* glsl */ `
     // A water lens: the view behind it flipped and squeezed, darker towards the rim (refraction out of the frame).
     vec2 uvR = vUv - d.xy * vec2( 1.0 / aspect, 1.0 ) * 0.012;
     vec3 r = texture2D( tDiffuse, uvR ).rgb * ( 1.0 - 0.18 * smoothstep( 0.6, 1.0, l ) );
-    // The sky's light caught at the top of the drop.
-    r += 0.05 * smoothstep( 0.35, 0.0, length( d.xy - vec2( -0.25, 0.45 ) ) );
+    // The sky's light caught at the top of the drop (\`glint\`: 0.05 on screen, in this picture's units).
+    r += glint * smoothstep( 0.35, 0.0, length( d.xy - vec2( -0.25, 0.45 ) ) );
     gl_FragColor = vec4( mix( c.rgb, r, 0.85 * d.z ), c.a );
   }`;
 
@@ -510,6 +511,7 @@ export class PostFx {
     amount: { value: 0 },
     speed: { value: 0 },
     aspect: { value: 1 },
+    glint: { value: 0.05 },
   });
   private readonly lens = quadMaterial(PHOTO, {
     tDiffuse: { value: null },
@@ -949,6 +951,10 @@ export class PostFx {
       u.time.value = worldUniforms.wsTime.value;
       u.amount.value = this.opts.drops;
       u.speed.value = this.opts.dropSpeed;
+      // Linear day: the picture is still to be exposed (OutputPass), so the glint is divided by the exposure.
+      u.glint.value = this.linearDay
+        ? 0.05 / Math.max(r.toneMappingExposure, 1e-3)
+        : 0.05;
       u.aspect.value = this.a.width / this.a.height;
       this.pass(this.drops, this.b);
       this.swap();
@@ -965,6 +971,8 @@ export class PostFx {
     } else {
       // Draws onto `a` in place.
       if (this.nightOn) this.nightBloom.render(r, this.b, this.a, 0, false);
+      // The grade's vignette runs here, over the full picture (the sky set it to the scene's scaled viewport).
+      setGradeViewport(this.a.width, this.a.height);
       this.output.renderToScreen = !look;
       this.output.render(
         r,
