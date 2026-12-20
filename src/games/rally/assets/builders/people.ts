@@ -16,6 +16,7 @@ import { merge, paint } from '../../engine/geo';
 import { getMaterial } from '../../engine/materials';
 import { bodySkinMaterial } from '../../engine/people-skin-material';
 import {
+  BAG,
   GLOVE,
   HAIR,
   HAT,
@@ -24,6 +25,7 @@ import {
   JEANS,
   KNIT,
   REFLECT,
+  SHOE,
   SKIN,
   TROUSERS,
   along,
@@ -539,13 +541,20 @@ interface FigureOpts {
   rng: Rng;
 }
 
-/** Far stand-in at 60-220 m (LOD 2) of a person outside a crowd: jointed tubes and boxes in the outfit's colours. */
+/** Far stand-in at 60-220 m (LOD 2): sculpted low-poly jointed figure with shoes, hats, vests, scarves, and packs. */
 function farJointedFigure({
   pose,
   outfit: o,
-}: Pick<FigureOpts, 'pose' | 'outfit'>): BufferGeometry {
+  lite = false,
+}: Pick<FigureOpts, 'pose' | 'outfit'> & {
+  /** A crowd figure: hands, neck and glasses are left out (a few pixels at this range). */
+  lite?: boolean;
+}): BufferGeometry {
   const parts: BufferGeometry[] = [];
   const sides = 4;
+  const torsoSides = 4;
+  const headSeg = 4;
+  const headLat = 3;
   const broad = o.broad;
   const R = new Matrix4().makeRotationFromEuler(
     new Euler(pose.lean ?? 0, 0, pose.sway ?? 0, 'ZXY'),
@@ -555,37 +564,48 @@ function farJointedFigure({
   const P = v(0, 0, 0);
 
   const legCell = JEAN_COLORS.includes(o.legs) ? JEANS : TROUSERS;
-  // Legs: hips, knees, ankles, boots.
+  // Legs: hips, knees, ankles, shoes.
   for (const [side, leg] of [
     [1, pose.legL],
     [-1, pose.legR],
   ] as const) {
     const H = v(side * 0.095 * broad, 0, 0);
     const K = H.clone().add(dirDown(leg.p, leg.ab, side).multiplyScalar(THIGH));
+    const shin = leg.p - leg.bend;
     const A = K.clone().add(
-      dirDown(leg.p - leg.bend, leg.ab * 0.5, side).multiplyScalar(SHIN),
+      dirDown(shin, leg.ab * 0.5, side).multiplyScalar(SHIN),
     );
     const thighColor = o.shorts ? o.skin : o.legs;
     const lc = o.shorts ? SKIN : legCell;
-    parts.push(tube(H, K, 0.1, 0.07, thighColor, sides, 1, lc));
-    parts.push(
-      tube(K, A, 0.07, 0.05, o.shorts ? o.skin : o.legs, sides, 1, lc),
-    );
+    const calfColor = o.skirt ? (o.tights ?? o.skin) : thighColor;
+    const cc = o.skirt ? (o.tights ? KNIT : SKIN) : lc;
+    parts.push(tube(H, K, 0.096, 0.072, thighColor, sides, 1, lc));
+    parts.push(tube(K, A, 0.07, 0.052, calfColor, sides, 1, cc));
+    // Foot / shoe aligned slightly forward with natural toe-off pitch.
+    const footLean = -(shin - Math.min(0.4, Math.max(-0.4, shin)));
+    const footRot = new Matrix4().makeRotationX(footLean);
+    const heel = A.clone().add(v(0, -0.025, 0.045).applyMatrix4(footRot));
+    parts.push(block(0.092, 0.068, 0.21, heel, o.shoes, footRot, SHOE));
   }
 
-  // Pelvis, torso, shoulders.
+  // Pelvis, tapered torso, shoulders.
   const S = rot(0, TORSO, 0);
-  parts.push(
-    block(
-      0.33 * broad,
-      0.16,
-      0.2,
-      P,
-      o.skirt ?? o.legs,
-      undefined,
-      o.skirt ? KNIT : legCell,
-    ),
-  );
+  if (!o.skirt) {
+    const pelvisTop = P.clone().add(rot(0, 0.09, 0));
+    const pelvisBot = P.clone().add(rot(0, -0.05, 0));
+    parts.push(
+      tube(
+        pelvisBot,
+        pelvisTop,
+        0.165 * broad,
+        0.172 * broad,
+        o.legs,
+        torsoSides,
+        0.66,
+        legCell,
+      ),
+    );
+  }
   const waist = P.clone().add(rot(0, 0.06, 0));
   if (o.skirt) {
     const len = o.skirtLen ?? 0.45;
@@ -593,43 +613,68 @@ function farJointedFigure({
       tube(
         waist.clone().add(rot(0, 0.02, 0)),
         waist.clone().add(rot(0, -len, 0)),
-        0.17 * broad,
-        0.17 * broad + len * 0.35,
+        0.168 * broad,
+        0.172 * broad + len * 0.36,
         o.skirt,
-        5,
+        torsoSides,
         0.85,
         KNIT,
       ),
     );
   }
-  const chest = S.clone().add(rot(0, -0.04, 0));
-  parts.push(tube(waist, chest, 0.17 * broad, 0.21 * broad, o.torso, 5, 0.62));
+  const chest = S.clone().add(rot(0, -0.02, 0));
+  parts.push(
+    tube(waist, chest, 0.168 * broad, 0.212 * broad, o.torso, torsoSides, 0.62),
+  );
   if (o.vest) {
     parts.push(
       tube(
-        waist.clone().add(rot(0, 0.03, 0.0)),
+        waist.clone().add(rot(0, 0.03, 0)),
         chest.clone().add(rot(0, -0.02, 0)),
         0.18 * broad,
-        0.222 * broad,
+        0.224 * broad,
         o.vest,
-        5,
+        torsoSides,
         0.72,
         HIVIS,
       ),
     );
+    if (o.bands) {
+      const y0 = waist.clone().add(rot(0, 0.2, 0));
+      const y1 = waist.clone().add(rot(0, 0.25, 0));
+      parts.push(
+        tube(
+          y0,
+          y1,
+          0.205 * broad,
+          0.21 * broad,
+          '#cfd2d6',
+          torsoSides,
+          0.72,
+          REFLECT,
+        ),
+      );
+    }
   }
+  // Rounded shoulder bridge so silhouettes lose the square block shoulders.
+  const shMid = S.clone().add(rot(0, -0.04, 0));
   parts.push(
-    block(
-      0.44 * broad,
-      0.1,
-      0.2,
-      S.clone().add(rot(0, -0.045, 0)),
+    tube(
+      S.clone().add(rot(-0.18 * broad, -0.045, 0)),
+      S.clone().add(rot(0.18 * broad, -0.045, 0)),
+      0.072 * broad,
+      0.072 * broad,
       o.vest ?? o.torso,
-      R,
+      sides,
+      0.9,
       o.vest ? HIVIS : KNIT,
     ),
   );
-
+  // Backpack riding the torso matrix.
+  if (o.pack) {
+    const packPos = shMid.clone().add(rot(0, -0.15, -0.17 * broad));
+    parts.push(block(0.28 * broad, 0.35, 0.13, packPos, o.pack, R, BAG));
+  }
   // Arms.
   const hands: Vector3[] = [];
   for (const [side, arm] of [
@@ -643,47 +688,51 @@ function farJointedFigure({
     const sleeve = o.sleeves ?? o.torso;
     const ac = o.shortSleeves ? SKIN : KNIT;
     parts.push(
-      tube(J, E, 0.062, 0.05, o.shortSleeves ? o.skin : sleeve, sides, 1, ac),
+      tube(J, E, 0.06, 0.049, o.shortSleeves ? o.skin : sleeve, sides, 1, ac),
     );
     parts.push(
-      tube(E, F, 0.05, 0.04, o.shortSleeves ? o.skin : sleeve, sides, 1, ac),
+      tube(E, F, 0.048, 0.039, o.shortSleeves ? o.skin : sleeve, sides, 1, ac),
     );
-    const hand = F.clone().add(fd.clone().multiplyScalar(0.05));
+    const hand = F.clone().add(fd.clone().multiplyScalar(0.045));
     hands.push(hand);
-    parts.push(
-      block(
-        0.085,
-        0.11,
-        0.07,
-        hand,
-        o.gloves ?? o.skin,
-        along(fd),
-        o.gloves ? GLOVE : SKIN,
-      ),
-    );
+    if (!lite)
+      parts.push(
+        block(
+          0.078,
+          0.1,
+          0.064,
+          hand,
+          o.gloves ?? o.skin,
+          along(fd),
+          o.gloves ? GLOVE : SKIN,
+        ),
+      );
   }
 
-  // Neck + head.
-  const neck = S.clone().add(rot(0, 0.07, 0));
-  parts.push(
-    tube(
-      S.clone().add(rot(0, -0.02, 0)),
-      neck,
-      0.058,
-      0.05,
-      o.collar ?? o.skin,
-      4,
-      1,
-      o.collar ? KNIT : SKIN,
-    ),
-  );
+  // Neck + rounded head.
+  const neck = S.clone().add(rot(0, 0.075, 0));
+  if (!lite)
+    parts.push(
+      tube(
+        S.clone().add(rot(0, -0.01, 0)),
+        neck,
+        0.058,
+        0.05,
+        o.skin,
+        sides,
+        1,
+        SKIN,
+      ),
+    );
   const M = R.clone().multiply(
     new Matrix4().makeRotationFromEuler(
       new Euler(pose.head ?? 0, pose.turn ?? 0, 0, 'YXZ'),
     ),
   );
   const hs = o.headScale ?? 1;
-  const head = headParts(o).map((g) => g.applyMatrix4(M).scale(hs, hs, hs));
+  const head = headParts(o, headSeg, headLat, lite).map((g) =>
+    g.applyMatrix4(M).scale(hs, hs, hs),
+  );
   const Hc = S.clone().add(rot(0, 0.06 + HEAD_R * 0.95 * hs, 0.01));
   for (const g of head) {
     g.translate(Hc.x, Hc.y, Hc.z);
@@ -867,10 +916,14 @@ function headMap(g: BufferGeometry): BufferGeometry {
   return tag(g, -1);
 }
 
-function headParts(o: Outfit): BufferGeometry[] {
+function headParts(
+  o: Outfit,
+  seg: number,
+  lat: number,
+  lite: boolean,
+): BufferGeometry[] {
   const out: BufferGeometry[] = [];
-  const seg = 4;
-  const head = new SphereGeometry(HEAD_R, seg, 3);
+  const head = new SphereGeometry(HEAD_R, seg, lat);
   head.scale(0.92, 1.1, 1);
   out.push(headMap(paint(head, o.skin)));
   const hatLow = o.hat === 'cap' || o.hat === 'beanie' || o.hat === 'helmet';
@@ -878,7 +931,7 @@ function headParts(o: Outfit): BufferGeometry[] {
     const d = new SphereGeometry(
       HEAD_R * 1.12,
       seg,
-      3,
+      lat,
       0,
       Math.PI * 2,
       0,
@@ -890,7 +943,7 @@ function headParts(o: Outfit): BufferGeometry[] {
     const d = new SphereGeometry(
       HEAD_R * 1.07,
       seg,
-      3,
+      lat,
       0,
       Math.PI * 2,
       0,
@@ -899,39 +952,46 @@ function headParts(o: Outfit): BufferGeometry[] {
     d.scale(0.97, 1, 1.02);
     out.push(paint(d, o.hatColor));
     out.push(
-      block(0.19, 0.012, 0.09, v(0, HEAD_R * 0.15, HEAD_R * 1.1), o.hatColor),
+      block(
+        0.18,
+        0.014,
+        0.095,
+        v(0, HEAD_R * 0.12, HEAD_R * 1.05),
+        o.hatColor,
+        new Matrix4().makeRotationX(0.1),
+      ),
     );
   } else if (o.hat === 'beanie') {
     const d = new SphereGeometry(
       HEAD_R * 1.1,
       seg,
-      3,
+      lat,
       0,
       Math.PI * 2,
       0,
       Math.PI * 0.55,
     );
-    d.scale(0.97, 1.05, 1.03);
+    d.scale(0.97, 1.06, 1.03);
     out.push(paint(d, o.hatColor));
   } else if (o.hat === 'hood') {
     const d = new SphereGeometry(
       HEAD_R * 1.14,
       seg,
-      3,
+      lat,
       0,
       Math.PI * 2,
       0,
       Math.PI * 0.8,
     );
-    d.scale(0.98, 1.05, 1.0);
-    d.translate(0, 0, -0.015);
+    d.scale(0.98, 1.06, 1.04);
+    d.translate(0, 0, -0.018);
     out.push(paint(d, o.hatColor));
   }
   if (!hatLow && o.hat !== 'hood' && o.hairKind !== 'bald') {
     const d = new SphereGeometry(
       HEAD_R * 1.07,
       seg,
-      3,
+      lat,
       0,
       Math.PI * 2,
       0,
@@ -940,18 +1000,32 @@ function headParts(o: Outfit): BufferGeometry[] {
     d.scale(0.96, 1.05, 1.03);
     d.rotateX(-0.45);
     out.push(tag(paint(d, o.hair), HAIR));
-    if (o.hairKind === 'long')
-      out.push(
-        block(
-          0.19,
-          0.2,
-          0.06,
-          v(0, -0.05, -HEAD_R * 0.9),
-          o.hair,
-          undefined,
-          HAIR,
-        ),
+    if (o.hairKind === 'long') {
+      const back = new CylinderGeometry(
+        HEAD_R * 0.72,
+        HEAD_R * 0.84,
+        0.22,
+        Math.max(4, seg - 1),
+        1,
+        true,
       );
+      back.scale(1.06, 1, 0.42);
+      back.translate(0, -0.055, -HEAD_R * 0.86);
+      out.push(tag(paint(back, o.hair), HAIR));
+    }
+  }
+  if (o.glasses && !lite) {
+    out.push(
+      block(
+        HEAD_R * 1.24,
+        0.036,
+        0.018,
+        v(0, HEAD_R * 0.14, HEAD_R * 0.96),
+        '#18202a',
+        undefined,
+        REFLECT,
+      ),
+    );
   }
   return out;
 }
@@ -1274,47 +1348,54 @@ function propParts(
   return out;
 }
 
-/**
- * Far legs (boxes, legs top at 0.86 m) in the near figure's colours: skin below shorts, a skirt over the top with
- * tights / skin under it, so the colours do not jump at the LOD switch.
- */
-function farLegs(
-  o: Outfit,
-  xs: number[],
-  w: number,
-  d: number,
-): BufferGeometry[] {
-  const TOP = 0.86;
-  const hem = o.skirt
-    ? Math.max(0.35, 1 - (o.skirtLen ?? 0.45))
+/** Far stand-in at 220-520 m (LOD 3): tapered 4-sided silhouette (<40 tris) respecting seated/squat height and outfit colours. */
+function farSilhouette(o: Outfit, pose: PoseName = 'stand'): BufferGeometry {
+  const low =
+    pose === 'sitGround' ||
+    pose === 'sitKnees' ||
+    pose === 'squat' ||
+    pose === 'crouch';
+  const kneel =
+    pose === 'kneel' || pose === 'shootKneel' || pose === 'shootLow';
+  const legTop = low ? 0.36 : kneel ? 0.56 : 0.86;
+  const torsoTop = legTop + 0.58;
+  const legColor = o.skirt ?? (o.shorts ? o.skin : o.legs);
+  const legCell = o.skirt
+    ? KNIT
     : o.shorts
-      ? 0.5
-      : 0;
-  const out: BufferGeometry[] = [];
-  for (const x of xs) {
-    if (hem > 0)
-      out.push(block(w, hem, d, v(x, hem / 2, 0), o.tights ?? o.skin));
-    if (!o.skirt)
-      out.push(block(w, TOP - hem, d, v(x, (TOP + hem) / 2, 0), o.legs));
-  }
-  if (o.skirt)
-    out.push(
-      block(0.36, TOP - hem, d + 0.06, v(0, (TOP + hem) / 2, 0), o.skirt),
-    );
-  return out;
-}
-
-/** Far stand-in at 220-520 m (LOD 3): a box for the legs (a skirt's colour when there is one), one for the body, a box head, keeping the outfit colours. */
-function farSilhouette(o: Outfit): BufferGeometry {
-  const parts = [
-    block(0.3, 0.86, 0.2, v(0, 0.43, 0), o.skirt ?? o.legs),
-    block(0.42, 0.6, 0.24, v(0, 1.17, 0), o.vest ?? o.torso),
-    block(
-      0.2,
-      0.22,
-      0.2,
-      v(0, 1.58, 0),
-      o.hat === 'none' ? o.skin : o.hatColor,
+      ? SKIN
+      : JEAN_COLORS.includes(o.legs)
+        ? JEANS
+        : TROUSERS;
+  const lower = new CylinderGeometry(
+    0.155 * o.broad,
+    o.skirt ? 0.24 * o.broad : 0.13 * o.broad,
+    legTop,
+    4,
+    1,
+    true,
+  );
+  lower.scale(1, 1, 0.72);
+  lower.translate(0, legTop * 0.5, 0);
+  const torso = new CylinderGeometry(
+    0.205 * o.broad,
+    0.16 * o.broad,
+    0.6,
+    4,
+    1,
+    true,
+  );
+  torso.scale(1, 1, 0.65);
+  torso.translate(0, legTop + 0.3, 0);
+  const head = new SphereGeometry(HEAD_R * 1.02 * (o.headScale ?? 1), 4, 3);
+  head.scale(0.92, 1.08, 1);
+  head.translate(0, torsoTop + 0.12, 0);
+  const parts: BufferGeometry[] = [
+    tag(paint(lower, legColor), legCell),
+    tag(paint(torso, o.vest ?? o.torso), o.vest ? HIVIS : KNIT),
+    tag(
+      paint(head, o.hat === 'none' ? o.skin : o.hatColor),
+      o.hat === 'none' ? HEAD : HAT,
     ),
   ];
   const g = merge(parts.map((p) => mapCell(p, p.userData.cell ?? HAT)));
@@ -1322,38 +1403,13 @@ function farSilhouette(o: Outfit): BufferGeometry {
   return g;
 }
 
-/** Far stand-in at 60-220 m (LOD 2) of a crowd fan (many instances): boxy legs, body, arms (one raised when waving) and head, ~70 triangles. */
+/** Far stand-in at 60-220 m (LOD 2) of a crowd fan: sculpted pose-aware low-poly figure preserving seats, flags, shoes, and gear. */
 function farCrowdFigure(o: Outfit, pose: PoseName): BufferGeometry {
-  const arm = o.sleeves ?? o.torso;
-  const up = pose === 'wave' || pose === 'camera';
-  // An arm 0.58 m long from the shoulder (`dir` -1 = hanging, 1 = raised); short sleeves end 0.18 m down it.
-  const armBlocks = (x: number, y0: number, z: number, dir: number) => {
-    const sleeve = o.shortSleeves ? 0.18 : 0.58;
-    const out = [
-      block(0.1, sleeve, 0.12, v(x, y0 + (dir * sleeve) / 2, z), arm),
-    ];
-    if (o.shortSleeves)
-      out.push(
-        block(0.1, 0.4, 0.12, v(x, y0 + dir * (sleeve + 0.2), z), o.skin),
-      );
-    return out;
-  };
-  const parts = [
-    ...farLegs(o, [-0.09, 0.09], 0.13, 0.17),
-    block(0.42, 0.6, 0.25, v(0, 1.17, 0), o.vest ?? o.torso),
-    ...armBlocks(0.28, 1.44, 0, -1),
-    ...(up ? armBlocks(-0.3, 1.33, 0.05, 1) : armBlocks(-0.28, 1.44, 0, -1)),
-    block(
-      0.22,
-      0.24,
-      0.22,
-      v(0, 1.6, 0),
-      o.hat === 'none' ? o.skin : o.hatColor,
-    ),
-  ];
-  const g = merge(parts.map((p) => mapCell(p, p.userData.cell ?? HAT)));
-  g.scale(o.scale, o.scale, o.scale);
-  return g;
+  return farJointedFigure({
+    pose: POSES[pose] as Pose,
+    outfit: o,
+    lite: true,
+  });
 }
 
 /**
@@ -1417,7 +1473,7 @@ function finishFigure(
   }
   const g =
     lod >= 3
-      ? farSilhouette(outfit)
+      ? farSilhouette(outfit, pose)
       : lod === 2 && crowd
         ? farCrowdFigure(outfit, pose)
         : farJointedFigure({ pose: POSES[pose] as Pose, outfit });
@@ -1610,39 +1666,84 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
   const style = variant % SPECTATOR_OUTFITS;
   o.torso = jacket;
   o.legs = rng.pick(style === 1 ? JEAN_COLORS : TROUSER_COLORS);
+  o.soleColor = rng.pick(['#e9e6df', '#d8d4cc', '#26282c']);
   if (style === 0 || style === 2 || style === 3) o.jacket = true;
-  if (style === 0) o.sleeves = jacket;
-  if (style === 1) {
-    // T-shirt, shorts, cap.
+  if (style === 0) {
+    o.sleeves = jacket;
+    o.topKind = 'jacket';
+    o.legKind = rng.pick(['jeans', 'chino', 'cargo']);
+    o.shoeKind = rng.pick(['sneaker', 'boot']);
+  } else if (style === 1) {
+    // Summer fan: tee or polo, shorts/bermuda or skirt/capri, cap, optional sunglasses.
+    o.topKind = rng.chance(0.75) ? 'tee' : 'polo';
     o.shortSleeves = true;
     o.shorts = rng.chance(0.6);
-    if (o.shorts) wearing(o, 'male');
+    if (o.shorts) {
+      wearing(o, 'male');
+      o.legKind = rng.pick(['shorts', 'bermuda']);
+    } else if (o.model === 'female') {
+      o.legKind = rng.pick(['jeans', 'capri', 'skirt']);
+      if (o.legKind === 'skirt') {
+        o.skirt = o.legs;
+        o.skirtLen = rng.range(0.38, 0.52);
+        o.hem = 1 - o.skirtLen;
+      }
+    } else {
+      o.legKind = rng.pick(['jeans', 'chino']);
+    }
+    o.shoeKind =
+      o.legKind === 'skirt' ? rng.pick(['flat', 'sneaker']) : 'sneaker';
+    o.glasses = rng.chance(0.35);
     o.hat = 'cap';
     o.hatColor = rng.pick(JACKETS);
   } else if (style === 2) {
     // Hoodie, hood up or a beanie.
+    o.topKind = 'hoodie';
+    o.legKind = rng.pick(['jeans', 'jogger', 'cargo']);
+    o.shoeKind = 'sneaker';
     o.hat = rng.chance(0.5) ? 'hood' : 'beanie';
     o.hatColor = o.hat === 'hood' ? jacket : rng.pick(JACKETS);
     o.legs = rng.pick(JEAN_COLORS);
   } else if (style === 3) {
     // Hi-vis vest over a dark jacket (helpers, locals).
+    o.topKind = 'jacket';
     o.torso = '#2e3138';
     o.vest = rng.pick(['#d4e21c', '#f05a10']);
+    o.bands = true;
+    o.legKind = 'cargo';
+    o.shoeKind = 'boot';
     o.hat = rng.chance(0.4) ? 'cap' : 'none';
     o.hatColor = '#222222';
   } else if (style === 4) {
-    // Backpack, jeans.
+    // Backpacker: daypack, cargo/jeans, hiking boots or sneakers.
+    o.topKind = rng.pick(['jacket', 'hoodie', 'long']);
     o.pack = rng.pick(['#3d4a66', '#a03838', '#3a7048']);
     o.legs = rng.pick(JEAN_COLORS);
+    o.legKind = rng.pick(['cargo', 'jeans']);
+    o.shoeKind = rng.pick(['boot', 'sneaker']);
+    o.glasses = rng.chance(0.25);
     o.hat = rng.chance(0.35) ? 'cap' : 'none';
     o.hatColor = rng.pick(JACKETS);
   } else if (style === 5) {
-    // Supporter: team-coloured shirt and a scarf.
+    // Supporter: patterned team-coloured shirt and knitted scarf.
     const t = TEAMS[rng.int(0, TEAMS.length - 1)];
     o.torso = t.base;
     o.collar = t.accent;
+    o.stripe = t.accent2;
+    o.pattern = rng.pick([
+      'hoops',
+      'chest',
+      'triple',
+      'yoke',
+      'streaks',
+      'diagonal',
+      'rings',
+    ]);
     o.shortSleeves = rng.chance(0.4);
+    o.topKind = o.shortSleeves ? rng.pick(['tee', 'polo']) : 'long';
     o.legs = rng.pick(JEAN_COLORS);
+    o.legKind = 'jeans';
+    o.shoeKind = 'sneaker';
   }
   o.flag = FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)];
   const pose =

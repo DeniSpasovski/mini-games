@@ -1,10 +1,16 @@
-import { type BufferGeometry } from 'three';
+import {
+  BoxGeometry,
+  BufferGeometry,
+  Float32BufferAttribute,
+  SphereGeometry,
+} from 'three';
 import type { Outfit } from './people';
-import { RIGS } from './people-body';
+import { BONE, RIGS } from './people-body';
 import { hairOf, hatOf } from './people-hair';
 import { shoesOf } from './people-shoes';
 import type { LegKind, Pattern, ShoeKind, TopKind } from './people-looks';
 import {
+  BAG,
   F_CARGO,
   F_COVERALL,
   F_COVERALL_LEG,
@@ -22,10 +28,12 @@ import {
   F_TWILL,
   F_VEST,
   GLOVE,
+  HAT,
   LEATHER,
   REFLECT,
+  mapCell,
 } from './people-parts';
-import type { Surf } from './people-surf';
+import { rigid, type Surf } from './people-surf';
 import {
   alongOf,
   gloves,
@@ -484,6 +492,7 @@ export function dress(o: Outfit, t: Tailor, hi: boolean): Wardrobe {
     c.pieces = patterned(t, c.pieces, o.pattern, accent, accent2);
   if (topKind === 'overall') c.pieces = coverallDetails(t, c.pieces, o);
   put(c);
+  let outer = c.pieces;
 
   // A hi-vis vest over it.
   if (o.vest) {
@@ -515,11 +524,25 @@ export function dress(o: Outfit, t: Tailor, hi: boolean): Wardrobe {
       );
     }
     put(v);
+    outer = v.pieces;
   }
 
   if (o.gloves)
     put(
       gloves(t, { color: o.gloves, cell: GLOVE, trim: o.gloves, cuff: 0.03 }),
+    );
+
+  // Backpack on the back (rides the spine bone so it leans/crouches with the torso).
+  if (o.pack)
+    cloth.push(
+      ...packOf(
+        t,
+        o.pack,
+        spec.fit + (o.vest ? 0.014 : 0),
+        hi,
+        o.broad,
+        outer.map((p) => p.s),
+      ),
     );
 
   // Hair, and a hat over it.
@@ -539,6 +562,7 @@ export function dress(o: Outfit, t: Tailor, hi: boolean): Wardrobe {
     hair.push(...hairOf(t, style, o.hair, o.seed ?? 1, true));
     hair.push(...hatOf(t, o.hat, o.hatColor));
   }
+  if (o.glasses) hair.push(...glassesOf(t, hi));
   // The base legs end ragged at the ankle: the skin stops just above the shoe's collar.
   const low = new Float32Array(t.body.s.n);
   for (let i = 0; i < low.length; i++)
@@ -552,6 +576,237 @@ export function dress(o: Outfit, t: Tailor, hi: boolean): Wardrobe {
     hi,
   );
   return { cloth, skirts, hair, shoes, covers, rigid: [] };
+}
+
+/** Converts a positioned geometry into a rigid bone-weighted Surf mapped onto an atlas cell. */
+function gearSurf(
+  g: BufferGeometry,
+  bone: number,
+  color: string,
+  cell: number,
+  full = false,
+): Surf {
+  const ng = g.index ? g.toNonIndexed() : g;
+  if (!ng.getAttribute('normal')) ng.computeVertexNormals();
+  const mapped = mapCell(ng, cell);
+  const s = rigid(mapped, bone, color);
+  s.a.arm = new Float32Array(s.n);
+  if (full) {
+    s.a.armT = new Float32Array(s.n);
+    s.a.leg = new Float32Array(s.n);
+    s.a.legT = new Float32Array(s.n);
+    s.a.fu = new Float32Array(s.n);
+    s.a.fv = new Float32Array(s.n);
+    s.a.reg = new Float32Array(s.n);
+  }
+  return s;
+}
+
+/**
+ * Where a shoulder strap lies: the profile (y, z) of what is worn (`over`, the outermost garment) at `x`, from the chest
+ * up over the shoulder and down the back, `off` metres outside it. Rays from inside the torso hit the garment, so the
+ * strap follows its real shape.
+ */
+function strapPath(
+  t: Tailor,
+  over: Surf[],
+  x: number,
+  off: number,
+): [number, number][] {
+  const rig = RIGS[t.m];
+  const yc = rig.chest - rig.hip - 0.07;
+  const zc = t.torsoZ;
+  /** Distance along (0, dy, dz) from (x, y, zc) to the first triangle hit. */
+  const cast = (y: number, dy: number, dz: number): number | undefined => {
+    let best: number | undefined;
+    for (const { a, idx } of over)
+      for (let k = 0; k < idx.length; k += 3) {
+        const [i, j, l] = [idx[k] * 3, idx[k + 1] * 3, idx[k + 2] * 3];
+        const e1 = [
+          a.pos[j] - a.pos[i],
+          a.pos[j + 1] - a.pos[i + 1],
+          a.pos[j + 2] - a.pos[i + 2],
+        ];
+        const e2 = [
+          a.pos[l] - a.pos[i],
+          a.pos[l + 1] - a.pos[i + 1],
+          a.pos[l + 2] - a.pos[i + 2],
+        ];
+        // Möller-Trumbore with the direction (0, dy, dz).
+        const px = -dz * e2[1] + dy * e2[2];
+        const py = dz * e2[0];
+        const pz = -dy * e2[0];
+        const det = e1[0] * px + e1[1] * py + e1[2] * pz;
+        if (Math.abs(det) < 1e-9) continue;
+        const sx = x - a.pos[i];
+        const sy = y - a.pos[i + 1];
+        const sz = zc - a.pos[i + 2];
+        const u = (sx * px + sy * py + sz * pz) / det;
+        if (u < 0 || u > 1) continue;
+        const qx = sy * e1[2] - sz * e1[1];
+        const qy = sz * e1[0] - sx * e1[2];
+        const qz = sx * e1[1] - sy * e1[0];
+        const w = (dy * qy + dz * qz) / det;
+        if (w < 0 || u + w > 1) continue;
+        const d = (e2[0] * qx + e2[1] * qy + e2[2] * qz) / det;
+        if (d > 0.01 && (best === undefined || d < best)) best = d;
+      }
+    return best;
+  };
+  const raw: [number, number][] = [];
+  const add = (y: number, dy: number, dz: number): void => {
+    const d = cast(y, dy, dz);
+    if (d !== undefined) raw.push([y + dy * d, zc + dz * d]);
+  };
+  for (let y = yc - 0.24; y < yc; y += 0.03) add(y, 0, 1);
+  const arc = 14;
+  for (let k = 0; k <= arc; k++) {
+    const a = (k / arc) * Math.PI;
+    add(yc, Math.sin(a), Math.cos(a));
+  }
+  for (let y = yc - 0.03; y > yc - 0.14; y -= 0.03) add(y, 0, -1);
+  // Out along the normal of the path (a quarter turn from its direction).
+  return raw.map(([y, z], i) => {
+    const a = raw[Math.max(0, i - 1)];
+    const b = raw[Math.min(raw.length - 1, i + 1)];
+    const ty = b[0] - a[0];
+    const tz = b[1] - a[1];
+    const len = Math.hypot(ty, tz) || 1;
+    return [y + (off * -tz) / len, z + (off * ty) / len] as [number, number];
+  });
+}
+
+/** A flat strip of `width` (m, along x) at `x` following a path of [y, z] points: a strap lying on the body. */
+function ribbon(path: [number, number][], x: number, width: number) {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  path.forEach(([y, z], i) => {
+    pos.push(x - width / 2, y, z, x + width / 2, y, z);
+    uv.push(0, i / (path.length - 1), 1, i / (path.length - 1));
+    if (i) {
+      const a = (i - 1) * 2;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Contoured daypack with rounded top flap, front pocket, and shoulder straps riding the spine bone. */
+function packOf(
+  t: Tailor,
+  color: string,
+  fit: number,
+  hi: boolean,
+  broad: number,
+  over: Surf[],
+): Surf[] {
+  const rig = RIGS[t.m];
+  const out: Surf[] = [];
+  // The body widens with `broad` (people-body.ts `widen`): sideways by the whole factor, front to back by 0.6 of it.
+  const zk = 1 + (broad - 1) * 0.6;
+  const torsoA = t.torsoA * broad;
+  const torsoB = t.torsoB * zk;
+  const torsoZ = t.torsoZ * zk;
+  const backZ = torsoZ - torsoB - fit - 0.065;
+  const midY = (rig.chest + rig.waist) * 0.5 - rig.hip + 0.04;
+  const w = Math.min(0.3 * broad, torsoA * 1.65);
+  const h = 0.36;
+  const d = 0.13;
+
+  // Main rounded pack shell (full contour up close, lightweight box at LOD 1).
+  const body = hi
+    ? new BoxGeometry(w, h, d, 2, 2, 1)
+    : new BoxGeometry(w, h, d);
+  if (hi) {
+    const bp = body.getAttribute('position');
+    for (let i = 0; i < bp.count; i++) {
+      const x = bp.getX(i);
+      const y = bp.getY(i);
+      const z = bp.getZ(i);
+      const topTaper = y > 0 ? 1 - 0.14 * (y / (h * 0.5)) : 1;
+      const round = z < 0 ? 1 - 0.25 * (x / (w * 0.5)) ** 2 : 1;
+      bp.setXYZ(i, x * topTaper, y, z * (0.9 + 0.15 * round));
+    }
+    body.computeVertexNormals();
+  }
+  body.translate(0, midY, backZ);
+  out.push(gearSurf(body, BONE.spine, color, BAG, true));
+
+  // Rounded top hood flap (LOD 0 only to keep LOD 1 light).
+  if (hi) {
+    const flap = new SphereGeometry(
+      w * 0.5,
+      10,
+      4,
+      0,
+      Math.PI * 2,
+      0,
+      Math.PI * 0.55,
+    );
+    flap.scale(0.98, 0.42, (d * 0.9) / w);
+    flap.translate(0, midY + h * 0.44, backZ - 0.005);
+    out.push(gearSurf(flap, BONE.spine, color, BAG, true));
+  }
+
+  // Lower front zip pocket (slightly darker contrast accent, LOD 0 only).
+  if (hi) {
+    const pocket = new BoxGeometry(w * 0.78, h * 0.34, 0.045);
+    pocket.translate(0, midY - h * 0.2, backZ - d * 0.58);
+    out.push(gearSurf(pocket, BONE.spine, DARK, BAG, true));
+  }
+
+  // Shoulder straps: flat ribbons lying on the body, up the chest, over the shoulder and down the back to the pack.
+  if (hi) {
+    const x = Math.min(0.12, t.torsoA * 0.62);
+    const path = strapPath(t, over, x, 0.005).map(
+      ([y, z]) => [y, z * zk] as [number, number],
+    );
+    for (const side of [-1, 1])
+      out.push(
+        gearSurf(
+          ribbon(path, side * x * broad, 0.036),
+          BONE.spine,
+          DARK,
+          BAG,
+          true,
+        ),
+      );
+  }
+  return out;
+}
+
+/** Sunglasses / eyewear riding the head bone. */
+function glassesOf(t: Tailor, hi: boolean): Surf[] {
+  const rig = RIGS[t.m];
+  const out: Surf[] = [];
+  const eyeY = rig.eye[0] - rig.hip;
+  const fz = rig.eye[1] + 0.018;
+  const lensW = rig.headR[0] * 0.52;
+  const lensH = 0.034;
+  if (!hi) {
+    const bar = new BoxGeometry(rig.headR[0] * 1.24, lensH, 0.014);
+    bar.translate(0, eyeY, fz);
+    out.push(gearSurf(bar, BONE.head, '#18202a', REFLECT));
+    return out;
+  }
+  for (const side of [-1, 1]) {
+    const lens = new BoxGeometry(lensW, lensH, 0.012);
+    lens.translate(side * (lensW * 0.68), eyeY, fz);
+    out.push(gearSurf(lens, BONE.head, '#18202a', REFLECT));
+    const arm = new BoxGeometry(0.01, 0.01, 0.115);
+    arm.translate(side * (rig.headR[0] + 0.004), eyeY + 0.004, fz - 0.058);
+    out.push(gearSurf(arm, BONE.head, '#20242c', HAT));
+  }
+  const bridge = new BoxGeometry(lensW * 0.42, 0.01, 0.012);
+  bridge.translate(0, eyeY + 0.006, fz + 0.002);
+  out.push(gearSurf(bridge, BONE.head, '#20242c', HAT));
+  return out;
 }
 
 /** A mechanic's overall: belt, knee pads, elbow patches, tape and the team's stripes on the sleeves. */

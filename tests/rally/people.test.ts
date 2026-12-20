@@ -70,7 +70,7 @@ describe('people', () => {
         expect(near.hi).toBeGreaterThan(0.8);
         expect(near.hi).toBeLessThan(2.4);
         expect(near.tris).toBeLessThan(24000);
-        expect(measure(id, v, 1).tris).toBeLessThan(9500);
+        expect(measure(id, v, 1).tris).toBeLessThan(10000);
         expect(measure(id, v, 2).tris).toBeLessThan(260);
         expect(measure(id, v, 3).tris).toBeLessThan(40);
       }
