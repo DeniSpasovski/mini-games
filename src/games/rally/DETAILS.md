@@ -686,15 +686,14 @@ maps run the per-feature rules above). Plan + research: local `sources/rally/ROA
 
 **Roads 2.5** (the engine's next step, built in steps on top of v2; research and plan in the project's road network doc).
 A road is a curve that carries its own properties. Step 1 (done): every `Way` has a property track (`v2/props.ts`
-`PropTrack`, `way.props.at(s)`): its **role** (`primary` ... `trail`: who runs through at a junction), **lanes**, **paving**
-(one list for the network's own asphalts and the maps' road tiles, `SURFACINGS`, each with its junction asphalt) and the
-paving's **condition** (age, cracks, patches, edges, wear). `Network.resolveProps` fills it, later sources winning: the
-template, the OSM lane tags run by run, the map's own road tiles under `stageRibbon` (the stage road's `sections`, a
-side way's tile by class), then `setProps` patches (`{ op: 'setProps', edge, from?, to?, role?, material?, condition? }`,
-`edge: 'stage'` = the stage road). The meshes take every pavement material from the track (`mesh.ts` `pavingAt`): a way
-whose paving changes along it is drawn in one mesh per stretch, the change square across at the span's end. Not yet
-read from the track: lane counts over part of a way (the section is still one per way), the condition (the tiles' own
-artwork shows it), The Jackie's concrete stretch (`NetworkDef.pavement`, by stage station). Tests: `tests/rally/road-props`.
+`PropTrack`, `way.props.at(s)`): its **role** (`primary` ... `trail`: who runs through at a junction), **lanes**,
+**paving** (one list for the network's own asphalts and the maps' road tiles, `SURFACINGS`, each with its junction
+asphalt) and the paving's **condition** (age, cracks, patches, edges, wear). `Network.resolveProps` fills it, later
+sources winning: the template, the OSM lane tags run by run, the map's own road tiles under `stageRibbon` (the stage
+road's `sections`, a side way's tile by class), then `setProps` patches (`{ op: 'setProps', edge, from?, to?, role?,
+material?, condition? }`, `edge: 'stage'` = the stage road). The meshes take every pavement material from the track
+(`mesh.ts` `pavingAt`): a way whose paving changes along it is drawn in one mesh per stretch, the change square across
+at the span's end. Tests: `tests/rally/road-props`.
 Step 2 (`NetworkDef.throughJunctions`, Vodno): **through junctions**. Where two arms of a T are one road
 (`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third at 45 deg or more,
 judged at the node and 16 m out) that road is not cut back: `joinThrough` bends its two ways into one line, so pavement,
@@ -705,23 +704,22 @@ loops, junctions within 26 m of another and `stageTarmac` lanes stay pads (and e
 
 Step 3, first part (`NetworkDef.islands`, on for Vodno): **islands from the lanes** (`v2/islands.ts`,
 `Network.buildChannels`). Where lanes part and meet again (a slip lane round a corner, a channelised junction) their
-pavements enclose a space. On a real road that space is never bare land, so the rule reads it off the pavements alone:
-a **gap** is a space wholly enclosed by carriageways and junction paving (3 to 600 m2: a block of land between streets
-is no gap; two pavements half a metre apart still close one); its **island** is the gap set back 0.5 m from every
-pavement and opened by a 0.75 m disc - so no island narrower than 1.5 m, every nose rounded, none under 4 m2; the
-**fill** is the rest of the gap, paved in the asphalt of the road beside it. All on a 0.2 m raster of the pavements
-with an exact distance transform; the kerb is a builder's line, so the set-back space is first drawn as a polygon of
-straight sides (the raster's ripple taken out, `straight`) and the island is that polygon grown by the nose radius,
-read off its exact distance: straight kerbs, round noses. An island with 12 m2 or more inside its kerb stones is
-planted (stones round a grass bed), a smaller one is concrete. Round a channel the roads' own kerbs and sidewalks
-give way (`Way.mouthGaps`; a junction's sidewalk corner standing in it is dropped): the island carries the kerb. The
-fill lies level with the pavements' edges (`NetField.channelLevel`: the road surface at its rim carried across) and
-dips 3 cm under them outside the gap; the land is held under both, the field drives them (`top`: asphalt, concrete,
-grass on a bed) and nothing is scattered there (`occupied`). `islands: { except: [[minX, minZ, maxX, maxZ]] }` leaves
-a place to the map's own drawing: Vodno's big hairpin keeps its hand-drawn islands (the rule finds the same gaps there,
-but the real outer lane is far wider than the modelled one - lane widths by distance along the curve come first). Still
-to come in step 3: lane lines that carry on through a junction and hatching on the paved fills. Tests:
-`tests/rally/road-islands` (the geometry), `tests/rally/road-props` (every network map).
+pavements enclose a space. On a real road that space is never bare land, so the rule reads it off the pavements alone: a
+**gap** is a space wholly enclosed by carriageways and junction paving (3 to 600 m2: a block of land between streets is
+no gap; two pavements half a metre apart still close one); its **island** is the gap set back 0.5 m from every pavement
+and opened by a 0.75 m disc - so no island narrower than 1.5 m, every nose rounded, none under 4 m2; the **fill** is the
+rest of the gap, paved in the asphalt of the road beside it. All on a 0.2 m raster of the pavements with an exact
+distance transform; the kerb is a builder's line, so the set-back space is first drawn as a polygon of straight sides
+(the raster's ripple taken out, `straight`) and the island is that polygon grown by the nose radius, read off its exact
+distance: straight kerbs, round noses. An island with 12 m2 or more inside its kerb stones is planted (stones round a
+grass bed), a smaller one is concrete. Round a channel the roads' own kerbs and sidewalks give way (`Way.mouthGaps`; a
+junction's sidewalk corner standing in it is dropped): the island carries the kerb. The fill lies level with the
+pavements' edges (`NetField.channelLevel`: the road surface at its rim carried across) and dips 3 cm under them outside
+the gap; the land is held under both, the field drives them (`top`: asphalt, concrete, grass on a bed) and nothing is
+scattered there (`occupied`). `islands: { except: [[minX, minZ, maxX, maxZ]] }` leaves a place to the map's own drawing:
+Vodno's big hairpin keeps its hand-drawn islands (the rule finds the same gaps there, but the real outer lane is far
+wider than the modelled one). Tests: `tests/rally/road-islands` (the geometry), `tests/rally/road-props` (every network
+map).
 
 Step 4 (`NetworkDef.stageOnNetwork`, on for Vodno): **the network draws the stage road**. The ribbon's edges are the
 network stage way's pavement edges per side (`stageEdges`: a lane added along the road widens its side alone), and its
@@ -950,9 +948,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   A two-way stage template banks too (`twoWayBank`: the outer crown turns up, then the whole road leans in, up to `bank`);
   a template with `lanes[1] > 0` makes the stage two-way. Trails: config `trails` {kinds, corridor} in `network.py` brings
   in footpaths (template `mk_trail`, `footpath`: terrain only with a dirt splat, its profile on the land, never a wall,
-  no road level for another way's wall). `cityStreets.links` are still laid on a network map (the start street's
-  sidewalk along the stage road).
-  The map's own barriers break at every side way meeting the stage (`netMouths`, as v1's junctions).
+  no road level for another way's wall). The map's own barriers break at every side way meeting the stage (`netMouths`).
 - **Junctions on a v1 map moved to v2** (Vodno; the same steps for Ajvatovci, Palanka). Goal: every junction equal to or
   better than v1. Steps:
   1. List every side way within ~15 m of the stage road and shoot each junction in v1 (`vodnoBase`) and v2 from the
@@ -975,9 +971,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
      lanes behind kerbed islands). One-off junctions: redraw lanes with `addEdge` + `holdLine`, a lane template
      (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark for the islands, paint and
      signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails`
-     for rails along the lanes.
-     Trace a one-off junction on the aerial first (local only, never committed): lanes, islands, painted triangles, the
-     edge of the drop. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further
+     for rails along the lanes. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further
      and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid,
      outline each enclosed hole 0.5 m in under the ribbons, give it to `network.levelGaps` (the land levelled from the
      rim's road heights) and lay asphalt over it from the landmark (`lotAsphalt`, surface `tarmac`, its areas keep trees
