@@ -218,6 +218,53 @@ export const subieWrxSti: CarDef = {
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
     doorBadge: { z: 0.1, y: 0.64, tilt: 1.4 },
+    // The model's wipers (parked under the bonnet's back edge), measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim:2s'],
+      arms: [
+        {
+          pivot: [0.226, 0.941, 0.924],
+          axis: [0.046, 0.853, 0.52],
+          lines: [
+            [
+              [0.226, 0.924],
+              [0.071, 0.94],
+              [-0.33, 0.91],
+              [-0.53, 0.81],
+            ],
+            [
+              [-0.33, 0.87],
+              [-0.683, 0.72],
+            ],
+          ],
+          blade: [
+            [-0.33, 0.87],
+            [-0.683, 0.72],
+          ],
+          sweep: 100,
+        },
+        {
+          pivot: [0.606, 0.913, 0.894],
+          axis: [0.115, 0.852, 0.511],
+          lines: [
+            [
+              [0.606, 0.894],
+              [0.43, 0.905],
+              [-0.012, 0.859],
+            ],
+            [
+              [-0.33, 0.84],
+              [0.32, 0.84],
+            ],
+          ],
+          blade: [
+            [-0.33, 0.84],
+            [0.32, 0.84],
+          ],
+          sweep: 82,
+        },
+      ],
+    },
     gltf: {
       file: 'subie_wrx_sti.glb',
       credit:

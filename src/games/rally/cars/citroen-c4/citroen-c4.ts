@@ -243,6 +243,63 @@ export const citroenC4: CarDef = {
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
     doorBadge: { z: 0.25, y: 0.71, tilt: 0.6 },
+    // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim'],
+      reach: 0.03,
+      arms: [
+        {
+          pivot: [0, 0.983, 1.215],
+          axis: [0, 0.875, 0.485],
+          lines: [
+            [
+              [-0.364, 1.155],
+              [-0.231, 1.184],
+              [0.019, 1.221],
+            ],
+            [
+              [-0.13, 1.16],
+              [-0.356, 1.152],
+              [-0.581, 1.143],
+            ],
+            [
+              [0, 1.215],
+              [0.019, 1.221],
+            ],
+          ],
+          blade: [
+            [-0.13, 1.16],
+            [-0.581, 1.143],
+          ],
+          sweep: 100,
+        },
+        {
+          pivot: [0.57, 0.998, 1.14],
+          axis: [0.113, 0.852, 0.511],
+          lines: [
+            [
+              [0.195, 1.111],
+              [0.33, 1.128],
+              [0.581, 1.141],
+            ],
+            [
+              [0.427, 1.09],
+              [0.202, 1.108],
+              [-0.023, 1.12],
+            ],
+            [
+              [0.57, 1.14],
+              [0.581, 1.141],
+            ],
+          ],
+          blade: [
+            [0.427, 1.09],
+            [-0.023, 1.12],
+          ],
+          sweep: 85,
+        },
+      ],
+    },
     // No procedural suspension: the model carries its own arms and dampers (trim).
     gltf: {
       file: 'citroen_c4.glb',

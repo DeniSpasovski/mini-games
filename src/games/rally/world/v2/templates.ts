@@ -105,6 +105,11 @@ export interface Template {
    */
   railStyle?: 'de';
   /**
+   * Shade of the slab's side at a kerbless pavement edge (mesh.ts `slabSkirt`; default 0.32, a city road's dark cut
+   * edge). A country road's worn asphalt edge meets the grass in the asphalt's own grey, no black outline.
+   */
+  skirtShade?: number;
+  /**
    * The side roads, lanes and tracks meeting this stage road end at its edge, at its level (a country road's T
    * junctions), instead of being moved off it beside it (a parkway's streets, which never touch it).
    */
@@ -194,6 +199,9 @@ const BASE: Omit<Template, 'id'> = {
   treeEvery: 0,
   parked: 0.55,
 };
+
+/** A country road's slab side (`Template.skirtShade`): the worn asphalt edge, a shade darker than the top. */
+const COUNTRY_SKIRT = 0.8;
 
 const t = (id: string, o: Partial<Template>): Template => ({
   ...BASE,
@@ -630,6 +638,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     // paved strip outside each edge line), white edge lines, no centre line (2024 aerial photo), guard rails on both
     // sides nearly all the way (a hill-climb course).
     t('de_landstrasse', {
+      skirtShade: COUNTRY_SKIRT,
       rank: 7,
       // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
       cornerR: 12,
@@ -675,6 +684,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     // The other state / district roads (the valley road at the start, the ridge road at the top): dashed white centre
     // line, white edge lines.
     t('de_landstrasse_side', {
+      skirtShade: COUNTRY_SKIRT,
       rank: 6,
       // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
       cornerR: 12,
@@ -712,6 +722,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     }),
     // A village street in Steinbach: narrow asphalt, no paint, no kerb, a grass or gravel strip by the fences.
     t('de_village_street', {
+      skirtShade: COUNTRY_SKIRT,
       rank: 3,
       laneW: 2.5,
       lanes: [1, 1],
@@ -723,6 +734,14 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       pave: 'asphalt',
       surface: 'tarmac_gravel',
       centreLine: 'none',
+      // (its cut and fill as a town street's; its retaining walls the village's: stone with a thin top, grass behind -
+      // the town street's concrete with a 3 m cap stood as a stone block at the 3 770 m wall's end)
+      daylight: {
+        ...STREET_DAYLIGHT,
+        wall: 'stone',
+        cap: 'lawn',
+        coping: 0.35,
+      },
       smoothing: 30,
       maxGrade: 0.18,
       lampEvery: 0,

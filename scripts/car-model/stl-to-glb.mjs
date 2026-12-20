@@ -9,7 +9,8 @@
  *   2. re-orient + scale into game model space (+X left, +Y up, +Z forward, y = 0 ground,
  *      z = 0 centre of mass), then apply `offset`
  *   3. cut out the wheels (the game draws its own physics-driven wheels there)
- *   4. simplify to `targetTriangles` (meshoptimizer; `parts.maxTriangles` caps single parts first)
+ *   4. simplify to `targetTriangles` (meshoptimizer; `parts.maxTriangles` caps single parts first, `parts.exact`
+ *      parts are kept as they are)
  *   5. creased normals + projection UVs: every triangle goes to the left / right / top /
  *      front / rear / bottom chart by its facing, charts are laid out in metres in one
  *      atlas (`atlas` block) that the car's livery painter draws at runtime
@@ -137,8 +138,25 @@ for (const [name, cap] of Object.entries(cfg.parts?.maxTriangles ?? {})) {
   for (const i of rest) kept.push(i);
   for (const i of small) kept.push(i);
 }
-const target = Math.min(kept.length, cfg.targetTriangles * 3);
-const [simple, err] = MeshoptSimplifier.simplify(
+// parts.exact: [material, ...] - small modelled parts kept triangle for triangle (a lamp's lens and bowl: the global
+// pass would thin their rings unevenly, which shows as a dented lens). They still count toward `targetTriangles`.
+const EXACT = new Set(
+  (cfg.parts?.exact ?? []).map((name) => MATERIALS.indexOf(name)),
+);
+const exact = [];
+if (EXACT.size) {
+  const rest = [];
+  for (let t = 0; t < kept.length; t += 3)
+    (EXACT.has(vertPart[kept[t]]) ? exact : rest).push(
+      kept[t],
+      kept[t + 1],
+      kept[t + 2],
+    );
+  kept.length = 0;
+  for (const i of rest) kept.push(i);
+}
+const target = Math.min(kept.length, cfg.targetTriangles * 3 - exact.length);
+const [reduced, err] = MeshoptSimplifier.simplify(
   Uint32Array.from(kept),
   positions,
   3,
@@ -146,6 +164,9 @@ const [simple, err] = MeshoptSimplifier.simplify(
   0.01,
   ['LockBorder'],
 );
+const simple = exact.length
+  ? Uint32Array.from([...reduced, ...exact])
+  : reduced;
 console.log(
   `simplified to ${simple.length / 3} triangles (error ${err.toFixed(5)})`,
 );
@@ -453,9 +474,23 @@ const boxAt = (boxes, t) => {
  */
 const FLAT_BOXES = A.flatBoxes ?? [];
 const BACK_BOXES = A.backBoxes ?? [];
+/**
+ * `atlas.flatParts`: { material: [x, y, z] } the triangles of that part are painted body too: they join the body
+ * primitive with the side chart's paint at that point, one flat colour. For a second paint colour whose border the
+ * model cuts itself (a stripe labelled in the mesh), so its edge never depends on the charts.
+ */
+const FLAT_PARTS = A.flatParts ?? {};
+const flatPart = (t, name) => {
+  const at = FLAT_PARTS[name];
+  if (!at) return null;
+  const side = triCentre(t)[0] < 0 ? -1 : 1;
+  return { at: [side * at[0], at[1], at[2]], out: prims[0] };
+};
 for (let t = 0; t < nTri; t++) {
-  const part = vertPart[simple[t * 3]];
-  const box = part === 0 ? boxAt(FLAT_BOXES, t) : null;
+  const own = vertPart[simple[t * 3]];
+  const painted = flatPart(t, MATERIALS[own]);
+  const part = painted ? 0 : own;
+  const box = painted ?? (part === 0 ? boxAt(FLAT_BOXES, t) : null);
   const flat = box?.at;
   const out = box?.out ?? prims[part];
   const chart = flat

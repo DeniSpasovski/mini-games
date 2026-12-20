@@ -1,0 +1,67 @@
+{
+  "$comment": "Input for scripts/car-model/stl-to-glb.mjs. The parts STL is our own model, written by scripts/car-model/norma-m20-fc/build.py (body shell from signed-distance volumes + hard parts), already in game axes and metres with z = 0 at the centre of mass; `parts.materials` is build.py's MATERIALS. No wheels in the mesh (the game draws its own).",
+  "source": "scripts/car-model/norma-m20-fc/build.py -> sources/cars/norma-m20-fc/norma-m20-fc-parts.stl",
+  "output": "public/models/cars/norma_m20_fc.glb",
+  "axes": ["x", "y", "z"],
+  "scale": 1.0,
+  "offset": [0, 0, 0],
+  "groundAtMin": false,
+  "targetTriangles": 100000,
+  "creaseDeg": 38,
+  "normalSmooth": {
+    "iterations": 10,
+    "creaseDeg": 28
+  },
+  "wheels": {
+    "radius": 0,
+    "minAbsX": 9,
+    "centres": []
+  },
+  "atlas": {
+    "pxPerMetre": 256,
+    "width": 5.25,
+    "height": 9.0,
+    "bounds": {
+      "x": [-1.05, 1.05],
+      "y": [0, 1.5],
+      "z": [-2.6, 2.6]
+    },
+    "charts": {
+      "left": [0, 0],
+      "right": [0, 1.55],
+      "top": [0, 3.1],
+      "front": [0, 5.25],
+      "rear": [2.2, 5.25],
+      "bottom": [0, 6.8]
+    },
+    "flatParts": {
+      "bodyaccent": [1.0, 1.38, -2.4]
+    }
+  },
+  "parts": {
+    "materials": [
+      "body",
+      "trim",
+      "interior",
+      "mesh",
+      "carbon",
+      "carbonmatte",
+      "gloss",
+      "satin",
+      "tailled",
+      "mirror",
+      "steel",
+      "brakestripred",
+      "bodyaccent",
+      "lamphousing",
+      "headchrome",
+      "headbulb",
+      "lenscover"
+    ],
+    "exact": ["headchrome", "headbulb", "lenscover"],
+    "maxTriangles": {
+      "trim": 10000,
+      "interior": 7000
+    }
+  }
+}

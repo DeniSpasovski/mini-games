@@ -1,0 +1,62 @@
+# Norma M20 FC (`norma_m20_fc`)
+
+An open sports prototype in its single-seat hill-climb form (class E2-SC). **The model is our own**, built in code
+from the maker's dimensioned drawings and from photos of the cars: no third-party mesh. In game it is **Norma M20 FC**:
+RWD, 600 kg, a Honda race V8 with about 750 hp behind the driver, ultra-soft slicks. Test car (`hideInProd`).
+
+- **Body:** raised wedge nose (centre section over wide low flanks), blunt front wings with a lamp pocket in each, tall
+  open channel behind each front wheel that ends in a radiator intake, rounded side pods beside a wide centre tub, rear wing humps running to the tail, an exhaust bay with a
+  bare metal heat shield on the right; one seat on the centre line. Wide black rear roll hoop (two side plates and a flat
+  beam). The engine cover steps up in three levels: a slanted shoulder, a raised middle, and the air box's black base
+  running back as a flat ridge. Only the roof scoop on it is carbon.
+- **Hard parts:** splitter with two nose pylons, two swept dive planes on each front corner, wing louvres, flat floor
+  running into two venturi tunnels under the tail, full-width three-element wing on swan-neck mounts, front hoop
+  and roof bars, mirrors on the cage, head lamps (one round projector under a clear cover in each front
+  wing), tail lamps, short exhaust out of the bay floor, seat and steering wheel.
+- **Paint:** red with yellow stripes (nose edges and lip, an arch on each front wing, a stripe down each flank of the engine
+  cover carrying a row of engine gills that open to the rear). The stripes are cut in the mesh (`body.py` `accent`), not drawn on
+  charts. No logos or lettering.
+
+![Front three-quarter](screenshots/front-34.jpg)
+
+|                               |                                  |
+| ----------------------------- | -------------------------------- |
+| ![Side](screenshots/side.jpg) | ![Rear](screenshots/rear-34.jpg) |
+
+```bash
+npm run dev     # /games/rally/car-viewer.html?car=norma_m20_fc
+```
+
+## Stats (game engine configuration)
+
+| Stat       | Value                                                                |
+| ---------- | -------------------------------------------------------------------- |
+| Drivetrain | RWD, 6-speed paddle-shift sequential, final drive 4.1 (short / long) |
+| Engine     | 4.0 V8, 555 Nm at 8500 rpm, about 750 hp at 10000 rpm, redline 10800 |
+| Mass       | 600 kg, wheelbase 2.735 m, track 1.61 / 1.56 m                       |
+| Wheels     | 13 in centre-lock: slicks 250/575 front, 270/600 rear                |
+| Ride       | floor 3 cm off the road, splitter 7.5 cm: it scrapes on rough gravel |
+
+## Rebuild
+
+```bash
+python3 -I scripts/car-model/norma-m20-fc/build.py
+node scripts/car-model/stl-to-glb.mjs src/games/rally/cars/norma-m20-fc/model.source.json sources/cars/norma-m20-fc/norma-m20-fc-parts.stl
+python3 -I scripts/car-model/norma-m20-fc/shell_normals.py public/models/cars/norma_m20_fc.glb
+node scripts/car-model/side-profile.mjs public/models/cars/norma_m20_fc.glb --axles 1.586,-1.149 --wheel 0.2875 > src/games/rally/cars/norma-m20-fc/profile.ts
+```
+
+## Files
+
+| File                | What                                                             |
+| ------------------- | ---------------------------------------------------------------- |
+| `norma-m20-fc.ts`   | `CarDef`: physics, hull fitted to the model, rim, cockpit, glTF  |
+| `profile.ts`        | boxy side profile baked from the GLB: fallback body              |
+| `wheels.ts`         | the centre-lock rim (ten spokes, one hex nut) and its caliper    |
+| `livery.ts`         | body atlas painter: the red and the stripes' yellow              |
+| `model.source.json` | converter settings (atlas, part list in the order of `build.py`) |
+
+## Credits
+
+Model, paint and physics: this project (PolyForm Noncommercial, see the root `LICENSE`). Shape references: the maker's
+drawings and published photos of the car, used to measure and compare only; none of them ship.

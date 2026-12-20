@@ -57,9 +57,11 @@ describe.each(ALL_CARS.map((c) => c.id))('%s', (id) => {
       expect(profile.axles[0]).toBeCloseTo(p.front.z, 2);
       expect(profile.axles[1]).toBeCloseTo(p.rear.z, 2);
       expect(profile.wheel).toBeCloseTo(p.wheelRadius, 2);
-      // The greenhouse sits over the beltline, across the cabin.
-      expect(inside(profile.glass, 0, 1.1)).toBe(true);
-      expect(inside(profile.glass, 0, 0.6)).toBe(false);
+      // The greenhouse sits over the beltline, across the cabin (an open car has none).
+      if (profile.glass.length) {
+        expect(inside(profile.glass, 0, 1.1)).toBe(true);
+        expect(inside(profile.glass, 0, 0.6)).toBe(false);
+      }
       for (const [x0, x1, y0, y1] of [
         profile.lamps.front,
         profile.lamps.rear,

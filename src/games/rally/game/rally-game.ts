@@ -8,6 +8,7 @@ import {
   Scene,
   Vector2,
   Vector3,
+  Vector4,
   type WebGLRenderer,
 } from 'three';
 import { urlParam } from '../engine/url-param';
@@ -96,6 +97,7 @@ import {
   setDryZones,
   setForest,
   setCarDirt,
+  setCarWipers,
   setNearShadowFade,
   setTerrainLight,
   type DryZone,
@@ -127,6 +129,7 @@ import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
 import { LampReflections } from './lamp-reflections';
 import { weatherLook, weatherParam } from '../weather';
 import { TyreDust } from './tyre-dust';
+import { WiperMotor } from '../cars/shared/wipers';
 import { TyreMarks } from './tyre-marks';
 import { Hud } from './hud';
 import { InputController, type InputAction } from './input';
@@ -276,6 +279,12 @@ const PHOTO_BLUR = {
 const EXPORT_RUN_UP = 1.5;
 const EXPORT_SETTLE_QUIET = 8;
 const EXPORT_SETTLE_MAX = 600;
+/**
+ * The wipers: a wipe now and then above this much dust raised (loose-ground m/s, `TyreDust.dusting`), fast past this
+ * rain (mm/h: light rain ~2, heavy ~8).
+ */
+const DUSTY = 4;
+const RAIN_FAST_WIPE = 5;
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
 
@@ -338,6 +347,8 @@ export class RallyGame {
   tyreMarks!: TyreMarks;
   /** Dust building up on the tyres over the run. */
   readonly tyreDust = new TyreDust();
+  /** The car's wipers: a wipe now and then while it raises dust, steadily in the rain (cars/shared/wipers.ts). */
+  readonly wipers = new WiperMotor();
   /** Small dark stones flung from loose surfaces (bounce on the terrain). */
   gravel!: GravelStones;
   /** Big faint dust that hangs over the road for a while (medium / high quality). */
@@ -368,6 +379,7 @@ export class RallyGame {
   private hazeAcc = 0;
   private crew?: CarCrew;
   private readonly dirtBox = new Vector3();
+  private readonly dirtWheel = new Vector4();
   audio: CarAudio;
   /** The run's weather as the sound was built for it (a replay export builds the same synth again). */
   private readonly soundWeather: { rain: number; wet: number };
@@ -992,6 +1004,9 @@ export class RallyGame {
     this.renderer.setRenderTarget(warmTarget);
     this.renderer.render(this.scene, this.camera);
     this.renderer.setRenderTarget(null);
+    // After the render above (it gave the shadow materials their maps), with nothing culled and the fade twins in.
+    const at = this.model.root.position;
+    this.groundAO?.warm(this.scene, at.x, at.y, at.z);
     this.trees.checkPrepass(this.renderer, this.scene, this.camera);
     // The wheat's depth prepass trusts the trees' check (same approach: one program, LESS-OR-EQUAL lit pass).
     setCropPrepass(this.trees.prepassOn);
@@ -1844,17 +1859,22 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const p = this.car.physics;
     this.model.body.updateWorldMatrix(true, false);
     this.dirtBox.set(p.length / 2, p.height, p.width / 2);
+    this.dirtWheel.set(p.front.z, p.rear.z, p.wheelRadius, this.tyreDust.wear);
+    setCarWipers(this.model.wiperSweeps);
     setCarDirt(
       this.tyreDust.bodyDirt,
       this.tyreDust.bodyColor,
       this.model.body.matrixWorld,
       this.dirtBox,
+      this.dirtWheel,
     );
   }
 
   /** Clean tyres (spawn, a replay's start). */
   private resetTyreDust(): void {
     this.tyreDust.reset();
+    this.wipers.reset();
+    this.model.setWipers(0);
     this.model.setTyreDust(0, this.tyreDust.color);
   }
 
@@ -2526,6 +2546,19 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.tyreMarks.update();
       if (this.tyreDust.update(fdt, this.vehicle))
         this.model.setTyreDust(this.tyreDust.level, this.tyreDust.color);
+      const rain = this.soundWeather.rain;
+      this.model.setWipers(
+        this.wipers.update(
+          fdt,
+          rain > RAIN_FAST_WIPE
+            ? 3
+            : rain > 0.05
+              ? 2
+              : this.tyreDust.dusting > DUSTY
+                ? 1
+                : 0,
+        ),
+      );
     }
     this.dust.update(fdt);
     this.splash.update(fdt, 0.9, -9.8);

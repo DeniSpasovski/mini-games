@@ -118,12 +118,13 @@ export function splitRecolor(mesh: Mesh, r: CarGltfRecolor): Mesh | undefined {
 
 /**
  * Cut the triangles of `mesh` whose centroid (through `matrix`) passes `take` out into a new mesh beside it (same
- * attributes, own index: the geometry is shared between cars and never edited). Undefined if nothing matched.
+ * attributes, own index: the geometry is shared between cars and never edited). `take` also gets the triangle's
+ * number in the source geometry. Undefined if nothing matched.
  */
 export function splitBy(
   mesh: Mesh,
   matrix: Matrix4,
-  take: (centroid: Vector3) => boolean,
+  take: (centroid: Vector3, triangle: number) => boolean,
 ): Mesh | undefined {
   const g = mesh.geometry;
   const pos = g.getAttribute('position') as BufferAttribute;
@@ -141,7 +142,7 @@ export function splitBy(
       v.z += pos.getZ(j);
     }
     v.divideScalar(3).applyMatrix4(matrix);
-    (take(v) ? taken : kept).push(...t);
+    (take(v, i / 3) ? taken : kept).push(...t);
   }
   if (!taken.length) return undefined;
   const index = (a: number[]) => {
@@ -149,6 +150,8 @@ export function splitBy(
     for (const k of Object.keys(g.attributes))
       out.setAttribute(k, g.attributes[k]);
     out.setIndex(a);
+    // One car model's own (its `dispose` frees it); the attributes stay the cached file's.
+    out.userData.split = true;
     return out;
   };
   mesh.geometry = index(kept);
