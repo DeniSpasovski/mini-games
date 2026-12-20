@@ -57,6 +57,9 @@ export const galichicaInfo: MapInfo = {
   stageNumber: 4,
   bounds: { minX: -6000, maxX: 5600, minZ: -3000, maxZ: 2600 },
   environment: {
+    // (the beech forest is denser than Rattler's woods: fewer flecks; dark feet round the trunks)
+    canopyGaps: 0.8,
+    trunkShade: 0.9,
     sunElevation: 34,
     // Morning sun from the south-east (azimuth from +Z towards +X; +Z = south).
     sunAzimuth: 40,
