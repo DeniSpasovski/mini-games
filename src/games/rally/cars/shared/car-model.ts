@@ -45,6 +45,7 @@ import {
   loadImportedCar,
   splitRecolor,
 } from './car-gltf';
+import { cutWipers, turnWipers, wiperSweep, type Wiper } from './wipers';
 import {
   crewLivery,
   liveryInfo,
@@ -144,6 +145,7 @@ const glassMat = new MeshStandardMaterial({
   depthWrite: true,
   ...decal,
 });
+glassMat.userData.carGlass = true;
 /** Opaque glass: the boxy fallback's greenhouse lies over the painted body, so see-through glass would show paint. */
 const solidGlassMat = new MeshStandardMaterial({
   color: 0x1c2630,
@@ -151,6 +153,7 @@ const solidGlassMat = new MeshStandardMaterial({
   roughness: 0.04,
   envMapIntensity: 1.8,
 });
+solidGlassMat.userData.carGlass = true;
 const interiorMat = new MeshStandardMaterial({
   color: 0x2a2c30,
   roughness: 0.9,
@@ -522,6 +525,10 @@ export class CarModel {
   private headBuild = 0;
   /** The modelled head lamps' position (once they are known), see `onHeadlamps`. */
   headlampMount: HeadlampMount | null = null;
+  /** The imported model's own wipers once loaded (cars/shared/wipers.ts), and where they sweep (for the glass's dust). */
+  private wipers: Wiper[] = [];
+  wiperSweeps: Matrix4[] = [];
+  private wiperAt = 0;
   private headlampListeners: ((m: HeadlampMount) => void)[] = [];
   /** The modelled tail lamps' position (z = their rearmost face), see `onTaillamps`. */
   taillampMount: HeadlampMount | null = null;
@@ -622,6 +629,7 @@ export class CarModel {
       clearcoat: satin ? 0.25 : 1,
       clearcoatRoughness: satin ? 0.45 : 0.1,
     });
+    plainMat.userData.carPaint = true;
     const carGlass = def.model.glass
       ? new MeshStandardMaterial({
           color: def.model.glass.color,
@@ -634,6 +642,7 @@ export class CarModel {
           ...decal,
         })
       : glassMat;
+    carGlass.userData.carGlass = true;
     if (carGlass !== glassMat) this.owned.push(carGlass);
     if (carGlass !== glassMat) this.ownGlass = carGlass;
     const rimMat = createRimMaterial(
@@ -646,7 +655,7 @@ export class CarModel {
 
     const addParts = (g: CarPartGeometry) => [
       this.addMesh(g.plain, plainMat),
-      this.addMesh(g.trim, trimMat),
+      this.named(this.addMesh(g.trim, trimMat), 'trim'),
       this.addMesh(g.carbon, carbonMat),
       this.addMesh(g.mesh, getMeshMaterial()),
       this.addMesh(g.glass, carGlass),
@@ -732,6 +741,11 @@ export class CarModel {
       );
       this.steeringPivot(this.body, wheel, ownCockpit);
     }
+    // A hand-built body's own wipers.
+    if (custom && def.model.wipers && !willImport) {
+      this.wipers = cutWipers(this.body, def.model.wipers);
+      this.wiperSweeps = def.model.wipers.arms.map(wiperSweep);
+    }
     if (willImport) for (const m of procedural) m.visible = false;
     this.imported = willImport
       ? loadImportedCar(def)
@@ -790,6 +804,7 @@ export class CarModel {
                 clearcoat: 1,
                 clearcoatRoughness: 0.1,
               });
+              paintMat.userData.carPaint = true;
               this.owned.push(paintMat);
               const from: Mesh[] = [];
               obj.traverse((o) => {
@@ -807,6 +822,14 @@ export class CarModel {
             if (cockpit) fitSeats(obj, cockpit);
             const fit = cockpit && fitWheel(obj, cockpit);
             if (fit) this.steeringPivot(obj, fit.wheel, cockpit);
+            // The model's own wipers, on their spindles.
+            const wipers = def.model.wipers;
+            if (wipers) {
+              this.wipers = cutWipers(obj, wipers, obj.matrix);
+              for (const w of this.wipers) this.owned.push(...w.built);
+              this.wiperSweeps = wipers.arms.map(wiperSweep);
+              turnWipers(this.wipers, this.wiperAt);
+            }
             const column = fit?.column;
             if (column) {
               const len = column.from.distanceTo(column.to);
@@ -1027,6 +1050,7 @@ export class CarModel {
     map.flipY = false; // glTF UV convention
     map.anisotropy = 8;
     const mat = new MeshPhysicalMaterial({ map, ...paintParams(finish) });
+    mat.userData.carPaint = true; // wears on a stage (engine/world-shading.ts `dirtyCar`)
     if (atlas.matteRect && !matte) {
       // Matte patch (wheel arches): rough + no clearcoat where the atlas says so.
       const [rx, ry, rw, rh] = atlas.matteRect;
@@ -1069,6 +1093,12 @@ export class CarModel {
     m.name = 'recess';
     this.owned.push(m);
     return m;
+  }
+
+  /** `mesh` under a part's name (as an imported model's parts are named: `model.wipers.parts` finds them). */
+  private named(mesh: Mesh, name: string): Mesh {
+    mesh.userData.partName = name;
+    return mesh;
   }
 
   private addMesh(
@@ -1282,6 +1312,13 @@ export class CarModel {
       this.wheelOmega[i] = w.omega;
     }
     this.syncWheels();
+  }
+
+  /** The wipers `f` of the way through a wipe (0 parked, see `turnWipers`). */
+  setWipers(f: number): void {
+    if (f === this.wiperAt) return;
+    this.wiperAt = f;
+    turnWipers(this.wipers, f);
   }
 
   /** Motion blur: how far the wheels turn in a frame of `dt` s of driving (0 = they stand, as in a paused replay). */
@@ -2065,7 +2102,8 @@ export class CarModel {
 
   /**
    * The body gets dirty on a stage (engine/world-shading.ts `dirtyCar`, the level via `setCarDirt`): its opaque paint,
-   * plastics and trim, not the glass, lamps, wheels or the crew (`userData.noDirt`). Before the first compile; once the model has loaded.
+   * plastics and trim, and a dust film on the windows (`dirtyCar` glass: any glass part, see-through too); not the
+   * lamps, wheels or the crew (`userData.noDirt`). Before the first compile; once the model has loaded.
    */
   setDirtyBody(): void {
     const walk = (o: Object3D, visit: (o: Object3D) => void): void => {
@@ -2084,10 +2122,12 @@ export class CarModel {
         for (const m of mats as MeshPhysicalMaterial[]) {
           if (!m || !(m as MeshStandardMaterial).isMeshStandardMaterial)
             continue;
-          if (m.transparent || (m.transmission ?? 0) > 0) continue;
           if (m.userData.brakeLamp || m.userData.headLamp) continue;
           if (m.emissiveMap || m.emissive.getHex() !== 0) continue;
-          dirtyCar(m);
+          const glass =
+            !!m.userData.carGlass || /^(vent)?glass(:2s)?$/.test(m.name);
+          if (!glass && (m.transparent || (m.transmission ?? 0) > 0)) continue;
+          dirtyCar(m, glass);
         }
       }),
     );

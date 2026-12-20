@@ -45,3 +45,13 @@ test('off the road it builds up faster, and tarmac wipes some off', () => {
   off.reset();
   expect(off.step).toBe(0);
 });
+
+test('raises dust while it drives on gravel, none on tarmac or standing', () => {
+  const d = new TyreDust();
+  drive(d, car('gravel'), 200);
+  expect(d.dusting).toBeGreaterThan(10);
+  drive(d, car('tarmac'), 200);
+  expect(d.dusting).toBeLessThan(1);
+  for (let i = 0; i < 50; i++) d.update(0.1, car('gravel', 0));
+  expect(d.dusting).toBeLessThan(1);
+});

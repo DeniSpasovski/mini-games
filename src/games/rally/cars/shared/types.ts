@@ -167,6 +167,49 @@ export interface CarModelDef {
     boolean | { /** Damper colour (default gold). */ damper: string };
   /** Visible coil-overs + arms in empty wheel wells (cars/shared/corner-suspension.ts), sized per car. */
   cornerSuspension?: CornerSuspensionDef;
+  /**
+   * The imported model's own windscreen wipers, cut out of its parts at load so that they sweep (cars/shared/wipers.ts);
+   * the windscreen's dust stays off the glass they sweep. Without it the wipers stay parked and the clear glass is a
+   * generic pair of arcs.
+   */
+  wipers?: CarWipers;
+}
+
+/** The windscreen wipers of an imported model (cars/shared/wipers.ts). Body space, metres; measured on the model. */
+export interface CarWipers {
+  /** Material names of the parts the wipers are modelled in (`trim`). */
+  parts: string[];
+  /** How close to its lines a piece lies to be a wiper's (m; default 6 cm): less where nozzles sit under a blade. */
+  reach?: number;
+  /**
+   * Our own arms and blades, built on the glass from `pivot` and `blade`, in place of the model's: for a model with
+   * none, or whose own are fused into the scuttle (those the `lines` find are taken away).
+   */
+  build?: boolean;
+  /**
+   * The scuttle the wipers are modelled in one piece with, y = a + b·z + c·x² (body space): what of the pieces lies on
+   * it (within 6 mm) stays.
+   */
+  scuttle?: [number, number, number];
+  /** One to three (the glass shader takes three). */
+  arms: WiperDef[];
+}
+
+export interface WiperDef {
+  /** A point on the spindle's axis (the middle of the pivot's cap). */
+  pivot: [number, number, number];
+  /** The spindle's axis: the windscreen's normal at the wiper, out of the glass. */
+  axis: [number, number, number];
+  /**
+   * Parked, seen from above (x, z): lines along the wiper's pieces (arm, blade, caps), and the blade's two ends. Every
+   * piece of the parts lying wholly within `reach` of a wiper's lines is that wiper's.
+   */
+  lines?: [number, number][][];
+  blade: [[number, number], [number, number]];
+  /** How far the blade sweeps up the glass (degrees). */
+  sweep: number;
+  /** Parked in the middle of its sweep, swinging half of it each way (a single wiper upright in the middle). */
+  centre?: boolean;
 }
 
 /** A painted piece cut out of a named part of the GLB (e.g. wing end plates out of the trim), see splitRecolor() in car-gltf.ts. */

@@ -28,8 +28,17 @@ const WIPE = 0.08;
 const BODY_AT = 1800;
 const GRIME = 0.18;
 const GRIME_AT = 3000;
+/**
+ * Paint wear (`wear`): a rally car starts a stage with some (WEAR_BASE: chips from earlier events), then the gravel adds
+ * to it over loose-ground metres (WEAR_AT the e-fold); tarmac never takes it away.
+ */
+const WEAR_BASE = 0.3;
+const WEAR_AT = 6000;
 /** Road grime (tarmac): a grey-brown film. */
 const GRIME_COLOR = new Color(0x4d463f);
+
+/** How quickly `dusting` follows the ground (s). */
+const DUSTING_S = 1.5;
 
 export class TyreDust {
   /** Loose-ground metres so far (wiped down on tarmac). */
@@ -37,17 +46,23 @@ export class TyreDust {
   step = 0;
   /** Linear colour of the dust on the tyres. */
   readonly color = new Color(FIRST_DUST);
+  /** Loose-ground metres so far, never wiped (paint wear). */
+  worn = 0;
   /** Metres driven on any ground (road grime on the body). */
   driven = 0;
   /** Linear colour of the dirt on the body (`bodyDirt`). */
   readonly bodyColor = new Color();
+  /** Loose-ground metres a second, over the last second or two: the dust the car raises now (the wipers run on it). */
+  dusting = 0;
   private weight = 0;
   private readonly c = new Color();
 
   reset(): void {
     this.amount = 0;
+    this.worn = 0;
     this.driven = 0;
     this.weight = 0;
+    this.dusting = 0;
     this.step = 0;
     this.color.setHex(FIRST_DUST);
   }
@@ -56,6 +71,7 @@ export class TyreDust {
   update(dt: number, v: Vehicle): boolean {
     const n = v.wheels.length;
     this.driven += Math.abs(v.speed) * dt;
+    const was = this.worn;
     for (const w of v.wheels) {
       if (!w.contact) continue;
       const d = (Math.abs(v.speed) * dt) / n;
@@ -65,11 +81,15 @@ export class TyreDust {
       const gain = d * s.loose * (OFF_ROAD[s.id] ?? 1) * (1 + slide);
       if (gain > 0) {
         this.amount += gain;
+        this.worn += gain;
         // Colour: running mix, recent ground counting as much as the old (the newest dust sits on top).
         this.weight = Math.min(this.weight + gain, 400);
         this.color.lerp(this.c.setHex(s.dustColor), gain / this.weight);
       } else this.amount = Math.max(0, this.amount - d * WIPE);
     }
+    if (dt > 0)
+      this.dusting +=
+        ((this.worn - was) / dt - this.dusting) * Math.min(1, dt / DUSTING_S);
     let step = 0;
     for (let i = 0; i < STEP_AT.length; i++)
       if (this.amount >= STEP_AT[i]) step = i;
@@ -80,6 +100,11 @@ export class TyreDust {
 
   get level(): number {
     return TYRE_DUST_LEVELS[this.step];
+  }
+
+  /** Paint wear, WEAR_BASE..1 (engine/world-shading.ts `setCarDirt`: dulled gloss, stone chips, scuffs). */
+  get wear(): number {
+    return WEAR_BASE + (1 - WEAR_BASE) * (1 - Math.exp(-this.worn / WEAR_AT));
   }
 
   /**
