@@ -77,7 +77,7 @@ import {
   RAIL_KIND,
   type CatenaryMast,
 } from './railways';
-import { JUNCTION_ASPHALT, mouthCorners } from './junctions';
+import { JUNCTION_ASPHALT, mouthCorners, type Junction } from './junctions';
 import { streetDetail, type StreetDetail } from './street-detail';
 import { goreCushions, goreWedges, inGore } from './gore';
 import { onWheels, streetDressingInstances } from './street-dressing';
@@ -750,6 +750,7 @@ export class World implements GroundProvider {
         road: this.road,
         net: this.gen.paths,
         junctions: this.gen.junctions,
+        closureRow: (j) => this.closureRows.get(j),
         // The ground, not the top surface: under a stage-road span `analytic` is the deck.
         height: (x, z) => this.gen.height(x, z),
         pathHeight: (pi, a) => this.gen.pathHeight(pi, a),
@@ -1264,6 +1265,9 @@ export class World implements GroundProvider {
     return out;
   }
 
+  /** Where each closed junction's barrier row stands: metres up its side road (set by `junctionInstances`). */
+  private readonly closureRows = new Map<Junction, number>();
+
   /** Side-road mouths closed with a row of barriers (StageDef.closures; with `stageMargin` only along the stage). */
   junctionInstances(): ScatterInstance[] {
     const rule = this.stageDef.closures;
@@ -1395,12 +1399,19 @@ export class World implements GroundProvider {
         return g;
       };
       const setback = rule.setback ?? 4;
-      let t = 0;
-      while (t < 60 && gap(t) < setback) t += 0.5;
-      if (gap(t) < setback) continue;
+      // (a row placed by hand: this many metres up the side road, whatever the gap to the stage road)
+      const fixed = rule.rows?.find(
+        (r) => Math.hypot(r.x - j.x, r.z - j.z) < 6,
+      );
+      let t = fixed?.t ?? 0;
+      if (!fixed) {
+        while (t < 60 && gap(t) < setback) t += 0.5;
+        if (gap(t) < setback) continue;
+      }
       const cx = j.x + j.dx * t;
       const cz = j.z + j.dz * t;
       if (this.keptClear(cx, cz)) continue;
+      this.closureRows.set(j, t);
       for (let i = 0; i < n; i++) {
         const off = (i - (n - 1) / 2) * rule.length;
         const x = cx + Math.cos(rotY) * off;

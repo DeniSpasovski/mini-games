@@ -558,7 +558,6 @@ vRlP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`,
         `#include <common>
 varying vec3 vRlP;
 uniform mediump sampler2DArray tGround;
-uniform sampler2D tMacro;
 float rlCov = 0.0;`,
       )
       .replace(

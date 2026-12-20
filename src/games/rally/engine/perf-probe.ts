@@ -17,6 +17,8 @@ export interface ProbeResult {
   >;
   /** Heaviest instanced assets: "oak_tree lod2" -> instances / triangles. */
   assets: { name: string; instances: number; triangles: number }[];
+  /** One frame by pass (`probePasses`). */
+  passes?: Record<string, PassCost>;
 }
 
 export function probeScene(
@@ -112,4 +114,47 @@ export function probeScene(
       .sort((a, b) => b.triangles - a.triangles)
       .slice(0, 12),
   };
+}
+
+export interface PassCost {
+  calls: number;
+  triangles: number;
+}
+
+/**
+ * Draw calls and triangles of one `frame` by pass, named by the camera that draws: `named` ones, then shadow passes
+ * (no scene: the far shadow map), flat cameras (ground occlusion, post passes) and the rest. `renderer.info` alone only
+ * holds the last `render()` of a frame, its shadow pass included.
+ */
+export function probePasses(
+  renderer: WebGLRenderer,
+  named: [Camera, string][],
+  frame: () => void,
+): Record<string, PassCost> {
+  const out: Record<string, PassCost> = {};
+  const draw = renderer.renderBufferDirect;
+  const names = new Map(named);
+  renderer.renderBufferDirect = function (...args) {
+    const [camera, scene] = args;
+    const pass =
+      names.get(camera) ??
+      (scene === null
+        ? 'far shadow'
+        : (camera as { isOrthographicCamera?: boolean }).isOrthographicCamera
+          ? 'ground occlusion / post'
+          : 'other views');
+    const info = renderer.info.render;
+    const calls = info.calls;
+    const triangles = info.triangles;
+    draw.apply(this, args);
+    const e = (out[pass] ??= { calls: 0, triangles: 0 });
+    e.calls += info.calls - calls;
+    e.triangles += info.triangles - triangles;
+  };
+  try {
+    frame();
+  } finally {
+    renderer.renderBufferDirect = draw;
+  }
+  return out;
 }

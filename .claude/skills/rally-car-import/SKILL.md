@@ -330,6 +330,8 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   earlier `whole` boxes, flat gusset plates to `cage` by box. `cage` = light grey part material (worked example `cars/skoda-rally/`).
 - `parts.maxTriangles` (`stl-to-glb.mjs`): `{"interior": 24000}` pre-simplifies one part on its own before the global budget; raise
   `targetTriangles` by the same amount, or the body loses detail. At 6k the Fabia's seats, dash and wheel became shards.
+- `parts.exact` (`stl-to-glb.mjs`): `["headbulb", "headchrome"]` keeps small modelled parts triangle for triangle (the global pass
+  thins a lamp lens unevenly, which shows as dents; worked example `cars/norma-m20-fc/`).
 - **See-through glass**: set `model.glass` (tint + opacity) on a car whose model has a cockpit; without it the `glass` part is
   opaque (right for a model with an empty shell).
 - **Every material name in `parts.materials` must exist in `part-materials.ts`** (or be the body): an unknown name silently gets the

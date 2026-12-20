@@ -26,6 +26,8 @@ export interface DressingContext {
   road: Road;
   net?: PathNetwork;
   junctions: readonly Junction[];
+  /** Metres up a junction's side road where its closure row stands (spectators keep behind it). */
+  closureRow?: (j: Junction) => number | undefined;
   /** Ground height (the surface the street ribbons follow). */
   height: (x: number, z: number) => number;
   /** Road surface height of path `pi` at `along` m (decks are lifted). */
@@ -808,11 +810,14 @@ export function streetDressingInstances(
     }
     // Spectators stand along the verges, behind the barrier / beside the vehicles.
     const n = crowd?.perJunction ?? 0;
+    // (behind the closure row when the side road is closed further up than the usual 7 m)
+    const row = ctx.closureRow?.(j);
+    const from = row === undefined ? 7 : Math.max(7, row + 1.5);
     if (crowd && n > 0 && rng.chance(0.8)) {
       for (let i = 0; i < n; i++) {
         const side = i % 2 ? 1 : -1;
         const c = at(
-          7 + rng.range(0.5, Math.max(1, vehicleEnd - 6)) + (i >> 1) * 1.1,
+          from + rng.range(0.5, Math.max(1, vehicleEnd - 6)) + (i >> 1) * 1.1,
           side * (j.width / 2 - 0.5 - rng.next() * 0.4),
         );
         if (ctx.blocked(c.x, c.z, 0.5)) continue;

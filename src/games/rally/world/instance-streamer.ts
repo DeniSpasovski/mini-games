@@ -99,6 +99,13 @@ const SHARE = 3;
 const LAZY_BUDGET = 48 * 1024 * 1024;
 /** A level counts as unused after this many rebuilds without an instance (one per `rebuildDistance`: ~600 m). */
 const LAZY_GRACE = 60;
+/**
+ * A rebuild the camera has driven this far past (m) gets more time a frame, whatever the budget: +1 ms per BEHIND_STEP m
+ * further, up to BEHIND_MS. A sweep runs to ~1.2 km on the frame's spare 1 ms; at 150 km/h the grass came 200-300 m late.
+ */
+const BEHIND = 30;
+const BEHIND_STEP = 10;
+const BEHIND_MS = 6;
 /** Instances this close to the commit focus are always drawn (m). */
 const NEAR = 60;
 /** Re-pack the view window after the camera turned this far (rad). */
@@ -352,7 +359,14 @@ export class InstanceStreamer {
     }
     if (this.job) {
       const t0 = performance.now();
-      const budget = budgetMs ?? this.opts.budgetMs ?? 2;
+      const behind = Math.hypot(
+        focus.x - this.lastFocus.x,
+        focus.z - this.lastFocus.z,
+      );
+      const budget = Math.max(
+        budgetMs ?? this.opts.budgetMs ?? 2,
+        Math.min(BEHIND_MS, (behind - BEHIND) / BEHIND_STEP),
+      );
       const st = this.stats;
       while (performance.now() - t0 < budget) {
         const ts = performance.now();
@@ -1261,31 +1275,54 @@ export class InstanceStreamer {
           }
           const bucket = this.buckets.get(key)!;
           for (const m of bucket.meshes) m.visible = true;
-          // The fade programs too (a fade's first frame must not compile one).
           if (bucket.fades)
             bucket.meshes.forEach((m, pi) => {
-              const twin = new InstancedMesh(
-                m.geometry,
+              // The fade programs too (a fade's first frame must not compile one).
+              this.warmTwin(
+                m,
                 bucket.fadeMats[pi],
-                1,
+                bucket.fadeDepth[pi],
+                bucket.castShadow,
               );
-              // Same program inputs as the mesh: instance colours, shadows.
-              if (m.instanceColor)
-                twin.instanceColor = new InstancedBufferAttribute(
-                  new Float32Array(3).fill(1),
-                  3,
+              // A bucket already fading here (instances new to the stream fade in) draws its fade materials: the
+              // plain ones it draws once the fades end.
+              if (bucket.fading) {
+                this.warmTwin(
+                  m,
+                  bucket.plainMats[pi],
+                  bucket.plainDepth[pi],
+                  bucket.castShadow,
                 );
-              twin.customDepthMaterial = bucket.fadeDepth[pi];
-              twin.castShadow = bucket.castShadow;
-              twin.receiveShadow = m.receiveShadow;
-              twin.frustumCulled = false;
-              this.warmTwins.push(twin);
-              this.group.add(twin);
+                const pre = bucket.plainPre[pi];
+                if (pre) this.warmTwin(m, pre, undefined, false);
+              }
             });
         }
       }
     }
     this.parkCars?.prewarm();
+  }
+
+  /** A one-instance stand-in drawing `mesh`'s geometry with another material, until `settle`. */
+  private warmTwin(
+    mesh: InstancedMesh,
+    material: Material,
+    depth: Material | undefined,
+    castShadow: boolean,
+  ): void {
+    const twin = new InstancedMesh(mesh.geometry, material, 1);
+    // Same program inputs as the mesh: instance colours, shadows.
+    if (mesh.instanceColor)
+      twin.instanceColor = new InstancedBufferAttribute(
+        new Float32Array(3).fill(1),
+        3,
+      );
+    if (depth) twin.customDepthMaterial = depth;
+    twin.castShadow = castShadow;
+    twin.receiveShadow = mesh.receiveShadow;
+    twin.frustumCulled = false;
+    this.warmTwins.push(twin);
+    this.group.add(twin);
   }
 
   /** Re-apply visibility after prewarm/compile. */
