@@ -521,7 +521,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   the near material draws them (none past the first LOD band). Cost: the rubble scan is read only inside a patch (elsewhere one
   varying and a multiply); one more ground layer (~1.7 MB GPU with mips); `bankShade` needs ~25 % more height samples per 1 m
   chunk (a 4 m ring round it) and `rubbleAt` runs within 5 m of the road. Both are off unless the map sets them, and
-  the chunks are built in the terrain worker (on the page, time-sliced, only until it is ready).
+  the chunks are built in the terrain worker (on the page, time-sliced, where that is not ready, late or failed).
   Rock bands: a scatter rule with `outcrop` (asset `rock_outcrop`, two CC0 Poly Haven rock-face scans, `scripts/rocks/bake-outcrops.mjs`)
   grows a row of pieces along the contour from each point (`world/outcrops.ts`): faces down the slope, leant back, open backs
   buried, the row ends where the slope eases under `minSlope` or at the chunk edge (Vodno: the steep spurs).
@@ -1209,7 +1209,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Every map samples its terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`): it
   builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
-  answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
+  answer is late, and behind a loading screen (`LOADING_MS`) on a map without the low-detail ground below: a restart never opens
+  with holes. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
   One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
   the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,

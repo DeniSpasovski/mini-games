@@ -56,6 +56,8 @@ const COARSEN_LAST = 1e6;
 const URGENT_MS = 2.5;
 /** Tile builds handed to the terrain worker at once (`TerrainOptions.jobs`). */
 const MAX_INFLIGHT = 6;
+/** Budgets from here up (ms a frame) are loading screens', not driving. */
+const LOADING_MS = 30;
 /** A near tile whose worker answer is this late (ms) is built here instead: the car must never outrun it. */
 const STALE_MS = 120;
 /** Released tile geometries kept for reuse, oldest dropped first. */
@@ -135,7 +137,7 @@ export class TerrainRenderer {
   /** Builds handed to the terrain worker by `spareKey`: when sent, and the answer once it is in (null: build here). */
   private inflight = new Map<string, { t: number; r?: TerrainAnswer | null }>();
   private inflightOpen = 0;
-  /** Low-detail ground under the whole map where no tile is built yet (worker-fed maps only, far-ground.ts). */
+  /** Low-detail ground under the whole map where no tile is built yet (road network maps only, far-ground.ts). */
   private far?: FarGround;
   /** Tile builds still wanted (for loading screens / stats). */
   pending = 0;
@@ -263,8 +265,12 @@ export class TerrainRenderer {
     // the car is about to drive on) may take URGENT_MS whatever the frame's budget.
     const deadline0 = Math.max(t0 + budgetMs, performance.now() + 0.5);
     const urgent = Math.max(deadline0, t0 + URGENT_MS);
+    // (a loading screen has the time: without a far ground behind the tiles it builds them here, so the stage never opens
+    // with holes the worker has yet to fill)
     const jobs =
-      this.opts.jobs?.ready && !this.opts.jobs.failed
+      this.opts.jobs?.ready &&
+      !this.opts.jobs.failed &&
+      (this.far || budgetMs < LOADING_MS)
         ? this.opts.jobs
         : undefined;
     // the first build still waiting for the worker: `next` stays there, the builds after it go on
