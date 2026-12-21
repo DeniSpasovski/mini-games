@@ -281,7 +281,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
   material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
   cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
-  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not.
+  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not. One of the three
+  maps a frame, from a scene of its own holding just the picked meshes (all three at once only at the start and after a
+  jump, as a restart).
   `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
@@ -882,8 +884,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   in different orders): a sample's at-grade test is its own (`besideAtGrade`), and its ground lookups use their own
   nearest-way lists, not the ones the caller is still walking.
 - **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
-  each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
-  run end is still swept.
+  each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material and 512 m square, culled whole, then per piece; a tint per
+  Jersey section). A turned-down run end is still swept.
 - **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
   or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
   (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, breakable: it bursts into a sand spray (`game/sand-burst.ts`, the dust and gravel pools), is replaced by its hidden twin `sand_spill` (heap, torn shell, lid) and takes 3 % of the car's speed) only from the map's `cushion`
@@ -1071,6 +1073,10 @@ tools/        dev-only builders (stage cards)
 pages/        entry points listed in game.json; debug/ = tool page shell
 ```
 
+- **Lost WebGL context** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
+  far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
+  the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
+
 ## Performance rules (keep these)
 
 On a forest stage the CPU side of a frame is mostly draw submission (three.js + ANGLE), the GPU side mostly trees.
@@ -1115,7 +1121,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   at 16: a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
-- Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`).
+- Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`); a shadow-casting one (people close up)
+  is culled whole by the sphere round its instances (`bound`), in the main and the shadow pass.
 - Empty InstancedMeshes are hidden (each still costs a draw setup). A split by camera distance runs before the render
   (the road `DistanceCull` calls `userData.beforeRender`), not in `onBeforeRender`, which needs a visible mesh; the
   cull hides an empty InstancedMesh only under such a hook (nothing else would show it again once filled).

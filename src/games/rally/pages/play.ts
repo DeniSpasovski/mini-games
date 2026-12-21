@@ -279,6 +279,20 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     settings: loadSettings(),
   });
   beforeLeave = () => game.flushReplay();
+  // A lost WebGL context: the stage stops under a notice and reloads once the context is back.
+  let lostNotice: HTMLElement | undefined;
+  game.onContextLoss = (phase) => {
+    if (phase === 'lost') {
+      game.trackQuit('graphics');
+      lostNotice = overlay(
+        `<div class="box"><h2>Graphics reset</h2><div class="status">Reloading the stage…</div></div>`,
+        'loading',
+      );
+    } else {
+      lostNotice?.remove();
+      leaveTo(location.href, 'Graphics reset - reloading the stage…');
+    }
+  };
   (window as unknown as { __rally: RallyGame }).__rally = game;
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
   (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () => ({
