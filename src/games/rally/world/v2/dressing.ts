@@ -713,7 +713,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       const t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + BARRIER_OFF);
       for (const { kind, runs } of barrierPlan(net, field, w, side))
         for (const [s0, s1] of runs) {
-          // (a Jersey's free end turns down into the ground: its low last metres are no wall, mesh.ts JERSEY_END)
+          // (a Jersey's free end turns down into the ground: its low last metres are no wall, mesh-base.ts JERSEY_END)
           const cut = kind === 'jersey' ? JERSEY_END * 0.6 : 0;
           const a = s0 > w.cut0 + 1 ? s0 + cut : s0;
           const b = s1 < w.al.length - w.cut1 - 1 ? s1 - cut : s1;
@@ -783,7 +783,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
             s0,
             s1,
             (i: number) => {
-              // (a fill wall is a parapet on the ground, its face at PARAPET_IN as drawn (mesh.ts `walls`): solid from
+              // (a fill wall is a parapet on the ground, its face at PARAPET_IN as drawn (mesh-walls.ts `walls`): solid
+              // from
               // there out, not from the template's cut-wall line half a metre behind it)
               const tt =
                 kind === WALL_CUT ? t(i) : sg * (foot + PARAPET_IN + 0.3);
@@ -856,7 +857,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       }
     }
   }
-  // a surveyed bridge's parapets along its fascias (`NetworkDef.bridges`, mesh.ts surveyedBridge)
+  // a surveyed bridge's parapets along its fascias (`NetworkDef.bridges`, mesh-decks.ts surveyedBridge)
   for (const b of net.bridges)
     for (const v of [0, 1]) {
       const n = 12;
@@ -870,7 +871,7 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
         push(boxAlong(ax, az, bx, bz, y - 0.1, b.parapet + 0.1, 0.4));
       }
     }
-  // park fountains: the basin rim (v2/mesh.ts `fountain`)
+  // park fountains: the basin rim (v2/mesh-street-space.ts `fountain`)
   for (const pk of net.parks)
     for (const f of pk.fountains)
       out.push({

@@ -68,6 +68,11 @@ import { type MarkRow, MarkingBuilder } from './street-markings-mesh';
 import { stageSignMeshJob } from './stage-sign-mesh';
 import { buildingMeshJob } from './building-mesh';
 import { waterMeshJob } from './water-mesh';
+import {
+  filledStageLines,
+  linedMaterial,
+  syncLined,
+} from './v2/stage-line-shader';
 import { netMeshJob, plainTwin, stageEdges } from './v2/mesh';
 import { reedBedMeshJob } from './reed-bed';
 import type { World } from './world';
@@ -559,7 +564,7 @@ function junctionBlend(mouths: Mouth[], x: number, z: number): number {
 
 /**
  * The junction asphalt's weight at a point (`junctionBlend` over the world's mouths): a v2 side way under the map's own
- * stage ribbon (`NetworkDef.sideMouths`) fades into its mouth as a v1 side road does (v2/mesh.ts `waySurface`).
+ * stage ribbon (`NetworkDef.sideMouths`) fades into its mouth as a v1 side road does (v2/mesh-ways.ts `waySurface`).
  */
 export function mouthBlendAt(world: World, x: number, z: number): number {
   return junctionBlend(junctionMouths(world), x, z);
@@ -871,6 +876,7 @@ function stageSides(world: World): { l: Float64Array; r: Float64Array } {
 
 /** The stage road ribbon, one mesh per segment, and the dirt fade at its surface changes. */
 function* stageRoadJob(world: World, group: Group): Generator<void> {
+  const lines = filledStageLines(world);
   const samples = world.road.samples;
   // Analytic sampling: same values as the heightfield at grid points, without
   // generating the 1 m cache along the whole road at load.
@@ -940,6 +946,8 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     const rwB = worn ? new Uint8Array(nv * 4) : null;
     const rwC = worn ? new Uint8Array(nv * 2) : null;
     const blends = !!JUNCTION_OF[segTex as RoadSurfaceId];
+    // (`?lines=shader`, dev only: the network's stage lines drawn by this ribbon's shader; road distance + 1, lateral)
+    const sl = lines ? new Float32Array(nv * 2) : null;
     for (let r = 0; r < rows; r++) {
       const s = samples[start + r];
       const onBridge = !!world.road.bridgeAt(s.dist);
@@ -969,6 +977,10 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
         nor[v * 3 + 1] = nTmp.y;
         nor[v * 3 + 2] = nTmp.z;
         uv[v * 2] = 1 - (ACROSS[c] + 1.04) / 2.08;
+        if (sl) {
+          sl[v * 2] = s.dist + 1;
+          sl[v * 2 + 1] = lat;
+        }
         // Gravel: metres across from the line cars drive (+ left), to the road's edge, and how far the line cuts into
         // the bend, for the wheel tracks and the loose gravel (world/gravel-road.ts).
         if (grX) {
@@ -1065,6 +1077,10 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
         uv[k * 2] = skirtU(uv[e * 2], 1 / (2.08 * hw));
         uv[k * 2 + 1] = uv[e * 2 + 1];
         jw[k] = jw[e];
+        if (sl) {
+          sl[k * 2] = sl[e * 2];
+          sl[k * 2 + 1] = sl[e * 2 + 1];
+        }
         if (grX) for (let i = 0; i < 3; i++) grX[k * 3 + i] = grX[e * 3 + i];
         if (rwA && rwB) {
           for (let i = 0; i < 3; i++) rwA[k * 3 + i] = rwA[e * 3 + i];
@@ -1087,6 +1103,7 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     g.setAttribute('uv', new BufferAttribute(uv, 2));
     g.setAttribute('jw', new BufferAttribute(jw, 1));
     if (grX) g.setAttribute('grX', new BufferAttribute(grX, 3));
+    if (sl) g.setAttribute('sl', new BufferAttribute(sl, 2));
     if (rwA && rwB) {
       g.setAttribute('rwA', new BufferAttribute(rwA, 3));
       g.setAttribute('rwB', new BufferAttribute(rwB, 4, true));
@@ -1094,15 +1111,14 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     }
     g.setIndex(idx);
     g.computeBoundingSphere();
-    const mesh = new Mesh(
-      g,
-      getRoadMaterial(
-        ribbonSurface(world, samples[start].dist).texture,
-        0,
-        undefined,
-        ribbonSurface(world, samples[start].dist).tone,
-      ),
+    const mat = getRoadMaterial(
+      ribbonSurface(world, samples[start].dist).texture,
+      0,
+      undefined,
+      ribbonSurface(world, samples[start].dist).tone,
     );
+    const mesh = new Mesh(g, lines ? linedMaterial(mat, lines) : mat);
+    if (lines) mesh.onBeforeRender = () => syncLined(mesh.material as Material);
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     // Before the terrain (0): its fragments under the road fail the depth test and are never shaded.
