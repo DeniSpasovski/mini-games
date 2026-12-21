@@ -5,7 +5,7 @@ map's baked network.json is rewritten as a second stage of the same map.
     python scripts/realmap/reverse_stage.py scripts/realmap/jackie-westbound.json
 
 Config: {"from": forward map folder, "out": edits file, "route": menu outline file, "origin", "chain": [edge ids of the new stage in driving
-order], "runout": m, "surveyWidthsFrom", "templateWidth": the parkway template's pavement (m; the survey's end tapers to it), "routeSmoothSigma", "routeTolerance", "minCornerRadius"}.
+order], "runout": m, "routeSmoothSigma", "routeTolerance", "minCornerRadius"}.
 
 - The chain's edges become the stage (control points smoothed as network.py does, bridge / under spans, surveyed
   widths per station); their nodes get their stage metres.
@@ -29,23 +29,7 @@ import bake  # noqa: E402
 from network import ROOT, extend_stage  # noqa: E402
 
 WIDE = 99.0  # a surveyed width wider than any template: the template's own
-WIDTH_TAPER = 160.0  # m over which a surveyed stretch widens back to the template's width (no sudden jog)
 STEP = 8.0  # m between the forward stage's sampled points on its new edges
-
-
-def taper_widths(rows, tpl_w, length=WIDTH_TAPER):
-    """`rows` ([m, width] by station) with WIDE rows next to a surveyed stretch easing from its width to `tpl_w` over
-    `length` m: the edges move out gradually where the survey ends instead of jumping to the template's."""
-    surveyed = [(m, w) for m, w in rows if w < WIDE]
-    if not surveyed:
-        return
-    for row in rows:
-        if row[1] < WIDE:
-            continue
-        for m, w in surveyed:
-            d = abs(row[0] - m)
-            if d < length and w < tpl_w:
-                row[1] = min(row[1], round(w + (tpl_w - w) * d / length, 2))
 
 
 def centripetal(cps, step=1.0):
@@ -272,11 +256,6 @@ def main():
                 q = p[int(np.searchsorted(pa, row[0]).clip(0, len(p) - 1))]
                 if fwd_m(*q) < wf:
                     row[1] = WIDE
-        tpl_w = cfg.get('templateWidth')
-        if tpl_w:
-            taper_widths(widths, tpl_w)
-            for e in new_edges:
-                taper_widths(e.get('widths', []), tpl_w)
 
     # --- 3. assemble ---------------------------------------------------------------------------------------------
     chain_ids = {e['id'] for e in chain}

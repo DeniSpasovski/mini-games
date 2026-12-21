@@ -181,6 +181,8 @@ export const jackieMap: MapDef = {
     // (the city map's roadbed outlines run inside the painted edge lines before Kew Gardens: 2024 aerial photo, 6.6-7.6
     // m between the lines at 900-6 200 m, the template's two 3.6 m lanes; from Kew Gardens on the kerbs do narrow it)
     surveyWidthsFrom: 6700,
+    // (easing out to the template's width before it: no jog in the lines; the Westbound's own survey ends at its 1 360 m)
+    surveyWidthsTaper: 160,
     // the bends banked to the inside, 4-7 % on the long middle sweeps (USGS 3DEP lidar, scripts/realmap/lidar_bank.py)
     falls: falls.falls,
     // (and the other carriageway's height over ours: 0.2-0.5 m higher past the start, 230-700 m)

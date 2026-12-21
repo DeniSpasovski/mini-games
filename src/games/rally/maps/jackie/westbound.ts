@@ -209,17 +209,6 @@ function westbound(map: MapDef): MapDef {
       crownClearHigh: map.realTrees.crownClearHigh?.map(span),
     },
     roadside: [
-      // The tall twin-arm masts on the median barrier through Kew Gardens (the map's 7 340-7 800 m), from where the
-      // Grand Central ramp has merged (its wide pavement before: a mast would stand in the lane)
-      {
-        asset: 'twin_lamp',
-        every: 46,
-        side: 'left',
-        offset: 0.45,
-        from: 620,
-        to: rev(7340),
-        faceRoad: true,
-      },
       // Crowds at the start, the splits and the finish (behind the barriers; on the right at the finish lies the hatched
       // gore of The Jackie's entrance lane and that lane, open to traffic: the fans there stand on the grass past it)
       {
@@ -259,6 +248,34 @@ function westbound(map: MapDef): MapDef {
         faceRoad: true,
       },
     ],
-    props: map.props.map(worldProp),
+    // (and the map's masts on the median barrier, where the map's stage puts them: one row on the barrier both ways)
+    props: [...map.props.map(worldProp), ...medianMasts(map, fwdRoad)],
   };
+}
+
+/**
+ * The map's roadside rows on the median barrier (`twin_lamp` on the left), placed as the map's stage road places them
+ * (scatter.ts: half width + offset out from its centre line, facing the road) as world props: the same masts on both
+ * stages.
+ */
+function medianMasts(map: MapDef, fwdRoad: Road): PropPlacement[] {
+  const out: PropPlacement[] = [];
+  for (const r of map.roadside ?? []) {
+    if (r.asset !== 'twin_lamp' || r.side !== 'left' || !r.every) continue;
+    for (
+      let a = r.from ?? r.every / 2;
+      a <= (r.to ?? fwdRoad.length);
+      a += r.every
+    ) {
+      const s = fwdRoad.at(a);
+      const lat = s.halfWidth + r.offset;
+      out.push({
+        asset: r.asset,
+        x: s.x + s.tz * lat,
+        z: s.z - s.tx * lat,
+        rotY: ((Math.atan2(s.tx, s.tz) - Math.PI / 2) * 180) / Math.PI,
+      });
+    }
+  }
+  return out;
 }

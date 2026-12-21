@@ -154,6 +154,33 @@ const WIDTH_CONTACT = 0.3;
 /** A mainline's surveyed width eases back to its template over this many m into an end at a junction / bore (m). */
 const WIDTH_END_EASE = 40;
 
+/** A surveyed width this wide or wider stands for the template's own (scripts/realmap/reverse_stage.py WIDE). */
+const SURVEY_WIDE = 99;
+
+/**
+ * Width rows ([m, width] by station) with the rows flagged `tpl` at the template's width `tplW`, or with `taper` m: easing
+ * there from the nearest narrower surveyed row's width to the template's over `taper` m along (the edges move out
+ * gradually where the survey ends, no sudden jog in the lines).
+ */
+function templateWidths(
+  rows: [number, number][],
+  tpl: boolean[],
+  tplW: number,
+  taper: number,
+): [number, number][] {
+  return rows.map(([m, wd], i) => {
+    if (!tpl[i]) return [m, wd];
+    let v = Math.max(wd, tplW);
+    if (taper > 0)
+      for (let j = 0; j < rows.length; j++) {
+        const d = Math.abs(rows[j][0] - m);
+        if (tpl[j] || d >= taper || rows[j][1] >= tplW) continue;
+        v = Math.min(v, rows[j][1] + ((tplW - rows[j][1]) * d) / taper);
+      }
+    return [m, v];
+  });
+}
+
 /** Pavement scale of way `w` at s m along from its surveyed widths per station (1 = template / none). */
 function widthK(w: Way, s: number): number {
   const wd = w.widths;
@@ -1261,10 +1288,17 @@ export class Network {
     this.holdTunnels(data, road);
     // (the survey narrows the parkway only from `surveyWidthsFrom` on: the template's width before it)
     const from = def.surveyWidthsFrom;
-    if (from !== undefined && data.stage.widths?.length) {
+    const taper = def.surveyWidthsTaper ?? 0;
+    if ((from !== undefined || taper > 0) && data.stage.widths?.length) {
       const tplW = this.stage.sec.paveL + this.stage.sec.paveR;
-      data.stage.widths = data.stage.widths.map(([m, wd]) =>
-        m < from ? [m, Math.max(wd, tplW)] : [m, wd],
+      const rows = data.stage.widths;
+      data.stage.widths = templateWidths(
+        rows,
+        rows.map(
+          ([m, wd]) => wd >= SURVEY_WIDE || (from !== undefined && m < from),
+        ),
+        tplW,
+        taper,
       );
     }
     if (data.stage.widths?.length) {
@@ -1305,7 +1339,7 @@ export class Network {
       this.nodes.get(w.nodes[0])?.ends.push({ way: w, atEnd: false });
       this.nodes.get(w.nodes[1])?.ends.push({ way: w, atEnd: true });
     }
-    if (from !== undefined) this.surveyWidthsFrom(from);
+    if (from !== undefined || taper > 0) this.surveyWidthsFrom(from, taper);
     // a mainline's surveyed width carries on only through a joint with another surveyed one
     for (const w of this.ways)
       if (!w.stage && w.widths)
@@ -5725,15 +5759,20 @@ export class Network {
     return d;
   }
 
-  /** `NetworkDef.surveyWidthsFrom`: a limited-access mainline's survey stations beside the stage before it at template width. */
-  private surveyWidthsFrom(from: number): void {
+  /**
+   * `NetworkDef.surveyWidthsFrom`: a limited-access mainline's survey stations beside the stage before it at template
+   * width (and `surveyWidthsTaper`: easing there from the surveyed stretch, as the stage's own).
+   */
+  private surveyWidthsFrom(from: number | undefined, taper: number): void {
     const st = this.stage;
     const scale = st.widths?.scale ?? 1;
     const pt = { x: 0, z: 0, tx: 0, tz: 0 };
     for (const w of this.ways) {
       if (w.stage || !w.widths || !/^(motorway|trunk)$/.test(w.kind)) continue;
       const tplW = w.sec.paveL + w.sec.paveR;
-      w.widths.st = w.widths.st.map(([m, wd]) => {
+      const tpl = w.widths.st.map(([m, wd]) => {
+        if (wd >= SURVEY_WIDE) return true;
+        if (from === undefined) return false;
         pointAt(w.al, Math.min(w.al.length, m), pt);
         let bd = Infinity;
         let bs = 0;
@@ -5744,8 +5783,9 @@ export class Network {
             bs = st.al.s[i];
           }
         }
-        return bs * scale < from ? [m, Math.max(wd, tplW)] : [m, wd];
+        return bs * scale < from;
       });
+      w.widths.st = templateWidths(w.widths.st, tpl, tplW, taper);
     }
   }
 
