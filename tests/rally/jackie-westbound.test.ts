@@ -47,6 +47,11 @@ test('jackie westbound drives the westbound carriageway of the same world', () =
   const a = world.stageRoad.at(500);
   const b = world.stageRoad.at(world.stageRoad.length - 500);
   expect(b.x).toBeLessThan(a.x - 3000);
+  // ... on the road's own surface all the way, run-up included (no chord across where a way was joined back to front)
+  for (let m = 0; m <= world.stageRoad.length; m += 5) {
+    const s = world.stageRoad.at(m);
+    expect(Math.abs(s.y - world.heightAt(s.x, s.z))).toBeLessThan(0.2);
+  }
   // ... never on The Jackie's own carriageway
   const q = newRoadQuery();
   for (let m = 600; m < world.stageRoad.length - 300; m += 50) {
