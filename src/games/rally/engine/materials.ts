@@ -36,6 +36,7 @@ export type MaterialId =
   | 'foliage_card_reeds_dry'
   | 'foliage_card_reeds_old'
   | 'foliage_card_weeds_rust'
+  | 'foliage_card_weeds_flower'
   | 'foliage_card_ferns'
   | 'foliage_card_ferns_autumn'
   | 'grass_blade'
@@ -154,6 +155,7 @@ const FOLIAGE: MaterialId[] = [
   'foliage_card_reeds_dry',
   'foliage_card_reeds_old',
   'foliage_card_weeds_rust',
+  'foliage_card_weeds_flower',
   'foliage_card_ferns',
   'foliage_card_ferns_autumn',
 ];
@@ -231,6 +233,17 @@ export function getMaterial(id: MaterialId): Material {
         vertexColors: true,
         map: plantSheet('weeds'),
         color: new Color(...cardColor('weeds')),
+        alphaTest: 0.5,
+        side: DoubleSide,
+        roughness: 1,
+      });
+      break;
+    case 'foliage_card_weeds_flower':
+      // Flowering forbs (engine/plants/weeds-flower.webp, scripts/plants/bake-seasons.py).
+      m = new MeshStandardMaterial({
+        vertexColors: true,
+        map: plantSheet('weeds-flower'),
+        color: new Color(...cardColor('weeds-flower')),
         alphaTest: 0.5,
         side: DoubleSide,
         roughness: 1,

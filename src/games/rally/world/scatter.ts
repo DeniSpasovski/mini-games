@@ -54,6 +54,8 @@ const CARPET_GRASS = new Set([
 const R2_A = 0.7548776662466927;
 const R2_B = 0.5698402909980532;
 const GRASS_X = Number(urlParam('grassx') ?? 1) || 1;
+/** Trial colour multiplier on the grass cards, `?grasstone=r,g,b` (linear; on top of the rule's own tint). */
+const GRASS_TONE = urlParam('grasstone')?.split(',').map(Number);
 
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
 export interface ScatterContext {
@@ -1184,7 +1186,17 @@ export class ScatterField {
           scale: fit,
           tiltX,
           tiltZ,
-          ...(rule.tint ? { tint: rule.tint } : {}),
+          ...(grassy && GRASS_TONE?.length === 3
+            ? {
+                tint: GRASS_TONE.map((c, k) => c * (rule.tint?.[k] ?? 1)) as [
+                  number,
+                  number,
+                  number,
+                ],
+              }
+            : rule.tint
+              ? { tint: rule.tint }
+              : {}),
           ...(weight !== 1 ? { weight } : {}),
           ...(deep ? { deep } : {}),
         };

@@ -529,6 +529,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: [{ maxDistance: 120, castShadow: false }],
   },
   {
+    id: 'flower_weeds',
+    name: 'Flowering weeds',
+    category: 'vegetation',
+    fade: true,
+    description:
+      'Flowering forbs of late-summer verges: the green nettle cards with white and yellow flower heads (no collision, detail layer only).',
+    variants: 3,
+    lods: [{ maxDistance: 120, castShadow: false }],
+  },
+  {
     id: 'dry_weeds',
     name: 'Dry weeds',
     category: 'vegetation',

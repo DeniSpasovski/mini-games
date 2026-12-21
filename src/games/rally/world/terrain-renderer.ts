@@ -24,6 +24,7 @@ import {
   setGroundTint,
 } from './terrain-material';
 import { setTurfColours, TURF_SHELLS, TurfShells } from './turf-shells';
+import { urlParam } from '../engine/url-param';
 import { RENDER_MARGIN, type World } from './world';
 
 /**
@@ -164,8 +165,11 @@ export class TerrainRenderer {
       z0: Math.floor((b.minZ - RENDER_MARGIN) / cs),
       z1: Math.floor((b.maxZ + RENDER_MARGIN) / cs),
     };
+    // (trial: `?groundgrass=rrggbb` overrides the map's grass ground colour)
+    const groundTint = world.map.environment.groundTint;
+    const grass = urlParam('groundgrass');
     setGroundTint(
-      world.map.environment.groundTint,
+      groundTint && grass ? { ...groundTint, grass: `#${grass}` } : groundTint,
       mapSeason(world.map.environment),
     );
     if (this.turf) this.setTurf();

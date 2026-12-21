@@ -28,6 +28,7 @@ import fernsAutumnUrl from './plants/ferns-autumn.webp';
 import reedsAutumnUrl from './plants/reeds-autumn.webp';
 import reedsWinterUrl from './plants/reeds-winter.webp';
 import weedsRustUrl from './plants/weeds-rust.webp';
+import weedsFlowerUrl from './plants/weeds-flower.webp';
 
 /** The baked atlases plus their season sheets (scripts/plants/bake-seasons.py). */
 const PLANT_SHEETS = { ...BAKED_SHEETS, ...SEASON_SHEETS };
@@ -47,6 +48,7 @@ const URLS: Record<PlantSheet, string> = {
   'reeds-autumn': reedsAutumnUrl,
   'reeds-winter': reedsWinterUrl,
   'weeds-rust': weedsRustUrl,
+  'weeds-flower': weedsFlowerUrl,
 };
 
 /** The grass sheet of a kind. */
@@ -98,6 +100,7 @@ export const SHEET_GAIN: Record<PlantSheet, RGB> = {
   'reeds-autumn': [0.72, 0.62, 0.46],
   'reeds-winter': [0.66, 0.64, 0.6],
   'weeds-rust': [1.15, 1.1, 1.05],
+  'weeds-flower': [1.1, 1.15, 1.15],
 };
 
 /**
@@ -283,6 +286,7 @@ const ASSET_SHEETS: Record<string, PlantSheet[]> = {
   reeds_old: ['reeds-winter'],
   reeds_young: ['reeds'],
   rust_weeds: ['weeds-rust'],
+  flower_weeds: ['weeds-flower'],
   fern: ['ferns'],
   fern_autumn: ['ferns-autumn'],
 };
