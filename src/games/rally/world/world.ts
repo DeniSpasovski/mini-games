@@ -53,7 +53,7 @@ import {
 import { overheadSigns, type OverheadSigns } from './overhead-signs';
 import {
   barrierLateral,
-  barrierPoint,
+  barrierPointInfo,
   lowWaterData,
   medianHandover,
 } from './v2/mesh';
@@ -821,6 +821,17 @@ export class World implements GroundProvider {
       this.stage,
       !!this.stageDef.reverse,
       this.stageDef.finishSign,
+      this.gen.net && this.gen.netField
+        ? (along, side) =>
+            lineBarrierInfo(
+              this.gen.net!,
+              this.gen.netField!,
+              this.stageRoad,
+              this.road,
+              along,
+              side,
+            )
+        : undefined,
     );
     for (const c of this.signs.colliders) this.scatter.addFixedCollider(c);
     // The arch blowers' generators (stage-signs.ts).
@@ -1990,6 +2001,40 @@ export class World implements GroundProvider {
  * line there, either way round), or of this stage's own barrier on that side of the line (the median's Jersey is the
  * stage's, `medianHandover`): a gantry of the map on a stage on another line stands on it (`overheadSigns` line).
  */
+function lineBarrierInfo(
+  net: Network,
+  field: NetField,
+  line: Road,
+  road: Road,
+  along: number,
+  side: 1 | -1,
+): { t: number; kind: string } | undefined {
+  const s = line.at(along);
+  const off = (b: { pt: [number, number]; kind: string } | undefined) =>
+    b && {
+      t: (b.pt[0] - s.x) * s.tz - (b.pt[1] - s.z) * s.tx,
+      kind: b.kind,
+    };
+  const on = field.pavingWay(s.x, s.z);
+  if (on) {
+    const { w, p } = on;
+    const same = w.al.tx[p.i] * s.tx + w.al.tz[p.i] * s.tz >= 0;
+    const b = off(
+      barrierPointInfo(net, field, w, p.s, (side === 1) === same ? 0 : 1),
+    );
+    if (b) return b;
+  }
+  const q = road.query(s.x, s.z, newRoadQuery());
+  if (!q.found) return undefined;
+  let best: { t: number; kind: string } | undefined;
+  for (const sd of [0, 1] as const) {
+    const b = off(barrierPointInfo(net, field, net.stage, q.along, sd));
+    if (!b || Math.sign(b.t) !== side || Math.abs(b.t) > LINE_REACH) continue;
+    if (!best || Math.abs(b.t) < Math.abs(best.t)) best = b;
+  }
+  return best;
+}
+
 function lineBarrier(
   net: Network,
   field: NetField,
@@ -1998,28 +2043,7 @@ function lineBarrier(
   along: number,
   side: 1 | -1,
 ): number | undefined {
-  const s = line.at(along);
-  const off = (pt: [number, number] | undefined) =>
-    pt && (pt[0] - s.x) * s.tz - (pt[1] - s.z) * s.tx;
-  const on = field.pavingWay(s.x, s.z);
-  if (on) {
-    const { w, p } = on;
-    const same = w.al.tx[p.i] * s.tx + w.al.tz[p.i] * s.tz >= 0;
-    const t = off(
-      barrierPoint(net, field, w, p.s, (side === 1) === same ? 0 : 1),
-    );
-    if (t !== undefined) return t;
-  }
-  const q = road.query(s.x, s.z, newRoadQuery());
-  if (!q.found) return undefined;
-  let best: number | undefined;
-  for (const sd of [0, 1] as const) {
-    const t = off(barrierPoint(net, field, net.stage, q.along, sd));
-    if (t === undefined || Math.sign(t) !== side || Math.abs(t) > LINE_REACH)
-      continue;
-    if (best === undefined || Math.abs(t) < Math.abs(best)) best = t;
-  }
-  return best;
+  return lineBarrierInfo(net, field, line, road, along, side)?.t;
 }
 
 /** `lineBarrier` takes this stage's barrier within this far of the map's line (m): the median between the two. */

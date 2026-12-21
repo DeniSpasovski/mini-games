@@ -9851,7 +9851,18 @@ export function barrierLateral(
   s: number,
   side: 0 | 1,
 ): number | undefined {
-  for (const { runs } of barrierPlan(net, field, w, side))
+  return barrierInfo(net, field, w, s, side)?.lat;
+}
+
+/** `barrierLateral` and the barrier's kind (`jersey` or a rail kind) at that spot. */
+export function barrierInfo(
+  net: Network,
+  field: NetField,
+  w: Way,
+  s: number,
+  side: 0 | 1,
+): { lat: number; kind: string } | undefined {
+  for (const { kind, runs } of barrierPlan(net, field, w, side))
     for (const [a, b] of runs) {
       if (s < a || s > b) continue;
       const fr = frameAt(w, s);
@@ -9860,7 +9871,7 @@ export function barrierLateral(
         sg *
         ((side === 0 ? w.sec.paveL : w.sec.paveR) +
           barrierOff(w, side, fr.i, fr.f));
-      return sideShift(fr, side) + t;
+      return { lat: sideShift(fr, side) + t, kind };
     }
   return undefined;
 }
@@ -9873,8 +9884,19 @@ export function barrierPoint(
   s: number,
   side: 0 | 1,
 ): [number, number] | undefined {
-  const t = barrierLateral(net, field, w, s, side);
-  return t === undefined ? undefined : lat(frameAt(w, s), t);
+  return barrierPointInfo(net, field, w, s, side)?.pt;
+}
+
+/** `barrierPoint` and the barrier's kind. */
+export function barrierPointInfo(
+  net: Network,
+  field: NetField,
+  w: Way,
+  s: number,
+  side: 0 | 1,
+): { pt: [number, number]; kind: string } | undefined {
+  const b = barrierInfo(net, field, w, s, side);
+  return b && { pt: lat(frameAt(w, s), b.lat), kind: b.kind };
 }
 
 /** A precast Jersey section's model (m along) and a W-beam panel's (two post spacings). */
