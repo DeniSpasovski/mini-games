@@ -47,7 +47,7 @@ describe.each(
     const q = newRoadQuery();
     const bad = fans
       .filter((i) => {
-        world.road.query(i.x, i.z, q);
+        world.stageRoad.query(i.x, i.z, q);
         return (
           (q.found && q.distance < q.halfWidth + 3) ||
           world.buildings.contains(i.x, i.z, 0)

@@ -154,7 +154,7 @@ const WIDTH_CONTACT = 0.3;
 /** A mainline's surveyed width eases back to its template over this many m into an end at a junction / bore (m). */
 const WIDTH_END_EASE = 40;
 
-/** A surveyed width this wide or wider stands for the template's own (scripts/realmap/reverse_stage.py WIDE). */
+/** A surveyed width this wide or wider stands for the template's own. */
 const SURVEY_WIDE = 99;
 
 /**

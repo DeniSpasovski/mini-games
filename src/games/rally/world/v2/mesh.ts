@@ -9850,8 +9850,10 @@ export function barrierLateral(
   w: Way,
   s: number,
   side: 0 | 1,
+  /** Plans already made, by `w.index * 2 + side` (many lookups on the same ways). */
+  plans?: Map<number, ReturnType<typeof barrierPlan>>,
 ): number | undefined {
-  return barrierInfo(net, field, w, s, side)?.lat;
+  return barrierInfo(net, field, w, s, side, plans)?.lat;
 }
 
 /** `barrierLateral` and the barrier's kind (`jersey` or a rail kind) at that spot. */
@@ -9861,8 +9863,15 @@ export function barrierInfo(
   w: Way,
   s: number,
   side: 0 | 1,
+  plans?: Map<number, ReturnType<typeof barrierPlan>>,
 ): { lat: number; kind: string } | undefined {
-  for (const { kind, runs } of barrierPlan(net, field, w, side))
+  const key = w.index * 2 + side;
+  let plan = plans?.get(key);
+  if (!plan) {
+    plan = barrierPlan(net, field, w, side);
+    plans?.set(key, plan);
+  }
+  for (const { kind, runs } of plan)
     for (const [a, b] of runs) {
       if (s < a || s > b) continue;
       const fr = frameAt(w, s);
