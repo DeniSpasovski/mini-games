@@ -8071,6 +8071,31 @@ interface ArchOpening {
 }
 const archCache = new WeakMap<Network, ArchOpening[]>();
 
+type XZ = { x: number; z: number };
+
+/** How many times segment a-b crosses way `l`'s centreline. */
+function centreCrossings(l: Way, a: XZ, b: XZ): number {
+  const { n, x, z } = l.al;
+  const side = (
+    px: number,
+    pz: number,
+    qx: number,
+    qz: number,
+    rx: number,
+    rz: number,
+  ): number => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  let k = 0;
+  for (let i = 0; i + 1 < n; i++) {
+    const d1 = side(a.x, a.z, b.x, b.z, x[i], z[i]);
+    const d2 = side(a.x, a.z, b.x, b.z, x[i + 1], z[i + 1]);
+    if (d1 * d2 > 0) continue;
+    const d3 = side(x[i], z[i], x[i + 1], z[i + 1], a.x, a.z);
+    const d4 = side(x[i], z[i], x[i + 1], z[i + 1], b.x, b.z);
+    if (d3 * d4 <= 0 && d1 !== d2) k++;
+  }
+  return k;
+}
+
 /** (x, z) lies between the wall lines of way `l` (its feet + the template's wall offset), not past its ends. */
 function inCorridor(l: Way, x: number, z: number): boolean {
   const { n, x: lx, z: lz } = l.al;
@@ -8171,13 +8196,22 @@ function archOpenings(net: Network, field: NetField): ArchOpening[] {
         });
     }
     if (fs.length !== 2) continue;
-    // (abutment 0 joins the fascias' nearer ends)
+    // (each abutment joins the fascias' ends on one side of the roads beneath: the pairing whose abutments cross none
+    // of their centrelines (a skewed vault's nearer end is often the far side's: its abutments then closed the opening
+    // across the lanes), else the nearer ends)
     const p0 = archPoint(net, fs[0], 0);
+    const p1 = archPoint(net, fs[0], 1);
     const q0 = archPoint(net, fs[1], 0);
     const q1 = archPoint(net, fs[1], 1);
+    const across = (a: XZ, b: XZ): number =>
+      lowers.reduce((k, l) => k + centreCrossings(l, a, b), 0);
+    const keep = across(p0, q0) + across(p1, q1);
+    const swap = across(p0, q1) + across(p1, q0);
     if (
-      Math.hypot(q0.x - p0.x, q0.z - p0.z) >
-      Math.hypot(q1.x - p0.x, q1.z - p0.z)
+      swap < keep ||
+      (swap === keep &&
+        Math.hypot(q0.x - p0.x, q0.z - p0.z) >
+          Math.hypot(q1.x - p0.x, q1.z - p0.z))
     )
       [fs[1].a0, fs[1].a1] = [fs[1].a1, fs[1].a0];
     out.push({ def, f: [fs[0], fs[1]] });
