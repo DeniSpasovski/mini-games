@@ -192,6 +192,8 @@ export function getTerrainMaterial(
     uDebugSplat: { value: 0 },
     uTintGrass: { value: new Color(1, 1, 1) },
     /** Trial (`?pom=1`): parallax relief of the grass blades, 0 = off (see the grass block of the fragment shader). */
+    /** Far ground (past the grass cards): grass mottle strength 0..1 (`?farmottle=0` = off). */
+    uFarMottle: { value: Number(urlParam('farmottle') ?? 1) },
     uPom: { value: Number(urlParam('pom') ?? 0) || 0 },
     uTintAmount: { value: 0 },
     uTintCrop: { value: new Color(DEFAULT_CROP) },
@@ -313,6 +315,7 @@ export function getTerrainMaterial(
         uniform float uDebugSplat;
         uniform vec3 uTintGrass;
         uniform float uPom;
+        uniform float uFarMottle;
         uniform float uTintAmount;
         uniform float uVariety;
         uniform float uFloorShade;
@@ -606,6 +609,22 @@ export function getTerrainMaterial(
           // stalks stay straw, green blades green, soil specks brown) instead of all turning one colour.
           vec3 own = clamp(cGrass / max(dot(cGrass, LUMA), 1e-4) / MEADOW_HUE, vec3(0.4), vec3(2.2));
           cGrass = mix(cGrass, uTintGrass * grassLum * mix(vec3(1.0), own, 0.6), uTintAmount);
+          // The scan repeats every few metres: from 50 m out the tiling shows as a grid of squares on a hillside, so the
+          // scan's own light and dark is faded to the mean level (the hue stays) and the mottle below carries the variety.
+          float fflat = smoothstep(50.0, 160.0, length(vWPos - cameraPosition));
+          float meanLum = mix(GM_GRASS, dot(uTintGrass, LUMA), uTintAmount);
+          cGrass = mix(cGrass, cGrass / max(dot(cGrass, LUMA), 1e-4) * meanLum, fflat * 0.8 * uFarMottle);
+          #ifdef TERRAIN_FAR
+          // Far hills are one tiled scan: no tufts or clumps to see, a flat green sheet. The mid scales a real hillside
+          // shows from afar (grass drifts of 5 - 40 m, darker tussock mats, straw streaks) come from the macro noise, at
+          // scales that stay bigger than a pixel out there (the mean colour is kept).
+          float fmA = texture2D(tMacro, wp * 0.021 + 0.47).r;
+          float fmB = texture2D(tMacro, wp * 0.083 + 0.19).r;
+          float fmC = texture2D(tMacro, wp * 0.29 + 0.83).r;
+          float fm = fmA * 0.4 + fmB * 0.35 + fmC * 0.25;
+          cGrass = mix(cGrass, dot(cGrass, LUMA) * vec3(1.55, 1.3, 0.62), smoothstep(0.55, 0.8, fmA) * 0.4 * uFarMottle);
+          cGrass *= mix(1.0, 0.5 + 1.0 * fm, 0.85 * uFarMottle);
+          #endif
           #ifndef TERRAIN_FAR
           // Clumps: a metre-scale drift between green and straw, and lighter tips over darker roots between them.
           float clump = texture2D(tMacro, wp * 0.43 + 0.13).r;

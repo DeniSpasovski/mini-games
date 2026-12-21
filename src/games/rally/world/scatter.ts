@@ -37,7 +37,7 @@ import { outcropRow } from './outcrops';
 import { splitRuns, tapeRun } from './tape';
 
 /**
- * Trial (grass carpet): the boosted detail grass is placed on a jittered grid (even cover, no clumps and holes of white
+ * Trial (grass carpet): the boosted detail grass is placed by a low-discrepancy sequence (even cover, no clumps and holes of white
  * noise); `?carpet=0` = the old random placement, `?grassx=<n>` multiplies the grass density.
  */
 const CARPET = urlParam('carpet') !== '0';
@@ -50,6 +50,9 @@ const CARPET_GRASS = new Set([
   'tall_grass',
   'spring_grass',
 ]);
+/** The R2 sequence's steps (1 / plastic number, 1 / plastic number squared). */
+const R2_A = 0.7548776662466927;
+const R2_B = 0.5698402909980532;
 const GRASS_X = Number(urlParam('grassx') ?? 1) || 1;
 
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
@@ -919,21 +922,17 @@ export class ScatterField {
             (rule.density * (grassy ? GRASS_X : 1) * area) / 1000 +
               rng.gauss() * 0.5,
           );
-      // Even cover: one candidate per grid cell, kept with the share the density asks for.
-      // (a grid of round(sqrt(count)) cells: a short count drops a few cells, a long one adds a few random points)
-      const grid =
-        grassy && CARPET && count > 0
-          ? Math.max(1, Math.round(Math.sqrt(count)))
-          : 0;
-      const cells = grid * grid;
-      const keepCell = grid ? Math.min(1, count / cells) : 1;
+      // Even cover: the points of a low-discrepancy sequence (R2) from a random start, so no clumps and holes of white
+      // noise and no rows of a grid either (a lattice shows from afar).
+      const carpet = grassy && CARPET && count > 0;
+      const r2x = carpet ? rng.next() : 0;
+      const r2z = carpet ? rng.next() : 0;
       const solid = assetSolid(rule.asset);
       // Grass / plants never grow on other roads either (only up to their edge).
       const minPath = rule.minPathDist ?? (solid ? 1.5 : 0.4);
       const nearRoad = tree ? undefined : getAssetMeta(rule.asset).nearRoad;
       const extra = this.extraRules.has(rule);
-      for (let i = 0; i < (grid ? Math.max(cells, count) : count); i++) {
-        if (grid && i < cells && rng.next() >= keepCell) continue;
+      for (let i = 0; i < count; i++) {
         if (
           ++tested % SLICE_CHECK === 0 &&
           performance.now() - since > SLICE_MS
@@ -944,13 +943,13 @@ export class ScatterField {
         }
         const x = pts
           ? pts[i * 2]
-          : grid && i < cells
-            ? x0 + ((i % grid) + 0.1 + rng.next() * 0.8) * (cs / grid)
+          : carpet
+            ? x0 + cs * ((r2x + (i + 1) * R2_A) % 1)
             : x0 + rng.next() * cs;
         const z = pts
           ? pts[i * 2 + 1]
-          : grid && i < cells
-            ? z0 + (Math.floor(i / grid) + 0.1 + rng.next() * 0.8) * (cs / grid)
+          : carpet
+            ? z0 + cs * ((r2z + (i + 1) * R2_B) % 1)
             : z0 + rng.next() * cs;
         if (coverMask && lc) {
           const zone = lc.zoneAt(x, z);
@@ -1002,7 +1001,7 @@ export class ScatterField {
         }
         // Bald spots: a few metres of bare ground in the carpet (~9 % of it).
         if (
-          grid &&
+          carpet &&
           this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > BALD_THRESHOLD
         )
           continue;
