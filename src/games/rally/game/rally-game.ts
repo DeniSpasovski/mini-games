@@ -38,6 +38,7 @@ import {
   bindCameraAspect,
   createRenderer,
   fixRenderSize,
+  onContextLoss,
 } from '../engine/renderer';
 import { plainDepthMaterial } from '../engine/materials';
 import { setClockTime } from '../engine/stage-sign-textures';
@@ -298,7 +299,7 @@ export class RallyGame {
   model!: CarModel;
   env!: Environment;
   terrain!: TerrainRenderer;
-  /** v2 maps: terrain samples built in a worker (its own World of the stage, built while this load runs). */
+  /** Terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
   far: FarShadow | null = null;
@@ -459,6 +460,11 @@ export class RallyGame {
   private photoLens?: PhotoLens;
   /** What the motion blur's images so far were drawn with (camera, shutter); a change starts them over. */
   private readonly photoView: number[] = [];
+  /**
+   * The WebGL context was lost (`lost`: the game has stopped) and is back (`restore`): the page reloads the stage
+   * (engine/renderer.ts `onContextLoss`).
+   */
+  onContextLoss?: (phase: 'lost' | 'restore') => void;
   /** Called when a replay opens / closes (the page swaps its overlays). */
   onReplayChange?: (on: boolean) => void;
   /** Called when the finished run's replay is encoded (and saved, ranked runs). */
@@ -476,6 +482,14 @@ export class RallyGame {
       Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
     );
     bindCameraAspect(this.renderer, this.camera);
+    onContextLoss(
+      this.renderer,
+      () => {
+        this.stop();
+        this.onContextLoss?.('lost');
+      },
+      () => this.onContextLoss?.('restore'),
+    );
     const stage = opts.stage ?? opts.map.stages[0];
     this.season = seasonParam(
       urlParam('season'),
@@ -497,12 +511,11 @@ export class RallyGame {
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
       this.world.scatter.cache = this.genCache;
-    if (this.world.gen.net)
-      this.terrainJobs = new TerrainJobs({
-        map: opts.map.id,
-        stage: this.world.stageDef.id,
-        season: this.season,
-      });
+    this.terrainJobs = new TerrainJobs({
+      map: opts.map.id,
+      stage: this.world.stageDef.id,
+      season: this.season,
+    });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
@@ -1298,11 +1311,70 @@ export class RallyGame {
     this.onPauseChange?.(p);
   }
 
-  restart(): void {
+  /** The page's loading bar for a restart (pages/play.ts): shown while the start's land, trees and props load. */
+  restartLoad?: {
+    begin(): void;
+    progress(f: number, text: string): void;
+    end(): void;
+  };
+  private restarting = false;
+
+  /**
+   * Back to the start. The car jumps to the line, so the land, trees and props there are not loaded yet: the stage
+   * is held (loop stopped, countdown not running) behind the loading bar until the view is staged as at a load.
+   */
+  async restart(): Promise<void> {
+    if (this.restarting) return;
     this.trackQuit('restart');
     this.opts.spawn = this.freeDrive ? this.opts.spawn : 'start';
-    this.placeAtSpawn();
-    this.setPaused(false);
+    const hooks = this.restartLoad;
+    if (!hooks || !this.running) {
+      this.placeAtSpawn();
+      this.setPaused(false);
+      return;
+    }
+    this.restarting = true;
+    hooks.begin();
+    const loopWas = this.running;
+    try {
+      this.running = false;
+      this.audio.setPaused(true);
+      await paint();
+      this.placeAtSpawn();
+      this.setPaused(false);
+      // The camera at the line (it only moves in frame()).
+      this.frame(0);
+      const spawn = this.world.spawn(this.opts.spawn);
+      hooks.progress(0.05, 'Terrain');
+      for (let i = 0; i < 400; i++) {
+        const done = this.terrain.update(spawn.position, 40);
+        hooks.progress(0.05 + 0.35 * Math.min(1, i / 30), 'Terrain');
+        await frame();
+        if (done) break;
+      }
+      this.roadCull.update(this.camera.position);
+      hooks.progress(0.45, 'Vegetation & props');
+      await this.streamer.loadView(this.camera.position, frame);
+      hooks.progress(0.7, 'Trees');
+      this.trees.updateNow(this.camera, this.rig.steady);
+      this.farForest.fillNow(this.camera.position);
+      this.canopy.update(performance.now(), undefined, Infinity);
+      if (this.trunks) {
+        this.trunks.update(this.camera.position, performance.now(), Infinity);
+        setTrunkShadeMap(this.trunks.map);
+      }
+      hooks.progress(0.9, 'First frame');
+      await paint();
+      this.frame(0);
+      hooks.progress(1, 'Ready');
+    } finally {
+      this.restarting = false;
+      if (loopWas) {
+        this.running = false;
+        this.start();
+      }
+      hooks.end();
+    }
   }
 
   private gaugeState: TyreGaugeState = {
@@ -1377,7 +1449,8 @@ export class RallyGame {
         saveSettings({ camera: this.rig.mode });
         break;
       case 'restart':
-        if (this.stage.phase === 'finished' && !this.freeDrive) this.restart();
+        if (this.stage.phase === 'finished' && !this.freeDrive)
+          void this.restart();
         break;
       case 'shiftUp':
         v.drivetrain.automatic = false;

@@ -49,8 +49,9 @@ import {
  * rules, not per site - one height per junction, smooth profiles, clearances at every crossing, roads on their own
  * sections.
  */
+// (a stage on other ways of the network, `StageDef.line`, drives the same world: once per world)
 const NET_STAGES = ALL_MAPS.filter((m) => m.network).flatMap((m) =>
-  m.stages.map((s) => [s.id, m, s] as const),
+  m.stages.filter((s) => !s.line).map((s) => [s.id, m, s] as const),
 );
 /** Drawn terrain this far above a pavement shows through it (m). */
 const TERRAIN_OVER = 0.02;
@@ -60,7 +61,6 @@ const PAVED = /asphalt|concrete|tarmac|paint/;
 describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
   const t0 = performance.now();
   const world = new World(base, stage);
-  // (the map as this stage sees it: `MapDef.stageMap`)
   const map = { ...world.map, id: stage.id };
   const ms = performance.now() - t0;
   const net = world.gen.net!;
@@ -593,7 +593,10 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       for (let d = w.cut0 + 2; d < w.al.length - w.cut1 - 2; d += 23) {
         const r = skirtRow(net, field, w, d, s === 0);
         rows++;
-        if (!r.open) closed++;
+        // (beside the paved median, `medianGores`, the edge runs on into its paving: closed by design)
+        const j = Math.round(d / (w.al.length / (w.al.n - 1)));
+        const median = s === 0 && (w.medianEdge?.gap[j] ?? 0) > 0;
+        if (!r.open && !median) closed++;
         expect(r.edge[1] - r.toe[1]).toBeCloseTo(SKIRT_DEPTH, 6);
         expect(
           Math.hypot(r.toe[0] - r.edge[0], r.toe[2] - r.edge[2]),

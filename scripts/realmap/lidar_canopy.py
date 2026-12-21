@@ -1,7 +1,8 @@
 """
 Lidar canopy: the woods along the stage road from the survey lidar (survey.lidar, network_survey.py), tree by tree.
 
-    python scripts/realmap/lidar_canopy.py scripts/realmap/jackie.json
+    python scripts/realmap/lidar_canopy.py scripts/realmap/jackie.json          # the block itself
+    python scripts/realmap/lidar_canopy.py scripts/realmap/jackie.json kew      # only its band "kew"
 
 Reads the bake config's "lidarCanopy" block:
 
@@ -10,6 +11,11 @@ Reads the bake config's "lidarCanopy" block:
 
 `covers` ({"closed": {cover: new}, "open": {cover: new}}) replaces the land cover rule below: only the cells of the named
 covers change, under closed canopy or open (Glasbach keeps its woods by leaf type apart). `source`: the credit line.
+
+`bands` ({name: {...}}): further stretches, each baked by itself into its own `out` (the block's values under its own):
+`landcover` false = the trees only, the ground stays as it is; `beside` = OSM edges (network.json, one-way) whose right
+side keeps `overhang` too (the other carriageway); `offRoads` = no tree on a road's own width; `without` = outlines
+[x, z, ...] rebuilt since the lidar was flown: no trees from it there.
 
 - The canopy height model: per 1 m cell the 95th percentile of every return but noise, buildings, water and overlap
   ground, less the ground (the lidar's own ground grid, network_survey.lidar_ground); building footprints are cut out.
@@ -33,6 +39,7 @@ from itertools import pairwise
 import numpy as np
 from scipy.ndimage import maximum_filter, uniform_filter
 from scipy.spatial import cKDTree
+from shapely import Polygon, contains_xy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake import ROOT, Proj, rle_b64  # noqa: E402
@@ -97,9 +104,52 @@ def building_mask(b, x0, z0, rows, cols):
     return m
 
 
-def main(cfg_path):
+def move_out(xs, zs, line, i, lo, out):
+    """Trees whose crown's middle lies over a line (lateral `lo` .. `out` m, + right; `i`: nearest point) moved out."""
+    i = np.clip(i, 1, len(line) - 2)
+    t = line[i + 1] - line[i - 1]
+    t /= np.linalg.norm(t, axis=1)[:, None]
+    lat = (xs - line[i, 0]) * -t[:, 1] + (zs - line[i, 1]) * t[:, 0]
+    mv = (lat > lo) & (lat < out)
+    xs[mv] += -t[mv, 1] * (out[mv] - lat[mv])
+    zs[mv] += t[mv, 0] * (out[mv] - lat[mv])
+    return mv
+
+
+def edge_line(e):
+    """An edge of the network as points every metre or less."""
+    p = np.asarray(e['pts'], float).reshape(-1, 2)
+    seg = [a + (b - a) * np.linspace(0, 1, max(1, int(np.ceil(np.linalg.norm(b - a)))), endpoint=False)[:, None] for a, b in pairwise(p)]  # fmt: skip
+    return np.vstack([*seg, p[-1:]])
+
+
+def off_the_roads(lcfg, network, xs, zs, th):
+    """A band's trees clear of the roads (`beside`, `offRoads`) and of what was rebuilt since (`without`)."""
+    ovh = float(lcfg.get('overhang', 0))
+    for eid in lcfg.get('beside', []):
+        ln = edge_line(next(e for e in network['edges'] if e['id'] == eid))
+        d, i = cKDTree(ln).query(np.c_[xs, zs])
+        near = np.flatnonzero((d < ovh) & (i > 0) & (i < len(ln) - 1))
+        x, z = xs[near], zs[near]
+        mv = move_out(x, z, ln, i[near], -2, np.full(len(near), ovh))
+        xs[near], zs[near] = x, z
+        print(f'  {eid}: {mv.sum()} trees moved out to {ovh} m')
+    ok = np.ones(len(xs), bool)
+    if lcfg.get('offRoads'):
+        for e in network['edges']:
+            d, _ = cKDTree(edge_line(e)).query(np.c_[xs, zs], distance_upper_bound=30)
+            ok &= d > e.get('surveyWidth', 7) / 2
+    for o in lcfg.get('without', []):
+        ok &= ~contains_xy(Polygon(np.asarray(o, float).reshape(-1, 2)), xs, zs)
+    print(f'  {(~ok).sum()} left out: on a road or rebuilt since')
+    return xs[ok], zs[ok], th[ok]
+
+
+def main(cfg_path, band=None):
     cfg = json.load(open(cfg_path))
     lcfg = cfg['lidarCanopy']
+    if band:
+        lcfg = {**lcfg, **lcfg['bands'][band]}
     lc = cfg['survey']['lidar']
     proj = Proj(*cfg['origin'])
     folder = os.path.join(ROOT, cfg['folder'])
@@ -156,19 +206,19 @@ def main(cfg_path):
     ovh = lcfg.get('overhang')
     if ovh:
         i = np.clip(ifull[keep], 1, len(line) - 2)
-        t = line[i + 1] - line[i - 1]
-        t /= np.linalg.norm(t, axis=1)[:, None]
-        lat = (xs - line[i, 0]) * -t[:, 1] + (zs - line[i, 1]) * t[:, 0]
         # (a mown lawn beside the road, `lawns` [from, to, width]: its trees stand at the lawn's far edge)
         st = s[i]
         out = np.full(len(xs), float(ovh))
         for l0, l1, lw in lcfg.get('lawns', []):
             out[(st >= l0) & (st <= l1)] = np.maximum(out[(st >= l0) & (st <= l1)], lw)
-        mv = (lat > -2) & (lat < out)
-        xs[mv] += -t[mv, 1] * (out[mv] - lat[mv])
-        zs[mv] += t[mv, 0] * (out[mv] - lat[mv])
+        mv = move_out(xs, zs, line, i, -2, out)
         print(f'  {mv.sum()} crowns over the carriageway / verge / lawns: trees moved out to {ovh} m (lawns: their width)')
     print(f'  {len(xs)} crowns within {reach} m of {a}-{b} m (h p50 {np.median(th):.1f}, p90 {np.percentile(th, 90):.1f} m)')
+
+    if band:
+        xs, zs, th = off_the_roads(lcfg, network, xs, zs, th)
+    if lcfg.get('landcover', True) is False:
+        return write_trees(lcfg, xs, zs, th)
 
     # The land cover in the band, from the canopy.
     L = data['landcover']
@@ -245,7 +295,11 @@ def finish(data, data_path, lcfg, xs, zs, th):
     data['meta']['sources'] = [x for x in data['meta']['sources'] if not x.startswith('Tree heights:')] + [lcfg.get('source', SOURCE)]
     with open(data_path, 'w', newline='\n') as f:
         json.dump(data, f, separators=(',', ':'))
+    write_trees(lcfg, xs, zs, th)
 
+
+def write_trees(lcfg, xs, zs, th):
+    """Writes the trees (`out`)."""
     out = {'trees': [int(v) for t in zip(np.round(xs), np.round(zs), np.round(th)) for v in t]}
     fn = os.path.join(ROOT, lcfg['out'])
     with open(fn, 'w', newline='\n') as f:
@@ -254,4 +308,4 @@ def finish(data, data_path, lcfg, xs, zs, th):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(*sys.argv[1:3])

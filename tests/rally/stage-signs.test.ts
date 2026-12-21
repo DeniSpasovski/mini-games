@@ -26,21 +26,34 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
     test('everything stands clear of the road', () => {
       for (const g of gantries) expect(g.half).toBeGreaterThan(4.5);
       for (const b of boards) {
-        const s = world.road.at(b.along);
-        expect(b.lateral).toBeGreaterThanOrEqual(s.halfWidth + 3);
+        const s = world.stageRoad.at(b.along);
+        // (a plate on a barrier stands on the barrier line, beyond the road edge but not as far as the A-frame)
+        expect(b.lateral).toBeGreaterThanOrEqual(
+          s.halfWidth + (b.onBarrier ? 0.3 : 3),
+        );
+        if (b.onBarrier) expect(b.lateral).toBeLessThanOrEqual(s.halfWidth + 3);
       }
-      // 2 pillars per gantry, 1 footprint box per board: none may reach into the carriageway.
+      // 2 pillars per gantry, 1 footprint box per A-frame (a plate on a barrier has none): none may reach into the carriageway.
       expect(colliders).toHaveLength(
-        (flying ? 2 : 4) + 2 * stage.timing.splits,
+        (flying ? 2 : 4) + boards.filter((b) => !b.onBarrier).length,
       );
       for (const b of finishBoards) {
-        world.road.query(b.x, b.z, q);
+        world.stageRoad.query(b.x, b.z, q);
         expect(q.distance).toBeGreaterThan(q.halfWidth + 0.5);
       }
       for (const c of colliders) {
-        world.road.query(c.x, c.z, q);
+        world.stageRoad.query(c.x, c.z, q);
         if (q.found) expect(q.distance - c.r).toBeGreaterThan(q.halfWidth);
       }
+    });
+
+    test('a barrier at a split carries a small plate, no A-frame behind it', () => {
+      const plates = boards.filter((b) => b.onBarrier);
+      // Jackie and Glasbach have walls and rails along the splits; the other maps have none there.
+      if (/^(jackie|glasbach)/.test(map.id))
+        expect(plates.length).toBeGreaterThan(0);
+      else expect(plates).toHaveLength(0);
+      for (const b of plates) expect(b.onBarrier!.base).toBeGreaterThan(0.5);
     });
 
     test('each gantry is rigged: guy lines, a generator for its blower, all off the road', () => {
@@ -71,7 +84,7 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
         expect(Math.max(Math.abs(v.tiltX), Math.abs(v.tiltZ))).toBeLessThan(
           0.15,
         );
-        world.road.query(v.x, v.z, q);
+        world.stageRoad.query(v.x, v.z, q);
         expect(q.distance).toBeGreaterThan(q.halfWidth + 1.4);
       }
     });

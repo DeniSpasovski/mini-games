@@ -26,7 +26,12 @@ import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
 import { SetupBench } from './setup-bench';
 import type { QualitySettings } from '../engine/quality';
-import { bindCameraAspect, createRenderer } from '../engine/renderer';
+import {
+  bindCameraAspect,
+  createRenderer,
+  disposeRenderer,
+  onContextLoss,
+} from '../engine/renderer';
 import { getTexture, setTextureAnisotropy } from '../engine/textures';
 import { getStage, loadStage, STAGES } from '../maps';
 import { mapSeason, stageSeason } from '../maps/shared/climate';
@@ -210,6 +215,12 @@ export class Showroom {
     private panelRight: () => number = () => 0,
   ) {
     this.renderer = createRenderer(container, quality);
+    // A lost context (engine/renderer.ts `onContextLoss`): the menu comes back by reloading.
+    onContextLoss(
+      this.renderer,
+      () => {},
+      () => location.reload(),
+    );
     this.loadCue = document.createElement('div');
     this.loadCue.className = 'car-loading';
     this.loadCue.innerHTML = '<i></i><span>Loading model</span>';
@@ -782,9 +793,7 @@ export class Showroom {
     this.env.dispose();
     this.dof?.dispose();
     this.uploadTarget.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.renderer.domElement.remove();
+    disposeRenderer(this.renderer);
   }
 }
 
