@@ -41,6 +41,8 @@ import { splitRuns, tapeRun } from './tape';
  * noise); `?carpet=0` = the old random placement, `?grassx=<n>` multiplies the grass density.
  */
 const CARPET = urlParam('carpet') !== '0';
+/** Noise level above which the carpet has a bald spot (~9 % of the ground, patches ~5 m across). */
+const BALD_THRESHOLD = 0.45;
 const GRASS_X = Number(urlParam('grassx') ?? 1) || 1;
 
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
@@ -983,6 +985,12 @@ export class ScatterField {
           )
             continue;
         }
+        // Bald spots: a few metres of bare ground in the carpet (~9 % of it).
+        if (
+          grid &&
+          this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > BALD_THRESHOLD
+        )
+          continue;
         if (!this.inBounds(x, z)) continue;
         const q = this.road.query(x, z, this.q);
         const rd = q.found
