@@ -26,7 +26,7 @@ export function stageLine(
     const { n, x, z } = w.al;
     const at = (i: number) => ({ x: x[i], z: z[i], y: w.y[i] });
     let run = Array.from({ length: n }, (_, i) => at(i));
-    // (driving order: the end nearer the line so far first; the first way by the next one)
+    // (driving order: the end nearer the line so far first; the first way from its end away from the next one)
     const ref =
       pts.length > 0
         ? pts[pts.length - 1]
@@ -34,7 +34,7 @@ export function stageLine(
     if (ref) {
       const d0 = Math.hypot(run[0].x - ref.x, run[0].z - ref.z);
       const d1 = Math.hypot(run[n - 1].x - ref.x, run[n - 1].z - ref.z);
-      if (pts.length > 0 ? d1 < d0 : d0 < d1) run = run.reverse();
+      if (d1 < d0) run = run.reverse();
     }
     for (const p of run) {
       const last = pts[pts.length - 1];

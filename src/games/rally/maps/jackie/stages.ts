@@ -117,8 +117,8 @@ export const jackieStages: StageDef[] = [
         '126109617.0',
         '886750772.0',
       ],
-      // (the ramp's first 449 m wind through the interchange: the stage's metres count from past them)
-      from: 449,
+      // (keeps the stage's metres: `timing`, the crowds and the park count from here)
+      from: 4,
     },
     // Its own ramps closed, police and fire behind them; fans in the bends (the network's own mouths: World.netMouths)
     closures: {
