@@ -26,7 +26,7 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
     test('everything stands clear of the road', () => {
       for (const g of gantries) expect(g.half).toBeGreaterThan(4.5);
       for (const b of boards) {
-        const s = world.road.at(b.along);
+        const s = world.stageRoad.at(b.along);
         expect(b.lateral).toBeGreaterThanOrEqual(s.halfWidth + 3);
       }
       // 2 pillars per gantry, 1 footprint box per board: none may reach into the carriageway.
@@ -34,11 +34,11 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
         (flying ? 2 : 4) + 2 * stage.timing.splits,
       );
       for (const b of finishBoards) {
-        world.road.query(b.x, b.z, q);
+        world.stageRoad.query(b.x, b.z, q);
         expect(q.distance).toBeGreaterThan(q.halfWidth + 0.5);
       }
       for (const c of colliders) {
-        world.road.query(c.x, c.z, q);
+        world.stageRoad.query(c.x, c.z, q);
         if (q.found) expect(q.distance - c.r).toBeGreaterThan(q.halfWidth);
       }
     });
@@ -71,7 +71,7 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
         expect(Math.max(Math.abs(v.tiltX), Math.abs(v.tiltZ))).toBeLessThan(
           0.15,
         );
-        world.road.query(v.x, v.z, q);
+        world.stageRoad.query(v.x, v.z, q);
         expect(q.distance).toBeGreaterThan(q.halfWidth + 1.4);
       }
     });

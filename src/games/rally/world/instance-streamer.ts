@@ -1447,6 +1447,7 @@ export function assetIds(world: World): Set<string> {
       .filter((r) => !r.season || r.season.includes(season))
       .map((r) => r.asset),
     ...world.map.roadside.map((r) => r.asset),
+    ...(world.stageDef.roadside ?? []).map((r) => r.asset),
     ...(world.stageDef.cornerFans ? CORNER_FAN_ASSETS : []),
     // (a start control alone places a few of them: those come in with the fixed instances below)
     ...(world.stageDef.servicePark?.lots.length ||

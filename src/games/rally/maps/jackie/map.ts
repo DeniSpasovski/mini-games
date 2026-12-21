@@ -1,7 +1,6 @@
 import { forestEdge } from '../shared/forest-edge';
 import { forestFloor } from '../shared/forest-floor';
 import { chevronProps } from './chevrons';
-import { jackieStageMap } from './westbound';
 import westbound from './westbound.json';
 import { replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
@@ -690,8 +689,6 @@ export const jackieMap: MapDef = {
   },
   lakes: data.lakes as LakeDef[],
   // The stage road: the route's control points; its height line, width, banking, structures come from the network.
-  // the westbound stage: the same world on the other carriageway (./westbound.ts)
-  stageMap: jackieStageMap,
   road: {
     groundRules: 'nyc',
     points: network.stage.cps.map(([x, z]) => [x, z] as [number, number]),
@@ -1096,26 +1093,7 @@ export const jackieMap: MapDef = {
       to: 7800,
       faceRoad: true,
     },
-    // Crowds at the start, the splits and the finish (behind the barriers; on the left past 165 m lies the entrance
-    // ramp's hatched gore, open to the lanes: none there).
-    {
-      asset: 'spectator',
-      at: [150, 1600, 3050, 4450, 5900, 7440, 7460],
-      side: 'both',
-      offset: 3.6,
-      count: 6,
-      spread: 12,
-      faceRoad: true,
-    },
-    {
-      asset: 'spectator',
-      at: [180, 210],
-      side: 'right',
-      offset: 3.6,
-      count: 6,
-      spread: 12,
-      faceRoad: true,
-    },
+    // (the crowds are each stage's: stages.ts)
   ],
   // Signs on posts (drive video): the EXIT signs at the gore noses of exits 2-5 (1:07, 1:30, 2:44, 3:24), SPEED LIMIT
   // 45 (1:24, 3:33), curve warnings with their 25 MPH plates (1:03, 2:23)
