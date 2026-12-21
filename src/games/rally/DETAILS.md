@@ -281,7 +281,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
   material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
   cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
-  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not.
+  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not. One of the three
+  maps a frame, from a scene of its own holding just the picked meshes (all three at once only at the start and after a
+  jump, as a restart).
   `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
@@ -1069,6 +1071,10 @@ maps/         one folder per map (info.ts, map.ts, stages.ts, baked data), share
 tools/        dev-only builders (stage cards)
 pages/        entry points listed in game.json; debug/ = tool page shell
 ```
+
+- **Lost WebGL context** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
+  far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
+  the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
 
 ## Performance rules (keep these)
 

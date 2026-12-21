@@ -38,6 +38,7 @@ import {
   bindCameraAspect,
   createRenderer,
   fixRenderSize,
+  onContextLoss,
 } from '../engine/renderer';
 import { plainDepthMaterial } from '../engine/materials';
 import { setClockTime } from '../engine/stage-sign-textures';
@@ -459,6 +460,11 @@ export class RallyGame {
   private photoLens?: PhotoLens;
   /** What the motion blur's images so far were drawn with (camera, shutter); a change starts them over. */
   private readonly photoView: number[] = [];
+  /**
+   * The WebGL context was lost (`lost`: the game has stopped) and is back (`restore`): the page reloads the stage
+   * (engine/renderer.ts `onContextLoss`).
+   */
+  onContextLoss?: (phase: 'lost' | 'restore') => void;
   /** Called when a replay opens / closes (the page swaps its overlays). */
   onReplayChange?: (on: boolean) => void;
   /** Called when the finished run's replay is encoded (and saved, ranked runs). */
@@ -476,6 +482,14 @@ export class RallyGame {
       Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
     );
     bindCameraAspect(this.renderer, this.camera);
+    onContextLoss(
+      this.renderer,
+      () => {
+        this.stop();
+        this.onContextLoss?.('lost');
+      },
+      () => this.onContextLoss?.('restore'),
+    );
     const stage = opts.stage ?? opts.map.stages[0];
     this.season = seasonParam(
       urlParam('season'),
