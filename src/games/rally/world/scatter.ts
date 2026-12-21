@@ -18,6 +18,7 @@ import {
   type TreePose,
 } from '../trees/placement';
 import { speciesOfType, variantCount } from '../trees/species';
+import { urlParam } from '../engine/url-param';
 import { mix32 } from '../trees/math';
 import { variantFoliage, variantInfo } from '../trees/variants';
 import {
@@ -34,6 +35,13 @@ import { PEOPLE_ASSETS } from './corner-fans';
 import { fanVariant } from './fan-variants';
 import { outcropRow } from './outcrops';
 import { splitRuns, tapeRun } from './tape';
+
+/**
+ * Trial (grass carpet): the boosted detail grass is placed on a jittered grid (even cover, no clumps and holes of white
+ * noise); `?carpet=0` = the old random placement, `?grassx=<n>` multiplies the grass density.
+ */
+const CARPET = urlParam('carpet') !== '0';
+const GRASS_X = Number(urlParam('grassx') ?? 1) || 1;
 
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
 export interface ScatterContext {
@@ -890,15 +898,25 @@ export class ScatterField {
       const pts = rule.rows
         ? this.rowPoints(rule, coverMask!, x0, z0, cs, rng)
         : null;
+      const grassy =
+        !pts && !!rule.detail && !!getAssetMeta(rule.asset).nearBoost;
       const count = pts
         ? pts.length / 2
-        : Math.round((rule.density * area) / 1000 + rng.gauss() * 0.5);
+        : Math.round(
+            (rule.density * (grassy ? GRASS_X : 1) * area) / 1000 +
+              rng.gauss() * 0.5,
+          );
+      // Even cover: one candidate per grid cell, kept with the share the density asks for.
+      const grid =
+        grassy && CARPET && count > 0 ? Math.ceil(Math.sqrt(count)) : 0;
+      const keepCell = grid ? count / (grid * grid) : 1;
       const solid = assetSolid(rule.asset);
       // Grass / plants never grow on other roads either (only up to their edge).
       const minPath = rule.minPathDist ?? (solid ? 1.5 : 0.4);
       const nearRoad = tree ? undefined : getAssetMeta(rule.asset).nearRoad;
       const extra = this.extraRules.has(rule);
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < (grid ? grid * grid : count); i++) {
+        if (grid && rng.next() >= keepCell) continue;
         if (
           ++tested % SLICE_CHECK === 0 &&
           performance.now() - since > SLICE_MS
@@ -907,8 +925,16 @@ export class ScatterField {
           yield;
           since = performance.now();
         }
-        const x = pts ? pts[i * 2] : x0 + rng.next() * cs;
-        const z = pts ? pts[i * 2 + 1] : z0 + rng.next() * cs;
+        const x = pts
+          ? pts[i * 2]
+          : grid
+            ? x0 + ((i % grid) + 0.1 + rng.next() * 0.8) * (cs / grid)
+            : x0 + rng.next() * cs;
+        const z = pts
+          ? pts[i * 2 + 1]
+          : grid
+            ? z0 + (Math.floor(i / grid) + 0.1 + rng.next() * 0.8) * (cs / grid)
+            : z0 + rng.next() * cs;
         if (coverMask && lc) {
           const zone = lc.zoneAt(x, z);
           if (zone < 0 || !coverMask[zone]) continue;
