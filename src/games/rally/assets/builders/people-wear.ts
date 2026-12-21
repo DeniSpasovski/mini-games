@@ -213,7 +213,7 @@ function topSpec(kind: TopKind, o: Outfit): TopOpts {
         ...common,
         sleeve: 9,
         neck: 'crew',
-        hem: 0.88,
+        hem: 0.93,
         fit: 0.024,
         ease: 0.01,
         collar: 0.022,
@@ -225,7 +225,7 @@ function topSpec(kind: TopKind, o: Outfit): TopOpts {
         sleeve: 0.21,
         neck: 'v',
         neckDrop: -0.09,
-        hem: 0.88,
+        hem: 0.93,
         fit: 0.022,
         ease: 0.01,
         cell: F_POLO,
@@ -236,7 +236,7 @@ function topSpec(kind: TopKind, o: Outfit): TopOpts {
         ...common,
         sleeve: 9,
         neck: 'high',
-        hem: 0.84,
+        hem: 0.91,
         fit: 0.034,
         ease: 0.022,
         loose: 0.01,
@@ -253,7 +253,7 @@ function topSpec(kind: TopKind, o: Outfit): TopOpts {
         ...common,
         sleeve: 9,
         neck: 'high',
-        hem: 0.84,
+        hem: 0.91,
         fit: 0.03,
         ease: 0.016,
         loose: 0.008,
@@ -270,7 +270,7 @@ function topSpec(kind: TopKind, o: Outfit): TopOpts {
         ...common,
         sleeve: 0,
         neck: 'scoop',
-        hem: 0.88,
+        hem: 0.93,
         fit: 0.02,
         ease: 0.008,
         armhole: [0.2, 1.33, 0.1],
@@ -296,7 +296,7 @@ function topSpec(kind: TopKind, o: Outfit): TopOpts {
         ...common,
         sleeve: o.shortSleeves === false ? 0.45 : 0.19,
         neck: 'crew',
-        hem: 0.88,
+        hem: 0.93,
         fit: 0.022,
         ease: 0.01,
         collar: 0.022,
@@ -501,7 +501,7 @@ export function dress(o: Outfit, t: Tailor, hi: boolean): Wardrobe {
       sleeve: 0,
       neck: 'v',
       neckDrop: 0.02,
-      hem: 0.86,
+      hem: 0.97,
       // Over the top, never inside it.
       fit: spec.fit + 0.014,
       ease: (spec.ease ?? 0) + 0.004,
@@ -557,7 +557,21 @@ export function dress(o: Outfit, t: Tailor, hi: boolean): Wardrobe {
           ? 'pixie'
           : 'crop');
   if (o.hat === 'none') hair.push(...hairOf(t, style, o.hair, o.seed ?? 1));
-  else {
+  else if (o.hat === 'hood') {
+    // A hood is open round the face: short hair shows inside it, long hair also hangs out below.
+    if (style !== 'bald')
+      hair.push(
+        ...hairOf(
+          t,
+          o.model === 'female' ? 'pixie' : 'crop',
+          o.hair,
+          o.seed ?? 1,
+        ),
+      );
+    if (o.hairKind === 'long')
+      hair.push(...hairOf(t, style, o.hair, o.seed ?? 1, true));
+    hair.push(...hatOf(t, o.hat, o.hatColor));
+  } else {
     // Under a hat only the long hair hanging out of it shows.
     hair.push(...hairOf(t, style, o.hair, o.seed ?? 1, true));
     hair.push(...hatOf(t, o.hat, o.hatColor));
@@ -789,10 +803,10 @@ function packOf(
 function glassesOf(t: Tailor, hi: boolean): Surf[] {
   const rig = RIGS[t.m];
   const out: Surf[] = [];
-  const eyeY = rig.eye[0] - rig.hip;
+  const eyeY = rig.eye[0] - rig.hip - 0.008;
   const fz = rig.eye[1] + 0.018;
-  const lensW = rig.headR[0] * 0.52;
-  const lensH = 0.034;
+  const lensW = rig.headR[0] * 0.46;
+  const lensH = 0.03;
   if (!hi) {
     const bar = new BoxGeometry(rig.headR[0] * 1.24, lensH, 0.014);
     bar.translate(0, eyeY, fz);
@@ -803,8 +817,10 @@ function glassesOf(t: Tailor, hi: boolean): Surf[] {
     const lens = new BoxGeometry(lensW, lensH, 0.012);
     lens.translate(side * (lensW * 0.68), eyeY, fz);
     out.push(gearSurf(lens, BONE.head, '#18202a', REFLECT));
-    const arm = new BoxGeometry(0.01, 0.01, 0.115);
-    arm.translate(side * (rig.headR[0] + 0.004), eyeY + 0.004, fz - 0.058);
+    // The temple arm runs back along the head to the ear, inside the head's widest point.
+    const arm = new BoxGeometry(0.006, 0.007, 0.11);
+    arm.rotateY(-side * 0.14);
+    arm.translate(side * (rig.headR[0] * 0.82), eyeY + 0.004, fz - 0.058);
     out.push(gearSurf(arm, BONE.head, '#20242c', HAT));
   }
   const bridge = new BoxGeometry(lensW * 0.42, 0.01, 0.012);

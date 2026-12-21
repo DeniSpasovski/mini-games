@@ -82,7 +82,7 @@ uniform vec3 uSkinMul;`,
 	{
 		// The mask keeps the eyes and teeth white whatever the skin tone.
 		float keep = texture2D(uMask, vMapUv).r;
-		diffuseColor.rgb = mix(diffuseColor.rgb * uSkinMul, diffuseColor.rgb, keep);
+		diffuseColor.rgb = mix(diffuseColor.rgb * uSkinMul, diffuseColor.rgb * 0.7, keep);
 	}
 #endif`,
       );

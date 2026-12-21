@@ -20,7 +20,8 @@ import type { HairStyle } from './people-looks';
 /**
  * Hair and hats: a scalp cut from the head of the body (so it follows the skull exactly), thickened by the style
  * (crop, quiff, curls, afro ...), plus what hangs or sits on it (a curtain of long hair, a bun, a ponytail, a braid).
- * Every part rides the head bone. Hats are the same cut at another hairline, with a brim or a roll.
+ * Every part rides the head bone. Caps and helmets are the same cut at
+ * another hairline, with a brim; beanies and hoods are their own shells.
  */
 
 /** The columns every part of the head gear has, so they join into one surface. */
@@ -702,45 +703,116 @@ function hatLine(
 interface Hat {
   line: (phi: number) => number;
   thick: number;
-  /** Ears under the hat; a rolled edge (extra thickness, m) over this height (m) of the edge. */
+  /** Ears under the hat. */
   ears: boolean;
-  roll?: [number, number];
   /** Cell and the fabric of the hat. */
   cell: number;
 }
 
-const HATS: Record<HatShape, Hat> = {
+const HATS: Record<'cap' | 'helmet', Hat> = {
   cap: {
-    line: hatLine(0.035, 0.03, -0.01),
+    line: hatLine(0.056, 0.044, -0.004),
     thick: 0.014,
     ears: false,
     cell: HAT,
   },
-  beanie: {
-    line: hatLine(0.03, -0.005, -0.05),
-    thick: 0.016,
-    ears: false,
-    roll: [0.011, 0.045],
-    cell: KNIT,
-  },
   helmet: {
-    line: hatLine(0.025, -0.02, -0.07),
+    line: hatLine(0.045, -0.015, -0.07),
     thick: 0.026,
     ears: true,
     cell: HAT,
   },
-  hood: {
-    line: hatLine(0.04, -0.05, -0.1),
-    thick: 0.02,
-    ears: true,
-    roll: [0.01, 0.025],
-    cell: KNIT,
-  },
 };
 
-/** A hat: the same head cut at its own edge, thicker, with its brim / roll / hood. */
+/**
+ * A raised hood: its own loose shell, not the head's surface. An oval opening round the face (a turned-in hem at its
+ * edge), bellying out over the head, closing to a soft point behind, its lower corners meeting at the collar.
+ */
+function hoodOf(f: Frame, color: string): Surf[] {
+  // The opening's angle from the crown, down both sides to under the chin.
+  const around = 2.78;
+  const lip = 0.1;
+  const shell = sheet(18, 36, (k, j) => {
+    const v = k * (1 + lip) - lip;
+    const th = (j - 0.5) * 2 * around;
+    const top = Math.max(0, Math.cos(th));
+    const low = smooth(1.9, around, Math.abs(th));
+    const rimZ = f.rz * (0.5 + 0.32 * top);
+    const ang = (Math.max(0, v) * Math.PI) / 2;
+    const belly = 0.15 * Math.sin(Math.min(1, v * 1.25) * Math.PI);
+    // The hem turns in towards the face.
+    const r = v < 0 ? 1 + v * 0.7 : Math.pow(Math.cos(ang), 0.6) * (1 + belly);
+    const x = Math.sin(th) * (f.rx + 0.019) * (1 + 0.2 * low) * r;
+    const y =
+      Math.cos(th) * (f.ry + 0.022) * r - 0.022 * low - 0.015 * Math.sin(ang);
+    const back = -(f.rz + 0.052);
+    const z =
+      v < 0
+        ? rimZ + v * 0.12
+        : rimZ + (back - rimZ) * Math.pow(Math.sin(ang), 0.9);
+    return [f.cx + x, f.cy + y, f.cz + z];
+  });
+  const outer = facing(shell, f.cx, f.cz);
+  outer.a.nor = normals(outer);
+  const d = 0.007;
+  const inner: Surf = {
+    n: outer.n,
+    a: {
+      ...outer.a,
+      pos: outer.a.pos.map((q, i) => q - outer.a.nor[i] * d),
+      nor: outer.a.nor.map((q) => -q),
+    },
+    idx: outer.idx.slice(),
+  };
+  for (let i = 0; i < inner.idx.length; i += 3)
+    [inner.idx[i + 1], inner.idx[i + 2]] = [inner.idx[i + 2], inner.idx[i + 1]];
+  const { fu, fv } = outer.a;
+  return [
+    slim(outer, color, KNIT, fu!, fv!),
+    slim(inner, shade(color, 0.55), KNIT, fu!, fv!),
+  ];
+}
+
+/** A beanie: its own smooth knitted dome over the head and the tops of the ears, with a turned-up cuff. */
+function beanieOf(f: Frame, color: string): Surf[] {
+  const line = hatLine(0.048, 0.004, -0.045);
+  const t = 0.014;
+  const cuff = 0.032;
+  // Rows: the hem turned in, the cuff (0-4), the step back to the dome (5), the dome up to the crown.
+  const rows = 18;
+  const top = f.ry + t + 0.004;
+  const shell = sheet(rows, 32, (k, j) => {
+    const row = Math.round(k * rows);
+    const phi = (j - 0.5) * 2 * Math.PI;
+    const low = line(phi);
+    const y =
+      row <= 5
+        ? low + cuff * Math.min(1, Math.max(0, row - 1) / 3)
+        : low +
+          cuff +
+          (top - low - cuff) * Math.sin((((row - 5) / 13) * Math.PI) / 2);
+    const out = row === 0 ? -0.008 : row <= 4 ? 0.006 : 0;
+    const dome = Math.sqrt(
+      Math.max(0, 1 - Math.pow(Math.max(0, y) / top, 2.4)),
+    );
+    return [
+      f.cx + Math.sin(phi) * (f.rx + t + out) * dome,
+      f.cy + y,
+      f.cz + Math.cos(phi) * (f.rz + t + out) * dome,
+    ];
+  });
+  const outer = facing(shell, f.cx, f.cz);
+  const beanie = slim(outer, color, KNIT, outer.a.fu!, outer.a.fv!);
+  const dyed = beanie.a.color!;
+  for (let i = 0; i < 5 * 33 * 3; i++) dyed[i] *= 0.62;
+  return [beanie];
+}
+
+/** A hat: the same head cut at its own edge, thicker, with its brim / roll; a hood and a beanie are their own shells. */
 export function hatOf(t: Tailor, kind: HatShape, color: string): Surf[] {
   const f = frame(t);
+  if (kind === 'hood') return hoodOf(f, color);
+  if (kind === 'beanie') return beanieOf(f, color);
   const out: Surf[] = [];
   const h = HATS[kind];
   let s = head(t, f, h.line, 0.19, !h.ears);
@@ -765,16 +837,10 @@ export function hatOf(t: Tailor, kind: HatShape, color: string): Surf[] {
     }
     s = relax({ ...s, a: { ...s.a, pos } }, 3, 0.5);
   }
-  s = offset(s, (i) => {
-    const x = s.a.pos[i * 3] - f.cx;
-    const y = s.a.pos[i * 3 + 1] - f.cy;
-    const z = s.a.pos[i * 3 + 2] - f.cz;
-    const rise = y - h.line(Math.atan2(x, z));
-    let d = h.thick + 0.008 * smooth(0, 0.1, y);
-    // Snug at the edge, a rolled edge or cuff there.
-    if (h.roll) d += h.roll[0] * (1 - smooth(0, h.roll[1], rise));
-    return d;
-  });
+  s = offset(
+    s,
+    (i) => h.thick + 0.008 * smooth(0, 0.1, s.a.pos[i * 3 + 1] - f.cy),
+  );
   s = relax(s, 2, 0.4);
   s = { ...s, a: { ...s.a, nor: normals(s) } };
   s = seal(s, 0.01);
@@ -813,7 +879,7 @@ export function hatOf(t: Tailor, kind: HatShape, color: string): Surf[] {
       // Rows: root, tip; layers: top, underside. The plan is rounded: the tip reaches least at the sides.
       for (const [r, drop] of [
         [-0.006, 0],
-        [reach * Math.pow(Math.max(0, c), 0.7), 0.016],
+        [reach * Math.pow(Math.max(0, c), 0.7), 0.006],
       ] as const)
         for (const dy of [0.0035, -0.0035])
           pos.push(

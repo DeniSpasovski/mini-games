@@ -96,6 +96,7 @@ type Prop =
   | 'laptop'
   | 'camera'
   | 'phone'
+  | 'phoneUp'
   | 'helmet'
   | 'bottle'
   | 'lens'
@@ -205,10 +206,39 @@ const POSES = {
   camera: {
     legL: limb(0.1, 0.07, 0.05),
     legR: limb(-0.05, 0.07, 0),
-    armL: limb(1.0, 0.1, 1.3, -0.1),
-    armR: limb(1.0, 0.1, 1.3, -0.1),
+    armL: limb(1.0, 0.2, 2.1, 0.55),
+    armR: limb(1.0, 0.2, 2.1, 0.55),
     head: 0.05,
     prop: 'camera',
+  },
+  // Spectators: cheering with both arms up, clapping, hands on hips, filming on a phone held up in both hands.
+  cheer: {
+    legL: limb(-0.05, 0.1, 0),
+    legR: limb(0.05, 0.1, 0),
+    armL: limb(0.25, 2.45, 0.5, 2.75),
+    armR: limb(0.2, 2.6, 0.4, 2.8),
+    head: -0.14,
+  },
+  clap: {
+    lean: 0.05,
+    legL: limb(0.1, 0.07, 0.05),
+    legR: limb(-0.05, 0.07, 0),
+    armL: limb(0.35, 0.18, 2.05, 0.82),
+    armR: limb(0.35, 0.18, 2.05, 0.82),
+  },
+  hips: {
+    legL: limb(0, 0.11, 0),
+    legR: limb(0.06, 0.09, 0.05),
+    armL: limb(-0.25, 0.65, 0.35, -0.75),
+    armR: limb(-0.25, 0.65, 0.35, -0.75),
+  },
+  filmPhone: {
+    legL: limb(0.1, 0.08, 0.05),
+    legR: limb(-0.08, 0.08, 0),
+    armL: limb(0.95, 0.2, 2.0, 0.5),
+    armR: limb(1.0, 0.2, 2.05, 0.5),
+    head: 0.04,
+    prop: 'phoneUp',
   },
   phone: {
     legL: limb(0, 0.06, 0),
@@ -296,8 +326,8 @@ const POSES = {
   shoot: {
     legL: limb(0.15, 0.2, 0.1),
     legR: limb(-0.2, 0.15, 0.1),
-    armL: limb(1.35, 0.12, 1.1, -0.1),
-    armR: limb(1.3, 0.1, 1.35, -0.1),
+    armL: limb(1.05, 0.2, 2.05, 0.5),
+    armR: limb(1.0, 0.2, 2.1, 0.55),
     head: 0.02,
     prop: 'lens',
   },
@@ -306,16 +336,16 @@ const POSES = {
     head: -0.2,
     legL: limb(1.3, 0.25, 1.45),
     legR: limb(1.2, 0.3, 1.35),
-    armL: limb(1.35, 0.12, 1.1, -0.1),
-    armR: limb(1.3, 0.1, 1.35, -0.1),
+    armL: limb(1.05, 0.2, 2.05, 0.5),
+    armR: limb(1.0, 0.2, 2.1, 0.55),
     prop: 'lens',
   },
   shootKneel: {
     lean: 0.2,
     head: -0.1,
     ...KNEEL_LEGS,
-    armL: limb(1.3, 0.12, 1.1, -0.1),
-    armR: limb(1.25, 0.1, 1.35, -0.1),
+    armL: limb(1.05, 0.2, 2.05, 0.5),
+    armR: limb(1.0, 0.2, 2.1, 0.55),
     prop: 'lens',
   },
   film: {
@@ -366,19 +396,19 @@ const POSES = {
   },
   // On the ground: legs stretched out leaning back, knees up with arms round them, a squat.
   sitGround: {
-    lean: -0.18,
-    head: 0.15,
-    legL: limb(1.52, 0.18, 0.02),
-    legR: limb(1.5, 0.32, 0.03),
-    armL: limb(-0.7, 0.35, 0.1),
-    armR: limb(-0.6, 0.45, 0.1),
+    lean: -0.22,
+    head: 0.18,
+    legL: limb(1.62, 0.18, 0.02),
+    legR: limb(1.6, 0.32, 0.03),
+    armL: limb(-0.65, 0.35, 0.05),
+    armR: limb(-0.6, 0.45, 0.05),
   },
   sitKnees: {
     lean: 0.05,
-    legL: limb(2.6, 0.12, 2.35),
-    legR: limb(2.65, 0.2, 2.4),
-    armL: limb(0.9, 0.05, 1.4, -0.35),
-    armR: limb(0.9, 0.05, 1.4, -0.35),
+    legL: limb(2.6, 0.12, 1.75),
+    legR: limb(2.65, 0.2, 1.8),
+    armL: limb(0.35, 0.1, 1.4, -0.3),
+    armR: limb(0.35, 0.1, 1.4, -0.3),
     head: 0.1,
   },
   squat: {
@@ -386,8 +416,8 @@ const POSES = {
     head: -0.2,
     legL: limb(1.9, 0.15, 2.4),
     legR: limb(1.95, 0.2, 2.4),
-    armL: limb(0.95, 0.12, 0.8, -0.05),
-    armR: limb(0.9, 0.12, 0.85, -0.05),
+    armL: limb(0.6, 0.12, 0.95, -0.05),
+    armR: limb(0.55, 0.12, 1.0, -0.05),
   },
   drink: {
     legL: limb(0, 0.06, 0),
@@ -1080,13 +1110,38 @@ function propParts(
       ),
     );
   } else if (prop === 'camera') {
-    const at = Hc.clone().add(v(0, -0.01, 0.2));
+    // Held in both hands, wherever the pose put them.
+    const at = hl
+      .clone()
+      .add(hr)
+      .multiplyScalar(0.5)
+      .add(v(0, 0.03, 0.01));
     out.push(block(0.13, 0.09, 0.09, at, '#1a1a1c'));
     out.push(block(0.06, 0.06, 0.08, at.clone().add(v(0, 0, 0.08)), '#2a2a2e'));
   } else if (prop === 'phone') {
     out.push(
       block(0.065, 0.12, 0.012, hr.clone().add(v(0, 0.03, 0.05)), '#16181c'),
     );
+  } else if (prop === 'phoneUp') {
+    // Landscape, between the raised hands, the screen towards the face.
+    const at = hl
+      .clone()
+      .add(hr)
+      .multiplyScalar(0.5)
+      .add(v(0, 0.045, 0.02));
+    out.push(block(0.15, 0.074, 0.011, at, '#16181c'));
+    if (hi)
+      out.push(
+        block(
+          0.13,
+          0.062,
+          0.004,
+          at.clone().add(v(0, 0, -0.006)),
+          '#2d3f55',
+          undefined,
+          REFLECT,
+        ),
+      );
   } else if (prop === 'helmet') {
     const at = hr.clone().add(v(0, -0.06, 0.02));
     const h = new SphereGeometry(0.13, hi ? 12 : 4, hi ? 8 : 3);
@@ -1633,9 +1688,18 @@ const TROUSER_COLORS = [
 ];
 export const JEAN_COLORS = ['#34486b', '#2a3a58', '#3f5578'];
 
-/** The six spectator outfits (variant % 6); the pose is variant / 6. */
+/** The six spectator outfits (variant % 6); the standing pose is variant % 8, so all 24 pairs differ. */
 const SPECTATOR_OUTFITS = 6;
-const SPECTATOR_POSES: PoseName[] = ['stand', 'wave', 'camera', 'pockets'];
+const SPECTATOR_POSES: PoseName[] = [
+  'stand',
+  'wave',
+  'camera',
+  'pockets',
+  'cheer',
+  'clap',
+  'hips',
+  'filmPhone',
+];
 
 /** Variants from here on sit or squat at the roadside (outfit = variant % 6, pose = 3 seated ones). */
 export const SPECTATOR_STANDING = 24;
@@ -1746,6 +1810,13 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
     o.shoeKind = 'sneaker';
   }
   o.flag = FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)];
+  // Deep knee and hip bends tear skirts and short legs open: everyone on the ground wears trousers.
+  if (variant >= SPECTATOR_STANDING && variant < SPECTATOR_FLAG_FROM) {
+    if (o.shorts || o.legKind === 'skirt' || o.legKind === 'capri')
+      o.legKind = 'jeans';
+    o.shorts = false;
+    o.skirt = o.skirtLen = o.hem = undefined;
+  }
   const pose =
     variant >= SPECTATOR_FLAG_FROM
       ? FLAG_POSES[
@@ -1755,7 +1826,7 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
         ? SPECTATOR_SEATED[
             Math.floor((variant - SPECTATOR_STANDING) / SPECTATOR_OUTFITS) % 3
           ]
-        : SPECTATOR_POSES[Math.floor(variant / SPECTATOR_OUTFITS) % 4];
+        : SPECTATOR_POSES[variant % SPECTATOR_POSES.length];
   return finishFigure(pose, o, lod, rng, true);
 };
 
