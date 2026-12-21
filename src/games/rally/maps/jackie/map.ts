@@ -231,7 +231,10 @@ export const jackieMap: MapDef = {
       { from: 6580, to: 6790, wall: 'concrete', fence: 'none', maxHeight: 2.6 },
       // concrete barriers on the outer side: past the start bend (a grass verge before it, 0:16) to past the second arch
       // (0:18-0:27), and from the ashlar cut before the Queens Blvd tunnel through the Kew Gardens interchange (5:22-5:50)
-      { from: 0, to: 50, barrier: 'none' },
+      // (the grass verge is the stage's own side: the other carriageway's Jersey runs on through the arches, westbound
+      // video 7:34-7:42)
+      { from: 0, to: 50, barrier: 'none', carriageway: 'stage' },
+      { from: 0, to: 50, barrier: 'jersey', carriageway: 'opposite' },
       { from: 50, to: 280, barrier: 'jersey' },
       // (none between the lane beside the start and the stage road: their kerbed island and hatch, Street View before the
       // 2025 work zone - the video's Jerseys there are the work zone's)

@@ -1983,6 +1983,13 @@ export class Network {
             const m = Math.min(top[i - 1], top[i + 1]);
             if (top[i] < m - CARRIED_NOTCH) top[i] = m;
           }
+        // (... nor one standing over both: level with the higher neighbour, no tooth of the wall up through the street it
+        // holds - the Westbound's start, Union Tpke beside it)
+        for (let i = 1; i + 1 < w.al.n; i++)
+          if (carried[i - 1] && carried[i] && carried[i + 1]) {
+            const m = Math.max(top[i - 1], top[i + 1]);
+            if (top[i] > m + CARRIED_NOTCH) top[i] = m;
+          }
         // a short stub of the cut wall left beside the faced stretch goes with it (no lone block on the strip)
         for (const [i0, i1] of runsOf(type, WALL_CUT)) {
           if (w.al.s[i1] - w.al.s[i0] > 2 * FACE_GAP) continue;
@@ -4246,9 +4253,17 @@ export class Network {
         node.kind = 'joint';
         continue;
       }
-      let arms = sortArms(
-        node.ends.map((e) => this.armOf(node, e.way, e.atEnd)),
-      );
+      // (the stage road's own end at a fork straight ahead, `stageRunOn` with two roads leaving: the stage is an arm of
+      // the fork's junction too - its paving reaches the roads leaving it, no strip of bare land across the road)
+      const runOn = this.stageRunOn.get(node.id);
+      const stageArm =
+        runOn !== undefined && node.ends.length > 1
+          ? [this.armOf(node, stage, runOn > 0)]
+          : [];
+      let arms = sortArms([
+        ...node.ends.map((e) => this.armOf(node, e.way, e.atEnd)),
+        ...stageArm,
+      ]);
       if (arms.length === 2) {
         const [a, b] = arms;
         const straight = a.dx * b.dx + a.dz * b.dz < -0.94;
