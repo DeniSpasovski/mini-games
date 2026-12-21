@@ -314,6 +314,9 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
 5. Debug in the viewer: `__mapViewer.world.gen.net` (ways, nodes, junctions, crossings), `gen.netField.top(x, z, y)` /
    `ground(x, z)`; in node a scratch test that writes its findings to a file (sections at a point, walls on roads, tight
    crossings, the autopilot's last steps before a crash) finds the rule that broke.
+   Cracks, holes, ground through the asphalt or pieces that overlap instead of joining: open the viewer with `mesh=issues`
+   (or `mesh=pieces` to see which mesh is which); scripts read `__mapViewer.roadMesh.issues(box)` / `.at(x, z)`, node
+   tests call `world/road-inspect.ts` on `buildRoadMesh(world)` directly.
 6. Moving a v1 map onto v2 (Vodno, next Ajvatovci, Palanka): follow rally `DETAILS.md` "Junctions on a v1 map moved to
    v2" for every junction (side mouths, land-following side ways, fill fades, one-off channelised junctions traced on
    the aerial, bare gaps paved with `levelGaps` + landmark asphalt), shot side by side with the v1 map from the same
