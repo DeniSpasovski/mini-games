@@ -66,7 +66,7 @@
   },
   "lidarCanopy": {
     "from": 0,
-    "to": 6600,
+    "to": 8300,
     "reach": 110,
     "verge": 30,
     "overhang": 6.3,
