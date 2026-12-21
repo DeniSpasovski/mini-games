@@ -353,7 +353,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
       game.setPaused(false);
       game.resetToRoad();
     }
-    if (a === 'restart') game.restart();
+    if (a === 'restart') void game.restart();
     if (a === 'pad') nav({ spawn: 'pad' });
     if (a === 'stage') nav({ spawn: 'start' });
     if (a === 'options') showPauseOptions();
@@ -506,7 +506,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
       ?.dataset.a;
     if (a === 'again') {
       hideResults();
-      game.restart();
+      void game.restart();
     }
     if (a === 'replay') void watch();
     if (a === 'nameReplay') nameReplay();
@@ -584,6 +584,33 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
       else game.setPaused(false);
     } else moveFocus(box, a);
   });
+
+  // Restart stage: the start's land, trees and props load first, behind the loading bar.
+  let restartBox: HTMLDivElement | undefined;
+  game.restartLoad = {
+    begin: () => {
+      restartBox = overlay(
+        `
+        <div class="box">
+          <h2>Restarting stage…</h2>
+          <div class="bar"><div></div></div>
+          <div class="status">Preparing</div>
+        </div>
+        <div class="stage-plate">${stagePlateHtml(info)}</div>`,
+        'loading',
+      );
+    },
+    progress: (f, text) => {
+      if (!restartBox) return;
+      restartBox.querySelector<HTMLElement>('.bar div')!.style.width =
+        `${f * 100}%`;
+      restartBox.querySelector('.status')!.textContent = text;
+    },
+    end: () => {
+      restartBox?.remove();
+      restartBox = undefined;
+    },
+  };
 
   installThumbnailCapture('rally', () => {
     game.renderer.render(game.scene, game.camera);
