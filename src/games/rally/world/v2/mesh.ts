@@ -1044,16 +1044,23 @@ function ceilingMaterials() {
 }
 
 /** Structure builders per tile (stone, concrete, metal, lamps). */
+/** Side (m) of the squares the barrier pieces are batched by (`Pieces`): smaller ones cost more in draws than they save. */
+const PIECE_CELL = 512;
 /**
  * Barrier pieces drawn as copies of one model each - a precast Jersey section, a W-beam panel, a rail post - as they
- * are built: one BatchedMesh per material (one draw, culled per piece), a placement (and a tint) per piece, in place of a
- * swept mesh along every run.
+ * are built: one BatchedMesh per material and `PIECE_CELL` m square (one draw, culled whole, then per piece), a placement
+ * (and a tint) per piece, in place of a swept mesh along every run. One batch for the whole map had every piece of it
+ * (Glasbach: rails on both sides of 5 km) tested against the view once a pass, 1 ms a frame.
  */
 class Pieces {
   private models = new Map<string, BufferGeometry>();
+  /** By `<material>:<cell>`. */
   private placed = new Map<
-    'jersey' | 'rail',
-    { model: string; at: Matrix4; tint?: RGB }[]
+    string,
+    {
+      mat: 'jersey' | 'rail';
+      list: { model: string; at: Matrix4; tint?: RGB }[];
+    }
   >();
   /** Model `key` (made by `make` the first time: a builder in the piece's own frame, +X along, +Y up). */
   model(key: string, make: () => Builder): string {
@@ -1100,15 +1107,17 @@ class Pieces {
       0,
       1,
     );
-    let list = this.placed.get(mat);
-    if (!list) this.placed.set(mat, (list = []));
-    list.push({ model: key, at, tint });
+    const cell = `${mat}:${Math.floor(p0[0] / PIECE_CELL)}:${Math.floor(p0[2] / PIECE_CELL)}`;
+    let set = this.placed.get(cell);
+    if (!set) this.placed.set(cell, (set = { mat, list: [] }));
+    set.list.push({ model: key, at, tint });
   }
   build(group: Group): void {
-    for (const [mat, list] of this.placed) {
+    for (const { mat, list } of this.placed.values()) {
       let vertices = 0;
       let indices = 0;
-      for (const g of this.models.values()) {
+      for (const key of new Set(list.map((p) => p.model))) {
+        const g = this.models.get(key)!;
         vertices += g.attributes.position.count;
         indices += g.index!.count;
       }
@@ -1122,8 +1131,7 @@ class Pieces {
       b.castShadow = true;
       b.receiveShadow = true;
       farShadowCaster(b);
-      // (culled per piece; no per-frame sort: opaque, spread out)
-      b.frustumCulled = false;
+      // (no per-frame sort: opaque, spread out)
       b.sortObjects = false;
       b.matrixAutoUpdate = false;
       const ids = new Map<string, number>();
@@ -1136,6 +1144,7 @@ class Pieces {
         b.setMatrixAt(id, at);
         if (tint) b.setColorAt(id, c.setRGB(tint[0], tint[1], tint[2]));
       }
+      b.computeBoundingSphere();
       group.add(b);
     }
   }
