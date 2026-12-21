@@ -697,6 +697,33 @@ function ribbon(path: [number, number][], x: number, width: number) {
   return g;
 }
 
+/**
+ * A rounded block of the given size: a sphere pushed out towards a box (`sharp` 1 = a sphere, lower = squarer), `shape`
+ * reshapes each point (x, y, z in -1..1) to taper it.
+ */
+function rounded(
+  w: number,
+  h: number,
+  d: number,
+  sharp: number,
+  wSeg: number,
+  hSeg: number,
+  shape?: (x: number, y: number, z: number) => [number, number, number],
+): BufferGeometry {
+  const g = new SphereGeometry(1, wSeg, hSeg);
+  const pos = g.getAttribute('position');
+  const pow = (v: number): number => Math.sign(v) * Math.abs(v) ** sharp;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pow(pos.getX(i));
+    let y = pow(pos.getY(i));
+    let z = pow(pos.getZ(i));
+    if (shape) [x, y, z] = shape(x, y, z);
+    pos.setXYZ(i, (x * w) / 2, (y * h) / 2, (z * d) / 2);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Contoured daypack with rounded top flap, front pocket, and shoulder straps riding the spine bone. */
 function packOf(
   t: Tailor,
@@ -719,45 +746,22 @@ function packOf(
   const h = 0.36;
   const d = 0.13;
 
-  // Main rounded pack shell (full contour up close, lightweight box at LOD 1).
-  const body = hi
-    ? new BoxGeometry(w, h, d, 2, 2, 1)
-    : new BoxGeometry(w, h, d);
-  if (hi) {
-    const bp = body.getAttribute('position');
-    for (let i = 0; i < bp.count; i++) {
-      const x = bp.getX(i);
-      const y = bp.getY(i);
-      const z = bp.getZ(i);
-      const topTaper = y > 0 ? 1 - 0.14 * (y / (h * 0.5)) : 1;
-      const round = z < 0 ? 1 - 0.25 * (x / (w * 0.5)) ** 2 : 1;
-      bp.setXYZ(i, x * topTaper, y, z * (0.9 + 0.15 * round));
-    }
-    body.computeVertexNormals();
-  }
+  // Main pack shell: a rounded body, a little narrower and shallower towards the top.
+  const body = rounded(w, h, d, 0.55, hi ? 16 : 8, hi ? 12 : 6, (x, y, z) => [
+    x * (1 - 0.1 * Math.max(0, y)),
+    y,
+    z * (1 - 0.18 * Math.max(0, y)),
+  ]);
   body.translate(0, midY, backZ);
   out.push(gearSurf(body, BONE.spine, color, BAG, true));
 
-  // Rounded top hood flap (LOD 0 only to keep LOD 1 light).
   if (hi) {
-    const flap = new SphereGeometry(
-      w * 0.5,
-      10,
-      4,
-      0,
-      Math.PI * 2,
-      0,
-      Math.PI * 0.55,
-    );
-    flap.scale(0.98, 0.42, (d * 0.9) / w);
-    flap.translate(0, midY + h * 0.44, backZ - 0.005);
-    out.push(gearSurf(flap, BONE.spine, color, BAG, true));
-  }
-
-  // Lower front zip pocket (slightly darker contrast accent, LOD 0 only).
-  if (hi) {
-    const pocket = new BoxGeometry(w * 0.78, h * 0.34, 0.045);
-    pocket.translate(0, midY - h * 0.2, backZ - d * 0.58);
+    // Top lid folded over the front edge, and a zipped pocket on the outside.
+    const lid = rounded(w * 0.98, h * 0.3, d * 1.18, 0.5, 14, 8);
+    lid.translate(0, midY + h * 0.36, backZ - d * 0.06);
+    out.push(gearSurf(lid, BONE.spine, color, BAG, true));
+    const pocket = rounded(w * 0.74, h * 0.34, 0.07, 0.45, 12, 8);
+    pocket.translate(0, midY - h * 0.2, backZ - d * 0.5);
     out.push(gearSurf(pocket, BONE.spine, DARK, BAG, true));
   }
 
