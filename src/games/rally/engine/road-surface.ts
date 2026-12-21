@@ -233,32 +233,40 @@ async function loadSurface(id: RoadSurfaceId): Promise<Surface | undefined> {
   }
 }
 
-const layered = new Map<RoadSurfaceId, DataArrayTexture>();
+const layered = new Map<string, DataArrayTexture>();
 
 /**
- * A junction set as two layers of one array (0 colour, still sRGB encoded: the shader decodes it; 1 normal +
- * roughness), rows bottom-up as the set's own textures sample: one sampler, not two. The stage road's shader sits on the
- * 16 texture units a fragment program may have.
+ * A junction set and the normal map of the road that blends into it as three layers of one array (0 junction colour,
+ * still sRGB encoded: the shader decodes it; 1 junction normal + roughness; 2 the road's), rows bottom-up as the sets'
+ * own textures sample: one sampler, not three. The stage road's shader sits on the 16 texture units a fragment program
+ * may have, the headlights' shadow map at night included.
  */
-function junctionLayers(id: RoadSurfaceId, s: Surface): DataArrayTexture {
-  let t = layered.get(id);
+function junctionLayers(
+  id: RoadSurfaceId,
+  s: Surface,
+  road: RoadSurfaceId,
+  roadSet: Surface,
+): DataArrayTexture {
+  const key = `${road}:${id}`;
+  let t = layered.get(key);
   if (t) return t;
   const normal = s.normal.image;
   const color = pixels(s.map.image as HTMLImageElement);
   const size = normal.width;
-  const data = new Uint8Array(size * size * 4 * 2);
+  const data = new Uint8Array(size * size * 4 * 3);
   const row = size * 4;
   for (let y = 0; y < size; y++)
     data.set(color.subarray((size - 1 - y) * row, (size - y) * row), y * row);
   data.set(normal.data as Uint8Array, size * row);
-  t = new DataArrayTexture(data, size, size, 2);
+  data.set(roadSet.normal.image.data as Uint8Array, 2 * size * row);
+  t = new DataArrayTexture(data, size, size, 3);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.minFilter = LinearMipmapLinearFilter;
   t.magFilter = LinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = s.map.anisotropy;
   t.needsUpdate = true;
-  layered.set(id, t);
+  layered.set(key, t);
   return t;
 }
 
@@ -375,7 +383,7 @@ export function applyRoadSurface(
       // Junction blend: the same asphalt laid by world XZ, mixed in by `jw` (colour, normal, roughness, tone).
       const j = !!js;
       if (js) {
-        shader.uniforms.jSet = { value: junctionLayers(junction!, js) };
+        shader.uniforms.jSet = { value: junctionLayers(junction!, js, id, s) };
         shader.uniforms.jLen = jLen;
         shader.vertexShader = shader.vertexShader
           .replace(
@@ -393,7 +401,7 @@ export function applyRoadSurface(
           );
       }
       const nSample = j
-        ? 'mix( texture2D( normalMap, vNormalMapUv ), texture( jSet, vec3( vJXZ / jLen, 1.0 ) ), vJw )'
+        ? 'mix( texture( jSet, vec3( vNormalMapUv, 2.0 ) ), texture( jSet, vec3( vJXZ / jLen, 1.0 ) ), vJw )'
         : 'texture2D( normalMap, vNormalMapUv )';
       shader.fragmentShader = shader.fragmentShader
         .replace(
