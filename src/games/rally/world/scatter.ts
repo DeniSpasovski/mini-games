@@ -362,6 +362,11 @@ export class ScatterField {
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
   }
 
+  /** A bald spot of the grass carpet at (x, z): no grass there (also the grass ring's, world/grass-ring.ts). */
+  baldAt(x: number, z: number): boolean {
+    return this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > BALD_THRESHOLD;
+  }
+
   get chunkSize(): number {
     return this.hf.chunkSize;
   }

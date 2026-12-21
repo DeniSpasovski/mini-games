@@ -80,6 +80,8 @@ import {
 import { buildRoadMeshSliced } from '../world/road-mesh';
 import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
+import { GRASS_RING_RADIUS, GrassRing } from '../world/grass-ring';
+import { mapSeason } from '../maps/shared/climate';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
@@ -299,6 +301,8 @@ export class RallyGame {
   model!: CarModel;
   env!: Environment;
   terrain!: TerrainRenderer;
+  /** Trial: the camera-centred grass carpet (`?ring=`, world/grass-ring.ts). */
+  private grassRing?: GrassRing;
   /** v2 maps: terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
@@ -605,6 +609,10 @@ export class RallyGame {
     });
     this.terrain.cache = this.genCache;
     this.scene.add(this.terrain.group);
+    if (GRASS_RING_RADIUS > 0) {
+      this.grassRing = new GrassRing(this.world, mapSeason(map.environment));
+      this.scene.add(this.grassRing.mesh);
+    }
     // Far land beyond the streamed terrain (real maps): a backdrop drawn behind everything, ~2 draws.
     if (map.horizon) {
       const horizon = new Horizon(this.world, map.horizon);
@@ -2530,6 +2538,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tCamera = performance.now();
     this.slack = this.frameSlack(dt);
     this.terrain.update(camPos, Math.min(2.5, this.slack));
+    this.grassRing?.update(camPos);
     this.roadCull.update(camPos);
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;
