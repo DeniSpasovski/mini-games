@@ -1028,6 +1028,8 @@ export class Network {
   /** Small city parks (`NetworkDef.parks`): footpaths and fountains. */
   readonly parks: NetPark[];
   readonly beds: NonNullable<NetworkDef['beds']>;
+  /** `NetworkDef.pavedMedians`: stretches with a wide paved median. */
+  private readonly pavedMedians: NonNullable<NetworkDef['pavedMedians']>;
   /** Concrete pads in the medians (`NetworkDef.medianPads`). */
   readonly medianPads: { at: number[]; rise?: number }[];
   /** Protected bike lanes on street centrelines (`NetworkDef.bikeLanes`). */
@@ -1176,6 +1178,7 @@ export class Network {
     this.underMedians = (sp?.medians ?? []).filter((m) => m.length >= 6);
     this.parks = def.parks ?? [];
     this.beds = def.beds ?? [];
+    this.pavedMedians = def.pavedMedians ?? [];
     this.medianPads = (def.medianPads ?? []).map((p) =>
       Array.isArray(p) ? { at: p } : p,
     );
@@ -3630,21 +3633,33 @@ export class Network {
     }
   }
 
+  /** The widest median paved at stage station `s` (m) where the map says so (`NetworkDef.pavedMedians`), else 0. */
+  private pavedMedianAt(s: number): number {
+    let m = 0;
+    for (const r of this.pavedMedians)
+      if (s >= r.from && s <= r.to) m = Math.max(m, r.width);
+    return m;
+  }
+
   private medianGores(): void {
     const near = new Map<number, Projection>();
+    const widest = Math.max(
+      MEDIAN_GORE_MAX,
+      ...this.pavedMedians.map((r) => r.width),
+    );
     for (const w of this.ways) {
       if (w.stage || w.internal || w.gore) continue;
       // (a carriageway with its own median Jersey too, where it runs so close beside the stage road that its Jersey
       // yields to the stage road's (`barrierRuns`): the stage road's Jersey stands in the strip, paved - the start's
       // other carriageway, 248-270 m, had grass there and the Jersey on the lower verge)
       const own = !w.tpl.sharedMedian;
-      if (
+      // (any other one-way road: only where the map paves the median, `pavedMedians`)
+      const listed =
         own &&
         (w.sec.barrier[0] !== 'jersey' ||
           /_link$/.test(w.kind) ||
-          w.into.some((q) => q?.stage))
-      )
-        continue;
+          w.into.some((q) => q?.stage));
+      if (listed && (!this.pavedMedians.length || !w.sec.oneway)) continue;
       const n = w.al.n;
       let g: Way['gore'];
       for (let i = 0; i < n; i++) {
@@ -3653,7 +3668,7 @@ export class Network {
         this.nearLines(
           w.al.x[i],
           w.al.z[i],
-          w.sec.paveL + MEDIAN_GORE_MAX + 12,
+          w.sec.paveL + widest + 12,
           near,
           (q) => !q.stage,
         );
@@ -3678,8 +3693,11 @@ export class Network {
           if (!e || e.sg < 0) continue;
           const wp = Math.abs(worldT(w, i, 0, w.sec.paveL));
           const gap = e.u - wp;
-          if (gap < 0.05 || gap > (own ? MEDIAN_GORE_YIELD : MEDIAN_GORE_MAX))
-            continue;
+          const max = Math.max(
+            listed ? 0 : own ? MEDIAN_GORE_YIELD : MEDIAN_GORE_MAX,
+            this.pavedMedianAt(p.s),
+          );
+          if (gap < 0.05 || gap > max) continue;
           const he = this.surfaceAt(w, i, 0, w.sec.paveL);
           if (Math.abs(e.h - he) > MEDIAN_GORE_DH) continue;
           g ??= {
@@ -3712,7 +3730,7 @@ export class Network {
       this.nearLines(
         st.al.x[i],
         st.al.z[i],
-        st.sec.paveL + MEDIAN_GORE_MAX + 12,
+        st.sec.paveL + widest + 12,
         near,
         (q) => !q.gore?.median,
       );
@@ -3734,7 +3752,8 @@ export class Network {
         );
         if (!e || e.sg < 0) continue;
         const gap = e.u - worldT(st, i, 0, st.sec.paveL);
-        if (gap > MEDIAN_GORE_MAX + 0.5) continue;
+        const max = Math.max(MEDIAN_GORE_MAX, this.pavedMedianAt(st.al.s[i]));
+        if (gap > max + 0.5) continue;
         // (the nearest carriageway's: past a carriageway's end its line's projection runs on, and from the start's
         // 254-270 m the end of the one ahead read as a 3.5 m median over the close one's 1.5 m, the Jersey's foot 0.5 m up)
         if (on[i] && !(gap < gapW[i])) continue;

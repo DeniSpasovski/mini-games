@@ -66,7 +66,7 @@
   },
   "lidarCanopy": {
     "from": 0,
-    "to": 8300,
+    "to": 6600,
     "reach": 110,
     "verge": 30,
     "overhang": 6.3,
@@ -74,6 +74,24 @@
     "minHeight": 3,
     "minRadius": 1.2,
     "closed": 0.5,
-    "out": "src/games/rally/maps/jackie/canopy.json"
+    "out": "src/games/rally/maps/jackie/canopy.json",
+    "bands": {
+      "kew": {
+        "from": 6600,
+        "to": 8300,
+        "lawns": [],
+        "landcover": false,
+        "beside": ["122738296.0", "119968297.0", "119968298.0", "126077117.0"],
+        "offRoads": true,
+        "without": [
+          [
+            2749, -1811, 2835, -1841, 2902, -1867, 2964, -1885, 3027, -1905,
+            3080, -1920, 3080, -2150, 2829, -2150, 2829, -1960, 2865, -1925,
+            2840, -1894, 2782, -1867, 2724, -1844
+          ]
+        ],
+        "out": "src/games/rally/maps/jackie/canopy-kew.json"
+      }
+    }
   }
 }
