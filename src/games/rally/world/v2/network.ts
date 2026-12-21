@@ -172,6 +172,33 @@ const WIDTH_CONTACT = 0.3;
 /** A mainline's surveyed width eases back to its template over this many m into an end at a junction / bore (m). */
 const WIDTH_END_EASE = 40;
 
+/** A surveyed width this wide or wider stands for the template's own. */
+const SURVEY_WIDE = 99;
+
+/**
+ * Width rows ([m, width] by station) with the rows flagged `tpl` at the template's width `tplW`, or with `taper` m: easing
+ * there from the nearest narrower surveyed row's width to the template's over `taper` m along (the edges move out
+ * gradually where the survey ends, no sudden jog in the lines).
+ */
+function templateWidths(
+  rows: [number, number][],
+  tpl: boolean[],
+  tplW: number,
+  taper: number,
+): [number, number][] {
+  return rows.map(([m, wd], i) => {
+    if (!tpl[i]) return [m, wd];
+    let v = Math.max(wd, tplW);
+    if (taper > 0)
+      for (let j = 0; j < rows.length; j++) {
+        const d = Math.abs(rows[j][0] - m);
+        if (tpl[j] || d >= taper || rows[j][1] >= tplW) continue;
+        v = Math.min(v, rows[j][1] + ((tplW - rows[j][1]) * d) / taper);
+      }
+    return [m, v];
+  });
+}
+
 /** Pavement scale of way `w` at s m along from its surveyed widths per station (1 = template / none). */
 function widthK(w: Way, s: number): number {
   const wd = w.widths;
@@ -1486,10 +1513,17 @@ export class Network {
     this.holdTunnels(data, road);
     // (the survey narrows the parkway only from `surveyWidthsFrom` on: the template's width before it)
     const from = def.surveyWidthsFrom;
-    if (from !== undefined && data.stage.widths?.length) {
+    const taper = def.surveyWidthsTaper ?? 0;
+    if ((from !== undefined || taper > 0) && data.stage.widths?.length) {
       const tplW = this.stage.sec.paveL + this.stage.sec.paveR;
-      data.stage.widths = data.stage.widths.map(([m, wd]) =>
-        m < from ? [m, Math.max(wd, tplW)] : [m, wd],
+      const rows = data.stage.widths;
+      data.stage.widths = templateWidths(
+        rows,
+        rows.map(
+          ([m, wd]) => wd >= SURVEY_WIDE || (from !== undefined && m < from),
+        ),
+        tplW,
+        taper,
       );
     }
     if (data.stage.widths?.length) {
@@ -1530,7 +1564,7 @@ export class Network {
       this.nodes.get(w.nodes[0])?.ends.push({ way: w, atEnd: false });
       this.nodes.get(w.nodes[1])?.ends.push({ way: w, atEnd: true });
     }
-    if (from !== undefined) this.surveyWidthsFrom(from);
+    if (from !== undefined || taper > 0) this.surveyWidthsFrom(from, taper);
     // a mainline's surveyed width carries on only through a joint with another surveyed one
     for (const w of this.ways)
       if (!w.stage && w.widths)
@@ -2530,6 +2564,13 @@ export class Network {
           if (carried[i - 1] && carried[i] && carried[i + 1]) {
             const m = Math.min(top[i - 1], top[i + 1]);
             if (top[i] < m - CARRIED_NOTCH) top[i] = m;
+          }
+        // (... nor one standing over both: level with the higher neighbour, no tooth of the wall up through the street it
+        // holds - the Westbound's start, Union Tpke beside it)
+        for (let i = 1; i + 1 < w.al.n; i++)
+          if (carried[i - 1] && carried[i] && carried[i + 1]) {
+            const m = Math.max(top[i - 1], top[i + 1]);
+            if (top[i] > m + CARRIED_NOTCH) top[i] = m;
           }
         // a short stub of the cut wall left beside the faced stretch goes with it (no lone block on the strip)
         for (const [i0, i1] of runsOf(type, WALL_CUT)) {
@@ -4845,9 +4886,18 @@ export class Network {
         node.kind = 'joint';
         continue;
       }
-      let arms = sortArms(
-        node.ends.map((e) => this.armOf(node, e.way, e.atEnd)),
-      );
+      // (the stage road's own end at a fork straight ahead, `stageRunOn` with two roads leaving: the stage is an arm of
+      // the fork's junction too - its paving reaches the roads leaving it, no strip of bare land across the road; with
+      // `throughJunctions` the two roads already meet it there)
+      const runOn = this.stageRunOn.get(node.id);
+      const stageArm =
+        runOn !== undefined && node.ends.length > 1 && !this.throughJunctions
+          ? [this.armOf(node, stage, runOn > 0)]
+          : [];
+      let arms = sortArms([
+        ...node.ends.map((e) => this.armOf(node, e.way, e.atEnd)),
+        ...stageArm,
+      ]);
       // (a footpath joining roads takes no part in their paving: its tread runs up to the asphalt's edge, no asphalt
       // tongue climbs into the woods with it)
       const roads = arms.filter((q) => !q.way.tpl.footpath);
@@ -6896,15 +6946,20 @@ export class Network {
     return d;
   }
 
-  /** `NetworkDef.surveyWidthsFrom`: a limited-access mainline's survey stations beside the stage before it at template width. */
-  private surveyWidthsFrom(from: number): void {
+  /**
+   * `NetworkDef.surveyWidthsFrom`: a limited-access mainline's survey stations beside the stage before it at template
+   * width (and `surveyWidthsTaper`: easing there from the surveyed stretch, as the stage's own).
+   */
+  private surveyWidthsFrom(from: number | undefined, taper: number): void {
     const st = this.stage;
     const scale = st.widths?.scale ?? 1;
     const pt = { x: 0, z: 0, tx: 0, tz: 0 };
     for (const w of this.ways) {
       if (w.stage || !w.widths || !/^(motorway|trunk)$/.test(w.kind)) continue;
       const tplW = w.sec.paveL + w.sec.paveR;
-      w.widths.st = w.widths.st.map(([m, wd]) => {
+      const tpl = w.widths.st.map(([m, wd]) => {
+        if (wd >= SURVEY_WIDE) return true;
+        if (from === undefined) return false;
         pointAt(w.al, Math.min(w.al.length, m), pt);
         let bd = Infinity;
         let bs = 0;
@@ -6915,8 +6970,9 @@ export class Network {
             bs = st.al.s[i];
           }
         }
-        return bs * scale < from ? [m, Math.max(wd, tplW)] : [m, wd];
+        return bs * scale < from;
       });
+      w.widths.st = templateWidths(w.widths.st, tpl, tplW, taper);
     }
   }
 

@@ -282,7 +282,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
   material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
   cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
-  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not.
+  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not. One of the three
+  maps a frame, from a scene of its own holding just the picked meshes (all three at once only at the start and after a
+  jump, as a restart).
   `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
@@ -935,8 +937,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   in different orders): a sample's at-grade test is its own (`besideAtGrade`), and its ground lookups use their own
   nearest-way lists, not the ones the caller is still walking.
 - **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
-  each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
-  run end is still swept.
+  each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material and 512 m square, culled whole, then per piece; a tint per
+  Jersey section). A turned-down run end is still swept.
 - **A v1 map on v2** (`vodno`, pack `mk-vodno`, `scripts/realmap/vodno-network.json` with `networkOnly`: only
   network.json is written, the map keeps its own bake): the network keeps the old map's checked road where the open data
   is coarse. `vodnoBase` (maps/vodno/map.ts) is the map by its v1 rules; `vodnoMap` moves its roads onto the network.
@@ -952,34 +954,12 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   no road level for another way's wall). The map's own barriers break at every side way meeting the stage (`netMouths`).
 - **Junctions on a v1 map moved to v2** (Vodno; the same steps for Ajvatovci, Palanka). Goal: every junction equal to or
   better than v1. Steps:
-  1. List every side way within ~15 m of the stage road and shoot each junction in v1 (`vodnoBase`) and v2 from the
-     same cameras (air, approach, left, right); compare side by side, not from memory.
-  2. `network.sideMouths`: a side way that leaves the stage at an angle (not a merge, not a footpath) keeps its node on
-     the stage (`clearNodes` would push it ~6.5 m off, the Jackie rule) and gets a `stageMouth` junction: v1's fillets
-     (radius 1.4 x its width, 4-8 m), its outline 0.4 m under the stage edge, height eased from the stage edge onto the
-     way along the way up to its cut (no step there), drawn as the stage tile wholly in its junction asphalt by world XZ
-     (`roadj:` meshes, jw = 1); a kerbed way gets sidewalk corners. One surface, as v1: the stage ribbon blends into
-     exactly that pad (`netJunctions` puts the junction point on the stage edge; `junctionMouths` takes the pad outline,
-     6 m fade; no edge wear dust there) and the side way fades into it too (`mouthOf`). Side ways take v1's path tiles
-     (`pathTexture`).
-  3. `carvedLand`: side ways keep their grade line within `LAND_HOLD` of the land (no trench up a hillside); a way
-     close beside the stage road rides at its level (`besideStage`, `BESIDE_FULL` / `BESIDE_FADE`).
-  4. Roadside trees and closure rows: trees skip network pavement (`netField.occupied`), closure barriers skip
-     landmark paving (a car park lane).
-  5. Land shapes from v1 (`trenchFills`) fade 25 m past their ends; a fill that ends at a side road or a drop gets
-     `fade: [before, after]` (the big hairpin's rock face stops at its side road: no ridge over the drop).
-  6. Check OSM against the reference photos before dropping a way: Vodno's big hairpin is a channelised junction (outer
-     lanes behind kerbed islands). One-off junctions: redraw lanes with `addEdge` + `holdLine`, a lane template
-     (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark for the islands, paint and
-     signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails`
-     for rails along the lanes. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further
-     and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid,
-     outline each enclosed hole 0.5 m in under the ribbons (holes that touch = one outline), give it to `network.levelGaps`
-     (`GapSkin`: one surface for land, wheels and asphalt) and draw it from the landmark (`gapAsphalt`; its areas keep trees
-     off); a car park open to its street is `network.pavedLots` (the same, no kerb or sidewalk across it);
-     `integration-tests/rally/road-holes-<map>` fails on a hole or crack. A drop beside the road the 30 m data smooths
-     away: `road.edgeDrops` (a traced edge line, slope, depth; eases back to the land with no trench); a rail along that edge stands on `network.shoulders` (the paving's outer edge line: the land held at its level out to `width`, bare earth drawn on it).
-     Two side ways forking at a sharp angle, one climbing and one falling, meet the pad in a step: `network.levelForks` keeps both on one height line past it. A street cut in right below the stage road's edge: `network.edgeWalls` (a wall up to the asphalt, the rail stays). `sideRoadRails` on a v2 network join into one rail across a node between two ways and follow the land point by point; paint lines are fitted curves with evenly cut dashes, not raw traces.
+  1. List every side way within ~15 m of the stage road and shoot each junction in v1 (`vodnoBase`) and v2 from the same cameras (air, approach, left, right); compare side by side, not from memory.
+  2. `network.sideMouths`: a side way that leaves the stage at an angle (not a merge, not a footpath) keeps its node on the stage (`clearNodes` would push it ~6.5 m off, the Jackie rule) and gets a `stageMouth` junction: v1's fillets (radius 1.4 x its width, 4-8 m), its outline 0.4 m under the stage edge, height eased from the stage edge onto the way along the way up to its cut (no step there), drawn as the stage tile wholly in its junction asphalt by world XZ (`roadj:` meshes, jw = 1); a kerbed way gets sidewalk corners. One surface, as v1: the stage ribbon blends into exactly that pad (`netJunctions` puts the junction point on the stage edge; `junctionMouths` takes the pad outline, 6 m fade; no edge wear dust there) and the side way fades into it too (`mouthOf`). Side ways take v1's path tiles (`pathTexture`).
+  3. `carvedLand`: side ways keep their grade line within `LAND_HOLD` of the land (no trench up a hillside); a way close beside the stage road rides at its level (`besideStage`, `BESIDE_FULL` / `BESIDE_FADE`).
+  4. Roadside trees and closure rows: trees skip network pavement (`netField.occupied`), closure barriers skip landmark paving (a car park lane).
+  5. Land shapes from v1 (`trenchFills`) fade 25 m past their ends; a fill that ends at a side road or a drop gets `fade: [before, after]` (the big hairpin's rock face stops at its side road: no ridge over the drop).
+  6. Check OSM against the reference photos before dropping a way: Vodno's big hairpin is a channelised junction (outer lanes behind kerbed islands). One-off junctions: redraw lanes with `addEdge` + `holdLine`, a lane template (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark for the islands, paint and signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails` for rails along the lanes. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid, outline each enclosed hole 0.5 m in under the ribbons (holes that touch = one outline), give it to `network.levelGaps` (`GapSkin`: one surface for land, wheels and asphalt) and draw it from the landmark (`gapAsphalt`; its areas keep trees off); a car park open to its street is `network.pavedLots` (the same, no kerb or sidewalk across it); `integration-tests/rally/road-holes-<map>` fails on a hole or crack. A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth; eases back to the land with no trench); a rail along that edge stands on `network.shoulders` (the paving's outer edge line: the land held at its level out to `width`, bare earth drawn on it). Two side ways forking at a sharp angle, one climbing and one falling, meet the pad in a step: `network.levelForks` keeps both on one height line past it. A street cut in right below the stage road's edge: `network.edgeWalls` (a wall up to the asphalt, the rail stays). `sideRoadRails` on a v2 network join into one rail across a node between two ways and follow the land point by point; paint lines are fitted curves with evenly cut dashes, not raw traces.
   7. Inspect each junction as it is built (`mesh=issues`), then re-shoot it and compare with v1; run the map's tests (`road-holes-<map>`) and its look fingerprint (Node 24).
 - **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
   or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
@@ -1168,6 +1148,10 @@ tools/        dev-only builders (stage cards)
 pages/        entry points listed in game.json; debug/ = tool page shell
 ```
 
+- **Lost WebGL context** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
+  far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
+  the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
+
 ## Performance rules (keep these)
 
 On a forest stage the CPU side of a frame is mostly draw submission (three.js + ANGLE), the GPU side mostly trees.
@@ -1209,10 +1193,13 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
   (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (a v2 map's far tiles come from the terrain worker after it).
 - At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
-  at 16: a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
+  at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
-- Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`).
+- The car's lamps are compiled into every lit shader at night: `wsLowBeam` returns first where a beam cannot reach, and a spot
+  light that lights nothing skips `RE_Direct`. Keep both exits ahead of any new lamp maths.
+- Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`); a shadow-casting one (people close up)
+  is culled whole by the sphere round its instances (`bound`), in the main and the shadow pass.
 - Empty InstancedMeshes are hidden (each still costs a draw setup). A split by camera distance runs before the render
   (the road `DistanceCull` calls `userData.beforeRender`), not in `onBeforeRender`, which needs a visible mesh; the
   cull hides an empty InstancedMesh only under such a hook (nothing else would show it again once filled).

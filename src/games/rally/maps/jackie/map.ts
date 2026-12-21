@@ -1,7 +1,6 @@
 import { forestEdge } from '../shared/forest-edge';
 import { forestFloor } from '../shared/forest-floor';
 import { chevronProps } from './chevrons';
-import { jackieStageMap } from './westbound';
 import westbound from './westbound.json';
 import { replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
@@ -181,6 +180,8 @@ export const jackieMap: MapDef = {
     // (the city map's roadbed outlines run inside the painted edge lines before Kew Gardens: 2024 aerial photo, 6.6-7.6
     // m between the lines at 900-6 200 m, the template's two 3.6 m lanes; from Kew Gardens on the kerbs do narrow it)
     surveyWidthsFrom: 6700,
+    // (easing out to the template's width before it: no jog in the lines; the Westbound's own survey ends at its 1 360 m)
+    surveyWidthsTaper: 160,
     // the bends banked to the inside, 4-7 % on the long middle sweeps (USGS 3DEP lidar, scripts/realmap/lidar_bank.py)
     falls: falls.falls,
     // (and the other carriageway's height over ours: 0.2-0.5 m higher past the start, 230-700 m)
@@ -231,7 +232,10 @@ export const jackieMap: MapDef = {
       { from: 6580, to: 6790, wall: 'concrete', fence: 'none', maxHeight: 2.6 },
       // concrete barriers on the outer side: past the start bend (a grass verge before it, 0:16) to past the second arch
       // (0:18-0:27), and from the ashlar cut before the Queens Blvd tunnel through the Kew Gardens interchange (5:22-5:50)
-      { from: 0, to: 50, barrier: 'none' },
+      // (the grass verge is the stage's own side: the other carriageway's Jersey runs on through the arches, westbound
+      // video 7:34-7:42)
+      { from: 0, to: 50, barrier: 'none', carriageway: 'stage' },
+      { from: 0, to: 50, barrier: 'jersey', carriageway: 'opposite' },
       { from: 50, to: 280, barrier: 'jersey' },
       // (none between the lane beside the start and the stage road: their kerbed island and hatch, Street View before the
       // 2025 work zone - the video's Jerseys there are the work zone's)
@@ -685,8 +689,6 @@ export const jackieMap: MapDef = {
   },
   lakes: data.lakes as LakeDef[],
   // The stage road: the route's control points; its height line, width, banking, structures come from the network.
-  // the westbound stage: the same world on the other carriageway (./westbound.ts)
-  stageMap: jackieStageMap,
   road: {
     groundRules: 'nyc',
     points: network.stage.cps.map(([x, z]) => [x, z] as [number, number]),
@@ -1091,26 +1093,7 @@ export const jackieMap: MapDef = {
       to: 7800,
       faceRoad: true,
     },
-    // Crowds at the start, the splits and the finish (behind the barriers; on the left past 165 m lies the entrance
-    // ramp's hatched gore, open to the lanes: none there).
-    {
-      asset: 'spectator',
-      at: [150, 1600, 3050, 4450, 5900, 7440, 7460],
-      side: 'both',
-      offset: 3.6,
-      count: 6,
-      spread: 12,
-      faceRoad: true,
-    },
-    {
-      asset: 'spectator',
-      at: [180, 210],
-      side: 'right',
-      offset: 3.6,
-      count: 6,
-      spread: 12,
-      faceRoad: true,
-    },
+    // (the crowds are each stage's: stages.ts)
   ],
   // Signs on posts (drive video): the EXIT signs at the gore noses of exits 2-5 (1:07, 1:30, 2:44, 3:24), SPEED LIMIT
   // 45 (1:24, 3:33), curve warnings with their 25 MPH plates (1:03, 2:23)

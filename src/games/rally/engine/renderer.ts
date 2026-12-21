@@ -41,13 +41,59 @@ export function createRenderer(
       new CustomEvent('resized', { detail: { w, h } }),
     );
   };
-  new ResizeObserver(resize).observe(container);
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  observers.set(renderer, observer);
   resizers.set(renderer, resize);
   resize();
   return renderer;
 }
 
 const resizers = new WeakMap<WebGLRenderer, () => void>();
+const observers = new WeakMap<WebGLRenderer, ResizeObserver>();
+/** Renderers given up on purpose (their `forceContextLoss` is no loss to recover from). */
+const disposed = new WeakSet<WebGLRenderer>();
+
+/** The end of a `createRenderer` renderer: stops following the container's size, frees the context, drops the canvas. */
+export function disposeRenderer(renderer: WebGLRenderer): void {
+  observers.get(renderer)?.disconnect();
+  observers.delete(renderer);
+  resizers.delete(renderer);
+  disposed.add(renderer);
+  renderer.dispose();
+  renderer.forceContextLoss();
+  renderer.domElement.remove();
+}
+
+/**
+ * A lost WebGL context (driver reset, GPU process crash): three keeps the context restorable (`preventDefault`) and
+ * re-uploads buffers, textures and programs, but whatever was drawn into a render target (impostor and crop card
+ * atlases, env maps, far shadow, ground occlusion) comes back empty. So `lost` stops the page, and `restore` (once the
+ * context is back, or after `RESTORE_WAIT_MS`) rebuilds it: the pages reload, their URL holds the state.
+ */
+export function onContextLoss(
+  renderer: WebGLRenderer,
+  lost: () => void,
+  restore: () => void,
+): void {
+  const canvas = renderer.domElement;
+  let timer = 0;
+  const again = () => {
+    canvas.removeEventListener('webglcontextrestored', again);
+    clearTimeout(timer);
+    restore();
+  };
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (disposed.has(renderer)) return;
+    lost();
+    canvas.addEventListener('webglcontextrestored', again);
+    timer = window.setTimeout(again, RESTORE_WAIT_MS);
+  });
+}
+
+/** Longest wait for a lost context to come back before the page reloads anyway (ms). */
+const RESTORE_WAIT_MS = 5000;
 const fixedSizes = new WeakMap<
   WebGLRenderer,
   { w: number; h: number; ratio: number }

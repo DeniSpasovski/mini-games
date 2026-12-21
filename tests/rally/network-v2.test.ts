@@ -49,8 +49,9 @@ import {
  * rules, not per site - one height per junction, smooth profiles, clearances at every crossing, roads on their own
  * sections.
  */
+// (a stage on other ways of the network, `StageDef.line`, drives the same world: once per world)
 const NET_STAGES = ALL_MAPS.filter((m) => m.network).flatMap((m) =>
-  m.stages.map((s) => [s.id, m, s] as const),
+  m.stages.filter((s) => !s.line).map((s) => [s.id, m, s] as const),
 );
 /** Drawn terrain this far above a pavement shows through it (m). */
 const TERRAIN_OVER = 0.02;
@@ -60,7 +61,6 @@ const PAVED = /asphalt|concrete|tarmac|paint/;
 describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
   const t0 = performance.now();
   const world = new World(base, stage);
-  // (the map as this stage sees it: `MapDef.stageMap`)
   const map = { ...world.map, id: stage.id };
   const ms = performance.now() - t0;
   const net = world.gen.net!;
