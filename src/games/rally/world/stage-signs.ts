@@ -59,7 +59,21 @@ export interface BoardPlan {
   drop: number;
   /** Distance from the start line (m). */
   distance: number;
+  /**
+   * Set where a barrier runs at the split (the A-frame would stand behind it): the small plate sits on the barrier
+   * instead, `lateral` is the barrier's line and `base` its top above the ground there (m).
+   */
+  onBarrier?: { base: number };
 }
+
+/** Height of a barrier's top above its foot (m): the v2 Jersey (`JERSEY_H`) and a W-beam rail's top edge. */
+const BARRIER_TOP: Record<string, number> = { jersey: 1.07 };
+const RAIL_TOP = 0.8;
+/** A plate on a barrier: panel size (m), the 2 : 3 board texture at about half the A-frame's panel. */
+export const PLATE_W = 0.5;
+export const PLATE_H = 0.75;
+/** Clear height under the plate, on its clamps (m). */
+export const PLATE_LIFT = 0.12;
 
 /** A flying finish board (`StageDef.finishSign: 'boards'`): finish_board at the verge. */
 export interface FinishBoardPlan {
@@ -141,6 +155,11 @@ export function stageSigns(
   stage: StageLayoutLike,
   reverse = false,
   finishSign: 'arch' | 'boards' = 'arch',
+  /** The signed lateral (+ = left) and kind of the barrier on `side` of the stage road at `along`, if one stands. */
+  barrierAt?: (
+    along: number,
+    side: 1 | -1,
+  ) => { t: number; kind: string } | undefined,
 ): StageSigns {
   const out: StageSigns = {
     gantries: [],
@@ -257,6 +276,21 @@ export function stageSigns(
         road.length,
         reverse,
       );
+      // A barrier hugging the road hides the A-frame: a small plate sits on top of it instead.
+      const bar = barrierAt?.(along, side);
+      if (bar && Math.abs(bar.t) <= s.halfWidth + BOARD_CLEAR) {
+        const bp = roadLocal(s, bar.t);
+        out.boards.push({
+          split: i + 1,
+          along,
+          side,
+          lateral: Math.abs(bar.t),
+          drop: s.y - ground.height(bp.x, bp.z),
+          distance: along - stage.start,
+          onBarrier: { base: BARRIER_TOP[bar.kind] ?? RAIL_TOP },
+        });
+        continue;
+      }
       const p = roadLocal(s, side * lateral);
       out.boards.push({
         split: i + 1,

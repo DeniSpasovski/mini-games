@@ -64,10 +64,10 @@ import { overheadSigns, type OverheadSigns } from './overhead-signs';
 import {
   barrierLateral,
   barrierPlan,
+  barrierPointInfo,
   lowWaterData,
   medianHandover,
 } from './v2/mesh';
-import type { Network } from './v2/network';
 import { setLowWater } from './terrain-material';
 import { stageSigns, type StageSigns } from './stage-signs';
 import { nearestRoadPoint } from './road-distance';
@@ -120,7 +120,8 @@ import {
 } from './service-park';
 import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
-import { worldT, type Way } from './v2/network';
+import type { NetField } from './v2/field';
+import { worldT, type Network, type Way } from './v2/network';
 
 /** How far from the stage road a person is checked for a barrier between them and it (`insideBarrier`, m). */
 const INSIDE_BARRIER_REACH = 15;
@@ -929,6 +930,17 @@ export class World implements GroundProvider {
       this.stage,
       !!this.stageDef.reverse,
       this.stageDef.finishSign,
+      this.gen.net && this.gen.netField
+        ? (along, side) =>
+            lineBarrierInfo(
+              this.gen.net!,
+              this.gen.netField!,
+              this.stageRoad,
+              this.road,
+              along,
+              side,
+            )
+        : undefined,
     );
     for (const c of this.signs.colliders) this.scatter.addFixedCollider(c);
     // The arch blowers' generators (stage-signs.ts).
@@ -2404,3 +2416,45 @@ function railJoin(
   }
   return { pts, left: best.ra ? !aLeft : aLeft };
 }
+
+/**
+ * The lateral (+ = left) from `line` at `along` of the barrier on that side of the road under it (the way paving the
+ * line there, either way round), or of this stage's own barrier on that side of the line (the median's Jersey is the
+ * stage's, `medianHandover`): the split plates sit on it (stage-signs.ts).
+ */
+function lineBarrierInfo(
+  net: Network,
+  field: NetField,
+  line: Road,
+  road: Road,
+  along: number,
+  side: 1 | -1,
+): { t: number; kind: string } | undefined {
+  const s = line.at(along);
+  const off = (b: { pt: [number, number]; kind: string } | undefined) =>
+    b && {
+      t: (b.pt[0] - s.x) * s.tz - (b.pt[1] - s.z) * s.tx,
+      kind: b.kind,
+    };
+  const on = field.pavingWay(s.x, s.z);
+  if (on) {
+    const { w, p } = on;
+    const same = w.al.tx[p.i] * s.tx + w.al.tz[p.i] * s.tz >= 0;
+    const b = off(
+      barrierPointInfo(net, field, w, p.s, (side === 1) === same ? 0 : 1),
+    );
+    if (b) return b;
+  }
+  const q = road.query(s.x, s.z, newRoadQuery());
+  if (!q.found) return undefined;
+  let best: { t: number; kind: string } | undefined;
+  for (const sd of [0, 1] as const) {
+    const b = off(barrierPointInfo(net, field, net.stage, q.along, sd));
+    if (!b || Math.sign(b.t) !== side || Math.abs(b.t) > LINE_REACH) continue;
+    if (!best || Math.abs(b.t) < Math.abs(best.t)) best = b;
+  }
+  return best;
+}
+
+/** `lineBarrierInfo` takes this stage's barrier within this far of the line (m): the median between the two. */
+const LINE_REACH = 15;
