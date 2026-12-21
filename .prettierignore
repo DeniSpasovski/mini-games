@@ -25,6 +25,7 @@ src/games/rally/cars/*/girth.json
 src/games/rally/maps/*/network.json
 src/games/rally/maps/*/road-survey.json
 src/games/rally/maps/*/canopy.json
+src/games/rally/maps/jackie/canopy-kew.json
 src/games/rally/maps/*/preview/*.json
 # The Jackie Westbound's network edits and route (scripts/realmap/reverse_stage.py)
 src/games/rally/maps/jackie/westbound.json
