@@ -1164,9 +1164,17 @@ describe('vodno start street and first crossroad', () => {
     }
   });
 
+  test('no pit at the big hairpin junction: a point on its outline lies level with the land round it', () => {
+    const h = (x: number, z: number) => world.gen.height(x, z);
+    for (const [x, z] of [
+      [2169, -67],
+      [2173, -54],
+    ])
+      expect(Math.abs(h(x, z) - h(x + 0.1, z))).toBeLessThan(0.15);
+  });
+
   test('the graffiti is painted on the retaining wall: its line is the built face, its foot the face foot', () => {
-    // (v1 rules: the map's baked paths / cut walls)
-    const world = baseWorld();
+    // (the map as drawn, not `baseWorld()`: its road network moves the wall up to 12 cm, the paint would sink into it)
     const job = cutWallMeshJob(world);
     let r = job.next();
     while (!r.done) r = job.next();

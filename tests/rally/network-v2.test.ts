@@ -555,9 +555,10 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       if (w.sec.left[0]?.kind !== 'kerb') {
         const [xe, ze] = at(w.sec.paveL + 0.1);
         const se = field.meshSink(xe, ze);
-        // past the edge: only the verge drop, unless another pavement or a junction's / plaza's paving lies there
+        // past the edge: only the verge drop, unless another pavement, a paved gap or a junction's / plaza's paving lies there
         const inJunction =
           net.junctions.some((j) => inPolygon(j.poly, xe, ze)) ||
+          field.gapPaved(xe, ze) ||
           field.plazaDrawn(xe, ze, 0) !== undefined;
         // (or a step: land 0.6 m further out lies STEP_MIN lower, the drawn land drops to it - NetField.stepCut)
         const [xo, zo] = at(w.sec.paveL + 0.7);

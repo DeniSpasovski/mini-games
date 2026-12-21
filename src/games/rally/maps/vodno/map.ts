@@ -71,7 +71,7 @@ import {
   startBuildings,
   startStreets,
 } from './start-area';
-import { START_LOT_PAD } from './landmarks/start-lot';
+import { START_LOT_PAD, START_LOT_PAVING } from './landmarks/start-lot';
 import { COURT_PADS } from './landmarks/start-courts';
 import { FINISH, ROAD_LENGTH, START, vodnoStages } from './stages';
 
@@ -1901,6 +1901,8 @@ const stageRoad: RoadDef = {
       slope: 1.1,
       depth: 4.5,
       reach: 16,
+      // (along the closed side road's bank no notch where it ends; its start lies right beside the stage road)
+      endEase: [4, 15],
     },
   ],
   rockCuts: {
@@ -1971,6 +1973,8 @@ export const vodnoMap: MapDef = {
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
     // landmark's asphalt, hairpin-islands.ts)
     levelGaps: ASPHALT_FILL,
+    // (the car park at the start of the run-up, landmarks/start-lot.ts)
+    pavedLots: [START_LOT_PAVING],
     // (the drop's edge past the approach and the side road: a dirt shoulder under the rail, not the rail over the fall)
     shoulders: [{ line: EAST_SHOULDER, width: 1.8 }],
     // (the rails, barrier rows and roadside rules open at the side roads' mouths)

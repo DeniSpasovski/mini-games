@@ -1264,6 +1264,9 @@ export type RoadJoint = (
   z: number,
 ) => { x: number; z: number; y: number } | undefined;
 
+/** A lot's kerb (m). */
+const KERB_WIDTH = 0.3;
+
 export function buildLot(
   l: Local,
   lot: Lot,
@@ -1537,26 +1540,31 @@ export function buildLot(
   else
     for (const e of edges) {
       if (e.open) continue;
-      const a: V2 = [e.a[0] + e.nx * 0.15, e.a[1] + e.nz * 0.15];
-      const b: V2 = [e.b[0] + e.nx * 0.15, e.b[1] + e.nz * 0.15];
+      const [a, b] = [e.a, e.b];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (len < 0.01) continue;
-      // Its top and foot slope with the slab (no level blocks stepping down a sloped lot): the faces run a few cm
-      // past both ends so neighbouring pieces close at a corner.
+      // Its top and foot slope with the slab (no level blocks stepping down a sloped lot).
       const ux = (b[0] - a[0]) / len;
       const uz = (b[1] - a[1]) / len;
-      const a0: V2 = [a[0] - ux * 0.03, a[1] - uz * 0.03];
-      const b0: V2 = [b[0] + ux * 0.03, b[1] + uz * 0.03];
       const ya = y(a);
       const yb = y(b);
       const depth = lot.wallDepth ?? 1.4;
-      const off = (q: V2, o: number): V2 => [q[0] + e.nx * o, q[1] + e.nz * o];
-      const [ai, bi, ao, bo] = [
-        off(a0, -0.15),
-        off(b0, -0.15),
-        off(a0, 0.15),
-        off(b0, 0.15),
-      ];
+      // (its end's outer corner on the mitre with the next kerb: neighbouring pieces share it, no slit at a bend)
+      const outer = (q: V2): V2 => {
+        const o = edges.find(
+          (f) =>
+            f !== e &&
+            !f.open &&
+            [f.a, f.b].some((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < 1e-6),
+        );
+        const c = o ? e.nx * o.nx + e.nz * o.nz : 1;
+        const [mx, mz] =
+          o && c > -0.5
+            ? [(e.nx + o.nx) / (1 + c), (e.nz + o.nz) / (1 + c)]
+            : [e.nx, e.nz];
+        return [q[0] + mx * KERB_WIDTH, q[1] + mz * KERB_WIDTH];
+      };
+      const [ai, bi, ao, bo] = [a, b, outer(a), outer(b)];
       const top = (q: V2, h: number): V3 => [q[0], h + 0.14, q[1]];
       const low = (q: V2, h: number): V3 => [q[0], h - depth, q[1]];
       const uvAlong = (q: V3): V2 => [q[0] * ux + q[2] * uz, q[1]];

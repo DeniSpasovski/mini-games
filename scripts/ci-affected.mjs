@@ -137,8 +137,8 @@ const changedCars = (changed) => [
   ),
 ];
 
-/** A released map's look test (`look-<map>`, drawn pieces against stored fingerprints): its whole closure, scenery too. */
-const LOOK_TEST = /[\\/]look-[^\\/]+\.test\.ts$/;
+/** A map's checks of what is drawn (`look-<map>` fingerprints, `road-holes-<map>`): their whole closure, scenery too. */
+const LOOK_TEST = /[\\/](?:look|road-holes)-[^\\/]+\.test\.ts$/;
 
 /** Does a change run this rally drive test (`test`: absolute path, `files`: its closure)? */
 const drives = (test, files, changed) => {

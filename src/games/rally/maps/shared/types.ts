@@ -815,6 +815,8 @@ export interface EdgeDrop {
   depth: number;
   reach: number;
   lip?: number;
+  /** Past the line's start / end the drop runs on straight, easing out over this far (m, default 4). */
+  endEase?: [number, number];
 }
 
 /** A stretch of the stage road on a bridge (over a street / rail) or under a structure, by distance along (m). */

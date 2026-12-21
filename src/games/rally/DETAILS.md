@@ -27,8 +27,8 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 - **Map viewer** (`pages/map-viewer.ts`): a map and stage in a season, weather and time; camera presets (top down, oblique, start line, link); layers
   (scatter, tree debug `F6`, road centreline, stage route + markers, chunk grid, splat, drainage lines + culverts `drain=1`, wireframe, fog); click the terrain for a picked point (position,
   height, slope, surface, cover; real maps: lat / lon, satellite and Street View links; "Drive from here"); buildings (`building=<id>`); `along=<m>&zoom=<f>`
-  flies to a spot on the stage road. Road mesh inspector `mesh=pieces|issues` (`pages/road-mesh-layer.ts`, checks in `world/road-inspect.ts`, thresholds named there): each road piece in a flat colour with
-  open edges red, or the road grey over magenta ground with a marker per crack / unjoined seam / step / overlap / ground through paving / hole / sliver / flipped face; 150 m round the target or "Whole stage", worst 30 listed, a click lists every surface under the point; `__mapViewer.roadMesh`.
+  flies to a spot on the stage road. Road mesh inspector
+  `mesh=pieces|issues` (`pages/road-mesh-layer.ts`, checks in `world/road-inspect.ts`): how to read it, `.claude/skills/rally-maps/road-mesh-inspector.md`.
 - **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), livery `seed`, `paint`, `tyre`, door plate `num` / `rally`, `crew`, camera presets
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
@@ -974,13 +974,13 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
      signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails`
      for rails along the lanes. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further
      and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid,
-     outline each enclosed hole 0.5 m in under the ribbons, give it to `network.levelGaps` (the land levelled from the
-     rim's road heights) and lay asphalt over it from the landmark (`lotAsphalt`, surface `tarmac`, its areas keep trees
-     off). A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth); a
-     rail along that edge stands on `network.shoulders` (the paving's outer edge line: the land held at its level out
-     to `width`, bare earth drawn on it). `sideRoadRails` on a v2 network join into one rail across a node between two
-     ways and follow the land point by point; paint lines are fitted curves with evenly cut dashes, not raw traces.
-  7. Re-shoot every junction and compare with v1 again; run the map's tests and its look fingerprint (Node 24).
+     outline each enclosed hole 0.5 m in under the ribbons (holes that touch = one outline), give it to `network.levelGaps`
+     (`GapSkin`: one surface for land, wheels and asphalt) and draw it from the landmark (`gapAsphalt`; its areas keep trees
+     off); a car park open to its street is `network.pavedLots` (the same, no kerb or sidewalk across it);
+     `integration-tests/rally/road-holes-<map>` fails on a hole or crack. A drop beside the road the 30 m data smooths
+     away: `road.edgeDrops` (a traced edge line, slope, depth; eases back to the land with no trench); a rail along that edge stands on `network.shoulders` (the paving's outer edge line: the land held at its level out to `width`, bare earth drawn on it).
+     Two side ways forking at a sharp angle, one climbing and one falling, meet the pad in a step: `network.levelForks` keeps both on one height line past it. A street cut in right below the stage road's edge: `network.edgeWalls` (a wall up to the asphalt, the rail stays). `sideRoadRails` on a v2 network join into one rail across a node between two ways and follow the land point by point; paint lines are fitted curves with evenly cut dashes, not raw traces.
+  7. Inspect each junction as it is built (`mesh=issues`), then re-shoot it and compare with v1; run the map's tests (`road-holes-<map>`) and its look fingerprint (Node 24).
 - **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
   or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
   (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, breakable: it bursts into a sand spray (`game/sand-burst.ts`, the dust and gravel pools), is replaced by its hidden twin `sand_spill` (heap, torn shell, lid) and takes 3 % of the car's speed) only from the map's `cushion`

@@ -70,6 +70,8 @@ generated deterministically from it. There is no map editor on purpose — edit 
    these to place `at:` props), checks the road is flat/gravel and no solid scatter is on the road.
 2. `npx rstest integration-tests/rally/stage-<map>.test.ts` (new map: add that file, `describeStages(<map>)`) — the autopilot must finish the stage with every car without rolling.
    If it fails, trace the failing distance (lower `maxGrade`, widen a hairpin, move a crest out of a corner).
+   Then `npx rstest integration-tests/rally/road-holes-<map>.test.ts` (v2 maps; new map: add that file, `describeRoadHoles(<map>)`) - no
+   hole, crack or ground through the paving at any junction ([road mesh inspector](road-mesh-inspector.md)).
 3. Look: `/games/rally/map-viewer.html?map=<id>&stage=<id>` (one stage of the map, default the first; oblique overview of the stage's route, `grid=1` chunk grid, `splat=1` surfaces, `far=1` far forest,
    click terrain -> "Drive from here").
 4. Drive: `/games/rally/?stage=<id>&spawn=<metres along the stage>&mute=1` to test a section directly.
@@ -314,10 +316,10 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
 5. Debug in the viewer: `__mapViewer.world.gen.net` (ways, nodes, junctions, crossings), `gen.netField.top(x, z, y)` /
    `ground(x, z)`; in node a scratch test that writes its findings to a file (sections at a point, walls on roads, tight
    crossings, the autopilot's last steps before a crash) finds the rule that broke.
-   Cracks, holes, ground through the asphalt or pieces that overlap instead of joining: open the viewer with `mesh=issues`
-   (or `mesh=pieces` to see which mesh is which); scripts read `__mapViewer.roadMesh.issues(box)` / `.at(x, z)`, node
-   tests call `world/road-inspect.ts` on `buildRoadMesh(world)` directly.
-6. Moving a v1 map onto v2 (Vodno, next Ajvatovci, Palanka): follow rally `DETAILS.md` "Junctions on a v1 map moved to
+   Cracks, holes, ground through the asphalt, pieces that overlap instead of joining: [road mesh inspector](road-mesh-inspector.md).
+6. **Every junction, as soon as it is built and before the next one:** inspect it (`mesh=issues`), clear every hole, crack and
+   ground showing through, look at it plain from car height, then go on ([steps](road-mesh-inspector.md#each-junction-as-it-is-built)).
+7. Moving a v1 map onto v2 (Vodno, next Ajvatovci, Palanka): follow rally `DETAILS.md` "Junctions on a v1 map moved to
    v2" for every junction (side mouths, land-following side ways, fill fades, one-off channelised junctions traced on
    the aerial, bare gaps paved with `levelGaps` + landmark asphalt), shot side by side with the v1 map from the same
    cameras.
@@ -401,7 +403,8 @@ Copy `maps/test/` to `maps/<id>/` (fill in its `DETAILS.md` sources), change `id
 its `stages` (one or more `StageDef`: id, name, tyre, `timing`, `reverse` for a stage driven the other way along the road,
 `closures`, `cornerFans`); add to `ENTRIES` in `maps/index.ts` (a real map with baked data: put the menu fields + `stages.ts` in
 `<id>/info.ts`, load `map.ts` with a dynamic import, see rally DETAILS.md "Lazy loading"); add `integration-tests/rally/stage-<id>.test.ts`
-(`describeStages(<map>)` drives every stage; `tests/rally/stage-playtests.test.ts` fails without it). Several stages on one road: measure each stage end's distance along the road in node (bake `meta.waypointsAlong`
+(`describeStages(<map>)` drives every stage; `tests/rally/stage-playtests.test.ts` fails without it) and, on road engine v2,
+`road-holes-<id>.test.ts` (`describeRoadHoles(<map>)`), its `known` list empty: each junction is cleared as it is built. Several stages on one road: measure each stage end's distance along the road in node (bake `meta.waypointsAlong`
 is along the baked polyline, the game road differs by metres) and hard-code `timing`. **Add every stage to `STAGES_LIST` with
 `hideInProd: true`** in `src/games/rally/release.ts` (`tests/rally/release.test.ts` fails for an unlisted stage): it is then
 dev server only (TEST badge) and out of the published build. Remove the flag to release it (or set it again to pull it).

@@ -106,6 +106,16 @@ describe('road mesh inspector', () => {
     expect(c.pieces).toEqual(['p']);
   });
 
+  test('no crack: other paving lies right under the gap', () => {
+    const p = piece('p', 'stage', [
+      [0, 0, 3, 4, 0],
+      [3.03, 0, 6, 4, 0],
+    ]);
+    const under = piece('u', 'landmark', [[2, 0, 4, 4, -0.012]]);
+    expect(inspectRoad([p]).map((i) => i.kind)).toContain('crack');
+    expect(inspectRoad([p, under]).map((i) => i.kind)).not.toContain('crack');
+  });
+
   test('unjoined + overlap: two pieces laid over each other', () => {
     const a = piece('a', 'stage', [[0, 0, 4, 6, 0]]);
     const b = piece('b', 'landmark', [[3.5, 0, 8, 6, 0.01]]);

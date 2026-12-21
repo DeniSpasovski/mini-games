@@ -325,6 +325,8 @@ interface Index {
   cover: boolean[];
   /** 1 m cells -> piece * TRI + triangle, for non-vertical triangles. */
   tris: Map<number, number[]>;
+  /** ... and the vertical faces. */
+  faces: Map<number, number[]>;
   /** 1 m cells -> piece * TRI + open edge, for open edges of cover pieces. */
   edges: Map<number, number[]>;
 }
@@ -335,6 +337,7 @@ function indexOf(pieces: RoadPiece[]): Index {
   let ix = cache.get(pieces);
   if (ix) return ix;
   const tris = new Map<number, number[]>();
+  const faces = new Map<number, number[]>();
   const edges = new Map<number, number[]>();
   const add = (m: Map<number, number[]>, k: number, v: number) => {
     const l = m.get(k);
@@ -384,10 +387,10 @@ function indexOf(pieces: RoadPiece[]): Index {
       box[o + 4] = Math.min(P[a + 1], P[b + 1], P[c + 1]);
       box[o + 5] = Math.max(P[a + 1], P[b + 1], P[c + 1]);
       // (vertical faces cover no plan area)
-      if (Math.abs(ny[t]) > 1e-4)
-        for (let j = Math.floor(box[o + 1]); j <= Math.floor(box[o + 3]); j++)
-          for (let i = Math.floor(box[o]); i <= Math.floor(box[o + 2]); i++)
-            add(tris, key(i, j), pi * TRI + t);
+      const to = Math.abs(ny[t]) > 1e-4 ? tris : faces;
+      for (let j = Math.floor(box[o + 1]); j <= Math.floor(box[o + 3]); j++)
+        for (let i = Math.floor(box[o]); i <= Math.floor(box[o + 2]); i++)
+          add(to, key(i, j), pi * TRI + t);
       if (ny[t] > UP_NY)
         for (let e = 0; e < 3; e++) {
           const va = I[t * 3 + e];
@@ -441,7 +444,7 @@ function indexOf(pieces: RoadPiece[]): Index {
           add(edges, key(i, j), pi * TRI + e);
     }
   });
-  ix = { pieces, data, cover, tris, edges };
+  ix = { pieces, data, cover, tris, faces, edges };
   cache.set(pieces, ix);
   return ix;
 }
@@ -569,6 +572,8 @@ interface EdgeHit {
   edge: number;
   /** Plan distance and the edge's height at its nearest point. */
   d: number;
+  x: number;
+  z: number;
   y: number;
   /** 3D distance. */
   d3: number;
@@ -625,6 +630,8 @@ function edgesNear(
       piece: pi,
       edge: e,
       d,
+      x: hx,
+      z: hz,
       y: ey,
       d3,
       cos: Math.abs((ex * dx + ez * dz) / el),
@@ -634,6 +641,66 @@ function edgesNear(
     });
   }
   return out;
+}
+
+/**
+ * Nothing shows between a point on open edge `e` of piece `pi` and the one across from it: other paving lies there at
+ * their level (a lap), or a face of the piece closes the height between them (a kerb).
+ */
+function closed(
+  ix: Index,
+  pi: number,
+  e: number,
+  x: number,
+  y: number,
+  z: number,
+  h: EdgeHit,
+): boolean {
+  const lo = Math.min(h.y, y);
+  const hi = Math.max(h.y, y);
+  const mx = (x + h.x) / 2;
+  const mz = (z + h.z) / 2;
+  const P = ix.pieces[pi].positions;
+  const I = ix.pieces[pi].indices;
+  // (not by the two edges' own triangles)
+  const own = [e, h.edge].map((q) => [
+    ix.data[pi].open[q * 2],
+    ix.data[pi].open[q * 2 + 1],
+  ]);
+  const at = (a: number, b: number) =>
+    [0, 1, 2].every((k) => Math.abs(P[a * 3 + k] - P[b * 3 + k]) < CRACK_GAP);
+  const isOwn = (t: number) => {
+    const v = [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]];
+    return own.some((q) => q.every((a) => v.some((b) => at(a, b))));
+  };
+  for (const s of surfacesOver(ix, mx, mz))
+    if (
+      s.ny > UP_NY &&
+      isPaving(ix.pieces[s.piece].kind) &&
+      s.y > lo - OVERLAP_GAP &&
+      !(s.piece === pi && isOwn(s.tri))
+    )
+      return true;
+  const cell = key(Math.floor(mx), Math.floor(mz));
+  for (const v of [
+    ...(ix.tris.get(cell) ?? []),
+    ...(ix.faces.get(cell) ?? []),
+  ]) {
+    const q = Math.floor(v / TRI);
+    const t = v - q * TRI;
+    if (q !== pi || Math.abs(ix.data[pi].ny[t]) > UP_NY) continue;
+    const b = ix.data[pi].box;
+    if (
+      mx < b[t * 6] - CRACK_REACH ||
+      mx > b[t * 6 + 2] + CRACK_REACH ||
+      mz < b[t * 6 + 1] - CRACK_REACH ||
+      mz > b[t * 6 + 3] + CRACK_REACH
+    )
+      continue;
+    if (b[t * 6 + 4] <= lo + CRACK_GAP && b[t * 6 + 5] >= hi - CRACK_GAP)
+      return true;
+  }
+  return false;
 }
 
 type EdgeState = 'joined' | 'crack' | 'open';
@@ -667,7 +734,7 @@ function edgeSample(
       if (h.edge === e || h.d > CRACK_REACH || h.cos < 0.95) continue;
       if (h.d3 <= CRACK_GAP) {
         if (state === 'open') state = 'joined';
-      } else if (h.d3 > crack) {
+      } else if (h.d3 > crack && !closed(ix, pi, e, x, y, z, h)) {
         crack = h.d3;
         state = 'crack';
       }

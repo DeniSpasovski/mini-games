@@ -7,6 +7,8 @@
   "integration-tests/rally/look-petralica.test.ts": 8,
   "integration-tests/rally/look-vodno.test.ts": 17,
   "integration-tests/rally/replay.test.ts": 69,
+  "integration-tests/rally/road-holes-glasbach.test.ts": 25,
+  "integration-tests/rally/road-holes-vodno.test.ts": 45,
   "integration-tests/rally/stage-ajvatovci.test.ts": 75,
   "integration-tests/rally/stage-galichica.test.ts": 386,
   "integration-tests/rally/stage-jackie.test.ts": 214,

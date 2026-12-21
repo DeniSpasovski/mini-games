@@ -2877,7 +2877,12 @@ export class TerrainGenerator {
     const g = this.netField!.ground(x, z);
     // (`carvedLand`: the map's pads - a building's terrace, a lot - hold their level over a network way's bank, never
     // over its formation; a street's fill ran up the corner house's wall)
-    if (this.map.network?.carvedLand && this.pads) {
+    // (nor over a car park's paving, `pavedLots`)
+    if (
+      this.map.network?.carvedLand &&
+      this.pads &&
+      !this.netField!.onLot(x, z)
+    ) {
       const k = 1 - (this.pads.apply(x, z, 1) - this.pads.apply(x, z, 0));
       // (a trail's bed lies on the land: a pad holds over it too)
       if (k > 0.001 && !this.netField!.occupied(x, z, 0.3, false, false, true))

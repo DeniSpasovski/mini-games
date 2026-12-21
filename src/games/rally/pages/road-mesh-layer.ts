@@ -347,17 +347,12 @@ export class RoadMeshLayer {
   // --- drawing -------------------------------------------------------------------------------------------------------
   /** Pieces: a flat colour each. Issues: grey. Walls, signs, buildings keep their look. */
   private recolour(): void {
+    const pieces = this.o.mode === 'pieces';
     let n = 0;
-    // (every piece's own polygon offset kept, all shifted back behind the edge lines: lines have none)
+    // (every piece's own polygon offset kept, nothing pushed back: from the air, at a slant, a road pushed behind the
+    // edge lines went behind the drawn ground under it too; the lines are lifted instead, `drawEdges`)
     const own = (m: Material) =>
       m.polygonOffset ? [m.polygonOffsetFactor, m.polygonOffsetUnits] : [0, 0];
-    let minF = 0;
-    let minU = 0;
-    for (const m of this.meshes) {
-      const [f, u] = own([m.material].flat()[0] as Material);
-      minF = Math.min(minF, f);
-      minU = Math.min(minU, u);
-    }
     this.pieces.forEach((p, i) => {
       const cover =
         p.kind !== 'other' || /kerb|sidewalk|walk|gravel|lawn/i.test(p.name);
@@ -365,7 +360,7 @@ export class RoadMeshLayer {
       const mesh = this.meshes[i];
       const old = [mesh.material].flat()[0] as Material;
       const c = new Color();
-      if (this.o.mode === 'pieces')
+      if (pieces)
         c.setHSL((n++ * 0.618034) % 1, 0.7, isPaving(p.kind) ? 0.55 : 0.4);
       else
         c.set(
@@ -380,13 +375,12 @@ export class RoadMeshLayer {
         color: c,
         side: old.side,
         polygonOffset: true,
-        polygonOffsetFactor: own(old)[0] - minF + 1,
-        polygonOffsetUnits: own(old)[1] - minU + 2,
+        polygonOffsetFactor: own(old)[0],
+        polygonOffsetUnits: own(old)[1],
       };
-      mesh.material =
-        this.o.mode === 'pieces'
-          ? new MeshBasicMaterial(opts)
-          : new MeshLambertMaterial(opts);
+      mesh.material = pieces
+        ? new MeshBasicMaterial(opts)
+        : new MeshLambertMaterial(opts);
     });
   }
 
@@ -401,7 +395,8 @@ export class RoadMeshLayer {
   }
 
   private drawEdges(joined: Float32Array[], open: Float32Array[]): void {
-    const lift = 0.02;
+    // (over the paint's polygon offset, which pulls it forward)
+    const lift = 0.05;
     const all = concat(joined);
     for (let i = 1; i < all.length; i += 3) all[i] += lift;
     const g = new BufferGeometry();

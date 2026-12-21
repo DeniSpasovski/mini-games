@@ -113,6 +113,7 @@ import {
   wallOff,
   type Way,
   worldT,
+  unpaved,
 } from './network';
 import type {
   GravelStone,
@@ -328,6 +329,8 @@ export const PARAPET_IN = 0.12;
 export const PARAPET_OUT = 0.52;
 /** A deck edge under a Jersey barrier (`wallStyles` barrier 'jersey'): the edge beam's height over the deck (m). */
 const DECK_EDGE_H = 0.2;
+/** A wall up to the stage road's edge (`NetworkDef.edgeWalls`): its coping this far over the asphalt (m). */
+const EDGE_WALL_H = 0.05;
 /** A fill wall's thickness: the deck parapet's (a parapet on the ground). */
 const FILL_W = PARAPET_OUT - PARAPET_IN;
 const SOFFIT: RGB = [0.45, 0.44, 0.42];
@@ -1612,8 +1615,8 @@ export function* netMeshJob(
       crossings(net, field, j, tiles, true);
       continue;
     }
-    // (`stageRibbon`: a crossing of footpaths alone is no paving - the trails' ribbons draw it, `trailRibbon`)
-    if (net.stageRibbon && j.arms.every((a) => a.way.tpl.footpath)) continue;
+    // (a crossing of forest tracks or footpaths alone is no paving: the bare land, or the trails' own ribbons, `trailRibbon`)
+    if (unpaved(j)) continue;
     junctionSurface(
       field,
       j,
@@ -1783,7 +1786,7 @@ const TRAIL_REACH = 3;
 /**
  * Under the map's own stage ribbon (`stageRibbon`) a footpath (`Template.footpath`, terrain only) gets the v1 map's trail
  * ribbon (road-mesh.ts: the gravel shader's trodden earth tread, u + 2) lying 3 cm over the land: the dirt splat alone
- * did not show on the bare forest floor. It stops at any road's pavement (`roadPaved`), and from an end just off the
+ * did not show on the bare forest floor. It stops at any road's pavement or sidewalk (`roadPaved`), and from an end just off the
  * stage road (its node pushed off the edge, network.ts `clearNodes`) it reaches on to the stage edge, as v1's does.
  */
 function trailRibbon(
@@ -1830,7 +1833,7 @@ function trailRibbon(
   let prev: number[] | undefined;
   for (const [cx, cz, tx, tz, s] of pts) {
     const ok = across.every(
-      (a) => !field.roadPaved(cx + tz * a * hw, cz - tx * a * hw),
+      (a) => !field.roadPaved(cx + tz * a * hw, cz - tx * a * hw, true),
     );
     if (!ok) {
       prev = undefined;
@@ -1881,8 +1884,19 @@ function waySurface(
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
   const mid = frames[frames.length >> 1];
-  // (a mouth on its edge, `Way.mouthGaps`: the stretch between rows k and k + 1 / row k lies in the opening)
+  const els = (left: boolean) => (left ? sec.left : sec.right);
+  // (a mouth on its edge, `Way.mouthGaps`, or a car park, `pavedLots`: the stretch between rows k and k + 1 / row k
+  // lies in the opening)
   const gapped = (k: number, left: boolean, row = false) => {
+    if (net.pavedLots.length && els(left)[0]) {
+      const fr = frames[k];
+      const to = row ? fr : frames[k + 1];
+      const t =
+        (left ? sec.paveL : -sec.paveR) + (left ? 0.5 : -0.5) * els(left)[0].w;
+      const [x0, z0] = lat(fr, t);
+      const [x1, z1] = lat(to, t);
+      if (field.onLot((x0 + x1) / 2, (z0 + z1) / 2)) return true;
+    }
     if (!w.mouthGaps) return false;
     const s = row ? frames[k].s : (frames[k].s + frames[k + 1].s) / 2;
     return w.mouthGaps.some(
@@ -2360,6 +2374,7 @@ function mouthSurface(
   const L = w.al.length;
   const stone = sideStone(net);
   const span = m.hl + m.hr + 2 * GRAVEL_OUT;
+  const ps: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
   const cell = 0.3;
   const nx = Math.ceil((m.maxX - m.minX) / cell);
   const nz = Math.ceil((m.maxZ - m.minZ) / cell);
@@ -2425,7 +2440,22 @@ function mouthSurface(
     // paving (hidden there, no fighting it)
     const off = Math.max(0, lat[k] >= 0 ? lat[k] - m.hl : -lat[k] - m.hr);
     const under = 0.05 * smoothstep(0, -0.4, stageOff[k]);
-    const y = Math.max(g + 0.03, own - 0.01 - off) - under;
+    let y = Math.max(g + 0.03, own - 0.01 - off) - under;
+    // (at the stage road's edge never over it, in under its paving below its surface there: on a banked road the
+    // stones came up through the edge line)
+    if (stageOff[k] < cell) {
+      const p = mouthOnStage(m, net.stage, x, z, ps);
+      const half =
+        (p.t >= 0 ? net.stage.sec.paveL : net.stage.sec.paveR) *
+        scaleAt(net.stage, p.i, p.f);
+      const top = net.surfaceAt(
+        net.stage,
+        p.i,
+        p.f,
+        Math.max(-half, Math.min(half, p.t)),
+      );
+      y = Math.min(y, top - (stageOff[k] < 0 ? 0.03 : 0.01));
+    }
     const u =
       0.012 +
       (0.976 * Math.min(span / 2, Math.max(0, dist[k] + GRAVEL_OUT))) / span;
@@ -2455,6 +2485,8 @@ const PAVED_MOUTH_BLEND = 5;
 const PAVED_MOUTH_OUT = 6;
 /** ... and on in under the side road's own ribbon this far past its end (m). */
 const PAVED_MOUTH_LAP = 0.5;
+/** The side road's pavement counts this far past its cut (m). */
+const PAVED_MOUTH_BAND = 20;
 /** Grid of the paved mouth's outline (m). */
 const PAVED_MOUTH_CELL = 0.25;
 
@@ -2544,7 +2576,9 @@ function pavedMouth(
       lat[k] = on.t;
       stageOff[k] = mouthStageOffset(m, stage, x, z);
       band[k] =
-        on.t <= m.hl && on.t >= -m.hr && on.fromEnd < m.start + 20 ? 1 : 0;
+        on.t <= m.hl && on.t >= -m.hr && on.fromEnd < m.start + PAVED_MOUTH_BAND
+          ? 1
+          : 0;
       paved[k] = band[k] || stageOff[k] <= 0 ? 1 : 0;
     }
   // the closing by each corner's radius: out to R from the paving, then back in by R from what lies beyond that
@@ -2558,6 +2592,25 @@ function pavedMouth(
     for (let k = 0; k < n; k++) d[k] = Math.sqrt(d[k]) * cell - r - cell / 2;
     return d;
   });
+  // (a corner reaches from the side road to the stage road: a closing that touches no stage paving is only the inside
+  // of a bend further up the side road - a patch of asphalt through the walls between two streets)
+  const corner = new Uint8Array(n);
+  const todo: number[] = [];
+  const reachCorner = (k: number) => {
+    if (corner[k] || band[k] || closings[lat[k] >= 0 ? 0 : 1][k] < -cell)
+      return;
+    corner[k] = 1;
+    todo.push(k);
+  };
+  for (let k = 0; k < n; k++) if (stageOff[k] <= cell) reachCorner(k);
+  while (todo.length) {
+    const k = todo.pop()!;
+    const i = k % nx;
+    if (i > 0) reachCorner(k - 1);
+    if (i < nx - 1) reachCorner(k + 1);
+    if (k >= nx) reachCorner(k - nx);
+    if (k < n - nx) reachCorner(k + nx);
+  }
   const dBand = sqDistance(band, nx, nz);
   const cut = m.start;
   // scalar fields, each >= 0 inside the mouth: closed paving, not under the stage road past MOUTH_UNDER, not on the
@@ -2568,7 +2621,7 @@ function pavedMouth(
     const out = Math.max(lat[k] - m.hl, -m.hr - lat[k]);
     // (the closing, or exactly inside the side road's band or under the stage road's paving)
     fields[k * NF] = Math.max(
-      closings[lat[k] >= 0 ? 0 : 1][k],
+      corner[k] ? closings[lat[k] >= 0 ? 0 : 1][k] : -Infinity,
       Math.min(m.hl - lat[k], lat[k] + m.hr),
       -stageOff[k],
     );
@@ -2576,7 +2629,11 @@ function pavedMouth(
     // (on in under the ribbon's end row by PAVED_MOUTH_LAP: its end follows the way's own curve, the mouth's cut a
     // straight line - a grass sliver showed between them)
     fields[k * NF + 2] = Math.max(cut + PAVED_MOUTH_LAP - fromEnd[k], out);
-    fields[k * NF + 3] = PAVED_MOUTH_OUT - Math.sqrt(dBand[k]) * cell;
+    // (nor near the band's own end: a closing round it is no corner of the mouth)
+    fields[k * NF + 3] = Math.min(
+      PAVED_MOUTH_OUT - Math.sqrt(dBand[k]) * cell,
+      m.start + PAVED_MOUTH_BAND - PAVED_MOUTH_OUT - fromEnd[k],
+    );
   }
   const acc = tiles.at(
     pavedMat(w),
@@ -3065,7 +3122,11 @@ export function skirtRow(
   return {
     edge: [x, h, z],
     toe: [xt, h - SKIRT_DEPTH, zt],
-    open: (!g || g.nose) && !field.pavedByOther(xt, zt, h, w, 0.05, 0.5),
+    // (none against a gap's asphalt either: the dark side would draw a black line along the joint)
+    open:
+      (!g || g.nose) &&
+      !field.pavedByOther(xt, zt, h, w, 0.05, 0.5) &&
+      !field.gapPaved(xt, zt),
   };
 }
 
@@ -6261,20 +6322,37 @@ function triangulate(
     }
     return m;
   };
+  // (an edge is split by its own length alone: the triangles on both sides of it share its middle point, so no crack
+  // opens there on a curved surface)
+  const len = (p: number, q: number) =>
+    Math.hypot(pts[p][0] - pts[q][0], pts[p][1] - pts[q][1]);
   let tris = faces.map((f) => [...f]);
   for (let round = 0; round < 5; round++) {
     let split = false;
     const out: number[][] = [];
-    for (const [a, b, c] of tris) {
-      const len = (p: number, q: number) =>
-        Math.hypot(pts[p][0] - pts[q][0], pts[p][1] - pts[q][1]);
-      if (Math.max(len(a, b), len(b, c), len(c, a)) <= max) {
-        out.push([a, b, c]);
+    for (const t of tris) {
+      const long = t.map((p, k) => len(p, t[(k + 1) % 3]) > max);
+      const n = long.filter(Boolean).length;
+      if (!n) {
+        out.push(t);
         continue;
       }
       split = true;
+      // (turned so that a -> b is split; with two, b -> c as well)
+      const k = n === 2 ? (long.indexOf(false) + 1) % 3 : long.indexOf(true);
+      const [a, b, c] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]];
       const ab = mid(a, b);
+      if (n === 1) {
+        out.push([a, ab, c], [ab, b, c]);
+        continue;
+      }
       const bc = mid(b, c);
+      if (n === 2) {
+        out.push([ab, b, bc]);
+        if (len(a, bc) < len(ab, c)) out.push([a, ab, bc], [a, bc, c]);
+        else out.push([a, ab, c], [ab, bc, c]);
+        continue;
+      }
       const ca = mid(c, a);
       out.push([a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]);
     }
@@ -6282,6 +6360,17 @@ function triangulate(
     if (!split) break;
   }
   return { pts, tris };
+}
+
+/** A corner's sidewalk whose middle lies on a car park (`pavedLots`): the lot opens there. */
+function cornerOnLot(field: NetField, poly: number[]): boolean {
+  let x = 0;
+  let z = 0;
+  for (let k = 0; k < poly.length; k += 2) {
+    x += poly[k];
+    z += poly[k + 1];
+  }
+  return field.onLot((x * 2) / poly.length, (z * 2) / poly.length);
 }
 
 function junctionSurface(
@@ -6387,7 +6476,7 @@ function junctionSurface(
     let onPlaza = false;
     for (let k = 0; k < c.poly.length && !onPlaza; k += 2)
       onPlaza = field.plazaDrawn(c.poly[k], c.poly[k + 1], 0) !== undefined;
-    if (onPlaza) continue;
+    if (onPlaza || cornerOnLot(field, c.poly)) continue;
     const acc = fill(c.poly, 'sidewalk', c.rise, SIDEWALK_TEX);
     // kerb face along the junction side
     const kerb = tiles.at('kerb', cx, cz);
@@ -7273,6 +7362,13 @@ function walls(
               const g = Math.max(E, field.ground(gx, gz));
               top = Math.min(top, g + 0.15);
             }
+            // (between a fork's two streets: the wall's body reaches in under the upper one, its top never through it)
+            if (net.forked.has(w))
+              for (let o = 0; o <= WALL_BACK; o += WALL_BACK / 4)
+                top = Math.max(
+                  E,
+                  underStreets(field, w, ...lat(fr, tWall + v + sg * o), top),
+                );
             face.push({ x, z, bot: E - 0.3, top });
             // the back of the coping drops to the land it holds (a lane wall is a thin body in the gap)
             const back = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
@@ -7303,7 +7399,11 @@ function walls(
             // (under the map's Jersey for this stretch, `barrierRuns`: a low edge beam as on the deck beside it)
             const top =
               E +
-              (jerseyOnFill(net, w, side, k) ? DECK_EDGE_H : PARAPET_H) +
+              (net.edgeWallAt(w, k, side)
+                ? EDGE_WALL_H
+                : jerseyOnFill(net, w, side, k)
+                  ? DECK_EDGE_H
+                  : PARAPET_H) +
               jTop;
             const [ox, oz] = lat(fr, tWall + v + sg * 0.05);
             // (the DRAWN land at its foot, a little out and further down the bank: the face reaches it, no gap)
@@ -10262,7 +10362,9 @@ export function barrierRuns(
       deckOk &&
       (atCutWall
         ? w.wall[side][i] === WALL_CUT
-        : w.wall[side][i] === 0 || jerseyOnFill(net, w, side, i)) &&
+        : w.wall[side][i] === 0 ||
+          jerseyOnFill(net, w, side, i) ||
+          net.edgeWallAt(w, i, side)) &&
       (joint0 || s > w.cut0 + 1) &&
       (joint1 || s < L - w.cut1 - 1) &&
       !(w.merge0 && s < net.rampRailFrom(w)) &&

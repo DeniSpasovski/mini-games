@@ -612,6 +612,11 @@ const CARRIED_NOTCH = 0.2;
 const STAGE_END_JOIN = 3;
 /** A side way leaves the stage road at a mouth (`NetworkDef.sideMouths`) within this |cos| of its line (~35 deg). */
 const MOUTH_COS = 0.82;
+/** Two arms leaving a junction within this cos of each other (~35 deg) are a fork (`NetworkDef.levelForks`). */
+const FORK_COS = 0.82;
+/** ... one height line this far past the longer cut (m), and into their own over one of these (m). */
+const FORK_PAST = 1.5;
+const FORK_EASES = [12, 18, 25, 35, 50];
 /** Two arms of a T are one road running through it within this cos of straight on (~32 deg; `throughJunctions`). */
 const THROUGH_COS = -0.85;
 /** ... the third arm leaving that line at 45 deg or more (|cos| below this): a slip lane's long thin wedge keeps its pad. */
@@ -1035,6 +1040,10 @@ export interface JunctionArm extends ArmGeo {
   node: NetNode;
 }
 
+/** A junction of unpaved ways alone (forest tracks, footpaths). */
+export const unpaved = (j: Junction): boolean =>
+  j.arms.length > 0 && j.arms.every((a) => a.way.tpl.pave === 'terrain');
+
 export interface Junction {
   index: number;
   nodes: NetNode[];
@@ -1280,8 +1289,12 @@ export class Network {
   readonly stageOnNetwork: boolean;
   /** `NetworkDef.carvedLand`: the land between two roads keeps its carved banks (`NetField` between-roads cap). */
   readonly carvedLand: boolean;
-  /** `NetworkDef.levelGaps`: the outlines (and each channel's fill, `buildChannels`). */
+  /** `NetworkDef.levelGaps`, then `pavedLots`: the outlines (and each channel's fill, `buildChannels`). */
   readonly levelGaps: number[][];
+  /** `NetworkDef.pavedLots`, the last of `pavedGaps`. */
+  readonly pavedLots: number[][];
+  /** The map's own `levelGaps` (no channels) and `pavedLots`: paved flush with the lanes round them (`GapSkin`). */
+  readonly pavedGaps: number[][];
   /** `NetworkDef.islands`: the spaces lanes enclose, each worked into paving and kerbed islands (`buildChannels`). */
   readonly channels: NetChannel[] = [];
   /** `NetworkDef.shoulders`. */
@@ -1290,6 +1303,8 @@ export class Network {
   readonly sideMouths: boolean;
   /** `NetworkDef.throughJunctions`. */
   readonly throughJunctions: boolean;
+  /** The ways of a fork on one height line (`NetworkDef.levelForks`): a wall between two of them stays under the upper. */
+  readonly forked = new Set<Way>();
   /** The ways a mouth opens onto (`Junction.mouth.host`): their kerbs and sidewalks open there. */
   readonly mouthHosts = new Set<Way>();
   readonly laneBars: readonly number[];
@@ -1360,6 +1375,7 @@ export class Network {
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
     this.banks = def.banks ?? [];
+    this.edgeWalls = def.edgeWalls ?? [];
     this.pavement = def.pavement ?? [];
     this.tunnelDefs = def.tunnels ?? [];
     this.openBeside = def.openBeside ?? [];
@@ -1373,7 +1389,9 @@ export class Network {
     this.stageRibbon = def.stageRibbon ?? false;
     this.stageOnNetwork = this.stageRibbon && !!def.stageOnNetwork;
     this.carvedLand = def.carvedLand ?? false;
-    this.levelGaps = [...(def.levelGaps ?? [])];
+    this.pavedLots = def.pavedLots ?? [];
+    this.pavedGaps = [...(def.levelGaps ?? []), ...this.pavedLots];
+    this.levelGaps = [...this.pavedGaps];
     this.shoulders = def.shoulders ?? [];
     this.sideMouths = def.sideMouths ?? false;
     this.throughJunctions = def.throughJunctions ?? false;
@@ -1560,6 +1578,7 @@ export class Network {
     this.nearCrossings();
     // --- 4. vertical design -----------------------------------------------------------------------------------------
     this.profiles(pins);
+    if (def.levelForks) this.levelForks();
     this.unifySlabs();
     this.coupleCorridor();
     this.trimToPlazas();
@@ -2304,7 +2323,10 @@ export class Network {
                 q,
                 p.i,
                 p.f,
-                (qs === 0 ? 1 : -1) * (qFoot + wallOff(q, k, qs)),
+                (qs === 0 ? 1 : -1) *
+                  // (a wall right at the asphalt's edge: the strip runs in under it, no grid point left in front)
+                  (qFoot +
+                    (this.edgeWallAt(q, k, qs) ? 0.1 : wallOff(q, k, qs))),
               ),
             );
             const gap = Math.abs(p.t) - face;
@@ -2329,6 +2351,9 @@ export class Network {
               Math.abs(own + gap - sl) > Math.abs(sl - own) + WALL_SURVEY_PICK
             )
               mine = true;
+            // (a fork's lower street: the upper one's wall is the one face, never two through each other in the wedge)
+            else if (!w.stage && this.forked.has(w) && this.forked.has(q))
+              mine = false;
             else if (mine && !w.stage && Number.isNaN(w.corr?.[i] ?? NaN))
               continue;
             const rise =
@@ -3156,15 +3181,23 @@ export class Network {
   }
 
   /**
+   * The road running on from the stage's end at this station is bent onto the stage's line: a country road's own
+   * (`atGrade`), or past the finish of a road through junctions (its start has the map's own streets). A city stage's
+   * run-out keeps its surveyed line.
+   */
+  private runOnBends(station: number): boolean {
+    return !!this.stage.tpl.atGrade || (this.throughJunctions && station > 0);
+  }
+
+  /**
    * The road running straight on from the stage's start or end (`stageRunOn`) leaves it along the stage's own line:
    * its last RUN_ON_BEND m bent onto that line - the two met at a kink (11 deg below Glasbach's start), each edge
    * stepping out at the joint.
    */
   private alignRunOns(): void {
-    // (a country road's own run-on (`atGrade`); a city stage's run-out keeps its surveyed line)
-    if (!this.stage.tpl.atGrade) return;
     const st = this.stage.al;
     for (const [id, station] of this.stageRunOn) {
+      if (!this.runOnBends(station)) continue;
       const node = this.nodes.get(id);
       if (!node) continue;
       const k = station > 0 ? st.n - 1 : 0;
@@ -4815,6 +4848,21 @@ export class Network {
       let arms = sortArms(
         node.ends.map((e) => this.armOf(node, e.way, e.atEnd)),
       );
+      // (a footpath joining roads takes no part in their paving: its tread runs up to the asphalt's edge, no asphalt
+      // tongue climbs into the woods with it)
+      const roads = arms.filter((q) => !q.way.tpl.footpath);
+      let split = false;
+      if (roads.length > 1 && roads.length < arms.length) {
+        const half = Math.max(...roads.flatMap((q) => [q.hwL, q.hwR]));
+        for (const q of arms) {
+          if (roads.includes(q)) continue;
+          const cut = Math.min(q.maxCut, half + 0.2);
+          if (q.atEnd) q.way.cut1 = cut;
+          else q.way.cut0 = cut;
+        }
+        arms = roads;
+        split = true;
+      }
       if (arms.length === 2) {
         const [a, b] = arms;
         const straight = a.dx * b.dx + a.dz * b.dz < -0.94;
@@ -4841,6 +4889,8 @@ export class Network {
           portal ||
           (gentle && a.way.tpl.kerbH === 0 && b.way.tpl.kerbH === 0)
         ) {
+          // (the road's two ways, split only by the footpath: one curve through the node, no wedge open at the bend)
+          if (split && this.throughJunctions) this.joinThrough(a, b);
           node.kind = 'joint';
           continue;
         }
@@ -7488,6 +7538,21 @@ export class Network {
     return false;
   }
 
+  private readonly edgeWalls: NonNullable<NetworkDef['edgeWalls']>;
+
+  /** Sample i of way `w` stands on a wall of the map's `edgeWalls` on that side. */
+  edgeWallAt(w: Way, i: number, side: 0 | 1): boolean {
+    return (
+      !!w.stage &&
+      this.edgeWalls.some(
+        (e) =>
+          (e.side === 'left' ? 0 : 1) === side &&
+          w.al.s[i] >= e.from &&
+          w.al.s[i] <= e.to,
+      )
+    );
+  }
+
   /** Way `w`'s land at `s` m along it is a graded bank, no wall (the map's `banks`). */
   private bankAt(w: Way, s: number): boolean {
     return this.banks.some((b) => b.edge === w.id && s >= b.from && s <= b.to);
@@ -8353,6 +8418,59 @@ export class Network {
     }
   }
 
+  /**
+   * `NetworkDef.levelForks`: each fork's two ways on the mean of their heights at the same distance from the node, past
+   * the longer cut, then eased into their own. Never the stage road, a deck or a bore.
+   */
+  private levelForks(): void {
+    for (const j of this.junctions) {
+      if (j.mouth || j.plaza) continue;
+      for (let p = 0; p < j.arms.length; p++)
+        for (let q = p + 1; q < j.arms.length; q++) {
+          const pair = [j.arms[p], j.arms[q]];
+          const [a, b] = pair;
+          if (a.node !== b.node || a.way === b.way) continue;
+          if (a.dx * b.dx + a.dz * b.dz < FORK_COS) continue;
+          if (pair.some((o) => o.way.stage || o.way.tpl.footpath)) continue;
+          for (const o of pair) this.forked.add(o.way);
+          const full = Math.max(a.cut, b.cut) + FORK_PAST;
+          const at = (o: JunctionArm, y: Float64Array, d: number) =>
+            valueAt(o.way.al, y, o.atEnd ? o.way.al.length - d : d);
+          const old = pair.map((o) => Float64Array.from(o.way.y));
+          // (the longer the ease the gentler: the first one that keeps both ways within their own steepest grade)
+          for (const ease of FORK_EASES) {
+            let steep = false;
+            pair.forEach((o, k) => {
+              const { al, y, st } = o.way;
+              // (short of its far end: that junction keeps its height)
+              const far = al.length - (o.atEnd ? o.way.cut0 : o.way.cut1);
+              const end = Math.max(full + 1, Math.min(full + ease, far));
+              y.set(old[k]);
+              for (let i = 0; i < al.n; i++) {
+                const d = o.atEnd ? al.length - al.s[i] : al.s[i];
+                if (d >= end || st[i] !== ST_GROUND) continue;
+                const other = at(pair[1 - k], old[1 - k], d);
+                y[i] +=
+                  ((other - old[k][i]) / 2) * (1 - smoothstep(full, end, d));
+              }
+              const g = (v: Float64Array) => {
+                let m = 0;
+                for (let i = 1; i < al.n; i++)
+                  m = Math.max(
+                    m,
+                    Math.abs(v[i] - v[i - 1]) / (al.s[i] - al.s[i - 1]),
+                  );
+                return m;
+              };
+              if (g(y) > Math.max(o.way.tpl.maxGrade, g(old[k])) + 1e-6)
+                steep = true;
+            });
+            if (!steep) break;
+          }
+        }
+    }
+  }
+
   /** Junction / joint heights: the dominant arms' land height there, kept within the crossing limits and pins. */
   private nodeHeights(
     base: Float64Array[],
@@ -8578,9 +8696,9 @@ export class Network {
    * RUN_ON_FALL m: flat at the joint it stood up to 10 cm proud of a stage edge, a crack across the road.
    */
   private runOnSlopes(): void {
-    if (!this.stage.tpl.atGrade) return;
     const st = this.stage;
     for (const [id, station] of this.stageRunOn) {
+      if (!this.runOnBends(station)) continue;
       const node = this.nodes.get(id);
       if (!node) continue;
       const k = station > 0 ? st.al.n - 1 : 0;
@@ -8846,6 +8964,11 @@ export class Network {
           continue;
         }
         const E = this.surfaceAt(w, i, 0, sg * foot);
+        if (this.edgeWallAt(w, i, side)) {
+          type[i] = WALL_FILL;
+          top[i] = E;
+          continue;
+        }
         // a wall never stands on or beside another road at its level (a carriageway alongside, a ramp, a street
         // running into the side of it): they are one platform - except in a tunnel, where a lane runs in its own
         // bore: the lower-ranked roadway builds a lane wall towards the higher one (the two carriageways of the

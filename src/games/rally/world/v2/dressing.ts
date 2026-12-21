@@ -770,6 +770,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
           const s0 = w.al.s[i0];
           const s1 = w.al.s[i1];
           const lane = w.wallLane[side][i0] === 1;
+          // (no parapet on it: the rail is what stops a car)
+          if (net.edgeWallAt(w, i0, side)) continue;
           along(
             w,
             s0,

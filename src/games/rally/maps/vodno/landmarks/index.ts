@@ -117,12 +117,11 @@ import {
 import {
   buildStartLot,
   START_LOT,
-  startLotAsphalt,
   START_LOT_AREAS,
   START_LOT_CARS,
   START_LOT_PLANTS,
-  lotAsphalt,
 } from './start-lot';
+import { gapAsphalt, lotAsphalt } from './gap-asphalt';
 import { buildStation } from './station';
 import {
   START_LOT_SLABS,
@@ -257,7 +256,10 @@ interface Spec {
   /** No junction dressing (closure rows, marshals) at (x, z): the landmark's own roads are open there. */
   keepsClear?: (x: number, z: number) => boolean;
   /** Meshes of their own (a ground surface with its own material), added beside the bucket's. */
-  meshes?: (ground: (x: number, z: number) => number) => Object3D[];
+  meshes?: (
+    ground: (x: number, z: number) => number,
+    world: World,
+  ) => Object3D[];
   /** Writes the structures into the bucket, `at` = a structure's frame on the ground under its site. */
   build: (
     at: (site: Site, tile: string) => Local,
@@ -317,8 +319,10 @@ function landmark(spec: Spec): Landmark {
       spec.build(at, (x, z) => world.analytic.height(x, z), world);
       yield;
       const group = bucket.build(spec.id);
-      for (const m of spec.meshes?.((x, z) => world.analytic.height(x, z)) ??
-        [])
+      for (const m of spec.meshes?.(
+        (x, z) => world.analytic.height(x, z),
+        world,
+      ) ?? [])
         group.add(m);
       group.userData.stats = {
         triangles: bucket.triangles,
@@ -738,20 +742,21 @@ export const startLotLandmark = landmark({
   areas: START_LOT_AREAS,
   colliders: () => [],
   plants: [
-    ...START_LOT_CARS.map(({ variant, x, z, turn, lift }) => ({
+    ...START_LOT_CARS.map(({ variant, x, z, turn }) => ({
       asset: 'street_car',
       site: START_LOT,
       x,
       z,
       scale: 1,
       variant,
-      lift,
       // The car model faces +x: turned `turn` from the site's x axis (three.js yaws the other way round).
       rotY: -turn,
     })),
     ...START_LOT_PLANTS.map((p) => ({ ...p, site: START_LOT })),
   ],
-  meshes: (ground) => [startLotAsphalt(ground)],
+  meshes: (_, world) => [
+    gapAsphalt('start-lot asphalt', world, 'road_tarmac_plain_junction', true),
+  ],
   build: buildStartLot,
 });
 
@@ -1339,7 +1344,7 @@ export const hairpinIslandsLandmark = landmark({
   surfaceAt: hairpinSurface,
   groundOverride: hairpinGround,
   keepsClear: hairpinKeepsClear,
-  meshes: (ground) => [hairpinAsphalt(ground)],
+  meshes: (_, world) => [hairpinAsphalt(world)],
   build: buildHairpinIslands,
 });
 
@@ -1369,13 +1374,13 @@ export const startLotsLandmark = landmark({
     rotY,
     lift: LOTS_LIFT,
   })),
-  meshes: (ground) => [
-    lotAsphalt('start lots asphalt', START_LOT_SLABS.lot, ground, LOTS_LIFT),
+  meshes: (_, world) => [
+    lotAsphalt('start lots asphalt', START_LOT_SLABS.lot, world, LOTS_LIFT),
     // (the junction lot: the village street's tarmac, the street through it drawn over by the lot)
     lotAsphalt(
       'street lot asphalt',
       START_LOT_SLABS.street,
-      ground,
+      world,
       LOTS_LIFT,
       'road_tarmac_junction',
     ),

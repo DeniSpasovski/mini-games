@@ -5,7 +5,7 @@ import { toLocal, type Area, type Site } from './sites';
 /**
  * The paved car parks round the start of the run-up that OSM maps as areas (the bake keeps only their aisles): the strip
  * along the apartment block north of the courts (way 1117610885), the club's lot by its clay court (1117610884) and the
- * residents' bays by the supermarket block (1090456365), the lot at the 560 m junction (37997768), and the yard beside the hall south of the start lot. Asphalt as the start lot's (`lotAsphalt`), cars parked nose in
+ * residents' bays by the supermarket block (1090456365), the lot at the 560 m junction (37997768), and the yard beside the hall south of the start lot. Asphalt draped on the land (`lotAsphalt`), cars parked nose in
  * along the edges given as rows.
  */
 interface Lot {
@@ -30,6 +30,7 @@ const LOTS: Lot[] = [
       [1572.0, -1236.2],
       [1537.6, -1190.2],
       [1540.0, -1188.1],
+      [1541.5, -1186.3],
       [1546.1, -1186.7],
       [1569.6, -1220.2],
       [1572.2, -1224.6],
@@ -73,8 +74,8 @@ const LOTS: Lot[] = [
     name: 'block-bays',
     outline: [
       [1523.3, -1221.4],
-      [1546.7, -1206.9],
-      [1540.3, -1196.5],
+      [1548.0, -1206.0],
+      [1541.6, -1195.7],
       [1534.7, -1199.9],
       [1538.0, -1205.2],
       [1520.1, -1216.3],
@@ -103,7 +104,8 @@ const LOTS: Lot[] = [
     name: 'hall-yard',
     outline: [
       [1583.5, -1097],
-      [1602.3, -1097],
+      [1603.1, -1097],
+      [1602.5, -1088],
       [1602.3, -1066],
       [1600, -1056],
       [1583.5, -1053],

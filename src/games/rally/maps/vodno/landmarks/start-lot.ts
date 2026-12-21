@@ -3,10 +3,7 @@ import {
   BufferGeometry,
   Mesh,
   MeshStandardMaterial,
-  ShapeUtils,
-  Vector2,
 } from 'three';
-import { subdivide } from '../../ajvatovci/start-row/build/kit';
 import {
   applyRoadSurface,
   type RoadSurfaceId,
@@ -42,7 +39,7 @@ export const LOT_POLYGON: V2[] = [
 const westEdge = (z: number): number =>
   1575.2 + ((z + 1146) / (1146 - 1097.5)) * (1571.7 - 1575.2);
 
-/** Just outside the stage road's edge line, where the asphalt starts (world x, z), from the polygon's north-west corner south. */
+/** Just outside the stage road's edge line, where the lot starts (world x, z; its asphalt reaches in under the road), from the polygon's north-west corner south. */
 const WEST: V2[] = [
   [1573.6, -1146],
   [1573.5, -1137],
@@ -67,6 +64,40 @@ export const START_LOT_PAD: PadDef = {
   surface: 'tarmac',
 };
 
+/**
+ * The lot's paving (`NetworkDef.pavedLots`): its west side under the stage road, its north under the junction and the side
+ * street's carriageway (open there: no kerb, no sidewalk), from the lawn strip on under the outer edge of the side
+ * street's sidewalk, its south under the hall's yard.
+ */
+export const START_LOT_PAVING: number[] = [
+  ...[...WEST]
+    .reverse()
+    .slice(1, -1)
+    .map(([x, z]): V2 => [x - 0.5, z]),
+  // (the corner between the stage road's square end and the junction)
+  [1571.7, -1137.3],
+  [1573, -1139.9],
+  [1575.7, -1144.7],
+  [1577.3, -1145.6],
+  [1581.8, -1146.8],
+  [1583.7, -1146.65],
+  [1585, -1146],
+  [1588.9, -1142.4],
+  [1593.15, -1138.2],
+  [1597.3, -1134.1],
+  [1598.65, -1132.2],
+  [1597.2, -1131.1],
+  [1599.1, -1128.5],
+  [1602, -1123.9],
+  [1603.9, -1119.1],
+  [1604.6, -1114.1],
+  [1604.3, -1108.7],
+  [1603.65, -1102.8],
+  [1603.2, -1096.6],
+  [1562.7, -1096.6],
+  [1564.6, -1100],
+].flat();
+
 /** Where scatter stays off (and the garage footprints on the island go). */
 export const START_LOT_AREAS: Area[] = [
   { site: START_LOT, rect: [-16, 18, -26, 24] },
@@ -81,24 +112,12 @@ const LAWN_H = 0.13;
 const LAWN = '#8a9a52';
 const CONCRETE = '#c9c6bd';
 
-/**
- * The asphalt lies this far above the analytic ground over the lot's west half: the drawn terrain rises above it in places (it
- * showed through as patches at 3 cm). Towards the side street's sidewalk it eases down to 3 cm, under the sidewalk's top.
- */
-const ASPHALT_LIFT = 0.14;
-const liftAt = (x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - 1588) / 6));
-  return ASPHALT_LIFT - (ASPHALT_LIFT - 0.03) * t * t * (3 - 2 * t);
-};
-
 /** The cars (variants of `street_car`, local x, z, turn from +x): along the west side nose to tail, a row at the south end. */
 export const START_LOT_CARS: {
   variant: number;
   x: number;
   z: number;
   turn: number;
-  /** Up on the asphalt, so the tyres stand on it. */
-  lift: number;
 }[] = [
   ...Array.from({ length: 8 }, (_, k) => {
     const z = -1139.5 + k * 5.2;
@@ -107,7 +126,6 @@ export const START_LOT_CARS: {
       x: westEdge(z) + 1.9 - START_LOT.x,
       z: z - START_LOT.z,
       turn: (k * 5) % 3 === 0 ? -Math.PI / 2 : Math.PI / 2,
-      lift: liftAt(westEdge(z) + 1.9),
     };
   }),
   ...Array.from({ length: 4 }, (_, k) => ({
@@ -115,7 +133,6 @@ export const START_LOT_CARS: {
     x: 1581 + k * 5.4 - START_LOT.x,
     z: -1100.9 - START_LOT.z,
     turn: k % 2 ? 0 : Math.PI,
-    lift: liftAt(1581 + k * 5.4),
   })),
 ];
 
@@ -158,126 +175,13 @@ export const START_LOT_PLANTS: {
   },
 ];
 
-/** A convex polygon clipped to an axis-aligned cell (Sutherland-Hodgman). */
-function clip(
-  poly: V2[],
-  x0: number,
-  z0: number,
-  x1: number,
-  z1: number,
-): V2[] {
-  const sides: ((p: V2) => number)[] = [
-    (p) => p[0] - x0,
-    (p) => x1 - p[0],
-    (p) => p[1] - z0,
-    (p) => z1 - p[1],
-  ];
-  let out = poly;
-  for (const d of sides) {
-    const next: V2[] = [];
-    for (let i = 0; i < out.length; i++) {
-      const a = out[i];
-      const b = out[(i + 1) % out.length];
-      const da = d(a);
-      const db = d(b);
-      if (da >= 0) next.push(a);
-      if (da >= 0 !== db >= 0) {
-        const t = da / (da - db);
-        next.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      }
-    }
-    out = next;
-    if (out.length < 3) return [];
-  }
-  return out;
-}
-
 const UP: V3 = [0, 1, 0];
 const uv = (p: V3): V2 => [p[0], p[2]];
 
 /** Metres per repeat of the asphalt (`road_tarmac_plain_junction`, sampled by world XZ like the plazas'). */
-const TILE = 7;
+export const TILE = 7;
 
-/**
- * The lot's asphalt: the stage road's junction asphalt laid flat over the pad (world-aligned, so it carries on into the
- * street mouth without a seam), in 2 m cells so it follows the ground.
- */
-export function startLotAsphalt(
-  ground: (x: number, z: number) => number,
-): Mesh {
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const CELL = 2;
-  const tri = (a: V2, b: V2, c: V2): void => {
-    const up =
-      (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0;
-    // Wound to face up (+Y).
-    for (const [px, pz] of up ? [a, b, c] : [a, c, b]) {
-      pos.push(px, ground(px, pz) + liftAt(px), pz);
-      uv.push(px / TILE, pz / TILE);
-    }
-  };
-  for (let x = 1572; x < 1606; x += CELL)
-    for (let z = -1147; z < -1097; z += CELL) {
-      const piece = clip(LOT_POLYGON, x, z, x + CELL, z + CELL);
-      for (let i = 1; i + 1 < piece.length; i++)
-        tri(piece[0], piece[i], piece[i + 1]);
-    }
-  // The strip between the polygon's west side and the stage road (the polygon keeps off the road's edge, and the road
-  // curves away from it): laid out to the road's edge line so no terrain shows between.
-  for (let k = 0; k + 1 < WEST.length; k++) {
-    const [w0, w1] = [WEST[k], WEST[k + 1]];
-    const n = Math.ceil((w1[1] - w0[1]) / CELL);
-    for (let i = 0; i < n; i++) {
-      const [t0, t1] = [i / n, (i + 1) / n];
-      const at = (t: number): [V2, V2] => {
-        const z = w0[1] + (w1[1] - w0[1]) * t;
-        return [
-          [w0[0] + (w1[0] - w0[0]) * t, z],
-          [westEdge(z) + 0.5, z],
-        ];
-      };
-      const [a0, b0] = at(t0);
-      const [a1, b1] = at(t1);
-      tri(a0, b0, b1);
-      tri(a0, b1, a1);
-    }
-  }
-  return asphaltMesh('start-lot asphalt', pos, uv);
-}
-
-/**
- * Another paved lot round the start in the same asphalt as this one: world outlines (any shape), draped on the ground in
- * triangles of at most 2 m, `lift` m over it.
- */
-export function lotAsphalt(
-  name: string,
-  outlines: V2[][],
-  ground: (x: number, z: number) => number,
-  lift: number,
-  texture: RoadSurfaceId = 'road_tarmac_plain_junction',
-): Mesh {
-  const pos: number[] = [];
-  const uv: number[] = [];
-  for (const outline of outlines) {
-    const pts = outline.map(([x, z]) => new Vector2(x, z));
-    for (const [a, b, c] of ShapeUtils.triangulateShape(pts, [])) {
-      for (const t of subdivide([pts[a], pts[b], pts[c]], 2)) {
-        const up =
-          (t[1].y - t[0].y) * (t[2].x - t[0].x) -
-            (t[1].x - t[0].x) * (t[2].y - t[0].y) >
-          0;
-        for (const p of up ? t : [t[0], t[2], t[1]]) {
-          pos.push(p.x, ground(p.x, p.y) + lift, p.y);
-          uv.push(p.x / TILE, p.y / TILE);
-        }
-      }
-    }
-  }
-  return asphaltMesh(name, pos, uv, texture);
-}
-
-function asphaltMesh(
+export function asphaltMesh(
   name: string,
   pos: number[],
   uv: number[],
