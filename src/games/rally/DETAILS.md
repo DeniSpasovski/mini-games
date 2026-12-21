@@ -1120,6 +1120,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   at 16: a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
+- The car's lamps are compiled into every lit shader at night: `wsLowBeam` returns first where a beam cannot reach, and a spot
+  light that lights nothing skips `RE_Direct`. Keep both exits ahead of any new lamp maths.
 - Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`); a shadow-casting one (people close up)
   is culled whole by the sphere round its instances (`bound`), in the main and the shadow pass.
 - Empty InstancedMeshes are hidden (each still costs a draw setup). A split by camera distance runs before the render
