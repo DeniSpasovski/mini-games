@@ -718,7 +718,7 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
       at: at
         .clone()
         .addScaledVector(leftDir, sd * 0.071)
-        .addScaledVector(up, sd > 0 ? -0.024 : 0.022),
+        .addScaledVector(up, sd > 0 ? 0.004 : 0.022),
       bar: up,
       outer: leftDir.clone().multiplyScalar(sd),
       far: nor.clone().negate(),
@@ -731,7 +731,7 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
     const sh = v(0, rig.shoulder.y, rig.shoulder.z).applyMatrix4(leanM(lean));
     const rot = new Matrix4()
       .makeRotationY(inward * 0.09)
-      .multiply(new Matrix4().makeRotationZ(-inward * 0.07));
+      .multiply(new Matrix4().makeRotationZ(-inward * 0.03));
     return [
       v(inward * 0.012, Math.max(sh.y - 0.25, LAP), sh.z + 0.39),
       v(0, Math.sin(a), Math.cos(a)).applyMatrix4(rot).normalize(),

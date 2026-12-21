@@ -678,7 +678,6 @@ export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
     });
   }
 
-  // 3D matte hardware on the trim mesh: breaks the smooth shell silhouette and gives roughness contrast against the gloss.
   const addSurf = (to: Painted[], s: Surf, color: string): void => {
     to.push({ s, color });
   };
@@ -690,44 +689,6 @@ export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
     const l = Math.hypot(p[0], p[2]) || 1;
     const h = Math.hypot(1, ny) || 1;
     return [p[0] / (l * h), ny / h, p[2] / (l * h)];
-  };
-  /** A closed curved pad hugging the shell over phi=[phi0,phi1], y=[y0,y1], proud from `inOff` to `outOff` (tapered edge). */
-  const shellPad = (
-    phi0: number,
-    phi1: number,
-    y0: number,
-    y1: number,
-    inOff: number,
-    outOff: number,
-    cols: number,
-    rows: number,
-    taper = 0.2,
-    nyBias = 0,
-  ): Surf => {
-    const pts: [number, number, number][][] = [];
-    for (let j = 0; j <= rows; j++) {
-      const ty = j / rows;
-      const y = y0 + (y1 - y0) * ty;
-      const ey = Math.min(ty, 1 - ty) / Math.max(taper, 1e-4);
-      const ky = ey >= 1 ? 1 : ey * ey * (3 - 2 * ey);
-      const row: [number, number, number][] = [];
-      for (let i = 0; i <= cols; i++) {
-        const tx = i / cols;
-        const phi = phi0 + (phi1 - phi0) * tx;
-        const ex = Math.min(tx, 1 - tx) / Math.max(taper, 1e-4);
-        const kx = ex >= 1 ? 1 : ex * ex * (3 - 2 * ex);
-        const k = kx * ky;
-        const base = shellAt(phi, y, inOff);
-        const n = radial(base, nyBias);
-        row.push([
-          base[0] + n[0] * outOff * k,
-          base[1] + n[1] * outOff * k,
-          base[2] + n[2] * outOff * k,
-        ]);
-      }
-      pts.push(row);
-    }
-    return grid(pts, false, true);
   };
   /** A small outward-facing cylinder/peg sitting on the shell at (phi, y). */
   const shellPeg = (
@@ -767,96 +728,8 @@ export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
     );
   };
 
-  // Visor lock tab at the bottom centre of the shield.
-  addSurf(
-    matt,
-    shellPad(
-      -0.085,
-      0.085,
-      SHIELD.y - SHIELD.h - 0.006,
-      SHIELD.y - SHIELD.h + 0.011,
-      0.002,
-      0.0075,
-      hi ? 4 : 2,
-      2,
-      0.28,
-    ),
-    '#1b1d22',
-  );
-
-  /**
-   * A vent: a raised plastic frame on the shell with its dark slot standing in it (`hu` / `hv` half width round the
-   * shell / half height, m), tipped up by `ny` on the brow so the scoop faces the air.
-   */
-  const vent = (
-    phiC: number,
-    yC: number,
-    hu: number,
-    hv: number,
-    ny = 0,
-  ): void => {
-    const R = Math.hypot(
-      ...([0, 2].map((q) => shellAt(phiC, yC)[q]) as [number, number]),
-    );
-    const du = hu / R;
-    addSurf(
-      matt,
-      shellPad(
-        phiC - du,
-        phiC + du,
-        yC - hv,
-        yC + hv,
-        0.0005,
-        0.0045,
-        5,
-        3,
-        0.3,
-        ny,
-      ),
-      '#33363c',
-    );
-    addSurf(
-      matt,
-      shellPad(
-        phiC - du * 0.74,
-        phiC + du * 0.74,
-        yC - hv * 0.42,
-        yC + hv * 0.42,
-        0.0025,
-        0.0032,
-        3,
-        2,
-        0.18,
-        ny,
-      ),
-      '#08090b',
-    );
-  };
-  // Close up: the chin and brow slots become moulded vents.
+  // Close up: the intercom plug low on the left at the back with its lead.
   if (hi) {
-    for (const sd of [1, -1]) {
-      vent((sd * 0.034) / WRAP, -0.097, 0.021, 0.0078);
-      vent(Math.atan2(sd * 0.052, 0.12), 0.098, 0.019, 0.006, 0.45);
-    }
-  }
-
-  // Close up: tear-off pegs at the visor's corners, the intercom plug low on the left at the back with its lead.
-  if (hi) {
-    for (const sd of [1, -1]) {
-      addSurf(
-        matt,
-        shellPeg(
-          (sd * 0.128) / WRAP,
-          SHIELD.y + 0.012,
-          0.0048,
-          0.004,
-          0.004,
-          0.0055,
-          6,
-        ),
-        '#202228',
-      );
-    }
     const plug: [number, number] = [2.05, -0.08];
     addSurf(
       matt,
