@@ -50,6 +50,7 @@ import { worldToGeo } from '../world/real-data';
 import { newRoadQuery } from '../world/road';
 import { buildRoadMeshSliced } from '../world/road-mesh';
 import { batchRoad } from '../world/static-batch';
+import type { RoadMeshLayer, RoadMeshMode } from './road-mesh-layer';
 import { getTerrainMaterial } from '../world/terrain-material';
 import { canopyTone, FarForest, forestColor } from '../world/far-forest';
 import {
@@ -78,6 +79,8 @@ import { SURFACES } from '../physics/surfaces';
  * "Copy camera link" (Camera section) shares the exact view (`cam`, `look`, `fov`, `clean`).
  * Panel: Map (map / stage / season / weather / time pickers), Camera, Layers, Picked point, Buildings, Stats, Credits, Scene, Help.
  */
+/** `mesh=` values (pages/road-mesh-layer.ts, loaded only when the layer is on). */
+const ROAD_MESH_MODES: readonly RoadMeshMode[] = ['pieces', 'issues'];
 const DEFAULTS = {
   map: DEFAULT_STAGE,
   /** Stage id on the map; '' = its first stage. */
@@ -102,6 +105,8 @@ const DEFAULTS = {
   labels: true,
   wire: false,
   roadWire: false,
+  /** Road mesh inspector (pages/road-mesh-layer.ts): '' off, pieces, issues. A change reloads (the road stays unbatched). */
+  mesh: '',
   /** Real-world maps: focus + inspect this building id ("stage 1 - building 12"). */
   building: 0,
   /** Fly to this distance along the stage road (m); 0 = overview. `zoom` scales the camera offset (default 1). */
@@ -128,6 +133,7 @@ const state = readUrlState(DEFAULTS);
     offeredWeathers(),
     DEFAULTS.weather,
   );
+  state.mesh = paramOneOf(state.mesh, ROAD_MESH_MODES, DEFAULTS.mesh);
 }
 const sync = (push = false) => writeUrlState(state, DEFAULTS, push);
 /** Start / split / finish / distance labels: the display face (italic, as the HUD plates). */
@@ -214,8 +220,9 @@ void loadMap(state.map).then(async (map) => {
     world,
     () => new Promise((r) => setTimeout(r)),
   );
-  // One multi-draw per material, as in the game: unbatched the road's tiles were ~1,100 draw calls on Ajvatovci.
-  batchRoad(road);
+  // One multi-draw per material, as in the game: unbatched the road's tiles were ~1,100 draw calls on Ajvatovci. The
+  // road mesh inspector keeps every piece its own mesh (batched, their names and materials are gone).
+  if (!state.mesh) batchRoad(road);
   scene.add(road);
   const quality = loadQuality();
   // The game's object distances (InstanceStreamer in game/rally-game.ts): the viewer drew them 2.5-4x farther, up to
@@ -703,6 +710,20 @@ void loadMap(state.map).then(async (map) => {
     sync();
   });
   if (state.roadWire) setRoadWire(true);
+  layers.select(
+    'Road mesh',
+    state.mesh,
+    [
+      { value: '', label: 'Off' },
+      { value: 'pieces', label: 'Pieces' },
+      { value: 'issues', label: 'Issues' },
+    ],
+    (v) => {
+      state.mesh = v;
+      sync(true);
+      location.reload();
+    },
+  );
   // A change reloads: the far forest is built with the world.
   layers.checkbox('Far view (far forest)', state.far, (v) => {
     state.far = v;
@@ -715,6 +736,27 @@ void loadMap(state.map).then(async (map) => {
     shell.env.apply(shell.envDef);
     sync();
   });
+
+  // The road mesh inspector: built only when the layer is on (its own chunk).
+  let roadMesh: RoadMeshLayer | undefined;
+  if (state.mesh) {
+    const { RoadMeshLayer, addRoadMeshStyles } =
+      await import('./road-mesh-layer');
+    addRoadMeshStyles();
+    roadMesh = new RoadMeshLayer({
+      world,
+      road,
+      terrain,
+      parent: overlays,
+      section: shell.panel.section('Road mesh'),
+      mode: state.mesh as RoadMeshMode,
+      target: () => controls.target,
+      fly: (x, y, z) => {
+        controls.target.set(x, y, z);
+        camera.position.set(x + 10, y + 16, z + 10);
+      },
+    });
+  }
 
   const pickSec = shell.panel.section('Picked point');
   const pickInfo = pickSec.info();
@@ -804,8 +846,13 @@ void loadMap(state.map).then(async (map) => {
       -((e.clientY - r.top) / r.height) * 2 + 1,
     );
     ray.setFromCamera(ndc, camera);
-    const hit = marchTerrain(ray.ray.origin, ray.ray.direction);
-    if (hit) inspect(hit);
+    const onRoad = roadMesh?.hitRoad(ray);
+    const hit = onRoad
+      ? new Vector3(onRoad.x, onRoad.y, onRoad.z)
+      : marchTerrain(ray.ray.origin, ray.ray.direction);
+    if (!hit) return;
+    inspect(hit);
+    roadMesh?.showAt(hit.x, hit.z);
   });
 
   function marchTerrain(o: Vector3, d: Vector3): Vector3 | null {
@@ -988,6 +1035,7 @@ void loadMap(state.map).then(async (map) => {
   let statsAt = 0;
   shell.onFrame(() => {
     roofsNear();
+    roadMesh?.frame();
     const t = controls.target;
     const above =
       camera.position.y -
@@ -1075,6 +1123,7 @@ void loadMap(state.map).then(async (map) => {
   }
   shell.paused = false;
   loaded();
+  void roadMesh?.inspectAround();
   /**
    * Test hook for bots / the console (the preview pane renders one frame every few seconds): put the camera
    * somewhere and stream every terrain chunk + instance around it at once, so the next screenshot is complete.
@@ -1206,5 +1255,6 @@ void loadMap(state.map).then(async (map) => {
     look,
     topDownShot,
     pump,
+    roadMesh: roadMesh?.api() ?? null,
   };
 });

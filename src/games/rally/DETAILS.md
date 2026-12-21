@@ -27,7 +27,8 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 - **Map viewer** (`pages/map-viewer.ts`): a map and stage in a season, weather and time; camera presets (top down, oblique, start line, link); layers
   (scatter, tree debug `F6`, road centreline, stage route + markers, chunk grid, splat, drainage lines + culverts `drain=1`, wireframe, fog); click the terrain for a picked point (position,
   height, slope, surface, cover; real maps: lat / lon, satellite and Street View links; "Drive from here"); buildings (`building=<id>`); `along=<m>&zoom=<f>`
-  flies to a spot on the stage road.
+  flies to a spot on the stage road. Road mesh inspector `mesh=pieces|issues` (`pages/road-mesh-layer.ts`, checks in `world/road-inspect.ts`, thresholds named there): each road piece in a flat colour with
+  open edges red, or the road grey over magenta ground with a marker per crack / unjoined seam / step / overlap / ground through paving / hole / sliver / flipped face; 150 m round the target or "Whole stage", worst 30 listed, a click lists every surface under the point; `__mapViewer.roadMesh`.
 - **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), livery `seed`, `paint`, `tyre`, door plate `num` / `rally`, `crew`, camera presets
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),

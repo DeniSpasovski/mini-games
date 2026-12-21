@@ -114,6 +114,8 @@ export const SLIVER_MIN = 0.01;
 export const EDGE_STEP = 0.1;
 /** Problems of one kind between the same pieces closer than this (m) are one issue. */
 export const CLUSTER_REACH = 1;
+/** `clipPieces`: triangles this far round the box are kept (m); more than the reach of any check. */
+export const CLIP_MARGIN = 4;
 /** A triangle whose normal y is above this is a surface (its top), below minus this one facing down. */
 const UP_NY = 0.5;
 /** How far a flipped face looks for its own piece's top over it (a slab's underside is not flipped, m). */
@@ -172,6 +174,8 @@ function kindOf(m: Mesh, top: Object3D | null, road: Object3D): PieceKind {
   const g = top?.name ?? '';
   if (/paint|marking/.test(n) || g === 'road-markings' || g === 'markings')
     return 'paint';
+  // (a landmark's `solid`: its kerbs, walls and furniture, even round an island)
+  if (/solid/.test(n)) return 'other';
   if (/island|lawn/.test(n)) return 'island';
   if (m.parent === road) return n ? 'other' : 'stage';
   if (g === 'net') {
@@ -188,7 +192,11 @@ function kindOf(m: Mesh, top: Object3D | null, road: Object3D): PieceKind {
  * The road group's meshes as pieces, in world space: call it before `batchRoad` (world/static-batch.ts) merges them
  * and their names are lost. Instanced meshes (props) and the network's coarser far levels are left out.
  */
-export function collectRoadPieces(road: Object3D): RoadPiece[] {
+export function collectRoadPieces(
+  road: Object3D,
+  /** Filled with each piece's mesh, in the same order (the map viewer recolours them). */
+  meshes?: Mesh[],
+): RoadPiece[] {
   road.updateMatrixWorld(true);
   const out: RoadPiece[] = [];
   const seen = new Map<string, number>();
@@ -245,6 +253,7 @@ export function collectRoadPieces(road: Object3D): RoadPiece[] {
         indices[i + 1] = indices[i + 2];
         indices[i + 2] = t;
       }
+    meshes?.push(m);
     out.push({
       name: k ? `${base} #${k + 1}` : base,
       kind,
@@ -1142,15 +1151,91 @@ export function inspectRoad(
       pieces: names,
     });
   }
+  return sortIssues(issues);
+}
+
+/** Worst first (size against `BAD_AT`), then by kind, x and z: the order `inspectRoad` gives (for lists put together). */
+export function sortIssues(issues: RoadIssue[]): RoadIssue[] {
   const order = (k: IssueKind) => ISSUE_KINDS.indexOf(k);
-  issues.sort(
+  return issues.sort(
     (a, b) =>
       b.size / BAD_AT[b.kind] - a.size / BAD_AT[a.kind] ||
       order(a.kind) - order(b.kind) ||
       a.x - b.x ||
       a.z - b.z,
   );
-  return issues;
+}
+
+const bounds = new WeakMap<RoadPiece, Float32Array>();
+/** A piece's plan bounds: min x, min z, max x, max z. */
+function boundsOf(p: RoadPiece): Float32Array {
+  let b = bounds.get(p);
+  if (b) return b;
+  b = Float32Array.of(Infinity, Infinity, -Infinity, -Infinity);
+  const P = p.positions;
+  for (let i = 0; i < P.length; i += 3) {
+    b[0] = Math.min(b[0], P[i]);
+    b[1] = Math.min(b[1], P[i + 2]);
+    b[2] = Math.max(b[2], P[i]);
+    b[3] = Math.max(b[3], P[i + 2]);
+  }
+  bounds.set(p, b);
+  return b;
+}
+
+/**
+ * The pieces' triangles that reach into `box` widened by `margin` m, as smaller pieces: one view's worth to index (the
+ * map viewer inspects a box at a time, not the 800 k triangles of a whole map). The edges cut open lie outside the
+ * widened box, so the issues in `box` are the ones the whole pieces give.
+ */
+export function clipPieces(
+  pieces: RoadPiece[],
+  box: InspectBox,
+  margin = CLIP_MARGIN,
+): RoadPiece[] {
+  const x0 = box.minX - margin;
+  const x1 = box.maxX + margin;
+  const z0 = box.minZ - margin;
+  const z1 = box.maxZ + margin;
+  const out: RoadPiece[] = [];
+  for (const p of pieces) {
+    const bb = boundsOf(p);
+    if (bb[0] > x1 || bb[2] < x0 || bb[1] > z1 || bb[3] < z0) continue;
+    const P = p.positions;
+    const I = p.indices;
+    const remap = new Map<number, number>();
+    const pos: number[] = [];
+    const idx: number[] = [];
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3;
+      const b = I[t + 1] * 3;
+      const c = I[t + 2] * 3;
+      if (
+        Math.max(P[a], P[b], P[c]) < x0 ||
+        Math.min(P[a], P[b], P[c]) > x1 ||
+        Math.max(P[a + 2], P[b + 2], P[c + 2]) < z0 ||
+        Math.min(P[a + 2], P[b + 2], P[c + 2]) > z1
+      )
+        continue;
+      for (let k = 0; k < 3; k++) {
+        const v = I[t + k];
+        let w = remap.get(v);
+        if (w === undefined) {
+          w = pos.length / 3;
+          remap.set(v, w);
+          pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+        }
+        idx.push(w);
+      }
+    }
+    if (idx.length)
+      out.push({
+        ...p,
+        positions: Float32Array.from(pos),
+        indices: Uint32Array.from(idx),
+      });
+  }
+  return out;
 }
 
 const round = (v: number, d: number) =>

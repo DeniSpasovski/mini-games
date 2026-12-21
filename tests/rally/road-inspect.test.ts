@@ -7,6 +7,7 @@ import {
   MeshBasicMaterial,
 } from 'three';
 import {
+  clipPieces,
   collectRoadPieces,
   inspectRoad,
   type IssueKind,
@@ -230,6 +231,21 @@ describe('road mesh inspector', () => {
     ).toBeGreaterThan(0);
   });
 
+  test('clipped pieces give the same issues in their box', () => {
+    // a 60 m road meeting a raised piece at its end: only the end is in the box
+    const a = piece(
+      'a',
+      'stage',
+      Array.from({ length: 30 }, (_, i) => [i * 2, 0, i * 2 + 2, 6, 0]),
+    );
+    const b = piece('b', 'network', [[60, 0, 64, 6, 0.05]]);
+    const box = { minX: 50, minZ: -2, maxX: 70, maxZ: 8 };
+    const clipped = clipPieces([a, b], box);
+    expect(clipped[0].indices.length).toBeLessThan(a.indices.length);
+    expect(inspectRoad(clipped, { box })).toEqual(inspectRoad([a, b], { box }));
+    expect(inspectRoad(clipped, { box }).length).toBeGreaterThan(0);
+  });
+
   test('every surface under a point, top to bottom', () => {
     const a = piece('a', 'stage', [[0, 0, 4, 6, 0]]);
     const b = piece('b', 'landmark', [[3, 0, 8, 6, 0.01]]);
@@ -281,7 +297,7 @@ describe('road mesh inspector', () => {
       ['net:paint', 'paint'],
       ['net:kerb', 'other'],
       ['hairpin asphalt', 'landmark'],
-      ['hairpin-islands solid', 'island'],
+      ['hairpin-islands solid', 'other'],
     ]);
     const f = pieces[4];
     expect([...f.positions.slice(0, 3)]).toEqual([100, 2, 50]);
