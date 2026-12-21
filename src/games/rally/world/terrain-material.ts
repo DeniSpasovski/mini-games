@@ -12,6 +12,7 @@ import {
 } from 'three';
 import type { EnvironmentDef } from '../maps/shared/types';
 import { getTexture } from '../engine/textures';
+import { urlParam } from '../engine/url-param';
 import {
   GROUND_LAYER,
   GROUND_MEAN,
@@ -190,6 +191,8 @@ export function getTerrainMaterial(
     tMacro: { value: getTexture('macro') },
     uDebugSplat: { value: 0 },
     uTintGrass: { value: new Color(1, 1, 1) },
+    /** Trial (`?pom=1`): parallax relief of the grass blades, 0 = off (see the grass block of the fragment shader). */
+    uPom: { value: Number(urlParam('pom') ?? 0) || 0 },
     uTintAmount: { value: 0 },
     uTintCrop: { value: new Color(DEFAULT_CROP) },
     tMoist: { value: NEUTRAL_MOISTURE },
@@ -309,6 +312,7 @@ export function getTerrainMaterial(
         uniform float uDetail;
         uniform float uDebugSplat;
         uniform vec3 uTintGrass;
+        uniform float uPom;
         uniform float uTintAmount;
         uniform float uVariety;
         uniform float uFloorShade;
@@ -606,9 +610,32 @@ export function getTerrainMaterial(
           // Clumps: a metre-scale drift between green and straw, and lighter tips over darker roots between them.
           float clump = texture2D(tMacro, wp * 0.43 + 0.13).r;
           float tuft = texture2D(tMacro, wp * 1.9 + 0.71).r;
+          // Parallax relief of the blades (\`uPom\`, 15 - 120 m): a short steep march through a blade-height field, so the
+          // turf shifts with the view (depth under the tips) instead of lying flat; roots darker, tips lighter.
+          float popDepth = 0.0;
+          float popAmt = 0.0;
+          if (uPom > 0.0) {
+            vec3 pvec = cameraPosition - vWPos;
+            float pdist = length(pvec);
+            float pfade = uPom * smoothstep(8.0, 15.0, pdist) * (1.0 - smoothstep(60.0, 120.0, pdist));
+            if (pfade > 0.0) {
+              vec2 pdir = -pvec.xz / max(pvec.y, 0.1 * pdist) * 0.14;
+              float pd = 1.0;
+              for (int i = 0; i < 4; i++) {
+                float di = (float(i) + 0.5) * 0.25;
+                vec2 pp = wp + pdir * di;
+                float pb = smoothstep(0.3, 0.7, texture2D(tMacro, pp * 13.0 + 0.19).r * 0.6 + texture2D(tMacro, pp * 31.0 + 0.57).r * 0.4);
+                if (di >= 1.0 - pb) { pd = di; break; }
+              }
+              tuft = mix(tuft, texture2D(tMacro, (wp + pdir * pd) * 1.9 + 0.71).r, pfade);
+              popDepth = pd;
+              popAmt = pfade;
+            }
+          }
           // (\`straw\`: more of the sward gone to straw, and a harder light and dark mottle from tuft to tuft)
           cGrass = mix(cGrass, dot(cGrass, LUMA) * vec3(1.6, 1.32, 0.62), smoothstep(0.52 - 0.14 * uStraw, 0.85, clump) * (0.4 + 0.35 * uStraw));
           cGrass *= 0.74 - 0.14 * uStraw + (0.52 + 0.3 * uStraw) * tuft;
+          cGrass *= 1.0 + popAmt * (0.15 - 0.6 * popDepth);
           #endif
           vec3 cPatch = mix(cGrass * vec3(0.55, 0.8, 0.45), cGrass * vec3(1.35, 1.2, 0.6), smoothstep(0.38, 0.62, pv));
           cGrass = mix(cGrass, cPatch, uVariety);
