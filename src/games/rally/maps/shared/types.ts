@@ -1205,6 +1205,12 @@ export interface RoadDef {
       look?: RockLook;
       /** Its own `foot` (m past the verge): a lane and island between the road and the face (a channelised junction). */
       foot?: number;
+      /**
+       * The foot at `to` when it moves along the stretch (from `foot` at `from`, eased): a lane ending in front of it.
+       */
+      footEnd?: number;
+      /** Its own `maxFace` (m): a cut blasted deeper than the road's other faces. */
+      maxFace?: number;
     }[];
     /**
      * Stretches where the cut is held by a low masonry retaining wall instead of a rock face (even inside `exclude`):
@@ -1304,8 +1310,8 @@ export type RoadMarking =
     }
   | {
       kind: 'arrow';
-      /** 'left' = the turn-left-only arrow, 'straight' = the ahead arrow. */
-      arrow: 'left' | 'straight';
+      /** 'left' = the turn-left-only arrow, 'straight' = the ahead arrow, 'straightRight' = ahead or right. */
+      arrow: 'left' | 'straight' | 'straightRight';
       at: number;
       edge: 'left' | 'right';
       offset: number;

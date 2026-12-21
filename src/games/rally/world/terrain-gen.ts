@@ -3332,11 +3332,16 @@ export class TerrainGenerator {
   rockCutFoot(hw: number, along: number, side: number): number {
     const r = this.map.road;
     const wall = this.rockCutWall(along, side);
-    return wall
-      ? hw + wall.offset + WALL_GAP
-      : hw +
-          r.shoulder +
-          (this.rockCutStretch(along, side)?.foot ?? r.rockCuts!.foot);
+    if (wall) return hw + wall.offset + WALL_GAP;
+    const st = this.rockCutStretch(along, side);
+    const foot =
+      st?.foot === undefined
+        ? r.rockCuts!.foot
+        : st.footEnd === undefined
+          ? st.foot
+          : st.foot +
+            (st.footEnd - st.foot) * smoothstep(st.from, st.to, along);
+    return hw + r.shoulder + foot;
   }
 
   /**
@@ -3490,7 +3495,12 @@ export class TerrainGenerator {
       // A low retaining wall (`walls`): a near-vertical face of its height, the rest a grassed bank above.
       const wall = this.rockCutWall(q.along, q.lateral);
       // The face up to `maxFace`, the rest of a deeper cut laid back as an earth bank above it.
-      const face = Math.min(rise, wall ? wall.height : rc.maxFace);
+      const face = Math.min(
+        rise,
+        wall
+          ? wall.height
+          : (this.rockCutStretch(q.along, q.lateral)?.maxFace ?? rc.maxFace),
+      );
       const top = foot + face / (wall ? WALL_SLOPE : rc.slope);
       const cut =
         q.height +

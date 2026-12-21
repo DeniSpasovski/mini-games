@@ -45,6 +45,7 @@ export type TextureId =
   | 'kerb_dirt'
   | 'road_arrow_left'
   | 'road_arrow_straight'
+  | 'road_arrow_straight_right'
   | 'road_parkway'
   | 'road_street'
   | 'road_street4'
@@ -1778,6 +1779,50 @@ const DEFS: Record<TextureId, TexDef> = {
       ctx.closePath();
       ctx.fill();
       wornPaint(ctx, w, h, 153, 380);
+    },
+  },
+  road_arrow_straight_right: {
+    name: 'Worn white ahead-or-right road arrow (alpha: u across 1.1 m, v along 4 m: a straight stem and head, a branch bending off to the right)',
+    size: [128, 512],
+    color: true,
+    draw(ctx, w, h) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = ROAD_PAINT;
+      const X = (u: number): number => (u * w) / 1.1;
+      const Y = (v: number): number => h - (v * h) / 4;
+      const stem = 0.13;
+      // The ahead stem and head on the left of the plate.
+      const sx = 0.42;
+      ctx.fillRect(X(sx - stem), Y(2.8), X(stem * 2), Y(0.1) - Y(2.8));
+      ctx.beginPath();
+      ctx.moveTo(X(sx), Y(3.95));
+      ctx.lineTo(X(sx + 0.38), Y(2.75));
+      ctx.lineTo(X(sx - 0.38), Y(2.75));
+      ctx.closePath();
+      ctx.fill();
+      // The right branch: off the stem at v 0.9, out to the right (seen along the road: about 45 deg), head up-right.
+      const from: [number, number] = [sx, 0.9];
+      const tip: [number, number] = [0.92, 1.45];
+      const dx = tip[0] - from[0];
+      const dy = tip[1] - from[1];
+      const len = Math.hypot(dx, dy);
+      const d: [number, number] = [dx / len, dy / len];
+      const p: [number, number] = [d[1], -d[0]];
+      ctx.beginPath();
+      ctx.moveTo(X(from[0] - p[0] * stem), Y(from[1] - p[1] * stem));
+      ctx.lineTo(X(tip[0] - p[0] * stem), Y(tip[1] - p[1] * stem));
+      ctx.lineTo(X(tip[0] + p[0] * stem), Y(tip[1] + p[1] * stem));
+      ctx.lineTo(X(from[0] + p[0] * stem), Y(from[1] + p[1] * stem - 0.25));
+      ctx.closePath();
+      ctx.fill();
+      const head = 0.3;
+      ctx.beginPath();
+      ctx.moveTo(X(tip[0] + d[0] * 0.55), Y(tip[1] + d[1] * 0.55));
+      ctx.lineTo(X(tip[0] + p[0] * head), Y(tip[1] + p[1] * head));
+      ctx.lineTo(X(tip[0] - p[0] * head), Y(tip[1] - p[1] * head));
+      ctx.closePath();
+      ctx.fill();
+      wornPaint(ctx, w, h, 154, 380);
     },
   },
   flag_mk: {

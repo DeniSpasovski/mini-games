@@ -84,13 +84,9 @@ describe('Vodno rock cuts', () => {
           expect(k, `face at ${q.along.toFixed(0)} m`).toBeGreaterThanOrEqual(
             0,
           );
-          // (a stretch split by side, e.g. a different foot on one side, counts once: its range has the face)
-          seen.add(
-            stretches.findIndex(
-              (st) =>
-                st.from === stretches[k].from && st.to === stretches[k].to,
-            ),
-          );
+          // (the stretch the carve itself picks there, on its side)
+          const st = world.gen.rockCutStretch(q.along, q.lateral);
+          if (st) seen.add(stretches.indexOf(st));
         } else {
           expect(
             walls.some((w) => q.along > w.from - 5 && q.along < w.to + 5),
@@ -106,13 +102,19 @@ describe('Vodno rock cuts', () => {
           Math.max(...walls.map((w) => w.height)) + 1,
         );
     }
-    expect([...seen].sort((a, b) => a - b)).toEqual([
-      ...new Set(
-        stretches.map((st) =>
-          stretches.findIndex((o) => o.from === st.from && o.to === st.to),
+    // every stretch has its face; a cut split by side (one side a bank, e.g. the big hairpin's island side) needs it on
+    // one side: a stretch on the other side over the same metres with a face counts for it
+    const faceless = stretches.filter(
+      (st, i) =>
+        !seen.has(i) &&
+        ![...seen].some(
+          (j) =>
+            stretches[j].side !== st.side &&
+            stretches[j].from < st.to &&
+            stretches[j].to > st.from,
         ),
-      ),
-    ]);
+    );
+    expect(faceless).toEqual([]);
   });
 
   test('the trail lot colliders stay off the stage road', () => {

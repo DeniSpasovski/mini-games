@@ -735,9 +735,9 @@ export function* barrierMeshJob(
   const white: [number, number, number] = [1, 1, 1];
   const steel = RAIL_STEEL;
   const postCol = RAIL_POST;
-  // (linear vertex colours: a weathered brown rust, the posts darker)
-  const rustSteel: [number, number, number] = [0.26, 0.095, 0.04];
-  const rustPost: [number, number, number] = [0.17, 0.065, 0.03];
+  // (linear vertex colours: old zinc gone a dull tan-brown with rust, not orange - the drive videos; the posts darker)
+  const rustSteel: [number, number, number] = [0.3, 0.17, 0.09];
+  const rustPost: [number, number, number] = [0.19, 0.11, 0.06];
   const tiles = new Map<string, { acc: Acc; mat: MeshStandardMaterial }>();
   const tileAcc = (
     kind: string,

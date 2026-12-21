@@ -126,6 +126,10 @@ const ROCK_CUT: [number, number] = [1985, 2062];
 const HAIRPIN_SPUR = 1998;
 /** The network map: the shale face's foot past the verge on the hairpin's exit leg, behind the paver island and outer lane (m). */
 const HAIRPIN_LANE_FOOT = 6.2;
+/** The network map: the hairpin's shale face from the side road's mouth to the bend above (Street View: 8-10 m). */
+const HAIRPIN_FACE = 9.5;
+/** ... and past the paver island (~2 040 m) its foot behind the outer lane's kerb alone (m past the verge). */
+const HAIRPIN_EXIT_FOOT = 3.4;
 /**
  * The rock faces of the road (m along, `road.rockCuts.stretches`; side +1 = left going up): the rock past the start
  * street, the big hairpin's cut through
@@ -137,7 +141,9 @@ const ROCK_STRETCHES: NonNullable<RoadDef['rockCuts']>['stretches'] = [
   { from: 1495, to: 1535, side: -1, look: 'limestone' },
   { from: 1685, to: 1720, side: -1, look: 'dark' },
   { from: 1752, to: 1792, side: -1, look: 'dark' },
-  { from: ROCK_CUT[0], to: ROCK_CUT[1], look: 'dark' },
+  // (the big hairpin's cut: thin tilted grey shale streaked rust-brown and tan - the default schist look; only low
+  // summer sun makes it read dark)
+  { from: ROCK_CUT[0], to: ROCK_CUT[1] },
   ...[
     [2590, 2622],
     [2640, 2678],
@@ -320,8 +326,13 @@ const WALLS: [from: number, to: number, side: 1 | -1, back: number][] = [
   // 1.45-1.52 km: broadleaf behind the left verge, scrub down to the right kerb
   [1445, 1520, 1, 1.6],
   [1445, 1495, -1, 1],
-  // past the big hairpin: closed wood on both sides, the thicket 2-3 m from the right edge
-  [2128, 2185, -1, 2.4],
+  // 1.54-1.68 km and 1.8-1.89 km: scrub down to the right kerb between the cuts, tall pines and understorey before the
+  // big hairpin (both videos)
+  [1540, 1680, -1, 1.2],
+  [1722, 1750, -1, 1.2],
+  [1800, 1890, -1, 1.6],
+  // past the big hairpin: closed wood on both sides, the thicket 2-3 m from the right edge (behind a grass strip)
+  [2128, 2300, -1, 2.4],
   [2135, 2185, 1, 1.6],
   // the 3 040 m bend: oaks and thicket behind the level verge before it, trees right behind its rail, thicket past it
   [2955, 3020, -1, 3.6],
@@ -860,6 +871,8 @@ export const vodnoBase: MapDef = {
       { from: 2478, to: 2755, side: -1, cover: 'grass' },
       { from: 2775, to: 2834, side: -1, cover: 'grass' },
       { from: 2420, to: 2810, side: 1, cover: 'litter' },
+      // (a green grass strip in front of the thicket past the big hairpin: the autumn video)
+      { from: 2130, to: 2200, side: -1, cover: 'grass' },
     ],
     // White limestone gravel on the valley side's verge where the references show it, and inside the 3 040 m bend.
     gravelVerges: [
@@ -874,7 +887,8 @@ export const vodnoBase: MapDef = {
       { from: 626, to: 660, side: -1, width: 5 },
       { from: 666, to: 712, side: -1, width: 4 },
       { from: 1322, to: 1420, side: -1, width: 1.2 },
-      { from: 2035, to: 2087, side: -1, width: 1.4 },
+      // (and all round the big hairpin's loop from ~1 900 m: kerb, white-grey gravel, then the log fence - Street View)
+      { from: 1900, to: 2087, side: -1, width: 1.4 },
       // (white limestone chippings on the lay-by past the 3 040 m bend's rail)
       { from: 3105, to: 3140, side: -1, width: 4.5 },
       // the gravel strip between the road and the stone gutter before the finish
@@ -1729,7 +1743,7 @@ export const vodnoBase: MapDef = {
       side: 'left',
       offset: RAIL_OFFSET,
       join: { along: 1994, side: 'left', offset: RAIL_OFFSET },
-      rusty: true,
+      rusty: false,
     },
   ],
   // Galvanised rails (ref-07 / ref-12) wherever the fill bank / the valley side drops more than 2 m within 3 m of the
@@ -1814,10 +1828,12 @@ const onStage: Partial<RoadDef> = {
     // (the first crossroad's lane lines: the network paints them from its lanes, `CROSSROAD_PROPS`)
     ?.filter((m) => !CROSSROAD_LINES.has(m))
     .map((m) => (m.kind === 'arrow' ? { ...m, at: stageAlong(m.at) } : span(m)))
-    .filter((m) =>
-      m.kind === 'arrow'
-        ? !painted(m.at)
-        : m.kind === 'patch' || !(painted(m.from) && painted(m.to)),
+    // (arrows stay: the junction's paint is lines and hatching only)
+    .filter(
+      (m) =>
+        m.kind === 'arrow' ||
+        m.kind === 'patch' ||
+        !(painted(m.from) && painted(m.to)),
     ),
   sections: baseRoad.sections
     ?.map((t) => ({ ...t, from: stageAlong(t.from) }))
@@ -1869,7 +1885,11 @@ const stageRoad: RoadDef = {
   // closed side road (flat paving there, the drop on the approach's left, no ridge) and its shale face stands behind
   // the outer lane and its paver island, not at the stage road's edge.
   trenchFills: baseRoad.trenchFills!.map((f) =>
-    span(f.from === HAIRPIN_SPUR ? { ...f, from: 2014, fade: [3, 25] } : f),
+    span(
+      f.from === HAIRPIN_SPUR
+        ? { ...f, from: 2012, depth: [10, 7], fade: [3, 8] }
+        : f,
+    ),
   ),
   // ... and past the rail on its outer edge (traced on the aerial) the land falls steeply towards the city: the elevation
   // data's 30 m cells round it off to a gentle slope.
@@ -1889,7 +1909,22 @@ const stageRoad: RoadDef = {
       (t.from === ROCK_CUT[0]
         ? [
             { ...t, side: -1 as const },
-            { ...t, side: 1 as const, foot: HAIRPIN_LANE_FOOT },
+            // (behind the outer lane and the paver island, then in to the outer lane's edge where the island ends)
+            ...(
+              [
+                [t.from, 2034, HAIRPIN_LANE_FOOT, undefined],
+                [2034, 2050, HAIRPIN_LANE_FOOT, HAIRPIN_EXIT_FOOT],
+                [2050, t.to, HAIRPIN_EXIT_FOOT, undefined],
+              ] as const
+            ).map(([from, to, foot, footEnd]) => ({
+              ...t,
+              from,
+              to,
+              side: 1 as const,
+              foot,
+              footEnd,
+              maxFace: HAIRPIN_FACE,
+            })),
           ]
         : [t]
       ).map(span),

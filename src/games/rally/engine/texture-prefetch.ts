@@ -91,6 +91,7 @@ const BY_MAP: Record<string, TextureId[]> = {
     'road',
     'road_arrow_left',
     'road_arrow_straight',
+    'road_arrow_straight_right',
     'road_city',
     'road_paint',
     'road_street',
