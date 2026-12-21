@@ -21,7 +21,10 @@ import jerseyNormalUrl from '../../engine/facades/jersey_n.webp';
 import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import type { SurfaceId } from '../../physics/surfaces';
 import { KERBED_FADE, KERBED_H, KERBED_IN, KERBED_STEP } from './kerbed-island';
+import rubbleUrl from '../../engine/facades/rubble.webp';
+import roughStoneUrl from '../../engine/facades/rough_stone.webp';
 import { imageTexture } from '../../engine/image-texture';
+import { Noise2D } from '../../../../shared/noise';
 import { plainDepthMaterial } from '../../engine/materials';
 import { addWorldUniforms, type DryZone } from '../../engine/world-shading';
 import { getTexture, type TextureId } from '../../engine/textures';
@@ -105,6 +108,7 @@ import type {
   NetBridge,
   NetPark,
   NetworkDef,
+  Masonry,
 } from './types';
 import {
   MOUTH_UNDER,
@@ -727,6 +731,199 @@ class Tiles {
  */
 let structMats:
   { stone: MeshStandardMaterial; concrete: MeshStandardMaterial } | undefined;
+/**
+ * Village masonry (`NetworkDef.masonry`): each stone's scan, the size one 512 px tile covers (m, `rubble`'s holds its
+ * scan twice each way), its material's tint and its walls' vertex colour. The rubble and the large rough blocks are CC0
+ * Poly Haven scans (`scripts/facades/bake.py`); old concrete is the bridges' own (`bridgeMaterials`).
+ */
+const MASONRY: Record<
+  Masonry,
+  { url?: string; tile: number; tint: RGB; color: RGB }
+> = {
+  rubble: {
+    url: rubbleUrl,
+    tile: 4.2,
+    tint: [0.7, 0.64, 0.57],
+    color: [0.95, 0.92, 0.86],
+  },
+  block: {
+    url: roughStoneUrl,
+    tile: 3,
+    tint: [0.8, 0.74, 0.66],
+    color: [0.95, 0.92, 0.86],
+  },
+  aged: { tile: 4, tint: [1, 1, 1], color: [0.6, 0.51, 0.4] },
+};
+const masonryMats = new Map<Masonry, MeshStandardMaterial>();
+function masonryMaterial(kind: 'rubble' | 'block'): MeshStandardMaterial {
+  let mat = masonryMats.get(kind);
+  if (mat) return mat;
+  const { url, tile, tint } = MASONRY[kind];
+  const map = imageTexture(url!, 512, 512, `v2:wall-${kind}`);
+  // (the walls' `stone`-like uv unit is 2 m, `Parts`)
+  map.repeat.setScalar(2 / tile);
+  mat = new MeshStandardMaterial({
+    map,
+    color: new Color().setRGB(...tint),
+    vertexColors: true,
+    roughness: 0.95,
+    metalness: 0,
+    side: DoubleSide,
+  });
+  daylightFudge(mat, 0, SHADE_SKY);
+  masonryMats.set(kind, mat);
+  return mat;
+}
+/** A village wall's top stones: a slab this thick (m), standing this far proud of the face, in this shade. */
+const COPE_H = 0.2;
+const COPE_OUT = 0.07;
+const COPE: RGB = [0.52, 0.43, 0.32];
+const COPE_L = 0.9;
+/** ... moss and damp at the foot reach this high (m, more in the patches), in this tone. */
+const MOSS_H = 0.9;
+const MOSS: RGB = [0.44, 0.66, 0.24];
+const mossNoise = new Noise2D(2741);
+
+type FacePoint = { x: number; z: number; bot: number; top: number };
+
+/** A village wall's face: green and dark at the foot, in patches, up to clean stone. */
+function mossyFace(b: Builder, face: FacePoint[], color: RGB): void {
+  const tone = (k: number, green: number): RGB => [
+    color[0] * k * (1 + (MOSS[0] - 1) * green),
+    color[1] * k * (1 + (MOSS[1] - 1) * green),
+    color[2] * k * (1 + (MOSS[2] - 1) * green),
+  ];
+  // (points every metre or so, for the patches)
+  const pts: FacePoint[] = [];
+  face.forEach((p, i) => {
+    const q = face[i + 1];
+    const n = q ? Math.max(1, Math.round(Math.hypot(q.x - p.x, q.z - p.z))) : 1;
+    for (let j = 0; j < n; j++) {
+      const u = j / n;
+      pts.push(
+        q
+          ? {
+              x: p.x + (q.x - p.x) * u,
+              z: p.z + (q.z - p.z) * u,
+              bot: p.bot + (q.bot - p.bot) * u,
+              top: p.top + (q.top - p.top) * u,
+            }
+          : p,
+      );
+    }
+  });
+  b.bands(
+    pts.map((p) => {
+      const m = Math.min(
+        1,
+        Math.max(0, 0.5 + 0.9 * mossNoise.noise2(p.x / 3.1, p.z / 3.1)),
+      );
+      // (`bot` lies a little under the ground)
+      const mid = Math.min(p.top - 0.1, p.bot + 0.35 + MOSS_H * (0.4 + m));
+      const high = Math.max(mid, p.top - 0.3);
+      // (lighter and darker stretches, so the scan's repeat does not show)
+      const k = 1 + 0.16 * mossNoise.noise2(p.x / 2.2 + 40, p.z / 2.2);
+      return {
+        x: p.x,
+        z: p.z,
+        rows: [
+          [p.bot, tone(0.55 * k, 0.6 + 0.4 * m)],
+          [mid, tone(0.85 * k, 0.5 * m)],
+          [high, tone(2 - k, 0)],
+          [p.top, tone(0.85 * k, 0.5 * m * m)],
+        ],
+      };
+    }),
+  );
+}
+
+/**
+ * The top stones along a village wall: separate slabs about `COPE_L` long, each its own shade, standing proud of the
+ * face. `back` is the far side of the wall's body, `depth` the stones' (m).
+ */
+function copingStones(
+  b: Builder,
+  face: FacePoint[],
+  back: FacePoint[],
+  depth: number,
+): void {
+  if (back.length !== face.length) return;
+  const at = (i: number, u: number) => {
+    const lerp = (p: FacePoint, q: FacePoint) => ({
+      x: p.x + (q.x - p.x) * u,
+      z: p.z + (q.z - p.z) * u,
+      top: p.top + (q.top - p.top) * u,
+    });
+    const f = lerp(face[i], face[i + 1]);
+    const r = lerp(back[i], back[i + 1]);
+    const d = Math.hypot(f.x - r.x, f.z - r.z) || 1;
+    const nx = (f.x - r.x) / d;
+    const nz = (f.z - r.z) / d;
+    return {
+      front: [f.x + nx * COPE_OUT, f.z + nz * COPE_OUT],
+      face: [f.x, f.z],
+      rear: [f.x - nx * depth, f.z - nz * depth],
+      top: f.top,
+    };
+  };
+  for (let i = 0; i + 1 < face.length; i++) {
+    const len = Math.hypot(
+      face[i + 1].x - face[i].x,
+      face[i + 1].z - face[i].z,
+    );
+    const n = Math.max(1, Math.round(len / COPE_L));
+    for (let k = 0; k < n; k++) {
+      // (a 2 cm joint between two stones)
+      const gap = Math.min(0.2, 0.01 / Math.max(0.05, len / n));
+      const ends = [at(i, (k + gap) / n), at(i, (k + 1 - gap) / n)];
+      const [x, z] = ends[0].face;
+      const h = hash3(Math.round(x * 10), Math.round(z * 10), 41) / 2 ** 32;
+      const tone = 0.8 + 0.4 * h;
+      const col: RGB = [COPE[0] * tone, COPE[1] * tone, COPE[2] * tone];
+      const lift =
+        (0.03 * hash3(Math.round(z * 10), Math.round(x * 10), 43)) / 2 ** 32;
+      const y0 = (e: (typeof ends)[0]) => e.top + 0.05 - COPE_H + lift;
+      const y1 = (e: (typeof ends)[0]) => e.top + 0.05 + lift;
+      const side = (key: 'front' | 'rear') =>
+        b.wall(
+          ends.map((e) => ({
+            x: e[key][0],
+            z: e[key][1],
+            bot: y0(e),
+            top: y1(e),
+          })),
+          col,
+        );
+      side('front');
+      side('rear');
+      b.grid(
+        ends.map((e) => [
+          [e.front[0], y1(e), e.front[1]],
+          [e.rear[0], y1(e), e.rear[1]],
+        ]),
+        col,
+      );
+      b.grid(
+        ends.map((e) => [
+          [e.face[0], y0(e), e.face[1]],
+          [e.front[0], y0(e), e.front[1]],
+        ]),
+        col,
+      );
+      for (const e of ends)
+        b.wall(
+          [e.front, e.rear].map(([px, pz]) => ({
+            x: px,
+            z: pz,
+            bot: y0(e),
+            top: y1(e),
+          })),
+          col,
+        );
+    }
+  }
+}
+
 /** The cast-concrete scan's size (m). */
 const CAST_SCAN_M = 2.71;
 function structureMaterials() {
@@ -1156,6 +1353,10 @@ class Parts {
     {
       stone: Builder;
       conc: Builder;
+      /** Village masonry (`NetworkDef.masonry`, `MASONRY`); `aged` also its walls' top stones. */
+      rubble: Builder;
+      block: Builder;
+      aged: Builder;
       jersey: Builder;
       metal: Builder;
       rail: Builder;
@@ -1184,6 +1385,9 @@ class Parts {
         (p = {
           stone: new Builder(2),
           conc: new Builder(4),
+          rubble: new Builder(2),
+          block: new Builder(2),
+          aged: new Builder(4),
           jersey: new Builder(4),
           metal: new Builder(4),
           rail: new Builder(8),
@@ -1200,7 +1404,12 @@ class Parts {
     return p;
   }
   build(group: Group): void {
-    const m = { ...bridgeMaterials(), ...structureMaterials() };
+    const m = {
+      // (the bridges' cast concrete: no formwork joints, unlike the structures')
+      agedConcrete: bridgeMaterials().concrete,
+      ...bridgeMaterials(),
+      ...structureMaterials(),
+    };
     const glow = new MeshStandardMaterial({
       vertexColors: true,
       emissive: 0xfff2d0,
@@ -1214,6 +1423,11 @@ class Parts {
     for (const p of this.map.values()) {
       if (!p.stone.empty()) add(p.stone.build(m.stone), 'stone');
       if (!p.conc.empty()) add(p.conc.build(m.concrete), 'conc');
+      if (!p.rubble.empty())
+        add(p.rubble.build(masonryMaterial('rubble')), 'rubble');
+      if (!p.block.empty())
+        add(p.block.build(masonryMaterial('block')), 'block');
+      if (!p.aged.empty()) add(p.aged.build(m.agedConcrete), 'aged');
       if (!p.jersey.empty()) add(p.jersey.build(jerseyMaterial()), 'jersey');
       if (!p.metal.empty()) add(p.metal.build(m.metal), 'metal');
       if (!p.rail.empty())
@@ -1578,7 +1792,7 @@ export function* netMeshJob(
     );
   underMedians(net, field, tiles);
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
-  for (const b of net.beds) raisedBed(field, b, tiles, parts);
+  for (const b of net.beds) raisedBed(field, b, tiles, parts, net.village);
   const pads = net.medianPads.map(
     (pad) => [pad.at, medianPad(field, pad.at, tiles, pad.rise)] as const,
   );
@@ -5040,6 +5254,8 @@ const BED_FOOT = 0.15;
 const BED_WALL = 0.25;
 const BED_STONE: RGB = [0.66, 0.63, 0.58];
 const BED_WALL_C: RGB = [0.3, 0.26, 0.22];
+/** ... with village masonry, its rubble's colour. */
+const BED_WALL_RUBBLE: RGB = [0.7, 0.66, 0.6];
 
 /** A raised round flower bed (`NetworkDef.beds`): a lawn top in a stone edging, a higher dark wall along part of it. */
 function raisedBed(
@@ -5047,11 +5263,12 @@ function raisedBed(
   b: NonNullable<NetworkDef['beds']>[number],
   tiles: Tiles,
   parts: Parts,
+  village: boolean,
 ): void {
   const land = (x: number, z: number) =>
     field.ground(x, z) - field.meshSink(x, z);
   const top = land(b.x, b.z) + b.h;
-  const { stone } = parts.at(b.x, b.z);
+  const { stone, rubble } = parts.at(b.x, b.z);
   const N = 48;
   const at = (rad: number, a: number): [number, number] => [
     b.x + Math.cos(a) * rad,
@@ -5083,6 +5300,7 @@ function raisedBed(
     rOut: number,
     y: number,
     col: RGB,
+    into = stone,
   ) => {
     const n = Math.max(2, Math.ceil(((to - from) / (Math.PI * 2)) * N));
     const rows = (rad: number) => {
@@ -5095,14 +5313,14 @@ function raisedBed(
     };
     for (const rad of [rIn, rOut]) {
       const pts = rows(rad);
-      stone.wall(pts, col);
-      stone.wall([...pts].reverse(), col);
+      into.wall(pts, col);
+      into.wall([...pts].reverse(), col);
     }
     const lid = [rIn, rOut].map((rad) =>
       rows(rad).map((p) => [p.x, y, p.z] as [number, number, number]),
     );
-    stone.grid(lid, col);
-    stone.grid([...lid].reverse(), col);
+    into.grid(lid, col);
+    into.grid([...lid].reverse(), col);
   };
   band(0, Math.PI * 2, b.r - BED_EDGE, b.r, top + BED_EDGE_UP, BED_STONE);
   if (b.paving) bedPaving(field, b.paving, b.x, b.z, b.r, tiles);
@@ -5114,7 +5332,8 @@ function raisedBed(
       b.r,
       b.r + BED_WALL,
       land(b.x, b.z) + b.wall.h,
-      BED_WALL_C,
+      village ? BED_WALL_RUBBLE : BED_WALL_C,
+      village ? rubble : stone,
     );
   }
 }
@@ -6542,8 +6761,17 @@ function walls(
           }
         }
         const p = parts.at(face[0].x, face[0].z);
-        const b = style.wall === 'stone' ? p.stone : p.conc;
-        const color = style.wall === 'stone' ? STONE : RETAIN;
+        const village = style.wall === 'stone' ? net.masonryOf(w) : undefined;
+        const b = village
+          ? p[village]
+          : style.wall === 'stone'
+            ? p.stone
+            : p.conc;
+        const color = village
+          ? MASONRY[village].color
+          : style.wall === 'stone'
+            ? STONE
+            : RETAIN;
         // (a `wallStyles` low wall's flat top: weathered like its face, no bright coping line - drive video 1:39)
         const capColor: RGB =
           kind === WALL_CUT && side === 1 && net.lowWallAt(w, im) !== undefined
@@ -6593,7 +6821,15 @@ function walls(
         // map's weathered walls, in the retaining walls' grey; reversed: that face's winding runs the other way)
         if (kind === WALL_CUT && style.wall !== 'stone')
           weatheredFace(b, [...face].reverse(), RETAIN, WALL_RAIN);
-        else b.wall(face, color);
+        else if (village) {
+          mossyFace(b, face, color);
+          copingStones(
+            p.aged,
+            face,
+            kind === WALL_CUT ? rear : inner,
+            style.coping ?? WALL_COPING,
+          );
+        } else b.wall(face, color);
         if (inner.length) b.wall(inner, color);
         // (a cut wall's cap - not a wing's, nor a lane wall's - over a street or sidewalk behind it is that pavement)
         const ledge = kind === WALL_CUT && !w.wallLane[side][i0] && !wingRun;

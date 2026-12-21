@@ -15,6 +15,8 @@ from PIL import Image
 
 SZ = 512
 # tile: (Poly Haven id, scan size m, target brightness or None, colour kept 0..1, gamma, gain, contrast)
+# Scans repeated this often per tile (the rest is stretched): bay / scan size, at least 1.
+BAY = 3.2
 TILES = {
     'render': ('painted_plaster_wall', 2.0, 0.80, 0.0, 1.0, 1.0, 2.2),
     'clay_brick': ('brick_wall_006', 3.0, None, 1.0, 1.3, 1.0, 1.0),
@@ -25,6 +27,9 @@ TILES = {
     'slab': ('concrete_slab_wall', 2.3, 0.80, 0.2, 1.0, 1.0, 1.0),
     'ashlar': ('sandstone_blocks_05', 3.0, None, 1.0, 1.0, 1.0, 1.0),
     'drystone': ('stone_wall', 2.0, 0.62, 0.35, 1.0, 1.0, 1.15),
+    # (the road walls' large rough stones, Glasbach's village: one copy a tile (`size` = the bay), the wall material sets
+    # its size in metres, world/v2/mesh.ts `MASONRY`)
+    'rough_stone': ('rustic_stone_wall', BAY, None, 1.0, 1.0, 1.0, 1.0),
     'siding': ('white_planks_clean', 1.8, 0.85, 0.0, 1.0, 1.0, 1.0),
     'roof_clay': ('clay_roof_tiles_03', 2.6, None, 1.0, 1.0, 1.2, 1.0),
     # Vodno's timber gazebos (kit keys `timber`, boards run along u; `timberPost`, the same turned so the grain runs up)
@@ -35,8 +40,6 @@ TILES = {
 SMALL = {'timber': 256, 'timber_v': 256}
 # Tiles turned a quarter way after baking.
 TURNED = {'timber_v'}
-# Scans repeated this often per tile (the rest is stretched): bay / scan size, at least 1.
-BAY = 3.2
 
 
 def find(src, pid):

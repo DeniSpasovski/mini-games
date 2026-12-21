@@ -434,6 +434,11 @@ export const glasbachMap: MapDef = {
     // no rail on the right for the last stretch to the finish and past it: a grass verge with delineator posts (onboard
     // video, 2:24-2:26)
     mouthCorners: MOUTH_CORNERS,
+    // Steinbach's walls are rough village masonry, not dressed ashlar: mostly mortared rubble, some streets large rough
+    // blocks, a few old weathered concrete (photos of the village's lanes and church)
+    masonry: {
+      mix: ['rubble', 'rubble', 'rubble', 'block', 'block', 'aged'],
+    },
     // the raised round flower bed at 2,090 m right, its dark low wall on the road side (state aerial 2024)
     beds: [
       {

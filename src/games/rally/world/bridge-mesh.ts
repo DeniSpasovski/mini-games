@@ -200,6 +200,30 @@ export class Builder {
     }
   }
 
+  /** As `wall`, in bands: each point's heights from the bottom up with their own colour (the same count per point). */
+  bands(
+    pts: { x: number; z: number; rows: [y: number, color: RGB][] }[],
+  ): void {
+    if (pts.length < 2) return;
+    const nr = pts[0].rows.length;
+    const v0 = this.pos.length / 3;
+    let len = 0;
+    pts.forEach((p, i) => {
+      if (i) len += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
+      for (const [y, color] of p.rows) {
+        this.pos.push(p.x, y, p.z);
+        this.col.push(...color);
+        this.uv.push(len / this.ts, y / this.ts);
+      }
+    });
+    for (let i = 0; i + 1 < pts.length; i++)
+      for (let j = 0; j + 1 < nr; j++) {
+        const p = v0 + i * nr + j;
+        const q = p + nr;
+        this.idx.push(p, q, q + 1, p, q + 1, p + 1);
+      }
+  }
+
   /** Box aligned to the tangent (tx, tz): half sizes along / across, from y0 to y1. */
   box(
     cx: number,

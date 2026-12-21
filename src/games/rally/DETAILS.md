@@ -834,6 +834,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Road beside road**: two roads side by side are one platform within `ROAD_STEP`; a higher step between them is walled
   (no room for a slope), below the template's `maxCut` for open land (`wallsOf`). Walls under a deck reach its soffit
   (`UNDERPASS_*`), and no cut wall stands taller than a road passing above it (`WALL_UNDER_ROAD`, `WALL_FENCE_CLEAR`).
+- **Village masonry** (`NetworkDef.masonry`, Glasbach): cut / fill walls of the stone look take rubble, large rough
+  blocks or old concrete (`MASONRY` in `mesh.ts`), one per OSM way (`mix` by weight, `ways` pins one), with separate top
+  stones and moss at the foot; bridges keep the ashlar.
 - **Parkway look** (drive videos): lamps on the right verge only (`lampSide`, `lampOff`), a concrete barrier at the foot of
   cut walls (`cutBarrier`, `barrierPlan`; a free Jersey run end turns down into the ground, `JERSEY_END`), a steel
   ceiling in tunnels (dark soffit, rusty-black stringers every `STRINGER_EVERY` m, a row of boxy lamps along each side; in a

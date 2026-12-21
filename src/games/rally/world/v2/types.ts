@@ -227,6 +227,9 @@ export type NetworkPatch =
 /** Region packs: which templates a map's OSM classes get (`templates.ts`). */
 export type PackId = 'nyc' | 'mk-rural' | 'pa-forest' | 'de-forest';
 
+/** A village wall's stone (`NetworkDef.masonry`): mortared rubble, large rough blocks, old weathered concrete. */
+export type Masonry = 'rubble' | 'block' | 'aged';
+
 export interface NetworkDef {
   data: NetworkData;
   /**
@@ -314,6 +317,12 @@ export interface NetworkDef {
    * lane 1:05-1:20, west of the Queens Blvd tunnel).
    */
   medianFences?: { from: number; to: number }[];
+  /**
+   * Village masonry in place of the bridges' ashlar: every cut / fill wall of the stone look takes one stone by its OSM
+   * way, so a street's walls match and the next street's may differ. `mix` is drawn from by weight (repeat an entry);
+   * `ways` pins an OSM way to one.
+   */
+  masonry?: { mix: Masonry[]; ways?: Record<string, Masonry> };
   /**
    * Raised round flower beds by the road (aerial photos): a lawn top `h` m over the land at its centre inside a stone
    * edging of radius `r` (m); `wall` = a higher, darker wall along part of its edge (degrees from +x towards +z, `from`
