@@ -1281,6 +1281,15 @@ float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, co
 }
 void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	if ( s.distance < 20.0 ) return;
+	// Past the beam's reach or behind the lamps (3 m: the lit units stand off the light's point) nothing is lit: most of the
+	// picture, at night.
+	vec3 off = p - s.position;
+	float reach = s.distance + 3.0;
+	if ( dot( off, off ) > reach * reach || dot( off, s.direction ) > 3.0 ) {
+		l.color = vec3( 0.0 );
+		l.visible = false;
+		return;
+	}
 	// Nothing of the car's own body (a few cm round its box).
 	vec3 pc = ( wsHeadToCar * vec4( transpose( mat3( viewMatrix ) ) * ( p - viewMatrix[ 3 ].xyz ), 1.0 ) ).xyz;
 	vec3 out3 = max( wsHeadBodyMin - pc, pc - wsHeadBodyMax );
@@ -2243,6 +2252,20 @@ function install(): void {
     spotInfo,
     `${spotInfo}\n\t\twsLowBeam( spotLight, geometryPosition, directLight );`,
   );
+  // ... and a spot light that lights nothing here skips the BRDF.
+  const spotAt = chunks.lights_fragment_begin.indexOf(spotInfo);
+  const spotDirect = chunks.lights_fragment_begin.indexOf(
+    'RE_Direct( directLight',
+    spotAt,
+  );
+  if (spotDirect < 0)
+    throw new Error(
+      'world-shading: the spot light loop changed (three upgrade?)',
+    );
+  chunks.lights_fragment_begin =
+    chunks.lights_fragment_begin.slice(0, spotDirect) +
+    'if ( directLight.visible ) ' +
+    chunks.lights_fragment_begin.slice(spotDirect);
   chunks.lights_fragment_end = lightsEnd(false);
   // Car reflections: the specular env lookup at the material's own `envMapIntensity` (see `carEnv`).
   let ibl = chunks.envmap_physical_pars_fragment;

@@ -1044,16 +1044,23 @@ function ceilingMaterials() {
 }
 
 /** Structure builders per tile (stone, concrete, metal, lamps). */
+/** Side (m) of the squares the barrier pieces are batched by (`Pieces`): smaller ones cost more in draws than they save. */
+const PIECE_CELL = 512;
 /**
  * Barrier pieces drawn as copies of one model each - a precast Jersey section, a W-beam panel, a rail post - as they
- * are built: one BatchedMesh per material (one draw, culled per piece), a placement (and a tint) per piece, in place of a
- * swept mesh along every run.
+ * are built: one BatchedMesh per material and `PIECE_CELL` m square (one draw, culled whole, then per piece), a placement
+ * (and a tint) per piece, in place of a swept mesh along every run. One batch for the whole map had every piece of it
+ * (Glasbach: rails on both sides of 5 km) tested against the view once a pass, 1 ms a frame.
  */
 class Pieces {
   private models = new Map<string, BufferGeometry>();
+  /** By `<material>:<cell>`. */
   private placed = new Map<
-    'jersey' | 'rail',
-    { model: string; at: Matrix4; tint?: RGB }[]
+    string,
+    {
+      mat: 'jersey' | 'rail';
+      list: { model: string; at: Matrix4; tint?: RGB }[];
+    }
   >();
   /** Model `key` (made by `make` the first time: a builder in the piece's own frame, +X along, +Y up). */
   model(key: string, make: () => Builder): string {
@@ -1100,15 +1107,17 @@ class Pieces {
       0,
       1,
     );
-    let list = this.placed.get(mat);
-    if (!list) this.placed.set(mat, (list = []));
-    list.push({ model: key, at, tint });
+    const cell = `${mat}:${Math.floor(p0[0] / PIECE_CELL)}:${Math.floor(p0[2] / PIECE_CELL)}`;
+    let set = this.placed.get(cell);
+    if (!set) this.placed.set(cell, (set = { mat, list: [] }));
+    set.list.push({ model: key, at, tint });
   }
   build(group: Group): void {
-    for (const [mat, list] of this.placed) {
+    for (const { mat, list } of this.placed.values()) {
       let vertices = 0;
       let indices = 0;
-      for (const g of this.models.values()) {
+      for (const key of new Set(list.map((p) => p.model))) {
+        const g = this.models.get(key)!;
         vertices += g.attributes.position.count;
         indices += g.index!.count;
       }
@@ -1122,8 +1131,7 @@ class Pieces {
       b.castShadow = true;
       b.receiveShadow = true;
       farShadowCaster(b);
-      // (culled per piece; no per-frame sort: opaque, spread out)
-      b.frustumCulled = false;
+      // (no per-frame sort: opaque, spread out)
       b.sortObjects = false;
       b.matrixAutoUpdate = false;
       const ids = new Map<string, number>();
@@ -1136,6 +1144,7 @@ class Pieces {
         b.setMatrixAt(id, at);
         if (tint) b.setColorAt(id, c.setRGB(tint[0], tint[1], tint[2]));
       }
+      b.computeBoundingSphere();
       group.add(b);
     }
   }
@@ -8062,6 +8071,31 @@ interface ArchOpening {
 }
 const archCache = new WeakMap<Network, ArchOpening[]>();
 
+type XZ = { x: number; z: number };
+
+/** How many times segment a-b crosses way `l`'s centreline. */
+function centreCrossings(l: Way, a: XZ, b: XZ): number {
+  const { n, x, z } = l.al;
+  const side = (
+    px: number,
+    pz: number,
+    qx: number,
+    qz: number,
+    rx: number,
+    rz: number,
+  ): number => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  let k = 0;
+  for (let i = 0; i + 1 < n; i++) {
+    const d1 = side(a.x, a.z, b.x, b.z, x[i], z[i]);
+    const d2 = side(a.x, a.z, b.x, b.z, x[i + 1], z[i + 1]);
+    if (d1 * d2 > 0) continue;
+    const d3 = side(x[i], z[i], x[i + 1], z[i + 1], a.x, a.z);
+    const d4 = side(x[i], z[i], x[i + 1], z[i + 1], b.x, b.z);
+    if (d3 * d4 <= 0 && d1 !== d2) k++;
+  }
+  return k;
+}
+
 /** (x, z) lies between the wall lines of way `l` (its feet + the template's wall offset), not past its ends. */
 function inCorridor(l: Way, x: number, z: number): boolean {
   const { n, x: lx, z: lz } = l.al;
@@ -8162,13 +8196,22 @@ function archOpenings(net: Network, field: NetField): ArchOpening[] {
         });
     }
     if (fs.length !== 2) continue;
-    // (abutment 0 joins the fascias' nearer ends)
+    // (each abutment joins the fascias' ends on one side of the roads beneath: the pairing whose abutments cross none
+    // of their centrelines (a skewed vault's nearer end is often the far side's: its abutments then closed the opening
+    // across the lanes), else the nearer ends)
     const p0 = archPoint(net, fs[0], 0);
+    const p1 = archPoint(net, fs[0], 1);
     const q0 = archPoint(net, fs[1], 0);
     const q1 = archPoint(net, fs[1], 1);
+    const across = (a: XZ, b: XZ): number =>
+      lowers.reduce((k, l) => k + centreCrossings(l, a, b), 0);
+    const keep = across(p0, q0) + across(p1, q1);
+    const swap = across(p0, q1) + across(p1, q0);
     if (
-      Math.hypot(q0.x - p0.x, q0.z - p0.z) >
-      Math.hypot(q1.x - p0.x, q1.z - p0.z)
+      swap < keep ||
+      (swap === keep &&
+        Math.hypot(q0.x - p0.x, q0.z - p0.z) >
+          Math.hypot(q1.x - p0.x, q1.z - p0.z))
     )
       [fs[1].a0, fs[1].a1] = [fs[1].a1, fs[1].a0];
     out.push({ def, f: [fs[0], fs[1]] });

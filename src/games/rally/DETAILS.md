@@ -107,7 +107,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
   cars with `physics.noTractionControl` / `noAbs`), car number (door plates), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
 - **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the menu's median
-  frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
+  frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`, by the WebGL renderer name) always gets Low; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
 - **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present at
   build time play and are credited, so a CI / Pages build is silent), starts on the first click / key, shows "now playing" bottom
   right and pauses with the tab. Options slider `musicVolume` (0 = off); `?mute=1` silences it. Add a track = file + `MENU_TRACKS` row
@@ -281,7 +281,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
   material reads it (`GROUND_AO` in `engine/world-shading.ts`): the sky light dims round arch feet, barriers, walls, people,
   cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
-  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not.
+  It draws with the shadow materials and the fog off, so it links no program the shadow pass does not. One of the three
+  maps a frame, from a scene of its own holding just the picked meshes (all three at once only at the start and after a
+  jump, as a restart).
   `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
@@ -881,8 +883,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   in different orders): a sample's at-grade test is its own (`besideAtGrade`), and its ground lookups use their own
   nearest-way lists, not the ones the caller is still walking.
 - **Barrier pieces**: a Jersey section, a W-beam panel (two post spacings, one where the run bends) and a rail post are
-  each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material, culled per piece, a tint per Jersey section). A turned-down
-  run end is still swept.
+  each one model, copied along the run on its chord (`Pieces`: one BatchedMesh per material and 512 m square, culled whole, then per piece; a tint per
+  Jersey section). A turned-down run end is still swept.
 - **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
   or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
   (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, breakable: it bursts into a sand spray (`game/sand-burst.ts`, the dust and gravel pools), is replaced by its hidden twin `sand_spill` (heap, torn shell, lid) and takes 3 % of the car's speed) only from the map's `cushion`
@@ -1070,6 +1072,10 @@ tools/        dev-only builders (stage cards)
 pages/        entry points listed in game.json; debug/ = tool page shell
 ```
 
+- **Lost WebGL context** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
+  far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
+  the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
+
 ## Performance rules (keep these)
 
 On a forest stage the CPU side of a frame is mostly draw submission (three.js + ANGLE), the GPU side mostly trees.
@@ -1111,10 +1117,13 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
   (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (a v2 map's far tiles come from the terrain worker after it).
 - At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
-  at 16: a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
+  at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
-- Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`).
+- The car's lamps are compiled into every lit shader at night: `wsLowBeam` returns first where a beam cannot reach, and a spot
+  light that lights nothing skips `RE_Direct`. Keep both exits ahead of any new lamp maths.
+- Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`); a shadow-casting one (people close up)
+  is culled whole by the sphere round its instances (`bound`), in the main and the shadow pass.
 - Empty InstancedMeshes are hidden (each still costs a draw setup). A split by camera distance runs before the render
   (the road `DistanceCull` calls `userData.beforeRender`), not in `onBeforeRender`, which needs a visible mesh; the
   cull hides an empty InstancedMesh only under such a hook (nothing else would show it again once filled).
@@ -1152,7 +1161,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Stage
   only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
   40 m, the stage's reset distance, and 15 m of rows.
-- Render scale option (Auto / 100 / 85 / 70 %, `RENDER_SCALE`). Auto (`adaptScale`) steps down only while the GPU falls
+- Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`adaptScale`) steps down only while the GPU falls
   behind, stops when a step saved under 5 % and waits longer after each step up that did not hold. A step lands before
   the frame renders (a resize clears the canvas: after the render it showed a black frame). Not the default: each step is
   a resize hitch.

@@ -126,11 +126,33 @@ export function needsAutoQuality(): boolean {
   );
 }
 
-/** Median frame time (ms) of the medium-quality menu -> preset. Only an old phone drops to low; 100+ fps earns high. */
-export function qualityForFrameMs(ms: number): QualityName {
-  if (ms > 1000 / 40) return 'low';
+/** Median frame time (ms) of the medium-quality menu -> preset. An old phone or an integrated GPU drops to low; 100+ fps earns high. */
+export function qualityForFrameMs(ms: number, integrated = false): QualityName {
+  if (integrated || ms > 1000 / 40) return 'low';
   if (ms < 1000 / 100) return 'high';
   return 'medium';
+}
+
+/** The graphics card's name as the browser reports it ('' when hidden). */
+export function gpuName(
+  gl: WebGLRenderingContext | WebGL2RenderingContext,
+): string {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(
+    gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+  );
+}
+
+/**
+ * A GPU that shares memory with the CPU (Intel UHD / HD / Iris, AMD "Radeon Graphics" / Vega / 780M): too slow for
+ * medium on a forest stage whatever the menu's frame time says. Arc, RX cards, NVIDIA, Apple and phones are not.
+ */
+export function isIntegratedGpu(name: string): boolean {
+  const n = name.toLowerCase();
+  if (n.includes('intel')) return !/\barc\b/.test(n);
+  if (!n.includes('radeon') || /\brx\b|\bpro\b|\bfirepro\b/.test(n))
+    return false;
+  return /radeon(\(tm\))? graphics|vega \d|\b\d{3}m\b/.test(n);
 }
 
 export function saveAutoQuality(name: QualityName): void {

@@ -79,7 +79,7 @@ export const OBJECT_DISTANCE: Record<ObjectDistance, number> = {
   max: 2,
 };
 
-export type RenderScale = 'auto' | '100' | '85' | '70';
+export type RenderScale = 'auto' | '100' | '85' | '70' | '50';
 
 /**
  * Render scale option -> multiplier on the pixel ratio (`RallyGame.applySettings`). Auto starts at full and steps
@@ -90,6 +90,7 @@ export const RENDER_SCALE: Record<RenderScale, number> = {
   '100': 1,
   '85': 0.85,
   '70': 0.7,
+  '50': 0.5,
 };
 
 export type BloomLevel = 'off' | 'soft' | 'strong';

@@ -236,6 +236,11 @@ export interface NetworkDef {
    */
   surveyWidthsFrom?: number;
   /**
+   * Where the survey's narrower pavement meets the template's (before `surveyWidthsFrom`, or a width of 99 = template),
+   * the width eases from one to the other over this many m (none: a jog in the lines).
+   */
+  surveyWidthsTaper?: number;
+  /**
    * Stage stations before this one (m) are no corridor: the other carriageway there keeps its own heights, as past the
    * run-out's start (a stage driven the other way: where the first stage ran out).
    */
