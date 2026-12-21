@@ -1,12 +1,14 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   Group,
   Mesh,
   type MeshStandardMaterial,
   type Vector3,
 } from 'three';
 import { plainDepthMaterial } from '../engine/materials';
+import { turfColours, type GrassKind } from '../engine/grass';
 import { mapSeason } from '../maps/shared/climate';
 import { farShadowCaster } from './far-shadow';
 import { CHUNK_CELLS, deRidge } from './heightfield';
@@ -21,6 +23,7 @@ import {
   setGroundMoisture,
   setGroundTint,
 } from './terrain-material';
+import { setTurfColours, TURF_SHELLS, TurfShells } from './turf-shells';
 import { RENDER_MARGIN, type World } from './world';
 
 /**
@@ -114,6 +117,8 @@ export class TerrainRenderer {
   /** Released geometries by tile key + LOD (insertion order = least recently released first). */
   private spare = new Map<string, BufferGeometry>();
   private indexCache = new Map<number, BufferAttribute>();
+  /** Trial shell turf on the near tiles (`?shells=`, world/turf-shells.ts). */
+  private turf = TURF_SHELLS ? new TurfShells() : undefined;
   /** The load's disk cache of coarse tiles (world/gen-cache.ts); unset: always sampled. */
   cache?: GenCache;
   private lodDistances: [number, number, number];
@@ -163,6 +168,7 @@ export class TerrainRenderer {
       world.map.environment.groundTint,
       mapSeason(world.map.environment),
     );
+    if (this.turf) this.setTurf();
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
     setBankShade(
       world.map.terrain.bankShade ?? 0,
@@ -187,6 +193,32 @@ export class TerrainRenderer {
           )
             this.holed.add(key(cx, cz, 1));
     }
+  }
+
+  /** The shells' colours from the grass kinds this map's detail rules grow in its season. */
+  private setTurf(): void {
+    const season = mapSeason(this.world.map.environment);
+    const kinds: Record<string, GrassKind> = {
+      grass_tuft: 'green',
+      tall_grass: 'green',
+      dry_grass: 'dry',
+      spring_grass: 'spring',
+    };
+    const weights: Partial<Record<GrassKind, number>> = {};
+    for (const r of this.world.map.scatter) {
+      const k = kinds[r.asset];
+      if (!k || !r.detail || (r.season && !r.season.includes(season))) continue;
+      weights[k] = (weights[k] ?? 0) + r.density;
+    }
+    // (the map's own meadow colour when it sets one: the shells must match the ground between the cards)
+    const tint = this.world.map.environment.groundTint?.grass;
+    if (tint) {
+      const tip = new Color(tint);
+      setTurfColours(tip.clone().multiplyScalar(0.45), tip);
+      return;
+    }
+    const c = turfColours(weights);
+    setTurfColours(new Color(...c.root), new Color(...c.tip));
   }
 
   private warmUp(material: MeshStandardMaterial, name: string): void {
@@ -234,6 +266,7 @@ export class TerrainRenderer {
       for (const t of this.tiles.values()) this.coverTile(t);
     }
     if (this.far && jobsOn) this.far.update();
+    this.turf?.update(focus);
     if (moved) {
       const mx = focus.x - p.x;
       const mz = focus.z - p.z;
@@ -733,6 +766,7 @@ export class TerrainRenderer {
       if (old.mesh.castShadow)
         old.mesh.customDepthMaterial = plainDepthMaterial(mat);
       old.lod = w.lod;
+      this.turf?.attach(old.mesh, w.lod === 0);
       return;
     }
     const mesh = new Mesh(
@@ -755,6 +789,7 @@ export class TerrainRenderer {
     mesh.updateMatrix();
     mesh.name = `terrain ${w.cx},${w.cz}${w.span > 1 ? ` x${w.span}` : ''}`;
     this.group.add(mesh);
+    this.turf?.attach(mesh, w.lod === 0);
     const tile = { cx: w.cx, cz: w.cz, span: w.span, lod: w.lod, mesh };
     this.tiles.set(k, tile);
     this.coverTile(tile);
@@ -897,6 +932,7 @@ export class TerrainRenderer {
 
   private disposeTile(t: Tile): void {
     this.group.remove(t.mesh);
+    this.turf?.forget(t.mesh);
     this.keep(t);
   }
 

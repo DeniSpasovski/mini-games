@@ -146,6 +146,35 @@ function palette(kind: GrassKind): Palette {
   };
 }
 
+/**
+ * The turf shells' root and tip colours (linear) for a mix of grass kinds (shares by weight): the blade palette's root
+ * and the mean of its tips (world/turf-shells.ts).
+ */
+export function turfColours(weights: Partial<Record<GrassKind, number>>): {
+  root: RGB;
+  tip: RGB;
+} {
+  const root: RGB = [0, 0, 0];
+  const tip: RGB = [0, 0, 0];
+  let sum = 0;
+  for (const kind of ['green', 'dry', 'spring'] as const) {
+    const w = weights[kind] ?? 0;
+    if (w <= 0) continue;
+    const p = palette(kind);
+    for (let i = 0; i < 3; i++) {
+      root[i] += p.root[i] * w;
+      tip[i] += (p.tips.reduce((a, t) => a + t[i], 0) / p.tips.length) * w;
+    }
+    sum += w;
+  }
+  if (sum <= 0) return turfColours({ green: 1 });
+  for (let i = 0; i < 3; i++) {
+    root[i] /= sum;
+    tip[i] /= sum;
+  }
+  return { root, tip };
+}
+
 /** Weed-margin flowers on the blade strips (linear): dandelion yellow, its stalk and leaves the sheet's leaf. */
 const FLOWER: RGB = [0.62, 0.42, 0.02];
 
