@@ -52,7 +52,12 @@ import {
   type ScatterInstance,
 } from './scatter';
 import { overheadSigns, type OverheadSigns } from './overhead-signs';
-import { barrierLateral, lowWaterData, medianHandover } from './v2/mesh';
+import {
+  barrierLateral,
+  barrierPlan,
+  lowWaterData,
+  medianHandover,
+} from './v2/mesh';
 import { setLowWater } from './terrain-material';
 import { stageSigns, type StageSigns } from './stage-signs';
 import { nearestRoadPoint } from './road-distance';
@@ -107,6 +112,10 @@ import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
 import { worldT, type Way } from './v2/network';
 
+/** How far from the stage road a person is checked for a barrier between them and it (`insideBarrier`, m). */
+const INSIDE_BARRIER_REACH = 15;
+/** A person counts as behind a barrier this far (m) past its centre line (a Jersey's half base + a step). */
+const BARRIER_BEHIND = 0.7;
 /** People assets of a service park (a park gate keeps them behind its row). */
 const PARK_PEOPLE = new Set([
   'spectator',
@@ -331,6 +340,7 @@ export class World implements GroundProvider {
       this.stageDef.servicePark && this.placeLots(this.stageDef.servicePark));
     const parkQ = newPathQuery();
     const parkLq = newLakeQuery();
+    const parkPlans = new Map<number, ReturnType<typeof barrierPlan>>();
     if (parkDef)
       this.servicePark = serviceParkInstances(parkDef, {
         road: this.stageRoad,
@@ -343,6 +353,8 @@ export class World implements GroundProvider {
           this.isDriven(
             this.gen.netField?.pavingWay(x, z, r + PARK_STAGE_PAD)?.w,
           ) ||
+          // (nor on the stage's side of a barrier beside it: a grass strip inside the median Jersey)
+          this.insideBarrier(x, z, parkPlans) ||
           this.buildings.contains(x, z, r) ||
           this.landmarks.some((l) => l.occupies(x, z, r)) ||
           (!paved &&
@@ -471,6 +483,8 @@ export class World implements GroundProvider {
     const fanLq = newLakeQuery();
     // (the ramps meeting the stage road: closed, a person standing in one steps off it, `offRamp`)
     const ramps = new Set(this.netMouths().map((m) => m.w.index));
+    // (barrier plans of the ways beside the stage, `insideBarrier`)
+    const plans = new Map<number, ReturnType<typeof barrierPlan>>();
     const fans = this.stageDef.cornerFans;
     this.cornerFans = fans
       ? cornerFanInstances(
@@ -490,7 +504,8 @@ export class World implements GroundProvider {
             (!!this.gen.channels?.query(x, z, fanQ).found &&
               fanQ.distance < fanQ.halfWidth + 3) ||
             (!!this.gen.lakes?.query(x, z, fanLq) && fanLq.sd < 3) ||
-            this.onOtherCarriageway(x, z, this.analytic.height(x, z), ramps),
+            this.onOtherCarriageway(x, z, this.analytic.height(x, z), ramps) ||
+            this.insideBarrier(x, z, plans),
           // A park with its own press (`ServiceLot.press`) has the photographers at the start line.
           parkDef?.lots.some((l) => l.press !== undefined)
             ? { finish: this.stage.finish }
@@ -552,7 +567,8 @@ export class World implements GroundProvider {
       // (road engine v2: the parkway's other carriageway - both stages of one map share it - at the person's level)
       if (
         PEOPLE_ASSETS.includes(inst.asset) &&
-        this.onOtherCarriageway(inst.x, inst.z, inst.y, ramps)
+        (this.onOtherCarriageway(inst.x, inst.z, inst.y, ramps) ||
+          this.insideBarrier(inst.x, inst.z, plans))
       )
         continue;
       // ... nor in a closed ramp's lanes: onto its verge on the side away from the stage road, or none
@@ -1165,7 +1181,6 @@ export class World implements GroundProvider {
     return best;
   }
 
-  /** Way `w` is one the stage drives (`StageDef.line`, else the network's stage road). */
   /**
    * (x, z) on the pavement (+ 0.5 m) of a motorway / trunk carriageway at height y (within 2 m: not a road passing
    * over or under) that is not one of the closed ramps meeting the stage road (`ramps`, way indices, `offRamp`).
@@ -1184,6 +1199,56 @@ export class World implements GroundProvider {
     return Math.abs(net.surfaceAt(hit.w, p.i, p.f, p.t) - y) < 2;
   }
 
+  /**
+   * (x, z) between the stage road and a barrier running beside it (a Jersey, a guard rail, a parapet): a person there
+   * would stand on the stage's side of its protection (a grass median strip inside the Jersey). `plans`: barrierLateral.
+   */
+  private insideBarrier(
+    x: number,
+    z: number,
+    plans: Map<number, ReturnType<typeof barrierPlan>>,
+  ): boolean {
+    const net = this.gen.net;
+    const field = this.gen.netField;
+    if (!net || !field) return false;
+    const road = this.eventRoad;
+    const q = newRoadQuery();
+    road.query(x, z, q);
+    if (!q.found || q.distance > INSIDE_BARRIER_REACH) return false;
+    const lp = q.lateral;
+    const s = road.at(q.along);
+    // (a barrier beyond the person, none between them and the road: one nearer the road already shields them)
+    let beyond = false;
+    for (const [wi, p] of net.nearLines(
+      x,
+      z,
+      INSIDE_BARRIER_REACH,
+      new Map(),
+    )) {
+      const w = net.ways[wi];
+      if (w.internal) continue;
+      const al = w.al;
+      // (a barrier along the stage road only: not a side street's)
+      if (Math.abs(al.tx[p.i] * s.tx + al.tz[p.i] * s.tz) < 0.9) continue;
+      const j = Math.min(al.n - 1, p.i + 1);
+      const fx = al.x[p.i] + (al.x[j] - al.x[p.i]) * p.f;
+      const fz = al.z[p.i] + (al.z[j] - al.z[p.i]) * p.f;
+      for (const side of [0, 1] as const) {
+        const lat = barrierLateral(net, field, w, p.s, side, plans);
+        if (lat === undefined) continue;
+        // (+ = left of the way: (tz, -tx))
+        const t = worldT(w, p.i, p.f, lat);
+        road.query(fx + al.tz[p.i] * t, fz - al.tx[p.i] * t, q);
+        if (!q.found || Math.sign(q.lateral) !== Math.sign(lp)) continue;
+        // (behind it = past its far face, not in it)
+        if (Math.abs(q.lateral) + BARRIER_BEHIND > Math.abs(lp)) beyond = true;
+        else return false;
+      }
+    }
+    return beyond;
+  }
+
+  /** Way `w` is one the stage drives (`StageDef.line`, else the network's stage road). */
   private isDriven(w: Way | undefined): boolean {
     return !!w && (this.driven ? this.driven.has(w) : w.stage);
   }

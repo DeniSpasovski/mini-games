@@ -9850,8 +9850,16 @@ export function barrierLateral(
   w: Way,
   s: number,
   side: 0 | 1,
+  /** Plans already made, by `w.index * 2 + side` (many lookups on the same ways). */
+  plans?: Map<number, ReturnType<typeof barrierPlan>>,
 ): number | undefined {
-  for (const { runs } of barrierPlan(net, field, w, side))
+  const key = w.index * 2 + side;
+  let plan = plans?.get(key);
+  if (!plan) {
+    plan = barrierPlan(net, field, w, side);
+    plans?.set(key, plan);
+  }
+  for (const { runs } of plan)
     for (const [a, b] of runs) {
       if (s < a || s > b) continue;
       const fr = frameAt(w, s);
