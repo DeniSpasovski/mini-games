@@ -408,7 +408,11 @@ export class RoadMeshLayer {
     g.setAttribute('position', new BufferAttribute(all, 3));
     const lines = new LineSegments(
       g,
-      new LineBasicMaterial({ color: 0x1fbf4a }),
+      new LineBasicMaterial({
+        color: 0x1fbf4a,
+        transparent: true,
+        opacity: 0.45,
+      }),
     );
     lines.name = 'joined edges';
     this.overlay.add(lines);
