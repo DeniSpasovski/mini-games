@@ -1,0 +1,30 @@
+import { expect, test } from '@rstest/core';
+import {
+  isIntegratedGpu,
+  qualityForFrameMs,
+} from '../../src/games/rally/engine/quality';
+
+test('integrated GPUs are told apart from discrete ones', () => {
+  for (const n of [
+    'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics, D3D11)',
+    'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11, D3D11)',
+    'ANGLE (AMD, AMD Radeon(TM) 780M Graphics, D3D11)',
+    'ANGLE (AMD, AMD Radeon(TM) Vega 8 Graphics, D3D11)',
+  ])
+    expect(isIntegratedGpu(n)).toBe(true);
+  for (const n of [
+    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Laptop GPU, D3D11)',
+    'ANGLE (AMD, AMD Radeon RX 6600M, D3D11)',
+    'ANGLE (Intel, Intel(R) Arc(TM) A750 Graphics, D3D11)',
+    'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)',
+    'Mali-G710',
+    '',
+  ])
+    expect(isIntegratedGpu(n)).toBe(false);
+});
+
+test('an integrated GPU always starts on low', () => {
+  expect(qualityForFrameMs(5, true)).toBe('low');
+  expect(qualityForFrameMs(5)).toBe('high');
+});

@@ -224,6 +224,54 @@ export const skodaRally: CarDef = {
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py), tilt flattened by eye (the rule gives 2.4 deg).
     doorBadge: { z: 0.31, y: 0.64, tilt: 1 },
+    // The model's wipers, measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim'],
+      arms: [
+        {
+          pivot: [0.202, 0.914, 1.076],
+          axis: [0.059, 0.799, 0.598],
+          lines: [
+            [
+              [0.202, 1.076],
+              [0.036, 1.075],
+              [-0.255, 0.998],
+              [-0.475, 0.849],
+            ],
+            [
+              [-0.599, 0.759],
+              [-0.289, 0.957],
+            ],
+          ],
+          blade: [
+            [-0.599, 0.759],
+            [-0.289, 0.957],
+          ],
+          sweep: 98,
+        },
+        {
+          pivot: [0.613, 0.929, 0.905],
+          axis: [0.182, 0.829, 0.529],
+          lines: [
+            [
+              [0.613, 0.905],
+              [0.463, 0.956],
+              [0.13, 0.992],
+              [0.076, 0.968],
+            ],
+            [
+              [-0.15, 0.988],
+              [0.43, 0.926],
+            ],
+          ],
+          blade: [
+            [-0.15, 0.988],
+            [0.43, 0.926],
+          ],
+          sweep: 85,
+        },
+      ],
+    },
     // No procedural suspension: the imported model carries its own springs, dampers and arms (trim).
     // Imported body:
     // "Skoda Fabia R5 Rally Car" by SenturyUK, CC BY 4.0, converted by glb-to-parts-stl.py + stl-to-glb.mjs

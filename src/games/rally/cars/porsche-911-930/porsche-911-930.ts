@@ -234,6 +234,52 @@ export const porsche911930: CarDef = {
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
     doorBadge: { z: 0.37, y: 0.62 },
+    // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim'],
+      arms: [
+        {
+          pivot: [-0.19, 0.877, 0.905],
+          axis: [-0.096, 0.768, 0.634],
+          lines: [
+            [
+              [-0.22, 0.917],
+              [-0.007, 0.857],
+              [0.185, 0.822],
+            ],
+            [
+              [-0.19, 0.905],
+              [-0.22, 0.917],
+            ],
+          ],
+          blade: [
+            [-0.22, 0.917],
+            [0.185, 0.822],
+          ],
+          sweep: 95,
+        },
+        {
+          pivot: [0.17, 0.881, 0.89],
+          axis: [0.08, 0.736, 0.672],
+          lines: [
+            [
+              [0.166, 0.903],
+              [0.366, 0.804],
+              [0.546, 0.727],
+            ],
+            [
+              [0.17, 0.89],
+              [0.166, 0.903],
+            ],
+          ],
+          blade: [
+            [0.166, 0.903],
+            [0.546, 0.727],
+          ],
+          sweep: 90,
+        },
+      ],
+    },
     gltf: {
       file: 'porsche_911_930.glb',
       credit:
