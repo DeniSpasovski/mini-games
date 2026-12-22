@@ -932,3 +932,10 @@ export const PEOPLE_CAST: CastPerson[] = [
     lods: [B(8754728, 153032), B(8907760, 60272)],
   },
 ];
+
+/** A rally wheel's rim in unit wheel space (cars/shared/stl-wheel.ts): f32 positions, i8 normals, u16 indices. */
+export const WHEEL_RIM = {
+  position: B(8968032, 37152),
+  normal: B(9005184, 9288),
+  index: B(9014472, 16428),
+};

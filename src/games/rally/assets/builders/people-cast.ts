@@ -198,6 +198,44 @@ export function settleLimbs(
   restArms(i, p, rest);
 }
 
+/**
+ * Bends the arms of `p` so the hands (left, right) are at `at`, elbows down and out, as near as the arm's length lets
+ * them.
+ */
+export function reachHands(
+  i: number,
+  p: BodyPose,
+  at: [Vector3, Vector3],
+): void {
+  const { joints: j } = PEOPLE_CAST[i];
+  for (const [k, side] of [
+    [0, 1],
+    [1, -1],
+  ] as const) {
+    const joint = ([x, y, z]: [number, number, number]): Vector3 =>
+      new Vector3(x * side, y, z);
+    const shoulder = joint(j.shoulder).applyMatrix4(p.lean);
+    const a = joint(j.elbow).distanceTo(joint(j.shoulder));
+    // The hand's middle sits past the wrist (people-body.ts `pose`).
+    const b = joint(j.wrist).distanceTo(joint(j.elbow)) + 0.085;
+    const to = at[k].clone().sub(shoulder);
+    const d = Math.min(
+      a + b - 0.005,
+      Math.max(Math.abs(a - b) + 0.01, to.length()),
+    );
+    to.normalize();
+    const cos = (a * a + d * d - b * b) / (2 * a * d);
+    const out = new Vector3(0.6 * side, -1, -0.15);
+    out.addScaledVector(to, -out.dot(to)).normalize();
+    const up = to
+      .clone()
+      .multiplyScalar(cos)
+      .addScaledVector(out, Math.sqrt(Math.max(0, 1 - cos * cos)));
+    const low = to.multiplyScalar(d).addScaledVector(up, -a).normalize();
+    p.arm[k] = { up, low };
+  }
+}
+
 /** Points the arms of `p` at `rest`. */
 function restArms(i: number, p: BodyPose, rest: ArmRest): void {
   const { joints: j } = PEOPLE_CAST[i];

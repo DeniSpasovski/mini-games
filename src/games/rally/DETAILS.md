@@ -463,6 +463,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   - **Staff** (mechanics, crew, drivers, marshals, photographers): a few people serve every colour. Their suits, shirts, vests and bibs are baked neutral
     with a mask (`scripts/people/uniform.py`, which also fits the vest shells) and painted by `castMaterial` (top, legs, trim, accent). **Visitors**: 12
     personas of the cast, children included (`VISITORS`).
+  - **Held things**: hands reach for cameras, the tripod, the sign and the wheel (`grips`, `reachHands`); the wheel is a car's rim in a
+    gravel tyre (`WHEEL_RIM`, packed by `pack-cast.mjs`).
   - `dressForAir` (stage `temps` for season, hour, weather and height): under 18 deg C no bare arms or legs, under 8 deg C jackets.
   - The old code-dressed base bodies (`engine/people-base.data.ts`, `scripts/people/extract-base.py` + `skin-map.py` + `bake-base.mjs`, `people-tailor.ts`)
     are only worn by the crews in their seats now.

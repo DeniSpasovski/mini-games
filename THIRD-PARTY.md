@@ -205,7 +205,7 @@ the repository).
 The people close up (spectators, visitors, team staff, marshals, photographers) are 32 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
 hair are CC0). Some of what they wear is CC BY community work, listed below. Changes: simplified, textures packed into one atlas
 per person, layered clothes nudged so they do not cut through each other, some clothes recoloured, team clothes repainted and
-reshaped. Caps and beanies are built by `scripts/people/cast.py`, vests by `scripts/people/uniform.py`.
+reshaped. Caps and beanies are built by `scripts/people/cast.py`, vests by `scripts/people/uniform.py`. The wheel a crew member carries has the rim of `skoda_rally_wheel.glb` (below).
 The source files are not in the repository.
 
 | Author (MakeHuman community asset packs) | Used                                                                        | Licence |

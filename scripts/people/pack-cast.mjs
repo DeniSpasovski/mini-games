@@ -173,6 +173,35 @@ function pack({ verts, index }) {
   return Buffer.concat([head, vb, ib]).toString('base64');
 }
 
+/** The rim of one of the cars' wheels (its own mesh), for the wheel a crew member carries. */
+function rim(file) {
+  const glb = fs.readFileSync(file);
+  const length = glb.readUInt32LE(12);
+  const json = JSON.parse(glb.subarray(20, 20 + length).toString());
+  const data = glb.subarray(20 + length + 8);
+  const mesh = json.meshes.find((m) => m.name === 'rim').primitives[0];
+  const view = (i) => {
+    const a = json.accessors[i];
+    const v = json.bufferViews[a.bufferView];
+    const at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    const size = a.componentType === 5123 ? 2 : 4;
+    const count = a.count * (a.type === 'VEC3' ? 3 : 1);
+    return data.subarray(at, at + count * size);
+  };
+  const normals = view(mesh.attributes.NORMAL);
+  const small = Buffer.alloc(normals.length / 4);
+  for (let i = 0; i < small.length; i++)
+    small.writeInt8(Math.round(normals.readFloatLE(i * 4) * 127), i);
+  return `
+/** A rally wheel's rim in unit wheel space (cars/shared/stl-wheel.ts): f32 positions, i8 normals, u16 indices. */
+export const WHEEL_RIM = {
+  position: '${view(mesh.attributes.POSITION).toString('base64')}',
+  normal: '${small.toString('base64')}',
+  index: '${view(mesh.indices).toString('base64')}',
+};
+`;
+}
+
 const round = (v) =>
   Array.isArray(v) ? v.map(round) : Math.round(v * 1e4) / 1e4;
 
@@ -244,6 +273,7 @@ for (const name of NAMES) {
   );
 }
 ts += '];\n';
+ts += rim('public/models/cars/skoda_rally_wheel.glb');
 fs.writeFileSync(OUT, ts);
 dataBin(OUT);
 console.log(report.join('\n'));

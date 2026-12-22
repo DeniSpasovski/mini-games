@@ -10,7 +10,7 @@ import {
   SphereGeometry,
   Vector2,
   Vector3,
-  type BufferGeometry,
+  BufferGeometry,
   type Material,
 } from 'three';
 import { Rng } from '../../../../shared/rng';
@@ -47,9 +47,12 @@ import {
   castPerson,
   castPose,
   headTurnAttribute,
+  reachHands,
   settleLimbs,
 } from './people-cast';
 import type { AssetBuilder } from '../types';
+import { buildTyre, rimLip } from '../../cars/shared/tyre-mesh';
+import { WHEEL_RIM } from '../../engine/people-cast.data';
 import { EVENT_COLOR, TEAMS } from './teams';
 
 /**
@@ -91,6 +94,7 @@ type Prop =
   | 'helmet'
   | 'bottle'
   | 'lens'
+  | 'lensLow'
   | 'video'
   | 'tripod'
   | 'flag'
@@ -366,7 +370,7 @@ const POSES = {
     armL: limb(0.7, 0.12, 1.2, -0.1),
     armR: limb(0.75, 0.1, 1.25, -0.1),
     head: 0.3,
-    prop: 'lens',
+    prop: 'lensLow',
   },
   // Marshals: yellow flag, green sign on a pole, radio, arms crossed.
   flag: {
@@ -1067,75 +1071,223 @@ function helmet(at: Vector3, hi: boolean): BufferGeometry[] {
   return out;
 }
 
-/** A racing wheel held upright: rounded tyre, dished rim with spokes and hub. */
-function tyre(at: Vector3, hi: boolean): BufferGeometry[] {
-  if (!hi) return [barrel(at, new Matrix4(), 0.33, 0.21, '#1c1c1e', hi)];
-  const ring = (profile: [number, number][], color: string): BufferGeometry => {
-    const g = new LatheGeometry(
-      profile.map(([r, z]) => new Vector2(r, z)),
-      28,
-    );
-    g.rotateX(Math.PI / 2);
-    g.translate(at.x, at.y, at.z);
-    return tag(paint(g, color), SKIN);
-  };
-  const out = [
-    ring(
-      [
-        [0.215, -0.085],
-        [0.27, -0.105],
-        [0.315, -0.095],
-        [0.33, -0.06],
-        [0.33, 0.06],
-        [0.315, 0.095],
-        [0.27, 0.105],
-        [0.215, 0.085],
-      ],
-      '#1a1a1c',
-    ),
-    ring(
-      [
-        [0.215, -0.085],
-        [0.2, -0.06],
-        [0.2, 0.06],
-        [0.215, 0.085],
-      ],
-      '#c9ccd2',
-    ),
-    // The dark behind the spokes.
-    ring(
-      [
-        [0.2, 0.015],
-        [0.001, 0.015],
-      ],
-      '#232427',
-    ),
+/** The rally wheel the crew carries: a car's rim (its own mesh) in a gravel tyre, 15 in. */
+const WHEEL = { radius: 0.324, width: 0.205, aspect: 65, rim: 15 };
+
+let rimMesh: BufferGeometry | undefined;
+
+function rim(): BufferGeometry {
+  if (rimMesh) return rimMesh;
+  const view = (b: Uint8Array): [ArrayBufferLike, number, number] => [
+    b.buffer,
+    b.byteOffset,
+    b.byteLength,
   ];
-  const front = new Vector3(0, 0, 0.062);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const turn = new Matrix4().makeRotationZ(a);
-    out.push(
-      tag(
-        block(
-          0.042,
-          0.17,
-          0.018,
-          at
-            .clone()
-            .add(v(0, 0.115, 0).applyMatrix4(turn))
-            .add(front),
-          '#c9ccd2',
-          turn,
-        ),
-        SKIN,
-      ),
-    );
-  }
-  out.push(
-    barrel(at.clone().add(front), new Matrix4(), 0.055, 0.04, '#8f939b', hi),
+  const [pb, po, pn] = view(WHEEL_RIM.position);
+  const [nb, no, nn] = view(WHEEL_RIM.normal);
+  const [ib, io, inn] = view(WHEEL_RIM.index);
+  const g = new BufferGeometry();
+  g.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array(pb, po, pn / 4).slice(), 3),
   );
+  g.setAttribute(
+    'normal',
+    new BufferAttribute(
+      Float32Array.from(new Int8Array(nb, no, nn), (n) => n / 127),
+      3,
+    ),
+  );
+  g.setIndex(new BufferAttribute(new Uint16Array(ib, io, inn / 2), 1));
+  g.scale(WHEEL.width, WHEEL.radius, WHEEL.radius);
+  return (rimMesh = g);
+}
+
+/** Plain cell and the colour of a part of the wheel, and no uv of its own. */
+function wheelPart(g: BufferGeometry, color?: string): BufferGeometry {
+  const part = g.index ? g.toNonIndexed() : g;
+  part.setAttribute(
+    'uv',
+    new BufferAttribute(
+      new Float32Array(part.getAttribute('position').count * 2),
+      2,
+    ),
+  );
+  return tag(color ? paint(part, color) : part, SKIN);
+}
+
+/**
+ * The wheel held upright, its face forwards. `level`: 0 = close up (the car's rim, a moulded tyre with its tread
+ * blocks), 1 = mid range (a ringed tyre and six spokes), 2 = far (a disc).
+ */
+function wheel(at: Vector3, level: 0 | 1 | 2): BufferGeometry[] {
+  const R = WHEEL.radius;
+  let out: BufferGeometry[];
+  if (level === 2)
+    out = [barrel(new Vector3(), new Matrix4(), R, 0.21, '#1c1c1e', false)];
+  else if (level === 1) {
+    const ring = (profile: [number, number][], color: string) => {
+      const g = new LatheGeometry(
+        profile.map(([r, z]) => new Vector2(r, z)),
+        16,
+      );
+      g.rotateX(Math.PI / 2);
+      return tag(paint(g, color), SKIN);
+    };
+    out = [
+      ring(
+        [
+          [0.2, -0.085],
+          [0.29, -0.105],
+          [R, -0.07],
+          [R, 0.07],
+          [0.29, 0.105],
+          [0.2, 0.085],
+        ],
+        '#1a1a1c',
+      ),
+      ring(
+        [
+          [0.2, 0.085],
+          [0.19, 0.05],
+          [0.001, 0.05],
+        ],
+        '#2a2b2f',
+      ),
+      barrel(v(0, 0, 0.065), new Matrix4(), 0.055, 0.02, '#c9c9c2', false),
+    ];
+    for (let i = 0; i < 6; i++) {
+      const turn = new Matrix4().makeRotationZ((i / 6) * Math.PI * 2);
+      out.push(
+        tag(
+          block(
+            0.035,
+            0.17,
+            0.012,
+            v(0, 0.11, 0.062).applyMatrix4(turn),
+            '#c9c9c2',
+            turn,
+          ),
+          SKIN,
+        ),
+      );
+    }
+  } else {
+    // Wheel space (axle X) like the cars'.
+    const hw = WHEEL.width / 2;
+    const tyre = buildTyre({
+      radius: R - 0.006,
+      size: WHEEL,
+      compound: null,
+      lod: 'low',
+      fit: rimLip(rim(), hw) ?? undefined,
+    });
+    out = [wheelPart(rim().clone(), '#c9c9c2'), wheelPart(tyre, '#1b1b1d')];
+    // The gravel tread: two staggered rows of blocks and one along each shoulder.
+    const blocks = 30;
+    for (const [x, w, h, shift] of [
+      [-0.03, 0.05, 0.012, 0],
+      [0.03, 0.05, 0.012, 0.5],
+      [-0.082, 0.028, 0.009, 0.25],
+      [0.082, 0.028, 0.009, 0.75],
+    ])
+      for (let i = 0; i < blocks; i++) {
+        const turn = new Matrix4().makeRotationX(
+          ((i + shift) / blocks) * Math.PI * 2,
+        );
+        out.push(
+          wheelPart(
+            block(
+              w,
+              h,
+              0.038,
+              v(x, R - h / 2 - 0.001, 0).applyMatrix4(turn),
+              '#19191b',
+              turn,
+            ),
+          ),
+        );
+      }
+    // The axle turned to point forwards.
+    for (const g of out) g.rotateY(-Math.PI / 2);
+  }
+  for (const g of out) g.translate(at.x, at.y, at.z);
   return out;
+}
+
+/** Where a held thing is: the camera's body (level, or tipped down when lowered) and the tripod's head. */
+function cameraPlace(
+  prop: Prop,
+  S: Vector3,
+  Hc: Vector3,
+): { at: Vector3; R: Matrix4; len: number } {
+  const R = new Matrix4();
+  // At the eye; lowered, at the chest and looking down.
+  if (prop === 'lensLow')
+    return {
+      at: S.clone().add(v(0, -0.23, 0.24)),
+      R: R.makeRotationX(0.6),
+      len: 0.34,
+    };
+  return {
+    at: Hc.clone().add(v(0, 0, 0.135)),
+    R,
+    len: prop === 'lens' ? 0.34 : 0.07,
+  };
+}
+
+/** The wheel's, the shoulder camera's and the tripod head's middles. */
+const wheelAt = (S: Vector3, R: Matrix4): Vector3 =>
+  S.clone().add(v(0, -0.33, 0.33).applyMatrix4(R));
+const videoAt = (S: Vector3, R: Matrix4): Vector3 =>
+  S.clone().add(v(-0.17, 0.06, 0.1).applyMatrix4(R));
+const tripodTop = (S: Vector3, R: Matrix4): Vector3 =>
+  S.clone().add(v(0, -0.08, 0.4).applyMatrix4(R));
+
+/** Where the hands hold the marshal's sign pole. */
+const signAt = (S: Vector3, R: Matrix4): Vector3 =>
+  S.clone().add(v(-0.19, -0.2, 0.25).applyMatrix4(R));
+
+/**
+ * Where the hands go to hold a prop (left, right), for the cast's arms to reach (people-cast.ts `reachHands`);
+ * undefined for the props that sit wherever the pose's hand is.
+ */
+function grips(
+  prop: Prop,
+  S: Vector3,
+  Hc: Vector3,
+  R: Matrix4,
+): [Vector3, Vector3] | undefined {
+  const from = (at: Vector3, turn: Matrix4, x: number, y: number, z: number) =>
+    at.clone().add(v(x, y, z).applyMatrix4(turn));
+  if (prop === 'camera' || prop === 'lens' || prop === 'lensLow') {
+    // The right hand on the grip, the left under the lens.
+    const c = cameraPlace(prop, S, Hc);
+    return [
+      from(c.at, c.R, 0.035, -0.07, c.len > 0.2 ? 0.14 : 0.02),
+      from(c.at, c.R, -0.075, -0.02, 0.01),
+    ];
+  }
+  if (prop === 'video') {
+    const at = videoAt(S, R);
+    return [from(at, R, 0.07, -0.05, 0.2), from(at, R, -0.03, -0.11, 0.13)];
+  }
+  if (prop === 'tripod') {
+    const top = tripodTop(S, R);
+    return [from(top, R, 0.08, 0.08, -0.18), from(top, R, -0.08, 0.08, -0.18)];
+  }
+  if (prop === 'sign') {
+    const at = signAt(S, R);
+    return [from(at, R, 0.03, 0.03, -0.02), from(at, R, -0.03, -0.09, -0.02)];
+  }
+  if (prop === 'tyre') {
+    const at = wheelAt(S, R);
+    return [
+      from(at, R, 0.325, -0.03, -0.02),
+      from(at, R, -0.325, -0.03, -0.02),
+    ];
+  }
+  return undefined;
 }
 
 function propParts(
@@ -1148,6 +1300,9 @@ function propParts(
   /** The near figure: flags get their rays, stripes and stars. */
   fine = false,
   flag: [string, string] = ['#d8322a', '#d8322a'],
+  /** The mid and near figures, and where their soles stand. */
+  near = false,
+  foot = -0.93,
 ): BufferGeometry[] {
   const out: BufferGeometry[] = [];
   const rot = (x: number, y: number, z: number): Vector3 =>
@@ -1155,7 +1310,7 @@ function propParts(
   const [hl, hr] = hands;
   const mid = (): Vector3 => hl.clone().add(hr).multiplyScalar(0.5);
   if (prop === 'tyre') {
-    out.push(...tyre(S.clone().add(rot(0, -0.33, 0.33)), hi));
+    out.push(...wheel(wheelAt(S, R), hi ? 0 : near ? 1 : 2));
   } else if (prop === 'laptop') {
     const at = mid().add(v(0, 0.045, -0.02));
     const open = new Matrix4().makeRotationX(-0.25);
@@ -1187,9 +1342,9 @@ function propParts(
           SKIN,
         ),
       );
-  } else if (prop === 'camera') {
-    // Held in both hands, wherever the pose put them.
-    out.push(...camera(mid().add(v(0, 0.03, 0.01)), new Matrix4(), 0.07, hi));
+  } else if (prop === 'camera' || prop === 'lens' || prop === 'lensLow') {
+    const c = cameraPlace(prop, S, Hc);
+    out.push(...camera(c.at, c.R, c.len, hi));
   } else if (prop === 'phone') {
     out.push(
       block(0.065, 0.12, 0.012, hr.clone().add(v(0, 0.03, 0.05)), '#16181c'),
@@ -1216,11 +1371,8 @@ function propParts(
       );
   } else if (prop === 'helmet') {
     out.push(...helmet(hr.clone().add(v(0, -0.06, 0.02)), hi));
-  } else if (prop === 'lens') {
-    // Body at the face, long telephoto lens pointing forward, a hood on the end.
-    out.push(...camera(Hc.clone().add(rot(0, -0.02, 0.2)), R, 0.34, hi));
   } else if (prop === 'video') {
-    const at = S.clone().add(rot(-0.21, 0.1, 0.12));
+    const at = videoAt(S, R);
     out.push(tag(block(0.13, 0.17, 0.34, at, '#2c2e34', R), SKIN));
     out.push(
       barrel(at.clone().add(rot(0, 0.02, 0.23)), R, 0.055, 0.13, '#141517', hi),
@@ -1239,8 +1391,7 @@ function propParts(
       ),
     );
   } else if (prop === 'tripod') {
-    const top = S.clone().add(rot(0, -0.08, 0.4));
-    const foot = -0.93;
+    const top = tripodTop(S, R);
     for (const [dx, dz] of [
       [0.28, 0.2],
       [-0.28, 0.2],
@@ -1249,10 +1400,21 @@ function propParts(
       out.push(
         tube(top, v(top.x + dx, foot, top.z + dz), 0.015, 0.012, '#26282c', 3),
       );
-    out.push(block(0.12, 0.16, 0.36, top.clone().add(v(0, 0.1, 0)), '#1d1f23'));
     out.push(
-      block(0.1, 0.1, 0.1, top.clone().add(v(0, 0.12, 0.22)), '#0e0f11'),
+      tag(
+        block(0.13, 0.15, 0.3, top.clone().add(v(0, 0.1, 0)), '#2c2e34'),
+        SKIN,
+      ),
+      barrel(top.clone().add(v(0, 0.11, 0.22)), R, 0.055, 0.14, '#141517', hi),
     );
+    if (hi)
+      out.push(
+        barrel(top.clone().add(v(0, 0.11, 0.3)), R, 0.068, 0.03, '#0b0c0d', hi),
+        tag(
+          block(0.03, 0.03, 0.18, top.clone().add(v(0, 0.19, 0)), '#17181b'),
+          SKIN,
+        ),
+      );
   } else if (prop === 'flag') {
     const at = hr.clone();
     out.push(
@@ -1432,22 +1594,18 @@ function propParts(
     }
     markFlag(out.slice(f0), hr);
   } else if (prop === 'sign') {
-    const at = hl
-      .clone()
-      .add(hr)
-      .multiplyScalar(0.5)
-      .add(v(0, 0, 0.1));
+    const at = signAt(S, R);
     out.push(
       tube(
-        v(at.x, -0.9, at.z),
-        v(at.x, at.y + 0.85, at.z),
+        v(at.x, foot, at.z),
+        v(at.x, at.y + 0.78, at.z),
         0.015,
         0.015,
         '#6b5a40',
         3,
       ),
     );
-    const top = v(at.x, at.y + 0.85, at.z);
+    const top = v(at.x, at.y + 0.78, at.z);
     out.push(
       block(0.4, 0.4, 0.015, top.clone().add(v(0, 0.06, 0.02)), '#1f8a4c'),
     );
@@ -1624,11 +1782,28 @@ function castFigure(
   const posed = POSES[pose] as Pose;
   const sp = bodyPose(posed);
   if (posed.rest) settleLimbs(cast, lod, sp, posed.rest);
-  const bp = castPose(cast, sp);
+  let bp = castPose(cast, sp);
+  const held = posed.prop && grips(posed.prop, bp.S, bp.Hc, sp.lean);
+  if (held) {
+    reachHands(cast, sp, held);
+    bp = castPose(cast, sp);
+  }
   const body = castGeometry(cast, lod, bp.bones);
   const hi = lod === 0;
+  body.computeBoundingBox();
   const props = posed.prop
-    ? propParts(posed.prop, bp.hands, bp.S, sp.lean, bp.Hc, hi, hi, o.flag)
+    ? propParts(
+        posed.prop,
+        bp.hands,
+        bp.S,
+        sp.lean,
+        bp.Hc,
+        hi,
+        hi,
+        o.flag,
+        true,
+        body.boundingBox!.min.y,
+      )
     : [];
   const built = finishBody(props, posed, o.scale, body);
   packNormals(built.scan!);
