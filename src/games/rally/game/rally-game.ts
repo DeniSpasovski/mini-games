@@ -299,7 +299,7 @@ export class RallyGame {
   model!: CarModel;
   env!: Environment;
   terrain!: TerrainRenderer;
-  /** v2 maps: terrain samples built in a worker (its own World of the stage, built while this load runs). */
+  /** Terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
   far: FarShadow | null = null;
@@ -511,12 +511,11 @@ export class RallyGame {
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
       this.world.scatter.cache = this.genCache;
-    if (this.world.gen.net)
-      this.terrainJobs = new TerrainJobs({
-        map: opts.map.id,
-        stage: this.world.stageDef.id,
-        season: this.season,
-      });
+    this.terrainJobs = new TerrainJobs({
+      map: opts.map.id,
+      stage: this.world.stageDef.id,
+      season: this.season,
+    });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };

@@ -1,8 +1,7 @@
 # Porsche 911 (930) (`porsche_911_930`)
 
 A 1975 911 Turbo from a **CC BY Sketchfab model**, used as it comes: the model has no livery, so it is mapped to game parts by
-material only (no cuts). In game it is **Porsche 911 (930)**: RWD, 1195 kg, 3.0 turbo flat-six, four gears, period road tyres. Test car
-(`hideInProd` in `CARS_LIST`).
+material only (no cuts). In game it is **Porsche 911 (930)**: RWD, 1195 kg, 3.0 turbo flat-six, four gears, period road tyres. Released.
 
 - **Kept from the model:** the body with its whale tail and bumpers, the headlamps (with their own texture), the tail and indicator
   lenses (red / amber / white, with a faceted diamond weave drawn in `part-materials.ts`), the five-spoke rim (de-cambered, centred on
