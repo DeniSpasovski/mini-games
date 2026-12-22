@@ -288,7 +288,7 @@ const BUILT_WITH: SourceLink[] = [
   },
 ];
 
-/** The spectators and the two base bodies of the other people (THIRD-PARTY.md "Spectators", "People"). */
+/** The spectators, the other people's base bodies and the crew's helmet (THIRD-PARTY.md). */
 const PEOPLE_CREDITS: SourceLink[] = [
   {
     label: 'MakeHuman and its community asset packs',
@@ -303,6 +303,10 @@ const PEOPLE_CREDITS: SourceLink[] = [
     label: 'Female Base Mesh (Low Poly) (FormForge3D, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/female-base-mesh-low-poly-b80022fb9db94c9e83cae5361931b3c9',
     note: 'crews in their seats (women), dressed in code - CC BY 4.0',
+  },
+  {
+    label: 'Racing helmet (MizuCorp, Sketchfab)',
+    note: "driver's and co-driver's helmets, simplified and painted - CC BY 4.0",
   },
 ];
 
