@@ -7,7 +7,7 @@ material (a few box rules where one material holds two parts). In game it is **A
 - **Kept from the model:** the body, the cockpit (flat colours) behind see-through glass, the head / tail lamps with the model's own
   lamp texture and the five double-spoke rim (de-cambered, centred on the hub, lip outside the tyre).
 - **Dropped:** tyres, brake discs, calipers and the engine bay, the four rings (front and rear), the RS lettering, the badges and the plate.
-- **Paint (ours):** one flat grey, other seeds recolour it; window frames in brushed aluminium (`satin` part).
+- **Paint (ours):** one flat colour, factory colours in `model.paints`; window frames in brushed aluminium (`satin` part).
 
 ![Front three-quarter](screenshots/front-34.jpg)
 

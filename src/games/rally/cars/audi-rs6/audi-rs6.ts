@@ -186,8 +186,15 @@ export const audiRs6: CarDef = {
     ]),
   },
   model: {
-    // The model's own paint (flat Nardo-style grey).
-    paint: '#5c5f63',
+    paints: [
+      { name: 'Daytona grey', base: '#5c5f63', finish: 'metallic' },
+      { name: 'Nardo grey', base: '#80858a' },
+      { name: 'Glacier white', base: '#eceef0', finish: 'metallic' },
+      { name: 'Florett silver', base: '#8f9397', finish: 'metallic' },
+      { name: 'Tango red', base: '#9c141c', finish: 'metallic' },
+      { name: 'Navarra blue', base: '#122a5e', finish: 'metallic' },
+      { name: 'Mythos black', base: '#101216', finish: 'metallic' },
+    ],
     // The model's own rim (audi_rs6_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#9a9ea4', spokes: 5, style: 'spoke', caliper: '#b3201f' },
     wheelModel: 'audi_rs6_wheel.glb',

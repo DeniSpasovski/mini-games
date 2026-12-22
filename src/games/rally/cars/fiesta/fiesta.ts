@@ -209,7 +209,16 @@ export const fiesta: CarDef = {
     ]),
   },
   model: {
-    paint: '#1d5fb4',
+    paints: [
+      { name: 'Blue mountains', base: '#1d5fb4', design: 'own' },
+      { name: 'Twin stripes', base: '#ecebe2', design: 'twin' },
+      { name: 'Diamond white', base: '#eceee9' },
+      { name: 'Electric blue', base: '#174fb8' },
+      { name: 'Olympic blue', base: '#2b86cf' },
+      { name: 'Sebring red', base: '#9c1214' },
+      { name: 'Daytona yellow', base: '#e8b000' },
+      { name: 'Modena green', base: '#12693a' },
+    ],
     rim: { color: '#c9ccd1', spokes: 10, style: 'spoke', caliper: '#d63a2f' },
     // The model's own rim, de-cambered and centred on the hub (scripts/car-model/glb-rim-extract.py), rescaled per tyre
     // size (stl-wheel.ts).
@@ -289,6 +298,7 @@ export const fiesta: CarDef = {
       autoFit: false,
       matte: false,
       atlas: fiestaLivery,
+      liveryParts: ['wingblue', 'winggreen'],
       // The real lamp is a dark housing with two lights, not the drawn map: the outer bulb in its chrome reflector and the
       // inner module (just ahead of its chrome face, so the face is lit from it rather than a flat lit plate).
       lampParts: { headlight: 'chrome', lenscover: 'lensclear' },

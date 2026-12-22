@@ -309,7 +309,7 @@ export class Showroom {
     this.model?.dispose();
     const def = getCar(carId);
     const m = new CarModel(def, {
-      seed: livery,
+      livery,
       badge,
       tyre: this.tyre,
     });

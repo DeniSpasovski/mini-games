@@ -192,7 +192,16 @@ export const subieWrxSti: CarDef = {
   },
   model: {
     // The model's own paint (flat rally blue).
-    paint: '#2f67c9',
+    paints: [
+      { name: 'WR blue', base: '#2f67c9', finish: 'metallic' },
+      { name: 'Yellow crescent', base: '#2459bd', design: 'swoosh' },
+      { name: 'Crystal white', base: '#eceded', finish: 'gloss' },
+      { name: 'Ice silver', base: '#8d9296', finish: 'metallic' },
+      { name: 'Magnetite grey', base: '#4a4e54', finish: 'metallic' },
+      { name: 'Crystal black', base: '#111318', finish: 'metallic' },
+      { name: 'Lapis blue', base: '#1a3575', finish: 'metallic' },
+      { name: 'Pure red', base: '#b5161c', finish: 'gloss' },
+    ],
     // The model's own rim (subie_wrx_sti_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#2a2c30', spokes: 10, style: 'spoke', caliper: '#c1121f' },
     wheelModel: 'subie_wrx_sti_wheel.glb',

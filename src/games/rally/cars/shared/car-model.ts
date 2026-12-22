@@ -106,10 +106,8 @@ import { carEnv } from '../../engine/world-shading';
  * reused by every car; only the paint is per car.
  */
 export interface CarModelOptions {
-  /** Livery seed (0 = the car's default paint). */
-  seed?: number;
-  /** Override base paint colour. */
-  paint?: string;
+  /** Livery number (cars/shared/livery.ts; 0 = the car's default). */
+  livery?: number;
   /** Rally door plates (number + rally name) on both front doors; none if omitted. */
   badge?: RallyBadge;
   /** Fitted tyre compound (tread, rim size, compound ring); none = plain default-size tyre (tool pages). */
@@ -618,9 +616,9 @@ export class CarModel {
     this.body.position.y = -p.comHeight;
     this.root.add(this.body);
 
-    const info = liveryInfo(def, opts.seed ?? 0, opts.paint);
+    const info = liveryInfo(def, opts.livery ?? 0);
     this.livery = info;
-    this.crewLivery = crewLivery(def, info, opts.seed ?? 0);
+    this.crewLivery = crewLivery(def, info);
     const satin = def.model.paintFinish === 'satin';
     const plainMat = new MeshPhysicalMaterial({
       color: new Color(info.base),
@@ -691,8 +689,7 @@ export class CarModel {
           this.atlasMaterial(
             custom.atlas,
             info,
-            opts.seed ?? 0,
-            def.model.paintFinish ?? 'gloss',
+            info.finish ?? def.model.paintFinish ?? 'gloss',
           ),
         ),
         ...addParts(built.parts),
@@ -713,8 +710,7 @@ export class CarModel {
             ? this.atlasMaterial(
                 atlas,
                 info,
-                opts.seed ?? 0,
-                def.model.gltf?.matte ? 'matte' : 'gloss',
+                info.finish ?? (def.model.gltf?.matte ? 'matte' : 'gloss'),
               )
             : plainMat,
         ),
@@ -754,16 +750,17 @@ export class CarModel {
             const atlas = def.model.gltf?.atlas;
             const matte = def.model.gltf?.matte;
             const painted: Mesh[] = [];
+            const ownLook = info.design === 'own' || info.design === 'team';
             if (atlas) {
               const mat = this.atlasMaterial(
                 atlas,
                 info,
-                opts.seed ?? 0,
-                matte
-                  ? 'matte'
-                  : def.model.gltf?.metallic
-                    ? 'metallic'
-                    : 'gloss',
+                info.finish ??
+                  (matte
+                    ? 'matte'
+                    : def.model.gltf?.metallic
+                      ? 'metallic'
+                      : 'gloss'),
               );
               // The livery goes on the body; named parts (glass, trim, lamps...) keep
               // their own materials, so the paint can never bleed onto them.
@@ -775,7 +772,9 @@ export class CarModel {
                 const part =
                   name === 'recess'
                     ? (recess ??= this.recessMaterial(mat))
-                    : partMaterial(name);
+                    : !ownLook && def.model.gltf?.liveryParts?.includes(name)
+                      ? plainMat
+                      : partMaterial(name);
                 // A car with its own glass tint (and a modelled cockpit) gets see-through windows.
                 mesh.userData.partName = name;
                 mesh.material =
@@ -798,7 +797,7 @@ export class CarModel {
             }
             for (const r of def.model.gltf?.recolor ?? []) {
               const paintMat = new MeshPhysicalMaterial({
-                color: new Color(r.color),
+                color: new Color(ownLook ? r.color : info.base),
                 metalness: 0.25,
                 roughness: 0.42,
                 clearcoat: 1,
@@ -1037,14 +1036,13 @@ export class CarModel {
   private atlasMaterial(
     atlas: CarAtlas,
     info: LiveryInfo,
-    seed: number,
     finish: PaintFinish,
   ): MeshPhysicalMaterial {
     const matte = finish === 'matte';
     const canvas = document.createElement('canvas');
     canvas.width = atlas.width;
     canvas.height = atlas.height;
-    atlas.paint(canvas.getContext('2d')!, info, seed);
+    atlas.paint(canvas.getContext('2d')!, info);
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
     map.flipY = false; // glTF UV convention

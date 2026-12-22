@@ -3,7 +3,7 @@ import type { SuspensionStyle } from './suspension-mesh';
 import type { CarPhysicsDef } from '../../physics/types';
 import type { SourceLink } from '../../maps/shared/types';
 import type { AtlasLayout } from './atlas-painter';
-import type { CrewLivery, LiveryInfo } from './livery';
+import type { CarPaint, CrewLivery, LiveryInfo } from './livery';
 import type { BufferGeometry } from 'three';
 import type { TyreFamily } from '../../physics/tyres';
 import type { CarPartGeometry } from './car-parts';
@@ -91,8 +91,11 @@ export interface CarProfile {
 }
 
 export interface CarModelDef {
-  /** Default paint (sRGB hex string). Liveries derive accents from the seed. */
-  paint: string;
+  /**
+   * What the player can pick (menu order; the first is the default): the car's liveries, then plain colours - what this
+   * model left the factory in, or the maker's classic colours on a race car. Saved and replayed by index: add at the end.
+   */
+  paints: readonly [CarPaint, ...CarPaint[]];
   rim: {
     color: string;
     spokes: number;
@@ -256,8 +259,10 @@ export interface CarGltfDef {
   lampParts?: Record<string, string>;
   /** Body pieces wholly inside a head lamp cover are the lamp's housing (dark), not paint. */
   lampBody?: boolean;
-  /** Cut-outs painted another colour (wing end plates ...). */
+  /** Cut-outs painted another colour in the car's own livery, the body colour in any other (wing end plates ...). */
   recolor?: CarGltfRecolor[];
+  /** Parts in the colours of the car's own livery (wing blades ...): any other livery paints them in its body colour. */
+  liveryParts?: string[];
   /** File name inside public/models/cars/, e.g. "skoda_rally.glb". */
   file: string;
   /** Attribution (CC-BY etc.) shown in the car viewer / menu. */
@@ -296,10 +301,10 @@ export interface CarAtlas {
   /** Canvas size (px). */
   width: number;
   height: number;
-  /** Paint the whole atlas (seeded; info.base = chosen paint colour). */
-  paint(ctx: CanvasRenderingContext2D, info: LiveryInfo, seed: number): void;
+  /** Paint the whole atlas: `info.base` and the graphics of `info.design` over it. */
+  paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void;
   /** What the crew wears with this livery: its colours and motif (default: a plain suit in the paint colour). */
-  crew?(info: LiveryInfo, seed: number): CrewLivery;
+  crew?(info: LiveryInfo): CrewLivery;
   /** Atlas px rect [x, y, w, h] painted black that renders matte (no clearcoat) - wheel arches. */
   matteRect?: [number, number, number, number];
   /** Box-projection layout of an STL car's atlas (model.source.json): lets the `profile` fallback wear the livery. */

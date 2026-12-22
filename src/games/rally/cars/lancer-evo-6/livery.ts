@@ -9,7 +9,7 @@ import source from './model.source.json';
  * here can reach them. Shapes only, no logos or lettering: a red car with a white square in the middle of the roof, two white bonnet stripes, a black skirt, front diffuser lip and rear bumper lip (identical left / right). All coordinates are model space (metres, after `offset`).
  */
 const A = source.atlas;
-const { K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
+const { baseCoat, K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
 
 type Chart = 'left' | 'right' | 'top' | 'bottom' | 'front' | 'rear';
 /** Solid colour, or a linear gradient between two model-space points of the chart. */
@@ -120,23 +120,17 @@ const LIP_R_SIDE: Pt[] = [
 /** White roof square: the middle half of the roof panel (z -1.16..0.2, |x| <= 0.6) both ways. */
 const ROOF = { z: [-0.82, -0.14], x: 0.3 };
 
-/** The body colour and its stripes (seed 0 = the car's own). */
-const colors = (
-  info: LiveryInfo,
-  seed: number,
-): { red: string; white: string } => ({
-  red: seed === 0 ? '#d11a20' : info.base,
-  white: seed === 0 ? '#f3f4f6' : info.accent,
+/** The body colour and its stripes (`team`: the colours given). */
+const colors = (info: LiveryInfo): { red: string; white: string } => ({
+  red: info.design === 'own' ? '#d11a20' : info.base,
+  white: info.design === 'own' ? '#f3f4f6' : info.accent,
 });
 
 const BLACK = '#141516';
 
-function paint(
-  ctx: CanvasRenderingContext2D,
-  info: LiveryInfo,
-  seed: number,
-): void {
-  const { red, white } = colors(info, seed);
+function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
+  if (info.design === 'plain') return baseCoat(ctx, info.base);
+  const { red, white } = colors(info);
 
   ctx.fillStyle = red;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -203,10 +197,11 @@ function paint(
       ctx,
       'top',
       [
-        [1.0, side * 0.34],
-        [2.0, side * 0.34],
-        [2.0, side * 0.5],
-        [1.0, side * 0.5],
+        // from the cowl to the bonnet's front edge; the bumper's ledge under the lamps starts 1-2 cm further on
+        [0.8, side * 0.34],
+        [1.94, side * 0.34],
+        [1.885, side * 0.5],
+        [0.8, side * 0.5],
       ],
       white,
     );
@@ -217,8 +212,8 @@ export const lancerEvo6Livery: CarAtlas = {
   height: Math.ceil(A.height * K),
   layout: A,
   paint,
-  crew(info, seed) {
-    const { red, white } = colors(info, seed);
+  crew(info) {
+    const { red, white } = colors(info);
     return { main: red, second: white, third: BLACK, motif: 'stripes' };
   },
 };

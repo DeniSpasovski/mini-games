@@ -195,7 +195,14 @@ export const normaM20Fc: CarDef = {
     ]),
   },
   model: {
-    paint: NORMA_RED,
+    paints: [
+      { name: 'Red and yellow', base: NORMA_RED, design: 'own' },
+      { name: 'Racing blue', base: '#1f5fc4' },
+      { name: 'White', base: '#eceeec' },
+      { name: 'Red', base: '#b0121a' },
+      { name: 'Yellow', base: '#f0c01a' },
+      { name: 'Black', base: '#121315' },
+    ],
     rim: {
       color: '#17181a',
       spokes: 10,

@@ -13,7 +13,7 @@ import source from './model.source.json';
  * All coordinates are model space (metres), measured on the model (see the constants).
  */
 const A = source.atlas;
-const { K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
+const { baseCoat, K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
 
 type Chart = 'left' | 'right' | 'top' | 'bottom' | 'front' | 'rear';
 /** Solid colour, or a linear gradient between two model-space points of the chart. */
@@ -151,21 +151,15 @@ const rect = (z0: number, z1: number, y0: number, y1: number): Pt[] => [
   [z0, y1],
 ];
 
-/** The colours of the two blocks (seed 0 = the car's own). */
-const blocks = (
-  info: LiveryInfo,
-  seed: number,
-): { red: string; blue: string } => ({
-  red: seed === 0 ? RED : info.accent,
-  blue: seed === 0 ? BLUE : info.accent2,
+/** The colours of the two blocks (`team`: the colours given). */
+const blocks = (info: LiveryInfo): { red: string; blue: string } => ({
+  red: info.design === 'own' ? RED : info.accent,
+  blue: info.design === 'own' ? BLUE : info.accent2,
 });
 
-function paint(
-  ctx: CanvasRenderingContext2D,
-  info: LiveryInfo,
-  seed: number,
-): void {
-  const { red, blue } = blocks(info, seed);
+function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
+  if (info.design === 'plain') return baseCoat(ctx, info.base);
+  const { red, blue } = blocks(info);
 
   ctx.fillStyle = red;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -183,7 +177,7 @@ function paint(
     ],
     blue,
   );
-  const yellow = seed === 0 ? YELLOW : info.accent;
+  const yellow = info.design === 'own' ? YELLOW : info.accent;
   const disc: Pt[] = Array.from({ length: 48 }, (_, i): Pt => {
     const a = (i / 48) * Math.PI * 2;
     return [
@@ -272,8 +266,8 @@ export const citroenC4Livery: CarAtlas = {
   height: Math.ceil(A.height * K),
   layout: A,
   paint,
-  crew(info, seed) {
-    const { red, blue } = blocks(info, seed);
+  crew(info) {
+    const { red, blue } = blocks(info);
     return { main: red, second: blue, third: WHITE, motif: 'split' };
   },
 };

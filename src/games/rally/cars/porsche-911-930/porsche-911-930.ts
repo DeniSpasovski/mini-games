@@ -214,7 +214,16 @@ export const porsche911930: CarDef = {
     ]),
   },
   model: {
-    paint: '#ffc800',
+    paints: [
+      { name: 'Talbot yellow', base: '#ffc800' },
+      { name: 'Grand Prix white', base: '#eae9e1' },
+      { name: 'Guards red', base: '#bf1a1a' },
+      { name: 'Black', base: '#101113' },
+      { name: 'Silver metallic', base: '#a5a9ab', finish: 'metallic' },
+      { name: 'Continental orange', base: '#e2581c' },
+      { name: 'Minerva blue', base: '#243f73', finish: 'metallic' },
+      { name: 'Olive green', base: '#5a5a2c' },
+    ],
     // The model's own five-spoke rim (porsche_911_930_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#c9ccd0', spokes: 5, style: 'spoke', caliper: false },
     wheelModel: 'porsche_911_930_wheel.glb',

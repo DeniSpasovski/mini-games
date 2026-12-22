@@ -210,7 +210,14 @@ export const citroenC4: CarDef = {
     ]),
   },
   model: {
-    paint: '#a90810',
+    paints: [
+      { name: 'Red, blue and white', base: '#a90810', design: 'own' },
+      { name: 'Banquise white', base: '#eceeec' },
+      { name: 'Lucifer red', base: '#9c1016', finish: 'metallic' },
+      { name: 'Aluminium grey', base: '#83888d', finish: 'metallic' },
+      { name: 'Oriental blue', base: '#22396e', finish: 'metallic' },
+      { name: 'Obsidian black', base: '#121315', finish: 'metallic' },
+    ],
     rim: { color: '#c9ccd1', spokes: 15, style: 'spoke', caliper: '#d63a2f' },
     // The model's own rim, de-cambered and centred on the hub (scripts/car-model/glb-rim-extract.py --side +x), rescaled per tyre
     // size (stl-wheel.ts).
@@ -308,6 +315,7 @@ export const citroenC4: CarDef = {
       autoFit: false,
       matte: false,
       atlas: citroenC4Livery,
+      liveryParts: ['flagblue', 'flagwhite', 'flagred'],
       // The lamp wraps from beside the grille round the corner (the profile box is only its outer end).
       headBowls: [0.2, 0.85, 0.6, 0.95],
       // The two halogen bulbs in the bowls (measured on the model). The third bowl, at the lamp's outer tip, is the turn

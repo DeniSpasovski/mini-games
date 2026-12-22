@@ -1,4 +1,9 @@
 import { atlasKit, type Pt } from '../shared/atlas-painter';
+import {
+  twinCrew,
+  twinStripes,
+  type TwinStripes,
+} from '../shared/designs/twin';
 import type { LiveryInfo } from '../shared/livery';
 import type { CarAtlas } from '../shared/types';
 import source from './model.source.json';
@@ -11,7 +16,8 @@ import source from './model.source.json';
  * (`wingblue` / `winggreen`). All coordinates are model space (metres).
  */
 const A = source.atlas;
-const { K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
+const kit = atlasKit(A);
+const { baseCoat, K, B, CH, sidePx, topPx, frontPx, rearPx } = kit;
 
 type Chart = 'left' | 'right' | 'top' | 'bottom' | 'front' | 'rear';
 /** Solid colour, or a linear gradient between two model-space points of the chart. */
@@ -118,22 +124,25 @@ const range = (ridge: Pt[]): Pt[] => [
   ...ridge.slice().reverse(),
 ];
 
-/** White, and the two blues of the mountains (seed 0 = the car's own). */
+/** White, and the two blues of the mountains (`team`: the colours given). */
 const colors = (
   info: LiveryInfo,
-  seed: number,
 ): { white: string; navy: string; sky: string } => ({
   white: '#f3f4f6',
-  navy: seed === 0 ? '#0c2a6e' : info.accent,
-  sky: seed === 0 ? '#3fb6ea' : info.accent2,
+  navy: info.design === 'own' ? '#0c2a6e' : info.accent,
+  sky: info.design === 'own' ? '#3fb6ea' : info.accent2,
 });
 
-function paint(
-  ctx: CanvasRenderingContext2D,
-  info: LiveryInfo,
-  seed: number,
-): void {
-  const { white, navy, sky } = colors(info, seed);
+/** The stripes it shares with the Mustang. */
+const TWIN: TwinStripes = { x: [0.05, 0.26] };
+
+function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
+  if (info.design === 'plain') return baseCoat(ctx, info.base);
+  if (info.design === 'twin') {
+    baseCoat(ctx, info.base);
+    return twinStripes(ctx, kit, TWIN);
+  }
+  const { white, navy, sky } = colors(info);
 
   ctx.fillStyle = white;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -184,18 +193,32 @@ function paint(
   }
 
   // --- top: navy flanks on the bonnet, light-blue shards, white roof with a light-blue chevron at the back ---
-  for (const side of [1, -1])
+  for (const side of [1, -1]) {
     fill(
       ctx,
       'top',
       [
         [0.95, side * 0.34],
         [1.95, side * 0.46],
-        [1.95, side * 1.05],
-        [0.95, side * 1.05],
+        // the bonnet only: the fender tops beside it are carbon and white
+        [1.95, side * 0.62],
+        [0.95, side * 0.62],
       ],
       navy,
     );
+    // The bumper corner's ledges and dive planes (all under the navy ridge, y < 0.52).
+    fill(
+      ctx,
+      'top',
+      [
+        [1.62, side * 0.64],
+        [Z_NOSE, side * 0.5],
+        [Z_NOSE, side * 1.05],
+        [1.62, side * 1.05],
+      ],
+      navy,
+    );
+  }
   for (const side of [1, -1]) {
     fill(
       ctx,
@@ -227,8 +250,9 @@ export const fiestaLivery: CarAtlas = {
   height: Math.ceil(A.height * K),
   layout: A,
   paint,
-  crew(info, seed) {
-    const { white, navy, sky } = colors(info, seed);
+  crew(info) {
+    if (info.design === 'twin') return twinCrew(info);
+    const { white, navy, sky } = colors(info);
     return { main: white, second: navy, third: sky, motif: 'peaks' };
   },
 };

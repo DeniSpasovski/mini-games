@@ -59,12 +59,8 @@ const PX: Record<Chart, (a: number, b: number) => Pt> = {
 const SEAM = 'rgba(10,14,22,0.78)';
 const SEAM_LIGHT = 'rgba(255,255,255,0.22)';
 
-function paint(
-  ctx: CanvasRenderingContext2D,
-  info: LiveryInfo,
-  seed: number,
-): void {
-  const rng = new Rng(seed * 977 + 101);
+function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
+  const rng = new Rng(101);
 
   /** Run `draw` clipped to a chart. */
   const on = (

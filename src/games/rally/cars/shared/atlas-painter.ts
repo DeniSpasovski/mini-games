@@ -93,6 +93,19 @@ export function atlasKit(A: AtlasLayout) {
     (CH.rear[1] + B.y[1] - y) * K,
   ];
 
+  /** The body colour everywhere, dark undercoat wherever the body faces down (bumper and sill undersides). */
+  const baseCoat = (ctx: CanvasRenderingContext2D, base: string): void => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.fillStyle = '#2a2c2f';
+    ctx.fillRect(
+      CH.bottom[0] * K,
+      CH.bottom[1] * K,
+      SIZE.top[0] * K,
+      SIZE.top[1] * K,
+    );
+  };
+
   class Painter {
     constructor(readonly ctx: CanvasRenderingContext2D) {}
 
@@ -220,5 +233,19 @@ export function atlasKit(A: AtlasLayout) {
     const y = Math.round(CH.bottom[1] * K) - 11;
     return [x, y, Math.min(20, w - x), Math.min(18, h - y)];
   })();
-  return { matteRect, Painter, K, B, CH, sidePx, topPx, frontPx, rearPx };
+  return {
+    matteRect,
+    baseCoat,
+    Painter,
+    A,
+    K,
+    B,
+    CH,
+    sidePx,
+    topPx,
+    frontPx,
+    rearPx,
+  };
 }
+
+export type AtlasKit = ReturnType<typeof atlasKit>;

@@ -1,40 +1,103 @@
-import { Rng } from '../../../../shared/rng';
+import type { PaintFinish } from './paint-finish';
 import type { CarDef } from './types';
 
-const PALETTE = [
-  '#1d4fa8',
-  '#c8102e',
-  '#f2f0ea',
-  '#111418',
-  '#f5b400',
-  '#0f7a3c',
-  '#e05a12',
-  '#5a2a86',
-  '#9aa3ad',
-];
+/**
+ * What a livery painter draws (`CarAtlas.paint`): `plain` = one colour, `team` = the car's own shapes in the colours given
+ * (parked team cars), anything else = one named set of graphics. The shared ones live in `shared/designs/`.
+ */
+export type LiveryDesign =
+  | 'plain'
+  | 'team'
+  /** The car's own graphics, on no other car. */
+  | 'own'
+  /** White front, blue rear breaking into a chequered flag (both Bimmers). */
+  | 'flag'
+  /** Diagonal white / blue / red blocks (both Bimmers). */
+  | 'blocks'
+  /** Three-colour stripes along the flanks and over the car (both Bimmers). */
+  | 'tricolour'
+  /** Yellow crescent and stripes on the rear quarters (both Subarus). */
+  | 'swoosh'
+  /** Two broad stripes from nose to tail (both Fords). */
+  | 'twin';
 
+/** One entry of a car's livery menu: a livery, or a plain colour the car (or its maker) was sold in. */
+export interface CarPaint {
+  name: string;
+  /** Body colour. */
+  base: string;
+  /** Graphics over the body colour (default: none, a plain colour). */
+  design?: Exclude<LiveryDesign, 'plain' | 'team'>;
+  /** Paint finish (default: the car's own). */
+  finish?: PaintFinish;
+}
+
+/** A livery's colours and graphics, as the painters get them. */
 export interface LiveryInfo {
   base: string;
+  /** The two graphics colours of a `team` livery (every other design has its own). */
   accent: string;
   accent2: string;
+  design: LiveryDesign;
+  finish?: PaintFinish;
 }
 
 /**
- * Seeded paint colours: the base (seed 0 = the car's own `model.paint`) and two accents, used by every car's atlas
- * livery painter (`CarAtlas.paint`) and as the flat paint of the fallback body. No lettering: the car number + rally
- * name are a separate door decal (rally-badge.ts).
+ * A livery is stored, shared in links and kept in replays as one number: the index in the car's `model.paints` (so
+ * entries are only ever added at the end), or `CUSTOM_LIVERY` + 0xrrggbb for the player's own colour (in the finish of
+ * the car's first plain colour).
  */
-export function liveryInfo(
-  def: CarDef,
-  seed: number,
-  paint?: string,
-): LiveryInfo {
-  const rng = new Rng(seed * 7919 + 13);
-  const base = paint ?? (seed === 0 ? def.model.paint : rng.pick(PALETTE));
-  const others = PALETTE.filter((c) => c !== base);
-  const accent = rng.pick(others);
-  const accent2 = rng.pick(others.filter((c) => c !== accent));
-  return { base, accent, accent2 };
+export const CUSTOM_LIVERY = 0x1000000;
+export const MAX_LIVERY = CUSTOM_LIVERY + 0xffffff;
+
+export const customLivery = (hex: string): number =>
+  CUSTOM_LIVERY + parseInt(hex.slice(1), 16);
+
+/** The player's own colour of a livery number (`#rrggbb`), undefined for one of the car's paints. */
+export const customColor = (livery: number): string | undefined =>
+  livery >= CUSTOM_LIVERY && livery <= MAX_LIVERY
+    ? `#${(livery - CUSTOM_LIVERY).toString(16).padStart(6, '0')}`
+    : undefined;
+
+/** A livery number the car has: its own colour or an entry of its list, else 0 (the first). */
+export const validLivery = (def: CarDef, livery: number): number =>
+  customColor(livery) || def.model.paints[livery] ? livery : 0;
+
+/** A car's livery numbers in menu order: the liveries, then the plain colours. */
+export const liveryOrder = (def: CarDef): number[] =>
+  def.model.paints
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        Number(!def.model.paints[a].design) -
+        Number(!def.model.paints[b].design),
+    );
+
+/** Player-facing name of a livery number. */
+export const liveryName = (def: CarDef, livery: number): string =>
+  customColor(livery)
+    ? 'Custom colour'
+    : def.model.paints[validLivery(def, livery)].name;
+
+/**
+ * Colours and graphics of livery number `livery` on a car. No lettering: the car number + rally name are a separate door
+ * decal (rally-badge.ts).
+ */
+export function liveryInfo(def: CarDef, livery: number): LiveryInfo {
+  const p: CarPaint = customColor(livery)
+    ? {
+        name: '',
+        base: customColor(livery)!,
+        finish: def.model.paints.find((q) => !q.design)?.finish,
+      }
+    : def.model.paints[validLivery(def, livery)];
+  return {
+    base: p.base,
+    accent: p.base,
+    accent2: p.base,
+    design: p.design ?? 'plain',
+    finish: p.finish,
+  };
 }
 
 /** The shape of a livery's graphics, as far as a suit or a helmet can carry it. */
@@ -79,11 +142,8 @@ export function plainCrew(base: string): CrewLivery {
 }
 
 /** What the crew of a car wears: its livery's own answer (`CarAtlas.crew`), else the plain suit in its paint. */
-export function crewLivery(
-  def: CarDef,
-  info: LiveryInfo,
-  seed: number,
-): CrewLivery {
+export function crewLivery(def: CarDef, info: LiveryInfo): CrewLivery {
+  if (info.design === 'plain') return plainCrew(info.base);
   const atlas = def.model.gltf?.atlas ?? def.model.custom?.atlas;
-  return atlas?.crew?.(info, seed) ?? plainCrew(info.base);
+  return atlas?.crew?.(info) ?? plainCrew(info.base);
 }

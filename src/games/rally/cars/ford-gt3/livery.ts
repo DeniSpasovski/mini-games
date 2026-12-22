@@ -1,4 +1,9 @@
 import { atlasKit, type Pt } from '../shared/atlas-painter';
+import {
+  twinCrew,
+  twinStripes,
+  type TwinStripes,
+} from '../shared/designs/twin';
 import { FENDER_POLYS } from './fender-mask';
 import { plainCrew, type LiveryInfo } from '../shared/livery';
 import type { CarAtlas } from '../shared/types';
@@ -6,11 +11,12 @@ import source from './model.source.json';
 
 /**
  * Runtime paint for the Mustang GT3 BODY (imported GLB, atlas layout in model.source.json): the model has no livery, so this
- * paints ours (seed 0: white quarter stripes, red tail, light-blue fender stripes; other seeds one flat colour) over a dark underside. Glass, lamps, trim
+ * paints ours (`own`: white quarter stripes, red tail, light-blue fender stripes; `twin`: the stripes it shares with the Fiesta) over a dark underside. Glass, lamps, trim
  * and the cockpit are separate parts (`gltf.parts` in model.source.json), so nothing painted here can reach them.
  */
 const A = source.atlas;
-const { K, B, CH, Painter, sidePx } = atlasKit(A);
+const kit = atlasKit(A);
+const { baseCoat, K, B, CH, Painter, sidePx } = kit;
 
 const WHITE = '#f1f3f6';
 const RED = '#c4202c';
@@ -31,22 +37,13 @@ const FIN = 28;
 /** The rear chart also holds rear-facing walls further forward (door gaps, mirror, vent ribs) at |x| > 0.8: red only on the back panel. */
 const REAR_RED_X = 0.8;
 
-function paint(
-  ctx: CanvasRenderingContext2D,
-  info: LiveryInfo,
-  seed = 0,
-): void {
-  ctx.fillStyle = info.base;
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  // Underside: dark undercoat wherever the body faces down.
-  ctx.fillStyle = '#2a2c2f';
-  ctx.fillRect(
-    CH.bottom[0] * K,
-    CH.bottom[1] * K,
-    (B.z[1] - B.z[0]) * K,
-    (B.x[1] - B.x[0]) * K,
-  );
-  if (seed !== 0) return;
+/** The shared twin stripes, clear of the bonnet's side vents. */
+const TWIN: TwinStripes = { x: [0.06, 0.3] };
+
+function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
+  baseCoat(ctx, info.base);
+  if (info.design === 'twin') return twinStripes(ctx, kit, TWIN);
+  if (info.design !== 'own') return;
   const P = new Painter(ctx);
 
   // Rear stripes (side + top).
@@ -244,9 +241,10 @@ export const fordGt3Livery: CarAtlas = {
   height: Math.ceil(A.height * K),
   layout: A,
   paint,
-  // The stripes are the car's own livery only (seed 0): any other paint is one flat colour.
-  crew: (info, seed) =>
-    seed === 0
+  crew: (info) =>
+    info.design === 'own'
       ? { main: info.base, second: WHITE, third: SKY, motif: 'slant' }
-      : plainCrew(info.base),
+      : info.design === 'twin'
+        ? twinCrew(info)
+        : plainCrew(info.base),
 };

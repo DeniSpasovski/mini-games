@@ -10,7 +10,7 @@ material only (no cuts). In game it is **Porsche 911 (930)**: RWD, 1195 kg, 3.0 
   tail pipes are rebuilt as hollow satin-steel tubes (`parts.tubes`, the source pipe was a bent single-faced shell).
 - **Dropped:** tyres, brake discs and the wheel nuts (a simpler rim), and no caliper is drawn (`rim.caliper: false`); the wordmark on the rear light strip is now a plain red lens.
 - **No interior:** the model is an empty shell, so the windows are tinted.
-- **Paint (ours):** one flat Porsche yellow, other seeds recolour it; no logos or lettering.
+- **Paint (ours):** one flat colour, factory colours in `model.paints`; no logos or lettering.
 
 ![Front three-quarter](screenshots/front-34.jpg)
 
