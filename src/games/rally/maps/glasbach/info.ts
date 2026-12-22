@@ -52,7 +52,7 @@ export const glasbachInfo: MapInfo = {
       note: 'cadastre buildings (ALKIS) and 3D buildings (LoD2): storeys, use, wall heights and roof shapes of the houses along the road - (c) GDI-Th, CC BY 4.0',
     },
   ],
-  stageNumber: 1,
+  stageNumber: 7,
   bounds: { minX: -2100, maxX: 2100, minZ: -2300, maxZ: 2300 },
   environment: {
     sunElevation: 55,

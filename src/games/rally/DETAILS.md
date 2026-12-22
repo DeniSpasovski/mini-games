@@ -521,8 +521,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `heightfield.ts` `bankShade`). Both are baked per vertex of the near (1 m) terrain into its `ground` attribute, so only
   the near material draws them (none past the first LOD band). Cost: the rubble scan is read only inside a patch (elsewhere one
   varying and a multiply); one more ground layer (~1.7 MB GPU with mips); `bankShade` needs ~25 % more height samples per 1 m
-  chunk (a 4 m ring round it) and `rubbleAt` runs within 5 m of the road. Both are off unless the map sets them, and on v2 maps
-  the chunks are built in the terrain worker; on a v1 map (Vodno) on the page, time-sliced.
+  chunk (a 4 m ring round it) and `rubbleAt` runs within 5 m of the road. Both are off unless the map sets them, and
+  the chunks are built in the terrain worker (on the page, time-sliced, where that is not ready, late or failed).
   Rock bands: a scatter rule with `outcrop` (asset `rock_outcrop`, two CC0 Poly Haven rock-face scans, `scripts/rocks/bake-outcrops.mjs`)
   grows a row of pieces along the contour from each point (`world/outcrops.ts`): faces down the slope, leant back, open backs
   buried, the row ends where the slope eases under `minSlope` or at the chunk edge (Vodno: the steep spurs).
@@ -1191,7 +1191,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Terrain tiles merge per LOD band and reuse released geometry (`terrain-renderer.ts`, `MERGE`, `SPARE_TILES`). A block
   over the map edge merges too, cut to the map (`grid`): never a strip of single chunks along the edge.
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
-  (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (a v2 map's far tiles come from the terrain worker after it).
+  (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (far tiles come from the terrain worker once it is ready).
 - At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
   at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
@@ -1282,13 +1282,14 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures; the tree workers read the IndexedDB cache. `play.ts` starts the tree workers (`warmTreeWorkers`) while the map
   data loads, so the Trees phase finds them running. `__rally.loadTimings` splits the load by phase.
-- Road network (v2) maps sample their terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`): it
+- Every map samples its terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`): it
   builds its own `World` of the stage while the page loads (a second copy in memory), then answers the streamer's 1 m chunks (with their
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
-  answer is late; the tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
+  answer is late, and behind a loading screen (`LOADING_MS`) on a map without the low-detail ground below: a restart never opens
+  with holes. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
   One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
   the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
-  tile is in, these maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
+  tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
   roads opened as on the coarse tiles, sampled by the worker in strips nearest the start first). A chunk is left out of
   it while a streamed tile covers it; without it the sky showed through.
   Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
@@ -1349,33 +1350,36 @@ own season and hour unless the row says otherwise (night = 01:00). The same link
 
 `scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change, not as repo pictures: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (before -> after; at a `start` spot the counts vary by load, compare them on road spots) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
 
-| Picture                        | Stage            | Car           | Position                    | Season, time  | Shows                                                                                                          |
-| ------------------------------ | ---------------- | ------------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
-| `ajvatovci/start-street.jpg`   | ajvatovci        | skoda_rally   | 200 m                       | summer 07:30  | Start street between the warehouses                                                                            |
-| `ajvatovci/farmland-road.jpg`  | ajvatovci        | skoda_rally   | 1500 m                      | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                                                      |
-| `ajvatovci/hill-road.jpg`      | ajvatovci        | skoda_rally   | 2950 m                      | summer 07:30  | Village edge: first houses, crew at the junction                                                               |
-| `ajvatovci/night.jpg`          | ajvatovci        | skoda_rally   | 1500 m                      | summer 01:00  | The farmland road at night, headlights on                                                                      |
-| `galichica/livada-pass.jpg`    | galichica_west   | skoda_rally   | 14000 m                     | autumn 09:00  | Climb to the Livada pass, bare slope                                                                           |
-| `galichica/prespa-climb.jpg`   | galichica_east   | skoda_rally   | 24000 m                     | spring 09:00  | Climb from Lake Prespa, lake on the right                                                                      |
-| `jackie/city-start.jpg`        | jackie           | ford_gt3      | start                       | summer 08:00  | Start of the stage in East New York                                                                            |
-| `jackie/parkway.jpg`           | jackie           | ford_gt3      | 2700 m                      | summer 08:00  | Parkway bend, median Jersey and stone walls                                                                    |
-| `jackie/night.jpg`             | jackie           | ford_gt3      | 2700 m                      | summer 01:00  | The parkway at night, street lamps lit                                                                         |
-| `jackie/kew-gardens.jpg`       | jackie           | ford_gt3      | 6900 m                      | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                                                               |
-| `petralica/valley-road.jpg`    | petralica        | skoda_rally   | 1900 m                      | summer 16:30  | Tarmac valley road, open fields, farms in the distance                                                         |
-| `petralica/mountain-climb.jpg` | petralica        | skoda_rally   | 5500 m                      | summer 16:30  | Gravel climb, forested hill ahead                                                                              |
-| `petralica/night.jpg`          | petralica        | skoda_rally   | 5600 m                      | summer 01:00  | The gravel at night, headlights on                                                                             |
-| `rattler/ledge-climb.jpg`      | rattler          | subie_wrx_sti | 300 m                       | summer 15:30  | The climb on the ledge, hardwoods and birch                                                                    |
-| `rattler/mine-meadow.jpg`      | rattler          | subie_wrx_sti | 1880 m                      | summer 15:30  | Old mine meadows on the plateau                                                                                |
-| `rattler/finish-meadow.jpg`    | rattler          | subie_wrx_sti | 5480 m                      | summer 15:30  | Wet meadow before the finish, white pines over it                                                              |
-| `rattler/night.jpg`            | rattler          | subie_wrx_sti | 1880 m                      | summer 01:00  | The mine meadows at night, headlights on                                                                       |
-| `test/forest-stage.jpg`        | test             | skoda_rally   | 600 m                       | summer 15:48  | Forest gravel between the pines, white marker posts                                                            |
-| `vodno/start-line.jpg`         | vodno            | skoda_rally   | start                       | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                                                                     |
-| `vodno/hairpins.jpg`           | vodno            | skoda_rally   | 1325 m                      | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                                                           |
-| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally   | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
-| `start.jpg`                    | ajvatovci        | zastava_101   | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
-| `ui-stage.jpg`                 | menu             | -             | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
-| `thumbnail.jpg`                | jackie           | skoda_rally   | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
-| `public/og-image.jpg`          | portal home page | -             | -                           | -             | link preview 1200x630, taken after the cover                                                                   |
+| Picture                        | Stage            | Car             | Position                    | Season, time  | Shows                                                                                                          |
+| ------------------------------ | ---------------- | --------------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
+| `ajvatovci/start-street.jpg`   | ajvatovci        | skoda_rally     | 200 m                       | summer 07:30  | Start street between the warehouses                                                                            |
+| `ajvatovci/farmland-road.jpg`  | ajvatovci        | skoda_rally     | 1500 m                      | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                                                      |
+| `ajvatovci/hill-road.jpg`      | ajvatovci        | skoda_rally     | 2950 m                      | summer 07:30  | Village edge: first houses, crew at the junction                                                               |
+| `ajvatovci/night.jpg`          | ajvatovci        | skoda_rally     | 1500 m                      | summer 01:00  | The farmland road at night, headlights on                                                                      |
+| `galichica/livada-pass.jpg`    | galichica_west   | skoda_rally     | 14000 m                     | autumn 09:00  | Climb to the Livada pass, bare slope                                                                           |
+| `galichica/prespa-climb.jpg`   | galichica_east   | skoda_rally     | 24000 m                     | spring 09:00  | Climb from Lake Prespa, lake on the right                                                                      |
+| `jackie/city-start.jpg`        | jackie           | ford_gt3        | start                       | summer 08:00  | Start of the stage in East New York                                                                            |
+| `jackie/parkway.jpg`           | jackie           | ford_gt3        | 2700 m                      | summer 08:00  | Parkway bend, median Jersey and stone walls                                                                    |
+| `jackie/night.jpg`             | jackie           | ford_gt3        | 2700 m                      | summer 01:00  | The parkway at night, street lamps lit                                                                         |
+| `jackie/kew-gardens.jpg`       | jackie           | ford_gt3        | 6900 m                      | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                                                               |
+| `petralica/valley-road.jpg`    | petralica        | skoda_rally     | 1900 m                      | summer 16:30  | Tarmac valley road, open fields, farms in the distance                                                         |
+| `petralica/mountain-climb.jpg` | petralica        | skoda_rally     | 5500 m                      | summer 16:30  | Gravel climb, forested hill ahead                                                                              |
+| `petralica/night.jpg`          | petralica        | skoda_rally     | 5600 m                      | summer 01:00  | The gravel at night, headlights on                                                                             |
+| `rattler/ledge-climb.jpg`      | rattler          | subie_wrx_sti   | 300 m                       | summer 15:30  | The climb on the ledge, hardwoods and birch                                                                    |
+| `rattler/mine-meadow.jpg`      | rattler          | subie_wrx_sti   | 1880 m                      | summer 15:30  | Old mine meadows on the plateau                                                                                |
+| `rattler/finish-meadow.jpg`    | rattler          | subie_wrx_sti   | 5480 m                      | summer 15:30  | Wet meadow before the finish, white pines over it                                                              |
+| `rattler/night.jpg`            | rattler          | subie_wrx_sti   | 1880 m                      | summer 01:00  | The mine meadows at night, headlights on                                                                       |
+| `glasbach/village.jpg`         | glasbach         | porsche_911_930 | 1060 m                      | summer 14:00  | Past the village edge: rails, stone wall, houses, a fire engine and fans                                       |
+| `glasbach/chicane.jpg`         | glasbach         | porsche_911_930 | 2322 m                      | summer 14:00  | The tyre chicane by the meadow, race-day crowd                                                                 |
+| `glasbach/hairpin.jpg`         | glasbach         | porsche_911_930 | 4230 m                      | summer 14:00  | The long hairpin in the spruce and beech, gazebos on the bank                                                  |
+| `test/forest-stage.jpg`        | test             | skoda_rally     | 600 m                       | summer 15:48  | Forest gravel between the pines, white marker posts                                                            |
+| `vodno/start-line.jpg`         | vodno            | skoda_rally     | start                       | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                                                                     |
+| `vodno/hairpins.jpg`           | vodno            | skoda_rally     | 1325 m                      | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                                                           |
+| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally     | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
+| `start.jpg`                    | ajvatovci        | zastava_101     | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
+| `ui-stage.jpg`                 | menu             | -               | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
+| `thumbnail.jpg`                | jackie           | skoda_rally     | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
+| `public/og-image.jpg`          | portal home page | -               | -                           | -             | link preview 1200x630, taken after the cover                                                                   |
 
 ## Known limitations
 

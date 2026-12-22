@@ -579,14 +579,20 @@ export function netInstances(
       if (s < 0 || s > w.al.length) continue;
       const fr = frameAt(w, s);
       const sg = a.atEnd ? -1 : 1;
-      const lw = worldT(w, fr.i, fr.f, sg * (a.hwL + 0.6));
+      // on a deck the pole stays on it, inside its edge: past it, `field.top` is the road under the bridge
+      const deck = w.st[fr.i] === ST_DECK;
+      const foot = sg > 0 ? w.sec.footL : w.sec.footR;
+      const t = sg * (deck ? Math.min(a.hwL + 0.6, foot - 0.3) : a.hwL + 0.6);
+      const lw = worldT(w, fr.i, fr.f, t);
       const x = fr.x + fr.tz * lw;
       const z = fr.z - fr.tx * lw;
       const dx = sg * fr.tx;
       const dz = sg * fr.tz;
       if (blocked(x, z, 0.4)) continue;
-      const top = field.top(x, z);
-      const y = top ? top.h : field.ground(x, z);
+      const top = deck ? undefined : field.top(x, z);
+      const y = deck
+        ? net.surfaceAt(w, fr.i, fr.f, t)
+        : (top?.h ?? field.ground(x, z));
       // (never on another road's pavement: an arm's kerb corner inside the next arm's lanes)
       if (onOther(x, z, y, w, 0.4)) continue;
       // the arm (+Z) over the lanes coming in

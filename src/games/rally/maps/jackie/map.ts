@@ -19,6 +19,8 @@ import horizon from './horizon.json';
 // The trees along the parkway from 1 000 to 5 600 m, where they stand and as tall as they are (USGS 2017 lidar,
 // scripts/realmap/lidar_canopy.py); that script also redraws the land cover there (woods, verge).
 import canopy from './canopy.json';
+// ... and on through Kew Gardens (its band "kew": trees only; none where the interchange was rebuilt since)
+import canopyKew from './canopy-kew.json';
 import falls from './falls.json';
 import network from './network.json';
 // The Kew Gardens junction core: the survey plaza (NYC Planimetric roadbed + islands, scripts/realmap/plaza_islands.py)
@@ -579,6 +581,8 @@ export const jackieMap: MapDef = {
       [2733.2, -1777.6, 2748.2, -1769.0, 2.9],
     ],
     paintedMedians: markings.painted,
+    // Kew Gardens: concrete from both carriageways to the Jersey between them (NYS 2024 aerial, westbound video 0:28)
+    pavedMedians: [{ from: 7540, to: 7640, width: 6.5 }],
     // the white chevron gore between the start ramp and Highland Blvd on their one bridge (NYS 2024 orthophoto: 0.5 m
     // at its west tip to 2 m at the nose; its edges on the two roads' pavement edges, the nose at the stage start)
     paintedGores: [
@@ -726,7 +730,7 @@ export const jackieMap: MapDef = {
     [5485, 5555],
   ].map(([from, to]) => ({ from, to, dist: 2.5, fade: 5 })),
   realTrees: {
-    trees: canopy.trees,
+    trees: [...canopy.trees, ...canopyKew.trees],
     assets: {
       woods: ['oak_tree', 'locust_tree', 'hornbeam_tree', 'beech_tree'],
       verge: ['oak_tree', 'locust_tree', 'hornbeam_tree'],

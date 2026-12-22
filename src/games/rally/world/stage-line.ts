@@ -1,6 +1,6 @@
-import type { MapDef, StageDef } from '../maps/shared/types';
+import type { MapDef, RoadPoint, StageDef } from '../maps/shared/types';
 import { Road } from './road';
-import type { Network, Way } from './v2/network';
+import { scaleAt, type Network, type Way } from './v2/network';
 
 /** A point of the driven line this close to the next one is dropped (m): the ways' joints. */
 const JOINT = 0.5;
@@ -9,7 +9,7 @@ const JOINT = 0.5;
  * `StageDef.line`: the stage road of a stage driven on other ways of the map's road network than its stage road (the
  * other carriageway of a divided road). The ways are the map's own, as the network built them for every stage: their
  * centre lines joined in driving order (each turned to run on from the one before) and their solved heights, without
- * the map road's own smoothing - the world under it is the same whichever stage is driven.
+ * the map road's own smoothing, and their real width where it is narrower than the map's road - the world under it is the same whichever stage is driven.
  */
 export function stageLine(
   map: MapDef,
@@ -21,10 +21,17 @@ export function stageLine(
     if (!w) throw new Error(`stage line: no way ${id}`);
     return w;
   });
-  const pts: { x: number; z: number; y: number }[] = [];
+  const pts: { x: number; z: number; y: number; width: number }[] = [];
   ways.forEach((w) => {
     const { n, x, z } = w.al;
-    const at = (i: number) => ({ x: x[i], z: z[i], y: w.y[i] });
+    // (the narrower pavement half x 2, as the map's own `road.width`)
+    const pave = 2 * Math.min(w.sec.paveL, w.sec.paveR);
+    const at = (i: number) => ({
+      x: x[i],
+      z: z[i],
+      y: w.y[i],
+      width: Math.min(map.road.width, pave * scaleAt(w, i)),
+    });
     let run = Array.from({ length: n }, (_, i) => at(i));
     // (driving order: the end nearer the line so far first; the first way from its end away from the next one)
     const ref =
@@ -56,17 +63,19 @@ export function stageLine(
       x: a.x + (b.x - a.x) * t,
       z: a.z + (b.z - a.z) * t,
       y: a.y + (b.y - a.y) * t,
+      width: a.width + (b.width - a.width) * t,
     });
     break;
   }
   // (the Road's control points: every ~4 m of the ways' samples, the last one kept)
-  const cps: [number, number][] = [];
+  const cps: RoadPoint[] = [];
   let acc = Infinity;
   for (let i = 0; i < pts.length; i++) {
     if (i > 0)
       acc += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
     if (acc >= 4 || i === pts.length - 1) {
-      cps.push([pts[i].x, pts[i].z]);
+      const { x, z, width } = pts[i];
+      cps.push({ x, z, width });
       acc = 0;
     }
   }

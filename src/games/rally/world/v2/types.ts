@@ -404,6 +404,11 @@ export interface NetworkDef {
     cap?: 'lawn';
   }[];
   /**
+   * Stretches of the stage road (m along) whose median is paved to its Jersey up to `width` m wide (the engine paves a
+   * strip up to `MEDIAN_GORE_MAX` by itself), beside a ramp too: a wide concrete median (aerial photo, drive video).
+   */
+  pavedMedians?: { from: number; to: number; width: number }[];
+  /**
    * Stretches of the stage road (m along) where a chain-link fence stands on the median barrier (drive videos: opposite
    * lane 1:05-1:20, west of the Queens Blvd tunnel).
    */
