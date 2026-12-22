@@ -12,6 +12,8 @@ import type {
   StaticCollider,
 } from '../../src/games/rally/physics/types';
 import { ST_GROUND, worldT } from '../../src/games/rally/world/v2/network';
+import { inPolygon } from '../../src/games/rally/world/v2/alignment';
+import { turnsOf } from '../../src/games/rally/world/v2/turn-tracks';
 import { World } from '../../src/games/rally/world/world';
 
 describe('ajvatovci keeps its v1 drive on the road network', () => {
@@ -126,5 +128,27 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
       }
     expect(n).toBeGreaterThan(1000);
     expect(worst).toBeLessThan(0.05);
+  });
+
+  test('every side road turns onto the road it joins, on the paving', () => {
+    const net = v2.gen.net!;
+    const turns = turnsOf(v2, net);
+    const g = sample();
+    let on = 0;
+    let all = 0;
+    for (const { line } of turns)
+      for (const [x, z] of line) {
+        v2.sampleGround(x, z, g);
+        if (g.surface.id.startsWith('tarmac')) on++;
+        all++;
+      }
+    // (a middle line cuts a tight corner at most)
+    expect(on / all).toBeGreaterThan(0.9);
+    // each junction pad has one through it
+    const bare = net.junctions.filter(
+      (j) =>
+        !turns.some((t) => t.line.some(([x, z]) => inPolygon(j.poly, x, z))),
+    );
+    expect(bare.map((j) => [j.minX, j.minZ])).toEqual([]);
   });
 });

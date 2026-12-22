@@ -2,7 +2,12 @@
 import { mouthBlendAt, texLength } from '../road-mesh';
 import { newRoadQuery } from '../road';
 import { MOUTH_TEX } from '../junctions';
-import { JunctionTracks, TRACK_CELL, trackTurns } from './junction-tracks';
+import {
+  JunctionTracks,
+  type Laid,
+  TRACK_CELL,
+  layTracks,
+} from './junction-tracks';
 import { junctionOf, SURFACINGS, type SurfacingId } from './props';
 import { type RoadTexture } from '../../maps/shared/types';
 import { type RGB, type Row, type SP } from '../bridge-mesh';
@@ -87,10 +92,18 @@ export function sideTexture(w: Way, s?: number): RoadTexture | undefined {
 }
 
 const trackCache = new WeakMap<Junction, JunctionTracks>();
-const turnCache = new WeakMap<Network, Map<Way, number>>();
-const turnsOf = (net: Network): Map<Way, number> => {
-  let t = turnCache.get(net);
-  if (!t) turnCache.set(net, (t = trackTurns(net.junctions)));
+const laidCache = new WeakMap<Network, Map<Way, Laid>>();
+const laidOf = (net: Network): Map<Way, Laid> => {
+  let t = laidCache.get(net);
+  if (!t) {
+    const joints = [...net.nodes.values()].flatMap((nd) => {
+      const [a, b, c] = nd.ends;
+      return nd.kind === 'joint' && b && !c && !a.way.stage && !b.way.stage
+        ? [[a, b] as const]
+        : [];
+    });
+    laidCache.set(net, (t = layTracks(net.junctions, joints)));
+  }
   return t;
 };
 
@@ -107,10 +120,7 @@ export function junctionTracks(
   if (!tex || !junctionOf(tex)) return undefined;
   let t = trackCache.get(j);
   if (!t)
-    trackCache.set(
-      j,
-      (t = new JunctionTracks(j, texLength(tex), turnsOf(net))),
-    );
+    trackCache.set(j, (t = new JunctionTracks(j, texLength(tex), laidOf(net))));
   return t;
 }
 
@@ -558,8 +568,8 @@ export function waySurface(
       over.push(far && { moved, past, far });
       return r;
     });
-    // (`trackTurns`: a main road's tracks run on through its junctions)
-    const turn = (net.stageKept && turnsOf(net).get(w)) || 1;
+    // (`layTracks`: a main road's tracks run on through its junctions)
+    const laid = net.stageKept ? laidOf(net).get(w) : undefined;
     const rowsIn = new Map<Acc, number[][]>();
     const rowOfIn = (a: Acc, m: MatId, k: number): number[] => {
       let rows = rowsIn.get(a);
@@ -573,8 +583,10 @@ export function waySurface(
             p[c * 5],
             p[c * 5 + 1],
             p[c * 5 + 2],
-            tex && turn < 0 ? 1 - p[c * 5 + 4] : p[c * 5 + (tex ? 4 : 3)],
-            tex ? v0 * turn : v0,
+            tex && laid && laid.turn < 0
+              ? 1 - p[c * 5 + 4]
+              : p[c * 5 + (tex ? 4 : 3)],
+            tex && laid ? v0 * laid.turn + laid.at / texLength(tex) : v0,
           );
           if (mouth) a.jw[v] = mouth.at(p[c * 5], p[c * 5 + 2]);
           return v;

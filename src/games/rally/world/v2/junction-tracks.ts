@@ -30,8 +30,8 @@ const EASE_IN = 1.5;
 const RIM = 0.9;
 
 /** An arm's end on the junction: its middle there, its direction in, its half width and its way's length there. */
-interface End {
-  arm: JunctionArm;
+export interface End<A extends WayEnd = JunctionArm> {
+  arm: A;
   x: number;
   z: number;
   /** Into the junction. */
@@ -50,7 +50,13 @@ export interface TrackPoint {
   jw: number;
 }
 
-const endOf = (arm: JunctionArm, turn = 1): End => {
+/** One end of a way. */
+export type WayEnd = Pick<JunctionArm, 'way' | 'atEnd'>;
+
+export const endOf = <A extends WayEnd>(
+  arm: A,
+  { turn, at }: Laid = AS_DRAWN,
+): End<A> => {
   const { way, atEnd } = arm;
   const s = atEnd ? way.al.length - way.cut1 : way.cut0;
   const p = cutAt(way.al, s, { x: 0, z: 0, tx: 0, tz: 0 });
@@ -64,13 +70,13 @@ const endOf = (arm: JunctionArm, turn = 1): End => {
     dx: p.tx * dir,
     dz: p.tz * dir,
     hw: (way.sec.paveL + way.sec.paveR) / 2,
-    s: s * turn,
+    s: at + s * turn,
     dir: dir * turn,
   };
 };
 
 /** The two arms that are the junction's main road: the most in line, one road's own two ways before others. */
-function mainPair(ends: End[]): [End, End] | undefined {
+export function mainPair(ends: End[]): [End, End] | undefined {
   let best: [End, End] | undefined;
   let score = 0;
   for (let i = 0; i < ends.length; i++)
@@ -90,9 +96,12 @@ function mainPair(ends: End[]): [End, End] | undefined {
   return best;
 }
 
-/** The main road through the junction, one curve from an arm's end to the other's: x, z, tangent, half width, metres. */
-function mainCurve(a: End, b: End): number[][] {
-  const line: number[][] = [];
+/** A road's middle as points: x, z, tangent, half width, metres along. */
+export type Line = number[][];
+
+/** The main road through the junction, one curve from an arm's end to the other's. */
+export function mainCurve(a: End, b: End): Line {
+  const line: Line = [];
   const reach = Math.hypot(b.x - a.x, b.z - a.z);
   let length = 0;
   for (let k = 0; k <= CURVE; k++) {
@@ -116,15 +125,15 @@ function mainCurve(a: End, b: End): number[][] {
   return line;
 }
 
-/** (x, z) against the main road's curve: metres along and to its left, and its half width there. */
-function onCurve(
-  line: number[][],
+/** (x, z) against a road's middle: metres along and to its left, and its half width there. */
+export function onCurve(
+  line: Line,
   x: number,
   z: number,
 ): { s: number; t: number; hw: number } {
   let best = Infinity;
   let out = { s: 0, t: 0, hw: 1 };
-  for (let k = 0; k < CURVE; k++) {
+  for (let k = 0; k + 1 < line.length; k++) {
     const [p, q] = [line[k], line[k + 1]];
     const ex = q[0] - p[0];
     const ez = q[1] - p[1];
@@ -348,53 +357,74 @@ export function roadOutline(
   return ring.flat();
 }
 
+/** How a way's texture is laid along it: `at` + `turn` x the metres along the way (-1: turned half round). */
+export interface Laid {
+  turn: number;
+  at: number;
+}
+const AS_DRAWN: Laid = { turn: 1, at: 0 };
+
 /**
- * The ways whose texture is laid turned half round (-1), so a main road's ways drawn towards each other in the map data
- * have the same wheel track on the same side through every junction.
+ * The texture of a road cut into several ways, laid along it in one go: ways drawn towards each other in the map data
+ * have the same wheel track on the same side through every junction, and the metres along it run on from one to the
+ * next (the asphalt's patches and tone go by them: a step across the road where they start afresh). `joints` = the
+ * pairs of way ends that meet with no junction between them.
  */
-export function trackTurns(junctions: readonly Junction[]): Map<Way, number> {
-  const next = new Map<Way, [Way, number][]>();
+export function layTracks(
+  junctions: readonly Junction[],
+  joints: readonly (readonly [WayEnd, WayEnd])[],
+): Map<Way, Laid> {
+  type Meet = { way: Way; dir: number; s: number };
+  const next = new Map<Way, { from: Meet; to: Meet; length: number }[]>();
+  const meet = (a: End<WayEnd>, b: End<WayEnd>, length: number) => {
+    const [p, q] = [a, b].map((e) => ({ way: e.arm.way, dir: e.dir, s: e.s }));
+    for (const [from, to] of [
+      [p, q],
+      [q, p],
+    ])
+      next.set(from.way, [...(next.get(from.way) ?? []), { from, to, length }]);
+  };
   for (const j of junctions) {
     if (j.mouth) continue;
     const main = mainPair(j.arms.map((a) => endOf(a)));
-    if (!main) continue;
-    const [a, b] = main;
-    const turn = -a.dir * b.dir;
-    for (const [p, q] of [
-      [a.arm.way, b.arm.way],
-      [b.arm.way, a.arm.way],
-    ])
-      next.set(p, [...(next.get(p) ?? []), [q, turn]]);
+    if (main) meet(...main, mainCurve(...main)[CURVE][5]);
   }
-  const turns = new Map<Way, number>();
+  for (const [a, b] of joints) meet(endOf(a), endOf(b), 0);
+  const laid = new Map<Way, Laid>();
   for (const w of next.keys()) {
-    if (turns.has(w)) continue;
-    turns.set(w, 1);
+    if (laid.has(w)) continue;
+    laid.set(w, AS_DRAWN);
     const queue = [w];
     for (const p of queue)
-      for (const [q, turn] of next.get(p) ?? []) {
-        if (turns.has(q)) continue;
-        turns.set(q, turns.get(p)! * turn);
-        queue.push(q);
+      for (const { from, to, length } of next.get(p) ?? []) {
+        if (laid.has(to.way)) continue;
+        const { turn, at } = laid.get(p)!;
+        const on = turn * from.dir;
+        const back = -on * to.dir;
+        laid.set(to.way, {
+          turn: back,
+          at: at + turn * from.s + on * length - back * to.s,
+        });
+        queue.push(to.way);
       }
   }
-  return turns;
+  return laid;
 }
 
 export class JunctionTracks {
   private ends: End[];
   private main?: [End, End];
   /** The main road's curve (`mainCurve`). */
-  private line: number[][] = [];
+  private line: Line = [];
   private length = 0;
 
   constructor(
     private j: Junction,
     /** Metres of road per repeat of the tile. */
     private tile: number,
-    turns: Map<Way, number>,
+    laid: Map<Way, Laid>,
   ) {
-    this.ends = j.arms.map((a) => endOf(a, turns.get(a.way)));
+    this.ends = j.arms.map((a) => endOf(a, laid.get(a.way)));
     this.main = mainPair(this.ends);
     if (!this.main) return;
     this.line = mainCurve(...this.main);

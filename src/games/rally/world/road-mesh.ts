@@ -73,7 +73,7 @@ import {
   linedMaterial,
   syncLined,
 } from './v2/stage-line-shader';
-import { netMeshJob, plainTwin, stageEdges } from './v2/mesh';
+import { netMeshJob, plainTwin, stageEdges, turnTracksMesh } from './v2/mesh';
 import { reedBedMeshJob } from './reed-bed';
 import type { World } from './world';
 import { GroundTerrain } from './heightfield';
@@ -857,6 +857,8 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
       ? undefined
       : yield* timed('paths', pathMeshesJob(world));
   if (paths) group.add(paths);
+  // (the wheel tracks of turning cars, on all of them: `NetworkDef.stageKept`)
+  for (const m of turnTracksMesh(world, group)) group.add(m);
   yield* restJob(world, group);
   return group;
 }
@@ -1734,7 +1736,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     // Vertices of a row in lateral order (right skirt, the columns, left skirt).
     const lateral = (b: number) => [
       b + cols,
-      ...PATH_ACROSS.map((_, c) => b + c),
+      ...across.map((_, c) => b + c),
       b + cols + 1,
     ];
     const quads = (lo: number[], hi: number[]) => {

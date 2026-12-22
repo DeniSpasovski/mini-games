@@ -112,6 +112,7 @@ export {
   parapetRuns,
   pierClear,
 } from './mesh-barriers';
+export { turnTracksMesh } from './turn-tracks';
 
 export function* netMeshJob(
   world: World,
