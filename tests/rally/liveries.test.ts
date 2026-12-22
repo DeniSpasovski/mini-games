@@ -33,7 +33,8 @@ describe('liveries', () => {
 
   test('sister cars share their liveries', () => {
     expect(designs('bimmer_m3').sort()).toEqual(designs('bimmer_gt2').sort());
-    expect(designs('subie_22b')).toEqual(designs('subie_wrx_sti'));
+    expect(designs('subie_22b')).toContain('swoosh');
+    expect(designs('subie_wrx_sti')).toContain('swoosh');
     expect(designs('fiesta')).toContain('twin');
     expect(designs('ford_gt3')).toContain('twin');
   });

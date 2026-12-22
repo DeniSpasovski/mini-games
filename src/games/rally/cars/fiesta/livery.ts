@@ -1,4 +1,4 @@
-import { atlasKit, type Pt } from '../shared/atlas-painter';
+import { atlasKit, rect, type Pt } from '../shared/atlas-painter';
 import {
   twinCrew,
   twinStripes,
@@ -11,8 +11,8 @@ import source from './model.source.json';
 /**
  * Runtime paint for the Fiesta WRC BODY (imported GLB, atlas layout in model.source.json). Glass, lamps, interior, wing... are
  * separate parts with their own materials (`parts` in model.source.json -> cars/shared/part-materials.ts), so nothing painted
- * here can reach them. Shapes only, no logos or lettering: navy mountains over light-blue ones along the lower body (peaks rise
- * towards the middle of the car), navy bonnet flanks, white roof (identical left / right). The rear-wing blades are parts
+ * here can reach them. Shapes only, no logos or lettering: a white car with a mountain range along its flanks (highest over the
+ * rear wheels, green foothills along the sill), across the tail, up the bonnet and at the back of the roof. The rear-wing blades are parts
  * (`wingblue` / `winggreen`). All coordinates are model space (metres).
  */
 const A = source.atlas;
@@ -85,53 +85,146 @@ const sides = (ctx: CanvasRenderingContext2D, pts: Pt[], style: Fill) => {
   fill(ctx, 'right', pts, style);
 };
 
-// The navy lower body runs the whole car (arch flares included): a mountain range whose peaks rise towards the middle of the car
-// and sink towards both ends. Valleys at the nose / tail sit at the end charts' bumper bands (`END_NAVY` / `TAIL_NAVY`).
-const Z_NOSE = 2.1;
-const Z_TAIL = -2.1;
-const END_NAVY = 0.52;
-const TAIL_NAVY = 0.55;
-/** Navy ridge, nose to tail: [z, y] valleys and peaks. */
-const NAVY_RIDGE: Pt[] = [
-  [Z_NOSE, END_NAVY],
-  [1.55, 0.5],
-  [1.15, 0.67],
-  [0.75, 0.52],
-  [0.2, 0.65],
-  [-0.4, 0.55],
-  [-0.9, 0.76],
-  [-1.4, 0.56],
-  [-1.8, 0.64],
-  [Z_TAIL, TAIL_NAVY],
-];
-/** Light-blue range behind it: taller peaks shifted towards the middle, same ends. */
-const SKY_RIDGE: Pt[] = [
-  [Z_NOSE, END_NAVY],
-  [1.7, 0.56],
-  [1.3, 0.62],
-  [0.95, 0.74],
-  [0.5, 0.58],
-  [-0.15, 0.7],
-  [-0.7, 0.6],
-  [-1.15, 0.8],
-  [-1.6, 0.6],
-  [-1.95, 0.7],
-  [Z_TAIL, TAIL_NAVY],
-];
-const range = (ridge: Pt[]): Pt[] => [
-  [Z_NOSE, 0],
-  [Z_TAIL, 0],
-  ...ridge.slice().reverse(),
-];
+/**
+ * One mountain: where it stands along the chart, the height of its top, and how far its foot reaches to either side (metres;
+ * `low` = towards smaller, `high` = towards larger values).
+ */
+type Peak = [at: number, top: number, low: number, high: number];
+/** The two faces of a mountain, and of the snow on it (none = a bare one). */
+interface Rock {
+  lit: string;
+  shade: string;
+  snow?: [lit: string, shade: string];
+}
 
-/** White, and the two blues of the mountains (`team`: the colours given). */
+/** Draw mountains from their foot (height 0) up, in the order given: each one stands in front of those before it. */
+function mountains(
+  draw: (pts: Pt[], color: string) => void,
+  peaks: Peak[],
+  { lit, shade, snow }: Rock,
+): void {
+  for (const [at, top, low, high] of peaks) {
+    // A point `down` the mountain (0 = top, 1 = foot), `out` from its middle as a share of the foot on that side.
+    const p = (out: number, down: number): Pt => [
+      at + out * (out < 0 ? low : high),
+      top * (1 - down),
+    ];
+    const summit = p(0, 0);
+    draw([summit, p(-1, 1), p(1, 1)], lit);
+    draw([summit, p(0.08, 0.27), p(-0.08, 0.5), p(0.14, 1), p(1, 1)], shade);
+    if (!snow) continue;
+    draw(
+      [
+        summit,
+        p(-0.2, 0.2),
+        p(-0.12, 0.15),
+        p(-0.06, 0.24),
+        p(0, 0.17),
+        p(0.05, 0.19),
+      ],
+      snow[0],
+    );
+    draw(
+      [summit, p(0.05, 0.19), p(0.1, 0.27), p(0.14, 0.18), p(0.23, 0.23)],
+      snow[1],
+    );
+  }
+}
+
+const Z_NOSE = 2.1;
+/** Flanks ([z, y]): the far range, then the near one. */
+const FAR: Peak[] = [
+  [-1.65, 0.84, 0.6, 0.6],
+  [-0.95, 0.9, 0.6, 0.7],
+  [-0.28, 0.77, 0.6, 0.6],
+  [0.42, 0.74, 0.6, 0.6],
+  [1.45, 0.74, 0.5, 0.5],
+];
+const NEAR: Peak[] = [
+  [-1.32, 0.95, 0.75, 0.65],
+  [-0.66, 0.8, 0.65, 0.75],
+  [-1.9, 0.68, 0.7, 0.6],
+  [0.98, 0.79, 0.7, 0.75],
+  [0.1, 0.62, 0.6, 0.7],
+];
+/** The bumper corner stands under a bare one: snow would only leave scraps between the lamp and the duct. */
+const CORNER: Peak[] = [[1.75, 0.66, 0.6, 0.9]];
+/** Green foothills along the sill, between the wheels ([z, y]). */
+const HILLS: Pt[] = [
+  [0.95, 0.27],
+  [0.55, 0.35],
+  [0.15, 0.28],
+  [-0.35, 0.37],
+  [-0.7, 0.29],
+  [-1.0, 0.35],
+];
+/** Tail ([x, y]). */
+const TAIL_FAR: Peak[] = [
+  [-0.3, 0.78, 0.7, 0.6],
+  [0.42, 0.75, 0.6, 0.7],
+];
+const TAIL_NEAR: Peak[] = [
+  [-0.95, 0.68, 0.7, 0.7],
+  [0.95, 0.68, 0.7, 0.7],
+  [0.08, 0.82, 0.75, 0.7],
+  [-0.48, 0.64, 0.6, 0.6],
+  [0.55, 0.62, 0.6, 0.6],
+];
+/** Bonnet: the mountains stand on the nose and point at the windscreen ([x, height] above `BONNET_FOOT`, z). */
+const BONNET_FOOT = 1.95;
+const BONNET_FAR: Peak[] = [
+  [-0.32, 0.76, 0.6, 0.5],
+  [0.3, 0.84, 0.5, 0.6],
+];
+const BONNET_NEAR: Peak[] = [
+  [-0.02, 0.74, 0.55, 0.5],
+  [-0.46, 0.56, 0.5, 0.45],
+  [0.44, 0.6, 0.45, 0.5],
+];
+/** The nose under the bonnet's edge is all navy: the grille bars, and the bumper's ledges with the front of the arch flares. */
+const NOSE_Y = 0.7;
+const NOSE_BARS: Pt = [1.86, 0.6];
+const NOSE_LEDGE: Pt[] = [
+  [Z_NOSE, 0.5],
+  [1.62, 0.64],
+  [1.4, 1.05],
+  [Z_NOSE, 1.05],
+];
+/** Back of the roof, the same way ([x, height] above `ROOF_FOOT`, z). */
+const ROOF_FOOT = -1.6;
+/** Half width of the roof: the shoulders under the rear side windows lie outside it on the same chart. */
+const ROOF_X = 0.6;
+const ROOF_FAR: Peak[] = [
+  [-0.36, 0.62, 0.5, 0.5],
+  [0.3, 0.7, 0.5, 0.5],
+];
+const ROOF_NEAR: Peak[] = [
+  [-0.06, 0.58, 0.5, 0.45],
+  [-0.5, 0.4, 0.4, 0.4],
+  [0.48, 0.46, 0.4, 0.4],
+];
+/** Tops of the rear arch flares and of the ducts in front of them, under the mountain there (z range, |x|). */
+const FLARE_R = { z: [-1.8, -0.46], x: 0.835 };
+
+/** White, and the blues and green of the mountains (`team`: the colours given, without light and shade). */
 const colors = (
   info: LiveryInfo,
-): { white: string; navy: string; sky: string } => ({
-  white: '#f3f4f6',
-  navy: info.design === 'own' ? '#0c2a6e' : info.accent,
-  sky: info.design === 'own' ? '#3fb6ea' : info.accent2,
-});
+): { white: string; near: Rock; far: Rock; hills: string } => {
+  const white = '#f3f4f6';
+  if (info.design !== 'own')
+    return {
+      white,
+      near: { lit: info.accent, shade: info.accent },
+      far: { lit: info.accent2, shade: info.accent2 },
+      hills: info.accent,
+    };
+  return {
+    white,
+    near: { lit: '#1c4da6', shade: '#0c2a6e', snow: ['#e4eff8', '#a9c8e4'] },
+    far: { lit: '#7cc9ee', shade: '#4fb0df' },
+    hills: '#1f9a4a',
+  };
+};
 
 /** The stripes it shares with the Mustang. */
 const TWIN: TwinStripes = { x: [0.05, 0.26] };
@@ -142,7 +235,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     baseCoat(ctx, info.base);
     return twinStripes(ctx, kit, TWIN);
   }
-  const { white, navy, sky } = colors(info);
+  const { white, near, far, hills } = colors(info);
 
   ctx.fillStyle = white;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -159,88 +252,58 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     '#2a2c2f',
   );
 
-  // --- sides: light-blue mountains behind, navy mountains in front (the skirt below the doors is a black part) ---
-  sides(ctx, range(SKY_RIDGE), sky);
-  sides(ctx, range(NAVY_RIDGE), navy);
+  // --- sides (the skirt below the doors is a black part) ---
+  const side = (pts: Pt[], color: string) => sides(ctx, pts, color);
+  mountains(side, FAR, far);
+  mountains(side, NEAR, near);
+  mountains(side, CORNER, { ...near, snow: undefined });
+  side([[HILLS[0][0], 0], ...HILLS, [HILLS[HILLS.length - 1][0], 0]], hills);
 
-  // --- ends: navy bumpers with a light-blue line on the same height as the side edge ---
-  for (const [chart, y] of [
-    ['front', END_NAVY],
-    ['rear', TAIL_NAVY],
-  ] as ['front' | 'rear', number][]) {
-    fill(
-      ctx,
-      chart,
-      [
-        [-1.05, 0],
-        [1.05, 0],
-        [1.05, y],
-        [-1.05, y],
-      ],
-      navy,
-    );
-    fill(
-      ctx,
-      chart,
-      [
-        [-1.05, y],
-        [1.05, y],
-        [1.05, y + 0.04],
-        [-1.05, y + 0.04],
-      ],
-      sky,
-    );
-  }
+  // --- tail: the range goes on round the corners ---
+  const tail = (pts: Pt[], color: string) => fill(ctx, 'rear', pts, color);
+  mountains(tail, TAIL_FAR, far);
+  mountains(tail, TAIL_NEAR, near);
+  // The edges of the front arch vents face backwards too, further out than the tail.
+  for (const x of [-1, 1])
+    tail(rect(x * 0.86, 0, x * B.x[1], 0.62), near.shade);
 
-  // --- top: navy flanks on the bonnet, light-blue shards, white roof with a light-blue chevron at the back ---
-  for (const side of [1, -1]) {
+  // --- nose, bonnet, roof ---
+  const top = (foot: number, up: 1 | -1) => (pts: Pt[], color: string) =>
     fill(
       ctx,
       'top',
-      [
-        [0.95, side * 0.34],
-        [1.95, side * 0.46],
-        // the bonnet only: the fender tops beside it are carbon and white
-        [1.95, side * 0.62],
-        [0.95, side * 0.62],
-      ],
-      navy,
+      pts.map(([x, h]): Pt => [foot + up * h, x]),
+      color,
     );
-    // The bumper corner's ledges and dive planes (all under the navy ridge, y < 0.52).
+  mountains(top(BONNET_FOOT, -1), BONNET_FAR, far);
+  mountains(top(BONNET_FOOT, -1), BONNET_NEAR, near);
+  fill(
+    ctx,
+    'top',
+    rect(NOSE_BARS[0], -NOSE_BARS[1], Z_NOSE, NOSE_BARS[1]),
+    near.shade,
+  );
+  fill(ctx, 'front', rect(B.x[0], 0, B.x[1], NOSE_Y), near.shade);
+  ctx.save();
+  ctx.beginPath();
+  const [roofX, roofY] = topPx(B.z[1], -ROOF_X);
+  ctx.rect(roofX, roofY, SIZE.top[0] * K, 2 * ROOF_X * K);
+  ctx.clip();
+  mountains(top(ROOF_FOOT, 1), ROOF_FAR, far);
+  mountains(top(ROOF_FOOT, 1), ROOF_NEAR, near);
+  ctx.restore();
+  for (const x of [-1, 1]) {
     fill(
       ctx,
       'top',
-      [
-        [1.62, side * 0.64],
-        [Z_NOSE, side * 0.5],
-        [Z_NOSE, side * 1.05],
-        [1.62, side * 1.05],
-      ],
-      navy,
-    );
-  }
-  for (const side of [1, -1]) {
-    fill(
-      ctx,
-      'top',
-      [
-        [0.95, side * 0.3],
-        [1.95, side * 0.42],
-        [1.95, side * 0.46],
-        [0.95, side * 0.34],
-      ],
-      sky,
+      NOSE_LEDGE.map(([z, y]): Pt => [z, x * y]),
+      near.shade,
     );
     fill(
       ctx,
       'top',
-      [
-        [-0.2, side * 0.05],
-        [-1.5, side * 0.62],
-        [-1.5, side * 0.4],
-        [-0.8, side * 0.05],
-      ],
-      sky,
+      rect(FLARE_R.z[0], x * FLARE_R.x, FLARE_R.z[1], x * B.x[1]),
+      near.shade,
     );
   }
 }
@@ -252,7 +315,12 @@ export const fiestaLivery: CarAtlas = {
   paint,
   crew(info) {
     if (info.design === 'twin') return twinCrew(info);
-    const { white, navy, sky } = colors(info);
-    return { main: white, second: navy, third: sky, motif: 'peaks' };
+    const { white, near, far } = colors(info);
+    return {
+      main: white,
+      second: near.shade,
+      third: far.shade,
+      motif: 'peaks',
+    };
   },
 };

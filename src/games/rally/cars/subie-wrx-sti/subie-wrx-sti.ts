@@ -201,6 +201,12 @@ export const subieWrxSti: CarDef = {
       { name: 'Crystal black', base: '#111318', finish: 'metallic' },
       { name: 'Lapis blue', base: '#1a3575', finish: 'metallic' },
       { name: 'Pure red', base: '#b5161c', finish: 'gloss' },
+      {
+        name: 'Blue to purple fade',
+        base: '#3a5ad8',
+        design: 'fade',
+        finish: 'satin',
+      },
     ],
     // The model's own rim (subie_wrx_sti_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#2a2c30', spokes: 10, style: 'spoke', caliper: '#c1121f' },

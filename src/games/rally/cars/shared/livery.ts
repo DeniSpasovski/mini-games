@@ -23,7 +23,11 @@ export type LiveryDesign =
   /** One broad edged stripe from nose to tail and a thin one along the sills (Porsche). */
   | 'stripe'
   /** Pointed curved blades along the flanks and on the bonnet (Lancer). */
-  | 'blades';
+  | 'blades'
+  /** Yellow with a red wedge that opens towards the tail (C4). */
+  | 'wedge'
+  /** Light blue fading to purple, torn black panels with paint runs (WRX STI). */
+  | 'fade';
 
 /** One entry of a car's livery menu: a livery, or a plain colour the car (or its maker) was sold in. */
 export interface CarPaint {
