@@ -27,6 +27,15 @@ describe('printed shirts', () => {
     expect([...LIVERY_SHIRT_IDS].filter((id) => !worn.has(id))).toEqual([]);
   });
 
+  test('the Macedonian flag is worn on the Macedonian stages only', () => {
+    const wears = (stage: string) =>
+      SHIRT_PEOPLE.some((who) => stageLivery(stage, who) === 'macedonia');
+    for (const id of ['ajvatovci', 'vodno', 'petralica', 'galichica_west'])
+      expect(wears(id)).toBe(true);
+    for (const id of ['jackie', 'jackie_westbound', 'rattler', 'glasbach'])
+      expect(wears(id)).toBe(false);
+  });
+
   test('a design paints every point a colour', () => {
     for (const id of LIVERY_SHIRT_IDS)
       for (let x = -0.3; x <= 0.3; x += 0.05)

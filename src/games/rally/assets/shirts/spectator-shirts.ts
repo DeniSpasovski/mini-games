@@ -30,13 +30,33 @@ export function shirtLook(who: number, turn: number): string {
   return turn % 2 ? 'shirt:livery' : 'shirt:logo';
 }
 
-/** The livery a person's top takes on a stage: three per stage, all of them in turn over the stages. */
+/** Stages in North Macedonia: its flag is one of their three tops, on the sweater (the one worn in any weather). */
+const MACEDONIAN_STAGES = [
+  'ajvatovci',
+  'vodno',
+  'petralica',
+  'galichica_west',
+  'galichica_east',
+  'prespa_ohrid',
+];
+const FLAG = 'macedonia';
+
+/** Three tops a stage: the flag at home, the other designs in turn over the rest. */
+const STAGE_LIVERIES: Record<string, string[]> = {};
+const rotation = LIVERY_SHIRT_IDS.filter((id) => id !== FLAG);
+const sweater = castIndex('sweater');
+let turns = 0;
+for (const stage of EVENT_LOGO_STAGES)
+  STAGE_LIVERIES[stage] = SHIRT_PEOPLE.map((who) =>
+    who === sweater && MACEDONIAN_STAGES.includes(stage)
+      ? FLAG
+      : rotation[turns++ % rotation.length],
+  );
+
+/** The livery a person's top takes on a stage. */
 export function stageLivery(stageId: string, who: number): string {
-  const stage = Math.max(0, EVENT_LOGO_STAGES.indexOf(stageId));
-  const k = Math.max(0, SHIRT_PEOPLE.indexOf(who));
-  return LIVERY_SHIRT_IDS[
-    (stage * SHIRT_PEOPLE.length + k) % LIVERY_SHIRT_IDS.length
-  ];
+  const tops = STAGE_LIVERIES[stageId] ?? STAGE_LIVERIES[EVENT_LOGO_STAGES[0]];
+  return tops[Math.max(0, SHIRT_PEOPLE.indexOf(who))];
 }
 
 interface Shirt {
