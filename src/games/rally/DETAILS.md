@@ -1064,13 +1064,9 @@ between carriageways, colliders off other pavements), the generic world / stage 
   seats; measured with `scripts/car-model/cockpit.py`): hips in the seat, hands on the rim of the car's own wheel, the co-driver with the pace
   notes, closed-visor helmet (no face is drawn), head restraint and harness. Built in the people worker, a mid level by default and the full one
   when the camera is within a few metres. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one in a demo cockpit.
-  - The suit is a MakeHuman garment (`scripts/crew/`) fitted to the game's body, with its own fold and shading maps (material
-    `crew_suit`); the livery's colours are cut into its mesh, so it poses and paints like the rest of the figure.
-  - The helmet is a modelled one (`scripts/crew/`, `engine/crew-helmet.data.ts`) with the livery's design cut into its shell.
-  - Both move (`game/car-crew.ts`): thrown by the car's own movement, the driver's hand going to the levers on a gear
-    change and the handbrake, the co-driver looking up and turning a sheet of the notes.
-  - Cheap touches baked into the figures: name patches (invented names, drawn into the suit's shading map), the suit
-    shaded along the harness, the lap and legs shaded as low in a cabin. The crew casts no shadow.
+  - Suit (MakeHuman garment, material `crew_suit`, name patches in its shading map) and helmet (modelled) come from `scripts/crew/`; the livery
+    is cut into both. The crew casts no shadow: the harness and the low cabin are shaded in the vertex colours.
+  - `game/car-crew.ts` moves both with the car, takes the driver's hand to the levers and turns the co-driver's notes.
   - Suit and helmet match the livery without copying it: a painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives its colours and
     motif (`CrewLivery`, `cars/shared/livery.ts`); without one the crew wears the paint colour with white panels (`plainCrew`).
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
