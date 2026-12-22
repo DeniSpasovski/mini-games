@@ -247,14 +247,15 @@ const WHEEL_GRIP = 0.03;
 
 /**
  * Both front seats of a cockpit model lowered by `seat.drop`: the triangles of the cushions and backrests (and head
- * rests, frame and rails, down to the floor) are cut out of the model's parts and moved down as one: what goes below
- * the floor is hidden under it. `obj`: the loaded model before it is added to the car (world space = cockpit model space).
+ * rests, frame and rails, down to the floor) are cut out of the model's seat parts (`seat.parts`) and moved down as
+ * one: what goes below the floor is hidden under it. `obj`: the loaded model before it is added to the car (world space
+ * = cockpit model space).
  */
 export function fitSeats(obj: Object3D, cp: Cockpit): void {
   const drop = cp.seat.drop ?? 0;
   if (!drop) return;
   obj.updateMatrixWorld(true);
-  const { x, cushion, back } = cp.seat;
+  const { x, cushion, back, parts = [] } = cp.seat;
   const [z0, y0, z1, y1] = back;
   const backZ = (y: number): number => z0 + ((z1 - z0) * (y - y0)) / (y1 - y0);
   const low = cp.floor + 0.012;
@@ -268,7 +269,7 @@ export function fitSeats(obj: Object3D, cp: Cockpit): void {
   const meshes: Mesh[] = [];
   obj.traverse((o) => {
     const m = o as Mesh;
-    if (m.isMesh && m.visible && m.userData.partName !== 'glass')
+    if (m.isMesh && m.visible && parts.includes(m.userData.partName as string))
       meshes.push(m);
   });
   for (const m of meshes) {
