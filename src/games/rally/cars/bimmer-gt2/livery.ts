@@ -18,7 +18,7 @@ const { K } = kit;
  * the headlamp. Lip and shut line measured on the GLB (the lip as the last top face of each x column).
  */
 const HOOD: Pt[] = [
-  [2.03, 0.352], // inner end of the lip
+  [2.051, 0.345], // inner end of the gap between bonnet and bumper, run 4 mm over it (the bumper reads another chart)
   [1.7, 0.45],
   [1.4, 0.53],
   [1.1, 0.6],
@@ -34,10 +34,11 @@ const HOOD: Pt[] = [
   [1.6, 0.69],
   [1.7, 0.674],
   [1.8, 0.654],
-  [1.875, 0.64],
-  // lip
-  [1.96, 0.525],
-  [2.005, 0.46],
+  [1.884, 0.642],
+  // lip, run over it into the gap above the lamp
+  [1.969, 0.529],
+  [2.012, 0.466],
+  [2.016, 0.452], // gap, lamp end
 ];
 
 const { paint, crew } = bimmerLivery(kit, {
