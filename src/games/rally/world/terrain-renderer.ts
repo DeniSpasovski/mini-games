@@ -23,6 +23,8 @@ import {
   setGroundMoisture,
   setGroundTint,
 } from './terrain-material';
+import { SHADER_GRASS } from './shader-grass';
+import { ShaderPlants } from './shader-plants';
 import { setTurfColours, TURF_SHELLS, TurfShells } from './turf-shells';
 import { urlParam } from '../engine/url-param';
 import { RENDER_MARGIN, type World } from './world';
@@ -122,6 +124,8 @@ export class TerrainRenderer {
   private indexCache = new Map<number, BufferAttribute>();
   /** Trial shell turf on the near tiles (`?shells=`, world/turf-shells.ts). */
   private turf = TURF_SHELLS ? new TurfShells() : undefined;
+  /** Trial tall grass, wheat and reeds without polygons (`?shadergrass=1`, world/shader-plants.ts). */
+  private plants?: ShaderPlants;
   /** The load's disk cache of coarse tiles (world/gen-cache.ts); unset: always sampled. */
   cache?: GenCache;
   private lodDistances: [number, number, number];
@@ -175,6 +179,7 @@ export class TerrainRenderer {
       mapSeason(world.map.environment),
     );
     if (this.turf) this.setTurf();
+    if (SHADER_GRASS) this.plants = new ShaderPlants(this.world);
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
     setBankShade(
       world.map.terrain.bankShade ?? 0,
@@ -274,6 +279,7 @@ export class TerrainRenderer {
     }
     if (this.far && jobsOn) this.far.update();
     this.turf?.update(focus);
+    this.plants?.update(focus);
     if (moved) {
       const mx = focus.x - p.x;
       const mz = focus.z - p.z;
@@ -778,6 +784,7 @@ export class TerrainRenderer {
         old.mesh.customDepthMaterial = plainDepthMaterial(mat);
       old.lod = w.lod;
       this.turf?.attach(old.mesh, w.lod === 0);
+      this.plants?.attach(old.mesh, w.lod);
       return;
     }
     const mesh = new Mesh(
@@ -801,6 +808,7 @@ export class TerrainRenderer {
     mesh.name = `terrain ${w.cx},${w.cz}${w.span > 1 ? ` x${w.span}` : ''}`;
     this.group.add(mesh);
     this.turf?.attach(mesh, w.lod === 0);
+    this.plants?.attach(mesh, w.lod);
     const tile = { cx: w.cx, cz: w.cz, span: w.span, lod: w.lod, mesh };
     this.tiles.set(k, tile);
     this.coverTile(tile);
@@ -944,6 +952,7 @@ export class TerrainRenderer {
   private disposeTile(t: Tile): void {
     this.group.remove(t.mesh);
     this.turf?.forget(t.mesh);
+    this.plants?.forget(t.mesh);
     this.keep(t);
   }
 

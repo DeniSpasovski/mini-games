@@ -19,7 +19,12 @@ import {
 } from '../trees/placement';
 import { speciesOfType, variantCount } from '../trees/species';
 import { urlParam } from '../engine/url-param';
-import { SHADER_GRASS } from './shader-grass';
+import {
+  plantHeight,
+  plantKind,
+  type PlantKind,
+  SHADER_GRASS,
+} from './shader-grass';
 import { mix32 } from '../trees/math';
 import { variantFoliage, variantInfo } from '../trees/variants';
 import {
@@ -324,6 +329,8 @@ export class ScatterField {
   }
   private deepMarked?: boolean;
   private detailRules: ScatterRule[];
+  /** The rules drawn by world/shader-plants.ts instead of cards (`?shadergrass=1`). */
+  readonly plantRules: { rule: ScatterRule; kind: PlantKind }[] = [];
   private nearRules: ScatterRule[];
   private q = newRoadQuery();
   private pq = newPathQuery();
@@ -353,8 +360,12 @@ export class ScatterField {
     // Grass with a `nearBoost` is placed that much denser within NEAR_BOOST_ROAD of the roads (fixed, so nothing
     // thins or fills in as the car drives on); the streamer keeps the quality preset's share of the extra.
     const detail = scatter
-      // (shader grass, `?shadergrass=1`: the ground draws the grass, no cards)
-      .filter((r) => r.detail && !(SHADER_GRASS && CARPET_GRASS.has(r.asset)))
+      // (shader grass, `?shadergrass=1`: the ground draws the turf, world/shader-plants.ts the tall plants, no cards)
+      .filter(
+        (r) =>
+          r.detail &&
+          !(SHADER_GRASS && (CARPET_GRASS.has(r.asset) || plantKind(r))),
+      )
       .flatMap((r) => {
         const boost = getAssetMeta(r.asset).nearBoost ?? 1;
         if (boost === 1) return [r];
@@ -368,9 +379,86 @@ export class ScatterField {
       });
     this.detailRules = detail.filter((r) => reachOf(r.asset) > NEAR_DETAIL_MAX);
     this.nearRules = detail.filter((r) => reachOf(r.asset) <= NEAR_DETAIL_MAX);
+    if (SHADER_GRASS)
+      for (const rule of scatter) {
+        const kind = plantKind(rule);
+        if (kind) this.plantRules.push({ rule, kind });
+      }
     if (ctx.landcover)
       for (const r of [...scatter, ...detail])
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
+  }
+
+  /**
+   * What the shader plants' rules grow at (x, z), by the tests the scattered cards take: `out` = the cover (0..1) of tall
+   * grass, crop and reeds, and the tall grass's height / 2 m.
+   */
+  plantAt(x: number, z: number, out: Float32Array): void {
+    out.fill(0);
+    const lc = this.ctx.landcover;
+    const zone = lc ? lc.zoneAt(x, z) : -1;
+    let rd = -1;
+    let slope = -1;
+    let tall = 0;
+    let height = 0;
+    let reed = 0;
+    for (let i = 0; i < this.plantRules.length; i++) {
+      const { rule, kind } = this.plantRules[i];
+      const mask = this.coverMasks.get(rule);
+      if (mask && lc && (zone < 0 || !mask[zone])) continue;
+      if (rule.crop && this.ctx.cropAt?.(x, z) !== rule.crop) continue;
+      if (rd < 0) {
+        const q = this.road.query(x, z, this.q);
+        rd = q.found
+          ? Math.max(0, q.distance - q.halfWidth)
+          : this.farRoadDist(x, z);
+      }
+      if (rd < (rule.minRoadDist ?? 0) || rd > (rule.maxRoadDist ?? Infinity))
+        continue;
+      if (rule.mask) {
+        const g = rule.mask.group;
+        const m = this.maskNoise.fbm(
+          x / rule.mask.scale + (g === undefined ? i * 3.1 : 517 + g * 7.3),
+          z / rule.mask.scale,
+          3,
+        );
+        if (m > rule.mask.threshold === !!rule.mask.invert) continue;
+      }
+      if (rule.maxSlope !== undefined) {
+        if (slope < 0) slope = 1 - this.near.normal(x, z, this.n).y;
+        if (slope > rule.maxSlope) continue;
+      }
+      if (kind === 'crop') {
+        out[1] = 1;
+        continue;
+      }
+      // Plants per m2, each covering an area that grows with its scale.
+      const s = (rule.scale[0] + rule.scale[1]) / 2;
+      const n = (rule.density / 1000) * s * s;
+      if (kind === 'reed') {
+        reed += n;
+        continue;
+      }
+      const boost =
+        rd < NEAR_BOOST_ROAD ? (getAssetMeta(rule.asset).nearBoost ?? 1) : 1;
+      const w = n * boost * 0.4 * (this.ctx.grassCover?.density ?? 1);
+      tall += w;
+      height += w * plantHeight(rule);
+    }
+    if (tall + reed + out[1] <= 0) return;
+    if (
+      !this.inBounds(x, z) ||
+      this.excluded(x, z) ||
+      this.nearPath(x, z, 0.4)
+    ) {
+      out.fill(0);
+      return;
+    }
+    if (tall > 0) {
+      out[3] = height / tall / 2;
+      out[0] = this.baldAt(x, z) ? 0 : 1 - Math.exp(-tall);
+    }
+    out[2] = 1 - Math.exp(-reed);
   }
 
   /** A bald spot of the grass carpet at (x, z): no grass there (also the grass ring's, world/grass-ring.ts). */

@@ -3,10 +3,41 @@
  * takes each view ray through a thin layer over the ground and walks the blade cells it crosses, one tapered, leaning
  * blade per cell (all of it from a hash: no textures, no instances, nothing on the CPU). With it on, the grass cards are
  * not scattered. Blades lie inside the ground's own outline: none stand against the sky or lean over the road.
+ * The tall grass-like plants (meadow, wheat, reeds) stand up from the ground: world/shader-plants.ts.
  */
 import { urlParam } from '../engine/url-param';
+import type { ScatterRule } from '../maps/shared/types';
 
 export const SHADER_GRASS = urlParam('shadergrass') === '1';
+
+export type PlantKind = 'tall' | 'crop' | 'reed';
+/** Mean height (m) of the grass assets at scale 1. */
+const HEIGHT: Record<string, number> = {
+  tall_grass: 0.9,
+  dry_grass: 0.57,
+  grass_tuft: 0.46,
+  spring_grass: 0.4,
+};
+const REEDS = /^(reeds|cattails)(_|$)/;
+
+/** What a detail rule grows as a shader plant (undefined: it stays cards). Low grass is the ground shader's turf. */
+export function plantKind(rule: ScatterRule): PlantKind | undefined {
+  if (!rule.detail) return undefined;
+  if (/^(green_)?wheat(_block)?$/.test(rule.asset)) return 'crop';
+  // (a ditch's reeds belong to its reed bed, world/reed-bed.ts)
+  if (REEDS.test(rule.asset)) return rule.channelDist ? undefined : 'reed';
+  if (rule.asset === 'tall_grass') return 'tall';
+  if (rule.asset in HEIGHT && rule.scale[1] >= 1.8) return 'tall';
+  return undefined;
+}
+
+/** Mean height (m) of a rule's plants. */
+export function plantHeight(rule: ScatterRule): number {
+  const s = (rule.scale[0] + rule.scale[1]) / 2;
+  if (REEDS.test(rule.asset))
+    return (rule.asset.endsWith('_young') ? 1 : 2) * s;
+  return (HEIGHT[rule.asset] ?? 1) * s;
+}
 
 /** Declarations (global scope of the fragment shader). */
 export const SHADER_GRASS_PARS = `
