@@ -10,6 +10,11 @@ import {
   Vector3,
   Vector4,
 } from 'three';
+import {
+  SHADER_GRASS,
+  SHADER_GRASS_PARS,
+  SHADER_GRASS_SHADE,
+} from './shader-grass';
 import type { EnvironmentDef } from '../maps/shared/types';
 import { getTexture } from '../engine/textures';
 import { urlParam } from '../engine/url-param';
@@ -242,6 +247,7 @@ export function getTerrainMaterial(
   mat.defines = {
     RALLY_GROUND: 1,
     ...(far ? { TERRAIN_FAR: 1 } : {}),
+    ...(SHADER_GRASS && !far ? { SHADER_GRASS: 1 } : {}),
     ...(holes && !far ? { TERRAIN_HOLES: 1 } : {}),
     ...(far ? {} : { WS_LOW_WATER: 1 }),
     ...(GROUND_PBR ? { GROUND_PBR: 1 } : {}),
@@ -307,6 +313,7 @@ export function getTerrainMaterial(
       .replace(
         '#include <common>',
         `#include <common>
+        ${SHADER_GRASS_PARS}
         uniform sampler2D tMacro;
         uniform mediump sampler2DArray tGround;
         uniform mediump sampler2DArray tGroundN;
@@ -779,12 +786,15 @@ export function getTerrainMaterial(
         col *= 1.0 - 0.35 * bankAO;
         // Debug: the blended weights, grass green, dirt red, rock blue, gravel white, litter orange, crop yellow.
         if (uDebugSplat > 0.5) col = vec3(0.0, 0.6, 0.0) * wb.x + vec3(0.6, 0.05, 0.0) * wb.y + vec3(0.0, 0.1, 0.8) * wb.z + vec3(0.7) * wb.w + vec3(0.8, 0.3, 0.0) * wbL + vec3(0.8, 0.7, 0.0) * wbC + vec3(0.8, 0.0, 0.8) * wbB;
+        ${SHADER_GRASS_SHADE}
         diffuseColor.rgb *= col;
         #ifndef TERRAIN_FAR
         // Height for the relief: the coarse scan tap per layer (smooth), by the splat weights (not the per-pixel height blend), rock / gravel bumpiest, grass nearly flat.
         // Centred on each layer's scale (rX - its default): the scales differ per layer, so their vertex-weighted sum is a slope
         // across every splat transition that changes with each triangle: a one-pixel line along the triangle edges (at the road side).
         vec2 terrainSlope = (sG * wb.x + sD * wb.y + sR * wb.z + sV * wb.w + sL * wbL + sC * wbC + sB * wbB) * near;
+        // (the blades are their own relief)
+        terrainSlope *= 1.0 - 0.8 * sgAmt;
         float terrainRough = kG * wb.x + kD * wb.y + kR * wb.z + kV * wb.w + kL * wbL + kC * wbC + kB * wbB;
         float terrainH = ((rG - 0.12) * w.x + (rD - 0.35) * w.y + (rR - 0.5) * w.z + (rV - 0.5) * w.w + (rL - 0.4) * lit + (rC - 0.1) * crop + (rB - 0.5) * rub) * 4.0;
         terrainH += dK * dSoft * dCav * 2.4;

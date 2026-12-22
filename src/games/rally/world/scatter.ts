@@ -19,6 +19,7 @@ import {
 } from '../trees/placement';
 import { speciesOfType, variantCount } from '../trees/species';
 import { urlParam } from '../engine/url-param';
+import { SHADER_GRASS } from './shader-grass';
 import { mix32 } from '../trees/math';
 import { variantFoliage, variantInfo } from '../trees/variants';
 import {
@@ -352,7 +353,8 @@ export class ScatterField {
     // Grass with a `nearBoost` is placed that much denser within NEAR_BOOST_ROAD of the roads (fixed, so nothing
     // thins or fills in as the car drives on); the streamer keeps the quality preset's share of the extra.
     const detail = scatter
-      .filter((r) => r.detail)
+      // (shader grass, `?shadergrass=1`: the ground draws the grass, no cards)
+      .filter((r) => r.detail && !(SHADER_GRASS && CARPET_GRASS.has(r.asset)))
       .flatMap((r) => {
         const boost = getAssetMeta(r.asset).nearBoost ?? 1;
         if (boost === 1) return [r];
