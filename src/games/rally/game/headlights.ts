@@ -164,6 +164,7 @@ export class Headlights {
       varying vec3 vV;
       varying float vH;
       varying float vAlong;
+      varying float vLamp;
       varying float vDist;
       varying vec3 vLocal;
       void main() {
@@ -174,6 +175,8 @@ export class Headlights {
         vec4 mv = modelViewMatrix * vec4( position, 1.0 );
         vV = normalize( - mv.xyz );
         vDist = length( mv.xyz );
+        // The camera's distance from the lamp (m).
+        vLamp = length( ( modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz );
         // The view ray against the beam's axis (+Z of the cone after its rotation): 1 = looking down the beam, -1 = into the lamps.
         vAlong = dot( - vV, normalize( ( modelViewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz ) );
         gl_Position = projectionMatrix * mv;
@@ -184,6 +187,7 @@ export class Headlights {
       varying vec3 vV;
       varying float vH;
       varying float vAlong;
+      varying float vLamp;
       varying float vDist;
       varying vec3 vLocal;
       uniform vec3 uTint;
@@ -210,8 +214,8 @@ export class Headlights {
         // In the rain the drops show the beam (rain.ts): the lit air is softer, gone at the cone's outline (above) and
         // thin when looking down the beam, or it reads as a solid ball.
         f *= 1.0 - 0.75 * wsWet.x * smoothstep( 0.7, 0.96, vAlong );
-        // (and from inside it, the bumper view, its walls drew bright arches over the road)
-        if ( ! gl_FrontFacing ) f *= 1.0 - wsWet.x;
+        // (and nothing from inside it, the bumper and hood views: its walls drew bright arches over the road)
+        f *= 1.0 - wsWet.x * ( 1.0 - smoothstep( 3.0, 5.0, vLamp ) );
         gl_FragColor = vec4( uTint * f, f );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
