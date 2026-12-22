@@ -8,7 +8,7 @@ import source from './model.source.json';
  * separate parts (`gltf.parts` in model.source.json), so nothing painted here can reach them. Shapes only, no logos or
  * lettering. `own`: a white front, a red rear, and a black and a grey band leaning forward between them, repeated across the
  * bonnet. `bars`: white, yellow along the shoulder and the sills that fades into it, and red, grey and black bars on the rear
- * pillars and across the bonnet.
+ * pillars and at the edges of the bonnet.
  */
 const A = source.atlas;
 const kit = atlasKit(A);
@@ -103,6 +103,8 @@ const onBonnet = (ctx: CanvasRenderingContext2D, draw: () => void): void => {
   ctx.restore();
 };
 
+/** Darker than the other livery's grey: the bars stand on white, in full sun. */
+const BAR_GREY = '#6c7177';
 const YELLOW = '#f6c70a';
 /** The yellow's paler edge: this strong where it meets the solid yellow, nothing at its far end. */
 const PALE = ['rgba(246, 199, 10, 0.5)', 'rgba(246, 199, 10, 0)'];
@@ -148,27 +150,30 @@ const LIP: Pt[] = [
   [2.13, 0],
   [2.13, 0.4],
   [2.065, 0.47],
-  [2.065, 0.56],
-  [2.12, 0.6],
-  [B.z[1], 0.6],
+  [2.065, 0.54],
+  [2.13, 0.55],
+  [B.z[1], 0.55],
 ];
 /** Bars across the rear pillar, square to its slope: [front edge at y = 1.2, colour], each back to the next. */
 const PILLAR_BARS: [number, string][] = [
   [-1.66, RED],
-  [-1.8, GREY],
+  [-1.8, BAR_GREY],
   [-1.96, BLACK],
   [-2.6, ''],
 ];
 const PILLAR_LEAN = -0.5;
 /** Roof edge beside the pillar, on the top chart: height, and from / to |x|. */
 const ROOF_EDGE = { y: 1.36, x: [0.545, 0.66] };
-/** Bars across the bonnet, a shallow arrow: [z at x = 0, width along z, colour]. */
-const BONNET_BARS: [number, number, string][] = [
-  [1.52, 0.12, RED],
-  [1.4, 0.12, GREY],
-  [1.22, 0.18, BLACK],
+/** Short bars at both edges of the bonnet, nothing between them: [front edge at x = 0.79, colour], each back to the next. */
+const BONNET_BARS: [number, string][] = [
+  [1.46, RED],
+  [1.32, BAR_GREY],
+  [1.16, BLACK],
+  [0.92, ''],
 ];
-const BONNET_SWEEP = 0.25;
+/** How far in they reach (|x|, about 13 % of the bonnet's width from each edge), and how much they lean. */
+const BONNET_BARS_IN = 0.58;
+const BONNET_BARS_LEAN = 0.35;
 
 function paintBars(ctx: CanvasRenderingContext2D, base: string): void {
   const P = new Painter(ctx);
@@ -238,15 +243,15 @@ function paintBars(ctx: CanvasRenderingContext2D, base: string): void {
   gaps(P);
   onBonnet(ctx, () => {
     P.top(rect(0, 0, B.z[1], B.x[1]), base);
-    for (const [z, width, color] of BONNET_BARS)
+    const edge = (n: number, x: number): Pt => [
+      BONNET_BARS[n][0] - BONNET_BARS_LEAN * (x - 0.79),
+      x,
+    ];
+    const [x0, x1] = [BONNET_BARS_IN, B.x[1]];
+    for (let i = 0; i + 1 < BONNET_BARS.length; i++)
       P.top(
-        [
-          [z, 0],
-          [z - BONNET_SWEEP * B.x[1], B.x[1]],
-          [z + width - BONNET_SWEEP * B.x[1], B.x[1]],
-          [z + width, 0],
-        ],
-        color,
+        [edge(i, x0), edge(i, x1), edge(i + 1, x1), edge(i + 1, x0)],
+        BONNET_BARS[i][1],
       );
   });
 }

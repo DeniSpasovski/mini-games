@@ -35,9 +35,9 @@
       {
         "$comment": "the front bumper's lower corners: on the top chart they share the paint of the ledge under the head lamps",
         "chart": "front",
-        "x": [0.55, 0.86],
+        "x": [0.53, 0.86],
         "y": [0.19, 0.3],
-        "z": [1.9, 2.1]
+        "z": [1.9, 2.15]
       }
     ]
   },
