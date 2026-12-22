@@ -121,6 +121,12 @@ export function applyPatches(
         else missing.push(p);
         break;
       }
+      case 'mergeInto': {
+        const e = ids.get(p.edge);
+        if (e && ids.has(p.into)) e.mergeInto = p.into;
+        else missing.push(p);
+        break;
+      }
       case 'setTemplate': {
         const e = ids.get(p.edge);
         if (e) e.template = p.template;

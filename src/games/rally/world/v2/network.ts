@@ -1064,6 +1064,8 @@ export interface NetNode {
   merge?: boolean;
   /** The two ways that run through this node as one road (`NetworkDef.throughJunctions`): not cut back here. */
   through?: [Way, Way];
+  /** ... past a side road merging into them by a map's patch (`mergeInto`): made one line here (`joinThrough`). */
+  mergeThrough?: { way: Way; atEnd: boolean }[];
 }
 
 export interface JunctionArm extends ArmGeo {
@@ -3726,12 +3728,20 @@ export class Network {
       if (!pair) continue;
       const through = [arms[pair[0]], arms[pair[1]]];
       const merges: [(typeof arms)[number], Way][] = [];
+      let patched = false;
       for (let k = 0; k < arms.length; k++) {
         if (k === pair[0] || k === pair[1]) continue;
         const b = arms[k];
         const host = through.find(
           (t) => b.a.dx * t.a.dx + b.a.dz * t.a.dz > 0.88,
         );
+        // (a map's own word for it: a side road lying along the road it leaves, `mergeInto`)
+        const into = (b.e.way as Way & { edge?: EdgeData }).edge?.mergeInto;
+        if (host && into === host.e.way.id) {
+          merges.push([b, host.e.way]);
+          patched = true;
+          continue;
+        }
         // only a ramp merges, and only into a kerbless roadway; a street meets a street in a junction - except on a
         // bridge: one-way carriageways forking or joining on a deck are one structure with no junction on it (no
         // crosswalks, no cut-back arms)
@@ -3752,6 +3762,7 @@ export class Network {
       if (merges.length !== arms.length - 2) continue;
       for (const [b, host] of merges) this.setMerge(b.e.way, b.e.atEnd, host);
       node.merge = true;
+      if (patched) node.mergeThrough = through.map((t) => t.e);
     }
   }
 
@@ -3761,11 +3772,14 @@ export class Network {
    */
   private coupleMerges(): void {
     const near = new Map<number, Projection>();
-    const EASE = 60;
     for (const w of this.ways) {
       if (!w.merge0 && !w.merge1) continue;
       const n = w.al.n;
       const L = w.al.length;
+      // (a side road merging by a map's patch, `mergeInto`: back on its own line within a few car lengths)
+      const side = !!(w as Way & { edge?: EdgeData }).edge?.mergeInto;
+      const EASE = side ? 15 : 60;
+      const own = side ? Float64Array.from(w.y) : undefined;
       const adj = new Uint8Array(n);
       const ty = new Float64Array(n).fill(NaN);
       const ta = new Float64Array(n);
@@ -3835,6 +3849,10 @@ export class Network {
         pin0 || w.merge0,
         pin1 || w.merge1,
       );
+      // (... and its heights further off exactly its own: the pass above eases the whole way)
+      if (own)
+        for (let i = 0; i < n; i++)
+          w.y[i] += (own[i] - w.y[i]) * smoothstep(EASE, EASE + 25, dist[i]);
     }
   }
 
@@ -4927,6 +4945,12 @@ export class Network {
         continue;
       }
       if (node.merge) {
+        if (node.mergeThrough) {
+          const [p, q] = node.mergeThrough.map((e) =>
+            this.armOf(node, e.way, e.atEnd),
+          );
+          this.joinThrough(p, q);
+        }
         node.kind = 'joint';
         continue;
       }

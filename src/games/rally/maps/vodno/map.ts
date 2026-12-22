@@ -1598,7 +1598,7 @@ export const vodnoBase: MapDef = {
     },
     // ... and both sides of the big hairpin's approach and turn, every 12 m (the references).
     {
-      asset: 'marker_post_red',
+      asset: 'marker_post_mk',
       every: 12,
       side: 'both',
       offset: 1.2,

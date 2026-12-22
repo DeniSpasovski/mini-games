@@ -942,9 +942,10 @@ export const glasbachMap: MapDef = {
     ...Array.from(
       { length: Math.floor((OPEN_RIGHT[1] - OPEN_RIGHT[0]) / 50) + 1 },
       (_, i) => ({
-        asset: 'marker_post',
+        asset: 'marker_post_de',
         along: OPEN_RIGHT[0] + i * 50,
         lateral: -(HALF + 0.9),
+        rotY: 180,
       }),
     ),
     ...TYRE_WALLS.flatMap(tyreWall),

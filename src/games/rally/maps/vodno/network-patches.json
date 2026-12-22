@@ -480,5 +480,17 @@
     "edge": "32788210.2",
     "material": "road_tarmac",
     "note": "as 32788210.1"
+  },
+  {
+    "op": "mergeInto",
+    "edge": "174495151.0",
+    "into": "32788210.2",
+    "note": "the closed service road leaves the summit road at about 18 degrees: it ends along its edge, not over it"
+  },
+  {
+    "op": "goreNose",
+    "edge": "174495151.0",
+    "nose": 0.8,
+    "note": "the grassy wedge between the two roads reaches down to where they meet"
   }
 ]

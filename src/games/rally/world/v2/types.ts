@@ -58,6 +58,8 @@ export interface EdgeData {
   deckWith?: string;
   /** Its gore wedge (`goreAt`) turns to island once wider than this (m), not `GORE_NOSE`: a narrow real island kept (`goreNose` patch). */
   goreNose?: number;
+  /** The edge it merges into at their shared node (`mergeInto` patch). */
+  mergeInto?: string;
 }
 
 export interface StageSpanData {
@@ -180,6 +182,11 @@ export type NetworkPatch =
    * (default 3.5): a narrower value keeps a thin real island (NYC roadbed) instead of paving it over.
    */
   | { op: 'goreNose'; edge: string; nose: number; note?: string }
+  /**
+   * The edge ends on the pavement edge of `into`, a road running on through their shared node, as a ramp merges
+   * (`mergeNodes`): a side road parting at an angle too flat for a mouth, where the two would lie over each other.
+   */
+  | { op: 'mergeInto'; edge: string; into: string; note?: string }
   | {
       op: 'plainSide';
       edge: string;
