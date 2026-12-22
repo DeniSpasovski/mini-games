@@ -345,6 +345,10 @@ export const LEDGE_KERB_STEP = 0.04;
 export const LEDGE_KERB: RGB = [0.86, 0.85, 0.82];
 /** ... found by a road surface this far behind the cap's back edge (m). */
 export const WALK_PROBE = 1.5;
+/** A cut wall is a parapet along the street right behind it when that roadway lies within this under its top (m). */
+export const PARAPET_REACH = 1.2;
+/** ... and at least this. */
+export const PARAPET_MIN = 0.1;
 export const STONE: RGB = [0.95, 0.92, 0.86];
 
 export class Acc {

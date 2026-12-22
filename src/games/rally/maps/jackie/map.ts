@@ -3,7 +3,7 @@ import { withProfile } from '../../world/v2/profiles';
 import { forestFloor } from '../shared/forest-floor';
 import { chevronProps } from './chevrons';
 import westbound from './westbound.json';
-import { replaceIsland } from '../shared/islands';
+import { outlinePocket, replaceIsland } from '../shared/islands';
 import { buildingsFromData } from '../shared/real-map';
 import type {
   HorizonDef,
@@ -28,6 +28,8 @@ import network from './network.json';
 import kewGardens from './junction.json';
 // Queens Blvd x the Jackie's lane start (R7080): the survey area of that junction (same script, --area)
 import laneStart from './junction-lane-start.json';
+// Metropolitan Ave where the exit 6 ramp meets it: the ramp's mouth, its island, both carriageways (same script)
+import metropolitan from './junction-metropolitan.json';
 // Queens Blvd SE of Kew Gardens (bus lane, medians, kerbed islands): this map's own survey area (same script)
 import qbEast from './junction-qb-east.json';
 // Highland Blvd where the start ramp leaves it, south of the shared bridge: loop mouth, nose island, painted hatch (same
@@ -46,6 +48,12 @@ const eastTriangle = {
     2720.5, -1827.7, 2725.5, -1823.4, 2741.7, -1810.5,
   ],
 };
+/** The kerbed median between Union Tpke's two westbound roadways: a bare pocket in the lane-start survey's outline. */
+const unionMedian = outlinePocket(
+  laneStart.area,
+  [2507.43, -1702.66],
+  [2496.81, -1696.68],
+);
 /** Where the survey's sidewalk strip that `eastTriangle` replaces lies (its centroid, Kew Gardens record). */
 export const EAST_TRIANGLE_AT: [number, number] = [2733.1, -1820.5];
 /** Where the kerbed triangle south-east of the hall's east portal lies (its centroid, Queens Blvd east record). */
@@ -515,9 +523,44 @@ export const jackieMap: MapDef = {
         crosswalks: kewGardens.crosswalks,
       },
       {
+        // (the survey leaves `unionMedian` out of both the roadbed and the medians; concrete, 2024 aerial)
         area: laneStart.area,
-        islands: laneStart.islands,
+        islands: [...laneStart.islands, { kind: 'island', pts: unionMedian }],
         crosswalks: laneStart.crosswalks,
+      },
+      {
+        // (the exit 6 ramp widening into Metropolitan Ave and parting round its island; its crosswalks and lines from
+        // the 2024 aerial, the painted medians in `paintedMedians`, the gore before the island in `paintedGores`)
+        area: metropolitan.area,
+        islands: metropolitan.islands.filter((il) => il.kind !== 'painted'),
+        crosswalks: [
+          [1863.3, -1191.9, 1867.5, -1191.3],
+          [1872.6, -1190.9, 1877.7, -1190.4],
+        ],
+        lines: [
+          {
+            pts: [
+              1827.93, -1152.03, 1836.73, -1156.52, 1842.82, -1160.44, 1850.37,
+              -1166.18, 1857.01, -1173.87, 1861.8, -1184.55, 1862.59, -1188.19,
+            ],
+            yellow: true,
+          },
+          {
+            pts: [
+              1828.93, -1148.89, 1838.78, -1152.1, 1847.53, -1156.58, 1855.55,
+              -1161.98, 1864.02, -1172.35, 1875.5, -1187.26,
+            ],
+          },
+          // the stop lines
+          { pts: [1862.5, -1189.1, 1867.2, -1188.6], width: 0.5 },
+          { pts: [1870.6, -1188.3, 1875.9, -1187.6], width: 0.5 },
+          // the hatched box in front of the island
+          { pts: [1867.77, -1196.06, 1875.33, -1194.81, 1874.88, -1193.19] },
+          { pts: [1868.01, -1194.1, 1867.66, -1194.84, 1867.77, -1196.06] },
+          { pts: [1868.2, -1194.3, 1869.7, -1195.6], width: 0.3 },
+          { pts: [1870.3, -1194.0, 1871.9, -1195.3], width: 0.3 },
+          { pts: [1872.6, -1193.7, 1874.2, -1194.9], width: 0.3 },
+        ],
       },
       {
         area: qbEast.area,
@@ -580,12 +623,17 @@ export const jackieMap: MapDef = {
       [2669.2, -1813.5, 2685.6, -1803.6, 2.9],
       [2733.2, -1777.6, 2748.2, -1769.0, 2.9],
     ],
-    paintedMedians: markings.painted,
+    paintedMedians: markings.painted.filter(
+      // (the white box in front of the exit 6 ramp's island: in its plaza's `lines`)
+      (p) => !(p[0] === 1875.03 && p[1] === -1193.75),
+    ),
     // Kew Gardens: concrete from both carriageways to the Jersey between them (NYS 2024 aerial, westbound video 0:28)
     pavedMedians: [{ from: 7540, to: 7640, width: 6.5 }],
     // the white chevron gore between the start ramp and Highland Blvd on their one bridge (NYS 2024 orthophoto: 0.5 m
     // at its west tip to 2 m at the nose; its edges on the two roads' pavement edges, the nose at the stage start)
     paintedGores: [
+      // the exit 6 ramp's gore to its island at Metropolitan Ave (2024 aerial)
+      [1863.9, -1177.8, 1868.6, -1184.4, 1867.0, -1185.2, 1866.4, -1184.6],
       [
         -2884.5, 2022.27, -2883, 2022.01, -2880, 2021.34, -2876, 2020.67, -2872,
         2020.05, -2868, 2019.42, -2864, 2018.76, -2860, 2018.15, -2856, 2017.52,

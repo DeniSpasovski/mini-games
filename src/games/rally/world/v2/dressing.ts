@@ -1,7 +1,13 @@
 import { hashString, Rng } from '../../../../shared/rng';
 import type { StaticCollider } from '../../physics/types';
 import type { ScatterInstance } from '../scatter';
-import { type Projection, pointAt, sampleAt } from './alignment';
+import {
+  type Projection,
+  inPolygon,
+  pointAt,
+  polygonDistance,
+  sampleAt,
+} from './alignment';
 import type { NetField } from './field';
 import {
   BARRIER_OFF,
@@ -50,6 +56,8 @@ const yawAlong = (dx: number, dz: number): number => -Math.atan2(dz, dx);
 const yawToward = (dx: number, dz: number): number => Math.atan2(dx, dz);
 /** The furthest the survey's kerb steps out past the template's pavement edge (m): further is a junction, not a kerb. */
 const KERB_OUT_MAX = 6;
+/** A signal at a survey plaza's junction: on the first raised island / corner within this past the kerb line (m). */
+const PLAZA_SIGNAL_REACH = 8;
 /** Nothing parked / planted this close to a junction polygon (m). */
 const JUNCTION_GAP = 8;
 /** A verge lamp within this far (m along) past a retaining wall's end stands on that wall's coping instead, ... */
@@ -568,7 +576,8 @@ export function netInstances(
     put('barrier_delineator', 0, d.x, d.y, d.z, d.yaw);
   // traffic signals: at junctions with an OSM signal node, one per incoming arm at its right-hand kerb
   for (const j of net.junctions) {
-    if (j.plaza || !j.nodes.some((n) => n.flags & 1)) continue;
+    if ((j.plaza && !j.plazaSignals) || !j.nodes.some((n) => n.flags & 1))
+      continue;
     for (const a of j.arms) {
       const w = a.way;
       if (w.tpl.kerbH <= 0) continue;
@@ -583,9 +592,27 @@ export function netInstances(
       const deck = w.st[fr.i] === ST_DECK;
       const foot = sg > 0 ? w.sec.footL : w.sec.footR;
       const t = sg * (deck ? Math.min(a.hwL + 0.6, foot - 0.3) : a.hwL + 0.6);
-      const lw = worldT(w, fr.i, fr.f, t);
-      const x = fr.x + fr.tz * lw;
-      const z = fr.z - fr.tx * lw;
+      let lw = worldT(w, fr.i, fr.f, t);
+      let x = fr.x + fr.tz * lw;
+      let z = fr.z - fr.tx * lw;
+      if (j.plaza) {
+        // (on a survey plaza: out to the first island or corner there, never on its paving)
+        let raised = false;
+        for (let d = 0; d <= PLAZA_SIGNAL_REACH && !raised; d += 0.25) {
+          lw = worldT(w, fr.i, fr.f, t + sg * d);
+          x = fr.x + fr.tz * lw;
+          z = fr.z - fr.tx * lw;
+          raised = net.plazas.some((pl) =>
+            pl.islands.some(
+              (il) =>
+                il.kind !== 'painted' &&
+                inPolygon(il.pts, x, z) &&
+                polygonDistance(il.pts, x, z) > 0.4,
+            ),
+          );
+        }
+        if (!raised) continue;
+      }
       const dx = sg * fr.tx;
       const dz = sg * fr.tz;
       if (blocked(x, z, 0.4)) continue;

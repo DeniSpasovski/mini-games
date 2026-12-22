@@ -872,6 +872,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   portal under it takes the plaza's level as its rim (`tunnelSlab`). A cut wall holds the higher of the road or the
   plaza behind it (`decideWalls`, `plazaNear`). Islands also stand on the land beside the roads, never on a pavement
   (`onPaving`).
+  `lines` (junction-metropolitan.json, exit 6 at Metropolitan Ave) are the junction's own painted lines: ramps then stop
+  their paint at the rim. A parkway lane or ramp that runs on the plaza at street level is the plaza's paving there.
 - **City parks** (`NetworkDef.parks`, `scripts/realmap/park_block.py`: the block between the NYC roadbeds, OSM footways,
   a fountain where an OSM footway ring closes round one): paths paved on the drawn land, a stone quatrefoil fountain with
   a cylinder collider (`parkMesh`, `fountain`); the lawn is `landcover.paint` grass.

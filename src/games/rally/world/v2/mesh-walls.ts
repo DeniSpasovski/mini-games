@@ -43,6 +43,8 @@ import {
   PAST_REACH,
   Parts,
   RETAIN,
+  PARAPET_MIN,
+  PARAPET_REACH,
   ROADWAY,
   SIDE_GIRDER,
   SIDE_GIRDER_DROP,
@@ -1140,8 +1142,33 @@ export function walls(
         const short = capBack.map(
           (t, k) => paved[k] && Math.abs(t - tWall) < WALL_BACK - 0.05,
         );
+        // (a street's roadway close behind and lower than the cap: the wall is a parapet along that street - its thin
+        // top, its own back, the asphalt out to it - never a shelf as wide as the body, Austin St 7 080 m)
+        const beside = cap.map((r, k) => {
+          if (!street[k]) return undefined;
+          for (let o = WALL_COPING + 0.1; o < WALL_BACK; o += 0.1) {
+            const off = tWall + sg * o;
+            const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
+            if (
+              hit &&
+              ROADWAY.has(hit.surface) &&
+              hit.h < r.y - PARAPET_MIN &&
+              hit.h > r.y - PARAPET_REACH
+            )
+              return { o, h: hit.h };
+          }
+          return undefined;
+        });
+        const over = beside.map((q, k) => (paved[k] ? undefined : q));
+        // (and on along it where the cap comes down near a ledge's height: one top, no slab across the street)
+        for (let k = 1; k < over.length; k++)
+          if (over[k - 1]) over[k] ??= beside[k];
+        for (let k = over.length - 2; k >= 0; k--)
+          if (over[k + 1]) over[k] ??= beside[k];
         rear.forEach((r, k) => {
           if (short[k]) r.top -= LEDGE_SINK;
+          const st = over[k];
+          if (st) r.top = Math.min(r.top, st.h - LEDGE_SINK);
         });
         if (rear.length) b.wall(rear, color);
         // coping / cap: a slab on top reaching back over the land behind
@@ -1219,12 +1246,46 @@ export function walls(
           }
           let a = 0;
           for (let k = 1; k <= cap.length; k++) {
-            if (k < cap.length && carriedAt(k) === carriedAt(a)) continue;
+            if (
+              k < cap.length &&
+              carriedAt(k) === carriedAt(a) &&
+              !over[k] === !over[a]
+            )
+              continue;
             // (the step between a paved stretch and the coping is the coping's: no pale slab sloping up to it)
             const run = carriedAt(a)
               ? cap.slice(a, k)
               : cap.slice(Math.max(0, a - 1), Math.min(cap.length, k + 1));
-            if (run.length >= 2) {
+            if (run.length >= 2 && over[a]) {
+              // (a row it shares with the next stretch: the street's level carries on)
+              const at = (j: number) =>
+                over[Math.max(a, Math.min(k - 1, Math.max(0, a - 1) + j))]!;
+              const road = run.map((r, j) => ({
+                ...r,
+                y: at(j).h,
+                hw: at(j).o - WALL_COPING + 0.15,
+              }));
+              const drop = run.map((r, j) => ({
+                ...r,
+                hw: r.y - at(j).h + LEDGE_SINK,
+              }));
+              asphaltStrip(tiles, road, [tc, 0.004, 0], [tc, 0.004, sg]);
+              for (let j = 1; j < drop.length; j++) {
+                const y = Math.max(drop[j - 1].hw, drop[j].hw);
+                b.strip(
+                  [run[j - 1], run[j]],
+                  [tc, 0, 0],
+                  [tc, -y, 0],
+                  capColor,
+                );
+                b.strip(
+                  [run[j - 1], run[j]],
+                  [tc, -y, 0],
+                  [tc, 0, 0],
+                  capColor,
+                );
+              }
+            } else if (run.length >= 2) {
               if (carriedAt(a)) {
                 const hw = run.map((r, j) => ({
                   ...r,

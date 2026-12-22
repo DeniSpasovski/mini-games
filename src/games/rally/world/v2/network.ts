@@ -806,6 +806,8 @@ export interface Way {
   cut1: number;
   /** Cut back to a survey plaza's rim (`trimToPlazas`): its junction cuts before that (its paint runs on over the plaza). */
   plazaCut?: [number, number];
+  /** The plaza it ends on has its own painted lines (`Plaza.lines`): this ramp's stop at the rim. */
+  plazaLined?: boolean;
   /** Merge ends at such a joint of the road run into [start, end] (`jointLines`). */
   mergeJoin?: [MergeJoin?, MergeJoin?];
   /** Ends (start, end) where the road runs on as another way at a joint. */
@@ -1121,6 +1123,8 @@ export interface Junction {
   rank: number;
   /** Inside a survey plaza (`NetworkDef.plazas`): the plaza's surface stands for it (not drawn, no ground of its own). */
   plaza?: boolean;
+  /** ... and its traffic signals stand on the plaza's islands and corners. */
+  plazaSignals?: boolean;
   /**
    * A side way's mouth on the stage road (`NetworkDef.sideMouths`, `stageMouth`): its paving from the stage edge up the
    * way to its cut, with a rounded corner each side; its height eases from the stage edge onto the way: along the way
@@ -1166,12 +1170,19 @@ export interface Under {
   maxZ: number;
 }
 
+/** A trench road's end is a survey plaza's paving this near its surveyed level (m) ... */
+const PLAZA_TOP_OFF = 0.55;
+/** ... over at least this length (m). */
+const PLAZA_TOP_RUN = 15;
+
 /** A survey plaza (`NetworkDef.plazas`) with its box. */
 export interface Plaza {
   area: number[];
   islands: { kind: string; pts: number[] }[];
   /** OSM zebra crossings over it (x, z polylines). */
   crosswalks: number[][];
+  /** Its painted lines (`NetworkDef.plazas` lines). */
+  lines: { pts: number[]; yellow?: boolean; width?: number }[];
   minX: number;
   maxX: number;
   minZ: number;
@@ -1394,6 +1405,7 @@ export class Network {
         area: p.area,
         islands: p.islands ?? [],
         crosswalks: p.crosswalks ?? [],
+        lines: p.lines ?? [],
         minX: Math.min(...xs),
         maxX: Math.max(...xs),
         minZ: Math.min(...zs),
@@ -6084,14 +6096,38 @@ export class Network {
       z >= pl.minZ &&
       z <= pl.maxZ &&
       inPolygon(pl.area, x, z);
+    // how many samples from its end a road of the trench set runs on the plaza's own paving: on the ground at the
+    // plaza's surveyed level (the lanes that dive into the bores a block further on, Austin St); 0 for a short stretch
+    const onTop = (pl: Plaza, w: Way, atEnd: boolean) => {
+      if (!pl.level) return 0;
+      const { n, x, z, s } = w.al;
+      const at = (k: number) => (atEnd ? n - 1 - k : k);
+      let k = 0;
+      while (k < n) {
+        const i = at(k);
+        if (!inside(pl, x[i], z[i]) || w.st[i] !== ST_GROUND) break;
+        const y = this.surfaceAt(w, i, 0, 0);
+        if (Math.abs(y - pl.level(x[i], z[i])) > PLAZA_TOP_OFF) break;
+        k++;
+      }
+      return k === n || (k > 0 && Math.abs(s[at(k)] - s[at(0)]) > PLAZA_TOP_RUN)
+        ? k
+        : 0;
+    };
     for (const pl of this.plazas) {
       for (const w of this.ways) {
-        if (w.internal || trench.has(w)) continue;
+        if (w.internal || w.stage) continue;
         const { n, x, z, s } = w.al;
         const L = w.al.length;
-        const inAt = (i: number) => inside(pl, x[i], z[i]);
+        // (a road of the trench set: only an end of it that lies at the plaza's level)
+        const deep = trench.has(w);
+        const top0 = deep ? onTop(pl, w, false) : n;
+        const top1 = deep ? onTop(pl, w, true) : n;
+        const inAt = (i: number) =>
+          (i < top0 || i >= n - top1) && inside(pl, x[i], z[i]);
         if (!inAt(0) && !inAt(n - 1)) continue;
         w.plazaCut ??= [w.cut0, w.cut1];
+        if (pl.lines.length && w.tpl.sidewalkW <= 0) w.plazaLined = true;
         if (inAt(0) && inAt(n - 1)) {
           w.cut0 = L;
           w.cut1 = 0;
@@ -6118,9 +6154,13 @@ export class Network {
       for (const j of this.junctions)
         if (
           inside(pl, (j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2) &&
-          !j.arms.some((a) => trench.has(a.way))
-        )
+          !j.arms.some((a) => trench.has(a.way) && !onTop(pl, a.way, a.atEnd))
+        ) {
           j.plaza = true;
+          // (the city's own signals there: a lane's or a ramp's junction on the street's level)
+          j.plazaSignals =
+            pl.lines.length > 0 || j.arms.some((a) => trench.has(a.way));
+        }
       // the roof slab of a bore under the plaza carries the plaza at its surveyed level (v1 plazas.ts: the slab top
       // follows the street on top), down to its own clearance line - not the land's line from portal to portal
       const level = pl.level;

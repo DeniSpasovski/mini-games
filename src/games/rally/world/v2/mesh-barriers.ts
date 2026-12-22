@@ -1,7 +1,12 @@
 /** The network mesh's barriers: deck parapets, barrier runs and plans, median handover, wall aprons, cut verges. */
 import { Builder, type RGB, type Row } from '../bridge-mesh';
 import { RAIL, RAIL_POST, RAIL_STEEL } from '../barrier-mesh';
-import { type Projection, sampleAt } from './alignment';
+import {
+  type Projection,
+  inPolygon,
+  polygonDistance,
+  sampleAt,
+} from './alignment';
 import { isLimited, type NetField } from './field';
 import {
   BARRIER_OFF,
@@ -522,6 +527,9 @@ function alongside(
 const ALONGSIDE_NEAR = new Map<number, Projection>();
 const ALONGSIDE_COS = 0.97;
 
+/** A guard rail stands on a survey plaza's paving within this of its rim (m). */
+const PLAZA_RAIL_IN = 1.2;
+
 /**
  * The barrier runs of a way's side and their kind: the section's barrier where no wall stands, and the template's
  * `cutBarrier` along its cut walls (the drive videos: a concrete barrier at the foot of the parkway's stone walls).
@@ -608,6 +616,25 @@ export function barrierPlan(
       if (last && a - last[1] <= BARRIER_JOIN) last[1] = Math.max(last[1], b);
       else runs.push([a, b]);
     }
+    // (a guard rail along a ramp onto a survey plaza: up to where its line leaves the paving's edge, not on across the
+    // plaza's crosswalks and corners)
+    if (w.plazaCut && k !== 'jersey')
+      for (const r of runs) {
+        const t =
+          (side === 0 ? 1 : -1) *
+          ((side === 0 ? w.sec.paveL : w.sec.paveR) + BARRIER_OFF);
+        const onIt = (s: number) => {
+          const fr = frameAt(w, s);
+          const [x, z] = lat(fr, worldT(w, fr.i, fr.f, t));
+          return net.plazas.some(
+            (pl) =>
+              inPolygon(pl.area, x, z) &&
+              polygonDistance(pl.area, x, z) > PLAZA_RAIL_IN,
+          );
+        };
+        while (r[1] > r[0] && onIt(r[1])) r[1] -= 0.5;
+        while (r[0] < r[1] && onIt(r[0])) r[0] += 0.5;
+      }
     const kept = runs.filter(([a, b]) => b - a >= BARRIER_MIN);
     if (kept.length) out.push({ kind: k, runs: kept });
   }
