@@ -18,15 +18,15 @@ export const CREW_HELMET: Record<
     { position: B(36168, 6012), normal: B(42180, 1503), index: B(43684, 5700) },
   ],
   visor: [
-    { position: B(49384, 3276), normal: B(52660, 819), index: B(53480, 1920) },
-    { position: B(55400, 1116), normal: B(56516, 279), index: B(56796, 714) },
+    { position: B(49384, 2460), normal: B(51844, 615), index: B(52460, 1920) },
+    { position: B(54380, 1008), normal: B(55388, 252), index: B(55640, 720) },
   ],
   vents: [
-    { position: B(57512, 1824), normal: B(59336, 456), index: B(59792, 1200) },
-    { position: B(60992, 924), normal: B(61916, 231), index: B(62148, 636) },
+    { position: B(56360, 1824), normal: B(58184, 456), index: B(58640, 1200) },
+    { position: B(59840, 924), normal: B(60764, 231), index: B(60996, 636) },
   ],
   hinges: [
-    { position: B(62784, 828), normal: B(63612, 207), index: B(63820, 762) },
-    { position: B(64584, 576), normal: B(65160, 144), index: B(65304, 528) },
+    { position: B(61632, 1236), normal: B(62868, 309), index: B(63180, 1140) },
+    { position: B(64320, 576), normal: B(64896, 144), index: B(65040, 528) },
   ],
 };

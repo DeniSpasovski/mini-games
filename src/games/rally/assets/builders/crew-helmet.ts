@@ -170,17 +170,6 @@ function tint(pieces: Painted[], f: At | At[], color: string): Painted[] {
 /** Distance round the shell from the front centre (m, signed), for outlines drawn on it. */
 const round = (x: number, z: number): number => Math.atan2(x, z) * WRAP;
 
-/** Distance to a rounded box (negative inside). */
-function roundBox(x: number, y: number, w: number, h: number, r: number) {
-  const dx = Math.abs(x) - (w - r);
-  const dy = Math.abs(y) - (h - r);
-  return (
-    Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) +
-    Math.min(Math.max(dx, dy), 0) -
-    r
-  );
-}
-
 /** A grid surface: `rows` of `cols` points, closed round. */
 function tube(rows: [number, number, number][][]): Surf {
   const nr = rows.length;
@@ -501,17 +490,10 @@ export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
     }
     gloss = rest;
   }
+  // The chin vents' surrounds are part of the shell: painted with it.
+  const vents = surfOf(CREW_HELMET.vents[lod]);
+  if (vents) gloss.push({ s: vents, color: look.base });
   for (const [f, color] of look.layers) gloss = tint(gloss, f, color);
-  // Two slots on the brow (the chin's vents are modelled).
-  gloss = tint(
-    gloss,
-    (x, y, z) =>
-      z > 0
-        ? -roundBox(Math.abs(x) - 0.042, y - 0.108, 0.013, 0.0055, 0.005)
-        : -1,
-    RUBBER,
-  );
-
   // The visor, its sun strip along the top.
   {
     const visor = surfOf(CREW_HELMET.visor[lod])!;
@@ -526,7 +508,6 @@ export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
     );
   }
   const fitted: [HelmetMesh | null, string, Painted[]][] = [
-    [CREW_HELMET.vents[lod], '#26282d', matt],
     [CREW_HELMET.hinges[lod], '#17191d', gloss],
   ];
   for (const [mesh, color, to] of fitted) {
@@ -537,26 +518,38 @@ export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
   // The head in its balaclava, dark: what the vents and the edges of the eye port show.
   matt.push({ s: head(hi ? 10 : 8, hi ? 6 : 5), color: '#0d0e11' });
 
-  // Tether posts of the head restraint: a small boss either side at the back.
-  for (const sd of [1, -1]) {
-    const [px, py, pz] = HELMET_POST;
-    const at = onShell(bare, Math.atan2(px * sd, pz), py);
+  /** A small domed boss standing on the shell, `phi` round from the front at height `y`. */
+  const boss = (
+    phi: number,
+    y: number,
+    r: number,
+    color: string,
+    to: Painted[],
+  ): void => {
+    const at = onShell(bare, phi, y);
     const l = Math.hypot(at[0], at[2]);
     const n: [number, number, number] = [at[0] / l, 0, at[2] / l];
     const t: [number, number, number] = [-n[2], 0, n[0]];
-    const disc = (r: number, out: number) =>
+    const disc = (radius: number, out: number) =>
       Array.from({ length: 8 }, (_, i) => {
         const a = (i / 8) * Math.PI * 2;
         return [
-          at[0] + n[0] * out + t[0] * Math.cos(a) * r,
-          at[1] + Math.sin(a) * r,
-          at[2] + n[2] * out + t[2] * Math.cos(a) * r,
+          at[0] + n[0] * out + t[0] * Math.cos(a) * radius,
+          at[1] + Math.sin(a) * radius,
+          at[2] + n[2] * out + t[2] * Math.cos(a) * radius,
         ] as [number, number, number];
       });
-    gloss.push({
-      s: tube([disc(0.012, 0), disc(0.011, 0.006), disc(0.0005, 0.0065)]),
-      color: '#b9bcc2',
+    to.push({
+      s: tube([disc(r, 0), disc(r * 0.9, r / 2), disc(r / 24, r * 0.54)]),
+      color,
     });
+  };
+
+  // Tether posts of the head restraint either side at the back, and (close up) the model's button below each pivot.
+  for (const sd of [1, -1]) {
+    const [px, py, pz] = HELMET_POST;
+    boss(Math.atan2(px * sd, pz), py, 0.012, '#b9bcc2', gloss);
+    if (hi) boss(1.5 * sd, -0.041, 0.008, '#17191d', gloss);
   }
 
   // Close up: the intercom plug low on the left at the back with its lead.
