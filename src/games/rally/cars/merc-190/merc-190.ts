@@ -224,6 +224,7 @@ export const merc190: CarDef = {
         cushion: 0.44,
         back: [-0.32, 0.5, -0.42, 0.95],
         drop: 0.06,
+        parts: ['interior'],
       },
       wheel: { at: [0.331, 0.793, 0.223], r: 0.173, tilt: 28.7 },
       roof: 1.29,
