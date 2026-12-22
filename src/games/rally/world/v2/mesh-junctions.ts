@@ -537,6 +537,13 @@ function cornerOnLot(field: NetField, poly: number[]): boolean {
   return field.onLot((x * 2) / poly.length, (z * 2) / poly.length);
 }
 
+/** A corner's sidewalk that lies on the survey's roadbed all along. */
+function cornerInStreet(field: NetField, poly: number[]): boolean {
+  for (let k = 0; k < poly.length; k += 2)
+    if (!field.roadbed(poly[k], poly[k + 1])) return false;
+  return true;
+}
+
 export function junctionSurface(
   field: NetField,
   j: Junction,
@@ -667,6 +674,9 @@ export function junctionSurface(
     for (let k = 0; k < c.poly.length && !onPlaza; k += 2)
       onPlaza = field.plazaDrawn(c.poly[k], c.poly[k + 1], 0) !== undefined;
     if (onPlaza || cornerOnLot(field, c.poly)) continue;
+    // (one wholly out on the survey's roadbed: the street runs on there, as the streets' own sidewalks do not stand in
+    // it, `wayEdges` - Union Tpke along the parkway wall, 7 170 m)
+    if (cornerInStreet(field, c.poly)) continue;
     const acc = fill(c.poly, 'sidewalk', c.rise, SIDEWALK_TEX);
     // kerb face along the junction side
     const kerb = tiles.at('kerb', cx, cz);
