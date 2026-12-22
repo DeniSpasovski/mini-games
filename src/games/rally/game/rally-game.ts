@@ -3199,7 +3199,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         1.8 + Math.random() * 1.6,
         0.6 + Math.random() * 0.6,
         this.sprayColor,
-        (0.07 + 0.05 * Math.min(1, speed / 30)) * wet,
+        (0.1 + 0.06 * Math.min(1, speed / 30)) * wet,
       );
     }
   }
