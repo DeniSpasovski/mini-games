@@ -125,7 +125,8 @@ export const MARKINGS: RoadMarking[] = [
 
 /**
  * The same crossroad drawn by the network (roads 2.5, `NetworkDef.stageOnNetwork`): the third lane is data on the stage
- * road's property track and the network paints the lines from it (world/v2/mesh.ts `laneLines`) in place of the lines
+ * road's property track and the network paints the lines from it (world/v2/mesh-paint.ts `laneLines`) in place of the
+ * lines
  * of `MARKINGS` (`CROSSROAD_LINES`): two lanes uphill, the downhill lane keeping `CENTRE` from the left edge, white
  * paint, the double centre line to 490 m, no centre or left edge line across the side street's mouth. The arrows stay paint.
  */

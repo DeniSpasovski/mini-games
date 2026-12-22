@@ -341,7 +341,7 @@ export interface RoadProps {
   centre?: CentreLine;
   /**
    * Edge lines left out over the stretch (a side road's mouth). A stretch with its own `lines` opens its edges only
-   * here; tile lines (`Surfacing.plain`) also stop by themselves where an edge opens (v2/mesh.ts `stageLines`).
+   * here; tile lines (`Surfacing.plain`) also stop by themselves where an edge opens (v2/mesh-paint.ts `stageLines`).
    */
   gap?: 'left' | 'right' | 'both';
 }

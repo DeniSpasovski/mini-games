@@ -158,7 +158,8 @@ const GRADE_UNDER = 0.3;
 const PORTAL_PAST_END = 3;
 
 /**
- * The land rises behind a cut wall this far behind its face (hidden by the wall body + its coping, mesh.ts WALL_BACK):
+ * The land rises behind a cut wall this far behind its face (hidden by the wall body + its coping, mesh-base.ts
+ * WALL_BACK):
  * no wider than the coping, or a trench opens behind it; more than a coarse terrain cell, so no far-LOD triangle spans
  * from the road level to the retained earth in front of the face (green spikes at the wall foot).
  */
@@ -200,13 +201,14 @@ const REACH = 16;
  * through it in teeth; the slope lies behind the wall. More than a 1 m cell's diagonal.
  */
 const WALL_CELL = 1.6;
-/** A cut wall's coping depth behind its face (mesh.ts WALL_BACK): `onWallTop`. */
+/** A cut wall's coping depth behind its face (mesh-base.ts WALL_BACK): `onWallTop`. */
 const WALL_TOP_BACK = 3.1;
 /** ... of which the stone coping and the rim right behind it (m): no trunk there wherever the land lies. */
 const WALL_COPING_KEEP = 1;
 /**
  * Behind a cut wall carrying a street's edge its cap's paving reaches on to that street, this far past the wall line at
- * most (mesh.ts WALL_BACK + CAP_REACH + its margin, m); the drawn land there stays this far over the wall's top (under
+ * most (mesh-base.ts WALL_BACK + CAP_REACH + its margin, m); the drawn land there stays this far over the wall's top
+ * (under
  * the paving, which lies at the top + its coping's 0.12).
  */
 const CARRIED_PAD = 9.5;
@@ -230,7 +232,7 @@ const STRIP_FLAT = 0.2;
 /** `stepCut`: the band inside a step's face whose drawn terrain drops (m; under the slab's full sink further in). */
 const STEP_CELL = 1.4;
 
-/** `stepCut`: the deepest drop (m), the depth of the face over it (mesh.ts `FACE_MAX`). */
+/** `stepCut`: the deepest drop (m), the depth of the face over it (mesh-base.ts `FACE_MAX`). */
 const STEP_FACE = 4;
 
 /**
@@ -967,7 +969,7 @@ export class NetField {
 
   /**
    * How far (x, z) lies inside the wall lines of a road in the trench below a plaza (m, < 0 outside them all; tunnel
-   * or not): with the portal line, the edge the plaza paving is clipped to (mesh.ts `plazaSurface`).
+   * or not): with the portal line, the edge the plaza paving is clipped to (mesh-junctions.ts `plazaSurface`).
    */
   cutLateral(x: number, z: number, toPortal = false): number {
     let best = -Infinity;
@@ -1265,7 +1267,9 @@ export class NetField {
     return undefined;
   }
 
-  /** The plaza's paving as its mesh draws it (mesh.ts `plazaSurface`): just under a street running onto it. */
+  /**
+   * The plaza's paving as its mesh draws it (mesh-junctions.ts `plazaSurface`): just under a street running onto it.
+   */
   plazaPaving(x: number, z: number): number | undefined {
     const h = this.plazaDrawn(x, z, PLAZA_UNDER);
     if (h === undefined) return undefined;
@@ -2137,7 +2141,7 @@ export class NetField {
       side[0].d + side[1].d < BETWEEN_MAX;
     if (between2) {
       // (a narrow strip beside a road a storey higher, too steep for a bank: level with the lower edge, the higher
-      // road's slab side drops to it as a face - mesh.ts `slabSkirt`)
+      // road's slab side drops to it as a face - mesh-ways.ts `slabSkirt`)
       // (a narrow strip, under STRIP_MAX: one plane edge to edge - the 1 m mesh draws anything else as waves)
       const [a, b] = side;
       const dh = Math.abs(a.E - b.E);
@@ -2246,7 +2250,8 @@ export class NetField {
     }
     if (!onMesh && edges.length > 1) {
       // a narrow strip between two roads' edges: one plane edge to edge, or level with the lower edge where too steep
-      // for a bank (the higher road's slab side / kerb back drops to it as a face, mesh.ts) - continuous, so the 1 m
+      // for a bank (the higher road's slab side / kerb back drops to it as a face, mesh-ways.ts) - continuous, so the 1
+      // m
       // mesh draws no waves
       let a = edges[0];
       for (const e of edges) if (e.d < a.d) a = e;
@@ -2292,7 +2297,7 @@ export class NetField {
       if (pair) {
         const [a, b] = pair;
         // (too steep for a bank - a road beside another a storey lower: the strip lies level with the lower edge
-        // and the higher road's slab side drops to it as a face, mesh.ts `slabSkirt`)
+        // and the higher road's slab side drops to it as a face, mesh-ways.ts `slabSkirt`)
         foot = Math.min(foot, stripHeight(a.E, b.E, a.d, b.d));
       } else
         for (const v of verge) {
@@ -2616,7 +2621,8 @@ export class NetField {
    * The road slab cut (world/road-slab.ts rules, v2 sections): how far the DRAWN terrain sinks at (x, z) - physics keeps
    * `ground`. Under a paved way's pavement and a junction's paving the cut reaches `SLAB_SINKS.asphalt` over the first
    * SINK_RAMP m inside the edge (the 1 m mesh dips under the road, not beside it); just past a kerbless edge the verge
-   * lies EDGE_DROP lower, easing back over EDGE_EASE m, so the slab's side (the skirt, v2/mesh.ts) shows. Not under
+   * lies EDGE_DROP lower, easing back over EDGE_EASE m, so the slab's side (the skirt, v2/mesh-ways.ts) shows. Not
+   * under
    * decks (no ground there).
    */
   meshSink(x: number, z: number): number {
@@ -2770,7 +2776,8 @@ export class NetField {
             Math.min(1, (PLAZA_EASE - e) / (PLAZA_EASE - 1)),
         );
     }
-    // under the paving a wall carrying a street's edge reaches on with to that street (mesh.ts CAP_REACH): the drawn
+    // under the paving a wall carrying a street's edge reaches on with to that street (mesh-base.ts CAP_REACH): the
+    // drawn
     // land no higher than it, never coming through it in grass patches (Cypress Hills St, 1 990 m)
     const pad = this.carriedPad(x, z);
     if (pad !== undefined) sink = Math.max(sink, this.ground(x, z) - pad);
@@ -2848,7 +2855,8 @@ export class NetField {
   /**
    * The top of a cut wall (not a lane's or a wing's) that (x, z) lies behind, out to `reach` past its face,
    * with a street or sidewalk just behind at that top: the city street space's level there where nothing is drawn
-   * (mesh.ts `streetSpacePoints`), whether or not the wall carries a street's edge. Only once the walls are decided.
+   * (mesh-street-space.ts `streetSpacePoints`), whether or not the wall carries a street's edge. Only once the walls
+   * are decided.
    */
   cutWallTop(
     x: number,
@@ -2908,7 +2916,8 @@ export class NetField {
   }
 
   /**
-   * (x, z) on a cut wall's top (its face out to the coping's back edge, mesh.ts WALL_BACK, + `pad`) or a fill wall's
+   * (x, z) on a cut wall's top (its face out to the coping's back edge, mesh-base.ts WALL_BACK, + `pad`) or a fill
+   * wall's
    * face: no tree or bush stands there (they stood rooted in the grey coping, 6 750 m).
    */
   onWallTop(x: number, z: number, pad = 0): boolean {
@@ -2971,7 +2980,7 @@ export class NetField {
           low = this.net.surfaceAt(w, p.i, p.f, left ? footW : -footW);
         } else {
           // (not under the road's own pavement: only the drawn verge / fill between it and the face)
-          // (the whole strip from the pavement edge: it lies under the wall's concrete bed, `mesh.ts` walls)
+          // (the whole strip from the pavement edge: it lies under the wall's concrete bed, `mesh-walls.ts` walls)
           if (u > tf || u <= fillBedFrom(w, left)) continue;
           const out = tf + 0.6 - u;
           low = this.ground(x + nx * out, z + nz * out, w);
@@ -3535,7 +3544,7 @@ export class NetField {
 
   /**
    * On a road's pavement (`occupied` carriageway, no footpath) or in a junction a road runs into - not a junction of
-   * footpaths alone (a trail's own crossing: the trails' ribbons draw it, v2/mesh.ts `trailRibbon`). `walks`: its kerbs
+   * footpaths alone (a trail's own crossing: the trails' ribbons draw it, v2/mesh-ways.ts `trailRibbon`). `walks`: its kerbs
    * and sidewalks too.
    */
   roadPaved(x: number, z: number, walks = false): boolean {

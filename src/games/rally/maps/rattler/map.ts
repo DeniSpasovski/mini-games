@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { withProfile } from '../../world/v2/profiles';
 import { buildingsFromData } from '../shared/real-map';
 import type {
   PropPlacement,
@@ -197,7 +198,7 @@ export const rattlerMap: MapDef = {
     // (white pine discs read teal-blue from above: a muted green a little lighter than the hemlock's)
     colorAs: { white_pine: '#384836' },
   },
-  network: {
+  network: withProfile('network', {
     data: network as unknown as NetworkData,
     pack: 'pa-forest',
     surveyed: {
@@ -226,7 +227,7 @@ export const rattlerMap: MapDef = {
         ],
       },
     },
-  },
+  }),
   buildings: buildingsFromData(data.buildings),
   horizon: horizon as HorizonDef,
   terrain: {
