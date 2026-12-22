@@ -113,6 +113,36 @@ export function ring(
   }
 }
 
+/**
+ * A narrow box along a wall that is only ever seen from the front and from above (a sill: `face` 1) or below (a gutter
+ * or shutter box: `face` -1): those two faces alone.
+ */
+export function ledge(
+  l: Local,
+  key: MatKey,
+  w: Wall,
+  [s0, s1]: [number, number],
+  [y0, y1]: [number, number],
+  [o0, o1]: [number, number],
+  color: Paint,
+  face: 1 | -1 = 1,
+): void {
+  quad(l, key, w, [s0, s1], [y0, y1], o1, color);
+  const y = face > 0 ? y1 : y0;
+  l.fan(
+    key,
+    [
+      onWall(w, s0, y, o0),
+      onWall(w, s1, y, o0),
+      onWall(w, s1, y, o1),
+      onWall(w, s0, y, o1),
+    ],
+    color,
+    [0, face, 0],
+    (p) => [p[0] + p[2], p[1]],
+  );
+}
+
 /** A bar of cross-section `wide` x `high` from `a` to `b` (ridge caps, gutters, posts, rails). */
 export function beam(
   l: Local,

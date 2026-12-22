@@ -6,8 +6,8 @@ import {
   type V3,
   type Wall,
 } from '../../ajvatovci/hilltop/build/shapes';
-import { tileKey, type Bucket } from '../../ajvatovci/start-row/build/kit';
-import { beam, cross, dot, quad, ring, shape, sub, unit } from './geom';
+import type { Bucket } from '../../ajvatovci/start-row/build/kit';
+import { beam, cross, dot, ledge, quad, ring, shape, sub, unit } from './geom';
 import { PLINTHS, ROOFS, WALLS, type Finish } from './paint';
 import { boxOf, inRing, type Outbuilding, type Solid } from './solids';
 
@@ -28,6 +28,12 @@ export interface VillageEnv {
   /** Is (x, z) inside another building reaching above `y`? */
   blocked: (x: number, z: number, y: number, self?: Solid) => boolean;
 }
+
+/**
+ * The village as two meshes' worth of tiles, split half way along (the stage's mesh budget: road-geometry.test.ts).
+ */
+const tileKey = (_x: number, z: number): string =>
+  z > 700 ? 'village-low' : 'village-high';
 
 const FRAME = '#e9e8e2';
 const BROWN_FRAME = '#66462f';
@@ -257,27 +263,28 @@ function windowAt(
   quad(l, 'paint', w, [b, b + f], [y0, y1], 0.05, o.frame);
   if (wide > 0.75)
     quad(l, 'paint', w, [s - 0.025, s + 0.025], [y0, y1], 0.055, o.frame);
-  beam(
+  ledge(
     l,
     'paint',
-    onWall(w, a - 0.12, y0 - f - 0.03, 0.06),
-    onWall(w, b + 0.12, y0 - f - 0.03, 0.06),
-    0.13,
-    0.05,
+    w,
+    [a - 0.12, b + 0.12],
+    [y0 - f - 0.055, y0 - f],
+    [0, 0.12],
     SILL,
   );
   // (a roller shutter part way down, its slats)
   if (o.lowered)
     quad(l, 'roller', w, [a, b], [y1 - high * o.lowered, y1], 0.045, '#e4e3dd');
   if (o.shutter)
-    beam(
+    ledge(
       l,
       'paint',
-      onWall(w, a - f, y1 + f + 0.11, 0.05),
-      onWall(w, b + f, y1 + f + 0.11, 0.05),
-      0.11,
-      0.22,
+      w,
+      [a - f, b + f],
+      [y1 + f, y1 + f + 0.22],
+      [0, 0.1],
       '#d7d6cf',
+      -1,
     );
 }
 
@@ -1105,17 +1112,38 @@ function roofPlane(l: Local, p: Plane, finish: Finish, trim: string): void {
       edge.out,
       () => [0, 0],
     );
-    // Gutter along an eave.
-    if (edge.eave)
-      beam(
-        l,
+    // Gutter along an eave: its front and underside.
+    if (edge.eave) {
+      const at = (q: V3, out: number, dy: number): V3 => [
+        q[0] + edge.out[0] * out,
+        q[1] + dy,
+        q[2] + edge.out[2] * out,
+      ];
+      l.fan(
         'metal',
-        [a[0] + edge.out[0] * 0.07, a[1] - 0.11, a[2] + edge.out[2] * 0.07],
-        [b[0] + edge.out[0] * 0.07, b[1] - 0.11, b[2] + edge.out[2] * 0.07],
-        0.12,
-        0.1,
+        [
+          at(a, 0.12, -0.06),
+          at(b, 0.12, -0.06),
+          at(b, 0.12, -0.17),
+          at(a, 0.12, -0.17),
+        ],
         METAL,
+        edge.out,
+        () => [0, 0],
       );
+      l.fan(
+        'metal',
+        [
+          at(a, 0, -0.17),
+          at(b, 0, -0.17),
+          at(b, 0.12, -0.17),
+          at(a, 0.12, -0.17),
+        ],
+        METAL,
+        [0, -1, 0],
+        () => [0, 0],
+      );
+    }
   });
 }
 
