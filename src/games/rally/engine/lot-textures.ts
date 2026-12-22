@@ -22,6 +22,7 @@ export type LotTextureId =
   | 'lot_concrete'
   | 'lot_fence'
   | 'lot_roofing'
+  | 'lot_shingles'
   | 'lot_solar'
   | 'lot_barrier'
   | 'lot_sign_mileks'
@@ -622,6 +623,50 @@ export const LOT_DEFS: Record<LotTextureId, LotTexDef> = {
         });
       }
       grit(ctx, w, h, 783, 3000, 0.08);
+    },
+  },
+  lot_shingles: {
+    // 2 m x 2 m. Bitumen shingles: courses 0.145 m high (v up the slope), tabs 0.33 m wide, every other course half a
+    // tab over; each tab its own shade, a shadow under each course's lower edge and in the slots. Tint with the vertex colour.
+    name: 'Lot: bitumen roof shingles (2 m)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, w, h) {
+      const rng = new Rng(785);
+      const rows = 14;
+      const tabs = 6;
+      const rh = h / rows;
+      const tw = w / tabs;
+      for (let r = 0; r < rows; r++) {
+        const y = r * rh;
+        for (let c = 0; c <= tabs; c++) {
+          const x = (c - (r % 2) / 2) * tw;
+          // (the tab over the right edge is the one cut by the left: the courses run on)
+          const k = 176 + 44 * lattice(c % tabs, r, 0, 786);
+          ctx.fillStyle = `rgb(${k},${k},${k * 0.97})`;
+          ctx.fillRect(x, y, tw + 1, rh + 1);
+          ctx.fillStyle = 'rgba(20,20,18,0.45)';
+          ctx.fillRect(x, y + rh * 0.12, 2, rh * 0.88);
+        }
+        ctx.fillStyle = 'rgba(15,15,13,0.5)';
+        ctx.fillRect(0, y, w, 3);
+        ctx.fillStyle = 'rgba(15,15,13,0.2)';
+        ctx.fillRect(0, y + 3, w, 3);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(0, y + rh - 2.5, w, 2.5);
+      }
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = [rng.next() * w, rng.next() * h];
+        const rad = rng.range(40, 90);
+        wrap(w, h, x, y, rad, (px, py) => {
+          const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
+          g.addColorStop(0, 'rgba(40,42,30,0.16)');
+          g.addColorStop(1, 'rgba(40,42,30,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+        });
+      }
+      grit(ctx, w, h, 787, 9000, 0.12);
     },
   },
   lot_solar: {

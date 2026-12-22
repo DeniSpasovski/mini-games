@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { paint } from '../../engine/geo';
-import { GLOVE, HAT, LEATHER, REFLECT, RIB, tag } from './people-parts';
+import { GLOVE, HAT, LEATHER, REFLECT, RIB, tag, cellUV } from './people-parts';
 
 /**
  * What a rally crew wears and holds in the car besides the suit (crew.ts): gloves closed round the steering wheel or
@@ -191,7 +191,21 @@ export function strap(
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('normal', new BufferAttribute(new Float32Array(nrm), 3));
-  return tag(paint(g, color), cell);
+  if (cell !== RIB) return tag(paint(g, color), cell);
+  // Webbing: fine ribs along the strap (the rib cell's stripes, a few of them across its width, whatever its length),
+  // and where it lies, for the suit under it to take its shade.
+  paint(g, color);
+  const uv = new Float32Array((pos.length / 3) * 2);
+  // Six corners per quad: across it at its corners 0, 1, 1 / 0, 1, 1 (see the triangles above).
+  const faceWidth = walls ? [0, 0.34, 0] : [0.34];
+  for (let i = 0; i < pos.length / 3; i++) {
+    const k = walls ? Math.floor(i / 6) % 3 : 0;
+    const across = [0, 1, 0, 1, 1, 0][i % 6] * faceWidth[k];
+    uv.set(cellUV(RIB, across, 0.5), i * 2);
+  }
+  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.userData.strap = { pts, width };
+  return tag(g, -1);
 }
 
 /** A box given by its centre and three half axes. */
@@ -260,6 +274,8 @@ export interface Grip {
 }
 
 const KNUCKLE = -0.45;
+/** From the middle of the pace notes to the top edge its sheets are turned over (m, figure frame). */
+export const NOTES_TOP = 0.105;
 
 /** Round the bar: 0 = the back of the hand, a quarter turn = the far side. */
 function roundBar(g: Grip, angle: number, radius: number, along = 0): Vector3 {
@@ -285,6 +301,7 @@ export function gripGlove(
   fore: Vector3,
   color: string,
   hi: boolean,
+  accent = '#2b2e34',
 ): BufferGeometry[] {
   const out: BufferGeometry[] = [];
   const kc = knuckles(g);
@@ -335,15 +352,18 @@ export function gripGlove(
     out.push(solid(pos, idx, color, GLOVE));
   }
 
-  // Fingers: from the knuckle over the bar and back under it.
-  const offs = [0.031, 0.0105, -0.0105, -0.03];
-  offs.forEach((o, f) => {
-    const little = f === 3;
-    const reach = little ? 3.25 : 3.6;
+  // Fingers: from the knuckle over the bar and back under it, varied in length, thickness and spread like a real hand.
+  const fingers: [number, number, number, number][] = [
+    // [bar offset, curl reach, base radius, knuckle lift]
+    [0.032, 3.55, 0.0096, 0.018],
+    [0.011, 3.7, 0.0101, 0.02],
+    [-0.01, 3.52, 0.0096, 0.019],
+    [-0.029, 3.18, 0.0082, 0.017],
+  ];
+  fingers.forEach(([o, reach, rad, lift]) => {
     const angles = [KNUCKLE, 0.55, 1.6, 2.6, reach];
-    const rad = little ? 0.0085 : 0.0098;
     const pts = angles.map((a, i) =>
-      roundBar(g, a, g.r + (i === 0 ? 0.019 : rad + 0.0015), o),
+      roundBar(g, a, g.r + (i === 0 ? lift : rad + 0.0015), o),
     );
     out.push(
       tubeAlong(
@@ -356,6 +376,27 @@ export function gripGlove(
       ),
     );
   });
+
+  // Close up: the padded knuckle panel, a low ridge across the back of the hand.
+  if (hi) {
+    out.push(
+      tubeAlong(
+        [-0.03, 0, 0.031].map((o) =>
+          kc
+            .clone()
+            .addScaledVector(u, o)
+            .addScaledVector(q, o ? 0.0105 : 0.0125)
+            .addScaledVector(axis, o ? -0.012 : -0.009),
+        ),
+        [0.0055, 0.0068, 0.0055],
+        6,
+        accent,
+        LEATHER,
+        q,
+        0.6,
+      ),
+    );
+  }
 
   // Thumb: from the heel of the hand along the near side of the bar.
   {
@@ -394,6 +435,25 @@ export function gripGlove(
       u,
     ),
   );
+  // Close up: the cuff's closure strap, wrapped over the top of the wrist.
+  if (hi) {
+    const u2 = square(fore, u);
+    let q2 = fore.clone().cross(u2).normalize();
+    if (q2.dot(q) < 0) q2 = q2.negate();
+    const c = wrist.clone().addScaledVector(fore, -0.013);
+    const pts: Vector3[] = [];
+    const nor: Vector3[] = [];
+    for (let k = -4; k <= 4; k++) {
+      const a = (k / 4) * 1.25;
+      const n = u2
+        .clone()
+        .multiplyScalar(Math.sin(a))
+        .addScaledVector(q2, Math.cos(a));
+      pts.push(c.clone().addScaledVector(n, 0.0368));
+      nor.push(n);
+    }
+    out.push(strap(pts, nor, 0.017, 0.0022, accent, LEATHER));
+  }
   return out;
 }
 
@@ -432,48 +492,96 @@ export function camLock(
     solid(pos, idx, '#b4b7bd', REFLECT),
     slab(
       at.clone().addScaledVector(nor, 0.019),
-      s.clone().multiplyScalar(0.016),
+      s.clone().multiplyScalar(0.018),
       t.clone().multiplyScalar(0.005),
-      nor.clone().multiplyScalar(0.003),
-      '#2a2b2f',
+      nor.clone().multiplyScalar(0.0035),
+      '#26272b',
       LEATHER,
+    ),
+    slab(
+      at.clone().addScaledVector(nor, 0.0215),
+      s.clone().multiplyScalar(0.008),
+      t.clone().multiplyScalar(0.0035),
+      nor.clone().multiplyScalar(0.0018),
+      '#c8ccd2',
+      REFLECT,
     ),
   ];
 }
 
 /**
- * The pace notes: a wire-bound A5 book open on one page. `at` its centre, `up` along the page away from the reader,
- * `nor` out of the page.
+ * The pace notes: a wire-bound A5 book open on one page with a subtle natural arch. `at` its centre, `up` along the
+ * page away from the reader, `nor` out of the page.
  */
 export function notes(
   at: Vector3,
   up: Vector3,
   nor: Vector3,
-): BufferGeometry[] {
+  hi = true,
+): { pad: BufferGeometry[]; sheet: BufferGeometry[] } {
   const side = up.clone().cross(nor).normalize();
   const w = 0.074;
   const h = 0.105;
+  const pw = w - 0.003;
+  const ph = h - 0.003;
+  /** Subtle page curl lifting off the backing near the middle of the sheet (u in [-1, 1], -1 = spine). */
+  const arch = (u: number): number => {
+    const t = Math.max(0, Math.min(1, (u + 1) * 0.5));
+    return 0.0055 * Math.sin(t * Math.PI * 0.92);
+  };
   const out = [
-    // Cover and the pages on it.
+    // Rigid backing board and a slightly offset folded-back page stack behind it.
     slab(
-      at.clone().addScaledVector(nor, -0.004),
+      at.clone().addScaledVector(nor, -0.0045),
       side.clone().multiplyScalar(w),
       up.clone().multiplyScalar(h),
-      nor.clone().multiplyScalar(0.004),
+      nor.clone().multiplyScalar(0.0035),
       '#23262b',
       HAT,
     ),
     slab(
-      at.clone().addScaledVector(nor, 0.003),
-      side.clone().multiplyScalar(w - 0.003),
-      up.clone().multiplyScalar(h - 0.003),
-      nor.clone().multiplyScalar(0.003),
-      '#f1efe6',
+      at.clone().addScaledVector(nor, -0.0005).addScaledVector(side, -0.002),
+      side.clone().multiplyScalar(pw - 0.001),
+      up.clone().multiplyScalar(ph - 0.001),
+      nor.clone().multiplyScalar(0.002),
+      '#d8d4c8',
       HAT,
     ),
   ];
-  // A page of notes: a few lines of calls with a rule under each, some marked with a highlighter; wire binding down
-  // the left edge.
+  // Gently bowed open page built from flat strips so it reads like paper instead of a rigid tablet.
+  const cols = hi ? 6 : 2;
+  for (let c = 0; c < cols; c++) {
+    const u0 = -1 + (2 * c) / cols;
+    const u1 = -1 + (2 * (c + 1)) / cols;
+    const um = (u0 + u1) * 0.5;
+    const a0 = arch(u0);
+    const a1 = arch(u1);
+    const am = (a0 + a1) * 0.5;
+    const sx = ((u1 - u0) * pw) / 2;
+    const slope = Math.atan2(a1 - a0, (u1 - u0) * pw);
+    const sDir = side
+      .clone()
+      .multiplyScalar(Math.cos(slope))
+      .addScaledVector(nor, Math.sin(slope));
+    const nDir = nor
+      .clone()
+      .multiplyScalar(Math.cos(slope))
+      .addScaledVector(side, -Math.sin(slope));
+    out.push(
+      slab(
+        at
+          .clone()
+          .addScaledVector(side, um * pw)
+          .addScaledVector(nor, 0.003 + am),
+        sDir.multiplyScalar(sx + 0.0004),
+        up.clone().multiplyScalar(ph),
+        nDir.multiplyScalar(0.0016),
+        '#f1efe6',
+        HAT,
+      ),
+    );
+  }
+  // A page of notes: lines of calls with a rule under each, some marked with a highlighter, riding on the arch.
   const mark = (
     row: number,
     x0: number,
@@ -482,16 +590,28 @@ export function notes(
     lift: number,
     color: string,
   ): void => {
+    const xm = (x0 + x1) * 0.5;
+    const a0 = arch(x0);
+    const a1 = arch(x1);
+    const slope = Math.atan2(a1 - a0, (x1 - x0) * w || 1);
+    const sDir = side
+      .clone()
+      .multiplyScalar(Math.cos(slope))
+      .addScaledVector(nor, Math.sin(slope));
+    const nDir = nor
+      .clone()
+      .multiplyScalar(Math.cos(slope))
+      .addScaledVector(side, -Math.sin(slope));
     out.push(
       slab(
         at
           .clone()
-          .addScaledVector(nor, 0.006 + lift)
+          .addScaledVector(nor, 0.0052 + arch(xm) + lift)
           .addScaledVector(up, h * (0.7 - row * 0.34))
-          .addScaledVector(side, w * (x0 + x1) * 0.5),
-        side.clone().multiplyScalar((w * (x1 - x0)) / 2),
+          .addScaledVector(side, w * xm),
+        sDir.multiplyScalar(Math.hypot((w * (x1 - x0)) / 2, (a1 - a0) / 2)),
         up.clone().multiplyScalar(tall),
-        nor.clone().multiplyScalar(0.0003),
+        nDir.multiplyScalar(0.0003),
         color,
         HAT,
       ),
@@ -540,24 +660,42 @@ export function notes(
     });
     mark(r + 0.22, row[0][0], row[row.length - 1][1], 0.0008, 0, INK);
   });
-  out.push(
-    tubeAlong(
-      [
+  // Individual spiral wire rings down the left spine edge (open ends tuck into the binding).
+  const rings = hi ? 7 : 3;
+  const ringSegs = hi ? 5 : 3;
+  for (let i = 0; i < rings; i++) {
+    const ry = -h + 0.015 + (2 * (h - 0.015) * i) / (rings - 1);
+    const pts: Vector3[] = [];
+    for (let k = 0; k <= ringSegs; k++) {
+      const ang = -Math.PI * 0.65 + (k / ringSegs) * Math.PI * 1.4;
+      pts.push(
         at
           .clone()
-          .addScaledVector(side, -w)
-          .addScaledVector(up, -h + 0.006),
-        at
-          .clone()
-          .addScaledVector(side, -w)
-          .addScaledVector(up, h - 0.006),
-      ],
-      [0.006, 0.006],
-      6,
-      '#2a2b2f',
-      HAT,
-      nor,
-    ),
-  );
-  return out;
+          .addScaledVector(up, ry)
+          .addScaledVector(side, -w - 0.002 + Math.cos(ang) * 0.0065)
+          .addScaledVector(nor, 0.001 + Math.sin(ang) * 0.0065),
+      );
+    }
+    out.push(
+      tubeAlong(
+        pts,
+        pts.map(() => 0.0019),
+        4,
+        '#2c2e34',
+        HAT,
+        up,
+        1,
+        [false, false],
+      ),
+    );
+  }
+  // The sheet that gets turned over: the open page once more, a hair above itself. Close up only.
+  const sheet = out.slice(2, hi ? undefined : 2).map((g) => {
+    const c = g
+      .clone()
+      .translate(nor.x * 0.0008, nor.y * 0.0008, nor.z * 0.0008);
+    c.userData = { ...g.userData };
+    return c;
+  });
+  return { pad: out, sheet };
 }

@@ -441,6 +441,7 @@ export class World implements GroundProvider {
         fieldAngle: map.landcover?.fields?.angle,
         stageId: map.id,
         treeSetback: map.treeSetback,
+        openGround: map.openGround,
         treeCrownClear: map.treeCrownClear,
         treeCrownHigh: map.treeCrownHigh,
         heroTrees: map.heroTrees,
