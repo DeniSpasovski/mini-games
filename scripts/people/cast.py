@@ -104,15 +104,11 @@ def build(spec):
     return base, rig, parts, eye
 
 
-def tuck(lower, upper):
-    """Pushes the lower garment just under the upper one where they overlap, so it cannot poke through."""
+def tuck(lower, upper, lift=False):
+    """Pushes the lower garment just under the upper one where they overlap, so it cannot poke through. `lift`: the
+    upper one also stands clear of what still shows under it (a waistband cutting a ragged line through a hem)."""
     co = [v.co.copy() for v in upper.data.vertices]
     polys = [list(f.vertices) for f in upper.data.polygons]
-    uses = {}
-    for f in polys:
-        for i in range(len(f)):
-            e = tuple(sorted((f[i], f[(i + 1) % len(f)])))
-            uses[e] = uses.get(e, 0) + 1
     bvh = BVHTree.FromPolygons(co, polys)
 
     for v in lower.data.vertices:
@@ -125,6 +121,18 @@ def tuck(lower, upper):
         if out < -0.006 or (away - nor * out).length > 0.008:
             continue
         v.co = loc - nor * 0.008
+    if not lift:
+        return
+    under = BVHTree.FromPolygons([v.co.copy() for v in lower.data.vertices],
+                                 [list(f.vertices) for f in lower.data.polygons])
+    for v in upper.data.vertices:
+        loc, nor, _, _ = under.find_nearest(v.co, 0.02)
+        if loc is None:
+            continue
+        away = v.co - loc
+        out = away.dot(nor)
+        if out < 0.007 and (away - nor * out).length < 0.008:
+            v.co = loc + nor * 0.007
 
 
 def texture_of(obj):
@@ -573,7 +581,7 @@ def person(name, out_dir):
     base, rig, objs, eye = build(spec)
     named = {o.name.split('.', 1)[-1]: o for o, _ in objs}
     for lower, upper in spec.get('tuck', ()):
-        tuck(named[lower], named[upper])
+        tuck(named[lower], named[upper], upper in spec.get('lift', ()))
     rig.data.pose_position = 'REST'
     bpy.context.view_layer.update()
     parts = []
