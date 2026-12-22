@@ -66,8 +66,13 @@ const CELL = 2;
 const key = (x: number, z: number) =>
   `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
-/** The road group's upward triangles in world space, bucketed by XZ cell. */
+/**
+ * The road group's upward triangles in world space, bucketed by XZ cell. On a map that keeps its v1 ground
+ * (`NetworkDef.stageKept`) the network's paving is draped on it: a face is as steep as the ground there (Ajvatovci's
+ * village lanes cross steps of up to 2.5 m in 1 m).
+ */
 function surface(world: World) {
+  const upward = world.map.network?.stageKept ? 0.3 : 0.6;
   const road = buildRoadMesh(world);
   road.updateMatrixWorld(true);
   const tris: number[] = [];
@@ -122,7 +127,7 @@ function surface(world: World) {
         continue;
       }
       // up-facing in either winding (double-sided paint) counts as surface
-      if (Math.abs(cy) / len < 0.6) continue;
+      if (Math.abs(cy) / len < upward) continue;
       tris.push(a[0], a[2], b[0], b[2], c[0], c[2]);
     }
   });
