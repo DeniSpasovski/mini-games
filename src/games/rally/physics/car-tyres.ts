@@ -118,11 +118,14 @@ export function sizeFactors(s: TyreSize): SizeFactors {
 /**
  * A soaked surface (wet = 1) against a dry one, for a tyre with `wetLoss` 1 (Mixed): peak grip, the grip left sliding
  * and the dust. Wet asphalt keeps ~70-80 % of its dry friction on a treaded tyre (road research: 0.8-0.9 dry, 0.5-0.7
- * wet); compacted gravel barely changes (the water binds the dust), clay dirt, grass and painted rock go greasy. Mud and
- * snow are already wet. Other tyres lose `wetLoss` times as much (`TyreDef.wetLoss`), never more than the whole.
+ * wet); clay dirt, grass and painted rock go greasy. Mud and snow are already wet. Other tyres lose `wetLoss` times as
+ * much (`TyreDef`), `mudLoss` times on soft ground, never more than the whole.
+ *
+ * `soft` 0..1: ground that soaks the water up. Damp it holds (light rain binds the dust: little is lost); in a downpour
+ * its top turns to mud that gives way under the tyre (`SOFT`: more slip before the grip peaks, more drag).
  */
 export const WET: Readonly<
-  Record<SurfaceId, { mu: number; slide: number; dust: number }>
+  Record<SurfaceId, { mu: number; slide: number; dust: number; soft?: number }>
 > = {
   tarmac: { mu: 0.75, slide: 0.9, dust: 0.2 },
   // (city surfaces of the v2 road engine: asphalt and concrete like tarmac, road paint goes greasy)
@@ -131,13 +134,19 @@ export const WET: Readonly<
   paint: { mu: 0.6, slide: 0.85, dust: 0.2 },
   tarmac_gravel: { mu: 0.78, slide: 0.92, dust: 0.2 },
   rock: { mu: 0.72, slide: 0.88, dust: 0.2 },
-  gravel: { mu: 0.95, slide: 1, dust: 0.25 },
-  gravel_loose: { mu: 0.92, slide: 1, dust: 0.3 },
-  dirt: { mu: 0.72, slide: 0.94, dust: 0.15 },
+  gravel: { mu: 0.76, slide: 1, dust: 0.25, soft: 1 },
+  gravel_loose: { mu: 0.74, slide: 1, dust: 0.3, soft: 1 },
+  dirt: { mu: 0.68, slide: 0.94, dust: 0.15, soft: 1 },
   grass: { mu: 0.62, slide: 0.9, dust: 0.2 },
   mud: { mu: 0.95, slide: 1, dust: 1 },
   snow: { mu: 0.95, slide: 1, dust: 1 },
 };
+
+/** Fully soaked soft ground (`WET` `soft`): slip needed for peak grip and rolling drag against the dry surface. */
+const SOFT = { slip: 1.3, rolling: 2.2 };
+
+/** How far ground `wet` 0..1 has gone toward its soaked numbers: soft ground barely while damp (0.7 -> a third). */
+export const soaked = (wet: number, soft = 0): number => wet ** (1 + 2 * soft);
 
 /** A 0..1 share kept on a surface `wet` (0..1) for a tyre that loses `loss` times the Mixed loss. */
 const wetKeep = (keep: number, wet: number, loss: number) =>
@@ -173,18 +182,24 @@ export function carSurfaces(
       const setupMu = 1 + 0.12 * match * rough - 0.06 * match * (1 - rough);
       const setupResponse = 1 + 0.08 * match * (1 - rough);
       const w = WET[base.id];
-      const loss = TYRES[tyre].wetLoss;
+      const soak = soaked(wet, w.soft);
+      const soften = soak * (w.soft ?? 0);
+      const loss = w.soft ? TYRES[tyre].mudLoss : TYRES[tyre].wetLoss;
+      const slip = 1 + (SOFT.slip - 1) * soften;
       table[base.id] = {
         ...base,
-        mu: base.mu * sizeMu * setupMu * wetKeep(w.mu, wet, loss),
+        mu: base.mu * sizeMu * setupMu * wetKeep(w.mu, soak, loss),
         slide: Math.min(
           0.95,
-          base.slide * f.slide * wetKeep(w.slide, wet, loss),
+          base.slide * f.slide * wetKeep(w.slide, soak, loss),
         ),
         dust: base.dust * (1 - (1 - w.dust) * wet),
-        peakSlip: base.peakSlip * f.response * setupResponse,
-        peakAngle: base.peakAngle * f.response * setupResponse,
-        rolling: base.rolling * (1 + (f.plough - 1) * loose),
+        peakSlip: base.peakSlip * f.response * setupResponse * slip,
+        peakAngle: base.peakAngle * f.response * setupResponse * slip,
+        rolling:
+          base.rolling *
+          (1 + (f.plough - 1) * loose) *
+          (1 + (SOFT.rolling - 1) * soften),
       };
     }
     cache.set(key, table);
