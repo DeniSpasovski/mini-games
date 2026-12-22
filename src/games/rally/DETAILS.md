@@ -123,8 +123,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   docked beside the list (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times); the showroom car keeps its
   place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`) and may run behind it. The card's **Details** tab (`MainMenu.minimizer`) minimizes it
   to its description; narrower screens lay it over the map above the buttons. The last picked stage and car are remembered
-  (`rally.settings`, saved on Start); a car that is hidden in the build or unknown falls back to the default car. The livery dropdown (‹ › or left / right step
-  it) is remembered per car at once (`liveries`); low screens show it on top of the card.
+  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`; on top of the card on low screens).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
   card (phones: under the selected stage); left / right (or the pad) step the time; the list cards keep the route, tags and best time.
@@ -1033,8 +1032,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
 - **Liveries:** `model.paints` lists liveries (`design`) and plain colours (that model's factory colours; the maker's classic ones on
   a race car, whose `gltf.liveryParts` follow them). A livery is one number everywhere (settings, `?livery=`, replays): the index in
-  that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`):
-  `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
+  that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`): `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
 - Every car has a body without its GLB: hand-built `model.custom` (Zastava) or `model.profile` (`cars/<car>/profile.ts`,
   baked by `scripts/car-model/side-profile.mjs`): the boxy side outline extruded to the body width with its glass and lamps
   tagged (`cars/shared/profile-body.ts`), shown only if the GLB fails to load. It wears the car's livery, box-projected
@@ -1065,13 +1063,13 @@ between carriageways, colliders off other pavements), the generic world / stage 
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
 - Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed
   (`scripts/car-model/glb-meshopt.mjs`, about half the size, same meshes; `car-glb-meshopt.test.ts` checks every file).
-- **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-helmet.ts` + `crew-gear.ts`): a driver and co-driver in every car whose cockpit
-  shows through its glass. They are built for that car from `model.cockpit` (seat, steering wheel, roof and floor as modelled; `rhd` swaps the
-  seats; measured with `scripts/car-model/cockpit.py`): hips in the seat, hands on the rim of the car's own wheel, the co-driver with the pace
-  notes, closed-visor helmet (no face is drawn), head restraint and harness. Built in the people worker, a mid level by default and the full one
-  when the camera is within a few metres. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one in a demo cockpit.
-  - Suit and helmet match the livery without copying it: a painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives its colours and
-    motif (`CrewLivery`, `cars/shared/livery.ts`); without one the crew wears the paint colour with white panels (`plainCrew`).
+- **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-*.ts`): a driver and co-driver in every car whose cockpit shows through its
+  glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
+  `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
+  the driver's hand to the levers and turns the notes. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one.
+  - Suit (MakeHuman garment, material `crew_suit`) and helmet (modelled) come from `scripts/crew/`, the livery is cut into both: a painted
+    livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives colours and motif (`CrewLivery`), else the paint colour with white panels
+    (`plainCrew`). The crew casts no shadow: the harness and the low cabin are shaded in the vertex colours.
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
   doors. Liveries carry no numbers or lettering.
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.

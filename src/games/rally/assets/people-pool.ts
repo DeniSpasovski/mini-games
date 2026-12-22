@@ -11,6 +11,7 @@ import { WorkerPool } from '../../../shared/worker-pool';
 export function materialOf(look: string): Material {
   if (look === 'atlas') return getMaterial('people');
   if (look === 'crew_gloss') return getMaterial('crew_gloss');
+  if (look === 'crew_suit') return getMaterial('crew_suit');
   if (look === 'flag') return getMaterial('people_flag');
   const [, model, ...tone] = look.split('|');
   return bodySkinMaterial(model as 'male' | 'female', tone.join('|'));
