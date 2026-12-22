@@ -85,7 +85,7 @@ export class Rain {
         uWind: { value: new Vector2(1.2, 0.6) },
         uDensity: { value: density },
         uColor: { value: sky.clone() },
-        uAlpha: { value: 0.35 + 0.2 * Math.min(1, rate / 8) },
+        uAlpha: { value: 0.45 + 0.3 * Math.min(1, rate / 8) },
         uNear: { value: NEAR },
         wsHead: worldUniforms.wsHead,
         wsHeadPos: worldUniforms.wsHeadPos,

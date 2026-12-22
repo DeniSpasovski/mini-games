@@ -850,10 +850,11 @@ const FOG_DENSITY = /* glsl */ `
  * of being mixed into one display colour). The optical depth grows like the FogExp2 fog near the camera, (d x)^2, and
  * only linearly past ~1 / (d s) (\`wsAerial.w\` = s): far ridges stay readable in layers instead of all turning to the
  * fog colour past a few km. Blue is dimmed most (\`wsAerial.xyz\`): far land goes blue, the haze brightest towards the
- * sun (the map's sun glow). Additive light (lamp pools) only dims.
+ * sun (the map's sun glow). Additive light (lamp pools) only dims. Also in a linear target that is tone mapped later (post-fx.ts
+ * with the lamps lit by day: rain, dusk): the display fog colour there came out whiter than the sky behind it.
  */
 const HAZE_FRAGMENT = /* glsl */ `
-#if defined( USE_FOG ) && defined( TONE_MAPPING ) && defined( FOG_EXP2 )
+#if defined( USE_FOG ) && defined( FOG_EXP2 )
 	// (near pixels skipped: their optical depth stays under ~1e-3, invisible, even at the height falloff's 2.5x cap)
 	if ( wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
 		${FOG_DENSITY}
@@ -886,7 +887,7 @@ const HAZE_FRAGMENT = /* glsl */ `
 const FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
 	bool wsDisplayFog = true;
-	#if defined( TONE_MAPPING ) && defined( FOG_EXP2 )
+	#if defined( FOG_EXP2 )
 		// Done before tone mapping (\`HAZE_FRAGMENT\`): only the fog layer below.
 		wsDisplayFog = wsHaze.w < 0.5;
 	#endif
@@ -1883,11 +1884,16 @@ const WET_PHYSICAL = /* glsl */ `
 				// The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
 				float wsGlint = smoothstep( 0.55, 0.85, wsBead.z ) * smoothstep( -0.2, 0.4, wsBead.y );
 				#ifdef USE_FOG
-					totalEmissiveRadiance += fogColor * 0.35 * wsGlint;
+					totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor ) * 0.35 * wsGlint;
 				#endif
 				#ifdef RALLY_CAR_GLASS
-					// On a see-through window a drop shows by its rim and its glint: the pane's own thin tint would hide both.
-					diffuseColor.a = max( diffuseColor.a, max( 0.75 * wsGlint, 0.6 * wsDome * ( 1.0 - wsBead.z ) ) );
+					// On a see-through window a drop shows by its rim and its glint (the pane's own thin tint would hide both),
+					// lit through by the sky: from inside the car too, never a black ring.
+					float wsRing = wsDome * ( 1.0 - wsBead.z );
+					diffuseColor.a = max( diffuseColor.a, max( 0.75 * wsGlint, 0.45 * wsRing ) );
+					#ifdef USE_FOG
+						totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb : fogColor ) * 0.6 * wsRing;
+					#endif
 				#endif
 			}
 		#endif
@@ -1952,7 +1958,7 @@ const PUDDLE_SKY = /* glsl */ `
 			float wsCos = saturate( dot( geometryNormal, geometryViewDir ) );
 			float wsF = 0.02 + 0.98 * pow( 1.0 - wsCos, 5.0 );
 			float wsElev = max( dot( reflect( - geometryViewDir, geometryNormal ), wsUpS ), 0.0 );
-			vec3 wsSky = fogColor * mix( 1.0, 0.3, smoothstep( 0.05, 0.8, wsElev ) ) * mix( 0.45, 1.0, smoothstep( 0.02, 0.2, wsElev ) );
+			vec3 wsSky = ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor ) * mix( 1.0, 0.3, smoothstep( 0.05, 0.8, wsElev ) ) * mix( 0.45, 1.0, smoothstep( 0.02, 0.2, wsElev ) );
 			#ifdef RALLY_WET
 				float wsClear = 1.0 - 0.5 * smoothstep( 0.2, 0.4, float( RALLY_WET ) );
 			#else

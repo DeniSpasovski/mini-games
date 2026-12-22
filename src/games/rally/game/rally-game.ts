@@ -3187,19 +3187,19 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         -0.3 - Math.random() * 0.4,
       );
       p.y += 0.15;
-      const carry = 0.5 + Math.random() * 0.2;
+      const carry = 0.35 + Math.random() * 0.25;
       // A low mist: thrown out by the tread, barely up, then left behind the car.
-      const out = (w.isLeft ? -1 : 1) * Math.random() * 1.2;
+      const out = (w.isLeft ? -1 : 1) * Math.random() * 1.8;
       this.dust.emit(
         p,
         v.velocity.x * carry + v.right.x * out + r() * 0.8,
-        0.3 + Math.random() * 0.9 + speed * 0.02,
+        0.2 + Math.random() * 0.7 + speed * 0.015,
         v.velocity.z * carry + v.right.z * out + r() * 0.8,
-        0.22 + Math.random() * 0.25,
-        1.1 + Math.random() * 1.4,
+        0.3 + Math.random() * 0.25,
+        1.8 + Math.random() * 1.6,
         0.6 + Math.random() * 0.6,
         this.sprayColor,
-        (0.1 + 0.07 * Math.min(1, speed / 30)) * wet,
+        (0.07 + 0.05 * Math.min(1, speed / 30)) * wet,
       );
     }
   }
