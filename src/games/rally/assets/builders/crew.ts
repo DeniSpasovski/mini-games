@@ -868,24 +868,29 @@ function reachOf(
 
 /** How far a cinched strap's underside is above the suit, and how much of a hollow it still spans (m). */
 const CINCH = 0.003;
+/** The same at mid range, where the coarse suit's facets rise between the strap's own points. */
+const CINCH_FAR = 0.01;
 const SPAN_OVER = 0.004;
 
 /**
  * Brings a strap (points `p`, normals `n`, from point `from` on) down on to the suit under it, over the highest of
- * what is under its width, so it presses into the cloth and still bridges a sharp fold.
+ * what is under its width, so it presses into the cloth and still bridges a sharp fold. At mid range (`far`) the
+ * rest of it is lifted too, wherever the coarse suit stands through it.
  */
 function cinch(
   p: Vector3[],
   n: Vector3[],
   from: number,
   reach: (at: Vector3, dir: Vector3, cap?: number) => number,
+  far: boolean,
 ): void {
   const IN = 0.1;
+  const first = far ? 1 : from;
   const move = p.map((q, i) => {
-    if (i < from) return 0;
+    if (i < first) return 0;
     const along = p[Math.min(p.length - 1, i + 1)].clone().sub(p[i - 1]);
     const side = along.cross(n[i]).normalize();
-    const far = Math.max(
+    const under = Math.max(
       ...[-0.028, 0, 0.028].map((e) =>
         reach(
           q.clone().addScaledVector(side, e).addScaledVector(n[i], -IN),
@@ -894,9 +899,15 @@ function cinch(
         ),
       ),
     );
-    return far ? Math.max(-0.045, Math.min(0.015, far - IN + CINCH)) : 0;
+    const to = under
+      ? Math.max(
+          -0.045,
+          Math.min(0.015, under - IN + (far ? CINCH_FAR : CINCH)),
+        )
+      : 0;
+    return i < from ? Math.max(0, to) : to;
   });
-  for (let i = from; i < p.length; i++) {
+  for (let i = first; i < p.length; i++) {
     const next = move[Math.min(p.length - 1, i + 1)];
     const m = Math.max(move[i], (move[i - 1] + next) / 2 - SPAN_OVER);
     p[i].addScaledVector(n[i], m);
@@ -1032,7 +1043,7 @@ function restraint(
       const [p, n] = skinned(pts, nor);
       // Down the chest it is cinched on to the suit (the head restraint's yoke holds it off above that).
       const last = 3 + ys.filter((y) => y > off - 0.001).length;
-      cinch(p, n, last + 1, chest);
+      cinch(p, n, last + 1, chest, !hi);
       // Its tongue goes into the buckle.
       p.push(
         lock
@@ -2015,8 +2026,11 @@ export function driverPose(
   return turns;
 }
 
-/** The points of `s` a hair under it, or further in where the garment `over` it dips closer to the body. */
-function behind(s: Surf, over: Surf): Float32Array {
+/**
+ * The points of `s` a hair under it, or further in where the garment `over` it dips closer to the body; `bare` (m, along
+ * the normal) where nothing of the garment is over a point.
+ */
+function behind(s: Surf, over: Surf, bare: number): Float32Array {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(over.a.pos, 3));
   g.setIndex(over.idx);
@@ -2030,8 +2044,10 @@ function behind(s: Surf, over: Surf): Float32Array {
     p.fromArray(s.a.pos, i * 3);
     n.fromArray(s.a.nor, i * 3).normalize();
     const hit = reach(p.clone().addScaledVector(n, -IN), n, IN + 0.05);
-    const depth = hit ? Math.max(-0.035, hit - IN - 0.008) : -0.008;
-    p.addScaledVector(n, Math.min(-0.006, depth));
+    const depth = hit
+      ? Math.min(-0.006, Math.max(-0.035, hit - IN - 0.008))
+      : bare;
+    p.addScaledVector(n, depth);
     p.toArray(out, i * 3);
   }
   return out;
@@ -2146,11 +2162,20 @@ export function buildCrew(
   const height = (i: number): number => t.body.s.a.pos[i * 3 + 1] + abs.hip;
   // A rigged figure: every part is built posed as ever, with the bones it rides; the pose comes off at the end.
   const skin = !!params.rigged;
-  const neck = clipAll(t.body.s, [
+  // How far round the neck's axis a point of the body is.
+  const round = (i: number): number =>
+    Math.hypot(t.body.s.a.pos[i * 3], t.body.s.a.pos[i * 3 + 2] - rig.neck.z);
+  const column = clipAll(t.body.s, [
     field(t.body.s, (i) => 0.02 - Math.abs(t.body.s.a.arm[i])),
+    // Round the neck only: out over the shoulders it stood through the suit.
+    field(t.body.s, (i) => 0.085 - round(i)),
     field(t.body.s, (i) => height(i) - (abs.neck[0] - 0.07)),
     field(t.body.s, (i) => abs.head[1] - 0.085 - height(i)),
   ]);
+  const neck: Surf = {
+    ...column,
+    a: { ...column.a, pos: behind(column, suitSurf(t.lod), 0) },
+  };
   const sock = posed(neck, bp.bones, warp, []);
   if (skin) rideBody(sock, neck.a.w);
   const sockPos = sock.getAttribute('position');
@@ -2179,23 +2204,27 @@ export function buildCrew(
     g.userData.cell = -1;
     return g;
   };
-  // The shirt's open neck, zipped up: the chest under it in the suit's colour, on a plain spot of its maps. A V
-  // from the collar down, held behind the shirt, so it shows in the opening only.
-  const below = (i: number): number => height(i) - (abs.neck[0] - 0.19);
+  // The suit's open neck, closed: the shoulders and upper chest under it in its colour, on a plain spot of its maps,
+  // held behind the shirt so it shows only where that stands open round the neck.
   const chest = clipAll(t.body.s, [
-    field(
-      t.body.s,
-      (i) => 0.012 + 0.4 * below(i) - Math.abs(t.body.s.a.pos[i * 3]),
+    // Further out on the coarse mid-range suit, whose neckline wanders more.
+    field(t.body.s, (i) => (hi ? 0.184 : 0.23) - round(i)),
+    // Lower down the middle, where the neckline comes to its point.
+    field(t.body.s, (i) => {
+      const dip = Math.max(0, 0.08 - Math.abs(t.body.s.a.pos[i * 3]));
+      return height(i) - (abs.neck[0] - 0.15 - dip);
+    }),
+    field(t.body.s, (i) => abs.neck[0] + 0.02 - height(i)),
+    // Not the neck itself: the balaclava covers that.
+    field(t.body.s, (i) =>
+      Math.max(round(i) - 0.075, abs.neck[0] - 0.05 - height(i)),
     ),
-    field(t.body.s, below),
-    field(t.body.s, (i) => abs.neck[0] - 0.035 - height(i)),
-    field(t.body.s, (i) => t.body.s.a.nor[i * 3 + 2] - 0.1),
   ]);
   const zip: Surf = {
     n: chest.n,
     idx: chest.idx,
     a: {
-      pos: behind(chest, suitSurf(t.lod)),
+      pos: behind(chest, suitSurf(t.lod), -0.008),
       nor: chest.a.nor,
       w: chest.a.w,
       arm: chest.a.arm,

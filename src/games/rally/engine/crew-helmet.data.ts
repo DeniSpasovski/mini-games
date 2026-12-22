@@ -15,18 +15,18 @@ export const CREW_HELMET: Record<
 > = {
   shell: [
     { position: B(0, 16452), normal: B(16452, 4113), index: B(20568, 15600) },
-    { position: B(36168, 6012), normal: B(42180, 1503), index: B(43684, 5700) },
+    { position: B(36168, 7488), normal: B(43656, 1872), index: B(45528, 6900) },
   ],
   visor: [
-    { position: B(49384, 2460), normal: B(51844, 615), index: B(52460, 1920) },
-    { position: B(54380, 1008), normal: B(55388, 252), index: B(55640, 720) },
+    { position: B(52428, 2460), normal: B(54888, 615), index: B(55504, 1920) },
+    { position: B(57424, 1008), normal: B(58432, 252), index: B(58684, 720) },
   ],
   vents: [
-    { position: B(56360, 1824), normal: B(58184, 456), index: B(58640, 1200) },
-    { position: B(59840, 924), normal: B(60764, 231), index: B(60996, 636) },
+    { position: B(59404, 1824), normal: B(61228, 456), index: B(61684, 1200) },
+    { position: B(62884, 1824), normal: B(64708, 456), index: B(65164, 1200) },
   ],
   hinges: [
-    { position: B(61632, 1236), normal: B(62868, 309), index: B(63180, 1140) },
-    { position: B(64320, 576), normal: B(64896, 144), index: B(65040, 528) },
+    { position: B(66364, 1236), normal: B(67600, 309), index: B(67912, 1140) },
+    { position: B(69052, 576), normal: B(69628, 144), index: B(69772, 528) },
   ],
 };

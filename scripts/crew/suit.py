@@ -123,6 +123,36 @@ def extract(obj):
                 idx=np.array(idx).reshape(-1, 3))
 
 
+def without_collar(mesh):
+    """Drops the shirt's fold-down collar, the small island of the uv map round the neck: a race suit has none, and
+    its leaves stood out through the helmet and the belts."""
+    first = {}
+    weld = [first.setdefault((tuple(np.round(p, 4)), tuple(np.round(u, 4))), i)
+            for i, (p, u) in enumerate(zip(mesh['pos'], mesh['uv']))]
+    up = list(range(len(weld)))
+
+    def find(x):
+        while up[x] != x:
+            up[x] = up[up[x]]
+            x = up[x]
+        return x
+
+    for tri in mesh['idx']:
+        roots = [find(weld[v]) for v in tri]
+        for r in roots[1:]:
+            up[find(r)] = find(roots[0])
+    island = np.array([find(weld[t[0]]) for t in mesh['idx']])
+    pos = mesh['pos'][mesh['idx']]
+    top = pos[:, :, 1].max()
+    collar = [i for i in np.unique(island)
+              if pos[island == i][:, :, 1].min() > top - 0.2 and np.abs(pos[island == i][:, :, 0]).max() < 0.2]
+    assert len(collar) == 1, f'collar islands: {len(collar)}'
+    idx = mesh['idx'][island != collar[0]]
+    used, inverse = np.unique(idx, return_inverse=True)
+    out = {k: v[used] for k, v in mesh.items() if k != 'idx'}
+    return dict(out, idx=inverse.reshape(-1, 3))
+
+
 def turn_to(a, b):
     """The smallest rotation taking direction a to direction b."""
     a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
@@ -237,7 +267,7 @@ def main():
                   kneeJ=joint('calf_l'), ankleJ=joint('foot_l'), neck=joint('neck_01'))
     mesh['pos'] = mesh['pos'] - origin
     print('MH joints', {k: [round(float(x), 3) for x in v] for k, v in joints.items()})
-    mesh = retarget(mesh, joints)
+    mesh = without_collar(retarget(mesh, joints))
     maps(folder, garment, out_dir)
     with open(f'{out_dir}/suit.bin', 'wb') as f:
         for k in ('pos', 'nor', 'uv', 'w'):

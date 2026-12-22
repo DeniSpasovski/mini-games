@@ -20,12 +20,13 @@ const VISOR = [
 ];
 /** Triangles: close up, mid range (0 = left out). */
 const BUDGET = {
-  shell: [2600, 950],
-  vents: [200, 48],
+  shell: [2600, 1150],
+  vents: [200, 200],
   hinges: [190, 32],
 };
 
 await MeshoptSimplifier.ready;
+MeshoptSimplifier.useExperimentalFeatures = true;
 const meta = JSON.parse(fs.readFileSync(path.join(dir, 'helmet.json'), 'utf8'));
 const bytes = new Uint8Array(fs.readFileSync(path.join(dir, 'helmet.bin')))
   .buffer;
@@ -333,6 +334,58 @@ function faceNormals(pos, index) {
   return nor;
 }
 
+/** How far the far shell's outline may stray from the model's (m). */
+const OUTLINE = 0.003;
+
+/**
+ * The vertices that hold the outline of an open mesh (the neck, the eye port, the vents' holes): the ends of the
+ * longest straight runs along its edges that stay within `OUTLINE` of them.
+ */
+function anchors(pos, index) {
+  const edges = new Map();
+  for (let f = 0; f < index.length; f += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = index[f + k];
+      const b = index[f + ((k + 1) % 3)];
+      const key = a < b ? `${a},${b}` : `${b},${a}`;
+      edges.set(key, edges.has(key) ? null : [a, b]);
+    }
+  }
+  const next = new Map();
+  for (const e of edges.values())
+    if (e) next.set(e[0], [...(next.get(e[0]) ?? []), e[1]]);
+  const lock = new Uint8Array(pos.length / 3);
+  const at = (v) => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]];
+  const off = (v, a, b) => {
+    const [p, q, r] = [at(v), at(a), at(b)];
+    const d = r.map((x, k) => x - q[k]);
+    const l = d.reduce((t, x) => t + x * x, 0) || 1;
+    const t = Math.max(
+      0,
+      Math.min(1, d.reduce((t, x, k) => t + x * (p[k] - q[k]), 0) / l),
+    );
+    return Math.hypot(...p.map((x, k) => x - q[k] - d[k] * t));
+  };
+  for (const start of next.keys()) {
+    while (next.get(start)?.length) {
+      const loop = [start];
+      for (let v = start; next.get(v)?.length;) {
+        v = next.get(v).pop();
+        loop.push(v);
+      }
+      let from = 0;
+      for (let to = 2; to < loop.length; to++) {
+        const run = loop.slice(from + 1, to);
+        if (run.every((v) => off(v, loop[from], loop[to]) < OUTLINE)) continue;
+        from = to - 1;
+        lock[loop[from]] = 1;
+      }
+      lock[start] = 1;
+    }
+  }
+  return lock;
+}
+
 /** Each part as the model has it. */
 const sources = {};
 for (const [name, { verts, tris }] of Object.entries(meta)) {
@@ -349,15 +402,23 @@ for (const [name, { pos, nor, index }] of Object.entries(sources)) {
       ? VISOR.map(([cols, rows]) =>
           sheet(pos, index, [sources.shell, sources.vents], cols, rows),
         )
-      : BUDGET[name].map((target) => {
-          const [simple] = MeshoptSimplifier.simplify(
-            index,
-            pos,
-            3,
-            target * 3,
-            1,
-            [],
-          );
+      : BUDGET[name].map((target, l) => {
+          // The far shell keeps its outline: the vents and the visor sit in it.
+          const [simple] =
+            name === 'shell' && l === 1
+              ? MeshoptSimplifier.simplifyWithAttributes(
+                  index,
+                  pos,
+                  3,
+                  nor,
+                  3,
+                  [0, 0, 0],
+                  anchors(pos, index),
+                  target * 3,
+                  1,
+                  [],
+                )
+              : MeshoptSimplifier.simplify(index, pos, 3, target * 3, 1, []);
           return { pos, nor, index: simple };
         });
 }

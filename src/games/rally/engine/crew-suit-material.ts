@@ -1,4 +1,6 @@
 import {
+  BackSide,
+  DoubleSide,
   MeshStandardMaterial,
   SRGBColorSpace,
   TextureLoader,
@@ -26,5 +28,8 @@ export function crewSuitMaterial(): MeshStandardMaterial {
     map: shade ?? null,
     normalMap: load(CREW_SUIT.normal) ?? null,
     roughness: 0.8,
+    // A look in at the open neck meets the inside of the suit, not the scenery behind it. Shadows as before.
+    side: DoubleSide,
+    shadowSide: BackSide,
   });
 }
