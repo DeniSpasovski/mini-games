@@ -784,7 +784,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: PEOPLE_LODS,
     fade: true,
     // A figure on its own, one holding a prop (2: the camera) and one with a hand flag: each brings its materials.
-    warm: [0, 2, SPECTATOR_FLAG_FROM],
+    warm: [0, 2, SPECTATOR_SEATED_FROM, SPECTATOR_FLAG_FROM],
   },
   {
     id: 'mechanic',
