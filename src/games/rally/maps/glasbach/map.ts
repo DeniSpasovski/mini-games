@@ -472,6 +472,8 @@ export const glasbachMap: MapDef = {
     ...b,
     hFromLow: true,
   })),
+  // the houses within 60 m of the road, each its own model in place of its box (./village)
+  landmarks: ['glasbach-village'],
   horizon: horizon as HorizonDef,
   terrain: {
     baseHeight: 0,
