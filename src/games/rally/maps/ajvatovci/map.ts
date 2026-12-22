@@ -305,6 +305,8 @@ const canalGrowth = (): ScatterRule[] => {
 export const ajvatovciMap: MapDef = {
   ...info,
   country: 'mk',
+  // A dry plain in July, not a mountain meadow: thinner grass with bare earth between.
+  grassCover: { density: 0.8, bald: 0.3 },
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
   // the ~6 500 buildings of the Ilinden / Marino background stay cheap and the stage keeps its look.
   // + the village fixes (./village.ts): missing halls and houses by the stage road, pools that were baked as houses.

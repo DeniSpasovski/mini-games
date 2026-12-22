@@ -114,6 +114,11 @@ export interface MapDef {
    */
   forestDistance?: number;
   /**
+   * The detail grass (world/scatter.ts): `density` = the share of the rules' plants kept, `bald` = the noise level above
+   * which the ground has a bald spot (0.45 = ~9 % of it, 0.3 = ~21 %). Unset = a full carpet (1, 0.45).
+   */
+  grassCover?: { density: number; bald: number };
+  /**
    * Hero trees near the stage road: within `dist` m of its edge, `share` of the scattered trees of a generated species
    * (the `swap` key: a tree asset id) stand as its pack model instead (`asset`, a `pack_*` id, at `scale` x the rule's scale), not nearer
    * than `minRoadDist`. The forest beyond stays generated. world/scatter.ts.

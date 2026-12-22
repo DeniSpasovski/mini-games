@@ -77,6 +77,8 @@ export interface ScatterContext {
   treeCrownHigh?: MapDef['treeCrownHigh'];
   /** `MapDef.heroTrees`: pack models standing in for generated trees near the stage road. */
   heroTrees?: MapDef['heroTrees'];
+  /** `MapDef.grassCover`: thinner detail grass with more bare ground. */
+  grassCover?: MapDef['grassCover'];
   /**
    * No instance here (v2: on or under a deck), tested after placement: the others keep the draws, placement indices
    * and so the poses and sizes they had without it.
@@ -371,7 +373,8 @@ export class ScatterField {
 
   /** A bald spot of the grass carpet at (x, z): no grass there (also the grass ring's, world/grass-ring.ts). */
   baldAt(x: number, z: number): boolean {
-    return this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > BALD_THRESHOLD;
+    const level = this.ctx.grassCover?.bald ?? BALD_THRESHOLD;
+    return this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > level;
   }
 
   get chunkSize(): number {
@@ -923,7 +926,10 @@ export class ScatterField {
       const count = pts
         ? pts.length / 2
         : Math.round(
-            (rule.density * (grassy ? GRASS_X : 1) * area) / 1000 +
+            (rule.density *
+              (grassy ? GRASS_X * (this.ctx.grassCover?.density ?? 1) : 1) *
+              area) /
+              1000 +
               rng.gauss() * 0.5,
           );
       // Even cover: the points of a low-discrepancy sequence (R2) from a random start, so no clumps and holes of white
@@ -1003,12 +1009,8 @@ export class ScatterField {
           )
             continue;
         }
-        // Bald spots: a few metres of bare ground in the carpet (~9 % of it).
-        if (
-          carpet &&
-          this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > BALD_THRESHOLD
-        )
-          continue;
+        // Bald spots: a few metres of bare ground in the carpet (~9 % of it, more with `grassCover`).
+        if (carpet && this.baldAt(x, z)) continue;
         if (!this.inBounds(x, z)) continue;
         const q = this.road.query(x, z, this.q);
         const rd = q.found
