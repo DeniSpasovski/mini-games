@@ -51,8 +51,8 @@ const eastTriangle = {
 /** The kerbed median between Union Tpke's two westbound roadways: a bare pocket in the lane-start survey's outline. */
 const unionMedian = outlinePocket(
   laneStart.area,
-  [2507.43, -1702.66],
-  [2496.81, -1696.68],
+  [2546.02, -1729.73],
+  [2544.99, -1730.87],
 );
 /** Where the survey's sidewalk strip that `eastTriangle` replaces lies (its centroid, Kew Gardens record). */
 export const EAST_TRIANGLE_AT: [number, number] = [2733.1, -1820.5];
@@ -524,8 +524,11 @@ export const jackieMap: MapDef = {
       },
       {
         // (the survey leaves `unionMedian` out of both the roadbed and the medians; concrete, 2024 aerial)
-        area: laneStart.area,
-        islands: [...laneStart.islands, { kind: 'island', pts: unionMedian }],
+        area: unionMedian.area,
+        islands: [
+          ...laneStart.islands,
+          { kind: 'island', pts: unionMedian.pocket },
+        ],
         crosswalks: laneStart.crosswalks,
       },
       {
@@ -779,6 +782,7 @@ export const jackieMap: MapDef = {
   ].map(([from, to]) => ({ from, to, dist: 2.5, fade: 5 })),
   realTrees: {
     trees: [...canopy.trees, ...canopyKew.trees],
+    poseFrom: [{ tree: 0, number: 2773 }],
     assets: {
       woods: ['oak_tree', 'locust_tree', 'hornbeam_tree', 'beech_tree'],
       verge: ['oak_tree', 'locust_tree', 'hornbeam_tree'],

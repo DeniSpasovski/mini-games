@@ -63,17 +63,21 @@ export function replaceIsland<T extends SurveyIsland>(
 
 /**
  * A pocket in a survey outline (a kerbed median the survey left bare): the outline's corners from `from` to `to`, both
- * in its order.
+ * in its order, and the outline without it, closed straight across its mouth.
  */
 export function outlinePocket(
   area: number[],
   from: [number, number],
   to: [number, number],
-): number[] {
+): { pocket: number[]; area: number[] } {
   const at = (p: [number, number]) => {
     for (let i = 0; i < area.length; i += 2)
       if (area[i] === p[0] && area[i + 1] === p[1]) return i;
     throw new Error(`no corner ${p.join(', ')} in the outline`);
   };
-  return area.slice(at(from), at(to) + 2);
+  const [a, b] = [at(from), at(to)];
+  return {
+    pocket: area.slice(a, b + 2),
+    area: [...area.slice(0, a + 2), ...area.slice(b)],
+  };
 }
