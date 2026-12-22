@@ -3,9 +3,9 @@ import { loadBin } from '../../../shared/data-bin';
 const B = await loadBin(new URL('./crew-suit.data.bin', import.meta.url));
 /** The crew's race suit: packed meshes (close up, mid range), its folds and its shading (WebP). */
 export const CREW_SUIT = {
-  lods: [B(0, 39275), B(39276, 13722)],
-  normal: B(53000, 66952),
-  shade: B(119952, 21504),
+  lods: [B(0, 39306), B(39308, 13722)],
+  normal: B(53032, 66952),
+  shade: B(119984, 21504),
   /** Name patches in the shading map (driver, co-driver): u, v of the lower left corner, width, height. */
   labels: [
     [0.752, 0.935, 0.234, 0.043],

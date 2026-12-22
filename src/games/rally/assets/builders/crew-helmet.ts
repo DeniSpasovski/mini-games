@@ -304,11 +304,13 @@ function design(
         [0.009, 0.036, second],
         [0.043, 0.048, third],
       ];
+      // Each side on its own: |x| is not straight across a triangle on the middle, and cut the edges ragged.
       for (const [lo, hi2, c] of twin)
-        (c === third ? fine : paint)(
-          [(x) => Math.abs(x) - lo, (x) => hi2 - Math.abs(x)],
-          c,
-        );
+        for (const sd of [1, -1])
+          (c === third ? fine : paint)(
+            [(x) => sd * x - lo, (x) => hi2 - sd * x],
+            c,
+          );
       return { base: main, layers, strip: main };
     }
     case 'slant': {

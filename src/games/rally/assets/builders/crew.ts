@@ -29,6 +29,7 @@ import {
   strap,
   type Grip,
 } from './crew-gear';
+import { racingBoots } from './crew-boots';
 import { helmet, HELMET_BACK, HELMET_POST, HELMET_TOP } from './crew-helmet';
 import { suitSurf } from './crew-suit';
 import { CREW_SUIT } from '../../engine/crew-suit.data';
@@ -44,7 +45,6 @@ import {
   type BodyPose,
 } from './people-body';
 import { GLOVE, HAT, REFLECT, RIB, mapCell, tag } from './people-parts';
-import { shoesOf } from './people-shoes';
 import { clipAll, field, join, offset, posed, type Surf } from './people-surf';
 import {
   alongOf,
@@ -388,6 +388,7 @@ function raceSuit(t: Tailor, lv: CrewLivery, hi: boolean): Piece[] {
         ...between(X, 0.09, 0.165),
         ...between(Z, rig.shoulder[2], rig.shoulder[2] + 0.04),
         (s, i) => (s.a.nor[i * 3 + 1] - 0.3) * 0.05,
+        (s, i) => Y(s, i) - rig.shoulder[1] + 0.08,
       ],
       third,
       { raise: 0.005, slope: 0.006 },
@@ -429,6 +430,7 @@ function raceSuit(t: Tailor, lv: CrewLivery, hi: boolean): Piece[] {
             ...between(acU, a, b),
             (s, i) => X(s, i) - 0.095,
             (s, i) => (s.a.nor[i * 3 + 1] - 0.25) * 0.05,
+            (s, i) => Y(s, i) - rig.shoulder[1] + 0.08,
           ],
           second,
         );
@@ -439,6 +441,7 @@ function raceSuit(t: Tailor, lv: CrewLivery, hi: boolean): Piece[] {
             [
               ...between(Z, a, b),
               (s, i) => (Math.sign(Xs(s, i)) * s.a.nor[i * 3] - 0.4) * 0.05,
+              (s, i) => X(s, i) - 0.1,
             ],
             second,
           );
@@ -572,7 +575,7 @@ function raceSuit(t: Tailor, lv: CrewLivery, hi: boolean): Piece[] {
     out,
     {
       torso: [
-        (s, i) => 0.011 - X(s, i),
+        ...between(Xs, -0.011, 0.011),
         front,
         (s, i) => rig.chest + 0.04 - Y(s, i),
       ],
@@ -845,18 +848,37 @@ function reachOf(
     );
     if (abc.some((p) => p.length() < near)) tris.push(...abc);
   }
+  // A ball round each face: most rays are nowhere near most of them.
+  const balls = new Float32Array((tris.length / 3) * 4);
+  for (let k = 0, b = 0; k < tris.length; k += 3, b += 4) {
+    const c = tris[k]
+      .clone()
+      .add(tris[k + 1])
+      .add(tris[k + 2])
+      .divideScalar(3);
+    const r = Math.max(
+      ...[0, 1, 2].map((j) => c.distanceToSquared(tris[k + j])),
+    );
+    balls.set([c.x, c.y, c.z, r * 1.001 + 1e-9], b);
+  }
   const ray = new Ray();
   const hit = new Vector3();
   return (from, dir, cap = Infinity) => {
     ray.set(from, dir);
     let far = 0;
-    for (let k = 0; k < tris.length; k += 3)
+    for (let k = 0, b = 0; k < tris.length; k += 3, b += 4) {
+      const x = balls[b] - from.x;
+      const y = balls[b + 1] - from.y;
+      const z = balls[b + 2] - from.z;
+      const t = x * dir.x + y * dir.y + z * dir.z;
+      if (x * x + y * y + z * z - t * t > balls[b + 3]) continue;
       if (
         ray.intersectTriangle(tris[k], tris[k + 1], tris[k + 2], false, hit)
       ) {
         const d = hit.distanceTo(from);
         if (d < cap) far = Math.max(far, d);
       }
+    }
     return far;
   };
 }
@@ -879,27 +901,56 @@ function belowCollar(suit: BufferGeometry): BufferGeometry {
     .setIndex(idx);
 }
 
-/** How far a cinched strap's underside is above the suit, and how much of a hollow it still spans (m). */
+/** How far a strap's underside is above the suit (m). */
 const CINCH = 0.003;
 /** The same at mid range, where the coarse suit's facets rise between the strap's own points. */
-const CINCH_FAR = 0.01;
-const SPAN_OVER = 0.001;
+const CINCH_FAR = 0.007;
+/** The same over the head restraint's yoke, which lies between the two. */
+const CINCH_YOKE = 0.017;
+/** How far off the suit a tight strap may span a hollow (m). */
+const SPAN = 0.02;
+
+/** Half the width of the harness's webbing (m). */
+const HALF = 0.034;
+
+/** Turns the normals of a strap (points `p`) sideways by the slope under its width: `rise` across it per point (m). */
+function bank(p: Vector3[], n: Vector3[], rise: number[]): void {
+  const MOST = 0.45;
+  let even = rise.map((r) =>
+    Math.max(-MOST, Math.min(MOST, Math.atan(r / (2 * HALF)))),
+  );
+  // Webbing twists slowly.
+  for (let k = 0; k < 4; k++)
+    even = even.map(
+      (a, i) => (a * 2 + (even[i - 1] ?? a) + (even[i + 1] ?? a)) / 4,
+    );
+  n.forEach((q, i) => {
+    const along = p[Math.min(p.length - 1, i + 1)]
+      .clone()
+      .sub(p[Math.max(0, i - 1)])
+      .normalize();
+    q.applyAxisAngle(along, even[i]);
+  });
+}
 
 /**
- * Brings a strap (points `p`, normals `n`, from point `from` on) down on to the suit under it, over the highest of
- * what is under its width, so it presses into the cloth and still bridges a sharp fold. The rest of it, over the
- * shoulder, is only lifted where the suit stands through it.
+ * Lays a strap (points `p`, normals `n`; the head restraint's yoke is under it up to point `yoke`) on the suit under
+ * it: turned the way that slopes across its width, over the highest of what is there. Its first point, behind the
+ * seat, is only lifted clear. `turn`: how much of that turn a point takes (0 at a buckle, where it lies flat).
  */
 function cinch(
   p: Vector3[],
   n: Vector3[],
-  from: number,
+  yoke: number,
   reach: (at: Vector3, dir: Vector3, cap?: number) => number,
   far: boolean,
+  turn: (i: number) => number = () => 1,
 ): void {
-  const IN = 0.1;
-  /** How far the strap at `f` of the way from point `i` to the next has to move to lie on the suit. */
-  const need = (i: number, f: number): number => {
+  const IN = 0.24;
+  const EDGE = 0.028;
+  const bare = far ? CINCH_FAR : CINCH;
+  /** How far the suit is above the strap (+) under its two edges and its middle, `f` of the way from `i` to the next. */
+  const under = (i: number, f: number): (number | null)[] => {
     const j = Math.min(p.length - 1, i + 1);
     const at = p[i].clone().lerp(p[j], f);
     const up = n[i].clone().lerp(n[j], f).normalize();
@@ -908,38 +959,68 @@ function cinch(
       .sub(p[f || !i ? i : i - 1])
       .cross(up)
       .normalize();
-    const under = Math.max(
-      ...[-0.028, 0, 0.028].map((e) =>
-        reach(
-          at.clone().addScaledVector(side, e).addScaledVector(up, -IN),
-          up,
-          IN + 0.05,
-        ),
-      ),
-    );
-    return under
-      ? Math.max(-0.045, Math.min(0.03, under - IN + (far ? CINCH_FAR : CINCH)))
-      : 0;
+    return [-EDGE, 0, EDGE].map((e) => {
+      const r = reach(
+        at.clone().addScaledVector(side, e).addScaledVector(up, -IN),
+        up,
+        IN + 0.05,
+      );
+      return r ? r - IN : null;
+    });
   };
-  const move = p.map((_, i) =>
-    i < from ? Math.max(0, need(i, 0)) : Math.min(0.015, need(i, 0)),
+  /** How far the strap has to move there to lie on the suit. */
+  const need = (i: number, f: number): number => {
+    const hit = under(i, f).filter((r) => r !== null);
+    const over =
+      i < yoke ? CINCH_YOKE : i > yoke ? bare : (CINCH_YOKE + bare) / 2;
+    return hit.length ? Math.max(...hit) + over : 0;
+  };
+  bank(
+    p,
+    n,
+    p.map((_, i) => {
+      const [a, , b] = under(i, 0);
+      return i && a !== null && b !== null
+        ? (turn(i) * (a - b) * HALF) / EDGE
+        : 0;
+    }),
   );
-  for (let i = 0; i < from; i++) {
-    const between = Math.max(...[0.25, 0.5, 0.75].map((f) => need(i, f)));
-    move[i] = Math.max(move[i], between);
-    if (i + 1 < from) move[i + 1] = Math.max(move[i + 1], between);
-  }
+  const move = p.map((_, i) => (i ? need(i, 0) : 0));
+  // The end behind the seat comes down with the next.
+  if (yoke > 0) p[0].addScaledVector(n[1], move[1]);
+  move[0] = Math.max(0, need(0, 0));
   p.forEach((q, i) => q.addScaledVector(n[i], move[i]));
-  // Tight: it spans a hollow of the chest instead of following it in.
-  for (let k = 0; k < 12; k++)
-    for (let i = from; i < p.length - 1; i++) {
-      const d = p[i - 1]
-        .clone()
-        .lerp(p[i + 1], 0.5)
-        .sub(p[i])
-        .dot(n[i]);
-      if (d > SPAN_OVER) p[i].addScaledVector(n[i], d - SPAN_OVER);
+  // The suit may still rise between two points: both go up by what is missing there.
+  const lift = p.map(() => 0);
+  for (let i = 0; i < p.length - 1; i++) {
+    const m = Math.max(0, ...[0.25, 0.5, 0.75].map((f) => need(i, f)));
+    // Behind the seat's edge only the hidden end gives way.
+    lift[i] = Math.max(lift[i], i ? m : m * 1.6);
+    if (i) lift[i + 1] = Math.max(lift[i + 1], m);
+  }
+  // Tight: it spans a hollow of the chest instead of following it all the way in.
+  const low = lift.slice();
+  for (let k = 0; k < 24; k++)
+    for (let i = 1; i < p.length - 1; i++) {
+      const at = (q: number): Vector3 =>
+        p[q].clone().addScaledVector(n[q], lift[q]);
+      const [a, b, c] = [at(i - 1), at(i), at(i + 1)];
+      const f = a.distanceTo(b) / (a.distanceTo(b) + b.distanceTo(c));
+      const d = a.lerp(c, f).sub(b).dot(n[i]);
+      lift[i] = Math.max(
+        low[i],
+        Math.min(low[i] + (i < yoke - 1 ? 1.6 : 1) * SPAN, lift[i] + d * 0.7),
+      );
     }
+  p.forEach((q, i) => q.addScaledVector(n[i], lift[i]));
+  // Square to where it runs now, so what is laid under it stays under it.
+  n.forEach((q, i) => {
+    const d = p[Math.min(p.length - 1, i + 1)]
+      .clone()
+      .sub(p[Math.max(0, i - 1)])
+      .normalize();
+    q.addScaledVector(d, -q.dot(d)).normalize();
+  });
 }
 
 /**
@@ -1028,20 +1109,81 @@ function restraint(
   const lapAcross = v(0, lapTo.z, -lapTo.y);
   const reach = reachOf(suit, 0.32);
   const chest = reachOf(belowCollar(suit), 0.8);
+  /** How far out the lap straps are where they meet. */
+  let meet = reach(lapFrom, lapTo);
+  for (const sd of [1, -1]) {
+    // Lap strap: from the buckle round the hip and down to the seat, in one plane. Every point of it is as far out
+    // as the suit reaches that way, across its whole width, so it lies on the seated body.
+    {
+      const step = hi ? 6 : 11;
+      const dirs: Vector3[] = [];
+      for (let a = 4; a <= 130; a += step) {
+        const rad = (a * Math.PI) / 180;
+        dirs.push(
+          lapTo
+            .clone()
+            .multiplyScalar(Math.cos(rad))
+            .add(v(sd * Math.sin(rad), 0, 0)),
+        );
+      }
+      const far = taut(
+        dirs.map((d) =>
+          Math.max(
+            ...[-HALF, 0, HALF].map((e) =>
+              reach(lapFrom.clone().addScaledVector(lapAcross, e), d),
+            ),
+          ),
+        ),
+        dirs.map((d) => [d.dot(lapTo), Math.abs(d.x)]),
+      );
+      // Webbing does not follow every fold of the suit: over the highest of its neighbours, then evened out.
+      const up = far.map((r, i) =>
+        Math.max(
+          r,
+          far[Math.max(0, i - 1)],
+          far[Math.min(far.length - 1, i + 1)],
+        ),
+      );
+      const even = up.map(
+        (r, i) =>
+          (up[Math.max(0, i - 1)] +
+            2 * r +
+            up[Math.min(up.length - 1, i + 1)]) /
+          4,
+      );
+      const pts = dirs.map((d, i) =>
+        lapFrom.clone().addScaledVector(d, Math.max(even[i], far[i]) + 0.003),
+      );
+      const nor = dirs.map((d) => d.clone());
+      const end = pts.length - 1;
+      // Flat in the buckle and at the seat.
+      cinch(
+        pts,
+        nor,
+        -1,
+        reach,
+        !hi,
+        (i) => smooth(0.12, 0.4, i / end) * (1 - smooth(0.75, 1, i / end)),
+      );
+      for (const q of pts)
+        if (Math.abs(q.x) < 0.03)
+          meet = Math.max(meet, q.clone().sub(lapFrom).dot(lapTo));
+      out.push(strap(pts, nor, 2 * HALF, 0.004, webbing, RIB, hi));
+    }
+  }
   // The buckle sits on the webbing where the lap straps meet in the middle of the belly.
-  const lock = lapFrom
-    .clone()
-    .addScaledVector(lapTo, reach(lapFrom, lapTo) + 0.007);
+  const lock = lapFrom.clone().addScaledVector(lapTo, meet + 0.007);
 
   for (const sd of [1, -1]) {
     const tp = sf.top(X0);
     // Shoulder strap: from the seat over the yoke, down the chest to the buckle.
     {
       const pts = [
-        v(sd * X0, tp.y - 0.02, tp.z - 0.17),
-        v(sd * X0, tp.y + OFF + 0.011, tp.z - 0.085),
-        v(sd * X0, tp.y + OFF + 0.014, tp.z - 0.03),
-        v(sd * X0, tp.y + OFF + 0.009, tp.z + 0.032),
+        // Over the shoulder a little further out, clear of the slope up to the neck.
+        v(sd * 0.132, tp.y - 0.04, tp.z - 0.17),
+        v(sd * 0.13, tp.y + OFF + 0.005, tp.z - 0.085),
+        v(sd * 0.126, tp.y + OFF + 0.014, tp.z - 0.03),
+        v(sd * 0.117, tp.y + OFF + 0.009, tp.z + 0.032),
       ];
       const y0 = tp.y - 0.05;
       const y1 = buckleY + 0.035;
@@ -1069,9 +1211,8 @@ function restraint(
           }
       const nor = over(pts, v(0, 1, 0), v(0, 0.15, 1).normalize(), 4);
       const [p, n] = skinned(pts, nor);
-      // Down the chest it is cinched on to the suit (the head restraint's yoke holds it off above that).
       const last = 3 + ys.filter((y) => y > off - 0.001).length;
-      cinch(p, n, last + 1, chest, !hi);
+      cinch(p, n, last, chest, !hi);
       // Its tongue goes into the buckle.
       p.push(
         lock
@@ -1085,7 +1226,7 @@ function restraint(
       // stay apart however the chest is posed, and its end tucks in.
       {
         const under = (i: number): number =>
-          i === 1 ? 0.019 : i === last ? 0.018 : 0.012;
+          i === 1 ? 0.016 : i === last ? 0.014 : 0.011;
         out.push(
           strap(
             p
@@ -1094,8 +1235,8 @@ function restraint(
                 q.clone().addScaledVector(n[i + 1], -under(i + 1)),
               ),
             n.slice(1, last + 1),
-            0.056,
-            0.01,
+            0.048,
+            0.006,
             CARBON,
             HAT,
           ),
@@ -1137,51 +1278,6 @@ function restraint(
             HAT,
           ),
         );
-    }
-    // Lap strap: from the buckle round the hip and down to the seat, in one plane. Every point of it is as far out
-    // as the suit reaches that way, across its whole width, so it lies on the seated body.
-    {
-      const HALF = 0.034;
-      const step = hi ? 6 : 11;
-      const dirs: Vector3[] = [];
-      for (let a = 4; a <= 130; a += step) {
-        const rad = (a * Math.PI) / 180;
-        dirs.push(
-          lapTo
-            .clone()
-            .multiplyScalar(Math.cos(rad))
-            .add(v(sd * Math.sin(rad), 0, 0)),
-        );
-      }
-      const far = taut(
-        dirs.map((d) =>
-          Math.max(
-            ...[-HALF, 0, HALF].map((e) =>
-              reach(lapFrom.clone().addScaledVector(lapAcross, e), d),
-            ),
-          ),
-        ),
-        dirs.map((d) => [d.dot(lapTo), Math.abs(d.x)]),
-      );
-      // Webbing does not follow every fold of the suit: over the highest of its neighbours, then evened out.
-      const up = far.map((r, i) =>
-        Math.max(
-          r,
-          far[Math.max(0, i - 1)],
-          far[Math.min(far.length - 1, i + 1)],
-        ),
-      );
-      const even = up.map(
-        (r, i) =>
-          (up[Math.max(0, i - 1)] +
-            2 * r +
-            up[Math.min(up.length - 1, i + 1)]) /
-          4,
-      );
-      const pts = dirs.map((d, i) =>
-        lapFrom.clone().addScaledVector(d, Math.max(even[i], far[i]) + 0.003),
-      );
-      out.push(strap(pts, dirs, 2 * HALF, 0.004, webbing, RIB, hi));
     }
   }
   // Sub straps: a pair from under the buckle, down over the belly and in between the thighs to the seat.
@@ -2054,6 +2150,9 @@ export function driverPose(
   return turns;
 }
 
+/** The crew hold their heads up over the shoulders: how far behind the base body's own (m). */
+const HEAD_BACK = 0.045;
+
 /**
  * The balaclava's neck: a sleeve from inside the suit's collar up into the helmet (pelvis frame), carried by the chest
  * at its foot and by the head at its top.
@@ -2076,11 +2175,7 @@ function balaclavaNeck(hi: boolean): Surf {
       const at = (c / cols) * Math.PI * 2;
       const y = 0.575 + 0.145 * up;
       a.pos.set(
-        [
-          Math.sin(at) * 0.063,
-          y,
-          -0.03 + 0.12 * (y - 0.6) + Math.cos(at) * (0.05 + 0.006 * up),
-        ],
+        [Math.sin(at) * 0.063, y, -0.03 + Math.cos(at) * (0.05 + 0.006 * up)],
         i * 3,
       );
       a.nor.set([Math.sin(at), 0, Math.cos(at)], i * 3);
@@ -2096,7 +2191,7 @@ function balaclavaNeck(hi: boolean): Surf {
 /** The white of a name patch: it takes its letters and border from the suit's shading map. */
 const PATCH = '#f4f4f0';
 /** A name patch on the left of the chest, outside the harness: its middle (from the neck down) and width (m). */
-const PATCH_AT = { x: 0.157, down: 0.17, width: 0.072 };
+const PATCH_AT = { x: 0.168, down: 0.17, width: 0.072 };
 
 /**
  * The name patch of a seat: the piece of the suit's chest it covers, a hair above it, showing the patch drawn in an
@@ -2238,7 +2333,13 @@ export function buildCrew(
   const worn = posed(suited, bp.bones, warp, ['uv', 'color']);
   if (skin) rideBody(worn, suited.a.w);
   const parts: BufferGeometry[] = [
-    cloth(shoesOf(MODEL, 'sneaker', '#17181b', '#2b2c30', hi)),
+    cloth(
+      racingBoots(
+        MODEL,
+        { upper: '#17181b', sole: '#2b2c30', band: '#3a3c42' },
+        hi,
+      ),
+    ),
     tag(sock, HAT),
   ];
 
@@ -2246,7 +2347,11 @@ export function buildCrew(
   const headAt = bp.bones[BONE.head]
     .clone()
     .multiply(
-      new Matrix4().makeTranslation(rig.head.x, rig.head.y, rig.head.z),
+      new Matrix4().makeTranslation(
+        rig.head.x,
+        rig.head.y,
+        rig.head.z - HEAD_BACK,
+      ),
     );
   const hel = helmet(lv, hi);
   hel.shell.applyMatrix4(headAt);

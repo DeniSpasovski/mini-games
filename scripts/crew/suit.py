@@ -272,6 +272,21 @@ def with_collar(mesh):
     return mesh
 
 
+def seated(mesh):
+    """The front of the crotch goes along with the thighs: left on the pelvis it hung under a sitting figure as a flap."""
+    x, y, z = mesh['pos'].T
+    ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
+    part = ease((-0.045 - y) / 0.075) * ease((0.09 - np.abs(x)) / 0.04) * ease((z + 0.02) / 0.03)
+    w = mesh['w'].copy()
+    trunk = BONES.index('pelvis')
+    left = np.clip(0.5 + x / 0.04, 0, 1)
+    moved = w[:, trunk] * part
+    w[:, trunk] -= moved
+    w[:, BONES.index('thighL')] += moved * left
+    w[:, BONES.index('thighR')] += moved * (1 - left)
+    return dict(mesh, w=w)
+
+
 def turn_to(a, b):
     """The smallest rotation taking direction a to direction b."""
     a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
@@ -409,7 +424,7 @@ def main():
                   kneeJ=joint('calf_l'), ankleJ=joint('foot_l'), neck=joint('neck_01'))
     mesh['pos'] = mesh['pos'] - origin
     print('MH joints', {k: [round(float(x), 3) for x in v] for k, v in joints.items()})
-    mesh = with_collar(without_collar(retarget(mesh, joints)))
+    mesh = seated(with_collar(without_collar(retarget(mesh, joints))))
     maps(folder, garment, out_dir)
     with open(f'{out_dir}/suit.bin', 'wb') as f:
         for k in ('pos', 'nor', 'uv', 'w'):
