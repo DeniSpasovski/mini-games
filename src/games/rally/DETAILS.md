@@ -123,8 +123,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   docked beside the list (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times); the showroom car keeps its
   place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`) and may run behind it. The card's **Details** tab (`MainMenu.minimizer`) minimizes it
   to its description; narrower screens lay it over the map above the buttons. The last picked stage and car are remembered
-  (`rally.settings`, saved on Start); a car that is hidden in the build or unknown falls back to the default car. The livery dropdown (‹ › or left / right step
-  it) is remembered per car at once (`liveries`); low screens show it on top of the card.
+  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`; on top of the card on low screens).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
   card (phones: under the selected stage); left / right (or the pad) step the time; the list cards keep the route, tags and best time.
@@ -1035,8 +1034,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
 - **Liveries:** `model.paints` lists liveries (`design`) and plain colours (that model's factory colours; the maker's classic ones on
   a race car, whose `gltf.liveryParts` follow them). A livery is one number everywhere (settings, `?livery=`, replays): the index in
-  that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`):
-  `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
+  that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`): `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
 - Every car has a body without its GLB: hand-built `model.custom` (Zastava) or `model.profile` (`cars/<car>/profile.ts`,
   baked by `scripts/car-model/side-profile.mjs`): the boxy side outline extruded to the body width with its glass and lamps
   tagged (`cars/shared/profile-body.ts`), shown only if the GLB fails to load. It wears the car's livery, box-projected
