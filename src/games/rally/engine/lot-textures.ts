@@ -22,6 +22,7 @@ export type LotTextureId =
   | 'lot_concrete'
   | 'lot_fence'
   | 'lot_roofing'
+  | 'lot_shingles'
   | 'lot_solar'
   | 'lot_barrier'
   | 'lot_sign_mileks'
@@ -29,6 +30,7 @@ export type LotTextureId =
   | 'lot_ashlar'
   | 'lot_rubble'
   | 'lot_roof_tiles'
+  | 'lot_pantiles'
   | 'lot_brick'
   | 'lot_brick_pale'
   | 'lot_rust_post'
@@ -623,6 +625,50 @@ export const LOT_DEFS: Record<LotTextureId, LotTexDef> = {
       grit(ctx, w, h, 783, 3000, 0.08);
     },
   },
+  lot_shingles: {
+    // 2 m x 2 m. Bitumen shingles: courses 0.145 m high (v up the slope), tabs 0.33 m wide, every other course half a
+    // tab over; each tab its own shade, a shadow under each course's lower edge and in the slots. Tint with the vertex colour.
+    name: 'Lot: bitumen roof shingles (2 m)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, w, h) {
+      const rng = new Rng(785);
+      const rows = 14;
+      const tabs = 6;
+      const rh = h / rows;
+      const tw = w / tabs;
+      for (let r = 0; r < rows; r++) {
+        const y = r * rh;
+        for (let c = 0; c <= tabs; c++) {
+          const x = (c - (r % 2) / 2) * tw;
+          // (the tab over the right edge is the one cut by the left: the courses run on)
+          const k = 176 + 44 * lattice(c % tabs, r, 0, 786);
+          ctx.fillStyle = `rgb(${k},${k},${k * 0.97})`;
+          ctx.fillRect(x, y, tw + 1, rh + 1);
+          ctx.fillStyle = 'rgba(20,20,18,0.45)';
+          ctx.fillRect(x, y + rh * 0.12, 2, rh * 0.88);
+        }
+        ctx.fillStyle = 'rgba(15,15,13,0.5)';
+        ctx.fillRect(0, y, w, 3);
+        ctx.fillStyle = 'rgba(15,15,13,0.2)';
+        ctx.fillRect(0, y + 3, w, 3);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(0, y + rh - 2.5, w, 2.5);
+      }
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = [rng.next() * w, rng.next() * h];
+        const rad = rng.range(40, 90);
+        wrap(w, h, x, y, rad, (px, py) => {
+          const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
+          g.addColorStop(0, 'rgba(40,42,30,0.16)');
+          g.addColorStop(1, 'rgba(40,42,30,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+        });
+      }
+      grit(ctx, w, h, 787, 9000, 0.12);
+    },
+  },
   lot_solar: {
     // One panel, 1.65 m x 1.0 m (UV 0..1): 6 x 10 monocrystalline cells with silver busbars in a
     // white frame.
@@ -902,6 +948,47 @@ export const LOT_DEFS: Record<LotTextureId, LotTexDef> = {
       ctx.putImageData(img, 0, 0);
       // Lichen / dust specks.
       grit(ctx, w, h, 833, 2500, 0.1);
+    },
+  },
+  lot_pantiles: {
+    // 2 m x 2 m. Interlocking pantiles of a German village roof: 6 courses (canvas down = down the roof), 8 tiles across
+    // in straight columns, each a flat trough and a round roll whose far side lies in shade, the nose of the course above
+    // shading the top of the one below. A light neutral: the vertex colour is the clay.
+    name: 'Lot: pantiles (2 m)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, w, h) {
+      const [courses, across] = [6, 8];
+      const ch = h / courses;
+      const tw = w / across;
+      const n = tileNoise(w, h, 12, 3, 851);
+      const img = ctx.createImageData(w, h);
+      for (let y = 0; y < h; y++) {
+        const row = Math.floor(y / ch);
+        for (let x = 0; x < w; x++) {
+          const col = Math.floor(x / tw);
+          const fx = (x - col * tw) / tw;
+          // (the noses bow down over the rolls: a wavy course line)
+          const roll = fx > 0.42 ? Math.sin(((fx - 0.42) / 0.58) * Math.PI) : 0;
+          const fy = ((y - row * ch) / ch - roll * 0.09 + 1) % 1;
+          const lit =
+            fx > 0.42
+              ? 1.1 - 0.42 * ((fx - 0.42) / 0.58) ** 1.6
+              : 0.72 + 0.2 * Math.min(1, fx / 0.2);
+          const nose =
+            fy < 0.13 ? 0.5 + (fy / 0.13) * 0.45 : fy > 0.94 ? 1.1 : 1;
+          const jitter = 0.94 + (0.12 * hash3(col, row, 3, 852)) / 4294967296;
+          const k = lit * nose * jitter * (0.9 + n[y * w + x] * 0.2);
+          const i = (y * w + x) * 4;
+          const v = Math.min(255, 218 * k);
+          img.data[i] = v;
+          img.data[i + 1] = v * 0.985;
+          img.data[i + 2] = v * 0.965;
+          img.data[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      grit(ctx, w, h, 853, 2500, 0.1);
     },
   },
   lot_shade_net: {

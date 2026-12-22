@@ -4,6 +4,7 @@ import { trailLotLandmark } from '../../src/games/rally/maps/vodno/landmarks';
 import { vodnoMap } from '../../src/games/rally/maps/vodno/map';
 import { rockFaceColliders } from '../../src/games/rally/world/cut-wall-colliders';
 import { newRoadQuery } from '../../src/games/rally/world/road';
+import { rockCutSection } from '../../src/games/rally/world/rock-cut-section';
 import { rockCutMeshJob } from '../../src/games/rally/world/rock-cut-mesh';
 import { World } from '../../src/games/rally/world/world';
 
@@ -115,6 +116,22 @@ describe('Vodno rock cuts', () => {
         ),
     );
     expect(faceless).toEqual([]);
+  });
+
+  test('the big hairpin: the shale stands right behind the outer lane from the side road on, none of it on the paving', () => {
+    const field = world.gen.netField!;
+    for (let d = 2018; d <= 2060; d += 2) {
+      const sec = rockCutSection(world.road, world.gen, d, 1, newRoadQuery());
+      expect(sec, `a face at ${d} m`).not.toBeNull();
+      const at = (l: number) => [sec!.x + sec!.tz * l, sec!.z - sec!.tx * l];
+      const [x, z] = at(sec!.lo);
+      expect(field.occupied(x, z, 0.2, true), `paving at ${d} m`).toBe(false);
+      // (8-10 m of rock over the lane, no step along it)
+      const [tx, tz] = at(sec!.hi);
+      const up = world.gen.height(tx, tz) - world.gen.height(x, z);
+      expect(up, `face height at ${d} m`).toBeGreaterThan(7);
+      expect(up, `face height at ${d} m`).toBeLessThan(10.5);
+    }
   });
 
   test('the trail lot colliders stay off the stage road', () => {
