@@ -1003,7 +1003,8 @@ export const rattlerMap: MapDef = {
       density,
       detail: true,
       minRoadDist: 1.5,
-      maxRoadDist: 7,
+      // (a front row only: stands behind it are hidden, and each card drawn over another costs fill)
+      maxRoadDist: 4.5,
       maxSlope: 0.5,
       scale: [0.6, 0.8],
     })),

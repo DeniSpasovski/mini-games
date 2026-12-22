@@ -614,17 +614,6 @@ export function getTerrainMaterial(
           float fflat = smoothstep(50.0, 160.0, length(vWPos - cameraPosition));
           float meanLum = mix(GM_GRASS, dot(uTintGrass, LUMA), uTintAmount);
           cGrass = mix(cGrass, cGrass / max(dot(cGrass, LUMA), 1e-4) * meanLum, fflat * 0.8 * uFarMottle);
-          #ifdef TERRAIN_FAR
-          // Far hills are one tiled scan: no tufts or clumps to see, a flat green sheet. The mid scales a real hillside
-          // shows from afar (grass drifts of 5 - 40 m, darker tussock mats, straw streaks) come from the macro noise, at
-          // scales that stay bigger than a pixel out there (the mean colour is kept).
-          float fmA = texture2D(tMacro, wp * 0.021 + 0.47).r;
-          float fmB = texture2D(tMacro, wp * 0.083 + 0.19).r;
-          float fmC = texture2D(tMacro, wp * 0.29 + 0.83).r;
-          float fm = fmA * 0.4 + fmB * 0.35 + fmC * 0.25;
-          cGrass = mix(cGrass, dot(cGrass, LUMA) * vec3(1.55, 1.3, 0.62), smoothstep(0.55, 0.8, fmA) * 0.4 * uFarMottle);
-          cGrass *= mix(1.0, 0.5 + 1.0 * fm, 0.85 * uFarMottle);
-          #endif
           #ifndef TERRAIN_FAR
           // Clumps: a metre-scale drift between green and straw, and lighter tips over darker roots between them.
           float clump = texture2D(tMacro, wp * 0.43 + 0.13).r;
@@ -759,6 +748,29 @@ export function getTerrainMaterial(
         wbB /= wbSum;
         vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC + cRub * wbB;
         col *= mix(0.78, 1.16, macro);
+        // From afar open ground is a patchwork, not one sheet: greener and browner patches (~50 m), drifts and mats in
+        // them, on grass and soil, near and far tiles alike.
+        float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * uFarMottle;
+        if (fp > 0.0) {
+          float pA = texture2D(tMacro, wp * 0.0047 + 0.47).r;
+          float pB = texture2D(tMacro, wp * 0.021 + 0.19).r;
+          float pC = texture2D(tMacro, wp * 0.083 + 0.83).r;
+          float pLum = dot(col, LUMA);
+          vec3 cFar = mix(col, pLum * vec3(0.9, 1.05, 0.75), (1.0 - smoothstep(0.36, 0.48, pA)) * 0.6);
+          cFar = mix(cFar, pLum * vec3(1.06, 0.92, 0.72), smoothstep(0.54, 0.64, pA) * 0.6);
+          // Straw-summer maps: flat open ground is farmland, long field parcels (110 x 38 m) - ploughed, green crop,
+          // stubble or left as it is, one tone each.
+          if (uStraw > 0.0) {
+            vec2 q = vec2(0.79 * wp.x + 0.61 * wp.y, 0.79 * wp.y - 0.61 * wp.x) / vec2(110.0, 38.0);
+            q.x += fract(floor(q.y) * 0.37);
+            float r = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453);
+            // (a parcel left as it is keeps the ground's own colour: its luminance alone would turn it grey)
+            vec3 parcel = r < 0.26 ? pLum * vec3(0.92, 0.66, 0.46) : r < 0.44 ? pLum * vec3(0.76, 0.98, 0.56) : r < 0.68 ? pLum * vec3(1.3, 1.1, 0.64) : cFar;
+            cFar = mix(cFar, parcel, smoothstep(0.96, 0.99, vUpY));
+          }
+          cFar *= 0.35 + 0.75 * pB + 0.55 * pC;
+          col = mix(col, cFar, fp * 0.85);
+        }
         // (ground depth: the hollows darker, the crowns a little lighter)
         float dSoft = dK > 0.0 ? w.x + 0.8 * lit + 0.5 * w.y : 0.0;
         col *= 1.0 + dK * dSoft * 0.8 * dCav;

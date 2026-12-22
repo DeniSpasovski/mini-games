@@ -54,6 +54,8 @@ const CARPET_GRASS = new Set([
 const R2_A = 0.7548776662466927;
 const R2_B = 0.5698402909980532;
 const GRASS_X = Number(urlParam('grassx') ?? 1) || 1;
+/** `?grassx` above 1 holds only this near the road (m): further out the extra cards cost the most fill and show least. */
+const GRASS_X_REACH = 20;
 /** Trial colour multiplier on the grass cards, `?grasstone=r,g,b` (linear; on top of the rule's own tint). */
 const GRASS_TONE = urlParam('grasstone')?.split(',').map(Number);
 
@@ -1027,6 +1029,16 @@ export class ScatterField {
         )
           continue;
         if (rule.maxRoadDist !== undefined && rd > rule.maxRoadDist) continue;
+        // (a hash, not a draw from `rng`: the plants that stay are the same at any `?grassx`)
+        if (
+          grassy &&
+          GRASS_X > 1 &&
+          rd > GRASS_X_REACH &&
+          hash3(Math.floor(x * 16), Math.floor(z * 16), ri, this.seed) /
+            4294967296 >=
+            1 / GRASS_X
+        )
+          continue;
         // Behind the first rows (`deep.rows`): marked `deep` (an impostor). Deep in the woods (`deep.from`): a hashed
         // share kept, no draw from `rng` (the kept ones stay as they were), each standing in for the dropped ones in
         // the canopy maps (`weight`).
