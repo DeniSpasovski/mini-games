@@ -1,13 +1,14 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import type { CrewLivery } from '../../cars/shared/livery';
+import { CREW_HELMET, type HelmetMesh } from '../../engine/crew-helmet.data';
+import { dataView } from '../../../../shared/data-bin';
 import { clip, join, normals, seal, type Surf } from './people-surf';
 
 /**
- * A full-face helmet with its visor down (a dark shield over the eye port, hinged at the temples), built round a head.
- * Head frame: the origin is the centre of the head, +Z the face, +Y up, metres. The shell is a loft of plan outlines (a
- * dome over a lower half with a jutting chin bar, its lower edge swept up to the back over the nape of the neck); the
- * visor's outline is cut exactly (people-surf.ts `clip`), and the paint is cut the same way, so every edge is sharp at
- * any mesh density. Of the head only the neck shows, under the back of the shell.
+ * A full-face helmet with its visor down, painted in the car's colours. The shell, visor, vents and hinges are a
+ * modelled helmet (scripts/crew/helmet.py + pack-helmet.mjs; credits: THIRD-PARTY.md); the designs are cut into
+ * its surface here (people-surf.ts `clip`), so every paint edge is sharp at any mesh density. Head frame: the origin is
+ * the centre of the head, +Z the face, +Y up, metres. Of the head only the neck shows, under the back of the shell.
  */
 
 export interface HelmetParts {
@@ -20,123 +21,100 @@ export interface HelmetParts {
 /** Top of the shell above the centre of the head (m): the room a helmet needs under a roof. */
 export const HELMET_TOP = 0.162;
 /** The back of the shell behind the centre of the head, at the height of the neck restraint's collar (m). */
-export const HELMET_BACK = 0.146;
+export const HELMET_BACK = 0.152;
 /** Where the head restraint's tethers clip on, either side at the back (the left one; mirror x). */
-export const HELMET_POST: [number, number, number] = [0.098, -0.07, -0.085];
+export const HELMET_POST: [number, number, number] = [0.102, -0.07, -0.088];
 
 const RUBBER = '#141518';
 /** A dark smoke visor. */
 const VISOR = '#0b0d12';
-const DOME_Y = 0.03;
-const DOME_H = HELMET_TOP - DOME_Y;
-const BOTTOM = -0.148;
-/** Lower half, top to bottom: height, front, back, half width. */
-const WAIST: [number, number, number, number][] = [
-  [DOME_Y, 0.14, 0.154, 0.131],
-  [-0.01, 0.146, 0.153, 0.132],
-  [-0.05, 0.157, 0.149, 0.129],
-  [-0.09, 0.166, 0.142, 0.121],
-  [-0.125, 0.164, 0.13, 0.109],
-  [BOTTOM, 0.15, 0.116, 0.098],
-];
-/** Below this height the lower edge sweeps up towards the back. */
-const SWEEP_Y = -0.055;
-/** How much of the shell's depth under SWEEP_Y is gone at the back. */
-const SWEEP = 0.62;
-/** The chin bar comes to a blunt prow at the front: how far, at its height. */
-const PROW = 0.011;
-const PROW_Y = -0.1;
-/** The lip the back of the shell ends in. */
-const LIP = 0.009;
-/** Plan outline: a superellipse a little squarer than an oval. */
-const PLAN = 2.25;
 /** Metres per radian round the shell at the height of the visor (outlines are drawn in this unrolled plane). */
 const WRAP = 0.14;
-/** The visor: a rounded shield from temple to temple, its lower edge rising to the hinges. */
-const SHIELD = { y: 0.001, w: 0.18, h: 0.053, r: 0.044, hinge: 0.152 };
+/** Depth of the rolled edge round the openings of the shell. */
+const ROLL = 0.009;
 
-function catmull(p0: number, p1: number, p2: number, p3: number, t: number) {
-  return (
-    0.5 *
-    (2 * p1 +
-      (p2 - p0) * t +
-      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
-      (3 * p1 - p0 - 3 * p2 + p3) * t * t * t)
-  );
+/** A packed part as a surface; null when this level leaves it out. */
+function surfOf(m: HelmetMesh | null): Surf | null {
+  if (!m) return null;
+  const pos = dataView(m.position);
+  const nor = dataView(m.normal);
+  const idx = dataView(m.index);
+  const n = m.position.length / 12;
+  return {
+    n,
+    a: {
+      pos: Float32Array.from({ length: n * 3 }, (_, i) =>
+        pos.getFloat32(i * 4, true),
+      ),
+      nor: Float32Array.from({ length: n * 3 }, (_, i) => nor.getInt8(i) / 127),
+    },
+    idx: Array.from({ length: m.index.length / 2 }, (_, i) =>
+      idx.getUint16(i * 2, true),
+    ),
+  };
 }
 
-/** Front, back and half width of the shell at a height. */
-function section(y: number): [number, number, number] {
-  if (y >= DOME_Y) {
-    const k = Math.min(1, (y - DOME_Y) / DOME_H);
-    const s = Math.pow(Math.max(0, 1 - k * k), 0.425);
-    return [WAIST[0][1] * s, WAIST[0][2] * s, WAIST[0][3] * s];
+/** The value per direction round the head (`bins` of them) that `pick` keeps of the points' heights. */
+function rim(
+  s: Surf,
+  pick: (a: number, b: number) => number,
+): (x: number, z: number) => number {
+  const BINS = 24;
+  const at = (x: number, z: number): number =>
+    ((Math.atan2(x, z) / (Math.PI * 2) + 1) % 1) * BINS;
+  const out: (number | undefined)[] = new Array(BINS).fill(undefined);
+  const p = s.a.pos;
+  for (let i = 0; i < s.n; i++) {
+    const b = Math.round(at(p[i * 3], p[i * 3 + 2])) % BINS;
+    const y = p[i * 3 + 1];
+    out[b] = out[b] === undefined ? y : pick(out[b]!, y);
   }
-  let i = 0;
-  while (i < WAIST.length - 2 && y < WAIST[i + 1][0]) i++;
-  const a = WAIST[Math.max(0, i - 1)];
-  const b = WAIST[i];
-  const c = WAIST[i + 1];
-  const d = WAIST[Math.min(WAIST.length - 1, i + 2)];
-  const t = Math.min(1, Math.max(0, (y - b[0]) / (c[0] - b[0])));
-  return [1, 2, 3].map((q) => catmull(a[q], b[q], c[q], d[q], t)) as [
-    number,
-    number,
-    number,
-  ];
+  // A direction with no point takes its neighbour's.
+  for (let k = 0; k < BINS * 2; k++)
+    out[k % BINS] ??= out[(k + BINS - 1) % BINS];
+  return (x, z) => {
+    const u = at(x, z);
+    const i = Math.floor(u);
+    const t = u - i;
+    return out[i % BINS]! * (1 - t) + out[(i + 1) % BINS]! * t;
+  };
 }
 
-const pw = (v: number): number =>
-  Math.sign(v) * Math.pow(Math.abs(v), 2 / PLAN);
-
-/** How much of its depth under SWEEP_Y the shell keeps in a direction: all of it round the chin, least at the back. */
-function sweep(x: number, z: number): number {
-  const k = Math.max(0, (Math.abs(Math.atan2(x, z)) / Math.PI - 0.25) / 0.75);
-  return 1 - SWEEP * k * k * (3 - 2 * k);
-}
-
-/** The height a point of the swept shell had before its lower edge was swept up (the paint is laid out in that). */
-const level = (x: number, y: number, z: number): number =>
-  y < SWEEP_Y ? SWEEP_Y + (y - SWEEP_Y) / sweep(x, z) : y;
-
-/** A point of the shell before the sweep: `phi` round it (0 = the front, + = the left), at height `y`. */
-function unswept(phi: number, y: number): [number, number, number] {
-  const [f, b, w] = section(y);
-  const sx = Math.sin(phi);
-  const cz = Math.cos(phi);
-  const x = w * pw(sx);
-  let z = (cz >= 0 ? f : b) * pw(cz);
-  if (cz > 0) {
-    const k = Math.max(0, 1 - Math.abs(y - PROW_Y) / 0.055);
-    z += PROW * k * k * (3 - 2 * k) * Math.pow(cz, 6);
-  } else {
-    const k = Math.min(1, Math.max(0, (BOTTOM + 0.035 - y) / 0.035));
-    z -= LIP * k * k * cz * cz;
+/** The outermost point of a surface in the direction `phi` (0 = the front, + = the left) at height `y`. */
+function onShell(s: Surf, phi: number, y: number): [number, number, number] {
+  const p = s.a.pos;
+  const dx = Math.sin(phi);
+  const dz = Math.cos(phi);
+  let far = 0;
+  // Ray against every triangle (Moller-Trumbore), from the axis of the head outwards.
+  for (let f = 0; f < s.idx.length; f += 3) {
+    const a = s.idx[f] * 3;
+    const b = s.idx[f + 1] * 3;
+    const c = s.idx[f + 2] * 3;
+    const ux = p[b] - p[a];
+    const uy = p[b + 1] - p[a + 1];
+    const uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a];
+    const vy = p[c + 1] - p[a + 1];
+    const vz = p[c + 2] - p[a + 2];
+    const hx = -dz * vy;
+    const hy = dz * vx - dx * vz;
+    const hz = dx * vy;
+    const det = ux * hx + uy * hy + uz * hz;
+    if (Math.abs(det) < 1e-12) continue;
+    const u = -(p[a] * hx + (p[a + 1] - y) * hy + p[a + 2] * hz) / det;
+    if (u < 0 || u > 1) continue;
+    const tx = -p[a];
+    const ty = y - p[a + 1];
+    const tz = -p[a + 2];
+    const qx = ty * uz - tz * uy;
+    const qy = tz * ux - tx * uz;
+    const qz = tx * uy - ty * ux;
+    const v = (dx * qx + dz * qz) / det;
+    if (v < 0 || u + v > 1) continue;
+    far = Math.max(far, (vx * qx + vy * qy + vz * qz) / det);
   }
-  return [x, y, z];
-}
-
-/** A point of the shell: `phi` round it (0 = the front, + = the left), at height `y`, `out` m off the surface. */
-function shellAt(phi: number, y: number, out = 0): [number, number, number] {
-  let [x, , z] = unswept(phi, y);
-  // Under SWEEP_Y: the point that the sweep brings to this height (which way it lies barely changes with height).
-  if (y < SWEEP_Y)
-    for (let i = 0; i < 2; i++)
-      [x, , z] = unswept(phi, Math.max(BOTTOM, level(x, y, z)));
-  if (!out) return [x, y, z];
-  const l = Math.hypot(x, z) || 1;
-  return [x + (x / l) * out, y, z + (z / l) * out];
-}
-
-/** Signed distance to a rounded box (negative inside). */
-function roundBox(x: number, y: number, w: number, h: number, r: number) {
-  const dx = Math.abs(x) - (w - r);
-  const dy = Math.abs(y) - (h - r);
-  return (
-    Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) +
-    Math.min(Math.max(dx, dy), 0) -
-    r
-  );
+  return [dx * far, y, dz * far];
 }
 
 type At = (x: number, y: number, z: number) => number;
@@ -192,38 +170,54 @@ function tint(pieces: Painted[], f: At | At[], color: string): Painted[] {
 /** Distance round the shell from the front centre (m, signed), for outlines drawn on it. */
 const round = (x: number, z: number): number => Math.atan2(x, z) * WRAP;
 
-/** Distance outside the visor's outline (negative inside it). */
-const shieldField: At = (x, y, z) => {
-  const u = Math.abs(round(x, z));
-  return Math.max(
-    roundBox(u, y - SHIELD.y, SHIELD.w, SHIELD.h, SHIELD.r),
-    SHIELD.y - SHIELD.h + 0.22 * Math.max(0, u - 0.09) - y,
+/** Distance to a rounded box (negative inside). */
+function roundBox(x: number, y: number, w: number, h: number, r: number) {
+  const dx = Math.abs(x) - (w - r);
+  const dy = Math.abs(y) - (h - r);
+  return (
+    Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) +
+    Math.min(Math.max(dx, dy), 0) -
+    r
   );
-};
+}
 
-/** A grid surface: `rows` of `cols` points, closed round when `loop`. */
-function grid(
-  rows: [number, number, number][][],
-  loop: boolean,
-  flip = false,
-): Surf {
+/** A grid surface: `rows` of `cols` points, closed round. */
+function tube(rows: [number, number, number][][]): Surf {
   const nr = rows.length;
   const nc = rows[0].length;
   const pos = new Float32Array(nr * nc * 3);
   rows.forEach((r, j) => r.forEach((p, i) => pos.set(p, (j * nc + i) * 3)));
   const idx: number[] = [];
   for (let j = 0; j < nr - 1; j++)
-    for (let i = 0; i < (loop ? nc : nc - 1); i++) {
+    for (let i = 0; i < nc; i++) {
       const a = j * nc + i;
       const b = j * nc + ((i + 1) % nc);
       const c = a + nc;
       const d = b + nc;
-      if (flip) idx.push(a, b, c, b, d, c);
-      else idx.push(a, c, b, b, c, d);
+      idx.push(a, c, b, b, c, d);
     }
   const s: Surf = { n: nr * nc, a: { pos, nor: new Float32Array(0) }, idx };
   s.a.nor = normals(s);
   return s;
+}
+
+/** The faces `idx` of `s` with only the vertices they use. */
+function compact(s: Surf, idx: number[]): Surf {
+  const map = new Map<number, number>();
+  const out = idx.map((i) => {
+    let j = map.get(i);
+    if (j === undefined) map.set(i, (j = map.size));
+    return j;
+  });
+  const a: Record<string, Float32Array> = {};
+  for (const [name, col] of Object.entries(s.a)) {
+    const st = col.length / s.n;
+    const to = new Float32Array(map.size * st);
+    for (const [i, j] of map)
+      for (let q = 0; q < st; q++) to[j * st + q] = col[i * st + q];
+    a[name] = to;
+  }
+  return { n: map.size, a, idx: out };
 }
 
 function geometry(pieces: Painted[]): BufferGeometry {
@@ -463,173 +457,89 @@ function design(
   }
 }
 
+/** An egg of a head inside the shell. */
+function head(around: number, down: number): Surf {
+  return tube(
+    Array.from({ length: down + 1 }, (_, j) => {
+      const th = 0.05 + (j / down) * (Math.PI - 0.1);
+      return Array.from(
+        { length: around },
+        (_c, i): [number, number, number] => {
+          const a = (i / around) * Math.PI * 2;
+          return [
+            Math.sin(a) * Math.sin(th) * 0.108,
+            Math.cos(th) * 0.128 - 0.004,
+            Math.cos(a) * Math.sin(th) * 0.138 + 0.012,
+          ];
+        },
+      );
+    }),
+  );
+}
+
 /** The helmet round a head (its centre at the origin). `hi` = the close-up mesh. */
 export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
-  const around = hi ? 64 : 32;
-  const domeRows = hi ? 11 : 6;
-  const waistRows = hi ? 14 : 7;
-  const rows: [number, number, number][][] = [];
-  const ring = (y: number): [number, number, number][] =>
-    Array.from({ length: around }, (_, i) => {
-      // Start at the back, so the seam of the grid is not in the face.
-      const [x, , z] = unswept(Math.PI + (i / around) * Math.PI * 2, y);
-      return [x, y < SWEEP_Y ? SWEEP_Y + (y - SWEEP_Y) * sweep(x, z) : y, z];
-    });
-  for (let j = 0; j < domeRows; j++) {
-    const th = ((j + 0.35) / (domeRows - 0.65 + 0.35)) * (Math.PI / 2);
-    rows.push(ring(DOME_Y + DOME_H * Math.cos(Math.min(th, Math.PI / 2))));
-  }
-  for (let j = 1; j <= waistRows; j++)
-    rows.push(ring(DOME_Y + ((BOTTOM - DOME_Y) * j) / waistRows));
-  let shell = grid(rows, true);
-  // The crown: a fan over the first ring.
-  {
-    const n = shell.n;
-    const pos = new Float32Array((n + 1) * 3);
-    pos.set(shell.a.pos);
-    pos.set([0, HELMET_TOP, 0], n * 3);
-    const idx = shell.idx.slice();
-    for (let i = 0; i < around; i++) idx.push(n, i, (i + 1) % around);
-    shell = { n: n + 1, a: { pos, nor: new Float32Array(0) }, idx };
-    shell.a.nor = normals(shell);
-  }
-  // A wall at the bottom edge (the padded roll round the neck); under the visor there is nothing to draw.
-  shell = seal(shell, 0.04);
-  shell = clip(
-    shell,
-    fieldOf(shell, (x, y, z) => shieldField(x, y, z) + 0.005),
-  );
-
+  const lod = hi ? 0 : 1;
+  const bare = surfOf(CREW_HELMET.shell[lod])!;
   const look = design(paint, hi);
-  let gloss: Painted[] = [{ s: shell, color: look.base }];
   const matt: Painted[] = [];
-  const take = (f: At, color: string, to: Painted[]): void => {
+  // A rolled edge round the openings (the neck, the eye port): the shell's own faces stay first.
+  const sealed = seal(bare, ROLL);
+  const faces = bare.idx.length;
+  let gloss: Painted[] = [
+    { s: { ...sealed, idx: sealed.idx.slice(0, faces) }, color: look.base },
+  ];
+  matt.push({ s: compact(sealed, sealed.idx.slice(faces)), color: RUBBER });
+  // The rubber along the bottom edge.
+  const bottom = rim(bare, Math.min);
+  {
     const rest: Painted[] = [];
     for (const p of gloss) {
-      const [inside, out] = cut(p.s, f);
+      const [inside, out] = cut(p.s, (x, y, z) => bottom(x, z) + 0.01 - y);
       if (out.idx.length) rest.push({ s: out, color: p.color });
-      if (inside.idx.length) to.push({ s: inside, color });
+      if (inside.idx.length) matt.push({ s: inside, color: RUBBER });
     }
     gloss = rest;
-  };
-  // The rubber the visor closes on, the rolled edge at the bottom.
-  take((x, y, z) => 0.005 - shieldField(x, y, z), RUBBER, matt);
-  take(
-    (x, y, z) => (BOTTOM - level(x, y, z)) * sweep(x, z) + 0.011,
-    RUBBER,
-    matt,
-  );
-
-  // A small spoiler moulded across the back of the shell: flush at its top, a lip standing out at its lower edge.
-  {
-    const cols = hi ? 10 : 5;
-    const rows = hi ? 4 : 2;
-    const half = 0.55;
-    const pts: [number, number, number][][] = [];
-    const y0 = 0.004;
-    const y1 = -0.024;
-    for (let j = 0; j <= rows + 1; j++) {
-      const ty = Math.min(1, j / rows);
-      const y = y0 + (y1 - y0) * ty;
-      const row: [number, number, number][] = [];
-      for (let i = 0; i <= cols; i++) {
-        const tx = i / cols;
-        const e = Math.min(tx, 1 - tx) / 0.22;
-        const kx = e >= 1 ? 1 : e * e * (3 - 2 * e);
-        // The last row folds back under the lip to the shell.
-        const out = j > rows ? 0.0005 : 0.0005 + 0.0075 * kx * ty * ty;
-        const yy = j > rows ? y - 0.0015 : y;
-        row.push(shellAt(Math.PI - half + 2 * half * tx, yy, out));
-      }
-      pts.push(row);
-    }
-    // Rows run down the shell, so this winding faces out. Painted with the shell (the design runs over it).
-    gloss.push({ s: grid(pts, false, false), color: look.base });
   }
-
-  // The paint follows the swept edge.
-  const swept =
-    (f: At): At =>
-    (x, y, z) =>
-      f(x, level(x, y, z), z);
-  for (const [f, color] of look.layers)
-    gloss = tint(gloss, Array.isArray(f) ? f.map(swept) : swept(f), color);
-  // Vents: two slots in the chin bar, two on the brow.
+  for (const [f, color] of look.layers) gloss = tint(gloss, f, color);
+  // Two slots on the brow (the chin's vents are modelled).
   gloss = tint(
     gloss,
     (x, y, z) =>
       z > 0
-        ? -roundBox(
-            Math.abs(round(x, z)) - 0.034,
-            y + 0.097,
-            0.017,
-            0.0055,
-            0.005,
-          )
-        : -1,
-    RUBBER,
-  );
-  gloss = tint(
-    gloss,
-    (x, y, z) =>
-      z > 0
-        ? -roundBox(Math.abs(x) - 0.052, y - 0.098, 0.013, 0.006, 0.005)
+        ? -roundBox(Math.abs(x) - 0.042, y - 0.108, 0.013, 0.0055, 0.005)
         : -1,
     RUBBER,
   );
 
-  // The visor: a shield a little proud of the shell, with an edge, its sun strip along the top.
+  // The visor, its sun strip along the top.
   {
-    const span = (SHIELD.w + 0.012) / WRAP;
-    const cols = hi ? 28 : 14;
-    const lines = hi ? 6 : 3;
-    const y0 = SHIELD.y + SHIELD.h + 0.008;
-    const y1 = SHIELD.y - SHIELD.h - 0.008;
-    let shield = grid(
-      Array.from({ length: lines + 1 }, (_r, j) =>
-        Array.from({ length: cols + 1 }, (_c, i) =>
-          shellAt(
-            span - (2 * span * i) / cols,
-            y0 + ((y1 - y0) * j) / lines,
-            0.004,
-          ),
-        ),
+    const visor = surfOf(CREW_HELMET.visor[lod])!;
+    const top = rim(visor, Math.max);
+    gloss.push(
+      ...tint(
+        [{ s: visor, color: VISOR }],
+        (x, y, z) => y - (top(x, z) - 0.017),
+        look.strip,
       ),
-      false,
-      true,
     );
-    shield = clip(
-      shield,
-      fieldOf(shield, (x, y, z) => -shieldField(x, y, z)),
-    );
-    // Its edge rolls in to the rubber it closes on.
-    const [flat, edge] = cut(
-      shield,
-      (x, y, z) => -shieldField(x, y, z) - 0.005,
-    );
-    const pos = new Float32Array(edge.a.pos);
-    for (let i = 0; i < edge.n; i++) {
-      const f = shieldField(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-      const d = 0.0055 * Math.min(1, Math.max(0, 1 + f / 0.005));
-      for (let q = 0; q < 3; q++) pos[i * 3 + q] -= edge.a.nor[i * 3 + q] * d;
-    }
-    const rolled: Surf = { n: edge.n, a: { ...edge.a, pos }, idx: edge.idx };
-    let glass: Painted[] = [
-      { s: flat, color: VISOR },
-      { s: rolled, color: VISOR },
-    ];
-    glass = tint(
-      glass,
-      (_x, y) => y - (SHIELD.y + SHIELD.h - 0.019),
-      look.strip,
-    );
-    gloss.push(...glass);
   }
+  const fitted: [HelmetMesh | null, string, Painted[]][] = [
+    [CREW_HELMET.vents[lod], '#26282d', matt],
+    [CREW_HELMET.hinges[lod], '#17191d', gloss],
+  ];
+  for (const [mesh, color, to] of fitted) {
+    const s = surfOf(mesh);
+    if (s) to.push({ s, color });
+  }
+
+  // The head in its balaclava, dark: what the vents and the edges of the eye port show.
+  matt.push({ s: head(hi ? 10 : 8, hi ? 6 : 5), color: '#0d0e11' });
 
   // Tether posts of the head restraint: a small boss either side at the back.
   for (const sd of [1, -1]) {
     const [px, py, pz] = HELMET_POST;
-    const at = shellAt(Math.atan2(px * sd, pz), py);
+    const at = onShell(bare, Math.atan2(px * sd, pz), py);
     const l = Math.hypot(at[0], at[2]);
     const n: [number, number, number] = [at[0] / l, 0, at[2] / l];
     const t: [number, number, number] = [-n[2], 0, n[0]];
@@ -643,123 +553,51 @@ export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
         ] as [number, number, number];
       });
     gloss.push({
-      s: grid(
-        [disc(0.012, 0), disc(0.011, 0.006), disc(0.0005, 0.0065)],
-        true,
-        sd < 0,
-      ),
+      s: tube([disc(0.012, 0), disc(0.011, 0.006), disc(0.0005, 0.0065)]),
       color: '#b9bcc2',
     });
   }
 
-  // The visor's hinges: a round cover at each temple.
-  for (const sd of [1, -1]) {
-    const at = shellAt((sd * SHIELD.hinge) / WRAP, SHIELD.y, 0.004);
-    const l = Math.hypot(at[0], at[2]);
-    const n: [number, number, number] = [at[0] / l, 0, at[2] / l];
-    const t: [number, number, number] = [-n[2], 0, n[0]];
-    const sides = hi ? 12 : 8;
-    const disc = (r: number, out: number) =>
-      Array.from({ length: sides }, (_, i) => {
-        const a = (i / sides) * Math.PI * 2;
-        return [
-          at[0] + n[0] * out + t[0] * Math.cos(a) * r,
-          at[1] + Math.sin(a) * r,
-          at[2] + n[2] * out + t[2] * Math.cos(a) * r,
-        ] as [number, number, number];
-      });
-    gloss.push({
-      s: grid(
-        [disc(0.019, -0.002), disc(0.017, 0.004), disc(0.0005, 0.0045)],
-        true,
-        sd < 0,
-      ),
-      color: '#17191d',
-    });
-  }
-
-  const addSurf = (to: Painted[], s: Surf, color: string): void => {
-    to.push({ s, color });
-  };
-  /** Outward unit radial vector on the shell at (x, z), tilted vertically by `ny`. */
-  const radial = (
-    p: [number, number, number],
-    ny = 0,
-  ): [number, number, number] => {
-    const l = Math.hypot(p[0], p[2]) || 1;
-    const h = Math.hypot(1, ny) || 1;
-    return [p[0] / (l * h), ny / h, p[2] / (l * h)];
-  };
-  /** A small outward-facing cylinder/peg sitting on the shell at (phi, y). */
-  const shellPeg = (
-    phi: number,
-    y: number,
-    rBase: number,
-    rTop: number,
-    inOff: number,
-    outOff: number,
-    sides: number,
-    nyBias = 0,
-  ): Surf => {
-    const at = shellAt(phi, y, inOff);
-    const n = radial(at, nyBias);
-    const upLen = Math.hypot(n[0], n[2]) || 1;
-    const t: [number, number, number] = [-n[2] / upLen, 0, n[0] / upLen];
-    const b: [number, number, number] = [
-      n[1] * t[2] - n[2] * t[1],
-      n[2] * t[0] - n[0] * t[2],
-      n[0] * t[1] - n[1] * t[0],
-    ];
-    const ringAt = (r: number, d: number): [number, number, number][] =>
-      Array.from({ length: sides }, (_, i) => {
-        const a = (i / sides) * Math.PI * 2;
-        const ca = Math.cos(a) * r;
-        const sa = Math.sin(a) * r;
-        return [
-          at[0] + n[0] * d + t[0] * ca + b[0] * sa,
-          at[1] + n[1] * d + t[1] * ca + b[1] * sa,
-          at[2] + n[2] * d + t[2] * ca + b[2] * sa,
-        ];
-      });
-    return grid(
-      [ringAt(rBase, 0), ringAt(rTop, outOff), ringAt(0.0005, outOff + 0.001)],
-      true,
-      false,
-    );
-  };
-
   // Close up: the intercom plug low on the left at the back with its lead.
   if (hi) {
-    const plug: [number, number] = [2.05, -0.08];
-    addSurf(
-      matt,
-      shellPeg(plug[0], plug[1], 0.0075, 0.0062, 0.0005, 0.008, 8, -0.15),
-      '#2b2e34',
-    );
+    const at = onShell(bare, 2.05, -0.08);
+    const l = Math.hypot(at[0], at[2]);
+    const n = [at[0] / l, at[2] / l];
+    const ringAt = (r: number, d: number): [number, number, number][] =>
+      Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * Math.PI * 2;
+        return [
+          at[0] + n[0] * d - n[1] * Math.cos(a) * r,
+          at[1] + Math.sin(a) * r,
+          at[2] + n[1] * d + n[0] * Math.cos(a) * r,
+        ];
+      });
+    matt.push({
+      s: tube([
+        ringAt(0.0075, 0),
+        ringAt(0.0062, 0.008),
+        ringAt(0.0005, 0.009),
+      ]),
+      color: '#2b2e34',
+    });
     // The lead: out of the plug and down past the lower edge of the shell.
-    const cableRows: [number, number, number][][] = [];
-    const cableSegs = 6;
-    const cableSides = 6;
-    const rCable = 0.0032;
-    for (let j = 0; j <= cableSegs; j++) {
-      const t = j / cableSegs;
-      const base = shellAt(
-        plug[0] + t * 0.1,
-        plug[1] - 0.006 - t * 0.055,
-        0.009 + t * 0.006,
-      );
-      const row: [number, number, number][] = [];
-      for (let i = 0; i < cableSides; i++) {
-        const a = (i / cableSides) * Math.PI * 2;
-        row.push([
-          base[0] + Math.cos(a) * rCable,
+    const to = onShell(bare, 2.15, -0.135);
+    const cable = Array.from({ length: 5 }, (_, j) => {
+      const t = j / 4;
+      // It hangs clear of the shell, bowing out on the way down.
+      const out = 0.008 + 0.01 * Math.sin(Math.PI * t * 0.8);
+      const base = at.map((q, k) => q + (to[k] - q) * t);
+      const k = 1 + out / Math.hypot(base[0], base[2]);
+      return Array.from({ length: 6 }, (_c, i): [number, number, number] => {
+        const a = (-i / 6) * Math.PI * 2;
+        return [
+          base[0] * k + Math.cos(a) * 0.003,
           base[1],
-          base[2] + Math.sin(a) * rCable,
-        ]);
-      }
-      cableRows.push(row);
-    }
-    addSurf(matt, grid(cableRows, true, false), '#15161a');
+          base[2] * k + Math.sin(a) * 0.003,
+        ];
+      });
+    });
+    matt.push({ s: tube(cable), color: '#15161a' });
   }
 
   return { shell: geometry(gloss), trim: geometry(matt) };

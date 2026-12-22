@@ -1066,6 +1066,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
   when the camera is within a few metres. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one in a demo cockpit.
   - The suit is a MakeHuman garment (`scripts/crew/`) fitted to the game's body, with its own fold and shading maps (material
     `crew_suit`); the livery's colours are cut into its mesh, so it poses and paints like the rest of the figure.
+  - The helmet is a modelled one (`scripts/crew/`, `engine/crew-helmet.data.ts`) with the livery's design cut into its shell.
   - Suit and helmet match the livery without copying it: a painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives its colours and
     motif (`CrewLivery`, `cars/shared/livery.ts`); without one the crew wears the paint colour with white panels (`plainCrew`).
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front

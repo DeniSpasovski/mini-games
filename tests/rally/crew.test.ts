@@ -128,7 +128,8 @@ describe('rally crew in the seats', () => {
           0
         )
           out++;
-      expect(out / p.count, motif).toBeGreaterThan(0.97);
+      // The modelled shell's recesses (eye port, vents) face a little inwards.
+      expect(out / p.count, motif).toBeGreaterThan(0.95);
     }
   });
 
