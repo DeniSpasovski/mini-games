@@ -688,9 +688,9 @@ maps run the per-feature rules above). Plan + research: local `sources/rally/ROA
 | network   | `v2/network.ts`              | sections (a side facing a parallel road gets a median, no parking / sidewalk), right of way (`separate`), stage merges, junctions, crossings, profiles, banking, walls                                                                                                                                                                                                                                                                                                                                                                                                                |
 | junctions | `v2/junction.ts`             | arms cut back at their kerb corners + kerb returns, one polygon per node, clusters (divided roads) as a union outline, sidewalk corners                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | islands   | `v2/islands.ts`              | roads 2.5: the spaces lanes enclose (`NetworkDef.islands`): gaps between pavements on a raster, their paved fill and kerbed islands (straight kerbs, round noses, planted when big). See "Roads 2.5" below                                                                                                                                                                                                                                                                                                                                                                            |
-| mouths    | `v2/mouths.ts`               | a side road meeting the stage road across it (a T) ends at its edge: gravel flared round two arcs onto the edge, running in under it (`mesh.ts` `mouthSurface`), its profile eased onto the edge (`Network.mouthLandings`); an asphalt side road only on an `atGrade` country road, in its own asphalt (`pavedMouth`); each corner rounds off as far as the map measured it (`NetworkDef.mouthCorners`, aerial photos)                                                                                                                                                                |
+| mouths    | `v2/mouths.ts`               | a side road meeting the stage road across it (a T) ends at its edge: gravel flared round two arcs onto the edge, running in under it (`mesh-ways.ts` `mouthSurface`), its profile eased onto the edge (`Network.mouthLandings`); an asphalt side road only on an `atGrade` country road, in its own asphalt (`pavedMouth`); each corner rounds off as far as the map measured it (`NetworkDef.mouthCorners`, aerial photos)                                                                                                                                                           |
 | field     | `v2/field.ts`                | `ground` (terrain conform: sections own the ground, the lower one wins, daylight slopes / walls) and `top` (the physics surface)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| meshes    | `v2/mesh.ts`                 | sections with a body, kerbs, sidewalks, junction paving, paint + crosswalks / stop bars, walls, decks, tunnel (roof slab, headwalls, lamps), barriers                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| meshes    | `v2/mesh*.ts`                | `mesh.ts` runs one module per stage (`mesh-base`, `-ways`, `-paint`, `-junctions`, `-street-space`, `-walls`, `-decks`, `-tunnels`, `-barriers`): sections with a body, kerbs, sidewalks, junction paving, paint, walls, decks, tunnels, barriers; `integration-tests/rally/road-geometry.test.ts` checks the result (hole ratchet, budgets)                                                                                                                                                                                                                                          |
 | dressing  | `v2/dressing.ts`             | lamps, street trees, parked cars, signals (instances) and the colliders of barriers, parapets, walls, piers                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 **Roads 2.5** (the engine's next step, built in steps on top of v2; research and plan in the project's road network doc).
@@ -701,7 +701,7 @@ asphalt) and the paving's **condition** (age, cracks, patches, edges, wear). `Ne
 sources winning: the template, the OSM lane tags run by run, the map's own road tiles under `stageRibbon` (the stage
 road's `sections`, a side way's tile by class), then `setProps` patches (`{ op: 'setProps', edge, from?, to?, role?,
 material?, condition? }`, `edge: 'stage'` = the stage road). The meshes take every pavement material from the track
-(`mesh.ts` `pavingAt`): a way whose paving changes along it is drawn in one mesh per stretch, the change square across
+(`mesh-ways.ts` `pavingAt`): a way whose paving changes along it is drawn in one mesh per stretch, the change square across
 at the span's end. Tests: `tests/rally/road-props`.
 Step 2 (`NetworkDef.throughJunctions`, Vodno): **through junctions**. Where two arms of a T are one road
 (`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third at 45 deg or more,
@@ -734,9 +734,9 @@ Step 4 (`NetworkDef.stageOnNetwork`, on for Vodno): **the network draws the stag
 network stage way's pavement edges per side (`stageEdges`: a lane added along the road widens its side alone), and its
 **lines are paint on its curve**, not part of its tile. A lined tile names its plain twin and its lines (`Surfacing.plain`: inset, width, tone, and each line's
 paint pieces per tile length, measured off the tile, so the old road's worn and broken lines stay as they were). The
-ribbon lays the twin (`road-mesh.ts ribbonSurface`), `v2/mesh.ts stageLines` paints each edge line `inset` in from its
+ribbon lays the twin (`road-mesh.ts ribbonSurface`), `v2/mesh-paint.ts stageLines` paints each edge line `inset` in from its
 own pavement edge (per-side scale `Way.kx`) and the centre line on the reference line; an edge line stops at a mouth, a
-lane or a landmark's paving beside it. New roads get even paint (`fresh`). **Lines follow the lanes** (`laneLines`):
+lane or a landmark's paving beside it. New roads get even paint (`fresh`). Dev only, `?lines=shader`: the ribbon's shader draws them from a line table instead (`v2/stage-line-shader.ts`), to compare. **Lines follow the lanes** (`laneLines`):
 the track's `lanes` place the centre line (single / double / none, `RoadProps.centre`) and the lines between lanes of
 one direction; with the template's lanes the directions meet on the reference line, where a side gains lanes the other
 keeps `laneW` per lane from its own edge and the gaining side shares the rest (a line between lanes shows once the lane
@@ -894,6 +894,9 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Road beside road**: two roads side by side are one platform within `ROAD_STEP`; a higher step between them is walled
   (no room for a slope), below the template's `maxCut` for open land (`wallsOf`). Walls under a deck reach its soffit
   (`UNDERPASS_*`), and no cut wall stands taller than a road passing above it (`WALL_UNDER_ROAD`, `WALL_FENCE_CLEAR`).
+- **Village masonry** (`NetworkDef.masonry`, Glasbach): cut / fill walls of the stone look take rubble, large rough
+  blocks or old concrete (`MASONRY` in `mesh-base.ts`), one per OSM way (`mix` by weight, `ways` pins one), with separate top
+  stones and moss at the foot; bridges keep the ashlar.
 - **Parkway look** (drive videos): lamps on the right verge only (`lampSide`, `lampOff`), a concrete barrier at the foot of
   cut walls (`cutBarrier`, `barrierPlan`; a free Jersey run end turns down into the ground, `JERSEY_END`), a steel
   ceiling in tunnels (dark soffit, rusty-black stringers every `STRINGER_EVERY` m, a row of boxy lamps along each side; in a
@@ -947,7 +950,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   Jersey section). A turned-down run end is still swept.
 - **A v1 map on v2** (`vodno`, pack `mk-vodno`, `scripts/realmap/vodno-network.json` with `networkOnly`: only
   network.json is written, the map keeps its own bake): the network keeps the old map's checked road where the open data
-  is coarse. `vodnoBase` (maps/vodno/map.ts) is the map by its v1 rules; `vodnoMap` moves its roads onto the network.
+  is coarse. `vodnoBase` (maps/vodno/map.ts) is the map by its v1 rules; `vodnoMap` moves its roads onto the network on the `checkedLine` road profile (`v2/profiles.ts` `withProfile`: the switches below as one set; Jackie `city`, other maps `network`).
   `network.spotTrust` (m) lets the stage profile follow survey spots that far from the land (the v1 road line as
   `spot-heights.json`, every 10 m: its cuts run ~8 m under the 30 m elevation data; `vodno-survey` test, `VODNO_BAKE=1`
   rewrites it); `stageRibbon` draws the map's own stage ribbon (texture, lines, patches) on the network's surface and the
@@ -1000,7 +1003,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   the map's `medianDelineators` lists it (stage stations + carriageway, spacing, share knocked off by position; none
   under a `medianFences` stretch). On a Jersey shared by both carriageways a post for the far carriageway stands on the
   top's far edge facing it. The gore EXIT signs carry a yellow object marker on each post (`us_road_sign` 0-3).
-- **Deck joints** (`mesh.ts` `deckJoints`): a strip-seal joint (dark seal between two header strips) across a motorway /
+- **Deck joints** (`mesh-paint.ts` `deckJoints`): a strip-seal joint (dark seal between two header strips) across a motorway /
   trunk / ramp pavement at each end of its deck span where the deck meets the ground; none where the next way piece's
   deck carries on.
 

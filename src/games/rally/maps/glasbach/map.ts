@@ -1,4 +1,5 @@
 import { chicaneProps } from '../shared/chicane';
+import { withProfile } from '../../world/v2/profiles';
 import { forestEdge } from '../shared/forest-edge';
 import { buildingsFromData } from '../shared/real-map';
 import type {
@@ -418,7 +419,7 @@ export const glasbachMap: MapDef = {
     crowns: 1.3,
     turned: 0.5,
   },
-  network: {
+  network: withProfile('network', {
     data: network as unknown as NetworkData,
     pack: 'de-forest',
     patches: [
@@ -439,6 +440,11 @@ export const glasbachMap: MapDef = {
     // no rail on the right for the last stretch to the finish and past it: a grass verge with delineator posts (onboard
     // video, 2:24-2:26)
     mouthCorners: MOUTH_CORNERS,
+    // Steinbach's walls are rough village masonry, not dressed ashlar: mostly mortared rubble, some streets large rough
+    // blocks, a few old weathered concrete (photos of the village's lanes and church)
+    masonry: {
+      mix: ['rubble', 'rubble', 'rubble', 'block', 'block', 'aged'],
+    },
     levelForks: true,
     // (the side street is cut in right below the road's edge)
     edgeWalls: [{ from: 874, to: 904, side: 'right' }],
@@ -460,7 +466,7 @@ export const glasbachMap: MapDef = {
       // no rail in front of the paved yard at 2,090 m (state aerial 2024)
       { from: 2078, to: 2096, barrier: 'none', carriageway: 'stage' },
     ],
-  },
+  }),
   // (wall heights from the state's LoD2 models: eaves over the lowest ground of each footprint)
   buildings: buildingsFromData(data.buildings).map((b) => ({
     ...b,
