@@ -28,16 +28,17 @@ export const LIVERY_SHIRTS: Record<string, ShirtPaint> = {
       return ['#3aa0f2', '#6cc3fb', '#1b78e0'][k];
     return '#ece4d8';
   },
-  // Bimmers: white, a blue side and a chequered flag trailing off the hem.
+  // Bimmers: white, a blue V with a chequered flag trailing off the hem, the same on both sides.
   flag(x, y) {
-    const d = y + x * 0.9;
+    const d = y - Math.abs(x) * 0.9;
     const c = 0.032;
-    const i = Math.floor(x / c);
+    // A square centred on the middle, so the two halves mirror each other.
+    const i = Math.round(x / c);
     const j = Math.floor(y / c);
-    const check = (((i + j) % 2) + 2) % 2 === 0;
-    if (d < 0.06) return check ? '#2638b0' : '#eeeee8';
-    if (d < 0.2 && x < 0.02) return '#2638b0';
-    if (d >= 0.2 && d < 0.23 && x < -0.01) return check ? '#2638b0' : '#eeeee8';
+    const check = (((i + j) % 2) + 2) % 2 === 0 ? '#2638b0' : '#eeeee8';
+    if (d < 0.06) return check;
+    if (d < 0.2) return '#2638b0';
+    if (d < 0.23) return check;
     return '#eeeee8';
   },
   // Bimmers: the three stripes, across the chest and sleeves.
@@ -68,13 +69,11 @@ export const LIVERY_SHIRTS: Record<string, ShirtPaint> = {
     }
     return '#e4e4df';
   },
-  // Citroen: red, a navy side with a gold wedge, a white yoke.
+  // Citroen: red and navy under a white yoke, a yellow circle where the three meet.
   citroenNavy(x, y) {
+    if (Math.hypot(x, y - 0.42) < 0.062) return '#f2c318';
     if (y > 0.43 - Math.abs(x) * 0.15) return '#f1f2f4';
-    const d = x + (y - 0.2) * 0.35;
-    if (d > 0.085) return '#001f60';
-    if (d > 0.045 && y < 0.36) return '#d0ae32';
-    return '#a90810';
+    return x + (y - 0.2) * 0.35 > 0.077 ? '#001f60' : '#a90810';
   },
   // Citroen: red into blue up a slanted line, white shoulders.
   citroenBlend(x, y) {
@@ -128,13 +127,15 @@ export const LIVERY_SHIRTS: Record<string, ShirtPaint> = {
     if (a > 0.12 && u > 0.165 && u < 0.18) return '#2a62c8';
     return '#f2d312';
   },
-  // Norma: red, yellow flashes down the front.
-  norma(x, y) {
-    const a = Math.abs(x);
-    const d = a - 0.035 - (0.45 - y) * 0.2;
-    if (d > 0 && d < 0.035) return '#f0c01a';
-    if (y < 0.05) return '#17181a';
-    return '#b0121a';
+  // The flag of North Macedonia: a yellow sun with eight widening rays on red, centred on the chest.
+  macedonia(x, y) {
+    const r = Math.hypot(x, y - 0.29);
+    if (r < 0.058) return '#ffdd00';
+    if (r < 0.07) return '#d20000';
+    const eighth = Math.PI / 4;
+    const a = Math.atan2(y - 0.29, x);
+    const off = Math.abs(a - Math.round(a / eighth) * eighth);
+    return off < 0.17 ? '#ffdd00' : '#d20000';
   },
   // Porsche: silver with three stripes, light blue, dark blue and red.
   threeStripes(x) {
