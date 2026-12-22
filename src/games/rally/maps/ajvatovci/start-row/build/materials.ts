@@ -318,7 +318,6 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   timberPost: 'solid',
   wall: 'solid',
   tiles: 'solid',
-  pantiles: 'solid',
   brick: 'solid',
   paleBrick: 'solid',
   sand: 'solid',
@@ -333,6 +332,8 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   patchConcrete: 'patch',
   patchAsphalt: 'patch',
   patchPavers: 'patch',
+  // (last: a texture's place here is its layer number, which the other maps' geometry carries)
+  pantiles: 'solid',
 };
 /** Decal layer of each group (same polygon offsets as the single materials). */
 const GROUP_DECAL: Record<MatGroup, number> = { solid: 0, ground: 1, patch: 2 };
