@@ -1,4 +1,5 @@
 import { expect, test } from '@rstest/core';
+import { customLivery } from '../../src/games/rally/cars/shared/livery';
 import {
   DEFAULT_SETTINGS,
   sanitizeSettings,
@@ -11,7 +12,6 @@ test('invalid fields fall back to defaults, valid ones are kept', () => {
     objectDistance: 'huge',
     automatic: 'yes',
     volume: NaN,
-    livery: -2,
     carNumber: 500,
     car: 'skoda-rally',
   });
@@ -23,7 +23,6 @@ test('invalid fields fall back to defaults, valid ones are kept', () => {
     DEFAULT_SETTINGS.musicVolume,
   );
   expect(sanitizeSettings({ musicVolume: 0 }).musicVolume).toBe(0);
-  expect(s.livery).toBe(DEFAULT_SETTINGS.livery);
   expect(s.carNumber).toBeLessThanOrEqual(99);
   expect(s.car).toBe('skoda-rally');
 });
@@ -32,6 +31,17 @@ test('the stage cache (disk space) is off unless picked', () => {
   expect(DEFAULT_SETTINGS.stageCache).toBe(false);
   expect(sanitizeSettings({ stageCache: 'yes' }).stageCache).toBe(false);
   expect(sanitizeSettings({ stageCache: true }).stageCache).toBe(true);
+});
+
+test('a livery is remembered per car; anything but a whole number is dropped', () => {
+  const own = customLivery('#12ab34');
+  const { liveries } = sanitizeSettings({
+    // the one livery number of older versions means another paint now
+    livery: 3,
+    liveries: { bimmer_m3: 2, fiesta: own, a: -1, b: 1.5, c: '1', 'x y': 1 },
+  });
+  expect(liveries).toEqual({ bimmer_m3: 2, fiesta: own });
+  expect(sanitizeSettings({ livery: 3 }).liveries).toEqual({});
 });
 
 test('non-objects give defaults', () => {

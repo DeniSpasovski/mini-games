@@ -94,7 +94,7 @@ into `DETAILS.md`, never up.
 - `scripts/ci-affected.mjs` - which integration tests CI runs for a change, `scripts/ci-shards.mjs` - how CI splits the slow suites into balanced shards (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
 - `scripts/<dir>/`: bake and tool scripts; the header of each says what it does, its inputs and how to run it. Directories: `car-model` (GLB / STL car import: scan,
   segment, convert, rims, boxy profile, cockpit, lamp sheets; the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
-  `asphalt`, `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
+  `asphalt`, `crew` (the race suit and helmet of the crew in the cars), `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
   `particles`, `plants`, `crops`, `rally/night-sky-data.py`, `portal` (wordmarks, link preview), `data/data-bin.mjs` (moves a baked `*.data.ts`'s packed meshes into `<name>.data.bin`; every mesh baker runs it last),
   `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)

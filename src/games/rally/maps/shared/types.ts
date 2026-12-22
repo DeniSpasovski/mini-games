@@ -94,6 +94,8 @@ export interface MapDef {
    * through a suburb, a forest road with the trees set back), easing in and out over `fade` m (default 30) at the ends.
    */
   treeSetback?: { from: number; to: number; dist: number; fade?: number }[];
+  /** Open ground by the stage road (outlines, x, z): no scattered tree, bush or rock on it, only the grass and small plants. */
+  openGround?: number[][];
   /** Trees placed where they really stand (a canopy height model's crowns, scripts/realmap/canopy.py): world/scatter.ts. */
   realTrees?: RealTreesDef;
   /**
@@ -571,6 +573,12 @@ export interface RasterDef {
 export interface RealTreesDef {
   /** x, z, height (m) per tree. */
   trees: number[];
+  /**
+   * Pose numbers (a tree's variant, turn and size are drawn from its number): from the tree at an index of `trees` on,
+   * counted from a number. Without it the count runs on from the trees placed before, so one street tree more, or one
+   * tree here more or less beside a road, re-rolls the shape of every tree after it.
+   */
+  poseFrom?: { tree: number; number: number }[];
   /** Tree types by the land cover class at the tree, picked by hash (list one twice to weight it); classes left out grow none. */
   assets: Record<string, string[]>;
   /**
@@ -1199,12 +1207,17 @@ export interface RoadDef {
       to: number;
       side?: 1 | -1;
       look?: RockLook;
-      /** Its own `foot` (m past the verge): a lane and island between the road and the face (a channelised junction). */
-      foot?: number;
       /**
-       * The foot at `to` when it moves along the stretch (from `foot` at `from`, eased): a lane ending in front of it.
+       * Its own `foot` (m past the verge): a lane and island between the road and the face (a channelised junction). As
+       * a list, [m along, foot] points it runs straight between: a face along a lane's own edge.
        */
-      footEnd?: number;
+      foot?: number | [along: number, foot: number][];
+      /**
+       * How close the face runs to a side road's mouth: none up to the first distance from its edge, all of it from the
+       * second (m; default 3, 14: the bank opens into earth). The bank of a network lane in front of the face does not
+       * lay it back either (`NetField.rockFace`): its `foot` must stand clear of the lane.
+       */
+      mouth?: [number, number];
       /** Its own `maxFace` (m): a cut blasted deeper than the road's other faces. */
       maxFace?: number;
     }[];

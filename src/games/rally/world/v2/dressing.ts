@@ -1,7 +1,13 @@
 import { hashString, Rng } from '../../../../shared/rng';
 import type { StaticCollider } from '../../physics/types';
 import type { ScatterInstance } from '../scatter';
-import { type Projection, pointAt, sampleAt } from './alignment';
+import {
+  type Projection,
+  inPolygon,
+  pointAt,
+  polygonDistance,
+  sampleAt,
+} from './alignment';
 import type { NetField } from './field';
 import {
   BARRIER_OFF,
@@ -50,6 +56,16 @@ const yawAlong = (dx: number, dz: number): number => -Math.atan2(dz, dx);
 const yawToward = (dx: number, dz: number): number => Math.atan2(dx, dz);
 /** The furthest the survey's kerb steps out past the template's pavement edge (m): further is a junction, not a kerb. */
 const KERB_OUT_MAX = 6;
+/** A signal at a survey plaza's junction: on the first raised island / corner within this past the kerb line (m). */
+const PLAZA_SIGNAL_REACH = 8;
+/** A street with more than this much of it inside survey plazas keeps its cars, trees and lamps there (m) ... */
+const PLAZA_BLOCK = 50;
+/** ... this far off its junction (stop line and crosswalk, m). */
+const PLAZA_CLEAR = 18;
+/** A parked car's middle is at least this far off a survey plaza's kerb (m). */
+const CAR_HALF = 0.95;
+/** ... moved in from its street's own edge up to this (m). */
+const PARK_IN_MAX = 1.5;
 /** Nothing parked / planted this close to a junction polygon (m). */
 const JUNCTION_GAP = 8;
 /** A verge lamp within this far (m along) past a retaining wall's end stands on that wall's coping instead, ... */
@@ -405,9 +421,31 @@ export function netInstances(
   // (at any level: a tree on a street's sidewalk must not stand over the parkway in the cut below it either)
   const onOther = (x: number, z: number, y: number, self: Way, pad: number) =>
     !!field.pavedByOther(x, z, y, self, pad, 100);
+  // on a survey plaza's raised island or sidewalk, off its kerb
+  const onRaised = (x: number, z: number) =>
+    net.plazas.some((pl) =>
+      pl.islands.some(
+        (il) =>
+          il.kind !== 'painted' &&
+          inPolygon(il.pts, x, z) &&
+          polygonDistance(il.pts, x, z) > 0.4,
+      ),
+    );
+  // on a survey plaza's own paving, `off` from its islands and its edge
+  const onPlazaRoad = (x: number, z: number, off: number) =>
+    net.plazas.some(
+      (pl) =>
+        inPolygon(pl.area, x, z) &&
+        polygonDistance(pl.area, x, z) > off &&
+        !pl.islands.some(
+          (il) =>
+            il.kind !== 'painted' &&
+            (inPolygon(il.pts, x, z) || polygonDistance(il.pts, x, z) < off),
+        ),
+    );
   // where the survey's roadbed runs on past the template's pavement edge (its sidewalk there not drawn, the street
   // paved out to the surveyed kerb), the kerb-side things step out with the kerb: m beyond the template's edge
-  const kerbOut = (w: Way, fr: Fr, side: 0 | 1): number => {
+  const kerbOut = (w: Way, fr: Fr, side: 0 | 1, plaza: boolean): number => {
     const sg = side === 0 ? 1 : -1;
     const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
     let d = 0;
@@ -415,7 +453,7 @@ export function netInstances(
       const t = sg * (pave + d + 0.3);
       const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, t);
       const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, t);
-      if (!field.roadbed(x, z)) break;
+      if (!(plaza ? onPlazaRoad(x, z, 0) : field.roadbed(x, z))) break;
       d += 0.25;
     }
     return d < KERB_OUT_MAX ? d : 0;
@@ -424,8 +462,15 @@ export function netInstances(
     if (w.internal) continue;
     const rng = new Rng(hashString(w.id) ^ seed);
     const L = w.al.length;
-    const from = w.cut0 + JUNCTION_GAP;
-    const to = L - w.cut1 - JUNCTION_GAP;
+    let from = w.cut0 + JUNCTION_GAP;
+    let to = L - w.cut1 - JUNCTION_GAP;
+    // (a whole block taken in by a survey plaza is still a street with its cars, trees and lamps, up to the crossing)
+    const own: [number, number] = [w.cut0, L - w.cut1];
+    if (w.plazaCut && L - Math.max(0, own[1] - own[0]) > PLAZA_BLOCK) {
+      from = Math.min(from, w.plazaCut[0] + PLAZA_CLEAR);
+      to = Math.max(to, L - w.plazaCut[1] - PLAZA_CLEAR);
+    }
+    const onPlaza = (s: number) => s < own[0] || s > own[1];
     if (to - from < 4) continue;
     const ground = (k: number) => w.st[Math.min(w.al.n - 1, k)] === ST_GROUND;
     // street lamps: on the sidewalk's kerb side, alternating sides
@@ -459,7 +504,7 @@ export function netInstances(
           let [mid, ew] = elementMid(w, side, 'sidewalk');
           if (Number.isNaN(mid)) [mid, ew] = elementMid(w, side, 'verge');
           if (Number.isNaN(mid)) continue;
-          t = sg * (mid - ew / 2 + 0.45 + kerbOut(w, fr, side));
+          t = sg * (mid - ew / 2 + 0.45 + kerbOut(w, fr, side, onPlaza(s)));
         }
         const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, t);
         const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, t);
@@ -469,6 +514,7 @@ export function netInstances(
         );
         if (
           !inMouth &&
+          (!onPlaza(s) || onRaised(x, z)) &&
           !blocked(x, z, 0.5) &&
           !onOther(x, z, net.surfaceAt(w, fr.i, fr.f, t), w, 0.5)
         ) {
@@ -506,10 +552,10 @@ export function netInstances(
           if (rng.chance(0.25)) continue;
           const fr = frameAt(w, s);
           if (!ground(fr.i)) continue;
-          const t = sg * (mid + kerbOut(w, fr, side));
+          const t = sg * (mid + kerbOut(w, fr, side, onPlaza(s)));
           const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, t);
           const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, t);
-          if (blocked(x, z, 1.2)) continue;
+          if ((onPlaza(s) && !onRaised(x, z)) || blocked(x, z, 1.2)) continue;
           if (onOther(x, z, net.surfaceAt(w, fr.i, fr.f, t), w, 1.0)) continue;
           const top = field.top(x, z);
           const y = top ? top.h : field.ground(x, z);
@@ -545,9 +591,18 @@ export function netInstances(
           if (!rng.chance(tpl.parked)) continue;
           const fr = frameAt(w, s);
           if (!ground(fr.i)) continue;
-          const tc = t + sg * kerbOut(w, fr, side);
-          const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, tc);
-          const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, tc);
+          let tc = t + sg * kerbOut(w, fr, side, onPlaza(s));
+          let x = 0;
+          let z = 0;
+          // (on a survey plaza: in from the template's edge to beside the surveyed kerb)
+          let clear = false;
+          for (let d = 0; d <= PARK_IN_MAX && !clear; d += 0.25) {
+            if (d > 0) tc -= sg * 0.25;
+            x = fr.x + fr.tz * worldT(w, fr.i, fr.f, tc);
+            z = fr.z - fr.tx * worldT(w, fr.i, fr.f, tc);
+            clear = !onPlaza(s) || onPlazaRoad(x, z, CAR_HALF);
+          }
+          if (!clear) continue;
           if (blocked(x, z, 1.4)) continue;
           const y = net.surfaceAt(w, fr.i, fr.f, tc);
           if (onOther(x, z, y, w, 1.2)) continue;
@@ -568,7 +623,8 @@ export function netInstances(
     put('barrier_delineator', 0, d.x, d.y, d.z, d.yaw);
   // traffic signals: at junctions with an OSM signal node, one per incoming arm at its right-hand kerb
   for (const j of net.junctions) {
-    if (j.plaza || !j.nodes.some((n) => n.flags & 1)) continue;
+    if ((j.plaza && !j.plazaSignals) || !j.nodes.some((n) => n.flags & 1))
+      continue;
     for (const a of j.arms) {
       const w = a.way;
       if (w.tpl.kerbH <= 0) continue;
@@ -583,9 +639,20 @@ export function netInstances(
       const deck = w.st[fr.i] === ST_DECK;
       const foot = sg > 0 ? w.sec.footL : w.sec.footR;
       const t = sg * (deck ? Math.min(a.hwL + 0.6, foot - 0.3) : a.hwL + 0.6);
-      const lw = worldT(w, fr.i, fr.f, t);
-      const x = fr.x + fr.tz * lw;
-      const z = fr.z - fr.tx * lw;
+      let lw = worldT(w, fr.i, fr.f, t);
+      let x = fr.x + fr.tz * lw;
+      let z = fr.z - fr.tx * lw;
+      if (j.plaza) {
+        // (on a survey plaza: out to the first island or corner there, never on its paving)
+        let raised = false;
+        for (let d = 0; d <= PLAZA_SIGNAL_REACH && !raised; d += 0.25) {
+          lw = worldT(w, fr.i, fr.f, t + sg * d);
+          x = fr.x + fr.tz * lw;
+          z = fr.z - fr.tx * lw;
+          raised = onRaised(x, z);
+        }
+        if (!raised) continue;
+      }
       const dx = sg * fr.tx;
       const dz = sg * fr.tz;
       if (blocked(x, z, 0.4)) continue;

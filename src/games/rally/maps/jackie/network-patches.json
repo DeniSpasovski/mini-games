@@ -608,5 +608,45 @@
     "at": [2892.59, -1896.53],
     "to": [2892.84, -1896.23],
     "note": "the parkway's side of the same joint"
+  },
+  {
+    "op": "moveNode",
+    "node": 42880157,
+    "to": [2468.74, -1671.52],
+    "hold": true,
+    "note": "the Austin St crossing: the junction where the city's roadbed has it (inside the survey plaza, whose paving stands for it)"
+  },
+  {
+    "op": "moveNode",
+    "node": 1398618107,
+    "to": [2479.7, -1653.11],
+    "hold": true,
+    "note": "the Austin St crossing: the junction where the city's roadbed has it (inside the survey plaza, whose paving stands for it)"
+  },
+  {
+    "op": "moveNode",
+    "node": 4209877028,
+    "to": [2476.75, -1687.82],
+    "hold": true,
+    "note": "the Austin St crossing: the junction where the city's roadbed has it (inside the survey plaza, whose paving stands for it)"
+  },
+  {
+    "op": "moveNode",
+    "node": 277575831,
+    "to": [2493.51, -1661.63],
+    "hold": true,
+    "note": "the Austin St crossing: the junction where the city's roadbed has it (inside the survey plaza, whose paving stands for it)"
+  },
+  {
+    "op": "streetSide",
+    "edge": "119968298.0",
+    "side": 1,
+    "note": "the parkway's edge along Union Tpke as built (a narrow verge to the lanes beside it), whatever the crossing's streets measure"
+  },
+  {
+    "op": "plainSide",
+    "edge": "126076996.0",
+    "side": 0,
+    "note": "the Austin St bore: no verge along its wall"
   }
 ]

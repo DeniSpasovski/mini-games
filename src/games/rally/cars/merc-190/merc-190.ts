@@ -197,7 +197,12 @@ export const merc190: CarDef = {
     ]),
   },
   model: {
-    paint: '#2a2d33',
+    paints: [
+      { name: 'Blue-black', base: '#1c212d', finish: 'metallic' },
+      { name: 'Smoke silver', base: '#8f8a7e', finish: 'metallic' },
+      { name: 'Astral silver', base: '#8b9095', finish: 'metallic' },
+      { name: 'Almandine red', base: '#5e1a22', finish: 'metallic' },
+    ],
     // The model's own rim (merc_190_wheel.glb), de-cambered and centred on the hub, hub-cap badge flattened.
     rim: { color: '#3a3d42', spokes: 6, style: 'spoke', caliper: '#8a8f96' },
     wheelModel: 'merc_190_wheel.glb',

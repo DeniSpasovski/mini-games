@@ -353,7 +353,8 @@ const isArch = (t) => {
  * override the facing rule for body triangles whose centre is inside:
  * - `chart: 'top'`: every triangle facing up at all (normal y > minNy, default 0) -> top chart.
  *   For crease walls inside a painted top-chart shape (a bonnet band) that would land on a
- *   side chart, whose texels there belong to the opposite side's body: unpainted lines.
+ *   side chart, whose texels there belong to the opposite side's body: unpainted lines. With `maxNz`, only triangles whose
+ *   normal z is below it (rear-facing edges that would share the tail's texels on the rear chart).
  * - `chart: 'rear'` / `'front'`: up-facing triangles (normal y > minNy) -> the end chart, for a low ledge that
  *   would otherwise take the top chart's colour at its z / x instead of the rows' colour at its height (a bumper
  *   lip among red rows turned blue). With `any: true`, every triangle in the box (recess walls inside a bumper,
@@ -380,7 +381,8 @@ const boxChart = (t) => {
   for (const b of CHART_BOXES) {
     if (ax < b.x[0] || ax > b.x[1] || c[1] < b.y[0] || c[1] > b.y[1]) continue;
     if (c[2] < b.z[0] || c[2] > b.z[1]) continue;
-    if (b.chart === 'top' && ny > (b.minNy ?? 0)) return 'top';
+    if (b.chart === 'top' && ny > (b.minNy ?? 0) && nz < (b.maxNz ?? 2))
+      return 'top';
     if (
       (b.chart === 'rear' || b.chart === 'front') &&
       (b.any || ny > (b.minNy ?? 0))

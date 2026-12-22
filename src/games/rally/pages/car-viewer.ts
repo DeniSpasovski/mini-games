@@ -1,3 +1,4 @@
+import { customLivery, liveryName, validLivery } from '../cars/shared/livery';
 import { parseTyre, TYRE_IDS } from '../physics/tyres';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import { paramOneOf } from '../../../shared/url-params';
@@ -37,7 +38,7 @@ import { rimRadius } from '../cars/shared/tyre-mesh';
 
 /**
  * Car viewer: inspect and iterate on car models.
- *   car-viewer.html?car=skoda_rally&seed=3&paint=%23ff0000&steer=0.5&susp=0.3&hull=1&wire=1&view=side&num=7&rally=petralica
+ *   car-viewer.html?car=skoda_rally&livery=3&paint=%23ff0000&steer=0.5&susp=0.3&hull=1&wire=1&view=side&num=7&rally=petralica
  * `num` = door plate car number (0 = no plate), `rally` = map id whose name is on the plate.
  * Every variable in the left panel is mirrored into the URL.
  * Free camera (close-ups, screenshots): `cam=x,y,z` (model space, metres, +z = nose, +x = the car's left),
@@ -59,7 +60,8 @@ import { rimRadius } from '../cars/shared/tyre-mesh';
  */
 const DEFAULTS = {
   car: DEFAULT_CAR,
-  seed: 0,
+  /** Livery number (cars/shared/livery.ts), and one plain colour (#rrggbb) instead of it. */
+  livery: 0,
   paint: '',
   /** Fitted tyre compound: tarmac | mixed | gravel (tread, rim size, compound ring). */
   tyre: 'mixed',
@@ -220,15 +222,26 @@ pick.list(
 );
 
 const vars = shell.panel.section('Car');
-const seedCtl = vars.seed('Livery seed', state.seed, (v) => {
-  state.seed = Math.max(0, v);
-  seedCtl.set(state.seed);
+const liveryCtl = vars.select('Livery', '0', ['0'], (v) => {
+  state.livery = Number(v);
+  state.paint = '';
   sync();
   rebuild();
 });
+/** The dropdown of the shown car: its liveries and colours by number. */
+function fillLiveries(): void {
+  liveryCtl.el
+    .querySelector('select')!
+    .replaceChildren(
+      ...getCar(state.car).model.paints.map(
+        (p, i) => new Option(`${i} ${p.name}`, String(i)),
+      ),
+    );
+  liveryCtl.set(String(state.livery));
+}
 const paintCtl = vars.color(
   'Paint',
-  state.paint || getCar(state.car).model.paint,
+  state.paint || getCar(state.car).model.paints[0].base,
   (v) => {
     state.paint = v;
     sync();
@@ -238,8 +251,8 @@ const paintCtl = vars.color(
 const resetPaint = document.createElement('button');
 resetPaint.type = 'button';
 resetPaint.className = 'dp-btn';
-resetPaint.textContent = 'Livery colour';
-resetPaint.title = 'Back to the livery paint';
+resetPaint.textContent = 'Livery';
+resetPaint.title = 'Back to the picked livery';
 resetPaint.addEventListener('click', () => {
   state.paint = '';
   sync();
@@ -564,6 +577,12 @@ function applyParts(force = false): void {
   set(model.body, state.body);
 }
 
+/** The livery number on show: the picked one, or the paint box's colour. */
+const shownLivery = (): number =>
+  /^#[0-9a-f]{6}$/i.test(state.paint)
+    ? customLivery(state.paint)
+    : state.livery;
+
 function rebuild(): void {
   headlights?.dispose();
   headlights = undefined;
@@ -576,9 +595,11 @@ function rebuild(): void {
   model?.dispose();
   const def = getCar(state.car);
   soundDebug?.setCar(def);
+  state.livery = validLivery(def, state.livery);
+  fillLiveries();
+  const livery = shownLivery();
   model = new CarModel(def, {
-    seed: state.seed,
-    paint: state.paint || undefined,
+    livery,
     tyre: parseTyre(state.tyre, 'mixed'),
     fallback: state.fallback,
   });
@@ -702,9 +723,12 @@ function seatCrew(): void {
 }
 
 const crewAt = new Vector3();
-shell.onFrame(() => {
+shell.onFrame((dt) => {
   if (!crew || !model) return;
-  crew.update(camera.position.distanceTo(model.root.getWorldPosition(crewAt)));
+  crew.update(
+    camera.position.distanceTo(model.root.getWorldPosition(crewAt)),
+    dt,
+  );
   crew.steer(model.steeringAngle);
 });
 
@@ -738,7 +762,7 @@ function updateSpecs(): void {
     gears: p.gearbox.ratios.join(' · '),
     final: String(p.gearbox.finalDrive),
     triangles: model ? model.triangleCount().toLocaleString() : '-',
-    'livery #': String(state.seed),
+    livery: liveryName(def, shownLivery()),
     model:
       def.model.gltf && hasImportedModel(def) && !state.fallback
         ? 'imported glTF'
@@ -750,7 +774,7 @@ function updateSpecs(): void {
     def.model.gltf && hasImportedModel(def) && !state.fallback
       ? `<small>Model: ${def.model.gltf.credit}</small>`
       : '';
-  testDrive.innerHTML = `<a href="./?car=${def.id}&livery=${state.seed}&spawn=pad">▶ Test drive on the pad</a> · <a href="./?car=${def.id}&livery=${state.seed}">on a stage</a>${credit}`;
+  testDrive.innerHTML = `<a href="./?car=${def.id}&livery=${shownLivery()}&spawn=pad">▶ Test drive on the pad</a> · <a href="./?car=${def.id}&livery=${shownLivery()}">on a stage</a>${credit}`;
 }
 
 /** Torque (amber) and power (link blue) over rpm, the redline band in red: token colours, sharp at the screen's DPR. */

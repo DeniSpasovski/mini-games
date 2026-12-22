@@ -424,6 +424,9 @@ export class NetField {
     this.atGradeMemo = new WeakMap();
   }
 
+  /** 0..1: how much of a rock face right behind a lane (x, z) is, set by the terrain (`rockCuts.stretches` `mouth`). */
+  rockFace?: (x: number, z: number) => number;
+
   /** The city street space's one field (all its pieces: no step where two meet). */
   private under?: UnderField;
   private ugrid = new Grid<number>(32);
@@ -1181,7 +1184,9 @@ export class NetField {
     x: number,
     z: number,
   ): boolean {
-    if (p.s >= w.cut0 && p.s <= w.al.length - w.cut1) return false;
+    const end = w.al.length - w.cut1;
+    // (one wholly the plaza's has no drawn length at all, not even its very end)
+    if (w.cut0 < end && p.s >= w.cut0 && p.s <= end) return false;
     return this.plazaGrade(w, p, k, x, z);
   }
 
@@ -2332,6 +2337,9 @@ export class NetField {
     if (foot < Infinity) return Math.min(foot, hard);
     let h = this.natural(x, z);
     if (!strip) {
+      // (a rock face right behind a lane, `rockCuts.stretches` `mouth`: the lane's own bank does not lay it back)
+      if (dayCap < h && this.rockFace)
+        dayCap += (h - dayCap) * this.rockFace(x, z);
       cap = Math.min(cap, dayCap);
       floor = Math.max(floor, dayFloor, owned ? -Infinity : endFloor);
     }

@@ -201,7 +201,15 @@ export const pezetka: CarDef = {
   },
   model: {
     // The model's own paint is a pale grey; ours is a period 126p blue-grey.
-    paint: '#7a8594',
+    paints: [
+      { name: 'Oslo grey', base: '#7a8594' },
+      { name: 'Corfu white', base: '#e8e6da' },
+      { name: 'Sand yellow', base: '#d9b765' },
+      { name: 'Factory red', base: '#b3221e' },
+      { name: 'Spring green', base: '#6f9a5a' },
+      { name: 'Lord blue', base: '#22406e' },
+      { name: 'Beige', base: '#cdbd9c' },
+    ],
     // The model's own steel rim (pezetka_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#9aa0a6', spokes: 4, style: 'steel', caliper: false },
     wheelModel: 'pezetka_wheel.glb',

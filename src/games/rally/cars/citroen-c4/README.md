@@ -6,7 +6,7 @@ and our own livery in the real car's shades (dark crimson, navy, gold): navy nos
 front of the B pillar) with a yellow disc on the rear of the fender / front of the door (flat-cut under the window), a red piece at the
 front end of the hood under a thin white line, running straight down the nose 3 cm inside the headlamps, red body behind the split, navy rear bumper with white-lined diagonals (seen from
 behind only), white roof with a red square, a red edge along the door line and a French-flag roof scoop (shapes only, no logos or
-lettering). The sponsor livery, boot-lid emblem, plate, brake discs and wheels of the source are dropped; the grille is the model's own
+lettering). A second livery is red with blue corners and pillars, thin white lines and a white roof; a third is white with grey over the wings and quarters, red slashes and dark wheels. The sponsor livery, boot-lid emblem, plate, brake discs and wheels of the source are dropped; the grille is the model's own
 (chevron bars painted in the hood's livery colour instead of chrome, a radiator core behind the lower opening), and the tail lamps
 are a lens with a rim and a drawn texture (stripes, dot matrix, reverse lens).
 In game it is **Citroen C4 WRC**; the id stays `citroen_c4`. AWD, 1230 kg, 2.0 turbo. Released (no `hideInProd` in `CARS_LIST`).
@@ -35,7 +35,7 @@ npm run dev     # /games/rally/car-viewer.html?car=citroen_c4
 | File                | What                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------ |
 | `citroen-c4.ts`     | `CarDef`: physics, hull fitted to the model, rim, glass tint, glTF                         |
-| `livery.ts`         | body atlas painter: the livery                                                             |
+| `livery.ts`         | body atlas painter: its liveries                                                           |
 | `profile.ts`        | baked boxy side profile: fallback body and street car of the city maps                     |
 | `model.source.json` | converter settings (offset, atlas) and `gltf` rules (material / node -> part, region cuts) |
 

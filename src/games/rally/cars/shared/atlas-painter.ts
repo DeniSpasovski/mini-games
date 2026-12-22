@@ -14,6 +14,8 @@ export interface AtlasLayout {
 }
 
 export type Pt = [number, number];
+/** What a shape is filled with. */
+export type Paint = string | CanvasPattern | CanvasGradient;
 /** One or several contours; several are filled even-odd (holes / islands). */
 export type Shape = Pt[] | Pt[][];
 type SideName = 'left' | 'right';
@@ -93,6 +95,19 @@ export function atlasKit(A: AtlasLayout) {
     (CH.rear[1] + B.y[1] - y) * K,
   ];
 
+  /** The body colour everywhere, dark undercoat wherever the body faces down (bumper and sill undersides). */
+  const baseCoat = (ctx: CanvasRenderingContext2D, base: string): void => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.fillStyle = '#2a2c2f';
+    ctx.fillRect(
+      CH.bottom[0] * K,
+      CH.bottom[1] * K,
+      SIZE.top[0] * K,
+      SIZE.top[1] * K,
+    );
+  };
+
   class Painter {
     constructor(readonly ctx: CanvasRenderingContext2D) {}
 
@@ -112,7 +127,7 @@ export function atlasKit(A: AtlasLayout) {
       c.restore();
     }
 
-    private poly(contours: Pt[][], fill: string | CanvasPattern) {
+    private poly(contours: Pt[][], fill: Paint) {
       const c = this.ctx;
       c.fillStyle = fill;
       c.beginPath();
@@ -124,11 +139,7 @@ export function atlasKit(A: AtlasLayout) {
     }
 
     /** Polygon(s) of (z, y) points on both sides, or only the car's `which` side. */
-    side(
-      shape: Shape,
-      fill: string | CanvasPattern,
-      which: SideName | 'both' = 'both',
-    ) {
+    side(shape: Shape, fill: Paint, which: SideName | 'both' = 'both') {
       const contours = contoursOf(shape);
       for (const s of ['left', 'right'] as const) {
         if (which !== 'both' && which !== s) continue;
@@ -153,7 +164,7 @@ export function atlasKit(A: AtlasLayout) {
     }
 
     /** Polygon of (z, x) points on the top chart; mirrored across x = 0 unless `mirror` is false. */
-    top(shape: Shape, fill: string | CanvasPattern, mirror = true) {
+    top(shape: Shape, fill: Paint, mirror = true) {
       const contours = contoursOf(shape);
       this.clipped(CH.top[0], CH.top[1], SIZE.top[0], SIZE.top[1], () => {
         this.poly(
@@ -169,12 +180,7 @@ export function atlasKit(A: AtlasLayout) {
     }
 
     /** Polygon of (x, y) points on the front / rear chart, mirrored unless `mirror` is false. */
-    end(
-      which: 'front' | 'rear',
-      shape: Shape,
-      fill: string | CanvasPattern,
-      mirror = true,
-    ) {
+    end(which: 'front' | 'rear', shape: Shape, fill: Paint, mirror = true) {
       const px = which === 'front' ? frontPx : rearPx;
       const contours = contoursOf(shape);
       this.clipped(CH[which][0], CH[which][1], SIZE.end[0], SIZE.end[1], () => {
@@ -220,5 +226,19 @@ export function atlasKit(A: AtlasLayout) {
     const y = Math.round(CH.bottom[1] * K) - 11;
     return [x, y, Math.min(20, w - x), Math.min(18, h - y)];
   })();
-  return { matteRect, Painter, K, B, CH, sidePx, topPx, frontPx, rearPx };
+  return {
+    matteRect,
+    baseCoat,
+    Painter,
+    A,
+    K,
+    B,
+    CH,
+    sidePx,
+    topPx,
+    frontPx,
+    rearPx,
+  };
 }
+
+export type AtlasKit = ReturnType<typeof atlasKit>;

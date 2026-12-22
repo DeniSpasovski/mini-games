@@ -92,6 +92,47 @@
     ],
     "parts": [
       {
+        "$comment": "door mirrors (housing with its arm, then the glass; left, then right): the source has them half way along the door window; moved 40 cm forward to its front corner, down and inwards with the door skin so the foot sits on it as deep as before",
+        "mat": "WCCARBODY",
+        "from": "body",
+        "whole": true,
+        "x": [0.78, 1.0],
+        "y": [0.63, 0.85],
+        "z": [0.09, 0.26],
+        "move": [-0.026, -0.024, 0.4],
+        "material": "body"
+      },
+      {
+        "mat": "EXT_mirror-material",
+        "from": "mirror",
+        "whole": true,
+        "x": [0.78, 1.0],
+        "y": [0.63, 0.85],
+        "z": [0.09, 0.26],
+        "move": [-0.026, -0.024, 0.4],
+        "material": "mirror"
+      },
+      {
+        "mat": "WCCARBODY",
+        "from": "body",
+        "whole": true,
+        "x": [-1.0, -0.78],
+        "y": [0.63, 0.85],
+        "z": [0.09, 0.26],
+        "move": [0.026, -0.024, 0.4],
+        "material": "body"
+      },
+      {
+        "mat": "EXT_mirror-material",
+        "from": "mirror",
+        "whole": true,
+        "x": [-1.0, -0.78],
+        "y": [0.63, 0.85],
+        "z": [0.09, 0.26],
+        "move": [0.026, -0.024, 0.4],
+        "material": "mirror"
+      },
+      {
         "$comment": "the front head lamp housings (the source's tray with the projector bores and the two boxes behind each lens): the model's own lamp insides, dark metal. The rear half of the same mesh (tail lamp trays) stays dropped",
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
         "z": [0.5, 3],
@@ -713,6 +754,38 @@
           "depth": [-2.1, -1.6]
         },
         "material": "carbon"
+      },
+      {
+        "$comment": "the flares' tops over all four wheels are painted skin: the two well rules below reach past them (r 0.52) and made them carbon, a black block cut out of each fender (user view 2026-12-22). `from`: glb-patch.py",
+        "from": "carbon",
+        "mat": "WCCARBODY",
+        "z": [-1.5, 3],
+        "arch": {
+          "axles": [1.262, -1.218],
+          "y": 0.194,
+          "r": [0.3, 0.75],
+          "toward": -1,
+          "|x|": [0.55, 1.05],
+          "dy": 0.05
+        },
+        "facing": { "y": [0.15, 1] },
+        "material": "body"
+      },
+      {
+        "$comment": "same for the bumper's strip between the head lamp and the front flare",
+        "from": "carbon",
+        "mat": "WCCARBODY",
+        "z": [1.4, 1.8],
+        "arch": {
+          "axles": [1.262],
+          "y": 0.194,
+          "r": [0.2, 0.75],
+          "toward": -1,
+          "|x|": [0.7, 0.95],
+          "dy": 0.1
+        },
+        "facing": { "z": [0.05, 1] },
+        "material": "body"
       },
       {
         "$comment": "wheel wells, the rest: the inner walls round all four wheels (|x| 0.3 - 0.78, any facing - the rear wells had no rule and the strut towers' upper walls fell outside the one above) are carbon, not livery. Inside the arch radius only, so the arch lips and flares outside keep their paint",
