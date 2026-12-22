@@ -1338,15 +1338,23 @@ export const gardenMeshSink = wallMeshCut(VIDIKOVEC.site, () =>
  */
 export function stepsEdgeSink(x: number, z: number): number {
   const p = toLocal(VIDIKOVEC.site, x, z) as V2;
+  // (asked for every point of the map's terrain: only the steps and the two flights matter)
+  if (p[0] < -80 || p[0] > 5 || Math.abs(p[1]) > 35) return 0;
   const d = segDist(p, VIDIKOVEC_RIM.Eend, VIDIKOVEC_RIM.M);
   // (and under the wall along it, whose foot showed a green line)
   if (d < 0.6 || (d < 2.5 && onLot(VIDIKOVEC, x, z))) return 0.6;
   // Under the steps and the slab's edge over their head (M-D): the mesh showed as a strip of earth under the slab and in
   // green wedges along the wall D-F. (Not at the foot: the grass runs level up to the lowest step.)
-  if (onTailSteps(p, 1)) return 0.5;
+  if (onTailSteps(p, 0.3)) return 0.5;
   // (under the slab behind the thin wall beside the green stairs: its slope rose in a wedge of grass at the wall's foot)
   const { P1, Q1 } = VIDIKOVEC_RIM;
   if (segDist(p, P1, Q1) < 1.3 && onLot(VIDIKOVEC, x, z)) return 1.8;
+  // (... and under the red flight's treads, which that wall runs on along)
+  if (
+    segDist(p, Q1, redRiser(RED_FLIGHT.count).s) < 1.2 &&
+    inPoly(redPoly(), p[0], p[1])
+  )
+    return 1;
   return segDist(p, VIDIKOVEC_RIM.M, VIDIKOVEC_RIM.D) < 1 &&
     onLot(VIDIKOVEC, x, z)
     ? 0.5
@@ -1669,10 +1677,12 @@ export function drawGarden(l: Local, gy: LocalGround): void {
       const r = reach(q, s);
       return [q[0] - dir[1] * s * r, q[1] + dir[0] * s * r];
     };
+    // (the head M-D lies askew to the treads: the top one runs on up to it, no wedge of ground between them)
+    const last = k === TAIL.steps - 1;
     const outline = [
       side(lo, 1),
-      side(hiEnd, 1),
-      side(hiEnd, -1),
+      last ? D : side(hiEnd, 1),
+      last ? M : side(hiEnd, -1),
       side(lo, -1),
     ];
     if (
@@ -1685,17 +1695,16 @@ export function drawGarden(l: Local, gy: LocalGround): void {
       Math.max(gy(...hiEnd), gy(...outline[1]), gy(...outline[2])) + 0.04;
     flatTop(l, outline, top, 'drystone', '#bdb6a8');
     ringWalls(l, outline, top - 0.7, top, 'drystone', '#bdb6a8');
-    // (the head M-D lies askew to the treads: the top one runs on up to it, no wedge of grass between them)
-    if (k === TAIL.steps - 1) {
-      const near = Math.hypot(outline[1][0] - M[0], outline[1][1] - M[1]);
-      const far = Math.hypot(outline[1][0] - D[0], outline[1][1] - D[1]);
-      const head = [outline[1], ...(near < far ? [M, D] : [D, M]), outline[2]];
-      flatTop(l, head, top, 'drystone', '#bdb6a8');
-    }
   }
   // The slab's edge over the steps' head (M-D): a lip as at the flights, so no slot of ground shows under it.
   const outMD = edgeNormal(M, D, LOT_INSIDE);
-  lip(M, D, [-outMD[0], -outMD[1]], gy(...push(mid(M, D), outMD, 1)) - 0.4);
+  // (3 cm proud of the slab's own earth side, which showed as a green strip in its place)
+  lip(
+    push(M, outMD, 0.03),
+    push(D, outMD, 0.03),
+    [-outMD[0], -outMD[1]],
+    gy(...push(mid(M, D), outMD, 1)) - 0.4,
+  );
   // A lawn shelf along the inner side of the steps' east wall (D-F), just under the slope's ground: the 1 m terrain dips
   // in notches along the wall's face where the land past it is lower; the shelf fills them and hides under it elsewhere.
   const nDF = edgeNormal(D, F, [-40, -18]);

@@ -14,7 +14,7 @@
     "rock-cuts": "14 meshes 3480 tris ebf10d6fbec4aa6b",
     "stage-signs": "10 meshes 25272 tris ef7c45169d999eda",
     "street-detail": "1 meshes 2116 tris 785f51fe1871363f",
-    "vodno-car-parks": "12 meshes 25405 tris 2681cd7520c1bb54",
+    "vodno-car-parks": "12 meshes 25403 tris 7a5b017b9d7083df",
     "vodno-corner-house": "2 meshes 2062 tris b0f0f3a794284b2c",
     "vodno-crossroad-hotel": "2 meshes 4377 tris e66066167e9b7c71",
     "vodno-gate": "5 meshes 1892 tris e5994cfff4f66990",
@@ -38,6 +38,6 @@
     "vodno-trail-lot": "8 meshes 23263 tris c49434faa71bf0cb"
   },
   "ground": "4b19ff350a202a43",
-  "tiles": "250716550e5bb58c",
+  "tiles": "b5cf0c2021f8c6c7",
   "scatter": "8ca229ca7d98e137"
 }
