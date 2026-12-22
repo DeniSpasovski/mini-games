@@ -95,6 +95,12 @@ describe('tyre grade (road tyre, rally tyre, slick)', () => {
     expect(lossLoose).toBeGreaterThan(lossTarmac);
   });
 
+  test('the heavy road-tyre RS6 does not out-grip a rally car on tarmac', () => {
+    const mu = (id: string) =>
+      carSurfaces(applySetup(car(id), 'stiff'), 'tarmac', 'front').tarmac.mu;
+    expect(mu('audi_rs6')).toBeLessThan(mu('skoda_rally'));
+  });
+
   test('both axles of a car share the grade (the balance does not come from it)', () => {
     for (const c of ALL_CARS) {
       const p = c.physics;
