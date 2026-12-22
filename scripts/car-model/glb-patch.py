@@ -9,7 +9,8 @@ glb-to-parts-stl.py + stl-to-glb.mjs again (which read the same entries and give
    (a door mirror to its place on the door); body triangles keep their chart and read the paint of the new place. The box must
    not reach the new place.
 2. `atlas.chartBoxes` with `chart: "top"`, `"front"` or `"rear"` (not `any`): body triangles inside the box (centre, |x|) with
-   normal y > minNy (top: and z < maxNz) read that chart.
+   normal y > minNy (top: and z < maxNz) read that chart; with `chart: "side"` and `maxNy`, those with normal y between minNy
+   and maxNy read the side chart of their own side.
 Nothing else of the shape is touched. Running it twice changes nothing.
 """
 import importlib.util
@@ -116,12 +117,15 @@ for r in cfg['gltf']['parts'] if 'gltf' in cfg else []:
 
 D = data['body']
 c, n = D[..., :3].mean(1), normals(D)
-for chart in ('top', 'front', 'rear'):
+for chart in ('top', 'front', 'rear', 'left', 'right'):
+    side = chart in ('left', 'right')
     take = np.zeros(len(D), bool)
     for b in A.get('chartBoxes', []):
-        if b['chart'] != chart or b.get('any'):
+        if b['chart'] != ('side' if side else chart) or b.get('any') or side and 'maxNy' not in b:
             continue
-        m = n[:, 1] > b.get('minNy', 0)
+        m = n[:, 1] > b.get('minNy', -b['maxNy'] if side else 0)
+        if side:
+            m &= (n[:, 1] < b['maxNy']) & ((c[:, 0] > 0) == (chart == 'left'))
         if chart == 'top':
             m &= n[:, 2] < b.get('maxNz', 2)
         for v, k in ((abs(c[:, 0]), 'x'), (c[:, 1], 'y'), (c[:, 2], 'z')):

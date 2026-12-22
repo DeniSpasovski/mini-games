@@ -174,21 +174,12 @@ const BLEND = {
     [0.41, 0.4],
     [0.5, 0.29],
   ] as Pt[],
-  /** Front edge of the blue on the flanks, from the window down to the top of the wheel arch ([z, y]) ... */
+  /** Front edge of the blue on the flanks, from the window down to the top of the wheel arch ([z, y]). */
   tail: [
     [-1.14, 1.0],
     [-1.22, 0.93],
     [-1.43, 0.7],
     [-1.43, 0],
-  ] as Pt[],
-  /** ... and on the shoulder's top faces ([z, |x|]). */
-  shoulder: [
-    [-1.06, 0.66],
-    [-1.14, 0.75],
-    [-1.163, 0.775],
-    [-1.183, 0.8],
-    [-1.22, 0.83],
-    [-1.27, 0.87],
   ] as Pt[],
   /** Roof rail: its inner and outer edge on top (|x|); the height of the outer edge along the car ([z, y]). */
   rail: { x: [0.465, 0.55] as Pt },
@@ -245,7 +236,7 @@ const across = (
 
 function paintBlend(ctx: CanvasRenderingContext2D): void {
   const { red, yellow, white, blue, black, line, bumper, lip } = BLEND;
-  const { middle, tail, shoulder, rail, fold, stripes, pillar } = BLEND;
+  const { middle, tail, rail, fold, stripes, pillar } = BLEND;
   const { roof, gate, corner, crest, gap, mirror, ledge } = BLEND;
   ctx.fillStyle = red;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -290,9 +281,7 @@ function paintBlend(ctx: CanvasRenderingContext2D): void {
     [...tail, [Z_TAIL, 0], [Z_TAIL, 1.3], [-1.6, 1.3], [-1.3, 1.1]],
     blue,
   );
-  const back = (pts: Pt[]): Pt[] => [...pts, [Z_TAIL, 0.87], [Z_TAIL, 0.66]];
-  across(ctx, 'top', back(ahead(shoulder)), white);
-  across(ctx, 'top', back(shoulder), blue);
+  across(ctx, 'top', rect(Z_TAIL, -1.5, 0.66, 0.87), blue);
   across(ctx, 'top', rect(Z_TAIL, roof.lamp[0], roof.lamp[1], 1.05), blue);
 
   // --- tail: blue, the tailgate red between its lines ---
@@ -360,25 +349,46 @@ const SWEEP = {
     [0.68, 0.2],
     [1.2, 0.2],
   ] as Pt[],
-  /** The rear quarter: under the window's rear end down to the bumper's crest, and up the pillar behind the window. */
+  /** The rear quarter: under the window's rear end down to the strip on the bumper, and up the pillar behind the window. */
   rear: [
-    [-1.14, 1.0],
-    [-1.22, 0.86],
-    [-1.22, 0.6],
-    [-1.72, 0.6],
-    [-1.86, 0.68],
-    [Z_TAIL, 0.725],
+    [-1.1, 1.0],
+    [-1.28, 0.68],
+    [-1.63, 0.68],
+    [-1.65, 0.727],
+    [Z_TAIL, 0.727],
     [Z_TAIL, 1.3],
     [-1.8, 1.3],
-    [-1.72, 1.17],
-    [-1.52, 1.0],
+    [-1.69, 1.19],
+    [-1.4, 1.02],
   ] as Pt[],
-  /** White wheel arches over the grey: [centre z, y, half length, height], and where the front one stops at the door's gap. */
+  /** White wheel arches over the grey: [centre z, y, half length ahead, behind, height]. */
   arches: [
-    [1.2, 0.32, 0.52, 0.56],
-    [-1.42, 0.32, 0.455, 0.475],
+    [1.2, 0.32, 0.52, 0.72, 0.56],
+    [-1.42, 0.32, 0.455, 0.455, 0.475],
   ],
-  gapZ: 0.845,
+  /** The front one ends on the wing's rear edge, along the gap to the door, and runs level into the headlamp ([z, y]). */
+  wingEdge: [
+    [0.823, 0.848],
+    [0.793, 0.685],
+    [0.763, 0.577],
+    [0.733, 0.489],
+    [0.71, 0.405],
+    [0.7, 0],
+  ] as Pt[],
+  doorFront: [
+    [0.68, 0.2],
+    [0.4, 0.533],
+    [0.4, 0.848],
+  ] as Pt[],
+  lampEdge: [
+    [1.3, 0.87],
+    [1.4, 0.848],
+    [1.5, 0.83],
+    [1.6, 0.815],
+    [1.75, 0.8],
+    [1.75, 0.3],
+    [1.3, 0.3],
+  ] as Pt[],
   doorSlash: [
     [0.2, 0.755],
     [0.15, 0.815],
@@ -468,14 +478,14 @@ const SWEEP = {
     [0.3, 0.6],
     [0, 0.6],
   ] as Pt[],
-  bars: [0.43, 0.665],
+  bars: [0.45, 0.665],
   foot: { x: 0.47, y: [0.315, 0.365] },
   lip: 0.3,
   mirror: { z: [0.36, 0.6], y: [0.985, 1.13], x: 0.84 },
 };
 
 function paintSweep(ctx: CanvasRenderingContext2D): void {
-  const { white, grey, red, black, mirror, gapZ, foot, lip } = SWEEP;
+  const { white, grey, red, black, mirror, foot, lip } = SWEEP;
   const body = rect(B.z[0], B.z[1], B.x[0], B.x[1]);
   ctx.fillStyle = white;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -484,19 +494,22 @@ function paintSweep(ctx: CanvasRenderingContext2D): void {
   // --- flanks ---
   sides(ctx, SWEEP.front, grey);
   sides(ctx, SWEEP.rear, grey);
-  for (const [z, y, a, b] of SWEEP.arches)
+  for (const [z, y, ahead, behind, b] of SWEEP.arches)
     sides(
       ctx,
       Array.from({ length: 49 }, (_, i): Pt => {
         const t = (i / 48) * Math.PI;
-        const at = z + Math.cos(t) * a;
-        return [z > 0 ? Math.max(gapZ, at) : at, y + Math.sin(t) * b];
+        const a = i < 24 ? ahead : behind;
+        return [z + Math.cos(t) * a, y + Math.sin(t) * b];
       }).concat([
-        [z > 0 ? gapZ : z - a, 0],
-        [z + a, 0],
+        [z - behind, 0],
+        [z + ahead, 0],
       ]),
       white,
     );
+  sides(ctx, SWEEP.lampEdge, white);
+  // The door, behind the wing's edge.
+  sides(ctx, [...SWEEP.wingEdge, ...SWEEP.doorFront], grey);
   sides(ctx, SWEEP.doorLine, grey);
   sides(ctx, SWEEP.doorSlash, red);
   sides(ctx, SWEEP.sill, red);
@@ -509,19 +522,7 @@ function paintSweep(ctx: CanvasRenderingContext2D): void {
 
   // --- from above: shoulders under the windows, bonnet, roof ---
   across(ctx, 'top', rect(-0.75, 1.0, 0.76, 0.84), grey);
-  across(
-    ctx,
-    'top',
-    [
-      [-1.72, 0.66],
-      [-1.1, 0.66],
-      [-1.14, 0.75],
-      [-1.18, 0.83],
-      [-1.21, 0.87],
-      [-1.72, 0.87],
-    ],
-    grey,
-  );
+  across(ctx, 'top', rect(-1.75, -1.5, 0.66, 0.87), grey);
   across(ctx, 'top', rect(-0.6, 0.45, 0.8, 0.87), red);
   across(ctx, 'top', rect(...(mirror.z as Pt), mirror.x, 1.05), red);
   across(ctx, 'top', SWEEP.wing, grey);
@@ -537,7 +538,8 @@ function paintSweep(ctx: CanvasRenderingContext2D): void {
 
   // --- ends ---
   across(ctx, 'front', rect(0.36, 0.8, 0.7, 0.98), grey);
-  across(ctx, 'front', rect(0, SWEEP.bars[0], SWEEP.bars[1], 0.98), red);
+  across(ctx, 'front', rect(0, SWEEP.bars[0], SWEEP.bars[1], 0.787), red);
+  across(ctx, 'front', rect(0, 0.36, 0.78, 0.98), red);
   across(ctx, 'front', SWEEP.noseGrey, grey);
   across(ctx, 'front', rect(0, foot.x, foot.y[0], foot.y[1]), red);
   across(ctx, 'rear', SWEEP.tailGrey, grey);

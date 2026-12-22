@@ -69,6 +69,33 @@
         "x": [0.7, 1.05],
         "y": [0.55, 1.1],
         "z": [0.45, 1.3]
+      },
+      {
+        "$comment": "front wing between the headlamp and the wheel arch: likewise, one chart for the edge above the arch",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -0.2,
+        "x": [0.8, 1.05],
+        "y": [0.62, 0.95],
+        "z": [1.25, 1.65]
+      },
+      {
+        "$comment": "shoulder under the rear side window: likewise, one chart for the colour edge that crosses it",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -0.2,
+        "x": [0.7, 1.05],
+        "y": [0.85, 1.02],
+        "z": [-1.75, -0.9]
+      },
+      {
+        "$comment": "narrow ledges along the sill: the paint at their height, not a line in the top chart's colours",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": 0.5,
+        "x": [0.78, 0.94],
+        "y": [0.3, 0.42],
+        "z": [-1.06, 0.86]
       }
     ]
   },
