@@ -2015,6 +2015,28 @@ export function driverPose(
   return turns;
 }
 
+/** The points of `s` a hair under it, or further in where the garment `over` it dips closer to the body. */
+function behind(s: Surf, over: Surf): Float32Array {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(over.a.pos, 3));
+  g.setIndex(over.idx);
+  const reach = reachOf(g, 0.8);
+  g.dispose();
+  const out = Float32Array.from(s.a.pos);
+  const p = new Vector3();
+  const n = new Vector3();
+  const IN = 0.06;
+  for (let i = 0; i < s.n; i++) {
+    p.fromArray(s.a.pos, i * 3);
+    n.fromArray(s.a.nor, i * 3).normalize();
+    const hit = reach(p.clone().addScaledVector(n, -IN), n, IN + 0.05);
+    const depth = hit ? Math.max(-0.035, hit - IN - 0.008) : -0.008;
+    p.addScaledVector(n, Math.min(-0.006, depth));
+    p.toArray(out, i * 3);
+  }
+  return out;
+}
+
 /** The white of a name patch: it takes its letters and border from the suit's shading map. */
 const PATCH = '#f4f4f0';
 /** A name patch on the left of the chest, outside the harness: its middle (from the neck down) and width (m). */
@@ -2157,10 +2179,15 @@ export function buildCrew(
     g.userData.cell = -1;
     return g;
   };
-  // The shirt's open neck, zipped up: the chest under it in the suit's colour, on a plain spot of its maps.
+  // The shirt's open neck, zipped up: the chest under it in the suit's colour, on a plain spot of its maps. A V
+  // from the collar down, held behind the shirt, so it shows in the opening only.
+  const below = (i: number): number => height(i) - (abs.neck[0] - 0.19);
   const chest = clipAll(t.body.s, [
-    field(t.body.s, (i) => 0.07 - Math.abs(t.body.s.a.pos[i * 3])),
-    field(t.body.s, (i) => height(i) - (abs.neck[0] - 0.19)),
+    field(
+      t.body.s,
+      (i) => 0.012 + 0.4 * below(i) - Math.abs(t.body.s.a.pos[i * 3]),
+    ),
+    field(t.body.s, below),
     field(t.body.s, (i) => abs.neck[0] - 0.035 - height(i)),
     field(t.body.s, (i) => t.body.s.a.nor[i * 3 + 2] - 0.1),
   ]);
@@ -2168,8 +2195,7 @@ export function buildCrew(
     n: chest.n,
     idx: chest.idx,
     a: {
-      // Just under the shirt, so it shows in the opening only.
-      pos: offset(chest, () => -0.004).a.pos,
+      pos: behind(chest, suitSurf(t.lod)),
       nor: chest.a.nor,
       w: chest.a.w,
       arm: chest.a.arm,
