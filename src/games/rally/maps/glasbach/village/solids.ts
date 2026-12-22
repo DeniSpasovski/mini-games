@@ -19,6 +19,33 @@ export interface Lod2 {
   ground: number[][];
   walls: Point[][];
   roofs: Point[][];
+  /** Which way each wall looks (plan normal); undefined = away from the footprint. */
+  facing?: number[][];
+  /** The roof's outline, where it stands well out past the walls. */
+  eaves?: number[][];
+  dormers?: Dormer[];
+  /** x, z, top (y), size along and across the ridge, the ridge's angle; undefined where the scan does not tell. */
+  chimneys?: number[][];
+}
+
+/** A dormer: its roof planes, its front and its two side walls. */
+export interface Dormer {
+  roofs: Point[][];
+  front: Point[];
+  cheeks: Point[][];
+}
+
+/** A house's roof as the laser scan shows it (roofs.json, scripts/realmap/village_roofs.py), over the LoD2's. */
+export interface Measured {
+  ground?: number[][];
+  walls?: Point[][];
+  roofs?: Point[][];
+  facing?: number[][];
+  eaves?: number[][];
+  dormers?: Dormer[];
+  chimneys?: number[][];
+  /** Other LoD2 parts under this roof. */
+  over?: string[];
 }
 
 /** A small outbuilding with no state model: a shed on the footprint of the box it replaces. */
@@ -40,6 +67,8 @@ export interface Solid {
   /** Wall foot and highest point (y). */
   base: number;
   top: number;
+  /** The lowest eaves (y). */
+  eave: number;
   area: number;
   /** World box of the footprint: x0, z0, x1, z1. */
   box: [number, number, number, number];
@@ -83,8 +112,17 @@ export function toRing(ring: number[][], x: number, z: number): number {
   return best;
 }
 
-/** The buildings worth drawing: the state's slivers, masts and zero-height parts are left out. */
-export function solidsOf(list: Lod2[]): Solid[] {
+/**
+ * The buildings worth drawing, with their measured roofs: the state's slivers, masts and zero-height parts are left out.
+ */
+export function solidsOf(
+  lod2: Lod2[],
+  measured: Record<string, Measured>,
+): Solid[] {
+  const under = new Set(Object.values(measured).flatMap((m) => m.over ?? []));
+  const list = lod2
+    .filter((b) => !under.has(b.id))
+    .map((b): Lod2 => ({ ...b, ...measured[b.id] }));
   const home = new Set(
     list.filter((b) => b.fn === '31001_1000').map((b) => b.gid),
   );
@@ -128,6 +166,7 @@ export function solidsOf(list: Lod2[]): Solid[] {
       spec,
       base,
       top: spec.flat ? base + spec.flat : top,
+      eave: Math.min(...b.roofs.flat().map((p) => p[2])),
       area,
       box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)],
     });

@@ -4,6 +4,12 @@ import network from '../../src/games/rally/maps/glasbach/network.json';
 import { glasbachVillageLandmark as landmark } from '../../src/games/rally/maps/glasbach/village';
 import data from '../../src/games/rally/maps/glasbach/village/lod2.json';
 import { HOUSES } from '../../src/games/rally/maps/glasbach/village/models';
+import scan from '../../src/games/rally/maps/glasbach/village/roofs.json';
+import {
+  solidsOf,
+  type Lod2,
+  type Measured,
+} from '../../src/games/rally/maps/glasbach/village/solids';
 
 /**
  * The houses beside the Glasbach stage (`maps/glasbach/village`): they replace the placeholder boxes under them, every
@@ -74,5 +80,21 @@ describe('glasbach village houses', () => {
           ),
         ).toBeGreaterThan(4);
     }
+  });
+
+  test('measured roofs name baked buildings, and a roof over several parts replaces them', () => {
+    const measured = scan.roofs as unknown as Record<string, Measured>;
+    const ids = new Set(data.buildings.map((b) => b.id));
+    for (const [id, m] of Object.entries(measured)) {
+      expect(ids.has(id)).toBe(true);
+      if (m.facing) expect(m.facing.length).toBe(m.walls?.length);
+    }
+    const solids = solidsOf(data.buildings as unknown as Lod2[], measured);
+    const double = solids.find((s) => s.b.id === 'Carj.1');
+    // The double house: a dormer on each side, two chimneys, half-hips on both gables.
+    expect(double?.b.dormers?.length).toBe(2);
+    expect(double?.b.chimneys?.length).toBe(2);
+    expect(double?.b.roofs.length).toBe(6);
+    expect(solids.some((s) => s.b.id === 'CaD8')).toBe(false);
   });
 });

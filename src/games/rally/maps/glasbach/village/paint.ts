@@ -85,4 +85,7 @@ export const WALLS: Record<WallKind, Finish> = {
   slate: { ...tile('#43474c'), uv: 1.7 },
 };
 
-export const PLINTHS = { grey: '#8d8981', orange: '#bd8660', blue: '#39588c' };
+/** Flat clay-coloured boards on a dormer's sides. */
+export const CLAY: Finish = flat('#b8653f', 'render');
+
+export const PLINTHS = { grey: '#8d8981', blue: '#39588c' };

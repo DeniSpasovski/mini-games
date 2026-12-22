@@ -17,6 +17,7 @@ src/games/rally/maps/jackie/spot-heights.json
 src/games/rally/maps/*/culverts.json
 # The state's 3D building shapes beside a stage (scripts/realmap/lod2_village.py)
 src/games/rally/maps/*/village/lod2.json
+src/games/rally/maps/*/village/roofs.json
 # Village tree crowns (the `trees` of scripts/realmap/canopy.py, cut to the village)
 src/games/rally/maps/ajvatovci/village-trees.json
 # Baked stage cards (tools/stage-card-bake.ts)

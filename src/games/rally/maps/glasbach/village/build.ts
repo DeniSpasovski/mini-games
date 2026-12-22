@@ -8,13 +8,19 @@ import {
 } from '../../ajvatovci/hilltop/build/shapes';
 import type { Bucket } from '../../ajvatovci/start-row/build/kit';
 import { beam, cross, dot, ledge, quad, ring, shape, sub, unit } from './geom';
-import { PLINTHS, ROOFS, WALLS, type Finish } from './paint';
-import { boxOf, inRing, type Outbuilding, type Solid } from './solids';
+import { CLAY, PLINTHS, ROOFS, WALLS, type Finish } from './paint';
+import {
+  boxOf,
+  inRing,
+  type Dormer,
+  type Outbuilding,
+  type Solid,
+} from './solids';
 
 /**
  * Geometry of the village houses: the state model's own walls and roof planes (with eaves and verges added), and what
- * stands on them - windows, doors, garage doors, plinths, gutters, chimneys, skylights, solar panels, dishes, and the
- * hand-written facades (`STYLES`) of the houses that show one in the onboard video. Coordinates are the world's.
+ * stands on them - dormers, windows, doors, garage doors, plinths, gutters, chimneys, skylights, solar panels, dishes, and
+ * the hand-written facades (`STYLES`) of the houses that show one in the onboard video. Coordinates are the world's.
  */
 
 export interface VillageEnv {
@@ -128,7 +134,7 @@ function facadesOf(solids: Solid[], env: VillageEnv): Facade[] {
   const groups = new Map<string, Facade>();
   for (const solid of solids) {
     if (solid.kind === 'canopy' || solid.spec.flat) continue;
-    for (const pts of solid.b.walls) {
+    for (const [i, pts] of solid.b.walls.entries()) {
       // The wall's plane: its two points furthest apart in plan.
       let p = pts[0];
       let q = pts[0];
@@ -147,7 +153,12 @@ function facadesOf(solids: Solid[], env: VillageEnv): Facade[] {
       let nz = -(q[0] - p[0]) / len;
       const mx = (p[0] + q[0]) / 2;
       const mz = (p[1] + q[1]) / 2;
-      if (inRing(solid.b.ground, mx + nx * 0.15, mz + nz * 0.15)) {
+      const facing = solid.b.facing?.[i];
+      if (
+        facing
+          ? facing[0] * nx + facing[1] * nz < 0
+          : inRing(solid.b.ground, mx + nx * 0.15, mz + nz * 0.15)
+      ) {
         nx = -nx;
         nz = -nz;
       }
@@ -392,11 +403,13 @@ function gableWindows(
   if (g.top - g.eave < 1.7 || g.s1 - g.s0 < 3.8) return;
   const len = g.s1 - g.s0;
   const two = len > 8;
+  // (a floor above the row under the eaves where the gable is tall, else tucked under the ridge)
+  const y = g.eave + (g.top - g.eave > 3.4 ? 1.2 : 0.2);
   for (const t of two ? [0.38, 0.62] : [0.5]) {
     const s = g.s0 + len * t;
-    const off = room(g, env, s - 0.4, g.eave + 0.2, s + 0.4, g.eave + 1.05);
+    const off = room(g, env, s - 0.4, y, s + 0.4, y + 0.85);
     if (off !== null)
-      windowAt(l, pushed(g.wall, off), s, g.eave + 0.2, 0.8, 0.85, { frame });
+      windowAt(l, pushed(g.wall, off), s, y, 0.8, 0.85, { frame });
   }
 }
 
@@ -452,7 +465,8 @@ function dish(l: Local, w: Wall, s: number, y: number): void {
     0.05,
     METAL,
   );
-  ring(l, w, s, y, 0, 0.4, 0.36, '#deded9', 16);
+  ring(l, w, s, y, 0.34, 0.42, 0.36, '#a9aaa6', 16);
+  ring(l, w, s, y, 0, 0.34, 0.34, '#cfcec8', 16);
   ring(l, w, s, y, 0, 0.07, 0.4, DARK, 8);
 }
 
@@ -722,69 +736,151 @@ export const STYLES: Record<string, Style> = {
     frontDoor(l, front, env, BROWN_FRAME);
   },
 
-  // The football club: white walls on a blue plinth stripe, a porch post, a round badge and a dark-framed window on
-  // the wall the cars drive up to (t0-55). The badge carries no lettering.
+  // The football club: white walls on a blue plinth stripe under a wide hipped roof, a dark-framed window and a lamp on
+  // the wall the cars drive up to, its near end set back under the roof as a porch with a badge (t0-55). The badge
+  // carries no lettering.
   clubhouse(l, facades, env) {
     // (its long wall looks back down the road, at the cars coming up)
     const front = oncomingOf(facades);
-    const len = front.s1 - front.s0;
     const base = Math.min(...front.faces.map((f) => f.solid.base));
+    const back = facades.find(
+      (g) =>
+        g !== front &&
+        dot(g.wall.n, front.wall.n) > 0.95 &&
+        g.s1 - g.s0 > 1.5 &&
+        g.oncoming > 0.4,
+    );
     for (const g of facades) {
       plinth(l, g, env, PLINTHS.blue);
-      if (g !== front) windows(l, g, env, { frame: DARK, rows: 1, pitch: 2.8 });
+      if (g !== front && g !== back)
+        windows(l, g, env, { frame: DARK, rows: 1, pitch: 2.8 });
     }
-    const floor = (s: number) => Math.max(base, groundAt(front, env, s));
-    // A shield with a ball on it.
-    const sB = front.s0 + len * 0.3;
-    const yB = floor(sB) + 1.75;
-    const w = pushed(front.wall, 0.04);
-    const shield = (r: number): V2[] => [
-      [sB - 0.5 * r, yB + 0.55 * r],
-      [sB - 0.5 * r, yB - 0.1 * r],
-      [sB - 0.3 * r, yB - 0.45 * r],
-      [sB, yB - 0.65 * r],
-      [sB + 0.3 * r, yB - 0.45 * r],
-      [sB + 0.5 * r, yB - 0.1 * r],
-      [sB + 0.5 * r, yB + 0.55 * r],
-    ];
-    shape(l, 'paint', w, shield(1.1), 0, '#1e2e55');
-    shape(l, 'paint', w, shield(0.9), 0.006, '#e9e9e4');
-    shape(l, 'paint', w, shield(0.74), 0.012, '#2b4a8c');
-    ring(l, w, sB, yB, 0, 0.2, 0.018, '#e9e9e4', 16);
-    ring(l, w, sB, yB, 0, 0.07, 0.024, '#1b1d20', 5);
-    const s = front.s0 + len * 0.7;
-    const off = room(
-      front,
-      env,
-      s - 0.5,
-      floor(s) + 0.9,
-      s + 0.5,
-      floor(s) + 2.2,
-    );
+    const floor = (g: Facade, s: number) => Math.max(base, groundAt(g, env, s));
+    if (back) {
+      // A shield with a ball on it.
+      const sB = back.s0 + (back.s1 - back.s0) * 0.5;
+      const yB = floor(back, sB) + 1.75;
+      const w = pushed(back.wall, 0.04);
+      const shield = (r: number): V2[] => [
+        [sB - 0.5 * r, yB + 0.55 * r],
+        [sB - 0.5 * r, yB - 0.1 * r],
+        [sB - 0.3 * r, yB - 0.45 * r],
+        [sB, yB - 0.65 * r],
+        [sB + 0.3 * r, yB - 0.45 * r],
+        [sB + 0.5 * r, yB - 0.1 * r],
+        [sB + 0.5 * r, yB + 0.55 * r],
+      ];
+      shape(l, 'paint', w, shield(1.3), 0, '#1e2e55');
+      shape(l, 'paint', w, shield(1.08), 0.006, '#e9e9e4');
+      shape(l, 'paint', w, shield(0.9), 0.012, '#2b4a8c');
+      ring(l, w, sB, yB, 0, 0.24, 0.018, '#e9e9e4', 16);
+      ring(l, w, sB, yB, 0, 0.09, 0.024, '#1b1d20', 5);
+    }
+    const len = front.s1 - front.s0;
+    const s = (front.s0 + front.s1) / 2;
+    const y = floor(front, s) + 0.95;
+    const off = room(front, env, s - 0.5, y, s + 0.5, y + 1.25);
     if (off !== null)
-      windowAt(l, pushed(front.wall, off), s, floor(s) + 0.9, 0.95, 1.3, {
-        frame: DARK,
-      });
-    const post = onWall(front.wall, front.s0 + 0.15, 0, 1.1);
-    const foot = env.ground(post[0], post[2]);
+      windowAt(l, pushed(front.wall, off), s, y, 0.95, 1.25, { frame: DARK });
+    // The lamp, at the porch end of the wall.
+    const porchEnd =
+      back && along(front.wall, ...xz(onWall(back.wall, back.s0, 0))) > s
+        ? 1
+        : -1;
+    const lamp = s + porchEnd * len * 0.3;
     beam(
       l,
       'paint',
-      [post[0], foot - 0.2, post[2]],
-      [post[0], foot + 2.6, post[2]],
-      0.18,
-      0.18,
-      '#6b4a33',
+      onWall(front.wall, lamp, front.eave - 0.45, 0),
+      onWall(front.wall, lamp, front.eave - 0.5, 0.3),
+      0.24,
+      0.2,
+      DARK,
     );
-    porch(
-      l,
-      env,
-      front.wall,
-      [front.s0, front.s0 + len * 0.45],
-      foot + 3,
-      1.25,
-      ROOFS.red,
+    // Timber posts with braces where the roof runs on past the walls.
+    const solid = front.faces[0].solid;
+    const walls = facades.flatMap((g) =>
+      [0, 0.5, 1].map((t) => onWall(g.wall, g.s0 + (g.s1 - g.s0) * t, 0)),
     );
+    const eave = front.eave - 0.12;
+    for (const [x, z] of solid.b.eaves ?? []) {
+      const near = walls.reduce((p, q) =>
+        Math.hypot(q[0] - x, q[2] - z) < Math.hypot(p[0] - x, p[2] - z) ? q : p,
+      );
+      const gap = Math.hypot(near[0] - x, near[2] - z);
+      if (gap < 1.2) continue;
+      const [dx, dz] = [(near[0] - x) / gap, (near[2] - z) / gap];
+      const [px, pz] = [x + dx * 0.15, z + dz * 0.15];
+      const wood = '#6b4a33';
+      beam(
+        l,
+        'paint',
+        [px, env.ground(px, pz) - 0.2, pz],
+        [px, eave, pz],
+        0.18,
+        0.18,
+        wood,
+      );
+      beam(
+        l,
+        'paint',
+        [px, eave, pz],
+        [near[0], eave, near[2]],
+        0.16,
+        0.2,
+        wood,
+      );
+      beam(
+        l,
+        'paint',
+        [px, eave - 0.8, pz],
+        [px + dx * 0.75, eave - 0.05, pz + dz * 0.75],
+        0.12,
+        0.12,
+        wood,
+      );
+    }
+  },
+
+  // White double house with half-hipped gables (the dormers and chimneys come with its roof): on the gable the cars
+  // drive at a window under the little hip, a dish beside it towards the road, and windows below (t0-52.5, t0-54).
+  doubleHouse(l, facades, env, front) {
+    const gable = oncomingOf(facades);
+    const ridge = gable.faces.flatMap((f) =>
+      f.poly.filter((p) => p[1] > gable.top - 0.1).map((p) => p[0]),
+    );
+    const s = ridge.reduce((a, b) => a + b, 0) / ridge.length;
+    const w = pushed(gable.wall, 0.02);
+    const dark = '#4a3b31';
+    windowAt(l, w, s, gable.top - 1.5, 1.15, 1, { frame: dark });
+    const dist = (t: number) => {
+      const p = onWall(w, t, 0);
+      const r = env.road(p[0], p[2]);
+      return Math.hypot(p[0] - r.x, p[2] - r.z);
+    };
+    const road = dist(gable.s0) < dist(gable.s1) ? -1 : 1;
+    dish(l, w, s + road * 1.45, gable.top - 1);
+    for (let y = gable.top - 3.75; y > gable.faces[0].solid.base; y -= 2.7)
+      for (const t of [s - 1.45, s + 1.45]) {
+        if (groundAt(gable, env, t) > y - 0.4) continue;
+        const off = room(gable, env, t - 0.55, y, t + 0.55, y + 1.15);
+        if (off !== null)
+          windowAt(l, pushed(gable.wall, off + 0.02), t, y, 1.05, 1.15, {
+            frame: dark,
+          });
+      }
+    const door = frontDoor(l, front, env, BROWN_FRAME);
+    for (const g of facades) {
+      if (g !== gable)
+        windows(
+          l,
+          g,
+          env,
+          { frame: FRAME, pitch: 2.1 },
+          g === front ? door : undefined,
+        );
+      plinth(l, g, env, PLINTHS.grey);
+    }
   },
 
   // The long mint clubhouse beside the chicane: painted figures along the road wall, a big black and white target at
@@ -907,12 +1003,14 @@ export class RoofEdges {
   private cells = new Map<string, Edge[]>();
   private count = 0;
   private ids = new Map<number[][], number>();
+  private rings: number[][][] = [];
 
   constructor(solids: Solid[]) {
     for (const s of solids)
       for (const r of s.b.roofs) {
         const id = this.count++;
         this.ids.set(r, id);
+        this.rings.push(r);
         r.forEach((p, i) => {
           const q = r[(i + 1) % r.length];
           const e: Edge = {
@@ -929,9 +1027,10 @@ export class RoofEdges {
       }
   }
 
-  shared(roof: number[][], m: V3): boolean {
+  /** The other roof plane along an edge, by a point of it. */
+  neighbour(roof: number[][], m: V3): number[][] | undefined {
     const id = this.ids.get(roof);
-    return (this.cells.get(cellOf(m[0], m[2])) ?? []).some((e) => {
+    const edge = (this.cells.get(cellOf(m[0], m[2])) ?? []).find((e) => {
       if (e.ring === id) return false;
       const d = sub(e.b, e.a);
       const l = dot(d, d);
@@ -943,6 +1042,7 @@ export class RoofEdges {
       ]);
       return Math.hypot(p[0], p[1], p[2]) < 0.16;
     });
+    return edge && this.rings[edge.ring];
   }
 }
 
@@ -974,8 +1074,23 @@ interface Plane {
   origin: V3;
   flat: boolean;
   /** Per edge i (pts[i] -> pts[i + 1]): overhang (m), plan normal out of it, horizontal and low (an eave). */
-  edges: { over: number; out: V3; eave: boolean; ridge: boolean }[];
+  edges: {
+    over: number;
+    out: V3;
+    eave: boolean;
+    ridge: boolean;
+    hip: boolean;
+  }[];
   area: number;
+}
+
+/** Does the roof plane beyond an edge lie under this one's (normal n) run on over it? */
+function falls(next: number[][], out: V3, n: V3): boolean {
+  const k = normalOf(next.map((p): V3 => [p[0], p[2], p[1]]));
+  if (k[1] < 0.1) return false;
+  const there = -(k[0] * out[0] + k[2] * out[2]) / k[1];
+  const here = -(n[0] * out[0] + n[2] * out[2]) / n[1];
+  return there < here - 0.15;
 }
 
 const uvOn = (p: Plane, q: V3): V2 => [
@@ -989,14 +1104,8 @@ const onPlane = (p: Plane, u: number, v: number, lift = 0): V3 => [
   p.origin[2] + p.e[2] * u + p.up[2] * v + p.n[2] * lift,
 ];
 
-function planeOf(
-  roof: number[][],
-  solid: Solid,
-  edges: RoofEdges,
-  env: VillageEnv,
-): Plane | null {
-  const raw: V3[] = roof.map((p) => [p[0], p[2], p[1]]);
-  // Newell's normal, turned up.
+/** Newell's normal of a ring, turned up (not unit: twice the area long). */
+function normalOf(raw: V3[]): V3 {
   let n: V3 = [0, 0, 0];
   for (let i = 0; i < raw.length; i++) {
     const a = raw[i];
@@ -1007,9 +1116,22 @@ function planeOf(
       n[2] + (a[0] - b[0]) * (a[1] + b[1]),
     ];
   }
-  const twice = Math.hypot(...n);
+  return n[1] < 0 ? [-n[0], -n[1], -n[2]] : n;
+}
+
+function planeOf(
+  roof: number[][],
+  solid: Solid,
+  edges: RoofEdges,
+  env: VillageEnv,
+  /** Overhangs by edge (a dormer's), in place of the usual ones. */
+  overs?: (a: V3, b: V3) => number,
+): Plane | null {
+  const raw: V3[] = roof.map((p) => [p[0], p[2], p[1]]);
+  const area = normalOf(raw);
+  const twice = Math.hypot(...area);
   if (twice < 0.6) return null;
-  n = unit(n[1] < 0 ? [-n[0], -n[1], -n[2]] : n);
+  const n = unit(area);
   if (n[1] < 0.2) return null;
   const flat = n[1] > 0.975;
   const e: V3 = flat ? [1, 0, 0] : unit(cross([0, 1, 0], n));
@@ -1025,10 +1147,12 @@ function planeOf(
     if (inRing(plan, m[0] + out[0] * 0.04, m[2] + out[2] * 0.04))
       out = [-out[0], 0, -out[2]];
     const level = Math.abs(a[1] - b[1]) < 0.12;
-    const shared = edges.shared(roof, m);
+    const next = edges.neighbour(roof, m);
+    const shared = next !== undefined;
     const eave = !flat && level && m[1] < low + 0.25;
     let over = 0;
-    if (
+    if (overs) over = overs(a, b);
+    else if (
       !shared &&
       !env.blocked(m[0] + out[0] * 0.3, m[2] + out[2] * 0.3, m[1] + 0.3, solid)
     )
@@ -1036,7 +1160,9 @@ function planeOf(
         flat || solid.kind === 'canopy'
           ? 0.12
           : eave
-            ? 0.42
+            ? m[1] > solid.eave + 1.2
+              ? 0.26
+              : (solid.spec.eaves ?? 0.42)
             : level
               ? 0.2
               : 0.26;
@@ -1044,7 +1170,16 @@ function planeOf(
       over,
       out,
       eave: eave && over > 0,
-      ridge: shared && !flat && level && m[1] > high - 0.15,
+      // (a kicked eave's strip has the main slope above it, no ridge)
+      ridge:
+        shared && !flat && level && m[1] > high - 0.15 && high - low > 0.45,
+      // A sloping joint the roof falls away from on both sides; the planes' order says which of the two draws it.
+      hip:
+        !flat &&
+        !level &&
+        next !== undefined &&
+        raw[0][0] + raw[0][2] < next[0][0] + next[0][1] &&
+        falls(next, out, n),
     };
   });
   // Every corner moves so that both its edges stand out by their own overhang (a shared edge: it slides along it).
@@ -1266,52 +1401,192 @@ function ridgeOf(planes: Plane[]): [V3, V3] | null {
   return best;
 }
 
-/** A chimney stack from `low` to `top` at (x, z), tapering from half size `r0` to `r1`, under its cap slab. */
+/** A dormer: its roof run back into the main one, a front with windows and the side walls. */
+function dormer(
+  l: Local,
+  d: Dormer,
+  solid: Solid,
+  finish: Finish,
+  edges: RoofEdges,
+  env: VillageEnv,
+  trim: string,
+): void {
+  const front = d.front.map((p): V3 => [p[0], p[2], p[1]]);
+  const ps = d.roofs.flat();
+  // The front's plane, facing away from the roof behind it.
+  const a = front[0];
+  const b = front.reduce((q, p) =>
+    Math.hypot(p[0] - a[0], p[2] - a[2]) > Math.hypot(q[0] - a[0], q[2] - a[2])
+      ? p
+      : q,
+  );
+  const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  let n: V3 = [(b[2] - a[2]) / len, 0, -(b[0] - a[0]) / len];
+  const back: V3 = [
+    ps.reduce((s, p) => s + p[0], 0) / ps.length,
+    0,
+    ps.reduce((s, p) => s + p[1], 0) / ps.length,
+  ];
+  if (n[0] * (back[0] - a[0]) + n[2] * (back[2] - a[2]) > 0)
+    n = [-n[0], 0, -n[2]];
+  const w: Wall = { o: [a[0], 0, a[2]], n };
+  const outline = front.map((p): V2 => [along(w, p[0], p[2]), p[1]]);
+  const ss = outline.map((p) => p[0]);
+  const [s0, s1] = [Math.min(...ss), Math.max(...ss)];
+
+  const out = (p: V3) => dot(sub(p, [w.o[0], p[1], w.o[2]]), n);
+  const planes = d.roofs
+    .map((r) =>
+      planeOf(r, solid, edges, env, (p, q) => {
+        if (Math.abs(out(p)) < 0.06 && Math.abs(out(q)) < 0.06) return 0.3;
+        const [u, v] = [along(w, p[0], p[2]), along(w, q[0], q[2])];
+        return (Math.abs(u - s0) < 0.1 && Math.abs(v - s0) < 0.1) ||
+          (Math.abs(u - s1) < 0.1 && Math.abs(v - s1) < 0.1)
+          ? 0.16
+          : 0;
+      }),
+    )
+    .filter((p): p is Plane => p !== null);
+  for (const p of planes)
+    roofPlane(
+      l,
+      p,
+      p.flat && finish.key === 'tiles' ? ROOFS.felt : finish,
+      trim,
+    );
+
+  const wall = wallFinish(solid);
+  shape(l, wall.key, w, outline, 0.015, wall.color, wall.uv ?? 1);
+  const cheek =
+    solid.spec.cheeks === 'clay'
+      ? CLAY
+      : solid.spec.cheeks
+        ? WALLS[solid.spec.cheeks]
+        : hash(solid.b.gid, 12) < 0.5
+          ? wall
+          : { ...finish, uv: 1.4 };
+  const k = cheek.uv ?? 1;
+  const mid = onWall(w, (s0 + s1) / 2, 0);
+  for (const c of d.cheeks) {
+    const pts = c.map((p): V3 => [p[0], p[2], p[1]]);
+    const side = rightOf(n);
+    const sign =
+      dot(sub(pts[0], [mid[0], pts[0][1], mid[2]]), side) > 0 ? 1 : -1;
+    l.fan(
+      cheek.key,
+      pts,
+      cheek.color,
+      [side[0] * sign, 0, side[2] * sign],
+      (p) => [out(p) * k, p[1] * k],
+    );
+  }
+
+  // A row of windows across the front.
+  const low = Math.max(
+    ...outline
+      .map((p) => p[1])
+      .sort((p, q) => p - q)
+      .slice(0, 2),
+  );
+  const top = Math.min(
+    ...outline.map((p) => p[1]).filter((y) => y > low + 0.2),
+  );
+  const wide = s1 - s0;
+  const high = Math.min(1.2, top - low - 0.42);
+  if (high < 0.4 || wide < 1) return;
+  const count = Math.max(1, Math.round(wide / 1.75));
+  const pane = Math.min(1.25, wide / count - 0.35);
+  const frame = hash(solid.b.gid, 6) < 0.72 ? FRAME : BROWN_FRAME;
+  for (let i = 0; i < count; i++)
+    windowAt(
+      l,
+      pushed(w, 0.02),
+      s0 + (wide * (i + 0.5)) / count,
+      top - 0.2 - high,
+      pane,
+      high,
+      { frame },
+    );
+}
+
+/**
+ * A chimney stack from `low` to `top` at (x, z), `along` x `across` at its foot and `taper` times that at its head,
+ * turned by `angle`, under its cap slab.
+ */
 function chimney(
   l: Local,
   x: number,
   z: number,
   low: number,
   top: number,
-  r0: number,
-  r1: number,
+  [along, across]: [number, number],
   finish: Finish,
+  taper = 1,
+  angle = 0,
 ): void {
+  const [ca, sa] = [Math.cos(angle), Math.sin(angle)];
+  const at = (i: number, j: number, y: number, k: number, more = 0): V3 => {
+    const u = i * ((along / 2) * k + more);
+    const v = j * ((across / 2) * k + more);
+    return [x + u * ca - v * sa, y, z + u * sa + v * ca];
+  };
   const c: V2[] = [
     [-1, -1],
     [1, -1],
     [1, 1],
     [-1, 1],
   ];
+  const box = (
+    key: 'wall' | 'paint',
+    y0: number,
+    y1: number,
+    k: number,
+    more: number,
+    color: string,
+  ) => {
+    for (let i = 0; i < 4; i++) {
+      const [a, b] = [c[i], c[(i + 1) % 4]];
+      const m = at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, 1);
+      l.fan(
+        key,
+        [
+          at(...a, y0, k, more),
+          at(...b, y0, k, more),
+          at(...b, y1, k, more),
+          at(...a, y1, k, more),
+        ],
+        color,
+        [m[0] - x, 0, m[2] - z],
+        (p) => [p[0] + p[2], p[1]],
+      );
+    }
+    l.fan(
+      key,
+      c.map((a) => at(...a, y1, k, more)),
+      color,
+      [0, 1, 0],
+      (p) => [p[0], p[2]],
+    );
+  };
   const k = finish.uv ?? 1;
   for (let i = 0; i < 4; i++) {
-    const [ax, az] = c[i];
-    const [bx, bz] = c[(i + 1) % 4];
+    const [a, b] = [c[i], c[(i + 1) % 4]];
+    const m = at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, 1);
     l.fan(
       finish.key,
       [
-        [x + ax * r0, low, z + az * r0],
-        [x + bx * r0, low, z + bz * r0],
-        [x + bx * r1, top, z + bz * r1],
-        [x + ax * r1, top, z + az * r1],
+        at(...a, low, 1),
+        at(...b, low, 1),
+        at(...b, top, taper),
+        at(...a, top, taper),
       ],
       finish.color,
-      [(ax + bx) / 2, 0.1, (az + bz) / 2],
+      [m[0] - x, 0.05, m[2] - z],
       (p) => [(p[0] + p[2]) * k, p[1] * k],
     );
   }
-  l.box(
-    'wall',
-    [x - r1 - 0.08, top, z - r1 - 0.08],
-    [x + r1 + 0.08, top + 0.1, z + r1 + 0.08],
-    '#8f8b83',
-  );
-  l.box(
-    'paint',
-    [x - r1 * 0.55, top + 0.1, z - r1 * 0.55],
-    [x + r1 * 0.55, top + 0.28, z + r1 * 0.55],
-    DARK,
-  );
+  box('wall', top, top + 0.1, taper, 0.08, '#8f8b83');
+  box('paint', top + 0.1, top + 0.28, taper * 0.55, 0, DARK);
 }
 
 // -------------------------------------------------------------------------------------------------- the lot
@@ -1437,6 +1712,8 @@ export function buildHouse(
   // Roofs.
   const planes: Plane[] = [];
   const timber = main.spec.trim === 'timber' || hash(main.b.gid, 7) < 0.35;
+  const trim =
+    main.spec.trim === 'clay' ? CLAY.tone : timber ? '#5a412f' : '#d5d2c9';
   for (const s of solids) {
     let finish = roofFinish(s);
     if (style === 'rifleClub' && s.kind !== 'canopy')
@@ -1447,20 +1724,17 @@ export function buildHouse(
       // Level parts of a tiled house are flat roofs.
       const cover = p.flat && finish.key === 'tiles' ? ROOFS.felt : finish;
       planes.push(p);
-      roofPlane(
-        l,
-        p,
-        cover,
-        timber ? '#5a412f' : p.flat ? '#4a4c4f' : '#d5d2c9',
-      );
+      roofPlane(l, p, cover, p.flat && !timber ? '#4a4c4f' : trim);
       p.edges.forEach((e, i) => {
-        if (!e.ridge || p.n[2] < -0.05) return;
+        if (!e.hip && (!e.ridge || p.n[2] < -0.05)) return;
         const a = p.pts[i];
         const b = p.pts[(i + 1) % p.pts.length];
         beam(l, 'paint', a, b, 0.24, 0.12, cover.tone);
       });
     }
     if (s.kind === 'canopy') posts(l, s, planes, env);
+    for (const d of s.b.dormers ?? [])
+      dormer(l, d, s, finish, edges, env, trim);
   }
 
   if (!facades.length) return;
@@ -1470,35 +1744,40 @@ export function buildHouse(
   if (skyCount) skylights(l, planes, skyCount);
   if (solids.some((s) => s.spec.pv)) solar(l, planes);
 
-  // Chimney.
+  // Chimneys: where the laser scan has them, else a likely one.
+  const stacks = solids.flatMap((p) => p.b.chimneys ?? []);
+  const scanned = solids.some((p) => p.b.chimneys);
+  const cladding: Finish =
+    style === 'doubleHouse' || hash(main.b.gid, 5) < 0.55
+      ? { key: 'brick', color: '#d9b4a2', tone: '#a4604a' }
+      : WALLS.grey;
   const ridge = ridgeOf(planes);
+  if (style === 'clubhouse')
+    for (const [x, z, top, , , angle] of stacks)
+      chimney(l, x, z, top - 2.2, top, [1.3, 1.1], WALLS.slate, 0.62, angle);
+  else if (style !== 'slateHouse' && (house || style))
+    for (const [x, z, top, u, v, angle] of stacks)
+      chimney(l, x, z, top - 2.4, top - 0.2, [u, v], cladding, 1, angle);
   if (ridge && (house || style)) {
     const [a, b] = ridge;
-    let t = 0.2 + hash(main.b.gid, 3) * 0.6;
-    if (style === 'slateHouse' || style === 'clubhouse') t = 0.5;
-    let x = a[0] + (b[0] - a[0]) * t;
-    let z = a[2] + (b[2] - a[2]) * t;
+    const t = style === 'slateHouse' ? 0.5 : 0.2 + hash(main.b.gid, 3) * 0.6;
+    const x = a[0] + (b[0] - a[0]) * t;
+    const z = a[2] + (b[2] - a[2]) * t;
     const y = a[1] + (b[1] - a[1]) * t;
-    if (style === 'slateHouse') {
+    if (style === 'slateHouse')
       // Tall, tapered and clad in slate, off the ridge towards the road.
-      x += front.wall.n[0] * 1.4;
-      z += front.wall.n[2] * 1.4;
-      chimney(l, x, z, y - 1.8, y + 1.7, 0.75, 0.45, WALLS.slate);
-    } else if (style === 'clubhouse')
-      chimney(l, x, z, y - 0.9, y + 1.15, 0.6, 0.4, WALLS.slate);
-    else if (style !== 'rifleClub' && hash(main.b.gid, 4) < 0.85)
       chimney(
         l,
-        x,
-        z,
-        y - 0.9,
-        y + 0.6,
-        0.27,
-        0.27,
-        hash(main.b.gid, 5) < 0.55
-          ? { key: 'brick', color: '#d9b4a2', tone: '#a4604a' }
-          : WALLS.grey,
+        x + front.wall.n[0] * 1.4,
+        z + front.wall.n[2] * 1.4,
+        y - 1.8,
+        y + 1.7,
+        [1.5, 1.5],
+        WALLS.slate,
+        0.6,
       );
+    else if (!style && !scanned && hash(main.b.gid, 4) < 0.85)
+      chimney(l, x, z, y - 0.9, y + 0.6, [0.54, 0.54], cladding);
   }
 
   if (style) {
@@ -1584,7 +1863,9 @@ export function buildHouse(
     (house && hash(main.b.gid, 11) < 0.2)
   ) {
     const g = gable ?? front;
-    const s = g.s0 + (g.s1 - g.s0) * 0.25;
+    // (between the first two windows of the row)
+    const row = Math.floor((g.s1 - g.s0 - 0.4) / 2.3);
+    const s = g.s0 + (g.s1 - g.s0) / Math.max(2, row);
     const y = g.eave - 0.45;
     const off = room(g, env, s - 0.45, y - 0.45, s + 0.45, y + 0.45);
     if (off !== null) dish(l, pushed(g.wall, off), s, y);

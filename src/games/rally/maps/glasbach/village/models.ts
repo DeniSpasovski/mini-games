@@ -1,6 +1,6 @@
 /**
  * The one-off house models of the Glasbach village: what each building beside the stage looks like, keyed by the state
- * building model's id (lod2.json, scripts/realmap/lod2_village.py). Shapes are the state's LoD2; roof materials are read
+ * building model's id (lod2.json, scripts/realmap/lod2_village.py). Shapes are the state's LoD2 and laser scan; roof materials are read
  * from the state aerial (house by house), and the walls of the houses seen in the 2026 onboard video from it. Walls of
  * the others are not surveyed: a village render / timber picked from the id.
  */
@@ -45,15 +45,24 @@ export interface HouseSpec {
   kind?: 'house' | 'annex' | 'shed' | 'garage';
   /** A hand-written facade (build.ts `STYLES`). */
   style?:
-    'slateHouse' | 'brickGarage' | 'loftHouse' | 'clubhouse' | 'rifleClub';
-  plinth?: 'grey' | 'orange' | 'blue';
-  /** Brown timber boards along the roof edges. */
-  trim?: 'timber';
+    | 'slateHouse'
+    | 'brickGarage'
+    | 'loftHouse'
+    | 'clubhouse'
+    | 'rifleClub'
+    | 'doubleHouse';
+  plinth?: 'grey' | 'blue';
+  /** Boards along the roof edges: brown timber, or the tiles' own clay red. */
+  trim?: 'timber' | 'clay';
   skylights?: number;
   /** Solar panels on the sunny side. */
   pv?: boolean;
   /** A satellite dish on a gable. */
   dish?: boolean;
+  /** How far the eaves stand out (m), where it shows. */
+  eaves?: number;
+  /** What the dormers' side walls are clad in (else the wall's or the roof's own finish). */
+  cheeks?: WallKind | 'clay';
   /** Ignore the state model's roof: a flat shed this high (m). */
   flat?: number;
 }
@@ -153,14 +162,18 @@ export const HOUSES: Record<string, HouseSpec> = {
   'CaBi.1': { roof: 'orangeRed', skylights: 2 },
   'CaBi.2': { roof: 'orangeRed' },
   CaAW: { roof: 'slateGrey' },
-  // white render, orange plinth, dish
-  'Carj.1': { roof: 'orange', dish: true, wall: 'white', plinth: 'orange' },
-  'Carj.3': { roof: 'orange' },
+  // white double house: half-hipped gables, a wide shed dormer on each side with clay-red side walls (t0-52.5, t0-54)
+  'Carj.1': {
+    roof: 'orange',
+    wall: 'white',
+    style: 'doubleHouse',
+    eaves: 0.72,
+    cheeks: 'clay',
+    trim: 'clay',
+  },
   'Carj.2': { roof: 'orange' },
-  CaD8: { roof: 'orange' },
   // football clubhouse
-  'LYfN.1': { roof: 'red', style: 'clubhouse', wall: 'white' },
-  'LYfN.2': { roof: 'red' },
+  'LYfN.1': { roof: 'red', style: 'clubhouse', wall: 'white', eaves: 0.9 },
   CauJ: { roof: 'sheetGrey' },
   '19RYD.1': { roof: 'red' },
   '19RYD.2': { roof: 'red' },

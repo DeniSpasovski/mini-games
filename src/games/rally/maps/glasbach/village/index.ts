@@ -5,22 +5,27 @@ import { newRoadQuery } from '../../../world/road';
 import { Bucket } from '../../ajvatovci/start-row/build/kit';
 import { buildHouse, buildShed, RoofEdges, type VillageEnv } from './build';
 import data from './lod2.json';
+import scan from './roofs.json';
 import {
   boxOf,
   inRing,
   solidsOf,
   toRing,
   type Lod2,
+  type Measured,
   type Outbuilding,
   type Solid,
 } from './solids';
 
 /**
  * The houses beside the stage, each its own model in place of the placeholder box: every building within 60 m of the
- * road in the shape the state's 3D building data gives it (lod2.json), dressed house by house (models.ts, build.ts).
+ * road in the shape the state's 3D building data (lod2.json) and laser scan (roofs.json) give it, dressed house by house (models.ts, build.ts).
  */
 
-const SOLIDS = solidsOf(data.buildings as unknown as Lod2[]);
+const SOLIDS = solidsOf(
+  data.buildings as unknown as Lod2[],
+  scan.roofs as unknown as Record<string, Measured>,
+);
 const SHEDS = data.sheds as Outbuilding[];
 const REPLACES = new Set<number>(data.replaces);
 
