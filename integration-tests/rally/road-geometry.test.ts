@@ -5,6 +5,11 @@ import type { BufferAttribute, Mesh } from 'three';
 import { ALL_MAPS } from '../../src/games/rally/maps/all';
 import type { MapDef } from '../../src/games/rally/maps/shared/types';
 import { buildRoadMesh } from '../../src/games/rally/world/road-mesh';
+import {
+  inPolygon,
+  polygonDistance,
+} from '../../src/games/rally/world/v2/alignment';
+import { unpaved, worldT } from '../../src/games/rally/world/v2/network';
 import { World } from '../../src/games/rally/world/world';
 
 /**
@@ -12,12 +17,14 @@ import { World } from '../../src/games/rally/world/world';
  * pavement with no upward road face over it) in a 4 m cell outside the map's known holes (`road-geometry-holes.json`,
  * holes not yet sorted out: a fixed one leaves its cell, `GEOMETRY_UPDATE=1` rewrites the file; a new hole fails);
  * triangles and meshes per km of stage under budget; a warning when a map's hand patches grow. "Inside a pavement" =
- * across the stage road and every way drawn as a mesh (not `pave: 'terrain'`), `INSET` in from its edges, `END` off
- * each way's ends.
+ * across the stage road and every way drawn as a mesh (not `pave: 'terrain'`) at its real width there (`worldT`: the
+ * surveyed widths, narrower than its template on many stretches) from cut to cut, and over every junction's outline,
+ * `INSET` in from the edges, `END` off a way's open ends.
  */
 
-/** Sample step along and across a pavement (m) and the inset from its edges. */
+/** Sample step across a pavement and over a junction, along a way (m), and the inset from the edges. */
 const STEP = 0.5;
+const ALONG = 1;
 const INSET = 0.4;
 /** Left out at each end of a way (its end lies on a junction's or a mouth's edge, m). */
 const END = 0.5;
@@ -152,7 +159,7 @@ function surface(world: World) {
   return { covered, all, meshes, nan, degenerate };
 }
 
-/** Points inside every pavement (stage road + network ways), `INSET` in from the edges. */
+/** Points inside every pavement (stage road + network ways, junctions), `INSET` in from the edges. */
 function pavementPoints(world: World): [number, number, string][] {
   const out: [number, number, string][] = [];
   const r = world.stageRoad;
@@ -165,18 +172,31 @@ function pavementPoints(world: World): [number, number, string][] {
   for (const w of net?.ways ?? []) {
     if (w.internal || w.stage || w.tpl.pave === 'terrain') continue;
     const al = w.al;
-    for (let i = 0; i < al.n; i++) {
-      if (al.s[i] < END || al.s[i] > al.length - END) continue;
-      const L = w.sec.paveL - INSET;
-      const R = w.sec.paveR - INSET;
+    // (from cut to cut: past them the junctions' own points, below; not on the joint itself, whose hairline seams are
+    // `road-holes-<map>`'s to judge)
+    const to = al.length - Math.max(END, w.cut1 + INSET);
+    for (let s = Math.max(END, w.cut0 + INSET), i = 0; s <= to; s += ALONG) {
+      while (i < al.n - 2 && al.s[i + 1] < s) i++;
+      const f = (s - al.s[i]) / (al.s[i + 1] - al.s[i]);
+      const mix = (a: ArrayLike<number>) => a[i] + (a[i + 1] - a[i]) * f;
+      const L = worldT(w, i, f, w.sec.paveL) - INSET;
+      const R = -worldT(w, i, f, -w.sec.paveR) - INSET;
       if (L + R < STEP) continue;
       for (let l = -R; l <= L; l += STEP)
         out.push([
-          al.x[i] + al.tz[i] * l,
-          al.z[i] - al.tx[i] * l,
-          `${w.id}@${al.s[i].toFixed(0)}`,
+          mix(al.x) + mix(al.tz) * l,
+          mix(al.z) - mix(al.tx) * l,
+          `${w.id}@${s.toFixed(0)}`,
         ]);
     }
+  }
+  // (a plaza's surface stands for its junctions; a crossing of tracks alone is bare land)
+  for (const j of net?.junctions ?? []) {
+    if (j.plaza || unpaved(j)) continue;
+    for (let x = j.minX; x <= j.maxX; x += STEP)
+      for (let z = j.minZ; z <= j.maxZ; z += STEP)
+        if (inPolygon(j.poly, x, z) && polygonDistance(j.poly, x, z) > INSET)
+          out.push([x, z, `junction ${j.index}`]);
   }
   return out;
 }
