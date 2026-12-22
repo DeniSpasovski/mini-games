@@ -338,34 +338,31 @@ const SWEEP = {
   grey: '#64615e',
   red: '#c4101a',
   black: '#17181b',
-  /** Flanks ([z, y]). The grey over the whole front wing, from the seam under the headlamp, down to the sill, and back under the windows
-   * to a slanted end. */
+  /** Flanks ([z, y]). The grey over the front wing, from a slanted edge between the wheel arch and the headlamp, down to the sill, and back
+   * under the windows to a slanted end. */
   front: [
-    [1.5, 0.6],
-    [1.76, 0.652],
-    [1.95, 0.72],
-    [1.95, 1.02],
+    [1.2, 0.64],
+    [1.423, 0.749],
+    [1.65, 0.86],
+    [1.65, 1.02],
     [-0.8, 1.02],
     [-0.68, 0.92],
     [0.15, 0.82],
     [0.21, 0.76],
     [0.68, 0.2],
-    [1.5, 0.2],
+    [1.2, 0.2],
   ] as Pt[],
-  /** The rear quarter: under the window's rear end down to the strip on the bumper, and up the pillar behind the window. */
+  /** The rear quarter: under the window's rear end down to the foot of the tail lamp, and up the pillar behind the window. */
   rear: [
     [-1.1, 1.0],
-    [-1.28, 0.68],
-    [-1.63, 0.68],
-    [-1.65, 0.727],
-    [Z_TAIL, 0.727],
+    [-1.155, 0.909],
+    [-1.95, 0.865],
+    [Z_TAIL, 0.865],
     [Z_TAIL, 1.3],
     [-1.8, 1.3],
     [-1.69, 1.19],
     [-1.4, 1.02],
   ] as Pt[],
-  /** White rear wheel arch over the grey: centre z, y, half length, height. */
-  arch: [-1.42, 0.32, 0.455, 0.475],
   doorSlash: [
     [0.2, 0.755],
     [0.15, 0.815],
@@ -435,10 +432,11 @@ const SWEEP = {
     [-1.44, 0.28],
     [-0.84, 0.36],
   ] as Pt[],
-  /** Tailgate ([|x|, y]): the grey comes round beside the lamps, a red slash at its end. */
+  /** Tailgate ([|x|, y]): grey beside the lamps, up to the tailgate's edge, a red slash at its end. */
   tailGrey: [
-    [1.05, 0.725],
-    [1.05, 1.0],
+    [0.7, 0.725],
+    [0.66, 0.88],
+    [0.66, 1.0],
     [0.4, 1.0],
     [0.33, 0.725],
   ] as Pt[],
@@ -471,18 +469,6 @@ function paintSweep(ctx: CanvasRenderingContext2D): void {
   // --- flanks ---
   sides(ctx, SWEEP.front, grey);
   sides(ctx, SWEEP.rear, grey);
-  const [z, y, a, b] = SWEEP.arch;
-  sides(
-    ctx,
-    Array.from({ length: 49 }, (_, i): Pt => {
-      const t = (i / 48) * Math.PI;
-      return [z + Math.cos(t) * a, y + Math.sin(t) * b];
-    }).concat([
-      [z - a, 0],
-      [z + a, 0],
-    ]),
-    white,
-  );
   sides(ctx, SWEEP.doorLine, grey);
   sides(ctx, SWEEP.doorSlash, red);
   sides(ctx, SWEEP.sill, red);

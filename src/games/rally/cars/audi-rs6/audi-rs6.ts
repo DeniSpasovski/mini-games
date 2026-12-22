@@ -199,6 +199,7 @@ export const audiRs6: CarDef = {
         name: 'White and yellow',
         base: '#dcdcd7',
         design: 'bars',
+        rim: '#e4e4e0',
         finish: 'matte',
       },
     ],

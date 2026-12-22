@@ -30,7 +30,7 @@ export type LiveryDesign =
   | 'sweep'
   /** Light blue fading to purple, torn black panels with paint runs (WRX STI). */
   | 'fade'
-  /** White, yellow along the shoulder and the sills fading into it, red, grey and black bars (Audi). */
+  /** White, yellow along the sills and over the rear quarters, black, grey and red bars (Audi). */
   | 'bars';
 
 /** One entry of a car's livery menu: a livery, or a plain colour the car (or its maker) was sold in. */

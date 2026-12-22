@@ -8,8 +8,8 @@ glb-to-parts-stl.py + stl-to-glb.mjs again (which read the same entries and give
    the chart they face. With `"whole": true` and `"move": [dx, dy, dz]` (same `material`): whole islands inside the box are moved
    (a door mirror to its place on the door); body triangles keep their chart and read the paint of the new place. The box must
    not reach the new place.
-2. `atlas.chartBoxes` with `chart: "top"`, `"front"` or `"rear"` (not `any`): body triangles inside the box (centre, |x|) with
-   normal y > minNy (top: and z < maxNz) read that chart; with `chart: "side"` and `maxNy`, those with normal y between minNy
+2. `atlas.chartBoxes` with `chart: "top"`, `"front"` or `"rear"`: body triangles inside the box (centre, |x|) with
+   normal y > minNy (top: and z < maxNz), or every one with `any`, read that chart; with `chart: "side"` and `maxNy`, those with normal y between minNy
    and maxNy read the side chart of their own side.
 Nothing else of the shape is touched. Running it twice changes nothing.
 """
@@ -121,9 +121,9 @@ for chart in ('top', 'front', 'rear', 'left', 'right'):
     side = chart in ('left', 'right')
     take = np.zeros(len(D), bool)
     for b in A.get('chartBoxes', []):
-        if b['chart'] != ('side' if side else chart) or b.get('any') or side and 'maxNy' not in b:
+        if b['chart'] != ('side' if side else chart) or side and 'maxNy' not in b:
             continue
-        m = n[:, 1] > b.get('minNy', -b['maxNy'] if side else 0)
+        m = n[:, 1] > (-2 if b.get('any') else b.get('minNy', -b['maxNy'] if side else 0))
         if side:
             m &= (n[:, 1] < b['maxNy']) & ((c[:, 0] > 0) == (chart == 'left'))
         if chart == 'top':

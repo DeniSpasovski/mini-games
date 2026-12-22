@@ -38,6 +38,48 @@
         "x": [0.53, 0.86],
         "y": [0.19, 0.3],
         "z": [1.9, 2.15]
+      },
+      {
+        "$comment": "shoulder under the side windows: one chart for the bars that cross it",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -1.01,
+        "x": [0.69, 0.9],
+        "y": [0.9, 1.08],
+        "z": [-2.35, 0.7]
+      },
+      {
+        "$comment": "roof edge over the side windows, down to the rails: likewise",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -1.01,
+        "x": [0.51, 0.7],
+        "y": [1.3, 1.435],
+        "z": [-1.7, -0.7]
+      },
+      {
+        "$comment": "rear pillar, its edge along the rear window: likewise",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -1.01,
+        "x": [0.55, 0.72],
+        "y": [1.04, 1.31],
+        "z": [-2.5, -1.88]
+      },
+      {
+        "$comment": "ledge of the rear bumper under the tailgate: the paint at its height, not the tailgate's upper edge above it",
+        "chart": "rear",
+        "x": [0, 0.8],
+        "y": [0.54, 0.66],
+        "z": [-2.85, -2.4]
+      },
+      {
+        "$comment": "creases of the tailgate's panel: every face on the rear chart, not a line in the flank's colour",
+        "chart": "rear",
+        "any": true,
+        "x": [0, 0.55],
+        "y": [0.62, 0.9],
+        "z": [-2.85, -2.4]
       }
     ]
   },

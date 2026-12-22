@@ -7,8 +7,8 @@ import source from './model.source.json';
  * Runtime paint for the Audi RS6 BODY (imported GLB, atlas layout in model.source.json). Glass, lamps, trim and the cockpit are
  * separate parts (`gltf.parts` in model.source.json), so nothing painted here can reach them. Shapes only, no logos or
  * lettering. `own`: a white front, a red rear, and a black and a grey band leaning forward between them, repeated across the
- * bonnet. `bars`: white, yellow along the shoulder and the sills that fades into it, and red, grey and black bars on the rear
- * pillars and at the edges of the bonnet.
+ * bonnet. `bars`: white, yellow below and over the rear quarters, and black, grey and red bars across the shoulder and the
+ * roof's edge in front of it and at the edges of the bonnet.
  */
 const A = source.atlas;
 const kit = atlasKit(A);
@@ -103,46 +103,87 @@ const onBonnet = (ctx: CanvasRenderingContext2D, draw: () => void): void => {
   ctx.restore();
 };
 
-/** Darker than the other livery's grey: the bars stand on white, in full sun. */
-const BAR_GREY = '#6c7177';
-const YELLOW = '#f6c70a';
-/** The yellow's paler edge: this strong where it meets the solid yellow, nothing at its far end. */
-const PALE = ['rgba(246, 199, 10, 0.5)', 'rgba(246, 199, 10, 0)'];
-/** Heights at z = 0: solid yellow from the belt down to / from the sill up to `solid`, faded out at `end`. */
-const SHOULDER = { solid: 0.79, end: 0.66 };
-const SILL = { solid: 0.36, end: 0.47 };
-/** The shoulder's yellow falls towards the nose with the window line, and ends behind the head lamp on a leaning edge. */
-const FALL = -0.025;
-const noseEnd = (y: number): Pt => [1.5 + 0.8 * (y - 0.75), y];
-/** Belt line: the pillars above it stay white. */
-const BELT: Pt[] = [
-  [B.z[0], 1.06],
-  [-1.4, 1.045],
-  [-0.6, 1.0],
-  [0.62, 0.965],
-  noseEnd(0.9),
+/** Warm grey, darker than it looks: the bars stand on white, in full sun. */
+const BAR_GREY = '#8a8178';
+const BAR_BLACK = '#26272a';
+const YELLOW = '#f2bd0a';
+/** Top of the yellow along the sills and the front bumper, where it falls towards the grille ([|x|, y]). */
+const SILL = 0.468;
+const NOSE: Pt[] = [
+  [B.x[1], SILL],
+  [0.87, SILL],
+  [0.44, 0.42],
+  [0, 0.42],
 ];
-/** Up-facing panels of the shoulder ([z, |x|]): under the windows to the tailgate, then the wing outside the bonnet. */
-const SHOULDER_TOP: Pt[] = [
-  [-2.6, 0.63],
-  [-2.46, 0.63],
-  [-2.15, 0.69],
-  [-1.4, 0.71],
-  [-1.0, 0.795],
-  [0.66, 0.795],
-  // The same leaning edge as on the side, over the wing's curve.
-  [1.6, 0.77],
-  [1.58, 0.837],
-  [1.57, 0.864],
-  [1.52, 0.915],
-  [1.49, 0.97],
-  [1.49, B.x[1]],
-  [-1.5, B.x[1]],
-  // Clear of slivers on the rear wing and of the rear bumper's top edge.
-  [-1.5, 0.885],
-  [-2.4, 0.885],
-  [-2.44, 0.71],
-  [-2.6, 0.69],
+/** The rear quarter: yellow behind this edge, up the rear door's gap to the belt, then behind the red bar on the pillar. */
+const QUARTER: Pt[] = [
+  [-1.205, SILL],
+  [-1.25, 0.55],
+  [-1.3, 0.64],
+  [-1.36, 0.73],
+  [-1.41, 0.8],
+  [-1.445, 0.87],
+  [-1.46, 0.99],
+  [-1.47, 1.03],
+  [-1.55, 1.1],
+  [-1.86, 1.1],
+  [-2.2, B.y[1]],
+];
+/** The bars lean forward: z = front + BAR_LEAN * (y - the height `front` is given for). */
+const BAR_LEAN = -0.92;
+type Bars = [number, string][];
+/** Across the shoulder, from the belt down to `foot`: [front edge (z) at `foot`, colour], each back to the next. */
+const SHOULDER_BARS: Bars = [
+  [-0.611, BAR_BLACK],
+  [-0.947, BAR_GREY],
+  [-1.229, RED],
+  [-1.45, ''],
+];
+const SHOULDER = { foot: 0.905, top: 1.06 };
+/** Along the roof's edge and down the rear pillar: [front edge at y = 1.37, colour]. */
+const ROOF_BARS: Bars = [
+  [-1.021, BAR_BLACK],
+  [-1.333, BAR_GREY],
+  [-1.645, RED],
+  [-2.13, ''],
+];
+/** On top of the roof they run in from the edge (|x|) to here, falling back 1:1. */
+const ROOF = { y: 1.42, edge: 0.52, x: 0.335, foot: 1.1 };
+/** At both edges of the bonnet: [front edge at x = 0.79, colour], the last one back to the windscreen; how far in, the slant. */
+const BONNET_BARS: Bars = [
+  [1.815, RED],
+  [1.685, BAR_GREY],
+  [1.5, BAR_BLACK],
+  [0, ''],
+];
+const BONNET_BARS_IN = 0.42;
+const BONNET_BARS_LEAN = 0.78;
+/** Tail ([|x|, y]): the tailgate is white above the lamps and on the panel between them. */
+const GATE: Pt[] = [
+  [0, 1.06],
+  [0.63, 1.06],
+  [0.63, 0.9],
+  [0.5, 0.88],
+  [0.5, 0.8],
+  [0.47, 0.7],
+  [0, 0.7],
+];
+/** The tailgate's upper edge from above ([z, |x|]), in front of the bumper's ledge. */
+const GATE_TOP: Pt[] = [
+  [-2.3, 0],
+  [-2.3, 0.63],
+  [-2.57, 0.63],
+  [-2.65, 0.4],
+  [-2.68, 0],
+];
+/** Up-facing yellow behind the shoulder: the lamps' tops and the bumper's ledge ([z, |x|]). */
+const TAIL_TOP: Pt[] = [
+  [B.z[0], 0],
+  [-2.3, 0],
+  [-2.3, 0.63],
+  [-1.6, 0.69],
+  [-1.6, B.x[1]],
+  [B.z[0], B.x[1]],
 ];
 /** The front lip's top ([z, |x|]), ahead of the nose and of the ledge under the head lamps. */
 const LIP: Pt[] = [
@@ -154,105 +195,71 @@ const LIP: Pt[] = [
   [2.13, 0.55],
   [B.z[1], 0.55],
 ];
-/** Bars across the rear pillar, square to its slope: [front edge at y = 1.2, colour], each back to the next. */
-const PILLAR_BARS: [number, string][] = [
-  [-1.66, RED],
-  [-1.8, BAR_GREY],
-  [-1.96, BLACK],
-  [-2.6, ''],
-];
-const PILLAR_LEAN = -0.5;
-/** Roof edge beside the pillar, on the top chart: height, and from / to |x|. */
-const ROOF_EDGE = { y: 1.36, x: [0.545, 0.66] };
-/** Short bars at both edges of the bonnet, nothing between them: [front edge at x = 0.79, colour], each back to the next. */
-const BONNET_BARS: [number, string][] = [
-  [1.46, RED],
-  [1.32, BAR_GREY],
-  [1.16, BLACK],
-  [0.92, ''],
-];
-/** How far in they reach (|x|, about 13 % of the bonnet's width from each edge), and how much they lean. */
-const BONNET_BARS_IN = 0.58;
-const BONNET_BARS_LEAN = 0.35;
 
 function paintBars(ctx: CanvasRenderingContext2D, base: string): void {
   const P = new Painter(ctx);
-  /** A fade between two canvas points: the pale yellow at `from`, nothing at `to`. */
-  const fade = (from: Pt, to: Pt) => {
-    const g = ctx.createLinearGradient(...from, ...to);
-    PALE.forEach((c, i) => g.addColorStop(i, c));
-    return g;
-  };
   const [z0, z1] = B.z;
-  const at = (y: number, z: number) => y + FALL * z;
-  for (const s of ['left', 'right'] as const) {
-    const px = (y: number, z = 0) => kit.sidePx(s, z, y);
-    const { solid, end } = SHOULDER;
-    P.side(
-      [...BELT, noseEnd(end - 0.04), [z0, at(end, z0)]],
-      fade(px(solid), px(end, FALL * (solid - end))),
-      s,
-    );
-    P.side(
-      rect(z0, SILL.solid, z1, SILL.end),
-      fade(px(SILL.solid), px(SILL.end)),
-      s,
-    );
-  }
-  P.side(
-    [...BELT, noseEnd(at(SHOULDER.solid, 1.5)), [z0, at(SHOULDER.solid, z0)]],
-    YELLOW,
-  );
-  P.side(rect(z0, B.y[0], z1, SILL.solid), YELLOW);
-  P.top(SHOULDER_TOP, YELLOW);
+  const [y0, y1] = B.y;
+  const half = B.x[1];
+  /** Each bar with its front and back edge. */
+  const each = (bars: Bars, draw: (a: number, b: number, c: string) => void) =>
+    bars.slice(0, -1).forEach(([z, c], i) => draw(z, bars[i + 1][0], c));
+
+  // --- flanks ---
+  P.side(rect(z0, y0, z1, SILL), YELLOW);
+  P.side([...QUARTER, [z0, y1], [z0, SILL]], YELLOW);
+  const slice = (a: number, b: number, at: number, low: number, top: number) =>
+    [
+      [a, low],
+      [a, top],
+      [b, top],
+      [b, low],
+    ].map(([z, y]): Pt => [z + BAR_LEAN * (y - at), y]);
+  const { foot, top } = SHOULDER;
+  each(SHOULDER_BARS, (a, b, c) => P.side(slice(a, b, foot, foot, top), c));
+  each(ROOF_BARS, (a, b, c) => P.side(slice(a, b, 1.37, ROOF.foot, 1.435), c));
+
+  // --- from above ---
   P.top(LIP, YELLOW);
-  for (let i = 0; i + 1 < PILLAR_BARS.length; i++) {
-    const edge = (n: number, y: number): Pt => [
-      PILLAR_BARS[n][0] + PILLAR_LEAN * (y - 1.2),
-      y,
-    ];
-    P.side(
-      [edge(i, 1.05), edge(i, 1.4), edge(i + 1, 1.4), edge(i + 1, 1.05)],
-      PILLAR_BARS[i][1],
-    );
-    const { y, x } = ROOF_EDGE;
+  P.top(TAIL_TOP, YELLOW);
+  const roof = BAR_LEAN * (ROOF.y - 1.37);
+  each(ROOF_BARS, (a, b, c) => {
+    // The red goes on over the spoiler to the rear window.
+    const end = c === RED ? -0.2 : 0;
     P.top(
-      rect(Math.max(edge(i + 1, y)[0], -2.45), x[0], edge(i, y)[0], x[1]),
-      PILLAR_BARS[i][1],
+      [
+        [a + roof - (ROOF.edge - ROOF.x), ROOF.x],
+        [a + roof + 0.1, ROOF.edge + 0.1],
+        [b + roof + 0.1 + end, ROOF.edge + 0.1],
+        [b + roof - (ROOF.edge - ROOF.x) + end, ROOF.x],
+      ],
+      c,
     );
-  }
-  for (const end of ['front', 'rear'] as const) {
-    const px = (y: number) =>
-      end === 'front' ? kit.frontPx(0, y) : kit.rearPx(0, y);
-    P.end(
-      end,
-      rect(0, SILL.solid, B.x[1], SILL.end),
-      fade(px(SILL.solid), px(SILL.end)),
-    );
-    P.end(end, rect(0, B.y[0], B.x[1], SILL.solid), YELLOW);
-  }
-  const tail = (y: number) => kit.rearPx(0, y);
-  const low = at(SHOULDER.solid, z0);
-  P.end(
-    'rear',
-    rect(0, at(SHOULDER.end, z0), B.x[1], low),
-    fade(tail(low), tail(at(SHOULDER.end, z0))),
-  );
-  P.end('rear', rect(0, low, B.x[1], 1.0), YELLOW);
-  P.end('rear', rect(SHOULDER_TOP[0][1], 1.0, B.x[1], BELT[0][1]), YELLOW);
+  });
+
+  P.top(GATE_TOP, base);
+
+  // --- ends ---
+  P.end('front', [...NOSE, [0, y0], [half, y0]], YELLOW);
+  P.end('rear', rect(0, y0, half, 1.21), YELLOW);
+  P.end('rear', GATE, base);
+  P.end('rear', rect(ROOF.x, 1.21, half, y1), RED);
   gaps(P);
   onBonnet(ctx, () => {
-    P.top(rect(0, 0, B.z[1], B.x[1]), base);
-    const edge = (n: number, x: number): Pt => [
-      BONNET_BARS[n][0] - BONNET_BARS_LEAN * (x - 0.79),
-      x,
-    ];
-    const [x0, x1] = [BONNET_BARS_IN, B.x[1]];
-    for (let i = 0; i + 1 < BONNET_BARS.length; i++)
+    P.top(rect(0, 0, z1, half), base);
+    each(BONNET_BARS, (a, b, c) => {
+      const [i, o] = [BONNET_BARS_IN, half];
+      const lean = (x: number) => BONNET_BARS_LEAN * (x - 0.79);
       P.top(
-        [edge(i, x0), edge(i, x1), edge(i + 1, x1), edge(i + 1, x0)],
-        BONNET_BARS[i][1],
+        [
+          [a + lean(i), i],
+          [a + lean(o), o],
+          [b + lean(o), o],
+          [b + lean(i), i],
+        ],
+        c,
       );
+    });
   });
 }
 
