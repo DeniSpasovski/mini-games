@@ -551,10 +551,10 @@ const ISLAND_TABLES: [number, number, number][] = [
   [2129.5, -79.5, 0.7],
   [2137.5, -72.5, 2.2],
 ];
-export const ISLAND_PLANTS: [number, number, string][] = [
-  [2140.5, -80.5, 'bush'],
-  [2132.5, -77, 'young_tree'],
-  [2131, -68.5, 'bush'],
+export const ISLAND_PLANTS: [number, number, string, number][] = [
+  // (the one sapling at the tip, behind the log fence)
+  [2141.8, -70.5, 'young_tree', 0.65],
+  [2139.8, -80.8, 'bush', 1],
 ];
 
 /** The car park's gravel (the `trail_lot` pad, local +x = from the road into the lot). */
@@ -566,7 +566,6 @@ export const TRAIL_LOT_AREAS: Area[] = [
   { site: { x: 0, z: 0, yaw: 0 }, poly: TRAIL_SLAB },
   // the path mouth past the posts
   { site: TRAIL_START, rect: [-2, 9, -2, 2] },
-  { site: ISLAND_GAZEBO, r: ISLAND_GAZEBO_APOTHEM + 1 },
   ...ISLAND_TABLES.map(([x, z]) => ({ site: { x, z, yaw: 0 }, r: 2.2 })),
   { site: SIDE_ROAD_BLOCK, rect: [-4.5, 6.5, -7.5, 8.5] },
   // the OSM block node these piles stand for: no second barrier there
@@ -1160,9 +1159,12 @@ export function buildTrailLot(
   gazebo(island, 0, iy(0, 0), 0, ISLAND_GAZEBO.yaw, {
     ground: iy,
     apothem: ISLAND_GAZEBO_APOTHEM,
-    roof: '#3f6a3c',
-    roofKey: 'sheet',
-    open: [0, 4],
+    // (an open pavilion: six posts, a low rail, green shingles)
+    roof: '#41603c',
+    roofKey: 'shingles',
+    posts: 6,
+    open: [0, 3],
+    rail: true,
     tables: 2,
   });
   for (const [x, z, yaw] of ISLAND_TABLES)

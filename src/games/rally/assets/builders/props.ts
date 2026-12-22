@@ -498,107 +498,167 @@ const POST_PROFILE: [number, number][] = (() => {
   return out;
 })();
 
-export const markerPost: AssetBuilder = () => {
-  const top = (x: number) => 1.0 + (x + 0.07) * 0.42; // 1.0 m at the road side, 1.05 m at the back
-  // Heights of the ring bands: white shaft, black band (20 cm under the top), white cap strip.
-  const bands: [(x: number) => number, (x: number) => number, string][] = [
-    [() => 0, (x) => top(x) - 0.25, '#f4f4f0'],
-    [(x) => top(x) - 0.25, (x) => top(x) - 0.04, '#151515'],
-    [(x) => top(x) - 0.04, top, '#f4f4f0'],
-  ];
-  const n = POST_PROFILE.length;
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const col: number[] = [];
-  const normalAt = (i: number): [number, number] => {
-    // Smooth normal: average of the two edge normals at a profile point (profile runs clockwise seen from above).
-    const [x0, z0] = POST_PROFILE[(i + n - 1) % n];
-    const [x1, z1] = POST_PROFILE[i];
-    const [x2, z2] = POST_PROFILE[(i + 1) % n];
-    const e1 = [z1 - z0, -(x1 - x0)];
-    const e2 = [z2 - z1, -(x2 - x1)];
-    const l1 = Math.hypot(e1[0], e1[1]) || 1;
-    const l2 = Math.hypot(e2[0], e2[1]) || 1;
-    const nx = e1[0] / l1 + e2[0] / l2;
-    const nz = e1[1] / l1 + e2[1] / l2;
-    const l = Math.hypot(nx, nz) || 1;
-    return [nx / l, nz / l];
-  };
-  // Outward sign: the centroid must sit on the inner side of the first edge.
-  const [ax, az] = POST_PROFILE[0];
-  const [bx, bz] = POST_PROFILE[1];
-  const flip = (bz - az) * (0 - ax) - (bx - ax) * (0 - az) > 0 ? -1 : 1;
-  for (const [lo, hi, hex] of bands) {
-    const c = new Color(hex);
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const [x0, z0] = POST_PROFILE[i];
-      const [x1, z1] = POST_PROFILE[j];
-      const n0 = normalAt(i).map((v) => v * flip);
-      const n1 = normalAt(j).map((v) => v * flip);
-      const v = [
-        [x0, lo(x0), z0, n0],
-        [x1, lo(x1), z1, n1],
-        [x1, hi(x1), z1, n1],
-        [x0, hi(x0), z0, n0],
-      ] as [number, number, number, number[]][];
-      const quad = flip > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
-      for (const k of quad) {
-        const [x, y, z, nn] = v[k];
-        pos.push(x, y, z);
-        nor.push(nn[0], 0, nn[1]);
-        col.push(c.r, c.g, c.b);
+/** A post's reflector: one upright rectangle, or two round ones over each other (Germany's left-hand side). */
+interface PostReflector {
+  shape: 'bar' | 'dots';
+  color: string;
+}
+
+/**
+ * `front` = the reflector facing traffic with the post on its right, `back` = on its left. `cap` = the white head over
+ * the black band (m); 0 = the band runs up over the slanted top.
+ */
+const delineator =
+  (front: PostReflector, back: PostReflector, cap = 0.04): AssetBuilder =>
+  () => {
+    const top = (x: number) => 1.0 + (x + 0.07) * 0.42; // 1.0 m at the road side, 1.05 m at the back
+    // Heights of the ring bands: white shaft, black band, white head.
+    const BAND = 0.21;
+    const bands: [(x: number) => number, (x: number) => number, string][] = [
+      [() => 0, (x) => top(x) - cap - BAND, '#f4f4f0'],
+      [(x) => top(x) - cap - BAND, (x) => top(x) - cap, '#151515'],
+    ];
+    if (cap) bands.push([(x) => top(x) - cap, top, '#f4f4f0']);
+    const n = POST_PROFILE.length;
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const col: number[] = [];
+    const normalAt = (i: number): [number, number] => {
+      // Smooth normal: average of the two edge normals at a profile point (profile runs clockwise seen from above).
+      const [x0, z0] = POST_PROFILE[(i + n - 1) % n];
+      const [x1, z1] = POST_PROFILE[i];
+      const [x2, z2] = POST_PROFILE[(i + 1) % n];
+      const e1 = [z1 - z0, -(x1 - x0)];
+      const e2 = [z2 - z1, -(x2 - x1)];
+      const l1 = Math.hypot(e1[0], e1[1]) || 1;
+      const l2 = Math.hypot(e2[0], e2[1]) || 1;
+      const nx = e1[0] / l1 + e2[0] / l2;
+      const nz = e1[1] / l1 + e2[1] / l2;
+      const l = Math.hypot(nx, nz) || 1;
+      return [nx / l, nz / l];
+    };
+    // Outward sign: the centroid must sit on the inner side of the first edge.
+    const [ax, az] = POST_PROFILE[0];
+    const [bx, bz] = POST_PROFILE[1];
+    const flip = (bz - az) * (0 - ax) - (bx - ax) * (0 - az) > 0 ? -1 : 1;
+    for (const [lo, hi, hex] of bands) {
+      const c = new Color(hex);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const [x0, z0] = POST_PROFILE[i];
+        const [x1, z1] = POST_PROFILE[j];
+        const n0 = normalAt(i).map((v) => v * flip);
+        const n1 = normalAt(j).map((v) => v * flip);
+        const v = [
+          [x0, lo(x0), z0, n0],
+          [x1, lo(x1), z1, n1],
+          [x1, hi(x1), z1, n1],
+          [x0, hi(x0), z0, n0],
+        ] as [number, number, number, number[]][];
+        const quad = flip > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
+        for (const k of quad) {
+          const [x, y, z, nn] = v[k];
+          pos.push(x, y, z);
+          nor.push(nn[0], 0, nn[1]);
+          col.push(c.r, c.g, c.b);
+        }
       }
     }
-  }
-  // Sloping top cap (fan), facing up.
-  const capC = new Color('#e8e8e4');
-  for (let i = 1; i < n - 1; i++) {
-    const tri = flip > 0 ? [0, i + 1, i] : [0, i, i + 1];
-    for (const k of tri) {
-      const [x, z] = POST_PROFILE[k];
-      pos.push(x, top(x), z);
-      nor.push(-0.39, 0.92, 0);
-      col.push(capC.r, capC.g, capC.b);
+    // Sloping top cap (fan), facing up.
+    const capC = new Color(cap ? '#e8e8e4' : '#1b1b1b');
+    for (let i = 1; i < n - 1; i++) {
+      const tri = flip > 0 ? [0, i + 1, i] : [0, i, i + 1];
+      for (const k of tri) {
+        const [x, z] = POST_PROFILE[k];
+        pos.push(x, top(x), z);
+        nor.push(-0.39, 0.92, 0);
+        col.push(capC.r, capC.g, capC.b);
+      }
     }
-  }
-  const post = new BufferGeometry();
-  post.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  post.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
-  post.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
-  post.setAttribute(
-    'uv',
-    new BufferAttribute(new Float32Array((pos.length / 3) * 2), 2),
-  );
-  planarUV(post, 1.3);
-  // Reflectors: set into the black band on the two sloping faces (their own material, so they light up in the car's
-  // low beam at night). Amber faces +Z, red faces -Z.
-  const reflector = (side: 1 | -1, hex: string) => {
-    const [x0, z0] = [-0.07, 0];
-    const [x1, z1] = [0.05, 0.055 * side];
-    const g = new BoxGeometry(0.045, 0.1, 0.006);
-    // Face normal of the sloping face, pointing out (away from the post's centre).
-    const fx = -(z1 - z0) * side;
-    const fz = (x1 - x0) * side;
-    const fl = Math.hypot(fx, fz);
-    g.rotateY(Math.atan2(fx, fz));
-    g.translate(
-      (x0 + x1) / 2 + (fx / fl) * 0.001,
-      top(0) - 0.145,
-      (z0 + z1) / 2 + (fz / fl) * 0.001,
+    const post = new BufferGeometry();
+    post.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array(pos), 3),
     );
-    return planarUV(paint(g, hex), 1.3);
+    post.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+    post.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+    post.setAttribute(
+      'uv',
+      new BufferAttribute(new Float32Array((pos.length / 3) * 2), 2),
+    );
+    planarUV(post, 1.3);
+    // Reflectors: set into the black band on the two sloping faces (their own material, so they light up in the car's
+    // low beam at night). +Z faces the traffic that has the post on its right (scatter.ts `alongRoad`).
+    const reflector = (side: 1 | -1, r: PostReflector) => {
+      const [x0, z0] = [-0.07, 0];
+      const [x1, z1] = [0.05, 0.055 * side];
+      const shapes =
+        r.shape === 'bar'
+          ? [new BoxGeometry(0.04, 0.13, 0.006)]
+          : [0.05, -0.05].map((y) =>
+              new CylinderGeometry(0.028, 0.028, 0.006, 14)
+                .rotateX(Math.PI / 2)
+                .translate(0, y, 0),
+            );
+      const g = shapes.length > 1 ? merge(shapes) : shapes[0];
+      // Face normal of the sloping face, pointing out (away from the post's centre).
+      const fx = -(z1 - z0) * side;
+      const fz = (x1 - x0) * side;
+      const fl = Math.hypot(fx, fz);
+      g.rotateY(Math.atan2(fx, fz));
+      g.translate(
+        (x0 + x1) / 2 + (fx / fl) * 0.001,
+        top((x0 + x1) / 2) - cap - BAND / 2,
+        (z0 + z1) / 2 + (fz / fl) * 0.001,
+      );
+      return planarUV(paint(g, r.color), 1.3);
+    };
+    return {
+      parts: [
+        { geometry: post, material: getMaterial('props') },
+        {
+          geometry: merge([reflector(1, front), reflector(-1, back)]),
+          material: getMaterial('reflector'),
+        },
+      ],
+    };
   };
-  return {
-    parts: [
-      { geometry: post, material: getMaterial('props') },
-      {
-        geometry: merge([reflector(1, '#ff8a00'), reflector(-1, '#ff2a00')]),
-        material: getMaterial('reflector'),
-      },
-    ],
-  };
-};
+
+const bar = (color: string): PostReflector => ({ shape: 'bar', color });
+const REFLECT_WHITE = '#f4f4f0';
+
+export const markerPost = delineator(bar('#ff8a00'), bar('#ff2a00'));
+/** North Macedonia: red on the right-hand side of the road, white on the left, the head black. */
+export const markerPostMk = delineator(bar('#ff1a10'), bar(REFLECT_WHITE), 0);
+/** Germany (Leitpfosten, sign 620): one white bar on the right, two white dots on the left, a white head. */
+export const markerPostDe = delineator(
+  bar(REFLECT_WHITE),
+  { shape: 'dots', color: REFLECT_WHITE },
+  0.13,
+);
+/** United States, an undivided road: a flat flexible white post, a 3 inch white reflective square near its top each way. */
+export const markerPostUs: AssetBuilder = () => ({
+  parts: [
+    {
+      geometry: merge([
+        box(0.095, 1.05, 0.01, 0, 0.525, 0, '#e9e9e4'),
+        // (a dark edge round the sheeting, or white on white does not read)
+        box(0.09, 0.1, 0.013, 0, 0.95, 0, '#3a3a3a'),
+      ]),
+      material: getMaterial('props'),
+    },
+    {
+      geometry: planarUV(
+        paint(
+          new BoxGeometry(0.076, 0.086, 0.017).translate(0, 0.95, 0),
+          REFLECT_WHITE,
+        ),
+        1.3,
+      ),
+      material: getMaterial('reflector'),
+    },
+  ],
+});
 
 /**
  * Corner chevron board: a 1.3 x 0.62 m aluminium sign plate with its edge folded back, riveted to two horizontal

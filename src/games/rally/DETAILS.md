@@ -123,8 +123,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   docked beside the list (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times); the showroom car keeps its
   place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`) and may run behind it. The card's **Details** tab (`MainMenu.minimizer`) minimizes it
   to its description; narrower screens lay it over the map above the buttons. The last picked stage and car are remembered
-  (`rally.settings`, saved on Start); a car that is hidden in the build or unknown falls back to the default car. The livery dropdown (‹ › or left / right step
-  it) is remembered per car at once (`liveries`); low screens show it on top of the card.
+  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`; on top of the card on low screens).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
   card (phones: under the selected stage); left / right (or the pad) step the time; the list cards keep the route, tags and best time.
@@ -484,17 +483,15 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Farm verge** (`RoadDef.verge`, `TerrainGen.carveRoad`, shape `FIELD_VERGE` in `world/verge-relief.ts`; Ajvatovci): past the
   shoulder the grass is not flat - hummocks (to ~10 cm), the ditch's spoil / plough's headland ridge (to 25 cm) on the field side in
   stretches, the road ditch silted or dug out along the road (`ditchVary`), filled in and worn on the inside of tight bends. Fades
-  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep the hummocks only, at half height. The
-  heightfield carries it, so the car feels it.
+  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep half-height hummocks only. The car feels it.
 - **Field relief** (`TerrainDef.fieldRelief`, `TerrainGen.fieldReliefAt`; Ajvatovci): swells ~9 m across (about +-5 cm); wheat parcels
   add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
-  add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added to the land before the roads are carved (the stage road's line is unchanged), held flat
-  on pads, flat areas and near channels.
-- **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone, own `foot` -> `footEnd`, `maxFace`; `walls` =
-  low retaining walls); `earthCuts` (a steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the
+  add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added before the roads are carved (stage line unchanged), flat on pads and near channels.
+- **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone, own `foot` (or [along, foot] points), `maxFace`,
+  `mouth` = how close it runs to a side road; `walls` = low retaining walls); `earthCuts` (a steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the
   scatter roots on a covered face; `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).
-- **Verges**: `gravelVerges` (grit painted and driven as gravel), `softVerges` (a grass or leaf-litter verge instead), `litter` (a
-  leaf-litter band at the edge, weighted by the canopy).
+- **Verges**: `gravelVerges` (grit painted and driven as gravel), `softVerges` (a grass or leaf-litter verge), `litter` (a leaf-litter
+  band at the edge, weighted by the canopy). `MapDef.openGround`: outlines the scatter plants no trees, bushes or rocks on.
 - **The climb**: `RoadDef.climb` (`Road.gradeClimb`) fits a stretch's height line to never fall (grade between `minGrade` and
   `maxGrade`, `lift` raises where the data reads low).
 - **Road paint**: markings `patch` (`dim` = a duller re-laid lane, `cracks` = an alligator crack field, texture `road_cracks`) /
@@ -965,6 +962,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   5. Land shapes from v1 (`trenchFills`) fade 25 m past their ends; a fill that ends at a side road or a drop gets `fade: [before, after]` (the big hairpin's rock face stops at its side road: no ridge over the drop).
   6. Check OSM against the reference photos before dropping a way: Vodno's big hairpin is a channelised junction (outer lanes behind kerbed islands). One-off junctions: redraw lanes with `addEdge` + `holdLine`, a lane template (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark for the islands, paint and signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails` for rails along the lanes. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid, outline each enclosed hole 0.5 m in under the ribbons (holes that touch = one outline), give it to `network.levelGaps` (`GapSkin`: one surface for land, wheels and asphalt) and draw it from the landmark (`gapAsphalt`; its areas keep trees off); a car park open to its street is `network.pavedLots` (the same, no kerb or sidewalk across it); `integration-tests/rally/road-holes-<map>` fails on a hole or crack. A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth; eases back to the land with no trench); a rail along that edge stands on `network.shoulders` (the paving's outer edge line: the land held at its level out to `width`, bare earth drawn on it). Two side ways forking at a sharp angle, one climbing and one falling, meet the pad in a step: `network.levelForks` keeps both on one height line past it. A street cut in right below the stage road's edge: `network.edgeWalls` (a wall up to the asphalt, the rail stays). `sideRoadRails` on a v2 network join into one rail across a node between two ways and follow the land point by point; paint lines are fitted curves with evenly cut dashes, not raw traces.
   7. Inspect each junction as it is built (`mesh=issues`), then re-shoot it and compare with v1; run the map's tests (`road-holes-<map>`) and its look fingerprint (Node 24).
+- **Released v1 map on the network** (Ajvatovci, profile `overV1`): `stageKept` (ground, surfaces, stage road and its solids stay v1's; the network only draws, `coverSink`, its paving draped on that ground, `Network.drape`; lanes that are dirt in v1, or cross its steps, stay v1: `map.ts`) + `pathsKept` (v1 paths stay where no network way covers them). Drive is v1's, so no times bump; `tests/rally/road-kept` holds it. Junctions of side roads there (`v2/junction-tracks.ts`): the pad's outline is its roads' own edges with rounded corners, the main road (most in line, same OSM way first) keeps its wheel tracks through it round its own curve, the others fade into plain junction asphalt at its edge. `v2/turn-tracks.ts` lays the turning cars' wheel tracks there and in the stage road's mouths, both ways round (a dark film cut from the paving's own triangles).
 - **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
   or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
   (a grass gore has land ahead: never a nose). Noses get sand barrels (`sand_barrel`, breakable: it bursts into a sand spray (`game/sand-burst.ts`, the dust and gravel pools), is replaced by its hidden twin `sand_spill` (heap, torn shell, lid) and takes 3 % of the car's speed) only from the map's `cushion`
@@ -1032,8 +1030,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
 - **Liveries:** `model.paints` lists liveries (`design`) and plain colours (that model's factory colours; the maker's classic ones on
   a race car, whose `gltf.liveryParts` follow them). A livery is one number everywhere (settings, `?livery=`, replays): the index in
-  that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`):
-  `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
+  that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`): `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
 - Every car has a body without its GLB: hand-built `model.custom` (Zastava) or `model.profile` (`cars/<car>/profile.ts`,
   baked by `scripts/car-model/side-profile.mjs`): the boxy side outline extruded to the body width with its glass and lamps
   tagged (`cars/shared/profile-body.ts`), shown only if the GLB fails to load. It wears the car's livery, box-projected
@@ -1064,13 +1061,13 @@ between carriageways, colliders off other pavements), the generic world / stage 
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
 - Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed
   (`scripts/car-model/glb-meshopt.mjs`, about half the size, same meshes; `car-glb-meshopt.test.ts` checks every file).
-- **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-helmet.ts` + `crew-gear.ts`): a driver and co-driver in every car whose cockpit
-  shows through its glass. They are built for that car from `model.cockpit` (seat, steering wheel, roof and floor as modelled; `rhd` swaps the
-  seats; measured with `scripts/car-model/cockpit.py`): hips in the seat, hands on the rim of the car's own wheel, the co-driver with the pace
-  notes, closed-visor helmet (no face is drawn), head restraint and harness. Built in the people worker, a mid level by default and the full one
-  when the camera is within a few metres. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one in a demo cockpit.
-  - Suit and helmet match the livery without copying it: a painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives its colours and
-    motif (`CrewLivery`, `cars/shared/livery.ts`); without one the crew wears the paint colour with white panels (`plainCrew`).
+- **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-*.ts`): a driver and co-driver in every car whose cockpit shows through its
+  glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
+  `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
+  the driver's hand to the levers and turns the notes. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one.
+  - Suit (MakeHuman garment, material `crew_suit`) and helmet (modelled) come from `scripts/crew/`, the livery is cut into both: a painted
+    livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives colours and motif (`CrewLivery`), else the paint colour with white panels
+    (`plainCrew`). The crew casts no shadow: the harness and the low cabin are shaded in the vertex colours.
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
   doors. Liveries carry no numbers or lettering.
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.

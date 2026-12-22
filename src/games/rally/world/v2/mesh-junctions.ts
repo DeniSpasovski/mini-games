@@ -27,6 +27,12 @@ import {
 import { barrierFoot } from './mesh-street-space';
 import { plazaPaint } from './mesh-paint';
 import { pavedMat, sideTexture } from './mesh-ways';
+import {
+  type JunctionTracks,
+  TRACK_CELL,
+  type TrackPoint,
+} from './junction-tracks';
+import { junctionOf } from './props';
 
 // --- junctions ---------------------------------------------------------------------------------------------------------
 
@@ -553,6 +559,8 @@ export function junctionSurface(
   mouth?: RoadTexture,
   /** A stage mouth's stage road tile (`mouthTextures`): the pad is its material at full junction weight. */
   stageTex?: RoadTexture,
+  /** Its roads' wheel tracks run through it (`junction-tracks.ts`, kept land). */
+  tracks?: JunctionTracks,
 ): void {
   if (j.poly.length < 6) return;
   const cx = (j.minX + j.maxX) / 2;
@@ -565,9 +573,11 @@ export function junctionSurface(
     tex: number,
     down = false,
     jw?: number,
+    along?: (x: number, z: number) => TrackPoint,
   ) => {
     const acc = tiles.at(mat, cx, cz);
-    const { pts, tris } = triangulate(poly, 2.5);
+    // (draped on the ground: as fine as the ways' own columns, so the two meet in the same points)
+    const { pts, tris } = triangulate(poly, field.net.drape ? TRACK_CELL : 2.5);
     const hs = pts.map(([x, z]) => field.junctionHeight(j, x, z));
     const ids = pts.map(([x, z], k) => {
       const h = hs[k];
@@ -582,8 +592,10 @@ export function junctionSurface(
         !field.net.overDeck(x, z)
       )
         bridged = true;
-      const v = acc.v(x, h + rise, z, x / tex, z / tex);
-      if (jw !== undefined) acc.jw[v] = jw;
+      const p = along?.(x, z);
+      const v = acc.v(x, h + rise, z, p ? p.u : x / tex, (p ? p.s : z) / tex);
+      if (p) acc.jw[v] = p.jw;
+      else if (jw !== undefined) acc.jw[v] = jw;
       return v;
     });
     // (is the plaza's paving drawn there: not past the open cut's edge, where it is clipped away, `plazaSurface`)
@@ -636,6 +648,22 @@ export function junctionSurface(
   // junction: the tile by world XZ)
   if (j.mouth && mouth && stageTex)
     fill(j.poly, `roadj:${stageTex}>${mouth}`, 0, texLength(mouth), false, 1);
+  else if (mouth && tracks)
+    fill(
+      j.poly,
+      `roadj:${mouth}>${junctionOf(mouth) as RoadTexture}`,
+      0,
+      texLength(mouth),
+      false,
+      undefined,
+      (x, z) =>
+        tracks.at(
+          x,
+          z,
+          (a) => sideTexture(a.way, a.atEnd ? a.way.al.length : 0),
+          mouth,
+        ),
+    );
   else if (mouth) fill(j.poly, `road:${mouth}`, 0, texLength(mouth));
   else {
     // (one surface per junction: its highest-class road's asphalt)

@@ -46,6 +46,7 @@ export type TextureId =
   | 'road_arrow_left'
   | 'road_arrow_straight'
   | 'road_arrow_straight_right'
+  | 'road_arrow_left_right'
   | 'road_parkway'
   | 'road_street'
   | 'road_street4'
@@ -1823,6 +1824,38 @@ const DEFS: Record<TextureId, TexDef> = {
       ctx.closePath();
       ctx.fill();
       wornPaint(ctx, w, h, 154, 380);
+    },
+  },
+  road_arrow_left_right: {
+    name: 'Worn white left-or-right road arrow (alpha: u across 1.8 m, v along 4 m: a stem forking into two bent arms, a head on each)',
+    size: [256, 512],
+    color: true,
+    draw(ctx, w, h) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = ROAD_PAINT;
+      ctx.strokeStyle = ROAD_PAINT;
+      const X = (u: number): number => (u * w) / 1.8;
+      const Y = (v: number): number => h - (v * h) / 4;
+      ctx.fillRect(X(0.9 - 0.12), Y(2.3), X(0.24), Y(0.1) - Y(2.3));
+      for (const s of [-1, 1]) {
+        const at = (u: number, v: number): [number, number] => [
+          X(0.9 + s * u),
+          Y(v),
+        ];
+        // (the arm bends off the stem; seen along the road from a car its 1:2 slope reads as a square turn)
+        ctx.lineWidth = X(0.22);
+        ctx.beginPath();
+        ctx.moveTo(...at(0, 2.05));
+        ctx.quadraticCurveTo(...at(0.06, 2.75), ...at(0.46, 3));
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(...at(0.86, 3.2));
+        ctx.lineTo(...at(0.4, 3.75));
+        ctx.lineTo(...at(0.44, 2.3));
+        ctx.closePath();
+        ctx.fill();
+      }
+      wornPaint(ctx, w, h, 155, 620);
     },
   },
   flag_mk: {

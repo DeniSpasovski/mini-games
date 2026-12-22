@@ -459,7 +459,7 @@ export function netInstances(
     return d < KERB_OUT_MAX ? d : 0;
   };
   for (const w of net.ways) {
-    if (w.internal) continue;
+    if (w.internal || (w.stage && net.stageKept)) continue;
     const rng = new Rng(hashString(w.id) ^ seed);
     const L = w.al.length;
     let from = w.cut0 + JUNCTION_GAP;
@@ -773,7 +773,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
     }
   };
   for (const w of net.ways) {
-    if (w.internal) continue;
+    // (`NetworkDef.stageKept`: nothing solid of the network's along the v1 stage road)
+    if (w.internal || (w.stage && net.stageKept)) continue;
     // barriers
     for (const side of [0, 1] as const) {
       const sg = side === 0 ? 1 : -1;

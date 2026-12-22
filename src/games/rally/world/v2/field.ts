@@ -140,6 +140,10 @@ const BORE_GAP = 1.5;
 const TRENCH_FLOOR = 6;
 /** A way this much under another way's footprint at (x, z) passes beneath it: it does not cut the drawn ground (m). */
 const UNDER_DROP = 1.5;
+/** As `Network`'s own: paving draped on kept land (`Network.drape`) lies this far over it (m). */
+const DRAPE_LIFT = 0.03;
+/** Kept land (`coverSink`): paving farther than this from the land's level (a deck over it) cuts nothing. */
+const COVER_REACH = 2.5;
 /** `stepCut`: a deck covers the land out to this far past its foot (its parapet), m. */
 const DECK_REACH = 1;
 /** A junction plaza this far under a road's own pavement at (x, z) lies under it (a street tucked under a bridge end), not on it (m). */
@@ -423,6 +427,9 @@ export class NetField {
     // (the ground beside the roads is final only now)
     this.atGradeMemo = new WeakMap();
   }
+
+  /** 0..1: how much of a rock face right behind a lane (x, z) is, set by the terrain (`rockCuts.stretches` `mouth`). */
+  rockFace?: (x: number, z: number) => number;
 
   /** The city street space's one field (all its pieces: no step where two meet). */
   private under?: UnderField;
@@ -1455,6 +1462,7 @@ export class NetField {
 
   /** Junction paving height at (x, z) (extrapolated outside the polygon too: the corners use it). */
   junctionHeight(j: Junction, x: number, z: number): number {
+    if (this.net.drape) return this.net.drape(x, z) + DRAPE_LIFT;
     if (j.mouth) return this.mouthHeight(j, x, z);
     // (`throughJunctions`: at an arm's end its own height alone: with the other arms blended in, the paving misses the
     // way it meets and a slit of ground shows across the lane)
@@ -1836,7 +1844,7 @@ export class NetField {
       return this.natural(x, z);
     for (const [wi, p] of near) {
       const w = net.ways[wi];
-      if (w === skip) continue;
+      if (w === skip || (w.stage && net.stageKept)) continue;
       if (this.beyondEnds(w, p, x, z)) {
         if (net.carvedLand)
           endFloor = Math.max(endFloor, this.endFill(w, p, x, z));
@@ -2334,6 +2342,9 @@ export class NetField {
     if (foot < Infinity) return Math.min(foot, hard);
     let h = this.natural(x, z);
     if (!strip) {
+      // (a rock face right behind a lane, `rockCuts.stretches` `mouth`: the lane's own bank does not lay it back)
+      if (dayCap < h && this.rockFace)
+        dayCap += (h - dayCap) * this.rockFace(x, z);
       cap = Math.min(cap, dayCap);
       floor = Math.max(floor, dayFloor, owned ? -Infinity : endFloor);
     }
@@ -2620,6 +2631,19 @@ export class NetField {
   }
 
   /**
+   * On kept land (`NetworkDef.stageKept`: the ground is not the network's): how far the drawn land at (x, z), standing
+   * at `land`, drops to stay under the network's paving there. Paving far off its level (a deck) cuts nothing.
+   */
+  coverSink(x: number, z: number, land: number): number {
+    const h = Math.min(
+      this.top(x, z)?.h ?? Infinity,
+      this.junctionPaving(x, z) ?? Infinity,
+    );
+    if (Math.abs(h - land) > COVER_REACH) return 0;
+    return Math.max(0, land - h + SLAB_SINKS.asphalt);
+  }
+
+  /**
    * The road slab cut (world/road-slab.ts rules, v2 sections): how far the DRAWN terrain sinks at (x, z) - physics keeps
    * `ground`. Under a paved way's pavement and a junction's paving the cut reaches `SLAB_SINKS.asphalt` over the first
    * SINK_RAMP m inside the edge (the 1 m mesh dips under the road, not beside it); just past a kerbless edge the verge
@@ -2638,6 +2662,7 @@ export class NetField {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (w.internal || this.beyondEnds(w, p, x, z)) continue;
+      if (w.stage && this.net.stageKept) continue;
       const k = p.f < 0.5 ? p.i : p.i + 1;
       if (w.st[k] === ST_DECK) {
         if (Math.abs(p.t) <= (p.t >= 0 ? w.sec.paveL : w.sec.paveR))
@@ -3187,6 +3212,7 @@ export class NetField {
     for (let pass = 0; pass < (foot ? 2 : 1) && !(pass && best); pass++)
       for (const [wi, p] of near) {
         const w = net.ways[wi];
+        if (w.stage && net.stageKept) continue;
         if (!!w.tpl.footpath !== (pass === 1)) {
           foot ||= !pass;
           continue;
@@ -3361,6 +3387,12 @@ export class NetField {
         );
     }
     void this.hits;
+    // (draped paving, `Network.drape`: the ground at the point itself - a way's cross-section at (x, z)'s foot misses
+    // it by the tangent's error on a slope; a deck's paving keeps its own height)
+    if (best && net.drape) {
+      const h = net.drape(x, z) + DRAPE_LIFT;
+      if (Math.abs(best.h - h) < 1) best.h = h;
+    }
     return best;
   }
 
@@ -3608,6 +3640,8 @@ export class NetField {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (w.internal || this.beyondEnds(w, p, x, z)) continue;
+      // (the kept stage road's paving is the v1 ribbon: a v1 path runs on under it)
+      if (w.stage && this.net.stageKept) continue;
       if (p.s < w.cut0 || p.s > w.al.length - w.cut1) continue;
       if (Math.abs(p.t) <= (p.t >= 0 ? w.sec.paveL : w.sec.paveR) + pad)
         return true;
@@ -3636,6 +3670,8 @@ export class NetField {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (this.beyondEnds(w, p, x, z)) continue;
+      // (the kept stage road is the v1 rules' own: they keep their plants and houses off it)
+      if (w.stage && this.net.stageKept) continue;
       // (`carriageway`: only the pavement - a v1 map's buildings stand to its paths' widths; `roadsOnly`: a footpath
       // not at all)
       if (roadsOnly && w.tpl.footpath) continue;

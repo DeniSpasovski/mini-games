@@ -307,13 +307,18 @@ describe.each(ALL_MAPS.filter((m) => m.network).map((m) => [m.id, m] as const))(
         expect(net.stage.props.at(s).material).toBe(
           roadSurfaceAt(map.road, s).texture,
         );
-      // a paved side way: one tile, a city map's street asphalt on its streets
+      // a paved side way: one tile, a city map's street asphalt on its streets, or the one a patch lays on it
+      const laid = new Map(
+        (map.network!.patches ?? []).flatMap((p) =>
+          p.op === 'setProps' && p.material ? [[p.edge, p.material]] : [],
+        ),
+      );
       for (const w of net.ways) {
         if (w.stage || w.tpl.pave !== 'asphalt') continue;
         const m = w.props.at(w.al.length / 2).material;
         expect(SURFACINGS[m].tile).toBe(m);
         if (map.cityStreets?.asphalt && !w.tpl.stageTarmac)
-          expect(m).toBe(map.cityStreets.asphalt);
+          expect(m).toBe(laid.get(w.id) ?? map.cityStreets.asphalt);
       }
     });
   },

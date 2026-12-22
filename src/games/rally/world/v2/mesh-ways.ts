@@ -2,6 +2,12 @@
 import { mouthBlendAt, texLength } from '../road-mesh';
 import { newRoadQuery } from '../road';
 import { MOUTH_TEX } from '../junctions';
+import {
+  JunctionTracks,
+  type Laid,
+  TRACK_CELL,
+  layTracks,
+} from './junction-tracks';
 import { junctionOf, SURFACINGS, type SurfacingId } from './props';
 import { type RoadTexture } from '../../maps/shared/types';
 import { type RGB, type Row, type SP } from '../bridge-mesh';
@@ -85,10 +91,44 @@ export function sideTexture(w: Way, s?: number): RoadTexture | undefined {
   return pavingAt(w, s).tile as RoadTexture | undefined;
 }
 
+const trackCache = new WeakMap<Junction, JunctionTracks>();
+const laidCache = new WeakMap<Network, Map<Way, Laid>>();
+const laidOf = (net: Network): Map<Way, Laid> => {
+  let t = laidCache.get(net);
+  if (!t) {
+    const joints = [...net.nodes.values()].flatMap((nd) => {
+      const [a, b, c] = nd.ends;
+      return nd.kind === 'joint' && b && !c && !a.way.stage && !b.way.stage
+        ? [[a, b] as const]
+        : [];
+    });
+    laidCache.set(net, (t = layTracks(net.junctions, joints)));
+  }
+  return t;
+};
+
 /**
- * A side way with a stage mouth (`Junction.mouth`) in a v1 tile that fades into junction asphalt (`MOUTH_TEX`): the
- * mouth's asphalt and the weight it has at a point (road-mesh.ts `mouthBlendAt`) - one surface from the stage road
- * through the mouth onto the way, no seam at its cut (the hotel lane, Vodno 448 m).
+ * On kept land (`NetworkDef.stageKept`) the wheel tracks through a junction of side roads (`junction-tracks.ts`), where its
+ * tile has a junction asphalt to fade into; else undefined.
+ */
+export function junctionTracks(
+  net: Network,
+  j: Junction,
+): JunctionTracks | undefined {
+  if (!net.stageKept || j.mouth) return undefined;
+  const tex = sideJunctionTexture(j);
+  if (!tex || !junctionOf(tex)) return undefined;
+  let t = trackCache.get(j);
+  if (!t)
+    trackCache.set(j, (t = new JunctionTracks(j, texLength(tex), laidOf(net))));
+  return t;
+}
+
+/**
+ * A side way in a v1 tile that fades into junction asphalt (`MOUTH_TEX`) at an end: at its stage mouth (`Junction.mouth`)
+ * the mouth's asphalt with the weight it has at a point (road-mesh.ts `mouthBlendAt`) - one surface from the stage road
+ * through the mouth onto the way, no seam at its cut (the hotel lane, Vodno 448 m); at a junction of side roads as the
+ * junction has it (`junctionTracks`).
  */
 export function mouthOf(
   world: World,
@@ -96,19 +136,31 @@ export function mouthOf(
 ): { tex: RoadTexture; at: (x: number, z: number) => number } | undefined {
   const net = world.gen.net;
   if (!net?.stageRibbon) return undefined;
+  let tex: RoadTexture | undefined;
+  const parts: ((x: number, z: number) => number)[] = [];
   const j = net.junctions.find((q) => q.mouth?.way === w);
-  if (!j?.mouth) return undefined;
-  // (its paving at the mouth's end)
-  const tex = sideTexture(w, j.mouth.atEnd ? w.al.length : 0);
-  if (!tex || !MOUTH_TEX.has(tex)) return undefined;
-  const to = mouthTexture(world, j);
-  if (!to) return undefined;
   // (a through road's mouth, `throughJunctions`, is that road's own tile: nothing to fade into)
-  if (j.mouth.host) return undefined;
-  return {
-    tex: to,
-    at: (x, z) => mouthBlendAt(world, x, z),
-  };
+  if (j?.mouth && !j.mouth.host) {
+    // (its paving at the mouth's end)
+    const own = sideTexture(w, j.mouth.atEnd ? w.al.length : 0);
+    if (own && MOUTH_TEX.has(own)) tex = mouthTexture(world, j);
+    if (tex) parts.push((x, z) => mouthBlendAt(world, x, z));
+  }
+  if (net.stageKept)
+    for (const q of net.junctions) {
+      const tracks = q.arms.some((a) => a.way === w) && junctionTracks(net, q);
+      if (!tracks) continue;
+      for (const arm of q.arms) {
+        const own = sideTexture(w, arm.atEnd ? w.al.length : 0);
+        const to = own && (junctionOf(own) as RoadTexture | undefined);
+        if (arm.way !== w || !to || (tex && tex !== to)) continue;
+        tex = to;
+        parts.push((x, z) => tracks.onArm(arm, x, z));
+      }
+    }
+  return tex && parts.length
+    ? { tex, at: (x, z) => Math.max(...parts.map((p) => p(x, z))) }
+    : undefined;
 }
 
 /**
@@ -343,7 +395,11 @@ export function waySurface(
     // pavement columns (crown at 0, every <= 3.5 m)
     const cols: number[] = [];
     const span = sec.paveL + sec.paveR;
-    const nc = Math.max(2, Math.ceil(span / 3.5));
+    // (paving draped on the ground: columns as close as its junctions' triangles, halved like them, so the two meet in
+    // the same points on uneven ground)
+    const nc = net.drape
+      ? 2 ** Math.ceil(Math.log2(span / TRACK_CELL))
+      : Math.max(2, Math.ceil(span / 3.5));
     for (let k = 0; k <= nc; k++) cols.push(-sec.paveR + (span * k) / nc);
     if (!sec.oneway && !cols.some((c) => Math.abs(c) < 0.05)) {
       cols.push(0);
@@ -512,6 +568,8 @@ export function waySurface(
       over.push(far && { moved, past, far });
       return r;
     });
+    // (`layTracks`: a main road's tracks run on through its junctions)
+    const laid = net.stageKept ? laidOf(net).get(w) : undefined;
     const rowsIn = new Map<Acc, number[][]>();
     const rowOfIn = (a: Acc, m: MatId, k: number): number[] => {
       let rows = rowsIn.get(a);
@@ -525,8 +583,10 @@ export function waySurface(
             p[c * 5],
             p[c * 5 + 1],
             p[c * 5 + 2],
-            p[c * 5 + (tex ? 4 : 3)],
-            v0,
+            tex && laid && laid.turn < 0
+              ? 1 - p[c * 5 + 4]
+              : p[c * 5 + (tex ? 4 : 3)],
+            tex && laid ? v0 * laid.turn + laid.at / texLength(tex) : v0,
           );
           if (mouth) a.jw[v] = mouth.at(p[c * 5], p[c * 5 + 2]);
           return v;

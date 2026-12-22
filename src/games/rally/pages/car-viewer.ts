@@ -723,9 +723,12 @@ function seatCrew(): void {
 }
 
 const crewAt = new Vector3();
-shell.onFrame(() => {
+shell.onFrame((dt) => {
   if (!crew || !model) return;
-  crew.update(camera.position.distanceTo(model.root.getWorldPosition(crewAt)));
+  crew.update(
+    camera.position.distanceTo(model.root.getWorldPosition(crewAt)),
+    dt,
+  );
   crew.steer(model.steeringAngle);
 });
 
