@@ -210,6 +210,8 @@ export class Headlights {
         // In the rain the drops show the beam (rain.ts): the lit air is softer, gone at the cone's outline (above) and
         // thin when looking down the beam, or it reads as a solid ball.
         f *= 1.0 - 0.75 * wsWet.x * smoothstep( 0.7, 0.96, vAlong );
+        // (and from inside it, the bumper view, its walls drew bright arches over the road)
+        if ( ! gl_FrontFacing ) f *= 1.0 - wsWet.x;
         gl_FragColor = vec4( uTint * f, f );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

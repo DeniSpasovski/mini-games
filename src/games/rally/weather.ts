@@ -97,8 +97,9 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
   pre_rain: {
     clouds: 1,
     deck: 1.05,
-    sun: 0.18,
-    visibility: 3500,
+    // (a dark deck about to break: clearly darker than the overcast)
+    sun: 0.1,
+    visibility: 2500,
     wet: 0,
     rain: 0,
     wind: 2,
