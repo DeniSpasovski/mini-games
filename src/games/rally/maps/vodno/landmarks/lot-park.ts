@@ -1697,14 +1697,9 @@ export function drawGarden(l: Local, gy: LocalGround): void {
     ringWalls(l, outline, top - 0.7, top, 'drystone', '#bdb6a8');
   }
   // The slab's edge over the steps' head (M-D): a lip as at the flights, so no slot of ground shows under it.
-  const outMD = edgeNormal(M, D, LOT_INSIDE);
-  // (3 cm proud of the slab's own earth side, which showed as a green strip in its place)
-  lip(
-    push(M, outMD, 0.03),
-    push(D, outMD, 0.03),
-    [-outMD[0], -outMD[1]],
-    gy(...push(mid(M, D), outMD, 1)) - 0.4,
-  );
+  // (the asphalt lies south of it, LOT_INSIDE on the steps' side of its line)
+  const outMD = edgeNormal(M, D, [mid(M, D)[0], mid(M, D)[1] + 5]);
+  lip(M, D, [-outMD[0], -outMD[1]], gy(...push(mid(M, D), outMD, 1)) - 0.4);
   // A lawn shelf along the inner side of the steps' east wall (D-F), just under the slope's ground: the 1 m terrain dips
   // in notches along the wall's face where the land past it is lower; the shelf fills them and hides under it elsewhere.
   const nDF = edgeNormal(D, F, [-40, -18]);
