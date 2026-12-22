@@ -375,6 +375,16 @@ export function bodyRig(m: BodyModel): {
 }
 
 /** Joint directions of a pose: (left, right) upper arm / forearm and thigh / shin, foot pitch. */
+export interface BodyLeg {
+  /** Directions of the thigh and the shin, before `turn`. */
+  up: Vector3;
+  low: Vector3;
+  /** Foot pitch (rad). */
+  foot: number;
+  /** The whole leg's turn about the upright (rad, + = towards +X). */
+  turn?: number;
+}
+
 export interface BodyPose {
   /** Torso turn about the pelvis. */
   lean: Matrix4;
@@ -386,10 +396,7 @@ export interface BodyPose {
   /** Length factor of the upper arms (default 1): a longer reach for a figure that has to get to something. */
   armLong?: number;
   arm: [{ up: Vector3; low: Vector3 }, { up: Vector3; low: Vector3 }];
-  leg: [
-    { up: Vector3; low: Vector3; foot: number },
-    { up: Vector3; low: Vector3; foot: number },
-  ];
+  leg: [BodyLeg, BodyLeg];
 }
 
 export interface PosedBody {
@@ -402,6 +409,7 @@ export interface PosedBody {
 }
 
 const ONE = new Vector3(1, 1, 1);
+const UP = new Vector3(0, 1, 0);
 
 /** Turns by `q` about `at` (the posed joint) the point `rest` of the rest frame, as a matrix. */
 function pivot(q: Quaternion, at: Vector3, rest: Vector3): Matrix4 {
@@ -512,17 +520,22 @@ export function pose(m: BodyModel | PoseRig, p: BodyPose): PosedBody {
     const W = E.clone().add(arm.low.clone().normalize().multiplyScalar(lf));
     hands.push(W.add(arm.low.clone().normalize().multiplyScalar(0.085)));
     const leg = p.leg[i];
-    const qt = aim(j.knee.clone().sub(j.hip), leg.up);
+    const turn = new Quaternion().setFromAxisAngle(UP, leg.turn ?? 0);
+    const up = leg.up.clone().normalize();
+    const low = leg.low.clone().normalize();
+    const qt = turn.clone().multiply(aim(j.knee.clone().sub(j.hip), up));
     bones[BONE.thighL + i].copy(pivot(qt, j.hip, j.hip));
     const lt = j.knee.distanceTo(j.hip);
-    const K = j.hip.clone().add(leg.up.clone().normalize().multiplyScalar(lt));
-    const qs = aim(j.ankle.clone().sub(j.knee), leg.low);
+    const K = j.hip.clone().add(up.applyQuaternion(turn).multiplyScalar(lt));
+    const qs = turn.clone().multiply(aim(j.ankle.clone().sub(j.knee), low));
     bones[BONE.shinL + i].copy(pivot(qs, K, j.knee));
     const ls = j.ankle.distanceTo(j.knee);
-    const A = K.clone().add(leg.low.clone().normalize().multiplyScalar(ls));
+    const A = K.clone().add(low.applyQuaternion(turn).multiplyScalar(ls));
     bones[BONE.footL + i].copy(
       pivot(
-        new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), leg.foot),
+        turn.multiply(
+          new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), leg.foot),
+        ),
         A,
         j.ankle,
       ),

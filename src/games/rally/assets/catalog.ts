@@ -98,7 +98,7 @@ export interface AssetMeta {
   fade?: boolean;
 }
 
-/** Standing fans (variants 0-23); 24-41 sit or squat (SPECTATOR_SEATED_FROM..). */
+/** Standing fans (variants 0-23); 24-41 are low (SPECTATOR_SEATED_FROM..): 24-35 sit, 36-41 squat. */
 export const SPECTATOR_VARIANTS = 24;
 export const SPECTATOR_SEATED_FROM = 24;
 export const SPECTATOR_SEATED_COUNT = 18;
@@ -778,7 +778,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Spectator',
     category: 'props',
     description:
-      'Fan: one of 14 MakeHuman people, each in their own clothes (scripts/people/cast_list.py). Variant % 14 = person, variant % 8 = standing pose (stand, wave, camera, hands in pockets, cheering, clapping, hands on hips, filming on a phone); variants 24-41: sitting on the ground, knees up, squatting; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag.',
+      'Fan: one of 14 MakeHuman people, each in their own clothes (scripts/people/cast_list.py). Variant % 14 = person, variant % 8 = standing pose (stand, wave, camera, hands in pockets, cheering, clapping, hands on hips, filming on a phone); variants 24-35: sitting on the ground (only placed on slopes: legs out, knees up), 36-41: deep squat; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag.',
     variants:
       SPECTATOR_VARIANTS + SPECTATOR_SEATED_COUNT + SPECTATOR_FLAG_COUNT,
     lods: PEOPLE_LODS,

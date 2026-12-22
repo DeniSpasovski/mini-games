@@ -102,6 +102,7 @@ import {
   type GroundMoisture,
 } from './ground-moisture';
 import { cornerFanInstances, PEOPLE_ASSETS } from './corner-fans';
+import { settleLowFan } from './fan-variants';
 import {
   serviceParkInstances,
   serviceParkOccupies,
@@ -543,6 +544,7 @@ export class World implements GroundProvider {
       // Bushes on top of a retaining wall stand on its ground, not on the carve under it.
       const top = this.gen.wallGroundAt(inst.x, inst.z);
       if (top !== undefined) inst.y = Math.max(inst.y, top);
+      settleLowFan(inst, (x, z) => this.analytic.height(x, z));
       this.scatter.addFixed(inst, top !== undefined);
     }
     for (const inst of this.propInstances()) this.scatter.addFixed(inst);
@@ -561,8 +563,10 @@ export class World implements GroundProvider {
     // a surveyed stage's low spots hold water on the grass shoulder too (every other map clears them)
     setLowWater(this.gen.net ? lowWaterData(this.gen.net) : undefined);
     if (map.realTrees) this.scatter.addRealTrees(map.realTrees);
-    for (const inst of this.servicePark?.instances ?? [])
+    for (const inst of this.servicePark?.instances ?? []) {
+      settleLowFan(inst, (x, z) => this.analytic.height(x, z));
       this.scatter.addFixed(inst);
+    }
     const bq = newPathQuery();
     const ba = { x: 0, z: 0 };
     const bb = { x: 0, z: 0 };

@@ -55,7 +55,14 @@ import {
   type Surf,
 } from './people-surf';
 import { tailor } from './people-tailor';
-import { CAST_SIZE, castGeometry, castPerson, castPose } from './people-cast';
+import {
+  type ArmRest,
+  CAST_SIZE,
+  castGeometry,
+  castPerson,
+  castPose,
+  settleLimbs,
+} from './people-cast';
 import type {
   HairStyle,
   LegKind,
@@ -93,6 +100,8 @@ interface Limb {
   bend: number;
   /** Spread of the forearm when it differs from the upper arm (negative = across the body). */
   ab2?: number;
+  /** Turns a leg outward about the upright: knee and toes away from the middle. */
+  out?: number;
 }
 
 type Prop =
@@ -127,7 +136,13 @@ export interface Pose {
   prop?: Prop;
   /** Lie on the back (a creeper under a car), feet towards +Z. */
   lie?: boolean;
+  /** Soles flat on the ground however far the shins lean. */
+  flatFeet?: boolean;
+  /** The arms reach for this instead of taking `armL` / `armR` (cast figures, each to their own joints). */
+  rest?: ArmRest;
 }
+
+const UP = new Vector3(0, 1, 0);
 
 const limb = (p: number, ab = 0.1, bend = 0.1, ab2?: number): Limb => ({
   p,
@@ -398,7 +413,8 @@ const POSES = {
     head: 0.1,
     prop: 'radio',
   },
-  // On the ground: legs stretched out leaning back, knees up with arms round them, a squat.
+  // Low ones: sitting on a slope (legs out leaning back on the hands, or knees up with arms round them), and the
+  // deep squat of the flat: heels down, hips by the heels, knees out, forearms on the knees.
   sitGround: {
     lean: -0.22,
     head: 0.18,
@@ -406,22 +422,27 @@ const POSES = {
     legR: limb(1.6, 0.32, 0.03),
     armL: limb(-0.65, 0.35, 0.05),
     armR: limb(-0.6, 0.45, 0.05),
+    rest: 'ground',
   },
   sitKnees: {
-    lean: 0.05,
-    legL: limb(2.6, 0.12, 1.75),
-    legR: limb(2.65, 0.2, 1.8),
-    armL: limb(0.35, 0.1, 1.4, -0.3),
-    armR: limb(0.35, 0.1, 1.4, -0.3),
-    head: 0.1,
+    lean: 0.1,
+    legL: { ...limb(2.35, 0.06, 1.65), out: 0.12 },
+    legR: { ...limb(2.4, 0.06, 1.72), out: 0.16 },
+    armL: limb(0.6, 0.1, 0.9, -0.3),
+    armR: limb(0.6, 0.1, 0.9, -0.3),
+    head: 0.05,
+    flatFeet: true,
+    rest: 'shins',
   },
   squat: {
-    lean: 0.25,
-    head: -0.2,
-    legL: limb(1.9, 0.15, 2.4),
-    legR: limb(1.95, 0.2, 2.4),
-    armL: limb(0.6, 0.12, 0.95, -0.05),
-    armR: limb(0.55, 0.12, 1.0, -0.05),
+    lean: 0.5,
+    head: -0.35,
+    legL: { ...limb(2.05, 0.06, 2.7), out: 0.5 },
+    legR: { ...limb(2.08, 0.06, 2.72), out: 0.55 },
+    armL: limb(0.45, 0.2, 1.0, -0.2),
+    armR: limb(0.45, 0.2, 1.0, -0.2),
+    flatFeet: true,
+    rest: 'knees',
   },
   drink: {
     legL: limb(0, 0.06, 0),
@@ -604,10 +625,14 @@ function farJointedFigure({
     [-1, pose.legR],
   ] as const) {
     const H = v(side * 0.095 * broad, 0, 0);
-    const K = H.clone().add(dirDown(leg.p, leg.ab, side).multiplyScalar(THIGH));
+    const turn = (leg.out ?? 0) * side;
+    const out = (d: Vector3): Vector3 => d.applyAxisAngle(UP, turn);
+    const K = H.clone().add(
+      out(dirDown(leg.p, leg.ab, side)).multiplyScalar(THIGH),
+    );
     const shin = leg.p - leg.bend;
     const A = K.clone().add(
-      dirDown(shin, leg.ab * 0.5, side).multiplyScalar(SHIN),
+      out(dirDown(shin, leg.ab * 0.5, side)).multiplyScalar(SHIN),
     );
     const thighColor = o.shorts ? o.skin : o.legs;
     const lc = o.shorts ? SKIN : legCell;
@@ -616,8 +641,12 @@ function farJointedFigure({
     parts.push(tube(H, K, 0.096, 0.072, thighColor, sides, 1, lc));
     parts.push(tube(K, A, 0.07, 0.052, calfColor, sides, 1, cc));
     // Foot / shoe aligned slightly forward with natural toe-off pitch.
-    const footLean = -(shin - Math.min(0.4, Math.max(-0.4, shin)));
-    const footRot = new Matrix4().makeRotationX(footLean);
+    const footLean = pose.flatFeet
+      ? 0
+      : -(shin - Math.min(0.4, Math.max(-0.4, shin)));
+    const footRot = new Matrix4()
+      .makeRotationY(turn)
+      .multiply(new Matrix4().makeRotationX(footLean));
     const heel = A.clone().add(v(0, -0.025, 0.045).applyMatrix4(footRot));
     parts.push(block(0.092, 0.068, 0.21, heel, o.shoes, footRot, SHOE));
   }
@@ -856,7 +885,8 @@ function bodyPose(pose: Pose, o: Outfit): BodyPose {
     return {
       up: dirDown(l.p, l.ab, side),
       low: dirDown(shin, l.ab * 0.5, side),
-      foot: -lean,
+      foot: pose.flatFeet ? 0 : -lean,
+      turn: (l.out ?? 0) * side,
     };
   };
   return {
@@ -1578,6 +1608,7 @@ function castFigure(
   if (lod >= 2) return farParts(pose, o, lod, true);
   const posed = POSES[pose] as Pose;
   const sp = bodyPose(posed, o);
+  if (posed.rest) settleLimbs(cast, lod, sp, posed.rest);
   const bp = castPose(cast, sp);
   const body = castGeometry(cast, lod, bp.bones);
   const hi = lod === 0;

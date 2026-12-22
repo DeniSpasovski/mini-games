@@ -458,6 +458,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (Blender as a module + the MPFB add-on and MakeHuman asset packs; who wears what is `cast_list.py`) and `pack-cast.mjs` (two simplified meshes per
   person, meshopt-compressed, `engine/people-cast.data.ts`, ~3.8 MB). `variant % 14` is the person, the pose as before. Far away: the stand-ins in
   the person's sampled colours.
+  Low fans (`settleLowFan`, `world/fan-variants.ts`) sit only where the ground falls away towards what they watch,
+  leaning with the slope; everywhere else they squat heels down with their forearms on their knees.
 - **People** (`assets/builders/people.ts`; credits `THIRD-PARTY.md`): close up (LOD 0; LOD 1 on the mid mesh) every other person is one of two CC BY base bodies
   (`engine/people-base.data.ts`, baked by `scripts/people/extract-base.py` + `skin-map.py` + `bake-base.mjs`), posed on the CPU per variant (`people-body.ts`:
   13 bones, `widen` for build) with a painted face (`engine/people-skin-material.ts`). Everything worn is cut from that body: `people-tailor.ts` (scalar

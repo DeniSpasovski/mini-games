@@ -145,6 +145,85 @@ export function castPose(i: number, p: BodyPose): PosedBody {
   return posed;
 }
 
+/** What the arms of a low pose reach for: the knees under the forearms, the shins to hug, the ground behind. */
+export type ArmRest = 'knees' | 'shins' | 'ground';
+
+const X = new Vector3(1, 0, 0);
+
+/**
+ * Fits a low pose to this person's own build (fixed angles miss by a hand on half of them): the arms reach for `rest`,
+ * and sitting, the legs tip until the heels and the seat are on the same ground.
+ */
+export function settleLimbs(
+  i: number,
+  lod: number,
+  p: BodyPose,
+  rest: ArmRest,
+): void {
+  restArms(i, p, rest);
+  if (rest === 'knees') return;
+  // Twice: the seat moves a little with the legs that tip.
+  for (let n = 0; n < 2; n++) {
+    const g = castGeometry(i, lod, castPose(i, p).bones);
+    const pos = g.getAttribute('position');
+    let seat = Infinity;
+    let heel = Infinity;
+    let reach = 0;
+    for (let k = 0; k < pos.count; k++) {
+      const y = pos.getY(k);
+      const z = pos.getZ(k);
+      if (z > -0.24 && z < 0.08) seat = Math.min(seat, y);
+      else if (z > 0.42 && y < heel) [heel, reach] = [y, z];
+    }
+    if (!reach) return;
+    const tip = Math.atan2(heel - seat, reach);
+    for (const leg of p.leg) {
+      leg.up.applyAxisAngle(X, tip);
+      leg.low.applyAxisAngle(X, tip);
+    }
+  }
+  restArms(i, p, rest);
+}
+
+/** Points the arms of `p` at `rest`. */
+function restArms(i: number, p: BodyPose, rest: ArmRest): void {
+  const { joints: j } = PEOPLE_CAST[i];
+  const at = ([x, y, z]: [number, number, number], side: number): Vector3 =>
+    new Vector3(x * side, y, z);
+  for (const [k, side] of [
+    [0, 1],
+    [1, -1],
+  ] as const) {
+    const shoulder = at(j.shoulder, side).applyMatrix4(p.lean);
+    const upper = at(j.elbow, side).distanceTo(at(j.shoulder, side));
+    const hip = at(j.hipJ, side);
+    const knee = p.leg[k].up
+      .clone()
+      .normalize()
+      .applyAxisAngle(new Vector3(0, 1, 0), p.leg[k].turn ?? 0)
+      .multiplyScalar(at(j.kneeJ, side).distanceTo(hip))
+      .add(hip);
+    let elbow: Vector3;
+    let wrist: Vector3;
+    if (rest === 'knees') {
+      // Forearm over the knee, the hand hanging just inside and past it.
+      elbow = knee.clone().add(new Vector3(0, 0.08, 0));
+      wrist = knee.clone().add(new Vector3(-0.13 * side, -0.01, 0.14));
+    } else if (rest === 'shins') {
+      // Elbows outside the knees, hands meeting in front of the shins.
+      elbow = knee.clone().add(new Vector3(0.1 * side, -0.06, -0.06));
+      wrist = new Vector3(0.04 * side, knee.y - 0.13, knee.z + 0.11);
+    } else {
+      // Propped on straight arms behind the hips.
+      wrist = new Vector3(shoulder.x * 1.4, -0.06, shoulder.z - 0.14);
+      elbow = shoulder.clone().lerp(wrist, 0.5);
+    }
+    const up = elbow.sub(shoulder).normalize();
+    const low = wrist.sub(shoulder.addScaledVector(up, upper)).normalize();
+    p.arm[k] = { up, low };
+  }
+}
+
 /** The posed figure of a person at a level of detail (0 = close up, 1 = mid range), in the pelvis frame. */
 export function castGeometry(
   i: number,
