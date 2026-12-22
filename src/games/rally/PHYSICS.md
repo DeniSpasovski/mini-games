@@ -345,7 +345,7 @@ pages and the reference tests above are unchanged).
   a straight brings it back down within seconds. Capped at 220 °C.
 - **Core:** heated by the surface (12x slower) and by carcass flex (speed x load), cooled by the air. This is what makes
   a cold tyre take a while to come in, and a long abuse keep it warm. Capped at 150 °C.
-- Both start a stage 20 K over the air: the liaison to the start line has warmed them, like the discs (`resetTyreTemps` on
+- Both start a stage 10 K over the air: the liaison to the start line has warmed them, like the discs (`resetTyreTemps` on
   start / restart; reset to road keeps them). Water and a wet road cool the surface; the core only cools through it.
 - **Grip:** `TyreDef.temp` window per compound; below it grip falls to `cold` over 45 °C, above it to `hot` over 35 °C
   (smoothstep), and loose ground halves the loss (tread bites, rubber matters less). The factor multiplies the wheel's
@@ -361,7 +361,7 @@ pages and the reference tests above are unchanged).
 | Gravel Hard | 58-98 °C  | 0.86      | 0.88            | 0.25          |
 | Gravel Soft | 46-86 °C  | 0.90      | 0.83            | 0.30          |
 
-Feel targets (`tests/rally/tyre-temp.test.ts`, Skoda Rally, tarmac tyre, 20 °C): a 60 km/h circle brings the tyre into its window in about 20 s, a donut
+Feel targets (`tests/rally/tyre-temp.test.ts`, Skoda Rally, tarmac tyre, 20 °C): a 60 km/h circle brings the tyre into its window in about 30 s, a donut
 overheats it in seconds and a straight cools the surface back while the core stays warm; cold grip is clearly below warm. Real tyres: the surface reacts in
 seconds and the carcass in minutes; public rally temperature traces are rare, so the rates are tuned by feel. Gravel runs cool and tarmac hot, so a tarmac
 tyre on gravel also stays cold, and a gravel tyre on tarmac overheats sooner.

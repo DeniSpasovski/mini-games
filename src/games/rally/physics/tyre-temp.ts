@@ -71,7 +71,7 @@ export function trackTemp(c: Climate, s: SurfaceDef): number {
 }
 
 /** Tyres at the start line: the liaison has warmed them this far above the air (K), like the discs (brakes.ts). */
-const START_WARMUP = 20;
+const START_WARMUP = 10;
 
 /** Tyre temperature at the start of a stage (°C, surface and core). */
 export function startTemp(c: Climate): number {
