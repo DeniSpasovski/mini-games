@@ -199,13 +199,14 @@ export function settleLimbs(
 }
 
 /**
- * Bends the arms of `p` so the hands (left, right) are at `at`, elbows down and out, as near as the arm's length lets
- * them.
+ * Bends the arms of `p` so the hands (left, right) are at `at`, elbows down and out (`elbowZ`: back or forward), as
+ * near as the arm's length lets them.
  */
 export function reachHands(
   i: number,
   p: BodyPose,
   at: [Vector3, Vector3],
+  elbowZ: number,
 ): void {
   const { joints: j } = PEOPLE_CAST[i];
   for (const [k, side] of [
@@ -225,7 +226,7 @@ export function reachHands(
     );
     to.normalize();
     const cos = (a * a + d * d - b * b) / (2 * a * d);
-    const out = new Vector3(0.6 * side, -1, -0.15);
+    const out = new Vector3(0.6 * side, -1, elbowZ);
     out.addScaledVector(to, -out.dot(to)).normalize();
     const up = to
       .clone()

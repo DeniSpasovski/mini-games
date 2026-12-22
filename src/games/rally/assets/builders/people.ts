@@ -122,6 +122,8 @@ export interface Pose {
   flatFeet?: boolean;
   /** The arms reach for this instead of taking `armL` / `armR` (cast figures, each to their own joints). */
   rest?: ArmRest;
+  /** Cast figures fold their arms (`foldedArms`); `armL` / `armR` are the far stand-ins'. */
+  folded?: boolean;
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -170,6 +172,7 @@ const POSES = {
     // point forward whatever ab2 is).
     armL: limb(0.5, 0.05, -0.25, -1.5),
     armR: limb(0.45, 0.05, -0.15, -1.4),
+    folded: true,
   },
   wave: {
     legL: limb(0, 0.06, 0),
@@ -1040,25 +1043,22 @@ function helmet(at: Vector3, hi: boolean): BufferGeometry[] {
     top: number,
     drop: number,
   ): BufferGeometry => {
-    const g = new SphereGeometry(
-      R,
-      hi ? 16 : 6,
-      hi ? 8 : 3,
-      from,
-      span,
-      top,
-      drop,
-    );
+    const g = new SphereGeometry(R, 16, 8, from, span, top, drop);
     g.scale(0.96, 1, 1.08);
     g.translate(at.x, at.y, at.z);
     return tag(paint(g, '#eceef0'), SKIN);
   };
+  // (Far off, a whole ball: the open shell at a few facets reads as a scrap.)
+  if (!hi) {
+    const ball = new SphereGeometry(R, 8, 5);
+    ball.translate(at.x, at.y, at.z);
+    return [tag(paint(ball, '#eceef0'), SKIN)];
+  }
   // Sphere angles run from -X round through +Z (the front, at PI / 2).
   const out = [
     shell(0, Math.PI * 2, 0, 1.15),
     shell(Math.PI * 0.82, Math.PI * 1.36, 1.15, 1.25),
   ];
-  if (!hi) return out;
   const lining = new SphereGeometry(R * 0.93, 12, 8);
   lining.translate(at.x, at.y, at.z);
   out.push(
@@ -1154,6 +1154,14 @@ function wheel(at: Vector3, level: 0 | 1 | 2): BufferGeometry[] {
         ],
         '#2a2b2f',
       ),
+      // The rim's lip round the spokes.
+      ring(
+        [
+          [0.2, 0.086],
+          [0.17, 0.066],
+        ],
+        '#c9c9c2',
+      ),
       barrel(v(0, 0, 0.065), new Matrix4(), 0.055, 0.02, '#c9c9c2', false),
     ];
     for (let i = 0; i < 6; i++) {
@@ -1161,7 +1169,7 @@ function wheel(at: Vector3, level: 0 | 1 | 2): BufferGeometry[] {
       out.push(
         tag(
           block(
-            0.035,
+            0.05,
             0.17,
             0.012,
             v(0, 0.11, 0.062).applyMatrix4(turn),
@@ -1248,6 +1256,12 @@ const tripodTop = (S: Vector3, R: Matrix4): Vector3 =>
 const signAt = (S: Vector3, R: Matrix4): Vector3 =>
   S.clone().add(v(-0.19, -0.2, 0.25).applyMatrix4(R));
 
+/** Arms folded (left, right hand): one tucked under the other arm, one on top of the upper arm. */
+const foldedArms = (S: Vector3, R: Matrix4): [Vector3, Vector3] => [
+  S.clone().add(v(-0.11, -0.27, 0.15).applyMatrix4(R)),
+  S.clone().add(v(0.15, -0.2, 0.18).applyMatrix4(R)),
+];
+
 /**
  * Where the hands go to hold a prop (left, right), for the cast's arms to reach (people-cast.ts `reachHands`);
  * undefined for the props that sit wherever the pose's hand is.
@@ -1279,6 +1293,11 @@ function grips(
   if (prop === 'sign') {
     const at = signAt(S, R);
     return [from(at, R, 0.03, 0.03, -0.02), from(at, R, -0.03, -0.09, -0.02)];
+  }
+  if (prop === 'laptop') {
+    // Under its two sides.
+    const at = S.clone().add(v(0, -0.3, 0.3).applyMatrix4(R));
+    return [from(at, R, 0.16, 0, 0), from(at, R, -0.16, 0, 0)];
   }
   if (prop === 'tyre') {
     const at = wheelAt(S, R);
@@ -1312,8 +1331,9 @@ function propParts(
   if (prop === 'tyre') {
     out.push(...wheel(wheelAt(S, R), hi ? 0 : near ? 1 : 2));
   } else if (prop === 'laptop') {
-    const at = mid().add(v(0, 0.045, -0.02));
-    const open = new Matrix4().makeRotationX(-0.25);
+    // The lid stands at the far edge, its screen towards the one typing.
+    const at = mid().add(v(0, 0.03, 0));
+    const open = new Matrix4().makeRotationX(0.25);
     out.push(tag(block(0.32, 0.018, 0.22, at, '#8d9096'), SKIN));
     out.push(
       tag(
@@ -1321,7 +1341,7 @@ function propParts(
           0.32,
           0.21,
           0.012,
-          at.clone().add(v(0, 0.1, -0.1)),
+          at.clone().add(v(0, 0.1, 0.13)),
           '#3a3d42',
           open,
         ),
@@ -1347,7 +1367,7 @@ function propParts(
     out.push(...camera(c.at, c.R, c.len, hi));
   } else if (prop === 'phone') {
     out.push(
-      block(0.065, 0.12, 0.012, hr.clone().add(v(0, 0.03, 0.05)), '#16181c'),
+      block(0.065, 0.12, 0.012, hr.clone().add(v(0, 0.035, 0.02)), '#16181c'),
     );
   } else if (prop === 'phoneUp') {
     // Landscape, between the raised hands, the screen towards the face.
@@ -1370,7 +1390,8 @@ function propParts(
         ),
       );
   } else if (prop === 'helmet') {
-    out.push(...helmet(hr.clone().add(v(0, -0.06, 0.02)), hi));
+    // Hung from the fingers by its top edge, clear of the thigh.
+    out.push(...helmet(hr.clone().add(v(-0.03, -0.135, 0.02)), hi));
   } else if (prop === 'video') {
     const at = videoAt(S, R);
     out.push(tag(block(0.13, 0.17, 0.34, at, '#2c2e34', R), SKIN));
@@ -1619,11 +1640,11 @@ function propParts(
       );
   } else if (prop === 'radio') {
     out.push(
-      block(0.05, 0.13, 0.04, hr.clone().add(v(0, 0.04, 0.03)), '#17191c'),
+      block(0.05, 0.13, 0.04, hr.clone().add(v(0, 0.035, 0.01)), '#17191c'),
     );
   } else if (prop === 'bottle') {
     // A drinks bottle: clear blue body, shoulder, white cap.
-    const at = hr.clone().add(v(0, 0.02, 0.045));
+    const at = hr.clone().add(v(0, 0.02, 0.012));
     const part = (
       top: number,
       bottom: number,
@@ -1783,9 +1804,11 @@ function castFigure(
   const sp = bodyPose(posed);
   if (posed.rest) settleLimbs(cast, lod, sp, posed.rest);
   let bp = castPose(cast, sp);
-  const held = posed.prop && grips(posed.prop, bp.S, bp.Hc, sp.lean);
+  const held = posed.folded
+    ? foldedArms(bp.S, sp.lean)
+    : posed.prop && grips(posed.prop, bp.S, bp.Hc, sp.lean);
   if (held) {
-    reachHands(cast, sp, held);
+    reachHands(cast, sp, held, posed.folded ? 0.5 : -0.15);
     bp = castPose(cast, sp);
   }
   const body = castGeometry(cast, lod, bp.bones);

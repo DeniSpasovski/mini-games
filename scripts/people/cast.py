@@ -22,7 +22,6 @@ import addon_utils
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
-from mathutils.geometry import intersect_point_line
 from PIL import Image
 from scipy import ndimage
 
@@ -114,18 +113,16 @@ def tuck(lower, upper):
         for i in range(len(f)):
             e = tuple(sorted((f[i], f[(i + 1) % len(f)])))
             uses[e] = uses.get(e, 0) + 1
-    edge = [(co[a], co[b]) for (a, b), n in uses.items() if n == 1]
     bvh = BVHTree.FromPolygons(co, polys)
-
-    def seg(p, a, b):
-        q, t = intersect_point_line(p, a, b)
-        return (p - (a if t < 0 else b if t > 1 else q)).length
 
     for v in lower.data.vertices:
         loc, nor, _, _ = bvh.find_nearest(v.co, 0.045)
-        if loc is None or (v.co - loc).dot(nor) < -0.006:
+        if loc is None:
             continue
-        if min(seg(loc, a, b) for a, b in edge) < 0.004:
+        away = v.co - loc
+        out = away.dot(nor)
+        # Deep inside already, or past the upper garment's hem (the nearest point is off to the side).
+        if out < -0.006 or (away - nor * out).length > 0.008:
             continue
         v.co = loc - nor * 0.008
 
@@ -405,6 +402,8 @@ def source(part):
     if 'painted' in part:
         return part['painted']
     img = Image.open(part['texture']).convert('RGBA')
+    if part.get('blank'):
+        img = blank(img, part['blank'])
     if part['role'] not in CUTOUT:
         img.putalpha(255)
     elif part['role'] == 'brows':
@@ -422,6 +421,19 @@ def source(part):
     if part.get('tint'):
         img = tint(img, *part['tint'])
     return img
+
+
+def blank(img, box):
+    """Paints the print (a logo) out of the plain light cloth in the `box` (u0, v0, u1, v1) of a texture."""
+    a = np.array(img)
+    h, w = a.shape[:2]
+    area = a[int(box[1] * h):int(box[3] * h), int(box[0] * w):int(box[2] * w)]
+    rgb = area[..., :3].astype(np.int16)
+    print_ = (rgb.max(-1) - rgb.min(-1) > 8) | (rgb.sum(-1) < 3 * 190)
+    print_ = ndimage.binary_dilation(print_, iterations=4)
+    near = ndimage.distance_transform_edt(print_, return_distances=False, return_indices=True)
+    area[...] = area[near[0], near[1]]
+    return Image.fromarray(a)
 
 
 def tint(img, colour, keep=None):
@@ -571,6 +583,7 @@ def person(name, out_dir):
         p['name'] = o.name.split('.', 1)[-1]
         colour = spec.get('tint', {}).get(p['name'])
         p['tint'] = colour and (colour, KEEP.get(p['name']))
+        p['blank'] = spec.get('blank', {}).get(p['name'])
         parts.append(p)
     bone = rig.data.bones
     origin = Vector((0, bone['thigh_l'].head_local.y, bone['thigh_l'].head_local.z))
