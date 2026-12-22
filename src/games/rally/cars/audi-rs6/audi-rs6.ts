@@ -187,7 +187,7 @@ export const audiRs6: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Daytona grey', base: '#5c5f63', finish: 'metallic' },
+      { name: 'Dark grey', base: '#5c5f63', finish: 'metallic' },
       { name: 'Nardo grey', base: '#80858a' },
       { name: 'Glacier white', base: '#eceef0', finish: 'metallic' },
       { name: 'Florett silver', base: '#8f9397', finish: 'metallic' },

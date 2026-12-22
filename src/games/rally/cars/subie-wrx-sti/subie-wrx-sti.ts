@@ -193,7 +193,7 @@ export const subieWrxSti: CarDef = {
   model: {
     // The model's own paint (flat rally blue).
     paints: [
-      { name: 'WR blue', base: '#2f67c9', finish: 'metallic' },
+      { name: 'Rally blue', base: '#2f67c9', finish: 'metallic' },
       { name: 'Yellow crescent', base: '#2459bd', design: 'swoosh' },
       { name: 'Crystal white', base: '#eceded', finish: 'gloss' },
       { name: 'Ice silver', base: '#8d9296', finish: 'metallic' },

@@ -215,7 +215,7 @@ export const porsche911930: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Talbot yellow', base: '#ffc800' },
+      { name: 'Light yellow', base: '#ffc800' },
       { name: 'Grand Prix white', base: '#eae9e1' },
       { name: 'Guards red', base: '#bf1a1a' },
       { name: 'Black', base: '#101113' },

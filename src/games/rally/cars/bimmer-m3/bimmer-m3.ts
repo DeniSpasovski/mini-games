@@ -237,7 +237,7 @@ export const bimmerM3: CarDef = {
       { name: 'Pixel blocks', base: '#ece4d8', design: 'blocks' },
       { name: 'Tricolour stripes', base: '#eeede8', design: 'tricolour' },
       { name: 'Alpine white', base: '#eceeec', finish: 'gloss' },
-      { name: 'Laguna Seca blue', base: '#1c7cc7', finish: 'gloss' },
+      { name: 'Light blue', base: '#1c7cc7', finish: 'gloss' },
       { name: 'Imola red', base: '#a3141c', finish: 'gloss' },
       { name: 'Phoenix yellow', base: '#c9a62c', finish: 'metallic' },
       { name: 'Titanium silver', base: '#9fa3a6', finish: 'metallic' },
