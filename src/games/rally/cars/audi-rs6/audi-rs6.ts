@@ -195,6 +195,7 @@ export const audiRs6: CarDef = {
       { name: 'Navarra blue', base: '#122a5e', finish: 'metallic' },
       { name: 'Mythos black', base: '#101216', finish: 'metallic' },
       { name: 'White and red', base: '#f1f2f3', design: 'own' },
+      { name: 'White and yellow', base: '#f3f3f1', design: 'bars' },
     ],
     // The model's own rim (audi_rs6_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#9a9ea4', spokes: 5, style: 'spoke', caliper: '#b3201f' },

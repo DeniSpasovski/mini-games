@@ -132,20 +132,20 @@ function mountains(
 }
 
 const Z_NOSE = 2.1;
-/** Flanks ([z, y]): the far range, then the near one; half way up the doors, higher over the wheels. */
+/** Flanks ([z, y]): the far range, then the near one; a little over half way up the doors, higher over the wheels. */
 const FAR: Peak[] = [
   [-1.65, 0.84, 0.6, 0.6],
   [-0.95, 0.9, 0.6, 0.7],
-  [-0.28, 0.5, 0.5, 0.5],
-  [0.38, 0.47, 0.5, 0.5],
+  [-0.28, 0.565, 0.5, 0.5],
+  [0.38, 0.535, 0.5, 0.5],
   [1.45, 0.74, 0.5, 0.5],
 ];
 const NEAR: Peak[] = [
   [-1.32, 0.95, 0.75, 0.65],
-  [-0.6, 0.49, 0.5, 0.55],
+  [-0.6, 0.555, 0.5, 0.55],
   [-1.9, 0.68, 0.7, 0.6],
   [0.98, 0.79, 0.7, 0.75],
-  [0.08, 0.43, 0.5, 0.55],
+  [0.08, 0.495, 0.5, 0.55],
 ];
 /** The bumper corner stands under a bare one: snow would only leave scraps between the lamp and the duct. */
 const CORNER: Peak[] = [[1.75, 0.66, 0.6, 0.9]];

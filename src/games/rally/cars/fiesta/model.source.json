@@ -92,6 +92,47 @@
     ],
     "parts": [
       {
+        "$comment": "door mirrors (housing with its arm, then the glass; left, then right): the source has them half way along the door window; moved 40 cm forward to its front corner, down and inwards with the door skin so the foot sits on it as deep as before",
+        "mat": "WCCARBODY",
+        "from": "body",
+        "whole": true,
+        "x": [0.78, 1.0],
+        "y": [0.63, 0.85],
+        "z": [0.09, 0.26],
+        "move": [-0.026, -0.024, 0.4],
+        "material": "body"
+      },
+      {
+        "mat": "EXT_mirror-material",
+        "from": "mirror",
+        "whole": true,
+        "x": [0.78, 1.0],
+        "y": [0.63, 0.85],
+        "z": [0.09, 0.26],
+        "move": [-0.026, -0.024, 0.4],
+        "material": "mirror"
+      },
+      {
+        "mat": "WCCARBODY",
+        "from": "body",
+        "whole": true,
+        "x": [-1.0, -0.78],
+        "y": [0.63, 0.85],
+        "z": [0.09, 0.26],
+        "move": [0.026, -0.024, 0.4],
+        "material": "body"
+      },
+      {
+        "mat": "EXT_mirror-material",
+        "from": "mirror",
+        "whole": true,
+        "x": [-1.0, -0.78],
+        "y": [0.63, 0.85],
+        "z": [0.09, 0.26],
+        "move": [0.026, -0.024, 0.4],
+        "material": "mirror"
+      },
+      {
         "$comment": "the front head lamp housings (the source's tray with the projector bores and the two boxes behind each lens): the model's own lamp insides, dark metal. The rear half of the same mesh (tail lamp trays) stays dropped",
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
         "z": [0.5, 3],

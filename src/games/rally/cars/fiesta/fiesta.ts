@@ -235,8 +235,8 @@ export const fiesta: CarDef = {
     },
     // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
     profile,
-    // Door plate by the rule (scripts/car-model/door-plate.py), two parts by hand: the mirror sits mid-window on a
-    // stalk, so the front edge is 23 cm behind the door shut line; the tilt follows the rising side crease (flat sill).
+    // Door plate by the rule (scripts/car-model/door-plate.py), two parts by hand: 5 cm back, clear of the wing's vent; the
+    // tilt follows the rising side crease (flat sill).
     doorBadge: { z: 0.25, y: 0.61, tilt: 4.1 },
     // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
     wipers: {

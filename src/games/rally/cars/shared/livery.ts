@@ -27,7 +27,9 @@ export type LiveryDesign =
   /** Yellow with a red wedge that opens towards the tail (C4). */
   | 'wedge'
   /** Light blue fading to purple, torn black panels with paint runs (WRX STI). */
-  | 'fade';
+  | 'fade'
+  /** White, yellow along the shoulder and the sills fading into it, red, grey and black bars (Audi). */
+  | 'bars';
 
 /** One entry of a car's livery menu: a livery, or a plain colour the car (or its maker) was sold in. */
 export interface CarPaint {

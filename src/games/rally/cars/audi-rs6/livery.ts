@@ -6,7 +6,9 @@ import source from './model.source.json';
 /**
  * Runtime paint for the Audi RS6 BODY (imported GLB, atlas layout in model.source.json). Glass, lamps, trim and the cockpit are
  * separate parts (`gltf.parts` in model.source.json), so nothing painted here can reach them. Shapes only, no logos or
- * lettering: a white front, a red rear, and a black and a grey band leaning forward between them, repeated across the bonnet.
+ * lettering. `own`: a white front, a red rear, and a black and a grey band leaning forward between them, repeated across the
+ * bonnet. `bars`: white, yellow along the shoulder and the sills that fades into it, and red, grey and black bars on the rear
+ * pillars and across the bonnet.
  */
 const A = source.atlas;
 const kit = atlasKit(A);
@@ -77,8 +79,181 @@ const BONNET_BANDS: [number, number, string][] = [
   [1.36, 0.12, BLACK],
 ];
 
+type Paints = InstanceType<typeof Painter>;
+
+/** The edges inside the door gaps face forwards / backwards, further out than the nose and the tail: dark, as a gap looks. */
+const gaps = (P: Paints): void => {
+  for (const end of ['front', 'rear'] as const)
+    P.end(end, [...GAPS_FOOT[end], ...GAPS], GAP);
+};
+
+/** Draw on the bonnet only. */
+const onBonnet = (ctx: CanvasRenderingContext2D, draw: () => void): void => {
+  ctx.save();
+  ctx.beginPath();
+  [...BONNET, ...BONNET.map(([z, x]): Pt => [z, -x]).reverse()].forEach(
+    ([z, x], i) => {
+      const [px, py] = kit.topPx(z, x);
+      if (i) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    },
+  );
+  ctx.clip();
+  draw();
+  ctx.restore();
+};
+
+const YELLOW = '#f6c70a';
+/** The yellow's paler edge: this strong where it meets the solid yellow, nothing at its far end. */
+const PALE = ['rgba(246, 199, 10, 0.5)', 'rgba(246, 199, 10, 0)'];
+/** Heights at z = 0: solid yellow from the belt down to / from the sill up to `solid`, faded out at `end`. */
+const SHOULDER = { solid: 0.79, end: 0.66 };
+const SILL = { solid: 0.36, end: 0.47 };
+/** The shoulder's yellow falls towards the nose with the window line, and ends behind the head lamp on a leaning edge. */
+const FALL = -0.025;
+const noseEnd = (y: number): Pt => [1.5 + 0.8 * (y - 0.75), y];
+/** Belt line: the pillars above it stay white. */
+const BELT: Pt[] = [
+  [B.z[0], 1.06],
+  [-1.4, 1.045],
+  [-0.6, 1.0],
+  [0.62, 0.965],
+  noseEnd(0.9),
+];
+/** Up-facing panels of the shoulder ([z, |x|]): under the windows to the tailgate, then the wing outside the bonnet. */
+const SHOULDER_TOP: Pt[] = [
+  [-2.6, 0.63],
+  [-2.46, 0.63],
+  [-2.15, 0.69],
+  [-1.4, 0.71],
+  [-1.0, 0.795],
+  [0.66, 0.795],
+  // The same leaning edge as on the side, over the wing's curve.
+  [1.6, 0.77],
+  [1.58, 0.837],
+  [1.57, 0.864],
+  [1.52, 0.915],
+  [1.49, 0.97],
+  [1.49, B.x[1]],
+  [-1.5, B.x[1]],
+  // Clear of slivers on the rear wing and of the rear bumper's top edge.
+  [-1.5, 0.885],
+  [-2.4, 0.885],
+  [-2.44, 0.71],
+  [-2.6, 0.69],
+];
+/** The front lip's top ([z, |x|]), ahead of the nose and of the ledge under the head lamps. */
+const LIP: Pt[] = [
+  [B.z[1], 0],
+  [2.13, 0],
+  [2.13, 0.4],
+  [2.065, 0.47],
+  [2.065, 0.56],
+  [2.12, 0.6],
+  [B.z[1], 0.6],
+];
+/** Bars across the rear pillar, square to its slope: [front edge at y = 1.2, colour], each back to the next. */
+const PILLAR_BARS: [number, string][] = [
+  [-1.66, RED],
+  [-1.8, GREY],
+  [-1.96, BLACK],
+  [-2.6, ''],
+];
+const PILLAR_LEAN = -0.5;
+/** Roof edge beside the pillar, on the top chart: height, and from / to |x|. */
+const ROOF_EDGE = { y: 1.36, x: [0.545, 0.66] };
+/** Bars across the bonnet, a shallow arrow: [z at x = 0, width along z, colour]. */
+const BONNET_BARS: [number, number, string][] = [
+  [1.52, 0.12, RED],
+  [1.4, 0.12, GREY],
+  [1.22, 0.18, BLACK],
+];
+const BONNET_SWEEP = 0.25;
+
+function paintBars(ctx: CanvasRenderingContext2D, base: string): void {
+  const P = new Painter(ctx);
+  /** A fade between two canvas points: the pale yellow at `from`, nothing at `to`. */
+  const fade = (from: Pt, to: Pt) => {
+    const g = ctx.createLinearGradient(...from, ...to);
+    PALE.forEach((c, i) => g.addColorStop(i, c));
+    return g;
+  };
+  const [z0, z1] = B.z;
+  const at = (y: number, z: number) => y + FALL * z;
+  for (const s of ['left', 'right'] as const) {
+    const px = (y: number, z = 0) => kit.sidePx(s, z, y);
+    const { solid, end } = SHOULDER;
+    P.side(
+      [...BELT, noseEnd(end - 0.04), [z0, at(end, z0)]],
+      fade(px(solid), px(end, FALL * (solid - end))),
+      s,
+    );
+    P.side(
+      rect(z0, SILL.solid, z1, SILL.end),
+      fade(px(SILL.solid), px(SILL.end)),
+      s,
+    );
+  }
+  P.side(
+    [...BELT, noseEnd(at(SHOULDER.solid, 1.5)), [z0, at(SHOULDER.solid, z0)]],
+    YELLOW,
+  );
+  P.side(rect(z0, B.y[0], z1, SILL.solid), YELLOW);
+  P.top(SHOULDER_TOP, YELLOW);
+  P.top(LIP, YELLOW);
+  for (let i = 0; i + 1 < PILLAR_BARS.length; i++) {
+    const edge = (n: number, y: number): Pt => [
+      PILLAR_BARS[n][0] + PILLAR_LEAN * (y - 1.2),
+      y,
+    ];
+    P.side(
+      [edge(i, 1.05), edge(i, 1.4), edge(i + 1, 1.4), edge(i + 1, 1.05)],
+      PILLAR_BARS[i][1],
+    );
+    const { y, x } = ROOF_EDGE;
+    P.top(
+      rect(Math.max(edge(i + 1, y)[0], -2.45), x[0], edge(i, y)[0], x[1]),
+      PILLAR_BARS[i][1],
+    );
+  }
+  for (const end of ['front', 'rear'] as const) {
+    const px = (y: number) =>
+      end === 'front' ? kit.frontPx(0, y) : kit.rearPx(0, y);
+    P.end(
+      end,
+      rect(0, SILL.solid, B.x[1], SILL.end),
+      fade(px(SILL.solid), px(SILL.end)),
+    );
+    P.end(end, rect(0, B.y[0], B.x[1], SILL.solid), YELLOW);
+  }
+  const tail = (y: number) => kit.rearPx(0, y);
+  const low = at(SHOULDER.solid, z0);
+  P.end(
+    'rear',
+    rect(0, at(SHOULDER.end, z0), B.x[1], low),
+    fade(tail(low), tail(at(SHOULDER.end, z0))),
+  );
+  P.end('rear', rect(0, low, B.x[1], 1.0), YELLOW);
+  P.end('rear', rect(SHOULDER_TOP[0][1], 1.0, B.x[1], BELT[0][1]), YELLOW);
+  gaps(P);
+  onBonnet(ctx, () => {
+    P.top(rect(0, 0, B.z[1], B.x[1]), base);
+    for (const [z, width, color] of BONNET_BARS)
+      P.top(
+        [
+          [z, 0],
+          [z - BONNET_SWEEP * B.x[1], B.x[1]],
+          [z + width - BONNET_SWEEP * B.x[1], B.x[1]],
+          [z + width, 0],
+        ],
+        color,
+      );
+  });
+}
+
 function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   baseCoat(ctx, info.base);
+  if (info.design === 'bars') paintBars(ctx, info.base);
   if (info.design !== 'own') return;
   const P = new Painter(ctx);
   for (const [front, color] of SLICES) {
@@ -96,33 +271,22 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     P.top(rect(B.z[0], X_SILL, cut(front, Y_SILL), B.x[1]), color);
   }
   P.end('rear', rect(0, B.y[0], B.x[1], B.y[1]), RED);
-  // The edges inside the door gaps face forwards / backwards, further out than the nose and the tail: dark, as a gap looks.
-  for (const end of ['front', 'rear'] as const)
-    P.end(end, [...GAPS_FOOT[end], ...GAPS], GAP);
+  gaps(P);
 
   const half = B.x[1];
-  ctx.save();
-  ctx.beginPath();
-  [...BONNET, ...BONNET.map(([z, x]): Pt => [z, -x]).reverse()].forEach(
-    ([z, x], i) => {
-      const [px, py] = kit.topPx(z, x);
-      if (i) ctx.lineTo(px, py);
-      else ctx.moveTo(px, py);
-    },
-  );
-  ctx.clip();
-  for (const [z, width, color] of BONNET_BANDS)
-    P.top(
-      [
-        [z - half * BONNET_LEAN, -half],
-        [z + half * BONNET_LEAN, half],
-        [z + width + half * BONNET_LEAN, half],
-        [z + width - half * BONNET_LEAN, -half],
-      ],
-      color,
-      false,
-    );
-  ctx.restore();
+  onBonnet(ctx, () => {
+    for (const [z, width, color] of BONNET_BANDS)
+      P.top(
+        [
+          [z - half * BONNET_LEAN, -half],
+          [z + half * BONNET_LEAN, half],
+          [z + width + half * BONNET_LEAN, half],
+          [z + width - half * BONNET_LEAN, -half],
+        ],
+        color,
+        false,
+      );
+  });
 }
 
 export const audiRs6Livery: CarAtlas = {
@@ -132,7 +296,7 @@ export const audiRs6Livery: CarAtlas = {
   paint,
   crew: (info) => ({
     main: info.base,
-    second: RED,
+    second: info.design === 'bars' ? YELLOW : RED,
     third: BLACK,
     motif: 'slant',
   }),

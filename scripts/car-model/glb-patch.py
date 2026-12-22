@@ -5,10 +5,12 @@ glb-to-parts-stl.py + stl-to-glb.mjs again (which read the same entries and give
 
 1. `gltf.parts` rules with `"from": "<material>"`: triangles of that built part inside the rule's x / y / z box, `arch` and
    `facing` (source coordinates, as in glb-to-parts-stl.py) move to the rule's `material`; onto the body they get the atlas UVs of
-   the chart they face.
-2. `atlas.chartBoxes` with `chart: "top"`: body triangles inside the box (centre, |x|) with normal y > minNy and z < maxNz
-   read the top chart.
-The shape is untouched. Running it twice changes nothing.
+   the chart they face. With `"whole": true` and `"move": [dx, dy, dz]` (same `material`): whole islands inside the box are moved
+   (a door mirror to its place on the door); body triangles keep their chart and read the paint of the new place. The box must
+   not reach the new place.
+2. `atlas.chartBoxes` with `chart: "top"`, `"front"` or `"rear"` (not `any`): body triangles inside the box (centre, |x|) with
+   normal y > minNy (top: and z < maxNz) read that chart.
+Nothing else of the shape is touched. Running it twice changes nothing.
 """
 import importlib.util
 import json
@@ -54,17 +56,36 @@ def project(D, chart):
     D[..., 7] = (C[chart][1] + v) / A['height']
 
 
+def shift(D, by, painted):
+    """Move corners D; painted ones take the UVs of the new place on the chart they are on."""
+    charts = []
+    for chart in C if painted else ():
+        S = D.copy()
+        project(S, chart)
+        charts.append((chart, np.abs(S[..., 6:] - D[..., 6:]).max((1, 2)) < 1e-4))
+    if painted and not np.any([m for _, m in charts], 0).all():
+        sys.exit('body triangles to move are on no chart')
+    D[..., :3] += by
+    for chart, m in charts:
+        S = D[m]
+        project(S, chart)
+        D[m] = S
+
+
 touched = set()
 for r in cfg['gltf']['parts'] if 'gltf' in cfg else []:
     if 'from' not in r:
         continue
     D = data[r['from']]
     T = (D[..., :3] - offset) / scale
-    c = T.mean(1)
+    lo = hi = T.mean(1)
+    if r.get('whole'):
+        iid, lo, hi, _ = parts.islands(T)
+        lo, hi = lo[iid], hi[iid]
     take = np.ones(len(T), bool)
     for k, ax in enumerate('xyz'):
         if ax in r:
-            take &= (c[:, k] >= r[ax][0]) & (c[:, k] <= r[ax][1])
+            take &= (lo[:, k] >= r[ax][0]) & (hi[:, k] <= r[ax][1])
     if 'arch' in r:
         take &= parts.arch_mask(T, r['arch'])
     if 'facing' in r:
@@ -73,6 +94,13 @@ for r in cfg['gltf']['parts'] if 'gltf' in cfg else []:
     if not take.any():
         continue
     M = D[take]
+    if 'move' in r:
+        if r['material'] != r['from']:
+            sys.exit('a rule with "from" and "move" keeps its material')
+        shift(M, np.array(r['move'], float) * scale, r['from'] == 'body')
+        D[take] = M
+        touched.add(r['from'])
+        continue
     if r['material'] == 'body':
         n = normals(M)
         k = np.abs(n).argmax(1)
@@ -88,21 +116,24 @@ for r in cfg['gltf']['parts'] if 'gltf' in cfg else []:
 
 D = data['body']
 c, n = D[..., :3].mean(1), normals(D)
-take = np.zeros(len(D), bool)
-for b in A.get('chartBoxes', []):
-    if b['chart'] != 'top':
-        continue
-    m = (n[:, 1] > b.get('minNy', 0)) & (n[:, 2] < b.get('maxNz', 2))
-    for v, k in ((abs(c[:, 0]), 'x'), (c[:, 1], 'y'), (c[:, 2], 'z')):
-        m &= (v >= b[k][0]) & (v <= b[k][1])
-    take |= m
-S = D[take]
-project(S, 'top')
-moved = np.abs(S[..., 6:] - D[take][..., 6:]).max((1, 2)) > 1e-5
-print(f'{moved.sum()} body triangles to the top chart')
-if moved.any():
-    D[np.flatnonzero(take)[moved]] = S[moved]
-    touched.add('body')
+for chart in ('top', 'front', 'rear'):
+    take = np.zeros(len(D), bool)
+    for b in A.get('chartBoxes', []):
+        if b['chart'] != chart or b.get('any'):
+            continue
+        m = n[:, 1] > b.get('minNy', 0)
+        if chart == 'top':
+            m &= n[:, 2] < b.get('maxNz', 2)
+        for v, k in ((abs(c[:, 0]), 'x'), (c[:, 1], 'y'), (c[:, 2], 'z')):
+            m &= (v >= b[k][0]) & (v <= b[k][1])
+        take |= m
+    S = D[take]
+    project(S, chart)
+    moved = np.abs(S[..., 6:] - D[take][..., 6:]).max((1, 2)) > 1e-5
+    print(f'{moved.sum()} body triangles to the {chart} chart')
+    if moved.any():
+        D[np.flatnonzero(take)[moved]] = S[moved]
+        touched.add('body')
 if not touched:
     sys.exit()
 
