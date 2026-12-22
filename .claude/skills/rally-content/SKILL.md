@@ -88,8 +88,8 @@ model, parts, livery, glTF import) lives in `cars/shared/`.
   `skoda_rally_wheel.glb` (the imported model's own rim, `--keep`) is on the Skoda Rally. For another wheel STL, re-measure
   the rim with cross-sections and adjust the strip rules in the script (print-only tubes / plates hide the brakes).
 - `model.rim`: `color`, `spokes`, `style` spoke|steel (the procedural wheel, until / unless a wheel GLB loads).
-- Livery = the car's atlas painter (`CarAtlas.paint`, rally-livery skill) with seeded colours from `cars/shared/livery.ts`
-  (`liveryInfo`: base + 2 accents; seed 0 = `model.paint`; no real brand logos).
+- Livery = the car's atlas painter (`CarAtlas.paint`, rally-livery skill) for the entries of the car's `model.paints`
+  (liveries, then factory colours; rally `DETAILS.md` -> Liveries; no real brand logos).
   Liveries carry **no numbers / lettering**: the car number + rally name are the door plate
   (`cars/shared/rally-badge.ts`, a decal projected onto the paint). Place it per car with `model.doorBadge`
   (`z`, `y`, optional `tilt` in degrees to follow a sloping body line, optional `over` parts it covers): imported cars take it from
@@ -100,7 +100,7 @@ model, parts, livery, glTF import) lives in `cars/shared/`.
 
 Free camera for close-ups / screenshots: add `&cam=x,y,z&look=x,y,z&fov=10&clean=1` (model space, +z nose, +x car's left; `clean=1` hides the panel; the panel's "Copy camera link" button copies the current view). Liveries (create / fix / debug): the `rally-livery` skill + `scripts/car-model/chart-probe.py`.
 
-Iterate at `/games/rally/car-viewer.html?car=<id>&seed=<n>&view=side&hull=1&wire=1` (Pose: steer / suspension;
+Iterate at `/games/rally/car-viewer.html?car=<id>&livery=<n>&view=side&hull=1&wire=1` (Pose: steer / suspension;
 Specs: numbers, torque / power chart, "Test drive" link; every section: rally `DETAILS.md` -> Tool pages). Physics changes -> rally-physics-tuning skill.
 Console: `__carViewer.model`.
 

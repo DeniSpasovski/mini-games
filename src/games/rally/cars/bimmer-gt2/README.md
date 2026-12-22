@@ -6,7 +6,7 @@ front bumper lip and side skirts (carbon, cut along the original texture's borde
 Specs follow the M3 GT2 (ALMS) race car (357 kW / 485 hp, 1,150 kg; [BMW M](https://www.bmw-m.com/en/topics/magazine-article-pool/bmw-m3-e92-e90-and-e93.html)),
 RWD V8, faster than the Bimmer M3 on every surface. Wheels, staggered like the race car: tarmac slicks (300/34 R18 front,
 310/41 R18 rear = 30/66-18 / 31/71-18) wear the model's own BBS mesh wheel (`bimmer_gt2_wheel.glb`); mixed (245/42 / 265/48 R18)
-and gravel (235/50 / 235/60 R17) wear the Bimmer M3 rim painted black. Livery: diagonal white / blue / red pixel blocks (our own artwork), pearl white behind the plate.
+and gravel (235/50 / 235/60 R17) wear the Bimmer M3 rim painted black. Liveries shared with the M3 (`shared/designs/`): diagonal white / blue / red pixel blocks (default, our own artwork), the flag and the tricolour stripes; plain classic colours.
 Body: 50k triangles (`targetTriangles`), simplified error under 1 mm; glass and lamps do not cast shadows.
 Released (no `hideInProd` in `CARS_LIST`).
 
@@ -25,8 +25,7 @@ npm run dev     # /games/rally/car-viewer.html?car=bimmer_gt2
 | File                | What                                                                         |
 | ------------------- | ---------------------------------------------------------------------------- |
 | `bimmer-gt2.ts`     | `CarDef`: drivetrain, tyres, set-ups, body-fitted hull, fallback body, glTF  |
-| `livery.ts`         | body atlas painter: pixel-block scheme + pearl rear + dark undercoat         |
-| `livery-pattern.ts` | the block pattern (pure data, seeded): bands, block sizes, rearward trails   |
+| `livery.ts`         | body atlas painter: this car's measurements for the shared Bimmer liveries   |
 | `profile.ts`        | baked boxy side profile: fallback body and street car of the city maps       |
 | `model.source.json` | GLB material -> part mapping, scale / offset, atlas layout (read at runtime) |
 

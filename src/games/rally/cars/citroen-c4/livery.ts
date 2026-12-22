@@ -10,10 +10,11 @@ import source from './model.source.json';
  * fenders and hood up to a line through the middle of the doors (leaning back 75 deg); red body behind it; a red piece at the
  * front end of the hood under a 1 cm white line, running straight down the nose 3 cm inside the headlamps; a dark-blue rear bumper under the bumper line, bounded by diagonals with a
  * white line (seen from behind only); white roof with a red square and a red edge that follows the door line.
- * All coordinates are model space (metres), measured on the model (see the constants).
+ * The second livery (`blend`) is red with blue corners and a white roof, the third (`sweep`) white with grey and red. All
+ * coordinates are model space (metres), measured on the model (see the constants).
  */
 const A = source.atlas;
-const { K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
+const { baseCoat, K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
 
 type Chart = 'left' | 'right' | 'top' | 'bottom' | 'front' | 'rear';
 /** Solid colour, or a linear gradient between two model-space points of the chart. */
@@ -151,21 +152,377 @@ const rect = (z0: number, z1: number, y0: number, y1: number): Pt[] => [
   [z0, y1],
 ];
 
-/** The colours of the two blocks (seed 0 = the car's own). */
-const blocks = (
-  info: LiveryInfo,
-  seed: number,
-): { red: string; blue: string } => ({
-  red: seed === 0 ? RED : info.accent,
-  blue: seed === 0 ? BLUE : info.accent2,
+/**
+ * Red car with blue front corners, windscreen pillars and rear quarters behind thin white lines, white roof. The rail over the
+ * rear window goes from the roof's white through a yellow and a red stripe to the blue.
+ */
+const BLEND = {
+  red: '#c80d14',
+  yellow: '#f2b01c',
+  white: '#e6e6e2',
+  blue: '#12338f',
+  black: '#17181b',
+  /** Width of the white lines. */
+  line: 0.022,
+  /** Front bumper: blue up to here, under the headlamps; its lip is black below `lip` (y). */
+  bumper: 0.61,
+  lip: 0.3,
+  /** Red middle of the front bumper, round the grille ([|x|, y]). */
+  middle: [
+    [0.5, 0.62],
+    [0.41, 0.54],
+    [0.41, 0.4],
+    [0.5, 0.29],
+  ] as Pt[],
+  /** Front edge of the blue on the flanks, from the window down to the top of the wheel arch ([z, y]). */
+  tail: [
+    [-1.14, 1.0],
+    [-1.22, 0.93],
+    [-1.43, 0.7],
+    [-1.43, 0],
+  ] as Pt[],
+  /** Roof rail: its inner and outer edge on top (|x|); the height of the outer edge along the car ([z, y]). */
+  rail: { x: [0.465, 0.55] as Pt },
+  fold: [
+    [0.17, 1.39],
+    [-1.07, 1.39],
+    [-1.27, 1.355],
+    [-1.45, 1.315],
+  ] as Pt[],
+  /** Front edges (z) of the yellow, the red and the blue at that outer edge, and how far they fall back across the rail. */
+  stripes: { z: [-1.07, -1.27, -1.45], back: 0.14, slope: 1.7 },
+  /** Windscreen pillars: blue in front of here (z), above the bonnet's corner ([z, y]). */
+  pillar: { z: 0.17, slope: 0.5, foot: [1.15, 0.985] as Pt, x: 0.575 },
+  roof: { z: [0.3, -1.95], x: 0.7, lamp: [-1.88, 0.53] as Pt },
+  /** Tailgate, red up to |x| and y, down to the bumper's crest; it ends on the flanks, at the line under the lamps ([z, y]). */
+  gate: [0.95, 0.96] as Pt,
+  corner: [
+    [-1.912, 0.9],
+    [-1.935, 0.722],
+  ] as Pt[],
+  crest: 0.722,
+  /** The door gaps (|x| from, y from / to) and the mirrors on the front and rear charts. */
+  gap: { x: 0.8, y: [0.3, 1.2] },
+  /** Door mirrors (z, y, |x| from). */
+  mirror: { z: [0.36, 0.6], y: [0.985, 1.13], x: 0.84 },
+  /** The bumper's top faces and the lower grille's bars: in front of this line round the bonnet ([z, |x|]). */
+  ledge: [
+    [1.6, 1.05],
+    [1.6, 0.78],
+    [1.82, 0.755],
+    [1.9, 0.69],
+    [1.97, 0.605],
+    [2.03, 0.47],
+    [Z_NOSE, 0.47],
+    [Z_NOSE, 1.05],
+  ] as Pt[],
+};
+
+/** The same shape on both halves of a chart laid across the car ([z, |x|] from above, [|x|, y] on the ends). */
+const across = (
+  ctx: CanvasRenderingContext2D,
+  chart: 'top' | 'front' | 'rear',
+  pts: Pt[],
+  style: Fill,
+): void => {
+  for (const s of [-1, 1])
+    fill(
+      ctx,
+      chart,
+      pts.map(([a, b]): Pt => (chart === 'top' ? [a, s * b] : [s * a, b])),
+      style,
+    );
+};
+
+function paintBlend(ctx: CanvasRenderingContext2D): void {
+  const { red, yellow, white, blue, black, line, bumper, lip } = BLEND;
+  const { middle, tail, rail, fold, stripes, pillar } = BLEND;
+  const { roof, gate, corner, crest, gap, mirror, ledge } = BLEND;
+  ctx.fillStyle = red;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  fill(ctx, 'bottom', rect(B.z[0], B.z[1], B.x[0], B.x[1]), '#2a2c2f');
+
+  // --- roof, rails and pillars ---
+  fill(ctx, 'top', rect(roof.z[1], roof.z[0], -roof.x, roof.x), white);
+  sides(ctx, rect(-1.3, 0.4, 1.2, 1.7), white);
+  for (const chart of ['front', 'rear'] as const)
+    fill(ctx, chart, rect(-1.05, 1.05, 1.05, 1.7), white);
+  stripes.z.forEach((z, i) => {
+    const style = [yellow, red, blue][i];
+    const [, y] = fold[i + 1];
+    const at = (h: number): Pt => [z + (y - h) * stripes.slope, h];
+    sides(ctx, [at(1.15), at(1.6), [Z_TAIL, 1.6], [Z_TAIL, 1.15]], style);
+    const [inner, outer] = rail.x;
+    across(
+      ctx,
+      'top',
+      [
+        [z - stripes.back, inner],
+        [z, outer],
+        [z + stripes.back, outer * 2 - inner],
+        [Z_TAIL, outer * 2 - inner],
+        [Z_TAIL, inner],
+      ],
+      style,
+    );
+  });
+  const top = (h: number): Pt => [
+    pillar.z + (h - fold[0][1]) * pillar.slope,
+    h,
+  ];
+  sides(ctx, [top(1.05), top(1.7), [1.3, 1.7], pillar.foot, [0.72, 1.0]], blue);
+  across(ctx, 'top', rect(pillar.z, 0.95, pillar.x, 0.76), blue);
+
+  // --- blue rear quarters behind a white line ---
+  const ahead = (pts: Pt[]) => pts.map(([a, b]): Pt => [a + line * 1.4, b]);
+  sides(ctx, [...ahead(tail), ...tail.slice().reverse()], white);
+  sides(
+    ctx,
+    [...tail, [Z_TAIL, 0], [Z_TAIL, 1.3], [-1.6, 1.3], [-1.3, 1.1]],
+    blue,
+  );
+  across(ctx, 'top', rect(Z_TAIL, -1.5, 0.66, 0.87), blue);
+  across(ctx, 'top', rect(Z_TAIL, roof.lamp[0], roof.lamp[1], 1.05), blue);
+
+  // --- tail: blue, the tailgate red between its lines ---
+  fill(ctx, 'rear', rect(-1.05, 1.05, 0, 1.2), blue);
+  fill(ctx, 'rear', rect(-gate[0], gate[0], crest - line, gate[1]), white);
+  fill(ctx, 'rear', rect(-gate[0], gate[0], crest, gate[1]), red);
+  fill(ctx, 'top', rect(Z_TAIL, roof.z[1], -0.72, 0.72), red);
+  const flank = (by: number): Pt[] => [
+    ...corner.map(([z, y], i): Pt => [z + by, i ? y - by : y]),
+    [Z_TAIL, crest - by],
+    [Z_TAIL, corner[0][1]],
+  ];
+  sides(ctx, flank(line), white);
+  sides(ctx, flank(0), red);
+
+  // --- front bumper: blue corners, red middle ---
+  for (const chart of ['left', 'right', 'front'] as const) {
+    const [a0, a1] = chart === 'front' ? [-1.05, 1.05] : [1.2, Z_NOSE];
+    fill(ctx, chart, rect(a0, a1, bumper, bumper + line), white);
+    fill(ctx, chart, rect(a0, a1, 0, bumper), blue);
+  }
+  across(ctx, 'top', ledge, blue);
+  const centre = (by: number): Pt[] => [
+    [0, bumper + line * 2],
+    ...middle.map(([x, y]): Pt => [x + by, y]),
+    [0, middle[3][1]],
+  ];
+  across(ctx, 'front', centre(line * 1.3), white);
+  across(ctx, 'front', centre(0), red);
+  for (const chart of ['left', 'right', 'front'] as const)
+    fill(
+      ctx,
+      chart,
+      rect(chart === 'front' ? -1.05 : 1.2, Z_NOSE, 0, lip),
+      black,
+    );
+  // The bar in the lower grille.
+  across(ctx, 'top', rect(2.03, Z_NOSE, 0, 0.46), black);
+  across(ctx, 'front', rect(0, 0.46, 0.46, 0.5), black);
+
+  // The edges inside the door gaps face forwards / backwards: dark, as a gap looks; the mirrors above them are black.
+  for (const chart of ['front', 'rear'] as const)
+    across(ctx, chart, rect(gap.x, 1.05, gap.y[0], gap.y[1]), black);
+  sides(ctx, rect(...(mirror.z as Pt), ...(mirror.y as Pt)), black);
+  across(ctx, 'top', rect(...(mirror.z as Pt), mirror.x, 1.05), black);
+}
+
+/**
+ * White car with a warm grey sweep: over the front wings and down the front of the doors, along the windows, and again over the
+ * rear quarters; red slashes beside it, a red panel on the bonnet's lip and red along the sills. Straight-edged shapes.
+ */
+const SWEEP = {
+  white: '#e4e4e1',
+  grey: '#64615e',
+  red: '#c4101a',
+  black: '#17181b',
+  /** Flanks ([z, y]). The grey over the front wing, from a slanted edge between the wheel arch and the headlamp, down to the sill, and back
+   * under the windows to a slanted end. */
+  front: [
+    [1.2, 0.64],
+    [1.423, 0.749],
+    [1.65, 0.86],
+    [1.65, 1.02],
+    [-0.8, 1.02],
+    [-0.68, 0.92],
+    [0.15, 0.82],
+    [0.21, 0.76],
+    [0.68, 0.2],
+    [1.2, 0.2],
+  ] as Pt[],
+  /** The rear quarter: under the window's rear end down to the foot of the tail lamp, and up the pillar behind the window. */
+  rear: [
+    [-1.1, 1.0],
+    [-1.155, 0.909],
+    [-1.95, 0.865],
+    [Z_TAIL, 0.865],
+    [Z_TAIL, 1.3],
+    [-1.8, 1.3],
+    [-1.69, 1.19],
+    [-1.4, 1.02],
+  ] as Pt[],
+  doorSlash: [
+    [0.2, 0.755],
+    [0.15, 0.815],
+    [-0.82, 0.93],
+    [-0.73, 0.875],
+  ] as Pt[],
+  doorLine: [
+    [0.39, 0.46],
+    [0.178, 0.71],
+    [-0.425, 0.795],
+    [0.09, 0.668],
+  ] as Pt[],
+  sill: [
+    [0.6, 0.2],
+    [0.5, 0.33],
+    [-0.73, 0.49],
+    [-0.93, 0.2],
+  ] as Pt[],
+  skirt: 0.255,
+  /** Bonnet ([z, |x|]): the red panel on its lip, the grey outside, the red slash on the edge of the two, a grey line. */
+  panel: [
+    [2.06, 0.385],
+    [1.95, 0.395],
+    [1.84, 0.43],
+  ] as Pt[],
+  wing: [
+    [2.06, 0.405],
+    [1.95, 0.415],
+    [1.82, 0.455],
+    [1.67, 0.5],
+    [1.05, 0.72],
+    [1.05, 0.8],
+    [1.62, 0.8],
+    [1.93, 0.62],
+    [1.98, 0.5],
+  ] as Pt[],
+  bonnetSlash: [
+    [1.68, 0.505],
+    [1.5, 0.585],
+    [1.44, 0.665],
+    [1.05, 0.745],
+    [1.05, 0.7],
+    [1.5, 0.555],
+  ] as Pt[],
+  bonnetLine: [
+    [1.76, 0.43],
+    [1.36, 0.53],
+    [1.27, 0.46],
+    [1.38, 0.5],
+  ] as Pt[],
+  /** Roof ([z, |x|]). */
+  roofSlash: [
+    [0.11, 0.5],
+    [-0.64, 0.5],
+    [-0.73, 0.385],
+    [0.02, 0.42],
+  ] as Pt[],
+  roofGrey: [
+    [-0.69, 0.5],
+    [-1.03, 0.5],
+    [-1.18, 0.36],
+    [-0.79, 0.385],
+  ] as Pt[],
+  roofLine: [
+    [-0.47, 0.37],
+    [-0.55, 0.325],
+    [-1.44, 0.28],
+    [-0.84, 0.36],
+  ] as Pt[],
+  /** Tailgate ([|x|, y]): grey beside the lamps, up to the tailgate's edge, a red slash at its end. */
+  tailGrey: [
+    [0.7, 0.725],
+    [0.66, 0.88],
+    [0.66, 1.0],
+    [0.4, 1.0],
+    [0.33, 0.725],
+  ] as Pt[],
+  tailSlash: [
+    [0.385, 1.0],
+    [0.355, 1.0],
+    [0.285, 0.725],
+    [0.315, 0.725],
+  ] as Pt[],
+  /** Nose ([|x|, y]): grey between the grilles, red bars in the upper one, a red line along the lower one's foot. */
+  noseGrey: [
+    [0, 0.665],
+    [0.37, 0.665],
+    [0.3, 0.6],
+    [0, 0.6],
+  ] as Pt[],
+  bars: [0.45, 0.665],
+  foot: { x: 0.47, y: [0.315, 0.365] },
+  lip: 0.3,
+  mirror: { z: [0.36, 0.6], y: [0.985, 1.13], x: 0.84 },
+};
+
+function paintSweep(ctx: CanvasRenderingContext2D): void {
+  const { white, grey, red, black, mirror, foot, lip } = SWEEP;
+  const body = rect(B.z[0], B.z[1], B.x[0], B.x[1]);
+  ctx.fillStyle = white;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  fill(ctx, 'bottom', body, '#2a2c2f');
+
+  // --- flanks ---
+  sides(ctx, SWEEP.front, grey);
+  sides(ctx, SWEEP.rear, grey);
+  sides(ctx, SWEEP.doorLine, grey);
+  sides(ctx, SWEEP.doorSlash, red);
+  sides(ctx, SWEEP.sill, red);
+  sides(ctx, rect(1.0, -1.2, 0, SWEEP.skirt), black);
+  sides(ctx, rect(1.4, Z_NOSE, 0, lip), black);
+  sides(ctx, rect(Z_TAIL, -1.6, 0, lip), black);
+  sides(ctx, rect(...(mirror.z as Pt), ...(mirror.y as Pt)), red);
+  // The post between the side windows.
+  sides(ctx, rect(-0.7, -0.45, 1.035, 1.4), black);
+
+  // --- from above: shoulders under the windows, bonnet, roof ---
+  across(ctx, 'top', rect(-0.75, 1.0, 0.76, 0.84), grey);
+  across(ctx, 'top', rect(-1.75, -1.5, 0.66, 0.87), grey);
+  across(ctx, 'top', rect(-0.6, 0.45, 0.8, 0.87), red);
+  across(ctx, 'top', rect(...(mirror.z as Pt), mirror.x, 1.05), red);
+  across(ctx, 'top', SWEEP.wing, grey);
+  across(ctx, 'top', SWEEP.bonnetSlash, red);
+  across(ctx, 'top', SWEEP.bonnetLine, grey);
+  across(ctx, 'top', [...SWEEP.panel, [1.84, 0], [2.06, 0]], red);
+  // The bar in the lower grille.
+  across(ctx, 'top', rect(2.03, Z_NOSE, 0, 0.46), black);
+  across(ctx, 'front', rect(0, 0.46, 0.46, 0.5), black);
+  across(ctx, 'top', SWEEP.roofSlash, red);
+  across(ctx, 'top', SWEEP.roofGrey, grey);
+  across(ctx, 'top', SWEEP.roofLine, grey);
+
+  // --- ends ---
+  across(ctx, 'front', rect(0.36, 0.8, 0.7, 0.98), grey);
+  across(ctx, 'front', rect(0, SWEEP.bars[0], SWEEP.bars[1], 0.787), red);
+  across(ctx, 'front', rect(0, 0.36, 0.78, 0.98), red);
+  across(ctx, 'front', SWEEP.noseGrey, grey);
+  across(ctx, 'front', rect(0, foot.x, foot.y[0], foot.y[1]), red);
+  across(ctx, 'rear', SWEEP.tailGrey, grey);
+  across(ctx, 'rear', SWEEP.tailSlash, red);
+  for (const chart of ['front', 'rear'] as const) {
+    across(ctx, chart, rect(0, 1.05, 0, lip), black);
+    // Door gaps, then the posts and the mirrors above them.
+    across(ctx, chart, rect(0.8, 1.05, lip, 0.98), black);
+    across(ctx, chart, rect(0.5, 0.8, 1.03, 1.38), black);
+    across(ctx, chart, rect(0.8, 1.05, 0.98, 1.2), red);
+  }
+}
+
+/** The colours of the two blocks (`team`: the colours given). */
+const blocks = (info: LiveryInfo): { red: string; blue: string } => ({
+  red: info.design === 'own' ? RED : info.accent,
+  blue: info.design === 'own' ? BLUE : info.accent2,
 });
 
-function paint(
-  ctx: CanvasRenderingContext2D,
-  info: LiveryInfo,
-  seed: number,
-): void {
-  const { red, blue } = blocks(info, seed);
+function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
+  if (info.design === 'plain') return baseCoat(ctx, info.base);
+  if (info.design === 'blend') return paintBlend(ctx);
+  if (info.design === 'sweep') return paintSweep(ctx);
+  const { red, blue } = blocks(info);
 
   ctx.fillStyle = red;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -183,7 +540,7 @@ function paint(
     ],
     blue,
   );
-  const yellow = seed === 0 ? YELLOW : info.accent;
+  const yellow = info.design === 'own' ? YELLOW : info.accent;
   const disc: Pt[] = Array.from({ length: 48 }, (_, i): Pt => {
     const a = (i / 48) * Math.PI * 2;
     return [
@@ -272,8 +629,22 @@ export const citroenC4Livery: CarAtlas = {
   height: Math.ceil(A.height * K),
   layout: A,
   paint,
-  crew(info, seed) {
-    const { red, blue } = blocks(info, seed);
+  crew(info) {
+    if (info.design === 'sweep')
+      return {
+        main: SWEEP.white,
+        second: SWEEP.red,
+        third: SWEEP.grey,
+        motif: 'slant',
+      };
+    if (info.design === 'blend')
+      return {
+        main: BLEND.red,
+        second: BLEND.blue,
+        third: BLEND.yellow,
+        motif: 'split',
+      };
+    const { red, blue } = blocks(info);
     return { main: red, second: blue, third: WHITE, motif: 'split' };
   },
 };

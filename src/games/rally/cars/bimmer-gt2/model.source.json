@@ -33,6 +33,14 @@
     },
     "chartBoxes": [
       {
+        "$comment": "bonnet nose above the head lamp: its steep last facets sat on the front chart (white there), so the flag livery's blue tip broke into shards (user view 2026-12-22) -> top chart",
+        "chart": "top",
+        "minNy": 0.02,
+        "x": [0.33, 0.76],
+        "y": [0.602, 0.72],
+        "z": [1.7, 2.06]
+      },
+      {
         "$comment": "belt-crease ledge under the quarter window (|x| 0.78 - 1.1, y 0.795 - 1.02, z -1.45 .. -0.1; its lower lip stays on the side chart, where the top table jumps to the flare below and painted a red line): its sloped triangles were on the side chart, where the ledge's tiny height range made the cell edge saw-tooth (red teeth in a light blue block, user view 2026-10-07) -> top chart, which holds the shoulder strip",
         "chart": "top",
         "minNy": 0.1,

@@ -1,3 +1,4 @@
+import { MAX_LIVERY } from '../cars/shared/livery';
 import { probePasses, probeScene } from '../engine/perf-probe';
 import '../game/ui-tokens.css';
 import '../game/hud.css';
@@ -208,7 +209,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     ...raw,
     stage: getStage(raw.stage).id,
     car: getCar(raw.car).id,
-    livery: paramInt(String(raw.livery), 0, 9999, 0),
+    livery: paramInt(String(raw.livery), 0, MAX_LIVERY, 0),
     spawn: /^(\d{1,6}(\.\d{1,3})?|[a-z][a-z0-9_-]{0,31})$/.test(raw.spawn)
       ? raw.spawn
       : 'start',

@@ -7,7 +7,7 @@ livery. In game it is **Mercedes 190E**: RWD, 1340 kg, 2.5 l four, five-speed, r
   tail lamps and the 6-spoke rim (de-cambered, centred on the hub).
 - **Removed:** the hood star, the grille badge, the three boot-lid badges, the steering-wheel badge and the hub-cap star (flattened).
   Also dropped: tyres, discs, calipers and the model's own springs and arms (the game draws its own wheels and coil-overs).
-- **Paint (ours):** one flat dark grey, other seeds recolour it; no logos or lettering.
+- **Paint (ours):** one flat colour, factory colours in `model.paints`; no logos or lettering.
 
 ![Front three-quarter](screenshots/front-34.jpg)
 

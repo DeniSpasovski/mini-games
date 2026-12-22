@@ -204,7 +204,7 @@ export function wayPaint(
   );
   // cut back to a survey plaza's rim: its lines run on over the plaza's paving to its own junctions (the survey has the
   // lanes painted through)
-  if (!w.plazaCut) return;
+  if (!w.plazaCut || w.plazaLined) return;
   const [p0, p1] = w.plazaCut;
   const a0 = p0 + (p0 > 0 ? 1.5 : 0);
   const b1 = L - p1 - (p1 > 0 ? 1.5 : 0);
@@ -1249,6 +1249,18 @@ export function plazaPaint(field: NetField, pl: Plaza, tiles: Tiles): void {
     // (the Queens Blvd junction's channelizing islands are hatched white)
     false,
   );
+  for (const { pts, yellow, width } of pl.lines)
+    for (let k = 0; k + 3 < pts.length; k += 2)
+      paintLine(
+        tiles,
+        surf,
+        pts[k],
+        pts[k + 1],
+        pts[k + 2],
+        pts[k + 3],
+        width ?? OUTLINE_W,
+        !!yellow,
+      );
 }
 
 /**
@@ -1269,12 +1281,19 @@ export function paintedMedians(
     }
     cx /= p.length / 2;
     cz /= p.length / 2;
-    return !net.plazas.some((pl) => inPolygon(pl.area, cx, cz));
+    // (a plaza with painted islands of its own has it already)
+    return !net.plazas.some(
+      (pl) =>
+        pl.islands.some((il) => il.kind === 'painted') &&
+        inPolygon(pl.area, cx, cz),
+    );
   });
   // (never across the parkway's lanes or its shoulder to the wall: an outline drawn over the stage road, 6 300 m)
   const surf = (x: number, z: number): number | undefined => {
-    const h = field.top(x, z)?.h;
-    if (h === undefined) return undefined;
+    const t = field.top(x, z);
+    // (nor on the grass of the raised median the hatch runs round)
+    if (!t || t.surface === 'grass') return undefined;
+    const h = t.h;
     const lim = field.limitedAt(x, z, h, 1.2, 1.5);
     return lim && lim.tpl.rank >= 9 ? undefined : h;
   };

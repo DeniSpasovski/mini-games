@@ -58,6 +58,8 @@ export interface EdgeData {
   deckWith?: string;
   /** Its gore wedge (`goreAt`) turns to island once wider than this (m), not `GORE_NOSE`: a narrow real island kept (`goreNose` patch). */
   goreNose?: number;
+  /** The edge it merges into at their shared node (`mergeInto` patch). */
+  mergeInto?: string;
 }
 
 export interface StageSpanData {
@@ -180,6 +182,11 @@ export type NetworkPatch =
    * (default 3.5): a narrower value keeps a thin real island (NYC roadbed) instead of paving it over.
    */
   | { op: 'goreNose'; edge: string; nose: number; note?: string }
+  /**
+   * The edge ends on the pavement edge of `into`, a road running on through their shared node, as a ramp merges
+   * (`mergeNodes`): a side road parting at an angle too flat for a mouth, where the two would lie over each other.
+   */
+  | { op: 'mergeInto'; edge: string; into: string; note?: string }
   | {
       op: 'plainSide';
       edge: string;
@@ -612,6 +619,11 @@ export interface NetworkDef {
     islands?: { kind: string; pts: number[] }[];
     /** OSM zebra crossings over it (x, z polylines): NYC ladder bars painted across each, inside the area. */
     crosswalks?: number[][];
+    /**
+     * Its painted lines traced on the aerial (x, z polylines): white, or `yellow`, `width` m (0.15). The ramps ending on
+     * it (no sidewalk) keep theirs up to its rim then, in place of running on over its paving.
+     */
+    lines?: { pts: number[]; yellow?: boolean; width?: number }[];
   }[];
   /**
    * Boxes [x0, x1, z0, z1] where the survey's spot heights (`survey.heights`, the city's aerial spot elevations) lie on

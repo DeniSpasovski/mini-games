@@ -363,7 +363,7 @@ export const galichicaMap: MapDef = {
       faceRoad: true,
     },
     {
-      asset: 'marker_post',
+      asset: 'marker_post_mk',
       every: 50,
       side: 'both',
       offset: 1.4,

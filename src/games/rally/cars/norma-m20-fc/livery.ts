@@ -5,26 +5,23 @@ import source from './model.source.json';
 
 /**
  * Runtime paint for the Norma M20 FC BODY (our own model, atlas layout in model.source.json): red with yellow stripes
- * (seed 0; any other paint is one flat colour). The stripes are cut in the mesh itself (scripts/car-model/norma-m20-fc/
+ * (`own`; any other paint is one flat colour). The stripes are cut in the mesh itself (scripts/car-model/norma-m20-fc/
  * body.py `accent`) and read one flat patch of the atlas (`atlas.flatParts`), so only that patch is painted here.
  * Floor, wing, cage and cockpit are separate parts.
  */
 const A = source.atlas;
-const { K, sidePx } = atlasKit(A);
+const { baseCoat, K, sidePx } = atlasKit(A);
 
 export const NORMA_RED = '#a3080f';
 const YELLOW = '#d98e00';
 /** Half size (m) of the stripe colour's patch round `atlas.flatParts.bodyaccent` on each side chart. */
 const PATCH = 0.1;
 
-function paint(
-  ctx: CanvasRenderingContext2D,
-  info: LiveryInfo,
-  seed = 0,
-): void {
+function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
+  if (info.design === 'plain') return baseCoat(ctx, info.base);
   ctx.fillStyle = info.base;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  if (seed !== 0) return;
+  if (info.design !== 'own') return;
   const [, y, z] = A.flatParts.bodyaccent;
   ctx.fillStyle = YELLOW;
   for (const side of ['left', 'right'] as const) {
@@ -44,8 +41,8 @@ export const normaM20FcLivery: CarAtlas = {
   height: Math.ceil(A.height * K),
   layout: A,
   paint,
-  crew: (info, seed) =>
-    seed === 0
+  crew: (info) =>
+    info.design === 'own'
       ? { main: info.base, second: YELLOW, third: '#eeeeea', motif: 'stripes' }
       : plainCrew(info.base),
 };

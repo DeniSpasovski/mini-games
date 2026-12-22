@@ -85,7 +85,7 @@ describe('rally crew in the seats', () => {
   test('dressed for the livery: its own colours, a motif where it has graphics', () => {
     const of = (id: string): CrewLivery => {
       const def = ALL_CARS.find((c) => c.id === id)!;
-      return crewLivery(def, liveryInfo(def, 0), 0);
+      return crewLivery(def, liveryInfo(def, 0));
     };
     expect(of('fiesta').motif).toBe('peaks');
     expect(of('lancer_evo_6').motif).toBe('stripes');
@@ -93,14 +93,17 @@ describe('rally crew in the seats', () => {
     const plain = of('peugeot_206');
     expect(plain.motif).toBe('plain');
     expect(plain.main).toBe(
-      ALL_CARS.find((c) => c.id === 'peugeot_206')!.model.paint,
+      ALL_CARS.find((c) => c.id === 'peugeot_206')!.model.paints[0].base,
     );
     // Every livery gives a motif and three different colours.
-    for (const c of ALL_CARS) {
-      const lv = crewLivery(c, liveryInfo(c, 0), 0);
-      expect(MOTIFS, c.id).toContain(lv.motif);
-      expect(new Set([lv.main, lv.second, lv.third]).size, c.id).toBe(3);
-    }
+    for (const c of ALL_CARS)
+      c.model.paints.forEach((p, i) => {
+        const lv = crewLivery(c, liveryInfo(c, i));
+        const what = `${c.id} ${p.name}`;
+        expect(MOTIFS, what).toContain(lv.motif);
+        expect(lv.motif === 'plain', what).toBe(!p.design);
+        expect(new Set([lv.main, lv.second, lv.third]).size, what).toBe(3);
+      });
   });
 
   test('every motif stays within the triangle budget', () => {
