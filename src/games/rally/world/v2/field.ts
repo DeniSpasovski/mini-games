@@ -1,3 +1,4 @@
+import { GapSkin } from './gap-skin';
 import { mouthPaved } from './mouths';
 import type { SurfaceId } from '../../physics/surfaces';
 import {
@@ -8,6 +9,7 @@ import {
   projectOnSegment,
   sampleAt,
   SegTable,
+  smoothstep,
   valueAt,
 } from './alignment';
 import {
@@ -15,12 +17,14 @@ import {
   goreAt,
   type Junction,
   type NaturalHeight,
+  type NetChannel,
   type Plaza,
   type Network,
   type Under,
   ST_DECK,
   ST_GROUND,
   scaleAt,
+  scaled,
   sectionT,
   ST_TUNNEL,
   WALL_CUT,
@@ -30,6 +34,7 @@ import {
   wallOff,
   type Way,
   worldT,
+  unpaved,
 } from './network';
 import { SINK_RAMP, SLAB_SINKS } from '../road-slab';
 import { LOW_OUT } from './relief';
@@ -106,12 +111,17 @@ const UNDER_DECK_GAP = 2.5;
  * level with it, the two would flicker. */
 const UNDER_LAND_LIFT = 0.04;
 /** City street space under a drawn road / sidewalk / junction / plaza: this far below its top (m). */
+/** Metres out from the stage road's edge over which a stage mouth's paving eases from the stage's height to its own. */
+const MOUTH_EDGE_EASE = 2.5;
+
 export const ROAD_UNDER = 0.1;
 
 /** Just past a kerbless pavement edge the drawn verge lies this much lower (m), easing back over EDGE_EASE m: the slab's
  * side (the skirt) shows, as on main's road slab. */
 const EDGE_DROP = 0.04;
 const EDGE_EASE = 0.6;
+/** The land this far behind a mouth's sidewalk corner lies no higher than the corner (m; `ground`). */
+const CORNER_VERGE = 1;
 /** `meshSink`: within this of a pavement edge (past its kerb) the drawn land stays EDGE_UNDER under the edge (m). */
 const EDGE_HOLD = 1;
 const EDGE_UNDER = 0.02;
@@ -258,6 +268,11 @@ interface ArmH {
   y: number;
   g: number;
   hw: number;
+  /** Its way at the cut: the sample and the fraction to the next. */
+  way: Way;
+  atEnd: boolean;
+  i: number;
+  f: number;
 }
 
 /** A limited-access mainline (motorway / trunk, not a link): streets meet it only by its ramps. */
@@ -272,6 +287,37 @@ export interface TopHit {
   nx: number;
   ny: number;
   nz: number;
+}
+
+/** An earth shoulder (`NetworkDef.shoulders`) lies this far under the paving's level (m)... */
+const SHOULDER_DIP = 0.06;
+/** ... and eases back to the land over this many metres past its width. */
+const SHOULDER_FADE = 1.5;
+/** ... and holds the land this far in from its line too (m), where the paving ends just short of it. */
+const SHOULDER_SEAM = 0.4;
+
+/** The outline of a channel's fill with the road surface at its points (`NetField.gapLevel`). */
+interface GapRim {
+  poly: number[];
+  xs: number[];
+  zs: number[];
+  hs: number[];
+}
+
+/** Such a rim is read this often along its sides (m). */
+const GAP_RIM_STEP = 1;
+
+/** The level a gap's rim gives (x, z): its points' heights weighted by inverse squared distance. */
+function rimLevel(g: GapRim, x: number, z: number): number {
+  let sw = 0;
+  let sh = 0;
+  for (let k = 0; k < g.hs.length; k++) {
+    const d2 = (x - g.xs[k]) ** 2 + (z - g.zs[k]) ** 2;
+    if (d2 < 1e-6) return g.hs[k];
+    sw += 1 / d2;
+    sh += g.hs[k] / d2;
+  }
+  return sh / sw;
 }
 
 /**
@@ -1373,11 +1419,26 @@ export class NetField {
           w.y,
           Math.min(L, Math.max(0, s + (a.atEnd ? -2 : 2))),
         );
+        const i = sampleAt(w.al, s);
+        const f = Math.min(
+          1,
+          (s - w.al.s[i]) / (w.al.s[i + 1] - w.al.s[i] || 1),
+        );
+        // (`throughJunctions`: where the way really ends and the way it points there - a lane curving into its node ends
+        // up to 1.6 m off the arm's straight line)
+        const own = this.net.throughJunctions && !j.mouth;
+        const at = (v: ArrayLike<number>) => v[i] + (v[i + 1] - v[i]) * f;
+        const [tx, tz] = [at(w.al.tx), at(w.al.tz)];
+        const l = Math.hypot(tx, tz) * (a.atEnd ? -1 : 1);
         return {
-          px: a.ox + a.dx * a.cut,
-          pz: a.oz + a.dz * a.cut,
-          dx: a.dx,
-          dz: a.dz,
+          way: w,
+          atEnd: a.atEnd,
+          i,
+          f,
+          px: own ? at(w.al.x) : a.ox + a.dx * a.cut,
+          pz: own ? at(w.al.z) : a.oz + a.dz * a.cut,
+          dx: own ? tx / l : a.dx,
+          dz: own ? tz / l : a.dz,
           y,
           g: (y2 - y) / 2,
           hw: Math.max(a.hwL, a.hwR),
@@ -1388,6 +1449,11 @@ export class NetField {
 
   /** Junction paving height at (x, z) (extrapolated outside the polygon too: the corners use it). */
   junctionHeight(j: Junction, x: number, z: number): number {
+    if (j.mouth) return this.mouthHeight(j, x, z);
+    // (`throughJunctions`: at an arm's end its own height alone: with the other arms blended in, the paving misses the
+    // way it meets and a slit of ground shows across the lane)
+    const exact = this.net.throughJunctions;
+    const ease = exact ? 1e-4 : 0.25;
     let sw = 0;
     let sh = 0;
     for (const a of this.armH[j.index]) {
@@ -1397,12 +1463,77 @@ export class NetField {
       const t = ux * a.dz - uz * a.dx;
       const lat = Math.max(0, Math.abs(t) - a.hw);
       const d = Math.hypot(u, lat);
-      const w = 1 / (d * d + 0.25);
+      const w = 1 / (d * d + ease);
       sw += w;
-      sh += w * (a.y + a.g * u);
+      let y = a.y;
+      if (exact) {
+        // (across it as the way is banked and crowned there)
+        const { paveL, paveR } = a.way.sec;
+        const tw = Math.max(-paveR, Math.min(paveL, a.atEnd ? -t : t));
+        y = this.net.surfaceAt(a.way, a.i, a.f, tw);
+      }
+      sh += w * (y + a.g * u);
     }
     return sw ? sh / sw : 0;
   }
+
+  /**
+   * A stage mouth's paving height (`Junction.mouth`): the stage's surface at its edge (beyond it, its edge's height),
+   * easing onto the side way's own surface (beyond its pavement, its edge's height) along the way, from where that line
+   * of it leaves the stage edge to the cut - so the paving meets the way's own surface at the cut with no step, however
+   * skewed the mouth (eased by the distance from the stage edge, the far side of a skewed mouth reached the cut short
+   * of the way's height: a 0.7 m step at the hotel lane, Vodno 448 m).
+   */
+  private mouthHeight(j: Junction, x: number, z: number): number {
+    const net = this.net;
+    let st = net.stage;
+    const m = j.mouth!;
+    const w = m.way;
+    const near = this.closest(this.segs, this.mouthBest, x, z);
+    let p = near.get(st.index);
+    // (a through road's mouth, `Junction.mouth.host`: the nearer of its two ways)
+    if (m.host) {
+      p = undefined;
+      for (const h of m.host) {
+        const c = near.get(h.index);
+        if (c && (!p || c.d < p.d)) {
+          st = h;
+          p = c;
+        }
+      }
+    }
+    const q = near.get(w.index);
+    if (!p || !q) {
+      const a = this.armH[j.index][0];
+      return a.y + a.g * ((x - a.px) * a.dx + (z - a.pz) * a.dz);
+    }
+    const he = net.surfaceAt(
+      st,
+      p.i,
+      p.f,
+      Math.max(-st.sec.paveR, Math.min(st.sec.paveL, p.t)),
+    );
+    const qt = Math.max(-w.sec.paveR, Math.min(w.sec.paveL, q.t));
+    const hw = net.surfaceAt(w, q.i, q.f, qt);
+    // (along the arm, away from the node; its left is the way's left when the way starts here)
+    const d = m.atEnd ? w.al.length - q.s : q.s;
+    const ta = m.atEnd ? -qt : qt;
+    const hwL = m.atEnd ? w.sec.paveR : w.sec.paveL;
+    const hwR = m.atEnd ? w.sec.paveL : w.sec.paveR;
+    const u = (ta + hwR) / (hwL + hwR || 1);
+    const c = m.cR + (m.cL - m.cR) * u;
+    // (and beside the stage road's edge it keeps the stage's height, easing off over MOUTH_EDGE_EASE out from it: a
+    // skewed mouth's corner runs on along the edge past where the way's own height took over - Vodno 117 m, the
+    // ribbon's edge stood 35-65 cm over the corner's paving)
+    const out = Math.abs(p.t) - (p.t > 0 ? st.sec.paveL : st.sec.paveR);
+    const f =
+      smoothstep(c, Math.max(c + 1, m.cut), d) *
+      smoothstep(0, MOUTH_EDGE_EASE, out);
+    return he + (hw - he) * f;
+  }
+
+  /** `mouthHeight`'s own nearest-segment answers (its callers may be walking `best`). */
+  private mouthBest = new Map<number, Projection>();
 
   /** Nearest segment per way near (x, z): fills `best` (way index -> projection). */
   private nearest(x: number, z: number): Map<number, Projection> {
@@ -1499,7 +1630,7 @@ export class NetField {
         f: 0,
         d: 0,
       });
-      if (w.k) pr.t = sectionT(w, pr.i, pr.f, pr.t);
+      if (scaled(w)) pr.t = sectionT(w, pr.i, pr.f, pr.t);
       best.set(wi, pr);
     }
     return best;
@@ -1529,6 +1660,31 @@ export class NetField {
       return (x - al.x[k]) * al.tx[k] + (z - al.z[k]) * al.tz[k] > reach;
     }
     return false;
+  }
+
+  /**
+   * Past a way's end: its fill slope carried round the end, measured from the end's foot (the bank ends in a cone).
+   * Stopped square at the end, the land past it fell away at once: a gully down the slope from a junction's corner
+   * (Vodno's 2 000 m hairpin). Only a paved way on the ground with no wall there, on a `carvedLand` map; -Infinity
+   * elsewhere.
+   */
+  private endFill(w: Way, p: Projection, x: number, z: number): number {
+    const al = w.al;
+    const k = p.i === 0 && p.f <= 0 ? 0 : al.n - 1;
+    if (w.st[k] !== ST_GROUND || w.tpl.pave === 'terrain' || w.tpl.footpath)
+      return -Infinity;
+    const left = p.t >= 0;
+    if (w.wall[left ? 0 : 1][k] !== 0) return -Infinity;
+    const footW = left ? w.sec.footL : w.sec.footR;
+    const sg = k === 0 ? -1 : 1;
+    const past = ((x - al.x[k]) * al.tx[k] + (z - al.z[k]) * al.tz[k]) * sg;
+    const d = Math.hypot(Math.max(0, Math.abs(p.t) - footW), past);
+    if (d >= BETWEEN_MAX) return -Infinity;
+    const t = Math.sign(p.t) * Math.min(Math.abs(p.t), footW);
+    const i = k === 0 ? 0 : al.n - 2;
+    return (
+      this.net.surfaceAt(w, i, k === 0 ? 0 : 1, t) - d / w.tpl.daylight.fill
+    );
   }
 
   /** Height of way `w`'s gore wedge at projection p: its pavement edge eased onto the host's edge (as the mesh). */
@@ -1611,6 +1767,9 @@ export class NetField {
 
   private groundAt(x: number, z: number, skip?: Way): number {
     const net = this.net;
+    // (a car park, `pavedLots`: its paving's level all over, no verge or sidewalk of the street it opens onto)
+    const lot = this.lotAt(x, z);
+    if (lot) return lot.height(x, z);
     let foot = Infinity;
     let cap = Infinity;
     // (the caps a strip between two roads' edges keeps: a deck's soffit, a wall's foot - not the bank rising behind a
@@ -1620,6 +1779,8 @@ export class NetField {
     // (each road's own cut / fill slope from its foot: dropped inside a narrow strip, whose plane runs edge to edge)
     let dayCap = Infinity;
     let dayFloor = -Infinity;
+    // (past a way's end, `endFill`: only where no road on the ground owns the land)
+    let endFloor = -Infinity;
     let strip = false;
     // a cut wall carrying a street's edge: the land right behind it drops to the wall's road (hidden under the coping),
     // so no terrain triangle of the street can poke through the wall's face
@@ -1669,7 +1830,12 @@ export class NetField {
       return this.natural(x, z);
     for (const [wi, p] of near) {
       const w = net.ways[wi];
-      if (w === skip || this.beyondEnds(w, p, x, z)) continue;
+      if (w === skip) continue;
+      if (this.beyondEnds(w, p, x, z)) {
+        if (net.carvedLand)
+          endFloor = Math.max(endFloor, this.endFill(w, p, x, z));
+        continue;
+      }
       const k = p.f < 0.5 ? p.i : p.i + 1;
       const st = w.st[k];
       if (
@@ -1885,7 +2051,9 @@ export class NetField {
           cap = Math.min(cap, top + 0.15 + back / dl.cut);
         }
       } else if (wt === WALL_FILL) {
-        if (d < wo) floor = Math.max(floor, E);
+        // (a wall right at the asphalt's edge, `edgeWalls`: the land in front of its face is the lower one)
+        if (d < (net.edgeWallAt(w, k, left ? 0 : 1) ? 0 : wo))
+          floor = Math.max(floor, E);
       } else {
         dayCap = Math.min(dayCap, E + d / dl.cut);
         dayFloor = Math.max(dayFloor, E - d / dl.fill);
@@ -1925,9 +2093,27 @@ export class NetField {
       onMesh = true;
       foot = Math.min(foot, ud - UNDER_SINK);
     }
+    // (a space lanes enclose, `Network.channels`: under its paving and islands, whatever sidewalk a road had there)
+    const chan = net.channels.length > 0 ? this.channelAt(x, z) : undefined;
+    if (chan) {
+      const g = this.channelLevel(chan.c, x, z);
+      if (!Number.isNaN(g)) {
+        onMesh = true;
+        foot = Math.min(foot, g - SINK);
+      }
+    }
     for (const ji of this.jgrid.at(x, z)) {
       const j = net.junctions[ji];
-      if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
+      // (a mouth's sidewalk corners stand on open land, not between two roads' sidewalks: the land a little way
+      // behind them is held down with them, or the bank's edge runs ragged along the sidewalk's back)
+      const pad = j.mouth ? CORNER_VERGE : 0;
+      if (
+        x < j.minX - pad ||
+        x > j.maxX + pad ||
+        z < j.minZ - pad ||
+        z > j.maxZ + pad
+      )
+        continue;
       if (inPolygon(j.poly, x, z)) {
         const jh = this.junctionHeight(j, x, z);
         if (jh < ownedTop - UNDER_PLAZA) continue;
@@ -1936,7 +2122,10 @@ export class NetField {
         continue;
       }
       for (const c of j.corners)
-        if (inPolygon(c.poly, x, z)) {
+        if (
+          inPolygon(c.poly, x, z) ||
+          (pad > 0 && polygonDistance(c.poly, x, z) < pad)
+        ) {
           const jh = this.junctionHeight(j, x, z);
           if (jh >= ownedTop - UNDER_PLAZA)
             foot = Math.min(foot, jh + c.rise - SINK);
@@ -1954,7 +2143,12 @@ export class NetField {
       const dh = Math.abs(a.E - b.E);
       if (a.dp + b.dp < this.stripMax(a, b)) {
         // (a raised planting bed between the two carriageways, `medianBeds`: the plane that far over their edges)
-        const plane = stripHeight(a.Ep, b.Ep, a.dp, b.dp) + this.bedRise(a, b);
+        // (beside the map's own stage ribbon, which draws no slab side down to a lower road: the plane itself -
+        // stepped down to the lower edge, a 2 m pit beside the stage where a mouth opens its verge, Vodno 455-460 m)
+        const plane =
+          (net.stageRibbon && (a.w.stage || b.w.stage)
+            ? a.Ep + ((b.Ep - a.Ep) * a.dp) / Math.max(1e-6, a.dp + b.dp)
+            : stripHeight(a.Ep, b.Ep, a.dp, b.dp)) + this.bedRise(a, b);
         strip = true;
         cap = Math.min(cap, plane);
         floor = plane;
@@ -1966,7 +2160,9 @@ export class NetField {
         // (no higher than the face the slab side can draw: a taller drop keeps its bank)
         cap = Math.min(cap, Math.min(a.E, b.E));
         floor = Math.min(floor, Math.min(a.E, b.E));
-      } else {
+      } else if (!net.carvedLand) {
+        // (on a carved hillside, `NetworkDef.carvedLand`, the land between two roads is a spur with its own banks: no
+        // pit dug down to road level with its sides standing where the two roads stop facing each other)
         const between = Math.max(a.E, b.E) + BETWEEN_HUMP;
         cap = Math.min(cap, between);
         floor = Math.min(floor, between);
@@ -2010,7 +2206,8 @@ export class NetField {
           if (d < BETWEEN_MAX && d > 0.01)
             sides.push(ax + ex * t, az + ez * t, d);
         }
-        if (bd >= BETWEEN_MAX || bd < 0.01) continue;
+        // (on the outline itself too: skipped there, a grid point that fell on it dropped to the land, a pit 3.5 m deep)
+        if (bd >= BETWEEN_MAX) continue;
         const E = this.junctionHeight(j, bx, bz);
         if (E < ownedTop - UNDER_PLAZA) continue;
         const dl = j.arms[0].way.tpl.daylight;
@@ -2061,9 +2258,19 @@ export class NetField {
           (!b || e.d < b.d)
         )
           b = e;
-      if (b && a.d + b.d < this.stripMax(a, b)) {
+      // (not in a paved gap, `levelGaps`: its land is the paving's level from its whole rim, or the strip's plane
+      // ends in a step where it meets the gap's)
+      if (
+        b &&
+        a.d + b.d < this.stripMax(a, b) &&
+        Number.isNaN(this.gapLevel(x, z))
+      ) {
+        // (beside the map's own stage ribbon, which draws no slab side down to a lower road: a plane edge to edge)
+        const ribbon = net.stageRibbon && (a.w.stage || b.w.stage);
         return Math.min(
-          stripHeight(a.E, b.E, a.d, b.d) + this.bedRise(a, b),
+          (ribbon
+            ? a.E + ((b.E - a.E) * a.d) / Math.max(1e-6, a.d + b.d)
+            : stripHeight(a.E, b.E, a.d, b.d)) + this.bedRise(a, b),
           hard,
           capNear,
         );
@@ -2094,10 +2301,20 @@ export class NetField {
           let h = v.h;
           for (const o of side) {
             if (o.vx * v.vx + o.vz * v.vz >= -0.3) continue;
+            // (the map's own stage ribbon draws no slab side down to a lower road: its verge keeps a bank, the strip
+            // a plane edge to edge - stepped down to the lower road it stood floating over a 2 m pit, Vodno 453-460 m
+            // beside the hotel lane)
+            const ribbon = net.stageRibbon && v.w.stage;
             if (v.d + o.dp < STRIP_MAX)
               // (a narrow strip: the verge is part of the strip edge to edge)
-              h = Math.min(h, stripHeight(v.E, o.Ep, v.d, o.dp));
+              h = Math.min(
+                h,
+                ribbon
+                  ? v.E + ((o.Ep - v.E) * v.d) / (v.d + o.dp)
+                  : stripHeight(v.E, o.Ep, v.d, o.dp),
+              );
             else if (
+              !ribbon &&
               v.E - o.E > STEP_MIN &&
               v.E - o.E <= STEP_FACE &&
               v.E - o.E > (v.d + o.d) * STEP_SLOPE
@@ -2111,7 +2328,7 @@ export class NetField {
     let h = this.natural(x, z);
     if (!strip) {
       cap = Math.min(cap, dayCap);
-      floor = Math.max(floor, dayFloor);
+      floor = Math.max(floor, dayFloor, owned ? -Infinity : endFloor);
     }
     // (a gore island, wherever it lies - not only between the two nearest edges: no strip of the old land left
     // between a road's fill slope and the graded island, the far end of the run-out, 7 690 m)
@@ -2133,7 +2350,206 @@ export class NetField {
     }
     if (floor > h) h = floor;
     if (cap < h) h = cap;
+    // (a paved gap between lanes, `levelGaps`: the land is the paving's level from its rim, no hollow or hump)
+    const gap = this.gapLevel(x, z);
+    if (!Number.isNaN(gap)) h = gap;
+    h = this.shoulderLevel(x, z, h);
     return Math.min(h, hard);
+  }
+
+  private shoulderRims?: {
+    line: number[];
+    width: number;
+    hs: number[];
+    /** Metres along the line at each point. */
+    ss: number[];
+    box: [number, number, number, number];
+  }[];
+
+  /**
+   * The land on an earth shoulder (`NetworkDef.shoulders`): SHOULDER_DIP under the paving's level at the nearest point
+   * of its edge line, out to its width, then easing back to the land `h` over SHOULDER_FADE m.
+   */
+  shoulderLevel(x: number, z: number, h: number): number {
+    const list = this.net.shoulders;
+    if (!list.length) return h;
+    this.shoulderRims ??= list.map(({ line, width }) => {
+      const hs: number[] = [];
+      const ss: number[] = [0];
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let z0 = Infinity;
+      let z1 = -Infinity;
+      const n = line.length / 2;
+      for (let k = 0; k < n; k++) {
+        const px = line[k * 2];
+        const pz = line[k * 2 + 1];
+        const a = Math.max(0, k - 1);
+        const b = Math.min(n - 1, k + 1);
+        const tx = line[b * 2] - line[a * 2];
+        const tz = line[b * 2 + 1] - line[a * 2 + 1];
+        const l = Math.hypot(tx, tz) || 1;
+        // (the paving's level a little in from its edge, on the line's right)
+        let y: number | undefined;
+        for (const t of [0.25, 0.6, 1.2])
+          y ??= this.top(px - (tz / l) * t, pz + (tx / l) * t)?.h;
+        hs.push(y ?? NaN);
+        if (k)
+          ss.push(
+            ss[k - 1] + Math.hypot(px - line[k * 2 - 2], pz - line[k * 2 - 1]),
+          );
+        x0 = Math.min(x0, px);
+        x1 = Math.max(x1, px);
+        z0 = Math.min(z0, pz);
+        z1 = Math.max(z1, pz);
+      }
+      const r = width + SHOULDER_FADE;
+      return {
+        line,
+        width,
+        hs,
+        ss,
+        box: [x0 - r, x1 + r, z0 - r, z1 + r] as [
+          number,
+          number,
+          number,
+          number,
+        ],
+      };
+    });
+    for (const sh of this.shoulderRims) {
+      const [bx0, bx1, bz0, bz1] = sh.box;
+      if (x < bx0 || x > bx1 || z < bz0 || z > bz1) continue;
+      const L = sh.line;
+      let best = Infinity;
+      let lat = 0;
+      let ref = NaN;
+      let along = 0;
+      for (let k = 0; k + 3 < L.length; k += 2) {
+        const ax = L[k];
+        const az = L[k + 1];
+        const tx = L[k + 2] - ax;
+        const tz = L[k + 3] - az;
+        const l2 = tx * tx + tz * tz;
+        const raw = ((x - ax) * tx + (z - az) * tz) / l2;
+        // (past the line's ends: no shoulder)
+        if (raw < 0 && k === 0) continue;
+        if (raw > 1 && k + 4 >= L.length) continue;
+        const t = Math.min(1, Math.max(0, raw));
+        const d = Math.hypot(x - ax - tx * t, z - az - tz * t);
+        if (d >= best) continue;
+        best = d;
+        // (left of the line's direction: +)
+        lat = ((x - ax) * tz - (z - az) * tx) / Math.sqrt(l2);
+        ref = sh.hs[k / 2] + (sh.hs[k / 2 + 1] - sh.hs[k / 2]) * t;
+        along = sh.ss[k / 2] + (sh.ss[k / 2 + 1] - sh.ss[k / 2]) * t;
+      }
+      // (a point between the paving's edge and the line fell to the hillside: a pit one terrain cell wide, 3.5 m deep)
+      if (lat <= -SHOULDER_SEAM || Number.isNaN(ref)) continue;
+      // (eased in and out over its first and last metres, no step across the land at its ends)
+      const end = Math.min(along, sh.ss[sh.ss.length - 1] - along);
+      const f =
+        (1 - smoothstep(sh.width, sh.width + SHOULDER_FADE, lat)) *
+        smoothstep(0, SHOULDER_FADE * 2, end);
+      if (f <= 0) continue;
+      h += (ref - SHOULDER_DIP - h) * f;
+    }
+    return h;
+  }
+
+  private gapRimsBuilding = false;
+  private gapRims?: GapRim[];
+
+  /**
+   * The land in a paved gap between lanes (`NetworkDef.levelGaps`): the map's own by their `GapSkin`; a channel's fill
+   * the road surface at the outline's points (they lie under the ribbons round it), weighted by inverse squared
+   * distance; NaN outside every gap.
+   */
+  private gapLevel(x: number, z: number): number {
+    const gaps = this.net.levelGaps;
+    if (!gaps.length) return NaN;
+    for (const s of this.gapSkins()) if (s.has(x, z)) return s.height(x, z);
+    if (!this.gapRims) {
+      // (the roads' own surfaces at the rims: a channel's paving is laid from this, it does not count here)
+      this.gapRimsBuilding = true;
+      this.gapRims = gaps.slice(this.net.pavedGaps.length).map((poly) => {
+        const xs: number[] = [];
+        const zs: number[] = [];
+        const hs: number[] = [];
+        // (along each side, not only at the corners: between two corners far apart the paving's edge can stand well
+        // over their level, a step at the rim)
+        const n = poly.length >> 1;
+        for (let k = 0; k < n; k++) {
+          const x0 = poly[k * 2];
+          const z0 = poly[k * 2 + 1];
+          const x1 = poly[((k + 1) % n) * 2];
+          const z1 = poly[((k + 1) % n) * 2 + 1];
+          const m = Math.max(
+            1,
+            Math.ceil(Math.hypot(x1 - x0, z1 - z0) / GAP_RIM_STEP),
+          );
+          for (let q = 0; q < m; q++) {
+            const x = x0 + ((x1 - x0) * q) / m;
+            const z = z0 + ((z1 - z0) * q) / m;
+            const h = this.top(x, z)?.h;
+            if (h === undefined) continue;
+            xs.push(x);
+            zs.push(z);
+            hs.push(h);
+          }
+        }
+        return { poly, xs, zs, hs };
+      });
+      this.gapRimsBuilding = false;
+    }
+    for (const g of this.gapRims) {
+      if (!g.hs.length || !inPolygon(g.poly, x, z)) continue;
+      return rimLevel(g, x, z);
+    }
+    return NaN;
+  }
+
+  private skins?: GapSkin[];
+  private skinsBuilding = false;
+
+  /** The surface of each gap the map paves between lanes (`Network.pavedGaps`), in their order. */
+  gapSkins(): GapSkin[] {
+    if (this.skins) return this.skins;
+    // (a lot's rim lies on the land without it)
+    if (this.skinsBuilding) return [];
+    this.skinsBuilding = true;
+    const lots = new Set(this.net.pavedLots);
+    this.skins = this.net.pavedGaps.map(
+      (poly) =>
+        new GapSkin(
+          poly,
+          (x, z) => {
+            const t = this.top(x, z);
+            return t?.surface === 'tarmac' ? t.h : undefined;
+          },
+          lots.has(poly) ? (x, z) => this.ground(x, z) : undefined,
+        ),
+    );
+    this.skinsBuilding = false;
+    // (heights asked for meanwhile are the land's without the lots)
+    this.groundMemo.fill(NaN);
+    return this.skins;
+  }
+
+  /** (x, z) lies on a car park (`NetworkDef.pavedLots`): no kerb, sidewalk or corner of a street there. */
+  onLot(x: number, z: number): boolean {
+    return !!this.lotAt(x, z);
+  }
+
+  private lotAt(x: number, z: number): GapSkin | undefined {
+    if (!this.net.pavedLots.length) return undefined;
+    for (const s of this.gapSkins()) if (s.landAt && s.has(x, z)) return s;
+    return undefined;
+  }
+
+  /** (x, z) lies on such a gap's asphalt: a lane's edge meets it flush. */
+  gapPaved(x: number, z: number): boolean {
+    return this.gapSkins().some((s) => s.has(x, z));
   }
 
   /** The widest strip drawn as one plane between these two edges: wider across a raised planting bed (`medianBeds`). */
@@ -2279,7 +2695,15 @@ export class NetField {
     }
     for (const ji of this.jgrid.at(x, z)) {
       const j = this.net.junctions[ji];
-      if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
+      // (EDGE_HOLD round its box: a corner of the paving is held as its edges are)
+      if (
+        x < j.minX - EDGE_HOLD ||
+        x > j.maxX + EDGE_HOLD ||
+        z < j.minZ - EDGE_HOLD ||
+        z > j.maxZ + EDGE_HOLD
+      )
+        continue;
+      if (unpaved(j)) continue;
       if (!inPolygon(j.poly, x, z)) {
         // (just outside the plaza: the land stays under its paving, as beside a way's edge)
         if (polygonDistance(j.poly, x, z) <= EDGE_HOLD)
@@ -2289,9 +2713,27 @@ export class NetField {
           );
         continue;
       }
-      const e = -polygonDistance(j.poly, x, z);
-      sink = Math.max(sink, Math.min(1, -e / SINK_RAMP) * SLAB_SINKS.asphalt);
+      let e = Math.abs(polygonDistance(j.poly, x, z));
+      // (where a road joins it the paving runs on: only the road's own sides count there)
+      for (const arm of j.arms) {
+        if (arm.way.internal || arm.way.tpl.pave === 'terrain') continue;
+        const rx = x - arm.ox;
+        const rz = z - arm.oz;
+        const past = arm.cut - (rx * arm.dx + rz * arm.dz);
+        const l = rx * arm.dz - rz * arm.dx;
+        if (past > SINK_RAMP || past < -SINK_RAMP) continue;
+        e = Math.max(e, Math.min(arm.hwL - l, l + arm.hwR));
+      }
+      sink = Math.max(sink, Math.min(1, e / SINK_RAMP) * SLAB_SINKS.asphalt);
     }
+    // (a gap's asphalt is a slab as the lanes round it: under its lowest point a terrain cell out, no 1 m triangle comes
+    // through where two lanes round it lie at different heights)
+    for (const g of this.gapSkins())
+      if (g.has(x, z))
+        sink = Math.max(
+          sink,
+          this.ground(x, z) - g.lowest(x, z, 1) + SLAB_SINKS.asphalt,
+        );
     for (const pf of this.plazaFields) {
       const pl = pf.pl;
       if (
@@ -2727,115 +3169,133 @@ export class NetField {
         bestRank = rank;
       }
     };
-    // (only a way whose section holds the point counts: the footprint grid lists every one that may)
-    for (const [wi, p] of this.nearestFoot(x, z)) {
-      const w = net.ways[wi];
-      if (this.beyondEnds(w, p, x, z)) continue;
-      const left = p.t >= 0;
-      const gore = goreAt(w, p.i, p.f, left);
-      const footW = Math.max(left ? w.sec.footL : w.sec.footR, gore?.u ?? 0);
-      if (Math.abs(p.t) > footW) continue;
-      const L = w.al.length;
-      if (p.s < w.cut0 - 0.01 || p.s > L - w.cut1 + 0.01) continue;
-      const pv = left ? w.sec.paveL : w.sec.paveR;
-      if (gore && Math.abs(p.t) > pv) {
-        // the gore wedge drives like the pavement (its plane: the way's edge to the host's)
-        const tE = Math.sign(p.t) * pv;
-        const hg = this.goreH(w, p, gore);
-        const sl =
-          (gore.h - net.surfaceAt(w, p.i, p.f, tE)) /
-          Math.max(0.01, gore.u - pv);
-        const k = p.f < 0.5 ? p.i : p.i + 1;
-        const gx = sl * (left ? 1 : -1) * w.al.tz[k];
-        const gz = -sl * (left ? 1 : -1) * w.al.tx[k];
-        const l = Math.hypot(gx, 1, gz);
-        consider(
-          hg,
-          this.surfaceOf(w, p.s, tE * 0.99),
-          -gx / l,
-          1 / l,
-          -gz / l,
-          // (over the host's verge: the paving wins)
-          Math.max(
-            w.tpl.rank,
-            ...w.into.map((q) => (q ? q.tpl.rank + 0.5 : 0)),
-          ),
-        );
-        continue;
-      }
-      if (w.relief) {
-        // a surveyed gravel stage: its relief as a tyre feels it, the normal from the same surface 0.25 m around
-        const hp = net.surfaceAt(w, p.i, p.f, p.t, true);
-        const D = 0.25;
-        const at = (ds: number, dt: number) => {
-          const sv = p.s + ds;
-          const i = sampleAt(w.al, sv);
-          const di = w.al.s[i + 1] - w.al.s[i] || 1;
-          return net.surfaceAt(
-            w,
-            i,
-            Math.min(1, Math.max(0, (sv - w.al.s[i]) / di)),
-            p.t + dt,
-            true,
+    // (only a way whose section holds the point counts: the footprint grid lists every one that may; a footpath's
+    // bed only where no road's section does, `Template.footpath`: a trail meeting a road never lifts its pavement)
+    const near = this.nearestFoot(x, z);
+    let foot = false;
+    for (let pass = 0; pass < (foot ? 2 : 1) && !(pass && best); pass++)
+      for (const [wi, p] of near) {
+        const w = net.ways[wi];
+        if (!!w.tpl.footpath !== (pass === 1)) {
+          foot ||= !pass;
+          continue;
+        }
+        if (this.beyondEnds(w, p, x, z)) continue;
+        const left = p.t >= 0;
+        const gore = goreAt(w, p.i, p.f, left);
+        const footW = Math.max(left ? w.sec.footL : w.sec.footR, gore?.u ?? 0);
+        if (Math.abs(p.t) > footW) continue;
+        const L = w.al.length;
+        if (p.s < w.cut0 - 0.01 || p.s > L - w.cut1 + 0.01) continue;
+        const pv = left ? w.sec.paveL : w.sec.paveR;
+        // (its kerb / sidewalk band under a mouth on its edge or a car park is that paving: no kerb to climb there)
+        if (
+          Math.abs(p.t) > pv &&
+          ((net.mouthHosts.has(w) && this.mouthOn(w, x, z)) ||
+            this.onLot(x, z) ||
+            (net.channels.length > 0 &&
+              !this.gapRimsBuilding &&
+              !!this.channelAt(x, z)))
+        )
+          continue;
+        if (gore && Math.abs(p.t) > pv) {
+          // the gore wedge drives like the pavement (its plane: the way's edge to the host's)
+          const tE = Math.sign(p.t) * pv;
+          const hg = this.goreH(w, p, gore);
+          const sl =
+            (gore.h - net.surfaceAt(w, p.i, p.f, tE)) /
+            Math.max(0.01, gore.u - pv);
+          const k = p.f < 0.5 ? p.i : p.i + 1;
+          const gx = sl * (left ? 1 : -1) * w.al.tz[k];
+          const gz = -sl * (left ? 1 : -1) * w.al.tx[k];
+          const l = Math.hypot(gx, 1, gz);
+          consider(
+            hg,
+            this.surfaceOf(w, p.s, tE * 0.99),
+            -gx / l,
+            1 / l,
+            -gz / l,
+            // (over the host's verge: the paving wins)
+            Math.max(
+              w.tpl.rank,
+              ...w.into.map((q) => (q ? q.tpl.rank + 0.5 : 0)),
+            ),
           );
-        };
-        const gs = (at(D, 0) - at(-D, 0)) / (2 * D);
+          continue;
+        }
+        if (w.relief) {
+          // a surveyed gravel stage: its relief as a tyre feels it, the normal from the same surface 0.25 m around
+          const hp = net.surfaceAt(w, p.i, p.f, p.t, true);
+          const D = 0.25;
+          const at = (ds: number, dt: number) => {
+            const sv = p.s + ds;
+            const i = sampleAt(w.al, sv);
+            const di = w.al.s[i + 1] - w.al.s[i] || 1;
+            return net.surfaceAt(
+              w,
+              i,
+              Math.min(1, Math.max(0, (sv - w.al.s[i]) / di)),
+              p.t + dt,
+              true,
+            );
+          };
+          const gs = (at(D, 0) - at(-D, 0)) / (2 * D);
+          const gt =
+            (at(0, D) - at(0, -D)) /
+            (2 * D) /
+            (Math.abs(p.t) <= (left ? w.sec.paveL : w.sec.paveR)
+              ? scaleAt(w, p.i, p.f, left ? 0 : 1)
+              : 1);
+          const k = p.f < 0.5 ? p.i : p.i + 1;
+          const gx = gs * w.al.tx[k] + gt * w.al.tz[k];
+          const gz = gs * w.al.tz[k] - gt * w.al.tx[k];
+          const l = Math.hypot(gx, 1, gz);
+          consider(
+            hp,
+            this.surfaceOf(w, p.s, p.t),
+            -gx / l,
+            1 / l,
+            -gz / l,
+            Math.abs(p.t) > pv ? VERGE_RANK : w.tpl.rank,
+          );
+          continue;
+        }
+        const h = net.surfaceAt(w, p.i, p.f, p.t);
+        // normal from the same element: along the way + across within 0.2 m
+        const e = 0.5;
+        const i2 = Math.min(w.al.n - 2, p.i + 1);
+        const ds = w.al.s[i2 + 1] - w.al.s[i2] || 2;
+        const hs = net.surfaceAt(w, i2, 0, p.t);
+        const h0 = net.surfaceAt(w, p.i, 0, p.t);
+        const gs = (hs - h0) / ds;
+        const dt = 0.2;
+        const tIn = left ? Math.max(0, p.t - dt) : Math.min(0, p.t + dt);
+        // (per section metre: on a narrowed pavement a world metre is 1 / k of them)
         const gt =
-          (at(0, D) - at(0, -D)) /
-          (2 * D) /
+          (h - net.surfaceAt(w, p.i, p.f, tIn)) /
+          (p.t - tIn || 1) /
           (Math.abs(p.t) <= (left ? w.sec.paveL : w.sec.paveR)
-            ? scaleAt(w, p.i, p.f)
+            ? scaleAt(w, p.i, p.f, left ? 0 : 1)
             : 1);
         const k = p.f < 0.5 ? p.i : p.i + 1;
-        const gx = gs * w.al.tx[k] + gt * w.al.tz[k];
-        const gz = gs * w.al.tz[k] - gt * w.al.tx[k];
+        const tx = w.al.tx[k];
+        const tz = w.al.tz[k];
+        // world gradient = gs * tangent + gt * left normal (tz, -tx)
+        const gx = gs * tx + gt * tz;
+        const gz = gs * tz - gt * tx;
         const l = Math.hypot(gx, 1, gz);
+        void e;
         consider(
-          hp,
+          h,
           this.surfaceOf(w, p.s, p.t),
           -gx / l,
           1 / l,
           -gz / l,
+          // (its verge / sidewalk band under another way's pavement - a ramp merging alongside, the start's merge - is
+          // that pavement's: the paving wins over the strip it covers)
           Math.abs(p.t) > pv ? VERGE_RANK : w.tpl.rank,
         );
-        continue;
       }
-      const h = net.surfaceAt(w, p.i, p.f, p.t);
-      // normal from the same element: along the way + across within 0.2 m
-      const e = 0.5;
-      const i2 = Math.min(w.al.n - 2, p.i + 1);
-      const ds = w.al.s[i2 + 1] - w.al.s[i2] || 2;
-      const hs = net.surfaceAt(w, i2, 0, p.t);
-      const h0 = net.surfaceAt(w, p.i, 0, p.t);
-      const gs = (hs - h0) / ds;
-      const dt = 0.2;
-      const tIn = left ? Math.max(0, p.t - dt) : Math.min(0, p.t + dt);
-      // (per section metre: on a narrowed pavement a world metre is 1 / k of them)
-      const gt =
-        (h - net.surfaceAt(w, p.i, p.f, tIn)) /
-        (p.t - tIn || 1) /
-        (Math.abs(p.t) <= (left ? w.sec.paveL : w.sec.paveR)
-          ? scaleAt(w, p.i, p.f)
-          : 1);
-      const k = p.f < 0.5 ? p.i : p.i + 1;
-      const tx = w.al.tx[k];
-      const tz = w.al.tz[k];
-      // world gradient = gs * tangent + gt * left normal (tz, -tx)
-      const gx = gs * tx + gt * tz;
-      const gz = gs * tz - gt * tx;
-      const l = Math.hypot(gx, 1, gz);
-      void e;
-      consider(
-        h,
-        this.surfaceOf(w, p.s, p.t),
-        -gx / l,
-        1 / l,
-        -gz / l,
-        // (its verge / sidewalk band under another way's pavement - a ramp merging alongside, the start's merge - is
-        // that pavement's: the paving wins over the strip it covers)
-        Math.abs(p.t) > pv ? VERGE_RANK : w.tpl.rank,
-      );
-    }
     const slab = this.slabAt(x, z);
     if (slab !== undefined) consider(slab, 'concrete', 0, 1, 0, 0);
     // (the decked median between twin carriageway decks: one slab, drivable from either side)
@@ -2870,8 +3330,58 @@ export class NetField {
         j.rank,
       );
     }
+    // (a space lanes enclose, `Network.channels`: its paving level with the pavements round it, its islands a kerb
+    // higher)
+    const ch = this.gapRimsBuilding ? undefined : this.channelAt(x, z);
+    if (ch) {
+      const g = this.channelLevel(ch.c, x, z);
+      if (!Number.isNaN(g))
+        consider(
+          g + (ch.island ? ch.c.kerbH : 0),
+          ch.bed
+            ? 'grass'
+            : ch.island
+              ? 'concrete'
+              : (ch.c.way?.tpl.surface ?? 'asphalt_city'),
+          0,
+          1,
+          0,
+          1,
+        );
+    }
     void this.hits;
     return best;
+  }
+
+  /**
+   * The level of channel `c`'s paving at (x, z) (`Network.channels`): the roads' surfaces at its rim carried across it
+   * (`gapLevel`), on its outline and just past it too.
+   */
+  channelLevel(c: NetChannel, x: number, z: number): number {
+    // (its rims: built with every gap's on the first ask)
+    if (!this.gapRims) this.gapLevel(x, z);
+    let best: GapRim | undefined;
+    let bd = Infinity;
+    for (const g of this.gapRims ?? []) {
+      if (!g.hs.length || !c.fill.includes(g.poly)) continue;
+      const d = inPolygon(g.poly, x, z) ? 0 : polygonDistance(g.poly, x, z);
+      if (d < bd) [bd, best] = [d, g];
+    }
+    return best ? rimLevel(best, x, z) : NaN;
+  }
+
+  /** (x, z) in a channel (`Network.channels`): the channel, whether on one of its islands, and on its planted bed. */
+  channelAt(
+    x: number,
+    z: number,
+  ): { c: NetChannel; island: boolean; bed: boolean } | undefined {
+    for (const c of this.net.channels) {
+      if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+      if (!c.fill.some((ring) => inPolygon(ring, x, z))) continue;
+      const il = c.islands.find((i) => inPolygon(i.outline, x, z));
+      return { c, island: !!il, bed: !!il?.bed && inPolygon(il.bed, x, z) };
+    }
+    return undefined;
   }
 
   /**
@@ -2920,6 +3430,8 @@ export class NetField {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (w === self || this.beyondEnds(w, p, x, z)) continue;
+      // (a footpath's bed is no road level for another way's wall: the bank runs on over it, `Template.footpath`)
+      if (w.tpl.footpath && !self.tpl.footpath) continue;
       const footW = p.t >= 0 ? w.sec.footL : w.sec.footR;
       if (Math.abs(p.t) > footW) continue;
       const h = this.net.surfaceAt(w, p.i, p.f, p.t);
@@ -3021,6 +3533,49 @@ export class NetField {
     return best;
   }
 
+  /**
+   * On a road's pavement (`occupied` carriageway, no footpath) or in a junction a road runs into - not a junction of
+   * footpaths alone (a trail's own crossing: the trails' ribbons draw it, v2/mesh.ts `trailRibbon`). `walks`: its kerbs
+   * and sidewalks too.
+   */
+  roadPaved(x: number, z: number, walks = false): boolean {
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      if (w.tpl.footpath || this.beyondEnds(w, p, x, z)) continue;
+      const pave = Math.max(
+        p.t >= 0 ? w.sec.paveL : w.sec.paveR,
+        goreAt(w, p.i, p.f, p.t >= 0)?.u ?? 0,
+      );
+      let walk = 0;
+      if (walks)
+        for (const e of p.t >= 0 ? w.sec.left : w.sec.right)
+          if (e.kind === 'kerb' || e.kind === 'sidewalk') walk += e.w;
+      if (Math.abs(p.t) <= pave + walk) return true;
+    }
+    for (const ji of this.jgrid.at(x, z)) {
+      const j = this.net.junctions[ji];
+      if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
+      if (j.arms.every((a) => a.way.tpl.footpath)) continue;
+      if (inPolygon(j.poly, x, z)) return true;
+      if (walks && j.corners.some((c) => inPolygon(c.poly, x, z))) return true;
+    }
+    return false;
+  }
+
+  /**
+   * (x, z) in a mouth on way `w`'s edge (`Junction.mouth.host`, `throughJunctions`): the mouth's paving runs over `w`'s
+   * kerb and sidewalk there - they open for the road joining it.
+   */
+  mouthOn(w: Way, x: number, z: number): boolean {
+    for (const ji of this.jgrid.at(x, z)) {
+      const j = this.net.junctions[ji];
+      if (!j.mouth?.host?.includes(w)) continue;
+      if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
+      if (inPolygon(j.poly, x, z)) return true;
+    }
+    return false;
+  }
+
   /** The way whose pavement (+ `pad`) holds (x, z), with the point's projection on it; none off every way. */
   pavingWay(
     x: number,
@@ -3059,10 +3614,20 @@ export class NetField {
    * Inside any way section / junction / corner (scatter, buildings keep off). `pad` m beyond the edge counts too;
    * `plants` on a grass verge (`Template.vergePlants`): only the pavement and VERGE_PLANT_GAP m beyond it.
    */
-  occupied(x: number, z: number, pad = 0, plants = false): boolean {
+  occupied(
+    x: number,
+    z: number,
+    pad = 0,
+    plants = false,
+    carriageway = false,
+    roadsOnly = carriageway,
+  ): boolean {
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (this.beyondEnds(w, p, x, z)) continue;
+      // (`carriageway`: only the pavement - a v1 map's buildings stand to its paths' widths; `roadsOnly`: a footpath
+      // not at all)
+      if (roadsOnly && w.tpl.footpath) continue;
       // (`plants`, a grass verge: plants grow to the pavement's edge, never on it - the scatter's own road distance
       // knows only the stage road)
       if (plants && w.sec.tpl.vergePlants) {
@@ -3075,7 +3640,13 @@ export class NetField {
         continue;
       }
       const footW = Math.max(
-        p.t >= 0 ? w.sec.footL : w.sec.footR,
+        carriageway
+          ? p.t >= 0
+            ? w.sec.paveL
+            : w.sec.paveR
+          : p.t >= 0
+            ? w.sec.footL
+            : w.sec.footR,
         goreAt(w, p.i, p.f, p.t >= 0)?.u ?? 0,
       );
       if (Math.abs(p.t) <= footW + pad) return true;
@@ -3092,6 +3663,8 @@ export class NetField {
       if (inPolygon(j.poly, x, z)) return true;
       for (const c of j.corners) if (inPolygon(c.poly, x, z)) return true;
     }
+    // (a channel's paving and islands: no plant, rock or house on them)
+    if (!roadsOnly && this.channelAt(x, z)) return true;
     // (a side road's mouth on the stage road, its corner curves on the stage road's verge too)
     for (const m of this.net.stageMouths) if (mouthPaved(m, x, z)) return true;
     // (a raised bed and its paved yard, `NetworkDef.beds`)

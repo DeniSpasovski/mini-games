@@ -13,6 +13,8 @@ import type {
   BarrierRule,
   BuildingDef,
   MapDef,
+  PathDef,
+  SideRoadRail,
   ServiceLot,
   ServicePark,
   StageDef,
@@ -30,7 +32,11 @@ import {
   buildingCollider,
   buildingInstances,
 } from './buildings';
-import { AnalyticTerrain, Heightfield } from './heightfield';
+import {
+  AnalyticTerrain,
+  Heightfield,
+  type TerrainSampler,
+} from './heightfield';
 import { RoadSlab } from './road-slab';
 import { BARE_TWINS } from '../trees/placement';
 import { isTreeType } from '../trees/species';
@@ -38,13 +44,16 @@ import { culvertColliders, culvertStones } from './culverts';
 import { landmarksOf, type Landmark } from './landmarks';
 import {
   barrierColliders,
+  barrierPoint,
   barrierRuns,
+  frameAt,
   pathBarrierRuns,
   sideRoadRailRuns,
   type BarrierRun,
 } from './barriers';
-import { newPathQuery } from './real-data';
-import { newRoadQuery, Road } from './road';
+import { newPathQuery, PathNetwork } from './real-data';
+import { newRoadQuery, Road, type RoadQuery } from './road';
+import { inPolygon } from './v2/alignment';
 import { stageLine } from './stage-line';
 import {
   roadsideInstances,
@@ -191,6 +200,11 @@ const PARK_STAGE_PAD = 1.2;
 
 export class World implements GroundProvider {
   readonly gen: TerrainGenerator;
+  /**
+   * The v2 network's side ways meeting the stage road as v1 junctions (`NetworkDef.sideMouths`): the map's v1 dressing -
+   * rails' `skipJunctions`, closures, roadside rules, corner fans - leaves their mouths open.
+   */
+  readonly sideMouths: Junction[];
   /** The street space's baked heights (`NetworkDef.streetSpaceBake`) once loaded; `streetSpaceReady` settles then. */
   streetSpace?: Map<number, StreetSpacePoints[]>;
   readonly streetSpaceReady?: Promise<void>;
@@ -286,6 +300,10 @@ export class World implements GroundProvider {
         })
         .catch(() => {});
     this.road = this.gen.road;
+    this.sideMouths =
+      this.gen.net && map.network?.sideMouths
+        ? netJunctions(this.gen.net, this.road)
+        : [];
     const line = this.stageDef.line;
     if (line && this.gen.net) {
       const l = stageLine(map, this.gen.net, line);
@@ -483,6 +501,7 @@ export class World implements GroundProvider {
     const crowdQ = newPathQuery();
     const fanQ = newPathQuery();
     const fanLq = newLakeQuery();
+    const fanRq = newRoadQuery();
     // (the ramps meeting the stage road: closed, a person standing in one steps off it, `offRamp`)
     const ramps = new Set(this.netMouths().map((m) => m.w.index));
     // (barrier plans of the ways beside the stage, `insideBarrier`)
@@ -506,6 +525,7 @@ export class World implements GroundProvider {
             (!!this.gen.channels?.query(x, z, fanQ).found &&
               fanQ.distance < fanQ.halfWidth + 3) ||
             (!!this.gen.lakes?.query(x, z, fanLq) && fanLq.sd < 3) ||
+            this.onRockFace(x, z, fanRq) ||
             this.onOtherCarriageway(x, z, this.analytic.height(x, z), ramps) ||
             this.insideBarrier(x, z, plans),
           // A park with its own press (`ServiceLot.press`) has the photographers at the start line.
@@ -521,7 +541,7 @@ export class World implements GroundProvider {
         this.analytic,
         map.roadside,
         map.seed,
-        this.gen.junctions,
+        [...this.gen.junctions, ...this.sideMouths],
         this.gen.paths,
         map.country,
       ),
@@ -550,7 +570,21 @@ export class World implements GroundProvider {
           (l) =>
             l.occupies(inst.x, inst.z, 0.5) || !!l.surfaceAt?.(inst.x, inst.z),
         ) ||
-          this.buildings.contains(inst.x, inst.z, 0.5))
+          this.buildings.contains(inst.x, inst.z, 0.5) ||
+          // (v2: nor on a network road, junction or mouth: the hotel street's walnut at Vodno's 450 m)
+          !!this.gen.netField?.occupied(inst.x, inst.z, 1))
+      )
+        continue;
+      // (v2 under the map's own stage ribbon: nothing stands on a network lane beside the stage road or on a landmark's
+      // asphalt - the marker posts and hairpin chevrons of the road's edge where a junction's lanes run on from it, Vodno's
+      // big hairpin; a crowd may stand on a car park, Vodno's Vidikovec)
+      if (
+        this.gen.net?.stageRibbon &&
+        (this.gen.netField?.occupied(inst.x, inst.z, 0.2, false, true) ||
+          (!PEOPLE_ASSETS.includes(inst.asset) &&
+            this.landmarks.some(
+              (l) => l.surfaceAt?.(inst.x, inst.z) === 'tarmac',
+            )))
       )
         continue;
       // No crowd standing in a house (a crowd spot in a village).
@@ -627,21 +661,24 @@ export class World implements GroundProvider {
     // A junction mouth on the median side (the opposite carriageway runs right there) does not open the median
     // barrier: a street cannot reach the stage road through the other carriageway.
     const cq = newPathQuery();
-    const mouths = this.gen.junctions.filter((j) => {
-      if (!net) return true;
-      const f = this.road.at(j.along);
-      const lat = j.side * (f.halfWidth + 3);
-      net.query(
-        f.x + f.tz * lat,
-        f.z - f.tx * lat,
-        cq,
-        'tarmac',
-        (qi) =>
-          !net.paths[qi].bridge &&
-          /^(motorway|trunk)$/.test(net.paths[qi].kind),
-      );
-      return !(cq.found && cq.distance <= cq.halfWidth + 1);
-    });
+    const mouths: { along: number; width: number; side: 1 | -1 }[] =
+      this.gen.junctions.filter((j) => {
+        if (!net) return true;
+        const f = this.road.at(j.along);
+        const lat = j.side * (f.halfWidth + 3);
+        net.query(
+          f.x + f.tz * lat,
+          f.z - f.tx * lat,
+          cq,
+          'tarmac',
+          (qi) =>
+            !net.paths[qi].bridge &&
+            /^(motorway|trunk)$/.test(net.paths[qi].kind),
+        );
+        return !(cq.found && cq.distance <= cq.halfWidth + 1);
+      });
+    // (`NetworkDef.sideMouths`: the network's side ways open the map's rails as v1's junctions do)
+    mouths.push(...this.sideMouths);
     // The map's own rails, then the derived ones where the valley side drops away (the map's win).
     this.barrierRules = [
       ...(map.barriers ?? []),
@@ -655,46 +692,67 @@ export class World implements GroundProvider {
           )
         : []),
     ];
+    // (the map's own stage ribbon: a stage mouth's paving and the sidewalks turning its corners take the road's edge -
+    // the edge strip ran on beside a corner's sidewalk, a pale band and a bare seam between it and the road, Vodno 117 m)
+    const v2 = this.gen.net;
+    const inMouth =
+      v2?.stageRibbon &&
+      ((x: number, z: number): boolean =>
+        v2.junctions.some(
+          (j) =>
+            j.mouth !== undefined &&
+            x > j.minX - 6 &&
+            x < j.maxX + 6 &&
+            z > j.minZ - 6 &&
+            z < j.maxZ + 6 &&
+            (inPolygon(j.poly, x, z) ||
+              j.corners.some((c) => inPolygon(c.poly, x, z))),
+        ));
+    const onPaths =
+      net &&
+      ((x: number, z: number, along: number): boolean => {
+        if (onLaneWall(x, z) || inGore(wedges, x, z)) return true;
+        // The opposite carriageway is what the median barrier separates: only ramps / streets break a run.
+        net.query(
+          x,
+          z,
+          bq,
+          'tarmac',
+          (qi) =>
+            !net.paths[qi].bridge &&
+            !/^(motorway|trunk)$/.test(net.paths[qi].kind),
+        );
+        if (
+          !bq.found ||
+          bq.distance > bq.halfWidth - 0.3 ||
+          Math.abs(
+            this.gen.pathHeight(bq.path, bq.along) - this.road.at(along).y,
+          ) >= 1.5
+        )
+          return false;
+        // On a city map a street alongside is a separate roadway (a service road hugging the parkway): the rail
+        // stands between them; only ramps / parkway lanes merge in.
+        const bp = net.paths[bq.path];
+        if (map.cityStreets && !bp.parkwayLane && !/_link$/.test(bp.kind))
+          return false;
+        // Only a road running alongside (a merge lane); a street crossing the line (a junction stub) does not.
+        const L = net.lengths[bq.path];
+        net.pointAt(bq.path, Math.max(0, bq.along - 2), ba);
+        net.pointAt(bq.path, Math.min(L, bq.along + 2), bb);
+        const f = this.road.at(along);
+        const bl = Math.hypot(bb.x - ba.x, bb.z - ba.z) || 1;
+        return (
+          Math.abs(((bb.x - ba.x) * f.tx + (bb.z - ba.z) * f.tz) / bl) > 0.8
+        );
+      });
     this.barrierRuns = barrierRuns(
       this.road,
       this.barrierRules,
       mouths,
-      net
-        ? (x, z, along) => {
-            if (onLaneWall(x, z) || inGore(wedges, x, z)) return true;
-            // The opposite carriageway is what the median barrier separates: only ramps / streets break a run.
-            net.query(
-              x,
-              z,
-              bq,
-              'tarmac',
-              (qi) =>
-                !net.paths[qi].bridge &&
-                !/^(motorway|trunk)$/.test(net.paths[qi].kind),
-            );
-            if (
-              !bq.found ||
-              bq.distance > bq.halfWidth - 0.3 ||
-              Math.abs(
-                this.gen.pathHeight(bq.path, bq.along) - this.road.at(along).y,
-              ) >= 1.5
-            )
-              return false;
-            // On a city map a street alongside is a separate roadway (a service road hugging the parkway): the rail
-            // stands between them; only ramps / parkway lanes merge in.
-            const bp = net.paths[bq.path];
-            if (map.cityStreets && !bp.parkwayLane && !/_link$/.test(bp.kind))
-              return false;
-            // Only a road running alongside (a merge lane); a street crossing the line (a junction stub) does not.
-            const L = net.lengths[bq.path];
-            net.pointAt(bq.path, Math.max(0, bq.along - 2), ba);
-            net.pointAt(bq.path, Math.min(L, bq.along + 2), bb);
-            const f = this.road.at(along);
-            const bl = Math.hypot(bb.x - ba.x, bb.z - ba.z) || 1;
-            return (
-              Math.abs(((bb.x - ba.x) * f.tx + (bb.z - ba.z) * f.tz) / bl) > 0.8
-            );
-          }
+      inMouth || onPaths
+        ? (x, z, along) =>
+            (inMouth ? inMouth(x, z) : false) ||
+            (onPaths ? onPaths(x, z, along) : false)
         : undefined,
     );
     if (map.pathBarriers && this.gen.paths)
@@ -712,7 +770,16 @@ export class World implements GroundProvider {
           (pi) => this.gen.isParkwayLane(pi),
         ),
       );
-    if (map.sideRoadRails && this.gen.paths)
+    if (map.sideRoadRails && this.gen.net && map.network?.sideMouths)
+      this.barrierRuns.push(
+        ...netSideRoadRails(
+          this.gen.net,
+          this.road,
+          this.analytic,
+          map.sideRoadRails,
+        ),
+      );
+    else if (map.sideRoadRails && this.gen.paths)
       this.barrierRuns.push(
         ...sideRoadRailRuns(this.gen.paths, this.road, map.sideRoadRails),
       );
@@ -753,16 +820,18 @@ export class World implements GroundProvider {
       ))
         this.scatter.addFixed(inst);
     }
-    if (map.cityStreets && this.gen.paths) {
+    // (a network map, world/v2/: its streets draw their own kerbs; only the hand-placed links are laid here)
+    const streetNet =
+      this.gen.paths ?? (map.network ? new PathNetwork([]) : undefined);
+    if (map.cityStreets && streetNet) {
       const near = nearestRoadPoint(this.road, 12, map.cityStreets.until);
       this.streetDetail = streetDetail(map.cityStreets, {
         road: this.road,
-        net: this.gen.paths,
+        net: streetNet,
         roadDistance: (x, z) => near(x, z).d,
         blocked: (x, z, r) => this.buildings.contains(x, z, r),
         underpass: (pi, a) => this.beneathStage(pi, a),
-        skip: (pi) =>
-          this.gen.isParkwayLane(pi) || !!this.gen.paths!.paths[pi].bare,
+        skip: (pi) => this.gen.isParkwayLane(pi) || !!streetNet.paths[pi].bare,
         deck: (pi) => this.gen.isPortalDeck(pi),
         plaza: this.gen.plazas.empty
           ? undefined
@@ -779,7 +848,7 @@ export class World implements GroundProvider {
               !this.gen.plazas.inside(j.x, j.z, 2),
           ),
           this.road,
-          this.gen.paths,
+          streetNet,
         ),
       });
     }
@@ -971,6 +1040,9 @@ export class World implements GroundProvider {
    */
   private onNetRoad(b: BuildingDef): boolean {
     const f = this.gen.netField!;
+    // (a v1 map on the network, `carvedLand`: its buildings were placed to its paths' widths - only a street's
+    // carriageway clears one, as there)
+    const cw = f.net.carvedLand;
     const p = b.poly;
     if (p && p.length >= 6) {
       let mx = 0;
@@ -987,6 +1059,8 @@ export class World implements GroundProvider {
             b.x + mx + (p[i] - mx) * 0.8,
             b.z + mz + (p[i + 1] - mz) * 0.8,
             0.3,
+            false,
+            cw,
           )
         )
           return true;
@@ -1003,7 +1077,7 @@ export class World implements GroundProvider {
     ]) {
       const x = b.x + (u * b.w * c - v * b.d * s) / 2;
       const z = b.z + (u * b.w * s + v * b.d * c) / 2;
-      if (f.occupied(x, z, 0.3)) return true;
+      if (f.occupied(x, z, 0.3, false, cw)) return true;
     }
     return false;
   }
@@ -1048,6 +1122,17 @@ export class World implements GroundProvider {
   /** A landmark keeps junction dressing off (x, z) (Landmark.keepsClear). */
   private keptClear(x: number, z: number): boolean {
     return this.landmarks.some((l) => l.keepsClear?.(x, z));
+  }
+
+  /** (x, z) is on the face of a rock cut beside the road (RoadDef.rockCuts): no one stands there. */
+  private onRockFace(x: number, z: number, q: RoadQuery): boolean {
+    if (!this.map.road.rockCuts) return false;
+    const nat = this.gen.naturalHeight(x, z);
+    if (nat - this.gen.height(x, z) < 0.4) return false;
+    if (!this.road.query(x, z, q).found) return false;
+    return (
+      this.gen.rockCutWeightAt(x, z, nat - q.height, q.along, q.lateral) > 0.05
+    );
   }
 
   /**
@@ -1297,7 +1382,11 @@ export class World implements GroundProvider {
 
   /** The side-road junctions in stage-road terms (distance along the stage road, side of its direction of travel). */
   stageJunctions(): { along: number; width: number; side: 1 | -1 }[] {
-    if (!this.gen.junctions.length && this.gen.netField) {
+    if (
+      !this.gen.junctions.length &&
+      !this.sideMouths.length &&
+      this.gen.netField
+    ) {
       // (a road network map: its ramps' mouths on the stage road)
       return this.netMouths().map(({ w, i }) => {
         const q = newRoadQuery();
@@ -1312,8 +1401,9 @@ export class World implements GroundProvider {
         };
       });
     }
-    if (!this.stageDef.reverse) return this.gen.junctions;
-    return this.gen.junctions.map((j) => ({
+    const js = [...this.gen.junctions, ...this.sideMouths];
+    if (!this.stageDef.reverse) return js;
+    return js.map((j) => ({
       along: this.stageAlong(j.along),
       width: j.width,
       side: (j.side === 1 ? -1 : 1) as 1 | -1,
@@ -1408,64 +1498,66 @@ export class World implements GroundProvider {
     // (a road network map: a row across each ramp where it has left the stage road's edge by `setback`)
     const seed = hashString(this.stageDef.id);
     const net = this.gen.net;
-    this.netMouths().forEach(({ w, i: i0, step }, mi) => {
-      const width = w.sec.paveL + w.sec.paveR;
-      const n = Math.max(1, Math.ceil(width / rule.length));
-      const half = (n * rule.length) / 2;
-      const setback = rule.setback ?? 4;
-      const park = this.parkDef;
-      for (let i = i0; i >= 0 && i < w.al.n; i += step) {
-        if (Math.abs(w.al.s[i] - w.al.s[i0]) > 120) break;
-        const dx = w.al.tx[i] * step;
-        const dz = w.al.tz[i] * step;
-        const rotY = Math.atan2(-dx, -dz);
-        // the row's centre on the way's centre line between its pavement edges
-        const mid = (w.sec.paveL - w.sec.paveR) / 2;
-        const cx = w.al.x[i] + w.al.tz[i] * mid;
-        const cz = w.al.z[i] - w.al.tx[i] * mid;
-        let clear = true;
-        // (a ramp running on beside the stage road behind a Jersey of its own (`divider` patch): the row stands behind
-        // the Jersey's nose, however close - Exit 3 at Cypress Hills St westbound)
-        const sw = w.al.s[i];
-        const fenced = ([0, 1] as const).some(
-          (sd) =>
-            !!net &&
-            net.dividerRuns(w, sd).some(([a, b]) => sw >= a && sw <= b),
-        );
-        for (const off of [-half, 0, half]) {
-          const x = cx + Math.cos(rotY) * off;
-          const z = cz - Math.sin(rotY) * off;
-          const rq = newRoadQuery();
-          this.eventRoad.query(x, z, rq);
-          if (!fenced && rq.found && rq.distance - rq.halfWidth < setback)
-            clear = false;
-          if (park && serviceParkOccupies(park, x, z, 2)) clear = false;
-        }
-        if (!clear) continue;
-        if (this.keptClear(cx, cz)) break;
-        for (let k = 0; k < n; k++) {
-          const off = (k - (n - 1) / 2) * rule.length;
-          const x = cx + Math.cos(rotY) * off;
-          const z = cz - Math.sin(rotY) * off;
-          out.push({
-            asset: rule.asset,
-            variant: 0,
-            x,
-            y: this.analytic.height(x, z),
-            z,
-            rotY,
-            scale: 1,
-            tiltX: 0,
-            tiltZ: 0,
-          });
-        }
-        if (rule.emergency)
-          out.push(
-            ...this.rampVehicles(w, i, step, mid, rule.emergency, seed + mi),
+    // (a v1 map moved to v2 keeps its own side-road rows below, `sideMouths`)
+    if (!this.sideMouths.length)
+      this.netMouths().forEach(({ w, i: i0, step }, mi) => {
+        const width = w.sec.paveL + w.sec.paveR;
+        const n = Math.max(1, Math.ceil(width / rule.length));
+        const half = (n * rule.length) / 2;
+        const setback = rule.setback ?? 4;
+        const park = this.parkDef;
+        for (let i = i0; i >= 0 && i < w.al.n; i += step) {
+          if (Math.abs(w.al.s[i] - w.al.s[i0]) > 120) break;
+          const dx = w.al.tx[i] * step;
+          const dz = w.al.tz[i] * step;
+          const rotY = Math.atan2(-dx, -dz);
+          // the row's centre on the way's centre line between its pavement edges
+          const mid = (w.sec.paveL - w.sec.paveR) / 2;
+          const cx = w.al.x[i] + w.al.tz[i] * mid;
+          const cz = w.al.z[i] - w.al.tx[i] * mid;
+          let clear = true;
+          // (a ramp running on beside the stage road behind a Jersey of its own (`divider` patch): the row stands behind
+          // the Jersey's nose, however close - Exit 3 at Cypress Hills St westbound)
+          const sw = w.al.s[i];
+          const fenced = ([0, 1] as const).some(
+            (sd) =>
+              !!net &&
+              net.dividerRuns(w, sd).some(([a, b]) => sw >= a && sw <= b),
           );
-        break;
-      }
-    });
+          for (const off of [-half, 0, half]) {
+            const x = cx + Math.cos(rotY) * off;
+            const z = cz - Math.sin(rotY) * off;
+            const rq = newRoadQuery();
+            this.eventRoad.query(x, z, rq);
+            if (!fenced && rq.found && rq.distance - rq.halfWidth < setback)
+              clear = false;
+            if (park && serviceParkOccupies(park, x, z, 2)) clear = false;
+          }
+          if (!clear) continue;
+          if (this.keptClear(cx, cz)) break;
+          for (let k = 0; k < n; k++) {
+            const off = (k - (n - 1) / 2) * rule.length;
+            const x = cx + Math.cos(rotY) * off;
+            const z = cz - Math.sin(rotY) * off;
+            out.push({
+              asset: rule.asset,
+              variant: 0,
+              x,
+              y: this.analytic.height(x, z),
+              z,
+              rotY,
+              scale: 1,
+              tiltX: 0,
+              tiltZ: 0,
+            });
+          }
+          if (rule.emergency)
+            out.push(
+              ...this.rampVehicles(w, i, step, mid, rule.emergency, seed + mi),
+            );
+          break;
+        }
+      });
     // Rows across the side lanes the crowd stands in (ServicePark.gates), square to the stage road.
     for (const g of this.parkDef?.gates ?? []) {
       const s = this.stageRoad.at(g.along);
@@ -1489,7 +1581,7 @@ export class World implements GroundProvider {
         });
       }
     }
-    for (const j of this.gen.junctions) {
+    for (const j of [...this.gen.junctions, ...this.sideMouths]) {
       if (j.width < (rule.minWidth ?? 2.5)) continue;
       if (rule.stageMargin !== undefined) {
         const a = this.stageAlong(j.along);
@@ -1541,6 +1633,8 @@ export class World implements GroundProvider {
       const cx = j.x + j.dx * t;
       const cz = j.z + j.dz * t;
       if (this.keptClear(cx, cz)) continue;
+      // (nor across a landmark's own paving: a lot's aisle leaving through it, Vodno's Vidikovec lot at 2 855 m)
+      if (this.landmarks.some((l) => !!l.surfaceAt?.(cx, cz))) continue;
       this.closureRows.set(j, t);
       for (let i = 0; i < n; i++) {
         const off = (i - (n - 1) / 2) * rule.length;
@@ -1829,6 +1923,20 @@ export class World implements GroundProvider {
       }
       out.height = ground;
       hf.normal(x, z, out.normal);
+      // A landmark's raised paving (a car park's slab over the levelled ground): its top and surface.
+      for (const lift of this.groundFns) {
+        const h = lift(x, z);
+        if (Number.isNaN(h)) continue;
+        out.height = h;
+        for (const surface of this.surfaceFns) {
+          const id = surface(x, z);
+          if (id) {
+            out.surface = SURFACES[id];
+            break;
+          }
+        }
+        break;
+      }
       return out;
     }
     for (const surface of this.surfaceFns) {
@@ -2114,6 +2222,199 @@ export class World implements GroundProvider {
     });
     return this.roadSpawn(q.found ? q.along : fallbackAlong);
   }
+}
+
+/**
+ * The side ways meeting the stage road of a v2 network as v1 junctions (`NetworkDef.sideMouths`): where each way's line
+ * leaves the stage road's edge, its direction away from it, its pavement width (paths: -1, no v1 path behind it).
+ */
+function netJunctions(net: Network, road: Road): Junction[] {
+  const q = newRoadQuery();
+  const out: Junction[] = [];
+  for (const w of net.ways) {
+    if (w.stage || w.internal || !w.sec) continue;
+    const { n, x, z } = w.al;
+    for (const atEnd of [false, true]) {
+      const i0 = atEnd ? n - 1 : 0;
+      road.query(x[i0], z[i0], q);
+      if (!q.found || q.distance > q.halfWidth + 8) continue;
+      // (walk in to where the way's line clears the stage road's edge)
+      const step = atEnd ? -1 : 1;
+      let i = i0;
+      while (i + step >= 0 && i + step < n) {
+        road.query(x[i], z[i], q);
+        if (q.found && q.distance >= q.halfWidth) break;
+        i += step;
+      }
+      road.query(x[i], z[i], q);
+      if (!q.found || q.distance < 1) continue;
+      const j = Math.min(n - 1, Math.max(0, i + step));
+      const l = Math.hypot(x[j] - x[i], z[j] - z[i]) || 1;
+      // (the junction point is ON the stage edge, as v1's: the fillets round the corners from the edge's tangent there
+      // and the mouth's surfaces blend from that point's station - the first sample past the edge put them up to a
+      // sample out, the stage road's dusty edge left showing in the mouth)
+      let jx = x[i];
+      let jz = z[i];
+      const k = i - step;
+      if (k >= 0 && k < n && i !== i0) {
+        let lo = 0;
+        let hi = 1;
+        for (let it = 0; it < 20; it++) {
+          const t = (lo + hi) / 2;
+          road.query(x[k] + (x[i] - x[k]) * t, z[k] + (z[i] - z[k]) * t, q);
+          if (q.found && q.distance >= q.halfWidth) hi = t;
+          else lo = t;
+        }
+        jx = x[k] + (x[i] - x[k]) * hi;
+        jz = z[k] + (z[i] - z[k]) * hi;
+      }
+      road.query(jx, jz, q);
+      if (!q.found) continue;
+      out.push({
+        x: jx,
+        z: jz,
+        dx: (x[j] - x[i]) / l,
+        dz: (z[j] - z[i]) / l,
+        width: w.sec.paveL + w.sec.paveR,
+        surface: w.tpl.surface === 'dirt' ? 'dirt' : 'tarmac',
+        kind: w.kind,
+        along: q.along,
+        side: q.lateral > 0 ? 1 : -1,
+        path: -1,
+      });
+    }
+  }
+  return out.sort((a, b) => a.along - b.along);
+}
+
+/** Two side road rails that end and start closer than this (m) are one rail (`netSideRoadRails`). */
+const RAIL_JOIN_GAP = 8;
+
+/**
+ * `MapDef.sideRoadRails` on a v2 network (`NetworkDef.sideMouths`): each rail laid out on the network's side ways as v1
+ * does on its paths (`sideRoadRailRuns`), then carried as a stage-road run whose whole line is its `bend` polyline (the
+ * barrier mesh and colliders read the stage road and the v1 paths only).
+ */
+function netSideRoadRails(
+  net: Network,
+  road: Road,
+  ground: TerrainSampler,
+  rules: readonly SideRoadRail[],
+): BarrierRun[] {
+  const ways = net.ways.filter((w) => !w.stage && !w.internal && w.sec);
+  const local = new PathNetwork(
+    ways.map((w): PathDef => {
+      // (the middle of the paving, not the way's line: a way with more lanes one way than the other is paved wider on
+      // that side, and the rail stands off its paving's edge)
+      const c = (w.sec.paveL - w.sec.paveR) / 2;
+      const pts: number[] = [];
+      for (let i = 0; i < w.al.n; i++)
+        pts.push(w.al.x[i] + w.al.tz[i] * c, w.al.z[i] - w.al.tx[i] * c);
+      return {
+        kind: w.kind,
+        width: w.sec.paveL + w.sec.paveR,
+        surface: 'tarmac',
+        pts,
+      };
+    }),
+  );
+  const ctx = { road, net: local };
+  const out: BarrierRun[] = [];
+  for (const run of sideRoadRailRuns(local, road, rules)) {
+    const pts: number[][] = [];
+    for (let a = run.from; ; a += 0.5) {
+      const d = Math.min(a, run.to);
+      const p = barrierPoint(ctx, ground, run, d);
+      const last = pts[pts.length - 1];
+      pts.push([
+        p.x,
+        p.z,
+        last ? last[2] + Math.hypot(p.x - last[0], p.z - last[1]) : 0,
+      ]);
+      if (d >= run.to) break;
+    }
+    if (pts[pts.length - 1][2] < 3) continue;
+    // (outward: away from the side way's centre, as on its path)
+    const m = pts[pts.length >> 1];
+    const f = frameAt(ctx, run, (run.from + run.to) / 2);
+    const k = Math.min(pts.length - 1, (pts.length >> 1) + 1);
+    const tx = pts[k][0] - pts[(pts.length >> 1) - 1][0];
+    const tz = pts[k][1] - pts[(pts.length >> 1) - 1][1];
+    let left = (m[0] - f.x) * tz - (m[1] - f.z) * tx > 0;
+    let line = pts;
+    // A rail picked up on the next way where the last one stopped (a node between two ways) carries on as one rail,
+    // the gap at the node bridged straight.
+    const prev = out[out.length - 1];
+    const joined =
+      prev?.bend &&
+      prev.rule.rusty === run.rule.rusty &&
+      railJoin(prev.bend.pts, prev.side === 1, pts, left);
+    if (joined) {
+      out.pop();
+      line = joined.pts;
+      left = joined.left;
+    }
+    const len = line[line.length - 1][2];
+    // (its foot: the land under each point, eased over RAIL_FOOT_EASE m - the run is too long for one straight top
+    // between its ends; `start` just before 0, so every row of the run reads it, barrierPoint)
+    railFeet(line, ground);
+    out.push({
+      rule: run.rule,
+      side: left ? 1 : -1,
+      from: 0,
+      to: len,
+      bend: { start: -1e-3, dir: 1, len: len + 1e-3, pts: line },
+    });
+  }
+  return out;
+}
+
+/** A side road rail's foot follows the land under it averaged over this many metres either side (`netSideRoadRails`). */
+const RAIL_FOOT_EASE = 2;
+
+/** Each point of a rail polyline ([x, z, metres]) gets its foot height, the land under it eased along the rail. */
+function railFeet(pts: number[][], ground: TerrainSampler): void {
+  const raw = pts.map((p) => ground.height(p[0], p[1]));
+  let j0 = 0;
+  let j1 = 0;
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    while (j1 < pts.length && pts[j1][2] <= pts[i][2] + RAIL_FOOT_EASE)
+      sum += raw[j1++];
+    while (pts[j0][2] < pts[i][2] - RAIL_FOOT_EASE) sum -= raw[j0++];
+    pts[i][3] = sum / (j1 - j0);
+  }
+}
+
+/**
+ * Two rail polylines ([x, z, metres]) as one, each turned as it must be for the end of one to meet the start of the
+ * other within `RAIL_JOIN_GAP` with both rails on the same side of the line; undefined when they do not meet.
+ */
+function railJoin(
+  a: number[][],
+  aLeft: boolean,
+  b: number[][],
+  bLeft: boolean,
+): { pts: number[][]; left: boolean } | undefined {
+  let best: { ra: boolean; rb: boolean; d: number } | undefined;
+  for (const ra of [false, true])
+    for (const rb of [false, true]) {
+      if ((ra ? !aLeft : aLeft) !== (rb ? !bLeft : bLeft)) continue;
+      const p = ra ? a[0] : a[a.length - 1];
+      const q = rb ? b[b.length - 1] : b[0];
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (d < RAIL_JOIN_GAP && (!best || d < best.d)) best = { ra, rb, d };
+    }
+  if (!best) return undefined;
+  const pts: number[][] = [];
+  for (const p of [
+    ...(best.ra ? [...a].reverse() : a),
+    ...(best.rb ? [...b].reverse() : b),
+  ]) {
+    const l = pts[pts.length - 1];
+    pts.push([p[0], p[1], l ? l[2] + Math.hypot(p[0] - l[0], p[1] - l[1]) : 0]);
+  }
+  return { pts, left: best.ra ? !aLeft : aLeft };
 }
 
 /**

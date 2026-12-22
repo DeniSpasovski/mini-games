@@ -37,14 +37,16 @@ UI look and rules: [STYLEGUIDE.md](STYLEGUIDE.md).
 
 ## Stages
 
-| Map                                     | Where                       | Length       | Surface         | Status        |
-| --------------------------------------- | --------------------------- | ------------ | --------------- | ------------- |
-| [Petralica](maps/petralica/)            | North Macedonia (mountains) | 9.6 km       | gravel + tarmac | playable      |
-| [Ajvatovci Hill](maps/ajvatovci/)       | Ilinden, North Macedonia    | 4.5 km       | old tarmac      | playable      |
-| [The Jackie](maps/jackie/)              | New York City               | 7.4 km       | tarmac, bridges | playable      |
-| [Forest Rally](maps/test/)              | procedural forest           | 1.7 km       | gravel          | physics       |
-| [Galichica](maps/galichica/) (3 stages) | Lake Ohrid - Lake Prespa    | 12.7-27.4 km | mountain tarmac | West playable |
-| [Vodno Hillclimb](maps/vodno/)          | Skopje, North Macedonia     | 4.0 km       | mountain tarmac | playable      |
+| Map                                     | Where                       | Length       | Surface            | Status        |
+| --------------------------------------- | --------------------------- | ------------ | ------------------ | ------------- |
+| [Petralica](maps/petralica/)            | North Macedonia (mountains) | 9.6 km       | gravel + tarmac    | playable      |
+| [Ajvatovci Hill](maps/ajvatovci/)       | Ilinden, North Macedonia    | 4.5 km       | old tarmac         | playable      |
+| [The Jackie](maps/jackie/) (2 stages)   | New York City               | 7.4 km       | tarmac, bridges    | playable      |
+| [Forest Rally](maps/test/)              | procedural forest           | 1.7 km       | gravel             | physics       |
+| [Galichica](maps/galichica/) (3 stages) | Lake Ohrid - Lake Prespa    | 12.7-27.4 km | mountain tarmac    | West playable |
+| [Vodno Hillclimb](maps/vodno/)          | Skopje, North Macedonia     | 4.0 km       | mountain tarmac    | playable      |
+| [Rattler](maps/rattler/)                | Wellsboro, Pennsylvania     | 5.5 km       | forest gravel      | playable      |
+| [Glasbach](maps/glasbach/)              | Thuringian Forest, Germany  | 5.1 km       | hill climb, tarmac | playable      |
 
 [![Ajvatovci](maps/ajvatovci/screenshots/start-street.jpg)](maps/ajvatovci/) [![The Jackie](maps/jackie/screenshots/parkway.jpg)](maps/jackie/)
 
@@ -68,7 +70,7 @@ The stages run at any time of day, night included:
 | [Mercedes 190E](cars/merc-190/)            | RWD   | 2.5-16 Evolution saloon from a CC BY Sketchfab GLB, kept as is, badges removed |
 | [Peugeot 206](cars/peugeot-206/)           | FWD   | tuned 206 hot hatch from a CC BY Sketchfab GLB, kept as is                     |
 | [Audi RS6](cars/audi-rs6/)                 | AWD   | C8 RS6 Avant from a CC BY Sketchfab GLB, kept as is                            |
-| [Porsche 911 (930)](cars/porsche-911-930/) | RWD   | 1975 911 Turbo from a CC BY Sketchfab GLB, kept as is (test)                   |
+| [Porsche 911 (930)](cars/porsche-911-930/) | RWD   | 1975 911 Turbo from a CC BY Sketchfab GLB, kept as is                          |
 | [Subaru WRX STI](cars/subie-wrx-sti/)      | AWD   | 2019 STI saloon from a CC BY Sketchfab GLB, kept as is                         |
 | [Fiat 126p](cars/pezetka/)                 | RWD   | 1970s rear-engined "Maluch" from a CC BY Sketchfab GLB, kept as is             |
 | [Norma M20 FC](cars/norma-m20-fc/)         | RWD   | open hill-climb prototype, V8, our own model built in code (test)              |

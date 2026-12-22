@@ -41,7 +41,7 @@ export const rattlerInfo: MapInfo = {
       note: 'land cover - contains modified Copernicus Sentinel data (2021), CC BY 4.0',
     },
   ],
-  stageNumber: 1,
+  stageNumber: 6,
   bounds: { minX: -2500, maxX: 2500, minZ: -2300, maxZ: 2300 },
   environment: {
     sunElevation: 50,

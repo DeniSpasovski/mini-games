@@ -193,5 +193,12 @@ export const JUNCTION_PAINT: RoadMarking[] = [
   ),
   { kind: 'arrow', arrow: 'straight', at: 695, edge: 'right', offset: 1.6 },
   ...hatch(1978, 1994, 'left', 2.2, 2),
-  { kind: 'arrow', arrow: 'straight', at: 1952, edge: 'right', offset: 1.45 },
+  // (the climb's lane into the big hairpin: three ahead-or-right arrows, the scooter video and Street View)
+  ...[1930, 1965, 1982].map((at): RoadMarking => ({
+    kind: 'arrow',
+    arrow: 'straightRight',
+    at,
+    edge: 'right',
+    offset: 1.6,
+  })),
 ];
