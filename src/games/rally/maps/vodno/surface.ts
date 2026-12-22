@@ -10,7 +10,7 @@ import { WIDE_FROM, WIDE_TO } from './crossroad';
 export const NEW_FROM = 1890;
 /** The joint between the two newer lays, on the straight past the big hairpin. */
 export const NEW_JOINT = 2136;
-export const NEW_TO = 4276;
+export const NEW_TO = 4254;
 
 export const SURFACE_SECTIONS: NonNullable<RoadDef['sections']> = [
   // (the first crossroad: every line is paint, `MARKINGS`)

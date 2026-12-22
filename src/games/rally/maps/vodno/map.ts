@@ -74,6 +74,12 @@ import {
 } from './start-area';
 import { START_LOT_PAD, START_LOT_PAVING } from './landmarks/start-lot';
 import { COURT_PADS } from './landmarks/start-courts';
+import {
+  FINISH_CORNER_LAWN,
+  FINISH_CORNER_PAD,
+  FINISH_CORNER_PAVING,
+} from './landmarks/finish-corner';
+import { PARK_HOUSE_PADS } from './landmarks/park-houses';
 import { HUT_PADS } from './landmarks/finish-huts';
 import { FINISH, ROAD_LENGTH, START, vodnoStages } from './stages';
 
@@ -714,9 +720,11 @@ export const vodnoBase: MapDef = {
       START_LOT_PAD,
       ...COURT_PADS,
       ...HUT_PADS,
+      FINISH_CORNER_PAD,
+      ...PARK_HOUSE_PADS,
       HALL_PAD,
     ],
-    lawns: LAWNS,
+    lawns: [...LAWNS, FINISH_CORNER_LAWN],
     dryGround: START_DRY,
     meshSink: LOT_MESH_SINK,
   },
@@ -1494,7 +1502,8 @@ export const vodnoBase: MapDef = {
   ],
   roadside: [
     // The finish junction (both references): mature broadleaf standing in the grass triangle between the regional road's
-    // mouth and the side street, then dark conifers along the kerbed grass strip before the parking.
+    // mouth and the side street, then the kerbed corner with its boards and conifers
+    // (landmarks/finish-corner.ts).
     {
       asset: 'walnut_tree',
       at: [4219, 4228, 4256, 4265],
@@ -1510,16 +1519,6 @@ export const vodnoBase: MapDef = {
       offset: 13,
       depth: 4,
       scale: [0.9, 1.15],
-    },
-    {
-      asset: 'black_pine',
-      every: 9,
-      side: 'right',
-      offset: 3.2,
-      depth: 1,
-      from: 4281,
-      to: 4310,
-      scale: [0.8, 1],
     },
     // The Vidikovec wall (the owner's photos): a few rounded bushes in the grass strip in front of it, a fringe of bushes
     // right on its top edge and small trees behind them on the bank.
@@ -1798,6 +1797,8 @@ export const vodnoBase: MapDef = {
     'vodno-start-towers',
     'vodno-corner-house',
     'vodno-finish-huts',
+    'vodno-finish-corner',
+    'vodno-park-houses',
     'vodno-start-site',
     'vodno-graffiti-wall',
     'vodno-roadside-gazebo',
@@ -1987,7 +1988,8 @@ export const vodnoMap: MapDef = {
     // landmark's asphalt, hairpin-islands.ts)
     levelGaps: ASPHALT_FILL,
     // (the car park at the start of the run-up, landmarks/start-lot.ts)
-    pavedLots: [START_LOT_PAVING],
+    // (and the junction's paving out to the kerb before the finish, landmarks/finish-corner.ts)
+    pavedLots: [START_LOT_PAVING, FINISH_CORNER_PAVING],
     // (the drop's edge past the approach and the side road: a dirt shoulder under the rail, not the rail over the fall)
     shoulders: [{ line: EAST_SHOULDER, width: 1.8 }],
     // (the big hairpin's islands and paving are the owner's drawing, landmarks/hairpin-islands.ts)

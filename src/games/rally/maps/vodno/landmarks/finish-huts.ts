@@ -32,11 +32,12 @@ interface House extends Body {
 const YAW = 0.245;
 const FRONT: House = {
   id: 3940,
-  site: { x: 518.5, z: -311, yaw: YAW },
-  hw: 6.0,
-  hd: 3.6,
+  // (its gallery within the footprint too: the road's edge is 3 m in front of it)
+  site: { x: 519, z: -309.1, yaw: YAW },
+  hw: 5.85,
+  hd: 3,
   level: 230.6,
-  margin: [1, 0.6, 2.2, 0],
+  margin: [1, 0.6, 1.8, 0],
 };
 const BACK: House = {
   id: 3943,
@@ -78,7 +79,8 @@ const terrace = (h: House): [number, number][] => {
 export const HUT_PADS: PadDef[] = HOUSES.map((h) => ({
   name: `hut_${h.id}`,
   polygon: terrace(h).flatMap(([x, z]) => toWorld(h.site, x, z)),
-  blend: 4,
+  // (the front hut stands right above the road; the others' bank runs out over the meadow)
+  blend: h === FRONT ? 4 : 9,
   level: h.level,
   lift: 0,
   firm: true,

@@ -121,7 +121,20 @@ import {
   START_LOT_CARS,
   START_LOT_PLANTS,
 } from './start-lot';
-import { gapAsphalt, lotAsphalt } from './gap-asphalt';
+import { gapAsphalt, lotAsphalt, LotTarmac } from './gap-asphalt';
+import {
+  buildParkHouses,
+  PARK_HOUSE_AREAS,
+  PARK_HOUSE_IDS,
+  parkHouseColliders,
+} from './park-houses';
+import {
+  buildFinishCorner,
+  FINISH_CORNER_AREAS,
+  FINISH_CORNER_TREES,
+  finishCornerColliders,
+  onFinishCorner,
+} from './finish-corner';
 import { buildStation } from './station';
 import {
   START_LOT_SLABS,
@@ -506,6 +519,9 @@ export const outpostsLandmark = landmark({
 });
 
 /** The two car parks (Sredno Vodno at the finish, Vidikovec at the hairpin) and the flagpole of the first. */
+/** The Sredno lots' asphalt, gathered by `build` for `meshes`. */
+let srednoTarmac = new LotTarmac();
+
 export const carParksLandmark = landmark({
   id: 'vodno-car-parks',
   // Placeholder boxes that stand on the stone road go.
@@ -614,7 +630,11 @@ export const carParksLandmark = landmark({
     slabHeight([SREDNO, SREDNO_BUS, VIDIKOVEC, TRAIL], (x, z) =>
       ground.height(x, z),
     ),
+  meshes: () => [
+    srednoTarmac.mesh('sredno lots asphalt', 'road_tarmac_plain_junction'),
+  ],
   build: (at, ground, world) => {
+    srednoTarmac = new LotTarmac();
     // The stage ribbon's outer edge across from a point (road-mesh.ts: its outer column at the half width x STAGE_EDGE,
     // 2 cm over the ground there).
     const q = newRoadQuery();
@@ -636,7 +656,16 @@ export const carParksLandmark = landmark({
       [TRAIL, 'trail-lot-slab'],
     ] as const) {
       const l = at(lot.site, tile);
-      buildLot(l, lot, ground, joint);
+      // (the two lots at the finish are the old road's own asphalt: the owner's photo)
+      buildLot(
+        l,
+        lot,
+        ground,
+        joint,
+        lot === SREDNO || lot === SREDNO_BUS
+          ? srednoTarmac.face(lot.site, l.baseY)
+          : undefined,
+      );
       // Height of a point of the lot's frame over the frame's base.
       const base = ground(lot.site.x, lot.site.z);
       const gy = (x: number, z: number): number => {
@@ -656,6 +685,41 @@ export const carParksLandmark = landmark({
     }
     drawGazebo(at(GAZEBO, 'gazebo'), groundIn(GAZEBO, ground));
   },
+});
+
+/** The kerbed corner between the finish car park and the side road before it (finish-corner.ts). */
+export const finishCornerLandmark = landmark({
+  id: 'vodno-finish-corner',
+  areas: FINISH_CORNER_AREAS,
+  colliders: (g) => finishCornerColliders((x, z) => g.height(x, z)),
+  plants: FINISH_CORNER_TREES.map(([asset, x, z, scale]) => ({
+    asset,
+    site: AT_WORLD,
+    x,
+    z,
+    scale,
+  })),
+  surfaceAt: (x, z) => (onFinishCorner(x, z) ? 'tarmac' : undefined),
+  pavedBesideRoad: onFinishCorner,
+  meshes: (_, world) => [
+    gapAsphalt(
+      'finish corner asphalt',
+      world,
+      'road_tarmac_plain_junction',
+      true,
+      [585, -337],
+    ),
+  ],
+  build: buildFinishCorner,
+});
+
+/** The park's small houses at the finish: the timber stalls, the garden restaurant, a hut, the bus stop (park-houses.ts). */
+export const parkHousesLandmark = landmark({
+  id: 'vodno-park-houses',
+  areas: PARK_HOUSE_AREAS,
+  replaces: (b) => PARK_HOUSE_IDS.has(b.id),
+  colliders: (g) => parkHouseColliders((x, z) => g.height(x, z)),
+  build: buildParkHouses,
 });
 
 /** The restaurant beside the Sredno church (it replaces OSM building 3974), its plaza and the cedars round it. */
@@ -773,7 +837,10 @@ export const startLotLandmark = landmark({
     ...START_LOT_PLANTS.map((p) => ({ ...p, site: START_LOT })),
   ],
   meshes: (_, world) => [
-    gapAsphalt('start-lot asphalt', world, 'road_tarmac_plain_junction', true),
+    gapAsphalt('start-lot asphalt', world, 'road_tarmac_plain_junction', true, [
+      START_LOT.x,
+      START_LOT.z,
+    ]),
   ],
   build: buildStartLot,
 });
@@ -1550,6 +1617,8 @@ export const VODNO_LANDMARKS: Landmark[] = [
   nereziLandmark,
   outpostsLandmark,
   carParksLandmark,
+  finishCornerLandmark,
+  parkHousesLandmark,
   restaurantLandmark,
   gateLandmark,
   startBlocksLandmark,
