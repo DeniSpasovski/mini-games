@@ -31,7 +31,8 @@ body is painted by `<car>/livery.ts`.
   paints that labelled part from one flat patch of the side chart, so its edge never depends on the charts (`cars/norma-m20-fc/`).
 - Edit `livery.ts` (instant, HMR). Edit `model.source.json` `atlas.chartBoxes` or the converter and you must rebuild the GLB:
   `node scripts/car-model/stl-to-glb.mjs <car>/model.source.json sources/cars/<car>/<car>-parts.stl` (dev server restarts
-  itself; reload the page).
+  itself; reload the page). Source STL not at hand: `python scripts/car-model/glb-patch.py <car>/model.source.json` applies new
+  top-chart boxes and part rules with `from` to the built GLB.
 
 ## 2. Creating a livery
 

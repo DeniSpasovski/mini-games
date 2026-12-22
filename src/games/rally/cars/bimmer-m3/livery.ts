@@ -16,14 +16,16 @@ const { K, matteRect } = kit;
 
 /**
  * The flag livery's bonnet shape: from the raised centre section's edge (the diagonal crease, headlight -> A pillar,
- * through the louvre) out to the end of the bonnet (the line along the fender top), front edge on the headlight's rear rim.
+ * through the louvre) out to the end of the bonnet (the line along the fender top), front edge on the bonnet's lip above the
+ * headlight.
  * Measured on 800 / 1100 px/m top renders of the GLB. The crease walls inside it are sent to the top chart by
  * `atlas.chartBoxes` (model.source.json).
  */
 const HOOD: Pt[] = [
   // INNER edge = the bonnet's diagonal crest (convex ridge, headlight -> windscreen), measured on a top-down
   // curvature map of the GLB (800 px/m, 5 cm steps): x = 0.64 - 0.264 (z - 1.0) from z 1.0 to 1.95
-  [1.9, 0.405], // front end: further forward the ridge splits into steep facets beside the headlight
+  [2.005, 0.378], // front end: the same straight line on to the lip
+  [1.9, 0.405],
   [1.7, 0.461],
   [1.5, 0.514],
   [1.3, 0.562],
@@ -40,10 +42,14 @@ const HOOD: Pt[] = [
   [1.55, 0.752],
   [1.65, 0.745],
   [1.72, 0.738],
-  [1.79, 0.73],
-  [1.84, 0.7], // headlight rear rim (the recess walls stay white)
-  [1.87, 0.63],
-  [1.89, 0.5],
+  [1.8, 0.732],
+  // FRONT edge = the lip (last top face of each x column), run 6 mm over it into the gap above the lamp
+  [1.855, 0.732],
+  [1.881, 0.68],
+  [1.908, 0.62],
+  [1.934, 0.56],
+  [1.96, 0.5],
+  [1.99, 0.44],
 ];
 
 const { paint, crew } = bimmerLivery(kit, {

@@ -13,19 +13,31 @@ const A = source.atlas;
 const kit = atlasKit(A);
 const { K } = kit;
 
-/** The flag livery's bonnet shape (z, |x|): between the bonnet's outer crease and its shut line, behind the headlamps. */
+/**
+ * The flag livery's bonnet shape (z, |x|): between the bonnet's outer crease and its shut line, ending on the bonnet's lip above
+ * the headlamp. Lip and shut line measured on the GLB (the lip as the last top face of each x column).
+ */
 const HOOD: Pt[] = [
-  [2.05, 0.34],
+  [2.03, 0.352], // inner end of the lip
   [1.7, 0.45],
   [1.4, 0.53],
   [1.1, 0.6],
   [0.85, 0.66],
-  [0.85, 0.77],
-  [1.1, 0.77],
-  [1.4, 0.76],
-  [1.6, 0.74],
-  [1.75, 0.68],
-  [1.9, 0.55],
+  // shut line, rear to front
+  [0.85, 0.749],
+  [1.0, 0.742],
+  [1.1, 0.738],
+  [1.2, 0.733],
+  [1.3, 0.726],
+  [1.4, 0.717],
+  [1.5, 0.705],
+  [1.6, 0.69],
+  [1.7, 0.674],
+  [1.8, 0.654],
+  [1.875, 0.64],
+  // lip
+  [1.96, 0.525],
+  [2.005, 0.46],
 ];
 
 const { paint, crew } = bimmerLivery(kit, {
