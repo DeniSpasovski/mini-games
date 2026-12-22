@@ -1,3 +1,4 @@
+import { MAX_LIVERY } from '../cars/shared/livery';
 import { clampCarNumber } from '../cars/shared/rally-badge';
 import type { CameraMode } from './camera-rig';
 import { PAD_STEER_MODES, type PadSteerMode } from './pad-steering';
@@ -43,7 +44,8 @@ export interface RallySettings {
   /** Last selection in the menu, preselected next time. */
   map: string;
   car: string;
-  livery: number;
+  /** Picked livery number per car id (cars/shared/livery.ts; a car not listed wears its first). */
+  liveries: Record<string, number>;
 }
 
 export const DEFAULT_SETTINGS: RallySettings = {
@@ -64,7 +66,7 @@ export const DEFAULT_SETTINGS: RallySettings = {
   stageCache: false,
   map: '',
   car: '',
-  livery: 0,
+  liveries: {},
 };
 
 export type TouchSteering = 'stick' | 'buttons';
@@ -123,6 +125,20 @@ function oneOf<T extends string>(v: unknown, allowed: readonly T[], def: T): T {
   return allowed.includes(v as T) ? (v as T) : def;
 }
 
+/** Car ids with a whole livery number; everything else is dropped. */
+function sanitizeLiveries(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter(
+      ([car, n]) =>
+        /^[a-z0-9_]{1,40}$/.test(car) &&
+        Number.isSafeInteger(n) &&
+        n >= 0 &&
+        n <= MAX_LIVERY,
+    ),
+  );
+}
+
 /** Stored JSON -> settings: each field falls back to its default when missing or invalid. */
 export function sanitizeSettings(raw: unknown): RallySettings {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<
@@ -158,12 +174,7 @@ export function sanitizeSettings(raw: unknown): RallySettings {
     stageCache: bool(o.stageCache, d.stageCache),
     map: typeof o.map === 'string' ? o.map : d.map,
     car: typeof o.car === 'string' ? o.car : d.car,
-    livery:
-      typeof o.livery === 'number' &&
-      Number.isSafeInteger(o.livery) &&
-      o.livery >= 0
-        ? o.livery
-        : d.livery,
+    liveries: sanitizeLiveries(o.liveries),
   };
 }
 

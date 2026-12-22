@@ -986,6 +986,8 @@ const BED_FOOT = 0.15;
 const BED_WALL = 0.25;
 const BED_STONE: RGB = [0.66, 0.63, 0.58];
 const BED_WALL_C: RGB = [0.3, 0.26, 0.22];
+/** ... with village masonry, its rubble's colour. */
+const BED_WALL_RUBBLE: RGB = [0.7, 0.66, 0.6];
 
 /** A raised round flower bed (`NetworkDef.beds`): a lawn top in a stone edging, a higher dark wall along part of it. */
 export function raisedBed(
@@ -993,11 +995,13 @@ export function raisedBed(
   b: NonNullable<NetworkDef['beds']>[number],
   tiles: Tiles,
   parts: Parts,
+  village: boolean,
 ): void {
   const land = (x: number, z: number) =>
     field.ground(x, z) - field.meshSink(x, z);
   const top = land(b.x, b.z) + b.h;
   const { stone } = parts.at(b.x, b.z);
+  const { rubble } = parts.masonryAt(b.x, b.z);
   const N = 48;
   const at = (rad: number, a: number): [number, number] => [
     b.x + Math.cos(a) * rad,
@@ -1029,6 +1033,7 @@ export function raisedBed(
     rOut: number,
     y: number,
     col: RGB,
+    into = stone,
   ) => {
     const n = Math.max(2, Math.ceil(((to - from) / (Math.PI * 2)) * N));
     const rows = (rad: number) => {
@@ -1041,14 +1046,14 @@ export function raisedBed(
     };
     for (const rad of [rIn, rOut]) {
       const pts = rows(rad);
-      stone.wall(pts, col);
-      stone.wall([...pts].reverse(), col);
+      into.wall(pts, col);
+      into.wall([...pts].reverse(), col);
     }
     const lid = [rIn, rOut].map((rad) =>
       rows(rad).map((p) => [p.x, y, p.z] as [number, number, number]),
     );
-    stone.grid(lid, col);
-    stone.grid([...lid].reverse(), col);
+    into.grid(lid, col);
+    into.grid([...lid].reverse(), col);
   };
   band(0, Math.PI * 2, b.r - BED_EDGE, b.r, top + BED_EDGE_UP, BED_STONE);
   if (b.paving) bedPaving(field, b.paving, b.x, b.z, b.r, tiles);
@@ -1060,7 +1065,8 @@ export function raisedBed(
       b.r,
       b.r + BED_WALL,
       land(b.x, b.z) + b.wall.h,
-      BED_WALL_C,
+      village ? BED_WALL_RUBBLE : BED_WALL_C,
+      village ? rubble : stone,
     );
   }
 }

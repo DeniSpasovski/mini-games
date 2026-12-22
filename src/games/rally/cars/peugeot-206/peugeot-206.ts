@@ -189,7 +189,15 @@ export const peugeot206: CarDef = {
     ]),
   },
   model: {
-    paint: '#b3201f',
+    paints: [
+      { name: 'Aden red', base: '#b3201f' },
+      { name: 'Lucifer red', base: '#8f1219', finish: 'metallic' },
+      { name: 'Banquise white', base: '#eceeec' },
+      { name: 'Aluminium grey', base: '#999da0', finish: 'metallic' },
+      { name: 'Recife blue', base: '#2f6fb0', finish: 'metallic' },
+      { name: 'China blue', base: '#22335e', finish: 'metallic' },
+      { name: 'Obsidian black', base: '#121315', finish: 'metallic' },
+    ],
     // The model's own 5-spoke rim (peugeot_206_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#b9bcc2', spokes: 5, style: 'spoke' },
     wheelModel: 'peugeot_206_wheel.glb',

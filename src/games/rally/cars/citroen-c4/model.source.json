@@ -33,6 +33,20 @@
     },
     "chartBoxes": [
       {
+        "$comment": "tops of the upper grille's bars: the front chart, like their fronts; on the top chart they share the paint of the bumper's lip under them",
+        "chart": "front",
+        "x": [0, 0.43],
+        "y": [0.66, 0.77],
+        "z": [2.0, 2.12]
+      },
+      {
+        "$comment": "top of the bumper's lip under the lower grille: likewise, not the paint of the bar above it",
+        "chart": "front",
+        "x": [0, 0.5],
+        "y": [0.33, 0.37],
+        "z": [1.96, 2.13]
+      },
+      {
         "$comment": "rear-facing faces of the front half (fender / door gap, arch lips, hood vents): side chart (blue there), not the rear chart (red tail)",
         "chart": "side",
         "x": [0.55, 1.05],
@@ -55,6 +69,33 @@
         "x": [0.7, 1.05],
         "y": [0.55, 1.1],
         "z": [0.45, 1.3]
+      },
+      {
+        "$comment": "front wing between the headlamp and the wheel arch: likewise, one chart for the edge above the arch",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -0.2,
+        "x": [0.8, 1.05],
+        "y": [0.62, 0.95],
+        "z": [1.25, 1.65]
+      },
+      {
+        "$comment": "shoulder under the rear side window: likewise, one chart for the colour edge that crosses it",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -0.2,
+        "x": [0.7, 1.05],
+        "y": [0.85, 1.02],
+        "z": [-1.75, -0.9]
+      },
+      {
+        "$comment": "narrow ledges along the sill: the paint at their height, not a line in the top chart's colours",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": 0.5,
+        "x": [0.78, 0.94],
+        "y": [0.3, 0.42],
+        "z": [-1.06, 0.86]
       }
     ]
   },

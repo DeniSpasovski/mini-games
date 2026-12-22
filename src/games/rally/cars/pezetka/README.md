@@ -10,7 +10,7 @@ rear axle, 4-speed, **no ABS and no traction control**.
 - **Shrunk:** the source is 27 MB (35 textures); the game uses flat paint, so only the bumper and head lamp sheets ship (512 px,
   256 colours). The body keeps the model's own detail (100k triangles); `normalSmooth` in `model.source.json` irons out the
   ripples that the model's hand-smoothed normals hide.
-- **Paint (ours):** one flat period blue-grey, other seeds recolour it.
+- **Paint (ours):** one flat colour, factory colours in `model.paints`.
 - **Interior (second model):** the body model's cockpit is a flat lid at sill height, so the dash, steering wheel, gear lever,
   seats, rear bench and floor come from "fiat 126p" by subishi (own textures), fitted under our windscreen (`srcParts.from` in
   `model.source.json`); the door cards and kick panels are ours.

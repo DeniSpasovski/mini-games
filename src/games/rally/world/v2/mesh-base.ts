@@ -14,6 +14,8 @@ import {
   Mesh,
   MeshStandardMaterial,
 } from 'three';
+import rubbleUrl from '../../engine/facades/rubble.webp';
+import roughStoneUrl from '../../engine/facades/rough_stone.webp';
 import castConcreteUrl from '../../engine/facades/cast-concrete.webp';
 import castConcreteNormalUrl from '../../engine/facades/cast-concrete_n.webp';
 import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
@@ -58,7 +60,7 @@ import {
   type Way,
   worldT,
 } from './network';
-import { type GravelStone } from './types';
+import { type GravelStone, type Masonry } from './types';
 
 const TILE = 256;
 export const TEX = 8;
@@ -343,6 +345,10 @@ export const LEDGE_KERB_STEP = 0.04;
 export const LEDGE_KERB: RGB = [0.86, 0.85, 0.82];
 /** ... found by a road surface this far behind the cap's back edge (m). */
 export const WALK_PROBE = 1.5;
+/** A cut wall is a parapet along the street right behind it when that roadway lies within this under its top (m). */
+export const PARAPET_REACH = 1.2;
+/** ... and at least this. */
+export const PARAPET_MIN = 0.1;
 export const STONE: RGB = [0.95, 0.92, 0.86];
 
 export class Acc {
@@ -713,6 +719,49 @@ export class Tiles {
  */
 let structMats:
   { stone: MeshStandardMaterial; concrete: MeshStandardMaterial } | undefined;
+/**
+ * Village masonry (`NetworkDef.masonry`): each stone's scan, the size one 512 px tile covers (m, `rubble`'s holds its
+ * scan twice each way), its material's tint and its walls' vertex colour. The rubble and the large rough blocks are CC0
+ * Poly Haven scans (`scripts/facades/bake.py`); old concrete is the bridges' own (`bridgeMaterials`).
+ */
+export const MASONRY: Record<
+  Masonry,
+  { url?: string; tile: number; tint: RGB; color: RGB }
+> = {
+  rubble: {
+    url: rubbleUrl,
+    tile: 4.2,
+    tint: [0.7, 0.64, 0.57],
+    color: [0.95, 0.92, 0.86],
+  },
+  block: {
+    url: roughStoneUrl,
+    tile: 3,
+    tint: [0.8, 0.74, 0.66],
+    color: [0.95, 0.92, 0.86],
+  },
+  aged: { tile: 4, tint: [1, 1, 1], color: [0.6, 0.51, 0.4] },
+};
+const masonryMats = new Map<Masonry, MeshStandardMaterial>();
+function masonryMaterial(kind: 'rubble' | 'block'): MeshStandardMaterial {
+  let mat = masonryMats.get(kind);
+  if (mat) return mat;
+  const { url, tile, tint } = MASONRY[kind];
+  const map = imageTexture(url!, 512, 512, `v2:wall-${kind}`);
+  // (the walls' `stone`-like uv unit is 2 m, `Parts`)
+  map.repeat.setScalar(2 / tile);
+  mat = new MeshStandardMaterial({
+    map,
+    color: new Color().setRGB(...tint),
+    vertexColors: true,
+    roughness: 0.95,
+    metalness: 0,
+    side: DoubleSide,
+  });
+  daylightFudge(mat, 0, SHADE_SKY);
+  masonryMats.set(kind, mat);
+  return mat;
+}
 /** The cast-concrete scan's size (m). */
 const CAST_SCAN_M = 2.71;
 function structureMaterials() {
@@ -1142,6 +1191,10 @@ export class Parts {
     {
       stone: Builder;
       conc: Builder;
+      /** Village masonry (`NetworkDef.masonry`, `MASONRY`). */
+      rubble: Builder;
+      block: Builder;
+      aged: Builder;
       jersey: Builder;
       metal: Builder;
       rail: Builder;
@@ -1170,6 +1223,9 @@ export class Parts {
         (p = {
           stone: new Builder(2),
           conc: new Builder(4),
+          rubble: new Builder(2),
+          block: new Builder(2),
+          aged: new Builder(4),
           jersey: new Builder(4),
           metal: new Builder(4),
           rail: new Builder(8),
@@ -1185,8 +1241,18 @@ export class Parts {
       );
     return p;
   }
+  /** The builders village masonry goes in: gathered over 2 x 2 tiles, for fewer meshes of the little there is. */
+  masonryAt(x: number, z: number) {
+    const s = 2 * TILE;
+    return this.at(Math.floor(x / s) * s, Math.floor(z / s) * s);
+  }
   build(group: Group): void {
-    const m = { ...bridgeMaterials(), ...structureMaterials() };
+    const m = {
+      // (the bridges' cast concrete: no formwork joints, unlike the structures')
+      agedConcrete: bridgeMaterials().concrete,
+      ...bridgeMaterials(),
+      ...structureMaterials(),
+    };
     const glow = new MeshStandardMaterial({
       vertexColors: true,
       emissive: 0xfff2d0,
@@ -1200,6 +1266,11 @@ export class Parts {
     for (const p of this.map.values()) {
       if (!p.stone.empty()) add(p.stone.build(m.stone), 'stone');
       if (!p.conc.empty()) add(p.conc.build(m.concrete), 'conc');
+      if (!p.rubble.empty())
+        add(p.rubble.build(masonryMaterial('rubble')), 'rubble');
+      if (!p.block.empty())
+        add(p.block.build(masonryMaterial('block')), 'block');
+      if (!p.aged.empty()) add(p.aged.build(m.agedConcrete), 'aged');
       if (!p.jersey.empty()) add(p.jersey.build(jerseyMaterial()), 'jersey');
       if (!p.metal.empty()) add(p.metal.build(m.metal), 'metal');
       if (!p.rail.empty())
