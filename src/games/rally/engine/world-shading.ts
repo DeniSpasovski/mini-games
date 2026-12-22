@@ -1996,7 +1996,7 @@ const WET_LAMBERT = /* glsl */ `
 /**
  * Forest floor (in `lights_fragment_end`, `lightsEnd`): under a closed canopy the crowns hide most of
  * the sky, so the ground there lives on the sun flecks the shadow maps let through (`GroundTint.shade` via `setGroundTint`, 0 = off).
- * Not on road paving that sets `RALLY_NO_FLOOR_SHADE` (v2 paving on a `noCanopyShade` map: no dark pools on the lanes).
+ * Not on road paving that sets `RALLY_NO_FLOOR_SHADE` (a `noCanopyShade` map: no dark pools on the lanes).
  */
 const CANOPY_FLOOR = /* glsl */ `
 #ifdef RALLY_GROUND

@@ -201,10 +201,12 @@ export function* rockCutMeshJob(
     const uv: number[] = [];
     const idx: number[] = [];
     const n = run.length;
+    // Ends of a run taper into the ground, their tone easing to the ground's rock so the face has no hard edge there.
+    // (a face beside a side road's mouth ends behind the bank there: at once, or the bank shows through it in strips)
+    const taper = gen.rockCutStretch(run[0].d, s)?.mouth ? 1 : END_TAPER;
     run.forEach((r, i) => {
-      // Ends of a run taper into the ground, their tone easing to the ground's rock so the face has no hard edge there.
       const end = Math.min(
-        open[0] ? 1 : smoothstep(0, END_TAPER, i),
+        open[0] ? 1 : smoothstep(0, taper, i),
         open[1] ? 1 : smoothstep(0, END_TAPER, n - 1 - i),
       );
       const ys: number[] = [];

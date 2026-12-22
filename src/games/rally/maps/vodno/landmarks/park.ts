@@ -502,8 +502,12 @@ export interface GazeboOptions {
   /** Roof colour and material. */
   roof: string;
   roofKey?: MatKey;
-  /** Sides (0..7, side k faces angle k * 45 deg of the piece) left open. */
+  /** Corner posts, one between each two sides (default 8). */
+  posts?: number;
+  /** Sides (0..`posts` - 1, side k faces angle k * 360 / `posts` deg of the piece) left open. */
   open?: number[];
+  /** A low log rail on the closed sides instead of the plank wall: an open pavilion. */
+  rail?: boolean;
   /** Picnic tables inside. */
   tables?: number;
   /** The ground's height at a point (the piece's frame, same origin as `y`): the posts reach down to it on a slope. */
@@ -511,8 +515,8 @@ export interface GazeboOptions {
 }
 
 /**
- * An octagonal timber gazebo: log posts at the corners, a low plank wall on the closed sides, a pitched pyramid roof and
- * picnic tables inside. Local site frame, centre (cx, cz), base height `y`.
+ * A timber gazebo, octagonal unless `posts` says otherwise: log posts at the corners, a low plank wall (or `rail`) on the
+ * closed sides, a pitched pyramid roof and picnic tables inside. Local site frame, centre (cx, cz), base height `y`.
  */
 export function gazebo(
   l: Local,
@@ -523,21 +527,22 @@ export function gazebo(
   o: GazeboOptions,
 ): void {
   const at = turn(cx, cz, yaw);
-  const R = o.apothem / Math.cos(Math.PI / 8);
+  const n = o.posts ?? 8;
+  const R = o.apothem / Math.cos(Math.PI / n);
   const H = 2.5;
   // The roof: its eave (top) at the beams' height, its sheets 10 cm thick. The posts and the wall plate on them stop
   // under the sheets (the roof's underside over a point at distance `rad` from the centre), so none pokes through.
   const eaveR = R + 0.75;
-  const eaveA = eaveR * Math.cos(Math.PI / 8);
+  const eaveA = eaveR * Math.cos(Math.PI / n);
   const apexY = y + H + 1.9;
   const underAt = (rad: number): number =>
     y + H - 0.1 + (eaveA - rad) * ((apexY - (y + H)) / eaveA) - 0.03;
   const corner = (k: number): V2 => {
-    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+    const a = (k / n) * Math.PI * 2 + Math.PI / n;
     return at(Math.cos(a) * R, Math.sin(a) * R);
   };
   const open = new Set(o.open ?? []);
-  for (let k = 0; k < 8; k++) {
+  for (let k = 0; k < n; k++) {
     const c = corner(k);
     post(
       l,
@@ -550,12 +555,17 @@ export function gazebo(
       LOG,
     );
     if (!open.has(k)) {
-      const d = corner((k + 1) % 8);
-      // Low plank wall with a rail on top.
-      wallSeg(l, c, d, y + 0.2, y + 1.15, 0.07, 'timber', BOARDS);
-      wallSeg(l, c, d, y + 1.15, y + 1.22, 0.14, 'timber', WOOD);
+      const d = corner((k + 1) % n);
+      if (o.rail) {
+        wallSeg(l, c, d, y + 0.42, y + 0.5, 0.08, 'timber', LOG);
+        wallSeg(l, c, d, y + 0.88, y + 0.98, 0.12, 'timber', LOG);
+      } else {
+        // Low plank wall with a rail on top.
+        wallSeg(l, c, d, y + 0.2, y + 1.15, 0.07, 'timber', BOARDS);
+        wallSeg(l, c, d, y + 1.15, y + 1.22, 0.14, 'timber', WOOD);
+      }
     }
-    const d2 = corner((k + 1) % 8);
+    const d2 = corner((k + 1) % n);
     // The wall plate on the posts' tops, up to the roof.
     wallSeg(
       l,
@@ -570,7 +580,7 @@ export function gazebo(
   }
   // Floor: packed earth, a little over the ground.
   const floor: V3[] = [];
-  for (let k = 0; k < 8; k++)
+  for (let k = 0; k < n; k++)
     floor.push([corner(k)[0], y + 0.04, corner(k)[1]]);
   l.fan('paint', floor, '#5b4a3a', [0, 1, 0], (p) => [p[0], p[2]]);
   pyramidRoof(
@@ -579,7 +589,7 @@ export function gazebo(
     y + H,
     eaveR,
     apexY,
-    8,
+    n,
     o.roofKey ?? 'sheet',
     o.roof,
     '#8a6a50',

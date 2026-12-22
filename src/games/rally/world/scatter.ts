@@ -34,6 +34,7 @@ import { PEOPLE_ASSETS } from './corner-fans';
 import { fanVariant, settleLowFan } from './fan-variants';
 import { outcropRow } from './outcrops';
 import { splitRuns, tapeRun } from './tape';
+import { inPolygon } from './v2/alignment';
 
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
 export interface ScatterContext {
@@ -47,6 +48,8 @@ export interface ScatterContext {
   stageId?: string;
   /** `MapDef.treeSetback`: the verge the trees keep clear along the stage road. */
   treeSetback?: MapDef['treeSetback'];
+  /** `MapDef.openGround`: outlines no tree, bush or rock grows on. */
+  openGround?: MapDef['openGround'];
   /** `MapDef.treeCrownClear`: how far a roadside tree's crown may reach over the stage road's edge. */
   treeCrownClear?: MapDef['treeCrownClear'];
   /** `MapDef.treeCrownHigh`: how far a roadside tree's higher leaves may reach over the stage road's edge. */
@@ -443,6 +446,7 @@ export class ScatterField {
         rd < setbackAt(this.ctx.treeSetback, q.along)
       )
         continue;
+      if (q.found && this.onOpenGround(x, z)) continue;
       if (this.nearPath(x, z, minPath)) continue;
       let towardX = 0;
       let towardZ = 0;
@@ -978,6 +982,7 @@ export class ScatterField {
           rd < setbackAt(this.ctx.treeSetback, q.along)
         )
           continue;
+        if (!rule.detail && q.found && this.onOpenGround(x, z)) continue;
         if (rule.maxRoadDist !== undefined && rd > rule.maxRoadDist) continue;
         // Behind the first rows (`deep.rows`): marked `deep` (an impostor). Deep in the woods (`deep.from`): a hashed
         // share kept, no draw from `rng` (the kept ones stay as they were), each standing in for the dropped ones in
@@ -1347,6 +1352,10 @@ export class ScatterField {
     inst.rotY = t.rotY;
     inst.scale = t.scale;
     inst.tree = t.pose;
+  }
+
+  private onOpenGround(x: number, z: number): boolean {
+    return !!this.ctx.openGround?.some((g) => inPolygon(g, x, z));
   }
 
   private lq = newLakeQuery();

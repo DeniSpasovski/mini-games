@@ -125,12 +125,27 @@ const VIDIKOVEC_WALL = {
 const ROCK_CUT: [number, number] = [1985, 2062];
 /** Where the raise of the big hairpin's spur starts (m along, `trenchFills`). */
 const HAIRPIN_SPUR = 1998;
-/** The network map: the shale face's foot past the verge on the hairpin's exit leg, behind the paver island and outer lane (m). */
-const HAIRPIN_LANE_FOOT = 6.2;
-/** The network map: the hairpin's shale face from the side road's mouth to the bend above (Street View: 8-10 m). */
+/** The hairpin's shale face from the closed side road's mouth to the bend above (Street View: 8-10 m). */
 const HAIRPIN_FACE = 9.5;
-/** ... and past the paver island (~2 040 m) its foot behind the outer lane's kerb alone (m past the verge). */
-const HAIRPIN_EXIT_FOOT = 3.4;
+/**
+ * Its foot on the stage line ([m along, m past the verge]): behind the outer lane's kerb from the side road's mouth,
+ * past the paver island (~2 040 m), then in to the lane's edge where the lane ends.
+ */
+const HAIRPIN_FOOT: [number, number][] = [
+  [2014, 14.2],
+  [2017, 13.4],
+  [2020, 12.3],
+  [2023, 11.4],
+  [2026, 10.8],
+  [2029, 9.8],
+  [2032, 8.6],
+  [2035, 6.4],
+  [2039.7, 6.2],
+  [2043.7, 5.8],
+  [2047.8, 4.8],
+  [2051.8, 3.8],
+  [2055.9, 3.4],
+];
 /**
  * The rock faces of the road (m along, `road.rockCuts.stretches`; side +1 = left going up): the rock past the start
  * street, the big hairpin's cut through
@@ -323,10 +338,9 @@ const WALLS: [from: number, to: number, side: 1 | -1, back: number][] = [
   // the 1 350 m hairpin: a tree wall behind the verge and the rail on its outside, a closed corridor on its exit
   [1300, 1400, -1, 2.4],
   [1378, 1420, -1, 1.2],
-  [1385, 1420, 1, 1.4],
-  // 1.45-1.52 km: broadleaf behind the left verge, scrub down to the right kerb
-  [1445, 1520, 1, 1.6],
-  [1445, 1495, -1, 1],
+  // 1.38-1.52 km: broadleaf behind the left verge, scrub down to the right kerb
+  [1385, 1520, 1, 1.4],
+  [1420, 1500, -1, 1],
   // 1.54-1.68 km and 1.8-1.89 km: scrub down to the right kerb between the cuts, tall pines and understorey before the
   // big hairpin (both videos)
   [1540, 1680, -1, 1.2],
@@ -947,6 +961,15 @@ export const vodnoBase: MapDef = {
     { from: 900, to: 1150, dist: 8, fade: 40 },
     // (the 1 350 m hairpin's inside island: a treeless grass apron, the woods 4-6 m back)
     { from: 1328, to: 1378, dist: 5, fade: 8 },
+  ],
+  // The loop inside the big hairpin (the aerial, Street View): grass with one sapling at its tip and the pavilion
+  // (landmarks/trail-lot.ts); the scrub between the two legs starts behind them.
+  openGround: [
+    [
+      ...[2110, -95, 2112, -88, 2118.4, -78.9, 2126.1, -69, 2132.1, -62.5],
+      ...[2138.3, -62.5, 2143.5, -66, 2147, -71, 2146.5, -79.5, 2137, -80.5],
+      ...[2128, -89.5, 2119, -92.5],
+    ],
   ],
   // Elsewhere the woods come to the verge; no low limb hangs over the road.
   treeCrownClear: 1.5,
@@ -1575,7 +1598,7 @@ export const vodnoBase: MapDef = {
     },
     // ... and both sides of the big hairpin's approach and turn, every 12 m (the references).
     {
-      asset: 'marker_post',
+      asset: 'marker_post_mk',
       every: 12,
       side: 'both',
       offset: 1.2,
@@ -1908,29 +1931,21 @@ const stageRoad: RoadDef = {
   ],
   rockCuts: {
     ...onStage.rockCuts!,
-    stretches: baseRoad.rockCuts!.stretches!.flatMap((t) =>
-      (t.from === ROCK_CUT[0]
+    stretches: baseRoad.rockCuts!.stretches!.map(span).flatMap((t, i) =>
+      ROCK_STRETCHES[i].from === ROCK_CUT[0]
         ? [
             { ...t, side: -1 as const },
-            // (behind the outer lane and the paver island, then in to the outer lane's edge where the island ends)
-            ...(
-              [
-                [t.from, 2034, HAIRPIN_LANE_FOOT, undefined],
-                [2034, 2050, HAIRPIN_LANE_FOOT, HAIRPIN_EXIT_FOOT],
-                [2050, t.to, HAIRPIN_EXIT_FOOT, undefined],
-              ] as const
-            ).map(([from, to, foot, footEnd]) => ({
+            // (right behind the outer lane, from the side road's mouth on)
+            {
               ...t,
-              from,
-              to,
+              from: HAIRPIN_FOOT[0][0],
               side: 1 as const,
-              foot,
-              footEnd,
+              foot: HAIRPIN_FOOT,
               maxFace: HAIRPIN_FACE,
-            })),
+              mouth: [1, 5] as [number, number],
+            },
           ]
-        : [t]
-      ).map(span),
+        : [t],
     ),
   },
 };

@@ -4,6 +4,7 @@ import { kewBuildingsLandmark } from '../maps/jackie/landmarks/kew-blocks';
 import { startRowLandmark } from '../maps/ajvatovci/start-row';
 import { stationLandmark } from '../maps/ajvatovci/station';
 import { villageFarmsLandmark } from '../maps/ajvatovci/farms';
+import { glasbachVillageLandmark } from '../maps/glasbach/village';
 import { propertiesLandmark } from '../maps/petralica/properties';
 import { VODNO_LANDMARKS } from '../maps/vodno/landmarks';
 import { osmFeaturesLandmark } from '../maps/vodno/landmarks/osm-features';
@@ -61,6 +62,7 @@ const REGISTRY: Record<string, Landmark> = {
   [stationLandmark.id]: stationLandmark,
   [villageFarmsLandmark.id]: villageFarmsLandmark,
   [propertiesLandmark.id]: propertiesLandmark,
+  [glasbachVillageLandmark.id]: glasbachVillageLandmark,
   [kewBuildingsLandmark.id]: kewBuildingsLandmark,
   ...Object.fromEntries(VODNO_LANDMARKS.map((l) => [l.id, l])),
 };
