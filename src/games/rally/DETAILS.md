@@ -454,14 +454,17 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (`scripts/car-model/park-lods.mjs`: body LODs of about 7.5k / 2.3k / 1.1k triangles, three rims) in the team's livery (car's own
   painter, one texture per car and team), two draw calls per car; a raised car stands on axle stands (`tyre_stack` beside it). Models
   load near the park and are freed far away (`parkCarsPlan`). Tests `park-cars`, `car-glb-meshopt`.
-- **Spectator cast** (`assets/builders/people-cast.ts`): close up a spectator is one of 14 MakeHuman people, each a clothed mesh with its own skin
+- **Spectator cast** (`assets/builders/people-cast.ts`): close up a spectator is one of 14 everyday MakeHuman people (6 more in jackets for cold days), each a clothed mesh with its own skin
   weights (the 13 bones plus two collarbones) and one WebP texture atlas, posed like the other figures. Baked offline by `scripts/people/cast.py`
   (Blender as a module + the MPFB add-on and MakeHuman asset packs; who wears what is `cast_list.py`) and `pack-cast.mjs` (two simplified meshes per
-  person, meshopt-compressed, `engine/people-cast.data.ts`, ~3.8 MB). `variant % 14` is the person, the pose as before. Far away: the stand-ins in
+  person, meshopt-compressed, `engine/people-cast.data.ts`, ~3.8 MB). `variant % 14` is the person, the pose as before; variants from 60 are
+  the same poses in jackets. Far away: the stand-ins in
   the person's sampled colours.
   Low fans (`settleLowFan`, `world/fan-variants.ts`) sit only where the ground falls away towards what they watch,
   leaning with the slope; everywhere else they squat heels down with their forearms on their knees. Low fans never turn their bodies to the car: their
   heads follow it in the vertex shader (`headTurn` attribute, `wsWatch` set by `PeopleAnimator`).
+  Dress follows the air where a person stands (`dressForAir`: the stage's `temps` for the run's season, hour and
+  weather, colder higher up): under 18 deg C no bare arms or legs, under 8 deg C jackets.
 - **People** (`assets/builders/people.ts`; credits `THIRD-PARTY.md`): close up (LOD 0; LOD 1 on the mid mesh) every other person is one of two CC BY base bodies
   (`engine/people-base.data.ts`, baked by `scripts/people/extract-base.py` + `skin-map.py` + `bake-base.mjs`), posed on the CPU per variant (`people-body.ts`:
   13 bones, `widen` for build) with a painted face (`engine/people-skin-material.ts`). Everything worn is cut from that body: `people-tailor.ts` (scalar

@@ -113,7 +113,11 @@ import {
   type GroundMoisture,
 } from './ground-moisture';
 import { cornerFanInstances, PEOPLE_ASSETS } from './corner-fans';
-import { settleLowFan } from './fan-variants';
+import { dressForAir, settleLowFan } from './fan-variants';
+import { stageTemps } from '../maps/shared/day-temperature';
+import { airAtRise } from '../physics/tyre-temp';
+import type { Season } from '../season';
+import type { Weather } from '../weather';
 import {
   serviceParkInstances,
   serviceParkOccupies,
@@ -284,6 +288,8 @@ export class World implements GroundProvider {
     stage?: StageDef | string,
     /** Thin the deep woods (`ScatterRule.deep`); the game's free drive does not. */
     thinDeep = true,
+    /** The run's time of day, weather and season, for what the people wear (default: the stage's own, dry). */
+    crowd?: { hour?: number; weather?: Weather; season?: Season },
   ) {
     this.stageDef =
       typeof stage === 'object'
@@ -503,6 +509,20 @@ export class World implements GroundProvider {
     const fanQ = newPathQuery();
     const fanLq = newLakeQuery();
     const fanRq = newRoadQuery();
+    // People: low fans as the ground allows, everyone dressed for the air where they are (colder higher up).
+    const climate = stageTemps(
+      { ...this.stageDef, environment: map.environment },
+      crowd?.hour ?? map.environment.timeOfDay,
+      crowd?.season,
+      0,
+      crowd?.weather,
+    );
+    const grid = this.road.at(this.stage.start);
+    const gridY = this.analytic.height(grid.x, grid.z);
+    const turnOut = (inst: ScatterInstance): void => {
+      settleLowFan(inst, (x, z) => this.analytic.height(x, z));
+      dressForAir(inst, airAtRise(climate.air, inst.y - gridY));
+    };
     // (the ramps meeting the stage road: closed, a person standing in one steps off it, `offRamp`)
     const ramps = new Set(this.netMouths().map((m) => m.w.index));
     // (barrier plans of the ways beside the stage, `insideBarrier`)
@@ -618,7 +638,7 @@ export class World implements GroundProvider {
       // Bushes on top of a retaining wall stand on its ground, not on the carve under it.
       const top = this.gen.wallGroundAt(inst.x, inst.z);
       if (top !== undefined) inst.y = Math.max(inst.y, top);
-      settleLowFan(inst, (x, z) => this.analytic.height(x, z));
+      turnOut(inst);
       this.scatter.addFixed(inst, top !== undefined);
     }
     for (const inst of this.propInstances()) this.scatter.addFixed(inst);
@@ -638,7 +658,7 @@ export class World implements GroundProvider {
     setLowWater(this.gen.net ? lowWaterData(this.gen.net) : undefined);
     if (map.realTrees) this.scatter.addRealTrees(map.realTrees);
     for (const inst of this.servicePark?.instances ?? []) {
-      settleLowFan(inst, (x, z) => this.analytic.height(x, z));
+      turnOut(inst);
       this.scatter.addFixed(inst);
     }
     const bq = newPathQuery();

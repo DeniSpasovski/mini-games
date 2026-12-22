@@ -3,6 +3,7 @@ import { hash3 } from '../../../shared/rng';
 import {
   SPECTATOR_SEATED_COUNT,
   SPECTATOR_SEATED_FROM,
+  SPECTATOR_WINTER,
 } from '../assets/catalog';
 import { worldUniforms } from '../engine/world-shading';
 import { PEOPLE_ASSETS } from './corner-fans';
@@ -13,10 +14,10 @@ export const WATCH_RANGE = 45;
 /** Photographers keep the car centred from further out (m). */
 export const PHOTO_RANGE = 75;
 /** Sitting and squatting fans never turn their body: only their head follows, in the shader (`wsWatch`). */
-const isLow = (i: ScatterInstance): boolean =>
-  i.asset === 'spectator' &&
-  i.variant >= SPECTATOR_SEATED_FROM &&
-  i.variant < SPECTATOR_SEATED_FROM + SPECTATOR_SEATED_COUNT;
+const isLow = (i: ScatterInstance): boolean => {
+  const n = (i.variant % SPECTATOR_WINTER) - SPECTATOR_SEATED_FROM;
+  return i.asset === 'spectator' && n >= 0 && n < SPECTATOR_SEATED_COUNT;
+};
 /** People closer than this are registered with the streamer (their draw slot is tracked) so a turn shows at once. */
 const TRACK_RANGE = 170;
 const RELEASE_RANGE = 220;

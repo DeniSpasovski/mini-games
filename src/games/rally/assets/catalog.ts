@@ -105,6 +105,13 @@ export const SPECTATOR_SEATED_COUNT = 18;
 /** Fans waving a hand flag (from variant 42): 6 outfits of North Macedonia, 6 of the USA, then 6 of Germany. */
 export const SPECTATOR_FLAG_FROM = 42;
 export const SPECTATOR_FLAG_COUNT = 18;
+/** The same fans again in winter jackets, from this variant on (`variant % SPECTATOR_WINTER` is the pose). */
+export const SPECTATOR_WINTER = 60;
+/** Everyday people of the cast (engine/people-cast.data.ts, the winter ones follow them), and those with bare arms. */
+export const SPECTATOR_CAST = 14;
+export const SPECTATOR_BARE_ARMS: readonly number[] = [4, 6, 11];
+/** Team crews again in long sleeves, from this variant on. */
+export const CREW_LONG = 36;
 
 /** Most grass the detail layer places near the camera (x the rule density; quality `grassNear` takes a share). */
 export const NEAR_GRASS = 5;
@@ -778,13 +785,12 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Spectator',
     category: 'props',
     description:
-      'Fan: one of 14 MakeHuman people, each in their own clothes (scripts/people/cast_list.py). Variant % 14 = person, variant % 8 = standing pose (stand, wave, camera, hands in pockets, cheering, clapping, hands on hips, filming on a phone); variants 24-35: sitting on the ground (only placed on slopes: legs out, knees up), 36-41: deep squat; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag.',
-    variants:
-      SPECTATOR_VARIANTS + SPECTATOR_SEATED_COUNT + SPECTATOR_FLAG_COUNT,
+      'Fan: one of 14 MakeHuman people, each in their own clothes (scripts/people/cast_list.py). Variant % 14 = person, variant % 8 = standing pose (stand, wave, camera, hands in pockets, cheering, clapping, hands on hips, filming on a phone); variants 24-35: sitting on the ground (only placed on slopes: legs out, knees up), 36-41: deep squat; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag. 60-119: the same in winter jackets (cold days).',
+    variants: SPECTATOR_WINTER * 2,
     lods: PEOPLE_LODS,
     fade: true,
     // A figure on its own, one holding a prop (2: the camera) and one with a hand flag: each brings its materials.
-    warm: [0, 2, SPECTATOR_SEATED_FROM, SPECTATOR_FLAG_FROM],
+    warm: [0, 2, SPECTATOR_SEATED_FROM, SPECTATOR_FLAG_FROM, SPECTATOR_WINTER],
   },
   {
     id: 'mechanic',
@@ -801,8 +807,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Team crew',
     category: 'props',
     description:
-      'Team member in a team shirt. Variant % 12 = team, variant / 12 = pose (carrying a tyre, engineer with a laptop, manager with crossed arms).',
-    variants: 36,
+      'Team member in a team shirt. Variant % 12 = team, variant / 12 = pose (carrying a tyre, engineer with a laptop, manager with crossed arms); 36-71 the same in long sleeves.',
+    variants: CREW_LONG * 2,
     lods: PEOPLE_LODS,
     fade: true,
   },

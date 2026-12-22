@@ -1,3 +1,4 @@
+import { SPECTATOR_CAST } from '../catalog';
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PEOPLE_CAST, type CastPerson } from '../../engine/people-cast.data';
@@ -18,7 +19,13 @@ import {
 
 await MeshoptDecoder.ready;
 
-export const CAST_SIZE = PEOPLE_CAST.length;
+export const CAST_SIZE = SPECTATOR_CAST;
+/** Who turns out on a cold day: the two jacket wearers of the everyday cast and the winter people. */
+export const COLD_CAST: readonly number[] = PEOPLE_CAST.flatMap((p, i) =>
+  p.name === 'jacket' || p.name === 'hoodie' || p.name.startsWith('winter_')
+    ? [i]
+    : [],
+);
 export const castPerson = (i: number): CastPerson => PEOPLE_CAST[i];
 
 /** The left collarbone's index in `bones`, the right one follows it (after `BONE`). */

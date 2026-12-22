@@ -1,8 +1,12 @@
 import {
+  CREW_LONG,
+  SPECTATOR_BARE_ARMS,
+  SPECTATOR_CAST,
   SPECTATOR_FLAG_FROM,
   SPECTATOR_SEATED_COUNT,
   SPECTATOR_SEATED_FROM,
   SPECTATOR_VARIANTS,
+  SPECTATOR_WINTER,
 } from '../assets/catalog';
 import type { Country } from '../maps/shared/types';
 import type { ScatterInstance } from './scatter';
@@ -75,4 +79,59 @@ export function settleLowFan(
       : SIT_COUNT + (n % (SPECTATOR_SEATED_COUNT - SIT_COUNT)));
   inst.tiltX = sits ? pitch : 0;
   inst.tiltZ = sits ? roll : 0;
+}
+
+/** Below these air temperatures (deg C): no short sleeves, shorts or bare legs; and everyone in a jacket. */
+export const SLEEVES_BELOW = 18;
+export const JACKETS_BELOW = 8;
+
+/** Visitor personas with shorts, skirts or a coat over bare legs, and the children (they stay as they are). */
+const BARE_PERSONAS = [4, 5, 7, 8];
+const CHILD_PERSONAS = [2, 10];
+/** The spectator standing as a visitor's pose does (walk, drink, phone, stand): stand, pockets, filming, stand. */
+const VISITOR_AS_FAN = [0, 3, 7, 0];
+
+const bare = (v: number): boolean =>
+  SPECTATOR_BARE_ARMS.includes(v % SPECTATOR_CAST);
+
+/** The variants that pose alike round `v`, in the order to try them. */
+function alike(v: number): number[] {
+  // Standing: every eighth one. Sitting, squatting and each country's flag wavers: their own block.
+  if (v < SPECTATOR_SEATED_FROM) return [v + 8, v + 16].map((n) => n % 24);
+  const [from, size] =
+    v >= SPECTATOR_FLAG_FROM
+      ? [v - ((v - SPECTATOR_FLAG_FROM) % 6), 6]
+      : v < SPECTATOR_SEATED_FROM + SIT_COUNT
+        ? [v - ((v - SPECTATOR_SEATED_FROM) % 6), 6]
+        : [SPECTATOR_SEATED_FROM + SIT_COUNT, 6];
+  return Array.from(
+    { length: size - 1 },
+    (_, i) => from + ((v - from + i + 1) % size),
+  );
+}
+
+/**
+ * Dresses a person for the air temperature (deg C) where they are: covered arms and legs below `SLEEVES_BELOW`, jackets
+ * below `JACKETS_BELOW`. After `settleLowFan`; the pose stays.
+ */
+export function dressForAir(inst: ScatterInstance, air: number): void {
+  if (air >= SLEEVES_BELOW) return;
+  if (inst.asset === 'crew') {
+    inst.variant = (inst.variant % CREW_LONG) + CREW_LONG;
+    return;
+  }
+  if (inst.asset === 'visitor') {
+    // The fans' clothes are the better ones: a visitor who would be bare or cold turns out as one.
+    const persona = Math.floor(inst.variant / 4) % 12;
+    const change =
+      BARE_PERSONAS.includes(persona) ||
+      (air < JACKETS_BELOW && !CHILD_PERSONAS.includes(persona));
+    if (!change) return;
+    inst.asset = 'spectator';
+    inst.variant = VISITOR_AS_FAN[inst.variant % 4] + 8 * (persona % 3);
+  }
+  if (inst.asset !== 'spectator' || inst.variant >= SPECTATOR_WINTER) return;
+  if (air < JACKETS_BELOW) inst.variant += SPECTATOR_WINTER;
+  else if (bare(inst.variant))
+    inst.variant = alike(inst.variant).find((n) => !bare(n)) ?? inst.variant;
 }

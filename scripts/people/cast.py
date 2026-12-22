@@ -31,6 +31,8 @@ from cast_list import CAST
 BONES = ['pelvis', 'spine', 'head', 'upL', 'upR', 'foreL', 'foreR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL',
          'footR', 'clavL', 'clavR']
 ATLAS = 1024
+# Where an outfit's texture holds what a tint leaves alone (the jeans under the field jacket).
+KEEP = {'male_casualsuit05': (0, 0.55, 0.61, 1)}
 PAD = 4
 
 
@@ -413,7 +415,26 @@ def source(part):
         rgb = np.asarray(img, np.float32).copy()
         rgb[..., :3] *= (0.35 + 0.65 * a)[..., None]
         img = Image.fromarray(rgb.astype(np.uint8))
+    if part.get('tint'):
+        img = tint(img, *part['tint'])
     return img
+
+
+def tint(img, colour, keep=None):
+    """The garment's cloth in another colour, its weave and shading kept: the unsaturated or very dark texels (a
+    jacket), not the shirt under it, nor whatever lies in the `keep` box (u0, v0, u1, v1: the jeans of an outfit)."""
+    a = np.asarray(img, np.float32).copy()
+    rgb = a[..., :3]
+    cloth = ((rgb.max(-1) - rgb.min(-1) < 30) | (rgb.max(-1) < 70)) & (rgb.max(-1) > 3)
+    if keep:
+        h, w = cloth.shape
+        cloth[int(keep[1] * h):int(keep[3] * h), int(keep[0] * w):int(keep[2] * w)] = False
+    lum = rgb @ (0.299, 0.587, 0.114)
+    # (the ribbed hem and cuffs stay close to the body of the garment)
+    shade = np.clip(lum[cloth] / np.median(lum[cloth]), 0.35, 1.2)
+    want = np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
+    rgb[cloth] = np.clip(want * shade[:, None], 0, 255)
+    return Image.fromarray(a.astype(np.uint8))
 
 
 def bleed(tile, part, tris, box, scale):
@@ -538,6 +559,8 @@ def person(name, out_dir):
     for o, role in objs:
         p = extract(o, role)
         p['texture'] = eye if role == 'eyes' else texture_of(o)
+        colour = spec.get('tint', {}).get(o.name.split('.', 1)[-1])
+        p['tint'] = colour and (colour, KEEP.get(o.name.split('.', 1)[-1]))
         parts.append(p)
     bone = rig.data.bones
     origin = Vector((0, bone['thigh_l'].head_local.y, bone['thigh_l'].head_local.z))

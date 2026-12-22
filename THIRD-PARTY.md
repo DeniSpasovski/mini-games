@@ -202,9 +202,9 @@ the repository).
 
 ### Spectators (baked into `src/games/rally/engine/people-cast.data.ts`)
 
-The spectators close up are 14 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
+The spectators close up are 20 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
 hair are CC0). Some of what they wear is CC BY community work, listed below. Changes: simplified, textures packed into one atlas
-per person, layered clothes nudged so they do not cut through each other. Caps and beanies are built by `scripts/people/cast.py`.
+per person, layered clothes nudged so they do not cut through each other, some jackets recoloured. Caps and beanies are built by `scripts/people/cast.py`.
 The source files are not in the repository.
 
 | Author (MakeHuman community asset packs) | Used                                                                        | Licence |

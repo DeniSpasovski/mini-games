@@ -1,3 +1,4 @@
+import { CREW_LONG, SPECTATOR_WINTER } from '../catalog';
 import {
   CylinderGeometry,
   BufferAttribute,
@@ -58,6 +59,7 @@ import { tailor } from './people-tailor';
 import {
   type ArmRest,
   CAST_SIZE,
+  COLD_CAST,
   castGeometry,
   castPerson,
   castPose,
@@ -1817,17 +1819,22 @@ const SPECTATOR_SEATED: PoseName[] = ['sitGround', 'sitKnees', 'squat'];
 
 export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
   const rng = new Rng(seed);
-  const group = (from: number) =>
-    Math.floor((variant - from) / SPECTATOR_GROUP) % 3;
+  const v = variant % SPECTATOR_WINTER;
+  // A cold day: someone in a jacket, another one for the same pose further on.
+  const who =
+    variant >= SPECTATOR_WINTER
+      ? COLD_CAST[(v + Math.floor(v / 8)) % COLD_CAST.length]
+      : v % CAST_SIZE;
+  const group = (from: number) => Math.floor((v - from) / SPECTATOR_GROUP) % 3;
   const pose =
-    variant >= SPECTATOR_FLAG_FROM
+    v >= SPECTATOR_FLAG_FROM
       ? FLAG_POSES[group(SPECTATOR_FLAG_FROM)]
-      : variant >= SPECTATOR_STANDING
+      : v >= SPECTATOR_STANDING
         ? SPECTATOR_SEATED[group(SPECTATOR_STANDING)]
-        : SPECTATOR_POSES[variant % SPECTATOR_POSES.length];
+        : SPECTATOR_POSES[v % SPECTATOR_POSES.length];
   return castFigure(
     pose,
-    variant % CAST_SIZE,
+    who,
     lod,
     FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)],
     rng.range(0.97, 1.03),
@@ -1892,9 +1899,12 @@ export const mechanic: AssetBuilder = ({ seed, variant, lod }) => {
 /** Team crew: carrying a tyre, an engineer with a laptop, the manager with crossed arms (team shirt, dark trousers). */
 export const crew: AssetBuilder = ({ seed, variant, lod }) => {
   const rng = new Rng(seed);
-  const team = variant % TEAMS.length;
-  const pose = CREW_POSES[Math.floor(variant / TEAMS.length) % 3];
-  return finishFigure(pose, teamOutfit(team, rng, pose === 'carry'), lod, rng);
+  const v = variant % CREW_LONG;
+  const team = v % TEAMS.length;
+  const pose = CREW_POSES[Math.floor(v / TEAMS.length) % 3];
+  const o = teamOutfit(team, rng, pose === 'carry');
+  if (variant >= CREW_LONG) o.shortSleeves = false;
+  return finishFigure(pose, o, lod, rng);
 };
 
 const DRIVER_POSES: PoseName[] = ['helmet', 'crossed'];
