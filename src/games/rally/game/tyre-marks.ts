@@ -247,7 +247,9 @@ export class TyreMarks {
       // tyre (spin, lock) or a scuff when it slides sideways.
       const kind = loose ? (slide > 0.3 ? 1 : 0) : beta > 0.3 ? 3 : 2;
       // Ruts: the surface's dust colour (the texture darkens the pressed tread, lightens the berms); rubber near black.
-      if (loose) this.colour.setHex(s.dustColor);
+      // Soaked, the pressed ground is darker than the wet road round it, never the pale dust (the marks are unlit).
+      if (loose)
+        this.colour.setHex(s.dustColor).multiplyScalar(1 - 0.72 * v.wet);
       else this.colour.setRGB(0.02, 0.02, 0.02);
       const v0 = this.along[i] / this.tile[i];
       this.along[i] = (this.along[i] + d) % (this.tile[i] * 4096);

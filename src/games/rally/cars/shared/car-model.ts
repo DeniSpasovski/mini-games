@@ -133,6 +133,10 @@ const decal = {
   polygonOffsetFactor: -1,
   polygonOffsetUnits: -2,
 };
+/** A car window's material, on any body (the hand-built ones flag it, an imported part is named). */
+const isGlass = (m: Material): boolean =>
+  !!m.userData.carGlass || /^(vent)?glass(:2s)?$/.test(m.name);
+
 const glassMat = new MeshStandardMaterial({
   color: 0x1c2630,
   metalness: 0.3,
@@ -512,7 +516,9 @@ export class CarModel {
   private headLamps: MeshStandardMaterial[] = [];
   private dusty: DustyTyre | null = null;
   /** This car's own see-through glass (a car with `model.glass`). */
-  private ownGlass?: MeshStandardMaterial;
+  /** The see-through windows' materials, once the model has loaded (`setGlassDepth`). */
+  private windows: Material[] = [];
+  private glassDepth = true;
   /** Tyre level shares in use (tyre-lod.ts; full detail until `setTyreLod`). */
   private lod: TyreLodShares = FULL_TYRE;
   private tyreDust = { level: 0, color: new Color(0xb7a58a) };
@@ -644,7 +650,6 @@ export class CarModel {
       : glassMat;
     carGlass.userData.carGlass = true;
     if (carGlass !== glassMat) this.owned.push(carGlass);
-    if (carGlass !== glassMat) this.ownGlass = carGlass;
     const rimMat = createRimMaterial(
       def.model.rim.color,
       false,
@@ -981,7 +986,14 @@ export class CarModel {
     const flag = () =>
       this.root.traverse((o) => {
         const m = (o as Mesh).material;
-        if (m) for (const x of Array.isArray(m) ? m : [m]) carEnv(x);
+        if (!m) return;
+        for (const x of Array.isArray(m) ? m : [m]) {
+          carEnv(x);
+          if (x.transparent && isGlass(x) && !this.windows.includes(x)) {
+            this.windows.push(x);
+            x.depthWrite = this.glassDepth;
+          }
+        }
       });
     flag();
     void this.ready.then(flag);
@@ -1330,11 +1342,14 @@ export class CarModel {
   }
 
   /**
-   * Motion blur (engine/motion-blur.ts): seen from a seat, the windows leave the depth to the world behind them
-   * (the blur reads how far away each pixel is); from outside they write it as always (see `glassMat`).
+   * Seen from a seat, the windows leave the depth to the world behind them: the rain and the spray outside show through
+   * them, and motion blur (engine/motion-blur.ts) reads how far away each pixel is. From outside they write it as
+   * always (see `glassMat`).
    */
   setGlassDepth(write: boolean): void {
-    if (this.ownGlass) this.ownGlass.depthWrite = write;
+    if (write === this.glassDepth) return;
+    this.glassDepth = write;
+    for (const m of this.windows) m.depthWrite = write;
   }
 
   /**
@@ -2087,15 +2102,17 @@ export class CarModel {
 
   /** Lights on / off (night): headlamps glow, tail lamps stay lit (brake light still brighter). */
   /**
-   * Rain on the body (engine/world-shading.ts `wetCar`): the paint, glass and lamp lenses (clear-coated materials) bead
-   * the water. Before the first compile; once the model has loaded.
+   * Rain on the body (engine/world-shading.ts `wetCar`): the paint (glossy or matte), the windows and the lamp lenses
+   * bead the water. Before the first compile; once the model has loaded.
    */
   setWet(): void {
     void this.ready.then(() =>
       this.root.traverse((o) => {
-        const m = (o as Mesh).material as MeshPhysicalMaterial | undefined;
-        if ((o as Mesh).isMesh && m && !Array.isArray(m) && m.clearcoat >= 0.5)
-          wetCar(m);
+        const mesh = o as Mesh;
+        if (!mesh.isMesh) return;
+        for (const m of [mesh.material].flat() as MeshPhysicalMaterial[])
+          if (m && (m.clearcoat >= 0.5 || m.userData.carPaint || isGlass(m)))
+            wetCar(m);
       }),
     );
   }
@@ -2124,8 +2141,7 @@ export class CarModel {
             continue;
           if (m.userData.brakeLamp || m.userData.headLamp) continue;
           if (m.emissiveMap || m.emissive.getHex() !== 0) continue;
-          const glass =
-            !!m.userData.carGlass || /^(vent)?glass(:2s)?$/.test(m.name);
+          const glass = isGlass(m);
           if (!glass && (m.transparent || (m.transmission ?? 0) > 0)) continue;
           dirtyCar(m, glass);
         }

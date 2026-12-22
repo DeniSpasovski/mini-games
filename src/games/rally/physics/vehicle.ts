@@ -65,6 +65,9 @@ const PUDDLE_MUD = 0.2;
 const PUDDLE_SURFACES: ReadonlySet<SurfaceId> = new Set<SurfaceId>([
   'tarmac',
   'tarmac_gravel',
+  'asphalt_city',
+  'concrete',
+  'paint',
   'gravel',
   'gravel_loose',
   'dirt',

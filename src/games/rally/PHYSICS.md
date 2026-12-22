@@ -174,25 +174,25 @@ skates and lets go suddenly, a gravel tyre on tarmac squirms but is easy to catc
 
 Rain and the wet road after it (`WeatherLook.wet` 0..1; fog only dampens the look) take grip on top of the other layers: a
 `WET` table per surface (peak grip, grip left sliding, dust) for a Mixed tread on a soaked surface, and each tyre loses
-`TyreDef.wetLoss` times that loss. The tables are cached per wetness like the rest (`carSurfaces(def, tyre, axle, wet)`),
+`TyreDef.wetLoss` times that loss (`mudLoss` on ground that goes soft, below). The tables are cached per wetness like the rest (`carSurfaces(def, tyre, axle, wet)`),
 `Vehicle.setWet` refits them. Wet is never grippier than dry (tested).
 
 | Surface     | tarmac | tarmac_gravel | rock | gravel | gravel_loose | dirt | grass | mud  | snow |
 | ----------- | ------ | ------------- | ---- | ------ | ------------ | ---- | ----- | ---- | ---- |
-| mu (soaked) | 0.75   | 0.78          | 0.72 | 0.95   | 0.92         | 0.72 | 0.62  | 0.95 | 0.95 |
+| mu (soaked) | 0.75   | 0.78          | 0.72 | 0.76   | 0.74         | 0.68 | 0.62  | 0.95 | 0.95 |
 | slide       | 0.90   | 0.92          | 0.88 | 1      | 1            | 0.94 | 0.90  | 1    | 1    |
 
-| Tyre        | wetLoss | In the rain                                      |
-| ----------- | ------- | ------------------------------------------------ |
-| Tarmac Soft | 1.4     | not offered (near-slick, `dryOnly`)              |
-| Tarmac Hard | 1.5     | not offered                                      |
-| Tarmac Wet  | 0.6     | the tarmac stages' recommendation when wet ≥ 0.5 |
-| Mixed       | 1.0     |                                                  |
-| Gravel Hard | 0.9     | Gravel Soft recommended in heavy rain            |
-| Gravel Soft | 0.85    |                                                  |
+| Tyre        | wetLoss | mudLoss | In the rain                                      |
+| ----------- | ------- | ------- | ------------------------------------------------ |
+| Tarmac Soft | 1.4     | 1.4     | not offered (near-slick, `dryOnly`)              |
+| Tarmac Hard | 1.5     | 1.5     | not offered                                      |
+| Tarmac Wet  | 0.6     | 1.25    | the tarmac stages' recommendation when wet ≥ 0.5 |
+| Mixed       | 1.0     | 1.0     |                                                  |
+| Gravel Hard | 0.9     | 1.0     | Gravel Soft recommended in heavy rain            |
+| Gravel Soft | 0.85    | 0.65    | digs through the mud: the best tyre in it        |
 
 Wet asphalt keeps ~70-80 % of its dry friction on a treaded tyre (road friction research: ~0.8-0.9 dry, 0.5-0.7 wet);
-compacted gravel barely changes (the water binds the dust); clay dirt, grass and painted rock go greasy. A wet road's film
+clay dirt, grass and painted rock go greasy. A wet road's film
 cools the tyres like shallow water (`water = max(waterDepth, 0.03 wet)`), so Tarmac Wet stays in its window in the rain and
 overheats on a dry day.
 
@@ -200,7 +200,13 @@ overheats on a dry day.
 the car hits the water the player sees: ~4 % of the road after light rain, ~14 % in a downpour, up to 3 cm deep. A wheel in
 one drags like shallow water (the wading drag) and, on asphalt, aquaplanes past ~90 km/h for a Mixed tread
 (`AQUAPLANE_SPEED / sqrt(wetLoss)`: a slick sooner, Tarmac Wet ~115 km/h), down to a quarter of its grip in a full puddle.
-On loose ground the water only drags.
+On ground that goes soft
+the water also hides mud: up to `PUDDLE_MUD` (20 %) of the grip is gone in a full puddle, at any speed.
+
+**Soft ground** (`WET` `soft`: gravel, loose gravel, dirt): damp, the water binds the dust and little is lost; in a downpour the
+top turns to mud. So the loss grows with the cube of the wetness (`soaked`: light rain at 0.7 is a third of the way), and a soaked
+surface also needs 1.3x the slip for its peak grip and has 2.2x the rolling drag (`SOFT`): the car slides earlier and wider and
+is slower on the straights.
 
 **Weather temperatures** (`weatherTemps`): a weather moves the stage's dry air (`WeatherLook.air`, rain -4 to -5 °C) and
 keeps a share of the road's sun heating (`sunHeat`; under rain the road sits at the air).

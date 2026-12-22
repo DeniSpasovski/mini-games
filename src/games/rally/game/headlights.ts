@@ -148,6 +148,7 @@ export class Headlights {
     uniforms: {
       uTint: { value: new Color() },
       uGain: { value: 1 },
+      wsWet: worldUniforms.wsWet,
       // Distance (m) to the first wall along the beam: to the left, straight ahead and to the right (`clip`).
       uClip: { value: new Vector3(NO_CLIP, NO_CLIP, NO_CLIP) },
       uSpread: { value: 0.3 },
@@ -187,6 +188,7 @@ export class Headlights {
       varying vec3 vLocal;
       uniform vec3 uTint;
       uniform float uGain;
+      uniform vec4 wsWet;
       uniform vec3 uClip;
       uniform float uSpread;
       void main() {
@@ -194,7 +196,7 @@ export class Headlights {
         float rim = 1.0 - abs( dot( normalize( vN ), vV ) );
         // Fades in over the first ~12 m: brighter near the lamps, the cones' tops show as a glowing blob over the
         // bonnet from the chase and bonnet cameras.
-        float f = exp( - t * 2.0 ) * ( 0.55 + 0.45 * ( 1.0 - rim ) ) * smoothstep( 0.03, 0.45, t ) * 0.55;
+        float f = exp( - t * 2.0 ) * mix( 0.55 + 0.45 * ( 1.0 - rim ), smoothstep( 0.0, 0.6, 1.0 - rim ), wsWet.x ) * smoothstep( 0.03, 0.45, t ) * 0.55;
         // Only the part above the lamps shows: the lower half would draw bright arcs where the cone meets the road.
         f *= smoothstep( - 0.1, 0.5, vH );
         // Seen from in front (looking into the lamps) the beam is the lamps' glare, not a lit wall of air; close to the
@@ -205,6 +207,9 @@ export class Headlights {
         float hit = side < 0.0 ? mix( uClip.y, uClip.x, - side ) : mix( uClip.y, uClip.z, side );
         f *= 1.0 - smoothstep( hit - 1.5, hit, vLocal.z );
         f *= uGain;
+        // In the rain the drops show the beam (rain.ts): the lit air is softer, gone at the cone's outline (above) and
+        // thin when looking down the beam, or it reads as a solid ball.
+        f *= 1.0 - 0.75 * wsWet.x * smoothstep( 0.7, 0.96, vAlong );
         gl_FragColor = vec4( uTint * f, f );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

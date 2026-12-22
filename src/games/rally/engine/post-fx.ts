@@ -246,8 +246,9 @@ const DROPS = /* glsl */ `
     // A water lens: the view behind it flipped and squeezed, darker towards the rim (refraction out of the frame).
     vec2 uvR = vUv - d.xy * vec2( 1.0 / aspect, 1.0 ) * 0.012;
     vec3 r = texture2D( tDiffuse, uvR ).rgb * ( 1.0 - 0.18 * smoothstep( 0.6, 1.0, l ) );
-    // The sky's light caught at the top of the drop.
-    r += 0.05 * smoothstep( 0.35, 0.0, length( d.xy - vec2( -0.25, 0.45 ) ) );
+    // The light above the view caught at the top of the drop: dark at night (a fixed glint glowed like snow).
+    vec3 sky = texture2D( tDiffuse, vec2( uvR.x, min( uvR.y + 0.3, 0.97 ) ) ).rgb;
+    r += ( 0.004 + 0.3 * min( dot( sky, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.4 ) ) * smoothstep( 0.35, 0.0, length( d.xy - vec2( -0.25, 0.45 ) ) );
     gl_FragColor = vec4( mix( c.rgb, r, 0.85 * d.z ), c.a );
   }`;
 

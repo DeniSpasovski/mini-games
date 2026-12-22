@@ -10,11 +10,12 @@ import {
   applySetup,
   SETUP_FOR_TYRE,
 } from '../../src/games/rally/physics/car-setup';
-import { TYRES } from '../../src/games/rally/physics/tyres';
+import { TYRES, wetTyre } from '../../src/games/rally/physics/tyres';
 import { PHYSICS_HZ, Vehicle } from '../../src/games/rally/physics/vehicle';
+import { type Weather, weatherLook } from '../../src/games/rally/weather';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
-import { carsUnderTest } from './cars-under-test';
+import { carsUnderTest, REPRESENTATIVE_CARS } from './cars-under-test';
 
 /**
  * End-to-end drivability, one file per map (stage-<map>.test.ts) so the maps run side by side: the autopilot must finish
@@ -25,6 +26,8 @@ import { carsUnderTest } from './cars-under-test';
  *
  * `climate: false` drives on raw surfaces (no tyre fitted, no temperatures) and skips the temperature checks: for stages
  * the recommended pick does not get through yet in the stage's climate (Galichica: cold tyres on the Prespa side).
+ *
+ * One car also drives every stage in heavy rain, on the tyre the menu picks for it.
  */
 export function describeStages(
   map: MapDef,
@@ -35,19 +38,29 @@ export function describeStages(
     const stage = map.stages.find((s) => s.id === id)!;
     const info = ALL_STAGES.find((s) => s.id === id)!;
     let world: World | undefined;
-    describe.each(carsUnderTest().map((c) => c.id))(`${id} / %s`, (carId) => {
+    const cars = carsUnderTest().map((c) => c.id);
+    const runs = [
+      ...cars.map((carId) => ({ carId, weather: 'dry' as Weather })),
+      // Heavy rain (the most mud, the deepest puddles) with one car.
+      { carId: REPRESENTATIVE_CARS[0], weather: 'rain_heavy' as Weather },
+    ];
+    describe.each(runs)(`${id} / $carId, $weather`, ({ carId, weather }) => {
       test('autopilot finishes the stage', () => {
         world ??= new World(map, stage);
         const car = carsUnderTest().find((c) => c.id === carId)!;
-        const tyre = stage.tyre;
+        const { wet } = weatherLook(weather, stage.weather);
+        const tyre = wetTyre(stage.tyre, wet);
         const v = new Vehicle(
           climate ? applySetup(car.physics, SETUP_FOR_TYRE[tyre]) : car.physics,
           world,
         );
         if (climate) {
           v.setTyre(tyre);
-          v.setClimate(stageClimate(info));
+          v.setClimate(
+            stageClimate(info, undefined, undefined, undefined, weather),
+          );
         }
+        if (wet > 0) v.setWet(wet);
         const spawn = world.roadSpawn();
         v.reset(spawn.position, spawn.heading);
         const ap = new Autopilot(world.stageRoad);
@@ -84,7 +97,7 @@ export function describeStages(
         }
         const finishTemp = v.wheels.reduce((s, w) => s + w.temp / 4, 0);
         console.info(
-          `[${id}/${carId}] ${climate ? `${tyre}+${SETUP_FOR_TYRE[tyre]}` : 'raw surfaces'} stage ${t.toFixed(1)}s, reached ${ap.along.toFixed(0)}/${world.stage.finish.toFixed(0)} m, min up ${minUp.toFixed(2)}, max air ${maxAir.toFixed(2)}s, tyres finish ${finishTemp.toFixed(0)}°C max ${hottest.toFixed(0)}°C, discs ${hottestDisc.toFixed(0)}°C`,
+          `[${id}/${carId}/${weather}] ${climate ? `${tyre}+${SETUP_FOR_TYRE[tyre]}` : 'raw surfaces'} stage ${t.toFixed(1)}s, reached ${ap.along.toFixed(0)}/${world.stage.finish.toFixed(0)} m, min up ${minUp.toFixed(2)}, max air ${maxAir.toFixed(2)}s, tyres finish ${finishTemp.toFixed(0)}°C max ${hottest.toFixed(0)}°C, discs ${hottestDisc.toFixed(0)}°C`,
         );
         expect(ap.along).toBeGreaterThanOrEqual(world.stage.finish);
         expect(minUp).toBeGreaterThan(0.5);
@@ -92,8 +105,9 @@ export function describeStages(
           expect(hottest).toBeLessThan(150);
           // Brakes (physics/brakes.ts): hot, but not cooked - the autopilot plans with the brakes it has.
           expect(hottestDisc).toBeLessThan(1300);
-          // The careful run on the right tyre ends warm (at most 10 °C under the window).
-          expect(finishTemp).toBeGreaterThan(TYRES[tyre].temp.lo - 10);
+          // The careful run on the right tyre ends warm (at most 10 °C under the window); the rain keeps it cooler.
+          if (wet === 0)
+            expect(finishTemp).toBeGreaterThan(TYRES[tyre].temp.lo - 10);
         }
 
         // After the finish line the car must stop by itself, upright, on the road.
@@ -112,7 +126,7 @@ export function describeStages(
           newRoadQuery(),
         );
         console.info(
-          `[${id}/${carId}] finish stop from ${crossSpeed.toFixed(0)} km/h: ${(q.along - world.stage.finish).toFixed(0)} m after the line, lateral ${q.lateral.toFixed(1)} m`,
+          `[${id}/${carId}/${weather}] finish stop from ${crossSpeed.toFixed(0)} km/h: ${(q.along - world.stage.finish).toFixed(0)} m after the line, lateral ${q.lateral.toFixed(1)} m`,
         );
         expect(Math.abs(v.speed)).toBeLessThan(0.5);
         expect(v.holding).toBe(true);

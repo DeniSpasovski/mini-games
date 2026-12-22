@@ -315,6 +315,8 @@ export class RallyGame {
   private tailTintAt?: { x: number; y: number; z: number };
   /** Lit lamps mirrored in a wet road (lamp-reflections.ts). */
   private lampReflections?: LampReflections;
+  /** Rain drops on the lens (the perf panel's switch). */
+  lensDrops = true;
   /** High quality at night / dusk: glow around lamps and reflectors. */
   /** High quality post effects (bloom, AO); `__rally.post.set({ ... })` from the console. */
   post?: PostFx;
@@ -1190,13 +1192,12 @@ export class RallyGame {
           .multiplyScalar(0.65);
     for (const p of [this.dust, this.splash, this.gravel, this.haze])
       p?.setLight(sun, ambient);
-    // Drops show the grey of the sky and the rain-filled air around them.
-    if (this.rain && this.scene.fog)
-      this.rain.setLight(
-        this.scene.fog.color
-          .clone()
-          .multiplyScalar(this.env.night ? 0.5 : 1.15),
-      );
+    // Drops show the grey of the sky and the rain-filled air around them, a little of the brighter sky overhead.
+    this.rain?.setLight(
+      this.env
+        .horizonLight(new Color())
+        .multiplyScalar(this.env.night ? 0.5 : 1.3),
+    );
   }
 
   /**
@@ -1222,7 +1223,10 @@ export class RallyGame {
       setHeadBeam(this.lampColor, this.lampPos, this.lampDir, this.lampUp);
     }
     this.lampReflections?.setBrake(brake);
-    this.lampReflections?.update(this.camera.position);
+    this.lampReflections?.update(
+      this.camera.position,
+      Math.min(1, this.vehicle.wheels[2].surface.loose),
+    );
     const at = this.tailTintAt;
     if (at) {
       this.tailLight?.setBrake(brake);
@@ -2518,8 +2522,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       !this.photo &&
       !replay &&
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
-    if (this.post)
-      this.model.setGlassDepth(!(ahead && this.post.opts.motion > 0));
+    this.model.setGlassDepth(
+      !(ahead && (this.rain || (this.post && this.post.opts.motion > 0))),
+    );
+    this.rain?.setInside(ahead && this.rig.mode === 'hood');
     this.crew?.update(ahead ? Infinity : camDistance);
     this.crew?.steer(this.model.steeringAngle);
     if (this.crew) this.crew.group.visible = !ahead;
@@ -2582,24 +2588,19 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     if (this.rain) {
       this.rain.update(camPos, dt);
       // No rain falls in a tunnel.
-      this.rain.mesh.visible = !this.world.tunnelAt(
-        camPos.x,
-        camPos.y,
-        camPos.z,
-      );
+      const falling = !this.world.tunnelAt(camPos.x, camPos.y, camPos.z);
+      this.rain.mesh.visible = falling && this.rain.enabled;
       if (!this.paused && this.rain.mesh.visible)
         this.emitRainHits(camPos, dir, fdt);
       if (this.post) {
-        // Drops gather on the lens in the rain (the bumper and hood views take the most), dry off in a tunnel.
+        // Drops gather on the lens in the rain (the bumper view takes the most), dry off in a tunnel. From the hood view
+        // they are on the windscreen (`CarModel.setWet`), where the wipers clear them.
         const view =
-          this.rig.mode === 'bumper'
-            ? 1
-            : this.rig.mode === 'hood'
-              ? 0.8
-              : 0.35;
-        const target = this.rain.mesh.visible
-          ? view * Math.min(1, this.env.weatherLook.rain / 8)
-          : 0;
+          this.rig.mode === 'bumper' ? 1 : this.rig.mode === 'hood' ? 0 : 0.35;
+        const target =
+          falling && this.lensDrops
+            ? view * Math.min(1, this.env.weatherLook.rain / 8)
+            : 0;
         const o = this.post.opts;
         const drops = o.drops + (target - o.drops) * Math.min(1, dt * 0.5);
         this.post.set({
@@ -3168,7 +3169,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const speed = w.contactSpeed;
     if (speed < 4) return;
     this.sprayAcc[i] +=
-      wet * (speed - 4) * 2 * quality * (i >= 2 ? 1 : 0.6) * dt;
+      wet * (speed - 4) * 3 * quality * (i >= 2 ? 1 : 0.6) * dt;
     if (this.sprayAcc[i] < 1) return;
     const muddy = Math.min(1, w.surface.loose + w.surface.dust * 0.5);
     this.sprayColor
@@ -3187,18 +3188,18 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       );
       p.y += 0.15;
       const carry = 0.5 + Math.random() * 0.2;
-      // Thrown up and out by the tread, then left behind the car.
+      // A low mist: thrown out by the tread, barely up, then left behind the car.
       const out = (w.isLeft ? -1 : 1) * Math.random() * 1.2;
       this.dust.emit(
         p,
         v.velocity.x * carry + v.right.x * out + r() * 0.8,
-        0.8 + Math.random() * 1.4 + speed * 0.02,
+        0.3 + Math.random() * 0.9 + speed * 0.02,
         v.velocity.z * carry + v.right.z * out + r() * 0.8,
-        0.35 + Math.random() * 0.35,
-        1.6 + Math.random() * 1.6,
-        0.7 + Math.random() * 0.6,
+        0.22 + Math.random() * 0.25,
+        1.1 + Math.random() * 1.4,
+        0.6 + Math.random() * 0.6,
         this.sprayColor,
-        (0.16 + 0.08 * Math.min(1, speed / 30)) * wet,
+        (0.1 + 0.07 * Math.min(1, speed / 30)) * wet,
       );
     }
   }
