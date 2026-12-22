@@ -548,6 +548,8 @@ export class CarModel {
   /** Rims of the car's wheel GLBs in unit space once loaded (STL wheels), by file. */
   private stlRims = new Map<string, BufferGeometry>();
   private rimMat: MeshStandardMaterial;
+  /** The livery's own wheel colour. */
+  private liveryRim?: string;
   /** Rim material for a wheel GLB with its own vertex colours (two-tone rims): white, the colours come from the mesh. */
   private rimColoredMat?: MeshStandardMaterial;
   private calMat: MeshStandardMaterial;
@@ -799,8 +801,9 @@ export class CarModel {
               });
             }
             for (const r of def.model.gltf?.recolor ?? []) {
+              if (r.design && r.design !== info.design) continue;
               const paintMat = new MeshPhysicalMaterial({
-                color: new Color(ownLook ? r.color : info.base),
+                color: new Color(ownLook || r.design ? r.color : info.base),
                 metalness: 0.25,
                 roughness: 0.42,
                 clearcoat: 1,
@@ -886,7 +889,8 @@ export class CarModel {
     // Wheels: tyre (size + tread per compound) + rim + brakes, see buildWheelSet. A converted STL rim
     // (model.wheelModel) swaps in once loaded; its brake discs are built right away.
     this.tyre = opts.tyre ?? null;
-    rimMat.color.set(rimColorFor(def.model, this.tyre));
+    this.liveryRim = info.rim;
+    rimMat.color.set(this.rimColor());
     const wheelModel = wheelModelFor(def.model, this.tyre);
     let wheelsLoaded: Promise<unknown> = Promise.resolve();
     this.calMat = caliperMat;
@@ -1448,6 +1452,10 @@ export class CarModel {
     };
   }
 
+  private rimColor(): string {
+    return this.liveryRim ?? rimColorFor(this.def.model, this.tyre);
+  }
+
   private rimColored(): MeshStandardMaterial {
     if (!this.rimColoredMat) {
       this.rimColoredMat = createRimMaterial(0xffffff, true);
@@ -1461,7 +1469,7 @@ export class CarModel {
    * compound changed, so the tyre materials are rebuilt too (else they are kept: no program delete / recompile).
    */
   private refreshWheels(compound = false): void {
-    this.rimMat.color.set(rimColorFor(this.def.model, this.tyre));
+    this.rimMat.color.set(this.rimColor());
     const tyreMats = this.tyreMaterials(compound);
     this.dusty?.setLod(this.lod);
     for (const g of this.wheelGroups) {

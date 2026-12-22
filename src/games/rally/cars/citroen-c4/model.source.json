@@ -40,6 +40,13 @@
         "z": [2.0, 2.12]
       },
       {
+        "$comment": "top of the bumper's lip under the lower grille: likewise, not the paint of the bar above it",
+        "chart": "front",
+        "x": [0, 0.5],
+        "y": [0.33, 0.37],
+        "z": [1.96, 2.13]
+      },
+      {
         "$comment": "rear-facing faces of the front half (fender / door gap, arch lips, hood vents): side chart (blue there), not the rear chart (red tail)",
         "chart": "side",
         "x": [0.55, 1.05],

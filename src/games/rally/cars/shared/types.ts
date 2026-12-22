@@ -3,7 +3,7 @@ import type { SuspensionStyle } from './suspension-mesh';
 import type { CarPhysicsDef } from '../../physics/types';
 import type { SourceLink } from '../../maps/shared/types';
 import type { AtlasLayout } from './atlas-painter';
-import type { CarPaint, CrewLivery, LiveryInfo } from './livery';
+import type { CarPaint, CrewLivery, LiveryDesign, LiveryInfo } from './livery';
 import type { BufferGeometry } from 'three';
 import type { TyreFamily } from '../../physics/tyres';
 import type { CarPartGeometry } from './car-parts';
@@ -225,6 +225,8 @@ export interface CarGltfRecolor {
   absX?: boolean;
   /** Paint colour (CSS), glossy like the body paint. */
   color: string;
+  /** Only in this design; in any other the piece keeps its part's own material (default: see `recolor`). */
+  design?: LiveryDesign;
 }
 
 export interface CarGltfDef {
