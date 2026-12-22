@@ -106,23 +106,42 @@ export function scanMidMaterial(): Material {
 
 const castCache = new Map<string, Material>();
 
-const atlases = new Map<number, Texture | undefined>();
+const textures = new Map<string, Texture | undefined>();
 
-function castAtlas(i: number): Texture | undefined {
-  if (atlases.has(i)) return atlases.get(i);
+/** A person's atlas or colour mask as a texture. */
+function castTexture(i: number, what: 'atlas' | 'mask'): Texture | undefined {
+  const key = `${i}|${what}`;
+  if (textures.has(key)) return textures.get(key);
   let map: Texture | undefined;
+  const bytes = PEOPLE_CAST[i][what] as Uint8Array<ArrayBuffer> | undefined;
   // No DOM in tests.
-  if (typeof document !== 'undefined') {
-    const bytes = PEOPLE_CAST[i].atlas as Uint8Array<ArrayBuffer>;
+  if (bytes && typeof document !== 'undefined') {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
     map = new TextureLoader().load(url, () => URL.revokeObjectURL(url));
     map.flipY = false;
     map.anisotropy = 4;
-    map.colorSpace = SRGBColorSpace;
+    if (what === 'atlas') map.colorSpace = SRGBColorSpace;
   }
-  atlases.set(i, map);
+  textures.set(key, map);
   return map;
 }
+
+/** The linear value of the grey that stands for a full team colour in a staff atlas (scripts/people/uniform.py). */
+const NEUTRAL = new Color('#c8c8c8').r;
+
+/** Staff: the neutral cloth takes the colours of `uPaint` where the mask says (top, legs, trim, accent). */
+const PAINT = `#include <map_fragment>
+#ifdef USE_MAP
+	{
+		vec3 z = texture2D(uPaintMask, vMapUv).rgb;
+		float acc = min(z.r, z.b);
+		float top = z.r - acc;
+		float trim = z.b - acc;
+		vec3 col = uPaint[0] * top + uPaint[1] * z.g + uPaint[2] * trim + uPaint[3] * acc;
+		float painted = min(top + z.g + trim + acc, 1.0);
+		diffuseColor.rgb = diffuseColor.rgb * (1.0 - painted) + col * (0.85 * diffuseColor.r / NEUTRAL);
+	}
+#endif`;
 
 /**
  * A head that turns to the car (`wsWatch`) while the body stays put: `headTurn` = the neck's x / z (in 2 m units) and
@@ -144,21 +163,40 @@ float headYaw() {
 }`;
 
 /**
- * Material of a spectator of the cast (assets/builders/people-cast.ts): its own atlas (skin, clothes, hair), cut out
- * where the hair and lashes are see-through. `low` = sitting or squatting: the head alone follows the car.
+ * Material of a person of the cast (assets/builders/people-cast.ts): their own atlas (skin, clothes, hair), cut out
+ * where the hair and lashes are see-through. `low` = sitting or squatting: the head alone follows the car. `paint` =
+ * staff: the four colours of their mask, hex, comma separated.
  */
-export function castMaterial(i: number, low = false): Material {
-  const key = `${i}|${low}`;
+export function castMaterial(i: number, low = false, paint = ''): Material {
+  const key = `${i}|${low}|${paint}`;
   let m = castCache.get(key);
   if (m) return m;
   m = new MeshStandardMaterial({
-    map: castAtlas(i),
+    map: castTexture(i, 'atlas'),
     roughness: 0.86,
     alphaTest: 0.5,
     side: DoubleSide,
   });
+  const u = paint
+    ? {
+        uPaintMask: { value: castTexture(i, 'mask') ?? null },
+        uPaint: { value: paint.split(',').map((c) => new Color(c)) },
+      }
+    : undefined;
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
+    if (u) {
+      Object.assign(shader.uniforms, u);
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+#define NEUTRAL ${NEUTRAL.toFixed(4)}
+uniform sampler2D uPaintMask;
+uniform vec3 uPaint[4];`,
+        )
+        .replace('#include <map_fragment>', PAINT);
+    }
     if (!low) return;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', HEAD_TURN_PARS)
@@ -175,7 +213,8 @@ export function castMaterial(i: number, low = false): Material {
 	transformed.xz = headR * (transformed.xz - headTurn.xy * 2.0) + headTurn.xy * 2.0;`,
       );
   };
-  m.customProgramCacheKey = () => (low ? 'people_cast_low' : 'people_cast');
+  m.customProgramCacheKey = () =>
+    `people_cast${low ? '_low' : ''}${paint ? '_paint' : ''}`;
   castCache.set(key, m);
   return m;
 }

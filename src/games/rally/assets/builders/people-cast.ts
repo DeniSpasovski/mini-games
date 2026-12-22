@@ -27,6 +27,12 @@ export const COLD_CAST: readonly number[] = PEOPLE_CAST.flatMap((p, i) =>
     : [],
 );
 export const castPerson = (i: number): CastPerson => PEOPLE_CAST[i];
+/** A person by their name in scripts/people/cast_list.py (staff and children). */
+export function castIndex(name: string): number {
+  const i = PEOPLE_CAST.findIndex((p) => p.name === name);
+  if (i < 0) throw new Error(`no cast person ${name}`);
+  return i;
+}
 
 /** The left collarbone's index in `bones`, the right one follows it (after `BONE`). */
 const CLAV_L = 13;

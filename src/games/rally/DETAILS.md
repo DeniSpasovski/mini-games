@@ -454,21 +454,18 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (`scripts/car-model/park-lods.mjs`: body LODs of about 7.5k / 2.3k / 1.1k triangles, three rims) in the team's livery (car's own
   painter, one texture per car and team), two draw calls per car; a raised car stands on axle stands (`tyre_stack` beside it). Models
   load near the park and are freed far away (`parkCarsPlan`). Tests `park-cars`, `car-glb-meshopt`.
-- **Spectator cast** (`assets/builders/people-cast.ts`): close up a spectator is one of 14 MakeHuman people (6 more
-  wear jackets), clothed meshes on the 13 bones + 2 collarbones with one WebP atlas each. Baked by `scripts/people/cast.py`
-  (+ MPFB and MakeHuman asset packs; who wears what: `cast_list.py`) and `pack-cast.mjs` (`engine/people-cast.data.ts`,
-  ~5.6 MB). `variant % 14` = person, variant % 8 = pose; from 60 the same in jackets. Far away: stand-ins in their colours.
-  Low fans (`settleLowFan`) sit only where the ground falls away in front, else squat; only their heads follow the car
-  (`headTurn`, `wsWatch`). `dressForAir` (stage `temps` for season, hour, weather and height): under 18 deg C no bare
-  arms or legs, under 8 deg C jackets.
-- **People** (`assets/builders/people.ts`; credits `THIRD-PARTY.md`): close up (LOD 0; LOD 1 on the mid mesh) every other person is one of two CC BY base bodies
-  (`engine/people-base.data.ts`, baked by `scripts/people/extract-base.py` + `skin-map.py` + `bake-base.mjs`), posed on the CPU per variant (`people-body.ts`:
-  13 bones, `widen` for build) with a painted face (`engine/people-skin-material.ts`). Everything worn is cut from that body: `people-tailor.ts` (scalar
-  fields clip, offset and relax the body and unwrap it onto the fabric atlas cells of `engine/people-fabrics.ts`; `split` / `splitIn` cut exact bands, checks,
-  tape, pads), `people-wear.ts` (`dress`: tops, trousers, skirts, coverall, hi-vis vest, gloves, team shirt patterns), `people-hair.ts` (scalp cut from the
-  head, hats) and `people-shoes.ts`. `pickHair` picks a hairstyle by gender, length and age; `Outfit` fields override the defaults. LOD 2 / 3 stay code-built
-  (`farJointedFigure`, `farCrowdFigure`, `farSilhouette`). Roles: `spectator`, `mechanic`, `crew`, `driver`, `marshal`, `photographer`, `visitor` (12
-  personas). A new look = a field in `Outfit`, a new pose = `POSES`; test `people`.
+- **People** (`assets/builders/people.ts`; credits `THIRD-PARTY.md`): close up (LOD 0; LOD 1 on the mid mesh) a person is one of the MakeHuman cast
+  (`people-cast.ts`): a clothed mesh on 13 bones + 2 collarbones with one WebP atlas, posed on the CPU (`people-body.ts`). Baked by
+  `scripts/people/cast.py` (+ MPFB and MakeHuman asset packs; who wears what: `cast_list.py`) and `pack-cast.mjs` (`engine/people-cast.data.ts`,
+  ~9 MB). LOD 2 / 3 are code-built stand-ins in their colours (`farJointedFigure`, `farCrowdFigure`, `farSilhouette`). Test `people`.
+  - **Spectators**: `variant % 14` = person, variant % 8 = pose; from 60 the same in jackets. Low fans (`settleLowFan`) sit only where the ground falls
+    away in front, else squat; only their heads follow the car (`headTurn`, `wsWatch`).
+  - **Staff** (mechanics, crew, drivers, marshals, photographers): a few people serve every colour. Their suits, shirts, vests and bibs are baked neutral
+    with a mask (`scripts/people/uniform.py`, which also fits the vest shells) and painted by `castMaterial` (top, legs, trim, accent). **Visitors**: 12
+    personas of the cast, children included (`VISITORS`).
+  - `dressForAir` (stage `temps` for season, hour, weather and height): under 18 deg C no bare arms or legs, under 8 deg C jackets.
+  - The old code-dressed base bodies (`engine/people-base.data.ts`, `scripts/people/extract-base.py` + `skin-map.py` + `bake-base.mjs`, `people-tailor.ts`)
+    are only worn by the crews in their seats now.
   - The two detailed levels are `lazy` (`LodSpec.lazy`, tens of ms per person) and built in workers (`people-worker.ts`, `people-pool.ts`: geometry only, each
     part tagged with its material's look), not per variant at load. The load builds what the spawn view needs (`world/people-warm.ts`) and one warm variant
     per material (`AssetMeta.warm`; a test checks no other variant adds a shader); while driving `InstanceStreamer` (`prefetch`) asks for the levels ahead of

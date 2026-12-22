@@ -85,8 +85,8 @@ export function settleLowFan(
 export const SLEEVES_BELOW = 18;
 export const JACKETS_BELOW = 8;
 
-/** Visitor personas with shorts, skirts or a coat over bare legs, and the children (they stay as they are). */
-const BARE_PERSONAS = [4, 5, 7, 8];
+/** Visitor personas with bare arms (people.ts `VISITORS`), and the children (covered, they stay as they are). */
+const BARE_PERSONAS = [7, 11];
 const CHILD_PERSONAS = [2, 10];
 /** The spectator standing as a visitor's pose does (walk, drink, phone, stand): stand, pockets, filming, stand. */
 const VISITOR_AS_FAN = [0, 3, 7, 0];
@@ -117,7 +117,8 @@ function alike(v: number): number[] {
 export function dressForAir(inst: ScatterInstance, air: number): void {
   if (air >= SLEEVES_BELOW) return;
   if (inst.asset === 'crew') {
-    inst.variant = (inst.variant % CREW_LONG) + CREW_LONG;
+    const warmth = air < JACKETS_BELOW ? 2 : 1;
+    inst.variant = (inst.variant % CREW_LONG) + warmth * CREW_LONG;
     return;
   }
   if (inst.asset === 'visitor') {

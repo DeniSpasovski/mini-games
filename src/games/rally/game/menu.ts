@@ -285,17 +285,17 @@ const BUILT_WITH: SourceLink[] = [
 const PEOPLE_CREDITS: SourceLink[] = [
   {
     label: 'MakeHuman and its community asset packs',
-    note: 'the spectators - CC0; some clothes CC BY (Mindfront, punkduck, Elvaerwyn, culturalibre, janexx)',
+    note: 'the people at the stages and parks - CC0; some clothes CC BY (Mindfront, punkduck, Elvaerwyn, culturalibre, janexx)',
   },
   {
     label: 'Male Base Mesh (Low Poly) (FormForge3D, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/male-base-mesh-low-poly-fece8bfaefdb42cb9fc2a9492ffa18c7',
-    note: 'crews, marshals and photographers (men), dressed in code - CC BY 4.0',
+    note: 'crews in their seats (men), dressed in code - CC BY 4.0',
   },
   {
     label: 'Female Base Mesh (Low Poly) (FormForge3D, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/female-base-mesh-low-poly-b80022fb9db94c9e83cae5361931b3c9',
-    note: 'crews, marshals and photographers (women), dressed in code - CC BY 4.0',
+    note: 'crews in their seats (women), dressed in code - CC BY 4.0',
   },
 ];
 

@@ -807,10 +807,12 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Team crew',
     category: 'props',
     description:
-      'Team member in a team shirt. Variant % 12 = team, variant / 12 = pose (carrying a tyre, engineer with a laptop, manager with crossed arms); 36-71 the same in long sleeves.',
-    variants: CREW_LONG * 2,
+      'Team member in a team shirt. Variant % 12 = team, variant / 12 = pose (carrying a tyre, engineer with a laptop, manager with crossed arms); 36-71 the same in long sleeves, 72-107 in team jackets (cold days).',
+    variants: CREW_LONG * 3,
     lods: PEOPLE_LODS,
     fade: true,
+    // With and without something in the hands.
+    warm: [0, 24],
   },
   {
     id: 'driver',
@@ -821,6 +823,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     variants: 24,
     lods: PEOPLE_LODS,
     fade: true,
+    // With and without something in the hands.
+    warm: [0, 12],
   },
   {
     id: 'crew_seated',
@@ -836,10 +840,12 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Marshal',
     category: 'props',
     description:
-      'Stage marshal / official in a hi-vis tabard with reflective bands (variant % 6 = tabard colour; variants 0-11: variant % 4 = pose stand, pointing, hands in pockets, phone; 12-23: yellow flag, green sign on a pole, radio, arms crossed).',
+      'Stage marshal / official in a hi-vis vest with reflective bands (variant % 6 = vest colour; variants 0-11: variant % 4 = pose stand, pointing, hands in pockets, phone; 12-23: yellow flag, green sign on a pole, radio, arms crossed).',
     variants: 24,
     lods: PEOPLE_LODS,
     fade: true,
+    // With and without something in the hands.
+    warm: [0, 3],
   },
   {
     id: 'photographer',
@@ -860,6 +866,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     variants: 48,
     lods: PEOPLE_LODS,
     fade: true,
+    // With and without something in the hands.
+    warm: [0, 1],
   },
   {
     id: 'tape_post',

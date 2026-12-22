@@ -9,7 +9,8 @@ packs unpacked into its user data: makehuman_system_assets, shirts01-03, pants01
 glasses01. None of those files are in the repository. Point BLENDER_USER_RESOURCES at that Blender profile.
 
 Writes <out>/<name>.json (joints, parts), <name>.bin (float32 position 3, normal 3, uv 2, weights 15 per vertex, then
-u32 indices, part by part) and <name>.webp (the atlas).
+u32 indices, part by part) and <name>.webp (the atlas), for staff also <name>.mask.webp (where the game puts the
+team's or vest's colours: uniform.py).
 """
 import json
 import math
@@ -26,6 +27,7 @@ from PIL import Image
 from scipy import ndimage
 
 from cast_list import CAST
+import uniform
 
 # The game's bones (engine/people-cast.ts), and which MakeHuman bones move with each.
 BONES = ['pelvis', 'spine', 'head', 'upL', 'upR', 'foreL', 'foreR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL',
@@ -400,6 +402,8 @@ def source(part):
     """The part's texture, cloth with its ambient occlusion multiplied in."""
     if 'image' in part:
         return part['image']
+    if 'painted' in part:
+        return part['painted']
     img = Image.open(part['texture']).convert('RGBA')
     if part['role'] not in CUTOUT:
         img.putalpha(255)
@@ -455,7 +459,7 @@ def bleed(tile, part, tris, box, scale):
 
 
 def atlas(parts, neck_y):
-    """One square texture for all parts; rewrites their uvs into it."""
+    """One square texture for all parts (and one for their colour masks, when they have any); rewrites their uvs."""
     jobs = []
     for part in parts:
         img = source(part)
@@ -481,6 +485,7 @@ def atlas(parts, neck_y):
             hi = mid
     scales, sizes, at = best
     out = Image.new('RGBA', (ATLAS, ATLAS), (0, 0, 0, 0))
+    masks = Image.new('RGB', (ATLAS, ATLAS), (0, 0, 0))
     new_uv = {id(p): p['uv'].copy() for p in parts}
     for (part, img, r, _), s, (w, h), (x, y) in zip(jobs, scales, sizes, at):
         x0, y0, x1, y1 = r['box']
@@ -493,12 +498,16 @@ def atlas(parts, neck_y):
         if part['role'] not in CUTOUT:
             tile = bleed(tile, part, r['tris'], np.array((x0, y0)), s)
         out.paste(tile, (x, y))
+        if 'mask' in part:
+            mask = part['mask'].transform((w, h), Image.Transform.EXTENT,
+                                          (x0 - m, y0 - m, x0 - m + w / s, y0 - m + h / s), Image.Resampling.BILINEAR)
+            masks.paste(bleed(mask, part, r['tris'], np.array((x0, y0)), s), (x, y))
         ids = np.unique(part['idx'][r['tris']])
         px = (part['uv'][ids] * np.array(img.size) - (x0, y0)) * s + PAD + (x, y)
         new_uv[id(part)][ids] = px / ATLAS
     for p in parts:
         p['uv'] = new_uv[id(p)].astype(np.float32)
-    return out, min(1.0, lo)
+    return out, masks if any('mask' in p for p in parts) else None
 
 
 def colours(parts, tex, joints):
@@ -559,8 +568,9 @@ def person(name, out_dir):
     for o, role in objs:
         p = extract(o, role)
         p['texture'] = eye if role == 'eyes' else texture_of(o)
-        colour = spec.get('tint', {}).get(o.name.split('.', 1)[-1])
-        p['tint'] = colour and (colour, KEEP.get(o.name.split('.', 1)[-1]))
+        p['name'] = o.name.split('.', 1)[-1]
+        colour = spec.get('tint', {}).get(p['name'])
+        p['tint'] = colour and (colour, KEEP.get(p['name']))
         parts.append(p)
     bone = rig.data.bones
     origin = Vector((0, bone['thigh_l'].head_local.y, bone['thigh_l'].head_local.z))
@@ -589,7 +599,11 @@ def person(name, out_dir):
         hipJ=joint('thigh_l'), kneeJ=joint('calf_l'), ankleJ=joint('foot_l'), neck=joint('neck_01'),
         head=[(a + b) / 2 for a, b in zip(joint('head'), joint('head', 'tail'))],
     )
-    tex, scale = atlas(parts, joints['neck'][1] + 0.02)
+    if spec.get('paint'):
+        parts = uniform.dress(spec, parts, joints, source)
+    tex, masks = atlas(parts, joints['neck'][1] + 0.02)
+    if masks:
+        masks.save(f'{out_dir}/{name}.mask.webp', lossless=True, method=6)
     tex.save(f'{out_dir}/{name}.webp', quality=90, method=6)
     meta = dict(name=name, female=spec['macro']['gender'] < 0.5, joints=joints, colors=colours(parts, tex, joints),
                 headwear=spec['headwear'][0] if spec.get('headwear') else None, parts=[])

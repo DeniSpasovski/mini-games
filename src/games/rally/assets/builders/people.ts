@@ -4,6 +4,7 @@ import {
   BufferAttribute,
   Euler,
   ExtrudeGeometry,
+  LatheGeometry,
   Matrix4,
   Shape,
   SphereGeometry,
@@ -15,10 +16,7 @@ import {
 import { Rng } from '../../../../shared/rng';
 import { merge, paint } from '../../engine/geo';
 import { getMaterial } from '../../engine/materials';
-import {
-  bodySkinMaterial,
-  castMaterial,
-} from '../../engine/people-skin-material';
+import { castMaterial } from '../../engine/people-skin-material';
 import {
   BAG,
   GLOVE,
@@ -39,50 +37,27 @@ import {
   tag,
   tube,
 } from './people-parts';
-import {
-  packNormals,
-  pose as poseBones,
-  RIGS,
-  widen,
-  type BodyModel,
-  type BodyPose,
-} from './people-body';
-import {
-  clearLegs,
-  clipAll,
-  field,
-  join,
-  posed,
-  type Surf,
-} from './people-surf';
-import { tailor } from './people-tailor';
+import { packNormals, type BodyModel, type BodyPose } from './people-body';
 import {
   type ArmRest,
   CAST_SIZE,
   COLD_CAST,
   castGeometry,
+  castIndex,
   castPerson,
   castPose,
   headTurnAttribute,
   settleLimbs,
 } from './people-cast';
-import type {
-  HairStyle,
-  LegKind,
-  Pattern,
-  ShoeKind,
-  TopKind,
-} from './people-looks';
-import { dress } from './people-wear';
 import type { AssetBuilder } from '../types';
 import { EVENT_COLOR, TEAMS } from './teams';
 
 /**
- * People kit. Close up (LOD 0 / 1) a figure is one of two base bodies (people-body.ts: CC BY models, credits in
- * THIRD-PARTY.md) posed by joint angles and dressed by an outfit: garments cut from the body itself (people-tailor.ts,
- * people-wear.ts), hair and hats (people-hair.ts), shoes (people-shoes.ts) and props on the posed bones. Far away
- * it is a low-poly stand-in: `farJointedFigure` / `farCrowdFigure` at 60-220 m (LOD 2), `farSilhouette` at 220-520 m (LOD 3). Static: the poses are the animation. Front faces +Z, the origin
- * is on the ground between the feet (a figure is lifted so its lowest point sits there, whatever the pose).
+ * People kit. Close up (LOD 0 / 1) a figure is a person of the cast (people-cast.ts: MakeHuman people, credits in
+ * THIRD-PARTY.md) posed by joint angles, with props on the posed hands; staff wear their team's or vest's colours. Far
+ * away it is a low-poly stand-in in an outfit's colours: `farJointedFigure` / `farCrowdFigure` at 60-220 m (LOD 2),
+ * `farSilhouette` at 220-520 m (LOD 3). Static: the poses are the animation. Front faces +Z, the origin is on the
+ * ground between the feet (a figure is lifted so its lowest point sits there, whatever the pose).
  */
 
 /** Segment lengths (m). */
@@ -469,8 +444,6 @@ export interface Outfit {
   /** Hand-flag cloth for the plain `wave` pose: [main, lower band] (never a national flag). */
   flag?: [string, string];
   shoes: string;
-  shoeKind?: ShoeKind;
-  soleColor?: string;
   legs: string;
   torso: string;
   /** Sleeve colour (default the torso). */
@@ -483,26 +456,11 @@ export interface Outfit {
   hairKind: HairKind;
   hat: HatKind;
   hatColor: string;
-  /** Colour band across the chest (and down the legs of a race suit). */
-  stripe?: string;
-  /** Collar / neck gaiter. */
-  collar?: string;
-  /** A closed top (jacket, overalls) over the woman's cropped one: hides the bare midriff. */
-  jacket?: boolean;
   /** Hi-vis tabard over the torso. */
   vest?: string;
   /** Skirt / dress hem colour and length below the waist (m). */
   skirt?: string;
   skirtLen?: number;
-  /** What the legs wear (default from `skirt` / `shorts`), the top (default from `shortSleeves`), a shirt pattern. */
-  hairStyle?: HairStyle;
-  /** Seed of the hair's own noise. */
-  seed?: number;
-  legKind?: LegKind;
-  topKind?: TopKind;
-  pattern?: Pattern;
-  /** Hem height (m above the soles) of shorts, capris and skirts. */
-  hem?: number;
   /** Tights under a skirt. */
   tights?: string;
   /** Sunglasses / glasses. */
@@ -520,23 +478,6 @@ export interface Outfit {
   /** Shoulder / hip width factor. */
   broad: number;
 }
-
-const SKIN_TONES = [
-  '#d9a581',
-  '#cc9470',
-  '#b97f5a',
-  '#9a6542',
-  '#865535',
-  '#5f3b26',
-];
-const HAIR_COLORS = [
-  '#3a3028',
-  '#46342a',
-  '#4a3220',
-  '#6b4a2a',
-  '#8a6a3a',
-  '#b0a090',
-];
 
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 
@@ -809,7 +750,7 @@ function farJointedFigure({
   if (pose.prop)
     parts.push(...propParts(pose.prop, hands, S, R, Hc, false, false, o.flag));
 
-  const built = finishBody(parts, pose, o);
+  const built = finishBody(parts, pose, o.scale);
   if (built.flag) built.atlas!.userData.flag = built.flag;
   return built.atlas!;
 }
@@ -828,9 +769,8 @@ interface Built {
 function finishBody(
   parts: BufferGeometry[],
   pose: Pose,
-  o: Outfit,
+  scale: number,
   scan?: BufferGeometry,
-  extra = 1,
 ): Built {
   const cloth = parts.filter((p) => p.userData.flag);
   const mapped = parts
@@ -846,7 +786,7 @@ function finishBody(
     });
   const atlas = mapped.length ? merge(mapped) : undefined;
   const geoms = [atlas, scan].filter((g): g is BufferGeometry => !!g);
-  const k = o.scale * extra;
+  const k = scale;
   if (pose.lie) {
     // On the back: face up, head towards -Z (feet at the origin side).
     for (const g of geoms)
@@ -876,7 +816,7 @@ function finishBody(
 }
 
 /** Joint angles of a pose for the body. */
-function bodyPose(pose: Pose, o: Outfit): BodyPose {
+function bodyPose(pose: Pose): BodyPose {
   const arm = (a: Limb, side: number) => ({
     up: dirDown(a.p, a.ab, side),
     low: dirDown(a.p + a.bend, a.ab2 ?? a.ab, side),
@@ -899,72 +839,11 @@ function bodyPose(pose: Pose, o: Outfit): BodyPose {
     head: new Matrix4().makeRotationFromEuler(
       new Euler(pose.head ?? 0, pose.turn ?? 0, 0, 'YXZ'),
     ),
-    headScale: o.headScale ?? 1,
-    broad: o.broad,
+    headScale: 1,
+    broad: 1,
     arm: [arm(pose.armL, 1), arm(pose.armR, -1)],
     leg: [leg(pose.legL, 1), leg(pose.legR, -1)],
   };
-}
-
-/** How far a garment's edge is allowed to sit inside before the body under it is dropped (m). */
-const UNDER = 0.03;
-
-/** The near figure (LOD 0 / 1): the body with what it wears cut from it, what it holds. */
-function figureBody({ pose, outfit: o, lod }: FigureOpts): Built {
-  const hi = lod === 0;
-  const sp = bodyPose(pose, o);
-  const bp = poseBones(o.model, sp);
-  const t = tailor(o.model, lod);
-  const wear = dress(o, t, hi);
-  const rig = RIGS[o.model];
-  const warp = (s: Surf, out: Float32Array): void =>
-    widen(s.a.pos, s.a.arm, s.n, rig, o.broad, out);
-  // The body where nothing covers it.
-  const visible = clipAll(
-    t.body.s,
-    wear.covers.map((c) => field(t.body.s, (i) => UNDER - c[i])),
-  );
-  const skin = posed(visible, bp.bones, warp, ['uv']);
-  const parts: BufferGeometry[] = [...wear.rigid];
-  let clothG: BufferGeometry | undefined;
-  let clothAll: Surf | undefined;
-  if (wear.cloth.length) {
-    clothAll = join(wear.cloth);
-    clothG = posed(clothAll, bp.bones, warp, ['uv', 'color']);
-    clothG.userData.cell = -1;
-    parts.push(clothG);
-  }
-  if (wear.skirts.length) {
-    const k = posed(join(wear.skirts), bp.bones, warp, ['uv', 'color']);
-    const legs: number[] = [];
-    const take = (g: BufferGeometry, leg: Float32Array): void => {
-      const p = g.getAttribute('position').array as Float32Array;
-      for (let i = 0; i < leg.length; i++)
-        if (leg[i] > 0.5) legs.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
-    };
-    take(skin, visible.a.leg);
-    if (clothG && clothAll) take(clothG, clothAll.a.leg);
-    clearLegs(k, legs);
-    k.userData.cell = -1;
-    parts.push(k);
-  }
-  if (wear.shoes.length) {
-    const sh = posed(join(wear.shoes), bp.bones, warp, ['uv', 'color']);
-    sh.userData.cell = -1;
-    parts.push(sh);
-  }
-  if (wear.hair.length) {
-    const h = posed(join(wear.hair), bp.bones, warp, ['uv', 'color']);
-    h.userData.cell = -1;
-    parts.push(h);
-  }
-  if (pose.prop)
-    parts.push(
-      ...propParts(pose.prop, bp.hands, bp.S, sp.lean, bp.Hc, hi, hi, o.flag),
-    );
-  const built = finishBody(parts, pose, o, skin);
-  if (hi) packNormals(built.scan!);
-  return built;
 }
 
 /** Maps a head sphere onto the two-cell head texture: u = angle round the head (0.5 = face), v = chin to crown. */
@@ -1097,6 +976,168 @@ function headParts(
   return out;
 }
 
+/** A round part lying along the forward axis of `R`: a lens, a hub. */
+function barrel(
+  at: Vector3,
+  R: Matrix4,
+  r: number,
+  len: number,
+  color: string,
+  hi: boolean,
+): BufferGeometry {
+  const g = new CylinderGeometry(r, r, len, hi ? 14 : 6);
+  g.rotateX(Math.PI / 2);
+  g.applyMatrix4(R);
+  g.translate(at.x, at.y, at.z);
+  return tag(paint(g, color), SKIN);
+}
+
+/** A reflex camera: body with its grip and viewfinder, and a lens `len` long. */
+function camera(
+  at: Vector3,
+  R: Matrix4,
+  len: number,
+  hi: boolean,
+): BufferGeometry[] {
+  const off = (x: number, y: number, z: number): Vector3 =>
+    at.clone().add(v(x, y, z).applyMatrix4(R));
+  const out = [
+    tag(block(0.14, 0.092, 0.062, at, '#1d1e22', R), SKIN),
+    barrel(off(0, -0.004, 0.031 + len / 2), R, 0.038, len, '#222327', hi),
+  ];
+  if (!hi) return out;
+  out.push(
+    tag(block(0.05, 0.03, 0.055, off(0, 0.058, 0), '#1d1e22', R), SKIN),
+    tag(block(0.035, 0.095, 0.035, off(-0.058, 0, 0.035), '#17181a', R), SKIN),
+    barrel(
+      off(0, -0.004, 0.031 + len),
+      R,
+      len > 0.2 ? 0.056 : 0.042,
+      0.04,
+      '#0f1012',
+      hi,
+    ),
+  );
+  // A long lens has a pale barrel.
+  if (len > 0.2)
+    out.push(
+      barrel(off(0, -0.004, len * 0.62), R, 0.047, len * 0.5, '#d9d8d2', hi),
+    );
+  return out;
+}
+
+/** An open-face rally helmet: white shell open over the face, peak, dark lining and chin strap. */
+function helmet(at: Vector3, hi: boolean): BufferGeometry[] {
+  const R = 0.135;
+  // The face opening: a slice of the front left out below the brow.
+  const shell = (
+    from: number,
+    span: number,
+    top: number,
+    drop: number,
+  ): BufferGeometry => {
+    const g = new SphereGeometry(
+      R,
+      hi ? 16 : 6,
+      hi ? 8 : 3,
+      from,
+      span,
+      top,
+      drop,
+    );
+    g.scale(0.96, 1, 1.08);
+    g.translate(at.x, at.y, at.z);
+    return tag(paint(g, '#eceef0'), SKIN);
+  };
+  // Sphere angles run from -X round through +Z (the front, at PI / 2).
+  const out = [
+    shell(0, Math.PI * 2, 0, 1.15),
+    shell(Math.PI * 0.82, Math.PI * 1.36, 1.15, 1.25),
+  ];
+  if (!hi) return out;
+  const lining = new SphereGeometry(R * 0.93, 12, 8);
+  lining.translate(at.x, at.y, at.z);
+  out.push(
+    tag(paint(lining, '#1d1f23'), SKIN),
+    tag(
+      block(0.19, 0.012, 0.07, at.clone().add(v(0, 0.06, 0.13)), '#1c1d21'),
+      SKIN,
+    ),
+  );
+  return out;
+}
+
+/** A racing wheel held upright: rounded tyre, dished rim with spokes and hub. */
+function tyre(at: Vector3, hi: boolean): BufferGeometry[] {
+  if (!hi) return [barrel(at, new Matrix4(), 0.33, 0.21, '#1c1c1e', hi)];
+  const ring = (profile: [number, number][], color: string): BufferGeometry => {
+    const g = new LatheGeometry(
+      profile.map(([r, z]) => new Vector2(r, z)),
+      28,
+    );
+    g.rotateX(Math.PI / 2);
+    g.translate(at.x, at.y, at.z);
+    return tag(paint(g, color), SKIN);
+  };
+  const out = [
+    ring(
+      [
+        [0.215, -0.085],
+        [0.27, -0.105],
+        [0.315, -0.095],
+        [0.33, -0.06],
+        [0.33, 0.06],
+        [0.315, 0.095],
+        [0.27, 0.105],
+        [0.215, 0.085],
+      ],
+      '#1a1a1c',
+    ),
+    ring(
+      [
+        [0.215, -0.085],
+        [0.2, -0.06],
+        [0.2, 0.06],
+        [0.215, 0.085],
+      ],
+      '#c9ccd2',
+    ),
+    // The dark behind the spokes.
+    ring(
+      [
+        [0.2, 0.015],
+        [0.001, 0.015],
+      ],
+      '#232427',
+    ),
+  ];
+  const front = new Vector3(0, 0, 0.062);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const turn = new Matrix4().makeRotationZ(a);
+    out.push(
+      tag(
+        block(
+          0.042,
+          0.17,
+          0.018,
+          at
+            .clone()
+            .add(v(0, 0.115, 0).applyMatrix4(turn))
+            .add(front),
+          '#c9ccd2',
+          turn,
+        ),
+        SKIN,
+      ),
+    );
+  }
+  out.push(
+    barrel(at.clone().add(front), new Matrix4(), 0.055, 0.04, '#8f939b', hi),
+  );
+  return out;
+}
+
 function propParts(
   prop: Prop,
   hands: Vector3[],
@@ -1112,49 +1153,43 @@ function propParts(
   const rot = (x: number, y: number, z: number): Vector3 =>
     v(x, y, z).applyMatrix4(R);
   const [hl, hr] = hands;
+  const mid = (): Vector3 => hl.clone().add(hr).multiplyScalar(0.5);
   if (prop === 'tyre') {
-    const at = S.clone().add(rot(0, -0.33, 0.33));
-    const t = new CylinderGeometry(0.33, 0.33, 0.21, hi ? 20 : 6);
-    t.rotateX(Math.PI / 2);
-    t.translate(at.x, at.y, at.z);
-    out.push(paint(t, '#1c1c1e'));
-    if (hi) {
-      // Rim faces just proud of the sidewalls, a darker centre hub.
-      const r = new CylinderGeometry(0.2, 0.2, 0.225, 16);
-      r.rotateX(Math.PI / 2);
-      r.translate(at.x, at.y, at.z);
-      out.push(paint(r, '#9aa0a8'));
-      const hub = new CylinderGeometry(0.065, 0.065, 0.235, 8);
-      hub.rotateX(Math.PI / 2);
-      hub.translate(at.x, at.y, at.z);
-      out.push(paint(hub, '#5c6068'));
-    }
+    out.push(...tyre(S.clone().add(rot(0, -0.33, 0.33)), hi));
   } else if (prop === 'laptop') {
-    const at = hl
-      .clone()
-      .add(hr)
-      .multiplyScalar(0.5)
-      .add(v(0, 0.045, -0.02));
-    out.push(block(0.32, 0.02, 0.22, at, '#2b2d31'));
+    const at = mid().add(v(0, 0.045, -0.02));
+    const open = new Matrix4().makeRotationX(-0.25);
+    out.push(tag(block(0.32, 0.018, 0.22, at, '#8d9096'), SKIN));
     out.push(
-      block(
-        0.32,
-        0.21,
-        0.015,
-        at.clone().add(v(0, 0.1, -0.1)),
-        '#14181c',
-        new Matrix4().makeRotationX(-0.25),
+      tag(
+        block(
+          0.32,
+          0.21,
+          0.012,
+          at.clone().add(v(0, 0.1, -0.1)),
+          '#3a3d42',
+          open,
+        ),
+        SKIN,
       ),
     );
+    if (hi)
+      out.push(
+        // The keys, towards the one typing.
+        tag(
+          block(
+            0.28,
+            0.004,
+            0.11,
+            at.clone().add(v(0, 0.01, -0.02)),
+            '#22242a',
+          ),
+          SKIN,
+        ),
+      );
   } else if (prop === 'camera') {
     // Held in both hands, wherever the pose put them.
-    const at = hl
-      .clone()
-      .add(hr)
-      .multiplyScalar(0.5)
-      .add(v(0, 0.03, 0.01));
-    out.push(block(0.13, 0.09, 0.09, at, '#1a1a1c'));
-    out.push(block(0.06, 0.06, 0.08, at.clone().add(v(0, 0, 0.08)), '#2a2a2e'));
+    out.push(...camera(mid().add(v(0, 0.03, 0.01)), new Matrix4(), 0.07, hi));
   } else if (prop === 'phone') {
     out.push(
       block(0.065, 0.12, 0.012, hr.clone().add(v(0, 0.03, 0.05)), '#16181c'),
@@ -1180,32 +1215,28 @@ function propParts(
         ),
       );
   } else if (prop === 'helmet') {
-    const at = hr.clone().add(v(0, -0.06, 0.02));
-    const h = new SphereGeometry(0.13, hi ? 12 : 4, hi ? 8 : 3);
-    h.translate(at.x, at.y, at.z);
-    out.push(paint(h, '#e8e8ea'));
-    if (hi)
-      out.push(
-        block(0.17, 0.06, 0.05, at.clone().add(v(0, 0.01, 0.1)), '#1c2630'),
-      );
+    out.push(...helmet(hr.clone().add(v(0, -0.06, 0.02)), hi));
   } else if (prop === 'lens') {
     // Body at the face, long telephoto lens pointing forward, a hood on the end.
-    const at = Hc.clone().add(rot(0, -0.02, 0.2));
-    out.push(block(0.15, 0.1, 0.1, at, '#1a1a1c'));
-    out.push(block(0.08, 0.08, 0.3, at.clone().add(rot(0, 0, 0.2)), '#26282c'));
-    out.push(block(0.1, 0.1, 0.06, at.clone().add(rot(0, 0, 0.36)), '#111113'));
-    if (hi)
-      out.push(
-        block(0.05, 0.03, 0.1, at.clone().add(rot(0, 0.07, 0)), '#2e3036'),
-      );
+    out.push(...camera(Hc.clone().add(rot(0, -0.02, 0.2)), R, 0.34, hi));
   } else if (prop === 'video') {
     const at = S.clone().add(rot(-0.21, 0.1, 0.12));
-    out.push(block(0.14, 0.17, 0.4, at, '#1d1f23'));
+    out.push(tag(block(0.13, 0.17, 0.34, at, '#2c2e34', R), SKIN));
     out.push(
-      block(0.1, 0.1, 0.1, at.clone().add(rot(0, 0.02, 0.24)), '#0e0f11'),
+      barrel(at.clone().add(rot(0, 0.02, 0.23)), R, 0.055, 0.13, '#141517', hi),
     );
     out.push(
-      block(0.09, 0.05, 0.2, at.clone().add(rot(0, 0.12, -0.05)), '#2a2c31'),
+      tag(
+        block(
+          0.03,
+          0.03,
+          0.2,
+          at.clone().add(rot(0, 0.13, -0.02)),
+          '#17181b',
+          R,
+        ),
+        SKIN,
+      ),
     );
   } else if (prop === 'tripod') {
     const top = S.clone().add(rot(0, -0.08, 0.4));
@@ -1433,9 +1464,26 @@ function propParts(
       block(0.05, 0.13, 0.04, hr.clone().add(v(0, 0.04, 0.03)), '#17191c'),
     );
   } else if (prop === 'bottle') {
-    out.push(
-      block(0.07, 0.2, 0.07, hr.clone().add(v(0, 0.05, 0.06)), '#3a6ea8'),
-    );
+    // A drinks bottle: clear blue body, shoulder, white cap.
+    const at = hr.clone().add(v(0, 0.02, 0.045));
+    const part = (
+      top: number,
+      bottom: number,
+      h: number,
+      y: number,
+      color: string,
+    ): BufferGeometry => {
+      const g = new CylinderGeometry(top, bottom, h, hi ? 10 : 5);
+      g.translate(at.x, at.y + y, at.z);
+      return tag(paint(g, color), SKIN);
+    };
+    out.push(part(0.033, 0.033, 0.15, 0, '#8fb4d2'));
+    if (hi)
+      out.push(
+        part(0.014, 0.033, 0.035, 0.0925, '#8fb4d2'),
+        part(0.016, 0.016, 0.022, 0.121, '#e9ecef'),
+        part(0.0342, 0.0342, 0.055, 0, '#2f6fb0'),
+      );
   }
   return out;
 }
@@ -1560,40 +1608,45 @@ function farParts(
   return { parts };
 }
 
-function finishFigure(
-  pose: PoseName,
-  outfit: Outfit,
-  lod: number,
-  rng: Rng,
-  crowd = false,
-): {
-  parts: {
-    geometry: BufferGeometry;
-    material: ReturnType<typeof getMaterial>;
-  }[];
-} {
-  // Men wear their hair short.
-  if (outfit.model === 'male' && outfit.hairKind === 'long')
-    outfit = { ...outfit, hairKind: 'short' };
-  if (lod >= 2) return farParts(pose, outfit, lod, crowd);
-  outfit = { ...outfit };
-  pickHair(outfit, rng);
-  const b = figureBody({ pose: POSES[pose] as Pose, outfit, lod, rng });
-  return nearParts(b, `skin|${outfit.model}|${outfit.skin}`, () =>
-    bodySkinMaterial(outfit.model, outfit.skin),
-  );
-}
-
-/** A spectator of the cast (people-cast.ts) in a pose: its own mesh close up, stand-ins in its colours far away. */
+/**
+ * A person of the cast (people-cast.ts) in a pose: their own mesh close up, a stand-in in `o`'s colours far away. `paint`
+ * = staff: the team's or vest's colours on the neutral cloth.
+ */
 function castFigure(
   pose: PoseName,
   cast: number,
+  o: Outfit,
   lod: number,
-  flag: [string, string],
-  scale: number,
+  crowd: boolean,
+  paint = '',
 ) {
+  if (lod >= 2) return farParts(pose, o, lod, crowd);
+  const posed = POSES[pose] as Pose;
+  const sp = bodyPose(posed);
+  if (posed.rest) settleLimbs(cast, lod, sp, posed.rest);
+  const bp = castPose(cast, sp);
+  const body = castGeometry(cast, lod, bp.bones);
+  const hi = lod === 0;
+  const props = posed.prop
+    ? propParts(posed.prop, bp.hands, bp.S, sp.lean, bp.Hc, hi, hi, o.flag)
+    : [];
+  const built = finishBody(props, posed, o.scale, body);
+  packNormals(built.scan!);
+  // Sitting and squatting: the body stays put, the head follows the car.
+  const low = !!posed.rest;
+  if (low)
+    built.scan!.setAttribute(
+      'headTurn',
+      headTurnAttribute(cast, lod, sp.lean, o.scale),
+    );
+  const look = `${low ? 'castlow' : 'cast'}|${cast}${paint && `|${paint}`}`;
+  return nearParts(built, look, () => castMaterial(cast, low, paint));
+}
+
+/** What a cast person wears, for the far stand-ins. */
+function castOutfit(cast: number, scale: number): Outfit {
   const { female, headwear, colors } = castPerson(cast);
-  const o: Outfit = {
+  return {
     model: female ? 'female' : 'male',
     skin: colors.skin,
     torso: colors.torso,
@@ -1604,181 +1657,13 @@ function castFigure(
     hat: headwear ?? (colors.hat ? 'cap' : 'none'),
     hatColor: colors.hat ?? colors.hair,
     shortSleeves: colors.shortSleeves,
-    flag,
     scale,
     broad: 1,
   };
-  if (lod >= 2) return farParts(pose, o, lod, true);
-  const posed = POSES[pose] as Pose;
-  const sp = bodyPose(posed, o);
-  if (posed.rest) settleLimbs(cast, lod, sp, posed.rest);
-  const bp = castPose(cast, sp);
-  const body = castGeometry(cast, lod, bp.bones);
-  const hi = lod === 0;
-  const props = posed.prop
-    ? propParts(posed.prop, bp.hands, bp.S, sp.lean, bp.Hc, hi, hi, flag)
-    : [];
-  const built = finishBody(props, posed, o, body);
-  packNormals(built.scan!);
-  // Sitting and squatting: the body stays put, the head follows the car.
-  const low = !!posed.rest;
-  if (low)
-    built.scan!.setAttribute(
-      'headTurn',
-      headTurnAttribute(cast, lod, sp.lean, scale),
-    );
-  return nearParts(built, `${low ? 'castlow' : 'cast'}|${cast}`, () =>
-    castMaterial(cast, low),
-  );
-}
-
-/** Hairstyles by gender and length (people-hair.ts); repeats are weights. */
-const HAIR_POOLS: Record<BodyModel, Record<'short' | 'long', HairStyle[]>> = {
-  male: {
-    short: [
-      'crop',
-      'crop',
-      'crop',
-      'buzz',
-      'buzz',
-      'sidepart',
-      'sidepart',
-      'sidepart',
-      'quiff',
-      'quiff',
-      'slick',
-      'slick',
-      'messy',
-      'messy',
-      'curly',
-      'curly',
-      'afro',
-      'mohawk',
-    ],
-    long: ['crop', 'sidepart', 'messy'],
-  },
-  female: {
-    short: [
-      'pixie',
-      'bob',
-      'bob',
-      'bob',
-      'bobbang',
-      'bobbang',
-      'bobbang',
-      'curly',
-    ],
-    long: [
-      'long',
-      'long',
-      'long',
-      'wavy',
-      'wavy',
-      'pony',
-      'pony',
-      'pony',
-      'bun',
-      'bun',
-      'lowbun',
-      'lowbun',
-      'braid',
-      'braid',
-    ],
-  },
-};
-
-/** Styles with volume on top of the head: they poke through a hat. */
-const HAT_CLASH: HairStyle[] = [
-  'bun',
-  'buns',
-  'manbun',
-  'afro',
-  'mohawk',
-  'quiff',
-  'curly',
-  'messy',
-];
-
-/** A style for an outfit that names none, and the seed that shapes its strands (same for every level of detail). */
-function pickHair(o: Outfit, rng: Rng): void {
-  const r = new Rng(rng.int(1, 1e6));
-  o.seed ??= r.int(1, 1e6);
-  if (o.hairStyle) return;
-  if (o.hairKind === 'bald') return;
-  const kid = o.scale < 0.75;
-  const grey = o.hair === '#b8b4ac' || o.hair === '#c8c4bc';
-  let pool = HAIR_POOLS[o.model][o.hairKind === 'long' ? 'long' : 'short'];
-  if (kid)
-    pool =
-      o.model === 'female'
-        ? ['pony', 'pony', 'buns', 'bob', 'bobbang', 'braid']
-        : ['crop', 'messy', 'sidepart', 'buzz'];
-  else if (grey)
-    pool =
-      o.model === 'female'
-        ? ['bob', 'pixie', 'lowbun', 'bobbang']
-        : ['crop', 'sidepart', 'buzz'];
-  // A hat sits on the head: nothing piled on top of it.
-  if (o.hat !== 'none') pool = pool.filter((s) => !HAT_CLASH.includes(s));
-  o.hairStyle = r.pick(pool.length ? pool : ['crop']);
-}
-
-const baseOutfit = (rng: Rng): Outfit => {
-  const model: BodyModel = rng.chance(0.5) ? 'female' : 'male';
-  return {
-    model,
-    shoes: rng.pick(['#1b1b1d', '#2c2a28', '#e6e6e6', '#3a2a1c']),
-    legs: '#2b2f3a',
-    torso: '#555555',
-    skin: rng.pick(SKIN_TONES),
-    hair: rng.pick(HAIR_COLORS),
-    hairKind:
-      model === 'female'
-        ? rng.chance(0.3)
-          ? 'short'
-          : 'long'
-        : rng.chance(0.12)
-          ? 'bald'
-          : 'short',
-    hat: 'none',
-    hatColor: '#333333',
-    scale: rng.range(0.93, 1.06),
-    broad: rng.range(0.94, 1.08),
-  };
-};
-
-/** Puts an outfit on one of the two bodies (a woman keeps her hair). */
-function wearing(o: Outfit, model: BodyModel): Outfit {
-  o.model = model;
-  if (model === 'female' && o.hairKind === 'bald') o.hairKind = 'long';
-  return o;
 }
 
 // --- spectators --------------------------------------------------------------------------------
 
-/** Mostly saturated: small bright spots make a stage look alive at speed. */
-const JACKETS = [
-  '#c0302a',
-  '#2a5fc0',
-  '#e0b020',
-  '#2d8a3e',
-  '#e6e6e6',
-  '#333333',
-  '#e06a1a',
-  '#7a3ab0',
-  '#d4e21c',
-  '#e0306e',
-  '#1aa6c8',
-  '#f05a10',
-];
-const TROUSER_COLORS = [
-  '#2b2f3a',
-  '#3b3a36',
-  '#25344f',
-  '#4a4a4a',
-  '#5a5040',
-  '#1f2630',
-];
 export const JEAN_COLORS = ['#34486b', '#2a3a58', '#3f5578'];
 
 /** Standing fans take these in turn (variant % 8), the cast's people in turn too (variant % their number). */
@@ -1832,96 +1717,101 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
       : v >= SPECTATOR_STANDING
         ? SPECTATOR_SEATED[group(SPECTATOR_STANDING)]
         : SPECTATOR_POSES[v % SPECTATOR_POSES.length];
-  return castFigure(
-    pose,
-    who,
-    lod,
-    FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)],
-    rng.range(0.97, 1.03),
-  );
+  const flag = FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)];
+  const o = { ...castOutfit(who, rng.range(0.97, 1.03)), flag };
+  return castFigure(pose, who, o, lod, true);
 };
 
 // --- service park crews --------------------------------------------------------------------------
 
 /** Pose sets: the variant is `team + TEAMS.length * poseIndex`. */
+// --- staff and visitors ------------------------------------------------------------------------
+
 const MECHANIC_POSES: PoseName[] = ['crouch', 'bend', 'kneel'];
 const CREW_POSES: PoseName[] = ['carry', 'laptop', 'crossed'];
+const SUITS = ['team_a', 'team_b', 'team_c'].map(castIndex);
+/** Without caps or gloves: drivers, and the crew in long sleeves. */
+const BARE_SUITS = ['team_b', 'team_c'].map(castIndex);
+const SHIRTS = ['team_tee', 'team_tee_w'].map(castIndex);
+const COAT = castIndex('team_coat');
+const MARSHALS = ['marshal_m', 'marshal_w'].map(castIndex);
+const PHOTOGRAPHERS = ['photo_m', 'photo_old'].map(castIndex);
+/** The crew's trousers when not in overalls. */
+const CARGO = '#23262c';
 
-/** The shirt pattern of each team's crew (people-wear.ts `patterned`). */
-const TEAM_PATTERNS: Pattern[] = [
-  'hoops',
-  'checker',
-  'chest',
-  'streaks',
-  'triple',
-  'diagonal',
-  'yoke',
-  'rings',
-  'chest',
-  'hoops',
-  'streaks',
-  'checker',
-];
-
-function teamOutfit(team: number, rng: Rng, overall: boolean): Outfit {
+/** A team's man or woman: overalls (`legs` the team colour) or shirt / jacket over dark trousers. */
+function teamFigure(
+  pose: PoseName,
+  team: number,
+  cast: number,
+  lod: number,
+  rng: Rng,
+  wear: { overall?: boolean; collar?: string; shortSleeves?: boolean },
+) {
   const t = TEAMS[team % TEAMS.length];
-  const o = baseOutfit(rng);
-  o.torso = t.base;
-  o.jacket = true;
-  o.legs = overall ? t.base : '#23262c';
-  o.stripe = t.accent2;
-  o.collar = t.accent;
-  o.shoes = '#1b1b1d';
-  o.gloves = overall && rng.chance(0.6) ? '#26282c' : undefined;
-  if (overall) {
-    o.topKind = 'overall';
-    o.legKind = 'overall';
-  } else {
-    // The crew's team shirt over dark cargo trousers.
-    o.topKind = 'tee';
-    o.shortSleeves = true;
-    o.pattern = TEAM_PATTERNS[team % TEAM_PATTERNS.length];
-    o.legKind = 'cargo';
-  }
-  o.hat = rng.chance(0.55) ? 'cap' : 'none';
-  o.hatColor = t.accent === '#f2f2f2' ? t.accent2 : t.accent;
-  return o;
+  const cap = t.accent === '#f2f2f2' ? t.accent2 : t.accent;
+  const legs = wear.overall ? t.base : CARGO;
+  const o: Outfit = {
+    ...castOutfit(cast, rng.range(0.97, 1.03)),
+    torso: t.base,
+    legs,
+    hatColor: cap,
+    shortSleeves: wear.shortSleeves,
+  };
+  const paint = [t.base, legs, t.accent2, wear.collar ?? cap].join();
+  return castFigure(pose, cast, o, lod, false, paint);
 }
 
 /** Mechanic in team overalls: crouching at a wheel, bent over the nose, kneeling. */
 export const mechanic: AssetBuilder = ({ seed, variant, lod }) => {
-  const rng = new Rng(seed);
   const team = variant % TEAMS.length;
-  const pose = MECHANIC_POSES[Math.floor(variant / TEAMS.length) % 3];
-  return finishFigure(pose, teamOutfit(team, rng, true), lod, rng);
+  const p = Math.floor(variant / TEAMS.length) % 3;
+  const cast = SUITS[(team + p) % SUITS.length];
+  return teamFigure(MECHANIC_POSES[p], team, cast, lod, new Rng(seed), {
+    overall: true,
+  });
 };
 
-/** Team crew: carrying a tyre, an engineer with a laptop, the manager with crossed arms (team shirt, dark trousers). */
+/**
+ * Team crew: carrying a tyre (in overalls), an engineer with a laptop, the manager with crossed arms. Variants from
+ * `CREW_LONG` on are in long sleeves, from twice that on in team jackets.
+ */
 export const crew: AssetBuilder = ({ seed, variant, lod }) => {
-  const rng = new Rng(seed);
   const v = variant % CREW_LONG;
+  const warmth = Math.floor(variant / CREW_LONG) % 3;
   const team = v % TEAMS.length;
   const pose = CREW_POSES[Math.floor(v / TEAMS.length) % 3];
-  const o = teamOutfit(team, rng, pose === 'carry');
-  if (variant >= CREW_LONG) o.shortSleeves = false;
-  return finishFigure(pose, o, lod, rng);
+  const overall = pose === 'carry' && warmth < 2;
+  const short = warmth === 0 && !overall;
+  const cast =
+    warmth === 2
+      ? COAT
+      : overall
+        ? SUITS[team % SUITS.length]
+        : (short ? SHIRTS : BARE_SUITS)[(team + v) % 2];
+  return teamFigure(pose, team, cast, lod, new Rng(seed), {
+    overall,
+    shortSleeves: short,
+  });
 };
 
 const DRIVER_POSES: PoseName[] = ['helmet', 'crossed'];
 
-/** Driver / co-driver in a race suit (team colour, white collar, stripe), helmet in hand or arms crossed. */
+/** Driver / co-driver in a race suit (team colour, white yoke, stripes), helmet in hand or arms crossed. */
 export const driver: AssetBuilder = ({ seed, variant, lod }) => {
-  const rng = new Rng(seed);
   const team = variant % TEAMS.length;
-  const pose = DRIVER_POSES[Math.floor(variant / TEAMS.length) % 2];
-  const o = teamOutfit(team, rng, true);
-  o.collar = '#f2f2f2';
-  o.hat = 'none';
-  o.gloves = undefined;
-  return finishFigure(pose, o, lod, rng);
+  const p = Math.floor(variant / TEAMS.length) % 2;
+  return teamFigure(
+    DRIVER_POSES[p],
+    team,
+    BARE_SUITS[(team + p) % 2],
+    lod,
+    new Rng(seed),
+    { overall: true, collar: '#f2f2f2' },
+  );
 };
 
-/** Marshals and officials: orange / yellow / white / event-blue tabards with reflective bands, caps, flags and signs. */
+/** Marshals and officials: orange / yellow / white / event-blue vests with reflective bands, caps, flags and signs. */
 const MARSHAL_VESTS = [
   '#f05a10',
   '#f05a10',
@@ -1935,20 +1825,20 @@ const MARSHAL_POSES: PoseName[] = ['stand2', 'point', 'pockets', 'phone'];
 const MARSHAL_POSES_EXTRA: PoseName[] = ['flag', 'sign', 'radio', 'crossed'];
 export const marshal: AssetBuilder = ({ seed, variant, lod }) => {
   const rng = new Rng(seed);
-  const o = baseOutfit(rng);
-  o.torso = '#2a2e36';
-  o.jacket = true;
-  o.sleeves = rng.pick(['#2a2e36', '#2c4a70', '#4a4a4a']);
-  o.legs = '#23262c';
-  o.vest = MARSHAL_VESTS[variant % MARSHAL_VESTS.length];
-  o.bands = true;
-  o.hat = rng.chance(0.6) ? 'cap' : 'none';
-  o.hatColor = rng.pick(['#222222', '#d4e21c', '#f05a10', '#2a4a8a']);
+  const cast = MARSHALS[Math.floor(variant / 4) % MARSHALS.length];
+  const vest = MARSHAL_VESTS[variant % MARSHAL_VESTS.length];
+  const cap = rng.pick(['#222222', '#d4e21c', '#f05a10', '#2a4a8a']);
+  const o: Outfit = {
+    ...castOutfit(cast, rng.range(0.97, 1.03)),
+    vest,
+    bands: true,
+    hatColor: cap,
+  };
   const pose =
     variant < 12
       ? MARSHAL_POSES[variant % 4]
       : MARSHAL_POSES_EXTRA[variant % 4];
-  return finishFigure(pose, o, lod, rng);
+  return castFigure(pose, cast, o, lod, false, [vest, vest, vest, cap].join());
 };
 
 /** Press photographers and camera operators: dark jackets, caps, a coloured press bib, long lenses, a tripod. */
@@ -1963,129 +1853,48 @@ const PHOTO_POSES: PoseName[] = [
 ];
 export const photographer: AssetBuilder = ({ seed, variant, lod }) => {
   const rng = new Rng(seed);
-  const o = baseOutfit(rng);
-  o.torso = rng.pick(['#1e2024', '#3a3226', '#2a3a58', '#6b2a24']);
-  o.jacket = true;
-  o.legs = rng.pick(JEAN_COLORS.concat(['#23262c', '#3b3a36']));
-  o.vest = BIBS[Math.floor(variant / PHOTO_POSES.length) % BIBS.length];
-  o.hat = rng.chance(0.65) ? 'cap' : rng.chance(0.3) ? 'beanie' : 'none';
-  o.hatColor = rng.pick(['#c0302a', '#2a4a8a', '#222222', '#e6e6e6']);
-  o.shoes = rng.pick(['#1b1b1d', '#e6e6e6']);
-  if (rng.chance(0.5)) o.pack = '#1c1e22';
+  const set = Math.floor(variant / PHOTO_POSES.length);
+  const cast = PHOTOGRAPHERS[(variant + set) % PHOTOGRAPHERS.length];
+  const bib = BIBS[set % BIBS.length];
+  const cap = rng.pick(['#c0302a', '#2a4a8a', '#222222', '#e6e6e6']);
+  const o: Outfit = {
+    ...castOutfit(cast, rng.range(0.97, 1.03)),
+    vest: bib,
+    hatColor: cap,
+  };
   const pose = PHOTO_POSES[variant % PHOTO_POSES.length];
-  return finishFigure(pose, o, lod, rng);
+  return castFigure(pose, cast, o, lod, false, [bib, bib, bib, cap].join());
 };
 
 /**
  * A person visiting the park or a stage: variant % 4 = pose (walk, drink, phone, stand), variant / 4 = persona (man,
- * woman, child, older man, ...), so a crowd of visitors mixes ages, sizes, hair and clothes.
+ * woman, child, older man, ...), so a crowd of visitors mixes ages, sizes and clothes. Each persona is a cast person
+ * (two for the children, who take turns) and a size.
  */
 export const VISITOR_PERSONAS = 12;
-const WARM = ['#d9b84a', '#c0302a', '#2a8a6a', '#e08a2a'];
+const VISITORS: [names: string[], scale: number][] = [
+  [['winter_grey'], 1], // man in a hooded jacket
+  [['redknit'], 1], // woman, knit and jeans
+  [['kid_boy', 'kid_girl'], 1], // child
+  [['capman'], 1], // older man
+  [['blouse'], 1], // woman in a blouse
+  [['elder'], 0.98], // older woman
+  [['sweater'], 0.92], // teenager
+  [['whitetee'], 1], // man in a T-shirt
+  [['kofta'], 1], // woman in a knitted jacket
+  [['stripes'], 1.04], // big man
+  [['kid_girl', 'kid_boy'], 0.86], // small child
+  [['polo'], 1], // fan in a polo shirt
+];
+const VISITOR_CAST = VISITORS.map(([names]) => names.map(castIndex));
 export const visitor: AssetBuilder = ({ seed, variant, lod }) => {
   const rng = new Rng(seed);
-  const o = baseOutfit(rng);
   const persona = Math.floor(variant / 4) % VISITOR_PERSONAS;
-  o.hat = 'none';
-  o.torso = rng.pick(JACKETS);
-  o.legs = rng.pick(JEAN_COLORS);
-  o.hatColor = rng.pick(JACKETS);
-  switch (persona) {
-    case 0: // man in a hoodie, maybe a cap
-      wearing(o, 'male');
-      o.hat = rng.chance(0.5) ? 'cap' : 'none';
-      o.hairKind = 'short';
-      break;
-    case 1: // woman, jacket and jeans
-      wearing(o, 'female');
-      o.jacket = true;
-      o.broad = rng.range(0.96, 1.02);
-      o.scale = rng.range(0.9, 0.96);
-      o.shoes = rng.pick(['#e6e6e6', '#7a3a2a', '#1b1b1d']);
-      break;
-    case 2: // child
-      o.scale = rng.range(0.58, 0.7);
-      o.headScale = 1.3;
-      o.broad = 0.94;
-      o.hairKind = rng.chance(0.5) ? 'long' : 'short';
-      o.torso = rng.pick(WARM);
-      o.shoes = rng.pick(['#e6e6e6', '#c0302a']);
-      break;
-    case 3: // older man, grey hair, jacket, maybe glasses
-      wearing(o, 'male');
-      o.hair = '#b8b4ac';
-      o.hairKind = rng.chance(0.3) ? 'bald' : 'short';
-      o.torso = rng.pick(['#5a5040', '#3a4a5a', '#6a6a60']);
-      o.legs = rng.pick(TROUSER_COLORS);
-      o.scale = rng.range(0.94, 1);
-      o.broad = 1.06;
-      o.glasses = rng.chance(0.5);
-      break;
-    case 4: // woman in a dress over dark tights
-      wearing(o, 'female');
-      o.skirt = rng.pick(WARM.concat(['#7a3ab0', '#2a5fc0']));
-      o.skirtLen = 0.8;
-      o.torso = o.skirt;
-      o.legs = '#26262c';
-      o.shoes = rng.pick(['#2c2a28', '#e6e6e6']);
-      o.hairKind = 'long';
-      o.broad = rng.range(0.96, 1.02);
-      o.scale = rng.range(0.9, 0.98);
-      break;
-    case 5: // older woman, grey hair, cardigan, skirt
-      wearing(o, 'female');
-      o.hair = '#c8c4bc';
-      o.hairKind = 'short';
-      o.skirt = rng.pick(['#4a3a5a', '#3a4a4a', '#5a4a3a']);
-      o.skirtLen = 0.78;
-      o.legs = '#2e2a2a';
-      o.torso = rng.pick(['#8a5a6a', '#5a7a6a', '#a89a6a']);
-      o.jacket = true;
-      o.broad = 1;
-      o.scale = rng.range(0.88, 0.94);
-      break;
-    case 6: // teenager, hood or beanie, backpack
-      o.hat = rng.chance(0.5) ? 'beanie' : 'none';
-      o.pack = rng.pick(['#3d4a66', '#a03838']);
-      o.scale = rng.range(0.82, 0.9);
-      o.broad = 0.94;
-      break;
-    case 7: // tourist: shorts, T-shirt, cap, sunglasses, backpack
-      wearing(o, 'male');
-      o.shortSleeves = true;
-      o.shorts = true;
-      o.hat = 'cap';
-      o.glasses = true;
-      o.pack = rng.pick(['#2a5a3a', '#7a5a2a']);
-      break;
-    case 8: // woman in a long coat
-      wearing(o, 'female');
-      o.skirt = o.torso = rng.pick(['#3a3a40', '#8a4a3a', '#4a5a7a']);
-      o.skirtLen = 0.7;
-      o.broad = rng.range(0.96, 1.02);
-      break;
-    case 9: // big man, cap, dark jacket
-      wearing(o, 'male');
-      o.torso = '#23262c';
-      o.hat = 'cap';
-      o.broad = 1.18;
-      o.scale = rng.range(1, 1.06);
-      break;
-    case 10: // family kid, smaller still, hat
-      o.scale = rng.range(0.5, 0.58);
-      o.headScale = 1.35;
-      o.hat = 'beanie';
-      o.torso = rng.pick(WARM);
-      o.broad = 0.92;
-      break;
-    default: // fan in a team scarf and shirt
-      o.collar = rng.pick(['#c0302a', '#2a5fc0']);
-      o.hat = rng.chance(0.4) ? 'cap' : 'none';
-      break;
-  }
-  if (persona === 0 && variant % 3 === 0) o.vest = '#2a6fd0';
+  const who = VISITOR_CAST[persona];
+  const cast = who[((variant % 4) >> 1) % who.length];
+  const o = castOutfit(cast, VISITORS[persona][1] * rng.range(0.97, 1.03));
   const pose: PoseName = (['walk', 'drink', 'phone', 'stand2'] as const)[
     variant % 4
   ];
-  return finishFigure(pose, o, lod, rng, true);
+  return castFigure(pose, cast, o, lod, true);
 };

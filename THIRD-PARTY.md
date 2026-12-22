@@ -200,11 +200,12 @@ the repository).
 | ["Low Poly Truck"](https://sketchfab.com/3d-models/low-poly-truck-d61a2ac0a706462ebf82459907f21573) (tractor + trailer) | FS 3D Studio (Sketchfab) | CC BY 4.0 |
 | ["Dump Truck"](https://sketchfab.com/3d-models/dump-truck-781c616da8f44982a59cb3fc3fa67f98)                             | ElectroNick (Sketchfab)  | CC BY 4.0 |
 
-### Spectators (baked into `src/games/rally/engine/people-cast.data.ts`)
+### People (baked into `src/games/rally/engine/people-cast.data.ts`)
 
-The spectators close up are 20 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
+The people close up (spectators, visitors, team staff, marshals, photographers) are 32 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
 hair are CC0). Some of what they wear is CC BY community work, listed below. Changes: simplified, textures packed into one atlas
-per person, layered clothes nudged so they do not cut through each other, some jackets recoloured. Caps and beanies are built by `scripts/people/cast.py`.
+per person, layered clothes nudged so they do not cut through each other, some clothes recoloured, team clothes repainted and
+reshaped. Caps and beanies are built by `scripts/people/cast.py`, vests by `scripts/people/uniform.py`.
 The source files are not in the repository.
 
 | Author (MakeHuman community asset packs) | Used                                                                        | Licence |
@@ -215,12 +216,11 @@ The source files are not in the repository.
 | culturalibre                             | sneakers                                                                    | CC BY   |
 | janexx                                   | sweater                                                                     | CC BY   |
 
-### People (baked into `src/games/rally/engine/people-base.data.ts`)
+### Crews in their seats (baked into `src/games/rally/engine/people-base.data.ts`)
 
-Every marshal, mechanic, crew member, driver, photographer and visitor close up is one of two CC BY 4.0 base bodies (their
-own mesh, simplified in `scripts/people/extract-base.py` + `bake-base.mjs`; the source files are not in the repository). The face
-(eyes, brows, lips) is painted by `scripts/people/skin-map.py`. Clothes, hair, hats and shoes are built in code from the body itself;
-far away the people are low-poly figures built in code.
+The driver and co-driver in the cars are built on two CC BY 4.0 base bodies (their own mesh, simplified in
+`scripts/people/extract-base.py` + `bake-base.mjs`; the source files are not in the repository). The face (eyes, brows, lips)
+is painted by `scripts/people/skin-map.py`. Suits, gloves and shoes are built in code from the body itself.
 
 | Model                                                                                                                       | Author                                         | Licence   |
 | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------- |

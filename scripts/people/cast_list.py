@@ -1,6 +1,10 @@
 """The spectator cast of cast.py: who they are and what they wear (MakeHuman asset folder names)."""
 
 
+# Grey that the game tints (uniform.py).
+NEUTRAL = '#c8c8c8'
+
+
 def who(gender, age, weight, height, skin, hair, eyes, clothes, race='caucasian', brows='eyebrow001', **more):
     macro = dict(gender=gender, age=age, weight=weight, height=height, muscle=0.5)
     return dict(macro=macro, race=race, skin=skin, hair=hair, eyes=eyes, brows=brows, clothes=clothes, **more)
@@ -80,4 +84,40 @@ CAST = {
                           ['elvs_hooded_sweat_jacket1', 'mindfront_female_trousers_1', 'shoes02'],
                           tuck=[('mindfront_female_trousers_1', 'elvs_hooded_sweat_jacket1')], brows='eyebrow012',
                           tint={'elvs_hooded_sweat_jacket1': '#2f6a48'}),
+    # Staff and trackside (people.ts `staffFigure`). `paint`: cloth left neutral with a mask, so one person serves every
+    # team / vest colour (uniform.py); their caps and beanies are painted the same way.
+    'team_a': man(0.55, 0.6, 0.55, 'young_caucasian_male', 'short02', 'brown',
+                  ['male_casualsuit02', 'cortu_cargo_pants', 'toigo_ankle_boots_male'], top='male_casualsuit02', headwear=('cap', NEUTRAL), paint='suit',
+                  gloves=True),
+    'team_b': man(0.5, 0.45, 0.6, 'young_african_male', 'short01', 'brown',
+                  ['male_casualsuit02', 'cortu_cargo_pants', 'toigo_ankle_boots_male'], top='male_casualsuit02', race='african', brows='eyebrow005', paint='suit'),
+    'team_c': woman(0.5, 0.5, 0.55, 'young_caucasian_female', 'ponytail01', 'blue',
+                    ['male_casualsuit02', 'mindfront_female_trousers_1', 'toigo_ankle_boots_female'], top='male_casualsuit02', brows='eyebrow006', paint='suit'),
+    'team_tee': man(0.75, 0.65, 0.5, 'middleage_caucasian_male', 'short04', 'grey', ['male_casualsuit04', 'cortu_cargo_pants', 'shoes05'], top='male_casualsuit04',
+                    brows='eyebrow004', headwear=('cap', NEUTRAL), paint='suit'),
+    'team_tee_w': woman(0.5, 0.45, 0.5, 'young_asian_female', 'bob02', 'brown', ['female_casualsuit01', 'mindfront_female_trousers_1', 'shoes02'], top='female_casualsuit01',
+                        race='asian', paint='suit'),
+    'team_coat': man(0.8, 0.6, 0.5, 'middleage_caucasian_male', 'short02', 'green', ['male_casualsuit05', 'cortu_cargo_pants', 'shoes04'], top='male_casualsuit05',
+                     brows='eyebrow002', headwear=('beanie', NEUTRAL), paint='coat'),
+    'marshal_m': man(0.7, 0.65, 0.5, 'middleage_caucasian_male', 'short04', 'brownlight',
+                     ['male_casualsuit05', 'shoes05'], brows='eyebrow003', headwear=('cap', NEUTRAL), paint='marshal',
+                     tint={'male_casualsuit05': '#2a2e36'}),
+    'marshal_w': woman(0.55, 0.5, 0.5, 'young_caucasian_female2', 'ponytail01', 'brown',
+                       ['male_casualsuit05', 'toigo_ankle_boots_female'], brows='eyebrow008', paint='marshal',
+                       tint={'male_casualsuit05': '#2c3e5a'}),
+    'photo_m': man(0.6, 0.45, 0.55, 'young_caucasian_male2', 'short01', 'brown', ['male_casualsuit05', 'shoes04'],
+                   brows='eyebrow007', headwear=('beanie', NEUTRAL), paint='bib',
+                   tint={'male_casualsuit05': '#3a3226'}),
+    'photo_old': man(0.85, 0.6, 0.45, 'old_caucasian_male', 'short04', 'blue',
+                     ['male_casualsuit05', 'shoes05', 'spamrakuen_tbm_glasses_frames_01'], brows='eyebrow004',
+                     headwear=('cap', NEUTRAL), paint='bib', tint={'male_casualsuit05': '#5a2a26'}),
+    # Children among the visitors.
+    'kid_boy': man(0.19, 0.5, 0.5, 'young_caucasian_male', 'short03', 'brown',
+                   ['mindfront_knitted_sweater_01', 'punkduck_male_classic_jeans', 'punkduck_comfortable_sneakers'],
+                   tuck=[('punkduck_male_classic_jeans', 'mindfront_knitted_sweater_01')],
+                   tint={'mindfront_knitted_sweater_01': '#d09a24'}),
+    'kid_girl': woman(0.2, 0.5, 0.5, 'young_caucasian_female', 'ponytail01', 'bluegreen',
+                      ['elvs_hooded_sweat_jacket1', 'elvs_jeans_straight_leg', 'punkduck_tennis_shoes'],
+                      tuck=[('elvs_jeans_straight_leg', 'elvs_hooded_sweat_jacket1')], brows='eyebrow006',
+                      tint={'elvs_hooded_sweat_jacket1': '#b8323a'}),
 }

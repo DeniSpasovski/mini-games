@@ -35,6 +35,7 @@ const BUDGET = {
   glasses: [350, 80],
   hat: [400, 150],
   headwear: [600, 200],
+  vest: [1300, 420],
 };
 
 /** The order of the people in the file is the order of cast_list.py. */
@@ -208,6 +209,8 @@ export interface CastPerson {
   colors: CastColors;
   /** The texture atlas (WebP with alpha). */
   atlas: Uint8Array;
+  /** Staff: where the team's / vest's colours go (WebP; red = top, green = legs, blue = trim, red + blue = accent). */
+  mask?: Uint8Array;
   /** Packed meshes: close up, mid range. */
   lods: [Uint8Array, Uint8Array];
 }
@@ -219,6 +222,10 @@ for (const name of NAMES) {
   const meta = read(name);
   const lods = [level(meta, 0), level(meta, 1)];
   const atlas = fs.readFileSync(path.join(dir, `${name}.webp`));
+  const maskFile = path.join(dir, `${name}.mask.webp`);
+  const mask = fs.existsSync(maskFile)
+    ? `\n    mask: '${fs.readFileSync(maskFile).toString('base64')}',`
+    : '';
   const joints = Object.fromEntries(
     Object.entries(meta.joints).map(([k, v]) => [k, round(v)]),
   );
@@ -228,7 +235,7 @@ for (const name of NAMES) {
     headwear: ${meta.headwear ? `'${meta.headwear}'` : null},
     joints: ${JSON.stringify(joints)},
     colors: ${JSON.stringify(meta.colors)},
-    atlas: '${atlas.toString('base64')}',
+    atlas: '${atlas.toString('base64')}',${mask}
     lods: ['${pack(lods[0])}', '${pack(lods[1])}'],
   },
 `;

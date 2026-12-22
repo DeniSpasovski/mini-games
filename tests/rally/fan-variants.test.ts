@@ -43,7 +43,9 @@ describe('the crowd dresses for the air', () => {
       p.colors.shortSleeves ? [i] : [],
     );
     expect(bare).toEqual([...SPECTATOR_BARE_ARMS]);
-    expect(PEOPLE_CAST.slice(SPECTATOR_CAST).map((p) => p.name)).toEqual(
+    // The winter people follow the everyday ones (staff and children come after).
+    const winter = PEOPLE_CAST.slice(SPECTATOR_CAST, SPECTATOR_CAST + 6);
+    expect(winter.map((p) => p.name)).toEqual(
       PEOPLE_CAST.map((p) => p.name).filter((n) => n.startsWith('winter_')),
     );
     expect(COLD_CAST.length).toBe(8);
@@ -65,6 +67,8 @@ describe('the crowd dresses for the air', () => {
     // The tourist in shorts turns out as a fan, the team shirt gets long sleeves.
     expect(dressed('visitor', 7 * 4, 12).asset).toBe('spectator');
     expect(dressed('crew', 5, 12).variant).toBe(41);
+    // Colder, the team jacket.
+    expect(dressed('crew', 41, 4).variant).toBe(77);
   });
 
   test('under 8 deg: everyone in a jacket', () => {
