@@ -6,7 +6,7 @@ and the open physics work. Code: `src/games/rally/physics/` (DOM-free, runs in n
 ("Physics", "Setup screen").
 
 Rule for everything here: **arcade, not a sim**. Differences must be big enough to feel, explainable in one line in the
-menu, and a "wrong" choice must still finish every stage. No tyre wear or pressure; tyre temperature is one number per
+menu, and a "wrong" choice must still finish every stage. No tyre wear or pressure; tyre temperature is a tread surface and a core per
 tyre ("Tyre temperature").
 
 Conventions: body frame +Z forward, +Y up, **+X left**; steer input +1 = right; positive wheel steer angle = left;
@@ -149,7 +149,7 @@ run in a warmer window (see "Tyre temperature"):
 | Gravel Soft | 1.08 / 1.03        | 1.25     |
 
 **Soft vs hard** is a temperature trade, not a grip lottery: at its ideal temperature the soft compound grips as much or more
-on every surface; the hard one keeps its grip when the soft one overheats and wants a hotter tyre to work. The stages run from
+on every surface; the hard one keeps its grip when the soft one overheats (Tarmac Soft over 90 °C: hard sliding on a hot day) and wants a hotter tyre to work. The stages run from
 17 °C (Jackie, Petralica) to 27 °C (Ajvatovci), and the soft compound is the recommended one everywhere (see "Stage times"). The wrong **family** is still the big penalty: tarmac tyres on gravel +10-25 % stage time, gravel tyres on
 tarmac +5 %.
 
@@ -161,9 +161,9 @@ Tarmac tyres on tarmac, medium set-up, 80 km/h ramp steer:
 | Class             | Grade | Cars                                 | Lateral g | Real range                      |
 | ----------------- | ----- | ------------------------------------ | --------- | ------------------------------- |
 | hill-climb slick  | 1.16  | Norma M20 FC                         | 1.5+      | ultra-soft, short-run slicks    |
-| track slick       | 1.12  | Bimmer GT2                           | 1.4-1.5   | slicks / race rubber 1.4-1.5+ g |
-| rally competition | 1.0   | Skoda Rally, Fiesta, C4, Lancer, 22B | 1.15-1.2  | WRC tarmac ~1.2-1.3 g           |
-| road, sport       | 0.82  | Bimmer M3 (245 / 265 40 R18)         | 1.05      | summer road tyre ~1.0-1.1 g     |
+| track slick       | 0.96  | Bimmer GT2, Ford GT3                 | 1.5       | slicks / race rubber 1.4-1.5+ g |
+| rally competition | 1.0   | Skoda Rally, Fiesta, C4, Lancer, 22B | 1.2-1.25  | WRC tarmac ~1.2-1.3 g           |
+| road, sport       | 0.82  | Bimmer M3, Audi RS6, Mercedes 190E   | 1.15-1.2  | summer road tyre ~1.0-1.1 g     |
 | old road          | 0.72  | Zastava 101 (165/70 R13)             | 0.8       | period road tyre ~0.8 g         |
 
 Rally tyre families: tarmac - wide,
@@ -345,8 +345,8 @@ pages and the reference tests above are unchanged).
   a straight brings it back down within seconds. Capped at 220 °C.
 - **Core:** heated by the surface (12x slower) and by carcass flex (speed x load), cooled by the air. This is what makes
   a cold tyre take a while to come in, and a long abuse keep it warm. Capped at 150 °C.
-- Both start a stage at the air temperature (`resetTyreTemps` on start / restart; reset to road keeps them); water and a
-  wet road cool both.
+- Both start a stage 20 K over the air: the liaison to the start line has warmed them, like the discs (`resetTyreTemps` on
+  start / restart; reset to road keeps them). Water and a wet road cool the surface; the core only cools through it.
 - **Grip:** `TyreDef.temp` window per compound; below it grip falls to `cold` over 45 °C, above it to `hot` over 35 °C
   (smoothstep), and loose ground halves the loss (tread bites, rubber matters less). The factor multiplies the wheel's
   grip input (`tire.ts` and the cached surface tables are untouched); the autopilot's corner plan includes it
@@ -354,14 +354,14 @@ pages and the reference tests above are unchanged).
 
 | Tyre        | Window    | Cold grip | Overheated grip | Surface share |
 | ----------- | --------- | --------- | --------------- | ------------- |
-| Tarmac Soft | 66-104 °C | 0.72      | 0.78            | 0.45          |
+| Tarmac Soft | 66-90 °C  | 0.72      | 0.78            | 0.45          |
 | Tarmac Hard | 78-120 °C | 0.70      | 0.86            | 0.30          |
 | Tarmac Wet  | 38-78 °C  | 0.82      | 0.72            | 0.40          |
 | Mixed       | 55-95 °C  | 0.86      | 0.85            | 0.35          |
 | Gravel Hard | 58-98 °C  | 0.86      | 0.88            | 0.25          |
 | Gravel Soft | 46-86 °C  | 0.90      | 0.83            | 0.30          |
 
-Feel targets (`tests/rally/tyre-temp.test.ts`, Skoda Rally, tarmac tyre, 20 °C): a 60 km/h circle brings the tyre into its window in about 40 s, a donut
+Feel targets (`tests/rally/tyre-temp.test.ts`, Skoda Rally, tarmac tyre, 20 °C): a 60 km/h circle brings the tyre into its window in about 20 s, a donut
 overheats it in seconds and a straight cools the surface back while the core stays warm; cold grip is clearly below warm. Real tyres: the surface reacts in
 seconds and the carcass in minutes; public rally temperature traces are rare, so the rates are tuned by feel. Gravel runs cool and tarmac hot, so a tarmac
 tyre on gravel also stays cold, and a gravel tyre on tarmac overheats sooner.
@@ -391,7 +391,7 @@ with the mixed and gravel families (`Vehicle.setTyre`, `brakeKit`). The brake ac
 - **`clamp` is the one tuned number** per axle and kit: the rally cars (tarmac kit 1.37 g, gravel kit 1.20 g of total torque
   limit, 75 / 72 % front) and the GT2 (1.95 g, 52 % front: 55 % of its weight and the wider slick are at the rear) keep
   headroom over their tyre; the M3 (1.35 g, 64 % front) is limited by its road tyre, the Zastava and the 22B by their brakes
-  (period or road-car brakes: 100-0 on tarmac 52 / 38 m against ~53 / 36-39 m in road tests).
+  (period or road-car brakes: 100-0 on tarmac 52 / 38 m against ~53 / 36-39 m in road tests); the 190E and the 206 stop in ~40 m.
 - **Pads** (`PADS`): friction factor against the disc's bulk temperature, rising from the cold factor at 20 °C to 1 at `full`,
   flat to `fade`, then falling to a floor: road 100 / 330 / 600 C, sport 150 / 450 / 700, rally 250 / 650 / 850, race 300 /
   750 / 950; floors 0.45-0.55, cold 0.65-0.9. A drum uses a lower window (80 / 250 / 450) and torque = factor^1.4.

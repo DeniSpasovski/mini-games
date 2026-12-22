@@ -14,6 +14,7 @@ import {
 } from '../../src/games/rally/physics/surfaces';
 import {
   AIR_LAPSE,
+  startTemp,
   tempGrip,
   tempLevel,
   trackTemp,
@@ -190,8 +191,8 @@ describe('vehicle', () => {
     console.info(
       `tarmac tyre reaches ${lo}°C after ${t} s of a 60 km/h circle`,
     );
-    expect(t).toBeGreaterThan(20);
-    expect(t).toBeLessThan(60);
+    expect(t).toBeGreaterThan(12);
+    expect(t).toBeLessThan(40);
   });
 
   test('a donut overheats the tyres, clean driving cools them again', () => {
@@ -221,6 +222,29 @@ describe('vehicle', () => {
     }
     console.info(`back under ${hi}°C after ${cool} s at 60 km/h`);
     expect(cool).toBeLessThan(30);
+  });
+
+  test('rain cools the tread, not the core: Tarmac Wet still comes into its window on a wet road', () => {
+    const v = car('tarmac_wet', 'tarmac');
+    v.setClimate({ air: 15, sun: 0 });
+    v.setWet(1);
+    run(v, 60, () => {
+      v.controls.steer = 0;
+      v.controls.throttle = v.speed < 28 ? 1 : 0.2;
+    });
+    const { lo, hi } = TYRES.tarmac_wet.temp;
+    for (const w of v.wheels) {
+      expect(w.temp).toBeGreaterThan(lo);
+      expect(w.temp).toBeLessThan(hi);
+      expect(w.surfaceTemp).toBeLessThan(w.coreTemp);
+    }
+  });
+
+  test('hard sliding on a hot day overheats Tarmac Soft enough for Tarmac Hard to grip more', () => {
+    const grip = (tyre: TyreId, temp: number) =>
+      TYRES[tyre].grip.tarmac * tempGrip(temp, TYRES[tyre].temp, 0);
+    expect(grip('tarmac', 80)).toBeGreaterThan(grip('tarmac_hard', 80));
+    expect(grip('tarmac_hard', 112)).toBeGreaterThan(grip('tarmac', 112));
   });
 
   test('a slide spikes the surface, the core follows slowly and keeps its heat', () => {
@@ -287,8 +311,8 @@ describe('vehicle', () => {
       CLIMATE.sun,
       9,
     );
-    // The tyres of a restart at that height start at the air there.
-    expect(maxTemp(v)).toBeCloseTo(air, 0);
+    // The tyres of a restart at that height start over the air there.
+    expect(maxTemp(v)).toBeCloseTo(startTemp({ ...CLIMATE, air }), 0);
     // Back at the reference height the air is the table's again.
     v.reset(new Vector3(0, 0, 0), 0);
     v.resetTyreTemps();

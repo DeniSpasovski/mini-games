@@ -9,8 +9,8 @@ import { bimmerGt2Livery } from './livery';
 // RWD V8 GT2 racer: the wheelbase, body size and tyres follow this mesh; engine and mass follow the E92 M3 GT2 (ALMS) race car:
 // 357 kW (485 hp), 1,150 kg (BMW M, see README) - the torque curve peaks at 485 hp at ~7600 rpm.
 /** Body dimensions (also what the hull is fitted from); wheel radius = tyre overall radius. */
-/** Track slick against a rally competition tyre (PHYSICS.md "Tyre types"). */
-const SLICK = 1.12;
+/** Track slick (PHYSICS.md "Tyre grade"): its width and the axle grip already put it well over a rally tyre; this lands it at ~1.5 g. */
+const SLICK = 0.96;
 
 const BODY = {
   length: 4.67,

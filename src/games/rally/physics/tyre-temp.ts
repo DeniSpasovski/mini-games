@@ -51,7 +51,7 @@ const CORE_AIR = 0.006;
 const CORE_AIR_V = 0.0002;
 /** Share of the sliding work the stones take on loose ground (gravel runs cool, tarmac hot). */
 const LOOSE_SLIDE_SHARE = 0.6;
-/** Water cooling (1/s, both layers) at 0.2 m depth or more. */
+/** Water cooling (1/s) at 0.2 m depth or more: it only reaches the tread, the core cools through it. */
 const WATER_COOL = 0.25;
 /** Hottest a surface / core gets (°C): keeps the cool-down after a long burnout short. */
 const MAX_SURFACE = 220;
@@ -70,9 +70,12 @@ export function trackTemp(c: Climate, s: SurfaceDef): number {
   return c.air + c.sun * s.heat;
 }
 
-/** Tyre temperature at the start of a stage (°C, surface and core): the air temperature. */
+/** Tyres at the start line: the liaison has warmed them this far above the air (K), like the discs (brakes.ts). */
+const START_WARMUP = 20;
+
+/** Tyre temperature at the start of a stage (°C, surface and core). */
 export function startTemp(c: Climate): number {
-  return c.air;
+  return c.air + START_WARMUP;
 }
 
 /** The temperature grip follows (°C): the core plus the compound's share (`TempWindow.surface`) of the surface. */
@@ -144,7 +147,6 @@ export function stepTemp(i: TyreHeatInput, c: Climate, dt: number): number {
   if (i.water > 0) {
     const w = WATER_COOL * Math.min(1, i.water / 0.2);
     rs -= w * (ts - c.air);
-    rc -= w * (tc - c.air);
   }
   i.surfaceTemp = Math.min(MAX_SURFACE, ts + rs * dt);
   i.coreTemp = Math.min(MAX_CORE, tc + rc * dt);

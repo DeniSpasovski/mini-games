@@ -70,7 +70,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     },
     slide: [0.95, 0.9],
     response: 0.8,
-    temp: { lo: 66, hi: 104, cold: 0.72, hot: 0.78, surface: 0.45 },
+    temp: { lo: 66, hi: 90, cold: 0.72, hot: 0.78, surface: 0.45 },
     wetLoss: 1.4,
     dryOnly: true,
   },

@@ -10,6 +10,9 @@ import { audiRs6Livery } from './livery';
 const AXLE_F = 1.26;
 const AXLE_R = AXLE_F - 2.928;
 
+/** Summer road tyre against a rally competition tyre (PHYSICS.md "Tyre types"). */
+const ROAD_TYRE = 0.82;
+
 /** Body dimensions (also what the hull is fitted from); wheel radius = front tyre overall radius (285/35 R21). */
 const BODY = {
   length: 4.99,
@@ -110,7 +113,7 @@ export const audiRs6: CarDef = {
     wheelWidth: 0.285,
     // 285/35 R21 on tarmac; the mixed and gravel compounds run a taller sidewall.
     tyres: {
-      size: { width: 0.285, aspect: 35, rim: 21 },
+      size: { width: 0.285, aspect: 35, rim: 21, grade: ROAD_TYRE },
       byCompound: {
         mixed: { width: 0.275, aspect: 45, rim: 20 },
         gravel: { width: 0.245, aspect: 55, rim: 19 },

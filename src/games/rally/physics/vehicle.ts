@@ -122,8 +122,8 @@ export interface WheelState {
   /** Puddle water under the tyre (m, puddles.ts; 0 = none): drag, and aquaplaning on asphalt at speed. */
   puddle: number;
   /**
-   * Tyre temperatures (°C): tread surface (fast), core (slow) and the blend grip follows (`gripTemp`, what the HUD
-   * shows), and the grip factor it gives on the current surface (1 without a climate).
+   * Tyre temperatures (°C): tread surface (fast), core (slow, the HUD's fill) and the blend grip follows (`gripTemp`),
+   * and the grip factor it gives on the current surface (1 without a climate).
    */
   surfaceTemp: number;
   coreTemp: number;

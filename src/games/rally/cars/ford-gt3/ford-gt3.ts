@@ -10,8 +10,8 @@ import { fordGt3Livery } from './livery';
 const AXLE_F = 1.419;
 const AXLE_R = AXLE_F - 2.728;
 
-/** Track slick against a rally competition tyre (PHYSICS.md "Tyre types"). */
-const SLICK = 1.12;
+/** Track slick (PHYSICS.md "Tyre grade"): its width and the axle grip already put it well over a rally tyre; this lands it at ~1.5 g. */
+const SLICK = 0.96;
 
 /** Body dimensions (also what the hull is fitted from); wheel radius = front tyre overall radius. */
 const BODY = {
