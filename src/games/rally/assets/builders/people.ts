@@ -1804,9 +1804,14 @@ function castFigure(
   const sp = bodyPose(posed);
   if (posed.rest) settleLimbs(cast, lod, sp, posed.rest);
   let bp = castPose(cast, sp);
+  // What a prop at the face goes by: a camera's viewfinder sits at the right eye.
+  const face = () =>
+    posed.prop === 'camera' || posed.prop === 'lens'
+      ? bp.eye.clone().add(v(-0.02, -0.045, -0.085))
+      : bp.Hc;
   const held = posed.folded
     ? foldedArms(bp.S, sp.lean)
-    : posed.prop && grips(posed.prop, bp.S, bp.Hc, sp.lean);
+    : posed.prop && grips(posed.prop, bp.S, face(), sp.lean);
   if (held) {
     reachHands(cast, sp, held, posed.folded ? 0.5 : -0.15);
     bp = castPose(cast, sp);
@@ -1820,7 +1825,7 @@ function castFigure(
         bp.hands,
         bp.S,
         sp.lean,
-        bp.Hc,
+        face(),
         hi,
         hi,
         o.flag,

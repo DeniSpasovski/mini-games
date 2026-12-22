@@ -126,9 +126,14 @@ function rigOf({ joints: j }: CastPerson): PoseRig {
 }
 
 /** Bone matrices of a pose for a person: `pose` plus the collarbones, which carry the arms up with them. */
-export function castPose(i: number, p: BodyPose): PosedBody {
+export function castPose(i: number, p: BodyPose): PosedBody & { eye: Vector3 } {
   const person = PEOPLE_CAST[i];
   const posed = poseBones(rigOf(person), p);
+  // Between the eyes: a little under and well ahead of the head joint.
+  const [, hy, hz] = person.joints.head;
+  const eye = new Vector3(0, hy - 0.04, hz + 0.095).applyMatrix4(
+    posed.bones[BONE.head],
+  );
   const { clav, shoulder } = person.joints;
   for (const [k, side] of [
     [0, 1],
@@ -155,7 +160,7 @@ export function castPose(i: number, p: BodyPose): PosedBody {
       );
     posed.hands[k].add(lift);
   }
-  return posed;
+  return { ...posed, eye };
 }
 
 /** What the arms of a low pose reach for: the knees under the forearms, the shins to hug, the ground behind. */
