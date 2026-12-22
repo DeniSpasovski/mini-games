@@ -30,7 +30,27 @@
       "front": [0, 5.25],
       "rear": [2.2, 5.25],
       "bottom": [0, 6.8]
-    }
+    },
+    "chartBoxes": [
+      {
+        "$comment": "rear-facing edge of the bonnet at the cowl: on the rear chart it shares texels with the boot lid's lip (red)",
+        "chart": "top",
+        "minNy": -1.01,
+        "maxNz": -0.55,
+        "x": [0, 0.72],
+        "y": [0.8, 0.95],
+        "z": [0.7, 1.0]
+      },
+      {
+        "$comment": "rear walls of the bonnet vents, same reason",
+        "chart": "top",
+        "minNy": -1.01,
+        "maxNz": -0.55,
+        "x": [0, 0.8],
+        "y": [0.8, 0.9],
+        "z": [1.88, 1.98]
+      }
+    ]
   },
   "gltf": {
     "drop": [

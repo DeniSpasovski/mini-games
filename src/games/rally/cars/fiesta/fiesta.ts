@@ -209,7 +209,16 @@ export const fiesta: CarDef = {
     ]),
   },
   model: {
-    paint: '#1d5fb4',
+    paints: [
+      { name: 'Blue mountains', base: '#1d5fb4', design: 'own' },
+      { name: 'Twin stripes', base: '#ecebe2', design: 'twin' },
+      { name: 'Diamond white', base: '#eceee9' },
+      { name: 'Electric blue', base: '#174fb8' },
+      { name: 'Olympic blue', base: '#2b86cf' },
+      { name: 'Bright red', base: '#9c1214' },
+      { name: 'Bright yellow', base: '#e8b000' },
+      { name: 'Modena green', base: '#12693a' },
+    ],
     rim: { color: '#c9ccd1', spokes: 10, style: 'spoke', caliper: '#d63a2f' },
     // The model's own rim, de-cambered and centred on the hub (scripts/car-model/glb-rim-extract.py), rescaled per tyre
     // size (stl-wheel.ts).
@@ -226,8 +235,8 @@ export const fiesta: CarDef = {
     },
     // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
     profile,
-    // Door plate by the rule (scripts/car-model/door-plate.py), two parts by hand: the mirror sits mid-window on a
-    // stalk, so the front edge is 23 cm behind the door shut line; the tilt follows the rising side crease (flat sill).
+    // Door plate by the rule (scripts/car-model/door-plate.py), two parts by hand: 5 cm back, clear of the wing's vent; the
+    // tilt follows the rising side crease (flat sill).
     doorBadge: { z: 0.25, y: 0.61, tilt: 4.1 },
     // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
     wipers: {
@@ -289,6 +298,7 @@ export const fiesta: CarDef = {
       autoFit: false,
       matte: false,
       atlas: fiestaLivery,
+      liveryParts: ['wingblue', 'winggreen'],
       // The real lamp is a dark housing with two lights, not the drawn map: the outer bulb in its chrome reflector and the
       // inner module (just ahead of its chrome face, so the face is lit from it rather than a flat lit plate).
       lampParts: { headlight: 'chrome', lenscover: 'lensclear' },

@@ -11,7 +11,7 @@ sim-lite physics that is still fun on a keyboard.
 | ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | Game        | `/games/rally/`                                                    | welcome -> select stage -> select car -> (set-up) -> drive                                              |
 | Map viewer  | `/games/rally/map-viewer.html?map=test&stage=test&grid=1&splat=1`  | a map with one of its stages from above: layers, click to inspect, "Drive from here" (Tool pages below) |
-| Car viewer  | `/games/rally/car-viewer.html?car=skoda_rally&seed=5`              | one car: livery, door plate, pose, wheels, lights, specs, sound, on grass or a road backdrop            |
+| Car viewer  | `/games/rally/car-viewer.html?car=skoda_rally&livery=5`            | one car: livery, door plate, pose, wheels, lights, specs, sound, on grass or a road backdrop            |
 | Asset debug | `/games/rally/asset-debug.html?asset=tree:pine_tree&season=autumn` | every prop, car (`car:<id>`), tree type (`tree:<type>`) and texture (`tex:<id>`) as the game draws it   |
 | GPU trial   | `/games/rally/gpu-trial.html?stage=vodno&r=webgpu`                 | v2 render core trial: one stretch of a stage in WebGPU / WebGL 2 fallback / today's renderer, benchmark |
 
@@ -29,12 +29,12 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   height, slope, surface, cover; real maps: lat / lon, satellite and Street View links; "Drive from here"); buildings (`building=<id>`); `along=<m>&zoom=<f>`
   flies to a spot on the stage road. Road mesh inspector
   `mesh=pieces|issues` (`pages/road-mesh-layer.ts`, checks in `world/road-inspect.ts`): how to read it, `.claude/skills/rally-maps/road-mesh-inspector.md`.
-- **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), livery `seed`, `paint`, `tyre`, door plate `num` / `rally`, `crew`, camera presets
+- **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), `livery` number, `paint` (one plain colour), `tyre`, door plate `num` / `rally`, `crew`, camera presets
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
 - **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (props seed / variant / LOD / instances / gap / wire /
-  bounds / colliders; box buildings Width / Wall height / Depth (`size=width,wall height,depth` in metres; shown with their windows and door); trees seed / variant / instances / season / leaves and a Tree tuning section: leaf cover, sprite size, sparse share / cover, light / clump colour spread, bare - regrown live, in the URL; cars livery seed; textures repeat), info, camera and scene; `F6` tree debug views.
+  bounds / colliders; box buildings Width / Wall height / Depth (`size=width,wall height,depth` in metres; shown with their windows and door); trees seed / variant / instances / season / leaves and a Tree tuning section: leaf cover, sprite size, sparse share / cover, light / clump colour spread, bare - regrown live, in the URL; cars livery number; textures repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
   (WebGLRenderer); generated trees as pack trees of the same height (`trees=0` drops them). "Run benchmark" (`run=1`) drives the camera down the
@@ -44,7 +44,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 
 | Parameter                  | Pages | Effect                                                                                                                                                                                                                                                                       |
 | -------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stage`, `car`, `livery`   | play  | stage id, car, livery seed; an old `map=<id>` link is rewritten in place to `stage=` (`stageLinkParams`; a map with several stages opens its first)                                                                                                                          |
+| `stage`, `car`, `livery`   | play  | stage id, car, livery number (Liveries below); an old `map=<id>` link is rewritten in place to `stage=` (`stageLinkParams`; a map with several stages opens its first)                                                                                                       |
 | `tyre`, `susp`, `gear`     | play  | `tarmac / tarmac_hard / mixed / gravel_hard / gravel`, `soft / medium / stiff`, `short / medium / long` (default: the stage's pick)                                                                                                                                          |
 | `spawn`                    | play  | `start`, a flat-area name (`pad`) or metres along the stage road = free drive (no clock, never ranked)                                                                                                                                                                       |
 | `quality`                  | play  | `low / medium / high`                                                                                                                                                                                                                                                        |
@@ -102,7 +102,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   re-baked with `?bakecard=<stage id>&season=all` / `?bakecards=1&season=all` only when asked, one picture per
   season, each with a small copy in the JSON that shows until the full picture has loaded; `stageCardHash` covers only
   what the card draws, so text edits need no re-bake) -> **select car** ->
-  **Start stage** with the recommended set-up, or **Setup car** (small button left of the livery picker). The car stands in a 3D showroom (`game/showroom.ts`): car
+  **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands in a 3D showroom (`game/showroom.ts`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
@@ -122,8 +122,9 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   (`driveGroup` from `drivetrain.frontSplit`, not remembered). On screens >= 800 px the description / stats / livery sit in a card
   docked beside the list (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times); the showroom car keeps its
   place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`) and may run behind it. The card's **Details** tab (`MainMenu.minimizer`) minimizes it
-  to its description; narrower screens lay it over the map above the buttons. The last picked stage, car and livery are remembered
-  (`rally.settings`, saved on Start); a car that is hidden in the build or unknown falls back to the default car and livery 1.
+  to its description; narrower screens lay it over the map above the buttons. The last picked stage and car are remembered
+  (`rally.settings`, saved on Start); a car that is hidden in the build or unknown falls back to the default car. The livery dropdown (‹ › or left / right step
+  it) is remembered per car at once (`liveries`); low screens show it on top of the card.
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
   card (phones: under the selected stage); left / right (or the pad) step the time; the list cards keep the route, tags and best time.
@@ -1029,6 +1030,10 @@ between carriageways, colliders off other pavements), the generic world / stage 
 
 - A car is `cars/<car>/<car>.ts` (a `CarDef`: physics + model + sound) with its README. A GLB in `public/models/cars/` replaces the
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
+- **Liveries:** `model.paints` lists liveries (`design`) and plain colours (that model's factory colours; the maker's classic ones on
+  a race car, whose `gltf.liveryParts` follow them). A livery is one number everywhere (settings, `?livery=`, replays): the index in
+  that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`):
+  `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
 - Every car has a body without its GLB: hand-built `model.custom` (Zastava) or `model.profile` (`cars/<car>/profile.ts`,
   baked by `scripts/car-model/side-profile.mjs`): the boxy side outline extruded to the body width with its glass and lamps
   tagged (`cars/shared/profile-body.ts`), shown only if the GLB fails to load. It wears the car's livery, box-projected

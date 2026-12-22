@@ -210,7 +210,16 @@ export const lancerEvo6: CarDef = {
     ]),
   },
   model: {
-    paint: '#d11a20',
+    paints: [
+      { name: 'Red and white', base: '#d11a20', design: 'own' },
+      { name: 'Scotia white', base: '#ebece8' },
+      { name: 'Satellite silver', base: '#a6aaad', finish: 'metallic' },
+      { name: 'Pyrenees black', base: '#141518', finish: 'metallic' },
+      { name: 'Lance blue', base: '#1b49b0' },
+      { name: 'Icecelle blue', base: '#28508c', finish: 'metallic' },
+      { name: 'Passion red', base: '#c4161c' },
+      { name: 'Yellow and black', base: '#f2d312', design: 'blades' },
+    ],
     rim: { color: '#c9ccd1', spokes: 10, style: 'spoke', caliper: '#d63a2f' },
     // The model's own rim, de-cambered and centred on the hub (scripts/car-model/glb-rim-extract.py), rescaled per tyre
     // size (stl-wheel.ts).

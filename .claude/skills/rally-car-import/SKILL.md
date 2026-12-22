@@ -210,7 +210,7 @@ off-white (`#e9e6dd` pearl) and leave the exposure to `engine/display.ts` (`?dis
   under a corner.
 - Symmetric sides: draw once, apply to both charts. Asymmetric middle: `mirror = false` on top / rear / front.
 - No brand names or sponsor logos: car number (`info.number`), model name, generic team words only.
-- Seeds: seed 0 = the reference scheme; other seeds reuse the shapes with `info.accent` / `accent2`.
+- List the livery and the model's factory colours in `model.paints` (rally `DETAILS.md` -> Liveries); check the names against a source.
 - Verify from side, front 3/4, top, rear 3/4, and low rear (underside) - one page load per screenshot in the
   browser pane.
 - **Photo tracing is a last resort, and never all at once.** Warping press photos into the atlas (one 2D

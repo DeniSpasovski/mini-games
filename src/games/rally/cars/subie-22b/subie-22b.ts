@@ -73,7 +73,7 @@ export const subie22b: CarDef = {
   name: 'Subaru WRX STI 22B',
   className: 'Group A · AWD',
   description:
-    'Blue 90s turbo coupe: flat-four boxer rumble, grippy AWD, a little heavy on the nose.',
+    'Wide-arched 90s turbo coupe: flat-four boxer rumble, grippy AWD, a little heavy on the nose.',
   sources: [
     {
       label: '"1998 Subaru Impreza 22B STi" by 007 (Sketchfab)',
@@ -186,7 +186,13 @@ export const subie22b: CarDef = {
     ]),
   },
   model: {
-    paint: '#1a56c0',
+    paints: [
+      { name: 'Yellow crescent', base: '#1a56c0', design: 'swoosh' },
+      { name: 'Sonic blue', base: '#1a56c0', finish: 'metallic' },
+      { name: 'Feather white', base: '#eaebe8', finish: 'gloss' },
+      { name: 'Light silver', base: '#8f9396', finish: 'metallic' },
+      { name: 'Black mica', base: '#15171b', finish: 'metallic' },
+    ],
     rim: {
       color: '#d8b24a',
       spokes: 6,

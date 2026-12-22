@@ -16,7 +16,7 @@ import source from './model.source.json';
  * green wedge on the front bumper. All coordinates are model space (metres).
  */
 const A = source.atlas;
-const { K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
+const { baseCoat, K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
 
 type Chart = 'left' | 'right' | 'top' | 'bottom' | 'front' | 'rear';
 /** Solid colour, or a linear gradient between two model-space points of the chart. */
@@ -124,22 +124,16 @@ const row = (zFront: number, zRear: number, y0: number, y1: number): Pt[] => [
 /** Top edge of the tailgate panel under the rear screen's black frame (rear chart y). */
 const TAILGATE_TOP = 1.07;
 
-/** The two greens of the stripes (seed 0 = the car's own). */
-const greens = (
-  info: LiveryInfo,
-  seed: number,
-): { bright: string; dark: string } => ({
-  bright: seed === 0 ? '#21c7a3' : info.accent,
-  dark: seed === 0 ? '#0b5446' : info.accent2,
+/** The two greens of the stripes (`team`: the colours given). */
+const greens = (info: LiveryInfo): { bright: string; dark: string } => ({
+  bright: info.design === 'own' ? '#21c7a3' : info.accent,
+  dark: info.design === 'own' ? '#0b5446' : info.accent2,
 });
 
-function paint(
-  ctx: CanvasRenderingContext2D,
-  info: LiveryInfo,
-  seed: number,
-): void {
-  const { bright, dark } = greens(info, seed);
-  const mint = seed === 0 ? '#93e6d3' : alpha(info.accent, 0.45);
+function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
+  if (info.design === 'plain') return baseCoat(ctx, info.base);
+  const { bright, dark } = greens(info);
+  const mint = info.design === 'own' ? '#93e6d3' : alpha(info.accent, 0.45);
 
   ctx.fillStyle = info.base;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -333,8 +327,8 @@ export const skodaRallyLivery: CarAtlas = {
   height: Math.ceil(A.height * K),
   layout: A,
   paint,
-  crew(info, seed) {
-    const { bright, dark } = greens(info, seed);
+  crew(info) {
+    const { bright, dark } = greens(info);
     return { main: info.base, second: bright, third: dark, motif: 'slant' };
   },
 };

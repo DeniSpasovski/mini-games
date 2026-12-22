@@ -7,7 +7,7 @@ material only (no cuts). In game it is **Peugeot 206**: FWD, 1100 kg, 2.0 four, 
   the 3D head / tail lamps and the 5-spoke rim (de-cambered, centred on the hub).
 - **Dropped:** tyres, brake discs, calipers and springs (the game draws its own), the lion emblem, the rear lettering, the side badge and
   the centre-cap emblem.
-- **Paint (ours):** one flat red (other seeds recolour it); the roof and wing stay gloss black like the model.
+- **Paint (ours):** one flat colour, factory colours in `model.paints`; the roof and wing stay gloss black like the model.
 - **Tail lamps (ours):** the model has flat colours only, so the lamp meshes get procedural LED-lamp textures (red lens, smoked
   pockets, glowing tubes that light with the brake, a dotted strip that lights white in reverse; `lampclear` / `lampred` in
   `cars/shared/part-materials.ts`).

@@ -210,7 +210,27 @@ export const citroenC4: CarDef = {
     ]),
   },
   model: {
-    paint: '#a90810',
+    paints: [
+      { name: 'Red, blue and white', base: '#a90810', design: 'own' },
+      { name: 'Banquise white', base: '#eceeec' },
+      { name: 'Lucifer red', base: '#9c1016', finish: 'metallic' },
+      { name: 'Aluminium grey', base: '#83888d', finish: 'metallic' },
+      { name: 'Oriental blue', base: '#22396e', finish: 'metallic' },
+      { name: 'Obsidian black', base: '#121315', finish: 'metallic' },
+      {
+        name: 'Red and blue, white roof',
+        base: '#c80d14',
+        design: 'blend',
+        parts: '#e6e6e2',
+      },
+      {
+        name: 'White, grey and red',
+        base: '#e4e4e1',
+        design: 'sweep',
+        parts: '#c4101a',
+        rim: '#35373a',
+      },
+    ],
     rim: { color: '#c9ccd1', spokes: 15, style: 'spoke', caliper: '#d63a2f' },
     // The model's own rim, de-cambered and centred on the hub (scripts/car-model/glb-rim-extract.py --side +x), rescaled per tyre
     // size (stl-wheel.ts).
@@ -308,6 +328,25 @@ export const citroenC4: CarDef = {
       autoFit: false,
       matte: false,
       atlas: citroenC4Livery,
+      liveryParts: ['flagblue', 'flagwhite', 'flagred'],
+      // The rear wing's end plates.
+      recolor: [
+        {
+          part: 'trim',
+          box: [0.57, 0.63, 1.25, 1.49, -2.1, -1.7],
+          absX: true,
+          color: '#c4101a',
+          design: 'sweep',
+        },
+        {
+          // The band at the top of the windscreen.
+          part: 'trim',
+          box: [0, 0.6, 1.28, 1.41, 0.24, 0.6],
+          absX: true,
+          color: '#12338f',
+          design: 'blend',
+        },
+      ],
       // The lamp wraps from beside the grille round the corner (the profile box is only its outer end).
       headBowls: [0.2, 0.85, 0.6, 0.95],
       // The two halogen bulbs in the bowls (measured on the model). The third bowl, at the lamp's outer tip, is the turn

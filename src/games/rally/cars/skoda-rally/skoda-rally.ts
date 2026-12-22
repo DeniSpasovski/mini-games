@@ -207,7 +207,15 @@ export const skodaRally: CarDef = {
     ]),
   },
   model: {
-    paint: '#e9e6dd',
+    paints: [
+      { name: 'White and green', base: '#e9e6dd', design: 'own' },
+      { name: 'Candy white', base: '#eceeed', finish: 'gloss' },
+      { name: 'Rallye green', base: '#1c9a45', finish: 'metallic' },
+      { name: 'Race blue', base: '#1a55b5', finish: 'metallic' },
+      { name: 'Corrida red', base: '#b8141c', finish: 'gloss' },
+      { name: 'Sprint yellow', base: '#f3c614', finish: 'gloss' },
+      { name: 'Black magic', base: '#121316', finish: 'metallic' },
+    ],
     rim: { color: '#e9e6dd', spokes: 16, style: 'spoke', caliper: '#a07a3c' },
     // The model's own rim (front-left, exported by the recipe in DETAILS.md), rescaled per tyre size (stl-wheel.ts).
     wheelModel: 'skoda_rally_wheel.glb',
