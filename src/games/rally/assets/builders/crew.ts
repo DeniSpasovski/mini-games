@@ -398,27 +398,6 @@ function raceSuit(t: Tailor, lv: CrewLivery, hi: boolean): Piece[] {
     motif === 'stripes' ? third : shade(under, 0.82),
     { raise: 0.003 },
   );
-  // Patches on the chest of a suit with nothing else there: a light one on the left, the trim colour on the right.
-  if (motif === 'plain' || motif === 'stripes') {
-    const patch = (sd: number, color: string, y0: number, y1: number): void =>
-      on(
-        'torso',
-        [
-          ...between((s, i) => Xs(s, i) * sd, 0.04, 0.125),
-          ...between(Y, y0, y1),
-          front,
-        ],
-        color,
-      );
-    patch(
-      1,
-      colorGap(main, '#f1f1ec') > 0.4 ? '#f1f1ec' : second,
-      rig.chest - 0.165,
-      rig.chest - 0.11,
-    );
-    patch(-1, third, rig.chest - 0.155, rig.chest - 0.12);
-  }
-
   /** Yoke over the shoulders, front and back. */
   const yoke: Field = (s, i) => Y(s, i) - (rig.chest - 0.075);
   /** Knee to ankle: a band down the outside of each leg. */
