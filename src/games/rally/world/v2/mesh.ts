@@ -778,59 +778,35 @@ function masonryMaterial(kind: 'rubble' | 'block'): MeshStandardMaterial {
 const COPE_H = 0.2;
 const COPE_OUT = 0.07;
 const COPE: RGB = [0.52, 0.43, 0.32];
-const COPE_L = 0.9;
-/** ... moss and damp at the foot reach this high (m, more in the patches), in this tone. */
-const MOSS_H = 0.9;
+const COPE_L = 1.4;
+/** ... the tone of the moss and damp at the foot. */
 const MOSS: RGB = [0.44, 0.66, 0.24];
 const mossNoise = new Noise2D(2741);
 
 type FacePoint = { x: number; z: number; bot: number; top: number };
 
-/** A village wall's face: green and dark at the foot, in patches, up to clean stone. */
+/** A village wall's face: green and dark at the foot, in patches (vertex colours only, no extra triangles). */
 function mossyFace(b: Builder, face: FacePoint[], color: RGB): void {
   const tone = (k: number, green: number): RGB => [
     color[0] * k * (1 + (MOSS[0] - 1) * green),
     color[1] * k * (1 + (MOSS[1] - 1) * green),
     color[2] * k * (1 + (MOSS[2] - 1) * green),
   ];
-  // (points every metre or so, for the patches)
-  const pts: FacePoint[] = [];
-  face.forEach((p, i) => {
-    const q = face[i + 1];
-    const n = q ? Math.max(1, Math.round(Math.hypot(q.x - p.x, q.z - p.z))) : 1;
-    for (let j = 0; j < n; j++) {
-      const u = j / n;
-      pts.push(
-        q
-          ? {
-              x: p.x + (q.x - p.x) * u,
-              z: p.z + (q.z - p.z) * u,
-              bot: p.bot + (q.bot - p.bot) * u,
-              top: p.top + (q.top - p.top) * u,
-            }
-          : p,
-      );
-    }
-  });
   b.bands(
-    pts.map((p) => {
+    face.map((p) => {
       const m = Math.min(
         1,
         Math.max(0, 0.5 + 0.9 * mossNoise.noise2(p.x / 3.1, p.z / 3.1)),
       );
-      // (`bot` lies a little under the ground)
-      const mid = Math.min(p.top - 0.1, p.bot + 0.35 + MOSS_H * (0.4 + m));
-      const high = Math.max(mid, p.top - 0.3);
       // (lighter and darker stretches, so the scan's repeat does not show)
       const k = 1 + 0.16 * mossNoise.noise2(p.x / 2.2 + 40, p.z / 2.2);
       return {
         x: p.x,
         z: p.z,
         rows: [
-          [p.bot, tone(0.55 * k, 0.6 + 0.4 * m)],
-          [mid, tone(0.85 * k, 0.5 * m)],
-          [high, tone(2 - k, 0)],
-          [p.top, tone(0.85 * k, 0.5 * m * m)],
+          // (`bot` lies a little under the ground)
+          [p.bot, tone(0.45 * k, 0.6 + 0.4 * m)],
+          [p.top, tone(1.05 * k, 0.4 * m * m)],
         ],
       };
     }),
@@ -884,18 +860,16 @@ function copingStones(
         (0.03 * hash3(Math.round(z * 10), Math.round(x * 10), 43)) / 2 ** 32;
       const y0 = (e: (typeof ends)[0]) => e.top + 0.05 - COPE_H + lift;
       const y1 = (e: (typeof ends)[0]) => e.top + 0.05 + lift;
-      const side = (key: 'front' | 'rear') =>
-        b.wall(
-          ends.map((e) => ({
-            x: e[key][0],
-            z: e[key][1],
-            bot: y0(e),
-            top: y1(e),
-          })),
-          col,
-        );
-      side('front');
-      side('rear');
+      // (the front and the top only: the rest is buried in the wall and the land behind it)
+      b.wall(
+        ends.map((e) => ({
+          x: e.front[0],
+          z: e.front[1],
+          bot: y0(e),
+          top: y1(e),
+        })),
+        col,
+      );
       b.grid(
         ends.map((e) => [
           [e.front[0], y1(e), e.front[1]],
@@ -903,23 +877,6 @@ function copingStones(
         ]),
         col,
       );
-      b.grid(
-        ends.map((e) => [
-          [e.face[0], y0(e), e.face[1]],
-          [e.front[0], y0(e), e.front[1]],
-        ]),
-        col,
-      );
-      for (const e of ends)
-        b.wall(
-          [e.front, e.rear].map(([px, pz]) => ({
-            x: px,
-            z: pz,
-            bot: y0(e),
-            top: y1(e),
-          })),
-          col,
-        );
     }
   }
 }
