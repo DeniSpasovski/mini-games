@@ -246,14 +246,42 @@ const WHEEL_DEPTH = 0.05;
 const WHEEL_GRIP = 0.03;
 
 /**
- * Both front seats of a cockpit model lowered by `seat.drop`: the triangles of the cushions and backrests (and head
- * rests, frame and rails, down to the floor) are cut out of the model's parts and moved down as one: what goes below
- * the floor is hidden under it. `obj`: the loaded model before it is added to the car (world space = cockpit model space).
+ * Both front seats of a cockpit model lowered by `seat.drop`: the pieces of its seat parts (`seat.parts`: cushions,
+ * backrests, head rests) that are a front seat's are moved down whole; what goes below the floor is hidden under
+ * it. `obj`: the loaded model before it is added to the car (world space = cockpit model space).
  */
 export function fitSeats(obj: Object3D, cp: Cockpit): void {
-  const drop = cp.seat.drop ?? 0;
+  const { drop = 0, parts = [] } = cp.seat;
   if (!drop) return;
   obj.updateMatrixWorld(true);
+  const meshes: Mesh[] = [];
+  obj.traverse((o) => {
+    const m = o as Mesh;
+    if (m.isMesh && m.visible && parts.includes(m.userData.partName as string))
+      meshes.push(m);
+  });
+  for (const m of meshes) {
+    const seats = seatTriangles(m.geometry, m.matrixWorld, cp);
+    const piece = splitBy(m, m.matrixWorld, (_, t) => seats.has(t));
+    if (!piece) continue;
+    piece.userData.partName = m.userData.partName;
+    const p = piece.parent ?? obj;
+    const a = p.worldToLocal(new Vector3());
+    const b = p.worldToLocal(new Vector3(0, -drop, 0));
+    piece.position.add(b.sub(a));
+  }
+}
+
+/**
+ * The triangles of `g` (placed by `frame`) that belong to a front seat: whole connected pieces (corners welded to
+ * 0.5 mm), taken when nearly all of the piece is in a seat's space and it is centred on the seat. A part's other
+ * pieces (lining, door trim, rear bench) reach into that space too and must not be cut.
+ */
+function seatTriangles(
+  g: BufferGeometry,
+  frame: Matrix4,
+  cp: Cockpit,
+): Set<number> {
   const { x, cushion, back } = cp.seat;
   const [z0, y0, z1, y1] = back;
   const backZ = (y: number): number => z0 + ((z1 - z0) * (y - y0)) / (y1 - y0);
@@ -265,23 +293,63 @@ export function fitSeats(obj: Object3D, cp: Cockpit): void {
     if (c.y < cushion + 0.1) return c.z > b - 0.13 && c.z < z0 + SEAT_LONG;
     return c.y < y1 + 0.3 && c.z > b - 0.15 && c.z < b + 0.12;
   };
-  const meshes: Mesh[] = [];
-  obj.traverse((o) => {
-    const m = o as Mesh;
-    if (m.isMesh && m.visible && m.userData.partName !== 'glass')
-      meshes.push(m);
-  });
-  for (const m of meshes) {
-    const piece = splitBy(m, m.matrixWorld, seated);
-    if (!piece) continue;
-    piece.userData.partName = m.userData.partName;
-    const p = piece.parent ?? obj;
-    const a = p.worldToLocal(new Vector3());
-    const b = p.worldToLocal(new Vector3(0, -drop, 0));
-    piece.position.add(b.sub(a));
+  const pos = g.getAttribute('position') as BufferAttribute;
+  const tris = (g.index ? g.index.count : pos.count) / 3;
+  const vert = (i: number): number => (g.index ? g.index.getX(i) : i);
+  const weld = new Map<string, number>();
+  const at: Vector3[] = [];
+  const corner: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const v = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(frame);
+    const key = `${Math.round(v.x * 2000)},${Math.round(v.y * 2000)},${Math.round(v.z * 2000)}`;
+    let c = weld.get(key);
+    if (c === undefined) weld.set(key, (c = weld.size));
+    corner.push(c);
+    at.push(v);
   }
+  const parent = Array.from({ length: weld.size }, (_, i) => i);
+  const root = (a: number): number => {
+    while (parent[a] !== a) a = parent[a] = parent[parent[a]];
+    return a;
+  };
+  for (let i = 0; i < tris * 3; i += 3)
+    for (const k of [1, 2])
+      parent[root(corner[vert(i + k)])] = root(corner[vert(i)]);
+  const pieces = new Map<
+    number,
+    { tris: number[]; seated: number; minX: number; maxX: number }
+  >();
+  const mid = new Vector3();
+  for (let t = 0; t < tris; t++) {
+    const r = root(corner[vert(t * 3)]);
+    let p = pieces.get(r);
+    if (!p)
+      pieces.set(
+        r,
+        (p = { tris: [], seated: 0, minX: Infinity, maxX: -Infinity }),
+      );
+    mid.set(0, 0, 0);
+    for (let k = 0; k < 3; k++) {
+      const v = at[vert(t * 3 + k)];
+      mid.add(v);
+      p.minX = Math.min(p.minX, v.x);
+      p.maxX = Math.max(p.maxX, v.x);
+    }
+    p.tris.push(t);
+    if (seated(mid.divideScalar(3))) p.seated++;
+  }
+  const out = new Set<number>();
+  for (const p of pieces.values()) {
+    const off = Math.abs(Math.abs(p.minX + p.maxX) / 2 - x);
+    if (p.seated >= SEAT_SHARE * p.tris.length && off <= SEAT_OFF)
+      for (const t of p.tris) out.add(t);
+  }
+  return out;
 }
 
 /** Half the width of a front seat, and its cushion's length from the backrest (m). */
 const SEAT_HALF = 0.26;
 const SEAT_LONG = 0.56;
+/** A seat's piece: at least this much of it in the seat's space, centred within this of the seat's centre line (m). */
+const SEAT_SHARE = 0.9;
+const SEAT_OFF = 0.2;
