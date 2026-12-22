@@ -1863,6 +1863,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     breakable: { r: 0.06, h: 1.05 },
   },
   {
+    id: 'marker_post_red',
+    name: 'Marker post (red)',
+    category: 'markers',
+    description:
+      'The marker post with a red reflector for traffic that has it on its right, a white one on its left. Breakable as the marker post.',
+    variants: 1,
+    lods: [{ maxDistance: 450, castShadow: false }],
+    breakable: { r: 0.06, h: 1.05 },
+  },
+  {
     id: 'chevron_sign',
     name: 'Chevron sign',
     category: 'markers',

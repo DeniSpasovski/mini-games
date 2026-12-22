@@ -468,5 +468,17 @@
     "op": "dropEdge",
     "edge": "236188536.0",
     "note": "Sredno Vodno: OSM's path between the two car parks is the concrete stairs there (landmarks/lot-park.ts): its dirt ribbon crossed them aslant"
+  },
+  {
+    "op": "setProps",
+    "edge": "32788210.1",
+    "material": "road_tarmac",
+    "note": "the summit road: smooth, pale asphalt; the service road that leaves it above the top car park keeps the old cracked one"
+  },
+  {
+    "op": "setProps",
+    "edge": "32788210.2",
+    "material": "road_tarmac",
+    "note": "as 32788210.1"
   }
 ]

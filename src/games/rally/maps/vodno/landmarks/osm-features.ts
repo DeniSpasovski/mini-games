@@ -35,7 +35,7 @@ import {
   woodBoard,
 } from './park';
 import type { Site } from './sites';
-import { ROAD_LINES, ROAD_POINTS } from '../road-lines';
+import { GATES, ROAD_LINES, ROAD_POINTS } from '../road-lines';
 import { stageAlong } from '../hairpin-line';
 
 /**
@@ -53,6 +53,7 @@ const REACH = 40;
 const TILE = 200;
 const GATE_RED = '#c8262a';
 const GATE_WHITE = '#ecebe6';
+const ARM_DARK = '#33322f';
 const STEEL = '#6d7378';
 const STONE = '#cfc6b4';
 const CONCRETE = '#c9c6bf';
@@ -165,6 +166,7 @@ const RADIUS: Record<string, number> = {
   spring: 1,
   waste_basket: 0.5,
   lift_gate: 0.6,
+  barrier_arm: 0.6,
   gate: 0.6,
   block: 1,
   bollard: 0.3,
@@ -294,6 +296,14 @@ export function osmFeaturesLandmark(map: MapDef, others: Landmark[]): Landmark {
   const place = (g: (x: number, z: number) => number): Placed[] =>
     (placed ??= [
       ...roadPlaced(),
+      ...GATES.map(({ kind, x, z, way: [tx, tz] }) => ({
+        kind,
+        x,
+        z,
+        // across the way: the piece's +x runs across it
+        yaw: Math.atan2(-tx, -tz),
+        r: RADIUS[kind],
+      })),
       ...points.flatMap(([kind, , , wayYaw]: MapFeaturePoint, i) => {
         const spot = level(g, i);
         if (!spot) return [];
@@ -352,7 +362,12 @@ export function osmFeaturesLandmark(map: MapDef, others: Landmark[]): Landmark {
         if (nearest(p.x, p.z).d > REACH) continue;
         const site: Site = { x: p.x, z: p.z, yaw: 0 };
         const y = ground.height(p.x, p.z) - 0.5;
-        if (p.kind === 'lift_gate' || p.kind === 'gate' || p.kind === 'block')
+        if (
+          p.kind === 'lift_gate' ||
+          p.kind === 'barrier_arm' ||
+          p.kind === 'gate' ||
+          p.kind === 'block'
+        )
           out.push(
             turnedBoxCollider(site, 0, 0, -p.yaw, WAY_HALF + 0.3, 0.25, y, 1.6),
           );
@@ -691,14 +706,17 @@ function piece(l: Local, p: Placed, g: (x: number, z: number) => number): void {
     case 'waste_basket':
       bin(l, 0, low(0.3), 0, p.yaw);
       break;
-    case 'lift_gate': {
+    case 'lift_gate':
+    case 'barrier_arm': {
       // a post with the counterweight on one side, a red-white boom across the way, a fork rest on the far side
+      // (`barrier_arm`: all of it dark steel)
+      const dark = p.kind === 'barrier_arm';
       const y = low(WAY_HALF);
       l.box(
         'metal',
         [-WAY_HALF - 0.12, y - 0.3, -0.12],
         [-WAY_HALF + 0.12, y + 1.05, 0.12],
-        STEEL,
+        dark ? ARM_DARK : STEEL,
         m,
       );
       l.box(
@@ -715,7 +733,7 @@ function piece(l: Local, p: Placed, g: (x: number, z: number) => number): void {
           'paint',
           [x0, y + 0.9, -0.05],
           [x1, y + 1.0, 0.05],
-          k % 2 ? GATE_WHITE : GATE_RED,
+          dark ? ARM_DARK : k % 2 ? GATE_WHITE : GATE_RED,
           m,
         );
       }
@@ -723,7 +741,7 @@ function piece(l: Local, p: Placed, g: (x: number, z: number) => number): void {
         'metal',
         [WAY_HALF + 0.2, y - 0.3, -0.05],
         [WAY_HALF + 0.3, y + 0.9, 0.05],
-        STEEL,
+        dark ? ARM_DARK : STEEL,
         m,
       );
       break;

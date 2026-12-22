@@ -100,6 +100,17 @@ export interface RoadPoint {
   every?: number;
 }
 
+/** Closed ways OSM has no gate for: where the gate stands and the way's direction there (x, z). */
+export const GATES: {
+  kind: 'barrier_arm';
+  x: number;
+  z: number;
+  way: [number, number];
+}[] = [
+  // the service road that leaves the summit road above the top car park
+  { kind: 'barrier_arm', x: 548, z: -503, way: [0.97, 0.24] },
+];
+
 export const ROAD_POINTS: RoadPoint[] = [
   // the lookout junction: the roofed notice board by its mouth, a board on the left past it
   { kind: 'board', side: 'right', at: 668, offset: 4.5 },
