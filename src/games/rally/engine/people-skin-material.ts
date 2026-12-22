@@ -167,22 +167,29 @@ float headYaw() {
  * where the hair and lashes are see-through. `low` = sitting or squatting: the head alone follows the car. `paint` =
  * staff: the four colours of their mask, hex, comma separated.
  */
-export function castMaterial(i: number, low = false, paint = ''): Material {
+export function castMaterial(
+  i: number,
+  low = false,
+  paint = '',
+  /** A repainted atlas (printed shirts, assets/shirts/) in place of the person's own. */
+  print?: Texture,
+): Material {
   const key = `${i}|${low}|${paint}`;
   let m = castCache.get(key);
   if (m) return m;
   m = new MeshStandardMaterial({
-    map: castTexture(i, 'atlas'),
+    map: print ?? castTexture(i, 'atlas'),
     roughness: 0.86,
     alphaTest: 0.5,
     side: DoubleSide,
   });
-  const u = paint
-    ? {
-        uPaintMask: { value: castTexture(i, 'mask') ?? null },
-        uPaint: { value: paint.split(',').map((c) => new Color(c)) },
-      }
-    : undefined;
+  const u =
+    paint && !paint.startsWith('shirt:')
+      ? {
+          uPaintMask: { value: castTexture(i, 'mask') ?? null },
+          uPaint: { value: paint.split(',').map((c) => new Color(c)) },
+        }
+      : undefined;
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     if (u) {

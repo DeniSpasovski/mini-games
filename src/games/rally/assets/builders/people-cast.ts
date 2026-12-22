@@ -51,7 +51,8 @@ interface CastMesh {
 
 const meshes = new Map<number, CastMesh>();
 
-function mesh(i: number, lod: number): CastMesh {
+/** A person's unpacked mesh in their rest pose (also the printed shirts' canvas work). */
+export function castMesh(i: number, lod: number): CastMesh {
   const key = i * 2 + lod;
   let m = meshes.get(key);
   if (m) return m;
@@ -286,7 +287,7 @@ export function headTurnAttribute(
   lean: Matrix4,
   scale: number,
 ): BufferAttribute {
-  const m = mesh(i, lod);
+  const m = castMesh(i, lod);
   const neck = new Vector3(...PEOPLE_CAST[i].joints.neck)
     .applyMatrix4(lean)
     .multiplyScalar(scale);
@@ -309,7 +310,7 @@ export function castGeometry(
   lod: number,
   bones: Matrix4[],
 ): BufferGeometry {
-  const m = mesh(i, lod);
+  const m = castMesh(i, lod);
   const mat = bones.map((b) => b.elements);
   const pos = new Float32Array(m.n * 3);
   const nor = new Float32Array(m.n * 3);
