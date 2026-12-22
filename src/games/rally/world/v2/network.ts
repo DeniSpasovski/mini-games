@@ -32,6 +32,7 @@ import {
   unionOutline,
 } from './junction';
 import { type Channel, channelise, enclosedGaps, paveGrid } from './islands';
+import { roadOutline } from './junction-tracks';
 import type { LaneProfile } from './lanes';
 import { applyPatches } from './patches';
 import { type StageMouth, stageMouth } from './mouths';
@@ -6002,6 +6003,19 @@ export class Network {
     corners: CornerGeo[],
   ): void {
     j.poly = poly;
+    // (on kept land its roads' tracks run through it, `junction-tracks.ts`: its outline is those roads')
+    if (this.stageKept && !j.mouth)
+      j.poly =
+        roadOutline(
+          j.arms,
+          this.ways
+            .filter(
+              (w) =>
+                w.internal &&
+                w.nodes.every((id) => j.nodes.some((n) => n.id === id)),
+            )
+            .map((w) => this.pavementOutline(w)),
+        ) ?? poly;
     const kerb = Math.max(...j.arms.map((a) => a.way.tpl.kerbH));
     j.corners = corners.map((c) => ({ ...c, rise: kerb }));
     let minX = Infinity;
@@ -7088,6 +7102,8 @@ export class Network {
               continue;
             }
             if (q.st[kq] === ST_DECK || w.st[i] === ST_DECK) continue;
+            // (on kept land a side lane's end runs on as its v1 ribbon, whatever lies near it)
+            if (this.stageKept && !q.stage) continue;
             // clear of the other way's section + its wall room
             cutTo = Math.max(cutTo, d + 1);
           }

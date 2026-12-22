@@ -11,7 +11,7 @@ import type {
 import data from './data.json';
 import network from './network.json';
 import { withProfile } from '../../world/v2/profiles';
-import type { NetworkData } from '../../world/v2/types';
+import type { EdgeData, NetworkData } from '../../world/v2/types';
 import horizon from './horizon.json';
 import villageTrees from './village-trees.json';
 import { ajvatovciInfo as info } from './info';
@@ -1066,6 +1066,8 @@ const V1_LANES = ['239175571.0', '239175553.0', '1265033535.0', '1042656114.0'];
  */
 const V1_BLOCK = [1000, -340, 1140, -250];
 const V1_LEAVES = '239175476.0';
+/** A stretch outside it shorter than this is left to v1 too (m). */
+const V1_STUB = 20;
 
 /** Whether a network edge reaches into `V1_BLOCK`. */
 function inV1Block(pts: number[]): boolean {
@@ -1077,6 +1079,39 @@ function inV1Block(pts: number[]): boolean {
       if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return true;
     }
   return false;
+}
+
+/**
+ * The stretch of an edge that runs into `V1_BLOCK` from outside, up to the block: the road it leaves runs on through its
+ * junction there (the bend at (1205, -247), two roads joining it), and hands over to its own v1 ribbon in line.
+ */
+function upToV1Block(e: EdgeData): EdgeData | undefined {
+  const [x0, z0, x1, z1] = V1_BLOCK;
+  const inside = (x: number, z: number) =>
+    x >= x0 && x <= x1 && z >= z0 && z <= z1;
+  const n = e.pts.length;
+  const end = inside(e.pts[0], e.pts[1]);
+  if (end === inside(e.pts[n - 2], e.pts[n - 1])) return undefined;
+  const pts: number[] = [];
+  for (let i = 0; i < n; i += 2) {
+    const k = end ? n - 2 - i : i;
+    if (inside(e.pts[k], e.pts[k + 1])) break;
+    if (end) pts.unshift(e.pts[k], e.pts[k + 1]);
+    else pts.push(e.pts[k], e.pts[k + 1]);
+  }
+  let length = 0;
+  for (let i = 2; i < pts.length; i += 2)
+    length += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  if (length < V1_STUB) return undefined;
+  // (a node of its own, not one of OSM's)
+  const id = -1 - net.edges.indexOf(e);
+  return {
+    ...e,
+    pts,
+    nodes: end ? [id, e.nodes[1]] : [e.nodes[0], id],
+    // (tag runs count its segments from its start)
+    tags: [[0, e.tags[end ? e.tags.length - 1 : 0][1]]],
+  };
 }
 
 /**
@@ -1106,6 +1141,18 @@ const bridged = (e: NetworkData['edges'][number]): boolean =>
 /** Farm tracks and foot paths: the network does not draw them, they stay the v1 map's own. */
 const V1_KINDS = ['track', 'path', 'footway'];
 
+const edges = net.edges.map((e) =>
+  e.id !== V1_LEAVES && inV1Block(e.pts) ? (upToV1Block(e) ?? e) : e,
+);
+
+/** The new ends of the edges cut short at `V1_BLOCK`. */
+const stubEnds = edges.flatMap((e): NetworkData['nodes'] => {
+  const n = e.pts.length;
+  return e.nodes.flatMap((id, k): NetworkData['nodes'] =>
+    id < 0 ? [[id, e.pts[k ? n - 2 : 0], e.pts[k ? n - 1 : 1], 0, -1]] : [],
+  );
+});
+
 /**
  * Ajvatovci on the road network (`src/games/rally/world/v2/`): the stage road, the land and the far roads are
  * `ajvatovciBase`'s v1 rules (the `overV1` profile), the side roads and junctions round the stage the network's
@@ -1116,11 +1163,12 @@ export const ajvatovciMap: MapDef = {
   network: withProfile('overV1', {
     data: {
       ...net,
-      edges: net.edges.map((e) => ({ ...e, surveyWidth: v1Width(e.pts) ?? 5 })),
+      nodes: [...net.nodes, ...stubEnds],
+      edges: edges.map((e) => ({ ...e, surveyWidth: v1Width(e.pts) ?? 5 })),
       // (the v1 route's own control points: the stage road stays where it was, to the centimetre)
       stage: { ...net.stage, cps: data.route as [number, number][] },
     },
-    patches: net.edges
+    patches: edges
       .filter(
         (e) =>
           V1_KINDS.includes(e.kind) ||

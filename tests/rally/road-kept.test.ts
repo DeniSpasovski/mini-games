@@ -98,7 +98,8 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     let worst = 0;
     let n = 0;
     const check = (h: number, x: number, z: number) => {
-      worst = Math.max(worst, Math.abs(h - v2.gen.height(x, z)));
+      // (the ground as driven and drawn: its 1 m grid)
+      worst = Math.max(worst, Math.abs(h - v2.heightfield.height(x, z)));
       n++;
     };
     for (const w of net.ways) {

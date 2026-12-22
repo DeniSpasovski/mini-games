@@ -52,7 +52,6 @@ export const ROAD_PROFILES = {
     pathsKept: true,
     carvedLand: true,
     sideMouths: true,
-    throughJunctions: true,
     islands: true,
   },
 } satisfies Record<string, RoadRules>;

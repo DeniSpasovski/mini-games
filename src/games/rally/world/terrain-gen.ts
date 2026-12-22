@@ -309,6 +309,40 @@ export interface ApproachSite {
   len: number;
 }
 
+/** `drivenGround` keeps this many metre points before it starts over. */
+const DRIVEN_POINTS = 400_000;
+
+/**
+ * The ground as it is driven and drawn: `gen`'s heights on the terrain's 1 m grid, flat triangles between (`Heightfield.height`).
+ * Paving laid on `gen.height` itself followed its steps where two roads' carves meet: a near-vertical face, a dark slit.
+ */
+function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
+  const at = new Map<number, number>();
+  const h = (i: number, j: number): number => {
+    const k = (i + 65536) * 131072 + j + 65536;
+    let v = at.get(k);
+    if (v === undefined) {
+      if (at.size > DRIVEN_POINTS) at.clear();
+      at.set(k, (v = Math.fround(gen.height(i, j))));
+    }
+    return v;
+  };
+  return (x, z) => {
+    const i = Math.floor(x);
+    const j = Math.floor(z);
+    const fx = x - i;
+    const fz = z - j;
+    const h00 = h(i, j);
+    const h11 = h(i + 1, j + 1);
+    if (fx > fz) {
+      const h10 = h(i + 1, j);
+      return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+    }
+    const h01 = h(i, j + 1);
+    return h00 + (h11 - h01) * fx + (h01 - h00) * fz;
+  };
+}
+
 export class TerrainGenerator {
   readonly road: Road;
   /** Stage-road deck surface above the street beneath (m). */
@@ -656,7 +690,7 @@ export class TerrainGenerator {
         natural,
         map.cityStreets,
       ));
-      if (map.network.stageKept) net.drape = (x, z) => this.height(x, z);
+      if (map.network.stageKept) net.drape = drivenGround(this);
       const field = (this.netField = new NetField(net, natural));
       if (map.road.rockCuts?.stretches?.some((st) => st.mouth))
         field.rockFace = (x, z) => this.rockFaceAt(x, z);

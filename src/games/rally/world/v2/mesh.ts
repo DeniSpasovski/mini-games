@@ -20,6 +20,7 @@ import {
   mouthOf,
   mouthSurface,
   mouthTexture,
+  junctionTracks,
   mouthTextures,
   shoulderDirt,
   sideJunctionTexture,
@@ -167,6 +168,7 @@ export function* netMeshJob(
       parts,
       j.mouth ? mouthTexture(world, j) : sideJunctionTexture(j),
       j.mouth ? mouthTextures(world, j).stage : undefined,
+      junctionTracks(net, j),
     );
     // (a stage mouth has the map's own lines; a through road's mouth its crosswalk, `throughJunctions`)
     if (!j.mouth || j.mouth.host) crossings(net, field, j, tiles);
