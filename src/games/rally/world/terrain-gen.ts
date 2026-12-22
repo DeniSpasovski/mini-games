@@ -656,6 +656,7 @@ export class TerrainGenerator {
         natural,
         map.cityStreets,
       ));
+      if (map.network.stageKept) net.drape = (x, z) => this.height(x, z);
       const field = (this.netField = new NetField(net, natural));
       if (map.road.rockCuts?.stretches?.some((st) => st.mouth))
         field.rockFace = (x, z) => this.rockFaceAt(x, z);
@@ -2859,19 +2860,30 @@ export class TerrainGenerator {
    * On a bridge of the stage road this is the GROUND UNDER the deck (a street runs beneath it);
    * the deck itself is `deckHeightAt`.
    */
-  /** The New York ground rules hold here (`RoadDef.groundRules`, or a road network map). */
+  /** The New York ground rules hold here (`RoadDef.groundRules`, or a road network map with its own ground). */
   get nycGround(): boolean {
-    return !!this.net || this.map.road.groundRules === 'nyc';
+    return (
+      (!!this.net && !this.map.network?.pathsKept) ||
+      this.map.road.groundRules === 'nyc'
+    );
   }
 
   height(x: number, z: number): number {
-    if (this.netField) {
+    if (this.netField && !this.keptLand) {
       // (the road query too: the terrain mesh's splat reads `lastRoad` - stale, every vertex got the gravel shoulder)
       this.road.query(x, z, this.q);
       return this.netGround(x, z);
     }
     const h = this.heightUncapped(x, z);
     return this.capUnderDecks(x, z, this.walls ? this.applyWalls(x, z, h) : h);
+  }
+
+  /**
+   * A network map that keeps its v1 ground (`NetworkDef.stageKept`): every height and surface - the drive - is v1's,
+   * the network only draws on it.
+   */
+  get keptLand(): boolean {
+    return !!this.map.network?.stageKept;
   }
 
   /** The network's ground (`NetField.ground`). */
@@ -3770,7 +3782,7 @@ export class TerrainGenerator {
 
   /** Top surface: the deck of a stage-road bridge where there is one, else the ground (`height`). */
   surfaceHeight(x: number, z: number): number {
-    if (this.netField) {
+    if (this.netField && !this.keptLand) {
       const g = this.netGround(x, z);
       const t = this.netField.top(x, z);
       return t && t.h > g ? t.h : g;

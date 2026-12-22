@@ -415,7 +415,18 @@ export function junctionMouths(world: World): Mouth[] {
   const mouths = mouthJunctions(
     // (a v2 network under the map's own stage ribbon: its side ways' mouths, `NetworkDef.sideMouths`)
     world.gen.net?.stageRibbon
-      ? [...world.gen.junctions, ...world.sideMouths]
+      ? // (`NetworkDef.pathsKept`: a path's junction the network meets the stage at too is the network's mouth here;
+        // theirs would double it. A lane the network does not draw keeps its own)
+        [
+          ...world.gen.junctions.filter(
+            (j) =>
+              !world.gen.net!.pathsKept ||
+              !world.sideMouths.some(
+                (s) => Math.hypot(s.x - j.x, s.z - j.z) < j.width + 4,
+              ),
+          ),
+          ...world.sideMouths,
+        ]
       : world.gen.junctions,
     world.road,
     world.map,
@@ -840,9 +851,11 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
     // (`NetworkDef.stageRibbon`: the map's own stage ribbon on the network's surface)
     if (world.gen.net.stageRibbon) yield* stageRoadJob(world, group);
   } else yield* stageRoadJob(world, group);
-  const paths = world.gen.net
-    ? undefined
-    : yield* timed('paths', pathMeshesJob(world));
+  // (`NetworkDef.pathsKept`: the v1 ribbons too, where no network way covers them)
+  const paths =
+    world.gen.net && !world.gen.net.pathsKept
+      ? undefined
+      : yield* timed('paths', pathMeshesJob(world));
   if (paths) group.add(paths);
   yield* restJob(world, group);
   return group;
@@ -1709,6 +1722,10 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       if (r === 0 || r === pts.length - 1) rowTan.push([tx, tz]);
       if (r % 256 === 255) yield;
     }
+    // (`NetworkDef.pathsKept`: a row the network's paving covers is the network's to draw)
+    const field = world.gen.net?.pathsKept ? world.gen.netField : undefined;
+    const covered = (r: number) =>
+      !!field && field.onPaving(pts[r][0], pts[r][1], 1);
     const inPlaza = (r: number) =>
       onTop &&
       !plazas.empty &&
@@ -1727,12 +1744,13 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     for (let r = 0; r < pts.length - 1; r++) {
       // Inside a junction plaza the plaza is the street (no lane lines, no ribbons crossing each other).
       if (inPlaza(r) && inPlaza(r + 1)) continue;
+      if (covered(r) && covered(r + 1)) continue;
       quads(lateral(v0 + r * stride), lateral(v0 + (r + 1) * stride));
     }
     // A dead end (no ribbon carries on from it) gets an end skirt too: the slab's square cap.
     for (const atEnd of [false, true]) {
       const r = atEnd ? pts.length - 1 : 0;
-      if ((atEnd ? after : before) || inPlaza(r)) continue;
+      if ((atEnd ? after : before) || inPlaza(r) || covered(r)) continue;
       const [tx, tz] = rowTan[atEnd ? 1 : 0];
       const out = (atEnd ? 1 : -1) * SKIRT_W;
       const row = lateral(v0 + r * stride);
@@ -1787,6 +1805,8 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
   // curve, in the side road ribbons' tiles / material, on their height rule (sunk under the stage road's edge).
   const padLen = ROAD_SURFACE_LEN[junctionTex];
   for (const { j, fillets, inners, band, outline, tex } of mouths) {
+    // (the network paves its own mouths, path -1: a v1 pad over them left a dirt gap where the two shapes differ)
+    if (j.path < 0) continue;
     const key = `${tex}:${Math.floor(j.x / PATH_TILE)},${Math.floor(j.z / PATH_TILE)}`;
     let tile = tiles.get(key);
     if (!tile)

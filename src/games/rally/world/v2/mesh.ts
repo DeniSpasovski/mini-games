@@ -125,7 +125,8 @@ export function* netMeshJob(
   const parts = new Parts();
   let n = 0;
   for (const w of net.ways) {
-    if (w.internal) continue;
+    // (`NetworkDef.stageKept`: the stage road, its bridge and fences are the v1 map's own)
+    if (w.internal || (w.stage && net.stageKept)) continue;
     if (w.tpl.footpath && net.stageRibbon) trailRibbon(world, field, w, tiles);
     waySurface(net, field, w, tiles, mouthOf(world, w));
     wayPaint(net, field, w, tiles);
@@ -195,7 +196,7 @@ export function* netMeshJob(
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
   for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);
-  tiles.build(group);
+  tiles.build(group, net.drape);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
   // railings' variant first compiled mid-stage, a 0.3-1.8 s stall at ~925 m)
