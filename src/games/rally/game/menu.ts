@@ -281,17 +281,21 @@ const BUILT_WITH: SourceLink[] = [
   },
 ];
 
-/** The two base bodies of the people (THIRD-PARTY.md "People"). */
+/** The spectators and the two base bodies of the other people (THIRD-PARTY.md "Spectators", "People"). */
 const PEOPLE_CREDITS: SourceLink[] = [
+  {
+    label: 'MakeHuman and its community asset packs',
+    note: 'the spectators - CC0; some clothes CC BY (Mindfront, punkduck, Elvaerwyn, culturalibre, janexx)',
+  },
   {
     label: 'Male Base Mesh (Low Poly) (FormForge3D, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/male-base-mesh-low-poly-fece8bfaefdb42cb9fc2a9492ffa18c7',
-    note: 'the men, dressed and styled in code - CC BY 4.0',
+    note: 'crews, marshals and photographers (men), dressed in code - CC BY 4.0',
   },
   {
     label: 'Female Base Mesh (Low Poly) (FormForge3D, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/female-base-mesh-low-poly-b80022fb9db94c9e83cae5361931b3c9',
-    note: 'the women, dressed and styled in code - CC BY 4.0',
+    note: 'crews, marshals and photographers (women), dressed in code - CC BY 4.0',
   },
 ];
 

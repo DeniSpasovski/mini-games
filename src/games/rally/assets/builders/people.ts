@@ -14,7 +14,10 @@ import {
 import { Rng } from '../../../../shared/rng';
 import { merge, paint } from '../../engine/geo';
 import { getMaterial } from '../../engine/materials';
-import { bodySkinMaterial } from '../../engine/people-skin-material';
+import {
+  bodySkinMaterial,
+  castMaterial,
+} from '../../engine/people-skin-material';
 import {
   BAG,
   GLOVE,
@@ -52,6 +55,7 @@ import {
   type Surf,
 } from './people-surf';
 import { tailor } from './people-tailor';
+import { CAST_SIZE, castGeometry, castPerson, castPose } from './people-cast';
 import type {
   HairStyle,
   LegKind,
@@ -1484,12 +1488,50 @@ export function withLooks<T>(build: () => T): T {
   }
 }
 
+/** The parts of a figure close up: the body (`look` names its material), what it holds, a hand flag. */
+function nearParts(b: Built, look: string, body: () => Material) {
+  const made = (name: string, make: () => Material): Material =>
+    looksOnly ? (name as unknown as Material) : make();
+  const parts = [{ geometry: b.scan!, material: made(look, body) }];
+  if (b.atlas)
+    parts.push({
+      geometry: b.atlas,
+      material: made('atlas', () => getMaterial('people')),
+    });
+  if (b.flag)
+    parts.push({
+      geometry: b.flag,
+      material: made('flag', () => getMaterial('people_flag')),
+    });
+  return { parts };
+}
+
+/** The stand-ins of the far levels (LOD 2 / 3). */
+function farParts(
+  pose: PoseName,
+  outfit: Outfit,
+  lod: number,
+  /** Crowd figure: LOD 2 is `farCrowdFigure`, not `farJointedFigure`. */
+  crowd: boolean,
+) {
+  const g =
+    lod >= 3
+      ? farSilhouette(outfit, pose)
+      : crowd
+        ? farCrowdFigure(outfit, pose)
+        : farJointedFigure({ pose: POSES[pose] as Pose, outfit });
+  const parts = [{ geometry: g, material: getMaterial('people') }];
+  const flag = g.userData.flag as BufferGeometry | undefined;
+  if (flag)
+    parts.push({ geometry: flag, material: getMaterial('people_flag') });
+  return { parts };
+}
+
 function finishFigure(
   pose: PoseName,
   outfit: Outfit,
   lod: number,
   rng: Rng,
-  /** Crowd figure: LOD 2 is `farCrowdFigure`, not `farJointedFigure`. */
   crowd = false,
 ): {
   parts: {
@@ -1500,43 +1542,51 @@ function finishFigure(
   // Men wear their hair short.
   if (outfit.model === 'male' && outfit.hairKind === 'long')
     outfit = { ...outfit, hairKind: 'short' };
-  if (lod <= 1) {
-    outfit = { ...outfit };
-    pickHair(outfit, rng);
-    const b = figureBody({ pose: POSES[pose] as Pose, outfit, lod, rng });
-    const made = (look: string, make: () => Material): Material =>
-      looksOnly ? (look as unknown as Material) : make();
-    const parts = [
-      {
-        geometry: b.scan!,
-        material: made(`skin|${outfit.model}|${outfit.skin}`, () =>
-          bodySkinMaterial(outfit.model, outfit.skin),
-        ),
-      },
-    ];
-    if (b.atlas)
-      parts.push({
-        geometry: b.atlas,
-        material: made('atlas', () => getMaterial('people')),
-      });
-    if (b.flag)
-      parts.push({
-        geometry: b.flag,
-        material: made('flag', () => getMaterial('people_flag')),
-      });
-    return { parts };
-  }
-  const g =
-    lod >= 3
-      ? farSilhouette(outfit, pose)
-      : lod === 2 && crowd
-        ? farCrowdFigure(outfit, pose)
-        : farJointedFigure({ pose: POSES[pose] as Pose, outfit });
-  const parts = [{ geometry: g, material: getMaterial('people') }];
-  const flag = g.userData.flag as BufferGeometry | undefined;
-  if (flag)
-    parts.push({ geometry: flag, material: getMaterial('people_flag') });
-  return { parts };
+  if (lod >= 2) return farParts(pose, outfit, lod, crowd);
+  outfit = { ...outfit };
+  pickHair(outfit, rng);
+  const b = figureBody({ pose: POSES[pose] as Pose, outfit, lod, rng });
+  return nearParts(b, `skin|${outfit.model}|${outfit.skin}`, () =>
+    bodySkinMaterial(outfit.model, outfit.skin),
+  );
+}
+
+/** A spectator of the cast (people-cast.ts) in a pose: its own mesh close up, stand-ins in its colours far away. */
+function castFigure(
+  pose: PoseName,
+  cast: number,
+  lod: number,
+  flag: [string, string],
+  scale: number,
+) {
+  const { female, headwear, colors } = castPerson(cast);
+  const o: Outfit = {
+    model: female ? 'female' : 'male',
+    skin: colors.skin,
+    torso: colors.torso,
+    legs: colors.legs,
+    shoes: colors.shoes,
+    hair: colors.hair,
+    hairKind: female ? 'long' : 'short',
+    hat: headwear ?? (colors.hat ? 'cap' : 'none'),
+    hatColor: colors.hat ?? colors.hair,
+    shortSleeves: colors.shortSleeves,
+    flag,
+    scale,
+    broad: 1,
+  };
+  if (lod >= 2) return farParts(pose, o, lod, true);
+  const posed = POSES[pose] as Pose;
+  const sp = bodyPose(posed, o);
+  const bp = castPose(cast, sp);
+  const body = castGeometry(cast, lod, bp.bones);
+  const hi = lod === 0;
+  const props = posed.prop
+    ? propParts(posed.prop, bp.hands, bp.S, sp.lean, bp.Hc, hi, hi, flag)
+    : [];
+  const built = finishBody(props, posed, o, body);
+  packNormals(built.scan!);
+  return nearParts(built, `cast|${cast}`, () => castMaterial(cast));
 }
 
 /** Hairstyles by gender and length (people-hair.ts); repeats are weights. */
@@ -1688,8 +1738,7 @@ const TROUSER_COLORS = [
 ];
 export const JEAN_COLORS = ['#34486b', '#2a3a58', '#3f5578'];
 
-/** The six spectator outfits (variant % 6); the standing pose is variant % 8, so all 24 pairs differ. */
-const SPECTATOR_OUTFITS = 6;
+/** Standing fans take these in turn (variant % 8), the cast's people in turn too (variant % their number). */
 const SPECTATOR_POSES: PoseName[] = [
   'stand',
   'wave',
@@ -1701,10 +1750,12 @@ const SPECTATOR_POSES: PoseName[] = [
   'filmPhone',
 ];
 
-/** Variants from here on sit or squat at the roadside (outfit = variant % 6, pose = 3 seated ones). */
+/** Variants from here on sit or squat at the roadside. */
 export const SPECTATOR_STANDING = 24;
-/** Variants from here wave a hand flag: 6 outfits x (North Macedonia, USA, Germany). */
+/** Variants from here wave a hand flag: 6 fans x (North Macedonia, USA, Germany). */
 const SPECTATOR_FLAG_FROM = 42;
+/** Fans per seated pose / flag. */
+const SPECTATOR_GROUP = 6;
 /** Plain hand flags (solid or two-tone, no national colour combinations). */
 const FAN_FLAGS: [string, string][] = [
   ['#1c6fd1', '#1c6fd1'],
@@ -1725,109 +1776,21 @@ const SPECTATOR_SEATED: PoseName[] = ['sitGround', 'sitKnees', 'squat'];
 
 export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
   const rng = new Rng(seed);
-  const o = baseOutfit(rng);
-  const jacket = JACKETS[(variant * 5 + rng.int(0, 11)) % JACKETS.length];
-  const style = variant % SPECTATOR_OUTFITS;
-  o.torso = jacket;
-  o.legs = rng.pick(style === 1 ? JEAN_COLORS : TROUSER_COLORS);
-  o.soleColor = rng.pick(['#e9e6df', '#d8d4cc', '#26282c']);
-  if (style === 0 || style === 2 || style === 3) o.jacket = true;
-  if (style === 0) {
-    o.sleeves = jacket;
-    o.topKind = 'jacket';
-    o.legKind = rng.pick(['jeans', 'chino', 'cargo']);
-    o.shoeKind = rng.pick(['sneaker', 'boot']);
-  } else if (style === 1) {
-    // Summer fan: tee or polo, shorts/bermuda or skirt/capri, cap, optional sunglasses.
-    o.topKind = rng.chance(0.75) ? 'tee' : 'polo';
-    o.shortSleeves = true;
-    o.shorts = rng.chance(0.6);
-    if (o.shorts) {
-      wearing(o, 'male');
-      o.legKind = rng.pick(['shorts', 'bermuda']);
-    } else if (o.model === 'female') {
-      o.legKind = rng.pick(['jeans', 'capri', 'skirt']);
-      if (o.legKind === 'skirt') {
-        o.skirt = o.legs;
-        o.skirtLen = rng.range(0.38, 0.52);
-        o.hem = 1 - o.skirtLen;
-      }
-    } else {
-      o.legKind = rng.pick(['jeans', 'chino']);
-    }
-    o.shoeKind =
-      o.legKind === 'skirt' ? rng.pick(['flat', 'sneaker']) : 'sneaker';
-    o.glasses = rng.chance(0.35);
-    o.hat = 'cap';
-    o.hatColor = rng.pick(JACKETS);
-  } else if (style === 2) {
-    // Hoodie, hood up or a beanie.
-    o.topKind = 'hoodie';
-    o.legKind = rng.pick(['jeans', 'jogger', 'cargo']);
-    o.shoeKind = 'sneaker';
-    o.hat = rng.chance(0.5) ? 'hood' : 'beanie';
-    o.hatColor = o.hat === 'hood' ? jacket : rng.pick(JACKETS);
-    o.legs = rng.pick(JEAN_COLORS);
-  } else if (style === 3) {
-    // Hi-vis vest over a dark jacket (helpers, locals).
-    o.topKind = 'jacket';
-    o.torso = '#2e3138';
-    o.vest = rng.pick(['#d4e21c', '#f05a10']);
-    o.bands = true;
-    o.legKind = 'cargo';
-    o.shoeKind = 'boot';
-    o.hat = rng.chance(0.4) ? 'cap' : 'none';
-    o.hatColor = '#222222';
-  } else if (style === 4) {
-    // Backpacker: daypack, cargo/jeans, hiking boots or sneakers.
-    o.topKind = rng.pick(['jacket', 'hoodie', 'long']);
-    o.pack = rng.pick(['#3d4a66', '#a03838', '#3a7048']);
-    o.legs = rng.pick(JEAN_COLORS);
-    o.legKind = rng.pick(['cargo', 'jeans']);
-    o.shoeKind = rng.pick(['boot', 'sneaker']);
-    o.glasses = rng.chance(0.25);
-    o.hat = rng.chance(0.35) ? 'cap' : 'none';
-    o.hatColor = rng.pick(JACKETS);
-  } else if (style === 5) {
-    // Supporter: patterned team-coloured shirt and knitted scarf.
-    const t = TEAMS[rng.int(0, TEAMS.length - 1)];
-    o.torso = t.base;
-    o.collar = t.accent;
-    o.stripe = t.accent2;
-    o.pattern = rng.pick([
-      'hoops',
-      'chest',
-      'triple',
-      'yoke',
-      'streaks',
-      'diagonal',
-      'rings',
-    ]);
-    o.shortSleeves = rng.chance(0.4);
-    o.topKind = o.shortSleeves ? rng.pick(['tee', 'polo']) : 'long';
-    o.legs = rng.pick(JEAN_COLORS);
-    o.legKind = 'jeans';
-    o.shoeKind = 'sneaker';
-  }
-  o.flag = FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)];
-  // Deep knee and hip bends tear skirts and short legs open: everyone on the ground wears trousers.
-  if (variant >= SPECTATOR_STANDING && variant < SPECTATOR_FLAG_FROM) {
-    if (o.shorts || o.legKind === 'skirt' || o.legKind === 'capri')
-      o.legKind = 'jeans';
-    o.shorts = false;
-    o.skirt = o.skirtLen = o.hem = undefined;
-  }
+  const group = (from: number) =>
+    Math.floor((variant - from) / SPECTATOR_GROUP) % 3;
   const pose =
     variant >= SPECTATOR_FLAG_FROM
-      ? FLAG_POSES[
-          Math.floor((variant - SPECTATOR_FLAG_FROM) / SPECTATOR_OUTFITS) % 3
-        ]
+      ? FLAG_POSES[group(SPECTATOR_FLAG_FROM)]
       : variant >= SPECTATOR_STANDING
-        ? SPECTATOR_SEATED[
-            Math.floor((variant - SPECTATOR_STANDING) / SPECTATOR_OUTFITS) % 3
-          ]
+        ? SPECTATOR_SEATED[group(SPECTATOR_STANDING)]
         : SPECTATOR_POSES[variant % SPECTATOR_POSES.length];
-  return finishFigure(pose, o, lod, rng, true);
+  return castFigure(
+    pose,
+    variant % CAST_SIZE,
+    lod,
+    FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)],
+    rng.range(0.97, 1.03),
+  );
 };
 
 // --- service park crews --------------------------------------------------------------------------

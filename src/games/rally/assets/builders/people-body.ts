@@ -100,6 +100,21 @@ const RIGS: Record<BodyModel, Rig> = {
   },
 };
 
+/** The joints `pose` turns the bones about. */
+export type PoseRig = Pick<
+  Rig,
+  | 'hip'
+  | 'hipJ'
+  | 'kneeJ'
+  | 'ankleJ'
+  | 'neck'
+  | 'shoulder'
+  | 'elbow'
+  | 'wrist'
+  | 'head'
+  | 'chest'
+>;
+
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -438,7 +453,7 @@ const aim = (from: Vector3, to: Vector3): Quaternion =>
   );
 
 /** Rest joint positions of a model for a `broad` factor, relative to the pelvis (side +1 = left). */
-function joints(rig: Rig, broad: number, side: number) {
+function joints(rig: PoseRig, broad: number, side: number) {
   const k = rig.shoulder[0] * (broad - 1);
   const arm = (p: V3): Vector3 =>
     new Vector3((p[0] + k) * side, p[1] - rig.hip, p[2]);
@@ -458,9 +473,9 @@ function joints(rig: Rig, broad: number, side: number) {
   };
 }
 
-/** Bone matrices of a pose. */
-export function pose(m: BodyModel, p: BodyPose): PosedBody {
-  const rig = RIGS[m];
+/** Bone matrices of a pose, for a base body or a rig of one's own (people-cast.ts). */
+export function pose(m: BodyModel | PoseRig, p: BodyPose): PosedBody {
+  const rig = typeof m === 'string' ? RIGS[m] : m;
   const bones: Matrix4[] = Array.from({ length: BONES }, () => new Matrix4());
   bones[BONE.spine].copy(p.lean);
   const nk = new Vector3(0, rig.neck[0] - rig.hip, rig.neck[1]);

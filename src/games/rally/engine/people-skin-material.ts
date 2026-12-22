@@ -1,5 +1,6 @@
 import {
   Color,
+  DoubleSide,
   MeshStandardMaterial,
   SRGBColorSpace,
   Texture,
@@ -7,6 +8,7 @@ import {
   type Material,
 } from 'three';
 import { PEOPLE_BASE } from './people-base.data';
+import { PEOPLE_CAST } from './people-cast.data';
 import { addWorldUniforms } from './world-shading';
 
 /**
@@ -100,4 +102,35 @@ export function scanMidMaterial(): Material {
     vertexColors: true,
     roughness: 0.86,
   }));
+}
+
+const castCache = new Map<number, Material>();
+
+/**
+ * Material of a spectator of the cast (assets/builders/people-cast.ts): its own atlas (skin, clothes, hair), cut out
+ * where the hair and lashes are see-through.
+ */
+export function castMaterial(i: number): Material {
+  let m = castCache.get(i);
+  if (m) return m;
+  let map: Texture | undefined;
+  // No DOM in tests.
+  if (typeof document !== 'undefined') {
+    const bytes = PEOPLE_CAST[i].atlas as Uint8Array<ArrayBuffer>;
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+    map = new TextureLoader().load(url, () => URL.revokeObjectURL(url));
+    map.flipY = false;
+    map.anisotropy = 4;
+    map.colorSpace = SRGBColorSpace;
+  }
+  m = new MeshStandardMaterial({
+    map,
+    roughness: 0.86,
+    alphaTest: 0.5,
+    side: DoubleSide,
+  });
+  m.onBeforeCompile = (shader) => addWorldUniforms(shader);
+  m.customProgramCacheKey = () => 'people_cast';
+  castCache.set(i, m);
+  return m;
 }
