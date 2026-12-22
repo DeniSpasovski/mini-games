@@ -432,7 +432,19 @@ def source(part):
         img = Image.fromarray(rgb.astype(np.uint8))
     if part.get('tint'):
         img = tint(img, *part['tint'])
+    if part.get('cotton'):
+        img = cotton(img)
     return img
+
+
+def cotton(img):
+    """White cloth as a warm, pearly cotton: a paint white glares flat on a figure in the sun."""
+    a = np.array(img, np.float32)
+    rgb = a[..., :3]
+    lo, hi = rgb.min(-1), rgb.max(-1)
+    white = np.clip((lo - 150) / 60, 0, 1) * np.clip((40 - (hi - lo)) / 20, 0, 1)
+    rgb *= 1 - white[..., None] * (1 - np.array((222, 211, 190), np.float32) / 255)
+    return Image.fromarray(a.astype(np.uint8))
 
 
 def blank(img, box):
@@ -650,6 +662,7 @@ def person(name, out_dir):
         colour = spec.get('tint', {}).get(p['name'])
         p['tint'] = colour and (colour, KEEP.get(p['name']))
         p['blank'] = spec.get('blank', {}).get(p['name'])
+        p['cotton'] = role in ('cloth', 'shoes') and not spec.get('paint')
         parts.append(p)
     bone = rig.data.bones
     origin = Vector((0, bone['thigh_l'].head_local.y, bone['thigh_l'].head_local.z))

@@ -1936,6 +1936,9 @@ const MARSHALS = ['marshal_m', 'marshal_w'].map(castIndex);
 const PHOTOGRAPHERS = ['photo_m', 'photo_old'].map(castIndex);
 /** The crew's trousers when not in overalls. */
 const CARGO = '#23262c';
+/** White cloth: a warm, pearly cotton. A paint white glares flat on a figure in the sun. */
+const COTTON = '#ddd2bd';
+const cloth = (c: string) => (c === '#f2f2f2' || c === '#eeeeee' ? COTTON : c);
 
 /** A team's man or woman: overalls (`legs` the team colour) or shirt / jacket over dark trousers. */
 function teamFigure(
@@ -1947,16 +1950,18 @@ function teamFigure(
   wear: { overall?: boolean; collar?: string; shortSleeves?: boolean },
 ) {
   const t = TEAMS[team % TEAMS.length];
-  const cap = t.accent === '#f2f2f2' ? t.accent2 : t.accent;
-  const legs = wear.overall ? t.base : CARGO;
+  const cap = cloth(t.accent === '#f2f2f2' ? t.accent2 : t.accent);
+  const base = cloth(t.base);
+  const legs = wear.overall ? base : CARGO;
   const o: Outfit = {
     ...castOutfit(cast, rng.range(0.97, 1.03)),
-    torso: t.base,
+    torso: base,
     legs,
     hatColor: cap,
     shortSleeves: wear.shortSleeves,
   };
-  const paint = [t.base, legs, t.accent2, wear.collar ?? cap].join();
+  const trim = cloth(t.accent2);
+  const paint = [base, legs, trim, cloth(wear.collar ?? cap)].join();
   return castFigure(pose, cast, o, lod, false, paint);
 }
 
@@ -2015,7 +2020,7 @@ const MARSHAL_VESTS = [
   '#f05a10',
   '#d4e21c',
   '#d4e21c',
-  '#f2f2f2',
+  COTTON,
   EVENT_COLOR,
 ];
 /** Variants 0-11 (pose = variant % 4); 12+ cycle these. */
