@@ -4,6 +4,7 @@
  * (`patches.ts`), never code in the map file. Pure types (node tests import them).
  */
 
+import type { RoadProfileId } from './profiles';
 import type { PropSpan } from './props';
 import type { RoadSurveyData } from './relief';
 
@@ -256,6 +257,8 @@ export type PackId =
 export type Masonry = 'rubble' | 'block' | 'aged';
 
 export interface NetworkDef {
+  /** The road profile its build rules come from (`v2/profiles.ts` `withProfile`). */
+  profile?: RoadProfileId;
   data: NetworkData;
   /**
    * The parkway's surveyed widths (the stage road's and the limited-access mainlines' `widths`) narrow its pavement
@@ -301,7 +304,8 @@ export interface NetworkDef {
   /**
    * Roads 2.5: under the map's own stage ribbon, the stage road is drawn from the network's stage way: the ribbon's
    * edges are the way's pavement edges, side by side (`Way.k` / `Way.kx`: a lane added along the road widens its side),
-   * and its lines are paint on the curve (`v2/mesh.ts` `stageLines`), not part of its tile: where the paving's tile
+   * and its lines are paint on the curve (`v2/mesh-paint.ts` `stageLines`), not part of its tile: where the paving's
+   * tile
    * carries lines (`Surfacing.plain`) the ribbon lays the plain twin and the network paints the edge lines a set
    * distance in from each edge and the centre line on the lane boundary - so a line keeps its place where the road
    * widens, narrows or gains a lane. They stop where a side road's mouth or another paving opens the edge.
@@ -642,7 +646,8 @@ export interface NetworkDef {
   parks?: NetPark[];
   /**
    * Protected bike lanes (scripts/realmap/nyc_lanes.py, NYC DOT): [side, x0, z0, x1, z1, ...] on a street's centreline,
-   * side 1 = the lane on the line's right, -1 = its left. Painted green on the roadway beside the line (v2/mesh.ts).
+   * side 1 = the lane on the line's right, -1 = its left. Painted green on the roadway beside the line
+   * (v2/mesh-street-space.ts).
    */
   bikeLanes?: number[][];
   /** Painted medians (NYC planimetric 360010 outlines, x, z): a yellow outline + hatch on the paving under each. */

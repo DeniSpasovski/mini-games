@@ -28,7 +28,7 @@ TILES = {
     'ashlar': ('sandstone_blocks_05', 3.0, None, 1.0, 1.0, 1.0, 1.0),
     'drystone': ('stone_wall', 2.0, 0.62, 0.35, 1.0, 1.0, 1.15),
     # (the road walls' large rough stones, Glasbach's village: one copy a tile (`size` = the bay), the wall material sets
-    # its size in metres, world/v2/mesh.ts `MASONRY`)
+    # its size in metres, world/v2/mesh-base.ts `MASONRY`)
     'rough_stone': ('rustic_stone_wall', BAY, None, 1.0, 1.0, 1.0, 1.0),
     'siding': ('white_planks_clean', 1.8, 0.85, 0.0, 1.0, 1.0, 1.0),
     'roof_clay': ('clay_roof_tiles_03', 2.6, None, 1.0, 1.0, 1.2, 1.0),

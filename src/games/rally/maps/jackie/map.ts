@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { withProfile } from '../../world/v2/profiles';
 import { forestFloor } from '../shared/forest-floor';
 import { chevronProps } from './chevrons';
 import westbound from './westbound.json';
@@ -175,7 +176,7 @@ export const jackieMap: MapDef = {
   ...info,
   // one-off buildings at the Kew Gardens end (maps/jackie/landmarks/kew-blocks.ts)
   landmarks: ['jackie-kew-buildings'],
-  network: {
+  network: withProfile('city', {
     data: network as unknown as NetworkData,
     patches: patches as NetworkPatch[],
     pack: 'nyc',
@@ -370,7 +371,6 @@ export const jackieMap: MapDef = {
     rampLineDots: { dash: 0.9, every: 3.6 },
     // one weathered grey-brown concrete on every Jersey through the wooded parkway, no new-white / tan stretches
     weatheredBarriers: [{ from: 0, to: 6600 }],
-    goreHatch: true,
     laneBars: [1780],
     // pale cement-concrete pavement with sealed joints from ~25 m past the finish (drive video 5:30-5:49, opposite
     // lane 0:36-0:38; the NY State 2024 aerial puts the change at 7 525 on both carriageways), and every
@@ -650,7 +650,7 @@ export const jackieMap: MapDef = {
         parapet: 'jersey',
       },
     ],
-  },
+  }),
   buildings: buildingsFromData(data.buildings),
   horizon: horizon as HorizonDef,
   terrain: {
