@@ -44,8 +44,18 @@ const UNDER: V2[] = [
   [578.7, -335.1],
   [573.4, -335],
 ];
-/** The junction's paving past the ribbons (`NetworkDef.pavedLots`). */
-export const FINISH_CORNER_PAVING: number[] = [...KERB, ...UNDER].flat();
+/** The junction's paving past the ribbons (`NetworkDef.pavedLots`), run in under the kerb's stones (they cut its bends;
+ * along the side road the land behind stands over it: there it ends at the kerb). */
+export const FINISH_CORNER_PAVING: number[] = [
+  ...KERB.map(([x, z], i): V2 => {
+    if (i > KERB.length - 3) return [x, z];
+    const p = KERB[Math.max(0, i - 1)];
+    const q = KERB[Math.min(KERB.length - 1, i + 1)];
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [x + ((q[1] - p[1]) / len) * 0.1, z - ((q[0] - p[0]) / len) * 0.1];
+  }),
+  ...UNDER,
+].flat();
 
 /** The back of the mown strip, from the side road to the car park. */
 const BACK: V2[] = [
