@@ -1096,6 +1096,7 @@ export function walls(
         // (a street or its sidewalk just behind the cap, at the cap's level: the cap is that pavement)
         // (a street's asphalt behind it, not a sidewalk: the cap is that street's paving out to the coping)
         const street: boolean[] = [];
+        const levelAt = cap.map(() => Infinity);
         const paved = cap.map((r, k) => {
           street[k] = false;
           if (!ledge) return false;
@@ -1110,7 +1111,8 @@ export function walls(
           const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
           // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
           // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
-          const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
+          if (hit) levelAt[k] = Math.abs(hit.h - r.y);
+          const level = levelAt[k] < WALL_STREET_LEVEL;
           // (a city street's trench only: along the parkway's cut the top is a sidewalk, Queens Blvd 7 600 m)
           street[k] =
             !isLimited(w) && !!hit && hit.surface.startsWith('asphalt');
@@ -1118,6 +1120,11 @@ export function walls(
             return level || !hit || hit.h > r.y - WALL_STREET_KERB;
           return level;
         });
+        // (one sample a little further off that level, between two that are on it, is the same pavement: no lone block of
+        // the wall's stone in it, the bridge at 6 850 m)
+        for (let k = 1; k < cap.length - 1; k++)
+          if (!paved[k] && paved[k - 1] && paved[k + 1])
+            paved[k] = levelAt[k] < WALL_STREET_LEVEL * 2;
         const carriedAt = (k: number) => paved[k];
         // (a street's roadway right behind the coping: the pavement stops at it - a ledge as wide as the land between,
         // never a slab over that street's lanes and edge line, Kew Gardens 6 950 m)
