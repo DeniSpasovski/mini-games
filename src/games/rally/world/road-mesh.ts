@@ -150,8 +150,10 @@ export function getRoadMaterial(
       RALLY_GROUND: 1,
       RALLY_WET: baked || texture === 'road' ? 0.15 : 0.4,
       RALLY_PUDDLES: 1,
-      // (none on this map's roads: `RoadDef.noCanopyShade`)
-      ...(mapRoadCanopy() ? {} : { RALLY_NO_CANOPY: 1 }),
+      // (none on this map's roads, nor the forest floor's dark pools under the crowns: `RoadDef.noCanopyShade`)
+      ...(mapRoadCanopy()
+        ? {}
+        : { RALLY_NO_CANOPY: 1, RALLY_NO_FLOOR_SHADE: 1 }),
     };
     if (baked)
       applyRoadSurface(

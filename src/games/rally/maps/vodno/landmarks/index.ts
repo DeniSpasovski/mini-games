@@ -1268,12 +1268,12 @@ export const trailLotLandmark = landmark({
       z,
       scale,
     })),
-    ...ISLAND_PLANTS.map(([x, z, asset]) => ({
+    ...ISLAND_PLANTS.map(([x, z, asset, scale]) => ({
       asset,
       site: AT_WORLD,
       x,
       z,
-      scale: 1,
+      scale,
     })),
     ...TRAIL_UNDERSTOREY.map(([x, z], i) => ({
       asset: i % 2 ? 'oak_tree' : 'hornbeam_tree',

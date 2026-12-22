@@ -1,4 +1,11 @@
-import { Matrix4, type Group } from 'three';
+import {
+  BoxGeometry,
+  BufferAttribute,
+  Euler,
+  Matrix4,
+  type Group,
+} from 'three';
+import { Noise2D, smoothstep } from '../../../../../shared/noise';
 import { hash3 } from '../../../../../shared/rng';
 import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
@@ -50,6 +57,12 @@ const STEEL = '#6d7378';
 const STONE = '#cfc6b4';
 const CONCRETE = '#c9c6bf';
 const LOG_BROWN = '#5e3a20';
+/** A white-painted border stone (linear colours over the limestone scan): old paint, the stone where it has gone, soil and moss. */
+const OLD_PAINT = [2.7, 2.75, 2.75];
+const BARE_STONE = [1.05, 1.02, 0.95];
+const STONE_SOIL = [0.62, 0.48, 0.3];
+const STONE_MOSS = [0.5, 0.6, 0.24];
+const stoneNoise = new Noise2D(4127);
 /** Half width of a way a gate / block closes (m): the side roads and tracks here are 3-4 m wide. */
 const WAY_HALF = 2.2;
 
@@ -61,6 +74,73 @@ interface Placed {
   yaw: number;
   /** Area kept clear of scatter (m). */
   r: number;
+}
+
+/**
+ * A border stone by the road, painted white long ago: a rough block (~0.5 x 0.35 x 0.3 m), each its own size, turn and
+ * tilt, the corners rounded off; the paint worn through in patches and along the top edges, soil splashed up its foot,
+ * moss on some. `y` = the ground, `m` = its place, `seed` = its own.
+ */
+function borderStone(l: Local, y: number, m: Matrix4, seed: number): void {
+  const u = (k: number) => (hash3(seed, k, 3, 17) % 1000) / 1000;
+  const [w, h, d] = [0.42 + 0.14 * u(1), 0.36 + 0.12 * u(2), 0.28 + 0.1 * u(3)];
+  const g = new BoxGeometry(w, h, d, 6, 5, 4);
+  const p = g.attributes.position;
+  const nrm = g.attributes.normal;
+  const uv = g.attributes.uv;
+  const col = new Float32Array(p.count * 3);
+  const noise = (a: number, b: number, k: number) =>
+    stoneNoise.noise2(a + seed * 0.013, b + k * 19.7);
+  const wear = 0.15 + 0.35 * u(4);
+  const moss = u(5) < 0.4 ? 0.8 : 0.25;
+  const soil = 0.1 + 0.08 * u(6);
+  for (let i = 0; i < p.count; i++) {
+    const [x, v, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    // How far out it is on each axis (0..1): two near 1 = an edge, three = a corner.
+    const [ax, ay, az] = [x / (w / 2), v / (h / 2), z / (d / 2)].map(Math.abs);
+    const edge = ax * ay * az + Math.max(ax * ay, ay * az, ax * az) ** 6;
+    const k = 1 - 0.07 * edge + 0.05 * noise(x * 5 + z * 3, v * 5 - z * 4, 1);
+    p.setXYZ(i, x * k, v * k, z * k);
+    // (the ground line lies 0.12 m up the block)
+    const up = v + h / 2 - 0.12;
+    const [s, t] = [x * 9 + z * 7, v * 9 - z * 5];
+    const bare = smoothstep(
+      0.86 - wear,
+      0.98 - wear,
+      0.5 + 0.5 * noise(s, t, 2) + 0.22 * Math.min(1, edge),
+    );
+    const foot = 1 - smoothstep(0, soil, up + 0.06 * noise(s, z * 6, 3));
+    const green =
+      moss *
+      smoothstep(0.1, 0.5, noise(s * 0.6, t * 0.6, 4)) *
+      (up < 0.2 ? 1 : 0.5);
+    const value = 0.86 + 0.14 * noise(s * 1.7, t * 1.7, 5);
+    for (let c = 0; c < 3; c++) {
+      let q = OLD_PAINT[c] + (BARE_STONE[c] - OLD_PAINT[c]) * bare;
+      q += (STONE_MOSS[c] - q) * green * 0.7;
+      q += (STONE_SOIL[c] - q) * foot * 0.85;
+      col[i * 3 + c] = q * value;
+    }
+    // (the scan by metres, turned per stone)
+    const flat = Math.abs(nrm.getY(i)) > 0.5;
+    uv.setXY(
+      i,
+      (Math.abs(nrm.getX(i)) > 0.5 ? z : x) + u(7) * 5,
+      (flat ? z : v) + u(8) * 5,
+    );
+  }
+  g.setAttribute('color', new BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const own = new Matrix4()
+    .makeRotationFromEuler(
+      new Euler(
+        (u(9) - 0.5) * 0.14,
+        (u(10) - 0.5) * 0.35,
+        (u(11) - 0.5) * 0.16,
+      ),
+    )
+    .setPosition(0, y - 0.12 + h / 2, 0);
+  l.add('limestone', g, '#ffffff', m.clone().multiply(own));
 }
 
 /** Downhill direction at (x, z) as a piece yaw facing it (+z of the piece). */
@@ -778,21 +858,11 @@ function piece(l: Local, p: Placed, g: (x: number, z: number) => number): void {
       break;
     }
     case 'border_stone': {
-      // a white-painted stone, worn grey at the foot
-      const y = low(0.25);
-      l.box(
-        'drystone',
-        [-0.25, y - 0.15, -0.18],
-        [0.25, y + 0.05, 0.18],
-        STONE,
+      borderStone(
+        l,
+        low(0.25),
         m,
-      );
-      l.box(
-        'paint',
-        [-0.24, y + 0.05, -0.17],
-        [0.24, y + 0.32, 0.17],
-        '#efeee8',
-        m,
+        hash3(Math.round(p.x * 10), 7, Math.round(p.z * 10), 31),
       );
       break;
     }

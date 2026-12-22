@@ -224,6 +224,16 @@ export const MATS = {
   },
   /** Painted road markings / parking bays: vertex colour on a decal. */
   marking: { tile: [1, 1], roughness: 0.7, decal: 3, shadow: false },
+  /** A worn left-or-right lane arrow (u across, v along; one 1.8 x 4 m repeat). */
+  arrowLeftRight: {
+    map: 'road_arrow_left_right',
+    tile: [1.8, 4],
+    roughness: 0.8,
+    alphaTest: 0.02,
+    decal: 3,
+    blend: true,
+    shadow: false,
+  },
   /** Hilltop church (maps/ajvatovci/hilltop): rough-cut limestone walls. */
   ashlar: { map: 'lot_ashlar', tile: [2, 2], roughness: 0.92 },
   /** Dry-stone grey limestone (Vodno's walls; a Poly Haven scan, so its landmark waits for the facade photos). */
@@ -252,6 +262,8 @@ export const MATS = {
   wall: { map: 'lot_concrete', tile: [4, 4], roughness: 0.92 },
   /** Clay roof tiles: u along the eaves, v up the slope. */
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
+  /** Bitumen shingles (the Vodno hairpin's pavilion): u along the eaves, v up the slope. */
+  shingles: { map: 'lot_shingles', tile: [2, 2], roughness: 0.95 },
   /** Terracotta brick infill (the Vodno crossroad hotel). */
   brick: { map: 'lot_brick', tile: [2, 2], roughness: 0.9 },
   /** Face brick tinted per building (the Jackie apartment blocks and towers at Kew Gardens). */

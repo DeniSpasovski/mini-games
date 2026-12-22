@@ -109,20 +109,20 @@ export const ROAD_POINTS: RoadPoint[] = [
   { kind: 'sign_direction', side: 'right', at: 1990, offset: 1.8 },
   // the roofed notice board at the end of the island's fence
   { kind: 'board', side: 'right', at: 2088, offset: 2.6 },
-  // Vidikovec: timber bollards along the grass strip in front of the stone wall, white border stones past the lot rail
+  // Vidikovec: timber bollards in the grass past the lot rail, white border stones along the strip in front of the wall
   {
     kind: 'timber_bollard',
-    side: 'left',
-    at: 2862,
-    to: 2926,
+    side: 'right',
+    at: 2898,
+    to: 2930,
     every: 3,
     offset: 1.3,
   },
   {
     kind: 'border_stone',
-    side: 'right',
-    at: 2903,
-    to: 2928,
+    side: 'left',
+    at: 2862,
+    to: 2926,
     every: 1.6,
     offset: 0.9,
   },
