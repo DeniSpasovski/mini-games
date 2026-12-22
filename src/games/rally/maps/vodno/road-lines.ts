@@ -69,13 +69,13 @@ export const ROAD_LINES: RoadLine[] = [
     offset: 1.6,
   },
   // the light log fence over the drop below the finish (no guard rail there: map.ts NO_DROP_RAIL), gravel behind it, up
-  // to the finish junction's mouth
+  // to the hill road's mouth (4 195 m)
   {
     kind: 'fence',
     type: 'log',
     side: 'right',
     from: 4060,
-    to: 4198,
+    to: 4185,
     offset: 0.6,
   },
 ];

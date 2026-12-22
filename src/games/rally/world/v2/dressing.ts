@@ -463,7 +463,12 @@ export function netInstances(
         }
         const x = fr.x + fr.tz * worldT(w, fr.i, fr.f, t);
         const z = fr.z - fr.tx * worldT(w, fr.i, fr.f, t);
+        // (none in a mouth on its edge, `Way.mouthGaps`: the road joining it runs there)
+        const inMouth = w.mouthGaps?.some(
+          (g) => g.left === (side === 0) && s > g.from - 1 && s < g.to + 1,
+        );
         if (
+          !inMouth &&
           !blocked(x, z, 0.5) &&
           !onOther(x, z, net.surfaceAt(w, fr.i, fr.f, t), w, 0.5)
         ) {
@@ -771,6 +776,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
           const s0 = w.al.s[i0];
           const s1 = w.al.s[i1];
           const lane = w.wallLane[side][i0] === 1;
+          // (no parapet on it: the rail is what stops a car)
+          if (net.edgeWallAt(w, i0, side)) continue;
           along(
             w,
             s0,
