@@ -266,7 +266,10 @@ const MEDIAN_GORE_YIELD = 1.65;
  * (m) and the stage road's edge at most PLAIN_GORE_DH below or above it (a step the barrier hides), no wall between.
  */
 const PLAIN_GORE_MAX = 4.5;
-/** ... drawn MERGE_UNDERLAP (mesh.ts, 0.3 m) on past `Way.gore`'s edge: stored this much short, its edge at the centre. */
+/**
+ * ... drawn MERGE_UNDERLAP (mesh-base.ts, 0.3 m) on past `Way.gore`'s edge: stored this much short, its edge at the
+ * centre.
+ */
 const PLAIN_GORE_IN = 0.3;
 /** ... in runs of at least this many samples. */
 const PLAIN_GORE_RUN = 4;
@@ -566,7 +569,7 @@ const CROSS_ALONG = 0.86;
 const CROSS_RUN = 120;
 /** A decked median's widest reach between twin decks' edges (m, `medianDeckTop`). */
 const MEDIAN_DECK_REACH = 16;
-/** A wall's coping reaches this far behind its face (m, mesh.ts WALL_BACK). */
+/** A wall's coping reaches this far behind its face (m, mesh-base.ts WALL_BACK). */
 const SEAT_BACK = 3.1;
 /** Probes under a cut wall's coping for a road behind it (m past its face). */
 const SEAT_PROBES = [0.5, 1.2, 2, 2.6, SEAT_BACK];
@@ -2838,7 +2841,8 @@ export class Network {
   private medianBoxes?: [number, number, number, number][];
   /**
    * Top of the decked median between the stage road's deck and its other carriageway's (`medianDecks`, one structure:
-   * the slab `medianDecks` in mesh.ts draws) at (x, z): level from one deck's edge to the other's, undefined elsewhere.
+   * the slab `medianDecks` in mesh-decks.ts draws) at (x, z): level from one deck's edge to the other's, undefined
+   * elsewhere.
    */
   medianDeckTop(x: number, z: number): number | undefined {
     if (!this.medianDecks.length) return undefined;

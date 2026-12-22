@@ -110,7 +110,8 @@ export interface Template {
    */
   railStyle?: 'de';
   /**
-   * Shade of the slab's side at a kerbless pavement edge (mesh.ts `slabSkirt`; default 0.32, a city road's dark cut
+   * Shade of the slab's side at a kerbless pavement edge (mesh-ways.ts `slabSkirt`; default 0.32, a city road's dark
+   * cut
    * edge). A country road's worn asphalt edge meets the grass in the asphalt's own grey, no black outline.
    */
   skirtShade?: number;
