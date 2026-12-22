@@ -328,7 +328,7 @@ export interface Cockpit {
     back: [number, number, number, number];
     /** How far both front seats are lowered in the car (m; a rally fit, for a crew in helmets under a low roof). */
     drop?: number;
-    /** An imported model's parts that hold its seats: `drop` moves triangles of these alone, never the shell round them. */
+    /** An imported model's parts that hold its seats: `drop` moves seat pieces of these alone, never the shell. */
     parts?: string[];
   };
   /**
