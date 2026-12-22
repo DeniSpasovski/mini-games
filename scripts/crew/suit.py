@@ -186,8 +186,10 @@ def retarget(mesh, joints):
 
 def maps(folder, garment, out_dir):
     """The folds as a normal map, and a grey multiplier: ambient occlusion with the seams of the colour map."""
-    Image.open(f'{folder}/{garment}_normal.png').convert('RGB').resize((1024, 1024), Image.Resampling.LANCZOS).save(
-        f'{out_dir}/suit-normal.webp', quality=92, method=6)
+    normal = Image.open(f'{folder}/{garment}_normal.png').convert('RGB').resize((1024, 1024), Image.Resampling.LANCZOS)
+    # The garment maps carry their maker's address in one corner, where no cloth is unwrapped: blank it (flat here).
+    normal.paste((128, 128, 255), (0, 0, 220, 60))
+    normal.save(f'{out_dir}/suit-normal.webp', quality=92, method=6)
     size = (SHADE, SHADE)
     ao = np.asarray(Image.open(f'{folder}/{garment}_ao.png').convert('L').resize(size, Image.Resampling.LANCZOS),
                     np.float32) / 255
@@ -196,7 +198,6 @@ def maps(folder, garment, out_dir):
     # Stitching, buttons and pocket edges: what stands out from the cloth round it, not the cloth's own colour.
     seams = np.clip(1 + (np.asarray(colour, np.float32) - local) / (local + 24) * 0.45, 0.8, 1.12)
     shade = np.clip((0.45 + 0.55 * ao) * seams, 0, 1)
-    # The garment map carries its maker's address in one corner, where no cloth is unwrapped: blank it.
     shade[:SHADE // 32, :SHADE // 8] = 1
     out = Image.fromarray((shade * 255).astype(np.uint8))
     for name, *rect in NAMES:

@@ -27,7 +27,9 @@ const LEG = [
 const cache: (Surf | undefined)[] = [];
 
 /** The suit in the body's rest frame at a level of detail (0 = close up, 1 = mid range). Do not change it. */
-export function suitSurf(lod: number): Surf {
+export function suitSurf(level: number): Surf {
+  // Two levels are packed; anything further off takes the mid one.
+  const lod = Math.min(level, CREW_SUIT.lods.length - 1);
   let s = cache[lod];
   if (s) return s;
   const u8 = CREW_SUIT.lods[lod];
