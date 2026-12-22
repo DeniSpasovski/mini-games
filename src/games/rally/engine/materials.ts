@@ -1,3 +1,4 @@
+import { crewSuitMaterial } from './crew-suit-material';
 import {
   Color,
   DoubleSide,
@@ -47,6 +48,7 @@ export type MaterialId =
   | 'people'
   | 'people_flag'
   | 'crew_gloss'
+  | 'crew_suit'
   | 'flag'
   | 'fan_flag'
   | 'chevron'
@@ -377,6 +379,10 @@ export function getMaterial(id: MaterialId): Material {
       break;
     case 'people_flag':
       m = peopleFlagMaterial();
+      break;
+    case 'crew_suit':
+      // The race suit of a car's crew (builders/crew-suit.ts): vertex colours under its folds and shading maps.
+      m = crewSuitMaterial();
       break;
     case 'crew_gloss':
       // Painted helmet shells of a car's crew (builders/crew-helmet.ts): vertex colours under a gloss.

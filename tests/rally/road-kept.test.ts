@@ -1,0 +1,154 @@
+// A released v1 map moved onto the road network (`NetworkDef.stageKept`) keeps its drive: the same ground, the same
+// surfaces and the same solid things along the stage as before the move.
+import { describe, expect, test } from '@rstest/core';
+import { Vector3 } from 'three';
+import {
+  ajvatovciBase,
+  ajvatovciMap,
+} from '../../src/games/rally/maps/ajvatovci/map';
+import { SURFACES } from '../../src/games/rally/physics/surfaces';
+import type {
+  GroundSample,
+  StaticCollider,
+} from '../../src/games/rally/physics/types';
+import { ST_GROUND, worldT } from '../../src/games/rally/world/v2/network';
+import { inPolygon } from '../../src/games/rally/world/v2/alignment';
+import { turnsOf } from '../../src/games/rally/world/v2/turn-tracks';
+import { World } from '../../src/games/rally/world/world';
+
+describe('ajvatovci keeps its v1 drive on the road network', () => {
+  const v1 = new World(ajvatovciBase, ajvatovciBase.stages[0]);
+  const v2 = new World(ajvatovciMap, ajvatovciMap.stages[0]);
+  const sample = (): GroundSample => ({
+    height: 0,
+    normal: new Vector3(),
+    surface: SURFACES.tarmac,
+  });
+
+  test('ground height and surface are v1, on the road and round it', () => {
+    const a = sample();
+    const b = sample();
+    let worst = 0;
+    let surfaces = 0;
+    for (let d = 0; d < v1.road.length; d += 4) {
+      const s = v1.road.at(d);
+      for (const t of [-60, -25, -12, -6, -3, -1.5, 0, 1.5, 3, 6, 12, 25, 60]) {
+        const x = s.x + s.tz * t;
+        const z = s.z - s.tx * t;
+        v1.sampleGround(x, z, a);
+        v2.sampleGround(x, z, b);
+        worst = Math.max(worst, Math.abs(a.height - b.height));
+        if (a.surface.id !== b.surface.id) surfaces++;
+      }
+    }
+    expect(worst).toBeLessThan(0.001);
+    expect(surfaces).toBe(0);
+  });
+
+  test('nothing solid is new or gone within 8 m of the stage road', () => {
+    // (by place, within a metre: a tree's branches are many capsules, and its variant may be drawn differently)
+    const near = (w: World) => {
+      const found: StaticCollider[] = [];
+      const out: StaticCollider[] = [];
+      for (let d = 0; d < w.road.length; d += 4) {
+        const s = w.road.at(d);
+        const n = w.queryColliders(s.x, s.z, 8, out);
+        found.push(...out.slice(0, n));
+      }
+      return found;
+    };
+    const lone = (a: StaticCollider[], b: StaticCollider[]) =>
+      a.filter((c) => !b.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 1));
+    const before = near(v1);
+    const after = near(v2);
+    expect(before.length).toBeGreaterThan(100);
+    expect(lone(after, before)).toEqual([]);
+    expect(lone(before, after)).toEqual([]);
+  });
+
+  test('no house is lost to the network', () => {
+    const lost = (ajvatovciMap.buildings ?? []).filter(
+      (b) =>
+        v1.buildings.contains(b.x, b.z, 0.1) &&
+        !v2.buildings.contains(b.x, b.z, 0.1),
+    );
+    expect(lost).toEqual([]);
+  });
+
+  test('the network paving drives as tarmac', () => {
+    const g = sample();
+    let on = 0;
+    let all = 0;
+    for (const w of v2.gen.netField!.net.ways) {
+      if (w.stage || w.internal) continue;
+      const { al } = w;
+      for (let i = 0; i < al.n; i++) {
+        if (al.s[i] < w.cut0 || al.s[i] > al.length - w.cut1) continue;
+        const u = worldT(w, i, 0, 0);
+        v2.sampleGround(al.x[i] + al.tz[i] * u, al.z[i] - al.tx[i] * u, g);
+        if (g.surface.id === 'tarmac') on++;
+        all++;
+      }
+    }
+    expect(all).toBeGreaterThan(1000);
+    expect(on / all).toBeGreaterThan(0.98);
+  });
+
+  test('the network paving lies on that ground', () => {
+    const net = v2.gen.netField!.net;
+    const field = v2.gen.netField!;
+    let worst = 0;
+    let n = 0;
+    const check = (h: number, x: number, z: number) => {
+      // (the ground as driven and drawn: its 1 m grid)
+      worst = Math.max(worst, Math.abs(h - v2.heightfield.height(x, z)));
+      n++;
+    };
+    for (const w of net.ways) {
+      if (w.stage || w.internal) continue;
+      const { al } = w;
+      for (let i = 0; i < al.n; i++) {
+        if (al.s[i] < w.cut0 || al.s[i] > al.length - w.cut1) continue;
+        // (a deck keeps its own height)
+        if (w.st[i] !== ST_GROUND) continue;
+        for (const t of [-w.sec.paveR, 0, w.sec.paveL]) {
+          const u = worldT(w, i, 0, t);
+          check(
+            net.surfaceAt(w, i, 0, t),
+            al.x[i] + al.tz[i] * u,
+            al.z[i] - al.tx[i] * u,
+          );
+        }
+      }
+    }
+    for (const j of net.junctions)
+      for (let k = 0; k < j.poly.length; k += 2) {
+        const [x, z] = [j.poly[k], j.poly[k + 1]];
+        check(field.junctionHeight(j, x, z), x, z);
+      }
+    expect(n).toBeGreaterThan(1000);
+    expect(worst).toBeLessThan(0.05);
+  });
+
+  test('every side road turns onto the road it joins, on the paving', () => {
+    const net = v2.gen.net!;
+    const turns = turnsOf(v2, net);
+    const g = sample();
+    let on = 0;
+    let all = 0;
+    for (const { line } of turns)
+      for (const [x, z] of line) {
+        v2.sampleGround(x, z, g);
+        if (g.surface.id.startsWith('tarmac')) on++;
+        all++;
+      }
+    // (a middle line cuts a tight corner at most)
+    expect(on / all).toBeGreaterThan(0.9);
+    // each junction pad has one through it
+    const bare = net.junctions.filter(
+      (j) =>
+        !turns.some((t) => t.line.some(([x, z]) => inPolygon(j.poly, x, z))),
+    );
+    expect(bare.map((j) => [j.minX, j.minZ])).toEqual([]);
+  });
+});

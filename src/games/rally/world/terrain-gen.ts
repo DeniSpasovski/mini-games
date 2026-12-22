@@ -309,6 +309,40 @@ export interface ApproachSite {
   len: number;
 }
 
+/** `drivenGround` keeps this many metre points before it starts over. */
+const DRIVEN_POINTS = 400_000;
+
+/**
+ * The ground as it is driven and drawn: `gen`'s heights on the terrain's 1 m grid, flat triangles between (`Heightfield.height`).
+ * Paving laid on `gen.height` itself followed its steps where two roads' carves meet: a near-vertical face, a dark slit.
+ */
+function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
+  const at = new Map<number, number>();
+  const h = (i: number, j: number): number => {
+    const k = (i + 65536) * 131072 + j + 65536;
+    let v = at.get(k);
+    if (v === undefined) {
+      if (at.size > DRIVEN_POINTS) at.clear();
+      at.set(k, (v = Math.fround(gen.height(i, j))));
+    }
+    return v;
+  };
+  return (x, z) => {
+    const i = Math.floor(x);
+    const j = Math.floor(z);
+    const fx = x - i;
+    const fz = z - j;
+    const h00 = h(i, j);
+    const h11 = h(i + 1, j + 1);
+    if (fx > fz) {
+      const h10 = h(i + 1, j);
+      return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+    }
+    const h01 = h(i, j + 1);
+    return h00 + (h11 - h01) * fx + (h01 - h00) * fz;
+  };
+}
+
 export class TerrainGenerator {
   readonly road: Road;
   /** Stage-road deck surface above the street beneath (m). */
@@ -656,6 +690,7 @@ export class TerrainGenerator {
         natural,
         map.cityStreets,
       ));
+      if (map.network.stageKept) net.drape = drivenGround(this);
       const field = (this.netField = new NetField(net, natural));
       if (map.road.rockCuts?.stretches?.some((st) => st.mouth))
         field.rockFace = (x, z) => this.rockFaceAt(x, z);
@@ -2859,19 +2894,30 @@ export class TerrainGenerator {
    * On a bridge of the stage road this is the GROUND UNDER the deck (a street runs beneath it);
    * the deck itself is `deckHeightAt`.
    */
-  /** The New York ground rules hold here (`RoadDef.groundRules`, or a road network map). */
+  /** The New York ground rules hold here (`RoadDef.groundRules`, or a road network map with its own ground). */
   get nycGround(): boolean {
-    return !!this.net || this.map.road.groundRules === 'nyc';
+    return (
+      (!!this.net && !this.map.network?.pathsKept) ||
+      this.map.road.groundRules === 'nyc'
+    );
   }
 
   height(x: number, z: number): number {
-    if (this.netField) {
+    if (this.netField && !this.keptLand) {
       // (the road query too: the terrain mesh's splat reads `lastRoad` - stale, every vertex got the gravel shoulder)
       this.road.query(x, z, this.q);
       return this.netGround(x, z);
     }
     const h = this.heightUncapped(x, z);
     return this.capUnderDecks(x, z, this.walls ? this.applyWalls(x, z, h) : h);
+  }
+
+  /**
+   * A network map that keeps its v1 ground (`NetworkDef.stageKept`): every height and surface - the drive - is v1's,
+   * the network only draws on it.
+   */
+  get keptLand(): boolean {
+    return !!this.map.network?.stageKept;
   }
 
   /** The network's ground (`NetField.ground`). */
@@ -3770,7 +3816,7 @@ export class TerrainGenerator {
 
   /** Top surface: the deck of a stage-road bridge where there is one, else the ground (`height`). */
   surfaceHeight(x: number, z: number): number {
-    if (this.netField) {
+    if (this.netField && !this.keptLand) {
       const g = this.netGround(x, z);
       const t = this.netField.top(x, z);
       return t && t.h > g ? t.h : g;

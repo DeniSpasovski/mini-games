@@ -1,0 +1,35 @@
+{
+  "id": "ajvatovci",
+  "name": "Ajvatovci Hill",
+  "folder": "src/games/rally/maps/ajvatovci",
+  "networkOnly": true,
+  "routeFile": "stage-route.json",
+  "osm": { "source": "api" },
+  "origin": [42.004, 21.596],
+  "waypoints": [
+    [42.0001365, 21.5777226],
+    [42.0085904, 21.6141518]
+  ],
+  "osmBox": [-1900, 2200, -1100, 850],
+  "route": {
+    "width": 6.0
+  },
+  "routeSmoothSigma": 4,
+  "routeTolerance": 0.8,
+  "minCornerRadius": 13,
+  "corridor": {
+    "streets": 250,
+    "highways": 0
+  },
+  "trails": {
+    "kinds": ["path", "footway"],
+    "corridor": 300
+  },
+  "dropService": [
+    "parking_aisle",
+    "driveway",
+    "drive-through",
+    "emergency_access"
+  ],
+  "runout": 0
+}

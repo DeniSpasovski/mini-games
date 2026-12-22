@@ -1387,6 +1387,7 @@ export class RallyGame {
 
   private gaugeState: TyreGaugeState = {
     temps: [0, 0, 0, 0],
+    surfaces: [0, 0, 0, 0],
     window: TYRES.mixed.temp,
     brakes: [0, 0, 0, 0],
     discs: [0, 0, 0, 0],
@@ -1402,7 +1403,8 @@ export class RallyGame {
     const g = this.gaugeState;
     const temps = g.temps as number[];
     v.wheels.forEach((w, i) => {
-      temps[i] = w.temp;
+      temps[i] = w.coreTemp;
+      (g.surfaces as number[])[i] = w.surfaceTemp;
       (g.brakes as number[])[i] = brakeLevel(w.brakeTemp, w.brake);
       (g.discs as number[])[i] = w.brakeTemp;
     });
@@ -2528,8 +2530,9 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
     if (this.post)
       this.model.setGlassDepth(!(ahead && this.post.opts.motion > 0));
-    this.crew?.update(ahead ? Infinity : camDistance);
+    this.crew?.update(ahead ? Infinity : camDistance, dt * playback);
     this.crew?.steer(this.model.steeringAngle);
+    this.crew?.drive(v.drivetrain.gear, v.controls.handbrake);
     if (this.crew) this.crew.group.visible = !ahead;
 
     // --- streaming ----------------------------------------------------------------------------

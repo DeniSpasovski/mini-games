@@ -236,6 +236,7 @@ export const pezetka: CarDef = {
         cushion: 0.44,
         back: [-0.13, 0.5, -0.19, 0.95],
         drop: 0.13,
+        parts: ['src:int:pezetka_seats.png'],
       },
       wheel: { at: [0.27, 0.747, 0.537], r: 0.151, tilt: 20.7, pull: 0.08 },
       roof: 1.22,
