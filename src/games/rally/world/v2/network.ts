@@ -239,6 +239,8 @@ const GORE_MAX = 9;
  */
 const MEDIAN_GORE_MAX = 4.25;
 const MEDIAN_GORE_DH = 0.6;
+/** A paved median wavering this far (m) past its widest stays paved between two paved samples: no hole in it. */
+const MEDIAN_GORE_SLACK = 0.25;
 /** ... for a carriageway with its own median Jersey: up to where that Jersey yields to the stage road's (BARRIER_OFF + `barrierRuns` 1.2 m reach). */
 const MEDIAN_GORE_YIELD = 1.65;
 /**
@@ -3662,6 +3664,8 @@ export class Network {
       if (listed && (!this.pavedMedians.length || !w.sec.oneway)) continue;
       const n = w.al.n;
       let g: Way['gore'];
+      // samples just over the widest: [t, h, he], paved below where the median is paved on both sides of them
+      const wide = new Map<number, [number, number, number]>();
       for (let i = 0; i < n; i++) {
         // (on twin decks too: the median slab's top is this paving there, `medianDecks`)
         if (w.st[i] === ST_TUNNEL) continue;
@@ -3697,9 +3701,13 @@ export class Network {
             listed ? 0 : own ? MEDIAN_GORE_YIELD : MEDIAN_GORE_MAX,
             this.pavedMedianAt(p.s),
           );
-          if (gap < 0.05 || gap > max) continue;
+          if (gap < 0.05 || gap > max + MEDIAN_GORE_SLACK) continue;
           const he = this.surfaceAt(w, i, 0, w.sec.paveL);
           if (Math.abs(e.h - he) > MEDIAN_GORE_DH) continue;
+          if (gap > max) {
+            wide.set(i, [e.u + (w.sec.paveL - wp), e.h, he]);
+            continue;
+          }
           g ??= {
             t: new Float64Array(n).fill(NaN),
             h: new Float64Array(n),
@@ -3715,7 +3723,20 @@ export class Network {
           break;
         }
       }
-      if (g) w.gore = g;
+      if (!g) continue;
+      for (let i = 1; i < n; i++) {
+        if (!Number.isNaN(g.t[i - 1])) {
+          let j = i;
+          while (Number.isNaN(g.t[j]) && wide.has(j)) j++;
+          if (j === i || j >= n || Number.isNaN(g.t[j])) continue;
+          for (let k = i; k < j; k++) {
+            [g.t[k], g.h[k], g.he[k]] = wide.get(k)!;
+            g.side[k] = 1;
+            g.median![k] = 1;
+          }
+        }
+      }
+      w.gore = g;
     }
     // the shared Jersey in the middle of the paved median (drive video: one barrier, the same shoulder each side)
     const st = this.stage;
