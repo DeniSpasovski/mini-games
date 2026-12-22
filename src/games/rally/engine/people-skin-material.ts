@@ -104,15 +104,12 @@ export function scanMidMaterial(): Material {
   }));
 }
 
-const castCache = new Map<number, Material>();
+const castCache = new Map<string, Material>();
 
-/**
- * Material of a spectator of the cast (assets/builders/people-cast.ts): its own atlas (skin, clothes, hair), cut out
- * where the hair and lashes are see-through.
- */
-export function castMaterial(i: number): Material {
-  let m = castCache.get(i);
-  if (m) return m;
+const atlases = new Map<number, Texture | undefined>();
+
+function castAtlas(i: number): Texture | undefined {
+  if (atlases.has(i)) return atlases.get(i);
   let map: Texture | undefined;
   // No DOM in tests.
   if (typeof document !== 'undefined') {
@@ -123,14 +120,62 @@ export function castMaterial(i: number): Material {
     map.anisotropy = 4;
     map.colorSpace = SRGBColorSpace;
   }
+  atlases.set(i, map);
+  return map;
+}
+
+/**
+ * A head that turns to the car (`wsWatch`) while the body stays put: `headTurn` = the neck's x / z (in 2 m units) and
+ * how much the vertex goes with the head. Up to ~75 deg to a side; a car behind is let go.
+ */
+const HEAD_TURN_PARS = `#include <common>
+attribute vec3 headTurn;
+uniform vec4 wsWatch;
+float headYaw() {
+#ifdef USE_INSTANCING
+	mat4 m = modelMatrix * instanceMatrix;
+#else
+	mat4 m = modelMatrix;
+#endif
+	vec3 d = vec3(wsWatch.x - m[3].x, 0.0, wsWatch.y - m[3].z);
+	float a = atan(dot(d, normalize(m[0].xyz)), dot(d, normalize(m[2].xyz)) + 1e-5);
+	float near = 1.0 - smoothstep(wsWatch.w, wsWatch.w + 6.0, length(d));
+	return clamp(a, -1.3, 1.3) * (1.0 - smoothstep(1.9, 2.7, abs(a))) * near * wsWatch.z;
+}`;
+
+/**
+ * Material of a spectator of the cast (assets/builders/people-cast.ts): its own atlas (skin, clothes, hair), cut out
+ * where the hair and lashes are see-through. `low` = sitting or squatting: the head alone follows the car.
+ */
+export function castMaterial(i: number, low = false): Material {
+  const key = `${i}|${low}`;
+  let m = castCache.get(key);
+  if (m) return m;
   m = new MeshStandardMaterial({
-    map,
+    map: castAtlas(i),
     roughness: 0.86,
     alphaTest: 0.5,
     side: DoubleSide,
   });
-  m.onBeforeCompile = (shader) => addWorldUniforms(shader);
-  m.customProgramCacheKey = () => 'people_cast';
-  castCache.set(i, m);
+  m.onBeforeCompile = (shader) => {
+    addWorldUniforms(shader);
+    if (!low) return;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', HEAD_TURN_PARS)
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+	float headA = headTurn.z > 0.0 ? headYaw() * headTurn.z : 0.0;
+	mat2 headR = mat2(cos(headA), -sin(headA), sin(headA), cos(headA));
+	objectNormal.xz = headR * objectNormal.xz;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+	transformed.xz = headR * (transformed.xz - headTurn.xy * 2.0) + headTurn.xy * 2.0;`,
+      );
+  };
+  m.customProgramCacheKey = () => (low ? 'people_cast_low' : 'people_cast');
+  castCache.set(key, m);
   return m;
 }

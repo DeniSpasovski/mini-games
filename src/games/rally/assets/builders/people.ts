@@ -61,6 +61,7 @@ import {
   castGeometry,
   castPerson,
   castPose,
+  headTurnAttribute,
   settleLimbs,
 } from './people-cast';
 import type {
@@ -1617,7 +1618,16 @@ function castFigure(
     : [];
   const built = finishBody(props, posed, o, body);
   packNormals(built.scan!);
-  return nearParts(built, `cast|${cast}`, () => castMaterial(cast));
+  // Sitting and squatting: the body stays put, the head follows the car.
+  const low = !!posed.rest;
+  if (low)
+    built.scan!.setAttribute(
+      'headTurn',
+      headTurnAttribute(cast, lod, sp.lean, scale),
+    );
+  return nearParts(built, `${low ? 'castlow' : 'cast'}|${cast}`, () =>
+    castMaterial(cast, low),
+  );
 }
 
 /** Hairstyles by gender and length (people-hair.ts); repeats are weights. */

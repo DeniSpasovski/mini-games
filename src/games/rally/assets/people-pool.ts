@@ -13,6 +13,8 @@ export function materialOf(look: string): Material {
   if (look === 'crew_gloss') return getMaterial('crew_gloss');
   if (look === 'flag') return getMaterial('people_flag');
   if (look.startsWith('cast|')) return castMaterial(Number(look.slice(5)));
+  if (look.startsWith('castlow|'))
+    return castMaterial(Number(look.slice(8)), true);
   const [, model, ...tone] = look.split('|');
   return bodySkinMaterial(model as 'male' | 'female', tone.join('|'));
 }

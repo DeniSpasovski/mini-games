@@ -224,6 +224,33 @@ function restArms(i: number, p: BodyPose, rest: ArmRest): void {
   }
 }
 
+/**
+ * The `headTurn` attribute of a posed figure (engine/people-skin-material.ts): the neck's x / z, and each vertex's
+ * share of the head bone. `lean` = the torso's turn, `scale` = the figure's size.
+ */
+export function headTurnAttribute(
+  i: number,
+  lod: number,
+  lean: Matrix4,
+  scale: number,
+): BufferAttribute {
+  const m = mesh(i, lod);
+  const neck = new Vector3(...PEOPLE_CAST[i].joints.neck)
+    .applyMatrix4(lean)
+    .multiplyScalar(scale);
+  const unit = (v: number): number => Math.round((v / 2) * 32767);
+  const out = new Int16Array(m.n * 3);
+  for (let k = 0; k < m.n; k++) {
+    let head = 0;
+    for (let c = 0; c < 4; c++)
+      if (m.bone[k * 4 + c] === BONE.head) head += m.weight[k * 4 + c] / 255;
+    out[k * 3] = unit(neck.x);
+    out[k * 3 + 1] = unit(neck.z);
+    out[k * 3 + 2] = Math.round(Math.min(1, head) * 32767);
+  }
+  return new BufferAttribute(out, 3, true);
+}
+
 /** The posed figure of a person at a level of detail (0 = close up, 1 = mid range), in the pelvis frame. */
 export function castGeometry(
   i: number,

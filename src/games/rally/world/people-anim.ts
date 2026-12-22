@@ -1,5 +1,10 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { hash3 } from '../../../shared/rng';
+import {
+  SPECTATOR_SEATED_COUNT,
+  SPECTATOR_SEATED_FROM,
+} from '../assets/catalog';
+import { worldUniforms } from '../engine/world-shading';
 import { PEOPLE_ASSETS } from './corner-fans';
 import type { ScatterInstance } from './scatter';
 
@@ -7,6 +12,11 @@ import type { ScatterInstance } from './scatter';
 export const WATCH_RANGE = 45;
 /** Photographers keep the car centred from further out (m). */
 export const PHOTO_RANGE = 75;
+/** Sitting and squatting fans never turn their body: only their head follows, in the shader (`wsWatch`). */
+const isLow = (i: ScatterInstance): boolean =>
+  i.asset === 'spectator' &&
+  i.variant >= SPECTATOR_SEATED_FROM &&
+  i.variant < SPECTATOR_SEATED_FROM + SPECTATOR_SEATED_COUNT;
 /** People closer than this are registered with the streamer (their draw slot is tracked) so a turn shows at once. */
 const TRACK_RANGE = 170;
 const RELEASE_RANGE = 220;
@@ -40,7 +50,7 @@ export class PeopleAnimator {
 
   constructor(instances: Iterable<ScatterInstance>) {
     for (const inst of instances) {
-      if (!PEOPLE_ASSETS.includes(inst.asset)) continue;
+      if (!PEOPLE_ASSETS.includes(inst.asset) || isLow(inst)) continue;
       const photographer = inst.asset === 'photographer';
       const h =
         hash3(Math.floor(inst.x * 3), Math.floor(inst.z * 3), 17) / 4294967296;
@@ -78,6 +88,7 @@ export class PeopleAnimator {
     vz: number,
     setMatrix: (inst: ScatterInstance, m: Matrix4 | null) => void,
   ): void {
+    worldUniforms.wsWatch.value.set(carX, carZ, 1, WATCH_RANGE);
     for (const p of this.people) {
       const i = p.inst;
       const dx = carX - i.x;
@@ -115,6 +126,7 @@ export class PeopleAnimator {
 
   /** Everyone back to where the map put them. */
   reset(setMatrix: (inst: ScatterInstance, m: Matrix4 | null) => void): void {
+    worldUniforms.wsWatch.value.z = 0;
     for (const p of this.people) {
       p.yaw = p.base;
       if (p.tracked) setMatrix(p.inst, null);
