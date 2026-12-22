@@ -8,7 +8,8 @@ export const KERBED_H = 0.15;
 export const KERBED_IN = 0.15;
 
 /**
- * How far the grass of a kerbed island (`NetworkDef.kerbedIslands`, drawn by mesh.ts) stands over the paving under it at
+ * How far the grass of a kerbed island (`NetworkDef.kerbedIslands`, drawn by mesh-street-space.ts) stands over the
+ * paving under it at
  * `along` m of the stage road, `right` m right of its centre line; 0 off every island. For things that stand on it.
  */
 export function kerbedIslandLift(

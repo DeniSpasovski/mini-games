@@ -276,7 +276,7 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
           // (at its level = within ROAD_STEP: a wall between two roads further apart is the step between them)
           const o = field.sectionByOther(x, z, y, w, 0, ROAD_STEP);
           // (a way's joint end on the next way of the same road, wider there: that wall eases out to the wider
-          // one's line, mesh.ts `jointStep`)
+          // one's line, mesh-walls.ts `jointStep`)
           const end = i === 0 ? 0 : i === w.al.n - 1 ? 1 : null;
           const joint =
             end !== null &&

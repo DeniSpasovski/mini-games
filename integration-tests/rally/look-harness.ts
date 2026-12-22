@@ -53,6 +53,18 @@ const sha = (...parts: (string | ArrayBufferView)[]) => {
   return h.digest('hex').slice(0, 16);
 };
 
+/**
+ * A shader patch's source as written: the bundler names an imported binding after its module (`(0, _mod.f)`,
+ * `_mod__IMPORTED_MODULE_3__.X`), so moving code between files would change the hash with nothing drawn differently.
+ */
+const srcOf = (t: string) =>
+  t
+    .replace(/\(0,\s*[\w$]+\.([\w$]+)\)/g, '$1')
+    .replace(
+      /\b[\w$]*(?:IMPORTED_MODULE|_import_|__rspack)[\w$]*\.([\w$]+)/g,
+      '$1',
+    );
+
 /** A material's look: type, colours, the numbers and flags that change shading, its maps and shader patches. */
 const matSig = (m: Material): string => {
   const r = m as unknown as Record<string, unknown>;
@@ -114,7 +126,7 @@ const matSig = (m: Material): string => {
     );
   }
   parts.push(
-    `obc=${sha((r.onBeforeCompile as (() => void) | undefined)?.toString() ?? '')}`,
+    `obc=${sha(srcOf((r.onBeforeCompile as (() => void) | undefined)?.toString() ?? ''))}`,
   );
   let key: string;
   try {
@@ -124,7 +136,7 @@ const matSig = (m: Material): string => {
   } catch {
     key = 'throws';
   }
-  parts.push(`key=${sha(key)}`);
+  parts.push(`key=${sha(srcOf(key))}`);
   return parts.join(' ');
 };
 

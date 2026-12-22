@@ -1,4 +1,5 @@
 import { greenInSpring, seedingGrass } from '../shared/seasonal-grass';
+import { withProfile } from '../../world/v2/profiles';
 import { forestFloor } from '../shared/forest-floor';
 import {
   buildingsFromData,
@@ -1961,7 +1962,7 @@ const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
  */
 export const vodnoMap: MapDef = {
   ...base,
-  network: {
+  network: withProfile('checkedLine', {
     data: {
       ...net,
       nodes: stageNodes(net.nodes),
@@ -1979,12 +1980,6 @@ export const vodnoMap: MapDef = {
       ...CROSSROAD_PROPS.map(span),
     ],
     pack: 'mk-vodno',
-    // (the spots are the v1 road's checked line: its cuts through the spurs run up to ~8 m under the 30 m elevation
-    // data's smoothed land)
-    spotTrust: 9,
-    stageRibbon: true,
-    // (the land carved for the stage road: its dug banks, rock cuts and tipped fills as they are)
-    carvedLand: true,
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
     // landmark's asphalt, hairpin-islands.ts)
     levelGaps: ASPHALT_FILL,
@@ -1992,12 +1987,6 @@ export const vodnoMap: MapDef = {
     pavedLots: [START_LOT_PAVING],
     // (the drop's edge past the approach and the side road: a dirt shoulder under the rail, not the rail over the fall)
     shoulders: [{ line: EAST_SHOULDER, width: 1.8 }],
-    // (the rails, barrier rows and roadside rules open at the side roads' mouths)
-    sideMouths: true,
-    throughJunctions: true,
-    // (the stage road is drawn from the network's stage way, its lines paint on the curve: they keep their place
-    // where it widens)
-    stageOnNetwork: true,
     // (the big hairpin's islands and paving are the owner's drawing, landmarks/hairpin-islands.ts)
     islands: { except: [[2100, -110, 2200, -20]] },
     // the big hairpin's cut through the spur is the shale face (`road.rockCuts`, `trenchFills`), not a wall; the
@@ -2013,7 +2002,7 @@ export const vodnoMap: MapDef = {
         }),
       ),
     ],
-  },
+  }),
   road: stageRoad,
   // (the network's streets carry their own kerbs and sidewalks: here only the start street's sidewalk along the stage
   // road, in front of the garden walls)

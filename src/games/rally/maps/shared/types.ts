@@ -1109,7 +1109,7 @@ export interface RoadDef {
   };
   /**
    * No worn earth strip or gravel spill painted beside the road: the gravel's own loose stones run straight into the
-   * grass (a surveyed gravel stage, whose ribbon draws its edge band: world/v2/mesh.ts GRAVEL_OUT).
+   * grass (a surveyed gravel stage, whose ribbon draws its edge band: world/v2/mesh-ways.ts GRAVEL_OUT).
    */
   cleanVerge?: boolean;
   /**

@@ -306,11 +306,13 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
 
 1. Import: config `scripts/realmap/<id>.json` (`waypoints`, `osmBox`, `corridor`, `terrainFrom`) +
    `python scripts/realmap/network.py <config>` -> `network.json`, `route.json`, `data.json`, `horizon.json` in the map folder.
-2. Map file: `network: { data, patches, pack }`, `road.points` = `network.stage.cps` (the stage road's alignment only).
+2. Map file: `network: withProfile('network', { data, patches, pack })` (a road profile, `world/v2/profiles.ts`: pick
+   one, don't set its switches one by one), `road.points` = `network.stage.cps` (the stage road's alignment only).
 3. Hand edits = patch ops in `network-patches.json` by OSM id (`moveNode`, `dropEdge`, `setTemplate`, `pinHeight`, ...);
    ids survive a re-import, unknown ones fail `tests/rally/network-v2.test.ts`.
 4. A road class looks / builds wrong everywhere: change its template (`world/v2/templates.ts`), not a site. A rule is wrong:
-   fix it in `network.ts` / `field.ts` and run `network-v2`, `world` and `stage -t <id>`. `Network.debug` (`base`, `dips`)
+   fix it in `network.ts` / `field.ts` / `mesh-<stage>.ts` and run `network-v2`, `world`, `road-geometry` and
+   `stage -t <id>`. `Network.debug` (`base`, `dips`)
    and `window.__mapViewer.world.gen.net` in the map viewer show what the solver did at a spot; review from 50-170 m up
    with camera links (`cam`, `look`, `fov`), shots in `sources/maps/<map>/`.
 5. Debug in the viewer: `__mapViewer.world.gen.net` (ways, nodes, junctions, crossings), `gen.netField.top(x, z, y)` /
@@ -342,7 +344,7 @@ Every item below was a manual fix after the owner drove the stage. Do them while
   asphalt road", "nothing grows or stands on a raised bed"). Gravel and earth roads keep their own tufts.
 - **Lay surfaces on the drawn terrain, not the exact land.** The terrain mesh is 1 m cells, bilinear between corners,
   and stands above `field.ground` between them: slabs, mouths and pads placed on `ground` show holes and stair steps of
-  earth. Use the mesh's height (`meshHeight` in `mesh.ts`) plus a few cm.
+  earth. Use the mesh's height (`meshHeight` in `v2/mesh-ways.ts`) plus a few cm.
 - **Walls and banks as in the photos.** Check each retaining wall's height and top width against street-level pictures
   (a village wall has a thin stone top with earth behind it, not a 3 m slab); the stage's own cuts may be earth banks
   (`daylight.maxCut` high). Rails in the national style, open where the verge is open (`wallStyles` barrier 'none').
