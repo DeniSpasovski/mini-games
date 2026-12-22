@@ -612,6 +612,11 @@ export interface NetworkDef {
     islands?: { kind: string; pts: number[] }[];
     /** OSM zebra crossings over it (x, z polylines): NYC ladder bars painted across each, inside the area. */
     crosswalks?: number[][];
+    /**
+     * Its painted lines traced on the aerial (x, z polylines): white, or `yellow`, `width` m (0.15). The ramps ending on
+     * it (no sidewalk) keep theirs up to its rim then, in place of running on over its paving.
+     */
+    lines?: { pts: number[]; yellow?: boolean; width?: number }[];
   }[];
   /**
    * Boxes [x0, x1, z0, z1] where the survey's spot heights (`survey.heights`, the city's aerial spot elevations) lie on
