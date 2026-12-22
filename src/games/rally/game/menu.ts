@@ -10,6 +10,8 @@ import {
 import type { CarDef } from '../cars/shared/types';
 import {
   loadQuality,
+  gpuName,
+  isIntegratedGpu,
   needsAutoQuality,
   qualityForFrameMs,
   QUALITY,
@@ -679,7 +681,10 @@ class MainMenu {
     // First visit with no quality chosen: measure the picking screens, the stage then starts on the result.
     if ((screen === 'map' || screen === 'car') && needsAutoQuality())
       this.showroom.measureFrameTime((ms) => {
-        const q = qualityForFrameMs(ms);
+        const q = qualityForFrameMs(
+          ms,
+          isIntegratedGpu(gpuName(this.showroom.renderer.getContext())),
+        );
         saveAutoQuality(q);
         // High also draws objects Far and renders for HDR, unless the player already set either.
         if (q === 'high') {
@@ -1811,6 +1816,7 @@ export function buildOptions(opts: {
         ['100', '100%'],
         ['85', '85%'],
         ['70', '70%'],
+        ['50', '50%'],
       ] as [RenderScale, string][],
       s.renderScale,
       (v) => set({ renderScale: v }),

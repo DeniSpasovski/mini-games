@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { withProfile } from '../../world/v2/profiles';
 import { buildingsFromData } from '../shared/real-map';
 import type {
   PropPlacement,
@@ -197,7 +198,7 @@ export const rattlerMap: MapDef = {
     // (white pine discs read teal-blue from above: a muted green a little lighter than the hemlock's)
     colorAs: { white_pine: '#384836' },
   },
-  network: {
+  network: withProfile('network', {
     data: network as unknown as NetworkData,
     pack: 'pa-forest',
     surveyed: {
@@ -226,7 +227,7 @@ export const rattlerMap: MapDef = {
         ],
       },
     },
-  },
+  }),
   buildings: buildingsFromData(data.buildings),
   horizon: horizon as HorizonDef,
   terrain: {
@@ -1029,6 +1030,15 @@ export const rattlerMap: MapDef = {
     { asset: 'forest_sign', along: 4946, lateral: -3.3, rotY: 180, variant: 5 },
     { asset: 'forest_sign', along: 4955, lateral: -3.4, rotY: 180, variant: 6 },
     { asset: 'forest_sign', along: 5785, lateral: 3.6, rotY: 180, variant: 7 },
+    // short cut logs stacked beside the stop (the 5 760 m onboard): the shared log stack at 0.6 scale (2.4 m logs)
+    {
+      asset: 'log_stack',
+      x: -1881.6,
+      z: -1740,
+      rotY: 100,
+      scale: 0.6,
+      variant: 1,
+    },
   ],
   country: 'us',
 };

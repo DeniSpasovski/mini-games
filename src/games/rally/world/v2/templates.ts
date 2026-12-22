@@ -85,6 +85,11 @@ export interface Template {
    */
   vergePlants?: boolean;
   pave: ElemMat;
+  /**
+   * Under a map's own stage ribbon: paved in the stage road's tarmac where it lies beside it (a lane of the same road
+   * widening at a junction), not a side road's tile.
+   */
+  stageTarmac?: boolean;
   surface: SurfaceId;
   /** Paint: motorway edge lines (yellow left, white right) / NYC street centre line. */
   edgeLines: boolean;
@@ -105,6 +110,12 @@ export interface Template {
    */
   railStyle?: 'de';
   /**
+   * Shade of the slab's side at a kerbless pavement edge (mesh-ways.ts `slabSkirt`; default 0.32, a city road's dark
+   * cut
+   * edge). A country road's worn asphalt edge meets the grass in the asphalt's own grey, no black outline.
+   */
+  skirtShade?: number;
+  /**
    * The side roads, lanes and tracks meeting this stage road end at its edge, at its level (a country road's T
    * junctions), instead of being moved off it beside it (a parkway's streets, which never touch it).
    */
@@ -119,6 +130,16 @@ export interface Template {
   tolerance?: number;
   /** Superelevation: max banking in bends (0 = none). */
   bank: number;
+  /**
+   * A two-way road banks too (a country road's superelevation: the outer half's crown turns up, then the whole
+   * pavement leans to the inside of the bend up to `bank`); by default only one-way carriageways bank.
+   */
+  twoWayBank?: boolean;
+  /**
+   * A footpath / hiking trail: it never gets a retaining wall (earth banks only) and its bed is no road level for
+   * another way's walls (a trail above a road's cut is part of the bank).
+   */
+  footpath?: boolean;
   /** Free height a structure over this road must leave (m, surface to soffit). */
   clearance: number;
   /** Deck look when this road crosses over something. */
@@ -168,6 +189,18 @@ const STREET_DAYLIGHT: Daylight = {
   fence: 'none',
 };
 
+/** North Macedonian town streets and village lanes on a hillside: dug earth banks and tipped fills, a stone wall only
+ * where a garden terrace stands higher than a storey. */
+const MK_DAYLIGHT: Daylight = {
+  cut: 1.2,
+  maxCut: 5,
+  fill: 1.5,
+  maxFill: 5,
+  wall: 'stone',
+  wallOffset: 0.3,
+  fence: 'none',
+};
+
 const BASE: Omit<Template, 'id'> = {
   rank: 3,
   laneW: 3.0,
@@ -194,6 +227,9 @@ const BASE: Omit<Template, 'id'> = {
   treeEvery: 0,
   parked: 0.55,
 };
+
+/** A country road's slab side (`Template.skirtShade`): the worn asphalt edge, a shade darker than the top. */
+const COUNTRY_SKIRT = 0.8;
 
 const t = (id: string, o: Partial<Template>): Template => ({
   ...BASE,
@@ -500,6 +536,35 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // North Macedonia: a hiking trail / footpath through the woods: terrain only (shaped + dirt splat), no mesh.
+    t('mk_trail', {
+      rank: 0,
+      footpath: true,
+      laneW: 1.4,
+      lanes: [1, 0],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.1,
+      pave: 'terrain',
+      surface: 'dirt',
+      centreLine: 'none',
+      smoothing: 15,
+      maxGrade: 0.45,
+      // (earth banks only: a trail never gets a wall)
+      daylight: {
+        cut: 1.2,
+        maxCut: 60,
+        fill: 1.5,
+        maxFill: 60,
+        wall: 'stone',
+        wallOffset: 0.3,
+        fence: 'none',
+      },
+      lampEvery: 0,
+      parked: 0,
+    }),
     t('mk_hill_gravel', {
       rank: 5,
       laneW: 2.6,
@@ -526,6 +591,117 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // Vodno's hill road (maps/vodno): old two-lane tarmac, 5.8-6.4 m (the stage's surveyed widths narrow this
+    // template's 9.3 m, the crossroad's turning lane), a gravel verge, dug earth banks and tipped fills to the slopes
+    // (no walls: the map's own rock cuts and retaining walls stand where the references show them), the bends banked.
+    t('mk_vodno_stage', {
+      rank: 7,
+      laneW: 4.65,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.9,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'none',
+      daylight: {
+        cut: 1.1,
+        maxCut: 60,
+        fill: 1.25,
+        maxFill: 60,
+        wall: 'stone',
+        wallOffset: 0.4,
+        fence: 'none',
+      },
+      smoothing: 40,
+      maxGrade: 0.12,
+      tolerance: 0.3,
+      bank: 0.05,
+      twoWayBank: true,
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // The Vodno neighbourhood's streets at the stage start: kerbs, 1.4 m sidewalks, lamps.
+    t('mk_town_street', {
+      rank: 4,
+      laneW: 2.9,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0.15,
+      sidewalkW: 1.4,
+      vergeW: 0.4,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'none',
+      daylight: MK_DAYLIGHT,
+      smoothing: 30,
+      maxGrade: 0.16,
+      lampEvery: 38,
+      parked: 0,
+    }),
+    // A one-way lane beside the Vodno hill road where it is channelised (the big hairpin's outer lanes): the hill road's
+    // tarmac, 3.6 m, no kerbs (the islands between are the map's own).
+    t('mk_vodno_lane', {
+      rank: 6,
+      laneW: 3.6,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      // (the tarmac runs on past the lane to the outer edge's rail, the aerial: the lane is painted, not kerbed)
+      shoulder: [0, 2.6],
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.6,
+      pave: 'asphalt',
+      stageTarmac: true,
+      surface: 'tarmac',
+      centreLine: 'none',
+      // (the hill road's own banks: the map's rock faces and fills, never a built wall)
+      daylight: {
+        cut: 1.1,
+        maxCut: 60,
+        fill: 1.25,
+        maxFill: 60,
+        wall: 'stone',
+        wallOffset: 0.4,
+        fence: 'none',
+      },
+      smoothing: 20,
+      maxGrade: 0.16,
+      lampEvery: 0,
+      parked: 0,
+    }),
+    t('mk_vodno_link', {
+      rank: 6,
+      laneW: 3.6,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.6,
+      pave: 'asphalt',
+      stageTarmac: true,
+      surface: 'tarmac',
+      centreLine: 'none',
+      // (the hill road's own banks: the map's rock faces and fills, never a built wall)
+      daylight: {
+        cut: 1.1,
+        maxCut: 60,
+        fill: 1.25,
+        maxFill: 60,
+        wall: 'stone',
+        wallOffset: 0.4,
+        fence: 'none',
+      },
+      smoothing: 20,
+      maxGrade: 0.16,
+      lampEvery: 0,
+      parked: 0,
+    }),
     t('mk_village_street', {
       rank: 3,
       laneW: 2.8,
@@ -538,6 +714,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       pave: 'asphalt',
       surface: 'tarmac_gravel',
       centreLine: 'none',
+      daylight: MK_DAYLIGHT,
       smoothing: 30,
       maxGrade: 0.16,
       lampEvery: 0,
@@ -630,6 +807,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     // paved strip outside each edge line), white edge lines, no centre line (2024 aerial photo), guard rails on both
     // sides nearly all the way (a hill-climb course).
     t('de_landstrasse', {
+      skirtShade: COUNTRY_SKIRT,
       rank: 7,
       // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
       cornerR: 12,
@@ -675,6 +853,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     // The other state / district roads (the valley road at the start, the ridge road at the top): dashed white centre
     // line, white edge lines.
     t('de_landstrasse_side', {
+      skirtShade: COUNTRY_SKIRT,
       rank: 6,
       // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
       cornerR: 12,
@@ -712,6 +891,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     }),
     // A village street in Steinbach: narrow asphalt, no paint, no kerb, a grass or gravel strip by the fences.
     t('de_village_street', {
+      skirtShade: COUNTRY_SKIRT,
       rank: 3,
       laneW: 2.5,
       lanes: [1, 1],
@@ -723,6 +903,14 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       pave: 'asphalt',
       surface: 'tarmac_gravel',
       centreLine: 'none',
+      // (its cut and fill as a town street's; its retaining walls the village's: stone with a thin top, grass behind -
+      // the town street's concrete with a 3 m cap stood as a stone block at the 3 770 m wall's end)
+      daylight: {
+        ...STREET_DAYLIGHT,
+        wall: 'stone',
+        cap: 'lawn',
+        coping: 0.35,
+      },
       smoothing: 30,
       maxGrade: 0.18,
       lampEvery: 0,
@@ -837,6 +1025,24 @@ const PACKS: Record<PackId, Pack> = {
     },
     fallback: 'mk_village_street',
   },
+  // Vodno (maps/vodno): the hill road, the town's kerbed streets, lanes and forest tracks.
+  'mk-vodno': {
+    stage: 'mk_vodno_stage',
+    twin: 'mk_vodno_stage',
+    byKind: {
+      secondary: 'mk_town_street',
+      tertiary: 'mk_town_street',
+      tertiary_link: 'mk_town_street',
+      unclassified: 'mk_village_street',
+      residential: 'mk_town_street',
+      living_street: 'mk_town_street',
+      service: 'mk_village_street',
+      track: 'mk_hill_gravel',
+      path: 'mk_trail',
+      footway: 'mk_trail',
+    },
+    fallback: 'mk_village_street',
+  },
   'pa-forest': {
     stage: 'pa_gravel',
     twin: 'pa_gravel',
@@ -931,15 +1137,15 @@ export interface SectionOpts {
   deck?: boolean;
 }
 
-/** The section of a way: lanes from its tags (else the template's), parking / sidewalks unless a side faces a road. */
-/** The most a surveyed curb-to-curb width may widen a template's pavement (an OSM width tag: 1.4). */
-const WIDTH_SURVEY_MAX = 1.6;
-
-export function buildSection(tpl: Template, o: SectionOpts): Section {
-  const tg = o.tags;
+/** Travel lanes [with, against] the way's direction: from its tags, else the template's. */
+export function lanesOf(
+  tpl: Template,
+  oneway: boolean,
+  tg: TagSet,
+): [number, number] {
   let lanesF: number;
   let lanesB: number;
-  if (o.oneway) {
+  if (oneway) {
     lanesF = tg.lanesFwd ?? tg.lanes ?? tpl.onewayLanes;
     lanesB = 0;
   } else if (tg.lanesFwd !== undefined || tg.lanesBack !== undefined) {
@@ -949,8 +1155,16 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
     lanesF = Math.max(1, Math.ceil(tg.lanes / 2));
     lanesB = Math.max(1, tg.lanes - lanesF);
   } else [lanesF, lanesB] = tpl.lanes;
-  lanesF = Math.max(1, Math.min(6, lanesF));
-  lanesB = Math.max(0, Math.min(6, lanesB));
+  return [Math.max(1, Math.min(6, lanesF)), Math.max(0, Math.min(6, lanesB))];
+}
+
+/** The section of a way: lanes from its tags (else the template's), parking / sidewalks unless a side faces a road. */
+/** The most a surveyed curb-to-curb width may widen a template's pavement (an OSM width tag: 1.4). */
+const WIDTH_SURVEY_MAX = 1.6;
+
+export function buildSection(tpl: Template, o: SectionOpts): Section {
+  const tg = o.tags;
+  const [lanesF, lanesB] = lanesOf(tpl, o.oneway, tg);
   const lw = tpl.laneW;
   // Travel lanes: two-way = back lanes left of the reference line (the centre line), forward lanes right of it;
   // one-way = the lanes centred on it.

@@ -250,6 +250,54 @@ export const bimmerM3: CarDef = {
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
     doorBadge: { z: 0.27, y: 0.61, tilt: 1.9 },
+    // The print model's wipers are fused into its scuttle: they go (the scuttle stays) and ours take their place
+    // (cars/shared/wipers.ts `build`): the E46's pair, both parked toward the passenger side.
+    wipers: {
+      parts: ['trim'],
+      build: true,
+      scuttle: [1.4726, -0.6282, -0.2106],
+      arms: [
+        {
+          pivot: [-0.01, 0.915, 0.9],
+          axis: [-0.117, 0.845, 0.521],
+          lines: [
+            [
+              [-0.76, 0.762],
+              [-0.65, 0.803],
+              [-0.55, 0.84],
+              [-0.45, 0.864],
+              [-0.35, 0.873],
+              [-0.25, 0.882],
+              [-0.1, 0.886],
+              [0, 0.89],
+            ],
+          ],
+          blade: [
+            [-0.17, 0.83],
+            [-0.6, 0.755],
+          ],
+          sweep: 90,
+        },
+        {
+          pivot: [0.52, 0.895, 0.86],
+          axis: [0.039, 0.848, 0.528],
+          lines: [
+            [
+              [-0.1, 0.886],
+              [0, 0.88],
+              [0.2, 0.866],
+              [0.4, 0.84],
+              [0.56, 0.835],
+            ],
+          ],
+          blade: [
+            [0.42, 0.79],
+            [-0.12, 0.815],
+          ],
+          sweep: 80,
+        },
+      ],
+    },
     // No `suspension`: the mesh models its own arms / hubs inside closed wheel wells.
     gltf: {
       file: 'bimmer_m3.glb',

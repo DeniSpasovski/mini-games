@@ -1720,6 +1720,24 @@ export const parkPlants = (lot: Lot): ParkPlant[] => {
   return plantsOf.get(lot) ?? [];
 };
 
+/** The Sredno stairs' footprint with their handrails, 0.8 m round them (local frame of the lot's site): no scatter on them. */
+export function srednoStairsArea(): V2[] {
+  layout(SREDNO);
+  const s = stairs.get(SREDNO);
+  if (!s) return [];
+  const [dx, dz] = s.dir;
+  const len = s.count * s.run;
+  const half = s.width / 2 + 0.8;
+  return (
+    [
+      [-0.8, -half],
+      [len + 0.8, -half],
+      [len + 0.8, half],
+      [-0.8, half],
+    ] as const
+  ).map(([a, o]): V2 => [s.p[0] + dx * a - dz * o, s.p[1] + dz * a + dx * o]);
+}
+
 // ---- Drawing ------------------------------------------------------------------------------------------------
 
 /** Height of the ground (levelled terrain) at a local point of the lot's site, relative to the site's base. */

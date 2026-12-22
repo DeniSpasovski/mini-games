@@ -1,4 +1,5 @@
 import { chicaneProps } from '../shared/chicane';
+import { withProfile } from '../../world/v2/profiles';
 import { forestEdge } from '../shared/forest-edge';
 import { buildingsFromData } from '../shared/real-map';
 import type {
@@ -240,6 +241,11 @@ const FLOWER_BED = { x: -498.3, z: 190.1, r: 2.9, h: 0.35 };
 /** ... the paved yard round it, from the road's edge to the lane behind it (state aerial 2024). */
 const YARD = [-501.7, 183.2, -495.2, 183.2, -495.2, 200.6, -501.7, 200.6];
 
+/** ... its paving, up to the lane's bend. */
+const YARD_PAVING = [
+  -501.7, 183.2, -494.9, 183.2, -495.25, 189, -495.2, 200.6, -501.7, 200.6,
+];
+
 /** ... levelled with the road's edge. */
 const FORECOURT: PadDef = {
   name: 'yard 2,090 m',
@@ -284,6 +290,31 @@ const RECOVERY: [number, number, number, number][] = [
 const CHICANES: ChicaneDef[] = [
   { at: 2350, first: -1 },
   { at: 4836, first: 1 },
+];
+
+/**
+ * Roadside furniture from OpenStreetMap (stops, the rock) and the 2024 aerial photo (the log stack): the bus stops of
+ * Steinbach and the Luther memorial are poles (no shelter), the stop at the top has a shelter on the car park's edge;
+ * "Der Brillant", a large granite boulder brought here around 1920, stands on the triangle island of the ridge junction;
+ * spruce logs are stacked along the forest track at 5,451 m.
+ */
+const ROADSIDE: PropPlacement[] = [
+  { asset: 'bus_stop_sign', along: 1715.7, lateral: 8.5 },
+  { asset: 'bus_stop_sign', along: 1781.6, lateral: -6 },
+  { asset: 'bus_stop_sign', along: 3474.7, lateral: 5.6 },
+  { asset: 'bus_shelter', along: 5555.5, lateral: 6.4, rotY: -90 },
+  { asset: 'bus_stop_sign', along: 5551, lateral: 4.6 },
+  {
+    asset: 'rock_boulder',
+    x: 979.4,
+    z: -1802,
+    rotY: 30,
+    scale: 2,
+    variant: 2,
+  },
+  // (two piles along the track, the second turned end for end; a multi-variant asset needs its variant set)
+  { asset: 'log_stack', x: 911.9, z: -1730, rotY: 27, variant: 0 },
+  { asset: 'log_stack', x: 917.7, z: -1732.9, rotY: 207, variant: 0 },
 ];
 
 /** Left of travel = +1. */
@@ -388,7 +419,7 @@ export const glasbachMap: MapDef = {
     crowns: 1.3,
     turned: 0.5,
   },
-  network: {
+  network: withProfile('network', {
     data: network as unknown as NetworkData,
     pack: 'de-forest',
     patches: [
@@ -409,12 +440,15 @@ export const glasbachMap: MapDef = {
     // no rail on the right for the last stretch to the finish and past it: a grass verge with delineator posts (onboard
     // video, 2:24-2:26)
     mouthCorners: MOUTH_CORNERS,
+    levelForks: true,
+    // (the side street is cut in right below the road's edge)
+    edgeWalls: [{ from: 874, to: 904, side: 'right' }],
     // the raised round flower bed at 2,090 m right, its dark low wall on the road side (state aerial 2024)
     beds: [
       {
         ...FLOWER_BED,
         wall: { from: 130, to: 230, h: 0.6 },
-        paving: YARD,
+        paving: YARD_PAVING,
       },
     ],
     wallStyles: [
@@ -427,7 +461,7 @@ export const glasbachMap: MapDef = {
       // no rail in front of the paved yard at 2,090 m (state aerial 2024)
       { from: 2078, to: 2096, barrier: 'none', carriageway: 'stage' },
     ],
-  },
+  }),
   // (wall heights from the state's LoD2 models: eaves over the lowest ground of each footprint)
   buildings: buildingsFromData(data.buildings).map((b) => ({
     ...b,
@@ -930,6 +964,22 @@ export const glasbachMap: MapDef = {
       wheels: [3, 1.1] as [number, number],
       variant: i,
     })),
+    // the start (2026 onboard): the light post with its countdown clock just past the line on the right, the
+    // officials' container beside the road a little further on, a scaffold tower with flags behind the crowd
+    { asset: 'start_lights', along: 24, lateral: -(HALF + 0.7), rotY: 180 },
+    {
+      asset: 'office_container',
+      along: 47,
+      lateral: -(HALF + RAIL + 2.2),
+      rotY: 90,
+    },
+    {
+      asset: 'scaffold_tower',
+      along: 4,
+      lateral: -(HALF + RAIL + 4),
+      rotY: 90,
+      variant: 0,
+    },
     // the start: tents and a food stand on the lot right of the road
     ...gazebos(20, -1, 4, 4),
     ...foodStand(60, -1, 7),
@@ -954,6 +1004,7 @@ export const glasbachMap: MapDef = {
     ...gazebos(5150, -1, 4, 4),
     ...foodStand(5200, 1, 6),
     ...MARSHALS.flatMap(([a, s]) => marshalPost(a, s)),
+    ...ROADSIDE,
   ],
   country: 'de',
 };

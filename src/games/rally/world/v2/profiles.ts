@@ -1,0 +1,53 @@
+import type { NetworkDef } from './types';
+
+/**
+ * Road profiles: the network's build rules that come as a set (`NetworkDef` switches), named by the kind of map, so a
+ * new map picks one instead of turning the switches on one by one (`withProfile`). A map overrides a field only where
+ * it must, with a one-line reason beside it.
+ */
+export type RoadRules = Pick<
+  NetworkDef,
+  | 'spotTrust'
+  | 'stageRibbon'
+  | 'stageOnNetwork'
+  | 'carvedLand'
+  | 'sideMouths'
+  | 'throughJunctions'
+  | 'islands'
+  | 'goreHatch'
+>;
+
+export const ROAD_PROFILES = {
+  /**
+   * The template's roads throughout (Glasbach, Rattler): the stage way is paved and lined like every other way from its
+   * template, junctions are pads, the land is the network's own daylight.
+   */
+  network: {},
+  /** `network` on a city parkway with ramps (Jackie): the ramps' gores hatched in white. */
+  city: { goreHatch: true },
+  /**
+   * A stage on a checked line (Vodno): the map's own stage ribbon (tarmac, lines and patches it already checked against
+   * the references) drawn from the network's stage way with its lines as paint on the curve; the land carved by the
+   * stage's own cut and fill rules; side ways meet the stage road in v1-style mouths; through junctions; islands from
+   * the lanes; survey spots trusted to the depth of the v1 road's cuts.
+   */
+  checkedLine: {
+    spotTrust: 9,
+    stageRibbon: true,
+    stageOnNetwork: true,
+    carvedLand: true,
+    sideMouths: true,
+    throughJunctions: true,
+    islands: true,
+  },
+} satisfies Record<string, RoadRules>;
+
+export type RoadProfileId = keyof typeof ROAD_PROFILES;
+
+/** A map's network on a profile: the profile's rules, then the map's own fields (an override wins). */
+export function withProfile(
+  profile: RoadProfileId,
+  def: Omit<NetworkDef, 'profile'>,
+): NetworkDef {
+  return { ...ROAD_PROFILES[profile], ...def, profile };
+}

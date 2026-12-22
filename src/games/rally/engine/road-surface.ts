@@ -15,6 +15,7 @@ import {
 } from '../world/road-litter';
 import { GROUND_LAYER, GROUND_MEAN, GROUND_SCAN } from './ground-textures';
 import {
+  DataArrayTexture,
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -30,6 +31,7 @@ import {
 import type { MapDef } from '../maps/shared/types';
 import { loadQuality } from './quality';
 import { getTexture } from './textures';
+import { type Surfacing, SURFACINGS } from '../world/v2/props';
 
 /**
  * Baked asphalt for the paved roads: a colour map plus a normal map with the roughness packed in its alpha, per road
@@ -45,6 +47,8 @@ export type RoadSurfaceId =
   | 'road_tarmac_plain_junction'
   | 'road_tarmac_lines'
   | 'road_tarmac_new'
+  | 'road_tarmac_new_junction'
+  | 'road_tarmac_new_plain'
   | 'road_tarmac_plain'
   | 'road_tarmac_plain_kerbed'
   | 'road_city'
@@ -61,6 +65,8 @@ export const ROAD_SURFACE_LEN: Record<RoadSurfaceId, number> = {
   road_tarmac_plain_junction: 7,
   road_tarmac_lines: 7,
   road_tarmac_new: 7,
+  road_tarmac_new_junction: 7,
+  road_tarmac_new_plain: 7,
   road_tarmac_plain: 7,
   road_tarmac_plain_kerbed: 7,
   road_city: 8,
@@ -90,6 +96,8 @@ export const JUNCTION_OF = JUNCTION_ASPHALT as Partial<
 const TONE: Partial<Record<RoadSurfaceId, number>> = {
   road_tarmac_lines: 0.6,
   road_tarmac_new: 0.35,
+  road_tarmac_new_junction: 0.35,
+  road_tarmac_new_plain: 0.35,
   road_tarmac_plain: 0.6,
   road_tarmac_plain_kerbed: 0.6,
 };
@@ -115,6 +123,8 @@ const TINT: Partial<Record<RoadSurfaceId, readonly [number, number, number]>> =
     ),
     // (the fresh tile is baked dark already: a touch warmer, not darker)
     road_tarmac_new: [0.96, 0.95, 0.93],
+    road_tarmac_new_junction: [0.96, 0.95, 0.93],
+    road_tarmac_new_plain: [0.96, 0.95, 0.93],
   };
 
 let roadTone = 1;
@@ -232,6 +242,43 @@ async function loadSurface(id: RoadSurfaceId): Promise<Surface | undefined> {
   }
 }
 
+const layered = new Map<string, DataArrayTexture>();
+
+/**
+ * A junction set and the normal map of the road that blends into it as three layers of one array (0 junction colour,
+ * still sRGB encoded: the shader decodes it; 1 junction normal + roughness; 2 the road's), rows bottom-up as the sets'
+ * own textures sample: one sampler, not three. The stage road's shader sits on the 16 texture units a fragment program
+ * may have, the headlights' shadow map at night included.
+ */
+function junctionLayers(
+  id: RoadSurfaceId,
+  s: Surface,
+  road: RoadSurfaceId,
+  roadSet: Surface,
+): DataArrayTexture {
+  const key = `${road}:${id}`;
+  let t = layered.get(key);
+  if (t) return t;
+  const normal = s.normal.image;
+  const color = pixels(s.map.image as HTMLImageElement);
+  const size = normal.width;
+  const data = new Uint8Array(size * size * 4 * 3);
+  const row = size * 4;
+  for (let y = 0; y < size; y++)
+    data.set(color.subarray((size - 1 - y) * row, (size - y) * row), y * row);
+  data.set(normal.data as Uint8Array, size * row);
+  data.set(roadSet.normal.image.data as Uint8Array, 2 * size * row);
+  t = new DataArrayTexture(data, size, size, 3);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = s.map.anisotropy;
+  t.needsUpdate = true;
+  layered.set(key, t);
+  return t;
+}
+
 /** Load one set (once); resolves undefined when it could not be loaded. */
 export function loadRoadSurface(
   id: RoadSurfaceId,
@@ -250,11 +297,17 @@ export function loadRoadSurface(
 /** The sets a map draws: its stage road, the paved side roads, and the city street kinds. Others load on demand. */
 export function roadSurfaceIds(map: MapDef): RoadSurfaceId[] {
   const ids = new Set<RoadSurfaceId>(['road_tarmac', 'road_tarmac_junction']);
+  // (a network that paints the stage's lines lays each lined tile's plain twin: world/v2/props.ts `plain`)
+  const lines = !!map.network?.stageOnNetwork;
   const add = (t?: string) => {
     if (t && isRoadSurface(t)) {
       ids.add(t);
       const j = JUNCTION_OF[t];
       if (j) ids.add(j);
+      const plain = lines
+        ? (SURFACINGS as Record<string, Surfacing | undefined>)[t]?.plain
+        : undefined;
+      if (plain) add(plain.tile);
     }
   };
   add(map.road.texture);
@@ -309,7 +362,12 @@ export function applyRoadSurface(
     m.normalScale = new Vector2(1, 1);
     m.roughness = 1;
     const tint = TINT[id] ?? [1, 1, 1];
-    const k = (id === 'road_tarmac_new' ? 1 : roadTone) * sectionTone;
+    const k =
+      (id === 'road_tarmac_new' ||
+      id === 'road_tarmac_new_junction' ||
+      id === 'road_tarmac_new_plain'
+        ? 1
+        : roadTone) * sectionTone;
     m.color.setRGB(tint[0] * k, tint[1] * k, tint[2] * k);
     const scale = { value: new Vector2(6, ROAD_SURFACE_LEN[id]) };
     const jLen = { value: junction ? ROAD_SURFACE_LEN[junction] : 1 };
@@ -324,7 +382,7 @@ export function applyRoadSurface(
       shader.uniforms.rsPatchDark = patchDark;
       shader.uniforms.rsTone = tone;
       if (wear) {
-        // (tGround, tMacro and the litter's own: world/road-litter.ts)
+        // (tGround and the litter's own: world/road-litter.ts)
         addRoadLitterUniforms(shader);
         shader.vertexShader = shader.vertexShader
           .replace(
@@ -345,8 +403,7 @@ export function applyRoadSurface(
       // Junction blend: the same asphalt laid by world XZ, mixed in by `jw` (colour, normal, roughness, tone).
       const j = !!js;
       if (js) {
-        shader.uniforms.jMap = { value: js.map };
-        shader.uniforms.jNormal = { value: js.normal };
+        shader.uniforms.jSet = { value: junctionLayers(junction!, js, id, s) };
         shader.uniforms.jLen = jLen;
         shader.vertexShader = shader.vertexShader
           .replace(
@@ -364,7 +421,7 @@ export function applyRoadSurface(
           );
       }
       const nSample = j
-        ? 'mix( texture2D( normalMap, vNormalMapUv ), texture2D( jNormal, vJXZ / jLen ), vJw )'
+        ? 'mix( texture( jSet, vec3( vNormalMapUv, 2.0 ) ), texture( jSet, vec3( vJXZ / jLen, 1.0 ) ), vJw )'
         : 'texture2D( normalMap, vNormalMapUv )';
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -374,7 +431,7 @@ export function applyRoadSurface(
           uniform float rsPatch;
           uniform float rsPatchDark;
           uniform float rsTone;
-          ${j ? 'uniform sampler2D jMap; uniform sampler2D jNormal; uniform float jLen; varying float vJw; varying vec2 vJXZ;' : ''}
+          ${j ? 'uniform mediump sampler2DArray jSet; uniform float jLen; varying float vJw; varying vec2 vJXZ;' : ''}
           ${ROAD_NOISE}
           ${wear ? ROAD_WEAR_FRAGMENT_PARS : ''}`,
         )
@@ -389,7 +446,7 @@ export function applyRoadSurface(
             ${
               j
                 ? `if ( vJw > 0.0 ) {
-              diffuseColor.rgb = mix( diffuseColor.rgb, texture2D( jMap, vJXZ / jLen ).rgb, vJw );
+              diffuseColor.rgb = mix( diffuseColor.rgb, sRGBTransferEOTF( texture( jSet, vec3( vJXZ / jLen, 0.0 ) ) ).rgb, vJw );
               float rsJ = 0.6 * rsNoise( vJXZ / 9.0 ) + 0.4 * rsNoise( vJXZ / 2.7 + 7.1 );
               rsK = mix( rsK, 0.5 * rsJ - 0.25, vJw );
             }`

@@ -13,7 +13,6 @@ import {
   GROUND_PBR,
   GROUND_SCAN,
 } from '../engine/ground-textures';
-import { getTexture } from '../engine/textures';
 import { addWorldUniforms } from '../engine/world-shading';
 import {
   ROAD_LITTER_DEFINES,
@@ -45,7 +44,7 @@ import {
 /** A foot way's trodden tread: about half its width (half-width in u). */
 const TREAD_HALF = 0.28;
 
-/** A white 1 x 1 map: gives the material its map UVs (`vMapUv`); the shader overwrites the colour. */
+/** A white 1 x 1 map: gives the material its map UVs (`vMapUv`); the shader never reads it (a sampler less). */
 const WHITE = new DataTexture(
   new Uint8Array([255, 255, 255, 255]),
   1,
@@ -113,7 +112,6 @@ export function gravelShader(
   Object.assign(shader.uniforms, {
     tGround: terrain.tGround,
     tGroundN: terrain.tGroundN,
-    tMacro: { value: getTexture('macro') },
     uRelief: terrain.uRelief,
     uDetail: terrain.uDetail,
     uScanRelief: terrain.uScanRelief,
@@ -146,7 +144,6 @@ export function gravelShader(
       `#include <common>
       uniform mediump sampler2DArray tGround;
       uniform mediump sampler2DArray tGroundN;
-      uniform sampler2D tMacro;
       uniform float uRelief;
       uniform float uDetail;
       uniform float uScanRelief;
@@ -190,8 +187,7 @@ export function gravelShader(
     )
     .replace(
       '#include <map_fragment>',
-      `#include <map_fragment>
-      float grH = 0.0;
+      `float grH = 0.0;
       float grRut = 0.0;
       // A hole here: depth (m), its slope along / across the road (m per m, + = deeper).
       vec3 grHole = vec3( 0.0 );
@@ -389,7 +385,7 @@ export function gravelShader(
         }
         #endif
         // Same brightness variation as the terrain's ground.
-        float macro = texture2D( tMacro, wp * 0.0031 ).r;
+        float macro = texture2D( wsMacro, wp * 0.0031 ).r;
         diffuseColor.rgb *= a * mix( 0.78, 1.16, macro );
         // Relief height as the terrain's gravel (scale 0.5 around the mean, x 4), flatter in the ruts.
         grH = 2.0 * ( hy - 1.0 ) * ( 1.0 - 0.2 * rut ) * ( 1.0 + 0.8 * loose );
@@ -527,8 +523,8 @@ export function setupGravelRibbon(
 
 /** The surveyed stage's holes (relief.ts `gpuHoles`) for GR_HOLES. */
 export interface HoleUniforms {
-  tHoleRec: { value: DataTexture };
-  tHoleBin: { value: DataTexture };
+  /** One texture for both tables (a sampler less): the `bin` rows, then the `rec` rows. */
+  tHoles: { value: DataTexture };
   /** Survey stations per metre of the ribbon's v (Way.relief.k). */
   uHoleK: { value: number };
 }
@@ -539,16 +535,21 @@ function holeUniforms(
   stretches?: [number, number, number, number][],
 ): HoleUniforms {
   const g = r.gpuHoles(stretches);
-  const tex = (data: Float32Array, rows: number) => {
-    const t = new DataTexture(data, HOLE_ROW, rows, RGBAFormat, FloatType);
-    t.minFilter = t.magFilter = NearestFilter;
-    t.generateMipmaps = false;
-    t.needsUpdate = true;
-    return t;
-  };
+  const data = new Float32Array(g.bin.length + g.rec.length);
+  data.set(g.bin);
+  data.set(g.rec, g.bin.length);
+  const t = new DataTexture(
+    data,
+    HOLE_ROW,
+    g.binRows + g.recRows,
+    RGBAFormat,
+    FloatType,
+  );
+  t.minFilter = t.magFilter = NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
   return {
-    tHoleRec: { value: tex(g.rec, g.recRows) },
-    tHoleBin: { value: tex(g.bin, g.binRows) },
+    tHoles: { value: t },
     uHoleK: { value: k },
   };
 }
@@ -561,10 +562,11 @@ function holeUniforms(
  */
 const HOLES_GLSL = /* glsl */ `
 #ifdef GR_HOLES
-uniform highp sampler2D tHoleRec;
-uniform highp sampler2D tHoleBin;
+uniform highp sampler2D tHoles;
 uniform float uHoleK;
-vec4 grHoleTex( highp sampler2D t, int i ) { return texelFetch( t, ivec2( i % ${HOLE_ROW}, i / ${HOLE_ROW} ), 0 ); }
+// (the records start on the row after the metres')
+const int GR_HOLE_REC = ( GR_HOLE_N + ${HOLE_ROW - 1} ) / ${HOLE_ROW} * ${HOLE_ROW};
+vec4 grHoleTex( int i ) { return texelFetch( tHoles, ivec2( i % ${HOLE_ROW}, i / ${HOLE_ROW} ), 0 ); }
 // The loose stones thrown out of the holes round their rims (0..1), and the damp, darker ground just round a pothole
 // (0..1), set by grHoleAt.
 float grHoleRim = 0.0;
@@ -575,15 +577,15 @@ vec3 grHoleAt( float st, float tt ) {
   float rim = 0.0;
   int m = int( floor( st ) );
   if ( m < 0 || m >= GR_HOLE_N ) return vec3( 0.0 );
-  vec4 b = grHoleTex( tHoleBin, m );
+  vec4 b = grHoleTex( m );
   grStretch = b.zw;
   int k0 = int( b.x );
   int cnt = int( b.y );
   vec3 best = vec3( 0.0 );
   for ( int j = 0; j < ${HOLE_BIN_MAX}; j++ ) {
     if ( j >= cnt ) break;
-    vec4 p = grHoleTex( tHoleRec, ( k0 + j ) * 2 );
-    vec4 q = grHoleTex( tHoleRec, ( k0 + j ) * 2 + 1 );
+    vec4 p = grHoleTex( GR_HOLE_REC + ( k0 + j ) * 2 );
+    vec4 q = grHoleTex( GR_HOLE_REC + ( k0 + j ) * 2 + 1 );
     float ds = st - p.x;
     float dt = tt - p.y;
     float a = ( ds * q.x + dt * q.y ) / p.z;

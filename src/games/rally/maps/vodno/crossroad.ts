@@ -1,4 +1,5 @@
 import type { PadDef, RoadMarking } from '../shared/types';
+import type { NetworkPatch } from '../../world/v2/types';
 
 /**
  * The first crossroad (about 445 m along the road): the road widens to three lanes (`LANE_EXTRA` in map.ts) and the land on
@@ -121,6 +122,39 @@ export const MARKINGS: RoadMarking[] = [
     },
   ]),
 ];
+
+/**
+ * The same crossroad drawn by the network (roads 2.5, `NetworkDef.stageOnNetwork`): the third lane is data on the stage
+ * road's property track and the network paints the lines from it (world/v2/mesh-paint.ts `laneLines`) in place of the
+ * lines
+ * of `MARKINGS` (`CROSSROAD_LINES`): two lanes uphill, the downhill lane keeping `CENTRE` from the left edge, white
+ * paint, the double centre line to 490 m, no centre or left edge line across the side street's mouth. The arrows stay paint.
+ */
+export const CROSSROAD_PROPS: Extract<NetworkPatch, { op: 'setProps' }>[] = [
+  {
+    op: 'setProps',
+    edge: 'stage',
+    from: WIDE_FROM,
+    to: WIDE_TO,
+    lines: 'white',
+    lanes: [2, 1],
+    laneW: CENTRE,
+    note: 'first crossroad: a third lane uphill',
+  },
+  { op: 'setProps', edge: 'stage', from: WIDE_FROM, to: 490, centre: 'double' },
+  {
+    op: 'setProps',
+    edge: 'stage',
+    from: JUNCTION[0],
+    to: JUNCTION[1],
+    centre: 'none',
+    gap: 'left',
+  },
+];
+/** `MARKINGS`' lines, which the network draws from `CROSSROAD_PROPS` on its map. */
+export const CROSSROAD_LINES: ReadonlySet<RoadMarking> = new Set(
+  MARKINGS.filter((m) => m.kind === 'line'),
+);
 
 /** The road's centre line moves right by half the extra width: the extra lane is on the right, the left edge stays. */
 export const laneShift = (along: number): number => laneExtra(along) / 2;

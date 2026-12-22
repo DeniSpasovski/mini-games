@@ -170,6 +170,36 @@
     "note": "The mine meadows at night, headlights on"
   },
   {
+    "id": "glasbach-village",
+    "file": "src/games/rally/maps/glasbach/screenshots/village.jpg",
+    "stage": "glasbach",
+    "car": "porsche_911_930",
+    "season": "summer",
+    "tod": 14,
+    "spawn": 1060,
+    "note": "Past the village edge: guard rails, stone wall, houses"
+  },
+  {
+    "id": "glasbach-chicane",
+    "file": "src/games/rally/maps/glasbach/screenshots/chicane.jpg",
+    "stage": "glasbach",
+    "car": "porsche_911_930",
+    "season": "summer",
+    "tod": 14,
+    "spawn": 2322,
+    "note": "The tyre chicane by the meadow, race-day crowd and gazebos"
+  },
+  {
+    "id": "glasbach-hairpin",
+    "file": "src/games/rally/maps/glasbach/screenshots/hairpin.jpg",
+    "stage": "glasbach",
+    "car": "porsche_911_930",
+    "season": "summer",
+    "tod": 14,
+    "spawn": 4230,
+    "note": "The long hairpin in the spruce and beech"
+  },
+  {
     "id": "test-forest-stage",
     "file": "src/games/rally/maps/test/screenshots/forest-stage.jpg",
     "stage": "test",

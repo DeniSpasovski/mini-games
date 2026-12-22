@@ -20,6 +20,7 @@ export const WEAR_TEX: ReadonlySet<string> = new Set([
   'road_tarmac_kerbed',
   'road_tarmac_lines',
   'road_tarmac_new',
+  'road_tarmac_new_plain',
   'road_tarmac_plain',
 ]);
 /** Kerbed streets: rubber only (no verge to cut, no mud tracks out of a mouth). */
@@ -282,7 +283,6 @@ varying vec3 vRwA;
 varying vec4 vRwB;
 varying vec2 vRwC;
 varying vec3 vRwXZ;
-uniform sampler2D tMacro;
 float rwLit = 0.0;
 float rwCover = 0.0;
 float rwMud = 0.0;
@@ -460,7 +460,10 @@ export const ROAD_WEAR_FRAGMENT = /* glsl */ `
   {
     float ae = abs( lat );
     float pathD = min( abs( ae - 0.42 * hw - 0.8 ), abs( ae - 0.42 * hw + 0.8 ) );
-    float lm = max( max( 1.0 - smoothstep( 0.2, 1.3, hw - ae ), 0.3 * ( 1.0 - smoothstep( 0.1, 0.6, ae ) ) ), 0.15 ) * smoothstep( 0.15, 0.55, pathD );
+    // (none blown against an edge another paving carries on from - a side road's mouth, a lot: verge byte 1, road-mesh.ts)
+    float pv = ( lat > 0.0 ? vRwC.x : vRwC.y ) * 255.0;
+    float open = pv > 0.5 && pv < 1.5 ? 0.0 : 1.0;
+    float lm = max( max( open * ( 1.0 - smoothstep( 0.2, 1.3, hw - ae ) ), 0.3 * ( 1.0 - smoothstep( 0.1, 0.6, ae ) ) ), 0.15 ) * smoothstep( 0.15, 0.55, pathD );
     vec3 cl;
     float lr;
     rwLit = rlLitter( wp, vRwXZ.z, lm * ( 1.0 - rwCover ), 1.0, dpx, dpy, cl, lr ) * ( 1.0 - rwBroken );

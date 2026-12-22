@@ -103,15 +103,18 @@ export function dropRailRules(
         );
         if (joins) {
           const [a, b, rule] = joins;
-          if (Math.abs(a - to) <= gap) to = a;
-          if (Math.abs(from - b) <= gap) from = b;
+          // (the butting end on the map rail's own metre, not rounded past it)
+          const butt0 = Math.abs(from - b) <= gap;
+          const butt1 = Math.abs(a - to) <= gap;
+          if (butt1) to = a;
+          if (butt0) from = b;
           if (to - from < minLength) continue;
           out.push({
             kind: 'guardrail',
             side: name,
             offset: rule.offset,
-            from: Math.round(from),
-            to: Math.round(to),
+            from: butt0 ? from : Math.round(from),
+            to: butt1 ? to : Math.round(to),
             skipJunctions: rule.skipJunctions ?? o.skipJunctions ?? 4,
             rusty: rule.rusty ?? false,
           });

@@ -4,6 +4,8 @@
  * (`patches.ts`), never code in the map file. Pure types (node tests import them).
  */
 
+import type { RoadProfileId } from './profiles';
+import type { PropSpan } from './props';
 import type { RoadSurveyData } from './relief';
 
 /** Per-segment OSM tags the engine reads (network.json `tagSets`). */
@@ -141,6 +143,24 @@ export type NetworkPatch =
       note?: string;
     }
   | { op: 'setTemplate'; edge: string; template: string; note?: string }
+  /**
+   * What the edge (`stage` = the stage road) is over [from, to] (m along it; default its whole length): its role in
+   * the network, its lanes, its paving and the state of it, its painted lines (`props.ts`; later patches win). The
+   * paving stays in its family (asphalt and concrete tiles; a gravel road stays gravel).
+   */
+  | ({ op: 'setProps'; edge: string; note?: string } & Pick<
+      PropSpan,
+      | 'from'
+      | 'to'
+      | 'role'
+      | 'material'
+      | 'condition'
+      | 'lanes'
+      | 'laneW'
+      | 'lines'
+      | 'centre'
+      | 'gap'
+    >)
   | {
       op: 'setLanes';
       edge: string;
@@ -166,6 +186,11 @@ export type NetworkPatch =
       side: 0 | 1;
       /** Its paving runs on this far past the pavement edge (m) at the street's level, up to what stands there. */
       apron?: number;
+      /**
+       * Its paving runs on to the stage road's barrier line where that is up to this far past its edge (m; default
+       * 4.5), the two lines up to 45 degrees apart: a lane parting from the stage road round a painted island.
+       */
+      gore?: number;
       note?: string;
     }
   /**
@@ -225,9 +250,12 @@ export type NetworkPatch =
     };
 
 /** Region packs: which templates a map's OSM classes get (`templates.ts`). */
-export type PackId = 'nyc' | 'mk-rural' | 'pa-forest' | 'de-forest';
+export type PackId =
+  'nyc' | 'mk-rural' | 'mk-vodno' | 'pa-forest' | 'de-forest';
 
 export interface NetworkDef {
+  /** The road profile its build rules come from (`v2/profiles.ts` `withProfile`). */
+  profile?: RoadProfileId;
   data: NetworkData;
   /**
    * The parkway's surveyed widths (the stage road's and the limited-access mainlines' `widths`) narrow its pavement
@@ -235,6 +263,11 @@ export interface NetworkDef {
    * map's roadbed outlines run inside the painted edge lines there).
    */
   surveyWidthsFrom?: number;
+  /**
+   * Where the survey's narrower pavement meets the template's (before `surveyWidthsFrom`, or a width of 99 = template),
+   * the width eases from one to the other over this many m (none: a jog in the lines).
+   */
+  surveyWidthsTaper?: number;
   /**
    * Stage stations before this one (m) are no corridor: the other carriageway there keeps its own heights, as past the
    * run-out's start (a stage driven the other way: where the first stage ran out).
@@ -253,6 +286,76 @@ export interface NetworkDef {
    */
   fallHeights?: (number | null)[];
   patches?: NetworkPatch[];
+  /**
+   * A surveyed spot counts for a profile within this of the land (m, default `SPOT_TRUST`): Vodno's spots are the
+   * checked v1 road line, cut and filled up to ~8 m through the 30 m elevation data's smoothed spurs.
+   */
+  spotTrust?: number;
+  /**
+   * The stage road's pavement is the map's own stage ribbon (road-mesh.ts `stageRoadJob`: `RoadDef.texture`, `sections`,
+   * `tone`, rally wear, `markings`) laid on the network's solved surface, not the template's tile: Vodno keeps its
+   * checked old tarmac, lines and patches. The network still solves its heights, crown, banking and the ground; the
+   * stage Road keeps the map's own widths (not narrowed by `stage.widths` again).
+   */
+  stageRibbon?: boolean;
+  /**
+   * Roads 2.5: under the map's own stage ribbon, the stage road is drawn from the network's stage way: the ribbon's
+   * edges are the way's pavement edges, side by side (`Way.k` / `Way.kx`: a lane added along the road widens its side),
+   * and its lines are paint on the curve (`v2/mesh-paint.ts` `stageLines`), not part of its tile: where the paving's
+   * tile
+   * carries lines (`Surfacing.plain`) the ribbon lays the plain twin and the network paints the edge lines a set
+   * distance in from each edge and the centre line on the lane boundary - so a line keeps its place where the road
+   * widens, narrows or gains a lane. They stop where a side road's mouth or another paving opens the edge.
+   */
+  stageOnNetwork?: boolean;
+  /**
+   * The land the network is built on is the terrain carved for the map's stage road by its v1 rules (`RoadDef`
+   * profile, `earthCuts`, `rockCuts`, `fills`, `trenchFills`, verges): the stage keeps its checked cuts, fills and
+   * banks, the network's own daylight only meets them. Vodno: its stage line is the v1 road's (survey spots), so the
+   * carve fits it.
+   */
+  carvedLand?: boolean;
+  /**
+   * Paved gaps between lanes that the ribbons leave bare (x, z outlines, their points under the ribbons round them): one
+   * surface from lane to lane (`GapSkin`) that the land follows, for the asphalt a map lays on it.
+   */
+  levelGaps?: number[][];
+  /**
+   * Car parks beside the streets (x, z outlines, reaching in under the pavements they open onto): paved as `levelGaps`,
+   * their rim on the land where no lane runs. A street's kerb and sidewalk stop where the lot reaches its carriageway.
+   */
+  pavedLots?: number[][];
+  /**
+   * Earth shoulders past a paved edge (flat x, z along the paving's outer edge; the shoulder lies on the line's left):
+   * the land `width` m out held just under the paving's level, easing back to the land over SHOULDER_FADE m beyond, and
+   * drawn as bare earth (the verge's dirt) - the footing of a guard rail where the land falls away (`NetField`
+   * shoulderLevel).
+   */
+  shoulders?: { line: number[]; width: number }[];
+  /**
+   * The side ways meeting the stage road count as the map's v1 junctions (`World.sideMouths`): its own rails
+   * (`skipJunctions`), closures, roadside rules and corner fans leave their mouths open, as on the v1 map.
+   */
+  sideMouths?: boolean;
+  /**
+   * Roads 2.5 through junctions: where one road runs through a T (two arms in line, `Network.throughPair`) it is not
+   * cut back - its pavement, kerbs and sidewalks run on, and the road joining it ends on its edge in a paved mouth with
+   * rounded corners (`Junction.mouth`), as the side ways on the stage road do (`sideMouths`). Without it every arm
+   * of a junction is cut back and one pad paves the space between them.
+   */
+  throughJunctions?: boolean;
+  /**
+   * Two side ways leaving a junction at a sharp angle share one height line past its paving, then ease into their own
+   * (`Network.levelForks`): one climbing beside one falling, their ends met the pad at two heights, a step across it.
+   */
+  levelForks?: boolean;
+  /**
+   * Roads 2.5 step 3 (`v2/islands.ts`): a space lanes enclose - between a slip lane and its junction, a lane that
+   * leaves a bend and rejoins it - is never bare land. Where narrow it is paved, where wide enough a kerbed island
+   * stands in it, set back from the lanes, its ends rounded (a road's own sidewalk facing it gives way). `except`: boxes
+   * [minX, minZ, maxX, maxZ] the map draws itself (a surveyed or hand-drawn junction).
+   */
+  islands?: boolean | { except?: number[][] };
   pack: PackId;
   /**
    * The stage road measured per metre (a gravel stage's lidar road survey, maps/<id>/road-survey.json): its height line,
@@ -304,6 +407,11 @@ export interface NetworkDef {
      */
     cap?: 'lawn';
   }[];
+  /**
+   * Stretches of the stage road (m along) whose median is paved to its Jersey up to `width` m wide (the engine paves a
+   * strip up to `MEDIAN_GORE_MAX` by itself), beside a ramp too: a wide concrete median (aerial photo, drive video).
+   */
+  pavedMedians?: { from: number; to: number; width: number }[];
   /**
    * Stretches of the stage road (m along) where a chain-link fence stands on the median barrier (drive videos: opposite
    * lane 1:05-1:20, west of the Queens Blvd tunnel).
@@ -449,6 +557,11 @@ export interface NetworkDef {
    */
   banks?: { edge: string; from: number; to: number }[];
   /**
+   * Stretches of the stage road (m along, its left / right side) on a retaining wall up to the asphalt's edge, no
+   * parapet: its rail stays as it is. For a street cut in right below it, where the bank would stand as a cliff.
+   */
+  edgeWalls?: { from: number; to: number; side: 'left' | 'right' }[];
+  /**
    * One street deck's look by its OSM way id, over the template's `deck` (drive videos): 'steel' = a painted plate-girder
    * bridge, steel girders under a slab, stone abutments ('concrete': `abutment`); 'concrete' = a plain concrete bridge
    * even over the stone-decked parkway (no stone face, the chain-link on its low parapets stays).
@@ -524,7 +637,8 @@ export interface NetworkDef {
   parks?: NetPark[];
   /**
    * Protected bike lanes (scripts/realmap/nyc_lanes.py, NYC DOT): [side, x0, z0, x1, z1, ...] on a street's centreline,
-   * side 1 = the lane on the line's right, -1 = its left. Painted green on the roadway beside the line (v2/mesh.ts).
+   * side 1 = the lane on the line's right, -1 = its left. Painted green on the roadway beside the line
+   * (v2/mesh-street-space.ts).
    */
   bikeLanes?: number[][];
   /** Painted medians (NYC planimetric 360010 outlines, x, z): a yellow outline + hatch on the paving under each. */

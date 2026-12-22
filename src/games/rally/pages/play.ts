@@ -1,4 +1,4 @@
-import { probeScene } from '../engine/perf-probe';
+import { probePasses, probeScene } from '../engine/perf-probe';
 import '../game/ui-tokens.css';
 import '../game/hud.css';
 import '../game/menu.css';
@@ -279,10 +279,33 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     settings: loadSettings(),
   });
   beforeLeave = () => game.flushReplay();
+  // A lost WebGL context: the stage stops under a notice and reloads once the context is back.
+  let lostNotice: HTMLElement | undefined;
+  game.onContextLoss = (phase) => {
+    if (phase === 'lost') {
+      game.trackQuit('graphics');
+      lostNotice = overlay(
+        `<div class="box"><h2>Graphics reset</h2><div class="status">Reloading the stage…</div></div>`,
+        'loading',
+      );
+    } else {
+      lostNotice?.remove();
+      leaveTo(location.href, 'Graphics reset - reloading the stage…');
+    }
+  };
   (window as unknown as { __rally: RallyGame }).__rally = game;
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
-  (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () =>
-    probeScene(game.scene, game.camera, game.renderer);
+  (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () => ({
+    ...probeScene(game.scene, game.camera, game.renderer),
+    passes: probePasses(
+      game.renderer,
+      [
+        [game.camera, 'main view'],
+        [game.env.sun.shadow.camera, 'sun shadow'],
+      ],
+      () => game.benchmark(1),
+    ),
+  });
 
   const nav = (o: Partial<typeof DEFAULTS>) => {
     game.trackQuit('spawn');
@@ -344,7 +367,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
       game.setPaused(false);
       game.resetToRoad();
     }
-    if (a === 'restart') game.restart();
+    if (a === 'restart') void game.restart();
     if (a === 'pad') nav({ spawn: 'pad' });
     if (a === 'stage') nav({ spawn: 'start' });
     if (a === 'options') showPauseOptions();
@@ -497,7 +520,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
       ?.dataset.a;
     if (a === 'again') {
       hideResults();
-      game.restart();
+      void game.restart();
     }
     if (a === 'replay') void watch();
     if (a === 'nameReplay') nameReplay();
@@ -575,6 +598,33 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
       else game.setPaused(false);
     } else moveFocus(box, a);
   });
+
+  // Restart stage: the start's land, trees and props load first, behind the loading bar.
+  let restartBox: HTMLDivElement | undefined;
+  game.restartLoad = {
+    begin: () => {
+      restartBox = overlay(
+        `
+        <div class="box">
+          <h2>Restarting stage…</h2>
+          <div class="bar"><div></div></div>
+          <div class="status">Preparing</div>
+        </div>
+        <div class="stage-plate">${stagePlateHtml(info)}</div>`,
+        'loading',
+      );
+    },
+    progress: (f, text) => {
+      if (!restartBox) return;
+      restartBox.querySelector<HTMLElement>('.bar div')!.style.width =
+        `${f * 100}%`;
+      restartBox.querySelector('.status')!.textContent = text;
+    },
+    end: () => {
+      restartBox?.remove();
+      restartBox = undefined;
+    },
+  };
 
   installThumbnailCapture('rally', () => {
     game.renderer.render(game.scene, game.camera);

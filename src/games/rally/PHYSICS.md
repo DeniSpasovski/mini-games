@@ -160,6 +160,7 @@ Tarmac tyres on tarmac, medium set-up, 80 km/h ramp steer:
 
 | Class             | Grade | Cars                                 | Lateral g | Real range                      |
 | ----------------- | ----- | ------------------------------------ | --------- | ------------------------------- |
+| hill-climb slick  | 1.16  | Norma M20 FC                         | 1.5+      | ultra-soft, short-run slicks    |
 | track slick       | 1.12  | Bimmer GT2                           | 1.4-1.5   | slicks / race rubber 1.4-1.5+ g |
 | rally competition | 1.0   | Skoda Rally, Fiesta, C4, Lancer, 22B | 1.15-1.2  | WRC tarmac ~1.2-1.3 g           |
 | road, sport       | 0.82  | Bimmer M3 (245 / 265 40 R18)         | 1.05      | summer road tyre ~1.0-1.1 g     |

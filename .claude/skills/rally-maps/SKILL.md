@@ -70,6 +70,8 @@ generated deterministically from it. There is no map editor on purpose — edit 
    these to place `at:` props), checks the road is flat/gravel and no solid scatter is on the road.
 2. `npx rstest integration-tests/rally/stage-<map>.test.ts` (new map: add that file, `describeStages(<map>)`) — the autopilot must finish the stage with every car without rolling.
    If it fails, trace the failing distance (lower `maxGrade`, widen a hairpin, move a crest out of a corner).
+   Then `npx rstest integration-tests/rally/road-holes-<map>.test.ts` (v2 maps; new map: add that file, `describeRoadHoles(<map>)`) - no
+   hole, crack or ground through the paving at any junction ([road mesh inspector](road-mesh-inspector.md)).
 3. Look: `/games/rally/map-viewer.html?map=<id>&stage=<id>` (one stage of the map, default the first; oblique overview of the stage's route, `grid=1` chunk grid, `splat=1` surfaces, `far=1` far forest,
    click terrain -> "Drive from here").
 4. Drive: `/games/rally/?stage=<id>&spawn=<metres along the stage>&mute=1` to test a section directly.
@@ -304,16 +306,25 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
 
 1. Import: config `scripts/realmap/<id>.json` (`waypoints`, `osmBox`, `corridor`, `terrainFrom`) +
    `python scripts/realmap/network.py <config>` -> `network.json`, `route.json`, `data.json`, `horizon.json` in the map folder.
-2. Map file: `network: { data, patches, pack }`, `road.points` = `network.stage.cps` (the stage road's alignment only).
+2. Map file: `network: withProfile('network', { data, patches, pack })` (a road profile, `world/v2/profiles.ts`: pick
+   one, don't set its switches one by one), `road.points` = `network.stage.cps` (the stage road's alignment only).
 3. Hand edits = patch ops in `network-patches.json` by OSM id (`moveNode`, `dropEdge`, `setTemplate`, `pinHeight`, ...);
    ids survive a re-import, unknown ones fail `tests/rally/network-v2.test.ts`.
 4. A road class looks / builds wrong everywhere: change its template (`world/v2/templates.ts`), not a site. A rule is wrong:
-   fix it in `network.ts` / `field.ts` and run `network-v2`, `world` and `stage -t <id>`. `Network.debug` (`base`, `dips`)
+   fix it in `network.ts` / `field.ts` / `mesh-<stage>.ts` and run `network-v2`, `world`, `road-geometry` and
+   `stage -t <id>`. `Network.debug` (`base`, `dips`)
    and `window.__mapViewer.world.gen.net` in the map viewer show what the solver did at a spot; review from 50-170 m up
    with camera links (`cam`, `look`, `fov`), shots in `sources/maps/<map>/`.
 5. Debug in the viewer: `__mapViewer.world.gen.net` (ways, nodes, junctions, crossings), `gen.netField.top(x, z, y)` /
    `ground(x, z)`; in node a scratch test that writes its findings to a file (sections at a point, walls on roads, tight
    crossings, the autopilot's last steps before a crash) finds the rule that broke.
+   Cracks, holes, ground through the asphalt, pieces that overlap instead of joining: [road mesh inspector](road-mesh-inspector.md).
+6. **Every junction, as soon as it is built and before the next one:** inspect it (`mesh=issues`), clear every hole, crack and
+   ground showing through, look at it plain from car height, then go on ([steps](road-mesh-inspector.md#each-junction-as-it-is-built)).
+7. Moving a v1 map onto v2 (Vodno, next Ajvatovci, Palanka): follow rally `DETAILS.md` "Junctions on a v1 map moved to
+   v2" for every junction (side mouths, land-following side ways, fill fades, one-off channelised junctions traced on
+   the aerial, bare gaps paved with `levelGaps` + landmark asphalt), shot side by side with the v1 map from the same
+   cameras.
 
 ### Joins, verges and paving on a v2 country road (lessons from Glasbach)
 
@@ -333,7 +344,7 @@ Every item below was a manual fix after the owner drove the stage. Do them while
   asphalt road", "nothing grows or stands on a raised bed"). Gravel and earth roads keep their own tufts.
 - **Lay surfaces on the drawn terrain, not the exact land.** The terrain mesh is 1 m cells, bilinear between corners,
   and stands above `field.ground` between them: slabs, mouths and pads placed on `ground` show holes and stair steps of
-  earth. Use the mesh's height (`meshHeight` in `mesh.ts`) plus a few cm.
+  earth. Use the mesh's height (`meshHeight` in `v2/mesh-ways.ts`) plus a few cm.
 - **Walls and banks as in the photos.** Check each retaining wall's height and top width against street-level pictures
   (a village wall has a thin stone top with earth behind it, not a 3 m slab); the stage's own cuts may be earth banks
   (`daylight.maxCut` high). Rails in the national style, open where the verge is open (`wallStyles` barrier 'none').
@@ -394,7 +405,8 @@ Copy `maps/test/` to `maps/<id>/` (fill in its `DETAILS.md` sources), change `id
 its `stages` (one or more `StageDef`: id, name, tyre, `timing`, `reverse` for a stage driven the other way along the road,
 `closures`, `cornerFans`); add to `ENTRIES` in `maps/index.ts` (a real map with baked data: put the menu fields + `stages.ts` in
 `<id>/info.ts`, load `map.ts` with a dynamic import, see rally DETAILS.md "Lazy loading"); add `integration-tests/rally/stage-<id>.test.ts`
-(`describeStages(<map>)` drives every stage; `tests/rally/stage-playtests.test.ts` fails without it). Several stages on one road: measure each stage end's distance along the road in node (bake `meta.waypointsAlong`
+(`describeStages(<map>)` drives every stage; `tests/rally/stage-playtests.test.ts` fails without it) and, on road engine v2,
+`road-holes-<id>.test.ts` (`describeRoadHoles(<map>)`), its `known` list empty: each junction is cleared as it is built. Several stages on one road: measure each stage end's distance along the road in node (bake `meta.waypointsAlong`
 is along the baked polyline, the game road differs by metres) and hard-code `timing`. **Add every stage to `STAGES_LIST` with
 `hideInProd: true`** in `src/games/rally/release.ts` (`tests/rally/release.test.ts` fails for an unlisted stage): it is then
 dev server only (TEST badge) and out of the published build. Remove the flag to release it (or set it again to pull it).

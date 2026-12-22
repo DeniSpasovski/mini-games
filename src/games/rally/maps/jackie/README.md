@@ -3,7 +3,7 @@
 The Jackie Robinson Parkway in New York City rebuilt on the **v2 road engine** (`src/games/rally/world/v2/`): every road,
 junction, bridge, tunnel, retaining wall, kerb, sidewalk, lane line, barrier, street lamp, street tree and parked car is
 generated from the OpenStreetMap road network, the NYC survey and lidar terrain by engine rules; the map file adds per-structure data (deck, wall and tunnel styles by OSM id, a few traced plazas and paint). 7.4 km of 1930s
-parkway from East New York to the Queens Blvd tunnel at Kew Gardens. Map id `jackie`.
+parkway from East New York to the Queens Blvd tunnel at Kew Gardens. A second stage, **The Jackie Westbound**, drives the other carriageway back from Kew Gardens to East New York. Map id `jackie`.
 
 ![Parkway bend](screenshots/parkway.jpg)
 

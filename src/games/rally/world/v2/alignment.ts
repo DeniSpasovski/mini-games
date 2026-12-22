@@ -40,17 +40,27 @@ function clean(pts: number[]): number[] {
  * Centripetal Catmull-Rom through the points (exact at every point: junction nodes stay put), densified, then resampled
  * at `step` m by arc length (end points exact).
  */
-export function alignPolyline(pts: number[], step = STEP): Alignment {
+export function alignPolyline(
+  pts: number[],
+  step = STEP,
+  /**
+   * The points the curve comes from / runs on to past its first / last point (the road it carries on as): its ends
+   * leave towards them, so two ways of one road meet in one line. Default: the end segment mirrored.
+   */
+  lead?: [[number, number] | undefined, [number, number] | undefined],
+): Alignment {
   const p = clean(pts);
   const m = p.length / 2;
   const dense: number[] = [];
   const P = (i: number): [number, number] => {
-    if (i < 0) return [2 * p[0] - p[2], 2 * p[1] - p[3]];
+    if (i < 0) return lead?.[0] ?? [2 * p[0] - p[2], 2 * p[1] - p[3]];
     if (i >= m)
-      return [
-        2 * p[(m - 1) * 2] - p[(m - 2) * 2],
-        2 * p[(m - 1) * 2 + 1] - p[(m - 2) * 2 + 1],
-      ];
+      return (
+        lead?.[1] ?? [
+          2 * p[(m - 1) * 2] - p[(m - 2) * 2],
+          2 * p[(m - 1) * 2 + 1] - p[(m - 2) * 2 + 1],
+        ]
+      );
     return [p[i * 2], p[i * 2 + 1]];
   };
   for (let i = 0; i < m - 1; i++) {

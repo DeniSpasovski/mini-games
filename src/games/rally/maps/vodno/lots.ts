@@ -8,6 +8,7 @@ import {
   TRAIL_SHELTER,
   TRAIL_SHELTER_APOTHEM,
   TRAIL_TERRACE,
+  END_CLEARING,
 } from './landmarks/trail-lot';
 import {
   LOT_WEST_X,
@@ -60,6 +61,18 @@ const PAD_LIFT = -(SLAB + 0.1);
 const MOUTH_MARGIN = 0.8;
 /** The trail lot's fall from the road to its far end (m): a gentle slant, not the land's 6.5 m. */
 const TRAIL_FALL = 3;
+/**
+ * The Sredno lots fall gently away from the road with the land (the owner: "slanted in real life"; the elevation data has
+ * the land past their far ends ~2 m under their road ends): their frontage, extrapolated past the road's end, had them
+ * climb 3-4 m to the far end and stand 5 m over the park there. A slant from local x 20 to their far ends (x 63), m.
+ */
+const srednoTilt = (lift: number): PadDef['tilt'] => ({
+  from: toWorld(SREDNO_LOT, 20, 0) as [number, number],
+  to: toWorld(SREDNO_LOT, 63, 0) as [number, number],
+  lift: [0, lift],
+});
+/** The picnic shelter over the land's own height at its spot (m): on the clearing's level. */
+const TRAIL_SHELTER_LIFT = 3.6;
 /** Stage road points along the Vidikovec lot (its pad takes their heights). */
 /**
  * The Vidikovec's level (world m, the ground under its slab) at the garden's west end (R1): the stage road's height there
@@ -86,7 +99,7 @@ const vidikovecMouthRamp: PadDef['ramp'] = {
   from: toWorld(VIDIKOVEC.site, 33.7, -1) as [number, number],
   to: toWorld(VIDIKOVEC.site, VIDIKOVEC_MOUTH_X, -5) as [number, number],
   // (the slab's top at the road's edge there)
-  lift: [-2.55, 0],
+  lift: [-2.42, 0],
   linear: true,
 };
 /**
@@ -108,8 +121,7 @@ function gazeboPad(
   site: Site,
   apothem: number,
   surface?: PadDef['surface'],
-  margin = 1.6,
-  blend = 5,
+  { margin = 1.6, blend = 5, lift = 0 } = {},
 ): PadDef {
   return {
     name,
@@ -119,7 +131,7 @@ function gazeboPad(
       return toWorld(site, Math.cos(a) * r, Math.sin(a) * r);
     }).flat(),
     blend,
-    level: { at: [site.x, site.z], lift: 0 },
+    level: { at: [site.x, site.z], lift },
     firm: true,
     surface,
   };
@@ -224,10 +236,20 @@ export const LOT_PADS: PadDef[] = [
     polygon: lotPolygon(SREDNO, GRADED_MARGIN),
     blend: 6,
     // The road alongside the entrance and up to the lot (points of the game road, ./landmarks/lot-road.ts).
+    // (level across the bent road, not across its chord: on the 10 % climb the chord's skew tilted the lot off the road)
+    bend: true,
     frontage: [
       497.1, -315.3, 520.2, -321.7, 540.3, -327.9, 560.9, -331.8, 584.8, -332.6,
     ],
-    lift: PAD_LIFT,
+    // (by the finish corner the road banks up toward the lot, its edge ~10 cm over its centre line: the slab's top meets
+    // that edge there, not 30 cm under it behind a bank of the road's embankment; west of it the bank eases off)
+    ramp: {
+      from: [539.2, -327.6],
+      to: [518.2, -321.1],
+      lift: [PAD_LIFT + 0.31, PAD_LIFT + 0.15],
+      linear: true,
+    },
+    tilt: srednoTilt(-4.5),
   },
   {
     // The strip of land between the two lots, levelled with them (left at its own height it stood ~0.8 m above both
@@ -243,21 +265,31 @@ export const LOT_PADS: PadDef[] = [
       ] as const
     ).flatMap(([x, z]) => toWorld(SREDNO_LOT, x, z)),
     blend: 3,
+    // (level across the bent road, not across its chord: on the 10 % climb the chord's skew tilted the lot off the road)
+    bend: true,
     frontage: [
       497.1, -315.3, 520.2, -321.7, 540.3, -327.9, 560.9, -331.8, 584.8, -332.6,
     ],
     lift: -0.05,
+    tilt: srednoTilt(-4.5),
   },
   {
     // The smaller lot below it: a neck off the stage road, then the bay area.
     name: 'sredno_bus_lot',
     polygon: lotPolygon(SREDNO_BUS, GRADED_MARGIN),
     blend: 6,
+    // (level across the bent road, not across its chord: on the 10 % climb the chord's skew tilted the lot off the road)
+    bend: true,
     frontage: [
       528.8, -324.4, 514.5, -319.9, 500, -316, 485.3, -313.1, 470.3, -312.6,
       455.7, -315.7,
     ],
-    lift: PAD_LIFT,
+    // (the road falls toward it here: its edge ~10 cm under the centre line, the slab's top meets that edge)
+    lift: PAD_LIFT + 0.12,
+    tilt: srednoTilt(-4.9),
+    // (its level holds over the road's embankment too: left to the embankment, its road side stood on the road's shoulder,
+    // a 15 cm ridge over the road with the ground poking through beside it)
+    hold: true,
   },
   {
     // The hikers' car park below the big hairpin (landmarks/car-parks.ts `TRAIL`): a gentle fall under its asphalt
@@ -306,17 +338,16 @@ export const LOT_PADS: PadDef[] = [
     // Beyond it the earth path down to the picnic shelter and the hiking trail east: one walkable slope instead of the
     // land's step at the lot's end.
     name: 'trail_start',
-    polygon: [
-      2112, -247, 2124, -246.3, 2130.5, -241.5, 2133, -234.5, 2150, -238, 2148,
-      -254, 2112, -254,
-    ],
+    polygon: END_CLEARING.flat(),
     blend: 4,
     frontage: [2083.3, -224, 2084, -204],
     surface: 'dirt',
     ramp: {
       from: [2124, -232],
       to: [2142, -246],
-      lift: [PAD_LIFT - TRAIL_FALL, -9.5],
+      // (a step down at the outer wall, the shelter ~2 m under the lot's end and not in a 6 m pit below it; the land falls
+      // away past the clearing)
+      lift: [PAD_LIFT - TRAIL_FALL - 1.2, -6.5],
     },
   },
   {
@@ -343,16 +374,15 @@ export const LOT_PADS: PadDef[] = [
     'dirt',
   ),
   gazeboPad('pulloff_gazebo', PULLOFF_GAZEBO, PULLOFF_GAZEBO_APOTHEM),
-  gazeboPad('trail_shelter', TRAIL_SHELTER, TRAIL_SHELTER_APOTHEM, 'dirt'),
+  // (on the clearing's level: on the land's own, 3.6 m lower, the shelter sat in a pit under the wall)
+  gazeboPad('trail_shelter', TRAIL_SHELTER, TRAIL_SHELTER_APOTHEM, 'dirt', {
+    lift: TRAIL_SHELTER_LIFT,
+  }),
   // (the island's braced fence runs close by: a tight pad leaves it on the land)
-  gazeboPad(
-    'island_gazebo',
-    ISLAND_GAZEBO,
-    ISLAND_GAZEBO_APOTHEM,
-    'dirt',
-    0.6,
-    3,
-  ),
+  gazeboPad('island_gazebo', ISLAND_GAZEBO, ISLAND_GAZEBO_APOTHEM, 'dirt', {
+    margin: 0.6,
+    blend: 3,
+  }),
   gazeboPad('sredno_gazebo', GAZEBO, GAZEBO_APOTHEM, 'dirt'),
 ];
 
@@ -407,8 +437,8 @@ function raggedEdge(poly: [number, number][], seed: number): number[] {
   return out;
 }
 const vidikovecCut = lotMeshSink(VIDIKOVEC);
-const vidikovecTail = lotTailSink(VIDIKOVEC);
-/** The drawn terrain's cut at the Vidikovec's walls, its garden's and under its west tail (`MapDef.terrain.meshSink`): the largest. */
+const joinSinks = [VIDIKOVEC, SREDNO, SREDNO_BUS, TRAIL].map(lotTailSink);
+/** The drawn terrain's cut at the Vidikovec's walls, its garden's and under the lots' road joints (`MapDef.terrain.meshSink`): the largest. */
 export const LOT_MESH_SINK = (
   x: number,
   z: number,
@@ -416,7 +446,8 @@ export const LOT_MESH_SINK = (
 ): number => {
   const a = vidikovecCut(x, z, height);
   const b = gardenMeshSink(x, z, height);
-  const c = vidikovecTail(x, z);
+  let c = 0;
+  for (const f of joinSinks) c = Math.max(c, f(x, z));
   const ab = Math.abs(a) >= Math.abs(b) ? a : b;
   const abc = Math.abs(ab) >= c ? ab : c;
   const d = stepsEdgeSink(x, z);

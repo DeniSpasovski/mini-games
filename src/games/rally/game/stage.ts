@@ -372,8 +372,8 @@ export class StageTimer {
  */
 export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   test: 1,
-  // 3: the bumpy farmland verge and ditch (RoadDef.verge): running wide drives differently
-  ajvatovci: 3,
+  // (the bumpy farmland verge and ditch, RoadDef.verge, shipped without a bump: Deni kept 2)
+  ajvatovci: 2,
   petralica: 1,
   // 3: the stage rebuilt on the v2 road engine took over the id (the old one ended at 2): every earlier time is kept as an old run
   jackie: 3,
@@ -383,7 +383,7 @@ export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   galichica_west: 1,
   galichica_east: 1,
   prespa_ohrid: 1,
-  vodno: 3,
+  vodno: 4,
 };
 export const CAR_TIMES_VERSIONS: Record<string, number> = {
   skoda_rally: 3,
@@ -401,6 +401,7 @@ export const CAR_TIMES_VERSIONS: Record<string, number> = {
   audi_rs6: 1,
   subie_wrx_sti: 1,
   pezetka: 1,
+  norma_m20_fc: 1,
 };
 /** Current version of a map / car (unknown ids count as 1). */
 export const timesVersion = (stageId: string): number =>

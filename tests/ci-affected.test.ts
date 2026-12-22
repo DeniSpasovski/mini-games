@@ -37,6 +37,9 @@ test('ci-affected: rally drives skip scenery, run for physics, cars and map road
   expect(rally(scenery).filter((f) => DRIVES.test(f))).toEqual([]);
   // (the look tests check exactly that: a released map's drawn pieces)
   expect(rally(scenery)).toContain('look-vodno.test.ts');
+  expect(rally(['src/games/rally/world/v2/gap-skin.ts'])).toContain(
+    'road-holes-vodno.test.ts',
+  );
   expect(ci.rallyCars(scenery)).toEqual({
     cars: [],
     hillCars: [],

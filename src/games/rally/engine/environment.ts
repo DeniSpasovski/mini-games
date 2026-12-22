@@ -29,8 +29,8 @@ import {
   type ToneMapping,
   Vector3,
   Vector4,
-  type Texture,
   WebGLCubeRenderTarget,
+  WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
 import { carSurroundUniforms } from './car-reflections';
@@ -583,7 +583,8 @@ export class Environment {
   private quality: QualitySettings;
   private target = new Object3D();
   private pmrem: PMREMGenerator;
-  private envMap?: Texture;
+  /** The PMREM render target behind `scene.environment` (disposing only its texture would keep it). */
+  private envMap?: WebGLRenderTarget;
   private shadowExtent: number;
   private offDisplay: () => void;
   /** Light-space axes of the shadow camera (texel snapping). */
@@ -1231,8 +1232,8 @@ export class Environment {
       panel(16, 0.5, 0, 2, -12, 0, 0, P * 0.6);
     }
     this.envMap?.dispose();
-    this.envMap = this.pmrem.fromScene(envScene, 0, 0.1, 2000).texture;
-    this.scene.environment = this.envMap;
+    this.envMap = this.pmrem.fromScene(envScene, 0, 0.1, 2000);
+    this.scene.environment = this.envMap.texture;
     // Key/fill balance: keep IBL + hemi low enough that sun shadows read clearly.
     // Daylight: the sky is in scene light already.
     this.scene.environmentIntensity = this.night

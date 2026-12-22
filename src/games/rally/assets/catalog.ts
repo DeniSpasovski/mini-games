@@ -1618,6 +1618,66 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: PROP_LODS,
     breakable: { r: 0.1, h: 1 },
   },
+  {
+    id: 'start_lights',
+    name: 'Start light post',
+    category: 'props',
+    description:
+      'Hill-climb start light post beside the start line: a black light column (two red lamps lit, two green), a countdown clock with red LED digits and a photocell head on a galvanised post. Faces +Z. Solid post.',
+    variants: 1,
+    lods: PROP_LODS,
+    colliders: [{ kind: 'cylinder', r: 0.12, h: 2.8 }],
+  },
+  {
+    id: 'office_container',
+    name: 'Office container',
+    category: 'props',
+    description:
+      "Officials' site office container, 6 x 2.4 m: white panels, red corner posts, two windows and a door on +Z, a red lamp box on the roof. Long side along X. Solid.",
+    variants: 1,
+    lods: PROP_LODS,
+    colliders: [{ kind: 'box', hx: 3.03, hz: 1.22, h: 2.8, r: 3.3 }],
+  },
+  {
+    id: 'scaffold_tower',
+    name: 'Scaffold tower',
+    category: 'props',
+    description:
+      'Two-lift frame scaffold, 2.6 x 1.4 m, platform at 4 m with guard rails, a ladder at -X, two flags at the back (variant 0 Germany and Thuringia, 1 plain club colours). Long side along X. Solid.',
+    variants: 2,
+    lods: PROP_LODS,
+    colliders: [{ kind: 'box', hx: 1.35, hz: 0.75, h: 5, r: 1.55 }],
+  },
+  {
+    id: 'bus_stop_sign',
+    name: 'Bus stop pole',
+    category: 'props',
+    description:
+      'German bus stop pole: round yellow sign with a green ring and "H" (both faces), timetable case. Faces +Z. Breakable.',
+    variants: 1,
+    lods: PROP_LODS,
+    breakable: { r: 0.06, h: 2.8 },
+  },
+  {
+    id: 'bus_shelter',
+    name: 'Bus shelter',
+    category: 'props',
+    description:
+      'Country bus shelter, 3 x 1.5 m: steel frame, glass back and sides, mono-pitch roof, wooden bench, a bin. Open front at +Z, long side along X. Solid.',
+    variants: 1,
+    lods: PROP_LODS,
+    colliders: [{ kind: 'box', hx: 1.55, hz: 0.8, h: 2.5, r: 1.75 }],
+  },
+  {
+    id: 'log_stack',
+    name: 'Log stack',
+    category: 'props',
+    description:
+      'Stack of 4 m spruce logs by a forest track, the logs along Z, the pile ~5.5 m along X and ~1.7 m high (variant 1: 3.5 m), sawn ends at +/-Z. Solid.',
+    variants: 2,
+    lods: PROP_LODS,
+    colliders: [{ kind: 'box', hx: 2.8, hz: 2.05, h: 1.7, r: 3.4 }],
+  },
   // --- highway structures ----------------------------------------------------------
   {
     id: 'power_pylon',

@@ -292,11 +292,33 @@ function nearEdge(
   return false;
 }
 
-/** How far an area reaches from its site (m). */
-function areaReach({ rect, r, poly }: Area): number {
-  if (r !== undefined) return r;
-  if (poly) return Math.max(...poly.map(([x, z]) => Math.hypot(x, z)));
-  return Math.hypot(rect![1] - rect![0], rect![3] - rect![2]);
+type Box = [number, number, number, number];
+const boxes = new WeakMap<Area, Box>();
+
+/**
+ * An area's world box (min x, max x, min z, max z), not a reach from its site: a polygon may lie far from it (the
+ * hairpin's are in world metres, site 0, 0). Scatter asks for every blade of grass, so the reject must be tight.
+ */
+function areaBox(area: Area): Box {
+  let box = boxes.get(area);
+  if (box) return box;
+  const { site, rect, r, poly } = area;
+  if (r !== undefined) box = [site.x - r, site.x + r, site.z - r, site.z + r];
+  else {
+    const pts = (
+      poly ?? [
+        [rect![0], rect![2]],
+        [rect![0], rect![3]],
+        [rect![1], rect![2]],
+        [rect![1], rect![3]],
+      ]
+    ).map(([x, z]) => toWorld(site, x, z));
+    const xs = pts.map((p) => p[0]);
+    const zs = pts.map((p) => p[1]);
+    box = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  }
+  boxes.set(area, box);
+  return box;
 }
 
 /** True when (x, z), grown by `margin`, lies inside one of the areas. */
@@ -308,9 +330,11 @@ export function onAreas(
 ): boolean {
   return areas.some((area) => {
     const { site, rect, r, poly } = area;
-    const reach = areaReach(area);
-    if (Math.abs(x - site.x) > reach + margin + 2) return false;
-    if (Math.abs(z - site.z) > reach + margin + 2) return false;
+    // (a rectangle grown by `margin` reaches further out at its turned corners)
+    const box = areaBox(area);
+    const m = margin * Math.SQRT2;
+    if (x < box[0] - m || x > box[1] + m) return false;
+    if (z < box[2] - m || z > box[3] + m) return false;
     const [lx, lz] = toLocal(site, x, z);
     if (r !== undefined) return Math.hypot(lx, lz) < r + margin;
     if (poly) return inPolygon(poly, lx, lz) || nearEdge(poly, lx, lz, margin);
@@ -324,22 +348,15 @@ export function onAreas(
 }
 
 /** The world box (min x, max x, min z, max z) round every area: a cheap reject before `onAreas`. */
-export function areasBox(
-  areas: readonly Area[],
-): [number, number, number, number] {
-  const box: [number, number, number, number] = [
-    Infinity,
-    -Infinity,
-    Infinity,
-    -Infinity,
-  ];
+export function areasBox(areas: readonly Area[]): Box {
+  const box: Box = [Infinity, -Infinity, Infinity, -Infinity];
   for (const area of areas) {
-    const { site } = area;
-    const reach = areaReach(area) + 2;
-    box[0] = Math.min(box[0], site.x - reach);
-    box[1] = Math.max(box[1], site.x + reach);
-    box[2] = Math.min(box[2], site.z - reach);
-    box[3] = Math.max(box[3], site.z + reach);
+    // (2 m more: a margin's turned corners, `onAreas`)
+    const b = areaBox(area);
+    box[0] = Math.min(box[0], b[0] - 2);
+    box[1] = Math.max(box[1], b[1] + 2);
+    box[2] = Math.min(box[2], b[2] - 2);
+    box[3] = Math.max(box[3], b[3] + 2);
   }
   return box;
 }

@@ -594,5 +594,19 @@
     "from": 10,
     "to": 45,
     "note": "Kew: the painted chevron gore between the 13W link and the Grand Central ramp beside it, ~10-45 m along the link, no Jersey or barrels (2024 orthophoto, westbound video 0:26-0:32)"
+  },
+  {
+    "op": "movePoint",
+    "edge": "541814109.0",
+    "at": [2911.63, -1912.68],
+    "to": [2911.81, -1912.45],
+    "note": "Kew: the ramp runs straight on into the parkway (they met at 3 degrees: a wedge of grass across the wide concrete)"
+  },
+  {
+    "op": "movePoint",
+    "edge": "122738296.0",
+    "at": [2892.59, -1896.53],
+    "to": [2892.84, -1896.23],
+    "note": "the parkway's side of the same joint"
   }
 ]

@@ -1,4 +1,5 @@
 import {
+  Box3,
   BufferGeometry,
   DynamicDrawUsage,
   Euler,
@@ -7,6 +8,7 @@ import {
   InstancedMesh,
   Matrix4,
   Quaternion,
+  Sphere,
   Vector3,
   type Material,
 } from 'three';
@@ -70,7 +72,9 @@ import type { World } from './world';
  * bucket spans the whole view ring, so buckets that cast no shadow (LOD1+ = the far, numerous instances)
  * keep their instances sorted by angle around the commit focus (a bin sort) and only the angular window
  * the camera sees is packed to the front of the GPU buffer and drawn. Re-packed after REPACK of turning.
- * Shadow casters (LOD0) are always drawn whole: things behind the camera throw shadows into the view.
+ * Shadow casters (LOD0) are drawn whole or not at all: things behind the camera throw shadows into the view, so a bucket
+ * has one sphere round its instances (`bound`) and three.js tests it against the camera's and the sun's own view. That
+ * drops the people behind the car: close up each is a bucket of its own, a draw or more in both passes.
  *
  * Level fades (catalog `fade`, `opts.fade`): an instance whose level changes at a rebuild is staged in both levels'
  * buckets for the fade, each copy carrying `instFade` (world/lod-fade.ts); the shaders dither between them.
@@ -99,6 +103,13 @@ const SHARE = 3;
 const LAZY_BUDGET = 48 * 1024 * 1024;
 /** A level counts as unused after this many rebuilds without an instance (one per `rebuildDistance`: ~600 m). */
 const LAZY_GRACE = 60;
+/**
+ * A rebuild the camera has driven this far past (m) gets more time a frame, whatever the budget: +1 ms per BEHIND_STEP m
+ * further, up to BEHIND_MS. A sweep runs to ~1.2 km on the frame's spare 1 ms; at 150 km/h the grass came 200-300 m late.
+ */
+const BEHIND = 30;
+const BEHIND_STEP = 10;
+const BEHIND_MS = 6;
 /** Instances this close to the commit focus are always drawn (m). */
 const NEAR = 60;
 /** Re-pack the view window after the camera turned this far (rad). */
@@ -113,6 +124,10 @@ const FADE_IN_MARGIN = 2;
  * (-0.5, which clears the depth buffer), as the trees' sprite prepass (trees/draw.ts PREPASS_ORDER).
  */
 const PREPASS_ORDER = -0.25;
+/** Added to a shadow caster's reach (m): what its shader moves (a waved flag, wind). */
+const BOUND_MARGIN = 1;
+const _box = new Box3();
+const _at = new Vector3();
 
 interface Bucket {
   key: string;
@@ -153,6 +168,11 @@ interface Bucket {
   /** First committed position of each bin (0 = near, 1..BINS = angle; BINS + 2 entries), null = drawn whole. */
   binStart: Uint32Array | null;
   drawnCount: number;
+  /** Shadow casters: how far a part reaches from its instance's origin (m, at scale 1), the sphere round all of them. */
+  reach: number;
+  sphere: Sphere;
+  /** `frames` at its first commit (-1 = none yet): drawn whatever the view for a frame, which uploads its geometry. */
+  since: number;
   /** A `lazy` level (people close up): built on demand, dropped when unused (`evict`); `used` = `commits` at its last use. */
   lazy: boolean;
   used: number;
@@ -259,6 +279,8 @@ export class InstanceStreamer {
   drawn = 0;
   /** Completed rebuilds (stats / tests). */
   commits = 0;
+  /** `update` calls (frames of the game loop; a loading screen's fills are none). */
+  private frames = 0;
   /** Disable categories / single assets from debug UIs. */
   filter: (asset: string) => boolean = () => true;
   /** Commit focus (angles are measured from it). */
@@ -339,6 +361,7 @@ export class InstanceStreamer {
   /** Call every frame. Starts / continues a time-sliced rebuild. */
   /** `budgetMs`: this frame's share of time for a rebuild job (default the `budgetMs` option). */
   update(focus: Vector3, budgetMs?: number): void {
+    this.frames++;
     this.parkCars?.update(focus, this.filter('team_car'));
     if (worldUniforms.wsTime.value >= this.fadeEnd) this.endFades();
     if (!this.job) {
@@ -352,7 +375,14 @@ export class InstanceStreamer {
     }
     if (this.job) {
       const t0 = performance.now();
-      const budget = budgetMs ?? this.opts.budgetMs ?? 2;
+      const behind = Math.hypot(
+        focus.x - this.lastFocus.x,
+        focus.z - this.lastFocus.z,
+      );
+      const budget = Math.max(
+        budgetMs ?? this.opts.budgetMs ?? 2,
+        Math.min(BEHIND_MS, (behind - BEHIND) / BEHIND_STEP),
+      );
       const st = this.stats;
       while (performance.now() - t0 < budget) {
         const ts = performance.now();
@@ -716,6 +746,7 @@ export class InstanceStreamer {
       this.dirty.add(b);
       return;
     }
+    if (b.castShadow) this.include(b, m, 0);
     for (const mesh of b.meshes) {
       const im = mesh.instanceMatrix;
       (im.array as Float32Array).set(m, pos * 16);
@@ -954,6 +985,7 @@ export class InstanceStreamer {
       b.count = b.sCount;
       this.sortCommitted(b);
       this.pack(b);
+      this.bound(b);
       if (b.fades) {
         this.setFading(b, b.sFading);
         b.out = b.sOut;
@@ -964,6 +996,43 @@ export class InstanceStreamer {
     // A move during the job staged the old matrix: draw the current one.
     for (const d of this.moved)
       if (d.slot) for (const s of d.slot) this.patch(s.bucket, s.i, d.m);
+  }
+
+  /** A shadow caster's sphere round its instances, for three.js to cull it by; drawn whatever the view the first time. */
+  private bound(b: Bucket): void {
+    if (!b.castShadow || !b.count) return;
+    const s = b.sphere.makeEmpty();
+    const m = b.cMat;
+    const n = b.count;
+    // (the middle of their box, then the farthest reach from it)
+    _box.makeEmpty();
+    for (let i = 0; i < n; i++)
+      _box.expandByPoint(_at.fromArray(m, i * 16 + 12));
+    _box.getCenter(s.center);
+    for (let i = 0; i < n; i++) this.include(b, m, i * 16);
+    // (first committed in this frame's update, or in a loading fill just before it: not drawn yet)
+    if (b.since < 0) b.since = this.frames;
+    const drawn = this.frames > b.since + 1;
+    for (const mesh of b.meshes) {
+      mesh.boundingSphere = s;
+      mesh.frustumCulled = drawn;
+    }
+  }
+
+  /** Grow a bucket's sphere to an instance (`m` from `o`) turned any way about its origin. */
+  private include(b: Bucket, m: Float32Array, o: number): void {
+    const scale = Math.sqrt(
+      Math.max(
+        m[o] ** 2 + m[o + 1] ** 2 + m[o + 2] ** 2,
+        m[o + 4] ** 2 + m[o + 5] ** 2 + m[o + 6] ** 2,
+        m[o + 8] ** 2 + m[o + 9] ** 2 + m[o + 10] ** 2,
+      ),
+    );
+    const d = b.sphere.center.distanceTo(_at.fromArray(m, o + 12));
+    b.sphere.radius = Math.max(
+      b.sphere.radius,
+      d + b.reach * scale + BOUND_MARGIN,
+    );
   }
 
   /** Copy the staged instances into the committed arrays; buckets without shadows bin-sorted by angle. */
@@ -1180,9 +1249,14 @@ export class InstanceStreamer {
       }
       mesh.count = 0;
       mesh.visible = false;
-      // Buckets span the whole map, so a per-bucket frustum test almost never
-      // culls anything but costs a full bounding-sphere pass after each commit.
+      // The far levels span the whole view ring: culled by angle (`setView`). Shadow casters: `bound`.
       mesh.frustumCulled = false;
+      if (bucket.castShadow) {
+        const g = part.geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        const gs = g.boundingSphere!;
+        bucket.reach = Math.max(bucket.reach, gs.center.length() + gs.radius);
+      }
       // Never moved (the instances carry the transforms): no matrix compose for ~500 meshes every frame.
       mesh.matrixAutoUpdate = false;
       mesh.castShadow = bucket.castShadow;
@@ -1260,32 +1334,58 @@ export class InstanceStreamer {
             );
           }
           const bucket = this.buckets.get(key)!;
-          for (const m of bucket.meshes) m.visible = true;
-          // The fade programs too (a fade's first frame must not compile one).
+          for (const m of bucket.meshes) {
+            m.visible = true;
+            m.frustumCulled = false;
+          }
           if (bucket.fades)
             bucket.meshes.forEach((m, pi) => {
-              const twin = new InstancedMesh(
-                m.geometry,
+              // The fade programs too (a fade's first frame must not compile one).
+              this.warmTwin(
+                m,
                 bucket.fadeMats[pi],
-                1,
+                bucket.fadeDepth[pi],
+                bucket.castShadow,
               );
-              // Same program inputs as the mesh: instance colours, shadows.
-              if (m.instanceColor)
-                twin.instanceColor = new InstancedBufferAttribute(
-                  new Float32Array(3).fill(1),
-                  3,
+              // A bucket already fading here (instances new to the stream fade in) draws its fade materials: the
+              // plain ones it draws once the fades end.
+              if (bucket.fading) {
+                this.warmTwin(
+                  m,
+                  bucket.plainMats[pi],
+                  bucket.plainDepth[pi],
+                  bucket.castShadow,
                 );
-              twin.customDepthMaterial = bucket.fadeDepth[pi];
-              twin.castShadow = bucket.castShadow;
-              twin.receiveShadow = m.receiveShadow;
-              twin.frustumCulled = false;
-              this.warmTwins.push(twin);
-              this.group.add(twin);
+                const pre = bucket.plainPre[pi];
+                if (pre) this.warmTwin(m, pre, undefined, false);
+              }
             });
         }
       }
     }
     this.parkCars?.prewarm();
+  }
+
+  /** A one-instance stand-in drawing `mesh`'s geometry with another material, until `settle`. */
+  private warmTwin(
+    mesh: InstancedMesh,
+    material: Material,
+    depth: Material | undefined,
+    castShadow: boolean,
+  ): void {
+    const twin = new InstancedMesh(mesh.geometry, material, 1);
+    // Same program inputs as the mesh: instance colours, shadows.
+    if (mesh.instanceColor)
+      twin.instanceColor = new InstancedBufferAttribute(
+        new Float32Array(3).fill(1),
+        3,
+      );
+    if (depth) twin.customDepthMaterial = depth;
+    twin.castShadow = castShadow;
+    twin.receiveShadow = mesh.receiveShadow;
+    twin.frustumCulled = false;
+    this.warmTwins.push(twin);
+    this.group.add(twin);
   }
 
   /** Re-apply visibility after prewarm/compile. */
@@ -1347,6 +1447,7 @@ export function assetIds(world: World): Set<string> {
       .filter((r) => !r.season || r.season.includes(season))
       .map((r) => r.asset),
     ...world.map.roadside.map((r) => r.asset),
+    ...(world.stageDef.roadside ?? []).map((r) => r.asset),
     ...(world.stageDef.cornerFans ? CORNER_FAN_ASSETS : []),
     // (a start control alone places a few of them: those come in with the fixed instances below)
     ...(world.stageDef.servicePark?.lots.length ||
@@ -1418,6 +1519,9 @@ function newBucket(
     order: new Uint32Array(64),
     binStart: null,
     drawnCount: 0,
+    reach: 0,
+    sphere: new Sphere(),
+    since: -1,
     lazy: !!meta.lods[lod].lazy,
     used: 0,
     sMat: new Float32Array(16 * 64),

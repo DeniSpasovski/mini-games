@@ -233,6 +233,51 @@ export const fordGt3: CarDef = {
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py), 5 cm lower by eye.
     doorBadge: { z: 0.13, y: 0.6 },
+    // The model's own wipers (one arm, parked upright in the middle), measured on it: they sweep (cars/shared/wipers.ts).
+    wipers: {
+      parts: ['trim'],
+      arms: [
+        {
+          pivot: [0, 0.85, 0.96],
+          axis: [0, 0.784, 0.621],
+          lines: [
+            [
+              [0, 0.994],
+              [-0.001, 0.959],
+              [0.014, 0.91],
+            ],
+            [
+              [-0.01, 0.925],
+              [0.005, 0.77],
+            ],
+            [
+              [-0.004, 0.416],
+              [-0.001, 0.622],
+              [-0.003, 0.851],
+            ],
+            [
+              [-0.003, 0.844],
+              [0.001, 0.635],
+              [0.001, 0.465],
+            ],
+            [
+              [-0.005, 0.773],
+              [0.007, 0.579],
+            ],
+            [
+              [0, 0.96],
+              [-0.001, 0.959],
+            ],
+          ],
+          blade: [
+            [-0.004, 0.416],
+            [-0.003, 0.851],
+          ],
+          sweep: 110,
+          centre: true,
+        },
+      ],
+    },
     gltf: {
       file: 'ford_gt3.glb',
       credit:

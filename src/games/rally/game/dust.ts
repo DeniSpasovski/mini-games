@@ -14,7 +14,11 @@ import {
 } from 'three';
 import { imageTexture } from '../engine/image-texture';
 import dustUrl from '../engine/particles/dust.webp';
-import { WORLD_SHADING_DECL, worldUniforms } from '../engine/world-shading';
+import {
+  PARTICLE_SUN,
+  WORLD_SHADING_DECL,
+  worldUniforms,
+} from '../engine/world-shading';
 
 let dustTex: Texture | undefined;
 /** The puff atlas: 2 x 2 smoke sprites from Kenney's Particle Pack (CC0; scripts/particles/bake-dust.py), alpha only. */
@@ -38,7 +42,10 @@ function dustTexture(): Texture {
  * One draw call for the whole system; CPU updates positions in place.
  *
  * Lit like the world: `setLight(sun, ambient)` -> ambient + sun, brighter (and the sun's colour) when the camera
- * looks towards the sun through the particle (forward scattering: backlit dust glows). Each sprite spins slowly.
+ * looks towards the sun through the particle (forward scattering: backlit dust glows). The sun only where it reaches
+ * the sprite (clouds, hills, the baked tree shadows: `PARTICLE_SUN`; under the crowns less sky too), and with a body: the side of a puff towards the
+ * sun lit, its thick far side and underside in its own shade, its thin edges glowing most against the light. Each
+ * sprite spins slowly.
  * `ground` (optional): particles bounce off it and stay down (gravel); otherwise they fly through the terrain.
  * `floor` (optional): the surface each sprite fades into (soft edge, per pixel) instead of being cut off by it; sampled
  * at emit and every few frames after.
@@ -130,7 +137,12 @@ export class ParticleSystem {
         varying vec3 vColor;
         varying vec3 vRay;
         varying vec3 vWorld;
+        varying float vSunVis;
+        varying float vSkyVis;
+        varying vec2 vSunScr;
         uniform float uScale;
+        ${WORLD_SHADING_DECL}
+        ${PARTICLE_SUN}
         #include <fog_pars_vertex>
         void main() {
           vAlpha = alpha;
@@ -143,6 +155,11 @@ export class ParticleSystem {
           vFloor = vWorld.y - floorY;
           vUpY = vec2( viewMatrix[ 1 ][ 0 ], viewMatrix[ 1 ][ 1 ] );
           vRay = vWorld - cameraPosition;
+          vSunVis = wsParticleSun( vWorld );
+          // Under the crowns the sky is mostly shut out too: dust in the forest's shade is grey-brown, not white.
+          vSkyVis = 1.0 - 0.45 * wsCanopyCover( vWorld.xz );
+          // The sun's direction across the sprite (screen x right, y up; short when the sun is behind or in front).
+          vSunScr = ( viewMatrix * vec4( wsSunDir, 0.0 ) ).xy;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = size * uScale / max(0.5, -mvPosition.z);
           gl_Position = projectionMatrix * mvPosition;
@@ -168,19 +185,32 @@ export class ParticleSystem {
         varying vec3 vColor;
         varying vec3 vRay;
         varying vec3 vWorld;
+        varying float vSunVis;
+        varying float vSkyVis;
+        varying vec2 vSunScr;
         #include <fog_pars_fragment>
         void main() {
           float c = cos( vSpin ), s = sin( vSpin );
           vec2 pc = mat2( c, s, -s, c ) * ( gl_PointCoord - 0.5 ) + 0.5;
           // This particle's puff in the 2 x 2 atlas (each cell fades to 0 at its border).
-          float a = texture2D( map, vCell + clamp( pc, 0.0, 1.0 ) * 0.5 ).a * vAlpha;
+          float dens = texture2D( map, vCell + clamp( pc, 0.0, 1.0 ) * 0.5 ).a;
+          float a = dens * vAlpha;
           // Soft edge on the floor: this pixel's height above it on the camera-facing sprite (point y runs down).
           vec2 q = ( gl_PointCoord - 0.5 ) * vSize;
           a *= smoothstep( 0.0, min( 0.3 * vSize, 0.8 ), vFloor + q.x * vUpY.x - q.y * vUpY.y );
           if (a < 0.01) discard;
           // Forward scattering towards the camera when it looks at the sun through the dust.
           float toSun = max( dot( normalize( vRay ), wsSunDir ), 0.0 );
-          float scatter = 0.75 + 1.6 * toSun * toSun * toSun * toSun * toSun;
+          float fwd = toSun * toSun * toSun * toSun * toSun;
+          // Body: o the pixel's offset on the sprite (y up); the sun side lit, the thick far side in the puff's own
+          // shade; against the light the thin edges glow and the thick core stays darker.
+          vec2 o = ( gl_PointCoord - 0.5 ) * vec2( 2.0, -2.0 );
+          float thick = clamp( dens * 1.4, 0.0, 1.0 );
+          float sunSide = clamp( 0.5 + 0.7 * dot( o, vSunScr ), 0.0, 1.0 );
+          float body = mix( 1.0, 0.5 + 0.6 * sunSide, thick );
+          float scatter = ( 0.75 * body + 1.6 * fwd * ( 1.25 - 0.55 * thick ) ) * vSunVis;
+          // The sky lights the top of a puff more than its underside.
+          float sky = ( 0.82 + 0.22 * clamp( o.y + 0.5, 0.0, 1.0 ) ) * vSkyVis;
           // Dust, spray and haze inside the headlight beam glow (night).
           vec3 toP = vWorld - uHeadPos;
           float dHead = max( length( toP ), 0.5 );
@@ -189,7 +219,7 @@ export class ParticleSystem {
           // The tail lamps tint the dust right behind the car red (braking at night).
           float dTail = length( vWorld - uTailPos );
           vec3 tail = uTail * ( 2.5 / ( 1.0 + dTail * dTail * 0.3 ) );
-          gl_FragColor = vec4( vColor * uLight * ( uAmbient + uSun * scatter + head + tail ), a );
+          gl_FragColor = vec4( vColor * uLight * ( uAmbient * sky + uSun * scatter + head + tail ), a );
           #include <fog_fragment>
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
