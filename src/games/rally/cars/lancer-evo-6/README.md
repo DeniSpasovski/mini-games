@@ -7,8 +7,8 @@ Released (no `hideInProd` in `CARS_LIST`).
   3D head / tail lamps with their own lamp texture (brake and reversing sections light up), and the 10-spoke rim (de-cambered,
   centred on the hub, with a lip added so the game tyre meets it).
 - **Dropped:** badges, plate, tyres and brake parts (the game draws its own).
-- **Livery (ours):** red, a white square in the middle of the roof, two white bonnet stripes, black skirts and bumper lips; shapes
-  only, no logos or lettering.
+- **Livery (ours):** red, a white square in the middle of the roof, two white bonnet stripes, black skirts and bumper lips; or yellow with
+  curved black, silver and blue blades on the flanks and bonnet. Shapes only, no logos or lettering.
 
 ![Front three-quarter](screenshots/front-34.jpg)
 

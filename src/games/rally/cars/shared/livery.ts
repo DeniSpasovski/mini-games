@@ -19,7 +19,11 @@ export type LiveryDesign =
   /** Yellow crescent and stripes on the rear quarters (both Subarus). */
   | 'swoosh'
   /** Two broad stripes from nose to tail (both Fords). */
-  | 'twin';
+  | 'twin'
+  /** One broad edged stripe from nose to tail and a thin one along the sills (Porsche). */
+  | 'stripe'
+  /** Pointed curved blades along the flanks and on the bonnet (Lancer). */
+  | 'blades';
 
 /** One entry of a car's livery menu: a livery, or a plain colour the car (or its maker) was sold in. */
 export interface CarPaint {

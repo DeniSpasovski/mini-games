@@ -7,7 +7,7 @@ material (a few box rules where one material holds two parts). In game it is **A
 - **Kept from the model:** the body, the cockpit (flat colours) behind see-through glass, the head / tail lamps with the model's own
   lamp texture and the five double-spoke rim (de-cambered, centred on the hub, lip outside the tyre).
 - **Dropped:** tyres, brake discs, calipers and the engine bay, the four rings (front and rear), the RS lettering, the badges and the plate.
-- **Paint (ours):** one flat colour, factory colours in `model.paints`; window frames in brushed aluminium (`satin` part).
+- **Paint (ours):** factory colours, and a white and red livery with a black and a grey band (own shapes, no logos); window frames in brushed aluminium (`satin` part).
 
 ![Front three-quarter](screenshots/front-34.jpg)
 
@@ -37,7 +37,7 @@ Power, torque and mass follow the published RS6 figures; gearing, grip and brake
 | ------------------- | ----------------------------------------------------------------------- |
 | `audi-rs6.ts`       | `CarDef`: physics, hull fitted to the model, rim, glass tint, glTF      |
 | `profile.ts`        | boxy side profile baked from the GLB: fallback body and city street car |
-| `livery.ts`         | body atlas painter: flat paint over a dark underside                    |
+| `livery.ts`         | body atlas painter: flat paint, white and red livery                    |
 | `model.source.json` | converter settings (offset, atlas) and `gltf` rules (material -> part)  |
 
 ## Credits and licence

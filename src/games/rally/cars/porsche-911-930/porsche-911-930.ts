@@ -223,6 +223,13 @@ export const porsche911930: CarDef = {
       { name: 'Continental orange', base: '#e2581c' },
       { name: 'Minerva blue', base: '#243f73', finish: 'metallic' },
       { name: 'Olive green', base: '#5a5a2c' },
+      {
+        name: 'Silver, three stripes',
+        base: '#a5a9ab',
+        design: 'own',
+        finish: 'metallic',
+      },
+      { name: 'Sky blue and orange', base: '#8fc3df', design: 'stripe' },
     ],
     // The model's own five-spoke rim (porsche_911_930_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#c9ccd0', spokes: 5, style: 'spoke', caliper: false },

@@ -6,7 +6,7 @@ import source from './model.source.json';
 /**
  * Runtime paint for the Lancer EVO VI BODY (imported GLB, atlas layout in model.source.json). Glass, lamps, interior, wing... are
  * separate parts with their own materials (`parts` in model.source.json -> cars/shared/part-materials.ts), so nothing painted
- * here can reach them. Shapes only, no logos or lettering: a red car with a white square in the middle of the roof, two white bonnet stripes, a black skirt, front diffuser lip and rear bumper lip (identical left / right). All coordinates are model space (metres, after `offset`).
+ * here can reach them. Shapes only, no logos or lettering. The first livery is a red car with a white square in the middle of the roof, two white bonnet stripes, a black skirt, front diffuser lip and rear bumper lip (identical left / right); the yellow one keeps the black parts and adds curved blades. All coordinates are model space (metres, after `offset`).
  */
 const A = source.atlas;
 const { baseCoat, K, B, CH, sidePx, topPx, frontPx, rearPx } = atlasKit(A);
@@ -128,11 +128,106 @@ const colors = (info: LiveryInfo): { red: string; white: string } => ({
 
 const BLACK = '#141516';
 
+/**
+ * The yellow livery's graphics: curved blades that run to a point at both ends, each a spine of [z, y or |x|, half width]
+ * points. Black first, silver and blue beside it.
+ */
+type Blade = { color: string; spine: [number, number, number][] };
+const SILVER = '#c3c8cd';
+const BLUE = '#1f57b8';
+const FLANK: Blade[] = [
+  {
+    color: BLACK,
+    spine: [
+      [1.02, 0.8, 0],
+      [0.6, 0.69, 0.05],
+      [0, 0.58, 0.1],
+      [-0.6, 0.6, 0.12],
+      [-1.2, 0.8, 0.075],
+      [-1.98, 0.93, 0],
+    ],
+  },
+  {
+    color: SILVER,
+    spine: [
+      [0.8, 0.5, 0],
+      [0.3, 0.42, 0.026],
+      [-0.3, 0.415, 0.035],
+      [-0.8, 0.5, 0.03],
+      [-1.1, 0.7, 0.012],
+      [-1.25, 0.76, 0],
+    ],
+  },
+  {
+    color: BLUE,
+    spine: [
+      [0.75, 0.79, 0],
+      [0.3, 0.71, 0.018],
+      [-0.3, 0.725, 0.028],
+      [-0.8, 0.81, 0.026],
+      [-1.3, 0.92, 0],
+    ],
+  },
+];
+const BONNET: Blade[] = [
+  {
+    color: BLACK,
+    spine: [
+      [0.92, 0.6, 0],
+      [1.2, 0.5, 0.05],
+      [1.5, 0.42, 0.065],
+      [1.75, 0.4, 0.04],
+      [1.93, 0.42, 0],
+    ],
+  },
+  {
+    color: SILVER,
+    spine: [
+      [1.0, 0.45, 0],
+      [1.25, 0.39, 0.016],
+      [1.5, 0.325, 0.018],
+      [1.78, 0.32, 0],
+    ],
+  },
+];
+
+/** Outline of a blade: a smooth curve through its spine points (Catmull-Rom), its width smoothed the same way. */
+function bladeOutline(spine: Blade['spine']): Pt[] {
+  const STEPS = 12;
+  const at = (i: number) => spine[Math.min(Math.max(i, 0), spine.length - 1)];
+  const curve: [number, number, number][] = [];
+  for (let i = 0; i < spine.length - 1; i++)
+    for (let k = 0; k <= STEPS; k++) {
+      if (k === 0 && i > 0) continue;
+      const t = k / STEPS;
+      const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+      curve.push(
+        [0, 1, 2].map(
+          (j) =>
+            0.5 *
+            (2 * b[j] +
+              (c[j] - a[j]) * t +
+              (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t +
+              (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t),
+        ) as [number, number, number],
+      );
+    }
+  const edge = (side: 1 | -1): Pt[] =>
+    curve.map(([z, v, w], i) => {
+      const p = curve[Math.max(i - 1, 0)];
+      const n = curve[Math.min(i + 1, curve.length - 1)];
+      const len = Math.hypot(n[0] - p[0], n[1] - p[1]);
+      const off = (side * Math.max(w, 0)) / len;
+      return [z - (n[1] - p[1]) * off, v + (n[0] - p[0]) * off];
+    });
+  return [...edge(1), ...edge(-1).reverse()];
+}
+
 function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   if (info.design === 'plain') return baseCoat(ctx, info.base);
   const { red, white } = colors(info);
 
-  ctx.fillStyle = red;
+  ctx.fillStyle = info.design === 'blades' ? info.base : red;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   // Underside: dark undercoat wherever the body faces down.
   fill(
@@ -180,6 +275,22 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     BLACK,
   );
 
+  if (info.design === 'blades') {
+    for (const { color, spine } of FLANK)
+      sides(ctx, bladeOutline(spine), color);
+    for (const { color, spine } of BONNET) {
+      const shape = bladeOutline(spine);
+      fill(ctx, 'top', shape, color);
+      fill(
+        ctx,
+        'top',
+        shape.map(([z, x]): Pt => [z, -x]),
+        color,
+      );
+    }
+    return;
+  }
+
   // --- top: white roof square, two white bonnet stripes outboard of the vents ---
   fill(
     ctx,
@@ -213,6 +324,8 @@ export const lancerEvo6Livery: CarAtlas = {
   layout: A,
   paint,
   crew(info) {
+    if (info.design === 'blades')
+      return { main: info.base, second: BLACK, third: BLUE, motif: 'swoosh' };
     const { red, white } = colors(info);
     return { main: red, second: white, third: BLACK, motif: 'stripes' };
   },
