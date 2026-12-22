@@ -515,7 +515,8 @@ export function helmet(paint: CrewLivery, hi: boolean): HelmetParts {
   // The visor, its sun strip along the top.
   {
     const visor = surfOf(CREW_HELMET.visor[lod])!;
-    const top = rim(visor, Math.max);
+    // The close-up outline at both levels: the far one has too few points to say where its top edge runs.
+    const top = rim(surfOf(CREW_HELMET.visor[0])!, Math.max);
     gloss.push(
       ...tint(
         [{ s: visor, color: VISOR }],

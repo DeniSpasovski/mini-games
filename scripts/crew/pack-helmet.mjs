@@ -179,6 +179,30 @@ function clearOfShell(pos, index, shellPos, shellIndex) {
   return out;
 }
 
+/**
+ * Normals from the simplified faces themselves (area weighted). A welded vertex keeps one of the source's normals,
+ * which may be a rim's: across the large triangles of a simplified part that shades as dents and spikes.
+ */
+function faceNormals(pos, index) {
+  const nor = new Float32Array(pos.length);
+  for (let f = 0; f < index.length; f += 3) {
+    const [a, b, c] = [index[f] * 3, index[f + 1] * 3, index[f + 2] * 3];
+    const e1 = [0, 1, 2].map((k) => pos[b + k] - pos[a + k]);
+    const e2 = [0, 1, 2].map((k) => pos[c + k] - pos[a + k]);
+    const n = [
+      e1[1] * e2[2] - e1[2] * e2[1],
+      e1[2] * e2[0] - e1[0] * e2[2],
+      e1[0] * e2[1] - e1[1] * e2[0],
+    ];
+    for (const v of [a, b, c]) for (let k = 0; k < 3; k++) nor[v + k] += n[k];
+  }
+  for (let v = 0; v < nor.length; v += 3) {
+    const r = Math.hypot(nor[v], nor[v + 1], nor[v + 2]) || 1;
+    for (let k = 0; k < 3; k++) nor[v + k] /= r;
+  }
+  return nor;
+}
+
 const out = [];
 const report = [];
 /** The shell's simplified levels, for the parts that must clear it. */
@@ -202,17 +226,16 @@ for (const [name, { verts, tris }] of Object.entries(meta)) {
     return simple;
   });
   if (name === 'shell') shell = { pos, index: simplified };
-  const levels = simplified.map((index, l) =>
-    index
-      ? pack(
-          name === 'visor'
-            ? clearOfShell(pos, index, shell.pos, shell.index[l])
-            : pos,
-          nor,
-          index,
-        )
-      : null,
-  );
+  const levels = simplified.map((index, l) => {
+    if (!index) return null;
+    const at =
+      name === 'visor'
+        ? clearOfShell(pos, index, shell.pos, shell.index[l])
+        : pos;
+    // The visor at both levels and the far shell are cut hard enough to need their own normals.
+    const own = name === 'visor' || (name === 'shell' && l === 1);
+    return pack(at, own ? faceNormals(at, index) : nor, index);
+  });
   out.push(`  ${name}: [${levels.map((l) => l?.text ?? 'null').join(', ')}],`);
   report.push(`${name} ${levels.map((l) => l?.tris ?? 0).join('/')}`);
 }
