@@ -484,12 +484,10 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Farm verge** (`RoadDef.verge`, `TerrainGen.carveRoad`, shape `FIELD_VERGE` in `world/verge-relief.ts`; Ajvatovci): past the
   shoulder the grass is not flat - hummocks (to ~10 cm), the ditch's spoil / plough's headland ridge (to 25 cm) on the field side in
   stretches, the road ditch silted or dug out along the road (`ditchVary`), filled in and worn on the inside of tight bends. Fades
-  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep the hummocks only, at half height. The
-  heightfield carries it, so the car feels it.
+  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep half-height hummocks only. The car feels it.
 - **Field relief** (`TerrainDef.fieldRelief`, `TerrainGen.fieldReliefAt`; Ajvatovci): swells ~9 m across (about +-5 cm); wheat parcels
   add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
-  add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added to the land before the roads are carved (the stage road's line is unchanged), held flat
-  on pads, flat areas and near channels.
+  add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added before the roads are carved (stage line unchanged), flat on pads and near channels.
 - **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone, own `foot` -> `footEnd`, `maxFace`; `walls` =
   low retaining walls); `earthCuts` (a steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the
   scatter roots on a covered face; `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).
