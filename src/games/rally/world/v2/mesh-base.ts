@@ -343,6 +343,8 @@ export const LEDGE_KERB_W = 0.15;
 /** ... where the street's roadway lies this far or more under the ledge (m). */
 export const LEDGE_KERB_STEP = 0.04;
 export const LEDGE_KERB: RGB = [0.86, 0.85, 0.82];
+/** How far behind a wall's ledge a roadway still joins it to the street's asphalt that runs beside it (m). */
+export const LEDGE_ROAD_REACH = [0.6, 1.2, 1.8];
 /** ... found by a road surface this far behind the cap's back edge (m). */
 export const WALK_PROBE = 1.5;
 /** A cut wall is a parapet along the street right behind it when that roadway lies within this under its top (m). */

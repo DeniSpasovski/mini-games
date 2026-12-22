@@ -34,6 +34,7 @@ import {
   LANE_WALL_W,
   LEDGE_KERB,
   LEDGE_KERB_STEP,
+  LEDGE_ROAD_REACH,
   LEDGE_KERB_W,
   LEDGE_SINK,
   LOW_CAP,
@@ -1140,25 +1141,35 @@ export function walls(
         });
         // (... on the survey's own roadbed there is no ledge: the street's asphalt runs out to the coping, Union Tpke
         // 7 150 m)
-        const onRoad = cap.map((r, k) => {
+        const at = (k: number, off: number): [number, number] => [
+          cap[k].x + cap[k].tz * off,
+          cap[k].z - cap[k].tx * off,
+        ];
+        const onBed = cap.map((r, k) => {
           if (!paved[k]) return false;
           // (not where the wall's top steps down to another level: no sheet of asphalt down that step)
           if (
             [cap[k - 1], cap[k + 1]].some((q) => q && Math.abs(q.y - r.y) > 1)
           )
             return false;
-          const at = (off: number): [number, number] => [
-            r.x + r.tz * off,
-            r.z - r.tx * off,
-          ];
-          // (with a roadway drawn right behind it: a ledge before a strip of land stays, Highland Blvd)
-          const hit = field.top(...at(capBack[k] + sg * 0.15));
-          return (
-            !!hit &&
-            ROADWAY.has(hit.surface) &&
-            field.roadbed(...at((tWall + sg * WALL_COPING + capBack[k]) / 2))
+          return field.roadbed(
+            ...at(k, (tWall + sg * WALL_COPING + capBack[k]) / 2),
           );
         });
+        const roadwayAt = (k: number, back: number) => {
+          const hit = field.top(...at(k, capBack[k] + sg * back));
+          return !!hit && ROADWAY.has(hit.surface);
+        };
+        // (with a roadway drawn right behind it: a ledge before a strip of land stays, Highland Blvd)
+        const onRoad = onBed.map((on, k) => on && roadwayAt(k, 0.15));
+        // (... and on along that street to where its lanes draw away from the wall: no pale corner left at the end, the
+        // bridge at 6 850 m)
+        for (const d of [1, -1])
+          for (let q = 1; q < cap.length; q++) {
+            const k = d > 0 ? q : cap.length - 1 - q;
+            if (onRoad[k - d] && onBed[k] && !onRoad[k])
+              onRoad[k] = LEDGE_ROAD_REACH.some((o) => roadwayAt(k, o));
+          }
         // (beyond a short ledge the body's top lies under that street: no slab edge standing out of its lanes)
         const short = capBack.map(
           (t, k) => paved[k] && Math.abs(t - tWall) < WALL_BACK - 0.05,
