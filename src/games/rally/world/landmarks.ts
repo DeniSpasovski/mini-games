@@ -44,6 +44,11 @@ export interface Landmark {
   keepsClear?(x: number, z: number): boolean;
   /** The surface the car drives on where the landmark paves the ground (undefined elsewhere): physics only. */
   surfaceAt?(x: number, z: number): SurfaceId | undefined;
+  /**
+   * Asphalt it lays on up to the stage road's edge (a lot's apron along the road): the road's edge there neither crumbles nor
+   * drops a skirt, but keeps its edge line (road-mesh.ts `pavedOnNet`).
+   */
+  pavedBesideRoad?(x: number, z: number): boolean;
   /** Rally assets (trees, bushes) it stands among: added to the fixed scatter, so they get LOD / colliders. */
   instances(ground: TerrainSampler): ScatterInstance[];
   /** Geometry, built in a time-sliced job (yield now and then). Browser only. */

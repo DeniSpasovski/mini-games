@@ -1,4 +1,4 @@
-import type { TrenchFill } from '../maps/shared/types';
+import type { EdgeDrop, TrenchFill } from '../maps/shared/types';
 import type { PathNetwork } from './real-data';
 import { newPathQuery } from './real-data';
 import { newRoadQuery, type Road, type RoadQuery } from './road';
@@ -91,6 +91,17 @@ export interface PortalOptions {
   wallOffset: number;
   /** Carriageways of the divided highway (the far wall stands beyond them). */
   isCarriageway?: (pi: number) => boolean;
+}
+
+/** An edge drop's cut eases back to none no steeper than this (m per m, `Portals.dropLower`). */
+const DROP_TAPER = 0.3;
+/** ... and past its line's ends over this (m, `EdgeDrop.endEase`). */
+const DROP_END = 4;
+
+/** The smaller of a and b, rounded over k where they meet (never above either). */
+function softMin(a: number, b: number, k: number): number {
+  const h = Math.max(0, k - Math.abs(a - b)) / k;
+  return Math.min(a, b) - (h * h * k) / 4;
 }
 
 function smoothstep(a: number, b: number, x: number): number {
@@ -214,15 +225,95 @@ export function buildPortals(
 export class Portals {
   private q: RoadQuery = newRoadQuery();
   private readonly fills: TrenchFill[];
+  private readonly drops: EdgeDrop[];
+  /** Each drop's top: the road's height at each point of its line (`dropTops`). */
+  private dropTop?: number[][];
   constructor(
     readonly list: Portal[],
     private readonly road: Road,
   ) {
     this.fills = road.def.trenchFills ?? [];
+    this.drops = road.def.edgeDrops ?? [];
+  }
+
+  /**
+   * The road's height at each point of each drop's line, carried on from the nearest point that has one where the road
+   * lies past its reach: looked up per sample, the cut stopped dead where the line's point lost the road (a 3 m step).
+   */
+  private dropTops(): number[][] {
+    return (this.dropTop ??= this.drops.map((dr) => {
+      const n = dr.line.length / 2;
+      const tops: (number | undefined)[] = [];
+      for (let k = 0; k < n; k++) {
+        const q = this.road.query(dr.line[k * 2], dr.line[k * 2 + 1], this.q);
+        tops.push(q.found ? q.height : undefined);
+      }
+      const near = (k: number): number => {
+        for (let r = 1; r < n; r++)
+          for (const j of [k - r, k + r])
+            if (j >= 0 && j < n && tops[j] !== undefined) return tops[j]!;
+        return 0;
+      };
+      return tops.map((t, k) => t ?? near(k));
+    }));
   }
 
   get empty(): boolean {
-    return this.list.length === 0 && this.fills.length === 0;
+    return (
+      this.list.length === 0 &&
+      this.fills.length === 0 &&
+      this.drops.length === 0
+    );
+  }
+
+  /** The land lowered past a traced edge (`RoadDef.edgeDrops`, never raised): `h` -> the fallen land's height. */
+  dropLower(x: number, z: number, h: number): number {
+    const tops = this.drops.length ? this.dropTops() : [];
+    for (let di = 0; di < this.drops.length; di++) {
+      const dr = this.drops[di];
+      const L = dr.line;
+      let best = Infinity;
+      let lat = 0;
+      let top = 0;
+      let endOut = 0;
+      let ends = 0;
+      for (let k = 0; k + 3 < L.length; k += 2) {
+        const ax = L[k];
+        const az = L[k + 1];
+        const tx = L[k + 2] - ax;
+        const tz = L[k + 3] - az;
+        const l2 = tx * tx + tz * tz;
+        const raw = ((x - ax) * tx + (z - az) * tz) / l2;
+        const t = Math.min(1, Math.max(0, raw));
+        const d = Math.hypot(x - ax - tx * t, z - az - tz * t);
+        if (d >= best) continue;
+        best = d;
+        top = tops[di][k / 2] + (tops[di][k / 2 + 1] - tops[di][k / 2]) * t;
+        const l = Math.sqrt(l2);
+        // (left of the line's direction: +; as far out as the point lies from the line, not from its segment's straight
+        // run: past a bend the run ends short of the point, and the land stepped there - creases down the slope)
+        const across = (x - ax) * tz - (z - az) * tx;
+        lat = Math.sign(across) * d;
+        endOut =
+          (k === 0 && raw < 0 ? -raw : 0) * l +
+          (k + 4 >= L.length && raw > 1 ? raw - 1 : 0) * l;
+        // (past the line's ends it runs on straight, easing out along it)
+        if (endOut > 0) lat = across / l;
+        ends = dr.endEase?.[raw > 1 ? 1 : 0] ?? DROP_END;
+      }
+      const d = lat * dr.side;
+      // (the cut eases out from 0.6 reach, rising at most DROP_TAPER m per m: over the reach alone it climbed back 4.5 m
+      // in 6 m, a trench along the foot of the drop)
+      const from = dr.reach * 0.6;
+      const to = Math.max(dr.reach, from + dr.depth / DROP_TAPER);
+      if (d <= 0 || d > to || endOut > ends) continue;
+      const target = top - (dr.lip ?? 0.3) - dr.slope * d;
+      // (into the full depth on a curve, not a corner: the slope's foot rounded)
+      const cut = softMin(dr.depth, Math.max(0, h - target), dr.depth * 0.3);
+      h -=
+        cut * (1 - smoothstep(from, to, d)) * (1 - smoothstep(0, ends, endOut));
+    }
+    return h;
   }
 
   /** Portal row data at (x, z) when within `margin` m along of a span, else undefined. */
@@ -266,15 +357,19 @@ export class Portals {
       const q = this.road.query(x, z, this.q);
       if (q.found)
         for (const f of this.fills) {
-          const outside = Math.max(0, f.from - q.along, q.along - f.to);
-          if (outside > PAD_LAT || (f.side && f.side * q.lateral < 0)) continue;
+          // (beyond each end over its own fade, PAD_LAT by default)
+          const before = f.from - q.along;
+          const fade =
+            before > 0 ? (f.fade?.[0] ?? PAD_LAT) : (f.fade?.[1] ?? PAD_LAT);
+          const outside = Math.max(0, before, q.along - f.to);
+          if (outside > fade || (f.side && f.side * q.lateral < 0)) continue;
           const t = Math.min(
             1,
             Math.max(0, (q.along - f.from) / (f.to - f.from)),
           );
           const top = q.height + f.depth[0] + (f.depth[1] - f.depth[0]) * t;
           const w =
-            (1 - smoothstep(0, PAD_LAT, outside)) *
+            (outside > 0 ? 1 - smoothstep(0, fade, outside) : 1) *
             (1 - smoothstep(f.halfWidth, f.halfWidth + PAD_LAT, q.distance));
           if (w > 0 && top > h) h += (top - h) * w;
         }
