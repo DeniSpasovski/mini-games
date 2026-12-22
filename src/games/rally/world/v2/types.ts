@@ -236,6 +236,11 @@ export interface NetworkDef {
    */
   surveyWidthsFrom?: number;
   /**
+   * Where the survey's narrower pavement meets the template's (before `surveyWidthsFrom`, or a width of 99 = template),
+   * the width eases from one to the other over this many m (none: a jog in the lines).
+   */
+  surveyWidthsTaper?: number;
+  /**
    * Stage stations before this one (m) are no corridor: the other carriageway there keeps its own heights, as past the
    * run-out's start (a stage driven the other way: where the first stage ran out).
    */
@@ -304,6 +309,11 @@ export interface NetworkDef {
      */
     cap?: 'lawn';
   }[];
+  /**
+   * Stretches of the stage road (m along) whose median is paved to its Jersey up to `width` m wide (the engine paves a
+   * strip up to `MEDIAN_GORE_MAX` by itself), beside a ramp too: a wide concrete median (aerial photo, drive video).
+   */
+  pavedMedians?: { from: number; to: number; width: number }[];
   /**
    * Stretches of the stage road (m along) where a chain-link fence stands on the median barrier (drive videos: opposite
    * lane 1:05-1:20, west of the Queens Blvd tunnel).

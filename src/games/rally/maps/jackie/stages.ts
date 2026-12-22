@@ -57,10 +57,32 @@ export const jackieStages: StageDef[] = [
     },
     // Fans, marshals and photographers behind the tape in the bends, at the side-road mouths, the start and the finish.
     cornerFans: { maxRadius: 160, chance: 0.6 },
+    roadside: [
+      // Crowds at the start, the splits and the finish (behind the barriers; on the left past 165 m lies the entrance
+      // ramp's hatched gore, open to the lanes: none there).
+      {
+        asset: 'spectator',
+        at: [150, 1600, 3050, 4450, 5900, 7440, 7460],
+        side: 'both',
+        offset: 3.6,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+      {
+        asset: 'spectator',
+        at: [180, 210],
+        side: 'right',
+        offset: 3.6,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+    ],
     // Parc fermé: ten team cars parked side-on to the start, five each side of the stage road (./service-park.ts).
     servicePark: JACKIE_PARK,
   },
-  // The same parkway driven the other way, on its westbound carriageway (./westbound.ts: `jackieMap.stageMap`)
+  // The same parkway driven the other way, on its westbound carriageway: The Jackie's own world, its westbound ways
   {
     id: 'jackie_westbound',
     name: 'The Jackie Westbound',
@@ -74,6 +96,30 @@ export const jackieStages: StageDef[] = [
     // before the exit to Jamaica Ave
     timing: { start: 520, finishFromEnd: 273, splits: 4 },
     route: westRoute.route,
+    // from the Grand Central ramp in Kew Gardens to the fork before the Jamaica Ave exit (the network's ways, in order)
+    line: {
+      ways: [
+        '541814109.0',
+        '122738296.0',
+        '119968297.0',
+        '119968298.0',
+        '126077117.0',
+        '126077115.0',
+        '126079798.0',
+        '126080186.0',
+        '1461894637.0',
+        '126080185.0',
+        '126080371.0',
+        '957814700.0',
+        '126097324.0',
+        '958114651.0',
+        '958754994.0',
+        '126109617.0',
+        '886750772.0',
+      ],
+      // (keeps the stage's metres: `timing`, the crowds and the park count from here)
+      from: 4,
+    },
     // Its own ramps closed, police and fire behind them; fans in the bends (the network's own mouths: World.netMouths)
     closures: {
       asset: 'road_barrier',
@@ -82,6 +128,46 @@ export const jackieStages: StageDef[] = [
       emergency: { police: 0.85, fire: 0.4 },
     },
     cornerFans: { maxRadius: 160, chance: 0.6 },
+    // Crowds at the start, the splits and the finish (behind the barriers; on the right at the finish lies the hatched
+    // gore of The Jackie's entrance lane and that lane, open to traffic: the fans there stand on the grass past it)
+    roadside: [
+      {
+        asset: 'spectator',
+        at: [490, 2000, 3500, 5000, 6500],
+        side: 'both',
+        offset: 3.6,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+      {
+        asset: 'spectator',
+        at: [7880, 7900],
+        side: 'left',
+        offset: 3.6,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+      {
+        asset: 'spectator',
+        at: [7875],
+        side: 'right',
+        offset: 12.5,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+      {
+        asset: 'spectator',
+        at: [7895],
+        side: 'right',
+        offset: 15,
+        count: 6,
+        spread: 12,
+        faceRoad: true,
+      },
+    ],
     // Parc fermé on the opposite carriageway before the start (./service-park.ts)
     servicePark: WEST_PARK,
   },

@@ -60,6 +60,8 @@ const COARSEN_LAST = 1e6;
 const URGENT_MS = 2.5;
 /** Tile builds handed to the terrain worker at once (`TerrainOptions.jobs`). */
 const MAX_INFLIGHT = 6;
+/** Budgets from here up (ms a frame) are loading screens', not driving. */
+const LOADING_MS = 30;
 /** A near tile whose worker answer is this late (ms) is built here instead: the car must never outrun it. */
 const STALE_MS = 120;
 /** Released tile geometries kept for reuse, oldest dropped first. */
@@ -141,7 +143,7 @@ export class TerrainRenderer {
   /** Builds handed to the terrain worker by `spareKey`: when sent, and the answer once it is in (null: build here). */
   private inflight = new Map<string, { t: number; r?: TerrainAnswer | null }>();
   private inflightOpen = 0;
-  /** Low-detail ground under the whole map where no tile is built yet (worker-fed maps only, far-ground.ts). */
+  /** Low-detail ground under the whole map where no tile is built yet (road network maps only, far-ground.ts). */
   private far?: FarGround;
   /** Tile builds still wanted (for loading screens / stats). */
   pending = 0;
@@ -178,7 +180,7 @@ export class TerrainRenderer {
       world.map.terrain.bankShade ?? 0,
       world.map.terrain.rubble?.tint,
     );
-    // Materials first drawn after the load (the far tiles of a v2 map come from the terrain worker after it; no culvert
+    // Materials first drawn after the load (far tiles come from the terrain worker after it; no culvert
     // at the start line): an empty mesh carries each through the loading warm-up, so its program compiles there, and
     // hides itself once drawn.
     this.warmUp(getTerrainMaterial(true), 'terrain far warm-up');
@@ -264,7 +266,8 @@ export class TerrainRenderer {
     const h = Math.max(0, heightAboveGround);
     const moved = Math.hypot(focus.x - p.x, focus.z - p.z, h - p.h) >= REPLAN;
     const jobsOn = this.opts.jobs && !this.opts.jobs.failed;
-    if (!this.far && jobsOn) {
+    // (the far ground is the road network maps' own: their far tiles are too slow to stream)
+    if (!this.far && jobsOn && this.world.gen.net) {
       this.far = new FarGround(this.lim, this.cs, this.opts.jobs!, focus.z);
       this.group.add(this.far.mesh);
       for (const t of this.tiles.values()) this.coverTile(t);
@@ -299,8 +302,12 @@ export class TerrainRenderer {
     // the car is about to drive on) may take URGENT_MS whatever the frame's budget.
     const deadline0 = Math.max(t0 + budgetMs, performance.now() + 0.5);
     const urgent = Math.max(deadline0, t0 + URGENT_MS);
+    // (a loading screen has the time: without a far ground behind the tiles it builds them here, so the stage never opens
+    // with holes the worker has yet to fill)
     const jobs =
-      this.opts.jobs?.ready && !this.opts.jobs.failed
+      this.opts.jobs?.ready &&
+      !this.opts.jobs.failed &&
+      (this.far || budgetMs < LOADING_MS)
         ? this.opts.jobs
         : undefined;
     // the first build still waiting for the worker: `next` stays there, the builds after it go on
