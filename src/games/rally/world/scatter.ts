@@ -538,6 +538,8 @@ export class ScatterField {
     const tiltM = ((def.tilt ?? 0) * Math.PI) / 180;
     let placed = 0;
     for (let i = 0; i + 2 < t.length; i += 3) {
+      for (const p of def.poseFrom ?? [])
+        if (p.tree * 3 === i) this.fixedTrees = p.number;
       const h = hash3(i, 0x7ea1, 0, this.seed);
       const u = (k: number) => hash3(h, k, 0, 0x7ea1) / 4294967296;
       // The CHM's 1 m pixel: anywhere in it.

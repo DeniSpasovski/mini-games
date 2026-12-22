@@ -84,7 +84,7 @@ export const bimmerM3: CarDef = {
   name: 'Bimmer M3',
   className: 'GT · RWD V8',
   description:
-    'Lowered E46 coupe in the M3 ALMS livery: V8 up front, all the power to the rear wheels.',
+    'Lowered E46 coupe in race trim: V8 up front, all the power to the rear wheels.',
   sources: [
     {
       label: 'BMW E46 Coupe - Tuning - Model by Doomas3D (MakerWorld)',
@@ -232,7 +232,19 @@ export const bimmerM3: CarDef = {
     ]),
   },
   model: {
-    paint: '#e9e6dd',
+    paints: [
+      { name: 'White and blue flag', base: '#e9e6dd', design: 'flag' },
+      { name: 'Pixel blocks', base: '#ece4d8', design: 'blocks' },
+      { name: 'Tricolour stripes', base: '#eeede8', design: 'tricolour' },
+      { name: 'Alpine white', base: '#eceeec', finish: 'gloss' },
+      { name: 'Light blue', base: '#1c7cc7', finish: 'gloss' },
+      { name: 'Imola red', base: '#a3141c', finish: 'gloss' },
+      { name: 'Phoenix yellow', base: '#c9a62c', finish: 'metallic' },
+      { name: 'Titanium silver', base: '#9fa3a6', finish: 'metallic' },
+      { name: 'Carbon black', base: '#15182a', finish: 'metallic' },
+      { name: 'Mystic blue', base: '#2a4a78', finish: 'metallic' },
+      { name: 'Oxford green', base: '#1c3a30', finish: 'metallic' },
+    ],
     rim: { color: '#b8bcc2', spokes: 16, style: 'spoke', caliper: '#c8a040' },
     // The model's own 8-spoke rim with a lathed lip + barrel (stl-wheel-extract.py, `wheelRim` in model.source.json),
     // rescaled per tyre size (stl-wheel.ts); `rim` above is the procedural fallback.

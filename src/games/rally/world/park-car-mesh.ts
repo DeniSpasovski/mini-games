@@ -311,12 +311,12 @@ function liveryMaterial(def: CarDef, team: number): MeshPhysicalMaterial {
   const full = document.createElement('canvas');
   full.width = atlas.width;
   full.height = atlas.height;
-  atlas.paint(
-    full.getContext('2d')!,
-    { base: t.base, accent: t.accent, accent2: t.accent2 },
-    // Never 0: seed 0 is each car's own livery, any other seed wears the colours given.
-    team + 1,
-  );
+  atlas.paint(full.getContext('2d')!, {
+    base: t.base,
+    accent: t.accent,
+    accent2: t.accent2,
+    design: 'team',
+  });
   const f = Math.min(1, LIVERY_SIDE / Math.max(atlas.width, atlas.height));
   const small = document.createElement('canvas');
   small.width = Math.max(1, Math.round(atlas.width * f));

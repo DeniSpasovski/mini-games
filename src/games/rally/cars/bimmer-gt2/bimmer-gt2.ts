@@ -212,7 +212,18 @@ export const bimmerGt2: CarDef = {
     ]),
   },
   model: {
-    paint: '#e9e6dd',
+    paints: [
+      { name: 'Pixel blocks', base: '#e9e6dd', design: 'blocks' },
+      { name: 'White and blue flag', base: '#e9e6dd', design: 'flag' },
+      { name: 'Tricolour stripes', base: '#eeede8', design: 'tricolour' },
+      { name: 'Chamonix white', base: '#eae8de', finish: 'gloss' },
+      { name: 'Polaris silver', base: '#a8abad', finish: 'metallic' },
+      { name: 'Golf yellow', base: '#eeb01c', finish: 'gloss' },
+      { name: 'Inka orange', base: '#e8601a', finish: 'gloss' },
+      { name: 'Verona red', base: '#a81a1e', finish: 'gloss' },
+      { name: 'Taiga green', base: '#2c6b3c', finish: 'metallic' },
+      { name: 'Fjord blue', base: '#4f7fa8', finish: 'metallic' },
+    ],
     rim: { color: '#b8bcc2', spokes: 10, style: 'spoke', caliper: '#c8a040' },
     // Tarmac: the body model's own BBS alloy (bimmer_gt2_wheel.glb); mixed / gravel: the Bimmer M3 rim, painted black.
     wheelModel: 'bimmer_m3_wheel.glb',

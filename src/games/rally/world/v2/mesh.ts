@@ -185,7 +185,7 @@ export function* netMeshJob(
     );
   underMedians(net, field, tiles);
   for (const pk of net.parks) parkMesh(field, pk, tiles, parts);
-  for (const b of net.beds) raisedBed(field, b, tiles, parts);
+  for (const b of net.beds) raisedBed(field, b, tiles, parts, net.village);
   const pads = net.medianPads.map(
     (pad) => [pad.at, medianPad(field, pad.at, tiles, pad.rise)] as const,
   );

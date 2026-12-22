@@ -55,6 +55,7 @@ import {
   type Template,
   TEMPLATES,
 } from './templates';
+import { hashString } from '../../../../shared/rng';
 import type {
   EdgeData,
   GravelStone,
@@ -64,6 +65,7 @@ import type {
   NetworkData,
   NetworkDef,
   TagSet,
+  Masonry,
 } from './types';
 
 /**
@@ -666,6 +668,8 @@ const THROUGH_CLEAR = 26;
 const HOST_REACH = 60;
 /** The two ways of a through road bend into one line over this far each side of their node (m; `joinThrough`). */
 const THROUGH_EASE = 10;
+/** Two ways this close to one straight line at a joint are one road running on (cos of the angle between, `jointLines`). */
+const JOINT_STRAIGHT = 0.978;
 /** `buildChannels`: the whole network's pavements on cells this big to find enclosed spaces (m), each find again on ... */
 const CHANNEL_COARSE = 1;
 const CHANNEL_CELL = 0.2;
@@ -734,6 +738,26 @@ export const WALL_FILL = 2;
 export const sharesDeck = (a: Way, b: Way): boolean =>
   a.deckWith === b.id || b.deckWith === a.id;
 
+/** The way a way runs on as at a joint, `flip` = its laterals run the other way. */
+export interface JointStep {
+  way: Way;
+  atEnd: boolean;
+  flip: boolean;
+}
+
+/**
+ * A merge end's node where the road it runs into goes on as another way: the two (`a`, `b`), the node, and `a`'s
+ * direction out through it (a point past the node that way lies beside `b`).
+ */
+export interface MergeJoin {
+  a: Way;
+  b: Way;
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+}
+
 export interface Way {
   index: number;
   id: string;
@@ -782,6 +806,14 @@ export interface Way {
   cut1: number;
   /** Cut back to a survey plaza's rim (`trimToPlazas`): its junction cuts before that (its paint runs on over the plaza). */
   plazaCut?: [number, number];
+  /** The plaza it ends on has its own painted lines (`Plaza.lines`): this ramp's stop at the rim. */
+  plazaLined?: boolean;
+  /** Merge ends at such a joint of the road run into [start, end] (`jointLines`). */
+  mergeJoin?: [MergeJoin?, MergeJoin?];
+  /** Ends (start, end) where the road runs on as another way at a joint. */
+  runsOn?: [boolean, boolean];
+  /** The way whose end row the pavement fills the wedge to, at this way's start / end (drawing only). */
+  joinFill?: [JointStep?, JointStep?];
   /** Merge ends (a ramp onto the stage road or a through road): the end overlaps the higher road, drawn under it. */
   merge0: boolean;
   merge1: boolean;
@@ -1091,6 +1123,8 @@ export interface Junction {
   rank: number;
   /** Inside a survey plaza (`NetworkDef.plazas`): the plaza's surface stands for it (not drawn, no ground of its own). */
   plaza?: boolean;
+  /** ... and its traffic signals stand on the plaza's islands and corners. */
+  plazaSignals?: boolean;
   /**
    * A side way's mouth on the stage road (`NetworkDef.sideMouths`, `stageMouth`): its paving from the stage edge up the
    * way to its cut, with a rounded corner each side; its height eases from the stage edge onto the way: along the way
@@ -1136,12 +1170,19 @@ export interface Under {
   maxZ: number;
 }
 
+/** A trench road's end is a survey plaza's paving this near its surveyed level (m) ... */
+const PLAZA_TOP_OFF = 0.55;
+/** ... over at least this length (m). */
+const PLAZA_TOP_RUN = 15;
+
 /** A survey plaza (`NetworkDef.plazas`) with its box. */
 export interface Plaza {
   area: number[];
   islands: { kind: string; pts: number[] }[];
   /** OSM zebra crossings over it (x, z polylines). */
   crosswalks: number[][];
+  /** Its painted lines (`NetworkDef.plazas` lines). */
+  lines: { pts: number[]; yellow?: boolean; width?: number }[];
   minX: number;
   maxX: number;
   minZ: number;
@@ -1282,6 +1323,7 @@ export class Network {
   readonly rises = new Map<Way, Float64Array>();
   private stageRise?: Float64Array;
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
+  private readonly masonry: NetworkDef['masonry'];
   private readonly mouthCorners: NonNullable<NetworkDef['mouthCorners']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
@@ -1363,6 +1405,7 @@ export class Network {
         area: p.area,
         islands: p.islands ?? [],
         crosswalks: p.crosswalks ?? [],
+        lines: p.lines ?? [],
         minX: Math.min(...xs),
         maxX: Math.max(...xs),
         minZ: Math.min(...zs),
@@ -1406,6 +1449,7 @@ export class Network {
     this.paintedGores = [...(def.paintedGores ?? [])];
     this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
+    this.masonry = def.masonry;
     this.mouthCorners = def.mouthCorners ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
@@ -1637,9 +1681,65 @@ export class Network {
     this.resolveProps(road, props, city);
     this.buildChannels(def);
     this.mouthLandings();
+    this.jointLines();
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
       s.y = valueAt(this.stage.al, this.stage.y, s.dist);
+    }
+  }
+
+  /**
+   * Where a road runs on from one way as another (a joint: the only two arms there, or the two a ramp merges between),
+   * each way's end row lies square to its own curve, leaving a wedge of bare ground across the road on the outside of
+   * the slight angle between them. One of the two is told to pave it (`Way.joinFill`), and a ramp merging there learns
+   * both (`Way.mergeJoin`). Drawing only: the ways' lines and the driven ground stay.
+   */
+  private jointLines(): void {
+    for (const nd of this.nodes.values()) {
+      if (nd.kind !== 'joint') continue;
+      const through = nd.ends.filter(
+        (e) => !(e.atEnd ? e.way.merge1 : e.way.merge0),
+      );
+      if (through.length !== 2 || through[0].way === through[1].way) continue;
+      if (through.some((e) => (e.atEnd ? e.way.cut1 : e.way.cut0) > 0))
+        continue;
+      for (const e of through)
+        (e.way.runsOn ??= [false, false])[e.atEnd ? 1 : 0] = true;
+      // (each way's direction out of it through this end)
+      const [a, b] = through.map((e) => {
+        const o = pointAt(e.way.al, e.atEnd ? e.way.al.length : 0, {
+          x: 0,
+          z: 0,
+          tx: 0,
+          tz: 0,
+        });
+        const d = e.atEnd ? 1 : -1;
+        return [o.tx * d, o.tz * d];
+      });
+      const cos = -(a[0] * b[0] + a[1] * b[1]);
+      // (already one line: left exactly as it is)
+      if (cos < JOINT_STRAIGHT) continue;
+      // (a ramp merging here is stitched to whichever of the two it lies beside: their widths can differ)
+      for (const e of nd.ends) {
+        const end = e.atEnd ? 1 : 0;
+        const host = e.way.into[end];
+        if (host !== through[0].way && host !== through[1].way) continue;
+        (e.way.mergeJoin ??= [])[end] = {
+          a: through[0].way,
+          b: through[1].way,
+          x: nd.x,
+          z: nd.z,
+          tx: a[0],
+          tz: a[1],
+        };
+      }
+      // (the two end rows lie square to their own curves: the wedge of bare ground between them is filled)
+      const [e0, e1] = through;
+      (e0.way.joinFill ??= [])[e0.atEnd ? 1 : 0] = {
+        way: e1.way,
+        atEnd: e1.atEnd,
+        flip: e0.atEnd === e1.atEnd,
+      };
     }
   }
 
@@ -5996,14 +6096,38 @@ export class Network {
       z >= pl.minZ &&
       z <= pl.maxZ &&
       inPolygon(pl.area, x, z);
+    // how many samples from its end a road of the trench set runs on the plaza's own paving: on the ground at the
+    // plaza's surveyed level (the lanes that dive into the bores a block further on, Austin St); 0 for a short stretch
+    const onTop = (pl: Plaza, w: Way, atEnd: boolean) => {
+      if (!pl.level) return 0;
+      const { n, x, z, s } = w.al;
+      const at = (k: number) => (atEnd ? n - 1 - k : k);
+      let k = 0;
+      while (k < n) {
+        const i = at(k);
+        if (!inside(pl, x[i], z[i]) || w.st[i] !== ST_GROUND) break;
+        const y = this.surfaceAt(w, i, 0, 0);
+        if (Math.abs(y - pl.level(x[i], z[i])) > PLAZA_TOP_OFF) break;
+        k++;
+      }
+      return k === n || (k > 0 && Math.abs(s[at(k)] - s[at(0)]) > PLAZA_TOP_RUN)
+        ? k
+        : 0;
+    };
     for (const pl of this.plazas) {
       for (const w of this.ways) {
-        if (w.internal || trench.has(w)) continue;
+        if (w.internal || w.stage) continue;
         const { n, x, z, s } = w.al;
         const L = w.al.length;
-        const inAt = (i: number) => inside(pl, x[i], z[i]);
+        // (a road of the trench set: only an end of it that lies at the plaza's level)
+        const deep = trench.has(w);
+        const top0 = deep ? onTop(pl, w, false) : n;
+        const top1 = deep ? onTop(pl, w, true) : n;
+        const inAt = (i: number) =>
+          (i < top0 || i >= n - top1) && inside(pl, x[i], z[i]);
         if (!inAt(0) && !inAt(n - 1)) continue;
         w.plazaCut ??= [w.cut0, w.cut1];
+        if (pl.lines.length && w.tpl.sidewalkW <= 0) w.plazaLined = true;
         if (inAt(0) && inAt(n - 1)) {
           w.cut0 = L;
           w.cut1 = 0;
@@ -6030,9 +6154,13 @@ export class Network {
       for (const j of this.junctions)
         if (
           inside(pl, (j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2) &&
-          !j.arms.some((a) => trench.has(a.way))
-        )
+          !j.arms.some((a) => trench.has(a.way) && !onTop(pl, a.way, a.atEnd))
+        ) {
           j.plaza = true;
+          // (the city's own signals there: a lane's or a ramp's junction on the street's level)
+          j.plazaSignals =
+            pl.lines.length > 0 || j.arms.some((a) => trench.has(a.way));
+        }
       // the roof slab of a bore under the plaza carries the plaza at its surveyed level (v1 plazas.ts: the slab top
       // follows the street on top), down to its own clearance line - not the land's line from portal to portal
       const level = pl.level;
@@ -7248,6 +7376,19 @@ export class Network {
       if (best === undefined || lat < best) best = lat;
     }
     return best;
+  }
+
+  /** The stone of way `w`'s walls where the map has village masonry (`NetworkDef.masonry`): one per OSM way. */
+  masonryOf(w: Way): Masonry | undefined {
+    if (!this.masonry) return;
+    const osm = w.id.split('.')[0];
+    const { mix, ways } = this.masonry;
+    return ways?.[osm] ?? mix[hashString(osm) % mix.length];
+  }
+
+  /** The map's walls are village masonry. */
+  get village(): boolean {
+    return !!this.masonry;
   }
 
   /** The retaining wall look of way `w` at sample i (map `wallStyles` by stage station over the template's daylight). */

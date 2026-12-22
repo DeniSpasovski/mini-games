@@ -20,6 +20,14 @@ The Jackie junction core (Queens Blvd x Union Tpke on the finish slab):
     python scripts/realmap/plaza_islands.py scripts/realmap/<map>.json sources/maps/jackie/nyc-planimetrics/kew-gardens \
         src/games/rally/maps/jackie/junction.json         "2650.8,-1815.9,2668,-1840,2690,-1846,2712,-1848,2736.3,-1848.5,2750.8,-1806.3,2742,-1796,2728,-1784,2712,-1784,2695,-1780,2672.5,-1776.9"         sources/maps/jackie/osm-kew-gardens-junction.json "2652.7,-1812.4,2737.6,-1844.7,2749.7,-1809.1,2670.9,-1779.5" 3
 
+The Metropolitan Ave ramp junction (exit 6), the outline itself as the clip polygon (reach 0), its layers pulled with
+`nyc_pull.py`'s queries on the box 1740..1980, -1290..-1080:
+
+    python scripts/realmap/plaza_islands.py scripts/realmap/jackie.json sources/maps/jackie/nyc-planimetrics/metro \
+        src/games/rally/maps/jackie/junction-metropolitan.json \
+        "1857.2,-1233.3,1849.3,-1196.2,1856,-1188,1845,-1168,1827.77,-1152.56,1829.2,-1148.01,\
+1850,-1150,1870,-1172,1887.8,-1190,1895.2,-1225.3" - - 0
+
 Junction cores at the other NYC intersections (one source: the survey's intersection polygon, `junction-cores.json`): the
 listed points first, then every intersection within AUTO_REACH m of the stage road that holds no bridge deck / highway ramp:
 
@@ -66,6 +74,12 @@ def flat(poly):
     return [round(v, 2) for p in list(poly.exterior.coords)[:-1] for v in p]
 
 
+def stage_line(cfg):
+    """The stage road (world line): the map's `out` record, or `route.json` in its folder (`folder`, a network map)."""
+    fn = cfg['out'] if 'out' in cfg else os.path.join(cfg['folder'], 'route.json')
+    return LineString(json.load(open(os.path.join(ROOT, fn), encoding='utf-8'))['route'])
+
+
 def on_surface(poly, kind, route):
     """Not the long thin divider of the carriageways beneath the junction box (length and mean width of a strip: half
     its perimeter, twice its area over the perimeter - it bends with the parkway). `route`: the stage road (world line)."""
@@ -78,7 +92,7 @@ def on_surface(poly, kind, route):
 def main(config, prefix, out, clip, osm=None, slab=None, reach=None):
     cfg = json.load(open(config))
     proj = Proj(*cfg['origin'])
-    route = LineString(json.load(open(os.path.join(ROOT, cfg['out']), encoding='utf-8'))['route'])
+    route = stage_line(cfg)
     tr = lambda g: transform(lambda lon, lat, z=None: proj.fwd(lat, lon), g)  # noqa: E731
     c = [float(v) for v in clip.split(',')]
     box = Polygon(list(zip(c[0::2], c[1::2]))).buffer(0)
@@ -114,7 +128,7 @@ def main(config, prefix, out, clip, osm=None, slab=None, reach=None):
             if walks.contains(Point(x, z)):
                 trees += [round(x, 2), round(z, 2), int(t.get('tree_dbh') or 0)]
     crosswalks, signals = [], []
-    if osm:
+    if osm and osm != '-':
         els = json.load(open(osm, encoding='utf-8'))['elements']
         nodes = {e['id']: e for e in els if e['type'] == 'node'}
         near = area.buffer(CROSS_REACH)
@@ -151,7 +165,7 @@ def cores(config, out, points, prefixes=('endbox', 'west'), reach=3.0):
     -> {cores: [{area, islands, trees}]} (`junctionAreas` / `plazaIslands` / `plazaTrees` of the map)."""
     cfg = json.load(open(config))
     proj = Proj(*cfg['origin'])
-    route = LineString(json.load(open(os.path.join(ROOT, cfg['out']), encoding='utf-8'))['route'])
+    route = stage_line(cfg)
     tr = lambda g: transform(lambda lon, lat, z=None: proj.fwd(lat, lon), g)  # noqa: E731
     base = os.path.join(ROOT, 'sources', 'maps', 'jackie', 'nyc-planimetrics')
     layers = {k: [] for k in ('roadbed', 'sidewalk', 'median')}
