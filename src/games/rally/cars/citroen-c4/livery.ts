@@ -10,7 +10,7 @@ import source from './model.source.json';
  * fenders and hood up to a line through the middle of the doors (leaning back 75 deg); red body behind it; a red piece at the
  * front end of the hood under a 1 cm white line, running straight down the nose 3 cm inside the headlamps; a dark-blue rear bumper under the bumper line, bounded by diagonals with a
  * white line (seen from behind only); white roof with a red square and a red edge that follows the door line.
- * The second livery (`wedge`) is a yellow car with a red wedge. All coordinates are model space (metres), measured on the
+ * The second livery (`blend`) is red between a blue front bumper and a blue tail, white on top. All coordinates are model space (metres), measured on the
  * model (see the constants).
  */
 const A = source.atlas;
@@ -153,86 +153,173 @@ const rect = (z0: number, z1: number, y0: number, y1: number): Pt[] => [
 ];
 
 /**
- * Yellow and red: a red wedge that starts as a point on the front fender and opens under the windows to the whole tail, a black
- * band along its lower edge, red over the back of the roof and down the middle of the bonnet.
+ * Red car, blue front bumper and tail, white roof. Where red meets another colour it shades through yellow to white, with a hard
+ * edge against the blue; the pillars shade the same way up to the roof.
  */
-const WEDGE = {
-  yellow: '#f4bd12',
-  red: '#c4121b',
+const BLEND = {
+  red: '#b40c14',
+  yellow: '#f2b90f',
+  white: '#e6e6e2',
+  blue: '#10267a',
   black: '#17181b',
-  /** The wedge's lower edge from its point back to the rear arch, then the bumper line behind the arch ([z, y]). */
-  low: [
-    [1.24, 0.85],
-    [-1.03, 0.4],
-    [-1.4, 0.4],
-    [-1.4, BUMPER_Y],
-    [Z_TAIL, BUMPER_Y],
+  /** Front bumper: blue up to `edge`, red again from `red` up (y, under the headlamps); its lip is black below `lip`. */
+  bumper: { edge: 0.59, red: 0.67, lip: 0.3 },
+  /** The tail's front edge on the flanks, under the rear side window down to the wheel arch ([z, y]), and the shading's width. */
+  tail: [
+    [-1.22, 1.0],
+    [-1.72, 0.5],
+  ] as [Pt, Pt],
+  width: 0.16,
+  /** Up-facing shoulder under the rear side windows, its inner and outer edge ([y, |x|]). */
+  shoulder: [
+    [1.0, 0.72],
+    [0.93, 0.83],
+  ] as [Pt, Pt],
+  /** Windscreen and door pillars: red at the first height, yellow, then white (y), and the same places along z on their top faces. */
+  pillar: { y: [1.06, 1.22, 1.36], z: [0.93, 0.63, 0.35] },
+  /** Rear pillar: yellow at its foot on the blue, white from the second height (y); behind `z`. */
+  rearPillar: { y: [1.0, 1.15], z: -1.22 },
+  /** Roof: front and rear end (z), half width; the tail lamps' upper edges beside its rear corners are blue. */
+  roof: { z: [0.3, -1.95], x: 0.7, lamp: [-1.88, 0.53] as Pt },
+  /** The bonnet's rear edge (y from, |x| to) and the door gaps (|x| from, y from / to) on the front and rear charts. */
+  cowl: [0.97, 0.62] as Pt,
+  gap: { x: 0.8, y: [0.3, 0.98] },
+  /** Door mirrors (z, y). */
+  mirror: { z: [0.36, 0.6], y: [0.9, 1.13] },
+  /** The bumper's top faces and the lower grille's bars: in front of this line round the bonnet ([z, |x|]). */
+  ledge: [
+    [1.6, 1.05],
+    [1.6, 0.78],
+    [1.82, 0.755],
+    [1.9, 0.69],
+    [1.97, 0.605],
+    [2.03, 0.47],
+    [2.03, 0],
+    [Z_NOSE, 0],
+    [Z_NOSE, 1.05],
   ] as Pt[],
-  /** ... and its upper edge along the bottom of the windows, up over the rear pillar. */
-  high: [
-    [Z_TAIL, 1.7],
-    [-1.38, 1.7],
-    [-1.0, 1.02],
-    [-0.5, 1.02],
-    [0.3, 0.995],
-    [0.8, 0.965],
-  ] as Pt[],
-  band: 0.05,
-  /** Front edge of the red on the roof (z), where the pillar's edge arrives. */
-  roofZ: -1.24,
-  /** The red on the bonnet stays this far inside its crest. */
-  bonnetGap: 0.03,
-  /** Lowest red on the nose: the bonnet's lip and the bars under it. */
-  noseY: 0.66,
-  /** The bonnet ends here; the grille bars' tops and the bumper's lip in front of it are black (z). */
-  noseZ: 2.0,
-  /** The edges inside the door gaps face forward: outside everything else on the front chart, dark as a gap looks ([|x|, y] from). */
-  gap: [0.78, 0.35] as Pt,
-  /** Door mirrors (z, y from, |x| from). */
-  mirror: { z: [0.38, 0.57], y: [0.985, 1.13], x: 0.84 },
 };
 
-function paintWedge(ctx: CanvasRenderingContext2D): void {
-  const { yellow, red, black, low, high, band, roofZ, mirror } = WEDGE;
-  ctx.fillStyle = yellow;
+function paintBlend(ctx: CanvasRenderingContext2D): void {
+  const { red, yellow, white, blue, black, bumper, tail, width } = BLEND;
+  const { pillar, rearPillar, shoulder, roof, cowl, gap, mirror, ledge } =
+    BLEND;
+  /** Red at `from`, through yellow, to white at `to`. */
+  const shade = (from: Pt, to: Pt, middle = 0.5): Fill => ({
+    from,
+    to,
+    stops: [
+      [0, red],
+      [middle, yellow],
+      [0.92, white],
+      [1, white],
+    ],
+  });
+  const both =
+    (chart: Chart, a0: number, a1: number, b0: number, b1: number) =>
+    // Mirrored across the car: x is the second axis of the top chart, the first one of the end charts.
+    (style: Fill) => {
+      for (const s of [-1, 1])
+        fill(
+          ctx,
+          chart,
+          chart === 'top'
+            ? rect(a0, a1, s * b0, s * b1)
+            : rect(s * a0, s * a1, b0, b1),
+          style,
+        );
+    };
+
+  ctx.fillStyle = red;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   fill(ctx, 'bottom', rect(B.z[0], B.z[1], B.x[0], B.x[1]), '#2a2c2f');
 
-  sides(ctx, [...low.map(([z, y]): Pt => [z, y - band]), ...high], black);
-  sides(ctx, [...low, ...high], red);
-  sides(ctx, rect(mirror.z[0], mirror.z[1], mirror.y[0], mirror.y[1]), red);
-  sides(ctx, rect(Z_NOSE, Z_TAIL, 0.1, 0.3), black);
+  // --- pillars and roof ---
+  const [low, mid, high] = pillar.y;
+  const rise = shade([0, low], [0, high], (mid - low) / (high - low));
+  sides(ctx, rect(rearPillar.z, 1.3, low, 1.7), rise);
+  fill(ctx, 'front', rect(-1.05, 1.05, low, 1.7), rise);
+  sides(ctx, rect(Z_TAIL, rearPillar.z, rearPillar.y[0], 1.7), {
+    from: [0, rearPillar.y[0]],
+    to: [0, rearPillar.y[1]],
+    stops: [
+      [0, yellow],
+      [1, white],
+    ],
+  });
+  sides(ctx, rect(...(mirror.z as Pt), ...(mirror.y as Pt)), red);
+  const [front, half, back] = pillar.z;
+  both(
+    'top',
+    roof.z[0],
+    front,
+    0.5,
+    0.76,
+  )(shade([front, 0], [back, 0], (front - half) / (front - back)));
+  fill(ctx, 'top', rect(roof.z[1], roof.z[0], -roof.x, roof.x), white);
 
-  // The shoulder under the rear side windows and the roof share one front edge: everything between them is glass.
-  fill(ctx, 'top', rect(Z_TAIL, roofZ + band, -0.7, 0.7), black);
-  fill(ctx, 'top', rect(Z_TAIL, roofZ, -0.7, 0.7), red);
-  for (const x of [-1, 1]) {
-    fill(ctx, 'top', rect(Z_TAIL, 0.3, x * 0.7, x * mirror.x), red);
+  // --- tail: the band runs along its front edge, on the red side ---
+  const [[z0, y0], [z1, y1]] = tail;
+  const run = Math.hypot(z1 - z0, y1 - y0);
+  // Unit normal of the edge, pointing forwards (and down).
+  const n: Pt = [(y0 - y1) / run, (z1 - z0) / run];
+  const edge = (y: number): Pt => [z0 + ((y - y0) * (z1 - z0)) / (y1 - y0), y];
+  const ahead = ([z, y]: Pt): Pt => [z + n[0] * width, y + n[1] * width];
+  const [head, foot] = [edge(rearPillar.y[0]), edge(0)];
+  const reach = width / n[0];
+  sides(
+    ctx,
+    [head, foot, ahead(foot), [head[0] + reach, head[1]]],
+    shade(ahead(head), head),
+  );
+  sides(ctx, [head, foot, [Z_TAIL, 0], [Z_TAIL, head[1]]], blue);
+  // Behind the wheel all of it is blue.
+  sides(ctx, rect(Z_TAIL, -1.6, 0, y1), blue);
+  fill(ctx, 'top', rect(Z_TAIL, roof.z[1], -1.05, 1.05), blue);
+  for (const s of [-1, 1]) {
+    const [inner, outer] = shoulder.map(([y, x]): Pt => [edge(y)[0], s * x]);
+    const slope = (outer[1] - inner[1]) / (outer[0] - inner[0]);
+    const line = (x: number, by = 0): Pt => [
+      inner[0] + (x - inner[1]) / slope + by,
+      x,
+    ];
+    // The foot of the square from the shading's far edge on to the hard one.
+    const k = reach / (1 + 1 / slope ** 2);
+    const from: Pt = [inner[0] + k, inner[1] - k / slope];
+    const [a, b] = [s * 0.66, s * 0.87];
     fill(
       ctx,
       'top',
-      rect(mirror.z[0], mirror.z[1], x * mirror.x, x * 1.05),
-      red,
+      [line(a), line(a, reach), line(b, reach), line(b)],
+      shade(from, inner),
     );
+    fill(ctx, 'top', [line(a), line(b), [Z_TAIL, b], [Z_TAIL, a]], blue);
   }
+  both('top', Z_TAIL, roof.lamp[0], roof.lamp[1], 1.05)(blue);
+  fill(ctx, 'rear', rect(-1.05, 1.05, 0, 1.05), blue);
+  fill(ctx, 'rear', rect(-1.05, 1.05, 1.05, 1.7), white);
+  fill(ctx, 'rear', rect(-cowl[1], cowl[1], cowl[0], 1.03), red);
 
-  fill(ctx, 'rear', rect(-1.05, 1.05, BUMPER_Y - band, 1.7), black);
-  fill(ctx, 'rear', rect(-1.05, 1.05, BUMPER_Y, 1.7), red);
+  // --- front bumper ---
+  const Z_ARCH = 1.2;
+  const lift = shade([0, bumper.red], [0, bumper.edge]);
+  for (const chart of ['left', 'right', 'front'] as const) {
+    const [a0, a1] = chart === 'front' ? [-1.05, 1.05] : [Z_ARCH, Z_NOSE];
+    fill(ctx, chart, rect(a0, a1, bumper.edge, bumper.red), lift);
+    fill(ctx, chart, rect(a0, a1, 0, bumper.edge), blue);
+    fill(ctx, chart, rect(a0, a1, 0, bumper.lip), black);
+  }
+  for (const s of [-1, 1])
+    fill(
+      ctx,
+      'top',
+      ledge.map(([z, x]): Pt => [z, s * x]),
+      blue,
+    );
 
-  const crest: Pt[] = [[1.0, 0.6], ...HOOD_CREST];
-  const bonnet = (gap: number): Pt[] => [
-    ...crest.map(([z, x]): Pt => [z, gap - x]),
-    ...crest.map(([z, x]): Pt => [z, x - gap]).reverse(),
-  ];
-  const { bonnetGap, noseY, noseZ, gap } = WEDGE;
-  fill(ctx, 'top', bonnet(0), black);
-  fill(ctx, 'top', bonnet(bonnetGap), red);
-  fill(ctx, 'top', rect(noseZ, Z_NOSE, -HOOD_HALF, HOOD_HALF), black);
-  fill(ctx, 'front', rect(-HOOD_HALF, HOOD_HALF, noseY, 1.7), black);
-  const half = HOOD_HALF - bonnetGap;
-  fill(ctx, 'front', rect(-half, half, noseY, 1.7), red);
-  for (const x of [-1, 1])
-    fill(ctx, 'front', rect(x * gap[0], x * 1.05, gap[1], 0.97), black);
+  // The edges inside the door gaps face forwards / backwards: dark, as a gap looks.
+  for (const chart of ['front', 'rear'] as const)
+    both(chart, gap.x, 1.05, gap.y[0], gap.y[1])(black);
 }
 
 /** The colours of the two blocks (`team`: the colours given). */
@@ -243,7 +330,7 @@ const blocks = (info: LiveryInfo): { red: string; blue: string } => ({
 
 function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   if (info.design === 'plain') return baseCoat(ctx, info.base);
-  if (info.design === 'wedge') return paintWedge(ctx);
+  if (info.design === 'blend') return paintBlend(ctx);
   const { red, blue } = blocks(info);
 
   ctx.fillStyle = red;
@@ -352,12 +439,12 @@ export const citroenC4Livery: CarAtlas = {
   layout: A,
   paint,
   crew(info) {
-    if (info.design === 'wedge')
+    if (info.design === 'blend')
       return {
-        main: WEDGE.yellow,
-        second: WEDGE.red,
-        third: WEDGE.black,
-        motif: 'slant',
+        main: BLEND.red,
+        second: BLEND.blue,
+        third: BLEND.yellow,
+        motif: 'split',
       };
     const { red, blue } = blocks(info);
     return { main: red, second: blue, third: WHITE, motif: 'split' };

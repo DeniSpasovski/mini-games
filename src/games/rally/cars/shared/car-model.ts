@@ -648,7 +648,10 @@ export class CarModel {
       false,
       def.model.rim.finish === 'satin',
     );
-    this.owned.push(plainMat, rimMat);
+    // The car's `liveryParts` in a livery with a colour of their own.
+    const partsMat = info.parts ? plainMat.clone() : plainMat;
+    if (info.parts) partsMat.color.set(info.parts);
+    this.owned.push(plainMat, partsMat, rimMat);
     this.rimMat = rimMat;
 
     const addParts = (g: CarPartGeometry) => [
@@ -773,7 +776,7 @@ export class CarModel {
                   name === 'recess'
                     ? (recess ??= this.recessMaterial(mat))
                     : !ownLook && def.model.gltf?.liveryParts?.includes(name)
-                      ? plainMat
+                      ? partsMat
                       : partMaterial(name);
                 // A car with its own glass tint (and a modelled cockpit) gets see-through windows.
                 mesh.userData.partName = name;

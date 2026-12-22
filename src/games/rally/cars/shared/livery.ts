@@ -24,8 +24,8 @@ export type LiveryDesign =
   | 'stripe'
   /** Pointed curved blades along the flanks and on the bonnet (Lancer). */
   | 'blades'
-  /** Yellow with a red wedge that opens towards the tail (C4). */
-  | 'wedge'
+  /** Red, shaded through yellow to white where it meets the blue nose and tail and the white roof (C4). */
+  | 'blend'
   /** Light blue fading to purple, torn black panels with paint runs (WRX STI). */
   | 'fade'
   /** White, yellow along the shoulder and the sills fading into it, red, grey and black bars (Audi). */
@@ -40,6 +40,8 @@ export interface CarPaint {
   design?: Exclude<LiveryDesign, 'plain' | 'team'>;
   /** Paint finish (default: the car's own). */
   finish?: PaintFinish;
+  /** Colour of the car's `liveryParts` (default: the body colour, their own colours in the car's `own` design). */
+  parts?: string;
 }
 
 /** A livery's colours and graphics, as the painters get them. */
@@ -50,6 +52,7 @@ export interface LiveryInfo {
   accent2: string;
   design: LiveryDesign;
   finish?: PaintFinish;
+  parts?: string;
 }
 
 /**
@@ -107,6 +110,7 @@ export function liveryInfo(def: CarDef, livery: number): LiveryInfo {
     accent2: p.base,
     design: p.design ?? 'plain',
     finish: p.finish,
+    parts: p.parts,
   };
 }
 

@@ -33,6 +33,13 @@
     },
     "chartBoxes": [
       {
+        "$comment": "tops of the upper grille's bars: the front chart, like their fronts; on the top chart they share the paint of the bumper's lip under them",
+        "chart": "front",
+        "x": [0, 0.43],
+        "y": [0.66, 0.77],
+        "z": [2.0, 2.12]
+      },
+      {
         "$comment": "rear-facing faces of the front half (fender / door gap, arch lips, hood vents): side chart (blue there), not the rear chart (red tail)",
         "chart": "side",
         "x": [0.55, 1.05],

@@ -217,7 +217,12 @@ export const citroenC4: CarDef = {
       { name: 'Aluminium grey', base: '#83888d', finish: 'metallic' },
       { name: 'Oriental blue', base: '#22396e', finish: 'metallic' },
       { name: 'Obsidian black', base: '#121315', finish: 'metallic' },
-      { name: 'Yellow and red', base: '#f4bd12', design: 'wedge' },
+      {
+        name: 'Red and blue, white roof',
+        base: '#b40c14',
+        design: 'blend',
+        parts: '#e6e6e2',
+      },
     ],
     rim: { color: '#c9ccd1', spokes: 15, style: 'spoke', caliper: '#d63a2f' },
     // The model's own rim, de-cambered and centred on the hub (scripts/car-model/glb-rim-extract.py --side +x), rescaled per tyre
