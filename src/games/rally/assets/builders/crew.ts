@@ -2,7 +2,9 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  Line3,
   Matrix4,
+  Quaternion,
   Ray,
   Vector3,
   type Material,
@@ -21,11 +23,16 @@ import {
   gripGlove,
   knuckles,
   notes,
+  NOTES_TOP,
+  tubeAlong,
   slab,
   strap,
   type Grip,
 } from './crew-gear';
+import { racingBoots } from './crew-boots';
 import { helmet, HELMET_BACK, HELMET_POST, HELMET_TOP } from './crew-helmet';
+import { suitSurf } from './crew-suit';
+import { CREW_SUIT } from '../../engine/crew-suit.data';
 import {
   BONE,
   BONES,
@@ -37,29 +44,16 @@ import {
   type BodyModel,
   type BodyPose,
 } from './people-body';
-import {
-  F_JERSEY,
-  F_JERSEY_SLEEVE,
-  F_TWILL,
-  GLOVE,
-  HAT,
-  REFLECT,
-  RIB,
-  mapCell,
-  tag,
-} from './people-parts';
-import { shoesOf } from './people-shoes';
-import { clipAll, field, join, posed, type Surf } from './people-surf';
+import { GLOVE, HAT, REFLECT, RIB, mapCell, tag } from './people-parts';
+import { clipAll, field, join, offset, posed, type Surf } from './people-surf';
 import {
   alongOf,
   between,
   heightIn,
-  painted,
   smooth,
   split,
   splitIn,
   tailor,
-  top,
   type Field,
   type Piece,
   type SplitOpts,
@@ -84,14 +78,14 @@ export interface CrewParams {
   /** What the crew wears with the car's livery: the colours and the motif of suit and helmet. */
   livery: CrewLivery;
   /**
-   * The driver comes as a rig to pose (`driverPose`: hands turning the wheel) and not in one pose: in the figure's
-   * rest frame, with skin weights on `DRIVER_BONES`. The co-driver is built the same either way.
+   * The figures come as rigs to pose (`driverPose`: hands turning the wheel; `codriverPose`) and not in one pose: in
+   * the figure's rest frame, with skin weights on `DRIVER_BONES`.
    */
   rigged?: boolean;
 }
 
 /** What a part is drawn with: the people atlas (cloth and matt gear), a glossy paint (helmet shells and visors). */
-export type CrewLook = 'atlas' | 'crew_gloss';
+export type CrewLook = 'atlas' | 'crew_suit' | 'crew_gloss';
 
 export interface CrewPart {
   geometry: BufferGeometry;
@@ -133,7 +127,7 @@ const CARBON = '#1c1d20';
 /** Harness webbing: the one that shows best on the suit. */
 const WEBBING = ['#b8202a', '#1d3f9c', '#18191c'];
 const GLOVE_COLOR = '#1a1b1f';
-const BALACLAVA = '#e6e4dc';
+const BALACLAVA = '#d6d4cb';
 
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 
@@ -141,6 +135,14 @@ const shade = (css: string, k: number): string =>
   `#${new Color(css).multiplyScalar(k).getHexString()}`;
 
 /** The harness webbing that shows best on a suit of these colours. */
+/** A piece of the suit in its colour, for the vertex colours. */
+function withColor(s: Surf, color: string): Surf {
+  const c = new Color(color);
+  const out = new Float32Array(s.n * 3);
+  for (let i = 0; i < s.n; i++) out.set([c.r, c.g, c.b], i * 3);
+  return { ...s, a: { ...s.a, color: out } };
+}
+
 const webbingOn = (lv: CrewLivery): string =>
   WEBBING.reduce((best, x) => {
     const d = (y: string): number =>
@@ -296,11 +298,7 @@ function lune(
  * stripes, the split, the mountains come back as a suit maker would cut them. Every graphic is a straight or circular
  * cut of the cloth in its rest frame (people-tailor.ts `split`), so its edges are sharp at any mesh density.
  */
-function raceSuit(
-  t: Tailor,
-  lv: CrewLivery,
-  hi: boolean,
-): { pieces: Piece[]; cover: Float32Array } {
+function raceSuit(t: Tailor, lv: CrewLivery, hi: boolean): Piece[] {
   const rig = RIGS[t.m];
   const { main, second, third, motif } = lv;
   const Y = heightIn(t);
@@ -312,24 +310,7 @@ function raceSuit(
     (f: Field): Field =>
     (s, i) =>
       -f(s, i);
-  const suit = top(t, {
-    color: main,
-    sleeve: t.reach - 0.02,
-    neck: 'high',
-    hem: 0.88,
-    fit: 0.015,
-    ease: 0.003,
-    loose: -0.007,
-    soft: 4,
-    fold: 0.003,
-    seed: 7,
-    cell: F_JERSEY,
-    sleeveCell: F_JERSEY_SLEEVE,
-    trim: motif === 'plain' ? shade(second, 0.9) : third,
-    collar: 0.05,
-    suit: { hem: 0.11, cell: F_TWILL, flare: 0.006 },
-  });
-  let out = suit.pieces;
+  let out: Piece[] = [{ s: suitSurf(t.lod), color: main, cell: -1 }];
   // A cut is never cut again, so what lies on top is cut first.
   const all = (f: Field[], color: string, o: SplitOpts = {}): void => {
     out = split(out, f, { color, fixed: true, ...o });
@@ -390,14 +371,24 @@ function raceSuit(
     raise: 0.005,
     slope: 0.004,
   });
+  // The stand-up collar.
+  on(
+    'torso',
+    [
+      (s, i) => COLLAR_UV[0] - s.a.uv![i * 2],
+      (s, i) => s.a.uv![i * 2 + 1] - COLLAR_UV[1],
+    ],
+    motif === 'plain' ? shade(second, 0.9) : third,
+  );
   // Epaulettes: the straps a marshal pulls a driver out by.
   if (motif !== 'stripes')
     on(
       'torso',
       [
         ...between(X, 0.09, 0.165),
-        (s, i) => 0.02 - Math.abs(Z(s, i) - rig.shoulder[2] - 0.02),
+        ...between(Z, rig.shoulder[2], rig.shoulder[2] + 0.04),
         (s, i) => (s.a.nor[i * 3 + 1] - 0.3) * 0.05,
+        (s, i) => Y(s, i) - rig.shoulder[1] + 0.08,
       ],
       third,
       { raise: 0.005, slope: 0.006 },
@@ -410,27 +401,6 @@ function raceSuit(
     motif === 'stripes' ? third : shade(under, 0.82),
     { raise: 0.003 },
   );
-  // Patches on the chest of a suit with nothing else there: a light one on the left, the trim colour on the right.
-  if (motif === 'plain' || motif === 'stripes') {
-    const patch = (sd: number, color: string, y0: number, y1: number): void =>
-      on(
-        'torso',
-        [
-          ...between((s, i) => Xs(s, i) * sd, 0.04, 0.125),
-          ...between(Y, y0, y1),
-          front,
-        ],
-        color,
-      );
-    patch(
-      1,
-      colorGap(main, '#f1f1ec') > 0.4 ? '#f1f1ec' : second,
-      rig.chest - 0.165,
-      rig.chest - 0.11,
-    );
-    patch(-1, third, rig.chest - 0.155, rig.chest - 0.12);
-  }
-
   /** Yoke over the shoulders, front and back. */
   const yoke: Field = (s, i) => Y(s, i) - (rig.chest - 0.075);
   /** Knee to ankle: a band down the outside of each leg. */
@@ -460,17 +430,21 @@ function raceSuit(
             ...between(acU, a, b),
             (s, i) => X(s, i) - 0.095,
             (s, i) => (s.a.nor[i * 3 + 1] - 0.25) * 0.05,
+            (s, i) => Y(s, i) - rig.shoulder[1] + 0.08,
           ],
           second,
         );
-        on(
-          'leg',
-          [
-            ...between(Z, a, b),
-            (s, i) => (Math.sign(Xs(s, i)) * s.a.nor[i * 3] - 0.4) * 0.05,
-          ],
-          second,
-        );
+        // One stripe down each leg from further off: two cost more triangles than they show.
+        if (hi || a < 0)
+          on(
+            'leg',
+            [
+              ...between(Z, a, b),
+              (s, i) => (Math.sign(Xs(s, i)) * s.a.nor[i * 3] - 0.4) * 0.05,
+              (s, i) => X(s, i) - 0.1,
+            ],
+            second,
+          );
       }
       break;
     }
@@ -489,7 +463,7 @@ function raceSuit(
       ];
       // The thinnest of them on the close-up mesh only.
       for (const [lo, up, c] of sash.slice(0, hi ? 5 : 3))
-        on('torso', between(d, lo, up), c);
+        on('torso', [...between(d, lo, up), (s, i) => Y(s, i) - rig.waist], c);
       const ring: Field = (s, i) => along(s, i) + 0.6 * acU(s, i);
       const rings: [number, number, string][] = [
         [0.06, 0.12, second],
@@ -601,14 +575,14 @@ function raceSuit(
     out,
     {
       torso: [
-        (s, i) => 0.011 - X(s, i),
+        ...between(Xs, -0.011, 0.011),
         front,
         (s, i) => rig.chest + 0.04 - Y(s, i),
       ],
     },
     { color: shade(main, 0.8), raise: 0.002, fixed: true },
   );
-  return { pieces: out, cover: suit.cover };
+  return out;
 }
 
 /** How a figure sits in a seat: where the hips are, how far the back leans, its size. */
@@ -639,9 +613,18 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
   const lf = rig.wrist.distanceTo(rig.elbow) + HAND;
   const lt = rig.kneeJ.distanceTo(rig.hipJ);
   const ls = rig.ankleJ.distanceTo(rig.kneeJ);
+  const inward = -side;
   const leanM = (lean: number): Matrix4 => new Matrix4().makeRotationX(-lean);
-  const headM = (lean: number): Matrix4 =>
-    new Matrix4().makeRotationX(lean * 0.9 + (codriver ? 0.38 : 0.04));
+  const headM = (lean: number): Matrix4 => {
+    const pitch = new Matrix4().makeRotationX(
+      lean * 0.9 + (codriver ? 0.36 : 0.04),
+    );
+    if (!codriver) return pitch;
+    // Co-driver angles slightly toward the notes and centre of the car instead of staring dead straight.
+    return pitch
+      .multiply(new Matrix4().makeRotationY(inward * 0.09))
+      .multiply(new Matrix4().makeRotationZ(-inward * 0.045));
+  };
 
   // Size and height: the helmet has to clear the roof (measured with the head up, the driver's, for both).
   const topOf = (lean: number): number => {
@@ -702,24 +685,31 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
         };
       });
     }
-    // The notes: held over the lap by both edges, tilted to the reader.
+    // The notes: held slightly canted by staggered hands (supporting spine hand lower, turning hand higher).
     const [at, up, nor] = bookOf();
+    const leftDir = nor.clone().cross(up).normalize();
     return [1, -1].map((sd) => ({
-      at: at.clone().addScaledVector(v(sd, 0, 0), 0.071),
+      at: at
+        .clone()
+        .addScaledVector(leftDir, sd * 0.071)
+        .addScaledVector(up, sd > 0 ? 0.004 : 0.022),
       bar: up,
-      outer: v(sd, 0, 0),
+      outer: leftDir.clone().multiplyScalar(sd),
       far: nor.clone().negate(),
       r: 0.005,
     }));
   };
   const bookOf = (): [Vector3, Vector3, Vector3] => {
     const a = 0.75;
-    // Below and ahead of the shoulders, within easy reach, clear of the thighs.
+    // Below and ahead of the shoulders, shifted slightly toward the car's centre and angled naturally in the wrists.
     const sh = v(0, rig.shoulder.y, rig.shoulder.z).applyMatrix4(leanM(lean));
+    const rot = new Matrix4()
+      .makeRotationY(inward * 0.09)
+      .multiply(new Matrix4().makeRotationZ(-inward * 0.03));
     return [
-      v(0, Math.max(sh.y - 0.25, LAP), sh.z + 0.39),
-      v(0, Math.sin(a), Math.cos(a)),
-      v(0, Math.cos(a), -Math.sin(a)),
+      v(inward * 0.012, Math.max(sh.y - 0.25, LAP), sh.z + 0.39),
+      v(0, Math.sin(a), Math.cos(a)).applyMatrix4(rot).normalize(),
+      v(0, Math.cos(a), -Math.sin(a)).applyMatrix4(rot).normalize(),
     ];
   };
 
@@ -735,7 +725,11 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
         sh,
         to,
         far: to.distanceTo(sh) / (lu + lf),
-        pole: v(sd * (codriver ? 0.8 : 0.55), -1, codriver ? -0.5 : -0.2),
+        pole: codriver
+          ? sd > 0
+            ? v(0.72, -1, -0.45)
+            : v(-0.88, -0.92, -0.56)
+          : v(sd * 0.55, -1, -0.2),
       };
     });
 
@@ -755,21 +749,30 @@ function sitIn(model: Cockpit, codriver: boolean): Posed {
       sit = place(lean, slide);
     }
   }
-  // Legs: feet in the footwell, the driver's on the pedals.
+  // Legs: natural asymmetry on pedals (driver: right foot extended on throttle/brake, left poised on clutch/dead pedal)
+  // and footrest (co-driver braced with staggered ankles and slight knee splay).
   const leg = [1, -1].map((sd) => {
     const hip = v(rig.hipJ.x * sd, rig.hipJ.y, rig.hipJ.z);
     const dy = (cp.floor + 0.1 - sit.hip.y) / sit.scale;
-    const dx = sd * 0.03;
-    const len = (lt + ls) * (codriver ? 0.86 : 0.92);
+    const dx = codriver ? (sd > 0 ? 0.046 : -0.036) : sd > 0 ? 0.048 : -0.044;
+    const stretch = codriver
+      ? sd > 0
+        ? 0.855
+        : 0.878
+      : sd > 0
+        ? 0.895
+        : 0.935;
+    const len = (lt + ls) * stretch;
     const dz = Math.sqrt(Math.max(0.04, len * len - dy * dy - dx * dx));
     const r = reach(
       hip,
       hip.clone().add(v(dx, dy, dz)),
       lt,
       ls,
-      v(sd * 0.2, 1, 0),
+      v(sd * 0.24, 1, 0),
     );
-    return { up: r.up, low: r.low, foot: -0.45 };
+    const foot = codriver ? (sd > 0 ? -0.49 : -0.39) : sd > 0 ? -0.52 : -0.36;
+    return { up: r.up, low: r.low, foot };
   });
 
   const grips = gripsOf(sit);
@@ -845,20 +848,179 @@ function reachOf(
     );
     if (abc.some((p) => p.length() < near)) tris.push(...abc);
   }
+  // A ball round each face: most rays are nowhere near most of them.
+  const balls = new Float32Array((tris.length / 3) * 4);
+  for (let k = 0, b = 0; k < tris.length; k += 3, b += 4) {
+    const c = tris[k]
+      .clone()
+      .add(tris[k + 1])
+      .add(tris[k + 2])
+      .divideScalar(3);
+    const r = Math.max(
+      ...[0, 1, 2].map((j) => c.distanceToSquared(tris[k + j])),
+    );
+    balls.set([c.x, c.y, c.z, r * 1.001 + 1e-9], b);
+  }
   const ray = new Ray();
   const hit = new Vector3();
   return (from, dir, cap = Infinity) => {
     ray.set(from, dir);
     let far = 0;
-    for (let k = 0; k < tris.length; k += 3)
+    for (let k = 0, b = 0; k < tris.length; k += 3, b += 4) {
+      const x = balls[b] - from.x;
+      const y = balls[b + 1] - from.y;
+      const z = balls[b + 2] - from.z;
+      const t = x * dir.x + y * dir.y + z * dir.z;
+      if (x * x + y * y + z * z - t * t > balls[b + 3]) continue;
       if (
         ray.intersectTriangle(tris[k], tris[k + 1], tris[k + 2], false, hit)
       ) {
         const d = hit.distanceTo(from);
         if (d < cap) far = Math.max(far, d);
       }
+    }
     return far;
   };
+}
+
+/** The stand-up collar's piece of the suit's maps: left of this u, above this v (scripts/crew/suit.py COLLAR, YOKE). */
+const COLLAR_UV = [0.31, 0.9];
+
+/** The suit without its collar: the straps lie on the shoulders beside that, not on it. */
+function belowCollar(suit: BufferGeometry): BufferGeometry {
+  const uv = suit.getAttribute('uv');
+  const all = suit.index!.array;
+  const idx: number[] = [];
+  for (let i = 0; i < all.length; i += 3) {
+    const tri = [all[i], all[i + 1], all[i + 2]];
+    if (tri.some((k) => uv.getX(k) > COLLAR_UV[0] || uv.getY(k) < 0.898))
+      idx.push(...tri);
+  }
+  return new BufferGeometry()
+    .setAttribute('position', suit.getAttribute('position'))
+    .setIndex(idx);
+}
+
+/** How far a strap's underside is above the suit (m). */
+const CINCH = 0.003;
+/** The same at mid range, where the coarse suit's facets rise between the strap's own points. */
+const CINCH_FAR = 0.007;
+/** The same over the head restraint's yoke, which lies between the two. */
+const CINCH_YOKE = 0.017;
+/** How far off the suit a tight strap may span a hollow (m). */
+const SPAN = 0.02;
+
+/** Half the width of the harness's webbing (m). */
+const HALF = 0.034;
+
+/** Turns the normals of a strap (points `p`) sideways by the slope under its width: `rise` across it per point (m). */
+function bank(p: Vector3[], n: Vector3[], rise: number[]): void {
+  const MOST = 0.45;
+  let even = rise.map((r) =>
+    Math.max(-MOST, Math.min(MOST, Math.atan(r / (2 * HALF)))),
+  );
+  // Webbing twists slowly.
+  for (let k = 0; k < 4; k++)
+    even = even.map(
+      (a, i) => (a * 2 + (even[i - 1] ?? a) + (even[i + 1] ?? a)) / 4,
+    );
+  n.forEach((q, i) => {
+    const along = p[Math.min(p.length - 1, i + 1)]
+      .clone()
+      .sub(p[Math.max(0, i - 1)])
+      .normalize();
+    q.applyAxisAngle(along, even[i]);
+  });
+}
+
+/**
+ * Lays a strap (points `p`, normals `n`; the head restraint's yoke is under it up to point `yoke`) on the suit under
+ * it: turned the way that slopes across its width, over the highest of what is there. Its first point, behind the
+ * seat, is only lifted clear. `turn`: how much of that turn a point takes (0 at a buckle, where it lies flat).
+ */
+function cinch(
+  p: Vector3[],
+  n: Vector3[],
+  yoke: number,
+  reach: (at: Vector3, dir: Vector3, cap?: number) => number,
+  far: boolean,
+  turn: (i: number) => number = () => 1,
+): void {
+  const IN = 0.24;
+  const EDGE = 0.028;
+  const bare = far ? CINCH_FAR : CINCH;
+  /** How far the suit is above the strap (+) under its two edges and its middle, `f` of the way from `i` to the next. */
+  const under = (i: number, f: number): (number | null)[] => {
+    const j = Math.min(p.length - 1, i + 1);
+    const at = p[i].clone().lerp(p[j], f);
+    const up = n[i].clone().lerp(n[j], f).normalize();
+    const side = p[j]
+      .clone()
+      .sub(p[f || !i ? i : i - 1])
+      .cross(up)
+      .normalize();
+    return [-EDGE, 0, EDGE].map((e) => {
+      const r = reach(
+        at.clone().addScaledVector(side, e).addScaledVector(up, -IN),
+        up,
+        IN + 0.05,
+      );
+      return r ? r - IN : null;
+    });
+  };
+  /** How far the strap has to move there to lie on the suit. */
+  const need = (i: number, f: number): number => {
+    const hit = under(i, f).filter((r) => r !== null);
+    const over =
+      i < yoke ? CINCH_YOKE : i > yoke ? bare : (CINCH_YOKE + bare) / 2;
+    return hit.length ? Math.max(...hit) + over : 0;
+  };
+  bank(
+    p,
+    n,
+    p.map((_, i) => {
+      const [a, , b] = under(i, 0);
+      return i && a !== null && b !== null
+        ? (turn(i) * (a - b) * HALF) / EDGE
+        : 0;
+    }),
+  );
+  const move = p.map((_, i) => (i ? need(i, 0) : 0));
+  // The end behind the seat comes down with the next.
+  if (yoke > 0) p[0].addScaledVector(n[1], move[1]);
+  move[0] = Math.max(0, need(0, 0));
+  p.forEach((q, i) => q.addScaledVector(n[i], move[i]));
+  // The suit may still rise between two points: both go up by what is missing there.
+  const lift = p.map(() => 0);
+  for (let i = 0; i < p.length - 1; i++) {
+    const m = Math.max(0, ...[0.25, 0.5, 0.75].map((f) => need(i, f)));
+    // Behind the seat's edge only the hidden end gives way.
+    lift[i] = Math.max(lift[i], i ? m : m * 1.6);
+    if (i) lift[i + 1] = Math.max(lift[i + 1], m);
+  }
+  // Tight: it spans a hollow of the chest instead of following it all the way in.
+  const low = lift.slice();
+  for (let k = 0; k < 24; k++)
+    for (let i = 1; i < p.length - 1; i++) {
+      const at = (q: number): Vector3 =>
+        p[q].clone().addScaledVector(n[q], lift[q]);
+      const [a, b, c] = [at(i - 1), at(i), at(i + 1)];
+      const f = a.distanceTo(b) / (a.distanceTo(b) + b.distanceTo(c));
+      const d = a.lerp(c, f).sub(b).dot(n[i]);
+      lift[i] = Math.max(
+        low[i],
+        Math.min(low[i] + (i < yoke - 1 ? 1.6 : 1) * SPAN, lift[i] + d * 0.7),
+      );
+    }
+  p.forEach((q, i) => q.addScaledVector(n[i], lift[i]));
+  // Square to where it runs now, so what is laid under it stays under it.
+  n.forEach((q, i) => {
+    const d = p[Math.min(p.length - 1, i + 1)]
+      .clone()
+      .sub(p[Math.max(0, i - 1)])
+      .normalize();
+    q.addScaledVector(d, -q.dot(d)).normalize();
+  });
 }
 
 /**
@@ -935,7 +1097,7 @@ function restraint(
       return ref.clone().addScaledVector(d, -ref.dot(d)).normalize();
     });
   const spine = bones[BONE.spine];
-  const X0 = 0.08;
+  const X0 = 0.105;
   const buckleY = 0.13;
   const buckle = v(0, buckleY, sf.z(0, buckleY) + OFF + 0.004);
 
@@ -946,107 +1108,13 @@ function restraint(
   const lapFrom = guess.clone().addScaledVector(lapTo, -0.12);
   const lapAcross = v(0, lapTo.z, -lapTo.y);
   const reach = reachOf(suit, 0.32);
-  // The buckle sits on the webbing where the lap straps meet in the middle of the belly.
-  const lock = lapFrom
-    .clone()
-    .addScaledVector(lapTo, reach(lapFrom, lapTo) + 0.007);
-
+  const chest = reachOf(belowCollar(suit), 0.8);
+  /** How far out the lap straps are where they meet. */
+  let meet = reach(lapFrom, lapTo);
   for (const sd of [1, -1]) {
-    const tp = sf.top(X0);
-    // Shoulder strap: from the seat over the yoke, down the chest to the buckle.
-    {
-      const pts = [
-        v(sd * X0, tp.y - 0.02, tp.z - 0.17),
-        v(sd * X0, tp.y + OFF + 0.011, tp.z - 0.085),
-        v(sd * X0, tp.y + OFF + 0.014, tp.z - 0.03),
-        v(sd * X0, tp.y + OFF + 0.009, tp.z + 0.032),
-      ];
-      const y0 = tp.y - 0.05;
-      const y1 = buckleY + 0.035;
-      const steps = hi ? 9 : 6;
-      // Over the yoke to just past its end, and only then down on to the suit.
-      const off = tp.y - YOKE - 0.012;
-      const ys = [off, off - 0.035];
-      for (let k = 0; k <= steps; k++) {
-        const y = y0 + ((y1 - y0) * k) / steps;
-        if (ys.every((o) => Math.abs(o - y) > 0.012)) ys.push(y);
-      }
-      ys.sort((a, b) => b - a);
-      for (const y of ys) {
-        const f = (y - y0) / (y1 - y0);
-        const x = X0 + (0.036 - X0) * f * f * (3 - 2 * f);
-        const onYoke = y > off - 0.001 ? 0.011 : 0;
-        pts.push(v(sd * x, y, sf.z(x, y) + OFF + onYoke));
-      }
-      // Pulled tight: straight over a hollow of the chest, not down into it.
-      for (let i = 5; i < pts.length - 1; i++)
-        for (let j = 4; j < i; j++)
-          for (let k = i + 1; k < pts.length; k++) {
-            const f = (pts[i].y - pts[j].y) / (pts[k].y - pts[j].y);
-            pts[i].z = Math.max(pts[i].z, pts[j].z + (pts[k].z - pts[j].z) * f);
-          }
-      const nor = over(pts, v(0, 1, 0), v(0, 0.15, 1).normalize(), 4);
-      const [p, n] = skinned(pts, nor);
-      // Its tongue goes into the buckle.
-      p.push(
-        lock
-          .clone()
-          .addScaledVector(lockN, -0.004)
-          .add(v(sd * 0.02, 0.012, 0)),
-      );
-      n.push(lockN.clone());
-      out.push(strap(p, n, 0.068, 0.004, webbing, RIB, hi));
-      // Head restraint: a leg of its yoke over each collarbone. It lies under the strap all the way, so the two
-      // stay apart however the chest is posed, and its end tucks in.
-      {
-        const last = 3 + ys.filter((y) => y > off - 0.001).length;
-        const under = (i: number): number =>
-          i === 1 ? 0.019 : i === last ? 0.018 : 0.012;
-        out.push(
-          strap(
-            p
-              .slice(1, last + 1)
-              .map((q, i) =>
-                q.clone().addScaledVector(n[i + 1], -under(i + 1)),
-              ),
-            n.slice(1, last + 1),
-            0.056,
-            0.01,
-            CARBON,
-            HAT,
-          ),
-        );
-      }
-      // The adjuster on the chest.
-      const at = y0 + (y1 - y0) * 0.45;
-      const k =
-        4 +
-        ys.reduce(
-          (best, y, i) =>
-            Math.abs(y - at) < Math.abs(ys[best] - at) ? i : best,
-          0,
-        );
-      const d = p[k + 1]
-        .clone()
-        .sub(p[k - 1])
-        .normalize();
-      const sideways = d.clone().cross(n[k]).normalize();
-      const up = sideways.clone().cross(d).normalize();
-      out.push(
-        slab(
-          p[k].clone().addScaledVector(up, 0.006),
-          sideways.multiplyScalar(0.037),
-          d.multiplyScalar(0.016),
-          up.multiplyScalar(0.003),
-          '#aeb1b7',
-          REFLECT,
-        ),
-      );
-    }
     // Lap strap: from the buckle round the hip and down to the seat, in one plane. Every point of it is as far out
     // as the suit reaches that way, across its whole width, so it lies on the seated body.
     {
-      const HALF = 0.034;
       const step = hi ? 6 : 11;
       const dirs: Vector3[] = [];
       for (let a = 4; a <= 130; a += step) {
@@ -1086,7 +1154,130 @@ function restraint(
       const pts = dirs.map((d, i) =>
         lapFrom.clone().addScaledVector(d, Math.max(even[i], far[i]) + 0.003),
       );
-      out.push(strap(pts, dirs, 2 * HALF, 0.004, webbing, RIB, hi));
+      const nor = dirs.map((d) => d.clone());
+      const end = pts.length - 1;
+      // Flat in the buckle and at the seat.
+      cinch(
+        pts,
+        nor,
+        -1,
+        reach,
+        !hi,
+        (i) => smooth(0.12, 0.4, i / end) * (1 - smooth(0.75, 1, i / end)),
+      );
+      for (const q of pts)
+        if (Math.abs(q.x) < 0.03)
+          meet = Math.max(meet, q.clone().sub(lapFrom).dot(lapTo));
+      out.push(strap(pts, nor, 2 * HALF, 0.004, webbing, RIB, hi));
+    }
+  }
+  // The buckle sits on the webbing where the lap straps meet in the middle of the belly.
+  const lock = lapFrom.clone().addScaledVector(lapTo, meet + 0.007);
+
+  for (const sd of [1, -1]) {
+    const tp = sf.top(X0);
+    // Shoulder strap: from the seat over the yoke, down the chest to the buckle.
+    {
+      const pts = [
+        // Over the shoulder a little further out, clear of the slope up to the neck.
+        v(sd * 0.132, tp.y - 0.04, tp.z - 0.17),
+        v(sd * 0.13, tp.y + OFF + 0.005, tp.z - 0.085),
+        v(sd * 0.126, tp.y + OFF + 0.014, tp.z - 0.03),
+        v(sd * 0.117, tp.y + OFF + 0.009, tp.z + 0.032),
+      ];
+      const y0 = tp.y - 0.05;
+      const y1 = buckleY + 0.035;
+      const steps = hi ? 9 : 6;
+      // Over the yoke to just past its end, and only then down on to the suit.
+      const off = tp.y - YOKE - 0.012;
+      const ys = [off, off - 0.035];
+      for (let k = 0; k <= steps; k++) {
+        const y = y0 + ((y1 - y0) * k) / steps;
+        if (ys.every((o) => Math.abs(o - y) > 0.012)) ys.push(y);
+      }
+      ys.sort((a, b) => b - a);
+      for (const y of ys) {
+        const f = (y - y0) / (y1 - y0);
+        const x = X0 + (0.036 - X0) * f * f * (3 - 2 * f);
+        const onYoke = y > off - 0.001 ? 0.011 : 0;
+        pts.push(v(sd * x, y, sf.z(x, y) + OFF + onYoke));
+      }
+      // Pulled tight: straight over a hollow of the chest, not down into it.
+      for (let i = 5; i < pts.length - 1; i++)
+        for (let j = 4; j < i; j++)
+          for (let k = i + 1; k < pts.length; k++) {
+            const f = (pts[i].y - pts[j].y) / (pts[k].y - pts[j].y);
+            pts[i].z = Math.max(pts[i].z, pts[j].z + (pts[k].z - pts[j].z) * f);
+          }
+      const nor = over(pts, v(0, 1, 0), v(0, 0.15, 1).normalize(), 4);
+      const [p, n] = skinned(pts, nor);
+      const last = 3 + ys.filter((y) => y > off - 0.001).length;
+      cinch(p, n, last, chest, !hi);
+      // Its tongue goes into the buckle.
+      p.push(
+        lock
+          .clone()
+          .addScaledVector(lockN, -0.004)
+          .add(v(sd * 0.02, 0.012, 0)),
+      );
+      n.push(lockN.clone());
+      out.push(strap(p, n, 0.068, 0.004, webbing, RIB, hi));
+      // Head restraint: a leg of its yoke over each collarbone. It lies under the strap all the way, so the two
+      // stay apart however the chest is posed, and its end tucks in.
+      {
+        const under = (i: number): number =>
+          i === 1 ? 0.016 : i === last ? 0.014 : 0.011;
+        out.push(
+          strap(
+            p
+              .slice(1, last + 1)
+              .map((q, i) =>
+                q.clone().addScaledVector(n[i + 1], -under(i + 1)),
+              ),
+            n.slice(1, last + 1),
+            0.048,
+            0.006,
+            CARBON,
+            HAT,
+          ),
+        );
+      }
+      // The adjuster on the chest.
+      const at = y0 + (y1 - y0) * 0.45;
+      const k =
+        4 +
+        ys.reduce(
+          (best, y, i) =>
+            Math.abs(y - at) < Math.abs(ys[best] - at) ? i : best,
+          0,
+        );
+      const d = p[k + 1]
+        .clone()
+        .sub(p[k - 1])
+        .normalize();
+      const sideways = d.clone().cross(n[k]).normalize();
+      const up = sideways.clone().cross(d).normalize();
+      out.push(
+        slab(
+          p[k].clone().addScaledVector(up, 0.006),
+          sideways.clone().multiplyScalar(0.037),
+          d.clone().multiplyScalar(0.016),
+          up.clone().multiplyScalar(0.003),
+          '#aeb1b7',
+          REFLECT,
+        ),
+      );
+      if (hi)
+        out.push(
+          slab(
+            p[k].clone().addScaledVector(up, 0.0085),
+            sideways.clone().multiplyScalar(0.031),
+            d.clone().multiplyScalar(0.0035),
+            up.clone().multiplyScalar(0.0012),
+            '#222429',
+            HAT,
+          ),
+        );
     }
   }
   // Sub straps: a pair from under the buckle, down over the belly and in between the thighs to the seat.
@@ -1332,13 +1523,15 @@ function easeArmpits(s: Surf, body: Surf): Surf {
 }
 
 /**
- * A driver who turns the steering wheel (`CrewParams.rigged`) is not built in one pose: the figure comes in its rest
- * frame with `skinIndex` / `skinWeight` on these bones, and game/car-crew.ts poses it every frame with `driverPose`.
- * The bones are the body's (people-body.ts `BONE`: rest frame -> posed frame), then one per hand (left, right) for
- * the gloves, which are built in their grip on the rim: how a hand has moved since.
+ * A crew that moves (`CrewParams.rigged`) is not built in one pose: each figure comes in its rest frame with
+ * `skinIndex` / `skinWeight` on these bones, and game/car-crew.ts poses it every frame with `driverPose` /
+ * `codriverPose`. The bones are the body's (people-body.ts `BONE`: rest frame -> posed frame), then one per hand
+ * (left, right) for the gloves, built in their grip (how a hand has moved since), and one for what the figure has beside
+ * it: the driver's levers (still), the sheet the co-driver turns over.
  */
-export const DRIVER_BONES = BONES + 2;
+export const DRIVER_BONES = BONES + 3;
 const HAND_BONE = [BONES, BONES + 1];
+const PROP_BONE = BONES + 2;
 
 /** A part on one bone as a whole. */
 function rideBone(g: BufferGeometry, bone: number): void {
@@ -1501,7 +1694,35 @@ function unpose(g: BufferGeometry, bones: Matrix4[]): void {
 const TWIST = 0.2;
 const SIT_IN = 0.06;
 const LOOK = 0.32;
+/** Slight head tilt into a turn toward the apex (rad at full lock). */
+const HEAD_ROLL = 0.085;
 const SHRUG = 0.035;
+
+/** What moves a crew besides the wheel, passed optionally to the pose (all zero / unset = the pose as built). */
+export interface DriverMotion {
+  /** Chest breathing settle (-1..1). */
+  breath: number;
+  /** Subtle head pitch bob (-1..1). */
+  bob: number;
+  /** Subtle head glance/roll micro-drift (-1..1). */
+  sway: number;
+  /** Thrown by the car: the head and shoulders forward (braking, landing; rad at the head) ... */
+  pitch?: number;
+  /** ... and to the figure's right (a left-hand corner; rad at the head). */
+  roll?: number;
+  /** Driver: how far the hand on the middle of the car is off the rim and on a lever (0..1) ... */
+  lever?: number;
+  /** ... which one (0 = gear lever, 1 = handbrake) ... */
+  brake?: number;
+  /** ... and which way it moves it (+ = pulled back, m). */
+  throw?: number;
+  /** Co-driver: eyes up from the notes to the road (0..1). */
+  glance?: number;
+  /** Co-driver: a sheet of the notes being turned over (0..1; 0 = none). */
+  page?: number;
+}
+/** How much of a throw the shoulders take, of what the head does (the harness holds the chest). */
+const CHEST = 0.3;
 /** How straight an arm is (of 1) before its shoulder starts to come forward. */
 const EASY = 0.88;
 /**
@@ -1525,12 +1746,85 @@ function about(at: Vector3, axis: Vector3, angle: number): Matrix4 {
     .multiply(new Matrix4().makeTranslation(-at.x, -at.y, -at.z));
 }
 
-/** The driver of a cockpit as built, for posing with `driverPose`. */
-export type DriverRig = ReturnType<typeof driverRig>;
+/**
+ * The levers beside the wheel, on the middle of the car, as grips of the hand that works them (figure frame): a
+ * sequential gear lever and the hydraulic handbrake, both within the driver's reach.
+ */
+function leversOf(cp: Cockpit, sat: Posed): { grips: Grip[]; hand: number } {
+  const rig = bodyRig(MODEL);
+  const { hip, scale } = sat.sit;
+  const wheel = wheelAt(cp).sub(hip).divideScalar(scale);
+  // The driver's side of the car (+x = left): the levers are on the other hand.
+  const side = cp.rhd ? -1 : 1;
+  const hand = side > 0 ? 1 : 0;
+  const shoulder = v(
+    -rig.shoulder.x * side,
+    rig.shoulder.y,
+    rig.shoulder.z,
+  ).applyMatrix4(sat.pose.lean);
+  const most =
+    0.93 *
+    (rig.elbow.distanceTo(rig.shoulder) * ARM +
+      rig.wrist.distanceTo(rig.elbow));
+  const out = cp.wheel.r / scale;
+  const grips = [
+    [out + 0.07, -0.11, 0.0],
+    [out + 0.11, 0.02, -0.13],
+  ].map(([x, y, z]): Grip => {
+    const at = wheel.clone().add(v(-side * x, y, z));
+    const d = at.distanceTo(shoulder);
+    if (d > most)
+      at.sub(shoulder)
+        .multiplyScalar(most / d)
+        .add(shoulder);
+    return {
+      at,
+      bar: v(0, 1, 0.12).normalize(),
+      outer: v(-side, 0, 0),
+      far: v(0, -0.12, 1).normalize(),
+      r: 0.014,
+    };
+  });
+  return { grips, hand };
+}
 
-export function driverRig(cockpit: Cockpit) {
+/** The levers themselves: a rod from the tunnel to each grip, with a knob or a sleeve where the hand goes. */
+function leverParts(cp: Cockpit, sat: Posed, hi: boolean): BufferGeometry[] {
+  const { hip, scale } = sat.sit;
+  const floor = (cp.floor - hip.y) / scale;
+  const sides = hi ? 6 : 4;
+  return leversOf(cp, sat).grips.flatMap((g, i) => {
+    const along = (d: number): Vector3 =>
+      g.at.clone().addScaledVector(g.bar, d);
+    const foot = v(g.at.x, floor + 0.05, g.at.z + 0.07);
+    return [
+      tubeAlong(
+        [foot, along(-0.05), along(0.03)],
+        [0.011, 0.008, 0.008],
+        sides,
+        i ? '#8d9298' : '#b4b8bd',
+        HAT,
+        undefined,
+        1,
+        [false, false],
+      ),
+      tubeAlong(
+        [along(-0.045), along(-0.02), along(0.035)],
+        [g.r, g.r + 0.002, g.r],
+        sides,
+        i ? '#b3201c' : '#17181b',
+        HAT,
+      ),
+    ];
+  });
+}
+
+/** A figure of a crew as built, for posing: the driver (`driverRig`) or the co-driver (`codriverRig`). */
+export type DriverRig = ReturnType<typeof seatRig>;
+
+function seatRig(cockpit: Cockpit, codriver: boolean) {
   const cp = fitted(cockpit);
-  const sat = sitIn(cockpit, false);
+  const sat = sitIn(cockpit, codriver);
   const rig = bodyRig(MODEL);
   const bones = poseBones(MODEL, sat.pose).bones;
   const { hip, scale } = sat.sit;
@@ -1558,7 +1852,11 @@ export function driverRig(cockpit: Cockpit) {
       mid,
       lu: rig.elbow.distanceTo(rig.shoulder) * ARM,
       lf: rig.wrist.distanceTo(rig.elbow),
-      pole: v(sd * 0.55, -1, -0.2),
+      pole: codriver
+        ? sd > 0
+          ? v(0.72, -1, -0.45)
+          : v(-0.88, -0.92, -0.56)
+        : v(sd * 0.55, -1, -0.2),
       grip: h.grip,
       wrist: h.wrist.clone(),
       fore: h.fore.clone(),
@@ -1568,97 +1866,101 @@ export function driverRig(cockpit: Cockpit) {
   });
   return {
     pose: sat.pose,
+    /** The bones as built. */
+    built: bones,
     place,
     /** The wheel in the figure's frame: the centre of its rim, the column toward the dash. */
     wheel: wheelAt(cp).sub(hip).divideScalar(scale),
     axis: v(0, -Math.sin(tilt), Math.cos(tilt)),
     arms,
+    levers: codriver ? undefined : leversOf(cp, sat),
+    book: sat.book,
   };
 }
 
+/** The driver of a cockpit as built, for posing with `driverPose`. */
+export const driverRig = (cockpit: Cockpit): DriverRig =>
+  seatRig(cockpit, false);
+/** The co-driver, for `codriverPose`. */
+export const codriverRig = (cockpit: Cockpit): DriverRig =>
+  seatRig(cockpit, true);
+
+/** A rigid move of a hand from the grip it was built in to `to`. */
+function regrip(from: Grip, to: Grip): Matrix4 {
+  const basis = (g: Grip): Matrix4 => {
+    const x = g.bar.clone().normalize();
+    const y = g.outer.clone().addScaledVector(x, -g.outer.dot(x)).normalize();
+    const z = x.clone().cross(y);
+    return new Matrix4().makeBasis(x, y, z);
+  };
+  return new Matrix4()
+    .makeTranslation(to.at.x, to.at.y, to.at.z)
+    .multiply(basis(to).multiply(basis(from).transpose()))
+    .multiply(
+      new Matrix4().makeTranslation(-from.at.x, -from.at.y, -from.at.z),
+    );
+}
+
+/** `hand` (a rigid move of the glove built at `grip`) taken `t` of the way to another one. */
+function between2(
+  hand: Matrix4,
+  other: Matrix4,
+  grip: Vector3,
+  t: number,
+): Matrix4 {
+  const p = grip.clone().applyMatrix4(hand);
+  const q = new Quaternion().setFromRotationMatrix(hand);
+  p.lerp(grip.clone().applyMatrix4(other), t);
+  // Up and over what lies between.
+  p.y += Math.sin(Math.PI * t) * 0.03;
+  q.slerp(new Quaternion().setFromRotationMatrix(other), t);
+  return new Matrix4()
+    .compose(p, q, new Vector3(1, 1, 1))
+    .multiply(new Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z));
+}
+
 /**
- * The bones of a rigged driver (`DRIVER_BONES`, into `out`, in the car's frame) with the steering wheel turned by
- * `angle` (rad about the column toward the dash: + = a right turn). The hands stay on the rim and turn with it (each
- * as far as it follows, `HAND_UP` / `HAND_DOWN`, and as the arm reaches), rolling round it so that the wrist stays in
- * line with the forearm; the arms reach for them; the chest turns a little into the corner and the head looks into it.
- * Returns how far each hand turned with the wheel (left, right).
+ * The body with the trunk and head where they are and the arms reaching for the hands: `handOf` gives each hand's move
+ * from its built grip, knowing where its forearm comes from.
  */
-export function driverPose(
+function reachFor(
   rig: DriverRig,
-  angle: number,
-  out: Matrix4[],
-): number[] {
-  const share = Math.max(-1, Math.min(1, angle / TURNED_IN));
-  // Off the seat back: none of it round the straight-ahead, where the wheel only wanders.
-  const sit = SIT_IN * share * share;
-  const lean = new Matrix4()
-    .makeRotationX(sit)
-    .multiply(rig.pose.lean)
-    .multiply(new Matrix4().makeRotationY(-TWIST * share));
-  // The head stays level and looks into the corner.
-  const head = new Matrix4()
-    .makeRotationX(-sit * 0.9)
-    .multiply(rig.pose.head)
-    .multiply(new Matrix4().makeRotationY(-LOOK * share));
-  const { wheel, axis } = rig;
-  const state = rig.arms.map((a, i) => {
-    const sh = a.shoulder.clone().applyMatrix4(lean);
-    // How far this hand goes with the rim.
-    const rises =
-      a.grip.at.clone().applyMatrix4(about(wheel, axis, angle)).y > a.grip.at.y;
-    const most = rises ? HAND_UP : HAND_DOWN;
-    let turn = Math.max(-most, Math.min(most, angle));
-    const reaches = (t: number): boolean =>
-      a.wrist
-        .clone()
-        .applyMatrix4(about(wheel, axis, t))
-        .sub(a.off)
-        .distanceTo(sh) <
-      STRAIGHT * (a.lu + a.lf) + SHRUG;
-    if (!reaches(turn)) {
-      let lo = 0;
-      let hi = turn;
-      for (let k = 0; k < 10; k++) {
-        const mid = (lo + hi) / 2;
-        if (reaches(mid)) lo = mid;
-        else hi = mid;
-      }
-      turn = lo;
-    }
-    return {
-      sh,
-      turn,
-      off: a.off.clone(),
-      low: rig.pose.arm[i].low.clone(),
-      up: rig.pose.arm[i].up.clone(),
-      hand: new Matrix4(),
-      shrug: v(0, 0, 0),
-    };
-  });
+  lean: Matrix4,
+  head: Matrix4,
+  handOf: (i: number, low: Vector3) => Matrix4,
+): { bones: Matrix4[]; hands: Matrix4[] } {
+  const state = rig.arms.map((a, i) => ({
+    sh: a.shoulder.clone().applyMatrix4(lean),
+    off: a.off.clone(),
+    low: rig.pose.arm[i].low.clone(),
+    up: rig.pose.arm[i].up.clone(),
+    hand: new Matrix4(),
+    shrug: v(0, 0, 0),
+  }));
   let bones: Matrix4[] = [];
-  const flat = (x: Vector3, n: Vector3): Vector3 =>
-    x.clone().addScaledVector(n, -x.dot(n));
   for (let pass = 0; pass < 4; pass++) {
     rig.arms.forEach((a, i) => {
       const s = state[i];
-      const turned = about(wheel, axis, s.turn);
-      // The fist rolls round the rim, toward where the forearm now comes from.
-      const at = a.grip.at.clone().applyMatrix4(turned);
-      const bar = a.grip.bar.clone().transformDirection(turned);
-      const was = flat(a.fore.clone().transformDirection(turned), bar);
-      const now = flat(s.low, bar);
-      let roll = 0;
-      if (was.lengthSq() > 1e-6 && now.lengthSq() > 1e-6) {
-        roll = Math.atan2(was.clone().cross(now).dot(bar), was.dot(now));
-        roll = Math.max(-FIST_ROLL, Math.min(FIST_ROLL, roll));
-      }
-      s.hand.copy(about(at, bar, roll)).multiply(turned);
+      s.hand = handOf(i, s.low);
       // The shoulder comes forward for what the arm does not reach with ease.
       const to = a.wrist.clone().applyMatrix4(s.hand).sub(s.off);
       const far = to.clone().sub(s.sh);
       const over = far.length() - Math.max(a.built, EASY * (a.lu + a.lf));
       s.shrug.copy(far).setLength(Math.max(0, Math.min(SHRUG, over)));
-      const r = reach(s.sh.clone().add(s.shrug), to, a.lu, a.lf, a.pole);
+      // The rising hand's elbow flares slightly outward while the falling hand's elbow tucks closer to the ribs.
+      const sd = i === 0 ? 1 : -1;
+      const at = a.grip.at.clone().applyMatrix4(s.hand);
+      const lift = Math.max(-1, Math.min(1, (at.y - a.grip.at.y) / 0.16));
+      const pole = a.pole
+        .clone()
+        .add(
+          v(
+            sd * Math.max(-0.18, Math.min(0.28, lift * 0.25)),
+            lift * 0.16,
+            -Math.abs(lift) * 0.08,
+          ),
+        );
+      const r = reach(s.sh.clone().add(s.shrug), to, a.lu, a.lf, pole);
       s.up = r.up;
       s.low = r.low;
     });
@@ -1688,11 +1990,290 @@ export function driverPose(
         .sub(jointRest.applyMatrix4(fore));
     });
   }
-  for (let b = 0; b < BONES; b++) out[b].multiplyMatrices(rig.place, bones[b]);
-  state.forEach((s, i) =>
-    out[HAND_BONE[i]].multiplyMatrices(rig.place, s.hand),
+  return { bones, hands: state.map((s) => s.hand) };
+}
+
+/**
+ * The bones of a co-driver (`DRIVER_BONES`, into `out`, in the car's frame): the notes stay with the chest, the head
+ * comes up to the road and down again, and the hand at the sheet's edge lifts it over the top.
+ */
+export function codriverPose(
+  rig: DriverRig,
+  out: Matrix4[],
+  motion?: DriverMotion,
+): void {
+  const pitch = motion?.pitch ?? 0;
+  const roll = motion?.roll ?? 0;
+  const lean = new Matrix4()
+    .makeRotationZ(roll * CHEST)
+    .multiply(
+      new Matrix4().makeRotationX(
+        pitch * CHEST + (motion?.breath ?? 0) * 0.008,
+      ),
+    )
+    .multiply(rig.pose.lean);
+  const head = new Matrix4()
+    .makeRotationZ(roll * (1 - CHEST))
+    .multiply(
+      new Matrix4().makeRotationX(
+        pitch * (1 - CHEST) +
+          (motion?.bob ?? 0) * 0.012 -
+          (motion?.glance ?? 0) * 0.3,
+      ),
+    )
+    .multiply(rig.pose.head)
+    .multiply(new Matrix4().makeRotationY((motion?.sway ?? 0) * 0.02));
+  // How the chest has moved since the figure was built: the notes and the hands go with it.
+  const chest = poseBones(MODEL, { ...rig.pose, lean }).bones[BONE.spine];
+  const moved = chest.clone().multiply(rig.built[BONE.spine].clone().invert());
+  // The sheet turns about the top edge of the notes: towards the co-driver, up and round behind the board.
+  const page = motion?.page ?? 0;
+  const [at, up, nor] = rig.book!;
+  const top = at.clone().addScaledVector(up, NOTES_TOP);
+  const across = up.clone().cross(nor).normalize();
+  // Turning from below the hinge towards `nor` is a turn about -across (across x -up = nor).
+  const turn = (angle: number): Matrix4 => about(top, across, -angle);
+  const sheet = turn(Math.PI * 2 * smooth(0.15, 0.85, page));
+  // The hand takes the edge, lifts it part of the way and lets go.
+  const lift = turn(Math.sin(Math.PI * smooth(0, 0.75, page)) * 0.75);
+  const { bones, hands } = reachFor(rig, lean, head, (i) =>
+    i === 1 ? moved.clone().multiply(lift) : moved,
   );
-  return state.map((s) => s.turn);
+  for (let b = 0; b < BONES; b++) out[b].multiplyMatrices(rig.place, bones[b]);
+  hands.forEach((h, i) => out[HAND_BONE[i]].multiplyMatrices(rig.place, h));
+  out[PROP_BONE].copy(rig.place).multiply(moved).multiply(sheet);
+}
+
+/**
+ * The bones of a rigged driver (`DRIVER_BONES`, into `out`, in the car's frame) with the steering wheel turned by
+ * `angle` (rad about the column toward the dash: + = a right turn). The hands stay on the rim and turn with it (each
+ * as far as it follows, `HAND_UP` / `HAND_DOWN`, and as the arm reaches), rolling round it so that the wrist stays in
+ * line with the forearm; the arms reach for them; the chest turns a little into the corner and the head looks into it.
+ * `motion` throws the body about and takes a hand to the levers. Returns how far each hand turned with the wheel
+ * (left, right).
+ */
+export function driverPose(
+  rig: DriverRig,
+  angle: number,
+  out: Matrix4[],
+  motion?: DriverMotion,
+): number[] {
+  const share = Math.max(-1, Math.min(1, angle / TURNED_IN));
+  const breath = motion?.breath ?? 0;
+  const bob = motion?.bob ?? 0;
+  const sway = motion?.sway ?? 0;
+  const pitch = motion?.pitch ?? 0;
+  const roll = motion?.roll ?? 0;
+  // Off the seat back: none of it round the straight-ahead, where the wheel only wanders.
+  const sit = SIT_IN * share * share + breath * 0.008;
+  const lean = new Matrix4()
+    .makeRotationZ(roll * CHEST)
+    .multiply(new Matrix4().makeRotationX(sit + pitch * CHEST))
+    .multiply(rig.pose.lean)
+    .multiply(new Matrix4().makeRotationY(-TWIST * share));
+  // The head looks into the corner and leans slightly toward the apex (+Z roll dips right ear down on a right turn).
+  const head = new Matrix4()
+    .makeRotationZ(roll * (1 - CHEST))
+    .multiply(
+      new Matrix4().makeRotationX(
+        pitch * (1 - CHEST) - sit * 0.9 + bob * 0.014,
+      ),
+    )
+    .multiply(rig.pose.head)
+    .multiply(new Matrix4().makeRotationY(-LOOK * share + sway * 0.018))
+    .multiply(new Matrix4().makeRotationZ(HEAD_ROLL * share + sway * 0.008));
+  const { wheel, axis } = rig;
+  const turns = rig.arms.map((a) => {
+    const sh = a.shoulder.clone().applyMatrix4(lean);
+    // How far this hand goes with the rim.
+    const rises =
+      a.grip.at.clone().applyMatrix4(about(wheel, axis, angle)).y > a.grip.at.y;
+    const most = rises ? HAND_UP : HAND_DOWN;
+    const turn = Math.max(-most, Math.min(most, angle));
+    const reaches = (t: number): boolean =>
+      a.wrist
+        .clone()
+        .applyMatrix4(about(wheel, axis, t))
+        .sub(a.off)
+        .distanceTo(sh) <
+      STRAIGHT * (a.lu + a.lf) + SHRUG;
+    if (reaches(turn)) return turn;
+    let lo = 0;
+    let hi = turn;
+    for (let k = 0; k < 10; k++) {
+      const mid = (lo + hi) / 2;
+      if (reaches(mid)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  });
+  const flat = (x: Vector3, n: Vector3): Vector3 =>
+    x.clone().addScaledVector(n, -x.dot(n));
+  // The hand on the middle of the car's way to a lever.
+  const off = motion?.lever ?? 0;
+  const levers = rig.levers;
+  let lever: Matrix4 | undefined;
+  if (off > 0 && levers) {
+    const [gear, brake] = levers.grips;
+    const built = rig.arms[levers.hand].grip;
+    const mix = motion?.brake ?? 0;
+    lever = regrip(built, {
+      ...gear,
+      at: gear.at.clone().lerp(brake.at, mix),
+    });
+    lever.premultiply(
+      new Matrix4().makeTranslation(0, 0, -(motion?.throw ?? 0)),
+    );
+  }
+  const { bones, hands } = reachFor(rig, lean, head, (i, low) => {
+    const a = rig.arms[i];
+    const turned = about(wheel, axis, turns[i]);
+    // The fist rolls round the rim, toward where the forearm now comes from.
+    const at = a.grip.at.clone().applyMatrix4(turned);
+    const bar = a.grip.bar.clone().transformDirection(turned);
+    const was = flat(a.fore.clone().transformDirection(turned), bar);
+    const now = flat(low, bar);
+    let roll = 0;
+    if (was.lengthSq() > 1e-6 && now.lengthSq() > 1e-6) {
+      roll = Math.atan2(was.clone().cross(now).dot(bar), was.dot(now));
+      roll = Math.max(-FIST_ROLL, Math.min(FIST_ROLL, roll));
+    }
+    const hand = about(at, bar, roll).multiply(turned);
+    return lever && i === levers!.hand
+      ? between2(hand, lever, a.grip.at, Math.min(1, off))
+      : hand;
+  });
+  for (let b = 0; b < BONES; b++) out[b].multiplyMatrices(rig.place, bones[b]);
+  hands.forEach((h, i) => out[HAND_BONE[i]].multiplyMatrices(rig.place, h));
+  // What stands beside the figure stays where it is.
+  out[PROP_BONE].copy(rig.place);
+  return turns;
+}
+
+/** The crew hold their heads up over the shoulders: how far behind the base body's own (m). */
+const HEAD_BACK = 0.045;
+
+/**
+ * The balaclava's neck: a sleeve from inside the suit's collar up into the helmet (pelvis frame), carried by the chest
+ * at its foot and by the head at its top.
+ */
+function balaclavaNeck(hi: boolean): Surf {
+  const [cols, rows] = hi ? [20, 5] : [10, 3];
+  const n = (cols + 1) * (rows + 1);
+  const a = {
+    pos: new Float32Array(n * 3),
+    nor: new Float32Array(n * 3),
+    w: new Float32Array(n * BONES),
+    arm: new Float32Array(n),
+    leg: new Float32Array(n),
+  };
+  const idx: number[] = [];
+  for (let r = 0; r <= rows; r++)
+    for (let c = 0; c <= cols; c++) {
+      const i = r * (cols + 1) + c;
+      const up = r / rows;
+      const at = (c / cols) * Math.PI * 2;
+      const y = 0.575 + 0.145 * up;
+      a.pos.set(
+        [Math.sin(at) * 0.063, y, -0.03 + Math.cos(at) * (0.05 + 0.006 * up)],
+        i * 3,
+      );
+      a.nor.set([Math.sin(at), 0, Math.cos(at)], i * 3);
+      const head = 0.08 + 0.82 * up * up;
+      a.w[i * BONES + BONE.spine] = 1 - head;
+      a.w[i * BONES + BONE.head] = head;
+      if (r < rows && c < cols)
+        idx.push(i, i + 1, i + cols + 2, i, i + cols + 2, i + cols + 1);
+    }
+  return { n, idx, a };
+}
+
+/** The white of a name patch: it takes its letters and border from the suit's shading map. */
+const PATCH = '#f4f4f0';
+/** A name patch on the left of the chest, outside the harness: its middle (from the neck down) and width (m). */
+const PATCH_AT = { x: 0.168, down: 0.17, width: 0.072 };
+
+/**
+ * The name patch of a seat: the piece of the suit's chest it covers, a hair above it, showing the patch drawn in an
+ * unused corner of the shading map (scripts/crew/suit.py).
+ */
+function namePatch(
+  lod: number,
+  abs: (typeof RIGS)['male'],
+  codriver: boolean,
+): Surf {
+  const s = suitSurf(lod);
+  const [u0, v0, lw, lh] = CREW_SUIT.labels[codriver ? 1 : 0];
+  const { x: cx, down, width } = PATCH_AT;
+  const height = (width * lh) / lw;
+  const cy = abs.neck[0] - down;
+  const x = (i: number): number => s.a.pos[i * 3] - (cx - width / 2);
+  const y = (i: number): number =>
+    s.a.pos[i * 3 + 1] + abs.hip - (cy - height / 2);
+  const cut = clipAll(s, [
+    field(s, x),
+    field(s, (i) => width - x(i)),
+    field(s, y),
+    field(s, (i) => height - y(i)),
+    field(s, (i) => s.a.nor[i * 3 + 2] - 0.25),
+  ]);
+  const uv = new Float32Array(cut.n * 2);
+  for (let i = 0; i < cut.n; i++) {
+    uv[i * 2] = u0 + ((cut.a.pos[i * 3] - (cx - width / 2)) / width) * lw;
+    uv[i * 2 + 1] =
+      v0 + ((cut.a.pos[i * 3 + 1] + abs.hip - (cy - height / 2)) / height) * lh;
+  }
+  return {
+    n: cut.n,
+    idx: cut.idx,
+    a: { ...cut.a, pos: offset(cut, () => 0.0035).a.pos, uv },
+  };
+}
+
+/** How much light reaches the bottom of the cabin, of what reaches the shoulders. */
+const FOOTWELL = 0.5;
+
+/**
+ * Darkens what sits low in the cabin (heights in the figure's frame: `low` and below the darkest, from `high` up
+ * untouched). Baked into the colours: the crew casts no shadow of its own, to keep it cheap.
+ */
+function cabinShade(parts: BufferGeometry[], low: number, high: number): void {
+  for (const g of parts) {
+    const pos = g.getAttribute('position');
+    const color = g.getAttribute('color');
+    for (let i = 0; i < pos.count; i++) {
+      const k = FOOTWELL + (1 - FOOTWELL) * smooth(low, high, pos.getY(i));
+      color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+    }
+  }
+}
+
+/** How far round a strap the suit is in its shade (m), and how dark right at its edge. */
+const CONTACT = 0.022;
+const CONTACT_DARK = 0.55;
+
+/** Darkens the suit along the edges of the harness, so the webbing sits in the cloth and not on a picture of it. */
+function shadeUnder(suit: BufferGeometry, harness: BufferGeometry[]): void {
+  const pos = suit.getAttribute('position');
+  const color = suit.getAttribute('color');
+  const straps = harness.flatMap(
+    (g) => (g.userData.strap as { pts: Vector3[]; width: number }) ?? [],
+  );
+  const p = new Vector3();
+  const on = new Vector3();
+  const line = new Line3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    let gap = CONTACT;
+    for (const s of straps)
+      for (let k = 1; k < s.pts.length; k++) {
+        line.set(s.pts[k - 1], s.pts[k]).closestPointToPoint(p, true, on);
+        gap = Math.min(gap, p.distanceTo(on) - s.width / 2);
+      }
+    if (gap >= CONTACT) continue;
+    const k = CONTACT_DARK + (1 - CONTACT_DARK) * Math.max(0, gap / CONTACT);
+    color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+  }
 }
 
 /** The crew of a car as parts with the look of their material: `codriver` picks the seat. */
@@ -1711,27 +2292,31 @@ export function buildCrew(
   const warp = (s: Surf, out: Float32Array): void =>
     widen(s.a.pos, s.a.arm, s.n, abs, 1, out);
 
-  // The suit. Of the body itself only the neck shows, between the helmet and the collar, in a balaclava.
+  // The suit. Nothing of the body itself shows: between the collar and the helmet there is the balaclava.
   const suit = raceSuit(t, lv, hi);
-  const height = (i: number): number => t.body.s.a.pos[i * 3 + 1] + abs.hip;
-  // A rigged driver: every part is built posed as ever, with the bones it rides; the pose comes off at the end.
-  const skin = !codriver && !!params.rigged;
-  const neck = clipAll(t.body.s, [
-    field(t.body.s, (i) => 0.03 - suit.cover[i]),
-    field(t.body.s, (i) => height(i) - (abs.neck[0] - 0.1)),
-    field(t.body.s, (i) => abs.head[1] - 0.085 - height(i)),
-  ]);
+  // A rigged figure: every part is built posed as ever, with the bones it rides; the pose comes off at the end.
+  const skin = !!params.rigged;
+  const neck = balaclavaNeck(hi);
   const sock = posed(neck, bp.bones, warp, []);
   if (skin) rideBody(sock, neck.a.w);
-  const count = sock.getAttribute('position').count;
-  const sockColor = new Color(BALACLAVA).toArray();
-  sock.setAttribute(
-    'color',
-    new BufferAttribute(
-      Float32Array.from({ length: count * 3 }, (_, i) => sockColor[i % 3]),
-      3,
-    ),
-  );
+  const sockPos = sock.getAttribute('position');
+  const count = sockPos.count;
+  const sockColor = new Color(BALACLAVA);
+  const neckLo = abs.neck[0] - abs.hip - 0.08;
+  const neckHi = abs.head[1] - abs.hip - 0.1;
+  const sockColors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    // Subtle shading down the balaclava neck crease so it does not glow flat under the helmet rim.
+    const t = Math.max(
+      0,
+      Math.min(1, (sockPos.getY(i) - neckLo) / Math.max(0.05, neckHi - neckLo)),
+    );
+    const k = 0.78 + 0.22 * (1 - Math.abs(t * 2 - 1));
+    sockColors[i * 3] = sockColor.r * k;
+    sockColors[i * 3 + 1] = sockColor.g * k;
+    sockColors[i * 3 + 2] = sockColor.b * k;
+  }
+  sock.setAttribute('color', new BufferAttribute(sockColors, 3));
   sock.setAttribute('uv', new BufferAttribute(new Float32Array(count * 2), 2));
   const cloth = (list: Surf[]): BufferGeometry => {
     const s = easeArmpits(join(list), t.body.s);
@@ -1740,10 +2325,21 @@ export function buildCrew(
     g.userData.cell = -1;
     return g;
   };
-  const worn = cloth(suit.pieces.map(painted));
+  // The suit keeps its own uvs (its fold maps): a material of its own.
+  const suited = join([
+    ...suit.map((p) => withColor(p.s, p.color)),
+    ...(hi ? [withColor(namePatch(t.lod, abs, codriver), PATCH)] : []),
+  ]);
+  const worn = posed(suited, bp.bones, warp, ['uv', 'color']);
+  if (skin) rideBody(worn, suited.a.w);
   const parts: BufferGeometry[] = [
-    worn,
-    cloth(shoesOf(MODEL, 'sneaker', '#17181b', '#2b2c30', hi)),
+    cloth(
+      racingBoots(
+        MODEL,
+        { upper: '#17181b', sole: '#2b2c30', band: '#3a3c42' },
+        hi,
+      ),
+    ),
     tag(sock, HAT),
   ];
 
@@ -1751,7 +2347,11 @@ export function buildCrew(
   const headAt = bp.bones[BONE.head]
     .clone()
     .multiply(
-      new Matrix4().makeTranslation(rig.head.x, rig.head.y, rig.head.z),
+      new Matrix4().makeTranslation(
+        rig.head.x,
+        rig.head.y,
+        rig.head.z - HEAD_BACK,
+      ),
     );
   const hel = helmet(lv, hi);
   hel.shell.applyMatrix4(headAt);
@@ -1764,13 +2364,34 @@ export function buildCrew(
     for (const g of parts)
       if (!g.getAttribute('skinIndex')) rideBone(g, BONE.head);
   sat.hands.forEach((h, i) => {
-    for (const g of gripGlove(h.grip, h.wrist, h.fore, GLOVE_COLOR, hi)) {
+    for (const g of gripGlove(
+      h.grip,
+      h.wrist,
+      h.fore,
+      GLOVE_COLOR,
+      hi,
+      lv.second,
+    )) {
       if (skin) rideBone(g, HAND_BONE[i]);
       parts.push(g);
     }
   });
-  if (sat.book) parts.push(...notes(...sat.book));
-  for (const g of restraint(t, bp.bones, headAt, worn, webbingOn(lv), hi)) {
+  if (sat.book) {
+    const { pad, sheet } = notes(...sat.book, hi);
+    if (skin) {
+      for (const g of pad) rideBone(g, BONE.spine);
+      for (const g of sheet) rideBone(g, PROP_BONE);
+    }
+    parts.push(...pad, ...sheet);
+  }
+  if (!codriver)
+    for (const g of leverParts(fitted(params.cockpit), sat, hi)) {
+      if (skin) rideBone(g, PROP_BONE);
+      parts.push(g);
+    }
+  const harness = restraint(t, bp.bones, headAt, worn, webbingOn(lv), hi);
+  shadeUnder(worn, harness);
+  for (const g of harness) {
     if (skin) {
       const rides = g.userData.rides as Rides | undefined;
       if (rides === 'chest') rideBone(g, BONE.spine);
@@ -1796,21 +2417,29 @@ export function buildCrew(
   const place = new Matrix4()
     .makeTranslation(hip.x, hip.y, hip.z)
     .multiply(new Matrix4().makeScale(scale, scale, scale));
+  // Low in the cabin less of the sky gets in: the lap and legs sit in the shade of the doors and the dash.
+  const cp = fitted(params.cockpit);
+  cabinShade(
+    [atlas, worn],
+    (cp.seat.cushion - hip.y) / scale,
+    (wheelAt(cp).y + 0.08 - hip.y) / scale,
+  );
   if (skin) {
-    // Out of the pose: `driverPose` puts the figure in the car, turning the wheel.
+    // Out of the pose: `driverPose` / `codriverPose` put the figure in the car.
     rideBone(hel.shell, BONE.head);
-    const built = [...bp.bones, new Matrix4(), new Matrix4()];
-    for (const g of [atlas, hel.shell]) {
+    const built = [...bp.bones, new Matrix4(), new Matrix4(), new Matrix4()];
+    for (const g of [atlas, worn, hel.shell]) {
       unpose(g, built);
       g.computeBoundingSphere();
     }
   } else
-    for (const g of [atlas, hel.shell]) {
+    for (const g of [atlas, worn, hel.shell]) {
       g.applyMatrix4(place);
       g.computeBoundingSphere();
     }
   return [
     { geometry: atlas, look: 'atlas' },
+    { geometry: worn, look: 'crew_suit' },
     { geometry: hel.shell, look: 'crew_gloss' },
   ];
 }

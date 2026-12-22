@@ -2,6 +2,8 @@ import { describe, expect, test } from '@rstest/core';
 import { Box3, Matrix4, Vector3 } from 'three';
 import {
   DRIVER_BONES,
+  codriverPose,
+  codriverRig,
   buildCrew,
   crewSit,
   driverPose,
@@ -131,61 +133,58 @@ describe('rally crew in the seats', () => {
           0
         )
           out++;
-      expect(out / p.count, motif).toBeGreaterThan(0.97);
+      // The modelled shell's recesses (eye port, vents) face a little inwards.
+      expect(out / p.count, motif).toBeGreaterThan(0.95);
     }
   });
 
-  test('rigged driver: posed with the wheel straight it is the built figure', () => {
+  test('rigged crew: posed at rest each figure is the built one', () => {
     for (const c of cars) {
       const cp = c.model.cockpit!;
       const lv = livery('slant');
-      const built = buildCrew(false, 1, { cockpit: cp, livery: lv });
-      const rigged = buildCrew(false, 1, {
-        cockpit: cp,
-        livery: lv,
-        rigged: true,
-      });
-      const bones = Array.from({ length: DRIVER_BONES }, () => new Matrix4());
-      driverPose(driverRig(cp), 0, bones);
-      rigged.forEach((part, k) => {
-        const g = part.geometry;
-        const pos = g.getAttribute('position');
-        const want = built[k].geometry.getAttribute('position');
-        expect(pos.count, c.id).toBe(want.count);
-        const si = g.getAttribute('skinIndex');
-        const sw = g.getAttribute('skinWeight');
-        const p = new Vector3();
-        const q = new Vector3();
-        const sum = new Vector3();
-        let worst = 0;
-        for (let i = 0; i < pos.count; i++) {
-          p.fromBufferAttribute(pos, i);
-          sum.set(0, 0, 0);
-          let w = 0;
-          for (let j = 0; j < 4; j++) {
-            const x = sw.getComponent(i, j);
-            w += x;
-            if (x > 0)
-              sum.addScaledVector(
-                q.copy(p).applyMatrix4(bones[si.getComponent(i, j)]),
-                x,
-              );
+      for (const codriver of [false, true]) {
+        const built = buildCrew(codriver, 1, { cockpit: cp, livery: lv });
+        const rigged = buildCrew(codriver, 1, {
+          cockpit: cp,
+          livery: lv,
+          rigged: true,
+        });
+        const bones = Array.from({ length: DRIVER_BONES }, () => new Matrix4());
+        if (codriver) codriverPose(codriverRig(cp), bones);
+        else driverPose(driverRig(cp), 0, bones);
+        rigged.forEach((part, k) => {
+          const g = part.geometry;
+          const pos = g.getAttribute('position');
+          const want = built[k].geometry.getAttribute('position');
+          expect(pos.count, c.id).toBe(want.count);
+          const si = g.getAttribute('skinIndex');
+          const sw = g.getAttribute('skinWeight');
+          const p = new Vector3();
+          const q = new Vector3();
+          const sum = new Vector3();
+          let worst = 0;
+          for (let i = 0; i < pos.count; i++) {
+            p.fromBufferAttribute(pos, i);
+            sum.set(0, 0, 0);
+            let w = 0;
+            for (let j = 0; j < 4; j++) {
+              const x = sw.getComponent(i, j);
+              w += x;
+              if (x > 0)
+                sum.addScaledVector(
+                  q.copy(p).applyMatrix4(bones[si.getComponent(i, j)]),
+                  x,
+                );
+            }
+            expect(Math.abs(w - 1), c.id).toBeLessThan(1e-4);
+            worst = Math.max(
+              worst,
+              sum.distanceTo(q.fromBufferAttribute(want, i)),
+            );
           }
-          expect(Math.abs(w - 1), c.id).toBeLessThan(1e-4);
-          worst = Math.max(
-            worst,
-            sum.distanceTo(q.fromBufferAttribute(want, i)),
-          );
-        }
-        expect(worst, `${c.id} part ${k}`).toBeLessThan(1e-3);
-      });
-      // The co-driver is built in its pose either way.
-      const [co] = buildCrew(true, 1, {
-        cockpit: cp,
-        livery: lv,
-        rigged: true,
-      });
-      expect(co.geometry.getAttribute('skinIndex'), c.id).toBeUndefined();
+          expect(worst, `${c.id} part ${k}`).toBeLessThan(1e-3);
+        });
+      }
     }
   });
 
@@ -219,6 +218,68 @@ describe('rally crew in the seats', () => {
           expect(glove.distanceTo(wrist), tag).toBeLessThan(0.006);
         });
         last = turned;
+      }
+    }
+  });
+
+  test('the hand goes to the levers and comes back to the rim', () => {
+    for (const c of cars) {
+      const cp = c.model.cockpit!;
+      const rig = driverRig(cp);
+      const bones = Array.from({ length: DRIVER_BONES }, () => new Matrix4());
+      const { grips, hand } = rig.levers!;
+      const arm = rig.arms[hand];
+      // The levers are on the middle of the car, inside the reach of that arm.
+      grips.forEach((g, brake) => {
+        driverPose(rig, 0, bones, {
+          breath: 0,
+          bob: 0,
+          sway: 0,
+          lever: 1,
+          brake,
+        });
+        const rest = (p: Vector3): Vector3 =>
+          p.applyMatrix4(
+            rig.place
+              .clone()
+              .invert()
+              .multiply(bones[BONES + hand]),
+          );
+        expect(rest(arm.grip.at.clone()).distanceTo(g.at), c.id).toBeLessThan(
+          1e-4,
+        );
+        const glove = arm.wrist.clone().applyMatrix4(bones[BONES + hand]);
+        const wrist = arm.mid.clone().applyMatrix4(bones[BONE.foreL + hand]);
+        expect(glove.distanceTo(wrist), c.id).toBeLessThan(0.02);
+      });
+    }
+  });
+
+  test('the co-driver keeps both hands on the notes while thrown about', () => {
+    for (const c of cars) {
+      const rig = codriverRig(c.model.cockpit!);
+      const bones = Array.from({ length: DRIVER_BONES }, () => new Matrix4());
+      for (const [pitch, roll, page] of [
+        [0.2, 0, 0],
+        [-0.06, 0.17, 0],
+        [0.1, -0.17, 0.4],
+      ]) {
+        codriverPose(rig, bones, {
+          breath: 0,
+          bob: 0,
+          sway: 0,
+          pitch,
+          roll,
+          page,
+          glance: 1,
+        });
+        rig.arms.forEach((arm, i) => {
+          const glove = arm.wrist.clone().applyMatrix4(bones[BONES + i]);
+          const wrist = arm.mid.clone().applyMatrix4(bones[BONE.foreL + i]);
+          expect(glove.distanceTo(wrist), `${c.id} hand ${i}`).toBeLessThan(
+            0.02,
+          );
+        });
       }
     }
   });
