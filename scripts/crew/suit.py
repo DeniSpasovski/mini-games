@@ -27,6 +27,10 @@ SHADE = 512
 # Name patches, drawn into unused room of the shading map: (name and blood group, left, top, width, height), in
 # fractions of the map. The driver's, the co-driver's; both invented.
 NAMES = [('K. ARDEN  A+', 0.752, 0.022, 0.234, 0.043), ('M. SOLVEN  0+', 0.752, 0.072, 0.234, 0.043)]
+# The yoke and collar's own piece of the maps, where the garment has shoes we leave out: left, top, width, height.
+COLLAR = (0.02, 0.02, 0.28, 0.27)
+# How far up it the yoke reaches; the collar is above.
+YOKE = 0.7
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 BONES = ['pelvis', 'spine', 'head', 'upL', 'upR', 'foreL', 'foreR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL',
          'footR']
@@ -153,6 +157,121 @@ def without_collar(mesh):
     return dict(out, idx=inverse.reshape(-1, 3))
 
 
+def clipped(mesh, f):
+    """The part of the mesh where f (per vertex) is >= 0, its triangles cut along f = 0."""
+    keys = ('pos', 'nor', 'uv', 'w')
+    data, f, cuts, out = {k: [*mesh[k]] for k in keys}, list(f), {}, []
+
+    def cut(a, b):
+        a, b = min(a, b), max(a, b)
+        if (a, b) not in cuts:
+            t = f[a] / (f[a] - f[b])
+            cuts[a, b] = len(f)
+            for k in keys:
+                data[k].append(data[k][a] * (1 - t) + data[k][b] * t)
+            f.append(0)
+        return cuts[a, b]
+
+    for tri in mesh['idx']:
+        poly = []
+        for a, b in zip(tri, np.roll(tri, -1)):
+            if f[a] >= 0:
+                poly.append(a)
+            if (f[a] >= 0) != (f[b] >= 0):
+                poly.append(cut(a, b))
+        out += [(poly[0], poly[i], poly[i + 1]) for i in range(1, len(poly) - 1)]
+    used, inverse = np.unique(np.array(out), return_inverse=True)
+    return dict({k: np.array(data[k])[used] for k in keys}, idx=inverse.reshape(-1, 3))
+
+
+def neck_edge(mesh):
+    """The open edge round the neck: vertices in order, from the middle of the back round to it again."""
+    first = {}
+    weld = np.array([first.setdefault(tuple(np.round(p, 5)), i) for i, p in enumerate(mesh['pos'])])
+    edges = {(t[i], t[(i + 1) % 3]) for t in weld[mesh['idx']] for i in range(3)}
+    after = {a: b for a, b in edges if a != b and (b, a) not in edges}
+    loops = []
+    while after:
+        v, loop = next(iter(after)), []
+        while v in after:
+            loop.append(v)
+            v = after.pop(v)
+        loops.append(loop)
+    loop = np.array(max((x for x in loops if len(x) > 8), key=lambda x: mesh['pos'][x][:, 1].mean()))
+    p = mesh['pos'][loop]
+    loop = np.roll(loop, -np.argmin(np.abs(p[:, 0]) + (p[:, 2] > -0.05)))
+    if mesh['pos'][loop[len(loop) // 4], 0] > 0:
+        loop = np.r_[loop[0], loop[:0:-1]]
+    return np.r_[loop, loop[0]]
+
+
+def with_collar(mesh):
+    """Closes the shirt's open neck like a race suit's: cut clean round the opening, a yoke from there up to the neck,
+    flush with the cloth where it starts, and a stand-up collar on it with a turned edge. Both take their shading from
+    the COLLAR corner of the maps: across it once round the neck (the front in its middle), up it the yoke to YOKE,
+    then the collar."""
+    x, y, z = mesh['pos'].T
+    # Outside a tube down through the opening from the front and above, or below a plane at the back of the neck.
+    tube = np.hypot(x / 0.168, (0.8 * y - 0.6 * z - 0.473) / 0.108) - 1
+    mesh = clipped(mesh, np.maximum(tube, (0.468 - y - 1.8 * z) * 4))
+    edge = neck_edge(mesh)
+    p, n = mesh['pos'][edge], mesh['nor'][edge]
+    for _ in range(8):
+        n[:-1] = np.roll(n[:-1], 1, 0) + 2 * n[:-1] + np.roll(n[:-1], -1, 0)
+        n[-1] = n[0]
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+    front = np.argmin(np.abs(p[:, 0]) + (p[:, 2] < -0.05))
+    far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+    u = np.interp(far, [0, far[front], far[-1]], [0, 0.5, 1])
+    a = 2 * np.pi * (u - 0.5)
+
+    def ring(up, out):
+        """Round the neck at a height of the collar (0 its foot, 1 its top), `out` from its cloth (m)."""
+        f = (1 + np.cos(a)) / 2
+        foot, top = (np.polyval(np.polyfit([0, 0.5, 1], h, 2), f) for h in ((0.650, 0.640, 0.583), (0.670, 0.664, 0.624)))
+        h = foot + (top - foot) * up
+        return np.c_[np.sin(a) * (0.080 - 0.006 * up + out), h,
+                     -0.030 + 0.1 * (h - 0.6) + np.cos(a) * (0.064 - 0.004 * up + out)]
+
+    q = ring(0, 0)
+    rise = ring(1, 0) - q
+    d = q - p
+    size = np.linalg.norm(d, axis=1, keepdims=True)
+    leave = d - n * (d * n).sum(1, keepdims=True)
+    leave *= 0.9 * size / np.linalg.norm(leave, axis=1, keepdims=True)
+    arrive = d * 0.5 + rise / np.linalg.norm(rise, axis=1, keepdims=True) * size * 0.55
+    yoke = [((2 * t**3 - 3 * t * t + 1) * p + (t**3 - 2 * t * t + t) * leave + (3 * t * t - 2 * t**3) * q
+             + (t**3 - t * t) * arrive, t * YOKE) for t in np.linspace(0, 1, 10)]
+    collar = [(ring(up, out), v) for up, out, v in (
+        (0, 0, YOKE), (0.06, 0.003, YOKE + 0.02), (0.5, 0.004, 0.82), (0.93, 0.0035, 0.92), (1, 0.001, 0.94),
+        (1, -0.003, 0.95), (0.9, -0.005, 0.96), (0.2, -0.005, 1))]
+    neck = np.zeros(len(BONES))
+    neck[BONES.index('spine')], neck[BONES.index('head')] = 0.92, 0.08
+    k = len(edge)
+    for rows in (yoke, collar):
+        pos = np.concatenate([r for r, _ in rows])
+        i = np.add.outer(np.arange(len(rows) - 1) * k, np.arange(k - 1)).ravel()
+        idx = np.concatenate([np.c_[i, i + 1, i + k + 1], np.c_[i, i + k + 1, i + k]])
+        face = np.cross(pos[idx[:, 1]] - pos[idx[:, 0]], pos[idx[:, 2]] - pos[idx[:, 0]])
+        nor = np.zeros_like(pos)
+        for c in range(3):
+            np.add.at(nor, idx[:, c], face)
+        nor = nor.reshape(len(rows), k, 3)
+        nor[:, 0] = nor[:, -1] = nor[:, 0] + nor[:, -1]
+        nor = nor.reshape(-1, 3) / (np.linalg.norm(nor.reshape(-1, 3), axis=1, keepdims=True) + 1e-12)
+        if (nor[k:2 * k] * (rows[1][0] - rows[1][0].mean(0))).sum() < 0:
+            idx, nor = idx[:, ::-1], -nor
+        if rows is yoke:
+            nor[:k] = n
+        part = dict(pos=pos, nor=nor)
+        left, top, w, h = COLLAR
+        part['uv'] = np.concatenate([np.c_[left + w * u, np.full(k, 1 - top - h * (1 - v))] for _, v in rows])
+        part['w'] = np.concatenate([mesh['w'][edge] * (1 - min(1, v / YOKE)) + neck * min(1, v / YOKE) for _, v in rows])
+        mesh = dict({m: np.concatenate([mesh[m], part[m]]) for m in part},
+                    idx=np.concatenate([mesh['idx'], idx + len(mesh['pos'])]))
+    return mesh
+
+
 def turn_to(a, b):
     """The smallest rotation taking direction a to direction b."""
     a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
@@ -217,8 +336,9 @@ def retarget(mesh, joints):
 def maps(folder, garment, out_dir):
     """The folds as a normal map, and a grey multiplier: ambient occlusion with the seams of the colour map."""
     normal = Image.open(f'{folder}/{garment}_normal.png').convert('RGB').resize((1024, 1024), Image.Resampling.LANCZOS)
-    # The garment maps carry their maker's address in one corner, where no cloth is unwrapped: blank it (flat here).
-    normal.paste((128, 128, 255), (0, 0, 220, 60))
+    # The garment maps carry their maker's address in one corner, where no cloth is unwrapped: blank it with the shoes.
+    left, top, w, h = COLLAR
+    normal.paste((128, 128, 255), (0, 0, round((left + w + 0.02) * 1024), round((top + h + 0.02) * 1024)))
     normal.save(f'{out_dir}/suit-normal.webp', quality=92, method=6)
     size = (SHADE, SHADE)
     ao = np.asarray(Image.open(f'{folder}/{garment}_ao.png').convert('L').resize(size, Image.Resampling.LANCZOS),
@@ -228,12 +348,34 @@ def maps(folder, garment, out_dir):
     # Stitching, buttons and pocket edges: what stands out from the cloth round it, not the cloth's own colour.
     seams = np.clip(1 + (np.asarray(colour, np.float32) - local) / (local + 24) * 0.45, 0.8, 1.12)
     shade = np.clip((0.45 + 0.55 * ao) * seams, 0, 1)
-    shade[:SHADE // 32, :SHADE // 8] = 1
     out = Image.fromarray((shade * 255).astype(np.uint8))
+    left, top, w, h = (round(x * SHADE) for x in COLLAR)
+    out.paste(255, (0, 0, left + w + 10, top + h + 10))
+    out.paste(collar_shade(w, h), (left, top))
     for name, *rect in NAMES:
         out.paste(label(name, round(rect[2] * SHADE), round(rect[3] * SHADE)),
                   (round(rect[0] * SHADE), round(rect[1] * SHADE)))
     out.save(f'{out_dir}/suit-shade.webp', quality=92, method=6)
+
+
+def collar_shade(w, h):
+    """The yoke and the collar: the seam between them with its shade, stitching, the front fastening, the dark inside."""
+    k = 6
+    im = Image.new('L', (w * k, h * k), 255)
+    draw = ImageDraw.Draw(im)
+
+    def across(v, tone, thick):
+        draw.line((0, (1 - v) * h * k, w * k, (1 - v) * h * k), fill=tone, width=round(thick * k))
+
+    for i in range(20):
+        across(YOKE - i * 0.006, 185 + round(3.5 * i), 1)
+    across(YOKE, 120, 1)
+    across(YOKE + 0.05, 215, 0.6)
+    across(0.89, 215, 0.6)
+    draw.line((w * k / 2, h * k * 0.08, w * k / 2, h * k), fill=150, width=k)
+    draw.line((w * k * 0.522, h * k * 0.08, w * k * 0.522, h * k * 0.98), fill=215, width=k // 2)
+    draw.rectangle((0, 0, w * k, 0.045 * h * k), fill=95)
+    return im.resize((w, h), Image.Resampling.LANCZOS)
 
 
 def label(text, w, h):
@@ -267,7 +409,7 @@ def main():
                   kneeJ=joint('calf_l'), ankleJ=joint('foot_l'), neck=joint('neck_01'))
     mesh['pos'] = mesh['pos'] - origin
     print('MH joints', {k: [round(float(x), 3) for x in v] for k, v in joints.items()})
-    mesh = without_collar(retarget(mesh, joints))
+    mesh = with_collar(without_collar(retarget(mesh, joints)))
     maps(folder, garment, out_dir)
     with open(f'{out_dir}/suit.bin', 'wb') as f:
         for k in ('pos', 'nor', 'uv', 'w'):
