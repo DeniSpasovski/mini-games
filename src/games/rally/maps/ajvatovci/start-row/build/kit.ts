@@ -12,6 +12,7 @@ import {
   Vector3,
   type ColorRepresentation,
 } from 'three';
+import type { TextureId } from '../../../../engine/textures';
 import { ORIGIN } from '../frame';
 import { fitPlane, type Plane } from '../yard-surfaces';
 import {
@@ -19,6 +20,7 @@ import {
   groupCastsShadow,
   groupMaterial,
   groupOf,
+  layersOf,
   lotMatOf,
   lotMaterial,
   tileOf,
@@ -88,8 +90,21 @@ export class Bucket {
     return n;
   }
 
-  /** `plain`: grouped keys get the untextured group material (no lot texture array to build). */
-  build(name: string, o: { plain?: boolean } = {}): Group {
+  /**
+   * `plain`: grouped keys get the untextured group material (no lot texture array to build). `own`: they get a texture
+   * array of just the textures used here, for a map with no other lots (the shared array holds every map's).
+   */
+  build(name: string, o: { plain?: boolean; own?: boolean } = {}): Group {
+    const own = new Map<MatGroup, TextureId[]>();
+    if (o.own) {
+      const used = new Set<MatKey>();
+      for (const soups of this.tiles.values())
+        for (const [key, soup] of soups) if (soup.pos.length) used.add(key);
+      for (const group of ['solid', 'ground', 'patch'] as const) {
+        const keys = [...used].filter((k) => groupOf(k) === group).sort();
+        own.set(group, layersOf(keys));
+      }
+    }
     const group = new Group();
     group.name = name;
     const add = (
@@ -123,8 +138,8 @@ export class Bucket {
         add(
           tile,
           gr,
-          mergeSoups(list),
-          groupMaterial(gr, o.plain),
+          mergeSoups(list, own.get(gr)),
+          groupMaterial(gr, o.plain, own.get(gr)),
           groupCastsShadow(gr),
         );
     }
@@ -133,7 +148,10 @@ export class Bucket {
 }
 
 /** One geometry from the soups of a material group, each vertex tagged with its key's `lotMat`. */
-function mergeSoups(list: [MatKey, Soup][]): BufferGeometry {
+function mergeSoups(
+  list: [MatKey, Soup][],
+  layers?: TextureId[],
+): BufferGeometry {
   let n = 0;
   for (const [, s] of list) n += s.pos.length / 3;
   const pos = new Float32Array(n * 3);
@@ -143,7 +161,7 @@ function mergeSoups(list: [MatKey, Soup][]): BufferGeometry {
   const mat = new Float32Array(n * 4);
   let v = 0;
   for (const [key, s] of list) {
-    const m = lotMatOf(key);
+    const m = lotMatOf(key, layers);
     const k = s.pos.length / 3;
     pos.set(s.pos, v * 3);
     nor.set(s.nor, v * 3);
