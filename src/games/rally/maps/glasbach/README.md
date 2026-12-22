@@ -51,4 +51,4 @@ python scripts/realmap/ground_bin.py pack src/games/rally/maps/glasbach/data.jso
 The baked files (`network.json`, `data.json`, `route.json`, `horizon.json`, `ground.bin`, `falls.json`, `canopy.json`) are a derived database of
 OpenStreetMap and stay under the ODbL. Race-day tents, stands and the tyre chicanes are placed by us; the chicanes and
 the finish line are placed by eye on onboard video, not measured. `village/lod2.json` is the state's 3D building models
-and `village/roofs.json` is measured on its laser scan (both CC BY 4.0, © GDI-Th). House materials are read from the state aerial and, for a few houses, from onboard video.
+and `village/roofs.json` is measured on its laser scan (both CC BY 4.0, © GDI-Th). House materials are read from the state aerial and, for the houses it shows, from onboard video; so is the bus stop hut (`village/bus-hut.ts`), which no map data has.

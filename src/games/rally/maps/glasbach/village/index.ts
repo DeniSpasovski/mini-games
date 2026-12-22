@@ -4,6 +4,7 @@ import type { Landmark } from '../../../world/landmarks';
 import { newRoadQuery } from '../../../world/road';
 import { Bucket } from '../../ajvatovci/start-row/build/kit';
 import { buildHouse, buildShed, RoofEdges, type VillageEnv } from './build';
+import { busHut } from './bus-hut';
 import data from './lod2.json';
 import scan from './roofs.json';
 import {
@@ -22,10 +23,13 @@ import {
  * road in the shape the state's 3D building data (lod2.json) and laser scan (roofs.json) give it, dressed house by house (models.ts, build.ts).
  */
 
-const SOLIDS = solidsOf(
-  data.buildings as unknown as Lod2[],
-  scan.roofs as unknown as Record<string, Measured>,
-);
+const SOLIDS = [
+  ...solidsOf(
+    data.buildings as unknown as Lod2[],
+    scan.roofs as unknown as Record<string, Measured>,
+  ),
+  busHut(),
+];
 const SHEDS = data.sheds as Outbuilding[];
 const REPLACES = new Set<number>(data.replaces);
 

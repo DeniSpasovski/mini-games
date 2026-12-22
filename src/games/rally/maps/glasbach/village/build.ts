@@ -8,6 +8,7 @@ import {
 } from '../../ajvatovci/hilltop/build/shapes';
 import type { Bucket } from '../../ajvatovci/start-row/build/kit';
 import { beam, cross, dot, ledge, quad, ring, shape, sub, unit } from './geom';
+import type { HouseSpec } from './models';
 import { CLAY, PLINTHS, ROOFS, WALLS, type Finish } from './paint';
 import {
   boxOf,
@@ -45,6 +46,14 @@ const FRAME = '#e9e8e2';
 const BROWN_FRAME = '#66462f';
 const DARK = '#33363a';
 const METAL = '#8b8f91';
+/** Chimney claddings. */
+const STACKS: Record<NonNullable<HouseSpec['stack']>, Finish> = {
+  brick: { key: 'brick', color: '#d9b4a2', tone: '#a4604a' },
+  slate: WALLS.slate,
+  grey: WALLS.grey,
+  clay: CLAY,
+  brown: { key: 'timberPost', color: '#8a7a72', tone: '#6f625b' },
+};
 const SILL = '#cfcbc0';
 
 /** A stable 0..1 from a key. */
@@ -347,10 +356,11 @@ function garageDoor(
   wide: number,
   high: number,
   color: string,
+  leaf: 'roller' | 'panel' = 'roller',
 ): void {
   const [a, b] = [s - wide / 2, s + wide / 2];
   const y1 = y0 + high;
-  quad(l, 'roller', w, [a, b], [y0 - 0.05, y1], 0.03, color);
+  quad(l, leaf, w, [a, b], [y0 - 0.05, y1], 0.03, color);
   quad(l, 'paint', w, [a - 0.09, a], [y0, y1], 0.05, DARK);
   quad(l, 'paint', w, [b, b + 0.09], [y0, y1], 0.05, DARK);
   quad(l, 'paint', w, [a - 0.09, b + 0.09], [y1, y1 + 0.1], 0.05, DARK);
@@ -602,7 +612,308 @@ function oncomingOf(facades: Facade[]): Facade {
   return facades.reduce((a, b) => (score(b) > score(a) ? b : a));
 }
 
+/**
+ * The rifle club's front, square to the cars coming up: dark boards from the ridge down, over a white wall with three
+ * small windows on the road side and down to the ground on the other, and its sign between two wreaths (t1-08 to t1-09.5).
+ */
+function clubFront(l: Local, g: Facade, env: VillageEnv): void {
+  const len = g.s1 - g.s0;
+  const near = roadEnd(g, env);
+  const start = near < 0 ? g.s0 : g.s1;
+  const at = (t: number) => start - near * len * t;
+  const w = pushed(g.wall, 0.03);
+  const floor = Math.min(groundAt(g, env, g.s0), groundAt(g, env, g.s1)) - 0.3;
+  const band = (a: number, b: number): V2 => (a < b ? [a, b] : [b, a]);
+  quad(
+    l,
+    'timberPost',
+    w,
+    band(at(0.68), at(0.995)),
+    [floor, g.eave],
+    0,
+    WALLS.timberDark.color,
+  );
+  quad(
+    l,
+    'timberPost',
+    w,
+    band(at(0.005), at(0.68)),
+    [g.eave - 0.6, g.eave],
+    0,
+    WALLS.timberDark.color,
+  );
+  for (const t of [0.24, 0.4, 0.56])
+    windowAt(l, w, at(t), g.eave - 1.45, 0.85, 0.6, { frame: DARK });
+  const s = at(0.47);
+  const y = g.eave - 0.05;
+  quad(l, 'paint', w, [s - 1.65, s + 1.65], [y, y + 0.62], 0.05, '#3a3b3a');
+  quad(
+    l,
+    'paint',
+    w,
+    [s - 1.61, s + 1.61],
+    [y + 0.04, y + 0.58],
+    0.06,
+    '#e8e6dd',
+  );
+  for (const k of [-1, 1]) {
+    ring(l, w, s + k * 1.33, y + 0.31, 0.13, 0.2, 0.07, '#3f4f3c', 12);
+    ring(l, w, s + k * 1.33, y + 0.31, 0, 0.07, 0.07, '#2b2c2b', 8);
+  }
+  lettering(l, w, 'SCHÜTZENHAUS', s, y + 0.2, 0.2, 0.07, '#2b2c2b');
+}
+
+/** Timber posts with braces where a building's roof runs on more than `reach` m past its walls. */
+function porchPosts(
+  l: Local,
+  facades: Facade[],
+  env: VillageEnv,
+  eave: number,
+  reach = 1.2,
+): void {
+  const walls = facades.flatMap((g) =>
+    [0, 0.5, 1].map((t) => onWall(g.wall, g.s0 + (g.s1 - g.s0) * t, 0)),
+  );
+  for (const [x, z] of facades[0].faces[0].solid.b.eaves ?? []) {
+    const near = walls.reduce((p, q) =>
+      Math.hypot(q[0] - x, q[2] - z) < Math.hypot(p[0] - x, p[2] - z) ? q : p,
+    );
+    const gap = Math.hypot(near[0] - x, near[2] - z);
+    if (gap < reach) continue;
+    const [dx, dz] = [(near[0] - x) / gap, (near[2] - z) / gap];
+    const [px, pz] = [x + dx * 0.15, z + dz * 0.15];
+    const wood = '#6b4a33';
+    beam(
+      l,
+      'paint',
+      [px, env.ground(px, pz) - 0.2, pz],
+      [px, eave, pz],
+      0.18,
+      0.18,
+      wood,
+    );
+    beam(l, 'paint', [px, eave, pz], [near[0], eave, near[2]], 0.16, 0.2, wood);
+    beam(
+      l,
+      'paint',
+      [px, eave - 0.8, pz],
+      [px + dx * 0.75, eave - 0.05, pz + dz * 0.75],
+      0.12,
+      0.12,
+      wood,
+    );
+  }
+}
+
+/** Which end of a wall is nearer the road: -1 = its s0, +1 = its s1. */
+function roadEnd(g: Facade, env: VillageEnv): number {
+  const far = (s: number) => {
+    const p = onWall(g.wall, s, 0);
+    const r = env.road(p[0], p[2]);
+    return Math.hypot(p[0] - r.x, p[2] - r.z);
+  };
+  return far(g.s0) < far(g.s1) ? -1 : 1;
+}
+
+/** Letters as strokes [x0, y0, x1, y1] on a 2 x 4 grid (what the signs need). */
+const LETTERS: Record<string, number[][]> = {
+  S: [
+    [2, 4, 0, 4],
+    [0, 4, 0, 2],
+    [0, 2, 2, 2],
+    [2, 2, 2, 0],
+    [2, 0, 0, 0],
+  ],
+  C: [
+    [2, 4, 0, 4],
+    [0, 4, 0, 0],
+    [0, 0, 2, 0],
+  ],
+  H: [
+    [0, 0, 0, 4],
+    [2, 0, 2, 4],
+    [0, 2, 2, 2],
+  ],
+  Ü: [
+    [0, 4, 0, 0],
+    [0, 0, 2, 0],
+    [2, 0, 2, 4],
+    [0.4, 5, 0.7, 5],
+    [1.3, 5, 1.6, 5],
+  ],
+  U: [
+    [0, 4, 0, 0],
+    [0, 0, 2, 0],
+    [2, 0, 2, 4],
+  ],
+  T: [
+    [0, 4, 2, 4],
+    [1, 4, 1, 0],
+  ],
+  Z: [
+    [0, 4, 2, 4],
+    [2, 4, 0, 0],
+    [0, 0, 2, 0],
+  ],
+  E: [
+    [2, 4, 0, 4],
+    [0, 4, 0, 0],
+    [0, 0, 2, 0],
+    [0, 2, 1.6, 2],
+  ],
+  N: [
+    [0, 0, 0, 4],
+    [0, 4, 2, 0],
+    [2, 0, 2, 4],
+  ],
+  A: [
+    [0, 0, 1, 4],
+    [1, 4, 2, 0],
+    [0.4, 1.5, 1.6, 1.5],
+  ],
+};
+
+/** `text` painted on a wall, centred on `s`, its foot at `y`, `high` tall; it reads from outside. */
+function lettering(
+  l: Local,
+  w: Wall,
+  text: string,
+  s: number,
+  y: number,
+  high: number,
+  off: number,
+  color: string,
+): void {
+  const k = high / 4;
+  const step = 3.1 * k;
+  // (seen from outside, does s run to the right?)
+  const right = rightOf(w.n);
+  const a = onWall(w, 0, 0);
+  const b = onWall(w, 1, 0);
+  const way = (b[0] - a[0]) * right[0] + (b[2] - a[2]) * right[2] > 0 ? 1 : -1;
+  const from = -((text.length - 1) * step + 2 * k) / 2;
+  [...text].forEach((ch, i) => {
+    for (const [x0, y0, x1, y1] of LETTERS[ch] ?? []) {
+      const [dx, dy] = [x1 - x0, y1 - y0];
+      const t = 0.3 / Math.hypot(dx, dy);
+      const [ex, ey] = [dx * t, dy * t];
+      const at = (px: number, py: number): V2 => [
+        s + way * (from + i * step + px * k),
+        y + py * k,
+      ];
+      shape(
+        l,
+        'paint',
+        w,
+        [
+          at(x0 - ex - ey, y0 - ey + ex),
+          at(x0 - ex + ey, y0 - ey - ex),
+          at(x1 + ex + ey, y1 + ey - ex),
+          at(x1 + ex - ey, y1 + ey + ex),
+        ],
+        off,
+        color,
+      );
+    }
+  });
+}
+
 export const STYLES: Record<string, Style> = {
+  // White gable with one wide window up in it, its shutter half down, a small one below towards the road; the low road
+  // wall under the eaves is dark brick with no openings; purlin ends carry the verges (t0-37.5 to t0-38.5).
+  gableHouse(l, facades, env, front) {
+    const gable = oncomingOf(facades);
+    const mid = (gable.s0 + gable.s1) / 2;
+    const near = roadEnd(gable, env);
+    const frame = FRAME;
+    const lay = (
+      s: number,
+      y: number,
+      wide: number,
+      high: number,
+      lowered?: number,
+    ) => {
+      const off = room(gable, env, s - wide / 2, y, s + wide / 2, y + high);
+      if (off !== null)
+        windowAt(l, pushed(gable.wall, off), s, y, wide, high, {
+          frame,
+          lowered,
+        });
+    };
+    lay(mid - near * 0.9, gable.eave + 0.3, 2, 1.5, 0.6);
+    lay(mid + near * 1.2, gable.eave - 1.6, 0.7, 0.65);
+    lay(mid - near * 2.2, gable.eave - 2.05, 1.2, 1.2);
+    for (const g of facades) {
+      if (Math.abs(g.oncoming) > 0.7) {
+        const rise = (g.top - g.eave) / ((g.s1 - g.s0) / 2);
+        for (const k of [-0.86, -0.45, 0.45, 0.86]) {
+          const s = (g.s0 + g.s1) / 2 + (k * (g.s1 - g.s0)) / 2;
+          const y = g.top - (Math.abs(k) * (g.s1 - g.s0) * rise) / 2 - 0.24;
+          beam(
+            l,
+            'paint',
+            onWall(g.wall, s, y, 0),
+            onWall(g.wall, s, y, 0.24),
+            0.14,
+            0.18,
+            '#4c3a2e',
+          );
+        }
+      }
+      if (g !== gable && g !== front) windows(l, g, env, { frame });
+      if (g !== front) plinth(l, g, env, PLINTHS.grey);
+    }
+  },
+
+  // Timber barn of grey boards, no windows: a pair of board doors on ledges towards the road (t0-59; the doors are a
+  // guess, the video does not show that side).
+  barn(l, _facades, env, front) {
+    const s = (front.s0 + front.s1) / 2;
+    const y0 = Math.max(front.faces[0].solid.base, groundAt(front, env, s));
+    const y1 = Math.min(y0 + 2.5, front.eave - 0.35);
+    const w = front.wall;
+    for (const k of [-1, 1]) {
+      const [a, b] = [s + k * 0.02, s + k * 1.4].sort((p, q) => p - q);
+      quad(l, 'timberPost', w, [a, b], [y0, y1], 0.05, WALLS.timberDark.color);
+      for (const t of [0.18, 0.8])
+        quad(
+          l,
+          'paint',
+          w,
+          [a + 0.05, b - 0.05],
+          [y0 + (y1 - y0) * t - 0.08, y0 + (y1 - y0) * t + 0.08],
+          0.075,
+          '#4b443b',
+        );
+    }
+  },
+
+  // The bus stop hut: boards all round, an open doorway towards the road (a guess, as above).
+  busHut(l, facades, env, front) {
+    const s = (front.s0 + front.s1) / 2;
+    const y0 = Math.max(front.faces[0].solid.base, groundAt(front, env, s));
+    quad(
+      l,
+      'paint',
+      front.wall,
+      [s - 0.55, s + 0.55],
+      [y0, front.eave - 0.15],
+      0.02,
+      '#1d1b18',
+    );
+    for (const g of facades)
+      for (const t of [g.s0 + 0.05, g.s1 - 0.05])
+        quad(
+          l,
+          'paint',
+          g.wall,
+          [t - 0.06, t + 0.06],
+          [g.faces[0].solid.base, g.eave],
+          0.025,
+          '#4e4a42',
+        );
+  },
+
   // White ground floor with roller shutter boxes under a slate-clad gable, slate sides, a porch on posts towards the
   // road and grey fence panels in front (t0-26).
   slateHouse(l, facades, env, front) {
@@ -691,6 +1002,7 @@ export const STYLES: Record<string, Style> = {
         wide,
         Math.min(2.05, front.eave - y0 - 0.25),
         '#eeeee9',
+        'panel',
       );
     }
     for (const g of facades)
@@ -706,7 +1018,7 @@ export const STYLES: Record<string, Style> = {
       gable,
       env,
       s - 0.5,
-      gable.eave + 0.1,
+      gable.eave - 0.35,
       s + 0.5,
       gable.eave + 1.3,
     );
@@ -717,9 +1029,9 @@ export const STYLES: Record<string, Style> = {
         'timberPost',
         w,
         [s - 0.45, s + 0.45],
-        [gable.eave + 0.1, gable.eave + 1.3],
+        [gable.eave - 0.35, gable.eave + 1.3],
         0.04,
-        WALLS.timberDark.color,
+        '#3b332d',
       );
       quad(
         l,
@@ -797,49 +1109,7 @@ export const STYLES: Record<string, Style> = {
       0.2,
       DARK,
     );
-    // Timber posts with braces where the roof runs on past the walls.
-    const solid = front.faces[0].solid;
-    const walls = facades.flatMap((g) =>
-      [0, 0.5, 1].map((t) => onWall(g.wall, g.s0 + (g.s1 - g.s0) * t, 0)),
-    );
-    const eave = front.eave - 0.12;
-    for (const [x, z] of solid.b.eaves ?? []) {
-      const near = walls.reduce((p, q) =>
-        Math.hypot(q[0] - x, q[2] - z) < Math.hypot(p[0] - x, p[2] - z) ? q : p,
-      );
-      const gap = Math.hypot(near[0] - x, near[2] - z);
-      if (gap < 1.2) continue;
-      const [dx, dz] = [(near[0] - x) / gap, (near[2] - z) / gap];
-      const [px, pz] = [x + dx * 0.15, z + dz * 0.15];
-      const wood = '#6b4a33';
-      beam(
-        l,
-        'paint',
-        [px, env.ground(px, pz) - 0.2, pz],
-        [px, eave, pz],
-        0.18,
-        0.18,
-        wood,
-      );
-      beam(
-        l,
-        'paint',
-        [px, eave, pz],
-        [near[0], eave, near[2]],
-        0.16,
-        0.2,
-        wood,
-      );
-      beam(
-        l,
-        'paint',
-        [px, eave - 0.8, pz],
-        [px + dx * 0.75, eave - 0.05, pz + dz * 0.75],
-        0.12,
-        0.12,
-        wood,
-      );
-    }
+    porchPosts(l, facades, env, front.eave - 0.12);
   },
 
   // White double house with half-hipped gables (the dormers and chimneys come with its roof): on the gable the cars
@@ -853,12 +1123,7 @@ export const STYLES: Record<string, Style> = {
     const w = pushed(gable.wall, 0.02);
     const dark = '#4a3b31';
     windowAt(l, w, s, gable.top - 1.5, 1.15, 1, { frame: dark });
-    const dist = (t: number) => {
-      const p = onWall(w, t, 0);
-      const r = env.road(p[0], p[2]);
-      return Math.hypot(p[0] - r.x, p[2] - r.z);
-    };
-    const road = dist(gable.s0) < dist(gable.s1) ? -1 : 1;
+    const road = roadEnd(gable, env);
     dish(l, w, s + road * 1.45, gable.top - 1);
     for (let y = gable.top - 3.75; y > gable.faces[0].solid.base; y -= 2.7)
       for (const t of [s - 1.45, s + 1.45]) {
@@ -886,6 +1151,9 @@ export const STYLES: Record<string, Style> = {
   // The long mint clubhouse beside the chicane: painted figures along the road wall, a big black and white target at
   // its far end, a white ground floor under a brown timber gable at the near end (t1-09 to t1-12).
   rifleClub(l, facades, env) {
+    const front = oncomingOf(facades);
+    clubFront(l, front, env);
+    porchPosts(l, facades, env, front.eave - 0.2, 2.5);
     const sides = facades.filter((g) => g.road > 0.7 && g.s1 - g.s0 > 1.5);
     if (!sides.length) return;
     // Along the road: how far up the stage a point of the wall is (the direction of travel there).
@@ -1451,7 +1719,7 @@ function dormer(
     roofPlane(
       l,
       p,
-      p.flat && finish.key === 'tiles' ? ROOFS.felt : finish,
+      p.flat && finish.key === 'pantiles' ? ROOFS.felt : finish,
       trim,
     );
 
@@ -1667,17 +1935,29 @@ export function buildHouse(
   // Walls, in their facade groups.
   const facades = facadesOf(solids, env);
   const gable = facades.length ? oncomingOf(facades) : undefined;
+  const road = facades.length ? frontOf(facades) : undefined;
   for (const g of facades)
     for (const f of g.faces) {
       let finish = wallFinish(f.solid);
       // Two claddings: split at the eaves (the hand styles).
       let upper: Finish | undefined;
+      let level = g.eave;
       if (style === 'slateHouse') {
         if (g === gable) [finish, upper] = [WALLS.white, WALLS.slate];
         else finish = WALLS.slate;
       } else if (style === 'rifleClub') {
         finish = WALLS.mint;
         if (g.oncoming > 0.7) [finish, upper] = [WALLS.white, WALLS.timberDark];
+      } else if (style === 'gableHouse' && g === road) finish = WALLS.darkBrick;
+      else if (
+        (style === 'barn' || style === 'busHut') &&
+        (style === 'busHut' || Math.abs(g.oncoming) > 0.7)
+      )
+        // (boards lie level there, else they stand)
+        finish = { ...finish, key: 'timber' };
+      else if (f.solid.spec.gable && gable && g.top > gable.eave + 1) {
+        upper = WALLS[f.solid.spec.gable];
+        level = gable.eave;
       }
       const outline = f.poly.map(([s, y]): V2 => {
         const p = onWall(g.wall, s, y);
@@ -1700,8 +1980,8 @@ export function buildHouse(
       const k = finish.uv ?? 1;
       if (!upper) shape(l, finish.key, f.wall, outline, 0, finish.color, k);
       else {
-        const low = clip(outline, g.eave, -1);
-        const high = clip(outline, g.eave, 1);
+        const low = clip(outline, level, -1);
+        const high = clip(outline, level, 1);
         if (low.length > 2)
           shape(l, finish.key, f.wall, low, 0, finish.color, k);
         if (high.length > 2)
@@ -1713,7 +1993,13 @@ export function buildHouse(
   const planes: Plane[] = [];
   const timber = main.spec.trim === 'timber' || hash(main.b.gid, 7) < 0.35;
   const trim =
-    main.spec.trim === 'clay' ? CLAY.tone : timber ? '#5a412f' : '#d5d2c9';
+    main.spec.trim === 'clay'
+      ? CLAY.tone
+      : main.spec.trim === 'dark'
+        ? '#45403b'
+        : timber
+          ? '#5a412f'
+          : '#d5d2c9';
   for (const s of solids) {
     let finish = roofFinish(s);
     if (style === 'rifleClub' && s.kind !== 'canopy')
@@ -1722,7 +2008,7 @@ export function buildHouse(
       const p = planeOf(roof, s, edges, env);
       if (!p) continue;
       // Level parts of a tiled house are flat roofs.
-      const cover = p.flat && finish.key === 'tiles' ? ROOFS.felt : finish;
+      const cover = p.flat && finish.key === 'pantiles' ? ROOFS.felt : finish;
       planes.push(p);
       roofPlane(l, p, cover, p.flat && !timber ? '#4a4c4f' : trim);
       p.edges.forEach((e, i) => {
@@ -1741,15 +2027,30 @@ export function buildHouse(
   const front = frontOf(facades);
   const house = main.kind === 'house';
   const skyCount = Math.max(0, ...solids.map((s) => s.spec.skylights ?? 0));
-  if (skyCount) skylights(l, planes, skyCount);
+  if (skyCount)
+    skylights(
+      l,
+      main.spec.skyAt === 'dormer'
+        ? solids.flatMap((s) =>
+            (s.b.dormers ?? [])
+              .flatMap((d) => d.roofs)
+              .flatMap((r) => planeOf(r, s, edges, env) ?? [])
+              .filter((p) => dot(p.n, front.wall.n) > 0),
+          )
+        : main.spec.skyAt === 'far'
+          ? planes.filter((p) => dot(p.n, front.wall.n) < 0)
+          : planes,
+      skyCount,
+    );
   if (solids.some((s) => s.spec.pv)) solar(l, planes);
 
   // Chimneys: where the laser scan has them, else a likely one.
-  const stacks = solids.flatMap((p) => p.b.chimneys ?? []);
-  const scanned = solids.some((p) => p.b.chimneys);
-  const cladding: Finish =
-    style === 'doubleHouse' || hash(main.b.gid, 5) < 0.55
-      ? { key: 'brick', color: '#d9b4a2', tone: '#a4604a' }
+  const stacks = solids.flatMap((p) => p.spec.stacks ?? p.b.chimneys ?? []);
+  const scanned = solids.some((p) => p.spec.stacks ?? p.b.chimneys);
+  const cladding: Finish = main.spec.stack
+    ? STACKS[main.spec.stack]
+    : style === 'doubleHouse' || hash(main.b.gid, 5) < 0.55
+      ? STACKS.brick
       : WALLS.grey;
   const ridge = ridgeOf(planes);
   if (style === 'clubhouse')
@@ -1787,7 +2088,11 @@ export function buildHouse(
   if (main.kind === 'canopy') return;
 
   // Everything else: the usual openings for what it is.
-  const frame = hash(main.b.gid, 6) < 0.72 ? FRAME : BROWN_FRAME;
+  const frame =
+    main.spec.frame === 'brown' ||
+    (!main.spec.frame && hash(main.b.gid, 6) >= 0.72)
+      ? BROWN_FRAME
+      : FRAME;
   const shutter = house && hash(main.b.gid, 8) < 0.45;
   if (main.kind === 'shed') {
     const len = front.s1 - front.s0;
@@ -1822,7 +2127,9 @@ export function buildHouse(
     return;
   }
   let door: Door | undefined;
+  const { blind } = main.spec;
   if (main.kind === 'garage') {
+    if (blind) return;
     const len = front.s1 - front.s0;
     const count = len >= 5.6 ? 2 : 1;
     const wide = Math.min(2.6, (len - 0.5) / count - 0.25);
@@ -1841,7 +2148,7 @@ export function buildHouse(
           pick(['#e8e8e3', '#c9cbcc', '#7a5a42'], main.b.gid, 9),
         );
     }
-  } else
+  } else if (!blind)
     door = frontDoor(
       l,
       front,
@@ -1854,7 +2161,8 @@ export function buildHouse(
       if (g !== front) windows(l, g, env, { frame, pitch: 4, rows: 1 });
       continue;
     }
-    windows(l, g, env, { frame, shutter }, g === front ? door : undefined);
+    if (!blind || g.road < 0.5 || g.top - g.eave > 1)
+      windows(l, g, env, { frame, shutter }, g === front ? door : undefined);
     gableWindows(l, g, env, frame);
     plinth(l, g, env, PLINTHS[main.spec.plinth ?? 'grey']);
   }

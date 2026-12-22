@@ -2,6 +2,7 @@ import { describe, expect, test } from '@rstest/core';
 import { glasbachMap } from '../../src/games/rally/maps/glasbach/map';
 import network from '../../src/games/rally/maps/glasbach/network.json';
 import { glasbachVillageLandmark as landmark } from '../../src/games/rally/maps/glasbach/village';
+import { busHut } from '../../src/games/rally/maps/glasbach/village/bus-hut';
 import data from '../../src/games/rally/maps/glasbach/village/lod2.json';
 import { HOUSES } from '../../src/games/rally/maps/glasbach/village/models';
 import scan from '../../src/games/rally/maps/glasbach/village/roofs.json';
@@ -96,5 +97,18 @@ describe('glasbach village houses', () => {
     expect(double?.b.chimneys?.length).toBe(2);
     expect(double?.b.roofs.length).toBe(6);
     expect(solids.some((s) => s.b.id === 'CaD8')).toBe(false);
+  });
+
+  test('the shooting club has one roof over its parts, and the bus stop hut stands behind the rail', () => {
+    const measured = scan.roofs as unknown as Record<string, Measured>;
+    const solids = solidsOf(data.buildings as unknown as Lod2[], measured);
+    const club = solids.filter((s) => s.spec.style === 'rifleClub');
+    expect(club.map((s) => s.b.id)).toEqual(['Cape.1']);
+    // Two slopes and the cut-off front end of its ridge.
+    expect(club[0].b.roofs.length).toBe(3);
+    const hut = busHut();
+    for (const [x, z] of hut.b.ground)
+      expect(distToStage(x, z)).toBeGreaterThan(4.4);
+    expect(landmark.occupies!(hut.b.x, hut.b.z, 0)).toBe(true);
   });
 });

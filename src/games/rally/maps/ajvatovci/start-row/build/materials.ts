@@ -252,6 +252,8 @@ export const MATS = {
   wall: { map: 'lot_concrete', tile: [4, 4], roughness: 0.92 },
   /** Clay roof tiles: u along the eaves, v up the slope. */
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
+  /** Interlocking pantiles (the Glasbach village), tinted per roof; UVs as `tiles`. */
+  pantiles: { map: 'lot_pantiles', tile: [2, 2], roughness: 0.75 },
   /** Terracotta brick infill (the Vodno crossroad hotel). */
   brick: { map: 'lot_brick', tile: [2, 2], roughness: 0.9 },
   /** Face brick tinted per building (the Jackie apartment blocks and towers at Kew Gardens). */
@@ -316,6 +318,7 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   timberPost: 'solid',
   wall: 'solid',
   tiles: 'solid',
+  pantiles: 'solid',
   brick: 'solid',
   paleBrick: 'solid',
   sand: 'solid',

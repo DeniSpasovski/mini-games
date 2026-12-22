@@ -17,6 +17,7 @@ function tinted(want: string, mean: [number, number, number]): Color {
 }
 /** Mean colour of the roof tile, trapezoid sheet and timber textures (lot-textures.ts, facades/timber_v.webp). */
 const TILE_MEAN: [number, number, number] = [192, 86, 56];
+const PANTILE_MEAN: [number, number, number] = [190, 187, 183];
 const SHEET_MEAN: [number, number, number] = [205, 207, 211];
 const TIMBER_MEAN: [number, number, number] = [178, 154, 144];
 
@@ -30,9 +31,16 @@ export interface Finish {
 }
 
 const tile = (tone: string): Finish => ({
+  key: 'pantiles',
+  color: tinted(tone, PANTILE_MEAN),
+  tone,
+});
+/** Small flat slates. */
+const slates = (tone: string): Finish => ({
   key: 'tiles',
   color: tinted(tone, TILE_MEAN),
   tone,
+  uv: 1.7,
 });
 const sheet = (tone: string): Finish => ({
   key: 'sheet',
@@ -53,15 +61,20 @@ const flat = (tone: string, key: MatKey = 'roofing'): Finish => ({
 export const ROOFS: Record<RoofKind, Finish> = {
   red: tile('#a8462f'),
   redPink: tile('#b4604e'),
-  orange: tile('#c2663c'),
-  orangeRed: tile('#b45230'),
+  orange: tile('#b85c33'),
+  orangeRed: tile('#9c4a33'),
+  roseBrown: tile('#70463a'),
+  brightRed: tile('#8c2f27'),
   redBrown: tile('#8a3c2c'),
   brown: tile('#6c4434'),
+  greyBrown: tile('#685448'),
   darkBrown: tile('#4d392f'),
   wine: tile('#722f2b'),
   weathered: tile('#7b6a5b'),
+  mossy: tile('#5a583b'),
   anthracite: tile('#404347'),
-  slateGrey: tile('#5d6166'),
+  greenGrey: tile('#36433f'),
+  slateGrey: slates('#5d6166'),
   sheetGrey: sheet('#9da2a4'),
   sheetRed: sheet('#a2463a'),
   greenMetal: sheet('#7e8f7c'),
@@ -79,10 +92,13 @@ export const WALLS: Record<WallKind, Finish> = {
   yellow: flat('#dcc88f', 'render'),
   grey: flat('#bdbbb4', 'render'),
   mint: flat('#a9cbc1', 'render'),
-  brick: flat('#a48a82', 'brick'),
+  brick: flat('#9b7f72', 'paleBrick'),
+  darkBrick: flat('#75604f', 'paleBrick'),
+  stained: flat('#c4b294', 'wall'),
   timber: boards('#8c6d52'),
   timberDark: boards('#5a4132'),
-  slate: { ...tile('#43474c'), uv: 1.7 },
+  weathered: boards('#4a4841'),
+  slate: slates('#43474c'),
 };
 
 /** Flat clay-coloured boards on a dormer's sides. */
