@@ -14,6 +14,20 @@ const saw = (v: number, p: number): number =>
 /** Across the body's round, so a pattern carries over the sides. */
 const around = (x: number, z: number): number => Math.atan2(x, z) * 0.16;
 
+/** Colour `t` of the way (0..1) from `#rrggbb` `a` to `b`. */
+function mix(a: string, b: string, t: number): string {
+  const k = Math.min(1, Math.max(0, t));
+  let out = '#';
+  for (let i = 1; i < 6; i += 2) {
+    const p = parseInt(a.slice(i, i + 2), 16);
+    const q = parseInt(b.slice(i, i + 2), 16);
+    out += Math.round(p + (q - p) * k)
+      .toString(16)
+      .padStart(2, '0');
+  }
+  return out;
+}
+
 export const LIVERY_SHIRTS: Record<string, ShirtPaint> = {
   // Bimmers: pixel blocks running diagonally, blue into red.
   blocks(x, y) {
@@ -28,18 +42,21 @@ export const LIVERY_SHIRTS: Record<string, ShirtPaint> = {
       return ['#3aa0f2', '#6cc3fb', '#1b78e0'][k];
     return '#ece4d8';
   },
-  // Bimmers: white, a blue V with a chequered flag trailing off the hem, the same on both sides.
+  // Bimmers: white with a waving chequered flag in red, navy and blue, climbing to one shoulder.
   flag(x, y) {
-    const d = y - Math.abs(x) * 0.9;
-    const c = 0.032;
-    // A square centred on the middle, so the two halves mirror each other.
-    const i = Math.round(x / c);
-    const j = Math.floor(y / c);
-    const check = (((i + j) % 2) + 2) % 2 === 0 ? '#2638b0' : '#eeeee8';
-    if (d < 0.06) return check;
-    if (d < 0.2) return '#2638b0';
-    if (d < 0.23) return check;
-    return '#eeeee8';
+    const c = 0.05;
+    // Columns lean and sway up the shirt, rows ripple across it.
+    const u = x - 0.22 * y - 0.017 * Math.sin((y / 0.3) * 2 * Math.PI);
+    const v = y + 0.22 * x + 0.016 * Math.sin((x / 0.24) * 2 * Math.PI);
+    const i = Math.floor((u + 0.11) / c);
+    const j = Math.floor(v / c);
+    const white = '#f1f1ef';
+    if ((((i + j) % 2) + 2) % 2) return white;
+    // Two columns of navy between red and blue, each colour starting lower than the last.
+    if (i < 0) return mix('#e0262b', '#a50f16', (-0.1 - x) / 0.12);
+    if (i < 2) return j < 8 ? '#232668' : white;
+    if (j < 1 || j > 5 || x > 0.19) return white;
+    return mix('#38b7de', '#0a5aa4', (x - 0.07) / 0.1);
   },
   // Bimmers: the three stripes, across the chest and sleeves.
   tricolour(x, y) {
@@ -182,12 +199,7 @@ export const LIVERY_SHIRTS: Record<string, ShirtPaint> = {
     const a = around(x, z);
     const claw = saw(a - y * 0.35, 0.055);
     if (y < 0.06 + 0.2 * saw(a + 0.03, 0.19) && claw > 0.62) return '#16142a';
-    const t = Math.min(1, Math.max(0, (0.12 - x + y * 0.3) / 0.36));
-    const mix = (p: number, q: number) =>
-      Math.round(p + (q - p) * t)
-        .toString(16)
-        .padStart(2, '0');
-    return `#${mix(0x4f, 0x8a)}${mix(0xc4, 0x35)}${mix(0xe8, 0xd0)}`;
+    return mix('#4fc4e8', '#8a35d0', (0.12 - x + y * 0.3) / 0.36);
   },
 };
 
