@@ -350,7 +350,8 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       for (const e of [0, 1] as const) {
         const host = w.into[e];
         // (a split's branch runs on beside its sibling on their one deck, `splitDecks`)
-        if (!host || w.split?.[e]) continue;
+        // (nor a way wholly on a survey plaza: that is its paving, neither road has a ribbon of its own there)
+        if (!host || w.split?.[e] || w.cut0 >= w.al.length) continue;
         merges++;
         // the last 20 m before the merge node: the way's centre reaches the host's pavement (the mesh stitches the
         // rest) at the host's height

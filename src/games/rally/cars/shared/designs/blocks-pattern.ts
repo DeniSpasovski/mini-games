@@ -1,8 +1,8 @@
-import { Rng } from '../../../../shared/rng';
-import type { Pt } from '../shared/atlas-painter';
+import { Rng } from '../../../../../shared/rng';
+import type { Pt } from '../atlas-painter';
 
 /**
- * Pixel-block pattern of the GT2 livery: our own artwork inspired by a modern GT racer scheme. Pure data (no canvas), in a
+ * Pixel-block pattern of the Bimmers' `blocks` livery (fitted to the GT2): our own artwork inspired by a modern GT racer scheme. Pure data (no canvas), in a
  * (z, p) plane: z along the car (nose +), p across it (+ = the car's LEFT), covering the roof / bonnet / boot (|p| <= 1.07)
  * and carried down the sides (|p| up to P_MAX). Bands run diagonally: white nose -> blue -> red rear. Every cell is a
  * ~20 cm block (sizes vary +-12 %); some blocks leave a rearward trail slanted toward +p (an extruded-cube look).

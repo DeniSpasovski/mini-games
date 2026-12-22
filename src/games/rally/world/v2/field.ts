@@ -1184,7 +1184,9 @@ export class NetField {
     x: number,
     z: number,
   ): boolean {
-    if (p.s >= w.cut0 && p.s <= w.al.length - w.cut1) return false;
+    const end = w.al.length - w.cut1;
+    // (one wholly the plaza's has no drawn length at all, not even its very end)
+    if (w.cut0 < end && p.s >= w.cut0 && p.s <= end) return false;
     return this.plazaGrade(w, p, k, x, z);
   }
 

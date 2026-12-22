@@ -15,7 +15,7 @@ body is painted by `<car>/livery.ts`.
   `right` (+x / -x), `top` / `bottom` (+y / -y), `front` / `rear` (+z / -z). Each chart is a plain orthographic projection of
   the car laid out in metres in one atlas (`model.source.json` `atlas`: `pxPerMetre`, `bounds`, `charts` = chart origins).
   Glass, lamps, grille, wing, trim... are separate parts with their own materials and are never painted.
-- `<car>/livery.ts` exports a `CarAtlas` whose `paint(ctx, info, seed)` draws in **model-space metres** with
+- `<car>/livery.ts` exports a `CarAtlas` whose `paint(ctx, info)` draws in **model-space metres** with
   `atlasKit(A)` (`cars/shared/atlas-painter.ts`): `sidePx` / `topPx` / `frontPx` / `rearPx` give canvas px for a model point;
   the Bimmer / Skoda Rally `fill(ctx, chart, pts, style)` helper clips to the chart. Side shapes are drawn on both sides, the top chart
   is `(z, x)` with +x = the car's LEFT, side charts are `(z, y)`, end charts `(x, y)`.
@@ -23,13 +23,16 @@ body is painted by `<car>/livery.ts`.
   switch pick a chart by tiny normal differences, and **neighbouring triangles on different charts sample different texels**.
   Almost every glitch is this. The chart a face lands on is also what the texture there means: a vertical wall on the left
   chart reads the LEFT side's paint at its (z, y) even if it is a bonnet crease.
-- Seed 0 = the reference scheme; other seeds reuse the shapes with `info.accent` / `accent2`. **No text, numbers or real
+- `info.design` says what to draw (rally `DETAILS.md` -> Liveries): `plain` = one colour, `own` = the car's graphics, `team` = the
+  same shapes in `info.accent` / `accent2`, else a livery shared by a few cars (`cars/shared/designs/`). List it in the car's
+  `model.paints`. **No text, numbers or real
   brand logos** (door plate decal does the number; `rally-car-import` step 6).
 - A model built in code can cut a second paint colour into the mesh itself: `atlas.flatParts` (`{ material: [x, y, z] }`)
   paints that labelled part from one flat patch of the side chart, so its edge never depends on the charts (`cars/norma-m20-fc/`).
 - Edit `livery.ts` (instant, HMR). Edit `model.source.json` `atlas.chartBoxes` or the converter and you must rebuild the GLB:
   `node scripts/car-model/stl-to-glb.mjs <car>/model.source.json sources/cars/<car>/<car>-parts.stl` (dev server restarts
-  itself; reload the page).
+  itself; reload the page). Source STL not at hand: `python scripts/car-model/glb-patch.py <car>/model.source.json` applies new
+  top-chart boxes and part rules with `from` to the built GLB.
 
 ## 2. Creating a livery
 
@@ -49,7 +52,7 @@ body is painted by `<car>/livery.ts`.
    white cell ((col + row) odd).
 6. **Mirror** symmetric elements with a loop over `[1, -1]`; the mesh is symmetric in height but NOT guaranteed in every face -
    always look at both sides.
-7. **Dress the crew to match**: give the atlas a `crew(info, seed)` from the colour constants `paint` uses (rally `DETAILS.md` ->
+7. **Dress the crew to match**: give the atlas a `crew(info)` from the colour constants `paint` uses (rally `DETAILS.md` ->
    Crew), and look at both seats in the car viewer.
 8. Finish with the verification checklist (section 8) and update the car DETAILS.md "Livery" + TODO.
 
@@ -161,7 +164,7 @@ only the UV chart assignment may differ. Keep a copy of the old GLB in the scrat
 - **Put the seam inside one cell/shape painted the same on both charts.** Measure it first (`--seam`, normals), then choose cell
   edges around it: the Bimmer side's last column = the rear's outer column; the side's crest row = the top chart's outer cell.
 - **A pattern that wraps a pillar / shoulder** (top <-> side chart, cells stretched or mosaic): draw it in (z, girth) and map
-  through a baked girth table, `scripts/car-model/girth-table.py` (worked example `cars/bimmer-gt2/livery.ts`).
+  through a baked girth table, `scripts/car-model/girth-table.py` (worked example `cars/shared/designs/blocks.ts`).
 - **A cell edge on a crest/seam makes teeth.** The quarter-panel crest at |x| ~0.72 inside a 43 cm cell -> clean; an edge at 0.72
   -> saw-teeth. Move the edge past the crest (or widen the cell).
 - **One colour across a strip that holds several heights** (quarter-panel top + bumper ledge on the same top-chart strip): give the

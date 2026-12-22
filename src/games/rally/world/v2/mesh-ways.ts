@@ -52,6 +52,7 @@ import {
   skirtRow,
   thinRows,
 } from './mesh-base';
+import { cutMargin } from './mesh-junctions';
 import { CORRIDOR_RISE_REACH } from './mesh-street-space';
 
 // --- way sections ----------------------------------------------------------------------------------------------------
@@ -175,6 +176,38 @@ const TRAIL_STEP = 0.5;
 /** A trail's ribbon reaches on from its end towards the stage road's edge at most this far (m). */
 const TRAIL_REACH = 3;
 
+/** Two rows of a way turned further than this from each other (cos) get one between them. */
+const TURN_ROW = 0.87;
+/** A merge end this close to its host's centre line (m) lies on the side it runs off to (`mergeSide`). */
+const MERGE_ON_LINE = 2;
+/** By a joint of the road run into (m either side), a ramp is stitched to both its ways (`Way.mergeJoin`). */
+const JOIN_NEAR = 4;
+/** A merging way's rows this close to the joint it merges at lie whole under the two hosts (m). */
+const JOIN_REACH = 12;
+/** A wedge between two ways' end rows at a joint from which it is paved (m, `Way.joinFill`). */
+const WEDGE_SHOWS = 0.005;
+/** `vergeFloor`: the plaza's paving this far past a pavement edge at most (m), found and drawn in these steps. */
+const VERGE_FLOOR_REACH = 2.2;
+const VERGE_FLOOR_STEP = 0.4;
+const VERGE_FLOOR_LAP = 0.4;
+/** (a plaza this far above or below the pavement is a real step, left as it is) */
+const VERGE_FLOOR_STEPPED = 0.5;
+
+/** The side of `host` (+ left of it) a merge end leaves on: where the way is first clear of the host's centre line. */
+function mergeSide(net: Network, w: Way, host: Way, end: 0 | 1): number {
+  const near = new Map<number, Projection>();
+  let t = 0;
+  for (const d of [6, 12, 24, 40]) {
+    const s = end ? w.al.length - d : d;
+    if (s < 0 || s > w.al.length) break;
+    const o = pointAt(w.al, s, { x: 0, z: 0, tx: 0, tz: 0 });
+    net.nearLines(o.x, o.z, 30, near, (q) => q !== host);
+    t = near.get(host.index)?.t ?? t;
+    if (Math.abs(t) > 1) break;
+  }
+  return Math.sign(t) || 1;
+}
+
 /**
  * Under the map's own stage ribbon (`stageRibbon`) a footpath (`Template.footpath`, terrain only) gets the v1 map's trail
  * ribbon (road-mesh.ts: the gravel shader's trodden earth tread, u + 2) lying 3 cm over the land: the dirt splat alone
@@ -273,6 +306,12 @@ export function waySurface(
     rowAt((g.from + g.to) / 2);
     rowAt(g.to);
   }
+  // (a short stretch between two junctions can turn hard with every sample too near an end to have a row: one in the
+  // middle, or the two end rows cut the bend's outside off)
+  if (ss.length === 2) {
+    const [a, b] = ss.map((s) => frameAt(w, s));
+    if (a.tx * b.tx + a.tz * b.tz < TURN_ROW) ss.splice(1, 0, (s0 + s1) / 2);
+  }
   const sec = w.sec;
   const frames = ss.map((s) => frameAt(w, s));
   const mid = frames[frames.length >> 1];
@@ -336,45 +375,129 @@ export function waySurface(
     // a merging way is stitched to its host's pavement edge: its columns inside the host move onto the edge (at the
     // host's surface), so the ramp's own pavement is exactly the part outside the host - no seam, no double edge
     const near = new Map<number, Projection>();
-    const hostAt = (fr: Frame) => {
-      const host =
-        w.merge0 && fr.s < MERGE_STITCH
-          ? w.into[0]
-          : w.merge1 && L - fr.s < MERGE_STITCH
-            ? w.into[1]
-            : null;
-      if (!host) return undefined;
+    const sides = new Map<Way, number>();
+    /** The host's edge along a row's cross line, and its far edge there (`far`, beyond which this way sticks out). */
+    const across = (fr: Frame, host: Way, end: 0 | 1) => {
       net.nearLines(fr.x, fr.z, 30, near, (q) => q !== host);
       const p = near.get(host.index);
       if (!p || p.s < host.cut0 || p.s > host.al.length - host.cut1)
         return undefined;
+      // (near the host's centre line, at a joint's node: on the side this way runs off to, row after row)
+      let t = p.t;
+      if (w.mergeJoin?.[end] && Math.abs(t) < MERGE_ON_LINE) {
+        let side = sides.get(host);
+        if (side === undefined)
+          sides.set(host, (side = mergeSide(net, w, host, end)));
+        t = side * Math.max(Math.abs(t), 1e-6);
+      }
       // the host's near edge along this frame's cross line (`hostEdgeAcross`: on its surveyed width, `worldT`)
-      const e = hostEdgeAcross(net, host, p, fr.tx, fr.tz);
-      return e && { sg: e.sg, edge: e.u, hEdge: e.h };
+      const e = hostEdgeAcross(net, host, { ...p, t }, fr.tx, fr.tz);
+      if (!e) return undefined;
+      const c = Math.abs(fr.tx * host.al.tx[p.i] + fr.tz * host.al.tz[p.i]);
+      return {
+        sg: e.sg,
+        edge: e.u,
+        far: e.u + (e.sg * (host.sec.paveL + host.sec.paveR)) / c,
+        hEdge: e.h,
+        hFar: net.surfaceAt(
+          host,
+          p.i,
+          p.f,
+          t >= 0 ? -host.sec.paveR : host.sec.paveL,
+        ),
+      };
+    };
+    const hostAt = (fr: Frame) => {
+      const end =
+        w.merge0 && fr.s < MERGE_STITCH
+          ? 0
+          : w.merge1 && L - fr.s < MERGE_STITCH
+            ? 1
+            : undefined;
+      const into = end === undefined ? null : w.into[end];
+      if (!into) return undefined;
+      const e = across(fr, into, end!);
+      const join = w.mergeJoin?.[end!];
+      if (!e || !join) return e;
+      // (the road goes on as another way at a joint, maybe at another width: stitched to the edge that is there, and
+      // by the joint itself to whichever of the two reaches in less, so no sliver is left at the step between them)
+      const [x, z] = lat(fr, e.edge);
+      const past = (x - join.x) * join.tx + (z - join.z) * join.tz;
+      const a = past < JOIN_NEAR ? across(fr, join.a, end!) : undefined;
+      const b = past > -JOIN_NEAR ? across(fr, join.b, end!) : undefined;
+      if (!a || !b) return a ?? b ?? e;
+      // (the height is the host's that lies there: past its end, the other's has run off its grade)
+      const here = past > 0 ? b : a;
+      const narrow = a.sg * a.edge > b.sg * b.edge ? a : b;
+      return { ...narrow, hEdge: here.hEdge };
     };
     // row points (x, h, z, u, v per column), then their vertices in each material's mesh (made on first use)
     // (a way with a gore has one more column per side: its pavement edge, or out on its host's edge over the gore
     // wedge - paved, no verge between the two roads)
     const colsX = w.gore ? [-Infinity, ...cols, Infinity] : cols;
+    // (where the road runs on through a joint, its paved wedge does too: an end row with none of its own takes the
+    // next sample's, or the wedge starts a sample late and leaves a notch)
+    const goreOn = (fr: Frame, left: boolean) => {
+      const end = fr.s < 1e-6 ? 0 : fr.s > L - 1e-6 ? 1 : undefined;
+      if (end === undefined || !w.runsOn?.[end]) return undefined;
+      const i = end ? w.al.n - 2 : 1;
+      const g = goreAt(w, i, 0, left);
+      if (!g) return undefined;
+      const t = left ? sec.paveL : -sec.paveR;
+      const rise = net.surfaceAt(w, fr.i, fr.f, t) - net.surfaceAt(w, i, 0, t);
+      return { ...g, h: g.h + rise };
+    };
+    // (a way wider than its host keeps what sticks out past the host's far edge: per row, the columns moved onto the
+    // near edge, those past the far edge, and the point just inside the far edge that the outer strip starts from)
+    const over: (
+      { moved: Set<number>; past: Set<number>; far: number[] } | undefined
+    )[] = [];
     const pts: number[][] = frames.map((fr) => {
       const r: number[] = [];
       const h0 = hostAt(fr);
+      const moved = new Set<number>();
+      const past = new Set<number>();
+      let far: number[] | undefined;
+      // (not by a joint of the host: its edges end and begin there, so the whole row runs on under it)
+      const byJoint = !!w.mergeJoin?.some(
+        (j) => j && Math.hypot(fr.x - j.x, fr.z - j.z) < JOIN_REACH,
+      );
+      if (h0 && !byJoint) {
+        const t = h0.far - h0.sg * MERGE_UNDERLAP;
+        const [x, z] = lat(fr, t);
+        far = [
+          x,
+          h0.hFar - 0.02,
+          z,
+          t / TEX,
+          0.5 - (t >= 0 ? t / sec.paveL : t / sec.paveR) / 2,
+        ];
+      }
       for (const tc of colsX) {
         const g = Number.isFinite(tc)
           ? undefined
-          : goreAt(w, fr.i, fr.f, tc > 0);
+          : (goreAt(w, fr.i, fr.f, tc > 0) ?? goreOn(fr, tc > 0));
         const t0 = Number.isFinite(tc) ? tc : tc > 0 ? sec.paveL : -sec.paveR;
         let t = t0;
         let h: number;
-        if (h0 && h0.sg * (t0 - h0.edge) > 0) {
+        // (a way wider than its host keeps what sticks out past the host's far edge: the row runs on under it)
+        if (h0 && h0.sg * (t0 - h0.edge) > 0 && h0.sg * (t0 - h0.far) <= 0) {
           // (a little under the host's edge: no hairline between the two meshes; the host draws over it)
           t = h0.edge + h0.sg * MERGE_UNDERLAP;
           h = h0.hEdge - 0.02;
+          moved.add(r.length / 5);
         } else if (g) {
           // (under the host's edge where it reaches it; at the island's nose its own edge on the land)
           t = Math.sign(t0) * (g.u + (g.nose ? 0 : MERGE_UNDERLAP));
           h = g.h - (g.nose ? 0 : 0.02);
-        } else h = net.surfaceAt(w, fr.i, fr.f, t);
+        } else {
+          h = net.surfaceAt(w, fr.i, fr.f, t);
+          // (a whole row lying across the host stays under its plane, or the host's paint would be hidden)
+          if (byJoint && h0 && h0.sg * (t0 - h0.far) > 0) {
+            const k = (t0 - h0.edge) / (h0.far - h0.edge);
+            h = Math.min(h, h0.hEdge + (h0.hFar - h0.hEdge) * k - 0.02);
+          }
+        }
         const [x, z] = lat(fr, t);
         // (u of the network's world-tiled pavings, then of a tile laid edge to edge)
         r.push(
@@ -384,7 +507,9 @@ export function waySurface(
           t / TEX,
           0.5 - (t >= 0 ? t / sec.paveL : t / sec.paveR) / 2,
         );
+        if (h0 && h0.sg * (t0 - h0.far) > 0) past.add(r.length / 5 - 1);
       }
+      over.push(far && { moved, past, far });
       return r;
     });
     const rowsIn = new Map<Acc, number[][]>();
@@ -414,8 +539,103 @@ export function waySurface(
       const a = m === base ? acc : tiles.at(m, mid.x, mid.z);
       const r0 = rowOfIn(a, m, k);
       const r1 = rowOfIn(a, m, k + 1);
-      for (let c = 0; c + 1 < colsX.length; c++)
-        a.quad(r0[c], r0[c + 1], r1[c], r1[c + 1]);
+      // (the strip reaching past the host's far edge starts just inside that edge, or it would lie over the host)
+      const outer = (j: number, c: number) => {
+        const o = over[j];
+        return (
+          !!o &&
+          ((o.moved.has(c) && o.past.has(c + 1)) ||
+            (o.past.has(c) && o.moved.has(c + 1)))
+        );
+      };
+      const farIn = (j: number) => {
+        const o = over[j]!;
+        const p = o.far;
+        const tex = texOf.get(m);
+        const v = a.v(
+          p[0],
+          p[1],
+          p[2],
+          p[tex ? 4 : 3],
+          frames[j].s / (tex ? texLength(tex) : TEX),
+        );
+        if (mouth) a.jw[v] = mouth.at(p[0], p[2]);
+        return v;
+      };
+      for (let c = 0; c + 1 < colsX.length; c++) {
+        const q = [r0[c], r0[c + 1], r1[c], r1[c + 1]];
+        if (outer(k, c) || outer(k + 1, c))
+          [k, k + 1].forEach((j, n) => {
+            const o = over[j];
+            if (!o) return;
+            for (const e of [0, 1])
+              if (o.moved.has(c + e)) q[n * 2 + e] = farIn(j);
+          });
+        a.quad(q[0], q[1], q[2], q[3]);
+      }
+    }
+    // where it runs on as another way at a joint, each end row is square to its own curve: the wedge left between them
+    // on the outside of the angle is paved across (`Way.joinFill`; inside it the rows overlap)
+    for (const end of [0, 1] as const) {
+      const to = w.joinFill?.[end];
+      const k = end ? frames.length - 1 : 0;
+      if (!to || Math.abs(frames[k].s - (end ? L : 0)) > 1e-6) continue;
+      const q = to.way;
+      if (q.tpl.pave === 'gravel' || q.tpl.pave === 'terrain') continue;
+      const fq = frameAt(q, to.atEnd ? q.al.length : 0);
+      const p = pts[k];
+      const out = end ? 1 : -1;
+      // (the other way's point across from each column, at its own width; undefined where the rows overlap there)
+      const over = colsX.map((t, c) => {
+        const left = Number.isFinite(t) ? t >= 0 : t > 0;
+        const qLeft = left !== to.flip;
+        const sg = qLeft ? 1 : -1;
+        const pave = left ? sec.paveL : sec.paveR;
+        const qPave = qLeft ? q.sec.paveL : q.sec.paveR;
+        const gore = () =>
+          goreAt(q, fq.i, fq.f, qLeft)?.u ??
+          goreAt(q, to.atEnd ? q.al.n - 2 : 1, 0, qLeft)?.u ??
+          qPave;
+        const tq =
+          sg * (Number.isFinite(t) ? Math.abs(t / pave) * qPave : gore());
+        const [x, z] = lat(fq, tq);
+        const past =
+          (x - p[c * 5]) * frames[k].tx + (z - p[c * 5 + 2]) * frames[k].tz;
+        if (past * out < WEDGE_SHOWS) return undefined;
+        const h = Number.isFinite(t)
+          ? net.surfaceAt(q, fq.i, fq.f, tq)
+          : p[c * 5 + 1];
+        return [x, h, z];
+      });
+      if (over.every((o) => !o)) continue;
+      const m = matOf(frames[Math.max(0, k - 1)], frames[Math.max(1, k)]);
+      const a = m === base ? acc : tiles.at(m, mid.x, mid.z);
+      const tex = texOf.get(m);
+      const v0 = frames[k].s / (tex ? texLength(tex) : TEX);
+      const vert = (c: number, far: boolean) => {
+        const o = c * 5;
+        const [x, h, z] = (far && over[c]) || [p[o], p[o + 1], p[o + 2]];
+        const past = (x - p[o]) * frames[k].tx + (z - p[o + 2]) * frames[k].tz;
+        const v = a.v(
+          x,
+          h,
+          z,
+          p[o + (tex ? 4 : 3)],
+          v0 + past / (tex ? texLength(tex) : TEX),
+        );
+        if (mouth) a.jw[v] = mouth.at(x, z);
+        return v;
+      };
+      for (let c = 0; c + 1 < colsX.length; c++) {
+        if (!over[c] && !over[c + 1]) continue;
+        // (in the pavement's own order along the way: it faces up)
+        a.quad(
+          vert(c, !end),
+          vert(c + 1, !end),
+          vert(c, !!end),
+          vert(c + 1, !!end),
+        );
+      }
     }
     // the slab's side (road-slab.ts rules): a kerbless pavement edge drops SKIRT_DEPTH, SKIRT_W out, into the verge
     // (NetField.meshSink lowers the drawn verge there); none where its toe lies on another way's pavement
@@ -442,6 +662,22 @@ export function waySurface(
         side === 0,
         acc,
         tiles.at('kerb', mid.x, mid.z),
+      );
+    }
+    for (const left of [true, false]) {
+      const els = left ? sec.left : sec.right;
+      if (els[0]?.kind !== 'verge') continue;
+      const t = left ? sec.paveL : -sec.paveR;
+      vergeFloor(
+        field,
+        frames,
+        left,
+        left ? sec.paveL : sec.paveR,
+        (fr) => {
+          const [x, z] = lat(fr, t);
+          return [x, net.surfaceAt(w, fr.i, fr.f, t), z];
+        },
+        tiles,
       );
     }
     edgeKerb(
@@ -1485,6 +1721,57 @@ function kerbFace(
     if (open(k)) continue;
     const [a, b] = left ? [0, 1] : [1, 0];
     acc.quad(rows[k][a], rows[k][b], rows[k + 1][a], rows[k + 1][b]);
+  }
+}
+
+/**
+ * A grass verge in an open cut below a plaza's paving is a sliver of bare land at the barrier's foot (the plaza's
+ * paving stops past it): paved over, from the pavement edge to the plaza's.
+ */
+function vergeFloor(
+  field: NetField,
+  frames: Frame[],
+  left: boolean,
+  pave: number,
+  edge: (fr: Frame) => [number, number, number],
+  tiles: Tiles,
+): void {
+  const sg = left ? 1 : -1;
+  // (where the plaza's paving starts past the pavement edge, row by row; undefined outside such a cut)
+  const far = frames.map((fr): [number, number, number] | undefined => {
+    const [mx, mz] = lat(fr, sg * (pave + VERGE_FLOOR_STEP));
+    if (!(cutMargin(field.net, field, mx, mz) > 0)) return undefined;
+    for (let d = VERGE_FLOOR_STEP; d <= VERGE_FLOOR_REACH; d += 0.2) {
+      const [x, z] = lat(fr, sg * (pave + d));
+      const y = field.plazaDrawn(x, z, 0);
+      if (y !== undefined && Math.abs(y - edge(fr)[1]) > VERGE_FLOOR_STEPPED)
+        return undefined;
+      if (y === undefined || cutMargin(field.net, field, x, z) > 0) continue;
+      // (on a little: the paving's edge runs aslant of the rows)
+      const [x1, z1] = lat(fr, sg * (pave + d + VERGE_FLOOR_LAP));
+      // (dipping under the plaza's paving, so its paint stays on top)
+      // (not down a step just past the edge)
+      const y1 = field.plazaDrawn(x1, z1, 0);
+      return [
+        x1,
+        (y1 !== undefined && Math.abs(y1 - y) < 0.1 ? y1 : y) - 0.03,
+        z1,
+      ];
+    }
+    return undefined;
+  });
+  for (let k = 0; k + 1 < frames.length; k++) {
+    const a = far[k];
+    const b = far[k + 1];
+    if (!a || !b) continue;
+    const e0 = edge(frames[k]);
+    const e1 = edge(frames[k + 1]);
+    const acc = tiles.at('junction', a[0], a[2]);
+    const [i0, i1, i2, i3] = [e0, a, e1, b].map(([x, y, z]) =>
+      acc.v(x, y - 0.01, z, x / TEX, z / TEX),
+    );
+    if (left) acc.quad(i0, i1, i2, i3);
+    else acc.quad(i1, i0, i3, i2);
   }
 }
 
