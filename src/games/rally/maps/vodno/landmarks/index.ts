@@ -218,6 +218,7 @@ import {
   type Area,
   type Site,
 } from './sites';
+import { SPLIT_PLANTS } from './road-split';
 
 /**
  * The ai-generated landmarks of Vodno Hillclimb, from the Ajvatovci hilltop's kit (`ajvatovci/hilltop/build/shapes.ts`):
@@ -377,6 +378,9 @@ export const srednoVodnoLandmark = landmark({
   },
 });
 
+/** Pieces listed at world x, z. */
+const AT_WORLD: Site = { x: 0, z: 0, yaw: 0 };
+
 /** The summit: the cross platform (the cross itself is the asset `millennium_cross`), the lodge, the upper station. */
 export const summitLandmark = landmark({
   id: 'vodno-summit',
@@ -413,6 +417,14 @@ export const summitLandmark = landmark({
     { asset: 'juniper', site: LODGE, x: 12, z: 2, scale: 0.7 },
     { asset: 'juniper', site: LODGE, x: -13, z: 6, scale: 0.6 },
     { asset: 'rock_boulder', site: PLATFORM, x: 17, z: -6, scale: 1.1 },
+    // (the summit road's split above the top car park)
+    ...SPLIT_PLANTS.map(([x, z, asset, scale]) => ({
+      asset,
+      site: AT_WORLD,
+      x,
+      z,
+      scale,
+    })),
   ],
   build: (at) => {
     buildPlatform(at(PLATFORM, 'platform'));
@@ -1245,7 +1257,6 @@ const PEBBLE_FACES: [number, number, number][] = [
 const PEBBLE_TOP = PEBBLE_FACES.filter((f) => f.some((k) => PEBBLE[k][1] > 0));
 
 /** The big hairpin (~2 000 m; its car park and trail start at ~1 830 m): the closed side road's gravel piles, the hikers' car park and the trail start (`trail-lot.ts`). */
-const AT_WORLD: Site = { x: 0, z: 0, yaw: 0 };
 export const trailLotLandmark = landmark({
   id: 'vodno-trail-lot',
   areas: TRAIL_LOT_AREAS,
@@ -1268,12 +1279,12 @@ export const trailLotLandmark = landmark({
       z,
       scale,
     })),
-    ...ISLAND_PLANTS.map(([x, z, asset]) => ({
+    ...ISLAND_PLANTS.map(([x, z, asset, scale]) => ({
       asset,
       site: AT_WORLD,
       x,
       z,
-      scale: 1,
+      scale,
     })),
     ...TRAIL_UNDERSTOREY.map(([x, z], i) => ({
       asset: i % 2 ? 'oak_tree' : 'hornbeam_tree',

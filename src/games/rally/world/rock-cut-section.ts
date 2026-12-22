@@ -66,11 +66,14 @@ export function rockCutSection(
   if (h(top) - h(foot) < (wall ? MIN_WALL : MIN_FACE)) return null;
   // The face must belong to this stretch of road (not to the other leg of a hairpin).
   const [tx, tz] = lat(top);
+  const stretch = gen.rockCutStretch(d, s);
+  const open = stretch?.mouth;
   // Beside a side road's mouth the bank opens into earth (terrain-gen `mouthFade`): a face there would be half
   // buried in the blended bank, so it ends where the bank starts to open.
   if (
     !wall &&
-    Math.min(gen.mouthFade(mx, mz), gen.mouthFade(tx, tz)) < MOUTH_CLEAR
+    Math.min(gen.mouthFade(mx, mz, open), gen.mouthFade(tx, tz, open)) <
+      MOUTH_CLEAR
   )
     return null;
   road.query(tx, tz, rq);
@@ -84,6 +87,6 @@ export function rockCutSection(
     lo: (foot - 0.3) * s,
     hi: (top + (wall ? 0.15 : 0.4)) * s,
     wall,
-    look: gen.rockCutStretch(d, s)?.look ?? 'schist',
+    look: stretch?.look ?? 'schist',
   };
 }

@@ -1873,6 +1873,36 @@ export const ASSET_CATALOG: AssetMeta[] = [
     breakable: { r: 0.06, h: 1.05 },
   },
   {
+    id: 'marker_post_mk',
+    name: 'Marker post (North Macedonia)',
+    category: 'markers',
+    description:
+      'Red reflector for traffic that has the post on its right, a white one on its left; black slanted head. Breakable as the marker post.',
+    variants: 1,
+    lods: [{ maxDistance: 450, castShadow: false }],
+    breakable: { r: 0.06, h: 1.05 },
+  },
+  {
+    id: 'marker_post_de',
+    name: 'Marker post (Germany)',
+    category: 'markers',
+    description:
+      'White: one upright bar for traffic that has the post on its right, two dots on its left; black slanted band. Breakable as the marker post.',
+    variants: 1,
+    lods: [{ maxDistance: 450, castShadow: false }],
+    breakable: { r: 0.06, h: 1.05 },
+  },
+  {
+    id: 'marker_post_us',
+    name: 'Marker post (United States)',
+    category: 'markers',
+    description:
+      'Flat flexible white post of an undivided road, a white reflective square near its top each way. Breakable as the marker post.',
+    variants: 1,
+    lods: [{ maxDistance: 450, castShadow: false }],
+    breakable: { r: 0.06, h: 1.05 },
+  },
+  {
     id: 'chevron_sign',
     name: 'Chevron sign',
     category: 'markers',

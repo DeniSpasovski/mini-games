@@ -1064,7 +1064,7 @@ export const rattlerMap: MapDef = {
     ...onTree(2610, 3.7, 2),
     ...onTree(4380, -3.8, 0),
     { asset: 'forest_sign', along: 400, lateral: -3.2, rotY: 180, variant: 5 },
-    { asset: 'marker_post', along: 1700, lateral: -3.1, rotY: 180 },
+    { asset: 'marker_post_us', along: 1700, lateral: -3.1, rotY: 180 },
     { asset: 'forest_sign', along: 1920, lateral: -4.2, rotY: 180, variant: 5 },
     { asset: 'forest_sign', along: 4945, lateral: 4.4, rotY: 180, variant: 4 },
     { asset: 'forest_sign', along: 4946, lateral: -3.3, rotY: 180, variant: 5 },

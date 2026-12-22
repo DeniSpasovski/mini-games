@@ -41,6 +41,7 @@ import { PEOPLE_ASSETS } from './corner-fans';
 import { fanVariant } from './fan-variants';
 import { outcropRow } from './outcrops';
 import { splitRuns, tapeRun } from './tape';
+import { inPolygon } from './v2/alignment';
 
 /**
  * Trial (grass carpet): the boosted detail grass is placed by a low-discrepancy sequence (even cover, no clumps and holes of white
@@ -77,6 +78,8 @@ export interface ScatterContext {
   stageId?: string;
   /** `MapDef.treeSetback`: the verge the trees keep clear along the stage road. */
   treeSetback?: MapDef['treeSetback'];
+  /** `MapDef.openGround`: outlines no tree, bush or rock grows on. */
+  openGround?: MapDef['openGround'];
   /** `MapDef.treeCrownClear`: how far a roadside tree's crown may reach over the stage road's edge. */
   treeCrownClear?: MapDef['treeCrownClear'];
   /** `MapDef.treeCrownHigh`: how far a roadside tree's higher leaves may reach over the stage road's edge. */
@@ -565,6 +568,7 @@ export class ScatterField {
         rd < setbackAt(this.ctx.treeSetback, q.along)
       )
         continue;
+      if (q.found && this.onOpenGround(x, z)) continue;
       if (this.nearPath(x, z, minPath)) continue;
       let towardX = 0;
       let towardZ = 0;
@@ -1122,6 +1126,7 @@ export class ScatterField {
           rd < setbackAt(this.ctx.treeSetback, q.along)
         )
           continue;
+        if (!rule.detail && q.found && this.onOpenGround(x, z)) continue;
         if (rule.maxRoadDist !== undefined && rd > rule.maxRoadDist) continue;
         // (a hash, not a draw from `rng`: the plants that stay are the same at any `?grassx`)
         if (
@@ -1510,6 +1515,10 @@ export class ScatterField {
     inst.rotY = t.rotY;
     inst.scale = t.scale;
     inst.tree = t.pose;
+  }
+
+  private onOpenGround(x: number, z: number): boolean {
+    return !!this.ctx.openGround?.some((g) => inPolygon(g, x, z));
   }
 
   private lq = newLakeQuery();
