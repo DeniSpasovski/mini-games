@@ -1,0 +1,194 @@
+/**
+ * The one-off house models of the Glasbach village: what each building beside the stage looks like, keyed by the state
+ * building model's id (lod2.json, scripts/realmap/lod2_village.py). Shapes are the state's LoD2; roof materials are read
+ * from the state aerial (house by house), and the walls of the houses seen in the 2026 onboard video from it. Walls of
+ * the others are not surveyed: a village render / timber picked from the id.
+ */
+
+export type RoofKind =
+  | 'red'
+  | 'redPink'
+  | 'orange'
+  | 'orangeRed'
+  | 'redBrown'
+  | 'brown'
+  | 'darkBrown'
+  | 'wine'
+  | 'weathered'
+  | 'anthracite'
+  | 'slateGrey'
+  | 'sheetGrey'
+  | 'sheetRed'
+  | 'greenMetal'
+  | 'orangeSheet'
+  | 'rust'
+  | 'felt'
+  | 'planted'
+  | 'glass';
+
+export type WallKind =
+  | 'white'
+  | 'cream'
+  | 'beige'
+  | 'yellow'
+  | 'grey'
+  | 'mint'
+  | 'brick'
+  | 'timber'
+  | 'timberDark'
+  | 'slate';
+
+export interface HouseSpec {
+  roof?: RoofKind;
+  wall?: WallKind;
+  /** What the building is, where its state function says nothing useful. */
+  kind?: 'house' | 'annex' | 'shed' | 'garage';
+  /** A hand-written facade (build.ts `STYLES`). */
+  style?:
+    'slateHouse' | 'brickGarage' | 'loftHouse' | 'clubhouse' | 'rifleClub';
+  plinth?: 'grey' | 'orange' | 'blue';
+  /** Brown timber boards along the roof edges. */
+  trim?: 'timber';
+  skylights?: number;
+  /** Solar panels on the sunny side. */
+  pv?: boolean;
+  /** A satellite dish on a gable. */
+  dish?: boolean;
+  /** Ignore the state model's roof: a flat shed this high (m). */
+  flat?: number;
+}
+
+export const HOUSES: Record<string, HouseSpec> = {
+  Cau3: { roof: 'felt' },
+  // garage below Cau4, green-grey monopitch
+  CatP: { roof: 'greenMetal', kind: 'garage', wall: 'grey' },
+  // white render, anthracite gable roof, brown timber verge boards
+  Cau4: { roof: 'anthracite', skylights: 2, wall: 'white', trim: 'timber' },
+  NfOQ: { roof: 'planted' },
+  CaKQ: { roof: 'anthracite', skylights: 3 },
+  'Cayb.1': { roof: 'sheetRed' },
+  'Cayb.2': { roof: 'sheetRed' },
+  '16VR4': { roof: 'rust' },
+  'CauT.3': { roof: 'sheetGrey' },
+  'CauT.4': { roof: 'sheetGrey' },
+  'CauT.2': { roof: 'sheetGrey' },
+  'CauT.1': { roof: 'sheetGrey' },
+  ZN7X: { roof: 'sheetGrey' },
+  'Cawh.1': { roof: 'felt' },
+  'Cawh.2': { roof: 'felt' },
+  CaBD: { roof: 'anthracite' },
+  Cap2: { roof: 'slateGrey' },
+  // brown tiles, two skylights
+  CauV: { roof: 'brown', skylights: 2, pv: true },
+  Caxy: { roof: 'orange' },
+  'CaJv.1': { roof: 'glass' },
+  'CaJv.2': { roof: 'glass' },
+  'CaJv.3': { roof: 'glass' },
+  CaJB: { roof: 'glass' },
+  Canf: { roof: 'redBrown' },
+  CavV: { roof: 'anthracite' },
+  CamD: { roof: 'redBrown' },
+  CaAi: { roof: 'sheetGrey' },
+  CaBa: { roof: 'brown' },
+  CaB4: { roof: 'wine', pv: true },
+  // white approach gable with shutter boxes, slate cladding, tall slate chimney, porch
+  CamE: { roof: 'anthracite', style: 'slateHouse' },
+  'CamC.1': { roof: 'redBrown' },
+  CaLc: { roof: 'red' },
+  'CamC.2': { roof: 'redBrown' },
+  CaCs: { roof: 'felt' },
+  Caxr: { roof: 'red' },
+  Can1: { roof: 'red' },
+  '1f95J': { roof: 'red' },
+  '1f95K': { roof: 'felt' },
+  Can2: { roof: 'redBrown' },
+  'CaKn.1': { roof: 'redBrown' },
+  'CaKn.2': { roof: 'redBrown' },
+  Can3: { roof: 'brown' },
+  CaBW: { roof: 'redBrown' },
+  CaLk: { roof: 'brown' },
+  'CauQ.2': { roof: 'darkBrown' },
+  'Caud.1': { roof: 'darkBrown' },
+  'CauQ.1': { roof: 'darkBrown', skylights: 3 },
+  '1f95N': { roof: 'redBrown' },
+  'Caud.2': { roof: 'darkBrown' },
+  CaK6: { roof: 'red' },
+  'Cauh.2': { roof: 'redBrown' },
+  'Cauh.1': { roof: 'redBrown', skylights: 2 },
+  // brick double garage, flat dark roof
+  LYdd: { roof: 'felt', style: 'brickGarage', kind: 'garage', wall: 'brick' },
+  Cawl: { roof: 'redBrown' },
+  CaK5: { roof: 'felt' },
+  'CarN.1': { roof: 'brown', pv: true },
+  'CarN.2': { roof: 'brown' },
+  'CarN.3': { roof: 'brown' },
+  'Cawn.1': { roof: 'orangeRed' },
+  'Cawn.2': { roof: 'orangeRed' },
+  'Cawn.3': { roof: 'orangeRed' },
+  CaIj: { roof: 'brown' },
+  'CaK8.2': { roof: 'orange' },
+  'CayU.1': { roof: 'orange' },
+  'CayU.2': { roof: 'orange' },
+  // small white house, loft door in the gable
+  CaAY: { roof: 'darkBrown', style: 'loftHouse', wall: 'white' },
+  'CaK8.1': { roof: 'orange' },
+  CaJq: { roof: 'redBrown' },
+  'Caoz.2': { roof: 'redBrown' },
+  'Caoz.1': { roof: 'redBrown' },
+  Caus: { roof: 'anthracite', pv: true },
+  CaCD: { roof: 'anthracite' },
+  CaLu: { roof: 'sheetGrey', pv: true },
+  '1f95P': { roof: 'sheetGrey', pv: true },
+  'CaCw.1': { roof: 'felt', skylights: 2 },
+  // white house, two gable windows
+  CaBj: { roof: 'red', skylights: 2, wall: 'white' },
+  '19RYA': { roof: 'red' },
+  Cav9: { roof: 'sheetGrey' },
+  Cark: { roof: 'redBrown' },
+  CaqF: { roof: 'anthracite' },
+  CaJX: { roof: 'redBrown' },
+  Caw6: { roof: 'redBrown' },
+  CasH: { roof: 'sheetGrey' },
+  ZKzq: { roof: 'felt' },
+  'CaBi.1': { roof: 'orangeRed', skylights: 2 },
+  'CaBi.2': { roof: 'orangeRed' },
+  CaAW: { roof: 'slateGrey' },
+  // white render, orange plinth, dish
+  'Carj.1': { roof: 'orange', dish: true, wall: 'white', plinth: 'orange' },
+  'Carj.3': { roof: 'orange' },
+  'Carj.2': { roof: 'orange' },
+  CaD8: { roof: 'orange' },
+  // football clubhouse
+  'LYfN.1': { roof: 'red', style: 'clubhouse', wall: 'white' },
+  'LYfN.2': { roof: 'red' },
+  CauJ: { roof: 'sheetGrey' },
+  '19RYD.1': { roof: 'red' },
+  '19RYD.2': { roof: 'red' },
+  'CasY.2': { roof: 'red' },
+  'CasY.1': { roof: 'red' },
+  CasX: { roof: 'redPink' },
+  CasW: { roof: 'red' },
+  '1k27P': { roof: 'sheetGrey', skylights: 1 },
+  CaAx: { roof: 'orangeRed' },
+  CaAv: { roof: 'anthracite', skylights: 2 },
+  A74z: { roof: 'weathered' },
+  CaAu: { roof: 'sheetGrey' },
+  'CaAA.1': { roof: 'anthracite', pv: true },
+  CavI: { roof: 'anthracite' },
+  'CavK.1': { roof: 'brown' },
+  'CavK.2': { roof: 'brown' },
+  A74Y: { roof: 'felt', pv: true },
+  'Cape.2': { roof: 'orangeSheet', style: 'rifleClub' },
+  Cc7w: { roof: 'orangeSheet' },
+  // long mint clubhouse with murals and a target
+  'Cape.1': { roof: 'orangeSheet', style: 'rifleClub' },
+  'Cape.3': { roof: 'orangeSheet', style: 'rifleClub' },
+  Cc7v: { roof: 'orangeSheet' },
+  'CarA.2': { roof: 'sheetGrey' },
+  'CarA.1': { roof: 'sheetGrey' },
+  Caun: { roof: 'anthracite' },
+  // (a little utility hut by the chicane)
+  '14zAC': { kind: 'shed', wall: 'grey', roof: 'felt' },
+  // (the state model's 21 m is the tree over it)
+  '1k27J': { kind: 'shed', flat: 2.7 },
+};

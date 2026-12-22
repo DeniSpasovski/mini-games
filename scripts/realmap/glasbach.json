@@ -89,6 +89,11 @@
   "cadastre": {
     "lod2": "sources/maps/glasbach/th-lod2/*.zip"
   },
+  "village": {
+    "within": 60,
+    "heightOffset": 384,
+    "out": "src/games/rally/maps/glasbach/village/lod2.json"
+  },
   "lidarCanopy": {
     "from": 0,
     "to": 5600,
