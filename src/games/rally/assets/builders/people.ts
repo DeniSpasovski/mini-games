@@ -1900,8 +1900,23 @@ const FAN_FLAGS: [string, string][] = [
 const FLAG_POSES: PoseName[] = ['waveMk', 'waveUs', 'waveDe'];
 const SPECTATOR_SEATED: PoseName[] = ['sitGround', 'sitKnees', 'squat'];
 
-export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
-  const rng = new Rng(seed);
+/** Everyone who stands at the roadside (cast indices: the everyday people, then those in winter jackets). */
+export const SPECTATOR_PEOPLE: readonly number[] = [
+  ...Array(CAST_SIZE).keys(),
+  ...COLD_CAST,
+];
+/** Every pose a spectator takes (with the hand flags). */
+export const SPECTATOR_ALL_POSES: readonly PoseName[] = [
+  ...SPECTATOR_POSES,
+  ...SPECTATOR_SEATED,
+  ...FLAG_POSES,
+];
+
+/** Who a spectator variant is (a cast index) and what they do. */
+export function spectatorPick(variant: number): {
+  who: number;
+  pose: PoseName;
+} {
   const v = variant % SPECTATOR_WINTER;
   // A cold day: someone in a jacket, another one for the same pose further on.
   const who =
@@ -1915,9 +1930,24 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
       : v >= SPECTATOR_STANDING
         ? SPECTATOR_SEATED[group(SPECTATOR_STANDING)]
         : SPECTATOR_POSES[v % SPECTATOR_POSES.length];
+  return { who, pose };
+}
+
+/** One spectator (the builder below; the asset debugger picks person and pose itself). */
+export function spectatorFigure(
+  who: number,
+  pose: PoseName,
+  lod: number,
+  rng: Rng,
+) {
   const flag = FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)];
   const o = { ...castOutfit(who, rng.range(0.97, 1.03)), flag };
   return castFigure(pose, who, o, lod, true);
+}
+
+export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
+  const { who, pose } = spectatorPick(variant);
+  return spectatorFigure(who, pose, lod, new Rng(seed));
 };
 
 // --- service park crews --------------------------------------------------------------------------
