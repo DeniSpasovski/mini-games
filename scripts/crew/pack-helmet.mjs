@@ -15,7 +15,7 @@ const dir = process.argv[2];
 const OUT = 'src/games/rally/engine/crew-helmet.data.ts';
 /** Triangles: close up, mid range (0 = left out). */
 const BUDGET = {
-  shell: [2800, 1000],
+  shell: [2600, 950],
   visor: [320, 120],
   vents: [200, 48],
   hinges: [128, 32],
