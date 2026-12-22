@@ -455,7 +455,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   painter, one texture per car and team), two draw calls per car; a raised car stands on axle stands (`tyre_stack` beside it). Models
   load near the park and are freed far away (`parkCarsPlan`). Tests `park-cars`, `car-glb-meshopt`.
 - **People** (`assets/builders/people.ts`; credits `THIRD-PARTY.md`): close up (LOD 0; LOD 1 on the mid mesh) a person is one of the MakeHuman cast
-  (`people-cast.ts`): a clothed mesh on 13 bones + 2 collarbones with one WebP atlas, posed on the CPU (`people-body.ts`). Baked by
+  (`people-cast.ts`): a clothed mesh on 13 bones + 2 collarbones with one WebP atlas (eyebrows and a hair-coloured scalp painted into the skin), posed on the CPU (`people-body.ts`). Baked by
   `scripts/people/cast.py` (+ MPFB and MakeHuman asset packs; who wears what: `cast_list.py`) and `pack-cast.mjs` (`engine/people-cast.data.ts`,
   ~9 MB). LOD 2 / 3 are code-built stand-ins in their colours (`farJointedFigure`, `farCrowdFigure`, `farSilhouette`). Test `people`.
   - **Spectators**: `variant % 14` = person, variant % 8 = pose; from 60 the same in jackets. Low fans (`settleLowFan`) sit only where the ground falls

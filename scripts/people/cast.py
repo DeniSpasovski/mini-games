@@ -22,7 +22,8 @@ import addon_utils
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
-from PIL import Image
+from mathutils.geometry import barycentric_transform
+from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 from cast_list import CAST
@@ -414,6 +415,9 @@ def source(part):
         img = blank(img, part['blank'])
     if part['role'] not in CUTOUT:
         img.putalpha(255)
+    elif part['role'] == 'hair':
+        # Fuller: thin strand ends fall under the alpha cut, more so in the smaller mips seen from further off.
+        img.putalpha(img.getchannel('A').point(lambda a: min(255, int(a * 1.7))))
     elif part['role'] == 'brows':
         # Softer: cut out at half alpha, a solid brow reads as a painted bar.
         img.putalpha(img.getchannel('A').point(lambda a: int(a * 0.88)))
@@ -476,6 +480,60 @@ def bleed(tile, part, tris, box, scale):
     near = ndimage.distance_transform_edt(~used, return_distances=False, return_indices=True)
     a = np.asarray(tile)
     return Image.fromarray(a[near[0], near[1]])
+
+
+def paint_head(parts, hairline):
+    """Puts into the skin what would be lost as thin cards: the eyebrows (returns the parts without their meshes), and
+    a hair-coloured scalp so a gap between the hair's cards shows no bald patch. `hairline`: its height over the eyes
+    (m); behind the ears it comes down to the nape."""
+    hair = [p for p in parts if p['role'] == 'hair']
+    brows = [p for p in parts if p['role'] == 'brows']
+    eyes = next(p for p in parts if p['role'] == 'eyes')['pos'].mean(0)
+
+    def texels(p):
+        return np.asarray(source(p).convert('RGBA'))
+
+    def colour(group, shade):
+        px = np.concatenate([texels(p).reshape(-1, 4) for p in group])
+        return (*(int(v) for v in px[px[:, 3] > 128, :3].mean(0) * shade), 255)
+
+    for skin in (p for p in parts if p['role'] == 'skin'):
+        img = source(skin).convert('RGBA')
+        size = np.array(img.size)
+        if hair:
+            y, z = skin['pos'][:, 1] - eyes[1], skin['pos'][:, 2] - eyes[2]
+            scalp = (y > hairline) | ((z < -0.09) & (y > 0.025)) | ((z < -0.13) & (y > -0.05))
+            mask = Image.new('L', img.size, 0)
+            draw = ImageDraw.Draw(mask)
+            for t in skin['idx'][scalp[skin['idx']].any(1)]:
+                draw.polygon([tuple(v) for v in skin['uv'][t] * size], fill=int(235 * scalp[t].mean()))
+            mask = mask.filter(ImageFilter.GaussianBlur(img.width / 220))
+            img = Image.composite(Image.new('RGBA', img.size, colour(hair, 0.85)), img, mask)
+        if brows:
+            tris = skin['idx']
+            near = BVHTree.FromPolygons([Vector(v) for v in skin['pos']], [[int(i) for i in t] for t in tris])
+            mask = Image.new('L', img.size, 0)
+            draw = ImageDraw.Draw(mask)
+            n = 40
+            grid = np.array([(i, j, n - i - j) for i in range(n + 1) for j in range(n + 1 - i)], np.float32) / n
+            for p in brows:
+                alpha = texels(p)[..., 3]
+                h, w = alpha.shape
+                for t in p['idx']:
+                    at = grid @ p['uv'][t]
+                    a = alpha[np.clip((at[:, 1] * h).astype(int), 0, h - 1), np.clip((at[:, 0] * w).astype(int), 0, w - 1)]
+                    for point, v in zip((grid @ p['pos'][t])[a > 60], a[a > 60]):
+                        loc, _, face, _ = near.find_nearest(Vector(point), 0.03)
+                        if loc is None:
+                            continue
+                        corners = [Vector(skin['pos'][i]) for i in tris[face]]
+                        uvs = [Vector((*(skin['uv'][i] * size), 0)) for i in tris[face]]
+                        x, y = barycentric_transform(loc, *corners, *uvs)[:2]
+                        draw.ellipse((x - 1, y - 1, x + 1, y + 1), fill=int(v))
+            mask = mask.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(img.width / 1024))
+            img = Image.composite(Image.new('RGBA', img.size, colour(brows, 0.9)), img, mask.point(lambda v: v * 4 // 5))
+        skin['painted'] = img
+    return [p for p in parts if p['role'] != 'brows']
 
 
 def atlas(parts, neck_y):
@@ -609,6 +667,7 @@ def person(name, out_dir):
     low = min(float(p['pos'][:, 1].min()) for p in parts)
     for p in parts:
         p['pos'] = p['pos'] - shift
+    parts = paint_head(parts, 0.062 if spec['macro']['age'] < 0.3 else 0.068)
     if spec.get('headwear'):
         parts = headwear(*spec['headwear'], parts)
     if any(p['role'] == 'hat' for p in parts):

@@ -27,10 +27,9 @@ MeshoptSimplifier.useExperimentalFeatures = true;
 const BUDGET = {
   skin: [4600, 1300],
   cloth: [5200, 1600],
-  hair: [1800, 1100],
+  hair: [1800, 1800],
   shoes: [900, 220],
   eyes: [180, 40],
-  brows: [100, 0],
   lashes: [120, 0],
   glasses: [350, 0],
   hat: [400, 150],
