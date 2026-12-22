@@ -1069,6 +1069,8 @@ between carriageways, colliders off other pavements), the generic world / stage 
   - The helmet is a modelled one (`scripts/crew/`, `engine/crew-helmet.data.ts`) with the livery's design cut into its shell.
   - Both move (`game/car-crew.ts`): thrown by the car's own movement, the driver's hand going to the levers on a gear
     change and the handbrake, the co-driver looking up and turning a sheet of the notes.
+  - Cheap touches baked into the figures: name patches (invented names, drawn into the suit's shading map), the suit
+    shaded along the harness, the lap and legs shaded as low in a cabin. The crew casts no shadow.
   - Suit and helmet match the livery without copying it: a painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives its colours and
     motif (`CrewLivery`, `cars/shared/livery.ts`); without one the crew wears the paint colour with white panels (`plainCrew`).
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front

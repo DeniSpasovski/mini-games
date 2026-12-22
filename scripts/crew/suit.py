@@ -8,7 +8,7 @@ skeleton onto the game's male body (people-body.ts), so crew.ts seats, poses and
 Needs Blender as a module (pip install bpy numpy pillow) with the MPFB add-on enabled and the makehuman_system_assets
 pack unpacked into its user data (point BLENDER_USER_RESOURCES at that profile). Neither is in the repository.
 Writes <dir>/suit.json + suit.bin (float32 position 3, normal 3, uv 2, weights 13 per vertex, then u32 indices; pelvis
-frame), suit-normal.webp (the garment's folds) and suit-shade.webp (its ambient occlusion and seams, white = plain).
+frame), suit-normal.webp (the garment's folds) and suit-shade.webp (its ambient occlusion and seams, white = plain; the crew's name patches in an unused corner).
 """
 import json
 import os
@@ -17,13 +17,17 @@ import sys
 import bpy  # first: it puts Blender's own modules (addon_utils, mathutils) on the path
 import addon_utils
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # The game's male rig (assets/builders/people-body.ts): left side, y up from the soles, +z forward.
 OURS = dict(hip=0.895, hipJ=(0.092, 0.895, 0), kneeJ=(0.121, 0.485, 0.008), ankleJ=(0.142, 0.095, -0.02),
             neck=(0, 1.545, -0.02), shoulder=(0.235, 1.4, -0.1), elbow=(0.352, 1.2, -0.082),
             wrist=(0.484, 1.045, 0.095))
 SHADE = 512
+# Name patches, drawn into unused room of the shading map: (name and blood group, left, top, width, height), in
+# fractions of the map. The driver's, the co-driver's; both invented.
+NAMES = [('K. ARDEN  A+', 0.752, 0.022, 0.234, 0.043), ('M. SOLVEN  0+', 0.752, 0.072, 0.234, 0.043)]
+FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 BONES = ['pelvis', 'spine', 'head', 'upL', 'upR', 'foreL', 'foreR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL',
          'footR']
 
@@ -192,7 +196,26 @@ def maps(folder, garment, out_dir):
     # Stitching, buttons and pocket edges: what stands out from the cloth round it, not the cloth's own colour.
     seams = np.clip(1 + (np.asarray(colour, np.float32) - local) / (local + 24) * 0.45, 0.8, 1.12)
     shade = np.clip((0.45 + 0.55 * ao) * seams, 0, 1)
-    Image.fromarray((shade * 255).astype(np.uint8)).save(f'{out_dir}/suit-shade.webp', quality=88, method=6)
+    # The garment map carries its maker's address in one corner, where no cloth is unwrapped: blank it.
+    shade[:SHADE // 32, :SHADE // 8] = 1
+    out = Image.fromarray((shade * 255).astype(np.uint8))
+    for name, *rect in NAMES:
+        out.paste(label(name, round(rect[2] * SHADE), round(rect[3] * SHADE)),
+                  (round(rect[0] * SHADE), round(rect[1] * SHADE)))
+    out.save(f'{out_dir}/suit-shade.webp', quality=92, method=6)
+
+
+def label(text, w, h):
+    """A stitched name patch: dark letters and a border on white, drawn large and reduced."""
+    k = 6
+    im = Image.new('L', (w * k, h * k), 255)
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((k, k, w * k - k - 1, h * k - k - 1), outline=90, width=k)
+    size = h * k
+    while draw.textlength(text, ImageFont.truetype(FONT, size)) > w * k * 0.9 or size > h * k * 0.72:
+        size -= 1
+    draw.text((w * k / 2, h * k / 2), text, fill=25, font=ImageFont.truetype(FONT, size), anchor='mm')
+    return im.resize((w, h), Image.Resampling.LANCZOS)
 
 
 def main():
@@ -220,7 +243,8 @@ def main():
             f.write(np.ascontiguousarray(mesh[k], np.float32).tobytes())
         f.write(np.ascontiguousarray(mesh['idx'], np.uint32).tobytes())
     with open(f'{out_dir}/suit.json', 'w') as f:
-        json.dump(dict(garment=garment, verts=len(mesh['pos']), tris=len(mesh['idx'])), f)
+        json.dump(dict(garment=garment, verts=len(mesh['pos']), tris=len(mesh['idx']),
+                       labels=[[x, y, w, h] for _, x, y, w, h in NAMES]), f)
     print('SUIT', garment, len(mesh['idx']), 'tris', len(mesh['pos']), 'verts')
 
 

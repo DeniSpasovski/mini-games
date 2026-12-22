@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { paint } from '../../engine/geo';
-import { GLOVE, HAT, LEATHER, REFLECT, RIB, tag } from './people-parts';
+import { GLOVE, HAT, LEATHER, REFLECT, RIB, tag, cellUV } from './people-parts';
 
 /**
  * What a rally crew wears and holds in the car besides the suit (crew.ts): gloves closed round the steering wheel or
@@ -191,7 +191,21 @@ export function strap(
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('normal', new BufferAttribute(new Float32Array(nrm), 3));
-  return tag(paint(g, color), cell);
+  if (cell !== RIB) return tag(paint(g, color), cell);
+  // Webbing: fine ribs along the strap (the rib cell's stripes, a few of them across its width, whatever its length),
+  // and where it lies, for the suit under it to take its shade.
+  paint(g, color);
+  const uv = new Float32Array((pos.length / 3) * 2);
+  // Six corners per quad: across it at its corners 0, 1, 1 / 0, 1, 1 (see the triangles above).
+  const faceWidth = walls ? [0, 0.34, 0] : [0.34];
+  for (let i = 0; i < pos.length / 3; i++) {
+    const k = walls ? Math.floor(i / 6) % 3 : 0;
+    const across = [0, 1, 0, 1, 1, 0][i % 6] * faceWidth[k];
+    uv.set(cellUV(RIB, across, 0.5), i * 2);
+  }
+  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.userData.strap = { pts, width };
+  return tag(g, -1);
 }
 
 /** A box given by its centre and three half axes. */
@@ -287,6 +301,7 @@ export function gripGlove(
   fore: Vector3,
   color: string,
   hi: boolean,
+  accent = '#2b2e34',
 ): BufferGeometry[] {
   const out: BufferGeometry[] = [];
   const kc = knuckles(g);
@@ -375,7 +390,7 @@ export function gripGlove(
         ),
         [0.0055, 0.0068, 0.0055],
         6,
-        '#2b2e34',
+        accent,
         LEATHER,
         q,
         0.6,
@@ -437,7 +452,7 @@ export function gripGlove(
       pts.push(c.clone().addScaledVector(n, 0.0368));
       nor.push(n);
     }
-    out.push(strap(pts, nor, 0.017, 0.0022, '#2b2e34', LEATHER));
+    out.push(strap(pts, nor, 0.017, 0.0022, accent, LEATHER));
   }
   return out;
 }

@@ -5,5 +5,10 @@ const B = await loadBin(new URL('./crew-suit.data.bin', import.meta.url));
 export const CREW_SUIT = {
   lods: [B(0, 39451), B(39452, 13743)],
   normal: B(53196, 76604),
-  shade: B(129800, 15842),
+  shade: B(129800, 22742),
+  /** Name patches in the shading map (driver, co-driver): u, v of the lower left corner, width, height. */
+  labels: [
+    [0.752, 0.935, 0.234, 0.043],
+    [0.752, 0.885, 0.234, 0.043],
+  ],
 };

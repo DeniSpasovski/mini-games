@@ -145,6 +145,10 @@ export const CREW_SUIT = {
   lods: [${lods}],
   normal: '${image('normal')}',
   shade: '${image('shade')}',
+  /** Name patches in the shading map (driver, co-driver): u, v of the lower left corner, width, height. */
+  labels: [
+${meta.labels.map(([x, y, w, h]) => `    [${x}, ${(1 - y - h).toFixed(3)}, ${w}, ${h}],`).join('\n')}
+  ],
 };
 `,
 );

@@ -2,6 +2,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  Line3,
   Matrix4,
   Quaternion,
   Ray,
@@ -30,6 +31,7 @@ import {
 } from './crew-gear';
 import { helmet, HELMET_BACK, HELMET_POST, HELMET_TOP } from './crew-helmet';
 import { suitSurf } from './crew-suit';
+import { CREW_SUIT } from '../../engine/crew-suit.data';
 import {
   BONE,
   BONES,
@@ -885,6 +887,43 @@ function reachOf(
   };
 }
 
+/** How far a cinched strap's underside is above the suit, and how much of a hollow it still spans (m). */
+const CINCH = 0.003;
+const SPAN_OVER = 0.004;
+
+/**
+ * Brings a strap (points `p`, normals `n`, from point `from` on) down on to the suit under it, over the highest of
+ * what is under its width, so it presses into the cloth and still bridges a sharp fold.
+ */
+function cinch(
+  p: Vector3[],
+  n: Vector3[],
+  from: number,
+  reach: (at: Vector3, dir: Vector3, cap?: number) => number,
+): void {
+  const IN = 0.1;
+  const move = p.map((q, i) => {
+    if (i < from) return 0;
+    const along = p[Math.min(p.length - 1, i + 1)].clone().sub(p[i - 1]);
+    const side = along.cross(n[i]).normalize();
+    const far = Math.max(
+      ...[-0.028, 0, 0.028].map((e) =>
+        reach(
+          q.clone().addScaledVector(side, e).addScaledVector(n[i], -IN),
+          n[i],
+          IN + 0.05,
+        ),
+      ),
+    );
+    return far ? Math.max(-0.045, Math.min(0.015, far - IN + CINCH)) : 0;
+  });
+  for (let i = from; i < p.length; i++) {
+    const next = move[Math.min(p.length - 1, i + 1)];
+    const m = Math.max(move[i], (move[i - 1] + next) / 2 - SPAN_OVER);
+    p[i].addScaledVector(n[i], m);
+  }
+}
+
 /**
  * A line round a body pulled tight: the distances `far` from a point along the flat directions `dirs`, each raised
  * to the straight line between its neighbours where the body is hollow.
@@ -970,6 +1009,7 @@ function restraint(
   const lapFrom = guess.clone().addScaledVector(lapTo, -0.12);
   const lapAcross = v(0, lapTo.z, -lapTo.y);
   const reach = reachOf(suit, 0.32);
+  const chest = reachOf(suit, 0.8);
   // The buckle sits on the webbing where the lap straps meet in the middle of the belly.
   const lock = lapFrom
     .clone()
@@ -1011,6 +1051,9 @@ function restraint(
           }
       const nor = over(pts, v(0, 1, 0), v(0, 0.15, 1).normalize(), 4);
       const [p, n] = skinned(pts, nor);
+      // Down the chest it is cinched on to the suit (the head restraint's yoke holds it off above that).
+      const last = 3 + ys.filter((y) => y > off - 0.001).length;
+      cinch(p, n, last + 1, chest);
       // Its tongue goes into the buckle.
       p.push(
         lock
@@ -1023,7 +1066,6 @@ function restraint(
       // Head restraint: a leg of its yoke over each collarbone. It lies under the strap all the way, so the two
       // stay apart however the chest is posed, and its end tucks in.
       {
-        const last = 3 + ys.filter((y) => y > off - 0.001).length;
         const under = (i: number): number =>
           i === 1 ? 0.019 : i === last ? 0.018 : 0.012;
         out.push(
@@ -1994,6 +2036,94 @@ export function driverPose(
   return turns;
 }
 
+/** The white of a name patch: it takes its letters and border from the suit's shading map. */
+const PATCH = '#f4f4f0';
+/** A name patch on the left of the chest, outside the harness: its middle (from the neck down) and width (m). */
+const PATCH_AT = { x: 0.152, down: 0.17, width: 0.08 };
+
+/**
+ * The name patch of a seat: the piece of the suit's chest it covers, a hair above it, showing the patch drawn in an
+ * unused corner of the shading map (scripts/crew/suit.py).
+ */
+function namePatch(
+  lod: number,
+  abs: (typeof RIGS)['male'],
+  codriver: boolean,
+): Surf {
+  const s = suitSurf(lod);
+  const [u0, v0, lw, lh] = CREW_SUIT.labels[codriver ? 1 : 0];
+  const { x: cx, down, width } = PATCH_AT;
+  const height = (width * lh) / lw;
+  const cy = abs.neck[0] - down;
+  const x = (i: number): number => s.a.pos[i * 3] - (cx - width / 2);
+  const y = (i: number): number =>
+    s.a.pos[i * 3 + 1] + abs.hip - (cy - height / 2);
+  const cut = clipAll(s, [
+    field(s, x),
+    field(s, (i) => width - x(i)),
+    field(s, y),
+    field(s, (i) => height - y(i)),
+    field(s, (i) => s.a.nor[i * 3 + 2] - 0.25),
+  ]);
+  const uv = new Float32Array(cut.n * 2);
+  for (let i = 0; i < cut.n; i++) {
+    uv[i * 2] = u0 + ((cut.a.pos[i * 3] - (cx - width / 2)) / width) * lw;
+    uv[i * 2 + 1] =
+      v0 + ((cut.a.pos[i * 3 + 1] + abs.hip - (cy - height / 2)) / height) * lh;
+  }
+  return {
+    n: cut.n,
+    idx: cut.idx,
+    a: { ...cut.a, pos: offset(cut, () => 0.0035).a.pos, uv },
+  };
+}
+
+/** How much light reaches the bottom of the cabin, of what reaches the shoulders. */
+const FOOTWELL = 0.5;
+
+/**
+ * Darkens what sits low in the cabin (heights in the figure's frame: `low` and below the darkest, from `high` up
+ * untouched). Baked into the colours: the crew casts no shadow of its own, to keep it cheap.
+ */
+function cabinShade(parts: BufferGeometry[], low: number, high: number): void {
+  for (const g of parts) {
+    const pos = g.getAttribute('position');
+    const color = g.getAttribute('color');
+    for (let i = 0; i < pos.count; i++) {
+      const k = FOOTWELL + (1 - FOOTWELL) * smooth(low, high, pos.getY(i));
+      color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+    }
+  }
+}
+
+/** How far round a strap the suit is in its shade (m), and how dark right at its edge. */
+const CONTACT = 0.022;
+const CONTACT_DARK = 0.55;
+
+/** Darkens the suit along the edges of the harness, so the webbing sits in the cloth and not on a picture of it. */
+function shadeUnder(suit: BufferGeometry, harness: BufferGeometry[]): void {
+  const pos = suit.getAttribute('position');
+  const color = suit.getAttribute('color');
+  const straps = harness.flatMap(
+    (g) => (g.userData.strap as { pts: Vector3[]; width: number }) ?? [],
+  );
+  const p = new Vector3();
+  const on = new Vector3();
+  const line = new Line3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    let gap = CONTACT;
+    for (const s of straps)
+      for (let k = 1; k < s.pts.length; k++) {
+        line.set(s.pts[k - 1], s.pts[k]).closestPointToPoint(p, true, on);
+        gap = Math.min(gap, p.distanceTo(on) - s.width / 2);
+      }
+    if (gap >= CONTACT) continue;
+    const k = CONTACT_DARK + (1 - CONTACT_DARK) * Math.max(0, gap / CONTACT);
+    color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+  }
+}
+
 /** The crew of a car as parts with the look of their material: `codriver` picks the seat. */
 export function buildCrew(
   codriver: boolean,
@@ -2072,6 +2202,7 @@ export function buildCrew(
   const suited = join([
     ...suit.map((p) => withColor(p.s, p.color)),
     withColor(zip, lv.main),
+    ...(hi ? [withColor(namePatch(t.lod, abs, codriver), PATCH)] : []),
   ]);
   const worn = posed(suited, bp.bones, warp, ['uv', 'color']);
   if (skin) rideBody(worn, suited.a.w);
@@ -2097,7 +2228,14 @@ export function buildCrew(
     for (const g of parts)
       if (!g.getAttribute('skinIndex')) rideBone(g, BONE.head);
   sat.hands.forEach((h, i) => {
-    for (const g of gripGlove(h.grip, h.wrist, h.fore, GLOVE_COLOR, hi)) {
+    for (const g of gripGlove(
+      h.grip,
+      h.wrist,
+      h.fore,
+      GLOVE_COLOR,
+      hi,
+      lv.second,
+    )) {
       if (skin) rideBone(g, HAND_BONE[i]);
       parts.push(g);
     }
@@ -2115,7 +2253,9 @@ export function buildCrew(
       if (skin) rideBone(g, PROP_BONE);
       parts.push(g);
     }
-  for (const g of restraint(t, bp.bones, headAt, worn, webbingOn(lv), hi)) {
+  const harness = restraint(t, bp.bones, headAt, worn, webbingOn(lv), hi);
+  shadeUnder(worn, harness);
+  for (const g of harness) {
     if (skin) {
       const rides = g.userData.rides as Rides | undefined;
       if (rides === 'chest') rideBone(g, BONE.spine);
@@ -2141,6 +2281,13 @@ export function buildCrew(
   const place = new Matrix4()
     .makeTranslation(hip.x, hip.y, hip.z)
     .multiply(new Matrix4().makeScale(scale, scale, scale));
+  // Low in the cabin less of the sky gets in: the lap and legs sit in the shade of the doors and the dash.
+  const cp = fitted(params.cockpit);
+  cabinShade(
+    [atlas, worn],
+    (cp.seat.cushion - hip.y) / scale,
+    (wheelAt(cp).y + 0.08 - hip.y) / scale,
+  );
   if (skin) {
     // Out of the pose: `driverPose` / `codriverPose` put the figure in the car.
     rideBone(hel.shell, BONE.head);
