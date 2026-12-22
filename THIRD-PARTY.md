@@ -200,6 +200,12 @@ the repository).
 | ["Low Poly Truck"](https://sketchfab.com/3d-models/low-poly-truck-d61a2ac0a706462ebf82459907f21573) (tractor + trailer) | FS 3D Studio (Sketchfab) | CC BY 4.0 |
 | ["Dump Truck"](https://sketchfab.com/3d-models/dump-truck-781c616da8f44982a59cb3fc3fa67f98)                             | ElectroNick (Sketchfab)  | CC BY 4.0 |
 
+### Crew race suit (baked into `src/games/rally/engine/crew-suit.data.ts`)
+
+The suit of the driver and co-driver is the shirt and trousers `male_casualsuit01` of the
+[MakeHuman](https://static.makehumancommunity.org/) system assets (CC0), moved onto the game's body, simplified, its
+fold and shading maps reduced and recoloured by the livery (`scripts/crew/suit.py` + `pack-suit.mjs`).
+
 ### People (baked into `src/games/rally/engine/people-base.data.ts`)
 
 Every spectator, marshal, mechanic, crew member, driver, photographer and visitor close up is one of two CC BY 4.0 base bodies (their

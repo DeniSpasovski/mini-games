@@ -26,6 +26,7 @@ import {
   type Grip,
 } from './crew-gear';
 import { helmet, HELMET_BACK, HELMET_POST, HELMET_TOP } from './crew-helmet';
+import { suitSurf } from './crew-suit';
 import {
   BONE,
   BONES,
@@ -37,29 +38,17 @@ import {
   type BodyModel,
   type BodyPose,
 } from './people-body';
-import {
-  F_JERSEY,
-  F_JERSEY_SLEEVE,
-  F_TWILL,
-  GLOVE,
-  HAT,
-  REFLECT,
-  RIB,
-  mapCell,
-  tag,
-} from './people-parts';
+import { GLOVE, HAT, REFLECT, RIB, mapCell, tag } from './people-parts';
 import { shoesOf } from './people-shoes';
-import { clipAll, field, join, posed, type Surf } from './people-surf';
+import { clipAll, field, join, offset, posed, type Surf } from './people-surf';
 import {
   alongOf,
   between,
   heightIn,
-  painted,
   smooth,
   split,
   splitIn,
   tailor,
-  top,
   type Field,
   type Piece,
   type SplitOpts,
@@ -91,7 +80,7 @@ export interface CrewParams {
 }
 
 /** What a part is drawn with: the people atlas (cloth and matt gear), a glossy paint (helmet shells and visors). */
-export type CrewLook = 'atlas' | 'crew_gloss';
+export type CrewLook = 'atlas' | 'crew_suit' | 'crew_gloss';
 
 export interface CrewPart {
   geometry: BufferGeometry;
@@ -141,6 +130,21 @@ const shade = (css: string, k: number): string =>
   `#${new Color(css).multiplyScalar(k).getHexString()}`;
 
 /** The harness webbing that shows best on a suit of these colours. */
+/** A piece of the suit in its colour, for the vertex colours. */
+function withColor(s: Surf, color: string): Surf {
+  const c = new Color(color);
+  const out = new Float32Array(s.n * 3);
+  for (let i = 0; i < s.n; i++) out.set([c.r, c.g, c.b], i * 3);
+  return { ...s, a: { ...s.a, color: out } };
+}
+
+/** A spot of the suit's maps with no fold and no shade. */
+function plainUv(n: number): Float32Array {
+  const uv = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) uv.set([0.97, 0.03], i * 2);
+  return uv;
+}
+
 const webbingOn = (lv: CrewLivery): string =>
   WEBBING.reduce((best, x) => {
     const d = (y: string): number =>
@@ -296,11 +300,7 @@ function lune(
  * stripes, the split, the mountains come back as a suit maker would cut them. Every graphic is a straight or circular
  * cut of the cloth in its rest frame (people-tailor.ts `split`), so its edges are sharp at any mesh density.
  */
-function raceSuit(
-  t: Tailor,
-  lv: CrewLivery,
-  hi: boolean,
-): { pieces: Piece[]; cover: Float32Array } {
+function raceSuit(t: Tailor, lv: CrewLivery, hi: boolean): Piece[] {
   const rig = RIGS[t.m];
   const { main, second, third, motif } = lv;
   const Y = heightIn(t);
@@ -312,24 +312,7 @@ function raceSuit(
     (f: Field): Field =>
     (s, i) =>
       -f(s, i);
-  const suit = top(t, {
-    color: main,
-    sleeve: t.reach - 0.02,
-    neck: 'high',
-    hem: 0.88,
-    fit: 0.015,
-    ease: 0.003,
-    loose: -0.007,
-    soft: 4,
-    fold: 0.003,
-    seed: 7,
-    cell: F_JERSEY,
-    sleeveCell: F_JERSEY_SLEEVE,
-    trim: motif === 'plain' ? shade(second, 0.9) : third,
-    collar: 0.05,
-    suit: { hem: 0.11, cell: F_TWILL, flare: 0.006 },
-  });
-  let out = suit.pieces;
+  let out: Piece[] = [{ s: suitSurf(t.lod), color: main, cell: -1 }];
   // A cut is never cut again, so what lies on top is cut first.
   const all = (f: Field[], color: string, o: SplitOpts = {}): void => {
     out = split(out, f, { color, fixed: true, ...o });
@@ -463,14 +446,16 @@ function raceSuit(
           ],
           second,
         );
-        on(
-          'leg',
-          [
-            ...between(Z, a, b),
-            (s, i) => (Math.sign(Xs(s, i)) * s.a.nor[i * 3] - 0.4) * 0.05,
-          ],
-          second,
-        );
+        // One stripe down each leg from further off: two cost more triangles than they show.
+        if (hi || a < 0)
+          on(
+            'leg',
+            [
+              ...between(Z, a, b),
+              (s, i) => (Math.sign(Xs(s, i)) * s.a.nor[i * 3] - 0.4) * 0.05,
+            ],
+            second,
+          );
       }
       break;
     }
@@ -489,7 +474,7 @@ function raceSuit(
       ];
       // The thinnest of them on the close-up mesh only.
       for (const [lo, up, c] of sash.slice(0, hi ? 5 : 3))
-        on('torso', between(d, lo, up), c);
+        on('torso', [...between(d, lo, up), (s, i) => Y(s, i) - rig.waist], c);
       const ring: Field = (s, i) => along(s, i) + 0.6 * acU(s, i);
       const rings: [number, number, string][] = [
         [0.06, 0.12, second],
@@ -608,7 +593,14 @@ function raceSuit(
     },
     { color: shade(main, 0.8), raise: 0.002, fixed: true },
   );
-  return { pieces: out, cover: suit.cover };
+  // The stand collar.
+  if (hi)
+    on(
+      'torso',
+      [(s, i) => Y(s, i) - (rig.neck[0] - 0.055)],
+      motif === 'plain' ? shade(second, 0.9) : third,
+    );
+  return out;
 }
 
 /** How a figure sits in a seat: where the hips are, how far the back leans, its size. */
@@ -1786,8 +1778,8 @@ export function buildCrew(
   // A rigged driver: every part is built posed as ever, with the bones it rides; the pose comes off at the end.
   const skin = !codriver && !!params.rigged;
   const neck = clipAll(t.body.s, [
-    field(t.body.s, (i) => 0.03 - suit.cover[i]),
-    field(t.body.s, (i) => height(i) - (abs.neck[0] - 0.1)),
+    field(t.body.s, (i) => 0.02 - Math.abs(t.body.s.a.arm[i])),
+    field(t.body.s, (i) => height(i) - (abs.neck[0] - 0.07)),
     field(t.body.s, (i) => abs.head[1] - 0.085 - height(i)),
   ]);
   const sock = posed(neck, bp.bones, warp, []);
@@ -1818,9 +1810,34 @@ export function buildCrew(
     g.userData.cell = -1;
     return g;
   };
-  const worn = cloth(suit.pieces.map(painted));
+  // The shirt's open neck, zipped up: the chest under it in the suit's colour, on a plain spot of its maps.
+  const chest = clipAll(t.body.s, [
+    field(t.body.s, (i) => 0.07 - Math.abs(t.body.s.a.pos[i * 3])),
+    field(t.body.s, (i) => height(i) - (abs.neck[0] - 0.19)),
+    field(t.body.s, (i) => abs.neck[0] - 0.035 - height(i)),
+    field(t.body.s, (i) => t.body.s.a.nor[i * 3 + 2] - 0.1),
+  ]);
+  const zip: Surf = {
+    n: chest.n,
+    idx: chest.idx,
+    a: {
+      // Just under the shirt, so it shows in the opening only.
+      pos: offset(chest, () => -0.004).a.pos,
+      nor: chest.a.nor,
+      w: chest.a.w,
+      arm: chest.a.arm,
+      leg: chest.a.leg,
+      uv: plainUv(chest.n),
+    },
+  };
+  // The suit keeps its own uvs (its fold maps): a material of its own.
+  const suited = join([
+    ...suit.map((p) => withColor(p.s, p.color)),
+    withColor(zip, lv.main),
+  ]);
+  const worn = posed(suited, bp.bones, warp, ['uv', 'color']);
+  if (skin) rideBody(worn, suited.a.w);
   const parts: BufferGeometry[] = [
-    worn,
     cloth(shoesOf(MODEL, 'sneaker', '#17181b', '#2b2c30', hi)),
     tag(sock, HAT),
   ];
@@ -1878,17 +1895,18 @@ export function buildCrew(
     // Out of the pose: `driverPose` puts the figure in the car, turning the wheel.
     rideBone(hel.shell, BONE.head);
     const built = [...bp.bones, new Matrix4(), new Matrix4()];
-    for (const g of [atlas, hel.shell]) {
+    for (const g of [atlas, worn, hel.shell]) {
       unpose(g, built);
       g.computeBoundingSphere();
     }
   } else
-    for (const g of [atlas, hel.shell]) {
+    for (const g of [atlas, worn, hel.shell]) {
       g.applyMatrix4(place);
       g.computeBoundingSphere();
     }
   return [
     { geometry: atlas, look: 'atlas' },
+    { geometry: worn, look: 'crew_suit' },
     { geometry: hel.shell, look: 'crew_gloss' },
   ];
 }
