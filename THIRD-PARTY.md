@@ -208,8 +208,9 @@ fold and shading maps reduced and recoloured by the livery (`scripts/crew/suit.p
 
 ### Crew helmet (baked into `src/games/rally/engine/crew-helmet.data.ts`)
 
-The shell, visor, vents and hinges of the driver's and co-driver's helmets are from "Racing helmet" by MizuCorp
-(mizucorp4, Sketchfab model `b92c1426837e47778db2487f2c2d7121`), CC BY 4.0: lining dropped, visor closed, simplified and
+The shell, visor, vents and hinges of the driver's and co-driver's helmets are from
+["Racing helmet"](https://sketchfab.com/3d-models/racing-helmet-b92c1426837e47778db2487f2c2d7121) by MizuCorp
+(account mizucorp4, Sketchfab), CC BY 4.0: lining dropped, visor closed, simplified and
 painted by the livery (`scripts/crew/helmet.py` + `pack-helmet.mjs`; the source file is not in the repository).
 
 ### People (baked into `src/games/rally/engine/people-base.data.ts`)
