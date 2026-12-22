@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   Color,
   Matrix4,
+  Quaternion,
   Ray,
   Vector3,
   type Material,
@@ -21,6 +22,8 @@ import {
   gripGlove,
   knuckles,
   notes,
+  NOTES_TOP,
+  tubeAlong,
   slab,
   strap,
   type Grip,
@@ -73,8 +76,8 @@ export interface CrewParams {
   /** What the crew wears with the car's livery: the colours and the motif of suit and helmet. */
   livery: CrewLivery;
   /**
-   * The driver comes as a rig to pose (`driverPose`: hands turning the wheel) and not in one pose: in the figure's
-   * rest frame, with skin weights on `DRIVER_BONES`. The co-driver is built the same either way.
+   * The figures come as rigs to pose (`driverPose`: hands turning the wheel; `codriverPose`) and not in one pose: in
+   * the figure's rest frame, with skin weights on `DRIVER_BONES`.
    */
   rigged?: boolean;
 }
@@ -1364,13 +1367,15 @@ function easeArmpits(s: Surf, body: Surf): Surf {
 }
 
 /**
- * A driver who turns the steering wheel (`CrewParams.rigged`) is not built in one pose: the figure comes in its rest
- * frame with `skinIndex` / `skinWeight` on these bones, and game/car-crew.ts poses it every frame with `driverPose`.
- * The bones are the body's (people-body.ts `BONE`: rest frame -> posed frame), then one per hand (left, right) for
- * the gloves, which are built in their grip on the rim: how a hand has moved since.
+ * A crew that moves (`CrewParams.rigged`) is not built in one pose: each figure comes in its rest frame with
+ * `skinIndex` / `skinWeight` on these bones, and game/car-crew.ts poses it every frame with `driverPose` /
+ * `codriverPose`. The bones are the body's (people-body.ts `BONE`: rest frame -> posed frame), then one per hand
+ * (left, right) for the gloves, built in their grip (how a hand has moved since), and one for what the figure has beside
+ * it: the driver's levers (still), the sheet the co-driver turns over.
  */
-export const DRIVER_BONES = BONES + 2;
+export const DRIVER_BONES = BONES + 3;
 const HAND_BONE = [BONES, BONES + 1];
+const PROP_BONE = BONES + 2;
 
 /** A part on one bone as a whole. */
 function rideBone(g: BufferGeometry, bone: number): void {
@@ -1537,7 +1542,7 @@ const LOOK = 0.32;
 const HEAD_ROLL = 0.085;
 const SHRUG = 0.035;
 
-/** Subtle idle/living offsets passed optionally to `driverPose` (all zero = exact rest/steering pose). */
+/** What moves a crew besides the wheel, passed optionally to the pose (all zero / unset = the pose as built). */
 export interface DriverMotion {
   /** Chest breathing settle (-1..1). */
   breath: number;
@@ -1545,7 +1550,23 @@ export interface DriverMotion {
   bob: number;
   /** Subtle head glance/roll micro-drift (-1..1). */
   sway: number;
+  /** Thrown by the car: the head and shoulders forward (braking, landing; rad at the head) ... */
+  pitch?: number;
+  /** ... and to the figure's right (a left-hand corner; rad at the head). */
+  roll?: number;
+  /** Driver: how far the hand on the middle of the car is off the rim and on a lever (0..1) ... */
+  lever?: number;
+  /** ... which one (0 = gear lever, 1 = handbrake) ... */
+  brake?: number;
+  /** ... and which way it moves it (+ = pulled back, m). */
+  throw?: number;
+  /** Co-driver: eyes up from the notes to the road (0..1). */
+  glance?: number;
+  /** Co-driver: a sheet of the notes being turned over (0..1; 0 = none). */
+  page?: number;
 }
+/** How much of a throw the shoulders take, of what the head does (the harness holds the chest). */
+const CHEST = 0.3;
 /** How straight an arm is (of 1) before its shoulder starts to come forward. */
 const EASY = 0.88;
 /**
@@ -1569,12 +1590,85 @@ function about(at: Vector3, axis: Vector3, angle: number): Matrix4 {
     .multiply(new Matrix4().makeTranslation(-at.x, -at.y, -at.z));
 }
 
-/** The driver of a cockpit as built, for posing with `driverPose`. */
-export type DriverRig = ReturnType<typeof driverRig>;
+/**
+ * The levers beside the wheel, on the middle of the car, as grips of the hand that works them (figure frame): a
+ * sequential gear lever and the hydraulic handbrake, both within the driver's reach.
+ */
+function leversOf(cp: Cockpit, sat: Posed): { grips: Grip[]; hand: number } {
+  const rig = bodyRig(MODEL);
+  const { hip, scale } = sat.sit;
+  const wheel = wheelAt(cp).sub(hip).divideScalar(scale);
+  // The driver's side of the car (+x = left): the levers are on the other hand.
+  const side = cp.rhd ? -1 : 1;
+  const hand = side > 0 ? 1 : 0;
+  const shoulder = v(
+    -rig.shoulder.x * side,
+    rig.shoulder.y,
+    rig.shoulder.z,
+  ).applyMatrix4(sat.pose.lean);
+  const most =
+    0.93 *
+    (rig.elbow.distanceTo(rig.shoulder) * ARM +
+      rig.wrist.distanceTo(rig.elbow));
+  const out = cp.wheel.r / scale;
+  const grips = [
+    [out + 0.07, -0.11, 0.0],
+    [out + 0.11, 0.02, -0.13],
+  ].map(([x, y, z]): Grip => {
+    const at = wheel.clone().add(v(-side * x, y, z));
+    const d = at.distanceTo(shoulder);
+    if (d > most)
+      at.sub(shoulder)
+        .multiplyScalar(most / d)
+        .add(shoulder);
+    return {
+      at,
+      bar: v(0, 1, 0.12).normalize(),
+      outer: v(-side, 0, 0),
+      far: v(0, -0.12, 1).normalize(),
+      r: 0.014,
+    };
+  });
+  return { grips, hand };
+}
 
-export function driverRig(cockpit: Cockpit) {
+/** The levers themselves: a rod from the tunnel to each grip, with a knob or a sleeve where the hand goes. */
+function leverParts(cp: Cockpit, sat: Posed, hi: boolean): BufferGeometry[] {
+  const { hip, scale } = sat.sit;
+  const floor = (cp.floor - hip.y) / scale;
+  const sides = hi ? 6 : 4;
+  return leversOf(cp, sat).grips.flatMap((g, i) => {
+    const along = (d: number): Vector3 =>
+      g.at.clone().addScaledVector(g.bar, d);
+    const foot = v(g.at.x, floor + 0.05, g.at.z + 0.07);
+    return [
+      tubeAlong(
+        [foot, along(-0.05), along(0.03)],
+        [0.011, 0.008, 0.008],
+        sides,
+        i ? '#8d9298' : '#b4b8bd',
+        HAT,
+        undefined,
+        1,
+        [false, false],
+      ),
+      tubeAlong(
+        [along(-0.045), along(-0.02), along(0.035)],
+        [g.r, g.r + 0.002, g.r],
+        sides,
+        i ? '#b3201c' : '#17181b',
+        HAT,
+      ),
+    ];
+  });
+}
+
+/** A figure of a crew as built, for posing: the driver (`driverRig`) or the co-driver (`codriverRig`). */
+export type DriverRig = ReturnType<typeof seatRig>;
+
+function seatRig(cockpit: Cockpit, codriver: boolean) {
   const cp = fitted(cockpit);
-  const sat = sitIn(cockpit, false);
+  const sat = sitIn(cockpit, codriver);
   const rig = bodyRig(MODEL);
   const bones = poseBones(MODEL, sat.pose).bones;
   const { hip, scale } = sat.sit;
@@ -1602,7 +1696,11 @@ export function driverRig(cockpit: Cockpit) {
       mid,
       lu: rig.elbow.distanceTo(rig.shoulder) * ARM,
       lf: rig.wrist.distanceTo(rig.elbow),
-      pole: v(sd * 0.55, -1, -0.2),
+      pole: codriver
+        ? sd > 0
+          ? v(0.72, -1, -0.45)
+          : v(-0.88, -0.92, -0.56)
+        : v(sd * 0.55, -1, -0.2),
       grip: h.grip,
       wrist: h.wrist.clone(),
       fore: h.fore.clone(),
@@ -1612,96 +1710,82 @@ export function driverRig(cockpit: Cockpit) {
   });
   return {
     pose: sat.pose,
+    /** The bones as built. */
+    built: bones,
     place,
     /** The wheel in the figure's frame: the centre of its rim, the column toward the dash. */
     wheel: wheelAt(cp).sub(hip).divideScalar(scale),
     axis: v(0, -Math.sin(tilt), Math.cos(tilt)),
     arms,
+    levers: codriver ? undefined : leversOf(cp, sat),
+    book: sat.book,
   };
 }
 
+/** The driver of a cockpit as built, for posing with `driverPose`. */
+export const driverRig = (cockpit: Cockpit): DriverRig =>
+  seatRig(cockpit, false);
+/** The co-driver, for `codriverPose`. */
+export const codriverRig = (cockpit: Cockpit): DriverRig =>
+  seatRig(cockpit, true);
+
+/** A rigid move of a hand from the grip it was built in to `to`. */
+function regrip(from: Grip, to: Grip): Matrix4 {
+  const basis = (g: Grip): Matrix4 => {
+    const x = g.bar.clone().normalize();
+    const y = g.outer.clone().addScaledVector(x, -g.outer.dot(x)).normalize();
+    const z = x.clone().cross(y);
+    return new Matrix4().makeBasis(x, y, z);
+  };
+  return new Matrix4()
+    .makeTranslation(to.at.x, to.at.y, to.at.z)
+    .multiply(basis(to).multiply(basis(from).transpose()))
+    .multiply(
+      new Matrix4().makeTranslation(-from.at.x, -from.at.y, -from.at.z),
+    );
+}
+
+/** `hand` (a rigid move of the glove built at `grip`) taken `t` of the way to another one. */
+function between2(
+  hand: Matrix4,
+  other: Matrix4,
+  grip: Vector3,
+  t: number,
+): Matrix4 {
+  const p = grip.clone().applyMatrix4(hand);
+  const q = new Quaternion().setFromRotationMatrix(hand);
+  p.lerp(grip.clone().applyMatrix4(other), t);
+  // Up and over what lies between.
+  p.y += Math.sin(Math.PI * t) * 0.03;
+  q.slerp(new Quaternion().setFromRotationMatrix(other), t);
+  return new Matrix4()
+    .compose(p, q, new Vector3(1, 1, 1))
+    .multiply(new Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z));
+}
+
 /**
- * The bones of a rigged driver (`DRIVER_BONES`, into `out`, in the car's frame) with the steering wheel turned by
- * `angle` (rad about the column toward the dash: + = a right turn). The hands stay on the rim and turn with it (each
- * as far as it follows, `HAND_UP` / `HAND_DOWN`, and as the arm reaches), rolling round it so that the wrist stays in
- * line with the forearm; the arms reach for them; the chest turns a little into the corner and the head looks into it.
- * Returns how far each hand turned with the wheel (left, right).
+ * The body with the trunk and head where they are and the arms reaching for the hands: `handOf` gives each hand's move
+ * from its built grip, knowing where its forearm comes from.
  */
-export function driverPose(
+function reachFor(
   rig: DriverRig,
-  angle: number,
-  out: Matrix4[],
-  motion?: DriverMotion,
-): number[] {
-  const share = Math.max(-1, Math.min(1, angle / TURNED_IN));
-  const breath = motion?.breath ?? 0;
-  const bob = motion?.bob ?? 0;
-  const sway = motion?.sway ?? 0;
-  // Off the seat back: none of it round the straight-ahead, where the wheel only wanders.
-  const sit = SIT_IN * share * share + breath * 0.008;
-  const lean = new Matrix4()
-    .makeRotationX(sit)
-    .multiply(rig.pose.lean)
-    .multiply(new Matrix4().makeRotationY(-TWIST * share));
-  // The head looks into the corner and leans slightly toward the apex (+Z roll dips right ear down on a right turn).
-  const head = new Matrix4()
-    .makeRotationX(-sit * 0.9 + bob * 0.014)
-    .multiply(rig.pose.head)
-    .multiply(new Matrix4().makeRotationY(-LOOK * share + sway * 0.018))
-    .multiply(new Matrix4().makeRotationZ(HEAD_ROLL * share + sway * 0.008));
-  const { wheel, axis } = rig;
-  const state = rig.arms.map((a, i) => {
-    const sh = a.shoulder.clone().applyMatrix4(lean);
-    // How far this hand goes with the rim.
-    const rises =
-      a.grip.at.clone().applyMatrix4(about(wheel, axis, angle)).y > a.grip.at.y;
-    const most = rises ? HAND_UP : HAND_DOWN;
-    let turn = Math.max(-most, Math.min(most, angle));
-    const reaches = (t: number): boolean =>
-      a.wrist
-        .clone()
-        .applyMatrix4(about(wheel, axis, t))
-        .sub(a.off)
-        .distanceTo(sh) <
-      STRAIGHT * (a.lu + a.lf) + SHRUG;
-    if (!reaches(turn)) {
-      let lo = 0;
-      let hi = turn;
-      for (let k = 0; k < 10; k++) {
-        const mid = (lo + hi) / 2;
-        if (reaches(mid)) lo = mid;
-        else hi = mid;
-      }
-      turn = lo;
-    }
-    return {
-      sh,
-      turn,
-      off: a.off.clone(),
-      low: rig.pose.arm[i].low.clone(),
-      up: rig.pose.arm[i].up.clone(),
-      hand: new Matrix4(),
-      shrug: v(0, 0, 0),
-    };
-  });
+  lean: Matrix4,
+  head: Matrix4,
+  handOf: (i: number, low: Vector3) => Matrix4,
+): { bones: Matrix4[]; hands: Matrix4[] } {
+  const state = rig.arms.map((a, i) => ({
+    sh: a.shoulder.clone().applyMatrix4(lean),
+    off: a.off.clone(),
+    low: rig.pose.arm[i].low.clone(),
+    up: rig.pose.arm[i].up.clone(),
+    hand: new Matrix4(),
+    shrug: v(0, 0, 0),
+  }));
   let bones: Matrix4[] = [];
-  const flat = (x: Vector3, n: Vector3): Vector3 =>
-    x.clone().addScaledVector(n, -x.dot(n));
   for (let pass = 0; pass < 4; pass++) {
     rig.arms.forEach((a, i) => {
       const s = state[i];
-      const turned = about(wheel, axis, s.turn);
-      // The fist rolls round the rim, toward where the forearm now comes from.
-      const at = a.grip.at.clone().applyMatrix4(turned);
-      const bar = a.grip.bar.clone().transformDirection(turned);
-      const was = flat(a.fore.clone().transformDirection(turned), bar);
-      const now = flat(s.low, bar);
-      let roll = 0;
-      if (was.lengthSq() > 1e-6 && now.lengthSq() > 1e-6) {
-        roll = Math.atan2(was.clone().cross(now).dot(bar), was.dot(now));
-        roll = Math.max(-FIST_ROLL, Math.min(FIST_ROLL, roll));
-      }
-      s.hand.copy(about(at, bar, roll)).multiply(turned);
+      s.hand = handOf(i, s.low);
       // The shoulder comes forward for what the arm does not reach with ease.
       const to = a.wrist.clone().applyMatrix4(s.hand).sub(s.off);
       const far = to.clone().sub(s.sh);
@@ -1709,7 +1793,8 @@ export function driverPose(
       s.shrug.copy(far).setLength(Math.max(0, Math.min(SHRUG, over)));
       // The rising hand's elbow flares slightly outward while the falling hand's elbow tucks closer to the ribs.
       const sd = i === 0 ? 1 : -1;
-      const lift = (at.y - a.grip.at.y) / 0.16;
+      const at = a.grip.at.clone().applyMatrix4(s.hand);
+      const lift = Math.max(-1, Math.min(1, (at.y - a.grip.at.y) / 0.16));
       const pole = a.pole
         .clone()
         .add(
@@ -1749,11 +1834,164 @@ export function driverPose(
         .sub(jointRest.applyMatrix4(fore));
     });
   }
-  for (let b = 0; b < BONES; b++) out[b].multiplyMatrices(rig.place, bones[b]);
-  state.forEach((s, i) =>
-    out[HAND_BONE[i]].multiplyMatrices(rig.place, s.hand),
+  return { bones, hands: state.map((s) => s.hand) };
+}
+
+/**
+ * The bones of a co-driver (`DRIVER_BONES`, into `out`, in the car's frame): the notes stay with the chest, the head
+ * comes up to the road and down again, and the hand at the sheet's edge lifts it over the top.
+ */
+export function codriverPose(
+  rig: DriverRig,
+  out: Matrix4[],
+  motion?: DriverMotion,
+): void {
+  const pitch = motion?.pitch ?? 0;
+  const roll = motion?.roll ?? 0;
+  const lean = new Matrix4()
+    .makeRotationZ(roll * CHEST)
+    .multiply(
+      new Matrix4().makeRotationX(
+        pitch * CHEST + (motion?.breath ?? 0) * 0.008,
+      ),
+    )
+    .multiply(rig.pose.lean);
+  const head = new Matrix4()
+    .makeRotationZ(roll * (1 - CHEST))
+    .multiply(
+      new Matrix4().makeRotationX(
+        pitch * (1 - CHEST) +
+          (motion?.bob ?? 0) * 0.012 -
+          (motion?.glance ?? 0) * 0.3,
+      ),
+    )
+    .multiply(rig.pose.head)
+    .multiply(new Matrix4().makeRotationY((motion?.sway ?? 0) * 0.02));
+  // How the chest has moved since the figure was built: the notes and the hands go with it.
+  const chest = poseBones(MODEL, { ...rig.pose, lean }).bones[BONE.spine];
+  const moved = chest.clone().multiply(rig.built[BONE.spine].clone().invert());
+  // The sheet turns about the top edge of the notes: towards the co-driver, up and round behind the board.
+  const page = motion?.page ?? 0;
+  const [at, up, nor] = rig.book!;
+  const top = at.clone().addScaledVector(up, NOTES_TOP);
+  const across = up.clone().cross(nor).normalize();
+  // Turning from below the hinge towards `nor` is a turn about -across (across x -up = nor).
+  const turn = (angle: number): Matrix4 => about(top, across, -angle);
+  const sheet = turn(Math.PI * 2 * smooth(0.15, 0.85, page));
+  // The hand takes the edge, lifts it part of the way and lets go.
+  const lift = turn(Math.sin(Math.PI * smooth(0, 0.75, page)) * 0.75);
+  const { bones, hands } = reachFor(rig, lean, head, (i) =>
+    i === 1 ? moved.clone().multiply(lift) : moved,
   );
-  return state.map((s) => s.turn);
+  for (let b = 0; b < BONES; b++) out[b].multiplyMatrices(rig.place, bones[b]);
+  hands.forEach((h, i) => out[HAND_BONE[i]].multiplyMatrices(rig.place, h));
+  out[PROP_BONE].copy(rig.place).multiply(moved).multiply(sheet);
+}
+
+/**
+ * The bones of a rigged driver (`DRIVER_BONES`, into `out`, in the car's frame) with the steering wheel turned by
+ * `angle` (rad about the column toward the dash: + = a right turn). The hands stay on the rim and turn with it (each
+ * as far as it follows, `HAND_UP` / `HAND_DOWN`, and as the arm reaches), rolling round it so that the wrist stays in
+ * line with the forearm; the arms reach for them; the chest turns a little into the corner and the head looks into it.
+ * `motion` throws the body about and takes a hand to the levers. Returns how far each hand turned with the wheel
+ * (left, right).
+ */
+export function driverPose(
+  rig: DriverRig,
+  angle: number,
+  out: Matrix4[],
+  motion?: DriverMotion,
+): number[] {
+  const share = Math.max(-1, Math.min(1, angle / TURNED_IN));
+  const breath = motion?.breath ?? 0;
+  const bob = motion?.bob ?? 0;
+  const sway = motion?.sway ?? 0;
+  const pitch = motion?.pitch ?? 0;
+  const roll = motion?.roll ?? 0;
+  // Off the seat back: none of it round the straight-ahead, where the wheel only wanders.
+  const sit = SIT_IN * share * share + breath * 0.008;
+  const lean = new Matrix4()
+    .makeRotationZ(roll * CHEST)
+    .multiply(new Matrix4().makeRotationX(sit + pitch * CHEST))
+    .multiply(rig.pose.lean)
+    .multiply(new Matrix4().makeRotationY(-TWIST * share));
+  // The head looks into the corner and leans slightly toward the apex (+Z roll dips right ear down on a right turn).
+  const head = new Matrix4()
+    .makeRotationZ(roll * (1 - CHEST))
+    .multiply(
+      new Matrix4().makeRotationX(
+        pitch * (1 - CHEST) - sit * 0.9 + bob * 0.014,
+      ),
+    )
+    .multiply(rig.pose.head)
+    .multiply(new Matrix4().makeRotationY(-LOOK * share + sway * 0.018))
+    .multiply(new Matrix4().makeRotationZ(HEAD_ROLL * share + sway * 0.008));
+  const { wheel, axis } = rig;
+  const turns = rig.arms.map((a) => {
+    const sh = a.shoulder.clone().applyMatrix4(lean);
+    // How far this hand goes with the rim.
+    const rises =
+      a.grip.at.clone().applyMatrix4(about(wheel, axis, angle)).y > a.grip.at.y;
+    const most = rises ? HAND_UP : HAND_DOWN;
+    const turn = Math.max(-most, Math.min(most, angle));
+    const reaches = (t: number): boolean =>
+      a.wrist
+        .clone()
+        .applyMatrix4(about(wheel, axis, t))
+        .sub(a.off)
+        .distanceTo(sh) <
+      STRAIGHT * (a.lu + a.lf) + SHRUG;
+    if (reaches(turn)) return turn;
+    let lo = 0;
+    let hi = turn;
+    for (let k = 0; k < 10; k++) {
+      const mid = (lo + hi) / 2;
+      if (reaches(mid)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  });
+  const flat = (x: Vector3, n: Vector3): Vector3 =>
+    x.clone().addScaledVector(n, -x.dot(n));
+  // The hand on the middle of the car's way to a lever.
+  const off = motion?.lever ?? 0;
+  const levers = rig.levers;
+  let lever: Matrix4 | undefined;
+  if (off > 0 && levers) {
+    const [gear, brake] = levers.grips;
+    const built = rig.arms[levers.hand].grip;
+    const mix = motion?.brake ?? 0;
+    lever = regrip(built, {
+      ...gear,
+      at: gear.at.clone().lerp(brake.at, mix),
+    });
+    lever.premultiply(
+      new Matrix4().makeTranslation(0, 0, -(motion?.throw ?? 0)),
+    );
+  }
+  const { bones, hands } = reachFor(rig, lean, head, (i, low) => {
+    const a = rig.arms[i];
+    const turned = about(wheel, axis, turns[i]);
+    // The fist rolls round the rim, toward where the forearm now comes from.
+    const at = a.grip.at.clone().applyMatrix4(turned);
+    const bar = a.grip.bar.clone().transformDirection(turned);
+    const was = flat(a.fore.clone().transformDirection(turned), bar);
+    const now = flat(low, bar);
+    let roll = 0;
+    if (was.lengthSq() > 1e-6 && now.lengthSq() > 1e-6) {
+      roll = Math.atan2(was.clone().cross(now).dot(bar), was.dot(now));
+      roll = Math.max(-FIST_ROLL, Math.min(FIST_ROLL, roll));
+    }
+    const hand = about(at, bar, roll).multiply(turned);
+    return lever && i === levers!.hand
+      ? between2(hand, lever, a.grip.at, Math.min(1, off))
+      : hand;
+  });
+  for (let b = 0; b < BONES; b++) out[b].multiplyMatrices(rig.place, bones[b]);
+  hands.forEach((h, i) => out[HAND_BONE[i]].multiplyMatrices(rig.place, h));
+  // What stands beside the figure stays where it is.
+  out[PROP_BONE].copy(rig.place);
+  return turns;
 }
 
 /** The crew of a car as parts with the look of their material: `codriver` picks the seat. */
@@ -1775,8 +2013,8 @@ export function buildCrew(
   // The suit. Of the body itself only the neck shows, between the helmet and the collar, in a balaclava.
   const suit = raceSuit(t, lv, hi);
   const height = (i: number): number => t.body.s.a.pos[i * 3 + 1] + abs.hip;
-  // A rigged driver: every part is built posed as ever, with the bones it rides; the pose comes off at the end.
-  const skin = !codriver && !!params.rigged;
+  // A rigged figure: every part is built posed as ever, with the bones it rides; the pose comes off at the end.
+  const skin = !!params.rigged;
   const neck = clipAll(t.body.s, [
     field(t.body.s, (i) => 0.02 - Math.abs(t.body.s.a.arm[i])),
     field(t.body.s, (i) => height(i) - (abs.neck[0] - 0.07)),
@@ -1864,7 +2102,19 @@ export function buildCrew(
       parts.push(g);
     }
   });
-  if (sat.book) parts.push(...notes(...sat.book, hi));
+  if (sat.book) {
+    const { pad, sheet } = notes(...sat.book, hi);
+    if (skin) {
+      for (const g of pad) rideBone(g, BONE.spine);
+      for (const g of sheet) rideBone(g, PROP_BONE);
+    }
+    parts.push(...pad, ...sheet);
+  }
+  if (!codriver)
+    for (const g of leverParts(fitted(params.cockpit), sat, hi)) {
+      if (skin) rideBone(g, PROP_BONE);
+      parts.push(g);
+    }
   for (const g of restraint(t, bp.bones, headAt, worn, webbingOn(lv), hi)) {
     if (skin) {
       const rides = g.userData.rides as Rides | undefined;
@@ -1892,9 +2142,9 @@ export function buildCrew(
     .makeTranslation(hip.x, hip.y, hip.z)
     .multiply(new Matrix4().makeScale(scale, scale, scale));
   if (skin) {
-    // Out of the pose: `driverPose` puts the figure in the car, turning the wheel.
+    // Out of the pose: `driverPose` / `codriverPose` put the figure in the car.
     rideBone(hel.shell, BONE.head);
-    const built = [...bp.bones, new Matrix4(), new Matrix4()];
+    const built = [...bp.bones, new Matrix4(), new Matrix4(), new Matrix4()];
     for (const g of [atlas, worn, hel.shell]) {
       unpose(g, built);
       g.computeBoundingSphere();

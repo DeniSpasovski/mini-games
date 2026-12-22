@@ -14,19 +14,19 @@ export const CREW_HELMET: Record<
   [HelmetMesh | null, HelmetMesh | null]
 > = {
   shell: [
-    { position: B(0, 17688), normal: B(17688, 4422), index: B(22112, 16794) },
-    { position: B(38908, 6336), normal: B(45244, 1584), index: B(46828, 6000) },
+    { position: B(0, 16452), normal: B(16452, 4113), index: B(20568, 15600) },
+    { position: B(36168, 6012), normal: B(42180, 1503), index: B(43684, 5700) },
   ],
   visor: [
-    { position: B(52828, 3276), normal: B(56104, 819), index: B(56924, 1920) },
-    { position: B(58844, 1116), normal: B(59960, 279), index: B(60240, 714) },
+    { position: B(49384, 3276), normal: B(52660, 819), index: B(53480, 1920) },
+    { position: B(55400, 1116), normal: B(56516, 279), index: B(56796, 714) },
   ],
   vents: [
-    { position: B(60956, 1824), normal: B(62780, 456), index: B(63236, 1200) },
-    { position: B(64436, 924), normal: B(65360, 231), index: B(65592, 636) },
+    { position: B(57512, 1824), normal: B(59336, 456), index: B(59792, 1200) },
+    { position: B(60992, 924), normal: B(61916, 231), index: B(62148, 636) },
   ],
   hinges: [
-    { position: B(66228, 828), normal: B(67056, 207), index: B(67264, 762) },
-    { position: B(68028, 576), normal: B(68604, 144), index: B(68748, 528) },
+    { position: B(62784, 828), normal: B(63612, 207), index: B(63820, 762) },
+    { position: B(64584, 576), normal: B(65160, 144), index: B(65304, 528) },
   ],
 };

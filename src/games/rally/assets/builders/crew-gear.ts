@@ -260,6 +260,8 @@ export interface Grip {
 }
 
 const KNUCKLE = -0.45;
+/** From the middle of the pace notes to the top edge its sheets are turned over (m, figure frame). */
+export const NOTES_TOP = 0.105;
 
 /** Round the bar: 0 = the back of the hand, a quarter turn = the far side. */
 function roundBar(g: Grip, angle: number, radius: number, along = 0): Vector3 {
@@ -501,7 +503,7 @@ export function notes(
   up: Vector3,
   nor: Vector3,
   hi = true,
-): BufferGeometry[] {
+): { pad: BufferGeometry[]; sheet: BufferGeometry[] } {
   const side = up.clone().cross(nor).normalize();
   const w = 0.074;
   const h = 0.105;
@@ -672,5 +674,13 @@ export function notes(
       ),
     );
   }
-  return out;
+  // The sheet that gets turned over: the open page once more, a hair above itself. Close up only.
+  const sheet = out.slice(2, hi ? undefined : 2).map((g) => {
+    const c = g
+      .clone()
+      .translate(nor.x * 0.0008, nor.y * 0.0008, nor.z * 0.0008);
+    c.userData = { ...g.userData };
+    return c;
+  });
+  return { pad: out, sheet };
 }
