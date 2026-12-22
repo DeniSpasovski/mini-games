@@ -67,7 +67,8 @@ const NEUTRAL_MOISTURE = new DataTexture(
 NEUTRAL_MOISTURE.needsUpdate = true;
 
 /**
- * A surveyed stage's low spots on the shoulder (`setLowWater`, world/v2/mesh.ts `lowWaterData`): in the rain the
+ * A surveyed stage's low spots on the shoulder (`setLowWater`, world/v2/mesh-tunnels.ts `lowWaterData`): in the rain
+ * the
  * grass there holds the same water as the gravel beside it (gravel-road.ts `grHoleWater`).
  */
 const lowWater = {

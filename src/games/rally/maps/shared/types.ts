@@ -46,12 +46,6 @@ export interface MapDef {
   country: Country;
   /** The stages on this map (menu order). A stage id is never renamed once released: times are stored by it. */
   stages: StageDef[];
-  /**
-   * The map as one of its stages sees it, where a stage runs on another line than `road` (the other carriageway of a
-   * divided road, driven the other way): the same world with that stage's road, network roles and records. Missing or
-   * returning `map`: the map as it is. Applied by `World` (it gets the map as given, e.g. in its season).
-   */
-  stageMap?: (map: MapDef, stage: StageDef) => MapDef;
   seed: number;
   /** Area that is rendered / streamed. Terrain outside rises to form a horizon. */
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -355,6 +349,12 @@ export interface PadDef {
   level?: number | { at: [number, number]; lift?: number; road?: boolean };
   /** Metres above the road's centre line at the frontage (sidewalk height), default 0.1. */
   lift?: number;
+  /**
+   * Level across the road's own line where `frontage` bends: each point takes the height of the frontage line where it is
+   * nearest (past an end, that end piece's slope carries on), not of the straight line from the first point to the last,
+   * whose skew to a bent road on a grade tilts the lot away from it.
+   */
+  bend?: boolean;
   /** Surface inside the outline (physics + ground texture), default the land's own. */
   surface?: SurfaceId;
   /**
@@ -375,6 +375,15 @@ export interface PadDef {
     to: [number, number];
     lift: [number, number];
     linear?: boolean;
+  };
+  /**
+   * A slant over the level the pad has otherwise (its frontage's, its ramp's): `lift[0]` m at `from`, `lift[1]` at `to`
+   * (world x, z), an even slope between them and held beyond its ends - a lot that falls away from the road with the land.
+   */
+  tilt?: {
+    from: [number, number];
+    to: [number, number];
+    lift: [number, number];
   };
 }
 
@@ -755,7 +764,7 @@ export interface OverheadSignDef {
    * 'both' = one truss over both carriageways of a divided road, its legs outside both outer edges; 'other' = over the
    * other carriageway only (from the median's barrier past its far edge; `boards` empty); `other` = the boards over the
    * other carriageway, facing its driver, left to right as that driver sees them (grey backs to us). They are the map's:
-   * by its own stage line's metres, the same in the world on a stage on another line (`stageMap`), seen from there.
+   * by its own stage line's metres, the same in the world for every stage.
    */
   signs?: {
     along: number;
@@ -779,6 +788,29 @@ export interface TrenchFill {
    * away beside a hill road, so `rockCuts` makes the cut the photos show.
    */
   side?: 1 | -1;
+  /**
+   * Metres along the road over which the raise fades in before `from` / out after `to` (default 25 each): 0 where the
+   * spur ends sharp (Vodno's big hairpin: the closed side road leaves along the face, the drop beyond it).
+   */
+  fade?: [number, number];
+}
+
+/**
+ * A drop past a road edge traced on the aerial (a hairpin's outer edge over the valley): the ~30 m elevation data rounds
+ * it off to a gentle slope. Beyond `line` (on its `side`: 1 = left of the line's direction) the land falls from the
+ * stage road's height under the line, `lip` below it, at `slope` m per m, never more than `depth` under the data,
+ * easing back into the data by `reach` m out; the ends fade over 4 m. The roads' fills then build the bank down to it.
+ */
+export interface EdgeDrop {
+  /** Flat [x0, z0, x1, z1, ...] world metres. */
+  line: number[];
+  side: 1 | -1;
+  slope: number;
+  depth: number;
+  reach: number;
+  lip?: number;
+  /** Past the line's start / end the drop runs on straight, easing out over this far (m, default 4). */
+  endEase?: [number, number];
 }
 
 /** A stretch of the stage road on a bridge (over a street / rail) or under a structure, by distance along (m). */
@@ -965,6 +997,8 @@ export type RoadTexture =
   | 'road_tarmac_lines'
   /** Vodno's re-laid upper road: fresh dark asphalt, crisp lines. */
   | 'road_tarmac_new'
+  /** The same asphalt without lines (where every line is paint, `markings` or a landmark's). */
+  | 'road_tarmac_new_plain'
   | 'road_tarmac_plain'
   /** Vodno's road along kerbed city streets (no edge grit). */
   | 'road_tarmac_plain_kerbed'
@@ -1073,7 +1107,7 @@ export interface RoadDef {
   };
   /**
    * No worn earth strip or gravel spill painted beside the road: the gravel's own loose stones run straight into the
-   * grass (a surveyed gravel stage, whose ribbon draws its edge band: world/v2/mesh.ts GRAVEL_OUT).
+   * grass (a surveyed gravel stage, whose ribbon draws its edge band: world/v2/mesh-ways.ts GRAVEL_OUT).
    */
   cleanVerge?: boolean;
   /**
@@ -1165,6 +1199,14 @@ export interface RoadDef {
       to: number;
       side?: 1 | -1;
       look?: RockLook;
+      /** Its own `foot` (m past the verge): a lane and island between the road and the face (a channelised junction). */
+      foot?: number;
+      /**
+       * The foot at `to` when it moves along the stretch (from `foot` at `from`, eased): a lane ending in front of it.
+       */
+      footEnd?: number;
+      /** Its own `maxFace` (m): a cut blasted deeper than the road's other faces. */
+      maxFace?: number;
     }[];
     /**
      * Stretches where the cut is held by a low masonry retaining wall instead of a rock face (even inside `exclude`):
@@ -1227,6 +1269,8 @@ export interface RoadDef {
    * out 25 m beyond - the street grid at the rim of the trench. The cut walls then hold the trench open.
    */
   trenchFills?: TrenchFill[];
+  /** Where the land falls away past a traced road edge more steeply than the elevation data reads (`EdgeDrop`). */
+  edgeDrops?: EdgeDrop[];
   /**
    * Surface changes along the stage (e.g. asphalt valley road turning to gravel on the climb): each
    * entry applies from `from` metres along the road until the next one. `surface` / `texture` above
@@ -1262,8 +1306,8 @@ export type RoadMarking =
     }
   | {
       kind: 'arrow';
-      /** 'left' = the turn-left-only arrow, 'straight' = the ahead arrow. */
-      arrow: 'left' | 'straight';
+      /** 'left' = the turn-left-only arrow, 'straight' = the ahead arrow, 'straightRight' = ahead or right. */
+      arrow: 'left' | 'straight' | 'straightRight';
       at: number;
       edge: 'left' | 'right';
       offset: number;
@@ -1397,7 +1441,17 @@ export interface StageDef {
   gearing?: GearingId;
   /** Driven against the map road's direction: distances count from the road's end. */
   reverse?: boolean;
-  /** The stage's own outline for the menus, where it runs on another line than the map's road (`MapDef.stageMap`). */
+  /**
+   * Driven on other roads of the map's own road network than its stage road (the other carriageway of a divided road):
+   * these ways, in driving order, each whole. The world is the map's own, built the same for every stage; only the
+   * line driven, timing and the stage's event dressing follow this one.
+   */
+  line?: {
+    ways: string[];
+    /** The line starts this far along the first way (m). */
+    from?: number;
+  };
+  /** The stage's own outline for the menus, where it runs on another line than the map's road (`line`). */
   route?: number[][];
   timing: StageTiming;
   /**
@@ -1411,6 +1465,8 @@ export interface StageDef {
   cornerFans?: CornerFansRule;
   /** Event props (closure rows, hay bales, tape) along the stage road. */
   props?: PropPlacement[];
+  /** Event dressing in rows along the stage road (crowds at the start, splits and finish): as `MapDef.roadside`. */
+  roadside?: RoadsideRule[];
   /** Service park beside the start: team bays, crowd, start control (world/service-park.ts). */
   servicePark?: ServicePark;
   /** Links only this stage uses (its route): listed with the map's sources on the About screen. */
@@ -1734,7 +1790,7 @@ export interface CityStreets {
   sidewalk?: number;
   /** Lamp spacing along the streets (m, 0 = none). */
   lampEvery?: number;
-  /** One asphalt for every city street (default: city asphalt, centre lines by width; world/road-mesh.ts pathTexture). */
+  /** One asphalt for every city street and service road (default: city asphalt, centre lines by width; pathTexture). */
   asphalt?: RoadTexture;
   /** Sidewalk stretches added by hand (corners and road ends the ways do not give). */
   links?: SidewalkLink[];

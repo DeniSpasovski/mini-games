@@ -36,6 +36,8 @@ export type TextureId =
   | 'road_tarmac_plain_junction'
   | 'road_tarmac_lines'
   | 'road_tarmac_new'
+  | 'road_tarmac_new_junction'
+  | 'road_tarmac_new_plain'
   | 'road_patch'
   | 'road_cracks'
   | 'road_tarmac_plain'
@@ -43,6 +45,7 @@ export type TextureId =
   | 'kerb_dirt'
   | 'road_arrow_left'
   | 'road_arrow_straight'
+  | 'road_arrow_straight_right'
   | 'road_parkway'
   | 'road_street'
   | 'road_street4'
@@ -1598,6 +1601,29 @@ const DEFS: Record<TextureId, TexDef> = {
       for (const u of [0.05, 0.5, 0.95]) ctx.fillRect(u * w - 6, 0, 12, h);
     },
   },
+  road_tarmac_new_junction: {
+    name: "Fresh dark asphalt without lines (Vodno's re-laid road at a junction, the lanes laid with it)",
+    size: [512, 512],
+    color: true,
+    draw(ctx, w, h) {
+      ctx.fillStyle = '#3c3b39';
+      ctx.fillRect(0, 0, w, h);
+      const rng = new Rng(67);
+      for (let i = 0; i < 9000; i++) {
+        const v = 50 + rng.int(0, 40);
+        ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+        ctx.fillRect(rng.next() * w, rng.next() * h, 1.5, 1.5);
+      }
+    },
+  },
+  road_tarmac_new_plain: {
+    name: "Fresh dark asphalt without lines (Vodno's re-laid road at the big hairpin, where the lines are paint)",
+    size: [512, 512],
+    color: true,
+    draw(ctx, w, h) {
+      DEFS.road_tarmac_new_junction.draw(ctx, w, h);
+    },
+  },
   road_tarmac_plain: {
     name: 'Old tarmac without lines (where the road paint lies over it): the surface of road_tarmac_lines',
     size: [512, 512],
@@ -1753,6 +1779,50 @@ const DEFS: Record<TextureId, TexDef> = {
       ctx.closePath();
       ctx.fill();
       wornPaint(ctx, w, h, 153, 380);
+    },
+  },
+  road_arrow_straight_right: {
+    name: 'Worn white ahead-or-right road arrow (alpha: u across 1.1 m, v along 4 m: a straight stem and head, a branch bending off to the right)',
+    size: [128, 512],
+    color: true,
+    draw(ctx, w, h) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = ROAD_PAINT;
+      const X = (u: number): number => (u * w) / 1.1;
+      const Y = (v: number): number => h - (v * h) / 4;
+      const stem = 0.13;
+      // The ahead stem and head on the left of the plate.
+      const sx = 0.42;
+      ctx.fillRect(X(sx - stem), Y(2.8), X(stem * 2), Y(0.1) - Y(2.8));
+      ctx.beginPath();
+      ctx.moveTo(X(sx), Y(3.95));
+      ctx.lineTo(X(sx + 0.38), Y(2.75));
+      ctx.lineTo(X(sx - 0.38), Y(2.75));
+      ctx.closePath();
+      ctx.fill();
+      // The right branch: off the stem at v 0.9, out to the right (seen along the road: about 45 deg), head up-right.
+      const from: [number, number] = [sx, 0.9];
+      const tip: [number, number] = [0.92, 1.45];
+      const dx = tip[0] - from[0];
+      const dy = tip[1] - from[1];
+      const len = Math.hypot(dx, dy);
+      const d: [number, number] = [dx / len, dy / len];
+      const p: [number, number] = [d[1], -d[0]];
+      ctx.beginPath();
+      ctx.moveTo(X(from[0] - p[0] * stem), Y(from[1] - p[1] * stem));
+      ctx.lineTo(X(tip[0] - p[0] * stem), Y(tip[1] - p[1] * stem));
+      ctx.lineTo(X(tip[0] + p[0] * stem), Y(tip[1] + p[1] * stem));
+      ctx.lineTo(X(from[0] + p[0] * stem), Y(from[1] + p[1] * stem - 0.25));
+      ctx.closePath();
+      ctx.fill();
+      const head = 0.3;
+      ctx.beginPath();
+      ctx.moveTo(X(tip[0] + d[0] * 0.55), Y(tip[1] + d[1] * 0.55));
+      ctx.lineTo(X(tip[0] + p[0] * head), Y(tip[1] + p[1] * head));
+      ctx.lineTo(X(tip[0] - p[0] * head), Y(tip[1] - p[1] * head));
+      ctx.closePath();
+      ctx.fill();
+      wornPaint(ctx, w, h, 154, 380);
     },
   },
   flag_mk: {

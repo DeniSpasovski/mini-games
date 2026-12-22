@@ -317,7 +317,7 @@ function curtainMaterial(
  * The roofed stretches (engine/world-shading.ts `setDryZones`): no rain falls there. The stage road's tunnels (the slab
  * over it, dry below the slab - still lit: a zone covers the stage carriageway only, the other one under the same roof
  * would stay lit) and the ground under its bridge decks (dry below the deck), and on a road-network map every bore, dark
- * inside too (world/v2/mesh.ts `tunnelRoofs`). Capsules ~12 m long.
+ * inside too (world/v2/mesh-tunnels.ts `tunnelRoofs`). Capsules ~12 m long.
  */
 export function roofZones(world: World): DryZone[] {
   const out: DryZone[] = [];

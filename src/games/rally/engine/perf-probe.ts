@@ -1,4 +1,11 @@
-import type { Camera, Mesh, Object3D, Scene, WebGLRenderer } from 'three';
+import type {
+  Camera,
+  Mesh,
+  Object3D,
+  Scene,
+  Sphere,
+  WebGLRenderer,
+} from 'three';
 
 /**
  * Render cost probe (dev tool, `__rallyProbe()` in the console of the game page): what the camera draws,
@@ -59,7 +66,10 @@ export function probeScene(
   const inView = (o: Mesh): boolean => {
     const g = o.geometry;
     if (!g.boundingSphere) g.computeBoundingSphere();
-    const s = g.boundingSphere!;
+    // (a batch has one of its own, round its placed pieces)
+    const s =
+      (o as { boundingSphere?: Sphere | null }).boundingSphere ??
+      g.boundingSphere!;
     const e = o.matrixWorld.elements;
     const c = s.center;
     const x = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12];

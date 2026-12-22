@@ -7,6 +7,7 @@ import {
 } from '../maps/shared/types';
 import type { PathNetwork } from './real-data';
 import { newRoadQuery, type Road } from './road';
+import { SURFACINGS } from './v2/props';
 
 /**
  * Junctions between the stage road and the other roads / tracks of a real-world map.
@@ -44,15 +45,14 @@ export interface Junction {
 /**
  * The world-aligned junction asphalt (sampled by world XZ, engine/road-surface.ts) each stage road surface blends into
  * at side road mouths: the same asphalt as the road, laid flat. A stage road without one (a parkway) has no mouths.
+ * Listed with the pavings themselves (v2/props.ts `SURFACINGS`).
  */
-export const JUNCTION_ASPHALT: Readonly<Record<string, string>> = {
-  road_tarmac: 'road_tarmac_junction',
-  road_tarmac_kerbed: 'road_tarmac_junction',
-  road_tarmac_lines: 'road_tarmac_plain_junction',
-  road_tarmac_new: 'road_tarmac_plain_junction',
-  road_tarmac_plain: 'road_tarmac_plain_junction',
-  road_tarmac_plain_kerbed: 'road_tarmac_plain_junction',
-};
+export const JUNCTION_ASPHALT: Readonly<Record<string, string>> =
+  Object.fromEntries(
+    Object.values(SURFACINGS).flatMap((s) =>
+      s.junction ? [[s.id, s.junction]] : [],
+    ),
+  );
 
 /** City streets (OSM kinds) that get city asphalt on maps with `cityStreets`. */
 const CITY_KINDS = new Set([
@@ -84,9 +84,10 @@ export const pathTexture = (
             : 'road_city'
       : city
         ? // a city map has no village tarmac: ramps / narrow carriageways get highway asphalt, service roads city asphalt
+          // (or the map's own side street asphalt, `CityStreets.asphalt`: every side street one colour)
           /^(motorway|trunk)/.test(kind) || kind.endsWith('_link')
           ? 'asphalt_highway'
-          : 'road_city'
+          : (city.asphalt ?? 'road_city')
         : 'road_tarmac';
 /** Side road textures that get a junction mouth: plain tarmac and the city streets. */
 export const MOUTH_TEX = new Set<RoadTexture>([

@@ -9,6 +9,7 @@ skills-lock.json
 # Generated real-world map data (scripts/realmap/bake.py)
 src/games/rally/maps/*/data.json
 src/games/rally/maps/*/route.json
+src/games/rally/maps/*/stage-route.json
 src/games/rally/maps/*/horizon.json
 # Generated from NYC open data (scripts/realmap/: retaining_walls, spot_heights)
 src/games/rally/maps/jackie/retaining-walls.json
@@ -25,6 +26,7 @@ src/games/rally/cars/*/girth.json
 src/games/rally/maps/*/network.json
 src/games/rally/maps/*/road-survey.json
 src/games/rally/maps/*/canopy.json
+src/games/rally/maps/jackie/canopy-kew.json
 src/games/rally/maps/*/preview/*.json
 # The Jackie Westbound's network edits and route (scripts/realmap/reverse_stage.py)
 src/games/rally/maps/jackie/westbound.json
