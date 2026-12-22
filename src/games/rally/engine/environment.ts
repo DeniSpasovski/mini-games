@@ -13,7 +13,6 @@ import {
   FogExp2,
   HalfFloatType,
   HemisphereLight,
-  LightProbe,
   LinearFilter,
   MathUtils,
   Mesh,
@@ -46,9 +45,10 @@ import {
   SKY_LUT_W,
   type Daylight,
 } from './atmosphere';
-import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerator.js';
 import { ownValue, paramNumber } from '../../../shared/url-params';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { cubeHarmonics, SkyProbe } from './sky-probe';
+import { RAY_AZ, RAY_EL, type SkyRays } from '../world/sky-bake';
 import { setTreeSky } from '../trees/materials';
 import {
   dome,
@@ -77,6 +77,7 @@ import {
   setSkyHaze,
   setFogLayer,
   setShadowBox,
+  setSkyProbe,
   setSkyVis,
   setWet,
   worldUniforms,
@@ -478,24 +479,30 @@ vec3 skyView( vec3 dir, vec3 sunDir ) {
 const v2Or = (v2: string, old: string) =>
   `\n#ifdef SKY_V2\n${v2}\n#else\n${old}\n#endif\n`;
 const SKY_V2: Record<string, string> = {
-  'vec3 texColor = ( Lin + L0 ) * 0.04 + sundiscColor + vec3( 0.0, 0.0003, 0.00075 );':
+  'vec3 skyInscatter = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );': v2Or(
+    'vec3 skyInscatter = skyView( direction, vSunDirection );',
+    'vec3 skyInscatter = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );',
+  ),
+  'vec3 texColor = skyInscatter + L0 * 0.04 + sundiscColor;': v2Or(
+    'vec3 texColor = skyInscatter + sundisc * skySunE * 1.4e4;',
+    'vec3 texColor = skyInscatter + L0 * 0.04 + sundiscColor;',
+  ),
+  'vec3 sunColor = vSunE * vSunFex * mix( 0.011, 0.028, smoothstep( 0.0, 0.5, vSunDirection.y ) );':
     v2Or(
-      'vec3 texColor = skyView( direction, vSunDirection ) + sundisc * skySunE * 1.4e4;',
-      'vec3 texColor = ( Lin + L0 ) * 0.04 + sundiscColor + vec3( 0.0, 0.0003, 0.00075 );',
+      'vec3 sunColor = skySunE * 0.3;',
+      'vec3 sunColor = vSunE * vSunFex * mix( 0.011, 0.028, smoothstep( 0.0, 0.5, vSunDirection.y ) );',
     ),
-  'vec3 sunColor = vSunE * Fex * 0.22 * 0.04;': v2Or(
-    'vec3 sunColor = skySunE * 0.22;',
-    'vec3 sunColor = vSunE * Fex * 0.22 * 0.04;',
-  ),
-  'vec3 skyAmbient = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );': v2Or(
-    'vec3 skyAmbient = skyAmb;',
-    'vec3 skyAmbient = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );',
-  ),
+  'vec3 skyAmbientTop = ambientBase * sqrt( ambientBase ) * 0.04 + vec3( 0.0, 0.0003, 0.00075 );':
+    v2Or(
+      'vec3 skyAmbientTop = skyAmb;',
+      'vec3 skyAmbientTop = ambientBase * sqrt( ambientBase ) * 0.04 + vec3( 0.0, 0.0003, 0.00075 );',
+    ),
   // Preetham's extinction tints far clouds pink against the table's sky: fade them into the sky near the horizon instead.
-  'vec3 cloudAerial = mix( texColor, cloudColor, Fex );': v2Or(
-    'vec3 cloudAerial = mix( texColor, cloudColor, smoothstep( 0.0, 0.3, direction.y ) );',
-    'vec3 cloudAerial = mix( texColor, cloudColor, Fex );',
-  ),
+  'vec3 aerialCloud = mix( skyInscatter, cloudColor, cloudTransmittance );':
+    v2Or(
+      'vec3 aerialCloud = mix( skyInscatter, cloudColor, smoothstep( 0.0, 0.3, direction.y ) );',
+      'vec3 aerialCloud = mix( skyInscatter, cloudColor, cloudTransmittance );',
+    ),
 };
 
 /** The daylight sky program on / off (a define: recompiles on change). */
@@ -541,7 +548,7 @@ export class Environment {
    * crops, far forest, the horizon backdrop - take no IBL), while the env map gives reflections only (`setEnvDiffuse(0)`).
    * Added to the scene only then (it changes every program).
    */
-  readonly probe = new LightProbe(undefined, 0);
+  readonly probe = new SkyProbe();
   /** Direction of the main light: the sun, or the moon at night. */
   readonly sunDir = new Vector3();
   /** Effective sun angles (deg) after `timeOfDay` / `?tod=` (below the horizon at night). */
@@ -570,6 +577,15 @@ export class Environment {
   private v2Exposure = 1;
   /** Daylight: the env map's ground disc radiance (scene units). */
   private v2Ground = new Color();
+  /** The sun's share of the light on open ground (daylight). */
+  private v2SunShare = 0;
+  /**
+   * What the sky grid (world/sky-grid.ts) swaps where something stands before the sky; null until the probe is ready
+   * and where there is no daylight. A new object whenever the sky changes.
+   */
+  skyRays:
+    | (Omit<SkyRays, 'leaf'> & { groundAlbedo: [number, number, number] })
+    | null = null;
   /** Daylight: the haze's light round the view (the sky's horizon). */
   private v2Horizon: Daylight['horizon'] | null = null;
   private skyLut?: DataTexture;
@@ -690,12 +706,15 @@ export class Environment {
     this.def = def;
     this.studio = studio;
     const u = this.sky.material.uniforms;
-    u.turbidity.value = def.turbidity;
     u.rayleigh.value = def.rayleigh;
-    u.mieCoefficient.value = def.mieCoefficient ?? 0.004;
+    // (three's `turbidity` uniform stays at its 2: r188 folds it into the Mie coefficient)
+    u.mieCoefficient.value =
+      ((def.mieCoefficient ?? 0.004) * def.turbidity) / 2;
     u.skyGain.value = def.skyBrightness ?? 1;
     u.mieDirectionalG.value = 0.82;
-    u.cloudCoverage.value = def.cloudCoverage ?? 0.4;
+    // (r188's sky needs more to cover the same share of the sky as the ground's cloud shadows assume)
+    const cover = def.cloudCoverage ?? 0.4;
+    u.cloudCoverage.value = cover && Math.min(1, 0.15 + 0.9 * cover);
     u.cloudDensity.value = def.cloudDensity ?? 0.4;
     // A solid cloud deck (rain, overcast): the dome turns the deck's grey.
     const w = this.weatherLook;
@@ -867,12 +886,14 @@ export class Environment {
       V2.leafThru,
       V2.leafLit,
     );
-    // In the scene only under daylight: a light probe turns on USE_LIGHT_PROBES in every program.
+    // In the scene only under daylight: the probe turns on USE_LIGHT_PROBES in every program.
     if (this.daylight) this.scene.add(this.probe);
     else {
       this.probe.removeFromParent();
       this.probe.intensity = 0;
+      this.skyRays = null;
     }
+    setSkyProbe(this.probe.sh.coefficients, this.probe.intensity);
 
     this.renderer.toneMapping =
       ownValue(
@@ -1070,6 +1091,7 @@ export class Environment {
       (V2.albedo * onGround) / Math.PI / Math.max(1e-3, grey),
     );
     this.v2Ground.copy(g);
+    this.v2SunShare = (this.sun.intensity * sinE) / onGround;
     // The hemisphere light carries the sky only until the probe is ready (`rebuildEnvMap`); its colour stays the sky's,
     // for the dust (rally-game.ts `lightParticles`).
     this.hemi.color.setRGB(sky[0], sky[1], sky[2]).multiply(V2_WHITE);
@@ -1140,7 +1162,6 @@ export class Environment {
     const src = this.sky.material.uniforms;
     const dst = sky.material.uniforms;
     for (const k of [
-      'turbidity',
       'rayleigh',
       'mieCoefficient',
       'mieDirectionalG',
@@ -1252,25 +1273,28 @@ export class Environment {
     if (!this.night && this.def.fogColor === 'sky' && this.scene.fog)
       this.scene.fog.color.copy(this.horizonColor(envScene));
     const v2 = !!this.daylight;
-    void LightProbeGenerator.fromCubeRenderTarget(this.renderer, cube)
-      .then((probe) => {
+    const open = new Float32Array(RAY_AZ * RAY_EL * 3);
+    void cubeHarmonics(this.renderer, cube, v2 ? open : undefined)
+      .then((sh) => {
         // Daylight: the probe lights everything, trees included (their own SH term off); the hemisphere light
         // carried the sky until it was ready.
-        setTreeSky(probe.sh.coefficients, v2 ? 0 : intensity * diffuse);
+        setTreeSky(sh.coefficients, v2 ? 0 : intensity * diffuse);
         if (v2 && this.daylight) {
-          this.probe.sh.copy(probe.sh);
-          for (const c of this.probe.sh.coefficients) {
+          this.probe.sh.copy(sh);
+          const fill = (c: Vector3): Vector3 => {
             c.multiply(V2_WHITE_V);
             const grey = 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z;
-            c.lerp(new Vector3(grey, grey, grey), V2.fillGrey);
-          }
+            return c.lerp(new Vector3(grey, grey, grey), V2.fillGrey);
+          };
+          this.probe.sh.coefficients.forEach(fill);
           this.probe.intensity = intensity * diffuse;
+          this.skyRays = this.lightOnRays(open, fill);
+          setSkyProbe(this.probe.sh.coefficients, this.probe.intensity);
           this.hemi.intensity = 0;
         }
       })
       .finally(() => cube.dispose());
-    sky.material.dispose();
-    sky.geometry.dispose();
+    sky.dispose();
     if (nightDome) {
       nightDome.geometry.dispose();
       nightDome.material.dispose();
@@ -1279,6 +1303,32 @@ export class Environment {
       m.geometry.dispose();
       (m.material as MeshBasicMaterial).dispose();
     }
+  }
+
+  /** The probe's light per ray of the sky grid (`open`, as read), and the ground's, in the probe's units (`fill`). */
+  private lightOnRays(
+    open: Float32Array,
+    fill: (c: Vector3) => Vector3,
+  ): Environment['skyRays'] {
+    const v = new Vector3();
+    for (let k = 0; k < open.length; k += 3)
+      fill(v.fromArray(open, k))
+        .multiplyScalar(this.probe.intensity)
+        .toArray(open, k);
+    const g = this.v2Ground;
+    const grey = luminance([g.r, g.g, g.b]);
+    fill(v.set(g.r, g.g, g.b)).multiplyScalar(this.probe.intensity);
+    const sun = v.clone().multiplyScalar(this.v2SunShare);
+    const sky = v.clone().sub(sun);
+    return {
+      open,
+      groundSun: sun.toArray(),
+      groundSky: sky.toArray(),
+      groundAlbedo: [g.r, g.g, g.b].map(
+        (c) => (V2.albedo * c) / Math.max(1e-6, grey),
+      ) as [number, number, number],
+      sun: this.sunDir.toArray(),
+    };
   }
 
   /**
@@ -1415,8 +1465,7 @@ export class Environment {
   dispose(): void {
     this.offDisplay();
     if (this.warm) {
-      this.warm.sky.material.dispose();
-      this.warm.sky.geometry.dispose();
+      this.warm.sky.dispose();
       this.warm.ground.dispose();
     }
     this.nightSky.dispose();

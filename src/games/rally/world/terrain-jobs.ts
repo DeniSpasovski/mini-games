@@ -1,6 +1,7 @@
 import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
+import type { SkyTileJob } from './sky-bake';
 
 /** The stage a terrain worker builds for (its own `World` of it: terrain-worker.ts). */
 export interface TerrainScope {
@@ -23,6 +24,7 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
       /** Skip the road-opening pass (TerrainGrid `openRoads`): the far ground. */
       closed?: boolean;
     }
+  | ({ kind: 'sky' } & SkyTileJob)
 );
 
 export interface TerrainAnswer {
@@ -33,6 +35,8 @@ export interface TerrainAnswer {
   sink?: Float64Array;
   /** A coarse tile's vertices (with room for its skirts). */
   tile?: { pos: Float32Array; nor: Float32Array; spl: Uint8Array };
+  /** A tile of sky probes (world/sky-bake.ts). */
+  sky?: Float32Array;
 }
 
 // One worker: it holds a whole World of the stage (memory), and one keeps up with the streamer at rally speed (more
@@ -95,5 +99,9 @@ export class TerrainJobs {
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
     return this.send({ kind: 'tile', ...g }, done);
+  }
+
+  sky(job: SkyTileJob, done: (r: TerrainAnswer | null) => void): boolean {
+    return this.send({ kind: 'sky', ...job }, done);
   }
 }

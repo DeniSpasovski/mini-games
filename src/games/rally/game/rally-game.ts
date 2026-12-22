@@ -78,6 +78,7 @@ import {
   type TreeBenchReport,
 } from './tree-bench';
 import { buildRoadMeshSliced } from '../world/road-mesh';
+import { SkyGrid } from '../world/sky-grid';
 import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
@@ -100,6 +101,7 @@ import {
   setCarDirt,
   setCarWipers,
   setNearShadowFade,
+  enableSkyGrid,
   setTerrainLight,
   type DryZone,
   worldUniforms,
@@ -286,6 +288,10 @@ const EXPORT_SETTLE_MAX = 600;
  */
 const DUSTY = 4;
 const RAIN_FAST_WIPE = 5;
+/** The sky light by place (world/sky-grid.ts): not on low (phones); `?skygrid=off` to compare. */
+const skyGridOn = (q: QualitySettings): boolean =>
+  q.name !== 'low' && urlParam('skygrid') !== 'off';
+
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
 
@@ -377,6 +383,8 @@ export class RallyGame {
   private surround?: CarSurround;
   /** Hill shadows past the shadow maps and sky light in valleys, baked in the background (world/terrain-light.ts). */
   private terrainLight?: TerrainLight;
+  /** The sky light by place (medium and high; `?skygrid=off`). */
+  private skyGrid?: SkyGrid;
   private hazeAcc = 0;
   private crew?: CarCrew;
   private readonly dirtBox = new Vector3();
@@ -474,7 +482,10 @@ export class RallyGame {
     private container: HTMLElement,
     readonly opts: GameOptions,
   ) {
+    if (skyGridOn(opts.quality)) enableSkyGrid();
     this.renderer = createRenderer(container, opts.quality);
+    // three counts a vertex shader's textures against the fragment shader's limit: leave room for the grid's one.
+    if (skyGridOn(opts.quality)) this.renderer.capabilities.maxTextures++;
     setCropAntialias(opts.quality.antialias);
     setVineAntialias(opts.quality.antialias);
     void bakeCropCards(this.renderer);
@@ -726,6 +737,15 @@ export class RallyGame {
       // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
       this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
     );
+    if (skyGridOn(q))
+      this.skyGrid = new SkyGrid(
+        this.renderer,
+        this.world,
+        this.env,
+        this.terrainJobs!,
+        canopyTone(this.treeLibrary, this.world),
+        spawn.position,
+      );
     if (q.farShadowSize > 0)
       this.far = new FarShadow(
         this.renderer,
@@ -991,6 +1011,8 @@ export class RallyGame {
       this.trunks.update(this.camera.position, performance.now(), Infinity);
       setTrunkShadeMap(this.trunks.map);
     }
+    // The sky light by place fills in the worker while the shaders compile.
+    const skyFilled = this.skyGrid?.fill(this.camera.position, frame);
     // Every caster's own shadow-pass material (as world/v2/mesh.ts): three's shared one switches program by draw order,
     // so one the warm-up missed compiled mid-stage (a 0.1-0.7 s stall).
     this.scene.traverse((o) => {
@@ -1008,6 +1030,7 @@ export class RallyGame {
     const warmTarget = this.post?.sceneTarget ?? null;
     this.renderer.setRenderTarget(warmTarget);
     await this.renderer.compileAsync(this.scene, this.camera);
+    await skyFilled;
     progress(0.98, 'First frame');
     const culled: Object3D[] = [];
     this.scene.traverse((o) => {
@@ -1363,6 +1386,7 @@ export class RallyGame {
         this.trunks.update(this.camera.position, performance.now(), Infinity);
         setTrunkShadeMap(this.trunks.map);
       }
+      await this.skyGrid?.fill(this.camera.position, frame);
       hooks.progress(0.9, 'First frame');
       await paint();
       this.frame(0);
@@ -2892,6 +2916,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const among = 1 - MathUtils.smoothstep(above, ...UNDER_TREES_HEIGHT);
     this.env.adapt(this.canopy.coverAt(p.x, p.z) * among);
     this.farForest?.update(p);
+    this.skyGrid?.update(p);
     const tl = this.terrainLight;
     if (tl && slack !== undefined && tl.strength < 1) {
       // Only in the time this frame has left over (it is the last background job): it never lengthens a frame; a
