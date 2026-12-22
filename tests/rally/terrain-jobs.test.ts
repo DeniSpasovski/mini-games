@@ -112,6 +112,18 @@ test('tiles built from the terrain worker are the tiles built inline', () => {
   sameTiles(testMap, 50, 1250, 150);
 }, 120000);
 
+test('a loading screen never waits for the worker on a map without a far ground', () => {
+  const world = new World(testMap);
+  // (ready, and never answers: `tick` is not called)
+  const fake = fakeJobs(new World(testMap));
+  const t = new TerrainRenderer(world, { viewDistance: 600, jobs: fake.jobs });
+  const p = world.road.at(50);
+  const focus = new Vector3(p.x, p.y + 1.5, p.z);
+  for (let i = 0; i < 400 && !t.update(focus, 40); i++);
+  expect(t.pending).toBe(0);
+  expect(fake.sent()).toBe(0);
+}, 120000);
+
 test('The Jackie: tiles built from the terrain worker are the tiles built inline', () => {
   // the start, the cemetery cut and the Queens Blvd tunnel
   sameTiles(jackieMap, 200, 7400, 3500);

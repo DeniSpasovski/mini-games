@@ -29,6 +29,7 @@ import {
 } from './park';
 import type { Site } from './sites';
 import { ROAD_LINES, ROAD_POINTS } from '../road-lines';
+import { stageAlong } from '../hairpin-line';
 
 /**
  * Park furniture and barriers OSM maps along the stage (`MapDef.features`, baked by scripts/realmap/features.py): picnic
@@ -118,6 +119,8 @@ export function osmFeaturesLandmark(map: MapDef, others: Landmark[]): Landmark {
   // The stage road (plan only: lateral queries need no heights): boards face it, colliders stay near it, and a
   // feature OSM puts on its verge steps back off it.
   let road: Road | undefined;
+  // (road-lines.ts measures along `vodnoBase`'s road: on the network map's stage line, the same places)
+  const along = map.network ? stageAlong : (a: number) => a;
   const rq = newRoadQuery();
   const edge = (x: number, z: number) => {
     road ??= new Road(map.road, () => 0);
@@ -144,7 +147,7 @@ export function osmFeaturesLandmark(map: MapDef, others: Landmark[]): Landmark {
         const side = r.side === 'left' ? 1 : -1;
         const pts: number[] = [];
         for (let a = r.from; ; a = Math.min(r.to, a + 2)) {
-          const p = road.at(a);
+          const p = road.at(along(a));
           const lat = side * (p.halfWidth + r.offset);
           pts.push(p.x + p.tz * lat, p.z - p.tx * lat);
           if (a >= r.to) break;
@@ -195,7 +198,7 @@ export function osmFeaturesLandmark(map: MapDef, others: Landmark[]): Landmark {
       const out: Placed[] = [];
       const side = pt.side === 'left' ? 1 : -1;
       for (let a = pt.at; a <= (pt.to ?? pt.at) + 1e-6; a += pt.every ?? 1) {
-        const p = r.at(a);
+        const p = r.at(along(a));
         const lat = side * (p.halfWidth + pt.offset);
         const x = p.x + p.tz * lat;
         const z = p.z - p.tx * lat;

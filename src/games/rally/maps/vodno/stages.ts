@@ -1,4 +1,9 @@
-import type { ClosureRule, StageDef, StageTemps } from '../shared/types';
+import type {
+  ClosureRule,
+  PropPlacement,
+  StageDef,
+  StageTemps,
+} from '../shared/types';
 import { VODNO_PARK } from './service-park';
 
 /**
@@ -21,6 +26,20 @@ const CLOSURES: ClosureRule = {
   setback: 4,
   stageMargin: 60,
 };
+
+/**
+ * The Vidikovec car park's wide east mouth (2 838-2 852 m, on the right): closed for the stage by a row of barriers
+ * across it 3.5 m in from the road's edge, a marshal behind it (the crowd in the lot: map.ts roadside).
+ */
+const VIDIKOVEC_CLOSED: PropPlacement[] = [
+  ...Array.from({ length: 6 }, (_, k): PropPlacement => ({
+    asset: 'road_barrier',
+    along: 2839.6 + k * 2.2,
+    lateral: -6.8,
+    rotY: 90,
+  })),
+  { asset: 'marshal', along: 2846, lateral: -8.6, rotY: 90 },
+];
 
 /**
  * Air and road temperature (°C, `[air, road]`) by season and time of day: hardcoded for the stage, researched (the
@@ -75,6 +94,7 @@ export const vodnoStages: StageDef[] = [
       splits: 3,
     },
     closures: CLOSURES,
+    props: VIDIKOVEC_CLOSED,
     servicePark: VODNO_PARK,
     cornerFans: { from: START + 150, to: FINISH - 150 },
     sources: [

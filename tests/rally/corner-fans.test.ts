@@ -47,9 +47,11 @@ describe.each(
     const q = newRoadQuery();
     const bad = fans
       .filter((i) => {
-        world.road.query(i.x, i.z, q);
+        world.stageRoad.query(i.x, i.z, q);
+        // (a junction marshal may step in to the edge where the land beside it falls away below the road)
+        const clear = i.asset === 'marshal' ? 1.3 : 3;
         return (
-          (q.found && q.distance < q.halfWidth + 3) ||
+          (q.found && q.distance < q.halfWidth + clear) ||
           world.buildings.contains(i.x, i.z, 0)
         );
       })

@@ -49,8 +49,9 @@ import {
  * rules, not per site - one height per junction, smooth profiles, clearances at every crossing, roads on their own
  * sections.
  */
+// (a stage on other ways of the network, `StageDef.line`, drives the same world: once per world)
 const NET_STAGES = ALL_MAPS.filter((m) => m.network).flatMap((m) =>
-  m.stages.map((s) => [s.id, m, s] as const),
+  m.stages.filter((s) => !s.line).map((s) => [s.id, m, s] as const),
 );
 /** Drawn terrain this far above a pavement shows through it (m). */
 const TERRAIN_OVER = 0.02;
@@ -60,7 +61,6 @@ const PAVED = /asphalt|concrete|tarmac|paint/;
 describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
   const t0 = performance.now();
   const world = new World(base, stage);
-  // (the map as this stage sees it: `MapDef.stageMap`)
   const map = { ...world.map, id: stage.id };
   const ms = performance.now() - t0;
   const net = world.gen.net!;
@@ -146,6 +146,12 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     }
     // (the map's own scatter: plants, rocks, litter - not the props and people placed on purpose)
     const natural = new Set(world.map.scatter.map((r) => r.asset));
+    // (a landmark's own plants are placed on purpose: Vodno's weeds on the sand piles across a closed side road)
+    const spot = (i: { asset: string; x: number; z: number }) =>
+      `${i.asset} ${i.x.toFixed(2)} ${i.z.toFixed(2)}`;
+    const placed = new Set(
+      world.landmarks.flatMap((l) => l.instances(world.analytic)).map(spot),
+    );
     const bad: string[] = [];
     for (const key of chunks) {
       const [cx, cz] = key.split(',').map(Number);
@@ -156,6 +162,7 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       ])
         if (
           natural.has(inst.asset) &&
+          !placed.has(spot(inst)) &&
           field.onPaving(inst.x, inst.z) &&
           // (a gravel road's grass tufts are its own)
           PAVED.test(field.top(inst.x, inst.z)?.surface ?? '') &&
@@ -386,9 +393,8 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     console.info(
       `[${map.id}] merges ${merges}, not on their host: ${bad}${at ? ` (first ${at})` : ''}`,
     );
-    // (a forest stage has no ramps)
-    if (!['pa-forest', 'de-forest'].includes(map.network!.pack))
-      expect(merges).toBeGreaterThan(0);
+    // (the parkway's ramps; a country road's side streets meet it at junctions; a forest stage has none)
+    if (map.network!.pack === 'nyc') expect(merges).toBeGreaterThan(0);
     expect(bad).toBe(0);
   });
 
@@ -541,16 +547,18 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       const mid = Math.min(1.5, (w.sec.paveL * scaleAt(w, i)) / 2);
       const [xi, zi] = at(w.sec.paveL - mid);
       n++;
-      const si = world.gen.sink!(xi, zi);
+      // (the v2 slab's own sink: a map's `terrain.meshSink` - Vodno's lots - may sink the drawn land deeper)
+      const si = field.meshSink(xi, zi);
       inside = Math.max(inside, si);
       if (si < (w.tpl.sink ?? SLAB_SINKS.asphalt) - 1e-6 && mid >= 1)
         insideBad++;
       if (w.sec.left[0]?.kind !== 'kerb') {
         const [xe, ze] = at(w.sec.paveL + 0.1);
         const se = field.meshSink(xe, ze);
-        // past the edge: only the verge drop, unless another pavement or a junction's / plaza's paving lies there
+        // past the edge: only the verge drop, unless another pavement, a paved gap or a junction's / plaza's paving lies there
         const inJunction =
           net.junctions.some((j) => inPolygon(j.poly, xe, ze)) ||
+          field.gapPaved(xe, ze) ||
           field.plazaDrawn(xe, ze, 0) !== undefined;
         // (or a step: land 0.6 m further out lies STEP_MIN lower, the drawn land drops to it - NetField.stepCut)
         const [xo, zo] = at(w.sec.paveL + 0.7);
@@ -593,7 +601,10 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       for (let d = w.cut0 + 2; d < w.al.length - w.cut1 - 2; d += 23) {
         const r = skirtRow(net, field, w, d, s === 0);
         rows++;
-        if (!r.open) closed++;
+        // (beside the paved median, `medianGores`, the edge runs on into its paving: closed by design)
+        const j = Math.round(d / (w.al.length / (w.al.n - 1)));
+        const median = s === 0 && (w.medianEdge?.gap[j] ?? 0) > 0;
+        if (!r.open && !median) closed++;
         expect(r.edge[1] - r.toe[1]).toBeCloseTo(SKIRT_DEPTH, 6);
         expect(
           Math.hypot(r.toe[0] - r.edge[0], r.toe[2] - r.edge[2]),
@@ -658,7 +669,9 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     console.info(
       `[${map.id}] survey: ${scaled} ways at their surveyed width, ${off} near it; ${net.debug.surveyed} profile samples on spot heights`,
     );
-    expect(scaled).toBeGreaterThan(100);
+    // (widths only where the survey has a roadbed map: NYC planimetrics)
+    if (sv.edges.some((e) => e.surveyWidth))
+      expect(scaled).toBeGreaterThan(100);
     expect(net.debug.surveyed).toBeGreaterThan(200);
   });
 
@@ -924,9 +937,10 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
       }
     }
     // (bores side by side share one row of zones: one portal zone per hall end at least)
-    if (!bores) return;
     const a = zones.filter((z) => (z.ends ?? 0) & 1).length;
     const b = zones.filter((z) => (z.ends ?? 0) & 2).length;
+    expect(zones.length > 0).toBe(bores > 0);
+    if (!bores) return;
     expect(a).toBeGreaterThan(0);
     expect(a).toBeLessThanOrEqual(bores);
     expect(b).toBeGreaterThan(0);

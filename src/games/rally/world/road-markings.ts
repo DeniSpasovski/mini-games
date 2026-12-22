@@ -40,6 +40,7 @@ export interface RoadPaint {
   lines: Paint;
   left: Paint;
   straight: Paint;
+  straightRight: Paint;
   /** Repairs (`kind: 'patch'`): pale re-laid asphalt and dark pothole fills. */
   patches: Paint;
   fills: Paint;
@@ -87,6 +88,7 @@ export function roadPaint(
     lines: empty(),
     left: empty(),
     straight: empty(),
+    straightRight: empty(),
     patches: empty(),
     fills: empty(),
     dim: empty(),
@@ -191,7 +193,14 @@ export function roadPaint(
           v: k,
         };
       });
-      quad(m.arrow === 'left' ? out.left : out.straight, rows);
+      quad(
+        m.arrow === 'left'
+          ? out.left
+          : m.arrow === 'straightRight'
+            ? out.straightRight
+            : out.straight,
+        rows,
+      );
     }
   }
   return out;
@@ -203,6 +212,7 @@ function paintMesh(
     | 'road_paint'
     | 'road_arrow_left'
     | 'road_arrow_straight'
+    | 'road_arrow_straight_right'
     | 'road_patch'
     | 'road_cracks',
   tone: number | Color = 1,
@@ -263,6 +273,7 @@ export function roadMarkingsMesh(world: World): Group | undefined {
     paintMesh(paint.lines, 'road_paint'),
     paintMesh(paint.left, 'road_arrow_left'),
     paintMesh(paint.straight, 'road_arrow_straight'),
+    paintMesh(paint.straightRight, 'road_arrow_straight_right'),
     paintMesh(paint.patches, 'road_patch'),
     // (a pothole fill: the same texture in fresh black bitumen)
     paintMesh(paint.fills, 'road_patch', 0.32),

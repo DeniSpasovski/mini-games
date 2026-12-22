@@ -35,6 +35,9 @@ import {
   BOARD_LEAN,
   BOARD_W,
   boardYaw,
+  PLATE_H,
+  PLATE_LIFT,
+  PLATE_W,
   type BoardPlan,
   type GantryPlan,
 } from './stage-signs';
@@ -520,6 +523,7 @@ function board(b: BoardPlan): {
   texture: Texture;
   faces: BufferGeometry[];
 } {
+  if (b.onBarrier) return plate(b, b.onBarrier.base);
   const base = -b.drop;
   const yaw = boardYaw(b.side);
   const lean = BOARD_LEAN;
@@ -575,6 +579,70 @@ function board(b: BoardPlan): {
     solid: solids,
     texture: boardTexture({ split: b.split, distance: b.distance }),
     faces: faces.map((g) => nonIndexed(g)),
+  };
+}
+
+/**
+ * A small split plate on top of a barrier (where an A-frame would stand behind it): a thin two-sided board on a
+ * short post and a clamp over the barrier top, turned towards the oncoming driver like the A-frame.
+ */
+function plate(
+  b: BoardPlan,
+  top: number,
+): {
+  solid: BufferGeometry[];
+  texture: Texture;
+  faces: BufferGeometry[];
+} {
+  const yaw = boardYaw(b.side);
+  const y0 = top - b.drop;
+  const at = (g: BufferGeometry): BufferGeometry =>
+    g.rotateY(yaw).translate(b.side * b.lateral, y0, 0);
+  const bottom = PLATE_LIFT;
+  const solids = [
+    // the board's grey backing, a little larger than the print
+    at(
+      solid(
+        new BoxGeometry(PLATE_W + 0.03, PLATE_H + 0.03, 0.025).translate(
+          0,
+          bottom + PLATE_H / 2,
+          0,
+        ),
+        '#d9dce0',
+      ),
+    ),
+    // the post up from the clamp
+    at(
+      solid(
+        new BoxGeometry(0.05, bottom + 0.06, 0.04).translate(
+          0,
+          (bottom - 0.06) / 2 + 0.03,
+          0,
+        ),
+        '#26282c',
+      ),
+    ),
+    // the clamp over the barrier top
+    at(
+      solid(
+        new BoxGeometry(0.22, 0.05, 0.1).translate(0, -0.015, 0),
+        '#26282c',
+      ),
+    ),
+  ];
+  const faces = [0, Math.PI].map((turn) =>
+    nonIndexed(
+      new PlaneGeometry(PLATE_W, PLATE_H)
+        .translate(0, bottom + PLATE_H / 2, 0.0135)
+        .rotateY(turn)
+        .rotateY(yaw)
+        .translate(b.side * b.lateral, y0, 0),
+    ),
+  );
+  return {
+    solid: solids,
+    texture: boardTexture({ split: b.split, distance: b.distance }),
+    faces,
   };
 }
 

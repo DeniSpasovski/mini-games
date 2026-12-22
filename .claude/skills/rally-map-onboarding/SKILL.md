@@ -83,7 +83,9 @@ Folder `src/games/rally/maps/<id>/` (copy `maps/test/` or the closest example): 
 - credits: `MapDef.sources` / `credits: data.meta.sources`, README table, `THIRD-PARTY.md`.
 
 Every other road meeting the stage road is joined and closed with barriers (junction rule), real data first: check the DEM and OSM
-against the pictures before hand-tuning anything. Set `country` (`'mk'` / `'us'`) so fans wave the right flag.
+against the pictures before hand-tuning anything. **Junctions one at a time:** build one, inspect it with `mesh=issues`, clear every
+hole, crack and ground showing through, then start the next
+([road mesh inspector](../rally-maps/road-mesh-inspector.md#each-junction-as-it-is-built)). Set `country` (`'mk'` / `'us'`) so fans wave the right flag.
 
 ## 4b. Real-data passes, then the detail pass
 
@@ -99,7 +101,8 @@ surfaces on the drawn terrain). Landmarks we draw are "ai-generated" in README a
 
 ## 5. Verify, and ask for eyes
 
-- `npm run test -- tests/rally/world.test.ts`, `release.test.ts`, `side-roads`, `water`, `junctions`; then `npx rstest integration-tests/rally/stage-<id>.test.ts`.
+- `npm run test -- tests/rally/world.test.ts`, `release.test.ts`, `side-roads`, `water`, `junctions`; then `npx rstest integration-tests/rally/stage-<id>.test.ts`
+  and `road-holes-<id>.test.ts` (v2 maps).
 - Map viewer `/games/rally/map-viewer.html?map=<id>&stage=<id>` (a click shows lat / lon and Google Maps / Street View links: use them to
   compare with the developer's pictures), drive `/games/rally/?stage=<id>&spawn=<m>&mute=1`.
 - Send the developer review shots and camera links (or one console line per spot, rally-maps "Owner review of many spots"); ask for pictures of anything that looks wrong. Cloud rendering is slow: wait for the LOADING text to go before a shot. Review shots go to

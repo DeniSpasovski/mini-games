@@ -240,6 +240,11 @@ const FLOWER_BED = { x: -498.3, z: 190.1, r: 2.9, h: 0.35 };
 /** ... the paved yard round it, from the road's edge to the lane behind it (state aerial 2024). */
 const YARD = [-501.7, 183.2, -495.2, 183.2, -495.2, 200.6, -501.7, 200.6];
 
+/** ... its paving, up to the lane's bend. */
+const YARD_PAVING = [
+  -501.7, 183.2, -494.9, 183.2, -495.25, 189, -495.2, 200.6, -501.7, 200.6,
+];
+
 /** ... levelled with the road's edge. */
 const FORECOURT: PadDef = {
   name: 'yard 2,090 m',
@@ -434,12 +439,15 @@ export const glasbachMap: MapDef = {
     // no rail on the right for the last stretch to the finish and past it: a grass verge with delineator posts (onboard
     // video, 2:24-2:26)
     mouthCorners: MOUTH_CORNERS,
+    levelForks: true,
+    // (the side street is cut in right below the road's edge)
+    edgeWalls: [{ from: 874, to: 904, side: 'right' }],
     // the raised round flower bed at 2,090 m right, its dark low wall on the road side (state aerial 2024)
     beds: [
       {
         ...FLOWER_BED,
         wall: { from: 130, to: 230, h: 0.6 },
-        paving: YARD,
+        paving: YARD_PAVING,
       },
     ],
     wallStyles: [

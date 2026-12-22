@@ -1,3 +1,4 @@
+import { SURFACINGS, type PropSpan } from './props';
 import type { EdgeData, NetworkData, NetworkPatch } from './types';
 
 /**
@@ -15,12 +16,16 @@ export interface PatchResult {
   heldLines: Set<string>;
   /** Edge sides `plainSide` leaves without a kerb or planted strip ("<edge>/<side>"), with their apron (m). */
   plainSides: Map<string, number>;
+  /** ... and how far from the stage road's barrier line their paving may run on to it (`plainSide` `gore`, m). */
+  plainGores: Map<string, number>;
   /** Edge sides `streetSide` keeps an ordinary street side ("<edge>/<side>"): never a median strip. */
   streetSides: Set<string>;
   /** Sand barrel rows per rigid nose from `cushion` ("<edge>/<side>" -> its noses' rows, by `nose`). */
   cushions: Map<string, { rows: number[]; nose: number }[]>;
   /** Jersey dividers from `divider` ("<edge>/<side>" -> [from, to] m along the edge). */
   dividers: Map<string, [number, number][]>;
+  /** Property spans per edge id (`stage` = the stage road) from `setProps`, in patch order. */
+  props: Map<string, PropSpan[]>;
   /** Painted gores from `paintGore` ("<edge>/<side>" -> [tip, wide end] m along the edge). */
   paintGores: Map<string, [number, number][]>;
   /** Structure overrides per edge id. */
@@ -42,9 +47,11 @@ export function applyPatches(
   const held = new Set<number>();
   const heldLines = new Set<string>();
   const plainSides = new Map<string, number>();
+  const plainGores = new Map<string, number>();
   const streetSides = new Set<string>();
   const cushions = new Map<string, { rows: number[]; nose: number }[]>();
   const dividers = new Map<string, [number, number][]>();
+  const props = new Map<string, PropSpan[]>();
   const paintGores = new Map<string, [number, number][]>();
   const structures = new Map<
     string,
@@ -120,6 +127,21 @@ export function applyPatches(
         else missing.push(p);
         break;
       }
+      case 'setProps': {
+        // (an unknown paving is reported like an unknown edge)
+        if (
+          (p.edge !== 'stage' && !ids.has(p.edge)) ||
+          (p.material !== undefined && !SURFACINGS[p.material])
+        ) {
+          missing.push(p);
+          break;
+        }
+        const { op: _op, edge: _edge, note: _note, ...span } = p;
+        const l = props.get(p.edge) ?? [];
+        l.push(span);
+        props.set(p.edge, l);
+        break;
+      }
       case 'setLanes': {
         const e = ids.get(p.edge);
         if (!e) {
@@ -150,9 +172,11 @@ export function applyPatches(
         else missing.push(p);
         break;
       case 'plainSide':
-        if (ids.has(p.edge))
+        if (ids.has(p.edge)) {
           plainSides.set(`${p.edge}/${p.side}`, p.apron ?? 0);
-        else missing.push(p);
+          if (p.gore !== undefined)
+            plainGores.set(`${p.edge}/${p.side}`, p.gore);
+        } else missing.push(p);
         break;
       case 'streetSide':
         if (ids.has(p.edge)) streetSides.add(`${p.edge}/${p.side}`);
@@ -238,9 +262,11 @@ export function applyPatches(
     held,
     heldLines,
     plainSides,
+    plainGores,
     streetSides,
     cushions,
     dividers,
+    props,
     paintGores,
     structures,
     missing,
