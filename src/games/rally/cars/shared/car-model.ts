@@ -106,10 +106,8 @@ import { carEnv } from '../../engine/world-shading';
  * reused by every car; only the paint is per car.
  */
 export interface CarModelOptions {
-  /** Livery seed (0 = the car's default paint). */
-  seed?: number;
-  /** Override base paint colour. */
-  paint?: string;
+  /** Livery number (cars/shared/livery.ts; 0 = the car's default). */
+  livery?: number;
   /** Rally door plates (number + rally name) on both front doors; none if omitted. */
   badge?: RallyBadge;
   /** Fitted tyre compound (tread, rim size, compound ring); none = plain default-size tyre (tool pages). */
@@ -550,6 +548,8 @@ export class CarModel {
   /** Rims of the car's wheel GLBs in unit space once loaded (STL wheels), by file. */
   private stlRims = new Map<string, BufferGeometry>();
   private rimMat: MeshStandardMaterial;
+  /** The livery's own wheel colour. */
+  private liveryRim?: string;
   /** Rim material for a wheel GLB with its own vertex colours (two-tone rims): white, the colours come from the mesh. */
   private rimColoredMat?: MeshStandardMaterial;
   private calMat: MeshStandardMaterial;
@@ -618,9 +618,9 @@ export class CarModel {
     this.body.position.y = -p.comHeight;
     this.root.add(this.body);
 
-    const info = liveryInfo(def, opts.seed ?? 0, opts.paint);
+    const info = liveryInfo(def, opts.livery ?? 0);
     this.livery = info;
-    this.crewLivery = crewLivery(def, info, opts.seed ?? 0);
+    this.crewLivery = crewLivery(def, info);
     const satin = def.model.paintFinish === 'satin';
     const plainMat = new MeshPhysicalMaterial({
       color: new Color(info.base),
@@ -650,7 +650,10 @@ export class CarModel {
       false,
       def.model.rim.finish === 'satin',
     );
-    this.owned.push(plainMat, rimMat);
+    // The car's `liveryParts` in a livery with a colour of their own.
+    const partsMat = info.parts ? plainMat.clone() : plainMat;
+    if (info.parts) partsMat.color.set(info.parts);
+    this.owned.push(plainMat, partsMat, rimMat);
     this.rimMat = rimMat;
 
     const addParts = (g: CarPartGeometry) => [
@@ -691,8 +694,7 @@ export class CarModel {
           this.atlasMaterial(
             custom.atlas,
             info,
-            opts.seed ?? 0,
-            def.model.paintFinish ?? 'gloss',
+            info.finish ?? def.model.paintFinish ?? 'gloss',
           ),
         ),
         ...addParts(built.parts),
@@ -713,8 +715,7 @@ export class CarModel {
             ? this.atlasMaterial(
                 atlas,
                 info,
-                opts.seed ?? 0,
-                def.model.gltf?.matte ? 'matte' : 'gloss',
+                info.finish ?? (def.model.gltf?.matte ? 'matte' : 'gloss'),
               )
             : plainMat,
         ),
@@ -754,16 +755,17 @@ export class CarModel {
             const atlas = def.model.gltf?.atlas;
             const matte = def.model.gltf?.matte;
             const painted: Mesh[] = [];
+            const ownLook = info.design === 'own' || info.design === 'team';
             if (atlas) {
               const mat = this.atlasMaterial(
                 atlas,
                 info,
-                opts.seed ?? 0,
-                matte
-                  ? 'matte'
-                  : def.model.gltf?.metallic
-                    ? 'metallic'
-                    : 'gloss',
+                info.finish ??
+                  (matte
+                    ? 'matte'
+                    : def.model.gltf?.metallic
+                      ? 'metallic'
+                      : 'gloss'),
               );
               // The livery goes on the body; named parts (glass, trim, lamps...) keep
               // their own materials, so the paint can never bleed onto them.
@@ -775,7 +777,9 @@ export class CarModel {
                 const part =
                   name === 'recess'
                     ? (recess ??= this.recessMaterial(mat))
-                    : partMaterial(name);
+                    : !ownLook && def.model.gltf?.liveryParts?.includes(name)
+                      ? partsMat
+                      : partMaterial(name);
                 // A car with its own glass tint (and a modelled cockpit) gets see-through windows.
                 mesh.userData.partName = name;
                 mesh.material =
@@ -797,8 +801,9 @@ export class CarModel {
               });
             }
             for (const r of def.model.gltf?.recolor ?? []) {
+              if (r.design && r.design !== info.design) continue;
               const paintMat = new MeshPhysicalMaterial({
-                color: new Color(r.color),
+                color: new Color(ownLook || r.design ? r.color : info.base),
                 metalness: 0.25,
                 roughness: 0.42,
                 clearcoat: 1,
@@ -884,7 +889,8 @@ export class CarModel {
     // Wheels: tyre (size + tread per compound) + rim + brakes, see buildWheelSet. A converted STL rim
     // (model.wheelModel) swaps in once loaded; its brake discs are built right away.
     this.tyre = opts.tyre ?? null;
-    rimMat.color.set(rimColorFor(def.model, this.tyre));
+    this.liveryRim = info.rim;
+    rimMat.color.set(this.rimColor());
     const wheelModel = wheelModelFor(def.model, this.tyre);
     let wheelsLoaded: Promise<unknown> = Promise.resolve();
     this.calMat = caliperMat;
@@ -1037,14 +1043,13 @@ export class CarModel {
   private atlasMaterial(
     atlas: CarAtlas,
     info: LiveryInfo,
-    seed: number,
     finish: PaintFinish,
   ): MeshPhysicalMaterial {
     const matte = finish === 'matte';
     const canvas = document.createElement('canvas');
     canvas.width = atlas.width;
     canvas.height = atlas.height;
-    atlas.paint(canvas.getContext('2d')!, info, seed);
+    atlas.paint(canvas.getContext('2d')!, info);
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
     map.flipY = false; // glTF UV convention
@@ -1447,6 +1452,10 @@ export class CarModel {
     };
   }
 
+  private rimColor(): string {
+    return this.liveryRim ?? rimColorFor(this.def.model, this.tyre);
+  }
+
   private rimColored(): MeshStandardMaterial {
     if (!this.rimColoredMat) {
       this.rimColoredMat = createRimMaterial(0xffffff, true);
@@ -1460,7 +1469,7 @@ export class CarModel {
    * compound changed, so the tyre materials are rebuilt too (else they are kept: no program delete / recompile).
    */
   private refreshWheels(compound = false): void {
-    this.rimMat.color.set(rimColorFor(this.def.model, this.tyre));
+    this.rimMat.color.set(this.rimColor());
     const tyreMats = this.tyreMaterials(compound);
     this.dusty?.setLod(this.lod);
     for (const g of this.wheelGroups) {

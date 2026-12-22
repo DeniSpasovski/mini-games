@@ -196,7 +196,7 @@ export interface GameOptions {
   /** The stage driven on it (default: the map's first). */
   stage?: StageDef;
   carId: string;
-  /** Livery seed. */
+  /** Livery number (cars/shared/livery.ts). */
   livery: number;
   /** Fitted tyre compound (the stage's recommended one unless the player picked another). */
   tyre: TyreId;
@@ -788,7 +788,7 @@ export class RallyGame {
       this.world.roadSpawn(this.world.stage.start).position.y,
     );
     this.model = new CarModel(this.car, {
-      seed: this.opts.livery,
+      livery: this.opts.livery,
       tyre: this.opts.tyre,
     });
     this.scene.add(this.model.root);

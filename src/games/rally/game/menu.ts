@@ -1,5 +1,5 @@
 import { sourceListHtml } from '../../../shared/about';
-import { carName, CARS, DEFAULT_CAR } from '../cars';
+import { ALL_CARS, carName, CARS, DEFAULT_CAR } from '../cars';
 import {
   clampCarNumber,
   MAX_CAR_NUMBER,
@@ -7,6 +7,13 @@ import {
   rallyName,
   type RallyBadge,
 } from '../cars/shared/rally-badge';
+import {
+  customColor,
+  customLivery,
+  liveryName,
+  liveryOrder,
+  validLivery,
+} from '../cars/shared/livery';
 import type { CarDef } from '../cars/shared/types';
 import {
   loadQuality,
@@ -452,7 +459,10 @@ class MainMenu {
   private driveFilter: DriveFilter = 'all';
   /** The detail card (`.menu-side-card` / `.menu-times-card`) is minimized to its tab, kept while moving between screens. */
   private cardMin = false;
-  private livery: number;
+  /** Last own colour per car this visit, offered again when the player comes back to "Custom colour". */
+  private readonly ownColour = new Map<string, string>();
+  /** Repaint waiting for the colour picker to rest. */
+  private paintWait = 0;
   /** Setup screen choices for one map + car (anything else resets to the stage recommendation, nothing is saved). */
   private pick: {
     map: string;
@@ -482,7 +492,7 @@ class MainMenu {
       // The last picked stage (settings `map`: the stored name stays, the value is a stage id).
       STAGES.findIndex((m) => m.id === (this.settings.map || DEFAULT_STAGE)),
     );
-    // The last picked car (settings `car`); a hidden or unknown id falls back to the default car and its first livery.
+    // The last picked car (settings `car`); a hidden or unknown id falls back to the default car.
     const saved = CARS.findIndex((c) => c.id === this.settings.car);
     this.carIndex =
       saved >= 0
@@ -491,7 +501,6 @@ class MainMenu {
             0,
             CARS.findIndex((c) => c.id === DEFAULT_CAR),
           );
-    this.livery = saved >= 0 ? this.settings.livery : 0;
 
     this.root.className = 'menu-root';
     this.root.innerHTML = `
@@ -1273,20 +1282,11 @@ class MainMenu {
       ${this.setupSummary()}
       <div class="menu-livery">
         <button class="menu-btn small" data-a="setup">Setup car</button>
-        <span class="menu-livery-label">Livery</span>
-        <button class="menu-btn small" data-a="livery-" title="← key">‹</button>
-        <b>${this.livery + 1}</b>
-        <button class="menu-btn small" data-a="livery+" title="→ key">›</button>
       </div>`;
+    specs.querySelector('.menu-livery')!.prepend(this.liveryPicker());
     specs
       .querySelector('[data-a="setup"]')!
       .addEventListener('click', () => this.show('setup'));
-    specs
-      .querySelector('[data-a="livery-"]')!
-      .addEventListener('click', () => this.setLivery(this.livery - 1));
-    specs
-      .querySelector('[data-a="livery+"]')!
-      .addEventListener('click', () => this.setLivery(this.livery + 1));
 
     // Wide screens: the description sits in a card right of the car list; phones keep it under the list.
     const beside = this.sideCard(specs, filter);
@@ -1298,6 +1298,75 @@ class MainMenu {
         ['Start stage ›', () => this.start(), true],
       ),
     );
+  }
+
+  /** The picked car's livery number (cars/shared/livery.ts), remembered per car. */
+  private get livery(): number {
+    return validLivery(this.car, this.settings.liveries[this.car.id] ?? 0);
+  }
+
+  /**
+   * Livery row: a dropdown with the car's liveries, its plain colours and "Custom colour" (arrows step through the same
+   * list), and a swatch of the body colour that is a colour picker on "Custom colour".
+   */
+  private liveryPicker(): HTMLElement {
+    const { paints } = this.car.model;
+    const own = customColor(this.livery);
+    const options = (graphics: boolean) =>
+      paints
+        .map((p, i) =>
+          !!p.design === graphics
+            ? `<option value="${i}"${i === this.livery ? ' selected' : ''}>${p.name}</option>`
+            : '',
+        )
+        .join('');
+    const group = (label: string, list: string) =>
+      list && `<optgroup label="${label}">${list}</optgroup>`;
+    const el = div('menu-paint');
+    el.innerHTML = `
+      <button class="menu-btn small" data-a="livery-" title="← key">‹</button>
+      <div class="menu-select">
+        ${
+          own
+            ? `<input type="color" class="menu-swatch" value="${own}" aria-label="Pick your colour" title="Pick your colour">`
+            : `<i class="menu-swatch" style="background:${paints[this.livery].base}"></i>`
+        }
+        <select aria-label="Livery">
+          ${group('Liveries', options(true))}
+          ${group('Colours', options(false))}
+          <option value="custom"${own ? ' selected' : ''}>Custom colour</option>
+        </select>
+      </div>
+      <button class="menu-btn small" data-a="livery+" title="→ key">›</button>`;
+    el.querySelector('[data-a="livery-"]')!.addEventListener('click', () =>
+      this.stepLivery(-1),
+    );
+    el.querySelector('[data-a="livery+"]')!.addEventListener('click', () =>
+      this.stepLivery(1),
+    );
+    const select = el.querySelector('select')!;
+    select.addEventListener('change', () => {
+      this.setLivery(
+        select.value === 'custom' ? this.ownLivery() : Number(select.value),
+      );
+      // The screen was rebuilt: keep the keyboard on the dropdown.
+      this.root
+        .querySelector<HTMLElement>('.menu-paint select')
+        ?.focus({ preventScroll: true });
+    });
+    const picker = el.querySelector('input');
+    const repaint = (): void => {
+      this.saveLivery(customLivery(picker!.value));
+      this.showSetupCar();
+    };
+    // Fires all the time while the player drags in the picker: repaint the car once they rest, and leave the screen (and
+    // the open picker) alone. Closing the picker repaints at once, before the player can start or change car.
+    picker?.addEventListener('input', () => {
+      clearTimeout(this.paintWait);
+      this.paintWait = window.setTimeout(repaint, 150);
+    });
+    picker?.addEventListener('change', repaint);
+    return el;
   }
 
   /** The showroom car as it will run: its livery, the picked tyre compound and the suspension preset's ride height. */
@@ -1588,9 +1657,37 @@ class MainMenu {
     this.show('car');
   }
 
+  /** The car's own colour: the last one picked, else a start from the paint it wears. */
+  private ownLivery(): number {
+    return customLivery(
+      this.ownColour.get(this.car.id) ??
+        customColor(this.livery) ??
+        this.car.model.paints[this.livery].base,
+    );
+  }
+
+  /** Remember the car's livery (at once: the menu may be left without starting a stage). */
+  private saveLivery(n: number): void {
+    clearTimeout(this.paintWait);
+    // Keep the own colour the car wore until now too (it may come from an earlier visit).
+    const own = customColor(n) ?? customColor(this.livery);
+    if (own) this.ownColour.set(this.car.id, own);
+    const liveries = { ...this.settings.liveries, [this.car.id]: n };
+    this.settings = { ...this.settings, liveries };
+    saveSettings({ liveries });
+  }
+
   private setLivery(n: number): void {
-    this.livery = Math.max(0, n);
+    this.saveLivery(n);
     this.show('car');
+  }
+
+  /** Step through the dropdown's list (wraps; the custom colour is the last entry). */
+  private stepLivery(d: number): void {
+    const order = liveryOrder(this.car);
+    const n = order.length;
+    const at = customColor(this.livery) ? n : order.indexOf(this.livery);
+    this.setLivery(order[(at + d + n + 1) % (n + 1)] ?? this.ownLivery());
   }
 
   private start(): void {
@@ -1607,7 +1704,7 @@ class MainMenu {
       season: season === stageSeason(this.map) ? undefined : season,
       weather: this.weather === 'dry' ? undefined : this.weather,
     };
-    saveSettings({ map: r.stage, car: r.car, livery: r.livery });
+    saveSettings({ map: r.stage, car: r.car });
     this.done(r);
   }
 
@@ -1627,7 +1724,8 @@ class MainMenu {
     const focusedButton =
       document.activeElement instanceof HTMLButtonElement ||
       document.activeElement instanceof HTMLSelectElement ||
-      document.activeElement instanceof HTMLAnchorElement;
+      document.activeElement instanceof HTMLAnchorElement ||
+      document.activeElement?.matches('input[type="color"]');
     if (e.code === 'Enter' && !focusedButton)
       this.panel.querySelector<HTMLElement>('[data-primary]')?.click();
   }
@@ -1684,7 +1782,7 @@ class MainMenu {
     } else if (s === 'map' && (a === 'left' || a === 'right')) {
       this.stepTime(a === 'left' ? -1 : 1);
     } else if (s === 'car' && (a === 'left' || a === 'right')) {
-      this.setLivery(this.livery + (a === 'left' ? -1 : 1));
+      this.stepLivery(a === 'left' ? -1 : 1);
     } else if (a === 'confirm' || a === 'start') {
       activateFocused(this.panel);
     } else {
@@ -2046,6 +2144,12 @@ const SHORT_SCREEN_HEIGHT = 560;
 /** A stage that climbs less than this (m) shows no second, colder temperature on Select stage. */
 const MIN_RISE = 50;
 
+/** Livery name of a saved run (empty for a car that is gone). */
+function runLivery(r: RunRecord): string {
+  const car = ALL_CARS.find((c) => c.id === r.car);
+  return car ? liveryName(car, r.livery) : '';
+}
+
 /**
  * Stage results, 10 rows at most (current runs first, older versions fill the rest), toggle
  * "All cars" / "<this car>". `run` is highlighted; if it's outside the top 10 its row is
@@ -2087,7 +2191,7 @@ export function buildLeaderboard(
       const cls = r === run ? ' class="me"' : old ? ' class="old"' : '';
       return (
         `<tr${cls}><td rowspan="2">${old ? oldRunLabel(r, cur) : i + 1}</td><td>${formatTime(r.time)}${r.penalty ? ` <span class="pen">(+${r.penalty}s)</span>` : ''}</td>` +
-        `<td>${r === run ? '<b>YOU</b> ' : ''}${carName(r.car)}${r.date ? ` <small>#${r.livery + 1}</small>` : ''}</td>` +
+        `<td>${r === run ? '<b>YOU</b> ' : ''}${carName(r.car)}${r.date ? ` <small>${runLivery(r)}</small>` : ''}</td>` +
         `<td class="set">${tyreCol(r)}</td><td class="set">${suspCol(r)}</td><td class="set">${gearCol(r)}</td>` +
         `<td>${i && !old ? `+${(r.time - lead).toFixed(2)}` : ''}</td></tr>` +
         `<tr class="${r === run ? 'me ' : old ? 'old ' : ''}sec"><td colspan="6">${

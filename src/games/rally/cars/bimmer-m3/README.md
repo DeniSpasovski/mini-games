@@ -3,7 +3,7 @@
 A lowered E46 coupe (tuning / street version) converted from a **CC BY 1:33 print model**: one shell split into parts (glass, lamps,
 kidneys, intakes, mirrors, exhaust, underbody, arch wells), the model's own 8-spoke rim under the game's tyres, and its lowered
 street stance (floor 6.7 cm). In game it is **Bimmer M3**; the id stays `bimmer_m3`. RWD V8, 1180 kg, staggered street wheels
-(245/40 R18 front, 265/40 R18 rear like the V8 M3; gravel 205/65 R16). Wears the **M3 ALMS livery**, fitted to this body.
+(245/40 R18 front, 265/40 R18 rear like the V8 M3; gravel 205/65 R16). Wears the **M3 ALMS livery** by default; shares its liveries with the GT2 (`shared/designs/`) and has plain factory colours.
 Released (no `hideInProd` in `CARS_LIST`).
 
 ![Front three-quarter](screenshots/front-34.jpg)
@@ -42,7 +42,7 @@ home tyre + set-up, 2026-10-04): `straight()` in `integration-tests/rally/handli
 | File                | What                                                                                                     |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | `bimmer-m3.ts`      | `CarDef`: RWD V8 drivetrain with this body's wheelbase / size / hull / street tyres, fallback body, glTF |
-| `livery.ts`         | body atlas painter: the M3 ALMS livery, hood outline fitted to this mesh, matte black arch patch         |
+| `livery.ts`         | body atlas painter: this car's measurements for the shared Bimmer liveries, matte black arch patch       |
 | `model.source.json` | converter settings (axes, scale, offset, wheel cut, atlas) and `parts` (material picks)                  |
 
 ## Credits and licence

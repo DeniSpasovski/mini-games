@@ -184,7 +184,14 @@ export const zastava101: CarDef = {
     downforceArea: 0,
   },
   model: {
-    paint: '#004225', // British racing green
+    paints: [
+      { name: 'English green', base: '#004225' },
+      { name: 'White', base: '#e6e4da' },
+      { name: 'Signal red', base: '#b01c1c' },
+      { name: 'Crystal blue', base: '#5f93bd' },
+      { name: 'Dark blue', base: '#1b2b4f' },
+      { name: 'Dark brown', base: '#4a2d20' },
+    ],
     rim: { color: '#7c8084', spokes: 10, style: 'steel' },
     custom: { atlas: zastavaAtlas, build: buildZastavaBody },
     // Rally plate: middle of the front door, just under the beltline.

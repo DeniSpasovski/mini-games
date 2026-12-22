@@ -565,19 +565,66 @@ html.touch .menu-btn.big kbd {
 }
 .menu-livery {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-top: 12px;
   font-size: 14px;
   color: var(--ui-text-off);
 }
-.menu-livery-label {
-  margin-left: 8px;
+/* Low screens (phones held sideways): the card scrolls, so livery and set-up come before the description. */
+@media (min-width: 800px) and (max-height: 559px) {
+  .menu-side-card:has(> .menu-livery) {
+    display: flex;
+    flex-direction: column;
+  }
+  .menu-side-card:has(> .menu-livery) > * {
+    flex-shrink: 0;
+  }
+  .menu-side-card > .menu-card-min {
+    order: -2;
+  }
+  .menu-side-card > .menu-livery {
+    order: -1;
+    margin: 0 0 12px;
+  }
 }
-.menu-livery b {
-  min-width: 20px;
-  text-align: center;
-  color: var(--ui-text);
+/* Livery dropdown between its step arrows, a swatch of the body colour in front (the colour picker on "Custom colour"). */
+.menu-paint {
+  display: flex;
+  flex: 1 0 100%;
+  max-width: 320px;
+  align-items: center;
+  gap: 6px;
+}
+.menu-paint .menu-select {
+  flex: 1;
+}
+.menu-paint .menu-select select {
+  width: 100%;
+  min-width: 0;
+}
+.menu-select .menu-swatch {
+  position: absolute;
+  left: 11px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--ui-text-2);
+  background: none;
+  appearance: none;
+}
+.menu-select input.menu-swatch {
+  left: 6px;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+}
+.menu-swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.menu-swatch::-webkit-color-swatch {
+  border: 0;
 }
 .menu-number {
   display: flex;
@@ -1074,7 +1121,8 @@ html.touch .menu-btn.big kbd {
   transform: translateY(-2px) rotate(45deg);
   pointer-events: none;
 }
-.menu-time select {
+.menu-time select,
+.menu-paint select {
   width: auto;
   min-width: 11em;
   padding: 7px 32px 7px 38px;
@@ -1089,13 +1137,15 @@ html.touch .menu-btn.big kbd {
   text-transform: uppercase;
   cursor: pointer;
 }
-.menu-time select option {
+.menu-time select option,
+.menu-paint select :is(option, optgroup) {
   background: var(--ui-raised-solid);
   color: var(--ui-text);
   font: 500 15px var(--ui-font-body);
   text-transform: none;
 }
-.menu-time select:focus-visible {
+.menu-time select:focus-visible,
+.menu-paint select:focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 1px;
 }

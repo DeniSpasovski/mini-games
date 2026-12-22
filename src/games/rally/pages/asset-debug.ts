@@ -423,7 +423,7 @@ shell.addHelp(
 
 /**
  * Only the controls the picked kind uses (the others keep their URL value): props = seed, variant, LOD,
- * instances, wire, bounds, colliders; trees = seed, variant, instances, season, leaves; cars = livery seed;
+ * instances, wire, bounds, colliders; trees = seed, variant, instances, season, leaves; cars = livery number;
  * textures = repeat. `variants` / `lods` = the picked asset's counts.
  */
 function showOptions(
@@ -439,7 +439,7 @@ function showOptions(
   seedNote.hidden = kind === 'tex';
   seedNote.textContent =
     kind === 'car'
-      ? 'The livery (0 and up).'
+      ? 'The livery number (0 and up).'
       : '-1 = the in-world seed of the variant.';
   show(variantCtl, (asset || tree) && variants > 1);
   variantCtl.setRange(0, Math.max(0, variants - 1));
@@ -817,7 +817,7 @@ function showTexture(id: TextureId, reframe: boolean): void {
 function showCar(carId: string, reframe: boolean): void {
   // Unknown / hidden (test-only, published build) ids fall back to the default car.
   const def = getCar(carId);
-  const model = new CarModel(def, { seed: Math.max(0, state.seed) });
+  const model = new CarModel(def, { livery: Math.max(0, state.seed) });
   model.root.position.y = def.physics.comHeight;
   holder.add(model.root);
   void model.ready.then(loadingPlate(def.name));
@@ -826,7 +826,7 @@ function showCar(carId: string, reframe: boolean): void {
     triangles: model.triangleCount().toLocaleString(),
     livery: Math.max(0, state.seed),
   });
-  desc.innerHTML = `${def.description}<br/><a href="car-viewer.html?car=${encodeURIComponent(def.id)}&seed=${Math.max(0, state.seed)}">Open in car viewer →</a>`;
+  desc.innerHTML = `${def.description}<br/><a href="car-viewer.html?car=${encodeURIComponent(def.id)}&livery=${Math.max(0, state.seed)}">Open in car viewer →</a>`;
   if (reframe) frame(new Vector3(2, 1.5, 4.2), new Vector3(0, 0.7, 0));
   disposeCurrent = () => model.dispose();
 }
