@@ -657,6 +657,8 @@ export class TerrainGenerator {
         map.cityStreets,
       ));
       const field = (this.netField = new NetField(net, natural));
+      if (map.road.rockCuts?.stretches?.some((st) => st.mouth))
+        field.rockFace = (x, z) => this.rockFaceAt(x, z);
       const foot = net.ways.filter((w) => w.tpl.footpath && !w.internal);
       if (foot.length)
         this.trails = new PathNetwork(
@@ -3164,24 +3166,44 @@ export class TerrainGenerator {
     // never taller than the land, `face` below).
     const min = wall ? Math.min(rc.minRise, wall.height * 0.55) : rc.minRise;
     if (!(rise > min)) return 0;
+    const st = this.rockCutStretch(along, side);
     if (
       !wall &&
       (rc.exclude?.some(([a, b]) => along > a && along < b) ||
-        (rc.stretches && !this.rockCutStretch(along, side)))
+        (rc.stretches && !st))
     )
       return 0;
-    return smoothstep(min, min + (wall ? 1 : 1.5), rise) * this.mouthFade(x, z);
+    return (
+      smoothstep(min, min + (wall ? 1 : 1.5), rise) *
+      this.mouthFade(x, z, st?.mouth)
+    );
+  }
+
+  /**
+   * 0..1: how much of a rock face that runs close to a side road's mouth (its stretch's `mouth`) stands at (x, z): there
+   * a network lane's bank does not lay the face back (`NetField.rockFace`).
+   */
+  private rockFaceAt(x: number, z: number): number {
+    const q = this.road.query(x, z, this.q);
+    const st = q.found && this.rockCutStretch(q.along, q.lateral);
+    if (!st || !st.mouth) return 0;
+    const rise = this.naturalHeight(x, z) - q.height;
+    const w = this.rockCutWeightAt(x, z, rise, q.along, q.lateral);
+    // (out of the lane's bank over the first metres, and only where the face is all rock: no hump of the land beside the
+    // mouth in front of it, no step across the slope behind)
+    return smoothstep(0.7, 1, w) * smoothstep(0, MOUTH_END, q.along - st.from);
   }
 
   /**
    * 0..1: how far a cut's bank keeps its face at (x, z) beside the mouth of another road (1 = clear of every mouth):
-   * the bank opens over 3-14 m from the side road's edge (map paths, or the network's side roads on `carvedLand`).
+   * the bank opens over `open` m from the side road's edge (map paths, or the network's side roads on `carvedLand`).
    */
-  mouthFade(x: number, z: number): number {
+  mouthFade(x: number, z: number, open: [number, number] = MOUTH_OPEN): number {
     let w = 1;
     if (this.paths) {
       const pq = this.paths.query(x, z, this.pq, undefined, this.roadOnGround);
-      if (pq.found) w *= smoothstep(3, 14, pq.distance - pq.halfWidth);
+      if (pq.found)
+        w *= smoothstep(open[0], open[1], pq.distance - pq.halfWidth);
     }
     if (this.sideWays) {
       const pq = this.sideWays.query(x, z, this.pq);
@@ -3190,7 +3212,7 @@ export class TerrainGenerator {
         w *=
           pq.halfWidth * 2 <= FOOT_WIDTH
             ? smoothstep(FOOT_FADE[0], FOOT_FADE[1], pq.distance - pq.halfWidth)
-            : smoothstep(3, 14, pq.distance - pq.halfWidth);
+            : smoothstep(open[0], open[1], pq.distance - pq.halfWidth);
     }
     return w;
   }
@@ -3339,14 +3361,12 @@ export class TerrainGenerator {
     const wall = this.rockCutWall(along, side);
     if (wall) return hw + wall.offset + WALL_GAP;
     const st = this.rockCutStretch(along, side);
-    const foot =
-      st?.foot === undefined
-        ? r.rockCuts!.foot
-        : st.footEnd === undefined
-          ? st.foot
-          : st.foot +
-            (st.footEnd - st.foot) * smoothstep(st.from, st.to, along);
-    return hw + r.shoulder + foot;
+    const foot = st?.foot ?? r.rockCuts!.foot;
+    return (
+      hw +
+      r.shoulder +
+      (typeof foot === 'number' ? foot : footAlong(foot, along))
+    );
   }
 
   /**
@@ -4243,14 +4263,16 @@ export class TerrainGenerator {
     const sh = this.map.road.shoulder;
     const far = Math.max(
       rc.foot,
-      ...(rc.stretches ?? []).map((t) => t.foot ?? 0),
+      ...(rc.stretches ?? []).map(({ foot = 0 }) =>
+        typeof foot === 'number' ? foot : Math.max(...foot.map((p) => p[1])),
+      ),
     );
     if (edge < sh || edge > sh + far + 2.5) return;
     const q = this.road.query(x, z, this.sq);
     if (!q.found) return;
     // (a retaining wall's foot is the grass verge)
     if (this.rockCutWall(q.along, q.lateral)) return;
-    const foot = this.rockCutStretch(q.along, q.lateral)?.foot ?? rc.foot;
+    const foot = this.rockCutFoot(0, q.along, q.lateral) - sh;
     const w =
       this.rockCutWeightAt(
         x,
@@ -4816,6 +4838,19 @@ function outlineDistance(poly: number[], x: number, z: number): number {
 }
 
 /** The side roads of a network definition (its edges with the patches' drops and additions; no stage), and the mouths of its footpaths up from the stage road. */
+/** A side road's mouth opens a cut's bank over this distance from its edge (m, `mouthFade`). */
+const MOUTH_OPEN: [number, number] = [3, 14];
+/** A rock face beside a mouth (its stretch's `mouth`) rises out of the lane's bank over its first metres (m along). */
+const MOUTH_END = 4;
+
+/** A rock face's foot (m past the verge) `along` m along the road, on its stretch's [m along, foot] points. */
+function footAlong(points: [number, number][], along: number): number {
+  const k = points.findIndex((p) => p[0] >= along);
+  if (k <= 0) return (k ? points[points.length - 1] : points[0])[1];
+  const [a, b] = [points[k - 1], points[k]];
+  return a[1] + ((b[1] - a[1]) * (along - a[0])) / (b[0] - a[0]);
+}
+
 /** A footpath from the stage road opens its cut's bank this far up it (m, `netSideWays`) ... */
 const FOOT_MOUTH = 12;
 /** ... over this distance from its edge (m, `mouthFade`). */

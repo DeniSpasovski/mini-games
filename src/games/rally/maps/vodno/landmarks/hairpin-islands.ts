@@ -189,6 +189,13 @@ export const PAINT_LINES: number[][] = [
   [0.15, 2160.42, -49.59, 2162.74, -51.18, 2163.80, -44.03, 2158.11, -48.00, 2160.42, -49.59],
 ];
 
+/**
+ * The left-or-right arrow in the lane down to the junction, before the paver island's nose (the aerial, Street View): its
+ * middle, half way between the lane's lines, and the way the lane drives there (world x, z).
+ */
+const LANE_ARROW = { x: 2116.6, z: -68, tx: 0.52, tz: 0.854 };
+const ARROW_SIZE = { width: 1.8, length: 4, rows: 8 };
+
 /** Kerb height of the islands over the asphalt (m) and the kerb's top band (m). */
 const KERB = 0.15;
 const KERB_W = 0.16;
@@ -314,6 +321,7 @@ export function buildHairpinIslands(
   for (const poly of ISLANDS) island(l, poly, L, up);
   // (the paint lies as the stage road's markings do, over the stage road, the lanes and the asphalt in the gaps)
   paint(l, (x, z) => L(x, z, 0.016), up);
+  laneArrow(l, (x, z) => L(x, z, 0.016), up);
   // the bollard: a yellow-black striped post with the keep-right disc on top
   {
     const b = BOLLARD;
@@ -436,6 +444,27 @@ function inset(ring: Vector2[], d: number): Vector2[] {
     const k = Math.min(3, 1 / Math.max(0.3, m.dot(n0)));
     return p.clone().add(m.multiplyScalar(d * k));
   });
+}
+
+/** `LANE_ARROW`, laid on the asphalt in rows along it (v = the way the lane drives, u to its right). */
+function laneArrow(l: Local, P: (x: number, z: number) => V3, up: V3): void {
+  const { x, z, tx, tz } = LANE_ARROW;
+  const { width, length, rows } = ARROW_SIZE;
+  const at = (u: number, v: number): V3 => {
+    const [a, b] = [v - length / 2, u - width / 2];
+    return P(x + tx * a - tz * b, z + tz * a + tx * b);
+  };
+  for (let k = 0; k < rows; k++) {
+    const [v0, v1] = [(k * length) / rows, ((k + 1) * length) / rows];
+    const uv: [number, number][] = [
+      [0, v0],
+      [width, v0],
+      [width, v1],
+      [0, v1],
+    ];
+    const pts = uv.map(([u, v]) => at(u, v));
+    l.fan('arrowLeftRight', pts, PAINT, up, (p) => uv[pts.indexOf(p)]);
+  }
 }
 
 /** The junction's lines (`PAINT_LINES`): a band along each, its sides mitred at the bends, in pieces under 1 m. */
