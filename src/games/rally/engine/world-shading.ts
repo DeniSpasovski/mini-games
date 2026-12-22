@@ -845,6 +845,25 @@ const FOG_DENSITY = /* glsl */ `
 `;
 
 /**
+ * The fog layer (`setFogLayer`) over a pixel, in scene light before tone mapping like the sky's own (environment.ts
+ * `SKY_FOG_LAYER`): the world fades into the same white, with and without post effects. Once per pixel, in whichever of
+ * the tone mapping and fog chunks comes first.
+ */
+const FOG_LAYER_FRAGMENT = /* glsl */ `
+#ifndef WS_LAYER_DONE
+	#define WS_LAYER_DONE
+	if ( wsFogLayer.w > 0.0 ) {
+		float wsTau = wsLayerDepth( cameraPosition.y, vFogWorld.y, length( vFogWorld - cameraPosition ) );
+		#ifdef RALLY_ADDITIVE
+			gl_FragColor.rgb *= exp( - wsTau );
+		#else
+			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogLayerColor, 1.0 - exp( - wsTau ) );
+		#endif
+	}
+#endif
+`;
+
+/**
  * Aerial perspective, before tone mapping (`wsHaze.w` on, day): the scene's light is dimmed along the ray and the
  * haze's own light added (both in scene light, so a far ridge keeps its lit and its shaded side under the haze instead
  * of being mixed into one display colour). The optical depth grows like the FogExp2 fog near the camera, (d x)^2, and
@@ -882,13 +901,16 @@ const HAZE_FRAGMENT = /* glsl */ `
 		#endif
 	}
 #endif
+#ifdef USE_FOG
+	${FOG_LAYER_FRAGMENT}
+#endif
 `;
 
 const FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
 	bool wsDisplayFog = true;
 	#if defined( FOG_EXP2 )
-		// Done before tone mapping (\`HAZE_FRAGMENT\`): only the fog layer below.
+		// Done before tone mapping (\`HAZE_FRAGMENT\`).
 		wsDisplayFog = wsHaze.w < 0.5;
 	#endif
 	if ( wsDisplayFog ) {
@@ -909,14 +931,7 @@ const FOG_FRAGMENT = /* glsl */ `
 			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogCol, fogFactor );
 		#endif
 	}
-	if ( wsFogLayer.w > 0.0 ) {
-		float wsTau = wsLayerDepth( cameraPosition.y, vFogWorld.y, length( vFogWorld - cameraPosition ) );
-		#ifdef RALLY_ADDITIVE
-			gl_FragColor.rgb *= exp( - wsTau );
-		#else
-			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogLayerColor, 1.0 - exp( - wsTau ) );
-		#endif
-	}
+	${FOG_LAYER_FRAGMENT}
 #endif
 `;
 

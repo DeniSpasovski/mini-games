@@ -13,7 +13,18 @@ export function createRenderer(
   container: HTMLElement,
   quality: QualitySettings,
 ): WebGLRenderer {
+  // An opaque canvas (three always asks for one with alpha): the soft edges of alpha-to-coverage leaves and grass left
+  // see-through pixels in it, which a saved picture (photo mode, screenshots) showed as dark specks.
+  const canvas = document.createElement('canvas');
+  const attributes: WebGLContextAttributes = {
+    alpha: false,
+    antialias: quality.antialias,
+    powerPreference: 'high-performance',
+  };
   const renderer = new WebGLRenderer({
+    canvas,
+    // None: three tries itself and reports the error.
+    context: canvas.getContext('webgl2', attributes) ?? undefined,
     antialias: quality.antialias,
     powerPreference: 'high-performance',
   });
