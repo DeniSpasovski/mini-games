@@ -766,7 +766,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   the host and the host's edge line is broken beside it (lines within `MERGE_LINE_GAP` of other paving stop; the merge's
   edge columns run `MERGE_UNDERLAP` under the host, so no seam shows). While the host's edge lies within `GORE_MAX` of the ramp's, the
   wedge between them is paved (`Way.gore`, `goreAt`: one more mesh column per side, driven as pavement, no slab side, the
-  terrain cut under it); past it the roads part over a verge.
+  terrain cut under it); past it the roads part over a verge. Drawing-only fills close the slivers: the wedge where the two
+  through ways turn at the joint (`joinFill`), and a grass verge in an open cut up to a level plaza's paving (`vergeFloor`).
 - **Right of way**: a lower-ranked way alongside a higher-ranked one is moved off it (sections + room for a wall / barrier),
   never within `CROSS_HOLD` of where its OSM line crosses that road at another layer (`tagLayer`: a grade separation);
   barriers, parapets, lamps, trees and cars never stand on another road; a way's kerb / sidewalk is cut where another

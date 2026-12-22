@@ -504,6 +504,28 @@ export function triangulate(
   return { pts, tris };
 }
 
+/** A junction pad's corners on a plaza's paving, where the pad reaches past the plaza's edge, lie this far under it (m). */
+const PLAZA_PAD_SINK = 0.03;
+
+/** Whether the driven ground lies well under the triangle `tri` (corner heights `ys`) somewhere in it: drawn, it
+ * would stand on top of the road there. */
+function overGround(
+  field: NetField,
+  tri: [number, number][],
+  ys: number[],
+): boolean {
+  const mx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3;
+  const mz = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+  const my = (ys[0] + ys[1] + ys[2]) / 3;
+  return [-1, 0, 1, 2].some((k) => {
+    const f = k < 0 ? 0 : 0.8;
+    const [x, z] = tri[Math.max(0, k)];
+    const y = my + (ys[Math.max(0, k)] - my) * f;
+    const top = field.top(mx + (x - mx) * f, mz + (z - mz) * f, y);
+    return !!top && y - top.h > 0.04;
+  });
+}
+
 /** A corner's sidewalk whose middle lies on a car park (`pavedLots`): the lot opens there. */
 function cornerOnLot(field: NetField, poly: number[]): boolean {
   let x = 0;
@@ -557,22 +579,48 @@ export function junctionSurface(
       if (jw !== undefined) acc.jw[v] = jw;
       return v;
     });
+    // (is the plaza's paving drawn there: not past the open cut's edge, where it is clipped away, `plazaSurface`)
+    const onPlaza = (x: number, z: number) =>
+      field.plazaDrawn(x, z, 0) !== undefined &&
+      !(cutMargin(field.net, field, x, z) > 0);
+    // (a corner of a pad triangle on the plaza's edge: just under the plaza's paving)
+    const sunk = new Map<number, number>();
+    const under = (k: number) => {
+      let v = sunk.get(k);
+      if (v === undefined) {
+        const [x, z] = pts[k];
+        v = acc.v(x, hs[k] + rise - PLAZA_PAD_SINK, z, x / tex, z / tex);
+        if (jw !== undefined) acc.jw[v] = jw;
+        sunk.set(k, v);
+      }
+      return v;
+    };
     for (const [a, b, c] of tris) {
       if (hanging(pts, hs, a, b, c)) continue;
       // face up (down for a soffit)
       const [ax, az] = pts[a];
       const [bx, bz] = pts[b];
       const [qx, qz] = pts[c];
-      // (none on a plaza's paving: the plaza is drawn there, a pad over it fights it from afar)
+      // (none on a plaza's paving: the plaza is drawn there, a pad over it fights it from afar; one reaching past the
+      // plaza's edge stays, else a gap is left beside it)
+      let [ia, ib, ic] = [ids[a], ids[b], ids[c]];
       if (
         !down &&
         field.plazaDrawn((ax + bx + qx) / 3, (az + bz + qz) / 3, 0) !==
           undefined
-      )
-        continue;
+      ) {
+        const on = [a, b, c].map((k) => onPlaza(pts[k][0], pts[k][1]));
+        if (on.every(Boolean)) continue;
+        // (nor where it would stand on top of a road)
+        const ys = [a, b, c].map(
+          (k, n) => hs[k] + rise - (on[n] ? PLAZA_PAD_SINK : 0),
+        );
+        if (overGround(field, [pts[a], pts[b], pts[c]], ys)) continue;
+        [ia, ib, ic] = [a, b, c].map((k, n) => (on[n] ? under(k) : ids[k]));
+      }
       const cross = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
-      if (cross < 0 !== down) acc.tri(ids[a], ids[b], ids[c]);
-      else acc.tri(ids[a], ids[c], ids[b]);
+      if (cross < 0 !== down) acc.tri(ia, ib, ic);
+      else acc.tri(ia, ic, ib);
     }
     return acc;
   };

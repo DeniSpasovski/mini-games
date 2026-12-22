@@ -666,6 +666,8 @@ const THROUGH_CLEAR = 26;
 const HOST_REACH = 60;
 /** The two ways of a through road bend into one line over this far each side of their node (m; `joinThrough`). */
 const THROUGH_EASE = 10;
+/** Two ways this close to one straight line at a joint are one road running on (cos of the angle between, `jointLines`). */
+const JOINT_STRAIGHT = 0.978;
 /** `buildChannels`: the whole network's pavements on cells this big to find enclosed spaces (m), each find again on ... */
 const CHANNEL_COARSE = 1;
 const CHANNEL_CELL = 0.2;
@@ -734,6 +736,26 @@ export const WALL_FILL = 2;
 export const sharesDeck = (a: Way, b: Way): boolean =>
   a.deckWith === b.id || b.deckWith === a.id;
 
+/** The way a way runs on as at a joint, `flip` = its laterals run the other way. */
+export interface JointStep {
+  way: Way;
+  atEnd: boolean;
+  flip: boolean;
+}
+
+/**
+ * A merge end's node where the road it runs into goes on as another way: the two (`a`, `b`), the node, and `a`'s
+ * direction out through it (a point past the node that way lies beside `b`).
+ */
+export interface MergeJoin {
+  a: Way;
+  b: Way;
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+}
+
 export interface Way {
   index: number;
   id: string;
@@ -782,6 +804,12 @@ export interface Way {
   cut1: number;
   /** Cut back to a survey plaza's rim (`trimToPlazas`): its junction cuts before that (its paint runs on over the plaza). */
   plazaCut?: [number, number];
+  /** Merge ends at such a joint of the road run into [start, end] (`jointLines`). */
+  mergeJoin?: [MergeJoin?, MergeJoin?];
+  /** Ends (start, end) where the road runs on as another way at a joint. */
+  runsOn?: [boolean, boolean];
+  /** The way whose end row the pavement fills the wedge to, at this way's start / end (drawing only). */
+  joinFill?: [JointStep?, JointStep?];
   /** Merge ends (a ramp onto the stage road or a through road): the end overlaps the higher road, drawn under it. */
   merge0: boolean;
   merge1: boolean;
@@ -1637,9 +1665,65 @@ export class Network {
     this.resolveProps(road, props, city);
     this.buildChannels(def);
     this.mouthLandings();
+    this.jointLines();
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
       s.y = valueAt(this.stage.al, this.stage.y, s.dist);
+    }
+  }
+
+  /**
+   * Where a road runs on from one way as another (a joint: the only two arms there, or the two a ramp merges between),
+   * each way's end row lies square to its own curve, leaving a wedge of bare ground across the road on the outside of
+   * the slight angle between them. One of the two is told to pave it (`Way.joinFill`), and a ramp merging there learns
+   * both (`Way.mergeJoin`). Drawing only: the ways' lines and the driven ground stay.
+   */
+  private jointLines(): void {
+    for (const nd of this.nodes.values()) {
+      if (nd.kind !== 'joint') continue;
+      const through = nd.ends.filter(
+        (e) => !(e.atEnd ? e.way.merge1 : e.way.merge0),
+      );
+      if (through.length !== 2 || through[0].way === through[1].way) continue;
+      if (through.some((e) => (e.atEnd ? e.way.cut1 : e.way.cut0) > 0))
+        continue;
+      for (const e of through)
+        (e.way.runsOn ??= [false, false])[e.atEnd ? 1 : 0] = true;
+      // (each way's direction out of it through this end)
+      const [a, b] = through.map((e) => {
+        const o = pointAt(e.way.al, e.atEnd ? e.way.al.length : 0, {
+          x: 0,
+          z: 0,
+          tx: 0,
+          tz: 0,
+        });
+        const d = e.atEnd ? 1 : -1;
+        return [o.tx * d, o.tz * d];
+      });
+      const cos = -(a[0] * b[0] + a[1] * b[1]);
+      // (already one line: left exactly as it is)
+      if (cos < JOINT_STRAIGHT) continue;
+      // (a ramp merging here is stitched to whichever of the two it lies beside: their widths can differ)
+      for (const e of nd.ends) {
+        const end = e.atEnd ? 1 : 0;
+        const host = e.way.into[end];
+        if (host !== through[0].way && host !== through[1].way) continue;
+        (e.way.mergeJoin ??= [])[end] = {
+          a: through[0].way,
+          b: through[1].way,
+          x: nd.x,
+          z: nd.z,
+          tx: a[0],
+          tz: a[1],
+        };
+      }
+      // (the two end rows lie square to their own curves: the wedge of bare ground between them is filled)
+      const [e0, e1] = through;
+      (e0.way.joinFill ??= [])[e0.atEnd ? 1 : 0] = {
+        way: e1.way,
+        atEnd: e1.atEnd,
+        flip: e0.atEnd === e1.atEnd,
+      };
     }
   }
 
