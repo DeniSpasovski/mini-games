@@ -440,6 +440,11 @@ export const glasbachMap: MapDef = {
     // no rail on the right for the last stretch to the finish and past it: a grass verge with delineator posts (onboard
     // video, 2:24-2:26)
     mouthCorners: MOUTH_CORNERS,
+    // Steinbach's walls are rough village masonry, not dressed ashlar: mostly mortared rubble, some streets large rough
+    // blocks, a few old weathered concrete (photos of the village's lanes and church)
+    masonry: {
+      mix: ['rubble', 'rubble', 'rubble', 'block', 'block', 'aged'],
+    },
     levelForks: true,
     // (the side street is cut in right below the road's edge)
     edgeWalls: [{ from: 874, to: 904, side: 'right' }],
