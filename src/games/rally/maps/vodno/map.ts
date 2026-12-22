@@ -74,6 +74,7 @@ import {
 } from './start-area';
 import { START_LOT_PAD, START_LOT_PAVING } from './landmarks/start-lot';
 import { COURT_PADS } from './landmarks/start-courts';
+import { HUT_PADS } from './landmarks/finish-huts';
 import { FINISH, ROAD_LENGTH, START, vodnoStages } from './stages';
 
 /**
@@ -712,6 +713,7 @@ export const vodnoBase: MapDef = {
       BUILDING_PAD,
       START_LOT_PAD,
       ...COURT_PADS,
+      ...HUT_PADS,
       HALL_PAD,
     ],
     lawns: LAWNS,
@@ -1795,6 +1797,7 @@ export const vodnoBase: MapDef = {
     'vodno-start-lots',
     'vodno-start-towers',
     'vodno-corner-house',
+    'vodno-finish-huts',
     'vodno-start-site',
     'vodno-graffiti-wall',
     'vodno-roadside-gazebo',

@@ -289,6 +289,7 @@ describe('vodno landmarks (churches, platform, stations, towers)', () => {
     'vodno-start-lots',
     'vodno-start-towers',
     'vodno-corner-house',
+    'vodno-finish-huts',
     'vodno-start-site',
     'vodno-graffiti-wall',
     'vodno-roadside-gazebo',

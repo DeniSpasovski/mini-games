@@ -142,6 +142,12 @@ import {
   CORNER_SITE,
   CORNER_TOP,
 } from './corner-house';
+import {
+  buildFinishHuts,
+  HUT_AREAS,
+  HUT_IDS,
+  hutColliders,
+} from './finish-huts';
 import { buildShell, buildYard, SHELLS, YARD, YARD_RECT } from './start-shells';
 import {
   buildGraffitiWall,
@@ -1482,6 +1488,15 @@ export const cornerHouseLandmark = landmark({
     buildCornerHouse(at(CORNER_SITE, 'corner-house'), ground),
 });
 
+/** The hikers' hut, the restaurant and the beer garden across the road from the finish (finish-huts.ts). */
+export const finishHutsLandmark = landmark({
+  id: 'vodno-finish-huts',
+  areas: HUT_AREAS,
+  replaces: (b) => HUT_IDS.has(b.id),
+  colliders: (g) => hutColliders((x, z) => g.height(x, z)),
+  build: (at, ground) => buildFinishHuts(at, ground),
+});
+
 /** The building site on the left at 250-340 m (start-shells.ts): concrete-frame blocks and the yard by the road. */
 export const startSiteLandmark = landmark({
   id: 'vodno-start-site',
@@ -1551,5 +1566,6 @@ export const VODNO_LANDMARKS: Landmark[] = [
   cornerHouseLandmark,
   startSiteLandmark,
   graffitiWallLandmark,
+  finishHutsLandmark,
 ];
 export { VODNO_FLATS } from './sites';

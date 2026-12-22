@@ -59,6 +59,8 @@ export interface Lot {
     to: number;
     both: boolean;
     middle?: { from: number; to: number; aisle: number };
+    /** Bus stands down the middle over that share of the length: broken lines along the lot, `lane` m apart (two lanes). */
+    buses?: { from: number; to: number; lane: number };
     /** Bays start only where both long edges run straight and parallel (the road-cut east end of a straight band has none). */
     straight?: boolean;
     /**
@@ -177,7 +179,9 @@ export const SREDNO: Lot = {
     from: 0.3,
     to: 0.95,
     both: true,
-    middle: { from: 0.3, to: 0.9, aisle: 6 },
+    // (the aerial: car bays in the middle only at the top end; the city buses turn and wait in the open half by the road)
+    middle: { from: 0.72, to: 0.9, aisle: 6 },
+    buses: { from: 0.24, to: 0.68, lane: 3.8 },
     straight: true,
   },
   // (its east end at the finish corner opens onto the road: asphalt on to the road's edge, no strip of land between)
@@ -2033,6 +2037,18 @@ export function buildLot(
         if (prev) line(prev, q, 0.11);
         prev = q;
       }
+    }
+    if (bays.buses) {
+      const { from, to, lane } = bays.buses;
+      for (const d of [-lane, 0, lane])
+        for (let s = from * total; s + 2 <= to * total; s += 5) {
+          const [a, b] = [sample(s), sample(s + 2)];
+          line(
+            [a.p[0] + a.n[0] * d, a.p[1] + a.n[1] * d],
+            [b.p[0] + b.n[0] * d, b.p[1] + b.n[1] * d],
+            0.12,
+          );
+        }
     }
     // The two middle lanes: lines across both rows, a line along each outer edge and one between the rows.
     const mid = bays.middle;
