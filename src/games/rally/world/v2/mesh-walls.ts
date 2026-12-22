@@ -37,6 +37,7 @@ import {
   LEDGE_KERB_W,
   LEDGE_SINK,
   LOW_CAP,
+  MASONRY,
   PARAPET_H,
   PARAPET_OUT,
   PAST_REACH,
@@ -68,8 +69,120 @@ import { markings, paintStrip } from './mesh-paint';
 import { pastHeadwall, portalCross } from './mesh-tunnels';
 import { asphaltStrip, lawnStrip, lawnToLand, meshHeight } from './mesh-ways';
 import { jerseyOnFill } from './mesh-barriers';
+import { Noise2D } from '../../../../shared/noise';
+import { hash3 } from '../../../../shared/rng';
 
 // --- walls ------------------------------------------------------------------------------------------------------------------
+
+/** A village wall's top stones: a slab this thick (m), standing this far proud of the face, in this shade. */
+const COPE_H = 0.2;
+const COPE_OUT = 0.07;
+const COPE: RGB = [0.52, 0.43, 0.32];
+/** ... the same on the darker stone scans (rubble and block walls). */
+const COPE_STONE: RGB = [0.95, 0.82, 0.64];
+const COPE_L = 1.4;
+/** ... the tone of the moss and damp at the foot. */
+const MOSS: RGB = [0.44, 0.66, 0.24];
+const mossNoise = new Noise2D(2741);
+
+type FacePoint = { x: number; z: number; bot: number; top: number };
+
+/** A village wall's face: green and dark at the foot, in patches (vertex colours only, no extra triangles). */
+function mossyFace(b: Builder, face: FacePoint[], color: RGB): void {
+  const tone = (k: number, green: number): RGB => [
+    color[0] * k * (1 + (MOSS[0] - 1) * green),
+    color[1] * k * (1 + (MOSS[1] - 1) * green),
+    color[2] * k * (1 + (MOSS[2] - 1) * green),
+  ];
+  b.bands(
+    face.map((p) => {
+      const m = Math.min(
+        1,
+        Math.max(0, 0.5 + 0.9 * mossNoise.noise2(p.x / 3.1, p.z / 3.1)),
+      );
+      // (lighter and darker stretches, so the scan's repeat does not show)
+      const k = 1 + 0.16 * mossNoise.noise2(p.x / 2.2 + 40, p.z / 2.2);
+      return {
+        x: p.x,
+        z: p.z,
+        rows: [
+          // (`bot` lies a little under the ground)
+          [p.bot, tone(0.45 * k, 0.6 + 0.4 * m)],
+          [p.top, tone(1.05 * k, 0.4 * m * m)],
+        ],
+      };
+    }),
+  );
+}
+
+/**
+ * The top stones along a village wall (in its own material, so no extra mesh): separate slabs about `COPE_L` long, each
+ * its own shade, standing proud of the face. `back` is the far side of the wall's body, `depth` the stones' (m).
+ */
+function copingStones(
+  b: Builder,
+  face: FacePoint[],
+  back: FacePoint[],
+  depth: number,
+  base: RGB,
+): void {
+  if (back.length !== face.length) return;
+  const at = (i: number, u: number) => {
+    const lerp = (p: FacePoint, q: FacePoint) => ({
+      x: p.x + (q.x - p.x) * u,
+      z: p.z + (q.z - p.z) * u,
+      top: p.top + (q.top - p.top) * u,
+    });
+    const f = lerp(face[i], face[i + 1]);
+    const r = lerp(back[i], back[i + 1]);
+    const d = Math.hypot(f.x - r.x, f.z - r.z) || 1;
+    const nx = (f.x - r.x) / d;
+    const nz = (f.z - r.z) / d;
+    return {
+      front: [f.x + nx * COPE_OUT, f.z + nz * COPE_OUT],
+      face: [f.x, f.z],
+      rear: [f.x - nx * depth, f.z - nz * depth],
+      top: f.top,
+    };
+  };
+  for (let i = 0; i + 1 < face.length; i++) {
+    const len = Math.hypot(
+      face[i + 1].x - face[i].x,
+      face[i + 1].z - face[i].z,
+    );
+    const n = Math.max(1, Math.round(len / COPE_L));
+    for (let k = 0; k < n; k++) {
+      // (a 2 cm joint between two stones)
+      const gap = Math.min(0.2, 0.01 / Math.max(0.05, len / n));
+      const ends = [at(i, (k + gap) / n), at(i, (k + 1 - gap) / n)];
+      const [x, z] = ends[0].face;
+      const h = hash3(Math.round(x * 10), Math.round(z * 10), 41) / 2 ** 32;
+      const tone = 0.8 + 0.4 * h;
+      const col: RGB = [base[0] * tone, base[1] * tone, base[2] * tone];
+      const lift =
+        (0.03 * hash3(Math.round(z * 10), Math.round(x * 10), 43)) / 2 ** 32;
+      const y0 = (e: (typeof ends)[0]) => e.top + 0.05 - COPE_H + lift;
+      const y1 = (e: (typeof ends)[0]) => e.top + 0.05 + lift;
+      // (the front and the top only: the rest is buried in the wall and the land behind it)
+      b.wall(
+        ends.map((e) => ({
+          x: e.front[0],
+          z: e.front[1],
+          bot: y0(e),
+          top: y1(e),
+        })),
+        col,
+      );
+      b.grid(
+        ends.map((e) => [
+          [e.front[0], y1(e), e.front[1]],
+          [e.rear[0], y1(e), e.rear[1]],
+        ]),
+        col,
+      );
+    }
+  }
+}
 
 /** Chain-link on a cut wall: height, post spacing (m), mesh texture scale (half v1's: ~10 cm diamonds, frames s07). */
 const FENCE_H = 2.2;
@@ -904,8 +1017,17 @@ export function walls(
           }
         }
         const p = parts.at(face[0].x, face[0].z);
-        const b = style.wall === 'stone' ? p.stone : p.conc;
-        const color = style.wall === 'stone' ? STONE : RETAIN;
+        const village = style.wall === 'stone' ? net.masonryOf(w) : undefined;
+        const b = village
+          ? parts.masonryAt(face[0].x, face[0].z)[village]
+          : style.wall === 'stone'
+            ? p.stone
+            : p.conc;
+        const color = village
+          ? MASONRY[village].color
+          : style.wall === 'stone'
+            ? STONE
+            : RETAIN;
         // (a `wallStyles` low wall's flat top: weathered like its face, no bright coping line - drive video 1:39)
         const capColor: RGB =
           kind === WALL_CUT && side === 1 && net.lowWallAt(w, im) !== undefined
@@ -955,7 +1077,16 @@ export function walls(
         // map's weathered walls, in the retaining walls' grey; reversed: that face's winding runs the other way)
         if (kind === WALL_CUT && style.wall !== 'stone')
           weatheredFace(b, [...face].reverse(), RETAIN, WALL_RAIN);
-        else b.wall(face, color);
+        else if (village) {
+          mossyFace(b, face, color);
+          copingStones(
+            b,
+            face,
+            kind === WALL_CUT ? rear : inner,
+            style.coping ?? WALL_COPING,
+            village === 'aged' ? COPE : COPE_STONE,
+          );
+        } else b.wall(face, color);
         if (inner.length) b.wall(inner, color);
         // (a cut wall's cap - not a wing's, nor a lane wall's - over a street or sidewalk behind it is that pavement)
         const ledge = kind === WALL_CUT && !w.wallLane[side][i0] && !wingRun;

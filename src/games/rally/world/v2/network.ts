@@ -55,6 +55,7 @@ import {
   type Template,
   TEMPLATES,
 } from './templates';
+import { hashString } from '../../../../shared/rng';
 import type {
   EdgeData,
   GravelStone,
@@ -64,6 +65,7 @@ import type {
   NetworkData,
   NetworkDef,
   TagSet,
+  Masonry,
 } from './types';
 
 /**
@@ -1282,6 +1284,7 @@ export class Network {
   readonly rises = new Map<Way, Float64Array>();
   private stageRise?: Float64Array;
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
+  private readonly masonry: NetworkDef['masonry'];
   private readonly mouthCorners: NonNullable<NetworkDef['mouthCorners']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
@@ -1406,6 +1409,7 @@ export class Network {
     this.paintedGores = [...(def.paintedGores ?? [])];
     this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
+    this.masonry = def.masonry;
     this.mouthCorners = def.mouthCorners ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
@@ -7248,6 +7252,19 @@ export class Network {
       if (best === undefined || lat < best) best = lat;
     }
     return best;
+  }
+
+  /** The stone of way `w`'s walls where the map has village masonry (`NetworkDef.masonry`): one per OSM way. */
+  masonryOf(w: Way): Masonry | undefined {
+    if (!this.masonry) return;
+    const osm = w.id.split('.')[0];
+    const { mix, ways } = this.masonry;
+    return ways?.[osm] ?? mix[hashString(osm) % mix.length];
+  }
+
+  /** The map's walls are village masonry. */
+  get village(): boolean {
+    return !!this.masonry;
   }
 
   /** The retaining wall look of way `w` at sample i (map `wallStyles` by stage station over the template's daylight). */
