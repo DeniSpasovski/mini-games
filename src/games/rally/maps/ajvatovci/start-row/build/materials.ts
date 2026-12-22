@@ -35,6 +35,8 @@ interface MatDef {
   flatShading?: boolean;
   /** < 1: see-through (clear glass). */
   opacity?: number;
+  /** Not in the shared texture array: for landmarks that build with their own (kit.ts `own`). */
+  own?: boolean;
   /** Alpha-blended (mesh fences: thin lines that mip down to a faint haze instead of vanishing). */
   blend?: boolean;
 }
@@ -253,7 +255,7 @@ export const MATS = {
   /** Clay roof tiles: u along the eaves, v up the slope. */
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
   /** Interlocking pantiles (the Glasbach village), tinted per roof; UVs as `tiles`. */
-  pantiles: { map: 'lot_pantiles', tile: [2, 2], roughness: 0.75 },
+  pantiles: { map: 'lot_pantiles', tile: [2, 2], roughness: 0.75, own: true },
   /** Terracotta brick infill (the Vodno crossroad hotel). */
   brick: { map: 'lot_brick', tile: [2, 2], roughness: 0.9 },
   /** Face brick tinted per building (the Jackie apartment blocks and towers at Kew Gardens). */
@@ -332,7 +334,6 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   patchConcrete: 'patch',
   patchAsphalt: 'patch',
   patchPavers: 'patch',
-  // (last: a texture's place here is its layer number, which the other maps' geometry carries)
   pantiles: 'solid',
 };
 /** Decal layer of each group (same polygon offsets as the single materials). */
@@ -344,19 +345,28 @@ export const groupOf = (key: MatKey): MatGroup | undefined => GROUPS[key];
 
 let layers: TextureId[] | undefined;
 const layerIds = (): TextureId[] =>
-  (layers ??= [
-    ...new Set(
-      (Object.keys(GROUPS) as MatKey[])
-        .map((k) => (MATS[k] as MatDef).map)
-        .filter((m): m is TextureId => !!m),
-    ),
-  ]);
+  (layers ??= layersOf(
+    (Object.keys(GROUPS) as MatKey[]).filter((k) => !(MATS[k] as MatDef).own),
+  ));
 
-/** Per-vertex material of a grouped key: texture layer (-1 = none), roughness, metalness, env strength. */
-export function lotMatOf(key: MatKey): [number, number, number, number] {
+/** The textures of `keys`, each once: the layers of an array made for them. */
+export const layersOf = (keys: MatKey[]): TextureId[] => [
+  ...new Set(
+    keys.map((k) => (MATS[k] as MatDef).map).filter((m): m is TextureId => !!m),
+  ),
+];
+
+/**
+ * Per-vertex material of a grouped key: texture layer (-1 = none; its place in `ids`, else in the shared array),
+ * roughness, metalness, env strength.
+ */
+export function lotMatOf(
+  key: MatKey,
+  ids: TextureId[] = layerIds(),
+): [number, number, number, number] {
   const def: MatDef = MATS[key];
   return [
-    def.map ? layerIds().indexOf(def.map) : -1,
+    def.map ? ids.indexOf(def.map) : -1,
     def.roughness,
     def.metalness ?? 0,
     def.envMapIntensity ?? 1,
@@ -373,9 +383,18 @@ const groupCache = new Map<string, Material>();
 /**
  * The shared material of a group (vertex colours x array layer; PBR values per vertex). `plain`: vertex colours only,
  * no texture array - for landmarks that use only untextured keys (building the array renders every lot texture).
+ * `ids`: an array of just these textures in place of the shared one.
  */
-export function groupMaterial(group: MatGroup, plain = false): Material {
-  const cacheKey = plain ? `${group}-plain` : group;
+export function groupMaterial(
+  group: MatGroup,
+  plain = false,
+  ids?: TextureId[],
+): Material {
+  const cacheKey = plain
+    ? `${group}-plain`
+    : ids
+      ? `${group}-${ids.join('+')}`
+      : group;
   const m = groupCache.get(cacheKey);
   if (m) return m;
   const decal = GROUP_DECAL[group];
@@ -385,7 +404,9 @@ export function groupMaterial(group: MatGroup, plain = false): Material {
     polygonOffsetFactor: -2 * decal,
     polygonOffsetUnits: -4 * decal,
   });
-  const maps = plain ? undefined : { value: lotArray() };
+  const maps = plain
+    ? undefined
+    : { value: ids ? textureArray(ids, LAYER) : lotArray() };
   mat.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     if (maps) shader.uniforms.lotMaps = maps;

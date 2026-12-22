@@ -173,6 +173,6 @@ export const glasbachVillageLandmark: Landmark = {
       if (++n % 6 === 0) yield;
     }
     for (const o of SHEDS) buildShed(bucket, o, env);
-    return bucket.build('glasbach-village');
+    return bucket.build('glasbach-village', { own: true });
   },
 };
