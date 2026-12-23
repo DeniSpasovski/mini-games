@@ -15,7 +15,7 @@ Every variant has three levels of detail built from the same skeleton. Foliage d
 On WebGPU, at medium quality and up, the near trees wear a finer shape than the one above (`trees/refine.ts`): more and thinner twigs, smaller leaves set along them, and flat needle boughs on fir, spruce, hemlock and pine in place of round bursts.
 
 - A fine shape is an overlay on the plain species, and only the near tree reads it. Where trees stand, what the car hits, height, radius, crown and the LOD1 branches come from the plain shape, so the forest and the times are the same with it on or off.
-- A bough is as long as its limb is: the short limbs of a top carry short boughs, so a fir ends in a point, and some are left out so sky shows between the tiers.
+- A bough is as long as its limb is: the short limbs of a top carry short boughs, so a fir ends in a point, and some are left out so sky shows between the tiers. The pine's limbs also carry shoots further in than its plain shape has needles, or its tiers stand apart on bare poles.
 - The wood is one piece: a trunk has 12 sides and stays lightly fluted above its root flare, a branch starts as thick as what it runs on from, and a side limb swells where it leaves its parent.
 - Far crowns draw as many sprites as the plain shape's would: a fine crown has more, so its far share is cut by the same factor.
 - WebGL, low quality and a browser without compute draw the plain shape everywhere. `?trees=plain` does the same, to compare.

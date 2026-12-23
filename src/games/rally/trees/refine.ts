@@ -23,7 +23,7 @@ import type { SpeciesDef } from './species';
  */
 
 /** Bump when `refine` or the numbers below change what grows: the cached variants regenerate. */
-const FINE_VERSION = 3;
+const FINE_VERSION = 4;
 /** Branch triangles a fine tree may have: this many times its plain budget, up to a most. */
 const FINE_TRIANGLES: [number, number] = [6, 15000];
 /** The thinnest twig (m), and the leaf points a crown keeps at least room for. */
@@ -42,17 +42,30 @@ interface Boughs {
   inner: number;
   /** Boughs along the segment each plain burst sat on the end of. */
   along: number;
+  /** Boughs this many times longer. */
+  grow?: number;
+  /** Shoots on both sides of the limb from this share of it on, where the plain limb is bare. */
+  fill?: number;
 }
 
 /** Conifers whose needle bursts turn into painted boughs. */
 const BOUGHS: Readonly<Record<string, Boughs>> = {
-  Pine: { leaf: 'bough', spriteSize: 0.95, open: 0.1, inner: 0.15, along: 3 },
+  Pine: {
+    leaf: 'bough',
+    spriteSize: 1.1,
+    open: 0.05,
+    inner: 0.15,
+    along: 3,
+    grow: 1.4,
+    fill: 0.22,
+  },
   'Plantation pine': {
     leaf: 'bough',
-    spriteSize: 0.9,
-    open: 0.15,
+    spriteSize: 1.1,
+    open: 0.08,
     inner: 0.15,
     along: 2,
+    grow: 1.4,
   },
   'Black pine': {
     leaf: 'bough',
@@ -252,13 +265,17 @@ function boughs(
   { segments, last, pieces }: Curves,
 ): LeafPoint[] {
   const segs = sk.segments;
-  const { open, inner, along: rows } = BOUGHS[def.name];
+  const { open, inner, along: rows, grow = 1, fill = 1 } = BOUGHS[def.name];
   const { spriteSize } = def.foliage;
   // Each limb's length: how far its last segment ends along it.
   const reach = new Map<number, number>();
   const end = (s: Segment) => s.branchDist + len(sub(s.end, s.start));
   for (const s of segs)
     reach.set(s.branch, Math.max(reach.get(s.branch) ?? 0, end(s)));
+  const length = (limb: number, along: number) =>
+    (BOUGH_LIMB[0] + BOUGH_LIMB[1] * limb) *
+    (1 - BOUGH_TIP * along * along) *
+    grow;
   const leaves: LeafPoint[] = [];
   const count = sk.leaves.length;
   sk.leaves.forEach((l, li) => {
@@ -286,15 +303,44 @@ function boughs(
       const along = (w.branchDist + len(sub(w.end, w.start))) / limb;
       const drop = unit(mix32(seed ^ 0xb0, li + k * count));
       if (along < inner || (along < 0.95 && drop < open)) continue;
-      const length =
-        (BOUGH_LIMB[0] + BOUGH_LIMB[1] * limb) *
-        (1 - BOUGH_TIP * along * along);
       leaves.push({
         ...l,
         segment: piece,
         pos: w.end,
-        size: Math.min(1, length / spriteSize),
+        size: Math.min(1, length(limb, along) / spriteSize),
       });
+    }
+  });
+  if (fill >= 1) return leaves;
+  // Further in, where the plain limb is bare: a shoot left and right of every piece of a living limb.
+  const green = new Set(sk.leaves.map((l) => l.segment));
+  const alive = new Set(sk.leaves.map((l) => l.branch));
+  segs.forEach((s, si) => {
+    if (s.order === 0 || green.has(si) || !alive.has(s.branch)) return;
+    const limb = reach.get(s.branch)!;
+    for (let k = 0; k < pieces[si]; k++) {
+      const piece = last[si] - k;
+      const w = segments[piece];
+      const h = norm(sub(w.end, w.start));
+      const along = (w.branchDist + len(sub(w.end, w.start))) / limb;
+      if (along < fill) continue;
+      const across = norm(cross(h, [0, 1, 0]));
+      const up = cross(across, h);
+      for (const side of [-1, 1]) {
+        const r = unit(mix32(seed ^ 0xf1, piece * 2 + (side > 0 ? 1 : 0)));
+        leaves.push({
+          pos: w.end,
+          heading: norm(
+            madd(madd(h, across, side * (0.7 + 0.5 * r)), up, 0.3 * (r - 0.3)),
+          ),
+          up,
+          order: s.order + 1,
+          segment: piece,
+          branch: s.branch,
+          index: leaves.length,
+          size: Math.min(1, (length(limb, along) * 0.8) / spriteSize),
+        });
+      }
     }
   });
   return leaves;

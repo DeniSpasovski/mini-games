@@ -366,6 +366,8 @@ const DAPPLE_SKY = 0.5;
 const TREE_BARK_SHEEN = 0.35;
 /** `defines.RALLY_FOLIAGE`: light through the leaves. */
 const THROUGH = 0.45;
+/** A leaf's shine: 4 % reflected in a lobe this broad (more washes a sunlit crown out to white). */
+const SHINE = 0.01;
 /** A leaf passes little blue. */
 const YELLOW = vec3(1, 1, 0.3);
 
@@ -413,7 +415,7 @@ const leafSun = (s: LeafSurface): SunHooks => ({
     out.addAssign(
       c
         .mul(mix(vec3(1), albedo.div(max(albedo.g, 1e-3)), 0.7))
-        .mul(glint.mul(saturate(nl)).mul(0.06)),
+        .mul(glint.mul(saturate(nl)).mul(SHINE)),
     );
     // In the crown's shadow a leaf still gets sun through and off the leaves round it.
     const t: N = probe ? s.selfT.mul(mix(ws.leafSun, 1, s.selfT)) : s.selfT;
