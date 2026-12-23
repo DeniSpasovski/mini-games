@@ -1286,7 +1286,12 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   let paveR = laneR + parkR + (gained ?? tpl.shoulder[1]);
   if (tg.width && tg.width > 4 && tg.width < 40) {
     const k = tg.width / (paveL + paveR);
-    if (k > 0.75 && k < (tg.widthSurveyed ? WIDTH_SURVEY_MAX : 1.4)) {
+    const most = tg.widthKept
+      ? Infinity
+      : tg.widthSurveyed
+        ? WIDTH_SURVEY_MAX
+        : 1.4;
+    if (k > 0.75 && k < most) {
       paveL *= k;
       paveR *= k;
     }

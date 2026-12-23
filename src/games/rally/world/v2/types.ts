@@ -20,6 +20,8 @@ export interface TagSet {
   width?: number;
   /** `width` is the city survey's measured roadbed (network_survey.py), not an OSM tag: trusted further. */
   widthSurveyed?: boolean;
+  /** ... or a one-way street's on the map's v1 ground (`NetworkDef.stageKept`): however much wider than its one lane. */
+  widthKept?: boolean;
   sidewalk?: string;
   /** Parking lane left / right of the way direction (1 = yes). */
   parking?: [number, number];

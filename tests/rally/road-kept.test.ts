@@ -248,6 +248,19 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     ]);
   });
 
+  test('a one-way street keeps the width it had', () => {
+    // (the divided road past Ilinden and the roundabout: one OSM lane each)
+    const ways = v2.gen.net!.ways.filter((w) =>
+      /^(428462774|1288238695|1395463180)\./.test(w.id),
+    );
+    expect(ways.length).toBeGreaterThan(10);
+    for (const w of ways)
+      expect(w.sec.paveL + w.sec.paveR).toBeCloseTo(
+        w.kind === 'tertiary' ? 6 : 5.5,
+        1,
+      );
+  });
+
   test('a lane left to v1 meets its street in a junction', () => {
     const net = v2.gen.net!;
     const stubs = net.ways.filter((w) => /\/m\d?$/.test(w.id));

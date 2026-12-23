@@ -243,14 +243,24 @@ function surveyK(w: Way, m: number): number {
  * (motorway / trunk mainlines: the stage corridor and the Queens Blvd tunnel keep their template sections) and tunnel
  * streets.
  */
-function surveyed(e: EdgeData, t: TagSet, sets: TagSet[]): TagSet {
+function surveyed(
+  e: EdgeData,
+  t: TagSet,
+  sets: TagSet[],
+  kept: boolean,
+): TagSet {
   if (
     !e.surveyWidth ||
     /^(motorway|trunk)$/.test(e.kind) ||
     e.tags.some(([, ti]) => sets[ti]?.tunnel)
   )
     return t;
-  return { ...t, width: e.surveyWidth, widthSurveyed: true };
+  return {
+    ...t,
+    width: e.surveyWidth,
+    widthSurveyed: true,
+    widthKept: kept && !!e.oneway,
+  };
 }
 /** A merging ramp's taper (m before its merge node) and its overlap under the host's edge where alongside. */
 const MERGE_TAPER = 55;
@@ -3074,7 +3084,7 @@ export class Network {
       tpl,
       this.nearTunnel(e.pts)
         ? (sets[dom] ?? {})
-        : surveyed(e, sets[dom] ?? {}, sets),
+        : surveyed(e, sets[dom] ?? {}, sets, this.stageKept),
       !!e.oneway,
       e.nodes,
       false,
