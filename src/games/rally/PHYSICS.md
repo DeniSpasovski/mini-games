@@ -160,7 +160,7 @@ Tarmac tyres on tarmac, medium set-up, 80 km/h ramp steer:
 
 | Class             | Grade | Cars                                 | Lateral g | Real range                      |
 | ----------------- | ----- | ------------------------------------ | --------- | ------------------------------- |
-| hill-climb slick  | 1.16  | Norma M20 FC                         | 1.5+      | ultra-soft, short-run slicks    |
+| hill-climb slick  | 1.0   | Norma M20 FC                         | 1.75      | ultra-soft, short-run slicks    |
 | track slick       | 0.83  | Bimmer GT2, Ford GT3                 | 1.4       | cup tyre 1.24 g, slick ~10 % up |
 | rally competition | 1.0   | Skoda Rally, Fiesta, C4, Lancer, 22B | 1.2-1.25  | WRC tarmac ~1.2-1.3 g           |
 | road, sport       | 0.82  | Bimmer M3, Audi RS6, Mercedes 190E   | 1.15-1.2  | summer road tyre ~1.0-1.1 g     |
@@ -169,14 +169,16 @@ Tarmac tyres on tarmac, medium set-up, 80 km/h ramp steer:
 **Downforce** (`downforceArea`, m²) adds tyre load with speed squared, so a GT car slides in a hairpin and sticks in a fast
 bend. Stiff set-up, tarmac tyres, lateral g:
 
-| Car        | Area | Drag area | 60 km/h | 120 km/h | 200 km/h | 260 km/h |
-| ---------- | ---- | --------- | ------- | -------- | -------- | -------- |
-| Ford GT3   | 2.5  | 1.1       | 1.36    | 1.51     | 1.78     | 2.04     |
-| Bimmer GT2 | 1.5  | 1.0       | 1.35    | 1.48     | 1.67     | 1.87     |
+| Car          | Area | Drag area | 60 km/h | 120 km/h | 200 km/h | 260 km/h      |
+| ------------ | ---- | --------- | ------- | -------- | -------- | ------------- |
+| Ford GT3     | 2.5  | 1.1       | 1.36    | 1.51     | 1.78     | 2.04          |
+| Bimmer GT2   | 1.5  | 1.0       | 1.35    | 1.48     | 1.67     | 1.87          |
+| Norma M20 FC | 3.0  | 1.0       | 1.63    | 2.01     | 2.76     | 3.08 (at 250) |
 
 Reference: the road 911 GT3 RS is quoted at 409 kg at 200 km/h and 860 kg at 285 km/h (an area of ~2.2 m²); the one
-before it corners at 1.24 g on cup tyres. The GT2 figure and both drag areas are estimates (none published). Rally and road cars have next to
-no downforce (0-0.22).
+before it corners at 1.24 g on cup tyres. The Norma's areas follow a generic 2011 LMP2 (~900 kg at 240 km/h: ~3.3 m², drag
+~0.95). The GT2's downforce and the GT cars' drag are estimates (none published). Rally and road cars have next to no
+downforce (0-0.22).
 
 Rally tyre families: tarmac - wide,
 shallow tread, stiff sidewall; gravel - deep blocky tread, tall sidewall; mixed - medium blocks. Off its surface a tarmac tyre
