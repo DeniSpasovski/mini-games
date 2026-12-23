@@ -344,11 +344,6 @@
     "note": "the big hairpin (owner's drawing on the aerial): the closed side road's mouth, as wide as drawn"
   },
   {
-    "op": "addNode",
-    "node": [9900000201, 2185.0, 39.45, 0, -1],
-    "note": "the big hairpin (owner's drawing on the aerial): where the drawn side road ends"
-  },
-  {
     "op": "dropEdge",
     "edge": "715926827.0",
     "note": "the big hairpin (owner's drawing on the aerial): redrawn below"
@@ -360,37 +355,25 @@
       "kind": "secondary",
       "pts": [
         2171.4, -38.19, 2171.9, -20.05, 2172.2, -10.06, 2172.59, -0.14, 2173.77,
-        9.69, 2176.02, 19.48, 2179.64, 29.26, 2185.0, 39.45
+        9.69, 2176.02, 19.48, 2179.64, 29.26, 2185.0, 39.45, 2191.62, 46.16,
+        2205.87, 56.14, 2213.39, 60.3, 2249.38, 81.96, 2259.77, 90.73, 2266.66,
+        100.07, 2270.22, 111.13, 2271.08, 124.2, 2266.7, 135.3, 2258.7, 149.1,
+        2248.2, 161.2, 2232.4, 173.4, 2195.7, 197.6, 2189.7, 202.9, 2181.9,
+        212.1, 2178.1, 219.1, 2175.9, 226.8, 2175.4, 234.7, 2176.4, 242.6,
+        2179.6, 250.0, 2184.4, 256.3, 2193.9, 263.6, 2205.3, 267.3, 2209.2,
+        268.0, 2249.1, 271.2, 2268.9, 273.8, 2280.3, 277.5, 2305.9, 288.6,
+        2324.7, 295.6, 2336.5, 298.0, 2340.4, 298.2, 2352.4, 297.5, 2380.1,
+        293.2, 2397.0, 287.1
       ],
-      "nodes": [3070145534, 9900000201],
+      "nodes": [3070145534, 9900000202],
       "tags": [[0, 11]]
     },
-    "note": "the big hairpin (owner's drawing on the aerial): the closed side road past the piles, as wide as drawn"
+    "note": "the big hairpin (owner's drawing on the aerial): the closed side road past the piles, as wide as drawn, and on in one piece along the mountain (the aerial: two lanes, ~8 m) till out of sight of the stage"
   },
   {
     "op": "addNode",
     "node": [9900000202, 2397, 287.1, 0, -1],
     "note": "the closed side road's end: past the bend, out of sight of the stage"
-  },
-  {
-    "op": "addEdge",
-    "edge": {
-      "id": "715926827.9",
-      "kind": "secondary",
-      "pts": [
-        2185.0, 39.45, 2191.62, 46.16, 2205.87, 56.14, 2213.39, 60.3, 2249.38,
-        81.96, 2259.77, 90.73, 2266.66, 100.07, 2270.22, 111.13, 2271.08, 124.2,
-        2266.7, 135.3, 2258.7, 149.1, 2248.2, 161.2, 2232.4, 173.4, 2195.7,
-        197.6, 2189.7, 202.9, 2181.9, 212.1, 2178.1, 219.1, 2175.9, 226.8,
-        2175.4, 234.7, 2176.4, 242.6, 2179.6, 250.0, 2184.4, 256.3, 2193.9,
-        263.6, 2205.3, 267.3, 2209.2, 268.0, 2249.1, 271.2, 2268.9, 273.8,
-        2280.3, 277.5, 2305.9, 288.6, 2324.7, 295.6, 2336.5, 298.0, 2340.4,
-        298.2, 2352.4, 297.5, 2380.1, 293.2, 2397.0, 287.1
-      ],
-      "nodes": [9900000201, 9900000202],
-      "tags": [[0, 11]]
-    },
-    "note": "the big hairpin (owner's drawing on the aerial): the closed side road on down the hill (the aerial: two lanes, ~8 m), and on along the mountain till out of sight of the stage"
   },
   {
     "op": "moveNode",
@@ -424,12 +407,6 @@
     "note": "the big hairpin (owner's drawing on the aerial): the hill road's tarmac, one piece with the junction"
   },
   {
-    "op": "setTemplate",
-    "edge": "715926827.9",
-    "template": "mk_vodno_link",
-    "note": "the big hairpin: the closed side road on down the hill, the same hill road tarmac as past the piles (was the town street's kerbs and sidewalks from the crosswalk on)"
-  },
-  {
     "op": "setLanes",
     "edge": "302741361.9",
     "fwd": 2,
@@ -439,13 +416,6 @@
   {
     "op": "setLanes",
     "edge": "715926827.8",
-    "fwd": 2,
-    "back": 1,
-    "note": "the big hairpin (owner's drawing on the aerial): as wide as the tarmac"
-  },
-  {
-    "op": "setLanes",
-    "edge": "715926827.9",
     "fwd": 2,
     "back": 1,
     "note": "the big hairpin (owner's drawing on the aerial): as wide as the tarmac"
@@ -471,14 +441,15 @@
     "note": "the big hairpin (owner's drawing on the aerial): the side road stays where drawn"
   },
   {
-    "op": "holdLine",
-    "edge": "715926827.9",
-    "note": "the big hairpin (owner's drawing on the aerial): the side road stays where drawn"
-  },
-  {
     "op": "dropEdge",
     "edge": "236188536.0",
     "note": "Sredno Vodno: OSM's path between the two car parks is the concrete stairs there (landmarks/lot-park.ts): its dirt ribbon crossed them aslant"
+  },
+  {
+    "op": "setProps",
+    "edge": "32788210.0",
+    "material": "road_tarmac",
+    "note": "as 32788210.1"
   },
   {
     "op": "setProps",

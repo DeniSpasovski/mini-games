@@ -2028,13 +2028,11 @@ export const vodnoMap: MapDef = {
     // finish
     banks: [
       span({ edge: 'stage', from: 1940, to: 2180 }),
-      ...['302741361.9', '715926827.8', '715926827.9', '362584627.9'].map(
-        (edge) => ({
-          edge,
-          from: 0,
-          to: 600,
-        }),
-      ),
+      ...['302741361.9', '715926827.8', '362584627.9'].map((edge) => ({
+        edge,
+        from: 0,
+        to: 700,
+      })),
     ],
   }),
   road: stageRoad,
