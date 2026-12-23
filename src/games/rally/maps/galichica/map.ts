@@ -48,14 +48,15 @@ const NETWORK_ROADS: Record<string, number> = {
 
 /**
  * The line of the road by the West start as the map draws it (its path, straightened onto the stage road's line at the
- * junction, then `data.paths`), so the network's edges meet the edges of the path running on from it.
+ * junction, then `data.paths`), so the network's edges meet the edges of the path running on from it. It ends on a
+ * straight: at a bend the two ends overlapped in a step.
  */
 const START_ROAD = [
   -4678.41, 1211.17, -4675.7, 1203.6, -4673.4, 1198.1, -4671.1, 1192.6, -4668.7,
   1187.1, -4666.4, 1181.5, -4663.9, 1176.1, -4661.3, 1170.7, -4658.6, 1165.3,
   -4655.6, 1160.1, -4644.8, 1147.8, -4639.3, 1142, -4624.4, 1128.7, -4611.6,
   1119.1, -4586.4, 1106.9, -4520.2, 1078.5, -4491.2, 1065, -4472.4, 1058.2,
-  -4454.4, 1049.6, -4435.8, 1034.4, -4346.87, 933.27,
+  -4454.4, 1049.6, -4435.8, 1034.4, -4382.44, 973.72,
 ];
 
 /** `network.json` (`python scripts/realmap/network.py scripts/realmap/galichica-network.json`), `NETWORK_ROADS` only. */
