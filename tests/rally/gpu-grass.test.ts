@@ -170,15 +170,29 @@ test('the wide window holds the same cover, coarser', () => {
   while (!steps.next().done);
   let grown = 0;
   for (let i = 0; i < TILE * TILE; i++) {
-    const [tall, all, straw, clear] = out.subarray(i * 4, i * 4 + 4);
+    const [tall, all, straw] = out.subarray(i * 4, i * 4 + 3);
     expect(tall).toBeLessThanOrEqual(straw + 1e-6);
     expect(straw).toBeLessThanOrEqual(all + 1e-6);
-    if (all > 0) {
-      grown++;
-      expect(clear).toBeGreaterThan(0);
-    }
+    if (all > 0) grown++;
   }
   expect(grown).toBeGreaterThan(100);
+});
+
+test('the depth in a crop is above 0 where wheat stands, and its edge lies where the wheat ends', () => {
+  const { scatter } = world;
+  let wheat = 0;
+  let same = 0;
+  let all = 0;
+  for (let along = 700; along < 4400; along += 25)
+    for (let side = -200; side <= 200; side += 7) {
+      const p = beside(along, side);
+      const stands = !!world.gen.cropAt(p.x, p.z) && Math.abs(side) > 9;
+      if (stands) wheat++;
+      if (stands === scatter.cropDepth(p.x, p.z) > 0) same++;
+      all++;
+    }
+  expect(wheat).toBeGreaterThan(500);
+  expect(same / all).toBeGreaterThan(0.98);
 });
 
 test('a near tile holds 1 m ground heights', () => {

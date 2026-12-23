@@ -57,6 +57,10 @@ import {
   type V4,
 } from './world';
 
+/** The plants' colours here against the GLSL's: stems are round and shade each other, so the same ones turn out darker. */
+export const CROP_LIGHT = vec3(1.25, 1.32, 1.55);
+const GREEN_LIGHT = vec3(1.75, 1.48, 1.85);
+
 /** 0..1 and back over each whole step: how a stem's width comes and goes along it. */
 const wave = (x: F): F => abs(fract(x).mul(2).sub(1)) as unknown as F;
 
@@ -269,7 +273,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
               .and(s.lessThanEqual(1)),
             () => {
               const wide = float(1).sub(s.mul(0.65)).toVar();
-              const shade = s.mul(0.85).add(0.2).toVar();
+              const shade = s.mul(0.55).add(0.5).toVar();
               const c = vec3(0).toVar();
               If(reed, () => {
                 // (leaves along the stem: its width comes and goes)
@@ -280,9 +284,9 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
                     .add(0.9),
                 );
                 c.assign(
-                  col('uPlReed').mul(
-                    mix(vec3(0.85, 1, 0.8), vec3(1.3, 1.1, 0.8), r2.y),
-                  ),
+                  col('uPlReed')
+                    .mul(GREEN_LIGHT)
+                    .mul(mix(vec3(0.85, 1, 0.8), vec3(1.3, 1.1, 0.8), r2.y)),
                 );
                 const tail = r.x.lessThan(share.y).toVar();
                 const plume = tail
@@ -309,7 +313,10 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
                     ),
                   );
                   c.assign(
-                    tail.select(vec3(0.075, 0.034, 0.016), col('uPlPlume')),
+                    tail.select(
+                      vec3(0.17, 0.1, 0.058),
+                      col('uPlPlume').mul(vec3(1.5, 1.6, 1.75)),
+                    ),
                   );
                 });
               })
@@ -327,14 +334,14 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
                   );
                   c.assign(
                     mix(
-                      col('uPlCrop'),
-                      col('uPlEar'),
+                      col('uPlCrop').mul(CROP_LIGHT),
+                      col('uPlEar').mul(CROP_LIGHT),
                       smoothstep(0.7, 0.88, s),
                     ).mul(
                       mix(vec3(0.72, 0.68, 0.6), vec3(1.16, 1.12, 1.05), r2.y),
                     ),
                   );
-                  shade.assign(s.mul(s).mul(0.8).add(0.2));
+                  shade.assign(s.mul(s).mul(0.62).add(0.38));
                 })
                 .Else(() => {
                   const seed = r.x.lessThan(share.x).toVar();
@@ -353,10 +360,16 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
                   });
                   c.assign(
                     mix(
-                      col('uPlTall').mul(
-                        mix(vec3(0.6, 0.85, 0.55), vec3(1.2, 1.05, 0.7), r2.y),
-                      ),
-                      col('uPlSeed'),
+                      col('uPlTall')
+                        .mul(GREEN_LIGHT)
+                        .mul(
+                          mix(
+                            vec3(0.6, 0.85, 0.55),
+                            vec3(1.2, 1.05, 0.7),
+                            r2.y,
+                          ),
+                        ),
+                      col('uPlSeed').mul(1.2),
                       seed.select(smoothstep(0.35, 0.8, s), r2.z.mul(0.12)),
                     ),
                   );
@@ -398,7 +411,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
             .and(lift.add(walk.t.mul(fall)).lessThan(cropH.mul(0.4).mul(left))),
           () => {
             hitAt.assign(walk.t);
-            hitCol.assign(col('uPlCrop').mul(0.3));
+            hitCol.assign(col('uPlCrop').mul(CROP_LIGHT).mul(0.4));
             Break();
           },
         );

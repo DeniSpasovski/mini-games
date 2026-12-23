@@ -4,7 +4,7 @@ import type { TerrainSampler } from './heightfield';
 /**
  * The ground under the GPU grass (engine/gpu/grass.ts), DOM-free: square tiles of a grid window round the
  * camera, each texel = ground height, grass plants per m², straw per m² and `packClear`. The wide window has the tall
- * straw per m² in place of the height, and plain metres clear of the road.
+ * straw per m² in place of the height, and the metres inside a standing crop (`ScatterField.cropDepth`) last.
  */
 
 /** Texel size (m), texels per tile side, tiles per window side: a 448 m window (past the last cards from anywhere in the middle tile). */
@@ -60,6 +60,10 @@ export const tileFloats = (window: GrassWindow): number =>
 export class GrassField {
   private spot = newGrassSpot();
   private heights = new Float32Array((TILE + 1) * (TILE + 1));
+  /** A crop stands on the map in its season. */
+  get hasCrop(): boolean {
+    return this.scatter.cropRules.length > 0;
+  }
 
   constructor(
     private scatter: ScatterField,
@@ -127,7 +131,10 @@ export class GrassField {
         out[k + 2] = out[k + 1] * spot.dry;
         if (texel === WIDE_TEXEL) {
           out[k] = out[k + 2] * spot.tall;
-          out[k + 3] = spot.clearance;
+          out[k + 3] = this.scatter.cropDepth(
+            (tx * TILE + i + 0.5) * texel,
+            (tz * TILE + j + 0.5) * texel,
+          );
         } else out[k + 3] = packClear(spot.clearance, spot.tall);
         packLooks(spot.looks, out, TILE * TILE * 4 + k);
       }

@@ -320,6 +320,10 @@ export const newGrassSpot = (): GrassSpot => ({
   looks: new Float32Array(4 * SORTS.length),
 });
 
+/** `cropDepth` says no more than this (m); the weedy strip round a parcel (`cropAt`'s margin). */
+const CROP_FAR = 12;
+const CROP_MARGIN = 0.8;
+
 /** Boosted grass (catalog `nearBoost`) is denser this close to a road edge (m). */
 export const NEAR_BOOST_ROAD = 20;
 
@@ -374,6 +378,8 @@ export class ScatterField {
   /** The rules drawn by world/shader-plants.ts instead of cards (`?shadergrass=1`). */
   readonly plantRules: { rule: ScatterRule; kind: PlantKind }[] = [];
   private nearRules: ScatterRule[];
+  /** The rules of the standing crops (`cropDepth`). */
+  readonly cropRules: ScatterRule[];
   private q = newRoadQuery();
   /** The grass rules the GPU draws instead (`setGpuGrass`); `notHere`: they and their boosts, never placed. */
   private grassRules: ScatterRule[] = [];
@@ -477,6 +483,22 @@ export class ScatterField {
     out.dry = out.density > 0 ? dry / out.density : 0;
     out.tall = dry > 0 ? tall / dry : 0;
   }
+  /** Metres inside a standing crop (`landcover.fields.crops` with a rule to grow it), below 0 outside, within CROP_FAR. */
+  cropDepth(x: number, z: number): number {
+    const out = -CROP_FAR;
+    if (!this.cropRules.length || !this.inBounds(x, z)) return out;
+    const edge = this.ctx.fieldEdgeAt?.(x, z);
+    if (edge === undefined || this.excluded(x, z) || this.nearPath(x, z, 0.4))
+      return out;
+    const crop = this.ctx.cropAt?.(x, z);
+    let road = Infinity;
+    for (const r of this.cropRules)
+      if (r.crop === crop) road = Math.min(road, r.minRoadDist ?? 0);
+    if (road === Infinity) return Math.max(out, -edge - CROP_MARGIN);
+    const q = this.road.query(x, z, this.q);
+    const clear = q.found ? q.distance - q.halfWidth - road : CROP_FAR;
+    return Math.max(out, Math.min(edge - CROP_MARGIN, clear, CROP_FAR));
+  }
   private placeOf(r: ScatterRule): number {
     const at = this.detailRules.indexOf(r);
     return at < 0 ? this.nearRules.indexOf(r) : at;
@@ -512,6 +534,7 @@ export class ScatterField {
     const onGpu = (r: ScatterRule) =>
       gpuGrass && !!r.detail && GPU_GRASS_ASSETS.has(r.asset) && !r.channelDist;
     this.grassRules = scatter.filter(onGpu);
+    this.cropRules = scatter.filter((r) => r.crop && plantKind(r) === 'crop');
     const detail = scatter
       .filter((r) => r.detail)
       .flatMap((r) => {

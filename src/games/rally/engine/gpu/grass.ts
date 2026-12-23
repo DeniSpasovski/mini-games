@@ -326,7 +326,9 @@ export class GpuGrass {
     u.looks.value = wide.looks;
     u.density.value.x =
       quality.detailDensity * rings[rings.length - 1].cell ** 2;
-    Object.assign(swardLook, { on: true, steps, spring });
+    // (the wheat's own cards end at 90 m; without cards the ground takes over from plants.ts)
+    const crop = SHADER_GRASS && field.hasCrop;
+    Object.assign(swardLook, { on: true, steps, spring, crop });
     const sides = rings.map((r) => Math.ceil((2 * r.r1 * 1.1) / r.cell) + 2);
     const room = rings.reduce(
       (n, r, i) => n + Math.ceil(sides[i] ** 2 * r.planes * SEEN),

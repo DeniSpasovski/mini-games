@@ -224,7 +224,7 @@ export function looksAt(
 
 /** Set by the grass (engine/gpu/grass.ts) for the stage; read by the terrain. */
 export const swardUniforms = {
-  /** Tall straw, plants and straw per m², metres clear of the road, `WIDE_TEXEL` apart, round the camera. */
+  /** Tall straw, plants and straw per m², metres inside a crop, `WIDE_TEXEL` apart, round the camera. */
   cover: { value: null as Texture | null },
   /** Takes over from the cards between x and y (m from the camera), ends between z and w. */
   range: { value: new Vector4(1e9, 1e9, 1e9, 1e9) },
@@ -234,7 +234,7 @@ export const swardUniforms = {
   density: { value: new Vector4(1, 0, 0, 0) },
 };
 /** What a shader is made for: plants followed through a cell grid, 0 = their mean only (weak devices). */
-export const swardLook = { steps: 0, on: false, spring: false };
+export const swardLook = { steps: 0, on: false, spring: false, crop: false };
 
 /** Side of a cell (m): one plant each, on two grids turned against each other. */
 const CELL = 2.1;

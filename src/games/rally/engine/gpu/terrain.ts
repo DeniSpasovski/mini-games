@@ -25,6 +25,7 @@ import {
 import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
 import { after } from '../../../../shared/gpu/hooks';
 import { lowWater } from './low-water';
+import { farCrop } from './crop';
 import { sward, swardLook } from './sward';
 import { turf } from './turf';
 import { SHADER_GRASS } from '../../world/shader-grass';
@@ -463,6 +464,11 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       const s = sward(p, g, away).toVar();
       lit.assign(mix(lit.mul(float(1).sub(s.w.mul(0.3))), s.xyz, s.w));
       uncovered.subAssign(s.w);
+    }
+    if (swardLook.crop) {
+      const s = farCrop(p, g, away).toVar();
+      lit.assign(mix(lit, s.xyz, s.w));
+      uncovered.mulAssign(float(1).sub(s.w));
     }
     const colour = lit;
 

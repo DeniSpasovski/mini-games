@@ -32,12 +32,13 @@ import type { World } from './world';
 
 /** The map's side (texels = m): the plants fade out by FAR, inside half of it. */
 const SIZE = 256;
-const FADE = 85;
+export const FADE = 85;
 const FAR = 108;
 /** Texels sampled in one update once the first fill is done. */
 const BUDGET = 1200;
 
-const uniforms = {
+/** (the far wheat reads them too, engine/gpu/crop.ts) */
+export const uniforms = {
   tPlants: { value: null as DataTexture | null },
   uPlCropH: { value: 1 },
   uPlReedH: { value: 1.5 },
