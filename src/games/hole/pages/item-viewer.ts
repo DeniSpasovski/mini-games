@@ -7,7 +7,7 @@ import {
   Group,
   InstancedMesh,
   LineBasicMaterial,
-  LineLoop,
+  Line,
   Matrix4,
   Vector3,
 } from 'three';
@@ -541,20 +541,20 @@ function buildLineup(reframe: boolean): void {
 // ---------------------------------------------------------------- overlays
 const ringMat = new LineBasicMaterial({ color: 0xffd23f });
 const fitMat = new LineBasicMaterial({ color: 0x35d06a });
-function circle(r: number, mat: LineBasicMaterial): LineLoop {
+function circle(r: number, mat: LineBasicMaterial): Line {
   const pts: number[] = [];
-  for (let i = 0; i < 64; i++) {
+  for (let i = 0; i <= 64; i++) {
     const a = (i / 64) * Math.PI * 2;
     pts.push(Math.cos(a) * r, 0.08, Math.sin(a) * r);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pts, 3));
-  const l = new LineLoop(g, mat);
+  const l = new Line(g, mat);
   l.renderOrder = 5;
   return l;
 }
 
-let sizeRings: { ring: LineLoop; fit: LineLoop; st: Station }[] = [];
+let sizeRings: { ring: Line; fit: Line; st: Station }[] = [];
 function makeOverlays(): void {
   sizeRings = [];
   if (lineup || holeOnly) return;
