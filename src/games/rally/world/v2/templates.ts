@@ -256,6 +256,45 @@ const t = (id: string, o: Partial<Template>): Template => ({
   id,
 });
 
+/** The German state road away from the stage (`de_landstrasse_side`). */
+const DE_SIDE: Partial<Template> = {
+  skirtShade: COUNTRY_SKIRT,
+  rank: 6,
+  // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
+  cornerR: 12,
+  laneW: 3,
+  lanes: [1, 1],
+  onewayLanes: 1,
+  parkW: 0,
+  shoulder: [0.25, 0.25],
+  kerbH: 0,
+  sidewalkW: 0,
+  vergeW: 1.2,
+  vergePlants: true,
+  pave: 'asphalt',
+  surface: 'tarmac',
+  edgeLines: false,
+  edgeLinesTwoWay: true,
+  edgeInset: 0.25,
+  centreLine: 'white_dashed',
+  daylight: {
+    cut: 1.5,
+    maxCut: 5,
+    fill: 2,
+    maxFill: 5,
+    wall: 'stone',
+    // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
+    cap: 'lawn',
+    coping: 0.35,
+    wallOffset: 0.4,
+    fence: 'none',
+  },
+  smoothing: 70,
+  maxGrade: 0.12,
+  lampEvery: 0,
+  parked: 0,
+};
+
 /** Every template by id (`setTemplate` patches name them). */
 export const TEMPLATES: Record<string, Template> = Object.fromEntries(
   [
@@ -940,43 +979,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     }),
     // The other state / district roads (the valley road at the start, the ridge road at the top): dashed white centre
     // line, white edge lines.
-    t('de_landstrasse_side', {
-      skirtShade: COUNTRY_SKIRT,
-      rank: 6,
-      // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
-      cornerR: 12,
-      laneW: 3,
-      lanes: [1, 1],
-      onewayLanes: 1,
-      parkW: 0,
-      shoulder: [0.25, 0.25],
-      kerbH: 0,
-      sidewalkW: 0,
-      vergeW: 1.2,
-      vergePlants: true,
-      pave: 'asphalt',
-      surface: 'tarmac',
-      edgeLines: false,
-      edgeLinesTwoWay: true,
-      edgeInset: 0.25,
-      centreLine: 'white_dashed',
-      daylight: {
-        cut: 1.5,
-        maxCut: 5,
-        fill: 2,
-        maxFill: 5,
-        wall: 'stone',
-        // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
-        cap: 'lawn',
-        coping: 0.35,
-        wallOffset: 0.4,
-        fence: 'none',
-      },
-      smoothing: 70,
-      maxGrade: 0.12,
-      lampEvery: 0,
-      parked: 0,
-    }),
+    t('de_landstrasse_side', DE_SIDE),
+    // ... and the same road where it runs on from the stage below the start: the stage's width, no step in its edges
+    t('de_landstrasse_foot', { ...DE_SIDE, laneW: 2.75 }),
     // A village street in Steinbach: narrow asphalt, no paint, no kerb, a grass or gravel strip by the fences.
     t('de_village_street', {
       skirtShade: COUNTRY_SKIRT,
