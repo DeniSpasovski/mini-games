@@ -12,6 +12,7 @@ import {
   type Scene,
 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { Recorded, type Backend, type Drawn, type Recording } from './recorded';
 import { batchList, batchPlaces, cullBatch, quickBatch } from './batches';
 
 /**
@@ -44,11 +45,13 @@ interface Kept {
   uploads: boolean;
   /** A batch: how deep its render was nested, its draw list there, and the version of its pieces' places. */
   batch: { depth: number; list: DataTexture; places: number } | null;
+  /** The draw as it was recorded (recorded.ts). */
+  recording: Recording | null;
   group: unknown;
   epoch: number;
   until: number;
 }
-interface RenderObject {
+interface RenderObject extends Drawn {
   camera: Camera;
   drawRange: unknown;
   group: unknown;
@@ -74,11 +77,10 @@ interface Inner {
   _currentSourceMaterial: Material | null;
   _handleObjectFunction: unknown;
   _renderObjectDirect: (...a: unknown[]) => void;
-  backend: {
-    draw(o: RenderObject, info: unknown): void;
+  backend: Backend & {
     destroyTexture(...a: unknown[]): void;
   };
-  info: unknown;
+  info: { update(o: unknown, count: number, instances: number): void };
 }
 
 export type DrawArgs = Parameters<WebGPURenderer['renderObject']>;
@@ -88,6 +90,7 @@ export class Unchanged {
   readonly stats = { kept: 0, all: 0 };
   /** Off: every draw goes three's way (A/B). */
   on = true;
+  readonly recorded: Recorded;
   private readonly r: Inner;
   private readonly kept = new WeakMap<Object3D, Kept[] | null>();
   /** The render each shader's shared uniforms were last written in. */
@@ -104,6 +107,7 @@ export class Unchanged {
       this.epoch++;
       free(...a);
     };
+    this.recorded = new Recorded(r.backend);
     const was = r._handleObjectFunction;
     r._renderObjectDirect = (...a) => {
       direct(...a);
@@ -164,7 +168,9 @@ export class Unchanged {
       any = cullBatch(object as BatchedMesh, camera, material, list) > 0;
       r._textures.updateTexture(list);
     }
-    if (any) r.backend.draw(o, r.info);
+    if (k.batch) {
+      if (any) r.backend.draw(o, r.info);
+    } else k.recording = this.recorded.draw(o, r.info, k.recording);
     if (first) r._nodes.updateAfter(o);
     this.stats.kept++;
     return true;
@@ -259,7 +265,7 @@ export class Unchanged {
     const over = source === material ? null : material;
     let k = list.find((c) => c.o === o);
     if (!k) {
-      k = { o } as Kept;
+      k = { o, recording: null as Recording | null } as Kept;
       k.attributes = [];
       k.versions = [];
       k.matrix = new Float64Array(16);
