@@ -10,7 +10,7 @@ import { DEFAULT_CAR, getCar } from '../cars';
 import { preloadCarModel } from '../cars/shared/car-gltf';
 import { preloadRoadSurfaces } from '../engine/road-surface';
 import { loadQuality } from '../engine/quality';
-import { prepareRenderer } from '../engine/gpu/switch';
+import { prepareRenderer, RENDERER } from '../engine/gpu/switch';
 import {
   buildLeaderboard,
   buildOptions,
@@ -166,6 +166,15 @@ function rewriteOldLink(params: URLSearchParams): URLSearchParams {
 }
 
 /**
+ * Opens another page. On WebGPU in place of this one: a page one can go Back to keeps its stage in graphics memory, and a
+ * few of them fill it.
+ */
+function openPage(url: string): void {
+  if (RENDERER === 'webgl') location.href = url;
+  else location.replace(url);
+}
+
+/**
  * Leave the stage for another page (fresh page: the stage isn't torn down in place). The browser keeps showing the old
  * page until the new one paints (~2 s after a big stage), which looked like a frozen game: a loading screen goes up
  * first and the page changes once it is on screen.
@@ -185,8 +194,7 @@ function leaveTo(url: string, title: string): void {
     el.querySelector<HTMLElement>('.bar div')!.style.width = '90%';
     void saved.then(() =>
       requestAnimationFrame(() => {
-        // (`replace`: a page one can go Back to keeps its stage in memory, and a few of them fill it)
-        location.replace(url);
+        openPage(url);
       }),
     );
   });
@@ -362,7 +370,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
         onQuality: () => {
           const u = new URL(location.href);
           u.searchParams.delete('quality');
-          location.replace(u.toString());
+          openPage(u.toString());
         },
       }),
     );

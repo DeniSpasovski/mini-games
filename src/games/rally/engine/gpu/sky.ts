@@ -9,7 +9,6 @@ import {
   RepeatWrapping,
   Vector3,
   type Camera,
-  type Color,
   type IUniform,
   type ShaderMaterial,
   type Texture,
@@ -699,4 +698,3 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
   m.fragmentNode = color();
   return m;
 }
-export type SkyColor = Color;
