@@ -442,9 +442,14 @@ export class ScatterField {
   addRealTrees(def: RealTreesDef): number {
     const lc = this.ctx.landcover;
     const s = def.surveyed;
-    const named = new Map<string, string>();
-    for (let i = 0; s && i + 2 < s.named.length; i += 3)
-      named.set(`${s.named[i]},${s.named[i + 1]}`, s.types[s.named[i + 2]]);
+    const byPlace = (l: number[] = []) => {
+      const m = new Map<string, string>();
+      for (let i = 0; i + 2 < l.length; i += 3)
+        m.set(`${l[i]},${l[i + 1]}`, s!.types[l[i + 2]]);
+      return m;
+    };
+    const named = byPlace(s?.named);
+    const woods = byPlace(s?.woods);
     // The surveyed trees `trees` lacks follow it, as x, z, height.
     const t = [...def.trees];
     const addedTypes: string[] = [];
@@ -463,7 +468,9 @@ export class ScatterField {
         poses = this.fixedTrees;
         this.fixedTrees = SURVEYED_POSES;
       }
-      const known = added ?? named.get(`${t[i]},${t[i + 1]}`);
+      const at = `${t[i]},${t[i + 1]}`;
+      const known = added ?? named.get(at);
+      const species = known ?? woods.get(at);
       for (const p of def.poseFrom ?? [])
         if (p.tree * 3 === i) this.fixedTrees = p.number;
       const h = hash3(i, 0x7ea1, 0, this.seed);
@@ -486,7 +493,7 @@ export class ScatterField {
       if (rd < def.minRoadDist) continue;
       // The cover's own pick: the setback goes by it, so a surveyed type places no tree more or less there.
       const picked = list[Math.floor(u(3) * list.length)];
-      const asset = known ?? picked;
+      const asset = species ?? picked;
       if (
         this.ctx.treeSetback &&
         q.found &&
@@ -520,7 +527,7 @@ export class ScatterField {
       // nearest the tree's (a young pine is a young pine's model, not a shrunk old one), turned by the hash.
       const near = def.near;
       const heroes =
-        near && !known && rd < near.dist && cover !== undefined
+        near && !species && rd < near.dist && cover !== undefined
           ? near.assets[cover]
           : undefined;
       const hero = heroes?.[Math.floor(u(5) * heroes.length)];

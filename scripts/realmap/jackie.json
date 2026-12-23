@@ -66,8 +66,9 @@
   },
   "streetTrees": {
     "dataset": "hn5i-inap",
+    "units": "ud2m-5tb4",
     "reach": 110,
-    "clear": 10,
+    "clear": 11,
     "lines": ["westbound.json"],
     "out": "src/games/rally/maps/jackie/street-trees.json"
   },

@@ -195,7 +195,7 @@ describe('scatter: real canopy', () => {
         { landcover: landcover() },
       );
       const def = {
-        trees: [30, -30, 8, 50, -30, 8],
+        trees: [30, -30, 8, 50, -30, 8, 40, -50, 8],
         assets: { urban: ['fruit_tree'] },
         minRoadDist: 3,
         scale: [0.5, 1.5] as [number, number],
@@ -212,11 +212,13 @@ describe('scatter: real canopy', () => {
       types: ['oak_tree', 'juniper'],
       named: [30, -30, 0],
       added: [70, -30, 3, 1],
+      woods: [40, -50, 0],
     });
     const at = (l: typeof out, x: number) =>
       l.find((t) => Math.abs(t.x - x) <= 0.5)!;
     expect(at(out, 30).asset).toBe('oak_tree');
     expect(at(out, 70).asset).toBe('juniper');
+    expect(at(out, 40).asset).toBe('oak_tree');
     expect(at(out, 50)).toEqual(at(plain, 50));
     expect(at(out, 100).tree).toEqual(at(plain, 100).tree);
   });
