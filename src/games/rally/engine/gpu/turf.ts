@@ -122,7 +122,7 @@ export function turf(
     // Thick where the grass shows, thin over the soil openings of a grass surface.
     const cover = max(
       smoothstep(0.2, 0.75, share),
-      smoothstep(0.5, 0.9, splat).mul(0.3),
+      smoothstep(0.5, 0.9, splat).mul(0.3).mul(look.y),
     ).toVar();
     const { x: height, y: full, z: tufts } = look;
     // A thin sward opens in patches of a few metres; what is left stands in tufts, whole ones missing.

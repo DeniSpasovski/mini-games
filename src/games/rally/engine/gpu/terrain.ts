@@ -270,6 +270,35 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       w.y.assign(max(0, w.y.add(edge)));
       w.x.assign(max(0, w.x.sub(edge)));
     });
+    /** The shader grass here: height (m), cover, tufts (`TurfDef`). */
+    const blades = vec3(0).toVar();
+    if (SHADER_GRASS && !far) {
+      const own = uniformOf(u.uTurf, 'vec4');
+      const high = uniformOf(u.uTurfHigh, 'vec4');
+      const look = mix(
+        own.xy,
+        high.zw,
+        smoothstep(high.x, high.y, positionWorld.y),
+      ).mul(vec2(1).sub(vec2(0.6, 0.5).mul(own.w.mul(floor))));
+      blades.assign(vec3(look, own.z));
+      // A dry sward is bunches a hand to a foot wide with the earth showing between them (their mean where a pixel spans them).
+      const gaps = float(1).sub(blades.y).mul(float(1).sub(floor)).toVar();
+      If(gaps.greaterThan(0.01), () => {
+        const n = noise(p, 0.61, 0.37)
+          .mul(0.5)
+          .add(noise(p, 1.7, 0.19).mul(0.5));
+        const between = float(1).sub(
+          smoothstep(-0.06, 0.06, n.sub(0.32).sub(gaps.mul(0.36))),
+        );
+        const step = max(length(g.dx), length(g.dy));
+        const open = mix(between, gaps, smoothstep(0.15, 0.5, step))
+          .mul(w.x)
+          .mul(0.85)
+          .toVar();
+        w.x.subAssign(open);
+        w.y.addAssign(open);
+      });
+    }
     const rest = float(1).sub(litter).mul(float(1).sub(rubble)).toVar();
     w.mulAssign(rest);
     crop.mulAssign(rest);
@@ -449,16 +478,6 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       .mul(float(1).sub(bank.mul(0.35)))
       .toVar();
     if (SHADER_GRASS && !far) {
-      const own = uniformOf(u.uTurf, 'vec4');
-      const high = uniformOf(u.uTurfHigh, 'vec4');
-      const crown = own.w.mul(floor);
-      const look = mix(
-        own.xy,
-        high.zw,
-        smoothstep(high.x, high.y, positionWorld.y),
-      )
-        .mul(vec2(1).sub(vec2(0.6, 0.5).mul(crown)))
-        .toVar();
       lit.assign(
         turf(
           lit as unknown as V3,
@@ -467,7 +486,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
           p,
           g,
           away,
-          vec3(look, own.z) as unknown as V3,
+          blades as unknown as V3,
         ),
       );
     }

@@ -80,10 +80,16 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
   const species = uniformOf(u.uPlMix, 'vec4');
   const fine = uniformOf(u.uPlFine, 'float');
   const col = (k: keyof PlantLook['uniforms']) => uniformOf(u[k], 'vec3');
-  /** A mixed meadow is olive, not the green of a lawn. */
+  /** A mixed meadow is olive, not the green of a lawn (dry grass has its own colour). */
   const tallGreen = col('uPlTall')
     .mul(GREEN_LIGHT)
-    .mul(mix(vec3(1), vec3(1.16, 0.84, 0.95), species.w));
+    .mul(
+      mix(
+        vec3(1),
+        vec3(1.16, 0.84, 0.95),
+        fine.lessThan(0.99).select(0, species.w),
+      ),
+    );
   /** (reeds and wheat stand as far apart as ever) */
   const sparse = fine.mul(fine);
   /** Height of the tallest plant of what `m` says, each kind a little over its mean. */

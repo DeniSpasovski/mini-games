@@ -120,7 +120,7 @@ export const galichicaMap: MapDef = {
         from: TOP_PASTURE.from,
         to: TOP_PASTURE.to,
         height: 0.05,
-        cover: 0.65,
+        cover: 0.85,
       },
     },
     mix: { forbs: 0.12, flowers: 0.15, spikes: 0.15, uneven: 0.7, fine: 0.6 },

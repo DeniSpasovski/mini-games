@@ -42,6 +42,8 @@ export function plantHeight(rule: ScatterRule): number {
 /** Declarations (global scope of the fragment shader). */
 export const SHADER_GRASS_PARS = `
 #ifdef SHADER_GRASS
+uniform vec4 uTurf;
+uniform vec4 uTurfHigh;
 vec3 sgHash(vec2 c) {
   vec3 p = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yxz + 33.33);

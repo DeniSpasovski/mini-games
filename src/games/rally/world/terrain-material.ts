@@ -340,8 +340,6 @@ export function getTerrainMaterial(
         uniform float uDepthOpen;
         uniform vec2 uDepthBare;
         uniform vec3 uStoneHigh;
-        uniform vec4 uTurf;
-        uniform vec4 uTurfHigh;
         uniform vec3 uStoneTint;
         uniform float uStoneOwn;
         uniform vec3 uTintCrop;
