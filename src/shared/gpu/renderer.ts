@@ -80,6 +80,10 @@ export function compileInBackground(on: boolean): void {
   driving = on;
 }
 
+let waiting = 0;
+/** Shaders still compiling in the background: what draws with them is missing from the picture. */
+export const compiling = (): number => waiting;
+
 /** `draw` with every shader it needs compiled at once, on the road too. */
 export function compileNow(draw: () => void): void {
   const later = driving;
@@ -111,8 +115,17 @@ export function steady(r: WebGPURenderer): void {
     };
   };
   const build = backend.createRenderPipeline.bind(backend);
-  backend.createRenderPipeline = (o, wait) =>
-    build(o, wait ?? (driving && !('isQuadMesh' in o.object) ? [] : null));
+  backend.createRenderPipeline = (o, wait) => {
+    if (wait || !driving || 'isQuadMesh' in o.object)
+      return build(o, wait ?? null);
+    const later: Promise<unknown>[] = [];
+    build(o, later);
+    for (const p of later) {
+      waiting++;
+      const done = () => void waiting--;
+      p.then(done, done);
+    }
+  };
   // Every buffer marked as changing is uploaded each frame, changed or not: only when its version says so.
   const update = _attributes.update.bind(_attributes);
   _attributes.update = (a, type) => {

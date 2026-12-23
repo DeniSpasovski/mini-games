@@ -71,6 +71,7 @@ import { TAPS as DOF_TAPS } from '../depth-of-field';
 import type { MotionSpin } from '../motion-blur';
 import { worldUniforms } from '../world-shading';
 import { gradientNoise } from '../../../../shared/gpu/hooks';
+import { compiling } from '../../../../shared/gpu/renderer';
 import { own, ScreenPass } from './pass';
 import { SCREEN } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
@@ -122,6 +123,9 @@ function over(p: ScreenPass): ScreenPass {
   m.blendDst = OneMinusSrcAlphaFactor;
   return p;
 }
+
+/** On the road a few objects may join late; more missing at once than this shows. */
+const MISSING = 8;
 
 export class GpuPostFx implements PostEffects {
   dt = 1 / 60;
@@ -736,6 +740,14 @@ export class GpuPostFx implements PostEffects {
     else this.drawScene(autoClear);
     // (a finished shutter draws no scene: the passes below still add to each other)
     r.autoClear = false;
+    // The first pictures after the effects come on (photo mode, an option): each shader compiles again for their target.
+    // The last whole picture stays up until they are in, and a shutter starts over.
+    if (compiling() > (o.photo ? 0 : MISSING)) {
+      this.shutter.done = 0;
+      r.autoClear = autoClear;
+      r.setRenderTarget(null);
+      return false;
+    }
     const { x: dw, y: dh } = u.drawn.value;
     this.view.update(this.camera, dw, dh);
     if (o.ao) this.occlusion.render(r);

@@ -2874,7 +2874,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     } else {
       this.photoView.length = 0;
       if (post) post.dt = dt;
-      if (post?.active) post.render();
+      if (post?.active) whole = post.render();
       else this.renderer.render(this.scene, this.camera);
     }
     if (this.photoShot)
