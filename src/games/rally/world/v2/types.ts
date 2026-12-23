@@ -241,7 +241,8 @@ export type NetworkPatch =
       op: 'sideWidths';
       edge: string;
       pave: [number, number];
-      walk: [number, number];
+      /** (left out: what the street has beside its pavement stays) */
+      walk?: [number, number];
       /** The junctions at its ends reach at least this far along it (m): a short bridge whose sidewalks end on it. */
       cut?: [number, number];
       note?: string;

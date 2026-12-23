@@ -3481,10 +3481,15 @@ export class Network {
               mat: 'concrete',
             }),
           );
+        const beside = own.walk ?? [
+          w.sec.footL - w.sec.paveL,
+          w.sec.footR - w.sec.paveR,
+        ];
         [w.sec.paveL, w.sec.paveR] = own.pave;
-        [w.sec.left, w.sec.right] = [walk(own.walk[0]), walk(own.walk[1])];
-        w.sec.footL = own.pave[0] + own.walk[0];
-        w.sec.footR = own.pave[1] + own.walk[1];
+        if (own.walk)
+          [w.sec.left, w.sec.right] = [walk(own.walk[0]), walk(own.walk[1])];
+        w.sec.footL = own.pave[0] + beside[0];
+        w.sec.footR = own.pave[1] + beside[1];
       }
       // (a patched plain side: the paving runs on, at its level, to what stands beside it - its edge line kept)
       for (const side of [0, 1] as const) {

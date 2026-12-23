@@ -1001,5 +1001,54 @@
     "fwd": 1,
     "back": 1,
     "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "5709521.0",
+    "pave": [7.7, 7.7],
+    "note": "126th St: wider than its one lane, cars parked at an angle (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "5703362.0",
+    "pave": [7.0, 7.0],
+    "note": "132nd St: wider than its one lane (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "126109615.1",
+    "pave": [5.8, 5.8],
+    "note": "Highland Blvd westbound: two lanes and a hatched strip (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "126109615.1",
+    "fwd": 2,
+    "back": 0,
+    "note": "Highland Blvd westbound: two lanes"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "46141543.0",
+    "pave": [5.7, 5.7],
+    "note": "Highland Blvd westbound: two lanes and a hatched strip (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "283679446.2",
+    "pave": [4.3, 4.3],
+    "note": "Union Tpke service road, as its next blocks (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "46780260.0",
+    "pave": [6.7, 6.7],
+    "note": "Jamaica Ave westbound (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "46780260.1",
+    "pave": [6.6, 6.6],
+    "note": "Jamaica Ave westbound (2024 NYS orthophoto, NYC planimetric)"
   }
 ]
