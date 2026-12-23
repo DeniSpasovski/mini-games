@@ -18,6 +18,7 @@ import {
   type Scene,
   type WebGLRenderer,
 } from 'three';
+import { gpuBackend } from '../engine/gpu/switch';
 import { setFarShadow, setFarShadowDisc } from '../engine/world-shading';
 import { canopyOf, isVegetation } from './aerial-trees';
 import type { World } from './world';
@@ -156,7 +157,7 @@ export class FarShadow {
     this.trigger.name = 'far shadow trigger';
     this.trigger.frustumCulled = false;
     this.trigger.renderOrder = -10;
-    this.trigger.onBeforeRender = () => this.render();
+    if (!gpuBackend()) this.trigger.onBeforeRender = () => this.render();
     scene.add(this.trigger);
   }
 
@@ -191,6 +192,8 @@ export class FarShadow {
       !s.equals(this.renderedSun)
     )
       this.pending = true;
+    // (WebGPU has no render inside a render: its own pass, before the frame's)
+    if (gpuBackend()) this.render();
   }
 
   /** The far pass (from the trigger's onBeforeRender, inside the main render). */
@@ -204,7 +207,16 @@ export class FarShadow {
     l.updateMatrixWorld();
     l.target.updateMatrixWorld();
     l.shadow.map = this.target;
-    this.renderer.shadowMap.render([l], this.scene, this.view);
+    const gpu = gpuBackend();
+    if (gpu)
+      gpu.renderShadow(
+        this.renderer,
+        l,
+        this.target,
+        this.scene,
+        FAR_SHADOW_LAYER,
+      );
+    else this.renderer.shadowMap.render([l], this.scene, this.view);
     // three replaces the map when the shadow type changes (its own, compare mode on): keep ours, draw again.
     if (l.shadow.map !== this.target) {
       l.shadow.map.dispose();

@@ -9,6 +9,7 @@ import {
   type Matrix4,
   type Vector3,
 } from 'three';
+import { gpuAlso, gpuMaterial } from '../../engine/gpu/switch';
 import { addWorldUniforms } from '../../engine/world-shading';
 
 /**
@@ -107,6 +108,7 @@ export function unlitZone<M extends Material>(
   const s = f(UNLIT_EDGE);
   const before = m.onBeforeCompile.bind(m);
   const key = `${m.customProgramCacheKey()} unlitZone ${e} ${box.join()}`;
+  gpuAlso(m, 'unlit', { toBody, box, edge: UNLIT_EDGE });
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
@@ -153,6 +155,7 @@ export function bulbScatter<M extends Material>(
   const before = m.onBeforeCompile.bind(m);
   const ownKey = m.customProgramCacheKey();
   const key = `${ownKey} bulbScatter ${pts.join()} ${radius} ${add}`;
+  gpuAlso(m, 'bulbs', { bulbs, radius, add });
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
@@ -584,6 +587,7 @@ function srcPart(name: string): Material {
     });
     // Source cockpits are single sheets seen from the front: their back faces (an open seat back seen from the rear seats)
     // draw as a dark plastic shell instead of the fabric's inside.
+    gpuMaterial(mat, 'dark back');
     mat.onBeforeCompile = (s) => {
       addWorldUniforms(s);
       s.fragmentShader = s.fragmentShader.replace(
@@ -1948,6 +1952,7 @@ function lampDepth(m: MeshPhysicalMaterial, cfg: LampBowls): void {
   const bowls = cfg.bowls.map((b) => `vec4(${b.map(f).join(', ')})`).join(', ');
   // One program per bowl layout (the default key is the hook's source text, the same for every lamp).
   const key = `lampDepth ${JSON.stringify(cfg)}`;
+  gpuMaterial(m, 'lamp depth', cfg);
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);

@@ -1,0 +1,369 @@
+import type { NodeMaterial } from 'three/webgpu';
+import {
+  atan,
+  cameraViewMatrix,
+  clamp,
+  cos,
+  diffuseColor,
+  diffuseContribution,
+  dot,
+  exp,
+  float,
+  floor,
+  Fn,
+  fract,
+  frontFacing,
+  If,
+  length,
+  max,
+  metalness,
+  min,
+  mix,
+  mod,
+  negateOnBackSide,
+  normalize,
+  normalView,
+  normalViewGeometry,
+  normalWorldGeometry,
+  positionViewDirection,
+  positionWorld,
+  pow,
+  reflect,
+  roughness,
+  saturate,
+  sin,
+  smoothstep,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
+import { PUDDLES } from '../../puddles';
+import { worldUniforms } from '../world-shading';
+import { camDistance, shared, type Assignable } from './ground';
+import { after, hooked } from '../../../../shared/gpu/hooks';
+import { definesOf, lightEnd } from './lights';
+import { dryAt, fogScene, ws, type F, type V2, type V3 } from './world';
+
+/**
+ * Rain on every surface (`WET_PHYSICAL`, `PUDDLE_SKY` in engine/world-shading.ts): darker and glossier where water
+ * soaks in, a mirror where it stands. Only in the shaders of a wet stage (a weather is fixed for a page).
+ */
+export const wetStage = (): boolean => worldUniforms.wsWet.value.x > 0;
+
+const permute = (x: F): F => mod(x.mul(34).add(1).mul(x), 289) as unknown as F;
+/** The puddles' own hash: integers only, the same as the physics' copy (puddles.ts). */
+const hash = Fn(([i]: [V2]) =>
+  permute(
+    mod(permute(mod(i.x, 289) as unknown as F).add(mod(i.y, 289)), 289) as F,
+  ).div(289),
+).setLayout({
+  name: 'wsHash',
+  type: 'float',
+  inputs: [{ name: 'i', type: 'vec2' }],
+});
+const vnoise = Fn(([p]: [V2]) => {
+  const i = floor(p).toVar();
+  const r = p.sub(i).toVar();
+  const u = r
+    .mul(r)
+    .mul(float(3).sub(r.mul(2)))
+    .toVar();
+  return mix(
+    mix(hash(i), hash(i.add(vec2(1, 0))), u.x),
+    mix(hash(i.add(vec2(0, 1))), hash(i.add(1)), u.x),
+    u.y,
+  );
+}).setLayout({
+  name: 'wsVNoise',
+  type: 'float',
+  inputs: [{ name: 'p', type: 'vec2' }],
+});
+
+/** The standing water at x / z: x cover, y how deep, z the damp rim (each 0..1). */
+const puddle = Fn(([xz, wet]: [V2, F]) => {
+  const out = vec3(0).toVar();
+  const k = PUDDLES;
+  If(wet.greaterThan(0.3), () => {
+    const e = mix(k.dryEdge, k.wetEdge, min(1, wet.sub(0.5).div(0.5))).toVar();
+    const q = xz.div(k.warpCell);
+    const w = xz
+      .add(
+        vec2(vnoise(q.add(vec2(7.3, 2.9))), vnoise(q.add(vec2(17.1, 41.7))))
+          .sub(0.5)
+          .mul(k.warp),
+      )
+      .toVar();
+    const n = vnoise(w.div(k.big))
+      .mul(0.62)
+      .add(vnoise(w.div(k.small).add(vec2(31.7, 11.3))).mul(0.38))
+      .add(
+        vnoise(xz.div(0.35).add(vec2(3.1, 5.7)))
+          .sub(0.5)
+          .mul(0.03),
+      )
+      .toVar();
+    out.assign(
+      vec3(
+        smoothstep(e.sub(0.006), e.add(0.02), n),
+        smoothstep(e.add(0.015), e.add(0.1), n),
+        smoothstep(e.sub(0.14), e, n),
+      ),
+    );
+  });
+  return out;
+}).setLayout({
+  name: 'wsPuddle',
+  type: 'vec3',
+  inputs: [
+    { name: 'xz', type: 'vec2' },
+    { name: 'wet', type: 'float' },
+  ],
+});
+
+const rings = Fn(([p, cell, t, rate, seed]: [V2, F, F, F, F]) => {
+  const out = vec2(0).toVar();
+  const q = p.div(cell);
+  const id = floor(q).toVar();
+  const h = hash(id.add(seed)).toVar();
+  const age = t.mul(h.mul(0.5).add(0.8)).add(h.mul(31)).toVar();
+  const ph = fract(age).toVar();
+  const cycle = floor(age);
+  const cid = id
+    .add(vec2(cycle.mul(13.7), cycle.mul(5.3)))
+    .add(seed)
+    .toVar();
+  If(hash(cid.add(91)).lessThanEqual(rate), () => {
+    const c = vec2(hash(cid), hash(cid.add(17)))
+      .sub(0.5)
+      .mul(cell.mul(0.4));
+    const v = q.sub(id).sub(0.5).mul(cell).sub(c).toVar();
+    const d = length(v).toVar();
+    const x = d.sub(ph.mul(cell).mul(0.27).add(0.03)).toVar();
+    const fade = float(1).sub(ph);
+    out.assign(
+      v.div(max(d, 1e-3)).mul(
+        fade
+          .mul(fade)
+          .mul(smoothstep(0, 0.2, ph))
+          .mul(smoothstep(0, 0.05, d))
+          .mul(cos(x.mul(160)))
+          .mul(exp(x.mul(x).mul(-900))),
+      ),
+    );
+  });
+  return out;
+}).setLayout({
+  name: 'wsRings',
+  type: 'vec2',
+  inputs: [
+    { name: 'p', type: 'vec2' },
+    { name: 'cell', type: 'float' },
+    { name: 't', type: 'float' },
+    { name: 'rate', type: 'float' },
+    { name: 'seed', type: 'float' },
+  ],
+});
+/** Slope (x, z) of water that rain falls on. */
+export const ripples = (xz: V2, rate: F): V2 =>
+  rings(xz, float(0.6), ws.time, rate, float(3)).add(
+    rings(xz.add(5.3), float(0.9), ws.time.mul(0.8).add(7), rate, float(11)),
+  ) as unknown as V2;
+
+/** Water that stands on a material: x cover, y deep, z rim. */
+export interface Water {
+  at(wp: V3, wet: F): V3;
+  /** Brown water lying level in a hole, not a film on the road's own slope. */
+  level?: boolean;
+}
+export const waterOf = new WeakMap<object, Water>();
+/** More of the wet look a material adds (beads on a car): gets the wetness here and how far the face looks up. */
+export const wetMore = new WeakMap<object, (w: F, up: F) => void>();
+
+/** How wet a point is: under the weather's height, not under a roof. */
+const wetAt = (): F => {
+  const wp = positionWorld as unknown as V3;
+  const w = float(ws.wet.x).toVar();
+  If(ws.wet.w.greaterThan(0.5), () => {
+    w.mulAssign(
+      float(1).sub(smoothstep(ws.wet.z.sub(15), ws.wet.z.add(5), wp.y)),
+    );
+  });
+  If(ws.dryN.greaterThan(0).and(w.greaterThan(0)), () => {
+    w.mulAssign(float(1).sub(dryAt(wp)));
+  });
+  return w as unknown as F;
+};
+/** Darkens a colour a lit material has already split into its parts. */
+export const dye = (f: (c: V3) => unknown): void => {
+  diffuseColor.rgb.assign(f(diffuseColor.rgb as unknown as V3) as never);
+  diffuseContribution.assign(f(diffuseContribution as unknown as V3) as never);
+};
+
+/** The face's own normal, as seen from this side of it (`nonPerturbedNormal`). */
+const faceWorld = negateOnBackSide(
+  normalWorldGeometry as never,
+) as unknown as V3;
+export const faceView = negateOnBackSide(
+  normalize(normalViewGeometry) as never,
+) as unknown as V3;
+/** How wet a ground card is here. */
+export const cardWet = shared('float', 'cardWet');
+
+export function wetPhysical(node: NodeMaterial): void {
+  const defs = definesOf(node);
+  const gloss = Number(defs.RALLY_WET ?? 0.55);
+  const film = shared('float', 'wetFilm');
+  const pool = shared('float', 'wetPool');
+  const deep = shared('float', 'wetDeep');
+  const flat = shared('vec3', 'wetFlat');
+  const wp = positionWorld as unknown as V3;
+  const water = (): Water | undefined =>
+    waterOf.get(node) ??
+    ('RALLY_PUDDLES' in defs
+      ? { at: (p, w) => puddle(p.xz, w) as unknown as V3 }
+      : undefined);
+
+  after(node, 'setupVariants', () => {
+    film.assign(0);
+    pool.assign(0);
+    const amount = wetAt();
+    If(amount.greaterThan(0), () => {
+      const up = smoothstep(0.1, 0.85, faceWorld.y).toVar();
+      const w = amount.mul(mix(0.3, 1, up)).toVar();
+      const porous = smoothstep(0.35, 0.9, roughness)
+        .mul(float(1).sub(metalness))
+        .toVar();
+      dye((c) => c.mul(float(1).sub(porous.mul(w).mul(0.55))));
+      roughness.assign(mix(roughness, min(roughness, mix(0.6, gloss, up)), w));
+      film.assign(w.mul(up).mul((1 - gloss) * 0.8));
+      wetMore.get(node)?.(w as unknown as F, up as unknown as F);
+      const stands = water();
+      if (!stands) return;
+      const s = stands.at(wp, amount).toVar();
+      s.mulAssign(up);
+      dye((c) => c.mul(float(1).sub(porous.mul(s.z).mul(0.22))));
+      roughness.assign(
+        mix(roughness, min(roughness, gloss + 0.1), s.z.mul(0.7)),
+      );
+      If(s.x.greaterThan(0), () => {
+        const rate = clamp(ws.wet.y.div(8), 0, 1).toVar();
+        dye((c) => c.mul(float(1).sub(s.y.mul(0.3).add(0.3).mul(s.x))));
+        if (stands.level)
+          dye((c) =>
+            mix(c, vec3(0.05, 0.036, 0.022), s.x.mul(s.y.mul(0.35).add(0.6))),
+          );
+        roughness.assign(
+          mix(
+            roughness,
+            mix(stands.level ? 0.16 : 0.2, 0.06, s.y).add(rate.mul(0.05)),
+            s.x,
+          ),
+        );
+        pool.assign(s.x);
+        deep.assign(s.y);
+        const n = (stands.level ? vec3(0, 1, 0) : faceWorld).toVar();
+        const near = float(1)
+          .sub(smoothstep(8, 26, camDistance()))
+          .toVar();
+        If(rate.greaterThan(0).and(near.greaterThan(0)), () => {
+          const r = ripples(wp.xz as unknown as V2, rate.mul(0.9) as never).mul(
+            near.mul(0.17).mul(s.y.mul(0.65).add(0.35)),
+          );
+          n.addAssign(vec3(r.x, 0, r.y));
+        });
+        flat.assign(cameraViewMatrix.mul(vec4(n, 0)).xyz);
+      });
+    });
+  });
+  wrapNormal(node, (n) =>
+    normalize(mix(normalize(mix(n, faceView, film)), flat, pool)),
+  );
+  const end = lightEnd.get(node) ?? [];
+  end.push((light) => {
+    const stands = water();
+    if (!stands) return;
+    const scale = (to: V3, by: unknown) => (to as Assignable<V3>).mulAssign(by);
+    If(pool.greaterThan(0), () => {
+      const view = positionViewDirection as unknown as V3;
+      const cosine = saturate(dot(normalView, view)).toVar();
+      const fresnel = pow(float(1).sub(cosine), 5).mul(0.98).add(0.02);
+      const ray = cameraViewMatrix
+        .transpose()
+        .mul(vec4(reflect(view.negate(), normalView), 0))
+        .xyz.toVar();
+      const high = max(ray.y, 0).toVar();
+      const sky = fogScene.color
+        .mul(mix(1, 0.3, smoothstep(0.05, 0.8, high)))
+        .mul(mix(0.45, 1, smoothstep(0.02, 0.2, high)))
+        .toVar();
+      const clear =
+        1 -
+        0.5 *
+          ('RALLY_WET' in defs
+            ? Math.min(1, Math.max(0, (gloss - 0.2) / 0.2)) ** 2 *
+              (3 - 2 * Math.min(1, Math.max(0, (gloss - 0.2) / 0.2)))
+            : 0);
+      const mirror = float(0.4).toVar();
+      if (stands.level) {
+        // Brown water: looking down its own colour, at a glance the sky over the tree line.
+        const graze = smoothstep(0.5, 0.92, float(1).sub(cosine)).toVar();
+        scale(light.indirectDiffuse, float(1).sub(pool.mul(0.5)));
+        const az = atan(ray.z, ray.x).mul(7).toVar();
+        const i = floor(az).toVar();
+        const h = (x: unknown) =>
+          fract(sin((x as F).mul(127.1)).mul(43758.5453));
+        const top = mix(h(i), h(i.add(1)), smoothstep(0, 1, az.sub(i)))
+          .mul(0.24)
+          .add(0.1)
+          .toVar();
+        const tree = float(1)
+          .sub(smoothstep(top.sub(0.025), top.add(0.025), high))
+          .toVar();
+        const gap = smoothstep(0.55, 0.85, h(floor(az.mul(6)).mul(2.45)));
+        sky.mulAssign(mix(1, mix(0.12, 0.45, gap), tree));
+        scale(
+          light.indirectSpecular,
+          float(1).sub(
+            pool.mul(
+              mix(0.75, tree.mul(0.9).mul(float(1).sub(gap.mul(0.4))), graze),
+            ),
+          ),
+        );
+        mirror.assign(mix(0.4, 0.9, graze));
+      }
+      (light.indirectSpecular as Assignable<V3>).addAssign(
+        sky
+          .mul(fresnel)
+          .mul(pool)
+          .mul(mix(0.3, 0.75, deep))
+          .mul(mirror)
+          .mul(clear),
+      );
+    });
+  });
+  lightEnd.set(node, end);
+}
+
+/** Leaves, cards and other plain materials: a little darker; a ground card like the soil it stands on. */
+export function wetLambert(node: NodeMaterial, card: boolean): void {
+  after(node, 'setupVariants', () => {
+    if (card) {
+      cardWet.assign(wetAt().mul(frontFacing.select(float(1), float(0.3))));
+      diffuseColor.rgb.mulAssign(float(1).sub(cardWet.mul(0.55)));
+    } else
+      diffuseColor.rgb.mulAssign(
+        float(1).sub((ws.wet.x as unknown as F).mul(0.18)),
+      );
+  });
+}
+
+/** Changes the finished normal (view space) of a material, whatever makes it. */
+export function wrapNormal(node: NodeMaterial, f: (n: V3) => unknown): void {
+  const h = hooked(node);
+  const own = h.setupNormal.bind(node);
+  h.setupNormal = (b) => {
+    // (in a function of its own: the normal is built apart from the rest, a variable would land in both)
+    const n = own(b) as V3;
+    return Fn(() => vec3(f(vec3(n).toVar() as unknown as V3) as never))();
+  };
+}

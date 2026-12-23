@@ -31,7 +31,7 @@ import weedsRustUrl from './plants/weeds-rust.webp';
 import weedsFlowerUrl from './plants/weeds-flower.webp';
 
 /** The baked atlases plus their season sheets (scripts/plants/bake-seasons.py). */
-const PLANT_SHEETS = { ...BAKED_SHEETS, ...SEASON_SHEETS };
+export const PLANT_SHEETS = { ...BAKED_SHEETS, ...SEASON_SHEETS };
 
 type RGB = [number, number, number];
 export type GrassKind = 'green' | 'dry' | 'spring';

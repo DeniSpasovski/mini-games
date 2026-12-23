@@ -15,8 +15,10 @@ import {
   Scene,
   SphereGeometry,
   Vector3,
-  WebGLRenderer,
+  type WebGLRenderer,
+  type WebGLRendererParameters,
 } from 'three';
+import { newRenderer, prepareRenderer } from '../../../shared/gpu/start';
 import { SKY } from './materials';
 
 export type QualityName = 'low' | 'high';
@@ -53,16 +55,22 @@ export function defaultQuality(): QualityName {
   return coarse && Math.min(screen.width, screen.height) < 700 ? 'low' : 'high';
 }
 
+const options = (quality: Quality): WebGLRendererParameters => ({
+  antialias: quality.antialias,
+  stencil: true,
+  powerPreference: 'high-performance',
+});
+
+/** Awaited by every page before it makes its renderer: starts the WebGPU one when the URL asks for it. */
+export const startRenderer = (quality: Quality): Promise<void> =>
+  prepareRenderer(options(quality), () => import('./gpu/materials'));
+
 /** Renderer shared by the game and every tool page. The stencil buffer is needed for the hole cut. */
 export function createRenderer(
   container: HTMLElement,
   quality: Quality,
 ): WebGLRenderer {
-  const renderer = new WebGLRenderer({
-    antialias: quality.antialias,
-    stencil: true,
-    powerPreference: 'high-performance',
-  });
+  const renderer = newRenderer(options(quality));
   renderer.setPixelRatio(
     Math.min(window.devicePixelRatio, quality.maxPixelRatio),
   );

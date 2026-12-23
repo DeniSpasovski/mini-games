@@ -7,7 +7,7 @@ import {
   Group,
   InstancedMesh,
   LineBasicMaterial,
-  LineLoop,
+  Line,
   Matrix4,
   Vector3,
 } from 'three';
@@ -115,6 +115,7 @@ SIZE_RULES.fit = state.fit;
 SIZE_RULES.heightFactor = state.hf;
 rederiveCatalog(itemOverrides());
 
+await ViewerShell.prepare();
 const shell = new ViewerShell('Item viewer');
 const { scene, panel } = shell;
 const holeColor = () => holeColorById(state.color);
@@ -540,20 +541,20 @@ function buildLineup(reframe: boolean): void {
 // ---------------------------------------------------------------- overlays
 const ringMat = new LineBasicMaterial({ color: 0xffd23f });
 const fitMat = new LineBasicMaterial({ color: 0x35d06a });
-function circle(r: number, mat: LineBasicMaterial): LineLoop {
+function circle(r: number, mat: LineBasicMaterial): Line {
   const pts: number[] = [];
-  for (let i = 0; i < 64; i++) {
+  for (let i = 0; i <= 64; i++) {
     const a = (i / 64) * Math.PI * 2;
     pts.push(Math.cos(a) * r, 0.08, Math.sin(a) * r);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pts, 3));
-  const l = new LineLoop(g, mat);
+  const l = new Line(g, mat);
   l.renderOrder = 5;
   return l;
 }
 
-let sizeRings: { ring: LineLoop; fit: LineLoop; st: Station }[] = [];
+let sizeRings: { ring: Line; fit: Line; st: Station }[] = [];
 function makeOverlays(): void {
   sizeRings = [];
   if (lineup || holeOnly) return;
@@ -684,6 +685,7 @@ shell.onFrame((dt) => {
 shell.setRenderOverride(() => {
   if (!state.gamecam) {
     shell.renderer.setScissorTest(false);
+    shell.renderer.domElement.style.clipPath = '';
     return true;
   }
   const r = shell.renderer;
@@ -718,8 +720,8 @@ shell.setRenderOverride(() => {
   r.setScissorTest(true);
   r.setViewport(bx, by, bw, bh);
   r.setScissor(bx, by, bw, bh);
-  r.setClearColor(0x111111);
-  r.clear();
+  // (WebGPU clears the whole canvas, whatever the scissor)
+  el.style.clipPath = `inset(${by}px ${bx}px)`;
   r.render(scene, rig.camera);
   r.setScissorTest(false);
   r.setViewport(0, 0, W, H);

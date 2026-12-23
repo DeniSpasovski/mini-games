@@ -358,10 +358,16 @@ export default defineConfig(({ envMode, command }) => ({
     favicon: './public/favicon.png',
   },
   performance: {
-    // three.js in its own long-cached chunk (one copy per game folder).
+    // three.js in its own long-cached chunk (one copy per game folder), its WebGPU renderer in another: only a page that
+    // draws with it (src/shared/gpu/) loads that one.
     chunkSplit: {
       strategy: 'split-by-experience',
-      forceSplitting: { three: /node_modules[\\/]three[\\/]/ },
+      forceSplitting: {
+        'three-gpu':
+          /node_modules[\\/]three[\\/]build[\\/]three\.(webgpu|tsl|nodes)/,
+        three:
+          /node_modules[\\/]three[\\/](?!build[\\/]three\.(webgpu|tsl|nodes))/,
+      },
     },
   },
   server: {

@@ -6,6 +6,7 @@ import type {
   Sphere,
   WebGLRenderer,
 } from 'three';
+import { glOf } from './gpu/switch';
 
 /**
  * Render cost probe (dev tool, `__rallyProbe()` in the console of the game page): what the camera draws,
@@ -110,10 +111,10 @@ export function probeScene(
       assets.set(name, a);
     }
   });
-  const gl = renderer.getContext();
-  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const gl = glOf(renderer);
+  const ext = gl?.getExtension('WEBGL_debug_renderer_info');
   return {
-    gpu: ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '?',
+    gpu: gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '?',
     info: {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,

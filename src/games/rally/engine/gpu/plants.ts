@@ -1,0 +1,387 @@
+import type { NodeMaterial } from 'three/webgpu';
+import {
+  abs,
+  Break,
+  cameraFar,
+  cameraNear,
+  cameraPosition,
+  cameraViewMatrix,
+  clamp,
+  Continue,
+  cos,
+  depth,
+  dFdx,
+  dFdy,
+  diffuseColor,
+  Discard,
+  distance,
+  dot,
+  exp2,
+  float,
+  floor,
+  fract,
+  If,
+  length,
+  log2,
+  Loop,
+  max,
+  min,
+  mix,
+  modelWorldMatrix,
+  normalGeometry,
+  positionGeometry,
+  positionLocal,
+  positionWorld,
+  sin,
+  smoothstep,
+  sqrt,
+  varyingProperty,
+  vec2,
+  vec3,
+  vec4,
+  viewZToPerspectiveDepth,
+} from 'three/tsl';
+import type { PlantLook } from '../../world/shader-plants';
+import { after, gradientNoise } from '../../../../shared/gpu/hooks';
+import { before } from '../../../../shared/gpu/instancing';
+import { patchAt, toneAt } from './sward';
+import { cells, four } from './turf';
+import {
+  mapOf,
+  uniformOf,
+  ws,
+  type F,
+  type V2,
+  type V3,
+  type V4,
+} from './world';
+
+/**
+ * Tall grass, wheat, reeds and cattails without a polygon of their own (WebGPU): the near ground tile lifted to the tops
+ * of what grows on it, whose shader follows the view ray down through cells of one stem each and leaves the depth of the
+ * stem it meets (world/shader-plants.ts has the map of what grows where, and the GLSL).
+ */
+export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
+  const u = d.uniforms;
+  const map = mapOf(u.tPlants);
+  const grows = (p: V2): V4 =>
+    map.sample(p.div(d.size)).level(float(0)) as unknown as V4;
+  const cropH = uniformOf(u.uPlCropH, 'float');
+  const reedH = uniformOf(u.uPlReedH, 'float');
+  const share = uniformOf(u.uPlShare, 'vec2');
+  const col = (k: keyof PlantLook['uniforms']) => uniformOf(u[k], 'vec3');
+  /** Height of the tallest plant of what `m` says, each kind a little over its mean. */
+  const topOf = (m: V4, tall: number, crop: number, reed: number) =>
+    max(
+      max(
+        m.x.greaterThan(0.01).select(m.w.mul(2 * tall), 0),
+        m.y.greaterThan(0.01).select(cropH.mul(crop), 0),
+      ),
+      m.z.greaterThan(0.01).select(reedH.mul(reed), 0),
+    );
+  // x the lift (m), yz the slope of the ground, w how much is left of the plants with the distance.
+  const lifted = varyingProperty('vec4', 'vPlants');
+
+  before(node, () => {
+    const w = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz.toVar();
+    const left = float(1)
+      .sub(smoothstep(d.fade, d.far, distance(w, cameraPosition)))
+      .toVar();
+    const top = float(0).toVar();
+    If(left.greaterThan(0), () => {
+      // (the highest plant within a cell of the vertex, so no stem at a field's edge is cut off by the slope of the lift)
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++)
+          top.assign(
+            max(
+              top,
+              topOf(
+                grows(
+                  w.xz.add(vec2(i * 1.2, j * 1.2)) as unknown as V2,
+                ).toVar(),
+                1.15,
+                1.1,
+                1.15,
+              ),
+            ),
+          );
+    });
+    const lift = top.greaterThan(0).select(top.mul(left), -0.4).toVar();
+    positionLocal.y.addAssign(lift);
+    // (a hummock's slope does not go on under the plants behind it)
+    const n = normalGeometry;
+    const slope = n.xz.negate().div(max(n.y, 0.2)).toVar();
+    slope.mulAssign(min(1, float(0.35).div(max(length(slope), 1e-3))));
+    lifted.assign(vec4(lift, slope, left));
+  });
+
+  after(node, 'setupDiffuseColor', () => {
+    const p = positionWorld.toVar() as unknown as V3;
+    const v = p.sub(cameraPosition).toVar();
+    const dist = length(v).toVar();
+    v.divAssign(dist);
+    const pixel = dist.mul(max(length(dFdx(v)), length(dFdy(v)))).toVar();
+    const lift = lifted.x.toVar();
+    const left = lifted.w.toVar();
+    const hitAt = float(-1).toVar();
+    const hitCol = vec3(0).toVar();
+    // (not only a `Discard`: a discarded pixel may run on to the end)
+    If(lift.greaterThan(0.02).and(left.greaterThan(0)), () => {
+      // Height over the ground along the ray: lift + t * fall (the ground as a plane through the point below).
+      const fall = v.y.sub(dot(lifted.yz, v.xz)).toVar();
+      const level = floor(
+        clamp(log2(dist.div(12)).add(gradientNoise()), 0, 3),
+      ).toVar();
+      const size = exp2(level).mul(0.058).toVar() as unknown as F;
+      const thick = clamp(
+        pixel.mul(0.75),
+        exp2(level.mul(0.8)).mul(0.006),
+        size.mul(0.3),
+      ).toVar();
+      const end = min(
+        fall.lessThan(-1e-4).select(lift.negate().div(fall), 1e4),
+        30,
+      ).toVar();
+      // Wind and a slow lean: the plants bend together (m sideways per m of height), so the ray is bent back instead.
+      const ph = ws.time
+        .mul(ws.wind.w)
+        .add(dot(p.xz, vec2(0.35, 0.27)))
+        .toVar();
+      const gust = sin(ws.time.mul(0.31).add(dot(p.xz, vec2(0.05, 0.03))))
+        .mul(0.35)
+        .add(0.65);
+      const bend = vec2(
+        sin(ph).add(sin(ph.mul(2.7).add(1.3)).mul(0.35)),
+        cos(ph.mul(0.83).add(0.4)).mul(0.6),
+      )
+        .mul(ws.wind.z.mul(0.09))
+        .mul(gust)
+        .add(
+          vec2(
+            sin(p.x.mul(0.83).add(p.z.mul(0.31))),
+            sin(p.z.mul(0.71).sub(p.x.mul(0.47)).add(1.7)),
+          ).mul(0.09),
+        )
+        .toVar();
+      const from = p.xz.sub(bend.mul(lift)).toVar() as unknown as V2;
+      const walk = cells(from, v.xz.sub(bend.mul(fall)) as unknown as V2, size);
+      const along = walk.d;
+      const pace = max(length(along), 0.2).toVar();
+      // The meadow's drifts, as the grass further out has them.
+      const patch = patchAt(p.xz as unknown as V2).toVar() as unknown as F;
+      const tone = toneAt(p.xz as unknown as V2, patch, share.x).toVar();
+
+      Loop(64, () => {
+        const m = grows(walk.cell.add(0.5).mul(size) as unknown as V2).toVar();
+        // Over the tops of what stands here (or on bare ground): on to where the ray comes down to them, half a metre at most.
+        const over = lift
+          .add(walk.t.mul(fall))
+          .sub(topOf(m, 1.15, 1.05, 1.12).mul(left))
+          .toVar();
+        If(over.greaterThan(0), () => {
+          const to = walk.t
+            .add(
+              clamp(
+                fall.lessThan(0).select(over.negate().div(fall), 1e4),
+                size,
+                float(0.5).div(pace),
+              ),
+            )
+            .add(1e-3)
+            .toVar();
+          If(to.greaterThan(end), () => {
+            Break();
+          });
+          walk.jump(to as unknown as F);
+          Continue();
+        });
+        const r = four(walk.cell as unknown as V2).toVar();
+        const r2 = four(walk.cell.add(4801) as unknown as V2).toVar();
+        // One stem to a cell: a reed (a third of the cells), else wheat, else grass. Grass grows in tufts: the stems of
+        // 4 x 4 cells share a height, and where it is thin whole tufts are missing.
+        const tuft = four(
+          floor(walk.cell.mul(0.25)).add(7919) as unknown as V2,
+        ).toVar();
+        const crop = smoothstep(0.3, 0.7, m.y).toVar();
+        const reed = r2.x.lessThan(m.z.mul(0.34)).toVar();
+        const wheat = r2.x.lessThan(crop.mul(0.95)).toVar();
+        const grass = tuft.x
+          .lessThan(m.x.mul(1.15))
+          .and(r2.x.lessThan(m.x.mul(0.5).add(0.45)))
+          .toVar();
+        If(reed.or(wheat).or(grass), () => {
+          const pick = (a: unknown, b: unknown, c: unknown) =>
+            reed.select(a as F, wheat.select(b as F, c as F));
+          const high = pick(
+            reedH.mul(r.z.mul(0.42).add(0.7)),
+            cropH.mul(r.z.mul(0.18).add(0.86)),
+            m.w.mul(2).mul(tuft.y.mul(0.35).add(r.z.mul(0.3)).add(0.5)),
+          )
+            .mul(left)
+            .max(0.05)
+            .toVar();
+          const root = walk.cell.add(r.xy.mul(0.6).add(0.2)).mul(size).toVar();
+          // How far the tip hangs over the root: a tuft falls apart to all sides, and each stem its own way.
+          const lean = r2.yz
+            .sub(0.5)
+            .mul(pick(0.16, 0.05, 0.34))
+            .add(tuft.zw.sub(0.5).mul(pick(0.05, 0.02, 0.22)))
+            .mul(high)
+            .toVar();
+          // The ray's nearest point to the stem (straight, then bent: most of the lean is near the tip), no higher than
+          // the tip.
+          const slant = lean.div(high).toVar();
+          const a = from.sub(root).sub(slant.mul(lift)).toVar();
+          const b = along.sub(slant.mul(fall)).toVar();
+          const at = dot(a, b)
+            .negate()
+            .div(max(dot(b, b), 1e-6))
+            .toVar();
+          const height = (t: unknown) => lift.add((t as F).mul(fall));
+          If(fall.lessThan(0).and(height(at).greaterThan(high)), () => {
+            at.assign(high.sub(lift).div(fall));
+          });
+          at.assign(min(at, end));
+          const s = height(at).div(high).toVar();
+          If(
+            at
+              .greaterThan(0)
+              .and(s.greaterThanEqual(0))
+              .and(s.lessThanEqual(1)),
+            () => {
+              const wide = float(1).sub(s.mul(0.65)).toVar();
+              const shade = s.mul(0.85).add(0.2).toVar();
+              const c = vec3(0).toVar();
+              If(reed, () => {
+                // (leaves along the stem: its width comes and goes)
+                wide.assign(
+                  fract(s.mul(4).add(r.x.mul(7)))
+                    .mul(float(1).sub(s))
+                    .mul(1.5)
+                    .add(0.9),
+                );
+                c.assign(
+                  col('uPlReed').mul(
+                    mix(vec3(0.85, 1, 0.8), vec3(1.3, 1.1, 0.8), r2.y),
+                  ),
+                );
+                const tail = r.x.lessThan(share.y).toVar();
+                const plume = tail
+                  .select(
+                    float(1).sub(abs(s.sub(0.86)).div(0.08)),
+                    s.sub(0.8).div(0.2),
+                  )
+                  .toVar();
+                If(plume.greaterThan(0), () => {
+                  wide.assign(
+                    tail.select(
+                      1.7,
+                      float(1.05)
+                        .sub(plume)
+                        .mul(2.4)
+                        .mul(
+                          fract(s.mul(19).add(r.x.mul(9)))
+                            .mul(0.9)
+                            .add(0.45),
+                        ),
+                    ),
+                  );
+                  c.assign(
+                    tail.select(vec3(0.075, 0.034, 0.016), col('uPlPlume')),
+                  );
+                });
+              })
+                .ElseIf(wheat, () => {
+                  const ear = float(1)
+                    .sub(abs(s.sub(0.91)).div(0.09))
+                    .toVar();
+                  wide.assign(
+                    ear.greaterThan(0).select(
+                      sqrt(max(ear, 0)).add(0.6),
+                      fract(s.mul(3).add(r.x.mul(5)))
+                        .mul(0.7)
+                        .add(0.75),
+                    ),
+                  );
+                  c.assign(
+                    mix(
+                      col('uPlCrop'),
+                      col('uPlEar'),
+                      smoothstep(0.7, 0.88, s),
+                    ).mul(
+                      mix(vec3(0.72, 0.68, 0.6), vec3(1.16, 1.12, 1.05), r2.y),
+                    ),
+                  );
+                  shade.assign(s.mul(s).mul(0.8).add(0.2));
+                })
+                .Else(() => {
+                  const seed = r.x.lessThan(share.x).toVar();
+                  const head = seed
+                    .select(float(1).sub(abs(s.sub(0.86)).div(0.14)), 0)
+                    .toVar();
+                  If(head.greaterThan(0), () => {
+                    wide.assign(
+                      fract(s.mul(23).add(r.x.mul(9)))
+                        .mul(0.8)
+                        .add(0.6)
+                        .mul(head)
+                        .mul(0.85)
+                        .add(0.35),
+                    );
+                  });
+                  c.assign(
+                    mix(
+                      col('uPlTall').mul(
+                        mix(vec3(0.6, 0.85, 0.55), vec3(1.2, 1.05, 0.7), r2.y),
+                      ),
+                      col('uPlSeed'),
+                      seed.select(smoothstep(0.35, 0.8, s), r2.z.mul(0.12)),
+                    ).mul(tone),
+                  );
+                });
+              // (bent: at half its height a stem has a quarter of its lean, not half)
+              const bow = slant.mul(high).mul(s).mul(float(1).sub(s));
+              const off = length(a.add(b.mul(at)).add(bow))
+                .div(thick.mul(wide))
+                .toVar();
+              If(off.lessThan(1), () => {
+                hitAt.assign(at);
+                // (round: darker towards its edges)
+                hitCol.assign(
+                  c
+                    .mul(shade)
+                    .mul(r.z.mul(0.4).add(0.8))
+                    .mul(float(1.1).sub(off.mul(off).mul(0.4))),
+                );
+              });
+            },
+          );
+        });
+        If(hitAt.greaterThanEqual(0), () => {
+          Break();
+        });
+        walk.next();
+        If(walk.t.greaterThan(end), () => {
+          Break();
+        });
+        // Deep in a standing crop: nothing but shaded stalks from here down.
+        If(
+          crop
+            .greaterThan(0.95)
+            .and(lift.add(walk.t.mul(fall)).lessThan(cropH.mul(0.4).mul(left))),
+          () => {
+            hitAt.assign(walk.t);
+            hitCol.assign(col('uPlCrop').mul(0.3));
+            Break();
+          },
+        );
+      });
+    });
+    Discard(hitAt.lessThan(0));
+    diffuseColor.rgb.assign(hitCol);
+    const z = cameraViewMatrix.mul(vec4(p.add(v.mul(hitAt)), 1)).z;
+    (depth as unknown as { assign(n: unknown): { toStack(): void } })
+      .assign(clamp(viewZToPerspectiveDepth(z, cameraNear, cameraFar), 0, 1))
+      .toStack();
+  });
+}

@@ -325,7 +325,13 @@ export const lancerEvo6Livery: CarAtlas = {
   paint,
   crew(info) {
     if (info.design === 'blades')
-      return { main: info.base, second: BLACK, third: BLUE, motif: 'swoosh' };
+      return {
+        main: info.base,
+        second: BLACK,
+        third: BLUE,
+        motif: 'swoosh',
+        suit: 'blades',
+      };
     const { red, white } = colors(info);
     return { main: red, second: white, third: BLACK, motif: 'stripes' };
   },

@@ -296,4 +296,5 @@ export const swooshCrew = (info: LiveryInfo): CrewLivery => ({
   second: YELLOW,
   third: EDGE,
   motif: 'swoosh',
+  suit: 'crescent',
 });

@@ -1,0 +1,93 @@
+import { NoToneMapping, type Material, type ToneMapping } from 'three';
+import type { NodeBuilder, NodeMaterial, WebGPURenderer } from 'three/webgpu';
+import {
+  max,
+  positionView,
+  positionWorld,
+  sRGBTransferOETF,
+  toneMapping,
+  toneMappingExposure,
+  vec4,
+} from 'three/tsl';
+import { applyFog, applyHaze, type F, type V3, type V4 } from './world';
+
+/**
+ * How a material's light becomes the picture. three's `WebGPURenderer` draws the scene's light into a buffer and tone
+ * maps that at the end; edges are then averaged as light, where one sample of bright sky outweighs the rest of the
+ * pixel (wires and grass tips break up), and see-through layers mix as light too. Here each material tone maps, encodes
+ * and fogs its own colour, as in WebGL: edges and layers mix as the eye sees them, straight into the canvas.
+ */
+
+/** Name of a target that holds the picture as the canvas does; any other target gets the scene's light. */
+export const SCREEN = 'screen';
+type Target = { texture?: { name?: string } | null } | null;
+export const isScreen = (r: { getRenderTarget(): unknown }): boolean => {
+  const t = r.getRenderTarget() as Target;
+  return !t || t.texture?.name === SCREEN;
+};
+/** What a shader depends on besides its material: 0 = the scene's light, else the picture by this tone mapping. */
+export const outputKey = (r: WebGPURenderer): number =>
+  isScreen(r) ? 1 + r.toneMapping : 0;
+
+const shown = (c: V3, tone: ToneMapping): V3 =>
+  sRGBTransferOETF(
+    max(
+      tone === NoToneMapping
+        ? c
+        : (
+            toneMapping(tone, toneMappingExposure, c as never) as unknown as {
+              rgb: V3;
+            }
+          ).rgb,
+      0,
+    ) as never,
+  ) as unknown as V3;
+
+export interface Fogged {
+  additive: boolean;
+  /** Where the surface is, if not where the material's own position says. */
+  at?: V3;
+  depth?: F;
+  /** Dust: its fog is laid before the tone mapping. */
+  first?: boolean;
+}
+
+const done = new WeakSet<Material>();
+/** A material whose colour is not the scene's light (a full-screen pass, a glare made as screen brightness). */
+export const raw = <M extends Material>(node: M): M => {
+  done.add(node);
+  return node;
+};
+
+/** `node`'s colour turned into the picture, fogged as `fog` says (none: never fogged). */
+export function finish(node: NodeMaterial, fog?: Fogged): void {
+  if (done.has(node)) return;
+  done.add(node);
+  const h = node as unknown as {
+    setupOutput(b: NodeBuilder, out: V4): V4;
+    setupPremultipliedAlpha(b: NodeBuilder, out: V4): V4;
+  };
+  h.setupOutput = (b, out) => {
+    const r = b.renderer as unknown as WebGPURenderer;
+    const screen = isScreen(r);
+    const c = vec4(out).toVar();
+    const set = (v: V3) => c.assign(vec4(v, c.a));
+    const rgb = () => c.rgb as unknown as V3;
+    const on =
+      fog && ((b as unknown as { fogNode: unknown }).fogNode || fog.first);
+    const at = fog?.at ?? (positionWorld as unknown as V3);
+    const depth = fog?.depth ?? (positionView.z.negate() as unknown as F);
+    const lay = () => {
+      if (on) set(applyFog(rgb(), at, depth, fog.additive, screen));
+    };
+    if (fog?.first) lay();
+    if (screen) {
+      if (on) set(applyHaze(rgb(), at, depth, fog.additive));
+      set(shown(rgb(), r.toneMapping));
+    }
+    if (!fog?.first) lay();
+    return node.premultipliedAlpha
+      ? h.setupPremultipliedAlpha(b, c as unknown as V4)
+      : (c as unknown as V4);
+  };
+}

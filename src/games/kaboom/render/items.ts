@@ -12,6 +12,7 @@ import {
   Vector3,
   type BufferGeometry,
 } from 'three';
+import { gpuMaterial } from '../../../shared/gpu/switch';
 import { PowerUp } from '../sim/powerups';
 import { dynamitesItemGeometry, sticksItemGeometry } from './crew-parts';
 import { ROUGH } from './materials';
@@ -76,7 +77,7 @@ function tintedMaterial(): MeshLambertMaterial {
       );
   };
   m.customProgramCacheKey = () => 'kaboom-plinth';
-  return m;
+  return gpuMaterial(m, 'plinth');
 }
 
 const easeOutBack = (t: number): number =>
@@ -144,6 +145,7 @@ export class ItemRenderer {
     }
     this.plinths.receiveShadow = true;
     this.plinths.setColorAt(0, GLOW[0]);
+    this.glows.setColorAt(0, GLOW[0]);
     this.glows.renderOrder = 1;
     this.seen = new Float32Array(w * h).fill(-1);
   }

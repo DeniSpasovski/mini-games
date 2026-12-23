@@ -7,8 +7,8 @@ import { Noise2D, smoothstep } from '../../../shared/noise';
  * per-instance jitter (`tint`); the field is the same on every map (explicit seeds). It also picks the variant of a
  * two-variant grass (variant 0 = the drier look): mostly 0 in dry patches, mostly 1 in lush ones.
  */
-const PATCH = new Noise2D(0x6d3a);
-const VALUE = new Noise2D(0x6d3b);
+export const PATCH = new Noise2D(0x6d3a);
+export const VALUE = new Noise2D(0x6d3b);
 
 /** Colour gain (linear) of a full dry patch and of a full lush one. */
 const DRY: readonly number[] = [1.32, 1.1, 0.68];

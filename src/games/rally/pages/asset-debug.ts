@@ -16,6 +16,8 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
+import { prepareRenderer } from '../engine/gpu/switch';
+import { loadQuality } from '../engine/quality';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import {
   ASSET_CATALOG,
@@ -23,6 +25,7 @@ import {
   getAssetMeta,
   hasAsset,
   HOUSE_WALL_FRACTION,
+  SPECTATOR_CAST,
 } from '../assets/catalog';
 import { buildAsset, variantSeed } from '../assets/library';
 import { loadSimready } from '../assets/builders/simready';
@@ -33,6 +36,9 @@ import {
   spectatorPick,
 } from '../assets/builders/people';
 import { castPerson } from '../assets/builders/people-cast';
+import { EVENT_LOGO_STAGES } from '../assets/shirts/event-logos';
+import { LIVERY_SHIRT_IDS } from '../assets/shirts/livery-shirts';
+import { setShirtOverride, shirtLook } from '../assets/shirts/spectator-shirts';
 import { worldUniforms } from '../engine/world-shading';
 import { Rng } from '../../../shared/rng';
 import {
@@ -91,6 +97,7 @@ import type { World } from '../world/world';
  *   asset-debug.html?asset=tree:oak_tree&variant=2&season=autumn&grid=3
  *   asset-debug.html?asset=house_pitched&variant=4&size=14,6,8   (a building at width, wall height, depth in metres)
  *   asset-debug.html?asset=spectator&person=hoodie&pose=clap&lineup=every+pose&watch=1
+ *   asset-debug.html?asset=spectator&person=whitetee&shirt=logo:vodno (or livery:blocks)
  * `seed=-1` uses the in-world variant seed for `variant`.
  * "Copy camera link" (Camera section) shares the exact view (`cam`, `look`, `fov`, `clean=1` hides the panel).
  * The Options section shows only the controls the picked kind uses (`showOptions`); hidden ones keep their URL value.
@@ -128,6 +135,8 @@ const DEFAULTS = {
   pose: '',
   lineup: 'off',
   watch: false,
+  /** Spectators: the print on the plain tops (`logo:<stage>` / `livery:<id>`; empty = the variant's). */
+  shirt: '',
   /** Buildings: footprint shown, "width,wall height,depth" in metres (empty = 10,3.3,7). */
   size: '',
   /** Weather and hour of day (`Environment` reads `?weather=` / `?tod=`), as in the car viewer. */
@@ -155,6 +164,7 @@ const kindOf = (id: string): AssetKind =>
         ? 'tree'
         : 'asset';
 // A tree needs a bigger shadow box than a prop (set at load: switching between the two reloads the page).
+await prepareRenderer(loadQuality());
 const shell = new ViewerShell({
   title: 'Asset debugger',
   shadowExtent:
@@ -340,7 +350,11 @@ tune.note('Each change regrows the variants (a few s).');
 const fan = shell.panel.section('Spectator');
 const OWN = 'from variant';
 const personName = (i: number) => castPerson(i).name;
-const fanSelect = (label: string, key: 'person' | 'pose', options: string[]) =>
+const fanSelect = (
+  label: string,
+  key: 'person' | 'pose' | 'shirt',
+  options: string[],
+) =>
   fan.select(label, state[key] || OWN, [OWN, ...options], (v) => {
     state[key] = v === OWN ? '' : v;
     sync();
@@ -348,6 +362,10 @@ const fanSelect = (label: string, key: 'person' | 'pose', options: string[]) =>
   });
 fanSelect('Person', 'person', SPECTATOR_PEOPLE.map(personName));
 fanSelect('Pose', 'pose', [...SPECTATOR_ALL_POSES]);
+fanSelect('Shirt', 'shirt', [
+  ...EVENT_LOGO_STAGES.map((id) => `logo:${id}`),
+  ...LIVERY_SHIRT_IDS.map((id) => `livery:${id}`),
+]);
 fan.select(
   'Line-up',
   state.lineup,
@@ -512,7 +530,7 @@ function rebuild(reframe = false): void {
   if (isTree(id)) return showTree(id.slice(5), reframe);
   if (
     id === 'spectator' &&
-    (state.person || state.pose || state.lineup !== 'off')
+    (state.person || state.pose || state.shirt || state.lineup !== 'off')
   )
     return showSpectators(reframe);
   if (!hasAsset(id)) return;
@@ -647,6 +665,8 @@ function showSpectators(reframe: boolean): void {
         : [{ who, pose }];
   const lod = Math.min(state.lod, meta.lods.length - 1);
   const seed = state.seed < 0 ? variantSeed('spectator', variant) : state.seed;
+  setShirtOverride(state.shirt);
+  const turn = Math.floor(variant / SPECTATOR_CAST);
   const cols = Math.min(row.length, 7);
   const box = new Box3();
   const geometries: BufferGeometry[] = [];
@@ -658,8 +678,14 @@ function showSpectators(reframe: boolean): void {
       0,
       -Math.floor(i / cols) * 2,
     );
-    for (const part of spectatorFigure(f.who, f.pose, lod, new Rng(seed + i))
-      .parts) {
+    const shirt = shirtLook(f.who, state.shirt ? 0 : turn);
+    for (const part of spectatorFigure(
+      f.who,
+      f.pose,
+      lod,
+      new Rng(seed + i),
+      shirt,
+    ).parts) {
       const mat = state.wire ? wireCopy(part.material) : part.material;
       if (mat !== part.material) mats.push(mat);
       const mesh = new InstancedMesh(part.geometry, mat, 1);

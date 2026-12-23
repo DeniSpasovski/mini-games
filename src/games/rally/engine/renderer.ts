@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { setTreeFoliageAntialias } from '../trees/materials';
 import { setFoliageAntialias } from './materials';
+import { freeContext, gpuBackend } from './gpu/switch';
 import type { QualitySettings } from './quality';
 
 /** Shared renderer setup for the game and every debug page (same look everywhere). */
@@ -13,10 +14,12 @@ export function createRenderer(
   container: HTMLElement,
   quality: QualitySettings,
 ): WebGLRenderer {
-  const renderer = new WebGLRenderer({
-    antialias: quality.antialias,
-    powerPreference: 'high-performance',
-  });
+  const renderer =
+    gpuBackend()?.newRenderer(quality.antialias) ??
+    new WebGLRenderer({
+      antialias: quality.antialias,
+      powerPreference: 'high-performance',
+    });
   renderer.setPixelRatio(
     Math.min(window.devicePixelRatio, quality.maxPixelRatio),
   );
@@ -61,7 +64,7 @@ export function disposeRenderer(renderer: WebGLRenderer): void {
   resizers.delete(renderer);
   disposed.add(renderer);
   renderer.dispose();
-  renderer.forceContextLoss();
+  freeContext(renderer);
   renderer.domElement.remove();
 }
 

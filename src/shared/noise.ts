@@ -4,7 +4,8 @@ import { Rng } from './rng';
  * Seeded 2D simplex noise + fractal helpers. Output of `noise2` is ~[-1, 1].
  */
 export class Noise2D {
-  private perm = new Uint8Array(512);
+  /** The seeded order of the lattice, twice over (a shader draws the same noise from it). */
+  readonly perm = new Uint8Array(512);
   private permMod12 = new Uint8Array(512);
 
   constructor(seed: number) {

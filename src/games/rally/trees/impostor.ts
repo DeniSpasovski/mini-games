@@ -15,6 +15,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { glOf, isGpu } from '../engine/gpu/switch';
 import {
   ALPHA_TEST,
   coverageChains,
@@ -190,6 +191,10 @@ export function bakeImpostor(
   const N = IMPOSTOR_FRAMES;
   const F = IMPOSTOR_FRAME_PX;
   const size = N * F;
+  if (isGpu(renderer)) {
+    const none = () => new Uint8Array(size * size * 4);
+    return { size, albedo: none(), normal: none(), thickness: none() };
+  }
   const scene = new Scene();
   const mats = parts.map(bakeMaterial);
   parts.forEach((p, i) => scene.add(new Mesh(p.geometry, mats[i])));
@@ -316,7 +321,8 @@ export function impostorArray(
   t.generateMipmaps = true;
   t.needsUpdate = true;
   renderer.initTexture(t);
-  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const gl = glOf(renderer);
+  if (!gl) return t;
   const handle = (
     renderer.properties.get(t) as { __webglTexture?: WebGLTexture }
   ).__webglTexture;

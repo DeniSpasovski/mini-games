@@ -1,5 +1,7 @@
 # Petralica
 
+<img src="screenshots/logo.png" width="220" alt="Petralica event logo">
+
 Real-world mountain stage in Rankovce municipality, north-east North Macedonia: from Ginovci village across the E-871 road, up the valley on a
 straight road through fields (tree bands along their edges and the brook) to Petralica village, then a twisty climb through oak woods and open pasture to the
 finish high on the mountain. 9.64 km, 478 m -> 1040 m above sea level, asphalt first and gravel from about 4.8 km. Map id `petralica`,

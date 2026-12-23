@@ -21,6 +21,7 @@ import {
 } from 'three';
 import type { ScatterRule } from '../maps/shared/types';
 import { turfColours } from '../engine/grass';
+import { gpuAlso } from '../engine/gpu/switch';
 import { groundLitCard } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import { plantHeight, type PlantKind } from './shader-grass';
@@ -47,6 +48,18 @@ const uniforms = {
   uPlPlume: { value: new Color() },
 };
 
+/** What the WebGPU counterpart (engine/gpu/plants.ts) needs: the uniforms, the map's side (m), where the plants fade out. */
+export interface PlantLook {
+  uniforms: typeof uniforms;
+  size: number;
+  fade: number;
+  far: number;
+}
+
+/** Side (m) of the blocks `PlantField.any` knows. */
+const BLOCK = 16;
+const BLOCKS = SIZE / BLOCK;
+
 /** Which plants stand on each metre round the camera (r tall grass, g crop, b reeds: cover 0..1; a the tall grass's height / 2 m). */
 class PlantField {
   readonly texture: DataTexture;
@@ -57,12 +70,26 @@ class PlantField {
   private cx = Number.NaN;
   private cz = Number.NaN;
   private out = new Float32Array(4);
+  /** Planted texels in each block of the window. */
+  private planted = new Uint16Array(BLOCKS * BLOCKS);
 
   constructor(private world: World) {
     const t = new DataTexture(this.data, SIZE, SIZE, RGBAFormat);
     t.wrapS = t.wrapT = RepeatWrapping;
     t.magFilter = t.minFilter = LinearFilter;
     this.texture = t;
+  }
+
+  /** Does anything grow within `r` m of (x, z)? (It may say yes for a block of the window's far side.) */
+  any(x: number, z: number, r: number): boolean {
+    const n = Math.min(BLOCKS, Math.ceil((2 * r) / BLOCK) + 1);
+    const bx = Math.floor((x - r) / BLOCK);
+    const bz = Math.floor((z - r) / BLOCK);
+    const wrap = (v: number) => ((v % BLOCKS) + BLOCKS) % BLOCKS;
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++)
+        if (this.planted[wrap(bz + j) * BLOCKS + wrap(bx + i)]) return true;
+    return false;
   }
 
   /** Follow the camera: a texel is sampled again once its metre has left the window (it wraps round). */
@@ -94,8 +121,16 @@ class PlantField {
       this.ix[s] = x;
       this.iz[s] = z;
       this.world.scatter.plantAt(x + 0.5, z + 0.5, this.out);
+      const { data } = this;
+      const at = s * 4;
+      const had = data[at] + data[at + 1] + data[at + 2] > 0;
       for (let k = 0; k < 4; k++)
-        this.data[s * 4 + k] = Math.round(Math.min(1, this.out[k]) * 255);
+        data[at + k] = Math.round(Math.min(1, this.out[k]) * 255);
+      const has = data[at] + data[at + 1] + data[at + 2] > 0;
+      if (has !== had)
+        this.planted[
+          Math.floor(s / SIZE / BLOCK) * BLOCKS + Math.floor((s % SIZE) / BLOCK)
+        ] += has ? 1 : -1;
     }
     this.texture.needsUpdate = true;
   }
@@ -305,6 +340,12 @@ function plantMaterial(): MeshLambertMaterial {
       .replace('#include <common>', FRAGMENT_PARS)
       .replace('#include <color_fragment>', FRAGMENT);
   });
+  gpuAlso(m, 'shader plants', {
+    uniforms,
+    size: SIZE,
+    fade: FADE,
+    far: FAR,
+  } satisfies PlantLook);
   m.name = 'shader plants';
   material = m;
   return m;
@@ -395,13 +436,12 @@ export class ShaderPlants {
     this.field.update(focus);
     for (const [tile, hull] of this.hulls) {
       const g = tile.geometry.boundingSphere;
+      if (!g) continue;
+      const x = tile.position.x + g.center.x;
+      const z = tile.position.z + g.center.z;
       hull.visible =
-        !g ||
-        Math.hypot(
-          tile.position.x + g.center.x - focus.x,
-          tile.position.z + g.center.z - focus.z,
-        ) <
-          g.radius + FAR;
+        Math.hypot(x - focus.x, z - focus.z) < g.radius + FAR &&
+        this.field.any(x, z, g.radius + 2);
     }
   }
 

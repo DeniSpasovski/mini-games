@@ -109,6 +109,7 @@ vec3 wsSurroundEnv( vec3 env, vec3 dir, float rough ) {
 /** GLSL for lights_fragment_end: the car's diffuse sky light, as much as its surroundings leave of the sky. */
 export const CAR_SURROUND_DIFFUSE = /* glsl */ `
 #if defined( RALLY_CAR_ENV ) && defined( STANDARD )
-	reflectedLight.indirectDiffuse *= wsSurroundOn.y;
+	// (not where the sky grid has them already: world/sky-grid.ts)
+	reflectedLight.indirectDiffuse *= mix( wsSurroundOn.y, 1.0, WS_SKY_GRID );
 #endif
 `;

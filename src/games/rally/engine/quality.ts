@@ -134,9 +134,8 @@ export function qualityForFrameMs(ms: number, integrated = false): QualityName {
 }
 
 /** The graphics card's name as the browser reports it ('' when hidden). */
-export function gpuName(
-  gl: WebGLRenderingContext | WebGL2RenderingContext,
-): string {
+export function gpuName(gl: WebGL2RenderingContext | null): string {
+  if (!gl) return '';
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   return String(
     gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),

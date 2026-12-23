@@ -5,6 +5,7 @@
  * first job, and answers with plain arrays (world/terrain-samples.ts). The page samples inline until the first answer,
  * and for good after a worker failure.
  */
+import type { HeightCache } from './sky-bake';
 import type { TerrainJob, TerrainAnswer, TerrainScope } from './terrain-jobs';
 
 const scope = globalThis as unknown as {
@@ -19,19 +20,29 @@ const modules = Promise.all([
   import('../maps/shared/season-map'),
   import('./world'),
   import('./terrain-samples'),
+  import('./sky-bake'),
+  import('./scatter'),
+  import('./gpu-grass-field'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
 let current: { key: string; world: Promise<World> } | null = null;
+/** Ground heights the sky probes read again and again, per world. */
+const skyHeights = new WeakMap<World, HeightCache>();
+const grassFields = new WeakMap<
+  World,
+  import('./gpu-grass-field').GrassField
+>();
 
 /** The stage's world, one at a time (a new stage drops the old one). */
 function worldFor(s: TerrainScope): Promise<World> {
-  const key = `${s.map}|${s.stage}|${s.season}`;
+  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}`;
   if (current?.key !== key) {
     current = {
       key,
-      world: modules.then(async ([maps, season, { World }]) => {
+      world: modules.then(async ([maps, season, { World }, , , scatter]) => {
         const map = await maps.loadMapDef(s.map);
+        scatter.setGpuGrass(!!s.gpuGrass);
         return new World(season.mapInSeason(map, s.season), s.stage);
       }),
     };
@@ -43,7 +54,7 @@ scope.onmessage = async (e) => {
   const job = e.data;
   try {
     const world = await worldFor(job.scope);
-    const [, , , { chunkSamples, tileSamples }] = await modules;
+    const [, , , { chunkSamples, tileSamples }, bake, , field] = await modules;
     if (job.kind === 'warm') {
       scope.postMessage({ id: job.id } satisfies TerrainAnswer, []);
     } else if (job.kind === 'chunk') {
@@ -54,6 +65,32 @@ scope.onmessage = async (e) => {
         chunk!.splat.buffer as ArrayBuffer,
         chunk!.ground.buffer as ArrayBuffer,
         sink!.buffer as ArrayBuffer,
+      ]);
+    } else if (job.kind === 'grass') {
+      let grass = grassFields.get(world);
+      if (!grass)
+        grassFields.set(
+          world,
+          (grass = new field.GrassField(world.scatter, world.gen)),
+        );
+      const out = new Float32Array(field.tileFloats(job.window));
+      const steps = grass.fill(job.window, job.tx, job.tz, out);
+      while (!steps.next().done);
+      scope.postMessage({ id: job.id, grass: out } satisfies TerrainAnswer, [
+        out.buffer as ArrayBuffer,
+      ]);
+    } else if (job.kind === 'sky') {
+      const height = (x: number, z: number) => world.analytic.height(x, z);
+      let heights = skyHeights.get(world);
+      if (!heights)
+        skyHeights.set(world, (heights = new bake.HeightCache(height)));
+      const sky = bake.bakeSkyTile(
+        job,
+        { height, buildings: world.buildings.buildings },
+        heights,
+      );
+      scope.postMessage({ id: job.id, sky } satisfies TerrainAnswer, [
+        sky.buffer as ArrayBuffer,
       ]);
     } else {
       const tile = tileSamples(world, job);

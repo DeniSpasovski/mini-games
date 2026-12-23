@@ -13,7 +13,6 @@ import {
   FogExp2,
   HalfFloatType,
   HemisphereLight,
-  LightProbe,
   LinearFilter,
   MathUtils,
   Mesh,
@@ -46,9 +45,12 @@ import {
   SKY_LUT_W,
   type Daylight,
 } from './atmosphere';
-import { LightProbeGenerator } from 'three/examples/jsm/lights/LightProbeGenerator.js';
 import { ownValue, paramNumber } from '../../../shared/url-params';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { cubeHarmonics, SkyProbe } from './sky-probe';
+import { gpuBackend, gpuMaterial, isGpu } from './gpu/switch';
+import { readPixels } from './gpu/transfer';
+import { RAY_AZ, RAY_EL, type SkyRays } from '../world/sky-bake';
 import { setTreeSky } from '../trees/materials';
 import {
   dome,
@@ -77,6 +79,7 @@ import {
   setSkyHaze,
   setFogLayer,
   setShadowBox,
+  setSkyProbe,
   setSkyVis,
   setWet,
   worldUniforms,
@@ -457,6 +460,7 @@ function patchSky(sky: Sky): Sky {
       'texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ), skyOvercast.a );\n\t\t\tgl_FragColor = vec4( texColor * skyGain, 1.0 );\n' +
         SKY_FOG_LAYER,
     );
+  gpuMaterial(mat, 'sky');
   return sky;
 }
 
@@ -478,24 +482,30 @@ vec3 skyView( vec3 dir, vec3 sunDir ) {
 const v2Or = (v2: string, old: string) =>
   `\n#ifdef SKY_V2\n${v2}\n#else\n${old}\n#endif\n`;
 const SKY_V2: Record<string, string> = {
-  'vec3 texColor = ( Lin + L0 ) * 0.04 + sundiscColor + vec3( 0.0, 0.0003, 0.00075 );':
+  'vec3 skyInscatter = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );': v2Or(
+    'vec3 skyInscatter = skyView( direction, vSunDirection );',
+    'vec3 skyInscatter = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );',
+  ),
+  'vec3 texColor = skyInscatter + L0 * 0.04 + sundiscColor;': v2Or(
+    'vec3 texColor = skyInscatter + sundisc * skySunE * 1.4e4;',
+    'vec3 texColor = skyInscatter + L0 * 0.04 + sundiscColor;',
+  ),
+  'vec3 sunColor = vSunE * vSunFex * mix( 0.011, 0.028, smoothstep( 0.0, 0.5, vSunDirection.y ) );':
     v2Or(
-      'vec3 texColor = skyView( direction, vSunDirection ) + sundisc * skySunE * 1.4e4;',
-      'vec3 texColor = ( Lin + L0 ) * 0.04 + sundiscColor + vec3( 0.0, 0.0003, 0.00075 );',
+      'vec3 sunColor = skySunE * 0.3;',
+      'vec3 sunColor = vSunE * vSunFex * mix( 0.011, 0.028, smoothstep( 0.0, 0.5, vSunDirection.y ) );',
     ),
-  'vec3 sunColor = vSunE * Fex * 0.22 * 0.04;': v2Or(
-    'vec3 sunColor = skySunE * 0.22;',
-    'vec3 sunColor = vSunE * Fex * 0.22 * 0.04;',
-  ),
-  'vec3 skyAmbient = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );': v2Or(
-    'vec3 skyAmbient = skyAmb;',
-    'vec3 skyAmbient = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );',
-  ),
+  'vec3 skyAmbientTop = ambientBase * sqrt( ambientBase ) * 0.04 + vec3( 0.0, 0.0003, 0.00075 );':
+    v2Or(
+      'vec3 skyAmbientTop = skyAmb;',
+      'vec3 skyAmbientTop = ambientBase * sqrt( ambientBase ) * 0.04 + vec3( 0.0, 0.0003, 0.00075 );',
+    ),
   // Preetham's extinction tints far clouds pink against the table's sky: fade them into the sky near the horizon instead.
-  'vec3 cloudAerial = mix( texColor, cloudColor, Fex );': v2Or(
-    'vec3 cloudAerial = mix( texColor, cloudColor, smoothstep( 0.0, 0.3, direction.y ) );',
-    'vec3 cloudAerial = mix( texColor, cloudColor, Fex );',
-  ),
+  'vec3 aerialCloud = mix( skyInscatter, cloudColor, cloudTransmittance );':
+    v2Or(
+      'vec3 aerialCloud = mix( skyInscatter, cloudColor, smoothstep( 0.0, 0.3, direction.y ) );',
+      'vec3 aerialCloud = mix( skyInscatter, cloudColor, cloudTransmittance );',
+    ),
 };
 
 /** The daylight sky program on / off (a define: recompiles on change). */
@@ -541,7 +551,7 @@ export class Environment {
    * crops, far forest, the horizon backdrop - take no IBL), while the env map gives reflections only (`setEnvDiffuse(0)`).
    * Added to the scene only then (it changes every program).
    */
-  readonly probe = new LightProbe(undefined, 0);
+  readonly probe = new SkyProbe();
   /** Direction of the main light: the sun, or the moon at night. */
   readonly sunDir = new Vector3();
   /** Effective sun angles (deg) after `timeOfDay` / `?tod=` (below the horizon at night). */
@@ -570,6 +580,15 @@ export class Environment {
   private v2Exposure = 1;
   /** Daylight: the env map's ground disc radiance (scene units). */
   private v2Ground = new Color();
+  /** The sun's share of the light on open ground (daylight). */
+  private v2SunShare = 0;
+  /**
+   * What the sky grid (world/sky-grid.ts) swaps where something stands before the sky; null until the probe is ready
+   * and where there is no daylight. A new object whenever the sky changes.
+   */
+  skyRays:
+    | (Omit<SkyRays, 'leaf'> & { groundAlbedo: [number, number, number] })
+    | null = null;
   /** Daylight: the haze's light round the view (the sky's horizon). */
   private v2Horizon: Daylight['horizon'] | null = null;
   private skyLut?: DataTexture;
@@ -634,6 +653,8 @@ export class Environment {
     // The viewport drawn into (a render scale draws the scene into part of the post target).
     const size = new Vector4();
     this.sky.onBeforeRender = (r) => {
+      // (WebGPU: the grade reads the screen position itself)
+      if (isGpu(r)) return;
       r.getCurrentViewport(size);
       setGradeViewport(size.z, size.w);
     };
@@ -657,7 +678,8 @@ export class Environment {
     s.target = this.target;
     scene.add(s, this.target);
 
-    this.pmrem = new PMREMGenerator(renderer);
+    this.pmrem = (gpuBackend()?.newPmrem(renderer) ??
+      new PMREMGenerator(renderer)) as PMREMGenerator;
     this.offDisplay = onDisplayChange(() => this.refreshExposure());
     this.apply(def);
   }
@@ -690,12 +712,15 @@ export class Environment {
     this.def = def;
     this.studio = studio;
     const u = this.sky.material.uniforms;
-    u.turbidity.value = def.turbidity;
     u.rayleigh.value = def.rayleigh;
-    u.mieCoefficient.value = def.mieCoefficient ?? 0.004;
+    // (three's `turbidity` uniform stays at its 2: r188 folds it into the Mie coefficient)
+    u.mieCoefficient.value =
+      ((def.mieCoefficient ?? 0.004) * def.turbidity) / 2;
     u.skyGain.value = def.skyBrightness ?? 1;
     u.mieDirectionalG.value = 0.82;
-    u.cloudCoverage.value = def.cloudCoverage ?? 0.4;
+    // (r188's sky needs more to cover the same share of the sky as the ground's cloud shadows assume)
+    const cover = def.cloudCoverage ?? 0.4;
+    u.cloudCoverage.value = cover && Math.min(1, 0.15 + 0.9 * cover);
     u.cloudDensity.value = def.cloudDensity ?? 0.4;
     // A solid cloud deck (rain, overcast): the dome turns the deck's grey.
     const w = this.weatherLook;
@@ -867,12 +892,14 @@ export class Environment {
       V2.leafThru,
       V2.leafLit,
     );
-    // In the scene only under daylight: a light probe turns on USE_LIGHT_PROBES in every program.
+    // In the scene only under daylight: the probe turns on USE_LIGHT_PROBES in every program.
     if (this.daylight) this.scene.add(this.probe);
     else {
       this.probe.removeFromParent();
       this.probe.intensity = 0;
+      this.skyRays = null;
     }
+    setSkyProbe(this.probe.sh.coefficients, this.probe.intensity);
 
     this.renderer.toneMapping =
       ownValue(
@@ -1070,6 +1097,7 @@ export class Environment {
       (V2.albedo * onGround) / Math.PI / Math.max(1e-3, grey),
     );
     this.v2Ground.copy(g);
+    this.v2SunShare = (this.sun.intensity * sinE) / onGround;
     // The hemisphere light carries the sky only until the probe is ready (`rebuildEnvMap`); its colour stays the sky's,
     // for the dust (rally-game.ts `lightParticles`).
     this.hemi.color.setRGB(sky[0], sky[1], sky[2]).multiply(V2_WHITE);
@@ -1140,7 +1168,6 @@ export class Environment {
     const src = this.sky.material.uniforms;
     const dst = sky.material.uniforms;
     for (const k of [
-      'turbidity',
       'rayleigh',
       'mieCoefficient',
       'mieDirectionalG',
@@ -1245,32 +1272,36 @@ export class Environment {
         : (this.def.envIntensity ?? 0.3);
     // The same sky's diffuse light as spherical harmonics, for the tree foliage (it does not sample the env map:
     // trees/materials.ts `setTreeSky`). A tiny cube of the environment scene, read back once.
-    const cube = new WebGLCubeRenderTarget(32);
+    const cube = this.newCube(32);
     new CubeCamera(0.1, 2000, cube).update(this.renderer, envScene);
     const intensity = this.scene.environmentIntensity;
     const diffuse = this.envDiffuse;
-    if (!this.night && this.def.fogColor === 'sky' && this.scene.fog)
-      this.scene.fog.color.copy(this.horizonColor(envScene));
+    const fog = this.scene.fog;
+    if (!this.night && this.def.fogColor === 'sky' && fog)
+      this.horizonColor(envScene, (c) => fog.color.copy(c));
     const v2 = !!this.daylight;
-    void LightProbeGenerator.fromCubeRenderTarget(this.renderer, cube)
-      .then((probe) => {
+    const open = new Float32Array(RAY_AZ * RAY_EL * 3);
+    void cubeHarmonics(this.renderer, cube, v2 ? open : undefined)
+      .then((sh) => {
         // Daylight: the probe lights everything, trees included (their own SH term off); the hemisphere light
         // carried the sky until it was ready.
-        setTreeSky(probe.sh.coefficients, v2 ? 0 : intensity * diffuse);
+        setTreeSky(sh.coefficients, v2 ? 0 : intensity * diffuse);
         if (v2 && this.daylight) {
-          this.probe.sh.copy(probe.sh);
-          for (const c of this.probe.sh.coefficients) {
+          this.probe.sh.copy(sh);
+          const fill = (c: Vector3): Vector3 => {
             c.multiply(V2_WHITE_V);
             const grey = 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z;
-            c.lerp(new Vector3(grey, grey, grey), V2.fillGrey);
-          }
+            return c.lerp(new Vector3(grey, grey, grey), V2.fillGrey);
+          };
+          this.probe.sh.coefficients.forEach(fill);
           this.probe.intensity = intensity * diffuse;
+          this.skyRays = this.lightOnRays(open, fill);
+          setSkyProbe(this.probe.sh.coefficients, this.probe.intensity);
           this.hemi.intensity = 0;
         }
       })
       .finally(() => cube.dispose());
-    sky.material.dispose();
-    sky.geometry.dispose();
+    sky.dispose();
     if (nightDome) {
       nightDome.geometry.dispose();
       nightDome.material.dispose();
@@ -1281,40 +1312,96 @@ export class Environment {
     }
   }
 
+  /** The probe's light per ray of the sky grid (`open`, as read), and the ground's, in the probe's units (`fill`). */
+  private lightOnRays(
+    open: Float32Array,
+    fill: (c: Vector3) => Vector3,
+  ): Environment['skyRays'] {
+    const v = new Vector3();
+    for (let k = 0; k < open.length; k += 3)
+      fill(v.fromArray(open, k))
+        .multiplyScalar(this.probe.intensity)
+        .toArray(open, k);
+    const g = this.v2Ground;
+    const grey = luminance([g.r, g.g, g.b]);
+    fill(v.set(g.r, g.g, g.b)).multiplyScalar(this.probe.intensity);
+    const sun = v.clone().multiplyScalar(this.v2SunShare);
+    const sky = v.clone().sub(sun);
+    return {
+      open,
+      groundSun: sun.toArray(),
+      groundSky: sky.toArray(),
+      groundAlbedo: [g.r, g.g, g.b].map(
+        (c) => (V2.albedo * c) / Math.max(1e-6, grey),
+      ) as [number, number, number],
+      sun: this.sunDir.toArray(),
+    };
+  }
+
   /**
    * The sky's colour just above the horizon all round (a tiny half-float cube of the env scene: the four side faces'
    * band up to ~11 deg), at the luminance `fogBrightness`: the sky dome is far brighter than lit ground, so fog at the
    * sky's own radiance would turn distant hills white.
    */
-  private horizonColor(envScene: Scene): Color {
+  private horizonColor(envScene: Scene, done: (c: Color) => void): void {
     const n = 16;
     const rows = 2;
-    const cube = new WebGLCubeRenderTarget(n, { type: HalfFloatType });
+    const cube = this.newCube(n, { type: HalfFloatType });
     new CubeCamera(0.1, 2000, cube).update(this.renderer, envScene);
-    const buf = new Uint16Array(n * rows * 4);
     const sum = [0, 0, 0];
     let count = 0;
-    // Faces +X, -X, +Z, -Z; CubeCamera's side faces are drawn upside down, so the sky is below the middle row.
-    for (const face of [0, 1, 4, 5]) {
-      this.renderer.readRenderTargetPixels(
-        cube,
-        0,
-        n / 2 - rows,
-        n,
-        rows,
-        buf,
-        face,
-      );
+    const add = (buf: Uint16Array) => {
       for (let i = 0; i < buf.length; i += 4) {
         for (let c = 0; c < 3; c++)
           sum[c] += DataUtils.fromHalfFloat(buf[i + c]);
         count++;
       }
+    };
+    const end = () => {
+      cube.dispose();
+      const lum = 0.2126 * sum[0] + 0.7152 * sum[1] + 0.0722 * sum[2];
+      const k = (this.def.fogBrightness ?? 0.62) / Math.max(1e-6, lum);
+      done(new Color().setRGB(sum[0] * k, sum[1] * k, sum[2] * k));
+    };
+    // Faces +X, -X, +Z, -Z; CubeCamera's side faces are drawn upside down, so the sky is below the middle row (WebGPU's
+    // cube cameras are the other way up: above it).
+    const faces = [0, 1, 4, 5];
+    const y = gpuBackend()?.canCompute(this.renderer) ? n / 2 : n / 2 - rows;
+    const read = (face: number) =>
+      readPixels(
+        this.renderer,
+        cube,
+        0,
+        y,
+        n,
+        rows,
+        new Uint16Array(n * rows * 4),
+        face,
+      );
+    if (isGpu(this.renderer)) {
+      void Promise.all(faces.map(read)).then((all) => {
+        all.forEach(add);
+        end();
+      });
+      return;
     }
-    cube.dispose();
-    const lum = 0.2126 * sum[0] + 0.7152 * sum[1] + 0.0722 * sum[2];
-    const k = (this.def.fogBrightness ?? 0.62) / Math.max(1e-6, lum);
-    return new Color().setRGB(sum[0] * k, sum[1] * k, sum[2] * k);
+    // (WebGL reads at once: no frame with the placeholder colour)
+    for (const face of faces) {
+      const buf = new Uint16Array(n * rows * 4);
+      this.renderer.readRenderTargetPixels(cube, 0, y, n, rows, buf, face);
+      add(buf);
+    }
+    end();
+  }
+
+  private newCube(
+    size: number,
+    options?: ConstructorParameters<typeof WebGLCubeRenderTarget>[1],
+  ): WebGLCubeRenderTarget {
+    return (
+      gpuBackend()?.newCube(size, options) ??
+      new WebGLCubeRenderTarget(size, options)
+    );
   }
 
   /**
@@ -1415,8 +1502,7 @@ export class Environment {
   dispose(): void {
     this.offDisplay();
     if (this.warm) {
-      this.warm.sky.material.dispose();
-      this.warm.sky.geometry.dispose();
+      this.warm.sky.dispose();
       this.warm.ground.dispose();
     }
     this.nightSky.dispose();

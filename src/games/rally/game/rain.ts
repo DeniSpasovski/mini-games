@@ -9,6 +9,7 @@ import {
   Vector3,
 } from 'three';
 import { worldUniforms, type DryZone } from '../engine/world-shading';
+import { gpuMaterial } from '../engine/gpu/switch';
 import type { World } from '../world/world';
 import { tunnelRoofs } from '../world/v2/mesh';
 import type { QualityName } from '../engine/quality';
@@ -69,22 +70,23 @@ export class Rain {
     // Light rain ~2 mm/h: about half the drops, ~6 m/s; heavy ~8 mm/h: all of them, ~8 m/s.
     const density = Math.min(1, 0.25 + rate / 10.7);
     const fall = 5.5 + Math.min(rate, 12) * 0.3;
-    this.material = new ShaderMaterial({
-      uniforms: {
-        uCam: { value: new Vector3() },
-        uCamVel: { value: new Vector3() },
-        uBox: { value: BOX.clone() },
-        uTime: { value: 0 },
-        uFall: { value: fall },
-        uWind: { value: new Vector2(1.2, 0.6) },
-        uDensity: { value: density },
-        uColor: { value: sky.clone() },
-        uAlpha: { value: 0.35 + 0.2 * Math.min(1, rate / 8) },
-        wsHead: worldUniforms.wsHead,
-        wsHeadPos: worldUniforms.wsHeadPos,
-        wsHeadDir: worldUniforms.wsHeadDir,
-      },
-      vertexShader: /* glsl */ `
+    this.material = gpuMaterial(
+      new ShaderMaterial({
+        uniforms: {
+          uCam: { value: new Vector3() },
+          uCamVel: { value: new Vector3() },
+          uBox: { value: BOX.clone() },
+          uTime: { value: 0 },
+          uFall: { value: fall },
+          uWind: { value: new Vector2(1.2, 0.6) },
+          uDensity: { value: density },
+          uColor: { value: sky.clone() },
+          uAlpha: { value: 0.35 + 0.2 * Math.min(1, rate / 8) },
+          wsHead: worldUniforms.wsHead,
+          wsHeadPos: worldUniforms.wsHeadPos,
+          wsHeadDir: worldUniforms.wsHeadDir,
+        },
+        vertexShader: /* glsl */ `
         attribute vec4 aDrop;
         attribute vec2 aCorner;
         uniform vec3 uCam;
@@ -133,7 +135,7 @@ export class Rain {
           gl_Position = projectionMatrix * viewMatrix * vec4( at, 1.0 );
         }
       `,
-      fragmentShader: /* glsl */ `
+        fragmentShader: /* glsl */ `
         uniform vec3 uColor;
         uniform float uAlpha;
         uniform vec3 wsHead;
@@ -150,11 +152,13 @@ export class Rain {
           #include <colorspace_fragment>
         }
       `,
-      transparent: true,
-      depthWrite: false,
-      // The streak's side flips with the camera's view of it: draw both faces.
-      side: DoubleSide,
-    });
+        transparent: true,
+        depthWrite: false,
+        // The streak's side flips with the camera's view of it: draw both faces.
+        side: DoubleSide,
+      }),
+      'rain',
+    );
     // The first `density` share of the drops show (the shader drops the rest): draw only those.
     g.setDrawRange(0, Math.ceil(max * density) * 6);
     this.mesh = new Mesh(g, this.material);
@@ -242,20 +246,21 @@ function curtainMaterial(
   rate: number,
 ): ShaderMaterial {
   const u = drops.uniforms;
-  return new ShaderMaterial({
-    uniforms: {
-      uCam: u.uCam,
-      uTime: u.uTime,
-      uFall: u.uFall,
-      uWind: u.uWind,
-      uColor: u.uColor,
-      uDensity: { value: density },
-      uAlpha: { value: 0.12 + 0.18 * Math.min(1, rate / 8) },
-      uLayers: {
-        value: CURTAINS.map((c) => new Vector3(c.radius, c.height, c.alpha)),
+  return gpuMaterial(
+    new ShaderMaterial({
+      uniforms: {
+        uCam: u.uCam,
+        uTime: u.uTime,
+        uFall: u.uFall,
+        uWind: u.uWind,
+        uColor: u.uColor,
+        uDensity: { value: density },
+        uAlpha: { value: 0.12 + 0.18 * Math.min(1, rate / 8) },
+        uLayers: {
+          value: CURTAINS.map((c) => new Vector3(c.radius, c.height, c.alpha)),
+        },
       },
-    },
-    vertexShader: /* glsl */ `
+      vertexShader: /* glsl */ `
       uniform vec3 uCam;
       uniform vec3 uLayers[ ${CURTAINS.length} ];
       varying vec3 vWorld;
@@ -270,7 +275,7 @@ function curtainMaterial(
         gl_Position = projectionMatrix * viewMatrix * vec4( w, 1.0 );
       }
     `,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       uniform vec3 uCam;
       uniform float uTime;
       uniform float uFall;
@@ -307,10 +312,12 @@ function curtainMaterial(
         #include <colorspace_fragment>
       }
     `,
-    transparent: true,
-    depthWrite: false,
-    side: DoubleSide,
-  });
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+    }),
+    'rain curtain',
+  );
 }
 
 /**

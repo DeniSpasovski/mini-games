@@ -13,6 +13,7 @@ import {
   type Material,
   type Object3D,
 } from 'three';
+import { isGpu } from '../../../shared/gpu/switch';
 import { buildItemGeometry } from '../items/builders';
 import type { ItemStyle } from '../items/catalog';
 import { getItemMaterials } from './materials';
@@ -40,6 +41,10 @@ interface BatchedInternals {
   _multiDrawCounts: Int32Array;
   _multiDrawCount: number;
   _multiDrawBytesPerElement: number;
+  _mergedDrawStarts: Int32Array;
+  _mergedDrawCounts: Int32Array;
+  _mergedDrawInstanceCounts: Int32Array;
+  _mergedDrawCount: number;
   _indirectTexture: DataTexture;
   _matricesTexture: DataTexture;
   _visibilityChanged: boolean;
@@ -164,29 +169,65 @@ class ItemBatch extends BatchedMesh {
     this.setVisibleAt(id, on); // keeps raycasts (map viewer picking) right
   }
 
+  private shadowCamera: Camera | null = null;
+
+  /**
+   * `WebGPURenderer` asks for the draws here, right before it records them, and says where the list goes: it sends the
+   * main pass after the shadow pass inside it, so each has its own.
+   */
+  _updateDrawParameters(
+    camera: Camera,
+    geometry: BufferGeometry,
+    _material: Material,
+    _format: string,
+    list: DataTexture,
+  ): void {
+    this.cull(camera, camera === this.shadowCamera, geometry, list);
+    const self = this as unknown as BatchedInternals;
+    const starts = self._multiDrawStarts;
+    const counts = self._multiDrawCounts;
+    let n = -1;
+    for (let i = 0; i < self._multiDrawCount; i++) {
+      if (n >= 0 && self._mergedDrawStarts[n] === starts[i]) {
+        self._mergedDrawInstanceCounts[n]++;
+        continue;
+      }
+      n++;
+      self._mergedDrawStarts[n] = starts[i];
+      self._mergedDrawCounts[n] = counts[i];
+      self._mergedDrawInstanceCounts[n] = 1;
+    }
+    self._mergedDrawCount = n + 1;
+  }
+
   onBeforeRender(
-    _renderer: unknown,
+    renderer: unknown,
     _scene: unknown,
     camera: Camera,
     geometry: BufferGeometry,
   ): void {
-    this.cull(camera, false, geometry);
+    if (isGpu(renderer))
+      this.perObjectFrustumCulled = true; // (three then keeps a list for each pass)
+    else this.cull(camera, false, geometry);
   }
 
   onBeforeShadow(
-    _renderer: unknown,
+    renderer: unknown,
     _object: unknown,
     _camera: unknown,
     shadowCamera: Camera,
     geometry: BufferGeometry,
   ): void {
-    this.cull(shadowCamera, true, geometry);
+    this.shadowCamera = shadowCamera;
+    if (isGpu(renderer)) this.perObjectFrustumCulled = true;
+    else this.cull(shadowCamera, true, geometry);
   }
 
   private cull(
     camera: Camera,
     shadow: boolean,
     geometry: BufferGeometry,
+    list = (this as unknown as BatchedInternals)._indirectTexture,
   ): void {
     const self = this as unknown as BatchedInternals;
     _m.multiplyMatrices(
@@ -245,7 +286,7 @@ class ItemBatch extends BatchedMesh {
     // 2) items of the visible cells -> multi-draw list
     const starts = self._multiDrawStarts;
     const counts = self._multiDrawCounts;
-    const indirect = self._indirectTexture.image.data as unknown as Uint32Array;
+    const indirect = list.image.data as unknown as Uint32Array;
     const minSize = shadow ? this.shadowMinSize : this.minSize;
     const shown = this.shown;
     const size = this.size;
@@ -272,7 +313,7 @@ class ItemBatch extends BatchedMesh {
         n++;
       }
     }
-    self._indirectTexture.needsUpdate = true;
+    list.needsUpdate = true;
     self._multiDrawCount = n;
     this.matricesOnGpu = true; // uploaded right after this callback
     self._multiDrawBytesPerElement =

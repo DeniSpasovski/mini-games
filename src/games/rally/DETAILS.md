@@ -223,7 +223,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light.
   - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
     sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
-  - Sky light: the env scene as a `LightProbe` (SH9) for every material (Lambert trees, crops, far forest and horizon take
+  - Sky light: the env scene as a `SkyProbe` (SH9, `engine/sky-probe.ts`) for every material (Lambert trees, crops, far forest and horizon take
     no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
     `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and
     navy; the exposure meters against it. Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
@@ -231,15 +231,16 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
     (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
     shade a leaf takes only a share of the sun (`V2.leafSun`), every leaf (near card, impostor, far forest) any sun (`V2.leafLit`, else lit tips
-    seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash
-    out): all were tuned to the per-map light's weaker sun.
+    seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash out).
+  - Sky light by place (medium / high, `?skygrid=off`): `world/sky-grid.ts` keeps probes 8 m apart, 1.2 and 14 m over the ground, up to 380 m away. Each holds
+    what hills, woods and buildings change in the `SkyProbe`'s light (`world/sky-bake.ts`: rays in the terrain worker), read per vertex (`SKY_GRID_VERTEX`: no fragment
+    sampler). There it replaces the cuts by hill and stand (`TERRAIN_SKY`, `SKY_VIS`, most of `CANOPY_FLOOR`, `wsSurroundOn.y`); `CROWN_DENSITY` sets how dark a wood gets.
   - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it.
   - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
     like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
     (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`), never by the frame, so it
-    cannot chase itself; the env map's sunlit ground a car
-    reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
+    cannot chase itself; the env map's sunlit ground a car reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
     light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
     the scene light (`V2.white`), the map's own tone curve (ACES) and grade.
 - **Shadows:** three layers, each taking over where the one before ends, blended in `engine/world-shading.ts`
@@ -275,7 +276,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   lenses and reflectors are emissive well over its threshold). There is no high / low beam key.
 - **Post effects (High):** `engine/post-fx.ts`, options **Bloom** (off / soft / strong, default off, `BLOOM_MIX` in `game/settings.ts`) and
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
-  estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution.
+  estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
@@ -284,8 +285,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
   It draws with the shadow materials and the fog off, so it links no program the shadow pass does not. One of the three
   maps a frame, from a scene of its own holding just the picked meshes (all three at once only at the start and after a
-  jump, as a restart).
-  `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
+  jump, as a restart). `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
   console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
@@ -457,7 +457,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   and `pack-cast.mjs` (`people-cast.data.ts`, ~9 MB). LOD 2 / 3 are code-built stand-ins in their colours. Test `people`.
   - **Spectators**: `variant % 15` = person, `% 8` = pose, from 60 in jackets; tops and trousers vary (`wear`). Low fans (`settleLowFan`) sit only on falling ground, else squat; only
     their heads follow the car. `dressForAir` (stage `temps`): under 18 deg C no bare arms or legs, under 8 deg C jackets. **Staff**: kit is baked neutral
-    with a mask (`scripts/people/uniform.py`), painted by `castMaterial`. **Visitors**: 12 personas. Only the seated crews still use `people-tailor.ts`.
+    with a mask (`scripts/people/uniform.py`), painted by `castMaterial`. **Visitors**: 12 personas. Only the seated crews still use `people-tailor.ts`. **Printed tops** (`assets/shirts/`): the plain light tops show the stage's event logo or a car-livery design, repainted on their atlas at load.
   - The two detailed levels are `lazy` (`LodSpec.lazy`, tens of ms per person) and built in workers (`people-worker.ts`, `people-pool.ts`: geometry only, each
     part tagged with its material's look), not per variant at load. The load builds what the spawn view needs (`world/people-warm.ts`) and one warm variant
     per material (`AssetMeta.warm`; a test checks no other variant adds a shader); while driving `InstanceStreamer` (`prefetch`) asks for the levels ahead of
@@ -689,8 +689,7 @@ asphalt) and the paving's **condition** (age, cracks, patches, edges, wear). `Ne
 sources winning: the template, the OSM lane tags run by run, the map's own road tiles under `stageRibbon` (the stage
 road's `sections`, a side way's tile by class), then `setProps` patches (`{ op: 'setProps', edge, from?, to?, role?,
 material?, condition? }`, `edge: 'stage'` = the stage road). The meshes take every pavement material from the track
-(`mesh-ways.ts` `pavingAt`): a way whose paving changes along it is drawn in one mesh per stretch, the change square across
-at the span's end. Tests: `tests/rally/road-props`.
+(`mesh-ways.ts` `pavingAt`): a way whose paving changes along it is drawn in one mesh per stretch. Tests: `tests/rally/road-props`.
 Step 2 (`NetworkDef.throughJunctions`, Vodno): **through junctions**. Where two arms of a T are one road
 (`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third at 45 deg or more,
 judged at the node and 16 m out) that road is not cut back: `joinThrough` bends its two ways into one line, so pavement,
@@ -714,9 +713,7 @@ junction's sidewalk corner standing in it is dropped): the island carries the ke
 pavements' edges (`NetField.channelLevel`: the road surface at its rim carried across) and dips 3 cm under them outside
 the gap; the land is held under both, the field drives them (`top`: asphalt, concrete, grass on a bed) and nothing is
 scattered there (`occupied`). `islands: { except: [[minX, minZ, maxX, maxZ]] }` leaves a place to the map's own drawing:
-Vodno's big hairpin keeps its hand-drawn islands (the rule finds the same gaps there, but the real outer lane is far
-wider than the modelled one). Tests: `tests/rally/road-islands` (the geometry), `tests/rally/road-props` (every network
-map).
+Vodno's big hairpin keeps its hand-drawn islands. Tests: `tests/rally/road-islands`, `tests/rally/road-props`.
 
 Step 4 (`NetworkDef.stageOnNetwork`, on for Vodno): **the network draws the stage road**. The ribbon's edges are the
 network stage way's pavement edges per side (`stageEdges`: a lane added along the road widens its side alone), and its
@@ -1064,9 +1061,9 @@ between carriageways, colliders off other pavements), the generic world / stage 
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
   `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
   the driver's hand to the levers and turns the notes. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one.
-  - Suit (MakeHuman garment, material `crew_suit`) and helmet (modelled) come from `scripts/crew/`, the livery is cut into both: a painted
-    livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives colours and motif (`CrewLivery`), else the paint colour with white panels
-    (`plainCrew`). The crew casts no shadow: the harness and the low cabin are shaded in the vertex colours.
+  - Suit (MakeHuman garment) and helmet (modelled) come from `scripts/crew/`. A painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives
+    colours, motif and optionally the suit's own design (`CrewLivery`), else the paint colour with white panels (`plainCrew`). The suit is painted
+    into its uv map (`crew-suit-designs.ts`, `crew-suit-paint.ts`), the helmet cut into its mesh. No shadow: cabin and straps shade the vertex colours.
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
   doors. Liveries carry no numbers or lettering.
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.
@@ -1155,6 +1152,9 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **Lost WebGL context** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
   far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
+- **WebGPU** (`?renderer=webgpu`, `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
+  `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): cards a
+  compute pass places up to 135 m away (`grass.ts`), past them the terrain's own shader up to 1 km (`sward.ts`). The trees are not ported: they are left out.
 
 ## Performance rules (keep these)
 
@@ -1197,7 +1197,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
   (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (far tiles come from the terrain worker once it is ready).
 - At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
-  at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
+  at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does. three counts vertex textures in too: `RallyGame` raises `capabilities.maxTextures` for the sky grid's.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
 - The car's lamps are compiled into every lit shader at night: `wsLowBeam` returns first where a beam cannot reach, and a spot

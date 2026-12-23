@@ -4,6 +4,7 @@ import {
   type MeshStandardMaterial,
   type Vector3,
 } from 'three';
+import { gpuMaterial } from './gpu/switch';
 import { worldUniforms } from './world-shading';
 
 /**
@@ -49,6 +50,7 @@ const FRAG: Record<NightGlow, string> = {
 
 /** Give `m` the glow (call once, before its first compile). `m` must be vertex-coloured or mapped (`diffuseColor`). */
 export function addNightGlow(m: MeshStandardMaterial, kind: NightGlow): void {
+  gpuMaterial(m, 'night glow', { kind });
   m.onBeforeCompile = (shader, renderer) => {
     Material.prototype.onBeforeCompile.call(m, shader, renderer);
     shader.vertexShader = shader.vertexShader

@@ -1,5 +1,6 @@
 import { Color, DoubleSide, MeshStandardMaterial } from 'three';
 import blockUrl from '../engine/facades/block.webp';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { imageTexture } from '../engine/image-texture';
 import { addWorldUniforms } from '../engine/world-shading';
 
@@ -53,6 +54,7 @@ let weathered: MeshStandardMaterial | undefined;
 export function weatheredConcrete(): MeshStandardMaterial {
   if (weathered) return weathered;
   const m = castConcrete().clone();
+  gpuMaterial(m, 'weathered concrete');
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader

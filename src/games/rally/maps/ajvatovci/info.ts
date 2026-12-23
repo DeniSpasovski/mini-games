@@ -91,7 +91,7 @@ export const ajvatovciInfo: MapInfo = {
         { name: 'Sveti Nikole', lat: 41.865, lon: 21.943, pop: 13000 },
       ],
     },
-    cloudCoverage: 0.1,
+    cloudCoverage: 0.25,
     // Golden farmland morning: light warm haze, pale blue sky above, warm light.
     turbidity: 4,
     rayleigh: 1.9,

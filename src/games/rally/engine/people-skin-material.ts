@@ -8,6 +8,7 @@ import {
   type Material,
 } from 'three';
 import { PEOPLE_BASE } from './people-base.data';
+import { gpuMaterial } from './gpu/switch';
 import { PEOPLE_CAST } from './people-cast.data';
 import { addWorldUniforms } from './world-shading';
 
@@ -67,6 +68,7 @@ export function bodySkinMaterial(
     uMask: { value: t?.mask ?? null },
     uSkinMul: { value: mul },
   };
+  gpuMaterial(m, 'skin', { ...u, sameShader: t?.mask ? ' masked' : ' plain' });
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     Object.assign(shader.uniforms, u);
@@ -173,22 +175,38 @@ float headYaw() {
  * where the hair and lashes are see-through. `low` = sitting or squatting: the head alone follows the car. `paint` =
  * staff: the four colours of their mask, hex, comma separated (without it the figure carries the `wear` attribute).
  */
-export function castMaterial(i: number, low = false, paint = ''): Material {
+export function castMaterial(
+  i: number,
+  low = false,
+  paint = '',
+  /** A repainted atlas (printed shirts, assets/shirts/) in place of the person's own. */
+  print?: Texture,
+): Material {
   const key = `${i}|${low}|${paint}`;
   let m = castCache.get(key);
   if (m) return m;
   m = new MeshStandardMaterial({
-    map: castTexture(i, 'atlas'),
+    map: print ?? castTexture(i, 'atlas'),
     roughness: 0.86,
     alphaTest: 0.5,
     side: DoubleSide,
   });
-  const u = paint
-    ? {
-        uPaintMask: { value: castTexture(i, 'mask') ?? null },
-        uPaint: { value: paint.split(',').map((c) => new Color(c)) },
-      }
-    : undefined;
+  const u =
+    paint && !paint.startsWith('shirt:')
+      ? {
+          uPaintMask: { value: castTexture(i, 'mask') ?? null },
+          uPaint: { value: paint.split(',').map((c) => new Color(c)) },
+        }
+      : undefined;
+  gpuMaterial(m, 'cast', {
+    paint: u && {
+      mask: u.uPaintMask.value,
+      colours: u.uPaint.value,
+      neutral: NEUTRAL,
+    },
+    low,
+    sameShader: `${low ? ' low' : ''}${u?.uPaintMask.value ? ' paint' : ' wear'}`,
+  });
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     if (u) {
@@ -241,7 +259,7 @@ varying vec4 vWear;`,
       );
   };
   m.customProgramCacheKey = () =>
-    `people_cast${low ? '_low' : ''}${paint ? '_paint' : '_wear'}`;
+    `people_cast${low ? '_low' : ''}${u ? '_paint' : '_wear'}`;
   castCache.set(key, m);
   return m;
 }
