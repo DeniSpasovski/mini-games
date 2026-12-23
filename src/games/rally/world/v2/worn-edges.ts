@@ -5,6 +5,7 @@
  * The ground is lowered in the drawn terrain only (`sink`): wheels and placement keep theirs.
  */
 import { Noise2D } from '../../../../shared/noise';
+import { newPathQuery, type PathNetwork } from '../real-data';
 import type { Road } from '../road';
 import { newRoadQuery } from '../road';
 import { STAGE_EDGE } from '../road-slab';
@@ -30,14 +31,19 @@ const WASH_LENGTH = 13;
 /** Land falling this steeply from the edge washes out more (rise over run), by this much of the noise's range. */
 const STEEP = 0.35;
 const STEEP_GAIN = 0.5;
+const STEEP_STEPS = 4;
 /** Metres from the stage road over which a side road's edge comes back to the stage's own. */
 const STAGE_EASE = 1.5;
+/** A lane of the map's own is looked for this far out of an edge (m). */
+const PATH_OUT = 1.5;
 /** The asphalt layer (m), and how far its broken rim juts out over the washed ground at most. */
 const ASPHALT = 0.07;
 const RIM = 0.2;
 /** Steps past a washed stretch over which its edge keeps a row every step, and the steps from row to row elsewhere. */
 const WASH_END = 4;
-const PLAIN_STEPS = 4;
+const PLAIN_STEPS = 16;
+/** ... on a straight: a row at least at every turn of this much (cos). */
+const PLAIN_TURN = 0.997;
 /** The width of road the tile is laid for on the broken rim (m). */
 const LIP_ROAD_W = 7;
 const CELL = 2;
@@ -67,6 +73,7 @@ export class WornEdges {
   private readonly grid = new Map<string, EdgePoint[]>();
   private readonly noise = new Noise2D(7360);
   private readonly rq = newRoadQuery();
+  private readonly pq = newPathQuery();
 
   constructor(
     net: Network,
@@ -75,10 +82,14 @@ export class WornEdges {
     private readonly ground: (x: number, z: number) => number,
     /** Share of the edges washed out, about (0..1). */
     private readonly share: number,
+    /** The map's own roads and lanes (`NetworkDef.pathsKept`): where one comes in to the edge it is no open edge. */
+    private readonly paths?: PathNetwork,
   ) {
     for (const w of net.ways) {
       if (w.internal || w.stage) continue;
       if (w.tpl.pave === 'gravel' || w.tpl.pave === 'terrain') continue;
+      // (a motorway's shoulder is kept up)
+      if (w.tpl.pave === 'asphalt_mw') continue;
       for (const left of [true, false]) {
         if ((left ? w.sec.left : w.sec.right)[0]?.kind === 'kerb') continue;
         const t = left ? w.sec.paveL : -w.sec.paveR;
@@ -139,7 +150,10 @@ export class WornEdges {
   /** Nothing else is paved just past this edge point. */
   private open([x, z, nx, nz]: number[]): boolean {
     const [ox, oz] = [x + nx * 0.2, z + nz * 0.2];
-    return this.stageGap(ox, oz) > 0 && !this.field.onPaving(ox, oz);
+    if (this.stageGap(ox, oz) <= 0 || this.field.onPaving(ox, oz)) return false;
+    // (further out than the map's own ribbon under this very road reaches)
+    const q = this.paths?.query(x + nx * PATH_OUT, z + nz * PATH_OUT, this.pq);
+    return !q?.found || q.distance >= q.halfWidth;
   }
 
   /** Metres from (x, z) to the stage road's edge (0 = on it). */
@@ -151,6 +165,7 @@ export class WornEdges {
   private add(of: Way | Junction, line: number[][]): void {
     let run: EdgePoint[] = [];
     let s = 0;
+    this.steepAt = -1;
     const end = () => {
       if (run.length > 2) this.runs.push({ of, pts: run });
       run = [];
@@ -171,7 +186,7 @@ export class WornEdges {
         h,
         s,
         way,
-        wash: this.washAt(p),
+        wash: this.washAt(p, k),
       };
       run.push(e);
       const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -182,14 +197,31 @@ export class WornEdges {
     end();
   }
 
-  private washAt([x, z, nx, nz]: number[]): number {
+  /** How steeply the land falls from the edge (0..1), of the last point it was measured at, and that point's number. */
+  private steep = 0;
+  private steepAt = -1;
+
+  private washAt([x, z, nx, nz]: number[], k: number): number {
     const n = this.noise.noise2(x / WASH_LENGTH, z / WASH_LENGTH);
-    const fall =
-      (this.ground(x + nx * 0.3, z + nz * 0.3) -
-        this.ground(x + nx * 2.3, z + nz * 2.3)) /
-      2;
-    const steep = Math.min(1, Math.max(0, fall / STEEP));
-    const from = 0.8 - 1.4 * this.share - STEEP_GAIN * steep;
+    const level = 0.8 - 1.4 * this.share;
+    // (the ground's height is the slow part: measured every metre, and only where it can matter)
+    if (n <= level - STEEP_GAIN) {
+      this.steepAt = -1;
+      return 0;
+    }
+    if (
+      this.steepAt < 0 ||
+      k - this.steepAt >= STEEP_STEPS ||
+      k < this.steepAt
+    ) {
+      const fall =
+        (this.ground(x + nx * 0.3, z + nz * 0.3) -
+          this.ground(x + nx * 2.3, z + nz * 2.3)) /
+        2;
+      this.steep = Math.min(1, Math.max(0, fall / STEEP));
+      this.steepAt = k;
+    }
+    const from = level - STEEP_GAIN * this.steep;
     return (
       smoothstep(from, from + 0.35, n) *
       smoothstep(0, STAGE_EASE, this.stageGap(x, z))
@@ -252,14 +284,22 @@ export class WornEdges {
       const face = tiles.at('brokenEdge', pts[0].x, pts[0].z);
       // (a row every step along the washed stretches and on past their ends, where the ground comes back up to the edge;
       // sparse on the rest, where the side only closes the joint with the ground)
-      const kept = pts.filter(
-        (_, k) =>
-          k % PLAIN_STEPS === 0 ||
+      let last = 0;
+      const kept = pts.filter((p, k) => {
+        const q = pts[last];
+        const keep =
+          k === 0 ||
           k === pts.length - 1 ||
+          k - last >= PLAIN_STEPS ||
+          // (round a bend, or over a crest)
+          p.nx * q.nx + p.nz * q.nz < PLAIN_TURN ||
+          Math.abs(p.h - q.h - (pts[last + 1].h - q.h) * (k - last)) > 0.01 ||
           pts
             .slice(Math.max(0, k - WASH_END), k + 1 + WASH_END)
-            .some((p) => p.wash > 0),
-      );
+            .some((o) => o.wash > 0);
+        if (keep) last = k;
+        return keep;
+      });
       const rows = kept.map((p) => {
         const w = smoothstep(0.05, 0.4, p.wash);
         // (ragged: broken off in pieces a hand to half a metre long, small bites between)
