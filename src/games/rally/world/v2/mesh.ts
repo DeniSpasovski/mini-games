@@ -178,7 +178,7 @@ export function* netMeshJob(
       crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
-  zebras(net, field, tiles);
+  zebras(world, net, field, tiles);
   for (const c of net.channels) channelSurface(field, c, tiles);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
   for (const u of net.under)

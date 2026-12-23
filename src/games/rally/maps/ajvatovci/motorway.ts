@@ -72,22 +72,16 @@ function besideCarriageway(link: PathDef, main: PathDef[]): PathDef {
     let need = 0;
     for (const m of main) {
       const half = (motorwayLanes(m) * A2_LANE) / 2 + A2_SHOULDER[1];
-      const [mx, mz] = [m.pts[0], m.pts[1]];
-      const e = m.pts.length;
       const at = nearestOn(m.pts, x, z, half + A2_LINK[0]);
       if (!at) continue;
       const k = Math.min(n - 2, i) * 2;
       const [dx, dz] = [pts[k + 2] - pts[k], pts[k + 3] - pts[k + 1]];
       if (dx * at.tx + dz * at.tz < 0.7 * Math.hypot(dx, dz)) continue;
-      // (from the end the two share, the merge)
+      // (from its end on the carriageway, the merge)
       let merge = Infinity;
-      for (const [ax, az] of [
-        [mx, mz],
-        [m.pts[e - 2], m.pts[e - 1]],
-      ])
-        for (const q of [0, n - 1])
-          if (Math.hypot(pts[q * 2] - ax, pts[q * 2 + 1] - az) < 1)
-            merge = Math.min(merge, Math.hypot(x - ax, z - az));
+      for (const q of [0, n * 2 - 2])
+        if (nearestOn(m.pts, pts[q], pts[q + 1], 1))
+          merge = Math.min(merge, Math.hypot(x - pts[q], z - pts[q + 1]));
       const f = smoothstep(0, A2_TAPER, merge);
       need = Math.max(
         need,
@@ -109,12 +103,28 @@ function besideCarriageway(link: PathDef, main: PathDef[]): PathDef {
 }
 
 /**
+ * The lay-by west of the Ilinden exit: a service road in the open data, it leaves the carriageway and comes back to it as
+ * a slip road does (as a side street it cut the motorway in two with its junctions). Its network edge, and round it.
+ */
+export const LAYBY = '1349987532.0';
+const LAYBY_BOX = [-2280, 440, -1985, 482];
+
+function inLayby(p: PathDef): boolean {
+  const [x0, z0, x1, z1] = LAYBY_BOX;
+  return (
+    p.kind === 'service' &&
+    p.pts.every((v, i) => (i % 2 ? v > z0 && v < z1 : v > x0 && v < x1))
+  );
+}
+
+/**
  * The A2 and its slip roads as wide as they are (aerial photos): the open data's line runs down the middle of the lanes,
  * the hard shoulder lies outside them, so the ribbon's own middle is a little to the right.
  */
 export function motorwayPaths(paths: PathDef[]): PathDef[] {
   const main = paths.filter((p) => p.kind === 'motorway' && p.width > 5);
-  return paths.map((p) => {
+  return paths.map((path) => {
+    const p = inLayby(path) ? { ...path, kind: 'motorway_link' } : path;
     if (p.kind === 'motorway_link' && p.width < 5) {
       const link = besideCarriageway(p, main);
       const [l, r] = A2_LINK;
