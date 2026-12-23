@@ -7125,6 +7125,16 @@ export class Network {
               continue;
             const foot = p.t >= 0 ? q.sec.footL : q.sec.footR;
             if (Math.abs(p.t) > foot + half) continue;
+            // (`t` is off the other way's line drawn on past its end: this far past it, that way is not there)
+            if (
+              this.sideMouths &&
+              Math.abs(
+                (w.al.x[i] - q.al.x[kq]) * q.al.tx[kq] +
+                  (w.al.z[i] - q.al.z[kq]) * q.al.tz[kq],
+              ) >
+                half + 2
+            )
+              continue;
             if (q.st[kq] === ST_TUNNEL) {
               if (
                 !this.crossings.some(
