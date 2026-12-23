@@ -443,6 +443,7 @@ export type MatId =
   | 'edgeKerb'
   | 'kerbDirt'
   | 'vergeDirt'
+  | 'brokenEdge'
   | 'paint'
   | 'paintFresh'
   | 'underWalk'
@@ -645,6 +646,15 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
     }),
     // the bare earth verge behind that kerb (`edgeKerb`): the terrain's dirt, blended over the grass
     vergeDirt: vergeDirtMaterial(),
+    // the asphalt's broken side and the gravel bed under it (`worn-edges.ts`)
+    brokenEdge: new MeshStandardMaterial({
+      map: getTexture('gravel'),
+      bumpMap: getTexture('gravel'),
+      bumpScale: 2,
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0,
+    }),
     // the worn paint tile of v1 / Vodno (world/road-markings.ts): blended, so a line stays soft from afar
     paint: new MeshStandardMaterial({
       map: getTexture('road_paint'),
@@ -719,7 +729,8 @@ export class Tiles {
               : m[id as NetMatId],
           );
       if (!mesh) continue;
-      if (ground) lightAsGround(mesh.geometry, ground);
+      // (a face, not paving)
+      if (ground && id !== 'brokenEdge') lightAsGround(mesh.geometry, ground);
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
       if (

@@ -6,6 +6,8 @@ import {
   ajvatovciBase,
   ajvatovciMap,
 } from '../../src/games/rally/maps/ajvatovci/map';
+import { galichicaMap } from '../../src/games/rally/maps/galichica/map';
+import type { MapDef } from '../../src/games/rally/maps/shared/types';
 import { SURFACES } from '../../src/games/rally/physics/surfaces';
 import type {
   GroundSample,
@@ -16,15 +18,14 @@ import { inPolygon } from '../../src/games/rally/world/v2/alignment';
 import { turnsOf } from '../../src/games/rally/world/v2/turn-tracks';
 import { World } from '../../src/games/rally/world/world';
 
-describe('ajvatovci keeps its v1 drive on the road network', () => {
-  const v1 = new World(ajvatovciBase, ajvatovciBase.stages[0]);
-  const v2 = new World(ajvatovciMap, ajvatovciMap.stages[0]);
-  const sample = (): GroundSample => ({
-    height: 0,
-    normal: new Vector3(),
-    surface: SURFACES.tarmac,
-  });
+const sample = (): GroundSample => ({
+  height: 0,
+  normal: new Vector3(),
+  surface: SURFACES.tarmac,
+});
 
+/** The same drive on a stage of `map` as on its v1 self. */
+function keepsDrive(map: MapDef, v1: World, v2: World): void {
   test('ground height and surface are v1, on the road and round it', () => {
     const a = sample();
     const b = sample();
@@ -67,13 +68,19 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
   });
 
   test('no house is lost to the network', () => {
-    const lost = (ajvatovciMap.buildings ?? []).filter(
+    const lost = (map.buildings ?? []).filter(
       (b) =>
         v1.buildings.contains(b.x, b.z, 0.1) &&
         !v2.buildings.contains(b.x, b.z, 0.1),
     );
     expect(lost).toEqual([]);
   });
+}
+
+describe('ajvatovci keeps its v1 drive on the road network', () => {
+  const v1 = new World(ajvatovciBase, ajvatovciBase.stages[0]);
+  const v2 = new World(ajvatovciMap, ajvatovciMap.stages[0]);
+  keepsDrive(ajvatovciMap, v1, v2);
 
   test('the network paving drives as tarmac', () => {
     const g = sample();
@@ -150,5 +157,31 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
         !turns.some((t) => t.line.some(([x, z]) => inPolygon(j.poly, x, z))),
     );
     expect(bare.map((j) => [j.minX, j.minZ])).toEqual([]);
+  });
+});
+
+describe('galichica keeps its v1 drive on the road network', () => {
+  const base: MapDef = { ...galichicaMap, network: undefined };
+  // (the west climb: the network's one junction is by its start)
+  const west = galichicaMap.stages.find((s) => s.id === 'galichica_west')!;
+  const v2 = new World(galichicaMap, west);
+  keepsDrive(galichicaMap, new World(base, west), v2);
+
+  test('its side road is washed out along some of its edge, never by the stage road', () => {
+    const worn = v2.gen.net!.worn!;
+    const pts = worn.runs.flatMap((r) => r.pts);
+    const washed = pts.filter((p) => p.wash > 0.5);
+    expect(washed.length / pts.length).toBeGreaterThan(0.1);
+    expect(washed.length / pts.length).toBeLessThan(0.6);
+    for (const p of washed) {
+      // the drawn ground lies lower just past the edge, by a hand's depth at most
+      const sink = worn.sink(p.x + p.nx * 0.2, p.z + p.nz * 0.2);
+      expect(sink).toBeGreaterThan(0.04);
+      expect(sink).toBeLessThan(0.15);
+    }
+    for (let d = 0; d < v2.road.length; d += 2) {
+      const s = v2.road.at(d);
+      expect(worn.sink(s.x, s.z)).toBe(0);
+    }
   });
 });

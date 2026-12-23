@@ -36,6 +36,9 @@ import { type Network } from './network';
 const START_OUT = 5.5;
 /** ... at most this far from where the two roads' middles cross (m), and leaves the main road between these far from it. */
 const START_MAX = 15;
+/** ... and at a stage road's mouth not before this far up the road from its paving's end (m): the road's own tracks fade
+ * out over the last 6 m there (road-mesh.ts `BLEND_FADE`), and the turn's come in over the same metres. */
+const MOUTH_LAP = 5;
 const TURN_MIN = 5;
 const TURN_MAX = 11;
 /** A turn sharper than SHARP is driven less, past SHARPEST not at all (rad of direction change). */
@@ -117,8 +120,8 @@ function pointOn(line: Line, s: number): number[] {
   return p.map((v, i) => v + (q[i] - v) * f);
 }
 
-/** The turns from a joining road onto the main one, one each way round. */
-function turnsOnto(side: Line, main: Line, seed: number): Turn[] {
+/** The turns from a joining road onto the main one, one each way round, starting at least `out` m along the road. */
+function turnsOnto(side: Line, main: Line, seed: number, out = 0): Turn[] {
   // where the two middles cross: the first place the joining road reaches the main one's, coming in
   let at = 0;
   let best = Infinity;
@@ -134,10 +137,15 @@ function turnsOnto(side: Line, main: Line, seed: number): Turn[] {
     if (Math.abs(m.t) - m.hw >= START_OUT) break;
     from++;
   }
+  const near = side[from];
+  while (from < side.length - 1 && side[from][5] < out) from++;
   const p = side[from];
   const reach = Math.min(
     TURN_MAX,
-    Math.max(TURN_MIN, Math.hypot(p[0] - side[at][0], p[1] - side[at][1])),
+    Math.max(
+      TURN_MIN,
+      Math.hypot(near[0] - side[at][0], near[1] - side[at][1]),
+    ),
   );
   const turns: Turn[] = [];
   for (const dir of [1, -1]) {
@@ -261,7 +269,15 @@ export function turnsOf(world: World, net: Network): Turn[] {
       const end = endOf(arm);
       world.road.query(end.x, end.z, q);
       if (!q.found) continue;
-      turns.push(...turnsOnto(sideLine(end), stageLine(world, q.along), seed));
+      const cut = arm.atEnd ? arm.way.cut1 : arm.way.cut0;
+      turns.push(
+        ...turnsOnto(
+          sideLine(end),
+          stageLine(world, q.along),
+          seed,
+          cut + MOUTH_LAP,
+        ),
+      );
       continue;
     }
     if (!junctionTracks(net, j)) continue;

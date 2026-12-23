@@ -1,0 +1,36 @@
+{
+  "id": "galichica",
+  "name": "Galichica",
+  "folder": "src/games/rally/maps/galichica",
+  "networkOnly": true,
+  "routeFile": "stage-route.json",
+  "origin": [40.955, 20.845],
+  "waypoints": [
+    [40.9419161, 20.7881257],
+    [40.9440267, 20.789616],
+    [40.9538369, 20.8290593],
+    [40.9612712, 20.8976721],
+    [40.9635501, 20.8984596]
+  ],
+  "osmBox": [-6200, 5800, -3200, 2800],
+  "osm": {
+    "source": "api"
+  },
+  "route": {
+    "width": 5.6
+  },
+  "routeSmoothSigma": 4,
+  "routeTolerance": 0.6,
+  "minCornerRadius": 10,
+  "corridor": {
+    "streets": 150,
+    "highways": 150
+  },
+  "dropService": [
+    "parking_aisle",
+    "driveway",
+    "drive-through",
+    "emergency_access"
+  ],
+  "runout": 0
+}

@@ -122,6 +122,7 @@ import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
 import type { NetField } from './v2/field';
 import { worldT, type Network, type Way } from './v2/network';
+import { WornEdges } from './v2/worn-edges';
 
 /** How far from the stage road a person is checked for a barrier between them and it (`insideBarrier`, m). */
 const INSIDE_BARRIER_REACH = 15;
@@ -348,14 +349,26 @@ export class World implements GroundProvider {
               )
             : netField.meshSink(x, z)
       : (x: number, z: number) => this.slab.sink(x, z);
+    if (netField && map.network?.wornEdges)
+      netField.net.worn = new WornEdges(
+        netField.net,
+        netField,
+        this.road,
+        levelled,
+        map.network.wornEdges,
+      );
+    const worn = netField?.net.worn;
+    const roadSink = worn
+      ? (x: number, z: number) => Math.max(slabSink(x, z), worn.sink(x, z))
+      : slabSink;
     this.gen.sink =
       cuts.length || meshSink
         ? (x, z) => {
-            let s = slabSink(x, z);
+            let s = roadSink(x, z);
             for (const c of cuts) s = Math.max(s, c(x, z));
             return meshSink ? s + meshSink(x, z, levelled) : s;
           }
-        : slabSink;
+        : roadSink;
     const rails = this.gen.railPaths();
     this.buildings = new BuildingIndex(
       (map.buildings ?? []).filter(

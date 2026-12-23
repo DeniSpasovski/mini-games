@@ -588,7 +588,11 @@ export function waySurface(
               : p[c * 5 + (tex ? 4 : 3)],
             tex && laid ? v0 * laid.turn + laid.at / texLength(tex) : v0,
           );
-          if (mouth) a.jw[v] = mouth.at(p[c * 5], p[c * 5 + 2]);
+          if (mouth) {
+            const [x, z] = [p[c * 5], p[c * 5 + 2]];
+            // (a worn edge keeps the tile's dusty rim through the mouth's plain asphalt)
+            a.jw[v] = mouth.at(x, z) * (net.worn?.band(w, x, z)?.clean ?? 1);
+          }
           return v;
         });
       }
@@ -714,6 +718,8 @@ export function waySurface(
         );
         continue;
       }
+      // (`NetworkDef.wornEdges`: the worn edge has its own side, `WornEdges.draw`)
+      if (net.worn) continue;
       slabSkirt(
         net,
         field,

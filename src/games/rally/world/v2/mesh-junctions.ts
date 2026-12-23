@@ -592,6 +592,13 @@ export function junctionSurface(
         !field.net.overDeck(x, z)
       )
         bridged = true;
+      const worn = jw === undefined ? null : field.net.worn?.band(j, x, z);
+      if (worn) {
+        // (a worn edge: the stage tile's own dusty rim along it, fading into the junction asphalt)
+        const v = acc.v(x, h + rise, z, worn.d / WORN_ROAD_W, worn.s / tex);
+        acc.jw[v] = jw! * worn.clean;
+        return v;
+      }
       const p = along?.(x, z);
       const v = acc.v(x, h + rise, z, p ? p.u : x / tex, (p ? p.s : z) / tex);
       if (p) acc.jw[v] = p.jw;
@@ -738,6 +745,9 @@ export function junctionSurface(
     }
   }
 }
+
+/** The width of road the tile's dusty rim is laid for along a mouth's worn edge (m): its rim comes about half a metre in. */
+const WORN_ROAD_W = 10;
 
 /** A planted island's soil lies this far under its kerb stones' top (m). */
 const ISLAND_SOIL = 0.03;
