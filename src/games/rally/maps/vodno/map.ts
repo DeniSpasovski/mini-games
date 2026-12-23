@@ -50,6 +50,7 @@ import { SIDE_ROAD_BLOCK, TRAIL_PATH } from './landmarks/trail-lot';
 import {
   CROSSROAD_BANK,
   CROSSROAD_LINES,
+  CROSSROAD_PAINT,
   CROSSROAD_PROPS,
   laneExtra,
   laneShift,
@@ -66,7 +67,13 @@ import {
   LOT_PADS,
 } from './lots';
 import { SKYLINE } from './skyline';
-import { JUNCTION_PAINT, NEW_FROM, PATCHES, SURFACE_SECTIONS } from './surface';
+import {
+  JUNCTION_PAINT,
+  NEW_FROM,
+  NEW_TO,
+  PATCHES,
+  SURFACE_SECTIONS,
+} from './surface';
 import {
   HALL_PAD,
   START_DRY,
@@ -952,7 +959,7 @@ export const vodnoBase: MapDef = {
     // crossroad every line is paint (`markings`), and the big repairs of the old road are laid as patches.
     texture: 'road_tarmac_lines',
     sections: SURFACE_SECTIONS,
-    markings: [...MARKINGS, ...PATCHES, ...JUNCTION_PAINT],
+    markings: [...MARKINGS, ...CROSSROAD_PAINT, ...PATCHES, ...JUNCTION_PAINT],
     points: routePoints(
       data.route,
       (along) => (along < START + 500 ? 6.4 : 5.8) + laneExtra(along),
@@ -2011,11 +2018,20 @@ export const vodnoMap: MapDef = {
       ...(patches as NetworkPatch[]),
       // (the first crossroad's third lane, as lanes on the stage road)
       ...CROSSROAD_PROPS.map(span),
+      // (the re-laid road's edge lines run to its end, past the start of the park road's corner)
+      span({
+        op: 'setProps' as const,
+        edge: 'stage',
+        from: NEW_TO - 20,
+        to: NEW_TO,
+        lines: 'fresh' as const,
+      }),
     ],
     pack: 'mk-vodno',
     farPaths: true,
-    // (the summit road: older, paler asphalt right down to the re-laid road, the aerial)
-    seamMouths: ['32788210.0'],
+    // (older, paler side roads right up to the re-laid road, the drive video and the aerial: at 118 m, the hotel's at
+    // 449 m, the summit road)
+    seamMouths: ['176465624.0', '670106873.0', '32788210.0'],
     // (the closed side road's old lines, up to and past its sand piles)
     wornLines: { bare: ['715926827.8'], lines: CLOSED_ROAD_LINES },
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands

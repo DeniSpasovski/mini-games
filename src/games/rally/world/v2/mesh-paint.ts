@@ -695,15 +695,6 @@ export function stageLines(
           !gap &&
           (!!pr.lines || beside(fr) || !open(fr, at(fr), sg, set.inset)),
       });
-      // (across such a mouth it runs on broken)
-      if (net.seamMouths.size && !gap && !pr.lines)
-        lines.push({
-          at,
-          paint: SEAM_DASH.paint,
-          period: SEAM_DASH.period,
-          dashFromRun: true,
-          shown: (fr) => seam(fr, at(fr), sg, set.inset),
-        });
     }
     lines.push(...laneLines(w, pr, set, edgeL, edgeR));
     for (const [slot, line] of lines.entries()) {
@@ -757,8 +748,6 @@ interface StageLine {
   dashFromRun?: boolean;
 }
 
-/** The stage's edge line across an older side road's mouth (`seamMouths`): a metre of gap, a metre of line. */
-const SEAM_DASH = { paint: [[1, 2]], period: 2 } as const;
 /** A double centre line: each line this far off the lane boundary and this wide (m; Vodno's first crossroad). */
 const DOUBLE_LINE = { off: 0.12, width: 0.13 };
 /** A line between two lanes of one direction shows where the lane it opens is this share of a lane wide. */
