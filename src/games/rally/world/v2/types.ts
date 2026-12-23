@@ -173,6 +173,13 @@ export type NetworkPatch =
       back?: number;
       note?: string;
     }
+  /** The sides of the edge with a sidewalk: a street along a bank, a wall or a fence has none there. */
+  | {
+      op: 'setSidewalk';
+      edge: string;
+      sides: 'left' | 'right' | 'no';
+      note?: string;
+    }
   | { op: 'pinHeight'; node: number; y: number; note?: string }
   /**
    * The street level (m, world height) over a tunnel edge's two openings, first node to last: its roof runs from the
@@ -482,6 +489,12 @@ export interface NetworkDef {
    * paving is up to 0.2 m off them there: a step in the sidewalk).
    */
   levelCorners?: boolean;
+  /**
+   * A street with sidewalks running on past a junction is not another carriageway beside it: the short piece before the
+   * junction keeps its sidewalk, parking lane and surveyed width on both sides (else its median side: a bare kerb).
+   * Divided avenues stay as they are. `except`: way ids left out.
+   */
+  streetAhead?: boolean | { except: string[] };
   /**
    * Junction paving meets each arm exactly where the way ends, at its banked height there alone (`NetField.junctionHeight`),
    * in place of the arms' heights blended all over the pad. Left off on a map whose roads are released: it moves the

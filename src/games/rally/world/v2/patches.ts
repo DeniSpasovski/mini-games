@@ -186,6 +186,18 @@ export function applyPatches(
         });
         break;
       }
+      case 'setSidewalk': {
+        const e = ids.get(p.edge);
+        if (!e) {
+          missing.push(p);
+          break;
+        }
+        e.tags = e.tags.map(([seg, ti]) => {
+          sets.push({ ...sets[ti], sidewalk: p.sides });
+          return [seg, sets.length - 1] as [number, number];
+        });
+        break;
+      }
       case 'addNode':
         if (!nodes.some((q) => q[0] === p.node[0])) nodes.push([...p.node]);
         break;
