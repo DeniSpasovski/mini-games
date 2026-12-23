@@ -1,5 +1,5 @@
-import type { Matrix4, SpotLight, Texture } from 'three';
-import { DoubleSide } from 'three';
+import type { Matrix4, SpotLight, Texture, Vector3 } from 'three';
+import { DoubleSide, Vector4 } from 'three';
 import {
   SpotLightNode,
   type Node,
@@ -964,6 +964,31 @@ export function tyre(
 
 // --- the low beam ---------------------------------------------------------------------------------------------------
 
+/**
+ * The beam's lists in one buffer (a shader stage reads 12 at most): the units, their lenses, then the wall rays.
+ * Packed once a frame.
+ */
+const headList = Array.from(
+  { length: HEAD_UNITS * 2 + HEAD_WALL_RAYS },
+  () => new Vector4(),
+);
+const headLists = uniformArray(headList, 'vec4').setGroup(renderGroup);
+headLists.onRenderUpdate(() => {
+  const units = u.wsHeadUnit.value as Vector3[];
+  const lenses = u.wsHeadUnitLens.value as Vector3[];
+  const [inv, top, join] = [u.wsHeadInv, u.wsHeadTop, u.wsHeadJoin].map(
+    (n) => n.value as number[],
+  );
+  for (let i = 0; i < HEAD_UNITS; i++) {
+    const [a, b] = [units[i], lenses[i]];
+    headList[i].set(a.x, a.y, a.z, 0);
+    headList[HEAD_UNITS + i].set(b.x, b.y, b.z, 0);
+  }
+  for (let i = 0; i < HEAD_WALL_RAYS; i++)
+    headList[HEAD_UNITS * 2 + i].set(inv[i], top[i], join[i] ?? 0, 0);
+});
+const headAt = (i: Node<'int'>) => headLists.element(i) as unknown as V4;
+
 const head = {
   up: uniformOf(u.wsCarUp, 'vec3'),
   centre: uniformOf(u.wsHeadCentre, 'vec3'),
@@ -978,21 +1003,10 @@ const head = {
   o: uniformOf(u.wsHeadO, 'vec3'),
   f: uniformOf(u.wsHeadF, 'vec3'),
   r: uniformOf(u.wsHeadR, 'vec3'),
-  unit: uniformArray(u.wsHeadUnit.value as never[], 'vec3').setGroup(
-    renderGroup,
-  ),
-  unitLens: uniformArray(u.wsHeadUnitLens.value as never[], 'vec3').setGroup(
-    renderGroup,
-  ),
-  inv: uniformArray(u.wsHeadInv.value as never[], 'float').setGroup(
-    renderGroup,
-  ),
-  top: uniformArray(u.wsHeadTop.value as never[], 'float').setGroup(
-    renderGroup,
-  ),
-  join: uniformArray(u.wsHeadJoin.value as never[], 'float').setGroup(
-    renderGroup,
-  ),
+  unit: (i: Node<'int'>) => headAt(i).xyz,
+  unitLens: (i: Node<'int'>) => headAt(i.add(HEAD_UNITS) as never).xyz,
+  /** Per ray: 1 / distance of the wall, its top, joined to the next. */
+  ray: (i: Node<'int'>) => headAt(i.add(HEAD_UNITS * 2) as never).xyz,
 };
 const L = LOW_BEAM;
 
@@ -1087,8 +1101,8 @@ const lowBeam = Fn(
             const count = float(0).toVar();
             Loop(HEAD_UNITS, ({ i }: { i: unknown }) => {
               const k = i as ReturnType<typeof int>;
-              const at = vec3(head.unit.element(k) as never).toVar();
-              const lens = vec3(head.unitLens.element(k) as never).toVar();
+              const at = head.unit(k).toVar();
+              const lens = head.unitLens(k).toVar();
               const mine = float(k)
                 .lessThan(head.units)
                 .and(centred.or(dot(at, head.side).mul(sg).greaterThan(0)));
@@ -1138,16 +1152,12 @@ const lowBeam = Fn(
           ).toVar();
           const i = min(floor(th), HEAD_WALL_RAYS - 2).toVar();
           const k = int(i).toVar();
-          const joined = float(head.join.element(k) as never).greaterThan(0.5);
+          const joined = head.ray(k).z.greaterThan(0.5);
           If(al.greaterThan(0).and(joined), () => {
             const a0 = i.sub(mid).mul(HEAD_WALL_STEP).toVar();
             const a1 = a0.add(HEAD_WALL_STEP);
-            const h0 = vec2(cos(a0), sin(a0))
-              .div(float(head.inv.element(k) as never))
-              .toVar();
-            const h1 = vec2(cos(a1), sin(a1)).div(
-              float(head.inv.element(k.add(1)) as never),
-            );
+            const h0 = vec2(cos(a0), sin(a0)).div(head.ray(k).x).toVar();
+            const h1 = vec2(cos(a1), sin(a1)).div(head.ray(k.add(1)).x);
             const e = h1.sub(h0).toVar();
             const P = vec2(al, ac).toVar();
             const dist = length(P).toVar();
@@ -1159,8 +1169,8 @@ const lowBeam = Fn(
             ).toVar();
             If(hit.greaterThan(0), () => {
               const top = mix(
-                float(head.top.element(k) as never),
-                float(head.top.element(k.add(1)) as never),
+                head.ray(k).y,
+                head.ray(k.add(1)).y,
                 clamp(th.sub(i), 0, 1),
               ).toVar();
               const n = normalize(vec2(e.y, e.x.negate())).toVar();

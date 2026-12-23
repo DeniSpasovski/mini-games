@@ -21,6 +21,7 @@ import {
   normalize,
   normalWorldGeometry,
   positionWorld,
+  renderGroup,
   cameraPosition,
   smoothstep,
   sqrt,
@@ -91,14 +92,16 @@ export const noise = Fn(([p]: [V2]) => {
     .sub(1);
 }) as unknown as (p: V2) => F;
 
-/** The lattice orders of the meadow patches' two noises: x of the drifts, y of the brightness. */
-const orders = uniformArray(
-  Array.from(
-    { length: 256 },
-    (_, i) => new Vector4(PATCH.perm[i], VALUE.perm[i], 0, 0),
-  ),
-  'vec4',
+/** Plants per sheet the ground's grass picks from. */
+const TUFTS = 4;
+/**
+ * One buffer for the grass's tables (a shader stage reads 12 at most): the lattice orders of the meadow patches' two
+ * noises (x of the drifts, y of the brightness), then the cells of the dry and the green plants (`sward`).
+ */
+const tableList = Array.from({ length: 256 + TUFTS * 2 }, (_, i) =>
+  i < 256 ? new Vector4(PATCH.perm[i], VALUE.perm[i], 0, 0) : new Vector4(),
 );
+const tables = uniformArray(tableList, 'vec4').setGroup(renderGroup);
 /** `Noise2D.noise2` (shared/noise.ts) of the meadow patches: the same field, so the same drifts as without a GPU. */
 const fieldNoise = (which: 'x' | 'y') =>
   Fn(([p]: [V2]) => {
@@ -108,7 +111,7 @@ const fieldNoise = (which: 'x' | 'y') =>
     const d0 = p.sub(cell.sub(cell.x.add(cell.y).mul(G2))).toVar();
     const step = d0.x.greaterThan(d0.y).select(vec2(1, 0), vec2(0, 1)).toVar();
     const order = (i: F) =>
-      (orders.element(int(i).bitAnd(int(255))) as unknown as V4)[which];
+      (tables.element(int(i).bitAnd(int(255))) as unknown as V4)[which];
     const corner = (c: V2, d: V2) => {
       const g = order(c.x.add(order(c.y as F)) as unknown as F)
         .mod(12)
@@ -262,13 +265,10 @@ export function sward(p: V2, g: Footing, away: F): V4 {
     dry: sheetOf('dry'),
     green: sheetOf(swardLook.spring ? 'spring' : 'green'),
   };
-  const tufts = 4;
-  const rects = uniformArray(
-    [kinds.dry, kinds.green].flatMap((k) =>
-      Array.from({ length: tufts }, (_, i) => k.rects[i % k.rects.length]),
-    ),
-    'vec4',
-  );
+  [kinds.dry, kinds.green].forEach(({ rects }, k) => {
+    for (let i = 0; i < TUFTS; i++)
+      tableList[256 + k * TUFTS + i].copy(rects[i % rects.length]);
+  });
   const density = uniformOf(u.density, 'vec4').x;
   const cover = mapOf(u.cover) as unknown as {
     sample(p: unknown): { level(n: unknown): V4 };
@@ -426,9 +426,9 @@ export function sward(p: V2, g: Footing, away: F): V4 {
                       .and(x.greaterThan(0))
                       .and(x.lessThan(1)),
                     () => {
-                      const rect = rects.element(
+                      const rect = tables.element(
                         int(floor(r(6).mul(3.999))).add(
-                          dry.select(int(0), int(tufts)),
+                          dry.select(int(256), int(256 + TUFTS)),
                         ),
                       ) as unknown as V4;
                       const at = mix(rect.xy, rect.zw, vec2(x, y)).toVar();
