@@ -67,6 +67,7 @@ import { CORRIDOR_RISE_REACH } from './mesh-street-space';
 const NET_MAT: Partial<Record<SurfacingId, MatId>> = {
   asphalt: 'asphalt',
   asphalt_hw: 'highway',
+  asphalt_mw: 'motorway',
   stage: 'stage',
   concrete: 'concrete_pave',
 };
@@ -463,11 +464,19 @@ export function waySurface(
         ),
       };
     };
+    // (an exit / acceleration lane lies over its host's shoulder all along it, `mergeOver`)
+    const stitch = ([0, 1] as const).map((e) =>
+      w.into[e]?.tpl.mergeOver
+        ? w.merge0 && w.merge1
+          ? L / 2
+          : L
+        : MERGE_STITCH,
+    );
     const hostAt = (fr: Frame) => {
       const end =
-        w.merge0 && fr.s < MERGE_STITCH
+        w.merge0 && fr.s < stitch[0]
           ? 0
-          : w.merge1 && L - fr.s < MERGE_STITCH
+          : w.merge1 && L - fr.s < stitch[1]
             ? 1
             : undefined;
       const into = end === undefined ? null : w.into[end];

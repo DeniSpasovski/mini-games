@@ -986,7 +986,13 @@ export class TerrainGenerator {
           }
         }
         net.query(pt.x, pt.z, pq, undefined, accept);
-        const tol = 0.5;
+        let tol = 0.5;
+        if (p.levelBeside && pq.found) {
+          dirAt(pi, i * step, d0);
+          dirAt(pq.path, pq.along, d1);
+          if (Math.abs(d0[0] * d1[0] + d0[1] * d1[1]) > 0.9)
+            tol = p.width / 2 + 0.5;
+        }
         if (pq.found && pq.distance <= pq.halfWidth + tol) {
           // A road passing under a deck is not joined to it: only the deck ends count - and a deck end well above
           // a road that crosses it (not ending there, not running on along the deck) is not a joint either (a
@@ -4244,7 +4250,8 @@ export class TerrainGenerator {
    * with bare sandy patches.
    */
   private paintGore(x: number, z: number, out: Float32Array | number[]): void {
-    if (!this.netField) return;
+    // (not on a kept v1 ground: its surfaces are v1's, and this one is driven on)
+    if (!this.netField || this.keptLand) return;
     const e = this.netField.goreIsland(x, z);
     if (e < 0) return;
     const wob = this.detailNoise.fbm(x / 9 + 7, z / 9 - 3, 2);

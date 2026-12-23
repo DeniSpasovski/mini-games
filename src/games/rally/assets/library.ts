@@ -113,6 +113,7 @@ import {
   scaffoldTower,
   startLights,
 } from './builders/roadside';
+import { motorwaySignMk } from './builders/motorway-signs';
 import { yardFence } from './builders/yard-fences';
 import {
   carTrailer,
@@ -231,6 +232,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   chevron_sign_us: chevronSignUs,
   chevron_sign_w18: chevronSignW18,
   us_road_sign: usRoadSign,
+  motorway_sign_mk: motorwaySignMk,
   forest_sign: forestSign,
   house_door: houseDoor,
   house_windows: houseWindows,

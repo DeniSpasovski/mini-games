@@ -31,6 +31,10 @@
         "living_street",
         "service"
       ]
+    },
+    {
+      "box": [-3200, 2250, 350, 2550],
+      "kinds": ["motorway", "motorway_link"]
     }
   ],
   "streetNodes": true,

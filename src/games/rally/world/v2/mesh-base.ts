@@ -423,15 +423,26 @@ function lightAsGround(
 }
 
 /** The network's own materials (`materials`). */
-type NetMatId = Exclude<MatId, `road:${string}` | `roadj:${string}`>;
+type NetMatId = Exclude<
+  MatId,
+  `road:${string}` | `roadj:${string}` | keyof typeof BAKED
+>;
+/** The pavings on a baked road surface (engine/road-surface.ts): its id, layer and tone. */
+const BAKED = {
+  motorway: ['road_motorway', 2, 1],
+  // (a fork: the same asphalt with no direction, brought to the motorway's own tone)
+  junctionMw: ['road_tarmac_new_junction', 1, 1.12],
+} as const;
 
 export type MatId =
   | 'asphalt'
   | 'highway'
+  | 'motorway'
   | 'stage'
   | 'concrete_pave'
   | 'junction'
   | 'junctionHw'
+  | 'junctionMw'
   // a map's own v1 road tile (`stageRibbon`: its side ways and mouths), road-mesh.ts getRoadMaterial
   | `road:${RoadTexture}`
   // ... fading into its stage mouth's junction asphalt (the second tile) by the vertices' `jw`, as v1's side roads do
@@ -572,6 +583,11 @@ roughnessFactor = mix( roughnessFactor, 0.96, rlCov );`,
       );
   };
   m.customProgramCacheKey = () => `v2-paving-litter-${amount}`;
+}
+
+function bakedMaterial(id: keyof typeof BAKED): MeshStandardMaterial {
+  const [surface, layer, tone] = BAKED[id];
+  return getRoadMaterial(surface, layer, undefined, tone);
 }
 
 let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
@@ -716,7 +732,9 @@ export class Tiles {
         : acc.build(
             id.startsWith('road:')
               ? getRoadMaterial(tex as RoadTexture, 1)
-              : m[id as NetMatId],
+              : id === 'motorway' || id === 'junctionMw'
+                ? bakedMaterial(id)
+                : m[id as NetMatId],
           );
       if (!mesh) continue;
       if (ground) lightAsGround(mesh.geometry, ground);

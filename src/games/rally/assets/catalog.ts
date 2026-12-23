@@ -1962,6 +1962,19 @@ export const ASSET_CATALOG: AssetMeta[] = [
     breakable: { r: 0.5, h: 2.2, slow: 0.93 },
   },
   {
+    id: 'motorway_sign_mk',
+    name: 'Motorway sign (North Macedonia)',
+    category: 'markers',
+    description:
+      'Roadside boards of the A2 at Ilinden, white on green, Cyrillic over Latin: 0-1 exit 29 Ilinden in 1000 / 500 m, 2 the exit with its arrow at the gore, 3-4 the slip roads to Kumanovo and Skopje, 5 the 120 disc. Front faces +Z. Solid.',
+    variants: 6,
+    lods: [
+      { maxDistance: 200, castShadow: true },
+      { maxDistance: 700, castShadow: false },
+    ],
+    colliders: [{ kind: 'box', hx: 1.2, hz: 0.1, h: 3.9, r: 1.2 }],
+  },
+  {
     id: 'forest_sign',
     name: 'Forest road sign',
     category: 'markers',

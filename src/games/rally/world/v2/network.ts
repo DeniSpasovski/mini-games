@@ -4858,7 +4858,8 @@ export class Network {
           const need = merging
             ? qSide +
               wSide * (2 * smoothstep(0, MERGE_TAPER, dEnd) - 1) -
-              MERGE_OVERLAP
+              MERGE_OVERLAP -
+              (q.tpl.mergeOver ?? 0)
             : sharesDeck(w, q)
               ? // (one roadbed: the two roadways edge to edge, nothing between them)
                 (qLeft ? q.sec.paveL : q.sec.paveR) +

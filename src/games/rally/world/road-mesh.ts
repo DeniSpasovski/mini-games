@@ -116,7 +116,7 @@ const roadMaterials = new Map<string, MeshStandardMaterial>();
  * drawn over the stage road (the real road running straight on where the stage road turns off it).
  */
 export function getRoadMaterial(
-  texture: RoadTexture = 'road',
+  texture: RoadTexture | RoadSurfaceId = 'road',
   layer = 0,
   junction?: RoadSurfaceId,
   /** A road section's own tone (`RoadDef.sections[].tone`). */
