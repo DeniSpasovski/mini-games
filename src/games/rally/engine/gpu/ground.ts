@@ -372,7 +372,13 @@ export function groundMaterial(
       const steps = vec2(dFdx(h), dFdy(h)).add(
         vec2(dot(relief.slope, dx), dot(relief.slope, dy)),
       );
-      normal.assign(tilt(flat, steps.mul(relief.amount) as unknown as V2));
+      // (none on a face so edge-on that a pixel spans its triangles: slopes a pixel are noise there, rows of stitches)
+      const seen = float(1).sub(
+        smoothstep(0.05, 0.16, max(length(dx), length(dy))),
+      );
+      normal.assign(
+        tilt(flat, steps.mul(relief.amount).mul(seen) as unknown as V2),
+      );
       if (relief.lean)
         normal.assign(
           normalize(normal.add(cameraViewMatrix.mul(vec4(relief.lean, 0)).xyz)),

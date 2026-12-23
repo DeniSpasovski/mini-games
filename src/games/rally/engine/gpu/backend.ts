@@ -19,6 +19,7 @@ import {
 } from 'three';
 import {
   CubeRenderTarget,
+  GPUTimer,
   NodeMaterial,
   PMREMGenerator,
   WebGPURenderer,
@@ -237,7 +238,6 @@ function make(
     antialias,
     powerPreference: 'high-performance',
     forceWebGL: RENDERER === 'webgl2',
-    trackTimestamp: false,
     requiredLimits,
   });
   const lib = new RallyNodeLibrary();
@@ -380,6 +380,10 @@ export async function settled(renderer: unknown): Promise<void> {
   ).backend;
   await device.queue.onSubmittedWorkDone();
 }
+
+/** The GPU time of the frames drawn between its `begin` and `end` (null where the graphics card has no clock to read). */
+export const gpuClock = (renderer: unknown): GPUTimer =>
+  new GPUTimer(renderer as WebGPURenderer);
 
 export const gpuGrass = (
   ...args: ConstructorParameters<typeof GpuGrass>

@@ -219,13 +219,18 @@ function land(p: V3, u: Uniforms, tintRange: number): void {
     .toVar();
   const cover = attribute('hzTree', 'float').toVarying('vHzTree').toVar();
   const map = uniformOf(u.ffMap, 'vec4');
+  // (looked up some metres off at random: the estimate's blocks never show as squares)
+  const j = vec2(
+    floorNoise(at.div(37) as unknown as V2),
+    floorNoise(at.div(37).add(17.3) as unknown as V2),
+  );
+  const uv = at.add(j.sub(0.5).mul(50)).sub(map.xy).mul(map.zw).toVar();
+  // (taken before the branch: a pixel far away covers many of the map's texels)
+  const dx = dFdx(uv).toVar();
+  const dy = dFdy(uv).toVar();
+  const read = (t: { value: unknown }) =>
+    v4(mapOf(t).sample(uv).grad(dx, dy)).toVar();
   If(map.z.greaterThan(0), () => {
-    // (looked up some metres off at random: the estimate's blocks never show as squares)
-    const j = vec2(
-      floorNoise(at.div(37) as unknown as V2),
-      floorNoise(at.div(37).add(17.3) as unknown as V2),
-    );
-    const uv = at.add(j.sub(0.5).mul(50)).sub(map.xy).mul(map.zw).toVar();
     If(
       uv.x
         .greaterThan(0)
@@ -233,8 +238,8 @@ function land(p: V3, u: Uniforms, tintRange: number): void {
         .and(uv.x.lessThan(1))
         .and(uv.y.lessThan(1)),
       () => {
-        const g = v4(mapOf(u.ffShape).sample(uv).level(float(0))).g.toVar();
-        const t = v4(mapOf(u.ffTint).sample(uv).level(float(0))).rgb.toVar();
+        const g = read(u.ffShape).g;
+        const t = read(u.ffTint).rgb;
         cover.assign(clamp(g.mul(1.4), 0, 1));
         forest.assign(
           g.greaterThan(0.05).select(t.mul(t).mul(tintRange * 0.86), forest),

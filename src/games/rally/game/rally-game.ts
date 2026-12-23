@@ -1157,6 +1157,11 @@ export class RallyGame {
   private lastUp = -Infinity;
   private gpuTimer:
     { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null | undefined;
+  /** The WebGPU renderer's timer in place of `gpuTimer`, and its frames not read back yet. */
+  private gpuClock?: ReturnType<
+    NonNullable<ReturnType<typeof gpuBackend>>['gpuClock']
+  >;
+  private gpuWaiting = 0;
 
   /** Fewer pixels (the post effects and particles follow the 'resized' event). */
   private setRenderScale(scale: number): void {
@@ -1180,6 +1185,11 @@ export class RallyGame {
   private gpuTimed(): boolean {
     if (!this.autoScale || this.paused || this.perf || this.photo) return false;
     if (this.trees.debug || this.trees.measure) return false;
+    const gpu = gpuBackend();
+    if (gpu) {
+      this.gpuClock ??= gpu.gpuClock(this.renderer);
+      return this.gpuWaiting < 4;
+    }
     this.gpuTimer ??=
       glOf(this.renderer)?.getExtension('EXT_disjoint_timer_query_webgl2') ??
       null;
@@ -1198,18 +1208,21 @@ export class RallyGame {
   private adaptScale(now: number): void {
     const gl = glOf(this.renderer);
     const ext = this.gpuTimer;
-    if (!gl || !ext) return;
+    if (!this.gpuClock && !(gl && ext)) return;
     while (
+      gl &&
+      ext &&
       this.gpuQueries.length &&
       gl.getQueryParameter(this.gpuQueries[0], gl.QUERY_RESULT_AVAILABLE)
     ) {
       const q = this.gpuQueries.shift()!;
       if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) {
         const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
-        this.gpuMs += (ms - this.gpuMs) * 0.1;
+        this.gpuTook(ms);
       }
       gl.deleteQuery(q);
     }
+    if (!this.gpuMs) return;
     const budget = this.frameInterval * 0.85;
     const since = now - this.scaleSince;
     const i = SCALE_STEPS.indexOf(this.renderScale);
@@ -1234,6 +1247,10 @@ export class RallyGame {
     if (next === this.renderScale) return;
     this.setRenderScale(next);
     this.scaleSince = now;
+  }
+
+  private gpuTook(ms: number): void {
+    this.gpuMs += (ms - this.gpuMs) * 0.1;
   }
 
   private updateParticleScale(): void {
@@ -2818,7 +2835,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       const q = gl.createQuery()!;
       gl.beginQuery(this.gpuTimer!.TIME_ELAPSED_EXT, q);
       this.gpuQueries.push(q);
-    }
+    } else if (timed) this.gpuClock!.begin();
     // Clear skies glare most; none at night or dusk.
     this.glare?.update(
       dt,
@@ -2887,7 +2904,14 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.photoSize = { width: c.width, height: c.height };
       c.toBlob(done, 'image/jpeg', 0.95);
     }
-    if (timed) gl?.endQuery(this.gpuTimer!.TIME_ELAPSED_EXT);
+    if (timed && gl) gl.endQuery(this.gpuTimer!.TIME_ELAPSED_EXT);
+    else if (timed) {
+      this.gpuWaiting++;
+      void this.gpuClock!.end().then((t) => {
+        this.gpuWaiting--;
+        if (t) this.gpuTook(t.delta);
+      });
+    }
     this.perf?.gpuEnd();
     const tRender = performance.now();
     // The frame's own work, its background work left out (that fills the time left over: frameSlack).
