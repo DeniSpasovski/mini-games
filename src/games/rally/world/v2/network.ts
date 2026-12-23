@@ -1478,6 +1478,8 @@ export class Network {
   readonly seamMouths: ReadonlySet<string>;
   /** `NetworkDef.wornLines`. */
   readonly wornLines: NonNullable<NetworkDef['wornLines']>;
+  /** `NetworkDef.streetAhead`: the ways left out (undefined: off). */
+  private readonly streetAhead?: ReadonlySet<string>;
   /** `NetworkDef.levelCorners`. */
   readonly levelCorners: boolean;
   /** `NetworkDef.exactJunctions`. */
@@ -1586,6 +1588,10 @@ export class Network {
     this.seamMouths = new Set(def.seamMouths);
     this.wornLines = def.wornLines ?? { bare: [], lines: [] };
     this.levelCorners = def.levelCorners ?? false;
+    if (def.streetAhead)
+      this.streetAhead = new Set(
+        def.streetAhead === true ? [] : def.streetAhead.except,
+      );
     this.exactJunctions = def.exactJunctions ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
@@ -3402,6 +3408,11 @@ export class Network {
       const tpl = w.tpl;
       const halfLanes = halfOf(w);
       const hits = [0, 0];
+      // (a one-way avenue is one carriageway of a divided road: its median side stays)
+      const ahead =
+        this.streetAhead?.has(w.id) === false &&
+        tpl.sidewalkW > 0 &&
+        (!w.oneway || w.kind === 'residential');
       const rooms: number[][] = [[], []];
       let probes = 0;
       let deckSide: 0 | 1 | undefined;
@@ -3432,6 +3443,9 @@ export class Network {
             q.al.z[p.i] +
             (q.al.z[Math.min(q.al.n - 1, p.i + 1)] - q.al.z[p.i]) * p.f;
           const lat = (qx - x) * tz - (qz - z) * tx;
+          // (ahead or behind, not beside: the street itself running on past a junction)
+          if (ahead && Math.abs((qx - x) * tx + (qz - z) * tz) > Math.abs(lat))
+            continue;
           const room = Math.abs(lat) - halfLanes - halfOf(q);
           if (room > MEDIAN_REACH) continue;
           const side = lat >= 0 ? 0 : 1;
