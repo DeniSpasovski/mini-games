@@ -1,5 +1,7 @@
 # Ajvatovci Hill
 
+<img src="screenshots/logo.png" width="220" alt="Ajvatovci event logo">
+
 Real-world stage near Ilinden, North Macedonia: it starts in the Ilinden industrial zone beside the A2 motorway, crosses
 the Aracinovo canal, follows a farmland road to Ajvatovci village and climbs the hill in switchbacks. 4.46 km of old,
 narrow tarmac with a loose gravel film, in spring colours. Map id `ajvatovci`, stage 1.

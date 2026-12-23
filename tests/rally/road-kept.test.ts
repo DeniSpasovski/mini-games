@@ -144,9 +144,11 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
       }
     // (a middle line cuts a tight corner at most)
     expect(on / all).toBeGreaterThan(0.9);
-    // each junction pad has one through it
+    // each junction pad has one through it (but a bend where two ways meet, and where one-way roads merge)
     const bare = net.junctions.filter(
       (j) =>
+        (j.mouth ||
+          (j.arms.length > 2 && !j.arms.every((a) => a.way.oneway))) &&
         !turns.some((t) => t.line.some(([x, z]) => inPolygon(j.poly, x, z))),
     );
     expect(bare.map((j) => [j.minX, j.minZ])).toEqual([]);

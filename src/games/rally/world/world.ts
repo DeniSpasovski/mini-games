@@ -114,6 +114,7 @@ import {
 } from './ground-moisture';
 import { cornerFanInstances, PEOPLE_ASSETS } from './corner-fans';
 import { dressForAir, settleLowFan } from './fan-variants';
+import { setShirtStage } from '../assets/shirts/spectator-shirts';
 import { stageTemps } from '../maps/shared/day-temperature';
 import { airAtRise } from '../physics/tyre-temp';
 import type { Season } from '../season';
@@ -125,6 +126,7 @@ import {
 } from './service-park';
 import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
+import { yardInstances } from './v2/yards';
 import type { NetField } from './v2/field';
 import { worldT, type Network, type Way } from './v2/network';
 
@@ -302,6 +304,7 @@ export class World implements GroundProvider {
       typeof stage === 'object'
         ? stage
         : (base.stages.find((s) => s.id === stage) ?? base.stages[0]);
+    setShirtStage(this.stageDef.id);
     const map = base;
     this.map = map;
     this.gen = new TerrainGenerator(map);
@@ -670,6 +673,27 @@ export class World implements GroundProvider {
         (x, z, r) => this.buildings.contains(x, z, r),
       ))
         this.scatter.addFixed(inst);
+      const yards = map.network?.yards;
+      if (yards) {
+        const pq = newPathQuery();
+        const paths = this.gen.paths;
+        for (const inst of yardInstances(
+          this.gen.net,
+          this.gen.netField,
+          yards,
+          map.seed,
+          (x, z, r) => this.buildings.contains(x, z, r),
+          (x, z, r) => {
+            // (the v1 lanes, ditches and the railway beside the network's streets)
+            paths?.query(x, z, pq);
+            return (
+              (pq.found && pq.distance <= pq.halfWidth + r) ||
+              this.landmarks.some((l) => l.occupies(x, z, r))
+            );
+          },
+        ))
+          this.scatter.addFixed(inst);
+      }
       for (const c of netColliders(this.gen.net, this.gen.netField))
         this.scatter.addFixedCollider(c);
     }

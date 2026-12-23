@@ -2,7 +2,7 @@
   "node": 24,
   "length": 4479.31,
   "road": {
-    "Mesh": "72 meshes 71680 tris 5f4ec41e7575324e",
+    "Mesh": "72 meshes 71680 tris 563d1d745da894b3",
     "aerialways": "1 meshes 60 tris 911f2ebeb992d1a1",
     "barriers": "39 meshes 91336 tris 093b2c343bf32566",
     "bridges": "4 meshes 800 tris 22972785b6127ac6",
@@ -10,7 +10,7 @@
     "culverts": "2 meshes 2576 tris bc955f08d2db34f0",
     "cut-walls": "5 meshes 5428 tris c34b73f4f1e3c117",
     "net": "110 meshes 296967 tris 05ac40ebc5e27969",
-    "paths": "31 meshes 84222 tris 4219b768a0e51473",
+    "paths": "31 meshes 84342 tris efab18e469b95ced",
     "railways": "12 meshes 12588 tris c6f1b71f9ae8e4e9",
     "road-markings": "9 meshes 2222 tris 1dfa5fb7c94595b1",
     "rock-cuts": "14 meshes 3480 tris ebf10d6fbec4aa6b",

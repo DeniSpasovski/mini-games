@@ -1,6 +1,7 @@
 import {
   BackSide,
   DoubleSide,
+  Material,
   MeshStandardMaterial,
   SRGBColorSpace,
   TextureLoader,
@@ -19,17 +20,44 @@ function load(bytes: Uint8Array): Texture | undefined {
   return t;
 }
 
-/** The race suit of the crew: the livery in the vertex colours, the garment's folds and shading over it. */
-export function crewSuitMaterial(): MeshStandardMaterial {
-  const shade = load(CREW_SUIT.shade);
-  if (shade) shade.colorSpace = SRGBColorSpace;
-  return new MeshStandardMaterial({
+/** The suit's maps: shared by every livery. */
+let maps: { shade: Texture | null; normal: Texture | null } | undefined;
+
+/**
+ * The race suit of the crew in one livery: its painted colours (`paint`, builders/crew-suit-paint.ts) in the suit's uv
+ * map, the vertex colours (cabin and strap shade) and the garment's folds and shading over them.
+ */
+export function crewSuitMaterial(paint: Texture): MeshStandardMaterial {
+  if (!maps) {
+    const shade = load(CREW_SUIT.shade);
+    if (shade) shade.colorSpace = SRGBColorSpace;
+    maps = { shade: shade ?? null, normal: load(CREW_SUIT.normal) ?? null };
+  }
+  const m = new MeshStandardMaterial({
     vertexColors: true,
-    map: shade ?? null,
-    normalMap: load(CREW_SUIT.normal) ?? null,
+    map: maps.shade,
+    normalMap: maps.normal,
     roughness: 0.8,
     // A look in at the open neck meets the inside of the suit, not the scenery behind it. Shadows as before.
     side: DoubleSide,
     shadowSide: BackSide,
   });
+  m.name = 'crew_suit';
+  m.userData.paint = paint;
+  m.onBeforeCompile = (shader, renderer) => {
+    Material.prototype.onBeforeCompile.call(m, shader, renderer);
+    shader.uniforms.suitPaint = { value: paint };
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform sampler2D suitPaint;',
+      )
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\n#ifdef USE_MAP\n\tdiffuseColor.rgb *= texture2D( suitPaint, vMapUv ).rgb;\n#endif',
+      );
+  };
+  const key = Material.prototype.customProgramCacheKey.call(m);
+  m.customProgramCacheKey = () => `${key}|suit-paint`;
+  return m;
 }
