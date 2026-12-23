@@ -739,17 +739,16 @@ export class TerrainGenerator {
   private meets: { x: number; z: number; walk: number }[] = [];
 
   /**
-   * How far the drawn land drops under a street there (m): the two roads' grounds fold along the join, and the fold came
-   * up through the asphalt.
+   * How far the drawn land drops at (x, z), `sink` or further under a street there (m): the two roads' grounds fold
+   * along the join, and the fold came up through the asphalt.
    */
-  meetSink(x: number, z: number): number {
+  meetSink(x: number, z: number, sink: number): number {
     const at = this.meets.find((m) => Math.hypot(x - m.x, z - m.z) < MEET_FOLD);
-    if (!at) return 0;
+    if (!at) return sink;
     const q = this.paths!.query(x, z, this.pq, 'tarmac');
-    if (!q.found) return 0;
-    return (
-      MEET_SINK * Math.min(1, Math.max(0, q.halfWidth + at.walk - q.distance))
-    );
+    if (!q.found) return sink;
+    const inside = q.halfWidth + at.walk - q.distance;
+    return inside > 0 ? Math.max(sink, MEET_SINK * Math.min(1, inside)) : sink;
   }
 
   /**
