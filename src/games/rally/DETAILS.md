@@ -1066,9 +1066,9 @@ between carriageways, colliders off other pavements), the generic world / stage 
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
   `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
   the driver's hand to the levers and turns the notes. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one.
-  - Suit (MakeHuman garment, material `crew_suit`) and helmet (modelled) come from `scripts/crew/`, the livery is cut into both: a painted
-    livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives colours and motif (`CrewLivery`), else the paint colour with white panels
-    (`plainCrew`). The crew casts no shadow: the harness and the low cabin are shaded in the vertex colours.
+  - Suit (MakeHuman garment) and helmet (modelled) come from `scripts/crew/`. A painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives
+    colours, motif and optionally the suit's own design (`CrewLivery`), else the paint colour with white panels (`plainCrew`). The suit is painted
+    into its uv map (`crew-suit-designs.ts`, `crew-suit-paint.ts`), the helmet cut into its mesh. No shadow: cabin and straps shade the vertex colours.
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
   doors. Liveries carry no numbers or lettering.
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.
