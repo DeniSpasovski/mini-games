@@ -368,7 +368,7 @@ export class GpuGrass {
       roughness: 1,
     }));
     m.alphaToCoverage = quality.antialias;
-    m.defines = { RALLY_FOLIAGE: 0.25, RALLY_GROUND: 1 };
+    m.defines = { RALLY_GROUND: 1 };
     m.name = 'gpu grass';
     gpuMaterial(m, 'gpu grass', {
       cards: storage(list, 'vec4').toReadOnly(),
@@ -495,6 +495,7 @@ export class GpuGrass {
           const tone = toneAt(
             p as unknown as V2,
             patch as unknown as F,
+            straw.select(float(1), float(0)) as unknown as F,
           ).toVar();
           const shade = r(12).mul(0.32).add(0.84).toVar();
           const tuft = r(7).mul(0.66).add(0.67).toVar();

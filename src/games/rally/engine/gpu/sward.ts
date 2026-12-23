@@ -86,18 +86,24 @@ export const noise = Fn(([p]: [V2]) => {
 /** Meadow patches (world/meadow-patches.ts), -1..1: dry drifts above 0, lush ones below. */
 export const patchAt = (p: V2): F =>
   noise(p.div(26) as unknown as V2)
-    .mul(0.85)
+    .mul(0.75)
     .add(
-      noise(p.div(9).add(vec2(41.3, -17.9)) as unknown as V2).mul(0.45),
+      noise(p.div(9).add(vec2(41.3, -17.9)) as unknown as V2).mul(0.4),
     ) as unknown as F;
+/** How far straw and green grass follow the patches (`patches` of assets/catalog.ts). */
+const FOLLOW = { dry: 0.8, green: 0.65 };
 /** The colour of the grass in a patch: yellower drifts, deeper green lush spots, and a slow change of brightness. */
-export const toneAt = (p: V2, patch: F): V3 =>
+export const toneAt = (p: V2, patch: F, straw: F): V3 =>
   vec3(1)
-    .add(vec3(0.32, 0.1, -0.32).mul(smoothstep(0.08, 0.5, patch)))
-    .add(vec3(-0.24, -0.07, -0.3).mul(smoothstep(-0.08, -0.5, patch)))
+    .add(
+      vec3(0.32, 0.1, -0.32)
+        .mul(smoothstep(0.08, 0.5, patch))
+        .add(vec3(-0.24, -0.07, -0.3).mul(smoothstep(-0.08, -0.5, patch)))
+        .mul(mix(float(FOLLOW.green), float(FOLLOW.dry), straw)),
+    )
     .mul(
       noise(p.div(14) as unknown as V2)
-        .mul(0.12)
+        .mul(0.1)
         .add(1),
     ) as unknown as V3;
 
@@ -179,11 +185,16 @@ export function sward(p: V2, g: Footing, away: F): V4 {
         .toVar();
       const share = min(1, c.y.mul(density)).toVar();
       If(share.greaterThan(0.01), () => {
-        const straw = clamp(c.z.div(max(c.y, 1e-5)), 0, 1).toVar();
         const patch = patchAt(p).toVar() as unknown as F;
-        const tone = toneAt(p, patch).toVar();
         /** Share of the tall seeding kind in the straw. */
         const tallest = clamp(c.x.div(max(c.z, 1e-5)), 0, 1).toVar();
+        // (in a lush spot the tall kind has green leaves under it)
+        const straw = clamp(c.z.div(max(c.y, 1e-5)), 0, 1)
+          .mul(
+            float(1).sub(tallest.mul(smoothstep(0.3, -0.45, patch)).mul(0.3)),
+          )
+          .toVar();
+        const tone = toneAt(p, patch, straw as unknown as F).toVar();
         const average = <T>(of: (k: Sort) => T) =>
           mix(
             of('green') as F,
