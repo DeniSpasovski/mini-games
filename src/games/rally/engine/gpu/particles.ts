@@ -42,7 +42,7 @@ import type { Particles } from '../../game/dust';
 import { finish } from './output';
 import { own } from './pass';
 import {
-  canopyCover,
+  canopyCoverByVertex,
   particleSun,
   uniformOf,
   ws,
@@ -206,7 +206,7 @@ export class GpuParticles implements Particles {
         vLit.assign(
           vec2(
             particleSun(at as unknown as V3),
-            float(1).sub(canopyCover(at.xz).mul(0.45)),
+            float(1).sub(canopyCoverByVertex(at.xz).mul(0.45)),
           ),
         );
         const eye = vec4(cameraViewMatrix.mul(vec4(at, 1))).toVar();

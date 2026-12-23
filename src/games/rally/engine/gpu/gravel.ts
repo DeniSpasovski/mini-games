@@ -125,13 +125,16 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
   };
   if (d.stone?.fine) scan.size /= d.stone.fine;
 
-  groundMaterial(node, (): GroundLook => {
+  groundMaterial(node, (builder): GroundLook => {
     const p = positionWorld.xz.toVar() as unknown as V2;
     const t = uv();
     const foot = step(1.5, t.x).toVar();
     const u = t.x.sub(foot.mul(2)).toVar();
     const v = t.y.mul(d.length).toVar() as unknown as F;
-    const lane = attribute('grX', 'vec3').toVarying('vGrX');
+    // (a plain gravel surface has no lanes)
+    const lane = (
+      builder.geometry?.hasAttribute('grX') ? attribute('grX', 'vec3') : vec3(0)
+    ).toVarying('vGrX');
     let alpha: F | undefined;
     if (d.fade) {
       // The edge: stones thin out into the verge, ragged at 1.5 m and 0.3 m. Dithered, so the ribbon stays opaque.

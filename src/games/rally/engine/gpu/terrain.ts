@@ -136,10 +136,11 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     w.divAssign(sum);
     crop.divAssign(sum);
 
-    const cover = canopyCover(p).toVar();
+    const px = vec4(g.dx, g.dy) as unknown as V4;
+    const cover = canopyCover(p, px).toVar();
     const floor = float(cover).toVar();
     If(num('uFloorShade').greaterThan(0), () => {
-      floor.assign(floorCover(p));
+      floor.assign(floorCover(p, px));
     });
     const needle = moistAt.g
       .greaterThan(0)

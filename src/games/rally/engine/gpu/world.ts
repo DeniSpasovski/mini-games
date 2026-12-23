@@ -48,6 +48,8 @@ import {
   vec2,
   vec3,
   vec4,
+  dFdx,
+  dFdy,
 } from 'three/tsl';
 import {
   GRID_TILES,
@@ -224,6 +226,23 @@ export const worldMaps = maps;
 const lod = (t: (typeof maps)['macro'], uv: V2, level: number): V4 =>
   t.sample(uv).level(float(level)) as unknown as V4;
 
+/**
+ * The ground one pixel covers (m, world xz: right, then down). The maps of crowns and noise are read as blurred as that
+ * asks, or far hills shimmer; taken before any branch, the lookups may then sit anywhere.
+ */
+export const pixelOf = (xz: V2): V4 =>
+  vec4(dFdx(xz), dFdy(xz)).toVar() as unknown as V4;
+/** (`px` null: a lookup by vertex, the map as it is) */
+const blurred = (
+  t: (typeof maps)['macro'],
+  uv: V2,
+  px: V4 | null,
+  k: V2,
+): V4 =>
+  px
+    ? (t.sample(uv).grad(px.xy.mul(k), px.zw.mul(k)) as unknown as V4)
+    : lod(t, uv, 0);
+
 // --- the light over the ground ------------------------------------------------------------
 
 /** x the sun past the hills, y the sky in view; 1 = clear (`wsTerrainLight`). */
@@ -273,13 +292,14 @@ const localWindow = (xz: V2) => {
 };
 
 /** How dark the baked tree shadows are (0 = none). */
-export const canopyDark = Fn(([wp]: [V3]) => {
+const dark = (wp: V3, px: V4 | null): F => {
   const out = float(0).toVar();
   If(ws.shadowBox.w.greaterThan(0), () => {
-    const d = lod(
+    const d = blurred(
       maps.canopy,
       wp.xz.sub(ws.canopyMap.xy).mul(ws.canopyMap.zw),
-      0,
+      px,
+      ws.canopyMap.zw as unknown as V2,
     ).r.toVar();
     const str = ws.shadowBox.w.toVar();
     const { uv, lw } = localWindow(wp.xz);
@@ -288,7 +308,12 @@ export const canopyDark = Fn(([wp]: [V3]) => {
       str.assign(mix(str, min(str.mul(1.4), 0.9), lw));
     });
     If(ws.canopyGaps.greaterThan(0).and(d.greaterThan(0)), () => {
-      const g = lod(maps.macro, wp.xz.mul(0.5).add(0.29), 0).r;
+      const g = blurred(
+        maps.macro,
+        wp.xz.mul(0.5).add(0.29),
+        px,
+        vec2(0.5) as unknown as V2,
+      ).r;
       d.mulAssign(
         float(1).sub(ws.canopyGaps.mul(0.8).mul(smoothstep(0.72, 0.8, g))),
       );
@@ -296,11 +321,16 @@ export const canopyDark = Fn(([wp]: [V3]) => {
     out.assign(str.mul(d));
   });
   return out;
-}).setLayout({
+};
+export const canopyDark = Fn(([wp, px]: [V3, V4]) => dark(wp, px)).setLayout({
   name: 'wsCanopyDark',
   type: 'float',
-  inputs: [{ name: 'wp', type: 'vec3' }],
+  inputs: [
+    { name: 'wp', type: 'vec3' },
+    { name: 'px', type: 'vec4' },
+  ],
 });
+const canopyDarkByVertex = Fn(([wp]: [V3]) => dark(wp, null));
 
 /** Trunk feet: the ring of shut-out sky round a tree's trunk. */
 export const trunkAt = Fn(([xz]: [V2]) => {
@@ -331,23 +361,40 @@ export const trunkAt = Fn(([xz]: [V2]) => {
   inputs: [{ name: 'xz', type: 'vec2' }],
 });
 
+/** How much canopy stands over a point (0..1), for the forest painted on far ground. */
+export const canopyAt = (xz: V2, px: V4): F =>
+  blurred(
+    maps.canopy,
+    xz.sub(ws.canopyMap.xy).mul(ws.canopyMap.zw) as unknown as V2,
+    px,
+    ws.canopyMap.zw as unknown as V2,
+  ).r as F;
+
 /** Where tree crowns stand over the ground (0..1). */
-export const canopyCover = Fn(([xz]: [V2]) => {
-  const d = lod(
+const crowns = (xz: V2, px: V4 | null): F => {
+  const d = blurred(
     maps.canopy,
     xz.sub(ws.canopyMap.xy).mul(ws.canopyMap.zw),
-    0,
+    px,
+    ws.canopyMap.zw as unknown as V2,
   ).g.toVar();
   const { uv, lw } = localWindow(xz);
   If(lw.greaterThan(0), () => {
     d.assign(mix(d, lod(maps.canopyLocal, uv, 0).g, lw));
   });
   return d;
-}).setLayout({
-  name: 'wsCanopyCover',
-  type: 'float',
-  inputs: [{ name: 'xz', type: 'vec2' }],
-});
+};
+export const canopyCover = Fn(([xz, px]: [V2, V4]) => crowns(xz, px)).setLayout(
+  {
+    name: 'wsCanopyCover',
+    type: 'float',
+    inputs: [
+      { name: 'xz', type: 'vec2' },
+      { name: 'px', type: 'vec4' },
+    ],
+  },
+);
+export const canopyCoverByVertex = Fn(([xz]: [V2]) => crowns(xz, null));
 
 /** Hash 0..1 of a lattice point. */
 export const floorHash = Fn(([p]: [V2]) => {
@@ -408,12 +455,12 @@ export const roadNoise = Fn(([p]: [V2]) => {
 });
 
 /** The forest floor's crown cover, its edge ragged. */
-export const floorCover = Fn(([xz]: [V2]) => {
+export const floorCover = Fn(([xz, px]: [V2, V4]) => {
   const warp = vec2(
     floorNoise(xz.mul(0.33)),
     floorNoise(xz.mul(0.33).add(19.1)),
   ).sub(0.5);
-  const c = canopyCover(xz.add(warp.mul(3.4))).toVar();
+  const c = canopyCover(xz.add(warp.mul(3.4)), px).toVar();
   const n = floorNoise(xz.mul(1.1).add(7.3));
   return clamp(
     c.add(
@@ -429,14 +476,17 @@ export const floorCover = Fn(([xz]: [V2]) => {
 }).setLayout({
   name: 'wsFloorCover',
   type: 'float',
-  inputs: [{ name: 'xz', type: 'vec2' }],
+  inputs: [
+    { name: 'xz', type: 'vec2' },
+    { name: 'px', type: 'vec4' },
+  ],
 });
 
 /** The sun a particle stands in. */
 export const particleSun = (wp: V3): F =>
   cloudShadow(wp)
     .mul(terrainLight(wp).x)
-    .mul(float(1).sub(canopyDark(wp))) as F;
+    .mul(float(1).sub(canopyDarkByVertex(wp))) as F;
 
 // --- roofs --------------------------------------------------------------------------------
 

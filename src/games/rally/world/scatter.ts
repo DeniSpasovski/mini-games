@@ -341,8 +341,9 @@ export class ScatterField {
   private detailRules: ScatterRule[];
   private nearRules: ScatterRule[];
   private q = newRoadQuery();
-  /** The grass rules the GPU draws instead (`setGpuGrass`). */
+  /** The grass rules the GPU draws instead (`setGpuGrass`); `notHere`: they and their boosts, never placed. */
   private grassRules: ScatterRule[] = [];
+  private notHere = new Set<ScatterRule>();
 
   /** Most of the green grass is the fresh spring sheet (not the olive summer / autumn one). */
   springGrass(): boolean {
@@ -406,14 +407,12 @@ export class ScatterField {
         continue;
       if (clear > (r.maxRoadDist ?? Infinity)) continue;
       if (clear < (r.minRoadDist ?? 0)) continue;
-      // (patchy rules: the scatter's noise, its offset a rule's place among the grass rules)
+      // (patchy rules: the scatter's noise, its offset a rule's place among its kind)
       if (r.mask) {
         const g = r.mask.group;
         const m = this.maskNoise.fbm(
           x / r.mask.scale +
-            (g === undefined
-              ? this.grassRules.indexOf(r) * 3.1
-              : 517 + g * 7.3),
+            (g === undefined ? this.placeOf(r) * 3.1 : 517 + g * 7.3),
           z / r.mask.scale,
           3,
         );
@@ -441,6 +440,11 @@ export class ScatterField {
     out.dry = out.density > 0 ? dry / out.density : 0;
     out.tall = dry > 0 ? tall / dry : 0;
   }
+  private placeOf(r: ScatterRule): number {
+    const at = this.detailRules.indexOf(r);
+    return at < 0 ? this.nearRules.indexOf(r) : at;
+  }
+
   private pq = newPathQuery();
   private n = new Vector3();
   /** Per rule: zone -> allowed (rules with `cover`). */
@@ -472,7 +476,7 @@ export class ScatterField {
       gpuGrass && !!r.detail && GPU_GRASS_ASSETS.has(r.asset) && !r.channelDist;
     this.grassRules = scatter.filter(onGpu);
     const detail = scatter
-      .filter((r) => r.detail && !onGpu(r))
+      .filter((r) => r.detail)
       .flatMap((r) => {
         const boost = getAssetMeta(r.asset).nearBoost ?? 1;
         if (boost === 1) return [r];
@@ -482,10 +486,13 @@ export class ScatterField {
           maxRoadDist: Math.min(r.maxRoadDist ?? Infinity, NEAR_BOOST_ROAD),
         };
         this.extraRules.add(extra);
+        if (onGpu(r)) this.notHere.add(extra);
         return [r, extra];
       });
     this.detailRules = detail.filter((r) => reachOf(r.asset) > NEAR_DETAIL_MAX);
     this.nearRules = detail.filter((r) => reachOf(r.asset) <= NEAR_DETAIL_MAX);
+    // (they keep their place among the rules: the others' plants and every patch stand where they do without a GPU)
+    for (const r of this.grassRules) this.notHere.add(r);
     if (ctx.landcover)
       for (const r of [...scatter, ...detail, ...this.grassRules])
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
@@ -1015,6 +1022,7 @@ export class ScatterField {
     let tested = 0;
     for (let ri = 0; ri < rules.length; ri++) {
       const rule = rules[ri];
+      if (this.notHere.has(rule)) continue;
       // A rule for stretches of the stage road (`along`): only in the chunks beside them.
       const beside = this.alongChunksOf(rule);
       if (beside && !beside.has(key(cx, cz))) continue;

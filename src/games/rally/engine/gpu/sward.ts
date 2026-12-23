@@ -40,6 +40,7 @@ import {
   WIDE_TEXEL,
   WIDE_WINDOW,
 } from '../../world/gpu-grass-field';
+import { PATCH, VALUE } from '../../world/meadow-patches';
 import {
   CELLS,
   GRASS_SHEET,
@@ -90,12 +91,52 @@ export const noise = Fn(([p]: [V2]) => {
     .sub(1);
 }) as unknown as (p: V2) => F;
 
+/** The lattice orders of the meadow patches' two noises: x of the drifts, y of the brightness. */
+const orders = uniformArray(
+  Array.from(
+    { length: 256 },
+    (_, i) => new Vector4(PATCH.perm[i], VALUE.perm[i], 0, 0),
+  ),
+  'vec4',
+);
+/** `Noise2D.noise2` (shared/noise.ts) of the meadow patches: the same field, so the same drifts as without a GPU. */
+const fieldNoise = (which: 'x' | 'y') =>
+  Fn(([p]: [V2]) => {
+    const F2 = 0.5 * (Math.sqrt(3) - 1);
+    const G2 = (3 - Math.sqrt(3)) / 6;
+    const cell = floor(p.add(p.x.add(p.y).mul(F2))).toVar();
+    const d0 = p.sub(cell.sub(cell.x.add(cell.y).mul(G2))).toVar();
+    const step = d0.x.greaterThan(d0.y).select(vec2(1, 0), vec2(0, 1)).toVar();
+    const order = (i: F) =>
+      (orders.element(int(i).bitAnd(int(255))) as unknown as V4)[which];
+    const corner = (c: V2, d: V2) => {
+      const g = order(c.x.add(order(c.y as F)) as unknown as F)
+        .mod(12)
+        .toVar();
+      // The twelve directions: (±1, ±1), (±1, 0) twice, (0, ±1) twice.
+      const a = g.mod(2).mul(-2).add(1);
+      const b = floor(g.div(2)).mod(2).mul(-2).add(1);
+      const dir = g
+        .lessThan(4)
+        .select(vec2(a, b), g.lessThan(8).select(vec2(a, 0), vec2(0, a)));
+      const t = max(float(0.5).sub(dot(d, d)), 0).toVar();
+      return t.mul(t).mul(t).mul(t).mul(dot(dir, d));
+    };
+    const as2 = (n: unknown) => n as V2;
+    return corner(as2(cell), as2(d0))
+      .add(corner(as2(cell.add(step)), as2(d0.sub(step).add(G2))))
+      .add(corner(as2(cell.add(1)), as2(d0.sub(1 - 2 * G2))))
+      .mul(70);
+  }) as unknown as (p: V2) => F;
+const drifts = fieldNoise('x');
+const brightness = fieldNoise('y');
+
 /** Meadow patches (world/meadow-patches.ts), -1..1: dry drifts above 0, lush ones below. */
 export const patchAt = (p: V2): F =>
-  noise(p.div(26) as unknown as V2)
-    .mul(0.75)
+  drifts(p.div(26) as unknown as V2)
+    .mul(0.65)
     .add(
-      noise(p.div(9).add(vec2(41.3, -17.9)) as unknown as V2).mul(0.4),
+      drifts(p.div(9).add(vec2(41.3, -17.9)) as unknown as V2).mul(0.35),
     ) as unknown as F;
 /** How far straw and green grass follow the patches (`patches` of assets/catalog.ts). */
 const FOLLOW = { dry: 0.8, green: 0.65 };
@@ -109,7 +150,7 @@ export const toneAt = (p: V2, patch: F, straw: F): V3 =>
         .mul(mix(float(FOLLOW.green), float(FOLLOW.dry), straw)),
     )
     .mul(
-      noise(p.div(14) as unknown as V2)
+      brightness(p.div(14) as unknown as V2)
         .mul(0.1)
         .add(1),
     ) as unknown as V3;

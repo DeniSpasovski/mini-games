@@ -1,4 +1,14 @@
-import { clamp, float, If, max, min, mix, smoothstep, vec3 } from 'three/tsl';
+import {
+  clamp,
+  float,
+  If,
+  max,
+  min,
+  mix,
+  smoothstep,
+  vec3,
+  vec4,
+} from 'three/tsl';
 import { luma, scanOf, tap, type Footing } from './ground';
 import {
   canopyCover,
@@ -41,6 +51,7 @@ export function litterOn(
   const { p } = g;
   const look = uniformOf(u.uGroundLook, 'vec4');
   const own = uniformOf(d.roadLitter, 'vec4');
+  const px = vec4(g.dx, g.dy) as unknown as V4;
   const cover = float(0).toVar();
   const colour = vec3(0).toVar();
   const rough = float(0.96).toVar();
@@ -51,7 +62,7 @@ export function litterOn(
   If(
     look.z.greaterThan(0).and(mask.mul(amount).greaterThan(0)).and(trees),
     () => {
-      const crowns = canopyCover(p).toVar();
+      const crowns = canopyCover(p, px).toVar();
       const around = float(0).toVar();
       If(ws.canopyMap.z.greaterThan(0), () => {
         const uv = p.sub(ws.canopyMap.xy).mul(ws.canopyMap.zw).toVar();
@@ -65,7 +76,7 @@ export function litterOn(
       If(max(crowns, around).greaterThanEqual(0.02), () => {
         const floor = float(crowns).toVar();
         If(uniformOf(u.uFloorShade, 'float').greaterThan(0), () => {
-          floor.assign(floorCover(p));
+          floor.assign(floorCover(p, px));
         });
         floor.assign(max(floor, around.mul(0.85)));
         crowns.assign(max(crowns, around.mul(0.85)));

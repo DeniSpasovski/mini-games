@@ -41,6 +41,8 @@ import {
   cloudShadow,
   farSun,
   floorCover,
+  pixelOf,
+  canopyAt,
   nearWeight,
   roofAt,
   shIrradiance,
@@ -184,7 +186,13 @@ export class RallySunLightNode extends DirectionalLightNode {
     }
     color.mulAssign(seen);
     if ('RALLY_GROUND' in defs && !('RALLY_NO_CANOPY' in defs))
-      color.mulAssign(float(1).sub(float(1).sub(covered).mul(canopyDark(wp))));
+      color.mulAssign(
+        float(1).sub(
+          float(1)
+            .sub(covered)
+            .mul(canopyDark(wp, pixelOf(wp.xz as unknown as V2))),
+        ),
+      );
     b.lightsNode.setupDirectLight(b, this as unknown as LightingNode, {
       lightDirection,
       lightColor: color,
@@ -356,11 +364,12 @@ function indirectTerms(b: NodeBuilder, node: NodeMaterial): void {
   const share = gridShare(b);
   const ground = 'RALLY_GROUND' in defs;
   if (ground) {
+    const px = pixelOf(wp.xz as unknown as V2);
     scale(light.indirectDiffuse, mix(terrainLight(wp).y, 1, share));
     if (!('RALLY_NO_FLOOR_SHADE' in defs)) {
       If(ws.canopyAO.greaterThan(0), () => {
         const under = ws.canopyAO
-          .mul(smoothstep(0.05, 0.7, floorCover(wp.xz as unknown as V2)))
+          .mul(smoothstep(0.05, 0.7, floorCover(wp.xz as unknown as V2, px)))
           .toVar();
         scale(
           light.indirectDiffuse,
@@ -455,11 +464,10 @@ export function dressModel(model: LightingModel, node: NodeMaterial): void {
 
 /** The far forest painted on the ground: the colour under the canopy past the last trees (`wsForest`). */
 export function forestShare(wp: V3): F {
-  const d = worldMaps.canopy
-    .sample(wp.xz.sub(ws.canopyMap.xy).mul(ws.canopyMap.zw))
-    .level(float(0)) as unknown as V4;
+  const xz = wp.xz as unknown as V2;
+  const d = canopyAt(xz, pixelOf(xz));
   const on = step(1e-6, ws.forest.w).mul(step(1e-6, ws.shadowBox.w));
-  return clamp(d.r.mul(1.5), 0, 1)
+  return clamp(d.mul(1.5), 0, 1)
     .mul(
       smoothstep(
         ws.forest.w.mul(0.75),
