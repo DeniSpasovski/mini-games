@@ -1,3 +1,4 @@
+import type { F, V2, V3, V4 } from '../../../../shared/gpu/types';
 import {
   Color,
   Data3DTexture,
@@ -63,10 +64,7 @@ import { DRY_ZONES, PORTAL_LIGHT, worldUniforms } from '../world-shading';
  * comments here only say what differs.
  */
 
-export type F = Node<'float'>;
-export type V2 = Node<'vec2'>;
-export type V3 = Node<'vec3'>;
-export type V4 = Node<'vec4'>;
+export type { F, V2, V3, V4 };
 
 /** A `{ value }` the game sets (a hook's uniform), read again at every render. */
 export function uniformOf(u: { value: unknown }, type: 'float'): F;

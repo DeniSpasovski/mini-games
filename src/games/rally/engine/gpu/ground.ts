@@ -34,7 +34,7 @@ import {
   groundArray,
   groundNormalArray,
 } from '../ground-textures';
-import { after } from './hooks';
+import { after } from '../../../../shared/gpu/hooks';
 import { lightEnd } from './lights';
 import { worldMaps, type F, type V2, type V3, type V4 } from './world';
 

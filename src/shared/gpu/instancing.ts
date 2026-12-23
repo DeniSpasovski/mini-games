@@ -19,7 +19,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { hooked } from './hooks';
-import type { V3 } from './world';
+import type { V3 } from './types';
 
 /**
  * Instanced meshes and their vertex buffers. WebGPU binds 8 buffers a draw; an asset with its variants, its wall layers

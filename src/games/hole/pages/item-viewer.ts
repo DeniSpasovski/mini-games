@@ -115,6 +115,7 @@ SIZE_RULES.fit = state.fit;
 SIZE_RULES.heightFactor = state.hf;
 rederiveCatalog(itemOverrides());
 
+await ViewerShell.prepare();
 const shell = new ViewerShell('Item viewer');
 const { scene, panel } = shell;
 const holeColor = () => holeColorById(state.color);
@@ -684,6 +685,7 @@ shell.onFrame((dt) => {
 shell.setRenderOverride(() => {
   if (!state.gamecam) {
     shell.renderer.setScissorTest(false);
+    shell.renderer.domElement.style.clipPath = '';
     return true;
   }
   const r = shell.renderer;
@@ -718,8 +720,8 @@ shell.setRenderOverride(() => {
   r.setScissorTest(true);
   r.setViewport(bx, by, bw, bh);
   r.setScissor(bx, by, bw, bh);
-  r.setClearColor(0x111111);
-  r.clear();
+  // (WebGPU clears the whole canvas, whatever the scissor)
+  el.style.clipPath = `inset(${by}px ${bx}px)`;
   r.render(scene, rig.camera);
   r.setScissorTest(false);
   r.setViewport(0, 0, W, H);

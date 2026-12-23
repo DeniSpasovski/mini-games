@@ -23,7 +23,7 @@ import {
   renderGroup,
 } from 'three/tsl';
 import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
-import { after } from './hooks';
+import { after } from '../../../../shared/gpu/hooks';
 import { lowWater } from './low-water';
 import { sward, swardLook } from './sward';
 import { waterOf, wetStage } from './wet';

@@ -11,7 +11,7 @@ import {
 } from 'three';
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu';
 import { diffuseColor, vec3, vec4 } from 'three/tsl';
-import { hooked } from './hooks';
+import { hooked } from '../../../../shared/gpu/hooks';
 import { gpuRecipe } from './switch';
 
 /**

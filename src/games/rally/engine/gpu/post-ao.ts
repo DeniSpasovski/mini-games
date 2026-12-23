@@ -37,7 +37,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { Vector2 } from 'three';
-import { gradientNoise } from './hooks';
+import { gradientNoise } from '../../../../shared/gpu/hooks';
 import { ScreenPass } from './pass';
 import type { F, V2, V3, V4 } from './world';
 

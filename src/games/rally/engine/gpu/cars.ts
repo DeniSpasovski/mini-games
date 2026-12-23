@@ -85,7 +85,11 @@ import {
   worldUniforms,
 } from '../world-shading';
 import { shared, type Assignable } from './ground';
-import { after, gradientNoise, plainColour } from './hooks';
+import {
+  after,
+  gradientNoise,
+  plainColour,
+} from '../../../../shared/gpu/hooks';
 import { definesOf, lightEnd } from './lights';
 import { dye, wetMore, wrapNormal } from './wet';
 import {

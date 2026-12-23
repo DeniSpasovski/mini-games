@@ -39,7 +39,7 @@ import {
 import { PUDDLES } from '../../puddles';
 import { worldUniforms } from '../world-shading';
 import { camDistance, shared, type Assignable } from './ground';
-import { after, hooked } from './hooks';
+import { after, hooked } from '../../../../shared/gpu/hooks';
 import { definesOf, lightEnd } from './lights';
 import { dryAt, fogScene, ws, type F, type V2, type V3 } from './world';
 

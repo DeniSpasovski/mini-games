@@ -59,7 +59,7 @@ export class StatsOverlay {
     const fps = (this.frames * 1000) / this.acc;
     const lines = [
       `fps   ${fps.toFixed(0)}  (${(this.acc / this.frames).toFixed(1)}ms, worst ${this.worst.toFixed(1)})`,
-      `calls ${info.render.calls}  tris ${(info.render.triangles / 1000).toFixed(0)}k`,
+      `calls ${(info.render as { drawCalls?: number }).drawCalls ?? info.render.calls}  tris ${(info.render.triangles / 1000).toFixed(0)}k`,
       `geo   ${info.memory.geometries}  tex ${info.memory.textures}`,
       ...Object.entries(this.extra).map(([k, v]) => `${k.padEnd(5)} ${v}`),
     ];

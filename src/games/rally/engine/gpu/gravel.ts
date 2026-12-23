@@ -45,7 +45,7 @@ import {
   type Footing,
   type GroundLook,
 } from './ground';
-import { gradientNoise, plainColour } from './hooks';
+import { gradientNoise, plainColour } from '../../../../shared/gpu/hooks';
 import { litterOn, type LitterData } from './litter';
 import {
   floorHash,

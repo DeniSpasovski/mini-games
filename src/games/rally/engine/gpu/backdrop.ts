@@ -32,7 +32,7 @@ import {
 import { NodeMaterial as Plain } from 'three/webgpu';
 import type { ShaderMaterial } from 'three';
 import { shared, type Assignable } from './ground';
-import { after, bayer8 } from './hooks';
+import { after, bayer8 } from '../../../../shared/gpu/hooks';
 import {
   floorNoise,
   mapOf,

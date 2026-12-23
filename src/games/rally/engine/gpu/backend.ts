@@ -22,7 +22,6 @@ import {
   NodeMaterial,
   PMREMGenerator,
   WebGPURenderer,
-  type Node,
 } from 'three/webgpu';
 import {
   acesFilmicToneMapping,
@@ -57,7 +56,16 @@ import { RallyNodeLibrary, unported } from './materials';
 import { RallySpotLightNode } from './cars';
 import { GpuGrass } from './grass';
 import { GpuParticles } from './particles';
-import { packAttributes, placeInstances } from './instancing';
+import { placeInstances } from '../../../../shared/gpu/instancing';
+import {
+  canCompute,
+  compileInBackground,
+  compileNow,
+  fineDerivatives,
+  limits,
+  packBuffers,
+  steady,
+} from '../../../../shared/gpu/renderer';
 import { Unchanged } from './unchanged';
 import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
@@ -215,26 +223,6 @@ class RallyRenderer extends WebGPURenderer {
   }
 }
 
-/** More textures and buffers a shader than WebGPU promises everywhere, where the graphics card has them. */
-async function limits(): Promise<Record<string, number>> {
-  const gpu = (navigator as { gpu?: GPU }).gpu;
-  const has = (await gpu?.requestAdapter())?.limits as unknown as
-    Record<string, number> | undefined;
-  const want = {
-    maxTextureArrayLayers: 2048,
-    maxVertexAttributes: 30,
-    maxSampledTexturesPerShaderStage: 32,
-    maxStorageBuffersPerShaderStage: 10,
-    maxStorageBufferBindingSize: 1 << 30,
-    maxBufferSize: 1 << 30,
-  };
-  return Object.fromEntries(
-    Object.entries(want)
-      .filter(([k]) => has && k in has)
-      .map(([k, v]) => [k, Math.min(v, has![k])]),
-  );
-}
-
 let spare: { r: RallyRenderer; antialias: boolean } | null = null;
 
 function make(
@@ -259,90 +247,6 @@ function make(
     tones.set(k, graded(f as unknown as Tone));
   (r as unknown as { library: unknown }).library = lib;
   return r;
-}
-
-/** Derivatives a pixel, as WebGL has them: WebGPU's own are one value for each 2 x 2 pixels, and relief shows them as blocks. */
-function fineDerivatives(r: RallyRenderer): void {
-  if (!canCompute(r)) return;
-  const backend = r.backend as unknown as {
-    createNodeBuilder(...a: unknown[]): {
-      getMethod(method: string, output?: string | null): string;
-    };
-  };
-  const create = backend.createNodeBuilder.bind(backend);
-  backend.createNodeBuilder = (...args) => {
-    const b = create(...args);
-    const own = b.getMethod.bind(b);
-    b.getMethod = (method, output) =>
-      method === 'dFdx'
-        ? 'dpdxFine'
-        : method === 'dFdy'
-          ? '- dpdyFine'
-          : own(method, output);
-    return b;
-  };
-}
-
-/** Hooks `packAttributes` into every mesh the renderer draws. */
-function packBuffers(r: RallyRenderer): void {
-  const { _objects: objects, _attributes: buffers } = r as unknown as {
-    _objects: { createRenderObject(...a: unknown[]): object };
-    _attributes: { delete(a: unknown): void };
-  };
-  const create = objects.createRenderObject.bind(objects);
-  type Drawn = Parameters<typeof packAttributes>[0] & {
-    getAttributes(): unknown;
-  };
-  objects.createRenderObject = (...args) => {
-    const o = create(...args) as Drawn;
-    const own = o.getAttributes.bind(o);
-    o.getAttributes = () => {
-      if (o.attributes) return o.attributes;
-      own();
-      packAttributes(o, (b) => buffers.delete(b));
-      return o.attributes;
-    };
-    return o;
-  };
-}
-
-let driving = false;
-/** On the road a shader the loading missed compiles in the background; its object joins some frames later. */
-export function compileInBackground(on: boolean): void {
-  driving = on;
-}
-
-/** Habits of three's that make a drive stutter, undone. */
-function steady(r: RallyRenderer): void {
-  const { _pipelines, _nodes, _attributes } = r as unknown as {
-    _pipelines: {
-      _releasePipeline(p: unknown): void;
-      _releaseProgram(p: unknown): void;
-    };
-    _nodes: { nodeBuilderCache: { delete(k: unknown): boolean } };
-    _attributes: {
-      get(a: unknown): { version?: number };
-      update(a: { version: number; usage: number }, type: number): void;
-    };
-  };
-  // A shader is freed with the last object drawing it, so what the loading warmed up (one-instance stand-ins) compiled
-  // again on the road: kept, there is a bounded number of them.
-  _pipelines._releasePipeline = _pipelines._releaseProgram = () => {};
-  _nodes.nodeBuilderCache.delete = () => false;
-  const { backend } = r as unknown as {
-    backend: {
-      createRenderPipeline(o: { object: object }, wait: unknown): void;
-    };
-  };
-  const build = backend.createRenderPipeline.bind(backend);
-  backend.createRenderPipeline = (o, wait) =>
-    build(o, wait ?? (driving && !('isQuadMesh' in o.object) ? [] : null));
-  // Every buffer marked as changing is uploaded each frame, changed or not: only when its version says so.
-  const update = _attributes.update.bind(_attributes);
-  _attributes.update = (a, type) => {
-    const had = _attributes.get(a).version;
-    if (had === undefined || had < a.version) update(a, type);
-  };
 }
 
 /** Makes and starts the page's next renderer (`createRenderer` is synchronous, a WebGPU device is not). */
@@ -435,23 +339,19 @@ export function renderShadow(
   const { background, environment, fog } = scene;
   scene.background = scene.environment = scene.fog = null;
   r.setRenderObjectFunction(
-    (object, s, c, geometry, material, group, lights, clip, pass) => {
+    (object, s, c, geometry, _material, group, lights, clip, pass) => {
       if (!object.castShadow) return;
       const m =
         (object as InstancedMesh).isInstancedMesh &&
         object.name === 'far shadow crowns'
           ? crowns!
           : casting!;
-      void material;
       r.renderObject(object, s, c, geometry, m, group, lights, clip, pass);
     },
   );
   r.setRenderTarget(target as never);
   // (drawn once and kept: nothing may be missing because its shader is still compiling)
-  const later = driving;
-  driving = false;
-  r.render(scene, cam);
-  driving = later;
+  compileNow(() => r.render(scene, cam));
   r.setRenderObjectFunction(null);
   r.setRenderTarget(was);
   Object.assign(scene, { background, environment, fog });
@@ -477,18 +377,11 @@ export async function settled(renderer: unknown): Promise<void> {
   await device.queue.onSubmittedWorkDone();
 }
 
-/** Compute passes and indirect draws (not on the WebGL 2 fallback). */
-export const canCompute = (renderer: unknown): boolean =>
-  !!(renderer as { backend?: { isWebGPUBackend?: boolean } }).backend
-    ?.isWebGPUBackend;
-
 export const gpuGrass = (
   ...args: ConstructorParameters<typeof GpuGrass>
 ): GpuGrass => new GpuGrass(...args);
 
-export type AnyNode = Node;
-
-export { renderDepth };
+export { canCompute, compileInBackground, renderDepth };
 /** The ground occlusion's own passes (engine/ground-ao.ts). */
 export const groundOcclusion = (
   ...a: ConstructorParameters<typeof GroundOcclusion>

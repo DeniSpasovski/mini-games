@@ -23,8 +23,8 @@ import {
   vec4,
 } from 'three/tsl';
 import { mapped, shared, type Assignable } from './ground';
-import { after } from './hooks';
-import { before } from './instancing';
+import { after } from '../../../../shared/gpu/hooks';
+import { before } from '../../../../shared/gpu/instancing';
 import { ripples } from './wet';
 import { floorNoise, uniformOf, ws, type F, type V2, type V3 } from './world';
 

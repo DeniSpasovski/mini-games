@@ -41,8 +41,12 @@ import {
 } from 'three/tsl';
 import { asphaltEdge } from './asphalt';
 import { footing, groundMaterial, luma, type Assignable } from './ground';
-import { after, gradientNoise, plainColour } from './hooks';
-import { before, instanceOf } from './instancing';
+import {
+  after,
+  gradientNoise,
+  plainColour,
+} from '../../../../shared/gpu/hooks';
+import { before, instanceOf } from '../../../../shared/gpu/instancing';
 import { lightEnd } from './lights';
 import { litterOn, type LitterData } from './litter';
 import { gpuRecipe } from './switch';

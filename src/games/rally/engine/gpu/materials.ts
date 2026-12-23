@@ -31,14 +31,14 @@ import {
 } from './lights';
 import { depthPush, farForest, horizon } from './backdrop';
 import { asphalt } from './asphalt';
-import { placeInstances } from './instancing';
+import { placeInstances } from '../../../../shared/gpu/instancing';
 import * as cars from './cars';
 import * as effects from './effects';
 import { grassCards } from './grass';
 import * as props from './props';
 import { water } from './water';
 import { gravelRoad } from './gravel';
-import { after, bayer8, hooked } from './hooks';
+import { after, bayer8, hooked } from '../../../../shared/gpu/hooks';
 import { skyMaterial } from './sky';
 import { terrain } from './terrain';
 import { onlyDepth, twinOf } from './depth';

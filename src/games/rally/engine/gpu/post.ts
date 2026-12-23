@@ -70,7 +70,7 @@ import {
 import { TAPS as DOF_TAPS } from '../depth-of-field';
 import type { MotionSpin } from '../motion-blur';
 import { worldUniforms } from '../world-shading';
-import { gradientNoise } from './hooks';
+import { gradientNoise } from '../../../../shared/gpu/hooks';
 import { own, ScreenPass } from './pass';
 import { SCREEN } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
