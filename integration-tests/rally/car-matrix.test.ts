@@ -114,15 +114,35 @@ const BEND_LOOK = 200;
 const BEND_COASTING = 1.5;
 /** Speed (m/s) over the bend's that lifting is left to shed before the brake comes in. */
 const BEND_BRAKE_OVER = 3;
-function hillDriver(world: World, v: Vehicle, along: number): void {
+/**
+ * How a driver takes the hill in a car too weak to do it flat out (the 23 hp Fiat 126p on the wrong tyre): roll up to
+ * the foot of the hill at `approachKmh`, then hold part throttle all the way up, so the driven wheels don't spin.
+ */
+interface HillStyle {
+  approachKmh: number;
+  throttle: number;
+}
+const HILL_STYLE: Record<string, HillStyle> = {
+  pezetka: { approachKmh: 15, throttle: 0.7 },
+};
+
+function hillDriver(
+  world: World,
+  v: Vehicle,
+  along: number,
+  spot: Spot,
+  style?: HillStyle,
+): void {
   let target = Infinity;
   for (let d = 0; d <= BEND_LOOK; d += 4) {
     const k = Math.max(Math.abs(world.stageRoad.at(along + d).curvature), 1e-4);
     const bend = Math.max(BEND_MIN_SPEED, Math.sqrt(BEND_ACCEL / k));
     target = Math.min(target, Math.sqrt(bend * bend + 2 * BEND_COASTING * d));
   }
+  if (style && along < spot.hill)
+    target = Math.min(target, style.approachKmh / 3.6);
   const over = v.speed - target;
-  v.controls.throttle = over > 0 ? 0 : 1;
+  v.controls.throttle = over > 0 ? 0 : (style?.throttle ?? 1);
   v.controls.brake =
     over > BEND_BRAKE_OVER
       ? Math.min(1, (over - BEND_BRAKE_OVER) * 0.3 + 0.2)
@@ -150,7 +170,8 @@ function drive(
   v.reset(spawn.position, spawn.heading);
   const ap = new Autopilot(world.stageRoad);
   ap.useExtraGrip = extraGrip;
-  if (spot) launch(v, START_KMH);
+  const style = spot ? HILL_STYLE[carId] : undefined;
+  if (spot) launch(v, style?.approachKmh ?? START_KMH);
   ap.reset(from);
   // A spot is a few hundred m: even a crawl of 7 km/h gets through it.
   const limit = spot
@@ -164,7 +185,7 @@ function drive(
   let hottestDisc = 0;
   while (t < limit && ap.along < to) {
     ap.drive(v, v.controls);
-    if (spot) hillDriver(world, v, ap.along);
+    if (spot) hillDriver(world, v, ap.along, spot, style);
     v.step(DT);
     t += DT;
     minUp = Math.min(minUp, v.up.y);
@@ -222,8 +243,7 @@ describe.each(HILLS)('%s', (carId, maps) => {
         );
         const at = `${worst} on the ${(spot.grade * 100).toFixed(0)} % hill at ${Math.round(spot.hill)} m`;
         expect(r.finished, `${at}: gets over the hill`).toBe(true);
-        // The 23 hp 126p on tarmac tyres in loose gravel needs a second reset in that hairpin.
-        const maxResets = carId === 'pezetka' ? 2 : 1;
+        const maxResets = 1;
         expect(
           r.resets,
           `${at}: needs at most ${maxResets} reset(s)`,

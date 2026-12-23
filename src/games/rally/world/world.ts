@@ -211,6 +211,13 @@ export class World implements GroundProvider {
    * rails' `skipJunctions`, closures, roadside rules, corner fans - leaves their mouths open.
    */
   readonly sideMouths: Junction[];
+  /**
+   * The side mouths that are dressed as junctions (closures, crowds, rails): none where the map keeps its paths
+   * (`NetworkDef.pathsKept`), their v1 junctions are dressed as before.
+   */
+  private get dressingMouths(): Junction[] {
+    return this.gen.net?.pathsKept ? [] : this.sideMouths;
+  }
   /** The street space's baked heights (`NetworkDef.streetSpaceBake`) once loaded; `streetSpaceReady` settles then. */
   streetSpace?: Map<number, StreetSpacePoints[]>;
   readonly streetSpaceReady?: Promise<void>;
@@ -340,8 +347,15 @@ export class World implements GroundProvider {
     const netField = this.gen.netField;
     // (the stage's median Jersey handed on from the carriageway beside: before any barrier is planned)
     if (netField) medianHandover(netField.net, netField);
+    // (on the kept v1 land, `stageKept`, the v1 ribbons' slab cut, and the drawn land down under the network's paving)
     const slabSink = netField
-      ? (x: number, z: number) => netField.meshSink(x, z)
+      ? (x: number, z: number) =>
+          this.gen.keptLand
+            ? Math.max(
+                this.slab.sink(x, z),
+                netField.coverSink(x, z, this.gen.height(x, z)),
+              )
+            : netField.meshSink(x, z)
       : (x: number, z: number) => this.slab.sink(x, z);
     this.gen.sink =
       cuts.length || meshSink
@@ -378,10 +392,12 @@ export class World implements GroundProvider {
         seed: hashString(this.stageDef.id),
         country: map.country,
         blocked: (x, z, r, paved) =>
-          // (nothing of the park on the stage road's pavement or its barrier: a lot across its Jersey)
-          this.isDriven(
-            this.gen.netField?.pavingWay(x, z, r + PARK_STAGE_PAD)?.w,
-          ) ||
+          // (nothing of the park on the stage road's pavement or its barrier: a lot across its Jersey; a kept v1 stage
+          // road, `stageKept`, is v1's own check, so the park stands as it did)
+          (!this.gen.keptLand &&
+            this.isDriven(
+              this.gen.netField?.pavingWay(x, z, r + PARK_STAGE_PAD)?.w,
+            )) ||
           // (nor on the stage's side of a barrier beside it: a grass strip inside the median Jersey)
           this.insideBarrier(x, z, parkPlans) ||
           this.buildings.contains(x, z, r) ||
@@ -565,7 +581,7 @@ export class World implements GroundProvider {
         this.analytic,
         map.roadside,
         map.seed,
-        [...this.gen.junctions, ...this.sideMouths],
+        [...this.gen.junctions, ...this.dressingMouths],
         this.gen.paths,
         map.country,
       ),
@@ -602,8 +618,10 @@ export class World implements GroundProvider {
       // (v2 under the map's own stage ribbon: nothing stands on a network lane beside the stage road or on a landmark's
       // asphalt - the marker posts and hairpin chevrons of the road's edge where a junction's lanes run on from it, Vodno's
       // big hairpin; a crowd may stand on a car park, Vodno's Vidikovec)
+      // (not under `stageKept`: the v1 rows stand where they stood)
       if (
         this.gen.net?.stageRibbon &&
+        !this.gen.net.stageKept &&
         (this.gen.netField?.occupied(inst.x, inst.z, 0.2, false, true) ||
           (!PEOPLE_ASSETS.includes(inst.asset) &&
             this.landmarks.some(
@@ -705,7 +723,7 @@ export class World implements GroundProvider {
         return !(cq.found && cq.distance <= cq.halfWidth + 1);
       });
     // (`NetworkDef.sideMouths`: the network's side ways open the map's rails as v1's junctions do)
-    mouths.push(...this.sideMouths);
+    mouths.push(...this.dressingMouths);
     // The map's own rails, then the derived ones where the valley side drops away (the map's win).
     this.barrierRules = [
       ...(map.barriers ?? []),
@@ -1068,8 +1086,8 @@ export class World implements GroundProvider {
   private onNetRoad(b: BuildingDef): boolean {
     const f = this.gen.netField!;
     // (a v1 map on the network, `carvedLand`: its buildings were placed to its paths' widths - only a street's
-    // carriageway clears one, as there)
-    const cw = f.net.carvedLand;
+    // carriageway clears one, as there; so on the kept v1 ground, `stageKept`)
+    const cw = f.net.carvedLand || f.net.stageKept;
     const p = b.poly;
     if (p && p.length >= 6) {
       let mx = 0;
@@ -1411,7 +1429,7 @@ export class World implements GroundProvider {
   stageJunctions(): { along: number; width: number; side: 1 | -1 }[] {
     if (
       !this.gen.junctions.length &&
-      !this.sideMouths.length &&
+      !this.dressingMouths.length &&
       this.gen.netField
     ) {
       // (a road network map: its ramps' mouths on the stage road)
@@ -1428,7 +1446,7 @@ export class World implements GroundProvider {
         };
       });
     }
-    const js = [...this.gen.junctions, ...this.sideMouths];
+    const js = [...this.gen.junctions, ...this.dressingMouths];
     if (!this.stageDef.reverse) return js;
     return js.map((j) => ({
       along: this.stageAlong(j.along),
@@ -1526,7 +1544,7 @@ export class World implements GroundProvider {
     const seed = hashString(this.stageDef.id);
     const net = this.gen.net;
     // (a v1 map moved to v2 keeps its own side-road rows below, `sideMouths`)
-    if (!this.sideMouths.length)
+    if (!this.dressingMouths.length)
       this.netMouths().forEach(({ w, i: i0, step }, mi) => {
         const width = w.sec.paveL + w.sec.paveR;
         const n = Math.max(1, Math.ceil(width / rule.length));
@@ -1608,7 +1626,7 @@ export class World implements GroundProvider {
         });
       }
     }
-    for (const j of [...this.gen.junctions, ...this.sideMouths]) {
+    for (const j of [...this.gen.junctions, ...this.dressingMouths]) {
       if (j.width < (rule.minWidth ?? 2.5)) continue;
       if (rule.stageMargin !== undefined) {
         const a = this.stageAlong(j.along);
@@ -1934,7 +1952,8 @@ export class World implements GroundProvider {
     const hf = this.heightfield;
     hf.splatAt(x, z, this.splatTmp);
     out.surface = SURFACES[this.gen.surfaceAt(x, z, this.splatTmp)];
-    const field = this.gen.netField;
+    // (`NetworkDef.stageKept`: on the v1 ground the v1 rules below answer, deck and all)
+    const field = this.gen.keptLand ? undefined : this.gen.netField;
     if (field) {
       // v2: the road sections are exact surfaces (kerbs, decks, tunnel floors); the terrain elsewhere.
       const ground = hf.height(x, z);
