@@ -453,6 +453,45 @@ function packBuffers(r: RallyRenderer): void {
   };
 }
 
+let driving = false;
+/** On the road a shader the loading missed compiles in the background; its object joins some frames later. */
+export function compileInBackground(on: boolean): void {
+  driving = on;
+}
+
+/** Habits of three's that make a drive stutter, undone. */
+function steady(r: RallyRenderer): void {
+  const { _pipelines, _nodes, _attributes } = r as unknown as {
+    _pipelines: {
+      _releasePipeline(p: unknown): void;
+      _releaseProgram(p: unknown): void;
+    };
+    _nodes: { nodeBuilderCache: { delete(k: unknown): boolean } };
+    _attributes: {
+      get(a: unknown): { version?: number };
+      update(a: { version: number; usage: number }, type: number): void;
+    };
+  };
+  // A shader is freed with the last object drawing it, so what the loading warmed up (one-instance stand-ins) compiled
+  // again on the road: kept, there is a bounded number of them.
+  _pipelines._releasePipeline = _pipelines._releaseProgram = () => {};
+  _nodes.nodeBuilderCache.delete = () => false;
+  const { backend } = r as unknown as {
+    backend: {
+      createRenderPipeline(o: { object: object }, wait: unknown): void;
+    };
+  };
+  const build = backend.createRenderPipeline.bind(backend);
+  backend.createRenderPipeline = (o, wait) =>
+    build(o, wait ?? (driving && !('isQuadMesh' in o.object) ? [] : null));
+  // Every buffer marked as changing is uploaded each frame, changed or not: only when its version says so.
+  const update = _attributes.update.bind(_attributes);
+  _attributes.update = (a, type) => {
+    const had = _attributes.get(a).version;
+    if (had === undefined || had < a.version) update(a, type);
+  };
+}
+
 /** Makes and starts the page's next renderer (`createRenderer` is synchronous, a WebGPU device is not). */
 export async function prepare(antialias: boolean): Promise<void> {
   if (spare?.antialias === antialias) return;
@@ -460,6 +499,7 @@ export async function prepare(antialias: boolean): Promise<void> {
   await r.init();
   packBuffers(r);
   fineDerivatives(r);
+  steady(r);
   const nodes = (
     r as unknown as {
       _nodes: { getCustomProgramCacheKey(m: Material, s: Scene): string };

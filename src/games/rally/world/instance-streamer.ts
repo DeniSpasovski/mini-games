@@ -1,3 +1,4 @@
+import { gpuBackend } from '../engine/gpu/switch';
 import {
   Box3,
   BufferGeometry,
@@ -1347,6 +1348,10 @@ export class InstanceStreamer {
                 bucket.fadeDepth[pi],
                 bucket.castShadow,
               );
+              // (WebGPU: the depth pass is a program of its own)
+              const fadePre = bucket.fadePre[pi];
+              if (fadePre && gpuBackend())
+                this.warmTwin(m, fadePre, undefined, false);
               // A bucket already fading here (instances new to the stream fade in) draws its fade materials: the
               // plain ones it draws once the fades end.
               if (bucket.fading) {

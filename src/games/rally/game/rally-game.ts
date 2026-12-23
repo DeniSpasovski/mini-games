@@ -1076,6 +1076,7 @@ export class RallyGame {
     void this.genCache.flush();
     void globalGenCache().flush();
     this.loadMs = performance.now() - loadStart;
+    gpuBackend()?.compileInBackground(true);
     progress(1, 'Ready');
   }
 
