@@ -489,6 +489,9 @@ export class World implements GroundProvider {
         dropAt: this.gen.netField
           ? (x, z) => this.gen.netField!.net.overDeck(x, z)
           : undefined,
+        roadwayAt: this.gen.netField
+          ? (x, z) => this.gen.netField!.roadwayAt(x, z)
+          : undefined,
         // (read when the scatter streams in, after the runs are built below)
         railAt: (along, side) => {
           let o = -1;

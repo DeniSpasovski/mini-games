@@ -36,6 +36,22 @@ import qbEast from './junction-qb-east.json';
 // script, --area)
 import highland from './junction-highland.json';
 
+/** The tips of Park Lane's bridge sidewalks over Union Tpke, drawn with the bridge: the street's paving under them. */
+const onBridgeCorner = (u: { area: number[] }): boolean =>
+  (
+    [
+      [2286.7, -1537.3],
+      [2295, -1527.3],
+      [2269, -1523.6],
+      [2277.8, -1513.2],
+    ] as const
+  ).some(([x, z]) => inPolygon(u.area, x, z));
+
+/** The sidewalk over the Austin St underpass's north opening: straight along the opening's edge (2024 NYS orthophoto),
+ * without the two outline points (by their x) that notch it back from there. */
+const AUSTIN_CORNER_AT: [number, number] = [2469.5, -1683.8];
+const AUSTIN_NOTCH = [2470.87, 2466.74];
+
 /**
  * The paved triangle beside the hall's east portal (2024 aerial): the record's sidewalk strip along its south-west side
  * widened out to the trench wall.
@@ -337,6 +353,8 @@ export const jackieMap: MapDef = {
       // the westbound exit past the Vermont Pl decks: a grass bank behind its rail, no 20 m stone stub standing alone
       // beside the carriageway's edge (opposite lane 6:38-6:42)
       { edge: '1186631751.0', from: 50, to: 110 },
+      // Markwood Rd up to Union Tpke: a planted bank up to the corner house, no wall (NYS 2024 aerial)
+      { edge: '5705431.2', from: 0, to: 60 },
     ],
     // the cemetery stretch's median: a raised planting bed between the median barriers (NOAA 2017 lidar: ~0.9 m over
     // the lanes, a hand under the barrier tops here; aerial: low plants)
@@ -445,7 +463,7 @@ export const jackieMap: MapDef = {
       // (Cypress Hills St: its structure is `bridges` below; its edges from the same lidar)
       { way: '631895243', edges: [4, 8.8], facing: 'concrete' },
       { way: '631895241', edges: [4, 5.7], facing: 'concrete' },
-      { way: '5706853', edges: [13, 13] },
+      { way: '5706853', edges: [12.4, 12.9] },
       // the Kew Gardens interchange past the finish: its flyovers are new steel viaducts, light blue plate girders
       // under pale concrete parapets on round-column bents (drive video westbound 0:05-0:17, every flyover in sight)
       ...KEW_FLYOVERS.map((way) => ({
@@ -524,9 +542,26 @@ export const jackieMap: MapDef = {
       },
       {
         // (the survey leaves `unionMedian` out of both the roadbed and the medians; concrete, 2024 aerial)
-        area: unionMedian.area,
+        // (its corner by Union Tpke's end drawn up to the parkway's barrier: no scrap of land left there)
+        area: unionMedian.area.flatMap((v, i, a) =>
+          i % 2
+            ? []
+            : v === 2496.05
+              ? [v, a[i + 1], 2496.2, -1688, 2498.6, -1689.7]
+              : [v, a[i + 1]],
+        ),
         islands: [
-          ...laneStart.islands,
+          ...replaceIsland(
+            laneStart.islands,
+            'sidewalk',
+            AUSTIN_CORNER_AT,
+            (il) => ({
+              ...il,
+              pts: il.pts.filter(
+                (_, i) => !AUSTIN_NOTCH.includes(il.pts[i - (i % 2)]),
+              ),
+            }),
+          ),
           { kind: 'island', pts: unionMedian.pocket },
         ],
         crosswalks: laneStart.crosswalks,
@@ -612,8 +647,13 @@ export const jackieMap: MapDef = {
           (u) => !STALE_ROADBED.some(([x, z]) => inPolygon(u.area, x, z)),
         ),
         ...streetSpaceCypress.road,
+        ...streetSpace.walk.filter(onBridgeCorner),
       ],
-      walk: [...streetSpace.walk, ...streetSpaceCypress.walk, ...forecourts],
+      walk: [
+        ...streetSpace.walk.filter((u) => !onBridgeCorner(u)),
+        ...streetSpaceCypress.walk,
+        ...forecourts,
+      ],
       medians: [...streetSpace.medians, ...streetSpaceCypress.medians],
     },
     // its heights, baked (tests/rally/jackie-street-space-bake.test.ts: JACKIE_BAKE=1 makes the file again)
@@ -645,6 +685,31 @@ export const jackieMap: MapDef = {
         -2852, 2018.16, -2856, 2018.83, -2860, 2019.42, -2864, 2019.89, -2868,
         2020.29, -2872, 2020.7, -2876, 2021.19, -2880, 2021.86, -2883, 2022.53,
       ],
+    ],
+    // Park Lane's bridge over the parkway at Union Tpke (NYS 2024 orthophoto): the crosswalks run across Union Tpke and
+    // round the bridge's corners, the stop bars and lanes on the bridge itself
+    tracedMarks: [
+      {
+        area: [
+          2250, -1533, 2254, -1546, 2266, -1551, 2283, -1551, 2292, -1536, 2307,
+          -1521, 2305, -1508, 2292, -1498, 2277, -1499, 2272, -1511, 2254,
+          -1517,
+        ],
+        crosswalks: [
+          [2260.2, -1538.6, 2267.4, -1543.6],
+          [2261.2, -1533.8, 2267.5, -1523.8],
+          [2275.0, -1544.3, 2285.2, -1537.8],
+          [2296.0, -1526.0, 2303.2, -1518.8],
+          [2279.5, -1511.0, 2285.3, -1503.4],
+          [2291.3, -1502.9, 2301.7, -1513.3],
+        ],
+        lines: [
+          { pts: [2279.7, -1529.8, 2286.0, -1534.3], width: 0.5 },
+          { pts: [2285.5, -1519.8, 2279.2, -1514.8], width: 0.5 },
+          { pts: [2283.2, -1531.8, 2290.5, -1522.8] },
+          { pts: [2275.5, -1525.8, 2282.0, -1517.3] },
+        ],
+      },
     ],
     // the kerbed island between the lane beside the start and the stage road (NYC planimetric roadbed outline; Street
     // View before the 2025 work zone): mown grass, a concrete nose at the point ~20 m past the start, hatch either side
@@ -782,7 +847,14 @@ export const jackieMap: MapDef = {
   ].map(([from, to]) => ({ from, to, dist: 2.5, fade: 5 })),
   realTrees: {
     trees: [...canopy.trees, ...canopyKew.trees],
-    poseFrom: [{ tree: 0, number: 2773 }],
+    // (tree 3717 stands since the wall behind it ends at its street corner, 10177 and 10185 are gone where a street has
+    // its sidewalk and own trees: the count goes on as if nothing changed)
+    poseFrom: [
+      { tree: 0, number: 2773 },
+      { tree: 3718, number: 5903 },
+      { tree: 10178, number: 11067 },
+      { tree: 10186, number: 11074 },
+    ],
     assets: {
       woods: ['oak_tree', 'locust_tree', 'hornbeam_tree', 'beech_tree'],
       verge: ['oak_tree', 'locust_tree', 'hornbeam_tree'],
