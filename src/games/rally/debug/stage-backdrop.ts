@@ -6,13 +6,14 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { SurfaceId } from '../physics/surfaces';
-import type { MapDef, RoadTexture } from '../maps/shared/types';
+import type { MapDef, RoadTexture, StageTemps } from '../maps/shared/types';
+import { TIMES_OF_DAY } from '../game/time-of-day';
 import { buildRoadMesh } from '../world/road-mesh';
 import { World } from '../world/world';
 import { createTrees, type Trees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import type { QualitySettings } from '../engine/quality';
-import type { Season } from '../season';
+import { SEASONS, type Season } from '../season';
 import { seasonMonth } from '../maps/shared/climate';
 
 /**
@@ -58,6 +59,14 @@ const TREES: [number, number, string][] = [
   [8, -20, 'pine_tree'],
 ];
 
+/** A stage has to have temperatures; nothing here reads them. */
+const MILD = Object.fromEntries(
+  SEASONS.map((s) => [
+    s,
+    Object.fromEntries(TIMES_OF_DAY.map((t) => [t.id, [20, 25]])),
+  ]),
+) as unknown as StageTemps;
+
 /** A flat world with just the road and the trees (`environment`: the viewer's own sky is used). */
 function sceneMap(
   surface: SurfaceId,
@@ -74,7 +83,7 @@ function sceneMap(
         id: 'viewer',
         name: 'Viewer',
         year: 2026,
-        temps: {} as MapDef['stages'][number]['temps'],
+        temps: MILD,
         description: '',
         tyre: surface === 'gravel' ? 'gravel' : 'tarmac',
         timing: { start: 0, finishFromEnd: 0, splits: 0 },
