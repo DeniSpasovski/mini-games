@@ -21,6 +21,19 @@
     "streets": 250,
     "highways": 0
   },
+  "areas": [
+    {
+      "box": [-2350, 350, 420, 2350],
+      "kinds": [
+        "tertiary",
+        "unclassified",
+        "residential",
+        "living_street",
+        "service"
+      ]
+    }
+  ],
+  "streetNodes": true,
   "trails": {
     "kinds": ["path", "footway"],
     "corridor": 300

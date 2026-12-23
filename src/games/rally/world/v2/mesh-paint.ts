@@ -23,6 +23,7 @@ import {
   scaleAt,
   ST_DECK,
   type Way,
+  worldT,
 } from './network';
 import { SHADER_LINES, stageLineTable } from './stage-line-shader';
 import {
@@ -1191,6 +1192,64 @@ export function crossings(
         hidden,
         pf,
       );
+  }
+}
+
+/** A marked crossing's zebra (`NetworkDef.zebras`): 0.5 m bars every metre, 3 m long; worn off its road's edges by this. */
+const ZEBRA_BAR = 0.5;
+const ZEBRA_STEP = 1;
+const ZEBRA_LEN = 3;
+const ZEBRA_IN = 0.35;
+/** The road whose line passes this close to the crossing's point is the one it crosses (m). */
+const ZEBRA_REACH = 4;
+
+/** White bars across the road at each of the map's marked crossings (`NetworkDef.zebras`). */
+export function zebras(net: Network, field: NetField, tiles: Tiles): void {
+  const near = new Map<number, Projection>();
+  for (const [x, z] of net.zebras) {
+    net.nearLines(x, z, ZEBRA_REACH, near, (w) => w.internal || !!w.stage);
+    let way: Way | undefined;
+    let best: Projection | undefined;
+    for (const [wi, p] of near)
+      if (!best || Math.abs(p.t) < Math.abs(best.t))
+        [way, best] = [net.ways[wi], p];
+    if (!way || !best) continue;
+    const w = way;
+    // (a crossing mapped on a junction's own node: just outside the junction)
+    const half = ZEBRA_LEN / 2 + 0.5;
+    const s = Math.min(
+      w.al.length - w.cut1 - half,
+      Math.max(w.cut0 + half, best.s),
+    );
+    if (s < w.cut0 + half) continue;
+    const fr = frameAt(w, s);
+    const h0 = net.surfaceAt(w, fr.i, fr.f, 0);
+    const surf = (px: number, pz: number) => {
+      const top = field.top(px, pz, h0 + 0.5);
+      return !top || top.surface === 'grass' || Math.abs(top.h - h0) > 0.5
+        ? undefined
+        : top.h;
+    };
+    const l = ZEBRA_LEN / 2;
+    const a = -w.sec.paveR + ZEBRA_IN;
+    const b = w.sec.paveL - ZEBRA_IN;
+    const n = Math.floor((b - a - ZEBRA_BAR) / ZEBRA_STEP);
+    const t0 = (a + b - n * ZEBRA_STEP) / 2;
+    for (let k = 0; k <= n; k++) {
+      const u = worldT(w, fr.i, fr.f, t0 + k * ZEBRA_STEP);
+      const cx = fr.x + fr.tz * u;
+      const cz = fr.z - fr.tx * u;
+      paintLine(
+        tiles,
+        surf,
+        cx - fr.tx * l,
+        cz - fr.tz * l,
+        cx + fr.tx * l,
+        cz + fr.tz * l,
+        ZEBRA_BAR,
+        false,
+      );
+    }
   }
 }
 

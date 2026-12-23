@@ -35,6 +35,7 @@ import {
   stageLines,
   turnArrows,
   wayPaint,
+  zebras,
 } from './mesh-paint';
 import {
   goreHatches,
@@ -172,9 +173,12 @@ export function* netMeshJob(
       junctionTracks(net, j),
     );
     // (a stage mouth has the map's own lines; a through road's mouth its crosswalk, `throughJunctions`)
-    if (!j.mouth || j.mouth.host) crossings(net, field, j, tiles);
+    // (none where the map lists its marked crossings, `zebras`)
+    if ((!j.mouth || j.mouth.host) && !net.zebras.length)
+      crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
+  zebras(net, field, tiles);
   for (const c of net.channels) channelSurface(field, c, tiles);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
   for (const u of net.under)

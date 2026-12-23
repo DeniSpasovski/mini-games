@@ -673,6 +673,8 @@ const HOST_REACH = 60;
 const THROUGH_EASE = 10;
 /** Two ways this close to one straight line at a joint are one road running on (cos of the angle between, `jointLines`). */
 const JOINT_STRAIGHT = 0.978;
+/** `openLaneMouths`: a lane's mouth lies this close to the line of the street it opens (m). */
+const LANE_MOUTH_REACH = 9;
 /** `buildChannels`: the whole network's pavements on cells this big to find enclosed spaces (m), each find again on ... */
 const CHANNEL_COARSE = 1;
 const CHANNEL_CELL = 0.2;
@@ -1381,6 +1383,10 @@ export class Network {
   get stageKept(): boolean {
     return !!this.kept;
   }
+  /** `NetworkDef.zebras`. */
+  readonly zebras: NonNullable<NetworkDef['zebras']>;
+  /** `NetworkDef.laneMouths`. */
+  private readonly laneMouths: NonNullable<NetworkDef['laneMouths']>;
   /** `NetworkDef.carvedLand`: the land between two roads keeps its carved banks (`NetField` between-roads cap). */
   readonly carvedLand: boolean;
   /** `NetworkDef.levelGaps`, then `pavedLots`: the outlines (and each channel's fill, `buildChannels`). */
@@ -1487,6 +1493,8 @@ export class Network {
     this.stageOnNetwork = this.stageRibbon && !!def.stageOnNetwork;
     this.pathsKept = !!def.pathsKept;
     this.kept = def.stageKept ? road : undefined;
+    this.zebras = def.zebras ?? [];
+    this.laneMouths = def.laneMouths ?? [];
     this.carvedLand = def.carvedLand ?? false;
     this.pavedLots = def.pavedLots ?? [];
     this.pavedGaps = [...(def.levelGaps ?? []), ...this.pavedLots];
@@ -1700,6 +1708,7 @@ export class Network {
     this.portalIslands();
     this.surveyVerges();
     this.resolveProps(road, props, city);
+    this.openLaneMouths();
     this.buildChannels(def);
     this.mouthLandings();
     this.jointLines();
@@ -1786,6 +1795,24 @@ export class Network {
    * junction asphalt where the two run together), then the map's `setProps` spans. A hand span whose paving is of
    * another family than the way's (asphalt on a gravel road) is reported with the missing patches, not laid.
    */
+  /** `NetworkDef.laneMouths`: the kerb and sidewalk open where each lane comes in (`Way.mouthGaps`). */
+  private openLaneMouths(): void {
+    const near = new Map<number, Projection>();
+    for (const [x, z, half] of this.laneMouths) {
+      this.nearLines(x, z, LANE_MOUTH_REACH, near, (w) => w.internal);
+      for (const [wi, p] of near) {
+        const w = this.ways[wi];
+        if (w.tpl.kerbH <= 0) continue;
+        if (Math.abs(p.t) > w.sec.paveL + w.sec.paveR) continue;
+        (w.mouthGaps ??= []).push({
+          from: p.s - half,
+          to: p.s + half,
+          left: p.t > 0,
+        });
+      }
+    }
+  }
+
   /**
    * `NetworkDef.islands` (roads 2.5 step 3, v2/islands.ts): finds the spaces pavement encloses (every ground-level
    * carriageway and junction paving rastered, 1 m cells for the whole network, then 0.2 m round each find) and works

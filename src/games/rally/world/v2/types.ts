@@ -86,6 +86,9 @@ export interface NetworkData {
     /** The run-out past the route's end (network.py `extend_stage`): RoadDef.runout points + their length (m). */
     runout?: { pts: [number, number][]; length: number };
   };
+  /** Marked crossings on the roads and bus stops beside them (x, z; network.py `streetNodes`). */
+  crossings?: [number, number][];
+  busStops?: [number, number][];
   /**
    * Survey data (network_survey.py): spot heights [x, z, y] in world heights the profiles follow (`decks`: the tops of
    * bridge decks and overpasses, for the ways on them only); retaining wall lines
@@ -263,6 +266,16 @@ export type PackId =
 /** A village wall's stone (`NetworkDef.masonry`): mortared rubble, large rough blocks, old weathered concrete. */
 export type Masonry = 'rubble' | 'block' | 'aged';
 
+/** `NetworkDef.yards`. */
+export interface YardsDef {
+  /** The area (x0, z0, x1, z1). */
+  box: [number, number, number, number];
+  /** Kinds of street with shops on them: many plots there stand open to the sidewalk. */
+  main: string[];
+  /** Lanes the network does not draw (the map's `paths`) with plots along them too. */
+  lanes?: { pts: number[]; width: number }[];
+}
+
 export interface NetworkDef {
   /** The road profile its build rules come from (`v2/profiles.ts` `withProfile`). */
   profile?: RoadProfileId;
@@ -338,6 +351,18 @@ export interface NetworkDef {
    * carve fits it.
    */
   carvedLand?: boolean;
+  /**
+   * Marked crossings (x, z on a road's line; OSM `highway=crossing`): white zebra bars across the road there. With it the
+   * junctions' arms get none of their own (nor stop bars): a town that marks a few crossings, not every corner.
+   */
+  zebras?: [number, number][];
+  /**
+   * Where a lane the network does not draw (a dirt road of the map's `paths`) ends on a kerbed street: x, z, half its
+   * width (m). The street's kerb and sidewalk open there.
+   */
+  laneMouths?: [number, number, number][];
+  /** House plots along the streets of an area: fences, gates and a car in some drives (`v2/yards.ts`). */
+  yards?: YardsDef;
   /**
    * Paved gaps between lanes that the ribbons leave bare (x, z outlines, their points under the ribbons round them): one
    * surface from lane to lane (`GapSkin`) that the land follows, for the asphalt a map lays on it.
