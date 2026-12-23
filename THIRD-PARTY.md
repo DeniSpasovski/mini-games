@@ -216,7 +216,8 @@ painted by the livery (`scripts/crew/helmet.py` + `pack-helmet.mjs`; the source 
 ### People (baked into `src/games/rally/engine/people-cast.data.ts`)
 
 The people close up (spectators, visitors, team staff, marshals, photographers) are 33 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
-hair are CC0). Some of what they wear is CC BY community work, listed below. Changes: simplified, textures packed into one atlas
+hair are CC0). Some of what they wear is CC BY community work, listed below (asset packs: [shirts](https://static.makehumancommunity.org/assets/assetpacks/shirts02.html),
+[trousers](https://static.makehumancommunity.org/assets/assetpacks/pants02.html), [shoes](https://static.makehumancommunity.org/assets/assetpacks/shoes02.html)). Changes: simplified, textures packed into one atlas
 per person, layered clothes nudged so they do not cut through each other, some skin tanned, some clothes recoloured (tops and trousers also in play), a printed logo painted out, team clothes repainted and
 reshaped. Caps and beanies are built by `scripts/people/cast.py`, vests by `scripts/people/uniform.py`. The wheel a crew member carries has the rim of `skoda_rally_wheel.glb` (below).
 The source files are not in the repository.
