@@ -50,15 +50,15 @@ tests/                 rstest tests (per game sub-folder)
 ## WebGPU (`src/shared/gpu/`)
 
 Every game draws with `WebGLRenderer`; `?renderer=webgpu` on any game or tool page draws it with three's `WebGPURenderer`,
-`?renderer=webgl2` with that renderer's WebGL 2 fallback (what a browser without WebGPU gets; rally goes back to
-`WebGLRenderer` there, as its trees need compute passes). The WebGPU code loads only then.
+`?renderer=webgl2` with that renderer's WebGL 2 fallback, which a browser without WebGPU gets by itself. The WebGPU code loads only then.
+Rally's trees need compute passes: a browser without WebGPU gets `WebGLRenderer` there, and a forced `webgl2` (a test mode) has no trees.
 
 - **A patched material names its counterpart** where its GLSL is: `gpuMaterial(material, kind, data)` (`switch.ts`). The game's
   recipe of that `kind` builds the look in TSL when three converts the material: `{ apply(node, src, data) }` changes the
   converted one, `{ make(src, data) }` stands for a `ShaderMaterial`. Rally: `engine/gpu/materials.ts`; the other games:
   `render/gpu/materials.ts` with `picture.ts`. A look changed in GLSL is changed in its recipe in the same change.
 - **A hook without a recipe** draws plain, a `ShaderMaterial` without one draws nothing; both are named in `__gpuUnported`
-  (console, dev server). It must stay empty.
+  (console, dev server). It must stay empty (but for the trees in rally's `webgl2`).
 - **Files**: `start.ts` (renderer for a page: `prepareRenderer`, `newRenderer`), `picture.ts` (tone mapping, sRGB, backgrounds,
   shadows as WebGL has them), `renderer.ts` (three's habits that make a drive stutter, undone), `instancing.ts` (instances and
   the limit of 8 vertex buffers), `shell.ts` (`ShaderMaterial` counterparts, live uniforms and textures), `hooks.ts`.
