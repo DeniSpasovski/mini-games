@@ -60,6 +60,7 @@ import {
   type Way,
   worldT,
 } from './network';
+import { provideNetMaterials } from './net-material';
 import { type GravelStone, type Masonry } from './types';
 
 const TILE = 256;
@@ -594,6 +595,7 @@ function bakedMaterial(id: keyof typeof BAKED): MeshStandardMaterial {
 let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
 /** The `mapRoadCanopy` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
+provideNetMaterials((id) => materials()[id as NetMatId]);
 function materials(): Record<NetMatId, MeshStandardMaterial> {
   if (mats && matsCanopy === mapRoadCanopy()) return mats;
   matsCanopy = mapRoadCanopy();
@@ -707,6 +709,16 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
 export class Tiles {
   private map = new Map<string, Acc>();
   private gravels = new Map<string, GravelAcc>();
+  /**
+   * These tiles, with everything added to them put in the tile at (x, z): the pieces of a line broken along its way
+   * stay one mesh.
+   */
+  pinned(x: number, z: number): Tiles {
+    const view = Object.create(this) as Tiles;
+    view.at = (mat) => this.at(mat, x, z);
+    return view;
+  }
+
   /** The gravel ribbon piece of the tile at (x, z) (a surveyed stage's own: its holes in the shader). */
   gravel(
     x: number,

@@ -21,6 +21,7 @@ import network from './network.json';
 import { glasbachInfo as info } from './info';
 import { startLotPad } from './service-park';
 import { groundGrids } from '../shared/ground-bin';
+import { START_JUNCTION_PAVING } from './junction-paving';
 
 /**
  * Glasbach - a tarmac hill climb in the Thuringian Forest, Germany (state road L 1027 from the junction below Steinbach
@@ -299,11 +300,11 @@ const CHICANES: ChicaneDef[] = [
  * spruce logs are stacked along the forest track at 5,451 m.
  */
 const ROADSIDE: PropPlacement[] = [
-  { asset: 'bus_stop_sign', along: 1715.7, lateral: 8.5 },
-  { asset: 'bus_stop_sign', along: 1781.6, lateral: -6 },
-  { asset: 'bus_stop_sign', along: 3474.7, lateral: 5.6 },
+  { asset: 'bus_stop_sign', along: 1715.7, lateral: 8.5, variant: 0 },
+  { asset: 'bus_stop_sign', along: 1781.6, lateral: -6, variant: 0 },
+  { asset: 'bus_stop_sign', along: 3474.7, lateral: 5.6, variant: 0 },
   { asset: 'bus_shelter', along: 5555.5, lateral: 6.4, rotY: -90 },
-  { asset: 'bus_stop_sign', along: 5551, lateral: 4.6 },
+  { asset: 'bus_stop_sign', along: 5551, lateral: 4.6, variant: 0 },
   {
     asset: 'rock_boulder',
     x: 979.4,
@@ -332,9 +333,15 @@ function foodStand(along: number, side: Side, off = 6): PropPlacement[] {
       wheels: [2.2, 1],
     },
     { asset: 'gazebo', along: along + 7, lateral: lat(1.5), rotY: 0 },
-    { asset: 'table_chairs', along: along + 7, lateral: lat(1.2) },
-    { asset: 'table_chairs', along: along + 9.5, lateral: lat(2.2), rotY: 40 },
-    { asset: 'street_bin', along: along - 3.5, lateral: lat(0) },
+    { asset: 'table_chairs', along: along + 7, lateral: lat(1.2), variant: 0 },
+    {
+      asset: 'table_chairs',
+      along: along + 9.5,
+      lateral: lat(2.2),
+      rotY: 40,
+      variant: 0,
+    },
+    { asset: 'street_bin', along: along - 3.5, lateral: lat(0), variant: 0 },
   ];
 }
 
@@ -384,6 +391,7 @@ function marshalPost(along: number, side: Side): PropPlacement[] {
     },
     {
       asset: 'extinguisher_stand',
+      variant: 0,
       along: along + 1.5,
       lateral: side * (HALF + RAIL + 0.7),
     },
@@ -430,10 +438,28 @@ export const glasbachMap: MapDef = {
         template: 'de_landstrasse',
         note: 'stage road below the start',
       },
+      // ... and on below the junction there (L 1027 as well): the same width, so its edge lines run on unbroken
+      {
+        op: 'setTemplate',
+        edge: '295077885.0',
+        template: 'de_landstrasse_foot',
+        note: 'below the junction behind the start',
+      },
       // the yard round the raised flower bed at 2,090 m is one paved forecourt up to the lane behind it (state aerial
       // 2024), not two drives
       { op: 'dropEdge', edge: '227342837.1', note: 'yard, 2,083 m' },
       { op: 'dropEdge', edge: '831666730.0', note: 'yard, 2,096 m' },
+      // two lanes at the valley road, their imported ends 3.7 m apart: a short link, so they meet
+      {
+        op: 'addEdge',
+        edge: {
+          id: 'glasbach-lane-link',
+          kind: 'service',
+          pts: [-269.99, 1615.95, -267.55, 1613.23],
+          nodes: [2049672495, 2505206437],
+          tags: [[0, 3]],
+        },
+      },
     ],
     // the road's own cross slope every 5 m, banked into the bends (state 1 m laser ground, scripts/realmap/lidar_bank.py)
     falls: falls.falls,
@@ -446,6 +472,74 @@ export const glasbachMap: MapDef = {
       mix: ['rubble', 'rubble', 'rubble', 'block', 'block', 'aged'],
     },
     levelForks: true,
+    // the village streets run on through their side streets, and a space lanes enclose is a kerbed island
+    throughJunctions: true,
+    // (not the village triangle below the start at -336, 1,492: open gravel and grass with a shed, no kerbs - state
+    // aerial 2024)
+    islands: { except: [[-350, 1478, -322, 1508]] },
+    leanIslands: true,
+    // paved junctions worn by the cars through them: one road's surface runs on, faint tracks turning off it
+    wornJunctions: true,
+    // the wide mouth of the side road behind the start (./junction)
+    pavedLots: [START_JUNCTION_PAVING],
+    // the ridge junction's lines as the state aerial 2024 has them: a line all round the triangle, the main road's
+    // centre dashed past it, no edge line across the arms or the gravel lot
+    paintEdits: {
+      ringed: [[980, -1802]],
+      // the junction behind the start: the side road's corner lines, round the wide mouth
+      traced: [
+        [
+          -1036.1, 1857, -1036.7, 1863, -1036.4, 1867, -1035.6, 1870.2, -1034.4,
+          1872.6, -1032, 1875.4, -1028.8, 1877.4, -1024.8, 1878.6, -1020.8,
+          1878.9, -1017, 1879.2, -1015.2, 1879.1,
+        ],
+        [
+          -1042.5, 1893, -1044.4, 1894, -1046.6, 1895.8, -1048.2, 1897.6,
+          -1049.7, 1899.4,
+        ],
+      ],
+      bare: [
+        // (no centre line at that junction, the main road's edge line runs on broken across the mouth, and the side
+        // road has only its north edge line)
+        { way: '295077879.0', line: 'right', from: 0, to: 23 },
+        { way: '295077885.0', line: 'right', from: 129 },
+        { way: '295077885.0', line: 'centre', from: 85 },
+        { way: '30899875.0', line: 'centre' },
+        { way: '30899875.0', line: 'right' },
+        { way: '30899875.0', line: 'left', to: 32 },
+        // (the edge line runs on broken across two side road mouths, aerial 2024)
+        { way: 'stage', line: 'right', from: 526, to: 538 },
+        { way: 'stage', line: 'right', from: 2389, to: 2399 },
+        { way: 'stage', line: 'left', from: 5552 },
+        { way: 'stage', line: 'right', from: 5557 },
+        { way: '36984887.0', line: 'left' },
+        { way: '36984887.0', line: 'centre' },
+        { way: '876628861.0', line: 'right' },
+        { way: '876628861.0', line: 'centre' },
+        { way: '295097967.0', line: 'centre', to: 60 },
+      ],
+      dashed: [
+        { way: 'stage', t: 0, from: 5558, to: 5578, dash: 3, every: 6 },
+        { way: 'stage', t: -2.75, from: 526.5, to: 538, dash: 1.6, every: 3 },
+        { way: 'stage', t: -2.75, from: 2389.5, to: 2399, dash: 1.6, every: 3 },
+        {
+          way: '295077879.0',
+          t: -2.75,
+          from: 0.5,
+          to: 23,
+          dash: 1.5,
+          every: 3,
+        },
+        {
+          way: '295077885.0',
+          t: -2.75,
+          from: 130,
+          to: 147.9,
+          dash: 1.5,
+          every: 3,
+        },
+      ],
+    },
     // (the side street is cut in right below the road's edge)
     edgeWalls: [{ from: 874, to: 904, side: 'right' }],
     // the raised round flower bed at 2,090 m right, its dark low wall on the road side (state aerial 2024)
@@ -473,7 +567,7 @@ export const glasbachMap: MapDef = {
     hFromLow: true,
   })),
   // the houses within 60 m of the road, each its own model in place of its box (./village)
-  landmarks: ['glasbach-village'],
+  landmarks: ['glasbach-village', 'glasbach-junction'],
   horizon: horizon as HorizonDef,
   terrain: {
     baseHeight: 0,
@@ -943,6 +1037,7 @@ export const glasbachMap: MapDef = {
     },
     // parked fans' cars along the side roads' mouths are left out: the paddock and car parks are in the village
   ],
+  // (single-variant assets take `variant: 0`: left out, a prop's variant is its list index, a draw call each)
   props: [
     ...chicaneProps(CHICANES, HALF),
     // delineator posts on the open verge, every 50 m (German country road)
@@ -950,6 +1045,7 @@ export const glasbachMap: MapDef = {
       { length: Math.floor((OPEN_RIGHT[1] - OPEN_RIGHT[0]) / 50) + 1 },
       (_, i) => ({
         asset: 'marker_post_de',
+        variant: 0,
         along: OPEN_RIGHT[0] + i * 50,
         lateral: -(HALF + 0.9),
         rotY: 180,
@@ -964,13 +1060,13 @@ export const glasbachMap: MapDef = {
       variant,
       wheels: [2.4, 1.1] as [number, number],
     })),
-    ...FIRE_POSTS.map(([x, z, rotY], i) => ({
+    ...FIRE_POSTS.map(([x, z, rotY]) => ({
       asset: 'fire_truck_mk',
       x,
       z,
       rotY,
       wheels: [3, 1.1] as [number, number],
-      variant: i,
+      variant: 0,
     })),
     // the start (2026 onboard): the light post with its countdown clock just past the line on the right, the
     // officials' container beside the road a little further on, a scaffold tower with flags behind the crowd

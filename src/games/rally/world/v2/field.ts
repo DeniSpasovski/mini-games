@@ -308,20 +308,29 @@ interface GapRim {
   xs: number[];
   zs: number[];
   hs: number[];
+  /**
+   * Its roads stand at different heights (`GAP_RIM_UNEVEN`): each point of the rim counts by 1 / d^4, so the fill meets
+   * every road flush (by 1 / d^2 the far, higher road lifted it 7 cm over the lower one's edge).
+   */
+  tight?: boolean;
 }
+
+/** A channel whose rim's heights differ by more than this (m) is levelled `tight` (`GapRim`). */
+const GAP_RIM_UNEVEN = 0.5;
 
 /** Such a rim is read this often along its sides (m). */
 const GAP_RIM_STEP = 1;
 
-/** The level a gap's rim gives (x, z): its points' heights weighted by inverse squared distance. */
+/** The level a gap's rim gives (x, z): its points' heights weighted by inverse squared distance (`tight`: its square). */
 function rimLevel(g: GapRim, x: number, z: number): number {
   let sw = 0;
   let sh = 0;
   for (let k = 0; k < g.hs.length; k++) {
     const d2 = (x - g.xs[k]) ** 2 + (z - g.zs[k]) ** 2;
     if (d2 < 1e-6) return g.hs[k];
-    sw += 1 / d2;
-    sh += g.hs[k] / d2;
+    const w = g.tight ? 1 / (d2 * d2) : 1 / d2;
+    sw += w;
+    sh += g.hs[k] * w;
   }
   return sh / sw;
 }
@@ -2516,7 +2525,10 @@ export class NetField {
             hs.push(h);
           }
         }
-        return { poly, xs, zs, hs };
+        const tight =
+          this.net.channels.some((c) => c.fill.includes(poly)) &&
+          Math.max(...hs) - Math.min(...hs) > GAP_RIM_UNEVEN;
+        return { poly, xs, zs, hs, tight };
       });
       this.gapRimsBuilding = false;
     }
