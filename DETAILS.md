@@ -50,14 +50,15 @@ tests/                 rstest tests (per game sub-folder)
 ## WebGPU (`src/shared/gpu/`)
 
 Every game draws with `WebGLRenderer`; `?renderer=webgpu` on any game or tool page draws it with three's `WebGPURenderer`,
-`?renderer=webgl2` with that renderer's WebGL 2 fallback (what a browser without WebGPU gets). The WebGPU code loads only then.
+`?renderer=webgl2` with that renderer's WebGL 2 fallback (what a browser without WebGPU gets; rally goes back to
+`WebGLRenderer` there, as its trees need compute passes). The WebGPU code loads only then.
 
 - **A patched material names its counterpart** where its GLSL is: `gpuMaterial(material, kind, data)` (`switch.ts`). The game's
   recipe of that `kind` builds the look in TSL when three converts the material: `{ apply(node, src, data) }` changes the
   converted one, `{ make(src, data) }` stands for a `ShaderMaterial`. Rally: `engine/gpu/materials.ts`; the other games:
   `render/gpu/materials.ts` with `picture.ts`. A look changed in GLSL is changed in its recipe in the same change.
 - **A hook without a recipe** draws plain, a `ShaderMaterial` without one draws nothing; both are named in `__gpuUnported`
-  (console, dev server). It must stay empty (rally: the trees are the open part).
+  (console, dev server). It must stay empty.
 - **Files**: `start.ts` (renderer for a page: `prepareRenderer`, `newRenderer`), `picture.ts` (tone mapping, sRGB, backgrounds,
   shadows as WebGL has them), `renderer.ts` (three's habits that make a drive stutter, undone), `instancing.ts` (instances and
   the limit of 8 vertex buffers), `shell.ts` (`ShaderMaterial` counterparts, live uniforms and textures), `hooks.ts`.
@@ -74,6 +75,7 @@ What goes wrong silently:
 - A shader stage reads 12 uniform buffers at most and every `uniformArray` is one: lists used together share one
   (`headLists` in rally `engine/gpu/cars.ts`). One too many and the object is not drawn, with a console error.
 - `.level(0)` on a map with mipmaps shimmers far away: pass the pixel's footprint (`pixelOf`, rally `engine/gpu/world.ts`).
+- A vertex shader hands on 16 values of up to four numbers, the world's light included: pack them (`trees/gpu/materials.ts`).
 - A shader that compiles while drawing skips the object for some frames: draw it behind the loading screen (`drawWhole` for
   a picture that is kept).
 

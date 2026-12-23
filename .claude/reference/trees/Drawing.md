@@ -25,6 +25,15 @@ Trees are opaque geometry and are ordered by the depth buffer alone. What is in 
 
 Occlusion culling is two-phase. Trees hidden by the previous frame's depth are tested again against this frame's depth after the first draw, and drawn if visible, so a tree coming out from behind a hill or a closer tree never appears a frame late or flickers.
 
+## WebGPU
+
+`trees/gpu/` draws the same trees by the same rules (levels, fades, thinning, wind, light: a change here goes there in the same change):
+
+- **Placed once.** A scatter chunk's trees go into pages of a storage buffer as the chunk streams in (`forest.ts`), and out when it is left behind.
+- **Picked on the GPU.** A compute pass (`cull.ts`) steps every tree's level and fade and lists what the camera and each shadow map see; one indirect draw per variant and part shows its list. `place` runs it right before the frame, with that frame's camera.
+- **Far trees** (`far.ts`): a pass over the cells round the camera grows them from the canopy map, with the hash of `world/far-forest.ts`.
+- **Impostors** are baked by a small WebGL renderer of their own: both renderers read one disk cache, so the pixels have to be the same.
+
 ## Debug
 
 The [Lod.debugView](./Lod.md#debug-view) toggle can also show tree depth, and mark pixels where a sprite's lit pass failed the equal-depth test against its own depth pass.
