@@ -392,8 +392,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (`world/terrain-gen.ts`, `real-data.ts`). Grass moisture: greener in hollows and along water, straw on ridges and steep
   slopes - a baked map texture (`world/ground-moisture.ts`, `World.moisture`) + the slope in the terrain shader;
   `groundTint.moisture` sets the strength (0 = off).
-- **Bare fields** (Ajvatovci): `landcover.fields.ploughed` = furrows, `landcover.fill` = levelled sand with wheel tracks. Look only: `splat()` marks both with
-  weights adding up to 1.1.
+- **Ploughed fields** (`landcover.fields.ploughed`, `ploughedRound`; Ajvatovci): furrows, ridges and the rough, dragging surface `plough`. `splat()` marks them
+  with weights adding up to 1.1.
 - **Field crops** (`landcover.fields.crops`, Ajvatovci): each field parcel's palette entry names the crop standing on it per season, and scatter rules with
   `crop` grow only there (`TerrainGenerator.cropAt`, not within 0.8 m of a parcel edge). Wheat is green and short in spring, ripe in summer and gone in autumn
   (stubble tint): 1 m card patches to 90 m, at least 2 m clear of the stage road. Corn (`corn`, `corn_row`; no stage grows it yet) grows in rows 0.75 m apart

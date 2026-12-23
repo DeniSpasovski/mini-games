@@ -24,8 +24,6 @@ import {
   renderGroup,
   sin,
   abs,
-  step,
-  fract,
 } from 'three/tsl';
 import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
 import { after } from '../../../../shared/gpu/hooks';
@@ -279,10 +277,6 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     const plough = furrow.w
       .mul(smoothstep(0.03, 0.08, dot(splat, vec4(1)).sub(1)))
       .toVar();
-    // (the same sign with gravel in it: levelled fill)
-    const fill = plough.mul(smoothstep(0.08, 0.2, splat.w)).toVar();
-    plough.subAssign(fill);
-    const fillTint = vec3(0).toVar();
     const clods = float(0).toVar();
     const soilTone = vec3(1).toVar();
     const strawBits = float(0).toVar();
@@ -360,83 +354,6 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       const seedlings = plough.mul(w.y).mul(0.6).mul(green).toVar();
       w.x.assign(mix(w.x, 0.04, plough).add(seedlings));
       w.y.assign(max(0, float(1).sub(w.x).sub(w.z).sub(w.w)));
-    });
-    If(fill.greaterThan(0), () => {
-      const broadly = noise(p, 0.0081, 0.53);
-      const mid = noise(p, 0.034, 0.29).toVar();
-      const sand = smoothstep(
-        0.47,
-        0.6,
-        broadly.mul(0.65).add(mid.mul(0.35)),
-      ).toVar();
-      const grey = smoothstep(
-        0.48,
-        0.6,
-        noise(p, 0.0121, 0.11).mul(0.6).add(mid.mul(0.4)),
-      )
-        .mul(float(1).sub(sand))
-        .toVar();
-      const track = float(0).toVar();
-      for (const [i, dir] of [
-        furrow.xy,
-        vec2(
-          furrow.x.mul(0.5).sub(furrow.y.mul(0.866)),
-          furrow.y.mul(0.5).add(furrow.x.mul(0.866)),
-        ),
-      ].entries()) {
-        const side = vec2(dir.y.negate(), dir.x);
-        const al = dot(p, dir).toVar();
-        const lane = dot(p, side)
-          .add(sin(al.mul(0.045).add(1.3)).mul(4.5))
-          .add(sin(al.mul(0.13)).mul(1.6))
-          .div(9)
-          .toVar();
-        const own = fract(
-          sin(
-            lane
-              .floor()
-              .mul(12.9898)
-              .add(i * 4.1),
-          ).mul(43758.5453),
-        ).toVar();
-        const wide = abs(dot(g.dx, side))
-          .add(abs(dot(g.dy, side)))
-          .toVar();
-        const rut = abs(
-          abs(fract(lane).sub(0.5).mul(9).add(own.sub(0.5).mul(4.5))).sub(0.8),
-        );
-        track.assign(
-          max(
-            track,
-            float(1)
-              .sub(smoothstep(0.1, wide.add(0.36), rut))
-              .mul(step(0.3, own))
-              .mul(smoothstep(0.28, 0.46, mid.add(own).mul(0.5)))
-              .mul(float(1).sub(smoothstep(0.4, 1.5, wide))),
-          ),
-        );
-      }
-      const damped = smoothstep(0.6, 0.76, noise(p, 0.11, 0.37)).toVar();
-      fillTint.assign(
-        mix(
-          mix(vec3(0.29, 0.22, 0.13), vec3(0.5, 0.375, 0.2), sand),
-          vec3(0.17, 0.155, 0.13),
-          grey,
-        )
-          .mul(float(1).sub(track.mul(0.52)))
-          .mul(float(1).sub(damped.mul(0.42)))
-          .mul(noise(p, 0.41, 0.67).mul(0.6).add(0.7)),
-      );
-      const green = smoothstep(0.46, 0.6, noise(p, 0.017, 0.83))
-        .mul(smoothstep(0.47, 0.6, tufts()))
-        .mul(float(1).sub(track))
-        .mul(0.75)
-        .toVar();
-      const soil = sand.add(track).mul(0.3).add(0.55);
-      const stones = grey.mul(0.2).add(0.4);
-      const left = float(1).sub(green).div(soil.add(stones));
-      w.assign(mix(w, vec4(green, soil.mul(left), 0, stones.mul(left)), fill));
-      clods.subAssign(track.mul(0.06).add(damped.mul(0.05)).mul(fill));
     });
     /** The shader grass here: height (m), cover, tufts (`TurfDef`). */
     const blades = vec3(0).toVar();
@@ -543,15 +460,11 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         relief: 0.35,
         colour: (c) =>
           mix(
-            mix(
-              c
-                .mul(mix(vec3(1), w3(0.6, 0.52, 0.44), clamp(humus, 0, 1)))
-                .mul(soilTone),
-              w3(0.42, 0.33, 0.19),
-              strawBits,
-            ),
-            fillTint.mul(luma(c).div(GROUND_MEAN.soil)),
-            fill.mul(0.85),
+            c
+              .mul(mix(vec3(1), w3(0.6, 0.52, 0.44), clamp(humus, 0, 1)))
+              .mul(soilTone),
+            w3(0.42, 0.33, 0.19),
+            strawBits,
           ) as unknown as V3,
       },
       { scan: scanOf('rock'), weight: w.z as unknown as F, lift: 0.05 },
@@ -560,12 +473,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         weight: w.w as unknown as F,
         lift: 0.1,
         colour: (c) => {
-          const own = mix(
-            c,
-            fillTint.mul(luma(c).div(GROUND_MEAN.gravel)),
-            fill.mul(0.7),
-          );
-          if (far) return own as unknown as V3;
+          if (far) return c;
           // (close up the scan is magnified: once more at a third of the size)
           const k = float(1)
             .sub(smoothstep(6, 20, away))
@@ -582,7 +490,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
               ),
             );
           });
-          return own.mul(fine) as unknown as V3;
+          return c.mul(fine) as unknown as V3;
         },
       },
       {

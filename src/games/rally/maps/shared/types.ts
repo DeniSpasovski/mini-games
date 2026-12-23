@@ -557,11 +557,14 @@ export interface LandcoverDef {
      * stubble). Scatter rules with `crop` grow only there (world/terrain-gen.ts `cropAt`).
      */
     crops?: Partial<Record<Season, (string | null)[]>>;
-    /** Palette entries that are ploughed land: furrows along the strips, clods, straw and seedlings in the ground (its dirt >= 0.9). */
+    /**
+     * Palette entries that are ploughed land (their dirt >= 0.9): furrows along the strips, clods, straw and seedlings in
+     * the ground, rough and soft under the wheels (surface `plough`).
+     */
     ploughed?: number[];
+    /** Every parcel with its middle in this circle (x, z, radius) is the first of `ploughed`. */
+    ploughedRound?: [number, number, number];
   };
-  /** Covers that are levelled fill: pale trodden sand and gravel with wheel tracks and weeds (their gravel >= 0.33). */
-  fill?: string[];
   /**
    * Hand-drawn parcels painted over the baked raster (cells whose centre is inside `poly`, world x, z pairs): land the
    * open data gets wrong (vineyards mapped as orchard or missing). Each becomes a zone of its own with `angle`. `over` =
@@ -1698,6 +1701,8 @@ export interface ScatterRule {
   season?: Season[];
   /** Only on field parcels growing this crop in the map's season (`landcover.fields.crops`). */
   crop?: string;
+  /** Never on parcels with this one (`crop`): no bush in the middle of ploughed land. */
+  notCrop?: string;
   /** Only this far from the edge of a field parcel [min, max] (m; `landcover.fields`): hedgerows, field-edge tree lines. */
   fieldEdge?: [number, number];
   /** Keep away from `paths` (other roads / canals) edges (m). Default 1.5 for solid assets, 0.4 otherwise. */
@@ -2020,8 +2025,6 @@ export interface PropPlacement {
   scale?: number;
   /** Optional variant/seed. */
   variant?: number;
-  /** Colour multiplier (r, g, b, linear). */
-  tint?: [number, number, number];
   /**
    * A vehicle standing on its wheels: half its wheel base and half its track (m). It is pitched and rolled to the
    * ground under them (a sloping street) instead of standing level.

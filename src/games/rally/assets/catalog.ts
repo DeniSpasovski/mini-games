@@ -270,8 +270,6 @@ export const ASSET_CATALOG: AssetMeta[] = [
     fade: true,
     description:
       'A heap of earth dredged out of a ditch, 2.5-4 m long and 0.6-1 m high, with cut straw stems sticking out of it. No collision.',
-    // (hardly any of its own: it lets a map give a heap its colour)
-    tint: 0.01,
     variants: 4,
     // Near: the clods and the straw, with a shadow; far: a low mound of the same colours (one variant, one draw).
     lods: [

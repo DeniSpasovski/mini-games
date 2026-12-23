@@ -1244,6 +1244,7 @@ export class ScatterField {
           if (zone < 0 || !coverMask[zone]) continue;
         }
         if (rule.crop && this.ctx.cropAt?.(x, z) !== rule.crop) continue;
+        if (rule.notCrop && this.ctx.cropAt?.(x, z) === rule.notCrop) continue;
         if (rule.fieldEdge) {
           const e = this.ctx.fieldEdgeAt?.(x, z);
           if (e === undefined || e < rule.fieldEdge[0] || e > rule.fieldEdge[1])

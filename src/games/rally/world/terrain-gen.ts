@@ -3742,8 +3742,17 @@ export class TerrainGenerator {
           (across / 14) * Math.PI * 2 + 1.7 * nz.noise2(along / 60, 3.1),
         );
       // the balk between parcels: a weedy raised strip the plough leaves
-      const edge = this.parcelAt(x, z).edge;
+      const { entry, edge } = this.parcelAt(x, z);
       v += 0.1 * Math.max(0, 1 - (edge / 1.3) ** 2) ** 2;
+      // ploughed land: the passes' ridges and open furrows, heaved clods between
+      if (f.ploughed?.includes(entry))
+        v +=
+          smoothstep(1, 3, edge) *
+          (0.06 *
+            Math.sin(
+              (across / 3.3) * Math.PI * 2 + 2.2 * nz.noise2(along / 14, 8.7),
+            ) +
+            0.16 * nz.fbm(x / 2.9 + 11.7, z / 2.9 + 5.3, 2));
     } else {
       // tussocks and hummocks, 1.5 - 3 m across
       v += 0.18 * nz.fbm(x / 2.3 - 7.7, z / 2.3 + 3.3, 2);
@@ -3952,7 +3961,7 @@ export class TerrainGenerator {
       if (near) this.paintLitter(x, z, roadDist - roadHw, gravel, out);
       if (near) this.paintSoftVerge(x, z, roadDist - roadHw, out);
       if (near) this.paintGravelVerge(x, z, roadDist - roadHw, out);
-      this.markBare(x, z, out);
+      this.markPloughed(x, z, out);
       return;
     }
     let dirt = smoothstep(0.15, 0.55, n) * 0.85;
@@ -4690,6 +4699,14 @@ export class TerrainGenerator {
     const o = this.parcelTmp;
     o.entry = hash3(col * 4 + sub, row, 11, seed) % f.palette.length;
     o.edge = Math.min(fu * w, (1 - fu) * w, fv * L, (1 - fv) * L);
+    if (f.ploughed && f.ploughedRound) {
+      // (the parcel's middle, its wavy edges left out)
+      const [px, pz, r] = f.ploughedRound;
+      const cu = (col + (sub + 0.5) / k) * band;
+      const cv = (row + 0.5 - h01(col, sub, 7)) * L;
+      if (Math.hypot(cv * ca - cu * sa - px, cv * sa + cu * ca - pz) < r)
+        o.entry = f.ploughed[0];
+    }
     return o;
   }
 
@@ -4707,32 +4724,26 @@ export class TerrainGenerator {
     return o;
   }
 
-  private fillZones?: Uint8Array;
   /**
-   * Ploughed land (`landcover.fields.ploughed`) and levelled fill (`landcover.fill`) tell the ground shader so by weights
-   * that add up to 1.1 (any other ground: 1 at most); fill is the one with gravel in it. Only where the soil already is
-   * the most of it, so no surface changes for the wheels.
+   * Ploughed land (`landcover.fields.ploughed`) tells the ground shader and the wheels so by weights that add up to 1.1
+   * (any other ground: 1 at most).
    */
-  private markBare(x: number, z: number, out: Float32Array | number[]): void {
-    const lc = this.map.landcover!;
-    const ploughed = lc.fields?.ploughed;
+  private markPloughed(
+    x: number,
+    z: number,
+    out: Float32Array | number[],
+  ): void {
+    const ploughed = this.map.landcover!.fields?.ploughed;
     const dirt = out[SPLAT_DIRT];
-    if ((!ploughed && !lc.fill) || dirt < 0.4) return;
+    if (!ploughed || dirt < 0.4) return;
     const zone = this.landcover!.zoneAt(x, z);
-    if (zone < 0) return;
-    this.fillZones ??= this.landcover!.zoneMask(lc.fill ?? []);
-    if (this.fillZones[zone]) {
-      const k = 0.05 * smoothstep(0.2, 0.32, out[SPLAT_GRAVEL]);
-      out[SPLAT_DIRT] += k;
-      out[SPLAT_GRAVEL] += k;
-    } else if (ploughed && this.fieldZones![zone] && dirt > 0.6) {
-      const { entry, edge } = this.parcelAt(x, z);
-      if (ploughed.includes(entry))
-        out[SPLAT_DIRT] = Math.min(
-          1,
-          dirt + 0.1 * smoothstep(0.6, 0.85, dirt) * smoothstep(0.8, 2, edge),
-        );
-    }
+    if (zone < 0 || !this.fieldZones![zone]) return;
+    const { entry, edge } = this.parcelAt(x, z);
+    if (!ploughed.includes(entry)) return;
+    const k = smoothstep(0.4, 0.65, dirt) * smoothstep(0.8, 2, edge);
+    for (let i = 0; i < 4; i++) out[i] *= 1 - k;
+    out[SPLAT_DIRT] += k;
+    out[SPLAT_GRASS] += 0.1 * k;
   }
 
   /** Distance (m) from (x, z) to the edge of its field parcel (`landcover.fields`), undefined off the field covers. */
@@ -4800,7 +4811,14 @@ export class TerrainGenerator {
       : best === SPLAT_ROCK
         ? 'rock'
         : best === SPLAT_DIRT
-          ? 'dirt'
+          ? // (`markPloughed`)
+            bestW +
+              splat[SPLAT_GRASS] +
+              splat[SPLAT_ROCK] +
+              splat[SPLAT_GRAVEL] >
+            1.04
+            ? 'plough'
+            : 'dirt'
           : 'grass';
   }
 }

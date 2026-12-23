@@ -43,6 +43,7 @@ export type SurfaceId =
   | 'tarmac'
   | 'tarmac_gravel'
   | 'mud'
+  | 'plough'
   | 'snow'
   | 'asphalt_city'
   | 'concrete'
@@ -155,6 +156,22 @@ export const SURFACES: Record<SurfaceId, SurfaceDef> = {
     dust: 0.35,
     dustColor: 0xa99f8c,
     loose: 0.35,
+  },
+  // Ploughed land: loose clods that give under the wheel. Drags hard, but never holds a car for good.
+  plough: {
+    id: 'plough',
+    name: 'Ploughed field',
+    mu: 0.68,
+    slide: 0.88,
+    peakSlip: 0.2,
+    peakAngle: 12,
+    rolling: 0.11,
+    bump: 0.035,
+    rough: 1,
+    heat: 0.55,
+    dust: 1,
+    dustColor: 0x8d7457,
+    loose: 1,
   },
   mud: {
     id: 'mud',

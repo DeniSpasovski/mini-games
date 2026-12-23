@@ -1936,7 +1936,6 @@ export class World implements GroundProvider {
         z,
         rotY,
         scale: p.scale ?? 1,
-        ...(p.tint ? { tint: p.tint } : {}),
         tiltX: ground.tiltX,
         tiltZ: ground.tiltZ,
       };
