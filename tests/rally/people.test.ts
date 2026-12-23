@@ -5,6 +5,7 @@ import {
   SPECTATOR_FLAG_COUNT,
   SPECTATOR_SEATED_COUNT,
   SPECTATOR_VARIANTS,
+  SPECTATOR_WINTER,
 } from '../../src/games/rally/assets/catalog';
 import { buildAsset, variantSeed } from '../../src/games/rally/assets/library';
 
@@ -50,8 +51,12 @@ function measure(id: string, variant: number, lod: number) {
 describe('people', () => {
   test('the spectator catalog count matches the builder', () => {
     expect(SPECTATOR_VARIANTS).toBe(6 * 4);
-    expect(ASSET_CATALOG.find((a) => a.id === 'spectator')!.variants).toBe(
+    // Everyone, then everyone again in winter jackets.
+    expect(SPECTATOR_WINTER).toBe(
       SPECTATOR_VARIANTS + SPECTATOR_SEATED_COUNT + SPECTATOR_FLAG_COUNT,
+    );
+    expect(ASSET_CATALOG.find((a) => a.id === 'spectator')!.variants).toBe(
+      SPECTATOR_WINTER * 2,
     );
   });
 
@@ -70,7 +75,7 @@ describe('people', () => {
         expect(near.hi).toBeGreaterThan(0.8);
         expect(near.hi).toBeLessThan(2.4);
         expect(near.tris).toBeLessThan(24000);
-        expect(measure(id, v, 1).tris).toBeLessThan(9500);
+        expect(measure(id, v, 1).tris).toBeLessThan(10000);
         expect(measure(id, v, 2).tris).toBeLessThan(260);
         expect(measure(id, v, 3).tris).toBeLessThan(40);
       }

@@ -31,7 +31,7 @@ import { newLakeQuery, type Lakes } from './lakes';
 import { newPathQuery, type Landcover, type PathNetwork } from './real-data';
 import { newRoadQuery, type Road, type RoadQuery } from './road';
 import { PEOPLE_ASSETS } from './corner-fans';
-import { fanVariant } from './fan-variants';
+import { fanVariant, settleLowFan } from './fan-variants';
 import { outcropRow } from './outcrops';
 import { splitRuns, tapeRun } from './tape';
 import { inPolygon } from './v2/alignment';
@@ -1147,6 +1147,7 @@ export class ScatterField {
           ...(weight !== 1 ? { weight } : {}),
           ...(deep ? { deep } : {}),
         };
+        settleLowFan(inst, (gx, gz) => ground.height(gx, gz));
         const hero = tree ? this.ctx.heroTrees : undefined;
         const swap = hero?.swap[rule.asset];
         const index = tree ? hash3(cx, cz, ri * 65536 + i, 0x7ee5) : 0;
