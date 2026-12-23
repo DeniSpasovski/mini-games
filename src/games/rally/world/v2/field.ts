@@ -339,18 +339,51 @@ function retainedTop(w: Way, side: 0 | 1, p: Projection): number {
   return t[a] + (t[c] - t[a]) * (c === a ? 0 : p.f);
 }
 
+/**
+ * The ways near a point, each with its projection. Refilled at every query and never emptied: a `Map` leaves its old
+ * table behind at each `clear`, which keeps the projections alive until the next full garbage collection (a hitch
+ * every few seconds' drive).
+ */
+class NearWays implements Iterable<[number, Projection]> {
+  size = 0;
+  private readonly ways: number[] = [];
+  private readonly at: Projection[] = [];
+
+  /** `way` is not in the list yet. */
+  add(way: number, p: Projection): void {
+    this.ways[this.size] = way;
+    this.at[this.size++] = p;
+  }
+
+  get(way: number): Projection | undefined {
+    for (let i = 0; i < this.size; i++)
+      if (this.ways[i] === way) return this.at[i];
+    return undefined;
+  }
+
+  [Symbol.iterator](): Iterator<[number, Projection]> {
+    let i = 0;
+    return {
+      next: () =>
+        i < this.size
+          ? { done: false, value: [this.ways[i], this.at[i++]] }
+          : { done: true, value: undefined },
+    };
+  }
+}
+
 export class NetField {
   /** Every way segment the grids list (by id): its way, sample and geometry, for `closest`. */
   private segTable = new SegTable();
   private segs = new Grid<number>(16);
   /** The same segments indexed by their sections only (no daylight reach): footprint queries. */
   private fsegs = new Grid<number>(8);
-  private fbest = new Map<number, Projection>();
+  private fbest = new NearWays();
   private jgrid = new Grid<number>(32);
   /** The junctions again, by their outline + BETWEEN_MAX: an island's sides (`ISLAND_GAP`). */
   private jnear = new Grid<number>(32);
   private armH: ArmH[][] = [];
-  private best = new Map<number, Projection>();
+  private best = new NearWays();
 
   constructor(
     readonly net: Network,
@@ -679,8 +712,8 @@ export class NetField {
     const best = this.best;
     const fx = this.fx;
     const fz = this.fz;
-    this.fbest = new Map();
-    this.best = new Map();
+    this.fbest = new NearWays();
+    this.best = new NearWays();
     this.fx = NaN;
     let at: boolean;
     try {
@@ -1547,10 +1580,10 @@ export class NetField {
   }
 
   /** `mouthHeight`'s own nearest-segment answers (its callers may be walking `best`). */
-  private mouthBest = new Map<number, Projection>();
+  private mouthBest = new NearWays();
 
   /** Nearest segment per way near (x, z): fills `best` (way index -> projection). */
-  private nearest(x: number, z: number): Map<number, Projection> {
+  private nearest(x: number, z: number): NearWays {
     return this.closest(this.segs, this.best, x, z);
   }
 
@@ -1581,7 +1614,7 @@ export class NetField {
   }
 
   /** Nearest segment per way whose section (+ 1.5 m) may hold (x, z): the footprint queries. */
-  private nearestFoot(x: number, z: number): Map<number, Projection> {
+  private nearestFoot(x: number, z: number): NearWays {
     // (`top` then `slabAt` ask for the same point: the last answer is still in `fbest`)
     if (x === this.fx && z === this.fz) return this.fbest;
     this.fx = x;
@@ -1599,11 +1632,11 @@ export class NetField {
    */
   private closest(
     grid: Grid<number>,
-    best: Map<number, Projection>,
+    best: NearWays,
     x: number,
     z: number,
-  ): Map<number, Projection> {
-    best.clear();
+  ): NearWays {
+    best.size = 0;
     const ways = this.net.ways;
     const d2s = this.qd2;
     const segOf = this.qseg;
@@ -1645,7 +1678,7 @@ export class NetField {
         d: 0,
       });
       if (scaled(w)) pr.t = sectionT(w, pr.i, pr.f, pr.t);
-      best.set(wi, pr);
+      best.add(wi, pr);
     }
     return best;
   }
@@ -2590,7 +2623,7 @@ export class NetField {
     w: Way,
     k: number,
     p: Projection,
-    near: Map<number, Projection>,
+    near: NearWays,
   ): boolean {
     if (!w.stage && !w.corr) return false;
     const ut = Math.abs(p.t);
