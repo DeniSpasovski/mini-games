@@ -204,18 +204,20 @@ function grouped(
 
 /** What a variant is, for good (layout.ts `shapes`). */
 export function shapeRows(library: TreeLibrary): StorageBufferAttribute {
-  const { bounds, heights } = library.impostors!;
-  const rows = new Float32Array(heights.length * SHAPE_ROWS * 4);
-  for (const v of library.all()) {
+  const { bounds } = library.impostors!;
+  const all = library.all();
+  const rows = new Float32Array(all.length * SHAPE_ROWS * 4);
+  for (const v of all) {
     const s = v.info.sphere;
     const c = v.info.shadeCrown;
     rows.set(
       [
-        ...[s.cy, s.r, c.r[1], heights[v.slot]],
+        ...[s.cy, s.r, c.r[1], v.info.height],
         ...[c.c[0], c.c[1], c.c[2], c.r[0]],
         ...bounds[v.slot],
+        ...[v.slot, 0, 0, 0],
       ],
-      v.slot * SHAPE_ROWS * 4,
+      v.id * SHAPE_ROWS * 4,
     );
   }
   return new StorageBufferAttribute(rows, 4);
@@ -305,7 +307,7 @@ export class GpuTrees implements Trees {
   ) {
     this.renderer = renderer as unknown as WebGPURenderer;
     this.group.name = 'trees';
-    for (const v of library.all()) this.variants[v.slot] = v;
+    for (const v of library.all()) this.variants[v.id] = v;
     this.places = new TreePlaces(
       ROOM,
       this.variants.length,
@@ -402,9 +404,9 @@ export class GpuTrees implements Trees {
       return at;
     };
     const mainSlot = (v: LoadedVariant, part: number) =>
-      v.slot * MAIN_PARTS + part;
+      v.id * MAIN_PARTS + part;
     const castSlot = (v: LoadedVariant, part: number) =>
-      b.shadowSlot + v.slot * SHADOW_PARTS + part;
+      b.shadowSlot + v.id * SHADOW_PARTS + part;
 
     for (const list of grouped(variants, (v) => barkKind(v.def)).values()) {
       const m = new Merged(
@@ -571,7 +573,7 @@ export class GpuTrees implements Trees {
     return (row ? ROADSIDE : 0) | (hidden ? HIDDEN : 0);
   }
 
-  /** One tree's rows of the `trees` buffer; its variant slot. */
+  /** One tree's rows of the `trees` buffer; its variant. */
   private readonly row = (
     inst: ScatterInstance,
     data: Float32Array,
@@ -590,8 +592,8 @@ export class GpuTrees implements Trees {
     data[at + 8] = tree.hue * (lv.def.foliage.hueSpread ?? 1);
     data[at + 9] = tree.value;
     data[at + 10] = tree.phase;
-    data[at + 11] = lv.slot * 4 + this.flags(inst);
-    return lv.slot;
+    data[at + 11] = lv.id * 4 + this.flags(inst);
+    return lv.id;
   };
 
   /** Half as much room again: new buffers and meshes (the shaders are the same ones). */

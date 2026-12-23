@@ -140,8 +140,8 @@ export interface Tree {
   tint: N;
   phase: N;
   variant: N;
-  /** `SHAPE_ROWS` of its variant. */
-  shape(i: number): N;
+  /** `SHAPE_ROWS` of its variant (or of variant `of`). */
+  shape(i: number, of?: N): N;
   /** What of the dither it keeps, lo <= mask < hi. */
   range: N;
   keep: N;
@@ -166,7 +166,8 @@ export function treeRows(trees: N, shapes: N, id: N) {
     tint: t2.xy,
     phase: t2.z,
     variant,
-    shape: (i: number): N => shapes.element(variant.mul(SHAPE_ROWS).add(i)),
+    shape: (i: number, of: N = variant): N =>
+      shapes.element(uint(of).mul(SHAPE_ROWS).add(i)),
   };
 }
 
@@ -803,8 +804,9 @@ export function impostorNode(
   m.name = flat ? 'gpu tree impostors far' : 'gpu tree impostors';
   m.positionNode = Fn(() => {
     const t = start(source);
-    const v0: N = t.shape(0).toVar();
-    const crown: N = t.shape(1).toVar();
+    const pic: N = t.shape(3).x.toVar();
+    const v0: N = t.shape(0, pic).toVar();
+    const crown: N = t.shape(1, pic).toVar();
     vLook.assign(vec4(t.tint, 1, 1));
     const centre: N = t.origin.add(vec3(0, v0.x.mul(t.scale), 0)).toVar();
     const toCam: N = normalize((cameraPosition as N).sub(centre)).toVar();
@@ -813,7 +815,7 @@ export function impostorNode(
     ).toVar();
     const up: N = cross(toCam, right).toVar();
     const r: N = v0.y.mul(t.scale).toVar();
-    const box: N = t.shape(2).toVar();
+    const box: N = t.shape(2, pic).toVar();
     const q: N = mix(
       box.xy,
       box.zw,
@@ -851,7 +853,7 @@ export function impostorNode(
       .min(IMPOSTOR_FRAMES - 2)
       .toVar();
     vCell.assign(vec4(f0, grid.sub(f0)));
-    vQuad.assign(vec4(q, float(t.variant.mul(uint(IMPOSTOR_LAYERS))), r));
+    vQuad.assign(vec4(q, pic.mul(IMPOSTOR_LAYERS), r));
     vQ.assign(t.q);
     vCrown.assign(
       vec4(

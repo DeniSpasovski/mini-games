@@ -3,9 +3,9 @@
  * them.
  *
  * - `trees`: TREE_ROWS vec4 a place, written as its scatter chunk streams in: foot xyz + scale (0 = empty); rotation
- *   quaternion; hue, value, wind phase, variant slot x 4 + flags (ROADSIDE, HIDDEN).
+ *   quaternion; hue, value, wind phase, variant id x 4 + flags (ROADSIDE, HIDDEN).
  * - `shapes`: SHAPE_ROWS vec4 a variant, for good: sphere centre height + radius, crown half height, height; crown
- *   centre + radius; the part of an impostor's frame it fills.
+ *   centre + radius; the part of an impostor's frame it fills; whose impostor it uses (rows 0-2 of that one place it).
  * - `rules`: RULE_ROWS vec4 a variant: LOD0 / LOD1 / thinning thresholds + hysteresis; fade time, where its lists start,
  *   how many trees it has, where its shadow lists start.
  * - `state`: 1 vec4 a place, the GPU's own: packed levels, fade, sprite keep share, wind gust.
@@ -14,10 +14,10 @@
  *   (5 u32 a slot: indexCount, instanceCount, firstIndex, baseVertex, firstInstance) of it.
  */
 export const TREE_ROWS = 3;
-export const SHAPE_ROWS = 3;
+export const SHAPE_ROWS = 4;
 export const RULE_ROWS = 2;
 
-/** Flags beside the variant slot: in the first row along the road; seen only through other trees. */
+/** Flags beside the variant: in the first row along the road; seen only through other trees. */
 export const ROADSIDE = 1;
 export const HIDDEN = 2;
 

@@ -14,7 +14,9 @@ import {
   impostorBounds,
   impostorChains,
   type ImpostorPixels,
+  maxLayers,
 } from './impostor';
+import { sharedPictures } from './pictures';
 import {
   barkGain,
   barkKind,
@@ -23,6 +25,7 @@ import {
   barkTexture,
   barkTileSize,
   coverageMips,
+  IMPOSTOR_LAYERS,
   impostorMaterial,
   primeSpriteTextures,
   spriteMaterial,
@@ -87,8 +90,10 @@ export interface LoadedVariant {
   quadEnds: Uint32Array;
   /** The crown's shadow caster (null: no foliage). */
   proxy: BufferGeometry | null;
-  /** Slot of its impostor in the library's shared texture array (`TreeLibrary.impostors`). */
+  /** Slot of its impostor in the library's shared texture array (`TreeLibrary.impostors`); two may share one (pictures.ts). */
   slot: number;
+  /** Its own number in the library: `slot`, or past the last slot where it shares another's. */
+  id: number;
   /** The crown's mean albedo as drawn (linear, from its impostor's views): world/far-forest.ts paints the canopy with it. */
   canopyColor: [number, number, number];
 }
@@ -349,11 +354,12 @@ export class TreeLibrary {
     return [...out];
   }
 
-  /** Load every variant of `species`; `report` gets 0..1 progress. */
+  /** Load every variant of `species`; `report` gets 0..1 progress, `layers` is the most texture layers the far pictures may take. */
   static async load(
     species: SpeciesDef[],
     renderer: WebGLRenderer,
     report: (f: number) => void = () => {},
+    layers = Infinity,
   ): Promise<TreeLibrary> {
     const lib = new TreeLibrary();
     const st = lib.stats;
@@ -397,6 +403,11 @@ export class TreeLibrary {
     const crowns: Crown[] = [];
     const heights: number[] = [];
     const baked: Promise<unknown>[] = [];
+    const picture = sharedPictures(
+      results.map((r) => r.g.info),
+      Math.floor(Math.min(layers, maxLayers(renderer)) / IMPOSTOR_LAYERS),
+    );
+    const all: LoadedVariant[] = [];
     for (const { def, i, key, g, impostor } of results) {
       const b0 = performance.now();
       const v = lib.build(def, g.info, g.meshes, impostor, renderer);
@@ -425,14 +436,23 @@ export class TreeLibrary {
       let list = lib.variants.get(def.name);
       if (!list) lib.variants.set(def.name, (list = []));
       list[i] = v.loaded;
-      v.loaded.slot = allPixels.length;
-      allPixels.push(v.pixels);
-      spheres.push(g.info.sphere);
-      crowns.push(g.info.shadeCrown);
-      heights.push(g.info.height);
-      bounds.push(impostorBounds(v.pixels));
+      if (picture[all.length] === all.length) {
+        v.loaded.slot = v.loaded.id = allPixels.length;
+        allPixels.push(v.pixels);
+        spheres.push(g.info.sphere);
+        crowns.push(g.info.shadeCrown);
+        heights.push(g.info.height);
+        bounds.push(impostorBounds(v.pixels));
+      }
+      all.push(v.loaded);
       report(++done / jobs.length);
     }
+    let id = allPixels.length;
+    all.forEach((v, k) => {
+      if (v.slot >= 0) return;
+      v.slot = all[picture[k]].slot;
+      v.id = id++;
+    });
     endBake();
     await Promise.all(baked);
     if (allPixels.length) {
@@ -514,6 +534,7 @@ export class TreeLibrary {
         quadEnds: quads.ends,
         proxy: crownProxy(meshes.sprites),
         slot: -1,
+        id: -1,
         canopyColor: meanAlbedo(pixels),
       },
       pixels,

@@ -308,6 +308,16 @@ export function impostorChains(px: ImpostorPixels): MipLevel[][] {
   return [r.main, r.companions[0], r.companions[1]];
 }
 
+/** Layers a texture array may have on this device (256 is all WebGL 2 and WebGPU promise). */
+export function maxLayers(renderer: WebGLRenderer): number {
+  const gl = glOf(renderer);
+  if (gl) return gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number;
+  const { backend } = renderer as unknown as {
+    backend: { device?: GPUDevice };
+  };
+  return backend.device?.limits.maxTextureArrayLayers ?? 256;
+}
+
 /** `ready`: chains made ahead (`impostorChains`) by impostor; the rest are made here. */
 export function impostorArray(
   renderer: WebGLRenderer,
