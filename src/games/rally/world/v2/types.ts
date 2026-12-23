@@ -306,6 +306,33 @@ export type PackId =
 /** A village wall's stone (`NetworkDef.masonry`): mortared rubble, large rough blocks, old weathered concrete. */
 export type Masonry = 'rubble' | 'block' | 'aged';
 
+/**
+ * A junction's real lines over the template's: stretches of a way (`stage`, or its OSM way id; `from` / `to` m along
+ * it) with a line left out or a dashed one added, and white lines ringing the islands of a channel.
+ */
+export interface PaintEdits {
+  /** `left` / `right`: that edge's line; `centre`: the one between them. */
+  bare?: {
+    way: string;
+    line: 'left' | 'right' | 'centre';
+    from?: number;
+    to?: number;
+  }[];
+  /** A dashed white line at lateral `t` (+ left): `dash` m painted every `every` m. */
+  dashed?: {
+    way: string;
+    t: number;
+    from: number;
+    to: number;
+    dash: number;
+    every: number;
+  }[];
+  /** Channels (a point near each one's middle, x, z) whose islands have a white line round them. */
+  ringed?: [number, number][];
+  /** White lines traced on the aerial (x, z polylines), on whatever is paved under them: a mouth's curved edge. */
+  traced?: number[][];
+}
+
 /** `NetworkDef.yards`. */
 export interface YardsDef {
   /** The area (x0, z0, x1, z1). */
@@ -786,6 +813,18 @@ export interface NetworkDef {
   bikeLanes?: number[][];
   /** Painted medians (NYC planimetric 360010 outlines, x, z): a yellow outline + hatch on the paving under each. */
   paintedMedians?: number[][];
+  /** Where the lines a road's template paints differ from the real ones (traced on the aerial), `PaintEdits`. */
+  paintEdits?: PaintEdits;
+  /**
+   * Channel islands built to a smaller budget: paving split only where its level bends, a planted island's rim drawn
+   * with its kerb stones (no concrete mesh of its own).
+   */
+  leanIslands?: boolean;
+  /**
+   * A road's retaining walls run on unbroken past a side road on the far side (rural walls); without it that land is
+   * graded, no wall along the mouth (city streets).
+   */
+  wallsPastMouths?: boolean;
   /**
    * Painted gores outside the survey plazas (x, z outlines traced on the aerial): a white outline and chevrons on the
    * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).

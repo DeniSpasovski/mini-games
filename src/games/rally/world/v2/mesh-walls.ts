@@ -757,9 +757,16 @@ function jointStep(
   kind: number,
 ): { dt: number; dTop: number } | undefined {
   const nd = net.nodes.get(w.nodes[end]);
-  if (!nd || nd.kind !== 'joint' || nd.ends.length !== 2) return undefined;
+  // (the two halves of a road running on through a T meet as at a joint, on the side no road joins)
+  const ends =
+    net.wallsPastMouths && nd?.through?.includes(w)
+      ? nd.ends.filter((e) => nd.through!.includes(e.way))
+      : nd?.kind === 'joint'
+        ? nd.ends
+        : [];
+  if (ends.length !== 2) return undefined;
   if (end ? w.merge1 : w.merge0) return undefined;
-  const o = nd.ends.find((e) => e.way !== w);
+  const o = ends.find((e) => e.way !== w);
   if (!o) return undefined;
   const q = o.way;
   const qs = ((end === 1) !== o.atEnd ? side : 1 - side) as 0 | 1;
