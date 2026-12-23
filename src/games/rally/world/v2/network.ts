@@ -825,6 +825,11 @@ export interface Way {
   merge1: boolean;
   /** The way each merge end runs into [start, end]. */
   into: [Way | null, Way | null];
+  /**
+   * ... whose lane runs on as one more lane of the road past the node (`Template.gainRight`): it never tapers in, it lies
+   * this far beside that road's line (m), their outer edges and lines flush.
+   */
+  laneOn?: [number?, number?];
   /** [start, end] is a branch of a split laid beside its sibling (`splitDecks`): it runs on beside it, not onto it. */
   split?: [boolean, boolean];
   /** Divided road: the stage road's station beside each sample (NaN where this way is no carriageway of it). */
@@ -3941,7 +3946,13 @@ export class Network {
         merges.push([b, host.e.way]);
       }
       if (merges.length !== arms.length - 2) continue;
-      for (const [b, host] of merges) this.setMerge(b.e.way, b.e.atEnd, host);
+      for (const [b, host] of merges) {
+        this.setMerge(b.e.way, b.e.atEnd, host);
+        const on = through.find((t) => t.e.way !== host)?.e.way;
+        if (on?.tpl.gainRight && on.sec.lanesF > host.sec.lanesF)
+          (b.e.way.laneOn ??= [])[b.e.atEnd ? 1 : 0] =
+            on.sec.paveR - b.e.way.sec.paveR;
+      }
       node.merge = true;
       if (patched) node.mergeThrough = through.map((t) => t.e);
     }
@@ -4826,8 +4837,11 @@ export class Network {
           if (crossing(qi, w.al.s[i])) continue;
           // a merge end runs edge to edge with its host, then tapers in under it over the last MERGE_TAPER m
           const s = w.al.s[i];
-          const dEnd =
-            w.into[0] === q ? s : w.into[1] === q ? w.al.length - s : Infinity;
+          // (a lay-by leaves and joins the same road: the nearer end)
+          const ends = [s, w.al.length - s].map((d, e) =>
+            w.into[e] === q ? d : Infinity,
+          );
+          const dEnd = Math.min(...ends);
           const merging = dEnd < Infinity;
           if (!merging && this.nearSharedNode(w, q, x[i], z[i], 45)) continue;
           // (eased back in beyond the crossing: no kink where the yielding starts again)
@@ -4872,11 +4886,13 @@ export class Network {
           // two kerbless roadways (a carriageway and the lane / service road beside it) keep a narrow gap with the
           // higher one's barrier in it; kerbed streets keep their whole sections apart
           const roadways = q.tpl.kerbH === 0 && w.tpl.kerbH === 0;
+          const laneOn = merging && w.laneOn?.[ends.indexOf(dEnd)];
           const need = merging
-            ? qSide +
-              wSide * (2 * smoothstep(0, MERGE_TAPER, dEnd) - 1) -
-              MERGE_OVERLAP -
-              (q.tpl.mergeOver ?? 0)
+            ? laneOn ||
+              qSide +
+                wSide * (2 * smoothstep(0, MERGE_TAPER, dEnd) - 1) -
+                MERGE_OVERLAP -
+                (q.tpl.mergeOver ?? 0)
             : sharesDeck(w, q)
               ? // (one roadbed: the two roadways edge to edge, nothing between them)
                 (qLeft ? q.sec.paveL : q.sec.paveR) +
@@ -4914,6 +4930,21 @@ export class Network {
       }
       smooth1d(held, 12 / STEP);
       const L = w.al.length;
+      // a lane that runs on past its merge end (`laneOn`) lies exactly beside the road up to it: the push held over 8 m
+      // put it over a metre too far out there. Its own window shrinks to the end.
+      for (const end of [0, 1] as const) {
+        if (w.laneOn?.[end] === undefined) continue;
+        const wide = held.slice();
+        for (let i = 0; i < n; i++) {
+          const d = end ? n - 1 - i : i;
+          const k = 1 - smoothstep(40, 70, d * STEP);
+          if (k <= 0) continue;
+          const r = Math.min(d, Math.round(8 / STEP), n - 1 - d);
+          let sum = 0;
+          for (let j = i - r; j <= i + r; j++) sum += off[j];
+          held[i] = wide[i] + (sum / (2 * r + 1) - wide[i]) * k;
+        }
+      }
       const n0 = this.nodes.get(w.nodes[0]);
       const n1 = this.nodes.get(w.nodes[1]);
       // a junction end holds (the push eases out to it); a joint (the same roadway continuing as another way) moves

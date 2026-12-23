@@ -99,7 +99,10 @@ const laidOf = (net: Network): Map<Way, Laid> => {
   let t = laidCache.get(net);
   if (!t) {
     const joints = [...net.nodes.values()].flatMap<[WayEnd, WayEnd]>((nd) => {
-      const [a, b, c] = nd.ends;
+      // (a ramp merging there takes no part: the road runs on past it)
+      const [a, b, c] = nd.ends.filter(
+        (e) => !(nd.merge && (e.atEnd ? e.way.merge1 : e.way.merge0)),
+      );
       return nd.kind === 'joint' && b && !c && !a.way.stage && !b.way.stage
         ? [[a, b]]
         : [];
@@ -601,7 +604,10 @@ export function waySurface(
             tex && laid && laid.turn < 0
               ? 1 - p[c * 5 + 4]
               : p[c * 5 + (tex ? 4 : 3)],
-            tex && laid ? v0 * laid.turn + laid.at / texLength(tex) : v0,
+            // (a paving laid in metres: the metres run on, on ways drawn the same way)
+            laid && (tex || laid.turn > 0)
+              ? v0 * laid.turn + laid.at / (tex ? texLength(tex) : TEX)
+              : v0,
           );
           if (mouth) {
             const [x, z] = [p[c * 5], p[c * 5 + 2]];

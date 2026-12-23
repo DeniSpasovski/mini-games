@@ -366,6 +366,7 @@ export class World implements GroundProvider {
         this.road,
         levelled,
         map.network.wornEdges,
+        map.network.pathsKept ? this.gen.paths : undefined,
       );
     const worn = netField?.net.worn;
     const roadSink = worn
