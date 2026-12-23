@@ -60,6 +60,7 @@ import { RallySpotLightNode } from './cars';
 import { GpuGrass } from './grass';
 import { GpuParticles } from './particles';
 import { packAttributes } from './instancing';
+import { Unchanged } from './unchanged';
 import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
 import { GpuDepthOfField, GpuPostFx, LINEAR_FOG } from './post';
@@ -319,7 +320,14 @@ function shaderKey(m: Material): string {
   return `${m.customProgramCacheKey()}|${JSON.stringify(m.defines ?? null)}|${
     r
       ? [r, ...(r.more ?? [])]
-          .map((x) => x.kind + (x.data ? id(x.data as object) : ''))
+          .map(
+            (x) =>
+              x.kind +
+              (x.data
+                ? ((x.data as { sameShader?: string }).sameShader ??
+                  id(x.data as object))
+                : ''),
+          )
           .join() + (r.variants ? ' variants' : '')
       : ''
   }|${m.type === 'ShaderMaterial' ? id(m) : ''}|${m.userData.carEnv ? 'car' : ''}|${own}`;
@@ -327,6 +335,8 @@ function shaderKey(m: Material): string {
 
 class RallyRenderer extends WebGPURenderer {
   private nested = 0;
+  /** Set once the renderer has started (`prepare`). */
+  unchanged: Unchanged | null = null;
 
   render(scene: Scene, camera: Camera): void {
     // three moves skinned models once per browser frame: here once per picture, however many a browser frame draws.
@@ -358,6 +368,7 @@ class RallyRenderer extends WebGPURenderer {
       (Material & { isShadowPassMaterial?: boolean }) | null;
     if (over?.isShadowPassMaterial && material.allowOverride)
       args[4] = shadowTwin(material) ?? material;
+    if (this.unchanged?.draw(args)) return;
     super.renderObject(...args);
   }
 }
@@ -500,6 +511,7 @@ export async function prepare(antialias: boolean): Promise<void> {
   packBuffers(r);
   fineDerivatives(r);
   steady(r);
+  r.unchanged = new Unchanged(r);
   const nodes = (
     r as unknown as {
       _nodes: { getCustomProgramCacheKey(m: Material, s: Scene): string };

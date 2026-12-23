@@ -70,7 +70,10 @@ export function maxAnisotropy(renderer: WebGLRenderer): number {
 export interface GpuRecipe {
   /** Its builder in engine/gpu/materials.ts. */
   kind: string;
-  /** The uniforms and options the GLSL hook closes over. */
+  /**
+   * The uniforms and options the GLSL hook closes over. A shader for each, unless it has `sameShader`: materials with the
+   * same one share a shader, and the recipe reads the data of the material being drawn.
+   */
   data?: unknown;
   /** Its geometry holds every variant of an asset (`variantId`), each instance shows one (`instVariant`). */
   variants?: boolean;

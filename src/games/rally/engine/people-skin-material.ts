@@ -66,7 +66,7 @@ export function bodySkinMaterial(
     uMask: { value: t?.mask ?? null },
     uSkinMul: { value: mul },
   };
-  gpuMaterial(m, 'skin', u);
+  gpuMaterial(m, 'skin', { ...u, sameShader: t?.mask ? ' masked' : ' plain' });
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     Object.assign(shader.uniforms, u);

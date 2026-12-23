@@ -1,4 +1,4 @@
-import type { DataArrayTexture, Texture } from 'three';
+import type { Color, DataArrayTexture, Material, Texture } from 'three';
 import type { NodeBuilder, NodeMaterial } from 'three/webgpu';
 import {
   abs,
@@ -32,6 +32,7 @@ import {
   smoothstep,
   step,
   texture,
+  uniform,
   uv,
   varyingProperty,
   vec2,
@@ -44,6 +45,7 @@ import { after, gradientNoise, plainColour } from './hooks';
 import { before, instanceOf } from './instancing';
 import { lightEnd } from './lights';
 import { litterOn, type LitterData } from './litter';
+import { gpuRecipe } from './switch';
 import { floorNoise, uniformOf, ws, type F, type V2, type V3 } from './world';
 
 /** Buildings, structures, cards, people and other props: what each material's own GLSL hook did, made for WebGPU. */
@@ -558,16 +560,26 @@ export function handFlag(node: NodeMaterial, d: { time: Value<number> }): void {
     materialEmissive.add(colour.rgb.mul(0.45));
 }
 
+interface SkinData {
+  uMask: Value<Texture | null>;
+  uSkinMul: Value<Color>;
+}
+
 /** Skin tone over a painted body, the eyes and teeth left white by the mask (engine/people-skin-material.ts). */
-export function skin(
-  node: NodeMaterial,
-  d: { uMask: Value<Texture | null>; uSkinMul: Value },
-): void {
+export function skin(node: NodeMaterial, d: SkinData): void {
   if (!d.uMask.value) return;
-  const mask = texture(d.uMask.value);
+  // One shader for every tone (`sameShader`): tone and mask are those of the material being drawn.
+  const own = (f: { material: Material }) =>
+    (gpuRecipe(f.material)?.data as SkinData | undefined) ?? d;
+  const mask = texture(d.uMask.value).onObjectUpdate(
+    ((f: { material: Material }) => own(f).uMask.value) as never,
+  ) as unknown as ReturnType<typeof texture>;
+  const tone = uniform(d.uSkinMul.value.clone()).onObjectUpdate(
+    ((f: { material: Material }) => own(f).uSkinMul.value) as never,
+  );
   after(node, 'setupDiffuseColor', () => {
     colour.rgb.mulAssign(
-      mix(uniformOf(d.uSkinMul, 'vec3'), vec3(1), mask.sample(uv()).r),
+      mix(tone, vec3(1), (mask.sample(uv()) as unknown as { r: F }).r),
     );
   });
 }
