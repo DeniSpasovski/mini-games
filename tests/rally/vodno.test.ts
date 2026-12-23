@@ -58,6 +58,7 @@ import {
 } from '../../src/games/rally/maps/vodno/surface';
 import { distance as polygonDistance } from '../../src/games/rally/world/pads';
 import {
+  CROSSROAD_PAINT,
   BANK,
   JUNCTION,
   laneExtra,
@@ -1090,6 +1091,7 @@ describe('vodno start street and first crossroad', () => {
     const world = baseWorld();
     expect(vodnoBase.road.markings).toEqual([
       ...MARKINGS,
+      ...CROSSROAD_PAINT,
       ...PATCHES,
       ...JUNCTION_PAINT,
     ]);

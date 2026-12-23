@@ -129,9 +129,23 @@ export interface PlainTile extends LineSet {
   tile: RoadTile;
 }
 
+/** A re-laid road's lines. */
+const FRESH_LINES = {
+  inset: 0.18,
+  width: 0.14,
+  tone: 0.92,
+  period: 7,
+  fresh: true,
+  left: 'solid',
+  centre: 'solid',
+  right: 'solid',
+  lane: [[0, 3]],
+} as const satisfies LineSet;
+
 /**
  * Line sets a property span can give a stretch of road (`RoadProps.lines`) whatever it is paved with: `white` = plain
- * worn white paint (v1 road markings' look), solid edges and centre, 2 m dashes 3 m apart between lanes.
+ * worn white paint (v1 road markings' look), solid edges and centre, 2 m dashes 3 m apart between lanes; `fresh` = a re-laid road's crisp lines
+ * (`road_tarmac_new`'s own).
  */
 export const LINE_SETS = {
   white: {
@@ -144,6 +158,7 @@ export const LINE_SETS = {
     right: 'solid',
     lane: [[0, 2]],
   },
+  fresh: FRESH_LINES,
 } as const satisfies Record<string, LineSet>;
 export type LineSetId = keyof typeof LINE_SETS;
 
@@ -270,15 +285,7 @@ export const SURFACINGS: Readonly<Record<SurfacingId, Surfacing>> = {
     ),
     plain: {
       tile: 'road_tarmac_new_plain',
-      inset: 0.18,
-      width: 0.14,
-      tone: 0.92,
-      period: 7,
-      fresh: true,
-      left: 'solid',
-      centre: 'solid',
-      right: 'solid',
-      lane: [[0, 3]],
+      ...FRESH_LINES,
     },
   },
   road_tarmac_new_plain: tile(

@@ -77,7 +77,10 @@ describe('roads 2.5: stage lines', () => {
     const net = new World(map).gen.net!;
     const w = net.stage;
     // (Vodno's first crossroad: two lanes uphill, the downhill lane 3.2 m from the left edge, a double centre line)
-    const pr = w.props.at(420);
+    const pr = w.props.at(405);
+    // (... which parts round the turn lane: one line on either side of it)
+    expect(pr.centre).toBe('double');
+    expect(w.props.at(420).centre ?? 'single').toBe('single');
     expect(pr.lanes).toEqual([2, 1]);
     expect(pr.lines).toBe('white');
     expect(w.props.at(446).gap).toBe('left');
