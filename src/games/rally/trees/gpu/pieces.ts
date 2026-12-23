@@ -63,7 +63,7 @@ import {
 /**
  * Near trees a piece at a time (spec: trees/Lod.md#pieces). A tree with full branches or near sprites is not a draw of its
  * whole mesh: `expand` cuts it into runs of RUN leaf cards and tube rings, and a pass over every one of those lists the
- * ones in view, thick enough to see and not thinned away. A card is 2 triangles and a ring 6 to 16, their vertices read
+ * ones in view, thick enough to see and not thinned away. A card is 2 triangles and a ring 6 to 24, their vertices read
  * out of storage buffers (`Shape`).
  */
 
@@ -75,8 +75,8 @@ const LEAF_ROOM = 160 * 1024;
 const WOOD_ROOM = 64 * 1024;
 const CARD_ROWS = 7;
 const WOOD_FLOATS = 15;
-/** Sides a tube has (trees/mesh.ts SIDES). */
-const SIDES = [3, 4, 6, 8];
+/** Sides a tube has (trees/mesh.ts SIDES, FINE_SIDES). */
+const SIDES = [3, 4, 6, 8, 12];
 /**
  * A ring is drawn once it is this many pixels wide, each at a number of its own between the two, and never narrower than
  * WIDE pixels: thinner, it breaks into dots (the rule the shader grass has for its stems).
@@ -260,7 +260,10 @@ export class TreePieces {
     const info = new Uint32Array(slots * 2);
     for (let s = 0; s < slots; s++)
       info.set(
-        [s < styles.length ? 6 : SIDES[(s - styles.length) % 4] * 6, starts[s]],
+        [
+          s < styles.length ? 6 : SIDES[(s - styles.length) % SIDES.length] * 6,
+          starts[s],
+        ],
         s * 2,
       );
     const infoB = storage(
@@ -421,7 +424,10 @@ export class TreePieces {
         () => {
           const bark: N = ofB.element(r.w.mul(2).add(1)).y;
           put(
-            uint(styles.length).add(bark.mul(4)).add(uint(c.z)).toVar(),
+            uint(styles.length)
+              .add(bark.mul(SIDES.length))
+              .add(uint(c.z))
+              .toVar(),
             WOOD_ROOM,
             r,
             unit,
@@ -563,7 +569,7 @@ export class TreePieces {
         }
         add(
           `${kind} ${sides}`,
-          styles.length + k * 4 + j,
+          styles.length + k * SIDES.length + j,
           blank(2 * (sides + 1), index),
           woodNode(source, kind, ring),
           'lod0',

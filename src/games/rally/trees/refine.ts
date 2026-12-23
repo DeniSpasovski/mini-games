@@ -23,7 +23,7 @@ import type { SpeciesDef } from './species';
  */
 
 /** Bump when `refine` or the numbers below change what grows: the cached variants regenerate. */
-const FINE_VERSION = 1;
+const FINE_VERSION = 2;
 /** Branch triangles a fine tree may have: this many times its plain budget, up to a most. */
 const FINE_TRIANGLES: [number, number] = [6, 15000];
 /** The thinnest twig (m), and the leaf points a crown keeps at least room for. */
@@ -32,17 +32,33 @@ const FINE_SPRITES = 1400;
 /** Broadleaf leaf points left without a branchlet: the sky shows between the sprays. */
 const BARE_POINTS = 0.45;
 
-/** Conifers whose needle bursts turn into painted boughs: the image and its size (m). */
-const BOUGHS: Readonly<
-  Record<string, { leaf: 'fir' | 'bough'; spriteSize: number }>
-> = {
-  Pine: { leaf: 'bough', spriteSize: 1.5 },
-  'Plantation pine': { leaf: 'bough', spriteSize: 1.3 },
-  'Black pine': { leaf: 'bough', spriteSize: 1.6 },
-  'Tall black pine': { leaf: 'bough', spriteSize: 0.95 },
-  Hemlock: { leaf: 'fir', spriteSize: 1.7 },
-  Spruce: { leaf: 'fir', spriteSize: 1.7 },
+interface Boughs {
+  /** The painted bough and its length on a long limb (m). */
+  leaf: 'fir' | 'bough';
+  spriteSize: number;
+  /** Share of the boughs left out: the sky shows between the limbs. */
+  open: number;
+  /** Share of a limb next to the trunk without any. */
+  inner: number;
+}
+
+/** Conifers whose needle bursts turn into painted boughs. */
+const BOUGHS: Readonly<Record<string, Boughs>> = {
+  Pine: { leaf: 'bough', spriteSize: 1.25, open: 0, inner: 0 },
+  'Plantation pine': { leaf: 'bough', spriteSize: 1.1, open: 0, inner: 0 },
+  'Black pine': { leaf: 'bough', spriteSize: 1.35, open: 0, inner: 0 },
+  'Tall black pine': { leaf: 'bough', spriteSize: 0.9, open: 0, inner: 0 },
+  Hemlock: { leaf: 'fir', spriteSize: 1.35, open: 0.22, inner: 0.1 },
+  Spruce: { leaf: 'fir', spriteSize: 1.35, open: 0.12, inner: 0.08 },
 };
+/**
+ * A bough's length (m) by its limb's: BOUGH_LIMB[0] + BOUGH_LIMB[1] x limb, a BOUGH_TIP shorter at the limb's end, so the
+ * short limbs of a top carry short boughs and it ends in a point.
+ */
+const BOUGH_LIMB = [0.22, 0.42];
+const BOUGH_TIP = 0.45;
+/** The boughs at the top of the leader (m). */
+const LEADER_BOUGH = 0.45;
 
 export const isBough = (def: SpeciesDef): boolean =>
   def.foliage.leaf === 'fir' || def.foliage.leaf === 'bough';
@@ -75,7 +91,9 @@ export function fineOf(def: SpeciesDef): SpeciesDef {
       maxSprites: Math.max(maxSprites, FINE_SPRITES),
       foliage: {
         ...foliage,
-        ...(bough ?? { spriteSize: spriteSize * spraySize(def) }),
+        ...(bough
+          ? { leaf: bough.leaf, spriteSize: bough.spriteSize }
+          : { spriteSize: spriteSize * spraySize(def) }),
       },
       fine: {
         version: FINE_VERSION,
@@ -122,18 +140,22 @@ function continuations(segs: readonly Segment[]): Int32Array {
   return next;
 }
 
+interface Curves {
+  segments: Segment[];
+  /** Of each old segment: the piece that ends where it did, and how many it became (they follow each other). */
+  last: Int32Array;
+  pieces: Int32Array;
+}
+
 /**
- * Every segment as a few on a curve through its joints, the finer orders a little crooked; `last[i]` = the piece that
- * ends where segment i did. The joints stay, so LOD1's straight segments lie on it.
+ * Every segment as a few on a curve through its joints, the finer orders a little crooked. The joints stay, so LOD1's straight segments lie on it.
  */
-function curved(
-  old: readonly Segment[],
-  seed: number,
-): { segments: Segment[]; last: Int32Array } {
+function curved(old: readonly Segment[], seed: number): Curves {
   const dir = old.map((s) => norm(sub(s.end, s.start)));
   const next = continuations(old);
   const segments: Segment[] = [];
   const last = new Int32Array(old.length);
+  const pieces = new Int32Array(old.length);
   old.forEach((s, i) => {
     const length = len(sub(s.end, s.start));
     const p = s.parent;
@@ -146,6 +168,15 @@ function curved(
     const t1 = next[i] >= 0 ? norm(madd(dir[i], dir[next[i]], 1)) : dir[i];
     const n = p < 0 ? 1 : length > 0.9 ? 4 : length > 0.35 ? 3 : 2;
     const crook = Math.min(0.1 * length, 0.12);
+    // The wood is one piece: a branch starts as thick as what it runs on from, a side limb swells into its parent.
+    const swell =
+      p < 0
+        ? 0
+        : goesOn
+          ? old[p].r1 - s.r0
+          : Math.max(0, Math.min(SWELL * s.r0, 0.9 * old[p].r1) - s.r0);
+    const radius = (u: number) =>
+      s.r0 + (s.r1 - s.r0) * u + swell * (1 - u) * (1 - u) * (1 - u);
     let parent = p < 0 ? -1 : last[p];
     let start = s.start;
     for (let k = 1; k <= n; k++) {
@@ -164,8 +195,8 @@ function curved(
         ...s,
         start,
         end,
-        r0: s.r0 + (s.r1 - s.r0) * v,
-        r1: s.r0 + (s.r1 - s.r0) * u,
+        r0: radius(v),
+        r1: radius(u),
         parent,
         dist: s.dist + length * v,
         branchDist: s.branchDist + length * v,
@@ -174,32 +205,82 @@ function curved(
       start = end;
     }
     last[i] = parent;
+    pieces[i] = n;
   });
-  return { segments, last };
+  return { segments, last, pieces };
 }
+
+/** How much thicker a side limb is where it leaves its parent. */
+const SWELL = 1.45;
 
 /** Nodes of a branchlet and its thickness (m) at the foot. */
 const NODES = 3;
 const BRANCHLET = 0.007;
 
+/** A conifer's leaf points as boughs along their limbs. */
+function boughs(
+  sk: Skeleton,
+  def: SpeciesDef,
+  seed: number,
+  { segments, last, pieces }: Curves,
+): LeafPoint[] {
+  const segs = sk.segments;
+  const { open, inner } = BOUGHS[def.name];
+  const { spriteSize } = def.foliage;
+  // Each limb's length: how far its last segment ends along it.
+  const reach = new Map<number, number>();
+  const end = (s: Segment) => s.branchDist + len(sub(s.end, s.start));
+  for (const s of segs)
+    reach.set(s.branch, Math.max(reach.get(s.branch) ?? 0, end(s)));
+  const leaves: LeafPoint[] = [];
+  const count = sk.leaves.length;
+  sk.leaves.forEach((l, li) => {
+    if (l.segment < 0) {
+      leaves.push(l);
+      return;
+    }
+    const s = segs[l.segment];
+    if (s.order === 0) {
+      leaves.push({
+        ...l,
+        segment: last[l.segment],
+        size: LEADER_BOUGH / spriteSize,
+      });
+      return;
+    }
+    const limb = reach.get(s.branch)!;
+    // One where the plain burst was and one half way back along its segment. Each lies along its limb: its painted stem
+    // starts on the wood.
+    const to = last[l.segment];
+    const from = s.parent < 0 ? to : to - pieces[l.segment] + 1;
+    for (const [k, piece] of [to, (from + to) >> 1].entries()) {
+      if (k && piece === to) return;
+      const w = segments[piece];
+      const along = (w.branchDist + len(sub(w.end, w.start))) / limb;
+      const drop = unit(mix32(seed ^ 0xb0, li + k * count));
+      if (along < inner || (along < 0.95 && drop < open)) continue;
+      const length =
+        (BOUGH_LIMB[0] + BOUGH_LIMB[1] * limb) *
+        (1 - BOUGH_TIP * along * along);
+      leaves.push({
+        ...l,
+        segment: piece,
+        pos: w.end,
+        size: Math.min(1, length / spriteSize),
+      });
+    }
+  });
+  return leaves;
+}
+
 /** The skeleton of a fine species, from the plain one's. */
 export function refine(sk: Skeleton, def: SpeciesDef, seed: number): Skeleton {
   if (def.foliage.bare || !sk.leaves.length) return sk;
-  const { segments, last } = curved(sk.segments, seed);
+  const curves = curved(sk.segments, seed);
+  const { segments, last } = curves;
   const { height } = sk;
-  if (isBough(def)) {
-    // A bough lies along its limb: its painted stem starts on the wood.
-    const leaves = sk.leaves.map((l) => {
-      if (l.segment < 0) return l;
-      const s = sk.segments[l.segment];
-      return {
-        ...l,
-        segment: last[l.segment],
-        pos: s.order === 0 ? l.pos : s.end,
-      };
-    });
-    return { segments, leaves, height };
-  }
+  if (isBough(def))
+    return { segments, leaves: boughs(sk, def, seed, curves), height };
   const needles = def.foliage.kind === 'needles';
   const size = plainOf(def).foliage.spriteSize * (needles ? 1 : 0.95);
   const leaves: LeafPoint[] = [];
