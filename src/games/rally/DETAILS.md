@@ -623,7 +623,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Buildings:** placeholder boxes with stable ids (`buildings.csv`, viewer `?building=N`) or mesh buildings from the real
   footprints (`world/building-mesh.ts`). Box houses take wall / roof scans from one texture array (`engine/house-walls.ts`, UVs from the
   instance scale in the shader, which also keeps eaves, chimney and windows at their real size on any footprint; tiles in `engine/facades/`, `scripts/facades/bake.py`). A house is three instances (`world/buildings.ts` `buildingInstances`): the box, `house_windows` repeated along its walls and `house_door` on the ground at the front wall (downhill, else facing the nearest road). On Galichica / Petralica the share of rubble-stone houses
-  grows with height (`buildingInstance`).
+  grows with height (`buildingInstance`). New York houses (`BuildingDef.lot`, `maps/shared/lots.ts`; bake `scripts/realmap/nyc_buildings.py`): `world/period-building.ts` draws them by PLUTO class within 160 m of the stage.
 - **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`); each inflatable gantry is rigged like a real one (sandbags on the feet, four guy lines to sandbag anchors, a blower with its cable to a `generator`).
 - **Terrain by hand:** `terrain.pads` level the land round a lot (along the road: `frontage` + `lift`) or a house on a slope (a terrace: `PadDef.level`); the
   road's carve wins near the road, except under a `hold` pad (applied again over the road's embankment: a lot under the road behind a wall).

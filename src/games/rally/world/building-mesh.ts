@@ -1,18 +1,16 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  Group,
-  Mesh,
-  MeshStandardMaterial,
-  ShapeUtils,
-  Vector2,
-} from 'three';
+import { Group, MeshStandardMaterial, ShapeUtils, Vector2 } from 'three';
 import { hash3 } from '../../../shared/rng';
 import { layeredMaterial, textureArray } from '../engine/texture-array';
 import { facadePhotosReady, type FacadeId } from '../engine/facade-textures';
 import type { BuildingDef } from '../maps/shared/types';
-import { farShadowCaster } from './far-shadow';
+import { box, face, newAcc, rgb, toMesh, tri, type Acc } from './building-kit';
+import {
+  PERIOD_DRAWN,
+  PERIOD_LAYERS,
+  periodBuilding,
+  type PeriodOut,
+  type PeriodSite,
+} from './period-building';
 import type { World } from './world';
 import { inArea, type MeshArea } from './mesh-area';
 
@@ -78,59 +76,6 @@ const PALETTE: Record<NonNullable<BuildingDef['kind']>, string[]> = {
 const FLAT_ROOF = ['#585a5b', '#666664', '#4b4d50', '#70706c'];
 const GABLE_ROOF = ['#6a5a52', '#7a4a3a', '#555a60', '#8a6a52', '#4f4a48'];
 const EXTRA = '#8a8780';
-
-interface Acc {
-  pos: number[];
-  nor: number[];
-  col: number[];
-  uv: number[];
-  idx: number[];
-}
-const newAcc = (): Acc => ({ pos: [], nor: [], col: [], uv: [], idx: [] });
-
-const _c = new Color();
-function rgb(hex: string, k = 1): [number, number, number] {
-  _c.set(hex);
-  return [_c.r * k, _c.g * k, _c.b * k];
-}
-
-function tri(
-  a: Acc,
-  p: [number, number, number][],
-  n: [number, number, number],
-  c: [number, number, number][],
-  uv?: [number, number][],
-): void {
-  const v0 = a.pos.length / 3;
-  p.forEach((q, i) => {
-    a.pos.push(...q);
-    a.nor.push(...n);
-    a.col.push(...c[i]);
-    a.uv.push(...(uv ? uv[i] : [0, 0]));
-  });
-  for (let i = 0; i < p.length - 2; i++) a.idx.push(v0, v0 + i + 1, v0 + i + 2);
-}
-
-/** Quad/polygon `p` wound so its front faces along `n` (roof undersides and edges). */
-function face(
-  a: Acc,
-  p: [number, number, number][],
-  n: [number, number, number],
-  c: [number, number, number],
-): void {
-  const e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]];
-  const e2 = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
-  const cx = e1[1] * e2[2] - e1[2] * e2[1];
-  const cy = e1[2] * e2[0] - e1[0] * e2[2];
-  const cz = e1[0] * e2[1] - e1[1] * e2[0];
-  const q = cx * n[0] + cy * n[1] + cz * n[2] < 0 ? [...p].reverse() : p;
-  tri(
-    a,
-    q,
-    n,
-    q.map(() => c),
-  );
-}
 
 /** Facade wall quad a-b-c-d (outward normal (nx, nz)); bottom edge darker (fake AO). */
 function wall(
@@ -263,12 +208,27 @@ export function* buildingMeshJob(
   if (!list.length) return undefined;
   while (!facadePhotosReady) yield;
   const tiles = new Map<string, { walls: Map<FacadeId, Acc>; roof: Acc }>();
+  const houses = new Map<string, PeriodOut>();
   const ground = world.analytic;
+  const site: PeriodSite = {
+    ground: (x, z) => ground.height(x, z),
+    covered: (x, z, self) => world.buildings.coveredBy(x, z, self),
+    clear: (x, z) => !world.gen.netField?.occupied(x, z, 0.1),
+  };
   let n = 0;
   for (const b of list) {
     const kind = b.kind!;
     const h = hash3(b.id, 5, 11, world.map.seed) >>> 0;
     const ring = footprint(b);
+    const tk = `${Math.floor(b.x / TILE)},${Math.floor(b.z / TILE)}`;
+    // Near the road, a building with its city record is drawn as the house it is (period-building.ts).
+    if (b.lot && b.lot.dist < PERIOD_DRAWN && b.kind !== 'tomb') {
+      let out = houses.get(tk);
+      if (!out) houses.set(tk, (out = { shell: new Map(), trim: new Map() }));
+      periodBuilding(out, b, ring, site, world.map.seed);
+      if (++n % 60 === 0) yield;
+      continue;
+    }
     let lo = ground.height(b.x, b.z);
     let hi = lo;
     for (const [x, z] of ring) {
@@ -279,7 +239,6 @@ export function* buildingMeshJob(
     const yb = lo - 0.25;
     // eaves / flat roof level (a measured height from the lowest ground: at least a storey's door over the highest)
     const yw = b.hFromLow ? Math.max(lo + b.h, hi + 2.4) : hi + b.h;
-    const tk = `${Math.floor(b.x / TILE)},${Math.floor(b.z / TILE)}`;
     let tile = tiles.get(tk);
     if (!tile) tiles.set(tk, (tile = { walls: new Map(), roof: newAcc() }));
     // Tall slab blocks read as glass-and-concrete towers.
@@ -502,6 +461,19 @@ export function* buildingMeshJob(
     if (parts.length) group.add(toMesh(parts, mat));
     yield;
   }
+  if (houses.size) {
+    const house = houseMaterial();
+    for (const out of houses.values()) {
+      for (const [layers, casts] of [
+        [out.shell, true],
+        [out.trim, false],
+      ] as const) {
+        const parts = [...layers].map(([l, acc]) => [acc, l] as [Acc, number]);
+        if (parts.length) group.add(toMesh(parts, house, casts));
+      }
+      yield;
+    }
+  }
   return group;
 }
 
@@ -521,96 +493,13 @@ function buildingMaterial(): MeshStandardMaterial {
     metalness: 0,
   }));
 }
-
-function toMesh(parts: [Acc, number][], mat: MeshStandardMaterial): Mesh {
-  let nv = 0;
-  let ni = 0;
-  for (const [a] of parts) {
-    nv += a.pos.length / 3;
-    ni += a.idx.length;
-  }
-  const pos = new Float32Array(nv * 3);
-  const nor = new Float32Array(nv * 3);
-  const col = new Float32Array(nv * 3);
-  const uv = new Float32Array(nv * 2);
-  const layer = new Float32Array(nv);
-  const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-  let v = 0;
-  let i = 0;
-  for (const [a, l] of parts) {
-    pos.set(a.pos, v * 3);
-    nor.set(a.nor, v * 3);
-    col.set(a.col, v * 3);
-    uv.set(a.uv, v * 2);
-    const k = a.pos.length / 3;
-    layer.fill(l, v, v + k);
-    for (const q of a.idx) idx[i++] = q + v;
-    v += k;
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(pos, 3));
-  g.setAttribute('normal', new BufferAttribute(nor, 3));
-  g.setAttribute('color', new BufferAttribute(col, 3));
-  g.setAttribute('uv', new BufferAttribute(uv, 2));
-  g.setAttribute('layer', new BufferAttribute(layer, 1));
-  g.setIndex(new BufferAttribute(idx, 1));
-  g.computeBoundingSphere();
-  const m = new Mesh(g, mat);
-  m.castShadow = true;
-  farShadowCaster(m);
-  m.receiveShadow = true;
-  m.matrixAutoUpdate = false;
-  return m;
-}
-
-/** Axis-aligned box (rotated about Y by `angle` like the footprints) as plain coloured faces. */
-function box(
-  a: Acc,
-  cx: number,
-  cz: number,
-  w: number,
-  d: number,
-  y0: number,
-  y1: number,
-  angle: number,
-  c: [number, number, number],
-): void {
-  const ca = Math.cos(angle);
-  const sa = Math.sin(angle);
-  const P = (u: number, v: number, y: number): [number, number, number] => [
-    cx + u * ca - v * sa,
-    y,
-    cz + u * sa + v * ca,
-  ];
-  const hw = w / 2;
-  const hd = d / 2;
-  // Four sides (outward), then the top.
-  const corners: [number, number][] = [
-    [-hw, -hd],
-    [-hw, hd],
-    [hw, hd],
-    [hw, -hd],
-  ];
-  for (let i = 0; i < 4; i++) {
-    const [u0, v0] = corners[i];
-    const [u1, v1] = corners[(i + 1) % 4];
-    const p0 = P(u0, v0, y0);
-    const p1 = P(u1, v1, y0);
-    const e = [p1[0] - p0[0], p1[2] - p0[2]];
-    const l = Math.hypot(e[0], e[1]) || 1;
-    tri(
-      a,
-      [p0, p1, P(u1, v1, y1), P(u0, v0, y1)],
-      [-e[1] / l, 0, e[0] / l],
-      [c, c, c, c],
-    );
-  }
-  tri(
-    a,
-    [P(-hw, -hd, y1), P(-hw, hd, y1), P(hw, hd, y1), P(hw, -hd, y1)],
-    [0, 1, 0],
-    [c, c, c, c],
-  );
+let houses: MeshStandardMaterial | undefined;
+function houseMaterial(): MeshStandardMaterial {
+  return (houses ??= layeredMaterial(
+    textureArray(PERIOD_LAYERS, 512),
+    'houses',
+    { roughness: 0.9, metalness: 0 },
+  ));
 }
 
 function ring8(

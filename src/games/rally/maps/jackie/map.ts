@@ -4,6 +4,7 @@ import { forestFloor } from '../shared/forest-floor';
 import { chevronProps } from './chevrons';
 import westbound from './westbound.json';
 import { outlinePocket, replaceIsland } from '../shared/islands';
+import { withLots } from '../shared/lots';
 import { buildingsFromData } from '../shared/real-map';
 import type {
   HorizonDef,
@@ -105,6 +106,8 @@ import streetSpaceCypress from './street-space-cypress.json';
 import markings from './markings.json';
 import patches from './network-patches.json';
 import kewShapes from './landmarks/kew-shapes.json';
+import lots from './lots.json';
+import shapes3d from './shapes3d.json';
 import { jackieInfo as info } from './info';
 import { read as readBin } from '../../../../shared/data-bin';
 import { groundGrids } from '../shared/ground-bin';
@@ -767,7 +770,8 @@ export const jackieMap: MapDef = {
       },
     ],
   }),
-  buildings: buildingsFromData(data.buildings),
+  // (the city's record of each: year, class, floors, roof colour and, near the road, its 3-D shape)
+  buildings: withLots(buildingsFromData(data.buildings), lots, shapes3d),
   horizon: horizon as HorizonDef,
   terrain: {
     baseHeight: 0,

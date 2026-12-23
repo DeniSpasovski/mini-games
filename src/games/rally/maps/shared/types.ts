@@ -389,6 +389,25 @@ export interface PadDef {
   };
 }
 
+/** What the city knows about a building (New York: maps/shared/lots.ts). */
+export interface BuildingLot {
+  /** PLUTO building class, e.g. A5 (attached one-family), C1 (walk-up), G0 (garage); '' unknown. */
+  cls: string;
+  /** Year built, 0 unknown. */
+  year: number;
+  /** 1 detached, 2 semi-attached, 3 attached, 0 unknown. */
+  prox: number;
+  /** Direction the front faces (rad in the x-z plane, from +X towards +Z). */
+  front?: number;
+  /** Metres to the stage road. */
+  dist: number;
+  /**
+   * Walls and roofs from the city's 3-D model: polygons of flat x, z, h in decimetres, x / z from the footprint centre,
+   * h from the building's lowest ground.
+   */
+  shape?: { walls: number[][]; roofs: number[][] };
+}
+
 /** A building placed from a real footprint (oriented rectangle). */
 export interface BuildingDef {
   /** Stable number (ordered along the route when first baked): "stage 1 - building 12 - lat, lon". */
@@ -431,6 +450,8 @@ export interface BuildingDef {
   roof?: 'flat' | 'gable';
   /** The roof's colour where a reference shows it (else a grey or brown picked by id). */
   roofColor?: string;
+  /** The city's record of the building: drawn with its windows, door and details (world/period-building.ts). */
+  lot?: BuildingLot;
   /** Real footprint outline, flat [dx, dz, ...] relative to (x, z) in world axes (absent = the box w x d). */
   poly?: number[];
 }
