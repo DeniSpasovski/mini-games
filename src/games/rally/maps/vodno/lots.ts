@@ -61,11 +61,6 @@ const PAD_LIFT = -(SLAB + 0.1);
 const MOUTH_MARGIN = 0.8;
 /** The trail lot's fall from the road to its far end (m): a gentle slant, not the land's 6.5 m. */
 const TRAIL_FALL = 3;
-/**
- * The Sredno lots fall gently away from the road with the land (the owner: "slanted in real life"; the elevation data has
- * the land past their far ends ~2 m under their road ends): their frontage, extrapolated past the road's end, had them
- * climb 3-4 m to the far end and stand 5 m over the park there. A slant from local x 20 to their far ends (x 63), m.
- */
 /** A frontage line (x, z, ...) as a smooth curve through its points, about 1.5 m apart (Catmull-Rom). */
 function curve(pts: number[]): number[] {
   const n = pts.length / 2;
@@ -98,6 +93,11 @@ function curve(pts: number[]): number[] {
   out.push(at(n - 1, 0), at(n - 1, 1));
   return out;
 }
+/**
+ * The Sredno lots fall gently away from the road with the land (the owner: "slanted in real life"; the elevation data has
+ * the land past their far ends ~2 m under their road ends): their frontage, extrapolated past the road's end, had them
+ * climb 3-4 m to the far end and stand 5 m over the park there. A slant from local x 20 to their far ends (x 63), m.
+ */
 const srednoTilt = (lift: number): PadDef['tilt'] => ({
   from: toWorld(SREDNO_LOT, 20, 0) as [number, number],
   to: toWorld(SREDNO_LOT, 63, 0) as [number, number],

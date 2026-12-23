@@ -1,4 +1,4 @@
-import { ShapeUtils, Vector2 } from 'three';
+import { CylinderGeometry, Matrix4, ShapeUtils, Vector2 } from 'three';
 import type { StaticCollider } from '../../../physics/types';
 import { SLAB } from './car-parks';
 import {
@@ -42,6 +42,8 @@ import {
 export const STOP_IDS: ReadonlySet<number> = new Set([3922, 3928, 3931]);
 
 /** The lower lot's kerb along the strip of land behind the shelter. */
+/** The round wooden pole behind the kiosk. */
+const POLE = new CylinderGeometry(0.09, 0.13, 7.6, 10);
 const EDGE = SREDNO_BANDS.low[1];
 /** The grass triangle's kerb line. */
 const ISLAND: V2[] = [
@@ -196,7 +198,26 @@ export function buildStopIsland(
     l.box('timber', [-0.55, 0, -0.32], [0.55, 0.52, 0.32], '#6b4630', m);
     l.box('leaf', [-0.48, 0.5, -0.25], [0.48, 0.58, 0.25], '#4b3a2b', m);
   }
-  post(l, -4.6, -35.3, top(-4.6, -35.3) - 0.4, 6.6, 0.22, 'bark', '#6a5a4c');
+  const poleY = top(-4.6, -35.3);
+  l.add(
+    'bark',
+    POLE,
+    '#7a6a5a',
+    new Matrix4().makeTranslation(-4.6, poleY + 3.4, -35.3),
+  );
+  l.box(
+    'timber',
+    [-5.3, poleY + 6.7, -35.36],
+    [-3.9, poleY + 6.82, -35.24],
+    '#5d4c3e',
+  );
+  for (const x of [-5.15, -4.05])
+    l.box(
+      'paint',
+      [x - 0.04, poleY + 6.82, -35.34],
+      [x + 0.04, poleY + 6.98, -35.26],
+      '#d9d8d0',
+    );
 }
 
 /** The kerbed grass triangle, laid on the lot (1 m faces: it follows the ground under it). */
@@ -506,6 +527,17 @@ function pavilion(l: Local, top: (x: number, z: number) => number): void {
     );
   }
   l.fan('concrete', slab, '#b3a68f', UP, (p) => [p[0], p[2]]);
+  // (its side, behind the gaps between the stones)
+  slab.forEach((p, k) => {
+    const q = slab[(k + 1) % slab.length];
+    l.fan(
+      'concrete',
+      [p, q, [q[0], y - 0.45, q[2]], [p[0], y - 0.45, p[2]]],
+      '#8f8574',
+      [p[0] + q[0] - 2 * x, 0, p[2] + q[2] - 2 * z],
+      (v) => [v[0] + v[2], v[1]],
+    );
+  });
   gazebo(l, x, y - 0.02, z, 0, {
     apothem: r,
     roof: SHINGLE,

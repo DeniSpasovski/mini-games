@@ -67,8 +67,8 @@ const TABLES: [number, number, number][] = [
   [-6, 31.4, 0.9],
 ];
 const PATH: V2[] = [
-  [33, 16.4],
-  [28, 19.4],
+  // (from the foot trail under the fence)
+  [27.4, 20.8],
   [21, 24.6],
   [10, 26.2],
   [-1, 26.9],

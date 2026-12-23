@@ -71,7 +71,8 @@ const DINER: House = {
   hw: 5.7,
   hd: 5.7,
   level: 234.2,
-  margin: [0.4, 0.8, -1.5, 1.2],
+  // (the beer garden's level runs in under its east wall)
+  margin: [0.4, -0.7, -1.5, 1.2],
 };
 const GARDEN: House = {
   id: 3916,
@@ -145,8 +146,8 @@ export const hutSurface = (x: number, z: number): 'tarmac' | undefined =>
 
 /** The steps up the bank at the pavilion's west end: foot, head (world x, z). */
 const STEPS: [V2, V2] = [
-  [506.9, -311.6],
-  [511.4, -306.3],
+  [506, -310.8],
+  [510.4, -305.5],
 ];
 const STEPS_Y: [number, number] = [230.2, 234.05];
 
@@ -221,10 +222,10 @@ export const HUT_PADS: PadDef[] = [
   slope(
     'hut_steps',
     [
-      [506, -310.8],
-      [507.8, -312.4],
-      [512.3, -307.1],
-      [510.5, -305.5],
+      [505.1, -310],
+      [506.9, -311.6],
+      [511.3, -306.3],
+      [509.5, -304.7],
     ],
     ...STEPS,
     ...STEPS_Y,
@@ -260,10 +261,10 @@ export const HUT_AREAS: Area[] = [
     site: O,
     poly: (
       [
-        [505.4, -311],
-        [508, -313.2],
-        [513, -307.4],
-        [510.4, -304.8],
+        [504.5, -310.2],
+        [507.1, -312.4],
+        [512, -306.6],
+        [509.4, -304],
       ] as V2[]
     ).map(([x, z]): V2 => [x - O.x, z - O.z]),
   },
@@ -285,9 +286,9 @@ export const HUT_PLANTS = (
     ['locust_tree', 536.8, -315.4, 0.95],
     ['walnut_tree', 545.6, -314.4, 0.95],
     ['locust_tree', 555.4, -314, 0.9],
-    ['bush', 508.6, -309.2, 1.1],
-    ['scrub_bush', 505.8, -308.8, 1.2],
-    ['oak_tree', 507.2, -305.4, 0.9],
+    ['bush', 505.6, -306.6, 0.9],
+    ['scrub_bush', 503.8, -307.8, 1.1],
+    ['oak_tree', 506.6, -303.4, 0.9],
   ] as [string, number, number, number][]
 ).map(([asset, x, z, scale]) => ({ asset, site: AT_WORLD, x, z, scale }));
 
@@ -321,7 +322,7 @@ const BATTER = 0.45;
 /** The log fence on the lane's lower side (world), and the lamps and bins behind it. */
 const FENCE: V2[] = [2, 3, 4, 5, 6, 7, 8].map((i) => laneEdge(i, -1, 0.3));
 
-/** The beer garden's posts and the restaurant terrace's parasols (local x, z of their house). */
+/** The beer garden's posts (local x, z of their house). */
 const GARDEN_POSTS: [number, number][] = [-3.4, 0.5, 4.4, 8.3].flatMap(
   (x): [number, number][] => [
     [x, -3.4],
@@ -602,13 +603,13 @@ function pavilion(l: Local): void {
   // Whitewashed retaining walls in steps behind the west yard, a paved yard in front of the screen.
   l.box(
     'wall',
-    [-hw - 2.6, -0.5, hd + 0.1],
+    [-hw - 1.6, -0.5, hd + 0.1],
     [-hw - 0.05, 1.05, hd + 0.8],
     '#e2e1da',
   );
   l.box(
     'wall',
-    [-hw - 2.2, -0.5, hd + 0.8],
+    [-hw - 1.4, -0.5, hd + 0.8],
     [-hw - 0.05, 2.0, hd + 1.4],
     '#d6d5cd',
   );
@@ -669,7 +670,7 @@ function diner(l: Local): void {
   // The lower front: a wide timber door, a window each side.
   win(l, h, 'n', -1.1, 1.1, LOW, LOW + 2.2, { frame: FRAME, door: true });
   for (const a of [-3.8, 3.8])
-    win(l, h, 'n', a - 0.8, a + 0.8, LOW + 0.9, LOW + 2.1, { frame: FRAME });
+    win(l, h, 'n', a - 0.8, a + 0.8, LOW + 1.2, LOW + 2.2, { frame: FRAME });
   // The upper floor: green boards, a row of windows, white corner boards.
   const GREEN_BOARD = '#7f9a76';
   l.box('timber', [-hw, 0, -hd], [hw, E, hd], GREEN_BOARD);
@@ -958,7 +959,7 @@ function drawLaneside(
   {
     const [x, y, z] = L(508.4, -312.9);
     mapBoard(l, x, y, z, Math.PI + 0.5, 1.45);
-    const [sx, sy, sz] = L(505.2, -311.9);
+    const [sx, sy, sz] = L(506.6, -312.9);
     l.add(
       'bark',
       STUMP,

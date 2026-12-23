@@ -216,18 +216,30 @@ function bed(l: Local, top: (x: number, z: number) => number): void {
         );
     }
   }
-  // (its soil in strips across: it follows the ground)
-  for (let x = -27.5; x < 6; x += 1) {
-    const e = Math.min(1, Math.max(0, (6.6 - x - 1) / 2));
-    const [z0, z1] = [34.55 - 1.2 * Math.sqrt(e), 34.55 + 1.2 * Math.sqrt(e)];
+  // Its grass, in strips across that follow the ground and the rim's inner side.
+  const [north, south] = [BED.slice(0, 4), [...BED.slice(3)].reverse()];
+  const side = (line: V2[], x: number): number => {
+    const i = Math.max(
+      1,
+      line.findIndex((p) => p[0] >= x),
+    );
+    const [a, b] = [line[i - 1], line[i]];
+    return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
+  };
+  const xs = [
+    ...Array.from({ length: 32 }, (_, i) => BED[0][0] + i),
+    ...north.slice(1).map((p) => p[0]),
+  ];
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const [a, b] = [xs[i], xs[i + 1]];
     l.fan(
       'lawn',
       (
         [
-          [x, z0],
-          [x + 1, z0],
-          [x + 1, z1],
-          [x, z1],
+          [a, side(north, a)],
+          [b, side(north, b)],
+          [b, side(south, b)],
+          [a, side(south, a)],
         ] as V2[]
       ).map(([px, pz]): V3 => [px, top(px, pz) + 0.12, pz]),
       '#a9b184',

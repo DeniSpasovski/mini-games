@@ -23,7 +23,7 @@ Landmarks (OpenStreetMap plans, rough shapes in the style of the Ajvatovci hillt
 66 m Millennium Cross and the 155 m mast, the cable car with moving cabins, the mountain lodge, the churches of Sredno Vodno
 (beside the finish) and Gorno Nerezi, the lookout tower, the Markovi Kuli ruins, the restaurant beside the Sredno Vodno church, and
 three car parks beside the stage road (the
-Sredno Vodno one at the finish with its flag, lamps, watch towers, bus stop, picnic shelters and the mountain huts across the road; the Vidikovec with a grass island, a wooden notice board, a rusting yellow lattice lookout tower,
+Sredno Vodno one at the finish with its flag, lamps, watch towers, bus stop with a log pavilion, timber gazebo, picnic shelters and the mountain huts across the road; the Vidikovec with a grass island, a wooden notice board, a rusting yellow lattice lookout tower,
 a three-level garden with stairs below it and rusted guard rails on its approach), the wooden gate past the first crossroad (two log towers, a notice board and a shelter) and two blocks
 of flats behind one street wall on the start street, and a brick-and-concrete hotel behind the side street at the first crossroad (its forecourt on the road, road
 wall, sign boards), and the gravel trail car park at the hairpin above Sredno Vodno with the hiking trail's stone posts, a shelter and
@@ -61,4 +61,4 @@ npm run dev     # /games/rally/?stage=vodno&mute=1
 | Tree leaf photos                       | LOLIPOP (Sketchfab account lolipop_1707): the leaf textures of its pine, oak, maple, birch, lilac and bush packs, cut into the generated trees' leaf photos                                                                                                                                                | CC BY 4.0                                                                                                    |
 
 The baked map files (`*.json`, `buildings.csv`, the stage card in `preview/`) are a derived database of OpenStreetMap and stay
-under the ODbL (`canopy.json` also carries the canopy height maps' CC BY 4.0 attribution). The cross, mast, pylons and all landmark models are procedural (no logos or lettering).
+under the ODbL (`canopy.json` also carries the canopy height maps' CC BY 4.0 attribution). The cross, mast, pylons and all landmark models are procedural (no logos or names).
