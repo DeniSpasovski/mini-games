@@ -1,4 +1,4 @@
-import { CREW_LONG, SPECTATOR_WINTER } from '../catalog';
+import { CREW_LONG, SPECTATOR_CAST, SPECTATOR_WINTER } from '../catalog';
 import {
   CylinderGeometry,
   BufferAttribute,
@@ -16,7 +16,7 @@ import {
 import { Rng } from '../../../../shared/rng';
 import { merge, paint } from '../../engine/geo';
 import { getMaterial } from '../../engine/materials';
-import { castMaterial } from '../../engine/people-skin-material';
+import { castLookMaterial, shirtLook } from '../shirts/spectator-shirts';
 import {
   BAG,
   GLOVE,
@@ -1793,7 +1793,7 @@ function farParts(
 
 /**
  * A person of the cast (people-cast.ts) in a pose: their own mesh close up, a stand-in in `o`'s colours far away. `paint`
- * = staff: the team's or vest's colours on the neutral cloth.
+ * = staff: the team's or vest's colours on the neutral cloth; or a printed shirt (`shirtLook`).
  */
 function castFigure(
   pose: PoseName,
@@ -1841,7 +1841,8 @@ function castFigure(
   packNormals(built.scan!);
   // Sitting and squatting: the body stays put, the head follows the car.
   const low = !!posed.rest;
-  if (!paint)
+  // Staff wear their team's paint instead; a printed top still takes other trousers.
+  if (!paint || paint.startsWith('shirt:'))
     built.scan!.setAttribute('wear', wearAttribute(cast, lod, o.wear));
   if (low)
     built.scan!.setAttribute(
@@ -1849,7 +1850,7 @@ function castFigure(
       headTurnAttribute(cast, lod, sp.lean, o.scale),
     );
   const look = `${low ? 'castlow' : 'cast'}|${cast}${paint && `|${paint}`}`;
-  return nearParts(built, look, () => castMaterial(cast, low, paint));
+  return nearParts(built, look, () => castLookMaterial(cast, low, paint));
 }
 
 /** What a cast person wears, for the far stand-ins. */
@@ -1939,9 +1940,13 @@ const CROWD_TROUSERS = [
   '#4a4e55',
 ];
 
-/** The outfit in some other colours, near and far. */
-function dressed(o: Outfit, rng: Rng): Outfit {
-  const wear = { top: rng.pick(CROWD_TOPS), legs: rng.pick(CROWD_TROUSERS) };
+/** The outfit in some other colours, near and far. A `printed` top keeps its own. */
+function dressed(o: Outfit, rng: Rng, printed = false): Outfit {
+  const top = rng.pick(CROWD_TOPS);
+  const wear = {
+    top: printed ? undefined : top,
+    legs: rng.pick(CROWD_TROUSERS),
+  };
   return { ...o, wear, torso: wear.top ?? o.torso, legs: wear.legs ?? o.legs };
 }
 
@@ -1984,15 +1989,18 @@ export function spectatorFigure(
   pose: PoseName,
   lod: number,
   rng: Rng,
+  shirt = '',
 ) {
   const flag = FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)];
   const o = { ...castOutfit(who, rng.range(0.97, 1.03)), flag };
-  return castFigure(pose, who, dressed(o, rng), lod, true);
+  return castFigure(pose, who, dressed(o, rng, !!shirt), lod, true, shirt);
 }
 
 export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
   const { who, pose } = spectatorPick(variant);
-  return spectatorFigure(who, pose, lod, new Rng(seed));
+  // Printed tops by turns: logo, then livery, as the variants come round the cast again.
+  const turn = Math.floor((variant % SPECTATOR_WINTER) / SPECTATOR_CAST);
+  return spectatorFigure(who, pose, lod, new Rng(seed), shirtLook(who, turn));
 };
 
 // --- service park crews --------------------------------------------------------------------------
@@ -2174,5 +2182,6 @@ export const visitor: AssetBuilder = ({ seed, variant, lod }) => {
   const pose: PoseName = (['walk', 'drink', 'phone', 'stand2'] as const)[
     variant % 4
   ];
-  return castFigure(pose, cast, dressed(o, rng), lod, true);
+  const shirt = shirtLook(cast, variant);
+  return castFigure(pose, cast, dressed(o, rng, !!shirt), lod, true, shirt);
 };
