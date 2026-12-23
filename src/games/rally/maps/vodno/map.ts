@@ -2014,8 +2014,9 @@ export const vodnoMap: MapDef = {
     ],
     pack: 'mk-vodno',
     farPaths: true,
-    // (the summit road: older, paler asphalt right down to the re-laid road, the aerial)
-    seamMouths: ['32788210.0'],
+    // (older, paler side roads right up to the re-laid road, the aerial: at 118 m, the hotel's at 449 m, the summit
+    // road, the park's at 4 267 m)
+    seamMouths: ['176465624.0', '670106873.0', '32788210.0', '236188547.0'],
     // (the closed side road's old lines, up to and past its sand piles)
     wornLines: { bare: ['715926827.8'], lines: CLOSED_ROAD_LINES },
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands

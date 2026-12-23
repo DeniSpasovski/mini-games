@@ -476,6 +476,42 @@
     "note": "as 32788210.1"
   },
   {
+    "op": "setProps",
+    "edge": "176465624.0",
+    "material": "road_tarmac",
+    "note": "the side street at 118 m: old, pale asphalt up to the re-laid road (the aerial)"
+  },
+  {
+    "op": "setProps",
+    "edge": "176465624.1",
+    "material": "road_tarmac",
+    "note": "as 176465624.0"
+  },
+  {
+    "op": "setProps",
+    "edge": "670106873.0",
+    "material": "road_tarmac",
+    "note": "the hotel road at 449 m: as 176465624.0"
+  },
+  {
+    "op": "setProps",
+    "edge": "174495086.0",
+    "material": "road_tarmac",
+    "note": "as 670106873.0"
+  },
+  {
+    "op": "setProps",
+    "edge": "230112769.0",
+    "material": "road_tarmac",
+    "note": "as 670106873.0"
+  },
+  {
+    "op": "setProps",
+    "edge": "236188547.0",
+    "material": "road_tarmac",
+    "note": "the park road at 4 267 m: as 176465624.0"
+  },
+  {
     "op": "mergeInto",
     "edge": "174495151.0",
     "into": "32788210.2",

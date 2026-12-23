@@ -673,8 +673,8 @@ export function stageLines(
           !gap &&
           (!!pr.lines || beside(fr) || !open(fr, at(fr), sg, set.inset)),
       });
-      // (across such a mouth it runs on broken)
-      if (net.seamMouths.size && !gap && !pr.lines)
+      // (across such a mouth it runs on broken; a stretch's own lines only where they leave the mouth's gap)
+      if (net.seamMouths.size && (gap || !pr.lines))
         lines.push({
           at,
           paint: SEAM_DASH.paint,
