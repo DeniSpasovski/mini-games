@@ -1,4 +1,4 @@
-import type { GrassSpot, ScatterField } from './scatter';
+import { newGrassSpot, type ScatterField } from './scatter';
 import type { TerrainSampler } from './heightfield';
 
 /**
@@ -29,10 +29,36 @@ export const CLEAR_STEPS = 16;
 export const TALL_SHARE = 0.98;
 export const packClear = (clear: number, tall: number): number =>
   Math.floor(clear * CLEAR_STEPS) + tall * TALL_SHARE;
+/**
+ * Tint and size of the three sorts of grass at a texel (`GrassSpot.looks`), three bytes to a float: the tint of the green
+ * grass, of the short and of the tall straw, then the three sizes. A sort that does not grow there has size 0.
+ */
+export const TINT_STEPS = 100;
+export const SIZE_STEPS = 50;
+export function packLooks(looks: Float32Array, out: Float32Array, at: number) {
+  const byte = (v: number, steps: number) =>
+    Math.min(255, Math.round(v * steps));
+  const three = (a: number, b: number, c: number) => a + b * 256 + c * 65536;
+  for (let k = 0; k < 3; k++)
+    out[at + k] = three(
+      byte(looks[k * 4], TINT_STEPS),
+      byte(looks[k * 4 + 1], TINT_STEPS),
+      byte(looks[k * 4 + 2], TINT_STEPS),
+    );
+  out[at + 3] = three(
+    byte(looks[3], SIZE_STEPS),
+    byte(looks[7], SIZE_STEPS),
+    byte(looks[11], SIZE_STEPS),
+  );
+}
+
 export type GrassWindow = 'near' | 'mid' | 'wide';
+/** Floats a tile of a window takes: heights only, or the cover and then the looks. */
+export const tileFloats = (window: GrassWindow): number =>
+  TILE * TILE * (window === 'near' ? 1 : 8);
 
 export class GrassField {
-  private spot: GrassSpot = { density: 0, dry: 0, tall: 0, clearance: 0 };
+  private spot = newGrassSpot();
   private heights = new Float32Array((TILE + 1) * (TILE + 1));
 
   constructor(
@@ -64,7 +90,7 @@ export class GrassField {
       : this.tile(tx, tz, out, window === 'wide' ? WIDE_TEXEL : TEXEL);
   }
 
-  /** Fill `out` (TILE² x RGBA) with the tile whose first texel is (tx * TILE, tz * TILE), a row a step. */
+  /** Fill `out` (`tileFloats`) with the tile whose first texel is (tx * TILE, tz * TILE), a row a step. */
   *tile(
     tx: number,
     tz: number,
@@ -103,6 +129,7 @@ export class GrassField {
           out[k] = out[k + 2] * spot.tall;
           out[k + 3] = spot.clearance;
         } else out[k + 3] = packClear(spot.clearance, spot.tall);
+        packLooks(spot.looks, out, TILE * TILE * 4 + k);
       }
       yield;
     }

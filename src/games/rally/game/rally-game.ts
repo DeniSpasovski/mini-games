@@ -672,7 +672,7 @@ export class RallyGame {
         this.renderer,
         new GrassField(this.world.scatter, this.world.gen),
         q,
-        this.world.scatter.grassTints(),
+        this.world.scatter.springGrass(),
         this.terrainJobs,
       );
       this.scene.add(this.grass.group);

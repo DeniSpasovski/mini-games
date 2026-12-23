@@ -28,11 +28,18 @@ import {
   uint,
   uniformArray,
   uvec2,
+  uvec3,
+  uvec4,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
-import { WIDE_TEXEL, WIDE_WINDOW } from '../../world/gpu-grass-field';
+import {
+  SIZE_STEPS,
+  TINT_STEPS,
+  WIDE_TEXEL,
+  WIDE_WINDOW,
+} from '../../world/gpu-grass-field';
 import {
   CELLS,
   GRASS_SHEET,
@@ -111,16 +118,74 @@ export const toneAt = (p: V2, patch: F, straw: F): V3 =>
 export const TALL = { dry: 0.6, tall: 0.92, green: 0.48 };
 type Sort = keyof typeof TALL;
 
+/** The looks at `p` (`packLooks`: a window of texels round the camera): tint and size of each sort where it grows. */
+export function looksAt(
+  map: { load(at: unknown): V4 },
+  p: V2,
+  texel: number,
+  window: number,
+): Record<Sort, V4> {
+  const g = p.div(texel).sub(0.5).toVar();
+  const i = ivec2(floor(g)).toVar();
+  const f = g.sub(floor(g)).toVar();
+  const out = {
+    green: vec4(0).toVar(),
+    dry: vec4(0).toVar(),
+    tall: vec4(0).toVar(),
+  };
+  const sizes = {
+    green: float(0).toVar(),
+    dry: float(0).toVar(),
+    tall: float(0).toVar(),
+  };
+  const sorts = ['green', 'dry', 'tall'] as const;
+  for (const [x, z] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ]) {
+    const at = i
+      .add(ivec2(x, z))
+      .add(int(window * 4096))
+      .mod(int(window));
+    const c = uvec4(map.load(at)).toVar();
+    const three = (v: unknown) =>
+      vec3(
+        uvec3(
+          (v as U).bitAnd(uint(255)),
+          (v as U).shiftRight(uint(8)).bitAnd(uint(255)),
+          (v as U).shiftRight(uint(16)),
+        ),
+      );
+    const size = three(c.w).div(SIZE_STEPS).toVar();
+    const near = (x ? f.x : float(1).sub(f.x)).mul(z ? f.y : float(1).sub(f.y));
+    sorts.forEach((k, n) => {
+      const own = [size.x, size.y, size.z][n];
+      // (what does not grow at a texel says nothing of how it looks: the others share its weight)
+      const w = near.add(1e-3).mul(own.greaterThan(0).select(1, 0)).toVar();
+      out[k].addAssign(
+        vec4(three([c.x, c.y, c.z][n]).div(TINT_STEPS).mul(w), w),
+      );
+      sizes[k].addAssign(own.mul(w));
+    });
+  }
+  return Object.fromEntries(
+    sorts.map((k) => {
+      const w = max(out[k].w, 1e-6);
+      return [k, vec4(out[k].xyz.div(w), sizes[k].div(w)).toVar()];
+    }),
+  ) as unknown as Record<Sort, V4>;
+}
+
 /** Set by the grass (engine/gpu/grass.ts) for the stage; read by the terrain. */
 export const swardUniforms = {
   /** Tall straw, plants and straw per m², metres clear of the road, `WIDE_TEXEL` apart, round the camera. */
   cover: { value: null as Texture | null },
   /** Takes over from the cards between x and y (m from the camera), ends between z and w. */
   range: { value: new Vector4(1e9, 1e9, 1e9, 1e9) },
-  /** Tint and size of each. */
-  dry: { value: new Vector4(1, 1, 1, 1) },
-  tall: { value: new Vector4(1, 1, 1, 1) },
-  green: { value: new Vector4(1, 1, 1, 1) },
+  /** Tint and size of each sort (`looksAt`), as far apart. */
+  looks: { value: null as Texture | null },
   /** x: how many plants stand in a cell for one per m². */
   density: { value: new Vector4(1, 0, 0, 0) },
 };
@@ -156,11 +221,6 @@ export function sward(p: V2, g: Footing, away: F): V4 {
     dry: sheetOf('dry'),
     green: sheetOf(swardLook.spring ? 'spring' : 'green'),
   };
-  const looks = {
-    dry: uniformOf(u.dry, 'vec4'),
-    tall: uniformOf(u.tall, 'vec4'),
-    green: uniformOf(u.green, 'vec4'),
-  };
   const tufts = 4;
   const rects = uniformArray(
     [kinds.dry, kinds.green].flatMap((k) =>
@@ -186,6 +246,12 @@ export function sward(p: V2, g: Footing, away: F): V4 {
       const share = min(1, c.y.mul(density)).toVar();
       If(share.greaterThan(0.01), () => {
         const patch = patchAt(p).toVar() as unknown as F;
+        const looks = looksAt(
+          mapOf(u.looks) as never,
+          p,
+          WIDE_TEXEL,
+          WIDE_WINDOW,
+        );
         /** Share of the tall seeding kind in the straw. */
         const tallest = clamp(c.x.div(max(c.z, 1e-5)), 0, 1).toVar();
         // (in a lush spot the tall kind has green leaves under it)

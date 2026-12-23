@@ -1363,8 +1363,8 @@ export class Environment {
       const k = (this.def.fogBrightness ?? 0.62) / Math.max(1e-6, lum);
       done(new Color().setRGB(sum[0] * k, sum[1] * k, sum[2] * k));
     };
-    // Faces +X, -X, +Z, -Z; CubeCamera's side faces are drawn upside down, so the sky is below the middle row (WebGL's
-    // first row is the bottom one, WebGPU's the top one).
+    // Faces +X, -X, +Z, -Z; CubeCamera's side faces are drawn upside down, so the sky is below the middle row (WebGPU's
+    // cube cameras are the other way up: above it).
     const faces = [0, 1, 4, 5];
     const y = isGpu(this.renderer) ? n / 2 : n / 2 - rows;
     const read = (face: number) =>

@@ -5,13 +5,18 @@ import {
   CLEAR_STEPS,
   GrassField,
   NEAR_TEXEL,
+  packLooks,
+  SIZE_STEPS,
   TALL_SHARE,
   TEXEL,
   TILE,
+  tileFloats,
+  TINT_STEPS,
   WIDE_TEXEL,
 } from '../../src/games/rally/world/gpu-grass-field';
 import {
   type GrassSpot,
+  newGrassSpot,
   setGpuGrass,
 } from '../../src/games/rally/world/scatter';
 import { World } from '../../src/games/rally/world/world';
@@ -21,10 +26,10 @@ setGpuGrass(true);
 const world = new World(mapInSeason(ajvatovciMap, 'summer'), 'ajvatovci');
 afterAll(() => setGpuGrass(false));
 
-const spot: GrassSpot = { density: 0, dry: 0, tall: 0, clearance: 0 };
+const spot = newGrassSpot();
 const at = (x: number, z: number) => {
   world.scatter.grassAt(x, z, 0, spot);
-  return { ...spot };
+  return { ...spot, looks: spot.looks.slice() };
 };
 /** A point `side` metres off the stage road's middle at `along`. */
 const beside = (along: number, side: number) => {
@@ -63,7 +68,7 @@ test('a slope past a rule’s maxSlope loses that rule’s grass', () => {
   expect(steep).toBeLessThan(flat);
 });
 
-test('the grass assets are not scattered, their tints come along', () => {
+test('the grass assets are not scattered', () => {
   const p = beside(2000, 20);
   const cs = world.scatter.chunkSize;
   const assets = new Set(
@@ -73,17 +78,47 @@ test('the grass assets are not scattered, their tints come along', () => {
   );
   for (const a of ['grass_tuft', 'dry_grass', 'spring_grass', 'tall_grass'])
     expect(assets.has(a)).toBe(false);
-  const tints = world.scatter.grassTints();
-  // Ajvatovci's July straw is warmer than white; the untinted seeding straw on the verge does not water it down.
-  expect(tints.dry.tint[0]).toBeGreaterThan(tints.dry.tint[2] * 1.4);
-  expect(tints.tall.tint).toEqual([1, 1, 1]);
+});
+
+test('each sort of grass has the tint and size of the rules it grows by there', () => {
+  let straw = 0;
+  for (let along = 700; along < 4400; along += 50)
+    for (const side of [-40, -5, 5, 40]) {
+      const p = beside(along, side);
+      const { looks, dry, tall, density } = at(p.x, p.z);
+      const [green, short, high] = [0, 4, 8].map((k) => looks.slice(k, k + 4));
+      // (what does not grow has no size, what grows has one)
+      expect(green[3] > 0).toBe(density > 0 && dry < 1);
+      expect(high[3] > 0).toBe(density > 0 && dry > 0 && tall > 0);
+      if (short[3] === 0) continue;
+      straw++;
+      // Ajvatovci's July straw is warmer than white, the seeding straw beside it is not tinted.
+      expect(short[0]).toBeGreaterThan(short[2] * 1.4);
+      if (high[3] > 0)
+        for (const c of high.slice(0, 3)) expect(c).toBeCloseTo(1, 5);
+    }
+  expect(straw).toBeGreaterThan(20);
+});
+
+test('packed looks come back within a step', () => {
+  const looks = new Float32Array([
+    1.3, 0.92, 0.68, 1.1, 0.95, 1.08, 1.15, 2.8, 0, 0, 0, 0,
+  ]);
+  const out = new Float32Array(4);
+  packLooks(looks, out, 0);
+  const bytes = [...out].map((v) => [v % 256, (v >> 8) % 256, v >> 16]);
+  for (let k = 0; k < 3; k++) {
+    for (let i = 0; i < 3; i++)
+      expect(bytes[k][i] / TINT_STEPS).toBeCloseTo(looks[k * 4 + i], 2);
+    expect(bytes[3][k] / SIZE_STEPS).toBeCloseTo(looks[k * 4 + 3], 1);
+  }
 });
 
 test('a tile holds the ground height and the cover of each texel, a row a step', () => {
   const p = beside(2000, 20);
   const tx = Math.floor(p.x / (TILE * TEXEL));
   const tz = Math.floor(p.z / (TILE * TEXEL));
-  const out = new Float32Array(TILE * TILE * 4);
+  const out = new Float32Array(tileFloats('mid'));
   const steps = new GrassField(world.scatter, world.gen).tile(tx, tz, out);
   let n = 0;
   while (!steps.next().done) n++;
@@ -125,7 +160,7 @@ test('the wide window holds the same cover, coarser', () => {
   const p = beside(2000, 20);
   const tx = Math.floor(p.x / (TILE * WIDE_TEXEL));
   const tz = Math.floor(p.z / (TILE * WIDE_TEXEL));
-  const out = new Float32Array(TILE * TILE * 4);
+  const out = new Float32Array(tileFloats('mid'));
   const steps = new GrassField(world.scatter, world.gen).fill(
     'wide',
     tx,
@@ -172,7 +207,7 @@ test('a narrow verge beside a steep drop keeps the grass its rules allow', () =>
       Object.assign(out, { density: 3, dry: 1, tall: 1, clearance: 1 });
     },
   };
-  const out = new Float32Array(TILE * TILE * 4);
+  const out = new Float32Array(tileFloats('mid'));
   const field = new GrassField(
     scatter as unknown as typeof world.scatter,
     ground as unknown as typeof world.gen,

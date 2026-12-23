@@ -268,14 +268,8 @@ const GPU_GRASS_ASSETS = new Set([
 type GrassSort = 'dry' | 'tall' | 'green';
 const sortOf = (asset: string): GrassSort =>
   asset === 'dry_grass' ? 'dry' : asset === 'tall_grass' ? 'tall' : 'green';
-export interface GrassLook {
-  tint: [number, number, number];
-  size: number;
-}
-export interface GrassTints extends Record<GrassSort, GrassLook> {
-  /** Most of the green grass is the fresh spring sheet (not the olive summer / autumn one). */
-  spring: boolean;
-}
+/** In the order `GrassSpot.looks` holds them. */
+export const SORTS = ['green', 'dry', 'tall'] as const;
 
 /** What grows at a spot (`grassAt`): plants per m², the share of straw and of tall straw in it, metres clear of the nearest road edge. */
 export interface GrassSpot {
@@ -283,7 +277,16 @@ export interface GrassSpot {
   dry: number;
   tall: number;
   clearance: number;
+  /** Tint (rgb) and size of the green grass, the short and the tall straw there (`SORTS`; size 0 = none grows). */
+  looks: Float32Array;
 }
+export const newGrassSpot = (): GrassSpot => ({
+  density: 0,
+  dry: 0,
+  tall: 0,
+  clearance: 0,
+  looks: new Float32Array(4 * SORTS.length),
+});
 
 /** Boosted grass (catalog `nearBoost`) is denser this close to a road edge (m). */
 export const NEAR_BOOST_ROAD = 20;
@@ -341,36 +344,21 @@ export class ScatterField {
   /** The grass rules the GPU draws instead (`setGpuGrass`). */
   private grassRules: ScatterRule[] = [];
 
-  /** Of each kind of grass: the rules' own tint and mean size, weighted by density (the GPU grass wears them). */
-  grassTints(): GrassTints {
-    const of = (kind: GrassSort): GrassLook => {
-      const s = [0, 0, 0, 0];
-      let n = 0;
-      for (const r of this.grassRules) {
-        if (sortOf(r.asset) !== kind) continue;
-        for (let i = 0; i < 3; i++) s[i] += (r.tint?.[i] ?? 1) * r.density;
-        s[3] += ((r.scale[0] + r.scale[1]) / 2) * r.density;
-        n += r.density;
-      }
-      if (!n) return { tint: [1, 1, 1], size: 1 };
-      return { tint: [s[0] / n, s[1] / n, s[2] / n], size: s[3] / n };
-    };
+  /** Most of the green grass is the fresh spring sheet (not the olive summer / autumn one). */
+  springGrass(): boolean {
     const much = (asset: string) =>
       this.grassRules.reduce(
         (n, r) => n + (r.asset === asset ? r.density : 0),
         0,
       );
-    return {
-      dry: of('dry'),
-      tall: of('tall'),
-      green: of('green'),
-      spring: much('spring_grass') > much('grass_tuft'),
-    };
+    return much('spring_grass') > much('grass_tuft');
   }
 
   /** The cover of a spot for the GPU grass: the rules' densities. */
   grassAt(x: number, z: number, steep: number, out: GrassSpot): void {
     out.density = out.dry = out.tall = out.clearance = 0;
+    const { looks } = out;
+    looks.fill(0);
     if (!this.inBounds(x, z) || this.excluded(x, z)) return;
     const zone = this.ctx.landcover?.zoneAt(x, z) ?? -1;
     if (this.ctx.landcover && zone < 0) return;
@@ -381,6 +369,7 @@ export class ScatterField {
       out.clearance = 0;
       return;
     }
+    let green = 0;
     let dry = 0;
     let tall = 0;
     // On a rock cut's face (the scatter's own test: only ground-aligned rules grow there).
@@ -438,9 +427,17 @@ export class ScatterField {
       const d = (r.density / 1000) * Math.max(0, keep);
       out.density += d;
       const sort = sortOf(r.asset);
-      if (sort !== 'green') dry += d;
+      if (sort === 'green') green += d;
+      else dry += d;
       if (sort === 'tall') tall += d;
+      const at = SORTS.indexOf(sort) * 4;
+      for (let i = 0; i < 3; i++) looks[at + i] += (r.tint?.[i] ?? 1) * d;
+      looks[at + 3] += ((r.scale[0] + r.scale[1]) / 2) * d;
     }
+    [green, dry - tall, tall].forEach((n, k) => {
+      if (n > 0) for (let i = 0; i < 4; i++) looks[k * 4 + i] /= n;
+      else looks.fill(0, k * 4, k * 4 + 4);
+    });
     out.dry = out.density > 0 ? dry / out.density : 0;
     out.tall = dry > 0 ? tall / dry : 0;
   }

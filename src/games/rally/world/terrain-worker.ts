@@ -73,9 +73,7 @@ scope.onmessage = async (e) => {
           world,
           (grass = new field.GrassField(world.scatter, world.gen)),
         );
-      const out = new Float32Array(
-        field.TILE * field.TILE * (job.window === 'near' ? 1 : 4),
-      );
+      const out = new Float32Array(field.tileFloats(job.window));
       const steps = grass.fill(job.window, job.tx, job.tz, out);
       while (!steps.next().done);
       scope.postMessage({ id: job.id, grass: out } satisfies TerrainAnswer, [

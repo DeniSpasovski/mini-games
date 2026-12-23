@@ -68,11 +68,11 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import type { GrassTints } from '../../world/scatter';
 import {
   CLEAR_STEPS,
   type GrassField,
   type GrassWindow,
+  tileFloats,
   NEAR_TEXEL,
   NEAR_TILES,
   NEAR_WINDOW,
@@ -89,6 +89,7 @@ import { CELLS, GRASS_SHEET, cardColor, cellRect, plantSheet } from '../grass';
 import { card } from './props';
 import { coordinatesOf, gpuMaterial } from './switch';
 import {
+  looksAt,
   ORIGIN,
   patchAt,
   rand,
@@ -157,7 +158,10 @@ const SEEN = 0.55;
 class Layer {
   readonly texture: DataTexture;
   readonly data: Float32Array;
+  /** Tint and size of what grows at each texel (`packLooks`). */
+  readonly looks: DataTexture | null = null;
   private readonly tileTex: DataTexture;
+  private readonly tileLooks: DataTexture | null = null;
   /** The world tile each window slot holds, and the one asked of the worker. */
   private readonly held = new Map<number, string>();
   readonly asked = new Map<number, string>();
@@ -187,9 +191,18 @@ class Layer {
       return t;
     };
     const size = TILE * tiles;
-    this.data = new Float32Array(TILE * TILE * channels);
+    this.data = new Float32Array(tileFloats(window));
+    const cover = TILE * TILE * channels;
     this.texture = make(new Float32Array(size * size * channels), size);
-    this.tileTex = make(this.data, TILE);
+    this.tileTex = make(this.data.subarray(0, cover), TILE);
+    if (near) return;
+    const looks = (data: Float32Array, side: number) => {
+      const t = new DataTexture(data, side, side, RGBAFormat, FloatType);
+      t.needsUpdate = true;
+      return t;
+    };
+    this.looks = looks(new Float32Array(size * size * 4), size);
+    this.tileLooks = looks(this.data.subarray(cover), TILE);
   }
 
   /** `data` into window slot `slot`, now holding the world tile `key`. */
@@ -204,6 +217,8 @@ class Layer {
         half[i] = DataUtils.toHalfFloat(this.data[i]);
     }
     copyPart(this.renderer, this.tileTex, this.texture, null, this.at);
+    if (this.looks)
+      copyPart(this.renderer, this.tileLooks!, this.looks, null, this.at);
     this.held.set(slot, key);
   }
 
@@ -247,6 +262,8 @@ class Layer {
   dispose(): void {
     this.texture.dispose();
     this.tileTex.dispose();
+    this.looks?.dispose();
+    this.tileLooks?.dispose();
   }
 }
 
@@ -286,7 +303,8 @@ export class GpuGrass {
     private readonly renderer: WebGLRenderer,
     private readonly field: GrassField,
     quality: GrassQuality,
-    tints: GrassTints,
+    /** The green grass is the fresh spring sheet. */
+    spring: boolean,
     /** The terrain worker; tiles are filled on this thread until it is ready, at load, and if it fails. */
     private readonly jobs?: TerrainJobs,
   ) {
@@ -301,11 +319,10 @@ export class GpuGrass {
     const u = swardUniforms;
     u.cover.value = wide.texture;
     u.range.value.set(last - CARDS_END, last - 5, end * 0.75, end);
-    for (const k of ['dry', 'tall', 'green'] as const)
-      u[k].value.set(...tints[k].tint, tints[k].size);
+    u.looks.value = wide.looks;
     u.density.value.x =
       quality.detailDensity * rings[rings.length - 1].cell ** 2;
-    Object.assign(swardLook, { on: true, steps, spring: tints.spring });
+    Object.assign(swardLook, { on: true, steps, spring });
     const sides = rings.map((r) => Math.ceil((2 * r.r1 * 1.1) / r.cell) + 2);
     const room = rings.reduce(
       (n, r, i) => n + Math.ceil(sides[i] ** 2 * r.planes * SEEN),
@@ -333,16 +350,18 @@ export class GpuGrass {
     );
     const ground = texture(far.texture);
     const heights = texture(near.texture);
+    const looks = texture(far.looks!);
     const reach = rings[rings.length - 1].r1;
     rings.forEach((ring, i) =>
       this.passes.push(
         this.walk(ring, sides[i], i === 0, {
           ground: ground as never,
           heights: heights as never,
+          looks: looks as never,
           reach,
           room,
           quality,
-          tints,
+          spring,
           add: () => atomicAdd(first, uint(1)) as unknown as U,
           put: (k, a, b, c) => {
             const at = k.mul(uint(3)).toVar();
@@ -389,10 +408,11 @@ export class GpuGrass {
     d: {
       ground: V4 & { load(at: unknown): V4 };
       heights: V4 & { load(at: unknown): V4 };
+      looks: V4 & { load(at: unknown): V4 };
       reach: number;
       room: number;
       quality: GrassQuality;
-      tints: GrassTints;
+      spring: boolean;
       add(): U;
       put(k: U, a: V4, b: V4, c: V4): void;
     },
@@ -418,8 +438,8 @@ export class GpuGrass {
         ] as const,
       };
     };
-    const green = d.tints.spring ? 2 : 1;
-    const { quality, tints } = d;
+    const green = d.spring ? 2 : 1;
+    const { quality } = d;
     return Fn(() => {
       const n = int(instanceIndex);
       const cell = ivec2(floor(this.eye.xz.div(size)))
@@ -488,6 +508,7 @@ export class GpuGrass {
                 },
               );
             });
+          const looks = looksAt(d.looks, p as unknown as V2, TEXEL, WINDOW);
           const straw = r(5).mul(s.y).lessThan(s.z).toVar();
           // The knee-high seeding straw of verges and fallow.
           const tallOne = straw.and(r(13).mul(s.z).lessThan(tallHere)).toVar();
@@ -527,7 +548,7 @@ export class GpuGrass {
                 tallOne.select(of('tall') as F, of('dry') as F),
                 of('green') as F,
               ) as unknown as T;
-            const scale = sort((k) => float(tints[k].size)).toVar();
+            const scale = sort((k) => looks[k].w).toVar();
             const h = sort((k) => float(TALL[k]))
               .mul(tall)
               .mul(scale);
@@ -565,7 +586,7 @@ export class GpuGrass {
                       : tone
                   )
                     .mul(shade)
-                    .mul(sort((k) => vec3(...tints[k].tint)));
+                    .mul(sort((k) => looks[k].xyz as unknown as V3));
                   const pick = dry
                     .select(float(0), float(green * 4))
                     .add(floor(r(6 + k).mul(3.999)));
@@ -704,7 +725,7 @@ export class GpuGrass {
   }
 
   dispose(): void {
-    swardUniforms.cover.value = null;
+    swardUniforms.cover.value = swardUniforms.looks.value = null;
     swardUniforms.range.value.setScalar(1e9);
     swardLook.on = false;
     this.material.dispose();
