@@ -1,6 +1,7 @@
 import type { Material } from 'three';
 import { getMaterial } from '../engine/materials';
 import { bodySkinMaterial, castMaterial } from '../engine/people-skin-material';
+import { suitMaterial } from './builders/crew-suit-paint';
 import { PEOPLE_BUILDERS } from './people-builders';
 import { fromWire } from './people-wire';
 import type { PersonRequest, PersonResult } from './people-worker';
@@ -11,7 +12,8 @@ import { WorkerPool } from '../../../shared/worker-pool';
 export function materialOf(look: string): Material {
   if (look === 'atlas') return getMaterial('people');
   if (look === 'crew_gloss') return getMaterial('crew_gloss');
-  if (look === 'crew_suit') return getMaterial('crew_suit');
+  if (look.startsWith('crew_suit|'))
+    return suitMaterial(JSON.parse(look.slice('crew_suit|'.length)));
   if (look === 'flag') return getMaterial('people_flag');
   if (look.startsWith('cast|') || look.startsWith('castlow|')) {
     const [kind, i, paint] = look.split('|');

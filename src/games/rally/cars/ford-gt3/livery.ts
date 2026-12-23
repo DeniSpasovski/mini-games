@@ -243,7 +243,13 @@ export const fordGt3Livery: CarAtlas = {
   paint,
   crew: (info) =>
     info.design === 'own'
-      ? { main: info.base, second: WHITE, third: SKY, motif: 'slant' }
+      ? {
+          main: info.base,
+          second: WHITE,
+          third: SKY,
+          motif: 'slant',
+          suit: 'pinstripes',
+        }
       : info.design === 'twin'
         ? twinCrew(info)
         : plainCrew(info.base),
