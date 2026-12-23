@@ -155,6 +155,8 @@ export function motorwayPosts(paths: PathDef[]): PropPlacement[] {
           continue;
         out.push({
           asset: 'marker_post_mk',
+          // (one mesh for all: without it every placement is a variant with its own draw calls)
+          variant: 0,
           x: px,
           z: pz,
           rotY: (Math.atan2(-dx, -dz) * 180) / Math.PI,
@@ -163,6 +165,57 @@ export function motorwayPosts(paths: PathDef[]): PropPlacement[] {
       next -= l;
     }
   }
+  return out;
+}
+
+/** The lit stretch of the A2, from Ilinden's slip roads west (x, m), and how far apart its masts stand (m). */
+const LIT = [-4430, -1290];
+const MAST_EVERY = 41;
+
+/** Twin-arm lamp masts in the middle of the A2's median, an arm over each carriageway (none under an overpass). */
+export function motorwayLamps(paths: PathDef[]): PropPlacement[] {
+  // (the other motorway on the map lies south of z 2000)
+  const main = paths.filter(
+    (p) => p.kind === 'motorway' && p.width > 5 && p.pts[1] < 2000,
+  );
+  const decks = paths.filter((p) => p.bridge && p.kind !== 'motorway');
+  // (the carriageway to Skopje, east to west: one line of masts over its pieces)
+  const west = main
+    .filter((p) => p.pts[0] > p.pts[p.pts.length - 2])
+    .sort((a, b) => b.pts[0] - a.pts[0]);
+  const out: PropPlacement[] = [];
+  let next = 0;
+  for (const p of west)
+    for (let i = 0; i + 3 < p.pts.length; i += 2) {
+      const [x, z] = [p.pts[i], p.pts[i + 1]];
+      const [dx, dz] = [p.pts[i + 2] - x, p.pts[i + 3] - z];
+      const l = Math.hypot(dx, dz);
+      // (counted from where the lamps begin)
+      if (x + dx > LIT[1]) continue;
+      if (x > LIT[1]) next = (l * (LIT[1] - x)) / dx;
+      for (; next < l; next += MAST_EVERY) {
+        const [ax, az] = [x + (dx * next) / l, z + (dz * next) / l];
+        if (ax < LIT[0]) continue;
+        const other = main
+          .filter((q) => !west.includes(q))
+          .map((q) => nearestOn(q.pts, ax, az, 40))
+          .find((q) => q);
+        if (!other) continue;
+        // (half way to the other carriageway, which lies as far to its right as this one to its own)
+        const half = other.right / 2;
+        const [px, pz] = [ax + other.tz * half, az - other.tx * half];
+        if (decks.some((q) => nearestOn(q.pts, px, pz, q.width / 2 + 5)))
+          continue;
+        out.push({
+          asset: 'twin_lamp',
+          variant: 0,
+          x: px,
+          z: pz,
+          rotY: (Math.atan2(-dz, dx) * 180) / Math.PI,
+        });
+      }
+      next -= l;
+    }
   return out;
 }
 

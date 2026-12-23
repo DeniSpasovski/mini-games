@@ -28,7 +28,12 @@ import {
   villageBuildings,
   villagePoolPads,
 } from './village';
-import { motorwayPaths, motorwayPosts, motorwaySigns } from './motorway';
+import {
+  motorwayLamps,
+  motorwayPaths,
+  motorwayPosts,
+  motorwaySigns,
+} from './motorway';
 import { forestEdge } from '../shared/forest-edge';
 import { seedingGrass } from '../shared/seasonal-grass';
 
@@ -1064,6 +1069,7 @@ export const ajvatovciBase: MapDef = {
       rotY: 180,
     })),
     ...motorwayPosts(motorwayPaths(data.paths as PathDef[])),
+    ...motorwayLamps(motorwayPaths(data.paths as PathDef[])),
     ...motorwaySigns(),
     // The bale of the corner rule (roadside above) that stands in the mouth of the side road joined in `paths`:
     // the rule drops solids on a road, so it is placed by hand to keep the way straight on blocked.
