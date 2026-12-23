@@ -423,15 +423,26 @@ function lightAsGround(
 }
 
 /** The network's own materials (`materials`). */
-type NetMatId = Exclude<MatId, `road:${string}` | `roadj:${string}`>;
+type NetMatId = Exclude<
+  MatId,
+  `road:${string}` | `roadj:${string}` | keyof typeof BAKED
+>;
+/** The pavings on a baked road surface (engine/road-surface.ts): its id, layer and tone. */
+const BAKED = {
+  motorway: ['road_motorway', 2, 1],
+  // (a fork: the same asphalt with no direction, brought to the motorway's own tone)
+  junctionMw: ['road_tarmac_new_junction', 1, 1.12],
+} as const;
 
 export type MatId =
   | 'asphalt'
   | 'highway'
+  | 'motorway'
   | 'stage'
   | 'concrete_pave'
   | 'junction'
   | 'junctionHw'
+  | 'junctionMw'
   // a map's own v1 road tile (`stageRibbon`: its side ways and mouths), road-mesh.ts getRoadMaterial
   | `road:${RoadTexture}`
   // ... fading into its stage mouth's junction asphalt (the second tile) by the vertices' `jw`, as v1's side roads do
@@ -443,6 +454,7 @@ export type MatId =
   | 'edgeKerb'
   | 'kerbDirt'
   | 'vergeDirt'
+  | 'brokenEdge'
   | 'paint'
   | 'paintFresh'
   | 'underWalk'
@@ -574,6 +586,11 @@ roughnessFactor = mix( roughnessFactor, 0.96, rlCov );`,
   m.customProgramCacheKey = () => `v2-paving-litter-${amount}`;
 }
 
+function bakedMaterial(id: keyof typeof BAKED): MeshStandardMaterial {
+  const [surface, layer, tone] = BAKED[id];
+  return getRoadMaterial(surface, layer, undefined, tone);
+}
+
 let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
 /** The `mapRoadCanopy` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
@@ -645,6 +662,15 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
     }),
     // the bare earth verge behind that kerb (`edgeKerb`): the terrain's dirt, blended over the grass
     vergeDirt: vergeDirtMaterial(),
+    // the asphalt's broken side and the gravel bed under it (`worn-edges.ts`)
+    brokenEdge: new MeshStandardMaterial({
+      map: getTexture('gravel'),
+      bumpMap: getTexture('gravel'),
+      bumpScale: 2,
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0,
+    }),
     // the worn paint tile of v1 / Vodno (world/road-markings.ts): blended, so a line stays soft from afar
     paint: new MeshStandardMaterial({
       map: getTexture('road_paint'),
@@ -716,10 +742,13 @@ export class Tiles {
         : acc.build(
             id.startsWith('road:')
               ? getRoadMaterial(tex as RoadTexture, 1)
-              : m[id as NetMatId],
+              : id === 'motorway' || id === 'junctionMw'
+                ? bakedMaterial(id)
+                : m[id as NetMatId],
           );
       if (!mesh) continue;
-      if (ground) lightAsGround(mesh.geometry, ground);
+      // (a face, not paving)
+      if (ground && id !== 'brokenEdge') lightAsGround(mesh.geometry, ground);
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
       if (

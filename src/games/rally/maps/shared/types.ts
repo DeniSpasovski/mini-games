@@ -677,6 +677,11 @@ export interface PathDef {
   bridge?: boolean;
   /** OSM layer (1 = over the ground level roads, 2 = over layer 1...). Decks are lifted to clear lower layers. */
   layer?: number;
+  /**
+   * A slip road running beside its carriageway as an extra lane: there it takes the carriageway's height line, one
+   * paved surface with it.
+   */
+  levelBeside?: boolean;
   oneway?: boolean;
   lanes?: number;
   /** Road name (motorways / main roads). */

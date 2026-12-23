@@ -350,6 +350,11 @@ export interface NetworkDef {
    */
   farPaths?: boolean;
   /**
+   * The side roads' open edges are worn (`v2/worn-edges.ts`): earth blown onto the asphalt along them, and about this
+   * share of their length (0..1) washed out, the asphalt's broken side showing. Drawn only.
+   */
+  wornEdges?: number;
+  /**
    * The land the network is built on is the terrain carved for the map's stage road by its v1 rules (`RoadDef`
    * profile, `earthCuts`, `rockCuts`, `fills`, `trenchFills`, verges): the stage keeps its checked cuts, fills and
    * banks, the network's own daylight only meets them. Vodno: its stage line is the v1 road's (survey spots), so the

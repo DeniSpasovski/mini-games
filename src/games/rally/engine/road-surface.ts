@@ -55,6 +55,7 @@ export type RoadSurfaceId =
   | 'road_street'
   | 'road_street4'
   | 'road_parkway'
+  | 'road_motorway'
   | 'junction_asphalt';
 
 /** Metres per tile along the road: the baked tiles' `len` (scripts/asphalt/gen.js presets) and `texLength` (world/road-mesh.ts). */
@@ -73,7 +74,18 @@ export const ROAD_SURFACE_LEN: Record<RoadSurfaceId, number> = {
   road_street: 8,
   road_street4: 12,
   road_parkway: 12,
+  road_motorway: 12,
   junction_asphalt: 8,
+};
+
+/**
+ * Tiles laid in metres on the network's own paving (uv = metres / 8, world/v2/mesh-base.ts `TEX`), not edge to edge: the
+ * metres one covers across, and where across it the way's centre line lies (m from u = 0, the right pavement edge).
+ */
+const METRES: Partial<
+  Record<RoadSurfaceId, { across: number; centre: number }>
+> = {
+  road_motorway: { across: 12, centre: 5.7 },
 };
 
 /**
@@ -85,9 +97,10 @@ const PATCHES: Partial<Record<RoadSurfaceId, number>> = {
   road_tarmac_plain: 1,
   road_tarmac_plain_kerbed: 0.6,
   road_parkway: 0.45,
+  road_motorway: 0.3,
 };
 /** Roads whose patches are dark, square-cut repairs (Jackie) instead of pale rounded ones, at an even density. */
-const DARK_PATCHES = new Set<RoadSurfaceId>(['road_parkway']);
+const DARK_PATCHES = new Set<RoadSurfaceId>(['road_parkway', 'road_motorway']);
 /** The junction asphalt each stage road surface blends into at side road mouths (world/junctions.ts). */
 export const JUNCTION_OF = JUNCTION_ASPHALT as Partial<
   Record<RoadSurfaceId, RoadSurfaceId>
@@ -211,6 +224,11 @@ async function loadSurface(id: RoadSurfaceId): Promise<Surface | undefined> {
     map.wrapS = map.wrapT = RepeatWrapping;
     map.minFilter = LinearMipmapLinearFilter;
     map.anisotropy = aniso;
+    const metres = METRES[id];
+    if (metres) {
+      map.repeat.set(8 / metres.across, 8 / ROAD_SURFACE_LEN[id]);
+      map.offset.x = metres.centre / metres.across;
+    }
     map.needsUpdate = true;
     // Normal xyz + roughness (the rough map's green) in one RGBA texture: one sampler. Rows bottom-up for a DataTexture.
     const n = pixels(normal);
@@ -234,6 +252,8 @@ async function loadSurface(id: RoadSurfaceId): Promise<Surface | undefined> {
     nt.magFilter = LinearFilter;
     nt.generateMipmaps = true;
     nt.anisotropy = aniso;
+    nt.repeat.copy(map.repeat);
+    nt.offset.copy(map.offset);
     nt.needsUpdate = true;
     return { map, normal: nt };
   } catch (e) {
@@ -313,6 +333,12 @@ export function roadSurfaceIds(map: MapDef): RoadSurfaceId[] {
   add(map.road.texture);
   for (const s of map.road.sections ?? []) add(s.texture);
   add(map.cityStreets?.asphalt);
+  // (the network's motorway and its forks: world/v2/mesh-base.ts `BAKED`)
+  if (
+    map.network?.pack === 'mk-rural' &&
+    map.network.data.edges.some((e) => e.kind === 'motorway')
+  )
+    for (const t of ['road_motorway', 'road_tarmac_new_junction']) add(t);
   if (map.cityStreets)
     for (const t of [
       'road_city',
@@ -369,7 +395,9 @@ export function applyRoadSurface(
         ? 1
         : roadTone) * sectionTone;
     m.color.setRGB(tint[0] * k, tint[1] * k, tint[2] * k);
-    const scale = { value: new Vector2(6, ROAD_SURFACE_LEN[id]) };
+    const scale = {
+      value: new Vector2(METRES[id]?.across ?? 6, ROAD_SURFACE_LEN[id]),
+    };
     const jLen = { value: junction ? ROAD_SURFACE_LEN[junction] : 1 };
     const patch = { value: PATCHES[id] ?? 0 };
     const patchDark = { value: DARK_PATCHES.has(id) ? 1 : 0 };
