@@ -111,7 +111,7 @@ import { ws, type F, type V2, type V3, type V4 } from './world';
  */
 
 interface Ring {
-  /** Grid cell (m), shown from r0 to r1 from the camera (one ring grows in as the other sinks). */
+  /** Grid cell (m), shown from r0 to r1 from the camera (`SWAP`). */
   cell: number;
   r0: number;
   r1: number;
@@ -144,6 +144,14 @@ const SWARD: Record<string, { far: number; steps: number }> = {
 };
 
 const KINDS = ['dry', 'green', 'spring'] as const;
+/**
+ * Where two rings meet (a share of that distance): their plants change over a strip `width` wide, each at a distance of
+ * its own, one growing over the `grow` in which the other sinks. So there is as much grass at every distance: with
+ * both down at the same place a trench ran ahead of the car.
+ */
+const SWAP = { width: 0.5, grow: 0.12 };
+/** The heights of the 1 m window hold up to x, those of the 2 m one from y (m from the camera). */
+const NEAR_HEIGHTS = [60, 90];
 /** The last cards sink over this many metres while the ground takes over. */
 const CARDS_END = 35;
 /** Tiles of one window out in the worker at once. */
@@ -298,6 +306,8 @@ export class GpuGrass {
   private changed = true;
   /** ms spent filling tiles on this thread, tiles filled, and the most cards the list holds (measurements). */
   readonly stats = { tiles: 0, ms: 0, room: 0 };
+  /** The cards listed last, three texels each (measurements). */
+  readonly list: StorageBufferAttribute;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -323,7 +333,10 @@ export class GpuGrass {
     u.density.value.x =
       quality.detailDensity * rings[rings.length - 1].cell ** 2;
     Object.assign(swardLook, { on: true, steps, spring });
-    const sides = rings.map((r) => Math.ceil((2 * r.r1 * 1.1) / r.cell) + 2);
+    const sides = rings.map(({ r1, cell }) => {
+      const end = r1 === last ? r1 : r1 * (1 + (SWAP.width + SWAP.grow) / 2);
+      return Math.ceil((2 * end) / cell) + 2;
+    });
     const room = rings.reduce(
       (n, r, i) => n + Math.ceil(sides[i] ** 2 * r.planes * SEEN),
       0,
@@ -336,7 +349,10 @@ export class GpuGrass {
       5,
     );
     geometry.setIndirect(args);
-    const list = new StorageBufferAttribute(new Float32Array(room * 12), 4);
+    const list = (this.list = new StorageBufferAttribute(
+      new Float32Array(room * 12),
+      4,
+    ));
     const out = storage(list, 'vec4');
     const count = storage(
       new StorageBufferAttribute(new Uint32Array(1), 1),
@@ -454,15 +470,24 @@ export class GpuGrass {
         .toVar();
       const rel = p.sub(this.eye.xz).toVar();
       const away = length(rel).toVar();
-      // Each plant has its own distance to change rings at, and grows or sinks over the last few metres.
-      const own = away
-        .add(
+      /** 0..1: how far this plant is past the swap at `edge` (each has its own distance). */
+      const past = (edge: number) => {
+        const own = away.add(
           r(3)
             .sub(0.5)
-            .mul(0.16 * Math.max(r0, 20)),
+            .mul(SWAP.width * edge),
+        );
+        const half = (SWAP.grow * edge) / 2;
+        return smoothstep(edge - half, edge + half, own);
+      };
+      const grown = (innermost ? float(1) : past(r0))
+        .mul(
+          float(1).sub(
+            r1 === d.reach ? smoothstep(r1 - CARDS_END, r1, away) : past(r1),
+          ),
         )
         .toVar();
-      If(own.greaterThanEqual(r0).and(own.lessThan(r1)), () => {
+      If(grown.greaterThan(0), () => {
         const g = four(p as unknown as V2, TEXEL);
         const [a, b, c, e] = g.at.map((t) => d.ground.load(wrap(t, WINDOW)));
         // (each texel's packed clearance taken apart before they blend)
@@ -492,8 +517,8 @@ export class GpuGrass {
         );
         If(s.w.greaterThan(0.6).and(grows), () => {
           // Near the camera the height of the 1 m window (the 2 m texels miss banks and ditch lips).
-          if (innermost || r0 < 60)
-            If(away.lessThan(60), () => {
+          if (r0 < NEAR_HEIGHTS[1])
+            If(away.lessThan(NEAR_HEIGHTS[1]), () => {
               const h = four(p as unknown as V2, NEAR_TEXEL);
               const [h1, h2, h3, h4] = h.at.map((t) =>
                 d.heights.load(wrap(t, NEAR_WINDOW)).x.toVar(),
@@ -503,7 +528,11 @@ export class GpuGrass {
                 min(min(h1, h2), min(h3, h4)).greaterThan(NO_HEIGHT / 2),
                 () => {
                   s.x.assign(
-                    mix(mix(h1, h2, h.f.x), mix(h3, h4, h.f.x), h.f.y),
+                    mix(
+                      mix(mix(h1, h2, h.f.x), mix(h3, h4, h.f.x), h.f.y),
+                      s.x,
+                      smoothstep(NEAR_HEIGHTS[0], NEAR_HEIGHTS[1], away),
+                    ),
                   );
                 },
               );
@@ -520,15 +549,6 @@ export class GpuGrass {
           ).toVar();
           const shade = r(12).mul(0.32).add(0.84).toVar();
           const tuft = r(7).mul(0.66).add(0.67).toVar();
-          const grown = (innermost ? float(1) : smoothstep(r0, r0 * 1.06, own))
-            .mul(
-              float(1).sub(
-                r1 === d.reach
-                  ? smoothstep(d.reach - CARDS_END, d.reach, away)
-                  : smoothstep(r1 * 0.94, r1, own),
-              ),
-            )
-            .toVar();
           const tall = tuft.mul(ring.tall).mul(grown).toVar();
           for (let k = 0; k < planes; k++) {
             // In a lush spot the last card of a tall tuft is a low green one.

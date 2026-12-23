@@ -48,6 +48,11 @@ import {
 } from '../engine/renderer';
 import { plainDepthMaterial } from '../engine/materials';
 import { setClockTime } from '../engine/stage-sign-textures';
+import {
+  holdWorldClock,
+  runWorldClock,
+  stepWorldClock,
+} from '../engine/world-clock';
 import { setTextureAnisotropy } from '../engine/textures';
 import { SURFACES, type SurfaceId } from '../physics/surfaces';
 import { applySetup } from '../physics/car-setup';
@@ -1915,9 +1920,19 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.post?.releaseShutter();
     this.photoPost?.dispose();
     this.photoPost = undefined;
+    // (before the scale: it sizes the canvas too)
+    this.endPictureSize();
     this.setRenderScale(this.photoScale);
     this.hud.el.classList.remove('photo');
     if (this.watching) this.watching.director.snap();
+  }
+
+  /** The canvas back at the size it had before a picture, if one enlarged it. */
+  private endPictureSize(): void {
+    if (!this.photoRatio) return;
+    this.renderer.setPixelRatio(this.photoRatio);
+    this.photoRatio = 0;
+    this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
   }
 
   /** Photo mode motion blur: the shutter time (s) when there is motion to blur, else 0. */
@@ -2140,8 +2155,16 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     };
     const aborted = () => !!opts.signal?.aborted;
+    // A frame of the video: the world's clock turns with it, and nothing is missing while its shader compiles.
+    const gpu = gpuBackend();
+    const draw = (dt: number) => {
+      stepWorldClock(step);
+      this.frame(dt);
+    };
     this.stop();
     this.exporting = true;
+    holdWorldClock();
+    gpu?.compileInBackground(false);
     this.autoScale = false;
     this.setRenderScale(1);
     fixRenderSize(this.renderer, { w: opts.size.w, h: opts.size.h });
@@ -2168,9 +2191,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         i < EXPORT_SETTLE_MAX && quiet < EXPORT_SETTLE_QUIET;
         i++
       ) {
-        this.frame(0);
+        draw(0);
         const busy =
-          this.terrain.pending > 0 || this.streamer.busy || this.trees.busy;
+          this.terrain.pending > 0 ||
+          this.streamer.busy ||
+          this.trees.busy ||
+          !!gpu?.compiling();
         quiet = busy ? 0 : quiet + 1;
         if (i % 4 === 3) {
           status({ phase: 'stage', left: this.terrain.pending });
@@ -2184,7 +2210,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       mark('loading');
       r.playing = true;
       for (let i = 0; i < runUp; i++) {
-        this.frame(step);
+        draw(step);
         if (i % 8 === 7) {
           status({ phase: 'runup', done: (i + 1) / runUp });
           await yieldTask();
@@ -2192,6 +2218,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       }
       // Once, before the section: let the GPU finish the run-up it was given, so frame 1 doesn't wait for it.
       gpuSync();
+      await gpu?.settled(this.renderer);
       mark('run-up');
       const tape = new AudioTape();
       this.audio.setTape(tape);
@@ -2201,7 +2228,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
           return null;
         }
         r.playing = true;
-        this.frame(step);
+        draw(step);
         tape.next();
         // Straight after the render: the canvas is cleared once the page composites it.
         await out.frame(i);
@@ -2233,6 +2260,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     } finally {
       this.audio.setTape(undefined);
       this.exporting = false;
+      runWorldClock();
+      gpu?.compileInBackground(true);
       fixRenderSize(this.renderer, null);
       this.autoScale = saved.auto;
       this.setRenderScale(saved.scale);
@@ -2653,7 +2682,9 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;
     this.streamer.update(camPos, Math.min(8, Math.max(1, this.slack)));
-    this.grass?.fill(this.camera, Math.min(1, Math.max(0.2, this.slack)));
+    // (a video waits for the grass: on this thread, not when the worker has it)
+    if (this.exporting) this.grass?.fill(this.camera, 50, true);
+    else this.grass?.fill(this.camera, Math.min(1, Math.max(0.2, this.slack)));
     const tObjects = performance.now();
     this.slack -= tObjects - tTerrain;
     this.trees.setJobBudget(Math.min(1.5, Math.max(0.3, this.slack)));
@@ -2868,11 +2899,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         : 1 - 0.7 * (this.env.def.cloudCoverage ?? 0.4),
     );
     // Back to the screen's resolution after a picture (a resize clears the canvas, so not in the picture's frame).
-    if (this.photoRatio && !this.photoShot) {
-      this.renderer.setPixelRatio(this.photoRatio);
-      this.photoRatio = 0;
-      this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
-    }
+    if (!this.photoShot) this.endPictureSize();
     // A picture: this one frame at up to PHOTO_LONG_EDGE px (the post targets follow the 'resized' event).
     if (this.photoShot && !this.photoRatio) {
       const r = this.renderer;

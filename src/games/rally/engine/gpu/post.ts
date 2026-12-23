@@ -990,7 +990,8 @@ export class GpuDepthOfField {
     r.setRenderTarget(this.target as never);
     r.render(scene, camera);
     this.view.update(camera, w, h);
-    this.pass.render(r, null);
+    // (the setup screen's tyre and spring go on top)
+    this.pass.renderUnder(r);
   }
 
   dispose(): void {

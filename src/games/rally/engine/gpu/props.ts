@@ -242,7 +242,9 @@ function houseFix(p: V3, scale: V3, d: HouseData): V3 {
 export function houseShape(node: NodeMaterial, d: HouseData, lit = true): void {
   before(node, (b) => {
     const { scale } = instanceOf(b);
-    if (lit)
+    // (bridge parts wear the walls too, and have nothing to move)
+    const fixed = !!b.geometry?.hasAttribute('fix');
+    if (lit && fixed)
       // A hip's end plane slopes with the instance's proportions, so does its normal.
       If(attribute('fix', 'vec4').w.greaterThan(101.5), () => {
         normalLocal.assign(
@@ -255,15 +257,17 @@ export function houseShape(node: NodeMaterial, d: HouseData, lit = true): void {
           ),
         );
       });
-    positionLocal.assign(
-      houseFix(positionLocal.toVar() as unknown as V3, scale, d),
-    );
+    if (fixed)
+      positionLocal.assign(
+        houseFix(positionLocal.toVar() as unknown as V3, scale, d),
+      );
     if (!lit) return;
     const m = positionLocal.mul(scale).toVar();
     const n = abs(normalLocal).toVar();
-    const flat = n.y
-      .greaterThan(0.5)
-      .or(attribute('fix', 'vec4').w.greaterThan(99.5));
+    const level = n.y.greaterThan(0.5);
+    const flat = fixed
+      ? level.or(attribute('fix', 'vec4').w.greaterThan(99.5))
+      : level;
     varyingProperty('vec2', 'vHouseUv').assign(
       flat
         .select(

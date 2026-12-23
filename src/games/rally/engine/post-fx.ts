@@ -23,7 +23,7 @@ import { GTAOPass } from './three-gtao/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { gradeUniforms } from './grade';
+import { gradeUniforms, setGradeViewport } from './grade';
 import { gpuBackend, isGpu } from './gpu/switch';
 import { MotionBlur, type MotionSpin } from './motion-blur';
 import { worldUniforms } from './world-shading';
@@ -912,6 +912,8 @@ export class PostFx {
       !!photo && photo.filter !== 'none' && photo.filterStrength > 0
         ? this.b
         : null;
+    // (the scene may have filled a part of the target only: the render scale)
+    setGradeViewport(this.a.width, this.a.height);
     if (this.display) {
       this.encode.uniforms.tDiffuse.value = this.a.texture;
       this.pass(this.encode, look);

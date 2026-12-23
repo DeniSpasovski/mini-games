@@ -38,7 +38,7 @@ import {
   neutralToneMapping,
   pow,
   positionWorld,
-  screenUV,
+  viewportUV,
   sin,
   smoothstep,
   vec3,
@@ -64,6 +64,7 @@ import {
   canCompute,
   compileInBackground,
   compileNow,
+  compiling,
   fineDerivatives,
   limits,
   packBuffers,
@@ -124,7 +125,8 @@ function graded(tone: Tone): Tone {
           .mul(smoothstep(0, 0.55, lt).oneMinus())
           .add(highlight.mul(smoothstep(0.45, 1, lt))),
       );
-      const uv = screenUV.sub(0.5);
+      // (of the part drawn into: a render scale fills a part of the target)
+      const uv = viewportUV.sub(0.5);
       p.mulAssign(
         vignette.x.mul(smoothstep(0.2, 1, dot(uv, uv).mul(2))).oneMinus(),
       );
@@ -401,7 +403,7 @@ export const gpuFarTrees = (
   ...args: ConstructorParameters<typeof GpuFarTrees>
 ): GpuFarTrees => new GpuFarTrees(...args);
 
-export { canCompute, compileInBackground, renderDepth };
+export { canCompute, compileInBackground, compiling, renderDepth };
 /** The ground occlusion's own passes (engine/ground-ao.ts). */
 export const groundOcclusion = (
   ...a: ConstructorParameters<typeof GroundOcclusion>

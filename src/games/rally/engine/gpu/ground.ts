@@ -176,8 +176,8 @@ export const turnedFooting = (
   blur = 1,
 ): Footing => ({
   p: turned(g.p, c, s).add(move) as unknown as V2,
-  dx: turned(g.dx, c, s).mul(blur) as unknown as V2,
-  dy: turned(g.dy, c, s).mul(blur) as unknown as V2,
+  dx: turned(g.dx, c, s) as unknown as V2,
+  dy: turned(g.dy, c, s) as unknown as V2,
   lx: turned(g.lx, c, s).mul(blur) as unknown as V2,
   ly: turned(g.ly, c, s).mul(blur) as unknown as V2,
   near: g.near,

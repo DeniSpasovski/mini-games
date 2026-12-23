@@ -104,6 +104,20 @@ export function onContextLoss(
     clearTimeout(timer);
     restore();
   };
+  // A lost WebGPU device never comes back (three does not tell of one the page itself let go).
+  const gpu = renderer as unknown as {
+    backend?: { isWebGPUBackend?: boolean };
+    onDeviceLost(info: unknown): void;
+  };
+  if (gpu.backend?.isWebGPUBackend) {
+    const told = gpu.onDeviceLost;
+    gpu.onDeviceLost = (info) => {
+      told.call(gpu, info);
+      if (disposed.has(renderer)) return;
+      lost();
+      window.setTimeout(restore, DEVICE_WAIT_MS);
+    };
+  }
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     if (disposed.has(renderer)) return;
@@ -113,6 +127,8 @@ export function onContextLoss(
   });
 }
 
+/** The driver's time to recover before a page that lost its WebGPU device reloads (ms). */
+const DEVICE_WAIT_MS = 1500;
 /** Longest wait for a lost context to come back before the page reloads anyway (ms). */
 const RESTORE_WAIT_MS = 5000;
 const fixedSizes = new WeakMap<
