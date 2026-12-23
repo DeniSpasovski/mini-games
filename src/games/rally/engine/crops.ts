@@ -482,26 +482,31 @@ export function bakeCropCards(renderer: WebGLRenderer): Promise<void> {
       const cam = new OrthographicCamera(-w / 2, w / 2, h, 0, -10, 10);
       cam.position.set(0, 0, 5);
       cam.lookAt(0, 0, 0);
-      const prevTarget = renderer.getRenderTarget();
-      const prevColor = renderer.getClearColor(new Color());
-      const prevAlpha = renderer.getClearAlpha();
-      const prevTone = renderer.toneMapping;
-      renderer.toneMapping = 0;
-      renderer.setClearColor(0x000000, 0);
+      // (the renderer is put back before each wait: the page may draw meanwhile)
+      const shoot = (target: WebGLRenderTarget, scene: Scene) => {
+        const prevTarget = renderer.getRenderTarget();
+        const prevColor = renderer.getClearColor(new Color());
+        const prevAlpha = renderer.getClearAlpha();
+        const prevTone = renderer.toneMapping;
+        renderer.toneMapping = 0;
+        renderer.setClearColor(0x000000, 0);
+        renderer.setRenderTarget(target);
+        renderer.clear();
+        renderer.render(scene, cam);
+        renderer.setRenderTarget(prevTarget);
+        renderer.setClearColor(prevColor, prevAlpha);
+        renderer.toneMapping = prevTone;
+      };
       for (let v = 0; v < CARD_VARIANTS; v++) {
         const scene = new Scene();
         scene.add(cardScene(card, v));
-        renderer.setRenderTarget(rt);
-        renderer.clear();
-        renderer.render(scene, cam);
+        shoot(rt, scene);
         const one = new Uint8Array(px * py * 4);
         await readPixels(renderer, rt, 0, 0, px, py, one);
         if (MODEL_OF[lookOf(card)] === 'corn') {
           // A corn card is a 2.4 m wall of leaves: bake their own shading in (unlit, the card would be one flat colour).
           scene.overrideMaterial = normals;
-          renderer.setRenderTarget(rn);
-          renderer.clear();
-          renderer.render(scene, cam);
+          shoot(rn, scene);
           const n = new Uint8Array(px * py * 4);
           await readPixels(renderer, rn, 0, 0, px, py, n);
           leafShade(one, n, card === lookOf(card) ? 1 : 0.85);
@@ -512,9 +517,6 @@ export function bakeCropCards(renderer: WebGLRenderer): Promise<void> {
       }
       rt.dispose();
       rn.dispose();
-      renderer.setRenderTarget(prevTarget);
-      renderer.setClearColor(prevColor, prevAlpha);
-      renderer.toneMapping = prevTone;
       await yieldTask();
       bleed(data, px, rows);
       await yieldTask();
