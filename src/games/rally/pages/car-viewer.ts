@@ -888,7 +888,7 @@ if (spot.surface)
     carFrame.matrixWorldNeedsUpdate = true;
     setView(state.view);
     if (state.wcam !== 'off' && !state.cam) setWheelCam(state.wcam);
-    shell.onFrame(() => b.update(camera));
+    shell.onFrame(() => b.update(camera, shell.env.sun));
   });
 
 // Console handle for debugging: __carViewer.model, __carViewer.shell

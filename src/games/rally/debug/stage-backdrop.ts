@@ -1,4 +1,5 @@
 import {
+  type DirectionalLight,
   Matrix4,
   type PerspectiveCamera,
   type Scene,
@@ -176,7 +177,8 @@ export class StageBackdrop {
     this.trees.group.visible = on;
   }
 
-  update(camera: PerspectiveCamera): void {
+  update(camera: PerspectiveCamera, sun: DirectionalLight): void {
     this.trees.update(camera);
+    this.trees.place(camera, [sun]);
   }
 }

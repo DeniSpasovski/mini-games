@@ -20,7 +20,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { prepareRenderer } from '../engine/gpu/switch';
+import { isGpu, prepareRenderer } from '../engine/gpu/switch';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import { paramOneOf } from '../../../shared/url-params';
 import { track } from '../../../shared/analytics';
@@ -282,7 +282,8 @@ void loadMap(state.map).then(async (map) => {
         treeLibrary,
         forestDistance,
         viewDistance,
-        renderer.extensions.has('EXT_color_buffer_float') ||
+        isGpu(renderer) ||
+          renderer.extensions.has('EXT_color_buffer_float') ||
           renderer.extensions.has('EXT_color_buffer_half_float'),
         renderer,
       )
@@ -1242,6 +1243,7 @@ void loadMap(state.map).then(async (map) => {
           Math.round((bz - z0) * ppz) - pz,
           false,
         );
+        placeTrees();
         renderer.render(scene, camera);
         ctx.drawImage(renderer.domElement, px, pz);
       }

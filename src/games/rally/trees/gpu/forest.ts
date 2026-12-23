@@ -95,7 +95,7 @@ export interface ForestBuffers {
 /** Places a chunk's trees are put in at a time. */
 const PAGE = 64;
 /** Places at first; more are made when a denser wood needs them. */
-const ROOM = 48 * 1024;
+const ROOM = 96 * 1024;
 /** Chunks this far past the last trees keep their places (m), so a turn at the edge does not write them twice. */
 const KEEP = 60;
 /** Shadow maps at once: the sun's, and a pair of lamps'. */
