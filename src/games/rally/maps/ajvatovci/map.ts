@@ -364,29 +364,41 @@ const canalGrowth = (): ScatterRule[] => {
   ];
 };
 
+/** A dirt lane is paved for its last metres on the stage road (m): no mud, no loose stones on it. */
+const STAGE_APRON = 24;
+
 /**
- * Village lanes that are not as the open data has them, by the point theirs start at there: their first points, then its
- * own from point `from` on. The lane from the northwest comes in to the main one first, the field track 9 m further on
- * (the data has the two the other way round). The third lay half on the lane beside it, up to a metre above it.
+ * Village lanes that are not as the open data has them, by the point theirs start at there.
+ * - `pts`: their first points, then its own from point `from` on. The lane from the northwest comes in to the main one
+ *   first, the field track 9 m further on (the data has the two the other way round). The last lay half on the lane
+ *   beside it, up to a metre above it.
+ * - `dirt`: unpaved, this wide, but for its first and last metres (`paved`: its mouth on the stage road, or the paved
+ *   lane it carries on). The data says nothing about it; v1 had them all in asphalt.
  */
 const VILLAGE_LANES: {
   start: [number, number];
-  pts: number[];
-  from: number;
-  as?: Partial<PathDef>;
+  pts?: number[];
+  from?: number;
+  dirt?: { width: number; paved: [number, number]; kind?: string };
 }[] = [
   {
     start: [1055.4, -276.1],
     pts: [1046.3, -277.9, 1043.6, -282.8, 1040.9, -286.7, 1037.5, -290.2],
     from: 2,
-    as: { width: 4 },
+    dirt: { width: 4, paved: [0, 0] },
   },
   {
     start: [1046.3, -277.9],
     pts: [1055.2, -276.1, 1059, -268.5, 1066.4, -258.5],
     from: 2,
-    as: { kind: 'track', surface: 'dirt', width: 3 },
+    dirt: { width: 3, paved: [0, STAGE_APRON], kind: 'track' },
   },
+  // the main one: two ruts from the village's edge to the square by the white pitch
+  { start: [977.4, -330.3], dirt: { width: 4.5, paved: [0, 133] } },
+  // the yard lane off it
+  { start: [1037.5, -290.2], dirt: { width: 4, paved: [0, 0] } },
+  { start: [1056, -135.2], dirt: { width: 3.5, paved: [STAGE_APRON, 0] } },
+  { start: [1304.8, -243.7], dirt: { width: 3.5, paved: [0, STAGE_APRON] } },
   {
     start: [1120.1, -284.1],
     pts: [1120.1, -284.1, 1127, -288.4, 1151.5, -299.2, 1153.8, -302.2],
@@ -394,19 +406,51 @@ const VILLAGE_LANES: {
   },
 ];
 
-/** The field track's end by the village road is a lane (its last points). */
-const TRACK_LANE = 4;
+/** A line's part between two distances along it (m). */
+function between(pts: number[], from: number, to: number): number[] {
+  const out: number[] = [];
+  let s = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const [x, z] = [pts[i], pts[i + 1]];
+    const [dx, dz] = [pts[i + 2] - x, pts[i + 3] - z];
+    const l = Math.hypot(dx, dz);
+    const [a, b] = [Math.max(from, s), Math.min(to, s + l)];
+    if (b > a) {
+      const at = (d: number) => [
+        x + (dx * (d - s)) / l,
+        z + (dz * (d - s)) / l,
+      ];
+      if (!out.length) out.push(...at(a));
+      out.push(...at(b));
+    }
+    s += l;
+  }
+  return out;
+}
 
 const villageLane = (p: PathDef): PathDef[] => {
   const lane = VILLAGE_LANES.find(
     ({ start: [x, z] }) => Math.hypot(p.pts[0] - x, p.pts[1] - z) < 0.1,
   );
   if (!lane) return [p];
-  const pts = [...lane.pts, ...p.pts.slice(lane.from * 2)];
-  if (lane.as?.surface !== 'dirt') return [{ ...p, ...lane.as, pts }];
+  const pts = [...(lane.pts ?? []), ...p.pts.slice((lane.from ?? 0) * 2)];
+  const { dirt } = lane;
+  if (!dirt) return [{ ...p, pts }];
+  let length = 0;
+  for (let i = 2; i < pts.length; i += 2)
+    length += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  const [a, b] = [dirt.paved[0], length - dirt.paved[1]];
   return [
-    { ...p, ...lane.as, pts: pts.slice(0, 2 - TRACK_LANE * 2) },
-    { ...p, pts: pts.slice(-TRACK_LANE * 2) },
+    {
+      ...p,
+      kind: dirt.kind ?? p.kind,
+      surface: 'dirt',
+      width: dirt.width,
+      pts: between(pts, a, b),
+    },
+    ...[between(pts, 0, a), between(pts, b, length)]
+      .filter((q) => q.length)
+      .map((q) => ({ ...p, pts: q })),
   ];
 };
 
