@@ -54,7 +54,7 @@ export type TextureId =
   | 'asphalt_street'
   | 'asphalt_highway'
   | 'asphalt_parkway'
-  | 'asphalt_motorway'
+  | 'road_motorway'
   | 'concrete_highway'
   | 'junction_asphalt'
   | 'sidewalk'
@@ -490,7 +490,6 @@ function baseAsphalt(
     patches: number;
     seams: number;
     snakes?: number;
-    cracks?: number;
     /** Fine, low-contrast aggregate without the bright polished specks (a calm parkway surface). */
     fine?: boolean;
   },
@@ -524,7 +523,7 @@ function baseAsphalt(
   }
   streetCracks(ctx, w, h, seed + 3, {
     snakes: o.snakes ?? (o.dark ? 2 : 5),
-    cracks: o.cracks ?? (o.dark ? 5 : 10),
+    cracks: o.dark ? 5 : 10,
     across: 0.7,
   });
   if (o.fine) {
@@ -866,21 +865,6 @@ const DEFS: Record<TextureId, TexDef> = {
         ctx.fillStyle = 'rgba(120,118,112,0.16)';
         ctx.fillRect(0, y + k, w, k);
       }
-    },
-  },
-  asphalt_motorway: {
-    name: 'Motorway asphalt (8 x 8 m per repeat): machine laid, dark and even, no patches, joints or seams, no paint',
-    size: [1024, 1024],
-    color: true,
-    draw(ctx, w, h) {
-      baseAsphalt(ctx, w, h, 167, {
-        dark: 1,
-        patches: 0,
-        seams: 0,
-        snakes: 0,
-        cracks: 0,
-        fine: true,
-      });
     },
   },
   asphalt_parkway: {
@@ -1365,6 +1349,14 @@ const DEFS: Record<TextureId, TexDef> = {
         [60, 60, 62],
         [128, 126, 120],
       ]);
+    },
+  },
+  road_motorway: {
+    name: 'Motorway asphalt, no paint (12 x 12 m per repeat; stands in for the baked set, engine/road-surface.ts)',
+    size: [1024, 1024],
+    color: true,
+    draw(ctx, w, h) {
+      baseAsphalt(ctx, w, h, 167, { dark: 1, patches: 0, seams: 0 });
     },
   },
   road_tarmac: {

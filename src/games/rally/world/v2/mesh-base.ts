@@ -423,7 +423,16 @@ function lightAsGround(
 }
 
 /** The network's own materials (`materials`). */
-type NetMatId = Exclude<MatId, `road:${string}` | `roadj:${string}`>;
+type NetMatId = Exclude<
+  MatId,
+  `road:${string}` | `roadj:${string}` | keyof typeof BAKED
+>;
+/** The pavings on a baked road surface (engine/road-surface.ts): its id, layer and tone. */
+const BAKED = {
+  motorway: ['road_motorway', 2, 1],
+  // (a fork: the same asphalt with no direction, brought to the motorway's own tone)
+  junctionMw: ['road_tarmac_new_junction', 1, 1.12],
+} as const;
 
 export type MatId =
   | 'asphalt'
@@ -576,6 +585,11 @@ roughnessFactor = mix( roughnessFactor, 0.96, rlCov );`,
   m.customProgramCacheKey = () => `v2-paving-litter-${amount}`;
 }
 
+function bakedMaterial(id: keyof typeof BAKED): MeshStandardMaterial {
+  const [surface, layer, tone] = BAKED[id];
+  return getRoadMaterial(surface, layer, undefined, tone);
+}
+
 let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
 /** The `mapRoadCanopy` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
@@ -608,14 +622,11 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
     asphalt: road('asphalt_street', 2, 1.1, STREET_LITTER),
     // the v2 parkway's own calm tile (v1 keeps asphalt_highway); cement concrete where the map says (`pavement`)
     highway: road('asphalt_parkway', 2, 1.1, HIGHWAY_LITTER),
-    // a European motorway: machine-laid asphalt, no slabs under it to joint and no patches
-    motorway: road('asphalt_motorway', 2, 0.8, 0),
     stage: road('asphalt_parkway', 3, 1.1, HIGHWAY_LITTER),
     concrete_pave: road('concrete_highway', 3, 0.6, HIGHWAY_LITTER),
     junction: road('asphalt_street', 1, 1.1, STREET_LITTER),
     // a junction whose highest-class road is a parkway / ramp: its asphalt, no street-tone patch where they meet (R2-1)
     junctionHw: road('asphalt_parkway', 1, 1.1, HIGHWAY_LITTER),
-    junctionMw: road('asphalt_motorway', 1, 0.8, 0),
     sidewalk: road('sidewalk', 1, 1.1, WALK_LITTER),
     // a plaza island's top: over the paving and the roads running under it, so its depth bias beats theirs (from afar
     // the asphalt's own bias would pull it through the island's top)
@@ -721,7 +732,9 @@ export class Tiles {
         : acc.build(
             id.startsWith('road:')
               ? getRoadMaterial(tex as RoadTexture, 1)
-              : m[id as NetMatId],
+              : id === 'motorway' || id === 'junctionMw'
+                ? bakedMaterial(id)
+                : m[id as NetMatId],
           );
       if (!mesh) continue;
       if (ground) lightAsGround(mesh.geometry, ground);
