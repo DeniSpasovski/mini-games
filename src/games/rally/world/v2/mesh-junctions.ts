@@ -32,7 +32,7 @@ import {
   TRACK_CELL,
   type TrackPoint,
 } from './junction-tracks';
-import { junctionOf } from './props';
+import { junctionOf, SURFACINGS } from './props';
 
 // --- junctions ---------------------------------------------------------------------------------------------------------
 
@@ -576,8 +576,17 @@ export function junctionSurface(
     along?: (x: number, z: number) => TrackPoint,
   ) => {
     const acc = tiles.at(mat, cx, cz);
-    // (draped on the ground: as fine as the ways' own columns, so the two meet in the same points)
-    const { pts, tris } = triangulate(poly, field.net.drape ? TRACK_CELL : 2.5);
+    // (a tile with painted edge lines has no dusty band: they would come out as dashes round the corners)
+    const worn =
+      jw === undefined || (stageTex && SURFACINGS[stageTex].lines)
+        ? undefined
+        : field.net.worn;
+    // (draped on the ground: as fine as the ways' own columns, so the two meet in the same points; as fine for a worn
+    // edge's band, `WornEdges.band`)
+    const { pts, tris } = triangulate(
+      poly,
+      field.net.drape || worn ? TRACK_CELL : 2.5,
+    );
     const hs = pts.map(([x, z]) => field.junctionHeight(j, x, z));
     const ids = pts.map(([x, z], k) => {
       const h = hs[k];
@@ -592,11 +601,11 @@ export function junctionSurface(
         !field.net.overDeck(x, z)
       )
         bridged = true;
-      const worn = jw === undefined ? null : field.net.worn?.band(j, x, z);
-      if (worn) {
+      const edge = worn?.band(j, x, z);
+      if (edge) {
         // (a worn edge: the stage tile's own dusty rim along it, fading into the junction asphalt)
-        const v = acc.v(x, h + rise, z, worn.d / WORN_ROAD_W, worn.s / tex);
-        acc.jw[v] = jw! * worn.clean;
+        const v = acc.v(x, h + rise, z, edge.d / WORN_ROAD_W, edge.s / tex);
+        acc.jw[v] = jw! * edge.clean;
         return v;
       }
       const p = along?.(x, z);
