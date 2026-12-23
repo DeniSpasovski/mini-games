@@ -208,15 +208,16 @@ fold and shading maps reduced and recoloured by the livery (`scripts/crew/suit.p
 
 ### Crew helmet (baked into `src/games/rally/engine/crew-helmet.data.ts`)
 
-The shell, visor, vents and hinges of the driver's and co-driver's helmets are from "Racing helmet" by MizuCorp
-(mizucorp4, Sketchfab model `b92c1426837e47778db2487f2c2d7121`), CC BY 4.0: lining dropped, visor closed, simplified and
+The shell, visor, vents and hinges of the driver's and co-driver's helmets are from
+["Racing helmet"](https://sketchfab.com/3d-models/racing-helmet-b92c1426837e47778db2487f2c2d7121) by MizuCorp
+(account mizucorp4, Sketchfab), CC BY 4.0: lining dropped, visor closed, simplified and
 painted by the livery (`scripts/crew/helmet.py` + `pack-helmet.mjs`; the source file is not in the repository).
 
 ### People (baked into `src/games/rally/engine/people-cast.data.ts`)
 
-The people close up (spectators, visitors, team staff, marshals, photographers) are 32 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
+The people close up (spectators, visitors, team staff, marshals, photographers) are 33 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
 hair are CC0). Some of what they wear is CC BY community work, listed below. Changes: simplified, textures packed into one atlas
-per person, layered clothes nudged so they do not cut through each other, some clothes recoloured, a printed logo painted out, team clothes repainted and
+per person, layered clothes nudged so they do not cut through each other, some skin tanned, some clothes recoloured (tops and trousers also in play), a printed logo painted out, team clothes repainted and
 reshaped. Caps and beanies are built by `scripts/people/cast.py`, vests by `scripts/people/uniform.py`. The wheel a crew member carries has the rim of `skoda_rally_wheel.glb` (below).
 The source files are not in the repository.
 

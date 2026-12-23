@@ -65,7 +65,11 @@ CAST = {
     'blouse': woman(0.5, 0.55, 0.5, 'young_african_female', 'culturalibre_hair_05', 'brown',
                     ['punkduck_lace_up_blouse', 'elvs_jeans_straight_leg', 'punkduck_tennis_shoes'],
                     tuck=[('elvs_jeans_straight_leg', 'punkduck_lace_up_blouse')], race='african', brows='eyebrow006'),
-    # Cold days only (people-cast.ts COLD_CAST, with 'jacket' and 'hoodie'): the field jacket and the hooded jacket on
+    'hoodman': man(0.5, 0.48, 0.52, 'young_caucasian_male2', 'short02', 'brown',
+                   ['elvs_hooded_sweat_jacket1', 'punkduck_male_classic_jeans', 'punkduck_comfortable_sneakers'],
+                   tuck=[('punkduck_male_classic_jeans', 'elvs_hooded_sweat_jacket1')],
+                   tint={'elvs_hooded_sweat_jacket1': '#3d5a45'}),
+    # Cold days only (people-cast.ts COLD_CAST, with 'jacket', 'hoodie' and 'hoodman'): the field jacket and the hooded jacket on
     # other people in other colours (`tint`: the garment's cloth, not the jeans).
     'winter_red': man(0.5, 0.55, 0.5, 'young_african_male', 'short01', 'brown', ['male_casualsuit05', 'shoes05'],
                       race='african', brows='eyebrow005', headwear=('beanie', '#23262c'),
@@ -124,3 +128,8 @@ CAST = {
                       tuck=[('elvs_jeans_straight_leg', 'elvs_hooded_sweat_jacket1')], brows='eyebrow006',
                       tint={'elvs_hooded_sweat_jacket1': '#b8323a'}),
 }
+
+# Half of the light-skinned cast has a Mediterranean tan (cast.py TAN).
+for name in ('jacket', 'stripes', 'capman', 'polo', 'redknit', 'hoodie', 'kofta', 'hoodman', 'winter_blue', 'winter_tan',
+             'winter_crimson', 'team_a', 'team_coat', 'marshal_m', 'photo_m', 'kid_boy'):
+    CAST[name]['tan'] = True

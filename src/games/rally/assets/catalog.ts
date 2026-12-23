@@ -108,7 +108,7 @@ export const SPECTATOR_FLAG_COUNT = 18;
 /** The same fans again in winter jackets, from this variant on (`variant % SPECTATOR_WINTER` is the pose). */
 export const SPECTATOR_WINTER = 60;
 /** Everyday people of the cast (engine/people-cast.data.ts, the winter ones follow them), and those with bare arms. */
-export const SPECTATOR_CAST = 14;
+export const SPECTATOR_CAST = 15;
 export const SPECTATOR_BARE_ARMS: readonly number[] = [4, 6, 11];
 /** Team crews again in long sleeves, from this variant on. */
 export const CREW_LONG = 36;
@@ -785,7 +785,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Spectator',
     category: 'props',
     description:
-      'Fan: one of 14 MakeHuman people, each in their own clothes (scripts/people/cast_list.py). Variant % 14 = person, variant % 8 = standing pose (stand, wave, camera, hands in pockets, cheering, clapping, hands on hips, filming on a phone); variants 24-35: sitting on the ground (only placed on slopes: legs out, knees up), 36-41: deep squat; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag. 60-119: the same in winter jackets (cold days).',
+      'Fan: one of 15 MakeHuman people, each in their own clothes (scripts/people/cast_list.py). Variant % 15 = person, variant % 8 = standing pose (stand, wave, camera, hands in pockets, cheering, clapping, hands on hips, filming on a phone); variants 24-35: sitting on the ground (only placed on slopes: legs out, knees up), 36-41: deep squat; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag. 60-119: the same in winter jackets (cold days).',
     variants: SPECTATOR_WINTER * 2,
     lods: PEOPLE_LODS,
     fade: true,

@@ -143,6 +143,12 @@ const PAINT = `#include <map_fragment>
 	}
 #endif`;
 
+/** Crowd: a top or trousers in another colour (`wear` attribute, people-cast.ts `wearAttribute`). */
+const WEAR = `#include <map_fragment>
+#ifdef USE_MAP
+	diffuseColor.rgb = mix(diffuseColor.rgb, vWear.rgb * 32.0 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), vWear.a);
+#endif`;
+
 /**
  * A head that turns to the car (`wsWatch`) while the body stays put: `headTurn` = the neck's x / z (in 2 m units) and
  * how much the vertex goes with the head. Up to ~75 deg to a side; a car behind is let go.
@@ -165,7 +171,7 @@ float headYaw() {
 /**
  * Material of a person of the cast (assets/builders/people-cast.ts): their own atlas (skin, clothes, hair), cut out
  * where the hair and lashes are see-through. `low` = sitting or squatting: the head alone follows the car. `paint` =
- * staff: the four colours of their mask, hex, comma separated.
+ * staff: the four colours of their mask, hex, comma separated (without it the figure carries the `wear` attribute).
  */
 export function castMaterial(
   i: number,
@@ -204,6 +210,27 @@ uniform vec3 uPaint[4];`,
         )
         .replace('#include <map_fragment>', PAINT);
     }
+    if (!u) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+attribute vec4 wear;
+varying vec4 vWear;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+	vWear = wear;`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec4 vWear;`,
+        )
+        .replace('#include <map_fragment>', WEAR);
+    }
     if (!low) return;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', HEAD_TURN_PARS)
@@ -221,7 +248,7 @@ uniform vec3 uPaint[4];`,
       );
   };
   m.customProgramCacheKey = () =>
-    `people_cast${low ? '_low' : ''}${paint ? '_paint' : ''}`;
+    `people_cast${low ? '_low' : ''}${u ? '_paint' : '_wear'}`;
   castCache.set(key, m);
   return m;
 }

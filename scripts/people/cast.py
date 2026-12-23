@@ -105,6 +105,10 @@ def build(spec):
     return base, rig, parts, eye
 
 
+# A Mediterranean olive tan over a light skin texture (r, g, b).
+TAN = (0.88, 0.77, 0.65)
+
+
 def tuck(lower, upper, lift=False):
     """Pushes the lower garment just under the upper one where they overlap, so it cannot poke through. `lift`: the
     upper one also stands clear of what still shows under it (a waistband cutting a ragged line through a hem)."""
@@ -134,6 +138,20 @@ def tuck(lower, upper, lift=False):
         out = away.dot(nor)
         if out < 0.007 and (away - nor * out).length < 0.008:
             v.co = loc + nor * 0.007
+
+
+def slim_socks(part):
+    """Draws the socks that come with some shoes in round the ankle: they show through a folded trouser hem."""
+    pos = part['pos']
+    floor = pos[:, 1].min()
+    for side in (pos[:, 0] > 0, pos[:, 0] <= 0):
+        high = np.flatnonzero(side & (pos[:, 1] > floor + 0.085))
+        if not len(high):
+            continue
+        ring = pos[np.ix_(high, (0, 2))]
+        centre = (ring.min(0) + ring.max(0)) / 2
+        k = np.clip((pos[high, 1] - floor - 0.085) / 0.02, 0, 1)[:, None]
+        pos[np.ix_(high, (0, 2))] = centre + (ring - centre) * (1 - 0.3 * k)
 
 
 def texture_of(obj):
@@ -434,6 +452,10 @@ def source(part):
         img = tint(img, *part['tint'])
     if part.get('cotton'):
         img = cotton(img)
+    if part.get('tan'):
+        a = np.array(img, np.float32)
+        a[..., :3] *= TAN
+        img = Image.fromarray(a.astype(np.uint8))
     return img
 
 
@@ -652,6 +674,10 @@ def person(name, out_dir):
     named = {o.name.split('.', 1)[-1]: o for o, _ in objs}
     for lower, upper in spec.get('tuck', ()):
         tuck(named[lower], named[upper], upper in spec.get('lift', ()))
+    # A shoe's sock or collar stays inside the trouser leg.
+    for shoe in (o for o, role in objs if role == 'shoes'):
+        for cloth_ in (o for o, role in objs if role == 'cloth'):
+            tuck(shoe, cloth_)
     rig.data.pose_position = 'REST'
     bpy.context.view_layer.update()
     parts = []
@@ -663,6 +689,7 @@ def person(name, out_dir):
         p['tint'] = colour and (colour, KEEP.get(p['name']))
         p['blank'] = spec.get('blank', {}).get(p['name'])
         p['cotton'] = role in ('cloth', 'shoes') and not spec.get('paint')
+        p['tan'] = role == 'skin' and spec.get('tan', False)
         parts.append(p)
     bone = rig.data.bones
     origin = Vector((0, bone['thigh_l'].head_local.y, bone['thigh_l'].head_local.z))
@@ -676,6 +703,9 @@ def person(name, out_dir):
     over = {i: [p for p, (o, _) in zip(parts, objs) for lower, upper in spec.get('tuck', ())
                 if o is named[upper] and objs[i][0] is named[lower]] for i in under}
     parts = [cull_hidden(p, over[i]) if i in under else p for i, p in enumerate(parts)]
+    for p in parts:
+        if p['name'] in ('shoes02', 'shoes06'):
+            slim_socks(p)
     shift = np.array(game(origin), np.float32)
     low = min(float(p['pos'][:, 1].min()) for p in parts)
     for p in parts:

@@ -46,6 +46,8 @@ import {
   castIndex,
   castPerson,
   castPose,
+  wearAttribute,
+  type Wear,
   headTurnAttribute,
   reachHands,
   settleLimbs,
@@ -446,6 +448,8 @@ type HatKind = 'none' | 'cap' | 'beanie' | 'helmet' | 'hood';
 type HairKind = 'short' | 'long' | 'bald';
 
 export interface Outfit {
+  /** A cast person's top and trousers in other colours (crowds). */
+  wear?: Wear;
   /** Which base body (people-body.ts). */
   model: BodyModel;
   /** Hand-flag cloth for the plain `wave` pose: [main, lower band] (never a national flag). */
@@ -1804,9 +1808,14 @@ function castFigure(
   const sp = bodyPose(posed);
   if (posed.rest) settleLimbs(cast, lod, sp, posed.rest);
   let bp = castPose(cast, sp);
+  // What a prop at the face goes by: a camera's viewfinder sits at the right eye.
+  const face = () =>
+    posed.prop === 'camera' || posed.prop === 'lens'
+      ? bp.eye.clone().add(v(-0.02, -0.045, -0.085))
+      : bp.Hc;
   const held = posed.folded
     ? foldedArms(bp.S, sp.lean)
-    : posed.prop && grips(posed.prop, bp.S, bp.Hc, sp.lean);
+    : posed.prop && grips(posed.prop, bp.S, face(), sp.lean);
   if (held) {
     reachHands(cast, sp, held, posed.folded ? 0.5 : -0.15);
     bp = castPose(cast, sp);
@@ -1820,7 +1829,7 @@ function castFigure(
         bp.hands,
         bp.S,
         sp.lean,
-        bp.Hc,
+        face(),
         hi,
         hi,
         o.flag,
@@ -1832,6 +1841,9 @@ function castFigure(
   packNormals(built.scan!);
   // Sitting and squatting: the body stays put, the head follows the car.
   const low = !!posed.rest;
+  // Staff wear their team's paint instead; a printed top still takes other trousers.
+  if (!paint || paint.startsWith('shirt:'))
+    built.scan!.setAttribute('wear', wearAttribute(cast, lod, o.wear));
   if (low)
     built.scan!.setAttribute(
       'headTurn',
@@ -1900,6 +1912,44 @@ const FAN_FLAGS: [string, string][] = [
 const FLAG_POSES: PoseName[] = ['waveMk', 'waveUs', 'waveDe'];
 const SPECTATOR_SEATED: PoseName[] = ['sitGround', 'sitKnees', 'squat'];
 
+/** Colours a crowd's tops and trousers come in; `undefined` = the person's own. */
+const CROWD_TOPS = [
+  undefined,
+  undefined,
+  undefined,
+  '#8e2a24',
+  '#2c4a78',
+  '#2f5d48',
+  '#6c7078',
+  '#2a2d33',
+  '#96784c',
+  '#b8ae9a',
+  '#b8862c',
+  '#5a2f4e',
+  '#356a73',
+];
+const CROWD_TROUSERS = [
+  undefined,
+  undefined,
+  undefined,
+  '#2f4266',
+  '#5f7796',
+  '#26282c',
+  '#6e6a55',
+  '#8a7a5e',
+  '#4a4e55',
+];
+
+/** The outfit in some other colours, near and far. A `printed` top keeps its own. */
+function dressed(o: Outfit, rng: Rng, printed = false): Outfit {
+  const top = rng.pick(CROWD_TOPS);
+  const wear = {
+    top: printed ? undefined : top,
+    legs: rng.pick(CROWD_TROUSERS),
+  };
+  return { ...o, wear, torso: wear.top ?? o.torso, legs: wear.legs ?? o.legs };
+}
+
 /** Everyone who stands at the roadside (cast indices: the everyday people, then those in winter jackets). */
 export const SPECTATOR_PEOPLE: readonly number[] = [
   ...Array(CAST_SIZE).keys(),
@@ -1943,7 +1993,7 @@ export function spectatorFigure(
 ) {
   const flag = FAN_FLAGS[rng.int(0, FAN_FLAGS.length - 1)];
   const o = { ...castOutfit(who, rng.range(0.97, 1.03)), flag };
-  return castFigure(pose, who, o, lod, true, shirt);
+  return castFigure(pose, who, dressed(o, rng, !!shirt), lod, true, shirt);
 }
 
 export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
@@ -2132,5 +2182,6 @@ export const visitor: AssetBuilder = ({ seed, variant, lod }) => {
   const pose: PoseName = (['walk', 'drink', 'phone', 'stand2'] as const)[
     variant % 4
   ];
-  return castFigure(pose, cast, o, lod, true, shirtLook(cast, variant));
+  const shirt = shirtLook(cast, variant);
+  return castFigure(pose, cast, dressed(o, rng, !!shirt), lod, true, shirt);
 };

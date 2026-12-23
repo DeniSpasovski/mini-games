@@ -676,8 +676,13 @@ function showSpectators(reframe: boolean): void {
       -Math.floor(i / cols) * 2,
     );
     const shirt = shirtLook(f.who, state.shirt ? 0 : turn);
-    for (const part of spectatorFigure(f.who, f.pose, lod, new Rng(seed), shirt)
-      .parts) {
+    for (const part of spectatorFigure(
+      f.who,
+      f.pose,
+      lod,
+      new Rng(seed + i),
+      shirt,
+    ).parts) {
       const mat = state.wire ? wireCopy(part.material) : part.material;
       if (mat !== part.material) mats.push(mat);
       const mesh = new InstancedMesh(part.geometry, mat, 1);

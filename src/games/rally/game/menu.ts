@@ -306,6 +306,7 @@ const PEOPLE_CREDITS: SourceLink[] = [
   },
   {
     label: 'Racing helmet (MizuCorp, Sketchfab)',
+    url: 'https://sketchfab.com/3d-models/racing-helmet-b92c1426837e47778db2487f2c2d7121',
     note: "driver's and co-driver's helmets, simplified and painted - CC BY 4.0",
   },
 ];

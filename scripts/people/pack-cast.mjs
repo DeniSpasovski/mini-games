@@ -6,7 +6,7 @@
  *
  * Packed mesh (little endian): u32 vertices, u32 triangles, u32 bytes of the vertex stream, f32 lo[3], f32 size[3],
  * then the vertex and index streams in the meshopt codec. A vertex is 24 bytes: u16 position[3] (0..65535 across the
- * box) + 2 unused, u16 uv[2], i8 normal[3] (/127) + 1 unused, u8 bone[4], u8 weight[4] (/255). Indices are u16.
+ * box), u8 zone (cloth: 1 = top, 2 = trousers) + 1 unused, u16 uv[2], i8 normal[3] (/127) + 1 unused, u8 bone[4], u8 weight[4] (/255). Indices are u16.
  * Pelvis frame: +Z forward, +Y up, +X the figure's left; bones as in engine/people-cast.ts.
  */
 import fs from 'node:fs';
@@ -88,6 +88,43 @@ function simplify(part, tris) {
   return out;
 }
 
+/**
+ * Which cloth is the top and which the trousers (for the spectators' colours): each shell of a garment by where it
+ * lies (pelvis frame), one that spans both split at the waist.
+ */
+function zones(part) {
+  const at = new Map();
+  const id = [];
+  const parent = [];
+  for (let v = 0; v < part.verts; v++) {
+    const k = [0, 1, 2]
+      .map((c) => Math.round(part.pos[v * 3 + c] * 1e4))
+      .join();
+    if (!at.has(k)) at.set(k, parent.push(parent.length) - 1);
+    id.push(at.get(k));
+  }
+  const root = (i) => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  for (let t = 0; t < part.idx.length; t += 3)
+    for (let e = 1; e < 3; e++)
+      parent[root(id[part.idx[t + e]])] = root(id[part.idx[t]]);
+  const span = new Map();
+  for (let v = 0; v < part.verts; v++) {
+    const r = root(id[v]);
+    const y = part.pos[v * 3 + 1];
+    const s = span.get(r) ?? [y, y];
+    span.set(r, [Math.min(s[0], y), Math.max(s[1], y)]);
+  }
+  return Uint8Array.from({ length: part.verts }, (_, v) => {
+    const [lo, hi] = span.get(root(id[v]));
+    if (hi < 0.14) return 2;
+    if (lo > -0.3) return 1;
+    return part.pos[v * 3 + 1] < 0.06 ? 2 : 1;
+  });
+}
+
 /** One level of a person: every part simplified to its share, joined into one mesh. */
 function level(meta, lod) {
   const total = {};
@@ -136,7 +173,8 @@ function pack({ verts, index }) {
         Math.round(((p.pos[v * 3 + k] - lo[k]) / size[k]) * 65535),
         at + k * 2,
       );
-    // Bytes 6-7 stay zero; uv and the rest sit on 4-byte boundaries.
+    vertex.writeUInt8(p.zone?.[v] ?? 0, at + 6);
+    // Byte 7 stays zero; uv and the rest sit on 4-byte boundaries.
     for (let k = 0; k < 2; k++)
       vertex.writeUInt16LE(
         Math.round(Math.min(1, Math.max(0, p.uv[v * 2 + k])) * 65535),
@@ -248,6 +286,7 @@ export const PEOPLE_CAST: CastPerson[] = [
 const report = [];
 for (const name of NAMES) {
   const meta = read(name);
+  for (const p of meta.parts) if (p.role === 'cloth') p.zone = zones(p);
   const lods = [level(meta, 0), level(meta, 1)];
   const atlas = fs.readFileSync(path.join(dir, `${name}.webp`));
   const maskFile = path.join(dir, `${name}.mask.webp`);
