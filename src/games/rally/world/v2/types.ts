@@ -441,8 +441,8 @@ export interface NetworkDef {
   wornJunctions?: boolean;
   /**
    * Older side roads the stage road was re-laid past (way ids): each keeps its own asphalt through its mouth right to
-   * the stage road's edge, a straight seam there, and the stage's edge line runs on across the mouth broken. Without
-   * it a side road fades into the stage road's asphalt in its mouth.
+   * the stage road's edge, a straight seam there. Without it a side road fades into the stage road's asphalt in its
+   * mouth.
    */
   seamMouths?: string[];
   /**
