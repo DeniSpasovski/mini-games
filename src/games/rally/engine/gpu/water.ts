@@ -17,6 +17,7 @@ import {
   positionWorld,
   smoothstep,
   texture,
+  uniform,
   uv,
   vec2,
   vec3,
@@ -53,7 +54,9 @@ export function water(node: NodeMaterial, d: WaterData): void {
     normalMap: Texture | null;
     normalNode: unknown;
   };
-  const waves = texture(m.normalMap!);
+  const picture = m.normalMap!;
+  const waves = texture(picture);
+  const drift = uniform(picture.offset).onRenderUpdate(() => picture.offset);
   m.normalMap = null;
   const time = uniformOf(d.time, 'float');
   const run = uniformOf(d.run, 'float');
@@ -153,7 +156,7 @@ export function water(node: NodeMaterial, d: WaterData): void {
       );
     } else {
       // A long, slow swell over a lake's small ripples.
-      const small = wave(t);
+      const small = wave(t.add(drift));
       const swell = wave(
         positionWorld.xz.div(53).add(vec2(time.mul(0.004), 0)),
       );

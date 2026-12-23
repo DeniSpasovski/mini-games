@@ -301,13 +301,16 @@ export class RallyEnvironmentNode extends EnvironmentNode {
   }
   /** Changes the reflected sky (the car's surroundings, engine/gpu/cars.ts): what is reflected off `normal` at `rough`. */
   reflect?: (radiance: V3, normal: V3, rough: F) => V3;
+  /** The share of the sky's diffuse light it gets (`envMapIntensity`, by vertex). */
+  share?: F;
   setup(builder: NodeBuilder): undefined {
     const c = ctxOf(builder);
     const light = vec3(c.irradiance).toVar();
     const seen = this.reflect ? vec3(c.radiance).toVar() : null;
     super.setup(builder);
+    const share = float(1).sub(ws.envCut);
     (c.irradiance as unknown as { assign(v: unknown): void }).assign(
-      mix(c.irradiance, light, ws.envCut),
+      mix(light, c.irradiance, this.share ? share.mul(this.share) : share),
     );
     if (!seen || !this.reflect) return undefined;
     (c.radiance as unknown as { assign(v: unknown): void }).assign(
@@ -335,6 +338,12 @@ export class RallyEnvironmentNode extends EnvironmentNode {
     return undefined;
   }
 }
+
+/** What a material does with the sky it reflects, and its share of the sky's diffuse light. */
+export const skyOf = new WeakMap<
+  object,
+  Pick<RallyEnvironmentNode, 'reflect' | 'share'>
+>();
 
 /** Share of the crowns' cut the sky grid's probes make themselves (`SKY_GRID_FLOOR`). */
 const GRID_FLOOR = 0.85;

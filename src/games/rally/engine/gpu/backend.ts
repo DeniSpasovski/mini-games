@@ -132,10 +132,14 @@ function graded(tone: Tone): Tone {
 }
 
 /** The scene's fog and the fog layer, for `applyHaze` and `applyFog`. */
-function syncFog(scene: Scene): void {
+function syncFog(scene: Scene, screen: boolean): void {
   const fog = scene.fog as FogExp2 | null;
   fogScene.density.value = fog?.density ?? 0;
-  if (fog) fogScene.color.value.copy(fog.color);
+  if (fog) {
+    fogScene.color.value.copy(fog.color);
+    // (laid over the finished picture: encoded as that is)
+    if (screen) fogScene.color.value.convertLinearToSRGB();
+  }
   fogScene.layer.value.copy(worldUniforms.wsFogLayerColor.value);
 }
 
@@ -195,7 +199,7 @@ class RallyRenderer extends WebGPURenderer {
     syncWorldTextures();
     // (a depth pass inside the frame's render leaves the frame's fog as it is)
     if (scene.fog && !scene.overrideMaterial && !this.getRenderObjectFunction())
-      syncFog(scene);
+      syncFog(scene, isScreen(this));
     // A plain background is cleared to, past any shader: encoded as the picture is.
     const back = scene.background as Color | null;
     const plain = back?.isColor && isScreen(this) ? back : null;

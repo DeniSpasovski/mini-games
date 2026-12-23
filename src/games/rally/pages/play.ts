@@ -185,7 +185,8 @@ function leaveTo(url: string, title: string): void {
     el.querySelector<HTMLElement>('.bar div')!.style.width = '90%';
     void saved.then(() =>
       requestAnimationFrame(() => {
-        location.href = url;
+        // (`replace`: a page one can go Back to keeps its stage in memory, and a few of them fill it)
+        location.replace(url);
       }),
     );
   });
@@ -361,7 +362,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
         onQuality: () => {
           const u = new URL(location.href);
           u.searchParams.delete('quality');
-          location.href = u.toString();
+          location.replace(u.toString());
         },
       }),
     );

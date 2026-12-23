@@ -9,7 +9,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { startGpu } from '../../../shared/gpu/start';
-import { isGpu, RENDERER } from '../../../shared/gpu/switch';
+import { freeContext, RENDERER } from '../../../shared/gpu/switch';
 import { Player } from '../sim/state';
 import type { CritterId } from '../sim/types';
 import { Crew } from './characters';
@@ -102,7 +102,8 @@ export class CritterPreview {
     cancelAnimationFrame(this.raf);
     this.crew?.dispose();
     this.shadow.mesh.geometry.dispose();
-    this.renderer?.dispose();
-    if (!isGpu(this.renderer)) this.renderer?.forceContextLoss();
+    if (!this.renderer) return;
+    this.renderer.dispose();
+    freeContext(this.renderer);
   }
 }

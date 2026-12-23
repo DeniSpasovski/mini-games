@@ -26,6 +26,7 @@ import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
 import { after } from '../../../../shared/gpu/hooks';
 import { lowWater } from './low-water';
 import { sward, swardLook } from './sward';
+import { skyOf } from './lights';
 import { waterOf, wetStage } from './wet';
 import {
   camDistance,
@@ -73,6 +74,8 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
   const num = (k: string): F => uniformOf(u[k], 'float');
   const col = (k: string): V3 => uniformOf(u[k], 'vec3');
   if (d.holes && !far) cutHoles(node, u);
+  // (rough ground far off mirrors next to none of the sky)
+  if (far) skyOf.set(node, { reflect: () => vec3(0) as unknown as V3 });
   if (!far && wetStage()) {
     const water = lowWater(u.tLowWater, u.uLowWaterN);
     waterOf.set(node, {
@@ -354,7 +357,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
             .toVar();
           const fine = float(1).toVar();
           If(k.greaterThan(0), () => {
-            const s = scanOf('gravel');
+            const s = scanOf('gravel', d.gravelSharp);
             const t = tap(s, turnedFooting(g, 0.6, -0.8, 7.3), 3.1);
             fine.assign(
               mix(
@@ -378,7 +381,10 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
             float(needles.size as number),
             float(leaves.size as number),
           ) as unknown as F,
-          mean: leaves.mean,
+          mean: strewn.select(
+            float(needles.mean as number),
+            float(leaves.mean as number),
+          ) as unknown as F,
         },
         weight: litter as unknown as F,
         lift: 0.1,

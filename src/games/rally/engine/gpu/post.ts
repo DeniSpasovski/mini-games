@@ -734,6 +734,8 @@ export class GpuPostFx implements PostEffects {
     const many = !!shutter && shutter.samples > 1;
     if (many) this.renderShutter(shutter, autoClear);
     else this.drawScene(autoClear);
+    // (a finished shutter draws no scene: the passes below still add to each other)
+    r.autoClear = false;
     const { x: dw, y: dh } = u.drawn.value;
     this.view.update(this.camera, dw, dh);
     if (o.ao) this.occlusion.render(r);

@@ -40,7 +40,13 @@ import {
   vertexColor,
 } from 'three/tsl';
 import { asphaltEdge } from './asphalt';
-import { footing, groundMaterial, luma, type Assignable } from './ground';
+import {
+  footing,
+  groundMaterial,
+  luma,
+  shared,
+  type Assignable,
+} from './ground';
 import {
   after,
   gradientNoise,
@@ -48,7 +54,7 @@ import {
 } from '../../../../shared/gpu/hooks';
 import { liveTexture } from '../../../../shared/gpu/shell';
 import { before, instanceOf } from '../../../../shared/gpu/instancing';
-import { lightEnd } from './lights';
+import { lightEnd, skyOf } from './lights';
 import { litterOn, type LitterData } from './litter';
 import { gpuRecipe } from './switch';
 import { floorNoise, uniformOf, ws, type F, type V2, type V3 } from './world';
@@ -140,9 +146,10 @@ export function lot(node: NodeMaterial, d: { maps?: Value }): void {
   const n = node as unknown as Record<string, unknown>;
   n.roughnessNode = m.y;
   n.metalnessNode = m.z;
-  const list = lightEnd.get(node) ?? [];
-  list.push((l) => (l.indirectSpecular as Assignable<V3>).mulAssign(m.w));
-  lightEnd.set(node, list);
+  skyOf.set(node, {
+    share: m.w as unknown as F,
+    reflect: (sky) => sky.mul(m.w) as unknown as V3,
+  });
 }
 
 /** Numbers of the metric houses (engine/house-walls.ts, where each is explained). */
@@ -274,6 +281,13 @@ export function house(node: NodeMaterial, d: HouseData): void {
   });
 }
 
+/** The material's colour before the rain darkens it: what glows glows as when dry. */
+function dryColour(node: NodeMaterial): V3 {
+  const dry = shared('vec3', 'dryColour');
+  after(node, 'setupDiffuseColor', () => dry.assign(colour.rgb));
+  return dry;
+}
+
 /** Reflectors, sign sheeting and lamp lenses at night (engine/night-glow.ts). */
 export function nightGlow(node: NodeMaterial, d: { kind: string }): void {
   let glow: V3;
@@ -295,7 +309,7 @@ export function nightGlow(node: NodeMaterial, d: { kind: string }): void {
     ) as unknown as V3;
   }
   (node as unknown as { emissiveNode: unknown }).emissiveNode =
-    materialEmissive.add(colour.rgb.mul(glow));
+    materialEmissive.add(dryColour(node).mul(glow));
 }
 
 /** Along a wall and up it: the world axis closest to the wall. */
@@ -562,7 +576,7 @@ export function handFlag(node: NodeMaterial, d: { time: Value<number> }): void {
     );
   });
   (node as unknown as { emissiveNode: unknown }).emissiveNode =
-    materialEmissive.add(colour.rgb.mul(0.45));
+    materialEmissive.add(dryColour(node).mul(0.45));
 }
 
 interface SkinData {

@@ -226,14 +226,18 @@ class PictureRenderer extends WebGPURenderer {
     };
     if (!map.enabled || map.autoUpdate !== false) return;
     if (!map.needsUpdate && this.kept.has(scene)) return;
-    map.needsUpdate = false;
-    this.kept.add(scene);
+    let cast = false;
     scene.traverse((o) => {
       const { shadow } = o as DirectionalLight;
       if (!shadow || !o.castShadow) return;
+      cast = true;
       shadow.autoUpdate = false;
       shadow.needsUpdate = true;
     });
+    // (a scene without such a light leaves the request to the next)
+    if (!cast) return;
+    map.needsUpdate = false;
+    this.kept.add(scene);
   }
 
   render(scene: Scene, camera: Camera): void {

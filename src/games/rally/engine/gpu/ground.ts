@@ -74,7 +74,7 @@ export type Assignable<T> = T & {
 export interface Scan {
   layer: number | F;
   size: number | F;
-  mean: number;
+  mean: number | F;
   /** Sampled this much sharper than the mip chain asks (1: as asked). */
   sharp?: number;
 }

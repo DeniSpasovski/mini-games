@@ -20,6 +20,7 @@ import {
   min,
   mix,
   mod,
+  negateOnBackSide,
   normalize,
   normalView,
   normalViewGeometry,
@@ -198,6 +199,16 @@ export const dye = (f: (c: V3) => unknown): void => {
   diffuseContribution.assign(f(diffuseContribution as unknown as V3) as never);
 };
 
+/** The face's own normal, as seen from this side of it (`nonPerturbedNormal`). */
+const faceWorld = negateOnBackSide(
+  normalWorldGeometry as never,
+) as unknown as V3;
+export const faceView = negateOnBackSide(
+  normalize(normalViewGeometry) as never,
+) as unknown as V3;
+/** How wet a ground card is here. */
+export const cardWet = shared('float', 'cardWet');
+
 export function wetPhysical(node: NodeMaterial): void {
   const defs = definesOf(node);
   const gloss = Number(defs.RALLY_WET ?? 0.55);
@@ -217,7 +228,7 @@ export function wetPhysical(node: NodeMaterial): void {
     pool.assign(0);
     const amount = wetAt();
     If(amount.greaterThan(0), () => {
-      const up = smoothstep(0.1, 0.85, normalWorldGeometry.y).toVar();
+      const up = smoothstep(0.1, 0.85, faceWorld.y).toVar();
       const w = amount.mul(mix(0.3, 1, up)).toVar();
       const porous = smoothstep(0.35, 0.9, roughness)
         .mul(float(1).sub(metalness))
@@ -250,9 +261,7 @@ export function wetPhysical(node: NodeMaterial): void {
         );
         pool.assign(s.x);
         deep.assign(s.y);
-        const n = (
-          stands.level ? vec3(0, 1, 0) : (normalWorldGeometry as unknown as V3)
-        ).toVar();
+        const n = (stands.level ? vec3(0, 1, 0) : faceWorld).toVar();
         const near = float(1)
           .sub(smoothstep(8, 26, camDistance()))
           .toVar();
@@ -267,9 +276,7 @@ export function wetPhysical(node: NodeMaterial): void {
     });
   });
   wrapNormal(node, (n) =>
-    normalize(
-      mix(normalize(mix(n, normalize(normalViewGeometry), film)), flat, pool),
-    ),
+    normalize(mix(normalize(mix(n, faceView, film)), flat, pool)),
   );
   const end = lightEnd.get(node) ?? [];
   end.push((light) => {
@@ -341,8 +348,8 @@ export function wetPhysical(node: NodeMaterial): void {
 export function wetLambert(node: NodeMaterial, card: boolean): void {
   after(node, 'setupVariants', () => {
     if (card) {
-      const w = wetAt().mul(frontFacing.select(float(1), float(0.3)));
-      diffuseColor.rgb.mulAssign(float(1).sub(w.mul(0.55)));
+      cardWet.assign(wetAt().mul(frontFacing.select(float(1), float(0.3))));
+      diffuseColor.rgb.mulAssign(float(1).sub(cardWet.mul(0.55)));
     } else
       diffuseColor.rgb.mulAssign(
         float(1).sub((ws.wet.x as unknown as F).mul(0.18)),

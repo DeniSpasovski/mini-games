@@ -91,7 +91,7 @@ import {
 } from '../../../../shared/gpu/hooks';
 import { liveTexture } from '../../../../shared/gpu/shell';
 import { definesOf, lightEnd } from './lights';
-import { dye, wetMore, wrapNormal } from './wet';
+import { dye, faceView, wetMore, wrapNormal } from './wet';
 import {
   fogScene,
   mapOf,
@@ -662,9 +662,7 @@ export function carBeads(node: NodeMaterial): void {
     });
   });
   wrapNormal(node, (n) =>
-    normalize(
-      mix(n, normalize(normalize(normalViewGeometry).add(tilt.mul(0.5))), dome),
-    ),
+    normalize(mix(n, normalize(faceView.add(tilt.mul(0.5))), dome)),
   );
   // The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
   const end = lightEnd.get(node) ?? [];
@@ -924,7 +922,7 @@ export function lampDepth(
     node,
     glow
       ? base
-          .mul(vec4(glow.sample(at) as never).rgb)
+          .mul(vec4(glow.sample(at).grad(dFdx(uv()), dFdy(uv())) as never).rgb)
           .mul(inv(wall.mul(1 - d.wallGlow)))
       : base,
   );

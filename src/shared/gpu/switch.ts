@@ -35,6 +35,15 @@ export function glOf(renderer: WebGLRenderer): WebGL2RenderingContext | null {
     : (renderer.getContext() as WebGL2RenderingContext);
 }
 
+/** Gives a disposed renderer's WebGL context back at once: browsers keep only so many (a WebGPU device goes with `dispose`). */
+export function freeContext(renderer: WebGLRenderer): void {
+  if (!isGpu(renderer)) return renderer.forceContextLoss();
+  const { backend } = renderer as unknown as {
+    backend: { gl?: WebGL2RenderingContext | null };
+  };
+  backend.gl?.getExtension('WEBGL_lose_context')?.loseContext();
+}
+
 /** The largest anisotropy, whatever the renderer. */
 export function maxAnisotropy(renderer: WebGLRenderer): number {
   return isGpu(renderer)

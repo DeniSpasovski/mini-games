@@ -223,7 +223,7 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
         k,
       )
         .mul(vec3(1, 0.92, 0.8))
-        .mul((scan.mean / s.mean) as number)
+        .mul((scan.mean as number) / (s.mean as number))
         .mul(mix(0.68, 0.52, k));
       const stones = smoothstep(
         0.66,
@@ -482,6 +482,7 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
     const hole = d.holes ? holesAt(d.holes, v, lane.x.add(lane.z) as F) : null;
     let inHole = float(0) as unknown as F;
     let silt = float(0) as unknown as F;
+    let holed: V3 | null = null;
     if (hole) {
       holeDepth.at = hole.shape.x as unknown as F;
       inHole = smoothstep(0, 0.02, hole.shape.x).toVar() as unknown as F;
@@ -493,12 +494,12 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
             .add(0.6),
         )
         .toVar() as unknown as F;
-      a.mulAssign(
+      holed = vec3(
         mix(vec3(1), vec3(0.7, 0.66, 0.6), inHole)
           .mul(silt.mul(0.5).add(1))
           .mul(hole.rim.mul(inv(inHole)).mul(0.14).add(1))
           .mul(inv(hole.near.mul(inv(inHole)).mul(0.1))),
-      );
+      ).toVar() as unknown as V3;
       slope.mulAssign(inv(inHole.mul(inv(silt)).mul(0.6)));
     }
     if (d.stone) {
@@ -514,6 +515,8 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
             .mul(vec3(1).add(vec3(0.16, -0.02, -0.2).mul(hole.stretch.y))),
         );
     }
+    // (after the stage's own stone colour: silt stays brown in it)
+    if (holed) a.mulAssign(holed);
     let leaves = float(0) as unknown as F;
     if (d.litter) {
       const l = litterOn(

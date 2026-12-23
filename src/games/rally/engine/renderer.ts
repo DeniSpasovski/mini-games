@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { setTreeFoliageAntialias } from '../trees/materials';
 import { setFoliageAntialias } from './materials';
-import { gpuBackend, isGpu } from './gpu/switch';
+import { freeContext, gpuBackend } from './gpu/switch';
 import type { QualitySettings } from './quality';
 
 /** Shared renderer setup for the game and every debug page (same look everywhere). */
@@ -64,7 +64,7 @@ export function disposeRenderer(renderer: WebGLRenderer): void {
   resizers.delete(renderer);
   disposed.add(renderer);
   renderer.dispose();
-  if (!isGpu(renderer)) renderer.forceContextLoss();
+  freeContext(renderer);
   renderer.domElement.remove();
 }
 

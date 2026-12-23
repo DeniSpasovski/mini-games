@@ -1366,7 +1366,7 @@ export class Environment {
     // Faces +X, -X, +Z, -Z; CubeCamera's side faces are drawn upside down, so the sky is below the middle row (WebGPU's
     // cube cameras are the other way up: above it).
     const faces = [0, 1, 4, 5];
-    const y = isGpu(this.renderer) ? n / 2 : n / 2 - rows;
+    const y = gpuBackend()?.canCompute(this.renderer) ? n / 2 : n / 2 - rows;
     const read = (face: number) =>
       readPixels(
         this.renderer,
