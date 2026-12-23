@@ -250,7 +250,7 @@ const MAX_FRAME = MAX_STEPS * STEP;
  *   input -> fixed-step physics + stage timing -> interpolate car model ->
  *   camera -> streaming (terrain / scatter) -> effects / audio / HUD -> render
  */
-/** Render scale as a viewport of the post target (High) instead of a canvas resize; `?scalevp=0` for the old way. */
+/** Render scale as a viewport of the post target while effects draw into it, not a canvas resize; `?scalevp=0`: never. */
 const SCALE_VIEWPORT =
   typeof location === 'undefined' ||
   new URLSearchParams(location.search).get('scalevp') !== '0';
@@ -1151,6 +1151,8 @@ export class RallyGame {
 
   /** Render scale applied to the pixel ratio (`applySettings`, `adaptScale`). */
   private renderScale = 1;
+  /** `renderScale` is a viewport of the post target, not the canvas's size. */
+  private scaledView = false;
   /** Render scale option Auto (`adaptScale`). */
   private autoScale = false;
   /** Auto render scale: GPU time queries in flight, smoothed GPU ms of a frame, when the scale last changed. */
@@ -1174,18 +1176,18 @@ export class RallyGame {
   private setRenderScale(scale: number): void {
     if (this.renderScale === scale) return;
     this.renderScale = scale;
-    // Trial (three r187): High draws the scene at a viewport of the full-size post target, no resize (`?scalevp=0`
-    // = the old canvas resize).
-    if (this.post && SCALE_VIEWPORT) {
-      this.post.setScale(scale);
-      this.updateParticleScale();
-      return;
-    }
-    this.renderer.setPixelRatio(
+    // Only while an effect is on: turning the post target on for the scale alone compiled every shader again (a 2-5 s
+    // freeze on the road).
+    this.scaledView = SCALE_VIEWPORT && !!this.post?.effects;
+    this.post?.setScale(this.scaledView ? scale : 1);
+    const ratio =
       Math.min(window.devicePixelRatio, this.opts.quality.maxPixelRatio) *
-        scale,
-    );
-    this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
+      (this.scaledView ? 1 : scale);
+    if (this.renderer.getPixelRatio() !== ratio) {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
+    }
+    this.updateParticleScale();
   }
 
   /** WebGPU lists the grass and trees `camera` and the shadow maps see right before a frame is drawn. */
@@ -1276,7 +1278,7 @@ export class RallyGame {
     for (const p of [this.dust, this.splash, this.gravel, this.haze])
       p?.setViewport(
         this.renderer.domElement.height *
-          (this.post && SCALE_VIEWPORT ? this.renderScale : 1),
+          (this.scaledView ? this.renderScale : 1),
         this.camera.fov,
       );
   }
