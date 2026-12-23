@@ -139,6 +139,16 @@ repository).
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- | --------- |
 | ["Generic civil service vehicles pack"](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) | [Comrade1280](https://sketchfab.com/comrade1280) (Sketchfab) | `police_car`, `ambulance_us` (the USA maps) | CC BY 4.0 |
 
+### European ambulance (baked into `src/games/rally/assets/builders/`: `eu-ambulance.data.ts`, `eu-ambulance.jpg`)
+
+One CC BY 4.0 model with its own shape and textures (`scripts/car-model/bake-eu-ambulance-textures.py` + `bake-eu-ambulance.mjs`):
+agency lettering made generic, the maker's badge and name removed, hidden triangles dropped and the rest reduced, textures put
+into one atlas, windows opaque. The source file is not in the repository.
+
+| Model                     | Author                | Used for                           | Licence   |
+| ------------------------- | --------------------- | ---------------------------------- | --------- |
+| "Mercedes Vito Ambulanta" | solid3DDD (Sketchfab) | `ambulance` (maps outside the USA) | CC BY 4.0 |
+
 ### Ground textures (baked into `src/games/rally/engine/ground/`)
 
 CC0 scans from Poly Haven (colour, normal and roughness maps), resized to 512 px tiles by `scripts/ground/bake.py`: Forest Ground 01 (Rob Tuytel), Grass Ground (Charlotte Baglioni), Leafy Grass (Charlotte Baglioni), Brown Mud Dry (Rob Tuytel), Rocky Trail (Amal Kumar), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Forest Leaves 04 (Rob Tuytel), Leaves Forest Ground (Dimitrios Savva, Dario Barresi), Withered Grass (Charlotte Baglioni), Forest Ground 03 (Rob Tuytel; the pine-needle floor), Rocks Ground 09 (Rob Tuytel; the rubble at the foot of cut banks). No credit is required.

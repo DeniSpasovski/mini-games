@@ -184,8 +184,8 @@ export function streetDressingInstances(
           {
             asset: ctx.country === 'us' ? 'ambulance_us' : 'ambulance',
             share: em.ambulance ?? 0,
-            halfL: ctx.country === 'us' ? 3.5 : 3.2,
-            wheels: (ctx.country === 'us' ? [2, 0.93] : [2.2, 0.9]) as [
+            halfL: ctx.country === 'us' ? 3.5 : 2.6,
+            wheels: (ctx.country === 'us' ? [2, 0.93] : [1.68, 0.8]) as [
               number,
               number,
             ],
@@ -803,7 +803,7 @@ export function streetDressingInstances(
         rng.chance(emergency.ambulance)
       )
         if (ctx.country === 'us') park('ambulance_us', 7, 0.08, [2, 0.93]);
-        else park('ambulance', 6.4, 0.08, [2.2, 0.9]);
+        else park('ambulance', 5.2, 0.08, [1.68, 0.8]);
       if (j.width >= 5 && rng.chance(emergency.fire))
         park(
           ctx.country === 'mk' ? 'fire_truck_mk' : 'fire_truck',

@@ -864,7 +864,7 @@ const KEEP_OUT: Record<string, number> = {
   wheelie_bin: 0.7,
   extinguisher_stand: 0.4,
   tyre_stack: 0.6,
-  ambulance: 3.2,
+  ambulance: 2.8,
   ambulance_us: 3.7,
 };
 const occupied = (list: ScatterInstance[], x: number, z: number): boolean =>
@@ -1154,7 +1154,7 @@ function addStartControl(
   const vehicles: [string, number, number, number, [number, number]][] = [
     us
       ? ['ambulance_us', 14, 3.4, 3.8, [4, 1.86]]
-      : ['ambulance', 14, 3.4, 3.4, [4.4, 1.8]],
+      : ['ambulance', 14, 3.4, 2.8, [3.37, 1.6]],
     [
       us ? 'fire_truck' : 'fire_truck_mk',
       24,

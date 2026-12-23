@@ -1155,10 +1155,10 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Ambulance (Europe)',
     category: 'props',
     description:
-      'White ambulance (the high-roof van model with its textures): red stripe, light bar, "AMBULANCE" and the Star of Life on the sides (generic word, no agency name or logos). Faces +X. Solid.',
+      'European ambulance (a high-roof van with its own shape and textures): orange stripes, blue light bar, "AMBULANCE", 112 and the Star of Life (no agency name or maker badge; 5 m). Faces +X. Solid.',
     variants: 1,
-    lods: carLods(50, 120, 520),
-    colliders: [{ kind: 'box', hx: 3.2, hz: 1.17, h: 2.8, r: 3.4 }],
+    lods: carLods(50, 130, 520),
+    colliders: [{ kind: 'box', hx: 2.58, hz: 1.0, h: 2.4, r: 2.8 }],
   },
   {
     id: 'ambulance_us',
