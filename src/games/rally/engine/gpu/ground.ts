@@ -128,16 +128,18 @@ const lookup = (
   g: Footing,
   k: F,
   sharp: number,
-): V4 =>
-  (
-    arrays()
-      [of].sample(g.p.mul(k))
+): V4 => {
+  const map = arrays()[of];
+  return (
+    map
+      .sample(g.p.mul(k))
       .depth(s.layer as never)
       .grad(
         g.dx.mul(k).mul(sharp) as never,
         g.dy.mul(k).mul(sharp) as never,
       ) as unknown as V4
   ).toVar() as unknown as V4;
+};
 
 /** One lookup: rgb colour, a roughness. `scale` times finer than the scan's own size. */
 export const tap = (

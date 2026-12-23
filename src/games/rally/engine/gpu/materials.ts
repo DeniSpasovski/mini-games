@@ -197,7 +197,8 @@ function worldShading(node: NodeMaterial, cast: boolean): void {
     if ('RALLY_CAR_WET' in defs && lit.isMeshStandardNodeMaterial)
       cars.carBeads(node);
     if (lit.isMeshStandardNodeMaterial) wetPhysical(node);
-    else if (lit.isMeshLambertNodeMaterial) wetLambert(node, false);
+    else if (lit.isMeshLambertNodeMaterial)
+      wetLambert(node, node.userData.groundCard === true);
   }
   if (lit.isMeshStandardNodeMaterial) {
     const env = h.setupEnvironment.bind(node);
@@ -274,6 +275,12 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
     ).fromMaterial.call(this, props);
     if (!node) return node;
     placeInstances(node);
+    const card = named?.kind === 'card';
+    if (
+      card &&
+      (src as { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial
+    )
+      groundCard(node);
     worldShading(node, cast);
     if (recipe) recipe.apply(node, src, named.data);
     for (const { kind, data } of named?.more ?? []) {
@@ -281,6 +288,8 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
       if (r && 'apply' in r) r.apply(node, src, data);
     }
     if (!cast) layered(node, src);
+    // (a card's depth pass: only what it covers counts)
+    if (!cast && card && !src.colorWrite) onlyDepth(node, src);
     if (recipe && 'live' in recipe && recipe.live) alwaysFresh(node);
     if (named?.variants)
       after(node, 'setupPosition', () => {
@@ -294,6 +303,18 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
       });
     return node;
   }
+}
+/** Crop cards (`groundLitCard` on lambert): a rough surface's share of the sky and the sun, not a flat card's all. */
+function groundCard(node: NodeMaterial): void {
+  node.userData.groundCard = true;
+  const end = lightEnd.get(node) ?? [];
+  const scale = (to: unknown, by: number) =>
+    (to as { mulAssign(v: unknown): void }).mulAssign(by);
+  end.push((l) => {
+    scale(l.indirectDiffuse, 0.95);
+    scale(l.directDiffuse, 0.96);
+  });
+  lightEnd.set(node, end);
 }
 function note(what: string): void {
   unported.set(what, (unported.get(what) ?? 0) + 1);

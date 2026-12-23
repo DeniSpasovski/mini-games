@@ -23,6 +23,8 @@ import {
 } from 'three/tsl';
 import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
 import { after } from './hooks';
+import { lowWater } from './low-water';
+import { waterOf, wetStage } from './wet';
 import {
   camDistance,
   footing,
@@ -69,6 +71,13 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
   const num = (k: string): F => uniformOf(u[k], 'float');
   const col = (k: string): V3 => uniformOf(u[k], 'vec3');
   if (d.holes && !far) cutHoles(node, u);
+  if (!far && wetStage()) {
+    const water = lowWater(u.tLowWater, u.uLowWaterN);
+    waterOf.set(node, {
+      level: true,
+      at: (p, wet) => water(p.xz as unknown as V2, wet),
+    });
+  }
 
   groundMaterial(node, () => {
     const p = positionWorld.xz.toVar() as unknown as V2;
