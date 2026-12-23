@@ -152,7 +152,7 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
           const least = log2(
             max(length(way.mul(end).mul(vec2(WIDTH, HEIGHT))).div(STEPS), 1),
           )
-            .sub(0.5)
+            .sub(1.5)
             .toVar();
           const left = float(1).toVar();
           const sure = float(0).toVar();
@@ -169,7 +169,9 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
             // leave a ghost of itself.
             const b = q.z.mul(m.a).toVar();
             const thick = max(q.z.div(before), 2.5).toVar();
+            // (never what stands nearer than the road itself, or the car gets a rim of its own blur)
             const on = smoothstep(1, 1.03, b)
+              .mul(float(1).sub(smoothstep(0.98, 1.03, s.z.mul(m.a))))
               .mul(float(1).sub(smoothstep(thick, thick.mul(1.4), b)))
               .mul(left)
               .toVar();

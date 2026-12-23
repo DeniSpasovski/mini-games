@@ -393,7 +393,7 @@ export function wetPhysical(node: NodeMaterial): void {
       show(
         face.view as unknown as V3,
         film.mul(smooth).mul(float(1).sub(pool)).toVar() as unknown as F,
-        4.5,
+        3.5,
         true,
         0.6,
       );
