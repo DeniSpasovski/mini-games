@@ -72,6 +72,7 @@ import type { MotionSpin } from '../motion-blur';
 import { worldUniforms } from '../world-shading';
 import { gradientNoise } from './hooks';
 import { own, ScreenPass } from './pass';
+import { screenLayers } from './layers';
 import { AmbientOcclusion, DepthView } from './post-ao';
 import { GpuMotionBlur, mapFor } from './post-motion';
 import type { F, V2, V3 } from './world';
@@ -216,6 +217,7 @@ export class GpuPostFx implements PostEffects {
       ...opts,
     };
     this.display = this.opts.night <= 0;
+    screenLayers.value = this.display ? 1 : 0;
     this.tone = this.r.toneMapping;
     const depthTexture = new DepthTexture(1, 1);
     this.scene = new WebGLRenderTarget(1, 1, {

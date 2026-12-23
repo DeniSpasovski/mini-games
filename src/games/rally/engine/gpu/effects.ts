@@ -44,7 +44,6 @@ import {
   sqrt,
   step,
   texture,
-  toneMappingExposure,
   transformNormalToView,
   uniformArray,
   uv,
@@ -57,6 +56,7 @@ import {
 } from 'three/tsl';
 import { NIGHT_SKY_LOOK } from '../night-sky/real-sky';
 import { LUX, NIGHT_TABLE_H } from '../night-sky/night-light';
+import { addLight } from './layers';
 import { uniformOf, ws, type F, type V2, type V3, type V4 } from './world';
 
 /**
@@ -673,9 +673,6 @@ export function stars(src: ShaderMaterial): NodeMaterial {
 
 // --- sun glare (engine/sun-glare.ts) ----------------------------------------------------------
 
-/** The WebGL glare is laid on the finished picture; as scene light, before the tone mapping, this much shows alike. */
-const GLARE_LIGHT = 1.6;
-
 export function sunGlare(src: ShaderMaterial): NodeMaterial {
   const u = uniforms(src);
   const m = shell(src);
@@ -699,10 +696,11 @@ export function sunGlare(src: ShaderMaterial): NodeMaterial {
     c.addAssign(vec3(0.6, 1, 0.7).mul(ghost(-0.7, 0.05).mul(0.06)));
     c.addAssign(vec3(0.7, 0.7, 1).mul(ghost(-1.1, 0.16).mul(0.04)));
     return vec4(
-      c
-        .mul(u.v3('uColor'))
-        .mul(GLARE_LIGHT)
-        .div(toneMappingExposure as unknown as F),
+      addLight(
+        // (made as screen brightness, laid mostly on the sky)
+        pow(c.mul(u.v3('uColor')), vec3(2.2)) as unknown as V3,
+        0.4,
+      ),
       1,
     );
   })();

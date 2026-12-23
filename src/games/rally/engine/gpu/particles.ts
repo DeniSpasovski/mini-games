@@ -39,6 +39,7 @@ import {
   vec4,
 } from 'three/tsl';
 import type { Particles } from '../../game/dust';
+import { layered } from './layers';
 import { own } from './pass';
 import {
   applyFog,
@@ -285,6 +286,7 @@ export class GpuParticles implements Particles {
         a,
       );
     })();
+    layered(m, m);
     return m;
   }
 

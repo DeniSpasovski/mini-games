@@ -44,6 +44,7 @@ import { after, bayer8, hooked } from './hooks';
 import { skyMaterial } from './sky';
 import { terrain } from './terrain';
 import { onlyDepth, twinOf } from './depth';
+import { layered } from './layers';
 import { gpuRecipe } from './switch';
 import { wetLambert, wetPhysical, wetStage } from './wet';
 import { applyFog, windSway, ws, type F, type V3 } from './world';
@@ -258,6 +259,7 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
     if (recipe && 'make' in recipe) {
       const node = recipe.make(src as never, named.data);
       node.name = src.name;
+      if (named.kind !== 'sun glare') layered(node, src);
       return node;
     }
     if ((src as { isShaderMaterial?: boolean }).isShaderMaterial) {
@@ -278,6 +280,7 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
       const r = RECIPES[kind];
       if (r && 'apply' in r) r.apply(node, src, data);
     }
+    if (!cast) layered(node, src);
     if (recipe && 'live' in recipe && recipe.live) alwaysFresh(node);
     if (named?.variants)
       after(node, 'setupPosition', () => {
