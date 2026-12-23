@@ -376,10 +376,18 @@ export function wetPhysical(node: NodeMaterial): void {
           .transpose()
           .mul(vec4(reflect(view.negate(), n), 0))
           .xyz.toVar();
-        // (never into the road)
-        ray.y.assign(max(ray.y, 0.01));
-        const to = normalize(ray) as unknown as V3;
-        const seen = mirrored(wp, to, blur, soft).toVar();
+        // Never into the road, and from a little above it: in a dip the water would mirror the road's own rise, darker
+        // with every frame.
+        ray.addAssign(
+          faceWorld.mul(max(float(0.02).sub(dot(ray, faceWorld)), 0)),
+        );
+        const from = wp.add(faceWorld.mul(camDistance().mul(0.003).add(0.03)));
+        const seen = mirrored(
+          from as unknown as V3,
+          normalize(ray) as unknown as V3,
+          blur,
+          soft,
+        ).toVar();
         const fresnel = pow(float(1).sub(saturate(dot(n, view))), 5)
           .mul(0.98)
           .add(0.02)

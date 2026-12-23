@@ -233,14 +233,14 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
           });
           k.assign(hi);
         }).Else(() => {
-          // Nothing in the way: the sky, where the ray leaves for it.
+          // Nothing in the way: the sky, where the ray leaves for it, or the leaves it went by.
           k.assign(1);
         });
         const q = at(k as unknown as F).toVar();
         const uv = q.xy as unknown as V2;
         const open = hit
           .greaterThan(0.5)
-          .or(inside(uv).and(depth(uv).greaterThan(q.z)));
+          .or(inside(uv).and(depth(uv).greaterThan(s.z)));
         If(open, () => {
           out.assign(vec4(map.sample(uv).level(level(q.z)).rgb, edge(uv)));
         });
