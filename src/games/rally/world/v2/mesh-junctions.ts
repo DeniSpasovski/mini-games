@@ -30,6 +30,7 @@ import { pavedMat, sideTexture } from './mesh-ways';
 import {
   type JunctionTracks,
   TRACK_CELL,
+  TRACK_CELL_FREE,
   type TrackPoint,
 } from './junction-tracks';
 import { junctionOf } from './props';
@@ -559,7 +560,7 @@ export function junctionSurface(
   mouth?: RoadTexture,
   /** A stage mouth's stage road tile (`mouthTextures`): the pad is its material at full junction weight. */
   stageTex?: RoadTexture,
-  /** Its roads' wheel tracks run through it (`junction-tracks.ts`, kept land). */
+  /** Its roads' wheel tracks run through it (`junction-tracks.ts`, `NetworkDef.wornJunctions`). */
   tracks?: JunctionTracks,
 ): void {
   if (j.poly.length < 6) return;
@@ -577,7 +578,10 @@ export function junctionSurface(
   ) => {
     const acc = tiles.at(mat, cx, cz);
     // (draped on the ground: as fine as the ways' own columns, so the two meet in the same points)
-    const { pts, tris } = triangulate(poly, field.net.drape ? TRACK_CELL : 2.5);
+    const { pts, tris } = triangulate(
+      poly,
+      field.net.drape ? TRACK_CELL : along ? TRACK_CELL_FREE : 2.5,
+    );
     const hs = pts.map(([x, z]) => field.junctionHeight(j, x, z));
     const ids = pts.map(([x, z], k) => {
       const h = hs[k];

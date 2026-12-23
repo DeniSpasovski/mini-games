@@ -17,6 +17,7 @@ import { inPolygon, type Projection } from './alignment';
 import { type NetField, PLAZA_UNDER } from './field';
 import {
   type Junction,
+  hostCut,
   type Network,
   type Plaza,
   runsOf,
@@ -293,6 +294,23 @@ export function deckJoints(
 /** A city street shorter than this between its junctions' cuts (m) paints no lane dashes (`wayLines`). */
 const SHORT_LINK = 24;
 
+/** A crosswalk's bars lie this far out from its arm's cut (m, `crossings`), its road's lines stop this far off them. */
+const LADDER: [number, number] = [0.6, 3.6];
+const LADDER_CLEAR = 0.6;
+
+/** Where the crosswalks beside a mouth on through road w lie along it (`Junction.mouth.hostArms`). */
+function hostCrossings(net: Network, w: Way): [number, number][] {
+  if (w.tpl.kerbH <= 0 || w.tpl.sidewalkW <= 0) return [];
+  const L = w.al.length;
+  return [false, true].flatMap((atEnd): [number, number][] => {
+    const cut = hostCut(net, w, atEnd);
+    if (!cut) return [];
+    const a = cut + LADDER[0] - LADDER_CLEAR;
+    const b = cut + LADDER[1] + LADDER_CLEAR;
+    return [atEnd ? [L - b, L - a] : [a, b]];
+  });
+}
+
 /** Way w's lines over [s0, s1]: on its pavement, or `onPlaza` on the survey plaza's paving it is cut back from. */
 function wayLines(
   net: Network,
@@ -348,13 +366,18 @@ function wayLines(
     w.cut0 > 0 &&
     w.cut1 > 0 &&
     w.al.length - w.cut0 - w.cut1 < SHORT_LINK;
+  // (none across a through road's crosswalks beside a mouth: painted over, they read as strokes through its bars)
+  const crossings = onPlaza ? [] : hostCrossings(net, w);
   for (const line of w.sec.paint) {
     if (shortLink && line.dash) continue;
     const ts = line.double ? [line.t - 0.11, line.t + 0.11] : [line.t];
     // (an edge line a `noEdgeLine` patch leaves out over part of the way: painted only on the rest)
-    const gaps = line.edge
-      ? (net.noEdgeLines.get(`${w.id}/${line.t > 0 ? 0 : 1}`) ?? [])
-      : [];
+    const gaps = [
+      ...(line.edge
+        ? (net.noEdgeLines.get(`${w.id}/${line.t > 0 ? 0 : 1}`) ?? [])
+        : []),
+      ...crossings,
+    ];
     const runs = gaps.length ? keepRuns(s0, s1, gaps) : [[s0, s1]];
     for (const t of ts)
       for (const [s0, s1] of runs) {
@@ -960,8 +983,10 @@ export function turnArrows(
       }
     }
   };
-  if (turnFwd && !w.merge1) place(turnFwd, 1, s1);
-  if (turnBack && !sec.oneway && !w.merge0) place(turnBack, -1, s0);
+  // (a through road runs uncut into a mouth's junction: its arrows stand before its crosswalk beside the mouth)
+  if (turnFwd && !w.merge1) place(turnFwd, 1, s1 - hostCut(net, w, true));
+  if (turnBack && !sec.oneway && !w.merge0)
+    place(turnBack, -1, s0 + hostCut(net, w, false));
 }
 
 /** The two lines of a double solid lane line, centre to centre (m). */
@@ -1128,7 +1153,7 @@ export function crossings(
       for (let t = -sec.paveR + 0.45; t < sec.paveL - 0.3; t += 1.2) {
         all++;
         let whole = true;
-        for (const d of [0.6, 2.1, 3.6])
+        for (const d of [LADDER[0], 2.1, LADDER[1]])
           for (const e of [0, 0.6])
             if (surf(...pt(d, t + e)) === undefined) whole = false;
         if (whole) bars.push(t);
@@ -1138,8 +1163,8 @@ export function crossings(
           paintLine(
             tiles,
             surf,
-            ...pt(0.6, t + 0.3),
-            ...pt(3.6, t + 0.3),
+            ...pt(LADDER[0], t + 0.3),
+            ...pt(LADDER[1], t + 0.3),
             0.6,
             false,
           );

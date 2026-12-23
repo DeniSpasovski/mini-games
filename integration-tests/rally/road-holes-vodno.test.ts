@@ -21,6 +21,7 @@ describeRoadHoles(vodnoMap, {
     [2093, -170.5, 1],
     // (where a sidewalk ends at a junction: the grass beside its end)
     [1508, -1060.5, 1],
+    [1528.9, -1190.9, 1],
     [1791.3, -879.5, 1],
     [1794.7, -874.1, 1],
     // (the lawn's square inner corner between the start's block lot and the street)

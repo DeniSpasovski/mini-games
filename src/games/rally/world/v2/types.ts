@@ -368,6 +368,12 @@ export interface NetworkDef {
    */
   throughJunctions?: boolean;
   /**
+   * Paved junctions are worn by the cars going through them, however the land is built: one road's texture runs on
+   * through them along its own line, the roads joining it fade into it (`v2/junction-tracks.ts`), and faint wheel
+   * tracks turn from each of those onto it, both ways (`v2/turn-tracks.ts`), the stage road's side roads included.
+   */
+  wornJunctions?: boolean;
+  /**
    * Two side ways leaving a junction at a sharp angle share one height line past its paving, then ease into their own
    * (`Network.levelForks`): one climbing beside one falling, their ends met the pad at two heights, a step across it.
    */

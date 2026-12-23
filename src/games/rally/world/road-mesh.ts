@@ -857,7 +857,7 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
       ? undefined
       : yield* timed('paths', pathMeshesJob(world));
   if (paths) group.add(paths);
-  // (the wheel tracks of turning cars, on all of them: `NetworkDef.stageKept`)
+  // (the wheel tracks of turning cars, on all of them: `NetworkDef.wornJunctions`)
   for (const m of turnTracksMesh(world, group)) group.add(m);
   yield* restJob(world, group);
   return group;

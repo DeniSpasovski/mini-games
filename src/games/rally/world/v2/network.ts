@@ -1083,6 +1083,17 @@ interface MouthLine {
   gap?: (s0: number, s1: number) => [number, number];
 }
 
+/**
+ * How far from its end at a node a through road's crosswalk beside the mouth there lies (`Junction.mouth.hostArms`; 0:
+ * the way has no mouth's junction at that end). The way runs uncut into that junction (`Way.cut0` / `cut1` = 0).
+ */
+export function hostCut(net: Network, w: Way, atEnd: boolean): number {
+  for (const j of net.junctions)
+    for (const h of j.mouth?.hostArms ?? [])
+      if (h.way === w && h.atEnd === atEnd) return h.cut;
+  return 0;
+}
+
 export interface NetNode {
   id: number;
   x: number;
@@ -1397,6 +1408,8 @@ export class Network {
   readonly sideMouths: boolean;
   /** `NetworkDef.throughJunctions`. */
   readonly throughJunctions: boolean;
+  /** `NetworkDef.wornJunctions`. */
+  readonly wornJunctions: boolean;
   /** The ways of a fork on one height line (`NetworkDef.levelForks`): a wall between two of them stays under the upper. */
   readonly forked = new Set<Way>();
   /** The ways a mouth opens onto (`Junction.mouth.host`): their kerbs and sidewalks open there. */
@@ -1494,6 +1507,7 @@ export class Network {
     this.shoulders = def.shoulders ?? [];
     this.sideMouths = def.sideMouths ?? false;
     this.throughJunctions = def.throughJunctions ?? false;
+    this.wornJunctions = def.wornJunctions ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
     const sw = def.data.survey;
