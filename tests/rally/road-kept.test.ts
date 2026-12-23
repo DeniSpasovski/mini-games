@@ -19,6 +19,7 @@ import {
   worldT,
 } from '../../src/games/rally/world/v2/network';
 import { inPolygon, pointAt } from '../../src/games/rally/world/v2/alignment';
+import { mudTracksOf } from '../../src/games/rally/world/v2/mud-tracks';
 import { turnsOf } from '../../src/games/rally/world/v2/turn-tracks';
 import { World } from '../../src/games/rally/world/world';
 
@@ -167,6 +168,30 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     expect(bare.map((j) => [j.minX, j.minZ])).toEqual([]);
   });
 
+  test('an unpaved lane leaves its dirt on the asphalt it comes in to', () => {
+    const tracks = mudTracksOf(v2, v2.gen.net!);
+    const g = sample();
+    // (by where on the asphalt they start: a lane that runs on as a paved one, and one that ends on a road's side)
+    for (const [x, z, n] of [
+      [1106, -278, 1],
+      [1310, -238, 2],
+    ]) {
+      const here = tracks.filter(
+        ({ line }) => Math.hypot(line[0][0] - x, line[0][1] - z) < 2,
+      );
+      expect(here).toHaveLength(n);
+      for (const { line, from } of here) {
+        // (at its first metres a turn may still cross the lane's own ground)
+        const past = line.filter((v) => v[5] >= from + 0.5);
+        const on = past.filter(([px, pz]) => {
+          v2.sampleGround(px, pz, g);
+          return g.surface.id.startsWith('tarmac');
+        });
+        expect(on.length / past.length).toBeGreaterThan(0.9);
+      }
+    }
+  });
+
   test('a slip road whose lane runs on as the third is flush with it', () => {
     let n = 0;
     for (const w of v2.gen.net!.ways)
@@ -187,6 +212,53 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
         expect(Math.abs(step)).toBeLessThan(0.25);
       }
     expect(n).toBe(5);
+  });
+
+  test("every paved road within a kilometre of the stage is the network's", () => {
+    const field = v2.gen.netField!;
+    const stage: number[][] = [];
+    for (let d = 0; d < v2.road.length; d += 10) {
+      const s = v2.road.at(d);
+      stage.push([s.x, s.z]);
+    }
+    const old: number[][] = [];
+    for (const p of ajvatovciBase.paths ?? []) {
+      if (p.surface !== 'tarmac' || p.bridge || p.kind.startsWith('motorway'))
+        continue;
+      let run = 0;
+      for (let i = 0; i + 3 < p.pts.length; i += 2) {
+        const [ax, az, bx, bz] = p.pts.slice(i, i + 4);
+        const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
+        for (let k = 0; k < n; k++) {
+          const x = ax + ((bx - ax) * k) / n;
+          const z = az + ((bz - az) * k) / n;
+          const off = Math.min(
+            ...stage.map(([sx, sz]) => Math.hypot(sx - x, sz - z)),
+          );
+          // (its last metres are the stage road's own mouth; the hill road's drawn line eases up to 5 m off the mapped)
+          if (off < 20 || off > 950 || field.onPaving(x, z)) run = 0;
+          else if (++run === 15) old.push([x, z]);
+        }
+      }
+    }
+    // (the hill road, and the yard lane round the long barn, which stays v1's)
+    expect(old.map(([x, z]) => [Math.round(x), Math.round(z)])).toEqual([
+      [1728, -280],
+      [1288, -207],
+    ]);
+  });
+
+  test('a one-way street keeps the width it had', () => {
+    // (the divided road past Ilinden and the roundabout: one OSM lane each)
+    const ways = v2.gen.net!.ways.filter((w) =>
+      /^(428462774|1288238695|1395463180)\./.test(w.id),
+    );
+    expect(ways.length).toBeGreaterThan(10);
+    for (const w of ways)
+      expect(w.sec.paveL + w.sec.paveR).toBeCloseTo(
+        w.kind === 'tertiary' ? 6 : 5.5,
+        1,
+      );
   });
 
   test('a lane left to v1 meets its street in a junction', () => {

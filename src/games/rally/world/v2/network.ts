@@ -1,6 +1,7 @@
 import { RoadRelief } from './relief';
 import { type CityStreets, roadSurfaceAt } from '../../maps/shared/types';
 import { pathTexture } from '../junctions';
+import type { PathNetwork } from '../real-data';
 import { newRoadQuery, type Road } from '../road';
 import {
   type Alignment,
@@ -242,14 +243,24 @@ function surveyK(w: Way, m: number): number {
  * (motorway / trunk mainlines: the stage corridor and the Queens Blvd tunnel keep their template sections) and tunnel
  * streets.
  */
-function surveyed(e: EdgeData, t: TagSet, sets: TagSet[]): TagSet {
+function surveyed(
+  e: EdgeData,
+  t: TagSet,
+  sets: TagSet[],
+  kept: boolean,
+): TagSet {
   if (
     !e.surveyWidth ||
     /^(motorway|trunk)$/.test(e.kind) ||
     e.tags.some(([, ti]) => sets[ti]?.tunnel)
   )
     return t;
-  return { ...t, width: e.surveyWidth, widthSurveyed: true };
+  return {
+    ...t,
+    width: e.surveyWidth,
+    widthSurveyed: true,
+    widthKept: kept && !!e.oneway,
+  };
 }
 /** A merging ramp's taper (m before its merge node) and its overlap under the host's edge where alongside. */
 const MERGE_TAPER = 55;
@@ -1433,6 +1444,8 @@ export class Network {
    * the side ways' and junctions' paving is drawn lying on it.
    */
   drape?: (x: number, z: number) => number;
+  /** `NetworkDef.pathsKept`: the map's own roads, whose ribbons a street of the network runs on from. */
+  paths?: PathNetwork;
   /** `NetworkDef.wornEdges` (set by the World). */
   worn?: WornEdges;
   /** `NetworkDef.stageKept`. */
@@ -1465,6 +1478,8 @@ export class Network {
   readonly seamMouths: ReadonlySet<string>;
   /** `NetworkDef.wornLines`. */
   readonly wornLines: NonNullable<NetworkDef['wornLines']>;
+  /** `NetworkDef.streetAhead`: the ways left out (undefined: off). */
+  private readonly streetAhead?: ReadonlySet<string>;
   /** `NetworkDef.levelCorners`. */
   readonly levelCorners: boolean;
   /** `NetworkDef.exactJunctions`. */
@@ -1573,6 +1588,10 @@ export class Network {
     this.seamMouths = new Set(def.seamMouths);
     this.wornLines = def.wornLines ?? { bare: [], lines: [] };
     this.levelCorners = def.levelCorners ?? false;
+    if (def.streetAhead)
+      this.streetAhead = new Set(
+        def.streetAhead === true ? [] : def.streetAhead.except,
+      );
     this.exactJunctions = def.exactJunctions ?? false;
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
@@ -3071,7 +3090,7 @@ export class Network {
       tpl,
       this.nearTunnel(e.pts)
         ? (sets[dom] ?? {})
-        : surveyed(e, sets[dom] ?? {}, sets),
+        : surveyed(e, sets[dom] ?? {}, sets, this.stageKept),
       !!e.oneway,
       e.nodes,
       false,
@@ -3389,6 +3408,11 @@ export class Network {
       const tpl = w.tpl;
       const halfLanes = halfOf(w);
       const hits = [0, 0];
+      // (a one-way avenue is one carriageway of a divided road: its median side stays)
+      const ahead =
+        this.streetAhead?.has(w.id) === false &&
+        tpl.sidewalkW > 0 &&
+        (!w.oneway || w.kind === 'residential');
       const rooms: number[][] = [[], []];
       let probes = 0;
       let deckSide: 0 | 1 | undefined;
@@ -3419,6 +3443,9 @@ export class Network {
             q.al.z[p.i] +
             (q.al.z[Math.min(q.al.n - 1, p.i + 1)] - q.al.z[p.i]) * p.f;
           const lat = (qx - x) * tz - (qz - z) * tx;
+          // (ahead or behind, not beside: the street itself running on past a junction)
+          if (ahead && Math.abs((qx - x) * tx + (qz - z) * tz) > Math.abs(lat))
+            continue;
           const room = Math.abs(lat) - halfLanes - halfOf(q);
           if (room > MEDIAN_REACH) continue;
           const side = lat >= 0 ? 0 : 1;

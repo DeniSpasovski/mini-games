@@ -20,6 +20,8 @@ export interface TagSet {
   width?: number;
   /** `width` is the city survey's measured roadbed (network_survey.py), not an OSM tag: trusted further. */
   widthSurveyed?: boolean;
+  /** ... or a one-way street's on the map's v1 ground (`NetworkDef.stageKept`): however much wider than its one lane. */
+  widthKept?: boolean;
   sidewalk?: string;
   /** Parking lane left / right of the way direction (1 = yes). */
   parking?: [number, number];
@@ -171,6 +173,13 @@ export type NetworkPatch =
       edge: string;
       fwd: number;
       back?: number;
+      note?: string;
+    }
+  /** The sides of the edge with a sidewalk: a street along a bank, a wall or a fence has none there. */
+  | {
+      op: 'setSidewalk';
+      edge: string;
+      sides: 'left' | 'right' | 'no';
       note?: string;
     }
   | { op: 'pinHeight'; node: number; y: number; note?: string }
@@ -441,8 +450,8 @@ export interface NetworkDef {
   wornJunctions?: boolean;
   /**
    * Older side roads the stage road was re-laid past (way ids): each keeps its own asphalt through its mouth right to
-   * the stage road's edge, a straight seam there, and the stage's edge line runs on across the mouth broken. Without
-   * it a side road fades into the stage road's asphalt in its mouth.
+   * the stage road's edge, a straight seam there. Without it a side road fades into the stage road's asphalt in its
+   * mouth.
    */
   seamMouths?: string[];
   /**
@@ -455,6 +464,12 @@ export interface NetworkDef {
    * paving is up to 0.2 m off them there: a step in the sidewalk).
    */
   levelCorners?: boolean;
+  /**
+   * A street with sidewalks running on past a junction is not another carriageway beside it: the short piece before the
+   * junction keeps its sidewalk, parking lane and surveyed width on both sides (else its median side: a bare kerb).
+   * Divided avenues stay as they are. `except`: way ids left out.
+   */
+  streetAhead?: boolean | { except: string[] };
   /**
    * Junction paving meets each arm exactly where the way ends, at its banked height there alone (`NetField.junctionHeight`),
    * in place of the arms' heights blended all over the pad. Left off on a map whose roads are released: it moves the

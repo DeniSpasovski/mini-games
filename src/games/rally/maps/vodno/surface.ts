@@ -17,12 +17,13 @@ export const SURFACE_SECTIONS: NonNullable<RoadDef['sections']> = [
   { from: WIDE_FROM, surface: 'tarmac', texture: 'road_tarmac_plain' },
   { from: WIDE_TO, surface: 'tarmac', texture: 'road_tarmac_lines' },
   { from: NEW_FROM, surface: 'tarmac', texture: 'road_tarmac_new' },
-  // (above the joint past the big hairpin the newer lay is a paler grey)
+  // (above the joint past the big hairpin the newer lay is bleached pale, near the old road's grey: the photos from
+  // Vidikovec up)
   {
     from: NEW_JOINT,
     surface: 'tarmac',
     texture: 'road_tarmac_new',
-    tone: 1.22,
+    tone: 1.75,
   },
   // (past the joint before the finish junction: the old road again, broken up, no lines)
   { from: NEW_TO, surface: 'tarmac', texture: 'road_tarmac_plain' },

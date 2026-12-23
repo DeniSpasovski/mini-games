@@ -345,6 +345,27 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     expect(bad).toEqual([]);
   });
 
+  test('a street keeps its sidewalks and surveyed width on the short block before a junction (streetAhead)', () => {
+    if (map.id !== 'jackie') return;
+    const width = (id: string) => {
+      const { paveL, paveR, left, right } = net.ways.find(
+        (w) => w.id === id,
+      )!.sec;
+      const walk = (es: { kind: string }[]) =>
+        es.some((e) => e.kind === 'sidewalk');
+      return [paveL + paveR, walk(left), walk(right)];
+    };
+    // Grenfell St's 32 m block, Markwood Rd's 44 m one, Myrtle Ave's one lane each way and parking
+    expect(width('5704060.1')).toEqual([expect.closeTo(9.05, 1), true, true]);
+    expect(width('5705431.1')).toEqual([expect.closeTo(10, 1), true, true]);
+    expect(width('732709802.3')).toEqual([expect.closeTo(10.5, 1), true, true]);
+    // no sidewalk along Cypress Ave's bank to the parkway
+    expect(width('46869121.3')).toEqual([
+      expect.closeTo(11.93, 1),
+      true,
+      false,
+    ]);
+  });
   test('every merge end runs onto its host road at its level', () => {
     let merges = 0;
     let bad = 0;
