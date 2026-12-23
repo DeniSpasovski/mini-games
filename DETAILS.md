@@ -62,6 +62,8 @@ Every game draws with `WebGLRenderer`; `?renderer=webgpu` on any game or tool pa
   shadows as WebGL has them), `renderer.ts` (three's habits that make a drive stutter, undone), `instancing.ts` (instances and
   the limit of 8 vertex buffers), `shell.ts` (`ShaderMaterial` counterparts, live uniforms and textures), `hooks.ts`.
 
+`npm run test:smoke -- --renderer webgpu` loads every game's pages on it and fails on a console error.
+
 What goes wrong silently:
 
 - three re-uploads an object's own uniforms only when the object changed: shared values go in `renderGroup`, a material's own

@@ -8,6 +8,7 @@
 // --games rally,hole,kaboom (default: all; CI passes the `smoke` output of scripts/ci-affected.mjs),
 // --part 1|2|3 (only that third of the pages, so CI runs the slow rally map loads side by side: 1 = the stage drive,
 // 2 = the map viewer, 3 = everything else; default: all; a part with no page of the chosen games passes at once).
+// --renderer webgpu|webgl2 (draw every page with that renderer, root DETAILS.md "WebGPU"; default: WebGL).
 // By default every run uses a fresh temp profile, so it is also a cold-cache load (no HTTP / shader / IndexedDB cache).
 // --profile <dir> (or SMOKE_PROFILE=<dir>) reuses a profile folder instead (created if missing, never deleted; disk cache off).
 // CHROME=<path> picks the browser; otherwise the usual Chrome / Chromium install paths are tried.
@@ -43,6 +44,7 @@ const PAGE_TIMEOUT_S = GPU === 'swiftshader' ? 600 : 240; // the software GPU lo
 const PROFILE = args.profile ?? process.env.SMOKE_PROFILE;
 const GAMES = (args.games ?? 'rally,hole,kaboom').split(',').filter(Boolean);
 const PART = args.part ? Number(args.part) : 0;
+const RENDERER = args.renderer;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -141,6 +143,7 @@ async function launchChrome() {
       '--autoplay-policy=no-user-gesture-required',
       ...(PROFILE ? ['--disk-cache-size=1'] : []),
       ...gpu,
+      ...(RENDERER ? ['--enable-unsafe-webgpu'] : []),
       'about:blank',
     ],
     { stdio: 'ignore' },
@@ -268,7 +271,7 @@ async function waitFor(c, expression) {
 // Pages without a debug hook: the first canvas with a WebGL2 context (three.js creates WebGL2).
 const glError = (renderer) =>
   renderer
-    ? `(() => { const gl = ${renderer}?.getContext(); return gl ? gl.getError() : 0; })()`
+    ? `(() => { const gl = ${renderer}?.getContext(); return gl?.getError ? gl.getError() : 0; })()`
     : `(() => { for (const cv of document.querySelectorAll('canvas')) { const gl = cv.getContext('webgl2'); if (gl) return gl.getError(); } return 0; })()`;
 // Pages without a debug hook are ready once the document has loaded and shows a canvas.
 const CANVAS_READY =
@@ -393,7 +396,9 @@ for (const page of PAGES) {
   await sleep(200);
   const errors = watchErrors(c, origin);
   const t0 = Date.now();
-  await c.send('Page.navigate', { url: `${base}/${page.path}` });
+  await c.send('Page.navigate', {
+    url: `${base}/${page.path}${RENDERER ? `&renderer=${RENDERER}` : ''}`,
+  });
   const ready = await waitFor(c, page.ready);
   if (!ready) errors.push(`not ready after ${PAGE_TIMEOUT_S} s`);
   else if (ready !== true) errors.push(ready);
