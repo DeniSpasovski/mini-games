@@ -428,10 +428,12 @@ type NetMatId = Exclude<MatId, `road:${string}` | `roadj:${string}`>;
 export type MatId =
   | 'asphalt'
   | 'highway'
+  | 'motorway'
   | 'stage'
   | 'concrete_pave'
   | 'junction'
   | 'junctionHw'
+  | 'junctionMw'
   // a map's own v1 road tile (`stageRibbon`: its side ways and mouths), road-mesh.ts getRoadMaterial
   | `road:${RoadTexture}`
   // ... fading into its stage mouth's junction asphalt (the second tile) by the vertices' `jw`, as v1's side roads do
@@ -606,11 +608,14 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
     asphalt: road('asphalt_street', 2, 1.1, STREET_LITTER),
     // the v2 parkway's own calm tile (v1 keeps asphalt_highway); cement concrete where the map says (`pavement`)
     highway: road('asphalt_parkway', 2, 1.1, HIGHWAY_LITTER),
+    // a European motorway: machine-laid asphalt, no slabs under it to joint and no patches
+    motorway: road('asphalt_motorway', 2, 0.8, 0),
     stage: road('asphalt_parkway', 3, 1.1, HIGHWAY_LITTER),
     concrete_pave: road('concrete_highway', 3, 0.6, HIGHWAY_LITTER),
     junction: road('asphalt_street', 1, 1.1, STREET_LITTER),
     // a junction whose highest-class road is a parkway / ramp: its asphalt, no street-tone patch where they meet (R2-1)
     junctionHw: road('asphalt_parkway', 1, 1.1, HIGHWAY_LITTER),
+    junctionMw: road('asphalt_motorway', 1, 0.8, 0),
     sidewalk: road('sidewalk', 1, 1.1, WALK_LITTER),
     // a plaza island's top: over the paving and the roads running under it, so its depth bias beats theirs (from afar
     // the asphalt's own bias would pull it through the island's top)

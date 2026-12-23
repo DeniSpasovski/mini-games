@@ -677,7 +677,11 @@ export function junctionSurface(
     // (a junction at the stage road's run-on takes the street asphalt: the parkway tile reads flat over a whole box)
     fill(
       j.poly,
-      own === 'asphalt' || top?.stageLook ? 'junction' : 'junctionHw',
+      own === 'asphalt' || top?.stageLook
+        ? 'junction'
+        : own === 'motorway'
+          ? 'junctionMw'
+          : 'junctionHw',
       0,
       TEX,
     );

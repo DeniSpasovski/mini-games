@@ -67,6 +67,7 @@ import { CORRIDOR_RISE_REACH } from './mesh-street-space';
 const NET_MAT: Partial<Record<SurfacingId, MatId>> = {
   asphalt: 'asphalt',
   asphalt_hw: 'highway',
+  asphalt_mw: 'motorway',
   stage: 'stage',
   concrete: 'concrete_pave',
 };

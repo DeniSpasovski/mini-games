@@ -54,6 +54,7 @@ export type TextureId =
   | 'asphalt_street'
   | 'asphalt_highway'
   | 'asphalt_parkway'
+  | 'asphalt_motorway'
   | 'concrete_highway'
   | 'junction_asphalt'
   | 'sidewalk'
@@ -78,6 +79,7 @@ export type TextureId =
   | 'chevron_us'
   | 'chevron_w18'
   | 'us_signs'
+  | 'mk_motorway_signs'
   | 'water_normal'
   | FacadeId
   | LotTextureId;
@@ -488,6 +490,7 @@ function baseAsphalt(
     patches: number;
     seams: number;
     snakes?: number;
+    cracks?: number;
     /** Fine, low-contrast aggregate without the bright polished specks (a calm parkway surface). */
     fine?: boolean;
   },
@@ -521,7 +524,7 @@ function baseAsphalt(
   }
   streetCracks(ctx, w, h, seed + 3, {
     snakes: o.snakes ?? (o.dark ? 2 : 5),
-    cracks: o.dark ? 5 : 10,
+    cracks: o.cracks ?? (o.dark ? 5 : 10),
     across: 0.7,
   });
   if (o.fine) {
@@ -863,6 +866,21 @@ const DEFS: Record<TextureId, TexDef> = {
         ctx.fillStyle = 'rgba(120,118,112,0.16)';
         ctx.fillRect(0, y + k, w, k);
       }
+    },
+  },
+  asphalt_motorway: {
+    name: 'Motorway asphalt (8 x 8 m per repeat): machine laid, dark and even, no patches, joints or seams, no paint',
+    size: [1024, 1024],
+    color: true,
+    draw(ctx, w, h) {
+      baseAsphalt(ctx, w, h, 167, {
+        dark: 1,
+        patches: 0,
+        seams: 0,
+        snakes: 0,
+        cracks: 0,
+        fine: true,
+      });
     },
   },
   asphalt_parkway: {
@@ -2058,6 +2076,103 @@ const DEFS: Record<TextureId, TexDef> = {
       ctx.lineTo(cx - 34 + t, cy);
       ctx.closePath();
       ctx.fill();
+    },
+  },
+  mk_motorway_signs: {
+    name: 'North Macedonian motorway signs (A2 exit 29 Ilinden and its slip roads, 120 disc)',
+    size: [1024, 1024],
+    color: true,
+    draw(ctx, w, h) {
+      // Six cells of 512 x 341 (assets/builders/motorway-signs.ts): the exit at 1000 m, at 500 m and at its gore, the slip
+      // roads to Kumanovo and to Skopje, the speed limit disc. White on motorway green, Cyrillic over Latin.
+      ctx.clearRect(0, 0, w, h);
+      const [cw, ch] = [w / 2, h / 3];
+      const font = (px: number) => `bold ${px}px Arial, Helvetica, sans-serif`;
+      ctx.textBaseline = 'middle';
+      const board = (k: number): [number, number] => {
+        const [x, y] = [(k % 2) * cw, Math.floor(k / 2) * ch];
+        ctx.fillStyle = '#0b6a3c';
+        ctx.fillRect(x, y, cw, ch);
+        ctx.strokeStyle = '#f3f4f0';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(x + 11, y + 11, cw - 22, ch - 22);
+        ctx.fillStyle = '#f6f7f3';
+        return [x, y];
+      };
+      const text = (
+        t: string,
+        px: number,
+        x: number,
+        y: number,
+        max: number,
+      ) => {
+        ctx.font = font(px);
+        ctx.fillText(t, x, y, max);
+      };
+      /** An arrow with its middle at (x, y), `a` rad clockwise from straight up. */
+      const arrow = (x: number, y: number, a: number) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.fillRect(-10, -18, 20, 72);
+        ctx.beginPath();
+        ctx.moveTo(0, -62);
+        ctx.lineTo(-36, -12);
+        ctx.lineTo(36, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+      const names = (
+        cyrillic: string,
+        latin: string,
+        x: number,
+        y: number,
+        max: number,
+      ) => {
+        ctx.textAlign = 'left';
+        text(cyrillic, 66, x + 36, y + 150, max);
+        text(latin, 54, x + 36, y + 218, max);
+      };
+      for (let k = 0; k < 3; k++) {
+        const [x, y] = board(k);
+        // (the exit's number, in a frame of its own)
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x + 36, y + 36, 104, 62);
+        ctx.textAlign = 'center';
+        text('29', 50, x + 88, y + 69, 90);
+        names('ИЛИНДЕН', 'Ilinden', x, y, 340);
+        if (k === 2) arrow(x + 420, y + 180, Math.PI / 4);
+        else {
+          ctx.textAlign = 'right';
+          text(k ? '500 m' : '1000 m', 54, x + cw - 36, y + 290, 240);
+        }
+      }
+      for (const [k, cyrillic, latin] of [
+        [3, 'КУМАНОВО', 'Kumanovo'],
+        [4, 'СКОПЈЕ', 'Skopje'],
+      ] as const) {
+        const [x, y] = board(k);
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x + 36, y + 36, 104, 62);
+        ctx.textAlign = 'center';
+        text('A2', 50, x + 88, y + 69, 90);
+        names(cyrillic, latin, x, y, 350);
+        arrow(x + 440, y + 180, 0);
+      }
+      const [cx, cy, r] = [cw * 1.5, ch * 2.5, ch * 0.47];
+      for (const [radius, fill] of [
+        [r, '#c4161c'],
+        [r * 0.8, '#f6f6f2'],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      ctx.fillStyle = '#14161a';
+      ctx.textAlign = 'center';
+      text('120', 128, cx, cy + 6, r * 1.45);
     },
   },
   us_signs: {
