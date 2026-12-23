@@ -1421,7 +1421,7 @@ export class Network {
   readonly paintEdits: PaintEdits;
   readonly leanIslands: boolean;
   /** `NetworkDef.wallsPastMouths`. */
-  readonly wallsPastMouths: boolean;
+  private readonly wallsPastMouths: boolean | readonly number[];
   /** Painted gores per way side ("<edge>/<side>": [tip, wide end] m along the way), `paintGore` patches. */
   paintGoreSpans = new Map<string, [number, number][]>();
   private plainSides = new Map<string, number>();
@@ -2306,13 +2306,12 @@ export class Network {
   private jointWalls(): void {
     for (const nd of this.nodes.values()) {
       // (a rural map's walls run on past a side road on the far side; elsewhere that land is graded)
-      if (nd.through && !this.wallsPastMouths) this.openThroughWalls(nd);
-      const ends =
-        nd.through && this.wallsPastMouths
-          ? nd.ends.filter((e) => nd.through!.includes(e.way))
-          : nd.kind === 'joint'
-            ? nd.ends
-            : [];
+      if (nd.through && !this.wallRunsPast(nd)) this.openThroughWalls(nd);
+      const ends = this.wallRunsPast(nd)
+        ? nd.ends.filter((e) => nd.through!.includes(e.way))
+        : nd.kind === 'joint'
+          ? nd.ends
+          : [];
       if (ends.length !== 2) continue;
       const [a, b] = ends;
       if (a.way === b.way) continue;
@@ -2348,9 +2347,18 @@ export class Network {
             if (w.wallOut) w.wallOut[side][i] = w.wallOut[side][k.i];
           }
         }
-        if (nd.through) levelJointTops(a, sa, b, sb, ka.kind);
+        if (nd.through)
+          levelJointTops(a, sa, b, sb, ka.kind, this.wallsPastMouths !== true);
       }
     }
+  }
+
+  /** The wall across from the T at `nd` runs on past it (`NetworkDef.wallsPastMouths`). */
+  wallRunsPast(nd: NetNode): boolean {
+    const at = this.wallsPastMouths;
+    return (
+      !!nd.through && (at === true || (at !== false && at.includes(nd.id)))
+    );
   }
 
   /**
@@ -10523,6 +10531,7 @@ function levelJointTops(
   b: { way: Way; atEnd: boolean },
   sb: 0 | 1,
   kind: number,
+  level: boolean,
 ): void {
   const halves = [
     [a, sa],
@@ -10530,8 +10539,21 @@ function levelJointTops(
   ] as const;
   const end = (e: { way: Way; atEnd: boolean }) =>
     e.atEnd ? e.way.al.n - 1 : 0;
+  // (`level`, a T picked by hand: each half's wall falls to a low end before the joint, and the one wall would dip)
   const top = Math.max(
-    ...halves.map(([e, side]) => e.way.wallTop[side][end(e)]),
+    ...halves.map(([e, side]) => {
+      const w = e.way;
+      const i = end(e);
+      const dir = e.atEnd ? -1 : 1;
+      let q = i;
+      while (
+        level &&
+        w.wall[side][q + dir] === kind &&
+        Math.abs(w.al.s[q + dir] - w.al.s[i]) <= JOINT_END_FALL
+      )
+        q += dir;
+      return Math.max(w.wallTop[side][i], w.wallTop[side][q] + w.y[i] - w.y[q]);
+    }),
   );
   for (const [e, side] of halves) {
     const w = e.way;
@@ -10550,6 +10572,8 @@ function levelJointTops(
 /** How far from a join the lower wall half is lifted (m), and how fast the lift falls away (rise over run). */
 const JOINT_TOP_REACH = 24;
 const JOINT_TOP_FALL = 0.05;
+/** A wall comes down to its end over at most this length (m). */
+const JOINT_END_FALL = 16;
 
 /** A wall this many samples short of a joint at most runs on to it (`Network.jointWalls`). */
 const JOINT_WALL_SAMPLES = 3;
