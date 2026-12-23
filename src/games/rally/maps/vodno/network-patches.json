@@ -506,12 +506,6 @@
     "note": "as 670106873.0"
   },
   {
-    "op": "setProps",
-    "edge": "236188547.0",
-    "material": "road_tarmac",
-    "note": "the park road at 4 267 m: as 176465624.0"
-  },
-  {
     "op": "mergeInto",
     "edge": "174495151.0",
     "into": "32788210.2",

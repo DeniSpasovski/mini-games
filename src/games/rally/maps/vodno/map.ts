@@ -50,6 +50,7 @@ import { SIDE_ROAD_BLOCK, TRAIL_PATH } from './landmarks/trail-lot';
 import {
   CROSSROAD_BANK,
   CROSSROAD_LINES,
+  CROSSROAD_PAINT,
   CROSSROAD_PROPS,
   laneExtra,
   laneShift,
@@ -952,7 +953,7 @@ export const vodnoBase: MapDef = {
     // crossroad every line is paint (`markings`), and the big repairs of the old road are laid as patches.
     texture: 'road_tarmac_lines',
     sections: SURFACE_SECTIONS,
-    markings: [...MARKINGS, ...PATCHES, ...JUNCTION_PAINT],
+    markings: [...MARKINGS, ...CROSSROAD_PAINT, ...PATCHES, ...JUNCTION_PAINT],
     points: routePoints(
       data.route,
       (along) => (along < START + 500 ? 6.4 : 5.8) + laneExtra(along),
@@ -2014,9 +2015,9 @@ export const vodnoMap: MapDef = {
     ],
     pack: 'mk-vodno',
     farPaths: true,
-    // (older, paler side roads right up to the re-laid road, the aerial: at 118 m, the hotel's at 449 m, the summit
-    // road, the park's at 4 267 m)
-    seamMouths: ['176465624.0', '670106873.0', '32788210.0', '236188547.0'],
+    // (older, paler side roads right up to the re-laid road, the drive video and the aerial: at 118 m, the hotel's at
+    // 449 m, the summit road)
+    seamMouths: ['176465624.0', '670106873.0', '32788210.0'],
     // (the closed side road's old lines, up to and past its sand piles)
     wornLines: { bare: ['715926827.8'], lines: CLOSED_ROAD_LINES },
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
