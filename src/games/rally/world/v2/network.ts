@@ -67,6 +67,7 @@ import type {
   NetPark,
   NetworkData,
   NetworkDef,
+  PaintEdits,
   TagSet,
   Masonry,
 } from './types';
@@ -761,6 +762,8 @@ const MEDIAN_PROBES = [4.5, 6, 8, 10, 12, 14];
 export const ROAD_STEP = 0.8;
 /** A way ending against another one stops this far beyond the last overlap (room for the other's wall). */
 const q0WallRoom = 1.5;
+/** At grade, an overlap starting this far (m) past what is cut already is not the way's end. */
+const END_REACH = 4;
 /** A cut wall's top stands this far above the land behind it (m). */
 const WALL_PARAPET = 0.8;
 export const WALL_NONE = 0;
@@ -1123,13 +1126,6 @@ interface MouthLine {
   gap?: (s0: number, s1: number) => [number, number];
 }
 
-/** Is arc length `s` of `w`, side 0 = left, in a joining road's mouth (`Way.roadMouths`)? */
-export function inRoadMouth(w: Way, side: 0 | 1, s: number): boolean {
-  return !!w.roadMouths?.some(
-    (g) => g.left === (side === 0) && s > g.from && s < g.to,
-  );
-}
-
 /**
  * How far from its end at a node a through road's crosswalk beside the mouth there lies (`Junction.mouth.hostArms`; 0:
  * the way has no mouth's junction at that end). The way runs uncut into that junction (`Way.cut0` / `cut1` = 0).
@@ -1139,6 +1135,13 @@ export function hostCut(net: Network, w: Way, atEnd: boolean): number {
     for (const h of j.mouth?.hostArms ?? [])
       if (h.way === w && h.atEnd === atEnd) return h.cut;
   return 0;
+}
+
+/** Is arc length `s` of `w`, side 0 = left, in a joining road's mouth (`Way.roadMouths`)? */
+export function inRoadMouth(w: Way, side: 0 | 1, s: number): boolean {
+  return !!w.roadMouths?.some(
+    (g) => g.left === (side === 0) && s > g.from && s < g.to,
+  );
 }
 
 export interface NetNode {
@@ -1298,6 +1301,13 @@ const RUN_ON_FALL = 20;
  */
 const SKEW_SIN = 0.6;
 const SKEW_ACUTE = 1;
+/**
+ * An at-grade side road takes the stage edge's height at its mouth (`meetStageEdges`): a corner this near the edge or
+ * nearer (m, the paved mouth's own blend), eased out along the way at most TEE_GRADE steeper than it was.
+ */
+const TEE_BLEND = 5;
+const TEE_REACH = 10;
+const TEE_GRADE = 0.03;
 /** A side road's walls start this far (m) past its cut where it meets the stage road at grade (`atGrade`). */
 const STAGE_TEE_WALL = 4;
 
@@ -1408,6 +1418,10 @@ export class Network {
   private readonly dividerRunsOf = new Map<string, [number, number][]>();
   /** Edge lines left unpainted per way side ("<edge>/<side>": [from, to] m along the way), `paintGore` patches. */
   noEdgeLines = new Map<string, [number, number][]>();
+  readonly paintEdits: PaintEdits;
+  readonly leanIslands: boolean;
+  /** `NetworkDef.wallsPastMouths`. */
+  readonly wallsPastMouths: boolean;
   /** Painted gores per way side ("<edge>/<side>": [tip, wide end] m along the way), `paintGore` patches. */
   paintGoreSpans = new Map<string, [number, number][]>();
   private plainSides = new Map<string, number>();
@@ -1587,6 +1601,9 @@ export class Network {
     this.wornJunctions = def.wornJunctions ?? false;
     this.seamMouths = new Set(def.seamMouths);
     this.wornLines = def.wornLines ?? { bare: [], lines: [] };
+    this.paintEdits = def.paintEdits ?? {};
+    this.leanIslands = def.leanIslands ?? false;
+    this.wallsPastMouths = def.wallsPastMouths ?? false;
     this.levelCorners = def.levelCorners ?? false;
     if (def.streetAhead)
       this.streetAhead = new Set(
@@ -1810,6 +1827,7 @@ export class Network {
     this.openLaneMouths();
     this.buildChannels(def);
     this.mouthLandings();
+    this.meetStageEdges();
     this.jointLines();
     if (this.kept) return;
     for (let i = 0; i < road.samples.length; i++) {
@@ -2282,19 +2300,37 @@ export class Network {
    * A wall running up to a joint runs on to it where the next way's wall on that side runs on from it (same kind): the
    * two are one wall. The wall pass sees the next way's pavement past the node as another road at this one's level (or
    * as the land it holds) and leaves the last sample or two of each without one: a gap at every such joint.
+   * So too where a road runs on through a T on a `wallsPastMouths` map, on the side no road joins: the wall runs on past
+   * the side road opposite.
    */
   private jointWalls(): void {
     for (const nd of this.nodes.values()) {
-      if (nd.through) this.openThroughWalls(nd);
-      if (nd.kind !== 'joint' || nd.ends.length !== 2) continue;
-      const [a, b] = nd.ends;
+      // (a rural map's walls run on past a side road on the far side; elsewhere that land is graded)
+      if (nd.through && !this.wallsPastMouths) this.openThroughWalls(nd);
+      const ends =
+        nd.through && this.wallsPastMouths
+          ? nd.ends.filter((e) => nd.through!.includes(e.way))
+          : nd.kind === 'joint'
+            ? nd.ends
+            : [];
+      if (ends.length !== 2) continue;
+      const [a, b] = ends;
       if (a.way === b.way) continue;
       const merged = (e: { way: Way; atEnd: boolean }) =>
         e.atEnd ? e.way.merge1 : e.way.merge0;
       if (merged(a) || merged(b)) continue;
+      // (a side road's mouth opens this side of the through road at the node: its wall stays open)
+      const mouth = (e: { way: Way; atEnd: boolean }, side: 0 | 1) =>
+        !!nd.through &&
+        !!e.way.mouthGaps?.some(
+          (g) =>
+            g.left === (side === 0) &&
+            (e.atEnd ? g.to > e.way.al.length - 1 : g.from < 1),
+        );
       for (const sa of [0, 1] as const) {
         // (two ways running the same direction through the node keep their sides, two meeting head on swap them)
         const sb = a.atEnd !== b.atEnd ? sa : ((1 - sa) as 0 | 1);
+        if (mouth(a, sa) || mouth(b, sb)) continue;
         const ka = jointWallFrom(a.way, a.atEnd, sa);
         const kb = jointWallFrom(b.way, b.atEnd, sb);
         if (!ka || !kb || ka.kind !== kb.kind) continue;
@@ -2312,6 +2348,7 @@ export class Network {
             if (w.wallOut) w.wallOut[side][i] = w.wallOut[side][k.i];
           }
         }
+        if (nd.through) levelJointTops(a, sa, b, sb, ka.kind);
       }
     }
   }
@@ -3576,35 +3613,77 @@ export class Network {
    */
   private alignRunOns(): void {
     const st = this.stage.al;
-    for (const [id, station] of this.stageRunOn) {
-      if (!this.runOnBends(station)) continue;
-      const node = this.nodes.get(id);
-      if (!node) continue;
+    for (const [e, station] of this.runOnEnds()) {
       const k = station > 0 ? st.n - 1 : 0;
       // (away from the stage: back along it at its start, on ahead at its end)
       const sg = station > 0 ? 1 : -1;
       const dx = st.tx[k] * sg;
       const dz = st.tz[k] * sg;
-      for (const e of node.ends) {
-        const w = e.way;
-        if (w.stage) continue;
-        const { n, x, z, s } = w.al;
-        const L = w.al.length;
-        const reach = Math.min(RUN_ON_BEND, L * 0.5);
-        const x0 = e.atEnd ? x[n - 1] : x[0];
-        const z0 = e.atEnd ? z[n - 1] : z[0];
-        const pts: number[] = [];
-        for (let i = 0; i < n; i++) {
-          const d = e.atEnd ? L - s[i] : s[i];
-          const f = 1 - smoothstep(0, reach, d);
-          pts.push(
-            x[i] + (x0 + dx * d - x[i]) * f,
-            z[i] + (z0 + dz * d - z[i]) * f,
-          );
-        }
-        this.realign(w, pts);
+      const w = e.way;
+      const { n, x, z, s } = w.al;
+      const L = w.al.length;
+      const reach = Math.min(RUN_ON_BEND, L * 0.5);
+      const x0 = e.atEnd ? x[n - 1] : x[0];
+      const z0 = e.atEnd ? z[n - 1] : z[0];
+      const pts: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const d = e.atEnd ? L - s[i] : s[i];
+        const f = 1 - smoothstep(0, reach, d);
+        pts.push(
+          x[i] + (x0 + dx * d - x[i]) * f,
+          z[i] + (z0 + dz * d - z[i]) * f,
+        );
       }
+      this.realign(w, pts);
     }
+  }
+
+  /** Every way end that runs on from an end of the stage road and is bent onto it, with the station it joins at. */
+  private *runOnEnds(): Generator<[NetNode['ends'][number], number]> {
+    for (const [id, station] of this.stageRunOn) {
+      if (!this.runOnBends(station)) continue;
+      for (const e of this.nodes.get(id)?.ends ?? [])
+        if (!e.way.stage) yield [e, station];
+    }
+    for (const node of this.nodes.values())
+      for (const e of node.ends) {
+        const station = this.onwardAt(node, e);
+        if (station >= 0) yield [e, station];
+      }
+  }
+
+  /**
+   * At grade: a way carrying straight on from the very end of the stage road, at a junction other roads tee into (so
+   * the node is no `stageRunOn` one): the station it joins at, else -1. It is the road itself, not a side road: cut
+   * back like one, it left 9 m of grass past Glasbach's finish.
+   */
+  private onwardAt(node: NetNode, e: NetNode['ends'][number]): number {
+    if (!this.stage.tpl.atGrade || node.stage < 0 || e.way.stage) return -1;
+    const st = this.stage.al;
+    for (const [k, station] of [
+      [st.n - 1, st.length],
+      [0, 0],
+    ] as const)
+      if (
+        Math.abs(node.stage - station) <= 1 &&
+        Math.hypot(node.x - st.x[k], node.z - st.z[k]) <= STAGE_END_JOIN &&
+        this.inLine(e, k)
+      )
+        return station;
+    return -1;
+  }
+
+  /** A way end leaving stage sample `k` (the first or the last) in line with the stage there. */
+  private inLine(e: NetNode['ends'][number], k: number): boolean {
+    const st = this.stage.al;
+    const a = e.way.al;
+    const j = e.atEnd ? a.n - 1 : 0;
+    // (at the end the arms leave forward, at the start they arrive from behind: the sign of the stage's direction)
+    const sg = (e.atEnd ? -1 : 1) * (k === 0 ? -1 : 1);
+    return (
+      a.tx[j] * sg * st.tx[k] + a.tz[j] * sg * st.tz[k] >
+      Math.cos(STAGE_END_TURN)
+    );
   }
 
   /**
@@ -3625,18 +3704,7 @@ export class Network {
     ] as const) {
       if (Math.hypot(node.x - st.x[k], node.z - st.z[k]) > STAGE_END_JOIN)
         continue;
-      // (at the end the arms leave forward, at the start they arrive from behind: the sign of the stage's direction)
-      const dir = k === 0 ? -1 : 1;
-      const inLine = node.ends.every((e) => {
-        const a = e.way.al;
-        const j = e.atEnd ? a.n - 1 : 0;
-        const sg = (e.atEnd ? -1 : 1) * dir;
-        return (
-          a.tx[j] * sg * st.tx[k] + a.tz[j] * sg * st.tz[k] >
-          Math.cos(STAGE_END_TURN)
-        );
-      });
-      if (inLine) return station;
+      if (node.ends.every((e) => this.inLine(e, k))) return station;
     }
     return -1;
   }
@@ -5284,6 +5352,8 @@ export class Network {
         pr.tz = stage.al.tz[i];
         for (const e of node.ends) {
           if (e.atEnd ? e.way.merge1 : e.way.merge0) continue;
+          // (the road carrying on from the stage's end: whole, up to the node)
+          if (this.onwardAt(node, e) >= 0) continue;
           const arm = this.armOf(node, e.way, e.atEnd);
           const cos = Math.abs(arm.dx * pr.tx + arm.dz * pr.tz);
           const lf = arm.dx * pr.tz - arm.dz * pr.tx > 0;
@@ -6181,7 +6251,10 @@ export class Network {
     }
   }
 
-  /** Ways of the stage road's template running straight on from its start or end (`stageRunOn`): `Way.stageLook`. */
+  /**
+   * Ways of the stage road's template running straight on from its start or end (`stageRunOn`), and the road carrying
+   * on past a junction at its very end (`onwardAt`): `Way.stageLook`.
+   */
   private markStageLook(): void {
     for (const w of this.ways)
       if (
@@ -6190,6 +6263,14 @@ export class Network {
         w.nodes.some((id) => this.stageRunOn.has(id))
       )
         w.stageLook = true;
+    for (const node of this.nodes.values())
+      for (const e of node.ends)
+        if (this.onwardAt(node, e) >= 0) e.way.stageLook = true;
+    // (a country road's run-on goes on through a T in the same asphalt: no change of shade at the junction)
+    if (this.stage.tpl.atGrade)
+      for (const node of this.nodes.values())
+        if (node.through?.some((w) => w.stageLook))
+          for (const w of node.through) w.stageLook = true;
   }
 
   private buildMouths(): void {
@@ -6197,6 +6278,7 @@ export class Network {
       if (node.stage < 0 || node.kind !== 'stage') continue;
       for (const e of node.ends) {
         if (e.atEnd ? e.way.merge1 : e.way.merge0) continue;
+        if (this.onwardAt(node, e) >= 0) continue;
         // (`sideMouths`: a way leaving the stage road at an angle has its own paved mouth, `Network.stageMouth`)
         if (this.sideMouths && this.leavesStage(node, e)) continue;
         // (an unpaved side road opens in gravel; an asphalt one only onto an at-grade country road (`atGrade`), its
@@ -7320,10 +7402,13 @@ export class Network {
   /**
    * A way ending on top of / against another one it does not share a node with (a street running into the side of the
    * sunken parkway, a lane end over a tunnel): over a tunnel it is a crossing on the slab; anywhere else its end is cut
-   * back to clear the other way's section and wall.
+   * back to clear the other way's section and wall. At grade (`atGrade`, a village on open ground) only the end itself
+   * counts, and only where the two pavings would overlap: a lane passing a road further along, or ending beside one,
+   * keeps its length (Glasbach's stubs stopped up to 10 m short).
    */
   private nearCrossings(): void {
     const near = new Map<number, Projection>();
+    const atGrade = !!this.stage.tpl.atGrade;
     for (const w of this.ways) {
       if (w.stage || w.internal) continue;
       const half = Math.max(w.sec.paveL, w.sec.paveR);
@@ -7334,7 +7419,7 @@ export class Network {
         for (let k = 0; k < w.al.n; k++) {
           const i = atEnd ? w.al.n - 1 - k : k;
           const d = atEnd ? L - w.al.s[i] : w.al.s[i];
-          if (d > 30) break;
+          if (d > 30 || (atGrade && d > cutTo + END_REACH)) break;
           this.nearLines(
             w.al.x[i],
             w.al.z[i],
@@ -7351,12 +7436,32 @@ export class Network {
               continue;
             if (this.sharesNode(w, q)) continue;
             const kq = Math.min(q.al.n - 1, p.f < 0.5 ? p.i : p.i + 1);
+            // (two lanes ending at each other carry on into one another: trimmed, grass lay between them)
+            const sq = q.al.s[kq];
+            const qEnd =
+              sq < END_REACH
+                ? q.nodes[0]
+                : sq > q.al.length - END_REACH
+                  ? q.nodes[1]
+                  : undefined;
+            if (
+              atGrade &&
+              qEnd !== undefined &&
+              this.nodes.get(qEnd)?.kind === 'end'
+            )
+              continue;
             if (
               Math.abs(w.al.tx[i] * q.al.tx[kq] + w.al.tz[i] * q.al.tz[kq]) >
               0.8
             )
               continue;
-            const foot = p.t >= 0 ? q.sec.footL : q.sec.footR;
+            const foot = atGrade
+              ? p.t >= 0
+                ? q.sec.paveL
+                : q.sec.paveR
+              : p.t >= 0
+                ? q.sec.footL
+                : q.sec.footR;
             if (Math.abs(p.t) > foot + half) continue;
             // (`t` is off the other way's line drawn on past its end: this far past it, that way is not there)
             if (
@@ -7397,7 +7502,7 @@ export class Network {
           }
         }
         if (cutTo > 0 && (!node || node.kind === 'end')) {
-          const c = Math.min(cutTo + q0WallRoom, L * 0.45);
+          const c = Math.min(cutTo + (atGrade ? 0 : q0WallRoom), L * 0.45);
           if (atEnd) w.cut1 = Math.max(w.cut1, c);
           else w.cut0 = Math.max(w.cut0, c);
         }
@@ -9487,33 +9592,135 @@ export class Network {
   }
 
   /**
+   * A paved side road teeing into an at-grade stage road aslant and on a slope: its end's two corners take the stage
+   * edge's height, each by how near that edge it is. Its own profile starts at the node's height, so on the uphill
+   * corner it lay 13 cm under the edge it left (Glasbach's ridge junction): a step under the wheels.
+   */
+  private meetStageEdges(): void {
+    const st = this.stage;
+    if (!st.tpl.atGrade) return;
+    const ends = new Set<string>();
+    for (const node of this.nodes.values()) {
+      const station =
+        node.stage >= 0 ? node.stage : this.stageRunOn.get(node.id);
+      if (station === undefined) continue;
+      for (const e of node.ends) {
+        const w = e.way;
+        if (w.stage || w.internal || w.relief || w.tpl.footpath) continue;
+        // (a gravel or earth track's mouth lies on the ground: left to it)
+        if (UNPAVED_MOUTH.has(w.tpl.pave)) continue;
+        if (e.atEnd ? w.merge1 : w.merge0) continue;
+        if (this.sideMouths && this.leavesStage(node, e)) continue;
+        if (this.onwardAt(node, e) >= 0) continue;
+        const key = `${w.index} ${e.atEnd}`;
+        if (ends.has(key)) continue;
+        ends.add(key);
+        this.meetStageEdge(w, e.atEnd, station);
+      }
+    }
+  }
+
+  private meetStageEdge(w: Way, atEnd: boolean, station: number): void {
+    const st = this.stage;
+    const { al } = st;
+    const mid = sampleAt(al, station);
+    const L = w.al.length;
+    const cut = atEnd ? w.cut1 : w.cut0;
+    const { paveL, paveR } = w.sec;
+    // how far (x, z) is off the stage's edge and how far that edge's height is above `h` there
+    const toEdge = (x: number, z: number, h: number): [number, number] => {
+      let k = mid;
+      let best = Infinity;
+      for (let j = Math.max(0, mid - 20); j < Math.min(al.n, mid + 21); j++) {
+        const d = (al.x[j] - x) ** 2 + (al.z[j] - z) ** 2;
+        if (d < best) {
+          best = d;
+          k = j;
+        }
+      }
+      const ds = (x - al.x[k]) * al.tx[k] + (z - al.z[k]) * al.tz[k];
+      const t = (x - al.x[k]) * al.tz[k] - (z - al.z[k]) * al.tx[k];
+      let i = k;
+      let f = 0;
+      if (ds < 0 && k > 0) {
+        i = k - 1;
+        f = 1 + Math.max(-1, ds / (al.s[k] - al.s[i]));
+      } else if (ds > 0 && k < al.n - 1)
+        f = Math.min(1, ds / (al.s[k + 1] - al.s[k]));
+      const half = (t >= 0 ? st.sec.paveL : st.sec.paveR) * scaleAt(st, i, f);
+      // (past either end of the stage road, the distance on along it too)
+      const past =
+        k === 0 ? Math.max(0, -ds) : k === al.n - 1 ? Math.max(0, ds) : 0;
+      const off = Math.hypot(Math.max(0, Math.abs(t) - half), past);
+      const edge = this.surfaceAt(st, i, f, Math.max(-half, Math.min(half, t)));
+      return [off, edge - h];
+    };
+    // one corner's lift where the way's centre line is at (x, z) heading (tx, tz), its surface `h` there
+    const lift = (i: number, f: number, t: number): number => {
+      const j = i + 1 < w.al.n ? i + 1 : i;
+      const at = (v: ArrayLike<number>) => v[i] + (v[j] - v[i]) * f;
+      const [off, dh] = toEdge(
+        at(w.al.x) + at(w.al.tz) * t,
+        at(w.al.z) - at(w.al.tx) * t,
+        this.surfaceAt(w, i, f, t),
+      );
+      return dh * smoothstep(TEE_BLEND, 0, off);
+    };
+    const c = sampleAt(w.al, atEnd ? L - cut : cut);
+    const cf = Math.min(
+      1,
+      Math.max(
+        0,
+        ((atEnd ? L - cut : cut) - w.al.s[c]) /
+          (w.al.s[c + 1] - w.al.s[c] || 1),
+      ),
+    );
+    // each corner: up to the cut the edge's own height, past it the step at the cut eased out along the way, gently
+    // enough for its grade
+    const sides = [paveL, -paveR].map((t) => {
+      const step = lift(c, cf, t);
+      const land = Math.min(
+        MOUTH_LANDING_MAX,
+        Math.max(MOUTH_LANDING, Math.abs(step) / TEE_GRADE),
+      );
+      return { t, step, land };
+    });
+    const [dl, dr] = sides.map(({ t, step, land }) =>
+      Float64Array.from(w.al.s, (sv, i) => {
+        const d = (atEnd ? L - sv : sv) - cut;
+        if (d <= 0) return d > -TEE_REACH ? lift(i, 0, t) : 0;
+        return step * (1 - smoothstep(0, land, d));
+      }),
+    );
+    for (let i = 0; i < w.al.n; i++) {
+      const da = (dl[i] - dr[i]) / (paveL + paveR);
+      w.a[i] += da;
+      w.y[i] += dl[i] - da * paveL;
+    }
+  }
+
+  /**
    * A country road's run-on (`alignRunOns`) meets the stage at the stage's own cross slope, eased into its own over
    * RUN_ON_FALL m: flat at the joint it stood up to 10 cm proud of a stage edge, a crack across the road.
    */
   private runOnSlopes(): void {
     const st = this.stage;
-    for (const [id, station] of this.stageRunOn) {
-      if (!this.runOnBends(station)) continue;
-      const node = this.nodes.get(id);
-      if (!node) continue;
+    for (const [e, station] of this.runOnEnds()) {
       const k = station > 0 ? st.al.n - 1 : 0;
-      for (const e of node.ends) {
-        const w = e.way;
-        if (w.stage) continue;
-        const { n, s } = w.al;
-        const L = w.al.length;
-        const j = e.atEnd ? n - 1 : 0;
-        // (the same way round as the stage, or reversed: + = left higher on each)
-        const sg =
-          w.al.tx[j] * st.al.tx[k] + w.al.tz[j] * st.al.tz[k] >= 0 ? 1 : -1;
-        const aj = st.a[k] * sg;
-        const cj = st.c[k];
-        for (let i = 0; i < n; i++) {
-          const d = e.atEnd ? L - s[i] : s[i];
-          const f = 1 - smoothstep(0, RUN_ON_FALL, d);
-          w.a[i] += (aj - w.a[i]) * f;
-          w.c[i] += (cj - w.c[i]) * f;
-        }
+      const w = e.way;
+      const { n, s } = w.al;
+      const L = w.al.length;
+      const j = e.atEnd ? n - 1 : 0;
+      // (the same way round as the stage, or reversed: + = left higher on each)
+      const sg =
+        w.al.tx[j] * st.al.tx[k] + w.al.tz[j] * st.al.tz[k] >= 0 ? 1 : -1;
+      const aj = st.a[k] * sg;
+      const cj = st.c[k];
+      for (let i = 0; i < n; i++) {
+        const d = e.atEnd ? L - s[i] : s[i];
+        const f = 1 - smoothstep(0, RUN_ON_FALL, d);
+        w.a[i] += (aj - w.a[i]) * f;
+        w.c[i] += (cj - w.c[i]) * f;
       }
     }
   }
@@ -10300,6 +10507,44 @@ export function runsOf(a: ArrayLike<number>, v: number): [number, number][] {
 const LINE_PAD = 1;
 /** `nearLines` skips a segment whose squared distance beats the way's nearest by this factor (rounding margin). */
 const NEAR_SLACK = 1 + 1e-9;
+
+/**
+ * The two halves of a wall running on past a side road meet at one height: the lower half's top is lifted to the
+ * higher's at the join and falls away from it gently, so no notch or step is left in the wall.
+ */
+function levelJointTops(
+  a: { way: Way; atEnd: boolean },
+  sa: 0 | 1,
+  b: { way: Way; atEnd: boolean },
+  sb: 0 | 1,
+  kind: number,
+): void {
+  const halves = [
+    [a, sa],
+    [b, sb],
+  ] as const;
+  const end = (e: { way: Way; atEnd: boolean }) =>
+    e.atEnd ? e.way.al.n - 1 : 0;
+  const top = Math.max(
+    ...halves.map(([e, side]) => e.way.wallTop[side][end(e)]),
+  );
+  for (const [e, side] of halves) {
+    const w = e.way;
+    const dir = e.atEnd ? -1 : 1;
+    for (let i = end(e); i >= 0 && i < w.al.n; i += dir) {
+      const from = Math.abs(w.al.s[i] - w.al.s[end(e)]);
+      if (w.wall[side][i] !== kind || from > JOINT_TOP_REACH) break;
+      w.wallTop[side][i] = Math.max(
+        w.wallTop[side][i],
+        top - from * JOINT_TOP_FALL,
+      );
+    }
+  }
+}
+
+/** How far from a join the lower wall half is lifted (m), and how fast the lift falls away (rise over run). */
+const JOINT_TOP_REACH = 24;
+const JOINT_TOP_FALL = 0.05;
 
 /** A wall this many samples short of a joint at most runs on to it (`Network.jointWalls`). */
 const JOINT_WALL_SAMPLES = 3;

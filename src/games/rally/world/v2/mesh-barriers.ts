@@ -288,7 +288,13 @@ export function barrierRuns(
   for (let i = 0; i < w.al.n; i++) {
     const s = w.al.s[i];
     // (... and never across a road joining this way, which runs on uncut past it: `throughJunctions`)
-    if (inRoadMouth(w, side, s) || mouths.some(([a, b]) => s > a && s < b)) {
+    // (nor over a car park's or a wide mouth's paving, `pavedLots`)
+    if (
+      inRoadMouth(w, side, s) ||
+      mouths.some(([a, b]) => s > a && s < b) ||
+      (net.pavedLots.length &&
+        field.onLot(w.al.x[i] + w.al.tz[i] * t, w.al.z[i] - w.al.tx[i] * t))
+    ) {
       ok.push(false);
       continue;
     }
