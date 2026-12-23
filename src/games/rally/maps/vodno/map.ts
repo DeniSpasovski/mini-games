@@ -2013,6 +2013,8 @@ export const vodnoMap: MapDef = {
     ],
     pack: 'mk-vodno',
     farPaths: true,
+    // (the summit road: older, paler asphalt right down to the re-laid road, the aerial)
+    seamMouths: ['32788210.0'],
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
     // landmark's asphalt, hairpin-islands.ts)
     levelGaps: ASPHALT_FILL,

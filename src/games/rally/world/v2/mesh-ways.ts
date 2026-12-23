@@ -154,7 +154,7 @@ export function mouthOf(
     // (its paving at the mouth's end)
     const own = sideTexture(w, j.mouth.atEnd ? w.al.length : 0);
     if (own && MOUTH_TEX.has(own)) tex = mouthTexture(world, j);
-    if (tex) parts.push((x, z) => mouthBlendAt(world, x, z));
+    if (tex) parts.push((x, z) => mouthBlendAt(world, x, z, 'too'));
   }
   if (net.wornJunctions)
     for (const q of net.junctions) {
@@ -196,6 +196,13 @@ export function mouthTextures(
     );
     // (laid by world XZ like a side junction's pad, `sideJunctionTexture`: one asphalt with the road, no pad showing)
     return { junction: at };
+  }
+  // (an older road with a seam at the stage road's edge, `seamMouths`: its own asphalt)
+  const side = j.mouth?.way;
+  if (side && world.gen.net!.seamMouths.has(side.id)) {
+    const own = sideTexture(side, j.mouth!.atEnd ? side.al.length : 0);
+    const flat = own && (junctionOf(own) as RoadTexture | undefined);
+    if (flat) return { stage: own, junction: flat };
   }
   const q = newRoadQuery();
   world.road.query((j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2, q);

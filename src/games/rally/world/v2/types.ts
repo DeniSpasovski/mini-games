@@ -409,6 +409,12 @@ export interface NetworkDef {
    */
   wornJunctions?: boolean;
   /**
+   * Older side roads the stage road was re-laid past (way ids): each keeps its own asphalt through its mouth right to
+   * the stage road's edge, a straight seam there, and the stage's edge line runs on across the mouth broken. Without
+   * it a side road fades into the stage road's asphalt in its mouth.
+   */
+  seamMouths?: string[];
+  /**
    * Two side ways leaving a junction at a sharp angle share one height line past its paving, then ease into their own
    * (`Network.levelForks`): one climbing beside one falling, their ends met the pad at two heights, a step across it.
    */

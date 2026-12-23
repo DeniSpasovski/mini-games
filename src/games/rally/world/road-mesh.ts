@@ -385,6 +385,8 @@ interface Mouth {
   fade: number;
   /** Bounding box of the outline grown by `fade`. */
   box: [number, number, number, number];
+  /** An older side road's own asphalt up to the stage road's edge (`NetworkDef.seamMouths`): the stage keeps its own. */
+  seam: boolean;
 }
 
 /**
@@ -474,7 +476,8 @@ export function junctionMouths(world: World): Mouth[] {
     let outline = [...sides.get(1)!, ...[...sides.get(-1)!].reverse()];
     // (a v2 network's side way: its mouth's own paving, `stageMouth` - the stage edge blends into exactly the pad
     // drawn there, not into a v1 outline beside it with the edge's dusty band left showing between the two)
-    const pad = j.path === -1 ? netMouthPoly(world, j) : undefined;
+    const at = j.path === -1 ? netMouth(world, j) : undefined;
+    const pad = at?.outline;
     if (pad) outline = pad;
     const xs = outline.map((q) => q[0]);
     const zs = outline.map((q) => q[1]);
@@ -493,14 +496,18 @@ export function junctionMouths(world: World): Mouth[] {
       Math.max(...xs) + fade,
       Math.max(...zs) + fade,
     ];
-    return { j, fillets, inners, band, outline, tex, fade, box };
+    const seam = !!at?.seam;
+    return { j, fillets, inners, band, outline, tex, fade, box, seam };
   });
   mouthCache.set(world, mouths);
   return mouths;
 }
 
 /** The v2 network's mouth paving (`Junction.mouth`) holding a side way's v1 junction point (`World.sideMouths`). */
-function netMouthPoly(world: World, j: Junction): number[][] | undefined {
+function netMouth(
+  world: World,
+  j: Junction,
+): { outline: number[][]; seam: boolean } | undefined {
   const net = world.gen.net;
   if (!net) return undefined;
   const px = j.x + j.dx;
@@ -519,7 +526,7 @@ function netMouthPoly(world: World, j: Junction): number[][] | undefined {
     if (!inside) continue;
     const out: number[][] = [];
     for (let k = 0; k < o.length; k += 2) out.push([o[k], o[k + 1]]);
-    return out;
+    return { outline: out, seam: net.seamMouths.has(m.mouth.way.id) };
   }
   return undefined;
 }
@@ -545,10 +552,19 @@ function nearThrough(mouths: Mouth[], x: number, z: number): boolean {
   );
 }
 
-/** Weight of the world-aligned junction asphalt at a point: 1 on a pad, fading to 0 `fade` away from it. */
-function junctionBlend(mouths: Mouth[], x: number, z: number): number {
+/**
+ * Weight of the world-aligned junction asphalt at a point: 1 on a pad, fading to 0 `fade` away from it. `seams`: the
+ * mouths with a seam at the stage road's edge (`Mouth.seam`) too, or those alone; without it they have no weight.
+ */
+function junctionBlend(
+  mouths: Mouth[],
+  x: number,
+  z: number,
+  seams?: 'too' | 'only',
+): number {
   let w = 0;
   for (const m of mouths) {
+    if (m.seam ? !seams : seams === 'only') continue;
     const [x0, z0, x1, z1] = m.box;
     if (x < x0 || x > x1 || z < z0 || z > z1) continue;
     const o = m.outline;
@@ -578,8 +594,13 @@ function junctionBlend(mouths: Mouth[], x: number, z: number): number {
  * The junction asphalt's weight at a point (`junctionBlend` over the world's mouths): a v2 side way under the map's own
  * stage ribbon (`NetworkDef.sideMouths`) fades into its mouth as a v1 side road does (v2/mesh-ways.ts `waySurface`).
  */
-export function mouthBlendAt(world: World, x: number, z: number): number {
-  return junctionBlend(junctionMouths(world), x, z);
+export function mouthBlendAt(
+  world: World,
+  x: number,
+  z: number,
+  seams?: 'too' | 'only',
+): number {
+  return junctionBlend(junctionMouths(world), x, z, seams);
 }
 
 /** Side road kinds that carry vehicles out onto the stage road (mud), by how much; other dirt ways wash gravel out. */
@@ -667,7 +688,7 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
     // (a v2 side way's mouth under the map's own ribbon: no crumbled edge where the edge fades into its pad - the
     // dust ran on along the edge beside the pad's corner as a beige strip, the hotel lane at Vodno 446 m)
     const mouth = net?.stageRibbon
-      ? junctionBlend(junctionMouths(world), ex, ez)
+      ? junctionBlend(junctionMouths(world), ex, ez, 'too')
       : 0;
     if (mouth >= 1) return PAVED_VERGE;
     const lat = side * (s.halfWidth + road.shoulder + 0.8);

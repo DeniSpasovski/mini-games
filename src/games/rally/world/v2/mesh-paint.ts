@@ -559,11 +559,20 @@ export function stageLines(
   const edgeL = (fr: Frame) => w.sec.paveL * scaleAt(w, fr.i, fr.f, 0);
   const edgeR = (fr: Frame) => w.sec.paveR * scaleAt(w, fr.i, fr.f, 1);
   // (a stretch's edge line stops where the edge opens: a mouth, a lane or a landmark's paving beside it)
+  // (an older side road with a seam at the edge, `seamMouths`: its paving just past the edge)
+  const seam = (fr: Frame, t: number, sg: number, inset: number) => {
+    const o = t + sg * (inset + STAGE_LINE_PROBE);
+    return (
+      net.seamMouths.size > 0 &&
+      mouthBlendAt(world, fr.x + fr.tz * o, fr.z - fr.tx * o, 'only') >= 1
+    );
+  };
   const open = (fr: Frame, t: number, sg: number, inset: number) => {
     const o = t + sg * (inset + STAGE_LINE_PROBE);
     const ox = fr.x + fr.tz * o;
     const oz = fr.z - fr.tx * o;
     return (
+      seam(fr, t, sg, inset) ||
       mouthBlendAt(world, fr.x + fr.tz * t, fr.z - fr.tx * t) >=
         STAGE_LINE_MOUTH ||
       field.pavedByOther(ox, oz, hf.height(ox, oz), w, 0, 0.6) ||
@@ -627,6 +636,15 @@ export function stageLines(
           !gap &&
           (!!pr.lines || beside(fr) || !open(fr, at(fr), sg, set.inset)),
       });
+      // (across such a mouth it runs on broken)
+      if (net.seamMouths.size && !gap && !pr.lines)
+        lines.push({
+          at,
+          paint: SEAM_DASH.paint,
+          period: SEAM_DASH.period,
+          dashFromRun: true,
+          shown: (fr) => seam(fr, at(fr), sg, set.inset),
+        });
     }
     lines.push(...laneLines(w, pr, set, edgeL, edgeR));
     for (const [slot, line] of lines.entries()) {
@@ -646,7 +664,7 @@ export function stageLines(
         const origin = line.dashFromRun ? s0 : 0;
         for (const [p0, p1] of paintPieces(
           line.paint,
-          set.period,
+          line.period ?? set.period,
           s0,
           s1,
           origin,
@@ -673,11 +691,15 @@ interface StageLine {
   at: (fr: Frame) => number;
   paint: LinePaint;
   shown?: (fr: Frame) => boolean;
-  /** Its width (default the set's), and whether its dashes start where its run does (lane lines) or at the road's 0. */
+  /** Its width and the metres its pieces repeat over (default the set's), and whether its dashes start where its run
+   * does (lane lines) or at the road's 0. */
   width?: number;
+  period?: number;
   dashFromRun?: boolean;
 }
 
+/** The stage's edge line across an older side road's mouth (`seamMouths`): a metre of gap, a metre of line. */
+const SEAM_DASH = { paint: [[1, 2]], period: 2 } as const;
 /** A double centre line: each line this far off the lane boundary and this wide (m; Vodno's first crossroad). */
 const DOUBLE_LINE = { off: 0.12, width: 0.13 };
 /** A line between two lanes of one direction shows where the lane it opens is this share of a lane wide. */
