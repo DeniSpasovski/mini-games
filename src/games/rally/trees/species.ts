@@ -193,6 +193,15 @@ export interface SpeciesDef {
   /** How much sky a closed stand's canopy takes from the wood under it and the crown's underside (0..1, trees/mesh.ts
    * `occlusion`); not part of the variant seed, so it keeps the same trees. */
   shade?: number;
+  /** Grown with the fine shapes (trees/refine.ts `fineOf`), and what the plain species has in their place. */
+  fine?: {
+    version: number;
+    plain: Pick<
+      SpeciesDef,
+      'twigRadius' | 'maxBranchTriangles' | 'maxSprites'
+    > &
+      Pick<SpeciesDef['foliage'], 'leaf' | 'spriteSize'>;
+  };
 }
 
 /** Shared by the deciduous trees built with `broadleaf` below. */

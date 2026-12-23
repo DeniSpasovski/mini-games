@@ -15,6 +15,7 @@ import {
   unit,
   type V3,
 } from './math';
+import { isBough } from './refine';
 import { segmentDir, type LeafPoint, type Skeleton } from './skeleton';
 import type { SpeciesDef } from './species';
 
@@ -670,8 +671,13 @@ const SPRAY_GROW = 1.15;
 const SPRAY_SPLAY = 0.55;
 const SPRAY_DROOP = 0.18;
 
-/** The way the spray of leaf point `l` grows: along its twig, splayed round it, drooping. */
-function sprayHeading(l: LeafPoint, jitter: number): V3 {
+/** A conifer's flat bough hangs a little below its limb's line. */
+const BOUGH_DROOP = 0.12;
+
+/** The way the spray of leaf point `l` grows: along its twig, splayed round it, drooping; a bough along its limb. */
+function sprayHeading(l: LeafPoint, jitter: number, bough: boolean): V3 {
+  if (bough)
+    return norm([l.heading[0], l.heading[1] - BOUGH_DROOP, l.heading[2]]);
   const left = cross(l.heading, l.up);
   const phi = l.index * GOLDEN + jitter * 0.9;
   const side = madd(scale(l.up, tcos(phi)), left, tsin(phi));
@@ -729,7 +735,9 @@ function sprites(
       (l.order <= 1 ? 1.15 : 1) *
       (atlas.aligned ? SPRAY_GROW * atlas.grow : 1);
     // A spray grows along its heading from the twig; a round burst has none.
-    const heading = atlas.aligned ? sprayHeading(l, r(3) - 0.5) : null;
+    const heading = atlas.aligned
+      ? sprayHeading(l, r(3) - 0.5, isBough(def))
+      : null;
     // Needle bursts sit along the twig behind its tip; a spray's stem starts on its leaf point and grows out; bunches
     // around it.
     const centre = heading

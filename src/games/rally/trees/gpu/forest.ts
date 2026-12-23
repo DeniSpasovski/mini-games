@@ -7,6 +7,7 @@ import {
   InterleavedBufferAttribute,
   type Material,
   Mesh,
+  MathUtils,
   type PerspectiveCamera,
   Quaternion,
   Vector3,
@@ -25,7 +26,6 @@ import type { ScatterInstance } from '../../world/scatter';
 import type { World } from '../../world/world';
 import {
   impostorQuad,
-  spriteKeep,
   type ShadowLight,
   type TreePart,
   type TreeRendererOptions,
@@ -45,6 +45,7 @@ import { emptyFrameStats, type TreeFrameStats } from '../stats';
 import { cullPasses, CullView, type N } from './cull';
 import { PAGE, TreePlaces } from './places';
 import {
+  LEAF_SHADOW_SHARE,
   FAR,
   HIDDEN,
   LOD0,
@@ -53,9 +54,11 @@ import {
   MAX_TREES,
   MID,
   NEAR,
+  PREPASS_ORDER,
   ROADSIDE,
   RULE_ROWS,
   SHADOW_CROWN,
+  SHADOW_LEAF,
   SHADOW_PARTS,
   SHADOW_WOOD,
   SHAPE_ROWS,
@@ -66,9 +69,12 @@ import {
   impostorNode,
   leafDepthNode,
   leafNode,
+  leafShadowNode,
   listed,
   woodNode,
 } from './materials';
+
+import { TreePieces } from './pieces';
 
 export interface ForestBuffers {
   /** Places for trees. */
@@ -91,6 +97,9 @@ export interface ForestBuffers {
   stateIn: N;
   visibleIn: N;
 }
+
+/** Near trees are drawn a leaf card and a twig at a time (pieces.ts); `?pieces=0`: whole, to compare. */
+const PIECES = new URLSearchParams(location.search).get('pieces') !== '0';
 
 /** Places at first; more are made when a denser wood needs them. */
 const ROOM = 96 * 1024;
@@ -175,10 +184,7 @@ class Merged {
 
 const WOOD = ['position', 'normal', 'uv', 'color', 'treeWind'];
 const LEAF = [...WOOD, 'treeSprite', 'treeRank'];
-const CROWN = ['position', 'treeWind'];
-/** The near sprites' depth goes in after the backdrop and before everything else (trees/draw.ts). */
-const PREPASS_ORDER = -0.25;
-
+const CROWN = ['position', 'normal', 'treeWind'];
 /** Index count of the first `share` of a crown's sprites (rank order). */
 const prefix = (ends: Uint32Array, count: number, share: number): number => {
   const n = Math.min(
@@ -202,6 +208,12 @@ function grouped(
   return out;
 }
 
+/** Its far sprites are as many (and as large) as the plain shape's: a fine one has more, smaller ones. */
+const farShareOf = (v: LoadedVariant): number => v.info.farShare ?? 1;
+/** A fine crown shows every leaf it has near by. */
+const nearShareOf = (v: LoadedVariant): number =>
+  v.def.fine ? 1 : NEAR_SPRITES;
+
 /** What a variant is, for good (layout.ts `shapes`). */
 export function shapeRows(library: TreeLibrary): StorageBufferAttribute {
   const { bounds } = library.impostors!;
@@ -215,7 +227,7 @@ export function shapeRows(library: TreeLibrary): StorageBufferAttribute {
         ...[s.cy, s.r, c.r[1], v.info.height],
         ...[c.c[0], c.c[1], c.c[2], c.r[0]],
         ...bounds[v.slot],
-        ...[v.slot, 0, 0, 0],
+        ...[v.slot, farShareOf(v), nearShareOf(v), 0],
       ],
       v.id * SHAPE_ROWS * 4,
     );
@@ -293,6 +305,8 @@ export class GpuTrees implements Trees {
   /** Look for chunks again wherever the camera is (the reach changed). */
   private look = false;
   private readonly steady = new Vector3();
+  /** The near trees' leaves and branches. */
+  private pieces: TreePieces | null = null;
   private last = -1;
   private jumped = true;
   private asked = -Infinity;
@@ -369,8 +383,13 @@ export class GpuTrees implements Trees {
     };
     this.passes = cullPasses(this.b, this.dt, this.main, this.shadows, {
       cut: this.cut,
+      pieces: PIECES,
     });
     this.meshes();
+    this.pieces?.dispose();
+    this.pieces = PIECES
+      ? new TreePieces(this.b, this.variants, this.main, this.group)
+      : null;
     this.stale = true;
   }
 
@@ -408,17 +427,26 @@ export class GpuTrees implements Trees {
     const castSlot = (v: LoadedVariant, part: number) =>
       b.shadowSlot + v.id * SHADOW_PARTS + part;
 
+    // (drawn a piece at a time: the pass still lists the near trees, for the counts, but they have no draws here)
+    const NONE: Range = { first: 0, count: 0 };
     for (const list of grouped(variants, (v) => barkKind(v.def)).values()) {
       const m = new Merged(
-        list.flatMap((v) => [v.levels[0], v.levels[1]]),
+        [
+          ...list.map((v) => v.levels[1]),
+          ...(PIECES ? [] : list.map((v) => v.levels[0])),
+        ],
         WOOD,
       );
-      const main = list.flatMap((v, i) => [
-        slot(mainSlot(v, LOD0), m.ranges[i * 2], 'lod0'),
-        slot(mainSlot(v, LOD1), m.ranges[i * 2 + 1], 'lod1'),
-      ]);
+      const main = list.map((v, i) =>
+        slot(mainSlot(v, LOD1), m.ranges[i], 'lod1'),
+      );
+      list.forEach((v, i) => {
+        const r = PIECES ? NONE : m.ranges[list.length + i];
+        const at = slot(mainSlot(v, LOD0), r, 'lod0');
+        if (!PIECES) main.push(at);
+      });
       const cast = list.map((v, i) =>
-        slot(castSlot(v, SHADOW_WOOD), m.ranges[i * 2 + 1], 'lod1'),
+        slot(castSlot(v, SHADOW_WOOD), m.ranges[i], 'lod1'),
       );
       const kind = barkKind(list[0].def);
       const mat = woodNode(source, kind);
@@ -427,30 +455,23 @@ export class GpuTrees implements Trees {
     }
 
     const leafy = variants.filter((v) => v.spriteCount > 0);
-    const midShare = Math.max(
-      spriteKeep(Infinity, FOREST_REACH.near, 1, 0.5),
-      spriteKeep(Infinity, ROAD_REACH.near, 1, 0.5, ROAD_REACH),
-    );
-    for (const [style, list] of grouped(leafy, (v) => v.def.foliage.leaf)) {
-      const outlines = new Merged(
-        list.map((v) => v.sprites),
-        LEAF,
+    /** The most sprites a crown shows from where its near ones end (`spriteKeep` with the variant's own shares). */
+    const midShare = (v: LoadedVariant): number =>
+      Math.max(
+        ...[FOREST_REACH, ROAD_REACH].map((r) => {
+          const w = MathUtils.smoothstep(r.near, r.full, r.full + r.ramp);
+          const far = treeUniforms.tlFar.value.x * farShareOf(v);
+          return nearShareOf(v) + (far - nearShareOf(v)) * w;
+        }),
       );
+    for (const [style, list] of grouped(leafy, (v) => v.def.foliage.leaf)) {
       const quads = new Merged(
         list.map((v) => v.quads),
         LEAF,
       );
-      const near = list.map((v, i) => {
-        const count = prefix(v.spriteEnds, v.spriteCount, NEAR_SPRITES);
-        return slot(
-          mainSlot(v, NEAR),
-          { first: outlines.ranges[i].first, count },
-          'near',
-        );
-      });
       const far = list.flatMap((v, i) => {
         const { first } = quads.ranges[i];
-        const count = prefix(v.quadEnds, v.spriteCount, midShare);
+        const count = prefix(v.quadEnds, v.spriteCount, midShare(v));
         return [
           slot(mainSlot(v, MID), { first, count }, 'far'),
           // (as many as the far share asks for: `write`)
@@ -458,12 +479,36 @@ export class GpuTrees implements Trees {
         ];
       });
       const leaf = style as LeafStyle;
-      const nearDraws = outlines.draws(args, near);
-      add(`leaves ${style} depth`, nearDraws, leafDepthNode(source, leaf), {
-        order: PREPASS_ORDER,
-        receive: false,
+      const cast = list.map((v, i) => {
+        const { first } = quads.ranges[i];
+        const count = prefix(v.quadEnds, v.spriteCount, LEAF_SHADOW_SHARE);
+        return slot(castSlot(v, SHADOW_LEAF), { first, count }, 'far');
       });
-      add(`leaves ${style} near`, nearDraws, leafNode(source, leaf, true));
+      add(
+        `leaves ${style} shadow`,
+        quads.draws(args, cast),
+        leafShadowNode(source, leaf),
+        { shadow: true },
+      );
+      if (PIECES) {
+        for (const v of list) slot(mainSlot(v, NEAR), NONE, 'near');
+      } else {
+        const outlines = new Merged(
+          list.map((v) => v.sprites),
+          LEAF,
+        );
+        const near = list.map((v, i) => {
+          const { first } = outlines.ranges[i];
+          const count = prefix(v.spriteEnds, v.spriteCount, nearShareOf(v));
+          return slot(mainSlot(v, NEAR), { first, count }, 'near');
+        });
+        const draws = outlines.draws(args, near);
+        add(`leaves ${style} depth`, draws, leafDepthNode(source, leaf), {
+          order: PREPASS_ORDER,
+          receive: false,
+        });
+        add(`leaves ${style} near`, draws, leafNode(source, leaf, true));
+      }
       add(
         `leaves ${style} far`,
         quads.draws(args, far),
@@ -543,7 +588,11 @@ export class GpuTrees implements Trees {
     for (const [s, r] of this.ranges) {
       const { far } = r;
       const count = far
-        ? prefix(far.quadEnds, far.spriteCount, treeUniforms.tlFar.value.x)
+        ? prefix(
+            far.quadEnds,
+            far.spriteCount,
+            treeUniforms.tlFar.value.x * farShareOf(far),
+          )
         : r.count;
       draws.set(
         [this.hiddenParts.has(r.part) ? 0 : count, r.first, start[s], 0],
@@ -705,6 +754,7 @@ export class GpuTrees implements Trees {
     this.jumped = false;
     camera.updateWorldMatrix(true, false);
     treeUniforms.tlCam.value.copy(this.steady);
+    treeUniforms.tlLeafShadowD.value = this.opts.leafShadowDistance ?? 0;
     treeUniforms.tlPx.value = camera.projectionMatrix.elements[5] / 2;
     this.main.set(camera);
     this.shadows.forEach((view, i) => {
@@ -723,6 +773,7 @@ export class GpuTrees implements Trees {
     if (this.stale) this.write();
     const { reset, step } = this.passes;
     void this.renderer.compute([reset, step]);
+    this.pieces?.run(this.renderer);
     // (the pass has seen them empty: their next trees start afresh)
     this.places.passed();
     this.current.selectMs = performance.now() - t0;
@@ -742,7 +793,19 @@ export class GpuTrees implements Trees {
     this.readAt = performance.now();
     this.renderer
       .getArrayBufferAsync(this.args as never)
-      .then((data) => this.count(new Uint32Array(data as ArrayBuffer)))
+      .then(async (data) => {
+        const near = await this.pieces?.counts(this.renderer);
+        this.count(new Uint32Array(data as ArrayBuffer));
+        const s = this.current;
+        for (const { leaf, pieces, triangles } of near ?? []) {
+          if (!pieces) continue;
+          // (leaves are drawn twice: depth, then lit)
+          const times = leaf ? 2 : 1;
+          s.mainDraws += times;
+          s.mainTriangles += triangles * times;
+          if (leaf) s.sprites += pieces;
+        }
+      })
       .catch(() => {})
       .finally(() => {
         this.reading = false;
@@ -765,7 +828,7 @@ export class GpuTrees implements Trees {
         s.shadowTriangles += (indices / 3) * n;
         continue;
       }
-      s.mainDraws += times;
+      if (indices) s.mainDraws += times;
       s.mainTriangles += (indices / 3) * n * times;
       if (part === 'lod0') s.levels[0] += n;
       else if (part === 'lod1') s.levels[1] += n;
@@ -828,6 +891,7 @@ export class GpuTrees implements Trees {
     for (const m of this.group.children)
       if (m.name.endsWith(' depth'))
         m.visible = !this.hiddenParts.has('prepass');
+    this.pieces?.hide(this.hiddenParts);
     this.stale = true;
   }
   get busy(): boolean {
@@ -847,6 +911,7 @@ export class GpuTrees implements Trees {
 
   dispose(): void {
     this.clear();
+    this.pieces?.dispose();
     for (const a of [this.rules, this.draws, this.args, this.shapes])
       a.dispose();
   }

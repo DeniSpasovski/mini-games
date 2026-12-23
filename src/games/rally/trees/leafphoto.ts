@@ -1,3 +1,7 @@
+import firUrl from './leaves/fir.webp';
+import firNUrl from './leaves/fir-n.webp';
+import boughUrl from './leaves/bough.webp';
+import boughNUrl from './leaves/bough-n.webp';
 import lobedUrl from './leaves/lobed.webp';
 import lobedNUrl from './leaves/lobed-n.webp';
 import ovateUrl from './leaves/ovate.webp';
@@ -36,6 +40,8 @@ const URLS: Partial<Record<LeafStyle, [string, string]>> = {
   round: [roundUrl, roundNUrl],
   serrate: [serrateUrl, serrateNUrl],
   small: [smallUrl, smallNUrl],
+  fir: [firUrl, firNUrl],
+  bough: [boughUrl, boughNUrl],
 };
 
 /** Absolute URLs of a photo style's two images (resolved on the page: a worker's base differs), or none. */

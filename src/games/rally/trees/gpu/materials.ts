@@ -12,6 +12,8 @@ import {
 } from 'three/webgpu';
 import {
   attribute,
+  dFdy,
+  dFdx,
   BRDF_Lambert,
   cameraPosition,
   cameraProjectionMatrix,
@@ -29,6 +31,7 @@ import {
   instanceIndex,
   max,
   mix,
+  normalGeometry,
   normalize,
   normalLocal,
   normalMap,
@@ -55,7 +58,7 @@ import { dressNode } from '../../engine/gpu/materials';
 import { ws } from '../../engine/gpu/world';
 import { worldUniforms } from '../../engine/world-shading';
 import type { BarkScan, BarkTexture } from '../species';
-import { ALPHA_TEST, CLUSTER_COLS, CLUSTER_ROWS } from '../leaftex';
+import { ALPHA_TEST, CLUSTER_COLS, CLUSTER_ROWS, styleKind } from '../leaftex';
 import type { LeafStyle } from '../leaftex';
 import {
   barkGain,
@@ -88,7 +91,15 @@ import {
 import { CORNER_BITS, CORNER_MAX, SPRITE_LIFT } from '../sprite-attr';
 import type { N } from './cull';
 import type { ForestBuffers } from './forest';
-import { INCOMING, OUTGOING, SHAPE_ROWS, SOLID, TREE_ROWS } from './layout';
+import {
+  INCOMING,
+  LEAF_SHADOW_FADE,
+  LEAF_SHADOW_SHARE,
+  OUTGOING,
+  SHAPE_ROWS,
+  SOLID,
+  TREE_ROWS,
+} from './layout';
 
 /**
  * The tree shaders of trees/materials.ts as node materials: same maths, same numbers. What differs is where the data comes
@@ -101,6 +112,7 @@ const num = (u: { value: unknown }): N => reference('value', 'float', u);
 /** The uniforms are the WebGL materials' own objects: one set of knobs drives both renderers. */
 const U = {
   cam: uniform(treeUniforms.tlCam.value) as N,
+  leafShadowD: num(treeUniforms.tlLeafShadowD),
   forest: num(treeUniforms.tlForest),
   gaps: num(treeUniforms.tlGaps),
   skyOn: num(treeUniforms.tlSkyOn),
@@ -121,12 +133,14 @@ const vLook: N = varyingProperty('vec4', 'vTreeLook');
 const vSprRight: N = varyingProperty('vec4', 'vSprRight');
 const vSprUp: N = varyingProperty('vec3', 'vSprUp');
 const vSprNormal: N = varyingProperty('vec3', 'vSprNormal');
+/** [the crown proxy's normal, how much of the crown's shadow it throws]. */
+const vProxy: N = varyingProperty('vec4', 'vTreeProxy');
 const vShadowAt: N = varyingProperty('vec3', 'vTreeShadowAt');
 const vAO: N = vLook.z;
 const vSelfT: N = vLook.w;
 const vWorld: N = varyingProperty('vec3', 'vTreeWorld');
 
-const turn = (q: N, v: N): N =>
+export const turn = (q: N, v: N): N =>
   v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 const unturn = (q: N, v: N): N => turn(vec4(q.xyz.negate(), q.w), v);
 const hash = (p: N, k: N): N => dot(p, k).sin().mul(43758.5453).fract();
@@ -171,11 +185,50 @@ export function treeRows(trees: N, shapes: N, id: N) {
   };
 }
 
+/** A vertex of what is drawn, where it does not come from vertex buffers (pieces.ts). */
+export interface Vertex {
+  position: N;
+  normal: N;
+  uv: N;
+  color: N;
+  wind: N;
+  sprite?: N;
+  rank?: N;
+  pieces?: boolean;
+}
+export type Shape = () => Vertex;
+const buffers: Shape = () => ({
+  position: positionGeometry,
+  normal: normalLocal,
+  uv: null,
+  color: null,
+  wind: attribute('treeWind', 'vec4'),
+  sprite: attribute('treeSprite', 'vec4'),
+  rank: attribute('treeRank', 'float'),
+});
+const vUv: N = varyingProperty('vec2', 'vPieceUv');
+const vColor: N = varyingProperty('vec3', 'vPieceColor');
+const uvIn = (shape: Shape): N =>
+  shape === buffers ? attribute('uv', 'vec2') : vUv;
+const colorIn = (shape: Shape): N =>
+  shape === buffers ? attribute('color', 'vec3') : vColor;
+const read = (shape: Shape): Vertex => {
+  const v = shape();
+  if (v.uv) vUv.assign(v.uv);
+  if (v.color) vColor.assign(v.color);
+  return v;
+};
+/** Share of a near crown's cards kept at one card's distance. */
+export const pieceKeep = (tree: N, dist: N): N =>
+  (float(30).div(max(dist, 1)) as N).clamp(0.6, 1).min(tree);
+
 /** The tree this instance draws (`visible[instanceIndex]`; the indirect draw's firstInstance is the list's start). */
-export const listed =
-  (b: ForestBuffers): Source =>
+export const listed = (b: ForestBuffers): Source =>
+  sourceOf(b, () => b.visibleIn.element(instanceIndex));
+export const sourceOf =
+  (b: ForestBuffers, from: () => N): Source =>
   () => {
-    const entry: N = b.visibleIn.element(instanceIndex).toVar();
+    const entry: N = from().toVar();
     const id: N = entry.bitAnd(uint(0xffffff)).toVar();
     const st: N = b.stateIn.element(id).toVar();
     const role: N = entry.shiftRight(uint(24)).toVar();
@@ -462,32 +515,57 @@ function dressLeaves(m: NodeMaterial, s: LeafSurface, kind: string): void {
 
 // --- wood -------------------------------------------------------------------------------------------------------
 
+/** `normalMap` over the pieces' own uv. */
+const bent = (map: N): N =>
+  Fn(() => {
+    const p: N = positionView;
+    const n: N = (normalize(normalView as N) as N).toVar();
+    const [px, py, ux, uy] = [dFdx(p), dFdy(p), dFdx(vUv), dFdy(vUv)] as N[];
+    const a: N = cross(py, n).toVar();
+    const b: N = cross(n, px).toVar();
+    const t: N = a.mul(ux.x).add(b.mul(uy.x)).toVar();
+    const u: N = a.mul(ux.y).add(b.mul(uy.y)).toVar();
+    const k: N = max(dot(t, t), dot(u, u)).max(1e-20).inverseSqrt();
+    const m: N = map.xyz.mul(2).sub(1).toVar();
+    return normalize(
+      t
+        .mul(m.x.mul(k))
+        .add(u.mul(m.y.mul(k)))
+        .add(n.mul(m.z)),
+    );
+  })();
+
 export function woodNode(
   source: Source,
   kind: BarkTexture | BarkScan,
+  shape: Shape = buffers,
 ): Material {
   const m = new MeshStandardNodeMaterial({ roughness: 0.95 });
   m.name = `gpu tree bark ${kind}`;
   m.positionNode = Fn(() => {
     const t = start(source);
-    const wind: N = attribute('treeWind', 'vec4');
+    const v = read(shape);
+    const { wind } = v;
     vLook.assign(vec4(t.tint, wind.w, 1));
-    (normalLocal as N).assign(turn(t.q, normalLocal));
-    const p: N = (positionGeometry as N).add(sway(t, positionGeometry, wind));
+    (normalLocal as N).assign(turn(t.q, v.normal));
+    const p: N = v.position.add(sway(t, v.position, wind));
     return t.origin.add(turn(t.q, p.mul(t.scale)));
   })() as N;
   m.maskNode = kept();
   // (a caster is always whole: LOD1 throws the shadow whatever level fades)
   m.maskShadowNode = float(1).greaterThan(0) as N;
-  const colour: N = texture(barkTexture(kind)).rgb.mul(
-    (attribute('color', 'vec3') as N).mul(barkGain(kind)),
+  const colour: N = texture(barkTexture(kind), uvIn(shape)).rgb.mul(
+    colorIn(shape).mul(barkGain(kind)),
   );
   m.colorNode = debugged(
     treeHue(colour, vLook.x)
       .mul(vLook.y)
       .mul(mix(0.85, 1, vAO)),
   );
-  m.normalNode = normalMap(texture(barkNormalTexture(kind)) as N) as N;
+  m.normalNode =
+    shape === buffers
+      ? (normalMap(texture(barkNormalTexture(kind)) as N) as N)
+      : bent(texture(barkNormalTexture(kind), vUv) as N);
   dress(m, {}, (light) => {
     light.indirectDiffuse.assign(
       woodAmbient(light.indirectDiffuse.mul(vAO), (diffuseColor as N).rgb, vAO),
@@ -499,13 +577,38 @@ export function woodNode(
 
 // --- leaves -----------------------------------------------------------------------------------------------------
 
-/** `treeSpriteCorner` + `treeSpriteAxes` + SPRITE_PROJECT: this vertex of a sprite in the world. */
-function leafPosition(source: Source, lit: boolean): N {
+/** How much of a tree's crown shadow the proxy throws (0..1); its leaves throw the rest. */
+const proxyShare = (t: Tree): N =>
+  smoothstep(
+    U.leafShadowD.mul(1 - LEAF_SHADOW_FADE),
+    max(U.leafShadowD, 1e-3),
+    t.origin.xz.sub(U.cam.xz).length(),
+  );
+
+/**
+ * `treeSpriteCorner` + `treeSpriteAxes` + SPRITE_PROJECT: this vertex of a sprite in the world. `cast`: for a shadow map, where
+ * bunches face the light and a tree out of view has no keep share of its own.
+ */
+function leafPosition(
+  source: Source,
+  lit: boolean,
+  cast = false,
+  shape: Shape = buffers,
+): N {
   return Fn(() => {
     const t = start(source);
-    const wind: N = attribute('treeWind', 'vec4');
-    const s: N = attribute('treeSprite', 'vec4');
-    const at: N = positionGeometry;
+    if (cast) t.keep = float(LEAF_SHADOW_SHARE);
+    const v = read(shape);
+    const { wind, position: at } = v;
+    const s: N = v.sprite;
+    if (v.pieces)
+      t.keep = pieceKeep(
+        t.keep,
+        t.origin
+          .add(turn(t.q, at.mul(t.scale)))
+          .sub(U.cam)
+          .length(),
+      ).toVar();
 
     // Unpack (a float holding an integer: trees/sprite-attr.ts packSprite).
     const code: N = uint(s.x).toVar();
@@ -533,7 +636,9 @@ function leafPosition(source: Source, lit: boolean): N {
 
     const p: N = at.add(sway(t, at, wind));
     const centre: N = t.origin.add(turn(t.q, p.mul(t.scale))).toVar();
-    const toCam: N = normalize(U.cam.sub(centre)).toVar();
+    const toCam: N = normalize(
+      (cast ? (cameraPosition as N) : U.cam).sub(centre),
+    ).toVar();
     const right: N = normalize(
       cross(vec3(0, 1, 0), toCam).add(vec3(1e-6, 0, 0)),
     ).toVar();
@@ -579,15 +684,17 @@ function leafPosition(source: Source, lit: boolean): N {
     });
 
     // Thinning: rank past the keep share shrinks to nothing, the rest grow to keep the crown's cover.
-    const rank: N = attribute('treeRank', 'float');
+    const rank: N = v.rank;
     const size: N = s.z
       .mul(t.scale)
       .mul(smoothstep(rank, rank.add(0.08), t.keep.mul(1.08)))
       .mul(max(t.keep, 1e-3).inverseSqrt())
+      .mul(cast ? float(1).sub(proxyShare(t)).sqrt() : 1)
       .toVar();
-    If(card.equal(uint(0)), () => {
-      centre.addAssign(toCam.mul(size.mul(SPRITE_LIFT)));
-    });
+    if (!cast)
+      If(card.equal(uint(0)), () => {
+        centre.addAssign(toCam.mul(size.mul(SPRITE_LIFT)));
+      });
     const world: N = centre
       .add(axisR.mul(corner.x.mul(stretch)).add(axisU.mul(corner.y)).mul(size))
       .toVar();
@@ -613,8 +720,8 @@ function leafPosition(source: Source, lit: boolean): N {
       const r: N = vec3(crown.w, ry, crown.w).toVar();
       const far: N = normalize(at.sub(crown.xyz).div(r.mul(r)));
       const n: N = normalize(
-        mix(
-          normalLocal,
+        (mix as N)(
+          v.normal,
           far,
           smoothstep(
             CLUMP_FADE[0],
@@ -654,14 +761,14 @@ function leafPosition(source: Source, lit: boolean): N {
 }
 
 /** The sprites that have an underside (materials.ts TREE_UNDERSIDE). */
-const broad = (style: LeafStyle): boolean =>
-  style !== 'pine' && style !== 'longpine' && style !== 'juniper';
+const broad = (style: LeafStyle): boolean => styleKind(style) === 'broadleaf';
 
 /** `prepass`: near sprites, after `leafDepthNode` has laid their depth down. */
 export function leafNode(
   source: Source,
   style: LeafStyle,
   prepass: boolean,
+  shape: Shape = buffers,
 ): Material {
   const tex = spriteTextures(style);
   const m = new MeshLambertNodeMaterial({
@@ -669,14 +776,14 @@ export function leafNode(
     alphaTest: ALPHA_TEST,
   });
   m.name = `gpu tree leaves ${style}`;
-  m.positionNode = leafPosition(source, true);
+  m.positionNode = leafPosition(source, true, false, shape);
   m.contextNode = context({ invariant: true }) as never;
-  const map: N = texture(tex.albedo).toVar();
-  const nt: N = texture(tex.normal).toVar();
+  const map: N = texture(tex.albedo, uvIn(shape)).toVar();
+  const nt: N = texture(tex.normal, uvIn(shape)).toVar();
   m.maskNode = kept();
   m.colorNode = Fn(() => {
     // Leaf to leaf inside a card (FRAGMENT_COLOR).
-    const lp: N = attribute<'vec2'>('uv', 'vec2')
+    const lp: N = uvIn(shape)
       .mul(
         vec2(
           CLUSTER_COLS * LEAF_SPREAD_IMAGE,
@@ -692,9 +799,11 @@ export function leafNode(
       .mul(lp.y.mul(1.9).add(lp.x.mul(1.1).sin().mul(1.5)).sin())
       .toVar();
     const lv: N = lp.x.mul(1.23).sub(lp.y.mul(0.71)).add(ln.mul(3)).sin();
-    const lk: N = saturate(float(1.5).sub((fwidth(lp) as N).length())).toVar();
+    const lk: N = saturate(
+      float(1.5).sub((fwidth(lp as never) as N).length()),
+    ).toVar();
     const c: N = treeHue(
-      map.rgb.mul(attribute('color', 'vec3')),
+      map.rgb.mul(colorIn(shape)),
       vLook.x.add(lk.mul(ln).mul(LEAF_HUE)),
     )
       .mul(vLook.y.mul(lk.mul(lv).mul(LEAF_VALUE).add(1)))
@@ -741,20 +850,44 @@ export function leafNode(
 }
 
 /** The near sprites' depth, before their lit pass: each covered pixel is lit once. */
-export function leafDepthNode(source: Source, style: LeafStyle): Material {
+export function leafDepthNode(
+  source: Source,
+  style: LeafStyle,
+  shape: Shape = buffers,
+): Material {
   const m = new MeshBasicNodeMaterial({
     side: DoubleSide,
     alphaTest: ALPHA_TEST,
     colorWrite: false,
   });
   m.name = `gpu tree leaves ${style} depth`;
-  m.positionNode = leafPosition(source, false);
+  m.positionNode = leafPosition(source, false, false, shape);
   m.contextNode = context({ invariant: true }) as never;
   m.maskNode = kept();
-  m.colorNode = vec4(0, 0, 0, texture(spriteTextures(style).albedo).a) as N;
+  m.colorNode = vec4(
+    0,
+    0,
+    0,
+    texture(spriteTextures(style).albedo, uvIn(shape)).a,
+  ) as N;
   m.fog = false;
   return m;
 }
+
+/** The leaves of the near trees in the shadow map. */
+export function leafShadowNode(source: Source, style: LeafStyle): Material {
+  const m = new MeshBasicNodeMaterial({ side: DoubleSide });
+  m.name = `gpu tree leaves ${style} shadow`;
+  m.positionNode = leafPosition(source, false, true);
+  m.maskShadowNode = (texture(spriteTextures(style).albedo) as N).a.greaterThan(
+    ALPHA_TEST,
+  ) as N;
+  return m;
+}
+
+/** How far its surface turns from the sun where a crown proxy's shadow frays (cosine: gone, whole), and cells of that a metre. */
+const FRAY = [0, 0.75];
+const FRAY_FINE = 3.2;
 
 /** The crown proxies in the shadow map, with leafy holes (PROXY_HOLES). */
 export function crownShadowNode(source: Source): Material {
@@ -766,6 +899,7 @@ export function crownShadowNode(source: Source): Material {
     const p: N = (positionGeometry as N).add(sway(t, positionGeometry, wind));
     const world: N = t.origin.add(turn(t.q, p.mul(t.scale))).toVar();
     vWorld.assign(world);
+    vProxy.assign(vec4(turn(t.q, normalGeometry), proxyShare(t)));
     return world;
   })() as N;
   const holes = proxyHoleTexture();
@@ -775,11 +909,19 @@ export function crownShadowNode(source: Source): Material {
   const leafy: N = vWorld.xz.add(vec2(0.37, 0.61).mul(vWorld.y));
   const gap: N = (texture(holes, flecks.mul(2.5 / PROXY_HOLE_CELLS)) as N).r;
   const hole: N = (texture(holes, leafy.mul(1.7 / PROXY_HOLE_CELLS)) as N).r;
-  m.maskShadowNode = select(
+  // Towards its outline, seen from the sun, a crown is single sprays: the shadow frays out there, front and back alike.
+  const facing: N = dot(normalize(vProxy.xyz), U.sunDir).abs();
+  const fray: N = float(1).sub(smoothstep(FRAY[0], FRAY[1], facing));
+  const spray: N = (
+    texture(holes, flecks.mul(FRAY_FINE / PROXY_HOLE_CELLS)) as N
+  ).r;
+  const share: N = vProxy.w;
+  const solid: N = select(
     U.gaps.greaterThan(0),
-    gap.lessThanEqual(float(0.86).sub(U.gaps.mul(0.06))),
-    hole.lessThanEqual(PROXY_HOLE_CUT),
-  ) as N;
+    gap.lessThanEqual(float(0.86).sub(U.gaps.mul(0.06)).mul(share)),
+    hole.lessThanEqual(share.mul(PROXY_HOLE_CUT)),
+  );
+  m.maskShadowNode = solid.and(spray.lessThanEqual(float(1).sub(fray))) as N;
   return m;
 }
 

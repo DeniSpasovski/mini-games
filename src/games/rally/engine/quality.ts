@@ -20,6 +20,13 @@ export interface QualitySettings {
    * past it could shade the ground (game/rally-game.ts `nearShadowFade`).
    */
   treeShadowDistance: number;
+  /**
+   * Trees within this distance of the camera (m) cast the shadow of their leaves, not of a smooth crown (WebGPU,
+   * trees/gpu/); 0 = none.
+   */
+  leafShadowDistance: number;
+  /** The fine tree shapes near the camera (WebGPU, trees/refine.ts). */
+  fineTrees: boolean;
   /** The far shadow map (engine/far-shadow.ts): size (0 = off) and half-size of its box (m). */
   farShadowSize: number;
   farShadowExtent: number;
@@ -59,6 +66,8 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     shadowExtent: 45,
     shadowRadius: 1.5,
     treeShadowDistance: 70,
+    leafShadowDistance: 0,
+    fineTrees: false,
     farShadowSize: 1024,
     farShadowExtent: 160,
     viewDistance: 1100,
@@ -78,6 +87,8 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     shadowExtent: 60,
     shadowRadius: 2,
     treeShadowDistance: 95,
+    leafShadowDistance: 30,
+    fineTrees: true,
     farShadowSize: 2048,
     farShadowExtent: 220,
     viewDistance: 1700,
@@ -97,6 +108,8 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     shadowExtent: 75,
     shadowRadius: 3,
     treeShadowDistance: 100,
+    leafShadowDistance: 35,
+    fineTrees: true,
     farShadowSize: 2048,
     farShadowExtent: 280,
     viewDistance: 2400,

@@ -3,6 +3,7 @@ import { leafPhoto, type LeafStyle } from './leaftex';
 import { hashText, mix32, type V3 } from './math';
 import { buildMeshes, type Crown, type VariantMeshes } from './mesh';
 import { buildSkeleton, type Skeleton } from './skeleton';
+import { plainOf, refine } from './refine';
 import { summerOf } from './seasons';
 import {
   getSpecies,
@@ -44,6 +45,8 @@ export interface TreeVariantInfo {
   foliageColor: V3;
   /** Collision capsules (object space), 7 floats each: ax ay az bx by bz radius. */
   capsules: Float32Array;
+  /** Fine shapes (trees/refine.ts): how many foliage sprites the plain shape has to each of this one's (none = 1). */
+  farShare?: number;
 }
 
 export interface GeneratedVariant {
@@ -120,6 +123,7 @@ export function generateVariant(
   def: SpeciesDef,
   index: number,
 ): GeneratedVariant {
+  if (def.fine) return generateFine(def, index);
   const seed = variantSeed(def, index);
   const sk = buildSkeleton(derive(def, seed), def);
   const meshes = buildMeshes(sk, def, seed);
@@ -136,6 +140,32 @@ export function generateVariant(
       shadeCrown: meshes.shadeCrown,
       foliageColor: meshes.foliageColor,
       capsules: skeletonCapsules(sk, def),
+    },
+    meshes,
+  };
+}
+
+/**
+ * A variant with the fine shapes: near branches and foliage of its own, the plain shape's far branches (they lie on the
+ * fine ones' joints), collision and outline, so every tree stands where it would with the plain shapes.
+ */
+function generateFine(def: SpeciesDef, index: number): GeneratedVariant {
+  const plain = generateVariant(plainOf(def), index);
+  const { seed } = plain.info;
+  const sk = buildSkeleton(derive(def, seed), def);
+  const meshes = buildMeshes(refine(sk, def, seed), def, seed);
+  meshes.levels[1] = plain.meshes.levels[1];
+  meshes.segments[1] = plain.meshes.segments[1];
+  return {
+    info: {
+      ...plain.info,
+      key: cacheKey(def, seed),
+      sphere: meshes.sphere,
+      shadeCrown: meshes.shadeCrown,
+      farShare: Math.min(
+        1,
+        plain.meshes.sprites.count / Math.max(1, meshes.sprites.count),
+      ),
     },
     meshes,
   };

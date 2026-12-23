@@ -33,6 +33,7 @@ import {
   type MipLevel,
 } from './materials';
 import type { Crown, MeshData, SpriteData, VariantMeshes } from './mesh';
+import { fineOf } from './refine';
 import { allSeasons, seasonal, seasonOf } from './seasons';
 import {
   getSpecies,
@@ -61,12 +62,18 @@ import type {
   GenerateRequest,
   PingRequest,
 } from './worker';
+import { canCompute } from '../../../shared/gpu/renderer';
 import { WorkerPool, workerCount } from '../../../shared/worker-pool';
 import { LEAF_STYLES, type LeafStyle } from './leaftex';
 import { photoAtlas, photoUrls } from './leafphoto';
 import { meshBuffers } from './mesh';
 import { crownProxy, quadSprites } from './proxy';
 import type { TreeLoadStats } from './stats';
+
+/** `?trees=plain`: the shapes the WebGL renderer has, to compare. */
+const FINE =
+  typeof location === 'undefined' ||
+  new URLSearchParams(location.search).get('trees') !== 'plain';
 
 type Timed = GeneratedVariant & { ms: number };
 
@@ -354,13 +361,18 @@ export class TreeLibrary {
     return [...out];
   }
 
-  /** Load every variant of `species`; `report` gets 0..1 progress, `layers` is the most texture layers the far pictures may take. */
+  /**
+   * Load every variant of `species`; `report` gets 0..1 progress, `layers` is the most texture layers the far pictures may
+   * take. `fine`: the fine shapes, where the renderer draws near trees a piece at a time (trees/gpu/).
+   */
   static async load(
     species: SpeciesDef[],
     renderer: WebGLRenderer,
     report: (f: number) => void = () => {},
     layers = Infinity,
+    fine = true,
   ): Promise<TreeLibrary> {
+    if (fine && FINE && canCompute(renderer)) species = species.map(fineOf);
     const lib = new TreeLibrary();
     const st = lib.stats;
     const t0 = performance.now();
@@ -476,14 +488,16 @@ export class TreeLibrary {
     }
     for (const n of texels.values()) st.gpuBytes += Math.round((n * 4 * 4) / 3);
     st.totalMs = performance.now() - t0;
-    // The other seasons' variants stay cached.
+    // The other seasons' variants stay cached, plain and fine.
     for (const def of species)
       void pruneCached(
         def.name,
         new Set(
-          allSeasons(def).flatMap((d) =>
-            variantsOf(d).map((i) => cacheKey(d, variantSeed(d, i))),
-          ),
+          allSeasons(def.fine ? getSpecies(def.name) : def)
+            .flatMap((d) => [d, fineOf(d)])
+            .flatMap((d) =>
+              variantsOf(d).map((i) => cacheKey(d, variantSeed(d, i))),
+            ),
         ),
       );
     // Leaf atlases of an older generator version.

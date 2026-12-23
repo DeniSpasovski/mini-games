@@ -269,6 +269,7 @@ void loadMap(state.map).then(async (map) => {
       maxDistance: forestDistance + 2 * world.scatter.chunkSize,
       forestDistance,
       shadowDistance: quality.treeShadowDistance,
+      leafShadowDistance: quality.leafShadowDistance,
       rebuildDistance: 25,
       budgetMs: TREE_JOB_MS,
     },
