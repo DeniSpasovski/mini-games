@@ -8,7 +8,10 @@ import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
 
 describe.each(
-  ALL_MAPS.filter((m) => m.paths?.length).map((m) => [m.id, m] as const),
+  // (`farPaths`: only roads far from the stage, the network's own mouths meet it)
+  ALL_MAPS.filter((m) => m.paths?.length && !m.network?.farPaths).map(
+    (m) => [m.id, m] as const,
+  ),
 )('junctions %s', (_id, map) => {
   const world = new World(map);
   const q = newRoadQuery();
