@@ -33,7 +33,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
-- **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (props seed / variant / LOD / instances / gap / wire /
+- **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators: person / pose / line-up / heads follow; props seed / variant / LOD / instances / gap / wire /
   bounds / colliders; box buildings Width / Wall height / Depth (`size=width,wall height,depth` in metres; shown with their windows and door); trees seed / variant / instances / season / leaves and a Tree tuning section: leaf cover, sprite size, sparse share / cover, light / clump colour spread, bare - regrown live, in the URL; cars livery number; textures repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
@@ -454,14 +454,12 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (`scripts/car-model/park-lods.mjs`: body LODs of about 7.5k / 2.3k / 1.1k triangles, three rims) in the team's livery (car's own
   painter, one texture per car and team), two draw calls per car; a raised car stands on axle stands (`tyre_stack` beside it). Models
   load near the park and are freed far away (`parkCarsPlan`). Tests `park-cars`, `car-glb-meshopt`.
-- **People** (`assets/builders/people.ts`; credits `THIRD-PARTY.md`): close up (LOD 0; LOD 1 on the mid mesh) a person is one of two CC BY base bodies
-  (`engine/people-base.data.ts`, baked by `scripts/people/extract-base.py` + `skin-map.py` + `bake-base.mjs`), posed on the CPU per variant (`people-body.ts`:
-  13 bones, `widen` for build) with a painted face (`engine/people-skin-material.ts`). Everything worn is cut from that body: `people-tailor.ts` (scalar
-  fields clip, offset and relax the body and unwrap it onto the fabric atlas cells of `engine/people-fabrics.ts`; `split` / `splitIn` cut exact bands, checks,
-  tape, pads), `people-wear.ts` (`dress`: tops, trousers, skirts, coverall, hi-vis vest, gloves, team shirt patterns), `people-hair.ts` (scalp cut from the
-  head, hats) and `people-shoes.ts`. `pickHair` picks a hairstyle by gender, length and age; `Outfit` fields override the defaults. LOD 2 / 3 stay code-built
-  (`farJointedFigure`, `farCrowdFigure`, `farSilhouette`). Roles: `spectator`, `mechanic`, `crew`, `driver`, `marshal`, `photographer`, `visitor` (12
-  personas). A new look = a field in `Outfit`, a new pose = `POSES`; test `people`.
+- **People** (`assets/builders/people.ts`; credits `THIRD-PARTY.md`): close up (LOD 0 / 1) a person is one of the MakeHuman cast (`people-cast.ts`:
+  13 bones + 2 collarbones, one WebP atlas, brows and scalp painted in; posed by `people-body.ts`), baked by `scripts/people/cast.py` (MPFB; `cast_list.py`)
+  and `pack-cast.mjs` (`people-cast.data.ts`, ~9 MB). LOD 2 / 3 are code-built stand-ins in their colours. Test `people`.
+  - **Spectators**: `variant % 15` = person, `% 8` = pose, from 60 in jackets; tops and trousers vary (`wear`). Low fans (`settleLowFan`) sit only on falling ground, else squat; only
+    their heads follow the car. `dressForAir` (stage `temps`): under 18 deg C no bare arms or legs, under 8 deg C jackets. **Staff**: kit is baked neutral
+    with a mask (`scripts/people/uniform.py`), painted by `castMaterial`. **Visitors**: 12 personas. Only the seated crews still use `people-tailor.ts`.
   - The two detailed levels are `lazy` (`LodSpec.lazy`, tens of ms per person) and built in workers (`people-worker.ts`, `people-pool.ts`: geometry only, each
     part tagged with its material's look), not per variant at load. The load builds what the spawn view needs (`world/people-warm.ts`) and one warm variant
     per material (`AssetMeta.warm`; a test checks no other variant adds a shader); while driving `InstanceStreamer` (`prefetch`) asks for the levels ahead of

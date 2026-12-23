@@ -1,6 +1,6 @@
 import type { Material } from 'three';
 import { getMaterial } from '../engine/materials';
-import { bodySkinMaterial } from '../engine/people-skin-material';
+import { bodySkinMaterial, castMaterial } from '../engine/people-skin-material';
 import { PEOPLE_BUILDERS } from './people-builders';
 import { fromWire } from './people-wire';
 import type { PersonRequest, PersonResult } from './people-worker';
@@ -13,6 +13,10 @@ export function materialOf(look: string): Material {
   if (look === 'crew_gloss') return getMaterial('crew_gloss');
   if (look === 'crew_suit') return getMaterial('crew_suit');
   if (look === 'flag') return getMaterial('people_flag');
+  if (look.startsWith('cast|') || look.startsWith('castlow|')) {
+    const [kind, i, paint] = look.split('|');
+    return castMaterial(Number(i), kind === 'castlow', paint);
+  }
   const [, model, ...tone] = look.split('|');
   return bodySkinMaterial(model as 'male' | 'female', tone.join('|'));
 }

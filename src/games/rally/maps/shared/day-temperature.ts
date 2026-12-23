@@ -39,7 +39,7 @@ export function slotHour(
  * `weather` (default dry) cools the air and takes the sun off the road (`weatherTemps`).
  */
 export function stageTemps(
-  stage: TempStage,
+  stage: Omit<TempStage, 'surfaces'>,
   hour: number | undefined,
   season: Season = stageSeason(stage),
   rise = 0,
