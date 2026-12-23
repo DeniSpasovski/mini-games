@@ -114,11 +114,13 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     let n = 0;
     let drops = 0;
     const check = (h: number, x: number, z: number) => {
-      // (the ground as driven and drawn: its 1 m grid; along a drop the road's own level, over the grid's slope)
+      // (the ground as driven and drawn: its 1 m grid; along a drop up to the road's own level, over
+      // the grid's slope)
       const ground = v2.heightfield.height(x, z);
-      const level = h - ground > 0.05 ? v2.gen.height(x, z) : ground;
-      worst = Math.max(worst, Math.abs(h - level));
-      if (level !== ground) drops++;
+      const over = h - ground > 0.05;
+      const off = over ? h - v2.gen.height(x, z) : Math.abs(h - ground);
+      worst = Math.max(worst, off);
+      if (over) drops++;
       n++;
     };
     for (const w of net.ways) {
@@ -142,7 +144,7 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
       for (let k = 0; k < j.poly.length; k += 2) {
         const [x, z] = [j.poly[k], j.poly[k + 1]];
         // (one at a bridge's end reaches onto its deck)
-        if (net.atKeptDeck(j) && !Number.isNaN(net.keptDeck!(x, z))) continue;
+        if (net.atKeptDeck(j) && !Number.isNaN(net.deckLevel(x, z))) continue;
         check(field.junctionHeight(j, x, z), x, z);
       }
     expect(n).toBeGreaterThan(1000);

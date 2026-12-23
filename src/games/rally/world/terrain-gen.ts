@@ -331,9 +331,11 @@ const LEVEL_TO = 0.2;
 /**
  * The ground as it is driven and drawn: `gen`'s heights on the terrain's 1 m grid, flat triangles between (`Heightfield.height`).
  * Paving laid on `gen.height` itself followed its steps where two roads' carves meet: a near-vertical face, a dark slit.
- * Only along a drop it keeps its own level to its edge: the grid's slope starts under it, up to a metre in.
+ * Along a drop the road's own level counts by `level` (0..1): the grid's slope starts up to a metre in from its edge.
  */
-function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
+function drivenGround(
+  gen: TerrainGenerator,
+): (x: number, z: number, level?: number) => number {
   const at = new Map<number, number>();
   const h = (i: number, j: number): number => {
     const k = (i + 65536) * 131072 + j + 65536;
@@ -344,7 +346,7 @@ function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
     }
     return v;
   };
-  return (x, z) => {
+  return (x, z, level = 0) => {
     const i = Math.floor(x);
     const j = Math.floor(z);
     const fx = x - i;
@@ -357,9 +359,9 @@ function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
       ? h00 + (hc - h00) * fx + (h11 - hc) * fz
       : h00 + (h11 - hc) * fx + (hc - h00) * fz;
     const top = Math.max(h00, h11, hc);
-    if (top - Math.min(h00, h11, hc) < DROP) return y;
+    if (!level || top - Math.min(h00, h11, hc) < DROP) return y;
     const own = gen.height(x, z);
-    return own > y && top - own < LEVEL_TO ? own : y;
+    return own > y && top - own < LEVEL_TO ? y + (own - y) * level : y;
   };
 }
 

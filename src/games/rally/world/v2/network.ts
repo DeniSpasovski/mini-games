@@ -208,8 +208,12 @@ function templateWidths(
   });
 }
 
+/** A draped way is level to its edges along a drop from this far off its ends (m). */
+const LEVEL_EASE = 3;
 /** `Network.deckReach`. */
 const DECK_AT = 2;
+/** `Network.deckLevel`: past the deck's end (m). */
+const DECK_LAP = 2;
 
 /** Pavement scale of way `w` at s m along from its surveyed widths per station (1 = template / none). */
 function widthK(w: Way, s: number): number {
@@ -1462,7 +1466,7 @@ export class Network {
    * `NetworkDef.stageKept`: the ground the wheels drive (`TerrainGenerator.height`, set once the network is built):
    * the side ways' and junctions' paving is drawn lying on it.
    */
-  drape?: (x: number, z: number) => number;
+  drape?: (x: number, z: number, level?: number) => number;
   /** `NetworkDef.pathsKept`: the map's own roads, whose ribbons a street of the network runs on from. */
   paths?: PathNetwork;
   /** `NetworkDef.wornEdges` (set by the World). */
@@ -7060,7 +7064,7 @@ export class Network {
     const ways = this.ways;
     const seen = new Set<string>();
     const share = (a: Way, b: Way) =>
-      a.nodes.some((n) => n >= 0 && b.nodes.includes(n));
+      a.nodes.some((n) => n !== -1 && b.nodes.includes(n));
     const segHit = (
       ax: number,
       az: number,
@@ -7756,6 +7760,22 @@ export class Network {
       (st, i) =>
         st === ST_DECK && !Number.isNaN(keptDeck(w.al.x[i], w.al.z[i])),
     );
+  }
+
+  /** `stageKept`: the v1 deck's level at (x, z), carried on over the dip behind its abutment (NaN further off). */
+  deckLevel(x: number, z: number): number {
+    const at = this.keptDeck!(x, z);
+    if (!Number.isNaN(at)) return at;
+    let best = NaN;
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      const h = this.keptDeck!(
+        x + Math.cos(a) * DECK_LAP,
+        z + Math.sin(a) * DECK_LAP,
+      );
+      if (!(h <= best)) best = Number.isNaN(h) ? best : h;
+    }
+    return best;
   }
 
   private readonly deckJunctions = new Map<Junction, boolean>();
@@ -9828,6 +9848,22 @@ export class Network {
 
   // --- walls ------------------------------------------------------------------------------------------------------------
 
+  private readonly levelEnds = new Map<Way, [boolean, boolean]>();
+
+  /** `stageKept`: way `w` ends at a bridge of the v1 map's, or runs on as another way: level to its edges up to there. */
+  private endsLevel(w: Way, end: 0 | 1): boolean {
+    let at = this.levelEnds.get(w);
+    if (!at) {
+      const level = (id: number) => {
+        const ends = this.nodes.get(id)?.ends ?? [];
+        return ends.length < 3 || ends.some((e) => this.onKeptDeck(e.way));
+      };
+      at = [level(w.nodes[0]), level(w.nodes[1])];
+      this.levelEnds.set(w, at);
+    }
+    return at[end];
+  }
+
   /** Section surface height of way `w` at sample i (+ fraction f) and lateral t (+ left), clamped to the section. */
   surfaceAt(w: Way, i: number, f: number, t: number, phys = false): number {
     if (this.drape && !w.stage) {
@@ -9836,10 +9872,17 @@ export class Network {
       if (st !== ST_DECK && st !== ST_TUNNEL) {
         const { x, z, tx, tz } = w.al;
         const u = worldT(w, i, f, t);
+        // (level to its edges along a drop, not at its ends: there it meets the junction's paving on the slope)
+        const s = w.al.s[i] + (w.al.s[j] - w.al.s[i]) * f;
+        const fromEnd = Math.min(
+          this.endsLevel(w, 0) ? Infinity : s - w.cut0,
+          this.endsLevel(w, 1) ? Infinity : w.al.length - w.cut1 - s,
+        );
         return (
           this.drape(
             x[i] + (x[j] - x[i]) * f + tz[i] * u,
             z[i] + (z[j] - z[i]) * f - tx[i] * u,
+            Math.max(0, Math.min(1, fromEnd / LEVEL_EASE)),
           ) + DRAPE_LIFT
         );
       }

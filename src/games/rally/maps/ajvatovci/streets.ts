@@ -6,9 +6,9 @@ import type { EdgeData } from '../../world/v2/types';
  * as network edges on the v1 map's own lines: the ground is shaped to those, so the paving lies on tarmac all along.
  */
 
-let nextNode = -1;
+let nextNode = -2;
 
-/** A new node where an edge is cut or ends (not OSM's: counted down from -1). */
+/** A new node where an edge is cut or ends (not OSM's: counted down from -2, -1 is the stage road's ends). */
 export const cutNode = (): number => nextNode--;
 
 /** An edge's piece between two of its points, its ends at `nodes`. */
