@@ -370,11 +370,12 @@ const AS_DRAWN: Laid = { turn: 1, at: 0 };
  * The texture of a road cut into several ways, laid along it in one go: ways drawn towards each other in the map data
  * have the same wheel track on the same side through every junction, and the metres along it run on from one to the
  * next (the asphalt's patches and tone go by them: a step across the road where they start afresh). `joints` = the
- * pairs of way ends that meet with no junction between them.
+ * pairs of way ends that meet with no junction between them; `starts` = the ways whose texture runs on from another road's.
  */
 export function layTracks(
   junctions: readonly Junction[],
   joints: readonly (readonly [WayEnd, WayEnd])[],
+  starts: ReadonlyMap<Way, Laid> = new Map(),
 ): Map<Way, Laid> {
   type Meet = { way: Way; dir: number; s: number };
   const next = new Map<Way, { from: Meet; to: Meet; length: number }[]>();
@@ -393,9 +394,9 @@ export function layTracks(
   }
   for (const [a, b] of joints) meet(endOf(a), endOf(b), 0);
   const laid = new Map<Way, Laid>();
-  for (const w of next.keys()) {
+  for (const w of [...starts.keys(), ...next.keys()]) {
     if (laid.has(w)) continue;
-    laid.set(w, AS_DRAWN);
+    laid.set(w, starts.get(w) ?? AS_DRAWN);
     const queue = [w];
     for (const p of queue)
       for (const { from, to, length } of next.get(p) ?? []) {

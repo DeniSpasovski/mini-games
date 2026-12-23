@@ -15,6 +15,7 @@ export type RoadRules = Pick<
   | 'throughJunctions'
   | 'wornJunctions'
   | 'levelCorners'
+  | 'streetAhead'
   | 'stageKept'
   | 'pathsKept'
   | 'exactJunctions'
@@ -30,7 +31,12 @@ export const ROAD_PROFILES = {
   network: {},
   /** `network` on a city parkway with ramps (Jackie): the ramps' gores hatched in white; through junctions;
    * sidewalk corners level with their streets' sidewalks. */
-  city: { goreHatch: true, throughJunctions: true, levelCorners: true },
+  city: {
+    goreHatch: true,
+    throughJunctions: true,
+    levelCorners: true,
+    streetAhead: true,
+  },
   /**
    * A stage on a checked line (Vodno): the map's own stage ribbon (tarmac, lines and patches it already checked against
    * the references) drawn from the network's stage way with its lines as paint on the curve; the land carved by the

@@ -20,6 +20,8 @@ export interface TagSet {
   width?: number;
   /** `width` is the city survey's measured roadbed (network_survey.py), not an OSM tag: trusted further. */
   widthSurveyed?: boolean;
+  /** ... or a one-way street's on the map's v1 ground (`NetworkDef.stageKept`): however much wider than its one lane. */
+  widthKept?: boolean;
   sidewalk?: string;
   /** Parking lane left / right of the way direction (1 = yes). */
   parking?: [number, number];
@@ -173,6 +175,13 @@ export type NetworkPatch =
       back?: number;
       note?: string;
     }
+  /** The sides of the edge with a sidewalk: a street along a bank, a wall or a fence has none there. */
+  | {
+      op: 'setSidewalk';
+      edge: string;
+      sides: 'left' | 'right' | 'no';
+      note?: string;
+    }
   | { op: 'pinHeight'; node: number; y: number; note?: string }
   /**
    * The street level (m, world height) over a tunnel edge's two openings, first node to last: its roof runs from the
@@ -296,6 +305,33 @@ export type PackId =
 
 /** A village wall's stone (`NetworkDef.masonry`): mortared rubble, large rough blocks, old weathered concrete. */
 export type Masonry = 'rubble' | 'block' | 'aged';
+
+/**
+ * A junction's real lines over the template's: stretches of a way (`stage`, or its OSM way id; `from` / `to` m along
+ * it) with a line left out or a dashed one added, and white lines ringing the islands of a channel.
+ */
+export interface PaintEdits {
+  /** `left` / `right`: that edge's line; `centre`: the one between them. */
+  bare?: {
+    way: string;
+    line: 'left' | 'right' | 'centre';
+    from?: number;
+    to?: number;
+  }[];
+  /** A dashed white line at lateral `t` (+ left): `dash` m painted every `every` m. */
+  dashed?: {
+    way: string;
+    t: number;
+    from: number;
+    to: number;
+    dash: number;
+    every: number;
+  }[];
+  /** Channels (a point near each one's middle, x, z) whose islands have a white line round them. */
+  ringed?: [number, number][];
+  /** White lines traced on the aerial (x, z polylines), on whatever is paved under them: a mouth's curved edge. */
+  traced?: number[][];
+}
 
 /** `NetworkDef.yards`. */
 export interface YardsDef {
@@ -455,6 +491,12 @@ export interface NetworkDef {
    * paving is up to 0.2 m off them there: a step in the sidewalk).
    */
   levelCorners?: boolean;
+  /**
+   * A street with sidewalks running on past a junction is not another carriageway beside it: the short piece before the
+   * junction keeps its sidewalk, parking lane and surveyed width on both sides (else its median side: a bare kerb).
+   * Divided avenues stay as they are. `except`: way ids left out.
+   */
+  streetAhead?: boolean | { except: string[] };
   /**
    * Junction paving meets each arm exactly where the way ends, at its banked height there alone (`NetField.junctionHeight`),
    * in place of the arms' heights blended all over the pad. Left off on a map whose roads are released: it moves the
@@ -771,6 +813,18 @@ export interface NetworkDef {
   bikeLanes?: number[][];
   /** Painted medians (NYC planimetric 360010 outlines, x, z): a yellow outline + hatch on the paving under each. */
   paintedMedians?: number[][];
+  /** Where the lines a road's template paints differ from the real ones (traced on the aerial), `PaintEdits`. */
+  paintEdits?: PaintEdits;
+  /**
+   * Channel islands built to a smaller budget: paving split only where its level bends, a planted island's rim drawn
+   * with its kerb stones (no concrete mesh of its own).
+   */
+  leanIslands?: boolean;
+  /**
+   * A road's retaining walls run on unbroken past a side road on the far side (rural walls); without it that land is
+   * graded, no wall along the mouth (city streets).
+   */
+  wallsPastMouths?: boolean;
   /**
    * Painted gores outside the survey plazas (x, z outlines traced on the aerial): a white outline and chevrons on the
    * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).

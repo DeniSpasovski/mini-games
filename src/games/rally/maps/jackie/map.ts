@@ -22,6 +22,9 @@ import horizon from './horizon.json';
 import canopy from './canopy.json';
 // ... and on through Kew Gardens (its band "kew": trees only; none where the interchange was rebuilt since)
 import canopyKew from './canopy-kew.json';
+// Which of them New York City's tree inventory names, and the young ones it has beside them (scripts/realmap/
+// street_trees.py)
+import streetTrees from './street-trees.json';
 import falls from './falls.json';
 import network from './network.json';
 // The Kew Gardens junction core: the survey plaza (NYC Planimetric roadbed + islands, scripts/realmap/plaza_islands.py)
@@ -204,6 +207,76 @@ export const jackieMap: MapDef = {
     data: network as unknown as NetworkData,
     patches: patches as NetworkPatch[],
     pack: 'nyc',
+    // (left as they were: streets on or over the parkway whose wider edges would move its road or walls, and junctions
+    // the aerial shows otherwise)
+    streetAhead: {
+      except: [
+        // Kew Gardens Road beside the finish
+        '5701538.0',
+        // Highland Blvd, Cypress Hills St and Myrtle Ave at their bridges
+        '126109614.0',
+        '126108790.1',
+        '631895241.0',
+        '631895243.0',
+        '631895246.0',
+        '126080187.0',
+        '732709802.5',
+        // 82nd Ave along the parkway's wall
+        '5704866.0',
+        '1315622792.0',
+        // Metropolitan Ave at the interchange
+        '1281432872.0',
+        '1368560017.0',
+        '1368560018.0',
+        '1368560021.0',
+        '1379272530.0',
+        '1379272530.1',
+        // Jamaica Ave at Highland Blvd and at Broadway
+        '676680897.0',
+        '46141542.0',
+        '46141542.1',
+        '46141542.2',
+        '456487064.0',
+        '456487065.0',
+        '731726107.1',
+        '731726107.2',
+        '731726107.3',
+        '886750770.0',
+        '886750771.0',
+        // Vermont St under Highland Blvd, Cypress Ave up to Cypress Hills St
+        '886527300.0',
+        '46869121.5',
+        '1459574304.0',
+        '1032465982.0',
+        // Myrtle Ave at Woodhaven Blvd and at Forest Park Drive
+        '732709802.0',
+        '1550647444.0',
+        '1550647445.0',
+        '1550647450.0',
+        '1550647451.0',
+        '911120621.0',
+        '1416716250.0',
+        '1416936335.0',
+        // Forest Park Drive's car park, its ramp's island
+        '982094372.1',
+        '982094372.2',
+        '982094372.3',
+        '1084972845.0',
+        // Greenway South at Shorthill Road's stub
+        '5705092.1',
+        // Queens Blvd's plaza and crossings, Austin St's split, 80th Road at Austin St
+        '126076995.0',
+        '126076998.1',
+        '839648523.0',
+        '910426777.0',
+        '1218155985.0',
+        '1416719007.0',
+        '678190371.0',
+        '678190374.0',
+        '678190376.0',
+        '126077919.0',
+      ],
+    },
     // (the city map's roadbed outlines run inside the painted edge lines before Kew Gardens: 2024 aerial photo, 6.6-7.6
     // m between the lines at 900-6 200 m, the template's two 3.6 m lanes; from Kew Gardens on the kerbs do narrow it)
     surveyWidthsFrom: 6700,
@@ -847,13 +920,33 @@ export const jackieMap: MapDef = {
   ].map(([from, to]) => ({ from, to, dist: 2.5, fade: 5 })),
   realTrees: {
     trees: [...canopy.trees, ...canopyKew.trees],
-    // (tree 3717 stands since the wall behind it ends at its street corner, 10177 and 10185 are gone where a street has
-    // its sidewalk and own trees: the count goes on as if nothing changed)
+    surveyed: streetTrees,
+    // (where a street's sidewalk or a wall's end takes a tree or leaves one standing, the count goes on as if nothing
+    // changed: the forest keeps its trees' shapes)
     poseFrom: [
       { tree: 0, number: 2773 },
-      { tree: 3718, number: 5903 },
-      { tree: 10178, number: 11067 },
-      { tree: 10186, number: 11074 },
+      { tree: 200, number: 2891 },
+      { tree: 746, number: 3283 },
+      { tree: 3920, number: 5976 },
+      { tree: 4077, number: 6086 },
+      { tree: 4196, number: 6167 },
+      { tree: 4347, number: 6294 },
+      { tree: 4873, number: 6751 },
+      { tree: 7085, number: 8595 },
+      { tree: 7273, number: 8728 },
+      { tree: 7373, number: 8802 },
+      { tree: 7418, number: 8839 },
+      { tree: 7456, number: 8871 },
+      { tree: 7797, number: 9176 },
+      { tree: 7824, number: 9202 },
+      { tree: 8413, number: 9757 },
+      { tree: 9057, number: 10345 },
+      { tree: 9150, number: 10417 },
+      { tree: 9572, number: 10695 },
+      { tree: 9825, number: 10851 },
+      { tree: 9920, number: 10924 },
+      { tree: 10241, number: 11123 },
+      { tree: 10318, number: 11170 },
     ],
     assets: {
       woods: ['oak_tree', 'locust_tree', 'hornbeam_tree', 'beech_tree'],
