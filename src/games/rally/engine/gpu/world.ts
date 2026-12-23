@@ -209,17 +209,24 @@ export function mapOf(u: { value: unknown }, none: Texture = blank): MapNode {
   return g.node;
 }
 
-/** Hand the shared textures to the node materials (before a render: they arrive and get replaced as a stage loads). */
-export function syncWorldTextures(): void {
+/**
+ * Hand the shared textures to the node materials (before a render: they arrive and get replaced as a stage loads, the
+ * baked terrain light while the car drives). True when one is another than before.
+ */
+export function syncWorldTextures(): boolean {
+  let swapped = false;
+  const put = (node: { value: unknown }, t: Texture) => {
+    if (node.value === t) return;
+    node.value = t;
+    swapped = true;
+  };
   for (const [name, key, none] of mapKeys) {
     const t = (worldUniforms[key].value as Texture | null) ?? none;
-    const node = maps[name] as unknown as { value: Texture };
-    if (node.value !== t) node.value = t;
+    put(maps[name] as unknown as { value: Texture }, t);
   }
-  for (const [u, g] of given) {
-    const t = (u.value as Texture | null) ?? g.none;
-    if (g.node.value !== t) g.node.value = t;
-  }
+  for (const [u, g] of given)
+    put(g.node, (u.value as Texture | null) ?? g.none);
+  return swapped;
 }
 export const worldMaps = maps;
 

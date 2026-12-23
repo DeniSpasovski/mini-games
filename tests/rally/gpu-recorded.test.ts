@@ -104,6 +104,22 @@ describe('recorded draws', () => {
     ]);
   });
 
+  it('ends a count of visible pixels before it plays anything', () => {
+    const counted = { occlusionQueryCount: 1 };
+    data.set(counted, data.get(context)!);
+    const last = { occlusionTest: true };
+    const open = { lastOcclusionObject: last as typeof last | null };
+    backend.getOcclusionData = () => open;
+    const a = thing('a', { context: counted });
+    let r = recorded.draw(a, info, null);
+    expect(r).toBe(null);
+    open.lastOcclusionObject = null;
+    r = recorded.draw(a, info, r);
+    recorded.draw(a, info, r);
+    backend.finishRender(counted);
+    expect(log).toEqual(['a', 'a', 'play a#1', 'end']);
+  });
+
   it('leaves alone what a recording cannot hold', () => {
     const stencil = thing('s', { material: { stencilWrite: true } as never });
     const indirect = thing('i', { getIndirect: () => ({}) });

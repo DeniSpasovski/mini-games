@@ -904,6 +904,8 @@ export class TerrainRenderer {
 
   private disposeTile(t: Tile): void {
     this.group.remove(t.mesh);
+    // (the WebGPU renderer keeps what it knows of a mesh until it hears this)
+    t.mesh.dispatchEvent({ type: 'dispose' } as never);
     this.keep(t);
   }
 

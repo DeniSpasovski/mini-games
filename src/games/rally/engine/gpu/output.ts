@@ -25,6 +25,47 @@ export const isScreen = (r: { getRenderTarget(): unknown }): boolean => {
   const t = r.getRenderTarget() as Target;
   return !t || t.texture?.name === SCREEN;
 };
+interface Inner {
+  _renderContexts: {
+    get(target: Target, ...a: unknown[]): { buildKey: string };
+  };
+  backend: {
+    isWebGPUBackend?: boolean;
+    utils?: {
+      getPreferredCanvasFormat(): string;
+      getCurrentColorSpace(c: { textures: { name?: string }[] | null }): string;
+    };
+  };
+  outputColorSpace: string;
+}
+/**
+ * Lets a `SCREEN` target draw with the canvas's shaders and pipelines. three makes new ones for a target of another
+ * kind, and the picture goes there the moment an effect or a lower render scale starts: a freeze of seconds on the road.
+ */
+export function shareScreen(renderer: WebGPURenderer): void {
+  const r = renderer as unknown as Inner;
+  const contexts = r._renderContexts;
+  const get = contexts.get.bind(contexts);
+  contexts.get = (target, ...a) => {
+    const c = get(target, ...a);
+    if (target?.texture?.name === SCREEN)
+      c.buildKey = c.buildKey.replace(/^[^-]*/, 'default');
+    return c;
+  };
+  const { utils } = r.backend;
+  if (!r.backend.isWebGPUBackend || !utils) return;
+  const space = utils.getCurrentColorSpace.bind(utils);
+  utils.getCurrentColorSpace = (c) =>
+    c.textures?.[0]?.name === SCREEN ? r.outputColorSpace : space(c);
+}
+/** The canvas's pixel format, for a `SCREEN` target (null: whatever three takes). */
+export function screenFormat(renderer: unknown): string | null {
+  const { backend } = renderer as Inner;
+  return backend.isWebGPUBackend
+    ? backend.utils!.getPreferredCanvasFormat()
+    : null;
+}
+
 /** What a shader depends on besides its material: 0 = the scene's light, else the picture by this tone mapping. */
 export const outputKey = (r: WebGPURenderer): number =>
   isScreen(r) ? 1 + r.toneMapping : 0;

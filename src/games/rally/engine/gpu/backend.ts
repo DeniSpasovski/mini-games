@@ -72,7 +72,7 @@ import {
 import { Unchanged } from './unchanged';
 import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
-import { isScreen, outputKey } from './output';
+import { isScreen, outputKey, shareScreen } from './output';
 import { GpuDepthOfField, GpuPostFx } from './post';
 import { gpuRecipe, RENDERER } from './switch';
 import {
@@ -199,7 +199,7 @@ class RallyRenderer extends WebGPURenderer {
   }
 
   private draw(scene: Scene, camera: Camera): void {
-    syncWorldTextures();
+    if (syncWorldTextures()) this.unchanged?.forget();
     // (a depth pass inside the frame's render leaves the frame's fog as it is)
     if (scene.fog && !scene.overrideMaterial && !this.getRenderObjectFunction())
       syncFog(scene, isScreen(this));
@@ -263,6 +263,7 @@ export async function prepare(antialias: boolean): Promise<void> {
   packBuffers(r);
   fineDerivatives(r);
   steady(r);
+  shareScreen(r);
   r.unchanged = new Unchanged(r);
   const nodes = (
     r as unknown as {
