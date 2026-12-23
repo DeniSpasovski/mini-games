@@ -22,22 +22,27 @@ import {
   SEDAN,
   STREET_CAR_COUNT,
 } from './street-car-models';
+import {
+  usEmergencyMaterial,
+  usEmergencyModel,
+  type UsEmergencyId,
+} from './us-emergency-models';
 
 /**
  * Street vehicles for city maps: parked cars (`street_car`: the CC BY pack models in `street-car-models.ts` with their
- * own textures, in a few paints), the yellow `taxi`, the `police_car` (white, navy band, light bar, "POLICE" on the
- * doors), the `ambulance` (its high-roof van in white, red stripe, "AMBULANCE" and the Star of Life on the sides) and the two fire
- * engines (`fire_truck` for the USA, `fire_truck_mk` for North Macedonia: their own models and textures,
- * `fire-truck-models.ts`). The lettering is generic words on purpose (no real agency names, badges or exact liveries). Every vehicle is one draw call in the shared
- * `streetCarMaterial` (atlas + paint tint), its add-ons (sign base, light bar, ladder, stripes, lettering) a second one in
- * the `vehicle` material (vertex colour paint + the decals atlas); the taxi's lit roof sign is a third (`taxi_sign`). Models face +X with the origin on the ground under
- * their middle. A car is ~6.5-8.5k triangles up close (wheels rounded, `wheel-rounding.ts`), ~2k at LOD 1, ~1k at LOD 2.
+ * own textures, in a few paints), the yellow `taxi`, the US `police_car` and `ambulance_us` (`us-emergency-models.ts`),
+ * the European `ambulance` (the pack's high-roof van in white, red stripe, "AMBULANCE" and the Star of Life on the sides)
+ * and the two fire engines (`fire_truck` for the USA, `fire_truck_mk` for North Macedonia, `fire-truck-models.ts`). The
+ * lettering is generic words on purpose (no real agency names, badges or exact liveries). Every vehicle is one draw call
+ * (the taxi and the `ambulance` in the shared `streetCarMaterial`: atlas + paint tint, their add-ons (sign base, stripes,
+ * light bar, lettering) a second one in the `vehicle` material, vertex colour paint + the decals atlas; the taxi's lit
+ * roof sign a third, `taxi_sign`). Models face +X with the origin on the ground under their middle. A car is ~6.5-9.5k
+ * triangles up close (wheels rounded, `wheel-rounding.ts`), ~2-3k at LOD 1, ~1k at LOD 2.
  */
 
 /** u / v of the plain-white corner of the decals atlas (every painted face samples it). */
 const PLAIN: [number, number] = [0.03, 0.5];
 /** Atlas regions (u0, u1) of the lettering (engine/textures.ts `vehicle_decals`). */
-const PD: [number, number] = [0.067, 0.367];
 const STAR: [number, number] = [0.367, 0.667];
 const AMB: [number, number] = [0.667, 1];
 
@@ -160,9 +165,6 @@ export const streetCar: AssetBuilder = ({ seed, variant, lod }) => {
   return withExtras(m.geometry(fixed ? fixed[1] : carPaint(seed, variant)), []);
 };
 
-/** Door height band of a model (m): where the lettering / stripes of the taxi and the police car go. */
-const DOOR_Y = [0.5, 0.95];
-
 /** Roof sign (m): width across the car, depth along it, height of the lit housing over its base. */
 const SIGN = { w: 0.6, d: 0.13, h: 0.15, base: 0.022 };
 /** Region of the `taxi_sign` texture with the lit face (u0, u1), and a point of its plain housing. */
@@ -280,27 +282,23 @@ export const taxi: AssetBuilder = ({ lod }) => {
   return built;
 };
 
-/** Patrol car: white sedan, navy band, roof light bar and "POLICE" on both front doors. */
-export const policeCar: AssetBuilder = ({ lod }) => {
-  const m = streetCarModel(SEDAN, lod);
-  const parts: BufferGeometry[] = [];
-  const z = m.sideZ + 0.012;
-  if (lod <= EXTRAS_LOD) {
-    for (const side of [1, -1])
-      parts.push(
-        box(3.4, 0.14, 0.012, 0, DOOR_Y[0] + 0.14, side * z, '#14306b'),
-      );
-    const top = m.height;
-    parts.push(box(0.9, 0.09, 0.34, m.roofX, top + 0.045, 0, '#222428'));
-    parts.push(box(0.4, 0.1, 0.32, m.roofX, top + 0.095, 0.14, '#d3202a'));
-    parts.push(box(0.4, 0.1, 0.32, m.roofX, top + 0.095, -0.14, '#2a5fd6'));
-    parts.push(...decal(PD, 1.2, 0.3, 0, DOOR_Y[0] + 0.04, z + 0.025));
-  } else
-    parts.push(
-      box(3.4, 0.14, m.sideZ * 2 + 0.02, 0, DOOR_Y[0] + 0.14, 0, '#14306b'),
-    );
-  return withExtras(m.geometry('#f1f2f2'), parts);
-};
+/** A US emergency vehicle of the civil service pack: its own model, textures and lettering (`us-emergency-models.ts`). */
+const usEmergency =
+  (id: UsEmergencyId): AssetBuilder =>
+  ({ lod }) => ({
+    parts: [
+      {
+        geometry: usEmergencyModel(id, lod).geometry('#ffffff'),
+        material: usEmergencyMaterial(),
+      },
+    ],
+  });
+
+/** US patrol car (black and white, roof light bar): Jackie's closed ramps and junctions. */
+export const policeCar: AssetBuilder = usEmergency('police_car');
+
+/** US box ambulance (the start control of the USA maps). */
+export const ambulanceUs: AssetBuilder = usEmergency('ambulance_us');
 
 const fireEngine =
   (id: FireTruckId): AssetBuilder =>
@@ -319,7 +317,7 @@ export const fireTruck: AssetBuilder = fireEngine('fire_truck');
 /** The fire engine of the Macedonian maps (start control): its own model and livery. */
 export const fireTruckMk: AssetBuilder = fireEngine('fire_truck_mk');
 
-/** Ambulance: the high-roof van model in white with a red stripe, light bar, "AMBULANCE" and the Star of Life on the sides, the star on the back. */
+/** European ambulance: the high-roof van model in white with a red stripe, light bar, "AMBULANCE" and the Star of Life on the sides, the star on the back. */
 export const ambulance: AssetBuilder = ({ lod }) => {
   const m = serviceVehicleModel('van_high', lod);
   const parts: BufferGeometry[] = [];

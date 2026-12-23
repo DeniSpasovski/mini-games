@@ -1125,10 +1125,10 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Police car',
     category: 'props',
     description:
-      'White patrol car (the sedan model), navy band, red / blue roof light bar, "POLICE" (generic, no real agency name) on the doors. Faces +X. Solid.',
+      'US patrol car (its own model and textures): black and white, red / blue roof light bar, push bumper, "POLICE" (generic, no real agency name). 5.2 m, faces +X. Solid.',
     variants: 1,
     lods: carLods(50, 120, 480),
-    colliders: [{ kind: 'box', hx: 2.3, hz: 0.96, h: 1.6, r: 2.5 }],
+    colliders: [{ kind: 'box', hx: 2.6, hz: 1.0, h: 1.65, r: 2.8 }],
   },
   {
     id: 'fire_truck',
@@ -1152,13 +1152,23 @@ export const ASSET_CATALOG: AssetMeta[] = [
   },
   {
     id: 'ambulance',
-    name: 'Ambulance',
+    name: 'Ambulance (Europe)',
     category: 'props',
     description:
       'White ambulance (the high-roof van model with its textures): red stripe, light bar, "AMBULANCE" and the Star of Life on the sides (generic word, no agency name or logos). Faces +X. Solid.',
     variants: 1,
     lods: carLods(50, 120, 520),
     colliders: [{ kind: 'box', hx: 3.2, hz: 1.17, h: 2.8, r: 3.4 }],
+  },
+  {
+    id: 'ambulance_us',
+    name: 'Ambulance (USA)',
+    category: 'props',
+    description:
+      'US box ambulance (its own model, textures and lettering: "AMBULANCE", Star of Life, no agency name; 7 m). Faces +X. Solid.',
+    variants: 1,
+    lods: carLods(50, 140, 520),
+    colliders: [{ kind: 'box', hx: 3.45, hz: 1.25, h: 2.6, r: 3.7 }],
   },
   // --- service park (rally paddock; builders/service.ts, teams in builders/teams.ts) ---------------
   {

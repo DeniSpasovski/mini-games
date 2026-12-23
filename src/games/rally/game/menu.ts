@@ -177,7 +177,12 @@ const NPC_CARS: SourceLink[] = [
   {
     label: 'Low Poly Vehicle Mini Pack 7 (Vladek, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74',
-    note: 'parked vans, trucks and ambulance - CC BY 4.0',
+    note: 'parked vans, trucks and European ambulance - CC BY 4.0',
+  },
+  {
+    label: 'Generic civil service vehicles pack (Comrade1280, Sketchfab)',
+    url: 'https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465',
+    note: 'police car and ambulance of the USA maps - CC BY 4.0',
   },
   {
     label:

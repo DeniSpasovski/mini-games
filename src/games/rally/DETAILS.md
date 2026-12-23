@@ -1039,7 +1039,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
   baked by `scripts/car-model/side-profile.mjs`): the boxy side outline extruded to the body width with its glass and lamps
   tagged (`cars/shared/profile-body.ts`), shown only if the GLB fails to load. It wears the car's livery, box-projected
   onto the atlas (`CarAtlas.layout`). Car viewer `fallback=1` shows it.
-- The city maps' parked cars (`street_car`, `taxi`, `police_car`; `assets/builders/vehicles.ts`) are NOT the rally cars: they are 10 cars of a CC BY pack with
+- The city maps' parked cars (`street_car`, `taxi`; `assets/builders/vehicles.ts`) are NOT the rally cars: they are 10 cars of a CC BY pack with
   their own triangles and textures (`street-car-models.ts`, data `street-cars.data.ts`, atlas `street-car-atlas.jpg` + `street-car-mask.png`; baked by
   `scripts/car-model/street-pack-extract.py` + `bake-street-textures.py` + `bake-street-cars.mjs`, flags in their headers). LOD 0 is the full model with its wheels
   rounded at load (`wheel-rounding.ts`: the rings of the pack's 20-sided tyres and rims and 12-sided hubs get twice the sides on the half that faces out, on their own circles; spokes, body and uv untouched, no edge shared with the body is split; also the US fire engine), LOD 1 / 2
@@ -1051,6 +1051,10 @@ between carriageways, colliders off other pavements), the generic world / stage 
   and dress the service park (`builders/service.ts`: team paint through the tint mask, stripes and awnings a second `vehicle` part up to LOD 1,
   `PACK_VEHICLE_LODS`) and the Ajvatovci start-row lots; both lists are baked again after every atlas change (budgets:
   `tests/rally/service-vehicles.test.ts`).
+- The US police car (`police_car`) and ambulance (`ambulance_us`, the start control of the `us` maps; `ambulance`, the pack 7 van with
+  stripes and lettering, stays the European one) are two vehicles of one CC BY pack with their own textures and lettering decals in one
+  atlas (`us-emergency-models.ts`, `us-emergency.data.ts`, `us-emergency.jpg` + `us-emergency-mask.png`; `street-pack-extract.py --only` +
+  `bake-us-emergency-textures.py` + `bake-us-emergency.mjs`). One part each, wheels rounded up close, no paint tint.
 - The two fire engines (`fire_truck` = the US engine of Jackie's junctions, `fire_truck_mk` = the Macedonian engine at a start control; `MapDef.country`
   picks) are two CC BY models with their own livery and one atlas each (`fire-truck-models.ts`, `fire-trucks.data.ts`, `fire-truck-us.jpg` /
   `fire-truck-mk.jpg`, so a map loads only its engine's image): `street-pack-extract.py` + `bake-fire-truck-textures.py` + `bake-fire-trucks.mjs` (scale, turn

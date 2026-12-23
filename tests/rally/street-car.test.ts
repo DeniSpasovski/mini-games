@@ -3,6 +3,7 @@ import { Texture } from 'three';
 import { STREET_CAR_COUNT } from '../../src/games/rally/assets/builders/street-car-models';
 import {
   ambulance,
+  ambulanceUs,
   fireTruck,
   fireTruckMk,
   policeCar,
@@ -102,13 +103,34 @@ describe('street cars', () => {
     }
   });
 
-  test('taxi and police car: the model plus its add-ons', () => {
-    for (const b of [taxi, policeCar]) {
-      const near = b({ seed: 1, variant: 0, lod: 0 });
-      // The taxi's lit roof sign is a part of its own.
-      expect(near.parts.length).toBe(b === taxi ? 3 : 2);
-      expect(tris(near)).toBeLessThan(9500);
-    }
+  test('taxi: the model plus its add-ons', () => {
+    const near = taxi({ seed: 1, variant: 0, lod: 0 });
+    // The taxi's lit roof sign is a part of its own.
+    expect(near.parts.length).toBe(3);
+    expect(tris(near)).toBeLessThan(9500);
     expect(taxi({ seed: 1, variant: 0, lod: 2 }).parts.length).toBe(1);
+  });
+
+  test('US police car and ambulance: their own models, one part, real size, facing +X', () => {
+    for (const [b, id, length, height, near] of [
+      [policeCar, 'police_car', 5.2, 1.9, 10500],
+      [ambulanceUs, 'ambulance_us', 6.9, 2.6, 11000],
+    ] as const) {
+      const lod0 = b({ seed: 1, variant: 0, lod: 0 });
+      expect(lod0.parts.length, id).toBe(1);
+      const g = lod0.parts[0].geometry;
+      expect(g.getAttribute('uv'), id).toBeDefined();
+      expect(g.getAttribute('color'), id).toBeUndefined();
+      expect(tris(lod0), id).toBeGreaterThan(8000);
+      expect(tris(lod0), id).toBeLessThan(near);
+      expect(tris(b({ seed: 1, variant: 0, lod: 1 })), id).toBeLessThan(3500);
+      expect(tris(b({ seed: 1, variant: 0, lod: 2 })), id).toBeLessThan(1500);
+      g.computeBoundingBox();
+      const box = g.boundingBox!;
+      expect(box.min.y, id).toBeCloseTo(0, 1);
+      expect(box.max.y, id).toBeCloseTo(height, 0);
+      expect(box.max.x - box.min.x, id).toBeCloseTo(length, 0);
+      expect(box.max.z - box.min.z, id).toBeLessThan(2.7);
+    }
   });
 });
