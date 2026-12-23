@@ -1228,6 +1228,78 @@ const V1_KINDS = ['track', 'path', 'footway'];
 /** New nodes where an edge is cut (not OSM's: counted down from -1000, `upToV1Block`'s from -1). */
 let cutNode = -1000;
 
+/** An edge's piece between two of its points, its ends at `nodes`. */
+const piece = (
+  e: EdgeData,
+  id: string,
+  from: number,
+  to: number,
+  nodes: [number, number],
+): EdgeData => ({
+  ...e,
+  id,
+  pts: e.pts.slice(from * 2, to * 2 + 2),
+  nodes,
+  // (tag runs count its segments from its start)
+  tags: e.tags
+    .filter(([at], i) => at < to && (e.tags[i + 1]?.[0] ?? e.pts.length) > from)
+    .map(([at, set]) => [Math.max(0, at - from), set]),
+});
+
+/** An edge with a point at (x, z) on its line, the one it has there if it has one: the edge, and that point's number. */
+function withPoint(
+  e: EdgeData,
+  x: number,
+  z: number,
+): { e: EdgeData; v: number } {
+  let at = 0;
+  let best = Infinity;
+  for (let i = 0; i + 3 < e.pts.length; i += 2) {
+    const d = segmentDistance(e.pts, i, x, z);
+    if (d < best) [best, at] = [d, i / 2];
+  }
+  for (const v of [at, at + 1])
+    if (Math.hypot(e.pts[v * 2] - x, e.pts[v * 2 + 1] - z) < 0.5)
+      return { e, v };
+  const v = at + 1;
+  return {
+    e: {
+      ...e,
+      pts: [...e.pts.slice(0, v * 2), x, z, ...e.pts.slice(v * 2)],
+      // (tag runs go by the segment they start at)
+      tags: e.tags.map(([from, set]) => [from >= v ? from + 1 : from, set]),
+    },
+    v,
+  };
+}
+
+/** Distance from (x, z) to a line's segment that starts at coordinate `i`. */
+function segmentDistance(pts: number[], i: number, x: number, z: number) {
+  const [ax, az] = [pts[i], pts[i + 1]];
+  const [dx, dz] = [pts[i + 2] - ax, pts[i + 3] - az];
+  const k = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+  const t = Math.max(0, Math.min(1, k));
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+}
+
+/** Whether (x, z) lies within `reach` m of a line. */
+function onLine(pts: number[], x: number, z: number, reach: number): boolean {
+  for (let i = 0; i + 3 < pts.length; i += 2)
+    if (segmentDistance(pts, i, x, z) < reach) return true;
+  return false;
+}
+
+/** Whether a lane that ends at (x, z) comes in to an edge there: to a slip road only at its ends. */
+function meets({ pts, kind }: EdgeData, x: number, z: number): boolean {
+  if (!kind.startsWith('motorway')) return onLine(pts, x, z, 0.5);
+  return [0, pts.length - 2].some(
+    (k) => Math.hypot(pts[k] - x, pts[k + 1] - z) < 0.5,
+  );
+}
+
+/** A plain street's tag set: nothing the open data says about it. */
+const PLAIN_TAGS = net.tagSets.findIndex((t) => !Object.keys(t).length);
+
 /**
  * An edge without its bridges: the v1 map has its own there, and the network's deck stood over them. The road runs up to
  * each end of one and hands over to its v1 deck in line.
@@ -1240,21 +1312,12 @@ function offBridges(e: EdgeData): EdgeData[] {
   let from = 0;
   const cut = (to: number) => {
     if (to > from)
-      out.push({
-        ...e,
-        id: `${e.id}/${out.length}`,
-        pts: e.pts.slice(from * 2, to * 2 + 2),
-        nodes: [
+      out.push(
+        piece(e, `${e.id}/${out.length}`, from, to, [
           from ? cutNode-- : e.nodes[0],
           to < segments ? cutNode-- : e.nodes[1],
-        ],
-        // (tag runs count its segments from its start)
-        tags: e.tags
-          .filter(
-            ([at], i) => at < to && (e.tags[i + 1]?.[0] ?? segments) > from,
-          )
-          .map(([at, set]) => [Math.max(0, at - from), set]),
-      });
+        ]),
+      );
   };
   e.tags.forEach(([at, set], i) => {
     if (!isBridge(set)) return;
@@ -1274,20 +1337,174 @@ const A2_FRONTAGE = [4, 5, 6, 7].map((i) => `33001984.${i}`);
 /** A street of Ilinden's. */
 const inIlinden = (e: EdgeData): boolean => within(ILINDEN, e.pts[0], e.pts[1]);
 
-const edges = net.edges
+const cutEdges = net.edges
   .map((e) => (e.id === LAYBY ? { ...e, kind: 'motorway_link' } : e))
   .map((e) =>
     e.id !== V1_LEAVES && inV1Block(e.pts) ? (upToV1Block(e) ?? e) : e,
   )
   .flatMap((e) => (inIlinden(e) || isMotorway(e) ? offBridges(e) : [e]));
 
-/** The new ends of the edges cut short at `V1_BLOCK`. */
-const stubEnds = edges.flatMap((e): NetworkData['nodes'] => {
-  const n = e.pts.length;
-  return e.nodes.flatMap((id, k): NetworkData['nodes'] =>
-    id < 0 ? [[id, e.pts[k ? n - 2 : 0], e.pts[k ? n - 1 : 1], 0, -1]] : [],
+/** The edges that stay the v1 map's own: the network does not draw them. */
+const v1Edges = new Set(
+  cutEdges
+    .filter(
+      (e) =>
+        V1_KINDS.includes(e.kind) ||
+        V1_LANES.includes(e.id) ||
+        V1_TOWN_LANES.includes(e.id) ||
+        e.tags.some(([, set]) => net.tagSets[set].bridge) ||
+        // (the A2's v1 paving is laid on the same lines: motorway.ts)
+        (!isMotorway(e) && !onV1Tarmac(e.pts)) ||
+        (e.id !== V1_LEAVES && inV1Block(e.pts)),
+    )
+    .map((e) => e.id),
+);
+
+/** A lane left to v1 comes in to a network street on its last metres as the network's own (m): up to, at least. */
+const MOUTH = 16;
+const MOUTH_MIN = 10;
+
+/** The first MOUTH m of a line (under half of a short one: its other end may have a mouth too), undefined if too short. */
+function mouthLine(pts: number[]): number[] | undefined {
+  let all = 0;
+  for (let i = 2; i < pts.length; i += 2)
+    all += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  const to = Math.min(MOUTH, all / 2 - 1);
+  if (to < MOUTH_MIN) return undefined;
+  let length = 0;
+  for (let i = 2; i < pts.length; i += 2) {
+    const [x, z] = [pts[i - 2], pts[i - 1]];
+    const l = Math.hypot(pts[i] - x, pts[i + 1] - z);
+    if (length + l >= to) {
+      const k = (to - length) / l;
+      return [
+        ...pts.slice(0, i),
+        x + (pts[i] - x) * k,
+        z + (pts[i + 1] - z) * k,
+      ];
+    }
+    length += l;
+  }
+  return undefined;
+}
+
+/** A line from its other end. */
+const reversed = (pts: number[]): number[] =>
+  pts.map((_, i) => pts[pts.length - 2 - i + 2 * (i % 2)]);
+
+/**
+ * The streets with a mouth for each paved v1 lane that comes in to them: the network draws the lane's last metres,
+ * so the two meet in a junction of its own (its corners, one asphalt, the tracks of turning cars). The v1 ribbon run up
+ * to the street's edge met it in a straight cut, the street's dirt edge across the mouth.
+ */
+function withMouths(all: EdgeData[]): EdgeData[] {
+  const out = [...all];
+  const mouth = (id: string, node: number, pts: number[]): void => {
+    const line = mouthLine(pts);
+    if (line)
+      out.push({
+        id,
+        kind: 'residential',
+        pts: line,
+        nodes: [node, cutNode--],
+        tags: [[0, PLAIN_TAGS]],
+      });
+  };
+  // the network's own lanes left to v1
+  for (const e of all) {
+    if (!v1Edges.has(e.id) || V1_LANES.includes(e.id)) continue;
+    if (V1_KINDS.includes(e.kind) || inV1Block(e.pts) || !onV1Tarmac(e.pts))
+      continue;
+    for (const end of [0, 1] as const) {
+      const node = e.nodes[end];
+      // (a bridge comes down onto the street: its own deck end)
+      const [, set] = end ? e.tags[e.tags.length - 1] : e.tags[0];
+      if (net.tagSets[set].bridge) continue;
+      if (
+        all.some((o) => o !== e && o.nodes.includes(node) && !v1Edges.has(o.id))
+      )
+        mouth(`${e.id}/m${end}`, node, end ? reversed(e.pts) : e.pts);
+    }
+  }
+  const lanes = (ajvatovciBase.paths ?? []).map((p, i) => ({ p, i }));
+  const paved = lanes.filter(
+    ({ p }) =>
+      p.surface === 'tarmac' &&
+      !p.bridge &&
+      p.width >= 4 &&
+      !p.kind.startsWith('motorway'),
   );
-});
+  /** (an edge of the network's own already runs along the line: that one's junction) */
+  const drawn = (line: number[]) =>
+    out.some((e) =>
+      onLine(e.pts, line[line.length - 2], line[line.length - 1], 1.5),
+    );
+  // the lanes the network has no edge for: their street is cut in two there, at a node of its own
+  const joinLanes = () => {
+    for (const { p, i } of paved)
+      for (const pts of [p.pts, reversed(p.pts)]) {
+        const [x, z] = pts;
+        if (inV1Block([x, z, ...pts.slice(2, 4)])) continue;
+        const line = mouthLine(pts);
+        if (!line || drawn(line)) continue;
+        const k0 = out.findIndex((e) => !v1Edges.has(e.id) && meets(e, x, z));
+        if (k0 < 0) continue;
+        const { e, v } = withPoint(out[k0], x, z);
+        const last = e.pts.length / 2 - 1;
+        let node = v ? e.nodes[1] : e.nodes[0];
+        if (v > 0 && v < last) {
+          node = cutNode--;
+          out.splice(
+            k0,
+            1,
+            piece(e, `${e.id}/a`, 0, v, [e.nodes[0], node]),
+            piece(e, `${e.id}/b`, v, last, [node, e.nodes[1]]),
+          );
+        }
+        mouth(`lane${i}/m`, node, [
+          ...e.pts.slice(v * 2, v * 2 + 2),
+          ...pts.slice(2),
+        ]);
+      }
+  };
+  joinLanes();
+  // a street that ends at such a junction, at the network's bounds: the v1 street it runs on as has its own mouth there
+  for (const m of [...out]) {
+    if (!/\/m\d?$/.test(m.id)) continue;
+    const node = m.nodes[0];
+    const arms = out.filter(
+      (e) => !v1Edges.has(e.id) && e.nodes.includes(node),
+    );
+    if (arms.length !== 2) continue;
+    const [x, z] = m.pts;
+    for (const { p, i } of paved) {
+      if (!onLine(p.pts, x, z, 1)) continue;
+      const { e, v } = withPoint({ ...m, pts: p.pts }, x, z);
+      for (const pts of [
+        e.pts.slice(v * 2),
+        reversed(e.pts.slice(0, v * 2 + 2)),
+      ]) {
+        const line = mouthLine(pts);
+        if (line && !drawn(line))
+          mouth(`run${i}/m`, node, [x, z, ...pts.slice(2)]);
+      }
+    }
+  }
+  joinLanes();
+  return out;
+}
+
+const edges = withMouths(cutEdges);
+
+/** The new nodes: where edges were cut short, cut in two, or end part way along a lane. */
+const newNodes = new Map(
+  edges.flatMap((e) =>
+    e.nodes.flatMap((id, k): [number, NetworkData['nodes'][number]][] => {
+      const at = k ? e.pts.length - 2 : 0;
+      return id < 0 ? [[id, [id, e.pts[at], e.pts[at + 1], 0, -1]]] : [];
+    }),
+  ),
+);
 
 /** Ilinden's dirt lanes: v1's own, off the network's streets. */
 const dirtLanes = (ajvatovciBase.paths ?? []).filter(
@@ -1352,7 +1569,7 @@ export const ajvatovciMap: MapDef = {
   network: withProfile('overV1', {
     data: {
       ...net,
-      nodes: [...net.nodes, ...stubEnds],
+      nodes: [...net.nodes, ...newNodes.values()],
       edges: edges.map((e) =>
         isMotorway(e) ? e : { ...e, surveyWidth: v1Width(e.pts) ?? 5 },
       ),
@@ -1362,13 +1579,7 @@ export const ajvatovciMap: MapDef = {
     patches: edges.flatMap((e): NetworkPatch[] =>
       A2_FRONTAGE.includes(e.id)
         ? [{ op: 'holdLine', edge: e.id }]
-        : V1_KINDS.includes(e.kind) ||
-            V1_LANES.includes(e.id) ||
-            V1_TOWN_LANES.includes(e.id) ||
-            e.tags.some(([, set]) => net.tagSets[set].bridge) ||
-            // (the A2's v1 paving is laid on the same lines: motorway.ts)
-            (!isMotorway(e) && !onV1Tarmac(e.pts)) ||
-            (e.id !== V1_LEAVES && inV1Block(e.pts))
+        : v1Edges.has(e.id)
           ? [{ op: 'dropEdge', edge: e.id }]
           : MAIN_STREETS.includes(e.kind) && inIlinden(e)
             ? [{ op: 'setTemplate', edge: e.id, template: 'mk_main_street' }]
@@ -1380,5 +1591,7 @@ export const ajvatovciMap: MapDef = {
     yards: { box: ILINDEN, main: MAIN_STREETS, lanes: dirtLanes },
     // (a Macedonian village: no kerbed islands where lanes meet)
     islands: false,
+    // (flat village land: less washed away than on a mountain road)
+    wornEdges: 0.22,
   }),
 };

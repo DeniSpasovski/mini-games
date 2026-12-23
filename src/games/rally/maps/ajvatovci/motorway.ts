@@ -7,9 +7,12 @@ import type { PathDef, PropPlacement } from '../shared/types';
 const A2_LANE = 3.5;
 const A2_SHOULDER = [0.4, 2.2];
 const A2_LINK = [2.6, 3.4];
+const A2_LINK_LANE = 4;
 /** A slip road tapers into the carriageway over this length (m), beside it it lies this far over the hard shoulder. */
 const A2_TAPER = 55;
 const A2_LAP = 2.8;
+/** Its lane runs beside the carriageway at most this far before it is that road's third (m). */
+const A2_BESIDE = 150;
 
 /** A line `right(i)` m to the right of a path's (negative: left), point by point. */
 function shiftRight(pts: number[], right: (i: number) => number): number[] {
@@ -27,6 +30,13 @@ function shiftRight(pts: number[], right: (i: number) => number): number[] {
 
 const motorwayLanes = (p: PathDef) => Math.max(2, Math.round(p.width / 3.7));
 
+/** The paved shoulder right of its lanes (m): beside a third, the lane from one slip road to the next, a slip road's. */
+const shoulderRight = (p: PathDef) =>
+  motorwayLanes(p) > 2 ? A2_LINK[1] - A2_LINK_LANE / 2 : A2_SHOULDER[1];
+/** A carriageway's paving to the right of its line (m), which runs in the middle of two lanes: a third is on the right. */
+const rightHalf = (p: PathDef) =>
+  (motorwayLanes(p) - 1) * A2_LANE + shoulderRight(p);
+
 /** The same line with a point at least every `step` m (its own points kept). */
 function densify(pts: number[], step: number): number[] {
   const out = [pts[0], pts[1]];
@@ -42,9 +52,9 @@ function densify(pts: number[], step: number): number[] {
   return out;
 }
 
-/** The nearest place on a path within `reach` m: how far right of it (x, z) lies, and its direction there. */
+/** The nearest place on a path within `reach` m: how far right of it (x, z) lies, its direction there, how far past its end. */
 function nearestOn(pts: number[], x: number, z: number, reach: number) {
-  let best: { right: number; tx: number; tz: number } | undefined;
+  let best: { right: number; tx: number; tz: number; past: number } | undefined;
   let d = reach;
   for (let i = 0; i + 3 < pts.length; i += 2) {
     const [ax, az] = [pts[i], pts[i + 1]];
@@ -54,7 +64,12 @@ function nearestOn(pts: number[], x: number, z: number, reach: number) {
     const [ox, oz] = [x - ax - tx * s, z - az - tz * s];
     if (Math.hypot(ox, oz) >= d) continue;
     d = Math.hypot(ox, oz);
-    best = { right: oz * tx - ox * tz, tx, tz };
+    best = {
+      right: oz * tx - ox * tz,
+      tx,
+      tz,
+      past: Math.abs(ox * tx + oz * tz),
+    };
   }
   return best;
 }
@@ -71,22 +86,29 @@ function besideCarriageway(link: PathDef, main: PathDef[]): PathDef {
     const [x, z] = [pts[i * 2], pts[i * 2 + 1]];
     let need = 0;
     for (const m of main) {
-      const half = (motorwayLanes(m) * A2_LANE) / 2 + A2_SHOULDER[1];
+      const half = rightHalf(m);
       const at = nearestOn(m.pts, x, z, half + A2_LINK[0]);
-      if (!at) continue;
+      if (!at || at.past > 1) continue;
       const k = Math.min(n - 2, i) * 2;
       const [dx, dz] = [pts[k + 2] - pts[k], pts[k + 3] - pts[k + 1]];
       if (dx * at.tx + dz * at.tz < 0.7 * Math.hypot(dx, dz)) continue;
       // (from its end on the carriageway, the merge)
       let merge = Infinity;
-      for (const q of [0, n * 2 - 2])
-        if (nearestOn(m.pts, pts[q], pts[q + 1], 1))
-          merge = Math.min(merge, Math.hypot(x - pts[q], z - pts[q + 1]));
+      let beside = half + A2_LINK[0] - A2_LAP;
+      for (const q of [0, n * 2 - 2]) {
+        const [ex, ez] = [pts[q], pts[q + 1]];
+        // (none where its lane runs on as the carriageway's third: edge to edge with that)
+        const on = main.find(
+          (o) =>
+            motorwayLanes(o) > motorwayLanes(m) && nearestOn(o.pts, ex, ez, 1),
+        );
+        const d = Math.hypot(x - ex, z - ez);
+        if (on) {
+          if (d < A2_BESIDE) beside = rightHalf(on) - A2_LINK[1];
+        } else if (nearestOn(m.pts, ex, ez, 1)) merge = Math.min(merge, d);
+      }
       const f = smoothstep(0, A2_TAPER, merge);
-      need = Math.max(
-        need,
-        half + A2_LINK[0] * (2 * f - 1) - A2_LAP - at.right,
-      );
+      need = Math.max(need, beside + A2_LINK[0] * (2 * f - 2) - at.right);
     }
     return need;
   });
@@ -136,11 +158,12 @@ export function motorwayPaths(paths: PathDef[]): PathDef[] {
       };
     }
     if (!main.includes(p)) return p;
-    const [inner, outer] = A2_SHOULDER;
+    const left = A2_LANE + A2_SHOULDER[0];
+    const right = rightHalf(p);
     return {
       ...p,
-      pts: shiftRight(p.pts, () => (outer - inner) / 2),
-      width: motorwayLanes(p) * A2_LANE + inner + outer,
+      pts: shiftRight(p.pts, () => (right - left) / 2),
+      width: left + right,
     };
   });
 }

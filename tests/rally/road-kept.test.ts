@@ -13,8 +13,12 @@ import type {
   GroundSample,
   StaticCollider,
 } from '../../src/games/rally/physics/types';
-import { ST_GROUND, worldT } from '../../src/games/rally/world/v2/network';
-import { inPolygon } from '../../src/games/rally/world/v2/alignment';
+import {
+  ST_GROUND,
+  type Way,
+  worldT,
+} from '../../src/games/rally/world/v2/network';
+import { inPolygon, pointAt } from '../../src/games/rally/world/v2/alignment';
 import { turnsOf } from '../../src/games/rally/world/v2/turn-tracks';
 import { World } from '../../src/games/rally/world/world';
 
@@ -161,6 +165,39 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
         !turns.some((t) => t.line.some(([x, z]) => inPolygon(j.poly, x, z))),
     );
     expect(bare.map((j) => [j.minX, j.minZ])).toEqual([]);
+  });
+
+  test('a slip road whose lane runs on as the third is flush with it', () => {
+    let n = 0;
+    for (const w of v2.gen.net!.ways)
+      for (const end of [0, 1] as const) {
+        if (w.laneOn?.[end] === undefined) continue;
+        n++;
+        const node = v2.gen.net!.nodes.get(w.nodes[end])!;
+        const on = node.ends.find((e) => e.way.sec.lanesF > 2)!;
+        const edge = ({ way, atEnd }: { way: Way; atEnd: boolean }) => {
+          const p = { x: 0, z: 0, tx: 0, tz: 0 };
+          pointAt(way.al, atEnd ? way.al.length : 0, p);
+          const t = -way.sec.paveR;
+          return [p.x + p.tz * t, p.z - p.tx * t, p.tx, p.tz];
+        };
+        const [a, b] = [edge({ way: w, atEnd: end === 1 }), edge(on)];
+        // (how far one edge stands off the other, across the road)
+        const step = (a[0] - b[0]) * b[3] - (a[1] - b[1]) * b[2];
+        expect(Math.abs(step)).toBeLessThan(0.25);
+      }
+    expect(n).toBe(5);
+  });
+
+  test('a lane left to v1 meets its street in a junction', () => {
+    const net = v2.gen.net!;
+    const stubs = net.ways.filter((w) => /\/m\d?$/.test(w.id));
+    expect(stubs.length).toBeGreaterThan(25);
+    const joined = stubs.filter((w) =>
+      net.junctions.some((j) => j.arms.some((a) => a.way === w)),
+    );
+    // (one runs on round a bend into the street it meets)
+    expect(stubs.length - joined.length).toBeLessThan(2);
   });
 });
 
