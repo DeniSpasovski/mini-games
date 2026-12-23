@@ -13,6 +13,8 @@ export type RoadRules = Pick<
   | 'carvedLand'
   | 'sideMouths'
   | 'throughJunctions'
+  | 'stageKept'
+  | 'pathsKept'
   | 'islands'
   | 'goreHatch'
 >;
@@ -38,6 +40,18 @@ export const ROAD_PROFILES = {
     carvedLand: true,
     sideMouths: true,
     throughJunctions: true,
+    islands: true,
+  },
+  /**
+   * A released v1 map moved onto the network (Ajvatovci): its stage road and far roads stay as they were, the network
+   * draws the side roads and junctions round the stage.
+   */
+  overV1: {
+    stageRibbon: true,
+    stageKept: true,
+    pathsKept: true,
+    carvedLand: true,
+    sideMouths: true,
     islands: true,
   },
 } satisfies Record<string, RoadRules>;
