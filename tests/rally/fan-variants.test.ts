@@ -48,7 +48,7 @@ describe('the crowd dresses for the air', () => {
     expect(winter.map((p) => p.name)).toEqual(
       PEOPLE_CAST.map((p) => p.name).filter((n) => n.startsWith('winter_')),
     );
-    expect(COLD_CAST.length).toBe(8);
+    expect(COLD_CAST.length).toBe(9);
   });
 
   test('18 deg and up: as placed', () => {

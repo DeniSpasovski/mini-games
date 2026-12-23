@@ -1,5 +1,11 @@
 import { SPECTATOR_CAST } from '../catalog';
-import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Matrix4,
+  Vector3,
+} from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PEOPLE_CAST, type CastPerson } from '../../engine/people-cast.data';
 import { dataView } from '../../../../shared/data-bin';
@@ -22,7 +28,10 @@ await MeshoptDecoder.ready;
 export const CAST_SIZE = SPECTATOR_CAST;
 /** Who turns out on a cold day: the two jacket wearers of the everyday cast and the winter people. */
 export const COLD_CAST: readonly number[] = PEOPLE_CAST.flatMap((p, i) =>
-  p.name === 'jacket' || p.name === 'hoodie' || p.name.startsWith('winter_')
+  p.name === 'jacket' ||
+  p.name === 'hoodie' ||
+  p.name === 'hoodman' ||
+  p.name.startsWith('winter_')
     ? [i]
     : [],
 );
@@ -47,6 +56,8 @@ interface CastMesh {
   index: Uint16Array;
   bone: Uint8Array;
   weight: Uint8Array;
+  /** Cloth: 1 = top, 2 = trousers. */
+  zone: Uint8Array;
 }
 
 const meshes = new Map<number, CastMesh>();
@@ -85,6 +96,7 @@ function mesh(i: number, lod: number): CastMesh {
     index: new Uint16Array(indexBytes.buffer),
     bone: new Uint8Array(n * 4),
     weight: new Uint8Array(n * 4),
+    zone: new Uint8Array(n),
   };
   for (let k = 0; k < n; k++) {
     const at = k * STRIDE;
@@ -93,6 +105,7 @@ function mesh(i: number, lod: number): CastMesh {
         lo[c] + (size[c] * v.getUint16(at + c * 2, true)) / 65535;
       m.nor[k * 3 + c] = v.getInt8(at + 12 + c) / 127;
     }
+    m.zone[k] = v.getUint8(at + 6);
     m.uv[k * 2] = v.getUint16(at + 8, true);
     m.uv[k * 2 + 1] = v.getUint16(at + 10, true);
     for (let c = 0; c < 4; c++) {
@@ -306,6 +319,42 @@ export function headTurnAttribute(
     out[k * 3 + 2] = Math.round(Math.min(1, head) * 32767);
   }
   return new BufferAttribute(out, 3, true);
+}
+
+/** Other colours for a person's top and trousers (absent = their own). */
+export interface Wear {
+  top?: string;
+  legs?: string;
+}
+
+const luma = (c: Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+
+/**
+ * The `wear` attribute of a figure (engine/people-skin-material.ts): per vertex the new colour over the garment's own
+ * brightness (1/32 scale), alpha = recoloured. Folds, seams and patterns stay, without a material per colour.
+ */
+export function wearAttribute(
+  i: number,
+  lod: number,
+  wear: Wear = {},
+): BufferAttribute {
+  const m = mesh(i, lod);
+  const { colors } = PEOPLE_CAST[i];
+  const of = (colour: string | undefined, own: string): number[] | null => {
+    if (!colour) return null;
+    const ref = Math.max(luma(new Color(own)), 0.012);
+    const c = new Color(colour);
+    return [c.r, c.g, c.b].map((v) =>
+      Math.round(Math.min(1, v / ref / 32) * 65535),
+    );
+  };
+  const by = [null, of(wear.top, colors.torso), of(wear.legs, colors.legs)];
+  const out = new Uint16Array(m.n * 4);
+  for (let k = 0; k < m.n; k++) {
+    const tint = by[m.zone[k]];
+    if (tint) out.set([...tint, 65535], k * 4);
+  }
+  return new BufferAttribute(out, 4, true);
 }
 
 /** The posed figure of a person at a level of detail (0 = close up, 1 = mid range), in the pelvis frame. */

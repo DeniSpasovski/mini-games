@@ -658,7 +658,7 @@ function showSpectators(reframe: boolean): void {
       0,
       -Math.floor(i / cols) * 2,
     );
-    for (const part of spectatorFigure(f.who, f.pose, lod, new Rng(seed))
+    for (const part of spectatorFigure(f.who, f.pose, lod, new Rng(seed + i))
       .parts) {
       const mat = state.wire ? wireCopy(part.material) : part.material;
       if (mat !== part.material) mats.push(mat);

@@ -457,7 +457,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **People** (`assets/builders/people.ts`; credits `THIRD-PARTY.md`): close up (LOD 0 / 1) a person is one of the MakeHuman cast (`people-cast.ts`:
   13 bones + 2 collarbones, one WebP atlas, brows and scalp painted in; posed by `people-body.ts`), baked by `scripts/people/cast.py` (MPFB; `cast_list.py`)
   and `pack-cast.mjs` (`people-cast.data.ts`, ~9 MB). LOD 2 / 3 are code-built stand-ins in their colours. Test `people`.
-  - **Spectators**: `variant % 14` = person, `% 8` = pose, from 60 in jackets. Low fans (`settleLowFan`) sit only on falling ground, else squat; only
+  - **Spectators**: `variant % 15` = person, `% 8` = pose, from 60 in jackets; tops and trousers vary (`wear`). Low fans (`settleLowFan`) sit only on falling ground, else squat; only
     their heads follow the car. `dressForAir` (stage `temps`): under 18 deg C no bare arms or legs, under 8 deg C jackets. **Staff**: kit is baked neutral
     with a mask (`scripts/people/uniform.py`), painted by `castMaterial`. **Visitors**: 12 personas. Only the seated crews still use `people-tailor.ts`.
   - The two detailed levels are `lazy` (`LodSpec.lazy`, tens of ms per person) and built in workers (`people-worker.ts`, `people-pool.ts`: geometry only, each
