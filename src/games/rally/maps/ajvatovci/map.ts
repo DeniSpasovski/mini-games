@@ -365,28 +365,49 @@ const canalGrowth = (): ScatterRule[] => {
 };
 
 /**
- * Two village lanes that lay half on the lane beside them, up to a metre above or below it: their first points, moved
- * clear of it (the rest of the lane follows from the point numbered here).
+ * Village lanes that are not as the open data has them, by the point theirs start at there: their first points, then its
+ * own from point `from` on. The lane from the northwest comes in to the main one first, the field track 9 m further on
+ * (the data has the two the other way round). The third lay half on the lane beside it, up to a metre above it.
  */
-const CLEAR_LANES = [
+const VILLAGE_LANES: {
+  start: [number, number];
+  pts: number[];
+  from: number;
+  as?: Partial<PathDef>;
+}[] = [
   {
-    pts: [
-      1055.4, -276.1, 1053, -280.5, 1049.5, -284.3, 1044.5, -287.5, 1037.5,
-      -290.2,
-    ],
+    start: [1055.4, -276.1],
+    pts: [1046.3, -277.9, 1043.6, -282.8, 1040.9, -286.7, 1037.5, -290.2],
     from: 2,
+    as: { width: 4 },
   },
   {
+    start: [1046.3, -277.9],
+    pts: [1055.2, -276.1, 1059, -268.5, 1066.4, -258.5],
+    from: 2,
+    as: { kind: 'track', surface: 'dirt', width: 3 },
+  },
+  {
+    start: [1120.1, -284.1],
     pts: [1120.1, -284.1, 1127, -288.4, 1151.5, -299.2, 1153.8, -302.2],
     from: 3,
   },
 ];
 
-const clearOf = (p: PathDef): PathDef => {
-  const lane = CLEAR_LANES.find(
-    ({ pts }) => pts[0] === p.pts[0] && pts[1] === p.pts[1],
+/** The field track's end by the village road is a lane (its last points). */
+const TRACK_LANE = 4;
+
+const villageLane = (p: PathDef): PathDef[] => {
+  const lane = VILLAGE_LANES.find(
+    ({ start: [x, z] }) => Math.hypot(p.pts[0] - x, p.pts[1] - z) < 0.1,
   );
-  return lane ? { ...p, pts: [...lane.pts, ...p.pts.slice(lane.from * 2)] } : p;
+  if (!lane) return [p];
+  const pts = [...lane.pts, ...p.pts.slice(lane.from * 2)];
+  if (lane.as?.surface !== 'dirt') return [{ ...p, ...lane.as, pts }];
+  return [
+    { ...p, ...lane.as, pts: pts.slice(0, 2 - TRACK_LANE * 2) },
+    { ...p, pts: pts.slice(-TRACK_LANE * 2) },
+  ];
 };
 
 /** Ilinden's streets (x0, z0, x1, z1), south of the A2 and the railway; the main ones have kerbs and sidewalks. */
@@ -577,7 +598,7 @@ export const ajvatovciBase: MapDef = {
     // The baker leaves the rest of a way the stage follows for a stretch ("branch") unjoined (`junction: false`);
     // these are joined to the stage road: the one leaving the bend at (1688, -268) (bales still block the way straight
     // on) and the street south off the village road at 3 250 m (1233, -146).
-    ...motorwayPaths(data.paths as PathDef[]).map((p) =>
+    ...motorwayPaths(data.paths as PathDef[]).flatMap((p) =>
       p.junction === false &&
       [
         [1687.6, -268.3],
@@ -592,7 +613,7 @@ export const ajvatovciBase: MapDef = {
           // Its railings stood on the street's deck and in the mouth of the side street at its end)
           p.kind === 'path' && p.bridge
           ? { ...p, bridge: false }
-          : clearOf(p),
+          : villageLane(p),
     ),
     // The road behind the start line: links the stage road to the A2 slip-road junction (the baked route starts at the line).
     {
@@ -1197,7 +1218,6 @@ const HILL_ROAD = [
  * house or a garden, and two of the village's that lay on the lane beside them.
  */
 const PATH_LANES = [
-  's lanes with corners the network rounds off the v1 lane and into a house or a garden: v1',
   '239175521.3',
   '239175499.0',
   '660597438.0',
@@ -1216,11 +1236,9 @@ const PATH_LANES = [
 
 /**
  * A knot of lanes braided over steps in the village ground (x0, z0, x1, z1): junctions a few metres apart at different
- * heights, where the paving tore on the mapped lines. Every lane reaching into it is drawn on its v1 path too, but for
- * the one that only starts there and runs north (`KNOT_LEAVES`).
+ * heights, where the paving tore on the mapped lines. Every lane reaching into it is drawn on its v1 path too.
  */
 const KNOT = [1000, -340, 1140, -250];
-const KNOT_LEAVES = '239175476.0';
 
 /** Whether a network edge reaches into `KNOT`. */
 function inKnot(pts: number[]): boolean {
@@ -1321,7 +1339,7 @@ const v1Edges = new Set(
         e.tags.some(([, set]) => net.tagSets[set].bridge) ||
         // (the A2's v1 paving is laid on the same lines: motorway.ts)
         (!isMotorway(e) && !onV1Tarmac(e.pts)) ||
-        (e.id !== KNOT_LEAVES && inKnot(e.pts)),
+        inKnot(e.pts),
     )
     .map((e) => e.id),
 );
@@ -1474,6 +1492,27 @@ const edges = withMouths(
   ),
 );
 
+/**
+ * A slip road that comes in to a street is the streets' asphalt, one road with the junction it ends in: in the
+ * motorway's darker one they met in a straight cut across it. Its seam runs along the carriageway's edge instead.
+ */
+const slipRoads = edges
+  .filter(
+    (e) =>
+      e.kind === 'motorway_link' &&
+      edges.some(
+        (o) =>
+          isDrawn(o) &&
+          !isMotorway(o) &&
+          o.nodes.some((n) => e.nodes.includes(n)),
+      ),
+  )
+  .map((e): NetworkPatch => ({
+    op: 'setProps',
+    edge: e.id,
+    material: 'road_tarmac',
+  }));
+
 /** The new nodes: where edges were cut short, cut in two, or end part way along a lane. */
 const newNodes = new Map(
   edges.flatMap((e) =>
@@ -1554,15 +1593,18 @@ export const ajvatovciMap: MapDef = {
       // (the v1 route's own control points: the stage road stays where it was, to the centimetre)
       stage: { ...net.stage, cps: data.route as [number, number][] },
     },
-    patches: edges.flatMap((e): NetworkPatch[] =>
-      A2_FRONTAGE.includes(e.id) || e.id.startsWith(PATH_STREET)
-        ? [{ op: 'holdLine', edge: e.id }]
-        : v1Edges.has(e.id)
-          ? [{ op: 'dropEdge', edge: e.id }]
-          : MAIN_STREETS.includes(e.kind) && inIlinden(e)
-            ? [{ op: 'setTemplate', edge: e.id, template: 'mk_main_street' }]
-            : [],
-    ),
+    patches: [
+      ...slipRoads,
+      ...edges.flatMap((e): NetworkPatch[] =>
+        A2_FRONTAGE.includes(e.id) || e.id.startsWith(PATH_STREET)
+          ? [{ op: 'holdLine', edge: e.id }]
+          : v1Edges.has(e.id)
+            ? [{ op: 'dropEdge', edge: e.id }]
+            : MAIN_STREETS.includes(e.kind) && inIlinden(e)
+              ? [{ op: 'setTemplate', edge: e.id, template: 'mk_main_street' }]
+              : [],
+      ),
+    ],
     pack: 'mk-rural',
     zebras: net.crossings,
     laneMouths,
