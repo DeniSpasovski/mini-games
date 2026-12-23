@@ -400,7 +400,8 @@ export function applyRoadSurface(
             `#include <lights_pars_begin>\n${ROAD_LITTER_GLSL}`,
           );
       }
-      // Junction blend: the same asphalt laid by world XZ, mixed in by `jw` (colour, normal, roughness, tone).
+      // Junction blend: the same asphalt laid by world XZ, mixed in by `jw` (colour, normal, roughness, tone), under
+      // the road's own tint (`diffuse`): without it every mouth and edge it fades into was a paler strip.
       const j = !!js;
       if (js) {
         shader.uniforms.jSet = { value: junctionLayers(junction!, js, id, s) };
@@ -446,7 +447,7 @@ export function applyRoadSurface(
             ${
               j
                 ? `if ( vJw > 0.0 ) {
-              diffuseColor.rgb = mix( diffuseColor.rgb, sRGBTransferEOTF( texture( jSet, vec3( vJXZ / jLen, 0.0 ) ) ).rgb, vJw );
+              diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * sRGBTransferEOTF( texture( jSet, vec3( vJXZ / jLen, 0.0 ) ) ).rgb, vJw );
               float rsJ = 0.6 * rsNoise( vJXZ / 9.0 ) + 0.4 * rsNoise( vJXZ / 2.7 + 7.1 );
               rsK = mix( rsK, 0.5 * rsJ - 0.25, vJw );
             }`
