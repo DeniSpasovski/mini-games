@@ -7,7 +7,7 @@ import {
   namePlateTexture,
 } from '../../engine/structure-textures';
 import { sampleAt } from './alignment';
-import { type NetField, ROAD_UNDER } from './field';
+import { isLimited, type NetField, ROAD_UNDER } from './field';
 import {
   DECK_DEPTH,
   type Network,
@@ -73,6 +73,7 @@ import {
   chainLink,
   pipeRail,
 } from './mesh-walls';
+import { asphaltStrip, stepsDown, walkStrip } from './mesh-ways';
 
 // --- decks + tunnels ---------------------------------------------------------------------------------------------------------
 
@@ -106,11 +107,306 @@ function deckSides(
   };
 }
 
+/** The asphalt under a junction's paving at a city deck's kerb: this wide, this far under the sidewalk's top (m). */
+const KERB_LAP = 1.5;
+const KERB_UNDER = 0.19;
+
+/** A city deck's end comes down to the street it meets where that lies at most this far under it (m). */
+const DECK_END_DROP = 1.2;
+/** The face under a walk's end there (m). */
+const WALK_END = 0.6;
+/** A sidewalk's height over its street (m). */
+const WALK_RISE = 0.15;
+/** A walk's kerb turns in at such an end with this radius (m), drawn in these steps from it. */
+const WALK_CORNER = 1.9;
+const WALK_CORNER_AT = [0.05, 0.15, 0.35, 0.65, 1, 1.4, 1.9];
+
+/** Its kerb's top stone (m wide). */
+const KERB_TOP = 0.2;
+
+/** A kerb along a line, the streets' own: its face `deep` m down to the paving, its top stone in to (ix, iz). */
+function kerbLine(
+  tiles: Tiles,
+  line: {
+    x: number;
+    y: number;
+    z: number;
+    ix: number;
+    iz: number;
+    d: number;
+  }[],
+  deep = KERB_UNDER,
+): void {
+  const acc = tiles.at('kerb', line[0].x, line[0].z);
+  const v = (q: (typeof line)[number], c: number) =>
+    acc.v(
+      c === 2 ? q.ix : q.x,
+      q.y + (c === 0 ? -deep : 0.004),
+      c === 2 ? q.iz : q.z,
+      q.d / 2,
+      [0, 0.15, 0.35][c],
+      c === 0 ? 0.9 : 1,
+    );
+  for (let k = 1; k < line.length; k++)
+    for (const c of [0, 1])
+      // (seen from either side: its own corners each way, lit from there)
+      for (const [a, b] of [
+        [c, c + 1],
+        [c + 1, c],
+      ])
+        acc.quad(
+          v(line[k - 1], a),
+          v(line[k - 1], b),
+          v(line[k], a),
+          v(line[k], b),
+        );
+}
+
+/**
+ * The street as drawn round a city deck's corner at (x, z), up to DECK_END_DROP under its walk at h m: its lanes, else
+ * its own space.
+ */
+function streetAt(
+  field: NetField,
+  x: number,
+  z: number,
+  h: number,
+): { h: number; lane: boolean } | undefined {
+  const low = h - DECK_END_DROP - WALK_RISE;
+  const hit = field.top(x, z, h + 0.5);
+  if (hit && /^(asphalt|tarmac|paint)/.test(hit.surface) && hit.h > low)
+    return { h: hit.h, lane: true };
+  const own = field.underDrawn(x, z, true);
+  return own !== undefined && own >= low && own <= h + 0.5
+    ? { h: own, lane: false }
+    : undefined;
+}
+
+/** `streetFit`: how far round a point it looks (m), its directions, what the lanes count against the street space. */
+const FIT_RINGS = [0, 0.25, 0.5, 1, 1.5, 2.2, 3];
+const FIT_DIRS = 12;
+const FIT_LANE = 10;
+
+/**
+ * The street carried on to (x, z) where none is drawn: the slope of what is drawn round it, the nearest counting most
+ * (the crossing street climbs to the deck, so the mean of its one known side would lie too low).
+ */
+function streetFit(
+  field: NetField,
+  x: number,
+  z: number,
+  h: number,
+): number | undefined {
+  const at: [number, number, number, number][] = [];
+  let sum = 0;
+  let mx = 0;
+  let mz = 0;
+  let mh = 0;
+  for (const r of FIT_RINGS)
+    for (let k = 0; k < (r ? FIT_DIRS : 1); k++) {
+      const c = (k * 2 * Math.PI) / FIT_DIRS;
+      const dx = Math.cos(c) * r;
+      const dz = Math.sin(c) * r;
+      const q = streetAt(field, x + dx, z + dz, h);
+      if (!q) continue;
+      const g = (q.lane ? FIT_LANE : 1) / (r ** 3 + 0.02);
+      at.push([dx, dz, q.h, g]);
+      sum += g;
+      mx += g * dx;
+      mz += g * dz;
+      mh += g * q.h;
+    }
+  if (!sum) return undefined;
+  mx /= sum;
+  mz /= sum;
+  mh /= sum;
+  let xx = 0.05 * sum;
+  let zz = xx;
+  let xz = 0;
+  let xh = 0;
+  let zh = 0;
+  for (const [dx, dz, q, g] of at) {
+    xx += g * (dx - mx) ** 2;
+    zz += g * (dz - mz) ** 2;
+    xz += g * (dx - mx) * (dz - mz);
+    xh += g * (dx - mx) * (q - mh);
+    zh += g * (dz - mz) * (q - mh);
+  }
+  const det = xx * zz - xz * xz;
+  return mh - (mx * (xh * zz - zh * xz) + mz * (zh * xx - xh * xz)) / det;
+}
+
+/** `streetApron`: its cells (m), how far it reaches under the lanes, past the parapet's line (further where the street
+ * space's own cells fall off to the wall) and past the deck's end, how far under the paving it lies. */
+const APRON_CELL = 0.5;
+const APRON_LAP = 1.5;
+const APRON_OUT = 0.4;
+const APRON_WIDE = 2;
+const APRON_ON = 1.7;
+const APRON_UNDER = 0.02;
+
+/**
+ * The street paved round a city deck's corner, from its parapet's end at m `from` back to the deck's own at `to`: the
+ * lanes' polygon and the street space both stop short of the wall that runs on under it, a pit of half a metre in the
+ * crossing street (6 850 m). Level with the paving round it.
+ */
+function streetApron(
+  net: Network,
+  field: NetField,
+  w: Way,
+  side: 0 | 1,
+  from: number,
+  to: number,
+  edge: number,
+  tiles: Tiles,
+): void {
+  const sg = side === 0 ? 1 : -1;
+  const foot = side === 0 ? w.sec.footL : w.sec.footR;
+  const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+  const across = [pave - APRON_LAP, edge + APRON_WIDE];
+  const nt = Math.ceil((across[1] - across[0]) / APRON_CELL);
+  const ns = Math.max(1, Math.ceil(Math.abs(to - from) / APRON_CELL));
+  const mid = frameAt(w, (from + to) / 2);
+  const acc = tiles.at('junction', ...lat(mid, sg * foot));
+  // (street within 0.3 m: past the parapet's line only there, never out over the cut)
+  const near = (x: number, z: number, h: number) =>
+    [0, 1, 2, 3, 4, 5, 6, 7].some((k) => {
+      const c = (k * Math.PI) / 4;
+      return streetAt(field, x + Math.cos(c) * 0.3, z + Math.sin(c) * 0.3, h);
+    });
+  let prev: (number | undefined)[] | undefined;
+  for (let a = 0; a <= ns; a++) {
+    const on = (Math.abs(to - from) * a) / ns;
+    const fr = frameAt(w, from + Math.sign(to - from) * on);
+    const h = net.surfaceAt(w, fr.i, fr.f, sg * foot);
+    const row: (number | undefined)[] = [];
+    for (let b = 0; b <= nt; b++) {
+      const t = across[0] + ((across[1] - across[0]) * b) / nt;
+      const [x, z] = lat(fr, sg * t);
+      if (t > edge + APRON_OUT && !near(x, z, h)) {
+        row.push(undefined);
+        continue;
+      }
+      const drawn = streetAt(field, x, z, h);
+      let y = drawn?.h;
+      // (none here, or its last cells beside the walk, which fall off under the deck: on from the paving round it)
+      const ease = drawn?.lane ? 0 : drawn ? Math.max(0, 1 - on / 0.6) : 1;
+      if (ease > 0) {
+        const fit = streetFit(field, x, z, h) ?? h - WALK_RISE;
+        y = y === undefined ? fit : y + (fit - y) * ease;
+      }
+      row.push(acc.v(x, (y ?? h) - APRON_UNDER, z, x / TEX, z / TEX));
+    }
+    for (let b = 0; prev && b < nt; b++) {
+      const [p, q, r, u] = [prev[b], prev[b + 1], row[b], row[b + 1]];
+      if (
+        p === undefined ||
+        q === undefined ||
+        r === undefined ||
+        u === undefined
+      )
+        continue;
+      if (sg * (to - from) < 0) acc.quad(r, u, p, q);
+      else acc.quad(p, q, r, u);
+    }
+    prev = row;
+  }
+}
+
+/**
+ * How far a city deck's walk turns its kerb in at m d along the way, its parapet from s0 to s1: its corner at the
+ * crossing street is rounded, in to the parapet's end.
+ */
+function walkCorner(w: Way, d: number, s0: number, s1: number): number {
+  const u = Math.min(
+    s0 < w.cut0 ? d - s0 : Infinity,
+    s1 > w.al.length - w.cut1 ? s1 - d : Infinity,
+  );
+  if (u >= WALK_CORNER) return 0;
+  const q = 1 - Math.max(0, u) / WALK_CORNER;
+  return WALK_CORNER * (1 - Math.sqrt(1 - q * q));
+}
+
+/**
+ * How far a city deck's walk comes down at m d along the way, at its kerb and at its outer side: past the street's cut its end lies
+ * over the crossing street, which may run lower - the walk ramps down to a kerb over it, never an end in the air
+ * (Park Lane bridge, 6 850 m). Never under the street's own paving beside it.
+ */
+function deckEndDrop(
+  net: Network,
+  field: NetField,
+  w: Way,
+  side: 0 | 1,
+  s0: number,
+  s1: number,
+  edge: number,
+): (d: number) => [number, number] {
+  const sg = side === 0 ? 1 : -1;
+  const foot = side === 0 ? w.sec.footL : w.sec.footR;
+  const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+  const walkH = (d: number) => {
+    const fr = frameAt(w, d);
+    return net.surfaceAt(w, fr.i, fr.f, sg * foot);
+  };
+  // (the paving at lateral t, `on` m further along)
+  const paved = (d: number, t: number, on: number, h: number) => {
+    const fr = frameAt(w, d);
+    const [x, z] = lat(fr, sg * t);
+    return streetAt(field, x + fr.tx * on, z + fr.tz * on, h)?.h;
+  };
+  // (what the walk's outer side lies over the street by, a kerb's height taken off: the first paving on past its end)
+  const over = (d: number, ons: number[]) => {
+    const h = walkH(d);
+    for (const on of ons) {
+      let low = Infinity;
+      for (const t of [foot, (foot + edge) / 2, edge])
+        low = Math.min(low, paved(d, t, on, h) ?? Infinity);
+      if (Number.isFinite(low)) return Math.max(0, h - low - WALK_RISE);
+    }
+    return 0;
+  };
+  const ends = [
+    { cut: w.cut0, s: s0, dir: -1 },
+    { cut: w.al.length - w.cut1, s: s1, dir: 1 },
+  ].map((e) => {
+    const len = (e.s - e.cut) * e.dir;
+    const ons = [0.4, 1, 2].map((v) => v * e.dir);
+    return { ...e, len, drop: len < 1 ? 0 : over(e.s, ons) };
+  });
+  return (d) => {
+    for (const { cut, len, drop, dir } of ends) {
+      const u = (d - cut) * dir;
+      if (u <= 0 || drop <= 0) continue;
+      const h = walkH(d);
+      // (its kerb over the paving just out from it, round the corner too)
+      const kerb = pave + walkCorner(w, d, s0, s1) - 0.35;
+      const [kx, kz] = lat(frameAt(w, d), sg * kerb);
+      const own = streetFit(field, kx, kz, h);
+      const inner = own === undefined ? drop : h - own - WALK_RISE;
+      const k = Math.min(1, u / len);
+      return [
+        Math.max(0, Math.min(inner, DECK_END_DROP)) * Math.min(1, 3 * k),
+        // (past the parapet's end the side strip lies on the street, no kerb: down flush with it)
+        u > len + 0.01
+          ? Math.max(drop, over(d, [0])) + WALK_RISE + 0.02
+          : drop * k,
+      ];
+    }
+    return [0, 0];
+  };
+}
+
+/** Whether a row lies in the city street space (its paving beside or under it). */
+function inCity(field: NetField, r: Row): boolean {
+  return field.underDrawn(r.x, r.z, true) !== undefined;
+}
+
 export function decks(
   net: Network,
   field: NetField,
   w: Way,
   parts: Parts,
+  tiles: Tiles,
 ): void {
   // (a bridge with its own survey is built whole from it, `surveyedBridges`)
   if (net.bridgeOf(w)) return;
@@ -245,10 +541,31 @@ export function decks(
     // fascia + parapet per side: the fascia (the slab's side) over the whole deck, the parapet on it open where another
     // road runs alongside at the deck's level (a ramp merging) - an open parapet never opens the side; neither on the
     // median side of twin decks (one structure, `medianDecks`)
+    // (a city street's walk is that street's sidewalk, its jointed slabs - not the structure's bare concrete)
+    const city = !isLimited(w) && deckRows.some((r) => inCity(field, r));
     for (const side of [0, 1] as const) {
       const sg = side === 0 ? 1 : -1;
       const foot = side === 0 ? w.sec.footL : w.sec.footR;
       const edge = side === 0 ? edgeL : edgeR;
+      const parapets = deckParapetRuns(net, field, w, side, i0, i1, s0, s1);
+      const down = city
+        ? deckEndDrop(
+            net,
+            field,
+            w,
+            side,
+            parapets[0]?.[0] ?? s0,
+            parapets[parapets.length - 1]?.[1] ?? s1,
+            edge,
+          )
+        : (): [number, number] => [0, 0];
+      if (city && parapets.length) {
+        const [a, b] = [parapets[0][0], parapets[parapets.length - 1][1]];
+        if (s0 < w.cut0)
+          streetApron(net, field, w, side, a + 0.3, s0 - APRON_ON, edge, tiles);
+        if (s1 > L - w.cut1)
+          streetApron(net, field, w, side, b - 0.3, s1 + APRON_ON, edge, tiles);
+      }
       // the parapet's inner face (past the deck's own sidewalk where the structure is wider than the street)
       const inner = foot + (side === 0 ? wideL : wideR);
       // the map's Jersey barrier for this stretch on the outer side (`wallStyles` barrier): a modern deck edge, the
@@ -275,15 +592,35 @@ export function decks(
         false,
         true,
       )
-        .map(([a, b]) => [Math.max(a, s0), Math.min(b, s1)])
+        // (a city deck's side ends with its parapet: the streets past it are paved to the wall)
+        .map(([a, b]) => [
+          Math.max(a, s0, city && a < w.cut0 ? (parapets[0]?.[0] ?? a) : a),
+          Math.min(
+            b,
+            s1,
+            city && b > L - w.cut1
+              ? (parapets[parapets.length - 1]?.[1] ?? b)
+              : b,
+          ),
+        ])
         .filter(([a, b]) => b - a >= 2)) {
         const fa: { x: number; z: number; bot: number; top: number }[] = [];
         const ba: typeof fa = [];
         const rows: Row[] = [];
-        for (const s of rowsBetween(w, r0, r1)) {
+        // (past the parapet's end it drops to the street in one step, `deckEndDrop`: no sloping sheet of the band)
+        const at = rowsBetween(w, r0, r1);
+        if (city)
+          for (const [e, dir] of [
+            [parapets[0]?.[0], -1],
+            [parapets[parapets.length - 1]?.[1], 1],
+          ] as const)
+            if (e !== undefined && e > r0 + 0.1 && e < r1 - 0.1)
+              at.push(e, e + dir * 0.02);
+        at.sort((a, b) => a - b);
+        for (const s of at) {
           const fr = frameAt(w, s);
           const y = net.surfaceAt(w, fr.i, fr.f, 0);
-          const h = net.surfaceAt(w, fr.i, fr.f, sg * foot);
+          const h = net.surfaceAt(w, fr.i, fr.f, sg * foot) - down(s)[1];
           const [x, z] = lat(fr, sg * edge);
           const [bx, bz] = lat(fr, sg * (edge + SLAB_BAND_OUT));
           fa.push({ x, z, bot: y - DECK_DEPTH, top: h - SLAB_BAND });
@@ -358,6 +695,20 @@ export function decks(
           }
         }
         band.wall(ba, bandCol);
+        // (the strip's own end over the street, past the parapet's)
+        if (city)
+          for (const k of [0, rows.length - 1]) {
+            if (rows[k].d >= w.cut0 && rows[k].d <= L - w.cut1) continue;
+            const r = rows[k];
+            const end = [foot, edge + SLAB_BAND_OUT].map((t) => ({
+              x: r.x + r.tz * sg * t,
+              z: r.z - r.tx * sg * t,
+              bot: r.y - WALK_END,
+              top: r.y - 0.02,
+            }));
+            band.wall(end, bandCol);
+            band.wall([...end].reverse(), bandCol);
+          }
         // (past the street's cut, under a junction: no parapet, the deck's top out to its edge - the junction's paving
         // may stop short of it)
         for (const piece of [
@@ -391,7 +742,19 @@ export function decks(
                 r.z - r.tx * sg * t,
               ]),
             );
-            if (reach.some((t) => t > foot + 0.1)) p.conc.grid(grid, CONC);
+            if (!reach.some((t) => t > foot + 0.1)) continue;
+            if (city && !stepsDown(piece))
+              asphaltStrip(
+                tiles,
+                piece.map((r, k) => ({
+                  ...r,
+                  y: r.y - 0.02,
+                  hw: reach[k] - foot,
+                })),
+                [sg * foot, 0, 0],
+                [sg * foot, 0, sg],
+              );
+            else p.conc.grid(grid, CONC);
           }
         for (const dy of [-SLAB_BAND, 0])
           band.strip(
@@ -404,32 +767,34 @@ export function decks(
       }
       // (a Jersey edge: where no precast barrier stands on the deck - a run cut short - the barrier is cast on it)
       const precast = jersey ? barrierRuns(net, field, w, 1) : [];
-      for (const [r0, r1] of deckParapetRuns(
-        net,
-        field,
-        w,
-        side,
-        i0,
-        i1,
-        s0,
-        s1,
-      )) {
+      for (const [r0, r1] of parapets) {
         const fa: { x: number; z: number; bot: number; top: number }[] = [];
         const pa: typeof fa = [];
         const cap: Row[] = [];
         const walk: Row[] = [];
+        // (the walk's outer side against its kerb: down with the street it ends on)
+        const tilt: number[] = [];
         if (jersey)
           for (const [g0, g1] of gapsOf(r0, r1, precast))
             if (g1 - g0 >= 2) jerseyParapet(net, w, p, side, g0, g1);
-        for (const s of rowsBetween(w, r0, r1)) {
+        const at = rowsBetween(w, r0, r1);
+        if (city)
+          for (const u of WALK_CORNER_AT) {
+            if (r0 < w.cut0) at.push(r0 + u);
+            if (r1 > L - w.cut1) at.push(r1 - u);
+          }
+        at.sort((a, b) => a - b);
+        for (const s of at) {
           const fr = frameAt(w, s);
           const h = net.surfaceAt(w, fr.i, fr.f, sg * foot);
           const [x, z] = lat(fr, sg * edge);
           const [ix, iz] = lat(fr, sg * (inner + PARAPET_IN));
-          fa.push({ x, z, bot: h - 0.05, top: h + capH });
-          pa.push({ x: ix, z: iz, bot: h - 0.05, top: h + capH });
+          const [low, out] = down(s);
+          tilt.push(low - out);
+          fa.push({ x, z, bot: h - out - 0.05, top: h + capH });
+          pa.push({ x: ix, z: iz, bot: h - out - 0.05, top: h + capH });
           cap.push(rowOf(fr, h + capH, sideShift(fr, side)));
-          walk.push(rowOf(fr, h, sideShift(fr, side)));
+          walk.push(rowOf(fr, h - low, sideShift(fr, side)));
         }
         sFace.wall(fa, sCol);
         sFace.wall(pa, sCol);
@@ -450,57 +815,116 @@ export function decks(
           sCol,
           false,
         );
-        if (inner > foot + 0.05) {
+        const wide = inner > foot + 0.05;
+        if (wide || (city && w.tpl.sidewalkW > 0)) {
           const far = inner + PARAPET_IN;
           // (under a junction's pavement the deck's walk is the part the street's own paving and sidewalk leave
           // free, over a drop only: the junction's asphalt reaches past the section's foot at a turned end, and over
           // the earth behind an abutment the ground carries on - no grey slab on the lane or the bank, Myrtle Ave's
           // NE corner)
+          // (one walk from end to end: the row between the two kinds is shared, no gap in it down to the abutment,
+          // the bridge at 6 850 m)
           const under = (r: Row) => r.d < w.cut0 || r.d > L - w.cut1;
-          const open = walk.filter((r) => !under(r));
-          if (open.length >= 2)
-            p.conc.strip(
-              open,
-              [sg * foot, 0, 0],
-              [sg * far, 0, 0],
-              CONC,
-              false,
+          const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
+          const round = (d: number) => (city ? walkCorner(w, d, r0, r1) : 0);
+          const endsOf = (r: Row, cut: boolean): [number, number] => {
+            if (!cut) return [foot, wide ? far : foot];
+            const at = (t: number) => {
+              const l = sg * t;
+              return [r.x + r.tz * l, r.z - r.tx * l] as const;
+            };
+            // (past the paving: no asphalt, no sidewalk of the street's - a city street's own is not drawn past its cut:
+            // the walk from the kerb on, a hair under a corner's, no hole beside it at 6 885 m)
+            let t = city ? Math.min(far, pave + round(r.d)) : foot;
+            for (; t < far; t += DECK_TOP_STEP) {
+              const top = field.top(...at(t));
+              if (!top || top.h < r.y - 1.5 || top.surface === 'grass') break;
+              if (city && (top.surface === 'concrete' || top.h < r.y - 0.05))
+                break;
+              if (!/^(asphalt|tarmac|paint|concrete)/.test(top.surface)) break;
+            }
+            let u = t;
+            for (; u + DECK_TOP_STEP <= far; u += DECK_TOP_STEP)
+              if (field.ground(...at(u + DECK_TOP_STEP)) > r.y - DECK_TOP_DROP)
+                break;
+            // (a city street's all the way to the parapet: no slit or pit left beside it)
+            if (city) u = far;
+            return [Math.min(t, far), u > t ? u : t];
+          };
+          for (let k = 1; k < walk.length; k++) {
+            const pair = [walk[k - 1], walk[k]];
+            const cut = pair.map(under);
+            // (a city street's: the whole piece either side of its cut, under its own sidewalk's end)
+            const low = city && (cut[0] || cut[1]);
+            const ends = pair.map((r, q) => endsOf(r, cut[q] || low));
+            if (Math.max(...ends.map(([a, b]) => b - a)) <= 0.1) continue;
+            const rows = pair.map((r, q) => ({
+              ...r,
+              x: r.x + r.tz * sg * ends[q][0],
+              y: r.y - (low ? 0.01 : 0),
+              z: r.z - r.tx * sg * ends[q][0],
+              hw: ends[q][1] - ends[q][0],
+            }));
+            if (!city || stepsDown(rows))
+              p.conc.strip(rows, [0, 0, 0], [0, 0, sg], CONC, false);
+            else
+              walkStrip(
+                tiles,
+                rows,
+                [0, 0, 0],
+                [0, 0, sg],
+                [tilt[k - 1], tilt[k]],
+              );
+            // (and the street's asphalt out to that walk, under the junction's, which may stop short of it; the walk's
+            // edge a kerb over it)
+            if (!low || stepsDown(rows)) continue;
+            asphaltStrip(
+              tiles,
+              pair.map((r, q) => ({ ...r, hw: ends[q][0] })),
+              [sg * (pave - KERB_LAP), -KERB_UNDER, 0],
+              [0, -KERB_UNDER, sg],
             );
-          for (const piece of [
-            walk.filter((r) => r.d < w.cut0),
-            walk.filter((r) => r.d > L - w.cut1),
-          ]) {
-            if (piece.length < 2) continue;
-            const ends = piece.map((r): [number, number] => {
-              const at = (t: number) => {
-                const l = sg * t;
-                return [r.x + r.tz * l, r.z - r.tx * l] as const;
-              };
-              let t = foot;
-              // (past the paving: no asphalt, no sidewalk of the street's)
-              for (; t < far; t += DECK_TOP_STEP) {
-                const top = field.top(...at(t));
-                if (!top || top.h < r.y - 1.5 || top.surface === 'grass') break;
-                if (!/^(asphalt|tarmac|paint|concrete)/.test(top.surface))
-                  break;
-              }
-              let u = t;
-              for (; u + DECK_TOP_STEP <= far; u += DECK_TOP_STEP)
-                if (
-                  field.ground(...at(u + DECK_TOP_STEP)) >
-                  r.y - DECK_TOP_DROP
-                )
-                  break;
-              return [Math.min(t, far), u > t ? u : t];
-            });
-            const grid = piece.map((r, k): [number, number, number][] =>
-              ends[k].map((t): [number, number, number] => [
-                r.x + r.tz * sg * t,
-                r.y,
-                r.z - r.tx * sg * t,
-              ]),
+            kerbLine(
+              tiles,
+              rows.map((r) => ({
+                ...r,
+                ix: r.x + r.tz * sg * KERB_TOP,
+                iz: r.z - r.tx * sg * KERB_TOP,
+              })),
+              // (down to the crossing street where that falls away under its end)
+              WALK_END,
             );
-            if (ends.some(([a, b]) => b > a + 0.1)) p.conc.grid(grid, CONC);
+            // (its end over the crossing street closed down to it)
+            for (const q of [
+              k === 1 ? 0 : -1,
+              k === walk.length - 1 ? 1 : -1,
+            ]) {
+              if (q < 0 || !cut[q]) continue;
+              const r = rows[q];
+              const face = [0, r.hw].map((t) => {
+                const top = r.y + (t ? tilt[k - 1 + q] : 0);
+                return {
+                  x: r.x + r.tz * sg * t,
+                  z: r.z - r.tx * sg * t,
+                  bot: top - WALK_END,
+                  top,
+                };
+              });
+              // (its top stone in from the end)
+              const on = q ? -KERB_TOP : KERB_TOP;
+              kerbLine(
+                tiles,
+                face.map((f) => ({
+                  x: f.x,
+                  y: f.top,
+                  z: f.z,
+                  ix: f.x + r.tx * on,
+                  iz: f.z + r.tz * on,
+                  d: Math.hypot(f.x - face[0].x, f.z - face[0].z),
+                })),
+                WALK_END,
+              );
+            }
           }
         }
         // coping: the cap standing out over the parapet's outer face, its lip face below

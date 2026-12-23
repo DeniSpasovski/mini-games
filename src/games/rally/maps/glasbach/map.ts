@@ -478,6 +478,7 @@ export const glasbachMap: MapDef = {
     // aerial 2024)
     islands: { except: [[-350, 1478, -322, 1508]] },
     leanIslands: true,
+    wallsPastMouths: true,
     // paved junctions worn by the cars through them: one road's surface runs on, faint tracks turning off it
     wornJunctions: true,
     // the wide mouth of the side road behind the start (./junction)

@@ -35,7 +35,7 @@ import {
   deckJoints,
   paintedGores,
   islandRings,
-  tracedLines,
+  aerialLines,
   paintedMedians,
   stageLines,
   turnArrows,
@@ -155,7 +155,7 @@ export function* netMeshJob(
     turnArrows(net, field, w, tiles);
     walls(net, field, w, parts, tiles);
     hallColumns(net, w, parts);
-    decks(net, field, w, parts);
+    decks(net, field, w, parts, tiles);
     medianDecks(net, w, parts);
     pairSlabs(net, w, parts);
     tunnel(net, field, w, parts, tiles);
@@ -222,7 +222,7 @@ export function* netMeshJob(
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
   islandRings(net, field, tiles);
-  tracedLines(net, field, tiles);
+  aerialLines(net, field, tiles);
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
   for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);

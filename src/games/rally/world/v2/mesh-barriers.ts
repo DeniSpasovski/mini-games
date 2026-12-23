@@ -107,6 +107,13 @@ export function deckParapetRuns(
   const foot = side === 0 ? w.sec.footL : w.sec.footR;
   const edge = Math.max(foot + PARAPET_OUT, net.deckEdges(w)?.[side] ?? 0);
   const runs: [number, number][] = [];
+  const onLand = (s: number, h: number) => {
+    const [x, z] = lat(frameAt(w, s), sg * (edge + 0.6));
+    const end = net.bridgeEndStreet(x, z);
+    if (end && end.behind < 0) return false;
+    const under = field.underDrawn(x, z, true);
+    return under !== undefined && Math.abs(under - h) < 1.5;
+  };
   for (const [a, b] of parapetRuns(net, field, w, side, i0, i1, true, true)) {
     const c0 = Math.max(a, s0);
     const c1 = Math.min(b, s1);
@@ -122,6 +129,16 @@ export function deckParapetRuns(
         const h = net.surfaceAt(w, fr.i, fr.f, sg * foot);
         const hit = field.top(...lat(fr, sg * (edge + 0.6)), h + 1);
         if (hit && Math.abs(hit.h - h) < 1.5) ok = false;
+        // (the top of the retaining wall beside a street: the parapet ends on that wall, never on over the street,
+        // the bridge at 6 850 m)
+        else if (onLand(sv, h)) {
+          ok = false;
+          if (r0 >= 0)
+            while (prev + 0.1 < sv && !onLand(prev + 0.1, h)) prev += 0.1;
+        } else if (r0 < 0 && k > 0 && onLand(prev, h)) {
+          r0 = sv;
+          while (r0 - 0.1 > prev && !onLand(r0 - 0.1, h)) r0 -= 0.1;
+        }
       }
       if (ok && r0 < 0) r0 = sv;
       if (!ok && r0 >= 0) {
@@ -943,8 +960,46 @@ export function wallAprons(
 }
 
 /**
- * A street in an open cut (its approach to a short tunnel, Austin St at 7 140 m): the strip between its pavement edge and
- * the cut wall's face is a concrete apron at the road's level (`wallAprons`' look), no earth on the trench floor.
+ * The pavement edge of the road a street runs on as at its `end` (0 first, 1 last), on that street's `side`: how far
+ * out it meets the street's end (m) and its slope there, out per metre into the street.
+ */
+function nextKerb(
+  net: Network,
+  w: Way,
+  end: 0 | 1,
+  side: 0 | 1,
+): { t: number; slope: number } | undefined {
+  const at = (q: Way, e: 0 | 1) => (e ? q.al.n - 1 : 0);
+  const i = at(w, end);
+  const [tx, tz] = [w.al.tx[i], w.al.tz[i]];
+  const sg = side === 0 ? 1 : -1;
+  for (const q of net.ways) {
+    if (q === w || q.stage || q.internal) continue;
+    for (const e of [0, 1] as const) {
+      const j = at(q, e);
+      if (Math.hypot(w.al.x[i] - q.al.x[j], w.al.z[i] - q.al.z[j]) > 1)
+        continue;
+      // (drawn from the same end, the two run opposite ways: left and right swapped)
+      const sd = e === end ? 1 - side : side;
+      const o = sd === 0 ? q.sec.paveL : -q.sec.paveR;
+      const dx = q.al.x[j] + q.al.tz[j] * o - w.al.x[i];
+      const dz = q.al.z[j] - q.al.tx[j] * o - w.al.z[i];
+      // (its direction into the street)
+      const into = e ? 1 : -1;
+      const [qx, qz] = [q.al.tx[j] * into, q.al.tz[j] * into];
+      const on = Math.abs(qx * tx + qz * tz);
+      if (on < 0.5) return undefined;
+      const slope = (sg * (qx * tz - qz * tx)) / on;
+      const along = (dx * tx + dz * tz) * (end ? -1 : 1);
+      return { t: sg * (dx * tz - dz * tx) - slope * along, slope };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A street in an open cut (its approach to a short tunnel, Austin St at 7 140 m) and in that tunnel: the strip between its
+ * pavement edge and the wall's face is a concrete walk a kerb's height over the road, no earth on the trench floor.
  */
 export function cutVerges(
   net: Network,
@@ -958,7 +1013,6 @@ export function cutVerges(
   const trench = (i: number) =>
     w.wall[0][i] === WALL_CUT &&
     w.wall[1][i] === WALL_CUT &&
-    w.st[i] !== ST_TUNNEL &&
     ports.some(
       ([x, z]) => Math.hypot(w.al.x[i] - x, w.al.z[i] - z) < CUT_VERGE_PORTAL,
     );
@@ -967,7 +1021,9 @@ export function cutVerges(
     const pave = side === 0 ? w.sec.paveL : w.sec.paveR;
     const foot = side === 0 ? w.sec.footL : w.sec.footR;
     const cut = (i: number) =>
-      trench(i) && foot + wallOff(w, i, side) - pave > CUT_VERGE_MIN;
+      trench(i) &&
+      (w.st[i] === ST_TUNNEL ||
+        foot + wallOff(w, i, side) - pave > CUT_VERGE_MIN);
     let i0 = -1;
     for (let i = 0; i <= w.al.n; i++) {
       if (i < w.al.n && cut(i)) {
@@ -977,16 +1033,69 @@ export function cutVerges(
       if (i0 >= 0 && i - 1 > i0) {
         const rows: Row[] = [];
         const face: number[] = [];
-        for (const s of rowsBetween(w, w.al.s[i0], w.al.s[i - 1])) {
+        // (its kerb: along the road's edge, from the next way's where that road is narrower - a tunnel wider than the
+        // street before it: one smooth line on through the portal, no step or notch in the walk)
+        const inner: number[] = [];
+        const ends = [w.al.s[i0], w.al.s[i - 1]];
+        const len = Math.min(WALK_TAPER, (ends[1] - ends[0]) * 0.45);
+        const at = rowsBetween(w, ends[0], ends[1]);
+        const tapers = ([0, 1] as const).map((end) => {
+          const own = end ? i - 1 === w.al.n - 1 : i0 === 0;
+          const next = own ? nextKerb(net, w, end, side) : undefined;
+          return next && next.t < pave - 0.05 ? next : undefined;
+        });
+        tapers.forEach((t, end) => {
+          if (!t) return;
+          for (let u = 0.5; u <= len; u += u < 3 ? 0.5 : 1) {
+            const s = ends[end] + (end ? -u : u);
+            if (s > ends[0] + 0.1 && s < ends[1] - 0.1) at.push(s);
+          }
+        });
+        at.sort((a, b) => a - b);
+        for (const s of at) {
           const fr = frameAt(w, s);
+          let t = pave;
+          tapers.forEach((from, end) => {
+            const u = Math.abs(s - ends[end]) / len;
+            if (!from || u >= 1) return;
+            // (a cubic: on along the next way's edge at the end, along this road's own at `len`)
+            const k = u * u * (3 - 2 * u);
+            const on = from.slope * len * u * (1 - u) * (1 - u);
+            t = Math.min(t, from.t + (pave - from.t) * k + on);
+          });
+          inner.push(t);
           rows.push(
             rowOf(
               fr,
-              net.surfaceAt(w, fr.i, fr.f, sg * pave) + 0.01,
+              net.surfaceAt(w, fr.i, fr.f, sg * (pave - 0.01)) + CUT_WALK,
               sideShift(fr, side),
             ),
           );
           face.push(foot + wallOff(w, sampleAt(w.al, s), side));
+        }
+        // (on past the way's own end: at a bend the next way's walk leaves a wedge open)
+        for (const end of [0, 1]) {
+          if (end ? i - 1 < w.al.n - 1 : i0 > 0) continue;
+          const r = rows[end ? rows.length - 1 : 0];
+          const on = end ? CUT_WALK_ON : -CUT_WALK_ON;
+          const next = {
+            ...r,
+            x: r.x + r.tx * on,
+            y: r.y - 0.02,
+            z: r.z + r.tz * on,
+            d: r.d + on,
+          };
+          if (end) {
+            rows.push(next);
+            face.push(face[face.length - 1]);
+            inner.push(
+              inner[inner.length - 1] - (tapers[1]?.slope ?? 0) * CUT_WALK_ON,
+            );
+          } else {
+            rows.unshift(next);
+            face.unshift(face[0]);
+            inner.unshift(inner[0] - (tapers[0]?.slope ?? 0) * CUT_WALK_ON);
+          }
         }
         const p = parts.at(rows[0].x, rows[0].z);
         // (over the land drawn at the wall's foot where it lies higher: the apron rises to it, no earth showing)
@@ -999,17 +1108,42 @@ export function cutVerges(
               0.03,
           );
         for (let k = 0; k + 1 < rows.length; k++) {
-          const pr = [rows[k], rows[k + 1]];
-          const o = Math.min(face[k], face[k + 1]);
+          const pr = [k, k + 1].map((q) => ({ ...rows[q], hw: inner[q] }));
+          // (on into the wall's body: no strip of earth left at its foot)
+          const o = Math.min(face[k], face[k + 1]) + CUT_WALK_IN;
           const dIn = Math.max(...pr.map((r) => rise(r, sg * (pave + 0.2))));
-          const dOut = Math.max(...pr.map((r) => rise(r, sg * (o - 0.2))));
+          const dOut = Math.max(
+            ...pr.map((r) => rise(r, sg * (o - CUT_WALK_IN - 0.2))),
+          );
           p.conc.strip(
             pr,
-            side === 0 ? [sg * pave, dIn, 0] : [sg * o, dOut, 0],
-            side === 0 ? [sg * o, dOut, 0] : [sg * pave, dIn, 0],
+            side === 0 ? [0, dIn, sg] : [sg * o, dOut, 0],
+            side === 0 ? [sg * o, dOut, 0] : [0, dIn, sg],
             APRON,
             false,
           );
+          // (its kerb face to the road)
+          const foot: [number, number, number] = [0, -CUT_WALK - 0.05, sg];
+          const top: [number, number, number] = [0, dIn, sg];
+          p.conc.strip(
+            pr,
+            side === 0 ? foot : top,
+            side === 0 ? top : foot,
+            APRON,
+          );
+          // (and its ends closed: the road beyond may be wider)
+          for (const q of [k ? -1 : 0, k + 2 === rows.length ? 1 : -1]) {
+            if (q < 0) continue;
+            const r = pr[q];
+            const end = [sg * r.hw, sg * o].map((t, c) => ({
+              x: r.x + r.tz * t,
+              z: r.z - r.tx * t,
+              bot: r.y - CUT_WALK - 0.05,
+              top: r.y + (c ? dOut : dIn),
+            }));
+            p.conc.wall(end, APRON);
+            p.conc.wall([...end].reverse(), APRON);
+          }
         }
       }
       i0 = -1;
@@ -1019,6 +1153,14 @@ export function cutVerges(
 /** A cut wall's face this far out past the pavement edge at least (m) has an apron in front of it (`cutVerges`), within
  * this far of a street tunnel's portal (m). */
 const CUT_VERGE_MIN = 0.3;
+/** ... a walk this far over the road (m). */
+const CUT_WALK = 0.16;
+/** ... and this far on under the wall's face (m). */
+const CUT_WALK_IN = 0.7;
+/** ... and this far on past the end of its way (m). */
+const CUT_WALK_ON = 0.5;
+/** ... its kerb line drawn in over this far along (m) where the road gets wider at a portal. */
+const WALK_TAPER = 14;
 const CUT_VERGE_PORTAL = 60;
 /** The portals (x, z) of the streets' tunnels (not the stage road's), once per network. */
 const portalsOf = new WeakMap<Network, [number, number][]>();
