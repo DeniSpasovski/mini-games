@@ -618,8 +618,10 @@ export function waySurface(
           );
           if (mouth) {
             const [x, z] = [p[c * 5], p[c * 5 + 2]];
-            // (a worn edge keeps the tile's dusty rim through the mouth's plain asphalt)
-            a.jw[v] = mouth.at(x, z) * (net.worn?.band(w, x, z)?.clean ?? 1);
+            // (a worn edge keeps the tile's dusty rim through the mouth's plain asphalt, but not a painted edge line)
+            const worn =
+              tex && !SURFACINGS[tex].lines && net.worn?.band(w, x, z);
+            a.jw[v] = mouth.at(x, z) * (worn ? worn.clean : 1);
           }
           return v;
         });
