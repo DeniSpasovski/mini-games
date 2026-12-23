@@ -69,6 +69,12 @@ export interface Template {
   /** Default travel lanes [with, against] the way direction ([n, 0] one-way). */
   lanes: [number, number];
   onewayLanes: number;
+  /**
+   * One-way: lanes past `onewayLanes` lie on the right of the others (a motorway's lane between an entry and the next
+   * exit), the line stays in the middle of those. Centred on all of them it stepped half a lane where one is gained.
+   * The value = the paved shoulder beside them (m), the slip road's own, which runs on along that lane.
+   */
+  gainRight?: number;
   /** Parking lane width (0 = no parking lanes). */
   parkW: number;
   /** Shoulder left / right of the travel lanes (m, paved). */
@@ -770,6 +776,7 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       edgeLines: true,
       carriagePaint: { w: 0.2, dashLen: 9, dashEvery: 18, ramp: [0.3, 3, 6] },
       mergeOver: 2.5,
+      gainRight: 1.4,
       centreLine: 'none',
       daylight: MK_DAYLIGHT,
       smoothing: 160,
@@ -1254,8 +1261,9 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   let laneL: number;
   let laneR: number;
   if (o.oneway || lanesB === 0) {
-    laneL = (lanesF * lw) / 2;
-    laneR = laneL;
+    const mid = tpl.gainRight ? Math.min(lanesF, tpl.onewayLanes) : lanesF;
+    laneL = (mid * lw) / 2;
+    laneR = lanesF * lw - laneL;
   } else {
     laneL = lanesB * lw;
     laneR = lanesF * lw;
@@ -1273,7 +1281,9 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   const parkL = sideParking(0) ? tpl.parkW : 0;
   const parkR = sideParking(1) ? tpl.parkW : 0;
   let paveL = laneL + parkL + tpl.shoulder[0];
-  let paveR = laneR + parkR + tpl.shoulder[1];
+  const gained =
+    o.oneway && lanesF > tpl.onewayLanes ? tpl.gainRight : undefined;
+  let paveR = laneR + parkR + (gained ?? tpl.shoulder[1]);
   if (tg.width && tg.width > 4 && tg.width < 40) {
     const k = tg.width / (paveL + paveR);
     if (k > 0.75 && k < (tg.widthSurveyed ? WIDTH_SURVEY_MAX : 1.4)) {
@@ -1388,7 +1398,7 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
         });
     } else if (o.oneway || lanesB === 0) {
       const n = lanesF;
-      const lw2 = (laneL * 2) / n;
+      const lw2 = (laneL + laneR) / n;
       for (let i = 1; i < n; i++)
         paint.push({
           t: laneL - i * lw2,

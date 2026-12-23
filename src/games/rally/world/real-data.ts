@@ -535,6 +535,7 @@ export class PathNetwork {
               ) ?? []),
             );
         let join = -1;
+        let at: (typeof ends)[number] | undefined;
         for (const k of near) {
           const j = k >> 1;
           if (j === i) continue;
@@ -549,10 +550,16 @@ export class PathNetwork {
             break;
           }
           join = j;
+          at = b;
         }
         if (join < 0) continue;
         const q = this.paths[join];
         if (Math.abs(q.width - p.width) < 0.6) continue;
+        // (a lane gained on one side, the ways' middles that far apart: their other edges are in line already)
+        const [m, o] = [a, at!];
+        const aside = Math.hypot(m.x - o.x, m.z - o.z);
+        const step = Math.abs(q.width - p.width) / 2;
+        if (aside > 0.3 && Math.abs(aside - step) < 0.1) continue;
         this.endHw[i * 2 + (atEnd ? 1 : 0)] = (p.width + q.width) / 4;
         this.taper[i] = Math.max(this.taper[i], Math.min(TAPER_LEN, L * 0.45));
       }
