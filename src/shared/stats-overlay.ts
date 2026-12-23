@@ -53,6 +53,11 @@ export class StatsOverlay {
     });
   }
 
+  /** On screen (F3)? */
+  get shown(): boolean {
+    return this.el.style.display !== 'none';
+  }
+
   /** Extra lines shown under the counters (e.g. chunk counts). */
   set(key: string, value: string | number): void {
     this.extra[key] = value;
