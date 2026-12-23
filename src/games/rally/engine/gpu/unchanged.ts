@@ -1,7 +1,6 @@
 import {
   type BatchedMesh,
   type DataTexture,
-  DoubleSide,
   Object3D,
   type BufferAttribute,
   type BufferGeometry,
@@ -21,7 +20,8 @@ import { batchList, batchPlaces, cullBatch, quickBatch } from './batches';
  * three goes through every uniform, texture, buffer and pipeline setting of every node material for every draw. A piece
  * of the world needs none of it from one frame to the next: what moves (camera, light, wind, wetness) is in the uniforms
  * all shaders share. So a draw is kept, and issued as it is while its matrix, geometry, buffers and material are the
- * same (buffers that were only rewritten, like people turning, are uploaded); every few frames, at a different one for each object, it goes three's full way all the same.
+ * same (buffers that were only rewritten, like people turning, are uploaded); every few frames, at a different one for
+ * each object, it goes three's full way all the same.
  */
 
 /** The groups of the scene that hold scenery, by name. */
@@ -237,6 +237,8 @@ export class Unchanged {
       ];
     const r = this.r;
     let list = this.kept.get(object);
+    // (see-through and two-sided: three draws it twice, the back then the front, with `side` set to each in turn)
+    if (pass === 'backSide') this.kept.set(object, (list = null));
     if (list === null || r._currentRenderBundle !== null) return;
     if (!list) {
       list = keeps(object) ? [] : null;
@@ -244,13 +246,6 @@ export class Unchanged {
       if (!list) return;
     }
     const source = r._currentSourceMaterial ?? material;
-    // (drawn twice, back then front)
-    if (
-      material.transparent &&
-      material.side === DoubleSide &&
-      !material.forceSinglePass
-    )
-      return;
     const context = r._currentRenderContext;
     const o = r._objects.get(
       object,
