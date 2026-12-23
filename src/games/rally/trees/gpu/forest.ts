@@ -43,6 +43,7 @@ import {
 } from '../species';
 import { emptyFrameStats, type TreeFrameStats } from '../stats';
 import { cullPasses, CullView, type N } from './cull';
+import { PAGE, TreePlaces } from './places';
 import {
   FAR,
   HIDDEN,
@@ -59,7 +60,6 @@ import {
   SHADOW_WOOD,
   SHAPE_ROWS,
   SHARED_PARTS,
-  TREE_ROWS,
 } from './layout';
 import {
   crownShadowNode,
@@ -92,8 +92,6 @@ export interface ForestBuffers {
   visibleIn: N;
 }
 
-/** Places a chunk's trees are put in at a time. */
-const PAGE = 64;
 /** Places at first; more are made when a denser wood needs them. */
 const ROOM = 96 * 1024;
 /** Chunks this far past the last trees keep their places (m), so a turn at the edge does not write them twice. */
@@ -223,15 +221,6 @@ export function shapeRows(library: TreeLibrary): StorageBufferAttribute {
   return new StorageBufferAttribute(rows, 4);
 }
 
-/** Trees of a scatter chunk in the buffers. */
-interface Block {
-  x0: number;
-  z0: number;
-  pages: number[];
-  /** Trees by variant slot, as pairs. */
-  counts: [slot: number, n: number][];
-}
-
 const _q = new Quaternion();
 const _e = new Euler();
 const _rq = {} as RoadQuery;
@@ -287,11 +276,7 @@ export class GpuTrees implements Trees {
   >();
   private readonly hiddenParts = new Set<TreePart>();
 
-  private readonly blocks = new Map<string, Block>();
-  private free: number[] = [];
-  /** Pages given up since the last pass: it empties them, then they are free. */
-  private emptied: number[] = [];
-  private readonly perVariant: Uint32Array;
+  private readonly places: TreePlaces;
   /** Lists or thresholds to write before the next pass. */
   private stale = true;
 
@@ -313,15 +298,24 @@ export class GpuTrees implements Trees {
     this.renderer = renderer as unknown as WebGPURenderer;
     this.group.name = 'trees';
     for (const v of library.all()) this.variants[v.slot] = v;
-    this.perVariant = new Uint32Array(this.variants.length);
+    this.places = new TreePlaces(
+      ROOM,
+      this.variants.length,
+      (at, count) => {
+        this.trees.addUpdateRange(at, count);
+        this.trees.needsUpdate = true;
+      },
+      () => this.grow(),
+    );
     treeUniforms.tlShadowD.value = opts.shadowDistance;
     treeUniforms.tlForest.value = opts.forestDistance ?? 0;
     this.maxDistance.value = opts.maxDistance;
-    this.build(ROOM);
+    this.build();
   }
 
-  /** The buffers for `room` trees, the passes over them and the meshes that draw them. */
-  private build(room: number): void {
+  /** The buffers for as many trees as there are places, the passes over them and the meshes that draw them. */
+  private build(): void {
+    const { room } = this.places;
     if (room >= MAX_TREES) throw new Error('trees: too many for the GPU lists');
     const V = this.variants.length;
     const sharedSlot = V * MAIN_PARTS;
@@ -329,9 +323,7 @@ export class GpuTrees implements Trees {
     const slots = shadowSlot + V * SHADOW_PARTS;
     const make = (n: number, size: number) =>
       new StorageBufferAttribute(new Float32Array(Math.max(1, n) * size), size);
-    const trees = make(room * TREE_ROWS, 4);
-    const had = this.trees as StorageBufferAttribute | undefined;
-    if (had) (trees.array as Float32Array).set(had.array as Float32Array);
+    const trees = new StorageBufferAttribute(this.places.data, 4);
     this.trees = trees;
     this.rules ??= make(V * RULE_ROWS, 4);
     this.draws ??= new StorageBufferAttribute(new Uint32Array(slots * 4), 4);
@@ -339,9 +331,6 @@ export class GpuTrees implements Trees {
       new Uint32Array(slots * 5),
       5,
     );
-    const pages = room / PAGE;
-    for (let p = pages - 1; p >= (had ? had.count / TREE_ROWS / PAGE : 0); p--)
-      this.free.push(p);
     const state = make(room, 4);
     const visible = new StorageBufferAttribute(
       new Uint32Array(room * (MAIN_PARTS + SHARED_PARTS + SHADOW_PARTS)),
@@ -506,7 +495,8 @@ export class GpuTrees implements Trees {
   /** The thresholds, and where each list starts for the trees there are. */
   private write(): void {
     this.stale = false;
-    const { b, perVariant } = this;
+    const { b } = this;
+    const { perVariant, trees } = this.places;
     const rules = this.rules.array as Float32Array;
     const draws = this.draws.array as Uint32Array;
     const start = new Uint32Array(b.slots);
@@ -534,8 +524,7 @@ export class GpuTrees implements Trees {
         i * RULE_ROWS * 4,
       );
     });
-    const all = perVariant.reduce((a, n) => a + n, 0);
-    for (let p = 0; p < SHARED_PARTS; p++, at += all)
+    for (let p = 0; p < SHARED_PARTS; p++, at += trees)
       start[b.sharedSlot + p] = at;
     for (const [s, r] of this.ranges) {
       const { far } = r;
@@ -570,78 +559,36 @@ export class GpuTrees implements Trees {
     return (row ? ROADSIDE : 0) | (hidden ? HIDDEN : 0);
   }
 
-  /** Puts a chunk's trees into free pages. */
-  private put(
-    key: string,
-    x0: number,
-    z0: number,
-    list: ScatterInstance[],
-  ): void {
-    const block: Block = { x0, z0, pages: [], counts: [] };
-    this.blocks.set(key, block);
-    const counts = new Map<number, number>();
-    let data = this.trees.array as Float32Array;
-    let at = 0;
-    let left = 0;
-    for (const inst of list) {
-      const { tree } = inst;
-      const lv = tree && this.library.variant(tree.species, inst.variant);
-      if (!tree || !lv) continue;
-      if (!left) {
-        if (!this.free.length) {
-          this.grow();
-          data = this.trees.array as Float32Array;
-        }
-        const page = this.free.pop()!;
-        block.pages.push(page);
-        at = page * PAGE * TREE_ROWS * 4;
-        left = PAGE;
-        this.trees.addUpdateRange(at, PAGE * TREE_ROWS * 4);
-        data.fill(0, at, at + PAGE * TREE_ROWS * 4);
-      }
-      _q.setFromEuler(_e.set(inst.tiltX, inst.rotY, inst.tiltZ, 'YXZ'));
-      // (sunk by the trunk's radius: no surface shared with the ground, trees/Drawing.md#depth)
-      data[at] = inst.x;
-      data[at + 1] = inst.y - lv.def.baseRadius * inst.scale;
-      data[at + 2] = inst.z;
-      data[at + 3] = inst.scale;
-      _q.toArray(data, at + 4);
-      data[at + 8] = tree.hue * (lv.def.foliage.hueSpread ?? 1);
-      data[at + 9] = tree.value;
-      data[at + 10] = tree.phase;
-      data[at + 11] = lv.slot * 4 + this.flags(inst);
-      at += TREE_ROWS * 4;
-      left--;
-      counts.set(lv.slot, (counts.get(lv.slot) ?? 0) + 1);
-    }
-    block.counts = [...counts];
-    for (const [v, n] of block.counts) this.perVariant[v] += n;
-    if (!block.pages.length) return;
-    this.trees.needsUpdate = true;
-    this.stale = true;
-  }
-
-  private take(key: string, block: Block): void {
-    this.blocks.delete(key);
-    for (const [v, n] of block.counts) this.perVariant[v] -= n;
-    const data = this.trees.array as Float32Array;
-    for (const page of block.pages) {
-      const at = page * PAGE * TREE_ROWS * 4;
-      data.fill(0, at, at + PAGE * TREE_ROWS * 4);
-      this.trees.addUpdateRange(at, PAGE * TREE_ROWS * 4);
-      this.emptied.push(page);
-    }
-    if (!block.pages.length) return;
-    this.trees.needsUpdate = true;
-    this.stale = true;
-  }
+  /** One tree's rows of the `trees` buffer; its variant slot. */
+  private readonly row = (
+    inst: ScatterInstance,
+    data: Float32Array,
+    at: number,
+  ): number => {
+    const { tree } = inst;
+    const lv = tree && this.library.variant(tree.species, inst.variant);
+    if (!tree || !lv) return -1;
+    _q.setFromEuler(_e.set(inst.tiltX, inst.rotY, inst.tiltZ, 'YXZ'));
+    data[at] = inst.x;
+    // (sunk by the trunk's radius: no surface shared with the ground, trees/Drawing.md#depth)
+    data[at + 1] = inst.y - lv.def.baseRadius * inst.scale;
+    data[at + 2] = inst.z;
+    data[at + 3] = inst.scale;
+    _q.toArray(data, at + 4);
+    data[at + 8] = tree.hue * (lv.def.foliage.hueSpread ?? 1);
+    data[at + 9] = tree.value;
+    data[at + 10] = tree.phase;
+    data[at + 11] = lv.slot * 4 + this.flags(inst);
+    return lv.slot;
+  };
 
   /** Half as much room again: new buffers and meshes (the shaders are the same ones). */
   private grow(): void {
     this.clear();
-    const room = Math.ceil((this.b.room * 1.5) / PAGE) * PAGE;
+    const room = Math.ceil((this.places.room * 1.5) / PAGE) * PAGE;
     console.info(`trees: room for ${room}`);
-    this.build(room);
+    this.places.grow(room);
+    this.build();
     this.jumped = true;
   }
 
@@ -663,9 +610,11 @@ export class GpuTrees implements Trees {
     const cs = scatter.chunkSize;
     const maxD = this.opts.maxDistance;
     const farD = Math.min(maxD, this.opts.forestDistance ?? Infinity) + cs / 4;
-    for (const [key, block] of this.blocks)
-      if (away(block.x0, block.z0, cs, focus) > farD + KEEP)
-        this.take(key, block);
+    for (const key of [...this.places.keys]) {
+      const [cx, cz] = key.split(',').map(Number);
+      if (away(cx * cs, cz * cs, cs, focus) > farD + KEEP)
+        this.stale = this.places.take(key) || this.stale;
+    }
     const { minX, maxX, minZ, maxZ } = map.bounds;
     const x0 = Math.floor(Math.max(minX - 300, focus.x - maxD) / cs);
     const x1 = Math.floor(Math.min(maxX + 300, focus.x + maxD) / cs);
@@ -675,7 +624,7 @@ export class GpuTrees implements Trees {
     for (let cz = z0; cz <= z1; cz++)
       for (let cx = x0; cx <= x1; cx++) {
         const d = away(cx * cs, cz * cs, cs, focus);
-        if (d > maxD || (d <= farD && this.blocks.has(`${cx},${cz}`))) continue;
+        if (d > maxD || (d <= farD && this.places.has(`${cx},${cz}`))) continue;
         if (d > farD && scatter.cachedChunk(cx, cz)) continue;
         todo.push({ cx, cz, d });
       }
@@ -684,7 +633,10 @@ export class GpuTrees implements Trees {
     for (const { cx, cz, d } of todo) {
       // (generated out to maxD, past the last trees: the canopy map paints the far forest from the chunks)
       const chunk = scatter.chunk(cx, cz);
-      if (d <= farD) this.put(`${cx},${cz}`, cx * cs, cz * cs, chunk.instances);
+      if (d <= farD)
+        this.stale =
+          this.places.put(`${cx},${cz}`, chunk.instances, this.row) ||
+          this.stale;
       yield;
     }
     this.commits++;
@@ -754,7 +706,7 @@ export class GpuTrees implements Trees {
     const { reset, step } = this.passes;
     void this.renderer.compute([reset, step]);
     // (the pass has seen them empty: their next trees start afresh)
-    this.free.push(...this.emptied.splice(0));
+    this.places.passed();
     this.current.selectMs = performance.now() - t0;
     if (t0 - this.asked < 1000 && t0 - this.readAt > READ_EVERY) this.read();
   }
@@ -803,7 +755,7 @@ export class GpuTrees implements Trees {
         s.sprites += (indices / 6) * n;
       else s.levels[2] += n;
     }
-    s.statics = this.perVariant.reduce((a, n) => a + n, 0);
+    s.statics = this.places.trees;
   }
 
   // --- options --------------------------------------------------------------------------------------------------
@@ -879,6 +831,5 @@ export class GpuTrees implements Trees {
 
   dispose(): void {
     this.clear();
-    this.blocks.clear();
   }
 }
