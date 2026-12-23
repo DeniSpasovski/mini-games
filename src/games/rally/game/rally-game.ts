@@ -1065,6 +1065,13 @@ export class RallyGame {
       this.trees.checkPrepass(this.renderer, this.scene, this.camera);
     // The wheat's depth prepass trusts the trees' check (same approach: one program, LESS-OR-EQUAL lit pass).
     setCropPrepass(this.trees.prepassOn);
+    for (const fading of gpuBackend() ? [true, false] : []) {
+      this.streamer.rehearseAll(fading);
+      this.groundAO?.warm(this.scene, at.x, at.y, at.z);
+      this.renderer.setRenderTarget(warmTarget);
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.setRenderTarget(null);
+    }
     for (const o of culled) o.frustumCulled = true;
     this.streamer.settle();
     this.trees.settle();
@@ -2612,6 +2619,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     );
     // Shadow box ahead of the camera (where the player looks), not centred on the car.
     this.placeShadows(this.renderPos, dir);
+    this.groundAO?.rehearse(this.streamer.rehearsing);
     this.groundAO?.update(
       this.scene,
       this.renderPos.x,

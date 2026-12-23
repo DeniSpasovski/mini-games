@@ -218,6 +218,8 @@ export class GroundAO {
     0,
     RANGE,
   );
+  /** WebGPU draws every map through this one (`drawGpu`). */
+  private readonly eye: OrthographicCamera;
   private readonly depth = new MeshDepthMaterial();
   /** Under `WebGPURenderer`: its passes instead of the two above, and the materials' own depth twins. */
   private readonly gpu;
@@ -240,6 +242,7 @@ export class GroundAO {
   ) {
     this.down.layers.set(AO_LAYER);
     this.up.layers.set(AO_LAYER);
+    this.eye = this.down.clone();
     this.stage.matrixWorldAutoUpdate = false;
     this.gpu = isGpu(renderer)
       ? gpuBackend()!.groundOcclusion(this, {
@@ -308,6 +311,36 @@ export class GroundAO {
     this.up.updateMatrixWorld();
   }
 
+  /** (one camera for every map: WebGPU sets a mesh up again for each camera that sees it) */
+  private drawGpu(
+    list: Object3D[],
+    roots: Object3D[],
+    from: OrthographicCamera,
+    target: WebGLRenderTarget,
+  ): void {
+    const eye = this.eye;
+    eye.position.copy(from.position);
+    eye.quaternion.copy(from.quaternion);
+    eye.updateMatrixWorld();
+    for (const m of list) m.layers.enable(AO_LAYER);
+    this.stage.children = roots;
+    gpuBackend()!.renderDepth(this.renderer, this.stage, eye, target);
+    this.stage.children = [];
+    for (const m of list) m.layers.disable(AO_LAYER);
+  }
+
+  /** WebGPU: draws meshes that hold no instances yet, so the pass that first has some need not set them up. */
+  rehearse(meshes: Mesh[]): void {
+    if (!this.gpu || this.strength === 0) return;
+    const list = meshes.filter((m) => m.castShadow && isSolid(m.material));
+    if (!list.length) return;
+    const r = this.renderer;
+    const clear = r.autoClear;
+    r.autoClear = false;
+    this.drawGpu(list, list, this.down, this.top);
+    r.autoClear = clear;
+  }
+
   /** One depth map: 0 the ground from above, 1 the casters from above, 2 the casters from below. */
   private draw(scene: Scene, pass: number): void {
     const list: Drawn[] = [];
@@ -348,11 +381,7 @@ export class GroundAO {
     const target = [this.base, this.top, this.bottom][pass];
     const camera = pass === 2 ? this.up : this.down;
     if (this.gpu) {
-      for (const m of list) m.layers.enable(AO_LAYER);
-      this.stage.children = roots;
-      gpuBackend()!.renderDepth(r, this.stage, camera, target);
-      this.stage.children = [];
-      for (const m of list) m.layers.disable(AO_LAYER);
+      this.drawGpu(list, roots, camera, target);
       r.shadowMap.autoUpdate = prevAuto;
       r.autoClear = prevClear;
       return;

@@ -268,6 +268,11 @@ export class InstanceStreamer {
   private fadeEnd = Infinity;
   /** Prewarm only: fade-material twins of the fading buckets' meshes, so both programs compile at load. */
   private warmTwins: InstancedMesh[] = [];
+  /** Levels to draw ahead of their use, and the buckets this frame does (`rehearse`). */
+  private readonly toRehearse: { w: Want; state: 0 | 1 }[] = [];
+  private readonly unready = new Set<string>();
+  private readonly onStage: { b: Bucket; fading: boolean; commits: number }[] =
+    [];
   private lastFocus = new Vector3(Infinity, 0, 0);
   private maxRange: number;
   private detailRange: number;
@@ -401,6 +406,70 @@ export class InstanceStreamer {
     }
     if (this.opts.prefetch) this.prefetch();
     this.flushPacks();
+    if (gpuBackend()) this.rehearse();
+  }
+
+  /**
+   * WebGPU sets every mesh up again for each pass and material the first time it is drawn, and a crowd coming into view
+   * was fifty of those in one frame. So a level the worker has built is drawn ahead of its use, one a frame, with no
+   * instances: first as it is, then with its fade materials.
+   */
+  private rehearse(): void {
+    for (const { b, fading, commits } of this.onStage.splice(0)) {
+      // (a commit since then has set it as it should be)
+      if (commits !== this.commits) continue;
+      for (const m of b.meshes) m.visible = m.count > 0;
+      if (b.fades)
+        this.setFading(b, fading && (b.out || this.fadeEnd < Infinity));
+    }
+    const next = this.toRehearse[0];
+    if (!next) return;
+    const { w, state } = next;
+    const b = this.bucketOf(w);
+    // (one drawn already is set up)
+    if (b && !b.count && (state === 0 || b.fades)) this.show(b, state === 1);
+    if (state === 0) next.state = 1;
+    else {
+      this.toRehearse.shift();
+      this.unready.delete(w.key);
+      this.builtSince = true;
+    }
+  }
+
+  /** The bucket of a level the worker has built, made if need be. */
+  private bucketOf(w: Want): Bucket | undefined {
+    let b = this.buckets.get(w.key);
+    if (!b && hasAsset(w.asset, w.variant, w.lod)) {
+      b = newBucket(w.key, getAssetMeta(w.asset), w.lod, !!this.opts.fade);
+      b.used = this.commits;
+      this.buckets.set(w.key, b);
+      this.createMeshes(
+        b,
+        { asset: w.asset, variant: w.variant } as ScatterInstance,
+        w.lod,
+        64,
+      );
+    }
+    return b;
+  }
+
+  /** The next picture draws `b`, whatever it holds, with its fade materials or its own. */
+  private show(b: Bucket, fading: boolean): void {
+    this.onStage.push({ b, fading: b.fading, commits: this.commits });
+    if (b.fades) this.setFading(b, fading);
+    for (const m of b.meshes) m.visible = true;
+  }
+
+  /** The meshes drawn only to set them up in this frame (`rehearse`). */
+  get rehearsing(): InstancedMesh[] {
+    return this.onStage.flatMap(({ b }) => (b.count ? [] : b.meshes));
+  }
+
+  /** `rehearse` for every bucket there is, behind the loading screen: a picture with the fade materials, one without. */
+  rehearseAll(fading: boolean): void {
+    for (const { w } of this.toRehearse.splice(0)) this.bucketOf(w);
+    this.unready.clear();
+    for (const b of this.buckets.values()) this.show(b, fading);
   }
 
   /** Pack the angle-binned buckets moves changed since the last pack (one pack per bucket per frame). */
@@ -464,6 +533,10 @@ export class InstanceStreamer {
     this.pending++;
     const sent = requestAsset(w.asset, w.variant, w.lod, () => {
       this.builtSince = true;
+      if (gpuBackend()) {
+        this.toRehearse.push({ w, state: 0 });
+        this.unready.add(w.key);
+      }
       if (--this.pending === 0) for (const f of this.idle.splice(0)) f();
     });
     if (!sent) this.pending--;
@@ -923,7 +996,9 @@ export class InstanceStreamer {
     const lods = d.meta.lods;
     if (lod > 0 && lods[lod - 1].lazy) this.ask(inst, d, lod - 1, dist);
     while (lod < lods.length - 1 && lods[lod].lazy) {
-      const have = hasAsset(inst.asset, inst.variant, lod);
+      const have =
+        hasAsset(inst.asset, inst.variant, lod) &&
+        !(this.fresh >= 0 && this.unready.has(d.keys[lod]));
       if (have && (this.buckets.has(d.keys[lod]) || this.fresh < MAX_FRESH))
         break;
       // Built but not drawn yet: only a few new levels per rebuild, their buffers upload in the next frames, not all at once.
