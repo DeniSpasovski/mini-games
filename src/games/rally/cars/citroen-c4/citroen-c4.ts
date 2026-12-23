@@ -125,11 +125,19 @@ export const citroenC4: CarDef = {
     displacement: 2,
     exhaust: 0.9,
     intake: 0.4,
-    turbo: { antiLag: true },
+    turbo: { antiLag: true, bov: 'flutter' },
     pops: 0.6,
     gearWhine: 0.9,
     gearbox: 'sequential',
     cam: 0.3,
+    pipes: {
+      header: 0.35,
+      tail: 3.4,
+      layout: 'single',
+      muffler: 0.35,
+      exit: 'rear',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: 1230, // WRC minimum weight (2007 rules)

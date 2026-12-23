@@ -35,11 +35,34 @@ export class AudioTape {
   }
 
   enclosure(tunnel: TunnelAcoustics | undefined, speed: number): void {
-    this.cur.enclosure = [tunnel, speed];
+    // (copied: World.tunnelAt hands out one object, rewritten by every call)
+    this.cur.enclosure = [tunnel && { ...tunnel }, speed];
   }
 
   update(s: CarSoundFrame): void {
-    this.cur.sound = { ...s, surfaces: { ...s.surfaces } };
+    // Copied: the game reuses its objects (the car / camera vectors, the walls probe) every frame.
+    const v = s.view;
+    const xyz = (p: { x: number; y: number; z: number }) => ({
+      x: p.x,
+      y: p.y,
+      z: p.z,
+    });
+    const xyzw = (q: { x: number; y: number; z: number; w: number }) => ({
+      ...xyz(q),
+      w: q.w,
+    });
+    this.cur.sound = {
+      ...s,
+      surfaces: { ...s.surfaces },
+      wheels: s.wheels?.map((w) => ({ ...w })),
+      walls: s.walls && { ...s.walls },
+      view: v && {
+        carPos: xyz(v.carPos),
+        carQuat: xyzw(v.carQuat),
+        camPos: xyz(v.camPos),
+        camQuat: xyzw(v.camQuat),
+      },
+    };
   }
 }
 
@@ -57,6 +80,7 @@ export async function renderAudioTape(
   const length = Math.max(1, Math.round((n / fps) * EXPORT_SAMPLE_RATE));
   const ctx = new OfflineAudioContext(2, length, EXPORT_SAMPLE_RATE);
   const audio = new CarAudio(car, weather, ctx);
+  await audio.ready;
   const apply = (f: TapeFrame) => {
     if (f.listener) audio.setListener(f.listener);
     if (f.weather) audio.setWeather(...f.weather);

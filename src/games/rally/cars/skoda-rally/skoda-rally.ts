@@ -120,11 +120,19 @@ export const skodaRally: CarDef = {
     displacement: 1.6,
     exhaust: 0.85,
     intake: 0.4,
-    turbo: { antiLag: true },
+    turbo: { antiLag: true, bov: 'flutter' },
     pops: 0.5,
     gearWhine: 0.9,
     gearbox: 'sequential',
     cam: 0.3,
+    pipes: {
+      header: 0.35,
+      tail: 3.2,
+      layout: 'single',
+      muffler: 0.35,
+      exit: 'rear',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: 1230, // R5 minimum weight

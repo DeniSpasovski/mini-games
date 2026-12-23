@@ -71,7 +71,7 @@ use `ALL_CARS`), marked TEST in the menus / HUD / tool pages, and left out of `n
 Car-specific extras (e.g. a custom part builder) go in the car's folder; code used by every car (types, body,
 model, parts, livery, glTF import) lives in `cars/shared/`.
 
-- `sound`: engine layout, displacement, exhaust / intake, turbo + anti-lag, pops, gearbox, whine, cam - match the real engine
+- `sound`: engine layout, displacement, exhaust / intake, turbo + anti-lag + `bov`, pops, gearbox, whine, cam, `pipes` (header / tail m, merge, muffler, exit), `cabin`, `rearEngine` - match the real engine
   (rally `DETAILS.md` "Sound"; `tests/rally/engine-sound.test.ts` checks the ranges).
 - Every car needs a body for when it has no GLB or the GLB fails: `model.custom` (hand-built, below) or `model.profile`
   (an imported car's boxy stand-in: its side outline extruded to the body width with glass + lamps,

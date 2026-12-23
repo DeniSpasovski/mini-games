@@ -9,7 +9,7 @@ import { SURFACES, type SurfaceId } from '../physics/surfaces';
 
 /**
  * Car viewer "Sound" section: drives a CarAudio for the shown car without driving it (rpm, throttle / pedal, gear,
- * speed, slide + surface, lock-up, impact, listener, tunnel, rain / wet road). Silent until "Sound on" (the click is the gesture);
+ * speed, slide + surface, lock-up, brake, rough road, a bank beside the car, trees, impact, listener, tunnel, rain / wet road). Silent until "Sound on" (the click is the gesture);
  * `?mute=1` starts it muted. State is mirrored in the URL (`s*` params).
  */
 const DEFAULTS = {
@@ -20,6 +20,10 @@ const DEFAULTS = {
   sslide: 0,
   ssrf: 'gravel',
   slock: false,
+  sbrk: 0,
+  srough: 0,
+  sbank: 0,
+  sforest: 0,
   slis: 'chase',
   stun: false,
   srain: 0,
@@ -37,6 +41,8 @@ export class SoundDebug {
   private sweep = 0;
   private impact = 0;
   private sweepT = 0;
+  /** Simulated suspension travel per wheel (rough road). */
+  private readonly comp = [0.08, 0.08, 0.08, 0.08];
   /** The CarAudio was built with its rain / wet-hiss nodes. */
   private wetBuilt = false;
   private rpmCtl;
@@ -125,6 +131,37 @@ export class SoundDebug {
       st.slock = v;
       sync();
     });
+    section.slider('Brake', st.sbrk, { min: 0, max: 1, step: 0.01 }, (v) => {
+      st.sbrk = v;
+      sync();
+    });
+    section.slider(
+      'Rough road',
+      st.srough,
+      { min: 0, max: 1, step: 0.01 },
+      (v) => {
+        st.srough = v;
+        sync();
+      },
+    );
+    section.slider(
+      'Bank on the left m (0 = open)',
+      st.sbank,
+      { min: 0, max: 20, step: 0.5 },
+      (v) => {
+        st.sbank = v;
+        sync();
+      },
+    );
+    section.slider(
+      'Trees around',
+      st.sforest,
+      { min: 0, max: 1, step: 0.01 },
+      (v) => {
+        st.sforest = v;
+        sync();
+      },
+    );
     section.select('Listener', st.slis, CAMERA_MODES, (v) => {
       st.slis = v;
       sync();
@@ -216,6 +253,26 @@ export class SoundDebug {
     }
     const surface = st.ssrf as SurfaceId;
     const thr = pedal ? st.sthr : 0;
+    // Rough road: each wheel's travel jolts at random (suspension knocks, rattle, uneven roll), now and then onto the bump stop.
+    const wheels = this.comp.map((c, i) => {
+      const jolt =
+        st.srough > 0 && Math.random() < dt * 6 * st.srough
+          ? (Math.random() - 0.3) * 0.06 * st.srough
+          : 0;
+      const next = Math.min(
+        0.2,
+        Math.max(0, c + (0.08 - c) * Math.min(1, dt * 8) + jolt),
+      );
+      this.comp[i] = next;
+      return {
+        left: i % 2 === 0,
+        contact: true,
+        surface,
+        slide: i < 2 ? st.sslide * 0.6 : st.sslide,
+        compression: next,
+        bumpStop: Math.max(0, next - 0.17),
+      };
+    });
     const frame: CarSoundFrame = {
       rpm,
       throttle: thr,
@@ -228,6 +285,10 @@ export class SoundDebug {
       impact: this.impact,
       surfaces: { [surface]: 1 },
       lock: st.slock ? 0.5 : 0,
+      wheels,
+      brake: st.sbrk,
+      walls: { left: st.sbank > 0 ? st.sbank : Infinity, right: Infinity },
+      forest: st.sforest,
     };
     this.impact = 0;
     a.setListener(st.slis as (typeof CAMERA_MODES)[number]);
@@ -240,6 +301,7 @@ export class SoundDebug {
     this.info({
       rpm: Math.round(rpm),
       context: a.state,
+      engine: a.engineMode,
     });
   }
 }

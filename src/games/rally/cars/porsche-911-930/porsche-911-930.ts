@@ -109,11 +109,20 @@ export const porsche911930: CarDef = {
     displacement: 3,
     exhaust: 0.35,
     intake: 0.3,
-    turbo: { antiLag: false },
+    turbo: { antiLag: false, bov: 'flutter' },
     pops: 0.15,
     gearWhine: 0.2,
     gearbox: 'manual',
     cam: 0.1,
+    pipes: {
+      header: 0.9,
+      tail: 1.0,
+      layout: 'single',
+      muffler: 0.6,
+      exit: 'rear',
+    },
+    cabin: 'road',
+    rearEngine: true,
   },
   physics: {
     mass: MASS, // 1975 911 Turbo kerb weight

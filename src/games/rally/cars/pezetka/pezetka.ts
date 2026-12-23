@@ -117,6 +117,15 @@ export const pezetka: CarDef = {
     cam: 0.05,
     roughness: 0.12,
     sputter: 0.6,
+    pipes: {
+      header: 0.3,
+      tail: 0.5,
+      layout: 'single',
+      muffler: 0.55,
+      exit: 'rear',
+    },
+    cabin: 'road',
+    rearEngine: true,
   },
   physics: {
     noTractionControl: true,

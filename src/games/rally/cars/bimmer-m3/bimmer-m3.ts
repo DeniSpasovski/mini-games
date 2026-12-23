@@ -127,6 +127,14 @@ export const bimmerM3: CarDef = {
     gearbox: 'sequential',
     cam: 0.3,
     roughness: 0.03,
+    pipes: {
+      header: 0.75,
+      tail: 1.6,
+      layout: 'dual',
+      muffler: 0.15,
+      exit: 'side',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: MASS, // E92 M3 coupe curb weight (BMW USA)

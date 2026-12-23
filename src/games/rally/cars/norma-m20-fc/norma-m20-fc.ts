@@ -100,6 +100,16 @@ export const normaM20Fc: CarDef = {
     gearWhine: 0.9,
     gearbox: 'sequential',
     cam: 0.8,
+    // One short pipe straight out of the engine bay, no silencer; engine and air box behind the seat.
+    pipes: {
+      header: 0.6,
+      tail: 0.8,
+      layout: 'single',
+      muffler: 0,
+      exit: 'rear',
+    },
+    cabin: 'stripped',
+    rearEngine: true,
   },
   physics: {
     mass: 600,

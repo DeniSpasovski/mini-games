@@ -117,6 +117,14 @@ export const bimmerGt2: CarDef = {
     gearbox: 'sequential',
     cam: 0.45,
     roughness: 0.03,
+    pipes: {
+      header: 0.75,
+      tail: 1.7,
+      layout: 'dual',
+      muffler: 0.25,
+      exit: 'side',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: 1150,

@@ -106,6 +106,14 @@ export const peugeot206: CarDef = {
     gearWhine: 0.2,
     gearbox: 'manual',
     cam: 0.25,
+    pipes: {
+      header: 0.45,
+      tail: 3.1,
+      layout: 'single',
+      muffler: 0.7,
+      exit: 'rear',
+    },
+    cabin: 'road',
   },
   physics: {
     mass: 1100,

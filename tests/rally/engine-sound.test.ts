@@ -17,6 +17,14 @@ const base: CarSoundDef = {
   gearbox: 'manual',
   cam: 0,
   roughness: 0,
+  pipes: {
+    header: 0.4,
+    tail: 3,
+    layout: 'single',
+    muffler: 0.5,
+    exit: 'rear',
+  },
+  cabin: 'road',
 };
 
 /** Energy of the harmonics that are not multiples of the firing order (the "uneven" part of the sound). */

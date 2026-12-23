@@ -77,6 +77,20 @@ export function cylinderCount(layout: EngineLayout): number {
   return FIRING[layout].angles.length;
 }
 
+/** A layout's firing angles (crank deg), bank per firing and unequal-header delays (deg), for the worklet engine (engine-dsp.ts). */
+export function firing(layout: EngineLayout): {
+  angles: number[];
+  banks: number[];
+  headers: number[];
+} {
+  const f = FIRING[layout];
+  return {
+    angles: f.angles,
+    banks: f.banks,
+    headers: f.headers ?? f.angles.map(() => 0),
+  };
+}
+
 /** Harmonics in the wave (at 9000 rpm the 140th of 75 Hz is 10.5 kHz, above that the low-pass removes it anyway). */
 const HARMONICS = 140;
 const SAMPLES = 2880;

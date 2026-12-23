@@ -111,6 +111,14 @@ export const merc190: CarDef = {
     gearWhine: 0.8,
     gearbox: 'manual',
     cam: 0.45,
+    pipes: {
+      header: 0.9,
+      tail: 3.4,
+      layout: 'single',
+      muffler: 0.5,
+      exit: 'rear',
+    },
+    cabin: 'road',
   },
   physics: {
     mass: 1340, // 2.5-16 Evolution kerb weight (estimated)

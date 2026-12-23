@@ -417,6 +417,10 @@ export class RallyGame {
   private last = 0;
   private running = false;
   private renderPos = new Vector3();
+  /** Banks / walls beside the car for the audio's early reflections (probeSoundWalls), probed a few times a second. */
+  private readonly soundWalls = { left: Infinity, right: Infinity };
+  private soundWallsAt = 0;
+  private readonly soundSide = new Vector3();
   private renderFwd = new Vector3();
   private renderUp = new Vector3();
   private camDir = new Vector3();
@@ -2681,6 +2685,23 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       impact: v.impact,
       surfaces,
       lock,
+      wheels: v.wheels.map((w) => ({
+        left: w.isLeft,
+        contact: w.contact,
+        surface: w.surface.id,
+        slide: w.slideSpeed,
+        compression: w.compression,
+        bumpStop: w.bumpStop,
+      })),
+      brake: v.controls.brake,
+      view: {
+        carPos: this.model.root.position,
+        carQuat: this.model.root.quaternion,
+        camPos: this.camera.position,
+        camQuat: this.camera.quaternion,
+      },
+      walls: this.probeSoundWalls(dt),
+      forest: this.surround?.blocked ?? 0,
     });
     this.audio.setEnclosure(
       this.world.tunnelAt(v.position.x, v.position.y, v.position.z),
@@ -2966,6 +2987,48 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.finishPilot.reset(this.stage.progress);
     }
     finishStopControls(this.finishPilot, v, v.controls);
+  }
+
+  /**
+   * Distance (m) to ground rising 1.6 m above the car within 18 m on each side (a rock cut, bank or wall): the audio's
+   * early reflections. Probed ~8 times a second, a few terrain lookups each, on ground the terrain already holds (a
+   * trackside camera can be far from the car; building a height chunk takes tens of ms).
+   */
+  private probeSoundWalls(dt: number): { left: number; right: number } {
+    this.soundWallsAt -= dt;
+    if (this.soundWallsAt > 0) return this.soundWalls;
+    this.soundWallsAt = 0.12;
+    const p = this.model.root.position;
+    const hf = this.world.heightfield;
+    const ready = (x: number, z: number): boolean =>
+      hf.hasChunk(Math.floor(x / hf.chunkSize), Math.floor(z / hf.chunkSize));
+    this.soundWalls.left = this.soundWalls.right = Infinity;
+    if (!ready(p.x, p.z)) return this.soundWalls;
+    const base = this.world.heightAt(p.x, p.z);
+    const side = this.soundSide
+      .set(1, 0, 0)
+      .applyQuaternion(this.model.root.quaternion);
+    for (const sign of [1, -1]) {
+      let wall = Infinity;
+      let d0 = 0;
+      let h0 = 0;
+      for (const d of [2.5, 4, 6, 9, 13, 18]) {
+        const x = p.x + side.x * d * sign;
+        const z = p.z + side.z * d * sign;
+        if (!ready(x, z)) break;
+        const h = this.world.heightAt(x, z) - base;
+        if (h > 1.6) {
+          // Where it crosses 1.6 m, not the probe's step: the echo's delay must not jump with it.
+          wall = Math.max(1.2, d0 + ((d - d0) * (1.6 - h0)) / (h - h0));
+          break;
+        }
+        d0 = d;
+        h0 = h;
+      }
+      if (sign > 0) this.soundWalls.left = wall;
+      else this.soundWalls.right = wall;
+    }
+    return this.soundWalls;
   }
 
   private emitDust(dt: number): void {
