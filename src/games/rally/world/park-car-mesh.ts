@@ -22,10 +22,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { TEAM_COUNT, TEAMS } from '../assets/builders/teams';
 import { getCar } from '../cars';
 import { loadCarModelFile } from '../cars/shared/car-gltf';
-import { paintParams } from '../cars/shared/paint-finish';
+import type { LiveryInfo } from '../cars/shared/livery';
+import { paintParams, type PaintFinish } from '../cars/shared/paint-finish';
 import { rimColorFor, RIM_UNIT_BARREL } from '../cars/shared/stl-wheel';
 import { rimRadius } from '../cars/shared/tyre-mesh';
 import type { CarDef } from '../cars/shared/types';
+import { plainDepthMaterial } from '../engine/materials';
+import { inSlices } from '../engine/slices';
 import { axleRadius, tyreSizeFor, type Axle } from '../physics/car-tyres';
 import { parkCarId } from './park-cars';
 import type { ScatterInstance } from './scatter';
@@ -122,16 +125,23 @@ async function loadKitFile(id: string): Promise<Kit | null> {
   const paint: BufferGeometry[] = [];
   const parts: BufferGeometry[] = [];
   const rim: BufferGeometry[] = [];
+  const meshes: Mesh[] = [];
   root.traverse((o) => {
-    const mesh = o as Mesh;
-    if (!mesh.isMesh) return;
-    const lod = lodOf(mesh);
-    const kind = (mesh.material as Material).name;
-    if (lod < 0) return;
-    if (kind === 'paint') paint[lod] = plain(mesh.geometry, true);
-    else if (kind === 'parts') parts[lod] = withColors(mesh.geometry);
-    else if (kind === 'rim') rim[lod] = plain(mesh.geometry, false);
+    if ((o as Mesh).isMesh) meshes.push(o as Mesh);
   });
+  await inSlices(
+    (function* () {
+      for (const mesh of meshes) {
+        const lod = lodOf(mesh);
+        const kind = (mesh.material as Material).name;
+        if (lod < 0) continue;
+        if (kind === 'paint') paint[lod] = plain(mesh.geometry, true);
+        else if (kind === 'parts') parts[lod] = withColors(mesh.geometry);
+        else if (kind === 'rim') rim[lod] = plain(mesh.geometry, false);
+        yield;
+      }
+    })(),
+  );
   for (let l = 0; l < LOD_DISTANCE.length; l++)
     if (!paint[l] || !parts[l] || !rim[l])
       throw new Error(`${id}_park.glb: LOD ${l} incomplete`);
@@ -302,43 +312,56 @@ const liveries = new Map<string, MeshPhysicalMaterial>();
  * The car's livery painter in a team's colours, drawn on the full atlas and scaled down to `LIVERY_SIDE`.
  * One material per (car, team), kept for the page's life (a park uses about a dozen).
  */
-function liveryMaterial(def: CarDef, team: number): MeshPhysicalMaterial {
-  const key = `${def.id}:${team}`;
-  let mat = liveries.get(key);
-  if (mat) return mat;
+function* paintLivery(def: CarDef, team: number): Generator<void, void> {
+  const key = liveryKey(def, team);
+  if (liveries.has(key)) return;
   const atlas = def.model.gltf!.atlas!;
   const t = TEAMS[team % TEAM_COUNT];
   const full = document.createElement('canvas');
   full.width = atlas.width;
   full.height = atlas.height;
-  atlas.paint(full.getContext('2d')!, {
+  // In memory (`willReadFrequently`): on the graphics card, the browser compiles shaders for the painter's shapes, and
+  // nothing else draws meanwhile (0.1-1 s mid-stage).
+  const inMemory: CanvasRenderingContext2DSettings = {
+    willReadFrequently: true,
+  };
+  const ctx = full.getContext('2d', inMemory)!;
+  const info: LiveryInfo = {
     base: t.base,
     accent: t.accent,
     accent2: t.accent2,
     design: 'team',
-  });
+  };
+  if (atlas.paintSteps) yield* atlas.paintSteps(ctx, info);
+  else atlas.paint(ctx, info);
+  yield;
   const f = Math.min(1, LIVERY_SIDE / Math.max(atlas.width, atlas.height));
   const small = document.createElement('canvas');
   small.width = Math.max(1, Math.round(atlas.width * f));
   small.height = Math.max(1, Math.round(atlas.height * f));
-  const g = small.getContext('2d')!;
+  const g = small.getContext('2d', inMemory)!;
   g.imageSmoothingQuality = 'high';
   g.drawImage(full, 0, 0, small.width, small.height);
   full.width = full.height = 0;
-  const map = new CanvasTexture(small);
+  liveries.set(key, liveryMaterial(small, finishOf(def)));
+}
+
+const liveryKey = (def: CarDef, team: number): string => `${def.id}:${team}`;
+
+/** The finish of the car itself (clearcoat and all), so a team car shines like the player's. */
+function finishOf({ model: { gltf } }: CarDef): PaintFinish {
+  return gltf?.matte ? 'matte' : gltf?.metallic ? 'metallic' : 'gloss';
+}
+
+function liveryMaterial(
+  canvas: HTMLCanvasElement,
+  finish: PaintFinish,
+): MeshPhysicalMaterial {
+  const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.flipY = false; // glTF UV convention
   map.anisotropy = 4;
-  // The finish of the car itself (clearcoat and all), so a team car shines like the player's.
-  const gltf = def.model.gltf;
-  mat = new MeshPhysicalMaterial({
-    map,
-    ...paintParams(
-      gltf?.matte ? 'matte' : gltf?.metallic ? 'metallic' : 'gloss',
-    ),
-  });
-  liveries.set(key, mat);
-  return mat;
+  return new MeshPhysicalMaterial({ map, ...paintParams(finish) });
 }
 
 /** Frees a car model's geometry and the liveries painted for it (the shared part / glass materials stay). */
@@ -434,6 +457,8 @@ export class ParkCars {
   /** idle: no models in memory (the focus is far from the park); loading / ready: they are being loaded / in. */
   private state: 'idle' | 'loading' | 'ready' = 'idle';
   private loading: Promise<void> = Promise.resolve();
+  /** `standIns`, once made. */
+  private warm?: Group;
 
   constructor(
     instances: ScatterInstance[],
@@ -492,12 +517,25 @@ export class ParkCars {
   private load(): void {
     this.state = 'loading';
     const ids = new Set(this.cars.map((c) => c.id));
-    this.loading = Promise.all([...ids].map(loadKit)).then(() => {
-      // Left again (unloaded) while the files were coming in: nothing to show.
-      if (this.state !== 'loading') return;
-      this.state = 'ready';
-      this.apply();
-    });
+    this.loading = Promise.all([...ids].map(loadKit))
+      .then(() => inSlices(this.build()))
+      .then(() => {
+        this.state = 'ready';
+        this.apply();
+      });
+  }
+
+  /** Everything the cars are shown with, before any of them is: a livery painted when its car appears is a long frame. */
+  private *build(): Generator<void, void> {
+    for (const c of this.cars) {
+      const kit = loaded.get(c.id);
+      if (!kit) continue;
+      yield* paintLivery(kit.def, c.team);
+      for (let lod = 0; lod < LOD_DISTANCE.length; lod++) {
+        poseGeometry(kit, lod, c.raised);
+        yield;
+      }
+    }
   }
 
   /** Drop the models, their liveries and every LOD built from them (`load` brings them back). */
@@ -514,7 +552,7 @@ export class ParkCars {
   }
 
   private apply(): void {
-    if (!isFinite(this.focus.x)) return;
+    if (this.state !== 'ready' || !isFinite(this.focus.x)) return;
     const scale = this.opts.lodScale;
     const maxD = this.opts.maxDistance ?? Infinity;
     for (const c of this.cars) {
@@ -545,7 +583,10 @@ export class ParkCars {
     let g = c.lods[lod];
     if (g) return g;
     g = new Group();
-    const body = new Mesh(kit.paint[lod], liveryMaterial(kit.def, c.team));
+    const body = new Mesh(
+      kit.paint[lod],
+      liveries.get(liveryKey(kit.def, c.team)),
+    );
     body.position.y = kit.lift + (c.raised ? RAISE : 0);
     const rest = new Mesh(
       poseGeometry(kit, lod, c.raised),
@@ -556,6 +597,8 @@ export class ParkCars {
       m.receiveShadow = true;
       g.add(m);
     }
+    body.customDepthMaterial = rest.customDepthMaterial =
+      plainDepthMaterial(parts());
     g.visible = false;
     c.lods[lod] = g;
     c.root.add(g);
@@ -564,6 +607,8 @@ export class ParkCars {
 
   /** Build every car at every LOD and show it all, so the shader compile and first render cover them. */
   prewarm(): void {
+    this.group.add(this.standIns());
+    if (this.state !== 'ready') return;
     for (const c of this.cars) {
       const kit = loaded.get(c.id);
       if (!kit) continue;
@@ -573,8 +618,42 @@ export class ParkCars {
     }
   }
 
+  /**
+   * A small box in each material the cars are drawn with: a park far down the stage loads mid-drive, and its first car
+   * must find its shaders made. Kept for the stage, out of the scene: letting go of the materials lets go of the shaders.
+   */
+  private standIns(): Group {
+    if (this.warm) return this.warm;
+    const warm = (this.warm = new Group());
+    const box = new BoxGeometry(0.01, 0.01, 0.01);
+    const add = (g: BufferGeometry, m: Material | Material[]): void => {
+      const mesh = new Mesh(g, m);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.customDepthMaterial = plainDepthMaterial(parts());
+      warm.add(mesh);
+    };
+    const painted = box.clone();
+    painted.clearGroups();
+    for (const finish of new Set(
+      this.cars.map((c) => finishOf(getCar(c.id))),
+    )) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 4;
+      add(painted, liveryMaterial(canvas, finish));
+    }
+    const rest = solid(box, TYRE);
+    rest.clearGroups();
+    add(rest, parts());
+    const both = rest.clone();
+    both.addGroup(0, 18, 0);
+    both.addGroup(18, 18, 1);
+    add(both, [parts(), glass()]);
+    return warm;
+  }
+
   /** Back to the LODs the focus asks for (after `prewarm`). */
   settle(): void {
+    this.warm?.removeFromParent();
     for (const c of this.cars) c.lod = -2;
     this.apply();
   }
@@ -587,5 +666,14 @@ export class ParkCars {
   dispose(): void {
     this.group.removeFromParent();
     if (this.state === 'ready') this.unload();
+    for (const o of this.warm?.children ?? []) {
+      const m = o as Mesh;
+      m.geometry.dispose();
+      if (m.material instanceof MeshPhysicalMaterial) {
+        m.material.map?.dispose();
+        m.material.dispose();
+      }
+    }
+    this.warm = undefined;
   }
 }
