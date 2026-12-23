@@ -35,6 +35,7 @@ import {
   groundNormalArray,
 } from '../ground-textures';
 import { after } from '../../../../shared/gpu/hooks';
+import { lookupSteps } from '../../../../shared/gpu/renderer';
 import { lightEnd } from './lights';
 import { worldMaps, type F, type V2, type V3, type V4 } from './world';
 
@@ -109,13 +110,19 @@ export interface Footing {
   p: V2;
   dx: V2;
   dy: V2;
+  /** The same for the lookups (`lookupSteps`). */
+  lx: V2;
+  ly: V2;
   /** 1 close to the camera, 0 past the detail distance; null: a far mesh, one lookup a layer. */
   near: F | null;
 }
 export function footing(p: V2, near: F | null): Footing {
   const at = p.toVar() as unknown as V2;
+  const [lx, ly] = lookupSteps(at);
   return {
     p: at,
+    lx: (lx as V2).toVar() as unknown as V2,
+    ly: (ly as V2).toVar() as unknown as V2,
     dx: dFdx(at).toVar() as unknown as V2,
     dy: dFdy(at).toVar() as unknown as V2,
     near: near && (near.toVar() as unknown as F),
@@ -135,8 +142,8 @@ const lookup = (
       .sample(g.p.mul(k))
       .depth(s.layer as never)
       .grad(
-        g.dx.mul(k).mul(sharp) as never,
-        g.dy.mul(k).mul(sharp) as never,
+        g.lx.mul(k).mul(sharp) as never,
+        g.ly.mul(k).mul(sharp) as never,
       ) as unknown as V4
   ).toVar() as unknown as V4;
 };
@@ -171,6 +178,8 @@ export const turnedFooting = (
   p: turned(g.p, c, s).add(move) as unknown as V2,
   dx: turned(g.dx, c, s).mul(blur) as unknown as V2,
   dy: turned(g.dy, c, s).mul(blur) as unknown as V2,
+  lx: turned(g.lx, c, s).mul(blur) as unknown as V2,
+  ly: turned(g.ly, c, s).mul(blur) as unknown as V2,
   near: g.near,
 });
 

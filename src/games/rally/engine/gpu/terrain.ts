@@ -136,7 +136,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     w.divAssign(sum);
     crop.divAssign(sum);
 
-    const px = vec4(g.dx, g.dy) as unknown as V4;
+    const px = vec4(g.lx, g.ly) as unknown as V4;
     const cover = canopyCover(p, px).toVar();
     const floor = float(cover).toVar();
     If(num('uFloorShade').greaterThan(0), () => {
