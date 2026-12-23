@@ -98,13 +98,20 @@ export interface AssetMeta {
   fade?: boolean;
 }
 
-/** Standing fans (variants 0-23); 24-41 sit or squat (SPECTATOR_SEATED_FROM..). */
+/** Standing fans (variants 0-23); 24-41 are low (SPECTATOR_SEATED_FROM..): 24-35 sit, 36-41 squat. */
 export const SPECTATOR_VARIANTS = 24;
 export const SPECTATOR_SEATED_FROM = 24;
 export const SPECTATOR_SEATED_COUNT = 18;
 /** Fans waving a hand flag (from variant 42): 6 outfits of North Macedonia, 6 of the USA, then 6 of Germany. */
 export const SPECTATOR_FLAG_FROM = 42;
 export const SPECTATOR_FLAG_COUNT = 18;
+/** The same fans again in winter jackets, from this variant on (`variant % SPECTATOR_WINTER` is the pose). */
+export const SPECTATOR_WINTER = 60;
+/** Everyday people of the cast (engine/people-cast.data.ts, the winter ones follow them), and those with bare arms. */
+export const SPECTATOR_CAST = 15;
+export const SPECTATOR_BARE_ARMS: readonly number[] = [4, 6, 11];
+/** Team crews again in long sleeves, from this variant on. */
+export const CREW_LONG = 36;
 
 /** Most grass the detail layer places near the camera (x the rule density; quality `grassNear` takes a share). */
 export const NEAR_GRASS = 5;
@@ -788,13 +795,12 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Spectator',
     category: 'props',
     description:
-      'Fan: one of two base bodies, dressed and styled per person (assets/builders/people.ts). Variant % 6 = outfit (jacket, T-shirt + cap, hoodie, hi-vis vest, backpack, supporter shirt), variant / 6 = pose (stand, wave, camera, hands in pockets); variants 24-41: sitting on the ground, knees up, squatting; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag.',
-    variants:
-      SPECTATOR_VARIANTS + SPECTATOR_SEATED_COUNT + SPECTATOR_FLAG_COUNT,
+      'Fan: one of 15 MakeHuman people, each in their own clothes (scripts/people/cast_list.py). Variant % 15 = person, variant % 8 = standing pose (stand, wave, camera, hands in pockets, cheering, clapping, hands on hips, filming on a phone); variants 24-35: sitting on the ground (only placed on slopes: legs out, knees up), 36-41: deep squat; 42-59: waving a North Macedonia (42-47), USA (48-53) or Germany (54-59) hand flag. 60-119: the same in winter jackets (cold days).',
+    variants: SPECTATOR_WINTER * 2,
     lods: PEOPLE_LODS,
     fade: true,
-    // The hand flag has its own material.
-    warm: [0, SPECTATOR_FLAG_FROM],
+    // A figure on its own, one holding a prop (2: the camera) and one with a hand flag: each brings its materials.
+    warm: [0, 2, SPECTATOR_SEATED_FROM, SPECTATOR_FLAG_FROM, SPECTATOR_WINTER],
   },
   {
     id: 'mechanic',
@@ -811,10 +817,12 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Team crew',
     category: 'props',
     description:
-      'Team member in a team shirt. Variant % 12 = team, variant / 12 = pose (carrying a tyre, engineer with a laptop, manager with crossed arms).',
-    variants: 36,
+      'Team member in a team shirt. Variant % 12 = team, variant / 12 = pose (carrying a tyre, engineer with a laptop, manager with crossed arms); 36-71 the same in long sleeves, 72-107 in team jackets (cold days).',
+    variants: CREW_LONG * 3,
     lods: PEOPLE_LODS,
     fade: true,
+    // With and without something in the hands.
+    warm: [0, 24],
   },
   {
     id: 'driver',
@@ -825,6 +833,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     variants: 24,
     lods: PEOPLE_LODS,
     fade: true,
+    // With and without something in the hands.
+    warm: [0, 12],
   },
   {
     id: 'crew_seated',
@@ -840,10 +850,12 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Marshal',
     category: 'props',
     description:
-      'Stage marshal / official in a hi-vis tabard with reflective bands (variant % 6 = tabard colour; variants 0-11: variant % 4 = pose stand, pointing, hands in pockets, phone; 12-23: yellow flag, green sign on a pole, radio, arms crossed).',
+      'Stage marshal / official in a hi-vis vest with reflective bands (variant % 6 = vest colour; variants 0-11: variant % 4 = pose stand, pointing, hands in pockets, phone; 12-23: yellow flag, green sign on a pole, radio, arms crossed).',
     variants: 24,
     lods: PEOPLE_LODS,
     fade: true,
+    // With and without something in the hands.
+    warm: [0, 3],
   },
   {
     id: 'photographer',
@@ -864,6 +876,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     variants: 48,
     lods: PEOPLE_LODS,
     fade: true,
+    // With and without something in the hands.
+    warm: [0, 1],
   },
   {
     id: 'tape_post',
