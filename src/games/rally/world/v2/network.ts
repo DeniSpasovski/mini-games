@@ -207,6 +207,9 @@ function templateWidths(
   });
 }
 
+/** `Network.deckReach`. */
+const DECK_AT = 2;
+
 /** Pavement scale of way `w` at s m along from its surveyed widths per station (1 = template / none). */
 function widthK(w: Way, s: number): number {
   const wd = w.widths;
@@ -677,6 +680,8 @@ const CARRIED_NOTCH = 0.2;
 const STAGE_END_JOIN = 3;
 /** A side way leaves the stage road at a mouth (`NetworkDef.sideMouths`) within this |cos| of its line (~35 deg). */
 const MOUTH_COS = 0.82;
+/** ... on a released map's kept roads (`stageKept`), whose lanes turn off flatter: about 13 degrees. */
+const KEPT_MOUTH_COS = 0.975;
 /** Two arms leaving a junction within this cos of each other (~35 deg) are a fork (`NetworkDef.levelForks`). */
 const FORK_COS = 0.82;
 /** ... one height line this far past the longer cut (m), and into their own over one of these (m). */
@@ -1500,6 +1505,8 @@ export class Network {
     natural: NaturalHeight,
     /** The map's street tiles (`MapDef.cityStreets`): its side ways' paving under its own stage ribbon. */
     city?: CityStreets,
+    /** `stageKept`: the road surface of the v1 map's bridge over a point (NaN off every bridge). */
+    readonly keptDeck?: NaturalHeight,
   ) {
     this.natural = natural;
     this.spotTrust = def.spotTrust ?? SPOT_TRUST;
@@ -1875,15 +1882,22 @@ export class Network {
 
   /**
    * `NetworkDef.stageKept`: the ground is the map's v1 one, so a side way lies on it - no designed grade line, which
-   * would run under a lane that climbs steeply on its v1 path. Decks and bores keep their solved heights.
+   * would run under a lane that climbs steeply on its v1 path. A bridge lies on the v1 map's deck; one it has none for,
+   * and bores, keep their solved heights.
    */
   private lieOnLand(): void {
     for (const w of this.ways) {
       if (w.stage) continue;
       const { n, x, z } = w.al;
+      const kept = this.onKeptDeck(w);
       for (let i = 0; i < n; i++)
-        if (w.st[i] !== ST_DECK && w.st[i] !== ST_TUNNEL)
-          w.y[i] = this.natural(x[i], z[i]);
+        if (w.st[i] === ST_DECK) {
+          if (!kept) continue;
+          const deck = this.keptDeck!(x[i], z[i]);
+          // (past the v1 deck's ends its ground)
+          if (Number.isNaN(deck)) w.st[i] = ST_GROUND;
+          w.y[i] = Number.isNaN(deck) ? this.natural(x[i], z[i]) : deck;
+        } else if (w.st[i] !== ST_TUNNEL) w.y[i] = this.natural(x[i], z[i]);
     }
   }
 
@@ -3649,7 +3663,8 @@ export class Network {
     return (
       !(e.atEnd ? e.way.merge1 : e.way.merge0) &&
       e.way.tpl.pave !== 'terrain' &&
-      Math.abs(arm.dx * al.tx[i] + arm.dz * al.tz[i]) <= MOUTH_COS
+      Math.abs(arm.dx * al.tx[i] + arm.dz * al.tz[i]) <=
+        (this.kept ? KEPT_MOUTH_COS : MOUTH_COS)
     );
   }
 
@@ -7533,6 +7548,16 @@ export class Network {
    * tunnel stretches (the Queens Blvd tunnel keeps its section), easing back over WIDTH_EASE m.
    */
   private stageScale(data: NetworkData, road: Road): void {
+    if (this.kept) {
+      // (`stageKept`: as wide as the v1 road, all along)
+      const { sec, al } = this.stage;
+      const width = sec.paveL + sec.paveR;
+      this.stage.k = Float64Array.from(
+        al.s,
+        (s) => (2 * road.at(s).halfWidth) / width,
+      );
+      return;
+    }
     const ws = data.stage.widths;
     if (!ws?.length) return;
     const w = this.stage;
@@ -7595,6 +7620,52 @@ export class Network {
         Math.min(1, Math.max(0, (p.dist - w.al.s[i]) / ds)),
       );
     }
+  }
+
+  /**
+   * The bridge of the network's whose line passes (x, z) within `DECK_AT` m: how far its paving and sidewalks reach from
+   * that line on its wider side (m). Undefined off every bridge.
+   */
+  deckReach(x: number, z: number): number | undefined {
+    const near = new Map<number, Projection>();
+    this.nearLines(x, z, DECK_AT, near, (w) => w.stage || w.internal);
+    for (const [wi, p] of near) {
+      const w = this.ways[wi];
+      if (w.st[p.f < 0.5 ? p.i : p.i + 1] !== ST_DECK) continue;
+      const { sec } = w;
+      const paved = (els: readonly Elem[]) =>
+        els.reduce((t, e) => t + (e.mat === 'terrain' ? 0 : e.w), 0);
+      return Math.max(
+        sec.paveL * scaleAt(w, p.i, p.f, 0) + paved(sec.left),
+        sec.paveR * scaleAt(w, p.i, p.f, 1) + paved(sec.right),
+      );
+    }
+    return undefined;
+  }
+
+  /** `stageKept`: way `w`'s bridge is the v1 map's (bridge-mesh.ts), its railings and piers too. */
+  onKeptDeck(w: Way): boolean {
+    const { keptDeck } = this;
+    if (!keptDeck) return false;
+    return w.st.some(
+      (st, i) =>
+        st === ST_DECK && !Number.isNaN(keptDeck(w.al.x[i], w.al.z[i])),
+    );
+  }
+
+  private readonly deckJunctions = new Map<Junction, boolean>();
+
+  /** `stageKept`: junction `j` has an arm that starts on a bridge of the v1 map's: its paving reaches onto that deck. */
+  atKeptDeck(j: Junction): boolean {
+    let at = this.deckJunctions.get(j);
+    if (at === undefined) {
+      at = j.arms.some(
+        ({ way: w, atEnd }) =>
+          w.st[atEnd ? w.al.n - 1 : 0] === ST_DECK && this.onKeptDeck(w),
+      );
+      this.deckJunctions.set(j, at);
+    }
+    return at;
   }
 
   /** The stage station of way `w` at sample i (the stage itself, or an opposite carriageway's `corr`); NaN = none. */
