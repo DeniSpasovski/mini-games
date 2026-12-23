@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { PEOPLE_CAST } from '../../engine/people-cast.data';
 import { castMaterial } from '../../engine/people-skin-material';
+import { BONE } from '../builders/people-body';
 import { castIndex, castMesh } from '../builders/people-cast';
 import { EVENT_LOGO_FONT, EVENT_LOGO_STAGES, eventLogo } from './event-logos';
 import { LIVERY_SHIRT_IDS, LIVERY_SHIRTS } from './livery-shirts';
@@ -89,6 +90,8 @@ export function setShirtOverride(print: string): void {
   repaintAll();
 }
 
+const ARM_BONES: number[] = [BONE.upL, BONE.upR, BONE.foreL, BONE.foreR];
+
 /**
  * The triangles of a person's top: the connected piece of their mesh that covers the chest (garments are separate pieces,
  * and the skin under them is not there).
@@ -151,6 +154,15 @@ function paintLivery(
   const before = g.getImageData(0, 0, W, H).data;
   const out = g.getImageData(0, 0, W, H);
   const faces = garment(who);
+  // How much each vertex goes with an arm, and the sleeve's seam: a straight line from the shoulder to the armpit.
+  const armOf = (k: number) => {
+    let sum = 0;
+    for (let c = 0; c < 4; c++)
+      if (ARM_BONES.includes(m.bone[k * 4 + c])) sum += m.weight[k * 4 + c];
+    return sum / 255;
+  };
+  const [sx, sy] = PEOPLE_CAST[who].joints.shoulder;
+  const seam = (y: number) => sx - 0.03 + Math.max(0, sy - y) * 0.1;
   const uv = (k: number) => [
     (m.uv[k * 2] / 65535) * W,
     (m.uv[k * 2 + 1] / 65535) * H,
@@ -169,6 +181,7 @@ function paintLivery(
   for (const f of faces) {
     const v = [m.index[f], m.index[f + 1], m.index[f + 2]];
     const [a, b, c] = v.map(uv);
+    const arm = v.map(armOf);
     const det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
     if (Math.abs(det) < 1e-9) continue;
     const x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])) + 1);
@@ -197,7 +210,13 @@ function paintLivery(
           m.pos[v[1] * 3 + axis] * u +
           m.pos[v[2] * 3 + axis] * w;
         const o = (py * W + px) * 4;
-        const rgb = parseInt(paint(at(0), at(1), at(2)).slice(1), 16);
+        const x = at(0);
+        const y = at(1);
+        const sleeve =
+          arm[0] * (1 - u - w) + arm[1] * u + arm[2] * w > 0.1 &&
+          Math.abs(x) > seam(y);
+        const colour = paint(x, y, at(2), sleeve);
+        const rgb = parseInt(colour.slice(1), 16);
         const shade = Math.min(1.1, Math.max(0.6, luma(o) / ref));
         out.data[o] = ((rgb >> 16) & 255) * shade;
         out.data[o + 1] = ((rgb >> 8) & 255) * shade;

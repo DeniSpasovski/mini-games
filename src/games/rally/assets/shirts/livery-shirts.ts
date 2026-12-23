@@ -1,8 +1,14 @@
 /**
  * Spectator shirts after the cars' liveries: each design takes a point of the shirt in the person's rest pose (metres,
- * pelvis frame: x = their left, y up, z front) and returns its colour. No lettering and no sponsor marks, as the liveries.
+ * pelvis frame: x = their left, y up, z front) and returns its colour; `sleeve` = the point is on a sleeve. No lettering
+ * and no sponsor marks, as the liveries.
  */
-export type ShirtPaint = (x: number, y: number, z: number) => string;
+export type ShirtPaint = (
+  x: number,
+  y: number,
+  z: number,
+  sleeve?: boolean,
+) => string;
 
 const hash = (i: number, j: number): number => {
   const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
@@ -86,12 +92,11 @@ export const LIVERY_SHIRTS: Record<string, ShirtPaint> = {
     }
     return '#e4e4df';
   },
-  // Citroen: blue under a white yoke, red up the sides to half height, a yellow circle on the yoke's edge.
-  citroenNavy(x, y) {
-    const a = Math.abs(x);
+  // Citroen: blue with white sleeves, red up the sides to half height, a yellow circle on the chest.
+  citroenNavy(x, y, _z, sleeve) {
+    if (sleeve) return '#f1f2f4';
     if (Math.hypot(x, y - 0.43) < 0.062) return '#f2c318';
-    if (y > 0.43 - a * 0.15) return '#f1f2f4';
-    return a > 0.095 && a < 0.2 && y < 0.24 ? '#a90810' : '#001f60';
+    return Math.abs(x) > 0.095 && y < 0.24 ? '#a90810' : '#001f60';
   },
   // Citroen: red into blue up a slanted line, white shoulders.
   citroenBlend(x, y) {
