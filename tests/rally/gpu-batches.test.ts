@@ -103,6 +103,18 @@ describe('batches on WebGPU', () => {
     expect(drawn(b, list)).toEqual(three(a, cam));
   });
 
+  it('still tells three that its list is to be worked out again', () => {
+    // (three's full way skips an object that looks unchanged: the batch then drew the shadow pass's list for a frame)
+    const b = batch();
+    quickBatch(b);
+    const list = batchList(b, 0);
+    cullBatch(b, look(1), mat, list);
+    const { version } = list;
+    const renderer = { isWebGPURenderer: true };
+    (b.onBeforeRender as (r: unknown) => void)(renderer);
+    expect(list.version).toBeGreaterThan(version);
+  });
+
   it('uploads its list only when it is another one', () => {
     const b = batch();
     quickBatch(b);

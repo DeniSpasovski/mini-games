@@ -140,7 +140,8 @@ export class Unchanged {
         break;
       }
     if (!k) return false;
-    if (object.onBeforeRender !== Object3D.prototype.onBeforeRender)
+    // (a batch's marks its list as changed, or three's full way would draw the last pass's: not wanted here)
+    if (!k.batch && object.onBeforeRender !== Object3D.prototype.onBeforeRender)
       object.onBeforeRender(
         r as never,
         scene,

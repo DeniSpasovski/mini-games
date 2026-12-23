@@ -80,8 +80,6 @@ export function quickBatch(mesh: BatchedMesh): boolean {
     b.onBeforeRender !== BatchedMesh.prototype.onBeforeRender
   )
     return false;
-  // (three's marks the list for uploading, the same or not)
-  b.onBeforeRender = () => {};
   const slow = b._updateDrawParameters;
   let pieces: Pieces | null = null;
   b._updateDrawParameters = (camera, geometry, material, format, list) => {
