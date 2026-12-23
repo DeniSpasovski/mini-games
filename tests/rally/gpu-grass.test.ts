@@ -2,10 +2,13 @@ import { afterAll, expect, test } from '@rstest/core';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
 import { mapInSeason } from '../../src/games/rally/maps/shared/season-map';
 import {
+  CLEAR_STEPS,
   GrassField,
   NEAR_TEXEL,
+  TALL_SHARE,
   TEXEL,
   TILE,
+  WIDE_TEXEL,
 } from '../../src/games/rally/world/gpu-grass-field';
 import {
   type GrassSpot,
@@ -18,7 +21,7 @@ setGpuGrass(true);
 const world = new World(mapInSeason(ajvatovciMap, 'summer'), 'ajvatovci');
 afterAll(() => setGpuGrass(false));
 
-const spot: GrassSpot = { density: 0, dry: 0, clearance: 0 };
+const spot: GrassSpot = { density: 0, dry: 0, tall: 0, clearance: 0 };
 const at = (x: number, z: number) => {
   world.scatter.grassAt(x, z, 0, spot);
   return { ...spot };
@@ -71,9 +74,9 @@ test('the grass assets are not scattered, their tints come along', () => {
   for (const a of ['grass_tuft', 'dry_grass', 'spring_grass', 'tall_grass'])
     expect(assets.has(a)).toBe(false);
   const tints = world.scatter.grassTints();
-  expect(tints.dry).toHaveLength(3);
-  // (Ajvatovci's July straw: warmer than white)
-  expect(tints.dry[0]).toBeGreaterThan(tints.dry[2]);
+  // Ajvatovci's July straw is warmer than white; the untinted seeding straw on the verge does not water it down.
+  expect(tints.dry.tint[0]).toBeGreaterThan(tints.dry.tint[2] * 1.4);
+  expect(tints.tall.tint).toEqual([1, 1, 1]);
 });
 
 test('a tile holds the ground height and the cover of each texel, a row a step', () => {
@@ -94,10 +97,53 @@ test('a tile holds the ground height and the cover of each texel, a row a step',
     const z = (tz * TILE + j + 0.5) * TEXEL;
     const k = (j * TILE + i) * 4;
     expect(out[k]).toBeCloseTo(world.gen.height(x, z), 3);
-    expect(out[k + 3]).toBeCloseTo(at(x, z).clearance, 4);
+    const s = at(x, z);
+    expect(Math.floor(out[k + 3])).toBe(Math.floor(s.clearance * CLEAR_STEPS));
+    expect((out[k + 3] % 1) / TALL_SHARE).toBeCloseTo(s.tall, 2);
     // straw per m², never more than all the grass there
     expect(out[k + 2]).toBeLessThanOrEqual(out[k + 1] + 1e-6);
   }
+});
+
+test('seeding straw stands by the road, not out in the meadow', () => {
+  let verge = 0;
+  let meadow = 0;
+  for (let along = 700; along < 4400; along += 50)
+    for (const side of [-1, 1]) {
+      const near = beside(along, side * 5);
+      const s = at(near.x, near.z);
+      if (s.clearance < 3.5) verge = Math.max(verge, s.tall);
+      const off = beside(along, side * 40);
+      const m = at(off.x, off.z);
+      if (m.clearance > 25 && m.dry > 0) meadow = Math.max(meadow, 1 - m.tall);
+    }
+  expect(verge).toBeGreaterThan(0.3);
+  expect(meadow).toBe(1);
+});
+
+test('the wide window holds the same cover, coarser', () => {
+  const p = beside(2000, 20);
+  const tx = Math.floor(p.x / (TILE * WIDE_TEXEL));
+  const tz = Math.floor(p.z / (TILE * WIDE_TEXEL));
+  const out = new Float32Array(TILE * TILE * 4);
+  const steps = new GrassField(world.scatter, world.gen).fill(
+    'wide',
+    tx,
+    tz,
+    out,
+  );
+  while (!steps.next().done);
+  let grown = 0;
+  for (let i = 0; i < TILE * TILE; i++) {
+    const [tall, all, straw, clear] = out.subarray(i * 4, i * 4 + 4);
+    expect(tall).toBeLessThanOrEqual(straw + 1e-6);
+    expect(straw).toBeLessThanOrEqual(all + 1e-6);
+    if (all > 0) {
+      grown++;
+      expect(clear).toBeGreaterThan(0);
+    }
+  }
+  expect(grown).toBeGreaterThan(100);
 });
 
 test('a near tile holds 1 m ground heights', () => {

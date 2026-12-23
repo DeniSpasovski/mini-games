@@ -24,6 +24,7 @@ import {
 import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
 import { after } from './hooks';
 import { lowWater } from './low-water';
+import { sward, swardLook } from './sward';
 import { waterOf, wetStage } from './wet';
 import {
   camDistance,
@@ -418,10 +419,19 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       });
     const laid = layGround(layers, g);
     const soft = depth.mul(w.x.add(litter.mul(0.8)).add(w.y.mul(0.5))).toVar();
-    const colour = laid.colour
+    const lit = laid.colour
       .mul(mix(0.78, 1.16, broad))
       .mul(soft.mul(hollow).mul(0.8).add(1))
-      .mul(float(1).sub(bank.mul(0.35)));
+      .mul(float(1).sub(bank.mul(0.35)))
+      .toVar();
+    // Far grass (sward.ts), over what little shows between its plants.
+    const uncovered = float(1).toVar();
+    if (swardLook.on) {
+      const s = sward(p, g, away).toVar();
+      lit.assign(mix(lit.mul(float(1).sub(s.w.mul(0.3))), s.xyz, s.w));
+      uncovered.subAssign(s.w);
+    }
+    const colour = lit;
 
     const wetness = clamp(ws.wet.x, 0, 1);
     const sheen = GROUND_PBR
@@ -433,7 +443,11 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
           ),
         ) as unknown as F)
       : undefined;
-    if (far) return { colour: colour as unknown as V3, sheen };
+    if (far)
+      return {
+        colour: colour as unknown as V3,
+        sheen: sheen && (sheen.mul(uncovered) as unknown as F),
+      };
     const shown = detail
       .greaterThan(0)
       .select(
@@ -449,10 +463,10 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       relief: {
         slope: laid.slope.mul(num('uScanRelief')) as unknown as V2,
         height: laid.height.add(soft.mul(hollow).mul(2.4)) as unknown as F,
-        amount: shown.mul(num('uRelief')) as unknown as F,
+        amount: shown.mul(num('uRelief')).mul(uncovered) as unknown as F,
         g,
       },
-      sheen,
+      sheen: sheen && (sheen.mul(uncovered) as unknown as F),
       sky: float(1).sub(bank) as unknown as F,
     };
   });

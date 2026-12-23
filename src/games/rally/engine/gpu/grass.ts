@@ -2,16 +2,20 @@ import {
   BufferAttribute,
   Color,
   DataTexture,
+  DataUtils,
   DoubleSide,
   FloatType,
   Frustum,
   Group,
+  HalfFloatType,
   InstancedBufferGeometry,
+  LinearFilter,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   NearestFilter,
   RedFormat,
+  RepeatWrapping,
   RGBAFormat,
   Vector2,
   Vector3,
@@ -39,6 +43,7 @@ import {
   float,
   floor,
   Fn,
+  fract,
   If,
   instanceIndex,
   int,
@@ -63,20 +68,35 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import type { GrassTints } from '../../world/scatter';
 import {
+  CLEAR_STEPS,
   type GrassField,
+  type GrassWindow,
   NEAR_TEXEL,
   NEAR_TILES,
   NEAR_WINDOW,
+  TALL_SHARE,
   TEXEL,
   TILE,
   TILES,
+  WIDE_TEXEL,
+  WIDE_TILES,
   WINDOW,
 } from '../../world/gpu-grass-field';
 import type { TerrainJobs } from '../../world/terrain-jobs';
 import { CELLS, GRASS_SHEET, cardColor, cellRect, plantSheet } from '../grass';
 import { card } from './props';
 import { coordinatesOf, gpuMaterial } from './switch';
+import {
+  ORIGIN,
+  patchAt,
+  rand,
+  swardLook,
+  swardUniforms,
+  TALL,
+  toneAt,
+} from './sward';
 import { copyPart } from './transfer';
 import { ws, type F, type V2, type V3, type V4 } from './world';
 
@@ -85,7 +105,8 @@ import { ws, type F, type V2, type V3, type V4 } from './world';
  * distance ring, and everything about a cell's plant (place, turn, size, sheet) is a hash of its world cell, so nothing is
  * rebuilt while driving and nothing swims. Once a frame a compute pass walks the cells, reads the ground and the cover
  * (float textures of world/gpu-grass-field.ts, filled a tile at a time by the terrain worker), drops what the camera cannot
- * see and lists the cards left; one indirect draw shows the list, near cards first.
+ * see and lists the cards left; one indirect draw shows the list, near cards first. Past the last ring the ground's own
+ * shader draws the grass, without geometry (sward.ts), from a third, coarse window.
  */
 
 interface Ring {
@@ -103,12 +124,10 @@ const RINGS: Record<string, Ring[]> = {
   high: [
     { cell: 0.7, r0: 0, r1: 48, planes: 3, wide: 1, tall: 1 },
     { cell: 1.35, r0: 48, r1: 135, planes: 2, wide: 1.45, tall: 1.1 },
-    { cell: 3, r0: 135, r1: 340, planes: 1, wide: 3, tall: 1.15 },
   ],
   medium: [
     { cell: 0.9, r0: 0, r1: 35, planes: 3, wide: 1.1, tall: 1 },
     { cell: 2, r0: 35, r1: 90, planes: 2, wide: 1.8, tall: 1.05 },
-    { cell: 4, r0: 90, r1: 220, planes: 1, wide: 3.6, tall: 1.15 },
   ],
   low: [
     { cell: 1.1, r0: 0, r1: 30, planes: 2, wide: 1.2, tall: 1 },
@@ -116,7 +135,16 @@ const RINGS: Record<string, Ring[]> = {
   ],
 };
 
+/** Past the last cards the ground's shader draws the grass (engine/gpu/sward.ts): how far, and how closely it looks. */
+const SWARD: Record<string, { far: number; steps: number }> = {
+  high: { far: 1000, steps: 6 },
+  medium: { far: 1000, steps: 4 },
+  low: { far: 600, steps: 0 },
+};
+
 const KINDS = ['dry', 'green', 'spring'] as const;
+/** The last cards sink over this many metres while the ground takes over. */
+const CARDS_END = 35;
 /** Tiles of one window out in the worker at once. */
 const MAX_ASKED = 2;
 /** The camera moved further than this between two updates (m): a jump. */
@@ -125,9 +153,6 @@ const JUMP = 40;
 const NO_HEIGHT = -100000;
 /** The largest share of a ring's cards one view shows (the widest lens sees a third of the circle). */
 const SEEN = 0.55;
-/** Added to a cell's number: hashes take whole numbers from 0. */
-const ORIGIN = 1048576;
-
 /** A toroidal window of tiles round the camera in a float texture, filled a tile at a time. */
 class Layer {
   readonly texture: DataTexture;
@@ -140,20 +165,23 @@ class Layer {
 
   constructor(
     private readonly renderer: WebGLRenderer,
-    readonly near: boolean,
+    readonly window: GrassWindow,
     private readonly texel: number,
     private readonly tiles: number,
   ) {
+    const near = window === 'near';
+    const wide = window === 'wide';
     const channels = near ? 1 : 4;
     const make = (data: Float32Array, size: number) => {
       const t = new DataTexture(
-        data,
+        wide ? new Uint16Array(data.length) : data,
         size,
         size,
         near ? RedFormat : RGBAFormat,
-        FloatType,
+        wide ? HalfFloatType : FloatType,
       );
-      t.minFilter = t.magFilter = NearestFilter;
+      t.minFilter = t.magFilter = wide ? LinearFilter : NearestFilter;
+      if (wide) t.wrapS = t.wrapT = RepeatWrapping;
       t.generateMipmaps = false;
       t.needsUpdate = true;
       return t;
@@ -170,6 +198,11 @@ class Layer {
       (slot % this.tiles) * TILE,
       Math.floor(slot / this.tiles) * TILE,
     );
+    if (this.window === 'wide') {
+      const half = this.tileTex.image.data as unknown as Uint16Array;
+      for (let i = 0; i < half.length; i++)
+        half[i] = DataUtils.toHalfFloat(this.data[i]);
+    }
     copyPart(this.renderer, this.tileTex, this.texture, null, this.at);
     this.held.set(slot, key);
   }
@@ -204,7 +237,7 @@ class Layer {
   blankStale(x: number, z: number): void {
     const stale = [...this.missing(x, z)].filter((t) => this.held.has(t.slot));
     if (!stale.length) return;
-    this.data.fill(this.near ? NO_HEIGHT : 0);
+    this.data.fill(this.window === 'near' ? NO_HEIGHT : 0);
     for (const { slot } of stale) {
       this.put(slot, '');
       this.held.delete(slot);
@@ -220,45 +253,12 @@ class Layer {
 type U = Node<'uint'>;
 type U2 = Node<'uvec2'>;
 
-/** A hash of a cell and a number, 0..1. */
-const rand = Fn(([p, s]: [U2, U]) => {
-  const h = p.x
-    .mul(uint(1597334677))
-    .bitXor(p.y.mul(uint(3812015801)))
-    .bitXor(s.mul(uint(2654435761)))
-    .toVar();
-  h.assign(h.bitXor(h.shiftRight(uint(15))).mul(uint(2246822519)));
-  h.assign(h.bitXor(h.shiftRight(uint(13))).mul(uint(3266489917)));
-  h.assign(h.bitXor(h.shiftRight(uint(16))));
-  return float(h.shiftRight(uint(8))).div(16777216);
-}) as unknown as (p: U2, s: U) => F;
-
-/** Value noise in -1..1, lattice 1. */
-const noise = Fn(([p]: [V2]) => {
-  const i = floor(p).toVar();
-  const f = p.sub(i).toVar();
-  f.assign(f.mul(f).mul(f.mul(-2).add(3)));
-  const c = uvec2(ivec2(i).add(int(ORIGIN))).toVar() as unknown as U2;
-  const at = (x: number, y: number) =>
-    rand(c.add(uvec2(x, y)) as unknown as U2, uint(31));
-  return mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y)
-    .mul(2)
-    .sub(1);
-}) as unknown as (p: V2) => F;
-
 export interface GrassQuality {
   name: string;
   grassNear: number;
   detailDensity: number;
   antialias: boolean;
 }
-export interface GrassTints {
-  dry: number[];
-  green: number[];
-  size: { dry: number; green: number };
-  spring: boolean;
-}
-
 /** What the material needs of the list (`grassCards` builds it into the card material). */
 interface CardData {
   cards: { element(i: unknown): unknown };
@@ -267,7 +267,7 @@ interface CardData {
 export class GpuGrass {
   readonly group = new Group();
   /** The near heights first: what the car is on. */
-  private readonly layers: [Layer, Layer];
+  private readonly layers: Layer[];
   private readonly eye = uniform(new Vector3());
   private readonly planes = Array.from({ length: 6 }, () => new Vector4());
   private readonly planesU = uniformArray(this.planes, 'vec4');
@@ -291,10 +291,21 @@ export class GpuGrass {
     private readonly jobs?: TerrainJobs,
   ) {
     this.group.name = 'gpu grass';
-    const near = new Layer(renderer, true, NEAR_TEXEL, NEAR_TILES);
-    const far = new Layer(renderer, false, TEXEL, TILES);
-    this.layers = [near, far];
+    const near = new Layer(renderer, 'near', NEAR_TEXEL, NEAR_TILES);
+    const far = new Layer(renderer, 'mid', TEXEL, TILES);
+    const wide = new Layer(renderer, 'wide', WIDE_TEXEL, WIDE_TILES);
+    this.layers = [near, far, wide];
     const rings = RINGS[quality.name] ?? RINGS.high;
+    const { far: end, steps } = SWARD[quality.name] ?? SWARD.high;
+    const last = rings[rings.length - 1].r1;
+    const u = swardUniforms;
+    u.cover.value = wide.texture;
+    u.range.value.set(last - CARDS_END, last - 5, end * 0.75, end);
+    for (const k of ['dry', 'tall', 'green'] as const)
+      u[k].value.set(...tints[k].tint, tints[k].size);
+    u.density.value.x =
+      quality.detailDensity * rings[rings.length - 1].cell ** 2;
+    Object.assign(swardLook, { on: true, steps, spring: tints.spring });
     const sides = rings.map((r) => Math.ceil((2 * r.r1 * 1.1) / r.cell) + 2);
     const room = rings.reduce(
       (n, r, i) => n + Math.ceil(sides[i] ** 2 * r.planes * SEEN),
@@ -434,7 +445,23 @@ export class GpuGrass {
       If(own.greaterThanEqual(r0).and(own.lessThan(r1)), () => {
         const g = four(p as unknown as V2, TEXEL);
         const [a, b, c, e] = g.at.map((t) => d.ground.load(wrap(t, WINDOW)));
-        const s = mix(mix(a, b, g.f.x), mix(c, e, g.f.x), g.f.y).toVar();
+        // (each texel's packed clearance taken apart before they blend)
+        const parts = [a, b, c, e].map((t) => {
+          const v = t.toVar();
+          const tall = v.z.mul(fract(v.w)).div(TALL_SHARE);
+          return {
+            v: vec4(v.xyz, floor(v.w).div(CLEAR_STEPS)),
+            tall: tall.toVar(),
+          };
+        });
+        const blend = <T>(q: T[]) =>
+          mix(
+            mix(q[0] as F, q[1] as F, g.f.x),
+            mix(q[2] as F, q[3] as F, g.f.x),
+            g.f.y,
+          ) as unknown as T;
+        const s = blend(parts.map((q) => q.v)).toVar();
+        const tallHere = blend(parts.map((q) => q.tall)).toVar();
         const boost = float(1).add(
           float(quality.grassNear - 1).mul(
             float(1).sub(smoothstep(17, 23, s.w)),
@@ -462,47 +489,30 @@ export class GpuGrass {
               );
             });
           const straw = r(5).mul(s.y).lessThan(s.z).toVar();
-          // Meadow patches (world/meadow-patches.ts): yellower dry drifts, deeper green lush ones.
-          const patch = noise(p.div(26) as unknown as V2)
-            .mul(0.85)
-            .add(
-              noise(p.div(9).add(vec2(41.3, -17.9)) as unknown as V2).mul(0.45),
-            )
-            .toVar();
-          const tone = vec3(1)
-            .add(vec3(0.32, 0.1, -0.32).mul(smoothstep(0.08, 0.5, patch)))
-            .add(vec3(-0.24, -0.07, -0.3).mul(smoothstep(-0.08, -0.5, patch)))
-            .mul(
-              noise(p.div(14) as unknown as V2)
-                .mul(0.12)
-                .add(1),
-            )
-            .toVar();
+          // The knee-high seeding straw of verges and fallow.
+          const tallOne = straw.and(r(13).mul(s.z).lessThan(tallHere)).toVar();
+          const patch = patchAt(p as unknown as V2).toVar();
+          const tone = toneAt(
+            p as unknown as V2,
+            patch as unknown as F,
+          ).toVar();
           const shade = r(12).mul(0.32).add(0.84).toVar();
           const tuft = r(7).mul(0.66).add(0.67).toVar();
           const grown = (innermost ? float(1) : smoothstep(r0, r0 * 1.06, own))
             .mul(
               float(1).sub(
                 r1 === d.reach
-                  ? smoothstep(d.reach - 40, d.reach, away)
+                  ? smoothstep(d.reach - CARDS_END, d.reach, away)
                   : smoothstep(r1 * 0.94, r1, own),
               ),
             )
             .toVar();
-          // The verge's knee-high seeding straw stands by the road.
-          const tall = s.w
-            .lessThan(3.5)
-            .and(r(13).lessThan(0.4))
-            .select(float(1.5), float(1))
-            .mul(tuft)
-            .mul(ring.tall)
-            .mul(grown)
-            .toVar();
+          const tall = tuft.mul(ring.tall).mul(grown).toVar();
           for (let k = 0; k < planes; k++) {
-            // In a lush spot the last card of a straw tuft is a low green one.
+            // In a lush spot the last card of a tall tuft is a low green one.
             const under =
               planes > 1 && k === planes - 1
-                ? straw
+                ? tallOne
                     .and(
                       r(11).greaterThan(
                         smoothstep(-0.45, 0.45, patch).mul(0.5).add(0.45),
@@ -511,12 +521,15 @@ export class GpuGrass {
                     .toVar()
                 : null;
             const dry = (under ? straw.and(under.not()) : straw).toVar();
-            const scale = dry.select(
-              float(tints.size.dry),
-              float(tints.size.green),
-            );
-            // Straw stands taller than the fresh tufts.
-            const h = dry.select(float(0.64), float(0.49)).mul(tall).mul(scale);
+            const sort = <T>(of: (k: 'dry' | 'tall' | 'green') => T) =>
+              dry.select(
+                tallOne.select(of('tall') as F, of('dry') as F),
+                of('green') as F,
+              ) as unknown as T;
+            const scale = sort((k) => float(tints[k].size)).toVar();
+            const h = sort((k) => float(TALL[k]))
+              .mul(tall)
+              .mul(scale);
             const high = (under ? h.mul(under.select(0.55, 1)) : h).toVar();
             const wide = tuft
               .mul(scale)
@@ -551,12 +564,7 @@ export class GpuGrass {
                       : tone
                   )
                     .mul(shade)
-                    .mul(
-                      dry.select(
-                        vec3(...(tints.dry as [number, number, number])),
-                        vec3(...(tints.green as [number, number, number])),
-                      ),
-                    );
+                    .mul(sort((k) => vec3(...tints[k].tint)));
                   const pick = dry
                     .select(float(0), float(green * 4))
                     .add(floor(r(6 + k).mul(3.999)));
@@ -663,9 +671,7 @@ export class GpuGrass {
       const next = layer.missing(x, z).next().value;
       if (!next) continue;
       const { tx, tz, slot, key } = next;
-      const steps = layer.near
-        ? this.field.nearTile(tx, tz, layer.data)
-        : this.field.tile(tx, tz, layer.data);
+      const steps = this.field.fill(layer.window, tx, tz, layer.data);
       return { layer, slot, key, steps };
     }
     return undefined;
@@ -676,7 +682,7 @@ export class GpuGrass {
     for (const layer of this.layers) {
       if (layer.asked.size >= MAX_ASKED) continue;
       for (const { tx, tz, slot, key } of layer.missing(x, z)) {
-        const sent = this.jobs!.grass(tx, tz, layer.near, (r) => {
+        const sent = this.jobs!.grass(tx, tz, layer.window, (r) => {
           // (a later tile took the slot meanwhile: this one is for ground left behind)
           if (layer.asked.get(slot) !== key) return;
           layer.asked.delete(slot);
@@ -697,6 +703,9 @@ export class GpuGrass {
   }
 
   dispose(): void {
+    swardUniforms.cover.value = null;
+    swardUniforms.range.value.setScalar(1e9);
+    swardLook.on = false;
     this.material.dispose();
     this.geometry.dispose();
     for (const l of this.layers) l.dispose();

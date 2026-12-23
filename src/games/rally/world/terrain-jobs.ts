@@ -1,3 +1,4 @@
+import type { GrassWindow } from './gpu-grass-field';
 import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
@@ -15,7 +16,7 @@ export interface TerrainScope {
 export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
-  | { kind: 'grass'; tx: number; tz: number; near: boolean }
+  | { kind: 'grass'; tx: number; tz: number; window: GrassWindow }
   | {
       kind: 'tile';
       x: number;
@@ -93,10 +94,10 @@ export class TerrainJobs {
   grass(
     tx: number,
     tz: number,
-    near: boolean,
+    window: GrassWindow,
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
-    return this.send({ kind: 'grass', tx, tz, near }, done);
+    return this.send({ kind: 'grass', tx, tz, window }, done);
   }
 
   tile(

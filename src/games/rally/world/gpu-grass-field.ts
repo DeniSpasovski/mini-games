@@ -3,13 +3,14 @@ import type { TerrainSampler } from './heightfield';
 
 /**
  * The ground under the GPU grass (engine/gpu/grass.ts), DOM-free: square tiles of a grid window round the
- * camera, each texel = ground height, grass plants per m², straw share and metres clear of the road.
+ * camera, each texel = ground height, grass plants per m², straw per m² and `packClear`. The wide window has the tall
+ * straw per m² in place of the height, and plain metres clear of the road.
  */
 
-/** Texel size (m), texels per tile side, tiles per window side: an 896 m window (past the far ring from anywhere in the middle tile). */
+/** Texel size (m), texels per tile side, tiles per window side: a 448 m window (past the last cards from anywhere in the middle tile). */
 export const TEXEL = 2;
 export const TILE = 32;
-export const TILES = 14;
+export const TILES = 7;
 export const WINDOW = TILE * TILES;
 /**
  * A second, heights-only window of 1 m texels round the camera (224 m: 96 m ahead at least, a margin over the 60 m the shader reads) for the near ring: at 2 m a few in a hundred
@@ -19,8 +20,19 @@ export const NEAR_TEXEL = 1;
 export const NEAR_TILES = 7;
 export const NEAR_WINDOW = TILE * NEAR_TILES;
 
+/** A third, coarse one, a kilometre round the camera, for the grass drawn by the ground's shader (engine/gpu/sward.ts). */
+export const WIDE_TEXEL = 8;
+export const WIDE_TILES = 10;
+export const WIDE_WINDOW = TILE * WIDE_TILES;
+/** Metres clear of the road (in 1/16) and, in the fraction, the share of tall straw in the straw (x TALL_SHARE). */
+export const CLEAR_STEPS = 16;
+export const TALL_SHARE = 0.98;
+export const packClear = (clear: number, tall: number): number =>
+  Math.floor(clear * CLEAR_STEPS) + tall * TALL_SHARE;
+export type GrassWindow = 'near' | 'mid' | 'wide';
+
 export class GrassField {
-  private spot: GrassSpot = { density: 0, dry: 0, clearance: 0 };
+  private spot: GrassSpot = { density: 0, dry: 0, tall: 0, clearance: 0 };
   private heights = new Float32Array((TILE + 1) * (TILE + 1));
 
   constructor(
@@ -40,15 +52,32 @@ export class GrassField {
     }
   }
 
+  /** Fill `out` with tile (tx, tz) of a window. */
+  fill(
+    window: GrassWindow,
+    tx: number,
+    tz: number,
+    out: Float32Array,
+  ): Generator<void, void> {
+    return window === 'near'
+      ? this.nearTile(tx, tz, out)
+      : this.tile(tx, tz, out, window === 'wide' ? WIDE_TEXEL : TEXEL);
+  }
+
   /** Fill `out` (TILE² x RGBA) with the tile whose first texel is (tx * TILE, tz * TILE), a row a step. */
-  *tile(tx: number, tz: number, out: Float32Array): Generator<void, void> {
+  *tile(
+    tx: number,
+    tz: number,
+    out: Float32Array,
+    texel = TEXEL,
+  ): Generator<void, void> {
     const h = this.heights;
     const n = TILE + 1;
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++)
         h[j * n + i] = this.ground.height(
-          (tx * TILE + i + 0.5) * TEXEL,
-          (tz * TILE + j + 0.5) * TEXEL,
+          (tx * TILE + i + 0.5) * texel,
+          (tz * TILE + j + 0.5) * texel,
         );
       yield;
     }
@@ -58,10 +87,10 @@ export class GrassField {
         const k = (j * TILE + i) * 4;
         const y = h[j * n + i];
         const slope =
-          Math.hypot(h[j * n + i + 1] - y, h[(j + 1) * n + i] - y) / TEXEL;
+          Math.hypot(h[j * n + i + 1] - y, h[(j + 1) * n + i] - y) / texel;
         this.scatter.grassAt(
-          (tx * TILE + i + 0.5) * TEXEL,
-          (tz * TILE + j + 0.5) * TEXEL,
+          (tx * TILE + i + 0.5) * texel,
+          (tz * TILE + j + 0.5) * texel,
           1 - 1 / Math.sqrt(1 + slope * slope),
           spot,
         );
@@ -70,7 +99,10 @@ export class GrassField {
         // (straw per m², not its share: the shader divides after blending texels, so an empty one beside it
         // does not turn the verge green)
         out[k + 2] = out[k + 1] * spot.dry;
-        out[k + 3] = spot.clearance;
+        if (texel === WIDE_TEXEL) {
+          out[k] = out[k + 2] * spot.tall;
+          out[k + 3] = spot.clearance;
+        } else out[k + 3] = packClear(spot.clearance, spot.tall);
       }
       yield;
     }
