@@ -28,6 +28,13 @@ import {
   villageBuildings,
   villagePoolPads,
 } from './village';
+import {
+  LAYBY,
+  motorwayLamps,
+  motorwayPaths,
+  motorwayPosts,
+  motorwaySigns,
+} from './motorway';
 import { forestEdge } from '../shared/forest-edge';
 import { seedingGrass } from '../shared/seasonal-grass';
 
@@ -536,7 +543,7 @@ export const ajvatovciBase: MapDef = {
     // The baker leaves the rest of a way the stage follows for a stretch ("branch") unjoined (`junction: false`);
     // these are joined to the stage road: the one leaving the bend at (1688, -268) (bales still block the way straight
     // on) and the street south off the village road at 3 250 m (1233, -146).
-    ...(data.paths as PathDef[]).map((p) =>
+    ...motorwayPaths(data.paths as PathDef[]).map((p) =>
       p.junction === false &&
       [
         [1687.6, -268.3],
@@ -1012,12 +1019,12 @@ export const ajvatovciBase: MapDef = {
       rail: 'pipe_broken',
     },
   ],
-  // The A2 motorway at the start: its carriageways get a Jersey median wall and an outer guard rail.
+  // The A2 motorway: a grass median with a steel rail along each carriageway, and one outside the hard shoulder.
   pathBarriers: {
     kinds: ['motorway'],
     minWidth: 5.5,
-    median: { kind: 'jersey', offset: 0.45 },
-    outer: { kind: 'guardrail', offset: 0.55 },
+    median: { kind: 'guardrail', offset: 0.6 },
+    outer: { kind: 'guardrail', offset: 0.6 },
     medianReach: 60,
   },
   // The A2 overpasses and the small street bridges are modern concrete bridges with steel railings (not stone).
@@ -1066,6 +1073,9 @@ export const ajvatovciBase: MapDef = {
       lateral,
       rotY: 180,
     })),
+    ...motorwayPosts(motorwayPaths(data.paths as PathDef[])),
+    ...motorwayLamps(motorwayPaths(data.paths as PathDef[])),
+    ...motorwaySigns(),
     // The bale of the corner rule (roadside above) that stands in the mouth of the side road joined in `paths`:
     // the rule drops solids on a road, so it is placed by hand to keep the way straight on blocked.
     { asset: 'hay_bale_square', along: 3703.5, lateral: -4.6, variant: 0 },
@@ -1255,14 +1265,21 @@ function offBridges(e: EdgeData): EdgeData[] {
   return out;
 }
 
+/** The A2 and its slip roads: the network draws them at their template's own width. */
+const isMotorway = (e: EdgeData) => e.kind.startsWith('motorway');
+
+/** The frontage street along the A2: it keeps its line (the network would move it off the A2 into the gardens). */
+const A2_FRONTAGE = [4, 5, 6, 7].map((i) => `33001984.${i}`);
+
 /** A street of Ilinden's. */
 const inIlinden = (e: EdgeData): boolean => within(ILINDEN, e.pts[0], e.pts[1]);
 
 const edges = net.edges
+  .map((e) => (e.id === LAYBY ? { ...e, kind: 'motorway_link' } : e))
   .map((e) =>
     e.id !== V1_LEAVES && inV1Block(e.pts) ? (upToV1Block(e) ?? e) : e,
   )
-  .flatMap((e) => (inIlinden(e) ? offBridges(e) : [e]));
+  .flatMap((e) => (inIlinden(e) || isMotorway(e) ? offBridges(e) : [e]));
 
 /** The new ends of the edges cut short at `V1_BLOCK`. */
 const stubEnds = edges.flatMap((e): NetworkData['nodes'] => {
@@ -1336,21 +1353,26 @@ export const ajvatovciMap: MapDef = {
     data: {
       ...net,
       nodes: [...net.nodes, ...stubEnds],
-      edges: edges.map((e) => ({ ...e, surveyWidth: v1Width(e.pts) ?? 5 })),
+      edges: edges.map((e) =>
+        isMotorway(e) ? e : { ...e, surveyWidth: v1Width(e.pts) ?? 5 },
+      ),
       // (the v1 route's own control points: the stage road stays where it was, to the centimetre)
       stage: { ...net.stage, cps: data.route as [number, number][] },
     },
     patches: edges.flatMap((e): NetworkPatch[] =>
-      V1_KINDS.includes(e.kind) ||
-      V1_LANES.includes(e.id) ||
-      V1_TOWN_LANES.includes(e.id) ||
-      e.tags.some(([, set]) => net.tagSets[set].bridge) ||
-      !onV1Tarmac(e.pts) ||
-      (e.id !== V1_LEAVES && inV1Block(e.pts))
-        ? [{ op: 'dropEdge', edge: e.id }]
-        : MAIN_STREETS.includes(e.kind) && inIlinden(e)
-          ? [{ op: 'setTemplate', edge: e.id, template: 'mk_main_street' }]
-          : [],
+      A2_FRONTAGE.includes(e.id)
+        ? [{ op: 'holdLine', edge: e.id }]
+        : V1_KINDS.includes(e.kind) ||
+            V1_LANES.includes(e.id) ||
+            V1_TOWN_LANES.includes(e.id) ||
+            e.tags.some(([, set]) => net.tagSets[set].bridge) ||
+            // (the A2's v1 paving is laid on the same lines: motorway.ts)
+            (!isMotorway(e) && !onV1Tarmac(e.pts)) ||
+            (e.id !== V1_LEAVES && inV1Block(e.pts))
+          ? [{ op: 'dropEdge', edge: e.id }]
+          : MAIN_STREETS.includes(e.kind) && inIlinden(e)
+            ? [{ op: 'setTemplate', edge: e.id, template: 'mk_main_street' }]
+            : [],
     ),
     pack: 'mk-rural',
     zebras: net.crossings,

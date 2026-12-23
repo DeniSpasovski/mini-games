@@ -366,7 +366,9 @@ function wayLines(
           (w.merge0 || w.merge1 || w.tpl.rank >= 6)
         ) {
           // (the map's lane-drop dots, `rampLineDots`: a dot at the start of each step)
-          const dots = net.rampLineDots;
+          const ramp = w.tpl.carriagePaint?.ramp;
+          const dots =
+            net.rampLineDots ?? (ramp && { every: ramp[2], dash: ramp[1] });
           const step = dots?.every ?? 3;
           let runFrom = s0;
           for (let a = s0; a < s1; a += step) {
@@ -394,7 +396,7 @@ function wayLines(
                   a,
                   dots ? Math.min(b, a + dots.dash) : b,
                   t,
-                  line.w,
+                  ramp?.[0] ?? line.w,
                   line.color === 'yellow',
                   hidden,
                   pf,

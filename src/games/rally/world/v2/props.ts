@@ -94,6 +94,7 @@ export type PaveBase = 'asphalt' | 'concrete' | 'gravel' | 'earth';
 export type SurfacingId =
   | 'asphalt'
   | 'asphalt_hw'
+  | 'asphalt_mw'
   | 'stage'
   | 'concrete'
   | 'gravel'
@@ -186,6 +187,12 @@ export const SURFACINGS: Readonly<Record<SurfacingId, Surfacing>> = {
   asphalt: { id: 'asphalt', base: 'asphalt', lines: false, condition: CITY },
   asphalt_hw: {
     id: 'asphalt_hw',
+    base: 'asphalt',
+    lines: false,
+    condition: USED,
+  },
+  asphalt_mw: {
+    id: 'asphalt_mw',
     base: 'asphalt',
     lines: false,
     condition: USED,
@@ -313,6 +320,7 @@ export const SURFACINGS: Readonly<Record<SurfacingId, Surfacing>> = {
 export const PAVE_ID: Readonly<Record<ElemMat, SurfacingId>> = {
   asphalt: 'asphalt',
   asphalt_hw: 'asphalt_hw',
+  asphalt_mw: 'asphalt_mw',
   concrete: 'concrete',
   gravel: 'gravel',
   terrain: 'earth',

@@ -24,7 +24,7 @@ export type ElemKind =
  * fine gravel ribbon on the terrain's own gravel (world/gravel-road.ts), its edges thinning out into the verge.
  */
 export type ElemMat =
-  'asphalt' | 'asphalt_hw' | 'concrete' | 'terrain' | 'gravel';
+  'asphalt' | 'asphalt_hw' | 'asphalt_mw' | 'concrete' | 'terrain' | 'gravel';
 
 export interface Elem {
   kind: ElemKind;
@@ -99,6 +99,19 @@ export interface Template {
    */
   edgeLinesTwoWay?: boolean;
   edgeInset?: number;
+  /**
+   * A motorway's lines where they are not the US ones (yellow left edge, 3 m dashes every 12 m): both edges white, their
+   * width, the lane line's dash length and period (m).
+   */
+  carriagePaint?: {
+    w: number;
+    dashLen: number;
+    dashEvery: number;
+    /** The edge line beside an exit / acceleration lane: its width, dash length and period. */
+    ramp?: [number, number, number];
+  };
+  /** A slip road running alongside lies this far over its own paving (m): on the hard shoulder, against the lane. */
+  mergeOver?: number;
   /** Centre line: NYC double yellow, or a white dashed line (German Leitlinie: 6 m line, 12 m gap). */
   centreLine: 'double_yellow' | 'white_dashed' | 'none';
   /** Barrier on the left / right edge (none on a side that has a wall or a deck parapet). */
@@ -740,6 +753,54 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 32,
       parked: 0,
     }),
+    // North Macedonian motorway (the A2 past Ilinden): two 3.5 m lanes, a 0.4 m strip to the grass median, a paved hard
+    // shoulder, white lines. No barriers of its own: the map's rails stand along it (`MapDef.pathBarriers`).
+    t('mk_motorway', {
+      rank: 9,
+      laneW: 3.5,
+      lanes: [2, 0],
+      onewayLanes: 2,
+      parkW: 0,
+      shoulder: [0.4, 2.2],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      pave: 'asphalt_mw',
+      surface: 'tarmac',
+      edgeLines: true,
+      carriagePaint: { w: 0.2, dashLen: 9, dashEvery: 18, ramp: [0.3, 3, 6] },
+      mergeOver: 2.5,
+      centreLine: 'none',
+      daylight: MK_DAYLIGHT,
+      smoothing: 160,
+      maxGrade: 0.05,
+      bank: 0,
+      clearance: 4.7,
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // Its slip roads and loops: one 4 m lane between white lines, paved strips beside it.
+    t('mk_motorway_link', {
+      rank: 7,
+      laneW: 4,
+      lanes: [1, 0],
+      onewayLanes: 1,
+      parkW: 0,
+      shoulder: [0.6, 1.4],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      pave: 'asphalt_mw',
+      surface: 'tarmac',
+      edgeLines: true,
+      carriagePaint: { w: 0.15, dashLen: 3, dashEvery: 6 },
+      centreLine: 'none',
+      daylight: MK_DAYLIGHT,
+      smoothing: 60,
+      maxGrade: 0.08,
+      lampEvery: 0,
+      parked: 0,
+    }),
     // Pennsylvania forest township road (Wellsboro maps): crushed-stone gravel, no kerb, no paint; the stage's width,
     // height line, crossfall and relief come from the lidar survey (`NetworkDef.surveyed`), not the template.
     t('pa_gravel', {
@@ -1035,6 +1096,8 @@ const PACKS: Record<PackId, Pack> = {
     stage: 'mk_rural_tarmac',
     twin: 'mk_rural_tarmac',
     byKind: {
+      motorway: 'mk_motorway',
+      motorway_link: 'mk_motorway_link',
       primary: 'mk_rural_tarmac',
       secondary: 'mk_rural_tarmac',
       tertiary: 'mk_rural_tarmac',
@@ -1304,6 +1367,7 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   const paint: PaintLine[] = [];
   if (tpl.pave !== 'terrain' && tpl.pave !== 'gravel') {
     const W = 0.12;
+    const eu = tpl.carriagePaint;
     if (tpl.edgeLinesTwoWay && (o.oneway || lanesB === 0)) {
       // a two-way road driven one way (the closed stage): its own paint, white edges and the centre line it has
       const inset = tpl.edgeInset ?? 0.1;
@@ -1331,15 +1395,17 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
           color: 'white',
           dash: true,
           double: false,
-          w: W,
+          w: eu?.w ?? W,
+          dashLen: eu?.dashLen,
+          dashEvery: eu?.dashEvery,
         });
       if (tpl.edgeLines) {
         paint.push({
           t: laneL - 0.1,
-          color: 'yellow',
+          color: eu ? 'white' : 'yellow',
           dash: false,
           double: false,
-          w: W,
+          w: eu?.w ?? W,
           edge: true,
         });
         paint.push({
@@ -1347,7 +1413,7 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
           color: 'white',
           dash: false,
           double: false,
-          w: W,
+          w: eu?.w ?? W,
           edge: true,
         });
       }
