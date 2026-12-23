@@ -26,6 +26,8 @@ import { inArea, type MeshArea } from './mesh-area';
  */
 
 const TILE = 192;
+/** Tile of the period houses' meshes: coarser, so the map's mesh budget holds (they take two meshes a tile). */
+const HOUSE_TILE = TILE * 3;
 const BAY = 3.2;
 const PARAPET = 0.6;
 const ROOF_T = 0.12; // gable roof slab thickness
@@ -223,8 +225,9 @@ export function* buildingMeshJob(
     const tk = `${Math.floor(b.x / TILE)},${Math.floor(b.z / TILE)}`;
     // Near the road, a building with its city record is drawn as the house it is (period-building.ts).
     if (b.lot && b.lot.dist < PERIOD_DRAWN && b.kind !== 'tomb') {
-      let out = houses.get(tk);
-      if (!out) houses.set(tk, (out = { shell: new Map(), trim: new Map() }));
+      const hk = `${Math.floor(b.x / HOUSE_TILE)},${Math.floor(b.z / HOUSE_TILE)}`;
+      let out = houses.get(hk);
+      if (!out) houses.set(hk, (out = { shell: new Map(), trim: new Map() }));
       periodBuilding(out, b, ring, site, world.map.seed);
       if (++n % 60 === 0) yield;
       continue;
