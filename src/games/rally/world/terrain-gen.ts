@@ -58,7 +58,7 @@ import {
 } from './retaining-walls';
 import { newRoadQuery, Road, type RoadQuery } from './road';
 import { NetField } from './v2/field';
-import { Network, ROAD_STEP } from './v2/network';
+import { Network, ROAD_STEP, scaleAt } from './v2/network';
 import {
   ballastAt,
   BALLAST_H,
@@ -232,6 +232,14 @@ const DIP_STEM = 0.05;
 const PROFILE_STEP = 4;
 /** A street this near a network road's end (m) carries it on (`meetNetwork`), */
 const MEET_NEAR = 4;
+/** ... at its width, if that is a road's (m), where the street's own end lies this far in under it at most (m). */
+const MEET_WIDTH = 4;
+const MEET_UNDER = 20;
+/** The drawn land lies this much under both this near the join (m). */
+const MEET_FOLD = 14;
+const MEET_SINK = 0.3;
+/** ... and under its sidewalks (m past the edge). */
+const MEET_WALK = 2.2;
 /** ... easing from its height over at least this far (m), at most this steep on top of its own grade. */
 const MEET_EASE = 30;
 const MEET_GRADE = 0.07;
@@ -727,14 +735,33 @@ export class TerrainGenerator {
     }
   }
 
+  /** Where the streets of `farPaths` and the network's roads meet, and how far past its edges a street is paved there. */
+  private meets: { x: number; z: number; walk: number }[] = [];
+
+  /**
+   * How far the drawn land drops under a street there (m): the two roads' grounds fold along the join, and the fold came
+   * up through the asphalt.
+   */
+  meetSink(x: number, z: number): number {
+    const at = this.meets.find((m) => Math.hypot(x - m.x, z - m.z) < MEET_FOLD);
+    if (!at) return 0;
+    const q = this.paths!.query(x, z, this.pq, 'tarmac');
+    if (!q.found) return 0;
+    return (
+      MEET_SINK * Math.min(1, Math.max(0, q.halfWidth + at.walk - q.distance))
+    );
+  }
+
   /**
    * `NetworkDef.farPaths`: a street carrying on where a network road ends comes in at that road's height there, easing
-   * back to its own line (each has its own profile over the same land: metres apart on a slope).
+   * back to its own line (each has its own profile over the same land: metres apart on a slope), and at its width.
    */
   private meetNetwork(net: Network): void {
     const paths = this.paths!;
     const pt = { x: 0, z: 0 };
-    const ends = [...net.nodes.values()].filter((nd) => nd.kind === 'end');
+    const ends = [...net.nodes.values()].filter(
+      (nd) => nd.kind === 'end' && nd.ends.length,
+    );
     this.pathProfiles.forEach((ys, pi) => {
       if (this.railFlag[pi] || paths.paths[pi].bridge) return;
       const L = paths.lengths[pi];
@@ -753,6 +780,18 @@ export class TerrainGenerator {
         if (k < 0) continue;
         const { way, atEnd } = nd.ends[0];
         const off = way.y[atEnd ? way.al.n - 1 : 0] - ys[k];
+        // (not where a foot trail ends beside a road, nor where a road ends part way along another, nor a street between
+        // sidewalks: they stand at the street's own width)
+        const width =
+          (way.sec.paveL + way.sec.paveR) *
+          scaleAt(way, atEnd ? way.al.n - 1 : 0);
+        const under = Math.min(line[k], L - line[k]);
+        const walks = [...way.sec.left, ...way.sec.right].some(
+          (e) => e.kind === 'kerb' || e.kind === 'sidewalk',
+        );
+        this.meets.push({ x: nd.x, z: nd.z, walk: walks ? MEET_WALK : 0 });
+        if (width >= MEET_WIDTH && under < MEET_UNDER && !walks)
+          paths.meetWidth(pi, line[k] > L / 2, width, under + PROFILE_STEP);
         const reach = Math.max(MEET_EASE, Math.abs(off) / MEET_GRADE);
         for (let i = 0; i < ys.length; i++)
           ys[i] +=
@@ -763,6 +802,22 @@ export class TerrainGenerator {
                 reach,
                 Math.max(0, Math.abs(line[i] - line[k]) - PROFILE_STEP),
               ));
+        // (what runs on in under the network road follows it: a slope of its own came up through that road's paving)
+        if (under >= MEET_UNDER) continue;
+        const { x: wx, z: wz, n } = way.al;
+        for (
+          let i = k;
+          i >= 0 && i < ys.length;
+          i += line[k] > L / 2 ? 1 : -1
+        ) {
+          let q = 0;
+          let near = Infinity;
+          for (let j = 0; j < n; j++) {
+            const d = Math.hypot(at[i][0] - wx[j], at[i][1] - wz[j]);
+            if (d < near) [near, q] = [d, j];
+          }
+          ys[i] = way.y[q];
+        }
       }
     });
   }

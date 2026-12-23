@@ -446,6 +446,8 @@ export class PathNetwork {
   private endHw: Float32Array;
   /** Length over which each path tapers (m). */
   private taper: Float32Array;
+  /** Its ends keep their width this far first (m): what lies under the network road it carries on. */
+  private hold: Float32Array;
 
   constructor(readonly paths: PathDef[]) {
     const segs: number[] = [];
@@ -466,6 +468,7 @@ export class PathNetwork {
     });
     this.endHw = new Float32Array(paths.length * 2);
     this.taper = new Float32Array(paths.length);
+    this.hold = new Float32Array(paths.length);
     this.buildTapers();
     this.segs = new Float32Array(segs);
     this.segPath = new Uint16Array(sp);
@@ -579,14 +582,34 @@ export class PathNetwork {
     }
   }
 
+  /**
+   * Path `pi`'s start / end takes the width (m) of the network road it carries on (`TerrainGenerator.meetNetwork`), its
+   * first `hold` m whole: they lie under that road.
+   */
+  meetWidth(pi: number, atEnd: boolean, width: number, hold: number): void {
+    const L = this.lengths[pi];
+    const H = Math.max(this.hold[pi], Math.min(hold, L * 0.25));
+    this.hold[pi] = H;
+    this.endHw[pi * 2 + (atEnd ? 1 : 0)] = width / 2;
+    this.taper[pi] = Math.min(TAPER_LEN, L / 2 - H);
+  }
+
+  /** Half width the ground is laid to: the path's own, or what it eases to at a network road's end (`meetWidth`). */
+  private groundHw(pi: number, along: number): number {
+    return this.hold[pi] > 0
+      ? this.halfWidthAt(pi, along)
+      : this.paths[pi].width / 2;
+  }
+
   /** Half width of path `pi` at `along` metres: its own, tapering towards the ends that meet a different width. */
   halfWidthAt(pi: number, along: number): number {
     const hw = this.paths[pi].width / 2;
     const T = this.taper[pi];
     if (T <= 0) return hw;
     const L = this.lengths[pi];
-    const s = Math.max(0, 1 - along / T);
-    const e = Math.max(0, 1 - (L - along) / T);
+    const H = this.hold[pi];
+    const s = Math.min(1, Math.max(0, 1 - (along - H) / T));
+    const e = Math.min(1, Math.max(0, 1 - (L - along - H) / T));
     return (
       hw +
       (this.endHw[pi * 2] - hw) * s * s * (3 - 2 * s) +
@@ -625,14 +648,16 @@ export class PathNetwork {
       let t = ((x - s[o]) * ex + (z - s[o + 1]) * ez) / len2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const d = Math.hypot(s[o] + ex * t - x, s[o + 1] + ez * t - z);
-      const edge = d - p.width / 2;
+      const along = this.segAlong[si] + t * Math.sqrt(len2);
+      const hw = this.groundHw(this.segPath[si], along);
+      const edge = d - hw;
       if (edge < best) {
         best = edge;
         out.found = true;
         out.distance = d;
-        out.halfWidth = p.width / 2;
+        out.halfWidth = hw;
         out.path = this.segPath[si];
-        out.along = this.segAlong[si] + t * Math.sqrt(len2);
+        out.along = along;
       }
     }
     return out;
@@ -666,7 +691,6 @@ export class PathNetwork {
       const si = l[k];
       const pi = this.segPath[si];
       if (accept && !accept(pi)) continue;
-      const hw = this.paths[pi].width / 2;
       const o = si * 4;
       const ex = s[o + 2] - s[o];
       const ez = s[o + 3] - s[o + 1];
@@ -674,14 +698,16 @@ export class PathNetwork {
       let t = ((x - s[o]) * ex + (z - s[o + 1]) * ez) / len2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const d = Math.hypot(s[o] + ex * t - x, s[o + 1] + ez * t - z);
+      const along = this.segAlong[si] + t * Math.sqrt(len2);
+      const hw = this.groundHw(pi, along);
       const edge = d - hw;
       if (edge >= PATH_REACH) continue;
-      const along = this.segAlong[si] + t * Math.sqrt(len2);
       const prev = seen.find((c) => c.pi === pi);
       if (!prev) seen.push({ pi, edge, d, hw, along });
       else if (edge < prev.edge) {
         prev.edge = edge;
         prev.d = d;
+        prev.hw = hw;
         prev.along = along;
       }
     }

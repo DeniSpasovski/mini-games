@@ -353,7 +353,7 @@ export class World implements GroundProvider {
                 this.slab.sink(x, z),
                 netField.coverSink(x, z, this.gen.height(x, z)),
               )
-            : netField.meshSink(x, z)
+            : Math.max(netField.meshSink(x, z), this.gen.meetSink(x, z))
       : (x: number, z: number) => this.slab.sink(x, z);
     this.gen.sink =
       cuts.length || meshSink

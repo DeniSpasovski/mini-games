@@ -1956,6 +1956,21 @@ const stageRoad: RoadDef = {
 };
 /** The network has every street up to here from the stage road (m, `corridor` in scripts/realmap/vodno-network.json). */
 const FAR_FROM = 195;
+/**
+ * The closed side road on along the mountain past the big hairpin: OpenStreetMap's way (its first point), from the
+ * network road's end (network-patches.json) on along its middle - two lanes up and one down, 1.8 m right of its line.
+ */
+const MOUNTAIN_ROAD = '2165.6,-38.1';
+const MOUNTAIN_FROM = [
+  2380.7, 294.9, 2397.6, 288.8, 2414.3, 282.2, 2430, 277.6,
+];
+/** The road to the summit: the smooth, pale asphalt of its network part (network-patches.json) all the way. */
+const SUMMIT_ROAD = '656.2,-343.2';
+const mountainRoad = (p: PathDef): PathDef => ({
+  ...p,
+  tile: 'road_tarmac_new_plain',
+  pts: [...MOUNTAIN_FROM, ...p.pts.slice(p.pts.indexOf(2444.9))],
+});
 const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
 
 /**
@@ -1970,7 +1985,15 @@ const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
 export const vodnoMap: MapDef = {
   ...base,
   // (the town past the network's corridor, seen from the hill)
-  paths: farPaths(data.paths as PathDef[], net, FAR_FROM),
+  paths: farPaths(
+    (data.paths as PathDef[]).map((p) => {
+      const from = `${p.pts[0]},${p.pts[1]}`;
+      if (from === MOUNTAIN_ROAD) return mountainRoad(p);
+      return from === SUMMIT_ROAD ? { ...p, tile: 'road_tarmac' } : p;
+    }),
+    net,
+    FAR_FROM,
+  ),
   network: withProfile('checkedLine', {
     data: {
       ...net,
@@ -2009,7 +2032,7 @@ export const vodnoMap: MapDef = {
         (edge) => ({
           edge,
           from: 0,
-          to: 400,
+          to: 600,
         }),
       ),
     ],

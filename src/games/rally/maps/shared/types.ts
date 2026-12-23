@@ -670,6 +670,8 @@ export interface PathDef {
   bare?: boolean;
   /** Only ever seen from afar (`farPaths`, world/v2/far-paths.ts): drawn with few triangles. */
   far?: boolean;
+  /** Its asphalt, in place of its kind's (`pathTexture`): the road it carries on. */
+  tile?: RoadTexture;
   junction?: boolean;
   /** OSM bridge=yes: an elevated deck (not carved into the terrain, drawn as a bridge mesh). */
   bridge?: boolean;

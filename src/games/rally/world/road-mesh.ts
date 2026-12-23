@@ -1487,7 +1487,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
         ? 'road'
         : world.map.cityStreets && hasMarkings(p)
           ? baseTexture(p)
-          : pathTexture(p.kind, p.width, world.map.cityStreets);
+          : (p.tile ?? pathTexture(p.kind, p.width, world.map.cityStreets));
     const over = !!p.widenEnd?.over;
     const size = p.far ? FAR_TILE : PATH_TILE;
     const key = `${tex}:${over ? 'over:' : ''}${p.far ? 'far:' : ''}${Math.floor(mid[0] / size)},${Math.floor(mid[1] / size)}`;
