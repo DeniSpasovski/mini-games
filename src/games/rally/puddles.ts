@@ -20,6 +20,16 @@ const WET_EDGE = 0.68;
 /** Deepest water (m) a puddle holds: a few cm in a road dip. */
 export const PUDDLE_DEPTH = 0.03;
 
+/** The same numbers for the WebGPU copy (engine/gpu/wet.ts). */
+export const PUDDLES = {
+  big: BIG,
+  small: SMALL,
+  warpCell: WARP_CELL,
+  warp: WARP,
+  dryEdge: DRY_EDGE,
+  wetEdge: WET_EDGE,
+};
+
 const permute = (x: number) => ((x * 34 + 1) * x) % 289;
 const mod289 = (x: number) => ((x % 289) + 289) % 289;
 

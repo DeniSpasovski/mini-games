@@ -1,4 +1,5 @@
 import { Vector3, type WebGLRenderer } from 'three';
+import { glOf } from '../engine/gpu/switch';
 import type { TreeLoadStats } from '../trees/stats';
 import type { World } from '../world/world';
 
@@ -16,9 +17,8 @@ const pixel = new Uint8Array(4);
  * every few seconds one frame absorbs ~10 frames of GPU work (300-400 ms "spikes" that were never tree work).
  * Benchmark only: the tree code never reads back from the GPU during a run (trees/Performance.md#frame-stability).
  */
-export function waitForGpu(
-  gl: WebGLRenderingContext | WebGL2RenderingContext,
-): void {
+export function waitForGpu(gl: WebGL2RenderingContext | null): void {
+  if (!gl) return;
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
 }
 
@@ -230,7 +230,8 @@ const round = (x: number) => Math.round(x * 100) / 100;
 
 /** The renderer's GPU name (unmasked where the browser allows it). */
 export function gpuName(renderer: WebGLRenderer): string {
-  const gl = renderer.getContext();
+  const gl = glOf(renderer);
+  if (!gl) return 'WebGPU';
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   return String(
     gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER),

@@ -34,6 +34,7 @@ import {
   setPrepassMaterial,
   variantMaterial,
 } from './materials';
+import { readPixels } from './gpu/transfer';
 import { groundLitCard } from './world-shading';
 import { dataView } from '../../../shared/data-bin';
 
@@ -492,7 +493,7 @@ export function bakeCropCards(renderer: WebGLRenderer): Promise<void> {
         renderer.clear();
         renderer.render(scene, cam);
         const one = new Uint8Array(px * py * 4);
-        renderer.readRenderTargetPixels(rt, 0, 0, px, py, one);
+        await readPixels(renderer, rt, 0, 0, px, py, one);
         if (MODEL_OF[lookOf(card)] === 'corn') {
           // A corn card is a 2.4 m wall of leaves: bake their own shading in (unlit, the card would be one flat colour).
           scene.overrideMaterial = normals;
@@ -500,7 +501,7 @@ export function bakeCropCards(renderer: WebGLRenderer): Promise<void> {
           renderer.clear();
           renderer.render(scene, cam);
           const n = new Uint8Array(px * py * 4);
-          renderer.readRenderTargetPixels(rn, 0, 0, px, py, n);
+          await readPixels(renderer, rn, 0, 0, px, py, n);
           leafShade(one, n, card === lookOf(card) ? 1 : 0.85);
         }
         if (MODEL_OF[lookOf(card)] === 'wheat') canopyShade(one, px, py);

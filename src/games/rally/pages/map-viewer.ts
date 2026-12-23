@@ -20,6 +20,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
+import { prepareRenderer } from '../engine/gpu/switch';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import { paramOneOf } from '../../../shared/url-params';
 import { track } from '../../../shared/analytics';
@@ -157,6 +158,7 @@ void loadMap(state.map).then(async (map) => {
   const b = map.bounds;
   const mapSize = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const stageDef = stagesOf(map.id).find((st) => st.id === state.stage);
+  await prepareRenderer(loadQuality());
   const shell = new ViewerShell({
     title: 'Map viewer',
     ground: false,

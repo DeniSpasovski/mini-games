@@ -249,6 +249,31 @@ export interface ScatterChunk {
  */
 export const NEAR_DETAIL_MAX = 40;
 
+/**
+ * The GPU draws the grass (engine/gpu/grass.ts): its detail assets are not scattered; the GPU places them from
+ * `ScatterField.grassAt`. Set before the world is built.
+ */
+let gpuGrass = false;
+export function setGpuGrass(on: boolean): void {
+  gpuGrass = on;
+}
+const GPU_GRASS_ASSETS = new Set([
+  'grass_tuft',
+  'dry_grass',
+  'spring_grass',
+  'tall_grass',
+]);
+
+const isStraw = (asset: string): boolean =>
+  asset === 'dry_grass' || asset === 'tall_grass';
+
+/** What grows at a spot (`grassAt`): plants per m², the share of straw, metres clear of the nearest road edge. */
+export interface GrassSpot {
+  density: number;
+  dry: number;
+  clearance: number;
+}
+
 /** Boosted grass (catalog `nearBoost`) is denser this close to a road edge (m). */
 export const NEAR_BOOST_ROAD = 20;
 
@@ -302,6 +327,121 @@ export class ScatterField {
   private detailRules: ScatterRule[];
   private nearRules: ScatterRule[];
   private q = newRoadQuery();
+  /** The grass rules the GPU draws instead (`setGpuGrass`). */
+  private grassRules: ScatterRule[] = [];
+
+  /** The rules' own tint of straw and of green grass, weighted by density (the GPU grass wears it). */
+  grassTints(): {
+    dry: number[];
+    green: number[];
+    /** The rules' mean instance scale of straw and of green grass. */
+    size: { dry: number; green: number };
+    /** Most of the green grass is the fresh spring sheet (not the olive summer / autumn one). */
+    spring: boolean;
+  } {
+    const sum = { dry: [0, 0, 0, 0], green: [0, 0, 0, 0] };
+    for (const r of this.grassRules) {
+      const s = sum[isStraw(r.asset) ? 'dry' : 'green'];
+      for (let i = 0; i < 3; i++) s[i] += (r.tint?.[i] ?? 1) * r.density;
+      s[3] += r.density;
+    }
+    const mean = (s: number[]) =>
+      s[3] > 0 ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : [1, 1, 1];
+    const size = (straw: boolean) => {
+      let n = 0;
+      let d = 0;
+      for (const r of this.grassRules)
+        if (isStraw(r.asset) === straw) {
+          n += ((r.scale[0] + r.scale[1]) / 2) * r.density;
+          d += r.density;
+        }
+      return d > 0 ? n / d : 1;
+    };
+    const of = (asset: string) =>
+      this.grassRules.reduce(
+        (n, r) => n + (r.asset === asset ? r.density : 0),
+        0,
+      );
+    return {
+      dry: mean(sum.dry),
+      green: mean(sum.green),
+      size: { dry: size(true), green: size(false) },
+      spring: of('spring_grass') > of('grass_tuft'),
+    };
+  }
+
+  /** The cover of a spot for the GPU grass: the rules' densities. */
+  grassAt(x: number, z: number, steep: number, out: GrassSpot): void {
+    out.density = out.dry = out.clearance = 0;
+    if (!this.inBounds(x, z) || this.excluded(x, z)) return;
+    const zone = this.ctx.landcover?.zoneAt(x, z) ?? -1;
+    if (this.ctx.landcover && zone < 0) return;
+    const q = this.road.query(x, z, this.q);
+    const clear = q.found ? q.distance - q.halfWidth : 30;
+    out.clearance = Math.min(30, Math.max(0, clear));
+    if (clear < 0.4 || this.nearPath(x, z, 0.4)) {
+      out.clearance = 0;
+      return;
+    }
+    let dry = 0;
+    // On a rock cut's face (the scatter's own test: only ground-aligned rules grow there).
+    const onCut =
+      !!this.ctx.cutAt &&
+      q.found &&
+      clear < CUT_REACH &&
+      this.ctx.cutAt(x, z, q) > 0.3;
+    for (const r of this.grassRules) {
+      if (onCut && !r.alignToGround) continue;
+      const mask = this.coverMasks.get(r);
+      if (mask && !mask[zone]) continue;
+      // (the scatter's own filters; `steep` = 1 - the ground normal's y)
+      if (r.maxSlope !== undefined && steep > r.maxSlope) continue;
+      if (r.minSlope !== undefined && steep < r.minSlope) continue;
+      if (r.crop && this.ctx.cropAt?.(x, z) !== r.crop) continue;
+      if (r.fieldEdge) {
+        const e = this.ctx.fieldEdgeAt?.(x, z);
+        if (e === undefined || e < r.fieldEdge[0] || e > r.fieldEdge[1])
+          continue;
+      }
+      if (
+        r.along &&
+        !(
+          q.found &&
+          r.along.some(
+            ([a, b, sd]) =>
+              q.along >= a &&
+              q.along <= b &&
+              (sd === undefined || sd === (q.lateral >= 0 ? 1 : -1)),
+          )
+        )
+      )
+        continue;
+      if (clear > (r.maxRoadDist ?? Infinity)) continue;
+      if (clear < (r.minRoadDist ?? 0)) continue;
+      // (patchy rules: the scatter's noise, its offset a rule's place among the grass rules)
+      if (r.mask) {
+        const g = r.mask.group;
+        const m = this.maskNoise.fbm(
+          x / r.mask.scale +
+            (g === undefined
+              ? this.grassRules.indexOf(r) * 3.1
+              : 517 + g * 7.3),
+          z / r.mask.scale,
+          3,
+        );
+        if (r.mask.invert ? m > r.mask.threshold : m < r.mask.threshold)
+          continue;
+      }
+      const canopy = r.canopy && this.ctx.landcover?.canopy;
+      const keep = canopy
+        ? Math.min(1, canopyKeep(r.canopy!, canopy.cover.at(x, z)))
+        : 1;
+      const d = (r.density / 1000) * Math.max(0, keep);
+      out.density += d;
+      if (isStraw(r.asset)) dry += d;
+    }
+    out.dry = out.density > 0 ? dry / out.density : 0;
+  }
   private pq = newPathQuery();
   private n = new Vector3();
   /** Per rule: zone -> allowed (rules with `cover`). */
@@ -328,8 +468,12 @@ export class ScatterField {
     this.rules = scatter.filter((r) => !r.detail);
     // Grass with a `nearBoost` is placed that much denser within NEAR_BOOST_ROAD of the roads (fixed, so nothing
     // thins or fills in as the car drives on); the streamer keeps the quality preset's share of the extra.
+    // (channel rules stay scattered: the ditches' own growth)
+    const onGpu = (r: ScatterRule) =>
+      gpuGrass && !!r.detail && GPU_GRASS_ASSETS.has(r.asset) && !r.channelDist;
+    this.grassRules = scatter.filter(onGpu);
     const detail = scatter
-      .filter((r) => r.detail)
+      .filter((r) => r.detail && !onGpu(r))
       .flatMap((r) => {
         const boost = getAssetMeta(r.asset).nearBoost ?? 1;
         if (boost === 1) return [r];
@@ -344,7 +488,7 @@ export class ScatterField {
     this.detailRules = detail.filter((r) => reachOf(r.asset) > NEAR_DETAIL_MAX);
     this.nearRules = detail.filter((r) => reachOf(r.asset) <= NEAR_DETAIL_MAX);
     if (ctx.landcover)
-      for (const r of [...scatter, ...detail])
+      for (const r of [...scatter, ...detail, ...this.grassRules])
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
   }
 

@@ -8,11 +8,14 @@ export interface TerrainScope {
   map: string;
   stage: string;
   season: Season;
+  /** The GPU draws the grass (engine/gpu/grass.ts): the world scatters none and answers `grass` tiles. */
+  gpuGrass?: boolean;
 }
 
 export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
+  | { kind: 'grass'; tx: number; tz: number; near: boolean }
   | {
       kind: 'tile';
       x: number;
@@ -37,6 +40,8 @@ export interface TerrainAnswer {
   tile?: { pos: Float32Array; nor: Float32Array; spl: Uint8Array };
   /** A tile of sky probes (world/sky-bake.ts). */
   sky?: Float32Array;
+  /** A GPU grass tile (world/gpu-grass-field.ts). */
+  grass?: Float32Array;
 }
 
 // One worker: it holds a whole World of the stage (memory), and one keeps up with the streamer at rally speed (more
@@ -83,6 +88,15 @@ export class TerrainJobs {
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
     return this.send({ kind: 'chunk', cx, cz }, done);
+  }
+
+  grass(
+    tx: number,
+    tz: number,
+    near: boolean,
+    done: (r: TerrainAnswer | null) => void,
+  ): boolean {
+    return this.send({ kind: 'grass', tx, tz, near }, done);
   }
 
   tile(

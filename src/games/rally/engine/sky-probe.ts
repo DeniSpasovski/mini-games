@@ -9,6 +9,8 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { rayIndex } from '../world/sky-bake';
+import { gpuBackend, isGpu } from './gpu/switch';
+import { readPixels } from './gpu/transfer';
 
 /**
  * The daylight sky as one spherical harmonics probe for every lit material. three.js r188 stopped lighting with
@@ -46,21 +48,32 @@ export async function cubeHarmonics(
   let total = 0;
   const hits = rays && new Float32Array(rays.length / 3);
   rays?.fill(0);
+  const gpu = gpuBackend()?.canCompute(renderer) ?? false;
   for (let face = 0; face < 6; face++) {
-    await renderer.readRenderTargetPixelsAsync(
-      cube,
-      0,
-      0,
-      size,
-      size,
-      data,
-      face,
-    );
+    await (isGpu(renderer)
+      ? readPixels(renderer, cube, 0, 0, size, size, data, face)
+      : renderer.readRenderTargetPixelsAsync(
+          cube,
+          0,
+          0,
+          size,
+          size,
+          data,
+          face,
+        ));
     for (let i = 0; i < size * size; i++) {
       // WebGL's cube faces are mirrored in x.
       const u = (((i % size) + 0.5) * 2) / size - 1;
       const v = 1 - ((Math.floor(i / size) + 0.5) * 2) / size;
-      if (face === 0) dir.set(1, v, -u);
+      if (gpu) {
+        // (WebGPU's cube cameras look down the other end of x, upside down)
+        if (face === 0) dir.set(-1, -v, -u);
+        else if (face === 1) dir.set(1, -v, u);
+        else if (face === 2) dir.set(-u, 1, v);
+        else if (face === 3) dir.set(-u, -1, -v);
+        else if (face === 4) dir.set(-u, -v, 1);
+        else dir.set(u, -v, -1);
+      } else if (face === 0) dir.set(1, v, -u);
       else if (face === 1) dir.set(-1, v, u);
       else if (face === 2) dir.set(u, 1, -v);
       else if (face === 3) dir.set(u, -1, v);

@@ -22,6 +22,7 @@ import {
 } from '../engine/ground-textures';
 import { type Season } from '../season';
 import { type CulvertSite, WALL_T, WING_FLARE } from './culverts';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { addWorldUniforms, worldUniforms } from '../engine/world-shading';
 import type { GroundMoisture } from './ground-moisture';
 
@@ -740,6 +741,14 @@ export function getTerrainMaterial(
       : holes
         ? 'rally-terrain-holes-v25'
         : 'rally-terrain-v25';
+  gpuMaterial(mat, 'terrain', {
+    far,
+    holes,
+    uniforms,
+    gravelSharp: GRAVEL_SHARP,
+    gravelSpec: GRAVEL_SPEC,
+    reliefFade: RELIEF_FADE,
+  });
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;

@@ -24,6 +24,8 @@ import {
   type Vector3,
   type WebGLRenderer,
 } from 'three';
+import { gpuMaterial } from '../engine/gpu/switch';
+import { copyPart } from '../engine/gpu/transfer';
 import { hash3 } from '../../../shared/rng';
 import { addWorldUniforms } from '../engine/world-shading';
 import { impostorQuad } from '../trees/draw';
@@ -373,6 +375,13 @@ export class FarForest {
     material.name = 'far forest';
     // Daylight: its leaves take the crowns' share of the sky (engine/world-shading.ts `SKY_VIS`).
     material.defines = { RALLY_LEAVES: 1 };
+    gpuMaterial(material, 'far forest', {
+      uniforms: u,
+      lift: LIFT,
+      overhang: OVERHANG,
+      tile: CROWN * CROWN_TILE,
+      tintRange: TINT_RANGE,
+    });
     material.onBeforeCompile = (s) => {
       addWorldUniforms(s);
       Object.assign(s.uniforms, u);
@@ -489,18 +498,14 @@ export class FarForest {
     this.band.min.set(0, j0);
     this.band.max.set(this.nx, j1 + 1);
     this.bandAt.set(0, j0);
-    this.renderer!.copyTextureToTexture(
+    copyPart(
+      this.renderer!,
       this.shapeRows,
       this.shape,
       this.band,
       this.bandAt,
     );
-    this.renderer!.copyTextureToTexture(
-      this.tintRows,
-      this.tint,
-      this.band,
-      this.bandAt,
-    );
+    copyPart(this.renderer!, this.tintRows, this.tint, this.band, this.bandAt);
     this.lastUpload = now;
   }
 

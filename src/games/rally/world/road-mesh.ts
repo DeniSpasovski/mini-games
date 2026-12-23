@@ -20,6 +20,7 @@ import { getTexture } from '../engine/textures';
 import { facadePhotosReady } from '../engine/facade-textures';
 import {
   gravelBase,
+  gravelNodes,
   gravelShader,
   GRAVEL_DEFINES,
   setupGravelRibbon,
@@ -316,6 +317,7 @@ function surfaceFadeMesh(world: World, line: Float32Array): Mesh | null {
     // The ribbon's gravel, so it carries on without a seam.
     gravelShader(shader, false);
   };
+  gravelNodes(m, { fade: false, dust: true, litter: false });
   m.customProgramCacheKey = () => 'gravel-road-fade';
   const mesh = new Mesh(g, m);
   mesh.name = 'surfaceFade';

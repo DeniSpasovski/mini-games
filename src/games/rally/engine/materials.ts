@@ -10,6 +10,7 @@ import {
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from 'three';
+import { gpuCopy, gpuMaterial } from './gpu/switch';
 import { getTexture } from './textures';
 import { plantSheet, cardColor } from './grass';
 import { addNightGlow } from './night-glow';
@@ -98,6 +99,7 @@ function peopleFlagMaterial(): Material {
     side: DoubleSide,
     roughness: 1,
   });
+  gpuMaterial(m, 'hand flag', { time: FLAG_TIME });
   m.onBeforeCompile = (shader, renderer: WebGLRenderer) => {
     Material.prototype.onBeforeCompile.call(m, shader, renderer);
     shader.uniforms.uFlagTime = FLAG_TIME;
@@ -530,6 +532,7 @@ export function variantMaterial(base: Material): Material {
     injectVariants(shader);
   };
   m.customProgramCacheKey = () => `${baseKey}|variants`;
+  gpuCopy(m, base, true);
   variantMats.set(base, m);
   // A variant set draws its prepass with the prepass' own variant copy (the same program again).
   const pre = prepasses.get(base);
@@ -572,6 +575,7 @@ export function lodFadeMaterial(base: Material): Material {
     baseHook.call(base, shader, renderer);
   m.customProgramCacheKey = () => `${base.customProgramCacheKey()}|fade`;
   m.name = `${base.name}|fade`;
+  gpuCopy(m, base);
   fadeMats.set(base, m);
   return m;
 }

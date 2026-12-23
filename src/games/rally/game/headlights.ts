@@ -23,6 +23,7 @@ import type { QualityName } from '../engine/quality';
 import type { CarHeadlightsDef } from '../cars/shared/types';
 import type { CarPhysicsDef, StaticCollider } from '../physics/types';
 import type { WeatherLook } from '../weather';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { shadowCasterLayers } from '../engine/layers';
 
 /** Luminous intensity of the main low beam (scene units, physical falloff). */
@@ -144,20 +145,21 @@ export class Headlights {
     z: 0,
     axis: NaN,
   }));
-  private readonly beamMat = new ShaderMaterial({
-    uniforms: {
-      uTint: { value: new Color() },
-      uGain: { value: 1 },
-      // Distance (m) to the first wall along the beam: to the left, straight ahead and to the right (`clip`).
-      uClip: { value: new Vector3(NO_CLIP, NO_CLIP, NO_CLIP) },
-      uSpread: { value: 0.3 },
-    },
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-    blending: AdditiveBlending,
-    side: DoubleSide,
-    vertexShader: /* glsl */ `
+  private readonly beamMat = gpuMaterial(
+    new ShaderMaterial({
+      uniforms: {
+        uTint: { value: new Color() },
+        uGain: { value: 1 },
+        // Distance (m) to the first wall along the beam: to the left, straight ahead and to the right (`clip`).
+        uClip: { value: new Vector3(NO_CLIP, NO_CLIP, NO_CLIP) },
+        uSpread: { value: 0.3 },
+      },
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      blending: AdditiveBlending,
+      side: DoubleSide,
+      vertexShader: /* glsl */ `
       varying vec2 vU;
       varying vec3 vN;
       varying vec3 vV;
@@ -177,7 +179,7 @@ export class Headlights {
         vAlong = dot( - vV, normalize( ( modelViewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz ) );
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       varying vec2 vU;
       varying vec3 vN;
       varying vec3 vV;
@@ -209,7 +211,9 @@ export class Headlights {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  });
+    }),
+    'beam',
+  );
 
   /** `lamp` = lamp position on the car (x = half the lamp spacing, y height, z the nose), `car` = its root. */
   constructor(

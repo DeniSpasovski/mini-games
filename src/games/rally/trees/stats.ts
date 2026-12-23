@@ -1,4 +1,5 @@
 import type { BufferGeometry, Mesh, WebGLRenderer } from 'three';
+import { glOf } from '../engine/gpu/switch';
 
 /**
  * Tree cost counters (spec: trees/Performance.md#counters): what the tree passes drew last frame, the GPU time of
@@ -94,7 +95,7 @@ type TimerExt = { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number };
  */
 export class TreeGpuTimer {
   enabled = false;
-  private gl: WebGL2RenderingContext;
+  private gl: WebGL2RenderingContext | null;
   private ext: TimerExt | null;
   private pool: WebGLQuery[] = [];
   private pending: { q: WebGLQuery; frame: number; shadow: boolean }[] = [];
@@ -109,10 +110,9 @@ export class TreeGpuTimer {
   shadowMs = NaN;
 
   constructor(renderer: WebGLRenderer) {
-    this.gl = renderer.getContext() as WebGL2RenderingContext;
-    this.ext = this.gl.getExtension(
-      'EXT_disjoint_timer_query_webgl2',
-    ) as TimerExt | null;
+    this.gl = glOf(renderer);
+    this.ext = (this.gl?.getExtension('EXT_disjoint_timer_query_webgl2') ??
+      null) as TimerExt | null;
   }
 
   get available(): boolean {
@@ -120,7 +120,7 @@ export class TreeGpuTimer {
   }
 
   begin(shadow: boolean): void {
-    if (!this.enabled || !this.ext || this.open) return;
+    if (!this.enabled || !this.gl || !this.ext || this.open) return;
     const q = this.pool.pop() ?? this.gl.createQuery();
     if (!q) return;
     this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
@@ -132,7 +132,7 @@ export class TreeGpuTimer {
   }
 
   end(): void {
-    if (!this.open || !this.ext) return;
+    if (!this.open || !this.gl || !this.ext) return;
     this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
     this.open = null;
   }
@@ -140,8 +140,8 @@ export class TreeGpuTimer {
   /** Call once per frame after rendering: collects finished queries. */
   endFrame(): void {
     this.frame++;
-    if (!this.ext) return;
     const gl = this.gl;
+    if (!gl || !this.ext) return;
     const disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT) as boolean;
     while (this.pending.length) {
       const p = this.pending[0];

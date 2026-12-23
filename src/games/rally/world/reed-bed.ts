@@ -17,6 +17,7 @@ import {
   plantSheet,
   type PlantSheet,
 } from '../engine/grass';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { addWorldUniforms } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import type { ReedBedDef } from '../maps/shared/types';
@@ -127,6 +128,13 @@ function wallMaterial(season: Season, far = false): MeshStandardMaterial {
     roughness: 1,
   });
   m.defines = { RALLY_GROUND: 1, RALLY_FOLIAGE: 0.25 };
+  gpuMaterial(m, 'card', {
+    fade: {
+      from: WALL_FADE,
+      to: WALL_NEAR,
+      out: far ? [FAR_FADE, FAR_END] : undefined,
+    },
+  });
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     shader.vertexShader = shader.vertexShader

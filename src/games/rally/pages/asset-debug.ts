@@ -16,6 +16,8 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
+import { prepareRenderer } from '../engine/gpu/switch';
+import { loadQuality } from '../engine/quality';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import {
   ASSET_CATALOG,
@@ -140,6 +142,7 @@ const kindOf = (id: string): AssetKind =>
         ? 'tree'
         : 'asset';
 // A tree needs a bigger shadow box than a prop (set at load: switching between the two reloads the page).
+await prepareRenderer(loadQuality());
 const shell = new ViewerShell({
   title: 'Asset debugger',
   shadowExtent:

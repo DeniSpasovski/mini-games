@@ -16,6 +16,7 @@ import {
   LOD_FADE_PARS_VERTEX,
   LOD_FADE_VERTEX,
 } from '../world/lod-fade';
+import { gpuMaterial } from './gpu/switch';
 import { gradeUniforms } from './grade';
 import { PUDDLE_GLSL } from '../puddles';
 import {
@@ -270,6 +271,10 @@ export function enableSkyGrid(): void {
   if (!chunks.common.startsWith(on)) chunks.common = on + chunks.common;
 }
 
+/** Has `enableSkyGrid` run (engine/gpu/lights.ts asks)? */
+export const skyGridCompiled = (): boolean =>
+  ShaderChunk.common.startsWith('#define WS_SKY_GRID_ON');
+
 /**
  * The sky grid per vertex (its probes stand 8 m apart: nothing finer to see per pixel). `vWsSkyA`: the change of the
  * constant term and how much the grid counts here (0: the older cuts by hill and stand apply); `vWsSkyB`: of the
@@ -371,6 +376,7 @@ export function groundLitCard(
 ): void {
   const lambert = (m as Material & { isMeshLambertMaterial?: boolean })
     .isMeshLambertMaterial;
+  gpuMaterial(m, 'card');
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     more?.(shader);
@@ -1328,7 +1334,7 @@ const CARD_SHADOW_FRAGMENT = /* glsl */ `
  * falls off steeply towards the bumper. Up close the light comes from the car's own lit units (bowls, projectors, whole
  * lamps), each through a lens of its shape (`Headlights.sync`), not one point; the cut-off's softness is the car's own. Angles are the ray's sine above the car's horizontal plane (`wsCarUp`).
  */
-const LOW_BEAM = {
+export const LOW_BEAM = {
   cut: -0.01,
   /** No light below / above these sines (smoothstep from, to): a lamp lights the road from a few metres ahead (~-15
    * deg) and nothing far over its own height, so not its own car's bumper or bonnet. */
@@ -2451,7 +2457,7 @@ function install(): void {
       Object.assign(shader.uniforms, carSurroundUniforms);
       shader.uniforms.wsEnvSpec = {
         get value() {
-          return (mat.envMapIntensity ?? 1) / carEnvRef;
+          return carEnvStrength(mat);
         },
       };
     }
@@ -2472,6 +2478,10 @@ function install(): void {
 const CAR_ENV_DAY = 0.6;
 const CAR_ENV_LOW = 0.3;
 let carEnvRef = CAR_ENV_DAY;
+
+/** How strongly a `carEnv` material reflects, x the scene's env map. */
+export const carEnvStrength = (m: { envMapIntensity?: number }): number =>
+  (m.envMapIntensity ?? 1) / carEnvRef;
 
 /** Sun elevation (deg) and night flag of the environment -> the car reflection strength (`CAR_ENV_DAY`). */
 export function setCarEnvSun(elevation: number, night: boolean): void {

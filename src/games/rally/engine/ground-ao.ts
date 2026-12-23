@@ -19,6 +19,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { gpuBackend, isGpu } from './gpu/switch';
 import { AO_LAYER } from './layers';
 import { urlParam } from './url-param';
 import { worldUniforms } from './world-shading';
@@ -177,10 +178,10 @@ function isSolid(m: Material | Material[]): boolean {
 type Drawn = Mesh & { isInstancedMesh?: boolean };
 
 export class GroundAO {
-  private readonly base = depthTarget();
-  private readonly top = depthTarget();
-  private readonly bottom = depthTarget();
-  private readonly raw = new WebGLRenderTarget(RES, RES, {
+  readonly base = depthTarget();
+  readonly top = depthTarget();
+  readonly bottom = depthTarget();
+  readonly raw = new WebGLRenderTarget(RES, RES, {
     type: HalfFloatType,
     depthBuffer: false,
     minFilter: LinearFilter,
@@ -218,6 +219,8 @@ export class GroundAO {
     RANGE,
   );
   private readonly depth = new MeshDepthMaterial();
+  /** Under `WebGPURenderer`: its passes instead of the two above, and the materials' own depth twins. */
+  private readonly gpu;
   private cx = Number.NaN;
   private cz = 0;
   private age = 0;
@@ -238,6 +241,16 @@ export class GroundAO {
     this.down.layers.set(AO_LAYER);
     this.up.layers.set(AO_LAYER);
     this.stage.matrixWorldAutoUpdate = false;
+    this.gpu = isGpu(renderer)
+      ? gpuBackend()!.groundOcclusion(this, {
+          res: RES,
+          size: SIZE,
+          range: RANGE,
+          radius: RADIUS,
+          dirs: DIRS,
+          steps: STEPS,
+        })
+      : null;
     this.out.texture.name = 'ground occlusion';
     worldUniforms.wsGroundAO.value = this.out.texture;
   }
@@ -332,6 +345,18 @@ export class GroundAO {
     const prevClear = r.autoClear;
     r.shadowMap.autoUpdate = false;
     r.autoClear = true;
+    const target = [this.base, this.top, this.bottom][pass];
+    const camera = pass === 2 ? this.up : this.down;
+    if (this.gpu) {
+      for (const m of list) m.layers.enable(AO_LAYER);
+      this.stage.children = roots;
+      gpuBackend()!.renderDepth(r, this.stage, camera, target);
+      this.stage.children = [];
+      for (const m of list) m.layers.disable(AO_LAYER);
+      r.shadowMap.autoUpdate = prevAuto;
+      r.autoClear = prevClear;
+      return;
+    }
     const mats: (Material | Material[])[] = [];
     // Seen from straight above / below, both faces: a caster's shadow material often draws only its back faces.
     const sides = new Map<Material, Side>();
@@ -348,9 +373,9 @@ export class GroundAO {
     // (listed, not added: they stay in the game's scene. No fog, as the shadow pass draws: a depth material first drawn
     // here with the fog on would link a fogged program of its own, mid-stage.)
     this.stage.children = roots;
-    r.setRenderTarget([this.base, this.top, this.bottom][pass]);
+    r.setRenderTarget(target);
     r.clear(true, true, false);
-    r.render(this.stage, pass === 2 ? this.up : this.down);
+    r.render(this.stage, camera);
     this.stage.children = [];
     list.forEach((m, i) => {
       m.layers.disable(AO_LAYER);
@@ -369,12 +394,22 @@ export class GroundAO {
     const u = this.occlusion.uniforms;
     u.topY.value = this.down.position.y;
     u.bottomY.value = this.up.position.y;
-    r.setRenderTarget(this.raw);
-    this.fsq.material = this.occlusion;
-    this.fsq.render(r);
-    r.setRenderTarget(this.out);
-    this.fsq.material = this.blur;
-    this.fsq.render(r);
+    if (this.gpu)
+      this.gpu.render(
+        r,
+        this.down.position.y,
+        this.up.position.y,
+        this.raw,
+        this.out,
+      );
+    else {
+      r.setRenderTarget(this.raw);
+      this.fsq.material = this.occlusion;
+      this.fsq.render(r);
+      r.setRenderTarget(this.out);
+      this.fsq.material = this.blur;
+      this.fsq.render(r);
+    }
     r.setRenderTarget(prevTarget);
     worldUniforms.wsGroundAOMap.value.set(
       this.cx - SIZE / 2,
@@ -448,6 +483,7 @@ export class GroundAO {
     worldUniforms.wsGroundAO.value = null;
     for (const t of [this.base, this.top, this.bottom, this.raw, this.out])
       t.dispose();
+    this.gpu?.dispose();
     this.occlusion.dispose();
     this.blur.dispose();
     this.depth.dispose();

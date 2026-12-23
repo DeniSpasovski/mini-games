@@ -9,6 +9,7 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
+import { copyPart } from '../engine/gpu/transfer';
 import type { Environment } from '../engine/environment';
 import { setSkyGrid } from '../engine/world-shading';
 import { canopyOf, isVegetation } from './aerial-trees';
@@ -300,7 +301,8 @@ export class SkyGrid {
         }
       }
     this.stage.needsUpdate = true;
-    this.renderer.copyTextureToTexture(
+    copyPart(
+      this.renderer,
       this.stage,
       this.texture,
       null,

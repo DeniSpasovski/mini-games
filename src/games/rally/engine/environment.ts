@@ -48,6 +48,8 @@ import {
 import { ownValue, paramNumber } from '../../../shared/url-params';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { cubeHarmonics, SkyProbe } from './sky-probe';
+import { gpuBackend, gpuMaterial, isGpu } from './gpu/switch';
+import { readPixels } from './gpu/transfer';
 import { RAY_AZ, RAY_EL, type SkyRays } from '../world/sky-bake';
 import { setTreeSky } from '../trees/materials';
 import {
@@ -458,6 +460,7 @@ function patchSky(sky: Sky): Sky {
       'texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ), skyOvercast.a );\n\t\t\tgl_FragColor = vec4( texColor * skyGain, 1.0 );\n' +
         SKY_FOG_LAYER,
     );
+  gpuMaterial(mat, 'sky');
   return sky;
 }
 
@@ -650,6 +653,8 @@ export class Environment {
     // The viewport drawn into (a render scale draws the scene into part of the post target).
     const size = new Vector4();
     this.sky.onBeforeRender = (r) => {
+      // (WebGPU: the grade reads the screen position itself)
+      if (isGpu(r)) return;
       r.getCurrentViewport(size);
       setGradeViewport(size.z, size.w);
     };
@@ -673,7 +678,8 @@ export class Environment {
     s.target = this.target;
     scene.add(s, this.target);
 
-    this.pmrem = new PMREMGenerator(renderer);
+    this.pmrem = (gpuBackend()?.newPmrem(renderer) ??
+      new PMREMGenerator(renderer)) as PMREMGenerator;
     this.offDisplay = onDisplayChange(() => this.refreshExposure());
     this.apply(def);
   }
@@ -1266,12 +1272,13 @@ export class Environment {
         : (this.def.envIntensity ?? 0.3);
     // The same sky's diffuse light as spherical harmonics, for the tree foliage (it does not sample the env map:
     // trees/materials.ts `setTreeSky`). A tiny cube of the environment scene, read back once.
-    const cube = new WebGLCubeRenderTarget(32);
+    const cube = this.newCube(32);
     new CubeCamera(0.1, 2000, cube).update(this.renderer, envScene);
     const intensity = this.scene.environmentIntensity;
     const diffuse = this.envDiffuse;
-    if (!this.night && this.def.fogColor === 'sky' && this.scene.fog)
-      this.scene.fog.color.copy(this.horizonColor(envScene));
+    const fog = this.scene.fog;
+    if (!this.night && this.def.fogColor === 'sky' && fog)
+      this.horizonColor(envScene, (c) => fog.color.copy(c));
     const v2 = !!this.daylight;
     const open = new Float32Array(RAY_AZ * RAY_EL * 3);
     void cubeHarmonics(this.renderer, cube, v2 ? open : undefined)
@@ -1336,16 +1343,49 @@ export class Environment {
    * band up to ~11 deg), at the luminance `fogBrightness`: the sky dome is far brighter than lit ground, so fog at the
    * sky's own radiance would turn distant hills white.
    */
-  private horizonColor(envScene: Scene): Color {
+  private horizonColor(envScene: Scene, done: (c: Color) => void): void {
     const n = 16;
     const rows = 2;
-    const cube = new WebGLCubeRenderTarget(n, { type: HalfFloatType });
+    const cube = this.newCube(n, { type: HalfFloatType });
     new CubeCamera(0.1, 2000, cube).update(this.renderer, envScene);
-    const buf = new Uint16Array(n * rows * 4);
     const sum = [0, 0, 0];
     let count = 0;
+    const add = (buf: Uint16Array) => {
+      for (let i = 0; i < buf.length; i += 4) {
+        for (let c = 0; c < 3; c++)
+          sum[c] += DataUtils.fromHalfFloat(buf[i + c]);
+        count++;
+      }
+    };
+    const end = () => {
+      cube.dispose();
+      const lum = 0.2126 * sum[0] + 0.7152 * sum[1] + 0.0722 * sum[2];
+      const k = (this.def.fogBrightness ?? 0.62) / Math.max(1e-6, lum);
+      done(new Color().setRGB(sum[0] * k, sum[1] * k, sum[2] * k));
+    };
     // Faces +X, -X, +Z, -Z; CubeCamera's side faces are drawn upside down, so the sky is below the middle row.
-    for (const face of [0, 1, 4, 5]) {
+    const faces = [0, 1, 4, 5];
+    const read = (face: number) =>
+      readPixels(
+        this.renderer,
+        cube,
+        0,
+        n / 2 - rows,
+        n,
+        rows,
+        new Uint16Array(n * rows * 4),
+        face,
+      );
+    if (isGpu(this.renderer)) {
+      void Promise.all(faces.map(read)).then((all) => {
+        all.forEach(add);
+        end();
+      });
+      return;
+    }
+    // (WebGL reads at once: no frame with the placeholder colour)
+    for (const face of faces) {
+      const buf = new Uint16Array(n * rows * 4);
       this.renderer.readRenderTargetPixels(
         cube,
         0,
@@ -1355,16 +1395,19 @@ export class Environment {
         buf,
         face,
       );
-      for (let i = 0; i < buf.length; i += 4) {
-        for (let c = 0; c < 3; c++)
-          sum[c] += DataUtils.fromHalfFloat(buf[i + c]);
-        count++;
-      }
+      add(buf);
     }
-    cube.dispose();
-    const lum = 0.2126 * sum[0] + 0.7152 * sum[1] + 0.0722 * sum[2];
-    const k = (this.def.fogBrightness ?? 0.62) / Math.max(1e-6, lum);
-    return new Color().setRGB(sum[0] * k, sum[1] * k, sum[2] * k);
+    end();
+  }
+
+  private newCube(
+    size: number,
+    options?: ConstructorParameters<typeof WebGLCubeRenderTarget>[1],
+  ): WebGLCubeRenderTarget {
+    return (
+      gpuBackend()?.newCube(size, options) ??
+      new WebGLCubeRenderTarget(size, options)
+    );
   }
 
   /**

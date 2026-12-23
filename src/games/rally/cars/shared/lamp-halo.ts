@@ -15,6 +15,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
+import { gpuMaterial } from '../../engine/gpu/switch';
 import { weld } from './lamp-islands';
 
 /** Metres per mask pixel. */
@@ -415,13 +416,14 @@ const ROUND_ASPECT = 1.3;
  * +z): full ahead, half at ~45 degrees, gone side-on.
  */
 function glareMaterial(colour: Vector3): ShaderMaterial {
-  return new ShaderMaterial({
-    uniforms: { uLevel: { value: 0 }, uColour: { value: colour } },
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-    blending: AdditiveBlending,
-    vertexShader: /* glsl */ `
+  return gpuMaterial(
+    new ShaderMaterial({
+      uniforms: { uLevel: { value: 0 }, uColour: { value: colour } },
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      blending: AdditiveBlending,
+      vertexShader: /* glsl */ `
       varying vec2 vUv;
       varying float vFacing;
       void main() {
@@ -435,7 +437,7 @@ function glareMaterial(colour: Vector3): ShaderMaterial {
         centre.xy += position.xy * size;
         gl_Position = projectionMatrix * centre;
       }`,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       uniform float uLevel;
       uniform vec3 uColour;
       varying vec2 vUv;
@@ -449,7 +451,9 @@ function glareMaterial(colour: Vector3): ShaderMaterial {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  });
+    }),
+    'lamp glare',
+  );
 }
 
 /** A tail lamp's camera-facing glow (`corona`), m across: the smallest lamp and the biggest. */
@@ -468,18 +472,19 @@ const CORONA_GAIN = 1.6;
  * past the body's outline as a ball in the air, fades out.
  */
 function coronaMaterial(colour: Vector3, side: number): ShaderMaterial {
-  return new ShaderMaterial({
-    uniforms: {
-      uLevel: { value: 0 },
-      uColour: { value: colour },
-      uSide: { value: new Vector3(side, 0, 0) },
-    },
-    defines: { CORONA_GAIN: CORONA_GAIN.toFixed(1) },
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-    blending: AdditiveBlending,
-    vertexShader: /* glsl */ `
+  return gpuMaterial(
+    new ShaderMaterial({
+      uniforms: {
+        uLevel: { value: 0 },
+        uColour: { value: colour },
+        uSide: { value: new Vector3(side, 0, 0) },
+      },
+      defines: { CORONA_GAIN: CORONA_GAIN.toFixed(1) },
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      blending: AdditiveBlending,
+      vertexShader: /* glsl */ `
       uniform vec3 uSide;
       varying vec2 vUv;
       varying float vSide;
@@ -499,7 +504,7 @@ function coronaMaterial(colour: Vector3, side: number): ShaderMaterial {
         centre.xy += position.xy * size;
         gl_Position = projectionMatrix * centre;
       }`,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       uniform float uLevel;
       uniform vec3 uColour;
       varying vec2 vUv;
@@ -512,25 +517,28 @@ function coronaMaterial(colour: Vector3, side: number): ShaderMaterial {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  });
+    }),
+    'lamp corona',
+  );
 }
 
 function haloMaterial(mask: DataTexture, colour: Vector3): ShaderMaterial {
-  return new ShaderMaterial({
-    uniforms: {
-      uMask: { value: mask },
-      uLevel: { value: 0 },
-      uSharp: { value: 1 },
-      uColour: { value: colour },
-    },
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-    side: DoubleSide,
-    blending: AdditiveBlending,
-    // A flat glow seen at an angle slides off the lamp (a bar or a blob on the body): it fades out as it turns away, the
-    // lamp's camera-facing glow (`coronaMaterial`) takes over.
-    vertexShader: /* glsl */ `
+  return gpuMaterial(
+    new ShaderMaterial({
+      uniforms: {
+        uMask: { value: mask },
+        uLevel: { value: 0 },
+        uSharp: { value: 1 },
+        uColour: { value: colour },
+      },
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      side: DoubleSide,
+      blending: AdditiveBlending,
+      // A flat glow seen at an angle slides off the lamp (a bar or a blob on the body): it fades out as it turns away, the
+      // lamp's camera-facing glow (`coronaMaterial`) takes over.
+      vertexShader: /* glsl */ `
       varying vec2 vUv;
       varying float vFacing;
       void main() {
@@ -539,7 +547,7 @@ function haloMaterial(mask: DataTexture, colour: Vector3): ShaderMaterial {
         vFacing = smoothstep( 0.5, 0.85, abs( dot( normalize( normalMatrix * vec3( 0.0, 0.0, 1.0 ) ), normalize( -mv.xyz ) ) ) );
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       uniform sampler2D uMask;
       uniform float uLevel;
       uniform float uSharp;
@@ -553,7 +561,9 @@ function haloMaterial(mask: DataTexture, colour: Vector3): ShaderMaterial {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  });
+    }),
+    'lamp halo',
+  );
 }
 
 /**

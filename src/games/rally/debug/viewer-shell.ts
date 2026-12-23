@@ -7,6 +7,7 @@ import {
   PlaneGeometry,
   Scene,
 } from 'three';
+import { maxAnisotropy } from '../engine/gpu/switch';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { DebugPanel, type PanelSection } from '../../../shared/debug-panel';
 import '../game/ui-tokens.css';
@@ -18,7 +19,11 @@ import { Environment } from '../engine/environment';
 import { LIGHTS_MIN_NEED } from '../engine/night';
 import { setLampGlow } from '../engine/night-glow';
 import { setStructureNight } from '../world/v2/mesh';
-import { PostFx, postFxFromUrl } from '../engine/post-fx';
+import {
+  createPostFx,
+  type PostEffects,
+  postFxFromUrl,
+} from '../engine/post-fx';
 import { BLOOM_MIX, loadSettings } from '../game/settings';
 import { loadQuality, type QualitySettings } from '../engine/quality';
 import { bindCameraAspect, createRenderer } from '../engine/renderer';
@@ -110,7 +115,7 @@ export class ViewerShell {
   private callbacks: ((dt: number) => void)[] = [];
   /** While true the loop draws nothing (a page still building: its first frame would compile every shader on the main thread). */
   paused = false;
-  private bloom?: PostFx;
+  private bloom?: PostEffects;
   envDef: EnvironmentDef;
   /**
    * Where the page's subject stands in the world (car viewer on a stage backdrop): camera links (`cam` / `look`) are in
@@ -137,9 +142,7 @@ export class ViewerShell {
     setCropAntialias(quality.antialias);
     setVineAntialias(quality.antialias);
     void bakeCropCards(this.renderer);
-    setTextureAnisotropy(
-      Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
-    );
+    setTextureAnisotropy(Math.min(8, maxAnisotropy(this.renderer)));
     this.camera = new PerspectiveCamera(45, 1, 0.05, opts.far ?? 3000);
     bindCameraAspect(this.renderer, this.camera);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -217,7 +220,7 @@ export class ViewerShell {
     const settings = loadSettings();
     this.bloom =
       this.quality.name === 'high'
-        ? new PostFx(
+        ? createPostFx(
             this.renderer,
             this.scene,
             this.camera,

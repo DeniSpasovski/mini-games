@@ -9,9 +9,10 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { gpuBackend, isGpu } from './gpu/switch';
 
 /** Gather taps per pixel (golden-angle spiral). */
-const TAPS = 28;
+export const TAPS = 28;
 
 /**
  * Shallow depth of field for the menu's car screens (game/showroom.ts): the scene goes into a float target with a
@@ -133,4 +134,14 @@ export class DepthOfField {
     this.material.dispose();
     this.quad.dispose();
   }
+}
+
+/** Depth of field for the page's renderer (WebGPU: engine/gpu/post.ts). */
+export function createDepthOfField(
+  renderer: WebGLRenderer,
+  msaa: boolean,
+): Pick<DepthOfField, 'render' | 'dispose'> {
+  return isGpu(renderer)
+    ? gpuBackend()!.depthOfField(renderer, msaa)
+    : new DepthOfField(renderer, msaa);
 }

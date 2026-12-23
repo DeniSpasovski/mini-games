@@ -7,6 +7,7 @@ import {
   type Material,
 } from 'three';
 import { PEOPLE_BASE } from './people-base.data';
+import { gpuMaterial } from './gpu/switch';
 import { addWorldUniforms } from './world-shading';
 
 /**
@@ -65,6 +66,7 @@ export function bodySkinMaterial(
     uMask: { value: t?.mask ?? null },
     uSkinMul: { value: mul },
   };
+  gpuMaterial(m, 'skin', u);
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     Object.assign(shader.uniforms, u);

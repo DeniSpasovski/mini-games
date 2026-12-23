@@ -10,6 +10,7 @@ import { DEFAULT_CAR, getCar } from '../cars';
 import { preloadCarModel } from '../cars/shared/car-gltf';
 import { preloadRoadSurfaces } from '../engine/road-surface';
 import { loadQuality } from '../engine/quality';
+import { prepareRenderer } from '../engine/gpu/switch';
 import {
   buildLeaderboard,
   buildOptions,
@@ -100,21 +101,24 @@ migrateTimes(); // physics changed -> old stage times are tagged with their vers
 
 /** The stage menu, then the stage (the choice is mirrored in the URL: reload = same stage, link is shareable). */
 function menuThenPlay(): void {
-  void runMenu(root).then((r) => {
-    const { setup, gearing, tod, season, weather, ...rest } = r;
-    const params = { ...DEFAULTS, ...rest, susp: setup, gear: gearing };
-    // `tod` / `season` / `weather` = picked on the stage screen (the game reads them); none = the stage's own / dry.
-    writeUrlState(
-      {
-        ...params,
-        tod: tod ?? '',
-        season: season ?? '',
-        weather: weather ?? '',
-      },
-      { ...KEEP, tod: '', season: '', weather: '' },
-    );
-    void play(params);
-  });
+  const ready = prepareRenderer(loadQuality());
+  void ready
+    .then(() => runMenu(root))
+    .then((r) => {
+      const { setup, gearing, tod, season, weather, ...rest } = r;
+      const params = { ...DEFAULTS, ...rest, susp: setup, gear: gearing };
+      // `tod` / `season` / `weather` = picked on the stage screen (the game reads them); none = the stage's own / dry.
+      writeUrlState(
+        {
+          ...params,
+          tod: tod ?? '',
+          season: season ?? '',
+          weather: weather ?? '',
+        },
+        { ...KEEP, tod: '', season: '', weather: '' },
+      );
+      void play(params);
+    });
 }
 
 /**
@@ -267,6 +271,8 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   // Building the world is one synchronous step: show its label first.
   setLoading(0.03, 'Building world');
   await paintNow();
+  const quality = loadQuality();
+  await prepareRenderer(quality);
   const game = new RallyGame(root, {
     map,
     stage,
@@ -276,7 +282,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     setup,
     gearing,
     spawn: params.spawn,
-    quality: loadQuality(),
+    quality,
     settings: loadSettings(),
   });
   beforeLeave = () => game.flushReplay();
