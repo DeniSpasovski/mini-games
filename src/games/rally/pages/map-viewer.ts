@@ -41,7 +41,7 @@ import { isTestMap, isTestStage, listLabel, TEST_NOTE } from '../release';
 import { seasonMonth, stageSeason } from '../maps/shared/climate';
 import { mapInSeason } from '../maps/shared/season-map';
 import { SEASON_LABELS, SEASONS, seasonParam } from '../season';
-import { offeredWeathers } from '../weather';
+import { offeredWeathers, type Weather } from '../weather';
 import { loadQuality } from '../engine/quality';
 import { InstanceStreamer } from '../world/instance-streamer';
 import { TreeRenderer } from '../trees/draw';
@@ -177,7 +177,16 @@ void loadMap(state.map).then(async (map) => {
     environment: map.environment,
   });
   const season = seasonParam(state.season, ownSeason);
-  const world = new World(mapInSeason(map, season), state.stage || undefined);
+  const world = new World(
+    mapInSeason(map, season),
+    state.stage || undefined,
+    true,
+    {
+      hour: state.tod !== DEFAULTS.tod ? state.tod : undefined,
+      weather: state.weather as Weather,
+      season,
+    },
+  );
   // The stage's route (start -> finish) with STAGE_MARGIN around it: what the views frame and the streaming reaches,
   // not the whole map (a map may hold several stages: Galichica's is 3x the size of one).
   const route = new Box2();

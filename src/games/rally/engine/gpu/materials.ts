@@ -111,6 +111,8 @@ export const RECIPES: Record<string, Recipe> = {
   ballast: applied(props.ballast),
   'hand flag': applied(props.handFlag),
   skin: applied(props.skin),
+  cast: applied(props.cast),
+  suit: applied(props.suit),
   masked: applied(props.masked),
   'pack tint': applied(props.packTint),
   water: applied(water),

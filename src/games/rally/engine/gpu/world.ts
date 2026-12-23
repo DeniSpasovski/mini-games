@@ -105,6 +105,8 @@ export const ws = {
   sunDir: v3('wsSunDir'),
   cloud: v4('wsCloud'),
   wind: v4('wsWind'),
+  /** The car the sitting crowd follows: x / z, on, how far it is seen from. */
+  watch: v4('wsWatch'),
   fog: v4('wsFog'),
   fogBase: f('wsFogBase'),
   fogLayer: v4('wsFogLayer'),

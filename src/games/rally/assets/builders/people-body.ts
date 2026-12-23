@@ -100,6 +100,21 @@ const RIGS: Record<BodyModel, Rig> = {
   },
 };
 
+/** The joints `pose` turns the bones about. */
+export type PoseRig = Pick<
+  Rig,
+  | 'hip'
+  | 'hipJ'
+  | 'kneeJ'
+  | 'ankleJ'
+  | 'neck'
+  | 'shoulder'
+  | 'elbow'
+  | 'wrist'
+  | 'head'
+  | 'chest'
+>;
+
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -360,6 +375,16 @@ export function bodyRig(m: BodyModel): {
 }
 
 /** Joint directions of a pose: (left, right) upper arm / forearm and thigh / shin, foot pitch. */
+export interface BodyLeg {
+  /** Directions of the thigh and the shin, before `turn`. */
+  up: Vector3;
+  low: Vector3;
+  /** Foot pitch (rad). */
+  foot: number;
+  /** The whole leg's turn about the upright (rad, + = towards +X). */
+  turn?: number;
+}
+
 export interface BodyPose {
   /** Torso turn about the pelvis. */
   lean: Matrix4;
@@ -371,10 +396,7 @@ export interface BodyPose {
   /** Length factor of the upper arms (default 1): a longer reach for a figure that has to get to something. */
   armLong?: number;
   arm: [{ up: Vector3; low: Vector3 }, { up: Vector3; low: Vector3 }];
-  leg: [
-    { up: Vector3; low: Vector3; foot: number },
-    { up: Vector3; low: Vector3; foot: number },
-  ];
+  leg: [BodyLeg, BodyLeg];
 }
 
 export interface PosedBody {
@@ -387,6 +409,7 @@ export interface PosedBody {
 }
 
 const ONE = new Vector3(1, 1, 1);
+const UP = new Vector3(0, 1, 0);
 
 /** Turns by `q` about `at` (the posed joint) the point `rest` of the rest frame, as a matrix. */
 function pivot(q: Quaternion, at: Vector3, rest: Vector3): Matrix4 {
@@ -438,7 +461,7 @@ const aim = (from: Vector3, to: Vector3): Quaternion =>
   );
 
 /** Rest joint positions of a model for a `broad` factor, relative to the pelvis (side +1 = left). */
-function joints(rig: Rig, broad: number, side: number) {
+function joints(rig: PoseRig, broad: number, side: number) {
   const k = rig.shoulder[0] * (broad - 1);
   const arm = (p: V3): Vector3 =>
     new Vector3((p[0] + k) * side, p[1] - rig.hip, p[2]);
@@ -458,9 +481,9 @@ function joints(rig: Rig, broad: number, side: number) {
   };
 }
 
-/** Bone matrices of a pose. */
-export function pose(m: BodyModel, p: BodyPose): PosedBody {
-  const rig = RIGS[m];
+/** Bone matrices of a pose, for a base body or a rig of one's own (people-cast.ts). */
+export function pose(m: BodyModel | PoseRig, p: BodyPose): PosedBody {
+  const rig = typeof m === 'string' ? RIGS[m] : m;
   const bones: Matrix4[] = Array.from({ length: BONES }, () => new Matrix4());
   bones[BONE.spine].copy(p.lean);
   const nk = new Vector3(0, rig.neck[0] - rig.hip, rig.neck[1]);
@@ -497,17 +520,22 @@ export function pose(m: BodyModel, p: BodyPose): PosedBody {
     const W = E.clone().add(arm.low.clone().normalize().multiplyScalar(lf));
     hands.push(W.add(arm.low.clone().normalize().multiplyScalar(0.085)));
     const leg = p.leg[i];
-    const qt = aim(j.knee.clone().sub(j.hip), leg.up);
+    const turn = new Quaternion().setFromAxisAngle(UP, leg.turn ?? 0);
+    const up = leg.up.clone().normalize();
+    const low = leg.low.clone().normalize();
+    const qt = turn.clone().multiply(aim(j.knee.clone().sub(j.hip), up));
     bones[BONE.thighL + i].copy(pivot(qt, j.hip, j.hip));
     const lt = j.knee.distanceTo(j.hip);
-    const K = j.hip.clone().add(leg.up.clone().normalize().multiplyScalar(lt));
-    const qs = aim(j.ankle.clone().sub(j.knee), leg.low);
+    const K = j.hip.clone().add(up.applyQuaternion(turn).multiplyScalar(lt));
+    const qs = turn.clone().multiply(aim(j.ankle.clone().sub(j.knee), low));
     bones[BONE.shinL + i].copy(pivot(qs, K, j.knee));
     const ls = j.ankle.distanceTo(j.knee);
-    const A = K.clone().add(leg.low.clone().normalize().multiplyScalar(ls));
+    const A = K.clone().add(low.applyQuaternion(turn).multiplyScalar(ls));
     bones[BONE.footL + i].copy(
       pivot(
-        new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), leg.foot),
+        turn.multiply(
+          new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), leg.foot),
+        ),
         A,
         j.ankle,
       ),

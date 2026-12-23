@@ -77,6 +77,8 @@ export const HEAD_UNITS = 8;
 
 export const worldUniforms = {
   wsTime: { value: 0 },
+  /** What sitting fans watch (engine/people-skin-material.ts): xy car x / z, z on (0 / 1), w range (m). */
+  wsWatch: { value: new Vector4(0, 0, 0, 0) },
   wsSunDir: { value: new Vector3(0, 1, 0) },
   /** x strength (0 = off), y coverage 0..1, z noise frequency (1/m), w cloud layer height above the ground (m). */
   wsCloud: { value: new Vector4(0, 0.4, 1 / 1000, 1200) },

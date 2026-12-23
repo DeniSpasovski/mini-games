@@ -1,7 +1,8 @@
 import type { Color, DataArrayTexture, Material, Texture } from 'three';
-import type { NodeBuilder, NodeMaterial } from 'three/webgpu';
+import type { Node, NodeBuilder, NodeMaterial } from 'three/webgpu';
 import {
   abs,
+  atan,
   attribute,
   cameraPosition,
   clamp,
@@ -20,6 +21,7 @@ import {
   max,
   min,
   mix,
+  modelWorldMatrix,
   normalize,
   normalLocal,
   normalViewGeometry,
@@ -53,11 +55,19 @@ import {
   plainColour,
 } from '../../../../shared/gpu/hooks';
 import { liveTexture } from '../../../../shared/gpu/shell';
-import { before, instanceOf } from '../../../../shared/gpu/instancing';
+import { before, instanceOf, placed } from '../../../../shared/gpu/instancing';
 import { lightEnd, skyOf } from './lights';
 import { litterOn, type LitterData } from './litter';
 import { gpuRecipe } from './switch';
-import { floorNoise, uniformOf, ws, type F, type V2, type V3 } from './world';
+import {
+  floorNoise,
+  uniformOf,
+  ws,
+  type F,
+  type V2,
+  type V3,
+  type V4,
+} from './world';
 
 /** Buildings, structures, cards, people and other props: what each material's own GLSL hook did, made for WebGPU. */
 
@@ -596,7 +606,7 @@ export function skin(node: NodeMaterial, d: SkinData): void {
   );
   after(node, 'setupDiffuseColor', () => {
     colour.rgb.mulAssign(
-      mix(tone, vec3(1), (mask.sample(uv()) as unknown as { r: F }).r),
+      mix(tone, vec3(0.7), (mask.sample(uv()) as unknown as { r: F }).r),
     );
   });
 }
@@ -633,4 +643,100 @@ export function packTint(node: NodeMaterial, d: { tint: Value }): void {
     colour.rgb.mulAssign(uniformOf(d.tint, 'vec3'));
   });
   dull(node);
+}
+
+/** The mean brightness a staff atlas's neutral cloth stands for, and what a painted one keeps of the colour. */
+interface CastData {
+  /** Staff: the mask of the cloth, and the colours of top, legs, trim and accent. */
+  paint?: { mask: Texture | null; colours: Color[]; neutral: number };
+  /** Sitting or squatting: the head follows the car (`wsWatch`). */
+  low: boolean;
+}
+
+/** A person of the cast: staff cloth in the team's colours or a visitor's `wear`, a head that turns (`castMaterial`). */
+export function cast(node: NodeMaterial, d: CastData): void {
+  const p = d.paint;
+  // One shader for every team (`sameShader`): mask and colours are those of the material being drawn.
+  const own = (f: { material: Material }) =>
+    (gpuRecipe(f.material)?.data as CastData | undefined)?.paint ?? p!;
+  const mask = p?.mask && liveTexture(p.mask, (f) => own(f).mask);
+  const colours = (p?.colours ?? []).map((c, i) =>
+    uniform(c.clone()).onObjectUpdate(
+      ((f: { material: Material }) => own(f).colours[i]) as never,
+    ),
+  );
+  after(node, 'setupDiffuseColor', (b) => {
+    if (!(node as unknown as { map: Texture | null }).map) return;
+    if (!p) {
+      if (!b.geometry!.hasAttribute('wear')) return;
+      const wear = attribute('wear', 'vec4').toVarying('vWear');
+      colour.rgb.assign(
+        mix(colour.rgb, wear.rgb.mul(32).mul(luma(colour.rgb)), wear.a),
+      );
+      return;
+    }
+    if (!mask) return;
+    const z = (mask.sample(uv()) as unknown as V4).rgb.toVar();
+    const acc = min(z.r, z.b).toVar();
+    const top = z.r.sub(acc).toVar();
+    const trim = z.b.sub(acc).toVar();
+    const [c0, c1, c2, c3] = colours;
+    const col = c0.mul(top).add(c1.mul(z.g)).add(c2.mul(trim)).add(c3.mul(acc));
+    const painted = min(top.add(z.g).add(trim).add(acc), 1);
+    colour.rgb.assign(
+      colour.rgb
+        .mul(float(1).sub(painted))
+        .add(
+          col.mul((colour.rgb as unknown as { r: F }).r.mul(0.85 / p.neutral)),
+        ),
+    );
+  });
+  if (d.low) before(node, headTurn);
+}
+
+/** `HEAD_TURN_PARS`: a head turns about its neck towards the car, up to 75 degrees; a car behind is let go. */
+function headTurn(b: NodeBuilder): void {
+  if (!b.geometry!.hasAttribute('headTurn')) return;
+  const turn = attribute('headTurn', 'vec3');
+  const whole = modelWorldMatrix as unknown as {
+    element(i: number): Node<'vec4'>;
+    mul(v: unknown): Node<'vec4'>;
+  };
+  const instanced = (b.object as { isInstancedMesh?: boolean }).isInstancedMesh;
+  const axis = (i: number) =>
+    (instanced ? whole.mul(placed.element(i)) : whole.element(i)).xyz;
+  const at = axis(3).toVar();
+  const d = vec3(ws.watch.x.sub(at.x), 0, ws.watch.y.sub(at.z)).toVar();
+  const a = atan(
+    dot(d, normalize(axis(0))),
+    dot(d, normalize(axis(2))).add(1e-5),
+  ).toVar();
+  const near = inv(smoothstep(ws.watch.w, ws.watch.w.add(6), length(d)));
+  const yaw = clamp(a, -1.3, 1.3)
+    .mul(inv(smoothstep(1.9, 2.7, abs(a))))
+    .mul(near)
+    .mul(ws.watch.z)
+    .mul(max(turn.z, 0))
+    .toVar();
+  const c = cos(yaw).toVar();
+  const s = sin(yaw).toVar();
+  // (GLSL's mat2( c, -s, s, c ) * v)
+  const turned = (v: { x: F; z: F }, from: V2): V2 => {
+    const p = vec2(v.x, v.z).sub(from).toVar();
+    return vec2(c.mul(p.x).add(s.mul(p.y)), c.mul(p.y).sub(s.mul(p.x))).add(
+      from,
+    ) as unknown as V2;
+  };
+  const n = turned(normalLocal, vec2(0) as unknown as V2);
+  normalLocal.assign(vec3(n.x, normalLocal.y, n.y));
+  const p = turned(positionLocal, turn.xy.mul(2) as unknown as V2);
+  positionLocal.assign(vec3(p.x, positionLocal.y, p.y));
+}
+
+/** The livery painted on a race suit, under its folds (engine/crew-suit-material.ts). */
+export function suit(node: NodeMaterial, d: { paint: Texture }): void {
+  after(node, 'setupDiffuseColor', () => {
+    if ((node as unknown as { map: Texture | null }).map)
+      colour.rgb.mulAssign(texture(d.paint).sample(uv()).rgb);
+  });
 }

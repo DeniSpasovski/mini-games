@@ -520,10 +520,21 @@ export class RallyGame {
     this.freeDrive = opts.spawn !== 'start';
     const gpuGrass = !!gpuBackend()?.canCompute(this.renderer);
     setGpuGrass(gpuGrass);
+    // (the crowd dresses for the hour and weather of the run)
     this.world = new World(
       mapInSeason(opts.map, this.season),
       stage,
       !this.freeDrive,
+      {
+        hour: paramNumber(
+          urlParam('tod'),
+          0,
+          24,
+          opts.map.environment.timeOfDay,
+        ),
+        weather: weatherParam(urlParam('weather')),
+        season: this.season,
+      },
     );
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
