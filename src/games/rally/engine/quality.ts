@@ -33,6 +33,11 @@ export interface QualitySettings {
    * than the other assets; the full-detail distance (trees/species.ts) never moves.
    */
   treeLodScale: number;
+  /**
+   * Most layers of the trees' far pictures (3 a tree model): 256 is what every WebGL 2 / WebGPU device can do. Over it
+   * the most alike models share a picture (trees/pictures.ts).
+   */
+  treePictureLayers: number;
   /** Trees are drawn up to this distance (m); past it the canopy shell (world/far-forest.ts). */
   forestDistance: number;
   /** Multiplies detail-layer (grass) density, 0 disables it. */
@@ -59,6 +64,7 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     viewDistance: 1100,
     lodScale: 0.7,
     treeLodScale: 0.35,
+    treePictureLayers: 256,
     forestDistance: 400,
     detailDensity: 0.35,
     grassNear: 1,
@@ -77,6 +83,7 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     viewDistance: 1700,
     lodScale: 1,
     treeLodScale: 0.5,
+    treePictureLayers: Infinity,
     forestDistance: 500,
     detailDensity: 0.7,
     grassNear: 2,
@@ -95,6 +102,7 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     viewDistance: 2400,
     lodScale: 1.3,
     treeLodScale: 1.3,
+    treePictureLayers: Infinity,
     forestDistance: 600,
     detailDensity: 1,
     grassNear: 5,

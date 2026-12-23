@@ -20,7 +20,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { prepareRenderer } from '../engine/gpu/switch';
+import { isGpu, prepareRenderer } from '../engine/gpu/switch';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import { paramOneOf } from '../../../shared/url-params';
 import { track } from '../../../shared/analytics';
@@ -44,7 +44,7 @@ import { SEASON_LABELS, SEASONS, seasonParam } from '../season';
 import { offeredWeathers, type Weather } from '../weather';
 import { loadQuality } from '../engine/quality';
 import { InstanceStreamer } from '../world/instance-streamer';
-import { TreeRenderer } from '../trees/draw';
+import { createTrees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import { TreeStatsOverlay } from '../trees/overlay';
 import { worldToGeo } from '../world/real-data';
@@ -259,27 +259,33 @@ void loadMap(state.map).then(async (map) => {
     quality.forestDistance,
     world.map.forestDistance ?? Infinity,
   );
-  const trees = new TreeRenderer(world, treeLibrary, {
-    lodScale: quality.lodScale,
-    // The job only visits the scatter it draws; the rest of the map's, for the far forest's canopy map, comes from
-    // `scatterFill` after the first frame (generated up front it held the first frame back for seconds).
-    maxDistance: forestDistance + 2 * world.scatter.chunkSize,
-    forestDistance,
-    shadowDistance: quality.treeShadowDistance,
-    rebuildDistance: 25,
-    budgetMs: TREE_JOB_MS,
-  });
+  const trees = createTrees(
+    world,
+    treeLibrary,
+    {
+      lodScale: quality.lodScale,
+      // The job only visits the scatter it draws; the rest of the map's, for the far forest's canopy map, comes from
+      // `scatterFill` after the first frame (generated up front it held the first frame back for seconds).
+      maxDistance: forestDistance + 2 * world.scatter.chunkSize,
+      forestDistance,
+      shadowDistance: quality.treeShadowDistance,
+      rebuildDistance: 25,
+      budgetMs: TREE_JOB_MS,
+    },
+    renderer,
+  );
   trees.group.visible = state.scatter;
   scene.add(trees.group);
-  trees.attachRenderer(renderer);
   const farForest = state.far
     ? new FarForest(
         world,
         treeLibrary,
         forestDistance,
         viewDistance,
-        renderer.extensions.has('EXT_color_buffer_float') ||
+        isGpu(renderer) ||
+          renderer.extensions.has('EXT_color_buffer_float') ||
           renderer.extensions.has('EXT_color_buffer_half_float'),
+        renderer,
       )
     : undefined;
   if (farForest) {
@@ -1043,6 +1049,10 @@ void loadMap(state.map).then(async (map) => {
     roofAt.copy(p);
     setDryZones(nearestZones(roofs, p.x, p.z, DRY_ZONES, nearRoofs));
   };
+  const placeTrees = () => {
+    trees.place(camera, [shell.env.sun]);
+    farForest?.place(camera);
+  };
   let statsAt = 0;
   shell.onFrame(() => {
     roofsNear();
@@ -1074,6 +1084,7 @@ void loadMap(state.map).then(async (map) => {
       while (performance.now() - t0 < STREAM_MS / 2);
       farForest.update(camera.position);
     }
+    placeTrees();
     treeStats.update();
     // A few times a second (the counters change while streaming; `info` only touches changed values).
     const now = performance.now();
@@ -1118,6 +1129,7 @@ void loadMap(state.map).then(async (map) => {
     trees.updateNow(camera);
     trees.prewarm(camera);
     farForest?.fillNow(camera.position);
+    placeTrees();
   }
   await renderer.compileAsync(scene, camera);
   {
@@ -1231,6 +1243,7 @@ void loadMap(state.map).then(async (map) => {
           Math.round((bz - z0) * ppz) - pz,
           false,
         );
+        placeTrees();
         renderer.render(scene, camera);
         ctx.drawImage(renderer.domElement, px, pz);
       }

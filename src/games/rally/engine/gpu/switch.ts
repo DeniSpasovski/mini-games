@@ -15,11 +15,22 @@ export * from '../../../../shared/gpu/switch';
 type Backend = typeof import('./backend');
 let backend: Backend | null = null;
 
+/** Can the browser draw the stages with WebGPU? The trees are indirect draws that start part way into a list. */
+async function able(): Promise<boolean> {
+  const { gpu } = navigator as { gpu?: GPU };
+  const adapter = await gpu?.requestAdapter();
+  return !!adapter?.features.has('indirect-first-instance');
+}
+
 /** Before every `createRenderer`: the WebGPU backend's code and a started renderer, when the page asks for it. */
 export async function prepareRenderer(quality: {
   antialias: boolean;
 }): Promise<void> {
   if (RENDERER === 'webgl') return;
+  if (!backend && RENDERER === 'webgpu' && !(await able())) {
+    console.warn('rally: no WebGPU for the trees here, drawing with WebGL');
+    return;
+  }
   backend ??= await import('./backend');
   await backend.prepare(quality.antialias);
 }

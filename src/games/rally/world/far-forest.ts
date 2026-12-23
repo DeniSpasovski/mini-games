@@ -4,6 +4,7 @@ import {
   Box3,
   BufferGeometry,
   type Camera,
+  type PerspectiveCamera,
   Color,
   DataTexture,
   DataUtils,
@@ -24,13 +25,14 @@ import {
   type Vector3,
   type WebGLRenderer,
 } from 'three';
-import { gpuMaterial } from '../engine/gpu/switch';
+import { gpuBackend, gpuMaterial } from '../engine/gpu/switch';
 import { copyPart } from '../engine/gpu/transfer';
 import { hash3 } from '../../../shared/rng';
 import { addWorldUniforms } from '../engine/world-shading';
 import { impostorQuad } from '../trees/draw';
 import { impostorMaterial } from '../trees/materials';
 import { speciesOfType } from '../trees/species';
+import type { GpuFarTrees } from '../trees/gpu/far';
 import type { TreeLibrary } from '../trees/load';
 import { ChunkFeed, type ScatterInstance } from './scatter';
 import { BAYER_DITHER_8 } from './lod-fade';
@@ -200,6 +202,8 @@ export class FarForest {
   readonly mesh: Mesh;
   /** The far trees: impostors the vertex shader places from the canopy map (null: no impostors loaded). */
   readonly farTrees: Mesh | null = null;
+  /** With WebGPU: grows them in a compute pass (trees/gpu/far.ts). */
+  private gpuTrees: GpuFarTrees | null = null;
   private ftTiles: DataTexture | null = null;
   /** Where the far trees start (m): just inside the forest distance. */
   private ftNear = { value: 0 };
@@ -268,6 +272,7 @@ export class FarForest {
     viewDistance: number,
     /** The shape map's mips need a renderable half-float format (`EXT_color_buffer_float` / `_half_float`). */
     mipmaps = true,
+    page?: WebGLRenderer,
   ) {
     const b = world.map.bounds;
     const pad = 300;
@@ -368,7 +373,9 @@ export class FarForest {
       library.impostors && reach > forestDistance ? reach : forestDistance;
     u.ffFrom.value = shellFrom;
     if (shellFrom > forestDistance)
-      this.farTrees = this.farTreeMesh(forestDistance, reach);
+      this.farTrees = gpuBackend()?.canCompute(page)
+        ? this.gpuTreeMesh(forestDistance, reach)
+        : this.farTreeMesh(forestDistance, reach);
     const { geometry, snap } = shellGeometry(shellFrom, viewDistance);
     this.snap = snap;
     const material = new MeshLambertMaterial({ color: 0xffffff });
@@ -795,6 +802,33 @@ export class FarForest {
       }
   }
 
+  /** Per variant slot: how far its trees' hues spread (a season's turning leaves, `foliage.hueSpread`). */
+  private hueSpreads(): number[] {
+    const spreads = this.library.impostors!.heights.map(() => 1);
+    for (const lv of this.library.all())
+      spreads[lv.slot] = lv.def.foliage.hueSpread ?? 1;
+    return spreads;
+  }
+
+  private gpuTreeMesh(forestDistance: number, reach: number): Mesh {
+    this.ftNear.value = forestDistance * 0.8;
+    const u = this.uniforms;
+    this.gpuTrees = gpuBackend()!.gpuFarTrees(this.library, {
+      shape: u.ffShape as { value: DataTexture },
+      tint: u.ffTint as { value: DataTexture },
+      map: u.ffMap,
+      base: u.ffBase,
+      near: this.ftNear,
+      reach,
+      cell: FAR_CELL,
+      fill: FAR_FILL,
+      ramp: FAR_RAMP,
+      top: TOP,
+      spreads: this.hueSpreads(),
+    });
+    return this.gpuTrees.mesh;
+  }
+
   /**
    * The far trees: the trees' own far impostors (their material, so the same look as the last trees) on a
    * camera-centred grid of FAR_CELL m cells; the vertex shader picks each cell's tree from the canopy map (variant,
@@ -817,10 +851,7 @@ export class FarForest {
     );
     tiles.name = 'far-trees-tiles';
     this.ftTiles = tiles;
-    // Per variant slot: how far its trees' hues spread (a season's turning leaves, `foliage.hueSpread`).
-    const spreads = imp.heights.map(() => 1);
-    for (const lv of this.library.all())
-      spreads[lv.slot] = lv.def.foliage.hueSpread ?? 1;
+    const spreads = this.hueSpreads();
     const material = impostorMaterial(
       imp.atlas,
       imp.spheres,
@@ -853,6 +884,11 @@ export class FarForest {
     mesh.onBeforeRender = (_r, _s, camera) =>
       this.pickTiles(camera, g, tiles, this.ftNear.value, reach);
     return mesh;
+  }
+
+  /** Right before the frame is drawn (WebGPU: the far trees `camera` sees). */
+  place(camera: PerspectiveCamera): void {
+    if (this.renderer) this.gpuTrees?.place(this.renderer, camera);
   }
 
   /** Forest distance changed at run time (perf panel): the far trees start where the trees now end. */
@@ -976,7 +1012,8 @@ export class FarForest {
   dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as MeshLambertMaterial).dispose();
-    if (this.farTrees) {
+    if (this.gpuTrees) this.gpuTrees.dispose();
+    else if (this.farTrees) {
       // The quad's buffers are shared with the tree impostor batches (`impostorQuad`): keep them.
       const g = this.farTrees.geometry;
       for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);

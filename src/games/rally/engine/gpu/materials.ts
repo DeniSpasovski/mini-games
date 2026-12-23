@@ -146,6 +146,10 @@ export const RECIPES: Record<string, Recipe> = {
   terrain: { apply: (node, _src, data) => terrain(node, data as never) },
 };
 
+/** The world's light, fog and wetness for a material that is written as nodes (trees/gpu/). */
+export const dressNode = (node: NodeMaterial): void =>
+  worldShading(node, false);
+
 /** What the shared chunks add to every material (`install` in engine/world-shading.ts). */
 function worldShading(node: NodeMaterial, cast: boolean): void {
   const h = hooked(node);

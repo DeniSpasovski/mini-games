@@ -105,7 +105,7 @@ const skyGrid = () => (grid ??= skyGridAt(positionWorld as unknown as V3));
 const gridShare = (b: NodeBuilder): F =>
   (skyGridCompiled() && hasProbe(b) ? skyGrid().a.w : float(0)) as unknown as F;
 
-/** What a tree material hands the sun (its own crown's shade; engine/gpu/trees.ts). */
+/** What a tree material hands the sun (its own crown's shade; trees/gpu/materials.ts). */
 export interface SunHooks {
   /** The share of the sun that gets through its own crown, and whether this is a leaf (0..1). */
   self?: () => { t: F; leaf: F };

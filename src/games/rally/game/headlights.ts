@@ -123,7 +123,7 @@ export function headlightMount(p: Pick<CarPhysicsDef, 'front' | 'rear'>): {
 export class Headlights {
   readonly group = new Group();
   private readonly cones: Mesh[] = [];
-  private readonly spots: SpotLight[] = [];
+  readonly spots: SpotLight[] = [];
   /** Each spot light's lamp (-1 / 1 = x side x the lamp spacing, 0 = centred), aim (m ahead of the lamps) and target height. */
   private readonly aims: { side: number; ahead: number; y: number }[] = [];
   readonly color: Color;
