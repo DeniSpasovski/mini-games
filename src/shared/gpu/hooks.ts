@@ -43,6 +43,15 @@ export function after<
   };
 }
 
+/** Uploads the object's uniforms at every draw (three does when the object itself changed). */
+export function alwaysFresh(node: NodeMaterial): void {
+  const h = node as unknown as {
+    setupObserver(b: unknown): { hasNode: boolean };
+  };
+  const own = h.setupObserver.bind(node);
+  h.setupObserver = (b) => Object.assign(own(b), { hasNode: true });
+}
+
 /** The material's colour alone: its recipe lays the picture itself (three reads `map` off the source material). */
 export function plainColour(node: NodeMaterial): void {
   (node as unknown as { colorNode: unknown }).colorNode = materialReference(

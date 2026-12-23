@@ -11,6 +11,7 @@ import {
   PlaneGeometry,
   ShaderMaterial,
 } from 'three';
+import { gpuMaterial } from '../../../../shared/gpu/switch';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FLAME_S } from '../../sim/rules';
 import { PUFF_GLSL, puffAtlas } from './puff-atlas';
@@ -156,6 +157,10 @@ export class FlameField {
       blendEquation: AddEquation,
       blendSrc: OneFactor,
       blendDst: OneMinusSrcAlphaFactor,
+    });
+    gpuMaterial(this.material, 'flames', {
+      uniforms: this.material.uniforms,
+      sameShader: '',
     });
     this.mesh = new InstancedMesh(geo, this.material, capacity);
     this.mesh.frustumCulled = false;

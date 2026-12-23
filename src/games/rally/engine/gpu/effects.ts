@@ -43,7 +43,6 @@ import {
   smoothstep,
   sqrt,
   step,
-  texture,
   transformNormalToView,
   uniformArray,
   uv,
@@ -57,6 +56,7 @@ import {
 import { NIGHT_SKY_LOOK } from '../night-sky/real-sky';
 import { LUX, NIGHT_TABLE_H } from '../night-sky/night-light';
 import { raw } from './output';
+import { liveTexture } from '../../../../shared/gpu/shell';
 import { uniformOf, ws, type F, type V2, type V3, type V4 } from './world';
 
 /**
@@ -90,7 +90,10 @@ const uniforms = (src: ShaderMaterial) => {
         mul(v: unknown): V3;
       },
     map: (k: string): Map2 =>
-      texture(at(k).value as Texture) as unknown as Map2,
+      liveTexture(
+        at(k).value as Texture,
+        () => at(k).value as Texture | null,
+      ) as unknown as Map2,
   };
 };
 const LUMA = vec3(0.2126, 0.7152, 0.0722);

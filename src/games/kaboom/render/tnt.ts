@@ -24,6 +24,7 @@ import {
   type Material,
   type Texture,
 } from 'three';
+import { gpuMaterial } from '../../../shared/gpu/switch';
 import { Noise2D } from '../../../shared/noise';
 import { FUSE_S, MAX_TNT, START_RANGE } from '../sim/rules';
 import type { TntView } from '../sim/types';
@@ -463,6 +464,7 @@ export class TntRenderer {
         });
     bodyMat.onBeforeCompile = (shader) => patchBody(shader, high);
     bodyMat.customProgramCacheKey = () => `kaboom-tnt-body-${high}`;
+    gpuMaterial(bodyMat, 'sticks', { high, sameShader: `${high}` });
     const bandMat = new MeshLambertMaterial({
       map: atlas,
       normalMap: labelCrinkle(),
@@ -494,6 +496,7 @@ export class TntRenderer {
         );
     };
     bandMat.customProgramCacheKey = () => 'kaboom-tnt-band';
+    gpuMaterial(bandMat, 'band');
     const sparkMat = new ShaderMaterial({
       vertexShader: SPARK_VERT,
       fragmentShader: SPARK_FRAG,
@@ -502,6 +505,10 @@ export class TntRenderer {
       depthWrite: false,
       blending: AdditiveBlending,
     });
+    gpuMaterial(sparkMat, 'fuseSpark', {
+      uniforms: { uTime: this.time },
+      sameShader: '',
+    });
     const glowMat = new ShaderMaterial({
       vertexShader: GLOW_VERT,
       fragmentShader: GLOW_FRAG,
@@ -509,6 +516,7 @@ export class TntRenderer {
       depthWrite: false,
       blending: AdditiveBlending,
     });
+    gpuMaterial(glowMat, 'fuseGlow', { sameShader: '' });
     this.disposables.push(
       bodyMat,
       bandMat,

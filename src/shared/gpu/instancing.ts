@@ -33,8 +33,11 @@ const instanced = (b: NodeBuilder): InstancedMesh | null =>
   (b.object as Placed)?.isInstancedMesh ? (b.object as InstancedMesh) : null;
 
 type Matrix = Node<'mat4'> & { element(i: number): Node<'vec4'> };
-/** (one node for every use: each more would bind the matrix again, four of the 16 attributes a shader may have) */
-const placed = referenceAttribute(
+/**
+ * The instance's matrix (one node for every use: each more would bind the matrix again, four of the 16 attributes a
+ * shader may have).
+ */
+export const placed = referenceAttribute(
   'instanceMatrix',
   'mat4',
 ) as unknown as Matrix;

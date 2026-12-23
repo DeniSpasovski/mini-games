@@ -93,6 +93,7 @@ const stageMap: MapData = {
   spawns: [],
 };
 
+await ViewerShell.prepare();
 const shell = new ViewerShell('Crew viewer');
 const glow = new GlowGrid(STAGE_W, STAGE_H);
 const arena = new Arena(stageMap, shell.quality, glow);

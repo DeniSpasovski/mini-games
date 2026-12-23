@@ -13,6 +13,7 @@ import {
   Vector3,
   type IUniform,
 } from 'three';
+import { gpuMaterial } from '../../../../shared/gpu/switch';
 import { PUFF_GLSL, puffAtlas } from './puff-atlas';
 import type { FxTint } from '../themes/theme';
 
@@ -85,7 +86,7 @@ const TINT_GLSL = /* glsl */ `
   uniform vec3 uScorch;
 `;
 
-const KIND_ID: Record<ParticleKind, number> = {
+export const KIND_ID = {
   fire: 0,
   dust: 1,
   splinter: 2,
@@ -94,7 +95,7 @@ const KIND_ID: Record<ParticleKind, number> = {
   flash: 5,
   ring: 6,
   scorch: 7,
-};
+} as const satisfies Record<ParticleKind, number>;
 
 /** Draw order among the see-through FX: scorch under everything, then ring, smoke / dust, fire, sparks, flash on top. */
 const ORDER: Record<ParticleKind, number> = {
@@ -375,6 +376,11 @@ export class ParticleSystem {
       blendEquation: AddEquation,
       blendSrc: OneFactor,
       blendDst: OneMinusSrcAlphaFactor,
+    });
+    gpuMaterial(this.material, 'particles', {
+      uniforms: this.material.uniforms,
+      kind: KIND_ID[kind],
+      sameShader: kind,
     });
     this.mesh = new InstancedMesh(geo, this.material, capacity);
     this.mesh.frustumCulled = false;

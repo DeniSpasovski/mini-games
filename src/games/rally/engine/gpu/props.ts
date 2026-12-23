@@ -46,6 +46,7 @@ import {
   gradientNoise,
   plainColour,
 } from '../../../../shared/gpu/hooks';
+import { liveTexture } from '../../../../shared/gpu/shell';
 import { before, instanceOf } from '../../../../shared/gpu/instancing';
 import { lightEnd } from './lights';
 import { litterOn, type LitterData } from './litter';
@@ -575,9 +576,7 @@ export function skin(node: NodeMaterial, d: SkinData): void {
   // One shader for every tone (`sameShader`): tone and mask are those of the material being drawn.
   const own = (f: { material: Material }) =>
     (gpuRecipe(f.material)?.data as SkinData | undefined) ?? d;
-  const mask = texture(d.uMask.value).onObjectUpdate(
-    ((f: { material: Material }) => own(f).uMask.value) as never,
-  ) as unknown as ReturnType<typeof texture>;
+  const mask = liveTexture(d.uMask.value, (f) => own(f).uMask.value);
   const tone = uniform(d.uSkinMul.value.clone()).onObjectUpdate(
     ((f: { material: Material }) => own(f).uSkinMul.value) as never,
   );

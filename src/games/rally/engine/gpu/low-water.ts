@@ -18,12 +18,11 @@ import {
   sin,
   smoothstep,
   sqrt,
-  uniformTexture,
   clamp,
   vec2,
   vec3,
 } from 'three/tsl';
-import { uniformOf, type F, type V2, type V3, type V4 } from './world';
+import { mapOf, uniformOf, type F, type V2, type V3, type V4 } from './world';
 
 type Value = { value: unknown };
 
@@ -42,11 +41,7 @@ const noise = Fn(([p]: [V2]) => {
  * x cover, y deep, z rim, from the deepest dish at `p`.
  */
 export function lowWater(map: Value, count: Value): (p: V2, wet: F) => V3 {
-  const tex = uniformTexture(map.value as never) as unknown as {
-    load(p: unknown): V4;
-    onRenderUpdate(f: () => unknown): void;
-  };
-  tex.onRenderUpdate(() => map.value);
+  const tex = mapOf(map) as unknown as { load(p: unknown): V4 };
   const at = (i: unknown): V4 => tex.load(ivec2(int(i as F), 0));
   const n = uniformOf(count, 'float');
   return (p, wet) =>

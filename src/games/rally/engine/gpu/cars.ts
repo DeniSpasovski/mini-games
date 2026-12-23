@@ -60,7 +60,6 @@ import {
   specularColor,
   sqrt,
   step,
-  texture,
   uniform,
   uniformArray,
   uv,
@@ -90,6 +89,7 @@ import {
   gradientNoise,
   plainColour,
 } from '../../../../shared/gpu/hooks';
+import { liveTexture } from '../../../../shared/gpu/shell';
 import { definesOf, lightEnd } from './lights';
 import { dye, wetMore, wrapNormal } from './wet';
 import {
@@ -829,9 +829,13 @@ export function bulbs(
 
 /** A picture of the material that is drawn, whichever of a program's materials that is. */
 const ownMap = (src: Record<string, unknown>, key: string) =>
-  texture(src[key] as Texture).onObjectUpdate(
-    ((f: { material: Record<string, unknown> }) => f.material[key]) as never,
-  ) as unknown as ReturnType<typeof texture>;
+  liveTexture(
+    src[key] as Texture,
+    (f) =>
+      (f.material as unknown as Record<string, Texture | null | undefined>)[
+        key
+      ],
+  );
 
 export interface LampDepthData {
   bowls: number[][];

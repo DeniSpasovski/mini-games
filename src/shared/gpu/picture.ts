@@ -1,16 +1,22 @@
 import {
   Color,
   NoToneMapping,
+  SRGBColorSpace,
   type Camera,
   type Fog,
+  type DirectionalLight,
   type Material,
+  type PMREMGenerator as WebGLPmrem,
   type Scene,
+  type Texture,
   type ToneMapping,
   type WebGLRenderer,
   type WebGLRendererParameters,
 } from 'three';
 import {
+  EnvironmentNode,
   NodeMaterial,
+  PMREMGenerator,
   StandardNodeLibrary,
   WebGPURenderer,
   type NodeBuilder,
@@ -27,8 +33,10 @@ import {
   uniform,
   vec4,
 } from 'three/tsl';
+import { alwaysFresh, hooked } from './hooks';
 import { placeInstances } from './instancing';
 import {
+  compileNow,
   fineDerivatives,
   limits,
   packBuffers,
@@ -74,6 +82,12 @@ export const raw = <M extends Material>(node: M): M => {
   return node;
 };
 
+/** A picture behind the scene is shown as it is, like WebGL's (three hangs it on a material of its own). */
+const isBackdrop = (node: NodeMaterial, b: NodeBuilder): boolean =>
+  node.name === 'Background.material' &&
+  ((b as unknown as { scene: Scene }).scene.background as Texture | null)
+    ?.colorSpace === SRGBColorSpace;
+
 /** `node`'s light turned into the picture. */
 function finish(node: NodeMaterial): NodeMaterial {
   if (done.has(node)) return node;
@@ -87,7 +101,11 @@ function finish(node: NodeMaterial): NodeMaterial {
     const c = vec4(out).toVar();
     if (!r.getRenderTarget()) {
       let rgb = c.rgb as unknown as V3;
-      if (node.toneMapped && r.toneMapping !== NoToneMapping)
+      if (
+        node.toneMapped &&
+        r.toneMapping !== NoToneMapping &&
+        !isBackdrop(node, b)
+      )
         rgb = (
           toneMapping(
             r.toneMapping,
@@ -111,6 +129,10 @@ function finish(node: NodeMaterial): NodeMaterial {
   return node;
 }
 
+/** Values of the material's own (`uniformsOf`), which change while the object stands still. */
+const hasOwn = (data: unknown): boolean =>
+  !!(data as { uniforms?: unknown } | undefined)?.uniforms;
+
 class PictureLibrary extends StandardNodeLibrary {
   constructor(private readonly recipes: Recipes) {
     super();
@@ -123,6 +145,7 @@ class PictureLibrary extends StandardNodeLibrary {
     const recipe = named && this.recipes[named.kind];
     if (recipe && 'make' in recipe) {
       const node = recipe.make(src, named.data);
+      if (hasOwn(named.data)) alwaysFresh(node);
       node.name = src.name;
       return finish(node);
     }
@@ -137,11 +160,25 @@ class PictureLibrary extends StandardNodeLibrary {
     ).fromMaterial.call(this, src);
     if (!node) return node;
     placeInstances(node);
-    if (recipe) recipe.apply(node, src, named.data);
-    else if (Object.prototype.hasOwnProperty.call(src, 'onBeforeCompile'))
+    if ((src as { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial)
+      skyLit(node);
+    if (recipe) {
+      recipe.apply(node, src, named.data);
+      if (hasOwn(named.data)) alwaysFresh(node);
+    } else if (Object.prototype.hasOwnProperty.call(src, 'onBeforeCompile'))
       unported.add(named?.kind ?? src.name);
     return finish(node);
   }
+}
+
+/** Matte materials take the diffuse light of the scene's environment too, as in WebGL (three's own node leaves it out). */
+function skyLit(node: NodeMaterial): void {
+  const h = hooked(node);
+  const own = h.setupEnvironment.bind(node);
+  h.setupEnvironment = (b) => {
+    const env = (b as unknown as { environmentNode: unknown }).environmentNode;
+    return own(b) ?? (env ? new EnvironmentNode(env as never) : null);
+  };
 }
 
 function nothing(): NodeMaterial {
@@ -174,12 +211,37 @@ function shaderKey(m: Material): string {
 
 class PictureRenderer extends WebGPURenderer {
   private nested = false;
+  /** Scenes whose lights have been told to keep their shadow maps. */
+  private readonly kept = new WeakSet<Scene>();
+
+  /**
+   * `shadowMap.autoUpdate` / `needsUpdate` as `WebGLRenderer` has them: a game with a still sun asks for a new shadow map
+   * when something breaks (here it is each light's own setting).
+   */
+  private stillShadows(scene: Scene): void {
+    const map = this.shadowMap as unknown as {
+      enabled: boolean;
+      autoUpdate?: boolean;
+      needsUpdate?: boolean;
+    };
+    if (!map.enabled || map.autoUpdate !== false) return;
+    if (!map.needsUpdate && this.kept.has(scene)) return;
+    map.needsUpdate = false;
+    this.kept.add(scene);
+    scene.traverse((o) => {
+      const { shadow } = o as DirectionalLight;
+      if (!shadow || !o.castShadow) return;
+      shadow.autoUpdate = false;
+      shadow.needsUpdate = true;
+    });
+  }
 
   render(scene: Scene, camera: Camera): void {
     // three draws shadows and moves skinned models once per browser frame: here once per picture.
     if (!this.nested)
       (this as unknown as { _nodes: { nodeFrame: { frameId: number } } })._nodes
         .nodeFrame.frameId++;
+    if (!this.nested) this.stillShadows(scene);
     const f = scene.fog as Fog | null;
     if (f?.isFog) {
       fog.color.value.copy(f.color).convertLinearToSRGB();
@@ -211,6 +273,7 @@ export async function start(
   recipes: Recipes,
 ): Promise<WebGLRenderer> {
   const r = new PictureRenderer({
+    alpha: false,
     ...(options as object),
     forceWebGL: RENDERER === 'webgl2',
     requiredLimits: RENDERER === 'webgl2' ? {} : await limits(),
@@ -237,3 +300,10 @@ export async function start(
     scenes(...a) ^ Math.imul(outputKey(r), 0x9e3779);
   return r as unknown as WebGLRenderer;
 }
+
+export { compileNow };
+export const newPmrem = (renderer: WebGLRenderer): WebGLPmrem =>
+  new PMREMGenerator(renderer as never) as unknown as WebGLPmrem;
+
+if (import.meta.env.DEV)
+  (globalThis as { __gpuUnported?: unknown }).__gpuUnported = unported;

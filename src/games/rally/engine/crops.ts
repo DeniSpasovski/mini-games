@@ -262,6 +262,8 @@ let cardA2C = false;
 
 function emptyCard(): DataTexture {
   const t = new DataTexture(new Uint8Array(4), 1, 1);
+  // (smooth as the card: `WebGPURenderer` builds the lookup by the texture it first finds)
+  t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;
   return t;
 }

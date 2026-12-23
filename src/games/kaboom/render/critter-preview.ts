@@ -8,9 +8,12 @@ import {
   SRGBColorSpace,
   WebGLRenderer,
 } from 'three';
+import { startGpu } from '../../../shared/gpu/start';
+import { isGpu, RENDERER } from '../../../shared/gpu/switch';
 import { Player } from '../sim/state';
 import type { CritterId } from '../sim/types';
 import { Crew } from './characters';
+import { recipes } from './renderer';
 import { BlobShadows } from './shadows';
 
 /** Turns per second of the turntable. */
@@ -23,8 +26,10 @@ const SPIN = 0.12;
  * Browser only.
  */
 export class CritterPreview {
-  readonly canvas: HTMLCanvasElement;
-  private readonly renderer: WebGLRenderer;
+  readonly canvas = document.createElement('canvas');
+  /** (a WebGPU one starts a moment later) */
+  private renderer: WebGLRenderer | null = null;
+  private gone = false;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(26, 1, 0.1, 20);
   private readonly stage = new Group();
@@ -36,13 +41,18 @@ export class CritterPreview {
   private last = 0;
 
   constructor(size = 220) {
-    this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(size, size);
-    this.renderer.outputColorSpace = SRGBColorSpace;
-    this.renderer.toneMapping = NoToneMapping;
-    this.renderer.setClearColor(0x000000, 0);
-    this.canvas = this.renderer.domElement;
+    const options = { canvas: this.canvas, antialias: true, alpha: true };
+    const use = (r: WebGLRenderer) => {
+      if (this.gone) return void r.dispose();
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      r.setSize(size, size);
+      r.outputColorSpace = SRGBColorSpace;
+      r.toneMapping = NoToneMapping;
+      r.setClearColor(0x000000, 0);
+      this.renderer = r;
+    };
+    if (RENDERER === 'webgl') use(new WebGLRenderer(options));
+    else void startGpu(options, recipes).then(use, () => {});
     this.canvas.className = 'kb-preview';
 
     const sun = new DirectionalLight(0xfff0d8, 2.4);
@@ -78,7 +88,7 @@ export class CritterPreview {
     this.raf = requestAnimationFrame(this.loop);
     const dt = this.last ? Math.min(0.05, (now - this.last) / 1000) : 0;
     this.last = now;
-    if (!this.crew || !this.canvas.isConnected) return;
+    if (!this.crew || !this.renderer || !this.canvas.isConnected) return;
     this.stage.rotation.y += dt * SPIN * Math.PI * 2;
     this.crew.update(1, dt);
     this.shadow.begin();
@@ -88,10 +98,11 @@ export class CritterPreview {
   }
 
   dispose(): void {
+    this.gone = true;
     cancelAnimationFrame(this.raf);
     this.crew?.dispose();
     this.shadow.mesh.geometry.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    this.renderer?.dispose();
+    if (!isGpu(this.renderer)) this.renderer?.forceContextLoss();
   }
 }

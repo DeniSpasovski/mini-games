@@ -3,6 +3,7 @@ import {
   DataTexture,
   FloatType,
   MeshStandardMaterial,
+  LinearFilter,
   NearestFilter,
   RedFormat,
   RGBAFormat,
@@ -65,6 +66,8 @@ const NEUTRAL_MOISTURE = new DataTexture(
   1,
   RedFormat,
 );
+// (smooth as a map's own: `WebGPURenderer` builds the lookup by the texture it first finds)
+NEUTRAL_MOISTURE.magFilter = NEUTRAL_MOISTURE.minFilter = LinearFilter;
 NEUTRAL_MOISTURE.needsUpdate = true;
 
 /**

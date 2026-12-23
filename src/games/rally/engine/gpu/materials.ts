@@ -38,7 +38,12 @@ import { grassCards } from './grass';
 import * as props from './props';
 import { water } from './water';
 import { gravelRoad } from './gravel';
-import { after, bayer8, hooked } from '../../../../shared/gpu/hooks';
+import {
+  after,
+  alwaysFresh,
+  bayer8,
+  hooked,
+} from '../../../../shared/gpu/hooks';
 import { skyMaterial } from './sky';
 import { terrain } from './terrain';
 import { onlyDepth, twinOf } from './depth';
@@ -61,15 +66,6 @@ export type Recipe =
       live?: boolean;
     }
   | { make(src: never, data: unknown): NodeMaterial };
-
-/** Uploads the object's uniforms at every draw. */
-function alwaysFresh(node: NodeMaterial): void {
-  const h = node as unknown as {
-    setupObserver(b: unknown): { hasNode: boolean };
-  };
-  const own = h.setupObserver.bind(node);
-  h.setupObserver = (b) => Object.assign(own(b), { hasNode: true });
-}
 
 /** The recipes that change a converted material, by name. */
 const applied = <T>(
