@@ -31,8 +31,11 @@ import {
 } from './mesh-ways';
 import {
   crossings,
+  dashedLines,
   deckJoints,
   paintedGores,
+  islandRings,
+  aerialLines,
   paintedMedians,
   stageLines,
   turnArrows,
@@ -117,6 +120,7 @@ export {
   pierClear,
 } from './mesh-barriers';
 export { turnTracksMesh } from './turn-tracks';
+export { mudTracksMesh } from './mud-tracks';
 
 /** The tile whose dusty rim a paving's worn edge shows (`WornEdges.draw`), and its length (m). */
 function wornRim(world: World, of: Way | Junction): [MatId, number] {
@@ -147,6 +151,7 @@ export function* netMeshJob(
     if (w.tpl.footpath && net.stageRibbon) trailRibbon(world, field, w, tiles);
     waySurface(net, field, w, tiles, mouthOf(world, w));
     wayPaint(net, field, w, tiles);
+    dashedLines(net, w, tiles);
     deckJoints(net, field, w, tiles);
     turnArrows(net, field, w, tiles);
     walls(net, field, w, parts, tiles);
@@ -195,7 +200,8 @@ export function* netMeshJob(
   if (net.worn) net.worn.draw(tiles, (of) => wornRim(world, of));
   zebras(world, net, field, tiles);
   wornLines(net, field, tiles);
-  for (const c of net.channels) channelSurface(field, c, tiles);
+  for (const c of net.channels)
+    channelSurface(field, c, tiles, net.leanIslands);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
   for (const u of net.under)
     underSurface(
@@ -216,6 +222,8 @@ export function* netMeshJob(
   medianBed(net, field, tiles, pads);
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
+  islandRings(net, field, tiles);
+  aerialLines(net, field, tiles);
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
   for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);

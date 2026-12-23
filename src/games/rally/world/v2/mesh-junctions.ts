@@ -450,6 +450,8 @@ export function triangulate(
   poly: number[],
   max: number,
   holes: number[][] = [],
+  /** An edge over `max` is split only where this says it must be (default: every one). */
+  needs?: (a: [number, number], b: [number, number]) => boolean,
 ): { pts: [number, number][]; tris: number[][] } {
   const ring = (p: number[]) => {
     const r: Vector2[] = [];
@@ -482,7 +484,10 @@ export function triangulate(
     let split = false;
     const out: number[][] = [];
     for (const t of tris) {
-      const long = t.map((p, k) => len(p, t[(k + 1) % 3]) > max);
+      const long = t.map((p, k) => {
+        const q = t[(k + 1) % 3];
+        return len(p, q) > max && (!needs || needs(pts[p], pts[q]));
+      });
       const n = long.filter(Boolean).length;
       if (!n) {
         out.push(t);
@@ -877,6 +882,14 @@ const WORN_ROAD_W = 10;
 const ISLAND_SOIL = 0.03;
 /** A channel's fill dips this far under the pavements round it at its rim (m): no two pavings in one plane there. */
 const CHANNEL_DIP = 0.03;
+/**
+ * A channel's paving, islands and beds are split into edges of CHANNEL_CELL m. With `NetworkDef.leanIslands` only where
+ * the level bends: an edge over it whose middle lies more than CHANNEL_BEND m off the straight line, or any edge over
+ * CHANNEL_SPAN m (all nearly flat: split evenly they cost Glasbach 4 000 triangles).
+ */
+const CHANNEL_CELL = 2.5;
+const CHANNEL_BEND = 0.01;
+const CHANNEL_SPAN = 5;
 
 /**
  * A space lanes enclose (`Network.channels`, roads 2.5 step 3): its fill paved in the asphalt of the road beside it,
@@ -887,6 +900,7 @@ export function channelSurface(
   field: NetField,
   c: NetChannel,
   tiles: Tiles,
+  lean: boolean,
 ): void {
   const cx = (c.minX + c.maxX) / 2;
   const cz = (c.minZ + c.maxZ) / 2;
@@ -907,7 +921,19 @@ export function channelSurface(
     holes: number[][] = [],
   ) => {
     const acc = tiles.at(m, cx, cz);
-    const { pts, tris } = triangulate(poly, max, holes);
+    const level = (x: number, z: number) => field.channelLevel(c, x, z);
+    const bends = (a: [number, number], b: [number, number]) => {
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) > CHANNEL_SPAN) return true;
+      const mid = level((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      const line = (level(a[0], a[1]) + level(b[0], b[1])) / 2;
+      return Math.abs(mid - line) > CHANNEL_BEND;
+    };
+    const { pts, tris } = triangulate(
+      poly,
+      max,
+      holes,
+      lean ? bends : undefined,
+    );
     const ids = pts.map(([x, z], k) =>
       acc.v(x, field.channelLevel(c, x, z) + rise(k), z, x / ts, z / ts),
     );
@@ -920,7 +946,7 @@ export function channelSurface(
       else acc.tri(ids[a], ids[q], ids[b]);
     }
   };
-  for (const ring of c.gap) slab(ring, mat, () => 0, tex, 2.5);
+  for (const ring of c.gap) slab(ring, mat, () => 0, tex, CHANNEL_CELL);
   // (the strip from the gap's rim out under the pavements: level at the gap, dipped at the far side)
   for (const ring of c.fill) {
     const holes = c.gap.filter((g) => inPolygon(ring, g[0], g[1]));
@@ -931,11 +957,12 @@ export function channelSurface(
   for (const il of c.islands) {
     // (a small island: concrete all over; a big one: its kerb stones round a planted bed, the soil just under their top)
     if (il.bed) {
-      slab(il.outline, 'island', () => c.kerbH, SIDEWALK_TEX, Infinity, [
-        il.bed,
-      ]);
-      slab(il.bed, 'lawn', () => c.kerbH - ISLAND_SOIL, TEX, 2.5);
-    } else slab(il.outline, 'island', () => c.kerbH, SIDEWALK_TEX, 2.5);
+      // (lean: the rim is the kerb stones' top, one mesh fewer)
+      const rim = lean ? 'kerb' : 'island';
+      slab(il.outline, rim, () => c.kerbH, SIDEWALK_TEX, Infinity, [il.bed]);
+      slab(il.bed, 'lawn', () => c.kerbH - ISLAND_SOIL, TEX, CHANNEL_CELL);
+    } else
+      slab(il.outline, 'island', () => c.kerbH, SIDEWALK_TEX, CHANNEL_CELL);
     const o = il.outline;
     const n = o.length / 2;
     // (which way the outline turns: each face wound to look out of the island - two windings on shared corners would
