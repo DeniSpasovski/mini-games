@@ -329,6 +329,12 @@ export const skodaRallyLivery: CarAtlas = {
   paint,
   crew(info) {
     const { bright, dark } = greens(info);
-    return { main: info.base, second: bright, third: dark, motif: 'slant' };
+    return {
+      main: info.base,
+      second: bright,
+      third: dark,
+      motif: 'slant',
+      suit: 'bars',
+    };
   },
 };

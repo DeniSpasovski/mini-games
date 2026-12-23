@@ -311,5 +311,6 @@ export const audiRs6Livery: CarAtlas = {
     second: info.design === 'bars' ? YELLOW : RED,
     third: BLACK,
     motif: 'slant',
+    suit: info.design === 'bars' ? 'blocks-band' : 'diagonal',
   }),
 };

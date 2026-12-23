@@ -113,6 +113,12 @@ import {
   type GroundMoisture,
 } from './ground-moisture';
 import { cornerFanInstances, PEOPLE_ASSETS } from './corner-fans';
+import { dressForAir, settleLowFan } from './fan-variants';
+import { setShirtStage } from '../assets/shirts/spectator-shirts';
+import { stageTemps } from '../maps/shared/day-temperature';
+import { airAtRise } from '../physics/tyre-temp';
+import type { Season } from '../season';
+import type { Weather } from '../weather';
 import {
   serviceParkInstances,
   serviceParkOccupies,
@@ -120,6 +126,7 @@ import {
 } from './service-park';
 import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
+import { yardInstances } from './v2/yards';
 import type { NetField } from './v2/field';
 import { worldT, type Network, type Way } from './v2/network';
 import { WornEdges } from './v2/worn-edges';
@@ -291,11 +298,14 @@ export class World implements GroundProvider {
     stage?: StageDef | string,
     /** Thin the deep woods (`ScatterRule.deep`); the game's free drive does not. */
     thinDeep = true,
+    /** The run's time of day, weather and season, for what the people wear (default: the stage's own, dry). */
+    crowd?: { hour?: number; weather?: Weather; season?: Season },
   ) {
     this.stageDef =
       typeof stage === 'object'
         ? stage
         : (base.stages.find((s) => s.id === stage) ?? base.stages[0]);
+    setShirtStage(this.stageDef.id);
     const map = base;
     this.map = map;
     this.gen = new TerrainGenerator(map);
@@ -532,6 +542,20 @@ export class World implements GroundProvider {
     const fanQ = newPathQuery();
     const fanLq = newLakeQuery();
     const fanRq = newRoadQuery();
+    // People: low fans as the ground allows, everyone dressed for the air where they are (colder higher up).
+    const climate = stageTemps(
+      { ...this.stageDef, environment: map.environment },
+      crowd?.hour ?? map.environment.timeOfDay,
+      crowd?.season,
+      0,
+      crowd?.weather,
+    );
+    const grid = this.road.at(this.stage.start);
+    const gridY = this.analytic.height(grid.x, grid.z);
+    const turnOut = (inst: ScatterInstance): void => {
+      settleLowFan(inst, (x, z) => this.analytic.height(x, z));
+      dressForAir(inst, airAtRise(climate.air, inst.y - gridY));
+    };
     // (the ramps meeting the stage road: closed, a person standing in one steps off it, `offRamp`)
     const ramps = new Set(this.netMouths().map((m) => m.w.index));
     // (barrier plans of the ways beside the stage, `insideBarrier`)
@@ -649,6 +673,7 @@ export class World implements GroundProvider {
       // Bushes on top of a retaining wall stand on its ground, not on the carve under it.
       const top = this.gen.wallGroundAt(inst.x, inst.z);
       if (top !== undefined) inst.y = Math.max(inst.y, top);
+      turnOut(inst);
       this.scatter.addFixed(inst, top !== undefined);
     }
     for (const inst of this.propInstances()) this.scatter.addFixed(inst);
@@ -661,14 +686,37 @@ export class World implements GroundProvider {
         (x, z, r) => this.buildings.contains(x, z, r),
       ))
         this.scatter.addFixed(inst);
+      const yards = map.network?.yards;
+      if (yards) {
+        const pq = newPathQuery();
+        const paths = this.gen.paths;
+        for (const inst of yardInstances(
+          this.gen.net,
+          this.gen.netField,
+          yards,
+          map.seed,
+          (x, z, r) => this.buildings.contains(x, z, r),
+          (x, z, r) => {
+            // (the v1 lanes, ditches and the railway beside the network's streets)
+            paths?.query(x, z, pq);
+            return (
+              (pq.found && pq.distance <= pq.halfWidth + r) ||
+              this.landmarks.some((l) => l.occupies(x, z, r))
+            );
+          },
+        ))
+          this.scatter.addFixed(inst);
+      }
       for (const c of netColliders(this.gen.net, this.gen.netField))
         this.scatter.addFixedCollider(c);
     }
     // a surveyed stage's low spots hold water on the grass shoulder too (every other map clears them)
     setLowWater(this.gen.net ? lowWaterData(this.gen.net) : undefined);
     if (map.realTrees) this.scatter.addRealTrees(map.realTrees);
-    for (const inst of this.servicePark?.instances ?? [])
+    for (const inst of this.servicePark?.instances ?? []) {
+      turnOut(inst);
       this.scatter.addFixed(inst);
+    }
     const bq = newPathQuery();
     const ba = { x: 0, z: 0 };
     const bb = { x: 0, z: 0 };

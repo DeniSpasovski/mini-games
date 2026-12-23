@@ -1,5 +1,7 @@
 # Vodno Hillclimb
 
+<img src="screenshots/logo.png" width="220" alt="Vodno event logo">
+
 Real hillclimb on Mount Vodno above Skopje, North Macedonia: 4.0 km and 220 m of climb from the Vodno neighbourhood up the
 hairpins of the north face, through oak and pine woods, to Sredno Vodno. The Millennium Cross, the antenna mast and the cable car
 stand on the ridge above the road; the 6 x 4 km round it (streets, houses, side roads) is in the world, with the Skopje valley

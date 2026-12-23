@@ -388,4 +388,5 @@ export const fadeCrew: CrewLivery = {
   second: CHARCOAL,
   third: MAGENTA,
   motif: 'slant',
+  suit: 'fade',
 };
