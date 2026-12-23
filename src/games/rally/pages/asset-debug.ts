@@ -16,7 +16,7 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
-import { prepareRenderer } from '../engine/gpu/switch';
+import { isGpu, prepareRenderer } from '../engine/gpu/switch';
 import { loadQuality } from '../engine/quality';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import {
@@ -1000,8 +1000,16 @@ function triCount(g: BufferGeometry): number {
 const q = new Quaternion();
 const up = new Vector3(0, 1, 0);
 shell.onFrame((dt) => {
-  if (state.turntable)
-    holder.quaternion.multiply(q.setFromAxisAngle(up, dt * 0.5));
+  if (state.turntable) {
+    q.setFromAxisAngle(up, dt * 0.5);
+    // (WebGPU's trees stand in the world, not in their group: the camera goes round them)
+    if (trees && isGpu(shell.renderer))
+      camera.position
+        .sub(controls.target)
+        .applyQuaternion(q.invert())
+        .add(controls.target);
+    else holder.quaternion.multiply(q);
+  }
   trees?.update(camera);
   trees?.place(camera, [shell.env.sun]);
   // The spectators' shader turns their heads to a "car": here the camera (within 60 m).

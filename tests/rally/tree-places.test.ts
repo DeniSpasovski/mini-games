@@ -39,8 +39,8 @@ const make = (pages: number) => {
 describe('places of the WebGPU trees', () => {
   test('every tree of every chunk stands once, counted by variant', () => {
     const { p } = make(8);
-    p.put('a', chunk(1, 100, 0), write);
-    p.put('b', [...chunk(1001, 10, 1), ...chunk(1011, 5, 2)], write);
+    p.put(1, chunk(1, 100, 0), write);
+    p.put(2, [...chunk(1001, 10, 1), ...chunk(1011, 5, 2)], write);
     expect(standing(p)).toEqual(
       [...chunk(1, 100), ...chunk(1001, 15)].map((t) => t.id),
     );
@@ -50,16 +50,16 @@ describe('places of the WebGPU trees', () => {
 
   test('a chunk without trees is remembered and takes no page', () => {
     const { p } = make(2);
-    expect(p.put('a', chunk(1, 5, -1), write)).toBe(false);
-    expect(p.has('a')).toBe(true);
+    expect(p.put(1, chunk(1, 5, -1), write)).toBe(false);
+    expect(p.has(1)).toBe(true);
     expect(p.freePages).toBe(2);
-    expect(p.take('a')).toBe(false);
+    expect(p.take(1)).toBe(false);
   });
 
   test('pages given up are used again only after a pass has seen them empty', () => {
     const { p } = make(4);
-    p.put('a', chunk(1, PAGE * 2), write);
-    p.take('a');
+    p.put(1, chunk(1, PAGE * 2), write);
+    p.take(1);
     expect(standing(p)).toEqual([]);
     expect([...p.perVariant]).toEqual([0, 0, 0]);
     expect(p.freePages).toBe(2);
@@ -69,11 +69,11 @@ describe('places of the WebGPU trees', () => {
 
   test('every number that changes is announced for the upload', () => {
     const { p, ranges } = make(4);
-    p.put('a', chunk(1, PAGE + 1), write);
+    p.put(1, chunk(1, PAGE + 1), write);
     const before = p.data.slice();
     ranges.length = 0;
-    p.take('a');
-    p.put('b', chunk(500, 3), write);
+    p.take(1);
+    p.put(2, chunk(500, 3), write);
     const covered = new Uint8Array(p.data.length);
     for (const [at, n] of ranges) covered.fill(1, at, at + n);
     p.data.forEach((v, i) => {
@@ -83,8 +83,8 @@ describe('places of the WebGPU trees', () => {
 
   test('more trees than room: it grows and none is lost', () => {
     const { p } = make(2);
-    p.put('a', chunk(1, PAGE + 10), write);
-    p.put('b', chunk(1000, PAGE * 3), write);
+    p.put(1, chunk(1, PAGE + 10), write);
+    p.put(2, chunk(1000, PAGE * 3), write);
     expect(p.room).toBeGreaterThanOrEqual(PAGE * 5);
     expect(standing(p).length).toBe(PAGE * 4 + 10);
     expect(new Set(standing(p)).size).toBe(PAGE * 4 + 10);

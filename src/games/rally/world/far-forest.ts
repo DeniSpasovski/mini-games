@@ -886,12 +886,12 @@ export class FarForest {
     return mesh;
   }
 
-  /** Forest distance changed at run time (perf panel): the far trees start where the trees now end. */
   /** Right before the frame is drawn (WebGPU: the far trees `camera` sees). */
   place(camera: PerspectiveCamera): void {
     if (this.renderer) this.gpuTrees?.place(this.renderer, camera);
   }
 
+  /** Forest distance changed at run time (perf panel): the far trees start where the trees now end. */
   setForestDistance(forestDistance: number): void {
     this.ftNear.value = forestDistance * 0.8;
   }

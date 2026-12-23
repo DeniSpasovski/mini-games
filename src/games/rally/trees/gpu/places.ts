@@ -22,7 +22,7 @@ export class TreePlaces {
   data: Float32Array;
   /** Trees of each variant. */
   readonly perVariant: Uint32Array;
-  private readonly blocks = new Map<string, Block>();
+  private readonly blocks = new Map<number, Block>();
   private free: number[] = [];
   private emptied: number[] = [];
 
@@ -48,10 +48,10 @@ export class TreePlaces {
   get trees(): number {
     return this.perVariant.reduce((a, n) => a + n, 0);
   }
-  get keys(): IterableIterator<string> {
+  get keys(): IterableIterator<number> {
     return this.blocks.keys();
   }
-  has(key: string): boolean {
+  has(key: number): boolean {
     return this.blocks.has(key);
   }
 
@@ -69,7 +69,7 @@ export class TreePlaces {
 
   /** Puts a chunk's trees in; `write` fills one tree's numbers and says its variant slot (-1: no tree). */
   put<T>(
-    key: string,
+    key: number,
     list: readonly T[],
     write: (tree: T, data: Float32Array, at: number) => number,
   ): boolean {
@@ -100,7 +100,7 @@ export class TreePlaces {
   }
 
   /** Empties a chunk's pages. */
-  take(key: string): boolean {
+  take(key: number): boolean {
     const block = this.blocks.get(key);
     if (!block) return false;
     this.blocks.delete(key);

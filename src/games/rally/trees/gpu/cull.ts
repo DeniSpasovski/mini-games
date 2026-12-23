@@ -202,11 +202,26 @@ export function cullPasses(
       .and(forest.lessThanEqual(0).or(ground.lessThan(forest)))
       .toVar();
 
+    // The gust once a tree; trees out of view need it too, for their shadows.
+    const windK: N = wind.z.mul(
+      float(1).sub(
+        smoothstep(WIND_FAR * 0.7, WIND_FAR, t0.xyz.sub(cam).length()),
+      ),
+    );
+    const gust: N = windK.mul(
+      time
+        .mul(0.31)
+        .add(t2.z.mul(0.5))
+        .add(t0.x.mul(0.011))
+        .add(t0.z.mul(0.007))
+        .sin()
+        .mul(0.35)
+        .add(0.65),
+    );
+
     If(inView.not(), () => {
       // Out of view: it takes its level at once when it comes back.
-      If(seen.equal(uint(1)), () => {
-        b.state.element(id).assign(vec4(0, 1, 0, 0));
-      });
+      b.state.element(id).assign(vec4(0, 1, 0, gust));
     }).Else(() => {
       const settled: N = from.equal(to);
       // The level it is heading for; a tree new in view chooses from the impostor, without hysteresis.
@@ -297,7 +312,7 @@ export function cullPasses(
         });
       });
 
-      // --- per tree, once: the sprites' keep share (`treeSpriteScale`) and the gust, today redone for every vertex
+      // --- per tree, once: the sprites' keep share (`treeSpriteScale`), in WebGL redone for every vertex
       const ramp: N = road.select(
         float(ROAD_REACH.ramp),
         float(FOREST_REACH.ramp),
@@ -312,21 +327,6 @@ export function cullPasses(
         float(NEAR_SPRITES),
         mix(farShare.x, farShare.y, f),
         smoothstep(full, full.add(ramp), dist),
-      );
-      const windK: N = wind.z.mul(
-        float(1).sub(
-          smoothstep(WIND_FAR * 0.7, WIND_FAR, t0.xyz.sub(cam).length()),
-        ),
-      );
-      const gust: N = windK.mul(
-        time
-          .mul(0.31)
-          .add(t2.z.mul(0.5))
-          .add(t0.x.mul(0.011))
-          .add(t0.z.mul(0.007))
-          .sin()
-          .mul(0.35)
-          .add(0.65),
       );
       b.state.element(id).assign(
         vec4(

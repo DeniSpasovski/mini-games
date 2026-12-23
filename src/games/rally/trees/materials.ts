@@ -1108,6 +1108,9 @@ const materials = new Map<
 let foliageA2C = false;
 let nearA2C = false;
 
+/** Alpha to coverage on the leaves past the depth prepass (trees/gpu/). */
+export const farLeafCoverage = (): boolean => foliageA2C;
+
 /**
  * Alpha-to-coverage of a sprite material: the far quads only, unless `setNearSpriteSmoothing`. The near sprites are
  * tight outlines, so MSAA already smooths most of their edges: on them it cost GPU time (in the depth prepass) for no

@@ -83,6 +83,7 @@ import {
   spriteTextures,
   treeUniforms,
   UNDER_MIN,
+  farLeafCoverage,
 } from '../materials';
 import { CORNER_BITS, CORNER_MAX, SPRITE_LIFT } from '../sprite-attr';
 import type { N } from './cull';
@@ -727,7 +728,8 @@ export function leafNode(
     },
     'TREE_SPRITE',
   );
-  if (prepass) {
+  if (!prepass) m.alphaToCoverage = farLeafCoverage();
+  else {
     m.depthFunc = LessEqualDepth;
     m.depthWrite = false;
     m.polygonOffset = true;
@@ -900,9 +902,9 @@ export function impostorNode(
     );
     return vec4(debugged(treeHue(linear, vLook.x).mul(vLook.y)), 1);
   })() as N;
-  m.normalNode = (cameraViewMatrix as N).mul(
-    vec4(turn(vQ, nd.xyz.mul(2).sub(1)), 0),
-  ).xyz as N;
+  m.normalNode = normalize(
+    (cameraViewMatrix as N).mul(vec4(turn(vQ, nd.xyz.mul(2).sub(1)), 0)).xyz,
+  ) as N;
   // The baked surface behind the quad.
   const surface: N = vAt
     .add(

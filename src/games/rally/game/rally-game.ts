@@ -1188,8 +1188,9 @@ export class RallyGame {
   }
 
   /** WebGPU lists the grass and trees `camera` and the shadow maps see right before a frame is drawn. */
-  private placePlants(camera: PerspectiveCamera): void {
+  private placePlants(camera: PerspectiveCamera, trees = true): void {
     this.grass?.place(camera);
+    if (!trees) return;
     this.trees.place(camera, [
       this.env.sun,
       ...(this.headlights?.spots.filter((l) => l.castShadow) ?? []),
@@ -2465,7 +2466,6 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.grass?.fill(cam, 1);
     lap('scatter');
     if (trees) this.trees.update(cam);
-    this.placePlants(cam);
     lap('trees');
     const dir = cam.getWorldDirection(this.camDir);
     const halfFov = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect);
@@ -2476,6 +2476,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.placeShadows(cam.position, dir);
     this.env.follow(cam.position);
     this.updateCanopy();
+    this.placePlants(cam, trees);
     lap('env');
     this.renderer.render(this.scene, cam);
     lap('render');
@@ -2954,11 +2955,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       'chunk',
       `${this.terrain.chunkCount} (+${this.terrain.pending})  hf ${this.world.heightfield.cachedChunks}`,
     );
-    this.stats.set(
-      'inst',
-      `${this.streamer.drawn} in ${this.streamer.meshCount} meshes, ${this.trees.drawn} trees in ${this.trees.meshCount}` +
-        (this.trees.debug ? `, ${this.trees.flickering} flickering` : ''),
-    );
+    if (this.stats.shown)
+      this.stats.set(
+        'inst',
+        `${this.streamer.drawn} in ${this.streamer.meshCount} meshes, ${this.trees.drawn} trees in ${this.trees.meshCount}` +
+          (this.trees.debug ? `, ${this.trees.flickering} flickering` : ''),
+      );
     this.stats.set(
       'fx',
       `${this.dust.aliveCount} dust  ${this.gravel.aliveCount} gravel  ${this.haze?.aliveCount ?? 0} haze`,

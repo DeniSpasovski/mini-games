@@ -68,8 +68,8 @@ export interface FarTreesData {
   spreads: number[];
 }
 
-/** Trees in view at most (~1,000,000 m² of closed forest). */
-const ROOM = 48 * 1024;
+/** Trees in view at most (3.5 km² of closed forest): past it, which ones are left out changes from frame to frame. */
+const ROOM = 96 * 1024;
 
 /** `ftHash` of world/far-forest.ts: the same trees stand with either renderer. */
 const rand = (c: N, k: number): N => {
@@ -91,6 +91,7 @@ const rand = (c: N, k: number): N => {
 export class GpuFarTrees {
   readonly mesh: Mesh;
   private readonly passes: ComputeNode[];
+  private readonly buffers: StorageBufferAttribute[];
   private readonly view = new CullView();
   /** Cells along a side of the square walked, and the cell it starts at. */
   private readonly side: number;
@@ -109,11 +110,14 @@ export class GpuFarTrees {
       new Uint32Array([6, 0, 0, 0, 0]),
       5,
     );
-    const spreads = storage(
-      new StorageBufferAttribute(new Float32Array(d.spreads), 1),
-      'float',
-    ).toReadOnly() as N;
-    const shapes = storage(shapeRows(library), 'vec4').toReadOnly() as N;
+    const spreadList = new StorageBufferAttribute(
+      new Float32Array(d.spreads),
+      1,
+    );
+    const shapeList = shapeRows(library);
+    this.buffers = [list, args, spreadList, shapeList];
+    const spreads = storage(spreadList, 'float').toReadOnly() as N;
+    const shapes = storage(shapeList, 'vec4').toReadOnly() as N;
     const out = storage(list, 'vec4') as N;
     const count = storage(args, 'uint').toAtomic() as N;
     const side = (this.side = Math.ceil((2 * d.reach) / d.cell) + 1);
@@ -258,6 +262,7 @@ export class GpuFarTrees {
 
   dispose(): void {
     for (const p of this.passes) p.dispose();
+    for (const a of this.buffers) a.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as Material).dispose();
   }

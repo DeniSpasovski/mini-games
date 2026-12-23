@@ -224,6 +224,9 @@ export function shapeRows(library: TreeLibrary): StorageBufferAttribute {
 const _q = new Quaternion();
 const _e = new Euler();
 const _rq = {} as RoadQuery;
+/** A chunk as one number (no strings: thousands are looked up every few metres). */
+const CHUNK_ROW = 1 << 20;
+const chunkKey = (cx: number, cz: number): number => cx * CHUNK_ROW + cz;
 /** Distance on the ground from `p` to a chunk's square. */
 const away = (x0: number, z0: number, size: number, p: Vector3): number =>
   Math.hypot(
@@ -266,6 +269,9 @@ export class GpuTrees implements Trees {
   );
 
   private trees!: StorageBufferAttribute;
+  private readonly shapes: StorageBufferAttribute;
+  /** Buffers as long as there are places: new ones when those grow. */
+  private perRoom: StorageBufferAttribute[] = [];
   private rules!: StorageBufferAttribute;
   private draws!: StorageBufferAttribute;
   private args!: IndirectStorageBufferAttribute;
@@ -282,6 +288,8 @@ export class GpuTrees implements Trees {
 
   private job: Generator<void, void> | null = null;
   private readonly focus = new Vector3(Infinity, 0, 0);
+  /** Look for chunks again wherever the camera is (the reach changed). */
+  private look = false;
   private readonly steady = new Vector3();
   private last = -1;
   private jumped = true;
@@ -310,6 +318,9 @@ export class GpuTrees implements Trees {
     treeUniforms.tlShadowD.value = opts.shadowDistance;
     treeUniforms.tlForest.value = opts.forestDistance ?? 0;
     this.maxDistance.value = opts.maxDistance;
+    this.shapes = shapeRows(library);
+    const debug = new URLSearchParams(location.search).get('treedebug');
+    if (debug) this.debugMode = Number(debug) || 1;
     this.build();
   }
 
@@ -336,6 +347,7 @@ export class GpuTrees implements Trees {
       new Uint32Array(room * (MAIN_PARTS + SHARED_PARTS + SHADOW_PARTS)),
       1,
     );
+    this.perRoom = [trees, state, visible];
     this.b = {
       room,
       slots,
@@ -343,7 +355,7 @@ export class GpuTrees implements Trees {
       shadowSlot,
       maxDistance: this.maxDistance,
       trees: storage(trees, 'vec4').toReadOnly(),
-      shapes: storage(shapeRows(this.library), 'vec4').toReadOnly(),
+      shapes: storage(this.shapes, 'vec4').toReadOnly(),
       rules: storage(this.rules, 'vec4').toReadOnly(),
       draws: storage(this.draws, 'uvec4').toReadOnly(),
       state: storage(state, 'vec4'),
@@ -602,6 +614,7 @@ export class GpuTrees implements Trees {
     this.ranges.clear();
     this.passes.reset.dispose();
     this.passes.step.dispose();
+    for (const a of this.perRoom) a.dispose();
   }
 
   /** Brings the chunks round `focus` in, nearest first, and lets the ones left behind go. */
@@ -611,7 +624,8 @@ export class GpuTrees implements Trees {
     const maxD = this.opts.maxDistance;
     const farD = Math.min(maxD, this.opts.forestDistance ?? Infinity) + cs / 4;
     for (const key of [...this.places.keys]) {
-      const [cx, cz] = key.split(',').map(Number);
+      const cx = Math.round(key / CHUNK_ROW);
+      const cz = key - cx * CHUNK_ROW;
       if (away(cx * cs, cz * cs, cs, focus) > farD + KEEP)
         this.stale = this.places.take(key) || this.stale;
     }
@@ -624,7 +638,8 @@ export class GpuTrees implements Trees {
     for (let cz = z0; cz <= z1; cz++)
       for (let cx = x0; cx <= x1; cx++) {
         const d = away(cx * cs, cz * cs, cs, focus);
-        if (d > maxD || (d <= farD && this.places.has(`${cx},${cz}`))) continue;
+        if (d > maxD || (d <= farD && this.places.has(chunkKey(cx, cz))))
+          continue;
         if (d > farD && scatter.cachedChunk(cx, cz)) continue;
         todo.push({ cx, cz, d });
       }
@@ -635,7 +650,7 @@ export class GpuTrees implements Trees {
       const chunk = scatter.chunk(cx, cz);
       if (d <= farD)
         this.stale =
-          this.places.put(`${cx},${cz}`, chunk.instances, this.row) ||
+          this.places.put(chunkKey(cx, cz), chunk.instances, this.row) ||
           this.stale;
       yield;
     }
@@ -653,7 +668,8 @@ export class GpuTrees implements Trees {
       this.jumped = true;
       this.job = null;
     }
-    if (!this.job && moved >= (this.opts.rebuildDistance ?? 5)) {
+    if (!this.job && (this.look || moved >= (this.opts.rebuildDistance ?? 5))) {
+      this.look = false;
       this.focus.copy(steady);
       this.job = this.stream(this.focus.clone());
     }
@@ -802,9 +818,7 @@ export class GpuTrees implements Trees {
     treeUniforms.tlForest.value = this.opts.forestDistance ?? 0;
     this.maxDistance.value = this.opts.maxDistance;
     this.stale = true;
-    // (the forest may reach further: look for chunks again)
-    this.focus.x += this.opts.rebuildDistance ?? 5;
-    this.job = null;
+    this.look = true;
   }
   setPartVisible(part: TreePart, on: boolean): void {
     if (on) this.hiddenParts.delete(part);
@@ -831,5 +845,7 @@ export class GpuTrees implements Trees {
 
   dispose(): void {
     this.clear();
+    for (const a of [this.rules, this.draws, this.args, this.shapes])
+      a.dispose();
   }
 }
