@@ -59,14 +59,14 @@ const BRAKES: BrakeSet = {
     diameter: 0.3,
     thickness: 0.028,
     pad: 'sport',
-    clamp: 9500,
+    clamp: 13600,
   },
   rear: {
     type: 'solid',
     diameter: 0.27,
     thickness: 0.012,
     pad: 'sport',
-    clamp: 5200,
+    clamp: 7400,
   },
 };
 
@@ -224,6 +224,7 @@ export const merc190: CarDef = {
         cushion: 0.44,
         back: [-0.32, 0.5, -0.42, 0.95],
         drop: 0.06,
+        parts: ['interior'],
       },
       wheel: { at: [0.331, 0.793, 0.223], r: 0.173, tilt: 28.7 },
       roof: 1.29,

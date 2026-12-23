@@ -32,6 +32,7 @@ import {
   unionOutline,
 } from './junction';
 import { type Channel, channelise, enclosedGaps, paveGrid } from './islands';
+import { roadOutline } from './junction-tracks';
 import type { LaneProfile } from './lanes';
 import { applyPatches } from './patches';
 import { type StageMouth, stageMouth } from './mouths';
@@ -85,6 +86,8 @@ import type {
  */
 
 export const ST_GROUND = 0;
+/** Paving draped on kept land (`Network.drape`) lies this far over it, as the v1 ribbons do (m). */
+const DRAPE_LIFT = 0.03;
 export const ST_DECK = 1;
 export const ST_TUNNEL = 2;
 /** A tunnel's bore may be this much wider a side than its approach and still run on from it at the portal (m). */
@@ -1365,6 +1368,19 @@ export class Network {
   readonly stageRibbon: boolean;
   /** `NetworkDef.stageOnNetwork` (only under `stageRibbon`). */
   readonly stageOnNetwork: boolean;
+  /** `NetworkDef.pathsKept`. */
+  readonly pathsKept: boolean;
+  /** `NetworkDef.stageKept`: the v1 stage road; its way takes that road's heights and crown, never writes them back. */
+  private kept?: Road;
+  /**
+   * `NetworkDef.stageKept`: the ground the wheels drive (`TerrainGenerator.height`, set once the network is built):
+   * the side ways' and junctions' paving is drawn lying on it.
+   */
+  drape?: (x: number, z: number) => number;
+  /** `NetworkDef.stageKept`. */
+  get stageKept(): boolean {
+    return !!this.kept;
+  }
   /** `NetworkDef.carvedLand`: the land between two roads keeps its carved banks (`NetField` between-roads cap). */
   readonly carvedLand: boolean;
   /** `NetworkDef.levelGaps`, then `pavedLots`: the outlines (and each channel's fill, `buildChannels`). */
@@ -1469,6 +1485,8 @@ export class Network {
     this.goreHatch = def.goreHatch ?? false;
     this.stageRibbon = def.stageRibbon ?? false;
     this.stageOnNetwork = this.stageRibbon && !!def.stageOnNetwork;
+    this.pathsKept = !!def.pathsKept;
+    this.kept = def.stageKept ? road : undefined;
     this.carvedLand = def.carvedLand ?? false;
     this.pavedLots = def.pavedLots ?? [];
     this.pavedGaps = [...(def.levelGaps ?? []), ...this.pavedLots];
@@ -1673,6 +1691,7 @@ export class Network {
     // --- 5. cross slopes, walls ------------------------------------------------------------------------------------
     this.crossSlopes();
     this.coupleMerges();
+    if (this.kept) this.lieOnLand();
     this.gores();
     this.medianGores();
     this.dividers();
@@ -1684,6 +1703,7 @@ export class Network {
     this.buildChannels(def);
     this.mouthLandings();
     this.jointLines();
+    if (this.kept) return;
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
       s.y = valueAt(this.stage.al, this.stage.y, s.dist);
@@ -1742,6 +1762,20 @@ export class Network {
         atEnd: e1.atEnd,
         flip: e0.atEnd === e1.atEnd,
       };
+    }
+  }
+
+  /**
+   * `NetworkDef.stageKept`: the ground is the map's v1 one, so a side way lies on it - no designed grade line, which
+   * would run under a lane that climbs steeply on its v1 path. Decks and bores keep their solved heights.
+   */
+  private lieOnLand(): void {
+    for (const w of this.ways) {
+      if (w.stage) continue;
+      const { n, x, z } = w.al;
+      for (let i = 0; i < n; i++)
+        if (w.st[i] !== ST_DECK && w.st[i] !== ST_TUNNEL)
+          w.y[i] = this.natural(x[i], z[i]);
     }
   }
 
@@ -2081,9 +2115,12 @@ export class Network {
     this.approachBoxes = undefined;
     this.divides = [];
     this.portalRuns = [];
-    for (const w of this.ways) this.wallsOf(w, surfaceAt, onRoad, land);
+    // (on the v1 ground there is nothing to retain: `stageKept`)
+    if (!this.stageKept) {
+      for (const w of this.ways) this.wallsOf(w, surfaceAt, onRoad, land);
+      this.dividingWalls(land);
+    }
     this.facedPortals();
-    this.dividingWalls(land);
     this.facedWalls(onRoad);
     this.jointWalls();
     // (a verge leads only to a cut wall of the way's own: none in front of a fill wall, a lane wall or open land)
@@ -5966,6 +6003,19 @@ export class Network {
     corners: CornerGeo[],
   ): void {
     j.poly = poly;
+    // (on kept land its roads' tracks run through it, `junction-tracks.ts`: its outline is those roads')
+    if (this.stageKept && !j.mouth)
+      j.poly =
+        roadOutline(
+          j.arms,
+          this.ways
+            .filter(
+              (w) =>
+                w.internal &&
+                w.nodes.every((id) => j.nodes.some((n) => n.id === id)),
+            )
+            .map((w) => this.pavementOutline(w)),
+        ) ?? poly;
     const kerb = Math.max(...j.arms.map((a) => a.way.tpl.kerbH));
     j.corners = corners.map((c) => ({ ...c, rise: kerb }));
     let minX = Infinity;
@@ -7052,6 +7102,8 @@ export class Network {
               continue;
             }
             if (q.st[kq] === ST_DECK || w.st[i] === ST_DECK) continue;
+            // (on kept land a side lane's end runs on as its v1 ribbon, whatever lies near it)
+            if (this.stageKept && !q.stage) continue;
             // clear of the other way's section + its wall room
             cutTo = Math.max(cutTo, d + 1);
           }
@@ -8406,6 +8458,14 @@ export class Network {
         base.push(Float64Array.from(w.al.s, (sv) => y0 + r.height(sv * k)));
         continue;
       }
+      // the kept stage road (`stageKept`): the v1 road's line, its crown on top at the centre (`crossSlopes`)
+      if (w.stage && this.kept) {
+        const road = this.kept;
+        base.push(
+          Float64Array.from(w.al.s, (sv) => road.at(sv).y + road.def.crown),
+        );
+        continue;
+      }
       const m = w.stage ? this.runoutFrom : n;
       if (m < n - 1) {
         const main = fit(raw.slice(0, m + 1), w.al.s.slice(0, m + 1));
@@ -8423,7 +8483,8 @@ export class Network {
     }
     // on carved land a side way close beside the stage road rides at its level, not down the bank or fill beside it
     // (Vodno's big hairpin: the outer lanes and their links are one roadbed with the stage road)
-    if (this.carvedLand) this.besideStage(base);
+    // (not under `stageKept`: a lane there runs where the v1 map had it)
+    if (this.carvedLand && !this.kept) this.besideStage(base);
     // the stage road's other carriageway: the stage road's land profile at the same station
     for (const w of this.ways)
       if (w.corr) this.coupleTo(w, base[w.index], base[0]);
@@ -8575,6 +8636,8 @@ export class Network {
     for (let round = 0; round < 6; round++) {
       this.nodeHeights(base, pins, floor, ceil);
       for (const w of this.ways) this.finalProfile(w, base[w.index]);
+      // (the kept stage road: its own heights, so the side roads meet it)
+      if (this.kept) this.stage.y.set(base[this.stage.index]);
       for (const d of dips)
         if (!d.w.stage) shape(d.w.al, d.w.y, d.s, d.y, d.flat, d.g, d.mode);
       let moved = false;
@@ -8876,6 +8939,15 @@ export class Network {
         }
         continue;
       }
+      if (w.stage && this.kept) {
+        // (the v1 crown: the centre over the edges by `RoadDef.crown`)
+        const road = this.kept;
+        for (let i = 0; i < n; i++) {
+          a[i] = 0;
+          c[i] = road.def.crown / road.at(s[i]).halfWidth;
+        }
+        continue;
+      }
       // the surveyed slope where the lidar has it (`NetworkDef.falls`), NaN elsewhere
       const sv = w.sec.oneway ? this.surveyFalls(w) : undefined;
       const n0 = this.nodes.get(w.nodes[0]);
@@ -9022,6 +9094,20 @@ export class Network {
 
   /** Section surface height of way `w` at sample i (+ fraction f) and lateral t (+ left), clamped to the section. */
   surfaceAt(w: Way, i: number, f: number, t: number, phys = false): number {
+    if (this.drape && !w.stage) {
+      const j = i + 1 < w.al.n ? i + 1 : i;
+      const st = w.st[f < 0.5 ? i : j];
+      if (st !== ST_DECK && st !== ST_TUNNEL) {
+        const { x, z, tx, tz } = w.al;
+        const u = worldT(w, i, f, t);
+        return (
+          this.drape(
+            x[i] + (x[j] - x[i]) * f + tz[i] * u,
+            z[i] + (z[j] - z[i]) * f - tx[i] * u,
+          ) + DRAPE_LIFT
+        );
+      }
+    }
     if (w.relief) return this.surveyedAt(w, i, f, t, phys);
     const y = w.y[i] + (w.y[i + 1 < w.al.n ? i + 1 : i] - w.y[i]) * f;
     const a = w.a[i] + (w.a[i + 1 < w.al.n ? i + 1 : i] - w.a[i]) * f;

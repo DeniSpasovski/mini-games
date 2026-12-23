@@ -319,6 +319,19 @@ export interface NetworkDef {
    */
   stageOnNetwork?: boolean;
   /**
+   * The ground stays as the map's v1 rules built it, everywhere: every height and surface the wheels drive
+   * (`TerrainGenerator.keptLand`), and the stage's own ribbon. The network only draws the side roads and junctions on
+   * it (`NetField.coverSink`). A released v1 map moved onto the network keeps its driving, so its times. Needs
+   * `stageRibbon` and `carvedLand`.
+   */
+  stageKept?: boolean;
+  /**
+   * The map's `paths` stay: they shape the land (side roads, ditches, the railway) as before, and their ribbons are
+   * drawn where no network way covers them (the far roads past the network's corridor). Junction dressing (closures,
+   * crowds, rails) stays the paths'; `sideMouths` only shape the drawn mouths.
+   */
+  pathsKept?: boolean;
+  /**
    * The land the network is built on is the terrain carved for the map's stage road by its v1 rules (`RoadDef`
    * profile, `earthCuts`, `rockCuts`, `fills`, `trenchFills`, verges): the stage keeps its checked cuts, fills and
    * banks, the network's own daylight only meets them. Vodno: its stage line is the v1 road's (survey spots), so the

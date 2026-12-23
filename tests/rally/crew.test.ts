@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from '@rstest/core';
 import { Box3, Matrix4, Vector3 } from 'three';
 import {
@@ -56,6 +57,27 @@ describe('rally crew in the seats', () => {
     expect(cars.length).toBeGreaterThan(10);
     for (const c of ALL_CARS)
       if (c.model.cockpit) expect(c.model.glass, c.id).toBeTruthy();
+  });
+
+  test('lowering the seats of an imported model moves its seats only', () => {
+    for (const c of cars) {
+      const { drop, parts } = c.model.cockpit!.seat;
+      const file = `public/models/cars/${c.model.gltf?.file}`;
+      if (!drop || !existsSync(file)) continue;
+      const glb = readFileSync(file);
+      const { materials } = JSON.parse(
+        glb.subarray(20, 20 + glb.readUInt32LE(12)).toString(),
+      ) as { materials: { name: string }[] };
+      expect(parts?.length, c.id).toBeGreaterThan(0);
+      for (const part of parts!) {
+        expect(
+          materials.map((m) => m.name),
+          c.id,
+        ).toContain(part);
+        // The shell shares the seats' space: moving it holes the roof and drops the door cards below the sills.
+        expect(part, c.id).not.toMatch(/^(body|trim|glass|interiorgrey)/);
+      }
+    }
   });
 
   test('driver on the wheel side, both under the roof, one size', () => {
