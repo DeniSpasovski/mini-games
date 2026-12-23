@@ -1,3 +1,4 @@
+import { lookupSteps } from '../../../../shared/gpu/renderer';
 import type { F, V2, V3, V4 } from '../../../../shared/gpu/types';
 import {
   Color,
@@ -48,8 +49,6 @@ import {
   vec2,
   vec3,
   vec4,
-  dFdx,
-  dFdy,
 } from 'three/tsl';
 import {
   GRID_TILES,
@@ -238,7 +237,7 @@ const lod = (t: (typeof maps)['macro'], uv: V2, level: number): V4 =>
  * asks, or far hills shimmer; taken before any branch, the lookups may then sit anywhere.
  */
 export const pixelOf = (xz: V2): V4 =>
-  vec4(dFdx(xz), dFdy(xz)).toVar() as unknown as V4;
+  vec4(...lookupSteps(xz)).toVar() as unknown as V4;
 /** (`px` null: a lookup by vertex, the map as it is) */
 const blurred = (
   t: (typeof maps)['macro'],

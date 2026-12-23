@@ -194,7 +194,8 @@ Stage times (▶ on a run with a replay, "Replays on this device" list) or by UR
 - **UI** (`replay-ui.ts`, `replay.css`; STYLEGUIDE "Replay"): camera plate, timeline with split marks, transport, speed 0.25-2x, camera picker (a dropdown
   under 1360 px), Save (name; an inactive "Saved" once named, absent for a replay opened from the menu: rename it in Stage times), Clean feed, Export, Exit (back to results, or the menu for a URL replay).
 - **Export** (`export.ts`, `audio-tape.ts`, `RallyGame.exportReplay`): a section (amber handles on the timeline, `I` / `O` at the
-  playhead) at 720p / 1080p / 1440p / 4K, 60 fps, rendered offline frame by frame at exactly that size, so no frame is dropped on a slow machine.
+  playhead) at 720p / 1080p / 1440p / 4K, 60 fps, rendered offline frame by frame at exactly that size, so no frame is dropped on a slow machine; wind, clouds and flags
+  take the frame's step too (`engine/world-clock.ts`).
   MP4 at Standard / High / Maximum quality: WebCodecs H.264 (else HEVC / VP9 / AV1) at a fixed quantizer (else a constant 25 / 50 / 100 Mbps at
   1080p, scaled by pixels), muxed by Mediabunny (loaded on the first export). Chrome / Edge ask where to save first and write while it renders;
   elsewhere the MP4 downloads at the end. The sound is the same synth on an OfflineAudioContext fed what each frame told the live one. Before the section (not in the file) the camera
@@ -1151,7 +1152,7 @@ tools/        dev-only builders (stage cards)
 pages/        entry points listed in game.json; debug/ = tool page shell
 ```
 
-- **Lost WebGL context** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
+- **Lost WebGL context or WebGPU device** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
   far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
 - **WebGPU** (`?renderer=webgpu`, `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
@@ -1225,8 +1226,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 **GPU**
 
-- The sky is drawn last, at the far plane, so covered pixels skip it. Nothing opaque may count on the sky being under it
-  (the horizon backdrop's `depthPush` in world/horizon.ts).
+- The ground draws after all that stands on it (`GROUND_ORDER`), the sky last, at the far plane: covered pixels skip them. Nothing
+  opaque may count on either being under it (the horizon backdrop's `depthPush` in world/horizon.ts).
 - Trees are about half the GPU frame (crown-proxy shadows, impostors, leaf sprites). How they are drawn, their levels,
   fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
   [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)).
@@ -1246,8 +1247,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   40 m, the stage's reset distance, and 15 m of rows.
 - Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`adaptScale`) steps down only while the GPU falls
   behind, stops when a step saved under 5 % and waits longer after each step up that did not hold. A step lands before
-  the frame renders (a resize clears the canvas: after the render it showed a black frame). Not the default: each step is
-  a resize hitch.
+  the frame renders (a resize clears the canvas). It resizes the canvas, or with an effect on draws a smaller part of the
+  post target (`setRenderScale`): turning that target on for the scale alone compiles every shader again.
 
 **Streaming and distances**
 
@@ -1294,7 +1295,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
   answer is late, and behind a loading screen (`LOADING_MS`) on a map without the low-detail ground below: a restart never opens
   with holes. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
-  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
+  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It gets two jobs at a time, the WebGPU grass's tiles first, and builds the ground ahead of
   the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
   roads opened as on the coarse tiles, sampled by the worker in strips nearest the start first). A chunk is left out of
