@@ -1,6 +1,7 @@
 /**
  * The network mesh's paint: way and stage lines, lane lines, arrows, crossings, plaza paint, painted medians and gores.
  */
+import { newPathQuery } from '../real-data';
 import { mouthBlendAt } from '../road-mesh';
 import {
   type LinePaint,
@@ -1202,10 +1203,18 @@ const ZEBRA_LEN = 3;
 const ZEBRA_IN = 0.35;
 /** The road whose line passes this close to the crossing's point is the one it crosses (m). */
 const ZEBRA_REACH = 4;
+/** A map's own ribbon lies this far over the ground (m; world/road-mesh.ts). */
+const RIBBON_LIFT = 0.03;
 
 /** White bars across the road at each of the map's marked crossings (`NetworkDef.zebras`). */
-export function zebras(net: Network, field: NetField, tiles: Tiles): void {
+export function zebras(
+  world: World,
+  net: Network,
+  field: NetField,
+  tiles: Tiles,
+): void {
   const near = new Map<number, Projection>();
+  const half = ZEBRA_LEN / 2 + 0.5;
   for (const [x, z] of net.zebras) {
     net.nearLines(x, z, ZEBRA_REACH, near, (w) => w.internal || !!w.stage);
     let way: Way | undefined;
@@ -1213,10 +1222,12 @@ export function zebras(net: Network, field: NetField, tiles: Tiles): void {
     for (const [wi, p] of near)
       if (!best || Math.abs(p.t) < Math.abs(best.t))
         [way, best] = [net.ways[wi], p];
-    if (!way || !best) continue;
+    if (!way || !best) {
+      if (net.pathsKept) laneZebra(world, x, z, tiles);
+      continue;
+    }
     const w = way;
     // (a crossing mapped on a junction's own node: just outside the junction)
-    const half = ZEBRA_LEN / 2 + 0.5;
     const s = Math.min(
       w.al.length - w.cut1 - half,
       Math.max(w.cut0 + half, best.s),
@@ -1224,32 +1235,78 @@ export function zebras(net: Network, field: NetField, tiles: Tiles): void {
     if (s < w.cut0 + half) continue;
     const fr = frameAt(w, s);
     const h0 = net.surfaceAt(w, fr.i, fr.f, 0);
-    const surf = (px: number, pz: number) => {
-      const top = field.top(px, pz, h0 + 0.5);
-      return !top || top.surface === 'grass' || Math.abs(top.h - h0) > 0.5
-        ? undefined
-        : top.h;
-    };
-    const l = ZEBRA_LEN / 2;
-    const a = -w.sec.paveR + ZEBRA_IN;
-    const b = w.sec.paveL - ZEBRA_IN;
-    const n = Math.floor((b - a - ZEBRA_BAR) / ZEBRA_STEP);
-    const t0 = (a + b - n * ZEBRA_STEP) / 2;
-    for (let k = 0; k <= n; k++) {
-      const u = worldT(w, fr.i, fr.f, t0 + k * ZEBRA_STEP);
-      const cx = fr.x + fr.tz * u;
-      const cz = fr.z - fr.tx * u;
-      paintLine(
-        tiles,
-        surf,
-        cx - fr.tx * l,
-        cz - fr.tz * l,
-        cx + fr.tx * l,
-        cz + fr.tz * l,
-        ZEBRA_BAR,
-        false,
-      );
-    }
+    zebraBars(
+      tiles,
+      (px, pz) => {
+        const top = field.top(px, pz, h0 + 0.5);
+        return !top || top.surface === 'grass' || Math.abs(top.h - h0) > 0.5
+          ? undefined
+          : top.h;
+      },
+      fr,
+      -w.sec.paveR,
+      w.sec.paveL,
+      (t) => worldT(w, fr.i, fr.f, t),
+    );
+  }
+}
+
+/** The zebra of a crossing on a paved lane left to the map's own ribbon (`NetworkDef.pathsKept`), square to the lane. */
+function laneZebra(world: World, x: number, z: number, tiles: Tiles): void {
+  const paths = world.gen.paths;
+  if (!paths) return;
+  const q = paths.query(x, z, newPathQuery(), 'tarmac');
+  if (!q.found || q.distance > ZEBRA_REACH || paths.paths[q.path].bridge)
+    return;
+  const a = { x: 0, z: 0 };
+  const b = { x: 0, z: 0 };
+  const half = ZEBRA_LEN / 2;
+  paths.pointAt(q.path, Math.max(0, q.along - half), a);
+  paths.pointAt(q.path, Math.min(paths.lengths[q.path], q.along + half), b);
+  const l = Math.hypot(b.x - a.x, b.z - a.z);
+  if (l < half) return;
+  zebraBars(
+    tiles,
+    (px, pz) => world.heightfield.height(px, pz) + RIBBON_LIFT,
+    {
+      x: (a.x + b.x) / 2,
+      z: (a.z + b.z) / 2,
+      tx: (b.x - a.x) / l,
+      tz: (b.z - a.z) / l,
+    },
+    -q.halfWidth,
+    q.halfWidth,
+  );
+}
+
+/** A zebra's bars at `fr`, from paving edge `t0` to `t1` (m, + = left; `at` gives a bar's own place across). */
+function zebraBars(
+  tiles: Tiles,
+  surf: (x: number, z: number) => number | undefined,
+  fr: { x: number; z: number; tx: number; tz: number },
+  t0: number,
+  t1: number,
+  at = (t: number) => t,
+): void {
+  const l = ZEBRA_LEN / 2;
+  const a = t0 + ZEBRA_IN;
+  const b = t1 - ZEBRA_IN;
+  const n = Math.floor((b - a - ZEBRA_BAR) / ZEBRA_STEP);
+  const first = (a + b - n * ZEBRA_STEP) / 2;
+  for (let k = 0; k <= n; k++) {
+    const u = at(first + k * ZEBRA_STEP);
+    const cx = fr.x + fr.tz * u;
+    const cz = fr.z - fr.tx * u;
+    paintLine(
+      tiles,
+      surf,
+      cx - fr.tx * l,
+      cz - fr.tz * l,
+      cx + fr.tx * l,
+      cz + fr.tz * l,
+      ZEBRA_BAR,
+      false,
+    );
   }
 }
 

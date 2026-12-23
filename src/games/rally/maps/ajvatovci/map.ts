@@ -547,7 +547,11 @@ export const ajvatovciBase: MapDef = {
         ),
       )
         ? { ...p, junction: true }
-        : p,
+        : // (Ilinden's canal bridge: OSM maps its sidewalk as a foot bridge of its own, 3 m beside the street's middle.
+          // Its railings stood on the street's deck and in the mouth of the side street at its end)
+          p.kind === 'path' && p.bridge
+          ? { ...p, bridge: false }
+          : p,
     ),
     // The road behind the start line: links the stage road to the A2 slip-road junction (the baked route starts at the line).
     {

@@ -1272,6 +1272,8 @@ function skirtNormal(
 /** Rings of a junction fillet fan from its corner to its arc. */
 const FILLET_RINGS = 4;
 const PATH_STEP = 3; // m between ribbon rows
+/** A lane runs on under a network street's paving for this many rows at most (`NetworkDef.pathsKept`). */
+const RUN_IN = 2;
 /** A foot way lies on the ground (no levelled bed under it): rows this close, or it sank into a bank's brow between them. */
 const FOOT_STEP = 1;
 const PATH_TILE = 256; // m, one merged mesh per tile
@@ -1506,6 +1508,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       );
     const v0 = tile.pos.length / 3;
     const rowTan: [number, number][] = [];
+    const field = world.gen.net?.pathsKept ? world.gen.netField : undefined;
     const plazas = world.gen.plazas;
     const before = beyond(p, false);
     const after = beyond(p, true);
@@ -1662,6 +1665,8 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
           if (pqEdge.found && pqEdge.distance < pqEdge.halfWidth + 0.3)
             under = 0.015;
         }
+        // (`NetworkDef.pathsKept`: just under the network's paving where it runs in under that)
+        if (field?.onPaving(x, z)) under = 0.025;
         const vy =
           top -
           under +
@@ -1745,7 +1750,6 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       if (r % 256 === 255) yield;
     }
     // (`NetworkDef.pathsKept`: a row the network's paving covers is the network's to draw)
-    const field = world.gen.net?.pathsKept ? world.gen.netField : undefined;
     const onNet = (r: number) =>
       !!field && field.onPaving(pts[r][0], pts[r][1], 1);
     // (and so is the start of a road drawn over the stage road, `widenEnd.over`, up to that paving: left there it stood
@@ -1760,6 +1764,28 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       else while (from < pts.length - 1 && !onNet(from)) from++;
     }
     const covered = (r: number) => r < from || r > to || onNet(r);
+    // (a lane coming in to a network street at an angle runs on until its whole width is under that one's paving: stopped
+    // at the first row near it, it left a strip of dirt along the street)
+    const inNet = (r: number) =>
+      [0, -0.9, 0.9].every((a) => {
+        const e = (v0 + r * stride + (a < 0 ? 0 : cols - 1)) * 3;
+        const k = Math.abs(a);
+        return field!.onPaving(
+          pts[r][0] + (tile.pos[e] - pts[r][0]) * k,
+          pts[r][1] + (tile.pos[e + 2] - pts[r][1]) * k,
+        );
+      });
+    const runIn = new Set<number>();
+    if (field)
+      for (let r = from; r < to; r++) {
+        if (covered(r) === covered(r + 1)) continue;
+        const dir = covered(r) ? -1 : 1;
+        let k = dir > 0 ? r + 1 : r;
+        for (let n = 0; n < RUN_IN && k > from && k < to && !inNet(k); n++) {
+          runIn.add(dir > 0 ? k : k - 1);
+          k += dir;
+        }
+      }
     const inPlaza = (r: number) =>
       onTop &&
       !plazas.empty &&
@@ -1778,7 +1804,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     for (let r = 0; r < pts.length - 1; r++) {
       // Inside a junction plaza the plaza is the street (no lane lines, no ribbons crossing each other).
       if (inPlaza(r) && inPlaza(r + 1)) continue;
-      if (covered(r) && covered(r + 1)) continue;
+      if (covered(r) && covered(r + 1) && !runIn.has(r)) continue;
       quads(lateral(v0 + r * stride), lateral(v0 + (r + 1) * stride));
     }
     // A dead end (no ribbon carries on from it) gets an end skirt too: the slab's square cap.
