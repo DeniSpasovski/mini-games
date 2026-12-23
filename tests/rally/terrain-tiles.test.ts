@@ -147,6 +147,18 @@ describe('terrain tiles', () => {
   const b = world.map.bounds;
   const vd = 1200;
 
+  // (what stands on the ground hides it: shaded first, a fifth of a frame's graphics time went into covered ground)
+  test('the ground draws after the scenery and before the sky', () => {
+    const terrain = new TerrainRenderer(world, { viewDistance: 300 });
+    for (let i = 0; i < 50 && !terrain.update(new Vector3(), 1e9); i++);
+    const tiles = [...tilesOf(terrain).values()];
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const t of tiles) {
+      expect(t.mesh.renderOrder).toBeGreaterThan(0);
+      expect(t.mesh.renderOrder).toBeLessThan(100);
+    }
+  });
+
   test('far chunks merge; the view is covered exactly once, also after moving', () => {
     const terrain = new TerrainRenderer(world, {
       viewDistance: vd,

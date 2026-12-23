@@ -216,8 +216,8 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
       const soil = tap(s, g).rgb;
       const flat = tap(s, {
         ...g,
-        dx: g.dx.mul(6) as unknown as V2,
-        dy: g.dy.mul(6) as unknown as V2,
+        lx: g.lx.mul(6) as unknown as V2,
+        ly: g.ly.mul(6) as unknown as V2,
       }).rgb;
       const k = smoothstep(0, 0.8, rut).toVar();
       const earth = mix(

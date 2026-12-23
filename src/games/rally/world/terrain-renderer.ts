@@ -70,6 +70,11 @@ const LOADING_MS = 30;
 const STALE_MS = 120;
 /** Released tile geometries kept for reuse, oldest dropped first. */
 const SPARE_TILES = 96;
+/**
+ * The ground draws after all that stands on it and before the sky (100, engine/environment.ts): its shader is the most
+ * expensive there is, and what grass, trees and road cover is not shaded.
+ */
+export const GROUND_ORDER = 50;
 
 interface Tile {
   /** Origin chunk (a multiple of `span`) and size in chunks. */
@@ -282,6 +287,7 @@ export class TerrainRenderer {
     // (the far ground is the road network maps' own: their far tiles are too slow to stream)
     if (!this.far && jobsOn && this.world.gen.net) {
       this.far = new FarGround(this.lim, this.cs, this.opts.jobs!, focus.z);
+      this.far.mesh.renderOrder = GROUND_ORDER;
       this.group.add(this.far.mesh);
       for (const t of this.tiles.values()) this.coverTile(t);
     }
@@ -814,6 +820,7 @@ export class TerrainRenderer {
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     mesh.name = `terrain ${w.cx},${w.cz}${w.span > 1 ? ` x${w.span}` : ''}`;
+    mesh.renderOrder = GROUND_ORDER;
     this.group.add(mesh);
     this.turf?.attach(mesh, w.lod === 0);
     this.plants?.attach(mesh, w.lod);

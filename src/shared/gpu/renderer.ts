@@ -1,5 +1,5 @@
 import type { DataTexture, Texture } from 'three';
-import type { WebGPURenderer } from 'three/webgpu';
+import { MathNode, type Node, type WebGPURenderer } from 'three/webgpu';
 import { packAttributes } from './instancing';
 
 /** What every game's `WebGPURenderer` needs besides three's own setup. */
@@ -29,9 +29,25 @@ export const canCompute = (renderer: unknown): boolean =>
   !!(renderer as { backend?: { isWebGPUBackend?: boolean } }).backend
     ?.isWebGPUBackend;
 
+/**
+ * How far `p` moves over a pixel right and down, for a lookup's `grad`: one value for each 2 x 2 pixels, which the
+ * graphics card samples with for less than with `dFdx`'s own for every pixel (`fineDerivatives`).
+ */
+export const lookupSteps = <T extends Node>(p: T): [T, T] =>
+  ['lookupDx', 'lookupDy'].map(
+    (m) => new MathNode(m as never, p as never) as unknown as T,
+  ) as [T, T];
+
 /** Derivatives a pixel, as WebGL has them: WebGPU's own are one value for each 2 x 2 pixels, and relief shows them as blocks. */
 export function fineDerivatives(r: WebGPURenderer): void {
-  if (!canCompute(r)) return;
+  const names: Record<string, string> = canCompute(r)
+    ? {
+        dFdx: 'dpdxFine',
+        dFdy: '- dpdyFine',
+        lookupDx: 'dpdxCoarse',
+        lookupDy: '- dpdyCoarse',
+      }
+    : { lookupDx: 'dFdx', lookupDy: 'dFdy' };
   const backend = r.backend as unknown as {
     createNodeBuilder(...a: unknown[]): {
       getMethod(method: string, output?: string | null): string;
@@ -41,12 +57,7 @@ export function fineDerivatives(r: WebGPURenderer): void {
   backend.createNodeBuilder = (...args) => {
     const b = create(...args);
     const own = b.getMethod.bind(b);
-    b.getMethod = (method, output) =>
-      method === 'dFdx'
-        ? 'dpdxFine'
-        : method === 'dFdy'
-          ? '- dpdyFine'
-          : own(method, output);
+    b.getMethod = (method, output) => names[method] ?? own(method, output);
     return b;
   };
 }
