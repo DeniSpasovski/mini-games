@@ -33,8 +33,12 @@ const instanced = (b: NodeBuilder): InstancedMesh | null =>
   (b.object as Placed)?.isInstancedMesh ? (b.object as InstancedMesh) : null;
 
 type Matrix = Node<'mat4'> & { element(i: number): Node<'vec4'> };
-const matrix = () =>
-  referenceAttribute('instanceMatrix', 'mat4') as unknown as Matrix;
+/** (one node for every use: each more would bind the matrix again, four of the 16 attributes a shader may have) */
+const placed = referenceAttribute(
+  'instanceMatrix',
+  'mat4',
+) as unknown as Matrix;
+const tinted = referenceAttribute('instanceColor', 'vec3');
 
 /** The instance's place and its scale along each axis (0 and 1 for a plain mesh). */
 export function instanceOf(b: NodeBuilder): { at: V3; scale: V3 } {
@@ -43,7 +47,7 @@ export function instanceOf(b: NodeBuilder): { at: V3; scale: V3 } {
       at: vec3(0) as unknown as V3,
       scale: vec3(1) as unknown as V3,
     };
-  const m = matrix();
+  const m = placed;
   const axis = (i: number) => length(m.element(i).xyz);
   return {
     at: m.element(3).xyz as unknown as V3,
@@ -75,14 +79,12 @@ export function placeInstances(node: NodeMaterial): void {
     } finally {
       (mesh as Placed).isInstancedMesh = true;
     }
-    const m = matrix();
+    const m = placed;
     positionLocal.assign(m.mul(vec4(positionLocal, 1)).xyz);
     if (b.geometry!.hasAttribute('normal'))
       normalLocal.assign(transformNormal(normalLocal, m as never));
     if (mesh.instanceColor)
-      varyingProperty('vec3', 'vInstanceColor').assign(
-        referenceAttribute('instanceColor', 'vec3') as never,
-      );
+      varyingProperty('vec3', 'vInstanceColor').assign(tinted as never);
     return r;
   };
 }
