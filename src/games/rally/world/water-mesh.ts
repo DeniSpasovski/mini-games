@@ -1,3 +1,4 @@
+import { worldNow } from '../engine/world-clock';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -248,7 +249,7 @@ export function animateWater(scene: Scene, mat: MeshStandardMaterial): void {
     mat.envMap = scene.environment;
     mat.needsUpdate = true;
   }
-  const t = performance.now() / 1000;
+  const t = worldNow() / 1000;
   time.value = t;
   if (mat.name === 'water')
     mat.normalMap!.offset.set((t * DRIFT) / RIPPLE, (t * DRIFT * 0.6) / RIPPLE);

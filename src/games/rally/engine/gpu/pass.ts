@@ -1,5 +1,6 @@
 import {
   NoBlending,
+  Scene,
   type Blending,
   type Matrix4,
   type RenderTarget,
@@ -29,6 +30,7 @@ export function own(value: unknown): unknown {
 export class ScreenPass {
   readonly material = raw(new NodeMaterial());
   private readonly quad = new QuadMesh(this.material);
+  private scene?: Scene;
 
   constructor(
     name: string,
@@ -50,6 +52,18 @@ export class ScreenPass {
     const r = renderer as WebGPURenderer;
     r.setRenderTarget(target);
     this.quad.render(r);
+  }
+
+  /**
+   * Onto the canvas, for a page that then draws more on top. A quad drawn alone goes past the canvas's own samples, and
+   * the next draw would bring back what they last held.
+   */
+  renderUnder(renderer: unknown): void {
+    const r = renderer as WebGPURenderer;
+    this.quad.frustumCulled = false;
+    this.scene ??= new Scene().add(this.quad);
+    r.setRenderTarget(null);
+    r.render(this.scene, this.quad.camera);
   }
 
   dispose(): void {

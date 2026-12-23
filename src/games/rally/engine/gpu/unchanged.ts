@@ -95,7 +95,7 @@ export class Unchanged {
   private readonly kept = new WeakMap<Object3D, Kept[] | null>();
   /** The render each shader's shared uniforms were last written in. */
   private readonly shared = new WeakMap<object, number>();
-  /** Counts up when a texture is freed: whatever is bound may be gone. */
+  /** Counts up when a texture is freed or a shared one replaced: whatever is bound may be gone. */
   private epoch = 0;
   private serial = 0;
 
@@ -114,6 +114,11 @@ export class Unchanged {
       this.learn(a);
     };
     if (was) r._handleObjectFunction = r._renderObjectDirect;
+  }
+
+  /** Every draw goes three's way once more (a texture all shaders share is another one). */
+  forget(): void {
+    this.epoch++;
   }
 
   /** Issues the draw as it was; false: it has to go three's way. */

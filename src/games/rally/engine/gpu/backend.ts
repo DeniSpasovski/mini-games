@@ -38,7 +38,7 @@ import {
   neutralToneMapping,
   pow,
   positionWorld,
-  screenUV,
+  viewportUV,
   sin,
   smoothstep,
   vec3,
@@ -64,6 +64,7 @@ import {
   canCompute,
   compileInBackground,
   compileNow,
+  compiling,
   fineDerivatives,
   limits,
   packBuffers,
@@ -72,7 +73,7 @@ import {
 import { Unchanged } from './unchanged';
 import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
-import { isScreen, outputKey } from './output';
+import { isScreen, outputKey, shareScreen } from './output';
 import { GpuDepthOfField, GpuPostFx } from './post';
 import { gpuRecipe, RENDERER } from './switch';
 import {
@@ -124,7 +125,8 @@ function graded(tone: Tone): Tone {
           .mul(smoothstep(0, 0.55, lt).oneMinus())
           .add(highlight.mul(smoothstep(0.45, 1, lt))),
       );
-      const uv = screenUV.sub(0.5);
+      // (of the part drawn into: a render scale fills a part of the target)
+      const uv = viewportUV.sub(0.5);
       p.mulAssign(
         vignette.x.mul(smoothstep(0.2, 1, dot(uv, uv).mul(2))).oneMinus(),
       );
@@ -199,7 +201,7 @@ class RallyRenderer extends WebGPURenderer {
   }
 
   private draw(scene: Scene, camera: Camera): void {
-    syncWorldTextures();
+    if (syncWorldTextures()) this.unchanged?.forget();
     // (a depth pass inside the frame's render leaves the frame's fog as it is)
     if (scene.fog && !scene.overrideMaterial && !this.getRenderObjectFunction())
       syncFog(scene, isScreen(this));
@@ -263,6 +265,7 @@ export async function prepare(antialias: boolean): Promise<void> {
   packBuffers(r);
   fineDerivatives(r);
   steady(r);
+  shareScreen(r);
   r.unchanged = new Unchanged(r);
   const nodes = (
     r as unknown as {
@@ -400,7 +403,7 @@ export const gpuFarTrees = (
   ...args: ConstructorParameters<typeof GpuFarTrees>
 ): GpuFarTrees => new GpuFarTrees(...args);
 
-export { canCompute, compileInBackground, renderDepth };
+export { canCompute, compileInBackground, compiling, renderDepth };
 /** The ground occlusion's own passes (engine/ground-ao.ts). */
 export const groundOcclusion = (
   ...a: ConstructorParameters<typeof GroundOcclusion>

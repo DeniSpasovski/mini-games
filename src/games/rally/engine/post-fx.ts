@@ -667,8 +667,8 @@ export class PostFx {
     return this.active ? this.scene : null;
   }
 
-  /** True when any effect is on or the scene is drawn at a render scale (else the caller renders directly). */
-  get active(): boolean {
+  /** An effect is on: the scene is drawn into the post target whatever the render scale. */
+  get effects(): boolean {
     return (
       this.nightOn ||
       this.linearDay ||
@@ -676,9 +676,13 @@ export class PostFx {
       this.opts.ao ||
       this.opts.drops > 0 ||
       !!this.opts.photo ||
-      this.opts.motion > 0 ||
-      this.scale < 1
+      this.opts.motion > 0
     );
+  }
+
+  /** True when any effect is on or the scene is drawn at a render scale (else the caller renders directly). */
+  get active(): boolean {
+    return this.effects || this.scale < 1;
   }
 
   /**
@@ -974,6 +978,8 @@ export class PostFx {
       !!photo && photo.filter !== 'none' && photo.filterStrength > 0
         ? this.b
         : null;
+    // (the scene may have filled a part of the target only: the render scale)
+    setGradeViewport(this.a.width, this.a.height);
     if (this.display) {
       this.encode.uniforms.tDiffuse.value = this.a.texture;
       this.pass(this.encode, look);
@@ -1050,6 +1056,7 @@ export type PostEffects = Pick<
   | 'sceneTarget'
   | 'shutterProgress'
   | 'set'
+  | 'effects'
   | 'setScale'
   | 'setMotionRigid'
   | 'motionDebug'

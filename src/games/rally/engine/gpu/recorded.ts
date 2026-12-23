@@ -13,6 +13,9 @@ export interface Backend {
   get(o: unknown): Record<string, unknown>;
   draw(o: Drawn, info: Info): void;
   finishRender(context: unknown): void;
+  getOcclusionData(context: unknown): {
+    lastOcclusionObject?: { occlusionTest?: boolean } | null;
+  };
   copyFramebufferToTexture(
     texture: unknown,
     context: unknown,
@@ -115,7 +118,8 @@ export class Recorded {
       !params ||
       material.stencilWrite ||
       material.blending === CustomBlending ||
-      o.getIndirect() !== null
+      o.getIndirect() !== null ||
+      this.probing(o)
     ) {
       backend.draw(o, info);
       return null;
@@ -141,6 +145,18 @@ export class Recorded {
     (pass.waiting ??= []).push(was.bundle);
     info.update(o.object, params.vertexCount, params.instanceCount);
     return was;
+  }
+
+  /** Whether the draw before asks how much of it is seen (the sun's glare): the next plain draw ends that count. */
+  private probing(o: Drawn): boolean {
+    const { occlusionQueryCount } = o.context as {
+      occlusionQueryCount?: number;
+    };
+    return (
+      !!occlusionQueryCount &&
+      !!this.backend.getOcclusionData(o.context).lastOcclusionObject
+        ?.occlusionTest
+    );
   }
 
   private record(o: Drawn, params: Params, pass: Pass): GPURenderBundle {

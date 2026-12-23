@@ -1,3 +1,4 @@
+import { worldNow } from './world-clock';
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -713,7 +714,7 @@ export class Environment {
   private lightRight = new Vector3();
   private lightUp = new Vector3();
   private center = new Vector3();
-  private t0 = performance.now();
+  private t0 = worldNow();
   /**
    * Photo mode: the world clock (wind sway, cloud drift) stands still, so a motion blur drawn over several frames
    * averages one instant. Set to the clock's time (s) to hold it, `undefined` to let it run.
@@ -722,7 +723,7 @@ export class Environment {
 
   /** The world clock (s). */
   get time(): number {
-    return this.heldTime ?? (performance.now() - this.t0) / 1000;
+    return this.heldTime ?? (worldNow() - this.t0) / 1000;
   }
   /** Studio softboxes in the env map (menu car screens): crisp panel highlights on paint and glass. */
   studio: boolean;
@@ -1136,7 +1137,7 @@ export class Environment {
    * Daylight by day, every frame: ease the exposure toward the lift for the crown cover round the camera (0..1,
    * `CanopyShadows.coverAt`). Snaps after a relight or a pause; a no-op for the per-map look.
    */
-  adapt(cover: number, now = performance.now()): void {
+  adapt(cover: number, now = worldNow()): void {
     const goal = this.daylight ? canopyLift(cover, V2.adaptStops) : 1;
     const dt = (now - this.liftAt) / 1000;
     const k = this.liftAt < 0 || dt > 2 ? 1 : 1 - Math.exp(-dt / V2.adaptTime);

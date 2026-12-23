@@ -44,6 +44,7 @@ import {
   type GroundLook,
 } from './ground';
 import { plainColour } from '../../../../shared/gpu/hooks';
+import { lookupSteps } from '../../../../shared/gpu/renderer';
 import { litterOn, type LitterData } from './litter';
 import {
   roadHash,
@@ -178,11 +179,12 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
     if (d.junction && set && b.geometry!.hasAttribute('jw')) {
       const share = attribute('jw', 'float').toVarying('vJw').toVar();
       const q = p.div(d.junction.length).toVar();
+      const steps = lookupSteps(q);
       const layer = (i: number) =>
         set
           .sample(q)
           .depth(i as never)
-          .grad(dFdx(q) as never, dFdy(q) as never) as unknown as V4;
+          .grad(...(steps as [never, never])) as unknown as V4;
       If(share.greaterThan(0), () => {
         const other = sRGBTransferEOTF(layer(0).rgb as never) as unknown as V3;
         c.assign(mix(c, other, share));

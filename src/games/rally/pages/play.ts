@@ -205,9 +205,10 @@ const LEAVE_WAIT_MS = 1500;
 /** Runs before the page is left (play: saves the finished run's replay if its tail is still recording). */
 let beforeLeave: () => Promise<unknown> = () => Promise.resolve();
 
-/** Back to the main menu. */
+/** Back to the main menu (it draws with the renderer the page was opened with). */
 function mainMenu(): void {
-  leaveTo(location.pathname, 'Loading menu…');
+  const search = RENDERER === 'webgl' ? '' : `?renderer=${RENDERER}`;
+  leaveTo(location.pathname + search, 'Loading menu…');
 }
 
 /** To the portal (when the game is hosted there). */

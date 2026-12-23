@@ -51,7 +51,7 @@ export function litterOn(
   const { p } = g;
   const look = uniformOf(u.uGroundLook, 'vec4');
   const own = uniformOf(d.roadLitter, 'vec4');
-  const px = vec4(g.dx, g.dy) as unknown as V4;
+  const px = vec4(g.lx, g.ly) as unknown as V4;
   const cover = float(0).toVar();
   const colour = vec3(0).toVar();
   const rough = float(0.96).toVar();

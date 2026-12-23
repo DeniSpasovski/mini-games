@@ -1,3 +1,4 @@
+import { worldNow } from './world-clock';
 import {
   Color,
   DoubleSide,
@@ -72,18 +73,12 @@ export function strawTexture(): Texture {
 /** Size of the straw tile on a bale (m): width, height. */
 export const STRAW_SIZE: [number, number] = [0.94, 0.55];
 
-/** Seconds, shared by every waving hand flag (`people_flag`); a free-running clock so tools animate it too. */
-const FLAG_TIME = { value: 0 };
-let flagClock = false;
-function startFlagClock(): void {
-  if (flagClock || typeof requestAnimationFrame === 'undefined') return;
-  flagClock = true;
-  const tick = (): void => {
-    FLAG_TIME.value = performance.now() / 1000;
-    requestAnimationFrame(tick);
-  };
-  tick();
-}
+/** Seconds, shared by every waving hand flag (`people_flag`). */
+const FLAG_TIME = {
+  get value(): number {
+    return worldNow() / 1000;
+  },
+};
 
 /**
  * Hand flags (people.ts `markFlag`): vertex colours only, lit but kept bright, and waved in the vertex shader. The
@@ -91,7 +86,6 @@ function startFlagClock(): void {
  * (`flutter` 0..1 along it); both are rigid turns, so the printed pieces on the cloth stay put on it.
  */
 function peopleFlagMaterial(): Material {
-  startFlagClock();
   const m = new MeshStandardMaterial({
     vertexColors: true,
     side: DoubleSide,

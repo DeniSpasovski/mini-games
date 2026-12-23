@@ -117,6 +117,17 @@ describe('scenery drawn as it was', () => {
     expect(unchanged.stats.kept).toBe(1);
   });
 
+  it('goes the full way once after a shared texture was replaced', () => {
+    const { frame, unchanged } = setup(new MeshStandardMaterial());
+    frame();
+    frame();
+    unchanged.forget();
+    frame();
+    expect(unchanged.stats.kept).toBe(1);
+    frame();
+    expect(unchanged.stats.kept).toBe(2);
+  });
+
   it('draws both sides of a see-through, two-sided thing in every frame', () => {
     // (a mesh fence is a thin box: with one of its passes lost, half its wires are missing)
     const { frame } = setup(

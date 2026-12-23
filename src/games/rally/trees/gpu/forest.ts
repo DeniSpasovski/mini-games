@@ -1,3 +1,4 @@
+import { worldNow } from '../../engine/world-clock';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -698,7 +699,7 @@ export class GpuTrees implements Trees {
   /** Picks what `camera` and the `lights`' shadow maps see: right before the frame is drawn. */
   place(camera: PerspectiveCamera, lights: ShadowLight[] = []): void {
     const t0 = performance.now();
-    const now = t0 / 1000;
+    const now = worldNow() / 1000;
     this.dt.value = this.last < 0 ? 0 : Math.min(0.1, now - this.last);
     this.last = now;
     this.cut.value = this.jumped ? 1 : 0;

@@ -26,7 +26,7 @@ import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
 import { SetupBench } from './setup-bench';
 import type { QualitySettings } from '../engine/quality';
-import { maxAnisotropy } from '../engine/gpu/switch';
+import { isGpu, maxAnisotropy } from '../engine/gpu/switch';
 import {
   bindCameraAspect,
   createRenderer,
@@ -751,7 +751,8 @@ export class Showroom {
       if (b.width < 4 || b.height < 4) continue;
       if (b.bottom < canvas.top || b.top > canvas.bottom) continue;
       const x = b.left - canvas.left;
-      const y = canvas.bottom - b.bottom; // WebGL origin is bottom-left
+      // (WebGL counts the rows from the bottom, WebGPU from the top)
+      const y = isGpu(r) ? b.top - canvas.top : canvas.bottom - b.bottom;
       r.setViewport(x, y, b.width, b.height);
       r.setScissor(x, y, b.width, b.height);
       r.clearDepth();

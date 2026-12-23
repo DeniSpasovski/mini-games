@@ -38,7 +38,7 @@ export function replayUrl(id: string): string {
   const u = new URL(location.pathname, location.origin);
   const keep = new URLSearchParams(location.search);
   // `replay=<id>` first and readable (`:` kept), then the display params worth carrying over.
-  const extra = ['quality', 'mute', 'display']
+  const extra = ['quality', 'mute', 'display', 'renderer']
     .filter((k) => keep.has(k))
     .map((k) => `${k}=${encodeURIComponent(keep.get(k)!)}`);
   u.search = [
