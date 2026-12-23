@@ -18,6 +18,8 @@ import type { Junction, Network, Way } from './network';
 const STEP = 0.25;
 /** Metres in from the edge over which the earth on it thins out into the clean asphalt. */
 const DUST_W = 1.1;
+/** ... and how much further in the tile keeps its place along the edge (m): a triangle across the band's end has no jump in it. */
+const DUST_PAST = 1;
 /** The verge lies at most this much lower where it has washed away (m): the asphalt layer and some of its bed. */
 const WASH = 0.13;
 /** ... all of it out to WASH_FLAT m from the edge, easing back to the land at WASH_REACH. */
@@ -226,7 +228,7 @@ export class WornEdges {
     x: number,
     z: number,
   ): { clean: number; d: number; s: number } | null {
-    const e = this.near(x, z, DUST_W, of);
+    const e = this.near(x, z, DUST_W + DUST_PAST, of);
     if (!e) return null;
     const [p, d] = e;
     // (on along the edge from that point: whole steps smeared the tile)
