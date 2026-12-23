@@ -13,6 +13,7 @@ export type RoadRules = Pick<
   | 'carvedLand'
   | 'sideMouths'
   | 'throughJunctions'
+  | 'wornJunctions'
   | 'stageKept'
   | 'pathsKept'
   | 'islands'
@@ -30,7 +31,7 @@ export const ROAD_PROFILES = {
   /**
    * A stage on a checked line (Vodno): the map's own stage ribbon (tarmac, lines and patches it already checked against
    * the references) drawn from the network's stage way with its lines as paint on the curve; the land carved by the
-   * stage's own cut and fill rules; side ways meet the stage road in v1-style mouths; through junctions; islands from
+   * stage's own cut and fill rules; side ways meet the stage road in v1-style mouths; through junctions, worn by turning cars; islands from
    * the lanes; survey spots trusted to the depth of the v1 road's cuts.
    */
   checkedLine: {
@@ -40,6 +41,7 @@ export const ROAD_PROFILES = {
     carvedLand: true,
     sideMouths: true,
     throughJunctions: true,
+    wornJunctions: true,
     islands: true,
   },
   /**
@@ -52,6 +54,7 @@ export const ROAD_PROFILES = {
     pathsKept: true,
     carvedLand: true,
     sideMouths: true,
+    wornJunctions: true,
     islands: true,
   },
 } satisfies Record<string, RoadRules>;

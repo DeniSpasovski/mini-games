@@ -30,6 +30,7 @@ import { pavedMat, sideTexture } from './mesh-ways';
 import {
   type JunctionTracks,
   TRACK_CELL,
+  TRACK_CELL_FREE,
   type TrackPoint,
 } from './junction-tracks';
 import { junctionOf, SURFACINGS } from './props';
@@ -559,7 +560,7 @@ export function junctionSurface(
   mouth?: RoadTexture,
   /** A stage mouth's stage road tile (`mouthTextures`): the pad is its material at full junction weight. */
   stageTex?: RoadTexture,
-  /** Its roads' wheel tracks run through it (`junction-tracks.ts`, kept land). */
+  /** Its roads' wheel tracks run through it (`junction-tracks.ts`, `NetworkDef.wornJunctions`). */
   tracks?: JunctionTracks,
 ): void {
   if (j.poly.length < 6) return;
@@ -585,7 +586,7 @@ export function junctionSurface(
     // edge's band, `WornEdges.band`)
     const { pts, tris } = triangulate(
       poly,
-      field.net.drape || worn ? TRACK_CELL : 2.5,
+      field.net.drape || worn ? TRACK_CELL : along ? TRACK_CELL_FREE : 2.5,
     );
     const hs = pts.map(([x, z]) => field.junctionHeight(j, x, z));
     const ids = pts.map(([x, z], k) => {
@@ -729,6 +730,13 @@ export function junctionSurface(
     // kerb face along the junction side
     const kerb = tiles.at('kerb', cx, cz);
     const n = c.kerbN;
+    const m = c.poly.length / 2;
+    // (which way the outline turns: each face wound to look out of the sidewalk - two windings on shared corners cancel
+    // its normals, a black kerb)
+    let turn = 0;
+    for (let i = 0, q = m - 1; i < m; q = i++)
+      turn +=
+        c.poly[q * 2] * c.poly[i * 2 + 1] - c.poly[i * 2] * c.poly[q * 2 + 1];
     for (let k = 0; k + 1 < n; k++) {
       const [ax, az] = [c.poly[k * 2], c.poly[k * 2 + 1]];
       const [bx, bz] = [c.poly[k * 2 + 2], c.poly[k * 2 + 3]];
@@ -738,10 +746,10 @@ export function junctionSurface(
       const a1 = kerb.v(ax, ha + c.rise, az, 0, 0.15, 0.95);
       const b0 = kerb.v(bx, hb - 0.02, bz, 1, 0, 0.9);
       const b1 = kerb.v(bx, hb + c.rise, bz, 1, 0.15, 0.95);
-      kerb.idx.push(a0, b0, b1, a0, b1, a1, a0, b1, b0, a0, a1, b1);
+      if (turn > 0) kerb.idx.push(a0, b1, b0, a0, a1, b1);
+      else kerb.idx.push(a0, b0, b1, a0, b1, a1);
     }
     // outer edge drops
-    const m = c.poly.length / 2;
     for (let k = n - 1; k < m; k++) {
       const p = k;
       const q = (k + 1) % m;
@@ -754,7 +762,9 @@ export function junctionSurface(
       const a1 = acc.v(ax, ha - 0.3, az, 0, 0.1, 0.6);
       const b0 = acc.v(bx, hb, bz, 1, 0, 0.7);
       const b1 = acc.v(bx, hb - 0.3, bz, 1, 0.1, 0.6);
-      acc.idx.push(a0, b0, b1, a0, b1, a1, a0, b1, b0, a0, a1, b1);
+      // (row 0 is the top here)
+      if (turn > 0) acc.idx.push(a0, b0, b1, a0, b1, a1);
+      else acc.idx.push(a0, b1, b0, a0, a1, b1);
     }
   }
 }

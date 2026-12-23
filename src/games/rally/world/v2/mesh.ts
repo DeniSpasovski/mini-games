@@ -37,6 +37,7 @@ import {
   stageLines,
   turnArrows,
   wayPaint,
+  wornLines,
   zebras,
 } from './mesh-paint';
 import {
@@ -193,6 +194,7 @@ export function* netMeshJob(
   }
   if (net.worn) net.worn.draw(tiles, (of) => wornRim(world, of));
   zebras(world, net, field, tiles);
+  wornLines(net, field, tiles);
   for (const c of net.channels) channelSurface(field, c, tiles);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
   for (const u of net.under)

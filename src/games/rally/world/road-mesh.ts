@@ -385,6 +385,8 @@ interface Mouth {
   fade: number;
   /** Bounding box of the outline grown by `fade`. */
   box: [number, number, number, number];
+  /** An older side road's own asphalt up to the stage road's edge (`NetworkDef.seamMouths`): the stage keeps its own. */
+  seam: boolean;
 }
 
 /**
@@ -474,7 +476,8 @@ export function junctionMouths(world: World): Mouth[] {
     let outline = [...sides.get(1)!, ...[...sides.get(-1)!].reverse()];
     // (a v2 network's side way: its mouth's own paving, `stageMouth` - the stage edge blends into exactly the pad
     // drawn there, not into a v1 outline beside it with the edge's dusty band left showing between the two)
-    const pad = j.path === -1 ? netMouthPoly(world, j) : undefined;
+    const at = j.path === -1 ? netMouth(world, j) : undefined;
+    const pad = at?.outline;
     if (pad) outline = pad;
     const xs = outline.map((q) => q[0]);
     const zs = outline.map((q) => q[1]);
@@ -493,14 +496,18 @@ export function junctionMouths(world: World): Mouth[] {
       Math.max(...xs) + fade,
       Math.max(...zs) + fade,
     ];
-    return { j, fillets, inners, band, outline, tex, fade, box };
+    const seam = !!at?.seam;
+    return { j, fillets, inners, band, outline, tex, fade, box, seam };
   });
   mouthCache.set(world, mouths);
   return mouths;
 }
 
 /** The v2 network's mouth paving (`Junction.mouth`) holding a side way's v1 junction point (`World.sideMouths`). */
-function netMouthPoly(world: World, j: Junction): number[][] | undefined {
+function netMouth(
+  world: World,
+  j: Junction,
+): { outline: number[][]; seam: boolean } | undefined {
   const net = world.gen.net;
   if (!net) return undefined;
   const px = j.x + j.dx;
@@ -519,7 +526,7 @@ function netMouthPoly(world: World, j: Junction): number[][] | undefined {
     if (!inside) continue;
     const out: number[][] = [];
     for (let k = 0; k < o.length; k += 2) out.push([o[k], o[k + 1]]);
-    return out;
+    return { outline: out, seam: net.seamMouths.has(m.mouth.way.id) };
   }
   return undefined;
 }
@@ -545,10 +552,19 @@ function nearThrough(mouths: Mouth[], x: number, z: number): boolean {
   );
 }
 
-/** Weight of the world-aligned junction asphalt at a point: 1 on a pad, fading to 0 `fade` away from it. */
-function junctionBlend(mouths: Mouth[], x: number, z: number): number {
+/**
+ * Weight of the world-aligned junction asphalt at a point: 1 on a pad, fading to 0 `fade` away from it. `seams`: the
+ * mouths with a seam at the stage road's edge (`Mouth.seam`) too, or those alone; without it they have no weight.
+ */
+function junctionBlend(
+  mouths: Mouth[],
+  x: number,
+  z: number,
+  seams?: 'too' | 'only',
+): number {
   let w = 0;
   for (const m of mouths) {
+    if (m.seam ? !seams : seams === 'only') continue;
     const [x0, z0, x1, z1] = m.box;
     if (x < x0 || x > x1 || z < z0 || z > z1) continue;
     const o = m.outline;
@@ -578,8 +594,13 @@ function junctionBlend(mouths: Mouth[], x: number, z: number): number {
  * The junction asphalt's weight at a point (`junctionBlend` over the world's mouths): a v2 side way under the map's own
  * stage ribbon (`NetworkDef.sideMouths`) fades into its mouth as a v1 side road does (v2/mesh-ways.ts `waySurface`).
  */
-export function mouthBlendAt(world: World, x: number, z: number): number {
-  return junctionBlend(junctionMouths(world), x, z);
+export function mouthBlendAt(
+  world: World,
+  x: number,
+  z: number,
+  seams?: 'too' | 'only',
+): number {
+  return junctionBlend(junctionMouths(world), x, z, seams);
 }
 
 /** Side road kinds that carry vehicles out onto the stage road (mud), by how much; other dirt ways wash gravel out. */
@@ -667,7 +688,7 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
     // (a v2 side way's mouth under the map's own ribbon: no crumbled edge where the edge fades into its pad - the
     // dust ran on along the edge beside the pad's corner as a beige strip, the hotel lane at Vodno 446 m)
     const mouth = net?.stageRibbon
-      ? junctionBlend(junctionMouths(world), ex, ez)
+      ? junctionBlend(junctionMouths(world), ex, ez, 'too')
       : 0;
     if (mouth >= 1) return PAVED_VERGE;
     const lat = side * (s.halfWidth + road.shoulder + 0.8);
@@ -854,6 +875,10 @@ function drivenLine(samples: readonly RoadSample[]): Float32Array {
   return out;
 }
 
+/** The map's own paths are drawn beside its network's roads (`NetworkDef.pathsKept`, `farPaths`). */
+const v1Ribbons = (world: World): boolean =>
+  !!world.gen.net?.pathsKept || !!world.map.network?.farPaths;
+
 export function* roadMeshJob(world: World): Generator<void, Group> {
   const group = new Group();
   group.name = 'road';
@@ -865,13 +890,13 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
     // (`NetworkDef.stageRibbon`: the map's own stage ribbon on the network's surface)
     if (world.gen.net.stageRibbon) yield* stageRoadJob(world, group);
   } else yield* stageRoadJob(world, group);
-  // (`NetworkDef.pathsKept`: the v1 ribbons too, where no network way covers them)
+  // (`NetworkDef.pathsKept` / `farPaths`: the v1 ribbons too, where no network way covers them)
   const paths =
-    world.gen.net && !world.gen.net.pathsKept
+    world.gen.net && !v1Ribbons(world)
       ? undefined
       : yield* timed('paths', pathMeshesJob(world));
   if (paths) group.add(paths);
-  // (the wheel tracks of turning cars, on all of them: `NetworkDef.stageKept`)
+  // (the wheel tracks of turning cars, on all of them: `NetworkDef.wornJunctions`)
   for (const m of turnTracksMesh(world, group)) group.add(m);
   yield* restJob(world, group);
   return group;
@@ -1277,6 +1302,10 @@ const RUN_IN = 2;
 /** A foot way lies on the ground (no levelled bed under it): rows this close, or it sank into a bank's brow between them. */
 const FOOT_STEP = 1;
 const PATH_TILE = 256; // m, one merged mesh per tile
+/** A street only ever seen from afar (`PathDef.far`): rows this far apart (m), its two edges, no slab side, in tiles this large (m). */
+const FAR_STEP = 9;
+const FAR_ACROSS = [-1, 1];
+const FAR_TILE = 1536;
 /** Widest gap between a ribbon's columns (m): a wide way (a lane start, a boulevard) lies on curved ground. */
 const PATH_COL_GAP = 1.5;
 /** Lateral columns of a ribbon `width` m wide, -1 .. 1 (PATH_ACROSS for a street up to 6 m). */
@@ -1424,7 +1453,11 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
   };
   for (const p of paths) {
     // Resample the polyline every PATH_STEP metres.
-    const step = p.width <= FOOT_WIDTH ? FOOT_STEP : PATH_STEP;
+    const step = p.far
+      ? FAR_STEP
+      : p.width <= FOOT_WIDTH
+        ? FOOT_STEP
+        : PATH_STEP;
     const pts: [number, number, number][] = [];
     let dist = 0;
     for (let k = 0; k + 3 < p.pts.length; k += 2) {
@@ -1497,9 +1530,10 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
         ? 'road'
         : world.map.cityStreets && hasMarkings(p)
           ? baseTexture(p)
-          : pathTexture(p.kind, p.width, world.map.cityStreets);
+          : (p.tile ?? pathTexture(p.kind, p.width, world.map.cityStreets));
     const over = !!p.widenEnd?.over;
-    const key = `${tex}:${over ? 'over:' : ''}${Math.floor(mid[0] / PATH_TILE)},${Math.floor(mid[1] / PATH_TILE)}`;
+    const size = p.far ? FAR_TILE : PATH_TILE;
+    const key = `${tex}:${over ? 'over:' : ''}${p.far ? 'far:' : ''}${Math.floor(mid[0] / size)},${Math.floor(mid[1] / size)}`;
     let tile = tiles.get(key);
     if (!tile)
       tiles.set(
@@ -1508,7 +1542,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       );
     const v0 = tile.pos.length / 3;
     const rowTan: [number, number][] = [];
-    const field = world.gen.net?.pathsKept ? world.gen.netField : undefined;
+    const field = v1Ribbons(world) ? world.gen.netField : undefined;
     const plazas = world.gen.plazas;
     const before = beyond(p, false);
     const after = beyond(p, true);
@@ -1519,7 +1553,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     const marked =
       !!world.map.cityStreets && hasMarkings(p) && !world.gen.isParkwayLane(pi);
     const markRows: MarkRow[] = [];
-    const across = pathAcross(p.width);
+    const across = p.far ? FAR_ACROSS : pathAcross(p.width);
     const cols = across.length;
     // (each row: the columns, then its two skirt vertices)
     const stride = cols + 2;
@@ -1665,7 +1699,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
           if (pqEdge.found && pqEdge.distance < pqEdge.halfWidth + 0.3)
             under = 0.015;
         }
-        // (`NetworkDef.pathsKept`: just under the network's paving where it runs in under that)
+        // (`v1Ribbons`: just under the network's paving where it runs in under that)
         if (field?.onPaving(x, z)) under = 0.025;
         const vy =
           top -
@@ -1749,7 +1783,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       if (r === 0 || r === pts.length - 1) rowTan.push([tx, tz]);
       if (r % 256 === 255) yield;
     }
-    // (`NetworkDef.pathsKept`: a row the network's paving covers is the network's to draw)
+    // (`v1Ribbons`: a row the network's paving covers is the network's to draw)
     const onNet = (r: number) =>
       !!field && field.onPaving(pts[r][0], pts[r][1], 1);
     // (and so is the start of a road drawn over the stage road, `widenEnd.over`, up to that paving: left there it stood
@@ -1793,9 +1827,9 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       !plazas.keepsRibbons(pts[r][0], pts[r][1]);
     // Vertices of a row in lateral order (right skirt, the columns, left skirt).
     const lateral = (b: number) => [
-      b + cols,
+      ...(p.far ? [] : [b + cols]),
       ...across.map((_, c) => b + c),
-      b + cols + 1,
+      ...(p.far ? [] : [b + cols + 1]),
     ];
     const quads = (lo: number[], hi: number[]) => {
       for (let c = 0; c < lo.length - 1; c++)
@@ -1810,7 +1844,8 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     // A dead end (no ribbon carries on from it) gets an end skirt too: the slab's square cap.
     for (const atEnd of [false, true]) {
       const r = atEnd ? pts.length - 1 : 0;
-      if ((atEnd ? after : before) || inPlaza(r) || covered(r)) continue;
+      if (p.far || (atEnd ? after : before) || inPlaza(r) || covered(r))
+        continue;
       const [tx, tz] = rowTan[atEnd ? 1 : 0];
       const out = (atEnd ? 1 : -1) * SKIRT_W;
       const row = lateral(v0 + r * stride);
