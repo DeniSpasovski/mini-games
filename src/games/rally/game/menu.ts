@@ -292,6 +292,7 @@ const BUILT_WITH: SourceLink[] = [
 const PEOPLE_CREDITS: SourceLink[] = [
   {
     label: 'MakeHuman and its community asset packs',
+    url: 'https://static.makehumancommunity.org/',
     note: 'the people at the stages and parks - CC0; some clothes CC BY (Mindfront, punkduck, Elvaerwyn, culturalibre, janexx)',
   },
   {
