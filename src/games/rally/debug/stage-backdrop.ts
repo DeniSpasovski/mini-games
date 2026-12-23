@@ -9,7 +9,7 @@ import type { SurfaceId } from '../physics/surfaces';
 import type { MapDef, RoadTexture } from '../maps/shared/types';
 import { buildRoadMesh } from '../world/road-mesh';
 import { World } from '../world/world';
-import { TreeRenderer } from '../trees/draw';
+import { createTrees, type Trees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import type { QualitySettings } from '../engine/quality';
 import type { Season } from '../season';
@@ -115,7 +115,7 @@ function sceneMap(
 export class StageBackdrop {
   readonly frame = new Matrix4();
   private constructor(
-    private readonly trees: TreeRenderer,
+    private readonly trees: Trees,
     spot: Vector3,
     heading: number,
   ) {
@@ -147,15 +147,19 @@ export class StageBackdrop {
       ),
       renderer,
     );
-    const trees = new TreeRenderer(world, library, {
-      lodScale: quality.lodScale,
-      maxDistance: 200,
-      shadowDistance: quality.shadowExtent * 2 + 10,
-      rebuildDistance: 15,
-      budgetMs: 8,
-    });
+    const trees = createTrees(
+      world,
+      library,
+      {
+        lodScale: quality.lodScale,
+        maxDistance: 200,
+        shadowDistance: quality.shadowExtent * 2 + 10,
+        rebuildDistance: 15,
+        budgetMs: 8,
+      },
+      renderer,
+    );
     scene.add(trees.group);
-    trees.attachRenderer(renderer);
     return new StageBackdrop(trees, s.position, s.heading);
   }
 

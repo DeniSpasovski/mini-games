@@ -57,6 +57,8 @@ import { RallyNodeLibrary, unported } from './materials';
 import { RallySpotLightNode } from './cars';
 import { GpuGrass } from './grass';
 import { GpuParticles } from './particles';
+import { GpuTrees } from '../../trees/gpu/forest';
+import { GpuFarTrees } from '../../trees/gpu/far';
 import { placeInstances } from '../../../../shared/gpu/instancing';
 import {
   canCompute,
@@ -388,6 +390,15 @@ export const gpuClock = (renderer: unknown): GPUTimer =>
 export const gpuGrass = (
   ...args: ConstructorParameters<typeof GpuGrass>
 ): GpuGrass => new GpuGrass(...args);
+
+/** The trees (trees/draw.ts `createTrees`). */
+export const gpuTrees = (
+  ...args: ConstructorParameters<typeof GpuTrees>
+): GpuTrees => new GpuTrees(...args);
+/** The single trees past the forest's edge (world/far-forest.ts). */
+export const gpuFarTrees = (
+  ...args: ConstructorParameters<typeof GpuFarTrees>
+): GpuFarTrees => new GpuFarTrees(...args);
 
 export { canCompute, compileInBackground, renderDepth };
 /** The ground occlusion's own passes (engine/ground-ao.ts). */

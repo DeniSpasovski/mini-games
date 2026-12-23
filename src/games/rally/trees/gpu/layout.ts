@@ -1,0 +1,46 @@
+/**
+ * The buffers of the trees WebGPU draws (forest.ts), as the compute pass (cull.ts) and the shaders (materials.ts) read
+ * them.
+ *
+ * - `trees`: TREE_ROWS vec4 a place, written as its scatter chunk streams in: foot xyz + scale (0 = empty); rotation
+ *   quaternion; hue, value, wind phase, variant slot x 4 + flags (ROADSIDE, HIDDEN).
+ * - `shapes`: SHAPE_ROWS vec4 a variant, for good: sphere centre height + radius, crown half height, height; crown
+ *   centre + radius; the part of an impostor's frame it fills.
+ * - `rules`: RULE_ROWS vec4 a variant: LOD0 / LOD1 / thinning thresholds + hysteresis; fade time, where its lists start,
+ *   how many trees it has, where its shadow lists start.
+ * - `state`: 1 vec4 a place, the GPU's own: packed levels, fade, sprite keep share, wind gust.
+ * - `visible`: per view, per variant, per part: room for every tree of the variant. An entry is `place | role << 24`.
+ * - `draws`: 1 uvec4 a draw slot: index count, first index, where its list starts in `visible`. The pass makes `args`
+ *   (5 u32 a slot: indexCount, instanceCount, firstIndex, baseVertex, firstInstance) of it.
+ */
+export const TREE_ROWS = 3;
+export const SHAPE_ROWS = 3;
+export const RULE_ROWS = 2;
+
+/** Flags beside the variant slot: in the first row along the road; seen only through other trees. */
+export const ROADSIDE = 1;
+export const HIDDEN = 2;
+
+/** Main view parts of a variant. */
+export const LOD0 = 0;
+export const LOD1 = 1;
+export const NEAR = 2;
+export const MID = 3;
+export const FAR = 4;
+export const MAIN_PARTS = 5;
+/** Shared by every variant, after the variants' slots: near impostors write their baked depth, far ones do not. */
+export const IMPOSTOR_NEAR = 0;
+export const IMPOSTOR_FAR = 1;
+export const SHARED_PARTS = 2;
+/** Shadow view parts of a variant. */
+export const SHADOW_WOOD = 0;
+export const SHADOW_CROWN = 1;
+export const SHADOW_PARTS = 2;
+
+/** Roles in a visible entry (`treeFade.y` of the WebGL trees). */
+export const SOLID = 0;
+export const OUTGOING = 1;
+export const INCOMING = 2;
+
+/** Places an entry can name (24 bits). */
+export const MAX_TREES = 1 << 24;

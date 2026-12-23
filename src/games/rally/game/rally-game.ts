@@ -66,7 +66,7 @@ import { batchRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
 import { warmLevels } from '../world/people-warm';
 import { assetIds, InstanceStreamer } from '../world/instance-streamer';
-import { TreeRenderer } from '../trees/draw';
+import { createTrees, type Trees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import { treeUniforms } from '../trees/materials';
 import { TreeStatsOverlay } from '../trees/overlay';
@@ -355,7 +355,7 @@ export class RallyGame {
   readonly season: Season;
   /** L-system trees (trees/): their variants and the renderer drawing them. */
   treeLibrary!: TreeLibrary;
-  trees!: TreeRenderer;
+  trees!: Trees;
   private treeStats!: TreeStatsOverlay;
   /** Stage load time (init), ms. */
   loadMs = 0;
@@ -702,18 +702,22 @@ export class RallyGame {
       q.forestDistance,
       map.forestDistance ?? Infinity,
     );
-    this.trees = new TreeRenderer(this.world, this.treeLibrary, {
-      lodScale:
-        q.treeLodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
-      maxDistance: q.viewDistance,
-      forestDistance,
-      // Real tree shadows near the camera; the far shadow map's crowns, then the baked canopy shadows, take over.
-      shadowDistance: q.treeShadowDistance,
-      shadowExtent: q.shadowExtent,
-      fakeFrom: FAKE_TREES_FROM,
-    });
+    this.trees = createTrees(
+      this.world,
+      this.treeLibrary,
+      {
+        lodScale:
+          q.treeLodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
+        maxDistance: q.viewDistance,
+        forestDistance,
+        // Real tree shadows near the camera; the far shadow map's crowns, then the baked canopy shadows, take over.
+        shadowDistance: q.treeShadowDistance,
+        shadowExtent: q.shadowExtent,
+        fakeFrom: FAKE_TREES_FROM,
+      },
+      this.renderer,
+    );
     this.scene.add(this.trees.group);
-    this.trees.attachRenderer(this.renderer);
     this.treeStats = new TreeStatsOverlay(
       this.container,
       this.trees,
@@ -742,6 +746,7 @@ export class RallyGame {
       isGpu(this.renderer) ||
         this.renderer.extensions.has('EXT_color_buffer_float') ||
         this.renderer.extensions.has('EXT_color_buffer_half_float'),
+      this.renderer,
     );
     this.farForest.renderer = this.renderer;
     this.surround = new CarSurround(this.world, this.farForest);
@@ -1032,7 +1037,7 @@ export class RallyGame {
     );
     // Every grass tile, a slice a frame (the loading bar keeps moving).
     while (this.grass?.fill(this.camera, 12, true)) await frame();
-    this.grass?.place(this.camera);
+    this.placePlants(this.camera);
     progress(0.94, 'People');
     await people;
     progress(0.95, 'Batching');
@@ -1041,6 +1046,7 @@ export class RallyGame {
     this.streamer.prewarm();
     this.trees.updateNow(this.camera, this.rig.steady);
     this.trees.prewarm(this.camera);
+    this.placePlants(this.camera);
     // Every chunk the trees' first job generated, into the canopy map now (not grown in during the countdown).
     this.farForest.fillNow(this.camera.position);
     this.canopy.update(performance.now(), undefined, Infinity);
@@ -1179,6 +1185,16 @@ export class RallyGame {
         scale,
     );
     this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
+  }
+
+  /** WebGPU lists the grass and trees `camera` and the shadow maps see right before a frame is drawn. */
+  private placePlants(camera: PerspectiveCamera): void {
+    this.grass?.place(camera);
+    this.trees.place(camera, [
+      this.env.sun,
+      ...(this.headlights?.spots.filter((l) => l.castShadow) ?? []),
+    ]);
+    this.farForest.place(camera);
   }
 
   /** GPU time of the frame's render (`adaptScale`); not while the perf panel or tree timer use the queries. */
@@ -2449,6 +2465,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.grass?.fill(cam, 1);
     lap('scatter');
     if (trees) this.trees.update(cam);
+    this.placePlants(cam);
     lap('trees');
     const dir = cam.getWorldDirection(this.camDir);
     const halfFov = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect);
@@ -2869,7 +2886,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       }
     }
     if (this.photo) this.grass?.fill(this.camera, 1);
-    this.grass?.place(this.camera);
+    this.placePlants(this.camera);
     const post = this.photo ? (this.post ?? this.photoPost) : this.post;
     if (this.photoShot && this.photo) this.photoLens ??= this.photo.lens;
     else this.photoLens = undefined;

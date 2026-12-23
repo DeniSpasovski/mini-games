@@ -9,6 +9,7 @@ import { DEFAULT_SEASON, type Season } from '../season';
 import { getCached, pruneCached, putCached, type CachedVariant } from './cache';
 import {
   bakeImpostor,
+  endBake,
   impostorArray,
   impostorBounds,
   impostorChains,
@@ -432,6 +433,7 @@ export class TreeLibrary {
       bounds.push(impostorBounds(v.pixels));
       report(++done / jobs.length);
     }
+    endBake();
     await Promise.all(baked);
     if (allPixels.length) {
       const atlas = impostorArray(renderer, allPixels, chains);
