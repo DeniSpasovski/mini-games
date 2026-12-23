@@ -189,6 +189,40 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     expect(n).toBe(5);
   });
 
+  test("every paved road within a kilometre of the stage is the network's", () => {
+    const field = v2.gen.netField!;
+    const stage: number[][] = [];
+    for (let d = 0; d < v2.road.length; d += 10) {
+      const s = v2.road.at(d);
+      stage.push([s.x, s.z]);
+    }
+    const old: number[][] = [];
+    for (const p of ajvatovciBase.paths ?? []) {
+      if (p.surface !== 'tarmac' || p.bridge || p.kind.startsWith('motorway'))
+        continue;
+      let run = 0;
+      for (let i = 0; i + 3 < p.pts.length; i += 2) {
+        const [ax, az, bx, bz] = p.pts.slice(i, i + 4);
+        const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
+        for (let k = 0; k < n; k++) {
+          const x = ax + ((bx - ax) * k) / n;
+          const z = az + ((bz - az) * k) / n;
+          const off = Math.min(
+            ...stage.map(([sx, sz]) => Math.hypot(sx - x, sz - z)),
+          );
+          // (its last metres are the stage road's own mouth; the hill road's drawn line eases up to 5 m off the mapped)
+          if (off < 20 || off > 950 || field.onPaving(x, z)) run = 0;
+          else if (++run === 15) old.push([x, z]);
+        }
+      }
+    }
+    // (the hill road, and the yard lane round the long barn, which stays v1's)
+    expect(old.map(([x, z]) => [Math.round(x), Math.round(z)])).toEqual([
+      [1728, -280],
+      [1288, -207],
+    ]);
+  });
+
   test('a lane left to v1 meets its street in a junction', () => {
     const net = v2.gen.net!;
     const stubs = net.ways.filter((w) => /\/m\d?$/.test(w.id));
