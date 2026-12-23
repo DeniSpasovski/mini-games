@@ -2459,7 +2459,7 @@ function install(): void {
       Object.assign(shader.uniforms, carSurroundUniforms);
       shader.uniforms.wsEnvSpec = {
         get value() {
-          return carEnvStrength(mat);
+          return (mat.envMapIntensity ?? 1) / carEnvRef;
         },
       };
     }
@@ -2481,7 +2481,7 @@ const CAR_ENV_DAY = 0.6;
 const CAR_ENV_LOW = 0.3;
 let carEnvRef = CAR_ENV_DAY;
 
-/** How strongly a `carEnv` material reflects, x the scene's env map. */
+/** How strongly a `carEnv` material reflects, x the scene's env map (`install` spells it out: map fingerprints hash its text). */
 export const carEnvStrength = (m: { envMapIntensity?: number }): number =>
   (m.envMapIntensity ?? 1) / carEnvRef;
 
