@@ -86,11 +86,12 @@ export const LIVERY_SHIRTS: Record<string, ShirtPaint> = {
     }
     return '#e4e4df';
   },
-  // Citroen: red and navy under a white yoke, a yellow circle where the three meet.
+  // Citroen: blue under a white yoke, red up the sides to half height, a yellow circle on the yoke's edge.
   citroenNavy(x, y) {
-    if (Math.hypot(x, y - 0.42) < 0.062) return '#f2c318';
-    if (y > 0.43 - Math.abs(x) * 0.15) return '#f1f2f4';
-    return x + (y - 0.2) * 0.35 > 0.077 ? '#001f60' : '#a90810';
+    const a = Math.abs(x);
+    if (Math.hypot(x, y - 0.43) < 0.062) return '#f2c318';
+    if (y > 0.43 - a * 0.15) return '#f1f2f4';
+    return a > 0.095 && a < 0.2 && y < 0.24 ? '#a90810' : '#001f60';
   },
   // Citroen: red into blue up a slanted line, white shoulders.
   citroenBlend(x, y) {
