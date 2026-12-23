@@ -112,6 +112,14 @@ export const fordGt3: CarDef = {
     gearWhine: 0.8,
     gearbox: 'sequential',
     cam: 0.6,
+    pipes: {
+      header: 0.85,
+      tail: 2.0,
+      layout: 'dual',
+      muffler: 0.2,
+      exit: 'side',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: 1300, // GT3 class minimum weight (BoP-dependent)

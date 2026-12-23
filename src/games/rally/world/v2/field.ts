@@ -2644,6 +2644,113 @@ export class NetField {
   }
 
   /**
+   * The tunnel bore over (x, z), for the tunnel echo (World.tunnelAt): its way and sample, arc length along it, the
+   * roof's height and the distance to each of its walls (m). The way nearest its centre where bores lie side by side;
+   * undefined in the open or past a portal.
+   */
+  boreAt(
+    x: number,
+    z: number,
+  ):
+    | {
+        w: Way;
+        k: number;
+        along: number;
+        slab: number;
+        wallL: number;
+        wallR: number;
+      }
+    | undefined {
+    let out:
+      | {
+          w: Way;
+          k: number;
+          along: number;
+          slab: number;
+          wallL: number;
+          wallR: number;
+        }
+      | undefined;
+    let best = Infinity;
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      if (!w.slab || this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
+      if (w.st[k] !== ST_TUNNEL || Math.abs(p.t) >= best) continue;
+      // (t > 0 = the left side, as the sections)
+      const wallL = w.sec.footL + wallOff(w, k, 0) - p.t;
+      const wallR = w.sec.footR + wallOff(w, k, 1) + p.t;
+      if (wallL < 0 || wallR < 0) continue;
+      const j = Math.min(w.al.n - 1, p.i + 1);
+      best = Math.abs(p.t);
+      out = {
+        w,
+        k,
+        along: w.al.s[p.i] + (w.al.s[j] - w.al.s[p.i]) * p.f,
+        slab: w.slab[k],
+        wallL,
+        wallR,
+      };
+    }
+    return out;
+  }
+
+  /**
+   * The way under another road's deck at (x, z) when height y lies between its surface and the deck (an overpass,
+   * World.tunnelAt; the car or a chase camera over it): the highest such way, as boreAt; `covered` tells for any sample
+   * of that way whether a surface stands over it (more than `clear` m up).
+   */
+  overpassAt(
+    x: number,
+    y: number,
+    z: number,
+    clear = 3,
+  ):
+    | {
+        w: Way;
+        k: number;
+        along: number;
+        wallL: number;
+        wallR: number;
+        covered: (i: number) => boolean;
+      }
+    | undefined {
+    const net = this.net;
+    const covered = (w: Way, i: number): boolean =>
+      (this.top(w.al.x[i], w.al.z[i])?.h ?? -Infinity) >
+      net.surfaceAt(w, i, 0, 0) + clear;
+    // (the road under y: its surface at most half a metre over it, the highest where ways stack)
+    let under: { w: Way; p: Projection; k: number; h: number } | undefined;
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = net.ways[wi];
+      if (this.beyondEnds(w, p, x, z)) continue;
+      const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
+      if (w.sec.footL + wallOff(w, k, 0) - p.t < 0) continue;
+      if (w.sec.footR + wallOff(w, k, 1) + p.t < 0) continue;
+      const h = net.surfaceAt(w, p.i, p.f, p.t);
+      if (h <= y + 0.5 && (!under || h > under.h)) under = { w, p, k, h };
+    }
+    if (!under) return undefined;
+    // (asked after the walk: `top` refills the shared nearestFoot map)
+    const { w, p, k } = under;
+    const topAt = (d: number): number =>
+      this.top(x + w.al.tx[k] * d, z + w.al.tz[k] * d)?.h ?? -Infinity;
+    let deck = topAt(0);
+    // (the seam between two decks side by side: still under the bridge)
+    if (deck <= under.h + clear) deck = Math.min(topAt(-1.5), topAt(1.5));
+    if (deck <= y || deck <= under.h + clear) return undefined;
+    const j = Math.min(w.al.n - 1, p.i + 1);
+    return {
+      w,
+      k,
+      along: w.al.s[p.i] + (w.al.s[j] - w.al.s[p.i]) * p.f,
+      wallL: w.sec.footL + wallOff(w, k, 0) - p.t,
+      wallR: w.sec.footR + wallOff(w, k, 1) + p.t,
+      covered: (i) => covered(w, i),
+    };
+  }
+
+  /**
    * The road slab cut (world/road-slab.ts rules, v2 sections): how far the DRAWN terrain sinks at (x, z) - physics keeps
    * `ground`. Under a paved way's pavement and a junction's paving the cut reaches `SLAB_SINKS.asphalt` over the first
    * SINK_RAMP m inside the edge (the 1 m mesh dips under the road, not beside it); just past a kerbless edge the verge

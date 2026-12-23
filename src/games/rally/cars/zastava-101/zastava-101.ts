@@ -96,6 +96,14 @@ export const zastava101: CarDef = {
     gearbox: 'manual',
     cam: 0.1,
     roughness: 0.15,
+    pipes: {
+      header: 0.4,
+      tail: 3.0,
+      layout: 'single',
+      muffler: 0.45,
+      exit: 'rear',
+    },
+    cabin: 'road',
   },
   physics: {
     noTractionControl: true,

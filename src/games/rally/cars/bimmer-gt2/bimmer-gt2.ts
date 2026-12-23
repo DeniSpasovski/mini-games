@@ -106,10 +106,10 @@ export const bimmerGt2: CarDef = {
     penumbra: 0.4,
     spill: 0.2,
   },
-  // Flat-plane race V8 (S65 / P65 style, ~4 l), open race exhaust, sequential race box.
+  // Flat-plane race V8 (P60 / P65 style, ~4 l), open race exhaust, sequential race box.
   sound: {
     layout: 'v8flat',
-    displacement: 3.8,
+    displacement: 4,
     exhaust: 1,
     intake: 0.8,
     pops: 0.85,
@@ -117,6 +117,14 @@ export const bimmerGt2: CarDef = {
     gearbox: 'sequential',
     cam: 0.45,
     roughness: 0.03,
+    pipes: {
+      header: 0.75,
+      tail: 1.7,
+      layout: 'dual',
+      muffler: 0.25,
+      exit: 'side',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: 1150,

@@ -44,7 +44,24 @@ export interface CarHeadlightsDef {
 
 /** Cylinder layout = firing pattern (game/engine-sound.ts). `v8` is cross-plane (American burble), `v8flat` flat-plane (BMW M / Ferrari howl); `flat4` has unequal headers. */
 export type EngineLayout =
-  'i2' | 'i4' | 'i5' | 'i6' | 'v8' | 'v8flat' | 'flat4';
+  'i2' | 'i4' | 'i5' | 'i6' | 'v8' | 'v8flat' | 'flat4' | 'flat6';
+
+/** A car's exhaust as the engine synth models it (game/engine-dsp.ts). Lengths in metres. */
+export interface ExhaustDef {
+  /** Primary (header) pipe per cylinder: port to collector or turbine. */
+  header: number;
+  /** Collector / turbine outlet to the tip (per bank on a dual system). */
+  tail: number;
+  /**
+   * How the banks meet: `single` (one pipe from the collector or the one turbo), `xpipe` (a crossover mixes the banks,
+   * smoothing a cross-plane V8), `dual` (true dual: each bank its own pipe and tip, the V8 burble left in).
+   */
+  layout: 'single' | 'xpipe' | 'dual';
+  /** 0 = open race pipe .. 1 = heavy road silencer (soaks up the highs and the pipe resonances). */
+  muffler: number;
+  /** Tips under the rear bumper or in the sills ahead of the rear wheels. */
+  exit: 'rear' | 'side';
+}
 
 /** How the car sounds; game/audio.ts synthesises it from these (no samples). Levels are 0..1. */
 export interface CarSoundDef {
@@ -55,8 +72,18 @@ export interface CarSoundDef {
   exhaust: number;
   /** Induction roar on throttle (carburettors, individual throttle bodies, an airbox under the bonnet). */
   intake: number;
-  /** Turbo whistle + spool; `antiLag` = rally anti-lag bangs off throttle (else the wastegate flutters on a lift). */
-  turbo?: { antiLag: boolean };
+  /**
+   * Turbo whistle + spool; `antiLag` = rally anti-lag bangs off throttle. `bov` = what the boosted air does on a lift:
+   * `flutter` (no blow-off valve: compressor surge, "stu-tu-tu"), `recirc` (a road car's valve returns it to the
+   * intake: near silent), `vent` (an atmospheric dump valve: a short "pssh").
+   */
+  turbo?: { antiLag: boolean; bov: 'flutter' | 'recirc' | 'vent' };
+  /** Exhaust system (game/engine-dsp.ts): its pipe lengths set the resonances, the silencer the tone. */
+  pipes: ExhaustDef;
+  /** The cabin the hood camera sits in: `stripped` (rally / race shell: loud floor, gearbox and stones) or `road` (deadened). */
+  cabin: 'stripped' | 'road';
+  /** Engine behind the seats (Fiat 126p, Porsche 911, Norma): exhaust and intake both at the back. */
+  rearEngine?: boolean;
   /** Overrun crackle and pops on a lift from high rpm. */
   pops: number;
   /** Straight-cut gear whine (rises with road speed). */

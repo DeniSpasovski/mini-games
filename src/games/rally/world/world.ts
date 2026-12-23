@@ -69,6 +69,7 @@ import {
   medianHandover,
 } from './v2/mesh';
 import { setLowWater } from './terrain-material';
+import { ST_TUNNEL } from './v2/network';
 import { stageSigns, type StageSigns } from './stage-signs';
 import { nearestRoadPoint } from './road-distance';
 import {
@@ -2084,6 +2085,8 @@ export class World implements GroundProvider {
   };
   /** The portal around (x, y, z) for the tunnel echo (`enclosureAt` + wall distances, length); undefined in the open. */
   tunnelAt(x: number, y: number, z: number): TunnelAcoustics | undefined {
+    const field = this.gen.netField;
+    if (field) return this.boreAcoustics(field, x, y, z);
     const portals = this.gen.portals;
     if (portals.empty) return undefined;
     const h = portals.at(x, z);
@@ -2094,6 +2097,85 @@ export class World implements GroundProvider {
     t.wallL = Math.max(0.5, h.latL0 - h.lateral);
     t.wallR = Math.max(0.5, h.lateral - h.latR0);
     t.length = h.portal.to - h.portal.from;
+    return t;
+  }
+
+  /**
+   * tunnelAt on a road-network map: the bore over the spot (NetField.boreAt), faded in from the portals at the ends of
+   * its tunnel run; a run that reaches the end of its way goes on if another bore lies just past it (a bore split into
+   * ways is one tunnel).
+   */
+  private boreAcoustics(
+    field: NetField,
+    x: number,
+    y: number,
+    z: number,
+  ): TunnelAcoustics | undefined {
+    const b = field.boreAt(x, z);
+    if (!b || y > b.slab - 2) return this.deckAcoustics(field, x, y, z);
+    const { w, k } = b;
+    const al = w.al;
+    let i0 = k;
+    while (i0 > 0 && w.st[i0 - 1] === ST_TUNNEL) i0--;
+    let i1 = k;
+    while (i1 < al.n - 1 && w.st[i1 + 1] === ST_TUNNEL) i1++;
+    const on = (i: number, dir: number): boolean => {
+      const o = field.boreAt(
+        al.x[i] + al.tx[i] * dir * 4,
+        al.z[i] + al.tz[i] * dir * 4,
+      );
+      return !!o && o.w !== w;
+    };
+    const from = i0 === 0 && on(0, -1) ? -Infinity : al.s[i0];
+    const to = i1 === al.n - 1 && on(i1, 1) ? Infinity : al.s[i1];
+    const t = this.tunnel;
+    t.enclosure = Math.min(
+      1,
+      // (never 0 under the slab: it ends up to half a sample past the run, and the echo would switch off and on again)
+      Math.max(0.05, Math.min(b.along - from, to - b.along) / ENCLOSURE_FADE),
+    );
+    t.wallL = Math.max(0.5, b.wallL);
+    t.wallR = Math.max(0.5, b.wallR);
+    t.length = Math.min(400, to - from);
+    return t;
+  }
+
+  /** Covered stretches of each way under an overpass, by way index: [from, to] m along (deckAcoustics). */
+  private deckRuns = new Map<number, [number, number][]>();
+  /** tunnelAt under another road's deck (an overpass on a road-network map): faded in from the deck's edges. */
+  private deckAcoustics(
+    field: NetField,
+    x: number,
+    y: number,
+    z: number,
+  ): TunnelAcoustics | undefined {
+    const d = field.overpassAt(x, y, z);
+    if (!d) return undefined;
+    let runs = this.deckRuns.get(d.w.index);
+    if (!runs) this.deckRuns.set(d.w.index, (runs = []));
+    let run = runs.find((r) => d.along >= r[0] - 1 && d.along <= r[1] + 1);
+    if (!run) {
+      const al = d.w.al;
+      let i0 = d.k;
+      while (i0 > 0 && d.k - i0 < 80 && d.covered(i0 - 1)) i0--;
+      let i1 = d.k;
+      while (i1 < al.n - 1 && i1 - d.k < 80 && d.covered(i1 + 1)) i1++;
+      run = [al.s[i0], al.s[i1]];
+      runs.push(run);
+    }
+    const t = this.tunnel;
+    // (as in a tunnel: a short deck never reaches the full echo. Never 0 under it, as in boreAcoustics: its edge lies up
+    // to a sample past the run's end)
+    t.enclosure = Math.min(
+      1,
+      Math.max(
+        0.05,
+        (Math.min(d.along - run[0], run[1] - d.along) + 1) / ENCLOSURE_FADE,
+      ),
+    );
+    t.wallL = Math.max(0.5, d.wallL);
+    t.wallR = Math.max(0.5, d.wallR);
+    t.length = run[1] - run[0];
     return t;
   }
 

@@ -103,17 +103,26 @@ export const porsche911930: CarDef = {
     penumbra: 0.8,
     spill: 0.26,
   },
-  // 3.0 l turbo flat-six (an inline six fires the same even pattern), road silencer, manual box.
+  // 3.0 l turbo flat-six, road silencer, manual box.
   sound: {
-    layout: 'i6',
+    layout: 'flat6',
     displacement: 3,
     exhaust: 0.35,
     intake: 0.3,
-    turbo: { antiLag: false },
+    turbo: { antiLag: false, bov: 'flutter' },
     pops: 0.15,
-    gearWhine: 0.5,
+    gearWhine: 0.2,
     gearbox: 'manual',
     cam: 0.1,
+    pipes: {
+      header: 0.9,
+      tail: 1.0,
+      layout: 'single',
+      muffler: 0.6,
+      exit: 'rear',
+    },
+    cabin: 'road',
+    rearEngine: true,
   },
   physics: {
     mass: MASS, // 1975 911 Turbo kerb weight

@@ -102,11 +102,19 @@ export const subieWrxSti: CarDef = {
     displacement: 2.5,
     exhaust: 0.7,
     intake: 0.4,
-    turbo: { antiLag: false },
+    turbo: { antiLag: false, bov: 'recirc' },
     pops: 0.3,
     gearWhine: 0.3,
     gearbox: 'manual',
     cam: 0.2,
+    pipes: {
+      header: 0.6,
+      tail: 3.4,
+      layout: 'single',
+      muffler: 0.65,
+      exit: 'rear',
+    },
+    cabin: 'road',
   },
   physics: {
     mass: 1540, // 2019 kerb weight
