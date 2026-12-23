@@ -233,6 +233,8 @@ export function getTerrainMaterial(
     /** Short shader grass (`TurfDef`): height, cover, tufts, shade; then the high ground's from, to, height, cover. */
     uTurf: { value: new Vector4(0.2, 1, 0, 0) },
     uTurfHigh: { value: new Vector4(1e6, 2e6, 0.2, 1) },
+    /** Ploughed land (`landcover.fields.ploughed`): the furrows' direction, their distance (m), 1 = the map has any. */
+    uPlough: { value: new Vector4(1, 0, 0.42, 0) },
     /** Bump strength (0 = flat, `setTerrainRelief`). */
     uRelief: { value: 1 },
     /** Distance (m) of the second taps and the relief (0 = off, `setTerrainDetail`). */
@@ -340,6 +342,7 @@ export function getTerrainMaterial(
         uniform float uDepthOpen;
         uniform vec2 uDepthBare;
         uniform vec3 uStoneHigh;
+        uniform vec4 uPlough;
         uniform vec3 uStoneTint;
         uniform float uStoneOwn;
         uniform vec3 uTintCrop;
@@ -587,6 +590,72 @@ export function getTerrainMaterial(
           w.y = max(0.0, w.y + dEdge);
           w.x = max(0.0, w.x - dEdge);
         }
+        // Ploughed land (weights adding up to 1.1): furrows along the strip, broken into clods, dusty crowns over dark soil,
+        // the passes of the plough as paler and darker bands further out, half-buried straw and tufts of seedlings.
+        float plough = uPlough.w * smoothstep(0.03, 0.08, vSplat.x + vSplat.y + vSplat.z + vSplat.w - 1.0);
+        // (the same sign with gravel in it: levelled fill, below)
+        float fill = plough * smoothstep(0.08, 0.2, vSplat.w);
+        plough -= fill;
+        float plHeight = 0.0;
+        vec3 plTone = vec3(1.0);
+        float plStraw = 0.0;
+        if (plough > 0.0) {
+          vec2 plDir = uPlough.xy;
+          vec2 plSide = vec2(-plDir.y, plDir.x);
+          float plWave = texture2D(tMacro, wp * 0.0093 + 0.71).r;
+          float plAt = dot(wp, plSide) + plWave * 5.0;
+          // (each scale fades where a pixel spans it, measured across the furrows: looking along them they last longest)
+          float plStep = abs(dot(dpx, plSide)) + abs(dot(dpy, plSide));
+          float plWide = max(length(dpx), length(dpy));
+          float plClod = texture2D(tMacro, wp * 0.93 + 0.27).r;
+          float plLump = texture2D(tMacro, wp * 2.7 + 0.61).r;
+          float plRow = sin((plAt / uPlough.z + (plClod - 0.5) * 0.9) * 6.2832) * (1.0 - smoothstep(0.12, 0.3, plStep));
+          float plPass = sin((plAt / (uPlough.z * 8.0) + (texture2D(tMacro, wp * 0.05 + 0.13).r - 0.5) * 0.5) * 6.2832) * (1.0 - smoothstep(0.9, 2.4, plStep));
+          float plFine = 1.0 - smoothstep(0.05, 0.16, plWide);
+          float plMid = 1.0 - smoothstep(0.15, 0.45, plWide);
+          float plRise = plRow * 0.95 + (plClod - 0.5) * 1.5 * plMid + (plLump - 0.5) * 1.6 * plFine;
+          plHeight = plough * 0.05 * plRise;
+          float plDry = texture2D(tMacro, wp * 0.0137 + 0.37).r * 0.6 + texture2D(tMacro, wp * 0.047 + 0.91).r * 0.4;
+          plTone = mix(vec3(0.6, 0.53, 0.47), vec3(1.3, 1.24, 1.14), clamp(0.5 + 0.42 * plRise + 0.16 * plPass + (plDry - 0.5) * 1.3, 0.0, 1.0));
+          plTone = mix(vec3(1.0), plTone, plough);
+          // (bits of straw lie along the rows; from afar their mean)
+          vec2 plLie = vec2(dot(wp, plDir) * 2.3, plAt * 7.0);
+          plStraw = plough * mix(0.1, 0.55 * smoothstep(0.6, 0.72, texture2D(tMacro, plLie).r), plFine) * smoothstep(0.35, 0.6, plDry);
+          // (seedlings and weeds in drifts, thickest in the furrows)
+          float plGreen = smoothstep(0.56, 0.76, texture2D(tMacro, wp * 0.031 + 0.17).r) * smoothstep(0.5, 0.64, texture2D(tMacro, wp * 0.61 + 0.43).r * 0.4 + texture2D(tMacro, wp.yx * 0.143 + 0.19).r * 0.6 + 0.08 * plPass - 0.06 * plRow);
+          float plMove = plough * w.y * 0.6 * plGreen;
+          w.x = mix(w.x, 0.04, plough) + plMove;
+          w.y = max(0.0, 1.0 - w.x - w.z - w.w);
+        }
+        // Levelled fill: pale trodden sand and gravel in patches, wheel tracks wandering across it two ways, damp hollows,
+        // weeds where nothing drives.
+        vec3 flTint = vec3(0.0);
+        if (fill > 0.0) {
+          float flBroad = texture2D(tMacro, wp * 0.0081 + 0.53).r;
+          float flMid = texture2D(tMacro, wp * 0.034 + 0.29).r;
+          float flSand = smoothstep(0.47, 0.6, flBroad * 0.65 + flMid * 0.35);
+          float flGrey = smoothstep(0.48, 0.6, texture2D(tMacro, wp * 0.0121 + 0.11).r * 0.6 + flMid * 0.4) * (1.0 - flSand);
+          flTint = mix(mix(vec3(0.29, 0.22, 0.13), vec3(0.5, 0.375, 0.2), flSand), vec3(0.17, 0.155, 0.13), flGrey);
+          float flTrack = 0.0;
+          for (int i = 0; i < 2; i++) {
+            vec2 dir = i == 0 ? uPlough.xy : vec2(uPlough.x * 0.5 - uPlough.y * 0.866, uPlough.y * 0.5 + uPlough.x * 0.866);
+            float al = dot(wp, dir);
+            float ac = dot(wp, vec2(-dir.y, dir.x)) + 4.5 * sin(al * 0.045 + 1.3) + 1.6 * sin(al * 0.13);
+            float lane = ac / 9.0;
+            float own = fract(sin(floor(lane) * 12.9898 + float(i) * 4.1) * 43758.5453);
+            float rut = abs(abs((fract(lane) - 0.5) * 9.0 + (own - 0.5) * 4.5) - 0.8);
+            float wide = abs(dot(dpx, vec2(-dir.y, dir.x))) + abs(dot(dpy, vec2(-dir.y, dir.x)));
+            float seen = 1.0 - smoothstep(0.4, 1.5, wide);
+            flTrack = max(flTrack, (1.0 - smoothstep(0.1, 0.36 + wide, rut)) * step(0.3, own) * smoothstep(0.28, 0.46, flMid * 0.5 + own * 0.5) * seen);
+          }
+          float flHollow = smoothstep(0.6, 0.76, texture2D(tMacro, wp * 0.11 + 0.37).r);
+          flTint *= (1.0 - 0.52 * flTrack) * (1.0 - 0.42 * flHollow) * (0.7 + 0.6 * texture2D(tMacro, wp * 0.41 + 0.67).r);
+          float flGreen = smoothstep(0.46, 0.6, texture2D(tMacro, wp * 0.017 + 0.83).r) * smoothstep(0.47, 0.6, texture2D(tMacro, wp * 0.61 + 0.43).r * 0.4 + texture2D(tMacro, wp.yx * 0.143 + 0.19).r * 0.6) * (1.0 - flTrack);
+          vec4 flW = vec4(0.75 * flGreen, 0.55 + 0.3 * flSand + 0.3 * flTrack, 0.0, 0.4 + 0.2 * flGrey);
+          flW.yw *= 1.0 - flW.x;
+          w = mix(w, flW / (flW.x + flW.y + flW.w), fill);
+          plHeight -= fill * (0.06 * flTrack + 0.05 * flHollow);
+        }
         w *= (1.0 - lit) * (1.0 - rub);
         crop *= (1.0 - lit) * (1.0 - rub);
         // Scans of the layers in use only (a = weight + height, -1 = unused; r = relief height).
@@ -675,6 +744,8 @@ export function getTerrainMaterial(
           if (near > 0.0) sD = gSlope(GY_SOIL, wp, GS_SOIL, dpx, dpy);
           #endif
           cDirt *= mix(vec3(1.0), vec3(0.6, 0.52, 0.44), clamp(humus, 0.0, 1.0));
+          cDirt = mix(cDirt * plTone, vec3(0.42, 0.33, 0.19), plStraw);
+          cDirt = mix(cDirt, flTint * dot(cDirt, LUMA) / GM_SOIL, 0.85 * fill);
           aD = w.y + HB_K * (h.x - 1.0);
           rD = 0.35 * mix(1.0, h.y, smoothstep(wCut, wCut + 0.15, w.y));
         }
@@ -701,6 +772,7 @@ export function getTerrainMaterial(
             cGravel *= mix(1.0, clamp(dot(gTap(GY_GRAVEL, R3 * wp + 7.3, GS_GRAVEL * 3.1, R3 * dpx, R3 * dpy), LUMA) / GM_GRAVEL, 0.4, 2.2), 0.6 * gNear);
           }
           #endif
+          cGravel = mix(cGravel, flTint * dot(cGravel, LUMA) / GM_GRAVEL, 0.7 * fill);
           aV = w.w + 0.1 + HB_K * (h.x - 1.0);
           rV = 0.5 * mix(1.0, h.y, smoothstep(wCut, wCut + 0.15, w.w));
         }
@@ -765,7 +837,7 @@ export function getTerrainMaterial(
         col *= mix(0.78, 1.16, macro);
         // From afar open ground is a patchwork, not one sheet: greener and browner patches (~50 m), drifts and mats in
         // them, on grass and soil, near and far tiles alike.
-        float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * uFarMottle;
+        float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * uFarMottle * (1.0 - plough) * (1.0 - fill);
         if (fp > 0.0) {
           float pA = texture2D(tMacro, wp * 0.0047 + 0.47).r;
           float pB = texture2D(tMacro, wp * 0.021 + 0.19).r;
@@ -804,17 +876,17 @@ export function getTerrainMaterial(
         terrainSlope *= 1.0 - 0.8 * sgAmt;
         float terrainRough = kG * wb.x + kD * wb.y + kR * wb.z + kV * wb.w + kL * wbL + kC * wbC + kB * wbB;
         float terrainH = ((rG - 0.12) * w.x + (rD - 0.35) * w.y + (rR - 0.5) * w.z + (rV - 0.5) * w.w + (rL - 0.4) * lit + (rC - 0.1) * crop + (rB - 0.5) * rub) * 4.0;
-        terrainH += dK * dSoft * dCav * 2.4;
+        terrainH += dK * dSoft * dCav * 2.4 + plHeight;
         #endif
         `,
       );
   };
   mat.customProgramCacheKey = () =>
     far
-      ? 'rally-terrain-far-v19'
+      ? 'rally-terrain-far-v20'
       : holes
-        ? 'rally-terrain-holes-v25'
-        : 'rally-terrain-v25';
+        ? 'rally-terrain-holes-v26'
+        : 'rally-terrain-v26';
   gpuMaterial(mat, 'terrain', {
     far,
     holes,
@@ -897,6 +969,16 @@ export function setGroundTint(
     look.scan,
     tint?.litter ?? look.litter,
     look.leaves,
+  );
+}
+
+/** The furrows of the map's ploughed land (`landcover.fields.ploughed`), `angle` as the field strips'. */
+export function setPlough(angle: number | undefined): void {
+  getTerrainMaterial().userData.uniforms.uPlough.value.set(
+    Math.cos(angle ?? 0),
+    Math.sin(angle ?? 0),
+    0.42,
+    angle === undefined ? 0 : 1,
   );
 }
 

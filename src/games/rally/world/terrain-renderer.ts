@@ -22,6 +22,7 @@ import {
   setBankShade,
   setGroundMoisture,
   setGroundTint,
+  setPlough,
   setTurfLook,
 } from './terrain-material';
 import { SHADER_GRASS } from './shader-grass';
@@ -179,6 +180,8 @@ export class TerrainRenderer {
       groundTint && grass ? { ...groundTint, grass: `#${grass}` } : groundTint,
       mapSeason(world.map.environment),
     );
+    const fields = world.map.landcover?.fields;
+    setPlough(fields?.ploughed && fields.angle);
     if (this.turf) this.setTurf();
     if (SHADER_GRASS) {
       setTurfLook(world.map.grassCover?.turf);

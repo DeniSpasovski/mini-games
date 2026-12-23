@@ -19,6 +19,7 @@ rs.mock('../../src/games/rally/world/terrain-material', () => ({
   getTerrainMaterial: () => new MeshBasicMaterial(),
   setGroundTint: () => {},
   setGroundMoisture: () => {},
+  setPlough: () => {},
   setBankShade: () => {},
   setCulvertHoles: () => {},
   setLowWater: () => {},

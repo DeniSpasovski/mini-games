@@ -557,7 +557,11 @@ export interface LandcoverDef {
      * stubble). Scatter rules with `crop` grow only there (world/terrain-gen.ts `cropAt`).
      */
     crops?: Partial<Record<Season, (string | null)[]>>;
+    /** Palette entries that are ploughed land: furrows along the strips, clods, straw and seedlings in the ground (its dirt >= 0.9). */
+    ploughed?: number[];
   };
+  /** Covers that are levelled fill: pale trodden sand and gravel with wheel tracks and weeds (their gravel >= 0.33). */
+  fill?: string[];
   /**
    * Hand-drawn parcels painted over the baked raster (cells whose centre is inside `poly`, world x, z pairs): land the
    * open data gets wrong (vineyards mapped as orchard or missing). Each becomes a zone of its own with `angle`. `over` =
@@ -2016,6 +2020,8 @@ export interface PropPlacement {
   scale?: number;
   /** Optional variant/seed. */
   variant?: number;
+  /** Colour multiplier (r, g, b, linear). */
+  tint?: [number, number, number];
   /**
    * A vehicle standing on its wheels: half its wheel base and half its track (m). It is pitched and rolled to the
    * ground under them (a sloping street) instead of standing level.

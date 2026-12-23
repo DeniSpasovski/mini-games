@@ -186,7 +186,8 @@ test('the depth in a crop is above 0 where wheat stands, and its edge lies where
   for (let along = 700; along < 4400; along += 25)
     for (let side = -200; side <= 200; side += 7) {
       const p = beside(along, side);
-      const stands = !!world.gen.cropAt(p.x, p.z) && Math.abs(side) > 9;
+      const stands =
+        world.gen.cropAt(p.x, p.z) === 'wheat' && Math.abs(side) > 9;
       if (stands) wheat++;
       if (stands === scatter.cropDepth(p.x, p.z) > 0) same++;
       all++;

@@ -3952,6 +3952,7 @@ export class TerrainGenerator {
       if (near) this.paintLitter(x, z, roadDist - roadHw, gravel, out);
       if (near) this.paintSoftVerge(x, z, roadDist - roadHw, out);
       if (near) this.paintGravelVerge(x, z, roadDist - roadHw, out);
+      this.markBare(x, z, out);
       return;
     }
     let dirt = smoothstep(0.15, 0.55, n) * 0.85;
@@ -4704,6 +4705,34 @@ export class TerrainGenerator {
     o[2] = p[2] * (1 - m);
     o[3] = p[3] * (1 - m);
     return o;
+  }
+
+  private fillZones?: Uint8Array;
+  /**
+   * Ploughed land (`landcover.fields.ploughed`) and levelled fill (`landcover.fill`) tell the ground shader so by weights
+   * that add up to 1.1 (any other ground: 1 at most); fill is the one with gravel in it. Only where the soil already is
+   * the most of it, so no surface changes for the wheels.
+   */
+  private markBare(x: number, z: number, out: Float32Array | number[]): void {
+    const lc = this.map.landcover!;
+    const ploughed = lc.fields?.ploughed;
+    const dirt = out[SPLAT_DIRT];
+    if ((!ploughed && !lc.fill) || dirt < 0.4) return;
+    const zone = this.landcover!.zoneAt(x, z);
+    if (zone < 0) return;
+    this.fillZones ??= this.landcover!.zoneMask(lc.fill ?? []);
+    if (this.fillZones[zone]) {
+      const k = 0.05 * smoothstep(0.2, 0.32, out[SPLAT_GRAVEL]);
+      out[SPLAT_DIRT] += k;
+      out[SPLAT_GRAVEL] += k;
+    } else if (ploughed && this.fieldZones![zone] && dirt > 0.6) {
+      const { entry, edge } = this.parcelAt(x, z);
+      if (ploughed.includes(entry))
+        out[SPLAT_DIRT] = Math.min(
+          1,
+          dirt + 0.1 * smoothstep(0.6, 0.85, dirt) * smoothstep(0.8, 2, edge),
+        );
+    }
   }
 
   /** Distance (m) from (x, z) to the edge of its field parcel (`landcover.fields`), undefined off the field covers. */

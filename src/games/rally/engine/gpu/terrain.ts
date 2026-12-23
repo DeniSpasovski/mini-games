@@ -22,6 +22,10 @@ import {
   vec3,
   vec4,
   renderGroup,
+  sin,
+  abs,
+  step,
+  fract,
 } from 'three/tsl';
 import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
 import { after } from '../../../../shared/gpu/hooks';
@@ -270,6 +274,170 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       w.y.assign(max(0, w.y.add(edge)));
       w.x.assign(max(0, w.x.sub(edge)));
     });
+    // Ploughed land, as the GLSL has it (world/terrain-material.ts).
+    const furrow = uniformOf(u.uPlough, 'vec4');
+    const plough = furrow.w
+      .mul(smoothstep(0.03, 0.08, dot(splat, vec4(1)).sub(1)))
+      .toVar();
+    // (the same sign with gravel in it: levelled fill)
+    const fill = plough.mul(smoothstep(0.08, 0.2, splat.w)).toVar();
+    plough.subAssign(fill);
+    const fillTint = vec3(0).toVar();
+    const clods = float(0).toVar();
+    const soilTone = vec3(1).toVar();
+    const strawBits = float(0).toVar();
+    // (two sizes, one turned: a single one repeats every 1.6 m)
+    const tufts = () =>
+      noise(p, 0.61, 0.43)
+        .mul(0.4)
+        .add(noise(p.yx as unknown as V2, 0.143, 0.19).mul(0.6));
+    If(plough.greaterThan(0), () => {
+      const side = vec2(furrow.y.negate(), furrow.x);
+      const at = dot(p, side)
+        .add(noise(p, 0.0093, 0.71).mul(5))
+        .toVar();
+      const across = abs(dot(g.dx, side))
+        .add(abs(dot(g.dy, side)))
+        .toVar();
+      const wide = max(length(g.dx), length(g.dy)).toVar();
+      const gone = (from: number, to: number, x: F) =>
+        float(1).sub(smoothstep(from, to, x));
+      const clod = noise(p, 0.93, 0.27).sub(0.5).toVar();
+      const fine = gone(0.05, 0.16, wide as unknown as F).toVar();
+      const row = sin(at.div(furrow.z).add(clod.mul(0.9)).mul(6.2832))
+        .mul(gone(0.12, 0.3, across as unknown as F))
+        .toVar();
+      const pass = sin(
+        at
+          .div(furrow.z.mul(8))
+          .add(noise(p, 0.05, 0.13).sub(0.5).mul(0.5))
+          .mul(6.2832),
+      )
+        .mul(gone(0.9, 2.4, across as unknown as F))
+        .toVar();
+      const rise = row
+        .mul(0.95)
+        .add(clod.mul(1.5).mul(gone(0.15, 0.45, wide as unknown as F)))
+        .add(noise(p, 2.7, 0.61).sub(0.5).mul(1.6).mul(fine))
+        .toVar();
+      clods.assign(rise.mul(plough).mul(0.05));
+      const dust = noise(p, 0.0137, 0.37)
+        .mul(0.6)
+        .add(noise(p, 0.047, 0.91).mul(0.4))
+        .toVar();
+      soilTone.assign(
+        mix(
+          vec3(1),
+          mix(
+            vec3(0.6, 0.53, 0.47),
+            vec3(1.3, 1.24, 1.14),
+            clamp(
+              rise
+                .mul(0.42)
+                .add(pass.mul(0.16))
+                .add(dust.sub(0.5).mul(1.3))
+                .add(0.5),
+              0,
+              1,
+            ),
+          ),
+          plough,
+        ),
+      );
+      const lie = vec2(dot(p, furrow.xy).mul(2.3), at.mul(7));
+      strawBits.assign(
+        mix(
+          0.1,
+          smoothstep(0.6, 0.72, noise(lie as unknown as V2, 1)).mul(0.55),
+          fine,
+        )
+          .mul(smoothstep(0.35, 0.6, dust))
+          .mul(plough),
+      );
+      const green = smoothstep(0.56, 0.76, noise(p, 0.031, 0.17)).mul(
+        smoothstep(0.5, 0.64, tufts().add(pass.mul(0.08)).sub(row.mul(0.06))),
+      );
+      const seedlings = plough.mul(w.y).mul(0.6).mul(green).toVar();
+      w.x.assign(mix(w.x, 0.04, plough).add(seedlings));
+      w.y.assign(max(0, float(1).sub(w.x).sub(w.z).sub(w.w)));
+    });
+    If(fill.greaterThan(0), () => {
+      const broadly = noise(p, 0.0081, 0.53);
+      const mid = noise(p, 0.034, 0.29).toVar();
+      const sand = smoothstep(
+        0.47,
+        0.6,
+        broadly.mul(0.65).add(mid.mul(0.35)),
+      ).toVar();
+      const grey = smoothstep(
+        0.48,
+        0.6,
+        noise(p, 0.0121, 0.11).mul(0.6).add(mid.mul(0.4)),
+      )
+        .mul(float(1).sub(sand))
+        .toVar();
+      const track = float(0).toVar();
+      for (const [i, dir] of [
+        furrow.xy,
+        vec2(
+          furrow.x.mul(0.5).sub(furrow.y.mul(0.866)),
+          furrow.y.mul(0.5).add(furrow.x.mul(0.866)),
+        ),
+      ].entries()) {
+        const side = vec2(dir.y.negate(), dir.x);
+        const al = dot(p, dir).toVar();
+        const lane = dot(p, side)
+          .add(sin(al.mul(0.045).add(1.3)).mul(4.5))
+          .add(sin(al.mul(0.13)).mul(1.6))
+          .div(9)
+          .toVar();
+        const own = fract(
+          sin(
+            lane
+              .floor()
+              .mul(12.9898)
+              .add(i * 4.1),
+          ).mul(43758.5453),
+        ).toVar();
+        const wide = abs(dot(g.dx, side))
+          .add(abs(dot(g.dy, side)))
+          .toVar();
+        const rut = abs(
+          abs(fract(lane).sub(0.5).mul(9).add(own.sub(0.5).mul(4.5))).sub(0.8),
+        );
+        track.assign(
+          max(
+            track,
+            float(1)
+              .sub(smoothstep(0.1, wide.add(0.36), rut))
+              .mul(step(0.3, own))
+              .mul(smoothstep(0.28, 0.46, mid.add(own).mul(0.5)))
+              .mul(float(1).sub(smoothstep(0.4, 1.5, wide))),
+          ),
+        );
+      }
+      const damped = smoothstep(0.6, 0.76, noise(p, 0.11, 0.37)).toVar();
+      fillTint.assign(
+        mix(
+          mix(vec3(0.29, 0.22, 0.13), vec3(0.5, 0.375, 0.2), sand),
+          vec3(0.17, 0.155, 0.13),
+          grey,
+        )
+          .mul(float(1).sub(track.mul(0.52)))
+          .mul(float(1).sub(damped.mul(0.42)))
+          .mul(noise(p, 0.41, 0.67).mul(0.6).add(0.7)),
+      );
+      const green = smoothstep(0.46, 0.6, noise(p, 0.017, 0.83))
+        .mul(smoothstep(0.47, 0.6, tufts()))
+        .mul(float(1).sub(track))
+        .mul(0.75)
+        .toVar();
+      const soil = sand.add(track).mul(0.3).add(0.55);
+      const stones = grey.mul(0.2).add(0.4);
+      const left = float(1).sub(green).div(soil.add(stones));
+      w.assign(mix(w, vec4(green, soil.mul(left), 0, stones.mul(left)), fill));
+      clods.subAssign(track.mul(0.06).add(damped.mul(0.05)).mul(fill));
+    });
     /** The shader grass here: height (m), cover, tufts (`TurfDef`). */
     const blades = vec3(0).toVar();
     if (SHADER_GRASS && !far) {
@@ -374,8 +542,16 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         weight: w.y as unknown as F,
         relief: 0.35,
         colour: (c) =>
-          c.mul(
-            mix(vec3(1), w3(0.6, 0.52, 0.44), clamp(humus, 0, 1)),
+          mix(
+            mix(
+              c
+                .mul(mix(vec3(1), w3(0.6, 0.52, 0.44), clamp(humus, 0, 1)))
+                .mul(soilTone),
+              w3(0.42, 0.33, 0.19),
+              strawBits,
+            ),
+            fillTint.mul(luma(c).div(GROUND_MEAN.soil)),
+            fill.mul(0.85),
           ) as unknown as V3,
       },
       { scan: scanOf('rock'), weight: w.z as unknown as F, lift: 0.05 },
@@ -384,7 +560,12 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         weight: w.w as unknown as F,
         lift: 0.1,
         colour: (c) => {
-          if (far) return c;
+          const own = mix(
+            c,
+            fillTint.mul(luma(c).div(GROUND_MEAN.gravel)),
+            fill.mul(0.7),
+          );
+          if (far) return own as unknown as V3;
           // (close up the scan is magnified: once more at a third of the size)
           const k = float(1)
             .sub(smoothstep(6, 20, away))
@@ -401,7 +582,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
               ),
             );
           });
-          return c.mul(fine) as unknown as V3;
+          return own.mul(fine) as unknown as V3;
         },
       },
       {
@@ -533,7 +714,9 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         : undefined,
       relief: {
         slope: laid.slope.mul(num('uScanRelief')) as unknown as V2,
-        height: laid.height.add(soft.mul(bumps).mul(2.4)) as unknown as F,
+        height: laid.height
+          .add(soft.mul(bumps).mul(2.4))
+          .add(clods) as unknown as F,
         amount: shown.mul(num('uRelief')).mul(uncovered) as unknown as F,
         g,
       },
