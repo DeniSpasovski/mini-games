@@ -1,7 +1,15 @@
 /** The network mesh's way sections: pavings, way and gravel surfaces, side-road mouths, kerbs, verges and skirts. */
 import { mouthBlendAt, texLength } from '../road-mesh';
+import { newPathQuery } from '../real-data';
 import { newRoadQuery } from '../road';
 import { MOUTH_TEX } from '../junctions';
+import {
+  JunctionTracks,
+  type Laid,
+  TRACK_CELL,
+  layTracks,
+  type WayEnd,
+} from './junction-tracks';
 import { junctionOf, SURFACINGS, type SurfacingId } from './props';
 import { type RoadTexture } from '../../maps/shared/types';
 import { type RGB, type Row, type SP } from '../bridge-mesh';
@@ -52,7 +60,7 @@ import {
   skirtRow,
   thinRows,
 } from './mesh-base';
-import { cutMargin } from './mesh-junctions';
+import { cornerAt, cutMargin } from './mesh-junctions';
 import { CORRIDOR_RISE_REACH } from './mesh-street-space';
 
 // --- way sections ----------------------------------------------------------------------------------------------------
@@ -61,6 +69,7 @@ import { CORRIDOR_RISE_REACH } from './mesh-street-space';
 const NET_MAT: Partial<Record<SurfacingId, MatId>> = {
   asphalt: 'asphalt',
   asphalt_hw: 'highway',
+  asphalt_mw: 'motorway',
   stage: 'stage',
   concrete: 'concrete_pave',
 };
@@ -85,10 +94,74 @@ export function sideTexture(w: Way, s?: number): RoadTexture | undefined {
   return pavingAt(w, s).tile as RoadTexture | undefined;
 }
 
+/** The streets that run on from the map's own ribbon at a free end (`Network.paths`): laid as that ribbon is. */
+function fromPaths(net: Network): Map<Way, Laid> {
+  const starts = new Map<Way, Laid>();
+  const q = newPathQuery();
+  for (const nd of net.nodes.values()) {
+    if (!net.paths || nd.ends.length !== 1 || nd.stage >= 0) continue;
+    const { way, atEnd } = nd.ends[0];
+    if (way.stage) continue;
+    const s = atEnd ? way.al.length : 0;
+    const { x, z, tx, tz } = pointAt(way.al, s, { x: 0, z: 0, tx: 0, tz: 0 });
+    // (just past the end, where the ribbon is the one drawn)
+    const out = atEnd ? 1 : -1;
+    const at = net.paths.query(x + tx * out, z + tz * out, q, 'tarmac');
+    if (!at.found || at.distance > 1) continue;
+    const { path, along } = at;
+    const back = net.paths.query(x, z, q, 'tarmac', (pi) => pi === path);
+    const turn = (along - back.along) * out < 0 ? -1 : 1;
+    starts.set(way, { turn, at: back.along - turn * s });
+  }
+  return starts;
+}
+
+const trackCache = new WeakMap<Junction, JunctionTracks>();
+const laidCache = new WeakMap<Network, Map<Way, Laid>>();
+const laidOf = (net: Network): Map<Way, Laid> => {
+  let t = laidCache.get(net);
+  if (!t) {
+    const joints = [...net.nodes.values()].flatMap<[WayEnd, WayEnd]>((nd) => {
+      // (a ramp merging there takes no part: the road runs on past it)
+      const [a, b, c] = nd.ends.filter(
+        (e) => !(nd.merge && (e.atEnd ? e.way.merge1 : e.way.merge0)),
+      );
+      return nd.kind === 'joint' && b && !c && !a.way.stage && !b.way.stage
+        ? [[a, b]]
+        : [];
+    });
+    // (... and a through road's two ways at a mouth on it, `throughJunctions`)
+    for (const j of net.junctions) {
+      const [a, b] = j.mouth?.hostArms ?? [];
+      if (b) joints.push([a, b]);
+    }
+    laidCache.set(net, (t = layTracks(net.junctions, joints, fromPaths(net))));
+  }
+  return t;
+};
+
 /**
- * A side way with a stage mouth (`Junction.mouth`) in a v1 tile that fades into junction asphalt (`MOUTH_TEX`): the
- * mouth's asphalt and the weight it has at a point (road-mesh.ts `mouthBlendAt`) - one surface from the stage road
- * through the mouth onto the way, no seam at its cut (the hotel lane, Vodno 448 m).
+ * The wheel tracks (`NetworkDef.wornJunctions`) through a junction of side roads (`junction-tracks.ts`), where its
+ * tile has a junction asphalt to fade into; else undefined.
+ */
+export function junctionTracks(
+  net: Network,
+  j: Junction,
+): JunctionTracks | undefined {
+  if (!net.wornJunctions || j.mouth) return undefined;
+  const tex = sideJunctionTexture(j);
+  if (!tex || !junctionOf(tex)) return undefined;
+  let t = trackCache.get(j);
+  if (!t)
+    trackCache.set(j, (t = new JunctionTracks(j, texLength(tex), laidOf(net))));
+  return t;
+}
+
+/**
+ * A side way in a v1 tile that fades into junction asphalt (`MOUTH_TEX`) at an end: at its stage mouth (`Junction.mouth`)
+ * the mouth's asphalt with the weight it has at a point (road-mesh.ts `mouthBlendAt`) - one surface from the stage road
+ * through the mouth onto the way, no seam at its cut (the hotel lane, Vodno 448 m); at a junction of side roads as the
+ * junction has it (`junctionTracks`).
  */
 export function mouthOf(
   world: World,
@@ -96,19 +169,31 @@ export function mouthOf(
 ): { tex: RoadTexture; at: (x: number, z: number) => number } | undefined {
   const net = world.gen.net;
   if (!net?.stageRibbon) return undefined;
+  let tex: RoadTexture | undefined;
+  const parts: ((x: number, z: number) => number)[] = [];
   const j = net.junctions.find((q) => q.mouth?.way === w);
-  if (!j?.mouth) return undefined;
-  // (its paving at the mouth's end)
-  const tex = sideTexture(w, j.mouth.atEnd ? w.al.length : 0);
-  if (!tex || !MOUTH_TEX.has(tex)) return undefined;
-  const to = mouthTexture(world, j);
-  if (!to) return undefined;
   // (a through road's mouth, `throughJunctions`, is that road's own tile: nothing to fade into)
-  if (j.mouth.host) return undefined;
-  return {
-    tex: to,
-    at: (x, z) => mouthBlendAt(world, x, z),
-  };
+  if (j?.mouth && !j.mouth.host) {
+    // (its paving at the mouth's end)
+    const own = sideTexture(w, j.mouth.atEnd ? w.al.length : 0);
+    if (own && MOUTH_TEX.has(own)) tex = mouthTexture(world, j);
+    if (tex) parts.push((x, z) => mouthBlendAt(world, x, z, 'too'));
+  }
+  if (net.wornJunctions)
+    for (const q of net.junctions) {
+      const tracks = q.arms.some((a) => a.way === w) && junctionTracks(net, q);
+      if (!tracks) continue;
+      for (const arm of q.arms) {
+        const own = sideTexture(w, arm.atEnd ? w.al.length : 0);
+        const to = own && (junctionOf(own) as RoadTexture | undefined);
+        if (arm.way !== w || !to || (tex && tex !== to)) continue;
+        tex = to;
+        parts.push((x, z) => tracks.onArm(arm, x, z));
+      }
+    }
+  return tex && parts.length
+    ? { tex, at: (x, z) => Math.max(...parts.map((p) => p(x, z))) }
+    : undefined;
 }
 
 /**
@@ -134,6 +219,13 @@ export function mouthTextures(
     );
     // (laid by world XZ like a side junction's pad, `sideJunctionTexture`: one asphalt with the road, no pad showing)
     return { junction: at };
+  }
+  // (an older road with a seam at the stage road's edge, `seamMouths`: its own asphalt)
+  const side = j.mouth?.way;
+  if (side && world.gen.net!.seamMouths.has(side.id)) {
+    const own = sideTexture(side, j.mouth!.atEnd ? side.al.length : 0);
+    const flat = own && (junctionOf(own) as RoadTexture | undefined);
+    if (flat) return { stage: own, junction: flat };
   }
   const q = newRoadQuery();
   world.road.query((j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2, q);
@@ -343,7 +435,11 @@ export function waySurface(
     // pavement columns (crown at 0, every <= 3.5 m)
     const cols: number[] = [];
     const span = sec.paveL + sec.paveR;
-    const nc = Math.max(2, Math.ceil(span / 3.5));
+    // (paving draped on the ground: columns as close as its junctions' triangles, halved like them, so the two meet in
+    // the same points on uneven ground)
+    const nc = net.drape
+      ? 2 ** Math.ceil(Math.log2(span / TRACK_CELL))
+      : Math.max(2, Math.ceil(span / 3.5));
     for (let k = 0; k <= nc; k++) cols.push(-sec.paveR + (span * k) / nc);
     if (!sec.oneway && !cols.some((c) => Math.abs(c) < 0.05)) {
       cols.push(0);
@@ -407,11 +503,19 @@ export function waySurface(
         ),
       };
     };
+    // (an exit / acceleration lane lies over its host's shoulder all along it, `mergeOver`)
+    const stitch = ([0, 1] as const).map((e) =>
+      w.into[e]?.tpl.mergeOver
+        ? w.merge0 && w.merge1
+          ? L / 2
+          : L
+        : MERGE_STITCH,
+    );
     const hostAt = (fr: Frame) => {
       const end =
-        w.merge0 && fr.s < MERGE_STITCH
+        w.merge0 && fr.s < stitch[0]
           ? 0
-          : w.merge1 && L - fr.s < MERGE_STITCH
+          : w.merge1 && L - fr.s < stitch[1]
             ? 1
             : undefined;
       const into = end === undefined ? null : w.into[end];
@@ -512,6 +616,8 @@ export function waySurface(
       over.push(far && { moved, past, far });
       return r;
     });
+    // (`layTracks`: a main road's tracks run on through its junctions)
+    const laid = net.wornJunctions ? laidOf(net).get(w) : undefined;
     const rowsIn = new Map<Acc, number[][]>();
     const rowOfIn = (a: Acc, m: MatId, k: number): number[] => {
       let rows = rowsIn.get(a);
@@ -525,10 +631,21 @@ export function waySurface(
             p[c * 5],
             p[c * 5 + 1],
             p[c * 5 + 2],
-            p[c * 5 + (tex ? 4 : 3)],
-            v0,
+            tex && laid && laid.turn < 0
+              ? 1 - p[c * 5 + 4]
+              : p[c * 5 + (tex ? 4 : 3)],
+            // (a paving laid in metres: the metres run on, on ways drawn the same way)
+            laid && (tex || laid.turn > 0)
+              ? v0 * laid.turn + laid.at / (tex ? texLength(tex) : TEX)
+              : v0,
           );
-          if (mouth) a.jw[v] = mouth.at(p[c * 5], p[c * 5 + 2]);
+          if (mouth) {
+            const [x, z] = [p[c * 5], p[c * 5 + 2]];
+            // (a worn edge keeps the tile's dusty rim through the mouth's plain asphalt, but not a painted edge line)
+            const worn =
+              tex && !SURFACINGS[tex].lines && net.worn?.band(w, x, z);
+            a.jw[v] = mouth.at(x, z) * (worn ? worn.clean : 1);
+          }
           return v;
         });
       }
@@ -654,6 +771,8 @@ export function waySurface(
         );
         continue;
       }
+      // (`NetworkDef.wornEdges`: the worn edge has its own side, `WornEdges.draw`)
+      if (net.worn) continue;
       slabSkirt(
         net,
         field,
@@ -704,13 +823,18 @@ export function waySurface(
       !(net.mouthHosts.has(w) && field.mouthOn(w, x, z)) &&
       field.plazaDrawn(x, z, 0) === undefined &&
       // (nor on the survey's roadbed: the street space paves it as the street it is - but not by a parkway, where the
-      // street space is clipped back, `streetSpacePoints`)
+      // street space is clipped back, `streetSpacePoints`; its end on a junction's corner runs up to that corner, no
+      // wedge of street between the two: Markwood Rd at Union Tpke)
       !(
         field.roadbed(x, z) &&
-        field.parkwayCorridor(x, z) <= -CORRIDOR_RISE_REACH
+        field.parkwayCorridor(x, z) <= -CORRIDOR_RISE_REACH &&
+        !((k === 0 || k === frames.length - 1) && cornerAt(field, w, x, z))
       )
     );
   };
+  const city = w.tpl.kerbH > 0 && w.tpl.sidewalkW > 0;
+  const decked = (fr: Frame) =>
+    w.st[fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1)] === ST_DECK;
   for (const side of [0, 1] as const) {
     const sg = side === 0 ? 1 : -1;
     const els = side === 0 ? sec.left : sec.right;
@@ -744,7 +868,14 @@ export function waySurface(
           acc.quad(face[k][a], face[k][b], face[k + 1][a], face[k + 1][b]);
           acc.quad(top[k][a], top[k][b], top[k + 1][a], top[k + 1][b]);
         }
-      } else if (e.kind === 'sidewalk') {
+      } else if (e.kind === 'sidewalk' || (e.w > 0 && city)) {
+        // (a street's planted strip and verge are the land's: on a bridge they are its sidewalk, no gap down to the
+        // deck's underside beside it, 6 880 m)
+        const planted = e.kind !== 'sidewalk';
+        if (planted && !frames.some((fr) => decked(fr))) {
+          u += e.w;
+          continue;
+        }
         const acc = tiles.at('sidewalk', mid.x, mid.z);
         const rows: number[][] = [];
         for (const fr of frames) {
@@ -766,8 +897,14 @@ export function waySurface(
         for (let k = 0; k + 1 < frames.length; k++) {
           if (!clear(k, t0, t1) || !clear(k + 1, t0, t1)) continue;
           if (gapped(k, side === 0)) continue;
+          if (planted && !(decked(frames[k]) && decked(frames[k + 1])))
+            continue;
           const [a, b] = side === 0 ? [0, 1] : [1, 0];
           acc.quad(rows[k][a], rows[k][b], rows[k + 1][a], rows[k + 1][b]);
+        }
+        if (planted) {
+          u += e.w;
+          continue;
         }
         // (its edge drop only where the strip itself is drawn)
         skirt(
@@ -1518,22 +1655,67 @@ export function meshHeight(field: NetField, x: number, z: number): number {
   );
 }
 
-/** A strip of street asphalt along rows (a -> b like `Builder.strip`), the street paving's own world-space texture. */
-export function asphaltStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
+/**
+ * A strip of paving in `mat` along rows (a -> b like `Builder.strip`), its texture in world space (m per repeat);
+ * `rise`: b's side this much higher per row (m).
+ */
+function pavingStrip(
+  tiles: Tiles,
+  mat: MatId,
+  tex: number,
+  rows: Row[],
+  a: SP,
+  b: SP,
+  rise?: number[],
+): void {
   if (rows.length < 2) return;
   const mid = rows[rows.length >> 1];
-  const acc = tiles.at('junction', mid.x, mid.z);
+  const acc = tiles.at(mat, mid.x, mid.z);
   let prev: [number, number] | undefined;
-  for (const r of rows) {
-    const [ia, ib] = [a, b].map(([off, dy, frac]) => {
+  // (b to the left of the rows' run, or to its right)
+  const across = (p: SP) => p[0] + p[2] * Math.max(...rows.map((r) => r.hw));
+  const up = across(b) < across(a);
+  rows.forEach((r, k) => {
+    const [ia, ib] = [a, b].map(([off, dy, frac], c) => {
       const l = off + frac * r.hw;
       const x = r.x + r.tz * l;
       const z = r.z - r.tx * l;
-      return acc.v(x, r.y + dy, z, x / TEX, z / TEX);
+      const y = r.y + dy + (c ? (rise?.[k] ?? 0) : 0);
+      return acc.v(x, y, z, x / tex, z / tex);
     });
-    if (prev) acc.quad(prev[1], prev[0], ib, ia);
+    if (prev) {
+      // (face up on either side of the way)
+      if (up) acc.quad(prev[1], prev[0], ib, ia);
+      else acc.quad(prev[0], prev[1], ia, ib);
+    }
     prev = [ia, ib];
-  }
+  });
+}
+
+/** A strip of street asphalt along rows, the street paving's own texture. */
+export function asphaltStrip(
+  tiles: Tiles,
+  rows: Row[],
+  a: SP,
+  b: SP,
+  rise?: number[],
+): void {
+  pavingStrip(tiles, 'junction', TEX, rows, a, b, rise);
+}
+
+/** Whether rows step down to another level (m): a structure's concrete there, never a sheet of paving. */
+export const stepsDown = (rows: Row[]): boolean =>
+  rows.some((r, k) => k > 0 && Math.abs(r.y - rows[k - 1].y) > 1);
+
+/** A strip of city sidewalk along rows, the sidewalks' own jointed slabs. */
+export function walkStrip(
+  tiles: Tiles,
+  rows: Row[],
+  a: SP,
+  b: SP,
+  rise?: number[],
+): void {
+  pavingStrip(tiles, 'sidewalk', SIDEWALK_TEX, rows, a, b, rise);
 }
 
 /** A strip of mown lawn through rows of points (the tile's own world-space grass, uv 1 per 4 m). */

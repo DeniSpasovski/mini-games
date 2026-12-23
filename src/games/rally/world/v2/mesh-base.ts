@@ -60,6 +60,7 @@ import {
   type Way,
   worldT,
 } from './network';
+import { provideNetMaterials } from './net-material';
 import { type GravelStone, type Masonry } from './types';
 
 const TILE = 256;
@@ -295,6 +296,8 @@ export const HALL_COLUMN_BACK = 0.55;
 export const HALL_COLUMN_EVERY = 7.8;
 /** A bore's end this far along from the stage road's portal shares its headwall line (`portalLine`, m). */
 export const PORTAL_LINE_REACH = 8;
+/** A raised plaza island's kerb over the paving (m, v1 plazas.ts `ISLAND_KERB`). */
+export const PLAZA_KERB = 0.15;
 /** A plaza's clip to the open cut (`cutMargin`): margin far from any cut, and the band outside its edge (m) where a
  * vertex without a paving height of its own takes the nearest. */
 export const CUT_FAR = 100;
@@ -343,6 +346,20 @@ export const LEDGE_KERB_W = 0.15;
 /** ... where the street's roadway lies this far or more under the ledge (m). */
 export const LEDGE_KERB_STEP = 0.04;
 export const LEDGE_KERB: RGB = [0.86, 0.85, 0.82];
+/** How far behind a wall's ledge a roadway still joins it to the street's asphalt that runs beside it (m). */
+export const LEDGE_ROAD_REACH = [0.6, 1.2, 1.8, 2.4];
+/** ... and an open strip this wide (m) between the two is paved over, the lanes at most this far over / under it. */
+export const LEDGE_SLIT = 2.6;
+export const LEDGE_SLIT_STEP = 0.35;
+/** ... whose outer edge meets that street's edge where the two are closer than this in height (m). */
+export const LEDGE_LIP = 0.08;
+/** ... and laps this far under it (m). */
+export const LEDGE_LAP = 0.04;
+/** A wall's top this far (m, least and most) under the street paved over it lies in a pit beside a deck (`streetOver`). */
+export const PIT_MIN = 0.5;
+export const PIT_MAX = 2.5;
+/** ... and is brought up to that street's paving, this much over it (m). */
+export const PIT_LIFT = 0.03;
 /** ... found by a road surface this far behind the cap's back edge (m). */
 export const WALK_PROBE = 1.5;
 /** A cut wall is a parapet along the street right behind it when that roadway lies within this under its top (m). */
@@ -399,16 +416,50 @@ export class Acc {
   }
 }
 
+/**
+ * Paving draped on the ground (`Network.drape`) is lit as that ground: a sliver across a small step in it stands nearly
+ * on edge, and its own normal drew it as a dark notch.
+ */
+function lightAsGround(
+  g: BufferGeometry,
+  ground: (x: number, z: number) => number,
+): void {
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  // (the slope over a few metres: a step in the ground shades no darker than the ground round it)
+  const e = 2;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    if (Math.abs(pos.getY(i) - ground(x, z)) > 0.1) continue;
+    const dx = (ground(x + e, z) - ground(x - e, z)) / (2 * e);
+    const dz = (ground(x, z + e) - ground(x, z - e)) / (2 * e);
+    const l = Math.hypot(dx, 1, dz);
+    nor.setXYZ(i, -dx / l, 1 / l, -dz / l);
+  }
+}
+
 /** The network's own materials (`materials`). */
-type NetMatId = Exclude<MatId, `road:${string}` | `roadj:${string}`>;
+type NetMatId = Exclude<
+  MatId,
+  `road:${string}` | `roadj:${string}` | keyof typeof BAKED
+>;
+/** The pavings on a baked road surface (engine/road-surface.ts): its id, layer and tone. */
+const BAKED = {
+  motorway: ['road_motorway', 2, 1],
+  // (a fork: the same asphalt with no direction, brought to the motorway's own tone)
+  junctionMw: ['road_tarmac_new_junction', 1, 1.12],
+} as const;
 
 export type MatId =
   | 'asphalt'
   | 'highway'
+  | 'motorway'
   | 'stage'
   | 'concrete_pave'
   | 'junction'
   | 'junctionHw'
+  | 'junctionMw'
   // a map's own v1 road tile (`stageRibbon`: its side ways and mouths), road-mesh.ts getRoadMaterial
   | `road:${RoadTexture}`
   // ... fading into its stage mouth's junction asphalt (the second tile) by the vertices' `jw`, as v1's side roads do
@@ -420,6 +471,7 @@ export type MatId =
   | 'edgeKerb'
   | 'kerbDirt'
   | 'vergeDirt'
+  | 'brokenEdge'
   | 'paint'
   | 'paintFresh'
   | 'underWalk'
@@ -551,9 +603,15 @@ roughnessFactor = mix( roughnessFactor, 0.96, rlCov );`,
   m.customProgramCacheKey = () => `v2-paving-litter-${amount}`;
 }
 
+function bakedMaterial(id: keyof typeof BAKED): MeshStandardMaterial {
+  const [surface, layer, tone] = BAKED[id];
+  return getRoadMaterial(surface, layer, undefined, tone);
+}
+
 let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
 /** The `mapRoadCanopy` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
+provideNetMaterials((id) => materials()[id as NetMatId]);
 function materials(): Record<NetMatId, MeshStandardMaterial> {
   if (mats && matsCanopy === mapRoadCanopy()) return mats;
   matsCanopy = mapRoadCanopy();
@@ -622,6 +680,15 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
     }),
     // the bare earth verge behind that kerb (`edgeKerb`): the terrain's dirt, blended over the grass
     vergeDirt: vergeDirtMaterial(),
+    // the asphalt's broken side and the gravel bed under it (`worn-edges.ts`)
+    brokenEdge: new MeshStandardMaterial({
+      map: getTexture('gravel'),
+      bumpMap: getTexture('gravel'),
+      bumpScale: 2,
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0,
+    }),
     // the worn paint tile of v1 / Vodno (world/road-markings.ts): blended, so a line stays soft from afar
     paint: new MeshStandardMaterial({
       map: getTexture('road_paint'),
@@ -658,6 +725,16 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
 export class Tiles {
   private map = new Map<string, Acc>();
   private gravels = new Map<string, GravelAcc>();
+  /**
+   * These tiles, with everything added to them put in the tile at (x, z): the pieces of a line broken along its way
+   * stay one mesh.
+   */
+  pinned(x: number, z: number): Tiles {
+    const view = Object.create(this) as Tiles;
+    view.at = (mat) => this.at(mat, x, z);
+    return view;
+  }
+
   /** The gravel ribbon piece of the tile at (x, z) (a surveyed stage's own: its holes in the shader). */
   gravel(
     x: number,
@@ -676,7 +753,7 @@ export class Tiles {
     if (!a) this.map.set(k, (a = new Acc()));
     return a;
   }
-  build(group: Group): void {
+  build(group: Group, ground?: (x: number, z: number) => number): void {
     const m = materials();
     for (const acc of this.gravels.values()) {
       const mesh = acc.build();
@@ -693,9 +770,13 @@ export class Tiles {
         : acc.build(
             id.startsWith('road:')
               ? getRoadMaterial(tex as RoadTexture, 1)
-              : m[id as NetMatId],
+              : id === 'motorway' || id === 'junctionMw'
+                ? bakedMaterial(id)
+                : m[id as NetMatId],
           );
       if (!mesh) continue;
+      // (a face, not paving)
+      if (ground && id !== 'brokenEdge') lightAsGround(mesh.geometry, ground);
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
       if (

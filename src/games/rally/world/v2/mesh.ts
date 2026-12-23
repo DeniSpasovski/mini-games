@@ -12,28 +12,36 @@
 
 import { Group, Material, Mesh } from 'three';
 import { plainDepthMaterial } from '../../engine/materials';
+import { texLength } from '../road-mesh';
 import { type World } from '../world';
-import { unpaved } from './network';
+import { type Junction, unpaved, type Way } from './network';
 import { type StreetSpacePoints } from './street-space-bake';
-import { Parts, Tiles } from './mesh-base';
+import { type MatId, Parts, Tiles } from './mesh-base';
 import {
   mouthOf,
   mouthSurface,
   mouthTexture,
+  junctionTracks,
   mouthTextures,
   shoulderDirt,
   sideJunctionTexture,
+  sideTexture,
   trailRibbon,
   waySurface,
 } from './mesh-ways';
 import {
   crossings,
+  dashedLines,
   deckJoints,
   paintedGores,
+  islandRings,
+  aerialLines,
   paintedMedians,
   stageLines,
   turnArrows,
   wayPaint,
+  wornLines,
+  zebras,
 } from './mesh-paint';
 import {
   goreHatches,
@@ -111,6 +119,19 @@ export {
   parapetRuns,
   pierClear,
 } from './mesh-barriers';
+export { turnTracksMesh } from './turn-tracks';
+export { mudTracksMesh } from './mud-tracks';
+
+/** The tile whose dusty rim a paving's worn edge shows (`WornEdges.draw`), and its length (m). */
+function wornRim(world: World, of: Way | Junction): [MatId, number] {
+  const tex =
+    ('al' in of
+      ? sideTexture(of)
+      : of.mouth
+        ? mouthTextures(world, of).stage
+        : sideJunctionTexture(of)) ?? 'road_tarmac';
+  return [`road:${tex}`, texLength(tex)];
+}
 
 export function* netMeshJob(
   world: World,
@@ -125,15 +146,17 @@ export function* netMeshJob(
   const parts = new Parts();
   let n = 0;
   for (const w of net.ways) {
-    if (w.internal) continue;
+    // (`NetworkDef.stageKept`: the stage road, its bridge and fences are the v1 map's own)
+    if (w.internal || (w.stage && net.stageKept)) continue;
     if (w.tpl.footpath && net.stageRibbon) trailRibbon(world, field, w, tiles);
     waySurface(net, field, w, tiles, mouthOf(world, w));
     wayPaint(net, field, w, tiles);
+    dashedLines(net, w, tiles);
     deckJoints(net, field, w, tiles);
     turnArrows(net, field, w, tiles);
     walls(net, field, w, parts, tiles);
     hallColumns(net, w, parts);
-    decks(net, field, w, parts);
+    decks(net, field, w, parts, tiles);
     medianDecks(net, w, parts);
     pairSlabs(net, w, parts);
     tunnel(net, field, w, parts, tiles);
@@ -166,12 +189,19 @@ export function* netMeshJob(
       parts,
       j.mouth ? mouthTexture(world, j) : sideJunctionTexture(j),
       j.mouth ? mouthTextures(world, j).stage : undefined,
+      junctionTracks(net, j),
     );
     // (a stage mouth has the map's own lines; a through road's mouth its crosswalk, `throughJunctions`)
-    if (!j.mouth || j.mouth.host) crossings(net, field, j, tiles);
+    // (none where the map lists its marked crossings, `zebras`)
+    if ((!j.mouth || j.mouth.host) && !net.zebras.length)
+      crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
-  for (const c of net.channels) channelSurface(field, c, tiles);
+  if (net.worn) net.worn.draw(tiles, (of) => wornRim(world, of));
+  zebras(world, net, field, tiles);
+  wornLines(net, field, tiles);
+  for (const c of net.channels)
+    channelSurface(field, c, tiles, net.leanIslands);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
   for (const u of net.under)
     underSurface(
@@ -192,10 +222,12 @@ export function* netMeshJob(
   medianBed(net, field, tiles, pads);
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
+  islandRings(net, field, tiles);
+  aerialLines(net, field, tiles);
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
   for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);
-  tiles.build(group);
+  tiles.build(group, net.drape);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
   // railings' variant first compiled mid-stage, a 0.3-1.8 s stall at ~925 m)

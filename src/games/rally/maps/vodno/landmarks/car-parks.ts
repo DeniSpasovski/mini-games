@@ -59,6 +59,8 @@ export interface Lot {
     to: number;
     both: boolean;
     middle?: { from: number; to: number; aisle: number };
+    /** Bus stands down the middle over that share of the length: broken lines along the lot, `lane` m apart (two lanes). */
+    buses?: { from: number; to: number; lane: number };
     /** Bays start only where both long edges run straight and parallel (the road-cut east end of a straight band has none). */
     straight?: boolean;
     /**
@@ -91,6 +93,8 @@ export interface Lot {
   insetLeft?: (s: number) => number;
   /** The road side's rim at `s` m along it (default: open near the road, else the rock wall). */
   rimLeft?: (s: number) => RimKind;
+  /** Where (world x, z) the slab never stands over the stage road's top, besides right beside the road: its end runs level onto other paving. */
+  level?: (x: number, z: number) => boolean;
 }
 
 /**
@@ -177,11 +181,15 @@ export const SREDNO: Lot = {
     from: 0.3,
     to: 0.95,
     both: true,
-    middle: { from: 0.3, to: 0.9, aisle: 6 },
+    // (the aerial: car bays in the middle only at the top end; the city buses turn and wait in the open half by the road)
+    middle: { from: 0.72, to: 0.9, aisle: 6 },
+    buses: { from: 0.24, to: 0.68, lane: 3.8 },
     straight: true,
   },
   // (its east end at the finish corner opens onto the road: asphalt on to the road's edge, no strip of land between)
   mouth: true,
+  // (level onto the junction's paving, finish-corner.ts)
+  level: (x) => x > 562,
 };
 export const SREDNO_BUS: Lot = {
   site: SREDNO_BUS_LOT,
@@ -1255,6 +1263,17 @@ export function wallRuns(lot: Lot, solid = false): WallRun[] {
   return runs;
 }
 
+/** `dy` over the ground `g`, but never over the stage road's top across from it (`h`; a lot well above the road is left as it is). */
+function heldTop(h: RoadHit, g: number, dy: number, ground: Ground): number {
+  const s = Math.sign(h.lat) || 1;
+  const held =
+    ground(h.x + s * EDGE_LINE * -h.tz, h.z + s * EDGE_LINE * h.tx) +
+    ROAD_TOP_LIFT +
+    Math.max(0, dy - SLAB);
+  const over = g + dy - held;
+  return over > 0 && over < ROAD_HOLD_MAX ? held : g + dy;
+}
+
 /**
  * The stage ribbon's outer edge across from a world point (`buildLot`'s road joint): that point (world x, z) and the ribbon's
  * top there (world y), or undefined with no road near.
@@ -1272,6 +1291,8 @@ export function buildLot(
   lot: Lot,
   ground: Ground,
   joint?: RoadJoint,
+  /** Takes the asphalt's faces (local, y up) instead of the kit's lot asphalt: a lot in the road's own tarmac (`lotTarmac`). */
+  tarmac?: (face: V3[]) => void,
 ): void {
   const { site } = lot;
   const baseY = ground(site.x, site.z);
@@ -1284,20 +1305,15 @@ export function buildLot(
     // (on the road's clearance line the ground is the road's own shoulder: a slab laid on it stood a ridge over the road
     // (the Vidikovec's west tip). Held to the road's top there; a lot well above the road, walled off, is left as it is.)
     const h = nearestRoad(wx, wz);
-    if (h.d < ROAD_CLEAR + ROAD_HOLD) {
-      const s = Math.sign(h.lat) || 1;
-      const top =
-        ground(h.x + s * EDGE_LINE * -h.tz, h.z + s * EDGE_LINE * h.tx) +
-        ROAD_TOP_LIFT;
-      const held = top + Math.max(0, dy - SLAB);
-      const over = g + dy - held;
-      if (over > 0 && over < ROAD_HOLD_MAX) return held - baseY;
-    }
-    return g - baseY + dy;
+    return (
+      (h.d < ROAD_CLEAR + ROAD_HOLD || lot.level?.(wx, wz)
+        ? heldTop(h, g, dy, ground)
+        : g + dy) - baseY
+    );
   };
   const up: V3 = [0, 1, 0];
   const quad = (
-    key: 'asphalt' | 'marking' | 'concrete',
+    key: 'marking' | 'concrete',
     pts: V2[],
     color: string,
     dy: number,
@@ -1309,6 +1325,10 @@ export function buildLot(
       up,
       (p) => [p[0], p[2]],
     );
+  const pave = (face: V3[]): void =>
+    tarmac
+      ? tarmac(face)
+      : l.fan('asphalt', face, LOT_ASPHALT, up, (p) => [p[0], p[2]]);
 
   // The asphalt strip.
   const K = 4;
@@ -1318,11 +1338,10 @@ export function buildLot(
   ];
   for (let i = 0; i + 1 < n; i++)
     for (let k = 0; k < K; k++)
-      quad(
-        'asphalt',
-        [row(i, k), row(i + 1, k), row(i + 1, k + 1), row(i, k + 1)],
-        LOT_ASPHALT,
-        SLAB,
+      pave(
+        [row(i, k), row(i + 1, k), row(i + 1, k + 1), row(i, k + 1)].map(
+          (p): V3 => [p[0], y(p, SLAB), p[1]],
+        ),
       );
 
   // The edge of the slab: a segment of the outline [a, b] (local), outward = away from the centre line.
@@ -1645,7 +1664,7 @@ export function buildLot(
           (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) -
           (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]);
         if (up1 < 0) q.reverse();
-        l.fan('asphalt', q, LOT_ASPHALT, up, (c) => [c[0], c[2]]);
+        pave(q);
       }
     const [cx, , cz] = pt(m / 2, k / 2);
     const skirt = (t0: V3, t1: V3): void => {
@@ -1743,7 +1762,7 @@ export function buildLot(
           (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) -
           (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]);
         if (up1 < 0) q.reverse();
-        l.fan('asphalt', q, LOT_ASPHALT, up, (c) => [c[0], c[2]]);
+        pave(q);
       }
     return true;
   }
@@ -1858,18 +1877,12 @@ export function buildLot(
     }
     const a2: V2 = [e.a[0] + an[0] * BEVEL, e.a[1] + an[1] * BEVEL];
     const b2: V2 = [e.b[0] + bn[0] * BEVEL, e.b[1] + bn[1] * BEVEL];
-    l.fan(
-      'asphalt',
-      [
-        [e.a[0], y(e.a, SLAB), e.a[1]],
-        [e.b[0], y(e.b, SLAB), e.b[1]],
-        [b2[0], y(b2, 0.04), b2[1]],
-        [a2[0], y(a2, 0.04), a2[1]],
-      ],
-      LOT_ASPHALT,
-      up,
-      (q) => [q[0], q[2]],
-    );
+    pave([
+      [e.a[0], y(e.a, SLAB), e.a[1]],
+      [e.b[0], y(e.b, SLAB), e.b[1]],
+      [b2[0], y(b2, 0.04), b2[1]],
+      [a2[0], y(a2, 0.04), a2[1]],
+    ]);
   }
 
   // Marked bays: a white line every `pitch`, depth `depth` from the edge, and the line closing the bays.
@@ -2034,6 +2047,18 @@ export function buildLot(
         prev = q;
       }
     }
+    if (bays.buses) {
+      const { from, to, lane } = bays.buses;
+      for (const d of [-lane, 0, lane])
+        for (let s = from * total; s + 2 <= to * total; s += 5) {
+          const [a, b] = [sample(s), sample(s + 2)];
+          line(
+            [a.p[0] + a.n[0] * d, a.p[1] + a.n[1] * d],
+            [b.p[0] + b.n[0] * d, b.p[1] + b.n[1] * d],
+            0.12,
+          );
+        }
+    }
     // The two middle lanes: lines across both rows, a line along each outer edge and one between the rows.
     const mid = bays.middle;
     if (mid) {
@@ -2149,7 +2174,13 @@ export function slabHeight(
   ground: (x: number, z: number) => number,
 ): (x: number, z: number) => number {
   return (x, z) => {
-    for (const lot of lots) if (onLot(lot, x, z)) return ground(x, z) + SLAB;
+    for (const lot of lots)
+      if (onLot(lot, x, z)) {
+        const g = ground(x, z);
+        return lot.level?.(x, z)
+          ? heldTop(nearestRoad(x, z), g, SLAB, ground)
+          : g + SLAB;
+      }
     return NaN;
   };
 }

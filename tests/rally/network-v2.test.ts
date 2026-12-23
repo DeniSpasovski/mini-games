@@ -64,6 +64,9 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
   const map = { ...world.map, id: stage.id };
   const ms = performance.now() - t0;
   const net = world.gen.net!;
+  // (`NetworkDef.stageKept`: the ground is the map's v1 one and the network only draws on it - the checks of ground
+  // the network owns don't apply; tests/rally/road-kept.test.ts holds such a map to its v1 drive)
+  const kept = !!map.network?.stageKept;
   const field = world.gen.netField!;
 
   test('network summary', () => {
@@ -211,7 +214,7 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     expect(shoulder).toBeGreaterThan(0);
   });
 
-  test('profiles are smooth and within grade', () => {
+  test.runIf(!kept)('profiles are smooth and within grade', () => {
     let worst = 0;
     let at = '';
     for (const w of net.ways) {
@@ -276,13 +279,15 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
           // (at its level = within ROAD_STEP: a wall between two roads further apart is the step between them)
           const o = field.sectionByOther(x, z, y, w, 0, ROAD_STEP);
           // (a way's joint end on the next way of the same road, wider there: that wall eases out to the wider
-          // one's line, mesh-walls.ts `jointStep`)
+          // one's line, mesh-walls.ts `jointStep`; the two halves of a road running through a T are such a pair)
           const end = i === 0 ? 0 : i === w.al.n - 1 ? 1 : null;
+          const node = end === null ? undefined : net.nodes.get(w.nodes[end]);
           const joint =
             end !== null &&
             !!o &&
             o.nodes.includes(w.nodes[end]) &&
-            net.nodes.get(w.nodes[end])?.kind === 'joint';
+            (node?.kind === 'joint' ||
+              (!!node?.through?.includes(w) && node.through.includes(o)));
           if (o && !joint) {
             bad++;
             if (!at)
@@ -342,6 +347,27 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     expect(bad).toEqual([]);
   });
 
+  test('a street keeps its sidewalks and surveyed width on the short block before a junction (streetAhead)', () => {
+    if (map.id !== 'jackie') return;
+    const width = (id: string) => {
+      const { paveL, paveR, left, right } = net.ways.find(
+        (w) => w.id === id,
+      )!.sec;
+      const walk = (es: { kind: string }[]) =>
+        es.some((e) => e.kind === 'sidewalk');
+      return [paveL + paveR, walk(left), walk(right)];
+    };
+    // Grenfell St's 32 m block, Markwood Rd's 44 m one, Myrtle Ave's one lane each way and parking
+    expect(width('5704060.1')).toEqual([expect.closeTo(9.05, 1), true, true]);
+    expect(width('5705431.1')).toEqual([expect.closeTo(10, 1), true, true]);
+    expect(width('732709802.3')).toEqual([expect.closeTo(10.5, 1), true, true]);
+    // no sidewalk along Cypress Ave's bank to the parkway
+    expect(width('46869121.3')).toEqual([
+      expect.closeTo(11.93, 1),
+      true,
+      false,
+    ]);
+  });
   test('every merge end runs onto its host road at its level', () => {
     let merges = 0;
     let bad = 0;
@@ -525,134 +551,137 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     expect(tunnelWide).toBe(0);
   });
 
-  test('road slab: the drawn terrain sinks under the pavement, the verge drops at kerbless edges, skirts drawn', () => {
-    // main's road-slab rules on v2 sections (NetField.meshSink): full SLAB_SINKS.asphalt from 1 m inside the edge,
-    // a shallow drop just past a kerbless edge, nothing far out; physics (`ground`) keeps the uncut land
-    const w = net.stage;
-    const fr = { x: 0, z: 0, tx: 0, tz: 0 };
-    let inside = 0;
-    let insideBad = 0;
-    let edgeBad = 0;
-    let edgeAt = '';
-    let n = 0;
-    for (let i = 2; i < w.al.n - 2; i += 7) {
-      if (w.st[i] === ST_DECK || w.st[i] === ST_TUNNEL) continue;
-      const s = w.al.s[i];
-      if (s < w.cut0 + 5 || s > w.al.length - w.cut1 - 5) continue;
-      pointAt(w.al, s, fr);
-      // (section laterals: the stage pavement is narrowed to its surveyed width per station)
-      const at = (t: number): [number, number] => [
-        fr.x + fr.tz * worldT(w, i, 0, t),
-        fr.z - fr.tx * worldT(w, i, 0, t),
-      ];
-      const mid = Math.min(1.5, (w.sec.paveL * scaleAt(w, i)) / 2);
-      const [xi, zi] = at(w.sec.paveL - mid);
-      n++;
-      // (the v2 slab's own sink: a map's `terrain.meshSink` - Vodno's lots - may sink the drawn land deeper)
-      const si = field.meshSink(xi, zi);
-      inside = Math.max(inside, si);
-      if (si < (w.tpl.sink ?? SLAB_SINKS.asphalt) - 1e-6 && mid >= 1)
-        insideBad++;
-      if (w.sec.left[0]?.kind !== 'kerb') {
-        const [xe, ze] = at(w.sec.paveL + 0.1);
-        const se = field.meshSink(xe, ze);
-        // past the edge: only the verge drop, unless another pavement, a paved gap or a junction's / plaza's paving lies there
-        const inJunction =
-          net.junctions.some((j) => inPolygon(j.poly, xe, ze)) ||
-          field.gapPaved(xe, ze) ||
-          field.plazaDrawn(xe, ze, 0) !== undefined;
-        // (or a step: land 0.6 m further out lies STEP_MIN lower, the drawn land drops to it - NetField.stepCut)
-        const [xo, zo] = at(w.sec.paveL + 0.7);
-        const step = field.ground(xe, ze) - field.ground(xo, zo) > 0.3;
-        // (or a wall face's cut: a median barrier beside the edge, the land at its foot drops to the low side)
-        const held = field.wallCut(xe, ze) >= se - 1e-6;
-        // (or a raised planting bed's edge, `medianBeds`: the median Jersey holds the bed, the land at its toe stays
-        // under the pavement edge and the bed's lawn lies over it)
-        const bed = net.medianBedRise(w, i) > 0;
-        if (
-          !bed &&
-          se > 0.0401 &&
-          !step &&
-          !held &&
-          !inJunction &&
-          !field.pavedByOther(xe, ze, w.y[i], w, 0.2, 3)
-        ) {
-          edgeBad++;
-          edgeAt ||= `${s.toFixed(0)} m (${xe.toFixed(1)}, ${ze.toFixed(1)}) sink ${se.toFixed(3)}`;
+  test.runIf(!kept)(
+    'road slab: the drawn terrain sinks under the pavement, the verge drops at kerbless edges, skirts drawn',
+    () => {
+      // main's road-slab rules on v2 sections (NetField.meshSink): full SLAB_SINKS.asphalt from 1 m inside the edge,
+      // a shallow drop just past a kerbless edge, nothing far out; physics (`ground`) keeps the uncut land
+      const w = net.stage;
+      const fr = { x: 0, z: 0, tx: 0, tz: 0 };
+      let inside = 0;
+      let insideBad = 0;
+      let edgeBad = 0;
+      let edgeAt = '';
+      let n = 0;
+      for (let i = 2; i < w.al.n - 2; i += 7) {
+        if (w.st[i] === ST_DECK || w.st[i] === ST_TUNNEL) continue;
+        const s = w.al.s[i];
+        if (s < w.cut0 + 5 || s > w.al.length - w.cut1 - 5) continue;
+        pointAt(w.al, s, fr);
+        // (section laterals: the stage pavement is narrowed to its surveyed width per station)
+        const at = (t: number): [number, number] => [
+          fr.x + fr.tz * worldT(w, i, 0, t),
+          fr.z - fr.tx * worldT(w, i, 0, t),
+        ];
+        const mid = Math.min(1.5, (w.sec.paveL * scaleAt(w, i)) / 2);
+        const [xi, zi] = at(w.sec.paveL - mid);
+        n++;
+        // (the v2 slab's own sink: a map's `terrain.meshSink` - Vodno's lots - may sink the drawn land deeper)
+        const si = field.meshSink(xi, zi);
+        inside = Math.max(inside, si);
+        if (si < (w.tpl.sink ?? SLAB_SINKS.asphalt) - 1e-6 && mid >= 1)
+          insideBad++;
+        if (w.sec.left[0]?.kind !== 'kerb') {
+          const [xe, ze] = at(w.sec.paveL + 0.1);
+          const se = field.meshSink(xe, ze);
+          // past the edge: only the verge drop, unless another pavement, a paved gap or a junction's / plaza's paving lies there
+          const inJunction =
+            net.junctions.some((j) => inPolygon(j.poly, xe, ze)) ||
+            field.gapPaved(xe, ze) ||
+            field.plazaDrawn(xe, ze, 0) !== undefined;
+          // (or a step: land 0.6 m further out lies STEP_MIN lower, the drawn land drops to it - NetField.stepCut)
+          const [xo, zo] = at(w.sec.paveL + 0.7);
+          const step = field.ground(xe, ze) - field.ground(xo, zo) > 0.3;
+          // (or a wall face's cut: a median barrier beside the edge, the land at its foot drops to the low side)
+          const held = field.wallCut(xe, ze) >= se - 1e-6;
+          // (or a raised planting bed's edge, `medianBeds`: the median Jersey holds the bed, the land at its toe stays
+          // under the pavement edge and the bed's lawn lies over it)
+          const bed = net.medianBedRise(w, i) > 0;
+          if (
+            !bed &&
+            se > 0.0401 &&
+            !step &&
+            !held &&
+            !inJunction &&
+            !field.pavedByOther(xe, ze, w.y[i], w, 0.2, 3)
+          ) {
+            edgeBad++;
+            edgeAt ||= `${s.toFixed(0)} m (${xe.toFixed(1)}, ${ze.toFixed(1)}) sink ${se.toFixed(3)}`;
+          }
         }
       }
-    }
-    console.info(
-      `[${map.id}] slab sink: ${n} samples, ${insideBad} shallow inside, ${edgeBad} deep past the edge ${edgeAt}`,
-    );
-    expect(n).toBeGreaterThan(50);
-    // (a gravel stage sinks deeper: its potholes and ruts, `Template.sink`)
-    const sink = w.tpl.sink ?? SLAB_SINKS.asphalt;
-    expect(inside).toBeCloseTo(sink, 5);
-    expect(insideBad).toBe(0);
-    expect(edgeBad).toBe(0);
-    // the skirt: the slab's side below each kerbless pavement edge - SKIRT_DEPTH down, SKIRT_W out, not the old
-    // 0.45 m body; left out where its toe lies on another way's pavement
-    let rows = 0;
-    let closed = 0;
-    let under = 0;
-    let underAt = '';
-    for (const s of [0, 1] as const) {
-      if ((s === 0 ? w.sec.left : w.sec.right)[0]?.kind === 'kerb') continue;
-      for (let d = w.cut0 + 2; d < w.al.length - w.cut1 - 2; d += 23) {
-        const r = skirtRow(net, field, w, d, s === 0);
-        rows++;
-        // (beside the paved median, `medianGores`, the edge runs on into its paving: closed by design)
-        const j = Math.round(d / (w.al.length / (w.al.n - 1)));
-        const median = s === 0 && (w.medianEdge?.gap[j] ?? 0) > 0;
-        if (!r.open && !median) closed++;
-        expect(r.edge[1] - r.toe[1]).toBeCloseTo(SKIRT_DEPTH, 6);
-        expect(
-          Math.hypot(r.toe[0] - r.edge[0], r.toe[2] - r.edge[2]),
-        ).toBeCloseTo(SKIRT_W, 3);
-        // the toe lies under the drawn verge (the terrain mesh covers it)
-        // (on the ground, no wall on that side: a deck / wall face has its own side)
-        const k = Math.round(d / (w.al.length / (w.al.n - 1)));
-        const bare =
-          w.st[k] !== ST_DECK &&
-          w.st[k] !== ST_TUNNEL &&
-          w.wall[s][k] === WALL_NONE;
-        // (the city street space paved there is drawn too)
-        const drawn = Math.max(
-          world.gen.meshHeight(r.toe[0], r.toe[2]),
-          field.underDrawn(r.toe[0], r.toe[2]) ?? -Infinity,
-        );
-        // (over land more than 0.1 m lower - a step - the slab side goes on as a face down to it, up to 4 m)
-        const faced = drawn < r.toe[1] - 0.1 && drawn > r.toe[1] - 4;
-        if (r.open && bare && !faced && drawn < r.toe[1] - 0.01) {
-          under++;
-          underAt ||= `${d.toFixed(0)} m side ${s}: toe ${r.toe[1].toFixed(2)} drawn ${drawn.toFixed(2)}`;
+      console.info(
+        `[${map.id}] slab sink: ${n} samples, ${insideBad} shallow inside, ${edgeBad} deep past the edge ${edgeAt}`,
+      );
+      expect(n).toBeGreaterThan(50);
+      // (a gravel stage sinks deeper: its potholes and ruts, `Template.sink`)
+      const sink = w.tpl.sink ?? SLAB_SINKS.asphalt;
+      expect(inside).toBeCloseTo(sink, 5);
+      expect(insideBad).toBe(0);
+      expect(edgeBad).toBe(0);
+      // the skirt: the slab's side below each kerbless pavement edge - SKIRT_DEPTH down, SKIRT_W out, not the old
+      // 0.45 m body; left out where its toe lies on another way's pavement
+      let rows = 0;
+      let closed = 0;
+      let under = 0;
+      let underAt = '';
+      for (const s of [0, 1] as const) {
+        if ((s === 0 ? w.sec.left : w.sec.right)[0]?.kind === 'kerb') continue;
+        for (let d = w.cut0 + 2; d < w.al.length - w.cut1 - 2; d += 23) {
+          const r = skirtRow(net, field, w, d, s === 0);
+          rows++;
+          // (beside the paved median, `medianGores`, the edge runs on into its paving: closed by design)
+          const j = Math.round(d / (w.al.length / (w.al.n - 1)));
+          const median = s === 0 && (w.medianEdge?.gap[j] ?? 0) > 0;
+          if (!r.open && !median) closed++;
+          expect(r.edge[1] - r.toe[1]).toBeCloseTo(SKIRT_DEPTH, 6);
+          expect(
+            Math.hypot(r.toe[0] - r.edge[0], r.toe[2] - r.edge[2]),
+          ).toBeCloseTo(SKIRT_W, 3);
+          // the toe lies under the drawn verge (the terrain mesh covers it)
+          // (on the ground, no wall on that side: a deck / wall face has its own side)
+          const k = Math.round(d / (w.al.length / (w.al.n - 1)));
+          const bare =
+            w.st[k] !== ST_DECK &&
+            w.st[k] !== ST_TUNNEL &&
+            w.wall[s][k] === WALL_NONE;
+          // (the city street space paved there is drawn too)
+          const drawn = Math.max(
+            world.gen.meshHeight(r.toe[0], r.toe[2]),
+            field.underDrawn(r.toe[0], r.toe[2]) ?? -Infinity,
+          );
+          // (over land more than 0.1 m lower - a step - the slab side goes on as a face down to it, up to 4 m)
+          const faced = drawn < r.toe[1] - 0.1 && drawn > r.toe[1] - 4;
+          if (r.open && bare && !faced && drawn < r.toe[1] - 0.01) {
+            under++;
+            underAt ||= `${d.toFixed(0)} m side ${s}: toe ${r.toe[1].toFixed(2)} drawn ${drawn.toFixed(2)}`;
+          }
         }
       }
-    }
-    console.info(
-      `[${map.id}] skirt rows ${rows}, ${closed} on other paving, ${under} toes in the air ${underAt}`,
-    );
-    expect(rows).toBeGreaterThan(100);
-    expect(under).toBeLessThan(rows * 0.02);
-    expect(closed).toBeLessThan(rows / 2);
-    // a survey plaza's paving meets a slab top / a junction's paving at its level (the shared-edge hold): no step
-    // over 5 cm, but where the paving lies between two structures that disagree
-    const edges = field.plazaEdgeSteps();
-    const steps = edges.filter((e) => !e.between && e.step > 0.05);
-    console.info(
-      `[${map.id}] plaza edges ${edges.length}, ${edges.filter((e) => e.between).length} between disagreeing structures, ${steps.length} steps > 5 cm ${steps
-        .slice(0, 3)
-        .map((e) => `${e.x},${e.z} ${e.step.toFixed(2)}`)
-        .join(' | ')}`,
-    );
-    if (net.plazas.length) expect(edges.length).toBeGreaterThan(100);
-    // (disagreeing structures stay rare: a junction / slab rule that drifts shows up here, not as exemptions)
-    expect(edges.filter((e) => e.between).length).toBeLessThanOrEqual(
-      edges.length * 0.1,
-    );
-    expect(steps).toEqual([]);
-  });
+      console.info(
+        `[${map.id}] skirt rows ${rows}, ${closed} on other paving, ${under} toes in the air ${underAt}`,
+      );
+      expect(rows).toBeGreaterThan(100);
+      expect(under).toBeLessThan(rows * 0.02);
+      expect(closed).toBeLessThan(rows / 2);
+      // a survey plaza's paving meets a slab top / a junction's paving at its level (the shared-edge hold): no step
+      // over 5 cm, but where the paving lies between two structures that disagree
+      const edges = field.plazaEdgeSteps();
+      const steps = edges.filter((e) => !e.between && e.step > 0.05);
+      console.info(
+        `[${map.id}] plaza edges ${edges.length}, ${edges.filter((e) => e.between).length} between disagreeing structures, ${steps.length} steps > 5 cm ${steps
+          .slice(0, 3)
+          .map((e) => `${e.x},${e.z} ${e.step.toFixed(2)}`)
+          .join(' | ')}`,
+      );
+      if (net.plazas.length) expect(edges.length).toBeGreaterThan(100);
+      // (disagreeing structures stay rare: a junction / slab rule that drifts shows up here, not as exemptions)
+      expect(edges.filter((e) => e.between).length).toBeLessThanOrEqual(
+        edges.length * 0.1,
+      );
+      expect(steps).toEqual([]);
+    },
+  );
 
   test('survey: real roadbed widths and spot heights, never near a tunnel', () => {
     const sv = map.network!.data;
@@ -894,7 +923,7 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     if (wallM > 0) expect(covered / wallM).toBeGreaterThan(0.6);
   });
 
-  test('the stage road surface is the physics surface', () => {
+  test.runIf(!kept)('the stage road surface is the physics surface', () => {
     const r = world.road;
     let worst = 0;
     for (let d = 20; d < r.length - 20; d += 37) {

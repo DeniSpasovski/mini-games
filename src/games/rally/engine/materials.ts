@@ -1,4 +1,3 @@
-import { crewSuitMaterial } from './crew-suit-material';
 import {
   Color,
   DoubleSide,
@@ -47,13 +46,13 @@ export type MaterialId =
   | 'people'
   | 'people_flag'
   | 'crew_gloss'
-  | 'crew_suit'
   | 'flag'
   | 'fan_flag'
   | 'chevron'
   | 'chevron_us'
   | 'chevron_w18'
   | 'us_signs'
+  | 'mk_motorway_signs'
   | 'reflector'
   | 'lamp_lens'
   | 'vehicle'
@@ -367,10 +366,6 @@ export function getMaterial(id: MaterialId): Material {
     case 'people_flag':
       m = peopleFlagMaterial();
       break;
-    case 'crew_suit':
-      // The race suit of a car's crew (builders/crew-suit.ts): vertex colours under its folds and shading maps.
-      m = crewSuitMaterial();
-      break;
     case 'crew_gloss':
       // Painted helmet shells of a car's crew (builders/crew-helmet.ts): vertex colours under a gloss.
       m = new MeshStandardMaterial({
@@ -451,8 +446,9 @@ export function getMaterial(id: MaterialId): Material {
       addNightGlow(m as MeshStandardMaterial, 'sheeting');
       break;
     case 'us_signs':
+    case 'mk_motorway_signs':
       m = new MeshStandardMaterial({
-        map: getTexture('us_signs'),
+        map: getTexture(id),
         roughness: 0.55,
         alphaTest: 0.5,
       });

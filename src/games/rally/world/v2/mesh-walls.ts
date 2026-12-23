@@ -34,7 +34,15 @@ import {
   LANE_WALL_W,
   LEDGE_KERB,
   LEDGE_KERB_STEP,
+  LEDGE_ROAD_REACH,
+  LEDGE_SLIT,
+  LEDGE_SLIT_STEP,
+  PIT_LIFT,
+  PIT_MAX,
+  PIT_MIN,
   LEDGE_KERB_W,
+  LEDGE_LAP,
+  LEDGE_LIP,
   LEDGE_SINK,
   LOW_CAP,
   MASONRY,
@@ -69,7 +77,14 @@ import {
 } from './mesh-base';
 import { markings, paintStrip } from './mesh-paint';
 import { pastHeadwall, portalCross } from './mesh-tunnels';
-import { asphaltStrip, lawnStrip, lawnToLand, meshHeight } from './mesh-ways';
+import {
+  asphaltStrip,
+  lawnStrip,
+  lawnToLand,
+  meshHeight,
+  stepsDown,
+  walkStrip,
+} from './mesh-ways';
 import { jerseyOnFill } from './mesh-barriers';
 import { Noise2D } from '../../../../shared/noise';
 import { hash3 } from '../../../../shared/rng';
@@ -742,9 +757,16 @@ function jointStep(
   kind: number,
 ): { dt: number; dTop: number } | undefined {
   const nd = net.nodes.get(w.nodes[end]);
-  if (!nd || nd.kind !== 'joint' || nd.ends.length !== 2) return undefined;
+  // (the two halves of a road running on through a T meet as at a joint, on the side no road joins)
+  const ends =
+    net.wallsPastMouths && nd?.through?.includes(w)
+      ? nd.ends.filter((e) => nd.through!.includes(e.way))
+      : nd?.kind === 'joint'
+        ? nd.ends
+        : [];
+  if (ends.length !== 2) return undefined;
   if (end ? w.merge1 : w.merge0) return undefined;
-  const o = nd.ends.find((e) => e.way !== w);
+  const o = ends.find((e) => e.way !== w);
   if (!o) return undefined;
   const q = o.way;
   const qs = ((end === 1) !== o.atEnd ? side : 1 - side) as 0 | 1;
@@ -769,10 +791,75 @@ function jointStep(
   };
   // (a tunnel wall's top is the slab's)
   const tunnel = w.st[iw] === ST_TUNNEL || q.st[iq] === ST_TUNNEL;
+  // (nor does it ease to one under a street bridge, on down there: no dip in the coping before the bridge)
+  const under = net.measuredWays().some((m) => {
+    const x = w.al.x[iw];
+    const z = w.al.z[iw];
+    return m.al.x.some((mx, k) => Math.hypot(mx - x, m.al.z[k] - z) < 15);
+  });
   return {
     dt: Math.max(0, line(q, iq, qs) - line(w, iw, side)),
-    dTop: tunnel ? 0 : (top(q, iq, qs) - top(w, iw, side)) / 2,
+    dTop: tunnel || under ? 0 : (top(q, iq, qs) - top(w, iw, side)) / 2,
   };
+}
+
+/**
+ * The city street's level over a cut wall's top that lies in a pit under it, open to the sky: the wall comes out from
+ * under a deck there and still stands at the soffit's height. -Infinity elsewhere.
+ */
+function streetOver(
+  field: NetField,
+  fr: Frame,
+  t: number,
+  sg: number,
+  top: number,
+): number {
+  let level = -Infinity;
+  let n = 0;
+  for (const o of [WALL_BACK * 0.4, WALL_BACK * 0.7, WALL_BACK]) {
+    const [x, z] = lat(fr, t + sg * o);
+    const over = field.top(x, z);
+    if (over && over.h > top + PIT_MIN) return -Infinity;
+    const h = field.underDrawn(x, z);
+    if (h === undefined) continue;
+    if (h < top + PIT_MIN || h > top + PIT_MAX) return -Infinity;
+    level = Math.max(level, h);
+    n++;
+  }
+  if (n < 2) return -Infinity;
+  // (beside a street bridge's end that street is paved over it)
+  return field.net.bridgeEndStreet(...lat(fr, t))
+    ? level - PIT_LIFT
+    : level + PIT_LIFT;
+}
+
+/** A wall under a street bridge's end stops this far under its road (m): the crossing street may lie lower there. */
+const WALL_UNDER_STREET = 1.1;
+/** That bridge's deck reaches this far past its first / last deck sample (m). */
+const DECK_LAP = 1.5;
+
+/** The road level of the street bridge of measured width (patch `sideWidths`) over (x, z), undefined elsewhere. */
+function deckOver(net: Network, x: number, z: number): number | undefined {
+  for (const q of net.measuredWays()) {
+    const edges = net.deckEdges(q);
+    if (!edges) continue;
+    for (const [a, b] of runsOf(q.st, ST_DECK))
+      for (let i = a; i <= b; i++) {
+        const dx = x - q.al.x[i];
+        const dz = z - q.al.z[i];
+        const along = dx * q.al.tx[i] + dz * q.al.tz[i];
+        const t = dx * q.al.tz[i] - dz * q.al.tx[i];
+        if (t > edges[0] || t < -edges[1]) continue;
+        const step = q.al.s[Math.min(i + 1, q.al.n - 1)] - q.al.s[i] || 2;
+        if (
+          along < (i === a ? -DECK_LAP : -step / 2 - 0.05) ||
+          along > (i === b ? DECK_LAP : step / 2 + 0.05)
+        )
+          continue;
+        return net.surfaceAt(q, i, 0, 0);
+      }
+  }
+  return undefined;
 }
 
 export function walls(
@@ -825,6 +912,8 @@ export function walls(
         const inner: { x: number; z: number; bot: number; top: number }[] = [];
         const rear: { x: number; z: number; bot: number; top: number }[] = [];
         const cap: Row[] = [];
+        // (per row: brought up to the street over it, `streetOver`)
+        const raised: boolean[] = [];
         // (a fill wall next to a deck starts where its parapet ends - one coping, no end face between the two)
         const deck0 = kind === WALL_FILL && i0 > 0 && w.st[i0 - 1] === ST_DECK;
         const deck1 =
@@ -965,6 +1054,22 @@ export function walls(
                   E,
                   underStreets(field, w, ...lat(fr, tWall + v + sg * o), top),
                 );
+            // (past the edge of the deck it runs under: up to the street behind it again, no pit in the pavement beside
+            // the bridge's sidewalk, 6 860 m)
+            const over =
+              w.wallLane[side][kk] || wingRun
+                ? -Infinity
+                : streetOver(field, fr, tWall + v, sg, top);
+            raised.push(over > top);
+            top = Math.max(top, over);
+            // (under a street bridge's corner the crossing street is paved over it, `streetApron`: none of its stones in
+            // those lanes, Park Lane's bridge 6 850 m)
+            if (!w.wallLane[side][kk] && w.st[kk] !== ST_TUNNEL)
+              for (const o of [0, WALL_BACK]) {
+                const deck = deckOver(net, ...lat(fr, tWall + v + sg * o));
+                if (deck !== undefined && Math.abs(deck - top) < 1.5)
+                  top = Math.min(top, deck - WALL_UNDER_STREET);
+              }
             face.push({ x, z, bot: E - 0.3, top });
             // the back of the coping drops to the land it holds (a lane wall is a thin body in the gap)
             const back = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
@@ -1095,6 +1200,7 @@ export function walls(
         // (a street or its sidewalk just behind the cap, at the cap's level: the cap is that pavement)
         // (a street's asphalt behind it, not a sidewalk: the cap is that street's paving out to the coping)
         const street: boolean[] = [];
+        const levelAt = cap.map(() => Infinity);
         const paved = cap.map((r, k) => {
           street[k] = false;
           if (!ledge) return false;
@@ -1109,7 +1215,8 @@ export function walls(
           const hit = field.top(r.x + r.tz * off, r.z - r.tx * off);
           // (at the cap's level only: a coping rising above the street behind it stays the wall's own stone, no pale
           // slab sloping up from the sidewalk - Myrtle Ave's NE corner)
-          const level = !!hit && Math.abs(hit.h - r.y) < WALL_STREET_LEVEL;
+          if (hit) levelAt[k] = Math.abs(hit.h - r.y);
+          const level = levelAt[k] < WALL_STREET_LEVEL;
           // (a city street's trench only: along the parkway's cut the top is a sidewalk, Queens Blvd 7 600 m)
           street[k] =
             !isLimited(w) && !!hit && hit.surface.startsWith('asphalt');
@@ -1117,6 +1224,11 @@ export function walls(
             return level || !hit || hit.h > r.y - WALL_STREET_KERB;
           return level;
         });
+        // (one sample a little further off that level, between two that are on it, is the same pavement: no lone block of
+        // the wall's stone in it, the bridge at 6 850 m)
+        for (let k = 1; k < cap.length - 1; k++)
+          if (!paved[k] && paved[k - 1] && paved[k + 1])
+            paved[k] = levelAt[k] < WALL_STREET_LEVEL * 2;
         const carriedAt = (k: number) => paved[k];
         // (a street's roadway right behind the coping: the pavement stops at it - a ledge as wide as the land between,
         // never a slab over that street's lanes and edge line, Kew Gardens 6 950 m)
@@ -1140,25 +1252,79 @@ export function walls(
         });
         // (... on the survey's own roadbed there is no ledge: the street's asphalt runs out to the coping, Union Tpke
         // 7 150 m)
-        const onRoad = cap.map((r, k) => {
+        const at = (k: number, off: number): [number, number] => [
+          cap[k].x + cap[k].tz * off,
+          cap[k].z - cap[k].tx * off,
+        ];
+        const onBed = cap.map((r, k) => {
           if (!paved[k]) return false;
           // (not where the wall's top steps down to another level: no sheet of asphalt down that step)
           if (
             [cap[k - 1], cap[k + 1]].some((q) => q && Math.abs(q.y - r.y) > 1)
           )
             return false;
-          const at = (off: number): [number, number] => [
-            r.x + r.tz * off,
-            r.z - r.tx * off,
-          ];
-          // (with a roadway drawn right behind it: a ledge before a strip of land stays, Highland Blvd)
-          const hit = field.top(...at(capBack[k] + sg * 0.15));
+          // (a city street's own trench: no pale strip between its wall and the street beside it, Austin St 7 140 m)
           return (
-            !!hit &&
-            ROADWAY.has(hit.surface) &&
-            field.roadbed(...at((tWall + sg * WALL_COPING + capBack[k]) / 2))
+            !isLimited(w) ||
+            field.roadbed(...at(k, (tWall + sg * WALL_COPING + capBack[k]) / 2))
           );
         });
+        const roadwayAt = (k: number, back: number) => {
+          const hit = field.top(...at(k, capBack[k] + sg * back));
+          return !!hit && ROADWAY.has(hit.surface);
+        };
+        // (with a roadway drawn right behind it: a ledge before a strip of land stays, Highland Blvd)
+        const onRoad = onBed.map(
+          (on, k) => raised[k] || (on && roadwayAt(k, 0.15)),
+        );
+        // (... and on along that street to where its lanes draw away from the wall: no pale corner left at the end, the
+        // bridge at 6 850 m)
+        for (const d of [1, -1])
+          for (let q = 1; q < cap.length; q++) {
+            const k = d > 0 ? q : cap.length - 1 - q;
+            if (onRoad[k - d] && onBed[k] && !onRoad[k])
+              onRoad[k] = LEDGE_ROAD_REACH.some((o) => roadwayAt(k, o));
+          }
+        // (its outer edge at the street's own: no lip of 2-3 cm along the lanes, a dark line at 6 930 m)
+        const lip = cap.map((r, k) => {
+          if (!onRoad[k]) return 0;
+          const hit = field.top(...at(k, capBack[k] + sg * 0.15));
+          const d = hit && ROADWAY.has(hit.surface) ? hit.h - r.y : 0;
+          return Math.abs(d) < LEDGE_LIP ? d - 0.003 : 0;
+        });
+        // (... and where the lanes draw away from the wall, on out to their edge: no slit between, the bridge at 6 885 m)
+        const beyond = cap.map((r, k) => {
+          if (!onRoad[k] || roadwayAt(k, 0.15)) return undefined;
+          for (let o = 0.25; o <= LEDGE_SLIT; o += 0.1) {
+            const hit = field.top(...at(k, capBack[k] + sg * o));
+            if (
+              hit &&
+              ROADWAY.has(hit.surface) &&
+              Math.abs(hit.h - r.y) < LEDGE_SLIT_STEP
+            )
+              return { o: o + 0.1, d: hit.h - r.y - 0.005 };
+          }
+          return undefined;
+        });
+        for (let k = 1; k < cap.length; k++) {
+          const pair = [k - 1, k];
+          if (!pair.every((q) => onRoad[q]) || !pair.some((q) => beyond[q]))
+            continue;
+          const rows = pair.map((q) => ({
+            ...cap[q],
+            x: at(q, capBack[q] - sg * 0.02)[0],
+            y: cap[q].y + lip[q],
+            z: at(q, capBack[q] - sg * 0.02)[1],
+            hw: (beyond[q]?.o ?? 0) + 0.04,
+          }));
+          asphaltStrip(
+            tiles,
+            rows,
+            [0, 0, 0],
+            [0, 0, sg],
+            pair.map((q) => beyond[q]?.d ?? 0),
+          );
+        }
         // (beyond a short ledge the body's top lies under that street: no slab edge standing out of its lanes)
         const short = capBack.map(
           (t, k) => paved[k] && Math.abs(t - tWall) < WALL_BACK - 0.05,
@@ -1187,7 +1353,7 @@ export function walls(
         for (let k = over.length - 2; k >= 0; k--)
           if (over[k + 1]) over[k] ??= beside[k];
         rear.forEach((r, k) => {
-          if (short[k]) r.top -= LEDGE_SINK;
+          if (short[k]) r.top -= LEDGE_SINK + Math.max(0, capStep[k]);
           const st = over[k];
           if (st) r.top = Math.min(r.top, st.h - LEDGE_SINK);
         });
@@ -1243,9 +1409,25 @@ export function walls(
             }
             return 0;
           });
+          // (a wall along the city's streets: its ledge is a sidewalk, in their own jointed slabs)
+          const city = cap.some((r, k) => {
+            const off = tWall + sg * WALL_BACK;
+            return (
+              paved[k] &&
+              field.underDrawn(r.x + r.tz * off, r.z - r.tx * off, true) !==
+                undefined
+            );
+          });
           // (a street behind: its asphalt, Austin St 7 140 m - the concrete was a sidewalk standing where there is none)
-          const paving = (run: Row[], a: SP, b: SP, asphalt: boolean): void => {
-            if (asphalt) asphaltStrip(tiles, run, a, b);
+          const paving = (
+            run: Row[],
+            a: SP,
+            b: SP,
+            asphalt: boolean,
+            rise?: number[],
+          ): void => {
+            if (asphalt) asphaltStrip(tiles, run, a, b, rise);
+            else if (city && !stepsDown(run)) walkStrip(tiles, run, a, b);
             else p.conc.strip(run, a, b, WALK, false);
           };
           const asphalt = (k: number) => street[k] || onRoad[k];
@@ -1316,22 +1498,34 @@ export function walls(
                 // (a street's asphalt out to the coping, `street`; a short ledge stays its own concrete strip)
                 const asph = (j: number) =>
                   onRoad[a + j] || (street[a + j] && !short[a + j]);
+                // (one paving from row to row: the last piece before the asphalt is asphalt too, no pale wedge there)
+                const piece = (q: number) => asph(q) || asph(q + 1);
                 let c = 0;
-                for (let q = 1; q <= hw.length; q++) {
-                  if (q < hw.length && asph(q) === asph(c)) continue;
-                  const sub = hw.slice(
-                    Math.max(0, c - 1),
-                    Math.min(hw.length, q + 1),
+                for (let q = 1; q < hw.length; q++) {
+                  if (q + 1 < hw.length && piece(q) === piece(c)) continue;
+                  paving(
+                    // (... lapping a hair under it, no gap between the two)
+                    hw.slice(c, q + 1).map((r, j) => ({
+                      ...r,
+                      hw: r.hw + (lip[a + c + j] ? sg * LEDGE_LAP : 0),
+                    })),
+                    [tc, 0, 0],
+                    [tc, 0, 1],
+                    piece(c),
+                    lip.slice(a + c, a + q + 1),
                   );
-                  if (sub.length >= 2)
-                    paving(sub, [tc, 0, 0], [tc, 0, 1], asph(c));
                   c = q;
                 }
                 // (the body's top beyond a short ledge: sunk under the street, with a step down at the ledge's edge)
                 b.strip(
                   hw.map((r, j) => ({
                     ...r,
-                    y: r.y - (short[a + j] ? LEDGE_SINK : 0),
+                    // (... under that street itself, where the wall stands up from it)
+                    y:
+                      r.y -
+                      (short[a + j]
+                        ? LEDGE_SINK + Math.max(0, capStep[a + j])
+                        : 0),
                   })),
                   [tc, 0, 1],
                   [tWall + back, 0, 0],
@@ -1339,6 +1533,14 @@ export function walls(
                   false,
                 );
                 b.strip(hw, [tc, 0, 1], [tc, -LEDGE_SINK, 1], capColor);
+                // (... down to a street lying further under it)
+                if (hw.some((_, j) => capStep[a + j] > LEDGE_SINK - 0.05))
+                  b.strip(
+                    hw,
+                    [tc, -LEDGE_SINK, 1],
+                    [tc, -2 * LEDGE_SINK, 1],
+                    capColor,
+                  );
                 // (a short ledge's street edge is a kerb, its stone top and face, on to the ledge's end - not only
                 // where the survey's sidewalk kerb runs: Grenfell corner 6 955 m, past the crosswalk)
                 let j0 = 0;

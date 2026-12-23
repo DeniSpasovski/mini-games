@@ -668,11 +668,20 @@ export interface PathDef {
   };
   /** No kerbs / sidewalks / lamps / crosswalks on this street (a country road inside the city-street reach, MapDef.cityStreets). */
   bare?: boolean;
+  /** Only ever seen from afar (`farPaths`, world/v2/far-paths.ts): drawn with few triangles. */
+  far?: boolean;
+  /** Its asphalt, in place of its kind's (`pathTexture`): the road it carries on. */
+  tile?: RoadTexture;
   junction?: boolean;
   /** OSM bridge=yes: an elevated deck (not carved into the terrain, drawn as a bridge mesh). */
   bridge?: boolean;
   /** OSM layer (1 = over the ground level roads, 2 = over layer 1...). Decks are lifted to clear lower layers. */
   layer?: number;
+  /**
+   * A slip road running beside its carriageway as an extra lane: there it takes the carriageway's height line, one
+   * paved surface with it.
+   */
+  levelBeside?: boolean;
   oneway?: boolean;
   lanes?: number;
   /** Road name (motorways / main roads). */

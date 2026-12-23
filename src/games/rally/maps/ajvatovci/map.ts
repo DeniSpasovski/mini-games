@@ -6,9 +6,13 @@ import type {
   LandcoverDef,
   MapDef,
   PathDef,
+  PropPlacement,
   ScatterRule,
 } from '../shared/types';
 import data from './data.json';
+import network from './network.json';
+import { withProfile } from '../../world/v2/profiles';
+import type { EdgeData, NetworkData, NetworkPatch } from '../../world/v2/types';
 import horizon from './horizon.json';
 import villageTrees from './village-trees.json';
 import { ajvatovciInfo as info } from './info';
@@ -24,6 +28,22 @@ import {
   villageBuildings,
   villagePoolPads,
 } from './village';
+import {
+  LAYBY,
+  motorwayLamps,
+  motorwayPaths,
+  motorwayPosts,
+  motorwaySigns,
+} from './motorway';
+import {
+  PATH_STREET,
+  cutNode,
+  onLine,
+  piece,
+  reversed,
+  withPathStreets,
+  withPoint,
+} from './streets';
 import { forestEdge } from '../shared/forest-edge';
 import { seedingGrass } from '../shared/seasonal-grass';
 
@@ -111,6 +131,48 @@ const summerStraw = (): ScatterRule[] =>
       season: ['summer'],
     },
   ]);
+
+/**
+ * Ilinden's gardens (the `town` cover): fruit trees, now and then a big walnut or locust well back from the street, and
+ * grass that is watered - green among the straw in July, where the open fields are dry.
+ */
+const townGardens = (): ScatterRule[] => [
+  ...(
+    [
+      ['fruit_tree', 3.2, 2.5, [0.7, 1.15]],
+      ['locust_tree', 0.5, 5, [0.6, 0.95]],
+      ['walnut_tree', 0.5, 6, [0.7, 1]],
+      ['poplar_tree', 0.2, 4, [0.7, 1]],
+      ['scrub_bush', 1.5, 2, [0.7, 1.3]],
+    ] as const
+  ).map(([asset, density, minPathDist, scale]): ScatterRule => ({
+    asset,
+    cover: ['town'],
+    density,
+    minRoadDist: 4,
+    minPathDist,
+    scale: [...scale],
+    tilt: 4,
+    sink: 0.12,
+  })),
+  ...(
+    [
+      ['spring_grass', 160, ['spring']],
+      ['grass_tuft', 105, ['autumn']],
+      ['dry_grass', 55, ['autumn']],
+      ['spring_grass', 90, ['summer']],
+      ['dry_grass', 60, ['summer']],
+    ] as const
+  ).map(([asset, density, season]): ScatterRule => ({
+    asset,
+    cover: ['town'],
+    density,
+    detail: true,
+    minRoadDist: 1,
+    scale: [0.7, 1.3],
+    season: [...season],
+  })),
+];
 
 /**
  * The drains and the canal are field ditches (`terrain.ditches`): a V about 7 m across and 1.7 m deep, 0.4 m of murky
@@ -302,7 +364,104 @@ const canalGrowth = (): ScatterRule[] => {
   ];
 };
 
-export const ajvatovciMap: MapDef = {
+/** A dirt lane is paved for its last metres on the stage road (m): no mud, no loose stones on it. */
+const STAGE_APRON = 24;
+
+/**
+ * Village lanes that are not as the open data has them, by the point theirs start at there.
+ * - `pts`: their first points, then its own from point `from` on. The lane from the northwest comes in to the main one
+ *   first, the field track 9 m further on (the data has the two the other way round). The last lay half on the lane
+ *   beside it, up to a metre above it.
+ * - `dirt`: unpaved, this wide, but for its first and last metres (`paved`: its mouth on the stage road, or the paved
+ *   lane it carries on). The data says nothing about it; v1 had them all in asphalt.
+ */
+const VILLAGE_LANES: {
+  start: [number, number];
+  pts?: number[];
+  from?: number;
+  dirt?: { width: number; paved: [number, number]; kind?: string };
+}[] = [
+  {
+    start: [1055.4, -276.1],
+    pts: [1046.3, -277.9, 1043.6, -282.8, 1040.9, -286.7, 1037.5, -290.2],
+    from: 2,
+    dirt: { width: 4, paved: [0, 0] },
+  },
+  {
+    start: [1046.3, -277.9],
+    pts: [1055.2, -276.1, 1059, -268.5, 1066.4, -258.5],
+    from: 2,
+    dirt: { width: 3, paved: [0, STAGE_APRON], kind: 'track' },
+  },
+  // the main one: two ruts from the village's edge to the square by the white pitch
+  { start: [977.4, -330.3], dirt: { width: 4.5, paved: [0, 133] } },
+  // the yard lane off it
+  { start: [1037.5, -290.2], dirt: { width: 4, paved: [0, 0] } },
+  { start: [1056, -135.2], dirt: { width: 3.5, paved: [STAGE_APRON, 0] } },
+  { start: [1304.8, -243.7], dirt: { width: 3.5, paved: [0, STAGE_APRON] } },
+  {
+    start: [1120.1, -284.1],
+    pts: [1120.1, -284.1, 1127, -288.4, 1151.5, -299.2, 1153.8, -302.2],
+    from: 3,
+  },
+];
+
+/** A line's part between two distances along it (m). */
+function between(pts: number[], from: number, to: number): number[] {
+  const out: number[] = [];
+  let s = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const [x, z] = [pts[i], pts[i + 1]];
+    const [dx, dz] = [pts[i + 2] - x, pts[i + 3] - z];
+    const l = Math.hypot(dx, dz);
+    const [a, b] = [Math.max(from, s), Math.min(to, s + l)];
+    if (b > a) {
+      const at = (d: number) => [
+        x + (dx * (d - s)) / l,
+        z + (dz * (d - s)) / l,
+      ];
+      if (!out.length) out.push(...at(a));
+      out.push(...at(b));
+    }
+    s += l;
+  }
+  return out;
+}
+
+const villageLane = (p: PathDef): PathDef[] => {
+  const lane = VILLAGE_LANES.find(
+    ({ start: [x, z] }) => Math.hypot(p.pts[0] - x, p.pts[1] - z) < 0.1,
+  );
+  if (!lane) return [p];
+  const pts = [...(lane.pts ?? []), ...p.pts.slice((lane.from ?? 0) * 2)];
+  const { dirt } = lane;
+  if (!dirt) return [{ ...p, pts }];
+  let length = 0;
+  for (let i = 2; i < pts.length; i += 2)
+    length += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  const [a, b] = [dirt.paved[0], length - dirt.paved[1]];
+  return [
+    {
+      ...p,
+      kind: dirt.kind ?? p.kind,
+      surface: 'dirt',
+      width: dirt.width,
+      pts: between(pts, a, b),
+    },
+    ...[between(pts, 0, a), between(pts, b, length)]
+      .filter((q) => q.length)
+      .map((q) => ({ ...p, pts: q })),
+  ];
+};
+
+/** Ilinden's streets (x0, z0, x1, z1), south of the A2 and the railway; the main ones have kerbs and sidewalks. */
+const ILINDEN: [number, number, number, number] = [-2350, 560, 350, 2350];
+const MAIN_STREETS = ['tertiary', 'unclassified'];
+const within = ([x0, z0, x1, z1]: number[], x: number, z: number) =>
+  x >= x0 && x <= x1 && z >= z0 && z <= z1;
+const rect = ([x0, z0, x1, z1]: number[]) => [x0, z0, x1, z0, x1, z1, x0, z1];
+
+export const ajvatovciBase: MapDef = {
   ...info,
   country: 'mk',
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
@@ -391,6 +550,12 @@ export const ajvatovciMap: MapDef = {
         poly: [250, -420, 1760, -420, 1760, 60, 250, 60],
         over: ['urban'],
       },
+      // Ilinden south of the motorway: gardens again, smaller trees (its rules at the end of `scatter`).
+      {
+        cover: 'town',
+        poly: rect(ILINDEN),
+        over: ['urban'],
+      },
     ],
     // [grass, dirt, rock, gravel]
     splat: {
@@ -401,6 +566,7 @@ export const ajvatovciMap: MapDef = {
       orchard: [0.85, 0.15, 0, 0],
       urban: [0.68, 0.2, 0, 0.12],
       garden: [0.68, 0.2, 0, 0.12],
+      town: [0.74, 0.12, 0, 0.14],
       young_orchard: [0.8, 0.2, 0, 0],
       industrial: [0.3, 0.2, 0, 0.5],
       bare: [0.1, 0.55, 0, 0.35],
@@ -476,7 +642,7 @@ export const ajvatovciMap: MapDef = {
     // The baker leaves the rest of a way the stage follows for a stretch ("branch") unjoined (`junction: false`);
     // these are joined to the stage road: the one leaving the bend at (1688, -268) (bales still block the way straight
     // on) and the street south off the village road at 3 250 m (1233, -146).
-    ...(data.paths as PathDef[]).map((p) =>
+    ...motorwayPaths(data.paths as PathDef[]).flatMap((p) =>
       p.junction === false &&
       [
         [1687.6, -268.3],
@@ -487,7 +653,11 @@ export const ajvatovciMap: MapDef = {
         ),
       )
         ? { ...p, junction: true }
-        : p,
+        : // (Ilinden's canal bridge: OSM maps its sidewalk as a foot bridge of its own, 3 m beside the street's middle.
+          // Its railings stood on the street's deck and in the mouth of the side street at its end)
+          p.kind === 'path' && p.bridge
+          ? { ...p, bridge: false }
+          : villageLane(p),
     ),
     // The road behind the start line: links the stage road to the A2 slip-road junction (the baked route starts at the line).
     {
@@ -506,7 +676,7 @@ export const ajvatovciMap: MapDef = {
     // or dug out along the road, the inside of the hairpins worn down; from the canal bridge on (the kerbed street before).
     verge: {
       from: data.routeSpans[0].to,
-      flat: ['urban', 'industrial', 'garden', 'cemetery'],
+      flat: ['urban', 'industrial', 'garden', 'town', 'cemetery'],
     },
     crown: 0.04,
     smoothing: 60,
@@ -872,6 +1042,7 @@ export const ajvatovciMap: MapDef = {
     // Summer: the grass is straw by July, a little green only where the ground stays damp (kept at the END of the list: a
     // rule inserted before it would re-roll the scatter of every rule after it).
     ...summerStraw(),
+    ...townGardens(),
   ],
   roadside: [
     // Lamps along the hill road (as on the street-view photos).
@@ -947,12 +1118,12 @@ export const ajvatovciMap: MapDef = {
       rail: 'pipe_broken',
     },
   ],
-  // The A2 motorway at the start: its carriageways get a Jersey median wall and an outer guard rail.
+  // The A2 motorway: a grass median with a steel rail along each carriageway, and one outside the hard shoulder.
   pathBarriers: {
     kinds: ['motorway'],
     minWidth: 5.5,
-    median: { kind: 'jersey', offset: 0.45 },
-    outer: { kind: 'guardrail', offset: 0.55 },
+    median: { kind: 'guardrail', offset: 0.6 },
+    outer: { kind: 'guardrail', offset: 0.6 },
     medianReach: 60,
   },
   // The A2 overpasses and the small street bridges are modern concrete bridges with steel railings (not stone).
@@ -1001,8 +1172,490 @@ export const ajvatovciMap: MapDef = {
       lateral,
       rotY: 180,
     })),
+    ...motorwayPosts(motorwayPaths(data.paths as PathDef[])),
+    ...motorwayLamps(motorwayPaths(data.paths as PathDef[])),
+    ...motorwaySigns(),
     // The bale of the corner rule (roadside above) that stands in the mouth of the side road joined in `paths`:
     // the rule drops solids on a road, so it is placed by hand to keep the way straight on blocked.
     { asset: 'hay_bale_square', along: 3703.5, lateral: -4.6, variant: 0 },
   ],
+};
+
+const net = network as unknown as NetworkData;
+
+/** The nearest v1 path within `reach` m of (x, z), of the surface asked for if one is. */
+function v1PathAt(
+  x: number,
+  z: number,
+  reach: number,
+  surface?: string,
+): PathDef | undefined {
+  let best = reach;
+  let found: PathDef | undefined;
+  for (const p of ajvatovciBase.paths ?? []) {
+    if (surface && p.surface !== surface) continue;
+    for (let i = 0; i + 3 < p.pts.length; i += 2) {
+      const [ax, az] = [p.pts[i], p.pts[i + 1]];
+      const [dx, dz] = [p.pts[i + 2] - ax, p.pts[i + 3] - az];
+      const k = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+      const t = Math.max(0, Math.min(1, k));
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      if (d < best) [best, found] = [d, p];
+    }
+  }
+  return found;
+}
+
+/**
+ * The width the v1 paths under a network edge are drawn at, the commonest along it: the walls, gardens and houses stand
+ * to it, and the v1 ribbon carries on from the edge's end. Undefined off every path.
+ */
+function v1Width(pts: number[]): number | undefined {
+  const count = new Map<number, number>();
+  for (let v = 0; v + 1 < pts.length; v += 2) {
+    const p = v1PathAt(pts[v], pts[v + 1], 1.5, 'tarmac');
+    if (!p) continue;
+    // (4.2 m is the narrowest the network takes its 5.6 m street template to)
+    const width = Math.max(4.2, p.width);
+    count.set(width, (count.get(width) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/**
+ * Lanes that leave the stage road almost along it (out of a bend, or beside it): the network has no mouth for so flat an
+ * angle. They follow their v1 path instead, whose first metres are the stage road's own mouth (`STAGE_MOUTH`).
+ */
+const FLAT_LANES = [
+  '1042656114.0',
+  '239175489.0',
+  '239175514.0',
+  '239175553.0',
+  '239175571.0',
+];
+
+/**
+ * The yard lane round the long barn (1275, -200) stays v1's own: it lies along a 1.5 m bank, which the network's paving
+ * climbed in folds.
+ */
+const YARD_LANE = { edge: '1265033535.0', at: [1269.2, -190.7] };
+
+/**
+ * The hill road the stage turns off at 3 700 m, as it lies: v1 leads it out of the stage road's line and eases it onto
+ * its own, up to 5 m off the mapped one (world/junctions.ts `straightOn`).
+ */
+const HILL_ROAD = [
+  [1687.3, -268.8],
+  [1697.7, -274.7],
+  [1708.4, -280],
+  [1716.8, -283.2],
+  [1725.5, -285.5],
+  [1734.5, -287.1],
+  [1743.6, -288.3],
+  [1756, -289.5],
+  [1765.2, -290.9],
+  [1773.9, -293.2],
+];
+
+/**
+ * Lanes drawn on their v1 path's line, not on the mapped one: Ilinden's with corners the network rounded off into a
+ * house or a garden, and two of the village's that lay on the lane beside them.
+ */
+const PATH_LANES = [
+  '239175521.3',
+  '239175499.0',
+  '660597438.0',
+  '238296527.0/0',
+  '1288240573.0',
+  '1042657602.0',
+  '697817032.0',
+  '697817039.0',
+  '1042653782.0',
+  '197926719.0',
+  '1395463182.0',
+  '238296503.0',
+  '33002123.2',
+  '660597449.0',
+];
+
+/**
+ * A knot of lanes braided over steps in the village ground (x0, z0, x1, z1): junctions a few metres apart at different
+ * heights, where the paving tore on the mapped lines. Every lane reaching into it is drawn on its v1 path too.
+ */
+const KNOT = [1000, -340, 1140, -250];
+
+/** Whether a network edge reaches into `KNOT`. */
+function inKnot(pts: number[]): boolean {
+  const [x0, z0, x1, z1] = KNOT;
+  for (let i = 0; i + 3 < pts.length; i += 2)
+    for (let t = 0; t <= 1; t += 0.05) {
+      const x = pts[i] + (pts[i + 2] - pts[i]) * t;
+      const z = pts[i + 1] + (pts[i + 3] - pts[i + 1]) * t;
+      if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return true;
+    }
+  return false;
+}
+
+/**
+ * Whether the v1 map has tarmac under most of a network edge. Its dirt village lanes, and a lane it has no road for, stay as
+ * they are: the network would draw them as asphalt, and they drive as the v1 ground.
+ */
+function onV1Tarmac(pts: number[]): boolean {
+  let on = 0;
+  let all = 0;
+  for (let v = 0; v + 3 < pts.length; v += 2) {
+    const [x0, z0, x1, z1] = pts.slice(v, v + 4);
+    const n = Math.max(1, Math.floor(Math.hypot(x1 - x0, z1 - z0) / 4));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      const p = v1PathAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 2.5);
+      if (p?.surface === 'tarmac') on++;
+      all++;
+    }
+  }
+  return on * 2 > all;
+}
+
+/** Farm tracks and foot paths: the network does not draw them, they stay the v1 map's own. */
+const V1_KINDS = ['track', 'path', 'footway'];
+
+/** Whether a lane that ends at (x, z) comes in to an edge there: to a slip road only at its ends. */
+function meets({ pts, kind }: EdgeData, x: number, z: number): boolean {
+  if (!kind.startsWith('motorway')) return onLine(pts, x, z, 0.5);
+  return [0, pts.length - 2].some(
+    (k) => Math.hypot(pts[k] - x, pts[k + 1] - z) < 0.5,
+  );
+}
+
+/** A plain street's tag set: nothing the open data says about it. */
+const PLAIN_TAGS = net.tagSets.findIndex((t) => !Object.keys(t).length);
+
+/**
+ * An edge without its bridges: the v1 map has its own there, and the network's deck stood over them. The road runs up to
+ * each end of one and hands over to its v1 deck in line.
+ */
+function offBridges(e: EdgeData): EdgeData[] {
+  const isBridge = (set: number) => !!net.tagSets[set].bridge;
+  if (!e.tags.some(([, set]) => isBridge(set))) return [e];
+  const out: EdgeData[] = [];
+  const segments = e.pts.length / 2 - 1;
+  let from = 0;
+  const cut = (to: number) => {
+    if (to > from)
+      out.push(
+        piece(e, `${e.id}/${out.length}`, from, to, [
+          from ? cutNode() : e.nodes[0],
+          to < segments ? cutNode() : e.nodes[1],
+        ]),
+      );
+  };
+  e.tags.forEach(([at, set], i) => {
+    if (!isBridge(set)) return;
+    cut(at);
+    from = e.tags[i + 1]?.[0] ?? segments;
+  });
+  cut(segments);
+  return out;
+}
+
+/** The A2 and its slip roads: the network draws them at their template's own width. */
+const isMotorway = (e: EdgeData) => e.kind.startsWith('motorway');
+
+/** The frontage street along the A2: it keeps its line (the network would move it off the A2 into the gardens). */
+const A2_FRONTAGE = [4, 5, 6, 7].map((i) => `33001984.${i}`);
+
+/** A street of Ilinden's. */
+const inIlinden = (e: EdgeData): boolean => within(ILINDEN, e.pts[0], e.pts[1]);
+
+const cutEdges = net.edges
+  .map((e) => (e.id === LAYBY ? { ...e, kind: 'motorway_link' } : e))
+  .flatMap((e) => (inIlinden(e) || isMotorway(e) ? offBridges(e) : [e]));
+
+/** The edges the network does not draw: v1's own tracks and bridges, and the lanes drawn on their v1 path's line. */
+const v1Edges = new Set(
+  cutEdges
+    .filter(
+      (e) =>
+        V1_KINDS.includes(e.kind) ||
+        FLAT_LANES.includes(e.id) ||
+        e.id === YARD_LANE.edge ||
+        PATH_LANES.includes(e.id) ||
+        e.tags.some(([, set]) => net.tagSets[set].bridge) ||
+        // (the A2's v1 paving is laid on the same lines: motorway.ts)
+        (!isMotorway(e) && !onV1Tarmac(e.pts)) ||
+        inKnot(e.pts),
+    )
+    .map((e) => e.id),
+);
+
+const isDrawn = (e: EdgeData): boolean => !v1Edges.has(e.id);
+
+/** The v1 map's paved roads that can be network streets, with their number among its paths. */
+const pavedPaths = (ajvatovciBase.paths ?? [])
+  .map((p, i) => ({ p, i }))
+  .filter(
+    ({ p }) =>
+      p.surface === 'tarmac' &&
+      !p.bridge &&
+      p.width >= 4 &&
+      !p.kind.startsWith('motorway') &&
+      !(p.pts[0] === YARD_LANE.at[0] && p.pts[1] === YARD_LANE.at[1]),
+  );
+
+/** A lane left to v1 comes in to a network street on its last metres as the network's own (m): up to, at least. */
+const MOUTH = 16;
+const MOUTH_MIN = 10;
+
+/** The first MOUTH m of a line (under half of a short one: its other end may have a mouth too), undefined if too short. */
+function mouthLine(pts: number[]): number[] | undefined {
+  let all = 0;
+  for (let i = 2; i < pts.length; i += 2)
+    all += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  const to = Math.min(MOUTH, all / 2 - 1);
+  if (to < MOUTH_MIN) return undefined;
+  let length = 0;
+  for (let i = 2; i < pts.length; i += 2) {
+    const [x, z] = [pts[i - 2], pts[i - 1]];
+    const l = Math.hypot(pts[i] - x, pts[i + 1] - z);
+    if (length + l >= to) {
+      const k = (to - length) / l;
+      return [
+        ...pts.slice(0, i),
+        x + (pts[i] - x) * k,
+        z + (pts[i + 1] - z) * k,
+      ];
+    }
+    length += l;
+  }
+  return undefined;
+}
+
+/**
+ * The streets with a mouth for each paved v1 lane that comes in to them: the network draws the lane's last metres,
+ * so the two meet in a junction of its own (its corners, one asphalt, the tracks of turning cars). The v1 ribbon run up
+ * to the street's edge met it in a straight cut, the street's dirt edge across the mouth.
+ */
+function withMouths(all: EdgeData[]): EdgeData[] {
+  const out = [...all];
+  /** (an edge drawn already runs along the line: that one's junction) */
+  const drawn = (line: number[]) =>
+    out.some(
+      (e) =>
+        isDrawn(e) &&
+        onLine(e.pts, line[line.length - 2], line[line.length - 1], 1.5),
+    );
+  const mouth = (id: string, node: number, pts: number[]): void => {
+    const line = mouthLine(pts);
+    if (line)
+      out.push({
+        id,
+        kind: 'residential',
+        pts: line,
+        nodes: [node, cutNode()],
+        tags: [[0, PLAIN_TAGS]],
+      });
+  };
+  // the lanes the network has no edge for: their street is cut in two there, at a node of its own
+  const joinLanes = () => {
+    for (const { p, i } of pavedPaths)
+      for (const pts of [p.pts, reversed(p.pts)]) {
+        const [x, z] = pts;
+        const line = mouthLine(pts);
+        if (!line || drawn(line)) continue;
+        const k0 = out.findIndex((e) => isDrawn(e) && meets(e, x, z));
+        if (k0 < 0) continue;
+        const { e, v } = withPoint(out[k0], x, z);
+        const last = e.pts.length / 2 - 1;
+        let node = v ? e.nodes[1] : e.nodes[0];
+        if (v > 0 && v < last) {
+          node = cutNode();
+          out.splice(
+            k0,
+            1,
+            piece(e, `${e.id}/a`, 0, v, [e.nodes[0], node]),
+            piece(e, `${e.id}/b`, v, last, [node, e.nodes[1]]),
+          );
+        }
+        mouth(`lane${i}.${out.length}/m`, node, [
+          ...e.pts.slice(v * 2, v * 2 + 2),
+          ...pts.slice(2),
+        ]);
+      }
+  };
+  joinLanes();
+  // a street that ends at such a junction, at the network's bounds: the v1 street it runs on as has its own mouth there
+  for (const m of [...out]) {
+    if (!/\/m\d?$/.test(m.id)) continue;
+    const node = m.nodes[0];
+    const arms = out.filter((e) => isDrawn(e) && e.nodes.includes(node));
+    if (arms.length !== 2) continue;
+    const [x, z] = m.pts;
+    for (const { p, i } of pavedPaths) {
+      if (!onLine(p.pts, x, z, 1)) continue;
+      const { e, v } = withPoint({ ...m, pts: p.pts }, x, z);
+      for (const pts of [
+        e.pts.slice(v * 2),
+        reversed(e.pts.slice(0, v * 2 + 2)),
+      ]) {
+        const line = mouthLine(pts);
+        if (line && !drawn(line))
+          mouth(`run${i}.${out.length}/m`, node, [x, z, ...pts.slice(2)]);
+      }
+    }
+  }
+  joinLanes();
+  return out;
+}
+
+/** The v1 map's paved roads this near the stage (m), and all of Ilinden's, are network streets. */
+const PATH_REACH = 1000;
+
+/** Whether a path runs within `PATH_REACH` of the stage, or starts in Ilinden. */
+const isNear = ({ pts }: PathDef): boolean =>
+  within(ILINDEN, pts[0], pts[1]) ||
+  (data.route as [number, number][]).some(([x, z]) =>
+    onLine(pts, x, z, PATH_REACH),
+  );
+
+/** A path on the line its road is drawn on (`HILL_ROAD`). */
+const asLaid = (p: PathDef): PathDef =>
+  Math.hypot(p.pts[0] - 1687.6, p.pts[1] + 268.3) < 1
+    ? { ...p, pts: [...HILL_ROAD.flat(), ...p.pts.slice(10)] }
+    : p;
+
+const edges = withMouths(
+  withPathStreets(
+    cutEdges,
+    isDrawn,
+    pavedPaths
+      .map(({ p }) => p)
+      .filter(isNear)
+      .map(asLaid),
+    (data.route as [number, number][]).flat(),
+    PLAIN_TAGS,
+  ),
+);
+
+/**
+ * A slip road that comes in to a street is the streets' asphalt, one road with the junction it ends in: in the
+ * motorway's darker one they met in a straight cut across it. Its seam runs along the carriageway's edge instead.
+ */
+const slipRoads = edges
+  .filter(
+    (e) =>
+      e.kind === 'motorway_link' &&
+      edges.some(
+        (o) =>
+          isDrawn(o) &&
+          !isMotorway(o) &&
+          o.nodes.some((n) => e.nodes.includes(n)),
+      ),
+  )
+  .map((e): NetworkPatch => ({
+    op: 'setProps',
+    edge: e.id,
+    material: 'road_tarmac',
+  }));
+
+/** The new nodes: where edges were cut short, cut in two, or end part way along a lane. */
+const newNodes = new Map(
+  edges.flatMap((e) =>
+    e.nodes.flatMap((id, k): [number, NetworkData['nodes'][number]][] => {
+      const at = k ? e.pts.length - 2 : 0;
+      return id < 0 ? [[id, [id, e.pts[at], e.pts[at + 1], 0, -1]]] : [];
+    }),
+  ),
+);
+
+/** Ilinden's dirt lanes: v1's own, off the network's streets. */
+const dirtLanes = (ajvatovciBase.paths ?? []).filter(
+  (p) =>
+    p.surface === 'dirt' &&
+    ['residential', 'living_street', 'service'].includes(p.kind) &&
+    within(ILINDEN, p.pts[0], p.pts[1]),
+);
+
+/** Where they come in to a street: a point 5 m up the lane from each end (off the street's middle), half its width. */
+const laneMouths = dirtLanes.flatMap(({ pts, width }) =>
+  [false, true].map((end): [number, number, number] => {
+    const n = pts.length;
+    const [a, b] = end ? [n - 2, n - 4] : [0, 2];
+    const [dx, dz] = [pts[b] - pts[a], pts[b + 1] - pts[a + 1]];
+    const l = Math.hypot(dx, dz) || 1;
+    const d = Math.min(5, l);
+    return [pts[a] + (dx / l) * d, pts[a + 1] + (dz / l) * d, width / 2 + 0.6];
+  }),
+);
+
+/** A main street's middle to a bus shelter's: half its asphalt, the sidewalk and half the shelter (m). */
+const SHELTER_OFF = 6.7;
+
+/** Ilinden's bus stops (OSM): a shelter behind the sidewalk on the side the stop is mapped, open to the street. */
+function busShelters(): PropPlacement[] {
+  return (net.busStops ?? []).flatMap(([x, z]): PropPlacement[] => {
+    let best = 25;
+    let found: PropPlacement | undefined;
+    for (const e of edges) {
+      if (!MAIN_STREETS.includes(e.kind) || !inIlinden(e)) continue;
+      for (let i = 0; i + 3 < e.pts.length; i += 2) {
+        const [ax, az] = [e.pts[i], e.pts[i + 1]];
+        const [dx, dz] = [e.pts[i + 2] - ax, e.pts[i + 3] - az];
+        const l = Math.hypot(dx, dz) || 1;
+        const s = ((x - ax) * dx + (z - az) * dz) / l;
+        const t = ((x - ax) * dz - (z - az) * dx) / l;
+        if (s < 0 || s > l || Math.abs(t) > best) continue;
+        best = Math.abs(t);
+        const off = t < 0 ? -SHELTER_OFF : SHELTER_OFF;
+        const [nx, nz] = [dz / l, -dx / l];
+        found = {
+          asset: 'bus_shelter',
+          x: ax + (dx * s) / l + nx * off,
+          z: az + (dz * s) / l + nz * off,
+          rotY: (Math.atan2(-nx * off, -nz * off) * 180) / Math.PI,
+        };
+      }
+    }
+    return found ? [found] : [];
+  });
+}
+
+/**
+ * Ajvatovci on the road network (`src/games/rally/world/v2/`): the stage road, the land and the far roads are
+ * `ajvatovciBase`'s v1 rules (the `overV1` profile), the side roads and junctions round the stage the network's
+ * (scripts/realmap/ajvatovci-network.json).
+ */
+export const ajvatovciMap: MapDef = {
+  ...ajvatovciBase,
+  props: [...ajvatovciBase.props, ...busShelters()],
+  network: withProfile('overV1', {
+    data: {
+      ...net,
+      nodes: [...net.nodes, ...newNodes.values()],
+      edges: edges.map((e) =>
+        isMotorway(e) ? e : { ...e, surveyWidth: v1Width(e.pts) ?? 5 },
+      ),
+      // (the v1 route's own control points: the stage road stays where it was, to the centimetre)
+      stage: { ...net.stage, cps: data.route as [number, number][] },
+    },
+    patches: [
+      ...slipRoads,
+      ...edges.flatMap((e): NetworkPatch[] =>
+        A2_FRONTAGE.includes(e.id) || e.id.startsWith(PATH_STREET)
+          ? [{ op: 'holdLine', edge: e.id }]
+          : v1Edges.has(e.id)
+            ? [{ op: 'dropEdge', edge: e.id }]
+            : MAIN_STREETS.includes(e.kind) && inIlinden(e)
+              ? [{ op: 'setTemplate', edge: e.id, template: 'mk_main_street' }]
+              : [],
+      ),
+    ],
+    pack: 'mk-rural',
+    zebras: net.crossings,
+    laneMouths,
+    yards: { box: ILINDEN, main: MAIN_STREETS, lanes: dirtLanes },
+    // (a Macedonian village: no kerbed islands where lanes meet)
+    islands: false,
+    // (flat village land: less washed away than on a mountain road)
+    wornEdges: 0.22,
+  }),
 };

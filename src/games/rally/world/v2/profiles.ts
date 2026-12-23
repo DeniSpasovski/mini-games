@@ -13,6 +13,12 @@ export type RoadRules = Pick<
   | 'carvedLand'
   | 'sideMouths'
   | 'throughJunctions'
+  | 'wornJunctions'
+  | 'levelCorners'
+  | 'streetAhead'
+  | 'stageKept'
+  | 'pathsKept'
+  | 'exactJunctions'
   | 'islands'
   | 'goreHatch'
 >;
@@ -23,13 +29,20 @@ export const ROAD_PROFILES = {
    * template, junctions are pads, the land is the network's own daylight.
    */
   network: {},
-  /** `network` on a city parkway with ramps (Jackie): the ramps' gores hatched in white. */
-  city: { goreHatch: true },
+  /** `network` on a city parkway with ramps (Jackie): the ramps' gores hatched in white; through junctions;
+   * sidewalk corners level with their streets' sidewalks. */
+  city: {
+    goreHatch: true,
+    throughJunctions: true,
+    levelCorners: true,
+    streetAhead: true,
+  },
   /**
    * A stage on a checked line (Vodno): the map's own stage ribbon (tarmac, lines and patches it already checked against
    * the references) drawn from the network's stage way with its lines as paint on the curve; the land carved by the
-   * stage's own cut and fill rules; side ways meet the stage road in v1-style mouths; through junctions; islands from
-   * the lanes; survey spots trusted to the depth of the v1 road's cuts.
+   * stage's own cut and fill rules; side ways meet the stage road in v1-style mouths; through junctions, their paving
+   * exactly on its arms, worn by turning cars; islands from the lanes; survey spots trusted to the depth of the v1
+   * road's cuts.
    */
   checkedLine: {
     spotTrust: 9,
@@ -38,6 +51,21 @@ export const ROAD_PROFILES = {
     carvedLand: true,
     sideMouths: true,
     throughJunctions: true,
+    wornJunctions: true,
+    exactJunctions: true,
+    islands: true,
+  },
+  /**
+   * A released v1 map moved onto the network (Ajvatovci): its stage road and far roads stay as they were, the network
+   * draws the side roads and junctions round the stage.
+   */
+  overV1: {
+    stageRibbon: true,
+    stageKept: true,
+    pathsKept: true,
+    carvedLand: true,
+    sideMouths: true,
+    wornJunctions: true,
     islands: true,
   },
 } satisfies Record<string, RoadRules>;
