@@ -57,7 +57,7 @@ import { RallyNodeLibrary, unported } from './materials';
 import { RallySpotLightNode } from './cars';
 import { GpuGrass } from './grass';
 import { GpuParticles } from './particles';
-import { packAttributes } from './instancing';
+import { packAttributes, placeInstances } from './instancing';
 import { Unchanged } from './unchanged';
 import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
@@ -414,6 +414,7 @@ export function renderShadow(
     casting.fog = false;
     crowns = new NodeMaterial();
     crowns.fog = false;
+    placeInstances(crowns);
     // A crown lets some light through: a share of its texels, by place (`CROWN_DENSITY`).
     crowns.fragmentNode = Fn(() => {
       const p = floor(positionWorld.mul(1.5)).toVar();
@@ -446,7 +447,11 @@ export function renderShadow(
     },
   );
   r.setRenderTarget(target as never);
+  // (drawn once and kept: nothing may be missing because its shader is still compiling)
+  const later = driving;
+  driving = false;
   r.render(scene, cam);
+  driving = later;
   r.setRenderObjectFunction(null);
   r.setRenderTarget(was);
   Object.assign(scene, { background, environment, fog });

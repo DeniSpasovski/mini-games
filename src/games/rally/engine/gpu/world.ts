@@ -3,6 +3,7 @@ import {
   Data3DTexture,
   DataTexture,
   DepthTexture,
+  LinearFilter,
   NearestFilter,
   RenderTarget,
   type Texture,
@@ -21,6 +22,8 @@ import {
   dot,
   exp,
   float,
+  int,
+  ivec2,
   floor,
   Fn,
   fract,
@@ -151,17 +154,25 @@ export const ws = {
 
 // --- textures -----------------------------------------------------------------------------
 
-const blank = new DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
-blank.needsUpdate = true;
+/**
+ * The stand-ins until a stage's own textures arrive. Smooth, as those are: three compiles a lookup by the texture it
+ * finds while a shader builds, and a texel fetch in a shared function reads the map's first texel for good.
+ */
+const smooth = <T extends Texture>(t: T): T => {
+  t.minFilter = t.magFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+};
+const blank = smooth(new DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1));
 /** The macro noise's mean while it loads. */
-const grey = new DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
-grey.needsUpdate = true;
+const grey = smooth(
+  new DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1),
+);
 const blankDepth = new DepthTexture(1, 1);
 blankDepth.minFilter = blankDepth.magFilter = NearestFilter;
 // (a depth texture of no target counts as multisampled on a canvas with MSAA)
 new RenderTarget(1, 1).depthTexture = blankDepth;
-const blankGrid = new Data3DTexture(new Uint8Array(4), 1, 1, 1);
-blankGrid.needsUpdate = true;
+const blankGrid = smooth(new Data3DTexture(new Uint8Array(4), 1, 1, 1));
 
 // (never merged: two of them may hold the same blank while a shader builds, and their own texture later)
 const maps = {
@@ -547,15 +558,25 @@ export const farSun = Fn(([wp, wn]: [V3, V3]) => {
       const uv = vec2(c.x, float(1).sub(c.y));
       const p = uv.div(t).sub(0.5).toVar();
       const r = fract(p).toVar();
-      const b = floor(p).add(0.5).mul(t).toVar();
-      const lit = (at: V2): F =>
+      // (by texel: three's own lookup of a depth map needs the map's size, which it only knows outside a function)
+      const b = ivec2(floor(p)).toVar();
+      const last = int(float(1).div(t)).sub(1).toVar();
+      const lit = (x: number, y: number): F =>
         step(
           z,
-          (maps.farShadow.sample(at).level(float(0)) as unknown as V4).r,
+          (
+            maps.farShadow.load(
+              clamp(
+                b.add(ivec2(x, y)) as never,
+                ivec2(0) as never,
+                ivec2(last) as never,
+              ) as never,
+            ) as unknown as V4
+          ).r,
         ) as F;
       const s = mix(
-        mix(lit(b), lit(b.add(vec2(t, 0))), r.x),
-        mix(lit(b.add(vec2(0, t))), lit(b.add(vec2(t, t))), r.x),
+        mix(lit(0, 0), lit(1, 0), r.x),
+        mix(lit(0, 1), lit(1, 1), r.x),
         r.y,
       );
       out.assign(vec2(mix(1, s, cover.mul(ws.far.x)), cover));
