@@ -27,6 +27,7 @@ import {
   type QualityName,
   type QualitySettings,
 } from '../engine/quality';
+import { glOf } from '../engine/gpu/switch';
 import { ALL_STAGES, DEFAULT_STAGE, MAPS, STAGES, stagesOf } from '../maps';
 import { MONTH_NAMES, seasonMonth, stageSeason } from '../maps/shared/climate';
 import {
@@ -288,20 +289,26 @@ const BUILT_WITH: SourceLink[] = [
   },
 ];
 
-/** The two base bodies of the people and the crew's helmet (THIRD-PARTY.md "People", "Crew helmet"). */
+/** The spectators, the other people's base bodies and the crew's helmet (THIRD-PARTY.md). */
 const PEOPLE_CREDITS: SourceLink[] = [
+  {
+    label: 'MakeHuman and its community asset packs',
+    url: 'https://static.makehumancommunity.org/',
+    note: 'the people at the stages and parks - CC0; some clothes CC BY (Mindfront, punkduck, Elvaerwyn, culturalibre, janexx)',
+  },
   {
     label: 'Male Base Mesh (Low Poly) (FormForge3D, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/male-base-mesh-low-poly-fece8bfaefdb42cb9fc2a9492ffa18c7',
-    note: 'the men, dressed and styled in code - CC BY 4.0',
+    note: 'crews in their seats (men), dressed in code - CC BY 4.0',
   },
   {
     label: 'Female Base Mesh (Low Poly) (FormForge3D, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/female-base-mesh-low-poly-b80022fb9db94c9e83cae5361931b3c9',
-    note: 'the women, dressed and styled in code - CC BY 4.0',
+    note: 'crews in their seats (women), dressed in code - CC BY 4.0',
   },
   {
     label: 'Racing helmet (MizuCorp, Sketchfab)',
+    url: 'https://sketchfab.com/3d-models/racing-helmet-b92c1426837e47778db2487f2c2d7121',
     note: "driver's and co-driver's helmets, simplified and painted - CC BY 4.0",
   },
 ];
@@ -696,7 +703,7 @@ class MainMenu {
       this.showroom.measureFrameTime((ms) => {
         const q = qualityForFrameMs(
           ms,
-          isIntegratedGpu(gpuName(this.showroom.renderer.getContext())),
+          isIntegratedGpu(gpuName(glOf(this.showroom.renderer))),
         );
         saveAutoQuality(q);
         // High also draws objects Far and renders for HDR, unless the player already set either.

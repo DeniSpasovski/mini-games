@@ -3,8 +3,10 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   SRGBColorSpace,
-  WebGLRenderer,
+  type WebGLRenderer,
+  type WebGLRendererParameters,
 } from 'three';
+import { newRenderer, prepareRenderer } from '../../../shared/gpu/start';
 
 export type QualityName = 'low' | 'high';
 
@@ -44,15 +46,22 @@ export function isQualityName(v: string | null): v is QualityName {
   return v === 'low' || v === 'high';
 }
 
+const options = (quality: Quality): WebGLRendererParameters => ({
+  antialias: quality.antialias,
+  powerPreference: 'high-performance',
+});
+
+/** Awaited by every page before it makes its renderer: starts the WebGPU one when the URL asks for it. */
+export const startRenderer = (quality: Quality): Promise<void> =>
+  prepareRenderer(options(quality), recipes);
+export const recipes = () => import('./gpu/materials');
+
 /** Renderer shared by the game and every tool page. Fires a `resized` event on the canvas after each resize. */
 export function createRenderer(
   container: HTMLElement,
   quality: Quality,
 ): WebGLRenderer {
-  const renderer = new WebGLRenderer({
-    antialias: quality.antialias,
-    powerPreference: 'high-performance',
-  });
+  const renderer = newRenderer(options(quality));
   renderer.setPixelRatio(
     Math.min(window.devicePixelRatio, quality.maxPixelRatio),
   );

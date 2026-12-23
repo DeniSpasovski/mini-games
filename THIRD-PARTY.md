@@ -13,11 +13,11 @@ README files carry the same information in more detail. Keep this file current w
 
 ## Software
 
-| Package                                                                         | Licence          | Use                               |
-| ------------------------------------------------------------------------------- | ---------------- | --------------------------------- |
-| [three.js](https://threejs.org/)                                                | MIT              | rendering (runtime)               |
-| Mediabunny                                                                      | MPL-2.0          | replay video export (runtime)     |
-| Rsbuild, Rspack, Rstest, Rslint, TypeScript, Prettier, happy-dom, meshoptimizer | MIT / Apache-2.0 | build and test tooling (dev only) |
+| Package                                                                         | Licence          | Use                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [three.js](https://threejs.org/)                                                | MIT              | rendering (runtime); its r187 ambient occlusion pass is copied to `src/games/rally/engine/three-gtao/`, its r187 spherical harmonics sky light adapted in `engine/sky-probe.ts` and `engine/world-shading.ts`, its r188 `SkyNode` and `GTAOPass` in `engine/gpu/sky.ts` and `engine/gpu/post-ao.ts` |
+| Mediabunny                                                                      | MPL-2.0          | replay video export (runtime)                                                                                                                                                                                                                                                                       |
+| Rsbuild, Rspack, Rstest, Rslint, TypeScript, Prettier, happy-dom, meshoptimizer | MIT / Apache-2.0 | build and test tooling (dev only)                                                                                                                                                                                                                                                                   |
 
 3, 2, 1 Kabooom (`src/games/kaboom/`) uses nothing third-party except its UI fonts and the CC0 Poly Haven environment light and detail textures (below): its critters, arenas, effects and sounds are original and procedural.
 
@@ -208,16 +208,33 @@ fold and shading maps reduced and recoloured by the livery (`scripts/crew/suit.p
 
 ### Crew helmet (baked into `src/games/rally/engine/crew-helmet.data.ts`)
 
-The shell, visor, vents and hinges of the driver's and co-driver's helmets are from "Racing helmet" by MizuCorp
-(mizucorp4, Sketchfab model `b92c1426837e47778db2487f2c2d7121`), CC BY 4.0: lining dropped, visor closed, simplified and
+The shell, visor, vents and hinges of the driver's and co-driver's helmets are from
+["Racing helmet"](https://sketchfab.com/3d-models/racing-helmet-b92c1426837e47778db2487f2c2d7121) by MizuCorp
+(account mizucorp4, Sketchfab), CC BY 4.0: lining dropped, visor closed, simplified and
 painted by the livery (`scripts/crew/helmet.py` + `pack-helmet.mjs`; the source file is not in the repository).
 
-### People (baked into `src/games/rally/engine/people-base.data.ts`)
+### People (baked into `src/games/rally/engine/people-cast.data.ts`)
 
-Every spectator, marshal, mechanic, crew member, driver, photographer and visitor close up is one of two CC BY 4.0 base bodies (their
-own mesh, simplified in `scripts/people/extract-base.py` + `bake-base.mjs`; the source files are not in the repository). The face
-(eyes, brows, lips) is painted by `scripts/people/skin-map.py`. Clothes, hair, hats and shoes are built in code from the body itself;
-far away the people are low-poly figures built in code.
+The people close up (spectators, visitors, team staff, marshals, photographers) are 33 people made with MakeHuman (MPFB add-on; bodies, skins, eyes and the MakeHuman system clothes and
+hair are CC0). Some of what they wear is CC BY community work, listed below (asset packs: [shirts](https://static.makehumancommunity.org/assets/assetpacks/shirts02.html),
+[trousers](https://static.makehumancommunity.org/assets/assetpacks/pants02.html), [shoes](https://static.makehumancommunity.org/assets/assetpacks/shoes02.html)). Changes: simplified, textures packed into one atlas
+per person, layered clothes nudged so they do not cut through each other, some skin tanned, some clothes recoloured (tops and trousers also in play), a printed logo painted out, team clothes repainted and
+reshaped. Caps and beanies are built by `scripts/people/cast.py`, vests by `scripts/people/uniform.py`. The wheel a crew member carries has the rim of `skoda_rally_wheel.glb` (below).
+The source files are not in the repository.
+
+| Author (MakeHuman community asset packs) | Used                                                                      | Licence |
+| ---------------------------------------- | ------------------------------------------------------------------------- | ------- |
+| Mindfront                                | knitted sweaters 01 and 02, lusekofta, female trousers 1, male trousers 1 | CC BY   |
+| punkduck                                 | jeans, lace-up blouse, sneakers, running and tennis shoes                 | CC BY   |
+| Elvaerwyn                                | hooded sweat jacket, untucked shirt, bootcut and straight-leg jeans       | CC BY   |
+| culturalibre                             | sneakers                                                                  | CC BY   |
+| janexx                                   | sweater                                                                   | CC BY   |
+
+### Crews in their seats (baked into `src/games/rally/engine/people-base.data.ts`)
+
+The driver and co-driver in the cars are built on two CC BY 4.0 base bodies (their own mesh, simplified in
+`scripts/people/extract-base.py` + `bake-base.mjs`; the source files are not in the repository). The face (eyes, brows, lips)
+is painted by `scripts/people/skin-map.py`. Gloves and shoes are built in code; the race suit is above.
 
 | Model                                                                                                                       | Author                                         | Licence   |
 | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------- |

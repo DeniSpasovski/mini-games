@@ -328,6 +328,8 @@ export interface Cockpit {
     back: [number, number, number, number];
     /** How far both front seats are lowered in the car (m; a rally fit, for a crew in helmets under a low roof). */
     drop?: number;
+    /** An imported model's parts that hold its seats: `drop` moves seat pieces of these alone, never the shell. */
+    parts?: string[];
   };
   /**
    * Steering wheel: the centre of the rim, its radius (to the middle of the rim), how far it leans back (deg; 0 = upright).

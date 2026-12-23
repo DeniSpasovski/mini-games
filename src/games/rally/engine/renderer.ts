@@ -6,28 +6,38 @@ import {
 } from 'three';
 import { setTreeFoliageAntialias } from '../trees/materials';
 import { setFoliageAntialias } from './materials';
+import { freeContext, gpuBackend } from './gpu/switch';
 import type { QualitySettings } from './quality';
+
+/**
+ * An opaque canvas (three always asks for one with alpha): the soft edges of alpha-to-coverage leaves and grass left
+ * see-through pixels in it, which a saved picture (photo mode, screenshots) showed as dark specks.
+ */
+function webglRenderer(antialias: boolean): WebGLRenderer {
+  const canvas = document.createElement('canvas');
+  const powerPreference = 'high-performance';
+  return new WebGLRenderer({
+    canvas,
+    // None: three tries itself and reports the error.
+    context:
+      canvas.getContext('webgl2', {
+        alpha: false,
+        antialias,
+        powerPreference,
+      }) ?? undefined,
+    antialias,
+    powerPreference,
+  });
+}
 
 /** Shared renderer setup for the game and every debug page (same look everywhere). */
 export function createRenderer(
   container: HTMLElement,
   quality: QualitySettings,
 ): WebGLRenderer {
-  // An opaque canvas (three always asks for one with alpha): the soft edges of alpha-to-coverage leaves and grass left
-  // see-through pixels in it, which a saved picture (photo mode, screenshots) showed as dark specks.
-  const canvas = document.createElement('canvas');
-  const attributes: WebGLContextAttributes = {
-    alpha: false,
-    antialias: quality.antialias,
-    powerPreference: 'high-performance',
-  };
-  const renderer = new WebGLRenderer({
-    canvas,
-    // None: three tries itself and reports the error.
-    context: canvas.getContext('webgl2', attributes) ?? undefined,
-    antialias: quality.antialias,
-    powerPreference: 'high-performance',
-  });
+  const renderer =
+    gpuBackend()?.newRenderer(quality.antialias) ??
+    webglRenderer(quality.antialias);
   renderer.setPixelRatio(
     Math.min(window.devicePixelRatio, quality.maxPixelRatio),
   );
@@ -72,7 +82,7 @@ export function disposeRenderer(renderer: WebGLRenderer): void {
   resizers.delete(renderer);
   disposed.add(renderer);
   renderer.dispose();
-  renderer.forceContextLoss();
+  freeContext(renderer);
   renderer.domElement.remove();
 }
 

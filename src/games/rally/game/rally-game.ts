@@ -24,9 +24,15 @@ import { LIGHTS_MIN_NEED } from '../engine/night';
 import { setHeadBeam, setLampGlow } from '../engine/night-glow';
 import { LampPools } from '../world/lamp-pools';
 import { setStructureNight } from '../world/v2/mesh';
-import { type PhotoLens, PostFx, postFxFromUrl } from '../engine/post-fx';
+import {
+  createPostFx,
+  type PhotoLens,
+  type PostEffects,
+  postFxFromUrl,
+} from '../engine/post-fx';
 import { SunGlare } from '../engine/sun-glare';
 import type { QualitySettings } from '../engine/quality';
+import { glOf, gpuBackend, isGpu, maxAnisotropy } from '../engine/gpu/switch';
 import {
   bakeCropCards,
   setCropAntialias,
@@ -60,7 +66,7 @@ import { batchRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
 import { warmLevels } from '../world/people-warm';
 import { assetIds, InstanceStreamer } from '../world/instance-streamer';
-import { TreeRenderer } from '../trees/draw';
+import { createTrees, type Trees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import { treeUniforms } from '../trees/materials';
 import { TreeStatsOverlay } from '../trees/overlay';
@@ -78,9 +84,13 @@ import {
   type TreeBenchReport,
 } from './tree-bench';
 import { buildRoadMeshSliced } from '../world/road-mesh';
+import { SkyGrid } from '../world/sky-grid';
 import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
+import type { GpuGrass } from '../engine/gpu/grass';
+import { GrassField } from '../world/gpu-grass-field';
+import { setGpuGrass } from '../world/scatter';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
 import { CarSurround } from '../world/car-surround';
@@ -100,6 +110,7 @@ import {
   setCarDirt,
   setCarWipers,
   setNearShadowFade,
+  enableSkyGrid,
   setTerrainLight,
   type DryZone,
   worldUniforms,
@@ -123,7 +134,7 @@ import {
   tailLightMount,
 } from './headlights';
 import { CameraRig } from './camera-rig';
-import { ParticleSystem } from './dust';
+import { createParticles, type Particles } from './dust';
 import { emitSandBurst, emitSandKick } from './sand-burst';
 import { GravelStones } from './gravel-stones';
 import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
@@ -239,7 +250,7 @@ const MAX_FRAME = MAX_STEPS * STEP;
  *   input -> fixed-step physics + stage timing -> interpolate car model ->
  *   camera -> streaming (terrain / scatter) -> effects / audio / HUD -> render
  */
-/** Render scale as a viewport of the post target (High) instead of a canvas resize; `?scalevp=0` for the old way. */
+/** Render scale as a viewport of the post target while effects draw into it, not a canvas resize; `?scalevp=0`: never. */
 const SCALE_VIEWPORT =
   typeof location === 'undefined' ||
   new URLSearchParams(location.search).get('scalevp') !== '0';
@@ -286,6 +297,17 @@ const EXPORT_SETTLE_MAX = 600;
  */
 const DUSTY = 4;
 const RAIN_FAST_WIPE = 5;
+/**
+ * The sky light by place (world/sky-grid.ts): not on low (phones), nor on a GPU with the fewest varyings WebGL 2 allows
+ * (15: the grid's two more do not fit); `?skygrid=off` to compare.
+ */
+const skyGridOn = (q: QualitySettings, r: WebGLRenderer): boolean => {
+  if (q.name === 'low' || urlParam('skygrid') === 'off') return false;
+  if (isGpu(r)) return true;
+  const gl = r.getContext();
+  return gl.getParameter(gl.MAX_VARYING_VECTORS) > 15;
+};
+
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
 
@@ -301,6 +323,8 @@ export class RallyGame {
   terrain!: TerrainRenderer;
   /** Terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
+  /** WebGPU: the grass, placed and culled on the GPU (engine/gpu/grass.ts). */
+  grass?: GpuGrass;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
@@ -319,7 +343,7 @@ export class RallyGame {
   lensDrops = true;
   /** High quality at night / dusk: glow around lamps and reflectors. */
   /** High quality post effects (bloom, AO); `__rally.post.set({ ... })` from the console. */
-  post?: PostFx;
+  post?: PostEffects;
   /** Glare towards the sun (medium and high, by day); `__rally.glare.enabled = false` from the console. */
   glare?: SunGlare;
   private readonly lampColor = new Color();
@@ -333,7 +357,7 @@ export class RallyGame {
   readonly season: Season;
   /** L-system trees (trees/): their variants and the renderer drawing them. */
   treeLibrary!: TreeLibrary;
-  trees!: TreeRenderer;
+  trees!: Trees;
   private treeStats!: TreeStatsOverlay;
   /** Stage load time (init), ms. */
   loadMs = 0;
@@ -345,7 +369,7 @@ export class RallyGame {
   readonly input = new InputController();
   rig!: CameraRig;
   hud!: Hud;
-  dust!: ParticleSystem;
+  dust!: Particles;
   /** Ruts / skid marks behind the wheels. */
   tyreMarks!: TyreMarks;
   /** Dust building up on the tyres over the run. */
@@ -355,9 +379,9 @@ export class RallyGame {
   /** Small dark stones flung from loose surfaces (bounce on the terrain). */
   gravel!: GravelStones;
   /** Big faint dust that hangs over the road for a while (medium / high quality). */
-  haze?: ParticleSystem;
+  haze?: Particles;
   /** Water thrown up by the wheels in fords and canals. */
-  splash!: ParticleSystem;
+  splash!: Particles;
   /** Falling rain around the camera (rain weathers only, `weather.ts`). */
   rain?: Rain;
   private gravelAcc = [0, 0, 0, 0];
@@ -379,6 +403,8 @@ export class RallyGame {
   private surround?: CarSurround;
   /** Hill shadows past the shadow maps and sky light in valleys, baked in the background (world/terrain-light.ts). */
   private terrainLight?: TerrainLight;
+  /** The sky light by place (medium and high; `?skygrid=off`). */
+  private skyGrid?: SkyGrid;
   private hazeAcc = 0;
   private crew?: CarCrew;
   private readonly dirtBox = new Vector3();
@@ -447,7 +473,7 @@ export class RallyGame {
   /** Photo mode (game/photo/): open over the pause menu or a replay; the game stands still. */
   photo?: PhotoMode;
   /** Photo mode's post pass on a page without the High effects (made on open, gone on close). */
-  private photoPost?: PostFx;
+  private photoPost?: PostEffects;
   /** Render scale before photo mode (it draws at full resolution). */
   private photoScale = 1;
   /** A picture asked for: taken right after the next frame's render. */
@@ -477,12 +503,15 @@ export class RallyGame {
     readonly opts: GameOptions,
   ) {
     this.renderer = createRenderer(container, opts.quality);
+    if (skyGridOn(opts.quality, this.renderer)) {
+      enableSkyGrid();
+      // three counts a vertex shader's textures against the fragment shader's limit: leave room for the grid's one.
+      if (!isGpu(this.renderer)) this.renderer.capabilities.maxTextures++;
+    }
     setCropAntialias(opts.quality.antialias);
     setVineAntialias(opts.quality.antialias);
     void bakeCropCards(this.renderer);
-    setTextureAnisotropy(
-      Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
-    );
+    setTextureAnisotropy(Math.min(8, maxAnisotropy(this.renderer)));
     bindCameraAspect(this.renderer, this.camera);
     onContextLoss(
       this.renderer,
@@ -499,10 +528,23 @@ export class RallyGame {
     );
     // Any spawn other than the stage start (pad, ?spawn=<metres>) is free drive: no clock, no splits, no thinned woods.
     this.freeDrive = opts.spawn !== 'start';
+    const gpuGrass = !!gpuBackend()?.canCompute(this.renderer);
+    setGpuGrass(gpuGrass);
+    // (the crowd dresses for the hour and weather of the run)
     this.world = new World(
       mapInSeason(opts.map, this.season),
       stage,
       !this.freeDrive,
+      {
+        hour: paramNumber(
+          urlParam('tod'),
+          0,
+          24,
+          opts.map.environment.timeOfDay,
+        ),
+        weather: weatherParam(urlParam('weather')),
+        season: this.season,
+      },
     );
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
@@ -517,6 +559,7 @@ export class RallyGame {
       map: opts.map.id,
       stage: this.world.stageDef.id,
       season: this.season,
+      gpuGrass,
     });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
@@ -572,6 +615,7 @@ export class RallyGame {
       ),
       this.renderer,
       (f) => progress(0.08 + 0.06 * f, 'Trees'),
+      this.opts.quality.treePictureLayers,
     );
 
     progress(0.15, 'Road');
@@ -644,24 +688,39 @@ export class RallyGame {
       fade: true,
     });
     this.scene.add(this.streamer.group);
+    const gpu = gpuBackend();
+    if (gpu?.canCompute(this.renderer)) {
+      this.grass = gpu.gpuGrass(
+        this.renderer,
+        new GrassField(this.world.scatter, this.world.gen),
+        q,
+        this.world.scatter.springGrass(),
+        this.terrainJobs,
+      );
+      this.scene.add(this.grass.group);
+    }
     await this.streamer.updateSliced(spawn.position, frame);
     // The map may end its trees sooner (MapDef.forestDistance: a flat closed forest); the far forest follows.
     const forestDistance = Math.min(
       q.forestDistance,
       map.forestDistance ?? Infinity,
     );
-    this.trees = new TreeRenderer(this.world, this.treeLibrary, {
-      lodScale:
-        q.treeLodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
-      maxDistance: q.viewDistance,
-      forestDistance,
-      // Real tree shadows near the camera; the far shadow map's crowns, then the baked canopy shadows, take over.
-      shadowDistance: q.treeShadowDistance,
-      shadowExtent: q.shadowExtent,
-      fakeFrom: FAKE_TREES_FROM,
-    });
+    this.trees = createTrees(
+      this.world,
+      this.treeLibrary,
+      {
+        lodScale:
+          q.treeLodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
+        maxDistance: q.viewDistance,
+        forestDistance,
+        // Real tree shadows near the camera; the far shadow map's crowns, then the baked canopy shadows, take over.
+        shadowDistance: q.treeShadowDistance,
+        shadowExtent: q.shadowExtent,
+        fakeFrom: FAKE_TREES_FROM,
+      },
+      this.renderer,
+    );
     this.scene.add(this.trees.group);
-    this.trees.attachRenderer(this.renderer);
     this.treeStats = new TreeStatsOverlay(
       this.container,
       this.trees,
@@ -687,8 +746,10 @@ export class RallyGame {
       this.treeLibrary,
       forestDistance,
       q.viewDistance,
-      this.renderer.extensions.has('EXT_color_buffer_float') ||
+      isGpu(this.renderer) ||
+        this.renderer.extensions.has('EXT_color_buffer_float') ||
         this.renderer.extensions.has('EXT_color_buffer_half_float'),
+      this.renderer,
     );
     this.farForest.renderer = this.renderer;
     this.surround = new CarSurround(this.world, this.farForest);
@@ -728,6 +789,15 @@ export class RallyGame {
       // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
       this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
     );
+    if (skyGridOn(q, this.renderer))
+      this.skyGrid = new SkyGrid(
+        this.renderer,
+        this.world,
+        this.env,
+        this.terrainJobs!,
+        canopyTone(this.treeLibrary, this.world),
+        spawn.position,
+      );
     if (q.farShadowSize > 0)
       this.far = new FarShadow(
         this.renderer,
@@ -842,7 +912,7 @@ export class RallyGame {
       }
     }
     if (q.name === 'high')
-      this.post = new PostFx(
+      this.post = createPostFx(
         this.renderer,
         this.scene,
         this.camera,
@@ -893,27 +963,17 @@ export class RallyGame {
       const w = this.world.waterLevel(x, z);
       return w > h ? w : h;
     };
-    this.dust = new ParticleSystem(q.particles, false, undefined, floor);
-    this.dust.material.uniforms.uLight.value.setScalar(1.7);
-    this.splash = new ParticleSystem(
-      Math.round(q.particles / 4),
-      false,
-      undefined,
-      floor,
-    );
-    this.splash.material.uniforms.uLight.value.setScalar(1.7);
+    this.dust = createParticles(q.particles, floor);
+    this.dust.setGain(1.7);
+    this.splash = createParticles(Math.round(q.particles / 4), floor);
+    this.splash.setGain(1.7);
     this.gravel = new GravelStones(Math.round(q.particles / 6), (x, z) =>
       this.world.heightAt(x, z),
     );
     if (q.name !== 'low') {
-      this.haze = new ParticleSystem(
-        Math.round(q.particles / 4),
-        false,
-        undefined,
-        floor,
-      );
+      this.haze = createParticles(Math.round(q.particles / 4), floor);
       this.haze.hold = true;
-      this.haze.material.uniforms.uLight.value.setScalar(1.7);
+      this.haze.setGain(1.7);
       this.scene.add(this.haze.points);
     }
     const rainRate = this.env.weatherLook.rain;
@@ -978,6 +1038,9 @@ export class RallyGame {
       this.model.root.position,
       this.camera.getWorldDirection(this.camDir),
     );
+    // Every grass tile, a slice a frame (the loading bar keeps moving).
+    while (this.grass?.fill(this.camera, 12, true)) await frame();
+    this.placePlants(this.camera);
     progress(0.94, 'People');
     await people;
     progress(0.95, 'Batching');
@@ -986,6 +1049,7 @@ export class RallyGame {
     this.streamer.prewarm();
     this.trees.updateNow(this.camera, this.rig.steady);
     this.trees.prewarm(this.camera);
+    this.placePlants(this.camera);
     // Every chunk the trees' first job generated, into the canopy map now (not grown in during the countdown).
     this.farForest.fillNow(this.camera.position);
     this.canopy.update(performance.now(), undefined, Infinity);
@@ -993,6 +1057,8 @@ export class RallyGame {
       this.trunks.update(this.camera.position, performance.now(), Infinity);
       setTrunkShadeMap(this.trunks.map);
     }
+    // The sky light by place fills in the worker while the shaders compile.
+    const skyFilled = this.skyGrid?.fill(this.camera.position, frame);
     // Every caster's own shadow-pass material (as world/v2/mesh.ts): three's shared one switches program by draw order,
     // so one the warm-up missed compiled mid-stage (a 0.1-0.7 s stall).
     this.scene.traverse((o) => {
@@ -1010,6 +1076,7 @@ export class RallyGame {
     const warmTarget = this.post?.sceneTarget ?? null;
     this.renderer.setRenderTarget(warmTarget);
     await this.renderer.compileAsync(this.scene, this.camera);
+    await skyFilled;
     progress(0.98, 'First frame');
     const culled: Object3D[] = [];
     this.scene.traverse((o) => {
@@ -1022,20 +1089,30 @@ export class RallyGame {
     // After the render above (it gave the shadow materials their maps), with nothing culled and the fade twins in.
     const at = this.model.root.position;
     this.groundAO?.warm(this.scene, at.x, at.y, at.z);
-    this.trees.checkPrepass(this.renderer, this.scene, this.camera);
+    if (!isGpu(this.renderer))
+      this.trees.checkPrepass(this.renderer, this.scene, this.camera);
     // The wheat's depth prepass trusts the trees' check (same approach: one program, LESS-OR-EQUAL lit pass).
     setCropPrepass(this.trees.prepassOn);
+    for (const fading of gpuBackend() ? [true, false] : []) {
+      this.streamer.rehearseAll(fading);
+      this.groundAO?.warm(this.scene, at.x, at.y, at.z);
+      this.renderer.setRenderTarget(warmTarget);
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.setRenderTarget(null);
+    }
     for (const o of culled) o.frustumCulled = true;
     this.streamer.settle();
     this.trees.settle();
     // One real frame behind the loading screen: the settled batches' full instance buffers upload now, not in the
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
     this.frame(0);
+    await gpuBackend()?.settled(this.renderer);
     rememberTextures(map.id);
     // What this load generated goes to the disk cache in idle time (nothing more is recorded while driving).
     void this.genCache.flush();
     void globalGenCache().flush();
     this.loadMs = performance.now() - loadStart;
+    gpuBackend()?.compileInBackground(true);
     progress(1, 'Ready');
   }
 
@@ -1076,6 +1153,8 @@ export class RallyGame {
 
   /** Render scale applied to the pixel ratio (`applySettings`, `adaptScale`). */
   private renderScale = 1;
+  /** `renderScale` is a viewport of the post target, not the canvas's size. */
+  private scaledView = false;
   /** Render scale option Auto (`adaptScale`). */
   private autoScale = false;
   /** Auto render scale: GPU time queries in flight, smoothed GPU ms of a frame, when the scale last changed. */
@@ -1089,32 +1168,53 @@ export class RallyGame {
   private lastUp = -Infinity;
   private gpuTimer:
     { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null | undefined;
+  /** The WebGPU renderer's timer in place of `gpuTimer`, and its frames not read back yet. */
+  private gpuClock?: ReturnType<
+    NonNullable<ReturnType<typeof gpuBackend>>['gpuClock']
+  >;
+  private gpuWaiting = 0;
 
   /** Fewer pixels (the post effects and particles follow the 'resized' event). */
   private setRenderScale(scale: number): void {
     if (this.renderScale === scale) return;
     this.renderScale = scale;
-    // Trial (three r187): High draws the scene at a viewport of the full-size post target, no resize (`?scalevp=0`
-    // = the old canvas resize).
-    if (this.post && SCALE_VIEWPORT) {
-      this.post.setScale(scale);
-      this.updateParticleScale();
-      return;
-    }
-    this.renderer.setPixelRatio(
+    // Only while an effect is on: turning the post target on for the scale alone compiled every shader again (a 2-5 s
+    // freeze on the road).
+    this.scaledView = SCALE_VIEWPORT && !!this.post?.effects;
+    this.post?.setScale(this.scaledView ? scale : 1);
+    const ratio =
       Math.min(window.devicePixelRatio, this.opts.quality.maxPixelRatio) *
-        scale,
-    );
-    this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
+      (this.scaledView ? 1 : scale);
+    if (this.renderer.getPixelRatio() !== ratio) {
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
+    }
+    this.updateParticleScale();
+  }
+
+  /** WebGPU lists the grass and trees `camera` and the shadow maps see right before a frame is drawn. */
+  private placePlants(camera: PerspectiveCamera, trees = true): void {
+    this.grass?.place(camera);
+    if (!trees) return;
+    this.trees.place(camera, [
+      this.env.sun,
+      ...(this.headlights?.spots.filter((l) => l.castShadow) ?? []),
+    ]);
+    this.farForest.place(camera);
   }
 
   /** GPU time of the frame's render (`adaptScale`); not while the perf panel or tree timer use the queries. */
   private gpuTimed(): boolean {
     if (!this.autoScale || this.paused || this.perf || this.photo) return false;
     if (this.trees.debug || this.trees.measure) return false;
-    this.gpuTimer ??= this.renderer
-      .getContext()
-      .getExtension('EXT_disjoint_timer_query_webgl2');
+    const gpu = gpuBackend();
+    if (gpu) {
+      this.gpuClock ??= gpu.gpuClock(this.renderer);
+      return this.gpuWaiting < 4;
+    }
+    this.gpuTimer ??=
+      glOf(this.renderer)?.getExtension('EXT_disjoint_timer_query_webgl2') ??
+      null;
     return !!this.gpuTimer && this.gpuQueries.length < 4;
   }
 
@@ -1128,20 +1228,23 @@ export class RallyGame {
    * clears the canvas, and one after the render showed a black frame.
    */
   private adaptScale(now: number): void {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const gl = glOf(this.renderer);
     const ext = this.gpuTimer;
-    if (!ext) return;
+    if (!this.gpuClock && !(gl && ext)) return;
     while (
+      gl &&
+      ext &&
       this.gpuQueries.length &&
       gl.getQueryParameter(this.gpuQueries[0], gl.QUERY_RESULT_AVAILABLE)
     ) {
       const q = this.gpuQueries.shift()!;
       if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) {
         const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
-        this.gpuMs += (ms - this.gpuMs) * 0.1;
+        this.gpuTook(ms);
       }
       gl.deleteQuery(q);
     }
+    if (!this.gpuMs) return;
     const budget = this.frameInterval * 0.85;
     const since = now - this.scaleSince;
     const i = SCALE_STEPS.indexOf(this.renderScale);
@@ -1168,12 +1271,16 @@ export class RallyGame {
     this.scaleSince = now;
   }
 
+  private gpuTook(ms: number): void {
+    this.gpuMs += (ms - this.gpuMs) * 0.1;
+  }
+
   private updateParticleScale(): void {
     this.lastFov = this.camera.fov;
     for (const p of [this.dust, this.splash, this.gravel, this.haze])
       p?.setViewport(
         this.renderer.domElement.height *
-          (this.post && SCALE_VIEWPORT ? this.renderScale : 1),
+          (this.scaledView ? this.renderScale : 1),
         this.camera.fov,
       );
   }
@@ -1367,6 +1474,7 @@ export class RallyGame {
         this.trunks.update(this.camera.position, performance.now(), Infinity);
         setTrunkShadeMap(this.trunks.map);
       }
+      await this.skyGrid?.fill(this.camera.position, frame);
       hooks.progress(0.9, 'First frame');
       await paint();
       this.frame(0);
@@ -1383,6 +1491,7 @@ export class RallyGame {
 
   private gaugeState: TyreGaugeState = {
     temps: [0, 0, 0, 0],
+    surfaces: [0, 0, 0, 0],
     window: TYRES.mixed.temp,
     brakes: [0, 0, 0, 0],
     discs: [0, 0, 0, 0],
@@ -1398,7 +1507,8 @@ export class RallyGame {
     const g = this.gaugeState;
     const temps = g.temps as number[];
     v.wheels.forEach((w, i) => {
-      temps[i] = w.temp;
+      temps[i] = w.coreTemp;
+      (g.surfaces as number[])[i] = w.surfaceTemp;
       (g.brakes as number[])[i] = brakeLevel(w.brakeTemp, w.brake);
       (g.discs as number[])[i] = w.brakeTemp;
     });
@@ -1774,7 +1884,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.world.heightAt(x, z),
     );
     if (!this.post)
-      this.photoPost = new PostFx(
+      this.photoPost = createPostFx(
         this.renderer,
         this.scene,
         this.camera,
@@ -2018,9 +2128,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const yieldTask = () => new Promise<void>((res) => setTimeout(res, 0));
     // Wait for the GPU to finish what it was given (a 1-pixel read back): before the section nothing reads the canvas,
     // so the run-up piles up on the GPU and the first encoded frame would wait for all of it.
-    const gl = this.renderer.getContext();
+    const gl = glOf(this.renderer);
     const px = new Uint8Array(4);
     const gpuSync = () => {
+      if (!gl) return;
       const fb = gl.getParameter(
         gl.FRAMEBUFFER_BINDING,
       ) as WebGLFramebuffer | null;
@@ -2173,7 +2284,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     calls: number;
     triangles: number;
   } {
-    const gl = this.renderer.getContext();
+    const gl = glOf(this.renderer);
     const t0 = performance.now();
     let worst = 0;
     for (let i = 0; i < frames; i++) {
@@ -2214,7 +2325,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const step = opts.step ?? 0.5;
     const wasRunning = this.running;
     this.stop();
-    const gl = this.renderer.getContext();
+    const gl = glOf(this.renderer);
     const path = benchPath(this.world, frames, step);
     const yieldFrame = () => new Promise<void>((r) => setTimeout(r, 0));
     const runs: BenchRun[] = [];
@@ -2359,6 +2470,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     lap('terrain');
     this.roadCull.update(cam.position);
     this.streamer.update(cam.position);
+    this.grass?.fill(cam, 1);
     lap('scatter');
     if (trees) this.trees.update(cam);
     lap('trees');
@@ -2371,6 +2483,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.placeShadows(cam.position, dir);
     this.env.follow(cam.position);
     this.updateCanopy();
+    this.placePlants(cam, trees);
     lap('env');
     this.renderer.render(this.scene, cam);
     lap('render');
@@ -2540,6 +2653,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;
     this.streamer.update(camPos, Math.min(8, Math.max(1, this.slack)));
+    this.grass?.fill(this.camera, Math.min(1, Math.max(0.2, this.slack)));
     const tObjects = performance.now();
     this.slack -= tObjects - tTerrain;
     this.trees.setJobBudget(Math.min(1.5, Math.max(0.3, this.slack)));
@@ -2568,6 +2682,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     );
     // Shadow box ahead of the camera (where the player looks), not centred on the car.
     this.placeShadows(this.renderPos, dir);
+    if (gpuBackend()) this.groundAO?.rehearse(this.streamer.rehearsing);
     this.groundAO?.update(
       this.scene,
       this.renderPos.x,
@@ -2737,12 +2852,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     if (this.autoScale) this.adaptScale(performance.now());
     this.perf?.gpuBegin();
     const timed = this.gpuTimed();
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    if (timed) {
+    const gl = glOf(this.renderer);
+    if (timed && gl) {
       const q = gl.createQuery()!;
       gl.beginQuery(this.gpuTimer!.TIME_ELAPSED_EXT, q);
       this.gpuQueries.push(q);
-    }
+    } else if (timed) this.gpuClock!.begin();
     // Clear skies glare most; none at night or dusk.
     this.glare?.update(
       dt,
@@ -2762,11 +2877,11 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     if (this.photoShot && !this.photoRatio) {
       const r = this.renderer;
       const c = r.domElement;
-      const gl = r.getContext();
+      const gl = glOf(r);
       const max = Math.min(
         PHOTO_LONG_EDGE,
-        gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number,
-        gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
+        gl ? (gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number) : 8192,
+        gl ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) : 8192,
       );
       const k = Math.min(PHOTO_MAX_UPSCALE, max / Math.max(c.width, c.height));
       if (k > 1.05) {
@@ -2775,6 +2890,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         c.dispatchEvent(new CustomEvent('resized'));
       }
     }
+    if (this.photo) this.grass?.fill(this.camera, 1);
+    this.placePlants(this.camera);
     const post = this.photo ? (this.post ?? this.photoPost) : this.post;
     if (this.photoShot && this.photo) this.photoLens ??= this.photo.lens;
     else this.photoLens = undefined;
@@ -2796,7 +2913,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     } else {
       this.photoView.length = 0;
       if (post) post.dt = dt;
-      if (post?.active) post.render();
+      if (post?.active) whole = post.render();
       else this.renderer.render(this.scene, this.camera);
     }
     if (this.photoShot)
@@ -2809,7 +2926,14 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.photoSize = { width: c.width, height: c.height };
       c.toBlob(done, 'image/jpeg', 0.95);
     }
-    if (timed) gl.endQuery(this.gpuTimer!.TIME_ELAPSED_EXT);
+    if (timed && gl) gl.endQuery(this.gpuTimer!.TIME_ELAPSED_EXT);
+    else if (timed) {
+      this.gpuWaiting++;
+      void this.gpuClock!.end().then((t) => {
+        this.gpuWaiting--;
+        if (t) this.gpuTook(t.delta);
+      });
+    }
     this.perf?.gpuEnd();
     const tRender = performance.now();
     // The frame's own work, its background work left out (that fills the time left over: frameSlack).
@@ -2835,11 +2959,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       'chunk',
       `${this.terrain.chunkCount} (+${this.terrain.pending})  hf ${this.world.heightfield.cachedChunks}`,
     );
-    this.stats.set(
-      'inst',
-      `${this.streamer.drawn} in ${this.streamer.meshCount} meshes, ${this.trees.drawn} trees in ${this.trees.meshCount}` +
-        (this.trees.debug ? `, ${this.trees.flickering} flickering` : ''),
-    );
+    if (this.stats.shown)
+      this.stats.set(
+        'inst',
+        `${this.streamer.drawn} in ${this.streamer.meshCount} meshes, ${this.trees.drawn} trees in ${this.trees.meshCount}` +
+          (this.trees.debug ? `, ${this.trees.flickering} flickering` : ''),
+      );
     this.stats.set(
       'fx',
       `${this.dust.aliveCount} dust  ${this.gravel.aliveCount} gravel  ${this.haze?.aliveCount ?? 0} haze`,
@@ -2894,6 +3019,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const among = 1 - MathUtils.smoothstep(above, ...UNDER_TREES_HEIGHT);
     this.env.adapt(this.canopy.coverAt(p.x, p.z) * among);
     this.farForest?.update(p);
+    this.skyGrid?.update(p);
     const tl = this.terrainLight;
     if (tl && slack !== undefined && tl.strength < 1) {
       // Only in the time this frame has left over (it is the last background job): it never lengthens a frame; a

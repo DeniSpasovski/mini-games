@@ -1,5 +1,7 @@
 # Glasbach
 
+<img src="screenshots/logo.png" width="220" alt="Glasbach event logo">
+
 A narrow tarmac hill climb in the Thuringian Forest, Germany, inspired by a real-world hill-climb course: the state road
 from the valley junction below Steinbach, past the edge of the village, through a tyre chicane by the meadow, up a stream
 valley and through beech and spruce switchbacks, a long hairpin and a last tyre chicane to the ridge. 5.1 km timed, about 250 m of

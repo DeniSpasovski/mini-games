@@ -1,4 +1,4 @@
-import type { TreeRenderer } from './draw';
+import type { Trees } from './draw';
 import type { TreeLibrary } from './load';
 
 /**
@@ -14,7 +14,7 @@ export class TreeStatsOverlay {
 
   constructor(
     parent: HTMLElement,
-    private trees: TreeRenderer,
+    private trees: Trees,
     private library: TreeLibrary,
   ) {
     this.el = document.createElement('div');

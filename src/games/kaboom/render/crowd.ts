@@ -22,6 +22,8 @@ import {
   WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
+import { drawWhole } from '../../../shared/gpu/start';
+import { gpuMaterial, isGpu } from '../../../shared/gpu/switch';
 import { hash3, Rng } from '../../../shared/rng';
 import { CRITTERS, type PlayerView } from '../sim/types';
 import { treadHeight, treadMidD, TIERS, warpedRing } from './bowl';
@@ -265,6 +267,10 @@ export class Crowd {
     this.tileAttr = new InstancedBufferAttribute(new Float32Array(n), 1);
     geo.setAttribute('aTile', this.tileAttr);
     this.material = this.makeMaterial(hx, hz);
+    gpuMaterial(this.material, 'fans', {
+      uniforms: this.material.uniforms,
+      sameShader: '',
+    });
     this.mesh = new InstancedMesh(geo, this.material, n);
     this.mesh.count = this.spectators.length;
     this.mesh.frustumCulled = false;
@@ -284,6 +290,13 @@ export class Crowd {
     flagGeo.setAttribute('aSide', new InstancedBufferAttribute(side, 1));
     flagGeo.setAttribute('aPhase', new InstancedBufferAttribute(phase, 1));
     this.flagMaterial = this.makeFlagMaterial(hx, hz);
+    gpuMaterial(this.flagMaterial, 'flags', {
+      uniforms: this.flagMaterial.uniforms,
+      w: FLAG_W,
+      h: FLAG_H,
+      mid: FLAG_MID,
+      sameShader: '',
+    });
     this.flags = new InstancedMesh(flagGeo, this.flagMaterial, f);
     this.flags.count = this.holders.length;
     this.flags.frustumCulled = false;
@@ -310,6 +323,12 @@ export class Crowd {
     cardGeo.setAttribute('aColor', this.cardColor);
     cardGeo.setAttribute('aLit', this.cardLit);
     this.cardMaterial = this.makeCardMaterial();
+    gpuMaterial(this.cardMaterial, 'cards', {
+      uniforms: this.cardMaterial.uniforms,
+      fill: CARD_FILL,
+      riseS: CARD_RISE_S,
+      sameShader: '',
+    });
     this.cards = new InstancedMesh(cardGeo, this.cardMaterial, CARD_MAX);
     this.cards.count = 0;
     this.cards.frustumCulled = false;
@@ -668,6 +687,8 @@ export class Crowd {
    */
   prepare(renderer: WebGLRenderer, all = false): void {
     if (this.wanted.length === 0) return;
+    // WebGPU clears a whole target, whatever the scissor: once, while it is empty
+    let clear = !this.atlas || !isGpu(renderer);
     const atlas = (this.atlas ??= this.makeAtlas());
     const crews = (this.crews ??= this.makeCrews());
     const prevTarget = renderer.getRenderTarget();
@@ -714,8 +735,9 @@ export class Crowd {
           atlas.scissor.set(col * px, row * px, px, px);
           atlas.scissorTest = true;
           renderer.setRenderTarget(atlas);
-          renderer.clear();
-          renderer.render(scene, camera);
+          if (clear) renderer.clear();
+          clear = !isGpu(renderer);
+          drawWhole(() => renderer.render(scene, camera));
         }
         scene.remove(crew.group);
       });

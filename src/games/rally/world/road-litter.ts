@@ -4,6 +4,7 @@ import {
   GROUND_MEAN,
   GROUND_SCAN,
 } from '../engine/ground-textures';
+import type { LitterData } from '../engine/gpu/litter';
 import type { RoadDef } from '../maps/shared/types';
 import { getTerrainMaterial } from './terrain-material';
 
@@ -16,6 +17,11 @@ import { getTerrainMaterial } from './terrain-material';
 
 /** x amount at and below the stage start, y / z world heights it ramps over, w amount from z up (`setRoadLitter`). */
 const uRoadLitter = { value: new Vector4(1, 0, 1, 1) };
+/** The same for the WebGPU roads (engine/gpu/litter.ts): the terrain's uniforms and the map's amount. */
+export const roadLitterData = (): LitterData => ({
+  uniforms: getTerrainMaterial().userData.uniforms,
+  roadLitter: uRoadLitter,
+});
 
 /** The map's road litter (`RoadDef.roadLitter`); `startY` = the stage start's height (the climb is counted from it). */
 export function setRoadLitter(

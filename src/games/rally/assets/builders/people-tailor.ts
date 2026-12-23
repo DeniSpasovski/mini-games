@@ -426,7 +426,7 @@ export type Field = (s: Surf, i: number) => number;
 export type Where = 'torso' | 'arm' | 'leg' | 'body';
 
 /** Weights run 0..1 along an edge, so these fields are linear and the cut across a seam is a straight line. */
-const mask: Record<Where, Field[]> = {
+export const mask: Record<Where, Field[]> = {
   torso: [
     (s, i) => 0.1 * (0.5 - s.a.arm[i]),
     (s, i) => 0.1 * (0.5 - s.a.leg[i]),

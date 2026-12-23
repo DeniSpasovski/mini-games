@@ -9,6 +9,9 @@ import type {
   ScatterRule,
 } from '../shared/types';
 import data from './data.json';
+import network from './network.json';
+import { withProfile } from '../../world/v2/profiles';
+import type { EdgeData, NetworkData } from '../../world/v2/types';
 import horizon from './horizon.json';
 import villageTrees from './village-trees.json';
 import { ajvatovciInfo as info } from './info';
@@ -302,7 +305,7 @@ const canalGrowth = (): ScatterRule[] => {
   ];
 };
 
-export const ajvatovciMap: MapDef = {
+export const ajvatovciBase: MapDef = {
   ...info,
   country: 'mk',
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
@@ -1005,4 +1008,178 @@ export const ajvatovciMap: MapDef = {
     // the rule drops solids on a road, so it is placed by hand to keep the way straight on blocked.
     { asset: 'hay_bale_square', along: 3703.5, lateral: -4.6, variant: 0 },
   ],
+};
+
+const net = network as unknown as NetworkData;
+
+/** The nearest v1 path within `reach` m of (x, z), of the surface asked for if one is. */
+function v1PathAt(
+  x: number,
+  z: number,
+  reach: number,
+  surface?: string,
+): PathDef | undefined {
+  let best = reach;
+  let found: PathDef | undefined;
+  for (const p of ajvatovciBase.paths ?? []) {
+    if (surface && p.surface !== surface) continue;
+    for (let i = 0; i + 3 < p.pts.length; i += 2) {
+      const [ax, az] = [p.pts[i], p.pts[i + 1]];
+      const [dx, dz] = [p.pts[i + 2] - ax, p.pts[i + 3] - az];
+      const k = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+      const t = Math.max(0, Math.min(1, k));
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      if (d < best) [best, found] = [d, p];
+    }
+  }
+  return found;
+}
+
+/**
+ * The width the v1 paths under a network edge are drawn at, the commonest along it: the walls, gardens and houses stand
+ * to it, and the v1 ribbon carries on from the edge's end. Undefined off every path.
+ */
+function v1Width(pts: number[]): number | undefined {
+  const count = new Map<number, number>();
+  for (let v = 0; v + 1 < pts.length; v += 2) {
+    const p = v1PathAt(pts[v], pts[v + 1], 1.5, 'tarmac');
+    if (!p) continue;
+    // (4.2 m is the narrowest the network takes its 5.6 m street template to)
+    const width = Math.max(4.2, p.width);
+    count.set(width, (count.get(width) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/**
+ * Lanes left to their v1 ribbons. Two run off the stage road almost straight on (out of the bend at 3 700 m, beside the
+ * village road at 3 465 m), and the network's mouth there was a square slab / a pale patch over the edge; the third runs
+ * along a 2.5 m step in the village ground (1275, -200), where the network's junction stood up it in shards; on the
+ * fourth the network's curve ran a metre wide of the v1 lane, through the house beside it (-953, 410).
+ */
+const V1_LANES = ['239175571.0', '239175553.0', '1265033535.0', '1042656114.0'];
+
+/**
+ * A knot of lanes braided over steps in the village ground (x0, z0, x1, z1): junctions a few metres apart at different
+ * heights, where the network's paving tore. Every lane reaching into it stays v1, but for the one that only starts
+ * there and runs north (`V1_LEAVES`: dropping it left a hole where it met the lanes it runs to).
+ */
+const V1_BLOCK = [1000, -340, 1140, -250];
+const V1_LEAVES = '239175476.0';
+/** A stretch outside it shorter than this is left to v1 too (m). */
+const V1_STUB = 20;
+
+/** Whether a network edge reaches into `V1_BLOCK`. */
+function inV1Block(pts: number[]): boolean {
+  const [x0, z0, x1, z1] = V1_BLOCK;
+  for (let i = 0; i + 3 < pts.length; i += 2)
+    for (let t = 0; t <= 1; t += 0.05) {
+      const x = pts[i] + (pts[i + 2] - pts[i]) * t;
+      const z = pts[i + 1] + (pts[i + 3] - pts[i + 1]) * t;
+      if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return true;
+    }
+  return false;
+}
+
+/**
+ * The stretch of an edge that runs into `V1_BLOCK` from outside, up to the block: the road it leaves runs on through its
+ * junction there (the bend at (1205, -247), two roads joining it), and hands over to its own v1 ribbon in line.
+ */
+function upToV1Block(e: EdgeData): EdgeData | undefined {
+  const [x0, z0, x1, z1] = V1_BLOCK;
+  const inside = (x: number, z: number) =>
+    x >= x0 && x <= x1 && z >= z0 && z <= z1;
+  const n = e.pts.length;
+  const end = inside(e.pts[0], e.pts[1]);
+  if (end === inside(e.pts[n - 2], e.pts[n - 1])) return undefined;
+  const pts: number[] = [];
+  for (let i = 0; i < n; i += 2) {
+    const k = end ? n - 2 - i : i;
+    if (inside(e.pts[k], e.pts[k + 1])) break;
+    if (end) pts.unshift(e.pts[k], e.pts[k + 1]);
+    else pts.push(e.pts[k], e.pts[k + 1]);
+  }
+  let length = 0;
+  for (let i = 2; i < pts.length; i += 2)
+    length += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  if (length < V1_STUB) return undefined;
+  // (a node of its own, not one of OSM's)
+  const id = -1 - net.edges.indexOf(e);
+  return {
+    ...e,
+    pts,
+    nodes: end ? [id, e.nodes[1]] : [e.nodes[0], id],
+    // (tag runs count its segments from its start)
+    tags: [[0, e.tags[end ? e.tags.length - 1 : 0][1]]],
+  };
+}
+
+/**
+ * Whether the v1 map has tarmac under most of a network edge. Its dirt village lanes, and a lane it has no road for,
+ * stay as they are: the network would draw them as asphalt, and they drive as the v1 ground.
+ */
+function onV1Tarmac(pts: number[]): boolean {
+  let on = 0;
+  let all = 0;
+  for (let v = 0; v + 3 < pts.length; v += 2) {
+    const [x0, z0, x1, z1] = pts.slice(v, v + 4);
+    const n = Math.max(1, Math.floor(Math.hypot(x1 - x0, z1 - z0) / 4));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      const p = v1PathAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 2.5);
+      if (p?.surface === 'tarmac') on++;
+      all++;
+    }
+  }
+  return on * 2 > all;
+}
+
+/** Whether a network edge crosses a bridge: the v1 map has its own there, and the network's deck stood over it. */
+const bridged = (e: NetworkData['edges'][number]): boolean =>
+  e.tags.some(([, set]) => net.tagSets[set].bridge);
+
+/** Farm tracks and foot paths: the network does not draw them, they stay the v1 map's own. */
+const V1_KINDS = ['track', 'path', 'footway'];
+
+const edges = net.edges.map((e) =>
+  e.id !== V1_LEAVES && inV1Block(e.pts) ? (upToV1Block(e) ?? e) : e,
+);
+
+/** The new ends of the edges cut short at `V1_BLOCK`. */
+const stubEnds = edges.flatMap((e): NetworkData['nodes'] => {
+  const n = e.pts.length;
+  return e.nodes.flatMap((id, k): NetworkData['nodes'] =>
+    id < 0 ? [[id, e.pts[k ? n - 2 : 0], e.pts[k ? n - 1 : 1], 0, -1]] : [],
+  );
+});
+
+/**
+ * Ajvatovci on the road network (`src/games/rally/world/v2/`): the stage road, the land and the far roads are
+ * `ajvatovciBase`'s v1 rules (the `overV1` profile), the side roads and junctions round the stage the network's
+ * (scripts/realmap/ajvatovci-network.json).
+ */
+export const ajvatovciMap: MapDef = {
+  ...ajvatovciBase,
+  network: withProfile('overV1', {
+    data: {
+      ...net,
+      nodes: [...net.nodes, ...stubEnds],
+      edges: edges.map((e) => ({ ...e, surveyWidth: v1Width(e.pts) ?? 5 })),
+      // (the v1 route's own control points: the stage road stays where it was, to the centimetre)
+      stage: { ...net.stage, cps: data.route as [number, number][] },
+    },
+    patches: edges
+      .filter(
+        (e) =>
+          V1_KINDS.includes(e.kind) ||
+          V1_LANES.includes(e.id) ||
+          bridged(e) ||
+          !onV1Tarmac(e.pts) ||
+          (e.id !== V1_LEAVES && inV1Block(e.pts)),
+      )
+      .map((e) => ({ op: 'dropEdge' as const, edge: e.id })),
+    pack: 'mk-rural',
+    // (a Macedonian village: no kerbed islands where lanes meet)
+    islands: false,
+  }),
 };

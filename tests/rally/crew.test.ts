@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from '@rstest/core';
 import { Box3, Matrix4, Vector3 } from 'three';
 import {
@@ -12,6 +13,11 @@ import {
 import { BONE, BONES } from '../../src/games/rally/assets/builders/people-body';
 import { wheelAt } from '../../src/games/rally/cars/shared/cockpit';
 import { helmet } from '../../src/games/rally/assets/builders/crew-helmet';
+import {
+  PAINT_SIZE,
+  paintSuit,
+} from '../../src/games/rally/assets/builders/crew-suit-paint';
+import { CREW_SUIT } from '../../src/games/rally/engine/crew-suit.data';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import {
   crewLivery,
@@ -51,6 +57,27 @@ describe('rally crew in the seats', () => {
     expect(cars.length).toBeGreaterThan(10);
     for (const c of ALL_CARS)
       if (c.model.cockpit) expect(c.model.glass, c.id).toBeTruthy();
+  });
+
+  test('lowering the seats of an imported model moves its seats only', () => {
+    for (const c of cars) {
+      const { drop, parts } = c.model.cockpit!.seat;
+      const file = `public/models/cars/${c.model.gltf?.file}`;
+      if (!drop || !existsSync(file)) continue;
+      const glb = readFileSync(file);
+      const { materials } = JSON.parse(
+        glb.subarray(20, 20 + glb.readUInt32LE(12)).toString(),
+      ) as { materials: { name: string }[] };
+      expect(parts?.length, c.id).toBeGreaterThan(0);
+      for (const part of parts!) {
+        expect(
+          materials.map((m) => m.name),
+          c.id,
+        ).toContain(part);
+        // The shell shares the seats' space: moving it holes the roof and drops the door cards below the sills.
+        expect(part, c.id).not.toMatch(/^(body|trim|glass|interiorgrey)/);
+      }
+    }
   });
 
   test('driver on the wheel side, both under the roof, one size', () => {
@@ -104,6 +131,30 @@ describe('rally crew in the seats', () => {
         expect(lv.motif === 'plain', what).toBe(!p.design);
         expect(new Set([lv.main, lv.second, lv.third]).size, what).toBe(3);
       });
+  });
+
+  test('each suit design paints its graphics and leaves the name patches white', () => {
+    const seen = new Set<string>();
+    for (const c of cars)
+      c.model.paints.forEach((_, i) => {
+        const lv = crewLivery(c, liveryInfo(c, i));
+        if (!lv.suit || seen.has(lv.suit)) return;
+        seen.add(lv.suit);
+        const data = paintSuit(lv);
+        const texel = (u: number, v: number): number[] => {
+          const at =
+            Math.floor(v * PAINT_SIZE) * PAINT_SIZE +
+            Math.floor(u * PAINT_SIZE);
+          return [...data.subarray(at * 4, at * 4 + 3)];
+        };
+        for (const [u, v, w, h] of CREW_SUIT.labels)
+          expect(texel(u + w / 2, v + h / 2), lv.suit).toEqual([255, 255, 255]);
+        const colours = new Set<string>();
+        for (let u = 0; u < 1; u += 0.013)
+          for (let v = 0; v < 1; v += 0.013) colours.add(String(texel(u, v)));
+        expect(colours.size, lv.suit).toBeGreaterThan(3);
+      });
+    expect(seen.size).toBe(11);
   });
 
   test('every motif stays within the triangle budget', () => {

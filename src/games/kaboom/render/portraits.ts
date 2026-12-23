@@ -2,12 +2,16 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
+  NoToneMapping,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
+  Vector4,
   WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
+import { drawWhole } from '../../../shared/gpu/start';
+import { isGpu } from '../../../shared/gpu/switch';
 import { Player } from '../sim/state';
 import type { CritterId } from '../sim/types';
 import { Crew } from './characters';
@@ -73,21 +77,43 @@ export class PortraitStudio {
     camera.position.set(dist * 0.17, top * 0.55, dist);
     camera.lookAt(0, top / 2, 0);
 
-    const prevTarget = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
-    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
-    renderer.setRenderTarget(prevTarget);
-    // GL rows run bottom-up: flip while copying
-    for (let y = 0; y < size; y++)
-      this.image.data.set(
-        pixels.subarray((size - 1 - y) * size * 4, (size - y) * size * 4),
-        y * size * 4,
-      );
-    this.ctx.putImageData(this.image, 0, 0);
+    if (isGpu(renderer)) this.drawOnCanvas();
+    else {
+      const prevTarget = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+      renderer.setRenderTarget(prevTarget);
+      // GL rows run bottom-up: flip while copying
+      for (let y = 0; y < size; y++)
+        this.image.data.set(
+          pixels.subarray((size - 1 - y) * size * 4, (size - y) * size * 4),
+          y * size * 4,
+        );
+      this.ctx.putImageData(this.image, 0, 0);
+    }
     scene.remove(crew.group);
     crew.dispose();
     return this.canvas.toDataURL('image/png');
+  }
+
+  /**
+   * WebGPU hands a target's pixels back a while later: the portrait is drawn in the corner of the game's canvas, twice as
+   * large, and copied from there at once (the game's next frame covers it before anything is shown).
+   */
+  private drawOnCanvas(): void {
+    const { renderer, ctx, size } = this;
+    const { domElement: from, toneMapping } = renderer;
+    const px = Math.min(size * 2, from.width, from.height);
+    const side = px / renderer.getPixelRatio();
+    const was = renderer.getViewport(new Vector4());
+    renderer.setViewport(0, 0, side, side);
+    renderer.toneMapping = NoToneMapping;
+    drawWhole(() => renderer.render(this.scene, this.camera));
+    renderer.toneMapping = toneMapping;
+    renderer.setViewport(was);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(from, 0, 0, px, px, 0, 0, size, size);
   }
 
   dispose(): void {

@@ -1,3 +1,4 @@
+import type { SuitId } from '../../assets/builders/crew-suit-designs';
 import type { PaintFinish } from './paint-finish';
 import type { CarDef } from './types';
 
@@ -133,6 +134,8 @@ export interface CrewLivery {
   second: string;
   third: string;
   motif: CrewMotif;
+  /** The suit's own design, where the car's graphics carry onto it (else the motif). */
+  suit?: SuitId;
 }
 
 /** How far apart two colours are (0 = the same, ~1.7 = black to white). */

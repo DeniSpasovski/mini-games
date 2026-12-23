@@ -16,6 +16,8 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
+import { isGpu, prepareRenderer } from '../engine/gpu/switch';
+import { loadQuality } from '../engine/quality';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import {
   ASSET_CATALOG,
@@ -23,9 +25,22 @@ import {
   getAssetMeta,
   hasAsset,
   HOUSE_WALL_FRACTION,
+  SPECTATOR_CAST,
 } from '../assets/catalog';
 import { buildAsset, variantSeed } from '../assets/library';
 import { loadSimready } from '../assets/builders/simready';
+import {
+  SPECTATOR_ALL_POSES,
+  SPECTATOR_PEOPLE,
+  spectatorFigure,
+  spectatorPick,
+} from '../assets/builders/people';
+import { castPerson } from '../assets/builders/people-cast';
+import { EVENT_LOGO_STAGES } from '../assets/shirts/event-logos';
+import { LIVERY_SHIRT_IDS } from '../assets/shirts/livery-shirts';
+import { setShirtOverride, shirtLook } from '../assets/shirts/spectator-shirts';
+import { worldUniforms } from '../engine/world-shading';
+import { Rng } from '../../../shared/rng';
 import {
   LAZY_PACK_KINDS,
   loadTreePacks,
@@ -51,7 +66,7 @@ import {
   textureName,
   type TextureId,
 } from '../engine/textures';
-import { TreeRenderer } from '../trees/draw';
+import { createTrees, type Trees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import { placeTree } from '../trees/placement';
 import {
@@ -81,6 +96,8 @@ import type { World } from '../world/world';
  *   asset-debug.html?asset=car:skoda_rally&seed=5
  *   asset-debug.html?asset=tree:oak_tree&variant=2&season=autumn&grid=3
  *   asset-debug.html?asset=house_pitched&variant=4&size=14,6,8   (a building at width, wall height, depth in metres)
+ *   asset-debug.html?asset=spectator&person=hoodie&pose=clap&lineup=every+pose&watch=1
+ *   asset-debug.html?asset=spectator&person=whitetee&shirt=logo:vodno (or livery:blocks)
  * `seed=-1` uses the in-world variant seed for `variant`.
  * "Copy camera link" (Camera section) shares the exact view (`cam`, `look`, `fov`, `clean=1` hides the panel).
  * The Options section shows only the controls the picked kind uses (`showOptions`); hidden ones keep their URL value.
@@ -113,6 +130,13 @@ const DEFAULTS = {
   light: -1,
   clump: -1,
   bare: false,
+  /** Spectators: a cast name / pose instead of the variant's (empty = the variant's), a row of all, heads turning. */
+  person: '',
+  pose: '',
+  lineup: 'off',
+  watch: false,
+  /** Spectators: the print on the plain tops (`logo:<stage>` / `livery:<id>`; empty = the variant's). */
+  shirt: '',
   /** Buildings: footprint shown, "width,wall height,depth" in metres (empty = 10,3.3,7). */
   size: '',
   /** Weather and hour of day (`Environment` reads `?weather=` / `?tod=`), as in the car viewer. */
@@ -140,6 +164,7 @@ const kindOf = (id: string): AssetKind =>
         ? 'tree'
         : 'asset';
 // A tree needs a bigger shadow box than a prop (set at load: switching between the two reloads the page).
+await prepareRenderer(loadQuality());
 const shell = new ViewerShell({
   title: 'Asset debugger',
   shadowExtent:
@@ -321,6 +346,42 @@ tune.checkbox('Bare (no leaves)', state.bare, (v) => {
 });
 tune.note('Each change regrows the variants (a few s).');
 
+// Spectators: person and pose picked apart from the variant, a line-up, the heads that follow a car.
+const fan = shell.panel.section('Spectator');
+const OWN = 'from variant';
+const personName = (i: number) => castPerson(i).name;
+const fanSelect = (
+  label: string,
+  key: 'person' | 'pose' | 'shirt',
+  options: string[],
+) =>
+  fan.select(label, state[key] || OWN, [OWN, ...options], (v) => {
+    state[key] = v === OWN ? '' : v;
+    sync();
+    rebuild(state.lineup !== 'off');
+  });
+fanSelect('Person', 'person', SPECTATOR_PEOPLE.map(personName));
+fanSelect('Pose', 'pose', [...SPECTATOR_ALL_POSES]);
+fanSelect('Shirt', 'shirt', [
+  ...EVENT_LOGO_STAGES.map((id) => `logo:${id}`),
+  ...LIVERY_SHIRT_IDS.map((id) => `livery:${id}`),
+]);
+fan.select(
+  'Line-up',
+  state.lineup,
+  ['off', 'every person', 'every pose'],
+  (v) => {
+    state.lineup = v;
+    sync();
+    rebuild(true);
+  },
+);
+fan.checkbox('Heads follow the camera', state.watch, (v) => {
+  state.watch = v;
+  sync();
+});
+fan.note('Heads turn only when sitting or squatting.');
+
 /** The species with the Tree tuning section's values (itself when they are all the defaults). */
 function treeOverride(def: SpeciesDef): SpeciesDef {
   const f = def.foliage;
@@ -414,6 +475,7 @@ function showOptions(
   show(colliderCtl, asset);
   for (const c of sizeCtls) show(c, asset && boxBuilding);
   tune.el.hidden = !tree;
+  fan.el.hidden = state.asset !== 'spectator';
 }
 
 // --- build ---------------------------------------------------------------------------------
@@ -466,6 +528,11 @@ function rebuild(reframe = false): void {
     return showTexture(id.slice(4) as TextureId, reframe);
   if (id.startsWith('car:')) return showCar(id.slice(4), reframe);
   if (isTree(id)) return showTree(id.slice(5), reframe);
+  if (
+    id === 'spectator' &&
+    (state.person || state.pose || state.shirt || state.lineup !== 'off')
+  )
+    return showSpectators(reframe);
   if (!hasAsset(id)) return;
   const meta = getAssetMeta(id);
   showOptions(
@@ -574,6 +641,83 @@ function rebuild(reframe = false): void {
   disposeCurrent = () => {
     for (const p of built.parts) p.geometry.dispose();
     for (const g of extra) g.dispose();
+    for (const m of mats) m.dispose();
+    holder.traverse((o) => o instanceof InstancedMesh && o.dispose());
+  };
+}
+
+/** The picked spectator, or a line-up of every person / pose, side by side. */
+function showSpectators(reframe: boolean): void {
+  const meta = getAssetMeta('spectator');
+  showOptions('asset', meta.variants, meta.lods.length);
+  for (const c of [gridCtl, spacingCtl, boundsCtl, colliderCtl])
+    c.el.hidden = true;
+  const variant = state.variant % meta.variants;
+  const own = spectatorPick(variant);
+  const who =
+    SPECTATOR_PEOPLE.find((i) => personName(i) === state.person) ?? own.who;
+  const pose = SPECTATOR_ALL_POSES.find((p) => p === state.pose) ?? own.pose;
+  const row =
+    state.lineup === 'every person'
+      ? SPECTATOR_PEOPLE.map((w) => ({ who: w, pose }))
+      : state.lineup === 'every pose'
+        ? SPECTATOR_ALL_POSES.map((p) => ({ who, pose: p }))
+        : [{ who, pose }];
+  const lod = Math.min(state.lod, meta.lods.length - 1);
+  const seed = state.seed < 0 ? variantSeed('spectator', variant) : state.seed;
+  setShirtOverride(state.shirt);
+  const turn = Math.floor(variant / SPECTATOR_CAST);
+  const cols = Math.min(row.length, 7);
+  const box = new Box3();
+  const geometries: BufferGeometry[] = [];
+  const mats: Material[] = [];
+  let tris = 0;
+  row.forEach((f, i) => {
+    const at = new Vector3(
+      ((i % cols) - (cols - 1) / 2) * 1.4,
+      0,
+      -Math.floor(i / cols) * 2,
+    );
+    const shirt = shirtLook(f.who, state.shirt ? 0 : turn);
+    for (const part of spectatorFigure(
+      f.who,
+      f.pose,
+      lod,
+      new Rng(seed + i),
+      shirt,
+    ).parts) {
+      const mat = state.wire ? wireCopy(part.material) : part.material;
+      if (mat !== part.material) mats.push(mat);
+      const mesh = new InstancedMesh(part.geometry, mat, 1);
+      mesh.setMatrixAt(0, new Matrix4().setPosition(at));
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.customDepthMaterial = shapedDepthMaterial(part.material);
+      holder.add(mesh);
+      part.geometry.computeBoundingBox();
+      box.union(part.geometry.boundingBox!.clone().translate(at));
+      geometries.push(part.geometry);
+      tris += triCount(part.geometry);
+    }
+  });
+  info({
+    id: 'spectator',
+    variant: `${variant} / ${meta.variants}`,
+    shown:
+      row.length > 1
+        ? `${row.length} figures (${state.lineup})`
+        : `${personName(who)}, ${pose}`,
+    lod,
+    'tris / figure': Math.round(tris / row.length).toLocaleString(),
+  });
+  desc.textContent = meta.description;
+  if (reframe) {
+    const size = box.getSize(new Vector3());
+    const d = Math.max(size.x * 1.25 + size.z / 2, size.y * 1.8, 3);
+    box.getCenter(controls.target);
+    camera.position.copy(controls.target).add(new Vector3(0, d * 0.3, d));
+  }
+  disposeCurrent = () => {
+    for (const g of geometries) g.dispose();
     for (const m of mats) m.dispose();
     holder.traverse((o) => o instanceof InstancedMesh && o.dispose());
   };
@@ -719,7 +863,7 @@ function showCar(carId: string, reframe: boolean): void {
  * levels, fades, sprites, impostor and shadows are the stage's; the shell's sun and sky light it. `seed` -1: the
  * variants in order from `variant` at the species' mean size; else hashed poses (variant, turn, size) from `seed`.
  */
-let trees: TreeRenderer | null = null;
+let trees: Trees | null = null;
 let treeJob = 0;
 function showTree(type: string, reframe: boolean): void {
   if (!(type in TREE_TYPES)) return;
@@ -781,16 +925,20 @@ function showTree(type: string, reframe: boolean): void {
       analytic: { height: () => 0 },
     } as unknown as World;
     const q = shell.quality;
-    const mine = new TreeRenderer(world, lib, {
-      lodScale: q.treeLodScale,
-      maxDistance: q.viewDistance,
-      forestDistance: q.forestDistance,
-      shadowDistance: q.treeShadowDistance,
-      shadowExtent: TREE_SHADOW_EXTENT,
-    });
+    const mine = createTrees(
+      world,
+      lib,
+      {
+        lodScale: q.treeLodScale,
+        maxDistance: q.viewDistance,
+        forestDistance: q.forestDistance,
+        shadowDistance: q.treeShadowDistance,
+        shadowExtent: TREE_SHADOW_EXTENT,
+      },
+      shell.renderer,
+    );
     trees = mine;
     holder.add(mine.group);
-    mine.attachRenderer(shell.renderer);
     showLeaves();
     const height = lv.info.height * mean;
     // (After the async load: a shared camera link, applied meanwhile, still wins.)
@@ -852,9 +1000,25 @@ function triCount(g: BufferGeometry): number {
 const q = new Quaternion();
 const up = new Vector3(0, 1, 0);
 shell.onFrame((dt) => {
-  if (state.turntable)
-    holder.quaternion.multiply(q.setFromAxisAngle(up, dt * 0.5));
+  if (state.turntable) {
+    q.setFromAxisAngle(up, dt * 0.5);
+    // (WebGPU's trees stand in the world, not in their group: the camera goes round them)
+    if (trees && isGpu(shell.renderer))
+      camera.position
+        .sub(controls.target)
+        .applyQuaternion(q.invert())
+        .add(controls.target);
+    else holder.quaternion.multiply(q);
+  }
   trees?.update(camera);
+  trees?.place(camera, [shell.env.sun]);
+  // The spectators' shader turns their heads to a "car": here the camera (within 60 m).
+  worldUniforms.wsWatch.value.set(
+    camera.position.x,
+    camera.position.z,
+    state.watch && state.asset === 'spectator' ? 1 : 0,
+    60,
+  );
 });
 // F6: the tree debug views (off -> levels -> lighting only -> normals), as in the game.
 window.addEventListener('keydown', (e) => {

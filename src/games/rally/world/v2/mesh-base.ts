@@ -16,6 +16,7 @@ import {
 } from 'three';
 import rubbleUrl from '../../engine/facades/rubble.webp';
 import roughStoneUrl from '../../engine/facades/rough_stone.webp';
+import { gpuMaterial } from '../../engine/gpu/switch';
 import castConcreteUrl from '../../engine/facades/cast-concrete.webp';
 import castConcreteNormalUrl from '../../engine/facades/cast-concrete_n.webp';
 import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
@@ -48,6 +49,7 @@ import {
   ROAD_LITTER_DEFINES,
   ROAD_LITTER_GLSL,
   addRoadLitterUniforms,
+  roadLitterData,
 } from '../road-litter';
 import { pointAt, cutAt, sampleAt } from './alignment';
 import { type NetField, PLAZA_UNDER } from './field';
@@ -399,6 +401,29 @@ export class Acc {
   }
 }
 
+/**
+ * Paving draped on the ground (`Network.drape`) is lit as that ground: a sliver across a small step in it stands nearly
+ * on edge, and its own normal drew it as a dark notch.
+ */
+function lightAsGround(
+  g: BufferGeometry,
+  ground: (x: number, z: number) => number,
+): void {
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  // (the slope over a few metres: a step in the ground shades no darker than the ground round it)
+  const e = 2;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    if (Math.abs(pos.getY(i) - ground(x, z)) > 0.1) continue;
+    const dx = (ground(x + e, z) - ground(x - e, z)) / (2 * e);
+    const dz = (ground(x, z + e) - ground(x, z - e)) / (2 * e);
+    const l = Math.hypot(dx, 1, dz);
+    nor.setXYZ(i, -dx / l, 1 / l, -dz / l);
+  }
+}
+
 /** The network's own materials (`materials`). */
 type NetMatId = Exclude<MatId, `road:${string}` | `roadj:${string}`>;
 
@@ -447,6 +472,7 @@ function vergeDirtMaterial(): MeshStandardMaterial {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
   });
+  gpuMaterial(m, 'verge', { tint: VERGE_TINT });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
@@ -501,6 +527,7 @@ function pavingLitter(m: MeshStandardMaterial, amount: number): void {
   Object.assign(m.defines ?? {}, ROAD_LITTER_DEFINES, {
     RL_AMOUNT: amount.toFixed(2),
   });
+  gpuMaterial(m, 'paving', { ...roadLitterData(), amount });
   m.onBeforeCompile = (sh, renderer) => {
     // (world shading hooks the default `onBeforeCompile`: keep it)
     Material.prototype.onBeforeCompile.call(m, sh, renderer);
@@ -683,7 +710,7 @@ export class Tiles {
     if (!a) this.map.set(k, (a = new Acc()));
     return a;
   }
-  build(group: Group): void {
+  build(group: Group, ground?: (x: number, z: number) => number): void {
     const m = materials();
     for (const acc of this.gravels.values()) {
       const mesh = acc.build();
@@ -703,6 +730,7 @@ export class Tiles {
               : m[id as NetMatId],
           );
       if (!mesh) continue;
+      if (ground) lightAsGround(mesh.geometry, ground);
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
       if (
@@ -822,6 +850,7 @@ const FORM_W = 2.44;
 const FORM_H = 1.22;
 const FORM_TIE = 0.61;
 function castFormwork(m: MeshStandardMaterial): void {
+  gpuMaterial(m, 'formwork', { wide: FORM_W, high: FORM_H, tie: FORM_TIE });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
@@ -946,6 +975,7 @@ function paintedSteel(): MeshStandardMaterial {
  * bleed under them, and dirt on the tops. Noise as the cast concrete's (`castFormwork`, `CW_NOISE_GLSL`).
  */
 function weatheredSteel(m: MeshStandardMaterial, rusty = false): void {
+  gpuMaterial(m, 'steel', { rusty });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader

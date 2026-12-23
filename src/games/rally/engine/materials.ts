@@ -1,4 +1,3 @@
-import { crewSuitMaterial } from './crew-suit-material';
 import {
   Color,
   DoubleSide,
@@ -10,6 +9,7 @@ import {
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from 'three';
+import { gpuCopy, gpuMaterial } from './gpu/switch';
 import { getTexture } from './textures';
 import { plantSheet, cardColor } from './grass';
 import { addNightGlow } from './night-glow';
@@ -47,7 +47,6 @@ export type MaterialId =
   | 'people'
   | 'people_flag'
   | 'crew_gloss'
-  | 'crew_suit'
   | 'flag'
   | 'fan_flag'
   | 'chevron'
@@ -98,6 +97,7 @@ function peopleFlagMaterial(): Material {
     side: DoubleSide,
     roughness: 1,
   });
+  gpuMaterial(m, 'hand flag', { time: FLAG_TIME });
   m.onBeforeCompile = (shader, renderer: WebGLRenderer) => {
     Material.prototype.onBeforeCompile.call(m, shader, renderer);
     shader.uniforms.uFlagTime = FLAG_TIME;
@@ -367,10 +367,6 @@ export function getMaterial(id: MaterialId): Material {
     case 'people_flag':
       m = peopleFlagMaterial();
       break;
-    case 'crew_suit':
-      // The race suit of a car's crew (builders/crew-suit.ts): vertex colours under its folds and shading maps.
-      m = crewSuitMaterial();
-      break;
     case 'crew_gloss':
       // Painted helmet shells of a car's crew (builders/crew-helmet.ts): vertex colours under a gloss.
       m = new MeshStandardMaterial({
@@ -530,6 +526,7 @@ export function variantMaterial(base: Material): Material {
     injectVariants(shader);
   };
   m.customProgramCacheKey = () => `${baseKey}|variants`;
+  gpuCopy(m, base, true);
   variantMats.set(base, m);
   // A variant set draws its prepass with the prepass' own variant copy (the same program again).
   const pre = prepasses.get(base);
@@ -572,6 +569,7 @@ export function lodFadeMaterial(base: Material): Material {
     baseHook.call(base, shader, renderer);
   m.customProgramCacheKey = () => `${base.customProgramCacheKey()}|fade`;
   m.name = `${base.name}|fade`;
+  gpuCopy(m, base);
   fadeMats.set(base, m);
   return m;
 }

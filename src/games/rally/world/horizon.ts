@@ -14,6 +14,7 @@ import {
   PerspectiveCamera,
   ShaderMaterial,
   Vector4,
+  WebGLCoordinateSystem,
   type Camera,
   type Texture,
 } from 'three';
@@ -21,6 +22,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { hash3 } from '../../../shared/rng';
 import { getAssetMeta } from '../assets/catalog';
 import { getAsset } from '../assets/library';
+import { coordinatesOf, gpuMaterial, isGpu } from '../engine/gpu/switch';
 import { addWorldUniforms } from '../engine/world-shading';
 import type { HorizonDef } from '../maps/shared/types';
 import { TINT_RANGE } from './far-forest';
@@ -99,7 +101,7 @@ export class Horizon {
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
       mesh.renderOrder = -0.5 - k * 0.01; // the outer grid before the inner one
-      mesh.onBeforeRender = (_r, _s, camera) => this.project(camera);
+      mesh.onBeforeRender = (r, _s, camera) => this.project(camera, r);
       this.group.add(mesh);
     });
     // After the inner grid: the scene is then drawn as if the backdrop were not there.
@@ -114,7 +116,7 @@ export class Horizon {
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
       mesh.renderOrder = -0.505;
-      mesh.onBeforeRender = (_r, _s, camera) => this.project(camera);
+      mesh.onBeforeRender = (r, _s, camera) => this.project(camera, r);
       this.group.add(mesh);
     }
     const rivers =
@@ -137,7 +139,7 @@ export class Horizon {
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
       mesh.renderOrder = -0.505;
-      mesh.onBeforeRender = (_r, _s, camera) => this.project(camera);
+      mesh.onBeforeRender = (r, _s, camera) => this.project(camera, r);
       this.group.add(mesh);
     }
     const far = farLandmarks(world);
@@ -147,7 +149,7 @@ export class Horizon {
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
       mesh.renderOrder = -0.505; // after the outer grid, before the inner one (which clears the depth)
-      mesh.onBeforeRender = (_r, _s, camera) => this.project(camera);
+      mesh.onBeforeRender = (r, _s, camera) => this.project(camera, r);
       this.group.add(mesh);
     }
   }
@@ -174,8 +176,9 @@ export class Horizon {
     this.uniforms.uHorizonCut.value = Math.max(0, viewDistance - CUT_MARGIN);
   }
 
-  private project(camera: Camera): void {
+  private project(camera: Camera, renderer: unknown): void {
     const c = this.projCam;
+    if (isGpu(renderer)) c.coordinateSystem = coordinatesOf(renderer);
     const src = camera as PerspectiveCamera;
     if (!src.isPerspectiveCamera) return;
     c.fov = src.fov;
@@ -190,6 +193,13 @@ export class Horizon {
     const mat = new MeshLambertMaterial({ vertexColors: true });
     if (land) mat.defines = { HZ_LAND: '' };
     const u = this.uniforms;
+    gpuMaterial(mat, 'horizon', {
+      uniforms: u,
+      land,
+      sink: SINK,
+      fade: FADE,
+      tintRange: TINT_RANGE,
+    });
     mat.onBeforeCompile = (shader) => {
       addWorldUniforms(shader);
       Object.assign(shader.uniforms, u);
@@ -291,7 +301,13 @@ function depthPush(): Mesh {
     depthFunc: GreaterEqualDepth,
     colorWrite: false,
   });
+  const depth = { value: BACKDROP_DEPTH };
+  gpuMaterial(mat, 'depth push', { depth });
   const mesh = new Mesh(geo, mat);
+  mesh.onBeforeRender = (r) => {
+    if (isGpu(r) && coordinatesOf(r) === WebGLCoordinateSystem)
+      depth.value = BACKDROP_DEPTH * 2 - 1;
+  };
   mesh.name = 'horizon depth push';
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;

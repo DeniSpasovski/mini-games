@@ -648,6 +648,7 @@ src/games/hole/
     hole-mesh.ts, hole-fade.ts, puffs.ts, leftover-rings.ts   the hole and its effects
     item-instances.ts          BatchedMesh per material style + shadow flag, own culling, LOD
     camera-rig.ts              follow camera, distance / pitch per level, portrait factor
+    gpu/materials.ts           the patched materials on WebGPU (root `DETAILS.md` "WebGPU")
   game/
     hole-game.ts               menu <-> run loop, fixed step + interpolation, events -> HUD / audio
     input.ts, stick.ts         joystick + keyboard + pad; the maths is separate and tested
