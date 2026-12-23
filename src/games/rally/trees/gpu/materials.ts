@@ -51,6 +51,7 @@ import {
   vec2,
   vec3,
   vec4,
+  normalGeometry,
 } from 'three/tsl';
 import { bayer8 } from '../../../../shared/gpu/hooks';
 import {
@@ -75,6 +76,8 @@ import {
   CLUMP_FADE,
   CROWN_EXIT,
   CROWN_EXTINCTION,
+  CROWN_OPEN,
+  LEAF_COVER,
   DAPPLE_FADE,
   DAPPLE_MIX,
   DAPPLE_SHADE,
@@ -151,6 +154,7 @@ const litByVertex = (): WorldLight => ({
 const vAO: N = vLook.z;
 const vSelfT: N = vLook.w;
 const vWorld: N = varyingProperty('vec3', 'vTreeWorld');
+const vCrownNormal: N = varyingProperty('vec3', 'vTreeN');
 
 export const turn = (q: N, v: N): N =>
   v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
@@ -689,6 +693,8 @@ function leafPosition(source: Source, lit: boolean, shape: Shape = buffers): N {
       .mul(t.scale)
       .mul(smoothstep(rank, rank.add(0.08), t.keep.mul(1.08)))
       .mul(max(t.keep, 1e-3).inverseSqrt())
+      // (`?leaves=`)
+      .mul(Math.sqrt(LEAF_COVER))
       .toVar();
     If(card.equal(uint(0)), () => {
       centre.addAssign(toCam.mul(size.mul(SPRITE_LIFT)));
@@ -898,33 +904,41 @@ export function crownShadowNode(source: Source): Material {
     const p: N = (positionGeometry as N).add(sway(t, positionGeometry, wind));
     const world: N = t.origin.add(turn(t.q, p.mul(t.scale))).toVar();
     vWorld.assign(world);
-    vProxy.assign(turn(t.q, normalGeometry));
+    if (CROWN_OPEN) vCrownNormal.assign(turn(t.q, normalGeometry));
     return world;
   })() as N;
   const holes = proxyHoleTexture();
+  const noiseAt = (p: N, k: number): N =>
+    (texture(holes, p.mul(k / PROXY_HOLE_CELLS)) as N).r;
   const flecks: N = vWorld.xz.sub(
     U.sunDir.xz.div(max(U.sunDir.y, 0.15)).mul(vWorld.y),
   );
   const leafy: N = vWorld.xz.add(vec2(0.37, 0.61).mul(vWorld.y));
-  const gap: N = (texture(holes, flecks.mul(2.5 / PROXY_HOLE_CELLS)) as N).r;
-  const hole: N = (texture(holes, leafy.mul(1.7 / PROXY_HOLE_CELLS)) as N).r;
-  // Towards its outline, seen from the sun, a crown is single sprays of leaves. Cut on the ground the shadow falls on, so front and
-  // back share the holes and they stay where they are, however near the camera is.
-  const facing: N = dot(normalize(vProxy), U.sunDir).abs();
-  const at = (cells: number): N =>
-    (texture(holes, flecks.mul(cells / PROXY_HOLE_CELLS)) as N).r;
-  const leaves: N = mix(at(SPRAY.cells), at(SPRAY.leaves), SPRAY.leafy);
-  const cut: N = mix(
-    SPRAY.rim,
-    SPRAY.dense,
-    smoothstep(0, SPRAY.whole, facing),
-  );
-  const solid: N = select(
+  const gap: N = CROWN_OPEN ? noiseAt(flecks, 3.4) : noiseAt(flecks, 2.5);
+  const hole: N = noiseAt(leafy, 1.7);
+  let keep: N = select(
     U.gaps.greaterThan(0),
-    gap.lessThanEqual(float(0.86).sub(U.gaps.mul(0.06))),
+    gap.lessThanEqual(float(CROWN_OPEN ? 0.79 : 0.86).sub(U.gaps.mul(0.06))),
     hole.lessThanEqual(PROXY_HOLE_CUT),
   );
-  m.maskShadowNode = solid.and(leaves.lessThanEqual(cut)) as N;
+  if (CROWN_OPEN) {
+    // The crown's rim as the sun sees it: thinner there, so its shadow's edge is ragged.
+    const rim: N = smoothstep(
+      0.45,
+      0.95,
+      float(1).sub(dot(normalize(vCrownNormal), U.sunDir).abs()),
+    ).toVar();
+    const edge: N = (
+      texture(holes, flecks.mul(5 / PROXY_HOLE_CELLS).add(0.37)) as N
+    ).r;
+    keep = keep.and(
+      rim
+        .greaterThan(0)
+        .and(edge.greaterThan(rim.mul(-0.4).add(0.78)))
+        .not(),
+    );
+  }
+  m.maskShadowNode = keep;
   return m;
 }
 
