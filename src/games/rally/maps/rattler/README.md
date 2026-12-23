@@ -1,5 +1,7 @@
 # Rattler
 
+<img src="screenshots/logo.png" width="220" alt="Rattler event logo">
+
 A narrow forest gravel road near Morris, south of Wellsboro, Pennsylvania, inspired by a real-world rally stage: a steep climb through hardwoods and
 hemlock, a rolling plateau past old mine meadows, sweeping bends through the woods and a last climb over a crest to the finish meadow.
 5.5 km timed. Map id `rattler`, on the v2 road engine (`src/games/rally/world/v2/`).
