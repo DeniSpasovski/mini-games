@@ -720,6 +720,26 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // A North Macedonian town's main street (Ilinden): 7 m of asphalt with a worn white centre line, kerbs, paved
+    // sidewalks to the shop fronts.
+    t('mk_main_street', {
+      rank: 6,
+      laneW: 3.5,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0.12,
+      sidewalkW: 1.8,
+      vergeW: 0.4,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'white_dashed',
+      daylight: MK_DAYLIGHT,
+      smoothing: 40,
+      maxGrade: 0.12,
+      lampEvery: 32,
+      parked: 0,
+    }),
     // Pennsylvania forest township road (Wellsboro maps): crushed-stone gravel, no kerb, no paint; the stage's width,
     // height line, crossfall and relief come from the lidar survey (`NetworkDef.surveyed`), not the template.
     t('pa_gravel', {

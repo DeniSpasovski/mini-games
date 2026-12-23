@@ -113,6 +113,7 @@ import {
   scaffoldTower,
   startLights,
 } from './builders/roadside';
+import { yardFence } from './builders/yard-fences';
 import {
   carTrailer,
   controlBoard,
@@ -239,6 +240,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   concrete_block: concreteBlock,
   jersey_barrier: jerseyBarrier,
   guard_rail: guardRail,
+  yard_fence: yardFence,
   crash_cushion: crashCushion,
   sand_barrel: sandBarrel,
   sand_spill: sandSpill,

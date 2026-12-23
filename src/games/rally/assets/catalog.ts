@@ -1864,6 +1864,21 @@ export const ASSET_CATALOG: AssetMeta[] = [
     ],
     colliders: [{ kind: 'box', hx: 2, hz: 0.1, h: 0.78, r: 2.0, z: 0.06 }],
   },
+  {
+    id: 'yard_fence',
+    name: 'Yard fence',
+    category: 'structures',
+    description:
+      'Street front of a house plot in a Macedonian town, 3 m panels along local X (street on +Z). Variants: 0-2 railing on a concrete plinth (green, brown, white), 3-4 rendered wall, 5 bare hollow block, 6 boards, 7 railing gate, 8 sheet steel gate. Solid.',
+    variants: 9,
+    // (a set would draw all nine kinds for every panel, and a town has thousands of them)
+    lods: [
+      { maxDistance: 40, castShadow: true, separateVariants: true },
+      { maxDistance: 110, castShadow: true, separateVariants: true },
+      { maxDistance: 320, castShadow: false, separateVariants: true },
+    ],
+    colliders: [{ kind: 'box', hx: 1.5, hz: 0.12, h: 1.45, r: 1.5 }],
+  },
   // --- markers ---------------------------------------------------------------------
   {
     id: 'marker_post',
