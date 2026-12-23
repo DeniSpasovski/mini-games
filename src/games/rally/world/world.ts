@@ -114,6 +114,7 @@ import {
 } from './ground-moisture';
 import { cornerFanInstances, PEOPLE_ASSETS } from './corner-fans';
 import { dressForAir, settleLowFan } from './fan-variants';
+import { setShirtStage } from '../assets/shirts/spectator-shirts';
 import { stageTemps } from '../maps/shared/day-temperature';
 import { airAtRise } from '../physics/tyre-temp';
 import type { Season } from '../season';
@@ -303,6 +304,7 @@ export class World implements GroundProvider {
       typeof stage === 'object'
         ? stage
         : (base.stages.find((s) => s.id === stage) ?? base.stages[0]);
+    setShirtStage(this.stageDef.id);
     const map = base;
     this.map = map;
     this.gen = new TerrainGenerator(map);

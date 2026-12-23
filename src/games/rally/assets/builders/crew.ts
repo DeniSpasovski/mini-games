@@ -32,6 +32,7 @@ import {
 import { racingBoots } from './crew-boots';
 import { helmet, HELMET_BACK, HELMET_POST, HELMET_TOP } from './crew-helmet';
 import { suitSurf } from './crew-suit';
+import { COLLAR_UV, suitTrims } from './crew-suit-designs';
 import { CREW_SUIT } from '../../engine/crew-suit.data';
 import {
   BONE,
@@ -47,11 +48,7 @@ import {
 import { GLOVE, HAT, REFLECT, RIB, mapCell, tag } from './people-parts';
 import { clipAll, field, join, offset, posed, type Surf } from './people-surf';
 import {
-  alongOf,
-  between,
-  heightIn,
   smooth,
-  split,
   splitIn,
   tailor,
   type Field,
@@ -85,7 +82,7 @@ export interface CrewParams {
 }
 
 /** What a part is drawn with: the people atlas (cloth and matt gear), a glossy paint (helmet shells and visors). */
-export type CrewLook = 'atlas' | 'crew_suit' | 'crew_gloss';
+export type CrewLook = 'atlas' | 'crew_gloss' | `crew_suit|${string}`;
 
 export interface CrewPart {
   geometry: BufferGeometry;
@@ -128,11 +125,10 @@ const CARBON = '#1c1d20';
 const WEBBING = ['#b8202a', '#1d3f9c', '#18191c'];
 const GLOVE_COLOR = '#1a1b1f';
 const BALACLAVA = '#d6d4cb';
+/** The suit's cloth in the vertex colours: its livery is the texture over it. */
+const CLOTH = '#ffffff';
 
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
-
-const shade = (css: string, k: number): string =>
-  `#${new Color(css).multiplyScalar(k).getHexString()}`;
 
 /** The harness webbing that shows best on a suit of these colours. */
 /** A piece of the suit in its colour, for the vertex colours. */
@@ -249,339 +245,46 @@ function surface(t: Tailor) {
   };
 }
 
-/** A mountain in a plane of two measures: under both slopes (`k` = rise over run) of a peak at (u0, v0). */
-const peakOf = (
-  U: Field,
-  V: Field,
-  u0: number,
-  v0: number,
-  k: number,
-): Field[] => [
-  (s, i) => v0 - V(s, i) - k * (U(s, i) - u0),
-  (s, i) => v0 - V(s, i) + k * (U(s, i) - u0),
-];
-
 /**
- * A crescent in a plane of two measures, from `p` to `q`: between two arcs over that chord, one bulging `deep` to the
- * right of p -> q, one `flat` (0 = the chord itself). Pointed at both ends, widest in the middle.
+ * A race suit: close-cut overalls with their raised trims (epaulettes, belt, zip flap) and the gauntlets of the gloves
+ * over the sleeves. The cloth is white here: the livery is painted over it (crew-suit-paint.ts).
  */
-function lune(
-  U: Field,
-  V: Field,
-  p: [number, number],
-  q: [number, number],
-  deep: number,
-  flat: number,
-): Field[] {
-  const c = Math.hypot(q[0] - p[0], q[1] - p[1]);
-  const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-  const n = [(q[1] - p[1]) / c, -(q[0] - p[0]) / c];
-  const arc = (sag: number): { x: number; y: number; r: number } => {
-    const r = (c * c) / (8 * sag) + sag / 2;
-    return { x: mid[0] + n[0] * (sag - r), y: mid[1] + n[1] * (sag - r), r };
-  };
-  const a = arc(deep);
-  const inside: Field = (s, i) =>
-    a.r - Math.hypot(U(s, i) - a.x, V(s, i) - a.y);
-  if (flat < 1e-4)
-    return [
-      inside,
-      (s, i) => (U(s, i) - p[0]) * n[0] + (V(s, i) - p[1]) * n[1],
-    ];
-  const b = arc(flat);
-  return [inside, (s, i) => Math.hypot(U(s, i) - b.x, V(s, i) - b.y) - b.r];
-}
-
-/**
- * A race suit: close-cut overalls in the livery's main colour that carry its motif in the other two - on the shoulders
- * and sleeves first (what shows through the glass), then on the chest and legs. Matching, not a copy of the car: the
- * stripes, the split, the mountains come back as a suit maker would cut them. Every graphic is a straight or circular
- * cut of the cloth in its rest frame (people-tailor.ts `split`), so its edges are sharp at any mesh density.
- */
-function raceSuit(t: Tailor, lv: CrewLivery, hi: boolean): Piece[] {
+function raceSuit(t: Tailor, lv: CrewLivery): Piece[] {
   const rig = RIGS[t.m];
-  const { main, second, third, motif } = lv;
-  const Y = heightIn(t);
-  const Xs: Field = (s, i) => s.a.pos[i * 3];
-  const X: Field = (s, i) => Math.abs(s.a.pos[i * 3]);
-  const Z: Field = (s, i) => s.a.pos[i * 3 + 2];
-  const front: Field = (s, i) => s.a.nor[i * 3 + 2] * 0.05;
-  const neg =
-    (f: Field): Field =>
-    (s, i) =>
-      -f(s, i);
-  let out: Piece[] = [{ s: suitSurf(t.lod), color: main, cell: -1 }];
-  // A cut is never cut again, so what lies on top is cut first.
-  const all = (f: Field[], color: string, o: SplitOpts = {}): void => {
-    out = split(out, f, { color, fixed: true, ...o });
-  };
-  const on = (
-    where: Where,
-    f: Field[],
-    color: string,
-    o: SplitOpts = {},
-  ): void => {
+  let out: Piece[] = [{ s: suitSurf(t.lod), color: CLOTH, cell: -1 }];
+  const on = (where: Where, f: Field[], color: string, o: SplitOpts): void => {
     out = splitIn(out, { [where]: f }, { color, fixed: true, ...o });
   };
-
-  // The arms' own measures (both arms as the left one): along and across the upper arm and the forearm.
   const unit = (a: number[]): number[] => {
     const l = Math.hypot(...a);
     return a.map((x) => x / l);
   };
-  const cross = (a: number[], b: number[]): number[] => [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-  const upper = unit(rig.elbow.map((x, k) => x - rig.shoulder[k]));
   const fore = unit(rig.wrist.map((x, k) => x - rig.elbow[k]));
-  const inward = unit(cross(upper, fore));
-  const armM =
-    (from: number[], dir: number[], k = 1): Field =>
-    (s, i) => {
-      const p = s.a.pos;
-      return (
-        k *
-        ((Math.abs(p[i * 3]) - from[0]) * dir[0] +
-          (p[i * 3 + 1] + rig.hip - from[1]) * dir[1] +
-          (p[i * 3 + 2] - from[2]) * dir[2])
-      );
-    };
   /** Back from the wrist along the forearm. */
-  const upArm = armM(rig.wrist, fore, -1);
-  /** Out of the plane of the arm: > 0 on its outside. */
-  const outer = armM(rig.shoulder, inward, -1);
-  /** Across the upper arm / the forearm, + = its front. */
-  const acU = armM(rig.shoulder, cross(inward, upper));
-  const acF = armM(rig.elbow, cross(inward, fore));
-  /** Past the elbow: < 0 on the upper arm, > 0 on the forearm. */
-  const elbow = armM(rig.elbow, unit(upper.map((x, k) => x + fore[k])));
-  const along = alongOf(t);
-
+  const upArm: Field = (s, i) => {
+    const p = s.a.pos;
+    return -(
+      (Math.abs(p[i * 3]) - rig.wrist[0]) * fore[0] +
+      (p[i * 3 + 1] + rig.hip - rig.wrist[1]) * fore[1] +
+      (p[i * 3 + 2] - rig.wrist[2]) * fore[2]
+    );
+  };
   // The gauntlets of the gloves over the ends of the sleeves, a band of trim round their edge: cut square to the
-  // forearm, measured back from the wrist.
-  on('arm', [(s, i) => 0.1 - upArm(s, i)], GLOVE_COLOR, {
-    cell: GLOVE,
-    raise: 0.005,
-    slope: 0.004,
-  });
-  on('arm', [(s, i) => 0.116 - upArm(s, i)], third, {
-    cell: GLOVE,
-    raise: 0.005,
-    slope: 0.004,
-  });
-  // The stand-up collar.
-  on(
-    'torso',
-    [
-      (s, i) => COLLAR_UV[0] - s.a.uv![i * 2],
-      (s, i) => s.a.uv![i * 2 + 1] - COLLAR_UV[1],
-    ],
-    motif === 'plain' ? shade(second, 0.9) : third,
-  );
-  // Epaulettes: the straps a marshal pulls a driver out by.
-  if (motif !== 'stripes')
-    on(
-      'torso',
-      [
-        ...between(X, 0.09, 0.165),
-        ...between(Z, rig.shoulder[2], rig.shoulder[2] + 0.04),
-        (s, i) => (s.a.nor[i * 3 + 1] - 0.3) * 0.05,
-        (s, i) => Y(s, i) - rig.shoulder[1] + 0.08,
-      ],
-      third,
-      { raise: 0.005, slope: 0.006 },
-    );
-  // The belt of the suit.
-  const under = motif === 'peaks' ? second : main;
-  on(
-    'torso',
-    between(Y, rig.waist + 0.05, rig.waist + 0.095),
-    motif === 'stripes' ? third : shade(under, 0.82),
-    { raise: 0.003 },
-  );
-  /** Yoke over the shoulders, front and back. */
-  const yoke: Field = (s, i) => Y(s, i) - (rig.chest - 0.075);
-  /** Knee to ankle: a band down the outside of each leg. */
-  const legBand = (color: string): void =>
-    on(
-      'leg',
-      [(s, i) => (Math.sign(Xs(s, i)) * s.a.nor[i * 3] - 0.9) * 0.05],
-      color,
-    );
-
-  switch (motif) {
-    case 'plain':
-      all([yoke], second);
-      legBand(second);
-      break;
-    case 'stripes': {
-      // Twin stripes from the collar over the shoulder and down the outside of the arm to the cuff, and down the legs.
-      for (const [a, b] of [
-        [-0.031, -0.007],
-        [0.007, 0.031],
-      ]) {
-        on('arm', [...between(acU, a, b), outer, neg(elbow)], second);
-        on('arm', [...between(acF, a, b), outer, elbow], second);
-        on(
-          'torso',
-          [
-            ...between(acU, a, b),
-            (s, i) => X(s, i) - 0.095,
-            (s, i) => (s.a.nor[i * 3 + 1] - 0.25) * 0.05,
-            (s, i) => Y(s, i) - rig.shoulder[1] + 0.08,
-          ],
-          second,
-        );
-        // One stripe down each leg from further off: two cost more triangles than they show.
-        if (hi || a < 0)
-          on(
-            'leg',
-            [
-              ...between(Z, a, b),
-              (s, i) => (Math.sign(Xs(s, i)) * s.a.nor[i * 3] - 0.4) * 0.05,
-              (s, i) => X(s, i) - 0.1,
-            ],
-            second,
-          );
-      }
-      break;
-    }
-    case 'slant': {
-      // Leaning bands that thin out, like speed stripes: a sash of them up the chest to one shoulder, and round the
-      // upper arms.
-      const a = 0.66;
-      const d: Field = (s, i) =>
-        (Y(s, i) - 1.19) * Math.cos(a) - Xs(s, i) * Math.sin(a);
-      const sash: [number, number, string][] = [
-        [0.05, 0.11, second],
-        [0.008, 0.038, third],
-        [-0.022, -0.004, second],
-        [-0.043, -0.031, third],
-        [-0.058, -0.051, second],
-      ];
-      // The thinnest of them on the close-up mesh only.
-      for (const [lo, up, c] of sash.slice(0, hi ? 5 : 3))
-        on('torso', [...between(d, lo, up), (s, i) => Y(s, i) - rig.waist], c);
-      const ring: Field = (s, i) => along(s, i) + 0.6 * acU(s, i);
-      const rings: [number, number, string][] = [
-        [0.06, 0.12, second],
-        [0.133, 0.163, third],
-        [0.175, 0.193, second],
-        [0.203, 0.213, third],
-      ];
-      for (const [lo, up, c] of rings.slice(0, hi ? 4 : 3))
-        on('arm', between(ring, lo, up), c);
-      break;
-    }
-    case 'split': {
-      // Two blocks of colour on a leaning line with a line of the third between them: one shoulder and its sleeve, and
-      // the lower legs the other way.
-      const f: Field = (s, i) => Y(s, i) - 1.24 + 0.75 * Xs(s, i);
-      all(between(f, -0.015, 0.015), third);
-      all([f], second);
-      const g: Field = (s, i) => 0.44 - Y(s, i) - 0.6 * Xs(s, i);
-      on('leg', between(g, -0.012, 0.012), third);
-      on('leg', [g], second);
-      break;
-    }
-    case 'peaks': {
-      // A mountain range: the second colour from the legs up to a ridge across the chest, the third as the higher range
-      // behind it; the same at the cuffs.
-      on('leg', [() => 1], second);
-      on('torso', [(s, i) => 1.13 - Y(s, i)], second);
-      for (const [x, y] of [
-        [-0.165, 1.245],
-        [-0.05, 1.21],
-        [0.065, 1.265],
-        [0.175, 1.225],
-      ])
-        on('torso', peakOf(Xs, Y, x, y, 1.35), second);
-      for (const [x, y] of [
-        [-0.105, 1.3],
-        [0.01, 1.275],
-        [0.125, 1.315],
-      ])
-        on('torso', peakOf(Xs, Y, x, y, 1.35), third);
-      on('arm', [(s, i) => 0.17 - upArm(s, i)], second);
-      on('arm', peakOf(acF, upArm, 0, 0.245, 1.5), second);
-      on('arm', peakOf(acF, upArm, 0.03, 0.275, 1.8), third);
-      on('arm', peakOf(acF, upArm, -0.035, 0.24, 1.8), third);
-      break;
-    }
-    case 'swoosh': {
-      // A swoosh of three lines: a crescent from one hip up to the other shoulder with two thinner ones under it, and
-      // one down each upper arm.
-      const p: [number, number] = [-0.18, 1.12];
-      const q: [number, number] = [0.2, 1.41];
-      on('torso', lune(Xs, Y, p, q, 0.075, 0.03), second);
-      if (hi) {
-        on('torso', lune(Xs, Y, p, q, 0.094, 0.084), third);
-        on('torso', lune(Xs, Y, p, q, 0.112, 0.105), second);
-      }
-      const a: [number, number] = [-0.04, 0.02];
-      const b: [number, number] = [0.04, 0.215];
-      on('arm', lune(acU, along, a, b, 0.034, 0.008), second);
-      if (hi) on('arm', lune(acU, along, a, b, 0.05, 0.042), third);
-      legBand(second);
-      break;
-    }
-    case 'checker': {
-      // A band of checkers across the chest and round the upper arms, under a yoke of the second colour.
-      all([yoke], second);
-      const w = 0.04;
-      if (hi)
-        for (const [lo, up] of [
-          [1.222, 1.229],
-          [1.321, 1.328],
-        ])
-          on('torso', between(Y, lo, up), third);
-      for (let r = 0; r < 2; r++)
-        for (let k = -5; k < 5; k++)
-          if ((k + r) & 1)
-            on(
-              'torso',
-              [
-                ...between(Y, 1.235 + r * w, 1.235 + (r + 1) * w),
-                ...between(Xs, k * w, (k + 1) * w),
-              ],
-              second,
-            );
-      const h = 0.034;
-      if (hi)
-        for (const [lo, up] of [
-          [0.088, 0.094],
-          [0.174, 0.18],
-        ])
-          on('arm', between(along, lo, up), third);
-      for (let r = 0; r < 2; r++)
-        for (let k = -2; k < 2; k++)
-          if ((k + r) & 1)
-            on(
-              'arm',
-              [
-                ...between(along, 0.1 + r * h, 0.1 + (r + 1) * h),
-                ...between(acU, k * 0.03, (k + 1) * 0.03),
-              ],
-              second,
-            );
-      legBand(second);
-      break;
-    }
-  }
-  // The flap over the zip, where the suit is still its own colour: a graphic runs over it.
-  out = splitIn(
-    out,
-    {
-      torso: [
-        ...between(Xs, -0.011, 0.011),
-        front,
-        (s, i) => rig.chest + 0.04 - Y(s, i),
-      ],
-    },
-    { color: shade(main, 0.8), raise: 0.002, fixed: true },
-  );
+  // forearm, measured back from the wrist. A cut is never cut again, so what lies on top is cut first.
+  for (const [edge, color] of [
+    [0.1, GLOVE_COLOR],
+    [0.116, lv.third],
+  ] as const)
+    on('arm', [(s, i) => edge - upArm(s, i)], color, {
+      cell: GLOVE,
+      raise: 0.005,
+      slope: 0.004,
+    });
+  const { epaulette, belt, flap } = suitTrims(t);
+  if (lv.motif !== 'stripes' || lv.suit)
+    on('torso', epaulette, CLOTH, { raise: 0.005, slope: 0.006 });
+  on('torso', belt, CLOTH, { raise: 0.003 });
+  on('torso', flap, CLOTH, { raise: 0.002 });
   return out;
 }
 
@@ -882,9 +585,6 @@ function reachOf(
     return far;
   };
 }
-
-/** The stand-up collar's piece of the suit's maps: left of this u, above this v (scripts/crew/suit.py COLLAR, YOKE). */
-const COLLAR_UV = [0.31, 0.9];
 
 /** The suit without its collar: the straps lie on the shoulders beside that, not on it. */
 function belowCollar(suit: BufferGeometry): BufferGeometry {
@@ -2293,7 +1993,7 @@ export function buildCrew(
     widen(s.a.pos, s.a.arm, s.n, abs, 1, out);
 
   // The suit. Nothing of the body itself shows: between the collar and the helmet there is the balaclava.
-  const suit = raceSuit(t, lv, hi);
+  const suit = raceSuit(t, lv);
   // A rigged figure: every part is built posed as ever, with the bones it rides; the pose comes off at the end.
   const skin = !!params.rigged;
   const neck = balaclavaNeck(hi);
@@ -2439,7 +2139,7 @@ export function buildCrew(
     }
   return [
     { geometry: atlas, look: 'atlas' },
-    { geometry: worn, look: 'crew_suit' },
+    { geometry: worn, look: `crew_suit|${JSON.stringify(lv)}` },
     { geometry: hel.shell, look: 'crew_gloss' },
   ];
 }

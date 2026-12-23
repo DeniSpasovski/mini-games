@@ -459,7 +459,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   and `pack-cast.mjs` (`people-cast.data.ts`, ~9 MB). LOD 2 / 3 are code-built stand-ins in their colours. Test `people`.
   - **Spectators**: `variant % 15` = person, `% 8` = pose, from 60 in jackets; tops and trousers vary (`wear`). Low fans (`settleLowFan`) sit only on falling ground, else squat; only
     their heads follow the car. `dressForAir` (stage `temps`): under 18 deg C no bare arms or legs, under 8 deg C jackets. **Staff**: kit is baked neutral
-    with a mask (`scripts/people/uniform.py`), painted by `castMaterial`. **Visitors**: 12 personas. Only the seated crews still use `people-tailor.ts`.
+    with a mask (`scripts/people/uniform.py`), painted by `castMaterial`. **Visitors**: 12 personas. Only the seated crews still use `people-tailor.ts`. **Printed tops** (`assets/shirts/`): the plain light tops show the stage's event logo or a car-livery design, repainted on their atlas at load.
   - The two detailed levels are `lazy` (`LodSpec.lazy`, tens of ms per person) and built in workers (`people-worker.ts`, `people-pool.ts`: geometry only, each
     part tagged with its material's look), not per variant at load. The load builds what the spawn view needs (`world/people-warm.ts`) and one warm variant
     per material (`AssetMeta.warm`; a test checks no other variant adds a shader); while driving `InstanceStreamer` (`prefetch`) asks for the levels ahead of
@@ -1068,9 +1068,9 @@ between carriageways, colliders off other pavements), the generic world / stage 
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
   `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
   the driver's hand to the levers and turns the notes. Car viewer `crew=0` hides them; `crew_seated` in the asset debugger shows one.
-  - Suit (MakeHuman garment, material `crew_suit`) and helmet (modelled) come from `scripts/crew/`, the livery is cut into both: a painted
-    livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives colours and motif (`CrewLivery`), else the paint colour with white panels
-    (`plainCrew`). The crew casts no shadow: the harness and the low cabin are shaded in the vertex colours.
+  - Suit (MakeHuman garment) and helmet (modelled) come from `scripts/crew/`. A painted livery's `CarAtlas.crew` (`cars/<car>/livery.ts`) gives
+    colours, motif and optionally the suit's own design (`CrewLivery`), else the paint colour with white panels (`plainCrew`). The suit is painted
+    into its uv map (`crew-suit-designs.ts`, `crew-suit-paint.ts`), the helmet cut into its mesh. No shadow: cabin and straps shade the vertex colours.
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
   doors. Liveries carry no numbers or lettering.
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.
