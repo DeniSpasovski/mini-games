@@ -98,6 +98,9 @@ const CUT_CROWN = 3.5;
 /** `MapDef.treeCrownClear`: leaves lower than this above the road (m) count as low, and a tree tries this many other poses. */
 const LOW_CLEAR = 4;
 const REPOSE_TRIES = 8;
+/** The first pose number of the trees `RealTreesDef.surveyed` adds, and the sizes a surveyed type may take. */
+const SURVEYED_POSES = 0x100000;
+const SURVEYED_SCALE: [number, number] = [0.25, 2.5];
 /** `RealTreesDef.crownClear`: the furthest a real tree steps back from the stage road (m). */
 const CROWN_STEP = 4;
 
@@ -438,11 +441,29 @@ export class ScatterField {
    */
   addRealTrees(def: RealTreesDef): number {
     const lc = this.ctx.landcover;
-    const t = def.trees;
+    const s = def.surveyed;
+    const named = new Map<string, string>();
+    for (let i = 0; s && i + 2 < s.named.length; i += 3)
+      named.set(`${s.named[i]},${s.named[i + 1]}`, s.types[s.named[i + 2]]);
+    // The surveyed trees `trees` lacks follow it, as x, z, height.
+    const t = [...def.trees];
+    const addedTypes: string[] = [];
+    for (let i = 0; s && i + 3 < s.added.length; i += 4) {
+      t.push(s.added[i], s.added[i + 1], s.added[i + 2]);
+      addedTypes.push(s.types[s.added[i + 3]]);
+    }
     const minPath = def.minPathDist ?? 1.5;
     const tiltM = ((def.tilt ?? 0) * Math.PI) / 180;
     let placed = 0;
+    let poses: number | undefined;
     for (let i = 0; i + 2 < t.length; i += 3) {
+      const added = addedTypes[(i - def.trees.length) / 3];
+      // (their pose numbers apart: the trees placed after keep theirs)
+      if (i === def.trees.length) {
+        poses = this.fixedTrees;
+        this.fixedTrees = SURVEYED_POSES;
+      }
+      const known = added ?? named.get(`${t[i]},${t[i + 1]}`);
       for (const p of def.poseFrom ?? [])
         if (p.tree * 3 === i) this.fixedTrees = p.number;
       const h = hash3(i, 0x7ea1, 0, this.seed);
@@ -451,22 +472,25 @@ export class ScatterField {
       let x = t[i] + u(1) - 0.5;
       let z = t[i + 1] + u(2) - 0.5;
       const cover = lc?.coverAt(x, z);
-      const list =
-        cover === undefined
+      const list = added
+        ? [added]
+        : cover === undefined
           ? undefined
           : def.tall && t[i + 2] >= def.tall.height
             ? (def.tall.assets[cover] ?? def.assets[cover])
             : def.assets[cover];
       if (!list?.length) continue;
       if (!this.inBounds(x, z) || this.excluded(x, z)) continue;
-      const asset = list[Math.floor(u(3) * list.length)];
       const q = this.road.query(x, z, this.q);
       const rd = q.found ? q.distance - q.halfWidth : Infinity;
       if (rd < def.minRoadDist) continue;
+      // The cover's own pick: the setback goes by it, so a surveyed type places no tree more or less there.
+      const picked = list[Math.floor(u(3) * list.length)];
+      const asset = known ?? picked;
       if (
         this.ctx.treeSetback &&
         q.found &&
-        assetSolid(asset) &&
+        assetSolid(picked) &&
         rd < setbackAt(this.ctx.treeSetback, q.along)
       )
         continue;
@@ -496,7 +520,7 @@ export class ScatterField {
       // nearest the tree's (a young pine is a young pine's model, not a shrunk old one), turned by the hash.
       const near = def.near;
       const heroes =
-        near && rd < near.dist && cover !== undefined
+        near && !known && rd < near.dist && cover !== undefined
           ? near.assets[cover]
           : undefined;
       const hero = heroes?.[Math.floor(u(5) * heroes.length)];
@@ -527,9 +551,11 @@ export class ScatterField {
           true,
         );
       }
-      const [sLo, sHi] =
-        (cover !== undefined ? def.coverScale?.[cover] : undefined) ??
-        def.scale;
+      // (a surveyed type is its own size: a sapling stays one, a redcedar outgrows the juniper it is drawn as)
+      const [sLo, sHi] = known
+        ? SURVEYED_SCALE
+        : ((cover !== undefined ? def.coverScale?.[cover] : undefined) ??
+          def.scale);
       const scale = Math.min(sHi, Math.max(sLo, t[i + 2] / typeHeight(asset)));
       const inst: ScatterInstance = {
         asset,
@@ -574,6 +600,7 @@ export class ScatterField {
       } else cell.set(asset, [1, inst.scale]);
       placed++;
     }
+    if (poses !== undefined) this.fixedTrees = poses;
     return placed;
   }
 

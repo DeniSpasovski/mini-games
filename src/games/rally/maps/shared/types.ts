@@ -574,6 +574,12 @@ export interface RealTreesDef {
   /** x, z, height (m) per tree. */
   trees: number[];
   /**
+   * Trees a survey names (scripts/realmap/street_trees.py): their type comes from it, not from `assets`.
+   * `named`: x, z (as in `trees`), index in `types` - a tree of `trees` that keeps its place and height.
+   * `added`: x, z, height (m), index in `types` - a tree `trees` does not have, under the same rules.
+   */
+  surveyed?: { types: string[]; named: number[]; added: number[] };
+  /**
    * Pose numbers (a tree's variant, turn and size are drawn from its number): from the tree at an index of `trees` on,
    * counted from a number. Without it the count runs on from the trees placed before, so one street tree more, or one
    * tree here more or less beside a road, re-rolls the shape of every tree after it.

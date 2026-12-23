@@ -64,6 +64,13 @@
     "names": ["Jackie Robinson Parkway"],
     "out": "src/games/rally/maps/jackie/falls.json"
   },
+  "streetTrees": {
+    "dataset": "hn5i-inap",
+    "reach": 110,
+    "clear": 10,
+    "lines": ["westbound.json"],
+    "out": "src/games/rally/maps/jackie/street-trees.json"
+  },
   "lidarCanopy": {
     "from": 0,
     "to": 6600,

@@ -22,6 +22,9 @@ import horizon from './horizon.json';
 import canopy from './canopy.json';
 // ... and on through Kew Gardens (its band "kew": trees only; none where the interchange was rebuilt since)
 import canopyKew from './canopy-kew.json';
+// Which of them New York City's tree inventory names, and the young ones it has beside them (scripts/realmap/
+// street_trees.py)
+import streetTrees from './street-trees.json';
 import falls from './falls.json';
 import network from './network.json';
 // The Kew Gardens junction core: the survey plaza (NYC Planimetric roadbed + islands, scripts/realmap/plaza_islands.py)
@@ -847,6 +850,7 @@ export const jackieMap: MapDef = {
   ].map(([from, to]) => ({ from, to, dist: 2.5, fade: 5 })),
   realTrees: {
     trees: [...canopy.trees, ...canopyKew.trees],
+    surveyed: streetTrees,
     // (tree 3717 stands since the wall behind it ends at its street corner, 10177 and 10185 are gone where a street has
     // its sidewalk and own trees: the count goes on as if nothing changed)
     poseFrom: [

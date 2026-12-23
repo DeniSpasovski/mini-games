@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import type {
   LandcoverDef,
   RasterDef,
+  RealTreesDef,
   RoadDef,
 } from '../../src/games/rally/maps/shared/types';
 import type { TerrainSampler } from '../../src/games/rally/world/heightfield';
@@ -179,5 +180,44 @@ describe('scatter: real canopy', () => {
     const seen: string[] = [];
     f.treeRulesAt(30, -30, (a) => seen.push(a));
     expect(seen).toContain('fruit_tree');
+  });
+
+  test('real trees: surveyed types; an added tree leaves the others as they are', () => {
+    const grow = (surveyed?: RealTreesDef['surveyed']) => {
+      const f = new ScatterField(
+        flat,
+        road,
+        7,
+        [],
+        () => true,
+        () => false,
+        flat,
+        { landcover: landcover() },
+      );
+      const def = {
+        trees: [30, -30, 8, 50, -30, 8],
+        assets: { urban: ['fruit_tree'] },
+        minRoadDist: 3,
+        scale: [0.5, 1.5] as [number, number],
+        surveyed,
+      };
+      f.addRealTrees(def);
+      // (a tree placed after them)
+      const first = [...f.fixedInstances()][0];
+      f.addFixed({ ...first, asset: 'fruit_tree', x: 100, z: -100 });
+      return [...f.fixedInstances()];
+    };
+    const plain = grow();
+    const out = grow({
+      types: ['oak_tree', 'juniper'],
+      named: [30, -30, 0],
+      added: [70, -30, 3, 1],
+    });
+    const at = (l: typeof out, x: number) =>
+      l.find((t) => Math.abs(t.x - x) <= 0.5)!;
+    expect(at(out, 30).asset).toBe('oak_tree');
+    expect(at(out, 70).asset).toBe('juniper');
+    expect(at(out, 50)).toEqual(at(plain, 50));
+    expect(at(out, 100).tree).toEqual(at(plain, 100).tree);
   });
 });

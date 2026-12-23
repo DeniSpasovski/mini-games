@@ -66,6 +66,11 @@ export const jackieInfo: MapInfo = {
       url: 'https://data.cityofnewyork.us/d/mzxg-pwib',
       note: 'protected bike lanes - NYC Department of Transportation',
     },
+    {
+      label: 'NYC Forestry Tree Points (NYC Open Data)',
+      url: 'https://data.cityofnewyork.us/d/hn5i-inap',
+      note: 'species and trunk size of the trees beside the parkway - NYC Department of Parks & Recreation',
+    },
   ],
   stageNumber: 3,
   bounds: { minX: -3300, maxX: 3700, minZ: -2400, maxZ: 2400 },
