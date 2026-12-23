@@ -117,6 +117,7 @@ export {
   pierClear,
 } from './mesh-barriers';
 export { turnTracksMesh } from './turn-tracks';
+export { mudTracksMesh } from './mud-tracks';
 
 /** The tile whose dusty rim a paving's worn edge shows (`WornEdges.draw`), and its length (m). */
 function wornRim(world: World, of: Way | Junction): [MatId, number] {

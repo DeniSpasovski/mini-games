@@ -19,6 +19,7 @@ import {
   worldT,
 } from '../../src/games/rally/world/v2/network';
 import { inPolygon, pointAt } from '../../src/games/rally/world/v2/alignment';
+import { mudTracksOf } from '../../src/games/rally/world/v2/mud-tracks';
 import { turnsOf } from '../../src/games/rally/world/v2/turn-tracks';
 import { World } from '../../src/games/rally/world/world';
 
@@ -165,6 +166,30 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
         !turns.some((t) => t.line.some(([x, z]) => inPolygon(j.poly, x, z))),
     );
     expect(bare.map((j) => [j.minX, j.minZ])).toEqual([]);
+  });
+
+  test('an unpaved lane leaves its dirt on the asphalt it comes in to', () => {
+    const tracks = mudTracksOf(v2, v2.gen.net!);
+    const g = sample();
+    // (by where on the asphalt they start: a lane that runs on as a paved one, and one that ends on a road's side)
+    for (const [x, z, n] of [
+      [1106, -278, 1],
+      [1310, -238, 2],
+    ]) {
+      const here = tracks.filter(
+        ({ line }) => Math.hypot(line[0][0] - x, line[0][1] - z) < 2,
+      );
+      expect(here).toHaveLength(n);
+      for (const { line, from } of here) {
+        // (at its first metres a turn may still cross the lane's own ground)
+        const past = line.filter((v) => v[5] >= from + 0.5);
+        const on = past.filter(([px, pz]) => {
+          v2.sampleGround(px, pz, g);
+          return g.surface.id.startsWith('tarmac');
+        });
+        expect(on.length / past.length).toBeGreaterThan(0.9);
+      }
+    }
   });
 
   test('a slip road whose lane runs on as the third is flush with it', () => {

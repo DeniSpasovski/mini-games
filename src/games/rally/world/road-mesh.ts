@@ -73,7 +73,13 @@ import {
   linedMaterial,
   syncLined,
 } from './v2/stage-line-shader';
-import { netMeshJob, plainTwin, stageEdges, turnTracksMesh } from './v2/mesh';
+import {
+  mudTracksMesh,
+  netMeshJob,
+  plainTwin,
+  stageEdges,
+  turnTracksMesh,
+} from './v2/mesh';
 import { reedBedMeshJob } from './reed-bed';
 import type { World } from './world';
 import { GroundTerrain } from './heightfield';
@@ -898,6 +904,8 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
   if (paths) group.add(paths);
   // (the wheel tracks of turning cars, on all of them: `NetworkDef.wornJunctions`)
   for (const m of turnTracksMesh(world, group)) group.add(m);
+  // (and the dirt out of the unpaved lanes)
+  for (const m of mudTracksMesh(world, group)) group.add(m);
   yield* restJob(world, group);
   return group;
 }
