@@ -174,6 +174,22 @@ export type NetworkPatch =
       note?: string;
     }
   | { op: 'pinHeight'; node: number; y: number; note?: string }
+  /**
+   * The street level (m, world height) over a tunnel edge's two openings, first node to last: its roof runs from the
+   * one to the other instead of the land's level read beside them (a road on that roof stays where it is).
+   */
+  | { op: 'roofLevel'; edge: string; y: [number, number]; note?: string }
+  /**
+   * The edge's own height (m, world height) at these stations along it, [m, y] each: it runs from one to the next and
+   * past them at its class's grade back to the land's profile (a lane that stays level with the street beside it until
+   * its wall starts).
+   */
+  | {
+      op: 'holdHeights';
+      edge: string;
+      at: [number, number][];
+      note?: string;
+    }
   /** The edge's line stays where the data (and its `movePoint`s) put it: the right-of-way pass never moves it. */
   | { op: 'holdLine'; edge: string; note?: string }
   /**
@@ -201,6 +217,8 @@ export type NetworkPatch =
        * 4.5), the two lines up to 45 degrees apart: a lane parting from the stage road round a painted island.
        */
       gore?: number;
+      /** ... and up to this step from it to the stage road's edge, which the barrier hides (m; default 0.45). */
+      step?: number;
       note?: string;
     }
   /**
@@ -208,6 +226,19 @@ export type NetworkPatch =
    * near it at a shallow angle (a street leaving the parkway's bridge at about 30 degrees is not running alongside it).
    */
   | { op: 'streetSide'; edge: string; side: 0 | 1; note?: string }
+  /**
+   * The street's own widths measured from its line, left and right (m): out to the kerbs, and the sidewalks past them -
+   * a street whose line lies off its middle, or whose sidewalks are not its template's.
+   */
+  | {
+      op: 'sideWidths';
+      edge: string;
+      pave: [number, number];
+      walk: [number, number];
+      /** The junctions at its ends reach at least this far along it (m): a short bridge whose sidewalks end on it. */
+      cut?: [number, number];
+      note?: string;
+    }
   /**
    * Sand barrels in front of a rigid nose facing traffic (`rigidNoses`: a Jersey / rail / wall / parapet run starting
    * in a gore) on the edge's side (0 left, 1 right): drums per row, front row first (drive videos; a nose with none
@@ -419,6 +450,17 @@ export interface NetworkDef {
    * whose template lines they stand in for (`bare`, way ids).
    */
   wornLines?: { bare: string[]; lines: number[][] };
+  /**
+   * A junction's sidewalk corners meet the sidewalks of the streets they join at their height (a sloping junction's own
+   * paving is up to 0.2 m off them there: a step in the sidewalk).
+   */
+  levelCorners?: boolean;
+  /**
+   * Junction paving meets each arm exactly where the way ends, at its banked height there alone (`NetField.junctionHeight`),
+   * in place of the arms' heights blended all over the pad. Left off on a map whose roads are released: it moves the
+   * ground beside them.
+   */
+  exactJunctions?: boolean;
   /**
    * Two side ways leaving a junction at a sharp angle share one height line past its paving, then ease into their own
    * (`Network.levelForks`): one climbing beside one falling, their ends met the pad at two heights, a step across it.
@@ -734,6 +776,16 @@ export interface NetworkDef {
    * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).
    */
   paintedGores?: number[][];
+  /**
+   * Junctions painted as traced on the aerial: inside `area` (x, z outline) the streets' own crosswalks, stop bars and
+   * lines are left out; `crosswalks` (x, z polylines) are NYC ladders, `lines` white (or `yellow`), `width` m (0.15).
+   * For a junction off the survey plazas whose real crossings lie elsewhere than the rule puts them.
+   */
+  tracedMarks?: {
+    area: number[];
+    crosswalks?: number[][];
+    lines?: { pts: number[]; yellow?: boolean; width?: number }[];
+  }[];
   /**
    * Kerbed islands in a gore (traced on the city's roadbed outline): stations [along, lateral, lateral] in the stage
    * road's terms (m, lateral + right), the last one the nose. A kerb high on the paving under it: mown grass, its last

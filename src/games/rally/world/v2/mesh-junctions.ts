@@ -10,8 +10,9 @@ import {
   type NetChannel,
   type Network,
   type Plaza,
+  type Way,
 } from './network';
-import { portalLine } from './mesh-tunnels';
+import { portalLine, streetMouth } from './mesh-tunnels';
 import {
   Acc,
   CONC,
@@ -23,6 +24,7 @@ import {
   SIDEWALK_TEX,
   TEX,
   Tiles,
+  PLAZA_KERB,
 } from './mesh-base';
 import { barrierFoot } from './mesh-street-space';
 import { plazaPaint } from './mesh-paint';
@@ -38,8 +40,6 @@ import { junctionOf, SURFACINGS } from './props';
 // --- junctions ---------------------------------------------------------------------------------------------------------
 
 /** Triangulate a flat outline and split the triangles until no edge is longer than `max` m. */
-/** A raised plaza island's kerb over the paving (m, v1 plazas.ts `ISLAND_KERB`). */
-export const PLAZA_KERB = 0.15;
 
 /**
  * A survey plaza (`NetworkDef.plazas`): one paved surface over its area on the plaza's height field (none over the open
@@ -101,7 +101,7 @@ export function cutMargin(
   x: number,
   z: number,
 ): number {
-  const line = portalLine(net, x, z);
+  const line = streetMouth(net, x, z) ?? portalLine(net, x, z);
   const lat = field.cutLateral(x, z, !!line);
   if (lat === -Infinity) {
     // (over the bore past its portal line: the true distance to that line too - a flat -CUT_FAR put the clip on the
@@ -396,6 +396,8 @@ export function plazaSurface(
       true,
       [],
       cut,
+      // (over the bore behind the opening too: its edge the portal line, no bites out of it - Austin St)
+      Infinity,
     );
     // the kerb face: along each edge in short steps on the top's own heights (no teeth where the top's fill bends
     // between the outline's corners), its foot down under the paving beside it
@@ -551,6 +553,89 @@ function cornerInStreet(field: NetField, poly: number[]): boolean {
   return true;
 }
 
+/** The slope from a sidewalk corner's back edge down onto the survey's sidewalk behind it: its reach and step along (m). */
+const APRON_OUT = 0.9;
+const APRON_STEP = 0.6;
+/** ... for a drop up to this much (m), its foot this much under the sidewalk it lands on. */
+const APRON_DROP = 0.25;
+const APRON_FOOT = 0.01;
+
+/**
+ * Behind a sidewalk corner, where the survey's sidewalk carries on (`NetField.underDrawn`, a little lower): sloping
+ * down onto it from the corner's edge a-b, no step across the sidewalk.
+ */
+function cornerApron(
+  field: NetField,
+  acc: Acc,
+  top: (x: number, z: number) => number,
+  [ax, az]: [number, number],
+  [bx, bz]: [number, number],
+  cx: number,
+  cz: number,
+): void {
+  const l = Math.hypot(bx - ax, bz - az);
+  if (l < 0.3) return;
+  // (out from the junction's middle)
+  let [ox, oz] = [(bz - az) / l, (ax - bx) / l];
+  if (ox * ((ax + bx) / 2 - cx) + oz * ((az + bz) / 2 - cz) < 0)
+    [ox, oz] = [-ox, -oz];
+  const n = Math.max(1, Math.round(l / APRON_STEP));
+  let prev: [number, number] | undefined;
+  for (let k = 0; k <= n; k++) {
+    const x = ax + ((bx - ax) * k) / n;
+    const z = az + ((bz - az) * k) / n;
+    const [px, pz] = [x + ox * APRON_OUT, z + oz * APRON_OUT];
+    const h = top(x, z);
+    // (at its ends the foot can reach onto the street's own sidewalk: just under that)
+    const t = field.top(px, pz, h + 1);
+    const g =
+      t && t.surface !== 'grass' ? Math.min(h, t.h) : field.underDrawn(px, pz);
+    if (
+      g === undefined ||
+      field.roadbed(px, pz) ||
+      h - g > APRON_DROP ||
+      h < g
+    ) {
+      prev = undefined;
+      continue;
+    }
+    const v = (vx: number, vh: number, vz: number) =>
+      acc.v(vx, vh, vz, vx / SIDEWALK_TEX, vz / SIDEWALK_TEX);
+    const row: [number, number] = [v(x, h, z), v(px, g - APRON_FOOT, pz)];
+    if (prev) {
+      const up = (bx - ax) * oz - (bz - az) * ox < 0;
+      if (up) acc.quad(prev[0], prev[1], row[0], row[1]);
+      else acc.quad(prev[1], prev[0], row[1], row[0]);
+    }
+    prev = row;
+  }
+}
+
+/** How far off a corner's outline the middle of the sidewalk that ends on it can lie (m). */
+const CORNER_ON = 0.15;
+
+/** The sidewalk corner a way's strip ends on, its middle at (x, z): one that is drawn (`junctionSurface`). */
+export function cornerAt(
+  field: NetField,
+  w: Way,
+  x: number,
+  z: number,
+): boolean {
+  return field.net.junctions.some(
+    (j) =>
+      x > j.minX - 1 &&
+      x < j.maxX + 1 &&
+      z > j.minZ - 1 &&
+      z < j.maxZ + 1 &&
+      j.arms.some((a) => a.way === w) &&
+      j.corners.some(
+        (c) =>
+          polygonDistance(c.poly, x, z) < CORNER_ON &&
+          !cornerInStreet(field, c.poly),
+      ),
+  );
+}
+
 export function junctionSurface(
   field: NetField,
   j: Junction,
@@ -575,6 +660,8 @@ export function junctionSurface(
     down = false,
     jw?: number,
     along?: (x: number, z: number) => TrackPoint,
+    /** Its own height, `rise` in it (a sidewalk corner, `NetField.cornerHeight`). */
+    top?: (x: number, z: number) => number,
   ) => {
     const acc = tiles.at(mat, cx, cz);
     // (a tile with painted edge lines has no dusty band: they would come out as dashes round the corners)
@@ -588,7 +675,9 @@ export function junctionSurface(
       poly,
       field.net.drape || worn ? TRACK_CELL : along ? TRACK_CELL_FREE : 2.5,
     );
-    const hs = pts.map(([x, z]) => field.junctionHeight(j, x, z));
+    const hs = pts.map(([x, z]) =>
+      top ? top(x, z) - rise : field.junctionHeight(j, x, z),
+    );
     const ids = pts.map(([x, z], k) => {
       const h = hs[k];
       // a road more than a storey below the junction: this junction spans it (a street grid over a trench) -
@@ -726,7 +815,17 @@ export function junctionSurface(
     // (one wholly out on the survey's roadbed: the street runs on there, as the streets' own sidewalks do not stand in
     // it, `wayEdges` - Union Tpke along the parkway wall, 7 170 m)
     if (cornerInStreet(field, c.poly)) continue;
-    const acc = fill(c.poly, 'sidewalk', c.rise, SIDEWALK_TEX);
+    const top = (x: number, z: number) => field.cornerHeight(j, c, x, z);
+    const acc = fill(
+      c.poly,
+      'sidewalk',
+      c.rise,
+      SIDEWALK_TEX,
+      false,
+      undefined,
+      undefined,
+      field.net.levelCorners ? top : undefined,
+    );
     // kerb face along the junction side
     const kerb = tiles.at('kerb', cx, cz);
     const n = c.kerbN;
@@ -743,9 +842,9 @@ export function junctionSurface(
       const ha = field.junctionHeight(j, ax, az);
       const hb = field.junctionHeight(j, bx, bz);
       const a0 = kerb.v(ax, ha - 0.02, az, 0, 0, 0.9);
-      const a1 = kerb.v(ax, ha + c.rise, az, 0, 0.15, 0.95);
+      const a1 = kerb.v(ax, top(ax, az), az, 0, 0.15, 0.95);
       const b0 = kerb.v(bx, hb - 0.02, bz, 1, 0, 0.9);
-      const b1 = kerb.v(bx, hb + c.rise, bz, 1, 0.15, 0.95);
+      const b1 = kerb.v(bx, top(bx, bz), bz, 1, 0.15, 0.95);
       if (turn > 0) kerb.idx.push(a0, b1, b0, a0, a1, b1);
       else kerb.idx.push(a0, b0, b1, a0, b1, a1);
     }
@@ -756,8 +855,8 @@ export function junctionSurface(
       if (q === 0) break;
       const [ax, az] = [c.poly[p * 2], c.poly[p * 2 + 1]];
       const [bx, bz] = [c.poly[q * 2], c.poly[q * 2 + 1]];
-      const ha = field.junctionHeight(j, ax, az) + c.rise;
-      const hb = field.junctionHeight(j, bx, bz) + c.rise;
+      const ha = top(ax, az);
+      const hb = top(bx, bz);
       const a0 = acc.v(ax, ha, az, 0, 0, 0.7);
       const a1 = acc.v(ax, ha - 0.3, az, 0, 0.1, 0.6);
       const b0 = acc.v(bx, hb, bz, 1, 0, 0.7);
@@ -765,6 +864,8 @@ export function junctionSurface(
       // (row 0 is the top here)
       if (turn > 0) acc.idx.push(a0, b0, b1, a0, b1, a1);
       else acc.idx.push(a0, b1, b0, a0, a1, b1);
+      if (field.net.levelCorners)
+        cornerApron(field, acc, top, [ax, az], [bx, bz], cx, cz);
     }
   }
 }
