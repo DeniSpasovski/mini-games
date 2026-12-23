@@ -258,6 +258,94 @@ export function wornLines(net: Network, field: NetField, tiles: Tiles): void {
   }
 }
 
+/** The map's own lines on way `w` (`PaintEdits.dashed`). */
+export function dashedLines(net: Network, w: Way, tiles: Tiles): void {
+  for (const d of net.paintEdits.dashed ?? []) {
+    if (d.way !== w.id) continue;
+    // (in the one mesh of the way's own lines, `Tiles.pinned`)
+    const home = frameAt(w, w.cut0);
+    const into = tiles.pinned(home.x, home.z);
+    for (let a = d.from; a < d.to; a += d.every)
+      paintStrip(net, w, into, a, Math.min(d.to, a + d.dash), d.t, 0.12, false);
+  }
+}
+
+/** White lines traced on the aerial (`PaintEdits.traced`), on the lanes or else the paved gap under them. */
+export function aerialLines(net: Network, field: NetField, tiles: Tiles): void {
+  const surf = (x: number, z: number) =>
+    field.top(x, z)?.h ??
+    field
+      .gapSkins()
+      .find((s) => s.has(x, z))
+      ?.height(x, z);
+  for (const p of net.paintEdits.traced ?? [])
+    for (let k = 0; k + 3 < p.length; k += 2)
+      paintLine(tiles, surf, p[k], p[k + 1], p[k + 2], p[k + 3], 0.12, false);
+}
+
+/** An island's line lies this far out from its kerb (m) and is this wide. */
+const RING_OUT = 0.1;
+const RING_W = 0.14;
+
+/** White lines round the islands of the channels the map names (`PaintEdits.ringed`), on the paving beside the kerb. */
+export function islandRings(net: Network, field: NetField, tiles: Tiles): void {
+  for (const c of net.channels) {
+    const named = net.paintEdits.ringed?.some(
+      ([x, z]) => Math.hypot(c.cx - x, c.cz - z) < 10,
+    );
+    if (!named) continue;
+    for (const il of c.islands) {
+      const o = il.outline;
+      const n = o.length / 2;
+      let turn = 0;
+      for (let i = 0, j = n - 1; i < n; j = i++)
+        turn += o[j * 2] * o[i * 2 + 1] - o[i * 2] * o[j * 2 + 1];
+      const out = turn > 0 ? 1 : -1;
+      const acc = tiles.at('paint', c.cx, c.cz);
+      let u = 0;
+      let prev: { ids: number[]; p: number[][] } | undefined;
+      // (once round and back to the first point)
+      for (let k = 0; k <= n; k++) {
+        const at = (q: number) => [o[(q % n) * 2], o[(q % n) * 2 + 1]];
+        const [x, z] = at(k);
+        const [ax, az] = at(k + n - 1);
+        const [bx, bz] = at(k + 1);
+        // (the outward normal of the two edges meeting here)
+        const l = Math.hypot(bx - ax, bz - az) || 1;
+        const nx = (out * (bz - az)) / l;
+        const nz = (out * -(bx - ax)) / l;
+        if (k) u += Math.hypot(x - ax, z - az);
+        const p = [RING_OUT - RING_W / 2, RING_OUT + RING_W / 2].map((d) => [
+          x + nx * d,
+          z + nz * d,
+        ]);
+        const ids = p.map(([px, pz], side) => {
+          const top = field.top(px, pz);
+          const h =
+            top && !field.channelAt(px, pz)?.island
+              ? top.h
+              : field.channelLevel(c, px, pz);
+          return acc.v(px, h + PAINT_LIFT, pz, side, u / PAINT_TILE, WHITE);
+        });
+        if (prev) {
+          // (wound to face up whichever way the outline runs)
+          const [a0, a1] = prev.p;
+          const [b0, b1] = p;
+          const up = (q: number[], r: number[]) =>
+            (q[1] - a0[1]) * (r[0] - a0[0]) - (q[0] - a0[0]) * (r[1] - a0[1]) >
+            0;
+          const [i0, i1] = prev.ids;
+          if (up(b0, b1)) acc.idx.push(i0, ids[0], ids[1]);
+          else acc.idx.push(i0, ids[1], ids[0]);
+          if (up(b1, a1)) acc.idx.push(i0, ids[1], i1);
+          else acc.idx.push(i0, i1, ids[1]);
+        }
+        prev = { ids, p };
+      }
+    }
+  }
+}
+
 /** Classes whose deck ends carry a strip-seal expansion joint across the pavement (the limited-access roads, ramps). */
 const JOINT_CLASSES = /^(motorway|trunk)/;
 /** A strip-seal joint: the dark rubber seal between steel edges, and an elastomer header strip each side of it (m). */
@@ -439,7 +527,15 @@ function wayLines(
         : []),
       ...crossings,
     ];
-    const runs = gaps.length ? keepRuns(s0, s1, gaps) : [[s0, s1]];
+    // (and where the map's real lines differ, `PaintEdits.bare`)
+    const side = line.t > 0.5 ? 'left' : line.t < -0.5 ? 'right' : 'centre';
+    const bare = (net.paintEdits.bare ?? [])
+      .filter((b) => b.way === w.id && b.line === side)
+      .map((b): [number, number] => [b.from ?? 0, b.to ?? Infinity]);
+    const left = [...gaps, ...bare];
+    const runs = left.length ? keepRuns(s0, s1, left) : [[s0, s1]];
+    const home = bare.length ? frameAt(w, s0) : undefined;
+    const into = home ? tiles.pinned(home.x, home.z) : tiles;
     for (const t of ts)
       for (const [s0, s1] of runs) {
         if (
@@ -461,7 +557,7 @@ function wayLines(
                 paintStrip(
                   net,
                   w,
-                  tiles,
+                  into,
                   runFrom,
                   a,
                   t,
@@ -474,7 +570,7 @@ function wayLines(
                 paintStrip(
                   net,
                   w,
-                  tiles,
+                  into,
                   a,
                   dots ? Math.min(b, a + dots.dash) : b,
                   t,
@@ -490,7 +586,7 @@ function wayLines(
             paintStrip(
               net,
               w,
-              tiles,
+              into,
               runFrom,
               s1,
               t,
@@ -505,7 +601,7 @@ function wayLines(
           paintStrip(
             net,
             w,
-            tiles,
+            into,
             s0,
             s1,
             t,
@@ -534,7 +630,7 @@ function wayLines(
           );
         for (const [a, b] of solid)
           for (const d of [-SOLID_GAP / 2, SOLID_GAP / 2])
-            paintStrip(net, w, tiles, a, b, t + d, line.w, false, hidden, pf);
+            paintStrip(net, w, into, a, b, t + d, line.w, false, hidden, pf);
         const dashLen = line.dashLen ?? 3;
         const every = line.dashEvery ?? 12;
         const inSolid = (a: number) =>
@@ -544,7 +640,7 @@ function wayLines(
             paintStrip(
               net,
               w,
-              tiles,
+              into,
               a,
               Math.min(s1, a + dashLen),
               t,
@@ -695,15 +791,6 @@ export function stageLines(
           !gap &&
           (!!pr.lines || beside(fr) || !open(fr, at(fr), sg, set.inset)),
       });
-      // (across such a mouth it runs on broken)
-      if (net.seamMouths.size && !gap && !pr.lines)
-        lines.push({
-          at,
-          paint: SEAM_DASH.paint,
-          period: SEAM_DASH.period,
-          dashFromRun: true,
-          shown: (fr) => seam(fr, at(fr), sg, set.inset),
-        });
     }
     lines.push(...laneLines(w, pr, set, edgeL, edgeR));
     for (const [slot, line] of lines.entries()) {
@@ -757,8 +844,6 @@ interface StageLine {
   dashFromRun?: boolean;
 }
 
-/** The stage's edge line across an older side road's mouth (`seamMouths`): a metre of gap, a metre of line. */
-const SEAM_DASH = { paint: [[1, 2]], period: 2 } as const;
 /** A double centre line: each line this far off the lane boundary and this wide (m; Vodno's first crossroad). */
 const DOUBLE_LINE = { off: 0.12, width: 0.13 };
 /** A line between two lanes of one direction shows where the lane it opens is this share of a lane wide. */

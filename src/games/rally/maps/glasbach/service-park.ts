@@ -29,14 +29,15 @@ export const startLotPad = (): PadDef =>
   servicePad(START_LOT, START_FRONTAGE, 8, 2);
 
 /**
- * The finish parking: the cars that have run wait at the top for the convoy back down, nose to tail on the ridge road
- * past the stage's end (way 295097969, 12-58 m from the junction). Drawn only once the camera is near.
+ * The finish parking: the cars that have run wait at the top for the convoy back down, nose to tail on the side road
+ * that turns off right just before the ridge junction (way 295097967, 14-60 m along it), noses back to the junction.
+ * The main road past the finish stays clear. Drawn only once the camera is near.
  */
 export const FINISH_PARKING: ServiceLot = {
-  x: 997.9,
-  z: -1851.3,
-  // (u: away from the junction, SSE)
-  heading: -1.094,
+  x: 1024,
+  z: -1773,
+  // (u: towards the junction, WNW; the public edge on the side facing the stage)
+  heading: -2.546,
   length: 46,
   width: 6,
   bays: 6,

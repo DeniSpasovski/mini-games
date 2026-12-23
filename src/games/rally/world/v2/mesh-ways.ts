@@ -1,5 +1,6 @@
 /** The network mesh's way sections: pavings, way and gravel surfaces, side-road mouths, kerbs, verges and skirts. */
 import { mouthBlendAt, texLength } from '../road-mesh';
+import { newPathQuery } from '../real-data';
 import { newRoadQuery } from '../road';
 import { MOUTH_TEX } from '../junctions';
 import {
@@ -93,6 +94,28 @@ export function sideTexture(w: Way, s?: number): RoadTexture | undefined {
   return pavingAt(w, s).tile as RoadTexture | undefined;
 }
 
+/** The streets that run on from the map's own ribbon at a free end (`Network.paths`): laid as that ribbon is. */
+function fromPaths(net: Network): Map<Way, Laid> {
+  const starts = new Map<Way, Laid>();
+  const q = newPathQuery();
+  for (const nd of net.nodes.values()) {
+    if (!net.paths || nd.ends.length !== 1 || nd.stage >= 0) continue;
+    const { way, atEnd } = nd.ends[0];
+    if (way.stage) continue;
+    const s = atEnd ? way.al.length : 0;
+    const { x, z, tx, tz } = pointAt(way.al, s, { x: 0, z: 0, tx: 0, tz: 0 });
+    // (just past the end, where the ribbon is the one drawn)
+    const out = atEnd ? 1 : -1;
+    const at = net.paths.query(x + tx * out, z + tz * out, q, 'tarmac');
+    if (!at.found || at.distance > 1) continue;
+    const { path, along } = at;
+    const back = net.paths.query(x, z, q, 'tarmac', (pi) => pi === path);
+    const turn = (along - back.along) * out < 0 ? -1 : 1;
+    starts.set(way, { turn, at: back.along - turn * s });
+  }
+  return starts;
+}
+
 const trackCache = new WeakMap<Junction, JunctionTracks>();
 const laidCache = new WeakMap<Network, Map<Way, Laid>>();
 const laidOf = (net: Network): Map<Way, Laid> => {
@@ -112,7 +135,7 @@ const laidOf = (net: Network): Map<Way, Laid> => {
       const [a, b] = j.mouth?.hostArms ?? [];
       if (b) joints.push([a, b]);
     }
-    laidCache.set(net, (t = layTracks(net.junctions, joints)));
+    laidCache.set(net, (t = layTracks(net.junctions, joints, fromPaths(net))));
   }
   return t;
 };
