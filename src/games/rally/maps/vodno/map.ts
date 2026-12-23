@@ -67,7 +67,13 @@ import {
   LOT_PADS,
 } from './lots';
 import { SKYLINE } from './skyline';
-import { JUNCTION_PAINT, NEW_FROM, PATCHES, SURFACE_SECTIONS } from './surface';
+import {
+  JUNCTION_PAINT,
+  NEW_FROM,
+  NEW_TO,
+  PATCHES,
+  SURFACE_SECTIONS,
+} from './surface';
 import {
   HALL_PAD,
   START_DRY,
@@ -2012,6 +2018,14 @@ export const vodnoMap: MapDef = {
       ...(patches as NetworkPatch[]),
       // (the first crossroad's third lane, as lanes on the stage road)
       ...CROSSROAD_PROPS.map(span),
+      // (the re-laid road's edge lines run to its end, past the start of the park road's corner)
+      span({
+        op: 'setProps' as const,
+        edge: 'stage',
+        from: NEW_TO - 20,
+        to: NEW_TO,
+        lines: 'fresh' as const,
+      }),
     ],
     pack: 'mk-vodno',
     farPaths: true,
