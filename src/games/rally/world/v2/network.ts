@@ -1,6 +1,7 @@
 import { RoadRelief } from './relief';
 import { type CityStreets, roadSurfaceAt } from '../../maps/shared/types';
 import { pathTexture } from '../junctions';
+import type { PathNetwork } from '../real-data';
 import { newRoadQuery, type Road } from '../road';
 import {
   type Alignment,
@@ -1385,6 +1386,8 @@ export class Network {
    * the side ways' and junctions' paving is drawn lying on it.
    */
   drape?: (x: number, z: number) => number;
+  /** `NetworkDef.pathsKept`: the map's own roads, whose ribbons a street of the network runs on from. */
+  paths?: PathNetwork;
   /** `NetworkDef.wornEdges` (set by the World). */
   worn?: WornEdges;
   /** `NetworkDef.stageKept`. */

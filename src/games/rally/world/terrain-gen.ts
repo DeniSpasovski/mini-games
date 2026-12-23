@@ -691,6 +691,7 @@ export class TerrainGenerator {
         map.cityStreets,
       ));
       if (map.network.stageKept) net.drape = drivenGround(this);
+      if (map.network.pathsKept) net.paths = this.paths;
       const field = (this.netField = new NetField(net, natural));
       if (map.road.rockCuts?.stretches?.some((st) => st.mouth))
         field.rockFace = (x, z) => this.rockFaceAt(x, z);
