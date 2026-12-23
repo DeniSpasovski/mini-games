@@ -10,6 +10,10 @@ export interface PatchResult {
   data: NetworkData;
   /** Node pins (m, world height) from `pinHeight`. */
   pins: Map<number, number>;
+  /** Street level over a tunnel edge's two openings from `roofLevel` (m, world height). */
+  roofLevels: Map<string, [number, number]>;
+  /** An edge's own heights at stations along it from `holdHeights` ([m, world height]). */
+  heldHeights: Map<string, [number, number][]>;
   /** Nodes placed by `moveNode` with `hold`: the layout passes leave them there. */
   held: Set<number>;
   /** Edges whose line `holdLine` keeps where the data (with its `movePoint`s) has it. */
@@ -18,8 +22,19 @@ export interface PatchResult {
   plainSides: Map<string, number>;
   /** ... and how far from the stage road's barrier line their paving may run on to it (`plainSide` `gore`, m). */
   plainGores: Map<string, number>;
+  /** ... and the step to that road its barrier hides (`plainSide` `step`, m). */
+  plainSteps: Map<string, number>;
   /** Edge sides `streetSide` keeps an ordinary street side ("<edge>/<side>"): never a median strip. */
   streetSides: Set<string>;
+  /** An edge's own half widths and sidewalks, left / right (m), from `sideWidths`. */
+  sideWidths: Map<
+    string,
+    {
+      pave: [number, number];
+      walk: [number, number];
+      cut?: [number, number];
+    }
+  >;
   /** Sand barrel rows per rigid nose from `cushion` ("<edge>/<side>" -> its noses' rows, by `nose`). */
   cushions: Map<string, { rows: number[]; nose: number }[]>;
   /** Jersey dividers from `divider` ("<edge>/<side>" -> [from, to] m along the edge). */
@@ -44,11 +59,15 @@ export function applyPatches(
   const byId = () => new Map(edges.map((e) => [e.id, e]));
   let ids = byId();
   const pins = new Map<number, number>();
+  const roofLevels = new Map<string, [number, number]>();
+  const heldHeights = new Map<string, [number, number][]>();
   const held = new Set<number>();
   const heldLines = new Set<string>();
   const plainSides = new Map<string, number>();
   const plainGores = new Map<string, number>();
+  const plainSteps = new Map<string, number>();
   const streetSides = new Set<string>();
+  const sideWidths: PatchResult['sideWidths'] = new Map();
   const cushions = new Map<string, { rows: number[]; nose: number }[]>();
   const dividers = new Map<string, [number, number][]>();
   const props = new Map<string, PropSpan[]>();
@@ -173,6 +192,14 @@ export function applyPatches(
       case 'pinHeight':
         pins.set(p.node, p.y);
         break;
+      case 'roofLevel':
+        if (ids.has(p.edge)) roofLevels.set(p.edge, p.y);
+        else missing.push(p);
+        break;
+      case 'holdHeights':
+        if (ids.has(p.edge)) heldHeights.set(p.edge, p.at);
+        else missing.push(p);
+        break;
       case 'holdLine':
         if (ids.has(p.edge)) heldLines.add(p.edge);
         else missing.push(p);
@@ -182,10 +209,17 @@ export function applyPatches(
           plainSides.set(`${p.edge}/${p.side}`, p.apron ?? 0);
           if (p.gore !== undefined)
             plainGores.set(`${p.edge}/${p.side}`, p.gore);
+          if (p.step !== undefined)
+            plainSteps.set(`${p.edge}/${p.side}`, p.step);
         } else missing.push(p);
         break;
       case 'streetSide':
         if (ids.has(p.edge)) streetSides.add(`${p.edge}/${p.side}`);
+        else missing.push(p);
+        break;
+      case 'sideWidths':
+        if (ids.has(p.edge))
+          sideWidths.set(p.edge, { pave: p.pave, walk: p.walk, cut: p.cut });
         else missing.push(p);
         break;
       case 'cushion': {
@@ -265,11 +299,15 @@ export function applyPatches(
       tagSets: sets,
     },
     pins,
+    roofLevels,
+    heldHeights,
     held,
     heldLines,
     plainSides,
     plainGores,
+    plainSteps,
     streetSides,
+    sideWidths,
     cushions,
     dividers,
     props,

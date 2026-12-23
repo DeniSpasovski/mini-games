@@ -2,14 +2,14 @@
   "node": 24,
   "length": 7708.56,
   "road": {
-    "buildings": "132 meshes 191684 tris 014e182149137381",
-    "gantries": "20 meshes 10380 tris 001f9f4fbbd13357",
+    "buildings": "132 meshes 191684 tris 9c18d1561c3b4504",
+    "gantries": "20 meshes 10392 tris 4ea16a35213f4587",
     "kew-buildings": "58 meshes 651752 tris 23a8527509ffbf47",
-    "net": "758 meshes 3186374 tris e559a8cf9da6493d",
+    "net": "761 meshes 3188435 tris c580454788e5f889",
     "stage-signs": "11 meshes 25256 tris 5deee71570ba290d",
     "water": "10 meshes 273 tris 13894259fb5c57de"
   },
-  "ground": "784b4df8563ef05d",
-  "tiles": "6c8cf8b6258b35e3",
-  "scatter": "097c839be0620443"
+  "ground": "1a9014cd300bf578",
+  "tiles": "1ea6ad3e969fe7a0",
+  "scatter": "5af9adf43d56755b"
 }

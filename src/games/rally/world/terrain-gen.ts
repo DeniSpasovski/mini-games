@@ -732,6 +732,7 @@ export class TerrainGenerator {
         (x, z, self) => field.ground(x, z, self),
       );
       if (map.network.farPaths && this.paths) this.meetNetwork(net);
+      field.paveBridgeEnds();
     }
   }
 
