@@ -35,6 +35,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { GROUND_AO_STRENGTH } from '../ground-ao';
 import { skyGridCompiled } from '../world-shading';
 import {
   canopyDark,
@@ -434,6 +435,17 @@ function indirectTerms(b: NodeBuilder, node: NodeMaterial): void {
       const v = mix(1, t.r, ws.groundAOMap.w.abs().mul(k)).toVar();
       scale(light.indirectDiffuse, v);
       scale(light.indirectSpecular, mix(1, v, 0.5));
+      // `?groundao=-1`: the occlusion alone, grey.
+      if (GROUND_AO_STRENGTH < 0) {
+        for (const part of [
+          light.directDiffuse,
+          light.directSpecular,
+          light.indirectSpecular,
+        ])
+          scale(part, float(0));
+        scale(light.indirectDiffuse, float(0));
+        light.indirectDiffuse.addAssign(v.mul(0.25));
+      }
     });
   });
   If(ws.dryN.greaterThan(0), () => {
