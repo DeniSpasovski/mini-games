@@ -1426,6 +1426,8 @@ export class Network {
   readonly wornJunctions: boolean;
   /** `NetworkDef.seamMouths`. */
   readonly seamMouths: ReadonlySet<string>;
+  /** `NetworkDef.wornLines`. */
+  readonly wornLines: NonNullable<NetworkDef['wornLines']>;
   /** The ways of a fork on one height line (`NetworkDef.levelForks`): a wall between two of them stays under the upper. */
   readonly forked = new Set<Way>();
   /** The ways a mouth opens onto (`Junction.mouth.host`): their kerbs and sidewalks open there. */
@@ -1527,6 +1529,7 @@ export class Network {
     this.throughJunctions = def.throughJunctions ?? false;
     this.wornJunctions = def.wornJunctions ?? false;
     this.seamMouths = new Set(def.seamMouths);
+    this.wornLines = def.wornLines ?? { bare: [], lines: [] };
     this.laneBars = def.laneBars ?? [];
     this.weathered = def.weatheredBarriers ?? [];
     const sw = def.data.survey;

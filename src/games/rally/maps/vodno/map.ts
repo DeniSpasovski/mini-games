@@ -1,5 +1,6 @@
 import { greenInSpring, seedingGrass } from '../shared/seasonal-grass';
 import { farPaths } from '../../world/v2/far-paths';
+import { CLOSED_ROAD_LINES } from './closed-road-lines';
 import { withProfile } from '../../world/v2/profiles';
 import { forestFloor } from '../shared/forest-floor';
 import {
@@ -2015,6 +2016,8 @@ export const vodnoMap: MapDef = {
     farPaths: true,
     // (the summit road: older, paler asphalt right down to the re-laid road, the aerial)
     seamMouths: ['32788210.0'],
+    // (the closed side road's old lines, up to and past its sand piles)
+    wornLines: { bare: ['715926827.8'], lines: CLOSED_ROAD_LINES },
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
     // landmark's asphalt, hairpin-islands.ts)
     levelGaps: ASPHALT_FILL,

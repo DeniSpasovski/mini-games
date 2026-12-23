@@ -195,7 +195,7 @@ export function wayPaint(
   w: Way,
   tiles: Tiles,
 ): void {
-  if (w.tpl.pave === 'terrain') return;
+  if (w.tpl.pave === 'terrain' || net.wornLines.bare.includes(w.id)) return;
   const L = w.al.length;
   wayLines(
     net,
@@ -217,6 +217,43 @@ export function wayPaint(
   }
   if (w.cut0 > p0) wayLines(net, field, w, tiles, a0, w.cut0, true);
   if (w.cut1 > p1) wayLines(net, field, w, tiles, L - w.cut1, b1, true);
+}
+
+/** The map's old lines on the paving (`NetworkDef.wornLines`), in the worn paint: a band along each, a row a metre. */
+export function wornLines(net: Network, field: NetField, tiles: Tiles): void {
+  for (const line of net.wornLines.lines) {
+    const pts: [number, number][] = [];
+    for (let i = 1; i + 1 < line.length; i += 2) {
+      const [x, z] = [line[i], line[i + 1]];
+      const [px, pz] = pts[pts.length - 1] ?? [x, z];
+      const n = Math.max(1, Math.ceil(Math.hypot(x - px, z - pz)));
+      for (let k = pts.length ? 1 : n; k <= n; k++)
+        pts.push([px + ((x - px) * k) / n, pz + ((z - pz) * k) / n]);
+    }
+    const acc = tiles.at('paint', pts[0][0], pts[0][1]);
+    let v = 0;
+    let prev: [number, number] | undefined;
+    pts.forEach(([x, z], k) => {
+      const [ax, az] = pts[Math.max(0, k - 1)];
+      const [bx, bz] = pts[Math.min(pts.length - 1, k + 1)];
+      const d = Math.hypot(bx - ax, bz - az) || 1;
+      const nx = ((bz - az) / d) * (line[0] / 2);
+      const nz = (-(bx - ax) / d) * (line[0] / 2);
+      if (k) v += Math.hypot(x - ax, z - az);
+      const at = [-1, 1].map((sd) => [x + nx * sd, z + nz * sd]);
+      const hs = at.map(([px, pz]) => field.top(px, pz)?.h);
+      // (none off the paving)
+      if (hs.includes(undefined)) {
+        prev = undefined;
+        return;
+      }
+      const ids = at.map(([px, pz], u) =>
+        acc.v(px, hs[u]! + PAINT_LIFT, pz, u, v / PAINT_TILE, WHITE),
+      ) as [number, number];
+      if (prev) acc.idx.push(prev[0], ids[0], ids[1], prev[0], ids[1], prev[1]);
+      prev = ids;
+    });
+  }
 }
 
 /** Classes whose deck ends carry a strip-seal expansion joint across the pavement (the limited-access roads, ramps). */

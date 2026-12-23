@@ -415,6 +415,11 @@ export interface NetworkDef {
    */
   seamMouths?: string[];
   /**
+   * Old lines traced on the paving, in the worn paint (`lines`: each a width (m) then world x, z points), and the ways
+   * whose template lines they stand in for (`bare`, way ids).
+   */
+  wornLines?: { bare: string[]; lines: number[][] };
+  /**
    * Two side ways leaving a junction at a sharp angle share one height line past its paving, then ease into their own
    * (`Network.levelForks`): one climbing beside one falling, their ends met the pad at two heights, a step across it.
    */
