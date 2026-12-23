@@ -224,6 +224,12 @@ const SWITCHES: Switch[] = [
     set: (_g, on) => (worldUniforms.wsPuddles.value = on ? 1 : 0),
   },
   {
+    id: 'wetMirror',
+    label: 'Reflections in wet roads (High, WebGPU)',
+    section: 'Weather',
+    set: (g, on) => g.post?.set({ wetMirror: on }),
+  },
+  {
     id: 'lensDrops',
     label: 'Drops on the lens (High)',
     section: 'Weather',

@@ -416,6 +416,8 @@ export interface PostFxOptions {
   photo: PhotoLens | null;
   /** Motion blur while driving (engine/motion-blur.ts): the shutter time in s, 0 = off. Not in photo mode. */
   motion: number;
+  /** WebGPU, rain: puddles and wet roads mirror what stands round them (engine/gpu/wet-mirror.ts). */
+  wetMirror?: boolean;
 }
 
 /** Photo mode motion blur (`PostFx.render`): the open shutter as many images of the scene, averaged. */

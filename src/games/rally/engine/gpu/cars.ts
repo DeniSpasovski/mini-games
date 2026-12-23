@@ -92,14 +92,7 @@ import {
 import { liveTexture } from '../../../../shared/gpu/shell';
 import { definesOf, lightEnd } from './lights';
 import { dye, lowSky, wetFace, wetMore, wrapNormal } from './wet';
-import {
-  mapOf,
-  uniformOf,
-  type F,
-  type V2,
-  type V3,
-  type V4,
-} from './world';
+import { mapOf, uniformOf, type F, type V2, type V3, type V4 } from './world';
 
 /**
  * The cars (WebGPU): road dirt, worn paint and rain on the body (`CAR_DIRT`, the beads of `WET_PHYSICAL`), what stands

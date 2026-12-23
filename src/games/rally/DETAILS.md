@@ -1158,6 +1158,8 @@ pages/        entry points listed in game.json; debug/ = tool page shell
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): cards a
   compute pass places up to 135 m away (`grass.ts`), past them the terrain's own shader up to 1 km (`sward.ts`). Trees: `trees/gpu/`
   (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.
+  Rain: `wet.ts`, `cars.ts`, `effects.ts` = the wet parts of `world-shading.ts` / `rain.ts`; on High the last frame is kept small (`wet-mirror.ts`) and the
+  puddle and wet asphalt shaders trace their mirrored ray through it (what it does not show stays plain sky; perf panel: Weather).
 
 ## Performance rules (keep these)
 

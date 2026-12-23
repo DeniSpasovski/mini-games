@@ -80,6 +80,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     const water = lowWater(u.tLowWater, u.uLowWaterN);
     waterOf.set(node, {
       level: true,
+      wide: true,
       at: (p, wet) => water(p.xz as unknown as V2, wet),
     });
   }

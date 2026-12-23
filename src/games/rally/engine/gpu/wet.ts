@@ -42,6 +42,7 @@ import { worldUniforms } from '../world-shading';
 import { camDistance, shared, type Assignable } from './ground';
 import { after, hooked } from '../../../../shared/gpu/hooks';
 import { definesOf, lightEnd } from './lights';
+import { mirrored, mirrors } from './wet-mirror';
 import { dryAt, fogScene, ws, type F, type V2, type V3 } from './world';
 
 /**
@@ -174,6 +175,8 @@ export interface Water {
   at(wp: V3, wet: F): V3;
   /** Brown water lying level in a hole, not a film on the road's own slope. */
   level?: boolean;
+  /** The open land: its water keeps the plain sky (its shader has most of the textures it may have). */
+  wide?: boolean;
 }
 export const waterOf = new WeakMap<object, Water>();
 /** More of the wet look a material adds (beads on a car): gets the film here, how far the face looks up and how wet the place is. */
@@ -301,6 +304,8 @@ export function wetPhysical(node: NodeMaterial): void {
     normalize(mix(normalize(mix(n, face.view, film)), flat, pool)),
   );
   const end = lightEnd.get(node) ?? [];
+  /** How much of a mirror the film alone is: a tight wet asphalt, not a gravel. */
+  const smooth = Math.max(0, Math.min(1, (0.4 - gloss) / 0.2));
   end.push((light) => {
     const stands = water();
     if (!stands) return;
@@ -362,6 +367,37 @@ export function wetPhysical(node: NodeMaterial): void {
           .mul(clear),
       );
     });
+    if (!mirrors() || stands.wide) return;
+    // What stands round the water, mirrored in it (wet-mirror.ts): sharp in a puddle, smeared in the film on the road.
+    const show = (n: V3, share: F, blur: number, soft: boolean, much: number) =>
+      If(share.greaterThan(0.04), () => {
+        const view = positionViewDirection as unknown as V3;
+        const ray = cameraViewMatrix
+          .transpose()
+          .mul(vec4(reflect(view.negate(), n), 0))
+          .xyz.toVar();
+        // (never into the road)
+        ray.y.assign(max(ray.y, 0.01));
+        const to = normalize(ray) as unknown as V3;
+        const seen = mirrored(wp, to, blur, soft).toVar();
+        const fresnel = pow(float(1).sub(saturate(dot(n, view))), 5)
+          .mul(0.98)
+          .add(0.02)
+          .mul(much);
+        const spec = light.indirectSpecular as unknown as V3;
+        (light.indirectSpecular as Assignable<V3>).assign(
+          mix(spec, seen.rgb.mul(fresnel), seen.a.mul(share)) as never,
+        );
+      });
+    if (smooth > 0)
+      show(
+        face.view as unknown as V3,
+        film.mul(smooth).mul(float(1).sub(pool)).toVar() as unknown as F,
+        4.5,
+        true,
+        0.6,
+      );
+    show(normalView as unknown as V3, pool as unknown as F, 0.8, false, 1);
   });
   lightEnd.set(node, end);
 }

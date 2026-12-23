@@ -746,8 +746,8 @@ const ACES_OUT = new Matrix3().set(
   -0.07276,
   1.07602,
 );
-const ACES_IN_INV = ACES_IN.clone().invert();
-const ACES_OUT_INV = ACES_OUT.clone().invert();
+export const ACES_IN_INV = ACES_IN.clone().invert();
+export const ACES_OUT_INV = ACES_OUT.clone().invert();
 
 /** three's ACES filmic curve at `exposure` (no grade): scene light -> linear display. */
 export function aces(c: Color, exposure: number, out: Color): Color {

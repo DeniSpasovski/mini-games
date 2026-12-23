@@ -75,6 +75,8 @@ import { compiling } from '../../../../shared/gpu/renderer';
 import { own, ScreenPass } from './pass';
 import { SCREEN, screenFormat } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
+import { mirrors, WetMirror } from './wet-mirror';
+import { wetStage } from './wet';
 import { GpuMotionBlur, mapFor } from './post-motion';
 import type { F, V2, V3 } from './world';
 
@@ -147,6 +149,9 @@ export class GpuPostFx implements PostEffects {
   private readonly view: DepthView;
   private readonly occlusion: AmbientOcclusion;
   private motion?: GpuMotionBlur;
+  /** Rain: each frame kept for the next one's puddles. */
+  private readonly mirror: WetMirror | null;
+  private readonly carAt = new Vector3();
   private rigid: Object3D | null = null;
   private spin: MotionSpin | null = null;
   private warmed = false;
@@ -187,6 +192,7 @@ export class GpuPostFx implements PostEffects {
   /** Textures that change from frame to frame. */
   private readonly from = mapFor(this.a.texture);
   private readonly mean = mapFor(this.a.texture);
+  private readonly kept: ReturnType<typeof mapFor>;
   private passes: ReturnType<GpuPostFx['build']>;
 
   constructor(
@@ -205,6 +211,7 @@ export class GpuPostFx implements PostEffects {
       dropSpeed: 0,
       photo: null,
       motion: 0,
+      wetMirror: true,
       ...opts,
     };
     this.display = this.opts.night <= 0;
@@ -227,6 +234,17 @@ export class GpuPostFx implements PostEffects {
       this.glow.push(target());
     }
     this.passes = this.build();
+    const kept = mapFor(this.a.texture);
+    this.kept = kept;
+    this.mirror =
+      wetStage() && !mirrors()
+        ? new WetMirror(
+            this.r,
+            (uv) => kept.sample(uv).level(0).rgb as unknown as V3,
+            (uv) => this.view.distance(this.view.raw(this.view.texel(uv))),
+            this.display,
+          )
+        : null;
     this.r.domElement.addEventListener('resized', this.onResize);
     this.resize();
   }
@@ -746,6 +764,8 @@ export class GpuPostFx implements PostEffects {
     const p = this.passes;
     const autoClear = r.autoClear;
     const many = !!shutter && shutter.samples > 1;
+    const car = this.rigid?.getWorldPosition(this.carAt) ?? null;
+    this.mirror?.aim(!!o.wetMirror, car);
     if (many) this.renderShutter(shutter, autoClear);
     else this.drawScene(autoClear);
     // (a finished shutter draws no scene: the passes below still add to each other)
@@ -765,7 +785,13 @@ export class GpuPostFx implements PostEffects {
     if (many) {
       this.mean.value = this.shutterMean!.texture;
       p.shutterOut.render(r, this.a);
-    } else p.first.render(r, this.a);
+    } else {
+      p.first.render(r, this.a);
+      if (o.wetMirror && this.mirror) {
+        this.kept.value = this.a.texture;
+        this.mirror.keep(this.camera, car);
+      }
+    }
 
     const { photo } = o;
     if (o.motion > 0 && !photo) {
@@ -862,6 +888,7 @@ export class GpuPostFx implements PostEffects {
     this.scene.depthTexture?.dispose();
     this.occlusion.dispose();
     this.motion?.dispose();
+    this.mirror?.dispose();
   }
 }
 
