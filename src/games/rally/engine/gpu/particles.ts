@@ -39,10 +39,9 @@ import {
   vec4,
 } from 'three/tsl';
 import type { Particles } from '../../game/dust';
-import { layered } from './layers';
+import { finish } from './output';
 import { own } from './pass';
 import {
-  applyFog,
   canopyCover,
   particleSun,
   uniformOf,
@@ -275,18 +274,14 @@ export class GpuParticles implements Particles {
             .add(head)
             .add(tail),
         );
-      const eye = cameraViewMatrix.mul(vec4(vWorld, 1)).z.negate();
-      return vec4(
-        applyFog(
-          lit as unknown as V3,
-          vWorld as unknown as V3,
-          eye as unknown as F,
-          false,
-        ),
-        a,
-      );
+      return vec4(lit, a);
     })();
-    layered(m, m);
+    finish(m, {
+      additive: false,
+      at: vWorld as unknown as V3,
+      depth: cameraViewMatrix.mul(vec4(vWorld, 1)).z.negate() as unknown as F,
+      first: true,
+    });
     return m;
   }
 

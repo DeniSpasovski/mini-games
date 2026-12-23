@@ -14,9 +14,7 @@ import {
   mix,
   positionGeometry,
   positionLocal,
-  positionView,
   positionWorld,
-  output,
   step,
   vec2,
   vec3,
@@ -44,10 +42,10 @@ import { after, bayer8, hooked } from './hooks';
 import { skyMaterial } from './sky';
 import { terrain } from './terrain';
 import { onlyDepth, twinOf } from './depth';
-import { layered } from './layers';
+import { finish } from './output';
 import { gpuRecipe } from './switch';
 import { wetLambert, wetPhysical, wetStage } from './wet';
-import { applyFog, windSway, ws, type F, type V3 } from './world';
+import { windSway, ws, type F, type V3 } from './world';
 
 /**
  * The game's materials for `WebGPURenderer`. three turns every plain material into a node material when it first draws
@@ -219,20 +217,7 @@ function worldShading(node: NodeMaterial, cast: boolean): void {
     });
     lightEnd.set(node, end);
   }
-  const additive = 'RALLY_ADDITIVE' in defs;
-  h.setupFog = (b, out) => {
-    if (!(b as unknown as { fogNode: unknown }).fogNode) return out;
-    output.assign(out as never);
-    return vec4(
-      applyFog(
-        output.rgb as unknown as V3,
-        positionWorld as unknown as V3,
-        positionView.z.negate() as unknown as F,
-        additive,
-      ),
-      output.a,
-    );
-  };
+  if (!cast) finish(node, { additive: 'RALLY_ADDITIVE' in defs });
 }
 
 /** Materials whose WebGL hook has no WebGPU counterpart yet: they draw with three's plain shading (`__gpuUnported`). */
@@ -242,8 +227,10 @@ const own = (m: Material) =>
 
 export class RallyNodeLibrary extends StandardNodeLibrary {
   fromMaterial(src: Material): NodeMaterial {
-    if ((src as { isNodeMaterial?: boolean }).isNodeMaterial)
+    if ((src as { isNodeMaterial?: boolean }).isNodeMaterial) {
+      finish(src as NodeMaterial);
       return src as NodeMaterial;
+    }
     const cast = twinOf(src);
     if (cast) {
       const node = this.convert(cast, src, true);
@@ -260,7 +247,7 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
     if (recipe && 'make' in recipe) {
       const node = recipe.make(src as never, named.data);
       node.name = src.name;
-      if (named.kind !== 'sun glare') layered(node, src);
+      finish(node);
       return node;
     }
     if ((src as { isShaderMaterial?: boolean }).isShaderMaterial) {
@@ -287,7 +274,6 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
       const r = RECIPES[kind];
       if (r && 'apply' in r) r.apply(node, src, data);
     }
-    if (!cast) layered(node, src);
     // (a card's depth pass: only what it covers counts)
     if (!cast && card && !src.colorWrite) onlyDepth(node, src);
     if (recipe && 'live' in recipe && recipe.live) alwaysFresh(node);

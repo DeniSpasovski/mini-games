@@ -4,10 +4,8 @@ import {
   CustomBlending,
   DepthTexture,
   HalfFloatType,
-  NoToneMapping,
   OneFactor,
   OneMinusSrcAlphaFactor,
-  LinearSRGBColorSpace,
   SrcAlphaFactor,
   Vector2,
   Vector3,
@@ -18,6 +16,7 @@ import {
   type Scene,
   type Texture,
   type ToneMapping,
+  UnsignedByteType,
 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import {
@@ -41,6 +40,7 @@ import {
   cos,
   smoothstep,
   sqrt,
+  sRGBTransferEOTF,
   sRGBTransferOETF,
   toneMapping,
   toneMappingExposure,
@@ -72,7 +72,7 @@ import type { MotionSpin } from '../motion-blur';
 import { worldUniforms } from '../world-shading';
 import { gradientNoise } from './hooks';
 import { own, ScreenPass } from './pass';
-import { screenLayers } from './layers';
+import { SCREEN } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
 import { GpuMotionBlur, mapFor } from './post-motion';
 import type { F, V2, V3 } from './world';
@@ -100,24 +100,11 @@ const finite = (c: V3) => {
 const estimate = (l: V3): V3 =>
   l.div(float(1).sub(min(brightest(l), 0.999))) as unknown as V3;
 
-/** Name of a target whose picture is tone mapped after its fog (engine/gpu/backend.ts `syncFog`). */
-export const LINEAR_FOG = 'linear fog';
-
 const NIGHT_KERNELS = [6, 10, 14, 18, 22];
 const NIGHT_FACTORS = [1, 0.8, 0.6, 0.4, 0.2];
 
 const target = (): WebGLRenderTarget =>
   new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
-
-/** A pass that tone maps and encodes by itself, straight to the canvas (without three's buffer in between). */
-function toScreen(r: WebGPURenderer, pass: ScreenPass): void {
-  const { toneMapping: tone, outputColorSpace } = r;
-  r.toneMapping = NoToneMapping;
-  r.outputColorSpace = LinearSRGBColorSpace;
-  pass.render(r, null);
-  r.toneMapping = tone;
-  r.outputColorSpace = outputColorSpace;
-}
 
 /** Added onto what the target holds. */
 function add(p: ScreenPass): ScreenPass {
@@ -217,15 +204,14 @@ export class GpuPostFx implements PostEffects {
       ...opts,
     };
     this.display = this.opts.night <= 0;
-    screenLayers.value = this.display ? 1 : 0;
     this.tone = this.r.toneMapping;
     const depthTexture = new DepthTexture(1, 1);
     this.scene = new WebGLRenderTarget(1, 1, {
-      type: HalfFloatType,
+      type: this.display ? UnsignedByteType : HalfFloatType,
       samples: antialias ? 4 : 0,
       depthTexture,
     });
-    if (!this.display) this.scene.texture.name = LINEAR_FOG;
+    if (this.display) this.scene.texture.name = SCREEN;
     this.view = new DepthView(depthTexture);
     this.occlusion = new AmbientOcclusion(this.view, AO);
     for (let i = 0; i < DAY_MIPS; i++) this.mips.push(target());
@@ -284,7 +270,7 @@ export class GpuPostFx implements PostEffects {
       });
       c.assign(clamp(c, 0, this.display ? 1e4 : 2000));
       if (this.display) {
-        c.assign(this.shown(c as unknown as V3));
+        c.assign(sRGBTransferEOTF(clamp(c, 0, 1)) as unknown as V3);
         If(u.linear.lessThan(0.5), () => {
           c.assign(estimate(c as unknown as V3));
         });
@@ -826,7 +812,7 @@ export class GpuPostFx implements PostEffects {
       u.fade.value = f.fade;
       u.vignette.value = f.vignette;
     }
-    toScreen(r, p.last);
+    p.last.render(r, null);
     r.autoClear = autoClear;
     return !shutter || this.shutter.done >= this.shutter.total;
   }
@@ -953,7 +939,7 @@ export class GpuDepthOfField {
     r.setRenderTarget(this.target as never);
     r.render(scene, camera);
     this.view.update(camera, w, h);
-    toScreen(r, this.pass);
+    this.pass.render(r, null);
   }
 
   dispose(): void {

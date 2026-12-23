@@ -56,7 +56,7 @@ import {
 } from 'three/tsl';
 import { NIGHT_SKY_LOOK } from '../night-sky/real-sky';
 import { LUX, NIGHT_TABLE_H } from '../night-sky/night-light';
-import { addLight } from './layers';
+import { raw } from './output';
 import { uniformOf, ws, type F, type V2, type V3, type V4 } from './world';
 
 /**
@@ -695,14 +695,8 @@ export function sunGlare(src: ShaderMaterial): NodeMaterial {
     c.addAssign(vec3(1, 0.8, 0.5).mul(ghost(-0.25, 0.11).mul(0.05)));
     c.addAssign(vec3(0.6, 1, 0.7).mul(ghost(-0.7, 0.05).mul(0.06)));
     c.addAssign(vec3(0.7, 0.7, 1).mul(ghost(-1.1, 0.16).mul(0.04)));
-    return vec4(
-      addLight(
-        // (made as screen brightness, laid mostly on the sky)
-        pow(c.mul(u.v3('uColor')), vec3(2.2)) as unknown as V3,
-        0.4,
-      ),
-      1,
-    );
+    // (made as screen brightness)
+    return vec4(c.mul(u.v3('uColor')), 1);
   })();
-  return m;
+  return raw(m);
 }

@@ -666,7 +666,7 @@ export function carBeads(node: NodeMaterial): void {
   const end = lightEnd.get(node) ?? [];
   end.push((l) => {
     (l.indirectSpecular as Assignable<V3>).addAssign(
-      fogScene.plain.mul(glint.mul(0.35)),
+      fogScene.color.mul(glint.mul(0.35)),
     );
   });
   lightEnd.set(node, end);

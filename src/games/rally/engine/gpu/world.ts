@@ -697,26 +697,26 @@ const pow12 = (x: F): F => {
 /** What the display-space fog of the per-map look and the night becomes in scene light (engine/gpu/backend.ts). */
 export const fogScene = {
   density: uniform(0).setGroup(renderGroup),
-  color: uniform(new Color()).setGroup(renderGroup),
-  layer: uniform(new Color()).setGroup(renderGroup),
-  /** The scene's fog colour as it is. */
-  plain: uniform(new Color()).setGroup(renderGroup) as unknown as V3 & {
+  /** The scene's fog colour and the fog layer's, laid over the finished picture as they are. */
+  color: uniform(new Color()).setGroup(renderGroup) as unknown as V3 & {
+    value: Color;
+  },
+  layer: uniform(new Color()).setGroup(renderGroup) as unknown as V3 & {
     value: Color;
   },
 };
 
-/**
- * Fog and haze over a lit colour. `WebGPURenderer` tone maps the whole picture at the end, so all of it happens in scene
- * light: the haze as in `HAZE_FRAGMENT`, the plain fog with its display colour turned back into the light that shows it.
- */
-export const applyFog = (color: V3, wp: V3, depth: F, additive: boolean): V3 =>
+/** Aerial perspective, in the scene's light (`HAZE_FRAGMENT`). */
+export const applyHaze = (color: V3, wp: V3, depth: F, additive: boolean): V3 =>
   Fn(() => {
     const c = vec3(color).toVar();
-    const ray = wp.sub(cameraPosition).toVar();
-    const dens = fogScene.density.mul(heightDensity(ray)).toVar();
-    const x = dens.mul(depth).toVar();
-    If(ws.haze.w.greaterThan(0.5), () => {
-      If(fogScene.density.mul(depth).greaterThan(0.012), () => {
+    If(
+      ws.haze.w
+        .greaterThan(0.5)
+        .and(fogScene.density.mul(depth).greaterThan(0.012)),
+      () => {
+        const ray = wp.sub(cameraPosition).toVar();
+        const x = fogScene.density.mul(heightDensity(ray)).mul(depth).toVar();
         const tau = x.mul(x).div(float(1).add(x.div(ws.aerial.w)));
         const t = exp(tau.negate().mul(ws.aerial.xyz)).toVar();
         if (additive) c.mulAssign(t);
@@ -746,23 +746,35 @@ export const applyFog = (color: V3, wp: V3, depth: F, additive: boolean): V3 =>
           });
           c.assign(c.mul(t).add(hz.mul(vec3(1).sub(t))));
         }
-      });
-    }).Else(() => {
+      },
+    );
+    return c;
+  })() as unknown as V3;
+
+/** The fog (where the haze has not done it: `hazed` = this picture has haze) and the fog layer (`FOG_FRAGMENT`). */
+export const applyFog = (
+  color: V3,
+  wp: V3,
+  depth: F,
+  additive: boolean,
+  hazed: boolean,
+): V3 =>
+  Fn(() => {
+    const c = vec3(color).toVar();
+    const ray = wp.sub(cameraPosition).toVar();
+    const fog = () => {
+      const x = fogScene.density.mul(heightDensity(ray)).mul(depth).toVar();
       const k = float(1)
         .sub(exp(x.mul(x).negate()))
         .toVar();
       if (additive) c.mulAssign(float(1).sub(k));
       else {
         const glow = pow12(max(dot(normalize(ray), ws.sunDir), 0) as F);
-        c.assign(
-          mix(
-            c,
-            (fogScene.color as unknown as V3).add(ws.fog.xyz.mul(glow)),
-            k,
-          ),
-        );
+        c.assign(mix(c, fogScene.color.add(ws.fog.xyz.mul(glow)), k));
       }
-    });
+    };
+    if (hazed) If(ws.haze.w.lessThan(0.5), fog);
+    else fog();
     If(ws.fogLayer.w.greaterThan(0), () => {
       const t = exp(
         layerDepth(

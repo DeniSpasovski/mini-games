@@ -7,9 +7,7 @@ import {
   SpotLight,
   DoubleSide,
   HemisphereLight,
-  Matrix3,
   NeutralToneMapping,
-  Vector3,
   type Camera,
   type FogExp2,
   type InstancedMesh,
@@ -46,7 +44,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { gradeColor, gradeUniforms, type ResolvedGrade } from '../grade';
+import { gradeUniforms } from '../grade';
 import { SkyProbe } from '../sky-probe';
 import { worldUniforms } from '../world-shading';
 import {
@@ -63,7 +61,8 @@ import { packAttributes } from './instancing';
 import { Unchanged } from './unchanged';
 import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
-import { GpuDepthOfField, GpuPostFx, LINEAR_FOG } from './post';
+import { isScreen, outputKey } from './output';
+import { GpuDepthOfField, GpuPostFx } from './post';
 import { gpuRecipe, RENDERER } from './switch';
 import {
   fogScene,
@@ -124,182 +123,12 @@ function graded(tone: Tone): Tone {
   }) as unknown as Tone;
 }
 
-// --- display colours in scene light ---------------------------------------------------------
-
-const ACES_IN = new Matrix3().set(
-  0.59719,
-  0.35458,
-  0.04823,
-  0.076,
-  0.90834,
-  0.01566,
-  0.0284,
-  0.13383,
-  0.83777,
-);
-const ACES_OUT = new Matrix3().set(
-  1.60475,
-  -0.53108,
-  -0.07367,
-  -0.10208,
-  1.10813,
-  -0.00605,
-  -0.00327,
-  -0.07276,
-  1.07602,
-);
-const TO_2020 = new Matrix3().set(
-  0.6274,
-  0.3293,
-  0.0433,
-  0.0691,
-  0.9195,
-  0.0113,
-  0.0164,
-  0.088,
-  0.8956,
-);
-const FROM_2020 = new Matrix3().set(
-  1.6605,
-  -0.5876,
-  -0.0728,
-  -0.1246,
-  1.1329,
-  -0.0083,
-  -0.0182,
-  -0.1006,
-  1.1187,
-);
-const AGX_IN = new Matrix3().set(
-  0.856627153315983,
-  0.0951212405381588,
-  0.0482516061458583,
-  0.137318972929847,
-  0.761241990602591,
-  0.101439036467562,
-  0.11189821299995,
-  0.0767994186031903,
-  0.811302368396859,
-);
-const AGX_OUT = new Matrix3().set(
-  1.1271005818144368,
-  -0.11060664309660323,
-  -0.016493938717834573,
-  -0.1413297634984383,
-  1.157823702216272,
-  -0.016493938717834257,
-  -0.14132976349843826,
-  -0.11060664309660294,
-  1.2519364065950405,
-);
-
-/** Scene light -> what the screen shows of it (linear), before the grade. */
-function shown(v: Vector3, tone: number, exposure: number): Vector3 {
-  v.multiplyScalar(exposure);
-  const each = (f: (x: number) => number) => v.set(f(v.x), f(v.y), f(v.z));
-  if (tone === ACESFilmicToneMapping) {
-    v.divideScalar(0.6).applyMatrix3(ACES_IN);
-    each(
-      (x) =>
-        (x * (x + 0.0245786) - 0.000090537) /
-        (x * (0.983729 * x + 0.432951) + 0.238081),
-    );
-    v.applyMatrix3(ACES_OUT);
-  } else if (tone === AgXToneMapping) {
-    v.applyMatrix3(TO_2020).applyMatrix3(AGX_IN);
-    each((x) => {
-      const l = (Math.log2(Math.max(x, 1e-10)) + 12.47393) / 16.5;
-      const t = Math.min(1, Math.max(0, l));
-      const t2 = t * t;
-      const t4 = t2 * t2;
-      return (
-        15.5 * t4 * t2 -
-        40.14 * t4 * t +
-        31.96 * t4 -
-        6.868 * t2 * t +
-        0.4298 * t2 +
-        0.1191 * t -
-        0.00232
-      );
-    });
-    v.applyMatrix3(AGX_OUT);
-    each((x) => Math.max(0, x) ** 2.2);
-    v.applyMatrix3(FROM_2020);
-  }
-  return each((x) => Math.min(1, Math.max(0, x)));
-}
-
-const probe = new Vector3();
-/** The light that shows as `c` once it is tone mapped and graded (a few steps towards it, channel by channel). */
-function lightFor(
-  c: Color,
-  tone: number,
-  exposure: number,
-  grade: ResolvedGrade,
-  out: Color,
-): void {
-  const goal = [c.r, c.g, c.b].map((x) => Math.min(0.96, Math.max(0, x)));
-  const v = goal.map((x) => Math.max(1e-5, x / Math.max(1e-3, exposure)));
-  for (let i = 0; i < 24; i++) {
-    shown(probe.set(v[0], v[1], v[2]), tone, exposure);
-    const s = gradeColor([probe.x, probe.y, probe.z], grade);
-    for (let k = 0; k < 3; k++) {
-      const r = (goal[k] + 1e-5) / (Math.max(0, s[k]) + 1e-5);
-      v[k] = Math.min(1e3, v[k] * Math.min(4, Math.max(0.25, r)) ** 0.8);
-    }
-  }
-  out.setRGB(v[0], v[1], v[2]);
-}
-
-let fogKey = '';
-/** The scene's fog and the fog layer, their display colours as the light that shows them (`applyFog`). */
-function syncFog(scene: Scene, renderer: WebGPURenderer): void {
+/** The scene's fog and the fog layer, for `applyHaze` and `applyFog`. */
+function syncFog(scene: Scene): void {
   const fog = scene.fog as FogExp2 | null;
   fogScene.density.value = fog?.density ?? 0;
-  const layer = worldUniforms.wsFogLayerColor.value;
-  const g = gradeUniforms;
-  const c = fog?.color;
-  if (c) fogScene.plain.value.copy(c);
-  // Night with post effects: they tone map after the fog, so it stays the light it is (post-fx.ts `display`).
-  const plain = renderer.getRenderTarget()?.texture?.name === LINEAR_FOG;
-  const key = [
-    plain,
-    c?.r,
-    c?.g,
-    c?.b,
-    layer.r,
-    layer.g,
-    layer.b,
-    renderer.toneMapping,
-    renderer.toneMappingExposure.toFixed(4),
-    ...g.rgGrade.value.toArray(),
-    ...g.rgBalance.value.toArray(),
-  ].join();
-  if (key === fogKey) return;
-  fogKey = key;
-  const grade: ResolvedGrade = {
-    on: g.rgGrade.value.x > 0.5,
-    contrast: g.rgGrade.value.y,
-    saturation: g.rgGrade.value.z,
-    vibrance: g.rgGrade.value.w,
-    balance: g.rgBalance.value.toArray(),
-    shadow: g.rgShadow.value.toArray(),
-    highlight: g.rgHighlight.value.toArray(),
-    vignette: 0,
-  };
-  const to = (from: Color, u: { value: unknown }) => {
-    if (plain) (u.value as Color).copy(from);
-    else
-      lightFor(
-        from,
-        renderer.toneMapping,
-        renderer.toneMappingExposure,
-        grade,
-        u.value as Color,
-      );
-  };
-  if (c) to(c, fogScene.color);
-  to(layer, fogScene.layer);
+  if (fog) fogScene.color.value.copy(fog.color);
+  fogScene.layer.value.copy(worldUniforms.wsFogLayerColor.value);
 }
 
 // --- the renderer ---------------------------------------------------------------------------
@@ -358,8 +187,21 @@ class RallyRenderer extends WebGPURenderer {
     syncWorldTextures();
     // (a depth pass inside the frame's render leaves the frame's fog as it is)
     if (scene.fog && !scene.overrideMaterial && !this.getRenderObjectFunction())
-      syncFog(scene, this);
-    super.render(scene, camera);
+      syncFog(scene);
+    // A plain background is cleared to, past any shader: encoded as the picture is.
+    const back = scene.background as Color | null;
+    const plain = back?.isColor && isScreen(this) ? back : null;
+    if (plain) scene.background = plain.clone().convertLinearToSRGB();
+    try {
+      super.render(scene, camera);
+    } finally {
+      if (plain) scene.background = plain;
+    }
+  }
+
+  /** The materials make the picture (output.ts): no buffer of light in between. */
+  get needsFrameBufferTarget(): boolean {
+    return false;
   }
 
   renderObject(...args: Parameters<WebGPURenderer['renderObject']>): void {
@@ -514,13 +356,22 @@ export async function prepare(antialias: boolean): Promise<void> {
   r.unchanged = new Unchanged(r);
   const nodes = (
     r as unknown as {
-      _nodes: { getCustomProgramCacheKey(m: Material, s: Scene): string };
+      _nodes: {
+        getCustomProgramCacheKey(m: Material, s: Scene): string;
+        getCacheKey(...a: unknown[]): number;
+      };
     }
   )._nodes;
   const keys = new WeakMap<Material, { v: number; key: string }>();
   const plain = nodes.getCustomProgramCacheKey.bind(nodes);
   nodes.getCustomProgramCacheKey = (m, s) => {
     if (m === s.overrideMaterial) return plain(m, s);
+    return outputKey(r) + own(m);
+  };
+  const scenes = nodes.getCacheKey.bind(nodes);
+  nodes.getCacheKey = (...a) =>
+    scenes(...a) ^ Math.imul(outputKey(r), 0x9e3779);
+  const own = (m: Material): string => {
     const was = keys.get(m);
     if (was?.v === m.version) return was.key;
     const key = shaderKey(m);

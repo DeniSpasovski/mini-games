@@ -13,6 +13,7 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { renderGroup, uniform, vec4 } from 'three/tsl';
+import { raw } from './output';
 
 type Own<N extends string, T> = Node<N> & { value: T };
 /** A pass's setting, read again at every render. */
@@ -26,7 +27,7 @@ export function own(value: unknown): unknown {
 
 /** A full-screen pass: `fragment` for every pixel of the target it renders into. */
 export class ScreenPass {
-  readonly material = new NodeMaterial();
+  readonly material = raw(new NodeMaterial());
   private readonly quad = new QuadMesh(this.material);
 
   constructor(

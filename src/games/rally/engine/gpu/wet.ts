@@ -285,7 +285,7 @@ export function wetPhysical(node: NodeMaterial): void {
         .mul(vec4(reflect(view.negate(), normalView), 0))
         .xyz.toVar();
       const high = max(ray.y, 0).toVar();
-      const sky = fogScene.plain
+      const sky = fogScene.color
         .mul(mix(1, 0.3, smoothstep(0.05, 0.8, high)))
         .mul(mix(0.45, 1, smoothstep(0.02, 0.2, high)))
         .toVar();
