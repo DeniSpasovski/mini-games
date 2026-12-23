@@ -1,4 +1,6 @@
 import {
+  type BatchedMesh,
+  type DataTexture,
   DoubleSide,
   Object3D,
   type BufferAttribute,
@@ -10,6 +12,7 @@ import {
   type Scene,
 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { batchList, batchPlaces, cullBatch, quickBatch } from './batches';
 
 /**
  * Scenery that did not change, drawn without three's per-object work.
@@ -39,6 +42,8 @@ interface Kept {
   matrix: Float64Array;
   /** Has its instances' places bound as vertex buffers: rewritten, they need no more than an upload. */
   uploads: boolean;
+  /** A batch: how deep its render was nested, its draw list there, and the version of its pieces' places. */
+  batch: { depth: number; list: DataTexture; places: number } | null;
   group: unknown;
   epoch: number;
   until: number;
@@ -62,6 +67,8 @@ interface Inner {
   _geometries: { updateForRender(o: RenderObject): void };
   _bindings: { updateSharedForRender(o: RenderObject): void };
   _pipelines: { isReady(o: RenderObject): boolean };
+  _textures: { updateTexture(t: unknown): void };
+  _callDepth: number;
   _currentRenderContext: unknown;
   _currentRenderBundle: unknown;
   _currentSourceMaterial: Material | null;
@@ -144,14 +151,21 @@ export class Unchanged {
     o.drawRange = geometry.drawRange;
     const state = o.getNodeBuilderState();
     const { renderId } = r._nodes.nodeFrame;
-    if (this.shared.get(state) !== renderId) {
+    const first = this.shared.get(state) !== renderId;
+    if (first) {
       this.shared.set(state, renderId);
       r._nodes.updateBefore(o);
       r._nodes.updateForRender(o);
       r._bindings.updateSharedForRender(o);
-      r.backend.draw(o, r.info);
-      r._nodes.updateAfter(o);
-    } else r.backend.draw(o, r.info);
+    }
+    let any = true;
+    if (k.batch) {
+      const { list } = k.batch;
+      any = cullBatch(object as BatchedMesh, camera, material, list) > 0;
+      r._textures.updateTexture(list);
+    }
+    if (any) r.backend.draw(o, r.info);
+    if (first) r._nodes.updateAfter(o);
     this.stats.kept++;
     return true;
   }
@@ -163,6 +177,12 @@ export class Unchanged {
       k.sourceVersion !== k.source.version ||
       (k.over && k.overVersion !== k.over.version) ||
       this.r._nodes.nodeFrame.frameId >= k.until
+    )
+      return false;
+    if (
+      k.batch &&
+      (k.batch.depth !== this.r._callDepth ||
+        k.batch.places !== batchPlaces(object as BatchedMesh))
     )
       return false;
     const m = object.matrixWorld.elements;
@@ -272,6 +292,14 @@ export class Unchanged {
               x === instanceMatrix ||
               (x as { data?: unknown }).data === instanceMatrix,
           ),
+      batch:
+        'isBatchedMesh' in object
+          ? {
+              depth: r._callDepth,
+              list: batchList(object as BatchedMesh, r._callDepth),
+              places: batchPlaces(object as BatchedMesh),
+            }
+          : null,
       epoch: this.epoch,
       until:
         r._nodes.nodeFrame.frameId + REFRESH + (this.serial++ % (REFRESH + 1)),
@@ -299,16 +327,16 @@ function versionOf(
 /** Whether an object is a piece of scenery nothing touches while it is drawn. */
 function keeps(o: Object3D): boolean {
   if (
-    'isBatchedMesh' in o ||
     'isSkinnedMesh' in o ||
     o.onAfterRender !== Object3D.prototype.onAfterRender
   )
     return false;
   // (the parked fleet's split into near and far copies touches its instances only, world/distance-cull.ts)
-  let hook = o.onBeforeRender === Object3D.prototype.onBeforeRender;
+  const batch = 'isBatchedMesh' in o ? (o as BatchedMesh) : null;
+  let hook = !!batch || o.onBeforeRender === Object3D.prototype.onBeforeRender;
   let top = o;
   for (; top.parent && !('isScene' in top.parent); top = top.parent)
     hook ||= !!top.userData.beforeRender;
   if (!hook) return false;
-  return SCENERY.has(top.name);
+  return SCENERY.has(top.name) && (!batch || quickBatch(batch));
 }
