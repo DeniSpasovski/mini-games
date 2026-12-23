@@ -176,6 +176,9 @@ for box in (
     erase(body, box, 'blue')
 erase(body, (322, 340, 331, 354), 'orange')  # the tip of the comma under the old T
 rgb = np.array(body)
+# The maker's small emblem printed on the bonnet, above the grille.
+badge = rgb[778:803, 894:919]
+badge[:] = np.median(rgb[760:778, 894:919].reshape(-1, 3), axis=0)
 for box in ((715, 55, 785, 125), (732, 278, 805, 358), (868, 278, 940, 358)):
     drop_ring(rgb, box)
 body = Image.fromarray(rgb)

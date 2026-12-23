@@ -424,5 +424,5 @@ Papers and articles read to tune the rally tyre types, tyre temperature, suspens
 
 Skoda, Fabia, BMW, M3, Ford, Fiesta, Subaru, Impreza, WRX, STI, Citroen, C4, Mitsubishi, Lancer Evolution, Zastava and other make or model names are trademarks of their owners and appear only to
 identify the car that inspired a model. The liveries use no manufacturer, sponsor or series logos. Emergency vehicles
-on the maps carry only generic lettering ("POLICE", "911", "FIRE DEPT", "AMBULANCE", a made-up unit number, the Star of Life) and no agency names, logos or badges; the two fire engine models carry none.
+on the maps carry only generic lettering ("POLICE", "911", "112", "EMERGENCY", "FIRE DEPT", "AMBULANCE", "EMERGENCY MEDICAL SERVICE", a made-up unit number, the Star of Life) and no agency names, logos or badges; the two fire engine models carry none.
 The signs on the Ajvatovci are approved to be used by owners.

@@ -127,7 +127,7 @@ export const withExtras = (car: BufferGeometry, extra: BufferGeometry[]) => ({
   ],
 });
 
-/** Add-ons (roof sign, light bar, lettering) are drawn up to this LOD. */
+/** Add-ons (the taxi's roof sign, the service park's stripes and awnings) are drawn up to this LOD. */
 export const EXTRAS_LOD = 1;
 
 const carPaint = (seed: number, variant: number): string =>

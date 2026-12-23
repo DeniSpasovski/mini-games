@@ -6,7 +6,7 @@ Primitives whose world bounding boxes touch (within --margin m) form one vehicle
 {name, bbox, mesh: [{node, pos, idx, col, tcol, uv, img}]} (world space, Y up, colours 0-255; `uv` per vertex and `img`
 = index of the base colour image, -1 without one). `--images <prefix>` also writes every image as <prefix>_<i>.png.
 `--only` keeps the nodes whose names contain one of the parts.
-Feeds bake-street-cars.mjs, bake-trucks.mjs, bake-fire-trucks.mjs and bake-emergency-vehicles.mjs.
+Feeds bake-street-cars.mjs, bake-trucks.mjs, bake-fire-trucks.mjs, bake-us-emergency.mjs and bake-eu-ambulance.mjs.
 """
 import json
 import os
