@@ -125,6 +125,8 @@ const CORNER_VERGE = 1;
 /** `meshSink`: within this of a pavement edge (past its kerb) the drawn land stays EDGE_UNDER under the edge (m). */
 const EDGE_HOLD = 1;
 const EDGE_UNDER = 0.02;
+/** Beside a street bridge's end the street space falls off no further than this (m) where that eases out. */
+const BRIDGE_END_FALL = 0.1;
 /**
  * ... and beyond a survey plaza's edge: held under its rim out past a 1 m cell (the street ends on its rim stop up to a
  * sample, 2 m, short of it), eased back up to the land out to this far (m, `meshSink`).
@@ -338,6 +340,20 @@ function retainedTop(w: Way, side: 0 | 1, p: Projection): number {
   const c = w.wall[side][b] === WALL_CUT ? b : a;
   return t[a] + (t[c] - t[a]) * (c === a ? 0 : p.f);
 }
+
+/** One end of a junction's sidewalk corner: its kerb point, the way to its back, and the sidewalk's height over it (m). */
+interface CornerEnd {
+  x: number;
+  z: number;
+  ex: number;
+  ez: number;
+  off: [number, number];
+}
+/** A corner's end lies this near its street's end line and kerb (m); a sidewalk's top starts this far past the kerb face. */
+const CORNER_END = 0.4;
+const KERB_ON = 0.05;
+/** A sidewalk corner eases from its streets' sidewalks onto its junction's own level about this far from them (m). */
+const CORNER_EASE = 2;
 
 export class NetField {
   /** Every way segment the grids list (by id): its way, sample and geometry, for `closest`. */
@@ -578,6 +594,29 @@ export class NetField {
         if (c) h[k] = a / c;
       }
     return { x0, z0, nx, nz, h, state, inside };
+  }
+
+  /**
+   * Once the walls are decided: beside a street bridge's end the crossing street's paving runs on to the wall at its own
+   * level, not at that of the bridge's walk or the land there (a hump and a dip at Park Lane's, 6 850 m).
+   */
+  paveBridgeEnds(): void {
+    const f = this.under;
+    if (!f) return;
+    for (const [x, z] of this.net.bridgeEndCells()) {
+      const i = x - f.x0;
+      const j = z - f.z0;
+      if (i < 0 || j < 0 || i >= f.nx || j >= f.nz) continue;
+      const k = j * f.nx + i;
+      if (f.state[k] === 0 || f.state[k] === 3) continue;
+      const t = this.top(x, z);
+      if (t && !/^(grass|concrete)$/.test(t.surface)) continue;
+      const end = this.net.bridgeEndStreet(x, z);
+      if (!end || this.plazaPaving(x, z) !== undefined) continue;
+      const old = Math.max(f.h[k], end.h - BRIDGE_END_FALL);
+      f.h[k] = old + (end.h - UNDER_LAND_LIFT - EDGE_UNDER - old) * end.k;
+      f.state[k] = 2;
+    }
   }
 
   /** Highest deck surface whose footprint holds (x, z), undefined off every deck. */
@@ -957,6 +996,16 @@ export class NetField {
     return out;
   }
 
+  /** (x, z) lies on a road's lanes, not on a raised island of a survey plaza. */
+  roadwayAt(x: number, z: number): boolean {
+    const s = this.top(x, z)?.surface;
+    if (s !== 'tarmac' && s !== 'paint' && !s?.startsWith('asphalt'))
+      return false;
+    return !this.net.plazas.some((pl) =>
+      pl.islands.some((il) => il.kind !== 'painted' && inPolygon(il.pts, x, z)),
+    );
+  }
+
   /** The pavement height of a street (not in the trench) at (x, z) where it runs onto a survey plaza, else undefined. */
   streetOnPlaza(x: number, z: number, inset = 0): number | undefined {
     let best: number | undefined;
@@ -998,14 +1047,41 @@ export class NetField {
         ? w.st[p.i] === ST_TUNNEL &&
           w.st[Math.min(w.al.n - 1, p.i + 1)] === ST_TUNNEL
         : w.st[k] === ST_TUNNEL;
-      if (roofed || this.pavedOver(w, p, k, x, z)) continue;
+      if (roofed) continue;
       const side = p.t >= 0 ? 0 : 1;
+      // (cut back to the plaza's rim: along the road its drawn end is the edge, the paving on under it as at its sides -
+      // measured across alone, the paving ended in teeth and holes there, Union Tpke at Austin St)
+      const end = w.al.length - w.cut1;
+      const ends = w.cut0 < end;
+      const past = ends
+        ? Math.max(
+            w.cut0 > 0 ? w.cut0 - p.s : -Infinity,
+            w.cut1 > 0 ? p.s - end : -Infinity,
+          )
+        : -Infinity;
+      if (this.pavedOver(w, p, k, x, z)) {
+        if (past > 0)
+          best = Math.max(
+            best,
+            Math.min(
+              -past,
+              (side === 0 ? w.sec.paveL : w.sec.paveR) - Math.abs(p.t),
+            ) - GRADE_UNDER,
+          );
+        continue;
+      }
       // (where it runs at the plaza's level, the paving meets its pavement edge - its verge, kerb and sidewalk are
       // the plaza's there, a strip left out would show the earth; down in its cut, the wall line)
-      const reach = this.plazaGrade(w, p, k, x, z)
+      const grade = this.plazaGrade(w, p, k, x, z);
+      const reach = grade
         ? (side === 0 ? w.sec.paveL : w.sec.paveR) - GRADE_UNDER
         : (side === 0 ? w.sec.footL : w.sec.footR) + wallOff(w, k, side) + 0.5;
-      best = Math.max(best, reach - Math.abs(p.t));
+      best = Math.max(
+        best,
+        grade
+          ? Math.min(reach - Math.abs(p.t), -past - GRADE_UNDER)
+          : reach - Math.abs(p.t),
+      );
     }
     return best;
   }
@@ -1224,20 +1300,27 @@ export class NetField {
    * to its pavement edge (the walls are not decided yet: the caller keeps it only near the plaza's level).
    */
   private atGrade(x: number, z: number): number | undefined {
+    let h: number | undefined;
+    // (of two beside each other, the one whose pavement it lies on or nearest: the parkway's level carried over the
+    // street beside it left a step at that street's end, Union Tpke at Austin St)
+    let best = Infinity;
     for (const [wi, p] of this.nearestFoot(x, z)) {
       const w = this.net.ways[wi];
       if (!this.net.trench.has(w) || this.beyondEnds(w, p, x, z)) continue;
       const k = p.f < 0.5 ? p.i : Math.min(w.al.n - 1, p.i + 1);
       if (w.st[k] !== ST_GROUND) continue;
       const pave = p.t >= 0 ? w.sec.paveL : w.sec.paveR;
-      return this.net.surfaceAt(
+      const e = Math.max(0, Math.abs(p.t) - pave);
+      if (e >= best) continue;
+      best = e;
+      h = this.net.surfaceAt(
         w,
         p.i,
         p.f,
         Math.sign(p.t) * Math.min(Math.abs(p.t), pave),
       );
     }
-    return undefined;
+    return h;
   }
 
   /** The lowest paved cell of a plaza within 2 m of (x, z) (its rim height just outside the area). */
@@ -1421,6 +1504,7 @@ export class NetField {
 
   /** Junction surfaces: each arm's plane at its cut line (centre height + grade), blended by inverse distance. */
   buildArmHeights(): void {
+    this.cornerLean.clear();
     this.armH = this.net.junctions.map((j) =>
       j.arms.map((a) => {
         const w = a.way;
@@ -1437,9 +1521,9 @@ export class NetField {
           1,
           (s - w.al.s[i]) / (w.al.s[i + 1] - w.al.s[i] || 1),
         );
-        // (`throughJunctions`: where the way really ends and the way it points there - a lane curving into its node ends
+        // (`exactJunctions`: where the way really ends and the way it points there - a lane curving into its node ends
         // up to 1.6 m off the arm's straight line)
-        const own = this.net.throughJunctions && !j.mouth;
+        const own = this.net.exactJunctions && !j.mouth;
         const at = (v: ArrayLike<number>) => v[i] + (v[i + 1] - v[i]) * f;
         const [tx, tz] = [at(w.al.tx), at(w.al.tz)];
         const l = Math.hypot(tx, tz) * (a.atEnd ? -1 : 1);
@@ -1464,9 +1548,9 @@ export class NetField {
   junctionHeight(j: Junction, x: number, z: number): number {
     if (this.net.drape) return this.net.drape(x, z) + DRAPE_LIFT;
     if (j.mouth) return this.mouthHeight(j, x, z);
-    // (`throughJunctions`: at an arm's end its own height alone: with the other arms blended in, the paving misses the
+    // (`exactJunctions`: at an arm's end its own height alone: with the other arms blended in, the paving misses the
     // way it meets and a slit of ground shows across the lane)
-    const exact = this.net.throughJunctions;
+    const exact = this.net.exactJunctions;
     const ease = exact ? 1e-4 : 0.25;
     let sw = 0;
     let sh = 0;
@@ -1489,6 +1573,86 @@ export class NetField {
       sh += w * (y + a.g * u);
     }
     return sw ? sh / sw : 0;
+  }
+
+  /** What each sidewalk corner is off the sidewalks it ends on (`cornerEnds`), kept per corner. */
+  private readonly cornerLean = new Map<
+    Junction['corners'][number],
+    CornerEnd[]
+  >();
+
+  /** The two ends of a junction's sidewalk corner, kerb to back, and how far (m) each street's sidewalk is over it there. */
+  private cornerEnds(j: Junction, c: Junction['corners'][number]): CornerEnd[] {
+    let ends = this.cornerLean.get(c);
+    if (ends) return ends;
+    ends = [];
+    const m = c.poly.length / 2;
+    for (const [k, o] of [
+      [0, m - 1],
+      [c.kerbN - 1, c.kerbN],
+    ]) {
+      if (o >= m) continue;
+      const pts = [k, o].map((q) => [c.poly[q * 2], c.poly[q * 2 + 1]]);
+      for (const { way: w, i, f } of this.armH[j.index]) {
+        const at = (v: ArrayLike<number>) => v[i] + (v[i + 1] - v[i]) * f;
+        const [px, pz, tx, tz] = [w.al.x, w.al.z, w.al.tx, w.al.tz].map(at);
+        const u = pts.map(([x, z]) => (x - px) * tx + (z - pz) * tz);
+        const t = pts.map(([x, z]) => (x - px) * tz - (z - pz) * tx);
+        const pave = t[0] > 0 ? w.sec.paveL : w.sec.paveR;
+        if (
+          Math.max(Math.abs(u[0]), Math.abs(u[1])) > CORNER_END ||
+          Math.abs(Math.abs(t[0]) - pave) > CORNER_END ||
+          Math.abs(t[1]) < Math.abs(t[0])
+        )
+          continue;
+        const off = pts.map(([x, z], q) => {
+          const l = Math.max(Math.abs(t[q]), pave + KERB_ON);
+          return (
+            this.net.surfaceAt(w, i, f, Math.sign(t[0]) * l) -
+            this.junctionHeight(j, x, z) -
+            c.rise
+          );
+        });
+        ends.push({
+          x: pts[0][0],
+          z: pts[0][1],
+          ex: pts[1][0] - pts[0][0],
+          ez: pts[1][1] - pts[0][1],
+          off: [off[0], off[1]],
+        });
+        break;
+      }
+    }
+    this.cornerLean.set(c, ends);
+    return ends;
+  }
+
+  /**
+   * The top of a junction's sidewalk corner at (x, z): a kerb over the junction's paving; with `levelCorners`, at each
+   * end at the height of the sidewalk it meets there, easing off over CORNER_EASE.
+   */
+  cornerHeight(
+    j: Junction,
+    c: Junction['corners'][number],
+    x: number,
+    z: number,
+  ): number {
+    const h = this.junctionHeight(j, x, z) + c.rise;
+    if (!this.net.levelCorners || j.mouth) return h;
+    let sw = 1 / CORNER_EASE ** 2;
+    let sh = 0;
+    for (const e of this.cornerEnds(j, c)) {
+      const l2 = e.ex * e.ex + e.ez * e.ez || 1e-9;
+      const f = Math.min(
+        1,
+        Math.max(0, ((x - e.x) * e.ex + (z - e.z) * e.ez) / l2),
+      );
+      const d2 = (e.x + e.ex * f - x) ** 2 + (e.z + e.ez * f - z) ** 2;
+      const w = 1 / (d2 + 1e-4);
+      sw += w;
+      sh += w * (e.off[0] + (e.off[1] - e.off[0]) * f);
+    }
+    return h + sh / sw;
   }
 
   /**
@@ -1729,6 +1893,12 @@ export class NetField {
       }
       if (uo !== undefined && h > uo - UNDER_SINK && h < uo + OUTLINE_FLUSH)
         h = uo - UNDER_SINK;
+    }
+    // (nor up through a street paved on to a wall under a bridge's corner)
+    const ud = this.under && this.underDrawn(x, z);
+    if (ud !== undefined && h > ud - UNDER_SINK && h < ud + OUTLINE_FLUSH) {
+      const end = this.net.bridgeEndStreet(x, z);
+      if (end && end.behind > 0) h = ud - UNDER_SINK;
     }
     memo.splice(0, 4);
     memo.push(x, z, skip ?? null, h);
@@ -2142,7 +2312,7 @@ export class NetField {
         ) {
           const jh = this.junctionHeight(j, x, z);
           if (jh >= ownedTop - UNDER_PLAZA)
-            foot = Math.min(foot, jh + c.rise - SINK);
+            foot = Math.min(foot, this.cornerHeight(j, c, x, z) - SINK);
         }
     }
     const between2 =
@@ -2687,6 +2857,15 @@ export class NetField {
       const gore = goreAt(w, p.i, p.f, left);
       const pave = left ? w.sec.paveL : w.sec.paveR;
       const e = Math.abs(p.t) - Math.max(pave, gore?.u ?? 0);
+      // (a street paved on to the stage road's barrier (`plainSide`): the land rises to the other road behind that
+      // barrier, a terrain cell of it never through the paving in front)
+      if (
+        gore &&
+        Math.abs(p.t) > pave - 0.5 &&
+        e < EDGE_HOLD &&
+        w.gore?.median?.[p.i] === 1
+      )
+        sink = Math.max(sink, this.ground(x, z) - (gore.h - EDGE_UNDER));
       if (e < 0)
         sink = Math.max(
           sink,
@@ -3344,22 +3523,22 @@ export class NetField {
       const j = net.junctions[ji];
       if (x < j.minX || x > j.maxX || z < j.minZ || z > j.maxZ) continue;
       const inside = inPolygon(j.poly, x, z);
-      let rise = -1;
-      if (!inside)
-        for (const c of j.corners)
-          if (inPolygon(c.poly, x, z)) {
-            rise = c.rise;
-            break;
-          }
-      if (!inside && rise < 0) continue;
-      const h0 = this.junctionHeight(j, x, z);
-      const hx = this.junctionHeight(j, x + 0.5, z);
-      const hz = this.junctionHeight(j, x, z + 0.5);
+      const corner = inside
+        ? undefined
+        : j.corners.find((c) => inPolygon(c.poly, x, z));
+      if (!inside && !corner) continue;
+      const at = (px: number, pz: number) =>
+        corner
+          ? this.cornerHeight(j, corner, px, pz)
+          : this.junctionHeight(j, px, pz);
+      const h0 = at(x, z);
+      const hx = at(x + 0.5, z);
+      const hz = at(x, z + 0.5);
       const gx = (hx - h0) / 0.5;
       const gz = (hz - h0) / 0.5;
       const l = Math.hypot(gx, 1, gz);
       consider(
-        h0 + (inside ? 0 : rise),
+        h0,
         inside ? j.surface : 'concrete',
         -gx / l,
         1 / l,

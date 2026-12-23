@@ -295,6 +295,8 @@ export const HALL_COLUMN_BACK = 0.55;
 export const HALL_COLUMN_EVERY = 7.8;
 /** A bore's end this far along from the stage road's portal shares its headwall line (`portalLine`, m). */
 export const PORTAL_LINE_REACH = 8;
+/** A raised plaza island's kerb over the paving (m, v1 plazas.ts `ISLAND_KERB`). */
+export const PLAZA_KERB = 0.15;
 /** A plaza's clip to the open cut (`cutMargin`): margin far from any cut, and the band outside its edge (m) where a
  * vertex without a paving height of its own takes the nearest. */
 export const CUT_FAR = 100;
@@ -343,6 +345,20 @@ export const LEDGE_KERB_W = 0.15;
 /** ... where the street's roadway lies this far or more under the ledge (m). */
 export const LEDGE_KERB_STEP = 0.04;
 export const LEDGE_KERB: RGB = [0.86, 0.85, 0.82];
+/** How far behind a wall's ledge a roadway still joins it to the street's asphalt that runs beside it (m). */
+export const LEDGE_ROAD_REACH = [0.6, 1.2, 1.8, 2.4];
+/** ... and an open strip this wide (m) between the two is paved over, the lanes at most this far over / under it. */
+export const LEDGE_SLIT = 2.6;
+export const LEDGE_SLIT_STEP = 0.35;
+/** ... whose outer edge meets that street's edge where the two are closer than this in height (m). */
+export const LEDGE_LIP = 0.08;
+/** ... and laps this far under it (m). */
+export const LEDGE_LAP = 0.04;
+/** A wall's top this far (m, least and most) under the street paved over it lies in a pit beside a deck (`streetOver`). */
+export const PIT_MIN = 0.5;
+export const PIT_MAX = 2.5;
+/** ... and is brought up to that street's paving, this much over it (m). */
+export const PIT_LIFT = 0.03;
 /** ... found by a road surface this far behind the cap's back edge (m). */
 export const WALK_PROBE = 1.5;
 /** A cut wall is a parapet along the street right behind it when that roadway lies within this under its top (m). */

@@ -60,7 +60,7 @@ import {
   skirtRow,
   thinRows,
 } from './mesh-base';
-import { cutMargin } from './mesh-junctions';
+import { cornerAt, cutMargin } from './mesh-junctions';
 import { CORRIDOR_RISE_REACH } from './mesh-street-space';
 
 // --- way sections ----------------------------------------------------------------------------------------------------
@@ -823,13 +823,18 @@ export function waySurface(
       !(net.mouthHosts.has(w) && field.mouthOn(w, x, z)) &&
       field.plazaDrawn(x, z, 0) === undefined &&
       // (nor on the survey's roadbed: the street space paves it as the street it is - but not by a parkway, where the
-      // street space is clipped back, `streetSpacePoints`)
+      // street space is clipped back, `streetSpacePoints`; its end on a junction's corner runs up to that corner, no
+      // wedge of street between the two: Markwood Rd at Union Tpke)
       !(
         field.roadbed(x, z) &&
-        field.parkwayCorridor(x, z) <= -CORRIDOR_RISE_REACH
+        field.parkwayCorridor(x, z) <= -CORRIDOR_RISE_REACH &&
+        !((k === 0 || k === frames.length - 1) && cornerAt(field, w, x, z))
       )
     );
   };
+  const city = w.tpl.kerbH > 0 && w.tpl.sidewalkW > 0;
+  const decked = (fr: Frame) =>
+    w.st[fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1)] === ST_DECK;
   for (const side of [0, 1] as const) {
     const sg = side === 0 ? 1 : -1;
     const els = side === 0 ? sec.left : sec.right;
@@ -863,7 +868,14 @@ export function waySurface(
           acc.quad(face[k][a], face[k][b], face[k + 1][a], face[k + 1][b]);
           acc.quad(top[k][a], top[k][b], top[k + 1][a], top[k + 1][b]);
         }
-      } else if (e.kind === 'sidewalk') {
+      } else if (e.kind === 'sidewalk' || (e.w > 0 && city)) {
+        // (a street's planted strip and verge are the land's: on a bridge they are its sidewalk, no gap down to the
+        // deck's underside beside it, 6 880 m)
+        const planted = e.kind !== 'sidewalk';
+        if (planted && !frames.some((fr) => decked(fr))) {
+          u += e.w;
+          continue;
+        }
         const acc = tiles.at('sidewalk', mid.x, mid.z);
         const rows: number[][] = [];
         for (const fr of frames) {
@@ -885,8 +897,14 @@ export function waySurface(
         for (let k = 0; k + 1 < frames.length; k++) {
           if (!clear(k, t0, t1) || !clear(k + 1, t0, t1)) continue;
           if (gapped(k, side === 0)) continue;
+          if (planted && !(decked(frames[k]) && decked(frames[k + 1])))
+            continue;
           const [a, b] = side === 0 ? [0, 1] : [1, 0];
           acc.quad(rows[k][a], rows[k][b], rows[k + 1][a], rows[k + 1][b]);
+        }
+        if (planted) {
+          u += e.w;
+          continue;
         }
         // (its edge drop only where the strip itself is drawn)
         skirt(
@@ -1637,22 +1655,67 @@ export function meshHeight(field: NetField, x: number, z: number): number {
   );
 }
 
-/** A strip of street asphalt along rows (a -> b like `Builder.strip`), the street paving's own world-space texture. */
-export function asphaltStrip(tiles: Tiles, rows: Row[], a: SP, b: SP): void {
+/**
+ * A strip of paving in `mat` along rows (a -> b like `Builder.strip`), its texture in world space (m per repeat);
+ * `rise`: b's side this much higher per row (m).
+ */
+function pavingStrip(
+  tiles: Tiles,
+  mat: MatId,
+  tex: number,
+  rows: Row[],
+  a: SP,
+  b: SP,
+  rise?: number[],
+): void {
   if (rows.length < 2) return;
   const mid = rows[rows.length >> 1];
-  const acc = tiles.at('junction', mid.x, mid.z);
+  const acc = tiles.at(mat, mid.x, mid.z);
   let prev: [number, number] | undefined;
-  for (const r of rows) {
-    const [ia, ib] = [a, b].map(([off, dy, frac]) => {
+  // (b to the left of the rows' run, or to its right)
+  const across = (p: SP) => p[0] + p[2] * Math.max(...rows.map((r) => r.hw));
+  const up = across(b) < across(a);
+  rows.forEach((r, k) => {
+    const [ia, ib] = [a, b].map(([off, dy, frac], c) => {
       const l = off + frac * r.hw;
       const x = r.x + r.tz * l;
       const z = r.z - r.tx * l;
-      return acc.v(x, r.y + dy, z, x / TEX, z / TEX);
+      const y = r.y + dy + (c ? (rise?.[k] ?? 0) : 0);
+      return acc.v(x, y, z, x / tex, z / tex);
     });
-    if (prev) acc.quad(prev[1], prev[0], ib, ia);
+    if (prev) {
+      // (face up on either side of the way)
+      if (up) acc.quad(prev[1], prev[0], ib, ia);
+      else acc.quad(prev[0], prev[1], ia, ib);
+    }
     prev = [ia, ib];
-  }
+  });
+}
+
+/** A strip of street asphalt along rows, the street paving's own texture. */
+export function asphaltStrip(
+  tiles: Tiles,
+  rows: Row[],
+  a: SP,
+  b: SP,
+  rise?: number[],
+): void {
+  pavingStrip(tiles, 'junction', TEX, rows, a, b, rise);
+}
+
+/** Whether rows step down to another level (m): a structure's concrete there, never a sheet of paving. */
+export const stepsDown = (rows: Row[]): boolean =>
+  rows.some((r, k) => k > 0 && Math.abs(r.y - rows[k - 1].y) > 1);
+
+/** A strip of city sidewalk along rows, the sidewalks' own jointed slabs. */
+export function walkStrip(
+  tiles: Tiles,
+  rows: Row[],
+  a: SP,
+  b: SP,
+  rise?: number[],
+): void {
+  pavingStrip(tiles, 'sidewalk', SIDEWALK_TEX, rows, a, b, rise);
 }
 
 /** A strip of mown lawn through rows of points (the tile's own world-space grass, uv 1 per 4 m). */

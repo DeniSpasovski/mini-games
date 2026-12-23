@@ -61,6 +61,8 @@ export interface ScatterContext {
    * and so the poses and sizes they had without it.
    */
   dropAt?: (x: number, z: number) => boolean;
+  /** (x, z) lies on a street's asphalt (v2): a real tree there steps back to its kerb (`offRoadway`). */
+  roadwayAt?: (x: number, z: number) => boolean;
   /** The crop standing at a point (rules with `crop`; world/terrain-gen.ts `cropAt`). */
   cropAt?: (x: number, z: number) => string | undefined;
   /** Direction of the field strips (rad, `landcover.fields.angle`): `rows.fields` rules run along it. */
@@ -85,6 +87,9 @@ export interface ScatterContext {
 /** How far past a guard rail a tree or shrub stands (m): about a shrub's crown radius. */
 const RAIL_CLEAR = 1.8;
 
+/** `offRoadway`: how far a real tree steps off a street's asphalt, and how far in from the kerb it then stands (m). */
+const ROADWAY_STEP = 8;
+const KERB_BACK = 0.6;
 /** Rock cuts (`ScatterContext.cutAt`) lie within this distance of the stage road's edge (m): no look-up beyond. */
 const CUT_REACH = 24;
 /** A tree's crown may reach this far (m) over the land toward the road before it counts as over a rock cut below it. */
@@ -407,6 +412,25 @@ export class ScatterField {
   }
 
   /**
+   * A real tree's crown top found over a street's asphalt (`ScatterContext.roadwayAt`): its trunk stands on the nearest
+   * ground beside it, KERB_BACK in from the kerb, within ROADWAY_STEP m; none there, it stays.
+   */
+  private offRoadway(x: number, z: number): [number, number] {
+    const on = this.ctx.roadwayAt;
+    if (!on?.(x, z)) return [x, z];
+    for (let d = 0.5; d <= ROADWAY_STEP; d += 0.5)
+      for (let k = 0; k < 16; k++) {
+        const c = Math.cos((k * Math.PI) / 8);
+        const s = Math.sin((k * Math.PI) / 8);
+        if (on(x + c * d, z + s * d)) continue;
+        const bx = x + c * (d + KERB_BACK);
+        const bz = z + s * (d + KERB_BACK);
+        if (!on(bx, bz) && !this.excluded(bx, bz)) return [bx, bz];
+      }
+    return [x, z];
+  }
+
+  /**
    * The trees where they really stand (`MapDef.realTrees`): the tree type from the land cover at each, sized to its
    * height; skipped where the scatter grows nothing (bounds, buildings, landmarks, water, the road and path margins, the
    * stage's tree setback). Within `near.dist` of the road a model tree (`near.assets`) stands in for the generated one;
@@ -424,8 +448,8 @@ export class ScatterField {
       const h = hash3(i, 0x7ea1, 0, this.seed);
       const u = (k: number) => hash3(h, k, 0, 0x7ea1) / 4294967296;
       // The CHM's 1 m pixel: anywhere in it.
-      const x = t[i] + u(1) - 0.5;
-      const z = t[i + 1] + u(2) - 0.5;
+      let x = t[i] + u(1) - 0.5;
+      let z = t[i + 1] + u(2) - 0.5;
       const cover = lc?.coverAt(x, z);
       const list =
         cover === undefined
@@ -466,6 +490,7 @@ export class ScatterField {
             0.3)
       )
         continue;
+      [x, z] = this.offRoadway(x, z);
       const tiltA = u(4) * Math.PI * 2;
       // Close to the road a model tree may stand in for the generated one (`near`): the model whose own height is
       // nearest the tree's (a young pine is a young pine's model, not a shrunk old one), turned by the hash.

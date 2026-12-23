@@ -151,7 +151,7 @@ export function* netMeshJob(
     turnArrows(net, field, w, tiles);
     walls(net, field, w, parts, tiles);
     hallColumns(net, w, parts);
-    decks(net, field, w, parts);
+    decks(net, field, w, parts, tiles);
     medianDecks(net, w, parts);
     pairSlabs(net, w, parts);
     tunnel(net, field, w, parts, tiles);

@@ -39,6 +39,8 @@ import {
   farFromStage,
   frameAt,
   lat,
+  PIT_LIFT,
+  PIT_MIN,
 } from './mesh-base';
 import { deckSpan } from './mesh-barriers';
 
@@ -350,6 +352,24 @@ function hostCrossings(net: Network, w: Way): [number, number][] {
   });
 }
 
+/** Whether (x, z) lies where a junction's marks are traced (`NetworkDef.tracedMarks`). */
+const inTraced = (net: Network, x: number, z: number): boolean =>
+  net.tracedMarks.some((m) => inPolygon(m.area, x, z));
+
+/** Where a city street runs through a junction painted as traced: its own lines stop there. */
+function tracedRuns(net: Network, w: Way): [number, number][] {
+  if (!net.tracedMarks.length || w.tpl.kerbH <= 0) return [];
+  const out: [number, number][] = [];
+  const { n, x, z, s } = w.al;
+  for (let i = 0; i < n; i++) {
+    if (!inTraced(net, x[i], z[i])) continue;
+    const last = out[out.length - 1];
+    if (last && s[i] - last[1] < 3) last[1] = s[i];
+    else out.push([s[i], s[i]]);
+  }
+  return out;
+}
+
 /** Way w's lines over [s0, s1]: on its pavement, or `onPlaza` on the survey plaza's paving it is cut back from. */
 function wayLines(
   net: Network,
@@ -406,7 +426,9 @@ function wayLines(
     w.cut1 > 0 &&
     w.al.length - w.cut0 - w.cut1 < SHORT_LINK;
   // (none across a through road's crosswalks beside a mouth: painted over, they read as strokes through its bars)
-  const crossings = onPlaza ? [] : hostCrossings(net, w);
+  const crossings = onPlaza
+    ? []
+    : [...hostCrossings(net, w), ...tracedRuns(net, w)];
   for (const line of w.sec.paint) {
     if (shortLink && line.dash) continue;
     const ts = line.double ? [line.t - 0.11, line.t + 0.11] : [line.t];
@@ -959,6 +981,29 @@ export function arrowGlyph(turn: string): [number, number][][] {
   return out;
 }
 
+/** On a survey plaza the lane is as wide as its paving there: the lateral midway between the kerbs either side of `t`. */
+const PLAZA_LANE = 5;
+function plazaLane(net: Network, fr: Frame, t: number): number {
+  const open = (u: number) => {
+    const [x, z] = lat(fr, u);
+    return net.plazas.some(
+      (pl) =>
+        inPolygon(pl.area, x, z) &&
+        !pl.islands.some(
+          (il) => il.kind !== 'painted' && inPolygon(il.pts, x, z),
+        ),
+    );
+  };
+  if (!open(t)) return t;
+  const kerb = (sg: 1 | -1) => {
+    for (let o = 0.1; o < PLAZA_LANE; o += 0.1) if (!open(t + sg * o)) return o;
+    return undefined;
+  };
+  const a = kerb(1);
+  const b = kerb(-1);
+  return a === undefined || b === undefined ? t : t + (a - b) / 2;
+}
+
 /**
  * Turn arrows from OSM `turn:lanes` (`TagSet.turnFwd` / `turnBack`) in each lane before a way's ends at a junction:
  * one set ARROW_BEFORE m before the stop line, a second ARROW_AGAIN m further back on a long approach (drive videos,
@@ -1007,7 +1052,7 @@ export function turnArrows(
       for (let i = 0; i < list.length; i++) {
         const glyph = arrowGlyph(list[i]);
         if (!glyph.length) continue;
-        const t0 = lanes[i];
+        let t0 = lanes[i];
         const at = (u: number, v: number) => {
           const fr = frameAt(w, sTail + dir * u);
           const t = t0 + dir * v;
@@ -1016,6 +1061,8 @@ export function turnArrows(
           const h = onPlaza(fr.s) ? paintOnPlaza(field, x, z, own) : own;
           return { x, z, h: h + PAINT_LIFT * 1.5 };
         };
+        if (list.length === 1 && onPlaza((sTail + sTip) / 2))
+          t0 = plazaLane(net, frameAt(w, (sTail + sTip) / 2), t0);
         const mid = at(ARROW_L / 2, 0);
         if (
           Number.isNaN(mid.h) ||
@@ -1027,9 +1074,24 @@ export function turnArrows(
         if (o && o.tpl.rank > w.tpl.rank) continue;
         const acc = tiles.at('paint', mid.x, mid.z);
         for (const poly of glyph) {
+          // (the paint tile's length runs along the piece's longer side, the piece's width within the tile's solid middle:
+          // its wear chips lie across, as on a line, none cuts a head in two)
+          const us = poly.map((q) => q[0]);
+          const vs0 = poly.map((q) => q[1]);
+          const [u0, v0] = [Math.min(...us), Math.min(...vs0)];
+          const [du, dv] = [Math.max(...us) - u0, Math.max(...vs0) - v0];
           const vs = poly.map(([u, v]) => {
             const p = at(u, v);
-            return acc.v(p.x, p.h, p.z, v, u / PAINT_TILE, WHITE);
+            const [short, long] =
+              du >= dv ? [(v - v0) / dv, u] : [(u - u0) / du, v];
+            return acc.v(
+              p.x,
+              p.h,
+              p.z,
+              0.1 + 0.8 * short,
+              long / PAINT_TILE,
+              WHITE,
+            );
           });
           // (front faces up: a piece counter-clockwise in (u, v) is so seen from above, either direction - a turn of
           // 180 degrees; a clockwise one is wound the other way)
@@ -1208,6 +1270,8 @@ export function crossings(
       }
     }
     const twin = twinD !== undefined;
+    // (a junction painted as traced has its own)
+    if (!onPlaza && inTraced(net, mx, mz)) continue;
     if (!onPlaza && !twin && (a.atEnd || room >= CROSSING_ONE)) {
       // (whole bars only, and none where most of them would lie off the pavement - over a trench beside the street,
       // broken stubs of bars at Austin St's portal, 7 140 m)
@@ -1451,19 +1515,19 @@ export function plazaPaint(field: NetField, pl: Plaza, tiles: Tiles): void {
     // (the Queens Blvd junction's channelizing islands are hatched white)
     false,
   );
-  for (const { pts, yellow, width } of pl.lines)
-    for (let k = 0; k + 3 < pts.length; k += 2)
-      paintLine(
-        tiles,
-        surf,
-        pts[k],
-        pts[k + 1],
-        pts[k + 2],
-        pts[k + 3],
-        width ?? OUTLINE_W,
-        !!yellow,
-      );
+  tracedLines(tiles, surf, pl.lines);
 }
+
+/** Where a traced mark on the street space looks for a lane's edge, up to this step over it (m). */
+const MARK_STEP = 0.2;
+/** ... and a walk up to this far (m) over it is none there. */
+const MARK_WALK = 0.3;
+const MARK_BESIDE = [
+  [0.4, 0],
+  [-0.4, 0],
+  [0, 0.4],
+  [0, -0.4],
+] as const;
 
 /**
  * Painted medians outside the survey plazas (`NetworkDef.paintedMedians`): hatched on the highest paving under them (a
@@ -1490,8 +1554,44 @@ export function paintedMedians(
         inPolygon(pl.area, cx, cz),
     );
   });
+  const surf = streetPaving(field);
+  markings(tiles, surf, own, [], true, net.busLanes);
+  // (beside a deck the street's paving over a trench wall's top is the city street space's, `streetOver`)
+  // (stepping up to a lane's edge halfway there, no stripe broken in two: Union Tpke at Park Lane's bridge)
+  // (never on a walk's level where its rounded corner leaves the street, beside a bridge)
+  const street = (x: number, z: number) => {
+    const h = surf(x, z);
+    const u = field.underDrawn(x, z);
+    return h !== undefined &&
+      u !== undefined &&
+      h - u < MARK_WALK &&
+      field.top(x, z)?.surface === 'concrete'
+      ? undefined
+      : h;
+  };
+  const traced = (x: number, z: number) => {
+    const u = field.underDrawn(x, z);
+    const h = street(x, z);
+    if (u === undefined || (h !== undefined && h >= u - PIT_MIN)) return h;
+    let lane = u;
+    for (const [dx, dz] of MARK_BESIDE) {
+      const q = street(x + dx, z + dz);
+      if (q !== undefined && q < u + MARK_STEP) lane = Math.max(lane, q);
+    }
+    return (u + lane) / 2 + PIT_LIFT;
+  };
+  for (const m of net.tracedMarks) {
+    markings(tiles, traced, [], m.crosswalks ?? []);
+    tracedLines(tiles, traced, m.lines ?? []);
+  }
+}
+
+/** The street's paving at (x, z), its highest one. */
+function streetPaving(
+  field: NetField,
+): (x: number, z: number) => number | undefined {
   // (never across the parkway's lanes or its shoulder to the wall: an outline drawn over the stage road, 6 300 m)
-  const surf = (x: number, z: number): number | undefined => {
+  return (x, z) => {
     const t = field.top(x, z);
     // (nor on the grass of the raised median the hatch runs round)
     if (!t || t.surface === 'grass') return undefined;
@@ -1499,7 +1599,26 @@ export function paintedMedians(
     const lim = field.limitedAt(x, z, h, 1.2, 1.5);
     return lim && lim.tpl.rank >= 9 ? undefined : h;
   };
-  markings(tiles, surf, own, [], true, net.busLanes);
+}
+
+/** Lines traced on the aerial: white, or `yellow`, OUTLINE_W wide unless given. */
+function tracedLines(
+  tiles: Tiles,
+  surf: (x: number, z: number) => number | undefined,
+  lines: { pts: number[]; yellow?: boolean; width?: number }[],
+): void {
+  for (const { pts, yellow, width } of lines)
+    for (let k = 0; k + 3 < pts.length; k += 2)
+      paintLine(
+        tiles,
+        surf,
+        pts[k],
+        pts[k + 1],
+        pts[k + 2],
+        pts[k + 3],
+        width ?? OUTLINE_W,
+        !!yellow,
+      );
 }
 
 /** A painted gore's chevrons: this far apart along it (m). */

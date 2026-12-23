@@ -442,7 +442,16 @@
     "op": "plainSide",
     "edge": "133803567.0",
     "side": 0,
+    "gore": 9,
     "note": "Union Tpke westbound past Burns St: one roadbed at its own level up to the parkway's Jersey (NYC planimetric), no kerb or planted strip on the parkway side"
+  },
+  {
+    "op": "plainSide",
+    "edge": "133803567.1",
+    "side": 0,
+    "gore": 9,
+    "step": 0.95,
+    "note": "... and on past the side street to where the parkway's retaining wall starts (2024 NYS orthophoto)"
   },
   {
     "op": "moveNode",
@@ -611,6 +620,132 @@
   },
   {
     "op": "moveNode",
+    "node": 1398618114,
+    "to": [2467.6, -1685.0],
+    "hold": true,
+    "note": "the Austin St underpass: its opening where the city's walls end (NYC planimetric, 2024 NYS orthophoto), under the edge of the sidewalk above it"
+  },
+  {
+    "op": "moveNode",
+    "node": 1398618113,
+    "to": [2492.9, -1649.0],
+    "hold": true,
+    "note": "the Austin St underpass: its opening where the city's walls end (NYC planimetric, 2024 NYS orthophoto), under the edge of the sidewalk above it"
+  },
+  {
+    "op": "moveNode",
+    "node": 3324555387,
+    "to": [2272.53, -1535.05],
+    "hold": true,
+    "note": "Union Tpke at the Park Lane bridge: on its traced line between its curb and the parkway wall (2024 NYS orthophoto, NYC planimetric), not pushed out from the parkway"
+  },
+  {
+    "op": "moveNode",
+    "node": 42880192,
+    "to": [2290.15, -1515.58],
+    "hold": true,
+    "note": "Union Tpke at the Park Lane bridge: on its traced line between its curb and the parkway wall (2024 NYS orthophoto, NYC planimetric), not pushed out from the parkway"
+  },
+  {
+    "op": "holdLine",
+    "edge": "133803567.1",
+    "note": "Union Tpke at the Park Lane bridge: on its traced line between its curb and the parkway wall (2024 NYS orthophoto, NYC planimetric), not pushed out from the parkway"
+  },
+  {
+    "op": "holdLine",
+    "edge": "421175188.0",
+    "note": "Union Tpke at the Park Lane bridge: on its traced line between its curb and the parkway wall (2024 NYS orthophoto, NYC planimetric), not pushed out from the parkway"
+  },
+  {
+    "op": "holdLine",
+    "edge": "126077113.0",
+    "note": "Union Tpke at the Park Lane bridge: on its traced line between its curb and the parkway wall (2024 NYS orthophoto, NYC planimetric), not pushed out from the parkway"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "5705431.2",
+    "pave": [4.8, 5.4],
+    "walk": [3.6, 3.6],
+    "note": "Markwood Rd at Union Tpke: its curbs either side of the traced line (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "220105355.0",
+    "pave": [7, 8.2],
+    "walk": [3.2, 3.2],
+    "note": "Park Lane between the bridge and Forest Park Drive, the same"
+  },
+  {
+    "op": "plainSide",
+    "edge": "421175188.0",
+    "side": 0,
+    "gore": 9,
+    "note": "Union Tpke westbound past Park Lane's bridge: its paving runs up to the parkway's wall, no kerb there (2024 NYS orthophoto)"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "5706853.0",
+    "pave": [9, 9.8],
+    "walk": [3.1, 2.8],
+    "cut": [10.8, 9.3],
+    "note": "Park Lane's bridge: its kerbs and sidewalks as they lie either side of the traced line (2024 NYS orthophoto)"
+  },
+  {
+    "op": "pinHeight",
+    "node": 3324555387,
+    "y": 5.36,
+    "note": "Union Tpke at the Park Lane bridge: the surveyed street level (NYC spot heights), so the bridge's sidewalks end at the street"
+  },
+  {
+    "op": "holdHeights",
+    "edge": "133803567.1",
+    "at": [
+      [57, 4.06],
+      [73, 4.6],
+      [89, 5.2],
+      [99, 5.52],
+      [106, 5.6],
+      [114, 5.55]
+    ],
+    "note": "... Union Tpke past the bridge: up to the level of the bridge's end at its corner, so the sidewalk there lies level"
+  },
+  {
+    "op": "holdHeights",
+    "edge": "421175188.0",
+    "at": [
+      [1, 5.36],
+      [8, 5.47],
+      [16, 5.55],
+      [24, 5.5],
+      [36, 5.2],
+      [50, 4.85]
+    ],
+    "note": "... Union Tpke on the bridge's other side, the same"
+  },
+  {
+    "op": "holdHeights",
+    "edge": "473006781.0",
+    "at": [
+      [10, 0.4],
+      [22, 0],
+      [36, -0.7]
+    ],
+    "note": "Union Tpke's lane into the tunnel: level with the street beside it from Austin St until its wall starts (2024 NYS orthophoto)"
+  },
+  {
+    "op": "roofLevel",
+    "edge": "126076996.0",
+    "y": [0.8042, 0.9468],
+    "note": "the Austin St underpass: Union Tpke's surveyed level over its two openings, so the parkway and streets on its roof stay at their heights"
+  },
+  {
+    "op": "streetSide",
+    "edge": "126076996.0",
+    "side": 1,
+    "note": "the Austin St underpass: its own edge along the wall, no median strip"
+  },
+  {
+    "op": "moveNode",
     "node": 42880157,
     "to": [2468.74, -1671.52],
     "hold": true,
@@ -642,6 +777,12 @@
     "edge": "119968298.0",
     "side": 1,
     "note": "the parkway's edge along Union Tpke as built (a narrow verge to the lanes beside it), whatever the crossing's streets measure"
+  },
+  {
+    "op": "plainSide",
+    "edge": "421175186.0",
+    "side": 0,
+    "note": "Union Tpke westbound before Austin St: one roadbed at its own level up to the parkway's Jersey (2024 NYS orthophoto), no land between"
   },
   {
     "op": "plainSide",
