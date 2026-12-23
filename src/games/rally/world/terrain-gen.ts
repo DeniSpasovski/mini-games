@@ -230,6 +230,11 @@ const SPAN_END_HOLD = 40;
 const DIP_STEM = 0.05;
 /** Profile sample spacing (m). */
 const PROFILE_STEP = 4;
+/** A street this near a network road's end (m) carries it on (`meetNetwork`), */
+const MEET_NEAR = 4;
+/** ... easing from its height over at least this far (m), at most this steep on top of its own grade. */
+const MEET_EASE = 30;
+const MEET_GRADE = 0.07;
 /** A survey height (MapDef.streetHeights) this far above the land (m) is on a deck, not the street beneath: unused. */
 const SPOT_DECK = 2.5;
 /** ... and one this far below the land (m). */
@@ -718,7 +723,48 @@ export class TerrainGenerator {
           field.sectionByOther(x, z, y, self, pad, ROAD_STEP),
         (x, z, self) => field.ground(x, z, self),
       );
+      if (map.network.farPaths && this.paths) this.meetNetwork(net);
     }
+  }
+
+  /**
+   * `NetworkDef.farPaths`: a street carrying on where a network road ends comes in at that road's height there, easing
+   * back to its own line (each has its own profile over the same land: metres apart on a slope).
+   */
+  private meetNetwork(net: Network): void {
+    const paths = this.paths!;
+    const pt = { x: 0, z: 0 };
+    const ends = [...net.nodes.values()].filter((nd) => nd.kind === 'end');
+    this.pathProfiles.forEach((ys, pi) => {
+      if (this.railFlag[pi] || paths.paths[pi].bridge) return;
+      const L = paths.lengths[pi];
+      const line = ys.map((_, i) => (i / (ys.length - 1)) * L);
+      const at = Array.from(line, (a) => {
+        paths.pointAt(pi, a, pt);
+        return [pt.x, pt.z];
+      });
+      for (const nd of ends) {
+        let k = -1;
+        let best = MEET_NEAR;
+        at.forEach(([x, z], i) => {
+          const d = Math.hypot(x - nd.x, z - nd.z);
+          if (d < best) [best, k] = [d, i];
+        });
+        if (k < 0) continue;
+        const { way, atEnd } = nd.ends[0];
+        const off = way.y[atEnd ? way.al.n - 1 : 0] - ys[k];
+        const reach = Math.max(MEET_EASE, Math.abs(off) / MEET_GRADE);
+        for (let i = 0; i < ys.length; i++)
+          ys[i] +=
+            off *
+            (1 -
+              smoothstep(
+                0,
+                reach,
+                Math.max(0, Math.abs(line[i] - line[k]) - PROFILE_STEP),
+              ));
+      }
+    });
   }
 
   /**

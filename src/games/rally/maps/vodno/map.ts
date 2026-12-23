@@ -1,4 +1,5 @@
 import { greenInSpring, seedingGrass } from '../shared/seasonal-grass';
+import { farPaths } from '../../world/v2/far-paths';
 import { withProfile } from '../../world/v2/profiles';
 import { forestFloor } from '../shared/forest-floor';
 import {
@@ -1953,6 +1954,8 @@ const stageRoad: RoadDef = {
     ),
   },
 };
+/** The network has every street up to here from the stage road (m, `corridor` in scripts/realmap/vodno-network.json). */
+const FAR_FROM = 195;
 const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
 
 /**
@@ -1966,6 +1969,8 @@ const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
  */
 export const vodnoMap: MapDef = {
   ...base,
+  // (the town past the network's corridor, seen from the hill)
+  paths: farPaths(data.paths as PathDef[], net, FAR_FROM),
   network: withProfile('checkedLine', {
     data: {
       ...net,
@@ -1984,6 +1989,7 @@ export const vodnoMap: MapDef = {
       ...CROSSROAD_PROPS.map(span),
     ],
     pack: 'mk-vodno',
+    farPaths: true,
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
     // landmark's asphalt, hairpin-islands.ts)
     levelGaps: ASPHALT_FILL,

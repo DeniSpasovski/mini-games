@@ -332,6 +332,11 @@ export interface NetworkDef {
    */
   pathsKept?: boolean;
   /**
+   * The map's `paths` are only its roads past the network's corridor (`farPaths`, `v2/far-paths.ts`: the town seen from
+   * a hill): drawn as v1 ribbons, up to the network's paving. Nothing near the stage changes with them.
+   */
+  farPaths?: boolean;
+  /**
    * The land the network is built on is the terrain carved for the map's stage road by its v1 rules (`RoadDef`
    * profile, `earthCuts`, `rockCuts`, `fills`, `trenchFills`, verges): the stage keeps its checked cuts, fills and
    * banks, the network's own daylight only meets them. Vodno: its stage line is the v1 road's (survey spots), so the

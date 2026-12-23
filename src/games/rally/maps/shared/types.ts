@@ -668,6 +668,8 @@ export interface PathDef {
   };
   /** No kerbs / sidewalks / lamps / crosswalks on this street (a country road inside the city-street reach, MapDef.cityStreets). */
   bare?: boolean;
+  /** Only ever seen from afar (`farPaths`, world/v2/far-paths.ts): drawn with few triangles. */
+  far?: boolean;
   junction?: boolean;
   /** OSM bridge=yes: an elevated deck (not carved into the terrain, drawn as a bridge mesh). */
   bridge?: boolean;

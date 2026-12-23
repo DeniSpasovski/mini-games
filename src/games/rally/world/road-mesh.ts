@@ -840,6 +840,10 @@ function drivenLine(samples: readonly RoadSample[]): Float32Array {
   return out;
 }
 
+/** The map's own paths are drawn beside its network's roads (`NetworkDef.pathsKept`, `farPaths`). */
+const v1Ribbons = (world: World): boolean =>
+  !!world.gen.net?.pathsKept || !!world.map.network?.farPaths;
+
 export function* roadMeshJob(world: World): Generator<void, Group> {
   const group = new Group();
   group.name = 'road';
@@ -851,9 +855,9 @@ export function* roadMeshJob(world: World): Generator<void, Group> {
     // (`NetworkDef.stageRibbon`: the map's own stage ribbon on the network's surface)
     if (world.gen.net.stageRibbon) yield* stageRoadJob(world, group);
   } else yield* stageRoadJob(world, group);
-  // (`NetworkDef.pathsKept`: the v1 ribbons too, where no network way covers them)
+  // (`NetworkDef.pathsKept` / `farPaths`: the v1 ribbons too, where no network way covers them)
   const paths =
-    world.gen.net && !world.gen.net.pathsKept
+    world.gen.net && !v1Ribbons(world)
       ? undefined
       : yield* timed('paths', pathMeshesJob(world));
   if (paths) group.add(paths);
@@ -1255,6 +1259,10 @@ const PATH_STEP = 3; // m between ribbon rows
 /** A foot way lies on the ground (no levelled bed under it): rows this close, or it sank into a bank's brow between them. */
 const FOOT_STEP = 1;
 const PATH_TILE = 256; // m, one merged mesh per tile
+/** A street only ever seen from afar (`PathDef.far`): rows this far apart (m), its two edges, no slab side, in tiles this large (m). */
+const FAR_STEP = 9;
+const FAR_ACROSS = [-1, 1];
+const FAR_TILE = 1536;
 /** Widest gap between a ribbon's columns (m): a wide way (a lane start, a boulevard) lies on curved ground. */
 const PATH_COL_GAP = 1.5;
 /** Lateral columns of a ribbon `width` m wide, -1 .. 1 (PATH_ACROSS for a street up to 6 m). */
@@ -1402,7 +1410,11 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
   };
   for (const p of paths) {
     // Resample the polyline every PATH_STEP metres.
-    const step = p.width <= FOOT_WIDTH ? FOOT_STEP : PATH_STEP;
+    const step = p.far
+      ? FAR_STEP
+      : p.width <= FOOT_WIDTH
+        ? FOOT_STEP
+        : PATH_STEP;
     const pts: [number, number, number][] = [];
     let dist = 0;
     for (let k = 0; k + 3 < p.pts.length; k += 2) {
@@ -1477,7 +1489,8 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
           ? baseTexture(p)
           : pathTexture(p.kind, p.width, world.map.cityStreets);
     const over = !!p.widenEnd?.over;
-    const key = `${tex}:${over ? 'over:' : ''}${Math.floor(mid[0] / PATH_TILE)},${Math.floor(mid[1] / PATH_TILE)}`;
+    const size = p.far ? FAR_TILE : PATH_TILE;
+    const key = `${tex}:${over ? 'over:' : ''}${p.far ? 'far:' : ''}${Math.floor(mid[0] / size)},${Math.floor(mid[1] / size)}`;
     let tile = tiles.get(key);
     if (!tile)
       tiles.set(
@@ -1496,7 +1509,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     const marked =
       !!world.map.cityStreets && hasMarkings(p) && !world.gen.isParkwayLane(pi);
     const markRows: MarkRow[] = [];
-    const across = pathAcross(p.width);
+    const across = p.far ? FAR_ACROSS : pathAcross(p.width);
     const cols = across.length;
     // (each row: the columns, then its two skirt vertices)
     const stride = cols + 2;
@@ -1724,8 +1737,8 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       if (r === 0 || r === pts.length - 1) rowTan.push([tx, tz]);
       if (r % 256 === 255) yield;
     }
-    // (`NetworkDef.pathsKept`: a row the network's paving covers is the network's to draw)
-    const field = world.gen.net?.pathsKept ? world.gen.netField : undefined;
+    // (`v1Ribbons`: a row the network's paving covers is the network's to draw)
+    const field = v1Ribbons(world) ? world.gen.netField : undefined;
     const covered = (r: number) =>
       !!field && field.onPaving(pts[r][0], pts[r][1], 1);
     const inPlaza = (r: number) =>
@@ -1735,9 +1748,9 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       !plazas.keepsRibbons(pts[r][0], pts[r][1]);
     // Vertices of a row in lateral order (right skirt, the columns, left skirt).
     const lateral = (b: number) => [
-      b + cols,
+      ...(p.far ? [] : [b + cols]),
       ...across.map((_, c) => b + c),
-      b + cols + 1,
+      ...(p.far ? [] : [b + cols + 1]),
     ];
     const quads = (lo: number[], hi: number[]) => {
       for (let c = 0; c < lo.length - 1; c++)
@@ -1752,7 +1765,8 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     // A dead end (no ribbon carries on from it) gets an end skirt too: the slab's square cap.
     for (const atEnd of [false, true]) {
       const r = atEnd ? pts.length - 1 : 0;
-      if ((atEnd ? after : before) || inPlaza(r) || covered(r)) continue;
+      if (p.far || (atEnd ? after : before) || inPlaza(r) || covered(r))
+        continue;
       const [tx, tz] = rowTan[atEnd ? 1 : 0];
       const out = (atEnd ? 1 : -1) * SKIRT_W;
       const row = lateral(v0 + r * stride);
