@@ -16,7 +16,7 @@ import {
   SHADER_GRASS_PARS,
   SHADER_GRASS_SHADE,
 } from './shader-grass';
-import type { EnvironmentDef } from '../maps/shared/types';
+import type { EnvironmentDef, TurfDef } from '../maps/shared/types';
 import { getTexture } from '../engine/textures';
 import { urlParam } from '../engine/url-param';
 import {
@@ -230,6 +230,9 @@ export function getTerrainMaterial(
     uStoneOwn: { value: 0 },
     /** More stone on the high pasture (`GroundTint.bare.high`): from-height, to-height (world y, m) and the extra stone share. */
     uStoneHigh: { value: new Vector3(0, 1, 0) },
+    /** Short shader grass (`TurfDef`): height, cover, tufts, shade; then the high ground's from, to, height, cover. */
+    uTurf: { value: new Vector4(0.2, 1, 0, 0) },
+    uTurfHigh: { value: new Vector4(1e6, 2e6, 0.2, 1) },
     /** Bump strength (0 = flat, `setTerrainRelief`). */
     uRelief: { value: 1 },
     /** Distance (m) of the second taps and the relief (0 = off, `setTerrainDetail`). */
@@ -337,6 +340,8 @@ export function getTerrainMaterial(
         uniform float uDepthOpen;
         uniform vec2 uDepthBare;
         uniform vec3 uStoneHigh;
+        uniform vec4 uTurf;
+        uniform vec4 uTurfHigh;
         uniform vec3 uStoneTint;
         uniform float uStoneOwn;
         uniform vec3 uTintCrop;
@@ -895,6 +900,15 @@ export function setGroundTint(
     tint?.litter ?? look.litter,
     look.leaves,
   );
+}
+
+/** The map's short shader grass (`MapDef.grassCover.turf`). */
+export function setTurfLook(turf: TurfDef | undefined): void {
+  const u = getTerrainMaterial().userData.uniforms;
+  const { height = 0.2, cover = 1, tufts = 0, shade = 0, high } = turf ?? {};
+  u.uTurf.value.set(height, cover, tufts, shade);
+  if (high) u.uTurfHigh.value.set(high.from, high.to, high.height, high.cover);
+  else u.uTurfHigh.value.set(1e6, 2e6, height, cover);
 }
 
 /** Strength of the baked bank shade (`TerrainDef.bankShade`; 0 = off) and the rubble's colour (`rubble.tint`). */

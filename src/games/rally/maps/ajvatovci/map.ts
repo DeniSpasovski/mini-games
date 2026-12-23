@@ -82,7 +82,7 @@ const seasonalGrass = (r: ScatterRule): ScatterRule[] => [
 const summerStraw = (): ScatterRule[] =>
   (
     [
-      [WILD, 280, [0.7, 1.4]],
+      [WILD, 280, [0.5, 1]],
       [['crop'], 45, [0.6, 1.1]],
       [
         ['orchard', 'young_orchard', 'trees', 'water', 'urban', 'garden'],
@@ -308,8 +308,15 @@ const canalGrowth = (): ScatterRule[] => {
 export const ajvatovciBase: MapDef = {
   ...info,
   country: 'mk',
-  // A dry plain in July, not a mountain meadow: thinner grass with bare earth between.
-  grassCover: { density: 0.8, bald: 0.3 },
+  // A dry plain, not a mountain meadow: low bunches with bare earth between (dry grassland of the region: 10 - 45 cm,
+  // half to four fifths of the ground covered), rank stalks only along the verges and on fallow.
+  grassCover: {
+    density: 0.5,
+    bald: 0.2,
+    mown: 1.5,
+    turf: { height: 0.09, cover: 0.6, tufts: 0.7, shade: 0.3 },
+    mix: { forbs: 0.08, flowers: 0, spikes: 0, uneven: 0.7, fine: 0.6 },
+  },
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
   // the ~6 500 buildings of the Ilinden / Marino background stay cheap and the stage keeps its look.
   // + the village fixes (./village.ts): missing halls and houses by the stage road, pools that were baked as houses.
@@ -802,6 +809,7 @@ export const ajvatovciBase: MapDef = {
       verge: 450,
       fallow: 260,
       fallowCover: ['grass', 'shrub', 'bare'],
+      scale: [0.55, 0.85],
     }),
     ...seasonalGrass({
       asset: 'spring_grass',

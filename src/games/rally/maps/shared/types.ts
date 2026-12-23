@@ -119,7 +119,27 @@ export interface MapDef {
    * The detail grass (world/scatter.ts): `density` = the share of the rules' plants kept, `bald` = the noise level above
    * which the ground has a bald spot (0.45 = ~9 % of it, 0.3 = ~21 %). Unset = a full carpet (1, 0.45).
    */
-  grassCover?: { density: number; bald: number };
+  grassCover?: {
+    density?: number;
+    bald?: number;
+    /** The tall grass starts low beside the road (mown, driven over) and has its height this many metres on (shader plants). */
+    mown?: number;
+    /** The short grass of `?shadergrass=1`. */
+    turf?: TurfDef;
+    /**
+     * What grows in the tall grass of `?shadergrass=1` (WebGPU), in clumps about a metre wide: the share of leafy
+     * `forbs`, of white `flowers` among those (not in autumn), of `spikes` (dense timothy heads, else loose plumes)
+     * among the seed heads, how much the clumps differ in height (`uneven`), and how close the stems of a bunch stand
+     * (`fine`, 1 = 58 mm; less for low dry grass).
+     */
+    mix?: {
+      forbs: number;
+      flowers: number;
+      spikes: number;
+      uneven: number;
+      fine?: number;
+    };
+  };
   /**
    * Hero trees near the stage road: within `dist` m of its edge, `share` of the scattered trees of a generated species
    * (the `swap` key: a tree asset id) stand as its pack model instead (`asset`, a `pack_*` id, at `scale` x the rule's scale), not nearer
@@ -1714,6 +1734,19 @@ export interface ScatterRule {
    * the row stops where the slope leaves `minSlope` / `maxSlope`. `alignToGround` / `tilt` are ignored.
    */
   outcrop?: { pieces: [number, number]; step?: number; lean?: number };
+}
+
+/**
+ * Short shader grass: its mean `height` (m), how much of the ground it covers, how far it gathers in `tufts` (0 a lawn,
+ * 1 bunches with bare ground between), how much lower and thinner it is under the crowns (`shade`), and another height
+ * and cover for the `high` ground (world y from .. to, m).
+ */
+export interface TurfDef {
+  height: number;
+  cover?: number;
+  tufts?: number;
+  shade?: number;
+  high?: { from: number; to: number; height: number; cover: number };
 }
 
 /** An OSM feature point (scripts/realmap/features.py): kind, x, z, heading of the way it sits on (rad), OSM node id. */

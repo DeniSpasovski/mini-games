@@ -114,6 +114,8 @@ export function turf(
   p: V2,
   g: Footing,
   away: F,
+  /** Mean height (m), cover, tufts (`TurfDef`), where the camera looks. */
+  look: V3,
 ): V3 {
   return Fn(() => {
     const out = vec3(ground).toVar();
@@ -122,6 +124,18 @@ export function turf(
       smoothstep(0.2, 0.75, share),
       smoothstep(0.5, 0.9, splat).mul(0.3),
     ).toVar();
+    const { x: height, y: full, z: tufts } = look;
+    // A thin sward opens in patches of a few metres; what is left stands in tufts, whole ones missing.
+    cover.mulAssign(
+      mix(
+        1,
+        smoothstep(0.3, 0.5, noise(p, 0.047, 0.67).add(full.mul(0.25))),
+        float(1).sub(full),
+      ),
+    );
+    const some = mix(full, 1, tufts).toVar();
+    const bunch = mix(1, full, tufts).toVar();
+    const thick = cover.mul(full).toVar();
     const shown = float(1)
       .sub(smoothstep(TURF.from, TURF.to, away))
       .mul(smoothstep(0.02, 0.25, cover))
@@ -140,7 +154,7 @@ export function turf(
         cell.mul(0.34),
       ).toVar();
       // Tufts and thin patches: the height drifts over a metre or two.
-      const top = noise(p, 0.21, 0.31).mul(1.1).add(0.45).mul(0.2).toVar();
+      const top = noise(p, 0.21, 0.31).mul(1.1).add(0.45).mul(height).toVar();
       const run = toCam.xz.div(max(toCam.y, 0.08)).mul(top).toVar();
       const from = p.add(run).toVar() as unknown as V2;
       const walk = cells(from, run.negate() as unknown as V2, cell);
@@ -151,11 +165,15 @@ export function turf(
       const soil = float(0).toVar();
       Loop(24, () => {
         const r = four(walk.cell as unknown as V2).toVar();
-        If(r.w.lessThan(cover), () => {
-          // Tufts: the blades of a patch of 4 x 4 cells share a height.
-          const tuft = four(
-            floor(walk.cell.mul(0.25)).add(7919) as unknown as V2,
-          ).x.toVar();
+        // Tufts: the blades of a patch of 4 x 4 cells share a height, and stand or are missing together.
+        const own = four(
+          // (their borders frayed where bare ground shows between, or the gaps line up in rows)
+          floor(walk.cell.add(r.xy.sub(0.5).mul(tufts).mul(3)).mul(0.25)).add(
+            7919,
+          ) as unknown as V2,
+        ).toVar();
+        If(r.w.lessThan(cover.mul(some)).and(own.y.lessThan(bunch)), () => {
+          const tuft = own.x;
           const root = walk.cell
             .add(r.xy.mul(0.84).add(0.08))
             .mul(cell)
@@ -193,12 +211,12 @@ export function turf(
       });
       // (a long grazing ray: by now it is in among the blades)
       If(
-        hit.x.lessThan(0).and(soil.lessThan(0.5)).and(cover.greaterThan(0.6)),
+        hit.x.lessThan(0).and(soil.lessThan(0.5)).and(thick.greaterThan(0.6)),
         () => {
           hit.assign(vec2(0.45, 0.5));
         },
       );
-      const col = ground.mul(mix(1, 0.66, cover)).toVar();
+      const col = ground.mul(mix(1, 0.66, thick)).toVar();
       If(hit.x.greaterThanEqual(0), () => {
         // Dark at the root, light at the tip; some blades gone to straw, some still green.
         col.assign(

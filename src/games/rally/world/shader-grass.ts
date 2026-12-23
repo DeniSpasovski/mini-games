@@ -103,6 +103,9 @@ float sgAmt = 0.0;
   float sgDist = length(sgRay);
   // Thick where the grass layer of the blend shows, thin over the soil openings of a grass surface (splat grass).
   float sgCover = max(smoothstep(0.2, 0.75, wb.x), 0.3 * smoothstep(0.5, 0.9, vSplat.x));
+  float sgUp = smoothstep(uTurfHigh.x, uTurfHigh.y, vWPos.y);
+  float sgCrown = uTurf.w * floorCover;
+  sgCover *= mix(uTurf.y, uTurfHigh.w, sgUp) * (1.0 - 0.5 * sgCrown);
   sgAmt = (1.0 - smoothstep(28.0, 45.0, sgDist)) * smoothstep(0.02, 0.25, sgCover);
   if (sgAmt > 0.0) {
     // Bigger cells further out (dithered between the steps), and a blade never thinner than about a pixel.
@@ -112,7 +115,7 @@ float sgAmt = 0.0;
     float sgPixel = min(length(dpx), length(dpy));
     float sgHalf = clamp(sgPixel * 0.8, 0.011 * exp2(sgLevel * 0.7), sgCell * 0.34);
     // Tufts and thin patches: the height drifts over a metre or two.
-    float sgHigh = 0.2 * (0.45 + 1.1 * texture2D(tMacro, wp * 0.21 + 0.31).r);
+    float sgHigh = mix(uTurf.x, uTurfHigh.z, sgUp) * (1.0 - 0.6 * sgCrown) * (0.45 + 1.1 * texture2D(tMacro, wp * 0.21 + 0.31).r);
     // (a slow warp of the cells, so their rows never line up into a comb)
     vec2 sgWarp = vec2(texture2D(tMacro, wp * 0.21 + 0.11).r, texture2D(tMacro, wp * 0.21 + 0.57).r) * 0.24;
     vec2 hit = sgMarch(wp + sgWarp, sgRay / sgDist, sgCell, sgHigh, sgHalf, sgCover);

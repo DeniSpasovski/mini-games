@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { Noise2D } from '../../../shared/noise';
+import { Noise2D, smoothstep } from '../../../shared/noise';
 import { hash3, hashString, Rng } from '../../../shared/rng';
 import { getAssetMeta } from '../assets/catalog';
 import type {
@@ -620,9 +620,14 @@ export class ScatterField {
       }
       const boost =
         rd < NEAR_BOOST_ROAD ? (getAssetMeta(rule.asset).nearBoost ?? 1) : 1;
-      const w = n * boost * 0.4 * (this.ctx.grassCover?.density ?? 1);
+      // (mown and driven over beside the road, its full height a few metres on)
+      const { mown = 0, density = 1 } = this.ctx.grassCover ?? {};
+      const grown = mown
+        ? smoothstep(0, mown, rd - (rule.minRoadDist ?? 0))
+        : 1;
+      const w = n * boost * 0.4 * density * (0.4 + 0.6 * grown);
       tall += w;
-      height += w * plantHeight(rule);
+      height += w * plantHeight(rule) * (0.4 + 0.6 * grown);
     }
     if (tall + reed + out[1] <= 0) return;
     if (

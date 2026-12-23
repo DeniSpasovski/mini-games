@@ -77,12 +77,22 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
   const cropH = uniformOf(u.uPlCropH, 'float');
   const reedH = uniformOf(u.uPlReedH, 'float');
   const share = uniformOf(u.uPlShare, 'vec2');
+  const species = uniformOf(u.uPlMix, 'vec4');
+  const fine = uniformOf(u.uPlFine, 'float');
   const col = (k: keyof PlantLook['uniforms']) => uniformOf(u[k], 'vec3');
+  /** A mixed meadow is olive, not the green of a lawn. */
+  const tallGreen = col('uPlTall')
+    .mul(GREEN_LIGHT)
+    .mul(mix(vec3(1), vec3(1.16, 0.84, 0.95), species.w));
+  /** (reeds and wheat stand as far apart as ever) */
+  const sparse = fine.mul(fine);
   /** Height of the tallest plant of what `m` says, each kind a little over its mean. */
   const topOf = (m: V4, tall: number, crop: number, reed: number) =>
     max(
       max(
-        m.x.greaterThan(0.01).select(m.w.mul(2 * tall), 0),
+        m.x
+          .greaterThan(0.01)
+          .select(m.w.mul(2 * tall).mul(species.w.mul(0.25).add(1)), 0),
         m.y.greaterThan(0.01).select(cropH.mul(crop), 0),
       ),
       m.z.greaterThan(0.01).select(reedH.mul(reed), 0),
@@ -146,7 +156,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
       const level = floor(
         clamp(log2(dist.div(12)).add(gradientNoise()), 0, 3),
       ).toVar();
-      const size = exp2(level).mul(0.058).toVar() as unknown as F;
+      const size = exp2(level).mul(0.058).mul(fine).toVar() as unknown as F;
       const thin = exp2(level.mul(0.8)).mul(0.006).toVar();
       const end = min(
         fall.lessThan(-1e-4).select(lift.negate().div(fall), 1e4),
@@ -210,20 +220,30 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
           floor(walk.cell.mul(0.25)).add(7919) as unknown as V2,
         ).toVar();
         const crop = smoothstep(0.3, 0.7, m.y).toVar();
-        const reed = r2.x.lessThan(m.z.mul(0.34)).toVar();
-        const wheat = r2.x.lessThan(crop.mul(0.95)).toVar();
+        const reed = r2.x.lessThan(m.z.mul(0.34).mul(sparse)).toVar();
+        const wheat = r2.x.lessThan(crop.mul(0.95).mul(sparse)).toVar();
         const grass = tuft.x
           .lessThan(m.x.mul(1.15))
           .and(r2.x.lessThan(m.x.mul(0.5).add(0.45)))
           .toVar();
         If(reed.or(wheat).or(grass), () => {
           const r = four(walk.cell as unknown as V2).toVar();
+          // Kinds stand together in clumps about a metre wide, their borders frayed: each with its own height and plant.
+          const clump = four(
+            floor(
+              walk.cell.mul(size).add(r2.yz.sub(0.5).mul(0.6)).div(0.95),
+            ).add(3571) as unknown as V2,
+          ).toVar();
+          const uneven = mix(1, clump.y.mul(0.75).add(0.5), species.w);
           const pick = (a: unknown, b: unknown, c: unknown) =>
             reed.select(a as F, wheat.select(b as F, c as F));
           const high = pick(
             reedH.mul(r.z.mul(0.42).add(0.7)),
             cropH.mul(r.z.mul(0.18).add(0.86)),
-            m.w.mul(2).mul(tuft.y.mul(0.35).add(r.z.mul(0.3)).add(0.5)),
+            m.w
+              .mul(2)
+              .mul(tuft.y.mul(0.35).add(r.z.mul(0.3)).add(0.5))
+              .mul(uneven),
           )
             .mul(left)
             .max(0.05)
@@ -234,6 +254,12 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
             .sub(0.5)
             .mul(pick(0.16, 0.05, 0.34))
             .add(tuft.zw.sub(0.5).mul(pick(0.05, 0.02, 0.22)))
+            // (a bunch opens like a fountain from its middle)
+            .add(
+              fract(walk.cell.add(0.5).mul(0.25))
+                .sub(0.5)
+                .mul(pick(0, 0, species.w.mul(0.7))),
+            )
             .mul(high)
             .toVar();
           // The ray's nearest point to the stem, straight first.
@@ -343,12 +369,50 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
                   );
                   shade.assign(s.mul(s).mul(0.62).add(0.38));
                 })
+                .ElseIf(
+                  clump.x.lessThan(species.x).and(r2.w.lessThan(0.7)),
+                  () => {
+                    // A leafy forb: leaves up the whole stem, some under a flat white head.
+                    const flower = clump.z
+                      .lessThan(species.y)
+                      .and(r.w.lessThan(0.45))
+                      .and(s.greaterThan(0.94))
+                      .toVar();
+                    wide.assign(
+                      flower.select(
+                        3,
+                        wave(s.mul(9).add(r.x.mul(7)) as unknown as F)
+                          .mul(2.6)
+                          .mul(float(1.15).sub(s))
+                          .add(0.7),
+                      ),
+                    );
+                    c.assign(
+                      flower.select(
+                        vec3(0.62, 0.62, 0.52),
+                        tallGreen.mul(
+                          mix(
+                            vec3(0.52, 0.8, 0.5),
+                            vec3(0.78, 0.98, 0.6),
+                            r2.y,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                )
                 .Else(() => {
                   const seed = r.x.lessThan(share.x).toVar();
+                  const spike = clump.w.lessThan(species.z).toVar();
                   const head = seed
                     .select(float(1).sub(abs(s.sub(0.86)).div(0.14)), 0)
                     .toVar();
-                  If(head.greaterThan(0), () => {
+                  // (timothy: a dense narrow spike at the very top)
+                  If(spike.and(seed).and(s.greaterThan(0.84)), () => {
+                    wide.assign(
+                      sqrt(min(1, float(1).sub(s).mul(14))).mul(1.15),
+                    );
+                  }).ElseIf(head.greaterThan(0), () => {
                     wide.assign(
                       wave(s.mul(23).add(r.x.mul(9)) as unknown as F)
                         .mul(0.8)
@@ -360,16 +424,19 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
                   });
                   c.assign(
                     mix(
-                      col('uPlTall')
-                        .mul(GREEN_LIGHT)
-                        .mul(
+                      tallGreen.mul(
+                        mix(vec3(0.6, 0.85, 0.55), vec3(1.2, 1.05, 0.7), r2.y),
+                      ),
+                      col('uPlSeed').mul(
+                        spike.select(
+                          vec3(0.95, 1.15, 1.35),
                           mix(
-                            vec3(0.6, 0.85, 0.55),
-                            vec3(1.2, 1.05, 0.7),
-                            r2.y,
+                            vec3(1.2),
+                            vec3(0.95, 0.72, 1),
+                            clump.z.mul(species.w),
                           ),
                         ),
-                      col('uPlSeed').mul(1.2),
+                      ),
                       seed.select(smoothstep(0.35, 0.8, s), r2.z.mul(0.12)),
                     ),
                   );
@@ -377,7 +444,10 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
               // (never thinner than about a pixel)
               const thick = clamp(
                 dist.add(at).mul(pixel).mul(0.75),
-                thin,
+                // (short grass is fine grass)
+                thin.mul(
+                  wheat.or(reed).select(1, clamp(high.div(0.8), 0.45, 1)),
+                ),
                 size.mul(0.3),
               );
               const off = length(a.add(b.mul(at)))

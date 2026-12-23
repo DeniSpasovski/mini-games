@@ -22,6 +22,7 @@ import {
   setBankShade,
   setGroundMoisture,
   setGroundTint,
+  setTurfLook,
 } from './terrain-material';
 import { SHADER_GRASS } from './shader-grass';
 import { ShaderPlants } from './shader-plants';
@@ -180,6 +181,7 @@ export class TerrainRenderer {
     );
     if (this.turf) this.setTurf();
     if (SHADER_GRASS) {
+      setTurfLook(world.map.grassCover?.turf);
       this.plants = new ShaderPlants(this.world);
       if (this.plants.inside) this.group.add(this.plants.inside);
     }

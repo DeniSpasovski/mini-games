@@ -15,7 +15,7 @@ import type {
 } from '../shared/types';
 import data from './data.json';
 import horizon from './horizon.json';
-import { BASE_HEIGHT, galichicaInfo as info } from './info';
+import { BASE_HEIGHT, galichicaInfo as info, TOP_PASTURE } from './info';
 import { galichicaLotPads } from './service-park';
 import { forestEdge } from '../shared/forest-edge';
 import { forestFloor } from '../shared/forest-floor';
@@ -34,7 +34,7 @@ import { forestFloor } from '../shared/forest-floor';
  */
 
 /** Covers where dry grass grows (detail layer). */
-const DRY = ['grass', 'shrub', 'bare', 'pasture', 'urban'];
+const DRY = ['grass', 'shrub', 'bare', 'urban'];
 
 export const galichicaMap: MapDef = {
   ...info,
@@ -104,6 +104,26 @@ export const galichicaMap: MapDef = {
     // road, so past 2.5 they are gathered from further round: world/road-litter.ts)
     roadLitter: { amount: 3.5 },
     points: routePoints(data.route, () => 5.6),
+  },
+  // Grazed karst: on top (the pasture, from 1 400 m) a sward of a few centimetres between the stones, as sheep keep it;
+  // the clearings and slopes lower down stand ankle to knee high.
+  grassCover: {
+    density: 0.7,
+    bald: 0.33,
+    mown: 1.5,
+    turf: {
+      height: 0.14,
+      cover: 0.8,
+      tufts: 0.5,
+      shade: 0.6,
+      high: {
+        from: TOP_PASTURE.from,
+        to: TOP_PASTURE.to,
+        height: 0.05,
+        cover: 0.65,
+      },
+    },
+    mix: { forbs: 0.12, flowers: 0.15, spikes: 0.15, uneven: 0.7, fine: 0.6 },
   },
   scatter: [
     // Low slopes (Ohrid / Prespa sides, < 1 150 m): a closed canopy of bright-green hornbeam / oak coppice over
@@ -287,7 +307,7 @@ export const galichicaMap: MapDef = {
       detail: true,
       minRoadDist: 1,
       maxSlope: 0.55,
-      scale: [0.7, 1.4],
+      scale: [0.55, 1.1],
     }),
     {
       asset: 'grass_tuft',
@@ -303,6 +323,7 @@ export const galichicaMap: MapDef = {
       verge: 380,
       fallow: 200,
       fallowCover: ['grass', 'shrub', 'bare'],
+      scale: [0.5, 0.85],
     }),
     // Ferns under the closed beech / oak crowns (dead rust-brown bracken in autumn); limestone bands where the
     // mountainside steepens, past the road's cut faces.
@@ -351,6 +372,17 @@ export const galichicaMap: MapDef = {
       trunkGap: 3.5,
       logs: 0.9,
     }),
+    // The grazed top: low dry tufts, a few ungrazed stalks along the road.
+    ...greenInSpring({
+      asset: 'dry_grass',
+      cover: ['pasture'],
+      density: 200,
+      detail: true,
+      minRoadDist: 0.8,
+      maxSlope: 0.55,
+      scale: [0.2, 0.42],
+    }),
+    ...seedingGrass({ cover: ['pasture'], verge: 60, scale: [0.35, 0.6] }),
   ],
   roadside: [
     // White / red chevrons on the outside of the hairpins (real Macedonian mountain roads have them).

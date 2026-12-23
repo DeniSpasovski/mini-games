@@ -395,6 +395,14 @@ export const rattlerMap: MapDef = {
   // Flat closed forest: past 250 m the trees stand behind the first rows (the meadows' tree lines are 40 - 100 m out);
   // the far forest takes over there.
   forestDistance: 250,
+  // Lush July grass (an old field here stands 0.3 - 0.9 m): a mown strip along the gravel, then clumps of timothy, loose
+  // plumes, leafy forbs and white flowers; short under the crowns.
+  grassCover: {
+    density: 1.15,
+    mown: 2,
+    turf: { height: 0.22, tufts: 0.15, shade: 0.6 },
+    mix: { forbs: 0.3, flowers: 0.25, spikes: 0.45, uneven: 0.85 },
+  },
   scatter: thinWoods([
     // Northern hardwoods: tall pole timber of beech, maple (beech stands in), oak and birch, thin straight trunks with
     // their crowns 15 - 25 m up and open underneath (the onboard at 300 m); hornbeam only as the young growth below.
@@ -913,7 +921,8 @@ export const rattlerMap: MapDef = {
       cover: ['wetmeadow'],
       density: 260,
       detail: true,
-      minRoadDist: 0.2,
+      // (past the mown strip along the gravel: the 5 488 m onboard)
+      minRoadDist: 1.1,
       maxSlope: 0.6,
       scale: [1.6, 2.4],
     },
@@ -1008,6 +1017,26 @@ export const rattlerMap: MapDef = {
       maxRoadDist: 4.5,
       maxSlope: 0.5,
       scale: [0.6, 0.8],
+    })),
+    // The uncut grass at the wood's edge past the mown strip, knee high with seed heads over it, in stands (1 763 m and
+    // 4 927 m onboards).
+    ...(
+      [
+        ['spring_grass', 260, [1.4, 1.9]],
+        ['tall_grass', 110, [0.8, 1.15]],
+      ] as const
+    ).map(([asset, density, scale]): ScatterRule => ({
+      asset,
+      season: ['summer', 'autumn'],
+      cover: [...WOODS, 'regrowth', 'young', 'grass'],
+      density,
+      detail: true,
+      mask: { scale: 13, threshold: -0.12, group: 15 },
+      minRoadDist: 1.4,
+      maxRoadDist: 6,
+      maxSlope: 0.6,
+      scale: [scale[0], scale[1]],
+      ...(asset === 'tall_grass' ? { tint: MEADOW_STRAW } : {}),
     })),
   ]),
   // (low limbs over the gravel: the few trees that would hang into the cars' way take another pose)

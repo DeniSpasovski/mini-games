@@ -18,6 +18,7 @@ import {
   positionWorld,
   smoothstep,
   uniformArray,
+  vec2,
   vec3,
   vec4,
   renderGroup,
@@ -447,7 +448,17 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       .mul(soft.mul(hollow).mul(0.8).add(1))
       .mul(float(1).sub(bank.mul(0.35)))
       .toVar();
-    if (SHADER_GRASS && !far)
+    if (SHADER_GRASS && !far) {
+      const own = uniformOf(u.uTurf, 'vec4');
+      const high = uniformOf(u.uTurfHigh, 'vec4');
+      const crown = own.w.mul(floor);
+      const look = mix(
+        own.xy,
+        high.zw,
+        smoothstep(high.x, high.y, positionWorld.y),
+      )
+        .mul(vec2(1).sub(vec2(0.6, 0.5).mul(crown)))
+        .toVar();
       lit.assign(
         turf(
           lit as unknown as V3,
@@ -456,8 +467,10 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
           p,
           g,
           away,
+          vec3(look, own.z) as unknown as V3,
         ),
       );
+    }
     // Far grass (sward.ts), over what little shows between its plants.
     const uncovered = float(1).toVar();
     if (swardLook.on) {

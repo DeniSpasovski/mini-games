@@ -44,6 +44,10 @@ export const uniforms = {
   uPlReedH: { value: 1.5 },
   /** x share of the tall grass in seed, y share of cattails among the reeds. */
   uPlShare: { value: new Vector2(0.4, 0.4) },
+  /** In the tall grass: forbs, flowers among them, spikes among the seed heads, uneven clumps (`grassCover.mix`; WebGPU). */
+  uPlMix: { value: new Vector4() },
+  /** Distance between the stems against the usual 58 mm (`grassCover.mix.fine`; WebGPU). */
+  uPlFine: { value: 1 },
   uPlTall: { value: new Color() },
   uPlSeed: { value: new Color(0.3, 0.235, 0.1) },
   uPlCrop: { value: new Color() },
@@ -468,6 +472,15 @@ export class ShaderPlants {
       tall > 0 ? 0.15 + (0.6 * seed) / tall : 0,
       reed > 0 ? tails / reed : 0,
     );
+    const mix = this.world.map.grassCover?.mix;
+    const autumn = mapSeason(this.world.map.environment) === 'autumn';
+    u.uPlMix.value.set(
+      mix?.forbs ?? 0,
+      autumn ? 0 : (mix?.flowers ?? 0),
+      mix?.spikes ?? 0,
+      mix?.uneven ?? 0,
+    );
+    u.uPlFine.value = mix?.fine ?? 1;
     if (reed > 0) u.uPlReedH.value = reedH / reed;
     const straw = reed > 0 ? dry / reed : 0;
     u.uPlReed.value
@@ -486,8 +499,11 @@ export class ShaderPlants {
       u.uPlEar.value.setRGB(0.44, 0.285, 0.1);
     }
     const tint = this.world.map.environment.groundTint?.grass;
-    if (tint) u.uPlTall.value.set(tint).multiplyScalar(0.82);
-    else u.uPlTall.value.setRGB(...turfColours({ green: 1 }).tip);
+    if (tint) {
+      const c = u.uPlTall.value.set(tint).multiplyScalar(0.82);
+      // (dead stems bleach: paler and less yellow than the sward they stand in)
+      if (mix?.fine) c.lerp(new Color(0.3, 0.25, 0.16), 0.5);
+    } else u.uPlTall.value.setRGB(...turfColours({ green: 1 }).tip);
   }
 
   /** Give a ground tile its plant surface, or take it off a tile too coarse to have any, after its geometry changed. */
