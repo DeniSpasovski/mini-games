@@ -68,6 +68,7 @@ import type {
   TagSet,
   Masonry,
 } from './types';
+import type { WornEdges } from './worn-edges';
 
 /**
  * Road engine v2: the solved road network of a map (`MapDef.network`). Built once at load, pure (node tests build it):
@@ -1379,6 +1380,8 @@ export class Network {
    * the side ways' and junctions' paving is drawn lying on it.
    */
   drape?: (x: number, z: number) => number;
+  /** `NetworkDef.wornEdges` (set by the World). */
+  worn?: WornEdges;
   /** `NetworkDef.stageKept`. */
   get stageKept(): boolean {
     return !!this.kept;

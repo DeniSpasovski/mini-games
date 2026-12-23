@@ -12,10 +12,11 @@
 
 import { Group, Material, Mesh } from 'three';
 import { plainDepthMaterial } from '../../engine/materials';
+import { texLength } from '../road-mesh';
 import { type World } from '../world';
-import { unpaved } from './network';
+import { type Junction, unpaved, type Way } from './network';
 import { type StreetSpacePoints } from './street-space-bake';
-import { Parts, Tiles } from './mesh-base';
+import { type MatId, Parts, Tiles } from './mesh-base';
 import {
   mouthOf,
   mouthSurface,
@@ -24,6 +25,7 @@ import {
   mouthTextures,
   shoulderDirt,
   sideJunctionTexture,
+  sideTexture,
   trailRibbon,
   waySurface,
 } from './mesh-ways';
@@ -115,6 +117,17 @@ export {
 } from './mesh-barriers';
 export { turnTracksMesh } from './turn-tracks';
 
+/** The tile whose dusty rim a paving's worn edge shows (`WornEdges.draw`), and its length (m). */
+function wornRim(world: World, of: Way | Junction): [MatId, number] {
+  const tex =
+    ('al' in of
+      ? sideTexture(of)
+      : of.mouth
+        ? mouthTextures(world, of).stage
+        : sideJunctionTexture(of)) ?? 'road_tarmac';
+  return [`road:${tex}`, texLength(tex)];
+}
+
 export function* netMeshJob(
   world: World,
   capture?: { key: number; pts: StreetSpacePoints }[],
@@ -178,6 +191,7 @@ export function* netMeshJob(
       crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
+  if (net.worn) net.worn.draw(tiles, (of) => wornRim(world, of));
   zebras(world, net, field, tiles);
   for (const c of net.channels) channelSurface(field, c, tiles);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
