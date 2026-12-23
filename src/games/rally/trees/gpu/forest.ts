@@ -175,7 +175,7 @@ class Merged {
 
 const WOOD = ['position', 'normal', 'uv', 'color', 'treeWind'];
 const LEAF = [...WOOD, 'treeSprite', 'treeRank'];
-const CROWN = ['position', 'treeWind'];
+const CROWN = ['position', 'normal', 'treeWind'];
 /** The near sprites' depth goes in after the backdrop and before everything else (trees/draw.ts). */
 const PREPASS_ORDER = -0.25;
 

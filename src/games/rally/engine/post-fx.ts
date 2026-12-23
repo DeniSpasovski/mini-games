@@ -3,6 +3,7 @@ import {
   Color,
   CustomBlending,
   DepthTexture,
+  type DirectionalLight,
   HalfFloatType,
   LinearFilter,
   NoBlending,
@@ -23,10 +24,19 @@ import { GTAOPass } from './three-gtao/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { gradeUniforms } from './grade';
+import { gradeUniforms, setGradeViewport } from './grade';
 import { gpuBackend, isGpu } from './gpu/switch';
+import { LIGHT_SHAFTS, LightShafts } from './light-shafts';
 import { MotionBlur, type MotionSpin } from './motion-blur';
+import { urlParam } from './url-param';
 import { worldUniforms } from './world-shading';
+
+/**
+ * Trial `?hdr=1` (High): the day scene is drawn in linear HDR too and tone mapped once, at the end (`OutputPass`), as at
+ * night, so the effects work on the scene's real light instead of an estimate recovered from the finished picture.
+ * Not in a fog layer weather (see the constructor).
+ */
+export const LINEAR_DAY = urlParam('hdr') === '1';
 
 /** Night glow strength at full darkness; scaled by the square of `Environment.lightNeed`. */
 export const NIGHT_STRENGTH = 0.5;
@@ -158,15 +168,17 @@ const DOWN = /* glsl */ `
   uniform float karis;
   varying vec2 vUv;
   uniform float cap;
+  // Scene light before the exposure (\`LINEAR_DAY\`): the cap and the weights count exposed brightness.
+  uniform float gain;
   vec3 s( float x, float y ) {
     vec3 c = texture2D( tSrc, vUv + texel * vec2( x, y ) ).rgb;
     // First level: the brightest pixels (the sun, a glint) are capped so they spread as a glow, not a flood.
-    float m = max( c.r, max( c.g, c.b ) );
+    float m = max( c.r, max( c.g, c.b ) ) * gain;
     return karis > 0.5 && m > cap ? c * ( cap / m ) : c;
   }
   vec4 group( vec3 a, vec3 b, vec3 c, vec3 d, float k ) {
     vec3 m = ( a + b + c + d ) * 0.25;
-    if ( karis > 0.5 ) k /= 1.0 + dot( m, vec3( 0.2126, 0.7152, 0.0722 ) );
+    if ( karis > 0.5 ) k /= 1.0 + gain * dot( m, vec3( 0.2126, 0.7152, 0.0722 ) );
     return vec4( m * k, k );
   }
   void main() {
@@ -217,6 +229,7 @@ const DROPS = /* glsl */ `
   uniform float amount;
   uniform float speed;
   uniform float aspect;
+  uniform float glint;
   varying vec2 vUv;
   float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
   vec3 drop( vec2 uv, float cells, float seed, float size ) {
@@ -247,8 +260,8 @@ const DROPS = /* glsl */ `
     // A water lens: the view behind it flipped and squeezed, darker towards the rim (refraction out of the frame).
     vec2 uvR = vUv - d.xy * vec2( 1.0 / aspect, 1.0 ) * 0.012;
     vec3 r = texture2D( tDiffuse, uvR ).rgb * ( 1.0 - 0.18 * smoothstep( 0.6, 1.0, l ) );
-    // The sky's light caught at the top of the drop.
-    r += 0.05 * smoothstep( 0.35, 0.0, length( d.xy - vec2( -0.25, 0.45 ) ) );
+    // The sky's light caught at the top of the drop (\`glint\`: 0.05 on screen, in this picture's units).
+    r += glint * smoothstep( 0.35, 0.0, length( d.xy - vec2( -0.25, 0.45 ) ) );
     gl_FragColor = vec4( mix( c.rgb, r, 0.85 * d.z ), c.a );
   }`;
 
@@ -481,6 +494,7 @@ export class PostFx {
     texel: { value: new Vector2() },
     karis: { value: 0 },
     cap: { value: BLOOM_CAP },
+    gain: { value: 1 },
   });
   private readonly up = quadMaterial(UP, {
     tSrc: { value: null },
@@ -498,6 +512,7 @@ export class PostFx {
     amount: { value: 0 },
     speed: { value: 0 },
     aspect: { value: 1 },
+    glint: { value: 0.05 },
   });
   private readonly lens = quadMaterial(PHOTO, {
     tDiffuse: { value: null },
@@ -530,6 +545,11 @@ export class PostFx {
   private readonly nightBloom: UnrealBloomPass;
   private readonly gtao: GTAOPass;
   private readonly output = new OutputPass();
+  /**
+   * Added on the finished picture (the sun glare). The display chain's scene pass does that itself; drawn into a linear
+   * day target it would be tone mapped with the scene, and its faint ghosts turn into grey discs over dark trees.
+   */
+  overlay: Object3D | null = null;
   readonly opts: PostFxOptions;
   /**
    * Day: the scene is drawn exactly as on the canvas and the effects work on an HDR estimate of it (SANITIZE / ENCODE),
@@ -537,6 +557,11 @@ export class PostFx {
    * night glow's threshold is in real scene brightness); fog then sits before the tone mapping, as approved for night.
    */
   private readonly display: boolean;
+  /** `LINEAR_DAY` by day: the aerial perspective runs in the scene's programs (`wsLinearOut`). */
+  private readonly linearDay: boolean;
+  /** Sun shafts (`?shafts=1`, linear day chain only) and the sun they need (`setSun`). */
+  private readonly shafts: LightShafts | null;
+  private sun: DirectionalLight | null = null;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -561,7 +586,13 @@ export class PostFx {
       samples: antialias ? 4 : 0,
       depthTexture,
     });
-    this.display = this.opts.night <= 0;
+    // (a fog layer weather stays on the display picture: its fog is mixed into the finished picture's values)
+    this.linearDay =
+      LINEAR_DAY &&
+      this.opts.night <= 0 &&
+      worldUniforms.wsFogLayer.value.w <= 0;
+    this.display = this.opts.night <= 0 && !this.linearDay;
+    this.shafts = this.linearDay && LIGHT_SHAFTS ? new LightShafts() : null;
     if (this.display) {
       // three tone maps, grades, encodes and fogs (fog comes after the tone mapping in its shaders) only for the canvas
       // or an XR target; flagged as one, this target gets exactly the canvas picture.
@@ -640,6 +671,7 @@ export class PostFx {
   get active(): boolean {
     return (
       this.nightOn ||
+      this.linearDay ||
       this.opts.day > 0 ||
       this.opts.ao ||
       this.opts.drops > 0 ||
@@ -704,6 +736,7 @@ export class PostFx {
     }
     this.nightBloom.setSize(w, h);
     this.gtao.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+    this.shafts?.setSize(w, h);
     this.output.setSize(w, h);
     this.applyScale();
   }
@@ -712,6 +745,11 @@ export class PostFx {
    * What moves by itself in the motion blur (the car: sharp while the camera follows it), and what turns on it (its
    * wheels: they streak round their hubs).
    */
+  /** The sun for the shafts (`?shafts=1`). */
+  setSun(sun: DirectionalLight): void {
+    this.sun = sun;
+  }
+
   setMotionRigid(rigid: Object3D | null, spin: MotionSpin | null = null): void {
     this.motionRigid = rigid;
     this.motionSpin = spin;
@@ -730,6 +768,13 @@ export class PostFx {
     this.renderer.setRenderTarget(target);
     this.quad.material = material;
     this.quad.render(this.renderer);
+  }
+
+  /** The world into the bound target; by day in linear HDR its programs do the aerial perspective themselves. */
+  private drawScene(): void {
+    worldUniforms.wsLinearOut.value = this.linearDay ? 1 : 0;
+    this.renderer.render(this.world, this.camera);
+    worldUniforms.wsLinearOut.value = 0;
   }
 
   private swap(): void {
@@ -776,7 +821,7 @@ export class PostFx {
         sh.pose((k + 0.5) / total - 0.5);
         r.autoClear = autoClear;
         r.setRenderTarget(this.scene);
-        r.render(this.world, this.camera);
+        this.drawScene();
         r.autoClear = false;
         this.pass(this.sanitizeAdd, this.b);
       }
@@ -813,11 +858,14 @@ export class PostFx {
   render(shutter?: Shutter): boolean {
     const r = this.renderer;
     const autoClear = r.autoClear;
+    const overlay =
+      this.linearDay && this.overlay?.visible ? this.overlay : null;
+    if (overlay) overlay.visible = false;
     this.sanitize.uniforms.tDiffuse.value = this.scene.texture;
     if (shutter && shutter.samples > 1) this.renderShutter(shutter, autoClear);
     else {
       r.setRenderTarget(this.scene);
-      r.render(this.world, this.camera);
+      this.drawScene();
       r.autoClear = false;
       this.pass(this.sanitize, this.a);
     }
@@ -826,6 +874,20 @@ export class PostFx {
       this.gtao.render(r, this.b, this.a, 0, false);
       this.swap();
     }
+    if (
+      this.shafts &&
+      this.sun &&
+      this.shafts.render(
+        r,
+        this.a,
+        this.scene.depthTexture as DepthTexture,
+        this.depthUvScale.value,
+        this.camera,
+        this.sun,
+        this.b,
+      )
+    )
+      this.swap();
 
     const photo = this.opts.photo;
     if (this.opts.motion > 0 && !photo) {
@@ -867,6 +929,9 @@ export class PostFx {
     }
 
     if (this.opts.day > 0) {
+      this.down.uniforms.gain.value = this.linearDay
+        ? r.toneMappingExposure
+        : 1;
       let src = this.a;
       for (let i = 0; i < this.mips.length; i++) {
         const dst = this.mips[i];
@@ -895,6 +960,10 @@ export class PostFx {
       u.time.value = worldUniforms.wsTime.value;
       u.amount.value = this.opts.drops;
       u.speed.value = this.opts.dropSpeed;
+      // Linear day: the picture is still to be exposed (OutputPass), so the glint is divided by the exposure.
+      u.glint.value = this.linearDay
+        ? 0.05 / Math.max(r.toneMappingExposure, 1e-3)
+        : 0.05;
       u.aspect.value = this.a.width / this.a.height;
       this.pass(this.drops, this.b);
       this.swap();
@@ -911,6 +980,8 @@ export class PostFx {
     } else {
       // Draws onto `a` in place.
       if (this.nightOn) this.nightBloom.render(r, this.b, this.a, 0, false);
+      // The grade's vignette runs here, over the full picture (the sky set it to the scene's scaled viewport).
+      setGradeViewport(this.a.width, this.a.height);
       this.output.renderToScreen = !look;
       this.output.render(
         r,
@@ -919,6 +990,12 @@ export class PostFx {
         0,
         false,
       );
+    }
+    if (overlay) {
+      overlay.visible = true;
+      r.setRenderTarget(look);
+      r.autoClear = false;
+      r.render(overlay, this.camera);
     }
     if (look && photo) {
       const f = PHOTO_FILTERS[photo.filter];
@@ -959,6 +1036,7 @@ export class PostFx {
     this.motionBlur?.dispose();
     this.nightBloom.dispose();
     this.gtao.dispose();
+    this.shafts?.dispose();
     this.output.dispose();
   }
 }
@@ -978,7 +1056,9 @@ export type PostEffects = Pick<
   | 'releaseShutter'
   | 'render'
   | 'dispose'
->;
+> &
+  // The `?hdr=1` trial's: `WebGLRenderer` only.
+  Partial<Pick<PostFx, 'setSun' | 'overlay'>>;
 
 /** The effects for the page's renderer (WebGPU: engine/gpu/post.ts). */
 export function createPostFx(

@@ -9,7 +9,14 @@ import {
   toneMappingExposure,
   vec4,
 } from 'three/tsl';
-import { applyFog, applyHaze, type F, type V3, type V4 } from './world';
+import {
+  applyFog,
+  applyHaze,
+  applyPlants,
+  type F,
+  type V3,
+  type V4,
+} from './world';
 
 /**
  * How a material's light becomes the picture. three's `WebGPURenderer` draws the scene's light into a buffer and tone
@@ -50,6 +57,8 @@ export interface Fogged {
   depth?: F;
   /** Dust: its fog is laid before the tone mapping. */
   first?: boolean;
+  /** A plant, or land that can be green: `?plants=1` takes colour off it (`applyPlants`). */
+  plant?: 'leaf' | 'land';
 }
 
 const done = new WeakSet<Material>();
@@ -82,6 +91,7 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
     };
     if (fog?.first) lay();
     if (screen) {
+      if (fog?.plant) set(applyPlants(rgb(), fog.plant === 'land'));
       if (on) set(applyHaze(rgb(), at, depth, fog.additive));
       set(shown(rgb(), r.toneMapping));
     }
