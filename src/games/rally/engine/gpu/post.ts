@@ -73,7 +73,7 @@ import { worldUniforms } from '../world-shading';
 import { gradientNoise } from '../../../../shared/gpu/hooks';
 import { compiling } from '../../../../shared/gpu/renderer';
 import { own, ScreenPass } from './pass';
-import { SCREEN } from './output';
+import { SCREEN, screenFormat } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
 import { GpuMotionBlur, mapFor } from './post-motion';
 import type { F, V2, V3 } from './world';
@@ -215,7 +215,10 @@ export class GpuPostFx implements PostEffects {
       samples: antialias ? 4 : 0,
       depthTexture,
     });
-    if (this.display) this.scene.texture.name = SCREEN;
+    if (this.display) {
+      this.scene.texture.name = SCREEN;
+      this.scene.texture.internalFormat = screenFormat(this.r) as never;
+    }
     this.view = new DepthView(depthTexture);
     this.occlusion = new AmbientOcclusion(this.view, AO);
     for (let i = 0; i < DAY_MIPS; i++) this.mips.push(target());
@@ -585,7 +588,8 @@ export class GpuPostFx implements PostEffects {
     return this.active ? this.scene : null;
   }
 
-  get active(): boolean {
+  /** An effect is on: the scene is drawn into the post target whatever the render scale. */
+  get effects(): boolean {
     const o = this.opts;
     return (
       o.night > 0 ||
@@ -593,9 +597,12 @@ export class GpuPostFx implements PostEffects {
       o.ao ||
       o.drops > 0 ||
       !!o.photo ||
-      o.motion > 0 ||
-      this.scale < 1
+      o.motion > 0
     );
+  }
+
+  get active(): boolean {
+    return this.effects || this.scale < 1;
   }
 
   setScale(scale: number): void {

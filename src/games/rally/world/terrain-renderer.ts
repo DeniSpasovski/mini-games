@@ -958,6 +958,8 @@ export class TerrainRenderer {
     this.group.remove(t.mesh);
     this.turf?.forget(t.mesh);
     this.plants?.forget(t.mesh);
+    // (the WebGPU renderer keeps what it knows of a mesh until it hears this)
+    t.mesh.dispatchEvent({ type: 'dispose' } as never);
     this.keep(t);
   }
 

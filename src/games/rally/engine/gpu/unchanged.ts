@@ -1,7 +1,6 @@
 import {
   type BatchedMesh,
   type DataTexture,
-  DoubleSide,
   Object3D,
   type BufferAttribute,
   type BufferGeometry,
@@ -12,6 +11,7 @@ import {
   type Scene,
 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { Recorded, type Backend, type Drawn, type Recording } from './recorded';
 import { batchList, batchPlaces, cullBatch, quickBatch } from './batches';
 
 /**
@@ -20,7 +20,8 @@ import { batchList, batchPlaces, cullBatch, quickBatch } from './batches';
  * three goes through every uniform, texture, buffer and pipeline setting of every node material for every draw. A piece
  * of the world needs none of it from one frame to the next: what moves (camera, light, wind, wetness) is in the uniforms
  * all shaders share. So a draw is kept, and issued as it is while its matrix, geometry, buffers and material are the
- * same (buffers that were only rewritten, like people turning, are uploaded); every few frames, at a different one for each object, it goes three's full way all the same.
+ * same (buffers that were only rewritten, like people turning, are uploaded); every few frames, at a different one for
+ * each object, it goes three's full way all the same.
  */
 
 /** The groups of the scene that hold scenery, by name. */
@@ -44,11 +45,13 @@ interface Kept {
   uploads: boolean;
   /** A batch: how deep its render was nested, its draw list there, and the version of its pieces' places. */
   batch: { depth: number; list: DataTexture; places: number } | null;
+  /** The draw as it was recorded (recorded.ts). */
+  recording: Recording | null;
   group: unknown;
   epoch: number;
   until: number;
 }
-interface RenderObject {
+interface RenderObject extends Drawn {
   camera: Camera;
   drawRange: unknown;
   group: unknown;
@@ -74,11 +77,10 @@ interface Inner {
   _currentSourceMaterial: Material | null;
   _handleObjectFunction: unknown;
   _renderObjectDirect: (...a: unknown[]) => void;
-  backend: {
-    draw(o: RenderObject, info: unknown): void;
+  backend: Backend & {
     destroyTexture(...a: unknown[]): void;
   };
-  info: unknown;
+  info: { update(o: unknown, count: number, instances: number): void };
 }
 
 export type DrawArgs = Parameters<WebGPURenderer['renderObject']>;
@@ -88,11 +90,12 @@ export class Unchanged {
   readonly stats = { kept: 0, all: 0 };
   /** Off: every draw goes three's way (A/B). */
   on = true;
+  readonly recorded: Recorded;
   private readonly r: Inner;
   private readonly kept = new WeakMap<Object3D, Kept[] | null>();
   /** The render each shader's shared uniforms were last written in. */
   private readonly shared = new WeakMap<object, number>();
-  /** Counts up when a texture is freed: whatever is bound may be gone. */
+  /** Counts up when a texture is freed or a shared one replaced: whatever is bound may be gone. */
   private epoch = 0;
   private serial = 0;
 
@@ -104,12 +107,18 @@ export class Unchanged {
       this.epoch++;
       free(...a);
     };
+    this.recorded = new Recorded(r.backend);
     const was = r._handleObjectFunction;
     r._renderObjectDirect = (...a) => {
       direct(...a);
       this.learn(a);
     };
     if (was) r._handleObjectFunction = r._renderObjectDirect;
+  }
+
+  /** Every draw goes three's way once more (a texture all shaders share is another one). */
+  forget(): void {
+    this.epoch++;
   }
 
   /** Issues the draw as it was; false: it has to go three's way. */
@@ -136,7 +145,8 @@ export class Unchanged {
         break;
       }
     if (!k) return false;
-    if (object.onBeforeRender !== Object3D.prototype.onBeforeRender)
+    // (a batch's marks its list as changed, or three's full way would draw the last pass's: not wanted here)
+    if (!k.batch && object.onBeforeRender !== Object3D.prototype.onBeforeRender)
       object.onBeforeRender(
         r as never,
         scene,
@@ -164,7 +174,9 @@ export class Unchanged {
       any = cullBatch(object as BatchedMesh, camera, material, list) > 0;
       r._textures.updateTexture(list);
     }
-    if (any) r.backend.draw(o, r.info);
+    if (k.batch) {
+      if (any) r.backend.draw(o, r.info);
+    } else k.recording = this.recorded.draw(o, r.info, k.recording);
     if (first) r._nodes.updateAfter(o);
     this.stats.kept++;
     return true;
@@ -230,6 +242,8 @@ export class Unchanged {
       ];
     const r = this.r;
     let list = this.kept.get(object);
+    // (see-through and two-sided: three draws it twice, the back then the front, with `side` set to each in turn)
+    if (pass === 'backSide') this.kept.set(object, (list = null));
     if (list === null || r._currentRenderBundle !== null) return;
     if (!list) {
       list = keeps(object) ? [] : null;
@@ -237,13 +251,6 @@ export class Unchanged {
       if (!list) return;
     }
     const source = r._currentSourceMaterial ?? material;
-    // (drawn twice, back then front)
-    if (
-      material.transparent &&
-      material.side === DoubleSide &&
-      !material.forceSinglePass
-    )
-      return;
     const context = r._currentRenderContext;
     const o = r._objects.get(
       object,
@@ -259,7 +266,7 @@ export class Unchanged {
     const over = source === material ? null : material;
     let k = list.find((c) => c.o === o);
     if (!k) {
-      k = { o } as Kept;
+      k = { o, recording: null as Recording | null } as Kept;
       k.attributes = [];
       k.versions = [];
       k.matrix = new Float64Array(16);

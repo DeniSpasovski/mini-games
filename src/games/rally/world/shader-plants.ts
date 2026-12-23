@@ -512,7 +512,7 @@ export class ShaderPlants {
     const had = this.hulls.get(tile);
     if (lod > 1) {
       if (had) tile.remove(had);
-      this.hulls.delete(tile);
+      this.forget(tile);
       return;
     }
     if (had) {
@@ -541,6 +541,8 @@ export class ShaderPlants {
   }
 
   forget(tile: Mesh): void {
+    // (the WebGPU renderer keeps what it knows of a mesh until it hears this)
+    this.hulls.get(tile)?.dispatchEvent({ type: 'dispose' } as never);
     this.hulls.delete(tile);
   }
 }
