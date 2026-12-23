@@ -14,14 +14,17 @@ import {
   LinearFilter,
   Mesh,
   MeshLambertMaterial,
+  type PerspectiveCamera,
+  PlaneGeometry,
   RepeatWrapping,
   RGBAFormat,
   Vector2,
   type Vector3,
+  Vector4,
 } from 'three';
 import type { ScatterRule } from '../maps/shared/types';
 import { turfColours } from '../engine/grass';
-import { gpuAlso } from '../engine/gpu/switch';
+import { gpuAlso, RENDERER } from '../engine/gpu/switch';
 import { groundLitCard } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import { plantHeight, type PlantKind } from './shader-grass';
@@ -54,7 +57,11 @@ export interface PlantLook {
   size: number;
   fade: number;
   far: number;
+  /** The camera is down among the plants (`Inside`): its height over the ground, the ground's slope there, 1. */
+  inside?: { value: Vector4 };
 }
+
+const LOOK: PlantLook = { uniforms, size: SIZE, fade: FADE, far: FAR };
 
 /** Side (m) of the blocks `PlantField.any` knows. */
 const BLOCK = 16;
@@ -78,6 +85,21 @@ class PlantField {
     t.wrapS = t.wrapT = RepeatWrapping;
     t.magFilter = t.minFilter = LinearFilter;
     this.texture = t;
+  }
+
+  /** Height (m) of the tallest plants within `r` m of (x, z). */
+  topAt(x: number, z: number, r: number): number {
+    let top = 0;
+    const { data } = this;
+    const wrap = (v: number) => ((v % SIZE) + SIZE) % SIZE;
+    for (let j = Math.floor(z - r); j <= z + r; j++)
+      for (let i = Math.floor(x - r); i <= x + r; i++) {
+        const at = (wrap(j) * SIZE + wrap(i)) * 4;
+        if (data[at]) top = Math.max(top, (data[at + 3] / 255) * 2.3);
+        if (data[at + 1]) top = Math.max(top, uniforms.uPlCropH.value * 1.1);
+        if (data[at + 2]) top = Math.max(top, uniforms.uPlReedH.value * 1.15);
+      }
+    return top;
   }
 
   /** Does anything grow within `r` m of (x, z)? (It may say yes for a block of the window's far side.) */
@@ -340,18 +362,73 @@ function plantMaterial(): MeshLambertMaterial {
       .replace('#include <common>', FRAGMENT_PARS)
       .replace('#include <color_fragment>', FRAGMENT);
   });
-  gpuAlso(m, 'shader plants', {
-    uniforms,
-    size: SIZE,
-    fade: FADE,
-    far: FAR,
-  } satisfies PlantLook);
+  gpuAlso(m, 'shader plants', LOOK);
   m.name = 'shader plants';
   material = m;
   return m;
 }
 
+/** How far in front of the camera `Inside` hangs (m). */
+const PANE = 0.3;
+
+/**
+ * The plants round a camera that is down among them (WebGPU): no ray comes in through their tops there, so a pane right
+ * before the camera starts the rays at the camera itself. It has no size while the camera is above them.
+ */
+class Inside extends Mesh<PlaneGeometry, MeshLambertMaterial> {
+  private at = { value: new Vector4() };
+
+  constructor(
+    private field: PlantField,
+    private world: World,
+  ) {
+    super(new PlaneGeometry(2, 2), new MeshLambertMaterial());
+    const m = this.material;
+    m.defines = { RALLY_GROUND: 1, RALLY_FOLIAGE: 0.12 };
+    groundLitCard(m, 'shader-plants-inside');
+    gpuAlso(m, 'shader plants', { ...LOOK, inside: this.at });
+    m.name = this.name = 'shader plants inside';
+    this.frustumCulled = false;
+    this.matrixAutoUpdate = this.matrixWorldAutoUpdate = false;
+    this.receiveShadow = true;
+    this.onBeforeRender = (_renderer, _scene, camera) =>
+      this.place(camera as PerspectiveCamera);
+  }
+
+  private place(camera: PerspectiveCamera): void {
+    const e = camera.matrixWorld.elements;
+    const [x, y, z] = [e[12], e[13], e[14]];
+    const ground = this.world.heightfield;
+    const h = ground.height(x, z);
+    const inside =
+      camera.isPerspectiveCamera && y - h < this.field.topAt(x, z, 2) + 0.1;
+    this.at.value.set(
+      Math.max(0.03, y - h),
+      (ground.height(x + 1, z) - ground.height(x - 1, z)) / 2,
+      (ground.height(x, z + 1) - ground.height(x, z - 1)) / 2,
+      inside ? 1 : 0,
+    );
+    const high = inside
+      ? (PANE * 1.05) / camera.projectionMatrix.elements[5]
+      : 0;
+    const wide = inside
+      ? (PANE * 1.05) / camera.projectionMatrix.elements[0]
+      : 0;
+    this.matrixWorld
+      .makeScale(wide, high, 1)
+      .setPosition(0, 0, -PANE)
+      .premultiply(camera.matrixWorld);
+  }
+
+  dispose(): void {
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+}
+
 export class ShaderPlants {
+  /** To be added to the scene (WebGPU only). */
+  readonly inside?: Inside;
   private field?: PlantField;
   private hulls = new Map<Mesh, Mesh>();
 
@@ -361,6 +438,7 @@ export class ShaderPlants {
     this.field = new PlantField(world);
     uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
+    if (RENDERER !== 'webgl') this.inside = new Inside(this.field, world);
   }
 
   /** Heights and colours of the plants, from the rules of the map's season. */

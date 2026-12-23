@@ -217,3 +217,19 @@ test('a narrow verge beside a steep drop keeps the grass its rules allow', () =>
   expect(steepest).toBeCloseTo(1 - Math.SQRT1_2, 3);
   for (let i = 0; i < 4; i++) expect(out[i * 4 + 1]).toBe(3);
 });
+
+test('the bald spots of the carpet are bare for the GPU too', () => {
+  let bald = 0;
+  let grown = 0;
+  for (let i = 0; i < 4000; i++) {
+    const x = ((i * 37) % 800) - 400;
+    const z = ((i * 61) % 900) - 450;
+    const { density } = at(x, z);
+    if (world.scatter.baldAt(x, z)) {
+      expect(density).toBe(0);
+      bald++;
+    } else if (density > 0) grown++;
+  }
+  expect(bald).toBeGreaterThan(100);
+  expect(grown).toBeGreaterThan(100);
+});

@@ -130,13 +130,13 @@ export function turf(
       const toCam = cameraPosition.sub(positionWorld).div(away).toVar();
       // Bigger cells further out (dithered between the steps), and a blade never thinner than about a pixel.
       const level = floor(
-        clamp(log2(away.div(11)).add(gradientNoise()), 0, 2),
+        clamp(log2(away.div(9)).add(gradientNoise()), 0, 3),
       ).toVar();
-      const cell = exp2(level).mul(0.065).toVar() as unknown as F;
+      const cell = exp2(level).mul(0.05).toVar() as unknown as F;
       const pixel = min(length(g.dx), length(g.dy));
       const half = clamp(
         pixel.mul(0.8),
-        exp2(level.mul(0.7)).mul(0.011),
+        exp2(level.mul(0.7)).mul(0.0085),
         cell.mul(0.34),
       ).toVar();
       // Tufts and thin patches: the height drifts over a metre or two.
@@ -149,7 +149,7 @@ export function turf(
       // The first blade met: x how high on it (0 root .. 1 tip), y its shade. -1: the ray reached the soil.
       const hit = vec2(-1, 0).toVar();
       const soil = float(0).toVar();
-      Loop(18, () => {
+      Loop(24, () => {
         const r = four(walk.cell as unknown as V2).toVar();
         If(r.w.lessThan(cover), () => {
           // Tufts: the blades of a patch of 4 x 4 cells share a height.

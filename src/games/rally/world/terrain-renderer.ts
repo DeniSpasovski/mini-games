@@ -179,7 +179,10 @@ export class TerrainRenderer {
       mapSeason(world.map.environment),
     );
     if (this.turf) this.setTurf();
-    if (SHADER_GRASS) this.plants = new ShaderPlants(this.world);
+    if (SHADER_GRASS) {
+      this.plants = new ShaderPlants(this.world);
+      if (this.plants.inside) this.group.add(this.plants.inside);
+    }
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
     setBankShade(
       world.map.terrain.bankShade ?? 0,
