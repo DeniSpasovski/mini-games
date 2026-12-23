@@ -1,5 +1,5 @@
 /**
- * The wheel tracks through a junction of side roads on kept land (`NetworkDef.stageKept`), as roads wear: the main road
+ * The wheel tracks through a junction of side roads (`NetworkDef.wornJunctions`), as roads wear: the main road
  * keeps its tracks right through, round its own curve, and every road joining it keeps its own up to the main road's
  * edge and fades into it there. One pad paves the whole junction, so nothing overlaps; only where its texture lies is
  * decided here, per vertex: along the main road's curve, or along the road joining it, with the weight of the plain
@@ -13,6 +13,8 @@ import { type Junction, type JunctionArm, type Way } from './network';
 
 /** The pad's triangles are this small where its roads' tracks run through it (m). */
 export const TRACK_CELL = 0.7;
+/** ... off kept land, where the pad does not lie on a grid of ground (m). */
+export const TRACK_CELL_FREE = 1.25;
 /** Two arms of one OSM way (or name) are the main road up to this much less in line than another pair (cos). */
 const SAME_ROAD = 0.3;
 /** ... and a pair of unequal widths this much less likely, per metre. */

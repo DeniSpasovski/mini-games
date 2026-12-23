@@ -1,4 +1,6 @@
 import { greenInSpring, seedingGrass } from '../shared/seasonal-grass';
+import { farPaths } from '../../world/v2/far-paths';
+import { CLOSED_ROAD_LINES } from './closed-road-lines';
 import { withProfile } from '../../world/v2/profiles';
 import { forestFloor } from '../shared/forest-floor';
 import {
@@ -74,6 +76,13 @@ import {
 } from './start-area';
 import { START_LOT_PAD, START_LOT_PAVING } from './landmarks/start-lot';
 import { COURT_PADS } from './landmarks/start-courts';
+import {
+  FINISH_CORNER_LAWN,
+  FINISH_CORNER_PAD,
+  FINISH_CORNER_PAVING,
+} from './landmarks/finish-corner';
+import { PARK_HOUSE_PADS } from './landmarks/park-houses';
+import { HUT_PADS } from './landmarks/finish-huts';
 import { FINISH, ROAD_LENGTH, START, vodnoStages } from './stages';
 
 /**
@@ -712,9 +721,12 @@ export const vodnoBase: MapDef = {
       BUILDING_PAD,
       START_LOT_PAD,
       ...COURT_PADS,
+      ...HUT_PADS,
+      FINISH_CORNER_PAD,
+      ...PARK_HOUSE_PADS,
       HALL_PAD,
     ],
-    lawns: LAWNS,
+    lawns: [...LAWNS, FINISH_CORNER_LAWN],
     dryGround: START_DRY,
     meshSink: LOT_MESH_SINK,
   },
@@ -1492,7 +1504,8 @@ export const vodnoBase: MapDef = {
   ],
   roadside: [
     // The finish junction (both references): mature broadleaf standing in the grass triangle between the regional road's
-    // mouth and the side street, then dark conifers along the kerbed grass strip before the parking.
+    // mouth and the side street, then the kerbed corner with its boards and conifers
+    // (landmarks/finish-corner.ts).
     {
       asset: 'walnut_tree',
       at: [4219, 4228, 4256, 4265],
@@ -1508,16 +1521,6 @@ export const vodnoBase: MapDef = {
       offset: 13,
       depth: 4,
       scale: [0.9, 1.15],
-    },
-    {
-      asset: 'black_pine',
-      every: 9,
-      side: 'right',
-      offset: 3.2,
-      depth: 1,
-      from: 4281,
-      to: 4310,
-      scale: [0.8, 1],
     },
     // The Vidikovec wall (the owner's photos): a few rounded bushes in the grass strip in front of it, a fringe of bushes
     // right on its top edge and small trees behind them on the bank.
@@ -1795,6 +1798,9 @@ export const vodnoBase: MapDef = {
     'vodno-start-lots',
     'vodno-start-towers',
     'vodno-corner-house',
+    'vodno-finish-huts',
+    'vodno-finish-corner',
+    'vodno-park-houses',
     'vodno-start-site',
     'vodno-graffiti-wall',
     'vodno-roadside-gazebo',
@@ -1949,6 +1955,23 @@ const stageRoad: RoadDef = {
     ),
   },
 };
+/** The network has every street up to here from the stage road (m, `corridor` in scripts/realmap/vodno-network.json). */
+const FAR_FROM = 195;
+/**
+ * The closed side road on along the mountain past the big hairpin: OpenStreetMap's way (its first point), from the
+ * network road's end (network-patches.json) on along its middle - two lanes up and one down, 1.8 m right of its line.
+ */
+const MOUNTAIN_ROAD = '2165.6,-38.1';
+const MOUNTAIN_FROM = [
+  2380.7, 294.9, 2397.6, 288.8, 2414.3, 282.2, 2430, 277.6,
+];
+/** The road to the summit: the smooth, pale asphalt of its network part (network-patches.json) all the way. */
+const SUMMIT_ROAD = '656.2,-343.2';
+const mountainRoad = (p: PathDef): PathDef => ({
+  ...p,
+  tile: 'road_tarmac_new_plain',
+  pts: [...MOUNTAIN_FROM, ...p.pts.slice(p.pts.indexOf(2444.9))],
+});
 const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
 
 /**
@@ -1962,6 +1985,16 @@ const { paths: _paths, trackRibbons: _ribbons, ...base } = vodnoBase;
  */
 export const vodnoMap: MapDef = {
   ...base,
+  // (the town past the network's corridor, seen from the hill)
+  paths: farPaths(
+    (data.paths as PathDef[]).map((p) => {
+      const from = `${p.pts[0]},${p.pts[1]}`;
+      if (from === MOUNTAIN_ROAD) return mountainRoad(p);
+      return from === SUMMIT_ROAD ? { ...p, tile: 'road_tarmac' } : p;
+    }),
+    net,
+    FAR_FROM,
+  ),
   network: withProfile('checkedLine', {
     data: {
       ...net,
@@ -1980,11 +2013,17 @@ export const vodnoMap: MapDef = {
       ...CROSSROAD_PROPS.map(span),
     ],
     pack: 'mk-vodno',
+    farPaths: true,
+    // (the summit road: older, paler asphalt right down to the re-laid road, the aerial)
+    seamMouths: ['32788210.0'],
+    // (the closed side road's old lines, up to and past its sand piles)
+    wornLines: { bare: ['715926827.8'], lines: CLOSED_ROAD_LINES },
     // (the big hairpin's apex: the gaps between the stage road and the lanes are paved, the aerial - the islands
     // landmark's asphalt, hairpin-islands.ts)
     levelGaps: ASPHALT_FILL,
     // (the car park at the start of the run-up, landmarks/start-lot.ts)
-    pavedLots: [START_LOT_PAVING],
+    // (and the junction's paving out to the kerb before the finish, landmarks/finish-corner.ts)
+    pavedLots: [START_LOT_PAVING, FINISH_CORNER_PAVING],
     // (the drop's edge past the approach and the side road: a dirt shoulder under the rail, not the rail over the fall)
     shoulders: [{ line: EAST_SHOULDER, width: 1.8 }],
     // (the big hairpin's islands and paving are the owner's drawing, landmarks/hairpin-islands.ts)
@@ -1994,13 +2033,11 @@ export const vodnoMap: MapDef = {
     // finish
     banks: [
       span({ edge: 'stage', from: 1940, to: 2180 }),
-      ...['302741361.9', '715926827.8', '715926827.9', '362584627.9'].map(
-        (edge) => ({
-          edge,
-          from: 0,
-          to: 400,
-        }),
-      ),
+      ...['302741361.9', '715926827.8', '362584627.9'].map((edge) => ({
+        edge,
+        from: 0,
+        to: 700,
+      })),
     ],
   }),
   road: stageRoad,

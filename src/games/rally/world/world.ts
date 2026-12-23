@@ -357,7 +357,7 @@ export class World implements GroundProvider {
                 this.slab.sink(x, z),
                 netField.coverSink(x, z, this.gen.height(x, z)),
               )
-            : netField.meshSink(x, z)
+            : this.gen.meetSink(x, z, netField.meshSink(x, z))
       : (x: number, z: number) => this.slab.sink(x, z);
     if (netField && map.network?.wornEdges)
       netField.net.worn = new WornEdges(

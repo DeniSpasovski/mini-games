@@ -1,7 +1,7 @@
 /**
- * The wheel tracks of cars turning between two roads on kept land (`NetworkDef.stageKept`): from each road that joins
+ * The wheel tracks of cars turning between two roads (`NetworkDef.wornJunctions`): from each road that joins
  * another, both ways round the corner onto it, where the pad itself is plain junction asphalt (`junction-tracks.ts`) or
- * the stage road's mouth. A faint dark film like the worn wheel paths of the city streets (street-markings-mesh.ts), as
+ * a mouth on the stage road or on a through road. A faint dark film like the worn wheel paths of the city streets (street-markings-mesh.ts), as
  * dark as the road tile's own tracks. It is cut from the paving's own triangles, so it lies exactly on them and ends
  * where the paving ends; the two tracks come from a small texture laid along the turn.
  */
@@ -30,7 +30,7 @@ import {
   onCurve,
 } from './junction-tracks';
 import { junctionTracks } from './mesh-ways';
-import { type Network } from './network';
+import { type JunctionArm, type Network } from './network';
 
 /** A turn starts on the joining road this far from the main road's edge (m): where that road's own tracks fade out. */
 const START_OUT = 5.5;
@@ -108,6 +108,18 @@ function mainLine(a: End, b: End): Line {
       .map((p) => [p[0], p[1], -p[2], -p[3], p[4], cutOf(a) - p[5]]),
     ...curve,
     ...out(b).map((p) => [...p.slice(0, 5), length + p[5] - cutOf(b)]),
+  ];
+}
+
+/** A through road's middle either side of a mouth on it (`Junction.mouth.hostArms`). */
+function hostLine(a: JunctionArm, b: JunctionArm): Line {
+  const [p, q] = [a, b].map((arm) => sideLine(endOf(arm)));
+  return [
+    ...p
+      .slice(1)
+      .reverse()
+      .map((v) => [v[0], v[1], -v[2], -v[3], v[4], -v[5]]),
+    ...q,
   ];
 }
 
@@ -263,10 +275,14 @@ export function turnsOf(world: World, net: Network): Turn[] {
   for (const j of net.junctions) {
     const seed = Math.round(j.minX * 7 + j.minZ * 13);
     if (j.mouth) {
-      if (j.mouth.host) continue;
       const arm = j.arms.find((a) => a.way === j.mouth!.way);
       if (!arm) continue;
       const end = endOf(arm);
+      if (j.mouth.host) {
+        const [a, b] = j.mouth.hostArms ?? [];
+        if (b) turns.push(...turnsOnto(sideLine(end), hostLine(a, b), seed));
+        continue;
+      }
       world.road.query(end.x, end.z, q);
       if (!q.found) continue;
       const cut = arm.atEnd ? arm.way.cut1 : arm.way.cut0;
@@ -350,7 +366,7 @@ function outside(poly: Corner[]): Corner[] {
 /** The film over the paving drawn in `road` (the stage ribbon, the network's group `net` and the v1 lanes' `paths`). */
 export function turnTracksMesh(world: World, road: Group): Mesh[] {
   const net = world.gen.net;
-  if (!net?.stageKept) return [];
+  if (!net?.wornJunctions) return [];
   const turns = turnsOf(world, net);
   const parts = new Map<
     string,

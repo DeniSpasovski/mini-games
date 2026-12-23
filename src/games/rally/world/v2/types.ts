@@ -345,6 +345,11 @@ export interface NetworkDef {
    */
   pathsKept?: boolean;
   /**
+   * The map's `paths` are only its roads past the network's corridor (`farPaths`, `v2/far-paths.ts`: the town seen from
+   * a hill): drawn as v1 ribbons, up to the network's paving. Nothing near the stage changes with them.
+   */
+  farPaths?: boolean;
+  /**
    * The side roads' open edges are worn (`v2/worn-edges.ts`): earth blown onto the asphalt along them, and about this
    * share of their length (0..1) washed out, the asphalt's broken side showing. Drawn only.
    */
@@ -397,6 +402,23 @@ export interface NetworkDef {
    * of a junction is cut back and one pad paves the space between them.
    */
   throughJunctions?: boolean;
+  /**
+   * Paved junctions are worn by the cars going through them, however the land is built: one road's texture runs on
+   * through them along its own line, the roads joining it fade into it (`v2/junction-tracks.ts`), and faint wheel
+   * tracks turn from each of those onto it, both ways (`v2/turn-tracks.ts`), the stage road's side roads included.
+   */
+  wornJunctions?: boolean;
+  /**
+   * Older side roads the stage road was re-laid past (way ids): each keeps its own asphalt through its mouth right to
+   * the stage road's edge, a straight seam there, and the stage's edge line runs on across the mouth broken. Without
+   * it a side road fades into the stage road's asphalt in its mouth.
+   */
+  seamMouths?: string[];
+  /**
+   * Old lines traced on the paving, in the worn paint (`lines`: each a width (m) then world x, z points), and the ways
+   * whose template lines they stand in for (`bare`, way ids).
+   */
+  wornLines?: { bare: string[]; lines: number[][] };
   /**
    * Two side ways leaving a junction at a sharp angle share one height line past its paving, then ease into their own
    * (`Network.levelForks`): one climbing beside one falling, their ends met the pad at two heights, a step across it.

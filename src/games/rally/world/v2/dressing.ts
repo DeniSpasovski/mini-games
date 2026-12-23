@@ -34,6 +34,7 @@ import {
   barrierOff,
   jerseyFoot,
   DECK_DEPTH,
+  hostCut,
   type Network,
   runsOf,
   ST_DECK,
@@ -462,13 +463,15 @@ export function netInstances(
     if (w.internal || (w.stage && net.stageKept)) continue;
     const rng = new Rng(hashString(w.id) ^ seed);
     const L = w.al.length;
-    let from = w.cut0 + JUNCTION_GAP;
-    let to = L - w.cut1 - JUNCTION_GAP;
+    // (a through road's crosswalks beside a mouth too: the way is not cut there)
+    const host = [hostCut(net, w, false), hostCut(net, w, true)];
+    let from = Math.max(w.cut0, host[0]) + JUNCTION_GAP;
+    let to = L - Math.max(w.cut1, host[1]) - JUNCTION_GAP;
     // (a whole block taken in by a survey plaza is still a street with its cars, trees and lamps, up to the crossing)
     const own: [number, number] = [w.cut0, L - w.cut1];
     if (w.plazaCut && L - Math.max(0, own[1] - own[0]) > PLAZA_BLOCK) {
-      from = Math.min(from, w.plazaCut[0] + PLAZA_CLEAR);
-      to = Math.max(to, L - w.plazaCut[1] - PLAZA_CLEAR);
+      from = Math.min(from, Math.max(w.plazaCut[0], host[0]) + PLAZA_CLEAR);
+      to = Math.max(to, L - Math.max(w.plazaCut[1], host[1]) - PLAZA_CLEAR);
     }
     const onPlaza = (s: number) => s < own[0] || s > own[1];
     if (to - from < 4) continue;

@@ -8,6 +8,7 @@ import {
   type Laid,
   TRACK_CELL,
   layTracks,
+  type WayEnd,
 } from './junction-tracks';
 import { junctionOf, SURFACINGS, type SurfacingId } from './props';
 import { type RoadTexture } from '../../maps/shared/types';
@@ -120,29 +121,34 @@ const laidCache = new WeakMap<Network, Map<Way, Laid>>();
 const laidOf = (net: Network): Map<Way, Laid> => {
   let t = laidCache.get(net);
   if (!t) {
-    const joints = [...net.nodes.values()].flatMap((nd) => {
+    const joints = [...net.nodes.values()].flatMap<[WayEnd, WayEnd]>((nd) => {
       // (a ramp merging there takes no part: the road runs on past it)
       const [a, b, c] = nd.ends.filter(
         (e) => !(nd.merge && (e.atEnd ? e.way.merge1 : e.way.merge0)),
       );
       return nd.kind === 'joint' && b && !c && !a.way.stage && !b.way.stage
-        ? [[a, b] as const]
+        ? [[a, b]]
         : [];
     });
+    // (... and a through road's two ways at a mouth on it, `throughJunctions`)
+    for (const j of net.junctions) {
+      const [a, b] = j.mouth?.hostArms ?? [];
+      if (b) joints.push([a, b]);
+    }
     laidCache.set(net, (t = layTracks(net.junctions, joints, fromPaths(net))));
   }
   return t;
 };
 
 /**
- * On kept land (`NetworkDef.stageKept`) the wheel tracks through a junction of side roads (`junction-tracks.ts`), where its
+ * The wheel tracks (`NetworkDef.wornJunctions`) through a junction of side roads (`junction-tracks.ts`), where its
  * tile has a junction asphalt to fade into; else undefined.
  */
 export function junctionTracks(
   net: Network,
   j: Junction,
 ): JunctionTracks | undefined {
-  if (!net.stageKept || j.mouth) return undefined;
+  if (!net.wornJunctions || j.mouth) return undefined;
   const tex = sideJunctionTexture(j);
   if (!tex || !junctionOf(tex)) return undefined;
   let t = trackCache.get(j);
@@ -171,9 +177,9 @@ export function mouthOf(
     // (its paving at the mouth's end)
     const own = sideTexture(w, j.mouth.atEnd ? w.al.length : 0);
     if (own && MOUTH_TEX.has(own)) tex = mouthTexture(world, j);
-    if (tex) parts.push((x, z) => mouthBlendAt(world, x, z));
+    if (tex) parts.push((x, z) => mouthBlendAt(world, x, z, 'too'));
   }
-  if (net.stageKept)
+  if (net.wornJunctions)
     for (const q of net.junctions) {
       const tracks = q.arms.some((a) => a.way === w) && junctionTracks(net, q);
       if (!tracks) continue;
@@ -213,6 +219,13 @@ export function mouthTextures(
     );
     // (laid by world XZ like a side junction's pad, `sideJunctionTexture`: one asphalt with the road, no pad showing)
     return { junction: at };
+  }
+  // (an older road with a seam at the stage road's edge, `seamMouths`: its own asphalt)
+  const side = j.mouth?.way;
+  if (side && world.gen.net!.seamMouths.has(side.id)) {
+    const own = sideTexture(side, j.mouth!.atEnd ? side.al.length : 0);
+    const flat = own && (junctionOf(own) as RoadTexture | undefined);
+    if (flat) return { stage: own, junction: flat };
   }
   const q = newRoadQuery();
   world.road.query((j.minX + j.maxX) / 2, (j.minZ + j.maxZ) / 2, q);
@@ -604,7 +617,7 @@ export function waySurface(
       return r;
     });
     // (`layTracks`: a main road's tracks run on through its junctions)
-    const laid = net.stageKept ? laidOf(net).get(w) : undefined;
+    const laid = net.wornJunctions ? laidOf(net).get(w) : undefined;
     const rowsIn = new Map<Acc, number[][]>();
     const rowOfIn = (a: Acc, m: MatId, k: number): number[] => {
       let rows = rowsIn.get(a);
