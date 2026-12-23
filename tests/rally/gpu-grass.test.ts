@@ -161,3 +161,24 @@ test('a near tile holds 1 m ground heights', () => {
     3,
   );
 });
+
+test('a narrow verge beside a steep drop keeps the grass its rules allow', () => {
+  // Level up to x = 1, then falling away at 45 degrees: the first texel's step runs over the edge.
+  const ground = { height: (x: number) => (x < 1 ? 0 : 1 - x) };
+  let steepest = 0;
+  const scatter = {
+    grassAt(_x: number, _z: number, steep: number, out: GrassSpot) {
+      steepest = Math.max(steepest, steep);
+      Object.assign(out, { density: 3, dry: 1, tall: 1, clearance: 1 });
+    },
+  };
+  const out = new Float32Array(TILE * TILE * 4);
+  const field = new GrassField(
+    scatter as unknown as typeof world.scatter,
+    ground as unknown as typeof world.gen,
+  );
+  for (const _ of field.tile(0, 0, out));
+  // (how steep is too steep is the rules' say, `maxSlope`: the field hands them the slope and drops nothing itself)
+  expect(steepest).toBeCloseTo(1 - Math.SQRT1_2, 3);
+  for (let i = 0; i < 4; i++) expect(out[i * 4 + 1]).toBe(3);
+});

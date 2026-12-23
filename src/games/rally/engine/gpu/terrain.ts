@@ -12,6 +12,7 @@ import {
   Loop,
   max,
   min,
+  length,
   mix,
   normalGeometry,
   positionWorld,
@@ -180,11 +181,23 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       .mul(mix(num('uDepthOpen'), 1, smoothstep(0.05, 0.5, floor)))
       .toVar();
     const hollow = float(0).toVar();
+    /** The same without the sizes a pixel spans: on a face seen edge-on they would tilt every other pixel. */
+    const bumps = float(0).toVar();
     If(depth.greaterThan(0), () => {
       const hum = noise(p, 0.083, 0.83).sub(0.5).toVar();
       const tus = noise(p, 0.28, 0.29).sub(0.5).toVar();
       const clu = noise(p, 0.83, 0.51).sub(0.5).toVar();
       hollow.assign(hum.add(tus).mul(0.8).add(clu.mul(0.5)));
+      const step = max(length(g.dx), length(g.dy)).toVar();
+      const seen = (size: number) =>
+        float(1).sub(smoothstep(size * 0.25, size * 0.8, step));
+      bumps.assign(
+        hum
+          .mul(seen(3))
+          .add(tus.mul(seen(0.9)))
+          .mul(0.8)
+          .add(clu.mul(seen(0.3)).mul(0.5)),
+      );
       const gap = tus.mul(0.9).add(clu.mul(0.6)).add(hum.mul(0.4));
       const bare = depth
         .mul(w.x)
@@ -462,7 +475,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         : undefined,
       relief: {
         slope: laid.slope.mul(num('uScanRelief')) as unknown as V2,
-        height: laid.height.add(soft.mul(hollow).mul(2.4)) as unknown as F,
+        height: laid.height.add(soft.mul(bumps).mul(2.4)) as unknown as F,
         amount: shown.mul(num('uRelief')).mul(uncovered) as unknown as F,
         g,
       },
