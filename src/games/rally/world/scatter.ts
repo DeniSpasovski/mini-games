@@ -1386,11 +1386,22 @@ export class ScatterField {
         out.push(inst);
       }
     }
+    // (in slices too: a dense chunk's thousands of tufts took 10-20 ms here)
+    const drop = this.ctx.dropAt;
+    let kept = 0;
+    for (let i = 0; drop && i < out.length; i++) {
+      if (i % SLICE_CHECK === 0 && performance.now() - since > SLICE_MS) {
+        this.stats.ms += performance.now() - since;
+        yield;
+        since = performance.now();
+      }
+      if (!drop(out[i].x, out[i].z)) out[kept++] = out[i];
+    }
+    if (drop) out.length = kept;
     this.stats.ms += performance.now() - since;
     if (salt === 0) this.stats.chunks++;
     else this.stats.details++;
-    const drop = this.ctx.dropAt;
-    return drop ? out.filter((p) => !drop(p.x, p.z)) : out;
+    return out;
   }
 
   /**
