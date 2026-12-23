@@ -16,12 +16,14 @@ import {
   atomicAdd,
   atomicMin,
   atomicStore,
+  cross,
   float,
   Fn,
   If,
   instanceIndex,
   Loop,
   max,
+  normalize,
   reference,
   Return,
   storage,
@@ -56,14 +58,16 @@ import {
   pieceKeep,
   sourceOf,
   turn,
+  unturn,
   woodNode,
   type Shape,
+  type Vertex,
 } from './materials';
 
 /**
  * Near trees a piece at a time (spec: trees/Lod.md#pieces). A tree with full branches or near sprites is not a draw of its
  * whole mesh: `expand` cuts it into runs of RUN leaf cards and tube rings, and a pass over every one of those lists the
- * ones in view, thick enough to see and not thinned away. A card is 2 triangles and a ring 6 to 24, their vertices read
+ * ones in view, thick enough to see and not thinned away. A card is 2 triangles and a ring 2 to 24 by its width on the screen, their vertices read
  * out of storage buffers (`Shape`).
  */
 
@@ -75,8 +79,16 @@ const LEAF_ROOM = 160 * 1024;
 const WOOD_ROOM = 64 * 1024;
 const CARD_ROWS = 7;
 const WOOD_FLOATS = 15;
-/** Sides a tube has (trees/mesh.ts SIDES, FINE_SIDES). */
-const SIDES = [3, 4, 6, 8, 12];
+/** Sides a ring is drawn with: 2 = a flat strip turned to the camera, the rest a tube's own (trees/mesh.ts) or fewer. */
+const SIDES = [2, 3, 4, 6, 8, 12];
+/** [pixels wide, sides]: enough for a ring no wider than that; a wider one has all of its own. */
+const ENOUGH: readonly [number, number][] = [
+  [2.5, 2],
+  [7, 4],
+  [18, 6],
+];
+const trianglesOf = (sides: number): number => (sides === 2 ? 2 : sides * 2);
+const RING_ROWS = 4;
 /**
  * A ring is drawn once it is this many pixels wide, each at a number of its own between the two, and never narrower than
  * WIDE pixels: thinner, it breaks into dots (the rule the shader grass has for its stems).
@@ -129,7 +141,26 @@ function cards(g: BufferGeometry, out: Rows): number {
   return count;
 }
 
-/** Tube rings of a variant's full branches: middle + bound; first vertex, thickness (radius), sides' place, -. */
+/** Which of SIDES a tube of `sides` is drawn with at each step of ENOUGH, then whole (4 of them, 3 bits each). */
+function drawnSides(sides: number): number {
+  // (an evenly spaced choice of its own corners; none that few: all of them)
+  const fit = (most: number) =>
+    SIDES.reduce(
+      (at, n, i) => (n > 2 && n <= most && sides % n === 0 ? i : at),
+      -1,
+    );
+  let code = 0;
+  [...ENOUGH.map(([, n]) => n), sides].forEach((most, k) => {
+    const at = most === 2 ? 0 : fit(most);
+    code += (at < 0 ? SIDES.indexOf(sides) : at) << (3 * k);
+  });
+  return code;
+}
+
+/**
+ * Tube rings of a variant's full branches: middle + bound; first vertex, thickness (radius), `drawnSides`, its own sides;
+ * the middle and radius of each end.
+ */
 function rings(g: BufferGeometry, base: number, out: Rows): number {
   const p = g.getAttribute('position');
   const idx = g.index!.array;
@@ -138,32 +169,29 @@ function rings(g: BufferGeometry, base: number, out: Rows): number {
     // (trees/mesh.ts `tube`: i0, i0 + 1, i1 with i1 a ring of sides + 1 vertices on)
     const v = idx[i];
     const sides = idx[i + 2] - v - 1;
-    const n = sides + 1;
-    const mid = [0, 0, 0];
-    const half = Math.floor(sides / 2);
-    const thick =
-      Math.hypot(
-        p.getX(v) - p.getX(v + half),
-        p.getY(v) - p.getY(v + half),
-        p.getZ(v) - p.getZ(v + half),
-      ) / 2;
-    for (let q = 0; q < 2 * n; q++) {
-      mid[0] += p.getX(v + q) / (2 * n);
-      mid[1] += p.getY(v + q) / (2 * n);
-      mid[2] += p.getZ(v + q) / (2 * n);
-    }
-    let r = 0;
-    for (let q = 0; q < 2 * n; q++)
-      r = Math.max(
-        r,
-        Math.hypot(
-          p.getX(v + q) - mid[0],
-          p.getY(v + q) - mid[1],
-          p.getZ(v + q) - mid[2],
-        ),
-      );
-    out.data.push(mid[0], mid[1], mid[2], r);
-    out.data.push(base + v, thick, SIDES.indexOf(sides), 0);
+    const [a, b] = [v, v + sides + 1].map((at) => {
+      const c = [0, 0, 0];
+      let r = 0;
+      const corner = (q: number) => [
+        p.getX(at + q),
+        p.getY(at + q),
+        p.getZ(at + q),
+      ];
+      for (let q = 0; q < sides; q++)
+        corner(q).forEach((x, k) => (c[k] += x / sides));
+      for (let q = 0; q < sides; q++) {
+        const [x, y, z] = corner(q);
+        r += Math.hypot(x - c[0], y - c[1], z - c[2]) / sides;
+      }
+      return [...c, r];
+    });
+    const half = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2;
+    out.data.push(
+      ...[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+      half + Math.max(a[3], b[3]) * 1.3,
+    );
+    out.data.push(base + v, a[3], drawnSides(sides), sides);
+    out.data.push(...a, ...b);
     i += sides * 6;
     count++;
   }
@@ -261,7 +289,9 @@ export class TreePieces {
     for (let s = 0; s < slots; s++)
       info.set(
         [
-          s < styles.length ? 6 : SIDES[(s - styles.length) % SIDES.length] * 6,
+          s < styles.length
+            ? 6
+            : trianglesOf(SIDES[(s - styles.length) % SIDES.length]) * 3,
           starts[s],
         ],
         s * 2,
@@ -411,8 +441,10 @@ export class TreePieces {
       });
     };
     this.wood = each(0, (r, unit, t0, q) => {
-      const a: N = ringsB.element(unit.mul(2)).toVar();
-      const c: N = ringsB.element(unit.mul(2).add(1)).toVar();
+      const a: N = ringsB.element(unit.mul(uint(RING_ROWS))).toVar();
+      const c: N = ringsB
+        .element(unit.mul(uint(RING_ROWS)).add(uint(1)))
+        .toVar();
       const p: N = t0.xyz.add(turn(q, a.xyz.mul(t0.w))).toVar();
       const dist: N = p.sub(cam).length().max(0.3).toVar();
       const px: N = c.y.mul(2).mul(t0.w).mul(treePx).mul(this.height).div(dist);
@@ -423,11 +455,14 @@ export class TreePieces {
           .and(px.greaterThan(dice.mul(THIN[1] - THIN[0]).add(THIN[0]))),
         () => {
           const bark: N = ofB.element(r.w.mul(2).add(1)).y;
+          let step: N = uint(0);
+          for (const [most] of ENOUGH)
+            step = step.add(px.greaterThan(most).select(uint(1), uint(0)));
+          const sides: N = uint(c.z)
+            .shiftRight(step.mul(uint(3)))
+            .bitAnd(uint(7));
           put(
-            uint(styles.length)
-              .add(bark.mul(SIDES.length))
-              .add(uint(c.z))
-              .toVar(),
+            uint(styles.length).add(bark.mul(SIDES.length)).add(sides).toVar(),
             WOOD_ROOM,
             r,
             unit,
@@ -513,35 +548,68 @@ export class TreePieces {
         pieces: true,
       };
     };
-    const ring: Shape = () => {
-      const e: N = entry();
-      const mid: N = ringsB.element(e.y.mul(2)).xyz;
-      const c: N = ringsB.element(e.y.mul(2).add(1)).toVar();
-      const tree: N = e.x.bitAnd(uint(0xffffff)).mul(TREE_ROWS);
-      const t0: N = treesB.element(tree).toVar();
-      const q: N = treesB.element(tree.add(1));
-      const dist: N = t0.xyz
-        .add(turn(q, mid.mul(t0.w)))
-        .sub(cam)
-        .length();
-      // Metres of the tree a tube WIDE pixels across has from its middle to its side.
-      const least: N = dist
-        .mul(WIDE / 2)
-        .div(treePx.mul(this.height).mul(t0.w));
-      const v: N = uint(c.x).add(vertexIndex).mul(WOOD_FLOATS).toVar();
-      const f = (i: number): N => vertsB.element(v.add(uint(i)));
-      const normal: N = vec3(f(3), f(4), f(5)).toVar();
-      return {
-        position: vec3(f(0), f(1), f(2))
-          .add(normal.mul(max(least.sub(c.y), 0)))
-          .toVar(),
-        normal,
-        uv: uvOf(f(6), f(7)),
-        color: vec3(f(8), f(9), f(10)).toVar(),
-        wind: vec4(f(11), f(12), f(13), f(14)).toVar(),
-        pieces: true,
+    /** A ring drawn with `drawn` sides. */
+    const ring =
+      (drawn: number): Shape =>
+      () => {
+        const e: N = entry();
+        const row: N = e.y.mul(uint(RING_ROWS)).toVar();
+        const mid: N = ringsB.element(row).xyz;
+        const c: N = ringsB.element(row.add(uint(1))).toVar();
+        const tree: N = e.x.bitAnd(uint(0xffffff)).mul(TREE_ROWS);
+        const t0: N = treesB.element(tree).toVar();
+        const q: N = treesB.element(tree.add(1)).toVar();
+        const toCam: N = cam.sub(t0.xyz.add(turn(q, mid.mul(t0.w)))).toVar();
+        // Metres of the tree a tube WIDE pixels across has from its middle to its side.
+        const least: N = toCam
+          .length()
+          .mul(WIDE / 2)
+          .div(treePx.mul(this.height).mul(t0.w))
+          .toVar();
+        const own: N = uint(c.w).toVar();
+        const strip = drawn === 2;
+        // The ring's other end (a strip has two corners at each), and which of its own corners this one is.
+        const end: N = vertexIndex.greaterThan(uint(strip ? 1 : drawn)).toVar();
+        const k: N = strip
+          ? uint(0)
+          : vertexIndex
+              .sub(end.select(uint(drawn + 1), uint(0)))
+              .mul(own)
+              .div(uint(drawn));
+        const v: N = uint(c.x)
+          .add(end.select(own.add(uint(1)), uint(0)))
+          .add(k)
+          .mul(uint(WOOD_FLOATS))
+          .toVar();
+        const f = (i: number): N => vertsB.element(v.add(uint(i)));
+        const shape = (position: N, normal: N): Vertex => ({
+          position: position.toVar(),
+          normal,
+          uv: uvOf(f(6), f(7)),
+          color: vec3(f(8), f(9), f(10)).toVar(),
+          wind: vec4(f(11), f(12), f(13), f(14)).toVar(),
+          pieces: true,
+        });
+        if (strip) {
+          const a: N = ringsB.element(row.add(uint(2))).toVar();
+          const b: N = ringsB.element(row.add(uint(3))).toVar();
+          const here: N = end.select(b, a).toVar();
+          const look: N = normalize(unturn(q, toCam)).toVar();
+          const side: N = normalize(
+            cross(b.xyz.sub(a.xyz), look).add(vec3(1e-6, 0, 0)),
+          )
+            .mul(vertexIndex.bitAnd(uint(1)).equal(uint(1)).select(1, -1))
+            .toVar();
+          // (lit as if round: its edges face away to the sides)
+          const normal: N = normalize(look.add(side)).toVar();
+          return shape(here.xyz.add(side.mul(max(here.w, least))), normal);
+        }
+        const normal: N = vec3(f(3), f(4), f(5)).toVar();
+        return shape(
+          vec3(f(0), f(1), f(2)).add(normal.mul(max(least.sub(c.y), 0))),
+          normal,
+        );
       };
-    };
     styles.forEach((style, s) => {
       this.slots.push({ name: `leaves ${style}`, leaf: true, triangles: 2 });
       const quad = () => blank(4, [0, 1, 2, 0, 2, 3]);
@@ -560,18 +628,18 @@ export class TreePieces {
         this.slots.push({
           name: `bark ${kind} ${sides}`,
           leaf: false,
-          triangles: sides * 2,
+          triangles: trianglesOf(sides),
         });
-        const index: number[] = [];
-        for (let i = 0; i < sides; i++) {
+        const index = sides === 2 ? [0, 1, 2, 1, 3, 2] : [];
+        for (let i = 0; i < sides && sides > 2; i++) {
           const o = i + sides + 1;
           index.push(i, i + 1, o, i + 1, o + 1, o);
         }
         add(
           `${kind} ${sides}`,
           styles.length + k * SIDES.length + j,
-          blank(2 * (sides + 1), index),
-          woodNode(source, kind, ring),
+          blank(sides === 2 ? 4 : 2 * (sides + 1), index),
+          woodNode(source, kind, ring(sides)),
           'lod0',
         );
       }),

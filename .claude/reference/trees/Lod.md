@@ -25,6 +25,7 @@ On WebGPU, at medium quality and up, the near trees wear a finer shape than the 
 A fine tree whole is five to eight times the triangles of a plain one, so WebGPU does not draw it whole (`trees/gpu/pieces.ts`). A compute pass goes over the near trees' leaf cards and twig rings one by one and lists those the camera can see; one indirect draw per variant shows each list.
 
 - A piece outside the view is dropped, and so is a twig thinner than a fifth to a half of a pixel, each twig at its own width in that band so they do not vanish together. A twig that stays is never drawn narrower than about a pixel, so it does not break into dots.
+- A twig's ring has as many sides as its width on the screen needs: a flat strip turned to the camera up to 2.5 pixels, then 3 or 4 sides, 6 up to 18 pixels, and all its own past that. They are an even choice of its own corners, so nothing moves when the number changes.
 - Leaves thin out from 30 m, to 60% at the edge of the near range, by the order the sprites already thin in ([Foliage.simplification](./Foliage.md#simplification)).
 - The near range reaches past the full-detail distance to the end of its thinning: 100 m in the forest, 160 m for the first row.
 - The lists have a fixed size. When a view would overflow one, its draw stops at the end of the list; it never writes past it.

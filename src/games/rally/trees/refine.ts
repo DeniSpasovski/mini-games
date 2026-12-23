@@ -23,7 +23,7 @@ import type { SpeciesDef } from './species';
  */
 
 /** Bump when `refine` or the numbers below change what grows: the cached variants regenerate. */
-const FINE_VERSION = 2;
+const FINE_VERSION = 3;
 /** Branch triangles a fine tree may have: this many times its plain budget, up to a most. */
 const FINE_TRIANGLES: [number, number] = [6, 15000];
 /** The thinnest twig (m), and the leaf points a crown keeps at least room for. */
@@ -40,16 +40,43 @@ interface Boughs {
   open: number;
   /** Share of a limb next to the trunk without any. */
   inner: number;
+  /** Boughs along the segment each plain burst sat on the end of. */
+  along: number;
 }
 
 /** Conifers whose needle bursts turn into painted boughs. */
 const BOUGHS: Readonly<Record<string, Boughs>> = {
-  Pine: { leaf: 'bough', spriteSize: 1.25, open: 0, inner: 0 },
-  'Plantation pine': { leaf: 'bough', spriteSize: 1.1, open: 0, inner: 0 },
-  'Black pine': { leaf: 'bough', spriteSize: 1.35, open: 0, inner: 0 },
-  'Tall black pine': { leaf: 'bough', spriteSize: 0.9, open: 0, inner: 0 },
-  Hemlock: { leaf: 'fir', spriteSize: 1.35, open: 0.22, inner: 0.1 },
-  Spruce: { leaf: 'fir', spriteSize: 1.35, open: 0.12, inner: 0.08 },
+  Pine: { leaf: 'bough', spriteSize: 0.95, open: 0.1, inner: 0.15, along: 3 },
+  'Plantation pine': {
+    leaf: 'bough',
+    spriteSize: 0.9,
+    open: 0.15,
+    inner: 0.15,
+    along: 2,
+  },
+  'Black pine': {
+    leaf: 'bough',
+    spriteSize: 1,
+    open: 0.1,
+    inner: 0.2,
+    along: 3,
+  },
+  'Tall black pine': {
+    leaf: 'bough',
+    spriteSize: 0.85,
+    open: 0.2,
+    inner: 0.2,
+    along: 2,
+  },
+  'White pine': {
+    leaf: 'bough',
+    spriteSize: 0.95,
+    open: 0.45,
+    inner: 0.12,
+    along: 2,
+  },
+  Hemlock: { leaf: 'fir', spriteSize: 1.35, open: 0.22, inner: 0.1, along: 2 },
+  Spruce: { leaf: 'fir', spriteSize: 1.35, open: 0.12, inner: 0.08, along: 2 },
 };
 /**
  * A bough's length (m) by its limb's: BOUGH_LIMB[0] + BOUGH_LIMB[1] x limb, a BOUGH_TIP shorter at the limb's end, so the
@@ -60,7 +87,7 @@ const BOUGH_TIP = 0.45;
 /** The boughs at the top of the leader (m). */
 const LEADER_BOUGH = 0.45;
 
-export const isBough = (def: SpeciesDef): boolean =>
+const isBough = (def: SpeciesDef): boolean =>
   def.foliage.leaf === 'fir' || def.foliage.leaf === 'bough';
 
 /** Size of a branchlet's spray to the plain spray it stands in for. */
@@ -225,7 +252,7 @@ function boughs(
   { segments, last, pieces }: Curves,
 ): LeafPoint[] {
   const segs = sk.segments;
-  const { open, inner } = BOUGHS[def.name];
+  const { open, inner, along: rows } = BOUGHS[def.name];
   const { spriteSize } = def.foliage;
   // Each limb's length: how far its last segment ends along it.
   const reach = new Map<number, number>();
@@ -249,12 +276,12 @@ function boughs(
       return;
     }
     const limb = reach.get(s.branch)!;
-    // One where the plain burst was and one half way back along its segment. Each lies along its limb: its painted stem
+    // One where the plain burst was, the others back along its segment. Each lies along its limb: its painted stem
     // starts on the wood.
     const to = last[l.segment];
-    const from = s.parent < 0 ? to : to - pieces[l.segment] + 1;
-    for (const [k, piece] of [to, (from + to) >> 1].entries()) {
-      if (k && piece === to) return;
+    const n = s.parent < 0 ? 1 : pieces[l.segment];
+    for (let k = 0; k < Math.min(rows, n); k++) {
+      const piece = to - Math.round((k * n) / rows);
       const w = segments[piece];
       const along = (w.branchDist + len(sub(w.end, w.start))) / limb;
       const drop = unit(mix32(seed ^ 0xb0, li + k * count));

@@ -142,7 +142,7 @@ const vWorld: N = varyingProperty('vec3', 'vTreeWorld');
 
 export const turn = (q: N, v: N): N =>
   v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
-const unturn = (q: N, v: N): N => turn(vec4(q.xyz.negate(), q.w), v);
+export const unturn = (q: N, v: N): N => turn(vec4(q.xyz.negate(), q.w), v);
 const hash = (p: N, k: N): N => dot(p, k).sin().mul(43758.5453).fract();
 const saturate = (x: N): N => x.clamp(0, 1);
 

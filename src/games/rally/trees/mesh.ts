@@ -1,4 +1,10 @@
-import { atlasShape, atlasUv, CLUSTER_IMAGES, SPRAY_BASE } from './leaftex';
+import {
+  atlasShape,
+  atlasUv,
+  CLUSTER_IMAGES,
+  SPRAY_BASE,
+  type LeafStyle,
+} from './leaftex';
 import {
   cross,
   GOLDEN,
@@ -15,7 +21,6 @@ import {
   unit,
   type V3,
 } from './math';
-import { isBough } from './refine';
 import { segmentDir, type LeafPoint, type Skeleton } from './skeleton';
 import type { SpeciesDef } from './species';
 
@@ -691,13 +696,13 @@ const SPRAY_GROW = 1.15;
 const SPRAY_SPLAY = 0.55;
 const SPRAY_DROOP = 0.18;
 
-/** A conifer's flat bough hangs a little below its limb's line. */
-const BOUGH_DROOP = 0.12;
+/** How far a conifer's flat bough hangs below its limb's line: a pine's shoots turn up. */
+const BOUGH_DROOP = { fir: 0.12, bough: -0.22 };
 
 /** The way the spray of leaf point `l` grows: along its twig, splayed round it, drooping; a bough along its limb. */
-function sprayHeading(l: LeafPoint, jitter: number, bough: boolean): V3 {
-  if (bough)
-    return norm([l.heading[0], l.heading[1] - BOUGH_DROOP, l.heading[2]]);
+function sprayHeading(l: LeafPoint, jitter: number, leaf: LeafStyle): V3 {
+  if (leaf === 'fir' || leaf === 'bough')
+    return norm([l.heading[0], l.heading[1] - BOUGH_DROOP[leaf], l.heading[2]]);
   const left = cross(l.heading, l.up);
   const phi = l.index * GOLDEN + jitter * 0.9;
   const side = madd(scale(l.up, tcos(phi)), left, tsin(phi));
@@ -757,7 +762,7 @@ function sprites(
       (atlas.aligned ? SPRAY_GROW * atlas.grow : 1);
     // A spray grows along its heading from the twig; a round burst has none.
     const heading = atlas.aligned
-      ? sprayHeading(l, r(3) - 0.5, isBough(def))
+      ? sprayHeading(l, r(3) - 0.5, def.foliage.leaf)
       : null;
     // Needle bursts sit along the twig behind its tip; a spray's stem starts on its leaf point and grows out; bunches
     // around it.
