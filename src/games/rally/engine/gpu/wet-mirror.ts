@@ -17,7 +17,6 @@ import {
   Fn,
   If,
   int,
-  ivec2,
   length,
   log2,
   Loop,
@@ -34,7 +33,6 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { gradientNoise } from '../../../../shared/gpu/hooks';
 import { ACES_IN_INV, ACES_OUT_INV } from '../world-shading';
 import { own, ScreenPass } from './pass';
 import type { F, V2, V3, V4 } from './world';
@@ -50,8 +48,9 @@ import type { F, V2, V3, V4 } from './world';
 /** The kept picture: the same size on every screen (a road's reflection is never sharp), so nothing is bound anew. */
 const WIDTH = 960;
 const HEIGHT = 540;
-/** Steps along the mirrored ray, halvings of the one that hit, and how far the ray goes (m). */
+/** Steps along the mirrored ray (a puddle's: finer), halvings of the one that hit, and how far the ray goes (m). */
 const STEPS = 20;
+const FINE_STEPS = 32;
 const REFINE = 4;
 const REACH = 160;
 /** Brightest light kept: one lamp's core would sparkle in every ripple. */
@@ -59,7 +58,6 @@ const CAP = 24;
 
 type Picture = {
   sample(uv: unknown): { level(l: unknown): V4 };
-  load(p: unknown): V4;
   value: Texture;
 };
 
@@ -128,27 +126,17 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
             float(1).div(w),
           ) as unknown as V3;
         };
+        // (a little smeared: the gaps between a crown's leaves would flicker)
         const depth = (uv: V2): F =>
-          float(1).div(
-            max(
-              map.load(
-                ivec2(
-                  clamp(
-                    uv.mul(vec2(WIDTH, HEIGHT)),
-                    vec2(0),
-                    vec2(WIDTH - 1, HEIGHT - 1),
-                  ),
-                ),
-              ).a,
-              1e-5,
-            ),
-          ) as unknown as F;
+          float(1).div(max(map.sample(uv).level(2.5).a, 1e-5)) as unknown as F;
         // What stands close to the water is sharp in it, what is far is smeared by the roughness.
         const level = (z: F) =>
           mix(blur, blur * 0.35, float(1).div(abs(z.sub(s.z)).mul(0.3).add(1)));
         const edge = (uv: V2) =>
           smoothstep(0, 0.06, min(uv.x, float(1).sub(uv.x))).mul(
-            smoothstep(0, 0.08, min(uv.y, float(1).sub(uv.y))),
+            smoothstep(0, 0.2, uv.y).mul(
+              smoothstep(0, 0.08, float(1).sub(uv.y)),
+            ),
           );
         // The part of the way that is on the screen.
         const [s, e] = [at(float(0) as never), at(float(1) as never)];
@@ -158,7 +146,7 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
           0,
         );
         const end = min(min(room.x, room.y), 1).toVar();
-        const step = end.div(STEPS).toVar();
+        const step = end.div(soft ? STEPS : FINE_STEPS).toVar();
         if (soft) {
           // (as wide as the steps are apart, or the gaps between them show)
           const least = log2(
@@ -208,10 +196,10 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
           out.assign(vec4(sum.div(max(sure, 1e-3)), sure));
           return;
         }
-        const k = step.mul(gradientNoise().mul(0.6).add(0.4)).toVar();
+        const k = step.toVar();
         const hit = float(0).toVar();
         const before = s.z.toVar();
-        Loop(STEPS, () => {
+        Loop(FINE_STEPS, () => {
           const q = at(k as unknown as F).toVar();
           const behind = q.z.sub(depth(q.xy as unknown as V2)).toVar();
           // Behind what is seen there, and not further than this step went or the thing is thick.
@@ -220,7 +208,7 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
               .greaterThan(q.z.mul(0.004).add(0.03))
               .and(
                 behind.lessThan(
-                  max(abs(q.z.sub(before)).mul(1.5), q.z.mul(0.02).add(0.4)),
+                  max(abs(q.z.sub(before)).mul(1.5), q.z.mul(0.3).add(0.4)),
                 ),
               ),
             () => {

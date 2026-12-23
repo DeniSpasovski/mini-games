@@ -397,7 +397,7 @@ export function wetPhysical(node: NodeMaterial): void {
         true,
         0.6,
       );
-    show(normalView as unknown as V3, pool as unknown as F, 0.8, false, 1);
+    show(normalView as unknown as V3, pool as unknown as F, 1, false, 1);
   });
   lightEnd.set(node, end);
 }

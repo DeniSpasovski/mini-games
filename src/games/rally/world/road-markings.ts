@@ -255,6 +255,12 @@ function paintMesh(
       polygonOffsetUnits: -10,
     }),
   );
+  // Rain: as wet as the road under it, its puddles run on over the paint.
+  m.material.defines = {
+    ...m.material.defines,
+    RALLY_WET: 0.15,
+    RALLY_PUDDLES: 1,
+  };
   m.receiveShadow = true;
   m.matrixAutoUpdate = false;
   return m;
