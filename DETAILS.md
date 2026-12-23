@@ -69,6 +69,9 @@ What goes wrong silently:
 - `texture(t).onObjectUpdate(f)` never reaches the shader, which reads the node's copies (`sample`, `load`): `liveTexture`.
 - A lookup is compiled for the first texture it sees: a placeholder needs the filter of the real one.
 - A clear takes the whole target whatever the viewport, and row 0 of a render target is the top.
+- A shader stage reads 12 uniform buffers at most and every `uniformArray` is one: lists used together share one
+  (`headLists` in rally `engine/gpu/cars.ts`). One too many and the object is not drawn, with a console error.
+- `.level(0)` on a map with mipmaps shimmers far away: pass the pixel's footprint (`pixelOf`, rally `engine/gpu/world.ts`).
 - A shader that compiles while drawing skips the object for some frames: draw it behind the loading screen (`drawWhole` for
   a picture that is kept).
 
