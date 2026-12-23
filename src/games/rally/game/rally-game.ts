@@ -297,9 +297,16 @@ const EXPORT_SETTLE_MAX = 600;
  */
 const DUSTY = 4;
 const RAIN_FAST_WIPE = 5;
-/** The sky light by place (world/sky-grid.ts): not on low (phones); `?skygrid=off` to compare. */
-const skyGridOn = (q: QualitySettings): boolean =>
-  q.name !== 'low' && urlParam('skygrid') !== 'off';
+/**
+ * The sky light by place (world/sky-grid.ts): not on low (phones), nor on a GPU with the fewest varyings WebGL 2 allows
+ * (15: the grid's two more do not fit); `?skygrid=off` to compare.
+ */
+const skyGridOn = (q: QualitySettings, r: WebGLRenderer): boolean => {
+  if (q.name === 'low' || urlParam('skygrid') === 'off') return false;
+  if (isGpu(r)) return true;
+  const gl = r.getContext();
+  return gl.getParameter(gl.MAX_VARYING_VECTORS) > 15;
+};
 
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
@@ -493,11 +500,12 @@ export class RallyGame {
     private container: HTMLElement,
     readonly opts: GameOptions,
   ) {
-    if (skyGridOn(opts.quality)) enableSkyGrid();
     this.renderer = createRenderer(container, opts.quality);
-    // three counts a vertex shader's textures against the fragment shader's limit: leave room for the grid's one.
-    if (skyGridOn(opts.quality) && !isGpu(this.renderer))
-      this.renderer.capabilities.maxTextures++;
+    if (skyGridOn(opts.quality, this.renderer)) {
+      enableSkyGrid();
+      // three counts a vertex shader's textures against the fragment shader's limit: leave room for the grid's one.
+      if (!isGpu(this.renderer)) this.renderer.capabilities.maxTextures++;
+    }
     setCropAntialias(opts.quality.antialias);
     setVineAntialias(opts.quality.antialias);
     void bakeCropCards(this.renderer);
@@ -773,7 +781,7 @@ export class RallyGame {
       // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
       this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
     );
-    if (skyGridOn(q))
+    if (skyGridOn(q, this.renderer))
       this.skyGrid = new SkyGrid(
         this.renderer,
         this.world,
@@ -2630,7 +2638,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     );
     // Shadow box ahead of the camera (where the player looks), not centred on the car.
     this.placeShadows(this.renderPos, dir);
-    this.groundAO?.rehearse(this.streamer.rehearsing);
+    if (gpuBackend()) this.groundAO?.rehearse(this.streamer.rehearsing);
     this.groundAO?.update(
       this.scene,
       this.renderPos.x,

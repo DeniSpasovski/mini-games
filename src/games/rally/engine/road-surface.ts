@@ -381,7 +381,10 @@ export function applyRoadSurface(
       normal: s.normal,
       length: ROAD_SURFACE_LEN[id],
       junction: js && {
-        set: junctionLayers(junction!, js, id, s),
+        // (made when a shader asks for it: many roads never meet another surface)
+        get set() {
+          return junctionLayers(junction!, js, id, s);
+        },
         length: jLen.value,
       },
       patches: patch.value,
