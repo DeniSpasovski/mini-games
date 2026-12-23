@@ -55,14 +55,14 @@ const BRAKES: BrakeSet = {
     diameter: 0.283,
     thickness: 0.026,
     pad: 'road',
-    clamp: 10500,
+    clamp: 15200,
   },
   rear: {
     type: 'solid',
     diameter: 0.247,
     thickness: 0.009,
     pad: 'road',
-    clamp: 3400,
+    clamp: 4900,
   },
 };
 

@@ -1379,6 +1379,7 @@ export class RallyGame {
 
   private gaugeState: TyreGaugeState = {
     temps: [0, 0, 0, 0],
+    surfaces: [0, 0, 0, 0],
     window: TYRES.mixed.temp,
     brakes: [0, 0, 0, 0],
     discs: [0, 0, 0, 0],
@@ -1394,7 +1395,8 @@ export class RallyGame {
     const g = this.gaugeState;
     const temps = g.temps as number[];
     v.wheels.forEach((w, i) => {
-      temps[i] = w.temp;
+      temps[i] = w.coreTemp;
+      (g.surfaces as number[])[i] = w.surfaceTemp;
       (g.brakes as number[])[i] = brakeLevel(w.brakeTemp, w.brake);
       (g.discs as number[])[i] = w.brakeTemp;
     });

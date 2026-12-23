@@ -399,6 +399,29 @@ export class Acc {
   }
 }
 
+/**
+ * Paving draped on the ground (`Network.drape`) is lit as that ground: a sliver across a small step in it stands nearly
+ * on edge, and its own normal drew it as a dark notch.
+ */
+function lightAsGround(
+  g: BufferGeometry,
+  ground: (x: number, z: number) => number,
+): void {
+  const pos = g.getAttribute('position');
+  const nor = g.getAttribute('normal');
+  // (the slope over a few metres: a step in the ground shades no darker than the ground round it)
+  const e = 2;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    if (Math.abs(pos.getY(i) - ground(x, z)) > 0.1) continue;
+    const dx = (ground(x + e, z) - ground(x - e, z)) / (2 * e);
+    const dz = (ground(x, z + e) - ground(x, z - e)) / (2 * e);
+    const l = Math.hypot(dx, 1, dz);
+    nor.setXYZ(i, -dx / l, 1 / l, -dz / l);
+  }
+}
+
 /** The network's own materials (`materials`). */
 type NetMatId = Exclude<MatId, `road:${string}` | `roadj:${string}`>;
 
@@ -676,7 +699,7 @@ export class Tiles {
     if (!a) this.map.set(k, (a = new Acc()));
     return a;
   }
-  build(group: Group): void {
+  build(group: Group, ground?: (x: number, z: number) => number): void {
     const m = materials();
     for (const acc of this.gravels.values()) {
       const mesh = acc.build();
@@ -696,6 +719,7 @@ export class Tiles {
               : m[id as NetMatId],
           );
       if (!mesh) continue;
+      if (ground) lightAsGround(mesh.geometry, ground);
       mesh.name = `net:${id}`;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
       if (
