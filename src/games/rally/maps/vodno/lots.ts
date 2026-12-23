@@ -66,6 +66,38 @@ const TRAIL_FALL = 3;
  * the land past their far ends ~2 m under their road ends): their frontage, extrapolated past the road's end, had them
  * climb 3-4 m to the far end and stand 5 m over the park there. A slant from local x 20 to their far ends (x 63), m.
  */
+/** A frontage line (x, z, ...) as a smooth curve through its points, about 1.5 m apart (Catmull-Rom). */
+function curve(pts: number[]): number[] {
+  const n = pts.length / 2;
+  const at = (i: number, c: 0 | 1): number =>
+    pts[Math.min(n - 1, Math.max(0, i)) * 2 + c];
+  const out: number[] = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const len = Math.hypot(at(i + 1, 0) - at(i, 0), at(i + 1, 1) - at(i, 1));
+    const steps = Math.max(1, Math.round(len / 1.5));
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      for (const c of [0, 1] as const) {
+        const [p0, p1, p2, p3] = [-1, 0, 1, 2].map((d) => at(i + d, c));
+        out.push(
+          p1 +
+            0.5 *
+              t *
+              (p2 -
+                p0 +
+                t *
+                  (2 * p0 -
+                    5 * p1 +
+                    4 * p2 -
+                    p3 +
+                    t * (3 * (p1 - p2) + p3 - p0))),
+        );
+      }
+    }
+  }
+  out.push(at(n - 1, 0), at(n - 1, 1));
+  return out;
+}
 const srednoTilt = (lift: number): PadDef['tilt'] => ({
   from: toWorld(SREDNO_LOT, 20, 0) as [number, number],
   to: toWorld(SREDNO_LOT, 63, 0) as [number, number],
@@ -253,15 +285,15 @@ export const LOT_PADS: PadDef[] = [
   },
   {
     // The strip of land between the two lots, levelled with them (left at its own height it stood ~0.8 m above both
-    // by the road, a kerbed ramp off the road's edge; the real one is flush): from the road (clipped to its clearance)
-    // to the lots' west line.
+    // by the road, a kerbed ramp off the road's edge; the real one is flush): from the road's centre line (past it the
+    // pad dug the bank across the road down to the road's level) to the lots' west line.
     name: 'sredno_between',
     polygon: (
       [
-        [-75, SREDNO_BANDS.low[1] - 0.5],
+        [-22, SREDNO_BANDS.low[1] - 0.5],
         [LOT_WEST_X, SREDNO_BANDS.low[1] - 0.5],
         [LOT_WEST_X, SREDNO_BANDS.top[0] + 0.5],
-        [-75, SREDNO_BANDS.top[0] + 0.5],
+        [-33, SREDNO_BANDS.top[0] + 0.5],
       ] as const
     ).flatMap(([x, z]) => toWorld(SREDNO_LOT, x, z)),
     blend: 3,
@@ -280,10 +312,11 @@ export const LOT_PADS: PadDef[] = [
     blend: 6,
     // (level across the bent road, not across its chord: on the 10 % climb the chord's skew tilted the lot off the road)
     bend: true,
-    frontage: [
+    // (closely spaced: over the wide lot inside the road's bend, each corner of a coarse line was a step across it)
+    frontage: curve([
       528.8, -324.4, 514.5, -319.9, 500, -316, 485.3, -313.1, 470.3, -312.6,
       455.7, -315.7,
-    ],
+    ]),
     // (the road falls toward it here: its edge ~10 cm under the centre line, the slab's top meets that edge)
     lift: PAD_LIFT + 0.12,
     tilt: srednoTilt(-4.9),
