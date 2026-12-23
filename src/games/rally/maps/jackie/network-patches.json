@@ -789,5 +789,217 @@
     "edge": "126076996.0",
     "side": 0,
     "note": "the Austin St bore: no verge along its wall"
+  },
+  {
+    "op": "setSidewalk",
+    "edge": "46869121.0",
+    "sides": "left",
+    "note": "Cypress Ave along the parkway: a fence and the grass bank at its south curb, no sidewalk (2024 NYS orthophoto)"
+  },
+  {
+    "op": "setSidewalk",
+    "edge": "46869121.1",
+    "sides": "left",
+    "note": "Cypress Ave along the parkway: a fence and the grass bank at its south curb, no sidewalk (2024 NYS orthophoto)"
+  },
+  {
+    "op": "setSidewalk",
+    "edge": "46869121.2",
+    "sides": "left",
+    "note": "Cypress Ave along the parkway: a fence and the grass bank at its south curb, no sidewalk (2024 NYS orthophoto)"
+  },
+  {
+    "op": "setSidewalk",
+    "edge": "46869121.3",
+    "sides": "left",
+    "note": "Cypress Ave along the parkway: a fence and the grass bank at its south curb, no sidewalk (2024 NYS orthophoto)"
+  },
+  {
+    "op": "setSidewalk",
+    "edge": "46869121.4",
+    "sides": "left",
+    "note": "Cypress Ave along the parkway: a fence and the grass bank at its south curb, no sidewalk (2024 NYS orthophoto)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "1550647445.1",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "198924606.0",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "198924606.1",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "198924606.2",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "198924606.3",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "198924606.4",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "198924607.0",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "497155092.1",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "497155092.2",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "497155092.3",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "497155092.4",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "732709802.0",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "732709802.1",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "732709802.2",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "732709802.3",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "732709802.4",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "861126992.0",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "861126993.0",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "911120622.0",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "945688302.1",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "676680897.1",
+    "fwd": 1,
+    "back": 1,
+    "note": "Jamaica Ave: one lane each way and parking at both curbs, about 12.4 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "676680897.2",
+    "fwd": 1,
+    "back": 1,
+    "note": "Jamaica Ave: one lane each way and parking at both curbs, about 12.4 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "676680897.3",
+    "fwd": 1,
+    "back": 1,
+    "note": "Jamaica Ave: one lane each way and parking at both curbs, about 12.4 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "676680897.4",
+    "fwd": 1,
+    "back": 1,
+    "note": "Jamaica Ave: one lane each way and parking at both curbs, about 12.4 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "676680897.5",
+    "fwd": 1,
+    "back": 1,
+    "note": "Jamaica Ave: one lane each way and parking at both curbs, about 12.4 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "setLanes",
+    "edge": "861126993.1",
+    "fwd": 1,
+    "back": 1,
+    "note": "Myrtle Ave: one lane each way and parking at both curbs, about 11 m curb to curb (2024 NYS orthophoto, NYC planimetric)"
   }
 ]
