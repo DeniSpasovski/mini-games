@@ -1,3 +1,4 @@
+import { worldNow } from '../engine/world-clock';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -879,7 +880,7 @@ export class TreeRenderer {
    */
   update(camera: PerspectiveCamera, steady: Vector3 = camera.position): void {
     this.endFrameStats();
-    const now = performance.now() / 1000;
+    const now = worldNow() / 1000;
     const dt = this.lastNow < 0 ? 0 : Math.min(0.1, now - this.lastNow);
     this.lastNow = now;
     this.time += dt;

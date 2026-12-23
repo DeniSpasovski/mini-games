@@ -1,3 +1,4 @@
+import { worldNow } from '../engine/world-clock';
 import {
   BoxGeometry,
   BufferAttribute,
@@ -98,7 +99,7 @@ export function* aerialwayMeshJob(
     mesh.frustumCulled = false;
     placeCabins(mesh, lay, 0, dummy);
     mesh.onBeforeRender = () =>
-      placeCabins(mesh, lay, performance.now() / 1000, dummy);
+      placeCabins(mesh, lay, worldNow() / 1000, dummy);
     group.add(mesh);
   }
   return group;

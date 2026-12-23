@@ -60,6 +60,36 @@ function workers(): WorkerPool<TerrainAnswer> {
   return pool;
 }
 
+/** Jobs the worker holds at once: one to work on and the next, so it never waits for this thread. */
+const IN_HAND = 2;
+interface Waiting {
+  job: object;
+  small: boolean;
+  done: (r: TerrainAnswer | null) => void;
+}
+const waiting: Waiting[] = [];
+let inHand = 0;
+
+/**
+ * Hands the worker its next jobs. Grass tiles go first: a few ms each, but behind a map's slow ground tiles (0.1 s and
+ * more) they came after the car had passed.
+ */
+function next(): void {
+  while (inHand < IN_HAND && waiting.length) {
+    const grass = waiting.findIndex((w) => w.small);
+    const [w] = waiting.splice(Math.max(0, grass), 1);
+    inHand++;
+    const sent = workers().post(w.job, [], (r) => {
+      inHand--;
+      next();
+      w.done(r);
+    });
+    if (sent) continue;
+    inHand--;
+    w.done(null);
+  }
+}
+
 /**
  * Terrain builds in a worker for one stage (TerrainRenderer `jobs`): `ready` once the worker has built its world (the
  * page samples inline until then, and for good after a worker failure). Each call's `done` gets the answer, or null.
@@ -76,11 +106,19 @@ export class TerrainJobs {
     if (!sent) this.failed = true;
   }
 
-  private send(job: object, done: (r: TerrainAnswer | null) => void): boolean {
+  private send(
+    job: object,
+    done: (r: TerrainAnswer | null) => void,
+    small = false,
+  ): boolean {
     if (this.failed) return false;
-    const sent = workers().post({ ...job, scope: this.scope }, [], done);
-    if (!sent) this.failed = true;
-    return sent;
+    if (!workers().available) {
+      this.failed = true;
+      return false;
+    }
+    waiting.push({ job: { ...job, scope: this.scope }, small, done });
+    next();
+    return true;
   }
 
   chunk(
@@ -97,7 +135,7 @@ export class TerrainJobs {
     window: GrassWindow,
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
-    return this.send({ kind: 'grass', tx, tz, window }, done);
+    return this.send({ kind: 'grass', tx, tz, window }, done, true);
   }
 
   tile(

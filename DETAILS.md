@@ -63,8 +63,8 @@ Rally's trees need compute passes: a browser without WebGPU gets `WebGLRenderer`
   shadows as WebGL has them), `renderer.ts` (three's habits that make a drive stutter, undone), `instancing.ts` (instances and
   the limit of 8 vertex buffers), `shell.ts` (`ShaderMaterial` counterparts, live uniforms and textures), `hooks.ts`.
 - **Shared shaders**: shaders are built per kind of target, so the effects' picture passes for the canvas (`shareScreen`, rally
-  `engine/gpu/output.ts`): with a kind of its own an effect that starts mid-drive builds every shader again. A lookup's `grad` takes
-  `lookupSteps`, not `dFdx` / `dFdy` (dearer for the graphics card).
+  `engine/gpu/output.ts`): with a kind of its own an effect that starts mid-drive builds every shader again. The `grad` of a
+  lookup on a large surface takes `lookupSteps`, not `dFdx` / `dFdy` (dearer for the graphics card).
 - **Still scenery in rally** skips three's work per object: `engine/gpu/unchanged.ts` issues a draw as it was while nothing about it
   changed, `recorded.ts` plays runs of such draws from render bundles (the shadow pass too), `batches.ts` lists what a
   `BatchedMesh` shows. `__rally.renderer.unchanged.on` / `.unchanged.recorded.on` switch them for a comparison.

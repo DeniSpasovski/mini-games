@@ -194,7 +194,8 @@ Stage times (▶ on a run with a replay, "Replays on this device" list) or by UR
 - **UI** (`replay-ui.ts`, `replay.css`; STYLEGUIDE "Replay"): camera plate, timeline with split marks, transport, speed 0.25-2x, camera picker (a dropdown
   under 1360 px), Save (name; an inactive "Saved" once named, absent for a replay opened from the menu: rename it in Stage times), Clean feed, Export, Exit (back to results, or the menu for a URL replay).
 - **Export** (`export.ts`, `audio-tape.ts`, `RallyGame.exportReplay`): a section (amber handles on the timeline, `I` / `O` at the
-  playhead) at 720p / 1080p / 1440p / 4K, 60 fps, rendered offline frame by frame at exactly that size, so no frame is dropped on a slow machine.
+  playhead) at 720p / 1080p / 1440p / 4K, 60 fps, rendered offline frame by frame at exactly that size, so no frame is dropped on a slow machine; wind, clouds and flags
+  take the frame's step too (`engine/world-clock.ts`).
   MP4 at Standard / High / Maximum quality: WebCodecs H.264 (else HEVC / VP9 / AV1) at a fixed quantizer (else a constant 25 / 50 / 100 Mbps at
   1080p, scaled by pixels), muxed by Mediabunny (loaded on the first export). Chrome / Edge ask where to save first and write while it renders;
   elsewhere the MP4 downloads at the end. The sound is the same synth on an OfflineAudioContext fed what each frame told the live one. Before the section (not in the file) the camera
@@ -398,17 +399,17 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `crop` grow only there (`TerrainGenerator.cropAt`, not within 0.8 m of a parcel edge). Wheat is green and short in spring, ripe in summer and gone in autumn
   (stubble tint): 1 m card patches to 90 m, at least 2 m clear of the stage road. Corn (`corn`, `corn_row`; no stage grows it yet) grows in rows 0.75 m apart
   along the strips (`rows.fields`). Both are CC BY Sketchfab models (`THIRD-PARTY.md`) baked by `scripts/crops/bake-crops.py` into `crop-models.data.ts`;
-  `bakeCropCards` (`engine/crops.ts`) renders the cards once per page, 4 variants each with its own mix of plant heights. The cards
+  `bakeCropCards` (`engine/crops.ts`) renders the cards once per page, 4 variants each. The cards
   are vertex-lit (`groundLitCard` on a lambert material, `engine/world-shading.ts`): clouds, the hills' light, canopy and sky light at the vertices, only the
-  shadow maps and the fog per pixel (a field is card over card). Near
+  shadow maps and the fog per pixel. Near
   detail is chosen by road distance, never camera distance (catalog `nearRoad`, `nearBoost`): grass is denser within `NEAR_BOOST_ROAD` m of the stage road and is crossed cards at
-  every distance, so nothing swaps or fills in as the car drives on.
+  every distance.
 - **Grass, weeds, reeds** (`engine/grass.ts`, `assets/builders/vegetation.ts`): crossed cards cut from seven atlases (`engine/plants/*.webp`, coverage mips)
   that `scripts/plants/bake-plants.mjs` renders from CC0 Poly Haven plant models (green / dry / spring grass tufts, the weed margin, nettles `tall_weeds`) and
   CC BY Sketchfab models by Nicholas-3D (reed beds and cattails `reeds`; `--sheets reeds` rebakes only that sheet; credits in `THIRD-PARTY.md` and About), and the woods' ferns (`fern`,
   `fern_autumn` = dead bracken toned by `pack.py` `bracken()`) from the CC0 Poly Haven Fern 02.
   Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), its bank line following the land, earth in the bed and grass on the banks (no slope rock, no bare lip strip); on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed reed cards rooted bank to bank in bands of tall and short stems with open gaps, no solid fill, two rows of cards along its sides, ends sloping into the ditch but standing full height against a stage-road bridge, its top never above the ditch lips, gaps by `cover`, only within `reach` of the stage road, the cards faded out by 100 m, where a far bed of five card rows per ditch at twice the step takes over to 360 m); a ditch keeps its own V under a stage-road bridge (no street-clearance pit); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Ajvatovci `canalGrowth` (`maps/ajvatovci/map.ts`): reeds by season (`reeds` summer, `reeds_dry` the November stand, `reeds_old` + `reeds_young` spring; sheets `reeds-autumn` / `reeds-winter` recoloured per texel by `scripts/plants/bake-seasons.py`), a few cattails, the weedy bank (nettles, `rust_weeds` dead docks in autumn, saplings, bushes, bramble, cut branches), short grass on the track side and a row of `spoil_heap` dredging heaps and branch piles beyond the track. Murky water: `environment.waterMurk` (world/water-mesh.ts).
-  `SHEET_GAIN` brings each sheet into the measured colour bands (cards and blade strips alike; a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`); a sheet that fails to load is logged and drawn as plain blades. Grass is placed on a low-discrepancy sequence per chunk (even cover with a few bald spots; `?carpet=0` = random); `MapDef.grassCover` thins it, and sets the shader grass per map: `turf` (short grass: height, cover, tufts, another one on high ground), `mown` (low strip beside the road), `mix` (forbs, flowers, spikes, uneven clumps, `fine` stems). Galichica: a grazed top; Ajvatovci: low bunches; Rattler: tall and mixed. `?farmottle=0`: no far-ground patches. Trials: `?shadergrass=1` = turf in the near ground shader (`world/shader-grass.ts`), tall grass, wheat, reeds and cattails over the near tiles lifted to their tops (`world/shader-plants.ts`), no cards; `?grassx=<n>` density (above 1: within 20 m of the road); `?grasstone=r,g,b`, `?groundgrass=rrggbb` colours. Rattler's verge: `green_weeds` and `flower_weeds` (sheet `weeds-flower`, `scripts/plants/bake-seasons.py`), reeds and cattails at the finish.
+  `SHEET_GAIN` brings each sheet into the measured colour bands (cards and blade strips alike; a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`); a sheet that fails to load is logged and drawn as plain blades. Grass is placed on a low-discrepancy sequence per chunk (bald spots kept; `?carpet=0` = random); `MapDef.grassCover` thins it, and sets the shader grass per map: `turf` (short grass: height, cover, tufts, another one on high ground), `mown` (low strip beside the road), `mix` (forbs, flowers, spikes, uneven clumps, `fine` stems). `?farmottle=0`: no far-ground patches. Trials: `?shadergrass=1` = turf in the near ground shader (`world/shader-grass.ts`), tall grass, wheat, reeds and cattails over the near tiles lifted to their tops (`world/shader-plants.ts`), no cards; `?grassx=<n>` density (above 1: within 20 m of the road); `?grasstone=r,g,b`, `?groundgrass=rrggbb` colours. Rattler's verge: `green_weeds` and `flower_weeds` (sheet `weeds-flower`, `scripts/plants/bake-seasons.py`), reeds and cattails at the finish.
   Meadow patches (`world/meadow-patches.ts`, catalog `patches`): a seeded noise field makes the grass yellower / paler or deeper green in 5-30 m
   drifts (per-instance colour over the fine `tint` jitter) and picks the variant (0 = the drier look). `tall_grass` = knee-high seeding grass (the
   scans drawn tall, straw stalks, a green base in the lush patches) on uncut verges and in fallow stands, summer and autumn (`seedingGrass`, `maps/shared/seasonal-grass.ts`).
@@ -1151,7 +1152,7 @@ tools/        dev-only builders (stage cards)
 pages/        entry points listed in game.json; debug/ = tool page shell
 ```
 
-- **Lost WebGL context** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
+- **Lost WebGL context or WebGPU device** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
   far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
 - **WebGPU** (`?renderer=webgpu`, `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
@@ -1225,8 +1226,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 **GPU**
 
-- The sky is drawn last, at the far plane, so covered pixels skip it. Nothing opaque may count on the sky being under it
-  (the horizon backdrop's `depthPush` in world/horizon.ts).
+- The ground draws after all that stands on it (`GROUND_ORDER`), the sky last, at the far plane: covered pixels skip them. Nothing
+  opaque may count on either being under it (the horizon backdrop's `depthPush` in world/horizon.ts).
 - Trees are about half the GPU frame (crown-proxy shadows, impostors, leaf sprites). How they are drawn, their levels,
   fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
   [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)).
@@ -1246,8 +1247,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   40 m, the stage's reset distance, and 15 m of rows.
 - Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`adaptScale`) steps down only while the GPU falls
   behind, stops when a step saved under 5 % and waits longer after each step up that did not hold. A step lands before
-  the frame renders (a resize clears the canvas: after the render it showed a black frame). Not the default: each step is
-  a resize hitch.
+  the frame renders (a resize clears the canvas). It resizes the canvas, or with an effect on draws a smaller part of the
+  post target (`setRenderScale`): turning that target on for the scale alone compiles every shader again.
 
 **Streaming and distances**
 
@@ -1294,7 +1295,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   slab cut) and coarse tiles (`terrain-samples.ts`). The page samples inline until it is ready and for a near tile whose
   answer is late, and behind a loading screen (`LOADING_MS`) on a map without the low-detail ground below: a restart never opens
   with holes. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
-  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
+  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It gets two jobs at a time, the WebGPU grass's tiles first, and builds the ground ahead of
   the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
   roads opened as on the coarse tiles, sampled by the worker in strips nearest the start first). A chunk is left out of
