@@ -321,6 +321,7 @@ export const fiestaLivery: CarAtlas = {
       second: near.shade,
       third: far.shade,
       motif: 'peaks',
+      suit: 'mountains',
     };
   },
 };

@@ -636,6 +636,7 @@ export const citroenC4Livery: CarAtlas = {
         second: SWEEP.red,
         third: SWEEP.grey,
         motif: 'slant',
+        suit: 'wedges',
       };
     if (info.design === 'blend')
       return {
@@ -643,8 +644,15 @@ export const citroenC4Livery: CarAtlas = {
         second: BLEND.blue,
         third: BLEND.yellow,
         motif: 'split',
+        suit: 'white-roof',
       };
     const { red, blue } = blocks(info);
-    return { main: red, second: blue, third: WHITE, motif: 'split' };
+    return {
+      main: red,
+      second: blue,
+      third: WHITE,
+      motif: 'split',
+      suit: 'disc',
+    };
   },
 };
