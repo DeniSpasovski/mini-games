@@ -1363,14 +1363,16 @@ export class Environment {
       const k = (this.def.fogBrightness ?? 0.62) / Math.max(1e-6, lum);
       done(new Color().setRGB(sum[0] * k, sum[1] * k, sum[2] * k));
     };
-    // Faces +X, -X, +Z, -Z; CubeCamera's side faces are drawn upside down, so the sky is below the middle row.
+    // Faces +X, -X, +Z, -Z; CubeCamera's side faces are drawn upside down, so the sky is below the middle row (WebGL's
+    // first row is the bottom one, WebGPU's the top one).
     const faces = [0, 1, 4, 5];
+    const y = isGpu(this.renderer) ? n / 2 : n / 2 - rows;
     const read = (face: number) =>
       readPixels(
         this.renderer,
         cube,
         0,
-        n / 2 - rows,
+        y,
         n,
         rows,
         new Uint16Array(n * rows * 4),
@@ -1386,15 +1388,7 @@ export class Environment {
     // (WebGL reads at once: no frame with the placeholder colour)
     for (const face of faces) {
       const buf = new Uint16Array(n * rows * 4);
-      this.renderer.readRenderTargetPixels(
-        cube,
-        0,
-        n / 2 - rows,
-        n,
-        rows,
-        buf,
-        face,
-      );
+      this.renderer.readRenderTargetPixels(cube, 0, y, n, rows, buf, face);
       add(buf);
     }
     end();

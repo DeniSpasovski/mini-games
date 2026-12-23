@@ -1071,6 +1071,7 @@ export class RallyGame {
     // One real frame behind the loading screen: the settled batches' full instance buffers upload now, not in the
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
     this.frame(0);
+    await gpuBackend()?.settled(this.renderer);
     rememberTextures(map.id);
     // What this load generated goes to the disk cache in idle time (nothing more is recorded while driving).
     void this.genCache.flush();

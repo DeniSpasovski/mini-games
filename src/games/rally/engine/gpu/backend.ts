@@ -464,6 +464,19 @@ export function newPmrem(renderer: WebGLRenderer): PMREMGenerator {
 
 if (import.meta.env.DEV)
   (globalThis as { __gpuUnported?: unknown }).__gpuUnported = unported;
+/** Until the graphics card is through with everything handed to it: the driver finishes a shader when it is first drawn. */
+export async function settled(renderer: unknown): Promise<void> {
+  if (!canCompute(renderer)) return;
+  const { device } = (
+    renderer as {
+      backend: {
+        device: { queue: { onSubmittedWorkDone(): Promise<unknown> } };
+      };
+    }
+  ).backend;
+  await device.queue.onSubmittedWorkDone();
+}
+
 /** Compute passes and indirect draws (not on the WebGL 2 fallback). */
 export const canCompute = (renderer: unknown): boolean =>
   !!(renderer as { backend?: { isWebGPUBackend?: boolean } }).backend
