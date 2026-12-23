@@ -936,7 +936,6 @@ export const jackieMap: MapDef = {
       { tree: 0, number: 2773 },
       { tree: 200, number: 2891 },
       { tree: 746, number: 3283 },
-      { tree: 751, number: 3284 },
       { tree: 3920, number: 5976 },
       { tree: 4077, number: 6086 },
       { tree: 4196, number: 6167 },

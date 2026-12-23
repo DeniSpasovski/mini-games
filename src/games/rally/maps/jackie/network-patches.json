@@ -1040,6 +1040,12 @@
     "note": "Union Tpke service road, as its next blocks (2024 NYS orthophoto, NYC planimetric)"
   },
   {
+    "op": "setSidewalk",
+    "edge": "283679446.2",
+    "sides": "no",
+    "note": "Union Tpke service road: the houses' back fences stand at its curb (2024 NYS orthophoto)"
+  },
+  {
     "op": "sideWidths",
     "edge": "46780260.0",
     "pave": [6.7, 6.7],
