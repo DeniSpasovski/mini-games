@@ -1,6 +1,7 @@
 import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
+import type { ChunkMesh } from './v2/chunk-meshes';
 
 /** The stage a terrain worker builds for (its own `World` of it: terrain-worker.ts). */
 export interface TerrainScope {
@@ -12,6 +13,8 @@ export interface TerrainScope {
 export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
+  /** The paving of a chunk of the road network (v2/net-chunks.ts). */
+  | { kind: 'roads'; chunk: number }
   | {
       kind: 'tile';
       x: number;
@@ -33,6 +36,8 @@ export interface TerrainAnswer {
   sink?: Float64Array;
   /** A coarse tile's vertices (with room for its skirts). */
   tile?: { pos: Float32Array; nor: Float32Array; spl: Uint8Array };
+  /** A road chunk's meshes. */
+  roads?: ChunkMesh[];
 }
 
 // One worker: it holds a whole World of the stage (memory), and one keeps up with the streamer at rally speed (more
@@ -79,6 +84,10 @@ export class TerrainJobs {
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
     return this.send({ kind: 'chunk', cx, cz }, done);
+  }
+
+  roads(chunk: number, done: (r: TerrainAnswer | null) => void): boolean {
+    return this.send({ kind: 'roads', chunk }, done);
   }
 
   tile(

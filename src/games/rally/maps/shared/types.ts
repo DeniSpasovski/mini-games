@@ -707,6 +707,8 @@ export interface PathDef {
   /** Its asphalt, in place of its kind's (`pathTexture`): the road it carries on. */
   tile?: RoadTexture;
   junction?: boolean;
+  /** Its paving is modelled with the place it leads to: it only shapes the ground. */
+  modelled?: boolean;
   /** OSM bridge=yes: an elevated deck (not carved into the terrain, drawn as a bridge mesh). */
   bridge?: boolean;
   /** OSM layer (1 = over the ground level roads, 2 = over layer 1...). Decks are lifted to clear lower layers. */

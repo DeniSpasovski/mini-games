@@ -1556,7 +1556,7 @@ export class NetField {
   /** Junction paving height at (x, z) (extrapolated outside the polygon too: the corners use it). */
   junctionHeight(j: Junction, x: number, z: number): number {
     if (this.net.drape) {
-      const deck = this.net.atKeptDeck(j) ? this.net.deckLevel(x, z) : NaN;
+      const deck = this.net.atKeptDeck(j) ? this.net.deckLevel!(x, z) : NaN;
       return Math.max(this.net.drape(x, z), deck || -Infinity) + DRAPE_LIFT;
     }
     if (j.mouth) return this.mouthHeight(j, x, z);

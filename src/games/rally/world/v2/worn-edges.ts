@@ -3,6 +3,9 @@
  * verge's earth lies blown onto the asphalt along it, and here and there rain has washed the verge away, so the broken
  * side of the asphalt and the gravel bed under it stand out over the ground - more where the land falls away from the road.
  * The ground is lowered in the drawn terrain only (`sink`): wheels and placement keep theirs.
+ *
+ * A paving's edges are laid when something first asks for them near it (its mesh, or the ground beside it): laid with the
+ * network they were half the load of a map with every road on it.
  */
 import { Noise2D } from '../../../../shared/noise';
 import { newPathQuery, type PathNetwork } from '../real-data';
@@ -47,6 +50,8 @@ const PLAIN_TURN = 0.997;
 /** The width of road the tile is laid for on the broken rim (m). */
 const LIP_ROAD_W = 7;
 const CELL = 2;
+/** Pavings are looked up in cells this large (m) when the ground near them is asked for. */
+const LAY_CELL = 64;
 
 interface EdgePoint {
   /** The paving it is the edge of. */
@@ -62,6 +67,8 @@ interface EdgePoint {
   way: 1 | -1;
   /** 0..1: how far the verge has washed away. */
   wash: number;
+  /** Its paving's place in the network: where two edges meet in one point the first one counts. */
+  rank: number;
 }
 interface EdgeRun {
   of: Way | Junction;
@@ -69,14 +76,17 @@ interface EdgeRun {
 }
 
 export class WornEdges {
-  readonly runs: EdgeRun[] = [];
+  /** The pavings with a worn edge, by their place in the network, and which of them reach each `LAY_CELL`. */
+  private readonly rank = new Map<Way | Junction, number>();
+  private readonly cells = new Map<string, Set<Way | Junction>>();
+  private readonly laid = new Map<Way | Junction, EdgeRun[]>();
   private readonly grid = new Map<string, EdgePoint[]>();
   private readonly noise = new Noise2D(7360);
   private readonly rq = newRoadQuery();
   private readonly pq = newPathQuery();
 
   constructor(
-    net: Network,
+    private readonly net: Network,
     private readonly field: NetField,
     private readonly stage: Road,
     private readonly ground: (x: number, z: number) => number,
@@ -90,61 +100,124 @@ export class WornEdges {
       if (w.tpl.pave === 'gravel' || w.tpl.pave === 'terrain') continue;
       // (a motorway's shoulder is kept up)
       if (w.tpl.pave === 'asphalt_mw') continue;
-      for (const left of [true, false]) {
-        if ((left ? w.sec.left : w.sec.right)[0]?.kind === 'kerb') continue;
-        const t = left ? w.sec.paveL : -w.sec.paveR;
-        const sg = left ? 1 : -1;
-        const line: number[][] = [];
-        const from = w.cut0;
-        const n = Math.ceil((w.al.length - w.cut1 - from) / STEP);
-        for (let i = 0; i <= n; i++) {
-          const s = from + ((w.al.length - w.cut1 - from) * i) / n;
-          const fr = frameAt(w, s);
-          const [x, z] = lat(fr, t);
-          line.push([
-            x,
-            z,
-            sg * fr.tz,
-            -sg * fr.tx,
-            net.surfaceAt(w, fr.i, fr.f, t),
-          ]);
-        }
-        this.add(w, line);
-      }
+      const r = Math.max(w.sec.paveL, w.sec.paveR);
+      this.rank.set(w, this.rank.size);
+      for (let i = 0; i < w.al.n; i++)
+        this.enter(
+          w,
+          w.al.x[i] - r,
+          w.al.z[i] - r,
+          w.al.x[i] + r,
+          w.al.z[i] + r,
+        );
     }
     for (const j of net.junctions) {
       if (j.plaza || j.poly.length < 6) continue;
-      const n = j.poly.length / 2;
-      const line: number[][] = [];
-      for (let k = 0; k < n; k++) {
-        const q = (k + 1) % n;
-        const [ax, az] = [j.poly[k * 2], j.poly[k * 2 + 1]];
-        const [bx, bz] = [j.poly[q * 2], j.poly[q * 2 + 1]];
-        const l = Math.hypot(bx - ax, bz - az);
-        if (l < 1e-3) continue;
-        let [nx, nz] = [(bz - az) / l, -(bx - ax) / l];
-        if (
-          inPolygon(
-            j.poly,
-            (ax + bx) / 2 + nx * 0.02,
-            (az + bz) / 2 + nz * 0.02,
-          )
-        )
-          [nx, nz] = [-nx, -nz];
-        const steps = Math.max(1, Math.round(l / STEP));
-        // (both its ends, so an open side reaches its corners)
-        for (let i = 0; i <= steps; i++) {
-          const [x, z] = [
-            ax + ((bx - ax) * i) / steps,
-            az + ((bz - az) * i) / steps,
-          ];
-          line.push([x, z, nx, nz, field.junctionHeight(j, x, z)]);
-        }
-      }
-      // (from a point that is no open edge, so a run is not cut where the outline happens to start)
-      const at = line.findIndex((p) => !this.open(p));
-      this.add(j, at > 0 ? [...line.slice(at), ...line.slice(0, at)] : line);
+      this.rank.set(j, this.rank.size);
+      this.enter(j, j.minX, j.minZ, j.maxX, j.maxZ);
     }
+  }
+
+  /** Paving `of` lies in this box: its edges matter to the ground in every cell within reach of it. */
+  private enter(
+    of: Way | Junction,
+    minX: number,
+    minZ: number,
+    maxX: number,
+    maxZ: number,
+  ): void {
+    // (+ the metres between two samples of a way)
+    const m = WASH_REACH + 2 * CELL;
+    const at = (v: number) => Math.floor(v / LAY_CELL);
+    for (let cx = at(minX - m); cx <= at(maxX + m); cx++)
+      for (let cz = at(minZ - m); cz <= at(maxZ + m); cz++) {
+        const k = `${cx},${cz}`;
+        const l = this.cells.get(k);
+        if (l) l.add(of);
+        else this.cells.set(k, new Set([of]));
+      }
+  }
+
+  /** The open stretches of a paving's edges, laid the first time. */
+  private lay(of: Way | Junction): EdgeRun[] {
+    let runs = this.laid.get(of);
+    if (runs) return runs;
+    this.laid.set(of, (runs = []));
+    if (!this.rank.has(of)) return runs;
+    if ('al' in of) this.layWay(of, runs);
+    else this.layJunction(of, runs);
+    return runs;
+  }
+
+  /** Lays the edges the ground at (x, z) can ask for. */
+  layNear(x: number, z: number): void {
+    const k = `${Math.floor(x / LAY_CELL)},${Math.floor(z / LAY_CELL)}`;
+    const here = this.cells.get(k);
+    if (!here) return;
+    this.cells.delete(k);
+    for (const of of here) this.lay(of);
+  }
+
+  /** Every open stretch there is (tests). */
+  get runs(): EdgeRun[] {
+    return [...this.rank.keys()].flatMap((of) => this.lay(of));
+  }
+
+  private layWay(w: Way, runs: EdgeRun[]): void {
+    for (const left of [true, false]) {
+      if ((left ? w.sec.left : w.sec.right)[0]?.kind === 'kerb') continue;
+      const t = left ? w.sec.paveL : -w.sec.paveR;
+      const sg = left ? 1 : -1;
+      const line: number[][] = [];
+      const from = w.cut0;
+      const n = Math.ceil((w.al.length - w.cut1 - from) / STEP);
+      for (let i = 0; i <= n; i++) {
+        const s = from + ((w.al.length - w.cut1 - from) * i) / n;
+        const fr = frameAt(w, s);
+        const [x, z] = lat(fr, t);
+        line.push([
+          x,
+          z,
+          sg * fr.tz,
+          -sg * fr.tx,
+          this.net.surfaceAt(w, fr.i, fr.f, t),
+        ]);
+      }
+      this.add(w, line, runs);
+    }
+  }
+
+  private layJunction(j: Junction, runs: EdgeRun[]): void {
+    const n = j.poly.length / 2;
+    const line: number[][] = [];
+    for (let k = 0; k < n; k++) {
+      const q = (k + 1) % n;
+      const [ax, az] = [j.poly[k * 2], j.poly[k * 2 + 1]];
+      const [bx, bz] = [j.poly[q * 2], j.poly[q * 2 + 1]];
+      const l = Math.hypot(bx - ax, bz - az);
+      if (l < 1e-3) continue;
+      let [nx, nz] = [(bz - az) / l, -(bx - ax) / l];
+      if (
+        inPolygon(j.poly, (ax + bx) / 2 + nx * 0.02, (az + bz) / 2 + nz * 0.02)
+      )
+        [nx, nz] = [-nx, -nz];
+      const steps = Math.max(1, Math.round(l / STEP));
+      // (both its ends, so an open side reaches its corners)
+      for (let i = 0; i <= steps; i++) {
+        const [x, z] = [
+          ax + ((bx - ax) * i) / steps,
+          az + ((bz - az) * i) / steps,
+        ];
+        line.push([x, z, nx, nz, this.field.junctionHeight(j, x, z)]);
+      }
+    }
+    // (from a point that is no open edge, so a run is not cut where the outline happens to start)
+    const at = line.findIndex((p) => !this.open(p));
+    this.add(
+      j,
+      at > 0 ? [...line.slice(at), ...line.slice(0, at)] : line,
+      runs,
+    );
   }
 
   /** Nothing else is paved just past this edge point. */
@@ -162,12 +235,13 @@ export class WornEdges {
     return q.found ? Math.max(0, q.distance - q.halfWidth * STAGE_EDGE) : 1e3;
   }
 
-  private add(of: Way | Junction, line: number[][]): void {
+  private add(of: Way | Junction, line: number[][], runs: EdgeRun[]): void {
+    const rank = this.rank.get(of)!;
     let run: EdgePoint[] = [];
     let s = 0;
     this.steepAt = -1;
     const end = () => {
-      if (run.length > 2) this.runs.push({ of, pts: run });
+      if (run.length > 2) runs.push({ of, pts: run });
       run = [];
     };
     line.forEach((p, k) => {
@@ -187,6 +261,7 @@ export class WornEdges {
         s,
         way,
         wash: this.washAt(p, k),
+        rank,
       };
       run.push(e);
       const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -235,6 +310,8 @@ export class WornEdges {
     r: number,
     of?: Way | Junction,
   ): [EdgePoint, number] | null {
+    if (of) this.lay(of);
+    else this.layNear(x, z);
     let best: EdgePoint | undefined;
     let d2 = r * r;
     for (let cx = Math.floor((x - r) / CELL); cx <= (x + r) / CELL; cx++)
@@ -242,7 +319,8 @@ export class WornEdges {
         for (const p of this.grid.get(`${cx},${cz}`) ?? []) {
           if (of && p.of !== of) continue;
           const d = (p.x - x) ** 2 + (p.z - z) ** 2;
-          if (d < d2) [best, d2] = [p, d];
+          if (d < d2 || (best && d === d2 && p.rank < best.rank))
+            [best, d2] = [p, d];
         }
     if (!best) return null;
     // (past the last point of an edge: the distance to that point, else to the edge's line)
@@ -275,9 +353,13 @@ export class WornEdges {
     return WASH * e[0].wash * (1 - smoothstep(WASH_FLAT, WASH_REACH, e[1]));
   }
 
-  /** The broken rim and side of the asphalt along the washed stretches, `rim` = the paving's own tile. */
-  draw(tiles: Tiles, rim: (of: Way | Junction) => [MatId, number]): void {
-    for (const run of this.runs) {
+  /** The broken rim and side of a paving's asphalt along its washed stretches, `rim` = its own tile. */
+  draw(
+    tiles: Tiles,
+    of: Way | Junction,
+    rim: (of: Way | Junction) => [MatId, number],
+  ): void {
+    for (const run of this.lay(of)) {
       const { pts } = run;
       const [mat, len] = rim(run.of);
       const top = tiles.at(mat, pts[0].x, pts[0].z);
