@@ -12,10 +12,13 @@
 
 import { Group, Material, Mesh } from 'three';
 import { plainDepthMaterial } from '../../engine/materials';
+import { texLength } from '../road-mesh';
 import { type World } from '../world';
-import { unpaved } from './network';
+import { type NetField } from './field';
+import { type NetPart, netChunks, WHOLE } from './net-chunks';
+import { type Junction, type Network, unpaved, type Way } from './network';
 import { type StreetSpacePoints } from './street-space-bake';
-import { Parts, Tiles } from './mesh-base';
+import { type MatId, Parts, Tiles } from './mesh-base';
 import {
   mouthOf,
   mouthSurface,
@@ -24,17 +27,23 @@ import {
   mouthTextures,
   shoulderDirt,
   sideJunctionTexture,
+  sideTexture,
   trailRibbon,
   waySurface,
 } from './mesh-ways';
 import {
   crossings,
+  dashedLines,
   deckJoints,
   paintedGores,
+  islandRings,
+  aerialLines,
   paintedMedians,
   stageLines,
   turnArrows,
   wayPaint,
+  wornLines,
+  zebras,
 } from './mesh-paint';
 import {
   goreHatches,
@@ -113,30 +122,43 @@ export {
   pierClear,
 } from './mesh-barriers';
 export { turnTracksMesh } from './turn-tracks';
+export { mudTracksMesh } from './mud-tracks';
 
-export function* netMeshJob(
+/** The tile whose dusty rim a paving's worn edge shows (`WornEdges.draw`), and its length (m). */
+function wornRim(world: World, of: Way | Junction): [MatId, number] {
+  const tex =
+    ('al' in of
+      ? sideTexture(of)
+      : of.mouth
+        ? mouthTextures(world, of).stage
+        : sideJunctionTexture(of)) ?? 'road_tarmac';
+  return [`road:${tex}`, texLength(tex)];
+}
+
+/** Draws the network, or one part of it, into `tiles` and `parts`. */
+export function* drawNetwork(
   world: World,
+  net: Network,
+  field: NetField,
+  tiles: Tiles,
+  parts: Parts,
+  { has, rest }: NetPart = WHOLE,
   capture?: { key: number; pts: StreetSpacePoints }[],
-): Generator<void, Group | undefined> {
-  const net = world.gen.net;
-  const field = world.gen.netField;
-  if (!net || !field) return undefined;
-  const group = new Group();
-  group.name = 'net';
-  const tiles = new Tiles();
-  const parts = new Parts();
+): Generator<void> {
   let n = 0;
   for (const w of net.ways) {
+    if (!has(w)) continue;
     // (`NetworkDef.stageKept`: the stage road, its bridge and fences are the v1 map's own)
     if (w.internal || (w.stage && net.stageKept)) continue;
     if (w.tpl.footpath && net.stageRibbon) trailRibbon(world, field, w, tiles);
     waySurface(net, field, w, tiles, mouthOf(world, w));
     wayPaint(net, field, w, tiles);
+    dashedLines(net, w, tiles);
     deckJoints(net, field, w, tiles);
     turnArrows(net, field, w, tiles);
     walls(net, field, w, parts, tiles);
     hallColumns(net, w, parts);
-    decks(net, field, w, parts);
+    decks(net, field, w, parts, tiles);
     medianDecks(net, w, parts);
     pairSlabs(net, w, parts);
     tunnel(net, field, w, parts, tiles);
@@ -149,12 +171,15 @@ export function* netMeshJob(
     }
     if (++n % 20 === 0) yield;
   }
-  if (net.stageOnNetwork) stageLines(world, net, field, tiles);
-  for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
-  for (const o of archOpenings(net, field)) stoneArch(net, field, o, parts);
-  if (net.goreHatch) goreHatches(net, field, tiles);
-  for (const m of net.stageMouths) mouthSurface(net, field, m, tiles);
+  if (rest) {
+    if (net.stageOnNetwork) stageLines(world, net, field, tiles);
+    for (const b of net.bridges) surveyedBridge(net, field, b, parts, tiles);
+    for (const o of archOpenings(net, field)) stoneArch(net, field, o, parts);
+    if (net.goreHatch) goreHatches(net, field, tiles);
+    for (const m of net.stageMouths) mouthSurface(net, field, m, tiles);
+  }
   for (const j of net.junctions) {
+    if (!has(j)) continue;
     // (a junction inside a survey plaza: the plaza is its paving and has the crosswalks; its stop bars on the plaza)
     if (j.plaza) {
       crossings(net, field, j, tiles, true);
@@ -172,10 +197,22 @@ export function* netMeshJob(
       junctionTracks(net, j),
     );
     // (a stage mouth has the map's own lines; a through road's mouth its crosswalk, `throughJunctions`)
-    if (!j.mouth || j.mouth.host) crossings(net, field, j, tiles);
+    // (none where the map lists its marked crossings, `zebras`)
+    if ((!j.mouth || j.mouth.host) && !net.zebras.length)
+      crossings(net, field, j, tiles);
     if (++n % 20 === 0) yield;
   }
-  for (const c of net.channels) channelSurface(field, c, tiles);
+  if (net.worn)
+    for (const of of [...net.ways, ...net.junctions]) {
+      if (!has(of)) continue;
+      net.worn.draw(tiles, of, (o) => wornRim(world, o));
+      if (++n % 20 === 0) yield;
+    }
+  if (!rest) return;
+  zebras(world, net, field, tiles);
+  wornLines(net, field, tiles);
+  for (const c of net.channels)
+    channelSurface(field, c, tiles, net.leanIslands);
   for (const pl of net.plazas) plazaSurface(net, field, pl, tiles);
   for (const u of net.under)
     underSurface(
@@ -196,9 +233,28 @@ export function* netMeshJob(
   medianBed(net, field, tiles, pads);
   bikeLanes(net, tiles);
   paintedMedians(net, field, tiles);
+  islandRings(net, field, tiles);
+  aerialLines(net, field, tiles);
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
   for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);
+}
+
+/** The network's meshes; `first`: only those the stage loads with (`NetworkDef.loadFirst`). */
+export function* netMeshJob(
+  world: World,
+  capture?: { key: number; pts: StreetSpacePoints }[],
+  first = false,
+): Generator<void, Group | undefined> {
+  const net = world.gen.net;
+  const field = world.gen.netField;
+  if (!net || !field) return undefined;
+  const group = new Group();
+  group.name = 'net';
+  const tiles = new Tiles();
+  const parts = new Parts();
+  const part = first ? netChunks(net)?.first : undefined;
+  yield* drawNetwork(world, net, field, tiles, parts, part, capture);
   tiles.build(group, net.drape);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided

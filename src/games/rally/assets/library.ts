@@ -93,6 +93,7 @@ import {
 import { rockBoulder, rockSmall } from './builders/rocks';
 import {
   ambulance,
+  ambulanceUs,
   fireTruck,
   fireTruckMk,
   policeCar,
@@ -113,6 +114,8 @@ import {
   scaffoldTower,
   startLights,
 } from './builders/roadside';
+import { motorwaySignMk } from './builders/motorway-signs';
+import { yardFence } from './builders/yard-fences';
 import {
   carTrailer,
   controlBoard,
@@ -230,6 +233,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   chevron_sign_us: chevronSignUs,
   chevron_sign_w18: chevronSignW18,
   us_road_sign: usRoadSign,
+  motorway_sign_mk: motorwaySignMk,
   forest_sign: forestSign,
   house_door: houseDoor,
   house_windows: houseWindows,
@@ -239,6 +243,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   concrete_block: concreteBlock,
   jersey_barrier: jerseyBarrier,
   guard_rail: guardRail,
+  yard_fence: yardFence,
   crash_cushion: crashCushion,
   sand_barrel: sandBarrel,
   sand_spill: sandSpill,
@@ -249,6 +254,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   fire_truck: fireTruck,
   fire_truck_mk: fireTruckMk,
   ambulance,
+  ambulance_us: ambulanceUs,
   service_truck: serviceTruck,
   service_semi: serviceSemi,
   service_tow: serviceTow,

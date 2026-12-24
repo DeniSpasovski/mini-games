@@ -4,7 +4,8 @@ import {
   chicaneLine,
 } from '../maps/shared/chicane';
 import { roadSurfaceAt } from '../maps/shared/types';
-import type { VehicleControls } from '../physics/types';
+import { SURFACES } from '../physics/surfaces';
+import type { CarPhysicsDef, VehicleControls } from '../physics/types';
 import { PHYSICS_HZ, type Vehicle } from '../physics/vehicle';
 import { newRoadQuery, type Road } from '../world/road';
 
@@ -30,6 +31,13 @@ const BRAKE_REF_DECEL = 13.4;
 const FINISH_BRAKE = 0.9;
 const FINISH_BRAKE_RAMP = 3;
 
+/** A floor lower than this (m) hangs on a hard road's edge with two wheels off it: such a car is kept on the road. */
+const LOW_FLOOR = 0.05;
+
+/** Whether the car's underside (its fitted hull) runs lower than `LOW_FLOOR`. */
+const hasLowFloor = (d: CarPhysicsDef): boolean =>
+  !!d.hull?.some(([, y, , r]) => d.comHeight + y - r < LOW_FLOOR);
+
 export class Autopilot {
   /** 0..1, scales cornering speed (1 = brave). */
   aggression = 0.6;
@@ -43,6 +51,7 @@ export class Autopilot {
   maxSpeed = 42;
   private q = newRoadQuery();
   private progress = 0;
+  private lowFloor?: boolean;
   /** Signed distance from the centreline at the last drive() (+ = left). */
   lateral = 0;
   /** The foot brake of the stop after the finish line (kept here: the game rewrites the car's pedals every frame). */
@@ -104,8 +113,15 @@ export class Autopilot {
     const delta = alpha * 1.6 + beta * 1.0;
     // Steer input + = right.
     out.steer = Math.max(-1, Math.min(1, -delta / maxSteer));
-    // (rails along both edges: pull back once the car's side comes within half a metre of the pavement edge)
-    if (railed && q.found) {
+    // (rails along both edges, or a floor too low to cut a bend over a hard road's edge: pull back once the car's side
+    // comes within half a metre of it; a gravel road has no such edge)
+    this.lowFloor ??= hasLowFloor(def);
+    const keepOn =
+      railed ||
+      (this.lowFloor &&
+        SURFACES[roadSurfaceAt(this.road.def, this.progress).surface].loose <
+          0.5);
+    if (keepOn && q.found) {
       const over = Math.abs(q.lateral) - (q.halfWidth - 1.4);
       if (over > 0)
         out.steer = Math.max(

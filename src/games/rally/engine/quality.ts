@@ -141,13 +141,20 @@ export function qualityForFrameMs(ms: number, integrated = false): QualityName {
   return 'medium';
 }
 
-/** The graphics card's name as the browser reports it ('' when hidden). */
-export function gpuName(gl: WebGL2RenderingContext | null): string {
+/** The graphics card's name as the browser reports it ('' when hidden). A page on WebGPU (null) asks a WebGL context for it. */
+export function gpuName(page: WebGL2RenderingContext | null): string {
+  const gl =
+    page ??
+    document
+      .createElement('canvas')
+      .getContext('webgl2', { powerPreference: 'high-performance' });
   if (!gl) return '';
   const info = gl.getExtension('WEBGL_debug_renderer_info');
-  return String(
+  const name = String(
     gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
   );
+  if (!page) gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return name;
 }
 
 /**

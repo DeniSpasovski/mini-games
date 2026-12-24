@@ -279,13 +279,15 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
           // (at its level = within ROAD_STEP: a wall between two roads further apart is the step between them)
           const o = field.sectionByOther(x, z, y, w, 0, ROAD_STEP);
           // (a way's joint end on the next way of the same road, wider there: that wall eases out to the wider
-          // one's line, mesh-walls.ts `jointStep`)
+          // one's line, mesh-walls.ts `jointStep`; the two halves of a road running through a T are such a pair)
           const end = i === 0 ? 0 : i === w.al.n - 1 ? 1 : null;
+          const node = end === null ? undefined : net.nodes.get(w.nodes[end]);
           const joint =
             end !== null &&
             !!o &&
             o.nodes.includes(w.nodes[end]) &&
-            net.nodes.get(w.nodes[end])?.kind === 'joint';
+            (node?.kind === 'joint' ||
+              (!!node?.through?.includes(w) && node.through.includes(o)));
           if (o && !joint) {
             bad++;
             if (!at)
@@ -345,6 +347,27 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     expect(bad).toEqual([]);
   });
 
+  test('a street keeps its sidewalks and surveyed width on the short block before a junction (streetAhead)', () => {
+    if (map.id !== 'jackie') return;
+    const width = (id: string) => {
+      const { paveL, paveR, left, right } = net.ways.find(
+        (w) => w.id === id,
+      )!.sec;
+      const walk = (es: { kind: string }[]) =>
+        es.some((e) => e.kind === 'sidewalk');
+      return [paveL + paveR, walk(left), walk(right)];
+    };
+    // Grenfell St's 32 m block, Markwood Rd's 44 m one, Myrtle Ave's one lane each way and parking
+    expect(width('5704060.1')).toEqual([expect.closeTo(9.05, 1), true, true]);
+    expect(width('5705431.1')).toEqual([expect.closeTo(10, 1), true, true]);
+    expect(width('732709802.3')).toEqual([expect.closeTo(10.5, 1), true, true]);
+    // no sidewalk along Cypress Ave's bank to the parkway
+    expect(width('46869121.3')).toEqual([
+      expect.closeTo(11.93, 1),
+      true,
+      false,
+    ]);
+  });
   test('every merge end runs onto its host road at its level', () => {
     let merges = 0;
     let bad = 0;

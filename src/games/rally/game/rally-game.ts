@@ -12,7 +12,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { urlParam } from '../engine/url-param';
-import { StatsOverlay } from '../../../shared/stats-overlay';
+import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
 import { seconds, track, type EventParams } from '../../../shared/analytics';
 import gameManifest from '../game.json';
 import { CarModel } from '../cars/shared/car-model';
@@ -47,6 +47,7 @@ import {
   onContextLoss,
 } from '../engine/renderer';
 import { plainDepthMaterial } from '../engine/materials';
+import { sliceBudget } from '../engine/slices';
 import { setClockTime } from '../engine/stage-sign-textures';
 import {
   holdWorldClock,
@@ -66,6 +67,7 @@ import { isTestCar, isTestStage, TEST_NOTE } from '../release';
 import { getAssetMeta } from '../assets/catalog';
 import { Breakables } from '../world/breakables';
 import { PeopleAnimator } from '../world/people-anim';
+import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
 import { batchRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
@@ -234,6 +236,9 @@ const NEAR_FADE = 30;
 const SHADOW_OVERLAP = 35;
 /** Trees farther than this from the stage road (m) are only ever impostors (trees/draw.ts `fakeFrom`). */
 const FAKE_TREES_FROM = 250;
+/** Side roads that did not load with the stage are built when the camera is this close (m): in a race, in free drive. */
+const FAR_ROADS_RACE = 250;
+const FAR_ROADS_FREE = 1200;
 /** Render scale Auto's steps (`RallyGame.adaptScale`): full down to the 50 % option. */
 const SCALE_STEPS = [1, 0.92, 0.85, 0.77, 0.7, 0.6, 0.5];
 /** A gantry clock is redrawn only while the camera is this close to it (m): each redraw uploads a texture. */
@@ -243,6 +248,8 @@ const CLOCK_NEAR = 400;
 const TERRAIN_LODS = [160, 520, 1100];
 /** Extra half-angle (rad) around the camera view for scatter view culling (`InstanceStreamer.setView`). */
 const VIEW_MARGIN = (25 * Math.PI) / 180;
+/** Liveries, shirts and models that load mid-stage take this much of a frame (ms, engine/slices.ts). */
+const DRIVE_SLICE_MS = 2;
 const MAX_STEPS = 10;
 /**
  * Longest frame the game simulates (s): what MAX_STEPS physics steps cover. A slower frame (a hitch) runs in slow
@@ -315,6 +322,8 @@ const skyGridOn = (q: QualitySettings, r: WebGLRenderer): boolean => {
 
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
+/** After the finish: the crew switches the engine off once the car has stood still this long (s). */
+const ENGINE_OFF_DELAY = 1;
 
 export class RallyGame {
   readonly scene = new Scene();
@@ -334,6 +343,7 @@ export class RallyGame {
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
   roadCull!: DistanceCull;
+  private farRoads!: FarRoads;
   contactShadow!: ContactShadow;
   /** Medium / High: the sky light shut out round what stands on the ground (engine/ground-ao.ts). */
   groundAO?: GroundAO;
@@ -457,6 +467,8 @@ export class RallyGame {
   private splashColor = new Color('#d6dedb');
   private lastCount = -1;
   private finishPilot?: Autopilot;
+  /** How long the car has stood still after the finish (s). */
+  private stoppedFor = 0;
   private lastFov = 0;
   private freeDrive: boolean;
   /** Records every run (game/replay/recorder.ts): the replay and the physics trace. */
@@ -625,10 +637,14 @@ export class RallyGame {
     await paint();
     // The bar creeps towards the terrain step (the job's length is not known up front).
     let slices = 0;
-    const road = await buildRoadMeshSliced(this.world, () => {
-      progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
-      return frame();
-    });
+    const road = await buildRoadMeshSliced(
+      this.world,
+      () => {
+        progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
+        return frame();
+      },
+      true,
+    );
     this.scene.add(road);
     this.roadGroup = road;
     // Whole-map static meshes (the stage road's chunks, path / building tiles, walls, rails ...): one multi-draw per
@@ -637,6 +653,14 @@ export class RallyGame {
     batchRoad(road);
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
+    // The roads a race does not come to are built when the car is near one (free drive: well before it gets there).
+    this.farRoads = new FarRoads(
+      this.world,
+      this.freeDrive ? FAR_ROADS_FREE : FAR_ROADS_RACE,
+      this.roadCull,
+      this.terrainJobs,
+    );
+    road.add(this.farRoads.group);
     await frame();
 
     const spawn = this.world.spawn(this.opts.spawn);
@@ -1108,6 +1132,7 @@ export class RallyGame {
     for (const o of culled) o.frustumCulled = true;
     this.streamer.settle();
     this.trees.settle();
+    sliceBudget.ms = DRIVE_SLICE_MS;
     // One real frame behind the loading screen: the settled batches' full instance buffers upload now, not in the
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
     this.frame(0);
@@ -1387,6 +1412,7 @@ export class RallyGame {
     }
     this.lastCount = -1;
     this.finishPilot = undefined;
+    this.stoppedFor = 0;
     this.autopilot?.reset(0);
     // A restart inside the finished run's replay tail: keep that run's replay (encoded from its rows first).
     this.flushReplay();
@@ -2305,34 +2331,40 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
    * (works even when the tab is in the background). Call from the console:
    *   await __rally.benchmark(120)
    */
-  benchmark(frames = 120): {
+  async benchmark(frames = 120): Promise<{
     msPerFrame: number;
     /** Slowest single frame (CPU side incl. streaming work), ms. */
     worstMs: number;
     calls: number;
     triangles: number;
-  } {
-    const gl = glOf(this.renderer);
+  }> {
     const t0 = performance.now();
     let worst = 0;
     for (let i = 0; i < frames; i++) {
       const f0 = performance.now();
+      // (WebGPU adds up what the frames of one task draw)
+      if (i === frames - 1) this.renderer.info.reset();
       this.frame(1 / 60);
       worst = Math.max(worst, performance.now() - f0);
     }
-    waitForGpu(gl);
-    const info = this.renderer.info.render;
+    const drawn = drawnBy(this.renderer);
+    await this.gpuDone();
     return {
       msPerFrame: (performance.now() - t0) / frames,
       worstMs: worst,
-      calls: info.calls,
-      triangles: info.triangles,
+      ...drawn,
     };
+  }
+
+  /** Until the graphics card is through with every frame so far (game/tree-bench.ts `waitForGpu`). */
+  private async gpuDone(): Promise<void> {
+    waitForGpu(glOf(this.renderer));
+    await gpuBackend()?.settled(this.renderer);
   }
 
   /**
    * Tree benchmark (trees/Performance.md#benchmark): the camera flies a fixed path from the stage start along the
-   * road (`step` m per frame), every frame finished on the GPU (waitForGpu, so vsync does not hide the cost), first
+   * road (`step` m per frame), every frame finished on the GPU (`gpuDone`, so vsync does not hide the cost), first
    * with the trees, then (`withoutTrees`) the same path with them hidden; the difference is the trees' own cost.
    * Each run starts after a warm-up pass over the path. Writes the report to a JSON file and returns it:
    *   await __rally.treeBenchmark()
@@ -2353,7 +2385,6 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const step = opts.step ?? 0.5;
     const wasRunning = this.running;
     this.stop();
-    const gl = glOf(this.renderer);
     const path = benchPath(this.world, frames, step);
     const yieldFrame = () => new Promise<void>((r) => setTimeout(r, 0));
     const runs: BenchRun[] = [];
@@ -2367,7 +2398,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       // Start settled at the first pose, as after a stage load (not with the batches of the path's far end).
       this.benchFrame(path.poses[0], trees, 40);
       if (trees) this.trees.updateNow(this.camera);
-      waitForGpu(gl);
+      await this.gpuDone();
       // Frame times with the GPU timer off: its queries stall the pipeline now and then (they would show as spikes).
       this.trees.measure = false;
       const times: number[] = [];
@@ -2380,7 +2411,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         const programs = this.renderer.info.programs?.length ?? 0;
         this.benchFrame(path.poses[i], trees, 2.5);
         const t1 = performance.now();
-        waitForGpu(gl);
+        await this.gpuDone();
         times.push(performance.now() - t0);
         const c = this.trees.current;
         if (trees) {
@@ -2413,7 +2444,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         this.trees.timer.takeSamples();
         for (let i = 0; i < frames; i += 4) {
           this.benchFrame(path.poses[i], trees, 2.5);
-          waitForGpu(gl);
+          await this.gpuDone();
           if (i % 120 === 0) await yieldFrame();
         }
         this.trees.update(this.camera);
@@ -2675,6 +2706,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tCamera = performance.now();
     this.slack = this.frameSlack(dt);
     this.terrain.update(camPos, Math.min(2.5, this.slack));
+    this.farRoads.update(camPos, Math.min(2, this.slack));
     this.roadCull.update(camPos);
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;
@@ -3112,7 +3144,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 
   /**
    * After the finish line the car brakes itself to a stop, keeping to the road;
-   * auto-hold then keeps it parked until the stage is restarted.
+   * auto-hold then keeps it parked, engine off, until the stage is restarted.
    */
   private finishStop(v: Vehicle): void {
     if (!this.finishPilot) {
@@ -3120,6 +3152,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.finishPilot.reset(this.stage.progress);
     }
     finishStopControls(this.finishPilot, v, v.controls);
+    this.stoppedFor = v.velocity.lengthSq() < 0.25 ? this.stoppedFor + STEP : 0;
+    if (this.stoppedFor >= ENGINE_OFF_DELAY) v.drivetrain.stop();
   }
 
   private emitDust(dt: number): void {

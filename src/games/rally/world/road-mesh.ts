@@ -74,7 +74,13 @@ import {
   linedMaterial,
   syncLined,
 } from './v2/stage-line-shader';
-import { netMeshJob, plainTwin, stageEdges, turnTracksMesh } from './v2/mesh';
+import {
+  mudTracksMesh,
+  netMeshJob,
+  plainTwin,
+  stageEdges,
+  turnTracksMesh,
+} from './v2/mesh';
 import { reedBedMeshJob } from './reed-bed';
 import type { World } from './world';
 import { GroundTerrain } from './heightfield';
@@ -117,7 +123,7 @@ const roadMaterials = new Map<string, MeshStandardMaterial>();
  * drawn over the stage road (the real road running straight on where the stage road turns off it).
  */
 export function getRoadMaterial(
-  texture: RoadTexture = 'road',
+  texture: RoadTexture | RoadSurfaceId = 'road',
   layer = 0,
   junction?: RoadSurfaceId,
   /** A road section's own tone (`RoadDef.sections[].tone`). */
@@ -352,16 +358,18 @@ export function buildRoadMesh(world: World): Group {
 
 /**
  * buildRoadMesh in slices of about `sliceMs` with `pause` awaited between them (the game's load, the map viewer): the
- * loading bar keeps moving and no single task freezes the tab. Same meshes as buildRoadMesh.
+ * loading bar keeps moving and no single task freezes the tab. Same meshes as buildRoadMesh; with `first`, without the
+ * roads that wait for the car to come near (`NetworkDef.loadFirst`, world/far-roads.ts).
  */
 export async function buildRoadMeshSliced(
   world: World,
   pause: () => Promise<void>,
+  first = false,
   sliceMs = 25,
 ): Promise<Group> {
   // (the street space's baked heights, loading since the world was made)
   await world.streetSpaceReady;
-  const job = roadMeshJob(world);
+  const job = roadMeshJob(world, first);
   let r = job.next();
   while (!r.done) {
     const until = performance.now() + sliceMs;
@@ -387,6 +395,8 @@ interface Mouth {
   fade: number;
   /** Bounding box of the outline grown by `fade`. */
   box: [number, number, number, number];
+  /** An older side road's own asphalt up to the stage road's edge (`NetworkDef.seamMouths`): the stage keeps its own. */
+  seam: boolean;
 }
 
 /**
@@ -398,6 +408,11 @@ const BLEND_FADE = 6;
 const LINE_FADE = 2;
 /** Stage road textures with painted lines. */
 const LINED = new Set<RoadTexture>(['road_tarmac_lines', 'road_tarmac_new']);
+
+/** A path's junction the network meets the stage road at too (`NetworkDef.pathsKept`): the network draws it. */
+const drawnByNet = (world: World, j: Junction): boolean =>
+  !!world.gen.net?.pathsKept &&
+  world.sideMouths.some((s) => Math.hypot(s.x - j.x, s.z - j.z) < j.width + 4);
 
 /**
  * Junction mouths of plain tarmac side roads and city streets (`MOUTH_TEX`) on the stage road (not on a plaza, which
@@ -422,10 +437,8 @@ export function junctionMouths(world: World): Mouth[] {
         [
           ...world.gen.junctions.filter(
             (j) =>
-              !world.gen.net!.pathsKept ||
-              !world.sideMouths.some(
-                (s) => Math.hypot(s.x - j.x, s.z - j.z) < j.width + 4,
-              ),
+              !drawnByNet(world, j) &&
+              !world.gen.paths?.paths[j.path]?.modelled,
           ),
           ...world.sideMouths,
         ]
@@ -477,7 +490,8 @@ export function junctionMouths(world: World): Mouth[] {
     let outline = [...sides.get(1)!, ...[...sides.get(-1)!].reverse()];
     // (a v2 network's side way: its mouth's own paving, `stageMouth` - the stage edge blends into exactly the pad
     // drawn there, not into a v1 outline beside it with the edge's dusty band left showing between the two)
-    const pad = j.path === -1 ? netMouthPoly(world, j) : undefined;
+    const at = j.path === -1 ? netMouth(world, j) : undefined;
+    const pad = at?.outline;
     if (pad) outline = pad;
     const xs = outline.map((q) => q[0]);
     const zs = outline.map((q) => q[1]);
@@ -496,14 +510,18 @@ export function junctionMouths(world: World): Mouth[] {
       Math.max(...xs) + fade,
       Math.max(...zs) + fade,
     ];
-    return { j, fillets, inners, band, outline, tex, fade, box };
+    const seam = !!at?.seam;
+    return { j, fillets, inners, band, outline, tex, fade, box, seam };
   });
   mouthCache.set(world, mouths);
   return mouths;
 }
 
 /** The v2 network's mouth paving (`Junction.mouth`) holding a side way's v1 junction point (`World.sideMouths`). */
-function netMouthPoly(world: World, j: Junction): number[][] | undefined {
+function netMouth(
+  world: World,
+  j: Junction,
+): { outline: number[][]; seam: boolean } | undefined {
   const net = world.gen.net;
   if (!net) return undefined;
   const px = j.x + j.dx;
@@ -522,7 +540,7 @@ function netMouthPoly(world: World, j: Junction): number[][] | undefined {
     if (!inside) continue;
     const out: number[][] = [];
     for (let k = 0; k < o.length; k += 2) out.push([o[k], o[k + 1]]);
-    return out;
+    return { outline: out, seam: net.seamMouths.has(m.mouth.way.id) };
   }
   return undefined;
 }
@@ -548,10 +566,19 @@ function nearThrough(mouths: Mouth[], x: number, z: number): boolean {
   );
 }
 
-/** Weight of the world-aligned junction asphalt at a point: 1 on a pad, fading to 0 `fade` away from it. */
-function junctionBlend(mouths: Mouth[], x: number, z: number): number {
+/**
+ * Weight of the world-aligned junction asphalt at a point: 1 on a pad, fading to 0 `fade` away from it. `seams`: the
+ * mouths with a seam at the stage road's edge (`Mouth.seam`) too, or those alone; without it they have no weight.
+ */
+function junctionBlend(
+  mouths: Mouth[],
+  x: number,
+  z: number,
+  seams?: 'too' | 'only',
+): number {
   let w = 0;
   for (const m of mouths) {
+    if (m.seam ? !seams : seams === 'only') continue;
     const [x0, z0, x1, z1] = m.box;
     if (x < x0 || x > x1 || z < z0 || z > z1) continue;
     const o = m.outline;
@@ -581,8 +608,13 @@ function junctionBlend(mouths: Mouth[], x: number, z: number): number {
  * The junction asphalt's weight at a point (`junctionBlend` over the world's mouths): a v2 side way under the map's own
  * stage ribbon (`NetworkDef.sideMouths`) fades into its mouth as a v1 side road does (v2/mesh-ways.ts `waySurface`).
  */
-export function mouthBlendAt(world: World, x: number, z: number): number {
-  return junctionBlend(junctionMouths(world), x, z);
+export function mouthBlendAt(
+  world: World,
+  x: number,
+  z: number,
+  seams?: 'too' | 'only',
+): number {
+  return junctionBlend(junctionMouths(world), x, z, seams);
 }
 
 /** Side road kinds that carry vehicles out onto the stage road (mud), by how much; other dirt ways wash gravel out. */
@@ -624,11 +656,18 @@ const PAVED_HOLD = 3;
  * as "paved beside": no litter blown against an edge another paving carries on from (`ROAD_WEAR_FRAGMENT`).
  */
 const PAVED_VERGE = 1 / 255;
-/** A verge as its `rwC` byte: byte 1 is kept for `PAVED_VERGE`. */
+/**
+ * Samples (~1 m each) past such an edge over which the litter thins in again: bytes 2 .. LITTER_FADE in `rwC`, read
+ * by the shader (`ROAD_WEAR_FRAGMENT`).
+ */
+const LITTER_FADE = 5;
+/** A verge as its `rwC` byte: bytes 1 .. LITTER_FADE are kept for a paved edge and its fade. */
 const vergeByte = (v: number): number => {
   const b = Math.round(255 * v);
   // (the verges are Float32: compare as such)
-  return b === 1 && v !== Math.fround(PAVED_VERGE) ? 2 : b;
+  return b >= 1 && b <= LITTER_FADE && v !== Math.fround(b / 255)
+    ? LITTER_FADE + 1
+    : b;
 };
 /**
  * The stage road's rally wear (world/road-wear.ts) when it has rally tarmac: the verge each side (what is beside the
@@ -663,7 +702,7 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
     // (a v2 side way's mouth under the map's own ribbon: no crumbled edge where the edge fades into its pad - the
     // dust ran on along the edge beside the pad's corner as a beige strip, the hotel lane at Vodno 446 m)
     const mouth = net?.stageRibbon
-      ? junctionBlend(junctionMouths(world), ex, ez)
+      ? junctionBlend(junctionMouths(world), ex, ez, 'too')
       : 0;
     if (mouth >= 1) return PAVED_VERGE;
     const lat = side * (s.halfWidth + road.shoulder + 0.8);
@@ -721,8 +760,16 @@ function stageRoadWear(world: World, line: Float32Array): Wear | null {
           i <= Math.min(n - 1, b.to);
           i++
         )
-          out[i] *= closed ? 0 : 0.15;
+          // (a paved edge stays one)
+          if (out[i] !== Math.fround(PAVED_VERGE)) out[i] *= closed ? 0 : 0.15;
       }
+    // Either side of a paved edge the litter thins in again (it ended square across the road's edge band).
+    if (gen.net?.stageRibbon)
+      for (let i = 0; i < n; i++)
+        if (out[i] === Math.fround(PAVED_VERGE))
+          for (let k = 1; k < LITTER_FADE; k++)
+            for (const o of [i - k, i + k])
+              if (out[o] > (1 + k) / 255) out[o] = (1 + k) / 255;
   }
   const mouths: WearMouth[] = [];
   for (const j of gen.junctions) {
@@ -842,25 +889,34 @@ function drivenLine(samples: readonly RoadSample[]): Float32Array {
   return out;
 }
 
-export function* roadMeshJob(world: World): Generator<void, Group> {
+/** The map's own paths are drawn beside its network's roads (`NetworkDef.pathsKept`, `farPaths`). */
+const v1Ribbons = (world: World): boolean =>
+  !!world.gen.net?.pathsKept || !!world.map.network?.farPaths;
+
+export function* roadMeshJob(
+  world: World,
+  first = false,
+): Generator<void, Group> {
   const group = new Group();
   group.name = 'road';
   // Road engine v2 (MapDef.network): one job draws every road, junction, wall and structure (world/v2/mesh.ts); the
   // stage road and path ribbons below are left out.
   if (world.gen.net) {
-    const net = yield* timed('net', netMeshJob(world));
+    const net = yield* timed('net', netMeshJob(world, undefined, first));
     if (net) group.add(net);
     // (`NetworkDef.stageRibbon`: the map's own stage ribbon on the network's surface)
     if (world.gen.net.stageRibbon) yield* stageRoadJob(world, group);
   } else yield* stageRoadJob(world, group);
-  // (`NetworkDef.pathsKept`: the v1 ribbons too, where no network way covers them)
+  // (`NetworkDef.pathsKept` / `farPaths`: the v1 ribbons too, where no network way covers them)
   const paths =
-    world.gen.net && !world.gen.net.pathsKept
+    world.gen.net && !v1Ribbons(world)
       ? undefined
       : yield* timed('paths', pathMeshesJob(world));
   if (paths) group.add(paths);
-  // (the wheel tracks of turning cars, on all of them: `NetworkDef.stageKept`)
+  // (the wheel tracks of turning cars, on all of them: `NetworkDef.wornJunctions`)
   for (const m of turnTracksMesh(world, group)) group.add(m);
+  // (and the dirt out of the unpaved lanes)
+  for (const m of mudTracksMesh(world, group)) group.add(m);
   yield* restJob(world, group);
   return group;
 }
@@ -925,6 +981,12 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
   const overArms: { pts: [number, number][]; hw: number }[] = [];
   net?.paths.forEach((p, i) => {
     if (!p.widenEnd) return;
+    // (not where the network draws the junction: the stage road runs on through it as at any side road)
+    if (
+      p.widenEnd.over &&
+      world.gen.junctions.some((j) => j.path === i && drawnByNet(world, j))
+    )
+      return;
     runOn.add(i);
     if (!p.widenEnd.over) return;
     // (pts is flat x, z pairs)
@@ -1254,9 +1316,19 @@ function skirtNormal(
 /** Rings of a junction fillet fan from its corner to its arc. */
 const FILLET_RINGS = 4;
 const PATH_STEP = 3; // m between ribbon rows
+/** A lane runs on under a network street's paving for this many rows at most (`NetworkDef.pathsKept`). */
+const RUN_IN = 2;
+/** ... and under its end by this at least (m). */
+const RUN_IN_LAP = 0.3;
 /** A foot way lies on the ground (no levelled bed under it): rows this close, or it sank into a bank's brow between them. */
 const FOOT_STEP = 1;
+/** The network's paving of a road it joins to the stage road starts this near their junction (m). */
+const NET_START = 40;
 const PATH_TILE = 256; // m, one merged mesh per tile
+/** A street only ever seen from afar (`PathDef.far`): rows this far apart (m), its two edges, no slab side, in tiles this large (m). */
+const FAR_STEP = 9;
+const FAR_ACROSS = [-1, 1];
+const FAR_TILE = 1536;
 /** Widest gap between a ribbon's columns (m): a wide way (a lane start, a boulevard) lies on curved ground. */
 const PATH_COL_GAP = 1.5;
 /** Lateral columns of a ribbon `width` m wide, -1 .. 1 (PATH_ACROSS for a street up to 6 m). */
@@ -1300,7 +1372,9 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     'road_tarmac_junction';
   const paths = world.gen.paths?.paths.filter(
     (p) =>
-      (p.surface === 'tarmac' || (tracks && p.surface === 'dirt')) && !p.bridge,
+      (p.surface === 'tarmac' || (tracks && p.surface === 'dirt')) &&
+      !p.bridge &&
+      !p.modelled,
   );
   if (!paths?.length) return undefined;
   // The ground, not the top surface: a street under a stage-road bridge stays down in its underpass.
@@ -1404,7 +1478,11 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
   };
   for (const p of paths) {
     // Resample the polyline every PATH_STEP metres.
-    const step = p.width <= FOOT_WIDTH ? FOOT_STEP : PATH_STEP;
+    const step = p.far
+      ? FAR_STEP
+      : p.width <= FOOT_WIDTH
+        ? FOOT_STEP
+        : PATH_STEP;
     const pts: [number, number, number][] = [];
     let dist = 0;
     for (let k = 0; k + 3 < p.pts.length; k += 2) {
@@ -1477,9 +1555,10 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
         ? 'road'
         : world.map.cityStreets && hasMarkings(p)
           ? baseTexture(p)
-          : pathTexture(p.kind, p.width, world.map.cityStreets);
+          : (p.tile ?? pathTexture(p.kind, p.width, world.map.cityStreets));
     const over = !!p.widenEnd?.over;
-    const key = `${tex}:${over ? 'over:' : ''}${Math.floor(mid[0] / PATH_TILE)},${Math.floor(mid[1] / PATH_TILE)}`;
+    const size = p.far ? FAR_TILE : PATH_TILE;
+    const key = `${tex}:${over ? 'over:' : ''}${p.far ? 'far:' : ''}${Math.floor(mid[0] / size)},${Math.floor(mid[1] / size)}`;
     let tile = tiles.get(key);
     if (!tile)
       tiles.set(
@@ -1488,6 +1567,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       );
     const v0 = tile.pos.length / 3;
     const rowTan: [number, number][] = [];
+    const field = v1Ribbons(world) ? world.gen.netField : undefined;
     const plazas = world.gen.plazas;
     const before = beyond(p, false);
     const after = beyond(p, true);
@@ -1498,7 +1578,7 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     const marked =
       !!world.map.cityStreets && hasMarkings(p) && !world.gen.isParkwayLane(pi);
     const markRows: MarkRow[] = [];
-    const across = pathAcross(p.width);
+    const across = p.far ? FAR_ACROSS : pathAcross(p.width);
     const cols = across.length;
     // (each row: the columns, then its two skirt vertices)
     const stride = cols + 2;
@@ -1644,6 +1724,8 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
           if (pqEdge.found && pqEdge.distance < pqEdge.halfWidth + 0.3)
             under = 0.015;
         }
+        // (`v1Ribbons`: just under the network's paving where it runs in under that)
+        if (field?.onPaving(x, z)) under = 0.025;
         const vy =
           top -
           under +
@@ -1726,10 +1808,58 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       if (r === 0 || r === pts.length - 1) rowTan.push([tx, tz]);
       if (r % 256 === 255) yield;
     }
-    // (`NetworkDef.pathsKept`: a row the network's paving covers is the network's to draw)
-    const field = world.gen.net?.pathsKept ? world.gen.netField : undefined;
-    const covered = (r: number) =>
+    // (`v1Ribbons`: a row the network's paving covers is the network's to draw)
+    const onNet = (r: number) =>
       !!field && field.onPaving(pts[r][0], pts[r][1], 1);
+    // (and so is its start at the stage road, up to that paving: left there it stood over the stage road's edge as a
+    // raised strip, or beside a lane that turns off it flat)
+    let from = 0;
+    let to = pts.length - 1;
+    for (const j of world.gen.junctions) {
+      if (j.path !== pi || !drawnByNet(world, j)) continue;
+      const off = (r: number) => Math.hypot(pts[r][0] - j.x, pts[r][1] - j.z);
+      const atEnd = off(pts.length - 1) < off(0);
+      const dir = atEnd ? -1 : 1;
+      let r = atEnd ? pts.length - 1 : 0;
+      while (pts[r + dir] && off(r) < NET_START && !onNet(r)) r += dir;
+      if (!onNet(r)) continue;
+      if (atEnd) to = r;
+      else from = r;
+    }
+    const covered = (r: number) => r < from || r > to || onNet(r);
+    // (a lane coming in to a network street at an angle runs on until its whole width is under that one's paving: stopped
+    // at the first row near it, it left a strip of dirt along the street)
+    // (by RUN_IN_LAP: an end row right on that paving's end left a slit across the lane)
+    const inNet = (r: number, dir: number) => {
+      const [bx, bz] = [
+        pts[r - dir][0] - pts[r][0],
+        pts[r - dir][1] - pts[r][1],
+      ];
+      const back = RUN_IN_LAP / (Math.hypot(bx, bz) || 1);
+      return [0, -0.9, 0.9].every((a) => {
+        const e = (v0 + r * stride + (a < 0 ? 0 : cols - 1)) * 3;
+        const k = Math.abs(a);
+        return field!.onPaving(
+          pts[r][0] + (tile.pos[e] - pts[r][0]) * k + bx * back,
+          pts[r][1] + (tile.pos[e + 2] - pts[r][1]) * k + bz * back,
+        );
+      });
+    };
+    const runIn = new Set<number>();
+    if (field)
+      for (let r = from; r < to; r++) {
+        if (covered(r) === covered(r + 1)) continue;
+        const dir = covered(r) ? -1 : 1;
+        let k = dir > 0 ? r + 1 : r;
+        for (
+          let n = 0;
+          n < RUN_IN && k > from && k < to && !inNet(k, dir);
+          n++
+        ) {
+          runIn.add(dir > 0 ? k : k - 1);
+          k += dir;
+        }
+      }
     const inPlaza = (r: number) =>
       onTop &&
       !plazas.empty &&
@@ -1737,9 +1867,9 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
       !plazas.keepsRibbons(pts[r][0], pts[r][1]);
     // Vertices of a row in lateral order (right skirt, the columns, left skirt).
     const lateral = (b: number) => [
-      b + cols,
+      ...(p.far ? [] : [b + cols]),
       ...across.map((_, c) => b + c),
-      b + cols + 1,
+      ...(p.far ? [] : [b + cols + 1]),
     ];
     const quads = (lo: number[], hi: number[]) => {
       for (let c = 0; c < lo.length - 1; c++)
@@ -1748,13 +1878,14 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     for (let r = 0; r < pts.length - 1; r++) {
       // Inside a junction plaza the plaza is the street (no lane lines, no ribbons crossing each other).
       if (inPlaza(r) && inPlaza(r + 1)) continue;
-      if (covered(r) && covered(r + 1)) continue;
+      if (covered(r) && covered(r + 1) && !runIn.has(r)) continue;
       quads(lateral(v0 + r * stride), lateral(v0 + (r + 1) * stride));
     }
     // A dead end (no ribbon carries on from it) gets an end skirt too: the slab's square cap.
     for (const atEnd of [false, true]) {
       const r = atEnd ? pts.length - 1 : 0;
-      if ((atEnd ? after : before) || inPlaza(r) || covered(r)) continue;
+      if (p.far || (atEnd ? after : before) || inPlaza(r) || covered(r))
+        continue;
       const [tx, tz] = rowTan[atEnd ? 1 : 0];
       const out = (atEnd ? 1 : -1) * SKIRT_W;
       const row = lateral(v0 + r * stride);

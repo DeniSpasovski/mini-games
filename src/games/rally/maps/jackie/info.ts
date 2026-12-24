@@ -15,7 +15,8 @@ export const jackieInfo: MapInfo = {
   credits: [
     'Roads, bridges, land use, buildings: (c) OpenStreetMap contributors (ODbL); Kew Gardens buildings OpenStreetMap lacks: NYC Building Footprints (NYC Open Data)',
     'Walls and roofs of the buildings seen from the parkway: NYC 3-D Building Model (NYC Open Data)',
-    'Elevation: USGS 3D Elevation Program (3DEP) bare-earth DEM and NYC lidar point cloud, public domain; horizon: AWS Terrain Tiles (Terrarium)',
+    'Year, floors and class of the buildings: PLUTO (NYC Planning, NYC Open Data); roof colours from USGS NAIP aerial photos (public domain)',
+    'Elevation: USGS 3D Elevation Program (3DEP) bare-earth DEM and NYC lidar point cloud (ground, road heights, house roofs), public domain; horizon: AWS Terrain Tiles (Terrarium)',
     'Land cover: ESA WorldCover 10 m 2021 v200 (CC BY 4.0)',
     'Roadside look: YouTube drive videos of the parkway - reference only, nothing copied',
   ],
@@ -34,7 +35,7 @@ export const jackieInfo: MapInfo = {
     {
       label: 'USGS 3D Elevation Program (3DEP)',
       url: 'https://www.usgs.gov/3d-elevation-program',
-      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud - US public domain',
+      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud; house roof shapes from the same point cloud - US public domain',
     },
     {
       label: 'AWS Terrain Tiles (Terrarium)',
@@ -54,17 +55,37 @@ export const jackieInfo: MapInfo = {
     {
       label: 'NYC Building Footprints (NYC Open Data)',
       url: 'https://data.cityofnewyork.us/d/5zhs-2jue',
-      note: 'Kew Gardens buildings missing from OpenStreetMap (outline, roof height) - NYC Office of Technology and Innovation',
+      note: 'roof heights and tax lot of the buildings, and the Kew Gardens buildings missing from OpenStreetMap - NYC Office of Technology and Innovation',
     },
     {
       label: 'NYC 3-D Building Model (NYC Open Data)',
       url: 'https://data.cityofnewyork.us/d/tnru-abg2',
-      note: 'walls and roofs of the buildings seen from the parkway (Kew Gardens, Cypress Hills, Woodhaven) - NYC Office of Technology and Innovation',
+      note: 'walls and roofs of the buildings seen from the parkway - NYC Office of Technology and Innovation',
+    },
+    {
+      label: 'PLUTO (NYC Open Data)',
+      url: 'https://data.cityofnewyork.us/d/64uk-42ks',
+      note: 'building class, year built and floors per tax lot - NYC Department of City Planning',
+    },
+    {
+      label: 'USGS NAIP Plus aerial photos',
+      url: 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer',
+      note: 'one roof colour per building (the photos are not shipped) - US public domain, USDA / USGS',
     },
     {
       label: 'NYC DOT Bike Routes (NYC Open Data)',
       url: 'https://data.cityofnewyork.us/d/mzxg-pwib',
       note: 'protected bike lanes - NYC Department of Transportation',
+    },
+    {
+      label: 'NYC Forestry Tree Points (NYC Open Data)',
+      url: 'https://data.cityofnewyork.us/d/hn5i-inap',
+      note: 'species and trunk size of the trees beside the parkway - NYC Department of Parks & Recreation',
+    },
+    {
+      label: 'NYC Parks Entitation vegetation survey (NYC Open Data)',
+      url: 'https://data.cityofnewyork.us/d/ud2m-5tb4',
+      note: 'main tree species of each patch of the park woods - NYC Department of Parks & Recreation',
     },
   ],
   stageNumber: 3,
