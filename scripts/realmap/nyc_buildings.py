@@ -4,8 +4,10 @@ roof height, one roof colour from a public-domain aerial photo, and the city's 3
     pip install numpy opencv-python-headless scipy pyproj pyshp lxml
     python scripts/realmap/nyc_buildings.py lots scripts/realmap/jackie.json     # -> maps/jackie/lots.json
     python scripts/realmap/nyc_buildings.py shapes scripts/realmap/jackie.json   # -> maps/jackie/shapes3d.json
+    python scripts/realmap/nyc_buildings.py roofs scripts/realmap/jackie.json    # -> maps/jackie/roofs.json (nyc_roofs.py)
 
-Run `lots` first (`shapes` reads its footprint download). Re-runnable; downloads are kept in sources/maps/<id>/nyc-buildings/
+Run `lots` first (`shapes` reads its footprint download, `roofs` its lots.json; `roofs` also needs laspy, lazrs,
+shapely). Re-runnable; downloads are kept in sources/maps/<id>/nyc-buildings/
 (git-ignored). The 3-D model is a 0.9 GB download and three of its files hold the route.
 
 Sources (all without use restrictions, only derived numbers are committed):
@@ -310,5 +312,9 @@ if __name__ == '__main__':
         from nyc_shapes import shapes
 
         shapes(Map(cfg))
+    elif step == 'roofs':
+        from nyc_roofs import roofs
+
+        roofs(Map(cfg), {int(i) for i in sys.argv[3:]})
     else:
         raise SystemExit(__doc__)

@@ -16,7 +16,7 @@ export const jackieInfo: MapInfo = {
     'Roads, bridges, land use, buildings: (c) OpenStreetMap contributors (ODbL); Kew Gardens buildings OpenStreetMap lacks: NYC Building Footprints (NYC Open Data)',
     'Walls and roofs of the buildings seen from the parkway: NYC 3-D Building Model (NYC Open Data)',
     'Year, floors and class of the buildings: PLUTO (NYC Planning, NYC Open Data); roof colours from USGS NAIP aerial photos (public domain)',
-    'Elevation: USGS 3D Elevation Program (3DEP) bare-earth DEM and NYC lidar point cloud, public domain; horizon: AWS Terrain Tiles (Terrarium)',
+    'Elevation: USGS 3D Elevation Program (3DEP) bare-earth DEM and NYC lidar point cloud (ground, road heights, house roofs), public domain; horizon: AWS Terrain Tiles (Terrarium)',
     'Land cover: ESA WorldCover 10 m 2021 v200 (CC BY 4.0)',
     'Roadside look: YouTube drive videos of the parkway - reference only, nothing copied',
   ],
@@ -35,7 +35,7 @@ export const jackieInfo: MapInfo = {
     {
       label: 'USGS 3D Elevation Program (3DEP)',
       url: 'https://www.usgs.gov/3d-elevation-program',
-      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud - US public domain',
+      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud; house roof shapes from the same point cloud - US public domain',
     },
     {
       label: 'AWS Terrain Tiles (Terrarium)',

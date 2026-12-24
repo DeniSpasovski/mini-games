@@ -6,7 +6,7 @@ import { box, newAcc, rgb, tri, type Acc } from './building-kit';
 
 /**
  * A New York house as the city records it (BuildingDef.lot): the brick rows, frame houses, walk-ups and garages of the
- * 1920s-30s neighbourhoods along the parkway. Walls and roofs come from the city's 3-D model where the lot has a shape,
+ * 1920s-30s neighbourhoods along the parkway. Walls and roofs come from the lot's shape (the city's 3-D model, or a pitched roof measured on the lidar),
  * else from the footprint. Windows and doors are quads placed where they fit on each wall, not a texture repeated over
  * it; near the stage road come stoops, porches, cornices, fire escapes and chimneys.
  */
@@ -567,8 +567,13 @@ export function periodBuilding(
   const detailed = lot.dist < DETAILED;
 
   // --- windows and doors -------------------------------------------------------
-  const raise =
-    look === 'row' || look === 'brick'
+  // Under low eaves the floor comes down to the ground and the openings shrink to stay below the roof.
+  // (a measured roof's eave is exact: openings on that side of the house end below it)
+  const wallTop = lot.shape?.pitched ? lo + b.h : eaves;
+  const low = wallTop - lo < 3.2;
+  const raise = low
+    ? 0.1
+    : look === 'row' || look === 'brick'
       ? 0.9
       : framed
         ? 0.6
@@ -581,11 +586,21 @@ export function periodBuilding(
   const window =
     framed && (h >>> 6) % 3 === 0 ? SHUTTER : framed ? FRAME : SASH;
   const winW = window === SHUTTER ? 1.55 : framed ? 0.95 : 1.05;
-  const winH = framed ? 1.35 : 1.6;
+  const winH = Math.max(
+    0.7,
+    Math.min(framed ? 1.35 : 1.6, wallTop - floorY - 1),
+  );
   const spacing = framed ? 2.3 : look === 'hall' ? 3.2 : 2.1;
   const doorColor = rgb(DOORS[(h >>> 10) % DOORS.length]);
   const doorW = look === 'walkup' || look === 'elevator' ? 1.6 : 1;
-  const doorH = look === 'walkup' || look === 'elevator' ? 2.5 : 2.15;
+  const doorH = Math.max(
+    1.7,
+    Math.min(
+      look === 'walkup' || look === 'elevator' ? 2.5 : 2.15,
+      wallTop - floorY - 0.1,
+    ),
+  );
+  const garageH = Math.max(1.7, Math.min(2.15, wallTop - lo - 0.2));
   const white = rgb('#eeebe2', 0.9);
   /** The front's doors: where along it, and the height of each sill (never under the ground there). */
   const doors: { s: number; y: number }[] = [];
@@ -606,7 +621,7 @@ export function periodBuilding(
           (g.s0 + g.s1) / 2 - w / 2,
           (g.s0 + g.s1) / 2 + w / 2,
           y,
-          y + 2.15,
+          y + garageH,
         )
       )
         panel(
@@ -616,7 +631,7 @@ export function periodBuilding(
           (g.s0 + g.s1) / 2,
           w,
           y,
-          2.15,
+          garageH,
           rgb(GARAGES[h % GARAGES.length]),
         ); // fmt: skip
       continue;
@@ -631,9 +646,15 @@ export function periodBuilding(
           look === 'walkup' || look === 'elevator'
             ? g.s0 + len / 2
             : g.s0 + span * i + (side ? span - 0.95 : 0.95);
-        const y = Math.max(floorY, site.ground(...at(g, s, 0.3)) + 0.05);
-        if (fits(g, s - doorW / 2, s + doorW / 2, y, y + doorH - 0.1))
-          doors.push({ s, y });
+        // Under low eaves or on rising ground the usual place may not fit: then below the gable, or wherever does.
+        const others = [0.5, 0.3, 0.7].map((t) => g.s0 + span * (i + t));
+        for (const mid of [s, ...others]) {
+          const y = Math.max(floorY, site.ground(...at(g, mid, 0.3)) + 0.05);
+          if (!fits(g, mid - doorW / 2, mid + doorW / 2, y, y + doorH - 0.1))
+            continue;
+          doors.push({ s: mid, y });
+          break;
+        }
       }
     }
     if (isFront)
@@ -848,7 +869,7 @@ export function periodBuilding(
   // A brick chimney on the houses.
   if (
     (framed || look === 'brick' || look === 'row') &&
-    !lot.shape &&
+    (!lot.shape || lot.shape.pitched) &&
     (h >>> 18) % 3 !== 0
   ) {
     const u = (((h >>> 20) & 1) - 0.5) * b.w * 0.5;

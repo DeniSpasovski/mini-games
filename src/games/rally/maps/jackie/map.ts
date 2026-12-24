@@ -111,6 +111,7 @@ import patches from './network-patches.json';
 import kewShapes from './landmarks/kew-shapes.json';
 import lots from './lots.json';
 import shapes3d from './shapes3d.json';
+import roofs from './roofs.json';
 import { jackieInfo as info } from './info';
 import { read as readBin } from '../../../../shared/data-bin';
 import { groundGrids } from '../shared/ground-bin';
@@ -844,7 +845,7 @@ export const jackieMap: MapDef = {
     ],
   }),
   // (the city's record of each: year, class, floors, roof colour and, near the road, its 3-D shape)
-  buildings: withLots(buildingsFromData(data.buildings), lots, shapes3d),
+  buildings: withLots(buildingsFromData(data.buildings), lots, shapes3d, roofs),
   horizon: horizon as HorizonDef,
   terrain: {
     baseHeight: 0,
