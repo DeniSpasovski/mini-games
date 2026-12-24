@@ -26,6 +26,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { gradeUniforms, setGradeViewport } from './grade';
 import { gpuBackend, isGpu } from './gpu/switch';
+import { realFx, type RealFx } from './real-fx';
 import { LIGHT_SHAFTS, LightShafts } from './light-shafts';
 import { MotionBlur, type MotionSpin } from './motion-blur';
 import { urlParam } from './url-param';
@@ -428,6 +429,8 @@ export interface PostFxOptions {
   photo: PhotoLens | null;
   /** Motion blur while driving (engine/motion-blur.ts): the shutter time in s, 0 = off. Not in photo mode. */
   motion: number;
+  /** The `WebGPURenderer` realism effects' test flags (real-fx.ts). */
+  real?: RealFx;
 }
 
 /** Photo mode motion blur (`PostFx.render`): the open shutter as many images of the scene, averaged. */
@@ -1096,6 +1099,7 @@ export function postFxFromUrl(
     drops: 0,
     dropSpeed: 0,
     photo: null,
+    real: realFx(location.search),
     motion: !Number.isFinite(mblur)
       ? motion
       : mblur > 1

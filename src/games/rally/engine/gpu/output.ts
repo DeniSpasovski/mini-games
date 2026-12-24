@@ -27,11 +27,15 @@ import {
 
 /** Name of a target that holds the picture as the canvas does; any other target gets the scene's light. */
 export const SCREEN = 'screen';
+/** Name of a target that takes the day's light with its haze, for the effects to tone map (`?raw=1`, post.ts). */
+export const LIGHT = 'light';
 type Target = { texture?: { name?: string } | null } | null;
 export const isScreen = (r: { getRenderTarget(): unknown }): boolean => {
   const t = r.getRenderTarget() as Target;
   return !t || t.texture?.name === SCREEN;
 };
+const isLight = (r: { getRenderTarget(): unknown }): boolean =>
+  (r.getRenderTarget() as Target)?.texture?.name === LIGHT;
 interface Inner {
   _renderContexts: {
     get(target: Target, ...a: unknown[]): { buildKey: string };
@@ -73,9 +77,9 @@ export function screenFormat(renderer: unknown): string | null {
     : null;
 }
 
-/** What a shader depends on besides its material: 0 = the scene's light, else the picture by this tone mapping. */
+/** What a shader depends on besides its material: 0 = the scene's light (-1: with its haze), else the picture by this tone mapping. */
 export const outputKey = (r: WebGPURenderer): number =>
-  isScreen(r) ? 1 + r.toneMapping : 0;
+  isScreen(r) ? 1 + r.toneMapping : isLight(r) ? -1 : 0;
 
 const shown = (c: V3, tone: ToneMapping): V3 =>
   sRGBTransferOETF(
@@ -120,6 +124,7 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
   h.setupOutput = (b, out) => {
     const r = b.renderer as unknown as WebGPURenderer;
     const screen = isScreen(r);
+    const hazed = screen || isLight(r);
     const c = vec4(out).toVar();
     const set = (v: V3) => c.assign(vec4(v, c.a));
     const rgb = () => c.rgb as unknown as V3;
@@ -128,14 +133,14 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
     const at = fog?.at ?? (positionWorld as unknown as V3);
     const depth = fog?.depth ?? (positionView.z.negate() as unknown as F);
     const lay = () => {
-      if (on) set(applyFog(rgb(), at, depth, fog.additive, screen));
+      if (on) set(applyFog(rgb(), at, depth, fog.additive, hazed));
     };
     if (fog?.first) lay();
-    if (screen) {
+    if (hazed) {
       if (fog?.plant) set(applyPlants(rgb(), fog.plant === 'land'));
       if (on) set(applyHaze(rgb(), at, depth, fog.additive));
-      set(shown(rgb(), r.toneMapping));
     }
+    if (screen) set(shown(rgb(), r.toneMapping));
     if (!fog?.first) lay();
     return node.premultipliedAlpha
       ? h.setupPremultipliedAlpha(b, c as unknown as V4)
