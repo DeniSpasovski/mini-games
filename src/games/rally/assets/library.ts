@@ -93,6 +93,7 @@ import {
 import { rockBoulder, rockSmall } from './builders/rocks';
 import {
   ambulance,
+  ambulanceUs,
   fireTruck,
   fireTruckMk,
   policeCar,
@@ -253,6 +254,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   fire_truck: fireTruck,
   fire_truck_mk: fireTruckMk,
   ambulance,
+  ambulance_us: ambulanceUs,
   service_truck: serviceTruck,
   service_semi: serviceSemi,
   service_tow: serviceTow,

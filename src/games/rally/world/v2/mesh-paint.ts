@@ -365,6 +365,8 @@ export function deckJoints(
   w: Way,
   tiles: Tiles,
 ): void {
+  // (a v1 map's bridge has its own: bridge-mesh.ts)
+  if (net.onKeptDeck(w)) return;
   if (!JOINT_CLASSES.test(w.kind) || w.tpl.pave === 'terrain') return;
   const L = w.al.length;
   for (const [i0, i1] of runsOf(w.st, ST_DECK)) {
@@ -512,7 +514,14 @@ function wayLines(
     !w.corr &&
     w.cut0 > 0 &&
     w.cut1 > 0 &&
-    w.al.length - w.cut0 - w.cut1 < SHORT_LINK;
+    w.al.length - w.cut0 - w.cut1 < SHORT_LINK &&
+    // (not one that runs on as its own bridge: `Network.atKeptDeck`)
+    !w.nodes.some((id) => {
+      const node = net.nodes.get(id);
+      return (
+        node?.ends.length === 2 && node.ends.some((e) => net.onKeptDeck(e.way))
+      );
+    });
   // (none across a through road's crosswalks beside a mouth: painted over, they read as strokes through its bars)
   const crossings = onPlaza
     ? []
