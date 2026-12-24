@@ -254,7 +254,7 @@ function bake(model, list) {
     ]),
   );
 
-  // Shape numbers the taxi and police car's add-ons use: roof height and middle, half width at the doors.
+  // Shape numbers the taxi's add-ons use: roof height and middle, half width at the doors.
   const body = main.pos;
   const height = Math.max(...body.map((p) => p[1]));
   const roof = body.filter((p) => p[1] > height - 0.05);
