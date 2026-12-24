@@ -29,11 +29,12 @@ export const ROAD_PROFILES = {
    * template, junctions are pads, the land is the network's own daylight.
    */
   network: {},
-  /** `network` on a city parkway with ramps (Jackie): the ramps' gores hatched in white; through junctions;
-   * sidewalk corners level with their streets' sidewalks. */
+  /** `network` on a city parkway with ramps (Jackie): the ramps' gores hatched in white; through junctions, worn by
+   * turning cars; sidewalk corners level with their streets' sidewalks. */
   city: {
     goreHatch: true,
     throughJunctions: true,
+    wornJunctions: true,
     levelCorners: true,
     streetAhead: true,
   },
