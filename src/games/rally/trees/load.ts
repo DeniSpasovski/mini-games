@@ -538,6 +538,7 @@ export class TreeLibrary {
           { geometry: sprites, map: tex.albedo, normalMap: tex.normal },
         ],
         info.sphere,
+        !!def.fine,
       );
     // Materials are shared per bark / foliage kind; created here so they exist before the first frame.
     barkMaterial(barkKind(def));

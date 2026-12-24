@@ -6,6 +6,7 @@ import {
   plainOf,
   regrown,
 } from '../../src/games/rally/trees/refine';
+import { keepCover } from '../../src/games/rally/trees/impostor';
 import { atlasShape, styleKind } from '../../src/games/rally/trees/leaftex';
 import { allSeasons, seasonal } from '../../src/games/rally/trees/seasons';
 import {
@@ -126,6 +127,20 @@ describe('fine tree shapes', () => {
       expect(atlasShape(style).aligned).toBe(true);
       expect(atlasShape(style).outlines).toHaveLength(8);
     }
+  });
+
+  test('a sparse crown keeps its leaves in the far picture', () => {
+    // 100 texels: 5 of trunk, 60 a quarter covered by leaves (none passes the alpha test), the rest empty.
+    const alpha = [...Array(5).fill(255), ...Array(60).fill(64)];
+    const albedo = new Uint8Array(400);
+    alpha.forEach((a, i) => albedo.fill(a, i * 4, i * 4 + 4));
+    const normal = albedo.slice();
+    keepCover([albedo, normal]);
+    const passing = alpha.filter((_, i) => albedo[i * 4 + 3] >= 128).length;
+    expect(passing).toBeGreaterThanOrEqual(20);
+    expect([...albedo.slice(0, 4)]).toEqual([255, 255, 255, 255]);
+    // The layers stay premultiplied by the same alpha.
+    expect(normal).toEqual(albedo);
   });
 
   test('a season keeps the tree', () => {

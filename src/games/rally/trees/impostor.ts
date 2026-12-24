@@ -7,6 +7,7 @@ import {
   LinearMipmapLinearFilter,
   Mesh,
   OrthographicCamera,
+  PlaneGeometry,
   Scene,
   ShaderMaterial,
   Vector3,
@@ -184,6 +185,49 @@ function bakeMaterial(p: BakePart): ShaderMaterial {
 }
 
 /**
+ * A fine crown is drawn this many times larger and averaged down. Its cards are ~3 px of a frame and a tenth leaf: drawn
+ * at the frame's size most of its leaves miss the alpha test, and a far hill of them is bare trunks.
+ */
+const FINE_SCALE = 4;
+
+const shrinkMaterial = (map: Texture): ShaderMaterial =>
+  new ShaderMaterial({
+    vertexShader:
+      'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+    fragmentShader: /* glsl */ `
+uniform sampler2D uMap;
+void main() {
+	vec4 sum = vec4( 0.0 );
+	for ( int y = 0; y < ${FINE_SCALE}; y ++ )
+		for ( int x = 0; x < ${FINE_SCALE}; x ++ )
+			sum += texelFetch( uMap, ivec2( gl_FragCoord.xy ) * ${FINE_SCALE} + ivec2( x, y ), 0 );
+	gl_FragColor = sum / ${FINE_SCALE * FINE_SCALE}.0;
+}`,
+    uniforms: { uMap: { value: map } },
+    depthTest: false,
+    depthWrite: false,
+  });
+
+/** Scales averaged-down pixels until as many pass the alpha test as the crown really covers (all layers: premultiplied). */
+export function keepCover([albedo, ...rest]: Uint8Array[]): void {
+  const n = albedo.length / 4;
+  const alphas = new Uint8Array(n);
+  let cover = 0;
+  for (let i = 0; i < n; i++) cover += alphas[i] = albedo[i * 4 + 3];
+  alphas.sort();
+  const least = Math.max(1, alphas[n - Math.max(1, Math.round(cover / 255))]);
+  const s = Math.max(1, Math.ceil(ALPHA_TEST * 255) / least);
+  for (let i = 0; i < n * 4; i += 4) {
+    const a = albedo[i + 3];
+    if (!a) continue;
+    const k = Math.min(255 / a, s);
+    for (const d of [albedo, ...rest])
+      for (let c = i; c < i + 4; c++)
+        d[c] = Math.min(255, Math.round(d[c] * k));
+  }
+}
+
+/**
  * On a WebGPU page the bake has a small WebGL renderer of its own: the pixels go into the disk cache both renderers read,
  * so they have to be the same ones (only for variants that are not in it yet).
  */
@@ -199,11 +243,13 @@ export function bakeImpostor(
   page: WebGLRenderer,
   parts: BakePart[],
   sphere: { cy: number; r: number },
+  fine = false,
 ): ImpostorPixels {
   const renderer = isGpu(page) ? (own ??= new WebGLRenderer()) : page;
   const N = IMPOSTOR_FRAMES;
-  const F = IMPOSTOR_FRAME_PX;
-  const size = N * F;
+  const scale = fine ? FINE_SCALE : 1;
+  const F = IMPOSTOR_FRAME_PX * scale;
+  const size = N * IMPOSTOR_FRAME_PX;
   const scene = new Scene();
   const mats = parts.map(bakeMaterial);
   parts.forEach((p, i) => scene.add(new Mesh(p.geometry, mats[i])));
@@ -211,7 +257,12 @@ export function bakeImpostor(
   const R = sphere.r;
   const center = new Vector3(0, sphere.cy, 0);
   const cam = new OrthographicCamera(-R, R, R, -R, R * 0.01, R * 4);
-  const rt = new WebGLRenderTarget(size, size);
+  const rt = new WebGLRenderTarget(N * F, N * F);
+  const small = fine ? new WebGLRenderTarget(size, size) : rt;
+  const shrink = fine
+    ? new Mesh(new PlaneGeometry(2, 2), shrinkMaterial(rt.texture))
+    : null;
+  if (shrink) shrink.frustumCulled = false;
   const prevTarget = renderer.getRenderTarget();
   const prevColor = renderer.getClearColor(new Color());
   const prevAlpha = renderer.getClearAlpha();
@@ -226,7 +277,7 @@ export function bakeImpostor(
   for (let mode = 0; mode < 3; mode++) {
     shared.uMode.value = mode;
     rt.scissorTest = false;
-    rt.viewport.set(0, 0, size, size);
+    rt.viewport.set(0, 0, N * F, N * F);
     renderer.setRenderTarget(rt);
     renderer.clear(true, true, false);
     for (let j = 0; j < N; j++)
@@ -251,15 +302,25 @@ export function bakeImpostor(
         renderer.clearDepth();
         renderer.render(scene, cam);
       }
+    if (shrink) {
+      renderer.setRenderTarget(small);
+      renderer.render(shrink, cam);
+    }
     const px = new Uint8Array(size * size * 4);
-    renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+    renderer.readRenderTargetPixels(small, 0, 0, size, size, px);
     out.push(px);
   }
+  if (fine) keepCover(out);
   renderer.setRenderTarget(prevTarget);
   renderer.setClearColor(prevColor, prevAlpha);
   renderer.autoClear = prevAutoClear;
   renderer.shadowMap.autoUpdate = prevShadow;
   rt.dispose();
+  if (shrink) {
+    small.dispose();
+    shrink.geometry.dispose();
+    shrink.material.dispose();
+  }
   for (const m of mats) m.dispose();
   return { size, albedo: out[0], normal: out[1], thickness: out[2] };
 }

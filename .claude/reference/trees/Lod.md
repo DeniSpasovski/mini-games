@@ -8,7 +8,7 @@ Every variant has three levels of detail built from the same skeleton. Foliage d
 
 - LOD0 is the full skeleton as tapered branch tubes whose radial segment count falls with their radius. Twigs below a species radius (about 1 cm, 2 cm in the conifers' dense needles) are left out and the last drawn one tapers to a point; the foliage sprites cover the rest. A fork whose shoots all start new branches runs on into its thickest child (no point, no collar there); the other children flare into a collar no wider than the parent, and the trunk eases into a buttressed root flare.
 - LOD1 keeps only the trunk and the first-order limbs thick enough to show (at least 1/120 of the tree's height, about one pixel wide where LOD1 starts). The finer branches it drops sit inside the crown, so the sprites hide the change.
-- LOD2 is an octahedral impostor baked from LOD0 with its full foliage, with albedo, normal, depth, thickness, AO and a leaf share, lit by the same lit path, sun, sky, fog and shadows as the geometry: its bark pixels as the wood (AO, grey-brown shade), else a far trunk is pale until it turns LOD1. It is never drawn with albedo alone. Its atlas holds 6 x 6 views of 72 px over the upper hemisphere: where a tree becomes an impostor it is about 75 to 100 px tall, so pixels per view matter more than the number of views (three are blended).
+- LOD2 is an octahedral impostor baked from LOD0 with its full foliage, with albedo, normal, depth, thickness, AO and a leaf share, lit by the same lit path, sun, sky, fog and shadows as the geometry: its bark pixels as the wood (AO, grey-brown shade), else a far trunk is pale until it turns LOD1. It is never drawn with albedo alone. Its atlas holds 6 x 6 views of 72 px over the upper hemisphere: where a tree becomes an impostor it is about 75 to 100 px tall, so pixels per view matter more than the number of views (three are blended). A fine crown's cards are about 3 px there and a tenth leaf, so its views are baked 4 times larger, averaged down and scaled to the crown's real cover (`keepCover`); baked at 72 px a far hill of them was bare trunks.
 
 ## Fine shapes
 
@@ -26,7 +26,7 @@ On WebGPU, at medium quality and up, the near trees wear a finer shape than the 
 
 ## Pieces
 
-A fine tree whole is five to eight times the triangles of a plain one, so WebGPU does not draw it whole (`trees/gpu/pieces.ts`). A compute pass goes over the near trees' leaf cards and twig rings one by one and lists those the camera can see; one indirect draw per variant shows each list.
+A fine tree whole is five to eight times the triangles of a plain one, so WebGPU does not draw it whole (`trees/gpu/pieces.ts`). A compute pass goes over the near trees' leaf cards and twig rings one by one and lists those the camera can see; one indirect draw per leaf picture and one mesh per bark, a draw for each number of sides, show the lists.
 
 - A piece outside the view is dropped, and so is a twig thinner than a fifth to a half of a pixel, each twig at its own width in that band so they do not vanish together. A twig that stays is never drawn narrower than about a pixel, so it does not break into dots.
 - A twig's ring has as many sides as its width on the screen needs: a flat strip turned to the camera up to 2.5 pixels, then 3 or 4 sides, 6 up to 18 pixels, and all its own past that. They are an even choice of its own corners, so nothing moves when the number changes.
