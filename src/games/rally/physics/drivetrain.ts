@@ -1,6 +1,8 @@
 import type { CarPhysicsDef, EngineDef } from './types';
 
 const RPM_TO_RADS = (2 * Math.PI) / 60;
+/** How fast a switched-off engine stops turning (rpm per second). */
+const SPIN_DOWN = 2500;
 
 /**
  * Engine + gearbox + clutch, "lumped" style: when in gear the engine is rigidly
@@ -22,6 +24,7 @@ export class Drivetrain {
   /** Throttle actually seen by the engine (after rev limiter). */
   effectiveThrottle = 0;
 
+  private off = false;
   private sinceShift = 0;
   private declutched = false;
   private limiterCut = 0;
@@ -53,6 +56,18 @@ export class Drivetrain {
       return 0;
     const r = this.ratio();
     return this.def.engine.inertia * r * r;
+  }
+
+  /** Switch the engine off: it spins down to 0 rpm and drives nothing until `start()`. */
+  stop(): void {
+    this.off = true;
+  }
+
+  /** Start a switched-off engine (back at idle). */
+  start(): void {
+    if (!this.off) return;
+    this.off = false;
+    this.rpm = this.def.engine.idleRpm;
   }
 
   setGear(gear: number): void {
@@ -87,6 +102,14 @@ export class Drivetrain {
     const gb = this.def.gearbox;
     this.sinceShift += dt;
     this.declutched = declutch;
+    if (this.off) {
+      this.declutched = true;
+      this.clutchSlipping = false;
+      this.rpm = Math.max(0, this.rpm - SPIN_DOWN * dt);
+      this.effectiveThrottle = 0;
+      this.wheelTorque = 0;
+      return;
+    }
     if (this.shiftTimer > 0)
       this.shiftTimer = Math.max(0, this.shiftTimer - dt);
 
