@@ -407,7 +407,8 @@ export function applyRoadSurface(
     gpuMaterial(m, 'asphalt', {
       map: s.map,
       normal: s.normal,
-      length: ROAD_SURFACE_LEN[id],
+      length: scale.value.y,
+      width: scale.value.x,
       junction: js && {
         // (made when a shader asks for it: many roads never meet another surface)
         get set() {
