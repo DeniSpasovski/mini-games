@@ -31,7 +31,7 @@ export interface PatchResult {
     string,
     {
       pave: [number, number];
-      walk: [number, number];
+      walk?: [number, number];
       cut?: [number, number];
     }
   >;

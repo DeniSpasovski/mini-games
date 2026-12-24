@@ -700,7 +700,7 @@ kerbs and sidewalks run on unbroken. The third road ends in a mouth on its edge 
 host, `Junction.mouth.host`: rounded corners, sidewalks turned onto the host's, crosswalks each side, `mouth.hostArms`,
 no stop bar); the host's kerb and sidewalk open over it (`Way.mouthGaps`). Crossings, slip lanes, Y's, width changes,
 loops, junctions within 26 m of another, slip roads (`_link`), survey plazas and `stageTarmac` lanes stay pads. No wall or
-rail crosses a mouth (`roadMouths`, `openThroughWalls`). Jackie: `levelCorners` (sidewalk corners level with their streets'), `streetAhead` (the next block is no median), `poseFrom` keeps tree shapes.
+rail crosses a mouth (`roadMouths`, `openThroughWalls`; `wallsPastMouths` lists T's whose far wall runs on). Jackie: `levelCorners` (sidewalk corners level with their streets'), `streetAhead` (the next block is no median), `poseFrom` keeps tree shapes.
 
 Step 3, first part (`NetworkDef.islands`, on for Vodno): **islands from the lanes** (`v2/islands.ts`,
 `Network.buildChannels`). Where lanes part and meet again (a slip lane round a corner, a channelised junction) their

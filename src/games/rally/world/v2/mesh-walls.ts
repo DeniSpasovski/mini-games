@@ -759,7 +759,7 @@ function jointStep(
   const nd = net.nodes.get(w.nodes[end]);
   // (the two halves of a road running on through a T meet as at a joint, on the side no road joins)
   const ends =
-    net.wallsPastMouths && nd?.through?.includes(w)
+    nd && net.wallRunsPast(nd) && nd.through!.includes(w)
       ? nd.ends.filter((e) => nd.through!.includes(e.way))
       : nd?.kind === 'joint'
         ? nd.ends
