@@ -9,15 +9,19 @@ import { pavedMat, sideTexture } from './mesh-ways';
 import { type Network, ST_DECK, ST_TUNNEL, type Way } from './network';
 import { SURFACINGS } from './props';
 
-/** The atlas cells (4 x 2), in the bake's order. */
+/** The atlas cells (4 x 3), in the bake's order. */
 const CELL = {
   patch: [0, 1],
   manhole: [2],
   hatch: [3],
   pothole: [4, 5],
   spall: [6],
-  seal: [7],
+  // crack sealing: along a joint, across a lane, snaking over a lane
+  seal: [7, 8],
+  cross: [9, 11],
+  wander: [10],
 } as const;
+const ATLAS_ROWS = 3;
 type Kind = keyof typeof CELL;
 
 interface Wear {
@@ -66,8 +70,14 @@ const PARKWAY: Wear[] = [
     every: 1200,
   },
 ];
-/** Sealed cracks along the lane joints: metres of a joint between two, on the parkway and on streets. */
-const SEAL_EVERY = { parkway: 16, street: 70 };
+/**
+ * Crack sealing, the parkway's main wear in the drive video: mean metres between two, along a joint between lanes, along
+ * an outer edge of the lanes, and across or snaking over one lane.
+ */
+const SEAL_EVERY = {
+  parkway: { joint: 10, edge: 45, cross: 32, wander: 55 },
+  street: { joint: 60, edge: 150, cross: 55, wander: 100 },
+};
 
 /** Wear tiles: bigger than the paving's (their few triangles are not worth a mesh per 256 m). */
 const WEAR_TILE = 768;
@@ -114,12 +124,12 @@ export function streetWear(
         });
       }
     }
-    sealJoints(net, w, tiles, rng, from, to, set === STREET);
+    sealCracks(net, w, tiles, rng, from, to, set === STREET);
   }
 }
 
-/** Sealed cracks along the joints between and beside the lanes. */
-function sealJoints(
+/** Crack sealing: along the joints between and beside the lanes, and across and over the lanes. */
+function sealCracks(
   net: Network,
   w: Way,
   tiles: Tiles,
@@ -131,25 +141,50 @@ function sealJoints(
   const every = street ? SEAL_EVERY.street : SEAL_EVERY.parkway;
   const lanes = laneCentres(w).sort((a, b) => a - b);
   const half = w.tpl.laneW / 2;
-  const joints = [lanes[0] - half];
-  for (let i = 0; i < lanes.length; i++)
-    joints.push(
-      i + 1 < lanes.length ? (lanes[i] + lanes[i + 1]) / 2 : lanes[i] + half,
-    );
-  for (const joint of joints) {
-    let s = from + rng.range(0, every);
-    for (; s < to; s += every * rng.range(0.5, 1.5)) {
-      const along = rng.range(6, 14);
-      lay(net, w, tiles, 'seal', {
+  const run = (
+    kind: 'seal' | 'cross' | 'wander',
+    gap: number,
+    t: () => number,
+    size: () => [number, number],
+  ) => {
+    let s = from + rng.range(0, gap);
+    for (; s < to; s += gap * rng.range(0.4, 1.6)) {
+      const [across, along] = size();
+      lay(net, w, tiles, kind, {
         s0: Math.max(from, s - along / 2),
         s1: Math.min(to, s + along / 2),
-        t: joint + rng.range(-0.12, 0.12),
-        across: rng.range(0.22, 0.42),
-        cell: CELL.seal[0],
+        t: t(),
+        across,
+        cell: rng.pick(CELL[kind]),
         flip: [rng.chance(0.5), rng.chance(0.5)],
-        tone: rng.range(0.85, 1.1),
+        tone: rng.range(0.82, 1.1),
       });
     }
+  };
+  const joint = (at: number, gap: number) =>
+    run(
+      'seal',
+      gap,
+      () => at + rng.range(-0.15, 0.15),
+      () => [rng.range(0.7, 1.1), rng.range(7, 13)],
+    );
+  joint(lanes[0] - half, every.edge);
+  joint(lanes[lanes.length - 1] + half, every.edge);
+  for (let i = 0; i + 1 < lanes.length; i++)
+    joint((lanes[i] + lanes[i + 1]) / 2, every.joint);
+  for (const lane of lanes) {
+    run(
+      'cross',
+      every.cross,
+      () => lane + rng.range(-0.3, 0.3),
+      () => [w.tpl.laneW * rng.range(0.7, 1.1), rng.range(0.6, 1.2)],
+    );
+    run(
+      'wander',
+      every.wander,
+      () => lane + rng.range(-0.5, 0.5),
+      () => [rng.range(1.6, 2.6), rng.range(5, 10)],
+    );
   }
 }
 
@@ -195,7 +230,11 @@ function lay(net: Network, w: Way, tiles: Tiles, kind: Kind, d: Spot): void {
   const mid = frameAt(w, (d.s0 + d.s1) / 2);
   const st = w.st[mid.i];
   // (none in the tunnel; no covers or holes through a bridge deck)
-  const flat = kind === 'patch' || kind === 'seal';
+  const flat =
+    kind === 'patch' ||
+    kind === 'seal' ||
+    kind === 'cross' ||
+    kind === 'wander';
   if (st === ST_TUNNEL || (st === ST_DECK && !flat)) return;
   // (on asphalt only: not concrete, nor a map road tile)
   if (!onAsphalt(net, w, d.s0, d.s1)) return;
@@ -211,17 +250,17 @@ function lay(net: Network, w: Way, tiles: Tiles, kind: Kind, d: Spot): void {
   );
   // the cell's rectangle in the atlas (flipY: row 0 is the top half)
   const u = [(d.cell % 4) / 4, ((d.cell % 4) + 1) / 4];
-  const v = d.cell < 4 ? [0.5, 1] : [0, 0.5];
+  const row = Math.floor(d.cell / 4);
+  const v = [1 - (row + 1) / ATLAS_ROWS, 1 - row / ATLAS_ROWS];
   if (d.flip[0]) u.reverse();
   if (d.flip[1]) v.reverse();
-  // rows every 1.5 m to follow the slopes; three across for the crown (a seal is too narrow to need the middle one)
-  const cols = kind === 'seal' ? [0, 1] : [0, 0.5, 1];
+  // rows every 1.5 m and three across, to follow the crown and the slopes
   const n = Math.max(1, Math.ceil((d.s1 - d.s0) / 1.5));
   let prev: number[] | undefined;
   for (let k = 0; k <= n; k++) {
     const f = k / n;
     const fr = frameAt(w, d.s0 + (d.s1 - d.s0) * f);
-    const row = cols.map((a) => {
+    const next = [0, 0.5, 1].map((a) => {
       const t = t0 + (t1 - t0) * a;
       const [x, z] = lat(fr, t);
       const h = net.surfaceAt(w, fr.i, fr.f, t) + LIFT;
@@ -235,8 +274,8 @@ function lay(net: Network, w: Way, tiles: Tiles, kind: Kind, d: Spot): void {
       );
     });
     if (prev)
-      for (let j = 0; j + 1 < cols.length; j++)
-        acc.quad(prev[j], prev[j + 1], row[j], row[j + 1]);
-    prev = row;
+      for (let j = 0; j < 2; j++)
+        acc.quad(prev[j], prev[j + 1], next[j], next[j + 1]);
+    prev = next;
   }
 }

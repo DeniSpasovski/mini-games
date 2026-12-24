@@ -1,7 +1,7 @@
 """
 Bake The Jackie's paving (engine/paving/nyc/*.webp) from ambientCG (CC0) scans: street and parkway asphalt, sidewalk
 flags, worn road paint, zebra crossing, and the atlas of street wear (repair patches, manhole, utility hatch, potholes,
-spalls) that world/v2/mesh-wear.ts lays on the roads.
+spalls, squiggly crack sealing) that world/v2/mesh-wear.ts lays on the roads.
 
 usage: python3 -I scripts/asphalt/bake-ambientcg.py [dir with <id>/<id>_1K-JPG_<map>.jpg] [out dir]
 
@@ -206,7 +206,7 @@ def paint():
     save(np.dstack([shade, shade, shade - 7, a * 245]), 'crosswalk', 'RGBA', 90)
 
 
-# The wear atlas: 4 x 2 cells of 512 px (world/v2/mesh-wear.ts `CELL` names them in this order).
+# The wear atlas: 4 x 3 cells of 512 px (world/v2/mesh-wear.ts `CELL` names them in this order).
 def cell_rgba(rgb, alpha):
     """Fit a cut-out (rgb, alpha 0..255) into a 512 cell, stretched to it, with an empty 4 px rim."""
     im = Image.fromarray(np.dstack([rgb, alpha]).clip(0, 255).astype(np.uint8), 'RGBA').resize((504, 504), Image.LANCZOS)
@@ -268,49 +268,96 @@ def hatch():
     return cell_rgba(np.dstack([lum, lum, lum * 0.98]), op[box])
 
 
-def seal():
-    """A sealed lane joint: a wandering crack filled with tar, its edges worn pale, a few branches. The cell is
-    stretched over about 0.45 m across x 10 m along."""
-    w, h = 128, 2048
-    r = np.random.default_rng(41)
+def squiggle(r, start, end, sway, kink):
+    """Points of a tar line from `start` to `end` (px): a slow sway to the sides with irregular bends on it, rounded."""
+    (x0, y0), (x1, y1) = start, end
+    length = np.hypot(x1 - x0, y1 - y0)
+    n = max(4, int(length / 38))
+    t = np.sort(np.concatenate([[0, 1], (np.arange(1, n) + r.uniform(-0.45, 0.45, n - 1)) / n]))
+    slow = np.zeros(len(t))
+    for waves in (1.6, 3.7, 8.3):
+        slow += np.sin(t * np.pi * 2 * waves * length / 1800 + r.uniform(0, 6.3)) / waves**0.7
+    off = slow * sway + r.normal(0, kink, len(t))
+    nx, ny = -(y1 - y0) / length, (x1 - x0) / length
+    p = np.array([(x0 + (x1 - x0) * u + nx * o, y0 + (y1 - y0) * u + ny * o) for u, o in zip(t, off)])
+    # (a Catmull-Rom curve through them)
+    p = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
+    out = []
+    for i in range(1, len(p) - 2):
+        a, b, c, d = p[i - 1], p[i], p[i + 1], p[i + 2]
+        for k in range(5):
+            u = k / 5
+            q = 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u**2 + (3 * b - a - 3 * c + d) * u**3)
+            out.append((float(q[0]), float(q[1])))
+    out.append((float(p[-2][0]), float(p[-2][1])))
+    return out
 
-    def walk(amp, smooth):
-        steps = np.cumsum(r.normal(0, 1, h))
-        k = np.ones(smooth) / smooth
-        steps = np.convolve(np.pad(steps, smooth, mode='edge'), k, mode='same')[smooth:-smooth]
-        steps -= np.linspace(steps[0], steps[-1], h)
-        return steps / max(np.abs(steps).max(), 1) * amp
 
-    centre = w / 2 + walk(26, 40) + walk(10, 7) + walk(3, 3)
-    half = 8 + walk(5, 60)
-    x = np.arange(w)[None, :]
-    d = np.abs(x - centre[:, None])
-    core = np.clip(half[:, None] - d + 0.5, 0, 1)
-    rim = np.clip(half[:, None] + 14 + (noise(w, h, 64) - 0.5) * 22 - d, 0, 1) * (1 - core)
-    a = core * 0.85 + rim * 0.6
-    # branches running off to a side
-    br = Image.new('L', (w, h), 0)
-    draw = ImageDraw.Draw(br)
-    for _ in range(9):
-        y = int(r.uniform(80, h - 200))
-        px, side = centre[y], r.choice((-1, 1))
-        pts = [(px, y)]
-        for _ in range(int(r.integers(4, 10))):
-            px += side * r.uniform(3, 9)
-            y += int(r.uniform(14, 40))
-            pts.append((px, min(y, h - 1)))
-        draw.line(pts, fill=220, width=6, joint='curve')
-    br = np.asarray(br, np.float32) / 255 * (a < 0.1)
-    a = a + br * 0.8
-    a *= np.clip(np.minimum(np.arange(h), h - 1 - np.arange(h)) / 160, 0, 1)[:, None]
-    # (worn through in places: a broken line, not a gap in the road)
-    a *= np.clip(noise(w, h, 24) * 2.2 - 0.25, 0.25, 1)
-    lum = np.clip((64 * core + 134 * rim + 74 * br) / np.maximum(core + rim + br, 1e-3), 0, 255)
-    rgb = np.dstack([lum, lum, lum * 0.96])
+def sealant(w, h, lines, fade_x, fade_y):
+    """A cell of crack sealing: `lines` = (points, width) on a w x h canvas with about the same mm per px both ways.
+    The tar shines pale in daylight, with a dark edge; its width swells and thins, and it is broken here and there."""
+    r = np.random.default_rng(w * 31 + len(lines[0][0]))
+    core, edge = Image.new('L', (w * 2, h * 2), 0), Image.new('L', (w * 2, h * 2), 0)
+    dc, de = ImageDraw.Draw(core), ImageDraw.Draw(edge)
+    for pts, width in lines:
+        big = [(x * 2, y * 2) for x, y in pts]
+        swell = 1.0
+        for i in range(len(big) - 1):
+            swell = float(np.clip(swell + r.uniform(-0.14, 0.14), 0.55, 1.6))
+            for d, grow, dx, dy in ((de, 10, width * 0.6, 3), (dc, 0, 0, 0)):
+                wide = int(width * 2 * swell + grow)
+                seg = [(x + dx, y + dy) for x, y in big[i:i + 2]]
+                d.line(seg, fill=255, width=wide)
+                x, y = seg[1]
+                d.ellipse([x - wide / 2, y - wide / 2, x + wide / 2, y + wide / 2], fill=255)
+    core = np.asarray(core.resize((w, h), Image.LANCZOS), np.float32) / 255
+    edge = np.asarray(edge.resize((w, h), Image.LANCZOS), np.float32) / 255 * (1 - core)
+    a = core * 0.9 + edge * 0.65
+    a *= np.clip(np.minimum(np.arange(h), h - 1 - np.arange(h)) / fade_y, 0, 1)[:, None]
+    a *= np.clip(np.minimum(np.arange(w), w - 1 - np.arange(w)) / fade_x, 0, 1)[None, :]
+    a *= np.clip(noise(w, h, 20) * 2.4 - 0.2, 0.35, 1)
+    pale = 112 + 52 * noise(w, h, 36)
+    lum = (pale * core + 46 * edge) / np.maximum(core + edge, 1e-3)
+    rgb = np.dstack([lum, lum, lum * 0.95])
     im = Image.fromarray(np.dstack([rgb, a * 255]).clip(0, 255).astype(np.uint8), 'RGBA').resize((504, 504), Image.LANCZOS)
     out = Image.new('RGBA', (512, 512), (0, 0, 0, 0))
     out.paste(im, (4, 4))
     return np.asarray(out, np.float32)
+
+
+def braid(seed):
+    """A sealed lane joint (about 1.1 x 10 m): two squiggling lines that cross, and tails running off them."""
+    w, h = 256, 2048
+    r = np.random.default_rng(seed)
+    main = squiggle(r, (w * 0.46, -20), (w * 0.52, h + 20), 24, 7)
+    lines = [(main, 11)]
+    lines.append((squiggle(r, (w * 0.62, h * r.uniform(0.02, 0.2)), (w * 0.4, h * r.uniform(0.7, 0.98)), 30, 8), 8))
+    for _ in range(5):
+        x, y = main[int(r.integers(3, len(main) - 3))]
+        side = r.choice((-1, 1))
+        end = (float(np.clip(x + side * r.uniform(50, 120), 14, w - 14)), y + r.uniform(90, 330))
+        lines.append((squiggle(r, (x, y), end, 9, 7), 6))
+    return sealant(w, h, lines, 12, 120)
+
+
+def cross(seed):
+    """A sealed crack across a lane (about 3 x 0.9 m), with a fork."""
+    w, h = 1024, 320
+    r = np.random.default_rng(seed)
+    main = squiggle(r, (0, h * r.uniform(0.35, 0.65)), (w, h * r.uniform(0.35, 0.65)), 26, 12)
+    x, y = main[int(len(main) * r.uniform(0.25, 0.6))]
+    fork = squiggle(r, (x, y), (x + r.uniform(180, 380), float(np.clip(y + r.choice((-1, 1)) * 120, 30, h - 30))), 14, 10)
+    return sealant(w, h, [(main, 11), (fork, 8)], 70, 16)
+
+
+def wander(seed):
+    """A sealed crack snaking slantwise over a lane (about 2.4 x 8 m)."""
+    w, h = 512, 1706
+    r = np.random.default_rng(seed)
+    main = squiggle(r, (w * 0.14, -10), (w * 0.84, h + 10), 46, 11)
+    x, y = main[int(len(main) * 0.45)]
+    tail = squiggle(r, (x, y), (float(np.clip(x - 170, 20, w - 20)), y + 460), 20, 9)
+    return sealant(w, h, [(main, 10), (tail, 7)], 24, 90)
 
 
 def wear_atlas():
@@ -324,9 +371,13 @@ def wear_atlas():
         cutout('AsphaltDamageSet002', (600, 640, 960, 930), 0.45, 0.12),
         # spalls and broken surface (AsphaltDamageSet001)
         cutout('AsphaltDamageSet001', (0, 0, 1024, 250), 0.6, 0.3),
-        seal(),
+        braid(41),
+        braid(7),
+        cross(3),
+        wander(12),
+        cross(29),
     ]
-    atlas = np.zeros((1024, 2048, 4), np.float32)
+    atlas = np.zeros((1536, 2048, 4), np.float32)
     for i, c in enumerate(cells):
         x, y = (i % 4) * 512, (i // 4) * 512
         atlas[y:y + 512, x:x + 512] = c
