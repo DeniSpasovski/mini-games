@@ -877,13 +877,17 @@ export function leafDepthNode(
 }
 
 /** The leaves of the near trees in the shadow map. */
-export function leafShadowNode(source: Source, style: LeafStyle): Material {
+export function leafShadowNode(
+  source: Source,
+  style: LeafStyle,
+  shape: Shape = buffers,
+): Material {
   const m = new MeshBasicNodeMaterial({ side: DoubleSide });
   m.name = `gpu tree leaves ${style} shadow`;
-  m.positionNode = leafPosition(source, false, true);
-  m.maskShadowNode = (texture(spriteTextures(style).albedo) as N).a.greaterThan(
-    ALPHA_TEST,
-  ) as N;
+  m.positionNode = leafPosition(source, false, true, shape);
+  m.maskShadowNode = (
+    texture(spriteTextures(style).albedo, uvIn(shape)) as N
+  ).a.greaterThan(ALPHA_TEST) as N;
   return m;
 }
 

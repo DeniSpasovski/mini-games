@@ -27,6 +27,7 @@ import {
   coverageMips,
   IMPOSTOR_LAYERS,
   impostorMaterial,
+  handOverSprites,
   primeSpriteTextures,
   spriteMaterial,
   spriteTextures,
@@ -323,6 +324,8 @@ class Generator {
 }
 
 export class TreeLibrary {
+  /** Loads under way: their bakes read the leaf atlases (`release`). */
+  private static loading = 0;
   private variants = new Map<string, LoadedVariant[]>();
   /** Every variant's impostor: one texture array, one material (one draw for all impostors, trees/draw.ts). */
   impostors: {
@@ -386,6 +389,7 @@ export class TreeLibrary {
         i,
       })),
     );
+    TreeLibrary.loading++;
     // The leaf atlases are made beside the variants (the pool's workers take them first).
     const atlases = gen.atlases([
       ...new Set(jobs.map(({ def }) => def.foliage.leaf)),
@@ -472,6 +476,7 @@ export class TreeLibrary {
       v.id = id++;
     });
     endBake();
+    TreeLibrary.loading--;
     await Promise.all(baked);
     if (allPixels.length) {
       const atlas = impostorArray(renderer, allPixels, chains);
@@ -572,6 +577,18 @@ export class TreeLibrary {
 
   all(): LoadedVariant[] {
     return [...this.variants.values()].flat();
+  }
+
+  /** Lets the shapes and leaf pixels go, once `renderer` has its own copy (trees/gpu/forest.ts): what a variant is stays. */
+  release(renderer: WebGLRenderer): void {
+    const none = new BufferGeometry();
+    for (const v of this.all()) {
+      if (!TreeLibrary.loading && v.spriteCount)
+        handOverSprites(renderer, v.def.foliage.leaf);
+      v.levels = [];
+      v.sprites = v.quads = none;
+      v.proxy = null;
+    }
   }
 
   dispose(): void {

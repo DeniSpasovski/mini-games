@@ -43,6 +43,7 @@ import {
   ROADSIDE_EDGE,
 } from '../species';
 import { emptyFrameStats, type TreeFrameStats } from '../stats';
+import { handOver } from '../../../../shared/gpu/renderer';
 import { cullPasses, CullView, type N } from './cull';
 import { PAGE, TreePlaces } from './places';
 import {
@@ -75,7 +76,7 @@ import {
   woodNode,
 } from './materials';
 
-import { TreePieces } from './pieces';
+import { blank, TreePieces, TreeShapes } from './pieces';
 
 export interface ForestBuffers {
   /** Places for trees. */
@@ -121,13 +122,34 @@ interface Range {
   count: number;
 }
 
+/** The same buffers with their own draws (`indirect` belongs to a geometry). */
+function withDraws(
+  of: BufferGeometry,
+  args: IndirectStorageBufferAttribute,
+  slots: number[],
+): BufferGeometry {
+  const g = new BufferGeometry();
+  for (const [n, a] of Object.entries(of.attributes)) g.setAttribute(n, a);
+  g.setIndex(of.index);
+  g.boundingSphere = of.boundingSphere;
+  g.setIndirect(
+    args,
+    slots.map((s) => s * 20),
+  );
+  return g;
+}
+
 /** Many variants' geometries as one: interleaved (WebGPU allows 8 vertex buffers, a sprite has 9 attributes). */
 class Merged {
   readonly geometry = new BufferGeometry();
   readonly ranges: Range[] = [];
   readonly bytes: number;
 
-  constructor(sources: BufferGeometry[], names: string[]) {
+  constructor(
+    renderer: WebGPURenderer,
+    sources: BufferGeometry[],
+    names: string[],
+  ) {
     const sizes = names.map((n) => sources[0].getAttribute(n).itemSize);
     const stride = sizes.reduce((a, b) => a + b, 0);
     const vertices = sources.reduce(
@@ -167,19 +189,14 @@ class Merged {
     });
     this.geometry.setIndex(new BufferAttribute(index, 1));
     this.bytes = data.byteLength + index.byteLength;
+    // (three sorts the draws by it)
+    this.geometry.computeBoundingSphere();
+    handOver(renderer, 'vertex', [buffer]);
+    handOver(renderer, 'index', [this.geometry.index!]);
   }
 
-  /** The same buffers with their own draws (`indirect` belongs to a geometry). */
   draws(args: IndirectStorageBufferAttribute, slots: number[]): BufferGeometry {
-    const g = new BufferGeometry();
-    for (const [n, a] of Object.entries(this.geometry.attributes))
-      g.setAttribute(n, a);
-    g.setIndex(this.geometry.index);
-    g.setIndirect(
-      args,
-      slots.map((s) => s * 20),
-    );
-    return g;
+    return withDraws(this.geometry, args, slots);
   }
 }
 
@@ -307,6 +324,10 @@ export class GpuTrees implements Trees {
   /** Look for chunks again wherever the camera is (the reach changed). */
   private look = false;
   private readonly steady = new Vector3();
+  private readonly merged = new Map<string, Merged>();
+  /** The variants whose crown has a shadow caster. */
+  private readonly crowned: LoadedVariant[];
+  private readonly shapesOf: TreeShapes | null = null;
   /** The near trees' leaves and branches. */
   private pieces: TreePieces | null = null;
   private last = -1;
@@ -323,11 +344,8 @@ export class GpuTrees implements Trees {
   ) {
     this.renderer = renderer as unknown as WebGPURenderer;
     this.group.name = 'trees';
-    for (const v of library.all()) {
-      this.variants[v.id] = v;
-      // (the outlines were for its impostor's picture: a fine crown's are 2 MB, and pieces draw its cards)
-      if (PIECES) v.sprites = new BufferGeometry();
-    }
+    for (const v of library.all()) this.variants[v.id] = v;
+    this.crowned = this.variants.filter((v) => v.spriteCount > 0 && v.proxy);
     this.places = new TreePlaces(
       ROOM,
       this.variants.length,
@@ -343,7 +361,21 @@ export class GpuTrees implements Trees {
     this.shapes = shapeRows(library);
     const debug = new URLSearchParams(location.search).get('treedebug');
     if (debug) this.debugMode = Number(debug) || 1;
+    if (PIECES) this.shapesOf = new TreeShapes(this.renderer, this.variants);
     this.build();
+    library.release(renderer);
+  }
+
+  /** Shapes merged into one, made once: `grow` draws the same buffers. */
+  private merge(
+    key: string,
+    names: string[],
+    sources: () => BufferGeometry[],
+  ): Merged {
+    let m = this.merged.get(key);
+    if (!m)
+      this.merged.set(key, (m = new Merged(this.renderer, sources(), names)));
+    return m;
   }
 
   /** The buffers for as many trees as there are places, the passes over them and the meshes that draw them. */
@@ -369,6 +401,8 @@ export class GpuTrees implements Trees {
       new Uint32Array(room * (MAIN_PARTS + SHARED_PARTS + SHADOW_PARTS)),
       1,
     );
+    // (written by the passes alone)
+    handOver(this.renderer, 'storage', [state, visible]);
     this.perRoom = [trees, state, visible];
     this.b = {
       room,
@@ -393,11 +427,30 @@ export class GpuTrees implements Trees {
     });
     this.meshes();
     this.pieces?.dispose();
-    this.pieces = PIECES
-      ? new TreePieces(this.b, this.variants, this.main, this.group)
-      : null;
+    this.pieces =
+      this.shapesOf &&
+      new TreePieces(
+        this.renderer,
+        this.b,
+        this.shapesOf,
+        this.main,
+        this.group,
+      );
     this.passes.push(...(this.pieces?.passes ?? []));
     this.stale = true;
+  }
+
+  /** Draws of crowns whose cards the shader looks up (`TreeShapes.crown`). */
+  private crownDraws(): Pick<Merged, 'draws' | 'ranges'> {
+    const n = Math.max(1, ...this.variants.map((v) => v.spriteCount));
+    const index = Array.from({ length: n }, (_, j) =>
+      [0, 1, 2, 0, 2, 3].map((k) => j * 4 + k),
+    ).flat();
+    const all = blank(n * 4, index);
+    return {
+      ranges: this.variants.map(() => ({ first: 0, count: index.length })),
+      draws: (args, slots) => withDraws(all, args, slots),
+    };
   }
 
   /** One mesh per material. */
@@ -437,13 +490,11 @@ export class GpuTrees implements Trees {
     // (drawn a piece at a time: the pass still lists the near trees, for the counts, but they have no draws here)
     const NONE: Range = { first: 0, count: 0 };
     for (const list of grouped(variants, (v) => barkKind(v.def)).values()) {
-      const m = new Merged(
-        [
-          ...list.map((v) => v.levels[1]),
-          ...(PIECES ? [] : list.map((v) => v.levels[0])),
-        ],
-        WOOD,
-      );
+      const kind = barkKind(list[0].def);
+      const m = this.merge(`bark ${kind}`, WOOD, () => [
+        ...list.map((v) => v.levels[1]),
+        ...(PIECES ? [] : list.map((v) => v.levels[0])),
+      ]);
       const main = list.map((v, i) =>
         slot(mainSlot(v, LOD1), m.ranges[i], 'lod1'),
       );
@@ -455,7 +506,6 @@ export class GpuTrees implements Trees {
       const cast = list.map((v, i) =>
         slot(castSlot(v, SHADOW_WOOD), m.ranges[i], 'lod1'),
       );
-      const kind = barkKind(list[0].def);
       const mat = woodNode(source, kind);
       add(`bark ${kind}`, m.draws(args, main), mat);
       add(`bark ${kind} shadow`, m.draws(args, cast), mat, { shadow: true });
@@ -471,11 +521,14 @@ export class GpuTrees implements Trees {
           return nearShareOf(v) + (far - nearShareOf(v)) * w;
         }),
       );
+    const crowns = this.shapesOf && this.crownDraws();
     for (const [style, list] of grouped(leafy, (v) => v.def.foliage.leaf)) {
-      const quads = new Merged(
-        list.map((v) => v.quads),
-        LEAF,
-      );
+      const leaf = style as LeafStyle;
+      // (their cards are in the pieces' buffer already)
+      const quads =
+        crowns ??
+        this.merge(`quads ${style}`, LEAF, () => list.map((v) => v.quads));
+      const shape = this.shapesOf?.crown(b, leaf);
       const far = list.flatMap((v, i) => {
         const { first } = quads.ranges[i];
         const count = prefix(v.quadEnds, v.spriteCount, midShare(v));
@@ -485,7 +538,6 @@ export class GpuTrees implements Trees {
           slot(mainSlot(v, FAR), { first, count: 0 }, 'far', v),
         ];
       });
-      const leaf = style as LeafStyle;
       const cast = list.map((v, i) => {
         const { first } = quads.ranges[i];
         const count = prefix(v.quadEnds, v.spriteCount, LEAF_SHADOW_SHARE);
@@ -494,15 +546,14 @@ export class GpuTrees implements Trees {
       add(
         `leaves ${style} shadow`,
         quads.draws(args, cast),
-        leafShadowNode(source, leaf),
+        leafShadowNode(source, leaf, shape),
         { shadow: true },
       );
       if (PIECES) {
         for (const v of list) slot(mainSlot(v, NEAR), NONE, 'near');
       } else {
-        const outlines = new Merged(
+        const outlines = this.merge(`outlines ${style}`, LEAF, () =>
           list.map((v) => v.sprites),
-          LEAF,
         );
         const near = list.map((v, i) => {
           const { first } = outlines.ranges[i];
@@ -519,16 +570,13 @@ export class GpuTrees implements Trees {
       add(
         `leaves ${style} far`,
         quads.draws(args, far),
-        leafNode(source, leaf, false),
+        leafNode(source, leaf, false, shape),
       );
     }
 
-    const crowned = leafy.filter((v) => v.proxy);
+    const { crowned } = this;
     if (crowned.length) {
-      const m = new Merged(
-        crowned.map((v) => v.proxy!),
-        CROWN,
-      );
+      const m = this.merge('crowns', CROWN, () => crowned.map((v) => v.proxy!));
       const slotsOf = crowned.map((v, i) =>
         slot(castSlot(v, SHADOW_CROWN), m.ranges[i], 'proxy'),
       );
@@ -666,7 +714,7 @@ export class GpuTrees implements Trees {
     for (const m of [...this.group.children] as Mesh[]) {
       if (!m.name.startsWith('trees ')) continue;
       this.group.remove(m);
-      m.geometry.dispose();
+      // (not its geometry: the buffers are the next draws' too, `merge`)
       (m.material as Material).dispose();
     }
     this.ranges.clear();
@@ -917,6 +965,8 @@ export class GpuTrees implements Trees {
   dispose(): void {
     this.clear();
     this.pieces?.dispose();
+    this.shapesOf?.dispose();
+    for (const m of this.merged.values()) m.geometry.dispose();
     for (const a of [this.rules, this.draws, this.args, this.shapes])
       a.dispose();
   }

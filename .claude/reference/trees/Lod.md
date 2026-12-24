@@ -33,7 +33,8 @@ A fine tree whole is five to eight times the triangles of a plain one, so WebGPU
 - Leaves thin out from 30 m, to 60% at the edge of the near range, by the order the sprites already thin in ([Foliage.simplification](./Foliage.md#simplification)).
 - The near range reaches past the full-detail distance to the end of its thinning: 100 m in the forest, 160 m for the first row.
 - The lists have a fixed size. When a view would overflow one, its draw stops at the end of the list; it never writes past it.
-- Shadows do not use pieces. `?pieces=0` draws the fine trees whole, to compare.
+- Shadows and the levels past the near range are not listed by the piece, but their leaves are read from the same cards. `?pieces=0` draws the fine trees whole, to compare.
+- The shapes and leaf atlases live on the graphics card alone: once uploaded, the page's own copies are let go (`handOver`, `TreeLibrary.release`). A shape cannot be read or uploaded again after that.
 
 ## Nesting
 

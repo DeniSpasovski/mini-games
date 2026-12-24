@@ -44,6 +44,7 @@ import type { TreePart } from '../draw';
 import type { LoadedVariant } from '../load';
 import { barkKind, treeUniforms } from '../materials';
 import { CORNER_BITS } from '../sprite-attr';
+import { handOver } from '../../../../shared/gpu/renderer';
 import { nearOf, type CullView, type N } from './cull';
 import type { ForestBuffers } from './forest';
 import {
@@ -77,7 +78,8 @@ const RUN = 64;
 /** Runs a frame, and pieces listed for each leaf style / for each bark and ring size. */
 const RUNS = 48 * 1024;
 const LEAF_ROOM = 160 * 1024;
-const WOOD_ROOM = 64 * 1024;
+const STRIP_ROOM = 64 * 1024;
+const TUBE_ROOM = 16 * 1024;
 const CARD_ROWS = 5;
 const WOOD_FLOATS = 15;
 /** Sides a ring is drawn with: 2 = a flat strip turned to the camera, the rest a tube's own (trees/mesh.ts) or fewer. */
@@ -224,34 +226,40 @@ function rings(g: BufferGeometry, base: number, out: Rows): number {
   return count;
 }
 
-export class TreePieces {
-  /** Each draw: its name, whether it draws leaves, the triangles of a piece. */
-  private readonly slots: { name: string; leaf: boolean; triangles: number }[] =
-    [];
-  private readonly meshes: { mesh: Mesh; part: TreePart; depth: boolean }[] =
-    [];
-  private readonly buffers: BufferAttribute[] = [];
-  private readonly args: IndirectStorageBufferAttribute;
-  /** What lists the pieces, after the forest's own pass (one list with it: forest.ts). */
-  readonly passes: ComputeNode[];
-  private readonly size = new Vector2();
-  private readonly height = uniform(1080);
+/** `n` vertices a shader works out itself. */
+export function blank(n: number, index: number[]): BufferGeometry {
+  const g = new BufferGeometry();
+  for (const [k, s] of [
+    ['position', 3],
+    ['normal', 3],
+    ['uv', 2],
+  ] as const)
+    g.setAttribute(k, new BufferAttribute(new Float32Array(n * s), s));
+  g.setIndex(index);
+  return g;
+}
 
-  constructor(
-    b: ForestBuffers,
-    variants: LoadedVariant[],
-    main: CullView,
-    private readonly group: Group,
-  ) {
-    const styles = [
+/** The leaves and near branches of every variant, as the shaders read them. */
+export class TreeShapes {
+  readonly styles: LeafStyle[];
+  readonly barks: (BarkTexture | BarkScan)[];
+  /** Of each style (`cards`). */
+  readonly corners: Vector4[][];
+  readonly cards: StorageBufferAttribute;
+  readonly rings: StorageBufferAttribute;
+  readonly verts: StorageBufferAttribute;
+  /** Of each variant: its first ring, how many, its first card, how many; its style and bark. */
+  readonly of: StorageBufferAttribute;
+
+  constructor(renderer: WebGPURenderer, variants: LoadedVariant[]) {
+    this.styles = [
       ...new Set(
         variants.filter((v) => v.spriteCount).map((v) => v.def.foliage.leaf),
       ),
     ] as LeafStyle[];
-    const barks = [...new Set(variants.map((v) => barkKind(v.def)))] as (
+    this.barks = [...new Set(variants.map((v) => barkKind(v.def)))] as (
       BarkTexture | BarkScan
     )[];
-    const slots = styles.length + barks.length * SIDES.length;
     const total = (of: (v: LoadedVariant) => number) =>
       variants.reduce((n, v) => n + of(v), 0);
     const leafRows = new Rows(total((v) => v.spriteCount) * CARD_ROWS * 4);
@@ -261,7 +269,8 @@ export class TreePieces {
     const verts = new Float32Array(
       total((v) => v.levels[0].getAttribute('position').count) * WOOD_FLOATS,
     );
-    const corners = styles.map(() =>
+    const { styles, barks } = this;
+    this.corners = styles.map(() =>
       Array.from(
         { length: CLUSTER_COLS * CLUSTER_ROWS * 4 },
         () => new Vector4(),
@@ -289,35 +298,118 @@ export class TreePieces {
         0,
         styles.indexOf(v.def.foliage.leaf as LeafStyle),
       );
-      const cn = v.spriteCount ? cards(v.quads, leafRows, corners[style]) : 0;
+      const cn = v.spriteCount
+        ? cards(v.quads, leafRows, this.corners[style])
+        : 0;
       of.set(
         [...[w0, wn, c0, cn], ...[style, barks.indexOf(barkKind(v.def))]],
         v.id * 8,
       );
     }
+    this.cards = new StorageBufferAttribute(leafRows.data, 4);
+    this.rings = new StorageBufferAttribute(woodRows.data, 4);
+    this.verts = new StorageBufferAttribute(verts, 1);
+    this.of = new StorageBufferAttribute(of, 4);
+    handOver(renderer, 'storage', this.buffers);
+  }
+
+  /** The cards of a style, one a draw: `at` = which one, and which of its corners. */
+  card(style: LeafStyle, at: () => [unit: N, corner: N], pieces = true): Shape {
+    const cardsB = storage(this.cards, 'vec4').toReadOnly() as N;
+    const boxes: N = uniformArray(
+      this.corners[this.styles.indexOf(style)],
+      'vec4',
+    );
+    return () => {
+      const [unit, corner] = at();
+      const row: N = unit.mul(uint(CARD_ROWS)).toVar();
+      const get = (i: number): N => cardsB.element(row.add(uint(i))).toVar();
+      const [a, n, c, w, h] = [0, 1, 2, 3, 4].map(get);
+      const k: N = boxes.element(uint(h.z).mul(uint(4)).add(corner)).toVar();
+      return {
+        position: a.xyz,
+        normal: n.xyz,
+        color: c.xyz,
+        wind: w,
+        rank: n.w,
+        // (the WebGL sprites' packing: corner x CORNER_BITS + corner, over the flags)
+        sprite: vec4(
+          k.x.mul(CORNER_BITS).add(k.y).mul(16).add(c.w),
+          h.x,
+          a.w,
+          h.y,
+        ),
+        uv: uvOf(k.z, k.w),
+        pieces,
+      };
+    };
+  }
+
+  /** The crown of each tree `b` lists, from its first card on (index: 6 a card). */
+  crown(b: ForestBuffers, style: LeafStyle): Shape {
+    const ofB = storage(this.of, 'uvec4').toReadOnly() as N;
+    return this.card(
+      style,
+      () => {
+        const id: N = b.visibleIn.element(instanceIndex).bitAnd(uint(0xffffff));
+        const w: N = b.treesIn.element(id.mul(TREE_ROWS).add(2)).w;
+        const variant: N = uint(w).shiftRight(uint(2));
+        const vertex: N = uint(vertexIndex);
+        return [
+          ofB.element(variant.mul(2)).z.add(vertex.div(uint(4))),
+          vertex.mod(uint(4)),
+        ];
+      },
+      false,
+    );
+  }
+
+  private get buffers(): StorageBufferAttribute[] {
+    return [this.cards, this.rings, this.verts, this.of];
+  }
+
+  dispose(): void {
+    for (const a of this.buffers) a.dispose();
+  }
+}
+
+export class TreePieces {
+  /** Each draw: its name, whether it draws leaves, the triangles of a piece. */
+  private readonly slots: { name: string; leaf: boolean; triangles: number }[] =
+    [];
+  private readonly meshes: { mesh: Mesh; part: TreePart; depth: boolean }[] =
+    [];
+  private readonly buffers: BufferAttribute[] = [];
+  private readonly args: IndirectStorageBufferAttribute;
+  /** What lists the pieces, after the forest's own pass (one list with it: forest.ts). */
+  readonly passes: ComputeNode[];
+  private readonly size = new Vector2();
+  private readonly height = uniform(1080);
+
+  constructor(
+    renderer: WebGPURenderer,
+    b: ForestBuffers,
+    shapes: TreeShapes,
+    main: CullView,
+    private readonly group: Group,
+  ) {
+    const { styles, barks } = shapes;
+    const slots = styles.length + barks.length * SIDES.length;
     const keep = <A extends BufferAttribute>(a: A): A => {
       this.buffers.push(a);
       return a;
     };
-    const buf = (d: Float32Array, size: number) =>
-      keep(new StorageBufferAttribute(d, size));
-    const cardsB = storage(buf(leafRows.data, 4), 'vec4').toReadOnly() as N;
-    const ringsB = storage(buf(woodRows.data, 4), 'vec4').toReadOnly() as N;
-    const vertsB = storage(buf(verts, 1), 'float').toReadOnly() as N;
-    const ofB = storage(
-      keep(new StorageBufferAttribute(of, 4)),
-      'uvec4',
-    ).toReadOnly() as N;
+    /** `n` numbers only the passes write. */
+    const own = (n: number, size: number) => {
+      const a = keep(new StorageBufferAttribute(new Uint32Array(n), size));
+      handOver(renderer, 'storage', [a]);
+      return a;
+    };
+    const cardsB = storage(shapes.cards, 'vec4').toReadOnly() as N;
+    const ringsB = storage(shapes.rings, 'vec4').toReadOnly() as N;
+    const vertsB = storage(shapes.verts, 'float').toReadOnly() as N;
+    const ofB = storage(shapes.of, 'uvec4').toReadOnly() as N;
 
-    const starts: number[] = [];
-    let at = 0;
-    for (let s = 0; s < slots; s++) {
-      starts.push(at);
-      at += s < styles.length ? LEAF_ROOM : WOOD_ROOM;
-    }
-    const listA = keep(new StorageBufferAttribute(new Uint32Array(at * 2), 2));
-    const list = storage(listA, 'uvec2') as N;
-    const listIn = storage(listA, 'uvec2').toReadOnly() as N;
     this.args = keep(
       new IndirectStorageBufferAttribute(new Uint32Array(slots * 5), 1),
     );
@@ -335,32 +427,33 @@ export class TreePieces {
         }
       return first;
     });
-    /** Of each draw: indices of a piece, the first of them, where its list starts. */
+    /** Of each draw: indices of a piece, the first of them, where its list starts, the room it has. */
     const info = new Uint32Array(slots * 4);
+    let at = 0;
     for (let s = 0; s < slots; s++) {
       const j = (s - styles.length) % SIDES.length;
       const leaves = s < styles.length;
+      const room = leaves ? LEAF_ROOM : j ? TUBE_ROOM : STRIP_ROOM;
       info.set(
         [
           leaves ? 6 : trianglesOf(SIDES[j]) * 3,
           leaves ? 0 : ringFirst[j],
-          starts[s],
+          at,
+          room,
         ],
         s * 4,
       );
+      at += room;
     }
+    const listA = own(at * 2, 2);
+    const list = storage(listA, 'uvec2') as N;
+    const listIn = storage(listA, 'uvec2').toReadOnly() as N;
     const infoB = storage(
       keep(new StorageBufferAttribute(info, 4)),
       'uvec4',
     ).toReadOnly() as N;
 
-    const runs = [0, 1].map(
-      () =>
-        storage(
-          keep(new StorageBufferAttribute(new Uint32Array(RUNS * 4), 4)),
-          'uvec4',
-        ) as N,
-    );
+    const runs = [0, 1].map(() => storage(own(RUNS * 4, 4), 'uvec4') as N);
     const dispatch = [0, 1].map(() =>
       keep(new IndirectStorageBufferAttribute(new Uint32Array([0, 1, 1]), 1)),
     );
@@ -390,9 +483,7 @@ export class TreePieces {
     const last = Fn(() => {
       atomicMin(
         args.element(instanceIndex.mul(5).add(1)),
-        instanceIndex
-          .lessThan(uint(styles.length))
-          .select(uint(LEAF_ROOM), uint(WOOD_ROOM)),
+        infoB.element(instanceIndex).w,
       );
     })().compute(slots);
 
@@ -487,12 +578,13 @@ export class TreePieces {
         );
       })().compute(dispatch[k], [RUN]);
     };
-    const put = (slot: N, room: number, r: N, unit: N): void => {
+    const put = (slot: N, r: N, unit: N): void => {
+      const d: N = infoB.element(slot).toVar();
       const n: N = (
         atomicAdd(args.element(slot.mul(5).add(1)), uint(1)) as N
       ).toVar();
-      If(n.lessThan(uint(room)), () => {
-        list.element(infoB.element(slot).z.add(n)).assign(uvec2(r.x, unit));
+      If(n.lessThan(d.w), () => {
+        list.element(d.z.add(n)).assign(uvec2(r.x, unit));
       });
     };
     const wood = each(0, (r, unit, t0, q) => {
@@ -518,7 +610,6 @@ export class TreePieces {
             .bitAnd(uint(7));
           put(
             uint(styles.length).add(bark.mul(SIDES.length)).add(sides).toVar(),
-            WOOD_ROOM,
             r,
             unit,
           );
@@ -540,7 +631,7 @@ export class TreePieces {
         .mul(0.75)
         .add(0.3);
       If(main.inside(p, reach).and(rank.lessThan(keep.mul(1.08))), () => {
-        put(ofB.element(r.w.mul(2).add(1)).x.toVar(), LEAF_ROOM, r, unit);
+        put(ofB.element(r.w.mul(2).add(1)).x.toVar(), r, unit);
       });
     });
     this.passes = [
@@ -549,17 +640,6 @@ export class TreePieces {
     ] as unknown as ComputeNode[];
 
     // --- what draws them
-    const blank = (n: number, index: number[]): BufferGeometry => {
-      const g = new BufferGeometry();
-      for (const [k, s] of [
-        ['position', 3],
-        ['normal', 3],
-        ['uv', 2],
-      ] as const)
-        g.setAttribute(k, new BufferAttribute(new Float32Array(n * s), s));
-      g.setIndex(index);
-      return g;
-    };
     const add = (
       name: string,
       slots: number[],
@@ -584,33 +664,6 @@ export class TreePieces {
     };
     const entry = (): N => listIn.element(instanceIndex).toVar();
     const source = sourceOf(b, () => entry().x);
-    const card = (style: LeafStyle): Shape => {
-      const boxes: N = uniformArray(corners[styles.indexOf(style)], 'vec4');
-      return () => {
-        const row: N = entry().y.mul(uint(CARD_ROWS)).toVar();
-        const get = (i: number): N => cardsB.element(row.add(uint(i))).toVar();
-        const [a, n, c, w, h] = [0, 1, 2, 3, 4].map(get);
-        const k: N = boxes
-          .element(uint(h.z).mul(uint(4)).add(uint(vertexIndex)))
-          .toVar();
-        return {
-          position: a.xyz,
-          normal: n.xyz,
-          color: c.xyz,
-          wind: w,
-          rank: n.w,
-          // (the WebGL sprites' packing: corner x CORNER_BITS + corner, over the flags)
-          sprite: vec4(
-            k.x.mul(CORNER_BITS).add(k.y).mul(16).add(c.w),
-            h.x,
-            a.w,
-            h.y,
-          ),
-          uv: uvOf(k.z, k.w),
-          pieces: true,
-        };
-      };
-    };
     const sizes: N = uniformArray(SIDES, 'uint');
     const ring: Shape = () => {
       const e: N = entry();
@@ -683,7 +736,7 @@ export class TreePieces {
         leaf: true,
         triangles: 2,
       });
-      const shape = card(style);
+      const shape = shapes.card(style, () => [entry().y, uint(vertexIndex)]);
       const leaves = (name: string, m: Material, depth: boolean) =>
         add(name, [s], blank(4, [0, 1, 2, 0, 2, 3]), m, 'near', depth);
       leaves(`${style} depth`, leafDepthNode(source, style, shape), true);

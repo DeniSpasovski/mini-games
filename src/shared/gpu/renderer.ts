@@ -1,4 +1,9 @@
-import type { DataTexture, Texture } from 'three';
+import type {
+  BufferAttribute,
+  DataTexture,
+  InterleavedBuffer,
+  Texture,
+} from 'three';
 import { MathNode, type Node, type WebGPURenderer } from 'three/webgpu';
 import { packAttributes } from './instancing';
 
@@ -22,6 +27,27 @@ export async function limits(): Promise<Record<string, number>> {
       .filter(([k]) => has && k in has)
       .map(([k, v]) => [k, Math.min(v, has![k])]),
   );
+}
+
+/**
+ * Uploads `buffers` and lets their arrays go: three keeps every array for as long as its buffer. Only for ones the page
+ * never writes or disposes of and draws again, and before anything uses them (a storage binding holds the array it is
+ * made with).
+ */
+export function handOver(
+  r: WebGPURenderer,
+  type: 'vertex' | 'index' | 'storage',
+  buffers: (BufferAttribute | InterleavedBuffer)[],
+): void {
+  const { _attributes } = r as unknown as {
+    _attributes: { update(a: unknown, type: number): void };
+  };
+  for (const b of buffers) {
+    // (three's `AttributeType`)
+    _attributes.update(b, { vertex: 1, index: 2, storage: 3 }[type]);
+    const { constructor } = b.array;
+    b.array = new (constructor as Float32ArrayConstructor)(0);
+  }
 }
 
 /** Compute passes and indirect draws (not on the WebGL 2 fallback). */

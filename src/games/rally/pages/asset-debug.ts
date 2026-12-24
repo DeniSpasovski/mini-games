@@ -932,6 +932,8 @@ function showTree(type: string, reframe: boolean): void {
       analytic: { height: () => 0 },
     } as unknown as World;
     const q = shell.quality;
+    // (counted before the renderer takes the shapes: `TreeLibrary.release`)
+    const tris = lv.levels.map((g) => triCount(g).toLocaleString()).join(' / ');
     const mine = createTrees(
       world,
       lib,
@@ -972,9 +974,7 @@ function showTree(type: string, reframe: boolean): void {
         : `hashed (${count})`,
       'height (mean size)': `${height.toFixed(1)} m`,
       'crown radius': `${(lv.info.radius * mean).toFixed(1)} m`,
-      'tris LOD0 / LOD1': lv.levels
-        .map((g) => triCount(g).toLocaleString())
-        .join(' / '),
+      'tris LOD0 / LOD1': tris,
       sprites: lv.spriteCount.toLocaleString(),
       'load ms': (performance.now() - t0).toFixed(0),
       generated: `${lib.stats.variants - lib.stats.cached} (cached ${lib.stats.cached})`,

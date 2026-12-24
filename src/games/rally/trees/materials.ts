@@ -902,6 +902,8 @@ const primedMips = new Map<
   { main: MipLevel[]; companion: MipLevel[] }
 >();
 const primedAtlases = new Map<LeafStyle, SpriteAtlas>();
+/** Styles whose textures are on the graphics card alone (`handOverSprites`). */
+const handedOver = new Set<LeafStyle>();
 
 /** The atlas and mips of a style, made in a worker: `spriteTextures` uses them. */
 export function primeSpriteTextures(
@@ -909,8 +911,26 @@ export function primeSpriteTextures(
   atlas: SpriteAtlas,
   mips: { main: MipLevel[]; companion: MipLevel[] },
 ): void {
+  const keys = [`sprite:${style}:a`, `sprite:${style}:n`];
+  // (a load after `handOverSprites` bakes with new ones: a texture without its pixels is no use to another renderer)
+  if (handedOver.delete(style)) for (const k of keys) textures.delete(k);
+  else if (textures.has(keys[0])) return;
   primedAtlases.set(style, atlas);
   primedMips.set(style, mips);
+}
+
+/** Uploads a style's textures and lets their pixels go (~13 MB a style). */
+export function handOverSprites(
+  renderer: { initTexture(t: Texture): void },
+  style: LeafStyle,
+): void {
+  if (handedOver.has(style)) return;
+  handedOver.add(style);
+  for (const t of Object.values(spriteTextures(style))) {
+    renderer.initTexture(t);
+    for (const level of [t.image, ...t.mipmaps!] as { data: unknown }[])
+      level.data = null;
+  }
 }
 
 /**
@@ -950,6 +970,8 @@ export function spriteTextures(style: LeafStyle): {
   const normal = make(mips.companion.slice(1), false);
   textures.set(`${key}:a`, albedo);
   textures.set(`${key}:n`, normal);
+  primedAtlases.delete(style);
+  primedMips.delete(style);
   return { albedo, normal };
 }
 
