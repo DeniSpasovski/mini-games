@@ -104,6 +104,8 @@ export interface Template {
    * the 12 cm narrow line, Schmalstrich).
    */
   edgeLinesTwoWay?: boolean;
+  /** At a junction its edge lines run on round the corner into the next road's, where that has them too. */
+  cornerLines?: boolean;
   edgeInset?: number;
   /**
    * A motorway's lines where they are not the US ones (yellow left edge, 3 m dashes every 12 m): both edges white, their
@@ -796,6 +798,30 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       smoothing: 40,
       maxGrade: 0.12,
       lampEvery: 32,
+      parked: 0,
+    }),
+    // The road over the A2 at a motorway junction: two 3.25 m lanes, a worn centre line, edge lines that run on round the
+    // wide corners into the slip roads' (aerial photos).
+    t('mk_overpass_road', {
+      rank: 6,
+      laneW: 3.25,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      shoulder: [0.5, 0.5],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      edgeLinesTwoWay: true,
+      edgeInset: 0.5,
+      cornerLines: true,
+      centreLine: 'white_dashed',
+      daylight: MK_DAYLIGHT,
+      smoothing: 40,
+      maxGrade: 0.12,
+      lampEvery: 0,
       parked: 0,
     }),
     // North Macedonian motorway (the A2 past Ilinden): two 3.5 m lanes, a 0.4 m strip to the grass median, a paved hard

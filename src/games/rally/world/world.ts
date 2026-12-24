@@ -1867,10 +1867,9 @@ export class World implements GroundProvider {
     for (const pi of this.gen.deckPaths()) {
       if (this.gen.isPortalDeck(pi)) continue;
       const L = net.lengths[pi];
-      const [from, to] = this.gen.deckSpan(pi);
       for (const side of [1, -1] as const) {
-        for (let d = from; d < to; d += 4) {
-          const e = Math.min(to, d + 4);
+        for (let d = 0; d < L; d += 4) {
+          const e = Math.min(L, d + 4);
           const at = (s: number, o: { x: number; z: number }) => {
             net.pointAt(pi, Math.max(0, s - 1), a);
             net.pointAt(pi, Math.min(L, s + 1), b);
@@ -1976,6 +1975,7 @@ export class World implements GroundProvider {
         z,
         rotY,
         scale: p.scale ?? 1,
+        ...(p.treeNumber !== undefined && { treeNumber: p.treeNumber }),
         tiltX: ground.tiltX,
         tiltZ: ground.tiltZ,
       };

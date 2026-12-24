@@ -476,6 +476,8 @@ export interface NetworkDef {
    * tracks turn from each of those onto it, both ways (`v2/turn-tracks.ts`), the stage road's side roads included.
    */
   wornJunctions?: boolean;
+  /** Junctions with wide sweeping corners (aerial photos): a point at each one's node (x, z) and the radius (m). */
+  sweepingCorners?: [number, number, number][];
   /**
    * Older side roads the stage road was re-laid past (way ids): each keeps its own asphalt through its mouth right to
    * the stage road's edge, a straight seam there. Without it a side road fades into the stage road's asphalt in its

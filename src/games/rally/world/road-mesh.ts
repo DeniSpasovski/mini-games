@@ -33,6 +33,7 @@ import {
 import { barrierMeshJob } from './barrier-mesh';
 import { bridgeMeshJob } from './bridge-mesh';
 import { culvertMeshJob } from './culvert-mesh';
+import { ditchPipeMeshJob } from './ditch-pipe-mesh';
 import { cutWallMeshJob } from './cut-wall-mesh';
 import { rockCutMeshJob } from './rock-cut-mesh';
 import { roadMarkingsMesh } from './road-markings';
@@ -1233,6 +1234,8 @@ function* restJob(world: World, group: Group): Generator<void> {
   if (rockCuts) group.add(rockCuts);
   const culverts = yield* timed('culverts', culvertMeshJob(world));
   if (culverts) group.add(culverts);
+  const pipes = yield* timed('ditchPipes', ditchPipeMeshJob(world));
+  if (pipes) group.add(pipes);
   const markings = roadMarkingsMesh(world);
   if (markings) group.add(markings);
   const signs = yield* timed('stageSigns', stageSignMeshJob(world));

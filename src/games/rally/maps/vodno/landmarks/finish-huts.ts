@@ -316,6 +316,26 @@ export const HUT_PLANTS = (
     ['bush', 505.6, -306.6, 0.9],
     ['scrub_bush', 503.8, -307.8, 1.1],
     ['oak_tree', 506.6, -303.4, 0.9],
+    // (the thick hedge along the road east of the houses: listed, the car park's clear ground reaches across here)
+    ['bush', 556.4, -327.2, 1.2],
+    ['scrub_bush', 559, -327, 1.25],
+    ['bush', 561.6, -327.3, 1.3],
+    ['scrub_bush', 564.2, -326.8, 1.1],
+    ['bush', 566.8, -327.1, 1.25],
+    ['scrub_bush', 569.4, -326.7, 1.3],
+    ['bush', 572, -326.9, 1.15],
+    ['bush', 574.6, -326.4, 1.2],
+    ['bush', 557.8, -324.4, 1.3],
+    ['young_tree', 560.6, -323.6, 1],
+    ['bush', 563.4, -324.2, 1.2],
+    ['young_tree', 566.2, -322.8, 1.2],
+    ['scrub_bush', 568.6, -324, 1.3],
+    ['young_tree', 571.4, -322.4, 1.1],
+    ['bush', 574, -323.6, 1.3],
+    ['locust_tree', 558.6, -320.4, 0.75],
+    ['hornbeam_tree', 564.6, -318.8, 0.7],
+    ['locust_tree', 570.8, -317.8, 0.85],
+    ['walnut_tree', 576.4, -316.4, 0.75],
   ] as [string, number, number, number][]
 ).map(([asset, x, z, scale]) => ({ asset, site: AT_WORLD, x, z, scale }));
 

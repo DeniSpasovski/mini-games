@@ -73,6 +73,8 @@ const SINK = 0.04;
 const UNDER_SINK = 0.1;
 /** Land just past the street space's outline at most this far over its paving (m) is sunk under the paving's edge. */
 const OUTLINE_FLUSH = 0.35;
+/** ... and the DRAWN land there up to this far over it (m, `meshSink`): a bank standing right at the outline. */
+const OUTLINE_BANK = 2.5;
 const OUTLINE_CELLS: [number, number][] = [
   [-0.5, -0.5],
   [0.5, -0.5],
@@ -125,6 +127,8 @@ const CORNER_VERGE = 1;
 /** `meshSink`: within this of a pavement edge (past its kerb) the drawn land stays EDGE_UNDER under the edge (m). */
 const EDGE_HOLD = 1;
 const EDGE_UNDER = 0.02;
+/** ... on a map with city street space, a 1 m cell's diagonal past the section's foot: the paving runs on to it. */
+const EDGE_HOLD_CITY = 1.45;
 /** Beside a street bridge's end the street space falls off no further than this (m) where that eases out. */
 const BRIDGE_END_FALL = 0.1;
 /**
@@ -1918,6 +1922,30 @@ export class NetField {
     return he + (g.h - he) * f;
   }
 
+  /** How far the land at a point just past the street space's outline stands over its paving's edge (`meshSink`); not
+   * behind a wall, where the land holds up to its coping. */
+  private outlineBank(x: number, z: number): number | undefined {
+    if (!this.under || this.underDrawn(x, z) !== undefined) return undefined;
+    const edge = this.outlineEdge(x, z);
+    if (edge === undefined) return undefined;
+    const over = this.ground(x, z) - (edge - UNDER_SINK);
+    return over > 0 &&
+      over < OUTLINE_BANK &&
+      this.copingLand(x, z) === undefined
+      ? over
+      : undefined;
+  }
+
+  /** The lowest street space paving in the edge cells (x, z) is a corner of (a cell's far side too). */
+  private outlineEdge(x: number, z: number): number | undefined {
+    let out: number | undefined;
+    for (const [dx, dz] of OUTLINE_CELLS) {
+      const v = this.underDrawn(x + dx, z + dz, true);
+      if (v !== undefined && (out === undefined || v < out)) out = v;
+    }
+    return out;
+  }
+
   /** Terrain height at (x, z) with the roads in it (`skip`: without that way's own shaping - its wall decision). */
   ground(x: number, z: number, skip?: Way): number {
     // (a vertex asks for its own point several times - height, wall / step cuts: a few exact-argument entries)
@@ -1930,12 +1958,7 @@ export class NetField {
     // under the paving's edge - the 1 m terrain cells across a slanted outline stood up through the sidewalk in saw
     // teeth, 7 564 m)
     if (this.under && this.underDrawn(x, z) === undefined) {
-      // (any edge cell the point is a corner of: a terrain vertex on that cell's far side too)
-      let uo: number | undefined;
-      for (const [dx, dz] of OUTLINE_CELLS) {
-        const v = this.underDrawn(x + dx, z + dz, true);
-        if (v !== undefined && (uo === undefined || v < uo)) uo = v;
-      }
+      const uo = this.outlineEdge(x, z);
       if (uo !== undefined && h > uo - UNDER_SINK && h < uo + OUTLINE_FLUSH)
         h = uo - UNDER_SINK;
     }
@@ -2899,6 +2922,9 @@ export class NetField {
     sink = Math.max(sink, this.stepCut(x, z, cand));
     // (the edges the point lies just outside of: [distance past the kerb back, edge height])
     const holds: [number, number][] = [];
+    // (holds reaching past a kerb only for the street space: not onto another road's pavement)
+    const far: [number, number][] = [];
+    let onWay = false;
     for (const [w, p, h] of cand) {
       if (h < top - UNDER_DROP) continue;
       const left = p.t >= 0;
@@ -2914,23 +2940,30 @@ export class NetField {
         w.gore?.median?.[p.i] === 1
       )
         sink = Math.max(sink, this.ground(x, z) - (gore.h - EDGE_UNDER));
-      if (e < 0)
+      if (e < 0) {
+        onWay = true;
         sink = Math.max(
           sink,
           Math.min(1, -e / SINK_RAMP) * (w.tpl.sink ?? SLAB_SINKS.asphalt),
         );
-      else {
+      } else {
         // just outside the edge (under its kerb / sidewalk, or the shoulder) the drawn land stays under the edge, so no
         // 1 m terrain cell rises over the pavement from a vertex beside it (grass along the gutters)
         const els = left ? w.sec.left : w.sec.right;
         const kerbW = els[0]?.kind === 'kerb' ? els[0].w : 0;
-        if (e <= kerbW + EDGE_HOLD) {
+        const held = this.under
+          ? (left ? w.sec.footL : w.sec.footR) - pave + EDGE_HOLD_CITY
+          : kerbW + EDGE_HOLD;
+        if (e <= held) {
           // (past a gore wedge: its outer edge is the host's, at the host's height)
           const edgeH =
             gore && gore.u > pave
               ? gore.h
               : this.net.surfaceAt(w, p.i, p.f, p.t - Math.sign(p.t) * e);
-          holds.push([Math.max(0, e - kerbW), edgeH]);
+          (e <= kerbW + EDGE_HOLD ? holds : far).push([
+            Math.max(0, e - kerbW),
+            edgeH,
+          ]);
         }
       }
       if (e < 0) continue;
@@ -2942,6 +2975,7 @@ export class NetField {
       )
         sink = Math.max(sink, EDGE_DROP * (1 - e / EDGE_EASE));
     }
+    if (!onWay) holds.push(...far);
     if (holds.length) {
       // the land stays under the edge it lies beside; between two edges under the plane from one to the other (the
       // higher edge keeps its own verge, no dip to the lower neighbour right at it)
@@ -3030,6 +3064,10 @@ export class NetField {
             Math.min(1, (PLAZA_EASE - e) / (PLAZA_EASE - 1)),
         );
     }
+    // a bank right at the survey paving's outline: a 1 m terrain cell across the edge stands up through the paving in
+    // saw teeth unless its corners outside lie under that edge too (drawn land only; physics keeps the bank)
+    const bank = onWay ? undefined : this.outlineBank(x, z);
+    if (bank !== undefined) sink = Math.max(sink, bank);
     // under the paving a wall carrying a street's edge reaches on with to that street (mesh-base.ts CAP_REACH): the
     // drawn
     // land no higher than it, never coming through it in grass patches (Cypress Hills St, 1 990 m)
@@ -3040,11 +3078,19 @@ export class NetField {
     // the wall's back)
     if (sink <= 0) {
       const up = this.copingLand(x, z);
-      if (up !== undefined)
+      if (up !== undefined) {
+        // (never up through a deck's paving, nor the survey's street paving in the same cells)
+        const street = this.underDrawn(x, z) ?? this.outlineEdge(x, z);
         return Math.min(
           0,
-          this.ground(x, z) - Math.min(up, deck - SLAB_SINKS.asphalt),
+          this.ground(x, z) -
+            Math.min(
+              up,
+              deck - SLAB_SINKS.asphalt,
+              (street ?? Infinity) - UNDER_SINK,
+            ),
         );
+      }
     }
     return sink;
   }
