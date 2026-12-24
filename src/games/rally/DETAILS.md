@@ -155,8 +155,8 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   to the stage time when the finish line is crossed (`StageTimer.missedGates`; the finish line itself counts too).
 - **Penalties:** manual reset +2 s (+10 s when flipped), forced reset +5 s. Knocked-over marker posts are free, chevron signs only slow the car a bit
   (`breakable` assets, `slow` in the catalog, `world/breakables.ts`): the car drives over them and they tip over until the stage restarts.
-- **Finish:** the car brakes itself to a stop on the run-off (`finishStopControls()`), so every map needs a run-off. The
-  autopilot (`F8`, finish stop) runs per 240 Hz physics step, exactly as in the tests.
+- **Finish:** the car brakes itself to a stop on the run-off (`finishStopControls()`, so every map needs one), then the
+  engine goes off (`ENGINE_OFF_DELAY`). The autopilot (`F8`) runs per 240 Hz physics step, exactly as in the tests.
 - **Results:** time, delta to the best run, sector chips (green / red with the gap to the fastest that sector among the other runs shown (follows the All cars / this car toggle)), **Watch replay** (Replays below), then the stage top 10 (all cars / this car)
   with each run's set-up. Stored per stage in localStorage (`rally.times.<stage>`). `STAGE_TIMES_VERSIONS` + `CAR_TIMES_VERSIONS`
   (`game/stage.ts`): each run stores its stage and car version; on a bump `migrateTimes` keeps the runs, tags them with the version

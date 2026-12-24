@@ -524,6 +524,7 @@ export class Vehicle {
     }
     this.drivetrain.setGear(1);
     this.drivetrain.shiftTimer = 0;
+    this.drivetrain.start();
     this.holding = this.autoHold;
     this.prev.position.copy(this.position);
     this.prev.quaternion.copy(this.quaternion);
