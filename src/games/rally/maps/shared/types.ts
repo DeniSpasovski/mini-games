@@ -1658,6 +1658,8 @@ export interface ScatterRule {
    * right; within the road query's reach).
    */
   along?: [number, number, (1 | -1)?][];
+  /** Only inside one of these world polygons (flat x, z pairs): a wood or thicket traced from the references. */
+  within?: number[][];
   /** Max terrain slope (1 - normal.y), e.g. 0.3. */
   maxSlope?: number;
   /** Min terrain slope (1 - normal.y): only on steep ground (crags, rocks on a scarp). */
