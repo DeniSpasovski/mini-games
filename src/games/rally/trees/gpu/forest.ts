@@ -323,7 +323,11 @@ export class GpuTrees implements Trees {
   ) {
     this.renderer = renderer as unknown as WebGPURenderer;
     this.group.name = 'trees';
-    for (const v of library.all()) this.variants[v.id] = v;
+    for (const v of library.all()) {
+      this.variants[v.id] = v;
+      // (the outlines were for its impostor's picture: a fine crown's are 2 MB, and pieces draw its cards)
+      if (PIECES) v.sprites = new BufferGeometry();
+    }
     this.places = new TreePlaces(
       ROOM,
       this.variants.length,
@@ -392,6 +396,7 @@ export class GpuTrees implements Trees {
     this.pieces = PIECES
       ? new TreePieces(this.b, this.variants, this.main, this.group)
       : null;
+    this.passes.push(...(this.pieces?.passes ?? []));
     this.stale = true;
   }
 
@@ -772,8 +777,8 @@ export class GpuTrees implements Trees {
       view.set(cam, false);
     });
     if (this.stale) this.write();
+    this.pieces?.set(this.renderer);
     void this.renderer.compute(this.passes);
-    this.pieces?.run(this.renderer);
     // (the pass has seen them empty: their next trees start afresh)
     this.places.passed();
     this.current.selectMs = performance.now() - t0;
