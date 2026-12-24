@@ -25,12 +25,12 @@ export function waitForGpu(gl: WebGL2RenderingContext | null): void {
 export interface BenchRun {
   trees: boolean;
   frames: number;
-  /** Frame time incl. GPU (each frame ends with waitForGpu(), so vsync does not cap it), ms. */
+  /** Frame time incl. GPU (each frame ends with `gpuDone`, so vsync does not cap it), ms. */
   avgMs: number;
   /** 1 % low: the 99th percentile frame time. */
   low1Ms: number;
   worstMs: number;
-  /** Tree main + shadow pass GPU ms per frame (timer queries; NaN = no timer). */
+  /** Tree main + shadow pass GPU ms per frame (timer queries; NaN = no timer, as on WebGPU). */
   treeGpuMs: number;
   /** Main-thread ms of level selection + fade updates per frame (average). */
   selectMs: number;

@@ -49,9 +49,13 @@ tests/                 rstest tests (per game sub-folder)
 
 ## WebGPU (`src/shared/gpu/`)
 
-Every game draws with `WebGLRenderer`; `?renderer=webgpu` on any game or tool page draws it with three's `WebGPURenderer`,
-`?renderer=webgl2` with that renderer's WebGL 2 fallback, which a browser without WebGPU gets by itself. The WebGPU code loads only then.
-Rally's trees need compute passes: a browser without WebGPU gets `WebGLRenderer` there, and a forced `webgl2` (a test mode) has no trees.
+Rally draws with three's `WebGPURenderer`, the other games with `WebGLRenderer`; `?renderer=webgpu` / `webgl` on any game or tool page
+picks one, `?renderer=webgl2` the first one's WebGL 2 fallback. The WebGPU code loads only when a page draws with it.
+
+- **Rally without WebGPU** gets `WebGLRenderer` (`prepareRenderer` in `engine/gpu/switch.ts`; the console says why): no WebGPU in the
+  browser (or a page over plain `http` that is not localhost), only a software adapter, a device that does not start, or one lost before
+  in this tab. The trees need compute passes, so the `webgl2` fallback (a test mode there) has none. `gpuBackend()` = what a page draws with.
+- **The other games** get the WebGL 2 fallback by themselves when `?renderer=webgpu` finds no WebGPU.
 
 - **A patched material names its counterpart** where its GLSL is: `gpuMaterial(material, kind, data)` (`switch.ts`). The game's
   recipe of that `kind` builds the look in TSL when three converts the material: `{ apply(node, src, data) }` changes the
@@ -69,7 +73,8 @@ Rally's trees need compute passes: a browser without WebGPU gets `WebGLRenderer`
   changed, `recorded.ts` plays runs of such draws from render bundles (the shadow pass too), `batches.ts` lists what a
   `BatchedMesh` shows. `__rally.renderer.unchanged.on` / `.unchanged.recorded.on` switch them for a comparison.
 
-`npm run test:smoke -- --renderer webgpu` loads every game's pages on it and fails on a console error.
+`npm run test:smoke -- --renderer webgpu` (or `webgl`) loads every game's pages on it and fails on a console error. CI has no graphics
+card: rally runs on WebGL there, so run the smoke test on a real one after a change to a recipe.
 
 What goes wrong silently:
 
