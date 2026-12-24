@@ -12,6 +12,7 @@
 
 import { Group, Material, Mesh } from 'three';
 import { plainDepthMaterial } from '../../engine/materials';
+import { mapPaving } from '../../engine/paving';
 import { texLength } from '../road-mesh';
 import { type World } from '../world';
 import { type NetField } from './field';
@@ -52,6 +53,7 @@ import {
   roadFences,
   walls,
 } from './mesh-walls';
+import { streetWear } from './mesh-wear';
 import {
   archOpenings,
   decks,
@@ -208,6 +210,7 @@ export function* drawNetwork(
       net.worn.draw(tiles, of, (o) => wornRim(world, o));
       if (++n % 20 === 0) yield;
     }
+  if (mapPaving()) streetWear(net, tiles, has);
   if (!rest) return;
   zebras(world, net, field, tiles);
   wornLines(net, field, tiles);
