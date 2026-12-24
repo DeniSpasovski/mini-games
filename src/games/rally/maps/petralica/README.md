@@ -15,8 +15,19 @@ stage 2.
 | ![Petralica at night](screenshots/night.jpg)           |
 
 Most of the route is real OpenStreetMap road. Two parts that OSM does not have (about 1 km above Petralica and the
-last 1.1 km) were traced from a route screenshot and are only accurate to 10-25 m, and the houses are generated on
-land that is marked as built-up, so their number and sizes are approximate.
+last 1.1 km) were traced from a route screenshot and are up to 80 m off the real road in places.
+
+- **Side streets** are on the road network (`network.json`, built from `scripts/realmap/petralica-network.json`):
+  junctions, street surfaces, fences along the plots in Ginovci. The stage drives on the ground and surfaces of the
+  road as released (`tests/rally/road-kept.test.ts`). Farm tracks stay dirt paint, and so do the lanes OSM maps
+  as streets that are field tracks on the ground.
+- **Houses** (`village.json`, `village.ts`) are placed one by one where the real ones stand, read by eye from aerial
+  photos: position, size, heading, floors and roof colour. Sizes are approximate. Their plots are gardens: green
+  ground, fruit trees, beds of maize.
+- **Trees** (`canopy.json`) stand where a 1 m canopy height map has them, at its heights; Sentinel-2 summer and winter
+  scenes tell pine from broadleaf.
+- **Earthworks, farmed strips and yards** are repainted on the land cover from Sentinel-2
+  (`python3 scripts/realmap/s2_cover.py scripts/realmap/petralica.json`, after a bake).
 
 ```bash
 npm run dev     # /games/rally/?stage=petralica&spawn=7500
@@ -33,6 +44,8 @@ npm run dev     # /games/rally/?stage=petralica&spawn=7500
 | Elevation              | [Copernicus DEM GLO-30](https://doi.org/10.5069/G9028PQB) via OpenTopography                                                                                                               | Copernicus licence, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the EU and ESA |
 | Horizon terrain        | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)                                                                                                                          | [attributions](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)                                                    |
 | Land cover             | [ESA WorldCover 2021](https://esa-worldcover.org/)                                                                                                                                         | CC BY 4.0                                                                                                                           |
+| Trees                  | [Canopy Height Maps](https://registry.opendata.aws/dataforgood-fb-forests/) by Meta and World Resources Institute                                                                          | CC BY 4.0                                                                                                                           |
+| Leaf type, earthworks  | [Copernicus Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/)                                                                                                            | contains modified Copernicus Sentinel data                                                                                          |
 | Road asphalt           | [Asphalt 04 (Poly Haven)](https://polyhaven.com/a/asphalt_04), by Sergej Majboroda and Jenelle van Heerden                                                                                 | CC0                                                                                                                                 |
 | Hay bale texture       | ["Hay bales"](https://sketchfab.com/3d-models/hay-bales-9a9f28d0e59a43e49d860912c47b8767) by Abby Crawford (Sketchfab)                                                                     | CC BY 4.0                                                                                                                           |
 | Village props          | [Poly Haven](https://polyhaven.com/models) (village benches, dustbins, utility cabinets, picnic tables: Modular Street Seating, Metal Trash Can, Utility Box 01 / 02, Wooden Picnic Table) | CC0                                                                                                                                 |

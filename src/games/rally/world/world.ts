@@ -694,6 +694,8 @@ export class World implements GroundProvider {
       const yards = map.network?.yards;
       if (yards) {
         const pq = newPathQuery();
+        const rq = newRoadQuery();
+        const clear = yards.clear;
         const paths = this.gen.paths;
         for (const inst of yardInstances(
           this.gen.net,
@@ -706,6 +708,9 @@ export class World implements GroundProvider {
             paths?.query(x, z, pq);
             return (
               (pq.found && pq.distance <= pq.halfWidth + r) ||
+              (clear !== undefined &&
+                this.road.query(x, z, rq).found &&
+                rq.distance < clear + r) ||
               this.landmarks.some((l) => l.occupies(x, z, r))
             );
           },

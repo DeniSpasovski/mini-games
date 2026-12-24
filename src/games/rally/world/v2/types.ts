@@ -342,6 +342,8 @@ export interface YardsDef {
   main: string[];
   /** Lanes the network does not draw (the map's `paths`) with plots along them too. */
   lanes?: { pts: number[]; width: number }[];
+  /** No fence or car within this of the stage road's middle line (m): nothing new on a corner a driver cuts. */
+  clear?: number;
 }
 
 export interface NetworkDef {

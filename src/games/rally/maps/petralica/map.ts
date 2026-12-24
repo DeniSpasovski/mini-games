@@ -13,11 +13,17 @@ import type {
   LandcoverDef,
   MapDef,
   PathDef,
+  RasterDef,
   ScatterRule,
 } from '../shared/types';
+import canopy from './canopy.json';
 import data from './data.json';
 import horizon from './horizon.json';
 import { petralicaInfo as info } from './info';
+import network from './network.json';
+import { villageBuildings, villageLawns } from './village';
+import { withProfile } from '../../world/v2/profiles';
+import type { NetworkData, NetworkPatch } from '../../world/v2/types';
 import { forestEdge } from '../shared/forest-edge';
 import { forestFloor } from '../shared/forest-floor';
 
@@ -47,14 +53,169 @@ function widthAt(along: number): number {
   return 4.4;
 }
 
+/**
+ * The woods follow the real canopy (scripts/realmap/canopy.py): full density where it is closed, none in the gaps;
+ * trees sized by the stand height there against `stand`, the cover's typical stand (m).
+ */
+const canopyOf = (stand: number): ScatterRule['canopy'] => ({
+  full: 0.8,
+  min: 0.125,
+  height: stand,
+});
+const OAK_STAND = 8;
+const PINE_STAND = 11;
+/** Bushes in the gaps between the real crowns: full where there is no canopy, none from a closed stand up. */
+const GAPS: ScatterRule['canopy'] = { full: 0.75, min: 0.2, open: true };
+/** Field-edge hedges only where the canopy model sees trees or shrubs along them. */
+const HEDGED: ScatterRule['canopy'] = { full: 0.35, min: 0.05 };
+
 /** Covers where dry grass grows (detail layer). */
 const DRY = ['grass', 'shrub', 'bare', 'urban', 'industrial'];
 
+/** Ginovci (x0, z0, x1, z1): where the house plots along the streets are fenced. */
+const GINOVCI: [number, number, number, number] = [-1800, 2850, -550, 3900];
+/** Fences along the stage road stand this far off its middle line, and none closer anywhere (m). */
+const FRONT_LINE = 7.6;
+
+/**
+ * Side roads OSM maps as streets (no surface tag, so they baked as asphalt) that are field tracks on the ground: the
+ * way id (the network leaves it out) and the first point of its path.
+ */
+const DIRT_LANES: [way: number, x: number, z: number][] = [
+  [713520278, -94.3, -342.8],
+  [713520280, -125.2, -762.4],
+  [713715849, 121.4, 1227.3],
+  [713715850, 203.3, 718.8],
+  [713747900, 72, 1481.8],
+  [713747901, 12.1, 1717.5],
+  [713747902, -594.6, 2662],
+  [713747903, -688, 2798.4],
+  [713747906, -650.4, 1656.7],
+  [713747908, -109.4, -509.1],
+  [713972791, -763.8, 2866.2],
+  [1348476999, -1174.3, 3293.1],
+];
+
+/**
+ * A dirt lane keeps its asphalt this close to the stage road (m), an apron into the junction: the ground beside the
+ * stage stays as it was driven.
+ */
+const STAGE_APRON = 45;
+
+/** Is (x, z) within `STAGE_APRON` of the stage road. */
+function onApron(x: number, z: number): boolean {
+  const route = data.route as [number, number][];
+  for (let i = 1; i < route.length; i++) {
+    const [ax, az] = route[i - 1];
+    const dx = route[i][0] - ax;
+    const dz = route[i][1] - az;
+    const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+    const k = Math.min(1, Math.max(0, t));
+    if (Math.hypot(ax + dx * k - x, az + dz * k - z) < STAGE_APRON) return true;
+  }
+  return false;
+}
+
+/** The baked paths with those lanes as the dirt tracks they are, past their aprons. */
+function lanes(paths: PathDef[]): PathDef[] {
+  return paths.flatMap((p) => {
+    const lane = DIRT_LANES.some(
+      ([, x, z]) => Math.abs(p.pts[0] - x) < 1 && Math.abs(p.pts[1] - z) < 1,
+    );
+    if (!lane) return [p];
+    // Cut where the lane leaves or comes back to the apron (looked at every 2 m); both pieces share that point.
+    const pieces: PathDef[] = [];
+    let pts = [p.pts[0], p.pts[1]];
+    let near = onApron(pts[0], pts[1]);
+    const end = () => {
+      if (pts.length < 4) return;
+      pieces.push(
+        near ? { ...p, pts } : { ...p, pts, surface: 'dirt', width: 3 },
+      );
+    };
+    for (let i = 2; i < p.pts.length; i += 2) {
+      const [ax, az, bx, bz] = p.pts.slice(i - 2, i + 2);
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
+      for (let k = 1; k <= n; k++) {
+        const x = ax + ((bx - ax) * k) / n;
+        const z = az + ((bz - az) * k) / n;
+        const now = onApron(x, z);
+        if (now === near) continue;
+        pts.push(x, z);
+        end();
+        pts = [x, z];
+        near = now;
+      }
+      pts.push(bx, bz);
+    }
+    end();
+    return pieces;
+  });
+}
+
+/** `network.json` (`python scripts/realmap/network.py scripts/realmap/petralica-network.json`). */
+function roadNetwork(): NetworkData {
+  const net = network as unknown as NetworkData;
+  return {
+    ...net,
+    edges: net.edges.map((e) => ({
+      ...e,
+      // (the widths the map drew its roads at, so nothing beside them moves)
+      surveyWidth: e.kind === 'residential' ? 5 : 5.5,
+    })),
+    // (the map's own control points: the stage road stays where it was)
+    stage: { ...net.stage, cps: data.route as [number, number][] },
+  };
+}
+
+/** Farm tracks and the dirt lanes (`DIRT_LANES`): the network does not draw them. */
+function roadPatches(): NetworkPatch[] {
+  const dirt = new Set(DIRT_LANES.map(([way]) => String(way)));
+  return (network as unknown as NetworkData).edges
+    .filter((e) => e.kind === 'track' || dirt.has(e.id.split('.')[0]))
+    .map((e) => ({ op: 'dropEdge', edge: e.id }));
+}
+
+/** The stage road from the start through Ginovci, as a street with house plots on it. */
+function stageFronts(): { pts: number[]; width: number } {
+  const [x0, z0, x1, z1] = GINOVCI;
+  const route = data.route as [number, number][];
+  const out = route.findIndex(([x, z]) => x < x0 || x > x1 || z < z0 || z > z1);
+  return {
+    pts: route.slice(0, out < 0 ? route.length : out).flat(),
+    // (`yards` puts a lane's fence 1 m off its edge)
+    width: 2 * (FRONT_LINE - 1),
+  };
+}
+
 export const petralicaMap: MapDef = {
   ...info,
+  // Roads 2.5: the side roads, junctions and village streets are the road network's; the stage road keeps its line,
+  // heights and surfaces (`overV1`), so what you drive is unchanged.
+  network: withProfile('overV1', {
+    data: roadNetwork(),
+    // (the farm tracks stay the map's own dirt paths)
+    patches: roadPatches(),
+    stageOnNetwork: true,
+    pack: 'mk-rural',
+    // Fenced house plots, gates and parked cars along Ginovci's streets, and along the stage through the village.
+    yards: {
+      box: GINOVCI,
+      main: [],
+      lanes: [stageFronts()],
+      clear: FRONT_LINE - 0.3,
+    },
+    // (a Macedonian village: no kerbed islands where lanes meet)
+    islands: false,
+    // (a village road: a little of the verge is washed away, more than in flat town streets)
+    wornEdges: 0.22,
+  }),
   country: 'mk',
-  // Box houses (the newer bake's building kinds would switch them to mesh buildings).
-  buildings: buildingsFromData({ ...data.buildings, kinds: undefined }),
+  // Box houses (the newer bake's building kinds would switch them to mesh buildings); the villages are hand-placed.
+  buildings: villageBuildings(
+    buildingsFromData({ ...data.buildings, kinds: undefined }),
+    data.route as [number, number][],
+  ),
   // Fenced hazelnut farm + yard, tall trees along the road through the hedge (maps/petralica/properties/).
   landmarks: ['petralica-properties'],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
@@ -70,21 +231,37 @@ export const petralicaMap: MapDef = {
     ],
     edgeRise: 0,
     flatAreas: [],
+    lawns: villageLawns,
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
+    // The built-up land round the houses is their gardens: fruit trees, a bed of maize, green grass.
+    paint: [
+      {
+        cover: 'garden',
+        angle: 0.5,
+        poly: [-2500, -4900, 2500, -4900, 2500, 4900, -2500, 4900],
+        over: ['urban'],
+      },
+    ],
+    canopy: {
+      cover: canopy.cover as RasterDef,
+      height: canopy.height as RasterDef,
+    },
     // Pine-needle carpet on the floor of the pine stands (world/ground-moisture.ts).
-    needles: { pine: 1 },
+    needles: { pine: 1, mixed: 0.5 },
     // [grass, dirt, rock, gravel]
     splat: {
       grass: [0.86, 0.1, 0.04, 0],
       shrub: [0.7, 0.2, 0.1, 0],
       pine: [0.5, 0.5, 0, 0],
+      mixed: [0.5, 0.48, 0.02, 0],
       trees: [0.55, 0.43, 0.02, 0],
       orchard: [0.6, 0.4, 0, 0],
       // Mown grass between the hazelnut rows.
       hazelnut: [0.85, 0.15, 0, 0],
       urban: [0.6, 0.28, 0, 0.12],
+      garden: [0.78, 0.2, 0, 0.02],
       industrial: [0.25, 0.25, 0, 0.5],
       bare: [0.08, 0.5, 0.12, 0.3],
       water: [0.5, 0.5, 0, 0],
@@ -107,7 +284,7 @@ export const petralicaMap: MapDef = {
     },
   },
   // Roads over the river get a short bridge deck (OSM has no bridge way at most crossings; the brook is a culvert).
-  paths: bridgeChannelCrossings(data.paths as PathDef[]),
+  paths: bridgeChannelCrossings(lanes(data.paths as PathDef[])),
   // OSM bridge decks (the E-871 viaducts, road bridges over streams): modern concrete, not old stone.
   bridgeStyle: 'concrete',
   lakes: data.lakes as LakeDef[],
@@ -131,31 +308,50 @@ export const petralicaMap: MapDef = {
     spans: lengthenBridges(routeSpans(data.routeSpans), 44),
   },
   scatter: [
-    // Oak / beech woods on the slopes, with darker pine clumps mixed in.
+    // Where each wood is and how high it stands comes from the canopy model; which are pine from the leaf type of two
+    // satellite scenes (bake: scripts/realmap/leaf_type.py): oak coppice, black pine plantations in blocks, mixed.
     {
       asset: 'oak_tree',
       cover: ['trees'],
-      density: 11,
+      canopy: canopyOf(OAK_STAND),
+      density: 14,
       minRoadDist: 3.5,
-      maxSlope: 0.7,
-      scale: [0.7, 1.25],
+      maxSlope: 0.75,
+      scale: [0.6, 1.05],
       tilt: 4,
       sink: 0.25,
     },
     {
-      asset: 'pine_tree',
-      cover: ['trees', 'pine'],
-      density: 9,
-      minRoadDist: 4,
-      maxSlope: 0.6,
-      mask: { scale: 260, threshold: 0.28 },
-      scale: [0.6, 1],
-      tilt: 3,
-      sink: 0.3,
+      asset: 'oak_tree',
+      cover: ['mixed'],
+      canopy: canopyOf(OAK_STAND),
+      density: 7,
+      minRoadDist: 3.5,
+      maxSlope: 0.75,
+      scale: [0.6, 1.05],
+      tilt: 4,
+      sink: 0.25,
     },
+    ...(
+      [
+        ['plantation_pine', 'pine', 16],
+        ['black_pine', 'pine', 8],
+        ['black_pine', 'mixed', 6],
+      ] as const
+    ).map(([asset, cover, density]): ScatterRule => ({
+      asset,
+      cover: [cover],
+      canopy: canopyOf(PINE_STAND),
+      density,
+      minRoadDist: 4,
+      maxSlope: 0.75,
+      scale: [0.7, 1.05],
+      tilt: 2,
+      sink: 0.3,
+    })),
     {
       asset: 'scrub_bush',
-      cover: ['trees'],
+      cover: ['trees', 'mixed'],
       density: 5,
       minRoadDist: 2,
       scale: [0.8, 1.5],
@@ -165,7 +361,7 @@ export const petralicaMap: MapDef = {
     // pale-barked plane / ash among them, more saplings in the woods.
     {
       asset: 'thicket_shrub',
-      cover: ['grass', 'shrub', 'trees', 'crop'],
+      cover: ['grass', 'shrub', 'trees', 'mixed', 'crop'],
       density: 22,
       minRoadDist: 2.2,
       maxRoadDist: 10,
@@ -177,7 +373,7 @@ export const petralicaMap: MapDef = {
     },
     {
       asset: 'young_tree',
-      cover: ['grass', 'shrub', 'trees'],
+      cover: ['grass', 'shrub', 'trees', 'mixed'],
       density: 8,
       minRoadDist: 3,
       maxRoadDist: 14,
@@ -189,7 +385,7 @@ export const petralicaMap: MapDef = {
     },
     {
       asset: 'young_tree',
-      cover: ['trees'],
+      cover: ['trees', 'mixed'],
       density: 3,
       minRoadDist: 3,
       maxSlope: 0.7,
@@ -232,6 +428,7 @@ export const petralicaMap: MapDef = {
     ).map(([asset, density, scale]): ScatterRule => ({
       asset,
       cover: ['crop'],
+      canopy: HEDGED,
       fieldEdge: [0, 1.8],
       density,
       minRoadDist: 4,
@@ -280,79 +477,67 @@ export const petralicaMap: MapDef = {
       tilt: 3,
       sink: 0.1,
     },
-    // Village gardens.
+    // Village gardens: fruit trees, and beds of maize (summer green, dry in autumn).
     {
       asset: 'fruit_tree',
-      cover: ['urban'],
+      cover: ['urban', 'garden'],
       density: 3,
-      minRoadDist: 3,
+      minRoadDist: 5,
       minPathDist: 3,
       scale: [0.8, 1.3],
       tilt: 5,
       sink: 0.1,
     },
-    // Open pasture: scattered scrub, lone oaks and rocks. The valley's tree patches are scrub too (bake
-    // landcover.plainTreesAs): mostly bushes and autumn thicket, a tall oak / plane every 25-40 m.
+    ...(
+      [
+        ['corn_row', 'summer'],
+        ['dry_corn_row', 'autumn'],
+      ] as const
+    ).map(([asset, season]): ScatterRule => ({
+      asset,
+      cover: ['garden'],
+      season: [season],
+      density: 0,
+      rows: { spacing: 3, rowSpacing: 0.9, face: true },
+      mask: { scale: 24, threshold: 0.42 },
+      minRoadDist: 5,
+      minPathDist: 2.5,
+      scale: [0.85, 1],
+    })),
+    // Open pasture: scrub and autumn thicket in the gaps between the real trees (`realTrees`).
     {
       asset: 'scrub_bush',
       cover: ['shrub'],
-      density: 24,
+      canopy: GAPS,
+      density: 20,
       minRoadDist: 2,
-      scale: [0.8, 1.7],
+      scale: [0.7, 1.5],
       sink: 0.15,
     },
     {
       asset: 'thicket_shrub',
       cover: ['shrub'],
-      density: 6,
+      canopy: GAPS,
+      density: 4,
       minRoadDist: 2.2,
       maxSlope: 0.8,
-      scale: [0.75, 1.15],
+      scale: [0.7, 1.05],
       tilt: 3,
       sink: 0.15,
     },
     {
-      asset: 'oak_tree',
-      cover: ['shrub'],
-      density: 0.6,
-      minRoadDist: 4,
-      maxSlope: 0.7,
-      scale: [0.8, 1.2],
-      tilt: 4,
-      sink: 0.25,
-    },
-    {
-      asset: 'pale_tree',
-      cover: ['shrub'],
-      density: 0.6,
-      minRoadDist: 4,
-      maxSlope: 0.6,
-      scale: [0.85, 1.15],
-      tilt: 2,
-      sink: 0.25,
-    },
-    {
       asset: 'scrub_bush',
       cover: ['grass'],
+      canopy: GAPS,
       density: 4,
       minRoadDist: 2,
       mask: { scale: 140, threshold: -0.1 },
-      scale: [0.7, 1.6],
+      scale: [0.6, 1.3],
       sink: 0.15,
     },
     {
-      asset: 'oak_tree',
-      cover: ['grass', 'shrub'],
-      density: 0.5,
-      minRoadDist: 4,
-      mask: { scale: 200, threshold: 0 },
-      scale: [0.55, 1],
-      tilt: 5,
-      sink: 0.2,
-    },
-    {
       asset: 'scrub_bush',
-      cover: ['crop', 'orchard', 'urban'],
+      cover: ['crop', 'orchard', 'urban', 'garden'],
       density: 0.5,
       minRoadDist: 2.5,
       minPathDist: 2,
@@ -382,13 +567,23 @@ export const petralicaMap: MapDef = {
     // (thinner in summer and autumn: the dry hill shows bare soil between the tufts; spring keeps its full green)
     ...greenInSpring({
       asset: 'dry_grass',
-      cover: DRY,
+      cover: DRY.filter((c) => c !== 'bare'),
       density: 280,
       detail: true,
       minRoadDist: 1,
       maxSlope: 0.5,
       scale: [0.7, 1.4],
     }).map((r) => (r.season?.includes('summer') ? { ...r, density: 170 } : r)),
+    // Earthworks, quarry floors and worn slopes: only a thin growth.
+    ...greenInSpring({
+      asset: 'dry_grass',
+      cover: ['bare'],
+      density: 30,
+      detail: true,
+      minRoadDist: 1,
+      maxSlope: 0.5,
+      scale: [0.5, 1],
+    }),
     ...greenInSpring({
       asset: 'dry_grass',
       cover: ['crop'],
@@ -399,7 +594,7 @@ export const petralicaMap: MapDef = {
     }),
     {
       asset: 'grass_tuft',
-      cover: ['orchard', 'trees', 'pine', 'water'],
+      cover: ['orchard', 'trees', 'mixed', 'pine', 'water', 'garden'],
       density: 150,
       detail: true,
       minRoadDist: 1,
@@ -407,25 +602,70 @@ export const petralicaMap: MapDef = {
     },
     // Seeding grass on the uncut verges, stands of it on the old pasture.
     ...seedingGrass({
-      cover: [...DRY, 'trees', 'pine', 'crop'],
+      cover: [
+        ...DRY.filter((c) => c !== 'bare'),
+        'trees',
+        'mixed',
+        'pine',
+        'crop',
+      ],
       verge: 400,
       fallow: 200,
-      fallowCover: ['grass', 'shrub', 'bare'],
+      fallowCover: ['grass', 'shrub'],
     }),
     // Where the road cuts a wood: shrub belt and young trees along the verge (maps/shared/forest-edge.ts).
     ...forestEdge({
-      woods: ['trees', 'pine'],
+      woods: ['trees', 'mixed', 'pine'],
       young: ['oak_tree'],
       open: ['shrub'],
     }),
     // The oak wood's floor near the road: limbs, root flares, stumps and a few logs
     ...forestFloor({
-      woods: ['trees', 'pine'],
+      woods: ['trees', 'mixed', 'pine'],
       old: ['trees'],
       trunkGap: 4,
       logs: 0.5,
     }),
   ],
+  // Every crown of the canopy height model outside the woods (hedgerows, terrace bands, gardens, pasture trees) and
+  // the lone ones in them, where it stands (scripts/realmap/canopy.py): bushes under 6 m, trees from there up.
+  realTrees: {
+    trees: canopy.trees,
+    ownPoses: true,
+    assets: {
+      grass: ['thicket_shrub', 'hazelnut_tree', 'scrub_bush'],
+      shrub: ['thicket_shrub', 'hazelnut_tree', 'scrub_bush'],
+      bare: ['scrub_bush'],
+      crop: ['thicket_shrub', 'hazelnut_tree', 'fruit_tree'],
+      orchard: ['fruit_tree'],
+      urban: ['fruit_tree', 'fruit_tree', 'young_tree'],
+      garden: ['fruit_tree', 'fruit_tree', 'young_tree'],
+      industrial: ['young_tree'],
+      water: ['willow_tree'],
+      trees: ['oak_tree', 'hornbeam_tree', 'young_tree'],
+      mixed: ['black_pine', 'oak_tree', 'hornbeam_tree'],
+      pine: ['plantation_pine', 'black_pine'],
+    },
+    tall: {
+      height: 6,
+      assets: {
+        grass: ['oak_tree', 'oak_tree', 'locust_tree', 'hornbeam_tree'],
+        shrub: ['oak_tree', 'oak_tree', 'hornbeam_tree'],
+        bare: ['oak_tree'],
+        crop: ['oak_tree', 'locust_tree', 'walnut_tree'],
+        urban: ['walnut_tree', 'locust_tree', 'fruit_tree', 'pale_tree'],
+        garden: ['walnut_tree', 'walnut_tree', 'locust_tree', 'fruit_tree'],
+        industrial: ['locust_tree'],
+        water: ['willow_tree', 'poplar_tree'],
+      },
+    },
+    minRoadDist: 3.5,
+    minPathDist: 2,
+    scale: [0.4, 1.4],
+    tilt: 3,
+    sink: 0.15,
+    lean: { deg: [2, 5], within: 12 },
+  },
   roadside: [
     {
       asset: 'chevron_sign',

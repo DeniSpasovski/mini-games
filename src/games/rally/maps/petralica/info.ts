@@ -44,7 +44,17 @@ export const petralicaInfo: MapInfo = {
     {
       label: 'ESA WorldCover 10 m 2021 v200',
       url: 'https://esa-worldcover.org/',
-      note: 'land cover + built-up areas used to place the houses - contains modified Copernicus Sentinel data (2021), CC BY 4.0',
+      note: 'land cover (fields, woods, scrub, built-up land) - contains modified Copernicus Sentinel data (2021), CC BY 4.0',
+    },
+    {
+      label: 'Copernicus Sentinel-2 L2A',
+      url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/',
+      note: 'which woods are pine and which are oak, from a winter and a summer scene, and the earthworks, farmed strips and village yards on the ground - contains modified Copernicus Sentinel data (2025, 2026)',
+    },
+    {
+      label: 'High Resolution Canopy Height Maps (Meta / WRI)',
+      url: 'https://registry.opendata.aws/dataforgood-fb-forests/',
+      note: 'where the woods are closed or open, how tall they stand and every tree outside them - Meta and World Resources Institute, imagery (c) Maxar 2018-2020, CC BY 4.0',
     },
     ASPHALT_04_SOURCE,
   ],

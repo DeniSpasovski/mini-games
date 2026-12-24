@@ -450,6 +450,8 @@ export interface BuildingDef {
   roof?: 'flat' | 'gable';
   /** The roof's colour where a reference shows it (else a grey or brown picked by id). */
   roofColor?: string;
+  /** Box house on a map with stone houses (mountain villages): false = rendered or brick, never rubble stone. */
+  stone?: boolean;
   /** The city's record of the building: drawn with its windows, door and details (world/period-building.ts). */
   lot?: BuildingLot;
   /** Real footprint outline, flat [dx, dz, ...] relative to (x, z) in world axes (absent = the box w x d). */
@@ -613,6 +615,11 @@ export interface RealTreesDef {
    * tree here more or less beside a road, re-rolls the shape of every tree after it.
    */
   poseFrom?: { tree: number; number: number }[];
+  /**
+   * A tree's pose number is its own index in `trees`, outside the running count: one tree more or less re-rolls no
+   * other, and the trees placed after these keep the numbers they had without them.
+   */
+  ownPoses?: boolean;
   /** Tree types by the land cover class at the tree, picked by hash (list one twice to weight it); classes left out grow none. */
   assets: Record<string, string[]>;
   /**
