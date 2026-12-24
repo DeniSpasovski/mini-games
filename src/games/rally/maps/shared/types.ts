@@ -341,6 +341,8 @@ export interface PadDef {
   polygon: number[];
   /** Max blend distance back to the land (m); steeper cuts / fills get less. */
   blend: number;
+  /** Metres of bank per metre of cut / fill, up to `blend` (default 1.6). 3 = a soft grassy slope that shows no rock. */
+  bank?: number;
   /** Frontage points next to the stage road, flat [x0, z0, x1, z1, ...] (at least two, west to east). Not needed with `level`. */
   frontage?: number[];
   /**

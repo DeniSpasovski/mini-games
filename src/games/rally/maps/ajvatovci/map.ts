@@ -17,7 +17,8 @@ import type { EdgeData, NetworkData, NetworkPatch } from '../../world/v2/types';
 import horizon from './horizon.json';
 import villageTrees from './village-trees.json';
 import { ajvatovciInfo as info } from './info';
-import { HILLTOP_FLATS } from './hilltop';
+import { HILLTOP_FLATS, HILLTOP_PADS } from './hilltop';
+import { inPolygon, PARKING } from './hilltop/yard';
 import { STATION_FLAT } from './station';
 import { fieldLinkPads, fieldLotPad, startLotPad } from './service-park';
 import { startRowPads } from './start-row';
@@ -463,11 +464,40 @@ const rect = ([x0, z0, x1, z1]: number[]) => [x0, z0, x1, z0, x1, z1, x0, z1];
 /** The baked roads, as far out as the map has any (`limits.ts`). */
 /** The church's gate at the finish: its forecourt is modelled (`hilltop/`), over two short lanes along the wall. */
 const CHURCH_GATE = [1510, -560, 1542, -540];
+/**
+ * The dirt track that comes over the hill ends where it reaches the church's car park: carved on the old
+ * hillside across it, it cut a 2 m trench through the levelled gravel.
+ */
+const TRACK_STOP = 10;
+const endAtCarPark = (p: PathDef): PathDef => {
+  if (p.surface !== 'dirt') return p;
+  let i = 0;
+  while (i < p.pts.length && !inPolygon(PARKING, p.pts[i], p.pts[i + 1]))
+    i += 2;
+  if (i === 0 || i >= p.pts.length) return p;
+  // (where the segment from outside crosses the edge)
+  const at = (t: number): [number, number] => [
+    p.pts[i - 2] + (p.pts[i] - p.pts[i - 2]) * t,
+    p.pts[i - 1] + (p.pts[i + 1] - p.pts[i - 1]) * t,
+  ];
+  let [a, b] = [0, 1];
+  for (let k = 0; k < 20; k++) {
+    const t = (a + b) / 2;
+    if (inPolygon(PARKING, ...at(t))) b = t;
+    else a = t;
+  }
+  // (short of the edge: a track's end carved into the pad's bank left a pit)
+  const [ex, ez] = at(a);
+  const run = Math.hypot(ex - p.pts[i - 2], ez - p.pts[i - 1]);
+  const stop = at(Math.max(0, a - (TRACK_STOP / run) * a));
+  return { ...p, pts: [...p.pts.slice(0, i), ...stop] };
+};
+
 const ROADS = motorwayPaths(data.paths as PathDef[])
   .map((p) =>
     p.kind === 'service' && within(CHURCH_GATE, p.pts[0], p.pts[1])
       ? { ...p, modelled: true }
-      : p,
+      : endAtCarPark(p),
   )
   .flatMap(insideLimits);
 
@@ -512,6 +542,8 @@ export const ajvatovciBase: MapDef = {
     // + the service park's gravel yards: beside the start and in the field NW of it (./service-park.ts).
     pads: [
       ...startRowPads(),
+      // The hilltop's graded courtyard, marquee terrace and gravel car park.
+      ...HILLTOP_PADS,
       startLotPad(),
       fieldLotPad(),
       ...fieldLinkPads(),

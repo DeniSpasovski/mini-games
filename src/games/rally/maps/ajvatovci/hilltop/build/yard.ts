@@ -1,4 +1,4 @@
-import { Matrix4, Vector2 } from 'three';
+import { Color, Matrix4, Vector2 } from 'three';
 import type { Bucket } from '../../start-row/build/kit';
 import {
   benches,
@@ -10,7 +10,6 @@ import {
   FLOWER_BEDS,
   FORECOURT,
   gateLeaves,
-  PARKING,
   TENTS,
   WALL,
   wallPieces,
@@ -34,29 +33,27 @@ export function buildYard(
   const cz = COURTYARD.reduce((s, p) => s + p[1], 0) / COURTYARD.length;
   // World-aligned frame at the courtyard's centre, y absolute.
   const l = new Local(bucket, 'yard', { x: cx, z: cz, yaw: 0 }, 0);
-  // Gravel car park outside the gate, the asphalt apron in front of the gate on top of it.
-  for (const [key, poly, color] of [
-    ['gravel', PARKING, '#d9d2c4'],
-    ['patchAsphalt', FORECOURT, '#b8b6b0'],
-  ] as const)
-    l.frame.polygon(
-      key,
-      poly.map(([x, z]) => new Vector2(x - cx, z - cz)),
-      0.04,
-      color,
-      { lift: (sx, sz) => ground(sx + cx, sz + cz), step: 1.5 },
-    );
+  // The asphalt from the road's end to the gate (the gravel car park is painted on the ground itself,
+  // ../yard.ts HILLTOP_PADS).
+  l.frame.polygon(
+    'patchAsphalt',
+    FORECOURT.map(([x, z]) => new Vector2(x - cx, z - cz)),
+    0.03,
+    // (the lot asphalt is far darker than the old, sun-bleached road it carries on from)
+    new Color('#d9d7d2').multiplyScalar(2.1),
+    { lift: (sx, sz) => ground(sx + cx, sz + cz), step: 0.8 },
+  );
   // The lawn is the terrain's own grass (a decal of the darker lot grass texture looked like a dark
   // carpet); the grass tufts are fixed instances (../index.ts). Paved drive draped along its centre line.
   l.frame.sweep(
     'patchPavers',
     drivePoints().map(([x, z]) => new Vector2(x - cx, z - cz)),
-    [
-      [-DRIVE_WIDTH / 2, 0.05],
-      [DRIVE_WIDTH / 2, 0.05],
-    ],
+    [-2, -1, 0, 1, 2].map((i): [number, number] => [
+      (i * DRIVE_WIDTH) / 4,
+      0.05,
+    ]),
     '#d4d0c8',
-    { lift: (sx, sz) => ground(sx + cx, sz + cz) },
+    { lift: (sx, sz) => ground(sx + cx, sz + cz), drape: true },
   );
 
   const at = (x: number, z: number, angle: number) =>
