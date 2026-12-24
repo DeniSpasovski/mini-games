@@ -246,9 +246,29 @@ export interface ScatterInstance {
 
 export interface ScatterChunk {
   instances: ScatterInstance[];
-  colliders: StaticCollider[];
+  readonly colliders: StaticCollider[];
   /** Instances of breakable assets (catalog `breakable`), knocked over by the car (breakables.ts). */
   breakables: ScatterInstance[];
+}
+
+/**
+ * A generated chunk. Its solid shapes are made when they are first asked for: only the chunks round the car ever are, and
+ * a forest stage's trees have a million of them, which the browser would walk at every major garbage collection.
+ */
+class Chunk implements ScatterChunk {
+  private solid?: StaticCollider[];
+  constructor(
+    readonly instances: ScatterInstance[],
+    readonly breakables: ScatterInstance[],
+    private readonly fixed: StaticCollider[],
+  ) {}
+
+  get colliders(): StaticCollider[] {
+    return (this.solid ??= [
+      ...this.instances.flatMap(collidersOf),
+      ...this.fixed,
+    ]);
+  }
 }
 
 /**
@@ -980,16 +1000,11 @@ export class ScatterField {
       this.fixedColliders.get(k) ?? [],
     );
     instances.push(...fixed);
-    c = {
+    c = new Chunk(
       instances,
-      colliders: [
-        ...instances.flatMap(collidersOf),
-        ...(this.fixedColliders.get(k) ?? []),
-      ],
-      breakables: instances.filter(
-        (i) => !i.tree && getAssetMeta(i.asset).breakable,
-      ),
-    };
+      instances.filter((i) => !i.tree && getAssetMeta(i.asset).breakable),
+      this.fixedColliders.get(k) ?? [],
+    );
     this.chunks.set(k, c);
     const r = (this.generated++ % RECENT) * 2;
     this.recent[r] = cx;

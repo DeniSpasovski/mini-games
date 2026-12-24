@@ -1179,7 +1179,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - No garbage in per-frame or per-texel loops: hot loops take plain numbers and typed arrays (`splatEllipse` in
   world/canopy-shadows.ts).
 - Per-instance caches live on the instance (`ScatterInstance.streamed`), never in a `WeakMap` over every scatter
-  instance: one with 300k+ entries made 30-50 ms GC pauses.
+  instance: one with 300k+ entries made 30-50 ms GC pauses. A chunk's colliders are made when first asked for (a forest has a million).
 - Big GPU uploads go up in row bands (`copyTextureToTexture`), never whole while driving. Pictures first drawn mid-stage: `decodedTexture`.
 - Many small texture updates a frame (the trees' `TreePool.flush`) call `texSubImage2D` with a tight piece of the
   array each: unpacking with skipped rows of a big array is slow in Firefox.
