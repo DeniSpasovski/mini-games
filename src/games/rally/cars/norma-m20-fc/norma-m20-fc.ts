@@ -11,8 +11,8 @@ import { NORMA_RED, normaM20FcLivery } from './livery';
 const AXLE_F = 1.586;
 const AXLE_R = AXLE_F - 2.735;
 
-/** Ultra-soft hill-climb slick against a rally competition tyre (PHYSICS.md "Tyre grade"; a track slick is 1.12). */
-const SLICK = 1.16;
+/** Ultra-soft hill-climb slick (PHYSICS.md "Tyre grade"): ~1.6 g at 60 km/h, before the downforce builds. */
+const SLICK = 1.0;
 
 /** Body dimensions (also what the hull is fitted from); wheel radius = front tyre overall radius. */
 const BODY = {
@@ -27,9 +27,9 @@ const BODY = {
 const FRONT: AxleDef = {
   z: AXLE_F,
   track: 1.61,
-  spring: 43000,
-  bump: 1900,
-  rebound: 3400,
+  spring: 60000,
+  bump: 2250,
+  rebound: 4020,
   travel: 0.07,
   antiRoll: 14000,
   handbrakeTorque: 0,
@@ -41,9 +41,9 @@ const FRONT: AxleDef = {
 const REAR: AxleDef = {
   z: AXLE_R,
   track: 1.56,
-  spring: 60000,
-  bump: 2650,
-  rebound: 4700,
+  spring: 84000,
+  bump: 3140,
+  rebound: 5560,
   travel: 0.07,
   antiRoll: 9000,
   handbrakeTorque: 1800,
@@ -59,7 +59,7 @@ const BRAKES: BrakeSet = {
     diameter: 0.28,
     thickness: 0.018,
     pad: 'race',
-    clamp: 6200,
+    clamp: 8370,
     ducted: true,
   },
   rear: {
@@ -67,7 +67,7 @@ const BRAKES: BrakeSet = {
     diameter: 0.28,
     thickness: 0.018,
     pad: 'race',
-    clamp: 5200,
+    clamp: 7020,
     ducted: true,
   },
 };
@@ -129,13 +129,14 @@ export const normaM20Fc: CarDef = {
     front: FRONT,
     rear: REAR,
     setup: 'stiff',
-    // Low at every setting (a prototype's floor runs a few centimetres off the road).
+    // Low at every setting (a prototype's floor runs a few centimetres off the road); stiff carries the wing's load at
+    // 250 km/h with the floor just clear.
     setups: deriveSetups(
       { front: FRONT, rear: REAR },
       {
-        soft: { front: 26000, rear: 36000, travel: 0.09, ride: 0.02 },
-        medium: { front: 34000, rear: 47000, travel: 0.08, ride: 0.01 },
-        stiff: { front: 43000, rear: 60000, travel: 0.07, ride: 0 },
+        soft: { front: 36500, rear: 50500, travel: 0.09, ride: 0.02 },
+        medium: { front: 47500, rear: 66000, travel: 0.08, ride: 0.01 },
+        stiff: { front: 60000, rear: 84000, travel: 0.07, ride: 0.01 },
       },
     ),
     engine: {
@@ -178,9 +179,10 @@ export const normaM20Fc: CarDef = {
       rearDiffLock: 180,
     },
     brakes: BRAKES,
-    // High-downforce hill-climb package: big multi-element wing, dive planes, tunnels under the floor.
-    dragArea: 0.88,
-    downforceArea: 0.95,
+    // High-downforce hill-climb package: big multi-element wing, dive planes, tunnels under the floor. ~570 kg at
+    // 200 km/h, a little under a closed LMP2 of 2011 (PHYSICS.md "Downforce"; none published for this car).
+    dragArea: 1.0,
+    downforceArea: 3.0,
     // Fitted to norma_m20_fc.glb (tests/rally/hull-fit.test.ts prints the model's underside per zone).
     hull: bodyHull(BODY, 0.19, [
       { x: [0, 0.6], z: 2.3, r: 0.14, bottom: 0.076 },

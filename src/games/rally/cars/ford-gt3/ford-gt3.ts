@@ -10,8 +10,8 @@ import { fordGt3Livery } from './livery';
 const AXLE_F = 1.419;
 const AXLE_R = AXLE_F - 2.728;
 
-/** Track slick (PHYSICS.md "Tyre grade"): its width and the axle grip already put it well over a rally tyre; this lands it at ~1.5 g. */
-const SLICK = 0.96;
+/** Track slick on public-road tarmac (PHYSICS.md "Tyre grade"): ~1.4 g before the downforce builds. */
+const SLICK = 0.83;
 
 /** Body dimensions (also what the hull is fitted from); wheel radius = front tyre overall radius. */
 const BODY = {
@@ -187,8 +187,9 @@ export const fordGt3: CarDef = {
       rearDiffLock: 280,
     },
     brakes: BRAKES,
-    dragArea: 0.85,
-    downforceArea: 0.4,
+    // GT3 wing, splitter and diffuser: ~470 kg at 200 km/h, a little over the road 911 GT3 RS (409 kg, PHYSICS.md "Downforce").
+    dragArea: 1.1,
+    downforceArea: 2.5,
     // Fitted to ford_gt3.glb (tests/rally/hull-fit.test.ts prints the model's underside per zone): splitter 9 cm, sills and floor
     // 6.7 - 7.6 cm, diffuser strakes 6.5 cm above the ground; the stiff set-up rides 2 cm higher for the test map's dips.
     hull: bodyHull(BODY, 0.005, [
