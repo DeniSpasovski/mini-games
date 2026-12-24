@@ -288,6 +288,8 @@ const DUSTY = 4;
 const RAIN_FAST_WIPE = 5;
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
+/** After the finish: the crew switches the engine off once the car has stood still this long (s). */
+const ENGINE_OFF_DELAY = 1;
 
 export class RallyGame {
   readonly scene = new Scene();
@@ -426,6 +428,8 @@ export class RallyGame {
   private splashColor = new Color('#d6dedb');
   private lastCount = -1;
   private finishPilot?: Autopilot;
+  /** How long the car has stood still after the finish (s). */
+  private stoppedFor = 0;
   private lastFov = 0;
   private freeDrive: boolean;
   /** Records every run (game/replay/recorder.ts): the replay and the physics trace. */
@@ -1284,6 +1288,7 @@ export class RallyGame {
     }
     this.lastCount = -1;
     this.finishPilot = undefined;
+    this.stoppedFor = 0;
     this.autopilot?.reset(0);
     // A restart inside the finished run's replay tail: keep that run's replay (encoded from its rows first).
     this.flushReplay();
@@ -2969,7 +2974,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 
   /**
    * After the finish line the car brakes itself to a stop, keeping to the road;
-   * auto-hold then keeps it parked until the stage is restarted.
+   * auto-hold then keeps it parked, engine off, until the stage is restarted.
    */
   private finishStop(v: Vehicle): void {
     if (!this.finishPilot) {
@@ -2977,6 +2982,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.finishPilot.reset(this.stage.progress);
     }
     finishStopControls(this.finishPilot, v, v.controls);
+    this.stoppedFor = v.velocity.lengthSq() < 0.25 ? this.stoppedFor + STEP : 0;
+    if (this.stoppedFor >= ENGINE_OFF_DELAY) v.drivetrain.stop();
   }
 
   private emitDust(dt: number): void {
