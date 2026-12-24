@@ -160,7 +160,7 @@ export function buildYard(
               [a, z1],
             ] as V2[]
           ).map(([px, pz]): V3 => [px, top(px, pz) + 0.012, pz]),
-          (k * 7 + Math.round(x)) % 3 ? '#5f5b55' : '#66625b',
+          (k * 7 + Math.round(x)) % 3 ? '#857d71' : '#8c8478',
           up,
           flat,
         );
@@ -172,7 +172,7 @@ export function buildYard(
     [-30, 36, 18, 41],
     (x, z) => onPlaza(x, z) && !inBed(x, z),
     (x, z) => top(x, z) + 0.022,
-    34,
+    22,
     3974,
   );
 }

@@ -241,7 +241,7 @@ function inn(l: Local): void {
     (z1 - z0) / 2 + 0.8,
     H - 0.12,
     H + 1.35,
-    '#4a4038',
+    '#2e2723',
     { key: 'pantiles', at: [(x0 + x1) / 2, (z0 + z1) / 2] },
   );
   /** A window or a door in a wall of the house: on the front (`m` = x) or on a side at x = `side` (`m` = z). */
@@ -311,7 +311,7 @@ function inn(l: Local): void {
   // The lean-to: pink render worn off along its foot, a tiled roof falling away from the house, a white fascia.
   const [a0, a1, b0, b1] = [-hw, x0, -1.2, 3.3];
   const roofY = (x: number): number => 2.35 + ((x - a0) / (a1 - a0)) * 0.75;
-  l.box('render', [a0, -1.2, b0], [a1, 2.3, b1], '#c4998c');
+  l.box('render', [a0, -1.2, b0], [a1, 2.3, b1], '#b07462');
   l.fan(
     'render',
     [
@@ -320,7 +320,7 @@ function inn(l: Local): void {
       [a1, roofY(a1), b1],
       [a0, roofY(a0), b1],
     ],
-    '#c4998c',
+    '#b07462',
     [0, 0, 1],
     uv,
   );
@@ -330,7 +330,7 @@ function inn(l: Local): void {
     [a1 + 0.02, roofY(a1), b0 - 0.3],
     [a0 - 0.45, roofY(a0 - 0.45), b0 - 0.3],
   ];
-  l.fan('pantiles', lean, '#76564a', [-0.3, 1, 0], (p) => [p[2], p[0]]);
+  l.fan('pantiles', lean, '#4a3128', [-0.3, 1, 0], (p) => [p[2], p[0]]);
   l.slab(lean, [-0.3, 1, 0], uv, {
     under: 0.14,
     soffit: '#d8d4ca',
@@ -402,7 +402,7 @@ function inn(l: Local): void {
       'pantiles',
       [a[0] - 0.06, 1.35, a[2] - 0.06],
       [b[0] + 0.06, 1.44, b[2] + 0.06],
-      '#7d5b4c',
+      '#4f362c',
     );
   };
   wall([x0 + 0.5, 0, WALL_Z - 0.28], [GATE[0], 0, WALL_Z]);
@@ -436,7 +436,7 @@ function inn(l: Local): void {
       [gm, 3.05, f1],
       [gm, 3.05, f0],
     ];
-    l.fan('pantiles', roof, '#7d5b4c', [s, 1, 0], (p) => [p[2], p[0]]);
+    l.fan('pantiles', roof, '#4f362c', [s, 1, 0], (p) => [p[2], p[0]]);
     l.slab(roof, [s, 1, 0], uv, { soffit: '#4a3322', fascia: '#e6e2d8' });
   }
   l.fan(

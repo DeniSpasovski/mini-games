@@ -8,6 +8,7 @@ import {
   type V2,
   type V3,
 } from './common';
+import { slope } from './finish-huts';
 import { stoneRoad, STONE_ROAD_WIDTH } from './lot-park';
 import {
   globeLamp,
@@ -76,8 +77,19 @@ const PATH: V2[] = [
   [-17.4, 27.4],
 ];
 const PATH_HALF = 0.75;
-/** The steps from the kerb strip down to the path. */
-const STEPS = { x: 2.4, z0: 15.2, z1: 26, half: 1, run: 0.72 };
+/**
+ * The way down from the kerb to the path (z): slabs over the kerb strip, a flight down the bank (`y` = its levels at the top
+ * and the foot, world m), wide slabs on to the path.
+ */
+const STEPS = {
+  x: 2.4,
+  half: 1,
+  kerb: 14,
+  top: 16.4,
+  foot: 21.6,
+  path: 26,
+  y: [227.1, 223.95],
+} as const;
 const LAMPS: V2[] = [
   [20, 26.8],
   [4.4, 25.2],
@@ -133,7 +145,10 @@ export const PICNIC_AREAS: Area[] = [
     site: SITE,
     rect: rectAt(x, z, 1.7),
   })),
-  { site: SITE, rect: rectAt(STEPS.x, (STEPS.z0 + STEPS.z1) / 2, 1.8, 6) },
+  {
+    site: SITE,
+    rect: rectAt(STEPS.x, (STEPS.kerb + STEPS.path) / 2, 1.8, 6.2),
+  },
   ...PATH.slice(1).map((b, i) => {
     const a = PATH[i];
     return {
@@ -148,23 +163,44 @@ export const PICNIC_AREAS: Area[] = [
   }),
 ];
 
-/** The shelters' floors on one level. */
-export const PICNIC_PADS: PadDef[] = SHELTERS.map((s, i) => ({
-  name: `picnic_shelter_${i}`,
-  polygon: (
+/** The shelters' floors on one level, the ground under the way down graded evenly. */
+export const PICNIC_PADS: PadDef[] = [
+  ...SHELTERS.map((s, i): PadDef => ({
+    name: `picnic_shelter_${i}`,
+    polygon: (
+      [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ] as const
+    ).flatMap(([a, b]) =>
+      toWorld(SITE, s.x + a * (s.hw + 0.5), s.z + b * (s.hd + 0.5)),
+    ),
+    blend: 2,
+    level: { at: toWorld(SITE, s.x, s.z), lift: 0.05 },
+    surface: 'dirt',
+  })),
+  ...(
     [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
+      ['kerb', STEPS.kerb + 0.2, STEPS.top, 227.35, STEPS.y[0]],
+      ['bank', STEPS.top, STEPS.foot, ...STEPS.y],
+      ['foot', STEPS.foot, STEPS.path, STEPS.y[1], 223.25],
     ] as const
-  ).flatMap(([a, b]) =>
-    toWorld(SITE, s.x + a * (s.hw + 0.5), s.z + b * (s.hd + 0.5)),
-  ),
-  blend: 2,
-  level: { at: toWorld(SITE, s.x, s.z), lift: 0.05 },
-  surface: 'dirt',
-}));
+  ).map(([name, z0, z1, y0, y1]) => {
+    const at = (a: number, z: number): V2 => toWorld(SITE, STEPS.x + a, z);
+    const w = STEPS.half + 0.6;
+    return slope(
+      `picnic_steps_${name}`,
+      [at(-w, z0), at(w, z0), at(w, z1), at(-w, z1)],
+      at(0, z0),
+      at(0, z1),
+      y0,
+      y1,
+      1.2,
+    );
+  }),
+];
 
 /** The shelters' posts (local). */
 function posts(s: Shelter): V2[] {
@@ -322,21 +358,48 @@ function shelter(l: Local, s: Shelter, y: number): void {
     picnicTable(l, s.x + x, y - 0.02, s.z + z, Math.PI / 2);
 }
 
-/** Wide steps of stone slabs down the bank, each on the ground under it. */
+/** The way down: slabs on the ground at both ends, between them even treads behind log risers let into the bank. */
 function steps(l: Local, gy: (x: number, z: number) => number): void {
-  const { x, z0, z1, half, run } = STEPS;
-  const n = Math.round((z1 - z0) / run);
+  const { x, half, kerb, top, foot, path, y: levels } = STEPS;
+  const grey = (i: number): string => {
+    const v = 172 - ((i * 5) % 4) * 6;
+    return `rgb(${v},${v - 6},${v - 18})`;
+  };
+  const slabs = (z0: number, z1: number, n: number, w: number): void => {
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [z0 + ((z1 - z0) * i) / n, z0 + ((z1 - z0) * (i + 1)) / n];
+      const y = Math.max(
+        ...[a, b].flatMap((z) => [gy(x - w, z), gy(x, z), gy(x + w, z)]),
+      );
+      l.box(
+        'concrete',
+        [x - w, y - 0.5, a + 0.02],
+        [x + w, y + 0.03, b - 0.02],
+        grey(i),
+      );
+    }
+  };
+  slabs(kerb, top, 2, half);
+  slabs(foot, path, 4, half + 0.25);
+  const [y0, y1] = levels.map((v) => v - l.baseY);
+  const n = Math.round((y0 - y1) / 0.175);
+  const run = (foot - top) / n;
   for (let i = 0; i < n; i++) {
-    const [a, b] = [z0 + i * run, z0 + (i + 1) * run];
-    const y =
-      Math.max(gy(x - half, a), gy(x + half, a), gy(x, a), gy(x, (a + b) / 2)) +
-      0.05;
-    const v = 176 - ((i * 5) % 4) * 6;
+    const y = y0 + ((y1 - y0) * (i + 0.35)) / n;
+    const z = top + (i + 1) * run;
     l.box(
       'concrete',
-      [x - half, y - 0.45, a],
-      [x + half, y, b + 0.03],
-      `rgb(${v},${v - 6},${v - 18})`,
+      [x - half, y - 0.4, z - run],
+      [x + half, y, z - 0.03],
+      grey(i),
+    );
+    strut(
+      l,
+      [x - half - 0.08, y - 0.06, z - 0.03],
+      [x + half + 0.08, y - 0.06, z - 0.03],
+      0.13,
+      'timberPost',
+      BROWN,
     );
   }
 }

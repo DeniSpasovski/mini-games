@@ -164,6 +164,14 @@ export function stopColliders(
   ];
 }
 
+/** The dashed line past the bus stands' ends and round the triangle to the road. */
+const DASHES: V2[] = [
+  [10.1, -43.9],
+  [1, -43.9],
+  [-4.6, -42.9],
+  [-10.4, -40.9],
+];
+
 const STEEL = '#6b7276';
 const SMOKED = '#3b3634';
 const LOG = '#7a4327';
@@ -205,19 +213,6 @@ export function buildStopIsland(
     '#7a6a5a',
     new Matrix4().makeTranslation(-4.6, poleY + 3.4, -35.3),
   );
-  l.box(
-    'timber',
-    [-5.3, poleY + 6.7, -35.36],
-    [-3.9, poleY + 6.82, -35.24],
-    '#5d4c3e',
-  );
-  for (const x of [-5.15, -4.05])
-    l.box(
-      'paint',
-      [x - 0.04, poleY + 6.82, -35.34],
-      [x + 0.04, poleY + 6.98, -35.26],
-      '#d9d8d0',
-    );
 }
 
 /** The kerbed grass triangle, laid on the lot (1 m faces: it follows the ground under it). */
@@ -574,7 +569,7 @@ function pavilion(l: Local, top: (x: number, z: number) => number): void {
   }
 }
 
-/** The bus stands before the shelter: long white lines out from its kerb, the word across each stand; a yellow one before the kiosk. */
+/** The bus stands before the shelter: long white lines out from its kerb, the word across each stand; a yellow one before the kiosk. They read from the shelter. */
 function stands(l: Local, gy: (x: number, z: number) => number): void {
   const quad = (x0: number, x1: number, z0: number, z1: number, c: string) => {
     // (1.5 m pieces: they follow the ground)
@@ -637,4 +632,40 @@ function stands(l: Local, gy: (x: number, z: number) => number): void {
   for (const [i, x] of [6.5, 2.9].entries())
     word(x + 0.36, EDGE - 7.6, WHITE[i + 1]);
   word(-0.6, -40.4, YELLOW);
+  // A yellow cross keeps the kiosk's corner free; dashes along the stands' ends and on round the triangle.
+  const stripe = (a: V2, b: V2, w: number, c: string): void => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const [ox, oz] = [
+      (-(b[1] - a[1]) / len) * (w / 2),
+      ((b[0] - a[0]) / len) * (w / 2),
+    ];
+    l.fan(
+      'marking',
+      (
+        [
+          [a[0] - ox, a[1] - oz],
+          [b[0] - ox, b[1] - oz],
+          [b[0] + ox, b[1] + oz],
+          [a[0] + ox, a[1] + oz],
+        ] as V2[]
+      ).map(([x, z]): V3 => [x, gy(x, z) + SLAB + 0.045, z]),
+      c,
+      UP,
+      (p) => [p[0], p[2]],
+    );
+  };
+  stripe([0.4, -38.2], [2.4, -39.6], 0.12, YELLOW);
+  stripe([2.4, -38.2], [0.4, -39.6], 0.12, YELLOW);
+  for (let k = 0; k + 1 < DASHES.length; k++) {
+    const [a, b] = [DASHES[k], DASHES[k + 1]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = Math.round(len / 2.3);
+    for (let i = 0; i < n; i++) {
+      const at = (d: number): V2 => {
+        const t = (i * (len / n) + d) / len;
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      };
+      stripe(at(0.55), at(1.7), 0.12, WHITE[i % 3]);
+    }
+  }
 }

@@ -99,8 +99,9 @@ const terrace = (h: House): V2[] => {
 /** The lane's centre line (world x, z, level): from the stage road past the houses to the two forest tracks at its east end. */
 const LANE: V3[] = [
   [511.2, 229.4, -316.3],
-  [515.6, 229.4, -315.5],
-  [520.3, 230.05, -314.3],
+  // (level with the falling road here: higher, the ground stepped up through the slab)
+  [515.6, 229.2, -315.5],
+  [520.3, 229.95, -314.3],
   [526.5, 230.6, -312.7],
   [532.2, 230.95, -310.6],
   [538.4, 231.15, -308.2],
@@ -152,7 +153,7 @@ const STEPS: [V2, V2] = [
 const STEPS_Y: [number, number] = [230.2, 234.05];
 
 /** A levelled quad along a -> b, `half` wide, sloping from `ya` to `yb`. */
-const slope = (
+export const slope = (
   name: string,
   polygon: V2[],
   a: V2,
@@ -199,12 +200,21 @@ export const HUT_PADS: PadDef[] = [
   // The mouth, level with the road along it.
   {
     name: 'hut_lane_mouth',
-    polygon: [...MOUTH, laneEdge(1, -1, 0.3), laneEdge(1, 1, 0.3)].flat(),
+    // (in under the wall's foot, so its bank starts beside the slab)
+    polygon: [
+      ...MOUTH,
+      laneEdge(1, -1, 0.3),
+      laneEdge(1, 1, 0.3),
+      [512.6, -313.2],
+      [506.4, -313],
+      [502.6, -313.2],
+    ].flat(),
     blend: 1.5,
     bend: true,
     frontage: [498.9, -315.7, 506.7, -317.7, 514.3, -319.9, 522, -322.2],
     lift: 0.02,
     hold: true,
+    firm: true,
   },
   // The ground between the lane and the two houses, at the lane's level in under their front walls.
   ...([BACK, DINER] as const).map((h): PadDef => {
@@ -286,6 +296,23 @@ export const HUT_PLANTS = (
     ['locust_tree', 536.8, -315.4, 0.95],
     ['walnut_tree', 545.6, -314.4, 0.95],
     ['locust_tree', 555.4, -314, 0.9],
+    // (the overgrown bank down to the road)
+    ['bush', 526.4, -317.6, 1.2],
+    ['scrub_bush', 529.2, -317.9, 1.2],
+    ['bush', 532, -318.3, 1.3],
+    ['locust_tree', 534.4, -317.6, 0.6],
+    ['bush', 536.4, -318.6, 1.2],
+    ['scrub_bush', 539.4, -319, 1.25],
+    ['bush', 540.6, -316, 1.2],
+    ['bush', 542.6, -318.6, 1.3],
+    ['locust_tree', 545, -319, 0.7],
+    ['bush', 546.6, -316.4, 1.2],
+    ['bush', 548.6, -319.2, 1.3],
+    ['bush', 551.4, -316.2, 1.3],
+    ['scrub_bush', 552, -319.6, 1.2],
+    // (between the map board and the wall)
+    ['bush', 509.9, -311.4, 0.9],
+    ['scrub_bush', 510.4, -309.6, 0.85],
     ['bush', 505.6, -306.6, 0.9],
     ['scrub_bush', 503.8, -307.8, 1.1],
     ['oak_tree', 506.6, -303.4, 0.9],
@@ -787,18 +814,27 @@ function beerGarden(l: Local): void {
 
 /** The lane's old concrete: a strip in slabs of about 3 m, each its own grey, on the ground's own heights. */
 function drawLane(l: Local, ground: (x: number, z: number) => number): void {
-  // (over the terrain mesh's 1 m cells, but not up the foot of a bank beside it)
+  // (over the terrain mesh, flat between its 1 m points, but not up the foot of a bank beside it)
   const top = ([x, z]: V2, up: number): V3 => {
     const y = ground(x, z);
-    const near = Math.max(
-      ground(x + 0.4, z),
-      ground(x - 0.4, z),
-      ground(x, z + 0.4),
-      ground(x, z - 0.4),
+    const [x0, z0] = [Math.floor(x), Math.floor(z)];
+    const [u, v] = [x - x0, z - z0];
+    const [a, b, c, d] = [
+      ground(x0, z0),
+      ground(x0 + 1, z0),
+      ground(x0, z0 + 1),
+      ground(x0 + 1, z0 + 1),
+    ];
+    // (a cell's two triangles, whichever way it is split)
+    const mesh = Math.max(
+      u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v,
+      u + v < 1
+        ? a + (b - a) * u + (c - a) * v
+        : d + (c - d) * (1 - u) + (b - d) * (1 - v),
     );
     return [
       x - O.x,
-      Math.max(y, Math.min(y + 0.08, near)) - l.baseY + up,
+      Math.max(y, Math.min(y + 0.3, mesh)) - l.baseY + up,
       z - O.z,
     ];
   };
@@ -823,35 +859,40 @@ function drawLane(l: Local, ground: (x: number, z: number) => number): void {
   const heads = [0, 1 / 3, 2 / 3, 1].map((t) =>
     mix(laneEdge(1, 1, -0.5), laneEdge(1, -1), t),
   );
+  const DEEP = 8;
+  const WIDE = 5;
   for (let i = 0; i + 1 < MOUTH.length; i++)
-    for (let k = 0; k < 4; k++)
-      quad(
-        [
-          mix(MOUTH[i], heads[i], k / 4),
-          mix(MOUTH[i + 1], heads[i + 1], k / 4),
-          mix(MOUTH[i + 1], heads[i + 1], (k + 1) / 4),
-          mix(MOUTH[i], heads[i], (k + 1) / 4),
-        ],
-        [k, k, k + 1, k + 1].map((v) => (v ? 0.045 : 0.012)),
-        tone(i),
-      );
+    for (let j = 0; j < WIDE; j++) {
+      const at = (e: number, k: number): V2 =>
+        mix(
+          mix(MOUTH[i], MOUTH[i + 1], e / WIDE),
+          mix(heads[i], heads[i + 1], e / WIDE),
+          k / DEEP,
+        );
+      for (let k = 0; k < DEEP; k++)
+        quad(
+          [at(j, k), at(j + 1, k), at(j + 1, k + 1), at(j, k + 1)],
+          [k, k, k + 1, k + 1].map((v) => (v ? 0.045 : 0.012)),
+          tone(i),
+        );
+    }
   for (let i = 1; i + 1 < LANE.length; i++) {
     const [la, lb] = [laneEdge(i, -1), laneEdge(i + 1, -1)];
     const [ra, rb] = [laneEdge(i, 1), laneEdge(i + 1, 1)];
     const len = Math.hypot(lb[0] - la[0], lb[1] - la[1]);
-    const n = Math.max(1, Math.round(len));
+    const n = Math.max(1, Math.round(len * 2));
     for (let k = 0; k < n; k++) {
-      if (k % 3 === 0) slab++;
+      if (k % 6 === 0) slab++;
       const [t0, t1] = [k / n, (k + 1) / n];
       const [l0, l1] = [mix(la, lb, t0), mix(la, lb, t1)];
       const [r0, r1] = [mix(ra, rb, t0), mix(ra, rb, t1)];
-      for (let c = 0; c < 3; c++)
+      for (let c = 0; c < 6; c++)
         quad(
           [
-            mix(l0, r0, c / 3),
-            mix(l1, r1, c / 3),
-            mix(l1, r1, (c + 1) / 3),
-            mix(l0, r0, (c + 1) / 3),
+            mix(l0, r0, c / 6),
+            mix(l1, r1, c / 6),
+            mix(l1, r1, (c + 1) / 6),
+            mix(l0, r0, (c + 1) / 6),
           ],
           [0.045, 0.045, 0.045, 0.045],
           tone(slab),
@@ -1003,14 +1044,24 @@ export function buildFinishHuts(
       placeAt(0, 0, 0).makeRotationZ(0.07),
     );
     front.box('paint', [-0.55, -0.85, 0], [0.55, 0.85, 0.04], '#e3e8e6', m);
-    for (let i = 0; i < 9; i++)
-      front.box(
-        'paint',
-        [-0.44, 0.6 - i * 0.16, 0.04],
-        [0.44 - ((i * 7) % 4) * 0.07, 0.65 - i * 0.16, 0.045],
-        i < 2 ? '#5f9a8c' : '#9aa9a8',
-        m,
-      );
+    // (a heading of two short green lines, then close rows of small print broken into words)
+    for (let i = 0; i < 26; i++) {
+      const y = 0.72 - i * 0.056;
+      if (i === 3 || i === 4) continue;
+      const head = i < 3;
+      const end = head ? 0.24 : 0.44 - ((i * 7) % 5) * 0.05;
+      for (let k = 0, x = -end; x < end - 0.04; k++) {
+        const w = Math.min(end - x, 0.06 + ((i * 5 + k * 11) % 7) * 0.02);
+        front.box(
+          'paint',
+          [x, y, 0.04],
+          [x + w, y + (head ? 0.026 : 0.017), 0.043],
+          head ? '#7fae9f' : '#a9b3b1',
+          m,
+        );
+        x += w + 0.025;
+      }
+    }
     const a = placeAt(0.1, -1.35, face(-1.35), Math.PI);
     front.box('paint', [-0.2, -0.05, 0], [0.24, 0.05, 0.03], '#eceae2', a);
     front.box('paint', [-0.3, -0.03, 0], [-0.2, 0.03, 0.03], '#eceae2', a);
