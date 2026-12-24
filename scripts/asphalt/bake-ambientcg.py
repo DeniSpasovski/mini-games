@@ -108,7 +108,7 @@ def seams(size, count, seed):
             for oy in (-size * 2, 0, size * 2):
                 d.line([(px + ox, py + oy) for px, py in pts], fill=int(r.uniform(150, 255)), width=width, joint='curve')
     a = np.asarray(im.resize((size, size), Image.LANCZOS), np.float32) / 255
-    return 1 - a * (0.26 + 0.12 * noise(size, size, 40))
+    return 1 - a * (0.18 + 0.1 * noise(size, size, 40))
 
 
 def tile(base_id, size, mean, tint, grain, wear, wear_k):
@@ -133,10 +133,11 @@ def save(a, name, mode='RGB', q=86):
 
 def streets():
     wear = road_wear(1024)
-    street = tile('Asphalt023L', 1024, 84, (1.01, 1.0, 0.985), 1.15, wear, 1.3)
-    save(street * seams(1024, 9, 7)[..., None], 'street')
-    park = tile('Asphalt033', 1024, 74, (1.0, 1.0, 1.0), 1.0, np.flip(np.roll(wear, 371, axis=0), axis=1), 1.1)
-    park *= seams(1024, 5, 19)[..., None]
+    # (tones from the parkway drive video: mid grey, warm enough to stay grey under the sky's blue fill light)
+    street = tile('Asphalt023L', 1024, 84, (1.035, 1.0, 0.935), 1.1, wear, 1.3)
+    save(street * seams(1024, 5, 7)[..., None], 'street')
+    park = tile('Asphalt033', 1024, 85, (1.035, 1.0, 0.93), 0.9, np.flip(np.roll(wear, 371, axis=0), axis=1), 1.0)
+    park *= seams(1024, 2, 19)[..., None]
     # transverse joints every 4 m, a dark sealed line with a pale arris
     for y in (0, 512):
         rows = np.arange(y - 2, y + 3) % 1024
@@ -224,7 +225,7 @@ def patch(x0, y0, x1, y1):
     a = np.where(a + (noise(w, h, 24) - 0.5) * 210 > 128, 255.0, 0.0)
     a = np.asarray(Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float32)
     lum = rgb @ LUMA
-    lum = 66 + (lum - lum.mean()) * (66 / lum.mean()) * 1.3
+    lum = 70 + (lum - lum.mean()) * (70 / lum.mean()) * 1.3
     return cell_rgba(np.dstack([lum, lum, lum]), a)
 
 
@@ -267,6 +268,51 @@ def hatch():
     return cell_rgba(np.dstack([lum, lum, lum * 0.98]), op[box])
 
 
+def seal():
+    """A sealed lane joint: a wandering crack filled with tar, its edges worn pale, a few branches. The cell is
+    stretched over about 0.45 m across x 10 m along."""
+    w, h = 128, 2048
+    r = np.random.default_rng(41)
+
+    def walk(amp, smooth):
+        steps = np.cumsum(r.normal(0, 1, h))
+        k = np.ones(smooth) / smooth
+        steps = np.convolve(np.pad(steps, smooth, mode='edge'), k, mode='same')[smooth:-smooth]
+        steps -= np.linspace(steps[0], steps[-1], h)
+        return steps / max(np.abs(steps).max(), 1) * amp
+
+    centre = w / 2 + walk(26, 40) + walk(10, 7) + walk(3, 3)
+    half = 8 + walk(5, 60)
+    x = np.arange(w)[None, :]
+    d = np.abs(x - centre[:, None])
+    core = np.clip(half[:, None] - d + 0.5, 0, 1)
+    rim = np.clip(half[:, None] + 14 + (noise(w, h, 64) - 0.5) * 22 - d, 0, 1) * (1 - core)
+    a = core * 0.85 + rim * 0.6
+    # branches running off to a side
+    br = Image.new('L', (w, h), 0)
+    draw = ImageDraw.Draw(br)
+    for _ in range(9):
+        y = int(r.uniform(80, h - 200))
+        px, side = centre[y], r.choice((-1, 1))
+        pts = [(px, y)]
+        for _ in range(int(r.integers(4, 10))):
+            px += side * r.uniform(3, 9)
+            y += int(r.uniform(14, 40))
+            pts.append((px, min(y, h - 1)))
+        draw.line(pts, fill=220, width=6, joint='curve')
+    br = np.asarray(br, np.float32) / 255 * (a < 0.1)
+    a = a + br * 0.8
+    a *= np.clip(np.minimum(np.arange(h), h - 1 - np.arange(h)) / 160, 0, 1)[:, None]
+    # (worn through in places: a broken line, not a gap in the road)
+    a *= np.clip(noise(w, h, 24) * 2.2 - 0.25, 0.25, 1)
+    lum = np.clip((64 * core + 134 * rim + 74 * br) / np.maximum(core + rim + br, 1e-3), 0, 255)
+    rgb = np.dstack([lum, lum, lum * 0.96])
+    im = Image.fromarray(np.dstack([rgb, a * 255]).clip(0, 255).astype(np.uint8), 'RGBA').resize((504, 504), Image.LANCZOS)
+    out = Image.new('RGBA', (512, 512), (0, 0, 0, 0))
+    out.paste(im, (4, 4))
+    return np.asarray(out, np.float32)
+
+
 def wear_atlas():
     cells = [
         patch(1148 - 1024, 85, 1262 - 1024, 330),
@@ -278,7 +324,7 @@ def wear_atlas():
         cutout('AsphaltDamageSet002', (600, 640, 960, 930), 0.45, 0.12),
         # spalls and broken surface (AsphaltDamageSet001)
         cutout('AsphaltDamageSet001', (0, 0, 1024, 250), 0.6, 0.3),
-        cutout('AsphaltDamageSet001', (0, 520, 1024, 760), 0.6, 0.3),
+        seal(),
     ]
     atlas = np.zeros((1024, 2048, 4), np.float32)
     for i, c in enumerate(cells):
