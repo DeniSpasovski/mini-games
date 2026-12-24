@@ -24,7 +24,7 @@ export type ElemKind =
  * fine gravel ribbon on the terrain's own gravel (world/gravel-road.ts), its edges thinning out into the verge.
  */
 export type ElemMat =
-  'asphalt' | 'asphalt_hw' | 'concrete' | 'terrain' | 'gravel';
+  'asphalt' | 'asphalt_hw' | 'asphalt_mw' | 'concrete' | 'terrain' | 'gravel';
 
 export interface Elem {
   kind: ElemKind;
@@ -69,6 +69,12 @@ export interface Template {
   /** Default travel lanes [with, against] the way direction ([n, 0] one-way). */
   lanes: [number, number];
   onewayLanes: number;
+  /**
+   * One-way: lanes past `onewayLanes` lie on the right of the others (a motorway's lane between an entry and the next
+   * exit), the line stays in the middle of those. Centred on all of them it stepped half a lane where one is gained.
+   * The value = the paved shoulder beside them (m), the slip road's own, which runs on along that lane.
+   */
+  gainRight?: number;
   /** Parking lane width (0 = no parking lanes). */
   parkW: number;
   /** Shoulder left / right of the travel lanes (m, paved). */
@@ -99,6 +105,19 @@ export interface Template {
    */
   edgeLinesTwoWay?: boolean;
   edgeInset?: number;
+  /**
+   * A motorway's lines where they are not the US ones (yellow left edge, 3 m dashes every 12 m): both edges white, their
+   * width, the lane line's dash length and period (m).
+   */
+  carriagePaint?: {
+    w: number;
+    dashLen: number;
+    dashEvery: number;
+    /** The edge line beside an exit / acceleration lane: its width, dash length and period. */
+    ramp?: [number, number, number];
+  };
+  /** A slip road running alongside lies this far over its own paving (m): on the hard shoulder, against the lane. */
+  mergeOver?: number;
   /** Centre line: NYC double yellow, or a white dashed line (German Leitlinie: 6 m line, 12 m gap). */
   centreLine: 'double_yellow' | 'white_dashed' | 'none';
   /** Barrier on the left / right edge (none on a side that has a wall or a deck parapet). */
@@ -236,6 +255,45 @@ const t = (id: string, o: Partial<Template>): Template => ({
   ...o,
   id,
 });
+
+/** The German state road away from the stage (`de_landstrasse_side`). */
+const DE_SIDE: Partial<Template> = {
+  skirtShade: COUNTRY_SKIRT,
+  rank: 6,
+  // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
+  cornerR: 12,
+  laneW: 3,
+  lanes: [1, 1],
+  onewayLanes: 1,
+  parkW: 0,
+  shoulder: [0.25, 0.25],
+  kerbH: 0,
+  sidewalkW: 0,
+  vergeW: 1.2,
+  vergePlants: true,
+  pave: 'asphalt',
+  surface: 'tarmac',
+  edgeLines: false,
+  edgeLinesTwoWay: true,
+  edgeInset: 0.25,
+  centreLine: 'white_dashed',
+  daylight: {
+    cut: 1.5,
+    maxCut: 5,
+    fill: 2,
+    maxFill: 5,
+    wall: 'stone',
+    // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
+    cap: 'lawn',
+    coping: 0.35,
+    wallOffset: 0.4,
+    fence: 'none',
+  },
+  smoothing: 70,
+  maxGrade: 0.12,
+  lampEvery: 0,
+  parked: 0,
+};
 
 /** Every template by id (`setTemplate` patches name them). */
 export const TEMPLATES: Record<string, Template> = Object.fromEntries(
@@ -720,6 +778,75 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // A North Macedonian town's main street (Ilinden): 7 m of asphalt with a worn white centre line, kerbs, paved
+    // sidewalks to the shop fronts.
+    t('mk_main_street', {
+      rank: 6,
+      laneW: 3.5,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      kerbH: 0.12,
+      sidewalkW: 1.8,
+      vergeW: 0.4,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'white_dashed',
+      daylight: MK_DAYLIGHT,
+      smoothing: 40,
+      maxGrade: 0.12,
+      lampEvery: 32,
+      parked: 0,
+    }),
+    // North Macedonian motorway (the A2 past Ilinden): two 3.5 m lanes, a 0.4 m strip to the grass median, a paved hard
+    // shoulder, white lines. No barriers of its own: the map's rails stand along it (`MapDef.pathBarriers`).
+    t('mk_motorway', {
+      rank: 9,
+      laneW: 3.5,
+      lanes: [2, 0],
+      onewayLanes: 2,
+      parkW: 0,
+      shoulder: [0.4, 2.2],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      pave: 'asphalt_mw',
+      surface: 'tarmac',
+      edgeLines: true,
+      carriagePaint: { w: 0.2, dashLen: 9, dashEvery: 18, ramp: [0.3, 3, 6] },
+      mergeOver: 2.5,
+      gainRight: 1.4,
+      centreLine: 'none',
+      daylight: MK_DAYLIGHT,
+      smoothing: 160,
+      maxGrade: 0.05,
+      bank: 0,
+      clearance: 4.7,
+      lampEvery: 0,
+      parked: 0,
+    }),
+    // Its slip roads and loops: one 4 m lane between white lines, paved strips beside it.
+    t('mk_motorway_link', {
+      rank: 7,
+      laneW: 4,
+      lanes: [1, 0],
+      onewayLanes: 1,
+      parkW: 0,
+      shoulder: [0.6, 1.4],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      pave: 'asphalt_mw',
+      surface: 'tarmac',
+      edgeLines: true,
+      carriagePaint: { w: 0.15, dashLen: 3, dashEvery: 6 },
+      centreLine: 'none',
+      daylight: MK_DAYLIGHT,
+      smoothing: 60,
+      maxGrade: 0.08,
+      lampEvery: 0,
+      parked: 0,
+    }),
     // Pennsylvania forest township road (Wellsboro maps): crushed-stone gravel, no kerb, no paint; the stage's width,
     // height line, crossfall and relief come from the lidar survey (`NetworkDef.surveyed`), not the template.
     t('pa_gravel', {
@@ -852,43 +979,9 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
     }),
     // The other state / district roads (the valley road at the start, the ridge road at the top): dashed white centre
     // line, white edge lines.
-    t('de_landstrasse_side', {
-      skirtShade: COUNTRY_SKIRT,
-      rank: 6,
-      // (German country-road junctions: wide sweeping corners, state aerial at the stage's foot)
-      cornerR: 12,
-      laneW: 3,
-      lanes: [1, 1],
-      onewayLanes: 1,
-      parkW: 0,
-      shoulder: [0.25, 0.25],
-      kerbH: 0,
-      sidewalkW: 0,
-      vergeW: 1.2,
-      vergePlants: true,
-      pave: 'asphalt',
-      surface: 'tarmac',
-      edgeLines: false,
-      edgeLinesTwoWay: true,
-      edgeInset: 0.25,
-      centreLine: 'white_dashed',
-      daylight: {
-        cut: 1.5,
-        maxCut: 5,
-        fill: 2,
-        maxFill: 5,
-        wall: 'stone',
-        // (village retaining walls: a thin stone top, grass behind it - not the parkway's wide cap)
-        cap: 'lawn',
-        coping: 0.35,
-        wallOffset: 0.4,
-        fence: 'none',
-      },
-      smoothing: 70,
-      maxGrade: 0.12,
-      lampEvery: 0,
-      parked: 0,
-    }),
+    t('de_landstrasse_side', DE_SIDE),
+    // ... and the same road where it runs on from the stage below the start: the stage's width, no step in its edges
+    t('de_landstrasse_foot', { ...DE_SIDE, laneW: 2.75 }),
     // A village street in Steinbach: narrow asphalt, no paint, no kerb, a grass or gravel strip by the fences.
     t('de_village_street', {
       skirtShade: COUNTRY_SKIRT,
@@ -1015,6 +1108,8 @@ const PACKS: Record<PackId, Pack> = {
     stage: 'mk_rural_tarmac',
     twin: 'mk_rural_tarmac',
     byKind: {
+      motorway: 'mk_motorway',
+      motorway_link: 'mk_motorway_link',
       primary: 'mk_rural_tarmac',
       secondary: 'mk_rural_tarmac',
       tertiary: 'mk_rural_tarmac',
@@ -1171,8 +1266,9 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   let laneL: number;
   let laneR: number;
   if (o.oneway || lanesB === 0) {
-    laneL = (lanesF * lw) / 2;
-    laneR = laneL;
+    const mid = tpl.gainRight ? Math.min(lanesF, tpl.onewayLanes) : lanesF;
+    laneL = (mid * lw) / 2;
+    laneR = lanesF * lw - laneL;
   } else {
     laneL = lanesB * lw;
     laneR = lanesF * lw;
@@ -1190,10 +1286,17 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   const parkL = sideParking(0) ? tpl.parkW : 0;
   const parkR = sideParking(1) ? tpl.parkW : 0;
   let paveL = laneL + parkL + tpl.shoulder[0];
-  let paveR = laneR + parkR + tpl.shoulder[1];
+  const gained =
+    o.oneway && lanesF > tpl.onewayLanes ? tpl.gainRight : undefined;
+  let paveR = laneR + parkR + (gained ?? tpl.shoulder[1]);
   if (tg.width && tg.width > 4 && tg.width < 40) {
     const k = tg.width / (paveL + paveR);
-    if (k > 0.75 && k < (tg.widthSurveyed ? WIDTH_SURVEY_MAX : 1.4)) {
+    const most = tg.widthKept
+      ? Infinity
+      : tg.widthSurveyed
+        ? WIDTH_SURVEY_MAX
+        : 1.4;
+    if (k > 0.75 && k < most) {
       paveL *= k;
       paveR *= k;
     }
@@ -1284,6 +1387,7 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
   const paint: PaintLine[] = [];
   if (tpl.pave !== 'terrain' && tpl.pave !== 'gravel') {
     const W = 0.12;
+    const eu = tpl.carriagePaint;
     if (tpl.edgeLinesTwoWay && (o.oneway || lanesB === 0)) {
       // a two-way road driven one way (the closed stage): its own paint, white edges and the centre line it has
       const inset = tpl.edgeInset ?? 0.1;
@@ -1304,22 +1408,24 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
         });
     } else if (o.oneway || lanesB === 0) {
       const n = lanesF;
-      const lw2 = (laneL * 2) / n;
+      const lw2 = (laneL + laneR) / n;
       for (let i = 1; i < n; i++)
         paint.push({
           t: laneL - i * lw2,
           color: 'white',
           dash: true,
           double: false,
-          w: W,
+          w: eu?.w ?? W,
+          dashLen: eu?.dashLen,
+          dashEvery: eu?.dashEvery,
         });
       if (tpl.edgeLines) {
         paint.push({
           t: laneL - 0.1,
-          color: 'yellow',
+          color: eu ? 'white' : 'yellow',
           dash: false,
           double: false,
-          w: W,
+          w: eu?.w ?? W,
           edge: true,
         });
         paint.push({
@@ -1327,7 +1433,7 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
           color: 'white',
           dash: false,
           double: false,
-          w: W,
+          w: eu?.w ?? W,
           edge: true,
         });
       }

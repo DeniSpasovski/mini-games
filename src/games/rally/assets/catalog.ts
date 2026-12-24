@@ -1125,10 +1125,10 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Police car',
     category: 'props',
     description:
-      'White patrol car (the sedan model), navy band, red / blue roof light bar, "POLICE" (generic, no real agency name) on the doors. Faces +X. Solid.',
+      'US patrol car (its own model and textures): black and white, red / blue roof light bar, push bumper, "POLICE" (generic, no real agency name). 5.2 m, faces +X. Solid.',
     variants: 1,
     lods: carLods(50, 120, 480),
-    colliders: [{ kind: 'box', hx: 2.3, hz: 0.96, h: 1.6, r: 2.5 }],
+    colliders: [{ kind: 'box', hx: 2.6, hz: 1.0, h: 1.65, r: 2.8 }],
   },
   {
     id: 'fire_truck',
@@ -1152,13 +1152,23 @@ export const ASSET_CATALOG: AssetMeta[] = [
   },
   {
     id: 'ambulance',
-    name: 'Ambulance',
+    name: 'Ambulance (Europe)',
     category: 'props',
     description:
-      'White ambulance (the high-roof van model with its textures): red stripe, light bar, "AMBULANCE" and the Star of Life on the sides (generic word, no agency name or logos). Faces +X. Solid.',
+      'European ambulance (a high-roof van with its own shape and textures): orange stripes, blue light bar, "AMBULANCE", 112 and the Star of Life (no agency name or maker badge; 5 m). Faces +X. Solid.',
     variants: 1,
-    lods: carLods(50, 120, 520),
-    colliders: [{ kind: 'box', hx: 3.2, hz: 1.17, h: 2.8, r: 3.4 }],
+    lods: carLods(50, 130, 520),
+    colliders: [{ kind: 'box', hx: 2.58, hz: 1.0, h: 2.4, r: 2.8 }],
+  },
+  {
+    id: 'ambulance_us',
+    name: 'Ambulance (USA)',
+    category: 'props',
+    description:
+      'US box ambulance (its own model, textures and lettering: "AMBULANCE", Star of Life, no agency name; 7 m). Faces +X. Solid.',
+    variants: 1,
+    lods: carLods(50, 140, 520),
+    colliders: [{ kind: 'box', hx: 3.45, hz: 1.25, h: 2.6, r: 3.7 }],
   },
   // --- service park (rally paddock; builders/service.ts, teams in builders/teams.ts) ---------------
   {
@@ -1864,6 +1874,21 @@ export const ASSET_CATALOG: AssetMeta[] = [
     ],
     colliders: [{ kind: 'box', hx: 2, hz: 0.1, h: 0.78, r: 2.0, z: 0.06 }],
   },
+  {
+    id: 'yard_fence',
+    name: 'Yard fence',
+    category: 'structures',
+    description:
+      'Street front of a house plot in a Macedonian town, 3 m panels along local X (street on +Z). Variants: 0-2 railing on a concrete plinth (green, brown, white), 3-4 rendered wall, 5 bare hollow block, 6 boards, 7 railing gate, 8 sheet steel gate. Solid.',
+    variants: 9,
+    // (a set would draw all nine kinds for every panel, and a town has thousands of them)
+    lods: [
+      { maxDistance: 40, castShadow: true, separateVariants: true },
+      { maxDistance: 110, castShadow: true, separateVariants: true },
+      { maxDistance: 320, castShadow: false, separateVariants: true },
+    ],
+    colliders: [{ kind: 'box', hx: 1.5, hz: 0.12, h: 1.45, r: 1.5 }],
+  },
   // --- markers ---------------------------------------------------------------------
   {
     id: 'marker_post',
@@ -1945,6 +1970,19 @@ export const ASSET_CATALOG: AssetMeta[] = [
     variants: 7,
     lods: [{ maxDistance: 500, castShadow: true }],
     breakable: { r: 0.5, h: 2.2, slow: 0.93 },
+  },
+  {
+    id: 'motorway_sign_mk',
+    name: 'Motorway sign (North Macedonia)',
+    category: 'markers',
+    description:
+      'Roadside boards of the A2 at Ilinden, white on green, Cyrillic over Latin: 0-1 exit 29 Ilinden in 1000 / 500 m, 2 the exit with its arrow at the gore, 3-4 the slip roads to Kumanovo and Skopje, 5 the 120 disc. Front faces +Z. Solid.',
+    variants: 6,
+    lods: [
+      { maxDistance: 200, castShadow: true },
+      { maxDistance: 700, castShadow: false },
+    ],
+    colliders: [{ kind: 'box', hx: 1.2, hz: 0.1, h: 3.9, r: 1.2 }],
   },
   {
     id: 'forest_sign',

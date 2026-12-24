@@ -574,6 +574,19 @@ export interface RealTreesDef {
   /** x, z, height (m) per tree. */
   trees: number[];
   /**
+   * Trees the city's surveys name (scripts/realmap/street_trees.py): their type comes from them, not from `assets`.
+   * `named`: x, z (as in `trees`), index in `types` - a tree of `trees` that keeps its place and height.
+   * `added`: x, z, height (m), index in `types` - a tree `trees` does not have, under the same rules.
+   * `woods`: as `named`, a species of the woods the tree stands in: sized as the map sizes its trees (`scale`,
+   * `coverScale`), not as a tree of its own.
+   */
+  surveyed?: {
+    types: string[];
+    named: number[];
+    added: number[];
+    woods?: number[];
+  };
+  /**
    * Pose numbers (a tree's variant, turn and size are drawn from its number): from the tree at an index of `trees` on,
    * counted from a number. Without it the count runs on from the trees placed before, so one street tree more, or one
    * tree here more or less beside a road, re-rolls the shape of every tree after it.
@@ -668,11 +681,20 @@ export interface PathDef {
   };
   /** No kerbs / sidewalks / lamps / crosswalks on this street (a country road inside the city-street reach, MapDef.cityStreets). */
   bare?: boolean;
+  /** Only ever seen from afar (`farPaths`, world/v2/far-paths.ts): drawn with few triangles. */
+  far?: boolean;
+  /** Its asphalt, in place of its kind's (`pathTexture`): the road it carries on. */
+  tile?: RoadTexture;
   junction?: boolean;
   /** OSM bridge=yes: an elevated deck (not carved into the terrain, drawn as a bridge mesh). */
   bridge?: boolean;
   /** OSM layer (1 = over the ground level roads, 2 = over layer 1...). Decks are lifted to clear lower layers. */
   layer?: number;
+  /**
+   * A slip road running beside its carriageway as an extra lane: there it takes the carriageway's height line, one
+   * paved surface with it.
+   */
+  levelBeside?: boolean;
   oneway?: boolean;
   lanes?: number;
   /** Road name (motorways / main roads). */

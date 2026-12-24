@@ -1,7 +1,7 @@
 /**
- * The wheel tracks of cars turning between two roads on kept land (`NetworkDef.stageKept`): from each road that joins
+ * The wheel tracks of cars turning between two roads (`NetworkDef.wornJunctions`): from each road that joins
  * another, both ways round the corner onto it, where the pad itself is plain junction asphalt (`junction-tracks.ts`) or
- * the stage road's mouth. A faint dark film like the worn wheel paths of the city streets (street-markings-mesh.ts), as
+ * a mouth on the stage road or on a through road. A faint dark film like the worn wheel paths of the city streets (street-markings-mesh.ts), as
  * dark as the road tile's own tracks. It is cut from the paving's own triangles, so it lies exactly on them and ends
  * where the paving ends; the two tracks come from a small texture laid along the turn.
  */
@@ -30,12 +30,15 @@ import {
   onCurve,
 } from './junction-tracks';
 import { junctionTracks } from './mesh-ways';
-import { type Network } from './network';
+import { type JunctionArm, type Network } from './network';
 
 /** A turn starts on the joining road this far from the main road's edge (m): where that road's own tracks fade out. */
 const START_OUT = 5.5;
 /** ... at most this far from where the two roads' middles cross (m), and leaves the main road between these far from it. */
 const START_MAX = 15;
+/** ... and at a stage road's mouth not before this far up the road from its paving's end (m): the road's own tracks fade
+ * out over the last 6 m there (road-mesh.ts `BLEND_FADE`), and the turn's come in over the same metres. */
+const MOUTH_LAP = 5;
 const TURN_MIN = 5;
 const TURN_MAX = 11;
 /** A turn sharper than SHARP is driven less, past SHARPEST not at all (rad of direction change). */
@@ -43,7 +46,7 @@ const SHARP = 2;
 const SHARPEST = 2.6;
 /** Samples along a turn, and along the roads it joins (m). */
 const TURN_STEPS = 24;
-const LINE_STEP = 0.5;
+export const LINE_STEP = 0.5;
 /** Share of a turn over which its tracks come in, and over which they go out into the main road's own. */
 const FADE_IN = 0.3;
 const FADE_OUT = 0.5;
@@ -60,11 +63,25 @@ const RIBBON_EDGE = 1.04;
 /** One mesh of film per this many metres of map. */
 const TILE = 256;
 
-/** One turn: its middle line, how worn it is, and its box. */
+/** One turn: its middle line, how worn it is, its box, and where it leaves on the main road's line and which way. */
 export interface Turn {
   line: Line;
   weight: number;
   box: [number, number, number, number];
+  onto: { s: number; dir: number };
+}
+
+/** A line's box, its road's width round it. */
+export function boxOf(line: Line): Turn['box'] {
+  const hw = Math.max(...line.map((v) => v[4]));
+  const xs = line.map((v) => v[0]);
+  const zs = line.map((v) => v[1]);
+  return [
+    Math.min(...xs) - hw,
+    Math.min(...zs) - hw,
+    Math.max(...xs) + hw,
+    Math.max(...zs) + hw,
+  ];
 }
 
 /** The joining road's line, from its node outwards (`step` m apart), its tangent pointing out. */
@@ -108,8 +125,20 @@ function mainLine(a: End, b: End): Line {
   ];
 }
 
+/** A through road's middle either side of a mouth on it (`Junction.mouth.hostArms`). */
+export function hostLine(a: JunctionArm, b: JunctionArm): Line {
+  const [p, q] = [a, b].map((arm) => sideLine(endOf(arm)));
+  return [
+    ...p
+      .slice(1)
+      .reverse()
+      .map((v) => [v[0], v[1], -v[2], -v[3], v[4], -v[5]]),
+    ...q,
+  ];
+}
+
 /** The point of a line at distance `s` along it. */
-function pointOn(line: Line, s: number): number[] {
+export function pointOn(line: Line, s: number): number[] {
   let k = 0;
   while (k < line.length - 2 && line[k + 1][5] < s) k++;
   const [p, q] = [line[k], line[k + 1]];
@@ -117,8 +146,13 @@ function pointOn(line: Line, s: number): number[] {
   return p.map((v, i) => v + (q[i] - v) * f);
 }
 
-/** The turns from a joining road onto the main one, one each way round. */
-function turnsOnto(side: Line, main: Line, seed: number): Turn[] {
+/** The turns from a joining road onto the main one, one each way round, starting at least `out` m along the road. */
+export function turnsOnto(
+  side: Line,
+  main: Line,
+  seed: number,
+  out = 0,
+): Turn[] {
   // where the two middles cross: the first place the joining road reaches the main one's, coming in
   let at = 0;
   let best = Infinity;
@@ -134,10 +168,15 @@ function turnsOnto(side: Line, main: Line, seed: number): Turn[] {
     if (Math.abs(m.t) - m.hw >= START_OUT) break;
     from++;
   }
+  const near = side[from];
+  while (from < side.length - 1 && side[from][5] < out) from++;
   const p = side[from];
   const reach = Math.min(
     TURN_MAX,
-    Math.max(TURN_MIN, Math.hypot(p[0] - side[at][0], p[1] - side[at][1])),
+    Math.max(
+      TURN_MIN,
+      Math.hypot(near[0] - side[at][0], near[1] - side[at][1]),
+    ),
   );
   const turns: Turn[] = [];
   for (const dir of [1, -1]) {
@@ -184,18 +223,11 @@ function turnsOnto(side: Line, main: Line, seed: number): Turn[] {
     }
     // (one way round is always the busier)
     const weight = worn * (0.7 + 0.3 * (hash3(seed, dir, 0) / 2 ** 32));
-    const hw = Math.max(p[4], q[4]);
-    const xs = line.map((v) => v[0]);
-    const zs = line.map((v) => v[1]);
     turns.push({
       line,
       weight,
-      box: [
-        Math.min(...xs) - hw,
-        Math.min(...zs) - hw,
-        Math.max(...xs) + hw,
-        Math.max(...zs) + hw,
-      ],
+      box: boxOf(line),
+      onto: { s: cross.s + dir * reach, dir },
     });
   }
   return turns;
@@ -255,13 +287,25 @@ export function turnsOf(world: World, net: Network): Turn[] {
   for (const j of net.junctions) {
     const seed = Math.round(j.minX * 7 + j.minZ * 13);
     if (j.mouth) {
-      if (j.mouth.host) continue;
       const arm = j.arms.find((a) => a.way === j.mouth!.way);
       if (!arm) continue;
       const end = endOf(arm);
+      if (j.mouth.host) {
+        const [a, b] = j.mouth.hostArms ?? [];
+        if (b) turns.push(...turnsOnto(sideLine(end), hostLine(a, b), seed));
+        continue;
+      }
       world.road.query(end.x, end.z, q);
       if (!q.found) continue;
-      turns.push(...turnsOnto(sideLine(end), stageLine(world, q.along), seed));
+      const cut = arm.atEnd ? arm.way.cut1 : arm.way.cut0;
+      turns.push(
+        ...turnsOnto(
+          sideLine(end),
+          stageLine(world, q.along),
+          seed,
+          cut + MOUTH_LAP,
+        ),
+      );
       continue;
     }
     if (!junctionTracks(net, j)) continue;
@@ -331,11 +375,49 @@ function outside(poly: Corner[]): Corner[] {
   });
 }
 
-/** The film over the paving drawn in `road` (the stage ribbon, the network's group `net` and the v1 lanes' `paths`). */
+/** The tracks of turning cars over the paving drawn in `road`. */
 export function turnTracksMesh(world: World, road: Group): Mesh[] {
   const net = world.gen.net;
-  if (!net?.stageKept) return [];
-  const turns = turnsOf(world, net);
+  if (!net?.wornJunctions) return [];
+  return filmOver(world, road, turnsOf(world, net), {
+    name: 'turnTracks',
+    material: filmMaterial(),
+    renderOrder: -0.1,
+    at: ({ line, weight }, x, z) => {
+      const m = onCurve(line, x, z);
+      const f = m.s / line[line.length - 1][5];
+      return [
+        0.5 - m.t / m.hw / 2,
+        weight *
+          smoothstep(0, FADE_IN, f) *
+          (1 - smoothstep(1 - FADE_OUT, 1, f)),
+      ];
+    },
+    // (nothing to see there: before or after the turn, or beside its tracks)
+    empty: (uv) =>
+      uv.every((v) => v[1] < 0.02) ||
+      uv.every((v) => v[0] < TRACK_RIM) ||
+      uv.every((v) => v[0] > 1 - TRACK_RIM),
+  });
+}
+
+/** What lies on the paving along some lines (`filmOver`): its texture's place at a point, and where that is empty. */
+export interface Film<L> {
+  name: string;
+  material: MeshStandardMaterial;
+  /** (it lies on the road: drawn before the other see-through things over it) */
+  renderOrder: number;
+  at: (line: L, x: number, z: number) => [number, number];
+  empty: (uv: [number, number][]) => boolean;
+}
+
+/** A film over the paving drawn in `road` (the stage ribbon, the network's group `net` and the v1 lanes' `paths`). */
+export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
+  world: World,
+  road: Group,
+  lines: L[],
+  film: Film<L>,
+): Mesh[] {
   const parts = new Map<
     string,
     { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
@@ -358,7 +440,7 @@ export function turnTracksMesh(world: World, road: Group): Mesh[] {
       const g = (o as Mesh<BufferGeometry>).geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       const b = g.boundingBox!;
-      const here = turns.filter(
+      const here = lines.filter(
         ({ box }) =>
           box[0] < b.max.x &&
           box[2] > b.min.x &&
@@ -373,7 +455,8 @@ export function turnTracksMesh(world: World, road: Group): Mesh[] {
         const tri = [idx[i], idx[i + 1], idx[i + 2]];
         const xs = tri.map((v) => pos.getX(v));
         const zs = tri.map((v) => pos.getZ(v));
-        for (const { line, weight, box } of here) {
+        for (const l of here) {
+          const { line, box } = l;
           if (
             Math.max(...xs) < box[0] ||
             Math.min(...xs) > box[2] ||
@@ -400,24 +483,8 @@ export function turnTracksMesh(world: World, road: Group): Mesh[] {
           });
           if (poly.some((p) => p[6] > 0)) poly = outside(poly);
           if (poly.length < 3) continue;
-          const length = line[line.length - 1][5];
-          const uv = poly.map(([x, , z]) => {
-            const m = onCurve(line, x, z);
-            const f = m.s / length;
-            return [
-              0.5 - m.t / m.hw / 2,
-              weight *
-                smoothstep(0, FADE_IN, f) *
-                (1 - smoothstep(1 - FADE_OUT, 1, f)),
-            ];
-          });
-          // (nothing to see there: before or after the turn, or beside its tracks)
-          if (
-            uv.every((v) => v[1] < 0.02) ||
-            uv.every((v) => v[0] < TRACK_RIM) ||
-            uv.every((v) => v[0] > 1 - TRACK_RIM)
-          )
-            continue;
+          const uv = poly.map(([x, , z]) => film.at(l, x, z));
+          if (film.empty(uv)) continue;
           const key = `${Math.floor(line[0][0] / TILE)},${Math.floor(line[0][1] / TILE)}`;
           let part = parts.get(key);
           if (!part)
@@ -445,12 +512,11 @@ export function turnTracksMesh(world: World, road: Group): Mesh[] {
     g.setAttribute('uv', new BufferAttribute(new Float32Array(part.uv), 2));
     g.setIndex(part.idx);
     g.computeBoundingSphere();
-    const m = new Mesh(g, filmMaterial());
-    m.name = 'turnTracks';
+    const m = new Mesh(g, film.material);
+    m.name = film.name;
     m.receiveShadow = true;
     m.matrixAutoUpdate = false;
-    // (it lies on the road: drawn before the other see-through things over it)
-    m.renderOrder = -0.1;
+    m.renderOrder = film.renderOrder;
     return m;
   });
 }
