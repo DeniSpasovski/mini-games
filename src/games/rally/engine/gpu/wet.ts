@@ -42,6 +42,7 @@ import { worldUniforms } from '../world-shading';
 import { camDistance, shared, type Assignable } from './ground';
 import { after, hooked } from '../../../../shared/gpu/hooks';
 import { definesOf, lightEnd } from './lights';
+import { mirrored, mirrors } from './wet-mirror';
 import { dryAt, fogScene, ws, type F, type V2, type V3 } from './world';
 
 /**
@@ -174,10 +175,12 @@ export interface Water {
   at(wp: V3, wet: F): V3;
   /** Brown water lying level in a hole, not a film on the road's own slope. */
   level?: boolean;
+  /** The open land: its water keeps the plain sky (its shader has most of the textures it may have). */
+  wide?: boolean;
 }
 export const waterOf = new WeakMap<object, Water>();
-/** More of the wet look a material adds (beads on a car): gets the wetness here and how far the face looks up. */
-export const wetMore = new WeakMap<object, (w: F, up: F) => void>();
+/** More of the wet look a material adds (beads on a car): gets the film here, how far the face looks up and how wet the place is. */
+export const wetMore = new WeakMap<object, (w: F, up: F, rain: F) => void>();
 
 /** How wet a point is: under the weather's height, not under a roof. */
 const wetAt = (): F => {
@@ -206,6 +209,21 @@ const faceWorld = negateOnBackSide(
 export const faceView = negateOnBackSide(
   normalize(normalViewGeometry) as never,
 ) as unknown as V3;
+/** A window's face, whichever way its model has it: the side towards the eye holds the drops. */
+const towardsEye = (v: V3): V3 =>
+  v.mul(
+    dot(faceView, positionViewDirection).lessThan(0).select(float(-1), 1),
+  ) as unknown as V3;
+/** A wet material's own face, in the world and as seen. */
+export const wetFace = (node: NodeMaterial): { world: V3; view: V3 } =>
+  'RALLY_CAR_GLASS' in definesOf(node)
+    ? { world: towardsEye(faceWorld), view: towardsEye(faceView) }
+    : { world: faceWorld, view: faceView };
+/** The sky low over the land, in scene light: what water mirrors at a glance (`bright`: by day, times this). */
+export const lowSky = (bright: number): V3 =>
+  ws.haze.w
+    .greaterThan(0.5)
+    .select(ws.haze.rgb.mul(bright), fogScene.color) as unknown as V3;
 /** How wet a ground card is here. */
 export const cardWet = shared('float', 'cardWet');
 
@@ -217,6 +235,7 @@ export function wetPhysical(node: NodeMaterial): void {
   const deep = shared('float', 'wetDeep');
   const flat = shared('vec3', 'wetFlat');
   const wp = positionWorld as unknown as V3;
+  const face = wetFace(node);
   const water = (): Water | undefined =>
     waterOf.get(node) ??
     ('RALLY_PUDDLES' in defs
@@ -228,7 +247,7 @@ export function wetPhysical(node: NodeMaterial): void {
     pool.assign(0);
     const amount = wetAt();
     If(amount.greaterThan(0), () => {
-      const up = smoothstep(0.1, 0.85, faceWorld.y).toVar();
+      const up = smoothstep(0.1, 0.85, face.world.y).toVar();
       const w = amount.mul(mix(0.3, 1, up)).toVar();
       const porous = smoothstep(0.35, 0.9, roughness)
         .mul(float(1).sub(metalness))
@@ -236,11 +255,17 @@ export function wetPhysical(node: NodeMaterial): void {
       dye((c) => c.mul(float(1).sub(porous.mul(w).mul(0.55))));
       roughness.assign(mix(roughness, min(roughness, mix(0.6, gloss, up)), w));
       film.assign(w.mul(up).mul((1 - gloss) * 0.8));
-      wetMore.get(node)?.(w as unknown as F, up as unknown as F);
+      wetMore.get(node)?.(
+        w as unknown as F,
+        up as unknown as F,
+        amount as unknown as F,
+      );
       const stands = water();
       if (!stands) return;
-      const s = stands.at(wp, amount).toVar();
-      s.mulAssign(up);
+      const s = vec3(0).toVar();
+      If(ws.puddles.greaterThan(0.5), () => {
+        s.assign(stands.at(wp, amount).mul(up));
+      });
       dye((c) => c.mul(float(1).sub(porous.mul(s.z).mul(0.22))));
       roughness.assign(
         mix(roughness, min(roughness, gloss + 0.1), s.z.mul(0.7)),
@@ -276,9 +301,11 @@ export function wetPhysical(node: NodeMaterial): void {
     });
   });
   wrapNormal(node, (n) =>
-    normalize(mix(normalize(mix(n, faceView, film)), flat, pool)),
+    normalize(mix(normalize(mix(n, face.view, film)), flat, pool)),
   );
   const end = lightEnd.get(node) ?? [];
+  /** How much of a mirror the film alone is: a tight wet asphalt, not a gravel. */
+  const smooth = Math.max(0, Math.min(1, (0.4 - gloss) / 0.2));
   end.push((light) => {
     const stands = water();
     if (!stands) return;
@@ -292,7 +319,7 @@ export function wetPhysical(node: NodeMaterial): void {
         .mul(vec4(reflect(view.negate(), normalView), 0))
         .xyz.toVar();
       const high = max(ray.y, 0).toVar();
-      const sky = fogScene.color
+      const sky = lowSky(1.6)
         .mul(mix(1, 0.3, smoothstep(0.05, 0.8, high)))
         .mul(mix(0.45, 1, smoothstep(0.02, 0.2, high)))
         .toVar();
@@ -340,6 +367,45 @@ export function wetPhysical(node: NodeMaterial): void {
           .mul(clear),
       );
     });
+    if (!mirrors() || stands.wide) return;
+    // What stands round the water, mirrored in it (wet-mirror.ts): sharp in a puddle, smeared in the film on the road.
+    const show = (n: V3, share: F, blur: number, soft: boolean, much: number) =>
+      If(share.greaterThan(0.04), () => {
+        const view = positionViewDirection as unknown as V3;
+        const ray = cameraViewMatrix
+          .transpose()
+          .mul(vec4(reflect(view.negate(), n), 0))
+          .xyz.toVar();
+        // Never into the road, and from a little above it: in a dip the water would mirror the road's own rise, darker
+        // with every frame.
+        ray.addAssign(
+          faceWorld.mul(max(float(0.02).sub(dot(ray, faceWorld)), 0)),
+        );
+        const from = wp.add(faceWorld.mul(camDistance().mul(0.003).add(0.03)));
+        const seen = mirrored(
+          from as unknown as V3,
+          normalize(ray) as unknown as V3,
+          blur,
+          soft,
+        ).toVar();
+        const fresnel = pow(float(1).sub(saturate(dot(n, view))), 5)
+          .mul(0.98)
+          .add(0.02)
+          .mul(much);
+        const spec = light.indirectSpecular as unknown as V3;
+        (light.indirectSpecular as Assignable<V3>).assign(
+          mix(spec, seen.rgb.mul(fresnel), seen.a.mul(share)) as never,
+        );
+      });
+    if (smooth > 0)
+      show(
+        face.view as unknown as V3,
+        film.mul(smooth).mul(float(1).sub(pool)).toVar() as unknown as F,
+        3.5,
+        true,
+        0.6,
+      );
+    show(normalView as unknown as V3, pool as unknown as F, 1, false, 1);
   });
   lightEnd.set(node, end);
 }

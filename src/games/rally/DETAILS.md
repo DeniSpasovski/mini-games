@@ -58,7 +58,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 
 Perf panel (`` ` `` key in game or `perf=1`, `game/perf-panel.ts`): FPS, frame ms, CPU ms per frame step, GPU ms (timer
 queries; "Wait for GPU" measures it by a readback where they are missing), draw calls, triangles; switches for every
-costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects) and sliders (resolution, object /
+costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects, rain / wet surfaces / puddles / lens drops) and sliders (resolution, object /
 tree distance, shadow map, tree impostor threshold, near leaf edge smoothing). Remembered in localStorage, applied only while the panel exists.
 
 Console: `__rally.benchmark(240)` (avg / worst ms per frame, works with the tab hidden), `__rally.loadTimings`,
@@ -1159,7 +1159,8 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): cards a
   compute pass places up to 135 m away (`grass.ts`), past them the terrain's own shader up to 1 km (`sward.ts`). Trees: `trees/gpu/`
-  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.
+  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts`; on High
+  puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`; what it does not show stays plain sky).
 
 ## Performance rules (keep these)
 

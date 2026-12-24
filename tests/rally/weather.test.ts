@@ -135,6 +135,32 @@ describe('wet grip', () => {
     );
   });
 
+  test('gravel: light rain costs little, a downpour turns it to mud', () => {
+    for (const s of ['gravel', 'gravel_loose', 'dirt'] as const) {
+      const at = (wet: number) => carSurfaces(fabia, 'gravel', 'front', wet)[s];
+      const dry = at(0);
+      const light = at(WEATHER_LOOKS.rain_light.wet);
+      const heavy = at(WEATHER_LOOKS.rain_heavy.wet);
+      expect(light.mu / dry.mu).toBeGreaterThan(0.9);
+      expect(heavy.mu / dry.mu).toBeLessThan(light.mu / dry.mu - 0.04);
+      // It gives way under the tyre (grip peaks later) and drags.
+      expect(heavy.peakSlip).toBeGreaterThan(dry.peakSlip * 1.2);
+      expect(heavy.peakAngle).toBeGreaterThan(dry.peakAngle * 1.2);
+      expect(heavy.rolling).toBeGreaterThan(dry.rolling * 2);
+    }
+    // Asphalt does neither.
+    const road = (wet: number) => carSurfaces(fabia, 'mixed', 'front', wet);
+    expect(road(1).tarmac.rolling).toBe(road(0).tarmac.rolling);
+    expect(road(1).tarmac.peakSlip).toBe(road(0).tarmac.peakSlip);
+  });
+
+  test('in the mud the deep tread of Gravel Soft grips best', () => {
+    const mu = (t: (typeof TYRE_IDS)[number]) =>
+      carSurfaces(fabia, t, 'front', 1).gravel.mu;
+    for (const t of TYRE_IDS)
+      if (t !== 'gravel') expect(mu('gravel')).toBeGreaterThan(mu(t));
+  });
+
   test('no near-slicks in the rain; a tarmac stage recommends Tarmac Wet when wet', () => {
     const rain = tyreChoices(true);
     expect(rain).not.toContain('tarmac');

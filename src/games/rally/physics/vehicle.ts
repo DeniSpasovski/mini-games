@@ -21,7 +21,7 @@ import {
   type Climate,
   type TyreHeatInput,
 } from './tyre-temp';
-import { axleRadius, carSurfaces, drivenRadius } from './car-tyres';
+import { axleRadius, carSurfaces, drivenRadius, WET } from './car-tyres';
 import { staticComHeight } from './car-setup';
 import { autoHull } from './hull';
 import { TYRES, type TyreId } from './tyres';
@@ -59,10 +59,15 @@ const WATER_DENSITY = 1000;
 const WHEEL_WATER_CD = 1.0;
 /** Speed (m/s) a Mixed tread starts to aquaplane in a full puddle: ~90 km/h. */
 const AQUAPLANE_SPEED = 25;
+/** Share of the grip a Mixed tread loses on the muddy bottom of a full puddle on ground that goes soft (`WET` `soft`). */
+const PUDDLE_MUD = 0.2;
 /** Surfaces puddles stand on: the road (grass soaks it up; mud and snow are their own). */
 const PUDDLE_SURFACES: ReadonlySet<SurfaceId> = new Set<SurfaceId>([
   'tarmac',
   'tarmac_gravel',
+  'asphalt_city',
+  'concrete',
+  'paint',
   'gravel',
   'gravel_loose',
   'dirt',
@@ -371,13 +376,17 @@ export class Vehicle {
   /**
    * Grip left on a puddle (1 = none): on asphalt the tyre rides up on the water past a speed its tread sets (~90 km/h
    * for a Mixed tread in a full puddle; a slick sooner, a cut wet tyre later), down to a quarter. Loose ground has no
-   * film to ride on: the water there only drags.
+   * film to ride on: the water there drags, and on gravel and dirt its muddy bottom has less grip at any speed
+   * (`PUDDLE_MUD`).
    */
   private aquaplane(w: WheelState, speed: number): number {
-    if (w.puddle <= 0 || w.surface.loose > 0.3) return 1;
+    if (w.puddle <= 0) return 1;
+    const film = Math.min(1, w.puddle / (0.7 * PUDDLE_DEPTH));
+    if (WET[w.surface.id].soft)
+      return 1 - PUDDLE_MUD * film * (this.tyre ? TYRES[this.tyre].mudLoss : 1);
+    if (w.surface.loose > 0.3) return 1;
     const onset =
       AQUAPLANE_SPEED / Math.sqrt(this.tyre ? TYRES[this.tyre].wetLoss : 1);
-    const film = Math.min(1, w.puddle / (0.7 * PUDDLE_DEPTH));
     const t = Math.min(
       1,
       Math.max(0, (speed - onset * (1.25 - 0.25 * film)) / 12),

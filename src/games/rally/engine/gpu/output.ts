@@ -9,7 +9,14 @@ import {
   toneMappingExposure,
   vec4,
 } from 'three/tsl';
-import { applyFog, applyHaze, type F, type V3, type V4 } from './world';
+import {
+  applyFog,
+  applyFogLayer,
+  applyHaze,
+  type F,
+  type V3,
+  type V4,
+} from './world';
 
 /**
  * How a material's light becomes the picture. three's `WebGPURenderer` draws the scene's light into a buffer and tone
@@ -119,13 +126,15 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
     const at = fog?.at ?? (positionWorld as unknown as V3);
     const depth = fog?.depth ?? (positionView.z.negate() as unknown as F);
     const lay = () => {
-      if (on) set(applyFog(rgb(), at, depth, fog.additive, screen));
+      if (on) set(applyFog(rgb(), at, depth, fog.additive));
     };
     if (fog?.first) lay();
-    if (screen) {
-      if (on) set(applyHaze(rgb(), at, depth, fog.additive));
-      set(shown(rgb(), r.toneMapping));
+    // (in the scene's light on every target: a frame that is tone mapped later fades into the same sky)
+    if (on) {
+      set(applyHaze(rgb(), at, depth, fog.additive));
+      set(applyFogLayer(rgb(), at, fog.additive));
     }
+    if (screen) set(shown(rgb(), r.toneMapping));
     if (!fog?.first) lay();
     return node.premultipliedAlpha
       ? h.setupPremultipliedAlpha(b, c as unknown as V4)

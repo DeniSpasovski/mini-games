@@ -52,6 +52,7 @@ interface Saved {
   cloud: number;
   wind: number;
   canopy: number;
+  wet: number;
   pixelRatio: number;
 }
 let saved: Saved;
@@ -203,6 +204,36 @@ const SWITCHES: Switch[] = [
     label: 'Tyre marks',
     section: 'Effects',
     set: (g, on) => (g.tyreMarks.mesh.visible = on),
+  },
+  {
+    id: 'rain',
+    label: 'Falling rain and splashes',
+    section: 'Weather',
+    set: (g, on) => g.rain && (g.rain.enabled = on),
+  },
+  {
+    id: 'wetShading',
+    label: 'Wet surfaces',
+    section: 'Weather',
+    set: (_g, on) => (worldUniforms.wsWet.value.x = on ? saved.wet : 0),
+  },
+  {
+    id: 'puddles',
+    label: 'Puddles (road and car park)',
+    section: 'Weather',
+    set: (_g, on) => (worldUniforms.wsPuddles.value = on ? 1 : 0),
+  },
+  {
+    id: 'wetMirror',
+    label: 'Reflections in wet roads (High, WebGPU)',
+    section: 'Weather',
+    set: (g, on) => g.post?.set({ wetMirror: on }),
+  },
+  {
+    id: 'lensDrops',
+    label: 'Drops on the lens (High)',
+    section: 'Weather',
+    set: (g, on) => (g.lensDrops = on),
   },
 ];
 
@@ -445,6 +476,7 @@ export class PerfPanel {
       cloud: worldUniforms.wsCloud.value.x,
       wind: worldUniforms.wsWind.value.z,
       canopy: worldUniforms.wsShadowBox.value.w,
+      wet: worldUniforms.wsWet.value.x,
       pixelRatio: game.renderer.getPixelRatio(),
     };
     this.gpu = new GpuTimer(game.renderer);

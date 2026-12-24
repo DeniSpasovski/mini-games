@@ -27,7 +27,8 @@ import { after } from '../../../../shared/gpu/hooks';
 import { lowWater } from './low-water';
 import { sward, swardLook } from './sward';
 import { skyOf } from './lights';
-import { waterOf, wetStage } from './wet';
+import { waterOf } from './wet';
+import { worldUniforms } from '../world-shading';
 import {
   camDistance,
   footing,
@@ -76,10 +77,16 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
   if (d.holes && !far) cutHoles(node, u);
   // (rough ground far off mirrors next to none of the sky)
   if (far) skyOf.set(node, { reflect: () => vec3(0) as unknown as V3 });
-  if (!far && wetStage()) {
+  // (only where water gathers: one texture more is one too many for some graphics cards)
+  if (
+    !far &&
+    worldUniforms.wsWet.value.x > 0.3 &&
+    Number(u.uLowWaterN.value) > 0
+  ) {
     const water = lowWater(u.tLowWater, u.uLowWaterN);
     waterOf.set(node, {
       level: true,
+      wide: true,
       at: (p, wet) => water(p.xz as unknown as V2, wet),
     });
   }

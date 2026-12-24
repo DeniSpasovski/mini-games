@@ -42,6 +42,8 @@ export interface TyreDef {
    * (> 1), a cut wet tyre clears it (< 1), a gravel tread's deep blocks clear it too.
    */
   wetLoss: number;
+  /** The same for ground that turns to mud (`WET` `soft`: gravel, dirt): deep open blocks dig through it, small ones clog. */
+  mudLoss: number;
   /** Not offered in rain (slicks): a real rally does not let them start on a wet stage. */
   dryOnly?: boolean;
 }
@@ -72,6 +74,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     response: 0.8,
     temp: { lo: 66, hi: 90, cold: 0.72, hot: 0.78, surface: 0.45 },
     wetLoss: 1.4,
+    mudLoss: 1.4,
     dryOnly: true,
   },
   tarmac_hard: {
@@ -98,6 +101,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     response: 0.85,
     temp: { lo: 78, hi: 120, cold: 0.7, hot: 0.86, surface: 0.3 },
     wetLoss: 1.5,
+    mudLoss: 1.5,
     dryOnly: true,
   },
   tarmac_wet: {
@@ -125,6 +129,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     response: 1,
     temp: { lo: 38, hi: 78, cold: 0.82, hot: 0.72, surface: 0.4 },
     wetLoss: 0.6,
+    mudLoss: 1.25,
   },
   mixed: {
     id: 'mixed',
@@ -150,6 +155,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     response: 1,
     temp: { lo: 55, hi: 95, cold: 0.86, hot: 0.85, surface: 0.35 },
     wetLoss: 1,
+    mudLoss: 1,
   },
   gravel_hard: {
     id: 'gravel_hard',
@@ -176,6 +182,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     response: 1.15,
     temp: { lo: 58, hi: 98, cold: 0.86, hot: 0.88, surface: 0.25 },
     wetLoss: 0.9,
+    mudLoss: 1,
   },
   gravel: {
     id: 'gravel',
@@ -202,6 +209,7 @@ export const TYRES: Record<TyreId, TyreDef> = {
     response: 1.25,
     temp: { lo: 46, hi: 86, cold: 0.9, hot: 0.83, surface: 0.3 },
     wetLoss: 0.85,
+    mudLoss: 0.65,
   },
 };
 

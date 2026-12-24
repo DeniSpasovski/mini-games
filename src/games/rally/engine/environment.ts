@@ -1113,6 +1113,14 @@ export class Environment {
     return V2.envDiffuse;
   }
 
+  /** The light of the sky at the horizon, in the light the frame is rendered in (the rain shows it), into `out`. */
+  horizonLight(out: Color): Color {
+    const h = this.daylight && this.v2Horizon;
+    if (h) return out.setRGB(h.a[0], h.a[1], h.a[2]);
+    const fog = this.scene.fog;
+    return fog ? out.copy(fog.color) : out.setScalar(0);
+  }
+
   /**
    * Daylight: the light on sunlit flat ground and the sky's share of it under a clear noon sun through this map's air
    * (cached per air).

@@ -110,6 +110,8 @@ export const ws = {
   watch: v4('wsWatch'),
   fog: v4('wsFog'),
   fogBase: f('wsFogBase'),
+  /** 0 = no puddles drawn. */
+  puddles: f('wsPuddles'),
   fogLayer: v4('wsFogLayer'),
   fogLayerColor: v3('wsFogLayerColor'),
   haze: v4('wsHaze'),
@@ -774,7 +776,7 @@ const pow12 = (x: F): F => {
 /** What the display-space fog of the per-map look and the night becomes in scene light (engine/gpu/backend.ts). */
 export const fogScene = {
   density: uniform(0).setGroup(renderGroup),
-  /** The scene's fog colour and the fog layer's, laid over the finished picture as they are. */
+  /** The scene's fog colour, laid over the finished picture as it is, and the fog layer's, in scene light. */
   color: uniform(new Color()).setGroup(renderGroup) as unknown as V3 & {
     value: Color;
   },
@@ -828,18 +830,12 @@ export const applyHaze = (color: V3, wp: V3, depth: F, additive: boolean): V3 =>
     return c;
   })() as unknown as V3;
 
-/** The fog (where the haze has not done it: `hazed` = this picture has haze) and the fog layer (`FOG_FRAGMENT`). */
-export const applyFog = (
-  color: V3,
-  wp: V3,
-  depth: F,
-  additive: boolean,
-  hazed: boolean,
-): V3 =>
+/** The fog, where the haze has not done it (`FOG_FRAGMENT`). */
+export const applyFog = (color: V3, wp: V3, depth: F, additive: boolean): V3 =>
   Fn(() => {
     const c = vec3(color).toVar();
-    const ray = wp.sub(cameraPosition).toVar();
-    const fog = () => {
+    If(ws.haze.w.lessThan(0.5), () => {
+      const ray = wp.sub(cameraPosition).toVar();
       const x = fogScene.density.mul(heightDensity(ray)).mul(depth).toVar();
       const k = float(1)
         .sub(exp(x.mul(x).negate()))
@@ -849,15 +845,20 @@ export const applyFog = (
         const glow = pow12(max(dot(normalize(ray), ws.sunDir), 0) as F);
         c.assign(mix(c, fogScene.color.add(ws.fog.xyz.mul(glow)), k));
       }
-    };
-    if (hazed) If(ws.haze.w.lessThan(0.5), fog);
-    else fog();
+    });
+    return c;
+  })() as unknown as V3;
+
+/** The fog layer, in the scene's light like the sky's own (`FOG_LAYER_FRAGMENT`). */
+export const applyFogLayer = (color: V3, wp: V3, additive: boolean): V3 =>
+  Fn(() => {
+    const c = vec3(color).toVar();
     If(ws.fogLayer.w.greaterThan(0), () => {
       const t = exp(
         layerDepth(
           cameraPosition.y as unknown as F,
           wp.y as unknown as F,
-          length(ray) as F,
+          length(wp.sub(cameraPosition)) as F,
         ).negate(),
       );
       c.assign(additive ? c.mul(t) : mix(fogScene.layer, c, t));

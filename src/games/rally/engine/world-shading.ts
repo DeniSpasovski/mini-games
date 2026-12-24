@@ -199,6 +199,8 @@ export const worldUniforms = {
    * ends at when w = 1 (fog: damp only below its top).
    */
   wsWet: { value: new Vector4(0, 0, 0, 0) },
+  /** 0 = no puddles drawn (the perf panel's switch; the wheels still meet them). */
+  wsPuddles: { value: 1 },
   /** Fog layer (an inversion, `setFogLayer`): top (world y, m), density inside (1/m), falloff above the top (1/m), on. */
   wsFogLayer: { value: new Vector4(0, 0, 0.05, 0) },
   /** The layer's colour (linear). */
@@ -744,8 +746,8 @@ const ACES_OUT = new Matrix3().set(
   -0.07276,
   1.07602,
 );
-const ACES_IN_INV = ACES_IN.clone().invert();
-const ACES_OUT_INV = ACES_OUT.clone().invert();
+export const ACES_IN_INV = ACES_IN.clone().invert();
+export const ACES_OUT_INV = ACES_OUT.clone().invert();
 
 /** three's ACES filmic curve at `exposure` (no grade): scene light -> linear display. */
 export function aces(c: Color, exposure: number, out: Color): Color {
@@ -966,15 +968,35 @@ const FOG_DENSITY = /* glsl */ `
 `;
 
 /**
+ * The fog layer (`setFogLayer`) over a pixel, in scene light before tone mapping like the sky's own (environment.ts
+ * `SKY_FOG_LAYER`): the world fades into the same white, with and without post effects. Once per pixel, in whichever of
+ * the tone mapping and fog chunks comes first.
+ */
+const FOG_LAYER_FRAGMENT = /* glsl */ `
+#ifndef WS_LAYER_DONE
+	#define WS_LAYER_DONE
+	if ( wsFogLayer.w > 0.0 ) {
+		float wsTau = wsLayerDepth( cameraPosition.y, vFogWorld.y, length( vFogWorld - cameraPosition ) );
+		#ifdef RALLY_ADDITIVE
+			gl_FragColor.rgb *= exp( - wsTau );
+		#else
+			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogLayerColor, 1.0 - exp( - wsTau ) );
+		#endif
+	}
+#endif
+`;
+
+/**
  * Aerial perspective, before tone mapping (`wsHaze.w` on, day): the scene's light is dimmed along the ray and the
  * haze's own light added (both in scene light, so a far ridge keeps its lit and its shaded side under the haze instead
  * of being mixed into one display colour). The optical depth grows like the FogExp2 fog near the camera, (d x)^2, and
  * only linearly past ~1 / (d s) (\`wsAerial.w\` = s): far ridges stay readable in layers instead of all turning to the
  * fog colour past a few km. Blue is dimmed most (\`wsAerial.xyz\`): far land goes blue, the haze brightest towards the
- * sun (the map's sun glow). Additive light (lamp pools) only dims.
+ * sun (the map's sun glow). Additive light (lamp pools) only dims. Also in a linear target that is tone mapped later (post-fx.ts
+ * with the lamps lit by day: rain, dusk): the display fog colour there came out whiter than the sky behind it.
  */
 const HAZE_FRAGMENT = /* glsl */ `
-#if defined( USE_FOG ) && defined( TONE_MAPPING ) && defined( FOG_EXP2 )
+#if defined( USE_FOG ) && defined( FOG_EXP2 )
 	// (near pixels skipped: their optical depth stays under ~1e-3, invisible, even at the height falloff's 2.5x cap)
 	if ( wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
 		${FOG_DENSITY}
@@ -1002,13 +1024,16 @@ const HAZE_FRAGMENT = /* glsl */ `
 		#endif
 	}
 #endif
+#ifdef USE_FOG
+	${FOG_LAYER_FRAGMENT}
+#endif
 `;
 
 const FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
 	bool wsDisplayFog = true;
-	#if defined( TONE_MAPPING ) && defined( FOG_EXP2 )
-		// Done before tone mapping (\`HAZE_FRAGMENT\`): only the fog layer below.
+	#if defined( FOG_EXP2 )
+		// Done before tone mapping (\`HAZE_FRAGMENT\`).
 		wsDisplayFog = wsHaze.w < 0.5;
 	#endif
 	if ( wsDisplayFog ) {
@@ -1029,14 +1054,7 @@ const FOG_FRAGMENT = /* glsl */ `
 			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogCol, fogFactor );
 		#endif
 	}
-	if ( wsFogLayer.w > 0.0 ) {
-		float wsTau = wsLayerDepth( cameraPosition.y, vFogWorld.y, length( vFogWorld - cameraPosition ) );
-		#ifdef RALLY_ADDITIVE
-			gl_FragColor.rgb *= exp( - wsTau );
-		#else
-			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogLayerColor, 1.0 - exp( - wsTau ) );
-		#endif
-	}
+	${FOG_LAYER_FRAGMENT}
 #endif
 `;
 
@@ -1524,6 +1542,7 @@ uniform vec4 wsFarDisc;
 uniform mat4 wsFarMatrix;
 uniform sampler2D wsFarShadow;
 uniform vec4 wsWet;
+uniform float wsPuddles;
 uniform vec4 wsDryA[ ${DRY_ZONES} ];
 uniform vec4 wsDryB[ ${DRY_ZONES} ];
 uniform int wsDryN;
@@ -1961,12 +1980,17 @@ const WET_PHYSICAL = /* glsl */ `
 			float wsGloss = 0.55;
 		#endif
 		vec3 wsUpV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
-		float wsUp = smoothstep( 0.1, 0.85, dot( nonPerturbedNormal, wsUpV ) );
+		vec3 wsFaceN = nonPerturbedNormal;
+		#ifdef RALLY_CAR_GLASS
+			// (some models' windows face the cabin: the side towards the eye holds the drops)
+			wsFaceN = faceforward( wsFaceN, - vViewPosition, wsFaceN );
+		#endif
+		float wsUp = smoothstep( 0.1, 0.85, dot( wsFaceN, wsUpV ) );
 		float wsW = wsWetAmt * mix( 0.3, 1.0, wsUp );
 		float wsPorous = smoothstep( 0.35, 0.9, roughnessFactor ) * ( 1.0 - metalnessFactor );
 		diffuseColor.rgb *= 1.0 - 0.55 * wsPorous * wsW;
 		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsW );
-		normal = normalize( mix( normal, nonPerturbedNormal, ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp ) );
+		normal = normalize( mix( normal, wsFaceN, ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp ) );
 		#ifdef RALLY_CAR_WET
 			// Water beading on the paint (\`wetCar\`): domed drops 2-6 mm on a ~1.6 cm grid in the car's own space (they ride
 			// with it), thick on the roof, bonnet and boot, sparse on the flanks; each a tiny lens with a sharp highlight.
@@ -1980,9 +2004,9 @@ const WET_PHYSICAL = /* glsl */ `
 				float h1 = fract( sin( dot( c, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
 				float h2 = fract( sin( dot( c, vec2( 269.5, 183.3 ) ) ) * 43758.5453 );
 				float h3 = fract( h1 * 17.13 + h2 * 3.7 );
-				// Under the wipers only the few drops landed since the last wipe.
+				// Under the wipers only the few drops landed since the last wipe; upright windows hold more than paint.
 				#if defined( RALLY_CAR_GLASS ) && defined( RALLY_CAR_DIRT )
-					if ( h3 > mix( 0.25, 0.75, wsUp ) * wsW * ( 1.0 - 0.8 * wsSwipe ) ) continue;
+					if ( h3 > mix( 0.4, 0.75, wsUp ) * wsWetAmt * ( 1.0 - 0.8 * wsSwipe ) ) continue;
 				#else
 					if ( h3 > mix( 0.25, 0.75, wsUp ) * wsW ) continue;
 				#endif
@@ -1994,12 +2018,21 @@ const WET_PHYSICAL = /* glsl */ `
 			if ( wsBead.z > 0.0 ) {
 				float wsDome = smoothstep( 0.0, 0.25, wsBead.z );
 				vec3 wsTilt = wsUp > 0.5 ? wsObjX * wsBead.x + wsObjZ * wsBead.y : wsObjZ * wsBead.x;
-				normal = normalize( mix( normal, normalize( nonPerturbedNormal + 0.5 * wsTilt ), wsDome ) );
+				normal = normalize( mix( normal, normalize( wsFaceN + 0.5 * wsTilt ), wsDome ) );
 				roughnessFactor = mix( roughnessFactor, 0.03, wsDome );
 				// The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
 				float wsGlint = smoothstep( 0.55, 0.85, wsBead.z ) * smoothstep( -0.2, 0.4, wsBead.y );
 				#ifdef USE_FOG
-					totalEmissiveRadiance += fogColor * 0.35 * wsGlint;
+					totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor ) * 0.35 * wsGlint;
+				#endif
+				#ifdef RALLY_CAR_GLASS
+					// On a see-through window a drop shows by its rim and its glint (the pane's own thin tint would hide both),
+					// lit through by the sky: from inside the car too, never a black ring.
+					float wsRing = wsDome * ( 1.0 - wsBead.z );
+					diffuseColor.a = max( diffuseColor.a, max( 0.75 * wsGlint, 0.45 * wsRing ) );
+					#ifdef USE_FOG
+						totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb : fogColor ) * 0.6 * wsRing;
+					#endif
 				#endif
 			}
 		#endif
@@ -2008,14 +2041,14 @@ const WET_PHYSICAL = /* glsl */ `
 			// the middle that the rain's rings run over. Over gravel the water is muddy: it keeps the ground's colour.
 			#if defined( GR_HOLES )
 				// (a surveyed gravel stage: the water stands in its own holes and hollows, gravel-road.ts)
-				vec3 wsPv = grHoleWater( grHole.x, wsWetAmt );
+				vec3 wsPv = wsPuddles > 0.5 ? grHoleWater( grHole.x, wsWetAmt ) : vec3( 0.0 );
 				#define WS_LEVEL_WATER
 			#elif defined( WS_LOW_WATER )
 				// (the terrain: a surveyed stage's low spots on the grass shoulder, terrain-material.ts)
-				vec3 wsPv = wsLowWater( wsPw.xz, wsWetAmt );
+				vec3 wsPv = wsPuddles > 0.5 ? wsLowWater( wsPw.xz, wsWetAmt ) : vec3( 0.0 );
 				#define WS_LEVEL_WATER
 			#else
-				vec3 wsPv = wsPuddle( wsPw.xz, wsWetAmt );
+				vec3 wsPv = wsPuddles > 0.5 ? wsPuddle( wsPw.xz, wsWetAmt ) : vec3( 0.0 );
 			#endif
 			wsPd = wsPv.x * wsUp;
 			wsPdDeep = wsPv.y * wsUp;
@@ -2064,7 +2097,7 @@ const PUDDLE_SKY = /* glsl */ `
 			float wsCos = saturate( dot( geometryNormal, geometryViewDir ) );
 			float wsF = 0.02 + 0.98 * pow( 1.0 - wsCos, 5.0 );
 			float wsElev = max( dot( reflect( - geometryViewDir, geometryNormal ), wsUpS ), 0.0 );
-			vec3 wsSky = fogColor * mix( 1.0, 0.3, smoothstep( 0.05, 0.8, wsElev ) ) * mix( 0.45, 1.0, smoothstep( 0.02, 0.2, wsElev ) );
+			vec3 wsSky = ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor ) * mix( 1.0, 0.3, smoothstep( 0.05, 0.8, wsElev ) ) * mix( 0.45, 1.0, smoothstep( 0.02, 0.2, wsElev ) );
 			#ifdef RALLY_WET
 				float wsClear = 1.0 - 0.5 * smoothstep( 0.2, 0.4, float( RALLY_WET ) );
 			#else

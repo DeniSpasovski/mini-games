@@ -91,16 +91,8 @@ import {
 } from '../../../../shared/gpu/hooks';
 import { liveTexture } from '../../../../shared/gpu/shell';
 import { definesOf, lightEnd } from './lights';
-import { dye, faceView, wetMore, wrapNormal } from './wet';
-import {
-  fogScene,
-  mapOf,
-  uniformOf,
-  type F,
-  type V2,
-  type V3,
-  type V4,
-} from './world';
+import { dye, lowSky, wetFace, wetMore, wrapNormal } from './wet';
+import { mapOf, uniformOf, type F, type V2, type V3, type V4 } from './world';
 
 /**
  * The cars (WebGPU): road dirt, worn paint and rain on the body (`CAR_DIRT`, the beads of `WET_PHYSICAL`), what stands
@@ -604,17 +596,20 @@ export function carDirt(node: NodeMaterial): void {
  */
 export function carBeads(node: NodeMaterial): void {
   const defs = definesOf(node);
-  const wipers = 'RALLY_CAR_GLASS' in defs && 'RALLY_CAR_DIRT' in defs;
+  const glass = 'RALLY_CAR_GLASS' in defs;
+  const wipers = glass && 'RALLY_CAR_DIRT' in defs;
   const swipe = shared('float', 'carSwipe');
   const tilt = shared('vec3', 'carBeadTilt');
   const dome = shared('float', 'carBeadDome');
   const glint = shared('float', 'carBeadGlint');
+  const ring = shared('float', 'carBeadRing');
   after(node, 'setupDiffuseColor', () => {
     tilt.assign(vec3(0));
     dome.assign(0);
     glint.assign(0);
+    ring.assign(0);
   });
-  wetMore.set(node, (w, up) => {
+  wetMore.set(node, (w, up, rain) => {
     const o = positionGeometry;
     const top = up.greaterThan(0.5);
     const p = top
@@ -624,10 +619,14 @@ export function carBeads(node: NodeMaterial): void {
     const cell = floor(p).toVar();
     const at = p.sub(cell).toVar();
     const bead = vec3(0).toVar();
-    const share = mix(0.25, 0.75, up)
-      .mul(w)
-      .mul(wipers ? inv(swipe.mul(0.8)) : 1)
-      .toVar();
+    // (upright windows hold more than paint; under the wipers only the drops landed since the last wipe)
+    const share = (
+      wipers
+        ? mix(0.4, 0.75, up)
+            .mul(rain)
+            .mul(inv(swipe.mul(0.8)))
+        : mix(0.25, 0.75, up).mul(w)
+    ).toVar();
     for (let j = -1; j <= 1; j++)
       for (let i = -1; i <= 1; i++) {
         const c = cell.add(vec2(i, j)).toVar();
@@ -659,16 +658,25 @@ export function carBeads(node: NodeMaterial): void {
       glint.assign(
         smoothstep(0.55, 0.85, bead.z).mul(smoothstep(-0.2, 0.4, bead.y)),
       );
+      if (glass) {
+        // On a see-through window a drop shows by its rim and its glint.
+        ring.assign(dome.mul(inv(bead.z)));
+        diffuseColor.a.assign(
+          max(diffuseColor.a, max(glint.mul(0.75), ring.mul(0.45))),
+        );
+      }
     });
   });
   wrapNormal(node, (n) =>
-    normalize(mix(n, normalize(faceView.add(tilt.mul(0.5))), dome)),
+    normalize(mix(n, normalize(wetFace(node).view.add(tilt.mul(0.5))), dome)),
   );
   // The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
   const end = lightEnd.get(node) ?? [];
   end.push((l) => {
     (l.indirectSpecular as Assignable<V3>).addAssign(
-      fogScene.color.mul(glint.mul(0.35)),
+      lowSky(1.6)
+        .mul(glint.mul(0.35))
+        .add(glass ? lowSky(1).mul(ring.mul(0.6)) : vec3(0)),
     );
   });
   lightEnd.set(node, end);
