@@ -24,7 +24,7 @@ import type { Country } from '../maps/shared/types';
  * species, `refine` its skeleton; where the trees stand and what a car hits stay the plain shape's (trees/variants.ts).
  */
 
-/** Bump when `refine` or the numbers below change what grows: the cached variants regenerate. */
+/** Bump when `refine` or the numbers below change what grows, or impostor.ts how a fine crown's far picture is baked: the cached variants regenerate. */
 const FINE_VERSION = 9;
 /** Branch triangles a fine tree may have: this many times its plain budget (a tree, a shrub), up to a most. */
 const FINE_TRIANGLES = { tree: 8, shrub: 6, most: 20000 };

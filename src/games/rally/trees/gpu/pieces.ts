@@ -39,17 +39,11 @@ import {
   vertexIndex,
 } from 'three/tsl';
 import type { BarkScan, BarkTexture } from '../species';
-import {
-  atlasShape,
-  atlasUv,
-  CLUSTER_COLS,
-  CLUSTER_ROWS,
-  type LeafStyle,
-} from '../leaftex';
+import { CLUSTER_COLS, CLUSTER_ROWS, type LeafStyle } from '../leaftex';
 import type { TreePart } from '../draw';
 import type { LoadedVariant } from '../load';
 import { barkKind, treeUniforms } from '../materials';
-import { CORNER_BITS, CORNER_MAX } from '../sprite-attr';
+import { CORNER_BITS } from '../sprite-attr';
 import { nearOf, type CullView, type N } from './cull';
 import type { ForestBuffers } from './forest';
 import {
@@ -126,8 +120,11 @@ class Rows {
   }
 }
 
-/** Leaf cards of a variant's quads: centre + size; normal + rank; colour + flags; wind; heading + which picture. */
-function cards(g: BufferGeometry, out: Rows): number {
+/**
+ * Leaf cards of a variant's quads: centre + size; normal + rank; colour + flags; wind; heading + which picture. `corners`
+ * gets the box of each of the style's 8 pictures, 4 corners each: as `packSprite` stores them, then the atlas uv.
+ */
+function cards(g: BufferGeometry, out: Rows, corners: Vector4[]): number {
   const at = (n: string) => g.getAttribute(n);
   const [p, n, c, w, s, r, u] = [
     'position',
@@ -150,32 +147,19 @@ function cards(g: BufferGeometry, out: Rows): number {
     out.push(c.getX(v), c.getY(v), c.getZ(v), s.getX(v) % 16);
     out.push(w.getX(v), w.getY(v), w.getZ(v), w.getW(v));
     out.push(s.getY(v), s.getW(v), image, 0);
+    for (let k = 0; k < 4; k++) {
+      const corner = Math.floor(s.getX(v + k) / 16);
+      corners[image * 4 + k].set(
+        Math.floor(corner / CORNER_BITS),
+        corner % CORNER_BITS,
+        u.getX(v + k),
+        u.getY(v + k),
+      );
+    }
   }
   out.count += count;
   return count;
 }
-
-/** The corners of a style's 8 pictures, each the box round its leaves: as `packSprite` stores them, then the atlas uv. */
-const cornersOf = (style: LeafStyle): Vector4[] =>
-  atlasShape(style).outlines.flatMap((points, image) => {
-    const us = points.map(([u]) => u);
-    const vs = points.map(([, v]) => v);
-    const [u0, u1] = [Math.min(...us), Math.max(...us)];
-    const [v0, v1] = [Math.min(...vs), Math.max(...vs)];
-    return [
-      [u0, v0],
-      [u1, v0],
-      [u1, v1],
-      [u0, v1],
-    ].map(
-      ([u, v]) =>
-        new Vector4(
-          Math.round(u * CORNER_MAX),
-          Math.round(v * CORNER_MAX),
-          ...atlasUv(image, u, v),
-        ),
-    );
-  });
 
 /** Which of SIDES a tube of `sides` is drawn with at each step of ENOUGH, then whole (4 of them, 3 bits each). */
 function drawnSides(sides: number): number {
@@ -277,6 +261,12 @@ export class TreePieces {
     const verts = new Float32Array(
       total((v) => v.levels[0].getAttribute('position').count) * WOOD_FLOATS,
     );
+    const corners = styles.map(() =>
+      Array.from(
+        { length: CLUSTER_COLS * CLUSTER_ROWS * 4 },
+        () => new Vector4(),
+      ),
+    );
     let vertex = 0;
     const of = new Uint32Array(variants.length * 8);
     for (const v of variants) {
@@ -295,15 +285,13 @@ export class TreePieces {
       const w0 = woodRows.count;
       const wn = rings(g, base, woodRows);
       const c0 = leafRows.count;
-      const cn = v.spriteCount ? cards(v.quads, leafRows) : 0;
+      const style = Math.max(
+        0,
+        styles.indexOf(v.def.foliage.leaf as LeafStyle),
+      );
+      const cn = v.spriteCount ? cards(v.quads, leafRows, corners[style]) : 0;
       of.set(
-        [
-          ...[w0, wn, c0, cn],
-          ...[
-            Math.max(0, styles.indexOf(v.def.foliage.leaf as LeafStyle)),
-            barks.indexOf(barkKind(v.def)),
-          ],
-        ],
+        [...[w0, wn, c0, cn], ...[style, barks.indexOf(barkKind(v.def))]],
         v.id * 8,
       );
     }
@@ -483,7 +471,8 @@ export class TreePieces {
     })().compute(b.room);
 
     const each = (k: number, body: (r: N, unit: N, t0: N, q: N) => void) => {
-      const node = Fn(() => {
+      // (as many as `expand` made)
+      return Fn(() => {
         const r: N = runs[k].element(instanceIndex.div(uint(RUN))).toVar();
         const lane: N = instanceIndex.mod(uint(RUN));
         If(lane.greaterThanEqual(r.z), () => {
@@ -496,10 +485,7 @@ export class TreePieces {
           treesB.element(id.mul(TREE_ROWS)).toVar(),
           treesB.element(id.mul(TREE_ROWS).add(1)).toVar(),
         );
-      })().computeKernel([RUN]);
-      // (as many as `expand` made: so it can stand in the same list as the rest)
-      (node as unknown as { dispatchSize: unknown }).dispatchSize = dispatch[k];
-      return node;
+      })().compute(dispatch[k], [RUN]);
     };
     const put = (slot: N, room: number, r: N, unit: N): void => {
       const n: N = (
@@ -599,12 +585,12 @@ export class TreePieces {
     const entry = (): N => listIn.element(instanceIndex).toVar();
     const source = sourceOf(b, () => entry().x);
     const card = (style: LeafStyle): Shape => {
-      const corners: N = uniformArray(cornersOf(style), 'vec4');
+      const boxes: N = uniformArray(corners[styles.indexOf(style)], 'vec4');
       return () => {
         const row: N = entry().y.mul(uint(CARD_ROWS)).toVar();
         const get = (i: number): N => cardsB.element(row.add(uint(i))).toVar();
         const [a, n, c, w, h] = [0, 1, 2, 3, 4].map(get);
-        const k: N = corners
+        const k: N = boxes
           .element(uint(h.z).mul(uint(4)).add(uint(vertexIndex)))
           .toVar();
         return {
