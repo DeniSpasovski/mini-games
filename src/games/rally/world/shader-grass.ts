@@ -1,14 +1,26 @@
 /**
- * Shader grass (the default; `?shadergrass=0`: cards): grass with no polygons. The near ground's fragment shader
- * takes each view ray through a thin layer over the ground and walks the blade cells it crosses, one tapered, leaning
- * blade per cell (all of it from a hash: no textures, no instances, nothing on the CPU). With it on, the grass cards are
- * not scattered. Blades lie inside the ground's own outline: none stand against the sky or lean over the road.
+ * Shader grass (every WebGPU page; WebGL has the scattered grass cards, `?shadergrass=1`: this there too): grass with no
+ * polygons. The near ground's fragment shader takes each view ray through a thin layer over the ground and walks the
+ * blade cells it crosses, one tapered, leaning blade per cell (all of it from a hash: no textures, no instances, nothing
+ * on the CPU). With it on, the grass cards are not scattered. Blades lie inside the ground's own outline: none stand against the sky or lean over the road.
  * The tall grass-like plants (meadow, wheat, reeds) stand up from the ground: world/shader-plants.ts.
  */
+import { gpuBackend } from '../engine/gpu/switch';
 import { urlParam } from '../engine/url-param';
 import type { ScatterRule } from '../maps/shared/types';
 
-export const SHADER_GRASS = urlParam('shadergrass') !== '0';
+const TRIAL = urlParam('shadergrass') === '1';
+let told: boolean | null = null;
+
+/** Does this page draw shader grass? Known once its renderer has started (`prepareRenderer`), before any world is built. */
+export function shaderGrass(): boolean {
+  return told ?? (TRIAL || gpuBackend() !== null);
+}
+
+/** The terrain worker draws nothing itself: its page tells it. */
+export function tellShaderGrass(on: boolean): void {
+  told = on;
+}
 
 export type PlantKind = 'tall' | 'crop' | 'reed';
 /** Mean height (m) of the grass assets at scale 1. */

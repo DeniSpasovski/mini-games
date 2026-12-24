@@ -124,6 +124,8 @@ export interface MapDef {
     bald?: number;
     /** The tall grass starts low beside the road (mown, driven over) and has its height this many metres on (shader plants). */
     mown?: number;
+    /** The grass cards (WebGL), where they are kept otherwise. */
+    cards?: { density?: number; bald?: number };
     /** The short grass (world/shader-grass.ts). */
     turf?: TurfDef;
     /**

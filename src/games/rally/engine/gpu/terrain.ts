@@ -31,7 +31,7 @@ import { lowWater } from './low-water';
 import { farCrop } from './crop';
 import { sward, swardLook } from './sward';
 import { turf } from './turf';
-import { SHADER_GRASS } from '../../world/shader-grass';
+import { shaderGrass } from '../../world/shader-grass';
 import { skyOf } from './lights';
 import { waterOf, wetStage } from './wet';
 import {
@@ -357,7 +357,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     });
     /** The shader grass here: height (m), cover, tufts (`TurfDef`). */
     const blades = vec3(0).toVar();
-    if (SHADER_GRASS && !far) {
+    if (shaderGrass() && !far) {
       const own = uniformOf(u.uTurf, 'vec4');
       const high = uniformOf(u.uTurfHigh, 'vec4');
       const look = mix(
@@ -566,7 +566,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       .mul(soft.mul(hollow).mul(0.8).add(1))
       .mul(float(1).sub(bank.mul(0.35)))
       .toVar();
-    if (SHADER_GRASS && !far) {
+    if (shaderGrass() && !far) {
       lit.assign(
         turf(
           lit as unknown as V3,

@@ -396,7 +396,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Ploughed fields** (`landcover.fields.ploughed`, `ploughedRound`; Ajvatovci): furrows and the rough surface `plough`; `splat()` marks them with weights adding up to 1.1.
 - **Field crops** (`landcover.fields.crops`, Ajvatovci): each field parcel's palette entry names the crop standing on it per season, and scatter rules with
   `crop` grow only there (`TerrainGenerator.cropAt`, not within 0.8 m of a parcel edge). Wheat is green and short in spring, ripe in summer and gone in autumn
-  (stubble tint): cards to 90 m, 2 m clear of the stage road. Corn (`corn`, `corn_row`; unused) stands in rows (`rows.fields`). Both are CC BY Sketchfab models (`THIRD-PARTY.md`) baked by `scripts/crops/bake-crops.py` into `crop-models.data.ts`;
+  (stubble tint): cards to 90 m on WebGL, 2 m clear of the stage road. Corn (`corn`, `corn_row`; unused) stands in rows (`rows.fields`). Both are CC BY Sketchfab models (`THIRD-PARTY.md`) baked by `scripts/crops/bake-crops.py` into `crop-models.data.ts`;
   `bakeCropCards` (`engine/crops.ts`) renders the cards once per page. They are vertex-lit (`groundLitCard`, `engine/world-shading.ts`): only the shadow maps
   and the fog per pixel. Near detail is chosen by road distance, never camera distance (catalog `nearRoad`, `nearBoost`): grass is denser within
   `NEAR_BOOST_ROAD` m of the stage road.
@@ -407,8 +407,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), earth in the bed and grass on the banks; on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed reed cards bank to bank with gaps by `cover`, their top never above the ditch lips, within `reach` of the stage road, faded out by 100 m, where a far bed of five card rows takes over to 360 m); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Its plants by season: Ajvatovci's `canalGrowth` (`maps/ajvatovci/map.ts`; sheets recoloured by `scripts/plants/bake-seasons.py`). Murky water: `environment.waterMurk` (world/water-mesh.ts).
   `SHEET_GAIN` brings each sheet into the measured colour bands (a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep
   grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`).
-  Grass stands on a low-discrepancy sequence (bald spots kept; `?carpet=0` = random). `MapDef.grassCover` thins it and shapes the shader grass per map: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, stems).
-  Grass has no cards: the ground shader draws it (`world/shader-grass.ts`, `world/shader-plants.ts`). Trials: `?shadergrass=0` = cards; `?grassx=<n>` density; `?grasstone=`, `?groundgrass=` colours.
+  WebGPU has no grass, wheat or reed cards: the ground draws them (`world/shader-grass.ts`, `world/shader-plants.ts`), shaped per map by `MapDef.grassCover`: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, stems).
+  WebGL has cards (`?shadergrass=1`: shader grass), on a low-discrepancy sequence (`?carpet=0` = random, `?grassx=<n>` density, `?grasstone=` colour). `?groundgrass=` = the grass ground's colour.
   Meadow patches (`world/meadow-patches.ts`, catalog `patches`): a seeded noise field makes the grass yellower / paler or deeper green in 5-30 m
   drifts (per-instance colour over the fine `tint` jitter) and picks the variant (0 = the drier look). `tall_grass` = knee-high seeding grass (the
   scans drawn tall, straw stalks, a green base in the lush patches) on uncut verges and in fallow stands, summer and autumn (`seedingGrass`, `maps/shared/seasonal-grass.ts`).
@@ -1157,7 +1157,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
-  `plants.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `?shadergrass=0`: cards a compute pass places up to 135 m (`grass.ts`). In `plants.ts` rays of one group wait for each other: one flat loop, few steps. Trees: `trees/gpu/`
+  `plants.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). In `plants.ts` rays of one group wait for each other: one flat loop, few steps. Trees: `trees/gpu/`
   (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.
 
 ## Performance rules (keep these)

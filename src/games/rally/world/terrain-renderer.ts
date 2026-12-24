@@ -25,7 +25,7 @@ import {
   setPlough,
   setTurfLook,
 } from './terrain-material';
-import { SHADER_GRASS } from './shader-grass';
+import { shaderGrass } from './shader-grass';
 import { ShaderPlants } from './shader-plants';
 import { setTurfColours, TURF_SHELLS, TurfShells } from './turf-shells';
 import { urlParam } from '../engine/url-param';
@@ -188,7 +188,7 @@ export class TerrainRenderer {
     const fields = world.map.landcover?.fields;
     setPlough(fields?.ploughed && fields.angle);
     if (this.turf) this.setTurf();
-    if (SHADER_GRASS) {
+    if (shaderGrass()) {
       setTurfLook(world.map.grassCover?.turf);
       this.plants = new ShaderPlants(this.world);
       if (this.plants.inside) this.group.add(this.plants.inside);

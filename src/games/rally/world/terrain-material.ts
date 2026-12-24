@@ -12,9 +12,9 @@ import {
   Vector4,
 } from 'three';
 import {
-  SHADER_GRASS,
   SHADER_GRASS_PARS,
   SHADER_GRASS_SHADE,
+  shaderGrass,
 } from './shader-grass';
 import type { EnvironmentDef, TurfDef } from '../maps/shared/types';
 import { getTexture } from '../engine/textures';
@@ -256,7 +256,7 @@ export function getTerrainMaterial(
   mat.defines = {
     RALLY_GROUND: 1,
     ...(far ? { TERRAIN_FAR: 1 } : {}),
-    ...(SHADER_GRASS && !far ? { SHADER_GRASS: 1 } : {}),
+    ...(shaderGrass() && !far ? { SHADER_GRASS: 1 } : {}),
     ...(holes && !far ? { TERRAIN_HOLES: 1 } : {}),
     ...(far ? {} : { WS_LOW_WATER: 1 }),
     ...(GROUND_PBR ? { GROUND_PBR: 1 } : {}),

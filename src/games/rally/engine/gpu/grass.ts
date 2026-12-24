@@ -85,7 +85,7 @@ import {
   WIDE_TILES,
   WINDOW,
 } from '../../world/gpu-grass-field';
-import { SHADER_GRASS } from '../../world/shader-grass';
+import { shaderGrass } from '../../world/shader-grass';
 import type { TerrainJobs } from '../../world/terrain-jobs';
 import { CELLS, GRASS_SHEET, cardColor, cellRect, plantSheet } from '../grass';
 import { card } from './props';
@@ -354,18 +354,18 @@ export class GpuGrass {
     const far = new Layer(renderer, 'mid', TEXEL, TILES);
     const wide = new Layer(renderer, 'wide', WIDE_TEXEL, WIDE_TILES);
     // (shader grass: no cards, the near ground's own blades instead, engine/gpu/turf.ts)
-    this.layers = SHADER_GRASS ? [wide] : [near, far, wide];
+    this.layers = shaderGrass() ? [wide] : [near, far, wide];
     const reach = REACH[quality.name] ?? REACH.high;
     const { far: end, steps } = SWARD[quality.name] ?? SWARD.high;
     const last = reach.end;
     const u = swardUniforms;
     u.cover.value = wide.texture;
     u.range.value.set(last * (1 - CARDS_END), last, end * 0.75, end);
-    if (SHADER_GRASS) u.range.value.set(TURF.from, TURF.to, end * 0.75, end);
+    if (shaderGrass()) u.range.value.set(TURF.from, TURF.to, end * 0.75, end);
     u.looks.value = wide.looks;
     u.density.value.x = quality.detailDensity * reach.ground ** 2;
     // (the wheat's own cards end at 90 m; without cards the ground takes over from plants.ts)
-    const crop = SHADER_GRASS && field.hasCrop;
+    const crop = shaderGrass() && field.hasCrop;
     Object.assign(swardLook, { on: true, steps, spring, crop });
     // Near cards first on the list: the keepers round the camera, the extras, then the keepers further out.
     const thinned = reach.extras * (1 + (THIN.width + THIN.grow) / 2);
@@ -450,7 +450,7 @@ export class GpuGrass {
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = true;
-    if (!SHADER_GRASS) this.group.add(mesh);
+    if (!shaderGrass()) this.group.add(mesh);
   }
 
   /** The pass over the blocks (keepers) or the cells (extras) between two distances: their cards in view onto the list. */
@@ -793,7 +793,7 @@ export class GpuGrass {
 
   /** Lists the cards `camera` sees: right before the frame is drawn (a still camera keeps its list). */
   place(camera: PerspectiveCamera): void {
-    if (SHADER_GRASS) return;
+    if (shaderGrass()) return;
     camera.updateMatrixWorld();
     this.view.multiplyMatrices(
       camera.projectionMatrix,

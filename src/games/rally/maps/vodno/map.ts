@@ -1027,6 +1027,7 @@ export const vodnoBase: MapDef = {
   grassCover: {
     density: 0.85,
     bald: 0.33,
+    cards: {},
     mown: 1.5,
     turf: { height: 0.13, cover: 0.75, tufts: 0.5, shade: 0.6 },
     mix: {

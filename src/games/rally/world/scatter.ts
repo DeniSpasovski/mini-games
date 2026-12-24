@@ -23,7 +23,7 @@ import {
   plantHeight,
   plantKind,
   type PlantKind,
-  SHADER_GRASS,
+  shaderGrass,
 } from './shader-grass';
 import { mix32 } from '../trees/math';
 import { variantFoliage, variantInfo } from '../trees/variants';
@@ -405,6 +405,10 @@ export class ScatterField {
   private detailRules: ScatterRule[];
   /** The rules drawn by world/shader-plants.ts instead of cards. */
   readonly plantRules: { rule: ScatterRule; kind: PlantKind }[] = [];
+  /** The covers a plant rule grows on (`edgeOf`), null = some grow anywhere. */
+  private plantCovers: Uint8Array | null = null;
+  /** The share of the grass kept and its bald spots (`MapDef.grassCover`), for the grass this page draws. */
+  private readonly thinning: { density?: number; bald?: number };
   private nearRules: ScatterRule[];
   /** The rules of the standing crops (`cropDepth`). */
   readonly cropRules: ScatterRule[];
@@ -440,7 +444,7 @@ export class ScatterField {
     }
     // (the carpet's bald spots and the map's own thinning, as the scattered grass has them)
     if (CARPET && this.baldAt(x, z)) return;
-    const thin = this.ctx.grassCover?.density ?? 1;
+    const thin = this.thinning.density ?? 1;
     let green = 0;
     let dry = 0;
     let tall = 0;
@@ -579,20 +583,26 @@ export class ScatterField {
       });
     this.detailRules = detail.filter((r) => reachOf(r.asset) > NEAR_DETAIL_MAX);
     this.nearRules = detail.filter((r) => reachOf(r.asset) <= NEAR_DETAIL_MAX);
-    if (SHADER_GRASS)
-      for (const rule of scatter) {
-        const kind = plantKind(rule);
-        if (kind) this.plantRules.push({ rule, kind });
-      }
+    for (const rule of scatter) {
+      const kind = plantKind(rule);
+      if (kind) this.plantRules.push({ rule, kind });
+    }
+    const shaded = shaderGrass();
+    this.thinning = (!shaded && ctx.grassCover?.cards) || ctx.grassCover || {};
     // (they keep their place among the rules: the others' plants and every patch stand where they do without a GPU)
     for (const r of this.grassRules) this.notHere.add(r);
     // (shader grass: the ground draws the turf, world/shader-plants.ts the tall plants, no cards)
-    if (SHADER_GRASS)
+    if (shaded)
       for (const r of [...this.detailRules, ...this.nearRules])
         if (CARPET_GRASS.has(r.asset) || plantKind(r)) this.notHere.add(r);
     if (ctx.landcover)
       for (const r of [...scatter, ...detail, ...this.grassRules])
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
+    const covers = this.plantRules.map((p) => this.coverMasks.get(p.rule));
+    if (covers.length && covers.every((m) => m))
+      this.plantCovers = covers[0]!.map((_, z) =>
+        covers.some((m) => m![z]) ? 1 : 0,
+      );
   }
 
   /**
@@ -667,15 +677,37 @@ export class ScatterField {
       return;
     }
     if (tall > 0) {
-      out[3] = height / tall / 2;
-      out[0] = this.baldAt(x, z) ? 0 : 1 - Math.exp(-tall);
+      const edge = this.edgeOf(x, z);
+      out[3] = (height / tall / 2) * (0.35 + 0.65 * edge);
+      out[0] = this.baldAt(x, z) ? 0 : 1 - Math.exp(-tall * (0.2 + 0.8 * edge));
     }
     out[2] = 1 - Math.exp(-reed);
   }
 
+  /**
+   * 0 at the end of the covers plants grow on .. 1 a few metres in: the tall grass gets thin and low towards it, or the
+   * raster's square cells stand there as clipped hedges.
+   */
+  private edgeOf(x: number, z: number): number {
+    const lc = this.ctx.landcover;
+    const on = this.plantCovers;
+    if (!lc || !on) return 1;
+    let n = 0;
+    for (let k = 0; k < 16; k++) {
+      const r = k < 8 ? 1.3 : 2.8;
+      const a = ((k % 8) + 0.5) * (Math.PI / 4);
+      const zone = lc.zoneAt(x + r * Math.cos(a), z + r * Math.sin(a));
+      if (zone >= 0 && on[zone]) n++;
+    }
+    // (half of them past a straight edge; frayed by up to half a metre or so)
+    if (n === 16) return 1;
+    const fray = this.maskNoise.fbm(x / 1.7 - 97, z / 1.7 + 41, 2) * 0.4;
+    return smoothstep(0, 1, Math.max(0, (n / 16 - 0.5) * 2 + fray));
+  }
+
   /** A bald spot of the grass carpet at (x, z): no grass there (also the grass ring's, world/grass-ring.ts). */
   baldAt(x: number, z: number): boolean {
-    const level = this.ctx.grassCover?.bald ?? BALD_THRESHOLD;
+    const level = this.thinning.bald ?? BALD_THRESHOLD;
     return this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > level;
   }
 
@@ -1279,7 +1311,7 @@ export class ScatterField {
         ? pts.length / 2
         : Math.round(
             (rule.density *
-              (grassy ? GRASS_X * (this.ctx.grassCover?.density ?? 1) : 1) *
+              (grassy ? GRASS_X * (this.thinning.density ?? 1) : 1) *
               area) /
               1000 +
               rng.gauss() * 0.5,

@@ -12,6 +12,8 @@ export interface TerrainScope {
   season: Season;
   /** The GPU draws the grass (engine/gpu/grass.ts): the world scatters none and answers `grass` tiles. */
   gpuGrass?: boolean;
+  /** The page's `shaderGrass()` (world/shader-grass.ts). */
+  shaderGrass?: boolean;
 }
 
 export type TerrainJob = { id: number; scope: TerrainScope } & (

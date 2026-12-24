@@ -62,7 +62,7 @@ import {
 export const CROP_LIGHT = vec3(1.25, 1.32, 1.55);
 const GREEN_LIGHT = vec3(1.75, 1.48, 1.85);
 
-/** How far a tip hangs over its root at most, in its height. */
+/** How far a tip hangs over its root, in its height (a few on uneven ground further). */
 const HANG = 0.3;
 /** The tallest tall grass reckoned with, in its mean height: the odd stem is taller, and loses its tip. */
 const TALLEST = 0.98;

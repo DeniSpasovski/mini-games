@@ -134,6 +134,7 @@ export const petralicaMap: MapDef = {
   grassCover: {
     density: 0.85,
     bald: 0.3,
+    cards: {},
     mown: 1.5,
     turf: { height: 0.14, cover: 0.8, tufts: 0.45, shade: 0.55 },
     mix: {
