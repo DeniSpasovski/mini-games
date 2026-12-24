@@ -42,6 +42,7 @@ import {
   WIDE_WINDOW,
 } from '../../world/gpu-grass-field';
 import { PATCH, VALUE } from '../../world/meadow-patches';
+import { SHADER_GRASS } from '../../world/shader-grass';
 import {
   CELLS,
   GRASS_SHEET,
@@ -276,7 +277,16 @@ export function sward(p: V2, g: Footing, away: F): V4 {
 
   return Fn(() => {
     const out = vec4(0).toVar();
-    const shown = smoothstep(range.x, range.y, away)
+    // (the cards' share c falls evenly over the strip: with 1 - c² of the ground's grass, the two together hide about as
+    // much of the ground as either alone; a plain cross-fade left a thin belt)
+    const cards = float(1)
+      .sub(clamp(away.sub(range.x).div(range.y.sub(range.x)), 0, 1))
+      .toVar();
+    const shown = (
+      SHADER_GRASS
+        ? smoothstep(range.x, range.y, away)
+        : float(1).sub(cards.mul(cards))
+    )
       .mul(float(1).sub(smoothstep(range.z, range.w, away)))
       .toVar();
     If(shown.greaterThan(0), () => {
