@@ -87,12 +87,14 @@ import {
   hairpinSurface,
   hairpinAsphalt,
 } from './hairpin-islands';
+import { buildPicnic, PICNIC_AREAS, picnicColliders } from './picnic';
 import {
   buildRestaurant,
   RESTAURANT_AREAS,
   RESTAURANT_TREES,
   restaurantColliders,
 } from './restaurant';
+import { YARD_PLANTS } from './restaurant-yard';
 import { buildLookout, buildRuins, ruinsLayout } from './outposts';
 import { buildSrednoChurch, NAVE_X0 } from './sredno-church';
 import {
@@ -124,10 +126,21 @@ import {
 import { gapAsphalt, lotAsphalt, LotTarmac } from './gap-asphalt';
 import {
   buildParkHouses,
+  INN_SITE,
+  INN_TREES,
   PARK_HOUSE_AREAS,
   PARK_HOUSE_IDS,
   parkHouseColliders,
 } from './park-houses';
+import {
+  buildStopIsland,
+  STOP_AREAS,
+  STOP_IDS,
+  STOP_PLANTS,
+  stopColliders,
+  stopGround,
+  stopSurface,
+} from './stop-island';
 import {
   buildFinishCorner,
   FINISH_CORNER_AREAS,
@@ -135,6 +148,7 @@ import {
   finishCornerColliders,
   onFinishCorner,
 } from './finish-corner';
+import { longCracks } from './cracks';
 import { buildStation } from './station';
 import {
   START_LOT_SLABS,
@@ -158,6 +172,8 @@ import {
 import {
   buildFinishHuts,
   HUT_AREAS,
+  HUT_PLANTS,
+  hutSurface,
   HUT_IDS,
   hutColliders,
 } from './finish-huts';
@@ -521,6 +537,9 @@ export const outpostsLandmark = landmark({
 /** The two car parks (Sredno Vodno at the finish, Vidikovec at the hairpin) and the flagpole of the first. */
 /** The Sredno lots' asphalt, gathered by `build` for `meshes`. */
 let srednoTarmac = new LotTarmac();
+let plazaTarmac = new LotTarmac();
+/** The old car parks' asphalt over the road's tile: paler and warmer. */
+const LOT_TINT = [1.02, 0.97, 0.87] as const;
 
 export const carParksLandmark = landmark({
   id: 'vodno-car-parks',
@@ -631,7 +650,8 @@ export const carParksLandmark = landmark({
       ground.height(x, z),
     ),
   meshes: () => [
-    srednoTarmac.mesh('sredno lots asphalt', 'road_tarmac_plain_junction'),
+    // (warmer and paler than the road, and next to no cracks in the tile: they are drawn, so none repeats)
+    srednoTarmac.mesh('sredno lots asphalt', 'road_tarmac_junction', LOT_TINT),
   ],
   build: (at, ground, world) => {
     srednoTarmac = new LotTarmac();
@@ -672,6 +692,17 @@ export const carParksLandmark = landmark({
         const [wx, wz] = toWorld(lot.site, x, z);
         return ground(wx, wz) - base;
       };
+      if (lot === SREDNO || lot === SREDNO_BUS) {
+        const [z0, z1] = lot === SREDNO ? SREDNO_BANDS.top : SREDNO_BANDS.low;
+        longCracks(
+          l,
+          [-60, LOT_WEST_X, z0, z1],
+          (x, z) => onLot(lot, ...toWorld(lot.site, x, z)),
+          (x, z) => gy(x, z) + SLAB + 0.02,
+          lot === SREDNO ? 70 : 32,
+          lot === SREDNO ? 4287 : 4368,
+        );
+      }
       if (lot === SREDNO_BUS) continue;
       // The hikers' lot: bay lines only (its walls, lamps and sign: trail-lot.ts).
       if (lot === TRAIL) {
@@ -713,13 +744,41 @@ export const finishCornerLandmark = landmark({
   build: buildFinishCorner,
 });
 
-/** The park's small houses at the finish: the timber stalls, the garden restaurant, a hut, the bus stop (park-houses.ts). */
+/** The park's small houses at the finish: the timber stalls, the garden restaurant, a hut (park-houses.ts). */
 export const parkHousesLandmark = landmark({
   id: 'vodno-park-houses',
   areas: PARK_HOUSE_AREAS,
   replaces: (b) => PARK_HOUSE_IDS.has(b.id),
   colliders: (g) => parkHouseColliders((x, z) => g.height(x, z)),
+  plants: INN_TREES.map(([asset, x, z, scale]) => ({
+    asset,
+    site: INN_SITE,
+    x,
+    z,
+    scale,
+  })),
   build: buildParkHouses,
+});
+
+/** The picnic wood beside the finish car park: shelters, tables, the stone path, the stalls' parasols (picnic.ts). */
+export const picnicLandmark = landmark({
+  id: 'vodno-picnic',
+  areas: PICNIC_AREAS,
+  colliders: (g) => picnicColliders((x, z) => g.height(x, z)),
+  build: (at, ground) =>
+    buildPicnic(at(SREDNO_LOT, 'picnic'), groundIn(SREDNO_LOT, ground)),
+});
+
+/** The bus stop on the lower Sredno lot: the shelter, the kiosk and the log pavilion on their grass triangle (stop-island.ts). */
+export const stopIslandLandmark = landmark({
+  id: 'vodno-stop-island',
+  areas: STOP_AREAS,
+  replaces: (b) => STOP_IDS.has(b.id),
+  colliders: (g) => stopColliders((x, z) => g.height(x, z)),
+  plants: STOP_PLANTS,
+  surfaceAt: stopSurface,
+  groundOverride: (g) => stopGround((x, z) => g.height(x, z)),
+  build: buildStopIsland,
 });
 
 /** The restaurant beside the Sredno church (it replaces OSM building 3974), its plaza and the cedars round it. */
@@ -727,19 +786,28 @@ export const restaurantLandmark = landmark({
   id: 'vodno-restaurant',
   areas: RESTAURANT_AREAS,
   colliders: (g) => restaurantColliders((x, z) => g.height(x, z)),
-  plants: RESTAURANT_TREES.map(([asset, x, z, scale]) => ({
+  plants: [...RESTAURANT_TREES, ...YARD_PLANTS].map(([asset, x, z, scale]) => ({
     asset,
     site: RESTAURANT,
     x,
     z,
     scale,
   })),
+  meshes: () => [
+    plazaTarmac.mesh(
+      'restaurant plaza asphalt',
+      'road_tarmac_junction',
+      LOT_TINT,
+    ),
+  ],
   build: (at, ground) => {
-    const base = ground(RESTAURANT.x, RESTAURANT.z);
-    buildRestaurant(at(RESTAURANT, 'restaurant'), (x, z) => {
-      const [wx, wz] = toWorld(RESTAURANT, x, z);
-      return ground(wx, wz) - base;
-    });
+    plazaTarmac = new LotTarmac();
+    const l = at(RESTAURANT, 'restaurant');
+    buildRestaurant(
+      l,
+      (x, z) => ground(...toWorld(RESTAURANT, x, z)) - l.baseY,
+      plazaTarmac.face(RESTAURANT, l.baseY),
+    );
   },
 });
 
@@ -1555,10 +1623,12 @@ export const cornerHouseLandmark = landmark({
     buildCornerHouse(at(CORNER_SITE, 'corner-house'), ground),
 });
 
-/** The hikers' hut, the restaurant and the beer garden across the road from the finish (finish-huts.ts). */
+/** The hikers' houses across the road from the finish and the lane in front of them (finish-huts.ts). */
 export const finishHutsLandmark = landmark({
   id: 'vodno-finish-huts',
   areas: HUT_AREAS,
+  plants: HUT_PLANTS,
+  surfaceAt: hutSurface,
   replaces: (b) => HUT_IDS.has(b.id),
   colliders: (g) => hutColliders((x, z) => g.height(x, z)),
   build: (at, ground) => buildFinishHuts(at, ground),
@@ -1616,9 +1686,11 @@ export const VODNO_LANDMARKS: Landmark[] = [
   summitLandmark,
   nereziLandmark,
   outpostsLandmark,
+  stopIslandLandmark,
   carParksLandmark,
   finishCornerLandmark,
   parkHousesLandmark,
+  picnicLandmark,
   restaurantLandmark,
   gateLandmark,
   startBlocksLandmark,

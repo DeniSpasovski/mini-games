@@ -89,7 +89,8 @@ import {
   FINISH_CORNER_PAVING,
 } from './landmarks/finish-corner';
 import { PARK_HOUSE_PADS } from './landmarks/park-houses';
-import { HUT_PADS } from './landmarks/finish-huts';
+import { PICNIC_PADS } from './landmarks/picnic';
+import { HUT_LAWN, HUT_PADS } from './landmarks/finish-huts';
 import { FINISH, ROAD_LENGTH, START, vodnoStages } from './stages';
 
 /**
@@ -731,9 +732,10 @@ export const vodnoBase: MapDef = {
       ...HUT_PADS,
       FINISH_CORNER_PAD,
       ...PARK_HOUSE_PADS,
+      ...PICNIC_PADS,
       HALL_PAD,
     ],
-    lawns: [...LAWNS, FINISH_CORNER_LAWN],
+    lawns: [...LAWNS, FINISH_CORNER_LAWN, HUT_LAWN],
     dryGround: START_DRY,
     meshSink: LOT_MESH_SINK,
   },
@@ -1794,6 +1796,8 @@ export const vodnoBase: MapDef = {
     'vodno-summit',
     'vodno-nerezi',
     'vodno-outposts',
+    // (before the car parks: its grass lies over the lower lot)
+    'vodno-stop-island',
     'vodno-car-parks',
     'vodno-restaurant',
     'vodno-gate',
@@ -1808,6 +1812,7 @@ export const vodnoBase: MapDef = {
     'vodno-finish-huts',
     'vodno-finish-corner',
     'vodno-park-houses',
+    'vodno-picnic',
     'vodno-start-site',
     'vodno-graffiti-wall',
     'vodno-roadside-gazebo',
