@@ -252,8 +252,8 @@ export interface ScatterChunk {
 }
 
 /**
- * A generated chunk. Its solid shapes are made when they are first asked for: only the chunks round the car ever are, and
- * a forest stage's trees have a million of them, which the browser would walk at every major garbage collection.
+ * A generated chunk. Its solid shapes are made when they are first asked for (round the car, along the road for a
+ * replay's cameras): a forest stage's trees have a million, which the browser would walk at every major garbage collection.
  */
 class Chunk implements ScatterChunk {
   private solid?: StaticCollider[];
