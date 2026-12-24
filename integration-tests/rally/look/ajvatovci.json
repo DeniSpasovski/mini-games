@@ -2,10 +2,10 @@
   "node": 24,
   "length": 4458.44,
   "road": {
-    "Mesh": "70 meshes 71344 tris 4675866f376ec1bb",
+    "Mesh": "70 meshes 71424 tris 158fe7330bdbf85f",
     "barriers": "56 meshes 481854 tris 89a3ee3e063a50d2",
     "bridges": "90 meshes 52162 tris 0d1a749538dddf6a",
-    "hilltop": "8 meshes 52645 tris 8486b333a25af43b",
+    "hilltop": "8 meshes 52629 tris e9ac71664fc29dde",
     "mudTracks": "87 meshes 121556 tris 12be145e937104fd",
     "net": "682 meshes 4628869 tris 4d85b618270bfa6b",
     "paths": "189 meshes 1912 tris 72bb041d2018bf60",

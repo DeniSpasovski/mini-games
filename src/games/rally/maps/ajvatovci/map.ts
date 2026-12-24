@@ -18,7 +18,7 @@ import horizon from './horizon.json';
 import villageTrees from './village-trees.json';
 import { ajvatovciInfo as info } from './info';
 import { HILLTOP_FLATS, HILLTOP_PADS } from './hilltop';
-import { inPolygon, PARKING } from './hilltop/yard';
+import { GATES, inPolygon, PARKING } from './hilltop/yard';
 import { STATION_FLAT } from './station';
 import { fieldLinkPads, fieldLotPad, startLotPad } from './service-park';
 import { startRowPads } from './start-row';
@@ -713,6 +713,8 @@ export const ajvatovciBase: MapDef = {
   road: {
     width: 6,
     shoulder: 1.1,
+    // The road's own asphalt up to the monastery gate, 4 m past the end of the route.
+    pavedTo: { to: [GATES[0].x, GATES[0].z], across: [0.924, 0.382] },
     ditch: 0.3,
     // Farmland is not a lawn: a bumpy verge, the ditch's spoil and the plough's ridge on the field side, the ditch silted
     // or dug out along the road, the inside of the hairpins worn down; from the canal bridge on (the kerbed street before).

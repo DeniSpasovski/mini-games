@@ -1102,6 +1102,12 @@ export interface RoadDef {
    * every sample up to the old end stays exactly where it was (world/road.ts; `Road.runoutFrom`).
    */
   runout?: [number, number][];
+  /**
+   * The stage road's asphalt carries on past its last point to `to` (a gate the road ends a few metres short of),
+   * ending along `across` (the gate's line, pointing left of travel). Drawn only: no driving line, length or physics
+   * (a landmark says the paving is tarmac). Ignored by a stage that does not end within 10 m of `to`.
+   */
+  pavedTo?: { to: [number, number]; across: [number, number] };
   /** Default road width (m). */
   width: number;
   /** Loose gravel verge each side (m). */

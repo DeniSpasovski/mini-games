@@ -947,6 +947,37 @@ function stageSides(world: World): { l: Float64Array; r: Float64Array } {
   return { l, r: l };
 }
 
+/**
+ * The rows that draw the road's asphalt on past its last sample to `RoadDef.pavedTo`, about 1 m apart: the line eased
+ * onto the target, its direction turned until the last row lies along `across`.
+ */
+function pavedOn(world: World): RoadSample[] {
+  const def = world.map.road.pavedTo;
+  const end = world.road.samples[world.road.samples.length - 1];
+  if (!def) return [];
+  const [x, z] = def.to;
+  const length = Math.hypot(x - end.x, z - end.z);
+  if (length > 10) return [];
+  // (left = (tz, -tx): the tangent whose left is `across`)
+  const [ax, az] = def.across;
+  const a = Math.hypot(ax, az);
+  const rows = Math.ceil(length);
+  return Array.from({ length: rows }, (_, i) => {
+    const t = (i + 1) / rows;
+    const tx = end.tx + (-az / a - end.tx) * t;
+    const tz = end.tz + (ax / a - end.tz) * t;
+    const l = Math.hypot(tx, tz);
+    return {
+      ...end,
+      x: end.x + (x - end.x) * t,
+      z: end.z + (z - end.z) * t,
+      dist: end.dist + length * t,
+      tx: tx / l,
+      tz: tz / l,
+    };
+  });
+}
+
 /** The stage road ribbon, one mesh per segment, and the dirt fade at its surface changes. */
 function* stageRoadJob(world: World, group: Group): Generator<void> {
   const lines = filledStageLines(world);
@@ -1009,8 +1040,11 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
   const tWear = performance.now();
   const wear = stageRoadWear(world, line);
   roadJobMs.wear = performance.now() - tWear;
+  // (the last segment also draws the asphalt past the road's end; what the road carries per sample holds its last value)
+  const last = samples.length - 1;
+  const rowsAt = [...samples, ...pavedOn(world)];
   for (const [si, start] of starts.entries()) {
-    const end = starts[si + 1] ?? samples.length - 1;
+    const end = starts[si + 1] ?? rowsAt.length - 1;
     const rows = end - start + 1;
     const segTex = ribbonSurface(world, samples[start].dist).texture;
     // (+ two skirt vertices per row after the grid: the slab's chamfer down into the verge on each side)
@@ -1028,7 +1062,8 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     // (`?lines=shader`, dev only: the network's stage lines drawn by this ribbon's shader; road distance + 1, lateral)
     const sl = lines ? new Float32Array(nv * 2) : null;
     for (let r = 0; r < rows; r++) {
-      const s = samples[start + r];
+      const s = rowsAt[start + r];
+      const i = Math.min(start + r, last);
       const onBridge = !!world.road.bridgeAt(s.dist);
       // (a lane laid with the stage road beside its edge - the road widening at a channelised junction, `stageTarmac`:
       // the edge band, its line and dusty rim fade into the junction asphalt)
@@ -1036,7 +1071,7 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
       // left = (tz, -tx)
       for (let c = 0; c < cols; c++) {
         // (this column's side: + left)
-        const hw = ACROSS[c] >= 0 ? sides.l[start + r] : sides.r[start + r];
+        const hw = ACROSS[c] >= 0 ? sides.l[i] : sides.r[i];
         const lat = ACROSS[c] * hw;
         const x = s.x + s.tz * lat;
         const z = s.z - s.tx * lat;
@@ -1063,13 +1098,12 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
         // Gravel: metres across from the line cars drive (+ left), to the road's edge, and how far the line cuts into
         // the bend, for the wheel tracks and the loose gravel (world/gravel-road.ts).
         if (grX) {
-          grX[v * 3] = lat - line[start + r];
+          grX[v * 3] = lat - line[i];
           grX[v * 3 + 1] = hw - Math.abs(lat);
-          grX[v * 3 + 2] = line[start + r];
+          grX[v * 3 + 2] = line[i];
         }
         // Rally wear: metres left of the centre, half width, driven line; dirt left / right, rubber, mud (0..255).
         if (rwA && rwB) {
-          const i = start + r;
           rwA[v * 3] = lat;
           rwA[v * 3 + 1] = hw;
           rwA[v * 3 + 2] = line[i];
@@ -1124,13 +1158,14 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     // The slab's skirts (world/road-slab.ts): from each edge column out and SKIRT_DEPTH down, the normal leaning out (on
     // a bridge deck, where the slab fades out, a lip straight down with the edge's own attributes).
     for (let r = 0; r < rows; r++) {
-      const s = samples[start + r];
+      const s = rowsAt[start + r];
+      const i = Math.min(start + r, last);
       const onBridge = !!world.road.bridgeAt(s.dist);
       for (const side of [-1, 1]) {
         const e = r * cols + (side < 0 ? 0 : cols - 1);
         const k = rows * cols + r * 2 + (side < 0 ? 0 : 1);
         const top = pos[e * 3 + 1];
-        const hw = side < 0 ? sides.r[start + r] : sides.l[start + r];
+        const hw = side < 0 ? sides.r[i] : sides.l[i];
         const lat = side * (hw * STAGE_EDGE + SKIRT_W);
         let x = onBridge ? pos[e * 3] : s.x + s.tz * lat;
         let z = onBridge ? pos[e * 3 + 2] : s.z - s.tx * lat;
@@ -1162,9 +1197,9 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
         }
         if (grX) for (let i = 0; i < 3; i++) grX[k * 3 + i] = grX[e * 3 + i];
         if (rwA && rwB) {
-          for (let i = 0; i < 3; i++) rwA[k * 3 + i] = rwA[e * 3 + i];
-          for (let i = 0; i < 4; i++) rwB[k * 4 + i] = rwB[e * 4 + i];
-          for (let i = 0; i < 2; i++) rwC![k * 2 + i] = rwC![e * 2 + i];
+          for (let n = 0; n < 3; n++) rwA[k * 3 + n] = rwA[e * 3 + n];
+          for (let n = 0; n < 4; n++) rwB[k * 4 + n] = rwB[e * 4 + n];
+          for (let n = 0; n < 2; n++) rwC![k * 2 + n] = rwC![e * 2 + n];
         }
       }
     }

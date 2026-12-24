@@ -420,8 +420,8 @@ export const PARKING: [number, number][] = [
 ];
 
 /**
- * The asphalt between the end of the stage road and the gate: it starts on the road, at the road's width
- * (the road ends 4 m short of the gate), and widens to the gate's opening. No junction barriers / marshals.
+ * The paving between the end of the stage road and the gate (tarmac underfoot; drawn as the road's own asphalt,
+ * `RoadDef.pavedTo`): from the road, at its width, to the gate's opening. No junction barriers / marshals.
  */
 export const FORECOURT: [number, number][] = [
   [1535.5, -553.5],
