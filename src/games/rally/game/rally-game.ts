@@ -12,7 +12,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { urlParam } from '../engine/url-param';
-import { StatsOverlay } from '../../../shared/stats-overlay';
+import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
 import { seconds, track, type EventParams } from '../../../shared/analytics';
 import gameManifest from '../game.json';
 import { CarModel } from '../cars/shared/car-model';
@@ -2344,12 +2344,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       worst = Math.max(worst, performance.now() - f0);
     }
     waitForGpu(gl);
-    const info = this.renderer.info.render;
     return {
       msPerFrame: (performance.now() - t0) / frames,
       worstMs: worst,
-      calls: info.calls,
-      triangles: info.triangles,
+      ...drawnBy(this.renderer),
     };
   }
 

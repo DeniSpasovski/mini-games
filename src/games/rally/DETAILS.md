@@ -1156,7 +1156,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **Lost WebGL context or WebGPU device** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
   far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
-- **WebGPU** (`?renderer=webgpu`, `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
+- **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): cards a
   compute pass places up to 135 m away (`grass.ts`), past them the terrain's own shader up to 1 km (`sward.ts`). Trees: `trees/gpu/`
   (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.

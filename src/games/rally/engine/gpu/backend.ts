@@ -85,7 +85,7 @@ import {
 } from './world';
 
 /**
- * The WebGPU renderer (`?renderer=webgpu`, engine/gpu/switch.ts): three's `WebGPURenderer` with the game's materials,
+ * The WebGPU renderer (engine/gpu/switch.ts): three's `WebGPURenderer` with the game's materials,
  * lights, fog and colour grade. It is typed as the `WebGLRenderer` the rest of the game knows; what it has no counterpart
  * for (the GL context, `capabilities`, `extensions`) is behind `isGpu` / `glOf`.
  */
@@ -254,6 +254,9 @@ function make(
   ] as const)
     tones.set(k, graded(f as unknown as Tone));
   (r as unknown as { library: unknown }).library = lib;
+  // No device: `init` fails, and the page takes `WebGLRenderer` (`prepareRenderer`).
+  if (RENDERER === 'webgpu')
+    (r as unknown as { _getFallback: unknown })._getFallback = null;
   return r;
 }
 

@@ -6,6 +6,7 @@ import type {
   Sphere,
   WebGLRenderer,
 } from 'three';
+import { drawnBy } from '../../../shared/stats-overlay';
 import { glOf } from './gpu/switch';
 
 /**
@@ -115,10 +116,7 @@ export function probeScene(
   const ext = gl?.getExtension('WEBGL_debug_renderer_info');
   return {
     gpu: gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '?',
-    info: {
-      calls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
-    },
+    info: drawnBy(renderer),
     groups,
     assets: [...assets]
       .map(([name, a]) => ({ name, ...a }))
