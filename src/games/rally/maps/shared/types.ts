@@ -405,7 +405,13 @@ export interface BuildingLot {
    * Walls and roofs (the city's 3-D model, or a pitched roof fitted to the lidar): polygons of flat x, z, h in
    * decimetres, x / z from the footprint centre, h from the building's lowest ground.
    */
-  shape?: { walls: number[][]; roofs: number[][]; pitched?: boolean };
+  shape?: {
+    walls: number[][];
+    roofs: number[][];
+    pitched?: boolean;
+    /** Each dormer's front and cheeks, as `walls` (its roof is in `roofs`). */
+    dormers?: number[][][];
+  };
 }
 
 /** A building placed from a real footprint (oriented rectangle). */
@@ -1665,6 +1671,8 @@ export interface ScatterRule {
    * right; within the road query's reach).
    */
   along?: [number, number, (1 | -1)?][];
+  /** Only inside one of these world polygons (flat x, z pairs): a wood or thicket traced from the references. */
+  within?: number[][];
   /** Max terrain slope (1 - normal.y), e.g. 0.3. */
   maxSlope?: number;
   /** Min terrain slope (1 - normal.y): only on steep ground (crags, rocks on a scarp). */

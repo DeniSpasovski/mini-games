@@ -194,6 +194,39 @@ function assetVariants(asset: string): number {
     : getAssetMeta(asset).variants;
 }
 
+/** (x, z) inside one of the polygons (flat x, z pairs; even-odd ray cast). */
+function isWithin(polys: number[][], x: number, z: number): boolean {
+  return polys.some((p) => {
+    let inside = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
+      if (
+        p[i + 1] > z !== p[j + 1] > z &&
+        x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]
+      )
+        inside = !inside;
+    return inside;
+  });
+}
+
+/** The box of one of the polygons reaches the square of side `s` at (x0, z0). */
+function reaches(
+  polys: number[][],
+  x0: number,
+  z0: number,
+  s: number,
+): boolean {
+  return polys.some((p) => {
+    const xs = p.filter((_, i) => i % 2 === 0);
+    const zs = p.filter((_, i) => i % 2 === 1);
+    return (
+      Math.min(...xs) <= x0 + s &&
+      Math.max(...xs) >= x0 &&
+      Math.min(...zs) <= z0 + s &&
+      Math.max(...zs) >= z0
+    );
+  });
+}
+
 function assetSolid(asset: string): boolean {
   return isTreeType(asset)
     ? variantInfo(speciesOfType(asset).name, 0).capsules.length > 0
@@ -766,6 +799,7 @@ export class ScatterField {
       const rule = this.rules[ri];
       if (!isTreeType(rule.asset) || rule.rows || rule.density <= 0) continue;
       if (rule.maxRoadDist !== undefined) continue;
+      if (rule.within && !isWithin(rule.within, x, z)) continue;
       const cover = this.coverMasks.get(rule);
       if (cover && lc && (zone < 0 || !cover[zone])) continue;
       if (rule.mask) {
@@ -935,6 +969,8 @@ export class ScatterField {
       // A rule for stretches of the stage road (`along`): only in the chunks beside them.
       const beside = this.alongChunksOf(rule);
       if (beside && !beside.has(key(cx, cz))) continue;
+      // A rule for traced areas (`within`): only in the chunks they reach.
+      if (rule.within && !reaches(rule.within, x0, z0, cs)) continue;
       // A rule kept near the stage road (the boosted grass, wood bands): not in chunks well beyond its reach.
       if (
         rule.maxRoadDist !== undefined &&
@@ -979,6 +1015,7 @@ export class ScatterField {
           const zone = lc.zoneAt(x, z);
           if (zone < 0 || !coverMask[zone]) continue;
         }
+        if (rule.within && !isWithin(rule.within, x, z)) continue;
         if (rule.crop && this.ctx.cropAt?.(x, z) !== rule.crop) continue;
         if (rule.fieldEdge) {
           const e = this.ctx.fieldEdgeAt?.(x, z);

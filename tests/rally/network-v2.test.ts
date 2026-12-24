@@ -1075,6 +1075,40 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
           const d = world.gen.meshHeight(x, z) - h;
           if (d > TERRAIN_OVER) fail('plaza', `(${x}, ${z}) +${d.toFixed(2)}`);
         }
+    // the survey's street paving, as the 1 m terrain cells are drawn (their corners' heights, bilinear between): a
+    // corner just outside its outline must not stand a tooth of grass up through it
+    for (const u of net.under) {
+      const corner = new Map<string, number>();
+      const at = (x: number, z: number) => {
+        const k = `${x} ${z}`;
+        let v = corner.get(k);
+        if (v === undefined) corner.set(k, (v = world.gen.meshHeight(x, z)));
+        return v;
+      };
+      for (let x = Math.floor(u.minX); x < u.maxX; x++)
+        for (let z = Math.floor(u.minZ); z < u.maxZ; z++)
+          for (const [fx, fz] of [
+            [0.25, 0.25],
+            [0.75, 0.25],
+            [0.25, 0.75],
+            [0.75, 0.75],
+          ]) {
+            const h = field.underDrawn(x + fx, z + fz);
+            if (h === undefined) continue;
+            n++;
+            const drawn =
+              (at(x, z) * (1 - fx) + at(x + 1, z) * fx) * (1 - fz) +
+              (at(x, z + 1) * (1 - fx) + at(x + 1, z + 1) * fx) * fz;
+            const over = drawn - h;
+            // (metres over it: paving under a deck or behind a wall, not a tooth)
+            if (over <= TERRAIN_OVER || over >= 1.5) continue;
+            // (The Jackie's parkway interchange past the finish: banks between roads stacked at several levels)
+            if (x > 2900 && z < -1900) continue;
+            fail('street', `(${x + fx}, ${z + fz}) +${over.toFixed(2)}`);
+          }
+    }
+    // (a stray quarter of a cell or two at a wall's end is no tooth to see)
+    if ((found.street?.length ?? 0) <= 3) delete found.street;
     const kinds = Object.entries(found);
     if (process.env.FOUND_OUT)
       writeFileSync(process.env.FOUND_OUT, JSON.stringify(found));
