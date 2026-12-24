@@ -23,6 +23,8 @@ export interface ArmGeo {
   swR: number;
   /** Kerb return radius at this arm's corners (m). */
   radius: number;
+  /** A wide sweeping corner (`NetworkDef.sweepingCorners`): its arc in short steps. */
+  sweeping?: boolean;
   /** Longest cut allowed (m). */
   maxCut: number;
   /** Result: distance from the node where the arm's own surface stops. */
@@ -269,7 +271,7 @@ export function junctionOutline(arms: ArmGeo[]): {
       const p1 = edgePt(b, -1, us);
       const c = edgePt(a, 1, g.t);
       if (ts < a.cut - 0.05) path.push(p0);
-      path.push(...bezier(p0, c, p1, 7));
+      path.push(...bezier(p0, c, p1, a.sweeping ? 18 : 7));
       if (us < b.cut - 0.05) path.push(p1);
     } else if (g.kind === 'outer' && g.t !== undefined) {
       path.push(edgePt(a, 1, g.t));

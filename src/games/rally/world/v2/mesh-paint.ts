@@ -283,6 +283,126 @@ export function aerialLines(net: Network, field: NetField, tiles: Tiles): void {
       paintLine(tiles, surf, p[k], p[k + 1], p[k + 2], p[k + 3], 0.12, false);
 }
 
+/** Points on a corner's line at most this far apart (m), and its width. */
+const CORNER_STEP = 0.6;
+const CORNER_W = 0.13;
+
+/** The edge lines round a junction's corners, from one arm's to the next one's (`Template.cornerLines`). */
+export function cornerLines(field: NetField, j: Junction, tiles: Tiles): void {
+  if (j.mouth || !j.arms.some((a) => a.way.tpl.cornerLines)) return;
+  const n = j.poly.length / 2;
+  const at = (k: number): [number, number] => {
+    const q = (((k % n) + n) % n) * 2;
+    return [j.poly[q], j.poly[q + 1]];
+  };
+  const nearest = ([x, z]: [number, number]) => {
+    let best = 0;
+    for (let k = 1; k < n; k++) {
+      const [ax, az] = at(k);
+      const [bx, bz] = at(best);
+      if (Math.hypot(ax - x, az - z) < Math.hypot(bx - x, bz - z)) best = k;
+    }
+    return best;
+  };
+  /** Where an arm's paving and its line end at the junction, on its left (1) or right (-1) going out. */
+  const side = (a: Junction['arms'][number], out: 1 | -1) => {
+    const w = a.way;
+    const fr = frameAt(w, a.atEnd ? w.al.length - w.cut1 : w.cut0);
+    const sg = a.atEnd ? -out : out;
+    const line = w.sec.paint.find((p) => !p.dash && p.t * sg > 0.5);
+    if (!line) return undefined;
+    const edge =
+      (sg > 0 ? w.sec.paveL : w.sec.paveR) *
+      scaleAt(w, fr.i, fr.f, sg > 0 ? 0 : 1);
+    const [x, z] = lat(fr, sg * edge);
+    // (its own line stops 1.5 m short of the junction, `wayPaint`)
+    const into = a.atEnd ? -1.5 : 1.5;
+    const [lx, lz] = lat(fr, line.t);
+    return {
+      corner: [x, z] as [number, number],
+      from: [lx + fr.tx * into, lz + fr.tz * into] as [number, number],
+      inset: edge - Math.abs(line.t),
+    };
+  };
+  const angle = (a: Junction['arms'][number]) => Math.atan2(a.dz, a.dx);
+  const arms = [...j.arms].sort((a, b) => angle(a) - angle(b));
+  arms.forEach((a, i) => {
+    const b = arms[(i + 1) % arms.length];
+    // (left of an arm going out is (dz, -dx): the corner towards the next arm round is on its right)
+    const p = side(a, -1);
+    const q = side(b, 1);
+    if (!p || !q || a === b) return;
+    const [k0, k1] = [nearest(p.corner), nearest(q.corner)];
+    /** The outline's points from the one corner to the other, one way round or the other. */
+    const run = (step: 1 | -1) => {
+      const steps = ((((k1 - k0) * step) % n) + n) % n;
+      return Array.from({ length: steps + 1 }, (_, q) => at(k0 + q * step));
+    };
+    const length = (pts: [number, number][]) =>
+      pts.reduce(
+        (l, [x, z], k) =>
+          k ? l + Math.hypot(x - pts[k - 1][0], z - pts[k - 1][1]) : 0,
+        0,
+      );
+    const [r0, r1] = [run(1), run(-1)];
+    const edge = length(r0) < length(r1) ? r0 : r1;
+    const total = length(edge) || 1;
+    // The line: the paving's edge moved in, from the one arm's inset to the other's.
+    const mid = [j.nodes[0].x, j.nodes[0].z];
+    const line: [number, number][] = [p.from];
+    let s = 0;
+    edge.forEach(([x, z], k) => {
+      const [ax, az] = edge[Math.max(0, k - 1)];
+      const [bx, bz] = edge[Math.min(edge.length - 1, k + 1)];
+      s += k ? Math.hypot(x - ax, z - az) : 0;
+      const l = Math.hypot(bx - ax, bz - az);
+      if (l < 1e-6) return;
+      const inset = p.inset + ((q.inset - p.inset) * s) / total;
+      const [nx, nz] = [(bz - az) / l, -(bx - ax) / l];
+      const sg = (mid[0] - x) * nx + (mid[1] - z) * nz > 0 ? 1 : -1;
+      line.push([x + nx * inset * sg, z + nz * inset * sg]);
+    });
+    line.push(q.from);
+    paintBand(field, j, line, tiles);
+  });
+}
+
+/** A white band along a line over a junction's paving. */
+function paintBand(
+  field: NetField,
+  j: Junction,
+  line: [number, number][],
+  tiles: Tiles,
+): void {
+  const pts: [number, number][] = [line[0]];
+  for (const [x, z] of line.slice(1)) {
+    const [px, pz] = pts[pts.length - 1];
+    const l = Math.hypot(x - px, z - pz);
+    if (l < 0.05) continue;
+    const n = Math.ceil(l / CORNER_STEP);
+    for (let k = 1; k <= n; k++)
+      pts.push([px + ((x - px) * k) / n, pz + ((z - pz) * k) / n]);
+  }
+  const acc = tiles.at('paint', j.nodes[0].x, j.nodes[0].z);
+  let v = 0;
+  let prev: [number, number] | undefined;
+  pts.forEach(([x, z], k) => {
+    const [ax, az] = pts[Math.max(0, k - 1)];
+    const [bx, bz] = pts[Math.min(pts.length - 1, k + 1)];
+    const d = Math.hypot(bx - ax, bz - az) || 1;
+    const nx = ((bz - az) / d) * (CORNER_W / 2);
+    const nz = (-(bx - ax) / d) * (CORNER_W / 2);
+    if (k) v += Math.hypot(x - ax, z - az);
+    const ids = [-1, 1].map((sd, u) => {
+      const [qx, qz] = [x + nx * sd, z + nz * sd];
+      const h = field.junctionHeight(j, qx, qz);
+      return acc.v(qx, h + PAINT_LIFT, qz, u, v / PAINT_TILE, WHITE);
+    }) as [number, number];
+    if (prev) acc.idx.push(prev[0], ids[0], ids[1], prev[0], ids[1], prev[1]);
+    prev = ids;
+  });
+}
+
 /** An island's line lies this far out from its kerb (m) and is this wide. */
 const RING_OUT = 0.1;
 const RING_W = 0.14;

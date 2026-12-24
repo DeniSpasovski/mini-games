@@ -2032,6 +2032,11 @@ export interface PropPlacement {
   /** Optional variant/seed. */
   variant?: number;
   /**
+   * A tree: the number its shape, turn and size are drawn from. Without it the placed trees are counted in order, so one
+   * added later re-rolls every tree after it.
+   */
+  treeNumber?: number;
+  /**
    * A vehicle standing on its wheels: half its wheel base and half its track (m). It is pitched and rolled to the
    * ground under them (a sloping street) instead of standing level.
    */

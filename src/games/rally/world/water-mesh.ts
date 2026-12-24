@@ -14,6 +14,7 @@ import { getTexture } from '../engine/textures';
 import { addWorldUniforms } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import type { Season } from '../season';
+import type { PathNetwork } from './real-data';
 import type { World } from './world';
 
 /**
@@ -35,6 +36,8 @@ const DRIFT = 0.12;
 const CURRENT = 0.9;
 /** Vertices across a channel ribbon (depth samples: clear at the banks, deepest mid-stream). */
 const ACROSS = 4;
+/** Segments round a half disc at a channel's end. */
+const ROUND = 10;
 /** Depth given to lakes (m): their polygons have no inner vertices to sample the bed at. */
 const LAKE_DEPTH = 3;
 
@@ -79,14 +82,14 @@ export function getWaterMaterial(
     normalMap.needsUpdate = true;
     material = new MeshStandardMaterial({
       color: new Color(culvert ? 0x5a4630 : 0x26382c),
-      // (murky: a dull film of silt and scum, little of the sky in it)
-      roughness: culvert ? 0.25 : murky ? 0.6 : 0.14,
+      // (murky: a film of silt and scum, less of the sky in it)
+      roughness: culvert ? 0.25 : murky ? 0.3 : 0.14,
       metalness: 0,
       normalMap,
-      envMapIntensity: culvert ? 0.12 : murky ? 0.04 : flow ? 0.2 : 0.4,
+      envMapIntensity: culvert ? 0.12 : murky ? 0.12 : flow ? 0.2 : 0.4,
       transparent: true,
     });
-    const ns = culvert ? 0.45 : murky ? 0.07 : 0.18;
+    const ns = culvert ? 0.45 : murky ? 0.1 : 0.18;
     material.normalScale.set(ns, ns);
     material.name = culvert
       ? 'water_culvert'
@@ -150,9 +153,20 @@ export function getWaterMaterial(
           varying vec3 vWp;
           uniform float uWaterTime;
           uniform vec3 uMurkTint;
+          #ifdef WATER_MURKY
+          float wsWeed = 0.0;
+          #endif
           #ifdef CULVERT
           varying float vTurb;
           uniform float uCulvertFlow;
+          #endif`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          #ifdef WATER_MURKY
+          // Open water mirrors the sky, the weed on it is matt.
+          roughnessFactor = mix( roughnessFactor, 0.95, wsWeed );
           #endif`,
         )
         .replace(
@@ -164,10 +178,17 @@ export function getWaterMaterial(
           diffuseColor.rgb = mix( wsBed, diffuseColor.rgb * 0.8, dk );
           diffuseColor.a = smoothstep( 0.0, 0.12, vDepth ) * mix( 0.35, 1.0, dk );
           #ifdef WATER_MURKY
-          // Silt and algae: an opaque olive-brown that hides the bed and the stems below the surface.
-          vec3 wsMurk = mix( uMurkTint * 1.25, uMurkTint * 0.7, dk );
+          // Silt and algae: an opaque olive-brown that hides the bed and the stems below the surface, darker in the open
+          // water; along the banks and in rafts torn off them a mat of weed. The bank's edge is ragged.
+          float wsShore = wsVNoise( vWp.xz * 1.1 ) * 0.6 + wsVNoise( vWp.xz * 3.1 + 5.3 ) * 0.4;
+          float wsRaft = wsVNoise( vWp.xz * 0.45 + 17.0 ) * 0.55 + wsVNoise( vWp.xz * 1.7 + 3.7 ) * 0.3 + wsVNoise( vWp.xz * 6.0 ) * 0.15;
+          wsWeed = smoothstep( 0.63, 0.74, wsRaft + 0.3 * ( 1.0 - dk ) );
+          vec2 wsLp = vec2( vWp.x * 0.8 + vWp.z * 0.6, vWp.z * 0.8 - vWp.x * 0.6 );
+          float wsLeaf = wsVNoise( wsLp * 7.0 ) * 0.4 + wsVNoise( vWp.xz * 19.0 ) * 0.3 + wsVNoise( wsLp * 47.0 ) * 0.3;
+          vec3 wsMurk = uMurkTint * vec3( 0.95, 0.72, 0.85 ) * mix( 0.7, 0.3, dk );
+          wsMurk = mix( wsMurk, uMurkTint * ( 0.45 + 1.0 * wsLeaf ), wsWeed * 0.9 );
           diffuseColor.rgb = mix( diffuseColor.rgb, wsMurk, 0.92 );
-          diffuseColor.a = smoothstep( 0.0, 0.1, vDepth ) * mix( 0.9, 1.0, dk );
+          diffuseColor.a = smoothstep( 0.0, 0.08, vDepth - 0.3 * wsShore ) * mix( 0.9, 1.0, dk );
           #endif
           #ifdef CULVERT
           // Storm run-off: opaque brown-grey silt water, lighter where it is thin and where it churns.
@@ -220,7 +241,7 @@ export function getWaterMaterial(
         ? 'water-culvert-1'
         : flow
           ? murky
-            ? 'water-flow-murky-2'
+            ? 'water-flow-murky-3'
             : 'water-flow-2'
           : 'water-2';
     materials.set(key, material);
@@ -239,6 +260,21 @@ export function animateWater(scene: Scene, mat: MeshStandardMaterial): void {
   time.value = t;
   if (mat.name === 'water')
     mat.normalMap!.offset.set((t * DRIFT) / RIPPLE, (t * DRIFT * 0.6) / RIPPLE);
+}
+
+/** Another channel starts or ends where channel `ci` does at `a`. */
+function meetsEnd(net: PathNetwork, ci: number, a: number): boolean {
+  const p = { x: 0, z: 0 };
+  const q = { x: 0, z: 0 };
+  net.pointAt(ci, a, p);
+  return net.paths.some(
+    (_, i) =>
+      i !== ci &&
+      [0, net.lengths[i]].some((b) => {
+        net.pointAt(i, b, q);
+        return Math.hypot(p.x - q.x, p.z - q.z) < 1;
+      }),
+  );
 }
 
 export function* waterMeshJob(
@@ -261,6 +297,37 @@ export function* waterMeshJob(
   };
   const pt = { x: 0, z: 0 };
   const pt2 = { x: 0, z: 0 };
+  /** A half disc of water past the end of channel `ci` at `a`, deep in the middle as the ribbon. */
+  const roundEnd = (tile: Tile, ci: number, a: number) => {
+    const hw = gen.channelWaterHalfWidth(ci) * OVERLAP;
+    net!.pointAt(ci, a ? a - 2 : 2, pt2);
+    net!.pointAt(ci, a, pt);
+    const l = Math.hypot(pt.x - pt2.x, pt.z - pt2.z) || 1;
+    const [dx, dz] = [(pt.x - pt2.x) / l, (pt.z - pt2.z) / l];
+    const y = gen.channelWaterLevel(ci, a);
+    const v0 = tile.pos.length / 3;
+    const rings = ACROSS / 2;
+    for (let k = 0; k <= rings; k++)
+      for (let i = 0; i <= ROUND; i++) {
+        const t = (i / ROUND - 0.5) * Math.PI;
+        const out = (k / rings) * hw * Math.cos(t);
+        const side = (k / rings) * hw * Math.sin(t);
+        const e = (k / rings) * OVERLAP;
+        tile.pos.push(
+          pt.x + dx * out + dz * side,
+          y,
+          pt.z + dz * out - dx * side,
+        );
+        tile.uv.push(side / RIPPLE, (a + (a ? out : -out)) / RIPPLE);
+        tile.depth.push(Math.min(2, hw * 0.4) * (1 - e * e));
+      }
+    const R = ROUND + 1;
+    for (let k = 0; k < rings; k++)
+      for (let i = 0; i < ROUND; i++) {
+        const q = v0 + k * R + i;
+        tile.idx.push(q, q + R, q + 1, q + 1, q + R, q + R + 1);
+      }
+  };
   net?.paths.forEach((_, ci) => {
     const L = net.lengths[ci];
     const n = Math.max(2, Math.ceil(L / STEP) + 1);
@@ -301,6 +368,8 @@ export function* waterMeshJob(
         const a = v0 + i * R + j;
         tile.idx.push(a, a + R, a + 1, a + 1, a + R, a + R + 1);
       }
+    // Where it meets another channel end to end: a round end, so the water fills the outside of the turn.
+    for (const a of [0, L]) if (meetsEnd(net, ci, a)) roundEnd(tile, ci, a);
   });
   // Lakes: the polygon, flat at the water level (its rim strip lies under the shore); deep all over (no bed samples).
   lakes?.polys.forEach((p, li) => {
