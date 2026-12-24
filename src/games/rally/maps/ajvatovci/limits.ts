@@ -48,9 +48,14 @@ function crossings(ax: number, az: number, bx: number, bz: number): number[] {
   return out.sort((a, b) => a - b);
 }
 
-/** A road's parts inside the line (the canals and drains run on). */
+/** A road's parts inside the line. Canals and drains run on, but not the few metres of one under a road that is gone. */
 export function insideLimits(p: PathDef): PathDef[] {
-  if (p.surface === 'water') return [p];
+  if (p.surface === 'water') {
+    const [x, z] = p.pts;
+    const [ex, ez] = p.pts.slice(-2);
+    const gone = !inPolygon(ROADS, x, z) && Math.hypot(ex - x, ez - z) < 20;
+    return gone ? [] : [p];
+  }
   const parts: number[][] = [];
   let part: number[] = [];
   let cut = false;

@@ -433,7 +433,11 @@ export function junctionMouths(world: World): Mouth[] {
       ? // (`NetworkDef.pathsKept`: a path's junction the network meets the stage at too is the network's mouth here;
         // theirs would double it. A lane the network does not draw keeps its own)
         [
-          ...world.gen.junctions.filter((j) => !drawnByNet(world, j)),
+          ...world.gen.junctions.filter(
+            (j) =>
+              !drawnByNet(world, j) &&
+              !world.gen.paths?.paths[j.path]?.modelled,
+          ),
           ...world.sideMouths,
         ]
       : world.gen.junctions,
@@ -1366,7 +1370,9 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     'road_tarmac_junction';
   const paths = world.gen.paths?.paths.filter(
     (p) =>
-      (p.surface === 'tarmac' || (tracks && p.surface === 'dirt')) && !p.bridge,
+      (p.surface === 'tarmac' || (tracks && p.surface === 'dirt')) &&
+      !p.bridge &&
+      !p.modelled,
   );
   if (!paths?.length) return undefined;
   // The ground, not the top surface: a street under a stage-road bridge stays down in its underpass.

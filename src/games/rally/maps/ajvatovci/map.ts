@@ -461,7 +461,15 @@ const within = ([x0, z0, x1, z1]: number[], x: number, z: number) =>
 const rect = ([x0, z0, x1, z1]: number[]) => [x0, z0, x1, z0, x1, z1, x0, z1];
 
 /** The baked roads, as far out as the map has any (`limits.ts`). */
-const ROADS = motorwayPaths(data.paths as PathDef[]).flatMap(insideLimits);
+/** The church's gate at the finish: its forecourt is modelled (`hilltop/`), over two short lanes along the wall. */
+const CHURCH_GATE = [1510, -560, 1542, -540];
+const ROADS = motorwayPaths(data.paths as PathDef[])
+  .map((p) =>
+    p.kind === 'service' && within(CHURCH_GATE, p.pts[0], p.pts[1])
+      ? { ...p, modelled: true }
+      : p,
+  )
+  .flatMap(insideLimits);
 
 export const ajvatovciBase: MapDef = {
   ...info,
@@ -1386,19 +1394,16 @@ const v1Edges = new Set(
 
 const isDrawn = (e: EdgeData): boolean => !v1Edges.has(e.id);
 
-/** The church's yard at the finish: its paving is modelled (`hilltop/`), over the two short lanes along its wall. */
-const CHURCH_GATE = [1510, -560, 1542, -540];
-
 /** The v1 map's paved roads: network streets on their own lines. */
 const pavedPaths = (ajvatovciBase.paths ?? []).filter(
   (p) =>
     p.surface === 'tarmac' &&
     p.width >= 4 &&
     !p.kind.startsWith('motorway') &&
-    !within(CHURCH_GATE, p.pts[0], p.pts[1]),
+    !p.modelled,
 );
 
-/** A path as its road is drawn: on its own line (`HILL_ROAD`, `BESIDE_STAGE`), or as a slip road. */
+/** A path as its road is drawn: on its own line (`HILL_ROAD`, `BESIDE_STAGE`). */
 const asLaid = (p: PathDef): PathDef => {
   const starts = (x: number, z: number) =>
     Math.hypot(p.pts[0] - x, p.pts[1] - z) < 1;
@@ -1406,8 +1411,9 @@ const asLaid = (p: PathDef): PathDef => {
     return { ...p, pts: [...HILL_ROAD.flat(), ...p.pts.slice(10)] };
   if (starts(1482.4, -184.3))
     return { ...p, pts: [...BESIDE_STAGE.flat(), ...p.pts.slice(2)] };
-  // (the way off the A2 to the yards at its west end)
-  if (starts(-3658, 895.3)) return { ...p, kind: 'motorway_link' };
+  // (the way off the A2 to the yards at its west end: from the edge of the hard shoulder)
+  if (starts(-3658, 895.3))
+    return { ...p, pts: [-3731, 905.7, ...p.pts.slice(6)] };
   return p;
 };
 
