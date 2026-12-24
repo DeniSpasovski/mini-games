@@ -1157,7 +1157,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
 - **WebGPU** (`?renderer=webgpu`, `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): cards a
-  compute pass places up to 135 m away (`grass.ts`), past them the terrain's own shader up to 1 km (`sward.ts`). `?shadergrass=1`: no cards, `turf.ts` and `plants.ts` near the camera, then `sward.ts` and `crop.ts` (wheat). Trees: `trees/gpu/`
+  compute pass places up to 135 m (`grass.ts`; the same plants near and far), then the terrain's shader to 1 km (`sward.ts`). `?shadergrass=1`: no cards, `turf.ts` and `plants.ts` near the camera, then `sward.ts` and `crop.ts` (wheat). Trees: `trees/gpu/`
   (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.
 
 ## Performance rules (keep these)
@@ -1215,8 +1215,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   the instance in both buckets for 0.3 s with a per-instance `instFade` (start, role); the fade copy of the material
   (`lodFadeMaterial`) dithers the two with the trees' 8 x 8 pattern, only while a fade runs (its `discard` costs early
   depth). One copy casts the shadow; when the fades end, a bucket without outgoing copies draws plain again (`endFades`), one
-  with them keeps the fade material (the copies collapsed) until the next rebuild drops them. The far end of the last
-  level fades too, and while driving an instance new to the stream fades in.
+  with them at the next rebuild. The far end of the last level fades too (grass: plant by plant, `thin`),
+  and while driving an instance new to the stream fades in.
 - Wheat depth prepass (`engine/crops.ts` `setCropPrepass`, streamer `prepassChild`): every wheat mesh has a child drawing
   the same instances first, depth only (the lit program itself, stopping after the alpha test), and the lit cards then test
   LESS-OR-EQUAL without writing depth, so each pixel of a field is lit once instead of once per card layer. Instances are
