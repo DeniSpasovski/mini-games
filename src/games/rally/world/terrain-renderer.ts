@@ -131,7 +131,7 @@ export class TerrainRenderer {
   private indexCache = new Map<number, BufferAttribute>();
   /** Trial shell turf on the near tiles (`?shells=`, world/turf-shells.ts). */
   private turf = TURF_SHELLS ? new TurfShells() : undefined;
-  /** Trial tall grass, wheat and reeds without polygons (`?shadergrass=1`, world/shader-plants.ts). */
+  /** Tall grass, wheat and reeds without polygons (world/shader-plants.ts). */
   private plants?: ShaderPlants;
   /** The load's disk cache of coarse tiles (world/gen-cache.ts); unset: always sampled. */
   cache?: GenCache;

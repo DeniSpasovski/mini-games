@@ -130,6 +130,21 @@ export const petralicaMap: MapDef = {
     // OSM's 34 m deck sits off-centre over the motorway: its cut reached the north abutment, so it is lengthened.
     spans: lengthenBridges(routeSpans(data.routeSpans), 44),
   },
+  // Dry pasture and old fields: short straw in bunches, stands of seeding grass along the uncut verges.
+  grassCover: {
+    density: 0.85,
+    bald: 0.3,
+    mown: 1.5,
+    turf: { height: 0.14, cover: 0.8, tufts: 0.45, shade: 0.55 },
+    mix: {
+      forbs: 0.12,
+      flowers: 0.12,
+      spikes: 0.2,
+      uneven: 0.7,
+      fine: 0.65,
+      straw: 0.6,
+    },
+  },
   scatter: [
     // Oak / beech woods on the slopes, with darker pine clumps mixed in.
     {

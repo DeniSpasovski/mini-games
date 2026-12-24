@@ -34,7 +34,7 @@ import { ORIGIN } from './sward';
 import type { F, V2, V3, V4 } from './world';
 
 /**
- * The short grass near the camera without a polygon (WebGPU, `?shadergrass=1`): `SHADER_GRASS_SHADE` of
+ * The short grass near the camera without a polygon (WebGPU): `SHADER_GRASS_SHADE` of
  * world/shader-grass.ts for the terrain's recipe. The view ray is followed through cells of one blade each in a thin
  * layer over the ground. Past `TURF.to` the same ground draws its grass by sward.ts.
  */

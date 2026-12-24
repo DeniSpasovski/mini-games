@@ -353,7 +353,7 @@ export class GpuGrass {
     const near = new Layer(renderer, 'near', NEAR_TEXEL, NEAR_TILES);
     const far = new Layer(renderer, 'mid', TEXEL, TILES);
     const wide = new Layer(renderer, 'wide', WIDE_TEXEL, WIDE_TILES);
-    // (`?shadergrass=1`: no cards, the near ground's own blades instead, engine/gpu/turf.ts)
+    // (shader grass: no cards, the near ground's own blades instead, engine/gpu/turf.ts)
     this.layers = SHADER_GRASS ? [wide] : [near, far, wide];
     const reach = REACH[quality.name] ?? REACH.high;
     const { far: end, steps } = SWARD[quality.name] ?? SWARD.high;

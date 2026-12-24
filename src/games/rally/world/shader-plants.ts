@@ -1,5 +1,5 @@
 /**
- * Shader plants (with `?shadergrass=1`, world/shader-grass.ts): the tall grass-like plants - meadow and seeding grass,
+ * Shader plants (with the shader grass, world/shader-grass.ts): the tall grass-like plants - meadow and seeding grass,
  * wheat, reeds and cattails - without a polygon of their own. `PlantField` keeps a 1 m map round the camera of what the
  * map's scatter rules grow where (`Scatter.plantAt`). `ShaderPlants` draws each near ground tile a second time, lifted to
  * the top of the plants in the vertex shader: only the surface where the view rays enter. Its fragment shader walks the
@@ -24,7 +24,7 @@ import {
 } from 'three';
 import type { ScatterRule } from '../maps/shared/types';
 import { turfColours } from '../engine/grass';
-import { gpuAlso, RENDERER } from '../engine/gpu/switch';
+import { gpuAlso, gpuBackend } from '../engine/gpu/switch';
 import { groundLitCard } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import { plantHeight, type PlantKind } from './shader-grass';
@@ -34,8 +34,8 @@ import type { World } from './world';
 const SIZE = 256;
 export const FADE = 85;
 const FAR = 108;
-/** Texels sampled in one update once the first fill is done. */
-const BUDGET = 1200;
+/** Texels sampled in one update once the first fill is done (4 m of driving bring 1024 new ones). */
+const BUDGET = 300;
 
 /** (the far wheat reads them too, engine/gpu/crop.ts) */
 export const uniforms = {
@@ -159,7 +159,8 @@ class PlantField {
           Math.floor(s / SIZE / BLOCK) * BLOCKS + Math.floor((s % SIZE) / BLOCK)
         ] += has ? 1 : -1;
     }
-    this.texture.needsUpdate = true;
+    // (what came in last stands past `FAR`, so one upload when all of it is there will do)
+    if (!q.length) this.texture.needsUpdate = true;
   }
 }
 
@@ -443,7 +444,7 @@ export class ShaderPlants {
     this.field = new PlantField(world);
     uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
-    if (RENDERER !== 'webgl') this.inside = new Inside(this.field, world);
+    if (gpuBackend()) this.inside = new Inside(this.field, world);
   }
 
   /** Heights and colours of the plants, from the rules of the map's season. */
@@ -493,17 +494,18 @@ export class ShaderPlants {
     u.uPlCropH.value = green ? 0.5 : 0.95;
     if (green) {
       u.uPlCrop.value.setRGB(0.09, 0.17, 0.05);
-      u.uPlEar.value.setRGB(0.21, 0.34, 0.1);
+      // (young wheat: its tips no paler than its leaves by much)
+      u.uPlEar.value.setRGB(0.105, 0.2, 0.055);
     } else {
       u.uPlCrop.value.setRGB(0.27, 0.18, 0.065);
       u.uPlEar.value.setRGB(0.44, 0.285, 0.1);
     }
     const tint = this.world.map.environment.groundTint?.grass;
-    if (tint) {
-      const c = u.uPlTall.value.set(tint).multiplyScalar(0.82);
-      // (dead stems bleach: paler and less yellow than the sward they stand in)
-      if (mix?.fine) c.lerp(new Color(0.3, 0.25, 0.16), 0.5);
-    } else u.uPlTall.value.setRGB(...turfColours({ green: 1 }).tip);
+    const c = u.uPlTall.value;
+    if (tint) c.set(tint).multiplyScalar(0.82);
+    else c.setRGB(...turfColours({ green: 1 }).tip);
+    // (dead stems bleach: paler and less yellow than the sward they stand in)
+    if (!green) c.lerp(new Color(0.3, 0.25, 0.16), mix?.straw ?? 0);
   }
 
   /** Give a ground tile its plant surface, or take it off a tile too coarse to have any, after its geometry changed. */

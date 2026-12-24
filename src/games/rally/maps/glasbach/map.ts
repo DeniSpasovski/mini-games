@@ -678,6 +678,13 @@ export const glasbachMap: MapDef = {
     lean: { deg: [0, 3], within: 8 },
     crownClear: 1.5,
   },
+  // Lush hay meadows of the Thuringian Forest: a mown strip along the road, then clumps of grass, forbs and white flowers;
+  // short and thin under the spruces.
+  grassCover: {
+    mown: 2,
+    turf: { height: 0.2, tufts: 0.15, shade: 0.65 },
+    mix: { forbs: 0.28, flowers: 0.25, spikes: 0.3, uneven: 0.8 },
+  },
   scatter: [
     // The woods by leaf type (Sentinel-2 winter / summer, scripts/realmap/leaf_type.py): beech wood with oak, birch and
     // hornbeam below (`beech`, 63 % of the woods), beech and spruce (`mixed`), spruce stands (`pine`, higher up and in the

@@ -124,13 +124,13 @@ export interface MapDef {
     bald?: number;
     /** The tall grass starts low beside the road (mown, driven over) and has its height this many metres on (shader plants). */
     mown?: number;
-    /** The short grass of `?shadergrass=1`. */
+    /** The short grass (world/shader-grass.ts). */
     turf?: TurfDef;
     /**
-     * What grows in the tall grass of `?shadergrass=1` (WebGPU), in clumps about a metre wide: the share of leafy
+     * What grows in the tall grass (WebGPU), in clumps about a metre wide: the share of leafy
      * `forbs`, of white `flowers` among those (not in autumn), of `spikes` (dense timothy heads, else loose plumes)
      * among the seed heads, how much the clumps differ in height (`uneven`), and how close the stems of a bunch stand
-     * (`fine`, 1 = 58 mm; less for low dry grass).
+     * (`fine`, 1 = 58 mm; less for low dry grass). `straw`: how far its stems are dead and bleached outside spring.
      */
     mix?: {
       forbs: number;
@@ -138,6 +138,7 @@ export interface MapDef {
       spikes: number;
       uneven: number;
       fine?: number;
+      straw?: number;
     };
   };
   /**

@@ -175,7 +175,14 @@ export const galichicaMap: MapDef = {
         cover: 0.85,
       },
     },
-    mix: { forbs: 0.12, flowers: 0.15, spikes: 0.15, uneven: 0.7, fine: 0.6 },
+    mix: {
+      forbs: 0.12,
+      flowers: 0.15,
+      spikes: 0.15,
+      uneven: 0.7,
+      fine: 0.6,
+      straw: 0.5,
+    },
   },
   scatter: [
     // Low slopes (Ohrid / Prespa sides, < 1 150 m): a closed canopy of bright-green hornbeam / oak coppice over

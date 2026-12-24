@@ -502,7 +502,14 @@ export const ajvatovciBase: MapDef = {
     bald: 0.2,
     mown: 1.5,
     turf: { height: 0.09, cover: 0.6, tufts: 0.7, shade: 0.3 },
-    mix: { forbs: 0.08, flowers: 0, spikes: 0, uneven: 0.7, fine: 0.6 },
+    mix: {
+      forbs: 0.08,
+      flowers: 0,
+      spikes: 0,
+      uneven: 0.7,
+      fine: 0.6,
+      straw: 0.5,
+    },
   },
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
   // the ~6 500 buildings of the Ilinden / Marino background stay cheap and the stage keeps its look.

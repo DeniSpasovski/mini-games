@@ -407,8 +407,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), earth in the bed and grass on the banks; on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed reed cards bank to bank with gaps by `cover`, their top never above the ditch lips, within `reach` of the stage road, faded out by 100 m, where a far bed of five card rows takes over to 360 m); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Its plants by season: Ajvatovci's `canalGrowth` (`maps/ajvatovci/map.ts`; sheets recoloured by `scripts/plants/bake-seasons.py`). Murky water: `environment.waterMurk` (world/water-mesh.ts).
   `SHEET_GAIN` brings each sheet into the measured colour bands (a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep
   grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`).
-  Grass stands on a low-discrepancy sequence (bald spots kept; `?carpet=0` = random). `MapDef.grassCover` thins it and shapes the shader grass per map: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, stems). Trials:
-  `?shadergrass=1` = no cards, grass in the ground shader (`world/shader-grass.ts`, `world/shader-plants.ts`); `?grassx=<n>` density; `?grasstone=`, `?groundgrass=` colours.
+  Grass stands on a low-discrepancy sequence (bald spots kept; `?carpet=0` = random). `MapDef.grassCover` thins it and shapes the shader grass per map: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, stems).
+  Grass has no cards: the ground shader draws it (`world/shader-grass.ts`, `world/shader-plants.ts`). Trials: `?shadergrass=0` = cards; `?grassx=<n>` density; `?grasstone=`, `?groundgrass=` colours.
   Meadow patches (`world/meadow-patches.ts`, catalog `patches`): a seeded noise field makes the grass yellower / paler or deeper green in 5-30 m
   drifts (per-instance colour over the fine `tint` jitter) and picks the variant (0 = the drier look). `tall_grass` = knee-high seeding grass (the
   scans drawn tall, straw stalks, a green base in the lush patches) on uncut verges and in fallow stands, summer and autumn (`seedingGrass`, `maps/shared/seasonal-grass.ts`).
@@ -1156,8 +1156,8 @@ pages/        entry points listed in game.json; debug/ = tool page shell
   far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
-  `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): cards a
-  compute pass places up to 135 m (`grass.ts`; the same plants near and far), then the terrain's shader to 1 km (`sward.ts`). `?shadergrass=1`: no cards, `turf.ts` and `plants.ts` near the camera, then `sward.ts` and `crop.ts` (wheat). Trees: `trees/gpu/`
+  `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
+  `plants.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `?shadergrass=0`: cards a compute pass places up to 135 m (`grass.ts`). In `plants.ts` rays of one group wait for each other: one flat loop, few steps. Trees: `trees/gpu/`
   (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.
 
 ## Performance rules (keep these)

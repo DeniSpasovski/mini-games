@@ -100,6 +100,7 @@ import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import type { GpuGrass } from '../engine/gpu/grass';
 import { GrassField } from '../world/gpu-grass-field';
 import { setGpuGrass } from '../world/scatter';
+import { SHADER_GRASS } from '../world/shader-grass';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
 import { CarSurround } from '../world/car-surround';
@@ -568,8 +569,9 @@ export class RallyGame {
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
     setGenCacheEnabled(opts.settings.stageCache);
+    // (grass cards, `?shadergrass=0`, are part of the scattered chunks)
     this.genCache = new GenCache(
-      `${opts.map.id}|${this.world.stageDef.id}|${this.season}`,
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${SHADER_GRASS ? '' : gpuGrass ? '|gpu cards' : '|cards'}`,
     );
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))

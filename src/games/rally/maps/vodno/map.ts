@@ -1023,6 +1023,21 @@ export const vodnoBase: MapDef = {
     // Real crowns by the road lean out over it a little.
     lean: { deg: [2, 5], within: 12 },
   },
+  // A dry hill in July: low straw in bunches on stony ground, a little green left in it, thin under the oaks and pines.
+  grassCover: {
+    density: 0.85,
+    bald: 0.33,
+    mown: 1.5,
+    turf: { height: 0.13, cover: 0.75, tufts: 0.5, shade: 0.6 },
+    mix: {
+      forbs: 0.1,
+      flowers: 0.1,
+      spikes: 0.15,
+      uneven: 0.7,
+      fine: 0.6,
+      straw: 0.65,
+    },
+  },
   scatter: [
     ...ROAD_STANDS,
     // The woods of the north face (leaf type from winter / summer satellite scenes, scripts/realmap/leaf_type.py): low

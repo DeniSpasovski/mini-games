@@ -403,7 +403,7 @@ export class ScatterField {
   }
   private deepMarked?: boolean;
   private detailRules: ScatterRule[];
-  /** The rules drawn by world/shader-plants.ts instead of cards (`?shadergrass=1`). */
+  /** The rules drawn by world/shader-plants.ts instead of cards. */
   readonly plantRules: { rule: ScatterRule; kind: PlantKind }[] = [];
   private nearRules: ScatterRule[];
   /** The rules of the standing crops (`cropDepth`). */
@@ -586,7 +586,7 @@ export class ScatterField {
       }
     // (they keep their place among the rules: the others' plants and every patch stand where they do without a GPU)
     for (const r of this.grassRules) this.notHere.add(r);
-    // (shader grass, `?shadergrass=1`: the ground draws the turf, world/shader-plants.ts the tall plants, no cards)
+    // (shader grass: the ground draws the turf, world/shader-plants.ts the tall plants, no cards)
     if (SHADER_GRASS)
       for (const r of [...this.detailRules, ...this.nearRules])
         if (CARPET_GRASS.has(r.asset) || plantKind(r)) this.notHere.add(r);

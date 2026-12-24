@@ -1,5 +1,5 @@
 /**
- * Shader grass (trial, `?shadergrass=1`, off by default): grass with no polygons. The near ground's fragment shader
+ * Shader grass (the default; `?shadergrass=0`: cards): grass with no polygons. The near ground's fragment shader
  * takes each view ray through a thin layer over the ground and walks the blade cells it crosses, one tapered, leaning
  * blade per cell (all of it from a hash: no textures, no instances, nothing on the CPU). With it on, the grass cards are
  * not scattered. Blades lie inside the ground's own outline: none stand against the sky or lean over the road.
@@ -8,7 +8,7 @@
 import { urlParam } from '../engine/url-param';
 import type { ScatterRule } from '../maps/shared/types';
 
-export const SHADER_GRASS = urlParam('shadergrass') === '1';
+export const SHADER_GRASS = urlParam('shadergrass') !== '0';
 
 export type PlantKind = 'tall' | 'crop' | 'reed';
 /** Mean height (m) of the grass assets at scale 1. */
