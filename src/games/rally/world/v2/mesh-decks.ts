@@ -409,7 +409,8 @@ export function decks(
   tiles: Tiles,
 ): void {
   // (a bridge with its own survey is built whole from it, `surveyedBridges`)
-  if (net.bridgeOf(w)) return;
+  // (`stageKept`: the street lies on the v1 map's bridge, bridge-mesh.ts)
+  if (net.bridgeOf(w) || net.onKeptDeck(w)) return;
   const L = w.al.length;
   // (a stone arch bridge, map `deckArches`: masonry down to the ground, the openings built by `stoneArch`)
   const arch = archSidesOf(net, field, w);

@@ -208,6 +208,13 @@ function templateWidths(
   });
 }
 
+/** A draped way is level to its edges along a drop from this far off its ends (m). */
+const LEVEL_EASE = 3;
+/** `Network.deckReach`. */
+const DECK_AT = 2;
+/** `Network.deckLevel`: past the deck's end (m). */
+const DECK_LAP = 2;
+
 /** Pavement scale of way `w` at s m along from its surveyed widths per station (1 = template / none). */
 function widthK(w: Way, s: number): number {
   const wd = w.widths;
@@ -678,6 +685,8 @@ const CARRIED_NOTCH = 0.2;
 const STAGE_END_JOIN = 3;
 /** A side way leaves the stage road at a mouth (`NetworkDef.sideMouths`) within this |cos| of its line (~35 deg). */
 const MOUTH_COS = 0.82;
+/** ... on a released map's kept roads (`stageKept`), whose lanes turn off flatter: about 13 degrees. */
+const KEPT_MOUTH_COS = 0.975;
 /** Two arms leaving a junction within this cos of each other (~35 deg) are a fork (`NetworkDef.levelForks`). */
 const FORK_COS = 0.82;
 /** ... one height line this far past the longer cut (m), and into their own over one of these (m). */
@@ -1421,7 +1430,7 @@ export class Network {
   readonly paintEdits: PaintEdits;
   readonly leanIslands: boolean;
   /** `NetworkDef.wallsPastMouths`. */
-  readonly wallsPastMouths: boolean;
+  private readonly wallsPastMouths: boolean | readonly number[];
   /** Painted gores per way side ("<edge>/<side>": [tip, wide end] m along the way), `paintGore` patches. */
   paintGoreSpans = new Map<string, [number, number][]>();
   private plainSides = new Map<string, number>();
@@ -1457,7 +1466,7 @@ export class Network {
    * `NetworkDef.stageKept`: the ground the wheels drive (`TerrainGenerator.height`, set once the network is built):
    * the side ways' and junctions' paving is drawn lying on it.
    */
-  drape?: (x: number, z: number) => number;
+  drape?: (x: number, z: number, level?: number) => number;
   /** `NetworkDef.pathsKept`: the map's own roads, whose ribbons a street of the network runs on from. */
   paths?: PathNetwork;
   /** `NetworkDef.wornEdges` (set by the World). */
@@ -1514,6 +1523,8 @@ export class Network {
     natural: NaturalHeight,
     /** The map's street tiles (`MapDef.cityStreets`): its side ways' paving under its own stage ribbon. */
     city?: CityStreets,
+    /** `stageKept`: the road surface of the v1 map's bridge over a point (NaN off every bridge). */
+    readonly keptDeck?: NaturalHeight,
   ) {
     this.natural = natural;
     this.spotTrust = def.spotTrust ?? SPOT_TRUST;
@@ -1893,15 +1904,22 @@ export class Network {
 
   /**
    * `NetworkDef.stageKept`: the ground is the map's v1 one, so a side way lies on it - no designed grade line, which
-   * would run under a lane that climbs steeply on its v1 path. Decks and bores keep their solved heights.
+   * would run under a lane that climbs steeply on its v1 path. A bridge lies on the v1 map's deck; one it has none for,
+   * and bores, keep their solved heights.
    */
   private lieOnLand(): void {
     for (const w of this.ways) {
       if (w.stage) continue;
       const { n, x, z } = w.al;
+      const kept = this.onKeptDeck(w);
       for (let i = 0; i < n; i++)
-        if (w.st[i] !== ST_DECK && w.st[i] !== ST_TUNNEL)
-          w.y[i] = this.natural(x[i], z[i]);
+        if (w.st[i] === ST_DECK) {
+          if (!kept) continue;
+          const deck = this.keptDeck!(x[i], z[i]);
+          // (past the v1 deck's ends its ground)
+          if (Number.isNaN(deck)) w.st[i] = ST_GROUND;
+          w.y[i] = Number.isNaN(deck) ? this.natural(x[i], z[i]) : deck;
+        } else if (w.st[i] !== ST_TUNNEL) w.y[i] = this.natural(x[i], z[i]);
     }
   }
 
@@ -2306,13 +2324,12 @@ export class Network {
   private jointWalls(): void {
     for (const nd of this.nodes.values()) {
       // (a rural map's walls run on past a side road on the far side; elsewhere that land is graded)
-      if (nd.through && !this.wallsPastMouths) this.openThroughWalls(nd);
-      const ends =
-        nd.through && this.wallsPastMouths
-          ? nd.ends.filter((e) => nd.through!.includes(e.way))
-          : nd.kind === 'joint'
-            ? nd.ends
-            : [];
+      if (nd.through && !this.wallRunsPast(nd)) this.openThroughWalls(nd);
+      const ends = this.wallRunsPast(nd)
+        ? nd.ends.filter((e) => nd.through!.includes(e.way))
+        : nd.kind === 'joint'
+          ? nd.ends
+          : [];
       if (ends.length !== 2) continue;
       const [a, b] = ends;
       if (a.way === b.way) continue;
@@ -2348,9 +2365,18 @@ export class Network {
             if (w.wallOut) w.wallOut[side][i] = w.wallOut[side][k.i];
           }
         }
-        if (nd.through) levelJointTops(a, sa, b, sb, ka.kind);
+        if (nd.through)
+          levelJointTops(a, sa, b, sb, ka.kind, this.wallsPastMouths !== true);
       }
     }
+  }
+
+  /** The wall across from the T at `nd` runs on past it (`NetworkDef.wallsPastMouths`). */
+  wallRunsPast(nd: NetNode): boolean {
+    const at = this.wallsPastMouths;
+    return (
+      !!nd.through && (at === true || (at !== false && at.includes(nd.id)))
+    );
   }
 
   /**
@@ -3531,10 +3557,15 @@ export class Network {
               mat: 'concrete',
             }),
           );
+        const beside = own.walk ?? [
+          w.sec.footL - w.sec.paveL,
+          w.sec.footR - w.sec.paveR,
+        ];
         [w.sec.paveL, w.sec.paveR] = own.pave;
-        [w.sec.left, w.sec.right] = [walk(own.walk[0]), walk(own.walk[1])];
-        w.sec.footL = own.pave[0] + own.walk[0];
-        w.sec.footR = own.pave[1] + own.walk[1];
+        if (own.walk)
+          [w.sec.left, w.sec.right] = [walk(own.walk[0]), walk(own.walk[1])];
+        w.sec.footL = own.pave[0] + beside[0];
+        w.sec.footR = own.pave[1] + beside[1];
       }
       // (a patched plain side: the paving runs on, at its level, to what stands beside it - its edge line kept)
       for (const side of [0, 1] as const) {
@@ -3717,7 +3748,8 @@ export class Network {
     return (
       !(e.atEnd ? e.way.merge1 : e.way.merge0) &&
       e.way.tpl.pave !== 'terrain' &&
-      Math.abs(arm.dx * al.tx[i] + arm.dz * al.tz[i]) <= MOUTH_COS
+      Math.abs(arm.dx * al.tx[i] + arm.dz * al.tz[i]) <=
+        (this.kept ? KEPT_MOUTH_COS : MOUTH_COS)
     );
   }
 
@@ -7045,7 +7077,7 @@ export class Network {
     const ways = this.ways;
     const seen = new Set<string>();
     const share = (a: Way, b: Way) =>
-      a.nodes.some((n) => n >= 0 && b.nodes.includes(n));
+      a.nodes.some((n) => n !== -1 && b.nodes.includes(n));
     const segHit = (
       ax: number,
       az: number,
@@ -7638,6 +7670,16 @@ export class Network {
    * tunnel stretches (the Queens Blvd tunnel keeps its section), easing back over WIDTH_EASE m.
    */
   private stageScale(data: NetworkData, road: Road): void {
+    if (this.kept) {
+      // (`stageKept`: as wide as the v1 road, all along)
+      const { sec, al } = this.stage;
+      const width = sec.paveL + sec.paveR;
+      this.stage.k = Float64Array.from(
+        al.s,
+        (s) => (2 * road.at(s).halfWidth) / width,
+      );
+      return;
+    }
     const ws = data.stage.widths;
     if (!ws?.length) return;
     const w = this.stage;
@@ -7700,6 +7742,68 @@ export class Network {
         Math.min(1, Math.max(0, (p.dist - w.al.s[i]) / ds)),
       );
     }
+  }
+
+  /**
+   * The bridge of the network's whose line passes (x, z) within `DECK_AT` m: how far its paving and sidewalks reach from
+   * that line on its wider side (m). Undefined off every bridge.
+   */
+  deckReach(x: number, z: number): number | undefined {
+    const near = new Map<number, Projection>();
+    this.nearLines(x, z, DECK_AT, near, (w) => w.stage || w.internal);
+    for (const [wi, p] of near) {
+      const w = this.ways[wi];
+      if (w.st[p.f < 0.5 ? p.i : p.i + 1] !== ST_DECK) continue;
+      const { sec } = w;
+      const paved = (els: readonly Elem[]) =>
+        els.reduce((t, e) => t + (e.mat === 'terrain' ? 0 : e.w), 0);
+      return Math.max(
+        sec.paveL * scaleAt(w, p.i, p.f, 0) + paved(sec.left),
+        sec.paveR * scaleAt(w, p.i, p.f, 1) + paved(sec.right),
+      );
+    }
+    return undefined;
+  }
+
+  /** `stageKept`: way `w`'s bridge is the v1 map's (bridge-mesh.ts), its railings and piers too. */
+  onKeptDeck(w: Way): boolean {
+    const { keptDeck } = this;
+    if (!keptDeck) return false;
+    return w.st.some(
+      (st, i) =>
+        st === ST_DECK && !Number.isNaN(keptDeck(w.al.x[i], w.al.z[i])),
+    );
+  }
+
+  /** `stageKept`: the v1 deck's level at (x, z), carried on over the dip behind its abutment (NaN further off). */
+  deckLevel(x: number, z: number): number {
+    const at = this.keptDeck!(x, z);
+    if (!Number.isNaN(at)) return at;
+    let best = NaN;
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      const h = this.keptDeck!(
+        x + Math.cos(a) * DECK_LAP,
+        z + Math.sin(a) * DECK_LAP,
+      );
+      if (!(h <= best)) best = Number.isNaN(h) ? best : h;
+    }
+    return best;
+  }
+
+  private readonly deckJunctions = new Map<Junction, boolean>();
+
+  /** `stageKept`: junction `j` has an arm that starts on a bridge of the v1 map's: its paving reaches onto that deck. */
+  atKeptDeck(j: Junction): boolean {
+    let at = this.deckJunctions.get(j);
+    if (at === undefined) {
+      at = j.arms.some(
+        ({ way: w, atEnd }) =>
+          w.st[atEnd ? w.al.n - 1 : 0] === ST_DECK && this.onKeptDeck(w),
+      );
+      this.deckJunctions.set(j, at);
+    }
+    return at;
   }
 
   /** The stage station of way `w` at sample i (the stage itself, or an opposite carriageway's `corr`); NaN = none. */
@@ -9757,6 +9861,22 @@ export class Network {
 
   // --- walls ------------------------------------------------------------------------------------------------------------
 
+  private readonly levelEnds = new Map<Way, [boolean, boolean]>();
+
+  /** `stageKept`: way `w` ends at a bridge of the v1 map's, or runs on as another way: level to its edges up to there. */
+  private endsLevel(w: Way, end: 0 | 1): boolean {
+    let at = this.levelEnds.get(w);
+    if (!at) {
+      const level = (id: number) => {
+        const ends = this.nodes.get(id)?.ends ?? [];
+        return ends.length < 3 || ends.some((e) => this.onKeptDeck(e.way));
+      };
+      at = [level(w.nodes[0]), level(w.nodes[1])];
+      this.levelEnds.set(w, at);
+    }
+    return at[end];
+  }
+
   /** Section surface height of way `w` at sample i (+ fraction f) and lateral t (+ left), clamped to the section. */
   surfaceAt(w: Way, i: number, f: number, t: number, phys = false): number {
     if (this.drape && !w.stage) {
@@ -9765,10 +9885,17 @@ export class Network {
       if (st !== ST_DECK && st !== ST_TUNNEL) {
         const { x, z, tx, tz } = w.al;
         const u = worldT(w, i, f, t);
+        // (level to its edges along a drop, not at its ends: there it meets the junction's paving on the slope)
+        const s = w.al.s[i] + (w.al.s[j] - w.al.s[i]) * f;
+        const fromEnd = Math.min(
+          this.endsLevel(w, 0) ? Infinity : s - w.cut0,
+          this.endsLevel(w, 1) ? Infinity : w.al.length - w.cut1 - s,
+        );
         return (
           this.drape(
             x[i] + (x[j] - x[i]) * f + tz[i] * u,
             z[i] + (z[j] - z[i]) * f - tx[i] * u,
+            Math.max(0, Math.min(1, fromEnd / LEVEL_EASE)),
           ) + DRAPE_LIFT
         );
       }
@@ -10518,6 +10645,7 @@ function levelJointTops(
   b: { way: Way; atEnd: boolean },
   sb: 0 | 1,
   kind: number,
+  level: boolean,
 ): void {
   const halves = [
     [a, sa],
@@ -10525,8 +10653,21 @@ function levelJointTops(
   ] as const;
   const end = (e: { way: Way; atEnd: boolean }) =>
     e.atEnd ? e.way.al.n - 1 : 0;
+  // (`level`, a T picked by hand: each half's wall falls to a low end before the joint, and the one wall would dip)
   const top = Math.max(
-    ...halves.map(([e, side]) => e.way.wallTop[side][end(e)]),
+    ...halves.map(([e, side]) => {
+      const w = e.way;
+      const i = end(e);
+      const dir = e.atEnd ? -1 : 1;
+      let q = i;
+      while (
+        level &&
+        w.wall[side][q + dir] === kind &&
+        Math.abs(w.al.s[q + dir] - w.al.s[i]) <= JOINT_END_FALL
+      )
+        q += dir;
+      return Math.max(w.wallTop[side][i], w.wallTop[side][q] + w.y[i] - w.y[q]);
+    }),
   );
   for (const [e, side] of halves) {
     const w = e.way;
@@ -10545,6 +10686,8 @@ function levelJointTops(
 /** How far from a join the lower wall half is lifted (m), and how fast the lift falls away (rise over run). */
 const JOINT_TOP_REACH = 24;
 const JOINT_TOP_FALL = 0.05;
+/** A wall comes down to its end over at most this length (m). */
+const JOINT_END_FALL = 16;
 
 /** A wall this many samples short of a joint at most runs on to it (`Network.jointWalls`). */
 const JOINT_WALL_SAMPLES = 3;

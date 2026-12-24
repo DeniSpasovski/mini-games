@@ -324,12 +324,18 @@ export interface ApproachSite {
 
 /** `drivenGround` keeps this many metre points before it starts over. */
 const DRIVEN_POINTS = 400_000;
+/** A drop inside one grid cell (m), and how close under its high side a road along it lies (m): `drivenGround`. */
+const DROP = 0.5;
+const LEVEL_TO = 0.2;
 
 /**
  * The ground as it is driven and drawn: `gen`'s heights on the terrain's 1 m grid, flat triangles between (`Heightfield.height`).
  * Paving laid on `gen.height` itself followed its steps where two roads' carves meet: a near-vertical face, a dark slit.
+ * Along a drop the road's own level counts by `level` (0..1): the grid's slope starts up to a metre in from its edge.
  */
-function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
+function drivenGround(
+  gen: TerrainGenerator,
+): (x: number, z: number, level?: number) => number {
   const at = new Map<number, number>();
   const h = (i: number, j: number): number => {
     const k = (i + 65536) * 131072 + j + 65536;
@@ -340,19 +346,22 @@ function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
     }
     return v;
   };
-  return (x, z) => {
+  return (x, z, level = 0) => {
     const i = Math.floor(x);
     const j = Math.floor(z);
     const fx = x - i;
     const fz = z - j;
     const h00 = h(i, j);
     const h11 = h(i + 1, j + 1);
-    if (fx > fz) {
-      const h10 = h(i + 1, j);
-      return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
-    }
-    const h01 = h(i, j + 1);
-    return h00 + (h11 - h01) * fx + (h01 - h00) * fz;
+    const over = fx > fz;
+    const hc = over ? h(i + 1, j) : h(i, j + 1);
+    const y = over
+      ? h00 + (hc - h00) * fx + (h11 - hc) * fz
+      : h00 + (h11 - hc) * fx + (hc - h00) * fz;
+    const top = Math.max(h00, h11, hc);
+    if (!level || top - Math.min(h00, h11, hc) < DROP) return y;
+    const own = gen.height(x, z);
+    return own > y && top - own < LEVEL_TO ? y + (own - y) * level : y;
   };
 }
 
@@ -702,6 +711,7 @@ export class TerrainGenerator {
         this.road,
         natural,
         map.cityStreets,
+        map.network.stageKept ? (x, z) => this.otherDeckAt(x, z) : undefined,
       ));
       if (map.network.stageKept) net.drape = drivenGround(this);
       if (map.network.pathsKept) net.paths = this.paths;
@@ -2617,9 +2627,19 @@ export class TerrainGenerator {
    */
   deckHalfWidth(pi: number, along: number): number {
     const net = this.paths!;
-    if (this.map.bridgeStyle === 'concrete' && !this.map.bridgeCorners)
-      return net.paths[pi].width / 2;
-    return net.halfWidthAt(pi, along);
+    const own =
+      this.map.bridgeStyle === 'concrete' && !this.map.bridgeCorners
+        ? net.paths[pi].width / 2
+        : net.halfWidthAt(pi, along);
+    return Math.max(own, this.streetReach(pi) ?? 0);
+  }
+
+  /** `NetworkDef.stageKept`: how far the network's street over deck `pi` reaches (`Network.deckReach`), if one does. */
+  streetReach(pi: number): number | undefined {
+    if (!this.net?.keptDeck) return undefined;
+    const at = { x: 0, z: 0 };
+    this.paths!.pointAt(pi, this.paths!.lengths[pi] / 2, at);
+    return this.net.deckReach(at.x, at.z);
   }
 
   /** Road surface of another road's deck over (x, z) (its width + `margin`), NaN where there is none. */

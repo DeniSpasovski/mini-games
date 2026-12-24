@@ -1557,7 +1557,7 @@ export class World implements GroundProvider {
       end += length + 1.2;
       return true;
     };
-    if (rng.chance(share.police)) park('police_car', 4.6, 1.9, 0.8, 0.1);
+    if (rng.chance(share.police)) park('police_car', 5.2, 1.39, 0.74, 0.1);
     if (rng.chance(share.fire))
       park(
         us ? 'fire_truck' : 'fire_truck_mk',

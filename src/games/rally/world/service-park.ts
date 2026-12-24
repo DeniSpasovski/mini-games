@@ -54,6 +54,7 @@ export const SERVICE_PARK_ASSETS = [
   'tape_post',
   'tape_span',
   'ambulance',
+  'ambulance_us',
   'fire_truck',
   'fire_truck_mk',
 ];
@@ -863,7 +864,8 @@ const KEEP_OUT: Record<string, number> = {
   wheelie_bin: 0.7,
   extinguisher_stand: 0.4,
   tyre_stack: 0.6,
-  ambulance: 3.2,
+  ambulance: 2.8,
+  ambulance_us: 3.7,
 };
 const occupied = (list: ScatterInstance[], x: number, z: number): boolean =>
   list.some((o) => {
@@ -1150,7 +1152,9 @@ function addStartControl(
   // with none they stay away. Never on the road.
   const us = ctx.country === 'us';
   const vehicles: [string, number, number, number, [number, number]][] = [
-    ['ambulance', 14, 3.4, 3.4, [4.4, 1.8]],
+    us
+      ? ['ambulance_us', 14, 3.4, 3.8, [4, 1.86]]
+      : ['ambulance', 14, 3.4, 2.8, [3.37, 1.6]],
     [
       us ? 'fire_truck' : 'fire_truck_mk',
       24,

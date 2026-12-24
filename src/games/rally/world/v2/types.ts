@@ -243,7 +243,8 @@ export type NetworkPatch =
       op: 'sideWidths';
       edge: string;
       pave: [number, number];
-      walk: [number, number];
+      /** (left out: what the street has beside its pavement stays) */
+      walk?: [number, number];
       /** The junctions at its ends reach at least this far along it (m): a short bridge whose sidewalks end on it. */
       cut?: [number, number];
       note?: string;
@@ -822,9 +823,10 @@ export interface NetworkDef {
   leanIslands?: boolean;
   /**
    * A road's retaining walls run on unbroken past a side road on the far side (rural walls); without it that land is
-   * graded, no wall along the mouth (city streets).
+   * graded, no wall along the mouth (city streets). A list: only across from the T's at these nodes,
+   * its top level there.
    */
-  wallsPastMouths?: boolean;
+  wallsPastMouths?: boolean | readonly number[];
   /**
    * Painted gores outside the survey plazas (x, z outlines traced on the aerial): a white outline and chevrons on the
    * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).

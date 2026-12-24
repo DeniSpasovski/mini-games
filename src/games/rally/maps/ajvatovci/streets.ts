@@ -6,9 +6,9 @@ import type { EdgeData } from '../../world/v2/types';
  * as network edges on the v1 map's own lines: the ground is shaped to those, so the paving lies on tarmac all along.
  */
 
-let nextNode = -1;
+let nextNode = -2;
 
-/** A new node where an edge is cut or ends (not OSM's: counted down from -1). */
+/** A new node where an edge is cut or ends (not OSM's: counted down from -2, -1 is the stage road's ends). */
 export const cutNode = (): number => nextNode--;
 
 /** An edge's piece between two of its points, its ends at `nodes`. */
@@ -95,8 +95,9 @@ const COVER = 3;
 const CLEAR = 4.5;
 /** A path that ends this close to the stage road's middle comes in to it (m). */
 const STAGE_END = 13;
-/** ... and is the stage road's own mouth, drawn with it, for this long (m). */
-const STAGE_MOUTH = 14;
+/** ... at its end if that is this close to it, else on along its own line for up to this (m). */
+const ON_STAGE = 0.8;
+const STAGE_AHEAD = 25;
 /** Drawn for less than this, it only crosses the edge there: a junction (m). */
 const CROSSING = 14;
 /** Two ends this close are one node (m). */
@@ -197,6 +198,38 @@ const lengthOf = (pts: number[]): number => {
   return l;
 };
 
+/** Where a line that ends near the stage road's middle gets to it: on along its last metres, or the nearest point. */
+function ontoStage(
+  pts: number[],
+  atEnd: boolean,
+  stage: number[],
+): [number, number] {
+  const n = pts.length;
+  const [x, z] = atEnd ? [pts[n - 2], pts[n - 1]] : pts;
+  const [px, pz] = atEnd ? [pts[n - 4], pts[n - 3]] : [pts[2], pts[3]];
+  const l = Math.hypot(x - px, z - pz) || 1;
+  const [dx, dz] = [(x - px) / l, (z - pz) / l];
+  let best = Infinity;
+  let near: [number, number] = [x, z];
+  let ahead: number | undefined;
+  for (let i = 0; i + 3 < stage.length; i += 2) {
+    const [ax, az] = [stage[i], stage[i + 1]];
+    const [ex, ez] = [stage[i + 2] - ax, stage[i + 3] - az];
+    const k = ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1);
+    const t = Math.max(0, Math.min(1, k));
+    const d = Math.hypot(x - ax - ex * t, z - az - ez * t);
+    if (d < best) [best, near] = [d, [ax + ex * t, az + ez * t]];
+    const cross = dx * ez - dz * ex;
+    if (Math.abs(cross) < 1e-6) continue;
+    const on = ((ax - x) * ez - (az - z) * ex) / cross;
+    const u = ((ax - x) * dz - (az - z) * dx) / cross;
+    if (u >= 0 && u <= 1 && on >= 0 && on < (ahead ?? STAGE_AHEAD)) ahead = on;
+  }
+  return best > ON_STAGE && ahead !== undefined
+    ? [x + dx * ahead, z + dz * ahead]
+    : near;
+}
+
 /** The stretches of a path no drawn edge runs along: to the middle of the street where they meet one. */
 function openRuns(path: PathDef, drawn: EdgeGrid, stage: number[]): number[][] {
   const steps: {
@@ -204,19 +237,11 @@ function openRuns(path: PathDef, drawn: EdgeGrid, stage: number[]): number[][] {
     z: number;
     own: boolean;
     on: boolean;
-    mouth?: boolean;
   }[] = [];
   along(path.pts, 2, (x, z, own) =>
     steps.push({ x, z, own, on: !!drawn.nearest(x, z, COVER) }),
   );
   const n = steps.length;
-  // where it comes in to the stage road, its first metres are that road's mouth
-  for (const end of [0, n - 1]) {
-    const { x, z } = steps[end];
-    if (!onLine(stage, x, z, STAGE_END)) continue;
-    for (const s of steps)
-      if (Math.hypot(s.x - x, s.z - z) < STAGE_MOUTH) s.mouth = true;
-  }
   // the runs of steps on an edge that are only a crossing or the path's own end on it stay the path's
   const open = steps.map((s) => !s.on);
   for (let i = 0; i < n; i++) {
@@ -231,9 +256,6 @@ function openRuns(path: PathDef, drawn: EdgeGrid, stage: number[]): number[][] {
       );
     if (length < CROSSING) for (let k = i; k <= j; k++) open[k] = true;
   }
-  steps.forEach((s, k) => {
-    if (s.mouth) open[k] = false;
-  });
   const runs: number[][] = [];
   for (let i = 0; i < n; i++) {
     if (!open[i] || (i && open[i - 1])) continue;
@@ -248,7 +270,14 @@ function openRuns(path: PathDef, drawn: EdgeGrid, stage: number[]): number[][] {
       const s = steps[k];
       if (s.own || k < i || k > j || k === i || k === j) run.push(s.x, s.z);
     }
-    if (lengthOf(run) >= MIN_STREET && clear) runs.push(run);
+    if (lengthOf(run) < MIN_STREET || !clear) continue;
+    // where it comes in to the stage road it runs on to its middle, a mouth there (`Network.stageMouth`)
+    if (i === 0 && onLine(stage, run[0], run[1], STAGE_END))
+      run.unshift(...ontoStage(run, false, stage));
+    const [ex, ez] = run.slice(-2);
+    if (j === n - 1 && onLine(stage, ex, ez, STAGE_END))
+      run.push(...ontoStage(run, true, stage));
+    runs.push(run);
   }
   return runs;
 }
@@ -262,7 +291,7 @@ export function withPathStreets(
   isDrawn: (e: EdgeData) => boolean,
   paths: PathDef[],
   stage: number[],
-  tags: number,
+  tagsOf: (path: PathDef) => number,
 ): EdgeData[] {
   const notDrawn = edges.filter((e) => !isDrawn(e));
   const all = new Set(edges.filter(isDrawn));
@@ -282,7 +311,7 @@ export function withPathStreets(
       kind: path.kind,
       pts,
       nodes: [cutNode(), cutNode()],
-      tags: [[0, tags]],
+      tags: [[0, tagsOf(path)]],
     })),
   );
   /** Cuts the edge at (x, z) if it has no node there: the node, and where it stands. */

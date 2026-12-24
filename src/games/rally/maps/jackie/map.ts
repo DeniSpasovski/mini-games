@@ -213,6 +213,15 @@ export const jackieMap: MapDef = {
     pack: 'nyc',
     // (left as they were: streets on or over the parkway whose wider edges would move its road or walls, and junctions
     // the aerial shows otherwise)
+    // (the walls across from these side streets run on past them; across from 80th Rd and Abingdon Rd a park path comes out)
+    wallsPastMouths: [
+      42467207, // Vermont Ct
+      42485181, // Bulwer Pl
+      13146857188, // Grenfell St
+      6100778504, // Park Lane
+      6100778495, // Metropolitan Ave
+      7721349823, // Myrtle Ave at 79th Pl, the cemetery
+    ],
     streetAhead: {
       except: [
         // Kew Gardens Road beside the finish
