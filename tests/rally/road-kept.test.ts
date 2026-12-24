@@ -144,12 +144,34 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
       for (let k = 0; k < j.poly.length; k += 2) {
         const [x, z] = [j.poly[k], j.poly[k + 1]];
         // (one at a bridge's end reaches onto its deck)
-        if (net.atKeptDeck(j) && !Number.isNaN(net.deckLevel(x, z))) continue;
+        if (net.atKeptDeck(j) && !Number.isNaN(net.deckLevel!(x, z))) continue;
         check(field.junctionHeight(j, x, z), x, z);
       }
     expect(n).toBeGreaterThan(1000);
     expect(worst).toBeLessThan(0.05);
     expect(drops / n).toBeLessThan(0.02);
+  });
+
+  test('every bridge ends at the level of the road it meets', () => {
+    const paths = v2.gen.paths!;
+    const p = { x: 0, z: 0 };
+    const q = { x: 0, z: 0 };
+    let ends = 0;
+    for (const pi of v2.gen.deckPaths()) {
+      const L = paths.lengths[pi];
+      for (const [a, b] of [
+        [0, 1],
+        [L, L - 1],
+      ]) {
+        paths.pointAt(pi, a, p);
+        paths.pointAt(pi, b, q);
+        const h = v2.gen.height(2 * p.x - q.x, 2 * p.z - q.z);
+        const off = Math.abs(h - v2.gen.pathHeight(pi, a));
+        expect(off, `${paths.paths[pi].kind} ${p.x} ${p.z}`).toBeLessThan(0.2);
+        ends++;
+      }
+    }
+    expect(ends).toBeGreaterThan(20);
   });
 
   test('every side road turns onto the road it joins, on the paving', () => {

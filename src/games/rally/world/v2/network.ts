@@ -212,8 +212,6 @@ function templateWidths(
 const LEVEL_EASE = 3;
 /** `Network.deckReach`. */
 const DECK_AT = 2;
-/** `Network.deckLevel`: past the deck's end (m). */
-const DECK_LAP = 2;
 
 /** Pavement scale of way `w` at s m along from its surveyed widths per station (1 = template / none). */
 function widthK(w: Way, s: number): number {
@@ -1469,6 +1467,8 @@ export class Network {
    * the side ways' and junctions' paving is drawn lying on it.
    */
   drape?: (x: number, z: number, level?: number) => number;
+  /** `stageKept`: a junction's paving on and round the end of a bridge of the v1 map's (`pavingAtDeck`; NaN off it). */
+  deckLevel?: (x: number, z: number) => number;
   /** `NetworkDef.pathsKept`: the map's own roads, whose ribbons a street of the network runs on from. */
   paths?: PathNetwork;
   /** `NetworkDef.wornEdges` (set by the World). */
@@ -7778,31 +7778,17 @@ export class Network {
     );
   }
 
-  /** `stageKept`: the v1 deck's level at (x, z), carried on over the dip behind its abutment (NaN further off). */
-  deckLevel(x: number, z: number): number {
-    const at = this.keptDeck!(x, z);
-    if (!Number.isNaN(at)) return at;
-    let best = NaN;
-    for (let k = 0; k < 8; k++) {
-      const a = (k * Math.PI) / 4;
-      const h = this.keptDeck!(
-        x + Math.cos(a) * DECK_LAP,
-        z + Math.sin(a) * DECK_LAP,
-      );
-      if (!(h <= best)) best = Number.isNaN(h) ? best : h;
-    }
-    return best;
-  }
-
   private readonly deckJunctions = new Map<Junction, boolean>();
 
-  /** `stageKept`: junction `j` has an arm that starts on a bridge of the v1 map's: its paving reaches onto that deck. */
+  /** `stageKept`: junction `j` has an arm that starts on a bridge of the v1 map's, or one inside it: it paves that deck. */
   atKeptDeck(j: Junction): boolean {
     let at = this.deckJunctions.get(j);
     if (at === undefined) {
-      at = j.arms.some(
-        ({ way: w, atEnd }) =>
-          w.st[atEnd ? w.al.n - 1 : 0] === ST_DECK && this.onKeptDeck(w),
+      at = j.nodes.some((node) =>
+        node.ends.some(
+          ({ way: w, atEnd }) =>
+            w.st[atEnd ? w.al.n - 1 : 0] === ST_DECK && this.onKeptDeck(w),
+        ),
       );
       this.deckJunctions.set(j, at);
     }
