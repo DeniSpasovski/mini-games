@@ -882,13 +882,14 @@ function* pathDecks(
   const decks: { pi: number; rows: Row[]; paved: boolean }[] = [];
   for (const pi of gen.deckPaths()) {
     const L = net.lengths[pi];
-    if (L < 4) continue;
-    const n = Math.max(2, Math.ceil(L / STEP) + 1);
+    const [from, to] = gen.deckSpan(pi);
+    if (to - from < 4) continue;
+    const n = Math.max(2, Math.ceil((to - from) / STEP) + 1);
     const pt = { x: 0, z: 0 };
     const nx = { x: 0, z: 0 };
     const rows: Row[] = [];
     for (let i = 0; i < n; i++) {
-      const a = (i / (n - 1)) * L;
+      const a = from + (i / (n - 1)) * (to - from);
       net.pointAt(pi, Math.max(0, a - 1.5), pt);
       net.pointAt(pi, Math.min(L, a + 1.5), nx);
       const tl = Math.hypot(nx.x - pt.x, nx.z - pt.z) || 1;

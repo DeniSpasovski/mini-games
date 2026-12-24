@@ -230,6 +230,9 @@ function ontoStage(
     : near;
 }
 
+/** A motorway's carriageway or slip road: one way. */
+const isMotorway = (kind: string): boolean => kind.startsWith('motorway');
+
 /** The stretches of a path no drawn edge runs along: to the middle of the street where they meet one. */
 function openRuns(path: PathDef, drawn: EdgeGrid, stage: number[]): number[][] {
   const steps: {
@@ -309,6 +312,7 @@ export function withPathStreets(
     openRuns(path, grid, stage).map((pts, k): EdgeData => ({
       id: `${PATH_STREET}${i}.${k}`,
       kind: path.kind,
+      ...(isMotorway(path.kind) && { oneway: true }),
       pts,
       nodes: [cutNode(), cutNode()],
       tags: [[0, tagsOf(path)]],
@@ -343,7 +347,8 @@ export function withPathStreets(
     for (const end of [0, 1] as const) {
       const at = end ? e.pts.length - 2 : 0;
       const host = grid.nearest(e.pts[at], e.pts[at + 1], COVER);
-      if (!host) continue;
+      // (a lane that ends beside a motorway does not come in to it)
+      if (!host || (host.kind === 'motorway' && !isMotorway(e.kind))) continue;
       const [node, x, z] = nodeOn(host, e.pts[at], e.pts[at + 1]);
       e.nodes[end] = node;
       e.pts[at] = x;

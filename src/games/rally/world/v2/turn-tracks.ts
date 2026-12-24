@@ -334,7 +334,7 @@ export function turnsOf(world: World, net: Network): Turn[] {
 
 let film: MeshStandardMaterial | undefined;
 /** Black, its opacity the two tracks across (u) times how worn the turn is there (v). */
-function filmMaterial(): MeshStandardMaterial {
+export function turnMaterial(): MeshStandardMaterial {
   if (film) return film;
   const [w, h] = [128, 32];
   const data = new Uint8Array(w * h * 4);
@@ -395,13 +395,17 @@ function fine([a, b, c]: Corner[], out: Corner[][]): Corner[][] {
   return out;
 }
 
+const turnsIn = new WeakMap<World, Turn[]>();
+
 /** The tracks of turning cars over the paving drawn in `road`. */
 export function turnTracksMesh(world: World, road: Group): Mesh[] {
   const net = world.gen.net;
   if (!net?.wornJunctions) return [];
-  return filmOver(world, road, turnsOf(world, net), {
+  let turns = turnsIn.get(world);
+  if (!turns) turnsIn.set(world, (turns = turnsOf(world, net)));
+  return filmOver(world, road, turns, {
     name: 'turnTracks',
-    material: filmMaterial(),
+    material: turnMaterial,
     renderOrder: -0.1,
     at: ({ line, weight }, x, z) => {
       const m = onCurve(line, x, z);
@@ -424,7 +428,7 @@ export function turnTracksMesh(world: World, road: Group): Mesh[] {
 /** What lies on the paving along some lines (`filmOver`): its texture's place at a point, and where that is empty. */
 export interface Film<L> {
   name: string;
-  material: MeshStandardMaterial;
+  material: () => MeshStandardMaterial;
   /** (it lies on the road: drawn before the other see-through things over it) */
   renderOrder: number;
   at: (line: L, x: number, z: number) => [number, number];
@@ -540,11 +544,19 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
     g.setAttribute('uv', new BufferAttribute(new Float32Array(part.uv), 2));
     g.setIndex(part.idx);
     g.computeBoundingSphere();
-    const m = new Mesh(g, film.material);
-    m.name = film.name;
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    m.renderOrder = film.renderOrder;
-    return m;
+    return filmMesh(film, g);
   });
+}
+
+/** A piece of a film. */
+export function filmMesh(
+  film: Pick<Film<unknown>, 'name' | 'material' | 'renderOrder'>,
+  g: BufferGeometry,
+): Mesh {
+  const m = new Mesh(g, film.material());
+  m.name = film.name;
+  m.receiveShadow = true;
+  m.matrixAutoUpdate = false;
+  m.renderOrder = film.renderOrder;
+  return m;
 }
