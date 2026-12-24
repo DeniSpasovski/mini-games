@@ -25,7 +25,7 @@ import type { Country } from '../maps/shared/types';
  */
 
 /** Bump when `refine` or the numbers below change what grows: the cached variants regenerate. */
-const FINE_VERSION = 5;
+const FINE_VERSION = 6;
 /** Branch triangles a fine tree may have: this many times its plain budget (a tree, a shrub), up to a most. */
 const FINE_TRIANGLES = { tree: 8, shrub: 6, most: 20000 };
 /** The thinnest twig (m), and the leaf points a crown keeps at least room for. */
@@ -36,7 +36,7 @@ const BARE_POINTS = 0.45;
 
 interface Boughs {
   /** The painted bough and its length on a long limb (m). */
-  leaf: 'fir' | 'bough';
+  leaf: 'fir' | 'bough' | 'whitepine';
   spriteSize: number;
   /** Share of the boughs left out: the sky shows between the limbs. */
   open: number;
@@ -86,11 +86,12 @@ const BOUGHS: Readonly<Record<string, Boughs>> = {
     along: 2,
   },
   'White pine': {
-    leaf: 'bough',
-    spriteSize: 0.95,
-    open: 0.45,
+    leaf: 'whitepine',
+    spriteSize: 1,
+    open: 0.25,
     inner: 0.12,
-    along: 2,
+    along: 3,
+    grow: 1.1,
   },
   Hemlock: { leaf: 'fir', spriteSize: 1.35, open: 0.22, inner: 0.1, along: 2 },
   Spruce: {
@@ -112,7 +113,9 @@ const BOUGH_TIP = 0.45;
 const LEADER_BOUGH = 0.45;
 
 const isBough = (def: SpeciesDef): boolean =>
-  def.foliage.leaf === 'fir' || def.foliage.leaf === 'bough';
+  def.foliage.leaf === 'fir' ||
+  def.foliage.leaf === 'bough' ||
+  def.foliage.leaf === 'whitepine';
 
 interface Sprays {
   leaf?: LeafStyle;

@@ -697,11 +697,11 @@ const SPRAY_SPLAY = 0.55;
 const SPRAY_DROOP = 0.18;
 
 /** How far a conifer's flat bough hangs below its limb's line: a pine's shoots turn up. */
-const BOUGH_DROOP = { fir: 0.12, bough: -0.22 };
+const BOUGH_DROOP = { fir: 0.12, bough: -0.22, whitepine: -0.12 };
 
 /** The way the spray of leaf point `l` grows: along its twig, splayed round it, drooping; a bough along its limb. */
 function sprayHeading(l: LeafPoint, jitter: number, leaf: LeafStyle): V3 {
-  if (leaf === 'fir' || leaf === 'bough')
+  if (leaf === 'fir' || leaf === 'bough' || leaf === 'whitepine')
     return norm([l.heading[0], l.heading[1] - BOUGH_DROOP[leaf], l.heading[2]]);
   const left = cross(l.heading, l.up);
   const phi = l.index * GOLDEN + jitter * 0.9;

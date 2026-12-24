@@ -42,6 +42,7 @@ export type LeafStyle =
   | 'longpine'
   | 'fir'
   | 'bough'
+  | 'whitepine'
   | 'juniper'
   | 'ovate'
   | 'serrate'
@@ -75,6 +76,7 @@ export const LEAF_STYLES: readonly LeafStyle[] = [
   'broad',
   'ash',
   'pointed',
+  'whitepine',
 ];
 
 const NEEDLES: readonly LeafStyle[] = [
@@ -82,6 +84,7 @@ const NEEDLES: readonly LeafStyle[] = [
   'longpine',
   'fir',
   'bough',
+  'whitepine',
   'juniper',
 ];
 
@@ -198,7 +201,13 @@ const STAND_IN = {
 const BROAD: Record<
   Exclude<
     LeafStyle,
-    'fir' | 'bough' | 'pine' | 'longpine' | 'juniper' | keyof typeof STAND_IN
+    | 'fir'
+    | 'bough'
+    | 'whitepine'
+    | 'pine'
+    | 'longpine'
+    | 'juniper'
+    | keyof typeof STAND_IN
   >,
   BroadStyle
 > = {
@@ -721,7 +730,12 @@ export function spriteAtlas(style: LeafStyle): SpriteAtlas {
           ns,
         );
       }
-    } else if (style === 'juniper' || style === 'fir' || style === 'bough') {
+    } else if (
+      style === 'juniper' ||
+      style === 'fir' ||
+      style === 'bough' ||
+      style === 'whitepine'
+    ) {
       // (the boughs are photos: this is what stands in for one that does not load)
       // A curling frond: a stem along the arc with branchlets alternating left and right (longest near the base, swept
       // towards the tip), each a feathery chain of scale leaves; a second, shorter frond sometimes forks off. Half the

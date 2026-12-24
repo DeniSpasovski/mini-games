@@ -6,6 +6,7 @@ import {
   plainOf,
   regrown,
 } from '../../src/games/rally/trees/refine';
+import { atlasShape, styleKind } from '../../src/games/rally/trees/leaftex';
 import { allSeasons, seasonal } from '../../src/games/rally/trees/seasons';
 import {
   FINE_GROWN,
@@ -107,6 +108,24 @@ describe('fine tree shapes', () => {
     expect(speciesHash(fineOf(oak, 'redOak'))).not.toBe(
       speciesHash(fineOf(oak)),
     );
+  });
+
+  test('pines hang drawn needle boughs, the white pine its own', () => {
+    const leaf = (name: string) =>
+      fineOf(SPECIES.find((s) => s.name === name)!).foliage.leaf;
+    expect(leaf('White pine')).toBe('whitepine');
+    for (const name of [
+      'Pine',
+      'Black pine',
+      'Tall black pine',
+      'Plantation pine',
+    ])
+      expect(leaf(name)).toBe('bough');
+    for (const style of ['whitepine', 'bough', 'fir'] as const) {
+      expect(styleKind(style)).toBe('needles');
+      expect(atlasShape(style).aligned).toBe(true);
+      expect(atlasShape(style).outlines).toHaveLength(8);
+    }
   });
 
   test('a season keeps the tree', () => {
