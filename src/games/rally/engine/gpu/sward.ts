@@ -277,7 +277,7 @@ export function sward(p: V2, g: Footing, away: F): V4 {
 
   return Fn(() => {
     const out = vec4(0).toVar();
-    // (the cards' share c falls evenly over the strip: with 1 - c² of the ground's grass, the two together hide about as
+    // (the cards' share c falls about evenly over the strip: with 1 - c² of the ground's grass, the two together hide about as
     // much of the ground as either alone; a plain cross-fade left a thin belt)
     const cards = float(1)
       .sub(clamp(away.sub(range.x).div(range.y.sub(range.x)), 0, 1))

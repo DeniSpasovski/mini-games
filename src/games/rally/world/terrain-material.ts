@@ -820,7 +820,7 @@ export function getTerrainMaterial(
             vec2 q = vec2(0.79 * wp.x + 0.61 * wp.y, 0.79 * wp.y - 0.61 * wp.x) / vec2(110.0, 38.0);
             q.x += fract(floor(q.y) * 0.37);
             float r = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453);
-            vec3 parcel = r < 0.26 ? farTone(col, vec3(1.1, 0.9, 0.8), pLum * 0.7) : r < 0.44 ? farTone(col, vec3(0.8, 1.06, 0.85), pLum * 0.9) : r < 0.68 ? farTone(col, vec3(1.05, 0.99, 0.9), pLum * 1.11) : cFar;
+            vec3 parcel = r < 0.26 ? farTone(col, vec3(1.08, 0.9, 1.25), pLum * 0.7) : r < 0.44 ? farTone(col, vec3(0.74, 1.05, 1.1), pLum * 0.9) : r < 0.68 ? farTone(col, vec3(1.05, 0.99, 0.9), pLum * 1.11) : cFar;
             cFar = mix(cFar, parcel, smoothstep(0.96, 0.99, vUpY));
           }
           cFar *= 0.35 + 0.75 * pB + 0.55 * pC;

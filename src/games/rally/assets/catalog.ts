@@ -131,7 +131,7 @@ const GRASS_LODS: LodSpec[] = [
  * tufts read as bare ground, so the verge looked empty as the car came close.
  */
 const GRASS_BLADES_ROAD = 0;
-/** Grass thins out from here to its end (a share of its reach, `AssetMeta.thin`). */
+/** Grass thins out over this last share of its reach (`AssetMeta.thin`). */
 const GRASS_THIN = 0.45;
 
 /** Wheat: 1 m card patches baked from the model, to 90 m (the parcel colour past that). */

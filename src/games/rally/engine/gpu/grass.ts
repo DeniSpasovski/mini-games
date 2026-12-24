@@ -128,6 +128,8 @@ interface Reach {
   extras: number;
   /** The last cards (m). */
   end: number;
+  /** The ground's grass past them is as dense as one plant per cell of this size (m). */
+  ground: number;
   /** Card width near and far, and height far. */
   wide: [number, number];
   tall: number;
@@ -139,6 +141,7 @@ const REACH: Record<string, Reach> = {
     planes: 3,
     extras: 48,
     end: 135,
+    ground: 1.35,
     wide: [1, 1.45],
     tall: 1.1,
   },
@@ -147,6 +150,7 @@ const REACH: Record<string, Reach> = {
     planes: 3,
     extras: 35,
     end: 90,
+    ground: 2,
     wide: [1.1, 1.8],
     tall: 1.05,
   },
@@ -155,6 +159,7 @@ const REACH: Record<string, Reach> = {
     planes: 2,
     extras: 30,
     end: 80,
+    ground: 2.6,
     wide: [1.2, 2.2],
     tall: 1.05,
   },
@@ -358,7 +363,7 @@ export class GpuGrass {
     u.range.value.set(last * (1 - CARDS_END), last, end * 0.75, end);
     if (SHADER_GRASS) u.range.value.set(TURF.from, TURF.to, end * 0.75, end);
     u.looks.value = wide.looks;
-    u.density.value.x = quality.detailDensity * (2 * reach.cell) ** 2;
+    u.density.value.x = quality.detailDensity * reach.ground ** 2;
     // (the wheat's own cards end at 90 m; without cards the ground takes over from plants.ts)
     const crop = SHADER_GRASS && field.hasCrop;
     Object.assign(swardLook, { on: true, steps, spring, crop });
