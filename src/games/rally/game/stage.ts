@@ -374,7 +374,8 @@ export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   test: 1,
   // (the bumpy farmland verge and ditch, RoadDef.verge, shipped without a bump: Deni kept 2)
   ajvatovci: 2,
-  petralica: 1,
+  // 2: the real roadside (village, side roads, fields) changes grip off the road
+  petralica: 2,
   // 3: the stage rebuilt on the v2 road engine took over the id (the old one ended at 2): every earlier time is kept as an old run
   jackie: 3,
   jackie_westbound: 1,
