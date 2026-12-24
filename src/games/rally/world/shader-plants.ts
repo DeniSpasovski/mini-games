@@ -34,8 +34,12 @@ import type { World } from './world';
 const SIZE = 256;
 export const FADE = 85;
 const FAR = 108;
-/** Texels sampled in one update once the first fill is done (4 m of driving bring 1024 new ones). */
+/** The map follows the camera in steps of this many metres. */
+const STEP = 4;
+/** Texels sampled in one update while driving (a step brings 1024 new ones). */
 const BUDGET = 300;
+/** A move of more metres than this is a jump: ground nearer than `FAR` would be missing until it is all sampled. */
+const JUMP = SIZE / 2 - FAR - STEP;
 
 /** (the far wheat reads them too, engine/gpu/crop.ts) */
 export const uniforms = {
@@ -119,11 +123,19 @@ class PlantField {
     return false;
   }
 
-  /** Follow the camera: a texel is sampled again once its metre has left the window (it wraps round). */
+  /**
+   * Follow the camera: a texel is sampled again once its metre has left the window (it wraps round). What a step brings in
+   * lies past `FAR` until the next one, so it is spread over the frames between them and there by then at any speed.
+   */
   update(focus: Vector3): void {
-    const cx = Math.round(focus.x / 4) * 4;
-    const cz = Math.round(focus.z / 4) * 4;
+    const cx = Math.round(focus.x / STEP) * STEP;
+    const cz = Math.round(focus.z / STEP) * STEP;
+    let budget = BUDGET;
     if (cx !== this.cx || cz !== this.cz) {
+      const moved = Math.max(Math.abs(cx - this.cx), Math.abs(cz - this.cz));
+      // (a start, from NaN, or a jump fills at once)
+      if (moved <= JUMP) this.sample(Infinity);
+      else budget = Infinity;
       this.cx = cx;
       this.cz = cz;
       this.queue.length = 0;
@@ -137,10 +149,13 @@ class PlantField {
           if (this.ix[s] !== x || this.iz[s] !== z) this.queue.push(s, x, z);
         }
     }
+    this.sample(budget);
+  }
+
+  /** Up to `left` waiting texels; the map goes to the graphics card with the last of them. */
+  private sample(left: number): void {
     const q = this.queue;
     if (!q.length) return;
-    // (a start or a jump fills at once, behind the loading screen)
-    let left = q.length > SIZE * 64 * 3 ? Infinity : BUDGET;
     while (q.length && left-- > 0) {
       const z = q.pop()!;
       const x = q.pop()!;
@@ -159,7 +174,6 @@ class PlantField {
           Math.floor(s / SIZE / BLOCK) * BLOCKS + Math.floor((s % SIZE) / BLOCK)
         ] += has ? 1 : -1;
     }
-    // (what came in last stands past `FAR`, so one upload when all of it is there will do)
     if (!q.length) this.texture.needsUpdate = true;
   }
 }
