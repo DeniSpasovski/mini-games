@@ -126,8 +126,10 @@ import {
 } from './service-park';
 import { newLakeQuery } from './lakes';
 import { netColliders, netInstances } from './v2/dressing';
+import { yardInstances } from './v2/yards';
 import type { NetField } from './v2/field';
 import { worldT, type Network, type Way } from './v2/network';
+import { WornEdges } from './v2/worn-edges';
 
 /** How far from the stage road a person is checked for a barrier between them and it (`insideBarrier`, m). */
 const INSIDE_BARRIER_REACH = 15;
@@ -355,16 +357,29 @@ export class World implements GroundProvider {
                 this.slab.sink(x, z),
                 netField.coverSink(x, z, this.gen.height(x, z)),
               )
-            : netField.meshSink(x, z)
+            : this.gen.meetSink(x, z, netField.meshSink(x, z))
       : (x: number, z: number) => this.slab.sink(x, z);
+    if (netField && map.network?.wornEdges)
+      netField.net.worn = new WornEdges(
+        netField.net,
+        netField,
+        this.road,
+        levelled,
+        map.network.wornEdges,
+        map.network.pathsKept ? this.gen.paths : undefined,
+      );
+    const worn = netField?.net.worn;
+    const roadSink = worn
+      ? (x: number, z: number) => Math.max(slabSink(x, z), worn.sink(x, z))
+      : slabSink;
     this.gen.sink =
       cuts.length || meshSink
         ? (x, z) => {
-            let s = slabSink(x, z);
+            let s = roadSink(x, z);
             for (const c of cuts) s = Math.max(s, c(x, z));
             return meshSink ? s + meshSink(x, z, levelled) : s;
           }
-        : slabSink;
+        : roadSink;
     const rails = this.gen.railPaths();
     this.buildings = new BuildingIndex(
       (map.buildings ?? []).filter(
@@ -474,6 +489,9 @@ export class World implements GroundProvider {
         // v2: nothing on or under a deck's structure.
         dropAt: this.gen.netField
           ? (x, z) => this.gen.netField!.net.overDeck(x, z)
+          : undefined,
+        roadwayAt: this.gen.netField
+          ? (x, z) => this.gen.netField!.roadwayAt(x, z)
           : undefined,
         // (read when the scatter streams in, after the runs are built below)
         railAt: (along, side) => {
@@ -673,6 +691,27 @@ export class World implements GroundProvider {
         (x, z, r) => this.buildings.contains(x, z, r),
       ))
         this.scatter.addFixed(inst);
+      const yards = map.network?.yards;
+      if (yards) {
+        const pq = newPathQuery();
+        const paths = this.gen.paths;
+        for (const inst of yardInstances(
+          this.gen.net,
+          this.gen.netField,
+          yards,
+          map.seed,
+          (x, z, r) => this.buildings.contains(x, z, r),
+          (x, z, r) => {
+            // (the v1 lanes, ditches and the railway beside the network's streets)
+            paths?.query(x, z, pq);
+            return (
+              (pq.found && pq.distance <= pq.halfWidth + r) ||
+              this.landmarks.some((l) => l.occupies(x, z, r))
+            );
+          },
+        ))
+          this.scatter.addFixed(inst);
+      }
       for (const c of netColliders(this.gen.net, this.gen.netField))
         this.scatter.addFixedCollider(c);
     }
@@ -1519,7 +1558,7 @@ export class World implements GroundProvider {
       end += length + 1.2;
       return true;
     };
-    if (rng.chance(share.police)) park('police_car', 4.6, 1.9, 0.8, 0.1);
+    if (rng.chance(share.police)) park('police_car', 5.2, 1.39, 0.74, 0.1);
     if (rng.chance(share.fire))
       park(
         us ? 'fire_truck' : 'fire_truck_mk',

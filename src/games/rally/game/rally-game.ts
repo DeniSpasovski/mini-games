@@ -47,6 +47,7 @@ import {
   onContextLoss,
 } from '../engine/renderer';
 import { plainDepthMaterial } from '../engine/materials';
+import { sliceBudget } from '../engine/slices';
 import { setClockTime } from '../engine/stage-sign-textures';
 import {
   holdWorldClock,
@@ -245,6 +246,8 @@ const CLOCK_NEAR = 400;
 const TERRAIN_LODS = [160, 520, 1100];
 /** Extra half-angle (rad) around the camera view for scatter view culling (`InstanceStreamer.setView`). */
 const VIEW_MARGIN = (25 * Math.PI) / 180;
+/** Liveries, shirts and models that load mid-stage take this much of a frame (ms, engine/slices.ts). */
+const DRIVE_SLICE_MS = 2;
 const MAX_STEPS = 10;
 /**
  * Longest frame the game simulates (s): what MAX_STEPS physics steps cover. A slower frame (a hitch) runs in slow
@@ -1114,6 +1117,7 @@ export class RallyGame {
     for (const o of culled) o.frustumCulled = true;
     this.streamer.settle();
     this.trees.settle();
+    sliceBudget.ms = DRIVE_SLICE_MS;
     // One real frame behind the loading screen: the settled batches' full instance buffers upload now, not in the
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
     this.frame(0);

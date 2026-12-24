@@ -13,8 +13,11 @@ import type {
   PathDef,
   ScatterRule,
 } from '../shared/types';
+import { withProfile } from '../../world/v2/profiles';
+import type { NetworkData } from '../../world/v2/types';
 import data from './data.json';
 import horizon from './horizon.json';
+import network from './network.json';
 import { BASE_HEIGHT, galichicaInfo as info, TOP_PASTURE } from './info';
 import { galichicaLotPads } from './service-park';
 import { forestEdge } from '../shared/forest-edge';
@@ -33,11 +36,60 @@ import { forestFloor } from '../shared/forest-floor';
  * +X east, +Z south. Task list: ./TODO.md.
  */
 
+/**
+ * The side roads the network draws, with their width on the map (`data.paths`): the tarmac road by the West start, for
+ * its rounded corner. Every other road stays the map's own path: the junction at 8.7 km (its corners are round already),
+ * the dirt tracks, a road on past a stage end (a step where the two drawings met), and R1307 at the Prespa hairpin (it
+ * meets the stage road 2.5 m above the land).
+ */
+const NETWORK_ROADS: Record<string, number> = {
+  '1127615227.0': 7,
+};
+
+/**
+ * The line of the road by the West start as the map draws it (its path, straightened onto the stage road's line at the
+ * junction, then `data.paths`), so the network's edges meet the edges of the path running on from it. It ends on a
+ * straight: at a bend the two ends overlapped in a step.
+ */
+const START_ROAD = [
+  -4678.41, 1211.17, -4675.7, 1203.6, -4673.4, 1198.1, -4671.1, 1192.6, -4668.7,
+  1187.1, -4666.4, 1181.5, -4663.9, 1176.1, -4661.3, 1170.7, -4658.6, 1165.3,
+  -4655.6, 1160.1, -4644.8, 1147.8, -4639.3, 1142, -4624.4, 1128.7, -4611.6,
+  1119.1, -4586.4, 1106.9, -4520.2, 1078.5, -4491.2, 1065, -4472.4, 1058.2,
+  -4454.4, 1049.6, -4435.8, 1034.4, -4382.44, 973.72,
+];
+
+/** `network.json` (`python scripts/realmap/network.py scripts/realmap/galichica-network.json`), `NETWORK_ROADS` only. */
+function roadNetwork(): NetworkData {
+  const net = network as unknown as NetworkData;
+  return {
+    ...net,
+    stage: { ...net.stage, cps: data.route as NetworkData['stage']['cps'] },
+    edges: net.edges
+      .filter((e) => e.id in NETWORK_ROADS)
+      .map((e) => ({
+        ...e,
+        pts: START_ROAD,
+        surveyWidth: NETWORK_ROADS[e.id],
+      })),
+  };
+}
+
 /** Covers where dry grass grows (detail layer). */
 const DRY = ['grass', 'shrub', 'bare', 'urban'];
 
 export const galichicaMap: MapDef = {
   ...info,
+  // Roads 2.5: the junction by the West start is the road network's (`NETWORK_ROADS`); the stage road and every other road
+  // stay the map's own (`overV1`), so what you drive is unchanged.
+  network: withProfile('overV1', {
+    data: roadNetwork(),
+    pack: 'mk-rural',
+    // (no lanes enclose a space on a mountain road, and looking for one over 28 km costs seconds of loading)
+    islands: false,
+    // (a mountain road: rain has washed the verge away from the asphalt here and there)
+    wornEdges: 0.35,
+  }),
   country: 'mk',
   buildings: buildingsFromData({ ...data.buildings, kinds: undefined }),
   horizon: horizon as HorizonDef,

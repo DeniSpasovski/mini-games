@@ -55,6 +55,7 @@ export type MaterialId =
   | 'chevron_us'
   | 'chevron_w18'
   | 'us_signs'
+  | 'mk_motorway_signs'
   | 'reflector'
   | 'lamp_lens'
   | 'vehicle'
@@ -399,11 +400,10 @@ export function getMaterial(id: MaterialId): Material {
       });
       break;
     case 'vehicle':
-      // Vertex-coloured paint; the decals atlas supplies the lettering (plain faces sample its white corner).
+      // Vertex-coloured paint over the plain white atlas.
       m = new MeshStandardMaterial({
         vertexColors: true,
         map: getTexture('vehicle_decals'),
-        alphaTest: 0.5,
         roughness: 0.42,
         metalness: 0.3,
       });
@@ -454,8 +454,9 @@ export function getMaterial(id: MaterialId): Material {
       addNightGlow(m as MeshStandardMaterial, 'sheeting');
       break;
     case 'us_signs':
+    case 'mk_motorway_signs':
       m = new MeshStandardMaterial({
-        map: getTexture('us_signs'),
+        map: getTexture(id),
         roughness: 0.55,
         alphaTest: 0.5,
       });

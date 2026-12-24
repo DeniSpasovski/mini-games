@@ -1,5 +1,7 @@
+import { atOnce } from '../../engine/slices';
 import { atlasKit, rect, type Pt } from '../shared/atlas-painter';
 import { bimmerLivery } from '../shared/designs/bimmer';
+import type { LiveryInfo } from '../shared/livery';
 import type { CarAtlas } from '../shared/types';
 import girth from './girth.json';
 import source from './model.source.json';
@@ -52,7 +54,7 @@ const HOOD: Pt[] = [
   [1.99, 0.44],
 ];
 
-const { paint, crew } = bimmerLivery(kit, {
+const { paintSteps, crew } = bimmerLivery(kit, {
   girth,
   team: 'flag',
   blocks: { rearX: 0.5, lidX: 0.44, lidSideY: 0.7, lidY: 0.84, lidArch: 0.05 },
@@ -80,16 +82,22 @@ const { paint, crew } = bimmerLivery(kit, {
   },
 });
 
+function* steps(
+  ctx: CanvasRenderingContext2D,
+  info: LiveryInfo,
+): Generator<void, void> {
+  yield* paintSteps(ctx, info);
+  // Wheel-well liner (converter `wheels.liner`) maps to this texel patch: black + matte like every car's arches.
+  ctx.fillStyle = '#000';
+  ctx.fillRect(...matteRect);
+}
+
 export const bimmerM3Atlas: CarAtlas = {
   width: Math.ceil(A.width * K),
   height: Math.ceil(A.height * K),
   matteRect,
   layout: A,
-  paint(ctx, info) {
-    paint(ctx, info);
-    // Wheel-well liner (converter `wheels.liner`) maps to this texel patch: black + matte like every car's arches.
-    ctx.fillStyle = '#000';
-    ctx.fillRect(...matteRect);
-  },
+  paint: (ctx, info) => atOnce(steps(ctx, info)),
+  paintSteps: steps,
   crew,
 };

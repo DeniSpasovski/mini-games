@@ -20,6 +20,8 @@ export interface TagSet {
   width?: number;
   /** `width` is the city survey's measured roadbed (network_survey.py), not an OSM tag: trusted further. */
   widthSurveyed?: boolean;
+  /** ... or a one-way street's on the map's v1 ground (`NetworkDef.stageKept`): however much wider than its one lane. */
+  widthKept?: boolean;
   sidewalk?: string;
   /** Parking lane left / right of the way direction (1 = yes). */
   parking?: [number, number];
@@ -86,6 +88,9 @@ export interface NetworkData {
     /** The run-out past the route's end (network.py `extend_stage`): RoadDef.runout points + their length (m). */
     runout?: { pts: [number, number][]; length: number };
   };
+  /** Marked crossings on the roads and bus stops beside them (x, z; network.py `streetNodes`). */
+  crossings?: [number, number][];
+  busStops?: [number, number][];
   /**
    * Survey data (network_survey.py): spot heights [x, z, y] in world heights the profiles follow (`decks`: the tops of
    * bridge decks and overpasses, for the ways on them only); retaining wall lines
@@ -170,7 +175,30 @@ export type NetworkPatch =
       back?: number;
       note?: string;
     }
+  /** The sides of the edge with a sidewalk: a street along a bank, a wall or a fence has none there. */
+  | {
+      op: 'setSidewalk';
+      edge: string;
+      sides: 'left' | 'right' | 'no';
+      note?: string;
+    }
   | { op: 'pinHeight'; node: number; y: number; note?: string }
+  /**
+   * The street level (m, world height) over a tunnel edge's two openings, first node to last: its roof runs from the
+   * one to the other instead of the land's level read beside them (a road on that roof stays where it is).
+   */
+  | { op: 'roofLevel'; edge: string; y: [number, number]; note?: string }
+  /**
+   * The edge's own height (m, world height) at these stations along it, [m, y] each: it runs from one to the next and
+   * past them at its class's grade back to the land's profile (a lane that stays level with the street beside it until
+   * its wall starts).
+   */
+  | {
+      op: 'holdHeights';
+      edge: string;
+      at: [number, number][];
+      note?: string;
+    }
   /** The edge's line stays where the data (and its `movePoint`s) put it: the right-of-way pass never moves it. */
   | { op: 'holdLine'; edge: string; note?: string }
   /**
@@ -198,6 +226,8 @@ export type NetworkPatch =
        * 4.5), the two lines up to 45 degrees apart: a lane parting from the stage road round a painted island.
        */
       gore?: number;
+      /** ... and up to this step from it to the stage road's edge, which the barrier hides (m; default 0.45). */
+      step?: number;
       note?: string;
     }
   /**
@@ -205,6 +235,20 @@ export type NetworkPatch =
    * near it at a shallow angle (a street leaving the parkway's bridge at about 30 degrees is not running alongside it).
    */
   | { op: 'streetSide'; edge: string; side: 0 | 1; note?: string }
+  /**
+   * The street's own widths measured from its line, left and right (m): out to the kerbs, and the sidewalks past them -
+   * a street whose line lies off its middle, or whose sidewalks are not its template's.
+   */
+  | {
+      op: 'sideWidths';
+      edge: string;
+      pave: [number, number];
+      /** (left out: what the street has beside its pavement stays) */
+      walk?: [number, number];
+      /** The junctions at its ends reach at least this far along it (m): a short bridge whose sidewalks end on it. */
+      cut?: [number, number];
+      note?: string;
+    }
   /**
    * Sand barrels in front of a rigid nose facing traffic (`rigidNoses`: a Jersey / rail / wall / parapet run starting
    * in a gore) on the edge's side (0 left, 1 right): drums per row, front row first (drive videos; a nose with none
@@ -262,6 +306,43 @@ export type PackId =
 
 /** A village wall's stone (`NetworkDef.masonry`): mortared rubble, large rough blocks, old weathered concrete. */
 export type Masonry = 'rubble' | 'block' | 'aged';
+
+/**
+ * A junction's real lines over the template's: stretches of a way (`stage`, or its OSM way id; `from` / `to` m along
+ * it) with a line left out or a dashed one added, and white lines ringing the islands of a channel.
+ */
+export interface PaintEdits {
+  /** `left` / `right`: that edge's line; `centre`: the one between them. */
+  bare?: {
+    way: string;
+    line: 'left' | 'right' | 'centre';
+    from?: number;
+    to?: number;
+  }[];
+  /** A dashed white line at lateral `t` (+ left): `dash` m painted every `every` m. */
+  dashed?: {
+    way: string;
+    t: number;
+    from: number;
+    to: number;
+    dash: number;
+    every: number;
+  }[];
+  /** Channels (a point near each one's middle, x, z) whose islands have a white line round them. */
+  ringed?: [number, number][];
+  /** White lines traced on the aerial (x, z polylines), on whatever is paved under them: a mouth's curved edge. */
+  traced?: number[][];
+}
+
+/** `NetworkDef.yards`. */
+export interface YardsDef {
+  /** The area (x0, z0, x1, z1). */
+  box: [number, number, number, number];
+  /** Kinds of street with shops on them: many plots there stand open to the sidewalk. */
+  main: string[];
+  /** Lanes the network does not draw (the map's `paths`) with plots along them too. */
+  lanes?: { pts: number[]; width: number }[];
+}
 
 export interface NetworkDef {
   /** The road profile its build rules come from (`v2/profiles.ts` `withProfile`). */
@@ -332,12 +413,34 @@ export interface NetworkDef {
    */
   pathsKept?: boolean;
   /**
+   * The map's `paths` are only its roads past the network's corridor (`farPaths`, `v2/far-paths.ts`: the town seen from
+   * a hill): drawn as v1 ribbons, up to the network's paving. Nothing near the stage changes with them.
+   */
+  farPaths?: boolean;
+  /**
+   * The side roads' open edges are worn (`v2/worn-edges.ts`): earth blown onto the asphalt along them, and about this
+   * share of their length (0..1) washed out, the asphalt's broken side showing. Drawn only.
+   */
+  wornEdges?: number;
+  /**
    * The land the network is built on is the terrain carved for the map's stage road by its v1 rules (`RoadDef`
    * profile, `earthCuts`, `rockCuts`, `fills`, `trenchFills`, verges): the stage keeps its checked cuts, fills and
    * banks, the network's own daylight only meets them. Vodno: its stage line is the v1 road's (survey spots), so the
    * carve fits it.
    */
   carvedLand?: boolean;
+  /**
+   * Marked crossings (x, z on a road's line; OSM `highway=crossing`): white zebra bars across the road there. With it the
+   * junctions' arms get none of their own (nor stop bars): a town that marks a few crossings, not every corner.
+   */
+  zebras?: [number, number][];
+  /**
+   * Where a lane the network does not draw (a dirt road of the map's `paths`) ends on a kerbed street: x, z, half its
+   * width (m). The street's kerb and sidewalk open there.
+   */
+  laneMouths?: [number, number, number][];
+  /** House plots along the streets of an area: fences, gates and a car in some drives (`v2/yards.ts`). */
+  yards?: YardsDef;
   /**
    * Paved gaps between lanes that the ribbons leave bare (x, z outlines, their points under the ribbons round them): one
    * surface from lane to lane (`GapSkin`) that the land follows, for the asphalt a map lays on it.
@@ -367,6 +470,40 @@ export interface NetworkDef {
    * of a junction is cut back and one pad paves the space between them.
    */
   throughJunctions?: boolean;
+  /**
+   * Paved junctions are worn by the cars going through them, however the land is built: one road's texture runs on
+   * through them along its own line, the roads joining it fade into it (`v2/junction-tracks.ts`), and faint wheel
+   * tracks turn from each of those onto it, both ways (`v2/turn-tracks.ts`), the stage road's side roads included.
+   */
+  wornJunctions?: boolean;
+  /**
+   * Older side roads the stage road was re-laid past (way ids): each keeps its own asphalt through its mouth right to
+   * the stage road's edge, a straight seam there. Without it a side road fades into the stage road's asphalt in its
+   * mouth.
+   */
+  seamMouths?: string[];
+  /**
+   * Old lines traced on the paving, in the worn paint (`lines`: each a width (m) then world x, z points), and the ways
+   * whose template lines they stand in for (`bare`, way ids).
+   */
+  wornLines?: { bare: string[]; lines: number[][] };
+  /**
+   * A junction's sidewalk corners meet the sidewalks of the streets they join at their height (a sloping junction's own
+   * paving is up to 0.2 m off them there: a step in the sidewalk).
+   */
+  levelCorners?: boolean;
+  /**
+   * A street with sidewalks running on past a junction is not another carriageway beside it: the short piece before the
+   * junction keeps its sidewalk, parking lane and surveyed width on both sides (else its median side: a bare kerb).
+   * Divided avenues stay as they are. `except`: way ids left out.
+   */
+  streetAhead?: boolean | { except: string[] };
+  /**
+   * Junction paving meets each arm exactly where the way ends, at its banked height there alone (`NetField.junctionHeight`),
+   * in place of the arms' heights blended all over the pad. Left off on a map whose roads are released: it moves the
+   * ground beside them.
+   */
+  exactJunctions?: boolean;
   /**
    * Two side ways leaving a junction at a sharp angle share one height line past its paving, then ease into their own
    * (`Network.levelForks`): one climbing beside one falling, their ends met the pad at two heights, a step across it.
@@ -677,11 +814,34 @@ export interface NetworkDef {
   bikeLanes?: number[][];
   /** Painted medians (NYC planimetric 360010 outlines, x, z): a yellow outline + hatch on the paving under each. */
   paintedMedians?: number[][];
+  /** Where the lines a road's template paints differ from the real ones (traced on the aerial), `PaintEdits`. */
+  paintEdits?: PaintEdits;
+  /**
+   * Channel islands built to a smaller budget: paving split only where its level bends, a planted island's rim drawn
+   * with its kerb stones (no concrete mesh of its own).
+   */
+  leanIslands?: boolean;
+  /**
+   * A road's retaining walls run on unbroken past a side road on the far side (rural walls); without it that land is
+   * graded, no wall along the mouth (city streets). A list: only across from the T's at these nodes,
+   * its top level there.
+   */
+  wallsPastMouths?: boolean | readonly number[];
   /**
    * Painted gores outside the survey plazas (x, z outlines traced on the aerial): a white outline and chevrons on the
    * paving under each, the chevrons' points toward the outline's first vertex (the gore's tip, where traffic meets it).
    */
   paintedGores?: number[][];
+  /**
+   * Junctions painted as traced on the aerial: inside `area` (x, z outline) the streets' own crosswalks, stop bars and
+   * lines are left out; `crosswalks` (x, z polylines) are NYC ladders, `lines` white (or `yellow`), `width` m (0.15).
+   * For a junction off the survey plazas whose real crossings lie elsewhere than the rule puts them.
+   */
+  tracedMarks?: {
+    area: number[];
+    crosswalks?: number[][];
+    lines?: { pts: number[]; yellow?: boolean; width?: number }[];
+  }[];
   /**
    * Kerbed islands in a gore (traced on the city's roadbed outline): stations [along, lateral, lateral] in the stage
    * road's terms (m, lateral + right), the last one the nose. A kerb high on the paving under it: mown grass, its last

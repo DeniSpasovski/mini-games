@@ -16,7 +16,6 @@ import { type NetPark, type NetworkDef } from './types';
 import { mm, type StreetSpacePoints, underKey } from './street-space-bake';
 import {
   KERB_STEP,
-  PLAZA_KERB,
   clipToCut,
   cutMargin,
   hanging,
@@ -33,6 +32,7 @@ import {
   cellKey,
   frameAt,
   lat,
+  PLAZA_KERB,
 } from './mesh-base';
 import { paintStrip } from './mesh-paint';
 import { meshHeight } from './mesh-ways';
@@ -128,7 +128,10 @@ export function streetSpacePoints(
           field.cutWallTop(x, z, UNDER_WALL_SINK_REACH) === wt))
         ? wt - ROAD_UNDER
         : h;
-    hs[k] = mm(cap - ROAD_UNDER < y ? cap - ROAD_UNDER : y);
+    // (paved over the wall beside a street bridge's end)
+    const end = wt === undefined ? undefined : net.bridgeEndStreet(x, z);
+    const own = end ? y + (h - y) * end.k : y;
+    hs[k] = mm(cap - ROAD_UNDER < own ? cap - ROAD_UNDER : own);
   });
   return { cm, hs };
 }
