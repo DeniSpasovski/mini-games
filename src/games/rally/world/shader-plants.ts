@@ -24,7 +24,7 @@ import {
 } from 'three';
 import type { ScatterRule } from '../maps/shared/types';
 import { turfColours } from '../engine/grass';
-import { gpuAlso, RENDERER } from '../engine/gpu/switch';
+import { gpuAlso, gpuBackend } from '../engine/gpu/switch';
 import { groundLitCard } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import { plantHeight, type PlantKind } from './shader-grass';
@@ -443,7 +443,7 @@ export class ShaderPlants {
     this.field = new PlantField(world);
     uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
-    if (RENDERER !== 'webgl') this.inside = new Inside(this.field, world);
+    if (gpuBackend()) this.inside = new Inside(this.field, world);
   }
 
   /** Heights and colours of the plants, from the rules of the map's season. */
