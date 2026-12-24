@@ -60,6 +60,7 @@ import { GpuParticles } from './particles';
 import { GpuTrees } from '../../trees/gpu/forest';
 import { GpuFarTrees } from '../../trees/gpu/far';
 import { placeInstances } from '../../../../shared/gpu/instancing';
+import { freeWhenLeft } from '../../../../shared/gpu/leaving';
 import {
   canCompute,
   compileInBackground,
@@ -265,6 +266,7 @@ export async function prepare(antialias: boolean): Promise<void> {
   if (spare?.antialias === antialias) return;
   const r = make(antialias, RENDERER === 'webgl2' ? {} : await limits());
   await r.init();
+  freeWhenLeft(r);
   packBuffers(r);
   fineDerivatives(r);
   steady(r);

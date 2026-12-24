@@ -56,6 +56,7 @@ picks one, `?renderer=webgl2` the first one's WebGL 2 fallback. The WebGPU code 
   browser (or a page over plain `http` that is not localhost), only a software adapter, a device that does not start, or one lost before
   in this tab. The trees need compute passes, so the `webgl2` fallback (a test mode there) has none. `gpuBackend()` = what a page draws with.
 - **The other games** get the WebGL 2 fallback by themselves when `?renderer=webgpu` finds no WebGPU.
+- **Leaving a page**: one the browser keeps for Back gives its device back (`leaving.ts`), or a few stages fill the graphics memory.
 
 - **A patched material names its counterpart** where its GLSL is: `gpuMaterial(material, kind, data)` (`switch.ts`). The game's
   recipe of that `kind` builds the look in TSL when three converts the material: `{ apply(node, src, data) }` changes the
