@@ -60,6 +60,11 @@ const TRACK_SPREAD = 0.05;
 const TRACK_RIM = 0.13;
 /** The stage ribbon reaches this far past the road's half width (road-mesh.ts `STAGE_EDGE`): the film changes over there. */
 const RIBBON_EDGE = 1.04;
+/** A film over street asphalt (long triangles, unlike the road tiles') has no side longer than `FINE` (m). */
+const LONG = /^net:(asphalt|stage|highway|junction)/;
+const FINE = 1.5;
+/** The network's paving meshes a film lies on: road tiles, and the street, junction and highway asphalt. */
+const PAVING = /^net:(roadj?:|asphalt$|stage$|highway$|junction(Hw)?$)/;
 /** One mesh of film per this many metres of map. */
 const TILE = 256;
 
@@ -375,6 +380,21 @@ function outside(poly: Corner[]): Corner[] {
   });
 }
 
+/** A triangle cut until no side is longer than `FINE`, across x / z. */
+function fine([a, b, c]: Corner[], out: Corner[][]): Corner[][] {
+  const side = (p: Corner, q: Corner) => Math.hypot(q[0] - p[0], q[2] - p[2]);
+  const [ab, bc, ca] = [side(a, b), side(b, c), side(c, a)];
+  if (Math.max(ab, bc, ca) <= FINE) out.push([a, b, c]);
+  else {
+    const [p, q, r] =
+      ab >= bc && ab >= ca ? [a, b, c] : bc >= ca ? [b, c, a] : [c, a, b];
+    const m = p.map((v, i) => (v + q[i]) / 2);
+    fine([p, m, r], out);
+    fine([m, q, r], out);
+  }
+  return out;
+}
+
 const turnsIn = new WeakMap<World, Turn[]>();
 
 /** The tracks of turning cars over the paving drawn in `road`. */
@@ -430,7 +450,7 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
   const ribbons = road.children.filter((o) => o instanceof Mesh);
   const paving = [
     ...(road.getObjectByName('net')?.children ?? []).filter((o) =>
-      /^net:roadj?:/.test(o.name),
+      PAVING.test(o.name),
     ),
     ...(road.getObjectByName('paths')?.children ?? []).filter((o) =>
       (o as Mesh<BufferGeometry>).geometry?.hasAttribute('jw'),
@@ -471,7 +491,7 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
           let poly: Corner[] = tri.map((v, k) => {
             // (the paving runs on under the stage ribbon's edge: the film goes over to the ribbon there)
             let inside = -1;
-            if (!ribbon) {
+            if (!ribbon && world.gen.net?.stageRibbon) {
               world.road.query(xs[k], zs[k], q);
               if (q.found) inside = q.halfWidth * RIBBON_EDGE - q.distance;
             }
@@ -487,19 +507,27 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
           });
           if (poly.some((p) => p[6] > 0)) poly = outside(poly);
           if (poly.length < 3) continue;
-          const uv = poly.map(([x, , z]) => film.at(l, x, z));
-          if (film.empty(uv)) continue;
           const key = `${Math.floor(line[0][0] / TILE)},${Math.floor(line[0][1] / TILE)}`;
-          let part = parts.get(key);
-          if (!part)
-            parts.set(key, (part = { pos: [], nor: [], uv: [], idx: [] }));
-          const base = part.pos.length / 3;
-          poly.forEach((p, k) => {
-            part.pos.push(p[0], p[1], p[2]);
-            part.nor.push(p[3], p[4], p[5]);
-            part.uv.push(uv[k][0], uv[k][1]);
-            if (k > 1) part.idx.push(base, base + k - 1, base + k);
-          });
+          // (cut small: a line's place bends between the corners of a long triangle, smearing the texture)
+          const cut = LONG.test(o.name)
+            ? poly
+                .slice(2)
+                .flatMap((c, k) => fine([poly[0], poly[k + 1], c], []))
+            : [poly];
+          for (const corners of cut) {
+            const uv = corners.map(([x, , z]) => film.at(l, x, z));
+            if (film.empty(uv)) continue;
+            let part = parts.get(key);
+            if (!part)
+              parts.set(key, (part = { pos: [], nor: [], uv: [], idx: [] }));
+            const base = part.pos.length / 3;
+            corners.forEach((p, k) => {
+              part.pos.push(p[0], p[1], p[2]);
+              part.nor.push(p[3], p[4], p[5]);
+              part.uv.push(uv[k][0], uv[k][1]);
+              if (k > 1) part.idx.push(base, base + k - 1, base + k);
+            });
+          }
         }
       }
     }
