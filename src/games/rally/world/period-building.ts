@@ -315,6 +315,8 @@ function fill(
 interface Body {
   walls: Wall[];
   roofs: V3[][];
+  /** Each dormer's faces, the front first. */
+  dormers?: V3[][][];
   /** Flat roof drawn here with a parapet (no 3-D shape). */
   flat: boolean;
 }
@@ -341,7 +343,13 @@ function fromShape(b: BuildingDef, lo: number): Body {
     const l = Math.hypot(x, z);
     if (l > 0.5 && Math.abs(y) < 0.5) walls.push({ pts, nx: x / l, nz: z / l });
   }
-  return { walls, roofs: b.lot!.shape!.roofs.map(points), flat: false };
+  const dormers = b.lot!.shape!.dormers?.map((d) => d.map(points));
+  return {
+    walls,
+    roofs: b.lot!.shape!.roofs.map(points),
+    dormers,
+    flat: false,
+  };
 }
 
 /** The footprint pulled up to `top`; a plain rectangle of a pitched-roof house gets a gable roof. */
@@ -485,6 +493,43 @@ export function periodBuilding(
       (q) => shade(q[1]),
       (q, i) => [flat[i][0] / BAY, (q[1] - lo) / BAY],
     );
+  }
+  // Dormers: sided and painted even on a brick house, a window in the front.
+  for (const d of body.dormers ?? []) {
+    const paint = rgb(PAINT[(h >>> 4) % PAINT.length], 0.95);
+    d.forEach((pts, face) => {
+      const [x, , z] = normalOf(pts);
+      const l = Math.hypot(x, z);
+      if (l < 0.5) return;
+      const wall = { pts, nx: x / l, nz: z / l };
+      const flat = pts.map(
+        ([px, y, pz]) => [px * wall.nz - pz * wall.nx, y] as [number, number],
+      );
+      fill(
+        acc(o.shell, SIDING),
+        pts,
+        [wall.nx, 0, wall.nz],
+        flat,
+        () => paint,
+        (q, i) => [flat[i][0] / BAY, (q[1] - lo) / BAY],
+      );
+      if (face > 0) return;
+      const [g] = groups([wall]);
+      // (the front's last two corners are its foot on the roof)
+      const sill = Math.max(...pts.slice(-2).map((p) => p[1])) + 0.18;
+      // A wide (shed) dormer has a row of them, each as tall as fits under the front's outline.
+      const len = g.s1 - g.s0;
+      const n = Math.max(1, Math.floor((len - 0.2) / 1.2));
+      const wide = Math.min(0.9, len / n - 0.3);
+      if (wide < 0.4) return;
+      for (let i = 0; i < n; i++) {
+        const mid = g.s0 + (len / n) * (i + 0.5);
+        const tall = [1.1, 0.9, 0.7, 0.5].find((t) =>
+          fits(g, mid - wide / 2, mid + wide / 2, sill, sill + t),
+        );
+        if (tall) panel(o, g, FRAME, mid, wide, sill, tall);
+      }
+    });
   }
   const roofCol = rgb(b.roofColor ?? (framed ? '#4d4947' : '#5f5f62'));
   const plain = acc(o.shell, PLAIN);
