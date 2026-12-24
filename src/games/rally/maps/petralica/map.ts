@@ -488,22 +488,18 @@ export const petralicaMap: MapDef = {
       tilt: 5,
       sink: 0.1,
     },
-    ...(
-      [
-        ['corn_row', 'summer'],
-        ['dry_corn_row', 'autumn'],
-      ] as const
-    ).map(([asset, season]): ScatterRule => ({
-      asset,
+    // Maize beds in the gardens: summer only, harvested by autumn.
+    {
+      asset: 'corn_row',
       cover: ['garden'],
-      season: [season],
+      season: ['summer'],
       density: 0,
       rows: { spacing: 3, rowSpacing: 0.9, face: true },
       mask: { scale: 24, threshold: 0.42 },
       minRoadDist: 5,
       minPathDist: 2.5,
       scale: [0.85, 1],
-    })),
+    },
     // Open pasture: scrub and autumn thicket in the gaps between the real trees (`realTrees`).
     {
       asset: 'scrub_bush',

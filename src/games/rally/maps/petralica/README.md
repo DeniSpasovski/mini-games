@@ -23,7 +23,7 @@ last 1.1 km) were traced from a route screenshot and are up to 80 m off the real
   as streets that are field tracks on the ground.
 - **Houses** (`village.json`, `village.ts`) are placed one by one where the real ones stand, read by eye from aerial
   photos: position, size, heading, floors and roof colour. Sizes are approximate. Their plots are gardens: green
-  ground, fruit trees, beds of maize.
+  ground, fruit trees, maize in summer.
 - **Trees** (`canopy.json`) stand where a 1 m canopy height map has them, at its heights; Sentinel-2 summer and winter
   scenes tell pine from broadleaf.
 - **Earthworks, farmed strips and yards** are repainted on the land cover from Sentinel-2
