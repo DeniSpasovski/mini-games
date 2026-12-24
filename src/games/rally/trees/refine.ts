@@ -15,6 +15,7 @@ import {
 import type { LeafPoint, Segment, Skeleton } from './skeleton';
 import { FINE_GROWN, type SpeciesDef } from './species';
 import type { LeafStyle } from './leaftex';
+import type { Country } from '../maps/shared/types';
 
 /**
  * The fine tree shapes (spec: trees/Lod.md#fine-shapes), for a renderer that draws near trees a piece at a time
@@ -142,6 +143,41 @@ const SPRAYS: Readonly<Record<string, Sprays>> = {
   Sapling: { spriteSize: 0.52, keep: 0.3 },
 };
 
+/**
+ * Real trees that share a species here and differ by their leaves: some of its variants wear them, so a stand is mixed
+ * and no tree moves.
+ */
+const KINDS = {
+  // Pin, red, scarlet and black oak: pointed lobes, 7 to 25 cm.
+  redOak: { leaf: 'pointed', spriteSize: 0.62, keep: 0.58 },
+  // 20 to 35 cm with 7 to 13 leaflets.
+  ash: { leaf: 'ash', spriteSize: 0.6, keep: 0.34 },
+} as const satisfies Record<string, Sprays>;
+type Kind = keyof typeof KINDS;
+
+/** The one oak variant in six that keeps its round lobes in America: 18 % of New York's oaks are white oaks. */
+const WHITE_OAK = 3;
+
+/** Which of them a variant of a species is on a map of `country`, or none: the species' own leaves. */
+export function kindOf(
+  def: SpeciesDef,
+  index: number,
+  country?: Country,
+): Kind | undefined {
+  if (def.name === 'Oak' && country === 'us' && index !== WHITE_OAK)
+    return 'redOak';
+  // "Elm / ash sapling": half and half.
+  if (def.name === 'Sapling' && index % 2) return 'ash';
+  return undefined;
+}
+
+/** Every kind a species may be, and its own leaves. */
+export const kindsOf = (def: SpeciesDef): (Kind | undefined)[] => [
+  undefined,
+  ...(def.name === 'Oak' ? (['redOak'] as const) : []),
+  ...(def.name === 'Sapling' ? (['ash'] as const) : []),
+];
+
 /** Size of a branchlet's spray to the plain spray it stands in for. */
 const spraySize = (def: SpeciesDef): number =>
   def.foliage.kind === 'needles'
@@ -150,18 +186,24 @@ const spraySize = (def: SpeciesDef): number =>
       ? 0.36
       : 0.46;
 
-const fines = new WeakMap<SpeciesDef, SpeciesDef>();
+const fines = new WeakMap<SpeciesDef, Map<Kind | undefined, SpeciesDef>>();
 
-/** The species with the fine shapes (itself when it has them already). */
-export function fineOf(def: SpeciesDef): SpeciesDef {
+/** The species with the fine shapes (itself when it has them already), as one of its `KINDS`. */
+export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
   if (def.fine) return def;
-  let out = fines.get(def);
+  let made = fines.get(def);
+  if (!made) fines.set(def, (made = new Map()));
+  let out = made.get(kind);
   if (!out) {
     const { twigRadius, maxBranchTriangles, maxSprites, foliage } = def;
     const { axiom, rules, iterations, bark } = def;
     const { leaf, spriteSize } = foliage;
     const bough = foliage.bare ? undefined : BOUGHS[def.name];
-    const spray = foliage.bare ? undefined : SPRAYS[def.name];
+    const spray: Sprays | undefined = foliage.bare
+      ? undefined
+      : kind
+        ? KINDS[kind]
+        : SPRAYS[def.name];
     out = {
       ...def,
       ...FINE_GROWN[def.name],
@@ -186,6 +228,7 @@ export function fineOf(def: SpeciesDef): SpeciesDef {
       },
       fine: {
         version: FINE_VERSION,
+        ...(kind && { kind }),
         plain: {
           twigRadius,
           maxBranchTriangles,
@@ -199,7 +242,7 @@ export function fineOf(def: SpeciesDef): SpeciesDef {
         },
       },
     };
-    fines.set(def, out);
+    made.set(kind, out);
   }
   return out;
 }
@@ -442,7 +485,8 @@ export function refine(sk: Skeleton, def: SpeciesDef, seed: number): Skeleton {
   if (isBough(def))
     return { segments, leaves: boughs(sk, def, seed, curves), height };
   const size = plainOf(def).foliage.spriteSize * (needles ? 1 : 0.95);
-  const keep = needles ? 1 : (SPRAYS[def.name]?.keep ?? 1 - BARE_POINTS);
+  const spray = KINDS[def.fine?.kind as Kind] ?? SPRAYS[def.name];
+  const keep = needles ? 1 : (spray?.keep ?? 1 - BARE_POINTS);
   const leaves: LeafPoint[] = [];
   let branch = sk.segments.reduce((m, s) => Math.max(m, s.branch), 0) + 1;
   sk.leaves.forEach((l, li) => {

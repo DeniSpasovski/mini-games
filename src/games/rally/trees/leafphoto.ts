@@ -8,6 +8,10 @@ import walnutUrl from './leaves/walnut.webp';
 import walnutNUrl from './leaves/walnut-n.webp';
 import broadUrl from './leaves/broad.webp';
 import broadNUrl from './leaves/broad-n.webp';
+import ashUrl from './leaves/ash.webp';
+import ashNUrl from './leaves/ash-n.webp';
+import pointedUrl from './leaves/pointed.webp';
+import pointedNUrl from './leaves/pointed-n.webp';
 import lobedUrl from './leaves/lobed.webp';
 import lobedNUrl from './leaves/lobed-n.webp';
 import ovateUrl from './leaves/ovate.webp';
@@ -51,6 +55,8 @@ const URLS: Partial<Record<LeafStyle, [string, string]>> = {
   feather: [featherUrl, featherNUrl],
   walnut: [walnutUrl, walnutNUrl],
   broad: [broadUrl, broadNUrl],
+  ash: [ashUrl, ashNUrl],
+  pointed: [pointedUrl, pointedNUrl],
 };
 
 /** Absolute URLs of a photo style's two images (resolved on the page: a worker's base differs), or none. */

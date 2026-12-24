@@ -196,6 +196,8 @@ export interface SpeciesDef {
   /** Grown with the fine shapes (trees/refine.ts `fineOf`), and what the plain species has in their place. */
   fine?: {
     version: number;
+    /** The tree this variant is, where the species stands for more than one (`KINDS`). */
+    kind?: string;
     plain: Pick<
       SpeciesDef,
       'twigRadius' | 'maxBranchTriangles' | 'maxSprites'

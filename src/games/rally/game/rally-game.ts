@@ -615,6 +615,7 @@ export class RallyGame {
       (f) => progress(0.08 + 0.06 * f, 'Trees'),
       this.opts.quality.treePictureLayers,
       this.opts.quality.fineTrees,
+      this.world.map.country,
     );
 
     progress(0.15, 'Road');

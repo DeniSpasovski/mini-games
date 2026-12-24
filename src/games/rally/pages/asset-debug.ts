@@ -88,6 +88,7 @@ import type { TerrainSampler } from '../world/heightfield';
 import type { RoadQuery } from '../world/road';
 import type { ScatterChunk, ScatterInstance } from '../world/scatter';
 import type { World } from '../world/world';
+import type { Country } from '../maps/shared/types';
 
 /**
  * Asset debugger: every procedural asset, car and texture in one list.
@@ -116,6 +117,8 @@ const DEFAULTS = {
   /** Trees: leaf sprites drawn (off: the wood alone, to see what the sprays hang on). */
   leaves: true,
   repeat: 1,
+  /** Trees: as on a map of this country (`us`: red oaks among the oaks, trees/refine.ts `kindOf`). */
+  country: '',
   /** Trees: leaf colours of this season. */
   season: DEFAULT_SEASON as string,
   /**
@@ -881,6 +884,10 @@ function showTree(type: string, reframe: boolean): void {
   void TreeLibrary.load(
     TreeLibrary.speciesOf([type], season).map(treeOverride),
     shell.renderer,
+    undefined,
+    undefined,
+    undefined,
+    (state.country || undefined) as Country | undefined,
   ).then((lib) => {
     if (job !== treeJob) return lib.dispose();
     loaded();

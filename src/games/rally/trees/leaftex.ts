@@ -52,7 +52,9 @@ export type LeafStyle =
   | 'small'
   | 'feather'
   | 'walnut'
-  | 'broad';
+  | 'broad'
+  | 'ash'
+  | 'pointed';
 
 export const LEAF_STYLES: readonly LeafStyle[] = [
   'pine',
@@ -71,6 +73,8 @@ export const LEAF_STYLES: readonly LeafStyle[] = [
   'feather',
   'walnut',
   'broad',
+  'ash',
+  'pointed',
 ];
 
 const NEEDLES: readonly LeafStyle[] = [
@@ -187,6 +191,8 @@ const STAND_IN = {
   feather: 'small',
   walnut: 'round',
   broad: 'serrate',
+  ash: 'ovate',
+  pointed: 'lobed',
 } as const;
 
 const BROAD: Record<

@@ -1,5 +1,11 @@
 import { describe, expect, test } from '@rstest/core';
-import { fineOf, plainOf, regrown } from '../../src/games/rally/trees/refine';
+import {
+  fineOf,
+  kindOf,
+  kindsOf,
+  plainOf,
+  regrown,
+} from '../../src/games/rally/trees/refine';
 import { allSeasons, seasonal } from '../../src/games/rally/trees/seasons';
 import {
   FINE_GROWN,
@@ -76,6 +82,31 @@ describe('fine tree shapes', () => {
         expect(speciesHash(fineOf(d))).not.toBe(speciesHash(d));
         expect(fineOf(fineOf(d))).toBe(fineOf(d));
       }
+  });
+
+  test('red oaks grow on American maps, ash among the saplings, each where the plain tree stood', () => {
+    const by = (name: string) => SPECIES.find((s) => s.name === name)!;
+    const oak = by('Oak');
+    const kinds = (def: SpeciesDef, country?: 'us' | 'mk') =>
+      [0, 1, 2, 3, 4, 5].map((i) => kindOf(def, i, country));
+    expect(kinds(oak, 'us').filter((k) => k === 'redOak')).toHaveLength(5);
+    expect(new Set(kinds(oak, 'mk'))).toEqual(new Set([undefined]));
+    expect(kinds(by('Sapling')).filter((k) => k === 'ash')).toHaveLength(3);
+    for (const def of [oak, by('Sapling')])
+      for (const kind of kindsOf(def)) {
+        const fine = structuredClone(fineOf(def, kind));
+        expect(speciesHash(plainOf(fine))).toBe(speciesHash(def));
+        const [a, b] = [fine, def].map((d) => generateVariant(d, 1));
+        expect(a.info.capsules).toEqual(b.info.capsules);
+        expect(a.info.height).toBe(b.info.height);
+        expect(a.meshes.sprites.count).toBeLessThanOrEqual(fine.maxSprites * 2);
+      }
+    expect(fineOf(oak, 'redOak').foliage.leaf).not.toBe(
+      fineOf(oak).foliage.leaf,
+    );
+    expect(speciesHash(fineOf(oak, 'redOak'))).not.toBe(
+      speciesHash(fineOf(oak)),
+    );
   });
 
   test('a season keeps the tree', () => {

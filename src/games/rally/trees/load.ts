@@ -33,7 +33,8 @@ import {
   type MipLevel,
 } from './materials';
 import type { Crown, MeshData, SpriteData, VariantMeshes } from './mesh';
-import { fineOf } from './refine';
+import { fineOf, kindOf, kindsOf } from './refine';
+import type { Country } from '../maps/shared/types';
 import { allSeasons, seasonal, seasonOf } from './seasons';
 import {
   getSpecies,
@@ -363,7 +364,8 @@ export class TreeLibrary {
 
   /**
    * Load every variant of `species`; `report` gets 0..1 progress, `layers` is the most texture layers the far pictures may
-   * take. `fine`: the fine shapes, where the renderer draws near trees a piece at a time (trees/gpu/).
+   * take. `fine`: the fine shapes, where the renderer draws near trees a piece at a time (trees/gpu/);
+   * `country`: the map's, for the species that are another tree there (trees/refine.ts `kindOf`).
    */
   static async load(
     species: SpeciesDef[],
@@ -371,21 +373,25 @@ export class TreeLibrary {
     report: (f: number) => void = () => {},
     layers = Infinity,
     fine = true,
+    country?: Country,
   ): Promise<TreeLibrary> {
-    if (fine && FINE && canCompute(renderer)) species = species.map(fineOf);
+    const finer = fine && FINE && canCompute(renderer);
     const lib = new TreeLibrary();
     const st = lib.stats;
     const t0 = performance.now();
     const gen = new Generator();
+    const jobs = species.flatMap((def) =>
+      variantsOf(def).map((i) => ({
+        def: finer ? fineOf(def, kindOf(def, i, country)) : def,
+        i,
+      })),
+    );
     // The leaf atlases are made beside the variants (the pool's workers take them first).
     const atlases = gen.atlases([
-      ...new Set(species.map((def) => def.foliage.leaf)),
+      ...new Set(jobs.map(({ def }) => def.foliage.leaf)),
     ]);
     // The bark scans decode meanwhile: an impostor baked before would keep the placeholder grey in the disk cache.
     const barks = barkReady(species.map(barkKind));
-    const jobs = species.flatMap((def) =>
-      variantsOf(def).map((i) => ({ def, i })),
-    );
     let done = 0;
     // Cache reads (with their impostors' mip chains) / generation run in the workers, in parallel; baking (GPU)
     // one after another once all are in.
@@ -481,7 +487,7 @@ export class TreeLibrary {
     }
     // Shared bark (colour + normal tile) / leaf textures (RGBA8 + mips).
     const texels = new Map<string, number>();
-    for (const def of species) {
+    for (const { def } of jobs) {
       const [w, h] = barkTileSize(barkKind(def));
       texels.set(`bark:${barkKind(def)}`, w * h * 2);
       texels.set(`leaf:${def.foliage.kind}`, 256 * 128);
@@ -493,8 +499,8 @@ export class TreeLibrary {
       void pruneCached(
         def.name,
         new Set(
-          allSeasons(def.fine ? getSpecies(def.name) : def)
-            .flatMap((d) => [d, fineOf(d)])
+          allSeasons(def)
+            .flatMap((d) => [d, ...kindsOf(d).map((k) => fineOf(d, k))])
             .flatMap((d) =>
               variantsOf(d).map((i) => cacheKey(d, variantSeed(d, i))),
             ),

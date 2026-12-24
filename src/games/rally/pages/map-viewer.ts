@@ -215,6 +215,10 @@ void loadMap(state.map).then(async (map) => {
       seasonMonth(world.map.environment),
     ),
     renderer,
+    undefined,
+    undefined,
+    undefined,
+    world.map.country,
   );
   const terrain = new TerrainRenderer(world, {
     viewDistance,

@@ -1,13 +1,15 @@
-"""Draw the leaf atlases the packs have no photo of (WebGPU trees): the feathered leaves of the black locust and the
-walnut, and the few broad toothed leaves of a hazel or bramble shoot, into trees/leaves/<style>.webp and their normals.
+"""Draw the leaf atlases the packs have no photo of (WebGPU trees): the feathered leaves of the black locust, the walnut
+and the ash, the pointed lobes of the red oaks, and the few broad toothed leaves of a hazel or bramble shoot, into
+trees/leaves/<style>.webp and their normals.
 
 Usage:
-  python -I scripts/trees/bake-leaflets.py [feather|walnut|broad ...]       (default: all)
+  python -I scripts/trees/bake-leaflets.py [feather|walnut|ash|pointed|broad ...]       (default: all)
 
 Prints the styles' entries of src/games/rally/trees/leaf-photos.data.ts (paste them there, then run prettier).
 Needs numpy, scipy and Pillow, like bake-leaves.py, whose last steps it shares. Sizes are of the image's side; the
 species' `spriteSize` (trees/refine.ts) makes them the real ones: a locust leaf 25 cm with 11 to 17 leaflets of 4 cm,
-a walnut leaf 35 cm with 7 or 9 of up to 15 cm, a hazel leaf 8 cm.
+a walnut leaf 35 cm with 7 or 9 of up to 15 cm, an ash leaf 28 cm with 7 to 11 of 8 cm, a red oak leaf 14 cm, a hazel
+leaf 8 cm.
 """
 import importlib.util
 import json
@@ -24,6 +26,40 @@ spec.loader.exec_module(bl)
 LEAF = np.array([0.075, 0.13, 0.035])
 WOOD = np.array([0.075, 0.05, 0.032])
 SS = 3
+
+
+def within(outline, u, v):
+    """Which points (u, v) lie inside a closed outline (even-odd)."""
+    inside = np.zeros(u.shape, bool)
+    for (x0, y0), (x1, y1) in zip(outline, np.roll(outline, -1, 0)):
+        if y0 == y1:
+            continue
+        inside ^= ((v < y0) != (v < y1)) & (u < x0 + (v - y0) * (x1 - x0) / (y1 - y0))
+    return inside
+
+
+def red_oak(rng):
+    """The outline of a red oak leaf, 1 long: three broad lobes a side and one at the end, each ending in a few points,
+    with round bays between them."""
+    sides = []
+    for _ in (0, 1):
+        r = lambda k: k * (rng.random() - 0.5)  # noqa: E731
+        side = [(0.0, 0.006), (0.09, 0.02)]
+        bays = [0.12, 0.33 + r(0.04), 0.55 + r(0.04), 0.76 + r(0.03)]
+        tips = [(0.31 + r(0.04), 0.26 + r(0.05)), (0.57 + r(0.05), 0.4 + r(0.06)), (0.8 + r(0.04), 0.33 + r(0.05))]
+        for k, (tu, tv) in enumerate(tips):
+            b0, b1 = bays[k], bays[k + 1]
+            deep = 0.045 if k else 0.03
+            side += [(b0, deep), (b0 + 0.035, deep + 0.03), (b0 + 0.05, deep + 0.08)]
+            lean = tu - (b0 + b1) / 2
+            side += [((b0 + tu) / 2 - 0.01 + lean * 0.2, tv * 0.72), (tu - 0.09, tv * 0.93), (tu - 0.045, tv * 0.82),
+                     (tu, tv), (tu + 0.012, tv * 0.76), (tu + 0.05, tv * 0.66), (tu + 0.005, tv * 0.52)]
+            side += [(b1 + 0.0, 0.05 + 0.08), (b1 - 0.02, 0.05 + 0.02)]
+        side += [(bays[3] + 0.01, 0.045), (0.82, 0.07), (0.86, 0.15 + r(0.03)), (0.885, 0.1), (0.95, 0.09 + r(0.02)),
+                 (0.94, 0.045)]
+        sides.append(side)
+    left = [(u, -v) for u, v in reversed(sides[1])]
+    return np.array(sides[0] + [(1.0, 0.0)] + left)
 
 
 class Canvas:
@@ -63,7 +99,7 @@ class Canvas:
             rgb = np.broadcast_to(WOOD if r0 > 0.004 else LEAF * 1.1, (*x.shape, 3))
             self.put(where, cover, rgb, ox / r * 0.7, oy / r * 0.7)
 
-    def leaf(self, base, angle, length, width, blunt, teeth=0):
+    def leaf(self, base, angle, length, width, blunt, teeth=0, outline=None):
         """One leaf or leaflet from `base`: folded a little along its midrib, paler on it and between its veins."""
         rng = self.rng
         reach = np.array([length, length]) * 1.05
@@ -84,7 +120,8 @@ class Canvas:
         if teeth:
             saw = (inside * teeth) % 1 + 0.4 * ((inside * teeth * 3) % 1)
             half = half * (1 - 0.13 * saw)
-        cover = ((u > 0) & (u < 1) & (np.abs(v) < half)).astype(float)
+        cover = (u > 0) & (u < 1) & (np.abs(v) < half) if outline is None else within(outline, u, v)
+        cover = cover.astype(float)
         across = np.clip(np.abs(v) / np.maximum(half, 1e-6), 0, 1)
         side = np.sign(v)
         vein = 0.5 + 0.5 * np.cos(2 * np.pi * (inside * (teeth or 9) * 0.8 - across * 1.1))
@@ -185,9 +222,24 @@ def broad(cv, p, a, t):
     cv.leaf(tip, a + 0.5 * (r.random() - 0.5), s, s * 0.72, 0.35, teeth=9)
 
 
+def ash(cv, p, a, t):
+    r = cv.rng
+    feather(cv, p, a, 0.3 + 0.08 * r.random(), int(r.integers(3, 6)), 0.115, 0.2, 0.45, 0.34)
+
+
+def pointed(cv, p, a, t):
+    r = cv.rng
+    s = 0.2 + 0.06 * r.random()
+    tip = np.asarray(p) + (0.03 + 0.05 * r.random()) * np.array([np.cos(a), np.sin(a)])
+    cv.stem([p, tip], 0.003, 0.0025)
+    cv.leaf(tip, a + 0.5 * (r.random() - 0.5), s, s * 0.8, 0.5, outline=red_oak(r))
+
+
 STYLES = {
     'feather': lambda: images(512, 11, (5, 6), locust, twig=0.44),
     'walnut': lambda: images(512, 23, (3, 4), walnut, twig=0.3),
+    'ash': lambda: images(256, 53, (4, 5), ash, twig=0.36),
+    'pointed': lambda: images(512, 61, (7, 8), pointed, twig=0.58),
     'broad': lambda: images(256, 37, (6, 7), broad, wood=0.008, twig=0.6),
 }
 
