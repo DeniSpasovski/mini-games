@@ -25,7 +25,12 @@ import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import { type SurfaceId } from '../../physics/surfaces';
 import { imageTexture } from '../../engine/image-texture';
 import { addWorldUniforms } from '../../engine/world-shading';
-import { getTexture, wearTexture, type TextureId } from '../../engine/textures';
+import {
+  getTexture,
+  wearRoughTexture,
+  wearTexture,
+  type TextureId,
+} from '../../engine/textures';
 import { mapPaving, type PavingId } from '../../engine/paving';
 import { mapRoadCanopy, type RoadSurfaceId } from '../../engine/road-surface';
 import { getRoadMaterial } from '../road-mesh';
@@ -712,7 +717,9 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       transparent: true,
       alphaTest: 0.02,
       depthWrite: false,
-      roughness: 0.84,
+      // (the atlas's own roughness: the crack sealing catches the sun)
+      roughnessMap: wearRoughTexture() ?? null,
+      roughness: 1,
       metalness: 0,
       polygonOffset: true,
       polygonOffsetFactor: -3.5,

@@ -1,7 +1,7 @@
 /**
  * A map's own paving scans (`RoadDef.paving`): image tiles that stand for the drawn `asphalt_street`,
  * `asphalt_parkway`, `sidewalk`, `road_paint` and `crosswalk` textures (textures.ts `getTexture`), and the atlas of
- * street wear (world/v2/mesh-wear.ts). Baked from ambientCG scans by scripts/asphalt/bake-ambientcg.py. Other maps
+ * street wear with its roughness (world/v2/mesh-wear.ts). Baked from ambientCG scans by scripts/asphalt/bake-ambientcg.py. Other maps
  * keep the drawn tiles.
  */
 import crosswalkUrl from './paving/nyc/crosswalk.webp';
@@ -10,6 +10,7 @@ import parkwayUrl from './paving/nyc/parkway.webp';
 import sidewalkUrl from './paving/nyc/sidewalk.webp';
 import streetUrl from './paving/nyc/street.webp';
 import wearUrl from './paving/nyc/wear.webp';
+import wearRoughUrl from './paving/nyc/wear-rough.webp';
 
 export type PavingId = 'nyc';
 
@@ -29,7 +30,8 @@ const SETS: Record<PavingId, Partial<Record<string, PavingImage>>> = {
     sidewalk: img(sidewalkUrl, 512, 512),
     road_paint: img(paintUrl, 64, 1024),
     crosswalk: img(crosswalkUrl, 512, 256),
-    street_wear: img(wearUrl, 2048, 1024),
+    street_wear: img(wearUrl, 2048, 1536),
+    street_wear_rough: img(wearRoughUrl, 1024, 768),
   },
 };
 
