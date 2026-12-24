@@ -49,7 +49,10 @@ export type LeafStyle =
   | 'round'
   | 'palmate'
   | 'narrow'
-  | 'small';
+  | 'small'
+  | 'feather'
+  | 'walnut'
+  | 'broad';
 
 export const LEAF_STYLES: readonly LeafStyle[] = [
   'pine',
@@ -65,6 +68,9 @@ export const LEAF_STYLES: readonly LeafStyle[] = [
   'longpine',
   'fir',
   'bough',
+  'feather',
+  'walnut',
+  'broad',
 ];
 
 const NEEDLES: readonly LeafStyle[] = [
@@ -176,8 +182,18 @@ interface BroadStyle {
   bend: number;
 }
 
+/** The drawn stand-in of a leaf style that only its photo atlas shows as it is. */
+const STAND_IN = {
+  feather: 'small',
+  walnut: 'round',
+  broad: 'serrate',
+} as const;
+
 const BROAD: Record<
-  Exclude<LeafStyle, 'fir' | 'bough' | 'pine' | 'longpine' | 'juniper'>,
+  Exclude<
+    LeafStyle,
+    'fir' | 'bough' | 'pine' | 'longpine' | 'juniper' | keyof typeof STAND_IN
+  >,
   BroadStyle
 > = {
   // Beech, sapling: smooth ovate, pointed tip.
@@ -799,7 +815,12 @@ export function spriteAtlas(style: LeafStyle): SpriteAtlas {
       }
       frond(main, 1, 0);
     } else {
-      const st = BROAD[style];
+      const st =
+        BROAD[
+          style in STAND_IN
+            ? STAND_IN[style as keyof typeof STAND_IN]
+            : (style as keyof typeof BROAD)
+        ];
       const prof = profiles.get(style) ?? profile(st);
       profiles.set(style, prof);
       const half = SPRAY_HALF * K;

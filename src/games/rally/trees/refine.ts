@@ -13,7 +13,8 @@ import {
   type V3,
 } from './math';
 import type { LeafPoint, Segment, Skeleton } from './skeleton';
-import type { SpeciesDef } from './species';
+import { FINE_GROWN, type SpeciesDef } from './species';
+import type { LeafStyle } from './leaftex';
 
 /**
  * The fine tree shapes (spec: trees/Lod.md#fine-shapes), for a renderer that draws near trees a piece at a time
@@ -23,9 +24,9 @@ import type { SpeciesDef } from './species';
  */
 
 /** Bump when `refine` or the numbers below change what grows: the cached variants regenerate. */
-const FINE_VERSION = 4;
-/** Branch triangles a fine tree may have: this many times its plain budget, up to a most. */
-const FINE_TRIANGLES: [number, number] = [6, 15000];
+const FINE_VERSION = 5;
+/** Branch triangles a fine tree may have: this many times its plain budget (a tree, a shrub), up to a most. */
+const FINE_TRIANGLES = { tree: 8, shrub: 6, most: 20000 };
 /** The thinnest twig (m), and the leaf points a crown keeps at least room for. */
 const FINE_TWIG = 0.003;
 const FINE_SPRITES = 1400;
@@ -46,6 +47,8 @@ interface Boughs {
   grow?: number;
   /** Shoots on both sides of the limb from this share of it on, where the plain limb is bare. */
   fill?: number;
+  /** This share of them hangs from the limb: a Norway spruce's side shoots. */
+  hang?: number;
 }
 
 /** Conifers whose needle bursts turn into painted boughs. */
@@ -89,7 +92,14 @@ const BOUGHS: Readonly<Record<string, Boughs>> = {
     along: 2,
   },
   Hemlock: { leaf: 'fir', spriteSize: 1.35, open: 0.22, inner: 0.1, along: 2 },
-  Spruce: { leaf: 'fir', spriteSize: 1.35, open: 0.12, inner: 0.08, along: 2 },
+  Spruce: {
+    leaf: 'fir',
+    spriteSize: 1.35,
+    open: 0.12,
+    inner: 0.08,
+    along: 2,
+    hang: 0.6,
+  },
 };
 /**
  * A bough's length (m) by its limb's: BOUGH_LIMB[0] + BOUGH_LIMB[1] x limb, a BOUGH_TIP shorter at the limb's end, so the
@@ -102,6 +112,35 @@ const LEADER_BOUGH = 0.45;
 
 const isBough = (def: SpeciesDef): boolean =>
   def.foliage.leaf === 'fir' || def.foliage.leaf === 'bough';
+
+interface Sprays {
+  leaf?: LeafStyle;
+  spriteSize: number;
+  /** Share of the plain leaf points that grow a branchlet. */
+  keep: number;
+}
+
+/**
+ * Broadleaves whose leaves the plain atlas has too small, or in another shape: a spray's size (m) from the length of
+ * the real leaf, on fewer branchlets, so the crown stays as open.
+ */
+const SPRAYS: Readonly<Record<string, Sprays>> = {
+  // Feathered leaves: 25 cm with leaflets of 4 cm; 35 cm with up to 15 cm.
+  Locust: { leaf: 'feather', spriteSize: 0.54, keep: 0.6 },
+  Walnut: { leaf: 'walnut', spriteSize: 0.85, keep: 0.6 },
+  // 3 to 7 cm.
+  Birch: { spriteSize: 0.64, keep: 0.38 },
+  // 10 to 23 cm.
+  Plane: { spriteSize: 1.05, keep: 0.32 },
+  // 6 to 12 cm, round and toothed; a bramble's leaflets and a dogwood's leaves 4 to 8 cm.
+  Hazel: { leaf: 'broad', spriteSize: 0.42, keep: 0.45 },
+  Bramble: { leaf: 'broad', spriteSize: 0.27, keep: 0.4 },
+  Bush: { leaf: 'broad', spriteSize: 0.32, keep: 0.5 },
+  // 2 to 4.5 cm (hawthorn, blackthorn), and an elm's 4 to 10 cm.
+  Thicket: { spriteSize: 0.5, keep: 0.3 },
+  Scrub: { spriteSize: 0.38, keep: 0.3 },
+  Sapling: { spriteSize: 0.52, keep: 0.3 },
+};
 
 /** Size of a branchlet's spray to the plain spray it stands in for. */
 const spraySize = (def: SpeciesDef): number =>
@@ -119,25 +158,45 @@ export function fineOf(def: SpeciesDef): SpeciesDef {
   let out = fines.get(def);
   if (!out) {
     const { twigRadius, maxBranchTriangles, maxSprites, foliage } = def;
+    const { axiom, rules, iterations, bark } = def;
     const { leaf, spriteSize } = foliage;
     const bough = foliage.bare ? undefined : BOUGHS[def.name];
+    const spray = foliage.bare ? undefined : SPRAYS[def.name];
     out = {
       ...def,
+      ...FINE_GROWN[def.name],
       twigRadius: Math.min(twigRadius, FINE_TWIG),
       maxBranchTriangles: Math.max(
         maxBranchTriangles,
-        Math.min(FINE_TRIANGLES[1], maxBranchTriangles * FINE_TRIANGLES[0]),
+        Math.min(
+          FINE_TRIANGLES.most,
+          maxBranchTriangles *
+            FINE_TRIANGLES[maxBranchTriangles < 2000 ? 'shrub' : 'tree'],
+        ),
       ),
       maxSprites: Math.max(maxSprites, FINE_SPRITES),
       foliage: {
         ...foliage,
         ...(bough
           ? { leaf: bough.leaf, spriteSize: bough.spriteSize }
-          : { spriteSize: spriteSize * spraySize(def) }),
+          : {
+              leaf: spray?.leaf ?? leaf,
+              spriteSize: spray?.spriteSize ?? spriteSize * spraySize(def),
+            }),
       },
       fine: {
         version: FINE_VERSION,
-        plain: { twigRadius, maxBranchTriangles, maxSprites, leaf, spriteSize },
+        plain: {
+          twigRadius,
+          maxBranchTriangles,
+          maxSprites,
+          leaf,
+          spriteSize,
+          axiom,
+          rules,
+          iterations,
+          bark,
+        },
       },
     };
     fines.set(def, out);
@@ -149,12 +208,24 @@ export function fineOf(def: SpeciesDef): SpeciesDef {
 export function plainOf(def: SpeciesDef): SpeciesDef {
   if (!def.fine) return def;
   const { fine, ...rest } = def;
-  const { leaf, spriteSize, ...budget } = fine.plain;
+  const { leaf, spriteSize, ...own } = fine.plain;
   return {
     ...rest,
-    ...budget,
+    ...own,
     foliage: { ...rest.foliage, leaf, spriteSize },
   };
+}
+
+/** Whether a fine species' crown is grown anew (`FINE_GROWN`), not refined from the plain one. */
+export const regrown = (def: SpeciesDef): boolean =>
+  !!def.fine &&
+  def.fine.plain.axiom + JSON.stringify(def.fine.plain.rules) !==
+    def.axiom + JSON.stringify(def.rules);
+
+/** The plain tree as the far levels show it: a fine species' crown and bark on the plain budget. */
+export function farOf(def: SpeciesDef): SpeciesDef {
+  const { axiom, rules, iterations, bark, lengthScale } = def;
+  return { ...plainOf(def), axiom, rules, iterations, bark, lengthScale };
 }
 
 const jitter = (s: number, i: number): V3 => [
@@ -180,6 +251,9 @@ function continuations(segs: readonly Segment[]): Int32Array {
   return next;
 }
 
+/** Broadleaf wood thinner than this (m) curves in two pieces. */
+const THIN = 0.02;
+
 interface Curves {
   segments: Segment[];
   /** Of each old segment: the piece that ends where it did, and how many it became (they follow each other). */
@@ -190,7 +264,11 @@ interface Curves {
 /**
  * Every segment as a few on a curve through its joints, the finer orders a little crooked. The joints stay, so LOD1's straight segments lie on it.
  */
-function curved(old: readonly Segment[], seed: number): Curves {
+function curved(
+  old: readonly Segment[],
+  seed: number,
+  needles: boolean,
+): Curves {
   const dir = old.map((s) => norm(sub(s.end, s.start)));
   const next = continuations(old);
   const segments: Segment[] = [];
@@ -206,7 +284,10 @@ function curved(old: readonly Segment[], seed: number): Curves {
         ? dir[i]
         : norm(madd(scale(dir[i], goesOn ? 1 : 1.6), dir[p], goesOn ? 1 : 0.7));
     const t1 = next[i] >= 0 ? norm(madd(dir[i], dir[next[i]], 1)) : dir[i];
-    const n = p < 0 ? 1 : length > 0.9 ? 4 : length > 0.35 ? 3 : 2;
+    // (thin wood in fewer: the budget then reaches out to every leaf)
+    const most = needles || s.r0 > THIN ? 4 : 2;
+    const n =
+      p < 0 ? 1 : Math.min(most, length > 0.9 ? 4 : length > 0.35 ? 3 : 2);
     const crook = Math.min(0.1 * length, 0.12);
     // The wood is one piece: a branch starts as thick as what it runs on from, a side limb swells into its parent.
     const swell =
@@ -265,7 +346,8 @@ function boughs(
   { segments, last, pieces }: Curves,
 ): LeafPoint[] {
   const segs = sk.segments;
-  const { open, inner, along: rows, grow = 1, fill = 1 } = BOUGHS[def.name];
+  const shape = BOUGHS[def.name];
+  const { open, inner, along: rows, grow = 1, fill = 1, hang = 0 } = shape;
   const { spriteSize } = def.foliage;
   // Each limb's length: how far its last segment ends along it.
   const reach = new Map<number, number>();
@@ -303,11 +385,15 @@ function boughs(
       const along = (w.branchDist + len(sub(w.end, w.start))) / limb;
       const drop = unit(mix32(seed ^ 0xb0, li + k * count));
       if (along < inner || (along < 0.95 && drop < open)) continue;
+      const size = Math.min(1, length(limb, along) / spriteSize);
+      const down =
+        along < 0.95 && unit(mix32(seed ^ 0xd0, li + k * count)) < hang;
       leaves.push({
         ...l,
         segment: piece,
         pos: w.end,
-        size: Math.min(1, length(limb, along) / spriteSize),
+        size: size * (down ? 0.8 : 1),
+        heading: down ? norm(madd(l.heading, [0, -1, 0], 1.6)) : l.heading,
       });
     }
   });
@@ -349,17 +435,18 @@ function boughs(
 /** The skeleton of a fine species, from the plain one's. */
 export function refine(sk: Skeleton, def: SpeciesDef, seed: number): Skeleton {
   if (def.foliage.bare || !sk.leaves.length) return sk;
-  const curves = curved(sk.segments, seed);
+  const needles = def.foliage.kind === 'needles';
+  const curves = curved(sk.segments, seed, needles);
   const { segments, last } = curves;
   const { height } = sk;
   if (isBough(def))
     return { segments, leaves: boughs(sk, def, seed, curves), height };
-  const needles = def.foliage.kind === 'needles';
   const size = plainOf(def).foliage.spriteSize * (needles ? 1 : 0.95);
+  const keep = needles ? 1 : (SPRAYS[def.name]?.keep ?? 1 - BARE_POINTS);
   const leaves: LeafPoint[] = [];
   let branch = sk.segments.reduce((m, s) => Math.max(m, s.branch), 0) + 1;
   sk.leaves.forEach((l, li) => {
-    if (!needles && unit(mix32(seed ^ 0x51, li)) > 1 - BARE_POINTS) return;
+    if (unit(mix32(seed ^ 0x51, li)) > keep) return;
     const r = (n: number) => unit(mix32(mix32(seed ^ 0x77, li), n));
     const left = cross(l.heading, l.up);
     const phi = l.index * GOLDEN + r(1) * 0.9;

@@ -3,7 +3,7 @@ import { leafPhoto, type LeafStyle } from './leaftex';
 import { hashText, mix32, type V3 } from './math';
 import { buildMeshes, type Crown, type VariantMeshes } from './mesh';
 import { buildSkeleton, type Skeleton } from './skeleton';
-import { plainOf, refine } from './refine';
+import { farOf, plainOf, refine, regrown } from './refine';
 import { summerOf } from './seasons';
 import {
   getSpecies,
@@ -147,19 +147,32 @@ export function generateVariant(
 
 /**
  * A variant with the fine shapes: near branches and foliage of its own, the plain shape's far branches (they lie on the
- * fine ones' joints), collision and outline, so every tree stands where it would with the plain shapes.
+ * fine ones' joints), collision and outline, so every tree stands where it would with the plain shapes. A regrown crown
+ * (trees/species.ts `FINE_GROWN`) has far branches of its own, scaled to the plain tree's height.
  */
-function generateFine(def: SpeciesDef, index: number): GeneratedVariant {
-  const plain = generateVariant(plainOf(def), index);
-  const { seed } = plain.info;
+function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
+  const plain = generateVariant(plainOf(fine), index);
+  const { seed, height, radius, capsules } = plain.info;
+  const own = regrown(fine);
+  let def = fine;
+  if (own) {
+    const h = generateVariant(farOf(fine), index).info.height;
+    def = { ...fine, lengthScale: (fine.lengthScale * height) / h };
+  }
+  // (a structured clone keeps shared objects shared)
+  const same = !own && fine.bark === fine.fine!.plain.bark;
+  const far = same ? plain : generateVariant(farOf(def), index);
   const sk = buildSkeleton(derive(def, seed), def);
   const meshes = buildMeshes(refine(sk, def, seed), def, seed);
-  meshes.levels[1] = plain.meshes.levels[1];
-  meshes.segments[1] = plain.meshes.segments[1];
+  meshes.levels[1] = far.meshes.levels[1];
+  meshes.segments[1] = far.meshes.segments[1];
   return {
     info: {
-      ...plain.info,
-      key: cacheKey(def, seed),
+      ...far.info,
+      key: cacheKey(fine, seed),
+      height,
+      radius,
+      capsules,
       sphere: meshes.sphere,
       shadeCrown: meshes.shadeCrown,
       farShare: Math.min(

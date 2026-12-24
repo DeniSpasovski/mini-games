@@ -1,7 +1,8 @@
 import { describe, expect, test } from '@rstest/core';
-import { fineOf, plainOf } from '../../src/games/rally/trees/refine';
+import { fineOf, plainOf, regrown } from '../../src/games/rally/trees/refine';
 import { allSeasons, seasonal } from '../../src/games/rally/trees/seasons';
 import {
+  FINE_GROWN,
   SPECIES,
   speciesHash,
   type SpeciesDef,
@@ -24,10 +25,20 @@ describe('fine tree shapes', () => {
       expect(fine.info.capsules).toEqual(plain.info.capsules);
       expect(fine.info.height).toBe(plain.info.height);
       expect(fine.info.radius).toBe(plain.info.radius);
-      expect(fine.meshes.levels[1]).toEqual(plain.meshes.levels[1]);
+      const [own, far] = [fine, plain].map((v) => v.meshes.levels[1]);
+      if (regrown(fineOf(def))) {
+        // A crown of its own, as tall as the plain one.
+        const top = fine.meshes.height / plain.meshes.height;
+        expect(top).toBeGreaterThan(0.93);
+        expect(top).toBeLessThan(1.05);
+      } else if (FINE_GROWN[def.name]) {
+        // A bark of its own on the plain branches.
+        expect(own.position).toEqual(far.position);
+        expect(own.color).not.toEqual(far.color);
+      } else expect(own).toEqual(far);
       // As many sprites far off as the plain crown has.
-      const far = fine.info.farShare! * fine.meshes.sprites.count;
-      expect(far).toBeLessThanOrEqual(plain.meshes.sprites.count + 1e-6);
+      const count = fine.info.farShare! * fine.meshes.sprites.count;
+      expect(count).toBeLessThanOrEqual(plain.meshes.sprites.count + 1e-6);
       // (about the plain crown's outline: the bounding sphere the levels go by)
       expect(fine.info.sphere.r).toBeGreaterThan(plain.info.sphere.r * 0.7);
       expect(fine.info.sphere.r).toBeLessThan(plain.info.sphere.r * 1.25);
@@ -45,6 +56,11 @@ describe('fine tree shapes', () => {
     );
     expect(triangles).toBeLessThanOrEqual(own.maxBranchTriangles);
     expect(fine.sprites.count).toBeLessThanOrEqual(own.maxSprites * 2);
+  });
+
+  test('the regrown species are ones there are', () => {
+    for (const name of Object.keys(FINE_GROWN))
+      expect(SPECIES.some((s) => s.name === name)).toBe(true);
   });
 
   test('the same tree every time', () => {

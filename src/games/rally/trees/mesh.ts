@@ -848,7 +848,7 @@ export function buildMeshes(
   let twig = def.twigRadius;
   let br = branches(sk, def, twig, cr, wd);
   while (br.tris > def.maxBranchTriangles) {
-    twig *= 1.2;
+    twig *= def.fine ? 1.08 : 1.2;
     br = branches(sk, def, twig, cr, wd);
   }
   const sp = sprites(sk, def, seed, cr, wd, colors);
