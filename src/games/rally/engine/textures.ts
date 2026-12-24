@@ -54,6 +54,7 @@ export type TextureId =
   | 'asphalt_street'
   | 'asphalt_highway'
   | 'asphalt_parkway'
+  | 'road_motorway'
   | 'concrete_highway'
   | 'junction_asphalt'
   | 'sidewalk'
@@ -78,6 +79,7 @@ export type TextureId =
   | 'chevron_us'
   | 'chevron_w18'
   | 'us_signs'
+  | 'mk_motorway_signs'
   | 'water_normal'
   | FacadeId
   | LotTextureId;
@@ -102,7 +104,6 @@ export function setTextureAnisotropy(n: number): void {
 
 /** Textures drawn with text: the fonts of a worker are not the page's, so these are always drawn here. */
 const TEXT_TEXTURES = new Set<TextureId>([
-  'vehicle_decals',
   'taxi_sign',
   'village_sign',
   'lot_sign_mileks',
@@ -1349,6 +1350,14 @@ const DEFS: Record<TextureId, TexDef> = {
       ]);
     },
   },
+  road_motorway: {
+    name: 'Motorway asphalt, no paint (12 x 12 m per repeat; stands in for the baked set, engine/road-surface.ts)',
+    size: [1024, 1024],
+    color: true,
+    draw(ctx, w, h) {
+      baseAsphalt(ctx, w, h, 167, { dark: 1, patches: 0, seams: 0 });
+    },
+  },
   road_tarmac: {
     name: 'Old tarmac (loose gravel film)',
     size: [512, 512],
@@ -2060,6 +2069,103 @@ const DEFS: Record<TextureId, TexDef> = {
       ctx.fill();
     },
   },
+  mk_motorway_signs: {
+    name: 'North Macedonian motorway signs (A2 exit 29 Ilinden and its slip roads, 120 disc)',
+    size: [1024, 1024],
+    color: true,
+    draw(ctx, w, h) {
+      // Six cells of 512 x 341 (assets/builders/motorway-signs.ts): the exit at 1000 m, at 500 m and at its gore, the slip
+      // roads to Kumanovo and to Skopje, the speed limit disc. White on motorway green, Cyrillic over Latin.
+      ctx.clearRect(0, 0, w, h);
+      const [cw, ch] = [w / 2, h / 3];
+      const font = (px: number) => `bold ${px}px Arial, Helvetica, sans-serif`;
+      ctx.textBaseline = 'middle';
+      const board = (k: number): [number, number] => {
+        const [x, y] = [(k % 2) * cw, Math.floor(k / 2) * ch];
+        ctx.fillStyle = '#0b6a3c';
+        ctx.fillRect(x, y, cw, ch);
+        ctx.strokeStyle = '#f3f4f0';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(x + 11, y + 11, cw - 22, ch - 22);
+        ctx.fillStyle = '#f6f7f3';
+        return [x, y];
+      };
+      const text = (
+        t: string,
+        px: number,
+        x: number,
+        y: number,
+        max: number,
+      ) => {
+        ctx.font = font(px);
+        ctx.fillText(t, x, y, max);
+      };
+      /** An arrow with its middle at (x, y), `a` rad clockwise from straight up. */
+      const arrow = (x: number, y: number, a: number) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.fillRect(-10, -18, 20, 72);
+        ctx.beginPath();
+        ctx.moveTo(0, -62);
+        ctx.lineTo(-36, -12);
+        ctx.lineTo(36, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+      const names = (
+        cyrillic: string,
+        latin: string,
+        x: number,
+        y: number,
+        max: number,
+      ) => {
+        ctx.textAlign = 'left';
+        text(cyrillic, 66, x + 36, y + 150, max);
+        text(latin, 54, x + 36, y + 218, max);
+      };
+      for (let k = 0; k < 3; k++) {
+        const [x, y] = board(k);
+        // (the exit's number, in a frame of its own)
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x + 36, y + 36, 104, 62);
+        ctx.textAlign = 'center';
+        text('29', 50, x + 88, y + 69, 90);
+        names('ИЛИНДЕН', 'Ilinden', x, y, 340);
+        if (k === 2) arrow(x + 420, y + 180, Math.PI / 4);
+        else {
+          ctx.textAlign = 'right';
+          text(k ? '500 m' : '1000 m', 54, x + cw - 36, y + 290, 240);
+        }
+      }
+      for (const [k, cyrillic, latin] of [
+        [3, 'КУМАНОВО', 'Kumanovo'],
+        [4, 'СКОПЈЕ', 'Skopje'],
+      ] as const) {
+        const [x, y] = board(k);
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x + 36, y + 36, 104, 62);
+        ctx.textAlign = 'center';
+        text('A2', 50, x + 88, y + 69, 90);
+        names(cyrillic, latin, x, y, 350);
+        arrow(x + 440, y + 180, 0);
+      }
+      const [cx, cy, r] = [cw * 1.5, ch * 2.5, ch * 0.47];
+      for (const [radius, fill] of [
+        [r, '#c4161c'],
+        [r * 0.8, '#f6f6f2'],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      ctx.fillStyle = '#14161a';
+      ctx.textAlign = 'center';
+      text('120', 128, cx, cy + 6, r * 1.45);
+    },
+  },
   us_signs: {
     name: 'US road signs (exit gore signs, speed limit, curve warnings, advisory plate)',
     size: [1024, 512],
@@ -2366,46 +2472,12 @@ const DEFS: Record<TextureId, TexDef> = {
     },
   },
   vehicle_decals: {
-    name: 'Vehicle decals atlas (plain white, POLICE lettering, Star of Life, AMBULANCE lettering)',
-    size: [768, 128],
+    name: 'Vehicle paint atlas (plain white: the colour of a painted face is its vertex colour)',
+    size: [64, 64],
     color: true,
     draw(ctx, w, h) {
-      // u 0 .. 0.067: plain white (every painted face of a vehicle samples it, the colour is the vertex colour).
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, w, h);
-      // u 0.067 .. 0.367: POLICE, navy letters.
-      const text = (t: string, x0: number, x1: number, fg: string) => {
-        // Transparent behind the letters (the vehicle material cuts it out): they sit on the paint itself.
-        ctx.clearRect(x0, 0, x1 - x0, h);
-        ctx.fillStyle = fg;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = `bold ${Math.round(h * 0.74)}px Arial, Helvetica, sans-serif`;
-        ctx.fillText(t, (x0 + x1) / 2, h * 0.54, x1 - x0 - 16);
-      };
-      text('POLICE', w * 0.067, w * 0.367, '#14306b');
-      // u 0.367 .. 0.667: Star of Life (blue six-armed star, staff cut out).
-      const sx0 = w * 0.367;
-      const sw = w * 0.3;
-      ctx.clearRect(sx0, 0, sw, h);
-      ctx.save();
-      ctx.translate(sx0 + sw / 2, h / 2);
-      ctx.fillStyle = '#1d57b3';
-      for (let i = 0; i < 3; i++) {
-        ctx.rotate(Math.PI / 3);
-        ctx.fillRect(-h * 0.07, -h * 0.46, h * 0.14, h * 0.92);
-      }
-      ctx.restore();
-      // The staff and its snake loop are cut out of the star.
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillRect(sx0 + sw / 2 - h * 0.025, h * 0.2, h * 0.05, h * 0.6);
-      ctx.beginPath();
-      ctx.arc(sx0 + sw / 2, h * 0.35, h * 0.1, 0, Math.PI * 2);
-      ctx.lineWidth = h * 0.035;
-      ctx.stroke();
-      ctx.globalCompositeOperation = 'source-over';
-      // u 0.667 .. 1.0: AMBULANCE, red letters (generic word, no agency names).
-      text('AMBULANCE', w * 0.667, w, '#c8161d');
     },
   },
   taxi_sign: {

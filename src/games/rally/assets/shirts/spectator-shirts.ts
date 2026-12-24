@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { PEOPLE_CAST } from '../../engine/people-cast.data';
 import { castMaterial } from '../../engine/people-skin-material';
+import { inSlices } from '../../engine/slices';
 import { BONE } from '../builders/people-body';
 import { castIndex, castMesh } from '../builders/people-cast';
 import { EVENT_LOGO_FONT, EVENT_LOGO_STAGES, eventLogo } from './event-logos';
@@ -92,12 +93,17 @@ export function setShirtOverride(print: string): void {
 
 const ARM_BONES: number[] = [BONE.upL, BONE.upR, BONE.foreL, BONE.foreR];
 
+const garments = new Map<number, number[]>();
+
 /**
  * The triangles of a person's top: the connected piece of their mesh that covers the chest (garments are separate pieces,
  * and the skin under them is not there).
  */
-function garment(who: number): number[] {
+function* garment(who: number): Generator<void, number[]> {
+  const known = garments.get(who);
+  if (known) return known;
   const m = castMesh(who, 0);
+  yield;
   const weld = new Map<string, number>();
   const root: number[] = [];
   const find = (a: number): number => {
@@ -116,6 +122,7 @@ function garment(who: number): number[] {
       weld.set(key, v);
     }
     id.push(v);
+    if (k % 256 === 0) yield;
   }
   for (let f = 0; f < m.index.length; f += 3) {
     const a = find(id[m.index[f]]);
@@ -139,21 +146,24 @@ function garment(who: number): number[] {
   const faces: number[] = [];
   for (let f = 0; f < m.index.length; f += 3)
     if (find(id[m.index[f]]) === top) faces.push(f);
+  garments.set(who, faces);
   return faces;
 }
 
 /** Repaints the top's cloth with a livery, keeping the folds and the weave of the atlas as shading. */
-function paintLivery(
+function* paintLivery(
   g: CanvasRenderingContext2D,
   who: number,
   id: string,
-): void {
+): Generator<void, void> {
   const { width: W, height: H } = g.canvas;
   const m = castMesh(who, 0);
   const paint = LIVERY_SHIRTS[id];
+  const faces = yield* garment(who);
   const before = g.getImageData(0, 0, W, H).data;
+  yield;
   const out = g.getImageData(0, 0, W, H);
-  const faces = garment(who);
+  yield;
   // How much each vertex goes with an arm, and the sleeve's seam: a straight line from the shoulder to the armpit.
   const armOf = (k: number) => {
     let sum = 0;
@@ -179,6 +189,7 @@ function paintLivery(
     .sort((a, b) => a - b);
   const ref = grey[grey.length >> 1] || 200;
   for (const f of faces) {
+    yield;
     const v = [m.index[f], m.index[f + 1], m.index[f + 2]];
     const [a, b, c] = v.map(uv);
     const arm = v.map(armOf);
@@ -227,11 +238,11 @@ function paintLivery(
 }
 
 /** Prints a logo flat on the front of the chest, over the folds. */
-function printLogo(
+function* printLogo(
   g: CanvasRenderingContext2D,
   who: number,
   logo: HTMLCanvasElement,
-): void {
+): Generator<void, void> {
   const m = castMesh(who, 0);
   const top = PEOPLE_CAST[who].joints.clav[1] - 0.015;
   const size = 0.25;
@@ -243,7 +254,8 @@ function printLogo(
     (m.uv[k * 2] / 65535) * g.canvas.width,
     (m.uv[k * 2 + 1] / 65535) * g.canvas.height,
   ];
-  for (const f of garment(who)) {
+  for (const f of yield* garment(who)) {
+    yield;
     const v = [m.index[f], m.index[f + 1], m.index[f + 2]];
     if (
       v.some((k) => m.nor[k * 3 + 2] < 0.1 || m.pos[k * 3 + 2] < 0) ||
@@ -296,22 +308,40 @@ async function repaint(s: Shirt): Promise<void> {
     document.fonts.load(EVENT_LOGO_FONT).catch(() => undefined),
   ]);
   if (asked !== s.asked) return;
-  const canvas = s.map.image as HTMLCanvasElement;
-  if (canvas.width !== atlas.width || canvas.height !== atlas.height) {
-    canvas.width = atlas.width;
-    canvas.height = atlas.height;
-    s.map.dispose();
-  }
-  const g = canvas.getContext('2d', { willReadFrequently: true })!;
-  g.clearRect(0, 0, canvas.width, canvas.height);
+  await inSlices(printed(s, atlas, asked));
+}
+
+/** `repaint`'s work, on a canvas of its own until the print is whole (some 50 ms for a livery). */
+function* printed(
+  s: Shirt,
+  atlas: ImageBitmap,
+  asked: number,
+): Generator<void, void> {
+  const work = document.createElement('canvas');
+  work.width = atlas.width;
+  work.height = atlas.height;
+  const g = work.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(atlas, 0, 0);
   atlas.close();
+  yield;
   const [kind, id] = override
     ? override.split(':')
     : [s.kind, s.kind === 'logo' ? stage : stageLivery(stage, s.who)];
   const logo = kind === 'logo' ? eventLogo(id) : undefined;
-  if (logo) printLogo(g, s.who, logo);
-  else paintLivery(g, s.who, LIVERY_SHIRTS[id] ? id : stageLivery(id, s.who));
+  yield* logo
+    ? printLogo(g, s.who, logo)
+    : paintLivery(g, s.who, LIVERY_SHIRTS[id] ? id : stageLivery(id, s.who));
+  yield;
+  if (asked !== s.asked) return;
+  const canvas = s.map.image as HTMLCanvasElement;
+  if (canvas.width !== work.width || canvas.height !== work.height) {
+    canvas.width = work.width;
+    canvas.height = work.height;
+    s.map.dispose();
+  }
+  const to = canvas.getContext('2d', { willReadFrequently: true })!;
+  to.clearRect(0, 0, canvas.width, canvas.height);
+  to.drawImage(work, 0, 0);
   s.map.needsUpdate = true;
 }
 

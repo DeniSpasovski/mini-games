@@ -47,7 +47,13 @@ import {
   onContextLoss,
 } from '../engine/renderer';
 import { plainDepthMaterial } from '../engine/materials';
+import { sliceBudget } from '../engine/slices';
 import { setClockTime } from '../engine/stage-sign-textures';
+import {
+  holdWorldClock,
+  runWorldClock,
+  stepWorldClock,
+} from '../engine/world-clock';
 import { setTextureAnisotropy } from '../engine/textures';
 import { SURFACES, type SurfaceId } from '../physics/surfaces';
 import { applySetup } from '../physics/car-setup';
@@ -61,6 +67,7 @@ import { isTestCar, isTestStage, TEST_NOTE } from '../release';
 import { getAssetMeta } from '../assets/catalog';
 import { Breakables } from '../world/breakables';
 import { PeopleAnimator } from '../world/people-anim';
+import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
 import { batchRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
@@ -229,6 +236,9 @@ const NEAR_FADE = 30;
 const SHADOW_OVERLAP = 35;
 /** Trees farther than this from the stage road (m) are only ever impostors (trees/draw.ts `fakeFrom`). */
 const FAKE_TREES_FROM = 250;
+/** Side roads that did not load with the stage are built when the camera is this close (m): in a race, in free drive. */
+const FAR_ROADS_RACE = 250;
+const FAR_ROADS_FREE = 1200;
 /** Render scale Auto's steps (`RallyGame.adaptScale`): full down to the 50 % option. */
 const SCALE_STEPS = [1, 0.92, 0.85, 0.77, 0.7, 0.6, 0.5];
 /** A gantry clock is redrawn only while the camera is this close to it (m): each redraw uploads a texture. */
@@ -238,6 +248,8 @@ const CLOCK_NEAR = 400;
 const TERRAIN_LODS = [160, 520, 1100];
 /** Extra half-angle (rad) around the camera view for scatter view culling (`InstanceStreamer.setView`). */
 const VIEW_MARGIN = (25 * Math.PI) / 180;
+/** Liveries, shirts and models that load mid-stage take this much of a frame (ms, engine/slices.ts). */
+const DRIVE_SLICE_MS = 2;
 const MAX_STEPS = 10;
 /**
  * Longest frame the game simulates (s): what MAX_STEPS physics steps cover. A slower frame (a hitch) runs in slow
@@ -310,6 +322,8 @@ const skyGridOn = (q: QualitySettings, r: WebGLRenderer): boolean => {
 
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
+/** After the finish: the crew switches the engine off once the car has stood still this long (s). */
+const ENGINE_OFF_DELAY = 1;
 
 export class RallyGame {
   readonly scene = new Scene();
@@ -329,6 +343,7 @@ export class RallyGame {
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
   roadCull!: DistanceCull;
+  private farRoads!: FarRoads;
   contactShadow!: ContactShadow;
   /** Medium / High: the sky light shut out round what stands on the ground (engine/ground-ao.ts). */
   groundAO?: GroundAO;
@@ -452,6 +467,8 @@ export class RallyGame {
   private splashColor = new Color('#d6dedb');
   private lastCount = -1;
   private finishPilot?: Autopilot;
+  /** How long the car has stood still after the finish (s). */
+  private stoppedFor = 0;
   private lastFov = 0;
   private freeDrive: boolean;
   /** Records every run (game/replay/recorder.ts): the replay and the physics trace. */
@@ -622,10 +639,14 @@ export class RallyGame {
     await paint();
     // The bar creeps towards the terrain step (the job's length is not known up front).
     let slices = 0;
-    const road = await buildRoadMeshSliced(this.world, () => {
-      progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
-      return frame();
-    });
+    const road = await buildRoadMeshSliced(
+      this.world,
+      () => {
+        progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
+        return frame();
+      },
+      true,
+    );
     this.scene.add(road);
     this.roadGroup = road;
     // Whole-map static meshes (the stage road's chunks, path / building tiles, walls, rails ...): one multi-draw per
@@ -634,6 +655,14 @@ export class RallyGame {
     batchRoad(road);
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
+    // The roads a race does not come to are built when the car is near one (free drive: well before it gets there).
+    this.farRoads = new FarRoads(
+      this.world,
+      this.freeDrive ? FAR_ROADS_FREE : FAR_ROADS_RACE,
+      this.roadCull,
+      this.terrainJobs,
+    );
+    road.add(this.farRoads.group);
     await frame();
 
     const spawn = this.world.spawn(this.opts.spawn);
@@ -1104,6 +1133,7 @@ export class RallyGame {
     for (const o of culled) o.frustumCulled = true;
     this.streamer.settle();
     this.trees.settle();
+    sliceBudget.ms = DRIVE_SLICE_MS;
     // One real frame behind the loading screen: the settled batches' full instance buffers upload now, not in the
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
     this.frame(0);
@@ -1383,6 +1413,7 @@ export class RallyGame {
     }
     this.lastCount = -1;
     this.finishPilot = undefined;
+    this.stoppedFor = 0;
     this.autopilot?.reset(0);
     // A restart inside the finished run's replay tail: keep that run's replay (encoded from its rows first).
     this.flushReplay();
@@ -1914,9 +1945,19 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.post?.releaseShutter();
     this.photoPost?.dispose();
     this.photoPost = undefined;
+    // (before the scale: it sizes the canvas too)
+    this.endPictureSize();
     this.setRenderScale(this.photoScale);
     this.hud.el.classList.remove('photo');
     if (this.watching) this.watching.director.snap();
+  }
+
+  /** The canvas back at the size it had before a picture, if one enlarged it. */
+  private endPictureSize(): void {
+    if (!this.photoRatio) return;
+    this.renderer.setPixelRatio(this.photoRatio);
+    this.photoRatio = 0;
+    this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
   }
 
   /** Photo mode motion blur: the shutter time (s) when there is motion to blur, else 0. */
@@ -2139,8 +2180,16 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     };
     const aborted = () => !!opts.signal?.aborted;
+    // A frame of the video: the world's clock turns with it, and nothing is missing while its shader compiles.
+    const gpu = gpuBackend();
+    const draw = (dt: number) => {
+      stepWorldClock(step);
+      this.frame(dt);
+    };
     this.stop();
     this.exporting = true;
+    holdWorldClock();
+    gpu?.compileInBackground(false);
     this.autoScale = false;
     this.setRenderScale(1);
     fixRenderSize(this.renderer, { w: opts.size.w, h: opts.size.h });
@@ -2167,9 +2216,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         i < EXPORT_SETTLE_MAX && quiet < EXPORT_SETTLE_QUIET;
         i++
       ) {
-        this.frame(0);
+        draw(0);
         const busy =
-          this.terrain.pending > 0 || this.streamer.busy || this.trees.busy;
+          this.terrain.pending > 0 ||
+          this.streamer.busy ||
+          this.trees.busy ||
+          !!gpu?.compiling();
         quiet = busy ? 0 : quiet + 1;
         if (i % 4 === 3) {
           status({ phase: 'stage', left: this.terrain.pending });
@@ -2183,7 +2235,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       mark('loading');
       r.playing = true;
       for (let i = 0; i < runUp; i++) {
-        this.frame(step);
+        draw(step);
         if (i % 8 === 7) {
           status({ phase: 'runup', done: (i + 1) / runUp });
           await yieldTask();
@@ -2191,6 +2243,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       }
       // Once, before the section: let the GPU finish the run-up it was given, so frame 1 doesn't wait for it.
       gpuSync();
+      await gpu?.settled(this.renderer);
       mark('run-up');
       const tape = new AudioTape();
       this.audio.setTape(tape);
@@ -2200,7 +2253,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
           return null;
         }
         r.playing = true;
-        this.frame(step);
+        draw(step);
         tape.next();
         // Straight after the render: the canvas is cleared once the page composites it.
         await out.frame(i);
@@ -2232,6 +2285,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     } finally {
       this.audio.setTape(undefined);
       this.exporting = false;
+      runWorldClock();
+      gpu?.compileInBackground(true);
       fixRenderSize(this.renderer, null);
       this.autoScale = saved.auto;
       this.setRenderScale(saved.scale);
@@ -2646,11 +2701,14 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tCamera = performance.now();
     this.slack = this.frameSlack(dt);
     this.terrain.update(camPos, Math.min(2.5, this.slack));
+    this.farRoads.update(camPos, Math.min(2, this.slack));
     this.roadCull.update(camPos);
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;
     this.streamer.update(camPos, Math.min(8, Math.max(1, this.slack)));
-    this.grass?.fill(this.camera, Math.min(1, Math.max(0.2, this.slack)));
+    // (a video waits for the grass: on this thread, not when the worker has it)
+    if (this.exporting) this.grass?.fill(this.camera, 50, true);
+    else this.grass?.fill(this.camera, Math.min(1, Math.max(0.2, this.slack)));
     const tObjects = performance.now();
     this.slack -= tObjects - tTerrain;
     this.trees.setJobBudget(Math.min(1.5, Math.max(0.3, this.slack)));
@@ -2870,11 +2928,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         : 1 - 0.7 * (this.env.def.cloudCoverage ?? 0.4),
     );
     // Back to the screen's resolution after a picture (a resize clears the canvas, so not in the picture's frame).
-    if (this.photoRatio && !this.photoShot) {
-      this.renderer.setPixelRatio(this.photoRatio);
-      this.photoRatio = 0;
-      this.renderer.domElement.dispatchEvent(new CustomEvent('resized'));
-    }
+    if (!this.photoShot) this.endPictureSize();
     // A picture: this one frame at up to PHOTO_LONG_EDGE px (the post targets follow the 'resized' event).
     if (this.photoShot && !this.photoRatio) {
       const r = this.renderer;
@@ -3085,7 +3139,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 
   /**
    * After the finish line the car brakes itself to a stop, keeping to the road;
-   * auto-hold then keeps it parked until the stage is restarted.
+   * auto-hold then keeps it parked, engine off, until the stage is restarted.
    */
   private finishStop(v: Vehicle): void {
     if (!this.finishPilot) {
@@ -3093,6 +3147,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.finishPilot.reset(this.stage.progress);
     }
     finishStopControls(this.finishPilot, v, v.controls);
+    this.stoppedFor = v.velocity.lengthSq() < 0.25 ? this.stoppedFor + STEP : 0;
+    if (this.stoppedFor >= ENGINE_OFF_DELAY) v.drivetrain.stop();
   }
 
   private emitDust(dt: number): void {

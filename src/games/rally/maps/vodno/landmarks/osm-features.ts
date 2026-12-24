@@ -355,7 +355,12 @@ export function osmFeaturesLandmark(map: MapDef, others: Landmark[]): Landmark {
         }
       return false;
     },
-    replaces: () => false,
+    // (OSM's shelters are buildings there too: a baked box on one is the shelter this draws)
+    replaces: (b) =>
+      points.some(
+        ([kind, x, z]) =>
+          kind === 'shelter' && Math.abs(x - b.x) < 2 && Math.abs(z - b.z) < 2,
+      ),
     colliders(ground: TerrainSampler): StaticCollider[] {
       const out: StaticCollider[] = [];
       for (const p of place((x, z) => ground.height(x, z))) {

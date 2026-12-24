@@ -89,11 +89,11 @@ export const bounds = (list) => {
  * Drop the triangles of `main` that no outside view can see (seats, dashboard, the insides of doors): the windows are
  * opaque in the game, so they hide the cabin. A software z-buffer renders `all` (every part, front faces only, as the
  * renderer draws them) from VIEWS directions (the upper hemisphere and a little below the horizon) and keeps the triangles
- * of `main` that win a pixel, or whose middle is not covered.
+ * of `main` that win a pixel, or whose middle is not covered. `twoSided` draws both faces (double-sided source models).
  */
 const VIEWS = 220;
 const RES = 420;
-export function visibleTriangles(main, others) {
+export function visibleTriangles(main, others, twoSided = false) {
   const tris = [];
   const add = (m, mine) => {
     for (let t = 0; t < m.idx.length; t += 3)
@@ -151,7 +151,7 @@ export function visibleTriangles(main, others) {
       const area =
         (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) -
         (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
-      if (area <= 0) return;
+      if (area === 0 || (area < 0 && !twoSided)) return;
       const x0 = Math.max(0, Math.floor(Math.min(q[0][0], q[1][0], q[2][0])));
       const x1 = Math.min(
         RES - 1,
@@ -196,7 +196,11 @@ export function visibleTriangles(main, others) {
       const area =
         (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) -
         (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
-      if (area > 0 && area < 1.5 && z >= depth[py * RES + px] - 0.01)
+      if (
+        (area > 0 || twoSided) &&
+        Math.abs(area) < 1.5 &&
+        z >= depth[py * RES + px] - 0.01
+      )
         keep[tris[id].t] = 1;
     });
   }

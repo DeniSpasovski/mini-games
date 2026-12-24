@@ -58,7 +58,7 @@ import {
 } from './retaining-walls';
 import { newRoadQuery, Road, type RoadQuery } from './road';
 import { NetField } from './v2/field';
-import { Network, ROAD_STEP } from './v2/network';
+import { Network, ROAD_STEP, scaleAt } from './v2/network';
 import {
   ballastAt,
   BALLAST_H,
@@ -216,6 +216,8 @@ const DIP_GRADE = 0.05;
 const JOINT_TOL = 1.5;
 /** Other roads' bridge decks: lifted to clear lower roads crossing beneath (m between deck top and road below). */
 const DECK_CLEARANCE = 5.6;
+/** A deck ending this close to a road's middle (m) meets it there. */
+const DECK_T = 1;
 /** Deck profile grade limit (decks climb their approaches no steeper than this). */
 const DECK_GRADE = 0.07;
 /** Parallel carriageways of the stage road follow its height within this lateral distance (m). */
@@ -230,6 +232,19 @@ const SPAN_END_HOLD = 40;
 const DIP_STEM = 0.05;
 /** Profile sample spacing (m). */
 const PROFILE_STEP = 4;
+/** A street this near a network road's end (m) carries it on (`meetNetwork`), */
+const MEET_NEAR = 4;
+/** ... at its width, if that is a road's (m), where the street's own end lies this far in under it at most (m). */
+const MEET_WIDTH = 4;
+const MEET_UNDER = 20;
+/** The drawn land lies this much under both this near the join (m). */
+const MEET_FOLD = 14;
+const MEET_SINK = 0.3;
+/** ... and under its sidewalks (m past the edge). */
+const MEET_WALK = 2.2;
+/** ... easing from its height over at least this far (m), at most this steep on top of its own grade. */
+const MEET_EASE = 30;
+const MEET_GRADE = 0.07;
 /** A survey height (MapDef.streetHeights) this far above the land (m) is on a deck, not the street beneath: unused. */
 const SPOT_DECK = 2.5;
 /** ... and one this far below the land (m). */
@@ -309,14 +324,24 @@ export interface ApproachSite {
   len: number;
 }
 
+/** Round a v1 deck's end a junction's paving comes down from it over this length (m): `pavingAtDeck`. */
+const DECK_LAP = 2;
+/** ... from this far inside the deck's edge (m). */
+const DECK_IN = 0.2;
 /** `drivenGround` keeps this many metre points before it starts over. */
 const DRIVEN_POINTS = 400_000;
+/** A drop inside one grid cell (m), and how close under its high side a road along it lies (m): `drivenGround`. */
+const DROP = 0.5;
+const LEVEL_TO = 0.2;
 
 /**
  * The ground as it is driven and drawn: `gen`'s heights on the terrain's 1 m grid, flat triangles between (`Heightfield.height`).
  * Paving laid on `gen.height` itself followed its steps where two roads' carves meet: a near-vertical face, a dark slit.
+ * Along a drop the road's own level counts by `level` (0..1): the grid's slope starts up to a metre in from its edge.
  */
-function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
+function drivenGround(
+  gen: TerrainGenerator,
+): (x: number, z: number, level?: number) => number {
   const at = new Map<number, number>();
   const h = (i: number, j: number): number => {
     const k = (i + 65536) * 131072 + j + 65536;
@@ -327,19 +352,22 @@ function drivenGround(gen: TerrainGenerator): (x: number, z: number) => number {
     }
     return v;
   };
-  return (x, z) => {
+  return (x, z, level = 0) => {
     const i = Math.floor(x);
     const j = Math.floor(z);
     const fx = x - i;
     const fz = z - j;
     const h00 = h(i, j);
     const h11 = h(i + 1, j + 1);
-    if (fx > fz) {
-      const h10 = h(i + 1, j);
-      return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
-    }
-    const h01 = h(i, j + 1);
-    return h00 + (h11 - h01) * fx + (h01 - h00) * fz;
+    const over = fx > fz;
+    const hc = over ? h(i + 1, j) : h(i, j + 1);
+    const y = over
+      ? h00 + (hc - h00) * fx + (h11 - hc) * fz
+      : h00 + (h11 - hc) * fx + (hc - h00) * fz;
+    const top = Math.max(h00, h11, hc);
+    if (!level || top - Math.min(h00, h11, hc) < DROP) return y;
+    const own = gen.height(x, z);
+    return own > y && top - own < LEVEL_TO ? y + (own - y) * level : y;
   };
 }
 
@@ -689,8 +717,13 @@ export class TerrainGenerator {
         this.road,
         natural,
         map.cityStreets,
+        map.network.stageKept ? (x, z) => this.otherDeckAt(x, z) : undefined,
       ));
-      if (map.network.stageKept) net.drape = drivenGround(this);
+      if (map.network.stageKept) {
+        const ground = (net.drape = drivenGround(this));
+        net.deckLevel = (x, z) => this.pavingAtDeck(x, z, ground);
+      }
+      if (map.network.pathsKept) net.paths = this.paths;
       const field = (this.netField = new NetField(net, natural));
       if (map.road.rockCuts?.stretches?.some((st) => st.mouth))
         field.rockFace = (x, z) => this.rockFaceAt(x, z);
@@ -718,7 +751,95 @@ export class TerrainGenerator {
           field.sectionByOther(x, z, y, self, pad, ROAD_STEP),
         (x, z, self) => field.ground(x, z, self),
       );
+      if (map.network.farPaths && this.paths) this.meetNetwork(net);
+      field.paveBridgeEnds();
     }
+  }
+
+  /** Where the streets of `farPaths` and the network's roads meet, and how far past its edges a street is paved there. */
+  private meets: { x: number; z: number; walk: number }[] = [];
+
+  /**
+   * How far the drawn land drops at (x, z), `sink` or further under a street there (m): the two roads' grounds fold
+   * along the join, and the fold came up through the asphalt.
+   */
+  meetSink(x: number, z: number, sink: number): number {
+    const at = this.meets.find((m) => Math.hypot(x - m.x, z - m.z) < MEET_FOLD);
+    if (!at) return sink;
+    const q = this.paths!.query(x, z, this.pq, 'tarmac');
+    if (!q.found) return sink;
+    const inside = q.halfWidth + at.walk - q.distance;
+    return inside > 0 ? Math.max(sink, MEET_SINK * Math.min(1, inside)) : sink;
+  }
+
+  /**
+   * `NetworkDef.farPaths`: a street carrying on where a network road ends comes in at that road's height there, easing
+   * back to its own line (each has its own profile over the same land: metres apart on a slope), and at its width.
+   */
+  private meetNetwork(net: Network): void {
+    const paths = this.paths!;
+    const pt = { x: 0, z: 0 };
+    const ends = [...net.nodes.values()].filter(
+      (nd) => nd.kind === 'end' && nd.ends.length,
+    );
+    this.pathProfiles.forEach((ys, pi) => {
+      if (this.railFlag[pi] || paths.paths[pi].bridge) return;
+      const L = paths.lengths[pi];
+      const line = ys.map((_, i) => (i / (ys.length - 1)) * L);
+      const at = Array.from(line, (a) => {
+        paths.pointAt(pi, a, pt);
+        return [pt.x, pt.z];
+      });
+      for (const nd of ends) {
+        let k = -1;
+        let best = MEET_NEAR;
+        at.forEach(([x, z], i) => {
+          const d = Math.hypot(x - nd.x, z - nd.z);
+          if (d < best) [best, k] = [d, i];
+        });
+        if (k < 0) continue;
+        const { way, atEnd } = nd.ends[0];
+        const off = way.y[atEnd ? way.al.n - 1 : 0] - ys[k];
+        // (not where a foot trail ends beside a road, nor where a road ends part way along another, nor a street between
+        // sidewalks: they stand at the street's own width)
+        const width =
+          (way.sec.paveL + way.sec.paveR) *
+          scaleAt(way, atEnd ? way.al.n - 1 : 0);
+        const under = Math.min(line[k], L - line[k]);
+        const walks = [...way.sec.left, ...way.sec.right].some(
+          (e) => e.kind === 'kerb' || e.kind === 'sidewalk',
+        );
+        this.meets.push({ x: nd.x, z: nd.z, walk: walks ? MEET_WALK : 0 });
+        if (width >= MEET_WIDTH && under < MEET_UNDER && !walks)
+          paths.meetWidth(pi, line[k] > L / 2, width, under + PROFILE_STEP);
+        const reach = Math.max(MEET_EASE, Math.abs(off) / MEET_GRADE);
+        for (let i = 0; i < ys.length; i++)
+          ys[i] +=
+            off *
+            (1 -
+              smoothstep(
+                0,
+                reach,
+                Math.max(0, Math.abs(line[i] - line[k]) - PROFILE_STEP),
+              ));
+        // (what runs on in under the network road follows it: a slope of its own came up through that road's paving)
+        if (under >= MEET_UNDER) continue;
+        const { x: wx, z: wz, n } = way.al;
+        for (
+          let i = k;
+          i >= 0 && i < ys.length;
+          i += line[k] > L / 2 ? 1 : -1
+        ) {
+          let q = 0;
+          let near = Infinity;
+          for (let j = 0; j < n; j++) {
+            const d = Math.hypot(at[i][0] - wx[j], at[i][1] - wz[j]);
+            if (d < near) [near, q] = [d, j];
+          }
+          ys[i] = way.y[q];
+        }
+      }
+    });
   }
 
   /**
@@ -986,7 +1107,13 @@ export class TerrainGenerator {
           }
         }
         net.query(pt.x, pt.z, pq, undefined, accept);
-        const tol = 0.5;
+        let tol = 0.5;
+        if (p.levelBeside && pq.found) {
+          dirAt(pi, i * step, d0);
+          dirAt(pq.path, pq.along, d1);
+          if (Math.abs(d0[0] * d1[0] + d0[1] * d1[1]) > 0.9)
+            tol = p.width / 2 + 0.5;
+        }
         if (pq.found && pq.distance <= pq.halfWidth + tol) {
           // A road passing under a deck is not joined to it: only the deck ends count - and a deck end well above
           // a road that crosses it (not ending there, not running on along the deck) is not a joint either (a
@@ -1083,6 +1210,20 @@ export class TerrainGenerator {
       const step = net.lengths[pi] / (n - 1) || 1;
       const req = new Float32Array(n).fill(-Infinity);
       let any = false;
+      // Ground roads the deck ends on, halfway along them (a T: a small bridge off a road beside a canal).
+      const endsOn = new Set<number>();
+      for (const a of [0, net.lengths[pi]]) {
+        net.pointAt(pi, a, pt);
+        const on = (qi: number) => qi !== pi && !this.deckFlag[qi];
+        net.query(pt.x, pt.z, pq, undefined, on);
+        const mid = Math.min(pq.along, net.lengths[pq.path] - pq.along);
+        if (!pq.found || pq.distance > DECK_T || mid < pq.halfWidth) continue;
+        endsOn.add(pq.path);
+        const span = this.deckSpan(pi);
+        if (a) span[1] = a - pq.halfWidth;
+        else span[0] = pq.halfWidth;
+        this.deckSpans.set(pi, span);
+      }
       for (let i = 0; i < n; i++) {
         if (locked[i]) continue;
         const a = i * step;
@@ -1120,7 +1261,7 @@ export class TerrainGenerator {
             any = true;
           }
         }
-        // Crossing a lower road: any ground road, or a deck of a lower layer (already finished).
+        // Crossing a lower road: any ground road, or a deck of a lower layer (already finished) - not one it ends on.
         net.query(
           pt.x,
           pt.z,
@@ -1128,6 +1269,7 @@ export class TerrainGenerator {
           undefined,
           (qi) =>
             qi !== pi &&
+            !endsOn.has(qi) &&
             (this.deckFlag[qi] === 0 ||
               (done[qi] === 1 && (net.paths[qi].layer ?? 1) < (p.layer ?? 1))),
         );
@@ -2509,9 +2651,26 @@ export class TerrainGenerator {
    */
   deckHalfWidth(pi: number, along: number): number {
     const net = this.paths!;
-    if (this.map.bridgeStyle === 'concrete' && !this.map.bridgeCorners)
-      return net.paths[pi].width / 2;
-    return net.halfWidthAt(pi, along);
+    const own =
+      this.map.bridgeStyle === 'concrete' && !this.map.bridgeCorners
+        ? net.paths[pi].width / 2
+        : net.halfWidthAt(pi, along);
+    return Math.max(own, this.streetReach(pi) ?? 0);
+  }
+
+  /** Decks that end on the middle of a road, see `deckSpan`. */
+  private readonly deckSpans = new Map<number, [number, number]>();
+  /** From where to where along its way deck `pi` is built (m): off a road it ends on, its railings stop at that road's edge. */
+  deckSpan(pi: number): [number, number] {
+    return this.deckSpans.get(pi) ?? [0, this.paths!.lengths[pi]];
+  }
+
+  /** `NetworkDef.stageKept`: how far the network's street over deck `pi` reaches (`Network.deckReach`), if one does. */
+  streetReach(pi: number): number | undefined {
+    if (!this.net?.keptDeck) return undefined;
+    const at = { x: 0, z: 0 };
+    this.paths!.pointAt(pi, this.paths!.lengths[pi] / 2, at);
+    return this.net.deckReach(at.x, at.z);
   }
 
   /** Road surface of another road's deck over (x, z) (its width + `margin`), NaN where there is none. */
@@ -2521,6 +2680,47 @@ export class TerrainGenerator {
     return q.found && q.distance <= q.halfWidth + margin
       ? this.pathHeight(q.path, q.along)
       : NaN;
+  }
+
+  /**
+   * `NetworkDef.stageKept`: the level of a junction's paving at a deck of the v1 map's: the deck's own on it; round its
+   * end over the dip in the ground behind the abutment and beside it, from the end's level onto the `ground` DECK_LAP m
+   * out. NaN further off. (The deck's own level carried on past its sides stood over the roads beside it as a lump.)
+   */
+  private pavingAtDeck(
+    x: number,
+    z: number,
+    ground: (x: number, z: number) => number,
+  ): number {
+    if (!this.paths || !this.hasDeckPaths) return NaN;
+    const net = this.paths;
+    const q = net.query(x, z, this.capQ, undefined, this.isDeckPath);
+    if (!q.found) return NaN;
+    const L = net.lengths[q.path];
+    const atEnd = q.along > L / 2;
+    const e = { x: 0, z: 0 };
+    const a = { x: 0, z: 0 };
+    net.pointAt(q.path, atEnd ? L : 0, e);
+    net.pointAt(q.path, atEnd ? L - 1 : 1, a);
+    // Out from the end along the deck (`u`), and across it (`t`).
+    const [ox, oz] = [e.x - a.x, e.z - a.z];
+    const u = (x - e.x) * ox + (z - e.z) * oz;
+    const t = (x - e.x) * oz - (z - e.z) * ox;
+    const past = Math.max(0, u);
+    // (from just inside its edge: the paving comes down hidden in the deck's body)
+    const half = this.deckHalfWidth(q.path, q.along) - DECK_IN;
+    const beside = (past ? Math.abs(t) : q.distance) - half;
+    const off = Math.hypot(past, Math.max(0, beside));
+    if (!off) return this.pathHeight(q.path, q.along);
+    if (off >= DECK_LAP) return NaN;
+    const out = (DECK_LAP - off) / off;
+    const side = Math.max(0, beside) * Math.sign(t) * out;
+    const y = this.pathHeight(q.path, atEnd ? L : 0);
+    const land = ground(
+      x + ox * past * out + oz * side,
+      z + oz * past * out - ox * side,
+    );
+    return y + ((land - y) * off) / DECK_LAP;
   }
 
   /** Paths (indices into `paths.paths`) that are railway tracks, in MapDef.railways order. */
@@ -2941,10 +3141,14 @@ export class TerrainGenerator {
 
   /** The cut under the road slabs (world/road-slab.ts `RoadSlab.sink`), set by the World: the terrain MESH only. */
   sink?: (x: number, z: number) => number;
+  /** Lays what `sink` reads round (x, z) the first time (`WornEdges.layNear`): it asks for heights of its own, so not
+   * between a height and `lastRoad`. */
+  beforeSink?: (x: number, z: number) => void;
 
   /** Height of the drawn terrain: `height` less the cut under a road slab (physics keeps `height`: a 1 m grid cannot
    * hold a 5 cm step at a road's edge). */
   meshHeight(x: number, z: number): number {
+    this.beforeSink?.(x, z);
     const h = this.height(x, z);
     return this.sink ? h - this.sink(x, z) : h;
   }
@@ -4244,7 +4448,8 @@ export class TerrainGenerator {
    * with bare sandy patches.
    */
   private paintGore(x: number, z: number, out: Float32Array | number[]): void {
-    if (!this.netField) return;
+    // (not on a kept v1 ground: its surfaces are v1's, and this one is driven on)
+    if (!this.netField || this.keptLand) return;
     const e = this.netField.goreIsland(x, z);
     if (e < 0) return;
     const wob = this.detailNoise.fbm(x / 9 + 7, z / 9 - 3, 2);

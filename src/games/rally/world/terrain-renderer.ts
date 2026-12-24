@@ -66,7 +66,7 @@ const SPARE_TILES = 96;
  * The ground draws after all that stands on it and before the sky (100, engine/environment.ts): its shader is the most
  * expensive there is, and what grass, trees and road cover is not shaded.
  */
-export const GROUND_ORDER = 50;
+const GROUND_ORDER = 50;
 
 interface Tile {
   /** Origin chunk (a multiple of `span`) and size in chunks. */

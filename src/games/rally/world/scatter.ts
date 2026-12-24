@@ -61,6 +61,8 @@ export interface ScatterContext {
    * and so the poses and sizes they had without it.
    */
   dropAt?: (x: number, z: number) => boolean;
+  /** (x, z) lies on a street's asphalt (v2): a real tree there steps back to its kerb (`offRoadway`). */
+  roadwayAt?: (x: number, z: number) => boolean;
   /** The crop standing at a point (rules with `crop`; world/terrain-gen.ts `cropAt`). */
   cropAt?: (x: number, z: number) => string | undefined;
   /** Direction of the field strips (rad, `landcover.fields.angle`): `rows.fields` rules run along it. */
@@ -85,6 +87,9 @@ export interface ScatterContext {
 /** How far past a guard rail a tree or shrub stands (m): about a shrub's crown radius. */
 const RAIL_CLEAR = 1.8;
 
+/** `offRoadway`: how far a real tree steps off a street's asphalt, and how far in from the kerb it then stands (m). */
+const ROADWAY_STEP = 8;
+const KERB_BACK = 0.6;
 /** Rock cuts (`ScatterContext.cutAt`) lie within this distance of the stage road's edge (m): no look-up beyond. */
 const CUT_REACH = 24;
 /** A tree's crown may reach this far (m) over the land toward the road before it counts as over a rock cut below it. */
@@ -93,6 +98,9 @@ const CUT_CROWN = 3.5;
 /** `MapDef.treeCrownClear`: leaves lower than this above the road (m) count as low, and a tree tries this many other poses. */
 const LOW_CLEAR = 4;
 const REPOSE_TRIES = 8;
+/** The first pose number of the trees `RealTreesDef.surveyed` adds, and the sizes a surveyed type may take. */
+const SURVEYED_POSES = 0x100000;
+const SURVEYED_SCALE: [number, number] = [0.25, 2.5];
 /** `RealTreesDef.crownClear`: the furthest a real tree steps back from the stage road (m). */
 const CROWN_STEP = 4;
 
@@ -238,9 +246,29 @@ export interface ScatterInstance {
 
 export interface ScatterChunk {
   instances: ScatterInstance[];
-  colliders: StaticCollider[];
+  readonly colliders: StaticCollider[];
   /** Instances of breakable assets (catalog `breakable`), knocked over by the car (breakables.ts). */
   breakables: ScatterInstance[];
+}
+
+/**
+ * A generated chunk. Its solid shapes are made when they are first asked for: only the chunks round the car ever are, and
+ * a forest stage's trees have a million of them, which the browser would walk at every major garbage collection.
+ */
+class Chunk implements ScatterChunk {
+  private solid?: StaticCollider[];
+  constructor(
+    readonly instances: ScatterInstance[],
+    readonly breakables: ScatterInstance[],
+    private readonly fixed: StaticCollider[],
+  ) {}
+
+  get colliders(): StaticCollider[] {
+    return (this.solid ??= [
+      ...this.instances.flatMap(collidersOf),
+      ...this.fixed,
+    ]);
+  }
 }
 
 /**
@@ -557,6 +585,25 @@ export class ScatterField {
   }
 
   /**
+   * A real tree's crown top found over a street's asphalt (`ScatterContext.roadwayAt`): its trunk stands on the nearest
+   * ground beside it, KERB_BACK in from the kerb, within ROADWAY_STEP m; none there, it stays.
+   */
+  private offRoadway(x: number, z: number): [number, number] {
+    const on = this.ctx.roadwayAt;
+    if (!on?.(x, z)) return [x, z];
+    for (let d = 0.5; d <= ROADWAY_STEP; d += 0.5)
+      for (let k = 0; k < 16; k++) {
+        const c = Math.cos((k * Math.PI) / 8);
+        const s = Math.sin((k * Math.PI) / 8);
+        if (on(x + c * d, z + s * d)) continue;
+        const bx = x + c * (d + KERB_BACK);
+        const bz = z + s * (d + KERB_BACK);
+        if (!on(bx, bz) && !this.excluded(bx, bz)) return [bx, bz];
+      }
+    return [x, z];
+  }
+
+  /**
    * The trees where they really stand (`MapDef.realTrees`): the tree type from the land cover at each, sized to its
    * height; skipped where the scatter grows nothing (bounds, buildings, landmarks, water, the road and path margins, the
    * stage's tree setback). Within `near.dist` of the road a model tree (`near.assets`) stands in for the generated one;
@@ -564,35 +611,63 @@ export class ScatterField {
    */
   addRealTrees(def: RealTreesDef): number {
     const lc = this.ctx.landcover;
-    const t = def.trees;
+    const s = def.surveyed;
+    const byPlace = (l: number[] = []) => {
+      const m = new Map<string, string>();
+      for (let i = 0; i + 2 < l.length; i += 3)
+        m.set(`${l[i]},${l[i + 1]}`, s!.types[l[i + 2]]);
+      return m;
+    };
+    const named = byPlace(s?.named);
+    const woods = byPlace(s?.woods);
+    // The surveyed trees `trees` lacks follow it, as x, z, height.
+    const t = [...def.trees];
+    const addedTypes: string[] = [];
+    for (let i = 0; s && i + 3 < s.added.length; i += 4) {
+      t.push(s.added[i], s.added[i + 1], s.added[i + 2]);
+      addedTypes.push(s.types[s.added[i + 3]]);
+    }
     const minPath = def.minPathDist ?? 1.5;
     const tiltM = ((def.tilt ?? 0) * Math.PI) / 180;
     let placed = 0;
+    let poses: number | undefined;
     for (let i = 0; i + 2 < t.length; i += 3) {
+      const added = addedTypes[(i - def.trees.length) / 3];
+      // (their pose numbers apart: the trees placed after keep theirs)
+      if (i === def.trees.length) {
+        poses = this.fixedTrees;
+        this.fixedTrees = SURVEYED_POSES;
+      }
+      const at = `${t[i]},${t[i + 1]}`;
+      const known = added ?? named.get(at);
+      const species = known ?? woods.get(at);
       for (const p of def.poseFrom ?? [])
         if (p.tree * 3 === i) this.fixedTrees = p.number;
       const h = hash3(i, 0x7ea1, 0, this.seed);
       const u = (k: number) => hash3(h, k, 0, 0x7ea1) / 4294967296;
       // The CHM's 1 m pixel: anywhere in it.
-      const x = t[i] + u(1) - 0.5;
-      const z = t[i + 1] + u(2) - 0.5;
+      let x = t[i] + u(1) - 0.5;
+      let z = t[i + 1] + u(2) - 0.5;
       const cover = lc?.coverAt(x, z);
-      const list =
-        cover === undefined
+      const list = added
+        ? [added]
+        : cover === undefined
           ? undefined
           : def.tall && t[i + 2] >= def.tall.height
             ? (def.tall.assets[cover] ?? def.assets[cover])
             : def.assets[cover];
       if (!list?.length) continue;
       if (!this.inBounds(x, z) || this.excluded(x, z)) continue;
-      const asset = list[Math.floor(u(3) * list.length)];
       const q = this.road.query(x, z, this.q);
       const rd = q.found ? q.distance - q.halfWidth : Infinity;
       if (rd < def.minRoadDist) continue;
+      // The cover's own pick: the setback goes by it, so a surveyed type places no tree more or less there.
+      const picked = list[Math.floor(u(3) * list.length)];
+      const asset = species ?? picked;
       if (
         this.ctx.treeSetback &&
         q.found &&
-        assetSolid(asset) &&
+        assetSolid(picked) &&
         rd < setbackAt(this.ctx.treeSetback, q.along)
       )
         continue;
@@ -616,12 +691,13 @@ export class ScatterField {
             0.3)
       )
         continue;
+      [x, z] = this.offRoadway(x, z);
       const tiltA = u(4) * Math.PI * 2;
       // Close to the road a model tree may stand in for the generated one (`near`): the model whose own height is
       // nearest the tree's (a young pine is a young pine's model, not a shrunk old one), turned by the hash.
       const near = def.near;
       const heroes =
-        near && rd < near.dist && cover !== undefined
+        near && !species && rd < near.dist && cover !== undefined
           ? near.assets[cover]
           : undefined;
       const hero = heroes?.[Math.floor(u(5) * heroes.length)];
@@ -652,9 +728,11 @@ export class ScatterField {
           true,
         );
       }
-      const [sLo, sHi] =
-        (cover !== undefined ? def.coverScale?.[cover] : undefined) ??
-        def.scale;
+      // (a surveyed type is its own size: a sapling stays one, a redcedar outgrows the juniper it is drawn as)
+      const [sLo, sHi] = known
+        ? SURVEYED_SCALE
+        : ((cover !== undefined ? def.coverScale?.[cover] : undefined) ??
+          def.scale);
       const scale = Math.min(sHi, Math.max(sLo, t[i + 2] / typeHeight(asset)));
       const inst: ScatterInstance = {
         asset,
@@ -699,6 +777,7 @@ export class ScatterField {
       } else cell.set(asset, [1, inst.scale]);
       placed++;
     }
+    if (poses !== undefined) this.fixedTrees = poses;
     return placed;
   }
 
@@ -921,16 +1000,11 @@ export class ScatterField {
       this.fixedColliders.get(k) ?? [],
     );
     instances.push(...fixed);
-    c = {
+    c = new Chunk(
       instances,
-      colliders: [
-        ...instances.flatMap(collidersOf),
-        ...(this.fixedColliders.get(k) ?? []),
-      ],
-      breakables: instances.filter(
-        (i) => !i.tree && getAssetMeta(i.asset).breakable,
-      ),
-    };
+      instances.filter((i) => !i.tree && getAssetMeta(i.asset).breakable),
+      this.fixedColliders.get(k) ?? [],
+    );
     this.chunks.set(k, c);
     const r = (this.generated++ % RECENT) * 2;
     this.recent[r] = cx;
@@ -1386,11 +1460,22 @@ export class ScatterField {
         out.push(inst);
       }
     }
+    // (in slices too: a dense chunk's thousands of tufts took 10-20 ms here)
+    const drop = this.ctx.dropAt;
+    let kept = 0;
+    for (let i = 0; drop && i < out.length; i++) {
+      if (i % SLICE_CHECK === 0 && performance.now() - since > SLICE_MS) {
+        this.stats.ms += performance.now() - since;
+        yield;
+        since = performance.now();
+      }
+      if (!drop(out[i].x, out[i].z)) out[kept++] = out[i];
+    }
+    if (drop) out.length = kept;
     this.stats.ms += performance.now() - since;
     if (salt === 0) this.stats.chunks++;
     else this.stats.details++;
-    const drop = this.ctx.dropAt;
-    return drop ? out.filter((p) => !drop(p.x, p.z)) : out;
+    return out;
   }
 
   /**

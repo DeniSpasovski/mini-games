@@ -137,9 +137,7 @@ export const ROAD_POINTS: RoadPoint[] = [
     every: 1.6,
     offset: 0.9,
   },
-  // the finish junction: the restaurant / hotel boards, a kiosk, a concrete block on the left
+  // before the finish junction (its corner's boards: landmarks/finish-corner.ts): a direction board, a concrete block on the left
   { kind: 'sign_direction', side: 'right', at: 4250, offset: 1.6 },
-  { kind: 'board', side: 'right', at: 4284, offset: 2.4 },
-  { kind: 'kiosk', side: 'right', at: 4300, offset: 5 },
   { kind: 'concrete_block', side: 'left', at: 4240, offset: 1.4 },
 ];

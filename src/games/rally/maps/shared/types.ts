@@ -389,6 +389,25 @@ export interface PadDef {
   };
 }
 
+/** What the city knows about a building (New York: maps/shared/lots.ts). */
+export interface BuildingLot {
+  /** PLUTO building class, e.g. A5 (attached one-family), C1 (walk-up), G0 (garage); '' unknown. */
+  cls: string;
+  /** Year built, 0 unknown. */
+  year: number;
+  /** 1 detached, 2 semi-attached, 3 attached, 0 unknown. */
+  prox: number;
+  /** Direction the front faces (rad in the x-z plane, from +X towards +Z). */
+  front?: number;
+  /** Metres to the stage road. */
+  dist: number;
+  /**
+   * Walls and roofs (the city's 3-D model, or a pitched roof fitted to the lidar): polygons of flat x, z, h in
+   * decimetres, x / z from the footprint centre, h from the building's lowest ground.
+   */
+  shape?: { walls: number[][]; roofs: number[][]; pitched?: boolean };
+}
+
 /** A building placed from a real footprint (oriented rectangle). */
 export interface BuildingDef {
   /** Stable number (ordered along the route when first baked): "stage 1 - building 12 - lat, lon". */
@@ -431,6 +450,8 @@ export interface BuildingDef {
   roof?: 'flat' | 'gable';
   /** The roof's colour where a reference shows it (else a grey or brown picked by id). */
   roofColor?: string;
+  /** The city's record of the building: drawn with its windows, door and details (world/period-building.ts). */
+  lot?: BuildingLot;
   /** Real footprint outline, flat [dx, dz, ...] relative to (x, z) in world axes (absent = the box w x d). */
   poly?: number[];
 }
@@ -574,6 +595,19 @@ export interface RealTreesDef {
   /** x, z, height (m) per tree. */
   trees: number[];
   /**
+   * Trees the city's surveys name (scripts/realmap/street_trees.py): their type comes from them, not from `assets`.
+   * `named`: x, z (as in `trees`), index in `types` - a tree of `trees` that keeps its place and height.
+   * `added`: x, z, height (m), index in `types` - a tree `trees` does not have, under the same rules.
+   * `woods`: as `named`, a species of the woods the tree stands in: sized as the map sizes its trees (`scale`,
+   * `coverScale`), not as a tree of its own.
+   */
+  surveyed?: {
+    types: string[];
+    named: number[];
+    added: number[];
+    woods?: number[];
+  };
+  /**
    * Pose numbers (a tree's variant, turn and size are drawn from its number): from the tree at an index of `trees` on,
    * counted from a number. Without it the count runs on from the trees placed before, so one street tree more, or one
    * tree here more or less beside a road, re-rolls the shape of every tree after it.
@@ -668,11 +702,22 @@ export interface PathDef {
   };
   /** No kerbs / sidewalks / lamps / crosswalks on this street (a country road inside the city-street reach, MapDef.cityStreets). */
   bare?: boolean;
+  /** Only ever seen from afar (`farPaths`, world/v2/far-paths.ts): drawn with few triangles. */
+  far?: boolean;
+  /** Its asphalt, in place of its kind's (`pathTexture`): the road it carries on. */
+  tile?: RoadTexture;
   junction?: boolean;
+  /** Its paving is modelled with the place it leads to: it only shapes the ground. */
+  modelled?: boolean;
   /** OSM bridge=yes: an elevated deck (not carved into the terrain, drawn as a bridge mesh). */
   bridge?: boolean;
   /** OSM layer (1 = over the ground level roads, 2 = over layer 1...). Decks are lifted to clear lower layers. */
   layer?: number;
+  /**
+   * A slip road running beside its carriageway as an extra lane: there it takes the carriageway's height line, one
+   * paved surface with it.
+   */
+  levelBeside?: boolean;
   oneway?: boolean;
   lanes?: number;
   /** Road name (motorways / main roads). */

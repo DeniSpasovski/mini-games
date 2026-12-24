@@ -505,6 +505,8 @@ function deckBody(
   modern = false,
   /** Solid slab of this depth (a small slab bridge): no girders or beams under it. */
   slab = 0,
+  /** Its expansion joints lie this far over it (m). */
+  jointLift = 0.07,
 ): void {
   const { conc, stone } = parts;
   const depth = slab || DECK_DEPTH;
@@ -665,7 +667,7 @@ function deckBody(
     ]) {
       conc.pos.push(
         r.x + r.tx * dd + r.tz * l,
-        r.y + 0.07,
+        r.y + jointLift,
         r.z + r.tz * dd - r.tx * l,
       );
       conc.col.push(...JOINT);
@@ -864,6 +866,9 @@ function stageSpans(world: World, tiles: TileParts): void {
   }
 }
 
+/** A deck's own surface lies this far under the street that runs over it (m). */
+const UNDER_STREET = 0.05;
+
 /** Elevated decks of the other roads (OSM bridge=yes): road surface + girders + parapets + abutments + piers. */
 function* pathDecks(
   world: World,
@@ -874,16 +879,17 @@ function* pathDecks(
   const net = gen.paths;
   if (!net) return;
   // Pass 1: every deck's rows (centre line, height, half width).
-  const decks: { pi: number; rows: Row[] }[] = [];
+  const decks: { pi: number; rows: Row[]; paved: boolean }[] = [];
   for (const pi of gen.deckPaths()) {
     const L = net.lengths[pi];
-    if (L < 4) continue;
-    const n = Math.max(2, Math.ceil(L / STEP) + 1);
+    const [from, to] = gen.deckSpan(pi);
+    if (to - from < 4) continue;
+    const n = Math.max(2, Math.ceil((to - from) / STEP) + 1);
     const pt = { x: 0, z: 0 };
     const nx = { x: 0, z: 0 };
     const rows: Row[] = [];
     for (let i = 0; i < n; i++) {
-      const a = (i / (n - 1)) * L;
+      const a = from + (i / (n - 1)) * (to - from);
       net.pointAt(pi, Math.max(0, a - 1.5), pt);
       net.pointAt(pi, Math.min(L, a + 1.5), nx);
       const tl = Math.hypot(nx.x - pt.x, nx.z - pt.z) || 1;
@@ -902,7 +908,9 @@ function* pathDecks(
         hw: gen.deckHalfWidth(pi, a),
       });
     }
-    decks.push({ pi, rows });
+    // (`NetworkDef.stageKept`: a street of the network's runs over it, its paving on this body)
+    const paved = gen.streetReach(pi) !== undefined;
+    decks.push({ pi, rows, paved });
   }
   // Twin decks (the two directions of one overpass street): widen both so their roadways overlap a little - one
   // slab, the facing edges are inside the other deck (no parapet / fascia between them, see Coverage).
@@ -948,7 +956,7 @@ function* pathDecks(
   };
   const deckMarks = new MarkingBuilder();
   // Pass 2: surface, body, abutments.
-  for (const { pi, rows } of decks) {
+  for (const { pi, rows, paved } of decks) {
     yield;
     const p = net.paths[pi];
     const L = net.lengths[pi];
@@ -1051,9 +1059,12 @@ function* pathDecks(
     surf.computeBoundingSphere();
     const top = new Mesh(surf, roadMat);
     top.receiveShadow = true;
+    // (under a street's own paving it only shows along the railings, where the street is narrower)
+    if (paved) top.position.y = -UNDER_STREET;
+    top.updateMatrix();
     top.matrixAutoUpdate = false;
     group.add(top);
-    if (marked) {
+    if (marked && !paved) {
       const keeps = (r: Row) => plazas.keepsRibbons(r.x, r.z);
       deckMarks.addPath(
         p,
@@ -1089,7 +1100,8 @@ function* pathDecks(
         (gen.isCarriagewayDeck(pi) && besideStageSpan(world, mid)));
     // Inside a measured structure the structure's own body carries it (one soffit, parapets on its outline only).
     const inStructure = rows.every((r) => gen.inDeckStructure(r.x, r.z, 3.5));
-    if (!inStructure) deckBody(parts, rows, true, cov, arch, modern);
+    if (!inStructure)
+      deckBody(parts, rows, true, cov, arch, modern, 0, paved ? 0.1 : 0.07);
     // Wing walls retain the approach: their top follows the approach road's height going AWAY from the span
     // (the deck's own profile rises the other way - walls taken from it stand up beside the approach).
     const approach = (end: Row, inward: 1 | -1) => (s: number) =>

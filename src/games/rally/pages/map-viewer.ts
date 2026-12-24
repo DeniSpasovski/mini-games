@@ -506,7 +506,11 @@ void loadMap(state.map).then(async (map) => {
       g.add(
         new Line(
           geo,
-          new LineBasicMaterial({ color: 0xff40ff, depthTest: false }),
+          new LineBasicMaterial({
+            color: 0xff40ff,
+            depthTest: false,
+            transparent: true,
+          }),
         ),
       );
       const pole = new Mesh(

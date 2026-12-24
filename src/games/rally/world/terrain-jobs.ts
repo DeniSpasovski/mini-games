@@ -3,6 +3,7 @@ import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
 import type { SkyTileJob } from './sky-bake';
+import type { ChunkMesh } from './v2/chunk-meshes';
 
 /** The stage a terrain worker builds for (its own `World` of it: terrain-worker.ts). */
 export interface TerrainScope {
@@ -17,6 +18,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
   | { kind: 'grass'; tx: number; tz: number; window: GrassWindow }
+  /** The paving of a chunk of the road network (v2/net-chunks.ts). */
+  | { kind: 'roads'; chunk: number }
   | {
       kind: 'tile';
       x: number;
@@ -43,6 +46,8 @@ export interface TerrainAnswer {
   sky?: Float32Array;
   /** A GPU grass tile (world/gpu-grass-field.ts). */
   grass?: Float32Array;
+  /** A road chunk's meshes. */
+  roads?: ChunkMesh[];
 }
 
 // One worker: it holds a whole World of the stage (memory), and one keeps up with the streamer at rally speed (more
@@ -58,6 +63,36 @@ function workers(): WorkerPool<TerrainAnswer> {
     'terrain',
   );
   return pool;
+}
+
+/** Jobs the worker holds at once: one to work on and the next, so it never waits for this thread. */
+const IN_HAND = 2;
+interface Waiting {
+  job: object;
+  small: boolean;
+  done: (r: TerrainAnswer | null) => void;
+}
+const waiting: Waiting[] = [];
+let inHand = 0;
+
+/**
+ * Hands the worker its next jobs. Grass tiles go first: a few ms each, but behind a map's slow ground tiles (0.1 s and
+ * more) they came after the car had passed.
+ */
+function next(): void {
+  while (inHand < IN_HAND && waiting.length) {
+    const grass = waiting.findIndex((w) => w.small);
+    const [w] = waiting.splice(Math.max(0, grass), 1);
+    inHand++;
+    const sent = workers().post(w.job, [], (r) => {
+      inHand--;
+      next();
+      w.done(r);
+    });
+    if (sent) continue;
+    inHand--;
+    w.done(null);
+  }
 }
 
 /**
@@ -76,11 +111,19 @@ export class TerrainJobs {
     if (!sent) this.failed = true;
   }
 
-  private send(job: object, done: (r: TerrainAnswer | null) => void): boolean {
+  private send(
+    job: object,
+    done: (r: TerrainAnswer | null) => void,
+    small = false,
+  ): boolean {
     if (this.failed) return false;
-    const sent = workers().post({ ...job, scope: this.scope }, [], done);
-    if (!sent) this.failed = true;
-    return sent;
+    if (!workers().available) {
+      this.failed = true;
+      return false;
+    }
+    waiting.push({ job: { ...job, scope: this.scope }, small, done });
+    next();
+    return true;
   }
 
   chunk(
@@ -97,7 +140,11 @@ export class TerrainJobs {
     window: GrassWindow,
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
-    return this.send({ kind: 'grass', tx, tz, window }, done);
+    return this.send({ kind: 'grass', tx, tz, window }, done, true);
+  }
+
+  roads(chunk: number, done: (r: TerrainAnswer | null) => void): boolean {
+    return this.send({ kind: 'roads', chunk }, done);
   }
 
   tile(

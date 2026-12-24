@@ -92,7 +92,17 @@ export type FacadeId =
   | 'facade_timber'
   | 'facade_timber_v'
   | 'facade_sand'
-  | 'facade_aggregate';
+  | 'facade_aggregate'
+  // The New York houses (world/period-building.ts): plain walls, and windows / doors drawn as their own quads.
+  | 'facade_wall_brick'
+  | 'facade_wall_siding'
+  | 'facade_wall_render'
+  | 'facade_win_sash'
+  | 'facade_win_frame'
+  | 'facade_win_shutter'
+  | 'facade_door'
+  | 'facade_shop'
+  | 'facade_roller';
 
 export interface FacadeDef {
   name: string;
@@ -172,7 +182,163 @@ function floorLine(
   ctx.fillRect(0, h - 2, w, 2);
 }
 
+/** One whole 3.2 m bay of a scan, nothing drawn on it. */
+function plainWall(name: string, id: PhotoId): FacadeDef {
+  return {
+    name,
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      photo(ctx, id, W, H);
+    },
+  };
+}
+
+/** A window unit filling the whole tile (its quad is the window): frame, two sashes, `panes` muntin columns up top. */
+function unit(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  panes: number,
+): void {
+  const frame = '#efece4';
+  ctx.fillStyle = frame;
+  ctx.fillRect(x, y, w, h);
+  const t = 12;
+  const mid = y + h * 0.5;
+  glass(ctx, x + t, y + t, w - 2 * t, mid - y - 1.5 * t);
+  glass(ctx, x + t, mid + t / 2, w - 2 * t, y + h - mid - 1.5 * t);
+  ctx.fillStyle = frame;
+  for (let i = 1; i < panes; i++)
+    ctx.fillRect(x + (w * i) / panes - 2, y + t, 4, mid - y - 1.5 * t);
+  if (panes > 1) ctx.fillRect(x + t, y + (mid - y) * 0.5, w - 2 * t, 4);
+  // the upper sash's shadow on the lower one
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x + t, mid + t / 2, w - 2 * t, 5);
+}
+
 export const FACADE_DEFS: Record<FacadeId, FacadeDef> = {
+  facade_wall_brick: plainWall('House wall: brick', 'brick'),
+  facade_wall_siding: {
+    name: 'House wall: clapboard siding',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      // (the scan's boards stand upright: laid on their side, with the shadow under each lap)
+      ctx.save();
+      ctx.translate(W, 0);
+      ctx.rotate(Math.PI / 2);
+      photo(ctx, 'siding', H, W);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let i = 0; i < 18; i++) ctx.fillRect(0, (H * i) / 18, W, H / 160);
+    },
+  },
+  facade_wall_render: plainWall('House wall: render', 'render'),
+  facade_win_sash: {
+    name: 'House window: six-over-one sash, stone lintel and sill',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      ctx.scale(W / 192, H / 192);
+      ctx.fillStyle = '#d8d2c4';
+      ctx.fillRect(0, 0, 192, 192);
+      speckle(ctx, 192, 192, 57, 1.5);
+      unit(ctx, 10, 20, 172, 154, 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(10, 20, 172, 5);
+      ctx.fillRect(0, 186, 192, 6);
+    },
+  },
+  facade_win_frame: {
+    name: 'House window: painted casing, one-over-one sash',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      ctx.scale(W / 192, H / 192);
+      ctx.fillStyle = '#f7f5ef';
+      ctx.fillRect(0, 0, 192, 192);
+      unit(ctx, 16, 14, 160, 160, 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(16, 14, 160, 5);
+      ctx.fillRect(0, 183, 192, 9);
+    },
+  },
+  facade_win_shutter: {
+    name: 'House window: sash between louvred shutters',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      ctx.scale(W / 192, H / 192);
+      ctx.fillStyle = '#3d4a44';
+      ctx.fillRect(0, 0, 192, 192);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      for (let y = 8; y < 186; y += 9) ctx.fillRect(3, y, 186, 3);
+      ctx.fillStyle = '#f7f5ef';
+      ctx.fillRect(38, 0, 116, 192);
+      unit(ctx, 46, 10, 100, 172, 1);
+    },
+  },
+  facade_door: {
+    name: 'House door leaf (tint with vertex colour)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      ctx.scale(W / 192, H / 192);
+      ctx.fillStyle = '#d6d6d6';
+      ctx.fillRect(0, 0, 192, 192);
+      glass(ctx, 48, 16, 96, 56);
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 7;
+      for (const [x, y, w, h] of [
+        [26, 88, 60, 40],
+        [106, 88, 60, 40],
+        [26, 138, 60, 40],
+        [106, 138, 60, 40],
+      ])
+        ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = '#6b5a2e';
+      ctx.fillRect(160, 98, 12, 6);
+    },
+  },
+  facade_shop: {
+    name: 'Shopfront: glazing and door in a metal frame',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      ctx.scale(W / 192, H / 192);
+      ctx.fillStyle = '#54585c';
+      ctx.fillRect(0, 0, 192, 192);
+      glass(ctx, 6, 8, 122, 150);
+      glass(ctx, 138, 8, 48, 176);
+      ctx.fillStyle = 'rgba(235,240,245,0.12)';
+      ctx.fillRect(10, 12, 40, 142);
+      ctx.fillStyle = '#54585c';
+      ctx.fillRect(65, 8, 4, 150);
+      ctx.fillRect(138, 96, 48, 4);
+      ctx.fillStyle = '#8d8a82';
+      ctx.fillRect(6, 164, 122, 28);
+    },
+  },
+  facade_roller: {
+    name: 'Garage door: panelled roll-up (tint with vertex colour)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      ctx.scale(W / 192, H / 192);
+      ctx.fillStyle = '#d0d0d0';
+      ctx.fillRect(0, 0, 192, 192);
+      speckle(ctx, 192, 192, 91, 1.2);
+      for (let y = 0; y < 192; y += 32) {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(0, y + 29, 192, 3);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.fillRect(0, y, 192, 2);
+      }
+    },
+  },
   facade_brick: {
     name: 'Facade: brick row house (tint with vertex colour)',
     size: [512, 512],

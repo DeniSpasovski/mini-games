@@ -44,6 +44,7 @@ import {
   type GroundLook,
 } from './ground';
 import { plainColour } from '../../../../shared/gpu/hooks';
+import { lookupSteps } from '../../../../shared/gpu/renderer';
 import { litterOn, type LitterData } from './litter';
 import {
   roadHash,
@@ -60,8 +61,9 @@ export interface AsphaltData {
   /** The tile: its colour, and its normal with the roughness in alpha. */
   map: Texture;
   normal: Texture;
-  /** Metres of road per tile. */
+  /** Metres of road per tile, along it and across. */
   length: number;
+  width: number;
   /** The junction's asphalt, laid by world position and mixed in by the `jw` attribute (`junctionLayers`). */
   junction?: { set: DataArrayTexture; length: number };
   /** Repair patches: how many (0 = none), and dark square ones instead of pale rounded ones. */
@@ -154,10 +156,15 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
   const set = d.junction && texture(d.junction.set as unknown as Texture);
 
   groundMaterial(node, (b): GroundLook => {
-    const t = uv().toVar() as unknown as V2;
+    // (a tile laid in metres has its own scale and start: `METRES`)
+    const { repeat, offset } = d.map;
+    const t = uv()
+      .mul(vec2(repeat.x, repeat.y))
+      .add(vec2(offset.x, offset.y))
+      .toVar() as unknown as V2;
     const p = positionWorld.xz.toVar() as unknown as V2;
-    /** Metres across (0..6) and along the road. */
-    const at = t.mul(vec2(6, d.length)).toVar() as unknown as V2;
+    /** Metres across and along the road. */
+    const at = t.mul(vec2(d.width, d.length)).toVar() as unknown as V2;
     const c = diffuseColor.rgb.mul(tile.sample(t).rgb).toVar();
     const fine = (relief.sample(t) as unknown as V4).toVar();
 
@@ -178,11 +185,12 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
     if (d.junction && set && b.geometry!.hasAttribute('jw')) {
       const share = attribute('jw', 'float').toVarying('vJw').toVar();
       const q = p.div(d.junction.length).toVar();
+      const steps = lookupSteps(q);
       const layer = (i: number) =>
         set
           .sample(q)
           .depth(i as never)
-          .grad(dFdx(q) as never, dFdy(q) as never) as unknown as V4;
+          .grad(...(steps as [never, never])) as unknown as V4;
       If(share.greaterThan(0), () => {
         const other = sRGBTransferEOTF(layer(0).rgb as never) as unknown as V3;
         c.assign(mix(c, other, share));
@@ -639,15 +647,18 @@ function wear(
   const side = abs(lat).toVar();
   const lane = side.sub(half.mul(0.42)).toVar();
   const path = min(abs(lane.sub(0.8)), abs(lane.add(0.8)));
-  // (none against an edge another paving carries on from: verge byte 1, world/road-mesh.ts)
+  // (none against an edge another paving carries on from: verge byte 1, thinning in again over the bytes after it,
+  // LITTER_FADE in world/road-mesh.ts)
   const byte = lat.greaterThan(0).select(verge.x, verge.y).mul(255).toVar();
   const open = byte
     .greaterThan(0.5)
-    .and(byte.lessThan(1.5))
-    .select(float(0), float(1));
+    .select(clamp(byte.sub(1).div(5), 0, 1), float(1))
+    .toVar();
   const lies = max(
     max(
-      open.mul(inv(smoothstep(0.2, 1.3, half.sub(side)))),
+      smoothstep(0, 0.4, open).mul(
+        inv(smoothstep(0.2, 1.3, half.sub(side).add(inv(open).mul(0.9)))),
+      ),
       inv(smoothstep(0.1, 0.6, side)).mul(0.3),
     ),
     0.15,

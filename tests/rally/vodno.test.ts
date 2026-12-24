@@ -58,6 +58,7 @@ import {
 } from '../../src/games/rally/maps/vodno/surface';
 import { distance as polygonDistance } from '../../src/games/rally/world/pads';
 import {
+  CROSSROAD_PAINT,
   BANK,
   JUNCTION,
   laneExtra,
@@ -278,6 +279,7 @@ describe('vodno landmarks (churches, platform, stations, towers)', () => {
     'vodno-summit',
     'vodno-nerezi',
     'vodno-outposts',
+    'vodno-stop-island',
     'vodno-car-parks',
     'vodno-restaurant',
     'vodno-gate',
@@ -289,6 +291,10 @@ describe('vodno landmarks (churches, platform, stations, towers)', () => {
     'vodno-start-lots',
     'vodno-start-towers',
     'vodno-corner-house',
+    'vodno-finish-huts',
+    'vodno-finish-corner',
+    'vodno-park-houses',
+    'vodno-picnic',
     'vodno-start-site',
     'vodno-graffiti-wall',
     'vodno-roadside-gazebo',
@@ -334,9 +340,9 @@ describe('vodno landmarks (churches, platform, stations, towers)', () => {
     ] as const)
       expect(near(site.x, site.z, r).length, `${site.x}`).toBe(0);
     const total = (map.buildings ?? []).length;
-    // A handful of boxes (the church, the platform, the lodge, the shelters, the station box), not a district.
+    // A handful of boxes (the church, the platform, the lodge, the shelters, the station box, the finish's huts and stalls), not a district.
     expect(total - placed.length).toBeGreaterThan(5);
-    expect(total - placed.length).toBeLessThan(40);
+    expect(total - placed.length).toBeLessThan(50);
   });
 
   test('the levelled pads under the structures are level', () => {
@@ -736,9 +742,9 @@ describe('vodno car park surroundings', () => {
     }
   });
 
-  test("the garden terraces, the park strip, the east end of the lot and the grass under the pull-off's trees are painted grass terrain (rough, part bare earth at the Vidikovec), not decals", () => {
+  test("the garden terraces, the park strip, the bank below the finish huts, the east end of the lot and the grass under the pull-off's trees are painted grass terrain (rough, part bare earth at the Vidikovec), not decals", () => {
     const lawns = vodnoMap.terrain.lawns!;
-    expect(lawns.length).toBe(10);
+    expect(lawns.length).toBe(12);
     const out = new Float32Array(4);
     for (const lawn of lawns) {
       const poly = Array.isArray(lawn) ? lawn : lawn.pts;
@@ -1087,6 +1093,7 @@ describe('vodno start street and first crossroad', () => {
     const world = baseWorld();
     expect(vodnoBase.road.markings).toEqual([
       ...MARKINGS,
+      ...CROSSROAD_PAINT,
       ...PATCHES,
       ...JUNCTION_PAINT,
     ]);
