@@ -214,13 +214,14 @@ function lay(net: Network, w: Way, tiles: Tiles, kind: Kind, d: Spot): void {
   const v = d.cell < 4 ? [0.5, 1] : [0, 0.5];
   if (d.flip[0]) u.reverse();
   if (d.flip[1]) v.reverse();
-  // rows every 1.5 m and three across, to follow the crown and the slopes
+  // rows every 1.5 m to follow the slopes; three across for the crown (a seal is too narrow to need the middle one)
+  const cols = kind === 'seal' ? [0, 1] : [0, 0.5, 1];
   const n = Math.max(1, Math.ceil((d.s1 - d.s0) / 1.5));
   let prev: number[] | undefined;
   for (let k = 0; k <= n; k++) {
     const f = k / n;
     const fr = frameAt(w, d.s0 + (d.s1 - d.s0) * f);
-    const row = [0, 0.5, 1].map((a) => {
+    const row = cols.map((a) => {
       const t = t0 + (t1 - t0) * a;
       const [x, z] = lat(fr, t);
       const h = net.surfaceAt(w, fr.i, fr.f, t) + LIFT;
@@ -234,7 +235,7 @@ function lay(net: Network, w: Way, tiles: Tiles, kind: Kind, d: Spot): void {
       );
     });
     if (prev)
-      for (let j = 0; j < 2; j++)
+      for (let j = 0; j + 1 < cols.length; j++)
         acc.quad(prev[j], prev[j + 1], row[j], row[j + 1]);
     prev = row;
   }
