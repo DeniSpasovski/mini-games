@@ -128,7 +128,7 @@ scripts/realmap/<id>.json` (config `trace`: screenshot, start / end marker pixel
    Real-data passes, each only when the map needs it, always in this order (each reads the one before; keep the route
    fixed, diff `data.json` after every step): `bake.py` -> `leaf_type.py` (evergreen / mixed / broadleaf woods) ->
    `canopy.py` (`canopy.json`: tree positions and heights from the Meta / WRI canopy height map; set `canopyHeight.tile`,
-   the script header says how) -> `horizon.py` (+ `rivers.py`) -> `culverts.py`. `features.py` runs inside `bake.py` (or alone).
+   the script header says how) -> `s2_cover.py` (cover repaint from Sentinel-2, Petralica) -> `horizon.py` (+ `rivers.py`) -> `culverts.py`. `features.py` runs inside `bake.py` (or alone).
    Commit the baked files with the config and list each source + licence in the map DETAILS.md + README table.
 3. Map file: `terrain.heightmap` (+ `offset` so the start is near y = 0, small noise `layers` for detail,
    `edgeRise: 0`), `landcover` (+ `splat` weights per cover, `fields` patchwork), `paths`, `road.points` from
