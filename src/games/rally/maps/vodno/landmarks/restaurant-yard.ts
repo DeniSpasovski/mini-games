@@ -172,7 +172,7 @@ export function buildYard(
     [-30, 36, 18, 41],
     (x, z) => onPlaza(x, z) && !inBed(x, z),
     (x, z) => top(x, z) + 0.022,
-    22,
+    32,
     3974,
   );
 }

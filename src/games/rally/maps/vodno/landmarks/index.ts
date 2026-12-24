@@ -699,7 +699,7 @@ export const carParksLandmark = landmark({
           [-60, LOT_WEST_X, z0, z1],
           (x, z) => onLot(lot, ...toWorld(lot.site, x, z)),
           (x, z) => gy(x, z) + SLAB + 0.02,
-          lot === SREDNO ? 36 : 18,
+          lot === SREDNO ? 70 : 32,
           lot === SREDNO ? 4287 : 4368,
         );
       }

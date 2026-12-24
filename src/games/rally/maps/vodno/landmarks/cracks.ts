@@ -61,7 +61,7 @@ export function longCracks(
           (q) => [q[0], q[2]],
         );
       edge = side;
-      if (depth < 2 && i > 1 && rnd() < (depth ? 0.05 : 0.1))
+      if (depth < 2 && i > 1 && rnd() < (depth ? 0.07 : 0.15))
         walk(
           p,
           a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.7),
@@ -77,7 +77,7 @@ export function longCracks(
     const start: V2 = [x0 + (x1 - x0) * rnd(), z0 + (z1 - z0) * rnd()];
     const angle = rnd() * Math.PI * 2;
     const length = 5 + rnd() * 12;
-    const width = 0.018 + rnd() * 0.018;
+    const width = 0.026 + rnd() * 0.026;
     walk(start, angle, length, width, 0);
     // (most run on the other way too: no crack starts at full width out of nothing)
     if (rnd() < 0.8) walk(start, angle + Math.PI, length * 0.7, width, 0);
