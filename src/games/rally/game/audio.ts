@@ -674,6 +674,8 @@ export class CarAudio {
     const lis = this.listener;
     const { rpm, throttle, pedal, speed } = s;
     const rpmN = clamp01(rpm / this.redline);
+    // 1 while the engine turns at idle or more; fades to 0 as a switched-off engine spins down.
+    const turning = clamp01(rpm / this.idleRpm);
 
     // Pedal lift (pops, anti-lag, wastegate) and gear changes (ignition cut + clunk).
     if (pedal > 0.5) {
@@ -718,7 +720,7 @@ export class CarAudio {
     // a spit back through the carburettor. Most at idle and when the throttle opens at low rpm.
     const sputter = snd.sputter ?? 0;
     this.misfire = Math.max(0, this.misfire - dt);
-    if (sputter > 0 && rpm > 300) {
+    if (sputter > 0 && turning > 0.95) {
       const lowRpm = clamp01(1 - rpm / (this.redline * 0.5));
       const tipIn =
         Math.max(0, throttle - this.lastThrottle) / Math.max(dt, 1e-3);
@@ -757,6 +759,7 @@ export class CarAudio {
         (0.7 + 0.4 * snd.exhaust) *
         cut *
         lope *
+        turning *
         lis.exhaust *
         lis.all,
       t,
