@@ -405,7 +405,13 @@ export interface BuildingLot {
    * Walls and roofs (the city's 3-D model, or a pitched roof fitted to the lidar): polygons of flat x, z, h in
    * decimetres, x / z from the footprint centre, h from the building's lowest ground.
    */
-  shape?: { walls: number[][]; roofs: number[][]; pitched?: boolean };
+  shape?: {
+    walls: number[][];
+    roofs: number[][];
+    pitched?: boolean;
+    /** Each dormer's front and cheeks, as `walls` (its roof is in `roofs`). */
+    dormers?: number[][][];
+  };
 }
 
 /** A building placed from a real footprint (oriented rectangle). */
