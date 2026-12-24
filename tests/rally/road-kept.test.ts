@@ -19,6 +19,7 @@ import {
   worldT,
 } from '../../src/games/rally/world/v2/network';
 import { inPolygon, pointAt } from '../../src/games/rally/world/v2/alignment';
+import { stageEdges } from '../../src/games/rally/world/v2/mesh';
 import { mudTracksOf } from '../../src/games/rally/world/v2/mud-tracks';
 import { turnsOf } from '../../src/games/rally/world/v2/turn-tracks';
 import { World } from '../../src/games/rally/world/world';
@@ -111,9 +112,15 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     const field = v2.gen.netField!;
     let worst = 0;
     let n = 0;
+    let drops = 0;
     const check = (h: number, x: number, z: number) => {
-      // (the ground as driven and drawn: its 1 m grid)
-      worst = Math.max(worst, Math.abs(h - v2.heightfield.height(x, z)));
+      // (the ground as driven and drawn: its 1 m grid; along a drop up to the road's own level, over
+      // the grid's slope)
+      const ground = v2.heightfield.height(x, z);
+      const over = h - ground > 0.05;
+      const off = over ? h - v2.gen.height(x, z) : Math.abs(h - ground);
+      worst = Math.max(worst, off);
+      if (over) drops++;
       n++;
     };
     for (const w of net.ways) {
@@ -136,10 +143,13 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     for (const j of net.junctions)
       for (let k = 0; k < j.poly.length; k += 2) {
         const [x, z] = [j.poly[k], j.poly[k + 1]];
+        // (one at a bridge's end reaches onto its deck)
+        if (net.atKeptDeck(j) && !Number.isNaN(net.deckLevel(x, z))) continue;
         check(field.junctionHeight(j, x, z), x, z);
       }
     expect(n).toBeGreaterThan(1000);
     expect(worst).toBeLessThan(0.05);
+    expect(drops / n).toBeLessThan(0.02);
   });
 
   test('every side road turns onto the road it joins, on the paving', () => {
@@ -214,7 +224,36 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     expect(n).toBe(5);
   });
 
-  test("every paved road within a kilometre of the stage is the network's", () => {
+  test('the network draws the stage road as wide as it drives', () => {
+    const net = v2.gen.net!;
+    expect(net.stageOnNetwork).toBe(true);
+    const { l, r } = stageEdges(net, v2.road.samples);
+    v2.road.samples.forEach((s, i) => {
+      expect(l[i]).toBeCloseTo(s.halfWidth, 1);
+      expect(r[i]).toBeCloseTo(s.halfWidth, 1);
+    });
+  });
+
+  test("its streets run over the map's bridges on their decks", () => {
+    const net = v2.gen.net!;
+    const field = v2.gen.netField!;
+    const { gen } = v2;
+    const at = { x: 0, z: 0 };
+    let n = 0;
+    for (const pi of gen.deckPaths()) {
+      if (gen.streetReach(pi) === undefined) continue;
+      n++;
+      const half = gen.paths!.lengths[pi] / 2;
+      gen.paths!.pointAt(pi, half, at);
+      expect(field.top(at.x, at.z)!.h).toBeCloseTo(gen.pathHeight(pi, half), 1);
+      expect(gen.deckHalfWidth(pi, half)).toBeGreaterThanOrEqual(
+        net.deckReach(at.x, at.z)!,
+      );
+    }
+    expect(n).toBeGreaterThan(15);
+  });
+
+  test("every paved road within 1.5 km of the stage is the network's", () => {
     const field = v2.gen.netField!;
     const stage: number[][] = [];
     for (let d = 0; d < v2.road.length; d += 10) {
@@ -223,8 +262,7 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     }
     const old: number[][] = [];
     for (const p of ajvatovciBase.paths ?? []) {
-      if (p.surface !== 'tarmac' || p.bridge || p.kind.startsWith('motorway'))
-        continue;
+      if (p.surface !== 'tarmac') continue;
       let run = 0;
       for (let i = 0; i + 3 < p.pts.length; i += 2) {
         const [ax, az, bx, bz] = p.pts.slice(i, i + 4);
@@ -235,16 +273,15 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
           const off = Math.min(
             ...stage.map(([sx, sz]) => Math.hypot(sx - x, sz - z)),
           );
-          // (its last metres are the stage road's own mouth; the hill road's drawn line eases up to 5 m off the mapped)
-          if (off < 20 || off > 950 || field.onPaving(x, z)) run = 0;
+          // (the stage road's own paving)
+          if (off < 4 || off > 1450 || field.onPaving(x, z)) run = 0;
           else if (++run === 15) old.push([x, z]);
         }
       }
     }
-    // (the hill road, and the yard lane round the long barn, which stays v1's)
+    // (the hill road: its drawn line eases up to 5 m off the mapped one)
     expect(old.map(([x, z]) => [Math.round(x), Math.round(z)])).toEqual([
       [1728, -280],
-      [1288, -207],
     ]);
   });
 
@@ -268,8 +305,8 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     const joined = stubs.filter((w) =>
       net.junctions.some((j) => j.arms.some((a) => a.way === w)),
     );
-    // (one runs on round a bend into the street it meets)
-    expect(stubs.length - joined.length).toBeLessThan(2);
+    // (a few run on from the end of the street they meet, the same road past the network's bounds)
+    expect(stubs.length - joined.length).toBeLessThan(4);
   });
 });
 

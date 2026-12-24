@@ -1311,6 +1311,8 @@ const RUN_IN = 2;
 const RUN_IN_LAP = 0.3;
 /** A foot way lies on the ground (no levelled bed under it): rows this close, or it sank into a bank's brow between them. */
 const FOOT_STEP = 1;
+/** The network's paving of a road it joins to the stage road starts this near their junction (m). */
+const NET_START = 40;
 const PATH_TILE = 256; // m, one merged mesh per tile
 /** A street only ever seen from afar (`PathDef.far`): rows this far apart (m), its two edges, no slab side, in tiles this large (m). */
 const FAR_STEP = 9;
@@ -1796,16 +1798,20 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
     // (`v1Ribbons`: a row the network's paving covers is the network's to draw)
     const onNet = (r: number) =>
       !!field && field.onPaving(pts[r][0], pts[r][1], 1);
-    // (and so is the start of a road drawn over the stage road, `widenEnd.over`, up to that paving: left there it stood
-    // over the stage road's edge as a raised strip)
+    // (and so is its start at the stage road, up to that paving: left there it stood over the stage road's edge as a
+    // raised strip, or beside a lane that turns off it flat)
     let from = 0;
     let to = pts.length - 1;
-    if (
-      over &&
-      world.gen.junctions.some((j) => j.path === pi && drawnByNet(world, j))
-    ) {
-      if (p.widenEnd!.atEnd) while (to > 0 && !onNet(to)) to--;
-      else while (from < pts.length - 1 && !onNet(from)) from++;
+    for (const j of world.gen.junctions) {
+      if (j.path !== pi || !drawnByNet(world, j)) continue;
+      const off = (r: number) => Math.hypot(pts[r][0] - j.x, pts[r][1] - j.z);
+      const atEnd = off(pts.length - 1) < off(0);
+      const dir = atEnd ? -1 : 1;
+      let r = atEnd ? pts.length - 1 : 0;
+      while (pts[r + dir] && off(r) < NET_START && !onNet(r)) r += dir;
+      if (!onNet(r)) continue;
+      if (atEnd) to = r;
+      else from = r;
     }
     const covered = (r: number) => r < from || r > to || onNet(r);
     // (a lane coming in to a network street at an angle runs on until its whole width is under that one's paving: stopped

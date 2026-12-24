@@ -176,7 +176,9 @@ export function rigidNoses(net: Network, field: NetField): RigidNose[] {
                 ? foot + wallOff(w, i, side)
                 : foot + w.tpl.daylight.wallOffset,
           ]);
-      for (const [i0, i1] of net.bridgeOf(w) ? [] : runsOf(w.st, ST_DECK)) {
+      for (const [i0, i1] of net.bridgeOf(w) || net.onKeptDeck(w)
+        ? []
+        : runsOf(w.st, ST_DECK)) {
         const span = deckSpan(net, field, w, i0, i1);
         if (!span) continue;
         for (const [a, b] of deckParapetRuns(
@@ -813,7 +815,9 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
           push(boxAlong(a.x, a.z, b.x, b.z, Math.min(a.y, b.y) - 0.1, 2, 0.2));
         }
     // deck parapets (a surveyed bridge's are its own, below)
-    for (const [i0, i1] of net.bridgeOf(w) ? [] : runsOf(w.st, ST_DECK)) {
+    for (const [i0, i1] of net.bridgeOf(w) || net.onKeptDeck(w)
+      ? []
+      : runsOf(w.st, ST_DECK)) {
       const span = deckSpan(net, field, w, i0, i1);
       if (!span) continue;
       for (const side of [0, 1] as const) {
