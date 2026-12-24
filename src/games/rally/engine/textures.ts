@@ -13,6 +13,8 @@ import {
   drawPeopleNormal,
   PEOPLE_ATLAS_SIZE,
 } from './people-atlas';
+import { imageTexture } from './image-texture';
+import { mapPaving, pavingImage, type PavingImage } from './paving';
 
 /**
  * Procedural texture library. Every texture is generated once on a canvas
@@ -92,11 +94,13 @@ interface TexDef {
 }
 
 const cache = new Map<TextureId, Texture>();
+/** The paving scans that stand for some of these on a map (engine/paving.ts), by set and id. */
+const scans = new Map<string, Texture>();
 let anisotropy = 8;
 
 export function setTextureAnisotropy(n: number): void {
   anisotropy = n;
-  for (const t of cache.values()) {
+  for (const t of [...cache.values(), ...scans.values()]) {
     t.anisotropy = n;
     t.needsUpdate = true;
   }
@@ -141,7 +145,26 @@ export const isTexture = (id: string): id is TextureId => id in DEFS;
 /** Ids of every texture made so far (engine/texture-prefetch.ts remembers them per map). */
 export const madeTextures = (): TextureId[] => [...cache.keys()];
 
+function scanTexture(id: string, image: PavingImage): Texture {
+  const key = `${mapPaving()}/${id}`;
+  let t = scans.get(key);
+  if (!t) {
+    t = imageTexture(image.url, image.w, image.h, id);
+    t.anisotropy = anisotropy;
+    scans.set(key, t);
+  }
+  return t;
+}
+
+/** The atlas of street wear of the map's paving set, if it has one (world/v2/mesh-wear.ts). */
+export function wearTexture(): Texture | undefined {
+  const image = pavingImage('street_wear');
+  return image && scanTexture('street_wear', image);
+}
+
 export function getTexture(id: TextureId): Texture {
+  const image = pavingImage(id);
+  if (image) return scanTexture(id, image);
   let t = cache.get(id);
   if (!t) {
     const def = DEFS[id];

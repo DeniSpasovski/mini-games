@@ -905,6 +905,8 @@ export const jackieMap: MapDef = {
     crown: 0,
     // (no baked tree-shadow blotches on the parkway past the sun's shadow maps)
     noCanopyShade: true,
+    // NYC's worn asphalt, flags and paint from scans, with patches, manholes and potholes
+    paving: 'nyc',
     smoothing: 120,
     maxGrade: 0.07,
     gradeSmoothing: 50,

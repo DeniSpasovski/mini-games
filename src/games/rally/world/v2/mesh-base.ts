@@ -25,7 +25,8 @@ import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import { type SurfaceId } from '../../physics/surfaces';
 import { imageTexture } from '../../engine/image-texture';
 import { addWorldUniforms } from '../../engine/world-shading';
-import { getTexture, type TextureId } from '../../engine/textures';
+import { getTexture, wearTexture, type TextureId } from '../../engine/textures';
+import { mapPaving, type PavingId } from '../../engine/paving';
 import { mapRoadCanopy, type RoadSurfaceId } from '../../engine/road-surface';
 import { getRoadMaterial } from '../road-mesh';
 import { type RoadTexture } from '../../maps/shared/types';
@@ -474,6 +475,8 @@ export type MatId =
   | 'brokenEdge'
   | 'paint'
   | 'paintFresh'
+  // street wear decals (`mesh-wear.ts`)
+  | 'wear'
   | 'underWalk'
   | 'underRoad'
   | 'underConcrete';
@@ -609,12 +612,15 @@ function bakedMaterial(id: keyof typeof BAKED): MeshStandardMaterial {
 }
 
 let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
-/** The `mapRoadCanopy` the cached materials were made for. */
+/** The `mapRoadCanopy` and `mapPaving` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
+let matsPaving: PavingId | undefined;
 provideNetMaterials((id) => materials()[id as NetMatId]);
 function materials(): Record<NetMatId, MeshStandardMaterial> {
-  if (mats && matsCanopy === mapRoadCanopy()) return mats;
+  if (mats && matsCanopy === mapRoadCanopy() && matsPaving === mapPaving())
+    return mats;
   matsCanopy = mapRoadCanopy();
+  matsPaving = mapPaving();
   const road = (tex: TextureId, layer: number, bumpScale = 1.1, litter = 0) => {
     const m = new MeshStandardMaterial({
       map: getTexture(tex),
@@ -702,6 +708,19 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8,
     }),
+    // patches, manholes and potholes on the paving, under its paint (`mesh-wear.ts`: only on maps with paving scans)
+    wear: new MeshStandardMaterial({
+      map: wearTexture() ?? null,
+      vertexColors: true,
+      transparent: true,
+      alphaTest: 0.02,
+      depthWrite: false,
+      roughness: 0.84,
+      metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -3.5,
+      polygonOffsetUnits: -7,
+    }),
     // fresh paint on a newly laid road (`PlainTile.fresh`): even, no worn specks - the new tiles' own lines (drawn with
     // the see-through things, after the paving: without a depth write of its own a paving drawn later would cover it)
     paintFresh: new MeshStandardMaterial({
@@ -716,6 +735,7 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       polygonOffsetUnits: -8,
     }),
   };
+  mats.wear.defines = mats.asphalt.defines;
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);
   mats.island.color.copy(mats.sidewalk.color);
   mats.underWalk.color.copy(mats.sidewalk.color);
@@ -778,6 +798,8 @@ export class Tiles {
       // (a face, not paving)
       if (ground && id !== 'brokenEdge') lightAsGround(mesh.geometry, ground);
       mesh.name = `net:${id}`;
+      // (the wear lies under the paint)
+      if (id === 'wear') mesh.renderOrder = -0.2;
       // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
       if (
         id === 'paint' ||

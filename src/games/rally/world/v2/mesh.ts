@@ -12,6 +12,7 @@
 
 import { Group, Material, Mesh } from 'three';
 import { plainDepthMaterial } from '../../engine/materials';
+import { mapPaving } from '../../engine/paving';
 import { texLength } from '../road-mesh';
 import { type World } from '../world';
 import { type Junction, unpaved, type Way } from './network';
@@ -50,6 +51,7 @@ import {
   roadFences,
   walls,
 } from './mesh-walls';
+import { streetWear } from './mesh-wear';
 import {
   archOpenings,
   decks,
@@ -227,6 +229,7 @@ export function* netMeshJob(
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
   for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);
+  if (mapPaving()) streetWear(net, tiles);
   tiles.build(group, net.drape);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided

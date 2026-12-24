@@ -157,7 +157,7 @@ const SYSTEM_GROUPS = new Set([
 ]);
 /** The network's meshes that are not paving (`world/v2/mesh.ts` names): structures, kerbs, walks, dirt, grass. */
 const NETWORK_OTHER =
-  /^net:(part:|kerb|edgeKerb|sidewalk|underWalk|kerbDirt|vergeDirt|lawn|island)/;
+  /^net:(part:|kerb|edgeKerb|sidewalk|underWalk|kerbDirt|vergeDirt|lawn|island|wear)/;
 
 /** Paving: what a car drives on, and what must join. */
 export const isPaving = (k: PieceKind): boolean =>
