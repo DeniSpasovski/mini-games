@@ -279,6 +279,7 @@ describe('vodno landmarks (churches, platform, stations, towers)', () => {
     'vodno-summit',
     'vodno-nerezi',
     'vodno-outposts',
+    'vodno-stop-island',
     'vodno-car-parks',
     'vodno-restaurant',
     'vodno-gate',
@@ -293,6 +294,7 @@ describe('vodno landmarks (churches, platform, stations, towers)', () => {
     'vodno-finish-huts',
     'vodno-finish-corner',
     'vodno-park-houses',
+    'vodno-picnic',
     'vodno-start-site',
     'vodno-graffiti-wall',
     'vodno-roadside-gazebo',
@@ -740,9 +742,9 @@ describe('vodno car park surroundings', () => {
     }
   });
 
-  test("the garden terraces, the park strip, the east end of the lot and the grass under the pull-off's trees are painted grass terrain (rough, part bare earth at the Vidikovec), not decals", () => {
+  test("the garden terraces, the park strip, the bank below the finish huts, the east end of the lot and the grass under the pull-off's trees are painted grass terrain (rough, part bare earth at the Vidikovec), not decals", () => {
     const lawns = vodnoMap.terrain.lawns!;
-    expect(lawns.length).toBe(11);
+    expect(lawns.length).toBe(12);
     const out = new Float32Array(4);
     for (const lawn of lawns) {
       const poly = Array.isArray(lawn) ? lawn : lawn.pts;

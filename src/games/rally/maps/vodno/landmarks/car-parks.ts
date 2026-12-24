@@ -199,7 +199,8 @@ export const SREDNO_BUS: Lot = {
   bays: {
     depth: 4.4,
     pitch: 2.5,
-    from: 0.25,
+    // (the bus stands before that: stop-island.ts)
+    from: 0.36,
     to: 0.9,
     both: true,
     straight: true,
