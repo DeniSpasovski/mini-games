@@ -103,9 +103,63 @@ export function compileNow(draw: () => void): void {
   driving = later;
 }
 
+interface Stretch {
+  start: number;
+  count: number;
+}
+/** What `oneStretch` uses of three's `UniformsGroup` (not exported there). */
+export interface UniformsGroup {
+  isUniformsGroup?: boolean;
+  readonly updateRanges: Stretch[];
+  _updateRanges: Stretch[];
+  _stretch?: { of: UniformsGroup; ranges: [Stretch] };
+  addUniformUpdateRange(u: { offset: number; itemSize: number }): void;
+  clearUpdateRanges(): void;
+}
+const NONE = Object.freeze([]) as unknown as Stretch[];
+
+/**
+ * The values changed in a group of uniforms go up as one stretch, from the first to the last of them. three lists them
+ * one by one in a `Set` and an array it empties at every update, and each emptying leaves a table behind: at thousands
+ * a frame the browser has to collect its whole heap on the road, a 25-35 ms frame every half a minute.
+ */
+export function oneStretch(group: UniformsGroup): void {
+  let p = group;
+  while (!Object.prototype.hasOwnProperty.call(p, 'addUniformUpdateRange'))
+    p = Object.getPrototypeOf(p) as UniformsGroup;
+  if (p.addUniformUpdateRange === addToStretch) return;
+  p.addUniformUpdateRange = addToStretch;
+  p.clearUpdateRanges = function () {
+    this._updateRanges = NONE;
+  };
+}
+
+function addToStretch(
+  this: UniformsGroup,
+  { offset, itemSize }: { offset: number; itemSize: number },
+): void {
+  // (a cloned group comes with the stretch of the one it was made from)
+  if (this._stretch?.of !== this)
+    this._stretch = { of: this, ranges: [{ start: 0, count: 0 }] };
+  const { ranges } = this._stretch;
+  const [s] = ranges;
+  if (this._updateRanges !== ranges) {
+    this._updateRanges = ranges;
+    s.start = offset;
+    s.count = itemSize;
+    return;
+  }
+  const end = Math.max(s.start + s.count, offset + itemSize);
+  s.start = Math.min(s.start, offset);
+  s.count = end - s.start;
+}
+
 /** Habits of three's that make a drive stutter, undone. */
 export function steady(r: WebGPURenderer): void {
-  const { _pipelines, _nodes, _attributes } = r as unknown as {
+  const { _bindings, _pipelines, _nodes, _attributes } = r as unknown as {
+    _bindings: {
+      _createBindings(groups: { bindings: UniformsGroup[] }[]): void;
+    };
     _pipelines: {
       _releasePipeline(p: unknown): void;
       _releaseProgram(p: unknown): void;
@@ -115,6 +169,12 @@ export function steady(r: WebGPURenderer): void {
       get(a: unknown): { version?: number };
       update(a: { version: number; usage: number }, type: number): void;
     };
+  };
+  const bind = _bindings._createBindings.bind(_bindings);
+  _bindings._createBindings = (groups) => {
+    for (const { bindings } of groups)
+      for (const b of bindings) if (b.isUniformsGroup) oneStretch(b);
+    bind(groups);
   };
   // A shader is freed with the last object drawing it, so what the loading warmed up (one-instance stand-ins) compiled
   // again on the road: kept, there is a bounded number of them.

@@ -1,5 +1,6 @@
-import { expect, test } from '@rstest/core';
+import { expect, rs, test } from '@rstest/core';
 import {
+  gpuName,
   isIntegratedGpu,
   qualityForFrameMs,
 } from '../../src/games/rally/engine/quality';
@@ -27,4 +28,23 @@ test('integrated GPUs are told apart from discrete ones', () => {
 test('an integrated GPU always starts on low', () => {
   expect(qualityForFrameMs(5, true)).toBe('low');
   expect(qualityForFrameMs(5)).toBe('high');
+});
+
+test('a page on WebGPU asks a WebGL context of its own for the name, and gives it back', () => {
+  const lose = rs.fn();
+  const gl = {
+    getExtension: (n: string) =>
+      n === 'WEBGL_lose_context'
+        ? { loseContext: lose }
+        : { UNMASKED_RENDERER_WEBGL: 1 },
+    getParameter: () => 'ANGLE (Intel, Intel(R) UHD Graphics 620, D3D11)',
+  } as unknown as WebGL2RenderingContext;
+  expect(isIntegratedGpu(gpuName(gl))).toBe(true);
+  expect(lose).not.toHaveBeenCalled();
+  rs.stubGlobal('document', {
+    createElement: () => ({ getContext: () => gl }),
+  });
+  expect(isIntegratedGpu(gpuName(null))).toBe(true);
+  expect(lose).toHaveBeenCalledTimes(1);
+  rs.unstubAllGlobals();
 });

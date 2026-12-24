@@ -91,6 +91,7 @@ import {
 import { PARK_HOUSE_PADS } from './landmarks/park-houses';
 import { PICNIC_PADS } from './landmarks/picnic';
 import { HUT_LAWN, HUT_PADS } from './landmarks/finish-huts';
+import { FINISH_WOODS } from './finish-woods';
 import { FINISH, ROAD_LENGTH, START, vodnoStages } from './stages';
 
 /**
@@ -1510,6 +1511,8 @@ export const vodnoBase: MapDef = {
       stumps: 0.6,
       underCrowns: true,
     }),
+    // (last: a rule's place in the list seeds it)
+    ...FINISH_WOODS,
   ],
   roadside: [
     // The finish junction (both references): mature broadleaf standing in the grass triangle between the regional road's

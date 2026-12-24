@@ -3,20 +3,24 @@ import type { CoordinateSystem, Material, WebGLRenderer } from 'three';
 /**
  * Which renderer a page draws with, and the WebGPU counterparts of its patched materials. `?renderer=webgpu`: three's
  * `WebGPURenderer`, loaded only then; `?renderer=webgl2`: the same renderer on its WebGL 2 fallback (browsers without
- * WebGPU get it by themselves); without it `WebGLRenderer`.
+ * WebGPU get it by themselves); `?renderer=webgl`: `WebGLRenderer`. Without it the game's own: `WebGLRenderer`, in rally
+ * WebGPU (its engine/gpu/switch.ts).
  *
  * A game keeps its materials: `gpuMaterial` names the counterpart of a patched one, and its WebGPU backend builds it when
  * three converts the material (rally: engine/gpu/materials.ts, the other games: `PictureLibrary` in picture.ts).
  */
 export type RendererKind = 'webgl' | 'webgpu' | 'webgl2';
 
-export const RENDERER: RendererKind = (() => {
+/** The renderer the page's address asks for, null = the game's own. */
+export const ASKED_RENDERER: RendererKind | null = (() => {
   const v =
     typeof location === 'undefined'
       ? null
       : new URLSearchParams(location.search).get('renderer');
-  return v === 'webgpu' || v === 'webgl2' ? v : 'webgl';
+  return v === 'webgl' || v === 'webgpu' || v === 'webgl2' ? v : null;
 })();
+
+export const RENDERER: RendererKind = ASKED_RENDERER ?? 'webgl';
 
 /** Is this one of `WebGPURenderer`'s (whatever backend it runs on)? */
 export function isGpu(renderer: unknown): boolean {
