@@ -97,6 +97,15 @@ export function cells(from: V2, along: V2, size: F) {
         cell.y.addAssign(ahead.y);
       });
     },
+    /** Where the ray leaves the block of `n` x `n` cells it is in. */
+    leaves(n: number): F {
+      const side = floor(cell.div(n))
+        .add(step(vec2(0), d))
+        .mul(n)
+        .mul(size);
+      const out = side.sub(from).div(d).toVar();
+      return min(out.x, out.y) as unknown as F;
+    },
     /** On to `to` along the ray, over the cells between. */
     jump(to: F) {
       t.assign(to);
