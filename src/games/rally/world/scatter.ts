@@ -254,6 +254,8 @@ export interface ScatterInstance {
   tiltZ: number;
   /** A tree type: its species and hashed pose (variant / rotY / scale are set from the same hash). */
   tree?: TreePose;
+  /** A placed tree's own number (`PropPlacement.treeNumber`). */
+  treeNumber?: number;
   /** Optional per-axis scale on top of `scale` (buildings: footprint width / height / depth). */
   sx?: number;
   sy?: number;
@@ -438,7 +440,7 @@ export class ScatterField {
         return;
     }
     if (isTreeType(inst.asset))
-      this.poseTree(inst, 0x40000000 + this.fixedTrees++);
+      this.poseTree(inst, inst.treeNumber ?? 0x40000000 + this.fixedTrees++);
     if (real && this.ctx.dropAt?.(inst.x, inst.z)) return;
     const cs = this.chunkSize;
     const k = key(Math.floor(inst.x / cs), Math.floor(inst.z / cs));
