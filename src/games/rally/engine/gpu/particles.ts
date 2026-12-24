@@ -41,6 +41,7 @@ import {
 import type { Particles } from '../../game/dust';
 import { finish } from './output';
 import { own } from './pass';
+import { dustLight, nearSun } from './sun-shadow';
 import {
   canopyCoverByVertex,
   particleSun,
@@ -203,11 +204,15 @@ export class GpuParticles implements Particles {
         // (how far its right and up rise in the world)
         vUp.assign(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xy);
         vSun.assign(cameraViewMatrix.mul(vec4(ws.sunDir, 0)).xy);
+        const inSun = float(particleSun(at as unknown as V3)).toVar();
+        // `?dustlight=1`: the trees' and the car's own shadows darken the dust too.
+        If(dustLight.greaterThan(0), () => {
+          inSun.mulAssign(
+            mix(1, nearSun(at as never).x, min(dustLight, 1).mul(0.85)),
+          );
+        });
         vLit.assign(
-          vec2(
-            particleSun(at as unknown as V3),
-            float(1).sub(canopyCoverByVertex(at.xz).mul(0.45)),
-          ),
+          vec2(inSun, float(1).sub(canopyCoverByVertex(at.xz).mul(0.45))),
         );
         const eye = vec4(cameraViewMatrix.mul(vec4(at, 1))).toVar();
         // (a sprite nearer than half a metre stops growing)
@@ -247,9 +252,14 @@ export class GpuParticles implements Particles {
       const thick = clamp(dens.mul(1.4), 0, 1).toVar();
       const sunSide = clamp(dot(corner, vSun).mul(0.7).add(0.5), 0, 1);
       const body = mix(1, sunSide.mul(0.6).add(0.5), thick);
+      // (`?dustlight=1`: the sunlit dust glows more against the light, where the shadows leave it in the sun)
       const scatter = body
         .mul(0.75)
-        .add(fwd.mul(1.6).mul(float(1.25).sub(thick.mul(0.55))))
+        .add(
+          fwd
+            .mul(dustLight.mul(1.4).add(1.6))
+            .mul(float(1.25).sub(thick.mul(0.55))),
+        )
         .mul(vLit.x);
       const sky = clamp(corner.y.add(0.5), 0, 1)
         .mul(0.22)
