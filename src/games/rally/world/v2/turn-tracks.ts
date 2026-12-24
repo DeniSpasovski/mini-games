@@ -443,10 +443,7 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
     { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
   >();
   const q = newRoadQuery();
-  // (not the films already laid over the paving: the next one would lie on them twice)
-  const ribbons = road.children.filter(
-    (o) => o instanceof Mesh && !/Tracks$/.test(o.name),
-  );
+  const ribbons = road.children.filter((o) => o instanceof Mesh);
   const paving = [
     ...(road.getObjectByName('net')?.children ?? []).filter((o) =>
       PAVING.test(o.name),
@@ -508,11 +505,11 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
           if (poly.length < 3) continue;
           const key = `${Math.floor(line[0][0] / TILE)},${Math.floor(line[0][1] / TILE)}`;
           // (cut small: a line's place bends between the corners of a long triangle, smearing the texture)
-          const long = LONG.test(o.name);
-          const cut = poly.slice(2).flatMap((c, k) => {
-            const tri = [poly[0], poly[k + 1], c];
-            return long ? fine(tri, []) : [tri];
-          });
+          const cut = LONG.test(o.name)
+            ? poly
+                .slice(2)
+                .flatMap((c, k) => fine([poly[0], poly[k + 1], c], []))
+            : [poly];
           for (const corners of cut) {
             const uv = corners.map(([x, , z]) => film.at(l, x, z));
             if (film.empty(uv)) continue;
@@ -524,7 +521,7 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
               part.pos.push(p[0], p[1], p[2]);
               part.nor.push(p[3], p[4], p[5]);
               part.uv.push(uv[k][0], uv[k][1]);
-              part.idx.push(base + k);
+              if (k > 1) part.idx.push(base, base + k - 1, base + k);
             });
           }
         }

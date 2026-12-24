@@ -1,8 +1,8 @@
 /**
  * The dirt cars bring out of an unpaved lane onto the asphalt it comes in to (`NetworkDef.wornJunctions`): earth
  * scattered over its first metres, then wheel tracks that thin out and break up. Where the lane runs on as a paved one they
- * go straight on, where it comes in to a road's side they turn onto it, both ways. A map's own stage ribbon has its own
- * (road-wear.ts); a stage road the network draws gets these.
+ * go straight on, where it comes in to a road's side they turn onto it, both ways. The stage road has its own
+ * (road-wear.ts).
  */
 import {
   DataTexture,
@@ -11,7 +11,6 @@ import {
   LinearMipmapLinearFilter,
   type Mesh,
   MeshStandardMaterial,
-  MirroredRepeatWrapping,
   SRGBColorSpace,
 } from 'three';
 import { Noise2D } from '../../../../shared/noise';
@@ -31,8 +30,6 @@ import {
 /** The dirt reaches this far onto the asphalt (m), and its tile is this wide. */
 const LENGTH = 16;
 const WIDTH = 5;
-/** How far of the dirt's length short of that it still lies, on the paving of the mouth. */
-const BEFORE = 0.2;
 /** A lane narrower than this is walked, not driven (m). */
 const DRIVEN = 2.4;
 /** A lane ends on a road when its end is this near the road's paving (m), at the road's own end when this near that. */
@@ -108,39 +105,12 @@ function laneLine(pts: number[], atEnd: boolean, hw: number): Line {
   return line;
 }
 
-/** A driven, unpaved lane: its line [x, z, ...] and width (m). */
-interface Lane {
-  pts: number[];
-  width: number;
-}
-
-/** The unpaved lanes: the map's own dirt paths (a v1 map's) and the network's unpaved tracks. */
-function lanes(world: World, net: Network): Lane[] {
-  const paths: Lane[] = (world.gen.paths?.paths ?? []).filter(
-    (p) => p.surface === 'dirt' && !p.bridge,
-  );
-  const tracks = net.ways
-    .filter(
-      (w) =>
-        w.tpl.pave === 'terrain' &&
-        // (a city park's path is not driven out of)
-        w.tpl.id !== 'park_track' &&
-        !w.tpl.footpath &&
-        !w.internal &&
-        !w.tags.bridge,
-    )
-    .map((w) => ({
-      pts: Array.from(w.al.x).flatMap((x, k) => [x, w.al.z[k]]),
-      width: w.sec.paveL + w.sec.paveR,
-    }));
-  return [...paths, ...tracks].filter((l) => l.width >= DRIVEN);
-}
-
 /** The dirt out of every driven, unpaved lane that ends on a road of the network. */
 export function mudTracksOf(world: World, net: Network): MudTrack[] {
   const out: MudTrack[] = [];
   const near = new Map<number, Projection>();
-  lanes(world, net).forEach((p, i) => {
+  (world.gen.paths?.paths ?? []).forEach((p, i) => {
+    if (p.surface !== 'dirt' || p.bridge || p.width < DRIVEN) return;
     for (const atEnd of [false, true]) {
       const e = atEnd ? p.pts.length - 2 : 0;
       const [x, z] = [p.pts[e], p.pts[e + 1]];
@@ -150,10 +120,7 @@ export function mudTracksOf(world: World, net: Network): MudTrack[] {
         z,
         12,
         near,
-        (w) =>
-          (w.stage && net.stageRibbon) ||
-          w.internal ||
-          w.tpl.pave !== 'asphalt',
+        (w) => w.stage || w.internal || w.tpl.pave !== 'asphalt',
       );
       for (const [k, at] of near) {
         const way = net.ways[k];
@@ -266,8 +233,6 @@ function earthMaterial(): MeshStandardMaterial {
   map.minFilter = LinearMipmapLinearFilter;
   map.generateMipmaps = true;
   map.anisotropy = 8;
-  // (short of where the asphalt begins the earth mirrors, not one row of it drawn out in stripes)
-  map.wrapT = MirroredRepeatWrapping;
   map.needsUpdate = true;
   return (earth = new MeshStandardMaterial({
     map,
@@ -301,7 +266,7 @@ export function mudTracksMesh(world: World, road: Group): Mesh[] {
     },
     empty: (uv) =>
       uv.every((v) => v[1] >= 1) ||
-      uv.every((v) => v[1] < -BEFORE) ||
+      uv.every((v) => v[1] < 0) ||
       uv.every((v) => v[0] <= 0) ||
       uv.every((v) => v[0] >= 1),
   });
