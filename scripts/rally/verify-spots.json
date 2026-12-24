@@ -7,5 +7,14 @@
     "tod": 8,
     "spawn": "start",
     "note": "Start gate, crowd and barriers at the Jackie start (a spot for structure and crowd changes there)"
+  },
+  {
+    "id": "vodno-finish-woods",
+    "stage": "vodno",
+    "car": "skoda_rally",
+    "season": "summer",
+    "tod": 16,
+    "spawn": 4230,
+    "note": "Coming up to the Vodno finish: the hedge by the huts and the woods round the square"
   }
 ]
