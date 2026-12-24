@@ -27,6 +27,7 @@ const BLUE = '#1d4fa3';
 const GREEN = '#2f6a3b';
 
 const GLOBE = new IcosahedronGeometry(1, 1);
+const TUFT = new IcosahedronGeometry(1, 0);
 
 /** A box strut from `a` to `b` (local metres), `t` thick: rails, braces, legs, leaning posts. */
 export function strut(
@@ -90,7 +91,7 @@ export function wallSeg(
 }
 
 /** A turned point of a piece frame (x right, z across) in the site's frame. */
-const turn =
+export const turn =
   (cx: number, cz: number, yaw: number) =>
   (px: number, pz: number): V2 => [
     cx + px * Math.cos(yaw) + pz * Math.sin(yaw),
@@ -922,4 +923,133 @@ export function utilityPole(
       '#3d6b6a',
       m,
     );
+}
+
+/** A globe lamp on a slim pole. */
+export function globeLamp(
+  l: Local,
+  x: number,
+  y: number,
+  z: number,
+  h = 4,
+): void {
+  l.box(
+    'metal',
+    [x - 0.05, y - 0.3, z - 0.05],
+    [x + 0.05, y + h, z + 0.05],
+    GREY,
+  );
+  l.add(
+    'paint',
+    GLOBE,
+    '#f2f2ea',
+    new Matrix4().compose(
+      new Vector3(x, y + h + 0.16, z),
+      new Quaternion(),
+      new Vector3(0.2, 0.2, 0.2),
+    ),
+  );
+}
+
+/** A café parasol, `r` m to its eight tips: a pole, a shallow cone of cloth with a short valance, a round foot. */
+export function parasol(
+  l: Local,
+  x: number,
+  y: number,
+  z: number,
+  color: string,
+  r = 1.6,
+): void {
+  l.box(
+    'metal',
+    [x - 0.025, y, z - 0.025],
+    [x + 0.025, y + 2.75, z + 0.025],
+    '#d8d6cf',
+  );
+  l.box(
+    'concrete',
+    [x - 0.25, y, z - 0.25],
+    [x + 0.25, y + 0.09, z + 0.25],
+    '#8f8b83',
+  );
+  const dark = `#${new Color(color).multiplyScalar(0.62).getHexString()}`;
+  const tip = (k: number, h: number): V3 => {
+    const a = (k / 8) * Math.PI * 2 + 0.2;
+    return [x + Math.cos(a) * r, y + h, z + Math.sin(a) * r];
+  };
+  const top: V3 = [x, y + 2.72, z];
+  const uv = (p: V3): V2 => [p[0], p[2]];
+  for (let k = 0; k < 8; k++) {
+    const [a, b] = [tip(k, 2.18), tip(k + 1, 2.18)];
+    const out: V3 = [(a[0] + b[0]) / 2 - x, 0.8, (a[2] + b[2]) / 2 - z];
+    l.fan('paint', [a, b, top], color, out, uv);
+    l.fan('paint', [a, b, top], dark, [-out[0], -out[1], -out[2]], uv);
+    const [c, d] = [tip(k, 2.02), tip(k + 1, 2.02)];
+    l.fan('paint', [a, b, d, c], color, [out[0], 0, out[2]], uv);
+    l.fan('paint', [a, b, d, c], dark, [-out[0], 0, -out[2]], uv);
+  }
+}
+
+/** A café table with four chairs round it. */
+export function cafeTable(
+  l: Local,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  color = '#e6e3da',
+): void {
+  const m = placeAt(x, y, z, yaw);
+  l.box('paint', [-0.4, 0.7, -0.4], [0.4, 0.74, 0.4], color, m);
+  l.box('metal', [-0.04, 0, -0.04], [0.04, 0.7, 0.04], '#5b5f62', m);
+  l.box('metal', [-0.22, 0, -0.22], [0.22, 0.03, 0.22], '#5b5f62', m);
+  for (let k = 0; k < 4; k++) {
+    const c = placeAt(x, y, z, yaw + (k * Math.PI) / 2);
+    l.box('paint', [-0.21, 0.42, 0.52], [0.21, 0.46, 0.94], '#6b4a33', c);
+    l.box('paint', [-0.21, 0.5, 0.9], [0.21, 0.88, 0.94], '#6b4a33', c);
+    for (const sx of [-0.18, 0.18])
+      for (const sz of [0.55, 0.91])
+        l.box(
+          'metal',
+          [sx - 0.015, 0, sz - 0.015],
+          [sx + 0.015, 0.44, sz + 0.015],
+          '#4b4e50',
+          c,
+        );
+  }
+}
+
+/** Flowers in a box: low tufts of leaves along the piece's x (`half` m each way), blossom on some of them. */
+export function flowers(
+  l: Local,
+  x: number,
+  y: number,
+  z: number,
+  half: number,
+  seed: number,
+  blossom: readonly string[],
+  r = 0.15,
+): void {
+  const n = Math.max(2, Math.round((half * 2) / (r * 1.15)));
+  for (let k = 0; k < n; k++) {
+    const h = hash3(k, seed, 7, 4099);
+    const u = (h % 100) / 100;
+    const v = ((h >>> 8) % 100) / 100;
+    const s = r * (0.75 + 0.5 * u);
+    const px = x - half + ((k + 0.5) * 2 * half) / n;
+    const pz = z + (v - 0.5) * r;
+    const put = (dy: number, size: number, color: string): void =>
+      l.add(
+        'leaf',
+        TUFT,
+        color,
+        new Matrix4().compose(
+          new Vector3(px, y + dy, pz),
+          new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), u * 6),
+          new Vector3(size, size * 0.8, size),
+        ),
+      );
+    put(s * 0.4, s, ['#4a6330', '#55703a', '#3f5a2c'][h % 3]);
+    if (v > 0.3) put(s * 0.95, s * 0.5, blossom[(h >>> 4) % blossom.length]);
+  }
 }

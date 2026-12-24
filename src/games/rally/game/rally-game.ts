@@ -67,6 +67,7 @@ import { isTestCar, isTestStage, TEST_NOTE } from '../release';
 import { getAssetMeta } from '../assets/catalog';
 import { Breakables } from '../world/breakables';
 import { PeopleAnimator } from '../world/people-anim';
+import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
 import { batchRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
@@ -237,6 +238,9 @@ const NEAR_FADE = 30;
 const SHADOW_OVERLAP = 35;
 /** Trees farther than this from the stage road (m) are only ever impostors (trees/draw.ts `fakeFrom`). */
 const FAKE_TREES_FROM = 250;
+/** Side roads that did not load with the stage are built when the camera is this close (m): in a race, in free drive. */
+const FAR_ROADS_RACE = 250;
+const FAR_ROADS_FREE = 1200;
 /** Render scale Auto's steps (`RallyGame.adaptScale`): full down to the 50 % option. */
 const SCALE_STEPS = [1, 0.92, 0.85, 0.77, 0.7, 0.6, 0.5];
 /** A gantry clock is redrawn only while the camera is this close to it (m): each redraw uploads a texture. */
@@ -320,6 +324,8 @@ const skyGridOn = (q: QualitySettings, r: WebGLRenderer): boolean => {
 
 /** The replay keeps recording this long after the finish line (s): the car braking to a stop on the run-off. */
 const REPLAY_TAIL = 6;
+/** After the finish: the crew switches the engine off once the car has stood still this long (s). */
+const ENGINE_OFF_DELAY = 1;
 
 export class RallyGame {
   readonly scene = new Scene();
@@ -341,6 +347,7 @@ export class RallyGame {
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
   roadCull!: DistanceCull;
+  private farRoads!: FarRoads;
   contactShadow!: ContactShadow;
   /** Medium / High: the sky light shut out round what stands on the ground (engine/ground-ao.ts). */
   groundAO?: GroundAO;
@@ -464,6 +471,8 @@ export class RallyGame {
   private splashColor = new Color('#d6dedb');
   private lastCount = -1;
   private finishPilot?: Autopilot;
+  /** How long the car has stood still after the finish (s). */
+  private stoppedFor = 0;
   private lastFov = 0;
   private freeDrive: boolean;
   /** Records every run (game/replay/recorder.ts): the replay and the physics trace. */
@@ -632,10 +641,14 @@ export class RallyGame {
     await paint();
     // The bar creeps towards the terrain step (the job's length is not known up front).
     let slices = 0;
-    const road = await buildRoadMeshSliced(this.world, () => {
-      progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
-      return frame();
-    });
+    const road = await buildRoadMeshSliced(
+      this.world,
+      () => {
+        progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
+        return frame();
+      },
+      true,
+    );
     this.scene.add(road);
     this.roadGroup = road;
     // Whole-map static meshes (the stage road's chunks, path / building tiles, walls, rails ...): one multi-draw per
@@ -644,6 +657,14 @@ export class RallyGame {
     batchRoad(road);
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
+    // The roads a race does not come to are built when the car is near one (free drive: well before it gets there).
+    this.farRoads = new FarRoads(
+      this.world,
+      this.freeDrive ? FAR_ROADS_FREE : FAR_ROADS_RACE,
+      this.roadCull,
+      this.terrainJobs,
+    );
+    road.add(this.farRoads.group);
     await frame();
 
     const spawn = this.world.spawn(this.opts.spawn);
@@ -1397,6 +1418,7 @@ export class RallyGame {
     }
     this.lastCount = -1;
     this.finishPilot = undefined;
+    this.stoppedFor = 0;
     this.autopilot?.reset(0);
     // A restart inside the finished run's replay tail: keep that run's replay (encoded from its rows first).
     this.flushReplay();
@@ -2685,6 +2707,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.slack = this.frameSlack(dt);
     this.terrain.update(camPos, Math.min(2.5, this.slack));
     this.grassRing?.update(camPos);
+    this.farRoads.update(camPos, Math.min(2, this.slack));
     this.roadCull.update(camPos);
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;
@@ -3122,7 +3145,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 
   /**
    * After the finish line the car brakes itself to a stop, keeping to the road;
-   * auto-hold then keeps it parked until the stage is restarted.
+   * auto-hold then keeps it parked, engine off, until the stage is restarted.
    */
   private finishStop(v: Vehicle): void {
     if (!this.finishPilot) {
@@ -3130,6 +3153,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.finishPilot.reset(this.stage.progress);
     }
     finishStopControls(this.finishPilot, v, v.controls);
+    this.stoppedFor = v.velocity.lengthSq() < 0.25 ? this.stoppedFor + STEP : 0;
+    if (this.stoppedFor >= ENGINE_OFF_DELAY) v.drivetrain.stop();
   }
 
   private emitDust(dt: number): void {

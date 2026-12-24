@@ -1,4 +1,10 @@
-import { type Mesh, ShapeUtils, Vector2 } from 'three';
+import {
+  BufferAttribute,
+  type Mesh,
+  type MeshStandardMaterial,
+  ShapeUtils,
+  Vector2,
+} from 'three';
 import type { RoadSurfaceId } from '../../../engine/road-surface';
 import { SKIN_STEP } from '../../../world/v2/gap-skin';
 import type { World } from '../../../world/world';
@@ -210,7 +216,19 @@ export class LotTarmac {
     };
   }
 
-  mesh(name: string, texture: RoadSurfaceId): Mesh {
-    return asphaltMesh(name, this.pos, this.uv, texture);
+  /** `tint` = its colour over the road's tile (linear). */
+  mesh(
+    name: string,
+    texture: RoadSurfaceId,
+    tint?: readonly [number, number, number],
+  ): Mesh {
+    const mesh = asphaltMesh(name, this.pos, this.uv, texture);
+    if (tint) {
+      const color = new Float32Array(this.pos.length);
+      for (let i = 0; i < color.length; i++) color[i] = tint[i % 3];
+      mesh.geometry.setAttribute('color', new BufferAttribute(color, 3));
+      (mesh.material as MeshStandardMaterial).vertexColors = true;
+    }
+    return mesh;
   }
 }

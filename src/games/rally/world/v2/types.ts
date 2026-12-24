@@ -662,6 +662,12 @@ export interface NetworkDef {
    * dotted line), in place of the engine's 3 m dash every 9 m.
    */
   rampLineDots?: { dash: number; every: number };
+  /**
+   * The outline (x, z pairs, m) of the land whose roads are drawn while the stage loads: a race sees no others. The rest of
+   * the network's paving is built when the car comes near it (`v2/net-chunks.ts`, world/far-roads.ts). How it all drives
+   * does not wait: the network itself is solved whole. Absent = everything at load.
+   */
+  loadFirst?: number[];
   /** The gores of the ramps leaving / joining the stage road hatched in white (paint between their edge lines). */
   goreHatch?: boolean;
   /** Groups of white bars across the stage road's lanes (m along: the first bar of each group; 5 bars, 4 m apart). */
