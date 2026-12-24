@@ -145,9 +145,9 @@ One CC BY 4.0 model with its own shape and textures (`scripts/car-model/bake-eu-
 agency lettering made generic, the maker's badge and name removed, hidden triangles dropped and the rest reduced, textures put
 into one atlas, windows opaque. The source file is not in the repository.
 
-| Model                     | Author                | Used for                           | Licence   |
-| ------------------------- | --------------------- | ---------------------------------- | --------- |
-| "Mercedes Vito Ambulanta" | solid3DDD (Sketchfab) | `ambulance` (maps outside the USA) | CC BY 4.0 |
+| Model                                                                                                                 | Author                | Used for                           | Licence   |
+| --------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------------------- | --------- |
+| ["Mercedes Vito Ambulanta"](https://sketchfab.com/3d-models/mercedes-vito-ambulanta-c72f3a8962d847949e607e12fb18600f) | solid3DDD (Sketchfab) | `ambulance` (maps outside the USA) | CC BY 4.0 |
 
 ### Ground textures (baked into `src/games/rally/engine/ground/`)
 

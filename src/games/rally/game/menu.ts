@@ -186,6 +186,7 @@ const NPC_CARS: SourceLink[] = [
   },
   {
     label: 'Mercedes Vito Ambulanta (solid3DDD, Sketchfab)',
+    url: 'https://sketchfab.com/3d-models/mercedes-vito-ambulanta-c72f3a8962d847949e607e12fb18600f',
     note: 'European ambulance, lettering made generic - CC BY 4.0',
   },
   {
