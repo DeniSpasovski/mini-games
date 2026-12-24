@@ -78,8 +78,11 @@ describe('tyre grade (road tyre, rally tyre, slick)', () => {
   });
 
   test('a rally car on rally tarmac tyres out-grips the road-tyre M3; the GT2 slicks out-grip both', () => {
-    const mu = (id: string, tyre: TyreId, s: SurfaceId) =>
-      carSurfaces(applySetup(car(id), 'stiff'), tyre, 'front')[s].mu;
+    // What the front tyres put down: surface table x axle grip (tire.ts).
+    const mu = (id: string, tyre: TyreId, s: SurfaceId) => {
+      const def = applySetup(car(id), 'stiff');
+      return carSurfaces(def, tyre, 'front')[s].mu * def.front.grip;
+    };
     expect(mu('skoda_rally', 'tarmac', 'tarmac')).toBeGreaterThan(
       mu('bimmer_m3', 'tarmac', 'tarmac'),
     );
