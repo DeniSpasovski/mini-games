@@ -321,14 +321,16 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
   (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () => ({
     ...probeScene(game.scene, game.camera, game.renderer),
-    passes: probePasses(
-      game.renderer,
-      [
-        [game.camera, 'main view'],
-        [game.env.sun.shadow.camera, 'sun shadow'],
-      ],
-      () => game.benchmark(1),
-    ),
+    passes: gpuBackend()
+      ? 'only with ?renderer=webgl'
+      : probePasses(
+          game.renderer,
+          [
+            [game.camera, 'main view'],
+            [game.env.sun.shadow.camera, 'sun shadow'],
+          ],
+          () => void game.benchmark(1),
+        ),
   });
 
   const nav = (o: Partial<typeof DEFAULTS>) => {

@@ -133,7 +133,7 @@ export interface PassCost {
 /**
  * Draw calls and triangles of one `frame` by pass, named by the camera that draws: `named` ones, then shadow passes
  * (no scene: the far shadow map), flat cameras (ground occlusion, post passes) and the rest. `renderer.info` alone only
- * holds the last `render()` of a frame, its shadow pass included.
+ * holds the last `render()` of a frame, its shadow pass included. WebGL only: WebGPU plays most draws from recorded lists.
  */
 export function probePasses(
   renderer: WebGLRenderer,
