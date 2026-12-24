@@ -39,7 +39,8 @@ type Budget = {
 };
 /** Today's numbers plus headroom (tris / meshes per km of the stage road, hand patch ops). */
 const BUDGET: Record<string, Budget> = {
-  jackie: { trisPerKm: 745_000, meshesPerKm: 136, patchOps: 69 },
+  // (some 4 of its meshes the turning cars' wheel tracks)
+  jackie: { trisPerKm: 745_000, meshesPerKm: 140, patchOps: 69 },
   // (some 20 000 and 10 of them the city's far streets, `NetworkDef.farPaths`)
   vodno: { trisPerKm: 235_000, meshesPerKm: 160, patchOps: 69 },
   // (some 1 000 of them turning cars' wheel tracks, `NetworkDef.wornJunctions`)
