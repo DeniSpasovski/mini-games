@@ -298,15 +298,22 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
       );
   });
 
-  test('a lane left to v1 meets its street in a junction', () => {
-    const net = v2.gen.net!;
-    const stubs = net.ways.filter((w) => /\/m\d?$/.test(w.id));
-    expect(stubs.length).toBeGreaterThan(25);
-    const joined = stubs.filter((w) =>
-      net.junctions.some((j) => j.arms.some((a) => a.way === w)),
-    );
-    // (a few run on from the end of the street they meet, the same road past the network's bounds)
-    expect(stubs.length - joined.length).toBeLessThan(4);
+  test('no paved road is left to v1', () => {
+    const field = v2.gen.netField!;
+    let all = 0;
+    let bare = 0;
+    for (const { pts, surface } of ajvatovciMap.paths!) {
+      if (surface !== 'tarmac') continue;
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const [x, z] = [
+          (pts[i] + pts[i + 2]) / 2,
+          (pts[i + 1] + pts[i + 3]) / 2,
+        ];
+        all++;
+        if (!field.onPaving(x, z)) bare++;
+      }
+    }
+    expect(bare / all).toBeLessThan(0.02);
   });
 });
 

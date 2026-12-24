@@ -55,6 +55,7 @@ import { isTestCar, isTestStage, TEST_NOTE } from '../release';
 import { getAssetMeta } from '../assets/catalog';
 import { Breakables } from '../world/breakables';
 import { PeopleAnimator } from '../world/people-anim';
+import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
 import { batchRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
@@ -218,6 +219,9 @@ const NEAR_FADE = 30;
 const SHADOW_OVERLAP = 35;
 /** Trees farther than this from the stage road (m) are only ever impostors (trees/draw.ts `fakeFrom`). */
 const FAKE_TREES_FROM = 250;
+/** Side roads that did not load with the stage are built when the camera is this close (m): in a race, in free drive. */
+const FAR_ROADS_RACE = 250;
+const FAR_ROADS_FREE = 1200;
 /** Render scale Auto's steps (`RallyGame.adaptScale`): full down to the 50 % option. */
 const SCALE_STEPS = [1, 0.92, 0.85, 0.77, 0.7, 0.6, 0.5];
 /** A gantry clock is redrawn only while the camera is this close to it (m): each redraw uploads a texture. */
@@ -305,6 +309,7 @@ export class RallyGame {
   far: FarShadow | null = null;
   /** Hides road-group meshes beyond the terrain view distance (world/distance-cull.ts). */
   roadCull!: DistanceCull;
+  private farRoads!: FarRoads;
   contactShadow!: ContactShadow;
   /** Medium / High: the sky light shut out round what stands on the ground (engine/ground-ao.ts). */
   groundAO?: GroundAO;
@@ -587,10 +592,14 @@ export class RallyGame {
     await paint();
     // The bar creeps towards the terrain step (the job's length is not known up front).
     let slices = 0;
-    const road = await buildRoadMeshSliced(this.world, () => {
-      progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
-      return frame();
-    });
+    const road = await buildRoadMeshSliced(
+      this.world,
+      () => {
+        progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
+        return frame();
+      },
+      true,
+    );
     this.scene.add(road);
     this.roadGroup = road;
     // Whole-map static meshes (the stage road's chunks, path / building tiles, walls, rails ...): one multi-draw per
@@ -599,6 +608,14 @@ export class RallyGame {
     batchRoad(road);
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
+    // The roads a race does not come to are built when the car is near one (free drive: well before it gets there).
+    this.farRoads = new FarRoads(
+      this.world,
+      this.freeDrive ? FAR_ROADS_FREE : FAR_ROADS_RACE,
+      this.roadCull,
+      this.terrainJobs,
+    );
+    road.add(this.farRoads.group);
     await frame();
 
     const spawn = this.world.spawn(this.opts.spawn);
@@ -2543,6 +2560,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tCamera = performance.now();
     this.slack = this.frameSlack(dt);
     this.terrain.update(camPos, Math.min(2.5, this.slack));
+    this.farRoads.update(camPos, Math.min(2, this.slack));
     this.roadCull.update(camPos);
     const tTerrain = performance.now();
     this.slack -= tTerrain - tCamera;

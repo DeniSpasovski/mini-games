@@ -19,6 +19,7 @@ const modules = Promise.all([
   import('../maps/shared/season-map'),
   import('./world'),
   import('./terrain-samples'),
+  import('./v2/chunk-meshes'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
@@ -55,6 +56,19 @@ scope.onmessage = async (e) => {
         chunk!.ground.buffer as ArrayBuffer,
         sink!.buffer as ArrayBuffer,
       ]);
+    } else if (job.kind === 'roads') {
+      const [, , , , { chunkArrays, chunkBuffers }] = await modules;
+      const slices = chunkArrays(world, job.chunk);
+      let r = slices.next();
+      while (!r.done) {
+        // (the terrain's jobs do not wait for the whole chunk)
+        await new Promise((go) => setTimeout(go));
+        r = slices.next();
+      }
+      scope.postMessage(
+        { id: job.id, roads: r.value } satisfies TerrainAnswer,
+        chunkBuffers(r.value),
+      );
     } else {
       const tile = tileSamples(world, job);
       scope.postMessage({ id: job.id, tile } satisfies TerrainAnswer, [

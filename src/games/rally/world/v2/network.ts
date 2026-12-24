@@ -1456,6 +1456,8 @@ export class Network {
   readonly goreHatch: boolean;
   /** `NetworkDef.stageRibbon`. */
   readonly stageRibbon: boolean;
+  /** `NetworkDef.loadFirst`. */
+  readonly loadFirst?: number[];
   /** `NetworkDef.stageOnNetwork` (only under `stageRibbon`). */
   readonly stageOnNetwork: boolean;
   /** `NetworkDef.pathsKept`. */
@@ -1597,6 +1599,7 @@ export class Network {
     this.rampLineDots = def.rampLineDots;
     this.goreHatch = def.goreHatch ?? false;
     this.stageRibbon = def.stageRibbon ?? false;
+    this.loadFirst = def.loadFirst;
     this.stageOnNetwork = this.stageRibbon && !!def.stageOnNetwork;
     this.pathsKept = !!def.pathsKept;
     this.kept = def.stageKept ? road : undefined;

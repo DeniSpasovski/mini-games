@@ -356,16 +356,18 @@ export function buildRoadMesh(world: World): Group {
 
 /**
  * buildRoadMesh in slices of about `sliceMs` with `pause` awaited between them (the game's load, the map viewer): the
- * loading bar keeps moving and no single task freezes the tab. Same meshes as buildRoadMesh.
+ * loading bar keeps moving and no single task freezes the tab. Same meshes as buildRoadMesh; with `first`, without the
+ * roads that wait for the car to come near (`NetworkDef.loadFirst`, world/far-roads.ts).
  */
 export async function buildRoadMeshSliced(
   world: World,
   pause: () => Promise<void>,
+  first = false,
   sliceMs = 25,
 ): Promise<Group> {
   // (the street space's baked heights, loading since the world was made)
   await world.streetSpaceReady;
-  const job = roadMeshJob(world);
+  const job = roadMeshJob(world, first);
   let r = job.next();
   while (!r.done) {
     const until = performance.now() + sliceMs;
@@ -885,13 +887,16 @@ function drivenLine(samples: readonly RoadSample[]): Float32Array {
 const v1Ribbons = (world: World): boolean =>
   !!world.gen.net?.pathsKept || !!world.map.network?.farPaths;
 
-export function* roadMeshJob(world: World): Generator<void, Group> {
+export function* roadMeshJob(
+  world: World,
+  first = false,
+): Generator<void, Group> {
   const group = new Group();
   group.name = 'road';
   // Road engine v2 (MapDef.network): one job draws every road, junction, wall and structure (world/v2/mesh.ts); the
   // stage road and path ribbons below are left out.
   if (world.gen.net) {
-    const net = yield* timed('net', netMeshJob(world));
+    const net = yield* timed('net', netMeshJob(world, undefined, first));
     if (net) group.add(net);
     // (`NetworkDef.stageRibbon`: the map's own stage ribbon on the network's surface)
     if (world.gen.net.stageRibbon) yield* stageRoadJob(world, group);

@@ -369,6 +369,7 @@ export class World implements GroundProvider {
         map.network.pathsKept ? this.gen.paths : undefined,
       );
     const worn = netField?.net.worn;
+    if (worn) this.gen.beforeSink = (x, z) => worn.layNear(x, z);
     const roadSink = worn
       ? (x: number, z: number) => Math.max(slabSink(x, z), worn.sink(x, z))
       : slabSink;

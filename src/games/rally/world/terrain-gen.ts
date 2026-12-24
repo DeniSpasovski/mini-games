@@ -3069,10 +3069,14 @@ export class TerrainGenerator {
 
   /** The cut under the road slabs (world/road-slab.ts `RoadSlab.sink`), set by the World: the terrain MESH only. */
   sink?: (x: number, z: number) => number;
+  /** Lays what `sink` reads round (x, z) the first time (`WornEdges.layNear`): it asks for heights of its own, so not
+   * between a height and `lastRoad`. */
+  beforeSink?: (x: number, z: number) => void;
 
   /** Height of the drawn terrain: `height` less the cut under a road slab (physics keeps `height`: a 1 m grid cannot
    * hold a 5 cm step at a road's edge). */
   meshHeight(x: number, z: number): number {
+    this.beforeSink?.(x, z);
     const h = this.height(x, z);
     return this.sink ? h - this.sink(x, z) : h;
   }

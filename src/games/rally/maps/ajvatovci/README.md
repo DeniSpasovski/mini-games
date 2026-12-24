@@ -20,8 +20,8 @@ kerbs, sidewalks, power poles and about 100 parked vehicles (`start-row/`); the 
 church of St. Peter and St. Paul with its bell tower, and the village playground court on the way up, are hand-modelled
 too ([`hilltop/`](hilltop/), `?spawn=church` / `?spawn=court`).
 
-Around the stage, the map reaches over Ilinden town, the A2 and Marino (6.9 x 4.95 km of real roads, about 6 500
-buildings, fields and drains) to explore in free drive.
+Around the stage, the map reaches over Ilinden town, the A2 and Marino (real roads up to 3 km from the stage, about 6 500
+buildings, fields and drains) to explore in free drive. A race loads only the roads near it.
 
 ```bash
 npm run dev     # /games/rally/?stage=ajvatovci&spawn=200      (drive from 200 m)
