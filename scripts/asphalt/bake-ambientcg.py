@@ -1,7 +1,7 @@
 """
 Bake The Jackie's paving (engine/paving/nyc/*.webp) from ambientCG (CC0) scans: street and parkway asphalt, sidewalk
 flags, worn road paint, zebra crossing, and the atlas of street wear (repair patches, manhole, utility hatch, potholes,
-spalls, squiggly crack sealing) that world/v2/mesh-wear.ts lays on the roads.
+spalls, squiggly crack sealing, and its roughness) that world/v2/mesh-wear.ts lays on the roads.
 
 usage: python3 -I scripts/asphalt/bake-ambientcg.py [dir with <id>/<id>_1K-JPG_<map>.jpg] [out dir]
 
@@ -207,6 +207,8 @@ def paint():
 
 
 # The wear atlas: 4 x 3 cells of 512 px (world/v2/mesh-wear.ts `CELL` names them in this order).
+# Its roughness (half size, grey): the tar shines, the rest is as dull as the road.
+MATTE = 214
 def cell_rgba(rgb, alpha):
     """Fit a cut-out (rgb, alpha 0..255) into a 512 cell, stretched to it, with an empty 4 px rim."""
     im = Image.fromarray(np.dstack([rgb, alpha]).clip(0, 255).astype(np.uint8), 'RGBA').resize((504, 504), Image.LANCZOS)
@@ -293,61 +295,88 @@ def squiggle(r, start, end, sway, kink):
     return out
 
 
-def sealant(w, h, lines, fade_x, fade_y):
-    """A cell of crack sealing: `lines` = (points, width) on a w x h canvas with about the same mm per px both ways.
-    The tar shines pale in daylight, with a dark edge; its width swells and thins, and it is broken here and there."""
-    r = np.random.default_rng(w * 31 + len(lines[0][0]))
-    core, edge = Image.new('L', (w * 2, h * 2), 0), Image.new('L', (w * 2, h * 2), 0)
-    dc, de = ImageDraw.Draw(core), ImageDraw.Draw(edge)
+def line_mask(w, h, lines, grow, r):
+    """0..1 mask of (points, width) lines, `grow` times as wide, each swelling and thinning along its way."""
+    im = Image.new('L', (w * 2, h * 2), 0)
+    d = ImageDraw.Draw(im)
     for pts, width in lines:
         big = [(x * 2, y * 2) for x, y in pts]
         swell = 1.0
         for i in range(len(big) - 1):
             swell = float(np.clip(swell + r.uniform(-0.14, 0.14), 0.55, 1.6))
-            for d, grow, dx, dy in ((de, 10, width * 0.6, 3), (dc, 0, 0, 0)):
-                wide = int(width * 2 * swell + grow)
-                seg = [(x + dx, y + dy) for x, y in big[i:i + 2]]
-                d.line(seg, fill=255, width=wide)
-                x, y = seg[1]
-                d.ellipse([x - wide / 2, y - wide / 2, x + wide / 2, y + wide / 2], fill=255)
-    core = np.asarray(core.resize((w, h), Image.LANCZOS), np.float32) / 255
-    edge = np.asarray(edge.resize((w, h), Image.LANCZOS), np.float32) / 255 * (1 - core)
-    a = core * 0.9 + edge * 0.65
+            wide = int(width * 2 * swell * grow)
+            d.line(big[i:i + 2], fill=255, width=wide)
+            x, y = big[i + 1]
+            d.ellipse([x - wide / 2, y - wide / 2, x + wide / 2, y + wide / 2], fill=255)
+    return np.asarray(im.resize((w, h), Image.LANCZOS), np.float32) / 255
+
+
+def grain(w, h, px):
+    """Value noise 0..1 with round grains about `px` px across, whatever the canvas's shape."""
+    n = max(w, h)
+    return noise(n, n, max(2, n // px))[:h, :w]
+
+
+def sealant(w, h, new, old, fade_x, fade_y, seed):
+    """A cell of crack sealing on a w x h canvas with about the same mm per px both ways, and its roughness: `new` and
+    `old` = (points, width) lines. New tar (NYC's hot-poured rubber sealant) is a smooth black bead that mirrors the sky,
+    with a grainy dark film beside it; old tar is a dull slate grey, spread wider and
+    flaked away at its edges, also left beside every new bead."""
+    r = np.random.default_rng(seed)
+    bead = line_mask(w, h, new, 1.0, r) if new else np.zeros((h, w), np.float32)
+    worn = line_mask(w, h, old, 1.6, r) if old else np.zeros((h, w), np.float32)
+    if new:
+        worn = np.maximum(worn, line_mask(w, h, new, 3.0, r) * np.clip((grain(w, h, 34) - 0.42) * 5, 0, 1))
+    # (the overband: a grainy dark film squeegeed out beside a new bead)
+    film = np.zeros((h, w), np.float32)
+    if new:
+        film = line_mask(w, h, new, 2.1, r) * np.clip((grain(w, h, 9) - 0.24) * 3, 0, 1)
+    flakes = grain(w, h, 18) * 0.6 + grain(w, h, 8) * 0.4
+    worn = worn * np.clip((flakes - 0.33) * 7, 0, 1)
+    a = bead * 0.97 + np.maximum(worn * 0.82, film * 0.8) * (1 - bead)
     a *= np.clip(np.minimum(np.arange(h), h - 1 - np.arange(h)) / fade_y, 0, 1)[:, None]
     a *= np.clip(np.minimum(np.arange(w), w - 1 - np.arange(w)) / fade_x, 0, 1)[None, :]
-    a *= np.clip(noise(w, h, 20) * 2.4 - 0.2, 0.35, 1)
-    pale = 112 + 52 * noise(w, h, 36)
-    lum = (pale * core + 46 * edge) / np.maximum(core + edge, 1e-3)
-    rgb = np.dstack([lum, lum, lum * 0.95])
+    fresh = np.array((28, 27, 28), np.float32) + (grain(w, h, 30) - 0.5)[..., None] * 10
+    dull = np.array((64, 65, 68), np.float32) + (grain(w, h, 11) - 0.5)[..., None] * 34
+    dull = dull * (1 - film[..., None] * 0.35)
+    rgb = dull * (1 - bead[..., None]) + fresh * bead[..., None]
+    rough = 255 * (0.85 - 0.6 * np.clip(bead * 1.3, 0, 1))
     im = Image.fromarray(np.dstack([rgb, a * 255]).clip(0, 255).astype(np.uint8), 'RGBA').resize((504, 504), Image.LANCZOS)
     out = Image.new('RGBA', (512, 512), (0, 0, 0, 0))
     out.paste(im, (4, 4))
-    return np.asarray(out, np.float32)
+    gloss = Image.new('L', (512, 512), MATTE)
+    gloss.paste(Image.fromarray(rough.astype(np.uint8), 'L').resize((504, 504), Image.LANCZOS), (4, 4))
+    return np.asarray(out, np.float32), np.asarray(gloss, np.float32)
 
 
-def braid(seed):
+def braid(seed, old_only=False):
     """A sealed lane joint (about 1.1 x 10 m): two squiggling lines that cross, and tails running off them."""
     w, h = 256, 2048
     r = np.random.default_rng(seed)
     main = squiggle(r, (w * 0.46, -20), (w * 0.52, h + 20), 24, 7)
-    lines = [(main, 11)]
-    lines.append((squiggle(r, (w * 0.62, h * r.uniform(0.02, 0.2)), (w * 0.4, h * r.uniform(0.7, 0.98)), 30, 8), 8))
+    second = squiggle(r, (w * 0.62, h * r.uniform(0.02, 0.2)), (w * 0.4, h * r.uniform(0.7, 0.98)), 30, 8)
+    tails = []
     for _ in range(5):
         x, y = main[int(r.integers(3, len(main) - 3))]
         side = r.choice((-1, 1))
         end = (float(np.clip(x + side * r.uniform(50, 120), 14, w - 14)), y + r.uniform(90, 330))
-        lines.append((squiggle(r, (x, y), end, 9, 7), 6))
-    return sealant(w, h, lines, 12, 120)
+        tails.append((squiggle(r, (x, y), end, 9, 7), 6))
+    lines = [(main, 13), (second, 9)]
+    # (an older round of tar under the last one; a joint not sealed lately has only the old)
+    if old_only:
+        return sealant(w, h, [], lines + tails, 12, 120, seed)
+    return sealant(w, h, [lines[0]] + tails[:2], [lines[1]] + tails[2:], 12, 120, seed)
 
 
-def cross(seed):
+def cross(seed, old_only=False):
     """A sealed crack across a lane (about 3 x 0.9 m), with a fork."""
     w, h = 1024, 320
     r = np.random.default_rng(seed)
     main = squiggle(r, (0, h * r.uniform(0.35, 0.65)), (w, h * r.uniform(0.35, 0.65)), 26, 12)
     x, y = main[int(len(main) * r.uniform(0.25, 0.6))]
     fork = squiggle(r, (x, y), (x + r.uniform(180, 380), float(np.clip(y + r.choice((-1, 1)) * 120, 30, h - 30))), 14, 10)
-    return sealant(w, h, [(main, 11), (fork, 8)], 70, 16)
+    lines = [(main, 12), (fork, 8)]
+    return sealant(w, h, [], lines, 70, 16, seed) if old_only else sealant(w, h, lines, [], 70, 16, seed)
 
 
 def wander(seed):
@@ -357,7 +386,7 @@ def wander(seed):
     main = squiggle(r, (w * 0.14, -10), (w * 0.84, h + 10), 46, 11)
     x, y = main[int(len(main) * 0.45)]
     tail = squiggle(r, (x, y), (float(np.clip(x - 170, 20, w - 20)), y + 460), 20, 9)
-    return sealant(w, h, [(main, 10), (tail, 7)], 24, 90)
+    return sealant(w, h, [(main, 11)], [(tail, 8)], 24, 90, seed)
 
 
 def wear_atlas():
@@ -372,16 +401,22 @@ def wear_atlas():
         # spalls and broken surface (AsphaltDamageSet001)
         cutout('AsphaltDamageSet001', (0, 0, 1024, 250), 0.6, 0.3),
         braid(41),
-        braid(7),
+        braid(7, old_only=True),
         cross(3),
         wander(12),
-        cross(29),
+        cross(29, old_only=True),
     ]
     atlas = np.zeros((1536, 2048, 4), np.float32)
+    rough = np.full((1536, 2048), MATTE, np.float32)
     for i, c in enumerate(cells):
         x, y = (i % 4) * 512, (i // 4) * 512
+        # (the crack sealing comes with its own roughness)
+        c, gloss = c if isinstance(c, tuple) else (c, MATTE)
         atlas[y:y + 512, x:x + 512] = c
+        rough[y:y + 512, x:x + 512] = gloss
     save(atlas, 'wear', 'RGBA', 84)
+    half = Image.fromarray(rough.astype(np.uint8), 'L').resize((1024, 768), Image.LANCZOS)
+    save(np.asarray(half.convert('RGB')), 'wear-rough')
 
 
 streets()

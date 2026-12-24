@@ -145,11 +145,17 @@ export const isTexture = (id: string): id is TextureId => id in DEFS;
 /** Ids of every texture made so far (engine/texture-prefetch.ts remembers them per map). */
 export const madeTextures = (): TextureId[] => [...cache.keys()];
 
-function scanTexture(id: string, image: PavingImage): Texture {
+function scanTexture(
+  id: string,
+  image: PavingImage,
+  /** Placeholder until the file decodes, and whether it holds colour (`imageTexture`). */
+  fill?: string,
+  srgb?: boolean,
+): Texture {
   const key = `${mapPaving()}/${id}`;
   let t = scans.get(key);
   if (!t) {
-    t = imageTexture(image.url, image.w, image.h, id);
+    t = imageTexture(image.url, image.w, image.h, id, fill, srgb);
     t.anisotropy = anisotropy;
     scans.set(key, t);
   }
@@ -159,7 +165,13 @@ function scanTexture(id: string, image: PavingImage): Texture {
 /** The atlas of street wear of the map's paving set, if it has one (world/v2/mesh-wear.ts). */
 export function wearTexture(): Texture | undefined {
   const image = pavingImage('street_wear');
-  return image && scanTexture('street_wear', image);
+  // (nothing is drawn until it decodes, not grey blocks)
+  return image && scanTexture('street_wear', image, 'transparent');
+}
+/** The atlas's roughness (grey): its tar shines, the rest is matte. */
+export function wearRoughTexture(): Texture | undefined {
+  const image = pavingImage('street_wear_rough');
+  return image && scanTexture('street_wear_rough', image, '#d6d6d6', false);
 }
 
 export function getTexture(id: TextureId): Texture {
