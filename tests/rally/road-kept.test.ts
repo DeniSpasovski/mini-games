@@ -175,6 +175,34 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
     expect(ends).toBeGreaterThan(20);
   });
 
+  test('the bridge road over the A2 widens into its junctions, a trail crosses the canal', () => {
+    const paths = v2.gen.paths!;
+    const decks = v2.gen.deckPaths().map((pi) => {
+      const [x, z] = paths.paths[pi].pts;
+      return { x, z, length: paths.lengths[pi] };
+    });
+    // (100 m between the two junctions, the bridge itself only the middle of it)
+    const over = decks.filter((d) => Math.hypot(d.x + 3412, d.z - 830) < 60);
+    expect(over).toHaveLength(1);
+    expect(over[0].length).toBeLessThan(60);
+    for (const [x, z] of [
+      [-3429.4, 782.8],
+      [-3395, 876.8],
+    ]) {
+      const j = v2.gen.net!.junctions.find((q) =>
+        q.nodes.some((o) => Math.hypot(o.x - x, o.z - z) < 3),
+      )!;
+      expect(j.arms.length).toBe(4);
+      for (const arm of j.arms) {
+        expect(arm.cut).toBeGreaterThan(9);
+        expect(arm.way.sec.paint.filter((l) => !l.dash)).toHaveLength(2);
+      }
+    }
+    expect(decks.some((d) => Math.hypot(d.x - 200, d.z - 2367) < 20)).toBe(
+      false,
+    );
+  });
+
   test('every side road turns onto the road it joins, on the paving', () => {
     const net = v2.gen.net!;
     const turns = turnsOf(v2, net);

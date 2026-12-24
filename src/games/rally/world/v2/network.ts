@@ -1497,6 +1497,8 @@ export class Network {
   readonly sideMouths: boolean;
   /** `NetworkDef.throughJunctions`. */
   readonly throughJunctions: boolean;
+  /** `NetworkDef.sweepingCorners`. */
+  private readonly sweepingCorners: [number, number, number][];
   /** `NetworkDef.wornJunctions`. */
   readonly wornJunctions: boolean;
   /** `NetworkDef.seamMouths`. */
@@ -1613,6 +1615,7 @@ export class Network {
     this.sideMouths = def.sideMouths ?? false;
     this.throughJunctions = def.throughJunctions ?? false;
     this.wornJunctions = def.wornJunctions ?? false;
+    this.sweepingCorners = def.sweepingCorners ?? [];
     this.seamMouths = new Set(def.seamMouths);
     this.wornLines = def.wornLines ?? { bare: [], lines: [] };
     this.paintEdits = def.paintEdits ?? {};
@@ -5292,7 +5295,11 @@ export class Network {
         : 0;
     const swWayL = sideW(sec.left);
     const swWayR = sideW(sec.right);
+    const sweep = this.sweepingCorners.find(
+      ([x, z]) => Math.hypot(node.x - x, node.z - z) < 3,
+    );
     const r =
+      sweep?.[2] ??
       way.tpl.cornerR ??
       (way.tpl.kerbH > 0
         ? way.tpl.rank >= 6
@@ -5316,7 +5323,8 @@ export class Network {
       swL: atEnd ? swWayR : swWayL,
       swR: atEnd ? swWayL : swWayR,
       radius: r,
-      maxCut: Math.min(45, al.length * 0.45),
+      sweeping: !!sweep,
+      maxCut: Math.min(45, al.length * (sweep ? 0.9 : 0.45)),
       cut: 0,
       end: (side: 1 | -1, c: number, extra: number): [number, number] => {
         // (square to the chord there, as the way's end row and the field have it: a sample's own tangent turned the
