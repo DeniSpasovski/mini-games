@@ -4149,8 +4149,14 @@ export class Network {
       }));
       let pair: [number, number] | undefined;
       let score = -Infinity;
+      // (a road a map's patch merges into another here is never the one running through, however it ranks)
+      const side = arms.map((a) => {
+        const into = (a.e.way as Way & { edge?: EdgeData }).edge?.mergeInto;
+        return !!into && arms.some((t) => t !== a && t.e.way.id === into);
+      });
       for (let p = 0; p < arms.length; p++)
         for (let q = p + 1; q < arms.length; q++) {
+          if (side[p] || side[q]) continue;
           const dot = arms[p].a.dx * arms[q].a.dx + arms[p].a.dz * arms[q].a.dz;
           if (dot > -0.94) continue;
           const sc = arms[p].e.way.tpl.rank + arms[q].e.way.tpl.rank - dot;

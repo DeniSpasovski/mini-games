@@ -24,7 +24,12 @@ export function withLots(
     flat: number[];
     pitched: Record<
       string,
-      { eave: number; walls: number[][]; roofs: number[][] }
+      {
+        eave: number;
+        walls: number[][];
+        roofs: number[][];
+        dormers?: number[][][];
+      }
     >;
   },
 ): BuildingDef[] {
@@ -57,7 +62,12 @@ export function withLots(
         front: deg == null ? undefined : (deg * Math.PI) / 180,
         dist: r[dist] as number,
         shape: pitched
-          ? { walls: pitched.walls, roofs: pitched.roofs, pitched: true }
+          ? {
+              walls: pitched.walls,
+              roofs: pitched.roofs,
+              dormers: pitched.dormers,
+              pitched: true,
+            }
           : shapes.shapes[String(b.id)],
       },
     };

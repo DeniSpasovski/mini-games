@@ -1056,5 +1056,43 @@
     "edge": "46780260.1",
     "pave": [6.6, 6.6],
     "note": "Jamaica Ave westbound (2024 NYS orthophoto, NYC planimetric)"
+  },
+  {
+    "op": "mergeInto",
+    "edge": "133803568.0",
+    "into": "274878816.0",
+    "note": "Union Tpke eastbound past the finish: the lane for the parkway parts gradually, no junction or crosswalk there (2024 NYS orthophoto)"
+  },
+  {
+    "op": "moveNode",
+    "node": 1934649922,
+    "to": [2884.55, -1852.42],
+    "hold": true,
+    "note": "Union Tpke eastbound past the finish: onto the roadbed's line, the curb runs straight through the split (2024 NYS orthophoto)"
+  },
+  {
+    "op": "movePoint",
+    "edge": "933635149.0",
+    "at": [2880.14, -1852.87],
+    "to": [2880.72, -1851.22],
+    "note": "... and the approach to it"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "684488149.2",
+    "pave": [3.66, 6.59],
+    "note": "Woodhaven service road past 83rd Ave: one width through the corner, no curb step"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "198924581.0",
+    "pave": [3.54, 3.54],
+    "note": "Kessel St past Whitson: one width through the T, no curb step"
+  },
+  {
+    "op": "sideWidths",
+    "edge": "1550647453.1",
+    "pave": [7.15, 7.15],
+    "note": "Woodhaven Blvd: one width through the slip lane's mouth, no curb step"
   }
 ]
