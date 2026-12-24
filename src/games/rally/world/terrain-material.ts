@@ -333,6 +333,8 @@ export function getTerrainMaterial(
         uniform vec3 uTintGrass;
         uniform float uPom;
         uniform float uFarMottle;
+        // \`c\` turned towards \`t\`, as bright as \`lum\`: a tone of the ground's own colour.
+        vec3 farTone(vec3 c, vec3 t, float lum) { c *= t; return c * lum / max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4); }
         uniform float uTintAmount;
         uniform float uVariety;
         uniform float uFloorShade;
@@ -802,23 +804,23 @@ export function getTerrainMaterial(
         vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC + cRub * wbB;
         col *= mix(0.78, 1.16, macro);
         // From afar open ground is a patchwork, not one sheet: greener and browner patches (~50 m), drifts and mats in
-        // them, on grass and soil, near and far tiles alike.
+        // them, on grass and soil, near and far tiles alike. Tones of the ground's own colour (\`farTone\`): with colours of
+        // their own a yellow hillside turned pale with distance, a change of colour that ran ahead of the car.
         float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * uFarMottle * (1.0 - plough);
         if (fp > 0.0) {
           float pA = texture2D(tMacro, wp * 0.0047 + 0.47).r;
           float pB = texture2D(tMacro, wp * 0.021 + 0.19).r;
           float pC = texture2D(tMacro, wp * 0.083 + 0.83).r;
           float pLum = dot(col, LUMA);
-          vec3 cFar = mix(col, pLum * vec3(0.9, 1.05, 0.75), (1.0 - smoothstep(0.36, 0.48, pA)) * 0.6);
-          cFar = mix(cFar, pLum * vec3(1.06, 0.92, 0.72), smoothstep(0.54, 0.64, pA) * 0.6);
+          vec3 cFar = mix(col, farTone(col, vec3(0.85, 1.06, 0.9), pLum), (1.0 - smoothstep(0.36, 0.48, pA)) * 0.6);
+          cFar = mix(cFar, farTone(col, vec3(1.08, 0.92, 0.85), pLum), smoothstep(0.54, 0.64, pA) * 0.6);
           // Straw-summer maps: flat open ground is farmland, long field parcels (110 x 38 m) - ploughed, green crop,
           // stubble or left as it is, one tone each.
           if (uStraw > 0.0) {
             vec2 q = vec2(0.79 * wp.x + 0.61 * wp.y, 0.79 * wp.y - 0.61 * wp.x) / vec2(110.0, 38.0);
             q.x += fract(floor(q.y) * 0.37);
             float r = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453);
-            // (a parcel left as it is keeps the ground's own colour: its luminance alone would turn it grey)
-            vec3 parcel = r < 0.26 ? pLum * vec3(0.92, 0.66, 0.46) : r < 0.44 ? pLum * vec3(0.76, 0.98, 0.56) : r < 0.68 ? pLum * vec3(1.3, 1.1, 0.64) : cFar;
+            vec3 parcel = r < 0.26 ? farTone(col, vec3(1.1, 0.9, 0.8), pLum * 0.7) : r < 0.44 ? farTone(col, vec3(0.8, 1.06, 0.85), pLum * 0.9) : r < 0.68 ? farTone(col, vec3(1.05, 0.99, 0.9), pLum * 1.11) : cFar;
             cFar = mix(cFar, parcel, smoothstep(0.96, 0.99, vUpY));
           }
           cFar *= 0.35 + 0.75 * pB + 0.55 * pC;
