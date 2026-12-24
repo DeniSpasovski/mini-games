@@ -25,7 +25,7 @@ import type { Country } from '../maps/shared/types';
  */
 
 /** Bump when `refine` or the numbers below change what grows, or impostor.ts how a fine crown's far picture is baked: the cached variants regenerate. */
-const FINE_VERSION = 9;
+const FINE_VERSION = 10;
 /** Branch triangles a fine tree may have: this many times its plain budget (a tree, a shrub), up to a most. */
 const FINE_TRIANGLES = { tree: 8, shrub: 6, most: 20000 };
 /** The thinnest twig (m), and the leaf points a crown keeps at least room for. */
@@ -111,6 +111,10 @@ const BOUGH_LIMB = [0.22, 0.42];
 const BOUGH_TIP = 0.45;
 /** The boughs at the top of the leader (m). */
 const LEADER_BOUGH = 0.45;
+
+/** A shrub by its budget: leaves to the ground, its limbs inside them. */
+export const isShrub = (def: Pick<SpeciesDef, 'maxBranchTriangles'>): boolean =>
+  def.maxBranchTriangles < 2000;
 
 const isBough = (def: SpeciesDef): boolean =>
   def.foliage.leaf === 'fir' ||
@@ -215,8 +219,7 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
         maxBranchTriangles,
         Math.min(
           FINE_TRIANGLES.most,
-          maxBranchTriangles *
-            FINE_TRIANGLES[maxBranchTriangles < 2000 ? 'shrub' : 'tree'],
+          maxBranchTriangles * FINE_TRIANGLES[isShrub(def) ? 'shrub' : 'tree'],
         ),
       ),
       maxSprites: Math.max(maxSprites, FINE_SPRITES),

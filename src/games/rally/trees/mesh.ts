@@ -547,6 +547,7 @@ function branches(
   twig: number,
   cr: Crown,
   wd: WindData,
+  limbOrder: number,
 ): { levels: [MeshData, MeshData]; segments: [number, number]; tris: number } {
   const bc: BarkColors = {
     bark: hexToLinear(def.bark.color),
@@ -566,7 +567,8 @@ function branches(
   const limb = sk.height / LOD1_LIMB_DIV;
   const in0 = segs.map((s) => s.r0 >= twig);
   const in1 = segs.map(
-    (s, i) => in0[i] && (s.order === 0 || (s.order === 1 && s.r0 >= limb)),
+    (s, i) =>
+      in0[i] && (s.order === 0 || (s.order <= limbOrder && s.r0 >= limb)),
   );
   // A segment's continuation: the next one of its branch, else (a fork whose shoots all start new branches) its
   // thickest child, so the wood runs on into it instead of ending in a point under a ring of collars.
@@ -823,6 +825,8 @@ export function buildMeshes(
   sk: Skeleton,
   def: SpeciesDef,
   seed: number,
+  /** Branch orders LOD1 keeps where they are thick enough: the open crown of a fine tree shows its second. */
+  limbOrder = 1,
 ): VariantMeshes {
   const cr = fitCrown(sk, def.foliage.spriteSize);
   const wd = windData(sk, seed);
@@ -846,10 +850,10 @@ export function buildMeshes(
   );
   // Branch cap: thicker twigs drop out until LOD0 fits (deterministic, the levels still nest).
   let twig = def.twigRadius;
-  let br = branches(sk, def, twig, cr, wd);
+  let br = branches(sk, def, twig, cr, wd, limbOrder);
   while (br.tris > def.maxBranchTriangles) {
     twig *= def.fine ? 1.08 : 1.2;
-    br = branches(sk, def, twig, cr, wd);
+    br = branches(sk, def, twig, cr, wd, limbOrder);
   }
   const sp = sprites(sk, def, seed, cr, wd, colors);
 

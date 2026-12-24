@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@rstest/core';
 import {
   fineOf,
+  isShrub,
   kindOf,
   kindsOf,
   plainOf,
@@ -32,7 +33,12 @@ describe('fine tree shapes', () => {
       expect(fine.info.capsules).toEqual(plain.info.capsules);
       expect(fine.info.height).toBe(plain.info.height);
       expect(fine.info.radius).toBe(plain.info.radius);
-      const [own, far] = [fine, plain].map((v) => v.meshes.levels[1]);
+      // (the middle level is the plain one's, a tree's with its thick second-order limbs)
+      const limbs = isShrub(def) ? plain : generateVariant(def, 0, 2);
+      const [own, far] = [fine, limbs].map((v) => v.meshes.levels[1]);
+      expect(far.index.length).toBeGreaterThanOrEqual(
+        plain.meshes.levels[1].index.length,
+      );
       if (regrown(fineOf(def))) {
         // A crown of its own, as tall as the plain one.
         const top = fine.meshes.height / plain.meshes.height;

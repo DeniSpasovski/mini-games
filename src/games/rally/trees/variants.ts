@@ -3,7 +3,7 @@ import { leafPhoto, type LeafStyle } from './leaftex';
 import { hashText, mix32, type V3 } from './math';
 import { buildMeshes, type Crown, type VariantMeshes } from './mesh';
 import { buildSkeleton, type Skeleton } from './skeleton';
-import { farOf, plainOf, refine, regrown } from './refine';
+import { farOf, isShrub, plainOf, refine, regrown } from './refine';
 import { summerOf } from './seasons';
 import {
   getSpecies,
@@ -122,11 +122,12 @@ export function skeletonCapsules(sk: Skeleton, def: SpeciesDef): Float32Array {
 export function generateVariant(
   def: SpeciesDef,
   index: number,
+  limbOrder = 1,
 ): GeneratedVariant {
   if (def.fine) return generateFine(def, index);
   const seed = variantSeed(def, index);
   const sk = buildSkeleton(derive(def, seed), def);
-  const meshes = buildMeshes(sk, def, seed);
+  const meshes = buildMeshes(sk, def, seed, limbOrder);
   return {
     info: {
       species: def.name,
@@ -151,7 +152,9 @@ export function generateVariant(
  * (trees/species.ts `FINE_GROWN`) has far branches of its own, scaled to the plain tree's height.
  */
 function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
-  const plain = generateVariant(plainOf(fine), index);
+  // (a shrub's limbs stay inside its leaves)
+  const limbs = isShrub(fine.fine!.plain) ? 1 : 2;
+  const plain = generateVariant(plainOf(fine), index, limbs);
   const { seed, height, radius, capsules } = plain.info;
   const own = regrown(fine);
   let def = fine;
@@ -161,7 +164,7 @@ function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
   }
   // (a structured clone keeps shared objects shared)
   const same = !own && fine.bark === fine.fine!.plain.bark;
-  const far = same ? plain : generateVariant(farOf(def), index);
+  const far = same ? plain : generateVariant(farOf(def), index, limbs);
   const sk = buildSkeleton(derive(def, seed), def);
   const meshes = buildMeshes(refine(sk, def, seed), def, seed);
   meshes.levels[1] = far.meshes.levels[1];
