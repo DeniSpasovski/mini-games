@@ -9,13 +9,10 @@ test('every fill over a ditch has a pipe that opens over the water on both sides
   const ground = (x: number, z: number) => gen.height(x, z);
   const pipes = gen.ditchPipes;
   for (const p of pipes) {
-    const water = (channel: number, along: number) =>
-      gen.channelWaterLevel(channel, along);
+    const water = (along: number) => gen.channelWaterLevel(p.channel, along);
     const ends = ditchPipeEnds(p, gen.channels!, ground, water);
     // Covered in the middle, its mouths clear of the fill.
-    expect(ground(p.x, p.z)).toBeGreaterThan(
-      water(p.channel, p.along) + p.radius,
-    );
+    expect(ground(p.x, p.z)).toBeGreaterThan(water(p.along) + p.radius);
     expect(ends).toHaveLength(2);
     for (const e of ends) expect(ground(e.x, e.z)).toBeLessThan(e.water);
   }

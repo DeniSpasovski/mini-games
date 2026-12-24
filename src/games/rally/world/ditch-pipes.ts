@@ -9,8 +9,6 @@ import type { PathNetwork } from './real-data';
 
 /** The fill's sides run down to the bed over this far (m). */
 const FILL_RUN = 1.5;
-/** A paved street's fill stays level this far past its edge, under its sidewalks (m). */
-const WALKS = 2.1;
 /** Pipe inside radius (m): a farm lane's, and under a railway or a wide road. */
 const RADIUS = 0.5;
 const RADIUS_WIDE = 0.6;
@@ -37,8 +35,6 @@ export interface DitchPipe {
   z: number;
   /** The road over it: its half width (m). */
   half: number;
-  /** Level ground on past that, on both sides (m). */
-  walks: number;
   radius: number;
 }
 
@@ -87,7 +83,6 @@ export function planDitchPipes(
             x: ax + (bx - ax) * t,
             z: az + (bz - az) * t,
             half,
-            walks: p.surface === 'tarmac' ? WALKS : 0,
             radius: p.width > WIDE ? RADIUS_WIDE : RADIUS,
           });
         }
@@ -124,36 +119,13 @@ export function ditchFill(
   z: number,
   e: number,
 ): number {
-  if (e >= WALKS + FILL_RUN) return 0;
+  if (e >= FILL_RUN) return 0;
   for (const p of pipes) {
-    const r = p.half + p.walks + FILL_RUN + 4;
+    const r = p.half + FILL_RUN + 4;
     if ((x - p.x) ** 2 + (z - p.z) ** 2 < r * r)
-      return 1 - smoothstep(p.walks, p.walks + FILL_RUN, e);
+      return 1 - smoothstep(0, FILL_RUN, e);
   }
   return 0;
-}
-
-/** `along` m on channel `channel`; past its end on the one that runs on from there (the data cuts a drain at a road). */
-function follow(
-  channels: PathNetwork,
-  channel: number,
-  along: number,
-): [channel: number, along: number] {
-  const length = channels.lengths[channel];
-  if (along >= 0 && along <= length) return [channel, along];
-  const over = along < 0 ? -along : along - length;
-  const end = { x: 0, z: 0 };
-  const other = { x: 0, z: 0 };
-  channels.pointAt(channel, along < 0 ? 0 : length, end);
-  for (let i = 0; i < channels.paths.length; i++) {
-    if (i === channel) continue;
-    for (const a of [0, channels.lengths[i]]) {
-      channels.pointAt(i, a, other);
-      if (Math.hypot(other.x - end.x, other.z - end.z) < SAME)
-        return [i, a ? a - over : over];
-    }
-  }
-  return [channel, along];
 }
 
 /**
@@ -164,12 +136,11 @@ export function ditchPipeEnds(
   pipe: DitchPipe,
   channels: PathNetwork,
   ground: (x: number, z: number) => number,
-  waterAt: (channel: number, along: number) => number,
+  waterAt: (along: number) => number,
 ): DitchPipeEnd[] {
   const at = (s: number, out: { x: number; z: number }) =>
-    channels.pointAt(...follow(channels, pipe.channel, pipe.along + s), out);
-  const water = (s: number): number =>
-    waterAt(...follow(channels, pipe.channel, pipe.along + s));
+    channels.pointAt(pipe.channel, pipe.along + s, out);
+  const water = (s: number): number => waterAt(pipe.along + s);
   /** The ditch's line `s` m along from the crossing, and its direction there. */
   const line = (s: number) => {
     const p = { x: 0, z: 0 };
@@ -191,7 +162,7 @@ export function ditchPipeEnds(
   };
   const ends: DitchPipeEnd[] = [];
   for (const side of [-1, 1]) {
-    let s = pipe.half + pipe.walks;
+    let s = pipe.half;
     while (s < REACH && filled(side * s)) s += STEP;
     if (s >= REACH) continue;
     const out = side * (s + CLEAR + OUT);

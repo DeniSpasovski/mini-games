@@ -22,7 +22,7 @@ export function* ditchPipeMeshJob(
       pipe,
       gen.channels!,
       (x, z) => gen.height(x, z),
-      (channel, along) => gen.channelWaterLevel(channel, along),
+      (along) => gen.channelWaterLevel(pipe.channel, along),
     );
     if (!ends.length) continue;
     const parts = ends.flatMap((e) =>

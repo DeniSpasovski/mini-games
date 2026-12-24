@@ -1647,6 +1647,8 @@ export const ajvatovciMap: MapDef = {
           ? [{ op: 'setTemplate', edge: e.id, template: 'mk_overpass_road' }]
           : [],
       ),
+      // (Ilinden's main street along the drain has none: grass verges on the aerial; the drain's bank came through it)
+      { op: 'setSidewalk', edge: '238296543.0', sides: 'no' },
     ],
     sweepingCorners: OVERPASS.map(([x, z]) => [x, z, OVERPASS_CORNER]),
     // (its stage road is drawn by the network too, on the v1 heights)
