@@ -370,6 +370,7 @@ export class World implements GroundProvider {
         map.network.pathsKept ? this.gen.paths : undefined,
       );
     const worn = netField?.net.worn;
+    if (worn) this.gen.beforeSink = (x, z) => worn.layNear(x, z);
     const roadSink = worn
       ? (x: number, z: number) => Math.max(slabSink(x, z), worn.sink(x, z))
       : slabSink;
@@ -1868,9 +1869,10 @@ export class World implements GroundProvider {
     for (const pi of this.gen.deckPaths()) {
       if (this.gen.isPortalDeck(pi)) continue;
       const L = net.lengths[pi];
+      const [from, to] = this.gen.deckSpan(pi);
       for (const side of [1, -1] as const) {
-        for (let d = 0; d < L; d += 4) {
-          const e = Math.min(L, d + 4);
+        for (let d = from; d < to; d += 4) {
+          const e = Math.min(to, d + 4);
           const at = (s: number, o: { x: number; z: number }) => {
             net.pointAt(pi, Math.max(0, s - 1), a);
             net.pointAt(pi, Math.min(L, s + 1), b);

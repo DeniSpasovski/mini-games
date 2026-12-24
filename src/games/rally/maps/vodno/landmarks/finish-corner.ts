@@ -116,6 +116,15 @@ export const FINISH_CORNER_TREES: [string, number, number, number][] = [
   ['walnut_tree', 591.6, -347.6, 0.9],
   ['tall_black_pine', 587.2, -350.5, 1],
   ['tall_black_pine', 592.2, -352.5, 1.1],
+  // (the dense tall stand behind them)
+  ['pine_tree', 566.5, -351.5, 1.6],
+  ['hedge_cypress', 573.2, -349.8, 1.7],
+  ['tall_black_pine', 577.8, -350.6, 1.15],
+  ['hedge_cypress', 582.2, -350.2, 1.75],
+  ['black_pine', 583.6, -355, 1.7],
+  ['pine_tree', 575, -355.4, 1.7],
+  ['tall_black_pine', 568.6, -357, 1.2],
+  ['black_pine', 589.6, -357.4, 1.5],
   ['bush', 577.4, -344.6, 0.8],
   ['juniper', 581, -344.4, 1],
   ['bush', 584.2, -344.3, 0.9],
@@ -222,41 +231,9 @@ export function buildFinishCorner(
     l.box('paint', [-0.5, 2.1, 0.06], [0.5, 2.9, 0.066], '#b9c4a4', m);
     l.box('paint', [-0.5, 1.7, 0.06], [0.3, 1.85, 0.066], '#6d7467', m);
   }
-  // The timber map board: two square posts, a boarded panel, a little green pitched roof.
   {
     const p = on(MAP_BOARD);
-    const m = placeAt(p.lx, p.y, p.lz, p.yaw);
-    for (const s of [-0.5, 0.5])
-      l.box(
-        'timberPost',
-        [s - 0.06, -0.4, -0.06],
-        [s + 0.06, 2.2, 0.06],
-        '#6b4a30',
-        m,
-      );
-    l.box('timber', [-0.44, 0.75, -0.05], [0.44, 2.1, 0.03], '#7d5636', m);
-    l.box('paint', [-0.36, 0.95, 0.03], [0.36, 2.0, 0.035], '#c9c6ae', m);
-    const roof = (s: 1 | -1): void => {
-      const pts: V3[] = [
-        [-0.72, 2.16, s * 0.42],
-        [0.72, 2.16, s * 0.42],
-        [0.72, 2.5, 0],
-        [-0.72, 2.5, 0],
-      ];
-      const cs = Math.cos(p.yaw);
-      const sn = Math.sin(p.yaw);
-      const w = pts.map(([x, y, z]): V3 => [
-        p.lx + x * cs + z * sn,
-        p.y + y,
-        p.lz - x * sn + z * cs,
-      ]);
-      const n: V3 = [s * 0.63 * sn, 0.78, s * 0.63 * cs];
-      const uv = (q: V3): V2 => [q[0] + q[2], q[1]];
-      l.fan('sheet', w, '#3f6b45', n, uv);
-      l.slab(w, n, uv, { soffit: '#5b4028', fascia: '#38573c' });
-    };
-    roof(1);
-    roof(-1);
+    mapBoard(l, p.lx, p.y, p.lz, p.yaw);
   }
   // The lamp: a slim round-edged concrete pole, a grey globe on a short neck.
   {
@@ -266,6 +243,54 @@ export function buildFinishCorner(
     const m = placeAt(x, y, z, facing(...LAMP));
     l.box('metal', [-0.17, 4.64, -0.17], [0.17, 4.72, 0.22], '#7f868a', m);
     l.box('paint', [-0.14, 4.56, -0.12], [0.14, 4.64, 0.2], '#dcdcd4', m);
+  }
+}
+
+/** A timber map board `w` m wide: two square posts, a boarded panel, a little green pitched roof. Its face towards `yaw`. */
+export function mapBoard(
+  l: Local,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  w = 1,
+): void {
+  const m = placeAt(x, y, z, yaw);
+  const h = w / 2;
+  for (const s of [-h, h])
+    l.box(
+      'timberPost',
+      [s - 0.06, -0.4, -0.06],
+      [s + 0.06, 2.2, 0.06],
+      '#6b4a30',
+      m,
+    );
+  l.box(
+    'timber',
+    [-h + 0.06, 0.75, -0.05],
+    [h - 0.06, 2.1, 0.03],
+    '#7d5636',
+    m,
+  );
+  l.box('paint', [-h + 0.14, 0.95, 0.03], [h - 0.14, 2.0, 0.035], '#c9c6ae', m);
+  for (const s of [1, -1]) {
+    const pts: V3[] = [
+      [-h - 0.22, 2.16, s * 0.42],
+      [h + 0.22, 2.16, s * 0.42],
+      [h + 0.22, 2.5, 0],
+      [-h - 0.22, 2.5, 0],
+    ];
+    const cs = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    const q = pts.map(([px, py, pz]): V3 => [
+      x + px * cs + pz * sn,
+      y + py,
+      z - px * sn + pz * cs,
+    ]);
+    const n: V3 = [s * 0.63 * sn, 0.78, s * 0.63 * cs];
+    const uv = (p: V3): V2 => [p[0] + p[2], p[1]];
+    l.fan('sheet', q, '#3f6b45', n, uv);
+    l.slab(q, n, uv, { soffit: '#5b4028', fascia: '#38573c' });
   }
 }
 

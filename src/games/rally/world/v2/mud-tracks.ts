@@ -179,7 +179,7 @@ export function mudTracksOf(world: World, net: Network): MudTrack[] {
 
 let earth: MeshStandardMaterial | undefined;
 /** Earth, as much of it as lies there: across the lane (u), and on along the asphalt from its edge (v). */
-function earthMaterial(): MeshStandardMaterial {
+export function earthMaterial(): MeshStandardMaterial {
   if (earth) return earth;
   const [w, h] = [256, 512];
   const data = new Uint8Array(w * h * 4);
@@ -247,15 +247,18 @@ function earthMaterial(): MeshStandardMaterial {
   }));
 }
 
+const mudIn = new WeakMap<World, MudTrack[]>();
+
 /** The dirt over the paving drawn in `road`. */
 export function mudTracksMesh(world: World, road: Group): Mesh[] {
   const net = world.gen.net;
   if (!net?.wornJunctions) return [];
-  const lines = mudTracksOf(world, net);
+  let lines = mudIn.get(world);
+  if (!lines) mudIn.set(world, (lines = mudTracksOf(world, net)));
   if (!lines.length) return [];
   return filmOver(world, road, lines, {
     name: 'mudTracks',
-    material: earthMaterial(),
+    material: earthMaterial,
     // (over the wheel tracks)
     renderOrder: -0.09,
     at: ({ line, from }, x, z) => {

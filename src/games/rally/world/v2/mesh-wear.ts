@@ -77,9 +77,15 @@ const LIFT = 0.007;
 /** Metres clear of a junction's cut (its crossing and stop bar). */
 const CLEAR = 5;
 
-export function streetWear(net: Network, tiles: Tiles): void {
+export function streetWear(
+  net: Network,
+  tiles: Tiles,
+  /** The ways of this part of the network (`NetworkDef.loadFirst`). */
+  has: (w: Way) => boolean,
+): void {
   for (const w of net.ways) {
-    if (w.internal || w.tpl.footpath || (w.stage && net.stageKept)) continue;
+    if (!has(w) || w.internal || w.tpl.footpath || (w.stage && net.stageKept))
+      continue;
     // (a gravel lane or a bare path through a park has no paving to wear)
     if (w.tpl.pave === 'gravel' || w.tpl.pave === 'terrain') continue;
     const rng = new Rng(0x5eed + w.index * 7919);
