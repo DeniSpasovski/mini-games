@@ -15,7 +15,8 @@ const CELL = {
   manhole: [2],
   hatch: [3],
   pothole: [4, 5],
-  spall: [6, 7],
+  spall: [6],
+  seal: [7],
 } as const;
 type Kind = keyof typeof CELL;
 
@@ -54,21 +55,19 @@ const STREET: Wear[] = [
   { kind: 'manhole', size: () => [0.8, 0.8], every: 45 },
   { kind: 'hatch', size: () => [1.2, 0.75], every: 160 },
 ];
-/** The parkway and its ramps: longer patches in a lane, few broken spots, no covers. */
+/** The parkway and its ramps (the drive video's: its wear is mostly the sealed joints): a few patches, the odd
+ * pothole, no covers. */
 const PARKWAY: Wear[] = [
-  { ...patch([1.6, 2.9], [3, 11]), every: 60 },
-  { ...patch([2.8, 3.3], [1, 2]), every: 180 },
+  { ...patch([1.4, 2.6], [3, 11]), every: 160 },
+  { ...patch([2.8, 3.3], [1, 2]), every: 420 },
   {
     kind: 'pothole',
     size: (r) => [r.range(0.4, 0.7), r.range(0.4, 0.8)],
-    every: 600,
-  },
-  {
-    kind: 'spall',
-    size: (r) => [r.range(0.7, 1.3), r.range(2, 5)],
-    every: 240,
+    every: 1200,
   },
 ];
+/** Sealed cracks along the lane joints: metres of a joint between two, on the parkway and on streets. */
+const SEAL_EVERY = { parkway: 16, street: 70 };
 
 /** Wear tiles: bigger than the paving's (their few triangles are not worth a mesh per 256 m). */
 const WEAR_TILE = 768;
@@ -115,6 +114,42 @@ export function streetWear(
         });
       }
     }
+    sealJoints(net, w, tiles, rng, from, to, set === STREET);
+  }
+}
+
+/** Sealed cracks along the joints between and beside the lanes. */
+function sealJoints(
+  net: Network,
+  w: Way,
+  tiles: Tiles,
+  rng: Rng,
+  from: number,
+  to: number,
+  street: boolean,
+): void {
+  const every = street ? SEAL_EVERY.street : SEAL_EVERY.parkway;
+  const lanes = laneCentres(w).sort((a, b) => a - b);
+  const half = w.tpl.laneW / 2;
+  const joints = [lanes[0] - half];
+  for (let i = 0; i < lanes.length; i++)
+    joints.push(
+      i + 1 < lanes.length ? (lanes[i] + lanes[i + 1]) / 2 : lanes[i] + half,
+    );
+  for (const joint of joints) {
+    let s = from + rng.range(0, every);
+    for (; s < to; s += every * rng.range(0.5, 1.5)) {
+      const along = rng.range(6, 14);
+      lay(net, w, tiles, 'seal', {
+        s0: Math.max(from, s - along / 2),
+        s1: Math.min(to, s + along / 2),
+        t: joint + rng.range(-0.12, 0.12),
+        across: rng.range(0.22, 0.42),
+        cell: CELL.seal[0],
+        flip: [rng.chance(0.5), rng.chance(0.5)],
+        tone: rng.range(0.85, 1.1),
+      });
+    }
   }
 }
 
@@ -160,7 +195,8 @@ function lay(net: Network, w: Way, tiles: Tiles, kind: Kind, d: Spot): void {
   const mid = frameAt(w, (d.s0 + d.s1) / 2);
   const st = w.st[mid.i];
   // (none in the tunnel; no covers or holes through a bridge deck)
-  if (st === ST_TUNNEL || (st === ST_DECK && kind !== 'patch')) return;
+  const flat = kind === 'patch' || kind === 'seal';
+  if (st === ST_TUNNEL || (st === ST_DECK && !flat)) return;
   // (on asphalt only: not concrete, nor a map road tile)
   if (!onAsphalt(net, w, d.s0, d.s1)) return;
   // inside the pavement's edges
