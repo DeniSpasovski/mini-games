@@ -25,6 +25,7 @@ import {
   planCulverts,
   type CulvertSite,
 } from './culverts';
+import { ditchFill, planDitchPipes, type DitchPipe } from './ditch-pipes';
 import { connectPaths, type Junction } from './junctions';
 import { twinAt } from './twin-decks';
 import type { NetworkDef, NetworkPatch } from './v2/types';
@@ -2577,6 +2578,20 @@ export class TerrainGenerator {
     );
   }
 
+  private pipes?: DitchPipe[];
+  /** The pipes under the ways that cross a ditch on an earth fill (world/ditch-pipes.ts). */
+  get ditchPipes(): readonly DitchPipe[] {
+    return (this.pipes ??=
+      this.paths && this.channels && this.ditchDefs.some(Boolean)
+        ? planDitchPipes(
+            this.paths,
+            this.channels,
+            (ci) => !!this.ditchDefs[ci],
+            (pi) => this.deckFlag[pi] === 1,
+          )
+        : []);
+  }
+
   /** The ditch definition of channel `ci` (`terrain.ditches`), undefined for an open canal / stream. */
   ditchOf(ci: number): DitchDef | undefined {
     return this.ditchDefs[ci];
@@ -2881,6 +2896,7 @@ export class TerrainGenerator {
             cq.distance,
           );
         h += (base - h) * open;
+        h += (ph - h) * ditchFill(this.ditchPipes, x, z, e);
       }
     }
     return h;

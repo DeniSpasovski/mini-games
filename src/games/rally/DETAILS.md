@@ -500,8 +500,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `culvert-mesh.ts`): where a drainage line of the elevation data crosses the stage road, a concrete pipe with a headwall, wing walls
   and an apron at both ends, the gully carved to and from it (`TerrainGen` after `carveRoad`, never on the road or its verge: no
   times bump), a few stones at the outlet. Sized and placed against the carved ground on first use (`gen.culverts`). In rain they run
-  (`world/culvert-water.ts`): one muddy ribbon through each pipe, over the apron and down the gully, one draw call, built at full flow
-  and lowered by the weather in the shader (nothing drawn when dry; a trickle stays after the rain). Looks only.
+  (`world/culvert-water.ts`): a muddy ribbon through each pipe and down the gully, lowered by the weather in the shader (none when dry).
+  A side road, trail or railway that fills in a ditch gets a plain pipe (`world/ditch-pipes.ts`).
 - **Ground depth** (opt-in, `GroundTint.depth` 0..1, Rattler): hummocks (~3 m), tussocks (~0.9 m) and clumps (~0.3 m) in the
   soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m): a bump added to the relief, darker
   hollows, and where the tussocks part the sward thins over old litter and a little soil (our own scans, no recolour); soil
