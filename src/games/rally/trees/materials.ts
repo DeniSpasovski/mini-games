@@ -911,12 +911,19 @@ export function primeSpriteTextures(
   atlas: SpriteAtlas,
   mips: { main: MipLevel[]; companion: MipLevel[] },
 ): void {
-  const keys = [`sprite:${style}:a`, `sprite:${style}:n`];
-  // (a load after `handOverSprites` bakes with new ones: a texture without its pixels is no use to another renderer)
-  if (handedOver.delete(style)) for (const k of keys) textures.delete(k);
-  else if (textures.has(keys[0])) return;
+  if (textures.has(`sprite:${style}:a`)) return;
   primedAtlases.set(style, atlas);
   primedMips.set(style, mips);
+}
+
+/** A load bakes with new textures: ones without their pixels are no use to it. */
+export function dropHandedOver(): void {
+  for (const style of handedOver)
+    for (const k of [`sprite:${style}:a`, `sprite:${style}:n`]) {
+      textures.get(k)?.dispose();
+      textures.delete(k);
+    }
+  handedOver.clear();
 }
 
 /** Uploads a style's textures and lets their pixels go (~13 MB a style). */

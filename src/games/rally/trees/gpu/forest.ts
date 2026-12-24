@@ -325,6 +325,7 @@ export class GpuTrees implements Trees {
   private look = false;
   private readonly steady = new Vector3();
   private readonly merged = new Map<string, Merged>();
+  private crowns: Pick<Merged, 'draws' | 'ranges'> | null = null;
   /** The variants whose crown has a shadow caster. */
   private readonly crowned: LoadedVariant[];
   private readonly shapesOf: TreeShapes | null = null;
@@ -521,7 +522,7 @@ export class GpuTrees implements Trees {
           return nearShareOf(v) + (far - nearShareOf(v)) * w;
         }),
       );
-    const crowns = this.shapesOf && this.crownDraws();
+    const crowns = this.shapesOf && (this.crowns ??= this.crownDraws());
     for (const [style, list] of grouped(leafy, (v) => v.def.foliage.leaf)) {
       const leaf = style as LeafStyle;
       // (their cards are in the pieces' buffer already)
@@ -963,10 +964,10 @@ export class GpuTrees implements Trees {
   settle(): void {}
 
   dispose(): void {
+    for (const m of this.group.children as Mesh[]) m.geometry.dispose();
     this.clear();
     this.pieces?.dispose();
     this.shapesOf?.dispose();
-    for (const m of this.merged.values()) m.geometry.dispose();
     for (const a of [this.rules, this.draws, this.args, this.shapes])
       a.dispose();
   }

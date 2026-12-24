@@ -31,8 +31,7 @@ export async function limits(): Promise<Record<string, number>> {
 
 /**
  * Uploads `buffers` and lets their arrays go: three keeps every array for as long as its buffer. Only for ones the page
- * never writes or disposes of and draws again, and before anything uses them (a storage binding holds the array it is
- * made with).
+ * never writes or disposes of and draws again, and before anything draws them.
  */
 export function handOver(
   r: WebGPURenderer,

@@ -886,7 +886,7 @@ function showTree(type: string, reframe: boolean): void {
     shell.renderer,
     undefined,
     undefined,
-    undefined,
+    shell.quality.fineTrees,
     (state.country || undefined) as Country | undefined,
   ).then((lib) => {
     if (job !== treeJob) return lib.dispose();

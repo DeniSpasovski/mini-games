@@ -75,10 +75,10 @@ import {
 
 /** Pieces a workgroup looks at. */
 const RUN = 64;
-/** Runs a frame, and pieces listed for each leaf style / for each bark and ring size. */
+/** Runs a frame, and pieces listed for each leaf style / for each bark and ring size (4K lists the most rings). */
 const RUNS = 48 * 1024;
 const LEAF_ROOM = 160 * 1024;
-const STRIP_ROOM = 64 * 1024;
+const STRIP_ROOM = 128 * 1024;
 const TUBE_ROOM = 16 * 1024;
 const CARD_ROWS = 5;
 const WOOD_FLOATS = 15;

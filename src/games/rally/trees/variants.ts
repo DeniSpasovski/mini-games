@@ -148,7 +148,7 @@ export function generateVariant(
 
 /**
  * A variant with the fine shapes: near branches and foliage of its own, the plain shape's far branches (they lie on the
- * fine ones' joints), collision and outline, so every tree stands where it would with the plain shapes. A regrown crown
+ * fine ones' joints; a tree's with its thick second-order limbs), collision and outline, so every tree stands where it would with the plain shapes. A regrown crown
  * (trees/species.ts `FINE_GROWN`) has far branches of its own, scaled to the plain tree's height.
  */
 function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {

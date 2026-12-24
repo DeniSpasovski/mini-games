@@ -27,6 +27,7 @@ import {
   coverageMips,
   IMPOSTOR_LAYERS,
   impostorMaterial,
+  dropHandedOver,
   handOverSprites,
   primeSpriteTextures,
   spriteMaterial,
@@ -390,6 +391,7 @@ export class TreeLibrary {
       })),
     );
     TreeLibrary.loading++;
+    dropHandedOver();
     // The leaf atlases are made beside the variants (the pool's workers take them first).
     const atlases = gen.atlases([
       ...new Set(jobs.map(({ def }) => def.foliage.leaf)),
