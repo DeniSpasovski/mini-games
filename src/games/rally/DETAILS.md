@@ -1039,18 +1039,18 @@ between carriageways, colliders off other pavements), the generic world / stage 
   baked by `scripts/car-model/side-profile.mjs`): the boxy side outline extruded to the body width with its glass and lamps
   tagged (`cars/shared/profile-body.ts`), shown only if the GLB fails to load. It wears the car's livery, box-projected
   onto the atlas (`CarAtlas.layout`). Car viewer `fallback=1` shows it.
-- The city maps' parked cars (`street_car`, `taxi`, `police_car`; `assets/builders/vehicles.ts`) are NOT the rally cars: they are 10 cars of a CC BY pack with
+- The city maps' parked cars (`street_car`, `taxi`; `assets/builders/vehicles.ts`) are NOT the rally cars: they are 10 cars of a CC BY pack with
   their own triangles and textures (`street-car-models.ts`, data `street-cars.data.ts`, atlas `street-car-atlas.jpg` + `street-car-mask.png`; baked by
   `scripts/car-model/street-pack-extract.py` + `bake-street-textures.py` + `bake-street-cars.mjs`, flags in their headers). LOD 0 is the full model with its wheels
   rounded at load (`wheel-rounding.ts`: the rings of the pack's 20-sided tyres and rims and 12-sided hubs get twice the sides on the half that faces out, on their own circles; spokes, body and uv untouched, no edge shared with the body is split; also the US fire engine), LOD 1 / 2
   meshopt reductions (budgets: `tests/rally/street-car.test.ts`). One shared material (`streetCarMaterial`): the atlas, with the paint (per-vertex `color`)
-  multiplied in only where the mask is white, so lamps, glass and trim keep their texels; the light bar and lettering are a second `vehicle` part
-  up to LOD 1, the taxi's lit "TAXI" roof sign a third (`taxi_sign` material: unlit by day, its face glows at night with the lamps). Variants 0-9 = model (`STREET_CAR_MIX` weights what streets pick; 10-12 = the white hatch, dark sedan and white minivan a map places); the LODs
-  set `separateVariants` (no merged variant set: every instance would run the vertex shader over all 10 models).
-- Pack 7's five vans and trucks (`service-vehicles.data.ts`, `bake-street-cars.mjs --vans`, `serviceVehicleModel`) are baked the same way into the same atlas
-  and dress the service park (`builders/service.ts`: team paint through the tint mask, stripes and awnings a second `vehicle` part up to LOD 1,
-  `PACK_VEHICLE_LODS`) and the Ajvatovci start-row lots; both lists are baked again after every atlas change (budgets:
-  `tests/rally/service-vehicles.test.ts`).
+  multiplied in only where the mask is white; the taxi adds its sign base (`vehicle`) and lit sign (`taxi_sign`, glows at night). Variants 0-9 = model
+  (`STREET_CAR_MIX` weights the streets' picks; 10-12 = the white hatch, dark sedan, white minivan a map places); LODs set `separateVariants`.
+- Pack 7's five vans and trucks (`service-vehicles.data.ts`, `bake-street-cars.mjs --vans`, `serviceVehicleModel`) share that atlas and dress the service
+  park (`builders/service.ts`: team paint through the tint mask, stripes and awnings a second `vehicle` part up to LOD 1, `PACK_VEHICLE_LODS`) and the
+  Ajvatovci start-row lots; bake both lists again after every atlas change (budgets: `tests/rally/service-vehicles.test.ts`).
+- `police_car` and `ambulance_us` (USA; `us-emergency-models.ts`, two vehicles of one CC BY pack) and `ambulance` (elsewhere;
+  `eu-ambulance-model.ts`, one CC BY van) keep their own textures, one atlas and part each; bakes: `bake-us-emergency.mjs`, `bake-eu-ambulance.mjs`.
 - The two fire engines (`fire_truck` = the US engine of Jackie's junctions, `fire_truck_mk` = the Macedonian engine at a start control; `MapDef.country`
   picks) are two CC BY models with their own livery and one atlas each (`fire-truck-models.ts`, `fire-trucks.data.ts`, `fire-truck-us.jpg` /
   `fire-truck-mk.jpg`, so a map loads only its engine's image): `street-pack-extract.py` + `bake-fire-truck-textures.py` + `bake-fire-trucks.mjs` (scale, turn

@@ -128,6 +128,27 @@ files are not in the repository).
 | ["Fire engine/Fire truck low poly game asset"](https://sketchfab.com/3d-models/fire-enginefire-truck-low-poly-game-asset-2f663c7477374d30af9f80c528fff55c) | Have a name ([FixedShark554](https://sketchfab.com/FixedShark554)) (Sketchfab)     | the Macedonian maps (`fire_truck_mk`)         | CC BY 4.0 |
 | ["Fire Truck"](https://sketchfab.com/3d-models/fire-truck-4a0d8c5bfca643d2aaa9b113ff752c26)                                                                | amongus ([holedonutdriveout](https://sketchfab.com/holedonutdriveout)) (Sketchfab) | the USA map (`fire_truck`; wheels re-rounded) | CC BY 4.0 |
 
+### US police car and ambulance (baked into `src/games/rally/assets/builders/`: `us-emergency.data.ts`, `us-emergency.jpg`, `us-emergency-mask.png`)
+
+Two vehicles of one CC BY 4.0 pack with their own triangles, textures, lamps and lettering (split and packed by
+`scripts/car-model/street-pack-extract.py` + `bake-us-emergency-textures.py` + `bake-us-emergency.mjs`; textures resized into one
+atlas, normal / roughness / metalness maps left out, the wheels re-rounded up close, far LODs reduced; the source files are not in the
+repository).
+
+| Pack                                                                                                                                          | Author                                                       | Used for                                    | Licence   |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- | --------- |
+| ["Generic civil service vehicles pack"](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) | [Comrade1280](https://sketchfab.com/comrade1280) (Sketchfab) | `police_car`, `ambulance_us` (the USA maps) | CC BY 4.0 |
+
+### European ambulance (baked into `src/games/rally/assets/builders/`: `eu-ambulance.data.ts`, `eu-ambulance.jpg`)
+
+One CC BY 4.0 model with its own shape and textures (`scripts/car-model/bake-eu-ambulance-textures.py` + `bake-eu-ambulance.mjs`):
+agency lettering made generic, the maker's badge and name removed, hidden triangles dropped and the rest reduced, textures put
+into one atlas, windows opaque. The source file is not in the repository.
+
+| Model                     | Author                | Used for                           | Licence   |
+| ------------------------- | --------------------- | ---------------------------------- | --------- |
+| "Mercedes Vito Ambulanta" | solid3DDD (Sketchfab) | `ambulance` (maps outside the USA) | CC BY 4.0 |
+
 ### Ground textures (baked into `src/games/rally/engine/ground/`)
 
 CC0 scans from Poly Haven (colour, normal and roughness maps), resized to 512 px tiles by `scripts/ground/bake.py`: Forest Ground 01 (Rob Tuytel), Grass Ground (Charlotte Baglioni), Leafy Grass (Charlotte Baglioni), Brown Mud Dry (Rob Tuytel), Rocky Trail (Amal Kumar), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Forest Leaves 04 (Rob Tuytel), Leaves Forest Ground (Dimitrios Savva, Dario Barresi), Withered Grass (Charlotte Baglioni), Forest Ground 03 (Rob Tuytel; the pine-needle floor), Rocks Ground 09 (Rob Tuytel; the rubble at the foot of cut banks). No credit is required.
@@ -403,5 +424,5 @@ Papers and articles read to tune the rally tyre types, tyre temperature, suspens
 
 Skoda, Fabia, BMW, M3, Ford, Fiesta, Subaru, Impreza, WRX, STI, Citroen, C4, Mitsubishi, Lancer Evolution, Zastava and other make or model names are trademarks of their owners and appear only to
 identify the car that inspired a model. The liveries use no manufacturer, sponsor or series logos. Emergency vehicles
-in the Jackie map carry only generic lettering ("POLICE", "FIRE DEPT", "AMBULANCE") and no agency names, logos or badges; the two fire engine models carry none.
+on the maps carry only generic lettering ("POLICE", "911", "112", "EMERGENCY", "FIRE DEPT", "AMBULANCE", "EMERGENCY MEDICAL SERVICE", a made-up unit number, the Star of Life) and no agency names, logos or badges; the two fire engine models carry none.
 The signs on the Ajvatovci are approved to be used by owners.
