@@ -53,7 +53,13 @@ import {
   vec4,
 } from 'three/tsl';
 import { bayer8 } from '../../../../shared/gpu/hooks';
-import { lightEnd, sunHooks, type SunHooks } from '../../engine/gpu/lights';
+import {
+  lightEnd,
+  sunHooks,
+  type SunHooks,
+  worldLight,
+  type WorldLight,
+} from '../../engine/gpu/lights';
 import { dressNode } from '../../engine/gpu/materials';
 import { ws } from '../../engine/gpu/world';
 import { worldUniforms } from '../../engine/world-shading';
@@ -127,6 +133,21 @@ const vSprNormal: N = varyingProperty('vec3', 'vSprNormal');
 /** The crown proxy's normal. */
 const vProxy: N = varyingProperty('vec3', 'vTreeProxy');
 const vShadowAt: N = varyingProperty('vec3', 'vTreeShadowAt');
+/** The world's light by vertex (engine/gpu/lights.ts `worldLight`): [sun, far shadow map, sky past the hills, stand]. */
+const vLight: N = varyingProperty('vec4', 'vTreeLight');
+const vLow: N = varyingProperty('float', 'vTreeLow');
+const lightVertex = (at: N, far: N): void => {
+  const w = worldLight(at, far);
+  vLight.assign(vec4(w.sun, w.far, w.hills, w.stand));
+  vLow.assign(w.low);
+};
+const litByVertex = (): WorldLight => ({
+  sun: vLight.x,
+  far: vLight.y,
+  hills: vLight.z,
+  stand: vLight.w,
+  low: vLow,
+});
 const vAO: N = vLook.z;
 const vSelfT: N = vLook.w;
 const vWorld: N = varyingProperty('vec3', 'vTreeWorld');
@@ -372,12 +393,15 @@ interface LeafSurface {
   leaf: N;
   /** Where the far shadow map is read. */
   shadowAt?: N;
+  /** The world's light, where the vertices worked it out. */
+  world?: WorldLight;
 }
 
 /** The sun on leaves: its own crown's shade, and what a leaf does besides matte (world-shading.ts FOLIAGE_TERM). */
 const leafSun = (s: LeafSurface): SunHooks => ({
   self: () => ({ t: s.selfT, leaf: s.leaf }),
   shadowAt: s.shadowAt,
+  world: s.world,
   after: ({ color, sun, seen, direction, light, probe }) => {
     const albedo: N = (diffuseColor as N).rgb;
     const c = color as N;
@@ -728,7 +752,9 @@ function leafPosition(source: Source, lit: boolean, shape: Shape = buffers): N {
         smoothstep(DAPPLE_FADE[0], DAPPLE_FADE[1], world.sub(U.cam).length()),
       );
       vLook.assign(vec4(tint, wind.w, selfT));
-      vShadowAt.assign(world.add(U.sunDir.mul(out.add(CROWN_EXIT))));
+      const shadowAt: N = world.add(U.sunDir.mul(out.add(CROWN_EXIT))).toVar();
+      vShadowAt.assign(shadowAt);
+      lightVertex(world, shadowAt);
     }
     return world;
   })();
@@ -809,6 +835,7 @@ export function leafNode(
       thickness: nt.w,
       leaf: float(1),
       shadowAt: vShadowAt,
+      world: litByVertex(),
     },
     'TREE_SPRITE',
   );
