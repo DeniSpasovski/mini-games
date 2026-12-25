@@ -36,8 +36,8 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 - **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators, props, box buildings `size=w,h,d` in m, trees with live tuning, livery number, texture repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
-  (WebGLRenderer); generated trees as pack trees as tall (`trees=0` drops them). "Run benchmark" (`run=1`) drives the camera down the
-  road at 90 km/h and reports fps, frame / CPU / GPU ms and draws (`__trialResult`). Own shell, not `viewer-shell.ts`.
+  (WebGLRenderer); generated trees as pack trees as tall (`trees=0`: none). "Run benchmark" (`run=1`) drives the camera down the
+  road at 90 km/h and reports fps, frame / CPU / GPU ms and draws (`__trialResult`). Own shell.
 
 **URL parameters** (any of the play ones skips the menu):
 
@@ -280,7 +280,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   estimate of the finished picture: off, the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
   Test: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. Trials `?hdr=1` (linear
   day, `LINEAR_DAY`) and `&shafts=1` (`light-shafts.ts`): WebGL only. WebGPU: `?real=1` (`real-fx.ts`, `gpu/post-real.ts`): linear day, TAA,
-  auto exposure, contact shadows, sun rays, bounced light, shadowed dust.
+  auto exposure, contact shadow, rays, bounce, lit dust.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
