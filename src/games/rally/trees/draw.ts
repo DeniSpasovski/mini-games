@@ -289,8 +289,6 @@ export function createTrees(
 export interface TreeRendererOptions {
   /** Divides every threshold (quality preset x draw distance option): higher = finer levels further away. */
   lodScale: number;
-  /** Share of the canvas's height the picture is drawn at (a render scale without a resize; unset: all of it). */
-  viewScale?: number;
   /** Nothing is drawn further than this (m): the streamed terrain's view distance. */
   maxDistance: number;
   /**
@@ -855,6 +853,9 @@ export class TreeRenderer {
     for (const resize of this.farResize) resize();
     this.lastFocus.set(Infinity, 0, 0);
   }
+
+  /** Share of the canvas's height the picture is drawn at (WebGPU: trees/gpu/pieces.ts picks its detail by pixels). */
+  setViewScale(_scale: number): void {}
 
   /** The batching job's time per frame (ms): the game shares a frame budget out (cheap, unlike `setOptions`). */
   setJobBudget(ms: number): void {
