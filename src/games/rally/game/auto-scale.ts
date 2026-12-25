@@ -13,32 +13,42 @@ const FIXED = 0.15;
 const DOWN_WAIT = 2000;
 const UP_WAIT = 12000;
 const UP_WAIT_MAX = 240000;
-/** A step down is judged after this long; one that did not help stops the next for this long. */
+/** A step down is judged after this long; one that did not help is taken back, and the next waits this long (longer each time). */
 const JUDGED = 1000;
 const USELESS = 120000;
+/** No frame timed for this long (paused, photo mode): what was seen before says nothing now. */
+const GAP = 500;
 /** A step up undone within this time did not hold. */
 const HELD = 20000;
 
 /**
- * Every change resizes the canvas, a hitch of its own: so it goes to the step that should fit at once, and waits twice as
- * long after a step up that did not hold. A frame that waits for the CPU keeps its sharpness: fewer pixels would not help.
+ * A change shows, and may resize the canvas (a hitch): so it goes to the step that should fit at once, and waits twice as
+ * long after a step up that did not hold. A frame whose cost is not in its pixels gets its sharpness back.
  */
 export class AutoScale {
   private lateSince = Number.NaN;
   private roomSince = Number.NaN;
   private upWait = UP_WAIT;
   private wentUp = -Infinity;
-  /** The last step down: GPU ms before it, when, and whether it is still to be judged. */
+  private last = -Infinity;
+  /** The last step down: scale and GPU ms before it, when, and whether it is still to be judged. */
+  private from = 1;
   private before = Infinity;
   private wentDown = -Infinity;
   private judged = true;
   /** It saved next to nothing: no further one before this time. */
   private uselessUntil = -Infinity;
+  private uselessFor = USELESS;
 
   constructor(public scale = 1) {}
 
-  /** The scale from now on, for frames that take the graphics card `ms`. */
+  /** The scale from now on, for frames that take the graphics card `ms`; called for each frame it timed. */
   next(now: number, ms: number): number {
+    if (now - this.last > GAP) {
+      this.lateSince = this.roomSince = Number.NaN;
+      if (!this.judged) this.wentDown = now;
+    }
+    this.last = now;
     const at = (s: number) =>
       ms * (FIXED + (1 - FIXED) * (s / this.scale) ** 2);
     const best =
@@ -47,7 +57,12 @@ export class AutoScale {
     // (soon after the step: later on the road itself costs more or less)
     if (!this.judged && now - this.wentDown >= JUDGED) {
       this.judged = true;
-      if (ms > this.before * 0.97) this.uselessUntil = now + USELESS;
+      if (ms > this.before * 0.97) {
+        this.uselessUntil = now + this.uselessFor;
+        this.uselessFor *= 2;
+        return (this.scale = this.from);
+      }
+      this.uselessFor = USELESS;
     }
     const late = ms > LATE && best < this.scale && now >= this.uselessUntil;
     const room = best > this.scale;
@@ -59,10 +74,10 @@ export class AutoScale {
       if (now - this.wentUp < HELD)
         this.upWait = Math.min(UP_WAIT_MAX, this.upWait * 2);
       this.before = ms;
+      this.from = this.scale;
       this.wentDown = now;
       this.judged = false;
     } else if (now - this.roomSince >= this.upWait) {
-      this.uselessUntil = -Infinity;
       this.judged = true;
       this.wentUp = now;
     } else return this.scale;

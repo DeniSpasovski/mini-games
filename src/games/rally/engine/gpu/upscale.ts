@@ -84,7 +84,7 @@ export function upscaled(map: Texture, uv: V2, drawn: V2): V3 {
       .mul(0.5)
       .toVar();
     const d = min(over.mul(across).add(all.sub(over).mul(along)), 4).toVar();
-    // (1 - d²)(1 - d²/4)⁴ is a two-lobed Lanczos to within a percent or two)
+    // (1 - d²)(1 - d²/4)⁴ is a two-lobed Lanczos to within a percent or two
     const k = d.mul(-0.25).add(1).toVar();
     k.mulAssign(k);
     const w = d.oneMinus().mul(k).mul(k).toVar();
