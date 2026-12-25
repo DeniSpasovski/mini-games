@@ -1195,6 +1195,7 @@ export class RallyGame {
   /** Auto render scale: GPU time queries in flight, smoothed GPU ms of a frame. */
   private gpuQueries: WebGLQuery[] = [];
   private gpuMs = 0;
+  private gpuNew = false;
   private gpuTimer:
     { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null | undefined;
   /** The WebGPU renderer's timer in place of `gpuTimer`, and its frames not read back yet. */
@@ -1270,7 +1271,9 @@ export class RallyGame {
       }
       gl.deleteQuery(q);
     }
-    if (!this.gpuMs || !this.auto) return;
+    // (a frame's time comes in some frames later: photo mode may have begun since)
+    if (!this.gpuNew || !this.auto || this.photo || this.paused) return;
+    this.gpuNew = false;
     const scale = this.auto.next(now, this.gpuMs);
     if (scale === this.renderScale) return;
     this.setRenderScale(scale);
@@ -1289,6 +1292,7 @@ export class RallyGame {
 
   private gpuTook(ms: number): void {
     this.gpuMs += (ms - this.gpuMs) * 0.1;
+    this.gpuNew = true;
   }
 
   private updateParticleScale(): void {
