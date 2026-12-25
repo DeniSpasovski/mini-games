@@ -952,6 +952,14 @@ export function setPlough(angle: number | undefined): void {
 
 /** The map's short shader grass (`MapDef.grassCover.turf`). */
 export function setTurfLook(turf: TurfDef | undefined): void {
+  // (the menu makes the material too, and the stage after it may get the other renderer)
+  const on = shaderGrass();
+  for (const m of [shared, sharedHoles]) {
+    if (!m || 'SHADER_GRASS' in m.defines! === on) continue;
+    if (on) m.defines!.SHADER_GRASS = 1;
+    else delete m.defines!.SHADER_GRASS;
+    m.needsUpdate = true;
+  }
   const u = getTerrainMaterial().userData.uniforms;
   const { height = 0.2, cover = 1, tufts = 0, shade = 0, high } = turf ?? {};
   u.uTurf.value.set(height, cover, tufts, shade);

@@ -440,8 +440,6 @@ export class ScatterField {
   private detailRules: ScatterRule[];
   /** The rules drawn by world/shader-plants.ts instead of cards. */
   readonly plantRules: { rule: ScatterRule; kind: PlantKind }[] = [];
-  /** The covers a plant rule grows on (`edgeOf`), null = some grow anywhere. */
-  private plantCovers: Uint8Array | null = null;
   /** The share of the grass kept and its bald spots (`MapDef.grassCover`), for the grass this page draws. */
   private readonly thinning: { density?: number; bald?: number };
   private nearRules: ScatterRule[];
@@ -633,11 +631,6 @@ export class ScatterField {
     if (ctx.landcover)
       for (const r of [...scatter, ...detail, ...this.grassRules])
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
-    const covers = this.plantRules.map((p) => this.coverMasks.get(p.rule));
-    if (covers.length && covers.every((m) => m))
-      this.plantCovers = covers[0]!.map((_, z) =>
-        covers.some((m) => m![z]) ? 1 : 0,
-      );
   }
 
   /**
@@ -712,7 +705,7 @@ export class ScatterField {
       return;
     }
     if (tall > 0) {
-      const edge = this.edgeOf(x, z);
+      const edge = this.edgeOf(x, z, rd);
       out[3] = (height / tall / 2) * (0.35 + 0.65 * edge);
       out[0] = this.baldAt(x, z) ? 0 : 1 - Math.exp(-tall * (0.2 + 0.8 * edge));
     }
@@ -720,22 +713,30 @@ export class ScatterField {
   }
 
   /**
-   * 0 at the end of the covers plants grow on .. 1 a few metres in: the tall grass gets thin and low towards it, or the
-   * raster's square cells stand there as clipped hedges.
+   * 0 at the end of the ground with tall grass (`rd` m from the road) .. 1 a few metres in: it gets thin and low towards
+   * it, or the cover raster's square cells stand there as clipped hedges.
    */
-  private edgeOf(x: number, z: number): number {
+  private edgeOf(x: number, z: number, rd: number): number {
     const lc = this.ctx.landcover;
-    const on = this.plantCovers;
-    if (!lc || !on) return 1;
+    if (!lc) return 1;
+    const here = lc.zoneAt(x, z);
+    const grows = (zone: number) =>
+      this.plantRules.some(({ rule, kind }) => {
+        if (kind !== 'tall') return false;
+        if (rd < (rule.minRoadDist ?? 0)) return false;
+        if (rd > (rule.maxRoadDist ?? Infinity)) return false;
+        const mask = this.coverMasks.get(rule);
+        return !mask || !!mask[zone];
+      });
     let n = 0;
     for (let k = 0; k < 16; k++) {
       const r = k < 8 ? 1.3 : 2.8;
       const a = ((k % 8) + 0.5) * (Math.PI / 4);
       const zone = lc.zoneAt(x + r * Math.cos(a), z + r * Math.sin(a));
-      if (zone >= 0 && on[zone]) n++;
+      if (zone === here || grows(zone)) n++;
     }
-    // (half of them past a straight edge; frayed by up to half a metre or so)
     if (n === 16) return 1;
+    // (half of them lie past a straight edge; frayed by half a metre or so)
     const fray = this.maskNoise.fbm(x / 1.7 - 97, z / 1.7 + 41, 2) * 0.4;
     return smoothstep(0, 1, Math.max(0, (n / 16 - 0.5) * 2 + fray));
   }

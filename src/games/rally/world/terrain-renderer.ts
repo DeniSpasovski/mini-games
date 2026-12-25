@@ -188,8 +188,8 @@ export class TerrainRenderer {
     const fields = world.map.landcover?.fields;
     setPlough(fields?.ploughed && fields.angle);
     if (this.turf) this.setTurf();
+    setTurfLook(world.map.grassCover?.turf);
     if (shaderGrass()) {
-      setTurfLook(world.map.grassCover?.turf);
       this.plants = new ShaderPlants(this.world);
       if (this.plants.inside) this.group.add(this.plants.inside);
     }
