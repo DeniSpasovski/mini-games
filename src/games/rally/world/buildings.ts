@@ -217,7 +217,7 @@ export function buildingInstance(
   // quarter at the bottom, nine in ten from 75 m above it.
   const roll = ((b.id * 2654435761) >>> 0) / 4294967296;
   const stoneShare = Math.min(0.9, Math.max(0.25, 0.25 + lo * 0.0087));
-  const rubble = house && stone && roll < stoneShare;
+  const rubble = house && stone && b.stone !== false && roll < stoneShare;
   const style = house
     ? rubble
       ? b.id % 2

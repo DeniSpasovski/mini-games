@@ -27,6 +27,51 @@
     "extent": [-2500, 2500, -4900, 4900],
     "highTrees": "trees",
     "osmWood": "trees",
+    "sentinelCover": {
+      "spring": "S2B_34TEM_20260530_0_L2A",
+      "summer": "S2B_34TEM_20260907_0_L2A",
+      "bare": { "maxNdvi": 0.28, "minArea": 1500 },
+      "valley": {
+        "box": [42.16822, 22.154682, 42.179, 22.199553],
+        "swing": 0.25
+      },
+      "yards": { "file": "village.json", "radius": 14 },
+      "lines": [
+        {
+          "note": "railway earthworks across the valley, traced from the Sentinel-2 summer scene",
+          "width": 45,
+          "pts": [
+            [42.173951, 22.154682],
+            [42.174733, 22.15832],
+            [42.175299, 22.162261],
+            [42.175901, 22.165596],
+            [42.176422, 22.169841],
+            [42.177068, 22.173479],
+            [42.177248, 22.175905]
+          ]
+        },
+        {
+          "note": "railway earthworks across the valley, traced from the Sentinel-2 summer scene (narrower east of the village)",
+          "width": 30,
+          "pts": [
+            [42.177248, 22.175905],
+            [42.17723, 22.185],
+            [42.177158, 22.191064],
+            [42.176979, 22.193186]
+          ]
+        },
+        {
+          "note": "railway earthworks across the valley, traced from the Sentinel-2 summer scene (haul road)",
+          "width": 15,
+          "pts": [
+            [42.176979, 22.193186],
+            [42.176529, 22.195005],
+            [42.175856, 22.197127],
+            [42.175299, 22.199249]
+          ]
+        }
+      ]
+    },
     "manualCover": [
       {
         "cover": "hazelnut",
@@ -53,7 +98,23 @@
         ]
       }
     ],
-    "plainTreesAs": "shrub"
+    "plainTreesAs": "shrub",
+    "leafType": {
+      "winter": "S2B_34TEM_20250306_0_L2A",
+      "summer": "S2B_34TEM_20250704_0_L2A",
+      "from": ["trees", "pine"],
+      "evergreen": "pine",
+      "mixed": "mixed",
+      "broadleaf": "trees",
+      "split": [0.35, 0.65]
+    }
+  },
+  "canopyHeight": {
+    "tile": "120233313",
+    "cache": "sources/maps/petralica/canopy",
+    "minHeight": 3,
+    "woods": ["pine", "mixed", "trees"],
+    "ndviFill": [0.6, 0.76]
   },
   "canopy": {
     "pine": 7,

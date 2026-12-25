@@ -615,7 +615,9 @@ export class RallyGame {
     // The roads a race does not come to are built when the car is near one (free drive: well before it gets there).
     this.farRoads = new FarRoads(
       this.world,
-      this.freeDrive ? FAR_ROADS_FREE : FAR_ROADS_RACE,
+      this.freeDrive
+        ? FAR_ROADS_FREE
+        : (this.world.map.network?.raceReach ?? FAR_ROADS_RACE),
       this.roadCull,
       this.terrainJobs,
     );

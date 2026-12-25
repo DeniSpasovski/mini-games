@@ -2,16 +2,20 @@
   "node": 24,
   "length": 9639.92,
   "road": {
-    "Mesh": "152 meshes 154240 tris e0170223f7e24c36",
+    "Mesh": "152 meshes 154240 tris 6c6b7c6a5ca1f69a",
     "barriers": "1 meshes 2524 tris 9d93672a8c56e63c",
-    "bridges": "35 meshes 28272 tris 39c985a024d1eefb",
-    "paths": "77 meshes 228269 tris 6edf7a146df6d4b4",
+    "bridges": "35 meshes 28292 tris dc9478381cbc56fb",
+    "buildings": "23 meshes 1170 tris 2b83601f6f3e729b",
+    "mudTracks": "45 meshes 27768 tris 13c7eb99991f2d21",
+    "net": "182 meshes 894922 tris 250e023002a1b914",
+    "paths": "46 meshes 2376 tris dcb1bcf99cb23c90",
     "properties": "2 meshes 7188 tris 5971bac85cbf62ae",
     "stage-signs": "11 meshes 25400 tris 7354bc3e6f8521ec",
-    "surfaceFade": "1 meshes 648 tris 6aafca81081c8621",
+    "surfaceFade": "1 meshes 648 tris df0a5b41d7b472c5",
+    "turnTracks": "22 meshes 95268 tris 3584eb2690faf002",
     "water": "6 meshes 23512 tris 1e8eec269ced13b6"
   },
-  "ground": "4f6c450a5e58b6b6",
-  "tiles": "af3b4da51088ce34",
-  "scatter": "ef3647850cb92294"
+  "ground": "e451575932e6dd3b",
+  "tiles": "ab75a68a5c513e19",
+  "scatter": "9a4f6ffa02020cfd"
 }

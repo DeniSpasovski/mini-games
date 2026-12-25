@@ -495,12 +495,12 @@ export class ScatterField {
     const minPath = def.minPathDist ?? 1.5;
     const tiltM = ((def.tilt ?? 0) * Math.PI) / 180;
     let placed = 0;
-    let poses: number | undefined;
+    let poses: number | undefined = def.ownPoses ? this.fixedTrees : undefined;
     for (let i = 0; i + 2 < t.length; i += 3) {
       const added = addedTypes[(i - def.trees.length) / 3];
       // (their pose numbers apart: the trees placed after keep theirs)
       if (i === def.trees.length) {
-        poses = this.fixedTrees;
+        poses ??= this.fixedTrees;
         this.fixedTrees = SURVEYED_POSES;
       }
       const at = `${t[i]},${t[i + 1]}`;
@@ -508,6 +508,7 @@ export class ScatterField {
       const species = known ?? woods.get(at);
       for (const p of def.poseFrom ?? [])
         if (p.tree * 3 === i) this.fixedTrees = p.number;
+      if (def.ownPoses) this.fixedTrees = i / 3;
       const h = hash3(i, 0x7ea1, 0, this.seed);
       const u = (k: number) => hash3(h, k, 0, 0x7ea1) / 4294967296;
       // The CHM's 1 m pixel: anywhere in it.

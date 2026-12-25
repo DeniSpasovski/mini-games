@@ -824,6 +824,27 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // A North Macedonian state road in the open country (the E-871 past Ginovci): 9 m of asphalt, two lanes and paved
+    // strips beside them. Its lines are the highway tile's (`pathTexture`).
+    t('mk_trunk', {
+      rank: 8,
+      laneW: 3.5,
+      lanes: [1, 1],
+      onewayLanes: 2,
+      parkW: 0,
+      shoulder: [1, 1],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      centreLine: 'none',
+      daylight: MK_DAYLIGHT,
+      smoothing: 120,
+      maxGrade: 0.06,
+      lampEvery: 0,
+      parked: 0,
+    }),
     // North Macedonian motorway (the A2 past Ilinden): two 3.5 m lanes, a 0.4 m strip to the grass median, a paved hard
     // shoulder, white lines. No barriers of its own: the map's rails stand along it (`MapDef.pathBarriers`).
     t('mk_motorway', {

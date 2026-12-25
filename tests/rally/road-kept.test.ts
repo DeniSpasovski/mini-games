@@ -7,6 +7,7 @@ import {
   ajvatovciMap,
 } from '../../src/games/rally/maps/ajvatovci/map';
 import { galichicaMap } from '../../src/games/rally/maps/galichica/map';
+import { petralicaMap } from '../../src/games/rally/maps/petralica/map';
 import type { MapDef } from '../../src/games/rally/maps/shared/types';
 import { SURFACES } from '../../src/games/rally/physics/surfaces';
 import type {
@@ -390,5 +391,34 @@ describe('galichica keeps its v1 drive on the road network', () => {
       const s = v2.road.at(d);
       expect(worn.sink(s.x, s.z)).toBe(0);
     }
+  });
+});
+
+describe('petralica keeps its v1 drive on the road network', () => {
+  const v1Map: MapDef = { ...petralicaMap, network: undefined };
+  // (the move itself; the village fences are new scenery, checked below)
+  const moved: MapDef = {
+    ...petralicaMap,
+    network: { ...petralicaMap.network!, yards: undefined },
+  };
+  const v1 = new World(v1Map, v1Map.stages[0]);
+  const v2 = new World(moved, moved.stages[0]);
+  keepsDrive(petralicaMap, v1, v2);
+
+  test('no village fence or parked car stands near the stage road', () => {
+    const w = new World(petralicaMap, petralicaMap.stages[0]);
+    const out: StaticCollider[] = [];
+    const bare: StaticCollider[] = [];
+    let added = 0;
+    for (let d = 0; d < w.road.length; d += 2) {
+      const s = w.road.at(d);
+      const n = w.queryColliders(s.x, s.z, 20, out);
+      const m = v2.queryColliders(s.x, s.z, 20, bare);
+      added += n - m;
+      for (const c of out.slice(0, n))
+        if (!bare.slice(0, m).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 1))
+          expect(Math.hypot(c.x - s.x, c.z - s.z)).toBeGreaterThan(7);
+    }
+    expect(added).toBeGreaterThan(100);
   });
 });
