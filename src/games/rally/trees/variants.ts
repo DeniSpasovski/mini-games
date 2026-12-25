@@ -3,6 +3,7 @@ import { leafPhoto, type LeafStyle } from './leaftex';
 import { hashText, mix32, type V3 } from './math';
 import { buildMeshes, type Crown, type VariantMeshes } from './mesh';
 import { buildSkeleton, type Skeleton } from './skeleton';
+import { farOf, isShrub, plainOf, refine, regrown } from './refine';
 import { summerOf } from './seasons';
 import {
   getSpecies,
@@ -44,6 +45,8 @@ export interface TreeVariantInfo {
   foliageColor: V3;
   /** Collision capsules (object space), 7 floats each: ax ay az bx by bz radius. */
   capsules: Float32Array;
+  /** Fine shapes (trees/refine.ts): how many foliage sprites the plain shape has to each of this one's (none = 1). */
+  farShare?: number;
 }
 
 export interface GeneratedVariant {
@@ -119,10 +122,12 @@ export function skeletonCapsules(sk: Skeleton, def: SpeciesDef): Float32Array {
 export function generateVariant(
   def: SpeciesDef,
   index: number,
+  limbOrder = 1,
 ): GeneratedVariant {
+  if (def.fine) return generateFine(def, index);
   const seed = variantSeed(def, index);
   const sk = buildSkeleton(derive(def, seed), def);
-  const meshes = buildMeshes(sk, def, seed);
+  const meshes = buildMeshes(sk, def, seed, limbOrder);
   return {
     info: {
       species: def.name,
@@ -136,6 +141,47 @@ export function generateVariant(
       shadeCrown: meshes.shadeCrown,
       foliageColor: meshes.foliageColor,
       capsules: skeletonCapsules(sk, def),
+    },
+    meshes,
+  };
+}
+
+/**
+ * A variant with the fine shapes: near branches and foliage of its own, the plain shape's far branches (they lie on the
+ * fine ones' joints; a tree's with its thick second-order limbs), collision and outline, so every tree stands where it would with the plain shapes. A regrown crown
+ * (trees/species.ts `FINE_GROWN`) has far branches of its own, scaled to the plain tree's height.
+ */
+function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
+  // (a shrub's limbs stay inside its leaves)
+  const limbs = isShrub(fine.fine!.plain) ? 1 : 2;
+  const plain = generateVariant(plainOf(fine), index, limbs);
+  const { seed, height, radius, capsules } = plain.info;
+  const own = regrown(fine);
+  let def = fine;
+  if (own) {
+    const h = generateVariant(farOf(fine), index).info.height;
+    def = { ...fine, lengthScale: (fine.lengthScale * height) / h };
+  }
+  // (a structured clone keeps shared objects shared)
+  const same = !own && fine.bark === fine.fine!.plain.bark;
+  const far = same ? plain : generateVariant(farOf(def), index, limbs);
+  const sk = buildSkeleton(derive(def, seed), def);
+  const meshes = buildMeshes(refine(sk, def, seed), def, seed);
+  meshes.levels[1] = far.meshes.levels[1];
+  meshes.segments[1] = far.meshes.segments[1];
+  return {
+    info: {
+      ...far.info,
+      key: cacheKey(fine, seed),
+      height,
+      radius,
+      capsules,
+      sphere: meshes.sphere,
+      shadeCrown: meshes.shadeCrown,
+      farShare: Math.min(
+        1,
+        plain.meshes.sprites.count / Math.max(1, meshes.sprites.count),
+      ),
     },
     meshes,
   };

@@ -1,3 +1,19 @@
+import firUrl from './leaves/fir.webp';
+import firNUrl from './leaves/fir-n.webp';
+import boughUrl from './leaves/bough.webp';
+import boughNUrl from './leaves/bough-n.webp';
+import featherUrl from './leaves/feather.webp';
+import featherNUrl from './leaves/feather-n.webp';
+import walnutUrl from './leaves/walnut.webp';
+import walnutNUrl from './leaves/walnut-n.webp';
+import broadUrl from './leaves/broad.webp';
+import broadNUrl from './leaves/broad-n.webp';
+import ashUrl from './leaves/ash.webp';
+import ashNUrl from './leaves/ash-n.webp';
+import pointedUrl from './leaves/pointed.webp';
+import pointedNUrl from './leaves/pointed-n.webp';
+import whitepineUrl from './leaves/whitepine.webp';
+import whitepineNUrl from './leaves/whitepine-n.webp';
 import lobedUrl from './leaves/lobed.webp';
 import lobedNUrl from './leaves/lobed-n.webp';
 import ovateUrl from './leaves/ovate.webp';
@@ -36,6 +52,14 @@ const URLS: Partial<Record<LeafStyle, [string, string]>> = {
   round: [roundUrl, roundNUrl],
   serrate: [serrateUrl, serrateNUrl],
   small: [smallUrl, smallNUrl],
+  fir: [firUrl, firNUrl],
+  bough: [boughUrl, boughNUrl],
+  feather: [featherUrl, featherNUrl],
+  walnut: [walnutUrl, walnutNUrl],
+  broad: [broadUrl, broadNUrl],
+  ash: [ashUrl, ashNUrl],
+  pointed: [pointedUrl, pointedNUrl],
+  whitepine: [whitepineUrl, whitepineNUrl],
 };
 
 /** Absolute URLs of a photo style's two images (resolved on the page: a worker's base differs), or none. */

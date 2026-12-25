@@ -7,8 +7,34 @@ Every variant has three levels of detail built from the same skeleton. Foliage d
 ## Levels
 
 - LOD0 is the full skeleton as tapered branch tubes whose radial segment count falls with their radius. Twigs below a species radius (about 1 cm, 2 cm in the conifers' dense needles) are left out and the last drawn one tapers to a point; the foliage sprites cover the rest. A fork whose shoots all start new branches runs on into its thickest child (no point, no collar there); the other children flare into a collar no wider than the parent, and the trunk eases into a buttressed root flare.
-- LOD1 keeps only the trunk and the first-order limbs thick enough to show (at least 1/120 of the tree's height, about one pixel wide where LOD1 starts). The finer branches it drops sit inside the crown, so the sprites hide the change.
-- LOD2 is an octahedral impostor baked from LOD0 with its full foliage, with albedo, normal, depth, thickness, AO and a leaf share, lit by the same lit path, sun, sky, fog and shadows as the geometry: its bark pixels as the wood (AO, grey-brown shade), else a far trunk is pale until it turns LOD1. It is never drawn with albedo alone. Its atlas holds 6 x 6 views of 72 px over the upper hemisphere: where a tree becomes an impostor it is about 75 to 100 px tall, so pixels per view matter more than the number of views (three are blended).
+- LOD1 keeps only the trunk and the first-order limbs thick enough to show (at least 1/120 of the tree's height, about one pixel wide where LOD1 starts). The finer branches it drops sit inside the crown, so the sprites hide the change. A fine tree also keeps its second-order limbs that thick (its crown is open: an oak's hung in the air without them); a shrub does not.
+- LOD2 is an octahedral impostor baked from LOD0 with its full foliage, with albedo, normal, depth, thickness, AO and a leaf share, lit by the same lit path, sun, sky, fog and shadows as the geometry: its bark pixels as the wood (AO, grey-brown shade), else a far trunk is pale until it turns LOD1. It is never drawn with albedo alone. Its atlas holds 6 x 6 views of 72 px over the upper hemisphere: where a tree becomes an impostor it is about 75 to 100 px tall, so pixels per view matter more than the number of views (three are blended). A fine crown's cards are about 3 px there and a tenth leaf, so its views are drawn 4 times larger and one point a pixel is kept (`FINE_SCALE`): drawn at 72 px a far hill of them was bare trunks.
+
+## Fine shapes
+
+On WebGPU, at medium quality and up, the near trees wear a finer shape than the one above (`trees/refine.ts`): more and thinner twigs, smaller leaves set along them, and flat needle boughs on fir, spruce, hemlock and pine in place of round bursts.
+
+- A fine shape is an overlay on the plain species, and only the near tree reads it. Where trees stand, what the car hits, height, radius, crown and the LOD1 branches come from the plain shape, so the forest and the times are the same with it on or off.
+- A few species whose plain crown is the wrong shape grow a new one here instead (`FINE_GROWN` in trees/species.ts): black pine a layered, rounded cone, black locust an upright narrow crown, hedge cypress green from the ground. Scots pine gets its bark: orange up in the crown, grey-brown at the foot. They keep the plain tree's place, height and collision; their crown and LOD1 branches are their own, so nothing changes shape at 40 or 80 m.
+- A broadleaf's spray is sized from the length its leaf has (`SPRAYS` in trees/refine.ts): 3 to 7 cm on a birch, 6 to 12 cm on a hazel, 10 to 23 cm on a plane. Larger sprays sit on fewer branchlets.
+- A species that stands for two real trees with different leaves gives some of its variants the other's (`KINDS`, `kindOf`): on a map with `country: 'us'` five of the six oaks are red oaks (82% of New York's street oaks have pointed lobes) and one a white oak, and half the elm saplings are ash everywhere. The variant is the same tree in the same place, so only its leaves differ.
+- The branch budget is large enough that the wood reaches the leaves. When it runs out the thinnest twigs go first, and more than about half a metre missing under a spray reads as leaves floating beside the tree.
+- A bough is as long as its limb is: the short limbs of a top carry short boughs, so a fir ends in a point, and some are left out so sky shows between the tiers. The pine's limbs also carry shoots further in than its plain shape has needles, or its tiers stand apart on bare poles.
+- The wood is one piece: a trunk has 12 sides and stays lightly fluted above its root flare, a branch starts as thick as what it runs on from, and a side limb swells where it leaves its parent.
+- Far crowns draw as many sprites as the plain shape's would: a fine crown has more, so its far share is cut by the same factor.
+- WebGL, low quality and a browser without compute draw the plain shape everywhere. `?trees=plain` does the same, to compare.
+
+## Pieces
+
+A fine tree whole is five to eight times the triangles of a plain one, so WebGPU does not draw it whole (`trees/gpu/pieces.ts`). A compute pass goes over the near trees' leaf cards and twig rings one by one and lists those the camera can see; one indirect draw per leaf style and one mesh per bark, a draw for each number of sides, show the lists.
+
+- A piece outside the view is dropped, and so is a twig thinner than a fifth to a half of a pixel, each twig at its own width in that band so they do not vanish together. A twig that stays is never drawn narrower than about a pixel, so it does not break into dots.
+- A twig's ring has as many sides as its width on the screen needs: a flat strip turned to the camera up to 2.5 pixels, then 3 or 4 sides, 6 up to 18 pixels, and all its own past that. They are an even choice of its own corners, so nothing moves when the number changes.
+- Leaves thin out from 30 m, to 60% at the edge of the near range, by the order the sprites already thin in ([Foliage.simplification](./Foliage.md#simplification)).
+- The near range reaches past the full-detail distance to the end of its thinning: 100 m in the forest, 160 m for the first row.
+- The lists have a fixed size. When a view would overflow one, its draw stops at the end of the list; it never writes past it.
+- Shadows and the levels past the near range are not listed by the piece, but their leaves are read from the same cards. `?pieces=0` draws the fine trees whole, to compare.
+- The shapes and leaf atlases live on the graphics card alone: once uploaded, the page's own copies are let go (`handOver`, `TreeLibrary.release`). A shape cannot be read or uploaded again after that.
 
 ## Nesting
 
@@ -51,6 +77,7 @@ The levels are nested, so every segment in a coarser level is also in every fine
 - Shadows use LOD1 and the crown proxy whatever level is drawn, the impostor included, so a tree's shadow never pops when its level changes.
 - Trees cast real shadows only within the quality preset's tree shadow distance of the camera. The sun's shadow map fades out before a tree past it could shade the ground; past that the far shadow map's crown ellipsoids take over, then the baked canopy shadow on the ground.
 - Foliage casts its shadow through a crown proxy, not its sprites: a closed lathe of about 100 triangles through the reach of the crown's sprites, so a cone crown casts a cone and a round one a ball, with leafy holes cut by a world-space noise so light still falls through in dapples. Each sprite looks up its shadow from a point moved most of the way out of its own crown towards the sun, so the proxy does not darken the crown's sunlit side while its inside stays shaded.
+- One caster at every distance: a crown never changes to its own leaves' shadow near the camera. The change is seen on the ground under every tree the car comes up to, and the thin leaf shadow leaves less shade than the crown did. On WebGPU the proxy's shadow is cut into leaves instead, more towards its rim (`SPRAY` in trees/gpu/materials.ts), fixed to the ground it falls on.
 - Only the nearest shadow cascade draws trees with wind and every sprite. Farther cascades draw trees as LOD1 with thinned sprites, or the impostor, with no wind, and re-render their tree casters every fourth frame, the cascades staggered so no two re-render on the same frame.
 - Shadow casters are culled per cascade, on the GPU, like the main pass.
 - A tree casts only when its bounding sphere can reach the sun's shadow box, which sits ahead of the camera; a tree whose shadow falls where no shadow map is costs nothing in the shadow pass.

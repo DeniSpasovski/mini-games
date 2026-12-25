@@ -1,4 +1,10 @@
-import { atlasShape, atlasUv, CLUSTER_IMAGES, SPRAY_BASE } from './leaftex';
+import {
+  atlasShape,
+  atlasUv,
+  CLUSTER_IMAGES,
+  SPRAY_BASE,
+  type LeafStyle,
+} from './leaftex';
 import {
   cross,
   GOLDEN,
@@ -110,6 +116,16 @@ const SIDES: [number, number, number][] = [
   [0.015, 4, 4],
   [0, 3, 3],
 ];
+/** The same for the near trees' fine shapes (trees/refine.ts), LOD0 only: a round trunk. */
+const FINE_SIDES: [number, number][] = [
+  [0.1, 12],
+  [0.06, 8],
+  [0.03, 6],
+  [0.015, 4],
+  [0, 3],
+];
+/** How far a fine trunk stays fluted above its root flare (share of its radius). */
+const FLUTES = 0.045;
 
 /** Young shoots' bark (`bark.twig` overrides) and the radii (m) over which it turns to the grown bark. */
 const TWIG_BARK = '#4d4239';
@@ -337,6 +353,8 @@ interface TubeStyle {
   continued: boolean;
   /** It starts a limb on a drawn parent of this radius (a collar); 0 = none. */
   collar: number;
+  /** Its section all along (share of its radius, as the root's lobes): 0 = round. */
+  flutes: number;
 }
 
 /** Bark colours: young shoots' bark to the grown one by radius, and the trunk's foot below its height. */
@@ -384,7 +402,7 @@ function tube(
         madd(s.start, d, h * t),
         at((h * t) / length) * (1 + (ROOT_FLARE - 1) * f),
         h * t,
-        ROOT_LOBES[0] * f,
+        ROOT_LOBES[0] * f + st.flutes * (1 - f),
       ]);
     }
   } else if (st.collar > 0) {
@@ -397,15 +415,20 @@ function tube(
       0,
     ]);
     rings.push([madd(s.start, d, h), at(h / length), h, 0]);
-  } else rings.push([s.start, s.r0, 0, 0]);
+  } else rings.push([s.start, s.r0, 0, st.flutes]);
   if (st.continued) {
     // Overlap into the next segment: no gap on the outside of a bend. The overlap narrows to OVERLAP_TIP of the end
     // radius, so it sits inside the next segment instead of on its surface (no z-fighting, trees/Drawing.md#depth).
     // A twig's gap is under a pixel: no overlap, a third fewer triangles.
-    rings.push([s.end, s.r1, length, 0]);
+    rings.push([s.end, s.r1, length, st.flutes]);
     if (s.r1 >= OVERLAP_MIN) {
       const over = Math.min(s.r1 * 0.6, length * 0.5);
-      rings.push([madd(s.end, d, over), s.r1 * OVERLAP_TIP, length + over, 0]);
+      rings.push([
+        madd(s.end, d, over),
+        s.r1 * OVERLAP_TIP,
+        length + over,
+        st.flutes,
+      ]);
     }
   } else rings.push([s.end, s.r1 * 0.35, length, 0]);
   const sides = st.sides;
@@ -524,6 +547,7 @@ function branches(
   twig: number,
   cr: Crown,
   wd: WindData,
+  limbOrder: number,
 ): { levels: [MeshData, MeshData]; segments: [number, number]; tris: number } {
   const bc: BarkColors = {
     bark: hexToLinear(def.bark.color),
@@ -536,12 +560,15 @@ function branches(
   const shade = def.shade ?? 0;
   const segs = sk.segments;
   const sides = (lod: number, r: number) =>
-    SIDES.find((e) => r >= e[0])![lod + 1];
+    def.fine && lod === 0
+      ? FINE_SIDES.find((e) => r >= e[0])![1]
+      : SIDES.find((e) => r >= e[0])![lod + 1];
   // LOD1 starts where a tree is 7 % of the screen high: a limb under 1 / 120 of its height is under a pixel wide there.
   const limb = sk.height / LOD1_LIMB_DIV;
   const in0 = segs.map((s) => s.r0 >= twig);
   const in1 = segs.map(
-    (s, i) => in0[i] && (s.order === 0 || (s.order === 1 && s.r0 >= limb)),
+    (s, i) =>
+      in0[i] && (s.order === 0 || (s.order <= limbOrder && s.r0 >= limb)),
   );
   // A segment's continuation: the next one of its branch, else (a fork whose shoots all start new branches) its
   // thickest child, so the wood runs on into it instead of ending in a point under a ring of collars.
@@ -579,6 +606,7 @@ function branches(
         p && p.branch !== s.branch && drawn[s.parent] && next[s.parent] !== i
           ? p.r1
           : 0,
+      flutes: def.fine && lod === 0 && s.order === 0 ? FLUTES : 0,
     });
     tube(b0, sk, i, style(0, in0), bc, def.bark.tiling, cr, wd, shade);
     n0++;
@@ -670,8 +698,13 @@ const SPRAY_GROW = 1.15;
 const SPRAY_SPLAY = 0.55;
 const SPRAY_DROOP = 0.18;
 
-/** The way the spray of leaf point `l` grows: along its twig, splayed round it, drooping. */
-function sprayHeading(l: LeafPoint, jitter: number): V3 {
+/** How far a conifer's flat bough hangs below its limb's line: a pine's shoots turn up. */
+const BOUGH_DROOP = { fir: 0.12, bough: -0.22, whitepine: -0.12 };
+
+/** The way the spray of leaf point `l` grows: along its twig, splayed round it, drooping; a bough along its limb. */
+function sprayHeading(l: LeafPoint, jitter: number, leaf: LeafStyle): V3 {
+  if (leaf === 'fir' || leaf === 'bough' || leaf === 'whitepine')
+    return norm([l.heading[0], l.heading[1] - BOUGH_DROOP[leaf], l.heading[2]]);
   const left = cross(l.heading, l.up);
   const phi = l.index * GOLDEN + jitter * 0.9;
   const side = madd(scale(l.up, tcos(phi)), left, tsin(phi));
@@ -724,12 +757,15 @@ function sprites(
     // Size from the cluster: the finer the branch it hangs on, the smaller the bunch.
     const size =
       def.foliage.spriteSize *
+      (l.size ?? 1) *
       grow *
       (0.8 + 0.4 * r(2)) *
       (l.order <= 1 ? 1.15 : 1) *
       (atlas.aligned ? SPRAY_GROW * atlas.grow : 1);
     // A spray grows along its heading from the twig; a round burst has none.
-    const heading = atlas.aligned ? sprayHeading(l, r(3) - 0.5) : null;
+    const heading = atlas.aligned
+      ? sprayHeading(l, r(3) - 0.5, def.foliage.leaf)
+      : null;
     // Needle bursts sit along the twig behind its tip; a spray's stem starts on its leaf point and grows out; bunches
     // around it.
     const centre = heading
@@ -789,6 +825,8 @@ export function buildMeshes(
   sk: Skeleton,
   def: SpeciesDef,
   seed: number,
+  /** Branch orders LOD1 keeps where they are thick enough: the open crown of a fine tree shows its second. */
+  limbOrder = 1,
 ): VariantMeshes {
   const cr = fitCrown(sk, def.foliage.spriteSize);
   const wd = windData(sk, seed);
@@ -812,10 +850,10 @@ export function buildMeshes(
   );
   // Branch cap: thicker twigs drop out until LOD0 fits (deterministic, the levels still nest).
   let twig = def.twigRadius;
-  let br = branches(sk, def, twig, cr, wd);
+  let br = branches(sk, def, twig, cr, wd, limbOrder);
   while (br.tris > def.maxBranchTriangles) {
-    twig *= 1.2;
-    br = branches(sk, def, twig, cr, wd);
+    twig *= def.fine ? 1.08 : 1.2;
+    br = branches(sk, def, twig, cr, wd, limbOrder);
   }
   const sp = sprites(sk, def, seed, cr, wd, colors);
 

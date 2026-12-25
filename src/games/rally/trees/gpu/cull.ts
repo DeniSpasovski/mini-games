@@ -21,8 +21,8 @@ import { treeUniforms } from '../materials';
 import {
   FOREST_REACH,
   IMPOSTOR_FROM,
-  NEAR_SPRITES,
   ROAD_REACH,
+  type Reach,
 } from '../species';
 import type { ForestBuffers } from './forest';
 import {
@@ -104,6 +104,12 @@ export class CullView {
   }
 }
 
+/** Crowns nearer than this (m) draw as near sprites; drawn a piece at a time (pieces.ts), out to where thinning ends. */
+export const nearOf = (road: N, pieces: boolean): N => {
+  const of = (r: Reach) => float(pieces ? r.full + r.ramp : r.near);
+  return road.select(of(ROAD_REACH), of(FOREST_REACH));
+};
+
 const num = (u: { value: unknown }): N => reference('value', 'float', u);
 
 /**
@@ -116,7 +122,7 @@ export function cullPasses(
   dt: N,
   main: CullView,
   shadows: CullView[],
-  opts: { cut: N },
+  opts: { cut: N; pieces: boolean },
 ): ComputeNode[] {
   const reset = Fn(() => {
     const at: N = instanceIndex.mul(5).toVar();
@@ -175,17 +181,19 @@ export function cullPasses(
     const emitPart = (part: number, role: number): void =>
       emit(variant.mul(MAIN_PARTS).add(part), first.add(count.mul(part)), role);
 
-    // --- shadow casters: LOD1 wood + the crown proxy, whatever level is drawn (trees/Lod.md#shadows)
+    // --- shadow casters: LOD1 wood + the crown proxy, whatever level is drawn and however near (trees/Lod.md#shadows)
     const lit: N = shadows
       .map((v) => v.inside(centre, reach))
       .reduce((p: N, q: N) => p.or(q));
     If(ground.lessThan(shadowD).and(lit), () => {
-      for (const part of [SHADOW_WOOD, SHADOW_CROWN])
+      const cast = (part: number): void =>
         emit(
           variant.mul(SHADOW_PARTS).add(b.shadowSlot + part),
           uint(lists.w).add(count.mul(part)),
           SOLID,
         );
+      cast(SHADOW_WOOD);
+      cast(SHADOW_CROWN);
     });
 
     // --- level and fade
@@ -323,9 +331,10 @@ export function cullPasses(
           rule.z.div(h).log().div(rule.z.div(rule.y).log()).clamp(0, 1),
           0,
         );
+      const own: N = b.shapes.element(variant.mul(SHAPE_ROWS).add(3)).toVar();
       const keep: N = mix(
-        float(NEAR_SPRITES),
-        mix(farShare.x, farShare.y, f),
+        own.z,
+        mix(farShare.x, farShare.y, f).mul(own.y),
         smoothstep(full, full.add(ramp), dist),
       );
       b.state.element(id).assign(
@@ -358,10 +367,7 @@ export function cullPasses(
               ).Else(() => emit(...shared(IMPOSTOR_NEAR), role));
           });
       };
-      const near: N = road.select(
-        float(ROAD_REACH.near),
-        float(FOREST_REACH.near),
-      );
+      const near = nearOf(road, opts.pieces);
       const sprites = (role: number): void => {
         If(dist.lessThan(near), () => emitPart(NEAR, role))
           .ElseIf(dist.lessThan(full.add(ramp)), () => emitPart(MID, role))
