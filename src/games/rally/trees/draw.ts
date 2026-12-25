@@ -289,6 +289,8 @@ export function createTrees(
 export interface TreeRendererOptions {
   /** Divides every threshold (quality preset x draw distance option): higher = finer levels further away. */
   lodScale: number;
+  /** Share of the canvas's height the picture is drawn at (a render scale without a resize; unset: all of it). */
+  viewScale?: number;
   /** Nothing is drawn further than this (m): the streamed terrain's view distance. */
   maxDistance: number;
   /**

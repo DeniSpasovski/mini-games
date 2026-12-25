@@ -813,7 +813,7 @@ export class GpuTrees implements Trees {
       view.set(cam, false);
     });
     if (this.stale) this.write();
-    this.pieces?.set(this.renderer);
+    this.pieces?.set(this.renderer, this.opts.viewScale);
     void this.renderer.compute(this.passes);
     // (the pass has seen them empty: their next trees start afresh)
     this.places.passed();

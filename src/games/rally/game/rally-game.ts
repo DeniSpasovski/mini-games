@@ -1223,6 +1223,7 @@ export class RallyGame {
     this.scaledView =
       SCALE_VIEWPORT && !!(this.post?.effects || this.post?.scalesAlone);
     this.post?.setScale(this.scaledView ? scale : 1);
+    this.trees.setOptions({ viewScale: this.scaledView ? scale : 1 });
     const ratio =
       Math.min(window.devicePixelRatio, this.opts.quality.maxPixelRatio) *
       (this.scaledView ? 1 : scale);
