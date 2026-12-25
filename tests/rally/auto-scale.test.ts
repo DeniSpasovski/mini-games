@@ -50,6 +50,14 @@ describe('render scale Auto', () => {
     expect(seen.length).toBeLessThanOrEqual(7);
   });
 
+  test('a road that gets harder right after a step down does not make it look useless', () => {
+    for (const harder of [22, 24, 27]) {
+      const { seen, ms } = drive((t) => (t < 2.2 ? 18 : harder), 60);
+      expect(seen[seen.length - 1]).toBeLessThan(0.9);
+      expect(ms).toBeLessThan(16.7);
+    }
+  });
+
   test('time that passes with no frame timed (paused, photo mode) counts for nothing', () => {
     const auto = new AutoScale();
     let t = 0;
