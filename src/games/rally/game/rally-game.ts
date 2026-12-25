@@ -156,6 +156,7 @@ import { TyreMarks } from './tyre-marks';
 import { Hud } from './hud';
 import { InputController, type InputAction } from './input';
 import { PAD_STEER_LABELS } from './pad-steering';
+import { AutoScale, keepAutoScale, lastAutoScale } from './auto-scale';
 import {
   BLOOM_MIX,
   MOTION_SHUTTER,
@@ -242,8 +243,6 @@ const FAKE_TREES_FROM = 250;
 /** Side roads that did not load with the stage are built when the camera is this close (m): in a race, in free drive. */
 const FAR_ROADS_RACE = 250;
 const FAR_ROADS_FREE = 1200;
-/** Render scale Auto's steps (`RallyGame.adaptScale`): full down to the 50 % option. */
-const SCALE_STEPS = [1, 0.92, 0.85, 0.77, 0.7, 0.6, 0.5];
 /** A gantry clock is redrawn only while the camera is this close to it (m): each redraw uploads a texture. */
 const CLOCK_NEAR = 400;
 
@@ -1178,8 +1177,13 @@ export class RallyGame {
       this.trees.setOptions({ lodScale: treeLodScale });
     // Render scale: fewer pixels on a sharp screen. Auto keeps its current step (`adaptScale`).
     this.autoScale = s.renderScale === 'auto';
-    if (!this.autoScale || old.renderScale !== 'auto')
+    if (!this.autoScale) {
+      this.auto = null;
       this.setRenderScale(RENDER_SCALE[s.renderScale]);
+    } else if (!this.auto) {
+      this.auto = new AutoScale(lastAutoScale(this.fullPixels()));
+      this.setRenderScale(this.auto.scale);
+    }
     // Bloom / AO / motion blur (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
     if (old.bloom !== s.bloom) this.post?.set({ day: BLOOM_MIX[s.bloom] });
     if (old.ambientOcclusion !== s.ambientOcclusion)
@@ -1198,15 +1202,10 @@ export class RallyGame {
   private scaledView = false;
   /** Render scale option Auto (`adaptScale`). */
   private autoScale = false;
-  /** Auto render scale: GPU time queries in flight, smoothed GPU ms of a frame, when the scale last changed. */
+  private auto: AutoScale | null = null;
+  /** Auto render scale: GPU time queries in flight, smoothed GPU ms of a frame. */
   private gpuQueries: WebGLQuery[] = [];
   private gpuMs = 0;
-  private scaleSince = 0;
-  /** GPU ms when Auto last stepped down: a further step needs that one to have paid off. */
-  private stepGpuMs = Infinity;
-  /** Auto waits this long with headroom before stepping up (ms): doubles each time a step up is undone within 10 s. */
-  private upWait = 15000;
-  private lastUp = -Infinity;
   private gpuTimer:
     { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null | undefined;
   /** The WebGPU renderer's timer in place of `gpuTimer`, and its frames not read back yet. */
@@ -1260,13 +1259,8 @@ export class RallyGame {
   }
 
   /**
-   * Render scale Auto: one step down (SCALE_STEPS) when the GPU's frame time passes 85 % of the time between frames
-   * for 3 s, one step back up after `upWait` (15 s, longer after each step up that did not hold) with it under 60 %:
-   * each step resizes the canvas and its render targets (a
-   * hitch of its own), so it moves rarely. A CPU-bound frame (most of ours) keeps full
-   * resolution: fewer pixels would not make it faster, only blurrier. No further step down when the last one saved
-   * under 5 % (shadow maps and geometry do not shrink with the pixels). Called before the frame renders: a resize
-   * clears the canvas, and one after the render showed a black frame.
+   * Render scale Auto (game/auto-scale.ts). Called before the frame renders: a resize clears the canvas, and one after the
+   * render showed a black frame.
    */
   private adaptScale(now: number): void {
     const gl = glOf(this.renderer);
@@ -1285,31 +1279,21 @@ export class RallyGame {
       }
       gl.deleteQuery(q);
     }
-    if (!this.gpuMs) return;
-    const budget = this.frameInterval * 0.85;
-    const since = now - this.scaleSince;
-    const i = SCALE_STEPS.indexOf(this.renderScale);
-    let next = this.renderScale;
-    if (
-      this.gpuMs > budget &&
-      since > 3000 &&
-      this.gpuMs < this.stepGpuMs * 0.95
-    ) {
-      next = SCALE_STEPS[Math.min(SCALE_STEPS.length - 1, i + 1)];
-      if (next !== this.renderScale) {
-        this.stepGpuMs = this.gpuMs;
-        // The step up did not hold: wait longer before the next try (up and down every 20 s was two hitches each).
-        if (now - this.lastUp < 10000)
-          this.upWait = Math.min(240000, this.upWait * 2);
-      }
-    } else if (this.gpuMs < budget * 0.6 && since > this.upWait) {
-      next = SCALE_STEPS[Math.max(0, i - 1)];
-      this.stepGpuMs = Infinity;
-      this.lastUp = now;
-    }
-    if (next === this.renderScale) return;
-    this.setRenderScale(next);
-    this.scaleSince = now;
+    if (!this.gpuMs || !this.auto) return;
+    const scale = this.auto.next(now, this.gpuMs);
+    if (scale === this.renderScale) return;
+    this.setRenderScale(scale);
+    keepAutoScale(scale, this.fullPixels());
+  }
+
+  /** The canvas's pixels at full render scale. */
+  private fullPixels(): number {
+    const { x: w, y: h } = this.renderer.getSize(new Vector2());
+    const ratio = Math.min(
+      window.devicePixelRatio,
+      this.opts.quality.maxPixelRatio,
+    );
+    return Math.max(1, w * h * ratio * ratio);
   }
 
   private gpuTook(ms: number): void {
