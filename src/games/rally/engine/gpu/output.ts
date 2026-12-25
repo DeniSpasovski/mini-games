@@ -13,6 +13,7 @@ import {
   applyFog,
   applyHaze,
   applyPlants,
+  applyTreeLook,
   type F,
   type V3,
   type V4,
@@ -102,8 +103,8 @@ export interface Fogged {
   depth?: F;
   /** Dust: its fog is laid before the tone mapping. */
   first?: boolean;
-  /** A plant, or land that can be green: `?plants=1` takes colour off it (`applyPlants`). */
-  plant?: 'leaf' | 'land';
+  /** A plant, or land that can be green: `?plants=1` takes colour off it (`applyPlants`). A tree's leaves: `applyTreeLook`. */
+  plant?: 'leaf' | 'land' | 'tree';
 }
 
 const done = new WeakSet<Material>();
@@ -137,6 +138,7 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
     };
     if (fog?.first) lay();
     if (hazed) {
+      if (fog?.plant === 'tree') set(applyTreeLook(rgb()));
       if (fog?.plant) set(applyPlants(rgb(), fog.plant === 'land'));
       if (on) set(applyHaze(rgb(), at, depth, fog.additive));
     }
