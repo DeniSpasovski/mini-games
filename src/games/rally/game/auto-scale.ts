@@ -13,8 +13,10 @@ const FIXED = 0.15;
 const DOWN_WAIT = 2000;
 const UP_WAIT = 12000;
 const UP_WAIT_MAX = 240000;
-/** A step down is judged after this long; one that did not help is taken back, and the next waits this long (longer each time). */
-const JUDGED = 1000;
+/** A step down has this long to show that it helped; one that did not help is taken back, and the next waits this long (longer each time). */
+const JUDGED = 3000;
+/** Taken back, it is looked at once more after this long: did the frame get dearer again, the step did help. */
+const CHECKED = 1000;
 const USELESS = 120000;
 /** No frame timed for this long (paused, photo mode): what was seen before says nothing now. */
 const GAP = 500;
@@ -36,6 +38,9 @@ export class AutoScale {
   private before = Infinity;
   private wentDown = -Infinity;
   private judged = true;
+  /** What a frame took when the step was taken back, and when that is looked at. */
+  private low = Infinity;
+  private checkAt = Infinity;
   /** It saved next to nothing: no further one before this time. */
   private uselessUntil = -Infinity;
   private uselessFor = USELESS;
@@ -47,6 +52,7 @@ export class AutoScale {
     if (now - this.last > GAP) {
       this.lateSince = this.roomSince = Number.NaN;
       if (!this.judged) this.wentDown = now;
+      this.checkAt = Infinity;
     }
     this.last = now;
     const at = (s: number) =>
@@ -54,17 +60,29 @@ export class AutoScale {
     const best =
       SCALE_STEPS.find((s) => at(s) <= AIM) ??
       SCALE_STEPS[SCALE_STEPS.length - 1];
-    // (soon after the step: later on the road itself costs more or less)
-    if (!this.judged && now - this.wentDown >= JUDGED) {
+    // (the road itself costs more or less from one second to the next: a step that helped shows it at some point)
+    const since = now - this.wentDown;
+    if (!this.judged && since > 500 && ms <= this.before * 0.97) {
       this.judged = true;
-      if (ms > this.before * 0.97) {
-        this.uselessUntil = now + this.uselessFor;
-        this.uselessFor *= 2;
-        return (this.scale = this.from);
-      }
       this.uselessFor = USELESS;
+    } else if (!this.judged && since >= JUDGED) {
+      this.judged = true;
+      this.uselessUntil = now + this.uselessFor;
+      this.uselessFor *= 2;
+      this.low = ms;
+      this.checkAt = now + CHECKED;
+      this.lateSince = this.roomSince = Number.NaN;
+      return (this.scale = this.from);
     }
-    const late = ms > LATE && best < this.scale && now >= this.uselessUntil;
+    if (now >= this.checkAt) {
+      this.checkAt = Infinity;
+      if (ms > this.low * 1.06) {
+        this.uselessUntil = -Infinity;
+        this.uselessFor = USELESS;
+      }
+    }
+    const late =
+      ms > LATE && best < this.scale && this.judged && now >= this.uselessUntil;
     const room = best > this.scale;
     if (!late) this.lateSince = Number.NaN;
     else if (Number.isNaN(this.lateSince)) this.lateSince = now;
@@ -77,6 +95,7 @@ export class AutoScale {
       this.from = this.scale;
       this.wentDown = now;
       this.judged = false;
+      this.checkAt = Infinity;
     } else if (now - this.roomSince >= this.upWait) {
       this.judged = true;
       this.wentUp = now;
