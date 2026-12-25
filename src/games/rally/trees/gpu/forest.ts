@@ -55,6 +55,7 @@ import {
   MAX_TREES,
   MID,
   NEAR,
+  FAR_ORDER,
   PREPASS_ORDER,
   ROADSIDE,
   RULE_ROWS,
@@ -558,6 +559,7 @@ export class GpuTrees implements Trees {
         `leaves ${style} far`,
         quads.draws(args, far),
         leafNode(source, leaf, false, shape),
+        { order: FAR_ORDER },
       );
     }
 
@@ -588,7 +590,7 @@ export class GpuTrees implements Trees {
           p ? 'impostors far' : 'impostors',
           g,
           impostorNode(source, this.library.impostors!.atlas, p === 1),
-          { receive: false },
+          { receive: false, order: p ? FAR_ORDER : 0 },
         );
       });
   }
