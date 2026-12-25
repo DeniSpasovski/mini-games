@@ -268,8 +268,9 @@ function worldShading(node: NodeMaterial, cast: boolean): void {
 function plantOf(
   defs: Record<string, unknown>,
   node: NodeMaterial,
-): 'leaf' | 'land' | undefined {
+): 'leaf' | 'land' | 'tree' | undefined {
   if ('RALLY_TURF' in defs || 'HZ_LAND' in defs) return 'land';
+  if ('TREE_SPRITE' in defs || 'TREE_IMPOSTOR' in defs) return 'tree';
   const leaf = 'RALLY_FOLIAGE' in defs || 'RALLY_LEAVES' in defs;
   return leaf || node.userData.plant ? 'leaf' : undefined;
 }
