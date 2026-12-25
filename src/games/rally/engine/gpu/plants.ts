@@ -553,15 +553,20 @@ export class PlantStems {
     all.add(this);
   }
 
-  draw(r: WebGPURenderer, camera: Camera): void {
+  /** True: its texture is another one now. */
+  draw(r: WebGPURenderer, camera: Camera): boolean {
     const was = r.getRenderTarget();
-    const { width: w, height: h } = was
-      ? { width: was.viewport.z, height: was.viewport.w }
-      : r.getDrawingBufferSize(this.size as never);
-    this.size.set(Math.ceil(w * SHARE.x), Math.ceil(h * SHARE.y));
-    if (this.target.width !== this.size.x || this.target.height !== this.size.y)
-      this.target.setSize(this.size.x, this.size.y);
-    this.u.uPlStems.value.set(this.size.x - 1, this.size.y - 1);
+    const { target } = this;
+    const full = was ?? r.getDrawingBufferSize(this.size as never);
+    const [fw, fh] = 'x' in full ? [full.x, full.y] : [full.width, full.height];
+    const { width, height } = target;
+    target.setSize(Math.ceil(fw * SHARE.x), Math.ceil(fh * SHARE.y));
+    const resized = target.width !== width || target.height !== height;
+    // (a render scale draws into a part of it)
+    const w = Math.ceil((was ? was.viewport.z : fw) * SHARE.x);
+    const h = Math.ceil((was ? was.viewport.w : fh) * SHARE.y);
+    target.viewport.set(0, 0, w, h);
+    this.u.uPlStems.value.set(w - 1, h - 1);
     const { autoClear } = r;
     const alpha = r.getClearAlpha();
     r.getClearColor(clear as never);
@@ -572,6 +577,7 @@ export class PlantStems {
     r.setRenderTarget(was);
     r.autoClear = autoClear;
     r.setClearColor(clear, alpha);
+    return resized;
   }
 
   /** The plants of the world whose picture is `scene`. */

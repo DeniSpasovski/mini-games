@@ -212,7 +212,7 @@ class RallyRenderer extends WebGPURenderer {
       !scene.overrideMaterial &&
       !this.getRenderObjectFunction()
     )
-      PlantStems.of(scene)?.draw(this, camera);
+      if (PlantStems.of(scene)?.draw(this, camera)) this.unchanged?.rebind();
     // A plain background is cleared to, past any shader: encoded as the picture is.
     const back = scene.background as Color | null;
     const plain = back?.isColor && isScreen(this) ? back : null;
