@@ -38,6 +38,7 @@ import {
   paintedGores,
   islandRings,
   aerialLines,
+  cornerLines,
   paintedMedians,
   stageLines,
   turnArrows,
@@ -200,6 +201,7 @@ export function* drawNetwork(
     // (none where the map lists its marked crossings, `zebras`)
     if ((!j.mouth || j.mouth.host) && !net.zebras.length)
       crossings(net, field, j, tiles);
+    cornerLines(field, j, tiles);
     if (++n % 20 === 0) yield;
   }
   if (net.worn)

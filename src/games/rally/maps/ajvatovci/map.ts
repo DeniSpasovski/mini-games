@@ -366,6 +366,9 @@ const canalGrowth = (): ScatterRule[] => {
 /** A dirt lane is paved for its last metres on the stage road (m): no mud, no loose stones on it. */
 const STAGE_APRON = 24;
 
+/** A trodden trail. */
+const TRAIL = { width: 1.4, paved: [0, 0] as [number, number], kind: 'path' };
+
 /**
  * Village lanes that are not as the open data has them, by the point theirs start at there.
  * - `pts`: their first points, then its own from point `from` on. The lane from the northwest comes in to the main one
@@ -373,12 +376,14 @@ const STAGE_APRON = 24;
  *   beside it, up to a metre above it.
  * - `dirt`: unpaved, this wide, but for its first and last metres (`paved`: its mouth on the stage road, or the paved
  *   lane it carries on). The data says nothing about it; v1 had them all in asphalt.
+ * - `trail`: a foot trail for its first metres.
  */
 const VILLAGE_LANES: {
   start: [number, number];
   pts?: number[];
   from?: number;
   dirt?: { width: number; paved: [number, number]; kind?: string };
+  trail?: number;
 }[] = [
   {
     start: [1055.4, -276.1],
@@ -398,6 +403,11 @@ const VILLAGE_LANES: {
   { start: [1037.5, -290.2], dirt: { width: 4, paved: [0, 0] } },
   { start: [1056, -135.2], dirt: { width: 3.5, paved: [STAGE_APRON, 0] } },
   { start: [1304.8, -243.7], dirt: { width: 3.5, paved: [0, STAGE_APRON] } },
+  // The lane along the canal south of the cemetery, and the village street that ends across the water from it: gravel, and
+  // only a foot trail through the trees between them (the data has a road bridge there).
+  { start: [196.8, 2353], dirt: { width: 4, paved: [0, 0] } },
+  { start: [204.8, 2364.7], dirt: TRAIL },
+  { start: [198.4, 2370.8], dirt: { width: 5, paved: [0, 0] }, trail: 43 },
   {
     start: [1120.1, -284.1],
     pts: [1120.1, -284.1, 1127, -288.4, 1151.5, -299.2, 1153.8, -302.2],
@@ -438,15 +448,19 @@ const villageLane = (p: PathDef): PathDef[] => {
   let length = 0;
   for (let i = 2; i < pts.length; i += 2)
     length += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+  const { trail = 0 } = lane;
   const [a, b] = [dirt.paved[0], length - dirt.paved[1]];
+  const unpaved = ({ width, kind }: typeof dirt, part: number[]): PathDef => ({
+    ...p,
+    kind: kind ?? p.kind,
+    surface: 'dirt',
+    width,
+    bridge: false,
+    pts: part,
+  });
   return [
-    {
-      ...p,
-      kind: dirt.kind ?? p.kind,
-      surface: 'dirt',
-      width: dirt.width,
-      pts: between(pts, a, b),
-    },
+    ...(trail ? [unpaved(TRAIL, between(pts, 0, trail))] : []),
+    unpaved(dirt, between(pts, a + trail, b)),
     ...[between(pts, 0, a), between(pts, b, length)]
       .filter((q) => q.length)
       .map((q) => ({ ...p, pts: q })),
@@ -460,6 +474,55 @@ const within = ([x0, z0, x1, z1]: number[], x: number, z: number) =>
   x >= x0 && x <= x1 && z >= z0 && z <= z1;
 const rect = ([x0, z0, x1, z1]: number[]) => [x0, z0, x1, z0, x1, z1, x0, z1];
 
+/**
+ * The two junctions at the ends of the road over the A2 in the west (x, z), as on the aerial: wide corners, white edge
+ * lines all round. The data has the whole road between them as the bridge, it stands on fill for its first and last metres.
+ */
+const OVERPASS: [number, number][] = [
+  [-3429.4, 782.8],
+  [-3395, 876.8],
+];
+const OVERPASS_ROAD = 7.5;
+const OVERPASS_CORNER = 15;
+/** Its fill at the north and the south end (m). */
+const OVERPASS_FILL = [25, 23];
+const atOverpass = (pts: number[]): boolean =>
+  OVERPASS.some(([x, z]) =>
+    [0, pts.length - 2].some((i) => Math.hypot(pts[i] - x, pts[i + 1] - z) < 1),
+  );
+
+/** A road at `OVERPASS`, in its true width; the bridge in three. */
+function overpassRoad(p: PathDef): PathDef[] {
+  if (p.kind.startsWith('motorway') || !atOverpass(p.pts)) return [p];
+  const road = { ...p, width: OVERPASS_ROAD };
+  if (!p.bridge) return [road];
+  const length = Math.hypot(p.pts[2] - p.pts[0], p.pts[3] - p.pts[1]);
+  const [a, b] = [OVERPASS_FILL[0], length - OVERPASS_FILL[1]];
+  const { bridge: _bridge, layer: _layer, ...ground } = road;
+  return [
+    { ...ground, pts: between(p.pts, 0, a) },
+    { ...road, pts: between(p.pts, a, b) },
+    { ...ground, pts: between(p.pts, b, length) },
+  ];
+}
+
+/** Willows and scrub over the canal round the foot trail's crossing (aerial photo): asset, x, z, scale, turn. */
+const CANAL_TRAIL_GROWTH: [string, number, number, number, number][] = [
+  ['willow_tree', 188.4, 2362.7, 1.0, 0],
+  ['scrub_bush', 191.3, 2364.8, 1.3, 67],
+  ['scrub_bush', 194.0, 2367.8, 1.5, 134],
+  ['willow_tree', 199.3, 2375.5, 0.9, 201],
+  ['scrub_bush', 201.5, 2377.0, 1.5, 268],
+  ['scrub_bush', 203.1, 2380.1, 1.3, 335],
+  ['willow_tree', 204.9, 2383.8, 1.1, 42],
+  ['scrub_bush', 207.4, 2386.8, 1.4, 109],
+  ['willow_tree', 209.2, 2392.6, 0.95, 176],
+  ['scrub_bush', 211.8, 2396.9, 1.5, 243],
+  ['scrub_bush', 192.5, 2357.4, 1.1, 310],
+  ['scrub_bush', 209.3, 2377.8, 1.2, 17],
+  ['willow_tree', 213.9, 2386.1, 0.9, 84],
+];
+
 /** The baked roads, as far out as the map has any (`limits.ts`). */
 /** The church's gate at the finish: its forecourt is modelled (`hilltop/`), over two short lanes along the wall. */
 const CHURCH_GATE = [1510, -560, 1542, -540];
@@ -469,7 +532,8 @@ const ROADS = motorwayPaths(data.paths as PathDef[])
       ? { ...p, modelled: true }
       : p,
   )
-  .flatMap(insideLimits);
+  .flatMap(insideLimits)
+  .flatMap(overpassRoad);
 
 export const ajvatovciBase: MapDef = {
   ...info,
@@ -1188,6 +1252,15 @@ export const ajvatovciBase: MapDef = {
     // The bale of the corner rule (roadside above) that stands in the mouth of the side road joined in `paths`:
     // the rule drops solids on a road, so it is placed by hand to keep the way straight on blocked.
     { asset: 'hay_bale_square', along: 3703.5, lateral: -4.6, variant: 0 },
+    ...CANAL_TRAIL_GROWTH.map(([asset, x, z, scale, rotY], i) => ({
+      asset,
+      x,
+      z,
+      scale,
+      rotY,
+      variant: 0,
+      treeNumber: 0x50000000 + i,
+    })),
   ],
 };
 
@@ -1470,6 +1543,13 @@ const slipRoads = edges
     material: 'road_tarmac',
   }));
 
+/** On the road over the A2 or one of those it meets there (`OVERPASS`). */
+const onOverpassRoad = (pts: number[]): boolean => {
+  const [x, z] = [pts[0] + pts[2], pts[1] + pts[3]].map((v) => v / 2);
+  const p = v1PathAt(x, z, 1, 'tarmac');
+  return p?.width === OVERPASS_ROAD;
+};
+
 /** How far along the stage road (x, z) lies, a node of the network's on its middle (m; -1 off it). */
 function stageStation(x: number, z: number): number {
   const line = data.route as [number, number][];
@@ -1577,7 +1657,15 @@ export const ajvatovciMap: MapDef = {
               ? [{ op: 'setTemplate', edge: e.id, template: 'mk_main_street' }]
               : [],
       ),
+      ...edges.flatMap((e): NetworkPatch[] =>
+        !isMotorway(e) && onOverpassRoad(e.pts)
+          ? [{ op: 'setTemplate', edge: e.id, template: 'mk_overpass_road' }]
+          : [],
+      ),
+      // (Ilinden's main street along the drain has none: grass verges on the aerial; the drain's bank came through it)
+      { op: 'setSidewalk', edge: '238296543.0', sides: 'no' },
     ],
+    sweepingCorners: OVERPASS.map(([x, z]) => [x, z, OVERPASS_CORNER]),
     // (its stage road is drawn by the network too, on the v1 heights)
     stageOnNetwork: true,
     streetAhead: true,

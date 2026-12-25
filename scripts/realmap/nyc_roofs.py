@@ -5,7 +5,8 @@ the city's records do not give a roof's shape and its 3-D model has flat blocks 
 
 Reads lots.json and the public point cloud (`survey.lidar.ept`; tiles cached under sources/maps/<id>/nyc-buildings/),
 writes <folder>/roofs.json: the houses with a flat roof, and for the pitched ones their walls and roof planes (gable
-with hips, `village_roofs.best_roof`; attached houses share one roof where it fits) in decimetres like shapes3d.json. Ids on the command line only print their fits.
+with hips and dormers, `village_roofs.best_roof`; attached houses share one roof where it fits) in decimetres like
+shapes3d.json. Ids on the command line only print their fits.
 """
 
 import copy
@@ -29,6 +30,8 @@ from village_roofs import best_roof, envelope, surfaces
 # Buildings drawn as houses (period-building.ts PERIOD_DRAWN, m from the stage).
 WITHIN = 160
 CELL = 0.5
+# The tallest front taken for a dormer (m).
+DORMER_RISE = 2.6
 # Roof overhang past the walls (m).
 EAVE = 0.25
 R = 6378137.0
@@ -161,7 +164,7 @@ def measure(foot, near):
     slope = float(np.mean(np.array([math.hypot(p, q) for _, p, q in roof.planes])[planes.argmin(0)]))
     eave, top = float(heights.min()), float(max(heights.max(), planes.min(0).max()))
     stats |= {'on': on, 'slope': slope, 'eave': eave, 'top': top, 'hips': len(hips)}
-    return stats, (f, roof)
+    return stats, (f, roof, dormers)
 
 
 def local_frame(f, poly):
@@ -188,8 +191,9 @@ def level(f, roof):
     return out
 
 
-def pieces(f, roof, foot, others, centre):
-    """The walls and roof planes of the house on `foot` under `roof`, for roofs.json: decimetres from `centre`."""
+def pieces(f, roof, dormers, foot, others, centre):
+    """The walls, roof planes and dormers of the house on `foot` under `roof`, for roofs.json: decimetres from
+    `centre`. A dormer is its front and its two cheeks; its own roof is among the roof planes."""
     # The roof overhangs the walls, except into a neighbour.
     over = foot.buffer(EAVE, join_style='mitre')
     if others is not None:
@@ -198,7 +202,13 @@ def pieces(f, roof, foot, others, centre):
     own = copy.copy(f)
     own.poly = local_frame(f, largest(over))
     around = local_frame(f, foot)
-    walls, _, roofs, _ = surfaces(own, roof, [], 0.0, around, None)
+    # (under a shared roof each house takes the dormers that stand on it)
+    mine = [
+        d
+        for d in dormers
+        if around.contains(Point((d['a'] + d['b']) / 2, roof.ridge + d['side'] * d['front'] * 0.75))
+    ]
+    walls, _, roofs, made = surfaces(own, roof, mine, 0.0, around, None)
 
     def local(p, drop=0.0):
         # To the centimetre, and the walls end just under the roof: rounded coarser, their tops show through it.
@@ -208,17 +218,37 @@ def pieces(f, roof, foot, others, centre):
             for v in (x - centre[0], z - centre[1], h - drop if h > 0.5 else h)
         ]
 
-    # Every wall wound to face out of the house (the game takes a face's side from its winding).
-    out_walls = []
-    for w in walls:
+    def facing(w):
+        """The wall's middle and its unit normal, x z."""
         p = np.array([[q[0], q[2], q[1]] for q in w])  # x, up, z
         nx = sum((a[1] - b[1]) * (a[2] + b[2]) for a, b in zip(p, np.roll(p, -1, 0)))
         nz = sum((a[0] - b[0]) * (a[1] + b[1]) for a, b in zip(p, np.roll(p, -1, 0)))
-        mid = p[:, [0, 2]].mean(0)
-        step = np.array([nx, nz]) / (math.hypot(nx, nz) or 1) * 0.1
-        out_walls.append(local(w[::-1] if foot.contains(Point(*(mid + step))) else w, 0.02))
+        return p[:, [0, 2]].mean(0), np.array([nx, nz]) / (math.hypot(nx, nz) or 1)
+
+    # Every wall wound to face out of the house (the game takes a face's side from its winding).
+    out_walls = []
+    for w in walls:
+        mid, n = facing(w)
+        out_walls.append(local(w[::-1] if foot.contains(Point(*(mid + n * 0.1))) else w, 0.02))
+    out_dormers = []
+    for d in made:
+        # (a front taller than a storey is a neighbour or a tree in the scan, not a dormer)
+        if np.ptp([q[2] for q in d['front']]) > DORMER_RISE:
+            continue
+        faces = [d['front'], *(c for c in d['cheeks'] if len(c) > 2)]
+        middle = np.mean([facing(w)[0] for w in faces], axis=0)
+        wound = []
+        for i, w in enumerate(faces):
+            mid, n = facing(w)
+            # (the front looks away from the middle of the dormer, as each cheek does)
+            wound.append(local(w[::-1] if n @ (mid - middle) < 0 else w, 0.02 if i == 0 else 0.0))
+        out_dormers.append(wound)
+        roofs += d['roofs']
     heights = roof.at(*np.array(around.exterior.coords).T)
-    return {'eave': int(round(float(heights.min()) * 10)), 'walls': out_walls, 'roofs': [local(p) for p in roofs]}
+    out = {'eave': int(round(float(heights.min()) * 10)), 'walls': out_walls, 'roofs': [local(p) for p in roofs]}
+    if out_dormers:
+        out['dormers'] = out_dormers
+    return out
 
 
 def polygon(ring):
@@ -264,6 +294,8 @@ def verdict(s):
     rise = s['top'] - s['eave']
     # Most of the points on the planes; a house whose roof is nowhere level needs less (dormers, wings, trees).
     fits = (s['on'] >= 0.5 and s['on'] >= s['level'] + 0.12) or (s['level'] < 0.2 and s['on'] >= 0.38)
+    # (a steep roof cut up by its gables and wings: smooth patches, none level, few points on any one plane)
+    fits = fits or (s['level'] < 0.12 and s['planar'] >= 0.5 and s['on'] >= 0.22)
     if fits and s['slope'] >= 0.25 and 0.8 <= rise <= 8.5 and s['eave'] >= 1.8 and s['top'] <= 16:
         return 'pitched'
     return 'unknown'

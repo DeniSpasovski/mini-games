@@ -25,6 +25,7 @@ import {
   planCulverts,
   type CulvertSite,
 } from './culverts';
+import { ditchFill, planDitchPipes, type DitchPipe } from './ditch-pipes';
 import { connectPaths, type Junction } from './junctions';
 import { twinAt } from './twin-decks';
 import type { NetworkDef, NetworkPatch } from './v2/types';
@@ -216,8 +217,6 @@ const DIP_GRADE = 0.05;
 const JOINT_TOL = 1.5;
 /** Other roads' bridge decks: lifted to clear lower roads crossing beneath (m between deck top and road below). */
 const DECK_CLEARANCE = 5.6;
-/** A deck ending this close to a road's middle (m) meets it there. */
-const DECK_T = 1;
 /** Deck profile grade limit (decks climb their approaches no steeper than this). */
 const DECK_GRADE = 0.07;
 /** Parallel carriageways of the stage road follow its height within this lateral distance (m). */
@@ -1210,20 +1209,6 @@ export class TerrainGenerator {
       const step = net.lengths[pi] / (n - 1) || 1;
       const req = new Float32Array(n).fill(-Infinity);
       let any = false;
-      // Ground roads the deck ends on, halfway along them (a T: a small bridge off a road beside a canal).
-      const endsOn = new Set<number>();
-      for (const a of [0, net.lengths[pi]]) {
-        net.pointAt(pi, a, pt);
-        const on = (qi: number) => qi !== pi && !this.deckFlag[qi];
-        net.query(pt.x, pt.z, pq, undefined, on);
-        const mid = Math.min(pq.along, net.lengths[pq.path] - pq.along);
-        if (!pq.found || pq.distance > DECK_T || mid < pq.halfWidth) continue;
-        endsOn.add(pq.path);
-        const span = this.deckSpan(pi);
-        if (a) span[1] = a - pq.halfWidth;
-        else span[0] = pq.halfWidth;
-        this.deckSpans.set(pi, span);
-      }
       for (let i = 0; i < n; i++) {
         if (locked[i]) continue;
         const a = i * step;
@@ -1261,7 +1246,7 @@ export class TerrainGenerator {
             any = true;
           }
         }
-        // Crossing a lower road: any ground road, or a deck of a lower layer (already finished) - not one it ends on.
+        // Crossing a lower road: any ground road, or a deck of a lower layer (already finished).
         net.query(
           pt.x,
           pt.z,
@@ -1269,7 +1254,6 @@ export class TerrainGenerator {
           undefined,
           (qi) =>
             qi !== pi &&
-            !endsOn.has(qi) &&
             (this.deckFlag[qi] === 0 ||
               (done[qi] === 1 && (net.paths[qi].layer ?? 1) < (p.layer ?? 1))),
         );
@@ -2594,6 +2578,20 @@ export class TerrainGenerator {
     );
   }
 
+  private pipes?: DitchPipe[];
+  /** The pipes under the ways that cross a ditch on an earth fill (world/ditch-pipes.ts). */
+  get ditchPipes(): readonly DitchPipe[] {
+    return (this.pipes ??=
+      this.paths && this.channels && this.ditchDefs.some(Boolean)
+        ? planDitchPipes(
+            this.paths,
+            this.channels,
+            (ci) => !!this.ditchDefs[ci],
+            (pi) => this.deckFlag[pi] === 1,
+          )
+        : []);
+  }
+
   /** The ditch definition of channel `ci` (`terrain.ditches`), undefined for an open canal / stream. */
   ditchOf(ci: number): DitchDef | undefined {
     return this.ditchDefs[ci];
@@ -2656,13 +2654,6 @@ export class TerrainGenerator {
         ? net.paths[pi].width / 2
         : net.halfWidthAt(pi, along);
     return Math.max(own, this.streetReach(pi) ?? 0);
-  }
-
-  /** Decks that end on the middle of a road, see `deckSpan`. */
-  private readonly deckSpans = new Map<number, [number, number]>();
-  /** From where to where along its way deck `pi` is built (m): off a road it ends on, its railings stop at that road's edge. */
-  deckSpan(pi: number): [number, number] {
-    return this.deckSpans.get(pi) ?? [0, this.paths!.lengths[pi]];
   }
 
   /** `NetworkDef.stageKept`: how far the network's street over deck `pi` reaches (`Network.deckReach`), if one does. */
@@ -2842,9 +2833,10 @@ export class TerrainGenerator {
       }
     }
     // The approach of an overpass is a sheer fill held by a concrete retaining wall (no grass embankment), where the
-    // road stands well above the land.
+    // road stands well above the land (a map without `cutWalls` draws none: there it stays an earth bank).
     if (
       this.approaches.length &&
+      this.map.road.cutWalls &&
       ph > base + 0.8 &&
       STREET_KINDS_SET.has(this.paths!.paths[pq.path].kind)
     ) {
@@ -2904,6 +2896,7 @@ export class TerrainGenerator {
             cq.distance,
           );
         h += (base - h) * open;
+        h += (ph - h) * ditchFill(this.ditchPipes, x, z, e);
       }
     }
     return h;

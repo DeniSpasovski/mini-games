@@ -7,7 +7,7 @@
     "barriers": "39 meshes 91336 tris 65a69224c7fb7f18",
     "bridges": "4 meshes 800 tris 22972785b6127ac6",
     "buildings": "233 meshes 134435 tris 5c854f5f58bf29fb",
-    "culverts": "2 meshes 2576 tris bc955f08d2db34f0",
+    "culverts": "2 meshes 2576 tris b8734910002de416",
     "cut-walls": "5 meshes 5428 tris c34b73f4f1e3c117",
     "net": "110 meshes 297459 tris ee55124675a3e462",
     "paths": "31 meshes 84390 tris 75588475090dacbb",
@@ -47,5 +47,5 @@
   },
   "ground": "acf0663407825652",
   "tiles": "a46965785a4fb7b8",
-  "scatter": "65f05f57206131c5"
+  "scatter": "82a43f980a6264b7"
 }
