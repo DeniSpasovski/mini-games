@@ -98,7 +98,7 @@ export function cells(from: V2, along: V2, size: F) {
       });
     },
     /** Where the ray leaves the block of `n` x `n` cells it is in. */
-    leaves(n: number): F {
+    leaves(n: number | F): F {
       const side = floor(cell.div(n))
         .add(step(vec2(0), d))
         .mul(n)

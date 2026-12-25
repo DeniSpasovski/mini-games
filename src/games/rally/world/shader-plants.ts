@@ -4,18 +4,23 @@
  * map's scatter rules grow where (`Scatter.plantAt`). `ShaderPlants` draws each near ground tile a second time, lifted to
  * the top of the plants in the vertex shader: only the surface where the view rays enter. Its fragment shader walks the
  * ray down through cells of one stem each, writes the depth of the stem it meets and discards the pixel when it meets
- * none, so the plants have ragged tops, stand against the sky and hide the car's wheels. Weeds, ferns, corn, vines and
+ * none, so the plants have ragged tops, stand against the sky and hide the car's wheels. On WebGPU every stem has one
+ * place at all distances (further out some are left out) and stands on the drawn ground (`PlantGround`), wherever the ray
+ * came in: nothing in the walk but the wind may depend on where that is. Weeds, ferns, corn, vines and
  * the ditches' reed beds stay models.
  */
 import {
   type BufferGeometry,
   Color,
   DataTexture,
+  DataUtils,
+  HalfFloatType,
   LinearFilter,
   Mesh,
   MeshLambertMaterial,
   type PerspectiveCamera,
   PlaneGeometry,
+  RedFormat,
   RepeatWrapping,
   RGBAFormat,
   Vector2,
@@ -44,6 +49,9 @@ const JUMP = SIZE / 2 - FAR - STEP;
 /** (the far wheat reads them too, engine/gpu/crop.ts) */
 export const uniforms = {
   tPlants: { value: null as DataTexture | null },
+  /** The drawn ground's height at each whole metre (`PlantGround`; WebGPU), over `uPlBase`. */
+  tPlGround: { value: null as DataTexture | null },
+  uPlBase: { value: 0 },
   uPlCropH: { value: 1 },
   uPlReedH: { value: 1.5 },
   /** x share of the tall grass in seed, y share of cattails among the reeds. */
@@ -175,6 +183,131 @@ class PlantField {
         ] += has ? 1 : -1;
     }
     if (!q.length) this.texture.needsUpdate = true;
+  }
+}
+
+/** Ground heights are kept within this of the base height while driving (m): a half float is exact to 16 mm there. */
+const REBASE = 24;
+
+interface GroundTile {
+  pos: ArrayLike<number>;
+  /** Of the first vertex, in whole metres; the vertices' spacing (m) and count. */
+  x: number;
+  z: number;
+  step: number;
+  nx: number;
+  nz: number;
+}
+
+/**
+ * The height of the ground tiles as they are drawn, each metre of the plant map's window: every stem stands on it, wherever
+ * the view ray came in.
+ */
+export class PlantGround {
+  readonly texture: DataTexture;
+  base = 0;
+  private data = new Uint16Array(SIZE * SIZE);
+  private height = new Float32Array(SIZE * SIZE);
+  private tiles = new Map<Mesh, GroundTile>();
+  private cx = Number.NaN;
+  private cz = Number.NaN;
+
+  constructor() {
+    const t = new DataTexture(this.data, SIZE, SIZE, RedFormat, HalfFloatType);
+    t.wrapS = t.wrapT = RepeatWrapping;
+    t.magFilter = t.minFilter = LinearFilter;
+    this.texture = t;
+  }
+
+  /** `tile` is new, or has another geometry (its grid row by row, then the skirt: world/terrain-renderer.ts). */
+  put(tile: Mesh): void {
+    const p = tile.geometry.getAttribute('position');
+    const pos = p.array;
+    let nx = 1;
+    while (nx < p.count && pos[nx * 3 + 2] === pos[2]) nx++;
+    const g: GroundTile = {
+      pos,
+      x: Math.round(tile.position.x + pos[0]),
+      z: Math.round(tile.position.z + pos[2]),
+      step: Math.round(pos[3] - pos[0]),
+      nx,
+      nz: (p.count - 2 * nx) / (nx + 2),
+    };
+    this.tiles.set(tile, g);
+    this.write(g, -Infinity, -Infinity, Infinity, Infinity);
+  }
+
+  drop(tile: Mesh): void {
+    this.tiles.delete(tile);
+  }
+
+  /** The window's middle, and the camera's height. */
+  follow(cx: number, cz: number, y: number): void {
+    if (Math.abs(y - this.base) > REBASE) {
+      this.base = Math.round(y / 16) * 16;
+      for (let i = 0; i < this.data.length; i++)
+        this.data[i] = DataUtils.toHalfFloat(this.over(this.height[i]));
+      this.texture.needsUpdate = true;
+    }
+    if (cx === this.cx && cz === this.cz) return;
+    const h = SIZE / 2;
+    const [dx, dz] = [cx - this.cx, cz - this.cz];
+    this.cx = cx;
+    this.cz = cz;
+    // (only what the move brought in; all of it at a start, from NaN, or after a jump)
+    const all = !(Math.abs(dx) < SIZE && Math.abs(dz) < SIZE);
+    for (const g of this.tiles.values()) {
+      if (all) this.write(g, cx - h, cz - h, cx + h, cz + h);
+      if (all) continue;
+      if (dx > 0) this.write(g, cx + h - dx, cz - h, cx + h, cz + h);
+      if (dx < 0) this.write(g, cx - h, cz - h, cx - h - dx, cz + h);
+      if (dz > 0) this.write(g, cx - h, cz + h - dz, cx + h, cz + h);
+      if (dz < 0) this.write(g, cx - h, cz - h, cx + h, cz - h - dz);
+    }
+  }
+
+  private over(y: number): number {
+    return Math.max(-2000, Math.min(2000, y - this.base));
+  }
+
+  /** The part of a tile in the window and in x0 <= x < x1, z0 <= z < z1. */
+  private write(
+    g: GroundTile,
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+  ): void {
+    const h = SIZE / 2;
+    const { pos, step, nx, nz } = g;
+    const ax = Math.max(g.x, x0, this.cx - h);
+    const az = Math.max(g.z, z0, this.cz - h);
+    const bx = Math.min(g.x + (nx - 1) * step, x1 - 1, this.cx + h - 1);
+    const bz = Math.min(g.z + (nz - 1) * step, z1 - 1, this.cz + h - 1);
+    if (!(ax <= bx && az <= bz)) return;
+    for (let z = az; z <= bz; z++) {
+      const j = Math.floor((z - g.z) / step);
+      const fz = (z - g.z) / step - j;
+      const row = (((z % SIZE) + SIZE) % SIZE) * SIZE;
+      for (let x = ax; x <= bx; x++) {
+        const i = Math.floor((x - g.x) / step);
+        const fx = (x - g.x) / step - i;
+        const v = (j * nx + i) * 3 + 1;
+        let y = pos[v];
+        if (fx || fz) {
+          // (a coarser tile: between its vertices)
+          const r = fx ? 3 : 0;
+          const d = fz ? nx * 3 : 0;
+          y =
+            (pos[v] * (1 - fx) + pos[v + r] * fx) * (1 - fz) +
+            (pos[v + d] * (1 - fx) + pos[v + d + r] * fx) * fz;
+        }
+        const at = row + (((x % SIZE) + SIZE) % SIZE);
+        this.height[at] = y;
+        this.data[at] = DataUtils.toHalfFloat(this.over(y));
+      }
+    }
+    this.texture.needsUpdate = true;
   }
 }
 
@@ -450,6 +583,7 @@ export class ShaderPlants {
   /** To be added to the scene (WebGPU only). */
   readonly inside?: Inside;
   private field?: PlantField;
+  private ground?: PlantGround;
   private hulls = new Map<Mesh, Mesh>();
 
   constructor(private world: World) {
@@ -458,7 +592,10 @@ export class ShaderPlants {
     this.field = new PlantField(world);
     uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
-    if (gpuBackend()) this.inside = new Inside(this.field, world);
+    if (!gpuBackend()) return;
+    this.inside = new Inside(this.field, world);
+    this.ground = new PlantGround();
+    uniforms.tPlGround.value = this.ground.texture;
   }
 
   /** Heights and colours of the plants, from the rules of the map's season. */
@@ -531,6 +668,7 @@ export class ShaderPlants {
       this.forget(tile);
       return;
     }
+    this.ground?.put(tile);
     if (had) {
       had.geometry = tile.geometry as BufferGeometry;
       return;
@@ -545,6 +683,14 @@ export class ShaderPlants {
   update(focus: Vector3): void {
     if (!this.field) return;
     this.field.update(focus);
+    if (this.ground) {
+      this.ground.follow(
+        Math.round(focus.x / STEP) * STEP,
+        Math.round(focus.z / STEP) * STEP,
+        focus.y,
+      );
+      uniforms.uPlBase.value = this.ground.base;
+    }
     for (const [tile, hull] of this.hulls) {
       const g = tile.geometry.boundingSphere;
       if (!g) continue;
@@ -560,5 +706,6 @@ export class ShaderPlants {
     // (the WebGPU renderer keeps what it knows of a mesh until it hears this)
     this.hulls.get(tile)?.dispatchEvent({ type: 'dispose' } as never);
     this.hulls.delete(tile);
+    this.ground?.drop(tile);
   }
 }
