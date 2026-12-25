@@ -17,6 +17,7 @@ const STEP_AT = [0, 250, 1500, 4000];
 const OFF_ROAD: Partial<Record<SurfaceId, number>> = {
   grass: 3,
   dirt: 3,
+  plough: 4,
   mud: 4,
   snow: 2,
 };

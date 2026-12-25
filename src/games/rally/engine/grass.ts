@@ -28,6 +28,7 @@ import fernsAutumnUrl from './plants/ferns-autumn.webp';
 import reedsAutumnUrl from './plants/reeds-autumn.webp';
 import reedsWinterUrl from './plants/reeds-winter.webp';
 import weedsRustUrl from './plants/weeds-rust.webp';
+import weedsFlowerUrl from './plants/weeds-flower.webp';
 
 /** The baked atlases plus their season sheets (scripts/plants/bake-seasons.py). */
 export const PLANT_SHEETS = { ...BAKED_SHEETS, ...SEASON_SHEETS };
@@ -47,6 +48,7 @@ const URLS: Record<PlantSheet, string> = {
   'reeds-autumn': reedsAutumnUrl,
   'reeds-winter': reedsWinterUrl,
   'weeds-rust': weedsRustUrl,
+  'weeds-flower': weedsFlowerUrl,
 };
 
 /** The grass sheet of a kind. */
@@ -98,6 +100,7 @@ export const SHEET_GAIN: Record<PlantSheet, RGB> = {
   'reeds-autumn': [0.72, 0.62, 0.46],
   'reeds-winter': [0.66, 0.64, 0.6],
   'weeds-rust': [1.15, 1.1, 1.05],
+  'weeds-flower': [1.1, 1.15, 1.15],
 };
 
 /**
@@ -144,6 +147,35 @@ function palette(kind: GrassKind): Palette {
     dead: [pale[0] * g[0], pale[1] * g[1], pale[2] * g[2]],
     deadShare: straw ? 0.25 : Math.min(0.5, s.paleShare) * 0.5,
   };
+}
+
+/**
+ * The turf shells' root and tip colours (linear) for a mix of grass kinds (shares by weight): the blade palette's root
+ * and the mean of its tips (world/turf-shells.ts).
+ */
+export function turfColours(weights: Partial<Record<GrassKind, number>>): {
+  root: RGB;
+  tip: RGB;
+} {
+  const root: RGB = [0, 0, 0];
+  const tip: RGB = [0, 0, 0];
+  let sum = 0;
+  for (const kind of ['green', 'dry', 'spring'] as const) {
+    const w = weights[kind] ?? 0;
+    if (w <= 0) continue;
+    const p = palette(kind);
+    for (let i = 0; i < 3; i++) {
+      root[i] += p.root[i] * w;
+      tip[i] += (p.tips.reduce((a, t) => a + t[i], 0) / p.tips.length) * w;
+    }
+    sum += w;
+  }
+  if (sum <= 0) return turfColours({ green: 1 });
+  for (let i = 0; i < 3; i++) {
+    root[i] /= sum;
+    tip[i] /= sum;
+  }
+  return { root, tip };
 }
 
 /** Weed-margin flowers on the blade strips (linear): dandelion yellow, its stalk and leaves the sheet's leaf. */
@@ -254,6 +286,7 @@ const ASSET_SHEETS: Record<string, PlantSheet[]> = {
   reeds_old: ['reeds-winter'],
   reeds_young: ['reeds'],
   rust_weeds: ['weeds-rust'],
+  flower_weeds: ['weeds-flower'],
   fern: ['ferns'],
   fern_autumn: ['ferns-autumn'],
 };

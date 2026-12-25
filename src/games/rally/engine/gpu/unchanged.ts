@@ -28,6 +28,8 @@ import { batchList, batchPlaces, cullBatch, quickBatch } from './batches';
 const SCENERY = new Set(['road', 'terrain', 'scatter']);
 /** Frames between two full refreshes of an object: this to twice this. */
 const REFRESH = 24;
+/** three's `RenderObjectRefreshType.FULL`. */
+const FULL = 2;
 
 interface Kept {
   o: RenderObject;
@@ -63,6 +65,7 @@ interface Inner {
   _objects: { get(...a: unknown[]): RenderObject };
   _nodes: {
     nodeFrame: { renderId: number; frameId: number };
+    needsRefresh(o: RenderObject): number;
     updateBefore(o: RenderObject): void;
     updateForRender(o: RenderObject): void;
     updateAfter(o: RenderObject): void;
@@ -98,6 +101,9 @@ export class Unchanged {
   /** Counts up when a texture is freed or a shared one replaced: whatever is bound may be gone. */
   private epoch = 0;
   private serial = 0;
+  /** Times all had to bind anew, and which of them an object's last full refresh was in. */
+  private binds = 0;
+  private readonly bound = new WeakMap<object, number>();
 
   constructor(renderer: WebGPURenderer) {
     const r = (this.r = renderer as unknown as Inner);
@@ -107,6 +113,13 @@ export class Unchanged {
       this.epoch++;
       free(...a);
     };
+    const refresh = r._nodes.needsRefresh.bind(r._nodes);
+    r._nodes.needsRefresh = (o) => {
+      const how = refresh(o);
+      if ((this.bound.get(o) ?? 0) === this.binds) return how;
+      this.bound.set(o, this.binds);
+      return FULL;
+    };
     this.recorded = new Recorded(r.backend);
     const was = r._handleObjectFunction;
     r._renderObjectDirect = (...a) => {
@@ -114,6 +127,15 @@ export class Unchanged {
       this.learn(a);
     };
     if (was) r._handleObjectFunction = r._renderObjectDirect;
+  }
+
+  /**
+   * Every draw binds its textures anew once: one that shaders read by a node of their own was freed for another size,
+   * which three does not look for, and it would go on drawing with the freed one (a black picture).
+   */
+  rebind(): void {
+    this.epoch++;
+    this.binds++;
   }
 
   /** Every draw goes three's way once more (a texture all shaders share is another one). */

@@ -170,15 +170,30 @@ test('the wide window holds the same cover, coarser', () => {
   while (!steps.next().done);
   let grown = 0;
   for (let i = 0; i < TILE * TILE; i++) {
-    const [tall, all, straw, clear] = out.subarray(i * 4, i * 4 + 4);
+    const [tall, all, straw] = out.subarray(i * 4, i * 4 + 3);
     expect(tall).toBeLessThanOrEqual(straw + 1e-6);
     expect(straw).toBeLessThanOrEqual(all + 1e-6);
-    if (all > 0) {
-      grown++;
-      expect(clear).toBeGreaterThan(0);
-    }
+    if (all > 0) grown++;
   }
   expect(grown).toBeGreaterThan(100);
+});
+
+test('the depth in a crop is above 0 where wheat stands, and its edge lies where the wheat ends', () => {
+  const { scatter } = world;
+  let wheat = 0;
+  let same = 0;
+  let all = 0;
+  for (let along = 700; along < 4400; along += 25)
+    for (let side = -200; side <= 200; side += 7) {
+      const p = beside(along, side);
+      const stands =
+        world.gen.cropAt(p.x, p.z) === 'wheat' && Math.abs(side) > 9;
+      if (stands) wheat++;
+      if (stands === scatter.cropDepth(p.x, p.z) > 0) same++;
+      all++;
+    }
+  expect(wheat).toBeGreaterThan(500);
+  expect(same / all).toBeGreaterThan(0.98);
 });
 
 test('a near tile holds 1 m ground heights', () => {
@@ -216,4 +231,20 @@ test('a narrow verge beside a steep drop keeps the grass its rules allow', () =>
   // (how steep is too steep is the rules' say, `maxSlope`: the field hands them the slope and drops nothing itself)
   expect(steepest).toBeCloseTo(1 - Math.SQRT1_2, 3);
   for (let i = 0; i < 4; i++) expect(out[i * 4 + 1]).toBe(3);
+});
+
+test('the bald spots of the carpet are bare for the GPU too', () => {
+  let bald = 0;
+  let grown = 0;
+  for (let i = 0; i < 4000; i++) {
+    const x = ((i * 37) % 800) - 400;
+    const z = ((i * 61) % 900) - 450;
+    const { density } = at(x, z);
+    if (world.scatter.baldAt(x, z)) {
+      expect(density).toBe(0);
+      bald++;
+    } else if (density > 0) grown++;
+  }
+  expect(bald).toBeGreaterThan(100);
+  expect(grown).toBeGreaterThan(100);
 });

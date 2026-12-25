@@ -279,7 +279,8 @@ compliance c = clamp01( 0.5 * (2.6 - f_avg) + 0.5 * (travel - 0.14) / 0.12 )   0
 ```
 
 **Set-up match** with `SurfaceDef.rough` (tarmac 0, tarmac_gravel 0.25, snow 0.5, gravel 0.6, dirt 0.7, gravel_loose
-0.75, grass 0.8, rock / mud 0.9):
+0.75, grass 0.8, rock / mud 0.9, plough 1). `plough` (ploughed fields) grips as dirt per tyre, with 0.68 mu, rolling drag 0.11
+and 3.5 cm bumps:
 
 ```
 match = (c - 0.5) * 2                                   -1 stiff ... +1 soft

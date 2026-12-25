@@ -152,6 +152,31 @@ function tallCards(
 }
 
 /**
+ * Flowering forbs of late-summer verges: the green nettle cells with white and yellow flower heads (the weeds-flower
+ * sheet). The roots are darkened less than a nettle stand's, so the heads stay bright.
+ */
+export const flowerWeeds: AssetBuilder = ({ seed }) => {
+  const rng = new Rng(seed);
+  const h = rng.range(0.8, 1.25);
+  return {
+    parts: [
+      {
+        geometry: plantCards(
+          rng,
+          'weeds-flower',
+          CELLS.nettles,
+          h * 0.5,
+          h,
+          3,
+          0.75,
+        ),
+        material: getMaterial('foliage_card_weeds_flower'),
+      },
+    ],
+  };
+};
+
+/**
  * Reed stands (Phragmites) of canals and ditches: three crossed cards of the reeds sheet, dark in the lower two thirds
  * (inside a dense bed little light reaches the stems). `green` summer; `dry` the November stand (olive below, straw
  * above, beige plumes: the reeds-autumn sheet); `young` the spring shoots; `old` last year's bleached stand in spring.

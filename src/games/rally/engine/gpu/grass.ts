@@ -36,6 +36,7 @@ import {
   atomicAdd,
   atomicLoad,
   atomicStore,
+  clamp,
   cos,
   dFdx,
   dFdy,
@@ -84,6 +85,7 @@ import {
   WIDE_TILES,
   WINDOW,
 } from '../../world/gpu-grass-field';
+import { shaderGrass } from '../../world/shader-grass';
 import type { TerrainJobs } from '../../world/terrain-jobs';
 import { CELLS, GRASS_SHEET, cardColor, cellRect, plantSheet } from '../grass';
 import { card } from './props';
@@ -99,41 +101,68 @@ import {
   toneAt,
 } from './sward';
 import { copyPart } from './transfer';
+import { TURF } from './turf';
 import { ws, type F, type V2, type V3, type V4 } from './world';
 
 /**
- * The grass (WebGPU): the CPU says what grows where, the GPU does the rest. Round the camera lies a grid of cells per
- * distance ring, and everything about a cell's plant (place, turn, size, sheet) is a hash of its world cell, so nothing is
+ * The grass (WebGPU): the CPU says what grows where, the GPU does the rest. Round the camera lies a grid of cells
+ * (`Reach`), and everything about a cell's plant (place, turn, size, sheet) is a hash of its world cell, so nothing is
  * rebuilt while driving and nothing swims. Once a frame a compute pass walks the cells, reads the ground and the cover
  * (float textures of world/gpu-grass-field.ts, filled a tile at a time by the terrain worker), drops what the camera cannot
- * see and lists the cards left; one indirect draw shows the list, near cards first. Past the last ring the ground's own
+ * see and lists the cards left; one indirect draw shows the list, near cards first. Past the last cards the ground's own
  * shader draws the grass, without geometry (sward.ts), from a third, coarse window.
  */
 
-interface Ring {
-  /** Grid cell (m), shown from r0 to r1 from the camera (`SWAP`). */
+/**
+ * One plant of every block of 2 x 2 cells is a keeper: it stands in its place from the camera to `end`, and changes its
+ * look (`near` to `far`) slowly on the way. The other three (extras) stand only where grass is denser than one plant
+ * a block, and thin out round `extras` m. So no plant is swapped for another one: with other plants near and far, a
+ * belt of grass sinking and rising ran ahead of the car.
+ */
+interface Reach {
+  /** Grid cell (m), one plant in each at most. */
   cell: number;
-  r0: number;
-  r1: number;
+  /** Cards of a plant near the camera; one less far away. */
   planes: number;
-  /** Card width and height, x the near ring's. */
-  wide: number;
+  /** Half the extras are gone here (m). */
+  extras: number;
+  /** The last cards (m). */
+  end: number;
+  /** The ground's grass past them is as dense as one plant per cell of this size (m). */
+  ground: number;
+  /** Card width near and far, and height far. */
+  wide: [number, number];
   tall: number;
 }
 
-const RINGS: Record<string, Ring[]> = {
-  high: [
-    { cell: 0.7, r0: 0, r1: 48, planes: 3, wide: 1, tall: 1 },
-    { cell: 1.35, r0: 48, r1: 135, planes: 2, wide: 1.45, tall: 1.1 },
-  ],
-  medium: [
-    { cell: 0.9, r0: 0, r1: 35, planes: 3, wide: 1.1, tall: 1 },
-    { cell: 2, r0: 35, r1: 90, planes: 2, wide: 1.8, tall: 1.05 },
-  ],
-  low: [
-    { cell: 1.1, r0: 0, r1: 30, planes: 2, wide: 1.2, tall: 1 },
-    { cell: 2.6, r0: 30, r1: 80, planes: 1, wide: 2.2, tall: 1.05 },
-  ],
+const REACH: Record<string, Reach> = {
+  high: {
+    cell: 0.7,
+    planes: 3,
+    extras: 48,
+    end: 135,
+    ground: 1.35,
+    wide: [1, 1.45],
+    tall: 1.1,
+  },
+  medium: {
+    cell: 0.95,
+    planes: 3,
+    extras: 35,
+    end: 90,
+    ground: 2,
+    wide: [1.1, 1.8],
+    tall: 1.05,
+  },
+  low: {
+    cell: 1.25,
+    planes: 2,
+    extras: 30,
+    end: 80,
+    ground: 2.6,
+    wide: [1.2, 2.2],
+    tall: 1.05,
+  },
 };
 
 /** Past the last cards the ground's shader draws the grass (engine/gpu/sward.ts): how far, and how closely it looks. */
@@ -144,23 +173,25 @@ const SWARD: Record<string, { far: number; steps: number }> = {
 };
 
 const KINDS = ['dry', 'green', 'spring'] as const;
+/** The extras go over a strip round `Reach.extras` `width` wide (shares of it), each over `grow` at a distance of its own. */
+const THIN = { width: 0.7, grow: 0.35 };
+/** A plant's look changes from near to far between these (x `Reach.extras`). */
+const MORPH = [0.5, 1.6];
 /**
- * Where two rings meet (a share of that distance): their plants change over a strip `width` wide, each at a distance of
- * its own, one growing over the `grow` in which the other sinks. So there is as much grass at every distance: with
- * both down at the same place a trench ran ahead of the car.
+ * The last cards go over this share of `Reach.end`, each over `CARD_GOES` of that strip. The ground takes over along it so
+ * that cards and ground together hide as much of it all the way (`shown` in engine/gpu/sward.ts).
  */
-const SWAP = { width: 0.5, grow: 0.12 };
+const CARDS_END = 0.37;
+const CARD_GOES = 0.5;
 /** The heights of the 1 m window hold up to x, those of the 2 m one from y (m from the camera). */
 const NEAR_HEIGHTS = [60, 90];
-/** The last cards sink over this many metres while the ground takes over. */
-const CARDS_END = 35;
 /** Tiles of one window out in the worker at once. */
 const MAX_ASKED = 2;
 /** The camera moved further than this between two updates (m): a jump. */
 const JUMP = 40;
 /** A near height texel that holds none. */
 const NO_HEIGHT = -100000;
-/** The largest share of a ring's cards one view shows (the widest lens sees a third of the circle). */
+/** The largest share of a pass's cards one view shows (the widest lens sees a third of the circle). */
 const SEEN = 0.55;
 /** A toroidal window of tiles round the camera in a float texture, filled a tile at a time. */
 class Layer {
@@ -322,23 +353,32 @@ export class GpuGrass {
     const near = new Layer(renderer, 'near', NEAR_TEXEL, NEAR_TILES);
     const far = new Layer(renderer, 'mid', TEXEL, TILES);
     const wide = new Layer(renderer, 'wide', WIDE_TEXEL, WIDE_TILES);
-    this.layers = [near, far, wide];
-    const rings = RINGS[quality.name] ?? RINGS.high;
+    // (shader grass: no cards, the near ground's own blades instead, engine/gpu/turf.ts)
+    this.layers = shaderGrass() ? [wide] : [near, far, wide];
+    const reach = REACH[quality.name] ?? REACH.high;
     const { far: end, steps } = SWARD[quality.name] ?? SWARD.high;
-    const last = rings[rings.length - 1].r1;
+    const last = reach.end;
     const u = swardUniforms;
     u.cover.value = wide.texture;
-    u.range.value.set(last - CARDS_END, last - 5, end * 0.75, end);
+    u.range.value.set(last * (1 - CARDS_END), last, end * 0.75, end);
+    if (shaderGrass()) u.range.value.set(TURF.from, TURF.to, end * 0.75, end);
     u.looks.value = wide.looks;
-    u.density.value.x =
-      quality.detailDensity * rings[rings.length - 1].cell ** 2;
-    Object.assign(swardLook, { on: true, steps, spring });
-    const sides = rings.map(({ r1, cell }) => {
-      const end = r1 === last ? r1 : r1 * (1 + (SWAP.width + SWAP.grow) / 2);
-      return Math.ceil((2 * end) / cell) + 2;
-    });
-    const room = rings.reduce(
-      (n, r, i) => n + Math.ceil(sides[i] ** 2 * r.planes * SEEN),
+    u.density.value.x = quality.detailDensity * reach.ground ** 2;
+    // (the wheat's own cards end at 90 m; without cards the ground takes over from plants.ts)
+    const crop = shaderGrass() && field.hasCrop;
+    Object.assign(swardLook, { on: true, steps, spring, crop });
+    // Near cards first on the list: the keepers round the camera, the extras, then the keepers further out.
+    const thinned = reach.extras * (1 + (THIN.width + THIN.grow) / 2);
+    const walks = [
+      { keeper: true, from: 0, to: reach.extras },
+      { keeper: false, from: 0, to: thinned },
+      { keeper: true, from: reach.extras, to: last },
+    ].map((w) => ({
+      ...w,
+      side: Math.ceil((2 * w.to) / (reach.cell * (w.keeper ? 2 : 1))) + 2,
+    }));
+    const room = walks.reduce(
+      (n, w) => n + Math.ceil(w.side ** 2 * reach.planes * SEEN),
       0,
     );
     this.stats.room = room;
@@ -367,14 +407,12 @@ export class GpuGrass {
     const ground = texture(far.texture);
     const heights = texture(near.texture);
     const looks = texture(far.looks!);
-    const reach = rings[rings.length - 1].r1;
-    rings.forEach((ring, i) =>
+    for (const w of walks)
       this.passes.push(
-        this.walk(ring, sides[i], i === 0, {
+        this.walk(reach, w, {
           ground: ground as never,
           heights: heights as never,
           looks: looks as never,
-          reach,
           room,
           quality,
           spring,
@@ -386,8 +424,7 @@ export class GpuGrass {
             out.element(at.add(uint(2))).assign(c);
           },
         }),
-      ),
-    );
+      );
     const argsOut = storage(args, 'uint');
     this.passes.push(
       Fn(() => {
@@ -413,19 +450,17 @@ export class GpuGrass {
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = true;
-    this.group.add(mesh);
+    if (!shaderGrass()) this.group.add(mesh);
   }
 
-  /** The pass over one ring's cells: its cards in view onto the list. */
+  /** The pass over the blocks (keepers) or the cells (extras) between two distances: their cards in view onto the list. */
   private walk(
-    ring: Ring,
-    side: number,
-    innermost: boolean,
+    reach: Reach,
+    walk: { keeper: boolean; from: number; to: number; side: number },
     d: {
       ground: V4 & { load(at: unknown): V4 };
       heights: V4 & { load(at: unknown): V4 };
       looks: V4 & { load(at: unknown): V4 };
-      reach: number;
       room: number;
       quality: GrassQuality;
       spring: boolean;
@@ -433,7 +468,9 @@ export class GpuGrass {
       put(k: U, a: V4, b: V4, c: V4): void;
     },
   ): ComputeNode {
-    const { cell: size, r0, r1, planes } = ring;
+    const { planes, extras, end } = reach;
+    const { keeper, side } = walk;
+    const size = reach.cell * (keeper ? 2 : 1);
     // (whole numbers, made positive first: a float mod can give the window size itself)
     const wrap = (t: unknown, window: number) =>
       (t as ReturnType<typeof ivec2>)
@@ -463,30 +500,63 @@ export class GpuGrass {
         .add(ivec2(n.mod(int(side)), n.div(int(side))))
         .toVar();
       const id = uvec2(cell.add(int(ORIGIN))).toVar() as unknown as U2;
-      const r = (s: number) => rand(id, uint(s));
-      const p = vec2(cell)
-        .add(vec2(r(1), r(2)))
+      // (blocks and cells share their numbers: other hashes)
+      const r = (s: number) => rand(id, uint(keeper ? s + 100 : s));
+      /** The cell of a block its keeper stands in. */
+      const kept = (block: U2) => {
+        const i = int(rand(block, uint(114)).mul(3.999)).toVar();
+        return ivec2(i.mod(int(2)), i.div(int(2)));
+      };
+      const jitter = vec2(r(1), r(2));
+      const p = (
+        keeper
+          ? vec2(cell).add(vec2(kept(id)).add(jitter).mul(0.5))
+          : vec2(cell).add(jitter)
+      )
         .mul(size)
         .toVar();
       const rel = p.sub(this.eye.xz).toVar();
       const away = length(rel).toVar();
-      /** 0..1: how far this plant is past the swap at `edge` (each has its own distance). */
-      const past = (edge: number) => {
-        const own = away.add(
-          r(3)
-            .sub(0.5)
-            .mul(SWAP.width * edge),
+      /** 0..1: what is left of this plant, each going at a distance of its own. */
+      const grown = (
+        keeper
+          ? float(1).sub(
+              clamp(
+                away
+                  .div(end)
+                  .sub(1 - CARDS_END)
+                  .div(CARDS_END)
+                  .sub(r(3).mul(1 - CARD_GOES))
+                  .div(CARD_GOES),
+                0,
+                1,
+              ),
+            )
+          : float(1).sub(
+              smoothstep(
+                -THIN.grow / 2,
+                THIN.grow / 2,
+                away.div(extras).sub(1).add(r(3).sub(0.5).mul(THIN.width)),
+              ),
+            )
+      ).toVar();
+      if (keeper)
+        grown.mulAssign(
+          away
+            .greaterThanEqual(walk.from)
+            .and(away.lessThan(walk.to))
+            .select(1, 0),
         );
-        const half = (SWAP.grow * edge) / 2;
-        return smoothstep(edge - half, edge + half, own);
-      };
-      const grown = (innermost ? float(1) : past(r0))
-        .mul(
-          float(1).sub(
-            r1 === d.reach ? smoothstep(r1 - CARDS_END, r1, away) : past(r1),
-          ),
-        )
-        .toVar();
+      else {
+        const block = id.div(uint(2)).toVar() as unknown as U2;
+        const own = id.sub(block.mul(uint(2)));
+        const its = uvec2(
+          kept(block.add(uint(ORIGIN / 2)) as unknown as U2),
+        ).toVar();
+        grown.mulAssign(
+          own.x.equal(its.x).and(own.y.equal(its.y)).select(0, 1),
+        );
+      }
       If(grown.greaterThan(0), () => {
         const g = four(p as unknown as V2, TEXEL);
         const [a, b, c, e] = g.at.map((t) => d.ground.load(wrap(t, WINDOW)));
@@ -512,12 +582,16 @@ export class GpuGrass {
             float(1).sub(smoothstep(17, 23, s.w)),
           ),
         );
+        // Plants wanted in a block of four cells: the first is the keeper, the extras share the rest.
+        const block = s.y
+          .mul(boost)
+          .mul(quality.detailDensity * (2 * reach.cell) ** 2);
         const grows = r(4).lessThan(
-          s.y.mul(boost).mul(quality.detailDensity * size * size),
+          keeper ? block : min(block, 4).sub(min(block, 1)).div(3),
         );
         If(s.w.greaterThan(0.6).and(grows), () => {
           // Near the camera the height of the 1 m window (the 2 m texels miss banks and ditch lips).
-          if (r0 < NEAR_HEIGHTS[1])
+          if (walk.from < NEAR_HEIGHTS[1])
             If(away.lessThan(NEAR_HEIGHTS[1]), () => {
               const h = four(p as unknown as V2, NEAR_TEXEL);
               const [h1, h2, h3, h4] = h.at.map((t) =>
@@ -549,11 +623,25 @@ export class GpuGrass {
           ).toVar();
           const shade = r(12).mul(0.32).add(0.84).toVar();
           const tuft = r(7).mul(0.66).add(0.67).toVar();
-          const tall = tuft.mul(ring.tall).mul(grown).toVar();
+          /** 0..1: from the near look to the far one, a card less but wider ones. */
+          const far = smoothstep(
+            extras * MORPH[0],
+            extras * MORPH[1],
+            away,
+          ).toVar();
+          const tall = tuft
+            .mul(mix(1, reach.tall, far))
+            .mul(grown)
+            .toVar();
+          const girth = tuft
+            .mul(mix(reach.wide[0], reach.wide[1], far))
+            .mul(0.9)
+            .mul(grown)
+            .toVar();
           for (let k = 0; k < planes; k++) {
-            // In a lush spot the last card of a tall tuft is a low green one.
+            // In a lush spot the second card of a tall tuft is a low green one.
             const under =
-              planes > 1 && k === planes - 1
+              k === 1
                 ? tallOne
                     .and(
                       r(11).greaterThan(
@@ -573,9 +661,10 @@ export class GpuGrass {
               .mul(tall)
               .mul(scale);
             const high = (under ? h.mul(under.select(0.55, 1)) : h).toVar();
-            const wide = tuft
+            // (the last card gets narrow, not low, on its way out)
+            const wide = girth
               .mul(scale)
-              .mul(0.9 * ring.wide)
+              .mul(k === planes - 1 ? float(1).sub(far) : 1)
               .toVar();
             const middle = vec3(p.x, s.x.add(high.mul(0.5)), p.y).toVar();
             const round = max(wide, high).mul(0.6).add(0.25).toVar();
@@ -585,17 +674,32 @@ export class GpuGrass {
               inside.assign(min(inside, dot(q.xyz, middle).add(q.w)));
             }
             If(
-              inside.greaterThan(round.negate()).and(high.greaterThan(0.02)),
+              inside
+                .greaterThan(round.negate())
+                .and(min(high, wide).greaterThan(0.02)),
               () => {
                 const at = d.add().toVar();
                 If(at.lessThan(uint(d.room)), () => {
-                  // One card only: it faces the camera (a little off, so the rows do not comb).
+                  // The cards left stand evenly round the stem again.
+                  const left = planes - 1;
+                  const own = r(8).mul(Math.PI);
                   const turn = (
-                    planes === 1
-                      ? atan(rel.x, rel.y.negate()).add(r(8).sub(0.5).mul(0.9))
-                      : r(8)
-                          .mul(Math.PI)
-                          .add((k * Math.PI) / planes)
+                    left > 1
+                      ? own.add(
+                          mix(
+                            (k * Math.PI) / planes,
+                            Math.min(k / left, 1) * Math.PI,
+                            k < left ? far : 0,
+                          ),
+                        )
+                      : // One card only: it turns to the camera (a little off, so the rows do not comb).
+                        facing(
+                          own.add((k * Math.PI) / planes) as unknown as F,
+                          atan(rel.x, rel.y.negate()).add(
+                            r(8).sub(0.5).mul(0.9),
+                          ) as unknown as F,
+                          far as unknown as F,
+                        )
                   ).toVar();
                   const gain = (
                     under
@@ -689,6 +793,7 @@ export class GpuGrass {
 
   /** Lists the cards `camera` sees: right before the frame is drawn (a still camera keeps its list). */
   place(camera: PerspectiveCamera): void {
+    if (shaderGrass()) return;
     camera.updateMatrixWorld();
     this.view.multiplyMatrices(
       camera.projectionMatrix,
@@ -754,6 +859,17 @@ export class GpuGrass {
     for (const p of this.passes) p.dispose();
   }
 }
+
+/** The turn `a` on its way (`k`, 0..1) to `b`: the short way round, a card looks the same from behind. */
+const facing = (a: F, b: F, k: F): F => {
+  const off = b.sub(a).div(Math.PI);
+  return a.add(
+    off
+      .sub(floor(off.add(0.5)))
+      .mul(Math.PI)
+      .mul(k),
+  ) as unknown as F;
+};
 
 /** One card: x -0.5..0.5, y 0..1, facing up (it is lit like the ground). */
 function quad(): InstancedBufferGeometry {
