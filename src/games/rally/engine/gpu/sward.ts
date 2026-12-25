@@ -42,6 +42,7 @@ import {
   WIDE_WINDOW,
 } from '../../world/gpu-grass-field';
 import { PATCH, VALUE } from '../../world/meadow-patches';
+import { shaderGrass } from '../../world/shader-grass';
 import {
   CELLS,
   GRASS_SHEET,
@@ -224,7 +225,7 @@ export function looksAt(
 
 /** Set by the grass (engine/gpu/grass.ts) for the stage; read by the terrain. */
 export const swardUniforms = {
-  /** Tall straw, plants and straw per m², metres clear of the road, `WIDE_TEXEL` apart, round the camera. */
+  /** Tall straw, plants and straw per m², metres inside a crop, `WIDE_TEXEL` apart, round the camera. */
   cover: { value: null as Texture | null },
   /** Takes over from the cards between x and y (m from the camera), ends between z and w. */
   range: { value: new Vector4(1e9, 1e9, 1e9, 1e9) },
@@ -234,7 +235,7 @@ export const swardUniforms = {
   density: { value: new Vector4(1, 0, 0, 0) },
 };
 /** What a shader is made for: plants followed through a cell grid, 0 = their mean only (weak devices). */
-export const swardLook = { steps: 0, on: false, spring: false };
+export const swardLook = { steps: 0, on: false, spring: false, crop: false };
 
 /** Side of a cell (m): one plant each, on two grids turned against each other. */
 const CELL = 2.1;
@@ -276,7 +277,16 @@ export function sward(p: V2, g: Footing, away: F): V4 {
 
   return Fn(() => {
     const out = vec4(0).toVar();
-    const shown = smoothstep(range.x, range.y, away)
+    // (the cards' share c falls about evenly over the strip: with 1 - c² of the ground's grass, the two together hide about as
+    // much of the ground as either alone; a plain cross-fade left a thin belt)
+    const cards = float(1)
+      .sub(clamp(away.sub(range.x).div(range.y.sub(range.x)), 0, 1))
+      .toVar();
+    const shown = (
+      shaderGrass()
+        ? smoothstep(range.x, range.y, away)
+        : float(1).sub(cards.mul(cards))
+    )
       .mul(float(1).sub(smoothstep(range.z, range.w, away)))
       .toVar();
     If(shown.greaterThan(0), () => {

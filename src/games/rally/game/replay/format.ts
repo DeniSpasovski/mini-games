@@ -22,6 +22,7 @@ export const SURFACE_IDS: SurfaceId[] = [
   'tarmac_gravel',
   'mud',
   'snow',
+  'plough',
 ];
 
 /** Per-frame flags (`F_*` bits of channel `flags`). */

@@ -50,6 +50,7 @@ import {
   FADE_SOLID,
   LOD_FADE_TIME,
   nextFade,
+  ownEnd,
   START_AT_COMMIT,
   type FadeState,
 } from './lod-fade';
@@ -741,6 +742,15 @@ export class InstanceStreamer {
               lod = i;
               break;
             }
+          }
+          const { thin } = d.meta;
+          if (thin && lod === lods.length - 1) {
+            const end = lods[lod].maxDistance * lodScale;
+            if (
+              dist > end * (1 - thin) &&
+              dist > end * ownEnd(inst.x, inst.z, thin)
+            )
+              lod = -1;
           }
         }
         if (fade && d.meta.fade) {

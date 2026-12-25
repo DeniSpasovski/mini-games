@@ -486,6 +486,7 @@ export class World implements GroundProvider {
         treeCrownClear: map.treeCrownClear,
         treeCrownHigh: map.treeCrownHigh,
         heroTrees: map.heroTrees,
+        grassCover: map.grassCover,
         // v2: nothing on or under a deck's structure.
         dropAt: this.gen.netField
           ? (x, z) => this.gen.netField!.net.overDeck(x, z)

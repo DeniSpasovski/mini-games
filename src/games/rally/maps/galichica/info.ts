@@ -9,7 +9,7 @@ const LIMESTONE = '#96928a';
 export const BASE_HEIGHT = 882;
 
 /** The top pasture: more limestone from 1,400 m, the plateau of karst by 1,520 m (the pass is at 1,570 m). */
-const TOP_PASTURE = {
+export const TOP_PASTURE = {
   from: 1400 - BASE_HEIGHT,
   to: 1520 - BASE_HEIGHT,
   stone: 0.25,

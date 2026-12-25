@@ -13,7 +13,7 @@
     "paths": "31 meshes 84390 tris 75588475090dacbb",
     "railways": "12 meshes 12588 tris c6f1b71f9ae8e4e9",
     "road-markings": "9 meshes 2372 tris b6b74aca10c6e33e",
-    "rock-cuts": "14 meshes 3480 tris ebf10d6fbec4aa6b",
+    "rock-cuts": "14 meshes 3480 tris 63611000f0c8c191",
     "stage-signs": "10 meshes 25272 tris c803f13a860ec892",
     "street-detail": "23 meshes 18546 tris 967f49da3b0903ff",
     "turnTracks": "11 meshes 16439 tris 2786fedb266ef20f",
@@ -47,5 +47,5 @@
   },
   "ground": "acf0663407825652",
   "tiles": "a46965785a4fb7b8",
-  "scatter": "82a43f980a6264b7"
+  "scatter": "4f7915f85755e7c1"
 }
