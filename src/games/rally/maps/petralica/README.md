@@ -17,10 +17,12 @@ stage 2.
 Most of the route is real OpenStreetMap road. Two parts that OSM does not have (about 1 km above Petralica and the
 last 1.1 km) were traced from a route screenshot and are up to 80 m off the real road in places.
 
-- **Side streets** are on the road network (`network.json`, built from `scripts/realmap/petralica-network.json`):
-  junctions, street surfaces, fences along the plots in Ginovci. The stage drives on the ground and surfaces of the
-  road as released (`tests/rally/road-kept.test.ts`). Farm tracks stay dirt paint, and so do the lanes OSM maps
-  as streets that are field tracks on the ground.
+- **Paved roads**, the E-871 among them, are on the road network (`network.json`, built from
+  `scripts/realmap/petralica-network.json`): junctions, road surfaces, fences along the plots in Ginovci. The stage
+  drives on the ground and surfaces of the road as released (`tests/rally/road-kept.test.ts`). Roads far from the
+  stage are built after it has loaded (`load-first.ts`).
+- **Dirt tracks** stay ground paint, and so do the roads OSM maps as streets (no surface tag) that are field and hill
+  tracks on the ground (`tracks.ts`, checked on aerial photos).
 - **Houses** (`village.json`, `village.ts`) are placed one by one where the real ones stand, read by eye from aerial
   photos: position, size, heading, floors and roof colour. Sizes are approximate. Their plots are gardens: green
   ground, fruit trees, maize in summer.

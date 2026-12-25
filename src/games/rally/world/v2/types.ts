@@ -672,6 +672,8 @@ export interface NetworkDef {
    * does not wait: the network itself is solved whole. Absent = everything at load.
    */
   loadFirst?: number[];
+  /** How near the car (m) a road outside `loadFirst` is built in a race (default 250): more where it shows. */
+  raceReach?: number;
   /** The gores of the ramps leaving / joining the stage road hatched in white (paint between their edge lines). */
   goreHatch?: boolean;
   /** Groups of white bars across the stage road's lanes (m along: the first bar of each group; 5 bars, 4 m apart). */

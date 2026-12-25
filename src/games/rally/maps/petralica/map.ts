@@ -20,7 +20,9 @@ import canopy from './canopy.json';
 import data from './data.json';
 import horizon from './horizon.json';
 import { petralicaInfo as info } from './info';
+import { LOAD_FIRST } from './load-first';
 import network from './network.json';
+import { GRAVEL, pavedNetwork, trackPaths } from './tracks';
 import { villageBuildings, villageLawns } from './village';
 import { withProfile } from '../../world/v2/profiles';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
@@ -43,8 +45,6 @@ import { forestFloor } from '../shared/forest-floor';
 /** Start of the village (m along) and of the hill track above it. */
 const VILLAGE = 4300;
 const CLIMB = 5350;
-/** Where the asphalt ends and the gravel begins (m along): above Petralica, around half way. */
-const GRAVEL = 4800;
 
 /** Road width by distance along the route (m): valley road, Petralica, hill track. */
 function widthAt(along: number): number {
@@ -77,103 +77,38 @@ const GINOVCI: [number, number, number, number] = [-1800, 2850, -550, 3900];
 /** Fences along the stage road stand this far off its middle line, and none closer anywhere (m). */
 const FRONT_LINE = 7.6;
 
-/**
- * Side roads OSM maps as streets (no surface tag, so they baked as asphalt) that are field tracks on the ground: the
- * way id (the network leaves it out) and the first point of its path.
- */
-const DIRT_LANES: [way: number, x: number, z: number][] = [
-  [713520278, -94.3, -342.8],
-  [713520280, -125.2, -762.4],
-  [713715849, 121.4, 1227.3],
-  [713715850, 203.3, 718.8],
-  [713747900, 72, 1481.8],
-  [713747901, 12.1, 1717.5],
-  [713747902, -594.6, 2662],
-  [713747903, -688, 2798.4],
-  [713747906, -650.4, 1656.7],
-  [713747908, -109.4, -509.1],
-  [713972791, -763.8, 2866.2],
-  [1348476999, -1174.3, 3293.1],
-];
-
-/**
- * A dirt lane keeps its asphalt this close to the stage road (m), an apron into the junction: the ground beside the
- * stage stays as it was driven.
- */
-const STAGE_APRON = 45;
-
-/** Is (x, z) within `STAGE_APRON` of the stage road. */
-function onApron(x: number, z: number): boolean {
-  const route = data.route as [number, number][];
-  for (let i = 1; i < route.length; i++) {
-    const [ax, az] = route[i - 1];
-    const dx = route[i][0] - ax;
-    const dz = route[i][1] - az;
-    const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
-    const k = Math.min(1, Math.max(0, t));
-    if (Math.hypot(ax + dx * k - x, az + dz * k - z) < STAGE_APRON) return true;
-  }
-  return false;
-}
-
-/** The baked paths with those lanes as the dirt tracks they are, past their aprons. */
-function lanes(paths: PathDef[]): PathDef[] {
-  return paths.flatMap((p) => {
-    const lane = DIRT_LANES.some(
-      ([, x, z]) => Math.abs(p.pts[0] - x) < 1 && Math.abs(p.pts[1] - z) < 1,
-    );
-    if (!lane) return [p];
-    // Cut where the lane leaves or comes back to the apron (looked at every 2 m); both pieces share that point.
-    const pieces: PathDef[] = [];
-    let pts = [p.pts[0], p.pts[1]];
-    let near = onApron(pts[0], pts[1]);
-    const end = () => {
-      if (pts.length < 4) return;
-      pieces.push(
-        near ? { ...p, pts } : { ...p, pts, surface: 'dirt', width: 3 },
-      );
-    };
-    for (let i = 2; i < p.pts.length; i += 2) {
-      const [ax, az, bx, bz] = p.pts.slice(i - 2, i + 2);
-      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
-      for (let k = 1; k <= n; k++) {
-        const x = ax + ((bx - ax) * k) / n;
-        const z = az + ((bz - az) * k) / n;
-        const now = onApron(x, z);
-        if (now === near) continue;
-        pts.push(x, z);
-        end();
-        pts = [x, z];
-        near = now;
-      }
-      pts.push(bx, bz);
-    }
-    end();
-    return pieces;
-  });
-}
+/** The baked paths, with the roads that are field tracks on the ground turned to dirt (tracks.ts). */
+const { paths, paved } = trackPaths(data.paths as PathDef[]);
 
 /** `network.json` (`python scripts/realmap/network.py scripts/realmap/petralica-network.json`). */
 function roadNetwork(): NetworkData {
-  const net = network as unknown as NetworkData;
+  const net = pavedNetwork(network as unknown as NetworkData, paved);
   return {
     ...net,
     edges: net.edges.map((e) => ({
       ...e,
       // (the widths the map drew its roads at, so nothing beside them moves)
-      surveyWidth: e.kind === 'residential' ? 5 : 5.5,
+      surveyWidth:
+        e.kind === 'residential' ? 5 : e.kind === 'service' ? 4 : 5.5,
     })),
     // (the map's own control points: the stage road stays where it was)
     stage: { ...net.stage, cps: data.route as [number, number][] },
   };
 }
 
-/** Farm tracks and the dirt lanes (`DIRT_LANES`): the network does not draw them. */
+/**
+ * Farm tracks are not the network's to draw, nor the short underpass the new motorway's works left (the map has no
+ * tunnel there). The E-871 is a wide state road, not a village street.
+ */
 function roadPatches(): NetworkPatch[] {
-  const dirt = new Set(DIRT_LANES.map(([way]) => String(way)));
-  return (network as unknown as NetworkData).edges
-    .filter((e) => e.kind === 'track' || dirt.has(e.id.split('.')[0]))
-    .map((e) => ({ op: 'dropEdge', edge: e.id }));
+  const net = network as unknown as NetworkData;
+  return net.edges.flatMap((e): NetworkPatch[] => {
+    if (e.kind === 'track' || e.tags.some(([, t]) => net.tagSets[t]?.tunnel))
+      return [{ op: 'dropEdge', edge: e.id }];
+    if (e.kind === 'trunk')
+      return [{ op: 'setTemplate', edge: e.id, template: 'mk_trunk' }];
+    return [];
+  });
 }
 
 /** The stage road from the start through Ginovci, as a street with house plots on it. */
@@ -198,6 +133,9 @@ export const petralicaMap: MapDef = {
     patches: roadPatches(),
     stageOnNetwork: true,
     pack: 'mk-rural',
+    // (the far roads are built after the stage loads, and in a race too: they show from the stage)
+    loadFirst: LOAD_FIRST,
+    raceReach: 1200,
     // Fenced house plots, gates and parked cars along Ginovci's streets, and along the stage through the village.
     yards: {
       box: GINOVCI,
@@ -284,7 +222,7 @@ export const petralicaMap: MapDef = {
     },
   },
   // Roads over the river get a short bridge deck (OSM has no bridge way at most crossings; the brook is a culvert).
-  paths: bridgeChannelCrossings(lanes(data.paths as PathDef[])),
+  paths: bridgeChannelCrossings(paths),
   // OSM bridge decks (the E-871 viaducts, road bridges over streams): modern concrete, not old stone.
   bridgeStyle: 'concrete',
   lakes: data.lakes as LakeDef[],

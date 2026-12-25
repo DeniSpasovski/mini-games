@@ -370,7 +370,7 @@ its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilo
 | ----------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `test`      | Forest Rally    | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                                                  |
 | `ajvatovci` | Ajvatovci Hill  | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                                              |
-| `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb, side streets on the v2 road engine                                                                               |
+| `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb, paved roads on the v2 road engine                                                                                |
 | `jackie`    | The Jackie      | real world (New York), 7.4 km parkway with bridges and a tunnel, on the v2 road engine (`world/v2/`)                                                                                  |
 | `galichica` | Galichica       | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test                                  |
 | `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car, on the v2 road engine |
@@ -1288,9 +1288,9 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   a decoder reads a mesh through `dataView` (a mesh is a view into the file, not its own buffer).
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures. `play.ts` starts the tree workers (`warmTreeWorkers`) while the map data loads. `__rally.loadTimings` splits the load by phase.
-- **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci): only its roads are meshed at load. The rest
+- **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci, Petralica): only its roads are meshed at load. The rest
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker when the camera comes near (`world/far-roads.ts`:
-  250 m in a race, 1.2 km in free drive), a mesh a frame. The network is solved whole: ground and drive never wait.
+  `raceReach` or 250 m in a race, 1.2 km in free drive), a mesh a frame. The network is solved whole: ground and drive never wait.
 - Every map samples its terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World` of the
   stage (a second copy in memory): the streamer's 1 m chunks (with their slab cut) and coarse tiles (`terrain-samples.ts`). The
   page samples inline until it is ready, for a near tile whose answer is late, and behind a loading screen (`LOADING_MS`) on a

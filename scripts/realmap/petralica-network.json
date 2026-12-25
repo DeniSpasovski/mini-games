@@ -105,8 +105,15 @@
   "runout": 0,
   "areas": [
     {
-      "box": [-2000, -550, 2850, 3950],
-      "kinds": ["residential", "unclassified", "living_street"]
+      "box": [-2800, 2800, -5200, 5200],
+      "kinds": [
+        "trunk",
+        "trunk_link",
+        "unclassified",
+        "residential",
+        "living_street",
+        "service"
+      ]
     }
   ]
 }
