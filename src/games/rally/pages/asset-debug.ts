@@ -942,7 +942,6 @@ function showTree(type: string, reframe: boolean): void {
         maxDistance: q.viewDistance,
         forestDistance: q.forestDistance,
         shadowDistance: q.treeShadowDistance,
-        leafShadowDistance: q.leafShadowDistance,
         shadowExtent: TREE_SHADOW_EXTENT,
       },
       shell.renderer,

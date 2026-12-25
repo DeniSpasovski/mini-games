@@ -36,14 +36,7 @@ export const SHARED_PARTS = 2;
 /** Shadow view parts of a variant. */
 export const SHADOW_WOOD = 0;
 export const SHADOW_CROWN = 1;
-/** The leaves themselves, of the trees near the camera: a draw of its own, so what keeps still shadows can leave it out. */
-export const SHADOW_LEAF = 2;
-export const SHADOW_PARTS = 3;
-
-/** The last share of the leaf shadows' distance, over which they give way to the crown proxy. */
-export const LEAF_SHADOW_FADE = 0.3;
-/** Share of a crown's leaf cards in the shadow map, grown to cover the same. */
-export const LEAF_SHADOW_SHARE = 0.35;
+export const SHADOW_PARTS = 2;
 
 /** Roles in a visible entry (`treeFade.y` of the WebGL trees). */
 export const SOLID = 0;

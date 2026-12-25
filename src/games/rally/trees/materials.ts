@@ -97,8 +97,6 @@ export const treeUniforms = {
   /** Trees cast shadows within this horizontal distance of `tlCam` (m): decided per instance here, so the shadow
    * distance never makes a tree re-selected on the CPU (trees/Lod.md#active-set). */
   tlShadowD: { value: 1e9 },
-  /** Leaves cast their own shadows within this distance (m) of the camera (trees/gpu/). */
-  tlLeafShadowD: { value: 0 },
   /**
    * Far crowns' sprite share (trees/draw.ts `spriteKeep`): x just past FAR_RAMP beyond the full-detail distance, y at
    * the impostor threshold. Far crowns are vertex bound, so they draw few, large sprites (`setFarSprites`).
