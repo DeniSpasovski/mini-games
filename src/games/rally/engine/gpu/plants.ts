@@ -605,7 +605,7 @@ const SHARE = { x: 1 / 2, y: 1 / 4 };
 const MET = { none: 0, stem: 1, deep: 2, spent: 3 };
 
 /**
- * First pass, at half the picture's size: which stem each ray meets (its cell in the finest layout, how far away, `MET`).
+ * First pass, a ray for eight pixels (`SHARE`): which stem each ray meets (its cell in the finest layout, how far away, `MET`).
  * The walk is what costs; the picture then only looks at the stems its neighbours here have met.
  */
 export function plantFinder(d: PlantLook): NodeMaterial {

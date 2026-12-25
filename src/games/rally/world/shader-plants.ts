@@ -55,7 +55,7 @@ export const uniforms = {
   /** The drawn ground's height at each whole metre (`PlantGround`; WebGPU), over `uPlBase`. */
   tPlGround: { value: null as DataTexture | null },
   uPlBase: { value: 0 },
-  /** The stems met by the rays of this frame, at half its size (`PlantStems`; WebGPU), and the last texel. */
+  /** The stems met by the rays of this frame, fewer than its pixels (`PlantStems`; WebGPU), and the last texel. */
   tPlStems: { value: null as Texture | null },
   uPlStems: { value: new Vector2() },
   uPlCropH: { value: 1 },
@@ -748,6 +748,8 @@ export class ShaderPlants {
   dispose(): void {
     this.stems?.dispose();
     this.inside?.dispose();
+    this.field?.texture.dispose();
+    this.ground?.texture.dispose();
   }
 
   forget(tile: Mesh): void {
