@@ -21,6 +21,7 @@ import {
   float,
   floor,
   fract,
+  ivec2,
   If,
   length,
   log2,
@@ -37,6 +38,8 @@ import {
   sin,
   smoothstep,
   sqrt,
+  uint,
+  uvec2,
   varyingProperty,
   vec2,
   vec3,
@@ -44,7 +47,7 @@ import {
   viewZToPerspectiveDepth,
 } from 'three/tsl';
 import type { PlantLook } from '../../world/shader-plants';
-import { after, gradientNoise } from '../../../../shared/gpu/hooks';
+import { after } from '../../../../shared/gpu/hooks';
 import { before } from '../../../../shared/gpu/instancing';
 import { patchAt, toneAt } from './sward';
 import { cells, four } from './turf';
@@ -67,8 +70,31 @@ const HANG = 0.3;
 /** The tallest tall grass reckoned with, in its mean height: the odd stem is taller, and loses its tip. */
 const TALLEST = 0.98;
 /** Steps of a ray at most; from down among the plants it has no further surface to start again at. */
-const STEPS = 40;
+const STEPS = 36;
 const STEPS_INSIDE = 160;
+
+/** The longest way of a ray through the plants (m). */
+const REACH = 30;
+/** Roots stand this deep in the drawn ground (m), which hides their ends: no foot shows over it. */
+const ROOT = 0.03;
+
+/**
+ * Which of a cell's 2 x 2 halves has the stem that is left when the cells double with the distance: every stem further out is
+ * one of those near the camera, in its own place.
+ */
+const heir = (cell: V2): V2 => {
+  const c = uvec2(ivec2(cell));
+  const n = c.x
+    .mul(uint(0x9e3779b1))
+    .bitXor(c.y.mul(uint(0x85ebca77)))
+    .toVar();
+  n.bitXorAssign(n.shiftRight(uint(15)));
+  n.mulAssign(uint(0x2c1b3c6d));
+  return vec2(
+    float(n.shiftRight(uint(30))).mod(2),
+    float(n.shiftRight(uint(31))),
+  ) as unknown as V2;
+};
 
 /** 0..1 and back over each whole step: how a stem's width comes and goes along it. */
 const wave = (x: F): F => abs(fract(x).mul(2).sub(1)) as unknown as F;
@@ -83,6 +109,13 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
   const map = mapOf(u.tPlants);
   const grows = (p: V2): V4 =>
     map.sample(p.div(d.size)).level(float(0)) as unknown as V4;
+  const heights = mapOf(u.tPlGround);
+  const base = uniformOf(u.uPlBase, 'float');
+  /** The drawn ground's height (a texel is a whole metre). */
+  const ground = (p: V2): F =>
+    (
+      heights.sample(p.add(0.5).div(d.size)).level(float(0)) as unknown as V4
+    ).x.add(base) as unknown as F;
   const cropH = uniformOf(u.uPlCropH, 'float');
   const reedH = uniformOf(u.uPlReedH, 'float');
   const share = uniformOf(u.uPlShare, 'vec2');
@@ -142,10 +175,9 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
       });
       const lift = top.greaterThan(0).select(top.mul(left), -0.4).toVar();
       positionLocal.y.addAssign(lift);
-      // (a hummock's slope does not go on under the plants behind it)
       const n = normalGeometry;
       const slope = n.xz.negate().div(max(n.y, 0.2)).toVar();
-      slope.mulAssign(min(1, float(0.35).div(max(length(slope), 1e-3))));
+      slope.mulAssign(min(1, float(1.5).div(max(length(slope), 1e-3))));
       lifted.assign(vec4(lift, slope, left));
     });
 
@@ -166,23 +198,18 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
     const meadow = float(0).toVar();
     // (not only a `Discard`: a discarded pixel may run on to the end)
     If(lift.greaterThan(0.02).and(left.greaterThan(0)), () => {
-      // Height over the ground along the ray: lift + t * fall (the ground as a plane through the point below).
+      // How fast the ray nears the ground, by the slope where it came in: for the length of its steps only.
       const fall = v.y.sub(dot(entry.yz, v.xz)).toVar();
-      // (cells of two sizes side by side only in a narrow band: neighbouring pixels then walk alike)
-      const level = floor(
-        clamp(
-          log2(dist.div(12)).add(gradientNoise().sub(0.5).mul(0.25).add(0.5)),
-          0,
-          3,
-        ),
-      ).toVar();
-      const size = exp2(level).mul(0.058).mul(fine).toVar() as unknown as F;
-      const thin = exp2(level.mul(0.8)).mul(0.006).toVar();
-      const end = min(
-        fall.lessThan(-1e-4).select(lift.negate().div(fall), 1e4),
-        30,
-      ).toVar();
-      // Wind and a slow lean: the plants bend together (m sideways per m of height), so the ray is bent back instead.
+      // Further out only a stem in 4, 16 or 64 is drawn, wider: the others thin out over the second half of each doubling.
+      const far = clamp(log2(dist.div(12)).add(0.5), 0, 3).toVar();
+      const level = floor(far).toVar();
+      const leaving = smoothstep(0.5, 1, fract(far)).toVar();
+      const one = fine.mul(0.058).toVar();
+      const size = exp2(level).mul(one).toVar() as unknown as F;
+      const thin = exp2(level.add(leaving).mul(0.88)).mul(0.006).toVar();
+      /** Cells of this size in a tuft (4 x 4 stems) each way. */
+      const tuftCells = max(1, float(4).div(exp2(level))).toVar();
+      // Wind: the plants bend together (m sideways per m of height), so the ray is bent back instead.
       const ph = ws.time
         .mul(ws.wind.w)
         .add(dot(p.xz, vec2(0.35, 0.27)))
@@ -196,18 +223,17 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
       )
         .mul(ws.wind.z.mul(0.09))
         .mul(gust)
-        .add(
-          vec2(
-            sin(p.x.mul(0.83).add(p.z.mul(0.31))),
-            sin(p.z.mul(0.71).sub(p.x.mul(0.47)).add(1.7)),
-          ).mul(0.09),
-        )
         .toVar();
-      const from = p.xz.sub(bend.mul(lift)).toVar() as unknown as V2;
-      const walk = cells(from, v.xz.sub(bend.mul(fall)) as unknown as V2, size);
-      const along = walk.d;
-      const pace = max(length(along), 0.2).toVar();
-      const height = (t: unknown) => lift.add((t as F).mul(fall));
+      const walk = cells(
+        p.xz.sub(bend.mul(lift)) as unknown as V2,
+        v.xz.sub(bend.mul(fall)) as unknown as V2,
+        size,
+      );
+      const pace = max(length(walk.d), 0.2).toVar();
+      // The stem of this cell, as a cell of the finest layout; the ray's start over the ground at its root.
+      const stem = vec2(0).toVar();
+      const above = float(0).toVar();
+      const height = (t: unknown) => above.add((t as F).mul(v.y));
       // The stem the ray has come to: what grows there, its tuft, its own random numbers, its kind, how far up it is met.
       const m = vec4(0).toVar();
       const tuft = vec4(0).toVar();
@@ -236,8 +262,13 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
         );
       const seeding = () => r.x.lessThan(share.x);
       const spike = () => clump.w.lessThan(species.z);
+      /** How far over the tops the ray last was, and where. */
+      const clear = float(-1).toVar();
+      const last = float(0).toVar();
+      /** As far as it has stepped back from: each stretch is gone over again once, or a field's edge would use up the steps. */
+      const again = float(0).toVar();
       const jump = (to: F) => {
-        If(to.greaterThan(end), () => {
+        If(to.greaterThan(REACH), () => {
           Break();
         });
         walk.jump(to);
@@ -245,7 +276,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
       };
       const next = () => {
         walk.next();
-        If(walk.t.greaterThan(end), () => {
+        If(walk.t.greaterThan(REACH), () => {
           Break();
         });
         // Deep in a standing crop: nothing but shaded stalks from here down.
@@ -263,11 +294,32 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
 
       // (one flat loop: with an inner one for the way to the next stem the pixels of a group wait for each other)
       Loop(d.inside ? STEPS_INSIDE : STEPS, () => {
-        m.assign(grows(walk.cell.add(0.5).mul(size) as unknown as V2));
+        stem.assign(walk.cell);
+        for (let k = 3; k > 0; k--)
+          If(level.greaterThanEqual(k), () => {
+            stem.assign(stem.mul(2).add(heir(stem as unknown as V2)));
+          });
+        const place = stem.add(0.5).mul(one).toVar() as unknown as V2;
+        m.assign(grows(place));
+        above.assign(p.y.sub(ground(place)).add(ROOT));
         // Over the tops of what stands here (or on bare ground): on to where the ray comes down to them, less than a metre at a time.
         const over = height(walk.t)
           .sub(topOf(m, TALLEST, 1.05, 1.12).mul(left))
           .toVar();
+        // The ground rises faster than reckoned: back to where the ray came down to the tops.
+        If(over.lessThan(-0.08).and(clear.greaterThan(0)), () => {
+          const back = mix(last, walk.t, clear.div(clear.sub(over))).toVar();
+          clear.assign(-1);
+          again.assign(walk.t);
+          walk.jump(back as unknown as F);
+          Continue();
+        });
+        // (into the ground, by more than it can slope within a cell)
+        If(height(walk.t).lessThan(size.mul(2).add(0.1).negate()), () => {
+          Break();
+        });
+        clear.assign(walk.t.lessThan(again).select(-1, over));
+        last.assign(walk.t);
         If(over.greaterThan(0), () => {
           jump(
             walk.t
@@ -283,9 +335,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
           );
         });
         // Grass grows in tufts: the stems of 4 x 4 cells share a height, and where it is thin whole tufts are missing.
-        tuft.assign(
-          four(floor(walk.cell.mul(0.25)).add(7919) as unknown as V2),
-        );
+        tuft.assign(four(floor(stem.mul(0.25)).add(7919) as unknown as V2));
         const grassy = tuft.x.lessThan(m.x.mul(1.15)).toVar();
         // Only grass here: over a missing tuft in one step, and over a standing one on to where the ray is down among its
         // stems.
@@ -313,7 +363,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
           m.y.lessThan(0.3).and(m.z.lessThan(0.01)).and(free.greaterThan(size)),
           () => {
             jump(
-              min(walk.t.add(free), walk.leaves(4))
+              min(walk.t.add(free), walk.leaves(tuftCells as unknown as F))
                 .add(2e-3)
                 .toVar() as unknown as F,
             );
@@ -321,7 +371,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
         );
         // One stem to a cell: a reed (a third of the cells), else wheat, else grass.
         crop.assign(smoothstep(0.3, 0.7, m.y));
-        r2.assign(four(walk.cell.add(4801) as unknown as V2));
+        r2.assign(four(stem.add(4801) as unknown as V2));
         reed.assign(r2.x.lessThan(m.z.mul(0.34).mul(sparse)));
         wheat.assign(r2.x.lessThan(crop.mul(0.95).mul(sparse)));
         If(
@@ -332,9 +382,9 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
             // Kinds stand together in clumps about a metre wide, their borders frayed: each with its own height and plant.
             clump.assign(
               four(
-                floor(
-                  walk.cell.mul(size).add(r2.yz.sub(0.5).mul(0.6)).div(0.95),
-                ).add(3571) as unknown as V2,
+                floor(stem.mul(one).add(r2.yz.sub(0.5).mul(0.6)).div(0.95)).add(
+                  3571,
+                ) as unknown as V2,
               ),
             );
             const uneven = mix(1, clump.y.mul(0.75).add(0.5), species.w);
@@ -349,10 +399,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
               .mul(left)
               .max(0.05)
               .toVar();
-            const root = walk.cell
-              .add(r.xy.mul(0.6).add(0.2))
-              .mul(size)
-              .toVar();
+            const root = stem.add(r.xy.mul(0.6).add(0.2)).mul(one).toVar();
             // How far the tip hangs over the root: a tuft falls apart to all sides, and each stem its own way.
             const lean = r2.yz
               .sub(0.5)
@@ -360,26 +407,33 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
               .add(tuft.zw.sub(0.5).mul(pick(0.05, 0.02, 0.22)))
               // (a bunch opens like a fountain from its middle)
               .add(
-                fract(walk.cell.add(0.5).mul(0.25))
+                fract(stem.add(0.5).mul(0.25))
                   .sub(0.5)
                   .mul(pick(0, 0, species.w.mul(0.7))),
               )
+              // (and a clump a little one way)
+              .add(clump.xz.sub(0.5).mul(0.16))
               .mul(high)
               .toVar();
             // The ray's nearest point to the stem, straight first.
-            const slant = lean.div(high).toVar();
-            const a = from.sub(root).sub(slant.mul(lift)).toVar();
-            const b = along.sub(slant.mul(fall)).toVar();
+            const slant = lean.div(high).add(bend).toVar();
+            const a = p.xz.sub(root).sub(slant.mul(above)).toVar();
+            const b = v.xz.sub(slant.mul(v.y)).toVar();
             const at = dot(a, b)
               .negate()
               .div(max(dot(b, b), 1e-6))
               .toVar();
-            /** (no higher than the tip, no further than the ray goes) */
+            /** (between the tip and the root, as the ray comes down) */
             const settle = () => {
-              If(fall.lessThan(0).and(height(at).greaterThan(high)), () => {
-                at.assign(high.sub(lift).div(fall));
+              If(v.y.lessThan(-1e-4), () => {
+                at.assign(
+                  clamp(
+                    at,
+                    high.sub(above).div(v.y),
+                    above.negate().div(v.y).sub(1e-4),
+                  ),
+                );
               });
-              at.assign(min(at, end));
               s.assign(height(at).div(high));
             };
             settle();
@@ -410,6 +464,14 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
                     .div(max(dot(b, b), 1e-6)),
                 );
                 settle();
+                const parent = floor(walk.cell.mul(0.5)).toVar();
+                // (a stem further out does without)
+                const stays = heir(parent as unknown as V2)
+                  .equal(walk.cell.sub(parent.mul(2)))
+                  .all()
+                  .select(1, float(1).sub(leaving));
+                thick.mulAssign(stays);
+                most.mulAssign(stays);
                 const gap = length(a.add(b.mul(at))).toVar();
                 If(
                   gap
@@ -512,9 +574,52 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
         next();
       });
 
+      // Out of steps down among the grass: the blade of its tuft that is there, side by side as the ray sees them. (It would
+      // have met one; a meadow ends in a line where rays give up.)
+      const behind = float(0).toVar();
+      const tall = m.w.mul(2).mul(left).max(0.05).toVar();
+      const up = height(walk.t).div(tall).toVar();
+      If(
+        hitAt
+          .lessThan(0)
+          .and(walk.t.lessThan(REACH))
+          .and(tuft.x.lessThan(m.x.mul(1.6)))
+          .and(up.greaterThan(0))
+          // (not among the tips, and not in a thin stand: there one sees through)
+          .and(up.lessThan(smoothstep(0.45, 0.9, m.x).mul(0.8))),
+        () => {
+          const bunch = floor(stem.mul(0.25)).toVar();
+          const across = p.xz
+            .add(v.xz.mul(walk.t))
+            .sub(bunch.add(0.5).mul(one.mul(4)))
+            .dot(normalize(vec2(v.z.negate(), v.x)))
+            .add(tuft.z.sub(0.5).mul(up).mul(0.2))
+            .div(thin.mul(1.6))
+            .toVar();
+          r2.assign(
+            four(bunch.mul(7).add(vec2(floor(across), 2377)) as unknown as V2),
+          );
+          r.assign(fract(r2.mul(255.996)));
+          clump.assign(r2.wxyz);
+          reed.assign(false);
+          wheat.assign(false);
+          hitAt.assign(walk.t);
+          s.assign(
+            min(0.92, up.div(tuft.y.mul(0.35).add(r.z.mul(0.3)).add(0.5))),
+          );
+          off.assign(fract(across).mul(2).sub(1));
+          behind.assign(1);
+        },
+      );
+
       // The colour of the one stem met.
       If(hitAt.greaterThanEqual(0), () => {
-        const shade = s.mul(0.55).add(0.5).toVar();
+        const shade = s
+          .mul(0.55)
+          .add(0.5)
+          // (no sky down between the stems: a stand sits on its ground, not over it)
+          .mul(mix(mix(1, 0.45, m.x), 1, smoothstep(0, 0.3, s)))
+          .toVar();
         If(deep, () => {
           hitCol.assign(col('uPlCrop').mul(CROP_LIGHT).mul(0.4));
         })
@@ -576,6 +681,8 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
           hitCol.mulAssign(
             shade
               .mul(r.z.mul(0.4).add(0.8))
+              // (behind the stems in front of it)
+              .mul(mix(1, r.x.mul(0.35).add(0.45), behind))
               .mul(float(1.1).sub(off.mul(off).mul(0.4))),
           );
         });

@@ -1,6 +1,13 @@
 import { describe, expect, test } from '@rstest/core';
-import { Vector3 } from 'three';
 import {
+  BufferAttribute,
+  BufferGeometry,
+  DataUtils,
+  Mesh,
+  Vector3,
+} from 'three';
+import {
+  PlantGround,
   ShaderPlants,
   uniforms,
 } from '../../src/games/rally/world/shader-plants';
@@ -111,5 +118,54 @@ describe('the map of the shader plants', () => {
     let most = 0;
     for (let i = 0; i < 300; i++) most = Math.max(most, c.frame(0.5));
     expect(most).toBeLessThanOrEqual(300);
+  });
+});
+
+describe('the ground under the shader plants', () => {
+  const land = (x: number, z: number) =>
+    400 + 30 * Math.sin(x / 40) + 0.2 * z + 2 * Math.cos(z / 9);
+  /** A ground tile as world/terrain-renderer.ts lays it out: its grid, then the skirt round it. */
+  const tile = (x0: number, z0: number, side: number, step: number) => {
+    const n = side / step + 1;
+    const pos: number[] = [];
+    const add = (i: number, j: number, down: number) =>
+      pos.push(i * step, land(x0 + i * step, z0 + j * step) - down, j * step);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) add(i, j, 0);
+    for (let k = 0; k < 4 * n; k++) add(k % n, 0, 2);
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    const m = new Mesh(g);
+    m.position.set(x0, 0, z0);
+    return m;
+  };
+  const read = (g: PlantGround, x: number, z: number) => {
+    const wrap = (v: number) => ((v % SIZE) + SIZE) % SIZE;
+    const d = g.texture.image.data as Uint16Array;
+    return DataUtils.fromHalfFloat(d[wrap(z) * SIZE + wrap(x)]) + g.base;
+  };
+
+  test('is the drawn tiles, near and coarse, wherever the camera has gone', () => {
+    const g = new PlantGround();
+    // (tiles that come before and after the first frame)
+    for (let z = -256; z < 256; z += 64)
+      for (let x = -256; x < 0; x += 64) g.put(tile(x, z, 64, 1));
+    g.follow(0, 0, 402);
+    for (let z = -256; z < 256; z += 128)
+      for (let x = 0; x < 512; x += 128) g.put(tile(x, z, 128, 2));
+    for (const [cx, cz, y] of [
+      [0, 0, 402],
+      [4, 0, 410],
+      [8, -4, 440],
+      [120, 40, 380],
+      [-60, -44, 400],
+    ]) {
+      g.follow(cx, cz, y);
+      let worst = 0;
+      for (let z = cz - FAR; z < cz + FAR; z += 3)
+        for (let x = cx - FAR; x < cx + FAR; x += 3)
+          worst = Math.max(worst, Math.abs(read(g, x, z) - land(x, z)));
+      // (half floats are exact to 3 cm up to 64 m from the base, and a coarse tile has 2 m between its vertices)
+      expect(worst, `at ${cx}, ${cz}`).toBeLessThan(0.1);
+    }
   });
 });
