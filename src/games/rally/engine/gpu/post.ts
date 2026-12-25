@@ -73,6 +73,7 @@ import { worldUniforms } from '../world-shading';
 import { gradientNoise } from '../../../../shared/gpu/hooks';
 import { compiling } from '../../../../shared/gpu/renderer';
 import { own, ScreenPass } from './pass';
+import { upscaled } from './upscale';
 import { SCREEN, screenFormat } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
 import { GpuMotionBlur, mapFor } from './post-motion';
@@ -251,9 +252,20 @@ export class GpuPostFx implements PostEffects {
     const occluded = () =>
       mix(1, ao.sample(screenUV).level(0).r, u.ao) as unknown as F;
 
+    const sharp = () =>
+      upscaled(
+        this.scene.texture,
+        screenUV as unknown as V2,
+        u.drawn as unknown as V2,
+      );
+
     const first = Fn(() => {
       const uv = min(screenUV.mul(u.drawn), u.drawn.sub(0.5)).div(u.size);
       const c = scene.sample(uv).level(0).rgb.toVar();
+      if (this.display)
+        If(u.drawn.x.lessThan(u.size.x), () => {
+          c.assign(sharp());
+        });
       // A NaN or infinite pixel would be blurred into a black square: it takes the mean of its finite neighbours.
       If(finite(c as unknown as V3).not(), () => {
         const p = uv.mul(u.size).toVar();
@@ -395,6 +407,8 @@ export class GpuPostFx implements PostEffects {
     });
 
     return {
+      /** A lower render scale and nothing else: straight to the canvas. */
+      scaled: new ScreenPass('post scaled', Fn(() => vec4(sharp(), 1))()),
       first: new ScreenPass('post first', first),
       firstAdd: add(new ScreenPass('post first add', first, CustomBlending)),
       blend: over(
@@ -588,6 +602,11 @@ export class GpuPostFx implements PostEffects {
     return this.active ? this.scene : null;
   }
 
+  /** By day the target draws with the canvas's shaders (`shareScreen`): a lower scale needs no effect on. */
+  get scalesAlone(): boolean {
+    return this.display;
+  }
+
   /** An effect is on: the scene is drawn into the post target whatever the render scale. */
   get effects(): boolean {
     const o = this.opts;
@@ -754,6 +773,11 @@ export class GpuPostFx implements PostEffects {
       r.autoClear = autoClear;
       r.setRenderTarget(null);
       return false;
+    }
+    if (this.scalesAlone && !this.effects && !many) {
+      p.scaled.render(r, null);
+      r.autoClear = autoClear;
+      return true;
     }
     const { x: dw, y: dh } = u.drawn.value;
     this.view.update(this.camera, dw, dh);

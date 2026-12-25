@@ -1205,9 +1205,10 @@ export class RallyGame {
   private setRenderScale(scale: number): void {
     if (this.renderScale === scale) return;
     this.renderScale = scale;
-    // Only while an effect is on: turning the post target on for the scale alone compiled every shader again (a 2-5 s
-    // freeze on the road).
-    this.scaledView = SCALE_VIEWPORT && !!this.post?.effects;
+    // WebGL only while an effect is on: turning the post target on for the scale alone compiled every shader again (a
+    // 2-5 s freeze on the road).
+    this.scaledView =
+      SCALE_VIEWPORT && !!(this.post?.effects || this.post?.scalesAlone);
     this.post?.setScale(this.scaledView ? scale : 1);
     const ratio =
       Math.min(window.devicePixelRatio, this.opts.quality.maxPixelRatio) *
