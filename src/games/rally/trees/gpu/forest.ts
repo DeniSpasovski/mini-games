@@ -813,7 +813,7 @@ export class GpuTrees implements Trees {
       view.set(cam, false);
     });
     if (this.stale) this.write();
-    this.pieces?.set(this.renderer, this.opts.viewScale);
+    this.pieces?.set(this.renderer, this.viewScale);
     void this.renderer.compute(this.passes);
     // (the pass has seen them empty: their next trees start afresh)
     this.places.passed();
@@ -914,6 +914,10 @@ export class GpuTrees implements Trees {
   setFarSprites(start: number, end: number): void {
     treeUniforms.tlFar.value.set(start, end);
     this.stale = true;
+  }
+  private viewScale = 1;
+  setViewScale(scale: number): void {
+    this.viewScale = scale;
   }
   setJobBudget(ms: number): void {
     this.opts.budgetMs = ms;
