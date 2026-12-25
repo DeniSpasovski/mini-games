@@ -12,6 +12,7 @@ import {
   ROAD_LITTER_DEFINES,
   ROAD_LITTER_GLSL,
   addRoadLitterUniforms,
+  roadLitterData,
 } from '../world/road-litter';
 import { GROUND_LAYER, GROUND_MEAN, GROUND_SCAN } from './ground-textures';
 import {
@@ -31,6 +32,7 @@ import {
 import type { MapDef } from '../maps/shared/types';
 import { loadQuality } from './quality';
 import { getTexture } from './textures';
+import { gpuMaterial } from './gpu/switch';
 import { type Surfacing, SURFACINGS } from '../world/v2/props';
 
 /**
@@ -402,6 +404,23 @@ export function applyRoadSurface(
     const patch = { value: PATCHES[id] ?? 0 };
     const patchDark = { value: DARK_PATCHES.has(id) ? 1 : 0 };
     const tone = { value: TONE[id] ?? 1 };
+    gpuMaterial(m, 'asphalt', {
+      map: s.map,
+      normal: s.normal,
+      length: scale.value.y,
+      width: scale.value.x,
+      junction: js && {
+        // (made when a shader asks for it: many roads never meet another surface)
+        get set() {
+          return junctionLayers(junction!, js, id, s);
+        },
+        length: jLen.value,
+      },
+      patches: patch.value,
+      dark: DARK_PATCHES.has(id),
+      tone: tone.value,
+      wear: wear ? roadLitterData() : undefined,
+    });
     m.onBeforeCompile = (shader, renderer) => {
       // World shading (canopy / cloud shadows) hooks the default `onBeforeCompile`: keep it.
       Material.prototype.onBeforeCompile.call(m, shader, renderer);

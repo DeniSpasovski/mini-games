@@ -54,9 +54,9 @@ export interface MotionSpin {
 }
 
 /** Longest streak either way from a pixel, as a share of the picture's height (also the tile size). */
-const MAX_BLUR = 0.02;
+export const MAX_BLUR = 0.02;
 /** Samples along the streak. */
-const TAPS = 13;
+export const TAPS = 13;
 /** A camera jump (replay cut, restart, teleport): no blur across it. Metres per second and radians per frame. */
 const CUT_SPEED = 140;
 const CUT_TURN = 0.6;
@@ -64,7 +64,7 @@ const CUT_TURN = 0.6;
 const MAX_EXPOSURE = 4;
 /** A wheel's turn goes to the shader as an angle of at most this (rad) and a factor: the streak stays a tangent. */
 const SPIN_STEP = 0.3;
-const WHEELS = 4;
+export const WHEELS = 4;
 
 const QUAD_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -311,6 +311,141 @@ function quadMaterial(
   });
 }
 
+/**
+ * What moved since the last frame, as the matrices and wheel turns the velocity pass takes (both renderers): from this
+ * frame's clip space back to the last one's.
+ */
+export class MotionStep {
+  readonly reproject = new Matrix4();
+  readonly reprojectRigid = new Matrix4();
+  readonly toRigid = new Matrix4();
+  readonly fromRigid = new Matrix4();
+  readonly wheelCentre = wheelArray(() => new Vector3());
+  readonly wheelTurn = wheelArray(() => new Vector4(1, 0, 0, 0));
+  readonly wheelGain = wheelArray(() => 0);
+  /** Half the shutter's share of the frame. */
+  gain = 0;
+  /** Last frame's camera (view, projection, place) and car pose; `fresh` until a first frame is in. */
+  private readonly lastView = new Matrix4();
+  private readonly lastProj = new Matrix4();
+  private readonly lastPos = new Vector3();
+  private readonly lastDir = new Vector3();
+  private readonly lastRigid = new Matrix4();
+  private fresh = true;
+  private readonly m = new Matrix4();
+  private readonly projInv = new Matrix4();
+  private readonly pos = new Vector3();
+  private readonly dir = new Vector3();
+
+  /** Forget the last frame (a camera cut). */
+  reset(): void {
+    this.fresh = true;
+  }
+
+  /** Takes this frame in. False while nothing moves, or right after a cut: nothing to blur. */
+  take(
+    camera: PerspectiveCamera,
+    rigid: Object3D | null,
+    spin: MotionSpin | null,
+    shutter: number,
+    dt: number,
+  ): boolean {
+    camera.getWorldPosition(this.pos);
+    camera.getWorldDirection(this.dir);
+    let draw = !this.fresh && dt > 1e-4 && shutter > 0;
+    if (draw) {
+      const cut =
+        this.pos.distanceTo(this.lastPos) > CUT_SPEED * Math.max(dt, 1 / 240) ||
+        this.dir.angleTo(this.lastDir) > CUT_TURN;
+      if (cut) draw = false;
+    }
+    if (draw) {
+      // This frame's clip space -> the world -> the last frame's clip space, in doubles (the camera sits kilometres
+      // from the origin; only the small step between the frames goes to the shader).
+      this.projInv.copy(camera.projectionMatrixInverse);
+      const world = this.m
+        .multiplyMatrices(this.lastView, camera.matrixWorld)
+        .premultiply(this.lastProj)
+        .multiply(this.projInv);
+      this.reproject.copy(world);
+      let still = isIdentity(world);
+      if (rigid) {
+        const car = this.m
+          .copy(rigid.matrixWorld)
+          .invert()
+          .premultiply(this.lastRigid)
+          .premultiply(this.lastView)
+          .multiply(camera.matrixWorld)
+          .premultiply(this.lastProj)
+          .multiply(this.projInv);
+        this.reprojectRigid.copy(car);
+        still &&= isIdentity(car);
+        // The same in two steps, by way of the car's own space (its wheels turn there).
+        this.toRigid
+          .copy(rigid.matrixWorld)
+          .invert()
+          .multiply(camera.matrixWorld)
+          .multiply(this.projInv);
+        this.fromRigid
+          .multiplyMatrices(this.lastView, this.lastRigid)
+          .premultiply(this.lastProj);
+        const centres = this.wheelCentre;
+        const turns = this.wheelTurn;
+        const gains = this.wheelGain;
+        for (let i = 0; i < WHEELS; i++) {
+          const wheel = spin?.wheels[i];
+          const turn = wheel?.turn ?? 0;
+          const step = Math.max(-SPIN_STEP, Math.min(SPIN_STEP, turn));
+          gains[i] = Math.abs(step) > 1e-5 ? turn / step : 0;
+          if (!wheel) continue;
+          centres[i].copy(wheel.centre);
+          // Back in time: against the turn.
+          turns[i].set(wheel.axis.x, wheel.axis.y, wheel.axis.z, -step);
+          if (gains[i] !== 0) still = false;
+        }
+      }
+      if (still) draw = false;
+    }
+    this.lastView.copy(camera.matrixWorldInverse);
+    this.lastProj.copy(camera.projectionMatrix);
+    this.lastPos.copy(this.pos);
+    this.lastDir.copy(this.dir);
+    if (rigid) this.lastRigid.copy(rigid.matrixWorld);
+    this.fresh = false;
+    this.gain = 0.5 * Math.min(MAX_EXPOSURE, shutter / dt);
+    return draw;
+  }
+}
+
+/** Whatever of the car writes no depth of its own (glows, prints), hidden while `draw` runs. */
+export function withSolidParts(rigid: Object3D, draw: () => void): void {
+  hidden.length = 0;
+  rigid.traverse((o) => {
+    if (!o.visible) return;
+    const mesh = o as Mesh;
+    if (mesh.isMesh) {
+      const mat = mesh.material;
+      // Whatever writes depth is the car's surface in the picture's depth too (its glass as well). One such
+      // material is enough: a tyre's second one is the print on its sidewall, which writes none.
+      const solid = Array.isArray(mat)
+        ? mat.some((m) => m.visible && m.depthWrite)
+        : mat.depthWrite;
+      if (solid) return;
+    } else if (
+      !(o as { isPoints?: boolean }).isPoints &&
+      !(o as { isLine?: boolean }).isLine &&
+      !(o as { isSprite?: boolean }).isSprite
+    )
+      return;
+    o.visible = false;
+    hidden.push(o);
+  });
+  draw();
+  for (const o of hidden) o.visible = true;
+  hidden.length = 0;
+}
+const hidden: Object3D[] = [];
+
 export class MotionBlur {
   /** Shows the velocities instead of the picture (red / green: a pixel's own, blue: its neighbourhood's longest). */
   debug = false;
@@ -338,17 +473,18 @@ export class MotionBlur {
     polygonOffsetUnits: -1,
   });
   private readonly clearColor = new Color();
+  private readonly step = new MotionStep();
   private readonly velocity = quadMaterial(VELOCITY, {
     tDepth: { value: null },
     tMask: { value: null },
     tSpin: { value: null },
-    reproject: { value: new Matrix4() },
-    reprojectRigid: { value: new Matrix4() },
-    toRigid: { value: new Matrix4() },
-    fromRigid: { value: new Matrix4() },
-    wheelCentre: { value: wheelArray(() => new Vector3()) },
-    wheelTurn: { value: wheelArray(() => new Vector4(1, 0, 0, 0)) },
-    wheelGain: { value: wheelArray(() => 0) },
+    reproject: { value: this.step.reproject },
+    reprojectRigid: { value: this.step.reprojectRigid },
+    toRigid: { value: this.step.toRigid },
+    fromRigid: { value: this.step.fromRigid },
+    wheelCentre: { value: this.step.wheelCentre },
+    wheelTurn: { value: this.step.wheelTurn },
+    wheelGain: { value: this.step.wheelGain },
     depthUvScale: { value: new Vector2(1, 1) },
     size: { value: new Vector2(1, 1) },
     gain: { value: 0 },
@@ -384,19 +520,6 @@ export class MotionBlur {
   });
   /** Tile size = longest streak (px). */
   private k = 1;
-  /** Last frame's camera (view, projection, place) and car pose; `fresh` until a first frame is in. */
-  private readonly lastView = new Matrix4();
-  private readonly lastProj = new Matrix4();
-  private readonly lastPos = new Vector3();
-  private readonly lastDir = new Vector3();
-  private readonly lastRigid = new Matrix4();
-  private fresh = true;
-  private readonly m = new Matrix4();
-  private readonly projInv = new Matrix4();
-  private readonly pos = new Vector3();
-  private readonly dir = new Vector3();
-  private readonly hidden: Object3D[] = [];
-
   /** `rigid`: what moves by itself as one body (the car); null = none. `spin`: what turns on it (its wheels). */
   constructor(
     private rigid: Object3D | null,
@@ -429,12 +552,12 @@ export class MotionBlur {
   setRigid(rigid: Object3D | null, spin: MotionSpin | null = null): void {
     this.rigid = rigid;
     this.spin = spin;
-    this.fresh = true;
+    this.step.reset();
   }
 
   /** Forget the last frame (a camera cut). */
   reset(): void {
-    this.fresh = true;
+    this.step.reset();
   }
 
   setSize(w: number, h: number): void {
@@ -480,46 +603,25 @@ export class MotionBlur {
     r.clear(true, true, false);
     r.setClearColor(this.clearColor, alpha);
     if (!rigid || !rigid.visible) return;
-    const hidden = this.hidden;
-    rigid.traverse((o) => {
-      if (!o.visible) return;
-      const mesh = o as Mesh;
-      if (mesh.isMesh) {
-        const mat = mesh.material;
-        // Whatever writes depth is the car's surface in the picture's depth too (its glass as well). One such
-        // material is enough: a tyre's second one is the print on its sidewall, which writes none.
-        const solid = Array.isArray(mat)
-          ? mat.some((m) => m.visible && m.depthWrite)
-          : mat.depthWrite;
-        if (solid) return;
-      } else if (
-        !(o as { isPoints?: boolean }).isPoints &&
-        !(o as { isLine?: boolean }).isLine &&
-        !(o as { isSprite?: boolean }).isSprite
-      )
-        return;
-      o.visible = false;
-      hidden.push(o);
-    });
     // The car stays in the game's scene: the mask scene only lists it.
     const list = this.maskScene.children;
-    list[0] = rigid;
-    this.maskScene.overrideMaterial = this.maskDepth;
-    r.render(this.maskScene, camera);
-    list.length = 0;
-    if (this.spin) {
-      for (const o of this.spin.meshes) if (o.visible) list.push(o);
-      if (list.length > 0) {
-        const auto = r.autoClear;
-        r.autoClear = false;
-        this.maskScene.overrideMaterial = this.maskFlag;
-        r.render(this.maskScene, camera);
-        r.autoClear = auto;
-        list.length = 0;
+    withSolidParts(rigid, () => {
+      list[0] = rigid;
+      this.maskScene.overrideMaterial = this.maskDepth;
+      r.render(this.maskScene, camera);
+      list.length = 0;
+      if (this.spin) {
+        for (const o of this.spin.meshes) if (o.visible) list.push(o);
+        if (list.length > 0) {
+          const auto = r.autoClear;
+          r.autoClear = false;
+          this.maskScene.overrideMaterial = this.maskFlag;
+          r.render(this.maskScene, camera);
+          r.autoClear = auto;
+          list.length = 0;
+        }
       }
-    }
-    for (const o of hidden) o.visible = true;
-    hidden.length = 0;
+    });
   }
 
   /**
@@ -538,77 +640,15 @@ export class MotionBlur {
     display: boolean,
   ): boolean {
     const u = this.velocity.uniforms;
-    const rigid = this.rigid;
-    camera.getWorldPosition(this.pos);
-    camera.getWorldDirection(this.dir);
-    let draw = !this.fresh && dt > 1e-4 && shutter > 0;
-    if (draw) {
-      const cut =
-        this.pos.distanceTo(this.lastPos) > CUT_SPEED * Math.max(dt, 1 / 240) ||
-        this.dir.angleTo(this.lastDir) > CUT_TURN;
-      if (cut) draw = false;
-    }
-    if (draw) {
-      // This frame's clip space -> the world -> the last frame's clip space, in doubles (the camera sits kilometres
-      // from the origin; only the small step between the frames goes to the shader).
-      this.projInv.copy(camera.projectionMatrixInverse);
-      const world = this.m
-        .multiplyMatrices(this.lastView, camera.matrixWorld)
-        .premultiply(this.lastProj)
-        .multiply(this.projInv);
-      (u.reproject.value as Matrix4).copy(world);
-      let still = isIdentity(world);
-      if (rigid) {
-        const car = this.m
-          .copy(rigid.matrixWorld)
-          .invert()
-          .premultiply(this.lastRigid)
-          .premultiply(this.lastView)
-          .multiply(camera.matrixWorld)
-          .premultiply(this.lastProj)
-          .multiply(this.projInv);
-        (u.reprojectRigid.value as Matrix4).copy(car);
-        still &&= isIdentity(car);
-        // The same in two steps, by way of the car's own space (its wheels turn there).
-        (u.toRigid.value as Matrix4)
-          .copy(rigid.matrixWorld)
-          .invert()
-          .multiply(camera.matrixWorld)
-          .multiply(this.projInv);
-        (u.fromRigid.value as Matrix4)
-          .multiplyMatrices(this.lastView, this.lastRigid)
-          .premultiply(this.lastProj);
-        const centres = u.wheelCentre.value as Vector3[];
-        const turns = u.wheelTurn.value as Vector4[];
-        const gains = u.wheelGain.value as number[];
-        for (let i = 0; i < WHEELS; i++) {
-          const wheel = this.spin?.wheels[i];
-          const turn = wheel?.turn ?? 0;
-          const step = Math.max(-SPIN_STEP, Math.min(SPIN_STEP, turn));
-          gains[i] = Math.abs(step) > 1e-5 ? turn / step : 0;
-          if (!wheel) continue;
-          centres[i].copy(wheel.centre);
-          // Back in time: against the turn.
-          turns[i].set(wheel.axis.x, wheel.axis.y, wheel.axis.z, -step);
-          if (gains[i] !== 0) still = false;
-        }
-      }
-      if (still) draw = false;
-    }
-    this.lastView.copy(camera.matrixWorldInverse);
-    this.lastProj.copy(camera.projectionMatrix);
-    this.lastPos.copy(this.pos);
-    this.lastDir.copy(this.dir);
-    if (rigid) this.lastRigid.copy(rigid.matrixWorld);
-    this.fresh = false;
-    if (!draw) return false;
+    if (!this.step.take(camera, this.rigid, this.spin, shutter, dt))
+      return false;
 
     this.drawMask(r, camera);
     u.tDepth.value = depth;
     u.tMask.value = this.mask.depthTexture;
     u.tSpin.value = this.mask.texture;
     u.depthUvScale.value.copy(depthUvScale);
-    u.gain.value = 0.5 * Math.min(MAX_EXPOSURE, shutter / dt);
+    u.gain.value = this.step.gain;
     u.near.value = camera.near;
     u.far.value = camera.far;
     this.pass(r, this.velocity, this.vel);

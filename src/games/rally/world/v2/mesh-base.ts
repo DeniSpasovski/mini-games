@@ -16,6 +16,7 @@ import {
 } from 'three';
 import rubbleUrl from '../../engine/facades/rubble.webp';
 import roughStoneUrl from '../../engine/facades/rough_stone.webp';
+import { gpuMaterial } from '../../engine/gpu/switch';
 import castConcreteUrl from '../../engine/facades/cast-concrete.webp';
 import castConcreteNormalUrl from '../../engine/facades/cast-concrete_n.webp';
 import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
@@ -48,6 +49,7 @@ import {
   ROAD_LITTER_DEFINES,
   ROAD_LITTER_GLSL,
   addRoadLitterUniforms,
+  roadLitterData,
 } from '../road-litter';
 import { pointAt, cutAt, sampleAt } from './alignment';
 import { type NetField, PLAZA_UNDER } from './field';
@@ -496,6 +498,7 @@ function vergeDirtMaterial(): MeshStandardMaterial {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
   });
+  gpuMaterial(m, 'verge', { tint: VERGE_TINT });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
@@ -550,6 +553,7 @@ function pavingLitter(m: MeshStandardMaterial, amount: number): void {
   Object.assign(m.defines ?? {}, ROAD_LITTER_DEFINES, {
     RL_AMOUNT: amount.toFixed(2),
   });
+  gpuMaterial(m, 'paving', { ...roadLitterData(), amount });
   m.onBeforeCompile = (sh, renderer) => {
     // (world shading hooks the default `onBeforeCompile`: keep it)
     Material.prototype.onBeforeCompile.call(m, sh, renderer);
@@ -910,6 +914,7 @@ const FORM_W = 2.44;
 const FORM_H = 1.22;
 const FORM_TIE = 0.61;
 function castFormwork(m: MeshStandardMaterial): void {
+  gpuMaterial(m, 'formwork', { wide: FORM_W, high: FORM_H, tie: FORM_TIE });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
@@ -1034,6 +1039,7 @@ function paintedSteel(): MeshStandardMaterial {
  * bleed under them, and dirt on the tops. Noise as the cast concrete's (`castFormwork`, `CW_NOISE_GLSL`).
  */
 function weatheredSteel(m: MeshStandardMaterial, rusty = false): void {
+  gpuMaterial(m, 'steel', { rusty });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader

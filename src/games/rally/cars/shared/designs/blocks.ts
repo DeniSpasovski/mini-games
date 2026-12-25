@@ -64,7 +64,7 @@ const shaded = (c: string, f: number, white: boolean) => {
 /**
  * Diagonal white / blue / red pixel blocks (`blocks-pattern.ts`), pearl white behind the plate. The pattern follows the
  * body through its girth table, so a new car needs that table and the five numbers of `BlocksFit`; a `team` livery draws
- * the same blocks in the colours given.
+ * the same blocks in the colours given. Painted in steps (a block each): some 60 ms in all.
  */
 export function pixelBlocks(kit: AtlasKit, G: Girth, fit: BlocksFit) {
   const { Painter, baseCoat } = kit;
@@ -162,7 +162,10 @@ export function pixelBlocks(kit: AtlasKit, G: Girth, fit: BlocksFit) {
       ]);
     });
 
-  return (ctx: CanvasRenderingContext2D, info: LiveryInfo): void => {
+  return function* (
+    ctx: CanvasRenderingContext2D,
+    info: LiveryInfo,
+  ): Generator<void, void> {
     baseCoat(ctx, PEARL);
     const P = new Painter(ctx);
     const own = info.design !== 'team';
@@ -196,13 +199,22 @@ export function pixelBlocks(kit: AtlasKit, G: Girth, fit: BlocksFit) {
     // a chessboard grown in 3D: every square keeps its full face, and the lines grow back from the faces that start one.
     // Faces first, then the shaded trails over the neighbours, then the faces that own a trail on top again.
     const all = blocks();
-    for (const b of all) draw(b.face, colour(b.band, b.shade));
+    yield;
+    for (const b of all) {
+      draw(b.face, colour(b.band, b.shade));
+      yield;
+    }
     for (const b of all) {
       if (!b.trail) continue;
       const base = colour(b.band, b.shade);
       draw(b.trail, own ? shaded(base, b.trailF, b.band === 0) : base);
+      yield;
     }
-    for (const b of all) if (b.trail) draw(b.face, colour(b.band, b.shade));
+    for (const b of all) {
+      if (!b.trail) continue;
+      draw(b.face, colour(b.band, b.shade));
+      yield;
+    }
     // front end: white / silver-white squares (same block size); rear end: pearl white behind the plate
     const front = new Rng(5);
     for (let x = -1.2; x < 1.2; x += CELL)

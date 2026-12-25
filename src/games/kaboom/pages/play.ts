@@ -1,11 +1,12 @@
 import '../game/ui-tokens.css';
 import { installThumbnailCapture } from '../../../shared/thumbnail';
-import { KaboomGame } from '../game/kaboom-game';
+import { KaboomGame, prepareGame } from '../game/kaboom-game';
 import { installMobileGuards } from '../game/ios';
 import '../game/kaboom.css';
 
 installMobileGuards();
 const root = document.getElementById('root')!;
+await prepareGame();
 const game = new KaboomGame(root);
 installThumbnailCapture('kaboom', () => game.captureCanvas());
 (window as unknown as { __kaboom: unknown }).__kaboom = {

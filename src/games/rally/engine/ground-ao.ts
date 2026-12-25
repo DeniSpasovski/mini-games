@@ -19,6 +19,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { gpuBackend, isGpu } from './gpu/switch';
 import { AO_LAYER } from './layers';
 import { urlParam } from './url-param';
 import { worldUniforms } from './world-shading';
@@ -177,10 +178,10 @@ function isSolid(m: Material | Material[]): boolean {
 type Drawn = Mesh & { isInstancedMesh?: boolean };
 
 export class GroundAO {
-  private readonly base = depthTarget();
-  private readonly top = depthTarget();
-  private readonly bottom = depthTarget();
-  private readonly raw = new WebGLRenderTarget(RES, RES, {
+  readonly base = depthTarget();
+  readonly top = depthTarget();
+  readonly bottom = depthTarget();
+  readonly raw = new WebGLRenderTarget(RES, RES, {
     type: HalfFloatType,
     depthBuffer: false,
     minFilter: LinearFilter,
@@ -217,7 +218,11 @@ export class GroundAO {
     0,
     RANGE,
   );
+  /** WebGPU draws every map through this one (`drawGpu`). */
+  private readonly eye: OrthographicCamera;
   private readonly depth = new MeshDepthMaterial();
+  /** Under `WebGPURenderer`: its passes instead of the two above, and the materials' own depth twins. */
+  private readonly gpu;
   private cx = Number.NaN;
   private cz = 0;
   private age = 0;
@@ -237,7 +242,18 @@ export class GroundAO {
   ) {
     this.down.layers.set(AO_LAYER);
     this.up.layers.set(AO_LAYER);
+    this.eye = this.down.clone();
     this.stage.matrixWorldAutoUpdate = false;
+    this.gpu = isGpu(renderer)
+      ? gpuBackend()!.groundOcclusion(this, {
+          res: RES,
+          size: SIZE,
+          range: RANGE,
+          radius: RADIUS,
+          dirs: DIRS,
+          steps: STEPS,
+        })
+      : null;
     this.out.texture.name = 'ground occlusion';
     worldUniforms.wsGroundAO.value = this.out.texture;
   }
@@ -295,6 +311,36 @@ export class GroundAO {
     this.up.updateMatrixWorld();
   }
 
+  /** (one camera for every map: WebGPU sets a mesh up again for each camera that sees it) */
+  private drawGpu(
+    list: Object3D[],
+    roots: Object3D[],
+    from: OrthographicCamera,
+    target: WebGLRenderTarget,
+  ): void {
+    const eye = this.eye;
+    eye.position.copy(from.position);
+    eye.quaternion.copy(from.quaternion);
+    eye.updateMatrixWorld();
+    for (const m of list) m.layers.enable(AO_LAYER);
+    this.stage.children = roots;
+    gpuBackend()!.renderDepth(this.renderer, this.stage, eye, target);
+    this.stage.children = [];
+    for (const m of list) m.layers.disable(AO_LAYER);
+  }
+
+  /** WebGPU: draws meshes that hold no instances yet, so the pass that first has some need not set them up. */
+  rehearse(meshes: Mesh[]): void {
+    if (!this.gpu || this.strength === 0) return;
+    const list = meshes.filter((m) => m.castShadow && isSolid(m.material));
+    if (!list.length) return;
+    const r = this.renderer;
+    const clear = r.autoClear;
+    r.autoClear = false;
+    this.drawGpu(list, list, this.down, this.top);
+    r.autoClear = clear;
+  }
+
   /** One depth map: 0 the ground from above, 1 the casters from above, 2 the casters from below. */
   private draw(scene: Scene, pass: number): void {
     const list: Drawn[] = [];
@@ -332,6 +378,14 @@ export class GroundAO {
     const prevClear = r.autoClear;
     r.shadowMap.autoUpdate = false;
     r.autoClear = true;
+    const target = [this.base, this.top, this.bottom][pass];
+    const camera = pass === 2 ? this.up : this.down;
+    if (this.gpu) {
+      this.drawGpu(list, roots, camera, target);
+      r.shadowMap.autoUpdate = prevAuto;
+      r.autoClear = prevClear;
+      return;
+    }
     const mats: (Material | Material[])[] = [];
     // Seen from straight above / below, both faces: a caster's shadow material often draws only its back faces.
     const sides = new Map<Material, Side>();
@@ -348,9 +402,9 @@ export class GroundAO {
     // (listed, not added: they stay in the game's scene. No fog, as the shadow pass draws: a depth material first drawn
     // here with the fog on would link a fogged program of its own, mid-stage.)
     this.stage.children = roots;
-    r.setRenderTarget([this.base, this.top, this.bottom][pass]);
+    r.setRenderTarget(target);
     r.clear(true, true, false);
-    r.render(this.stage, pass === 2 ? this.up : this.down);
+    r.render(this.stage, camera);
     this.stage.children = [];
     list.forEach((m, i) => {
       m.layers.disable(AO_LAYER);
@@ -369,12 +423,22 @@ export class GroundAO {
     const u = this.occlusion.uniforms;
     u.topY.value = this.down.position.y;
     u.bottomY.value = this.up.position.y;
-    r.setRenderTarget(this.raw);
-    this.fsq.material = this.occlusion;
-    this.fsq.render(r);
-    r.setRenderTarget(this.out);
-    this.fsq.material = this.blur;
-    this.fsq.render(r);
+    if (this.gpu)
+      this.gpu.render(
+        r,
+        this.down.position.y,
+        this.up.position.y,
+        this.raw,
+        this.out,
+      );
+    else {
+      r.setRenderTarget(this.raw);
+      this.fsq.material = this.occlusion;
+      this.fsq.render(r);
+      r.setRenderTarget(this.out);
+      this.fsq.material = this.blur;
+      this.fsq.render(r);
+    }
     r.setRenderTarget(prevTarget);
     worldUniforms.wsGroundAOMap.value.set(
       this.cx - SIZE / 2,
@@ -448,6 +512,7 @@ export class GroundAO {
     worldUniforms.wsGroundAO.value = null;
     for (const t of [this.base, this.top, this.bottom, this.raw, this.out])
       t.dispose();
+    this.gpu?.dispose();
     this.occlusion.dispose();
     this.blur.dispose();
     this.depth.dispose();

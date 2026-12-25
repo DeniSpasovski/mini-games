@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { setTreeFoliageAntialias } from '../trees/materials';
 import { setFoliageAntialias } from './materials';
+import { freeContext, gpuBackend, noteLostDevice } from './gpu/switch';
 import type { QualitySettings } from './quality';
 
 /** Shared renderer setup for the game and every debug page (same look everywhere). */
@@ -13,10 +14,12 @@ export function createRenderer(
   container: HTMLElement,
   quality: QualitySettings,
 ): WebGLRenderer {
-  const renderer = new WebGLRenderer({
-    antialias: quality.antialias,
-    powerPreference: 'high-performance',
-  });
+  const renderer =
+    gpuBackend()?.newRenderer(quality.antialias) ??
+    new WebGLRenderer({
+      antialias: quality.antialias,
+      powerPreference: 'high-performance',
+    });
   renderer.setPixelRatio(
     Math.min(window.devicePixelRatio, quality.maxPixelRatio),
   );
@@ -61,7 +64,7 @@ export function disposeRenderer(renderer: WebGLRenderer): void {
   resizers.delete(renderer);
   disposed.add(renderer);
   renderer.dispose();
-  renderer.forceContextLoss();
+  freeContext(renderer);
   renderer.domElement.remove();
 }
 
@@ -83,6 +86,21 @@ export function onContextLoss(
     clearTimeout(timer);
     restore();
   };
+  // A lost WebGPU device never comes back (three does not tell of one the page itself let go): the next page takes WebGL.
+  const gpu = renderer as unknown as {
+    backend?: { isWebGPUBackend?: boolean };
+    onDeviceLost(info: unknown): void;
+  };
+  if (gpu.backend?.isWebGPUBackend) {
+    const told = gpu.onDeviceLost;
+    gpu.onDeviceLost = (info) => {
+      told.call(gpu, info);
+      if (disposed.has(renderer)) return;
+      noteLostDevice();
+      lost();
+      window.setTimeout(restore, DEVICE_WAIT_MS);
+    };
+  }
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     if (disposed.has(renderer)) return;
@@ -92,6 +110,8 @@ export function onContextLoss(
   });
 }
 
+/** The driver's time to recover before a page that lost its WebGPU device reloads (ms). */
+const DEVICE_WAIT_MS = 1500;
 /** Longest wait for a lost context to come back before the page reloads anyway (ms). */
 const RESTORE_WAIT_MS = 5000;
 const fixedSizes = new WeakMap<

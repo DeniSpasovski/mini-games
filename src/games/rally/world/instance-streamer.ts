@@ -1,3 +1,4 @@
+import { gpuBackend } from '../engine/gpu/switch';
 import {
   Box3,
   BufferGeometry,
@@ -110,6 +111,8 @@ const LAZY_GRACE = 60;
 const BEHIND = 30;
 const BEHIND_STEP = 10;
 const BEHIND_MS = 6;
+/** A rebuild takes in this many of a chunk's instances a step (a dense chunk's took up to 10 ms). */
+const VISIT_SLICE = 512;
 /** Instances this close to the commit focus are always drawn (m). */
 const NEAR = 60;
 /** Re-pack the view window after the camera turned this far (rad). */
@@ -167,6 +170,15 @@ interface Bucket {
   order: Uint32Array;
   /** First committed position of each bin (0 = near, 1..BINS = angle; BINS + 2 entries), null = drawn whole. */
   binStart: Uint32Array | null;
+  /** The staged instances sorted ahead of the commit, which swaps these with the ones above (`sortStaged`). */
+  nMat: Float32Array;
+  nCol: Float32Array;
+  nVar: Float32Array;
+  nFade: Float32Array;
+  nOrder: Uint32Array;
+  nStart: Uint32Array;
+  /** They hold the running job's instances. */
+  sorted: boolean;
   drawnCount: number;
   /** Shadow casters: how far a part reaches from its instance's origin (m, at scale 1), the sphere round all of them. */
   reach: number;
@@ -183,6 +195,9 @@ interface Bucket {
   sFade: Float32Array;
   sCount: number;
 }
+
+/** Drawn by the view's angle (`pack`): what casts no shadow and is many. */
+const binned = (b: Bucket): boolean => !b.castShadow && b.sCount >= 64;
 
 interface Slot {
   bucket: Bucket;
@@ -267,6 +282,11 @@ export class InstanceStreamer {
   private fadeEnd = Infinity;
   /** Prewarm only: fade-material twins of the fading buckets' meshes, so both programs compile at load. */
   private warmTwins: InstancedMesh[] = [];
+  /** Levels to draw ahead of their use, and the buckets this frame does (`rehearse`). */
+  private readonly toRehearse: { w: Want; state: 0 | 1 }[] = [];
+  private readonly unready = new Set<string>();
+  private readonly onStage: { b: Bucket; fading: boolean; commits: number }[] =
+    [];
   private lastFocus = new Vector3(Infinity, 0, 0);
   private maxRange: number;
   private detailRange: number;
@@ -400,6 +420,70 @@ export class InstanceStreamer {
     }
     if (this.opts.prefetch) this.prefetch();
     this.flushPacks();
+    if (gpuBackend()) this.rehearse();
+  }
+
+  /**
+   * WebGPU sets every mesh up again for each pass and material the first time it is drawn, and a crowd coming into view
+   * was fifty of those in one frame. So a level the worker has built is drawn ahead of its use, one a frame, with no
+   * instances: first as it is, then with its fade materials.
+   */
+  private rehearse(): void {
+    for (const { b, fading, commits } of this.onStage.splice(0)) {
+      // (a commit since then has set it as it should be)
+      if (commits !== this.commits) continue;
+      for (const m of b.meshes) m.visible = m.count > 0;
+      if (b.fades)
+        this.setFading(b, fading && (b.out || this.fadeEnd < Infinity));
+    }
+    const next = this.toRehearse[0];
+    if (!next) return;
+    const { w, state } = next;
+    const b = this.bucketOf(w);
+    // (one drawn already is set up)
+    if (b && !b.count && (state === 0 || b.fades)) this.show(b, state === 1);
+    if (state === 0) next.state = 1;
+    else {
+      this.toRehearse.shift();
+      this.unready.delete(w.key);
+      this.builtSince = true;
+    }
+  }
+
+  /** The bucket of a level the worker has built, made if need be. */
+  private bucketOf(w: Want): Bucket | undefined {
+    let b = this.buckets.get(w.key);
+    if (!b && hasAsset(w.asset, w.variant, w.lod)) {
+      b = newBucket(w.key, getAssetMeta(w.asset), w.lod, !!this.opts.fade);
+      b.used = this.commits;
+      this.buckets.set(w.key, b);
+      this.createMeshes(
+        b,
+        { asset: w.asset, variant: w.variant } as ScatterInstance,
+        w.lod,
+        64,
+      );
+    }
+    return b;
+  }
+
+  /** The next picture draws `b`, whatever it holds, with its fade materials or its own. */
+  private show(b: Bucket, fading: boolean): void {
+    this.onStage.push({ b, fading: b.fading, commits: this.commits });
+    if (b.fades) this.setFading(b, fading);
+    for (const m of b.meshes) m.visible = true;
+  }
+
+  /** The meshes drawn only to set them up in this frame (`rehearse`). */
+  get rehearsing(): InstancedMesh[] {
+    return this.onStage.flatMap(({ b }) => (b.count ? [] : b.meshes));
+  }
+
+  /** `rehearse` for every bucket there is, behind the loading screen: a picture with the fade materials, one without. */
+  rehearseAll(fading: boolean): void {
+    for (const { w } of this.toRehearse.splice(0)) this.bucketOf(w);
+    this.unready.clear();
+    for (const b of this.buckets.values()) this.show(b, fading);
   }
 
   /** Pack the angle-binned buckets moves changed since the last pack (one pack per bucket per frame). */
@@ -463,6 +547,10 @@ export class InstanceStreamer {
     this.pending++;
     const sent = requestAsset(w.asset, w.variant, w.lod, () => {
       this.builtSince = true;
+      if (gpuBackend()) {
+        this.toRehearse.push({ w, state: 0 });
+        this.unready.add(w.key);
+      }
       if (--this.pending === 0) for (const f of this.idle.splice(0)) f();
     });
     if (!sent) this.pending--;
@@ -570,6 +658,7 @@ export class InstanceStreamer {
       b.sCount = 0;
       b.sFading = false;
       b.sOut = false;
+      b.sorted = false;
     }
     for (const d of this.moved) d.staged = null;
     const scatter = this.world.scatter;
@@ -595,8 +684,10 @@ export class InstanceStreamer {
     this.startBuckets.length = 0;
     this.startSlots.length = 0;
 
-    const visit = (list: ScatterInstance[], detail: boolean) => {
-      for (const inst of list) {
+    const visit = (list: ScatterInstance[], from: number, detail: boolean) => {
+      const end = Math.min(list.length, from + VISIT_SLICE);
+      for (let li = from; li < end; li++) {
+        const inst = list[li];
         // Trees are drawn by trees/draw.ts (TreeRenderer).
         if (inst.tree || !this.filter(inst.asset)) continue;
         // A lot that shows only up close (`ServiceLot.showWithin`).
@@ -675,6 +766,16 @@ export class InstanceStreamer {
       }
     };
 
+    function* visitAll(
+      list: ScatterInstance[],
+      detail: boolean,
+    ): Generator<void> {
+      for (let i = 0; i < list.length; i += VISIT_SLICE) {
+        if (i) yield;
+        visit(list, i, detail);
+      }
+    }
+
     const span = (r: number, lo: number, hi: number, c: number) => [
       Math.floor(Math.max(lo, c - r) / cs),
       Math.floor(Math.min(hi, c + r) / cs),
@@ -691,7 +792,8 @@ export class InstanceStreamer {
         const list = (yield* scatter.chunkSteps(cx, cz)).instances;
         // A far chunk of short-range assets (bushes, orchards, rocks) has nothing to draw: skip its instances. The
         // fade ring too: an instance must be tracked before it reaches its last level, or it pops in.
-        if (near <= this.reachOf(list) * lodScale + ring) visit(list, false);
+        if (near <= this.reachOf(list) * lodScale + ring)
+          yield* visitAll(list, false);
         // Grass needs the 1 m heightfield; skip until terrain streaming has built it.
         const inD = dRange > 0 && near < dRange + ring;
         const inN = nRange > 0 && near < nRange + ring;
@@ -700,8 +802,9 @@ export class InstanceStreamer {
           (inD || inN) &&
           this.world.heightfield.hasChunk(cx, cz)
         ) {
-          if (inD) visit(yield* scatter.detailSteps(cx, cz), true);
-          if (inN) visit(yield* scatter.nearDetailSteps(cx, cz), true);
+          if (inD) yield* visitAll(yield* scatter.detailSteps(cx, cz), true);
+          if (inN)
+            yield* visitAll(yield* scatter.nearDetailSteps(cx, cz), true);
         }
         yield;
       }
@@ -716,6 +819,12 @@ export class InstanceStreamer {
     );
     this.sortX = focus.x;
     this.sortZ = focus.z;
+    // (ahead of the commit, a bucket at a time: all of them in its one step took up to 15 ms)
+    for (const b of this.buckets.values()) {
+      if (!binned(b)) continue;
+      this.sortStaged(b);
+      yield;
+    }
     this.queue.swap();
     this.commit();
     this.drawn = drawn;
@@ -922,7 +1031,9 @@ export class InstanceStreamer {
     const lods = d.meta.lods;
     if (lod > 0 && lods[lod - 1].lazy) this.ask(inst, d, lod - 1, dist);
     while (lod < lods.length - 1 && lods[lod].lazy) {
-      const have = hasAsset(inst.asset, inst.variant, lod);
+      const have =
+        hasAsset(inst.asset, inst.variant, lod) &&
+        !(this.fresh >= 0 && this.unready.has(d.keys[lod]));
       if (have && (this.buckets.has(d.keys[lod]) || this.fresh < MAX_FRESH))
         break;
       // Built but not drawn yet: only a few new levels per rebuild, their buffers upload in the next frames, not all at once.
@@ -959,15 +1070,19 @@ export class InstanceStreamer {
     });
   }
 
-  /** Staging -> committed copy (angle-sorted for culled buckets) -> GPU buffers, uploading only the used range. */
+  /** Staging -> committed (`takeStaged`) -> GPU buffers, uploading only the used range. */
   private commit(): void {
     for (const d of this.moved) d.slot = d.staged;
     // Fades start now (their first frame); the staged copies say so with START_AT_COMMIT.
     const now = worldUniforms.wsTime.value;
     for (const f of this.starting) f.start = now;
     this.starting.length = 0;
-    for (let k = 0; k < this.startSlots.length; k++)
-      this.startBuckets[k].sFade[this.startSlots[k] * 2] = now;
+    for (let k = 0; k < this.startSlots.length; k++) {
+      const b = this.startBuckets[k];
+      const i = this.startSlots[k];
+      b.sFade[i * 2] = now;
+      if (b.sorted) b.nFade[b.nOrder[i] * 2] = now;
+    }
     this.startBuckets.length = 0;
     this.startSlots.length = 0;
     let fading = false;
@@ -983,7 +1098,7 @@ export class InstanceStreamer {
         this.createMeshes(b, inst, Number(lod), cap);
       }
       b.count = b.sCount;
-      this.sortCommitted(b);
+      this.takeStaged(b);
       this.pack(b);
       this.bound(b);
       if (b.fades) {
@@ -1035,9 +1150,22 @@ export class InstanceStreamer {
     );
   }
 
-  /** Copy the staged instances into the committed arrays; buckets without shadows bin-sorted by angle. */
-  private sortCommitted(b: Bucket): void {
+  /** The staged instances become the committed ones: swapped with the sorted copy, or copied as they are. */
+  private takeStaged(b: Bucket): void {
     const n = b.count;
+    if (binned(b)) {
+      if (!b.sorted) this.sortStaged(b);
+      [b.cMat, b.nMat] = [b.nMat, b.cMat];
+      [b.cCol, b.nCol] = [b.nCol, b.cCol];
+      [b.cVar, b.nVar] = [b.nVar, b.cVar];
+      [b.cFade, b.nFade] = [b.nFade, b.cFade];
+      [b.order, b.nOrder] = [b.nOrder, b.order];
+      const start = b.binStart ?? new Uint32Array(BINS + 2);
+      b.binStart = b.nStart;
+      b.nStart = start;
+      b.sorted = false;
+      return;
+    }
     if (b.cMat.length < n * 16) {
       b.cMat = new Float32Array(b.sMat.length);
       b.cCol = new Float32Array(b.sCol.length);
@@ -1045,17 +1173,26 @@ export class InstanceStreamer {
       b.cFade = new Float32Array(b.sFade.length);
     }
     if (b.order.length < n) b.order = new Uint32Array(b.sMat.length / 16);
-    if (b.castShadow || n < 64) {
-      b.cMat.set(b.sMat.subarray(0, n * 16));
-      if (b.tinted) b.cCol.set(b.sCol.subarray(0, n * 3));
-      if (b.variants) b.cVar.set(b.sVar.subarray(0, n));
-      if (b.fades) b.cFade.set(b.sFade.subarray(0, n * 2));
-      for (let i = 0; i < n; i++) b.order[i] = i;
-      b.binStart = null;
-      return;
+    b.cMat.set(b.sMat.subarray(0, n * 16));
+    if (b.tinted) b.cCol.set(b.sCol.subarray(0, n * 3));
+    if (b.variants) b.cVar.set(b.sVar.subarray(0, n));
+    if (b.fades) b.cFade.set(b.sFade.subarray(0, n * 2));
+    for (let i = 0; i < n; i++) b.order[i] = i;
+    b.binStart = null;
+  }
+
+  /** Sorts a bucket's staged instances by angle into its spare arrays (the committed ones are being drawn). */
+  private sortStaged(b: Bucket): void {
+    const n = b.sCount;
+    if (b.nMat.length < n * 16) {
+      b.nMat = new Float32Array(b.sMat.length);
+      b.nCol = new Float32Array(b.sCol.length);
+      b.nVar = new Float32Array(b.sVar.length);
+      b.nFade = new Float32Array(b.sFade.length);
     }
+    if (b.nOrder.length < n) b.nOrder = new Uint32Array(b.sMat.length / 16);
     // Bin 0 = near the focus (always drawn: its angle from the focus says little), 1..BINS = angle.
-    const start = (b.binStart ??= new Uint32Array(BINS + 2));
+    const start = b.nStart;
     start.fill(0);
     if (_bins.length < n) _bins = new Uint16Array(n * 2);
     const bins = _bins;
@@ -1078,25 +1215,26 @@ export class InstanceStreamer {
     cursor.set(start.subarray(0, BINS + 1));
     // (plain copies: a subarray per instance was most of the commit's time)
     const sMat = b.sMat;
-    const cMat = b.cMat;
+    const nMat = b.nMat;
     for (let j = 0; j < n; j++) {
       const i = seq ? seq[j] : j;
       const pos = cursor[bins[i]]++;
-      b.order[i] = pos;
+      b.nOrder[i] = pos;
       const si = i * 16;
       const di = pos * 16;
-      for (let k = 0; k < 16; k++) cMat[di + k] = sMat[si + k];
+      for (let k = 0; k < 16; k++) nMat[di + k] = sMat[si + k];
       if (b.tinted) {
-        b.cCol[pos * 3] = b.sCol[i * 3];
-        b.cCol[pos * 3 + 1] = b.sCol[i * 3 + 1];
-        b.cCol[pos * 3 + 2] = b.sCol[i * 3 + 2];
+        b.nCol[pos * 3] = b.sCol[i * 3];
+        b.nCol[pos * 3 + 1] = b.sCol[i * 3 + 1];
+        b.nCol[pos * 3 + 2] = b.sCol[i * 3 + 2];
       }
-      if (b.variants) b.cVar[pos] = b.sVar[i];
+      if (b.variants) b.nVar[pos] = b.sVar[i];
       if (b.fades) {
-        b.cFade[pos * 2] = b.sFade[i * 2];
-        b.cFade[pos * 2 + 1] = b.sFade[i * 2 + 1];
+        b.nFade[pos * 2] = b.sFade[i * 2];
+        b.nFade[pos * 2 + 1] = b.sFade[i * 2 + 1];
       }
     }
+    b.sorted = true;
   }
 
   /** Staged indices of a bucket's `n` instances, nearest the commit focus first (once per commit, not per frame). */
@@ -1347,6 +1485,10 @@ export class InstanceStreamer {
                 bucket.fadeDepth[pi],
                 bucket.castShadow,
               );
+              // (WebGPU: the depth pass is a program of its own)
+              const fadePre = bucket.fadePre[pi];
+              if (fadePre && gpuBackend())
+                this.warmTwin(m, fadePre, undefined, false);
               // A bucket already fading here (instances new to the stream fade in) draws its fade materials: the
               // plain ones it draws once the fades end.
               if (bucket.fading) {
@@ -1481,6 +1623,8 @@ let _seq = new Uint32Array(4096);
 const _ranges: number[] = [];
 const _cursor = new Uint32Array(BINS + 1);
 
+const NONE = new Float32Array(0);
+
 function newBucket(
   key: string,
   meta: AssetMeta,
@@ -1518,6 +1662,13 @@ function newBucket(
     cFade: new Float32Array(fades ? 128 : 0),
     order: new Uint32Array(64),
     binStart: null,
+    nMat: NONE,
+    nCol: NONE,
+    nVar: NONE,
+    nFade: NONE,
+    nOrder: new Uint32Array(0),
+    nStart: new Uint32Array(BINS + 2),
+    sorted: false,
     drawnCount: 0,
     reach: 0,
     sphere: new Sphere(),

@@ -29,6 +29,7 @@ import {
   type Placement,
   type VehicleKind,
 } from '../layout';
+import { gpuMaterial } from '../../../../engine/gpu/switch';
 import { standHeight, type Build } from './ctx';
 import {
   truckData,
@@ -202,6 +203,7 @@ const texturedMaterial = (slot: Slot, vertexColors = false): Material => {
       ...(paint ? { envMapIntensity: 1.4 } : {}),
     });
     const masked = !!t?.mask;
+    gpuMaterial(m, 'masked', { mask: t?.mask ?? null, ref: t?.ref ?? 1 });
     m.onBeforeCompile = (shader, renderer) => {
       // The world shading's uniforms (fog, lights) come with the default hook (engine/world-shading.ts).
       Material.prototype.onBeforeCompile.call(m, shader, renderer);

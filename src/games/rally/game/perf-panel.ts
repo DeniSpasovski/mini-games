@@ -3,6 +3,7 @@ import './perf-panel.css';
 import type { Fog, Texture } from 'three';
 import { PanelSection } from '../../../shared/debug-panel';
 import { setCropPrepass } from '../engine/crops';
+import { glOf, gpuBackend } from '../engine/gpu/switch';
 import { GROUND_AO_STRENGTH } from '../engine/ground-ao';
 import { worldUniforms } from '../engine/world-shading';
 import { OBJECT_DISTANCE } from './settings';
@@ -356,24 +357,37 @@ function save(s: State): void {
   }
 }
 
-/** GPU ms of the frame's render (EXT_disjoint_timer_query_webgl2), read back a few frames later, never waited on. */
+/** GPU ms of the frame's render (EXT_disjoint_timer_query_webgl2 or WebGPU's timestamps), read back a few frames later, never waited on. */
 class GpuTimer {
   private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+  private gl: WebGL2RenderingContext | null;
+  private clock?: ReturnType<
+    NonNullable<ReturnType<typeof gpuBackend>>['gpuClock']
+  >;
+  private timing = false;
+  private waiting = 0;
   private free: WebGLQuery[] = [];
   private pending: WebGLQuery[] = [];
   private current: WebGLQuery | null = null;
   samples: number[] = [];
 
-  constructor(private gl: WebGL2RenderingContext) {
-    this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  constructor(renderer: RallyGame['renderer']) {
+    this.gl = glOf(renderer);
+    this.ext = this.gl?.getExtension('EXT_disjoint_timer_query_webgl2') ?? null;
+    if (!this.gl) this.clock = gpuBackend()?.gpuClock(renderer);
   }
 
   get available(): boolean {
-    return !!this.ext;
+    return !!this.ext || !!this.clock;
   }
 
   begin(): void {
-    if (!this.ext || this.current || this.pending.length > 4) return;
+    if (this.clock && !this.timing && this.waiting < 4) {
+      this.clock.begin();
+      this.timing = true;
+    }
+    if (!this.gl || !this.ext || this.current || this.pending.length > 4)
+      return;
     const q = this.free.pop() ?? this.gl.createQuery();
     this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
     this.current = q;
@@ -381,6 +395,15 @@ class GpuTimer {
 
   end(): void {
     const gl = this.gl;
+    if (this.clock && this.timing) {
+      this.timing = false;
+      this.waiting++;
+      void this.clock.end().then((t) => {
+        this.waiting--;
+        if (t) this.samples.push(t.delta);
+      });
+    }
+    if (!gl) return;
     if (this.current && this.ext) {
       gl.endQuery(this.ext.TIME_ELAPSED_EXT);
       this.pending.push(this.current);
@@ -424,9 +447,7 @@ export class PerfPanel {
       canopy: worldUniforms.wsShadowBox.value.w,
       pixelRatio: game.renderer.getPixelRatio(),
     };
-    this.gpu = new GpuTimer(
-      game.renderer.getContext() as WebGL2RenderingContext,
-    );
+    this.gpu = new GpuTimer(game.renderer);
     this.el = document.createElement('aside');
     this.el.className = 'pp-panel';
     this.el.addEventListener('keydown', (e) => e.stopPropagation());
@@ -506,7 +527,9 @@ export class PerfPanel {
   gpuEnd(): void {
     this.gpu.end();
     if (!this.shown || !this.state.syncGpu) return;
-    const gl = this.game.renderer.getContext();
+    // (WebGPU has no way to wait)
+    const gl = glOf(this.game.renderer);
+    if (!gl) return;
     const t = performance.now();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel);
     this.gpuWait.push(performance.now() - t);
@@ -538,9 +561,13 @@ export class PerfPanel {
           ? '-'
           : 'n/a (no timer queries)',
       ...(this.state.syncGpu
-        ? { 'GPU wait ms': avg(this.gpuWait.splice(0)).toFixed(1) }
+        ? {
+            'GPU wait ms': this.gpuWait.length
+              ? avg(this.gpuWait.splice(0)).toFixed(1)
+              : 'n/a',
+          }
         : {}),
-      'draw calls': info.calls,
+      'draw calls': (info as { drawCalls?: number }).drawCalls ?? info.calls,
       triangles: `${(info.triangles / 1e6).toFixed(2)} M`,
       trees: this.game.trees.drawn,
       resolution: `${r.width} x ${r.height}`,

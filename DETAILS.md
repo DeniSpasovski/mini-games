@@ -38,6 +38,7 @@ src/
     thumbnail.ts       dev-only "F9 = save portal thumbnails" (1280 + 640 px)
     consent.ts         cookie banner + Google Analytics loader (every page)
     rng.ts, noise.ts   seeded random + simplex noise
+    gpu/               the WebGPU renderer the games share ("WebGPU" below)
   games/<id>/          one folder per game, self-contained
     game.json          title, description, genre, inputs, accent, pages (or `url`) -> picked up by build + portal
     thumbnail.jpg      portal picture, 1280x720, + thumbnail-640.jpg (press F9 in the game during `npm run dev`)
@@ -45,6 +46,50 @@ src/
 tests/                 rstest tests (per game sub-folder)
 .claude/skills/        workflows for agents: new game, maps, content, physics tuning
 ```
+
+## WebGPU (`src/shared/gpu/`)
+
+Rally draws with three's `WebGPURenderer`, the other games with `WebGLRenderer`; `?renderer=webgpu` / `webgl` on any game or tool page
+picks one, `?renderer=webgl2` the first one's WebGL 2 fallback. The WebGPU code loads only when a page draws with it.
+
+- **Rally without WebGPU** gets `WebGLRenderer` (`prepareRenderer` in `engine/gpu/switch.ts`; the console says why): no WebGPU in the
+  browser (or a page over plain `http` that is not localhost), only a software adapter, a device that does not start, or one lost before
+  in this tab. The trees need compute passes, so the `webgl2` fallback (a test mode there) has none. `gpuBackend()` = what a page draws with.
+- **The other games** get the WebGL 2 fallback by themselves when `?renderer=webgpu` finds no WebGPU.
+- **Leaving a page**: one the browser keeps for Back gives its device back (`leaving.ts`), or a few stages fill the graphics memory.
+
+- **A patched material names its counterpart** where its GLSL is: `gpuMaterial(material, kind, data)` (`switch.ts`). The game's
+  recipe of that `kind` builds the look in TSL when three converts the material: `{ apply(node, src, data) }` changes the
+  converted one, `{ make(src, data) }` stands for a `ShaderMaterial`. Rally: `engine/gpu/materials.ts`; the other games:
+  `render/gpu/materials.ts` with `picture.ts`. A look changed in GLSL is changed in its recipe in the same change.
+- **A hook without a recipe** draws plain, a `ShaderMaterial` without one draws nothing; both are named in `__gpuUnported`
+  (console, dev server). It must stay empty (but for the trees in rally's `webgl2`).
+- **Files**: `start.ts` (renderer for a page: `prepareRenderer`, `newRenderer`), `picture.ts` (tone mapping, sRGB, backgrounds,
+  shadows as WebGL has them), `renderer.ts` (three's habits that make a drive stutter, undone), `instancing.ts` (instances and
+  the limit of 8 vertex buffers), `shell.ts` (`ShaderMaterial` counterparts, live uniforms and textures), `hooks.ts`.
+- **Shared shaders**: shaders are built per kind of target, so the effects' picture passes for the canvas (`shareScreen`, rally
+  `engine/gpu/output.ts`): with a kind of its own an effect that starts mid-drive builds every shader again. The `grad` of a
+  lookup on a large surface takes `lookupSteps`, not `dFdx` / `dFdy` (dearer for the graphics card).
+- **Still scenery in rally** skips three's work per object: `engine/gpu/unchanged.ts` issues a draw as it was while nothing about it
+  changed, `recorded.ts` plays runs of such draws from render bundles (the shadow pass too), `batches.ts` lists what a
+  `BatchedMesh` shows. `__rally.renderer.unchanged.on` / `.unchanged.recorded.on` switch them for a comparison.
+
+`npm run test:smoke -- --renderer webgpu` (or `webgl`) loads every game's pages on it and fails on a console error. CI has no graphics
+card: rally runs on WebGL there, so run the smoke test on a real one after a change to a recipe.
+
+What goes wrong silently:
+
+- three re-uploads an object's own uniforms only when the object changed: shared values go in `renderGroup`, a material's own
+  through `uniformsOf` (which marks it `alwaysFresh`).
+- `texture(t).onObjectUpdate(f)` never reaches the shader, which reads the node's copies (`sample`, `load`): `liveTexture`.
+- A lookup is compiled for the first texture it sees: a placeholder needs the filter of the real one.
+- A clear takes the whole target whatever the viewport, and row 0 of a render target is the top.
+- A shader stage reads 12 uniform buffers at most and every `uniformArray` is one: lists used together share one
+  (`headLists` in rally `engine/gpu/cars.ts`). One too many and the object is not drawn, with a console error.
+- `.level(0)` on a map with mipmaps shimmers far away: pass the pixel's footprint (`pixelOf`, rally `engine/gpu/world.ts`).
+- A vertex shader hands on 16 values of up to four numbers, the world's light included: pack them (`trees/gpu/materials.ts`).
+- A shader that compiles while drawing skips the object for some frames: draw it behind the loading screen (`drawWhole` for
+  a picture that is kept).
 
 ## Domain lock
 

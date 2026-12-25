@@ -20,6 +20,7 @@ import {
   bindCameraAspect,
   createRenderer,
   defaultQuality,
+  startRenderer,
 } from '../render/renderer';
 
 export const TOOL_LINKS = [
@@ -40,6 +41,11 @@ export function holeToolPanel(title: string): DebugPanel {
  * (so falling items really drop in), stats (F3).
  */
 export class ViewerShell {
+  /** Awaited before `new ViewerShell`: the WebGPU renderer starts asynchronously. */
+  static prepare(): Promise<void> {
+    return startRenderer(QUALITY[defaultQuality()]);
+  }
+
   readonly panel: DebugPanel;
   readonly scene = new Scene();
   readonly camera: PerspectiveCamera;

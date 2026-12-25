@@ -115,7 +115,12 @@ export class ForceLines {
     g.setAttribute('color', new BufferAttribute(this.col, 3));
     this.lines = new LineSegments(
       g,
-      new LineBasicMaterial({ vertexColors: true, depthTest: false }),
+      // (transparent: drawn after the ground, which would cover it)
+      new LineBasicMaterial({
+        vertexColors: true,
+        depthTest: false,
+        transparent: true,
+      }),
     );
     this.lines.frustumCulled = false;
     this.lines.renderOrder = 10;

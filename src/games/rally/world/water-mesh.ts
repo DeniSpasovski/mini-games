@@ -1,3 +1,4 @@
+import { worldNow } from '../engine/world-clock';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -10,6 +11,7 @@ import {
   Vector3,
   type Scene,
 } from 'three';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { getTexture } from '../engine/textures';
 import { addWorldUniforms } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
@@ -101,6 +103,18 @@ export function getWaterMaterial(
     if (flow) material.defines = { WATER_FLOW: 1 };
     if (murky) Object.assign((material.defines ??= {}), { WATER_MURKY: 1 });
     if (culvert) Object.assign((material.defines ??= {}), { CULVERT: 1 });
+    gpuMaterial(material, 'water', {
+      flow: flow,
+      culvert,
+      murky,
+      clear: CLEAR,
+      ripple: RIPPLE,
+      current: CURRENT,
+      bump: ns,
+      time,
+      run: culvertFlow,
+      tint: murkTint,
+    });
     material.onBeforeCompile = (sh) => {
       addWorldUniforms(sh);
       sh.uniforms.uWaterTime = time;
@@ -256,7 +270,7 @@ export function animateWater(scene: Scene, mat: MeshStandardMaterial): void {
     mat.envMap = scene.environment;
     mat.needsUpdate = true;
   }
-  const t = performance.now() / 1000;
+  const t = worldNow() / 1000;
   time.value = t;
   if (mat.name === 'water')
     mat.normalMap!.offset.set((t * DRIFT) / RIPPLE, (t * DRIFT * 0.6) / RIPPLE);

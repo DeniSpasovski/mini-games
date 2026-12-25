@@ -58,6 +58,8 @@ export function levelDetail(level: LevelId): DetailUniforms {
     1,
     RGBAFormat,
   );
+  // (smooth like the tile: `WebGPURenderer` builds the lookup by the texture it first finds)
+  grey.magFilter = grey.minFilter = LinearFilter;
   grey.needsUpdate = true;
   const spec = LEVELS[level];
   u = {

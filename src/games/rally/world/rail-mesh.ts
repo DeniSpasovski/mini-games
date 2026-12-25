@@ -8,6 +8,7 @@ import {
   MeshStandardMaterial,
 } from 'three';
 import gravelUrl from '../engine/ground/gravel.webp';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { GROUND_MEAN, GROUND_SCAN } from '../engine/ground-textures';
 import { imageTexture } from '../engine/image-texture';
 import { getTexture } from '../engine/textures';
@@ -90,6 +91,13 @@ function ballastMaterial(): MeshStandardMaterial {
     }),
     { defines: { RALLY_GROUND: 1 } },
   );
+  gpuMaterial(m, 'ballast', {
+    scan,
+    wide: 2 * BED_HALF,
+    long: TEX_V,
+    size: GROUND_SCAN.gravel,
+    mean: GROUND_MEAN.gravel,
+  });
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     shader.uniforms.uBallast = { value: scan };

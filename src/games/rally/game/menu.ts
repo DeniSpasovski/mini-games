@@ -27,6 +27,7 @@ import {
   type QualityName,
   type QualitySettings,
 } from '../engine/quality';
+import { glOf } from '../engine/gpu/switch';
 import { ALL_STAGES, DEFAULT_STAGE, MAPS, STAGES, stagesOf } from '../maps';
 import { MONTH_NAMES, seasonMonth, stageSeason } from '../maps/shared/climate';
 import {
@@ -712,7 +713,7 @@ class MainMenu {
       this.showroom.measureFrameTime((ms) => {
         const q = qualityForFrameMs(
           ms,
-          isIntegratedGpu(gpuName(this.showroom.renderer.getContext())),
+          isIntegratedGpu(gpuName(glOf(this.showroom.renderer))),
         );
         saveAutoQuality(q);
         // High also draws objects Far and renders for HDR, unless the player already set either.
@@ -1939,7 +1940,7 @@ export function buildOptions(opts: {
       s.renderScale,
       (v) => set({ renderScale: v }),
     ),
-    'fewer pixels, more frames per second · Auto drops it only while the graphics card falls behind',
+    'fewer pixels, more frames per second · Auto keeps as many as 60 frames a second allow',
   );
   row(
     'Display',

@@ -7,7 +7,9 @@ import {
   TextureLoader,
   type Material,
 } from 'three';
+import { decodedTexture } from './decoded-texture';
 import { PEOPLE_BASE } from './people-base.data';
+import { gpuMaterial } from './gpu/switch';
 import { PEOPLE_CAST } from './people-cast.data';
 import { addWorldUniforms } from './world-shading';
 
@@ -67,6 +69,7 @@ export function bodySkinMaterial(
     uMask: { value: t?.mask ?? null },
     uSkinMul: { value: mul },
   };
+  gpuMaterial(m, 'skin', { ...u, sameShader: t?.mask ? ' masked' : ' plain' });
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     Object.assign(shader.uniforms, u);
@@ -116,9 +119,7 @@ function castTexture(i: number, what: 'atlas' | 'mask'): Texture | undefined {
   const bytes = PEOPLE_CAST[i][what] as Uint8Array<ArrayBuffer> | undefined;
   // No DOM in tests.
   if (bytes && typeof document !== 'undefined') {
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
-    map = new TextureLoader().load(url, () => URL.revokeObjectURL(url));
-    map.flipY = false;
+    map = decodedTexture(bytes);
     map.anisotropy = 4;
     if (what === 'atlas') map.colorSpace = SRGBColorSpace;
   }
@@ -196,6 +197,15 @@ export function castMaterial(
           uPaint: { value: paint.split(',').map((c) => new Color(c)) },
         }
       : undefined;
+  gpuMaterial(m, 'cast', {
+    paint: u && {
+      mask: u.uPaintMask.value,
+      colours: u.uPaint.value,
+      neutral: NEUTRAL,
+    },
+    low,
+    sameShader: `${low ? ' low' : ''}${u?.uPaintMask.value ? ' paint' : ' wear'}`,
+  });
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     if (u) {

@@ -19,29 +19,30 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { GTAOPass } from './three-gtao/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { gradeUniforms } from './grade';
+import { gradeUniforms, setGradeViewport } from './grade';
+import { gpuBackend, isGpu } from './gpu/switch';
 import { MotionBlur, type MotionSpin } from './motion-blur';
 import { worldUniforms } from './world-shading';
 
 /** Night glow strength at full darkness; scaled by the square of `Environment.lightNeed`. */
-const NIGHT_STRENGTH = 0.5;
+export const NIGHT_STRENGTH = 0.5;
 /**
  * Linear scene brightness from which things glow at night, fading in over NIGHT_KNEE above it. Lamp lenses (~45) and
  * reflectors in the beam (`night-glow.ts`) sit above it; the beam lights the road just ahead of the car to 20-30, which
  * with a hard cut at 20 glowed as a blob over the bonnet.
  */
-const NIGHT_THRESHOLD = 25;
-const NIGHT_KNEE = 20;
-const NIGHT_RADIUS = 0.35;
+export const NIGHT_THRESHOLD = 25;
+export const NIGHT_KNEE = 20;
+export const NIGHT_RADIUS = 0.35;
 /**
  * Brightest a pixel counts for the night glow (linear): lamp lenses (~45) and reflectors in the beam glow as before, but a
  * wall lit by the headlamps from a metre or two (hundreds) glows like a lamp, not as a halo over half the screen.
  */
-const NIGHT_CAP = 80;
+export const NIGHT_CAP = 80;
 
 /**
  * Daytime bloom (mix from the Bloom option, `BLOOM_MIX` in game/settings.ts): the whole HDR image, no threshold, blurred through a mip chain and mixed back in at a few percent
@@ -50,12 +51,12 @@ const NIGHT_CAP = 80;
  * because they cross a cut-off, so nothing pops in or out.
  */
 /** Bloom source brightness cap (linear, the sky is ~5-10 and the sun far above). */
-const BLOOM_CAP = 32;
+export const BLOOM_CAP = 32;
 /** Mip levels below half resolution (half, quarter ... 1/64). */
-const DAY_MIPS = 6;
+export const DAY_MIPS = 6;
 
 /** Screen-space ambient occlusion (GTAO, Jimenez 2016) at half resolution: contact darkening the baked AO can't give (car on the road, wheel arches, walls, kerbs). */
-const AO = {
+export const AO = {
   radius: 0.9,
   distanceExponent: 2,
   thickness: 3,
@@ -63,7 +64,7 @@ const AO = {
   scale: 1,
   samples: 12,
 };
-const AO_INTENSITY = 0.7;
+export const AO_INTENSITY = 0.7;
 
 /** `?mblur=1`: the shutter time in s. */
 const MOTION_SHUTTER = 1 / 90;
@@ -252,7 +253,7 @@ const DROPS = /* glsl */ `
   }`;
 
 /** Photo mode lens blur: taps per pixel (golden-angle spiral, turned per pixel so the pattern doesn't band). */
-const PHOTO_TAPS = 64;
+export const PHOTO_TAPS = 64;
 
 /**
  * Photo mode (game/photo/): thin-lens depth of field and exposure on the HDR image. The blur radius of a point at z m is
@@ -428,7 +429,7 @@ export interface Shutter {
   restart: boolean;
 }
 
-function gcd(a: number, b: number): number {
+export function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
 }
 
@@ -635,17 +636,24 @@ export class PostFx {
     return this.active ? this.scene : null;
   }
 
-  /** True when any effect is on or the scene is drawn at a render scale (else the caller renders directly). */
-  get active(): boolean {
+  /** Whether a lower render scale may draw into the target with no effect on (here its shaders are others). */
+  readonly scalesAlone: boolean = false;
+
+  /** An effect is on: the scene is drawn into the post target whatever the render scale. */
+  get effects(): boolean {
     return (
       this.nightOn ||
       this.opts.day > 0 ||
       this.opts.ao ||
       this.opts.drops > 0 ||
       !!this.opts.photo ||
-      this.opts.motion > 0 ||
-      this.scale < 1
+      this.opts.motion > 0
     );
+  }
+
+  /** True when any effect is on or the scene is drawn at a render scale (else the caller renders directly). */
+  get active(): boolean {
+    return this.effects || this.scale < 1;
   }
 
   /**
@@ -904,6 +912,8 @@ export class PostFx {
       !!photo && photo.filter !== 'none' && photo.filterStrength > 0
         ? this.b
         : null;
+    // (the scene may have filled a part of the target only: the render scale)
+    setGradeViewport(this.a.width, this.a.height);
     if (this.display) {
       this.encode.uniforms.tDiffuse.value = this.a.texture;
       this.pass(this.encode, look);
@@ -960,6 +970,32 @@ export class PostFx {
     this.gtao.dispose();
     this.output.dispose();
   }
+}
+
+/** What the game does with the effects, whichever renderer draws them. */
+export type PostEffects = Pick<
+  PostFx,
+  | 'opts'
+  | 'dt'
+  | 'active'
+  | 'sceneTarget'
+  | 'shutterProgress'
+  | 'set'
+  | 'effects'
+  | 'scalesAlone'
+  | 'setScale'
+  | 'setMotionRigid'
+  | 'motionDebug'
+  | 'releaseShutter'
+  | 'render'
+  | 'dispose'
+>;
+
+/** The effects for the page's renderer (WebGPU: engine/gpu/post.ts). */
+export function createPostFx(
+  ...args: ConstructorParameters<typeof PostFx>
+): PostEffects {
+  return isGpu(args[0]) ? gpuBackend()!.postFx(...args) : new PostFx(...args);
 }
 
 /**

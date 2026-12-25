@@ -941,16 +941,29 @@ export function lotTail(lot: Lot): TailPiece[] {
  * ribbon: the 1 m terrain mesh would poke through asphalt laid this close to the ground. */
 export function lotTailSink(lot: Lot): (x: number, z: number) => number {
   let quads: V2[][] | undefined;
+  // (every point of the drawn ground asks: most are nowhere near)
+  let box: readonly number[] = [];
   return (x, z) => {
-    quads ??= lotApron(lot).map(([a, b, b2, a2]) => {
-      const under = (p: V2, q: V2): V2 => {
-        const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
-        return [p[0] + (p[0] - q[0]) / l, p[1] + (p[1] - q[1]) / l];
-      };
-      return [a, b, under(b2, b), under(a2, a)];
-    });
-    if (!quads.length) return 0;
+    if (!quads) {
+      quads = lotApron(lot).map(([a, b, b2, a2]) => {
+        const under = (p: V2, q: V2): V2 => {
+          const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+          return [p[0] + (p[0] - q[0]) / l, p[1] + (p[1] - q[1]) / l];
+        };
+        return [a, b, under(b2, b), under(a2, a)];
+      });
+      const xs = quads.flatMap((q) => q.map((p) => p[0]));
+      const zs = quads.flatMap((q) => q.map((p) => p[1]));
+      box = [
+        Math.min(...xs),
+        Math.min(...zs),
+        Math.max(...xs),
+        Math.max(...zs),
+      ];
+    }
     const [lx, lz] = toLocal(lot.site, x, z);
+    if (!(lx >= box[0] && lz >= box[1] && lx <= box[2] && lz <= box[3]))
+      return 0;
     return quads.some((q) => inPolygon(q, lx, lz)) ? TAIL_SINK : 0;
   };
 }

@@ -9,6 +9,7 @@ import {
   type Vector3,
   type WebGLRenderer,
 } from 'three';
+import { copyPart } from '../engine/gpu/transfer';
 import { canopyOf, isVegetation } from './aerial-trees';
 import { ChunkFeed, type ScatterChunk, type ScatterInstance } from './scatter';
 import type { World } from './world';
@@ -272,7 +273,8 @@ export class CanopyShadows {
         this.band.min.set(0, this.dirtyMin);
         this.band.max.set(this.nx, this.dirtyMax + 1);
         this.bandAt.set(0, this.dirtyMin);
-        this.renderer.copyTextureToTexture(
+        copyPart(
+          this.renderer,
           this.rows,
           this.texture,
           this.band,

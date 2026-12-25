@@ -9,6 +9,7 @@ import {
   TextureLoader,
 } from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { gpuMaterial } from '../../engine/gpu/switch';
 import atlasUrl from './street-car-atlas.jpg';
 import maskUrl from './street-car-mask.png';
 import { SERVICE_VEHICLE_DATA } from './service-vehicles.data';
@@ -168,6 +169,7 @@ export function streetCarMaterial(): Material {
     roughness: 0.42,
     metalness: 0.3,
   });
+  gpuMaterial(m, 'masked', { mask });
   m.onBeforeCompile = (shader, renderer) => {
     // The world shading's uniforms (fog, lights) come with the default hook (engine/world-shading.ts).
     Material.prototype.onBeforeCompile.call(m, shader, renderer);
