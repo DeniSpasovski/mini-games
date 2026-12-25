@@ -1246,8 +1246,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Stage
   only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
   40 m, the stage's reset distance, and 15 m of rows.
-- Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`adaptScale`) steps down only while the GPU falls
-  behind, stops when a step saved under 5 % and waits longer after each step up that did not hold. A step lands before
+- Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`game/auto-scale.ts`) takes the most
+  that holds 60 fps, in one step, and starts from the last one that did. A step lands before
   the frame renders (a resize clears the canvas). It resizes the canvas, or with an effect on draws a smaller part of the
   post target (`setRenderScale`): turning that target on for the scale alone compiles every shader again.
 

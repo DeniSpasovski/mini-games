@@ -1,0 +1,60 @@
+import { describe, expect, test } from '@rstest/core';
+import { AutoScale, SCALE_STEPS } from '../../src/games/rally/game/auto-scale';
+
+/** A drive on a graphics card that takes `cost` ms at full scale (a sixth of it whatever the scale); the scales it had. */
+function drive(cost: (s: number) => number, seconds: number, fixed = 1 / 6) {
+  const auto = new AutoScale();
+  const seen = [auto.scale];
+  let ms = cost(0);
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    const full = cost(t);
+    ms += (full * (fixed + (1 - fixed) * auto.scale ** 2) - ms) * 0.1;
+    const s = auto.next(t * 1000, ms);
+    if (s !== seen[seen.length - 1]) seen.push(s);
+  }
+  return { seen, ms };
+}
+
+describe('render scale Auto', () => {
+  test('a frame that fits keeps every pixel', () => {
+    expect(drive(() => 15.5, 60).seen).toEqual([1]);
+  });
+
+  test('a little too much: one step to a scale just under full, and it stays', () => {
+    const { seen, ms } = drive(() => 18.7, 120);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toBeGreaterThanOrEqual(0.84);
+    expect(ms).toBeLessThan(16);
+  });
+
+  test('far too much: there at once, not step by step', () => {
+    const { seen, ms } = drive(() => 32, 60);
+    expect(seen.length).toBeLessThanOrEqual(3);
+    expect(ms).toBeLessThan(16.7);
+  });
+
+  test('a short peak changes nothing', () => {
+    const { seen } = drive((t) => (t > 10 && t < 11.5 ? 22 : 14), 60);
+    expect(seen).toEqual([1]);
+  });
+
+  test('it comes back up after a hard stretch', () => {
+    const { seen } = drive((t) => (t < 20 ? 24 : 13), 90);
+    expect(seen[seen.length - 1]).toBe(1);
+  });
+
+  test('a cost the pixels do not change is left alone after one try', () => {
+    expect(drive(() => 25, 120, 1).seen).toHaveLength(2);
+  });
+
+  test('a road that gets harder after a step down gets another one', () => {
+    const { seen, ms } = drive((t) => (t < 15 ? 19 : 26), 60);
+    expect(seen).toHaveLength(3);
+    expect(ms).toBeLessThan(16.7);
+  });
+
+  test('its steps end at the smallest option', () => {
+    expect(SCALE_STEPS[0]).toBe(1);
+    expect(SCALE_STEPS[SCALE_STEPS.length - 1]).toBe(0.5);
+  });
+});
