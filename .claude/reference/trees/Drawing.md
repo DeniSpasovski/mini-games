@@ -32,6 +32,7 @@ Occlusion culling is two-phase. Trees hidden by the previous frame's depth are t
 
 - **Placed once.** A scatter chunk's trees go into pages of a storage buffer as the chunk streams in (`forest.ts`), and out when it is left behind.
 - **Picked on the GPU.** A compute pass (`cull.ts`) steps every tree's level and fade and lists what the camera and each shadow map see; one indirect draw per variant and part shows its list. `place` runs it right before the frame, with that frame's camera.
+- **Near trees piece by piece.** A second pass (`pieces.ts`) lists the leaf cards and twig rings in view, so the finer shapes cost about what a whole plain tree does ([Lod.pieces](./Lod.md#pieces)).
 - **Far trees** (`far.ts`): a pass over the cells round the camera grows them from the canopy map, with the hash of `world/far-forest.ts`.
 - **Impostors** are baked by a small WebGL renderer of their own: both renderers read one disk cache, so the pixels have to be the same.
 

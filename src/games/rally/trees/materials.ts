@@ -98,6 +98,8 @@ export const treeUniforms = {
   /** Trees cast shadows within this horizontal distance of `tlCam` (m): decided per instance here, so the shadow
    * distance never makes a tree re-selected on the CPU (trees/Lod.md#active-set). */
   tlShadowD: { value: 1e9 },
+  /** Leaves cast their own shadows within this distance (m) of the camera (trees/gpu/). */
+  tlLeafShadowD: { value: 0 },
   /**
    * Far crowns' sprite share (trees/draw.ts `spriteKeep`): x just past FAR_RAMP beyond the full-detail distance, y at
    * the impostor threshold. Far crowns are vertex bound, so they draw few, large sprites (`setFarSprites`).
@@ -911,6 +913,8 @@ const primedMips = new Map<
   { main: MipLevel[]; companion: MipLevel[] }
 >();
 const primedAtlases = new Map<LeafStyle, SpriteAtlas>();
+/** Styles whose textures are on the graphics card alone (`handOverSprites`). */
+const handedOver = new Set<LeafStyle>();
 
 /** The atlas and mips of a style, made in a worker: `spriteTextures` uses them. */
 export function primeSpriteTextures(
@@ -918,8 +922,33 @@ export function primeSpriteTextures(
   atlas: SpriteAtlas,
   mips: { main: MipLevel[]; companion: MipLevel[] },
 ): void {
+  if (textures.has(`sprite:${style}:a`)) return;
   primedAtlases.set(style, atlas);
   primedMips.set(style, mips);
+}
+
+/** A load bakes with new textures: ones without their pixels are no use to it. */
+export function dropHandedOver(): void {
+  for (const style of handedOver)
+    for (const k of [`sprite:${style}:a`, `sprite:${style}:n`]) {
+      textures.get(k)?.dispose();
+      textures.delete(k);
+    }
+  handedOver.clear();
+}
+
+/** Uploads a style's textures and lets their pixels go (~13 MB a style). */
+export function handOverSprites(
+  renderer: { initTexture(t: Texture): void },
+  style: LeafStyle,
+): void {
+  if (handedOver.has(style)) return;
+  handedOver.add(style);
+  for (const t of Object.values(spriteTextures(style))) {
+    renderer.initTexture(t);
+    for (const level of [t.image, ...t.mipmaps!] as { data: unknown }[])
+      level.data = null;
+  }
 }
 
 /**
@@ -959,6 +988,8 @@ export function spriteTextures(style: LeafStyle): {
   const normal = make(mips.companion.slice(1), false);
   textures.set(`${key}:a`, albedo);
   textures.set(`${key}:n`, normal);
+  primedAtlases.delete(style);
+  primedMips.delete(style);
   return { albedo, normal };
 }
 

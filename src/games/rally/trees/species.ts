@@ -193,7 +193,22 @@ export interface SpeciesDef {
   /** How much sky a closed stand's canopy takes from the wood under it and the crown's underside (0..1, trees/mesh.ts
    * `occlusion`); not part of the variant seed, so it keeps the same trees. */
   shade?: number;
+  /** Grown with the fine shapes (trees/refine.ts `fineOf`), and what the plain species has in their place. */
+  fine?: {
+    version: number;
+    /** The tree this variant is, where the species stands for more than one (`KINDS`). */
+    kind?: string;
+    plain: Pick<
+      SpeciesDef,
+      'twigRadius' | 'maxBranchTriangles' | 'maxSprites'
+    > &
+      Pick<SpeciesDef['foliage'], 'leaf' | 'spriteSize'> &
+      Grown;
+  };
 }
+
+/** What a fine species may grow anew: its crown's grammar and its bark (`FINE_GROWN`). */
+type Grown = Pick<SpeciesDef, 'axiom' | 'rules' | 'iterations' | 'bark'>;
 
 /** Shared by the deciduous trees built with `broadleaf` below. */
 interface BroadleafShape {
@@ -696,7 +711,7 @@ export const PLANTATION_PINE = conifer({
  * Austrian black pine: a long straight trunk, bare but for dead stubs, under a flat umbrella of dark needle clumps:
  * the low crown limbs rise steeply and reach out as far as the top, the needles only at their ends.
  */
-export const BLACK_PINE = conifer({
+const BLACK_PINE_SHAPE: ConiferShape = {
   name: 'Black pine',
   bole: 4.5,
   whorls: 8,
@@ -731,7 +746,8 @@ export const BLACK_PINE = conifer({
   twigRadius: 0.006,
   collisionRadius: 0.1,
   variants: 4,
-});
+};
+export const BLACK_PINE = conifer(BLACK_PINE_SHAPE);
 
 /**
  * Black pine of a closed stand, about 16-21 m: the stand shades its lower limbs off, so a slim trunk (~0.45 m) stands bare
@@ -1534,7 +1550,7 @@ export const HEDGE_CYPRESS: SpeciesDef = {
 };
 
 /** Black locust (acacia): a street and garden tree of Skopje, a tall open crown of light feathery leaves, 9-14 m. */
-export const LOCUST = broadleaf({
+const LOCUST_SHAPE: BroadleafShape = {
   name: 'Locust',
   bole: 2.4,
   lead: 1.3,
@@ -1556,7 +1572,8 @@ export const LOCUST = broadleaf({
   variants: 4,
   crook: 11,
   leafFrom: 2,
-});
+};
+export const LOCUST = broadleaf(LOCUST_SHAPE);
 
 /** Bramble and wild rose along the forest edge and the verges: a low arching tangle of green canes, 0.8-1.4 m. */
 export const BRAMBLE = shrub({
@@ -1634,6 +1651,69 @@ export const DEAD_PINE = bareSpecies(
   }),
   'Dead pine',
 );
+
+const grown = ({ axiom, rules, iterations, bark }: SpeciesDef): Grown => ({
+  axiom,
+  rules,
+  iterations,
+  bark,
+});
+
+/**
+ * What the fine shapes (trees/refine.ts) grow anew instead of refining, by species: the crown's grammar and the bark,
+ * from what the real tree looks like. The tree keeps the plain one's height, place and collision.
+ */
+export const FINE_GROWN: Readonly<Record<string, Partial<Grown>>> = {
+  // Scots pine: scaly grey-brown at the foot, thin and orange up in the crown.
+  Pine: {
+    bark: {
+      ...PINE.bark,
+      color: '#bd7c50',
+      foot: { color: '#756558', height: 7 },
+    },
+  },
+  // Black pine: a rounded cone that turns irregular with age, on level limbs.
+  'Black pine': grown(
+    conifer({
+      ...BLACK_PINE_SHAPE,
+      bole: 3.4,
+      whorls: 9,
+      step: 0.75,
+      taper: 0.94,
+      limb: 2.6,
+      pitch: [88, 46],
+      curl: 5,
+      limbJitter: [0.55, 1.25],
+      leafFrom: 1,
+      sprayFrom: 0,
+    }),
+  ),
+  // Black locust: an upright, narrow crown.
+  Locust: grown(
+    broadleaf({
+      ...LOCUST_SHAPE,
+      limbs: [16, 26],
+      leaders: [5, 13],
+      laterals: [13, 24],
+      leafFrom: 1,
+    }),
+  ),
+  // Leyland cypress and arborvitae: green down to the ground, so the low limbs start level at the foot.
+  'Hedge cypress': {
+    axiom: '!F(0.1)A(0.43,0)',
+    rules: [
+      {
+        pred: 'A(l,k)',
+        cond: 'k < 15',
+        succ:
+          'F(l)[&(rnd(82,96)-k*4.4)!!!B(rnd(0.55,0.8)*(1.05-k*0.045),0)]>(137.5)' +
+          '[&(rnd(82,96)-k*4.4)!!!B(rnd(0.5,0.75)*(1.05-k*0.045),0)]>(137.5)A(l*0.985,k+1)',
+      },
+      { pred: 'A(l,k)', cond: 'k >= 15', succ: 'F(l*0.7)L' },
+      ...CYPRESS_LIMBS,
+    ],
+  },
+};
 
 export const SPECIES: readonly SpeciesDef[] = [
   PINE,

@@ -327,7 +327,8 @@ def pine_images(src):
     return out
 
 
-def bake_style(style, images):
+def bake_style(style, images, opaque=0.0):
+    """Write a style's atlas. `opaque`: the least thickness of its leaves (needles let little light through)."""
     size = images[0].shape[0]
     W, H = size * COLS, size * ROWS
     albedo = np.zeros((H, W, 4), np.uint8)
@@ -343,7 +344,7 @@ def bake_style(style, images):
         a8 = np.round(a * 255).astype(np.uint8)
         albedo[oy:oy + size, ox:ox + size, :3] = np.round(srgb(col) * 255).astype(np.uint8)
         albedo[oy:oy + size, ox:ox + size, 3] = a8
-        normal[oy:oy + size, ox:ox + size] = np.dstack([np.clip(n, -1, 1), thick])
+        normal[oy:oy + size, ox:ox + size] = np.dstack([np.clip(n, -1, 1), np.maximum(thick, opaque)])
         outlines.append(outline(a8, size))
     # The mean the sprites' vertex colour divides by: linear luminance of the opaque texels, as shipped.
     solid = albedo[..., 3] >= round(ALPHA_TEST * 255)

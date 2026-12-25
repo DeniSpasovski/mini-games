@@ -299,6 +299,8 @@ export interface TreeRendererOptions {
   forestDistance?: number;
   /** Trees within this distance cast shadows (the sun's shadow box). */
   shadowDistance: number;
+  /** Trees within this distance (m) cast the shadow of their leaves (WebGPU only: trees/gpu/); 0 or none = none. */
+  leafShadowDistance?: number;
   /**
    * Half size of the sun's shadow box (m, engine/environment.ts: centred half a box ahead of the camera). Set: static
    * trees cast only when their bounding sphere can reach the box in light space, not everywhere within

@@ -7,6 +7,7 @@ import {
   LinearMipmapLinearFilter,
   Mesh,
   OrthographicCamera,
+  PlaneGeometry,
   Scene,
   ShaderMaterial,
   Vector3,
@@ -184,6 +185,31 @@ function bakeMaterial(p: BakePart): ShaderMaterial {
 }
 
 /**
+ * A fine crown is drawn this many times larger and one point a pixel is kept, by chance. Its cards are ~3 px of a frame
+ * and a tenth leaf: drawn at the frame's size most of its leaves miss the alpha test (a far hill of them is bare trunks),
+ * and averaged down its half open crown closes to a soft blob.
+ */
+const FINE_SCALE = 4;
+
+const pickMaterial = (map: Texture): ShaderMaterial =>
+  new ShaderMaterial({
+    vertexShader:
+      'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+    fragmentShader: /* glsl */ `
+uniform sampler2D uMap;
+void main() {
+	ivec2 at = ivec2( gl_FragCoord.xy );
+	uint h = uint( at.x ) * 0x8da6b343u ^ uint( at.y ) * 0xd8163841u;
+	h = ( h ^ ( h >> 15 ) ) * 0x2c1b3c6du;
+	ivec2 k = ivec2( h >> 28, h >> 24 ) & ${FINE_SCALE - 1};
+	gl_FragColor = texelFetch( uMap, at * ${FINE_SCALE} + k, 0 );
+}`,
+    uniforms: { uMap: { value: map } },
+    depthTest: false,
+    depthWrite: false,
+  });
+
+/**
  * On a WebGPU page the bake has a small WebGL renderer of its own: the pixels go into the disk cache both renderers read,
  * so they have to be the same ones (only for variants that are not in it yet).
  */
@@ -199,11 +225,13 @@ export function bakeImpostor(
   page: WebGLRenderer,
   parts: BakePart[],
   sphere: { cy: number; r: number },
+  fine = false,
 ): ImpostorPixels {
   const renderer = isGpu(page) ? (own ??= new WebGLRenderer()) : page;
   const N = IMPOSTOR_FRAMES;
-  const F = IMPOSTOR_FRAME_PX;
-  const size = N * F;
+  const scale = fine ? FINE_SCALE : 1;
+  const F = IMPOSTOR_FRAME_PX * scale;
+  const size = N * IMPOSTOR_FRAME_PX;
   const scene = new Scene();
   const mats = parts.map(bakeMaterial);
   parts.forEach((p, i) => scene.add(new Mesh(p.geometry, mats[i])));
@@ -211,7 +239,12 @@ export function bakeImpostor(
   const R = sphere.r;
   const center = new Vector3(0, sphere.cy, 0);
   const cam = new OrthographicCamera(-R, R, R, -R, R * 0.01, R * 4);
-  const rt = new WebGLRenderTarget(size, size);
+  const rt = new WebGLRenderTarget(N * F, N * F);
+  const small = fine ? new WebGLRenderTarget(size, size) : rt;
+  const pick = fine
+    ? new Mesh(new PlaneGeometry(2, 2), pickMaterial(rt.texture))
+    : null;
+  if (pick) pick.frustumCulled = false;
   const prevTarget = renderer.getRenderTarget();
   const prevColor = renderer.getClearColor(new Color());
   const prevAlpha = renderer.getClearAlpha();
@@ -226,7 +259,7 @@ export function bakeImpostor(
   for (let mode = 0; mode < 3; mode++) {
     shared.uMode.value = mode;
     rt.scissorTest = false;
-    rt.viewport.set(0, 0, size, size);
+    rt.viewport.set(0, 0, N * F, N * F);
     renderer.setRenderTarget(rt);
     renderer.clear(true, true, false);
     for (let j = 0; j < N; j++)
@@ -251,8 +284,12 @@ export function bakeImpostor(
         renderer.clearDepth();
         renderer.render(scene, cam);
       }
+    if (pick) {
+      renderer.setRenderTarget(small);
+      renderer.render(pick, cam);
+    }
     const px = new Uint8Array(size * size * 4);
-    renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+    renderer.readRenderTargetPixels(small, 0, 0, size, size, px);
     out.push(px);
   }
   renderer.setRenderTarget(prevTarget);
@@ -260,6 +297,11 @@ export function bakeImpostor(
   renderer.autoClear = prevAutoClear;
   renderer.shadowMap.autoUpdate = prevShadow;
   rt.dispose();
+  if (pick) {
+    small.dispose();
+    pick.geometry.dispose();
+    pick.material.dispose();
+  }
   for (const m of mats) m.dispose();
   return { size, albedo: out[0], normal: out[1], thickness: out[2] };
 }
