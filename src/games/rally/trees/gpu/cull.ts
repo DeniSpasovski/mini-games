@@ -26,7 +26,6 @@ import {
 } from '../species';
 import type { ForestBuffers } from './forest';
 import {
-  LEAF_SHADOW_FADE,
   FAR,
   HIDDEN,
   IMPOSTOR_FAR,
@@ -41,7 +40,6 @@ import {
   ROADSIDE,
   RULE_ROWS,
   SHADOW_CROWN,
-  SHADOW_LEAF,
   SHADOW_PARTS,
   SHADOW_WOOD,
   SHAPE_ROWS,
@@ -139,7 +137,6 @@ export function cullPasses(
   const cam: N = uniform(treeUniforms.tlCam.value);
   const px = num(treeUniforms.tlPx);
   const shadowD = num(treeUniforms.tlShadowD);
-  const leafD = num(treeUniforms.tlLeafShadowD);
   const forest = num(treeUniforms.tlForest);
   const farShare: N = uniform(treeUniforms.tlFar.value);
   const wind: N = uniform(worldUniforms.wsWind.value);
@@ -184,8 +181,7 @@ export function cullPasses(
     const emitPart = (part: number, role: number): void =>
       emit(variant.mul(MAIN_PARTS).add(part), first.add(count.mul(part)), role);
 
-    // --- shadow casters: LOD1 wood + the crown, whatever level is drawn: near the camera its leaves,
-    // further out the proxy, both where one gives way to the other (trees/Lod.md#shadows)
+    // --- shadow casters: LOD1 wood + the crown proxy, whatever level is drawn and however near (trees/Lod.md#shadows)
     const lit: N = shadows
       .map((v) => v.inside(centre, reach))
       .reduce((p: N, q: N) => p.or(q));
@@ -197,10 +193,7 @@ export function cullPasses(
           SOLID,
         );
       cast(SHADOW_WOOD);
-      If(ground.lessThan(leafD), () => cast(SHADOW_LEAF));
-      If(ground.greaterThanEqual(leafD.mul(1 - LEAF_SHADOW_FADE)), () =>
-        cast(SHADOW_CROWN),
-      );
+      cast(SHADOW_CROWN);
     });
 
     // --- level and fade

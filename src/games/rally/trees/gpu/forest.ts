@@ -47,7 +47,6 @@ import { handOver } from '../../../../shared/gpu/renderer';
 import { cullPasses, CullView, type N } from './cull';
 import { PAGE, TreePlaces } from './places';
 import {
-  LEAF_SHADOW_SHARE,
   FAR,
   HIDDEN,
   LOD0,
@@ -60,7 +59,6 @@ import {
   ROADSIDE,
   RULE_ROWS,
   SHADOW_CROWN,
-  SHADOW_LEAF,
   SHADOW_PARTS,
   SHADOW_WOOD,
   SHAPE_ROWS,
@@ -71,7 +69,6 @@ import {
   impostorNode,
   leafDepthNode,
   leafNode,
-  leafShadowNode,
   listed,
   woodNode,
 } from './materials';
@@ -539,17 +536,6 @@ export class GpuTrees implements Trees {
           slot(mainSlot(v, FAR), { first, count: 0 }, 'far', v),
         ];
       });
-      const cast = list.map((v, i) => {
-        const { first } = quads.ranges[i];
-        const count = prefix(v.quadEnds, v.spriteCount, LEAF_SHADOW_SHARE);
-        return slot(castSlot(v, SHADOW_LEAF), { first, count }, 'far');
-      });
-      add(
-        `leaves ${style} shadow`,
-        quads.draws(args, cast),
-        leafShadowNode(source, leaf, shape),
-        { shadow: true },
-      );
       if (PIECES) {
         for (const v of list) slot(mainSlot(v, NEAR), NONE, 'near');
       } else {
@@ -809,7 +795,6 @@ export class GpuTrees implements Trees {
     this.jumped = false;
     camera.updateWorldMatrix(true, false);
     treeUniforms.tlCam.value.copy(this.steady);
-    treeUniforms.tlLeafShadowD.value = this.opts.leafShadowDistance ?? 0;
     treeUniforms.tlPx.value = camera.projectionMatrix.elements[5] / 2;
     this.main.set(camera);
     this.shadows.forEach((view, i) => {

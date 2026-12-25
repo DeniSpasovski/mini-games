@@ -755,7 +755,6 @@ export class RallyGame {
         forestDistance,
         // Real tree shadows near the camera; the far shadow map's crowns, then the baked canopy shadows, take over.
         shadowDistance: q.treeShadowDistance,
-        leafShadowDistance: q.leafShadowDistance,
         shadowExtent: q.shadowExtent,
         fakeFrom: FAKE_TREES_FROM,
       },
