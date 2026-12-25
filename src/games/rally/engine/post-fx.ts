@@ -636,6 +636,9 @@ export class PostFx {
     return this.active ? this.scene : null;
   }
 
+  /** Whether a lower render scale may draw into the target with no effect on (here its shaders are others). */
+  readonly scalesAlone: boolean = false;
+
   /** An effect is on: the scene is drawn into the post target whatever the render scale. */
   get effects(): boolean {
     return (
@@ -979,6 +982,7 @@ export type PostEffects = Pick<
   | 'shutterProgress'
   | 'set'
   | 'effects'
+  | 'scalesAlone'
   | 'setScale'
   | 'setMotionRigid'
   | 'motionDebug'
