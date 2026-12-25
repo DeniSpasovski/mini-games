@@ -43,8 +43,21 @@ describe('render scale Auto', () => {
     expect(seen[seen.length - 1]).toBe(1);
   });
 
-  test('a cost the pixels do not change is left alone after one try', () => {
-    expect(drive(() => 25, 120, 1).seen).toHaveLength(2);
+  test('a cost the pixels do not change keeps its sharpness, tried less and less often', () => {
+    const { seen } = drive(() => 25, 800, 1);
+    expect(seen.filter((s) => s === 1).length).toBeGreaterThan(1);
+    expect(seen[seen.length - 1]).toBe(1);
+    expect(seen.length).toBeLessThanOrEqual(7);
+  });
+
+  test('time that passes with no frame timed (paused, photo mode) counts for nothing', () => {
+    const auto = new AutoScale();
+    let t = 0;
+    for (; t < 1500; t += 16) auto.next(t, 18);
+    t += 60000;
+    expect(auto.next(t, 18)).toBe(1);
+    for (const end = t + 1500; t < end; t += 16)
+      expect(auto.next(t, 18)).toBe(1);
   });
 
   test('a road that gets harder after a step down gets another one', () => {
