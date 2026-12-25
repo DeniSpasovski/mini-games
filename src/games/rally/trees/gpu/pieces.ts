@@ -756,8 +756,8 @@ export class TreePieces {
   }
 
   /** Before the passes run. */
-  set(renderer: WebGPURenderer): void {
-    this.height.value = renderer.getDrawingBufferSize(this.size).y;
+  set(renderer: WebGPURenderer, scale = 1): void {
+    this.height.value = renderer.getDrawingBufferSize(this.size).y * scale;
   }
 
   /** Leaves out the parts the perf panel hides. */
