@@ -488,6 +488,8 @@ export class Frame {
       closed?: boolean;
       caps?: number;
       endX?: boolean;
+      /** `lift` every point where it is, not at the line: the strip follows ground that falls across it. */
+      drape?: boolean;
     } = {},
   ): void {
     if (line.length < 2) return;
@@ -528,6 +530,7 @@ export class Frame {
           if (o.lift) y += (o.lift(line[j].x, line[j].y) - y) * t;
         }
       }
+      if (o.drape && o.lift) y = o.lift(x, z);
       return [x, h + y, z];
     };
     const acrossAt = [0];

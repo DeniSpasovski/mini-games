@@ -10,6 +10,8 @@ interface Pad {
   minZ: number;
   maxZ: number;
   blend: number;
+  /** `PadDef.bank`. */
+  bank: number;
   surface?: SurfaceId;
   /** Start of the frontage and its direction (unit), metres. */
   x0: number;
@@ -175,6 +177,7 @@ export class PadField {
       minZ: minZ - d.blend,
       maxZ: maxZ + d.blend,
       blend: d.blend,
+      bank: d.bank ?? 1.6,
       surface: d.surface,
       x0,
       z0,
@@ -321,7 +324,7 @@ export class PadField {
       const d = distance(p.pts, x, z);
       if (d > p.blend) continue;
       const target = this.level(p, x, z);
-      const reach = Math.min(p.blend, 1.5 + Math.abs(h - target) * 1.6);
+      const reach = Math.min(p.blend, 1.5 + Math.abs(h - target) * p.bank);
       h += (target - h) * (1 - smoothstep(0, reach, d));
     }
     return h;
