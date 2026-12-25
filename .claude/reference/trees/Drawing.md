@@ -8,7 +8,7 @@ Trees are opaque geometry and are ordered by the depth buffer alone. What is in 
 
 - Every tree level, the branch levels, the foliage sprites and the impostor, draws in the game's opaque pass with the terrain, before any transparent pass such as dust, spray, smoke, water, glass, particles or the HUD. Trees are never put in a transparent or sorted queue, so transparent effects always draw over them by their own rules.
 - Sprites, instances and batches are never sorted by distance and need not be. The picture is the same whatever order they are submitted in, including whatever order GPU culling compacts them into ([Performance.mitigations](./Performance.md#mitigations)).
-- Order inside the opaque pass: the depth-only pass for the foliage sprites first, then the lit pass of every tree level.
+- Order inside the opaque pass: the depth-only pass for the foliage sprites first, then the lit pass of every tree level. On WebGPU the far crowns and impostors draw after the ground (`FAR_ORDER` in trees/gpu/layout.ts), so what a hill hides is not shaded.
 
 ## Depth
 
