@@ -91,11 +91,8 @@ const REACH = 30;
 /** Roots stand this deep in the drawn ground (m), which hides their ends: no foot shows over it. */
 const ROOT = 0.03;
 
-/**
- * Which of a cell's 2 x 2 halves has the stem that is left when the cells double with the distance: every stem further out is
- * one of those near the camera, in its own place.
- */
-const heir = (cell: V2): V2 => {
+/** The bits of a cell's two numbers, well mixed. */
+const mixed = (cell: V2) => {
   const c = uvec2(ivec2(cell));
   const n = c.x
     .mul(uint(0x9e3779b1))
@@ -103,11 +100,26 @@ const heir = (cell: V2): V2 => {
     .toVar();
   n.bitXorAssign(n.shiftRight(uint(15)));
   n.mulAssign(uint(0x2c1b3c6d));
+  return n;
+};
+
+/**
+ * Which of a cell's 2 x 2 halves has the stem that is left when the cells double with the distance: every stem further out is
+ * one of those near the camera, in its own place.
+ */
+const heir = (cell: V2): V2 => {
+  const n = mixed(cell);
   return vec2(
     float(n.shiftRight(uint(30))).mod(2),
     float(n.shiftRight(uint(31))),
   ) as unknown as V2;
 };
+
+/** 0..1, a number of the cell's own. */
+const lot = (cell: V2): F =>
+  float(mixed(cell).shiftRight(uint(16)).bitAnd(uint(1023))).div(
+    1023,
+  ) as unknown as F;
 
 /** 0..1 and back over each whole step: how a stem's width comes and goes along it. */
 const wave = (x: F): F => abs(fract(x).mul(2).sub(1)) as unknown as F;
@@ -287,6 +299,20 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
   const spike = () => clump.w.lessThan(species.z);
   const grassy = bool(false).toVar();
   const hitAt = float(-1).toVar();
+  /**
+   * How much a cell still shows of its own stem (1 .. 0): each goes at a distance of its own. A cell that has lost it looks for
+   * the one of its four that stays: so that one is whole before the cells double, or stands would thin out and fill again.
+   */
+  const keeps = (cell: V2, parent: V2): F => {
+    const at = lot(cell).mul(0.75).toVar();
+    return heir(parent)
+      .equal(cell.sub(parent.mul(2)))
+      .all()
+      .select(
+        1,
+        float(1).sub(smoothstep(at, at.add(0.25), leaving)),
+      ) as unknown as F;
+  };
   const stand = () => {
     const place = stem.add(0.5).mul(one).toVar() as unknown as V2;
     m.assign(grows(place));
@@ -345,6 +371,8 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
           .add(clump.xz.sub(0.5).mul(0.16))
           .mul(high)
           .toVar();
+        // (over the middle of its cell half way up: a ray looks for it there only, and what hangs out of it is cut off)
+        root.subAssign(lean.div(left).mul(0.5));
         // The ray's nearest point to the stem, straight first.
         const slant = lean.div(high).add(bend).toVar();
         const a = p.xz.sub(root).sub(slant.mul(above)).toVar();
@@ -393,11 +421,7 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
             );
             settle();
             const parent = floor(cell.mul(0.5)).toVar();
-            // (a stem further out does without)
-            const stays = heir(parent as unknown as V2)
-              .equal(cell.sub(parent.mul(2)))
-              .all()
-              .select(1, float(1).sub(leaving));
+            const stays = keeps(cell, parent as unknown as V2).toVar();
             thick.mulAssign(stays);
             most.mulAssign(stays);
             const gap = length(a.add(b.mul(at))).toVar();
@@ -500,6 +524,8 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
   return {
     fall,
     level,
+    leaving,
+    keeps,
     thin,
     one,
     size,
@@ -625,6 +651,8 @@ export function plantFinder(d: PlantLook): NodeMaterial {
         fall,
         level,
         size,
+        leaving,
+        keeps,
         tuftCells,
         bend,
         stem,
@@ -677,7 +705,16 @@ export function plantFinder(d: PlantLook): NodeMaterial {
 
       // (one flat loop: with an inner one for the way to the next stem the pixels of a group wait for each other)
       Loop(d.inside ? STEPS_INSIDE : STEPS, () => {
-        stem.assign(walk.cell);
+        const cell = walk.cell.toVar() as unknown as V2;
+        If(leaving.greaterThan(0), () => {
+          const parent = floor(cell.mul(0.5)).toVar() as unknown as V2;
+          If(keeps(cell, parent).lessThanEqual(0), () => {
+            (cell as unknown as { assign(v: unknown): void }).assign(
+              parent.mul(2).add(heir(parent)),
+            );
+          });
+        });
+        stem.assign(cell);
         for (let k = 3; k > 0; k--)
           If(level.greaterThanEqual(k), () => {
             stem.assign(stem.mul(2).add(heir(stem as unknown as V2)));
@@ -748,7 +785,7 @@ export function plantFinder(d: PlantLook): NodeMaterial {
             );
           },
         );
-        meet(walk.cell as unknown as V2);
+        meet(cell);
         If(hitAt.greaterThanEqual(0), () => {
           Break();
         });
