@@ -1246,9 +1246,9 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
   40 m, the stage's reset distance, and 15 m of rows.
 - Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`game/auto-scale.ts`) takes the most
-  that holds 60 fps, in one step, and starts from the last one that did. A step lands before
-  the frame renders (a resize clears the canvas). It resizes the canvas, or with an effect on draws a smaller part of the
-  post target (`setRenderScale`): turning that target on for the scale alone compiles every shader again.
+  that holds 60 fps, in one step, and starts from the last one that did. A lower scale draws a smaller part of the post
+  target (`setRenderScale`), which `engine/gpu/upscale.ts` brings to the screen with sharp edges. WebGL without an effect
+  on resizes the canvas (its post target compiles every shader again), before the frame renders: a resize clears it.
 
 **Streaming and distances**
 
