@@ -299,8 +299,6 @@ export interface TreeRendererOptions {
   forestDistance?: number;
   /** Trees within this distance cast shadows (the sun's shadow box). */
   shadowDistance: number;
-  /** Trees within this distance (m) cast the shadow of their leaves (WebGPU only: trees/gpu/); 0 or none = none. */
-  leafShadowDistance?: number;
   /**
    * Half size of the sun's shadow box (m, engine/environment.ts: centred half a box ahead of the camera). Set: static
    * trees cast only when their bounding sphere can reach the box in light space, not everywhere within
@@ -855,6 +853,9 @@ export class TreeRenderer {
     for (const resize of this.farResize) resize();
     this.lastFocus.set(Infinity, 0, 0);
   }
+
+  /** Share of the canvas's height the picture is drawn at (WebGPU: trees/gpu/pieces.ts picks its detail by pixels). */
+  setViewScale(_scale: number): void {}
 
   /** The batching job's time per frame (ms): the game shares a frame budget out (cheap, unlike `setOptions`). */
   setJobBudget(ms: number): void {

@@ -47,7 +47,6 @@ import { handOver } from '../../../../shared/gpu/renderer';
 import { cullPasses, CullView, type N } from './cull';
 import { PAGE, TreePlaces } from './places';
 import {
-  LEAF_SHADOW_SHARE,
   FAR,
   HIDDEN,
   LOD0,
@@ -56,11 +55,11 @@ import {
   MAX_TREES,
   MID,
   NEAR,
+  FAR_ORDER,
   PREPASS_ORDER,
   ROADSIDE,
   RULE_ROWS,
   SHADOW_CROWN,
-  SHADOW_LEAF,
   SHADOW_PARTS,
   SHADOW_WOOD,
   SHAPE_ROWS,
@@ -71,7 +70,6 @@ import {
   impostorNode,
   leafDepthNode,
   leafNode,
-  leafShadowNode,
   listed,
   woodNode,
 } from './materials';
@@ -539,17 +537,6 @@ export class GpuTrees implements Trees {
           slot(mainSlot(v, FAR), { first, count: 0 }, 'far', v),
         ];
       });
-      const cast = list.map((v, i) => {
-        const { first } = quads.ranges[i];
-        const count = prefix(v.quadEnds, v.spriteCount, LEAF_SHADOW_SHARE);
-        return slot(castSlot(v, SHADOW_LEAF), { first, count }, 'far');
-      });
-      add(
-        `leaves ${style} shadow`,
-        quads.draws(args, cast),
-        leafShadowNode(source, leaf, shape),
-        { shadow: true },
-      );
       if (PIECES) {
         for (const v of list) slot(mainSlot(v, NEAR), NONE, 'near');
       } else {
@@ -572,6 +559,7 @@ export class GpuTrees implements Trees {
         `leaves ${style} far`,
         quads.draws(args, far),
         leafNode(source, leaf, false, shape),
+        { order: FAR_ORDER },
       );
     }
 
@@ -602,7 +590,7 @@ export class GpuTrees implements Trees {
           p ? 'impostors far' : 'impostors',
           g,
           impostorNode(source, this.library.impostors!.atlas, p === 1),
-          { receive: false },
+          { receive: false, order: p ? FAR_ORDER : 0 },
         );
       });
   }
@@ -809,7 +797,6 @@ export class GpuTrees implements Trees {
     this.jumped = false;
     camera.updateWorldMatrix(true, false);
     treeUniforms.tlCam.value.copy(this.steady);
-    treeUniforms.tlLeafShadowD.value = this.opts.leafShadowDistance ?? 0;
     treeUniforms.tlPx.value = camera.projectionMatrix.elements[5] / 2;
     this.main.set(camera);
     this.shadows.forEach((view, i) => {
@@ -826,7 +813,7 @@ export class GpuTrees implements Trees {
       view.set(cam, false);
     });
     if (this.stale) this.write();
-    this.pieces?.set(this.renderer);
+    this.pieces?.set(this.renderer, this.viewScale);
     void this.renderer.compute(this.passes);
     // (the pass has seen them empty: their next trees start afresh)
     this.places.passed();
@@ -927,6 +914,10 @@ export class GpuTrees implements Trees {
   setFarSprites(start: number, end: number): void {
     treeUniforms.tlFar.value.set(start, end);
     this.stale = true;
+  }
+  private viewScale = 1;
+  setViewScale(scale: number): void {
+    this.viewScale = scale;
   }
   setJobBudget(ms: number): void {
     this.opts.budgetMs = ms;

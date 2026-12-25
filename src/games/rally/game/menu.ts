@@ -1940,7 +1940,7 @@ export function buildOptions(opts: {
       s.renderScale,
       (v) => set({ renderScale: v }),
     ),
-    'fewer pixels, more frames per second · Auto drops it only while the graphics card falls behind',
+    'fewer pixels, more frames per second · Auto keeps as many as 60 frames a second allow',
   );
   row(
     'Display',
