@@ -41,7 +41,7 @@ takes the longest slice. `scripts/ci-shards.mjs <i>/<n> <folder or files>` print
 that). A new slow test file: refresh the weights (steps in the script header). Locally `npm run test:rally` still runs everything.
 
 **Browser smoke** (`npm run test:smoke`, against `npm run dev:noreload`: HMR reloads from other sessions cause false failures;
-`--base <url>`, `--stage`, `--car`, `--games rally,hole`, `--dist dist` for a build): drives a rally stage on autopilot, then loads
+`--base <url>`, `--stage`, `--car`, `--games rally,hole`, `--renderer webgl|webgpu`, `--dist dist` for a build): drives a rally stage on autopilot, then loads
 the rally, Hole Island and Kaboom play / tool pages in a fresh profile, and fails on any console error, exception, WebGL error
 or failed same-origin request. `--profile <dir>` (or `SMOKE_PROFILE`) reuses a profile folder. Run it before calling rendering,
 shader, loading or viewer work done. CI runs only the affected games' pages and skips it when none is affected (`smoke`

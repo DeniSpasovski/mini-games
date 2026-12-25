@@ -12,7 +12,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { urlParam } from '../engine/url-param';
-import { StatsOverlay } from '../../../shared/stats-overlay';
+import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
 import { seconds, track, type EventParams } from '../../../shared/analytics';
 import gameManifest from '../game.json';
 import { CarModel } from '../cars/shared/car-model';
@@ -2331,34 +2331,40 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
    * (works even when the tab is in the background). Call from the console:
    *   await __rally.benchmark(120)
    */
-  benchmark(frames = 120): {
+  async benchmark(frames = 120): Promise<{
     msPerFrame: number;
     /** Slowest single frame (CPU side incl. streaming work), ms. */
     worstMs: number;
     calls: number;
     triangles: number;
-  } {
-    const gl = glOf(this.renderer);
+  }> {
     const t0 = performance.now();
     let worst = 0;
     for (let i = 0; i < frames; i++) {
       const f0 = performance.now();
+      // (WebGPU adds up what the frames of one task draw)
+      if (i === frames - 1) this.renderer.info.reset();
       this.frame(1 / 60);
       worst = Math.max(worst, performance.now() - f0);
     }
-    waitForGpu(gl);
-    const info = this.renderer.info.render;
+    const drawn = drawnBy(this.renderer);
+    await this.gpuDone();
     return {
       msPerFrame: (performance.now() - t0) / frames,
       worstMs: worst,
-      calls: info.calls,
-      triangles: info.triangles,
+      ...drawn,
     };
+  }
+
+  /** Until the graphics card is through with every frame so far (game/tree-bench.ts `waitForGpu`). */
+  private async gpuDone(): Promise<void> {
+    waitForGpu(glOf(this.renderer));
+    await gpuBackend()?.settled(this.renderer);
   }
 
   /**
    * Tree benchmark (trees/Performance.md#benchmark): the camera flies a fixed path from the stage start along the
-   * road (`step` m per frame), every frame finished on the GPU (waitForGpu, so vsync does not hide the cost), first
+   * road (`step` m per frame), every frame finished on the GPU (`gpuDone`, so vsync does not hide the cost), first
    * with the trees, then (`withoutTrees`) the same path with them hidden; the difference is the trees' own cost.
    * Each run starts after a warm-up pass over the path. Writes the report to a JSON file and returns it:
    *   await __rally.treeBenchmark()
@@ -2379,7 +2385,6 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const step = opts.step ?? 0.5;
     const wasRunning = this.running;
     this.stop();
-    const gl = glOf(this.renderer);
     const path = benchPath(this.world, frames, step);
     const yieldFrame = () => new Promise<void>((r) => setTimeout(r, 0));
     const runs: BenchRun[] = [];
@@ -2393,7 +2398,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       // Start settled at the first pose, as after a stage load (not with the batches of the path's far end).
       this.benchFrame(path.poses[0], trees, 40);
       if (trees) this.trees.updateNow(this.camera);
-      waitForGpu(gl);
+      await this.gpuDone();
       // Frame times with the GPU timer off: its queries stall the pipeline now and then (they would show as spikes).
       this.trees.measure = false;
       const times: number[] = [];
@@ -2406,7 +2411,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         const programs = this.renderer.info.programs?.length ?? 0;
         this.benchFrame(path.poses[i], trees, 2.5);
         const t1 = performance.now();
-        waitForGpu(gl);
+        await this.gpuDone();
         times.push(performance.now() - t0);
         const c = this.trees.current;
         if (trees) {
@@ -2439,7 +2444,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         this.trees.timer.takeSamples();
         for (let i = 0; i < frames; i += 4) {
           this.benchFrame(path.poses[i], trees, 2.5);
-          waitForGpu(gl);
+          await this.gpuDone();
           if (i % 120 === 0) await yieldFrame();
         }
         this.trees.update(this.camera);

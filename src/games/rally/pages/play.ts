@@ -10,7 +10,11 @@ import { DEFAULT_CAR, getCar } from '../cars';
 import { preloadCarModel } from '../cars/shared/car-gltf';
 import { preloadRoadSurfaces } from '../engine/road-surface';
 import { loadQuality } from '../engine/quality';
-import { prepareRenderer, RENDERER } from '../engine/gpu/switch';
+import {
+  ASKED_RENDERER,
+  gpuBackend,
+  prepareRenderer,
+} from '../engine/gpu/switch';
 import {
   buildLeaderboard,
   buildOptions,
@@ -101,7 +105,10 @@ migrateTimes(); // physics changed -> old stage times are tagged with their vers
 
 /** The stage menu, then the stage (the choice is mirrored in the URL: reload = same stage, link is shareable). */
 function menuThenPlay(): void {
-  const ready = prepareRenderer(loadQuality());
+  // DEV: a page that bakes stage cards (`?bakecard=`) reads them back the way only `WebGLRenderer` can.
+  const bakes =
+    import.meta.env.DEV && (search.has('bakecard') || search.has('bakecards'));
+  const ready = bakes ? Promise.resolve() : prepareRenderer(loadQuality());
   void ready
     .then(() => runMenu(root))
     .then((r) => {
@@ -170,8 +177,8 @@ function rewriteOldLink(params: URLSearchParams): URLSearchParams {
  * few of them fill it.
  */
 function openPage(url: string): void {
-  if (RENDERER === 'webgl') location.href = url;
-  else location.replace(url);
+  if (gpuBackend()) location.replace(url);
+  else location.href = url;
 }
 
 /**
@@ -205,9 +212,9 @@ const LEAVE_WAIT_MS = 1500;
 /** Runs before the page is left (play: saves the finished run's replay if its tail is still recording). */
 let beforeLeave: () => Promise<unknown> = () => Promise.resolve();
 
-/** Back to the main menu (it draws with the renderer the page was opened with). */
+/** Back to the main menu (it draws with the renderer the address asked for). */
 function mainMenu(): void {
-  const search = RENDERER === 'webgl' ? '' : `?renderer=${RENDERER}`;
+  const search = ASKED_RENDERER ? `?renderer=${ASKED_RENDERER}` : '';
   leaveTo(location.pathname + search, 'Loading menu…');
 }
 
@@ -314,14 +321,16 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
   (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () => ({
     ...probeScene(game.scene, game.camera, game.renderer),
-    passes: probePasses(
-      game.renderer,
-      [
-        [game.camera, 'main view'],
-        [game.env.sun.shadow.camera, 'sun shadow'],
-      ],
-      () => game.benchmark(1),
-    ),
+    passes: gpuBackend()
+      ? 'only with ?renderer=webgl'
+      : probePasses(
+          game.renderer,
+          [
+            [game.camera, 'main view'],
+            [game.env.sun.shadow.camera, 'sun shadow'],
+          ],
+          () => void game.benchmark(1),
+        ),
   });
 
   const nav = (o: Partial<typeof DEFAULTS>) => {

@@ -338,6 +338,28 @@ export function barrierFoot(
   return undefined;
 }
 
+/** Which way an outline turns (its points in order, twice its signed area in x, z). */
+function turnOf(pts: readonly (readonly [number, number])[]): number {
+  let turn = 0;
+  for (let i = 0, q = pts.length - 1; i < pts.length; q = i++)
+    turn += pts[q][0] * pts[i][1] - pts[i][0] * pts[q][1];
+  return turn;
+}
+
+/**
+ * A piece of kerb face from (`a0` foot, `a1` top) to (`b0`, `b1`) along an outline, wound to look out of it: two
+ * windings on shared corners cancel its normals, a black kerb.
+ */
+function kerbFace(
+  acc: Acc,
+  turn: number,
+  [a0, a1]: readonly [number, number],
+  [b0, b1]: readonly [number, number],
+): void {
+  if (turn > 0) acc.idx.push(a0, b1, b0, a0, a1, b1);
+  else acc.idx.push(a0, b0, b1, a0, b1, a1);
+}
+
 /**
  * The street space's raised medians: a kerb high over its paving with a kerb face round them, never on a drawn road
  * (an OSM carriageway lying over the surveyed median keeps its lane) nor over the open cut.
@@ -391,9 +413,12 @@ export function underMedians(
       if (cross < 0) acc.tri(ids[a], ids[b], ids[c]);
       else acc.tri(ids[a], ids[c], ids[b]);
     }
-    // the kerb face along the outline, both windings (the outline's direction is the survey's)
+    // the kerb face along the outline (its direction is the survey's)
     const kerb = tiles.at('kerb', cx, cz);
     const n = m.length / 2;
+    const turn = turnOf(
+      Array.from({ length: n }, (_, k) => [m[k * 2], m[k * 2 + 1]] as const),
+    );
     for (let k = 0; k < n; k++) {
       const [ax, az] = [m[k * 2], m[k * 2 + 1]];
       const q = (k + 1) % n;
@@ -418,10 +443,7 @@ export function underMedians(
           0.15,
           0.95,
         );
-        if (prev) {
-          const [p0, p1] = prev;
-          kerb.idx.push(p0, lo, hi, p0, hi, p1, p0, hi, lo, p0, p1, hi);
-        }
+        if (prev) kerbFace(kerb, turn, prev, [lo, hi]);
         prev = [lo, hi];
       }
     }
@@ -534,14 +556,14 @@ export function kerbedIslands(
         tri(acc, r0[c], r1[c + 1], r0[c + 1], p0[c], p1[c + 1], p0[c + 1]);
       }
     }
-    // the kerb's sloped face: up side a to the nose and back down side b, from the outline's foot to the top's edge,
-    // both windings
+    // the kerb's sloped face: up side a to the nose and back down side b, from the outline's foot to the top's edge
     const ring = [
       ...rowsAt.map((r) => [r.foot[0], r.top[0]] as const),
       ...rowsAt.map((r) => [r.foot[1], r.top[2]] as const).reverse(),
     ];
     let prev: [number, number] | undefined;
     let run = 0;
+    const turn = turnOf(ring.map(([f]) => [f.x, f.z] as const));
     for (let k = 0; k < ring.length; k++) {
       const [f, t] = ring[k];
       if (k > 0)
@@ -549,10 +571,7 @@ export function kerbedIslands(
       // (uv as the edge kerb's: 4 m a unit, the scan's grimy foot at the road)
       const lo = conc.v(f.x, f.h - 0.03, f.z, run / 4, 0, 0.85);
       const hi = conc.v(t.x, t.top, t.z, run / 4, 0.06, 0.95);
-      if (prev) {
-        const [p0, p1] = prev;
-        conc.idx.push(p0, lo, hi, p0, hi, p1, p0, hi, lo, p0, p1, hi);
-      }
+      if (prev) kerbFace(conc, turn, prev, [lo, hi]);
       prev = [lo, hi];
     }
   }

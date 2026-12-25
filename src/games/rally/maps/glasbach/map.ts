@@ -12,7 +12,11 @@ import type {
   PropPlacement,
   ScatterRule,
 } from '../shared/types';
-import type { NetworkData, NetworkDef } from '../../world/v2/types';
+import type {
+  NetworkData,
+  NetworkDef,
+  NetworkPatch,
+} from '../../world/v2/types';
 import canopy from './canopy.json';
 import data from './data.json';
 import falls from './falls.json';
@@ -418,6 +422,31 @@ const MARSHALS: [number, Side][] = [
   [5240, 1],
 ];
 
+/**
+ * Liebensteiner Straße is one-way, so its template gave it one 2.5 m lane: the real paving is wider (by eye on aerial
+ * imagery, about 5 m in the village, 4 m at the fork by the lower end and out in the fields).
+ */
+const LIEBENSTEINER: NetworkPatch[] = [
+  ...[
+    '30899877.0',
+    '30899877.1',
+    '30899877.2',
+    '30899877.3',
+    '30899877.4',
+    '257424960.0',
+    '257424960.1',
+    '257424960.2',
+    '257424960.3',
+  ].map((edge) => ({ edge, half: 2.5 })),
+  ...['194461644.0', '194461647.0', '194461647.1', '203942978.0'].map(
+    (edge) => ({ edge, half: 2 }),
+  ),
+].map(({ edge, half }) => ({
+  op: 'sideWidths',
+  edge,
+  pave: [half, half],
+}));
+
 export const glasbachMap: MapDef = {
   ...info,
   previewCard: {
@@ -445,6 +474,7 @@ export const glasbachMap: MapDef = {
         template: 'de_landstrasse_foot',
         note: 'below the junction behind the start',
       },
+      ...LIEBENSTEINER,
       // the yard round the raised flower bed at 2,090 m is one paved forecourt up to the lane behind it (state aerial
       // 2024), not two drives
       { op: 'dropEdge', edge: '227342837.1', note: 'yard, 2,083 m' },
