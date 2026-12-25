@@ -849,7 +849,7 @@ export class GpuPostFx implements PostEffects {
     if (real?.temporal && !many)
       src = real.resolve(r, src, this.camera, this.dt);
     else real?.reset();
-    u.sharpen.value = real?.temporal && !many ? 0.18 : 0;
+    u.sharpen.value = real?.temporal && !many ? 0.25 : 0;
     if (o.motion > 0 && !photo) {
       if (!this.motion) {
         this.motion = new GpuMotionBlur(

@@ -96,21 +96,21 @@ const JITTER = Array.from({ length: 8 }, (_, i) => [
 /** Sun rays: how far the march goes (m), its steps, and how much of the light the air turns towards the eye. */
 const RAY_FAR = 80;
 const RAY_STEPS = 20;
-const RAY_STRENGTH = 0.35;
+const RAY_STRENGTH = 0.22;
 /** Contact shadows: how far from the camera (m) they are drawn, the march's steps and how dark they get. */
-const CONTACT_FAR = 45;
+const CONTACT_FAR = 32;
 const CONTACT_STEPS = 12;
-const CONTACT_DARK = 0.5;
+const CONTACT_DARK = 0.35;
 /** Bounced light: the reach (m), the samples and how much of what they see comes back. */
 const BOUNCE_REACH = 2.5;
 const BOUNCE_SAMPLES = 10;
 const BOUNCE_FAR = 40;
-const BOUNCE_ALBEDO = 0.45;
+const BOUNCE_ALBEDO = 0.22;
 /** Exposure: the brightness it goes for (log mean of the finished picture), how far it follows, and its limits. */
-const KEY = 0.11;
-const FOLLOW = 0.45;
-const DARKEST = 0.75;
-const BRIGHTEST = 1.45;
+const KEY = 0.09;
+const FOLLOW = 0.35;
+const DARKEST = 0.85;
+const BRIGHTEST = 1.25;
 
 const half = (): WebGLRenderTarget =>
   new WebGLRenderTarget(1, 1, {
@@ -205,7 +205,6 @@ export class RealPasses {
       resolve: this.resolvePass(),
     };
     this.meter = this.meterPass();
-    setDustLight(input.night ? 0 : fx.dustlight);
   }
 
   private get marching(): boolean {
@@ -271,6 +270,7 @@ export class RealPasses {
   light(renderer: unknown, camera: PerspectiveCamera, on: boolean): void {
     const { u, fx, sun } = this;
     updateSunShadow(sun);
+    setDustLight(this.input.night ? 0 : fx.dustlight);
     u.frame.value = this.temporal ? this.frame : 0;
     u.contact.value = on && this.marching && sun ? fx.contact : 0;
     u.rays.value = on && this.marching && sun ? fx.rays : 0;
@@ -441,7 +441,7 @@ export class RealPasses {
                     If(
                       behind
                         .greaterThan(z.mul(0.0015).add(0.012))
-                        .and(behind.lessThan(0.3)),
+                        .and(behind.lessThan(0.18)),
                       () => {
                         hit.assign(
                           max(
@@ -904,6 +904,8 @@ export class RealPasses {
           mix(was, want, float(1).sub(exp(u.dt.mul(rate).negate()))),
         );
       store.element(0).assign(next);
+      // (the mean it was measured at: read back only by hand, to set `KEY`)
+      store.element(1).assign(mean);
     })().compute(1);
   }
 
