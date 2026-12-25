@@ -23,7 +23,6 @@ import {
   cos,
   depth,
   dFdx,
-  dFdy,
   diffuseColor,
   Discard,
   distance,
@@ -217,7 +216,7 @@ function rayOf(d: PlantLook) {
   const dist = (d.inside ? float(0.1) : length(v)).toVar() as unknown as F;
   v.assign(normalize(v));
   /** A pixel's width a metre away. */
-  const pixel = max(length(dFdx(v)), length(dFdy(v))).toVar();
+  const pixel = length(dFdx(v)).toVar();
   const entry = d.inside ? uniformOf(d.inside, 'vec4') : lifted;
   const lift = entry.x.toVar();
   const left = entry.w.toVar();
@@ -559,7 +558,7 @@ export class PlantStems {
     const { width: w, height: h } = was
       ? { width: was.viewport.z, height: was.viewport.w }
       : r.getDrawingBufferSize(this.size as never);
-    this.size.set(Math.ceil(w / 2), Math.ceil(h / 2));
+    this.size.set(Math.ceil(w * SHARE.x), Math.ceil(h * SHARE.y));
     if (this.target.width !== this.size.x || this.target.height !== this.size.y)
       this.target.setSize(this.size.x, this.size.y);
     this.u.uPlStems.value.set(this.size.x - 1, this.size.y - 1);
@@ -592,6 +591,9 @@ export class PlantStems {
 }
 const all = new Set<PlantStems>();
 const clear = new Color();
+
+/** Rays of the first pass to a pixel of the picture: a stem is thin across, and long upwards. */
+const SHARE = { x: 1 / 2, y: 1 / 4 };
 
 /** Nothing was met / a stem / the shade deep in a crop / no more steps, down among the grass. */
 const MET = { none: 0, stem: 1, deep: 2, spent: 3 };
@@ -816,7 +818,10 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
       } = plant;
       const deep = bool(false).toVar();
       // The four rays of the first pass round this pixel: the nearest of their stems it meets too.
-      const at = screenCoordinate.xy.mul(0.5).sub(0.5).toVar();
+      const at = screenCoordinate.xy
+        .mul(vec2(SHARE.x, SHARE.y))
+        .sub(0.5)
+        .toVar();
       const kept = {
         r: vec4(0).toVar(),
         r2: vec4(0).toVar(),
