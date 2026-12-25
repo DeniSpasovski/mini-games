@@ -997,6 +997,7 @@ export class TerrainRenderer {
   }
 
   dispose(): void {
+    this.plants?.dispose();
     if (this.far) {
       this.group.remove(this.far.mesh);
       this.far.dispose();

@@ -56,7 +56,8 @@ import * as cars from './cars';
 import * as effects from './effects';
 import { grassCards } from './grass';
 import * as props from './props';
-import { shaderPlants } from './plants';
+import { plantFinder, shaderPlants } from './plants';
+import type { PlantLook } from '../../world/shader-plants';
 import { water } from './water';
 import { gravelRoad } from './gravel';
 import {
@@ -119,6 +120,7 @@ export const RECIPES: Record<string, Recipe> = {
   water: applied(water),
   'gpu grass': applied(grassCards),
   'shader plants': applied(shaderPlants),
+  'plant finder': { make: (_src, data) => plantFinder(data as PlantLook) },
   unlit: applied(cars.unlit),
   bulbs: applied(cars.bulbs),
   'lamp depth': applied(cars.lampDepth),
