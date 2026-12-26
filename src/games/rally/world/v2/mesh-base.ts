@@ -26,11 +26,7 @@ import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import { type SurfaceId } from '../../physics/surfaces';
 import { imageTexture } from '../../engine/image-texture';
 import { addWorldUniforms } from '../../engine/world-shading';
-import {
-  getTexture,
-  wearTexture,
-  type TextureId,
-} from '../../engine/textures';
+import { getTexture, wearTexture, type TextureId } from '../../engine/textures';
 import { mapPaving, type PavingId } from '../../engine/paving';
 import { mapRoadCanopy, type RoadSurfaceId } from '../../engine/road-surface';
 import { getRoadMaterial } from '../road-mesh';
