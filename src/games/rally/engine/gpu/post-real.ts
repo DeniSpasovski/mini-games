@@ -53,7 +53,12 @@ import type { RealFx } from '../real-fx';
 import { own, ScreenPass } from './pass';
 import type { DepthView } from './post-ao';
 import { mapFor } from './post-motion';
-import { nearSun, setDustLight, updateSunShadow } from './sun-shadow';
+import {
+  nearSun,
+  setDustLight,
+  setShadowTurn,
+  updateSunShadow,
+} from './sun-shadow';
 import {
   farSun,
   terrainLight,
@@ -280,6 +285,7 @@ export class RealPasses {
     this.frame = (this.frame + 1) % 64;
     this.kept.copy(camera.projectionMatrix);
     this.keptInverse.copy(camera.projectionMatrixInverse);
+    setShadowTurn(this.temporal ? (this.frame * 0.618034) % 1 : 0);
     if (!this.temporal) return;
     const [x, y] = JITTER[this.frame % JITTER.length];
     const e = camera.projectionMatrix.elements;
@@ -918,14 +924,15 @@ export class RealPasses {
           const h = toYc(
             tame(max(sum.rgb.div(sum.w), vec3(0)) as unknown as V3),
           ).toVar();
-          // Held to the colours around the pixel now (towards their mean): what left the picture cannot trail.
+          // Held to the colours around the pixel now (towards their mean): what left the picture cannot trail. The mean is
+          // that round this pixel, not round the drawn pixel it lies in: off centre, a lower render scale loses fine detail.
           const reach = sd.mul(1.1).add(1e-4).toVar();
-          const off = h.sub(m1).toVar();
+          const off = h.sub(wide).toVar();
           const k = max(
             abs(off.x).div(reach.x),
             max(abs(off.y).div(reach.y), abs(off.z).div(reach.z)),
           );
-          const held = m1.add(off.div(max(k, 1))).toVar();
+          const held = wide.add(off.div(max(k, 1))).toVar();
           // Where something else stood a frame ago (the depth does not match) nothing is kept.
           const zWas = past.load(ivec2(was.mul(size))).a;
           const same = float(1)
