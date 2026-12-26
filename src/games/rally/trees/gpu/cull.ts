@@ -60,6 +60,8 @@ const WIND_FAR = 110;
 const PAD = 1;
 /** Trees nobody sees but through others: impostors past this (m), and back past the second. */
 const HIDDEN_FROM = [IMPOSTOR_FROM * 1.15, IMPOSTOR_FROM * 1.25] as const;
+/** One this tall (share of the screen's height) shows over those in front: it keeps its level by size. */
+const HIDDEN_BELOW = 0.2;
 
 /** A view the pass culls for: 6 planes (a shadow view leaves out the near one: casters stand between it and the light). */
 export class CullView {
@@ -279,11 +281,19 @@ export function cullPasses(
       });
       If(
         hidden.and(
-          dist.greaterThan(
-            cur
-              .equal(uint(2))
-              .select(float(HIDDEN_FROM[0]), float(HIDDEN_FROM[1])),
-          ),
+          dist
+            .greaterThan(
+              cur
+                .equal(uint(2))
+                .select(float(HIDDEN_FROM[0]), float(HIDDEN_FROM[1])),
+            )
+            .and(
+              h.lessThan(
+                cur
+                  .equal(uint(2))
+                  .select(float(HIDDEN_BELOW * 1.1), float(HIDDEN_BELOW)),
+              ),
+            ),
         ),
         () => {
           l.assign(uint(2));
