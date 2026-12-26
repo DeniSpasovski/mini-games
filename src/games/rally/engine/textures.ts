@@ -148,14 +148,13 @@ export const madeTextures = (): TextureId[] => [...cache.keys()];
 function scanTexture(
   id: string,
   image: PavingImage,
-  /** Placeholder until the file decodes, and whether it holds colour (`imageTexture`). */
+  /** Placeholder until the file decodes. */
   fill?: string,
-  srgb?: boolean,
 ): Texture {
   const key = `${mapPaving()}/${id}`;
   let t = scans.get(key);
   if (!t) {
-    t = imageTexture(image.url, image.w, image.h, id, fill, srgb);
+    t = imageTexture(image.url, image.w, image.h, id, fill);
     t.anisotropy = anisotropy;
     scans.set(key, t);
   }
