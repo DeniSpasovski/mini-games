@@ -1652,31 +1652,24 @@ const DEFS: Record<TextureId, TexDef> = {
   },
   road_paint: {
     name: 'Worn white road paint (alpha: a lane line; u across the line, v along it, 4 m per repeat): worn like the road textures own lines',
-    size: [32, 512],
+    // (2 mm a texel both ways on a 13 cm line)
+    size: [64, 2048],
     color: true,
     draw(ctx, w, h) {
-      ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = ROAD_PAINT;
       ctx.fillRect(0, 0, w, h);
-      const rng = new Rng(151);
-      ctx.globalCompositeOperation = 'destination-out';
-      // Specks of asphalt through the paint (a third of them bite the line's edges), and a few bald stretches.
-      const bite = (x: number, y: number, bw: number, bh: number): void => {
-        for (const dy of [-h, 0, h]) ctx.fillRect(x, y + dy, bw, bh);
-      };
-      for (let i = 0; i < 230; i++) {
-        ctx.fillStyle = `rgba(0,0,0,${rng.range(0.4, 0.9)})`;
-        const bw = rng.range(2.6, 8);
-        const x = rng.chance(0.3)
-          ? rng.pick([0, w]) + rng.range(-0.2, 0.2) * w - bw / 2
-          : rng.next() * w - bw / 2;
-        bite(x, rng.next() * h, bw, rng.range(1.8, 8.7));
+      // Flaked off in patches, most along the line's edges: what the noise lifts over the threshold is asphalt.
+      const patches = tileNoise(w, h, 1, 2, 151);
+      const flakes = tileNoise(w, h, 5, 3, 152);
+      const img = ctx.getImageData(0, 0, w, h);
+      for (let i = 0; i < w * h; i++) {
+        const u = Math.abs((((i % w) + 0.5) / w) * 2 - 1);
+        const edge = Math.max(0, (u - 0.75) / 0.25) ** 2;
+        const n = patches[i] * 0.45 + flakes[i] * 0.55 + edge * 0.15;
+        const gone = Math.min(1, Math.max(0, (n - 0.6) / 0.05));
+        img.data[i * 4 + 3] = 255 * (1 - 0.88 * gone);
       }
-      for (let i = 0; i < 1; i++) {
-        ctx.fillStyle = `rgba(0,0,0,${rng.range(0.4, 0.7)})`;
-        bite(0, rng.next() * h, w, rng.range(10, 46));
-      }
-      ctx.globalCompositeOperation = 'source-over';
+      ctx.putImageData(img, 0, 0);
     },
   },
   kerb_dirt: {
