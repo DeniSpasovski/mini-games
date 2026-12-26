@@ -800,9 +800,9 @@ const look = <T extends 'float' | 'vec3'>(u: { value: unknown }, type: T) =>
   uniformOf(u, type as 'float');
 /**
  * The trees' leaf colour (trees/gpu/look.ts), on the leaf's own light before the haze. Only what is green changes:
- * autumn's yellow and red stay.
+ * autumn's yellow and red stay. `dayOnly`: not at night.
  */
-export const applyTreeLook = (color: V3): V3 =>
+export const applyTreeLook = (color: V3, dayOnly: boolean): V3 =>
   Fn(() => {
     const c = vec3(color).toVar();
     const l = dot(c, vec3(0.2126, 0.7152, 0.0722)).toVar();
@@ -835,6 +835,8 @@ export const applyTreeLook = (color: V3): V3 =>
       sun,
     );
     const light = mix(look(treeLook.shade, 'float'), float(1), sun);
+    // (the haze's weight is 0 at night)
+    if (dayOnly) green.mulAssign(step(0.5, ws.haze.w));
     c.assign(mix(c, mix(vec3(l), c.mul(tint), sat).mul(light), green));
     return c;
   })() as unknown as V3;
