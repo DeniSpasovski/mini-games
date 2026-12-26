@@ -278,7 +278,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   estimate of the finished picture: off, the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
   Test: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. Trials `?hdr=1` (linear
   day, `LINEAR_DAY`) and `&shafts=1` (`light-shafts.ts`): WebGL only. WebGPU on High (`real-fx.ts`, `gpu/post-real.ts`; `?real=0` off): linear day,
-  auto exposure, contact shadow, rays, bounce, lit dust; TAA in place of MSAA also builds the full size from a lower scale.
+  auto exposure, contact shadow, rays, bounce, sky shade, lit dust; TAA in place of MSAA also builds the full size from a lower scale.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
@@ -573,7 +573,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `scripts/asphalt/bake.mjs`), `road_tarmac_kerbed` (no edge grit: Ajvatovci's kerbed start street), `road_tarmac_lines` (white edge and centre lines) and
   `road_tarmac_plain` (no lines: Vodno's crossroad, where the road paint lies over it), `road_tarmac_new` (fresh dark asphalt: Vodno's re-laid road), `road_tarmac_new_plain` (the same without lines or edge grit: the big hairpin's junction, where every line is the landmark's paint); `RoadDef.tone` darkens a map's baked tarmac and `sections[].tone` one stretch of it (`setRoadTone`, `engine/road-surface.ts`); `road_parkway` and the city asphalts (`road_city`, `road_street`,
   `road_street4`, `junction_asphalt`). Jackie's paving: `engine/paving.ts`.
-  - The asphalts are baked images: `engine/asphalt/<id>.<size>.{color,normal,rough}.webp` from `scripts/asphalt/bake.mjs` (`gen.js` tiles in headless
+  - The asphalts (near, WebGPU: plus a scan's stones, `grain`) are baked images: `engine/asphalt/<id>.<size>.{color,normal,rough}.webp` from `scripts/asphalt/bake.mjs` (`gen.js` tiles in headless
     Chromium; committed, rerun after changing it). High loads the 1024 px set, Medium / Low their own 512 px set.
     `engine/road-surface.ts` loads them (the play page preloads the map's sets) and `getRoadMaterial` puts them on the road: colour + a normal map with the
     roughness packed in its alpha + a tone shader (blotches and streaks that never repeat; Vodno's tiles get pale repair patches, most on the old lower road, none on the fresh stretch). A
