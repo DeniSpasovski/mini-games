@@ -279,8 +279,11 @@ const V2 = {
   gain: 1,
   saturation: 1,
   warmth: 0,
-  /** The saturation plants reach the screen at (`setPlants`), 1 = as the tone mapping and the grade leave them. */
-  plants: 1,
+  /**
+   * The saturation plants reach the screen at (`setPlants`): 0.3-0.4 in the Rattler and Vodno drive videos, a little livelier
+   * here; the tone mapping and the grade push them to ~0.8 (1 = left so). WebGPU trees have their own (trees/gpu/look.ts).
+   */
+  plants: 0.5,
   /** With `plants` < 1: light on shaded plants, x the map's `plantLight`. */
   plantLight: 1,
   /** The sky light a closed stand of trees shuts out (`setSkyVis`): off a face turned sideways or down, off one turned up. */
@@ -398,13 +401,9 @@ export function setLightKnob(k: LightKnob, v: number): void {
 }
 // At the full warm white the frame read yellow on a real screen (the road alone measures right at 1: judge by eye).
 if (LIGHT_2) setLightKnob('white', 0.4);
-/**
- * `?plants=1` (trial): plants near the saturation of the Rattler and Vodno drive videos (0.3-0.4, a little livelier)
- * instead of the ~0.8 the tone mapping and the grade push them to; `?plants=<0..1>` sets it.
- */
-const PLANTS = 0.5;
+/** `?plants=<0..1>`: how much colour plants keep (`V2.plants`; 1 = all of it). */
 const PLANTS_URL = Number(urlString('plants') ?? 0);
-if (PLANTS_URL > 0) V2.plants = PLANTS_URL >= 1 ? PLANTS : PLANTS_URL;
+if (PLANTS_URL > 0) V2.plants = Math.min(PLANTS_URL, 1);
 /** `?knobs=gain:1.1,mieScale:2` sets light knobs from the link (a setting to compare on the device, to pass on). */
 export const LIGHT_KNOBS_URL = urlString('knobs') ?? '';
 for (const part of LIGHT_KNOBS_URL.split(',')) {

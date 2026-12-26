@@ -139,7 +139,7 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
     if (fog?.first) lay();
     if (hazed) {
       if (fog?.plant === 'tree') set(applyTreeLook(rgb()));
-      if (fog?.plant) set(applyPlants(rgb(), fog.plant === 'land'));
+      else if (fog?.plant) set(applyPlants(rgb(), fog.plant === 'land'));
       if (on) set(applyHaze(rgb(), at, depth, fog.additive));
     }
     if (screen) set(shown(rgb(), r.toneMapping));
