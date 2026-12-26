@@ -106,6 +106,8 @@ const BOUNCE_REACH = 2.5;
 const BOUNCE_SAMPLES = 10;
 const BOUNCE_FAR = 40;
 const BOUNCE_ALBEDO = 0.22;
+/** The small picture its samples are read from: this part of a side of the whole one. */
+const SMALL = 4;
 /** Exposure: the brightness it goes for (log mean of the finished picture), how far it follows, and its limits. */
 const KEY = 0.09;
 const FOLLOW = 0.35;
@@ -140,6 +142,8 @@ export class RealPasses {
   private frame = 0;
   private readonly sunPass: WebGLRenderTarget = half();
   private readonly sunSoft = half();
+  /** The scene's light and distance, small: what `bounce` gathers from. */
+  private readonly small = half();
   private readonly bounce = half();
   private readonly bounceSoft = half();
   private readonly history = [history(), history()];
@@ -205,6 +209,7 @@ export class RealPasses {
     this.passes = {
       sun: this.sunMarch(),
       sunSoft: this.soften('real sun soft', this.sunPass, true),
+      small: this.shrink(),
       bounce: this.gather(),
       bounceSoft: this.soften('real bounce soft', this.bounce, false),
       resolve: this.resolvePass(),
@@ -254,6 +259,10 @@ export class RealPasses {
     const [hw, hh] = [Math.max(1, w >> 1), Math.max(1, h >> 1)];
     for (const t of [this.sunPass, this.sunSoft, this.bounce, this.bounceSoft])
       t.setSize(hw, hh);
+    this.small.setSize(
+      Math.max(1, Math.floor(w / SMALL)),
+      Math.max(1, Math.floor(h / SMALL)),
+    );
     for (const t of this.history) t.setSize(w, h);
     this.reset();
   }
@@ -317,6 +326,7 @@ export class RealPasses {
       p.sunSoft.render(renderer, this.sunSoft);
     }
     if (u.bounce.value > 0) {
+      p.small.render(renderer, this.small);
       p.bounce.render(renderer, this.bounce);
       p.bounceSoft.render(renderer, this.bounceSoft);
     }
@@ -543,17 +553,56 @@ export class RealPasses {
     );
   }
 
+  /**
+   * The picture's light and distance in one small map. The gather reads places far apart: from the whole picture and its
+   * depth each read is one the graphics card has to wait for.
+   */
+  private shrink(): ScreenPass {
+    const { view, encoded } = this.input;
+    const scene = mapFor(this.input.scene);
+    return new ScreenPass(
+      'real small',
+      Fn(() => {
+        const uv = screenUV.toVar() as unknown as V2;
+        const z = view.distance(view.raw(view.texel(uv))).toVar();
+        const across = floor(this.u.size.div(SMALL)).toVar();
+        const sum = vec3(0).toVar();
+        const all = float(0).toVar();
+        // (four places in the texel, those at its middle's distance)
+        for (const [x, y] of [
+          [0, 0],
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1],
+        ]) {
+          const q = uv.add(vec2(x, y).mul(0.25).div(across)) as unknown as V2;
+          const zq = view.distance(view.raw(view.texel(q)));
+          const w = float(1)
+            .div(abs(zq.sub(z)).div(z.mul(0.03).add(0.05)).add(1))
+            .toVar();
+          let c = scene.load(ivec2(view.texel(q))).rgb;
+          if (encoded) c = sRGBTransferEOTF(c) as unknown as typeof c;
+          sum.addAssign(min(c, vec3(8)).mul(w));
+          all.addAssign(w);
+        }
+        return vec4(sum.div(all), z);
+      })(),
+    );
+  }
+
   /** One bounce of light from what the picture shows: lit surfaces near a pixel light it by where they lie. */
   private gather(): ScreenPass {
     const { u } = this;
-    const { view, encoded } = this.input;
-    const scene = mapFor(this.input.scene);
+    const { view } = this.input;
+    const small = mapFor(this.small.texture);
     return new ScreenPass(
       'real bounce',
       Fn(() => {
         const uv = screenUV.toVar() as unknown as V2;
         const z = view.distance(view.raw(view.texel(uv))).toVar();
         const sum = vec3(0).toVar();
+        const across = floor(u.size.div(SMALL)).toVar();
         If(z.lessThan(BOUNCE_FAR), () => {
           const at = view.place(uv, z as unknown as F).toVar();
           const n = this.normal(uv, at as unknown as V3).toVar();
@@ -578,9 +627,13 @@ export class RealPasses {
                 .and(quv.y.greaterThan(0))
                 .and(quv.y.lessThan(1)),
               () => {
-                const zq = view.distance(view.raw(view.texel(quv))).toVar();
+                const cell = floor(quv.mul(across)).toVar();
+                const s = small.load(ivec2(cell)).toVar();
                 const to = view
-                  .place(quv, zq as unknown as F)
+                  .place(
+                    cell.add(0.5).div(across) as unknown as V2,
+                    s.a as unknown as F,
+                  )
                   .sub(at)
                   .toVar();
                 const d = length(to).toVar();
@@ -589,13 +642,8 @@ export class RealPasses {
                   () => {
                     const facing = max(dot(n, to.div(d)).sub(0.05), 0).toVar();
                     If(facing.greaterThan(0), () => {
-                      let c = scene.load(ivec2(view.texel(quv))).rgb;
-                      if (encoded)
-                        c = sRGBTransferEOTF(c) as unknown as typeof c;
                       sum.addAssign(
-                        min(c, vec3(8)).mul(
-                          facing.div(d.mul(d).mul(0.4).add(1)),
-                        ),
+                        s.rgb.mul(facing.div(d.mul(d).mul(0.4).add(1))),
                       );
                     });
                   },
@@ -979,6 +1027,7 @@ export class RealPasses {
     for (const t of [
       this.sunPass,
       this.sunSoft,
+      this.small,
       this.bounce,
       this.bounceSoft,
       ...this.history,
