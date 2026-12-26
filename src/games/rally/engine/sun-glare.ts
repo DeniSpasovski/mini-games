@@ -12,6 +12,7 @@ import {
   Vector2,
   Vector3,
   type WebGLRenderer,
+  type Object3D,
 } from 'three';
 import { glOf, gpuMaterial, isGpu } from './gpu/switch';
 
@@ -169,6 +170,11 @@ export class SunGlare {
     this.glare.renderOrder = 1e6;
     this.glare.visible = false;
     scene.add(this.glare);
+  }
+
+  /** The glare's triangle: a picture-space layer, so a linear HDR chain draws it after its tone mapping (`PostFx`). */
+  get overlay(): Object3D {
+    return this.glare;
   }
 
   /**

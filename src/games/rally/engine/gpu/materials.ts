@@ -41,7 +41,9 @@ import {
   forestShare,
   RallyEnvironmentNode,
   gridShare,
+  lampHooks,
   lightEnd,
+  plantLamp,
   skyOf,
 } from './lights';
 import { depthPush, farForest, horizon } from './backdrop';
@@ -56,6 +58,8 @@ import * as cars from './cars';
 import * as effects from './effects';
 import { grassCards } from './grass';
 import * as props from './props';
+import { plantFinder, shaderPlants } from './plants';
+import type { PlantLook } from '../../world/shader-plants';
 import { water } from './water';
 import { gravelRoad } from './gravel';
 import {
@@ -117,6 +121,8 @@ export const RECIPES: Record<string, Recipe> = {
   'pack tint': applied(props.packTint),
   water: applied(water),
   'gpu grass': applied(grassCards),
+  'shader plants': applied(shaderPlants),
+  'plant finder': { make: (_src, data) => plantFinder(data as PlantLook) },
   unlit: applied(cars.unlit),
   bulbs: applied(cars.bulbs),
   'lamp depth': applied(cars.lampDepth),
@@ -257,7 +263,22 @@ function worldShading(node: NodeMaterial, cast: boolean): void {
     });
     lightEnd.set(node, end);
   }
-  if (!cast) finish(node, { additive: 'RALLY_ADDITIVE' in defs });
+  if (!cast)
+    finish(node, {
+      additive: 'RALLY_ADDITIVE' in defs,
+      plant: plantOf(defs, node),
+    });
+}
+
+/** As `WS_PLANT` / `WS_PLANT_LAND` in engine/world-shading.ts; the GPU grass says so itself (`userData.plant`). */
+function plantOf(
+  defs: Record<string, unknown>,
+  node: NodeMaterial,
+): 'leaf' | 'land' | 'tree' | undefined {
+  if ('RALLY_TURF' in defs || 'HZ_LAND' in defs) return 'land';
+  if ('TREE_SPRITE' in defs || 'TREE_IMPOSTOR' in defs) return 'tree';
+  const leaf = 'RALLY_FOLIAGE' in defs || 'RALLY_LEAVES' in defs;
+  return leaf || node.userData.plant ? 'leaf' : undefined;
 }
 
 /** Materials whose WebGL hook has no WebGPU counterpart yet: they draw with three's plain shading (`__gpuUnported`). */
@@ -308,6 +329,10 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
       (src as { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial
     )
       groundCard(node);
+    if (card)
+      after(node, 'setupDiffuseColor', (b) => {
+        lampHooks.set(b.material!, plantLamp(positionWorld as unknown as V3));
+      });
     worldShading(node, cast);
     if (recipe) recipe.apply(node, src, named.data);
     for (const { kind, data } of named?.more ?? []) {

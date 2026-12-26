@@ -33,12 +33,11 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
-- **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators: person / pose / line-up / heads follow; props seed / variant / LOD / instances / gap / wire /
-  bounds / colliders; box buildings Width / Wall height / Depth (`size=width,wall height,depth` in metres; shown with their windows and door); trees seed / variant / instances / season / leaves and a Tree tuning section: leaf cover, sprite size, sparse share / cover, light / clump colour spread, bare - regrown live, in the URL; cars livery number; textures repeat), info, camera and scene; `F6` tree debug views.
+- **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators, props, box buildings `size=w,h,d` in m, trees with live tuning, livery number, texture repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
-  (WebGLRenderer); generated trees as pack trees of the same height (`trees=0` drops them). "Run benchmark" (`run=1`) drives the camera down the
-  road at 90 km/h and reports fps, frame / CPU / GPU ms and draws (`__trialResult`). Own shell, not `viewer-shell.ts`.
+  (WebGLRenderer); generated trees as pack trees as tall (`trees=0`: none). "Run benchmark" (`run=1`) drives the camera down the
+  road at 90 km/h and reports fps, frame / CPU / GPU ms and draws (`__trialResult`). Own shell.
 
 **URL parameters** (any of the play ones skips the menu):
 
@@ -215,20 +214,19 @@ Per-map settings live in `MapDef.environment`; everything has a default.
 - **Light:** the sun follows `timeOfDay` (or `sunElevation` / `sunAzimuth`); a lower sun is warmer and dimmer (raise `exposure`).
   Cool sky fill + warm ground bounce; a PMREM of the sky gives paint, glass and water reflections.
 - **Per-map light** (the studio; night has its own, `engine/night.ts`): the map's numbers with
-  `CLASSIC_LIGHT` in `engine/environment.ts` (sky at three quarters of the sun, no bounce). `DAY_LIGHT` (sky a third of
+  `CLASSIC_LIGHT` in `engine/environment.ts` (sky 3/4 of the sun, no bounce). `DAY_LIGHT` (sky a third of
   the sun, warm bounce) stays the reference for the lamps' strength and the dusk blend.
 - **Physical light (the game's light by day, not in the studio):** one atmosphere model
   (`engine/atmosphere.ts`: Rayleigh, Mie from the map's `turbidity`, ozone, multiple scattering; CPU, once per apply)
   replaces `DAY_LIGHT`, `skyBrightness`, `fogColor` and all of `goldenHour` but its grade.
   - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
-    disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light.
+    disc in the env map). A cloud deck passes a share of the clear day's light. Trial `?skyhue=1`. Plants keep half their colour (`V2.plants`).
   - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
     sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
   - Sky light: the env scene as a `SkyProbe` (SH9, `engine/sky-probe.ts`) for every material (Lambert trees, crops, far forest and horizon take
     no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
-    `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and
-    navy; the exposure meters against it. Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
-    terms, everything else takes the terrain's sky in view and loses the share the stand of trees round it shuts out
+    `V2.fillGrey`): it stands in for light bounced off sunlit ground and leaves, else shade is near black; the exposure meters against it. Trial `?light=2` (`LIGHT_2`): hazy summer; the perf panel's "Light" sliders or `?knobs=gain:1.1,mieScale:2` change these (`setLightKnob`). Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
+    terms, everything else takes the terrain's sky in view less the share the trees round it shut out
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
     (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
     shade a leaf takes only a share of the sun (`V2.leafSun`), every leaf (near card, impostor, far forest) any sun (`V2.leafLit`, else lit tips
@@ -267,18 +265,20 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   (`lightNeed` from the sun height: off by day, ~0.6 at the 17:30 evening, 1 at night; scales lamps, beam, cones and dust glow):
   `CarModel.setLamps(level)` and `game/headlights.ts` (`CarDef.headlights`: strength, colour and beam shape per car) add a low-beam
   spot (one per lamp in rain / fog), a wide spill spot and two soft beam cones; dust, spray and haze glow inside the beam
-  (`ParticleSystem.setHeadlight`). Only one low beam and the moon cast shadows, on high quality. In rain / fog by day (`lightNeed`
+  (`ParticleSystem.setHeadlight`). Ground relief and plants in it: `LAMP_*`. Only one low beam and the moon cast shadows, on high quality. In rain / fog by day (`lightNeed`
   under `BEAM_MIN_NEED`, `rally-game.ts`) the lamps glow near full (`WEATHER_LAMPS`) with only the two unshadowed low beams (no spill,
   cones, street lamps or pools: they read as smears in daylight). Head lamps (`part-materials.ts` `headLamp`) are nearly dark with the
   lights off and get a halo in the beam colour when on (`LampHalos`); the beam starts at the model's own lamps (`CarModel.onHeadlamps`
   -> `Headlights.moveTo`) and its cones fade when seen from in front. Road side (`engine/night-glow.ts`, shared `ws*` uniforms):
   marker-post reflectors and chevron boards light up in the car's beam (`retro`), street lamp lenses glow with `lightNeed` and
   `world/lamp-pools.ts` lays a soft pool under each lamp, draped over the ground. High quality adds bloom (`engine/post-fx.ts`;
-  lenses and reflectors are emissive well over its threshold). There is no high / low beam key.
+  lenses and reflectors are emissive well over its threshold).
 - **Post effects (High):** `engine/post-fx.ts`, options **Bloom** (off / soft / strong, default off, `BLOOM_MIX` in `game/settings.ts`) and
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
-  estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
-  Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
+  estimate of the finished picture: off, the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
+  Test: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. Trials `?hdr=1` (linear
+  day, `LINEAR_DAY`) and `&shafts=1` (`light-shafts.ts`): WebGL only. WebGPU on High (`real-fx.ts`, `gpu/post-real.ts`; `?real=0` off): linear day,
+  auto exposure, contact shadow, rays, bounce, lit dust; TAA in place of MSAA also builds the full size from a lower scale.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
@@ -291,9 +291,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
   console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
   render: a pixel's path comes from its depth and the camera's last two poses; the car is drawn once more, depth only, and
-  takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). Its wheels turn on
+  takes its own path. Its wheels turn on
   top of that (`CarModel.motionSpin`, `setWheelTurn`: tyres and rims are flagged in the same mask and go round their axle
-  by the wheel's speed; calipers and discs stand), so spokes, sidewall print and tread streak round the hub. The blur is
+  by the wheel's speed; calipers and discs stand). The blur is
   the tile filter of McGuire 2012 with the own-path samples and direction weights of Guertin 2014; the car and the world
   only mix where one is clearly in front of the other. In the in-car views the car's own glass leaves the depth to the
   world (`CarModel.setGlassDepth`). Not tracked: other moving things, what draws without depth (dust, rain).
@@ -324,9 +324,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
   around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler, Vodno, Galichica) opens sun flecks
   in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
-  gap goes through the whole crown, small scattered ~0.4 m spots, trees/materials.ts `PROXY_HOLES`), trunk feet
-  (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk
-  baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
+  gap goes through the whole crown, ~0.3 m spots, ragged at the rim, trees/materials.ts `PROXY_HOLES`; `?crowns=0` old;
+  trial `?leaves=<share>`), trunk feet (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
   warming towards the sun, wind, leaf translucency. Custom shaders must call `addWorldUniforms(shader)`. Flag cloth
   (`defines.RALLY_FLAG`: materials `flag` = the printed flag of North Macedonia, texture `flag_mk`; `fan_flag`) turns downwind
   and ripples; print the pattern on the cloth, never lay geometry over it (the wind shader moves vertices, not surfaces).
@@ -334,7 +333,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   Levelled gardens / park strips: `terrain.lawns` (flat world polygons) paints the terrain itself pure grass (splat) and wet
   (`world/ground-moisture.ts`, lush green) - do not lay a green decal over terrain.
 - **Surfaces:** bump relief on roads, rocks and terrain (off on low); grass cards use alpha-to-coverage with MSAA. Terrain ground = Poly Haven scans in one
-  texture array (`engine/ground-textures.ts`, tiles in `engine/ground/`, `scripts/ground/bake.py`): grass per season, soil, gravel, rock, leaf litter, stubble
+  texture array (`engine/ground-textures.ts`, `engine/ground/`, 1024 px on High, `scripts/ground/bake.py`): grass per season, soil, gravel, rock, leaf litter, stubble
   under crops, rubble (the broken stone at the foot of cut banks, `terrain.rubble`). The splat channels blend by height (scan brightness), a blurred rotated second tap breaks the tiling and unused layers are not sampled. Leaf
   litter lies where the canopy texture has crowns (`wsCanopyCover`; `groundTint.litter`), with fresh coloured leaves in autumn; under pines a needle carpet in every season (`landcover.needles`, G of
   `world/ground-moisture.ts`). `groundTint.shade` darkens the floor under crowns and shuts that share of the sky light out (`CANOPY_FLOOR`,
@@ -393,28 +392,27 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (`world/terrain-gen.ts`, `real-data.ts`). Grass moisture: greener in hollows and along water, straw on ridges and steep
   slopes - a baked map texture (`world/ground-moisture.ts`, `World.moisture`) + the slope in the terrain shader;
   `groundTint.moisture` sets the strength (0 = off).
+- **Ploughed fields** (`landcover.fields.ploughed`, `ploughedRound`; Ajvatovci): furrows and the rough surface `plough`; `splat()` marks them with weights adding up to 1.1.
 - **Field crops** (`landcover.fields.crops`, Ajvatovci): each field parcel's palette entry names the crop standing on it per season, and scatter rules with
   `crop` grow only there (`TerrainGenerator.cropAt`, not within 0.8 m of a parcel edge). Wheat is green and short in spring, ripe in summer and gone in autumn
-  (stubble tint): 1 m card patches to 90 m, at least 2 m clear of the stage road. Corn (`corn`, `corn_row`; no stage grows it yet) grows in rows 0.75 m apart
-  along the strips (`rows.fields`). Both are CC BY Sketchfab models (`THIRD-PARTY.md`) baked by `scripts/crops/bake-crops.py` into `crop-models.data.ts`;
-  `bakeCropCards` (`engine/crops.ts`) renders the cards once per page, 4 variants each with its own mix of plant heights so the field tops are uneven. The cards
-  are vertex-lit (`groundLitCard` on a lambert material, `engine/world-shading.ts`): clouds, the hills' light, canopy and sky light at the vertices, only the
-  shadow maps and the fog per pixel (a field is card over card, and each covered pixel pays for the light model). Near
-  detail is chosen by road distance, never camera distance (catalog `nearRoad`, `nearBoost`): grass is denser within `NEAR_BOOST_ROAD` m of the stage road and is crossed cards at
-  every distance, so nothing swaps or fills in as the car drives on.
+  (stubble tint): cards to 90 m on WebGL, 2 m clear of the stage road. Corn (`corn`, `corn_row`; unused) stands in rows (`rows.fields`). Both are CC BY Sketchfab models (`THIRD-PARTY.md`) baked by `scripts/crops/bake-crops.py` into `crop-models.data.ts`;
+  `bakeCropCards` (`engine/crops.ts`) renders the cards once per page. They are vertex-lit (`groundLitCard`, `engine/world-shading.ts`): only the shadow maps
+  and the fog per pixel. Near detail is chosen by road distance, never camera distance (catalog `nearRoad`, `nearBoost`): grass is denser within
+  `NEAR_BOOST_ROAD` m of the stage road.
 - **Grass, weeds, reeds** (`engine/grass.ts`, `assets/builders/vegetation.ts`): crossed cards cut from seven atlases (`engine/plants/*.webp`, coverage mips)
   that `scripts/plants/bake-plants.mjs` renders from CC0 Poly Haven plant models (green / dry / spring grass tufts, the weed margin, nettles `tall_weeds`) and
-  CC BY Sketchfab models by Nicholas-3D (reed beds and cattails `reeds`; `--sheets reeds` rebakes only that sheet; credits in `THIRD-PARTY.md` and About), and the woods' ferns (`fern`,
+  CC BY Sketchfab models by Nicholas-3D (`reeds`; `--sheets reeds` rebakes only that sheet; credits in `THIRD-PARTY.md` and About), and the woods' ferns (`fern`,
   `fern_autumn` = dead bracken toned by `pack.py` `bracken()`) from the CC0 Poly Haven Fern 02.
-  Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), earth in the bed and grass on the banks; on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed reed cards bank to bank with gaps by `cover`, their top never above the ditch lips, within `reach` of the stage road, faded out by 100 m, where a far bed of five card rows takes over to 360 m); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Ajvatovci `canalGrowth` (`maps/ajvatovci/map.ts`): reeds by season (`reeds`, `reeds_dry` in November, `reeds_old` + `reeds_young` in spring; sheets recoloured by `scripts/plants/bake-seasons.py`), the weedy bank, short grass on the track side and `spoil_heap` dredging heaps beyond the track. Murky water: `environment.waterMurk` (world/water-mesh.ts; weed rafts, ragged shore, round ends where two channels meet).
-  `SHEET_GAIN` brings each sheet into the measured colour bands (cards and blade strips alike; a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep
-  grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`); a sheet that
-  fails to load is logged and drawn as plain blades.
+  Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), earth in the bed and grass on the banks; on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed reed cards bank to bank with gaps by `cover`, their top never above the ditch lips, within `reach` of the stage road, faded out by 100 m, where a far bed of five card rows takes over to 360 m); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Its plants by season: Ajvatovci's `canalGrowth` (`maps/ajvatovci/map.ts`; sheets recoloured by `scripts/plants/bake-seasons.py`). Murky water: `environment.waterMurk` (world/water-mesh.ts).
+  `SHEET_GAIN` brings each sheet into the measured colour bands (a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep
+  grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`).
+  WebGPU has no grass, wheat or reed cards (but in ditches): the ground draws them (`world/shader-grass.ts`, `world/shader-plants.ts`), shaped per map by `MapDef.grassCover`: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, stems). `PlantStems` finds the stems first, for an eighth of the pixels.
+  WebGL has cards (`?shadergrass=1`: shader grass), on a low-discrepancy sequence (`?carpet=0` = random, `?grassx=<n>` density, `?grasstone=` colour). `?groundgrass=` = the grass ground's colour.
   Meadow patches (`world/meadow-patches.ts`, catalog `patches`): a seeded noise field makes the grass yellower / paler or deeper green in 5-30 m
   drifts (per-instance colour over the fine `tint` jitter) and picks the variant (0 = the drier look). `tall_grass` = knee-high seeding grass (the
   scans drawn tall, straw stalks, a green base in the lush patches) on uncut verges and in fallow stands, summer and autumn (`seedingGrass`, `maps/shared/seasonal-grass.ts`).
 - **Vineyards** (`engine/vines.ts`): canopy cards painted per season from the trees' lobed leaf sprays (`trees/leaftex.ts`)
-  as canes rising from the cordon, colours in the trees' measured bands (`LEAF`); trunks and cordon arms wear the trees'
+  as canes rising from the cordon, in the trees' colours (`LEAF`); trunks and cordon arms wear the trees'
   scanned cedar bark (`vineBarkMaterial`).
 - **Horizon backdrop** (`horizon`, real maps): the land ~25 km around the map (terrain + land cover from Terrarium / WorldCover, no roads or buildings), baked
   by `scripts/realmap/horizon.py` into `<map>/horizon.json` and drawn behind everything with its own far plane (`world/horizon.ts`; cut away inside the
@@ -1157,8 +1155,8 @@ pages/        entry points listed in game.json; debug/ = tool page shell
   far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
-  `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): cards a
-  compute pass places up to 135 m away (`grass.ts`), past them the terrain's own shader up to 1 km (`sward.ts`). Trees: `trees/gpu/`
+  `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
+  `plants.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). In `plants.ts` rays of one group wait for each other: one flat loop, few steps. Trees: `trees/gpu/`
   (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.
 
 ## Performance rules (keep these)
@@ -1216,8 +1214,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   the instance in both buckets for 0.3 s with a per-instance `instFade` (start, role); the fade copy of the material
   (`lodFadeMaterial`) dithers the two with the trees' 8 x 8 pattern, only while a fade runs (its `discard` costs early
   depth). One copy casts the shadow; when the fades end, a bucket without outgoing copies draws plain again (`endFades`), one
-  with them keeps the fade material (the copies collapsed) until the next rebuild drops them. The far end of the last
-  level fades too, and while driving an instance new to the stream fades in.
+  with them at the next rebuild. The far end of the last level fades too (grass: plant by plant, `thin`),
+  and while driving an instance new to the stream fades in.
 - Wheat depth prepass (`engine/crops.ts` `setCropPrepass`, streamer `prepassChild`): every wheat mesh has a child drawing
   the same instances first, depth only (the lit program itself, stopping after the alpha test), and the lit cards then test
   LESS-OR-EQUAL without writing depth, so each pixel of a field is lit once instead of once per card layer. Instances are

@@ -1,3 +1,5 @@
+import { hash3 } from '../../../shared/rng';
+
 /**
  * Dithered fade between the detail levels of the streamed catalog assets (grass, weeds, crops, vines, people), the
  * trees' cross-fade (.claude/reference/trees/Lod.md "Transition") ported to the instance streamer
@@ -96,6 +98,13 @@ export function nextFade(
   s.lod = lod;
   s.fading = true;
   s.start = START_AT_COMMIT;
+}
+
+/** Where the plant at (x, z) ends, as a share of its last level's reach: spread over the last `thin` of it (catalog `thin`). */
+export function ownEnd(x: number, z: number, thin: number): number {
+  return (
+    1 - (thin * hash3(Math.floor(x * 10), Math.floor(z * 10), 11)) / 4294967296
+  );
 }
 
 /** The copies to draw: [level, role] pairs (none, one, or the two of a fade; the streamer inlines it, no arrays). */

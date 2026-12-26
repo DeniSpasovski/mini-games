@@ -174,7 +174,7 @@ export function crownProxy(s: SpriteData): BufferGeometry | null {
   for (let i = 0; i < count; i++) wind[i * 4 + 3] = 1;
   g.setAttribute('treeWind', new BufferAttribute(wind, 4));
   g.setIndex(index);
-  // (where its shadow frays, trees/gpu/materials.ts)
+  // (its depth material reads the normal: where the crown turns edge-on to the sun, its shadow frays)
   g.computeVertexNormals();
   g.computeBoundingSphere();
   return g;

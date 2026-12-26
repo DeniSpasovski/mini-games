@@ -36,7 +36,8 @@ import {
 } from '../ground-textures';
 import { after } from '../../../../shared/gpu/hooks';
 import { lookupSteps } from '../../../../shared/gpu/renderer';
-import { lightEnd } from './lights';
+import { LAMP_EDGE, LAMP_RELIEF } from '../world-shading';
+import { lampHooks, lightEnd } from './lights';
 import { worldMaps, type F, type V2, type V3, type V4 } from './world';
 
 /**
@@ -395,6 +396,19 @@ export function groundMaterial(
       // (a tilted facet gets less of the light from above: the colour makes it up, or relief reads as a dark band)
       colour.divAssign(max(dot(normal, flat), 0.6));
       m.normalNode = normal;
+      // (`wsLampRelief`)
+      lampHooks.set(b.material!, {
+        light: (toLamp) => {
+          const f = dot(flat, toLamp).toVar();
+          const by = dot(normal, toLamp).sub(f).toVar();
+          const lit = f
+            .add(sqrt(f.mul(f).add(LAMP_EDGE * LAMP_EDGE)))
+            .mul(0.5)
+            .toVar();
+          const off = by.div(lit.mul(LAMP_RELIEF)).toVar();
+          return lit.add(by.div(sqrt(off.mul(off).add(1)))) as unknown as F;
+        },
+      });
     }
     if (look.normal) {
       normal.assign(look.normal);

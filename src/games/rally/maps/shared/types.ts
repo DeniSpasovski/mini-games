@@ -116,6 +116,34 @@ export interface MapDef {
    */
   forestDistance?: number;
   /**
+   * The detail grass (world/scatter.ts): `density` = the share of the rules' plants kept, `bald` = the noise level above
+   * which the ground has a bald spot (0.45 = ~9 % of it, 0.3 = ~21 %). Unset = a full carpet (1, 0.45).
+   */
+  grassCover?: {
+    density?: number;
+    bald?: number;
+    /** The tall grass starts low beside the road (mown, driven over) and has its height this many metres on (shader plants). */
+    mown?: number;
+    /** The grass cards (WebGL), where they are kept otherwise. */
+    cards?: { density?: number; bald?: number };
+    /** The short grass (world/shader-grass.ts). */
+    turf?: TurfDef;
+    /**
+     * What grows in the tall grass (WebGPU), in clumps about a metre wide: the share of leafy
+     * `forbs`, of white `flowers` among those (not in autumn), of `spikes` (dense timothy heads, else loose plumes)
+     * among the seed heads, how much the clumps differ in height (`uneven`), and how close the stems of a bunch stand
+     * (`fine`, 1 = 58 mm; less for low dry grass). `straw`: how far its stems are dead and bleached outside spring.
+     */
+    mix?: {
+      forbs: number;
+      flowers: number;
+      spikes: number;
+      uneven: number;
+      fine?: number;
+      straw?: number;
+    };
+  };
+  /**
    * Hero trees near the stage road: within `dist` m of its edge, `share` of the scattered trees of a generated species
    * (the `swap` key: a tree asset id) stand as its pack model instead (`asset`, a `pack_*` id, at `scale` x the rule's scale), not nearer
    * than `minRoadDist`. The forest beyond stays generated. world/scatter.ts.
@@ -559,6 +587,13 @@ export interface LandcoverDef {
      * stubble). Scatter rules with `crop` grow only there (world/terrain-gen.ts `cropAt`).
      */
     crops?: Partial<Record<Season, (string | null)[]>>;
+    /**
+     * Palette entries that are ploughed land (their dirt >= 0.9): furrows along the strips, clods, straw and seedlings in
+     * the ground, rough and soft under the wheels (surface `plough`).
+     */
+    ploughed?: number[];
+    /** Every parcel with its middle in this circle (x, z, radius) is the first of `ploughed`. */
+    ploughedRound?: [number, number, number];
   };
   /**
    * Hand-drawn parcels painted over the baked raster (cells whose centre is inside `poly`, world x, z pairs): land the
@@ -1722,6 +1757,8 @@ export interface ScatterRule {
   season?: Season[];
   /** Only on field parcels growing this crop in the map's season (`landcover.fields.crops`). */
   crop?: string;
+  /** Never on parcels with this one (`crop`): no bush in the middle of ploughed land. */
+  notCrop?: string;
   /** Only this far from the edge of a field parcel [min, max] (m; `landcover.fields`): hedgerows, field-edge tree lines. */
   fieldEdge?: [number, number];
   /** Keep away from `paths` (other roads / canals) edges (m). Default 1.5 for solid assets, 0.4 otherwise. */
@@ -1762,6 +1799,19 @@ export interface ScatterRule {
    * the row stops where the slope leaves `minSlope` / `maxSlope`. `alignToGround` / `tilt` are ignored.
    */
   outcrop?: { pieces: [number, number]; step?: number; lean?: number };
+}
+
+/**
+ * Short shader grass: its mean `height` (m), how much of the ground it covers, how far it gathers in `tufts` (0 a lawn,
+ * 1 bunches with bare ground between), how much lower and thinner it is under the crowns (`shade`), and another height
+ * and cover for the `high` ground (world y from .. to, m).
+ */
+export interface TurfDef {
+  height: number;
+  cover?: number;
+  tufts?: number;
+  shade?: number;
+  high?: { from: number; to: number; height: number; cover: number };
 }
 
 /** An OSM feature point (scripts/realmap/features.py): kind, x, z, heading of the way it sits on (rad), OSM node id. */
@@ -2126,6 +2176,16 @@ export interface EnvironmentDef {
    * flecks (engine/world-shading.ts `wsCanopyDark`).
    */
   canopyGaps?: number;
+  /**
+   * Plant colour (engine/world-shading.ts `setPlants`): how much brighter plants in the shade are drawn (default 1).
+   * A dense broadleaf forest is lit through its leaves; without it, its shade reads grey once the greens are true.
+   */
+  plantLight?: number;
+  /**
+   * Plant colour: how strong the greens are, x the usual (default 1). More where a hazy, cool light already
+   * takes colour off the trees.
+   */
+  plantColour?: number;
   /**
    * Trunk feet (world/trunk-shade.ts), 0..1 (default 0 = off): the ground darkens in a ring round each tree's trunk
    * (less sky light, damper soil and litter), baked around the camera.

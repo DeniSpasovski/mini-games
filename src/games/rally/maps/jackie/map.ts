@@ -1013,6 +1013,19 @@ export const jackieMap: MapDef = {
     // (on the 82nd Rd fill the crowns below reach over the right lane at a chase camera's height)
     crownClearHigh: [{ from: 4995, to: 5035, height: 7 }],
   },
+  // Park lawns and mown verges: short and even, a little longer grass in the unmown corners.
+  grassCover: {
+    mown: 1.5,
+    turf: { height: 0.09, tufts: 0.1, shade: 0.5 },
+    mix: {
+      forbs: 0.15,
+      flowers: 0.1,
+      spikes: 0.15,
+      uneven: 0.6,
+      fine: 0.8,
+      straw: 0.25,
+    },
+  },
   scatter: [
     {
       asset: 'oak_tree',

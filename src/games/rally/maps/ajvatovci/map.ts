@@ -82,6 +82,27 @@ const WILD = [
   'garden',
 ];
 
+/** Weeds and volunteers of the ploughed parcels, in drifts tens of metres wide. */
+const ploughWeeds = (): ScatterRule[] =>
+  (
+    [
+      ['tall_grass', 130, [0.35, 0.6], ['summer', 'autumn']],
+      ['dry_weeds', 26, [0.25, 0.5], ['summer', 'autumn']],
+      ['green_weeds', 22, [0.2, 0.42], ['summer']],
+      ['spring_grass', 120, [0.5, 0.9], ['spring']],
+    ] as const
+  ).map(([asset, density, scale, season]) => ({
+    asset,
+    season: [...season],
+    cover: ['crop'],
+    crop: 'ploughed',
+    density,
+    detail: true,
+    mask: { scale: 26, threshold: 0.05, group: 31 },
+    minRoadDist: 2,
+    scale: [scale[0], scale[1]],
+  }));
+
 /**
  * Grass detail by season: fresh spring grass in spring; in autumn the olive meadow grass and a good share of dry
  * stalks (October on the plain: green low down, straw on top). Summer is `summerStraw` (end of the scatter list).
@@ -98,7 +119,7 @@ const seasonalGrass = (r: ScatterRule): ScatterRule[] => [
 const summerStraw = (): ScatterRule[] =>
   (
     [
-      [WILD, 280, [0.7, 1.4]],
+      [WILD, 280, [0.5, 1]],
       [['crop'], 45, [0.6, 1.1]],
       [
         ['orchard', 'young_orchard', 'trees', 'water', 'urban', 'garden'],
@@ -538,6 +559,22 @@ const ROADS = motorwayPaths(data.paths as PathDef[])
 export const ajvatovciBase: MapDef = {
   ...info,
   country: 'mk',
+  // A dry plain, not a mountain meadow: low bunches with bare earth between (dry grassland of the region: 10 - 45 cm,
+  // half to four fifths of the ground covered), rank stalks only along the verges and on fallow.
+  grassCover: {
+    density: 0.5,
+    bald: 0.2,
+    mown: 1.5,
+    turf: { height: 0.09, cover: 0.6, tufts: 0.7, shade: 0.3 },
+    mix: {
+      forbs: 0.08,
+      flowers: 0,
+      spikes: 0,
+      uneven: 0.7,
+      fine: 0.6,
+      straw: 0.5,
+    },
+  },
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
   // the ~6 500 buildings of the Ilinden / Marino background stay cheap and the stage keeps its look.
   // + the village fixes (./village.ts): missing halls and houses by the stage road, pools that were baked as houses.
@@ -610,6 +647,12 @@ export const ajvatovciBase: MapDef = {
         angle: Math.PI / 2,
         poly: [-430, -480, -310, -482, -321, -377, -437, -373],
       },
+      // Beside the stage at 650 - 1 050 m: fields too, ploughed (`ploughedRound`).
+      {
+        cover: 'crop',
+        poly: [-1000, -70, -760, -70, -760, 290, -1000, 290],
+        over: ['bare'],
+      },
       // The vineyard east of the young orchard, between its fence and the wood.
       {
         cover: 'vineyard',
@@ -672,6 +715,9 @@ export const ajvatovciBase: MapDef = {
         [0, 0.04, 0, 0],
         [0, 0.04, 0, 0],
       ],
+      ploughed: [8],
+      // (all the land round the first split)
+      ploughedRound: [-800, 20, 330],
       // What stands on each palette entry (index as above): winter wheat, green in April, ripe in July and cut by
       // October (stubble). No corn here (that's the Palanka side).
       crops: {
@@ -684,7 +730,7 @@ export const ajvatovciBase: MapDef = {
           null,
           'green_wheat',
           null,
-          null,
+          'ploughed',
           'green_wheat',
           'green_wheat',
           'green_wheat',
@@ -701,7 +747,7 @@ export const ajvatovciBase: MapDef = {
           null,
           'wheat',
           null,
-          null,
+          'ploughed',
           'wheat',
           'wheat',
           'wheat',
@@ -709,6 +755,7 @@ export const ajvatovciBase: MapDef = {
           'wheat',
           'wheat',
         ],
+        autumn: [...Array<null>(8).fill(null), 'ploughed'],
       },
     },
   },
@@ -991,6 +1038,7 @@ export const ajvatovciBase: MapDef = {
     {
       asset: 'scrub_bush',
       cover: ['crop', 'orchard', 'urban', 'garden'],
+      notCrop: 'ploughed',
       density: 0.5,
       minRoadDist: 2.5,
       minPathDist: 2,
@@ -1041,6 +1089,7 @@ export const ajvatovciBase: MapDef = {
       verge: 450,
       fallow: 260,
       fallowCover: ['grass', 'shrub', 'bare'],
+      scale: [0.55, 0.85],
     }),
     ...seasonalGrass({
       asset: 'spring_grass',
@@ -1117,6 +1166,8 @@ export const ajvatovciBase: MapDef = {
     // rule inserted before it would re-roll the scatter of every rule after it).
     ...summerStraw(),
     ...townGardens(),
+    // Ploughed land: volunteers and weeds in drifts, low and far apart.
+    ...ploughWeeds(),
   ],
   roadside: [
     // Lamps along the hill road (as on the street-view photos).

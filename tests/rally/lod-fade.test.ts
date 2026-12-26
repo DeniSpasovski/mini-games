@@ -8,6 +8,7 @@ import {
   LOD_FADE_TIME,
   newFadeState,
   nextFade,
+  ownEnd,
   START_AT_COMMIT,
 } from '../../src/games/rally/world/lod-fade';
 
@@ -100,4 +101,18 @@ test('while driving, an instance new to the stream fades in to its level (no pop
   const far = newFadeState();
   nextFade(far, -1, 10, 0, true);
   expect(fadeCopies(far)).toEqual([]);
+});
+
+test('grass ends plant by plant, evenly over the thinning strip (no edge running over the hills)', () => {
+  const thin = 0.45;
+  const tenths = new Array<number>(10).fill(0);
+  let n = 0;
+  for (let x = 0; x < 100; x += 1.37)
+    for (let z = -50; z < 50; z += 1.19, n++) {
+      const end = ownEnd(x, z, thin);
+      expect(end).toBeGreaterThan(1 - thin);
+      expect(end).toBeLessThanOrEqual(1);
+      tenths[Math.min(9, Math.floor(((1 - end) / thin) * 10))]++;
+    }
+  for (const c of tenths) expect(Math.abs(c / n - 0.1)).toBeLessThan(0.02);
 });

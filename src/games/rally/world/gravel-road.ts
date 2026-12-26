@@ -58,6 +58,7 @@ WHITE.needsUpdate = true;
 /** Constants of the gravel layer for the shader. */
 export const GRAVEL_DEFINES = {
   RALLY_GROUND: 1,
+  WS_LAMP_RELIEF: 1,
   GR_LAYER: GROUND_LAYER.gravel.toFixed(1),
   GR_SCALE: (1 / GROUND_SCAN.gravel).toFixed(4),
   GR_MEAN: GROUND_MEAN.gravel.toFixed(4),

@@ -9,6 +9,7 @@ import {
   type Texture,
 } from 'three';
 import { imageTexture } from './image-texture';
+import { loadQuality } from './quality';
 import { urlParam } from './url-param';
 import grassSpringUrl from './ground/grass_spring.webp';
 import grassSummerUrl from './ground/grass_summer.webp';
@@ -21,6 +22,17 @@ import leavesUrl from './ground/leaves.webp';
 import stubbleUrl from './ground/stubble.webp';
 import needlesUrl from './ground/needles.webp';
 import rubbleUrl from './ground/rubble.webp';
+import grassSpringBig from './ground/grass_spring.1024.webp';
+import grassSummerBig from './ground/grass_summer.1024.webp';
+import grassAutumnBig from './ground/grass_autumn.1024.webp';
+import soilBig from './ground/soil.1024.webp';
+import gravelBig from './ground/gravel.1024.webp';
+import rockBig from './ground/rock.1024.webp';
+import litterBig from './ground/litter.1024.webp';
+import leavesBig from './ground/leaves.1024.webp';
+import stubbleBig from './ground/stubble.1024.webp';
+import needlesBig from './ground/needles.1024.webp';
+import rubbleBig from './ground/rubble.1024.webp';
 import grassSpringN from './ground/grass_spring_n.webp';
 import grassSummerN from './ground/grass_summer_n.webp';
 import grassAutumnN from './ground/grass_autumn_n.webp';
@@ -96,6 +108,20 @@ const URLS = [
   needlesUrl,
   rubbleUrl,
 ];
+/** The same tiles at the scans' own size (1.3-3 mm a texel): High. */
+const BIG_URLS = [
+  grassSpringBig,
+  grassSummerBig,
+  grassAutumnBig,
+  soilBig,
+  gravelBig,
+  rockBig,
+  litterBig,
+  leavesBig,
+  stubbleBig,
+  needlesBig,
+  rubbleBig,
+];
 /**
  * The scans' own normal maps (OpenGL: +y up the image), same layers: the relief of the near terrain. Each file is x and
  * y as two grey halves side by side (scripts/ground/bake.py: lossy WebP keeps grey at full resolution, red / green at half).
@@ -113,7 +139,10 @@ const NORMAL_URLS = [
   needlesN,
   rubbleN,
 ];
+/** Side of a normal tile, and of a colour tile on Medium and Low. */
 const SIZE = 512;
+const colourTiles = (): [string[], number] =>
+  loadQuality().name === 'high' ? [BIG_URLS, 1024] : [URLS, SIZE];
 
 /**
  * Ground roughness (the colour tiles' alpha) and the gravel road's scan normals: on unless the URL says `groundpbr=0`
@@ -128,7 +157,8 @@ let normals: DataArrayTexture | undefined;
  * roughness (scripts/ground/bake.py `ROUGH`), 0.96 until it decodes.
  */
 export function groundArray(): DataArrayTexture {
-  return (array ??= loadArray(URLS, 110, SRGBColorSpace));
+  const [urls, size] = colourTiles();
+  return (array ??= loadArray(urls, size, 110, SRGBColorSpace));
 }
 
 /**
@@ -136,7 +166,7 @@ export function groundArray(): DataArrayTexture {
  * rebuilds z), 4x anisotropic (their relief fades out within the detail distance anyway).
  */
 export function groundNormalArray(): DataArrayTexture {
-  return (normals ??= loadArray(NORMAL_URLS, 128, NoColorSpace, 2, 4));
+  return (normals ??= loadArray(NORMAL_URLS, SIZE, 128, NoColorSpace, 2, 4));
 }
 
 /** Placeholder alpha of the colour array: roughness 0.96, the terrain's flat value. */
@@ -144,15 +174,16 @@ const ROUGH_FILL = 245;
 
 function loadArray(
   urls: string[],
+  size: number,
   fill: number,
   colorSpace: string,
   channels: 2 | 4 = 4,
   anisotropy = 8,
 ): DataArrayTexture {
-  const data = new Uint8Array(SIZE * SIZE * channels * urls.length).fill(fill);
+  const data = new Uint8Array(size * size * channels * urls.length).fill(fill);
   if (channels === 4)
     for (let i = 3; i < data.length; i += 4) data[i] = ROUGH_FILL;
-  const tex = new DataArrayTexture(data, SIZE, SIZE, urls.length);
+  const tex = new DataArrayTexture(data, size, size, urls.length);
   if (channels === 2) tex.format = RGFormat;
   tex.colorSpace = colorSpace;
   tex.wrapS = tex.wrapT = RepeatWrapping;
@@ -163,8 +194,8 @@ function loadArray(
   tex.needsUpdate = true;
   // Normal tiles are two grey halves (x | y): twice as wide.
   const canvas = document.createElement('canvas');
-  canvas.width = SIZE * (channels === 2 ? 2 : 1);
-  canvas.height = SIZE;
+  canvas.width = size * (channels === 2 ? 2 : 1);
+  canvas.height = size;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || typeof Image === 'undefined') return tex;
   // One upload once every layer has decoded.
@@ -176,21 +207,21 @@ function loadArray(
     }),
   ).then(
     (imgs) => {
-      const row = SIZE * 4;
+      const row = size * 4;
       const w = canvas.width;
       imgs.forEach((img, layer) => {
-        ctx.clearRect(0, 0, w, SIZE);
-        ctx.drawImage(img, 0, 0, w, SIZE);
-        const px = ctx.getImageData(0, 0, w, SIZE).data;
+        ctx.clearRect(0, 0, w, size);
+        ctx.drawImage(img, 0, 0, w, size);
+        const px = ctx.getImageData(0, 0, w, size).data;
         // Array layers are not flipped like canvas textures: v = 0 is the first row.
-        for (let y = 0; y < SIZE; y++) {
-          const src = (SIZE - 1 - y) * row;
+        for (let y = 0; y < size; y++) {
+          const src = (size - 1 - y) * row;
           if (channels === 4)
-            data.set(px.subarray(src, src + row), (layer * SIZE + y) * row);
+            data.set(px.subarray(src, src + row), (layer * size + y) * row);
           else
             for (
-              let x = 0, d = (layer * SIZE + y) * SIZE * 2, s = src * 2;
-              x < SIZE;
+              let x = 0, d = (layer * size + y) * size * 2, s = src * 2;
+              x < size;
               x++
             ) {
               data[d + x * 2] = px[s + x * 4];
@@ -210,7 +241,8 @@ const scans = new Map<GroundLayer, Texture>();
 export function groundScan(id: GroundLayer): Texture {
   let tex = scans.get(id);
   if (!tex) {
-    tex = imageTexture(URLS[GROUND_LAYER[id]], SIZE, SIZE, `ground:${id}`);
+    const [urls, size] = colourTiles();
+    tex = imageTexture(urls[GROUND_LAYER[id]], size, size, `ground:${id}`);
     scans.set(id, tex);
   }
   return tex;

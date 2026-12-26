@@ -94,10 +94,13 @@ import { buildRoadMeshSliced } from '../world/road-mesh';
 import { SkyGrid } from '../world/sky-grid';
 import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
+import { GRASS_RING_RADIUS, GrassRing } from '../world/grass-ring';
+import { mapSeason } from '../maps/shared/climate';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import type { GpuGrass } from '../engine/gpu/grass';
 import { GrassField } from '../world/gpu-grass-field';
 import { setGpuGrass } from '../world/scatter';
+import { shaderGrass } from '../world/shader-grass';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
 import { CarSurround } from '../world/car-surround';
@@ -334,6 +337,8 @@ export class RallyGame {
   model!: CarModel;
   env!: Environment;
   terrain!: TerrainRenderer;
+  /** Trial: the camera-centred grass carpet (`?ring=`, world/grass-ring.ts). */
+  private grassRing?: GrassRing;
   /** Terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
   /** WebGPU: the grass, placed and culled on the GPU (engine/gpu/grass.ts). */
@@ -563,8 +568,9 @@ export class RallyGame {
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
     setGenCacheEnabled(opts.settings.stageCache);
+    // (WebGL's grass cards are part of the scattered chunks)
     this.genCache = new GenCache(
-      `${opts.map.id}|${this.world.stageDef.id}|${this.season}`,
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}`,
     );
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
@@ -574,6 +580,7 @@ export class RallyGame {
       stage: this.world.stageDef.id,
       season: this.season,
       gpuGrass,
+      shaderGrass: shaderGrass(),
     });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
@@ -678,6 +685,10 @@ export class RallyGame {
     });
     this.terrain.cache = this.genCache;
     this.scene.add(this.terrain.group);
+    if (GRASS_RING_RADIUS > 0) {
+      this.grassRing = new GrassRing(this.world, mapSeason(map.environment));
+      this.scene.add(this.grassRing.mesh);
+    }
     // Far land beyond the streamed terrain (real maps): a backdrop drawn behind everything, ~2 draws.
     if (map.horizon) {
       const horizon = new Horizon(this.world, map.horizon);
@@ -953,8 +964,10 @@ export class RallyGame {
         ),
       );
     this.post?.setMotionRigid(this.model.root, this.model.motionSpin);
+    this.post?.setSun?.(this.env.sun);
     if (q.name !== 'low' && GLARE)
       this.glare = new SunGlare(this.renderer, this.scene, this.camera);
+    if (this.post) this.post.overlay = this.glare?.overlay ?? null;
     // Street lamps light up at dusk / night, not for a rainy / foggy day (their pools would draw orange smears on the road).
     const streetLamps = lights.day ? 0 : this.env.lightNeed;
     setLampGlow(streetLamps);
@@ -1912,6 +1925,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
           night: this.env.lightNeed >= LIGHTS_MIN_NEED ? this.env.lightNeed : 0,
         },
       );
+    if (this.photoPost) this.photoPost.overlay = this.glare?.overlay ?? null;
     this.photoScale = this.renderScale;
     this.setRenderScale(1);
     this.env.heldTime = this.env.time;
@@ -2695,6 +2709,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tCamera = performance.now();
     this.slack = this.frameSlack(dt);
     this.terrain.update(camPos, Math.min(2.5, this.slack));
+    this.grassRing?.update(camPos);
     this.farRoads.update(camPos, Math.min(2, this.slack));
     this.roadCull.update(camPos);
     const tTerrain = performance.now();
@@ -2963,8 +2978,11 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     } else {
       this.photoView.length = 0;
       if (post) post.dt = dt;
-      if (post?.active) whole = post.render();
-      else this.renderer.render(this.scene, this.camera);
+      if (post?.active) {
+        whole = post.render();
+        // (a picture at a new size starts with one sample a pixel)
+        if (this.photoShot && post.settled === false) whole = false;
+      } else this.renderer.render(this.scene, this.camera);
     }
     if (this.photoShot)
       this.photoProgress = blur > 0 && post ? post.shutterProgress : 1;

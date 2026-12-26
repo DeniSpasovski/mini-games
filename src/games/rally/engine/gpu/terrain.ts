@@ -18,14 +18,20 @@ import {
   positionWorld,
   smoothstep,
   uniformArray,
+  vec2,
   vec3,
   vec4,
   renderGroup,
+  sin,
+  abs,
 } from 'three/tsl';
 import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
 import { after } from '../../../../shared/gpu/hooks';
 import { lowWater } from './low-water';
+import { farCrop } from './crop';
 import { sward, swardLook } from './sward';
+import { turf } from './turf';
+import { shaderGrass } from '../../world/shader-grass';
 import { skyOf } from './lights';
 import { waterOf, wetStage } from './wet';
 import {
@@ -266,6 +272,118 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       w.y.assign(max(0, w.y.add(edge)));
       w.x.assign(max(0, w.x.sub(edge)));
     });
+    // Ploughed land, as the GLSL has it (world/terrain-material.ts).
+    const furrow = uniformOf(u.uPlough, 'vec4');
+    const plough = furrow.w
+      .mul(smoothstep(0.03, 0.08, dot(splat, vec4(1)).sub(1)))
+      .toVar();
+    const clods = float(0).toVar();
+    const soilTone = vec3(1).toVar();
+    const strawBits = float(0).toVar();
+    // (two sizes, one turned: a single one repeats every 1.6 m)
+    const tufts = () =>
+      noise(p, 0.61, 0.43)
+        .mul(0.4)
+        .add(noise(p.yx as unknown as V2, 0.143, 0.19).mul(0.6));
+    If(plough.greaterThan(0), () => {
+      const side = vec2(furrow.y.negate(), furrow.x);
+      const at = dot(p, side)
+        .add(noise(p, 0.0093, 0.71).mul(5))
+        .toVar();
+      const across = abs(dot(g.dx, side))
+        .add(abs(dot(g.dy, side)))
+        .toVar();
+      const wide = max(length(g.dx), length(g.dy)).toVar();
+      const gone = (from: number, to: number, x: F) =>
+        float(1).sub(smoothstep(from, to, x));
+      const clod = noise(p, 0.93, 0.27).sub(0.5).toVar();
+      const fine = gone(0.05, 0.16, wide as unknown as F).toVar();
+      const row = sin(at.div(furrow.z).add(clod.mul(0.9)).mul(6.2832))
+        .mul(gone(0.12, 0.3, across as unknown as F))
+        .toVar();
+      const pass = sin(
+        at
+          .div(furrow.z.mul(8))
+          .add(noise(p, 0.05, 0.13).sub(0.5).mul(0.5))
+          .mul(6.2832),
+      )
+        .mul(gone(0.9, 2.4, across as unknown as F))
+        .toVar();
+      const rise = row
+        .mul(0.95)
+        .add(clod.mul(1.5).mul(gone(0.15, 0.45, wide as unknown as F)))
+        .add(noise(p, 2.7, 0.61).sub(0.5).mul(1.6).mul(fine))
+        .toVar();
+      clods.assign(rise.mul(plough).mul(0.05));
+      const dust = noise(p, 0.0137, 0.37)
+        .mul(0.6)
+        .add(noise(p, 0.047, 0.91).mul(0.4))
+        .toVar();
+      soilTone.assign(
+        mix(
+          vec3(1),
+          mix(
+            vec3(0.6, 0.53, 0.47),
+            vec3(1.3, 1.24, 1.14),
+            clamp(
+              rise
+                .mul(0.42)
+                .add(pass.mul(0.16))
+                .add(dust.sub(0.5).mul(1.3))
+                .add(0.5),
+              0,
+              1,
+            ),
+          ),
+          plough,
+        ),
+      );
+      const lie = vec2(dot(p, furrow.xy).mul(2.3), at.mul(7));
+      strawBits.assign(
+        mix(
+          0.1,
+          smoothstep(0.6, 0.72, noise(lie as unknown as V2, 1)).mul(0.55),
+          fine,
+        )
+          .mul(smoothstep(0.35, 0.6, dust))
+          .mul(plough),
+      );
+      const green = smoothstep(0.56, 0.76, noise(p, 0.031, 0.17)).mul(
+        smoothstep(0.5, 0.64, tufts().add(pass.mul(0.08)).sub(row.mul(0.06))),
+      );
+      const seedlings = plough.mul(w.y).mul(0.6).mul(green).toVar();
+      w.x.assign(mix(w.x, 0.04, plough).add(seedlings));
+      w.y.assign(max(0, float(1).sub(w.x).sub(w.z).sub(w.w)));
+    });
+    /** The shader grass here: height (m), cover, tufts (`TurfDef`). */
+    const blades = vec3(0).toVar();
+    if (shaderGrass() && !far) {
+      const own = uniformOf(u.uTurf, 'vec4');
+      const high = uniformOf(u.uTurfHigh, 'vec4');
+      const look = mix(
+        own.xy,
+        high.zw,
+        smoothstep(high.x, high.y, positionWorld.y),
+      ).mul(vec2(1).sub(vec2(0.6, 0.5).mul(own.w.mul(floor))));
+      blades.assign(vec3(look, own.z));
+      // A dry sward is bunches a hand to a foot wide with the earth showing between them (their mean where a pixel spans them).
+      const gaps = float(1).sub(blades.y).mul(float(1).sub(floor)).toVar();
+      If(gaps.greaterThan(0.01), () => {
+        const n = noise(p, 0.61, 0.37)
+          .mul(0.5)
+          .add(noise(p, 1.7, 0.19).mul(0.5));
+        const between = float(1).sub(
+          smoothstep(-0.06, 0.06, n.sub(0.32).sub(gaps.mul(0.36))),
+        );
+        const step = max(length(g.dx), length(g.dy));
+        const open = mix(between, gaps, smoothstep(0.15, 0.5, step))
+          .mul(w.x)
+          .mul(0.85)
+          .toVar();
+        w.x.subAssign(open);
+        w.y.addAssign(open);
+      });
+    }
     const rest = float(1).sub(litter).mul(float(1).sub(rubble)).toVar();
     w.mulAssign(rest);
     crop.mulAssign(rest);
@@ -341,8 +459,12 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         weight: w.y as unknown as F,
         relief: 0.35,
         colour: (c) =>
-          c.mul(
-            mix(vec3(1), w3(0.6, 0.52, 0.44), clamp(humus, 0, 1)),
+          mix(
+            c
+              .mul(mix(vec3(1), w3(0.6, 0.52, 0.44), clamp(humus, 0, 1)))
+              .mul(soilTone),
+            w3(0.42, 0.33, 0.19),
+            strawBits,
           ) as unknown as V3,
       },
       { scan: scanOf('rock'), weight: w.z as unknown as F, lift: 0.05 },
@@ -444,12 +566,30 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       .mul(soft.mul(hollow).mul(0.8).add(1))
       .mul(float(1).sub(bank.mul(0.35)))
       .toVar();
+    if (shaderGrass() && !far) {
+      lit.assign(
+        turf(
+          lit as unknown as V3,
+          laid.shares[0] as F,
+          splat.x as unknown as F,
+          p,
+          g,
+          away,
+          blades as unknown as V3,
+        ),
+      );
+    }
     // Far grass (sward.ts), over what little shows between its plants.
     const uncovered = float(1).toVar();
     if (swardLook.on) {
       const s = sward(p, g, away).toVar();
       lit.assign(mix(lit.mul(float(1).sub(s.w.mul(0.3))), s.xyz, s.w));
       uncovered.subAssign(s.w);
+    }
+    if (swardLook.crop) {
+      const s = farCrop(p, g, away).toVar();
+      lit.assign(mix(lit, s.xyz, s.w));
+      uncovered.mulAssign(float(1).sub(s.w));
     }
     const colour = lit;
 
@@ -482,7 +622,9 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         : undefined,
       relief: {
         slope: laid.slope.mul(num('uScanRelief')) as unknown as V2,
-        height: laid.height.add(soft.mul(bumps).mul(2.4)) as unknown as F,
+        height: laid.height
+          .add(soft.mul(bumps).mul(2.4))
+          .add(clods) as unknown as F,
         amount: shown.mul(num('uRelief')).mul(uncovered) as unknown as F,
         g,
       },

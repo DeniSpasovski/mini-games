@@ -17,7 +17,7 @@ import {
   LOD_FADE_VERTEX,
 } from '../world/lod-fade';
 import { gpuMaterial } from './gpu/switch';
-import { gradeUniforms } from './grade';
+import { gradeColor, gradeUniforms, type ResolvedGrade } from './grade';
 import { PUDDLE_GLSL } from '../puddles';
 import {
   CAR_SURROUND_DIFFUSE,
@@ -209,6 +209,16 @@ export const worldUniforms = {
    */
   wsHaze: { value: new Vector4(0, 0, 0, 0) },
   /**
+   * 1 while the scene is drawn into a linear HDR target that is tone mapped later (`PostFx`, `?hdr=1` by day): the
+   * aerial perspective then runs although this program has no tone mapping of its own.
+   */
+  wsLinearOut: { value: 0 },
+  /** Plant colour (`setPlants`): the share of its colour a plant keeps at four brightnesses, and x the exposure (0 = off). */
+  wsPlantKeep: { value: new Vector4(1, 1, 1, 1) },
+  wsPlant: { value: 0 },
+  /** Plant colour: how much brighter plants in the shade are drawn (1 = as lit; `EnvironmentDef.plantLight`). */
+  wsPlantLight: { value: 1 },
+  /**
    * Daylight (`setSkyHaze`): the haze's light varies round the view like the sky's horizon, rgb x cos(azimuth from
    * the sun) added to `wsHaze.rgb`, w = 1 on; `wsHazeLobe` x cos^12 is the glow round a low sun.
    */
@@ -386,6 +396,9 @@ export function groundLitCard(
       '#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n\tnormal = normalize( vNormal );',
     );
+    // (the turf lies on its ground like a carpet)
+    if (key !== 'turf-shell')
+      shader.fragmentShader = `#define WS_LAMP_PLANT\n${shader.fragmentShader}`;
     if (!lambert) {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <lights_fragment_end>',
@@ -763,6 +776,67 @@ export function aces(c: Color, exposure: number, out: Color): Color {
   );
 }
 
+/** `setPlants`: a mid-green summer leaf (linear), and the exposed brightnesses `wsPlantKeep` is worked out at (log2). */
+const PLANT_LEAF = new Color('#505e2b');
+export const PLANT_FROM = -6.5;
+export const PLANT_STEP = 2;
+/** A plant keeps at least this share of its colour: with less, shaded and backlit leaves turn grey-olive. */
+const PLANT_KEEP_MIN = 0.6;
+/** The leaf's strength of colour, 1 - its weakest channel / its brightness: a paler plant gives up less (`HAZE_FRAGMENT`). */
+export const PLANT_LEAF_COLOUR =
+  1 -
+  Math.min(PLANT_LEAF.r, PLANT_LEAF.g, PLANT_LEAF.b) /
+    (0.2126 * PLANT_LEAF.r + 0.7152 * PLANT_LEAF.g + 0.0722 * PLANT_LEAF.b);
+
+/**
+ * Plant colour. Tone mapping and the map's grade push dark greens far past the leaf's own colour (its blue is crushed
+ * to nothing): leaves painted at a saturation of ~0.5 showed at ~0.8, on drive videos they are ~0.35. So plants (and
+ * only plants: `WS_PLANT`) give up some colour before the tone mapping, as much as it takes for a mid-green leaf to
+ * reach the screen at the saturation `target` (0..1, HSV), under this grade, at each brightness. Null / 1 = off.
+ * `light`: how much brighter plants in the shade are drawn.
+ */
+export function setPlants(
+  target: number | null,
+  grade: ResolvedGrade,
+  light = 1,
+): void {
+  const u = worldUniforms;
+  plantsOn = target !== null && target < 1;
+  if (target === null || !plantsOn) {
+    u.wsPlant.value = 0;
+    return;
+  }
+  const g = PLANT_LEAF;
+  const l = 0.2126 * g.r + 0.7152 * g.g + 0.0722 * g.b;
+  const c = new Color();
+  const shown = (at: number, keep: number) => {
+    c.setRGB(l + (g.r - l) * keep, l + (g.g - l) * keep, l + (g.b - l) * keep);
+    aces(c, at / l, c);
+    c.setRGB(...gradeColor([c.r, c.g, c.b], grade)).convertLinearToSRGB();
+    const max = Math.max(c.r, c.g, c.b);
+    return max > 0 ? 1 - Math.min(c.r, c.g, c.b) / max : 0;
+  };
+  const keep = [0, 1, 2, 3].map((i) => {
+    const at = 2 ** (PLANT_FROM + PLANT_STEP * i);
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 12; k++) {
+      const mid = (lo + hi) / 2;
+      if (shown(at, mid) > target) hi = mid;
+      else lo = mid;
+    }
+    return Math.max(PLANT_KEEP_MIN, lo);
+  });
+  u.wsPlantKeep.value.fromArray(keep);
+  u.wsPlantLight.value = light;
+}
+let plantsOn = false;
+
+/** The exposure the picture is shown at (`setPlants` works in exposed brightness). */
+export function setPlantExposure(exposure: number): void {
+  worldUniforms.wsPlant.value = plantsOn ? exposure : 0;
+}
+
 const _acesV = new Vector3();
 
 /** The scene light that `aces` turns into `c` (each channel kept below the curve's shoulder). */
@@ -822,6 +896,13 @@ export function setWorldTime(seconds: number): void {
 export const WORLD_SHADING_DECL = /* glsl */ `
 #ifndef WS_DECL
 #define WS_DECL
+// What \`setPlants\` colours: leaves, grass and crops, and the green on the land.
+#if defined( RALLY_TURF ) || defined( HZ_LAND )
+#define WS_PLANT
+#define WS_PLANT_LAND
+#elif defined( RALLY_FOLIAGE ) || defined( RALLY_LEAVES )
+#define WS_PLANT
+#endif
 #ifdef RALLY_CAR_WET
 varying vec3 wsObjPos;
 varying vec3 wsObjX;
@@ -836,6 +917,12 @@ uniform float wsFogBase;
 uniform vec4 wsFogLayer;
 uniform vec3 wsFogLayerColor;
 uniform vec4 wsHaze;
+uniform float wsLinearOut;
+#ifdef WS_PLANT
+uniform vec4 wsPlantKeep;
+uniform float wsPlant;
+uniform float wsPlantLight;
+#endif
 uniform vec4 wsHazeSun;
 uniform vec3 wsHazeLobe;
 uniform vec4 wsAerial;
@@ -974,9 +1061,41 @@ const FOG_DENSITY = /* glsl */ `
  * sun (the map's sun glow). Additive light (lamp pools) only dims.
  */
 const HAZE_FRAGMENT = /* glsl */ `
-#if defined( USE_FOG ) && defined( TONE_MAPPING ) && defined( FOG_EXP2 )
+#ifdef WS_PLANT
+	// Plant colour (\`setPlants\`), on the plant's own light, before the haze in front of it.
+	if ( wsPlant > 0.0 ) {
+		float wsPl = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+		// Leaves in the shade glow with the light that comes through the leaves above; sunlit ones are bright already.
+		#ifndef WS_PLANT_LAND
+			float wsPg = mix( wsPlantLight, 1.0, smoothstep( 0.08, 0.5, wsPl * wsPlant ) );
+			gl_FragColor.rgb *= wsPg;
+			wsPl *= wsPg;
+		#endif
+		float wsPx = clamp( ( log2( max( wsPl * wsPlant, 1e-5 ) ) - ( ${PLANT_FROM.toFixed(1)} ) ) / ${PLANT_STEP.toFixed(1)}, 0.0, 3.0 );
+		float wsPk = wsPx < 1.0 ? mix( wsPlantKeep.x, wsPlantKeep.y, wsPx )
+			: wsPx < 2.0 ? mix( wsPlantKeep.y, wsPlantKeep.z, wsPx - 1.0 ) : mix( wsPlantKeep.z, wsPlantKeep.w, wsPx - 2.0 );
+		// A plant paler than the leaf stops at the same colour as the leaf, else silvery bushes in the sun turn milky white.
+		float wsPc = 1.0 - min( gl_FragColor.r, min( gl_FragColor.g, gl_FragColor.b ) ) / max( wsPl, 1e-5 );
+		wsPk = min( 1.0, wsPk * max( 1.0, ${PLANT_LEAF_COLOUR.toFixed(3)} / max( wsPc, 1e-3 ) ) );
+		// Greens and straw, not autumn's reds; on the land only what is green (soil, rock and gravel stay as they are).
+		float wsPr = gl_FragColor.r / max( gl_FragColor.g, 1e-5 );
+		#ifdef WS_PLANT_LAND
+			float wsPw = 1.0 - smoothstep( 0.9, 1.1, wsPr );
+		#else
+			float wsPw = 1.0 - smoothstep( 1.15, 1.7, wsPr );
+		#endif
+		gl_FragColor.rgb = mix( vec3( wsPl ), gl_FragColor.rgb, mix( 1.0, wsPk, wsPw ) );
+	}
+#endif
+#if defined( USE_FOG ) && defined( FOG_EXP2 )
+	// Before this program's own tone mapping, or the one a linear HDR target gets later (\`wsLinearOut\`).
+	#ifdef TONE_MAPPING
+		bool wsHazeHere = true;
+	#else
+		bool wsHazeHere = wsLinearOut > 0.5;
+	#endif
 	// (near pixels skipped: their optical depth stays under ~1e-3, invisible, even at the height falloff's 2.5x cap)
-	if ( wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
+	if ( wsHazeHere && wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
 		${FOG_DENSITY}
 		float wsX = wsFogDensity * vFogDepth;
 		float wsTauH = wsX * wsX / ( 1.0 + wsX / wsAerial.w );
@@ -1010,6 +1129,8 @@ const FOG_FRAGMENT = /* glsl */ `
 	#if defined( TONE_MAPPING ) && defined( FOG_EXP2 )
 		// Done before tone mapping (\`HAZE_FRAGMENT\`): only the fog layer below.
 		wsDisplayFog = wsHaze.w < 0.5;
+	#elif defined( FOG_EXP2 )
+		if ( wsLinearOut > 0.5 ) wsDisplayFog = wsHaze.w < 0.5;
 	#endif
 	if ( wsDisplayFog ) {
 		${FOG_DENSITY}
@@ -1355,6 +1476,24 @@ export const LOW_BEAM = {
   /** Light on a surface (m): never more than the beam gives straight ahead at this distance. */
   clamp: 4,
 };
+/**
+ * A lamp's light runs almost flat along the ground: there a relief of a few degrees turns half the pixels away from it, black
+ * next to twice as bright. A pixel's ground has faces both ways, so the relief changes the lamp's light by this share at most.
+ * (The 5 m tail lamps keep three's own light: they shine down from above their patch.)
+ */
+export const LAMP_RELIEF = 0.4;
+/**
+ * Rough ground turned just past a lamp still has faces in its light: its shading ends over about this cosine, not in a line.
+ * (Level gravel far off, which the light barely grazes, gets more of it too.)
+ */
+export const LAMP_EDGE = 0.05;
+/**
+ * A plant's normal is the ground's (its sun is the meadow's), which a lamp's level light only grazes: its stems and leaves
+ * stand upright and take it on their sides. This cosine, seen from the lamp's side, less what the ones before them take.
+ */
+export const LAMP_PLANT = 0.16;
+/** ... and the share of it that comes through them, seen from the far side. */
+export const LAMP_THROUGH = 0.2;
 const LOW_BEAM_PARS = /* glsl */ `
 uniform vec3 wsCarUp;
 uniform vec3 wsHeadCentre;
@@ -1402,6 +1541,26 @@ float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, co
 	// centred light's angles are far off the real lamp's, and the lens's edge sends nothing down onto the bumper)
 	return smoothstep( 0.08, 0.25, dot( v, - s.direction ) ) * getSpotAttenuation( s.coneCos, s.penumbraCos, dot( L / d, s.direction ) ) * getDistanceAttenuation( d, s.distance, s.decay ) * d * d / ( d * d + lens.x * lens.y )
 		* wsBeamShape( dot( normalize( v ), ry ), soft );
+}
+// The direction to a lamp, turned towards or away from the normal until that gets the cosine k.
+vec3 wsLampTurn( const in vec3 l, const in vec3 n, const in float k ) {
+	vec3 t = l - n * dot( n, l );
+	return n * k + t * sqrt( max( 1.0 - k * k, 0.0 ) / max( dot( t, t ), 1e-6 ) );
+}
+// Seen from the lamp's side a plant shows its lit half, from the other side its dark one.
+float wsLampPlant( const in vec3 l, const in vec3 toEye ) {
+	vec3 up = viewMatrix[ 1 ].xyz;
+	vec3 a = l - up * dot( l, up );
+	vec3 b = toEye - up * dot( toEye, up );
+	float same = 0.5 + 0.5 * dot( a, b ) * inversesqrt( max( dot( a, a ) * dot( b, b ), 1e-8 ) );
+	return ${LAMP_PLANT.toFixed(2)} * mix( ${LAMP_THROUGH.toFixed(2)}, 1.0, same * same );
+}
+vec3 wsLampRelief( const in vec3 l, const in vec3 n, const in vec3 level ) {
+	float d = dot( n, l );
+	float f = dot( level, l );
+	float lit = 0.5 * ( f + sqrt( f * f + ${(LAMP_EDGE * LAMP_EDGE).toFixed(6)} ) );
+	float off = ( d - f ) / ( ${LAMP_RELIEF.toFixed(2)} * lit );
+	return wsLampTurn( l, n, lit + ( d - f ) / sqrt( 1.0 + off * off ) );
 }
 void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	if ( s.distance < 20.0 ) return;
@@ -2381,7 +2540,16 @@ function install(): void {
     );
   chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
     spotInfo,
-    `${spotInfo}\n\t\twsLowBeam( spotLight, geometryPosition, directLight );`,
+    `${spotInfo}
+		wsLowBeam( spotLight, geometryPosition, directLight );
+		#if defined( WS_LAMP_PLANT )
+		if ( directLight.visible && spotLight.distance >= 20.0 ) {
+			directLight.color *= wsLampPlant( directLight.direction, geometryViewDir );
+			directLight.direction = geometryNormal;
+		}
+		#elif defined( WS_LAMP_RELIEF )
+		if ( directLight.visible && spotLight.distance >= 20.0 ) directLight.direction = wsLampRelief( directLight.direction, geometryNormal, nonPerturbedNormal );
+		#endif`,
   );
   // ... and a spot light that lights nothing here skips the BRDF.
   const spotAt = chunks.lights_fragment_begin.indexOf(spotInfo);
