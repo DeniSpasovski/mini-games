@@ -481,8 +481,11 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
                   .ElseIf(forb(), () => {
                     // A leafy forb: leaves up the whole stem, some under a flat white head.
                     wide.assign(
+                      // (an umbel: flat below, round above)
                       flower().select(
-                        3,
+                        sqrt(max(float(1).sub(s.sub(0.94).div(0.06)), 0))
+                          .mul(3)
+                          .add(0.3),
                         wave(s.mul(9).add(r.x.mul(7)) as unknown as F)
                           .mul(2.6)
                           .mul(float(1.15).sub(s))
@@ -1011,7 +1014,23 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
             meadow.assign(1);
             hitCol.assign(
               flower().select(
-                vec3(0.62, 0.62, 0.52),
+                // (small florets, green between them)
+                mix(
+                  vec3(0.34, 0.42, 0.22),
+                  vec3(0.62, 0.62, 0.52),
+                  smoothstep(
+                    0.25,
+                    0.6,
+                    fract(
+                      sin(
+                        floor(off.mul(3.5))
+                          .mul(12.99)
+                          .add(floor(s.mul(120)).mul(78.23))
+                          .add(r.x.mul(41)),
+                      ).mul(437.58),
+                    ),
+                  ),
+                ),
                 tallGreen.mul(
                   mix(vec3(0.52, 0.8, 0.5), vec3(0.78, 0.98, 0.6), r2.y),
                 ),

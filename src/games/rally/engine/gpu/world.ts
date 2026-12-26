@@ -805,39 +805,37 @@ const look = <T extends 'float' | 'vec3'>(u: { value: unknown }, type: T) =>
 export const applyTreeLook = (color: V3): V3 =>
   Fn(() => {
     const c = vec3(color).toVar();
-    If(ws.plant.lessThanEqual(0), () => {
-      const l = dot(c, vec3(0.2126, 0.7152, 0.0722)).toVar();
-      const sun = smoothstep(
-        0.025,
-        0.3,
-        l.mul(toneMappingExposure as unknown as F),
-      ).toVar();
-      const red = c.r.div(max(c.g, 1e-5));
-      // (tighter than the plants': autumn's yellow is left alone)
-      const green = float(1)
-        .sub(smoothstep(0.9, 1.25, red))
-        .toVar();
-      const tint = vec3(
-        mix(
-          look(treeLook.redShade, 'float'),
-          look(treeLook.redSun, 'float'),
-          sun,
-        ),
-        1,
-        mix(
-          look(treeLook.blueShade, 'float'),
-          look(treeLook.blueSun, 'float'),
-          sun,
-        ),
-      ).toVar();
-      const sat = mix(
-        look(treeLook.satShade, 'float'),
-        look(treeLook.satSun, 'float'),
+    const l = dot(c, vec3(0.2126, 0.7152, 0.0722)).toVar();
+    const sun = smoothstep(
+      0.025,
+      0.3,
+      l.mul(toneMappingExposure as unknown as F),
+    ).toVar();
+    const red = c.r.div(max(c.g, 1e-5));
+    // (tighter than the plants': autumn's yellow is left alone)
+    const green = float(1)
+      .sub(smoothstep(0.9, 1.25, red))
+      .toVar();
+    const tint = vec3(
+      mix(
+        look(treeLook.redShade, 'float'),
+        look(treeLook.redSun, 'float'),
         sun,
-      );
-      const light = mix(look(treeLook.shade, 'float'), float(1), sun);
-      c.assign(mix(c, mix(vec3(l), c.mul(tint), sat).mul(light), green));
-    });
+      ),
+      1,
+      mix(
+        look(treeLook.blueShade, 'float'),
+        look(treeLook.blueSun, 'float'),
+        sun,
+      ),
+    ).toVar();
+    const sat = mix(
+      look(treeLook.satShade, 'float'),
+      look(treeLook.satSun, 'float'),
+      sun,
+    );
+    const light = mix(look(treeLook.shade, 'float'), float(1), sun);
+    c.assign(mix(c, mix(vec3(l), c.mul(tint), sat).mul(light), green));
     return c;
   })() as unknown as V3;
 

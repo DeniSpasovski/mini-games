@@ -64,6 +64,7 @@ import {
 import { dressNode } from '../../engine/gpu/materials';
 import { uniformOf, ws } from '../../engine/gpu/world';
 import { worldUniforms } from '../../engine/world-shading';
+import { IMPOSTOR_FRAME_PX } from '../impostor';
 import type { BarkScan, BarkTexture } from '../species';
 import { ALPHA_TEST, CLUSTER_COLS, CLUSTER_ROWS, styleKind } from '../leaftex';
 import type { LeafStyle } from '../leaftex';
@@ -947,12 +948,16 @@ const vCrown: N = varyingProperty('vec4', 'vTiCrown');
 const vToCam: N = varyingProperty('vec4', 'vTiToCam');
 const vAt: N = varyingProperty('vec3', 'vTiWorld');
 
+/** Leaf sprays a metre on a far tree seen close (`large`). */
+const FAR_SPRAY = 3;
+
 export function impostorNode(
   source: Source,
   atlas: DataArrayTexture,
   flat: boolean,
 ): Material {
   const m = new MeshLambertNodeMaterial();
+  const noise = proxyHoleTexture();
   m.name = flat ? 'gpu tree impostors far' : 'gpu tree impostors';
   m.positionNode = Fn(() => {
     const t = start(source);
@@ -1046,7 +1051,43 @@ export function impostorNode(
   const nd: N = read(un, 1).mul(inv).toVar();
   const ta: N = read(un, 2).mul(inv).toVar();
 
-  m.maskNode = kept().and(albedo.a.greaterThanEqual(ALPHA_TEST));
+  // Close by, a texel of the picture is several pixels: its soft edge is cut into sprays of leaves, its flat tone broken up
+  // (metres across the quad, so they stay put on the crown).
+  const large: N = flat
+    ? float(0)
+    : saturate(
+        float(1.6).sub(
+          fwidth(vQuad.xy)
+            .length()
+            .mul(IMPOSTOR_FRAME_PX * 1.6),
+        ),
+      ).toVar();
+  const spray: N = texture(
+    noise,
+    vQuad.xy
+      .mul(vQuad.w)
+      .mul(2 * FAR_SPRAY)
+      .div(PROXY_HOLE_CELLS),
+  ).r;
+  const leaflet: N = texture(
+    noise,
+    vQuad.xy
+      .mul(vQuad.w)
+      .mul(2 * FAR_SPRAY * 2.3)
+      .div(PROXY_HOLE_CELLS)
+      .add(0.37),
+  ).r;
+  const rough: N = spray
+    .mul(0.55)
+    .add(leaflet.mul(0.45))
+    .sub(0.5)
+    .mul(large)
+    .mul(saturate(ta.z))
+    .toVar();
+
+  m.maskNode = kept().and(
+    albedo.a.add(rough.mul(1.5)).greaterThanEqual(ALPHA_TEST),
+  );
   m.colorNode = Fn(() => {
     const s: N = albedo.rgb.div(max(albedo.a, 1e-3)).toVar();
     const linear: N = mix(
@@ -1054,7 +1095,12 @@ export function impostorNode(
       s.div(12.92),
       step(s, vec3(0.04045)),
     );
-    return vec4(debugged(treeHue(linear, vLook.x).mul(vLook.y)), 1);
+    return vec4(
+      debugged(
+        treeHue(linear, vLook.x).mul(vLook.y).mul(rough.mul(1.1).add(1)),
+      ),
+      1,
+    );
   })() as N;
   m.normalNode = normalize(
     (cameraViewMatrix as N).mul(vec4(turn(vQ, nd.xyz.mul(2).sub(1)), 0)).xyz,
