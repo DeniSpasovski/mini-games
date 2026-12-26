@@ -13,6 +13,7 @@ import { getTexture } from '../engine/textures';
 import {
   barrierPoint,
   frameAt,
+  TIER2,
   type BarrierContext,
   type BarrierRun,
 } from './barriers';
@@ -72,9 +73,6 @@ export const RAIL: [number, number][] = [
   [0.06, 0.774],
   [0.08, 0.78],
 ];
-
-/** How far the second beam of a two-tier rail sits under the first (m). */
-const TIER2 = 0.32;
 
 class Acc {
   pos: number[] = [];

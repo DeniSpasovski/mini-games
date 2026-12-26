@@ -1,7 +1,10 @@
 import { describe, expect, test } from '@rstest/core';
 import { Group, ShaderChunk, SpotLight } from 'three';
-import '../../src/games/rally/engine/world-shading';
+import { worldUniforms } from '../../src/games/rally/engine/world-shading';
 import { Headlights } from '../../src/games/rally/game/headlights';
+import type { StaticCollider } from '../../src/games/rally/physics/types';
+import { RAIL } from '../../src/games/rally/world/barrier-mesh';
+import { railBand } from '../../src/games/rally/world/barriers';
 
 const LAMP = { x: 0.6, y: 0.7, z: 2 };
 const spots = (h: Headlights) =>
@@ -43,5 +46,55 @@ describe('headlights', () => {
     ].map((s) => c.indexOf(s, c.indexOf('getSpotLightInfo(')));
     expect(order.every((i) => i > 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  test('a guard rail blocks the light with its steel only, a wall from the ground up', () => {
+    const car = new Group();
+    const h = new Headlights(car, LAMP, 'high');
+    // Across the road 10 m ahead, climbing 0.1 per metre along +x, its foot at y 0 in the middle.
+    const box: StaticCollider = {
+      kind: 'box',
+      x: 0,
+      y: -0.5,
+      z: 12,
+      h: 1.5,
+      hx: 10,
+      hz: 0.12,
+      r: 10,
+    };
+    const mid = 10;
+    const seen = (c: StaticCollider) => {
+      h.clip((_x, _z, _r, out) => {
+        out[0] = c;
+        return 1;
+      });
+      return worldUniforms.wsHeadTop.value.map((v) => v.clone());
+    };
+    const lamp = worldUniforms.wsHeadO.value;
+    const wall = seen(box);
+    expect(wall[mid].x).toBeCloseTo(1 - lamp.y);
+    expect(wall[mid].y).toBeLessThan(-100);
+
+    const rail = seen({ ...box, band: railBand(-1, 1, 20, false) });
+    expect(rail[mid].x).toBeCloseTo(0.78 - lamp.y);
+    expect(rail[mid].y).toBeCloseTo(0.47 - lamp.y);
+    const x =
+      Math.tan(0.1) *
+      (box.z - box.hz! - lamp.z) *
+      worldUniforms.wsHeadR.value.x;
+    expect(rail[mid + 1].y - rail[mid].y).toBeCloseTo(0.1 * x);
+    // (the same rail run the other way: it falls along +x)
+    const back = seen({
+      ...box,
+      rot: Math.PI,
+      band: railBand(-1, 1, 20, false),
+    });
+    expect(back[mid + 1].y - back[mid].y).toBeCloseTo(-0.1 * x);
+  });
+
+  test("a rail's band is the drawn W-beam", () => {
+    const [lo, hi] = railBand(5, 5, 4, false);
+    expect(lo - 5).toBeCloseTo(Math.min(...RAIL.map((p) => p[1])));
+    expect(hi - 5).toBeCloseTo(Math.max(...RAIL.map((p) => p[1])));
   });
 });

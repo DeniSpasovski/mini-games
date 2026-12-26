@@ -5,6 +5,7 @@ import {
   Matrix3,
   Matrix4,
   ShaderChunk,
+  Vector2,
   Vector3,
   Vector4,
   type Texture,
@@ -182,13 +183,15 @@ export const worldUniforms = {
   /**
    * Walls in the beam (`Headlights.clip`): the lamps' centre, the car's level forward and +x side, and per level ray (fanned
    * HEAD_WALL_STEP rad apart from the car's -x side to its +x side) 1 / the distance to the wall (0 = none) and the wall's
-   * top above the lamps (m); per gap between two rays 1 when both hit one wall (its face runs from hit to hit), else 0.
+   * top and lower edge (a guard rail's is open below) above the lamps (m); per gap between two rays 1 when both hit one wall (its face runs from hit to hit), else 0.
    */
   wsHeadO: { value: new Vector3() },
   wsHeadF: { value: new Vector3(0, 0, 1) },
   wsHeadR: { value: new Vector3(1, 0, 0) },
   wsHeadInv: { value: new Array<number>(HEAD_WALL_RAYS).fill(0) },
-  wsHeadTop: { value: new Array<number>(HEAD_WALL_RAYS).fill(0) },
+  wsHeadTop: {
+    value: Array.from({ length: HEAD_WALL_RAYS }, () => new Vector2()),
+  },
   wsHeadJoin: { value: new Array<number>(HEAD_WALL_RAYS - 1).fill(0) },
   /** 0..1: how much the street lamps glow (`Environment.lightNeed`). */
   wsLamp: { value: 0 },
@@ -1393,7 +1396,7 @@ uniform vec3 wsHeadO;
 uniform vec3 wsHeadF;
 uniform vec3 wsHeadR;
 uniform float wsHeadInv[ ${HEAD_WALL_RAYS} ];
-uniform float wsHeadTop[ ${HEAD_WALL_RAYS} ];
+uniform vec2 wsHeadTop[ ${HEAD_WALL_RAYS} ];
 uniform float wsHeadJoin[ ${HEAD_WALL_RAYS - 1} ];
 #if NUM_SPOT_LIGHTS > 0
 // The beam's vertical shape at sine e above the car's horizontal (soft = the cut-off's softness). Brightest just under the
@@ -1516,8 +1519,8 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	// instead of seeing it glow, and it stays under the night glow's threshold.
 	float k = length( l.color ) / max( length( s.color ), 1e-6 );
 	l.color *= min( 1.0, ${(1 / (LOW_BEAM.clamp * LOW_BEAM.clamp)).toFixed(4)} / max( k, 1e-6 ) );
-	// A wall in the beam (\`Headlights.clip\`) keeps the light off what stands behind it, below the line from the lamps over
-	// its top: a spot light lights through walls (only one beam casts a shadow, on High).
+	// A wall in the beam (\`Headlights.clip\`) keeps the light off what stands behind it, between the lines from the lamps over
+	// its top and under its lower edge: a spot light lights through walls (only one beam casts a shadow, on High).
 	vec3 rel = p - ( viewMatrix * vec4( wsHeadO, 1.0 ) ).xyz;
 	float al = dot( rel, ( viewMatrix * vec4( wsHeadF, 0.0 ) ).xyz );
 	float ac = dot( rel, ( viewMatrix * vec4( wsHeadR, 0.0 ) ).xyz );
@@ -1538,7 +1541,8 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 		float c = ( P.x * e.y - P.y * e.x ) / dist;
 		float hit = abs( c ) > 1e-4 ? ( h0.x * e.y - h0.y * e.x ) / c : -1.0;
 		if ( hit > 0.0 ) {
-			float top = mix( wsHeadTop[ i ], wsHeadTop[ i + 1 ], clamp( th - float( i ), 0.0, 1.0 ) );
+			// (by the place along the face, not by the angle: a rail that climbs with the road is a straight line)
+			vec2 edge = mix( wsHeadTop[ i ], wsHeadTop[ i + 1 ], clamp( dot( P * hit / dist - h0, e ) / dot( e, e ), 0.0, 1.0 ) );
 			float ht = dot( rel, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 			// How far past the wall's line the point is, across the wall (not along the ray: at a shallow angle a few cm of the
 			// sloped face, inside the collider's box, are metres along the ray). The wall's own face and top, within its
@@ -1548,7 +1552,8 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 			float past = dot( P - h0, n );
 			float bow = min( 0.4, dot( e, e ) / 600.0 );
 			float behind = smoothstep( 0.3 + bow, 0.65 + bow, past );
-			l.color *= 1.0 - behind * ( 1.0 - smoothstep( top - 0.05, top + 0.05, ht * hit / dist ) );
+			float at = ht * hit / dist;
+			l.color *= 1.0 - behind * smoothstep( edge.y - 0.05, edge.y + 0.05, at ) * ( 1.0 - smoothstep( edge.x - 0.05, edge.x + 0.05, at ) );
 		}
 	}
 }
