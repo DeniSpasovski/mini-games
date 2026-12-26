@@ -144,6 +144,8 @@ export class RealPasses {
   private readonly bounceSoft = half();
   private readonly history = [history(), history()];
   private at = 0;
+  /** Frames blended since `reset`. */
+  private taken = 0;
   private readonly last = {
     viewProj: new Matrix4(),
     rigid: new Matrix4(),
@@ -217,6 +219,11 @@ export class RealPasses {
     return !this.input.night && this.fx.bounce > 0;
   }
   /** Anti-aliasing over time is on. */
+  /** Every pixel has had all its samples since the last cut or new size (a picture to keep waits for it). */
+  get settled(): boolean {
+    return !this.temporal || this.taken >= JITTER.length;
+  }
+
   get temporal(): boolean {
     return this.fx.taa > 0;
   }
@@ -236,6 +243,7 @@ export class RealPasses {
 
   /** Forget the frames before (a camera cut, a new size). */
   reset(): void {
+    this.taken = 0;
     this.last.fresh = true;
     this.u.restart.value = 1;
   }
@@ -843,6 +851,7 @@ export class RealPasses {
       this.pos.distanceTo(last.pos) > 150 * Math.max(dt, 1 / 240) ||
       this.dir.angleTo(last.dir) > 0.35;
     u.history.value = last.fresh || cut ? 0 : 1;
+    if (cut) this.taken = 0;
     u.reproject.value.multiplyMatrices(last.viewProj, camera.matrixWorld);
     this.carBox();
     const rigid = this.rigid;
@@ -881,6 +890,7 @@ export class RealPasses {
     this.from.value = this.history[this.at].texture;
     this.passes.resolve.render(renderer, to);
     this.at = 1 - this.at;
+    this.taken++;
     return to.texture;
   }
 

@@ -1072,7 +1072,10 @@ export type PostEffects = Pick<
   | 'dispose'
 > &
   // The `?hdr=1` trial's: `WebGLRenderer` only.
-  Partial<Pick<PostFx, 'setSun' | 'overlay'>>;
+  Partial<Pick<PostFx, 'setSun' | 'overlay'>> & {
+    /** False while the picture is still being put together over a few frames (WebGPU's anti-aliasing over time). */
+    readonly settled?: boolean;
+  };
 
 /** The effects for the page's renderer (WebGPU: engine/gpu/post.ts). */
 export function createPostFx(
