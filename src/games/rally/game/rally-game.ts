@@ -2978,8 +2978,11 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     } else {
       this.photoView.length = 0;
       if (post) post.dt = dt;
-      if (post?.active) whole = post.render();
-      else this.renderer.render(this.scene, this.camera);
+      if (post?.active) {
+        whole = post.render();
+        // (a picture at a new size starts with one sample a pixel)
+        if (this.photoShot && post.settled === false) whole = false;
+      } else this.renderer.render(this.scene, this.camera);
     }
     if (this.photoShot)
       this.photoProgress = blur > 0 && post ? post.shutterProgress : 1;

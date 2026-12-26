@@ -227,7 +227,10 @@ export class GpuPostFx implements PostEffects {
     this.scene = new WebGLRenderTarget(1, 1, {
       type: this.display ? UnsignedByteType : HalfFloatType,
       // (over time every pixel gets its samples: `RealPasses.jitter`)
-      samples: antialias && !((this.opts.real?.taa ?? 0) > 0) ? 4 : 0,
+      samples:
+        antialias && !((this.opts.real?.taa ?? 0) > 0 && canCompute(this.r))
+          ? 4
+          : 0,
       depthTexture,
     });
     if (this.display) {
@@ -807,7 +810,10 @@ export class GpuPostFx implements PostEffects {
     for (let i = 0; i < per; i++) {
       const k = (mid + (st.done + i + 1) * st.stride) % total;
       sh.pose((k + 0.5) / total - 0.5);
+      // (each image at another part of the pixel: their mean has smooth edges on what stands still too)
+      this.real?.jitter(this.camera, u.drawn.value);
       this.drawScene(autoClear);
+      this.real?.still(this.camera);
       p.firstAdd.render(r, this.b);
     }
     u.weight.value = 1;
@@ -821,6 +827,10 @@ export class GpuPostFx implements PostEffects {
   get shutterProgress(): number {
     const st = this.shutter;
     return st.total > 0 ? Math.min(1, st.done / st.total) : 1;
+  }
+
+  get settled(): boolean {
+    return this.real?.settled ?? true;
   }
 
   releaseShutter(): void {
