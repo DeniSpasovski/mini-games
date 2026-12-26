@@ -28,7 +28,6 @@ import { imageTexture } from '../../engine/image-texture';
 import { addWorldUniforms } from '../../engine/world-shading';
 import {
   getTexture,
-  wearRoughTexture,
   wearTexture,
   type TextureId,
 } from '../../engine/textures';
@@ -721,9 +720,8 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       transparent: true,
       alphaTest: 0.02,
       depthWrite: false,
-      // (the atlas's own roughness: the crack sealing catches the sun)
-      roughnessMap: wearRoughTexture() ?? null,
-      roughness: 1,
+      // (matte, the crack sealing too: glossy tar mirrors the blue sky, on the real parkway it is a dull slate grey)
+      roughness: 0.9,
       metalness: 0,
       polygonOffset: true,
       polygonOffsetFactor: -3.5,
