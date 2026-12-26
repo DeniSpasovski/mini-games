@@ -78,7 +78,7 @@ import {
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 const brightest = (c: V3): F => max(c.r, max(c.g, c.b)) as unknown as F;
 
-/** Halton points (2, 3): where in its pixel each of 8 frames samples. */
+/** Halton points (2, 3): where in its pixel each of 16 frames samples (8 would leave gaps at a lower render scale). */
 const halton = (i: number, b: number): number => {
   let f = 1;
   let r = 0;
@@ -88,7 +88,7 @@ const halton = (i: number, b: number): number => {
   }
   return r;
 };
-const JITTER = Array.from({ length: 8 }, (_, i) => [
+const JITTER = Array.from({ length: 16 }, (_, i) => [
   halton(i + 1, 2) - 0.5,
   halton(i + 1, 3) - 0.5,
 ]);
@@ -164,6 +164,9 @@ export class RealPasses {
 
   private readonly u = {
     size: own(new Vector2(1, 1)),
+    /** The pixels drawn (render scale), and where in its pixel this frame samples. */
+    drawn: own(new Vector2(1, 1)),
+    jitter: own(new Vector2()),
     frame: own(0),
     contact: own(0),
     rays: own(0),
@@ -255,6 +258,8 @@ export class RealPasses {
     if (!this.temporal) return;
     const [x, y] = JITTER[this.frame % JITTER.length];
     const e = camera.projectionMatrix.elements;
+    // (+x moves the picture left, +y down: a pixel shows what lies this far from its middle)
+    this.u.jitter.value.set(x, -y);
     e[8] += (2 * x) / drawn.x;
     e[9] += (2 * y) / drawn.y;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -302,8 +307,8 @@ export class RealPasses {
     }
   }
 
-  /** Lays them on the picture (inside the first pass): `c` at `uv`. */
-  composite(c: V3): V3 {
+  /** Lays them on the picture (inside the first pass): `c` at `uv` of the whole picture. */
+  composite(c: V3, uv: V2): V3 {
     const { u, input } = this;
     const { view } = input;
     const sun = mapFor(this.sunSoft.texture);
@@ -311,9 +316,9 @@ export class RealPasses {
     // Half size up to full: the four nearest texels, those at this pixel's distance.
     const up = (map: ReturnType<typeof mapFor>): V4 =>
       Fn(() => {
-        const z = view.distance(view.raw(view.texel(screenUV))).toVar();
+        const z = view.distance(view.raw(view.texel(uv))).toVar();
         const size = floor(u.size.mul(0.5)).toVar();
-        const at = screenUV.mul(size).sub(0.5).toVar();
+        const at = uv.mul(size).sub(0.5).toVar();
         const base = floor(at).toVar();
         const f = fract(at).toVar();
         const sum = vec4(0).toVar();
@@ -642,7 +647,7 @@ export class RealPasses {
       Fn(() => {
         const size = u.size;
         const uv = screenUV.toVar() as unknown as V2;
-        const p = screenCoordinate.xy.toVar();
+        const drawn = u.drawn;
         // The nearest of a pixel and its four neighbours: an edge moves with what is in front.
         const z = view.distance(view.raw(view.texel(uv))).toVar();
         const nuv = vec2(uv).toVar();
@@ -652,7 +657,7 @@ export class RealPasses {
           [0, 1],
           [0, -1],
         ]) {
-          const quv = uv.add(vec2(x, y).div(size)) as unknown as V2;
+          const quv = uv.add(vec2(x, y).div(drawn)) as unknown as V2;
           const zq = view.distance(view.raw(view.texel(quv))).toVar();
           If(zq.lessThan(z), () => {
             z.assign(zq);
@@ -680,25 +685,45 @@ export class RealPasses {
           .add(uv.sub(nuv))
           .toVar();
 
-        const centre = now.load(ivec2(p)).rgb.toVar();
-        const cur = toYc(tame(centre as unknown as V3)).toVar();
+        // This frame's samples round the pixel, each where the jitter took it: `cur` from those within the pixel, `wide`
+        // as a plain stretch (all there is where nothing is kept from before).
+        const at0 = uv.mul(drawn).toVar();
+        const base = floor(at0).toVar();
+        const ratio = size.x.div(drawn.x);
+        const cur = vec3(0).toVar();
+        const wide = vec3(0).toVar();
+        const near = float(1e-5).toVar();
+        const all = float(1e-5).toVar();
         const m1 = vec3(0).toVar();
         const m2 = vec3(0).toVar();
         for (let y = -1; y <= 1; y++)
           for (let x = -1; x <= 1; x++) {
-            const s = toYc(
-              tame(
-                now.load(ivec2(clamp(p.add(vec2(x, y)), vec2(0), size.sub(1))))
-                  .rgb as unknown as V3,
-              ),
+            const t = clamp(
+              base.add(vec2(x, y)),
+              vec2(0),
+              drawn.sub(1),
             ).toVar();
+            const s = toYc(
+              tame(now.load(ivec2(t)).rgb as unknown as V3),
+            ).toVar();
+            const o = t.add(0.5).add(u.jitter).sub(at0);
+            const d = dot(o, o).toVar();
+            const w = exp(d.mul(-2.3)).toVar();
+            const n = exp(d.mul(ratio.mul(ratio)).mul(-2.3)).toVar();
+            wide.addAssign(s.mul(w));
+            all.addAssign(w);
+            cur.addAssign(s.mul(n));
+            near.addAssign(n);
             m1.addAssign(s);
             m2.addAssign(s.mul(s));
           }
         m1.divAssign(9);
         const sd = sqrt(max(m2.div(9).sub(m1.mul(m1)), vec3(0))).toVar();
 
-        const out = vec3(cur).toVar();
+        wide.divAssign(all);
+        cur.assign(mix(wide, cur.div(near), clamp(near.mul(4), 0, 1)));
+
+        const out = vec3(wide).toVar();
         const ok = u.history
           .greaterThan(0.5)
           .and(clip.w.greaterThan(0))
@@ -759,8 +784,11 @@ export class RealPasses {
             )
             .toVar();
           const moved = length(uv.sub(was).mul(size));
-          const share = mix(0.1, 0.25, clamp(moved.div(30), 0, 1));
-          out.assign(mix(cur, held, same.mul(float(1).sub(share))));
+          // (a frame that has no sample near this pixel says little about it)
+          const share = mix(0.1, 0.25, clamp(moved.div(30), 0, 1)).mul(
+            clamp(near, 0.25, 1),
+          );
+          out.assign(mix(wide, mix(cur, held, share.oneMinus()), same));
         });
         const light = max(fromYc(out as unknown as V3), vec3(0)).toVar();
         return vec4(
@@ -843,8 +871,10 @@ export class RealPasses {
     renderer: unknown,
     src: Texture,
     camera: PerspectiveCamera,
+    drawn: Vector2,
     dt: number,
   ): Texture {
+    this.u.drawn.value.copy(drawn);
     this.move(camera, dt);
     const to = this.history[1 - this.at];
     this.now.value = src;

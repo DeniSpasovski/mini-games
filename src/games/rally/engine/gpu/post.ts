@@ -226,7 +226,8 @@ export class GpuPostFx implements PostEffects {
     const depthTexture = new DepthTexture(1, 1);
     this.scene = new WebGLRenderTarget(1, 1, {
       type: this.display ? UnsignedByteType : HalfFloatType,
-      samples: antialias ? 4 : 0,
+      // (over time every pixel gets its samples: `RealPasses.jitter`)
+      samples: antialias && !((this.opts.real?.taa ?? 0) > 0) ? 4 : 0,
       depthTexture,
     });
     if (this.display) {
@@ -280,8 +281,8 @@ export class GpuPostFx implements PostEffects {
     const { u } = this;
     const scene = mapFor(this.scene.texture);
     const ao = mapFor(this.occlusion.texture);
-    const occluded = () =>
-      mix(1, ao.sample(screenUV).level(0).r, u.ao) as unknown as F;
+    const occluded = (uv: unknown) =>
+      mix(1, ao.sample(uv).level(0).r, u.ao) as unknown as F;
 
     const sharp = () =>
       upscaled(
@@ -290,10 +291,14 @@ export class GpuPostFx implements PostEffects {
         u.drawn as unknown as V2,
       );
 
+    // (with anti-aliasing over time the picture stays at the size it is drawn: `resolve` makes the whole one of it)
+    const small = !!this.real?.temporal;
     const first = Fn(() => {
-      const uv = min(screenUV.mul(u.drawn), u.drawn.sub(0.5)).div(u.size);
+      const uv = small
+        ? screenUV
+        : min(screenUV.mul(u.drawn), u.drawn.sub(0.5)).div(u.size);
       const c = scene.sample(uv).level(0).rgb.toVar();
-      if (this.display)
+      if (this.display && !small)
         If(u.drawn.x.lessThan(u.size.x), () => {
           c.assign(sharp());
         });
@@ -325,11 +330,13 @@ export class GpuPostFx implements PostEffects {
           c.assign(estimate(c as unknown as V3));
         });
       }
-      const lit = c.mul(occluded()) as unknown as V3;
+      const whole = small ? screenUV.mul(u.size).div(u.drawn) : screenUV;
+      const lit = c.mul(occluded(whole)) as unknown as V3;
       return vec4(
-        ((this.real?.composite(lit) ?? lit) as unknown as typeof c).mul(
-          u.weight,
-        ),
+        (
+          (this.real?.composite(lit, whole as unknown as V2) ??
+            lit) as unknown as typeof c
+        ).mul(u.weight),
         1,
       );
     })();
@@ -460,7 +467,7 @@ export class GpuPostFx implements PostEffects {
         Fn(() => {
           const c = this.mean.sample(screenUV).level(0).rgb.toVar();
           if (this.display) c.assign(estimate(clamp(c, 0, 1) as unknown as V3));
-          return vec4(c.mul(occluded()), 1);
+          return vec4(c.mul(occluded(screenUV)), 1);
         })(),
       ),
       lens: this.lensPass(),
@@ -866,12 +873,16 @@ export class GpuPostFx implements PostEffects {
     if (many) {
       this.mean.value = this.shutterMean!.texture;
       p.shutterOut.render(r, this.a);
+    } else if (real?.temporal) {
+      this.a.viewport.set(0, 0, dw, dh);
+      p.first.render(r, this.a);
+      this.a.viewport.set(0, 0, this.a.width, this.a.height);
     } else p.first.render(r, this.a);
 
     const { photo } = o;
     let src: Texture = this.a.texture;
     if (real?.temporal && !many)
-      src = real.resolve(r, src, this.camera, this.dt);
+      src = real.resolve(r, src, this.camera, u.drawn.value, this.dt);
     else real?.reset();
     u.sharpen.value = real?.temporal && !many ? 0.25 : 0;
     if (o.motion > 0 && !photo) {
