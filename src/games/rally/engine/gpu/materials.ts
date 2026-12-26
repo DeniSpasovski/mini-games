@@ -41,7 +41,9 @@ import {
   forestShare,
   RallyEnvironmentNode,
   gridShare,
+  lampHooks,
   lightEnd,
+  plantLamp,
   skyOf,
 } from './lights';
 import { depthPush, farForest, horizon } from './backdrop';
@@ -312,6 +314,10 @@ export class RallyNodeLibrary extends StandardNodeLibrary {
       (src as { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial
     )
       groundCard(node);
+    if (card)
+      after(node, 'setupDiffuseColor', (b) => {
+        lampHooks.set(b.material!, plantLamp(positionWorld as unknown as V3));
+      });
     worldShading(node, cast);
     if (recipe) recipe.apply(node, src, named.data);
     for (const { kind, data } of named?.more ?? []) {

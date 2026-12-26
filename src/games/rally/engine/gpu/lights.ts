@@ -22,6 +22,7 @@ import {
   lightShadowMatrix,
   max,
   mix,
+  normalize,
   normalView,
   normalWorld,
   positionViewDirection,
@@ -36,7 +37,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { GROUND_AO_STRENGTH } from '../ground-ao';
-import { skyGridCompiled } from '../world-shading';
+import { LAMP_PLANT, LAMP_THROUGH, skyGridCompiled } from '../world-shading';
 import {
   canopyDark,
   cloudShadow,
@@ -131,6 +132,17 @@ export interface LampHooks {
   light: (toLamp: V3, lamp: V3) => F;
 }
 export const lampHooks = new WeakMap<object, LampHooks>();
+
+/** Upright plants at `at` in a lamp's light (`wsLampPlant`). */
+export const plantLamp = (at: V3): LampHooks => ({
+  at,
+  light: (_toLamp, lamp) => {
+    const a = normalize(lamp.xz.sub(at.xz));
+    const eye = normalize(cameraPosition.xz.sub(at.xz));
+    const same = dot(a, eye).mul(0.5).add(0.5).toVar();
+    return mix(LAMP_THROUGH, 1, same.mul(same)).mul(LAMP_PLANT) as unknown as F;
+  },
+});
 
 /** The sun: clouds, hills, roofs, the near and far shadow maps, the baked canopy past them. */
 export class RallySunLightNode extends DirectionalLightNode {

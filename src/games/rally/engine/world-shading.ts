@@ -386,6 +386,9 @@ export function groundLitCard(
       '#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n\tnormal = normalize( vNormal );',
     );
+    // (the turf lies on its ground like a carpet)
+    if (key !== 'turf-shell')
+      shader.fragmentShader = `#define WS_LAMP_PLANT\n${shader.fragmentShader}`;
     if (!lambert) {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <lights_fragment_end>',
@@ -1366,6 +1369,13 @@ export const LAMP_RELIEF = 0.4;
  * (Level gravel far off, which the light barely grazes, gets more of it too.)
  */
 export const LAMP_EDGE = 0.05;
+/**
+ * A plant's normal is the ground's (its sun is the meadow's), which a lamp's level light only grazes: its stems and leaves
+ * stand upright and take it on their sides. This cosine, seen from the lamp's side, less what the ones before them take.
+ */
+export const LAMP_PLANT = 0.16;
+/** ... and the share of it that comes through them, seen from the far side. */
+export const LAMP_THROUGH = 0.2;
 const LOW_BEAM_PARS = /* glsl */ `
 uniform vec3 wsCarUp;
 uniform vec3 wsHeadCentre;
@@ -1418,6 +1428,14 @@ float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, co
 vec3 wsLampTurn( const in vec3 l, const in vec3 n, const in float k ) {
 	vec3 t = l - n * dot( n, l );
 	return n * k + t * sqrt( max( 1.0 - k * k, 0.0 ) / max( dot( t, t ), 1e-6 ) );
+}
+// Seen from the lamp's side a plant shows its lit half, from the other side its dark one.
+float wsLampPlant( const in vec3 l, const in vec3 toEye ) {
+	vec3 up = viewMatrix[ 1 ].xyz;
+	vec3 a = l - up * dot( l, up );
+	vec3 b = toEye - up * dot( toEye, up );
+	float same = 0.5 + 0.5 * dot( a, b ) * inversesqrt( max( dot( a, a ) * dot( b, b ), 1e-8 ) );
+	return ${LAMP_PLANT.toFixed(2)} * mix( ${LAMP_THROUGH.toFixed(2)}, 1.0, same * same );
 }
 vec3 wsLampRelief( const in vec3 l, const in vec3 n, const in vec3 level ) {
 	float d = dot( n, l );
@@ -2406,7 +2424,12 @@ function install(): void {
     spotInfo,
     `${spotInfo}
 		wsLowBeam( spotLight, geometryPosition, directLight );
-		#ifdef WS_LAMP_RELIEF
+		#if defined( WS_LAMP_PLANT )
+		if ( directLight.visible && spotLight.distance >= 20.0 ) {
+			directLight.color *= wsLampPlant( directLight.direction, geometryViewDir );
+			directLight.direction = geometryNormal;
+		}
+		#elif defined( WS_LAMP_RELIEF )
 		if ( directLight.visible && spotLight.distance >= 20.0 ) directLight.direction = wsLampRelief( directLight.direction, geometryNormal, nonPerturbedNormal );
 		#endif`,
   );

@@ -33,10 +33,11 @@ describe('headlights', () => {
     expect(s.some((l) => l.castShadow)).toBe(false);
   });
 
-  test('relief: the lamp direction is turned after the beam, before the light is added (WebGL)', () => {
+  test('relief and plants: the lamp direction is turned after the beam, before the light is added (WebGL)', () => {
     const c = ShaderChunk.lights_fragment_begin;
     const order = [
       'wsLowBeam( spotLight',
+      'wsLampPlant( directLight',
       'wsLampRelief( directLight',
       'RE_Direct( directLight',
     ].map((s) => c.indexOf(s, c.indexOf('getSpotLightInfo(')));

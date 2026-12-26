@@ -46,6 +46,7 @@ import {
   positionGeometry,
   positionLocal,
   positionWorld,
+  property,
   screenCoordinate,
   sin,
   smoothstep,
@@ -61,6 +62,7 @@ import {
 import type { PlantLook } from '../../world/shader-plants';
 import { after } from '../../../../shared/gpu/hooks';
 import { before } from '../../../../shared/gpu/instancing';
+import { lampHooks, plantLamp } from './lights';
 import { raw } from './output';
 import { patchAt, toneAt } from './sward';
 import { cells, four } from './turf';
@@ -90,6 +92,9 @@ const STEPS_INSIDE = 160;
 const REACH = 30;
 /** Roots stand this deep in the drawn ground (m), which hides their ends: no foot shows over it. */
 const ROOT = 0.03;
+
+/** Where the stem met stands. */
+const metAt = property('vec3', 'plantMet');
 
 /** The bits of a cell's two numbers, well mixed. */
 const mixed = (cell: V2) => {
@@ -827,7 +832,8 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
   };
   const edge = uniformOf(d.uniforms.uPlStems, 'vec2');
 
-  after(node, 'setupDiffuseColor', () => {
+  after(node, 'setupDiffuseColor', (b) => {
+    lampHooks.set(b.material!, plantLamp(metAt as unknown as V3));
     const ray = rayOf(d);
     const { p, v, lift, left } = ray;
     const hitAt = float(-1).toVar();
@@ -1048,6 +1054,7 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
       });
     });
     Discard(hitAt.lessThan(0));
+    metAt.assign(p.add(v.mul(hitAt)));
     // The meadow's drifts, as the grass further out has them.
     If(meadow.greaterThan(0.5), () => {
       const at = p.xz as unknown as V2;
