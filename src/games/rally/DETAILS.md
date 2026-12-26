@@ -265,7 +265,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   (`lightNeed` from the sun height: off by day, ~0.6 at the 17:30 evening, 1 at night; scales lamps, beam, cones and dust glow):
   `CarModel.setLamps(level)` and `game/headlights.ts` (`CarDef.headlights`: strength, colour and beam shape per car) add a low-beam
   spot (one per lamp in rain / fog), a wide spill spot and two soft beam cones; dust, spray and haze glow inside the beam
-  (`ParticleSystem.setHeadlight`). Only one low beam and the moon cast shadows, on high quality. In rain / fog by day (`lightNeed`
+  (`ParticleSystem.setHeadlight`). Ground relief and plants in it: `LAMP_*`. Only one low beam and the moon cast shadows, on high quality. In rain / fog by day (`lightNeed`
   under `BEAM_MIN_NEED`, `rally-game.ts`) the lamps glow near full (`WEATHER_LAMPS`) with only the two unshadowed low beams (no spill,
   cones, street lamps or pools: they read as smears in daylight). Head lamps (`part-materials.ts` `headLamp`) are nearly dark with the
   lights off and get a halo in the beam colour when on (`LampHalos`); the beam starts at the model's own lamps (`CarModel.onHeadlamps`
