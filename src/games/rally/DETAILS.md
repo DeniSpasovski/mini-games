@@ -272,7 +272,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   -> `Headlights.moveTo`) and its cones fade when seen from in front. Road side (`engine/night-glow.ts`, shared `ws*` uniforms):
   marker-post reflectors and chevron boards light up in the car's beam (`retro`), street lamp lenses glow with `lightNeed` and
   `world/lamp-pools.ts` lays a soft pool under each lamp, draped over the ground. High quality adds bloom (`engine/post-fx.ts`;
-  lenses and reflectors are emissive well over its threshold). There is no high / low beam key.
+  lenses and reflectors are emissive well over its threshold).
 - **Post effects (High):** `engine/post-fx.ts`, options **Bloom** (off / soft / strong, default off, `BLOOM_MIX` in `game/settings.ts`) and
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture: off, the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
@@ -291,9 +291,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
   console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
   render: a pixel's path comes from its depth and the camera's last two poses; the car is drawn once more, depth only, and
-  takes its own path (sharp in the chase and in-car views, streaked past a camera that stands still). Its wheels turn on
+  takes its own path. Its wheels turn on
   top of that (`CarModel.motionSpin`, `setWheelTurn`: tyres and rims are flagged in the same mask and go round their axle
-  by the wheel's speed; calipers and discs stand), so spokes, sidewall print and tread streak round the hub. The blur is
+  by the wheel's speed; calipers and discs stand). The blur is
   the tile filter of McGuire 2012 with the own-path samples and direction weights of Guertin 2014; the car and the world
   only mix where one is clearly in front of the other. In the in-car views the car's own glass leaves the depth to the
   world (`CarModel.setGlassDepth`). Not tracked: other moving things, what draws without depth (dust, rain).
