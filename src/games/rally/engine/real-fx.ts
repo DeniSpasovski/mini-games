@@ -1,13 +1,12 @@
 /**
- * Test flags for the realism effects that only `WebGPURenderer` draws (engine/gpu/post-real.ts), High quality only and
- * off without them. `?real=1` turns all on; each also goes alone, and `0` turns one off again (`?real=1&taa=0`). A
- * number other than 1 is that effect's strength (`?rays=2`).
+ * The realism effects that only `WebGPURenderer` draws (engine/gpu/post-real.ts), on High. To compare: `?real=0` turns all
+ * off, `?taa=0` one of them, `?real=0&taa=1` leaves one; a number other than 1 is that effect's strength (`?rays=2`).
  */
 
 export const REAL_EFFECTS = [
   /** The scene drawn as light and tone mapped after the effects (by day; night already is). */
   'raw',
-  /** Temporal anti-aliasing. */
+  /** Anti-aliasing over time in place of multisampling; a lower render scale is worked up to the full picture by it. */
   'taa',
   /** The exposure follows the picture's brightness, as an onboard camera's does. */
   'autoexp',
@@ -26,7 +25,7 @@ export type RealFx = Record<RealEffect, number>;
 
 export function realFx(search: string): RealFx {
   const p = new URLSearchParams(search);
-  const all = p.get('real') === '1' ? 1 : 0;
+  const all = p.get('real') === '0' ? 0 : 1;
   return Object.fromEntries(
     REAL_EFFECTS.map((name) => {
       const v = p.get(name);
