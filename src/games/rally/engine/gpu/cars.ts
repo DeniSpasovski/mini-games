@@ -43,6 +43,7 @@ import {
   mix,
   modelViewMatrix,
   normalize,
+  normalView,
   normalViewGeometry,
   normalWorldGeometry,
   positionGeometry,
@@ -90,7 +91,7 @@ import {
   plainColour,
 } from '../../../../shared/gpu/hooks';
 import { liveTexture } from '../../../../shared/gpu/shell';
-import { definesOf, lightEnd } from './lights';
+import { definesOf, lampHooks, lightEnd } from './lights';
 import { dye, faceView, wetMore, wrapNormal } from './wet';
 import {
   fogScene,
@@ -1233,9 +1234,10 @@ export class RallySpotLightNode extends SpotLightNode {
     };
     const at = lightPosition(self.light);
     const dir = normalize(at.sub(lightTargetPosition(self.light)));
+    const hooks = b.material && lampHooks.get(b.material);
     const beam = self.colorNode.mul(
       lowBeam(
-        positionWorld,
+        hooks?.at ?? positionWorld,
         at,
         dir,
         vec2(self.coneCosNode, self.penumbraCosNode),
@@ -1243,13 +1245,23 @@ export class RallySpotLightNode extends SpotLightNode {
         self.decayExponentNode,
       ),
     );
+    let to = plain.lightDirection;
+    if (hooks) {
+      // Turned towards or away from the normal, until that gets the light the material asks for.
+      const l = to.toVar() as unknown as V3;
+      const n = normalView as unknown as V3;
+      const k = hooks.light(l, at as unknown as V3).toVar();
+      const t = l.sub(n.mul(dot(n, l))).toVar();
+      to = n
+        .mul(k)
+        .add(
+          t.mul(sqrt(max(inv(k.mul(k)), 0).div(max(dot(t, t), 1e-6)))),
+        ) as unknown as V3;
+    }
+    const tail = self.cutoffDistanceNode.lessThan(20);
     return {
-      lightDirection: plain.lightDirection,
-      lightColor: select(
-        self.cutoffDistanceNode.lessThan(20),
-        plain.lightColor,
-        beam,
-      ),
+      lightDirection: select(tail, plain.lightDirection, to),
+      lightColor: select(tail, plain.lightColor, beam),
     };
   }
 }
