@@ -1,5 +1,6 @@
 import { describe, expect, test } from '@rstest/core';
-import { Group, SpotLight } from 'three';
+import { Group, ShaderChunk, SpotLight } from 'three';
+import '../../src/games/rally/engine/world-shading';
 import { Headlights } from '../../src/games/rally/game/headlights';
 
 const LAMP = { x: 0.6, y: 0.7, z: 2 };
@@ -30,5 +31,17 @@ describe('headlights', () => {
     );
     expect(s.map((l) => l.position.x)).toEqual([-0.6, 0.6]);
     expect(s.some((l) => l.castShadow)).toBe(false);
+  });
+
+  test('relief and plants: the lamp direction is turned after the beam, before the light is added (WebGL)', () => {
+    const c = ShaderChunk.lights_fragment_begin;
+    const order = [
+      'wsLowBeam( spotLight',
+      'wsLampPlant( directLight',
+      'wsLampRelief( directLight',
+      'RE_Direct( directLight',
+    ].map((s) => c.indexOf(s, c.indexOf('getSpotLightInfo(')));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 });
