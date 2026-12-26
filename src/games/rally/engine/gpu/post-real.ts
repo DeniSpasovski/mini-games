@@ -218,12 +218,12 @@ export class RealPasses {
   private get bouncing(): boolean {
     return !this.input.night && this.fx.bounce > 0;
   }
-  /** Anti-aliasing over time is on. */
   /** Every pixel has had all its samples since the last cut or new size (a picture to keep waits for it). */
   get settled(): boolean {
     return !this.temporal || this.taken >= JITTER.length;
   }
 
+  /** Anti-aliasing over time is on. */
   get temporal(): boolean {
     return this.fx.taa > 0;
   }
@@ -290,6 +290,13 @@ export class RealPasses {
     u.bounce.value = on && this.bouncing ? fx.bounce : 0;
     u.camWorld.value.copy(camera.matrixWorld);
     camera.getWorldPosition(u.camPos.value);
+    this.carBox();
+    u.car.value = this.rigid && !this.box.isEmpty() ? 1 : 0;
+    if (this.rigid)
+      u.toCar.value
+        .copy(this.rigid.matrixWorld)
+        .invert()
+        .multiply(camera.matrixWorld);
     if (sun) {
       this.sunDir
         .setFromMatrixPosition(sun.matrixWorld)
@@ -386,6 +393,16 @@ export class RealPasses {
     })() as unknown as V3;
   }
 
+  /** A place in view space lies in the car's box. */
+  private onCar(at: V3) {
+    const { u } = this;
+    const local = u.toCar.mul(vec4(at, 1)).xyz.toVar();
+    return u.car
+      .greaterThan(0.5)
+      .and(local.greaterThan(u.carMin).all())
+      .and(local.lessThan(u.carMax).all());
+  }
+
   /** The view-space normal from the depth: the flatter side across and down. */
   private normal(uv: V2, at: V3): V3 {
     const { view } = this.input;
@@ -417,7 +434,9 @@ export class RealPasses {
         const noise = fract(gradientNoise().add(u.frame.mul(0.618034))).toVar();
 
         const contact = float(1).toVar();
-        If(u.contact.greaterThan(0).and(z.lessThan(CONTACT_FAR)), () => {
+        // (not on the car: its wing and cage, seen past its panels, would stripe them; the shadow map has its shadows)
+        const near = u.contact.greaterThan(0).and(z.lessThan(CONTACT_FAR));
+        If(near.and(this.onCar(at as unknown as V3).not()), () => {
           const n = this.normal(uv, at as unknown as V3).toVar();
           const l = u.sunView;
           If(dot(n, l).greaterThan(0.08), () => {
@@ -674,17 +693,8 @@ export class RealPasses {
         }
         const at = view.place(nuv as unknown as V2, z as unknown as F).toVar();
         const clip = u.reproject.mul(vec4(at, 1)).toVar();
-        If(u.car.greaterThan(0.5), () => {
-          const local = u.toCar.mul(vec4(at, 1)).xyz.toVar();
-          If(
-            local
-              .greaterThan(u.carMin)
-              .all()
-              .and(local.lessThan(u.carMax).all()),
-            () => {
-              clip.assign(u.reprojectCar.mul(vec4(at, 1)));
-            },
-          );
+        If(this.onCar(at as unknown as V3), () => {
+          clip.assign(u.reprojectCar.mul(vec4(at, 1)));
         });
         const was = vec2(
           clip.x.div(clip.w).mul(0.5).add(0.5),
@@ -853,14 +863,9 @@ export class RealPasses {
     u.history.value = last.fresh || cut ? 0 : 1;
     if (cut) this.taken = 0;
     u.reproject.value.multiplyMatrices(last.viewProj, camera.matrixWorld);
-    this.carBox();
     const rigid = this.rigid;
-    u.car.value = rigid && !this.box.isEmpty() ? 1 : 0;
     if (rigid) {
-      u.toCar.value
-        .copy(rigid.matrixWorld)
-        .invert()
-        .multiply(camera.matrixWorld);
+      // (`toCar`: `light`, earlier in the frame)
       u.reprojectCar.value
         .multiplyMatrices(last.viewProj, last.rigid)
         .multiply(u.toCar.value);
