@@ -142,7 +142,6 @@ const BY_MAP: Record<string, TextureId[]> = {
   jackie: [
     'barrier_jersey',
     'chevron',
-    'crosswalk',
     'detail',
     'dirt',
     'facade_brick',
@@ -167,7 +166,6 @@ const BY_MAP: Record<string, TextureId[]> = {
     'road_street4',
     'road_tarmac',
     'rock',
-    'sidewalk',
     'vehicle_decals',
     'water_normal',
   ],

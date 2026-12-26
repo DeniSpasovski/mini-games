@@ -5,6 +5,7 @@ import type { GearingId } from '../../physics/types';
 import type { SurfaceId } from '../../physics/surfaces';
 import type { TyreId } from '../../physics/tyres';
 import type { Season } from '../../season';
+import type { PavingId } from '../../engine/paving';
 import type { NetworkDef } from '../../world/v2/types';
 
 /**
@@ -1168,6 +1169,11 @@ export interface RoadDef {
    * they lay soft blotches on the tarmac with no crown to match. The terrain and verges keep them. Default false.
    */
   noCanopyShade?: boolean;
+  /**
+   * Paving scans in place of the drawn street / parkway asphalt, sidewalk, road paint and crossings, with repair
+   * patches, manholes and potholes on the network's roads (engine/paving.ts). Default: the drawn tiles.
+   */
+  paving?: PavingId;
   /**
    * Fallen litter on the paved and gravel roads under the crowns (world/road-litter.ts): `amount` scales it (default
    * 1; past 2.5 it is also gathered from the woods ~25 m round); `climb` ramps it to `climb.amount` over `rise` metres

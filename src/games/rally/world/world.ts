@@ -8,6 +8,7 @@ import {
 import { hash3, hashString, Rng } from '../../../shared/rng';
 import { mapSeason } from '../maps/shared/climate';
 import { setPackSeason } from '../assets/builders/tree-packs';
+import { setMapPaving } from '../engine/paving';
 import { setRoadCanopy, setRoadTone } from '../engine/road-surface';
 import type {
   BarrierRule,
@@ -434,6 +435,7 @@ export class World implements GroundProvider {
     setPackSeason(mapSeason(map.environment));
     setRoadTone(map.road.tone ?? 1);
     setRoadCanopy(!map.road.noCanopyShade);
+    setMapPaving(map.road.paving);
     setRoadLitter(
       map.road.roadLitter,
       this.roadSpawn(this.stage.start).position.y,
