@@ -3,7 +3,7 @@
 usage: python3 -I scripts/ground/bake.py <dir with <id>/<id>_diff_1k.jpg (+ _nor_gl_1k.jpg, _rough_1k.jpg)> [out dir [tile names]]
 (the scans live in sources/rally/polyhaven/<id>/; a flat dir with <id>_diff_1k.jpg or <id>.jpg works too)
 
-One 512 px tile per layer, the whole scan (its size in metres is `SCAN` in engine/ground-textures.ts). The meadow tiles
+Two tiles per layer, `<name>.webp` of 512 px (Medium, Low) and `<name>.1024.webp` (High: the scan's own size), the whole scan (its size in metres is `SCAN` in engine/ground-textures.ts). The meadow tiles
 are only a luminance / structure source: the terrain shader tints them to the season's grass colour, so they are
 normalised to one mean brightness and keep a good part of their own colour (straw, green and soil specks: the shader's
 tint scales it, it does not repaint it); soil, gravel, rock and leaves keep their own colour.
@@ -13,8 +13,8 @@ quality 50: ~0.01 off, a quarter smaller than lossless): the scan's own pattern 
 between them) moved to the flat terrain's mean (`ROUGH`): the scans' raw values (dry soil 0.5) read as wet plastic
 under a low sun, and any lower mean makes the near ground darker than the far.
 
-With the scan's OpenGL normal map (`<id>_nor_gl_1k.jpg`), each tile also gets `<name>_n.webp`: its normals at the same
-512 px as two grey halves side by side (x left, y right; z is rebuilt by the shader). Grey, because lossy WebP keeps
+With the scan's OpenGL normal map (`<id>_nor_gl_1k.jpg`), each tile also gets `<name>_n.webp`: its normals at 512 px
+(for High too: the relief fades out near the car, 1024 px would be 9 MB more) as two grey halves side by side (x left, y right; z is rebuilt by the shader). Grey, because lossy WebP keeps
 luma at full resolution but halves red / green (4:2:0): an RGB normal tile at q85 was ~8-12 degrees off on gravel and
 soil (p99 30-40), the grey pair at q90 ~1.2 (p99 3), at a third of a lossless tile's size.
 """
@@ -24,7 +24,8 @@ import sys
 import numpy as np
 from PIL import Image
 
-SZ = 512
+SIZES = (512, 1024)
+SZ = SIZES[0]
 LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 # Colour of the old procedural meadow tile relative to its luminance (linear): the meadow scans take it, so every map's
 # `groundTint` (chosen against that tile) keeps its look; the scans bring the structure.
@@ -114,6 +115,12 @@ def lin_to_srgb(a):
 
 
 def main():
+    global SZ
+    for SZ in SIZES:
+        bake('' if SZ == SIZES[0] else f'.{SZ}')
+
+
+def bake(suffix):
     src = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else 'src/games/rally/engine/ground'
     os.makedirs(out, exist_ok=True)
@@ -144,11 +151,11 @@ def main():
         rough = find(src, pid, 'rough', False)
         if rough:
             rgba = np.dstack([rgb, roughness(rough, *ROUGH[name])])
-            Image.fromarray(rgba, 'RGBA').save(os.path.join(out, f'{name}.webp'), quality=80, alpha_quality=50, method=6)
+            Image.fromarray(rgba, 'RGBA').save(os.path.join(out, f'{name}{suffix}.webp'), quality=80, alpha_quality=50, method=6)
         else:
-            Image.fromarray(rgb).save(os.path.join(out, f'{name}.webp'), quality=80, method=6)
+            Image.fromarray(rgb).save(os.path.join(out, f'{name}{suffix}.webp'), quality=80, method=6)
         print(name, pid, round(float((srgb_to_lin(a) * LUMA).sum(2).mean()), 3), 'rough' if rough else 'no rough')
-        nor = find(src, pid, 'nor_gl', False)
+        nor = None if suffix else find(src, pid, 'nor_gl', False)
         if nor:
             n = np.asarray(Image.open(nor).convert('RGB').resize((SZ, SZ), Image.LANCZOS)).astype(np.float32) / 255 * 2 - 1
             n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
