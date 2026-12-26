@@ -123,6 +123,15 @@ export interface SunHooks {
 }
 export const sunHooks = new WeakMap<object, SunHooks>();
 
+/** What a material does with the lamps' light (engine/gpu/cars.ts `RallySpotLightNode`), by the builder's material: its source. */
+export interface LampHooks {
+  /** Where the surface really is (world), if not where its mesh is. */
+  at?: V3;
+  /** The light its normal gets (a cosine), from the direction to the lamp (view space) and the lamp (world). */
+  light: (toLamp: V3, lamp: V3) => F;
+}
+export const lampHooks = new WeakMap<object, LampHooks>();
+
 /** The sun: clouds, hills, roofs, the near and far shadow maps, the baked canopy past them. */
 export class RallySunLightNode extends DirectionalLightNode {
   static get type() {

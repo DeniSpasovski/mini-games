@@ -1355,6 +1355,17 @@ export const LOW_BEAM = {
   /** Light on a surface (m): never more than the beam gives straight ahead at this distance. */
   clamp: 4,
 };
+/**
+ * A lamp's light runs almost flat along the ground: there a relief of a few degrees turns half the pixels away from it, black
+ * next to twice as bright. A pixel's ground has faces both ways, so the relief changes the lamp's light by this share at most.
+ * (The 5 m tail lamps keep three's own light: they shine down from above their patch.)
+ */
+export const LAMP_RELIEF = 0.4;
+/**
+ * Rough ground turned just past a lamp still has faces in its light: its shading ends over about this cosine, not in a line.
+ * (Level gravel far off, which the light barely grazes, gets more of it too.)
+ */
+export const LAMP_EDGE = 0.05;
 const LOW_BEAM_PARS = /* glsl */ `
 uniform vec3 wsCarUp;
 uniform vec3 wsHeadCentre;
@@ -1402,6 +1413,18 @@ float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, co
 	// centred light's angles are far off the real lamp's, and the lens's edge sends nothing down onto the bumper)
 	return smoothstep( 0.08, 0.25, dot( v, - s.direction ) ) * getSpotAttenuation( s.coneCos, s.penumbraCos, dot( L / d, s.direction ) ) * getDistanceAttenuation( d, s.distance, s.decay ) * d * d / ( d * d + lens.x * lens.y )
 		* wsBeamShape( dot( normalize( v ), ry ), soft );
+}
+// The direction to a lamp, turned towards or away from the normal until that gets the cosine k.
+vec3 wsLampTurn( const in vec3 l, const in vec3 n, const in float k ) {
+	vec3 t = l - n * dot( n, l );
+	return n * k + t * sqrt( max( 1.0 - k * k, 0.0 ) / max( dot( t, t ), 1e-6 ) );
+}
+vec3 wsLampRelief( const in vec3 l, const in vec3 n, const in vec3 level ) {
+	float d = dot( n, l );
+	float f = dot( level, l );
+	float lit = 0.5 * ( f + sqrt( f * f + ${(LAMP_EDGE * LAMP_EDGE).toFixed(6)} ) );
+	float off = ( d - f ) / ( ${LAMP_RELIEF.toFixed(2)} * lit );
+	return wsLampTurn( l, n, lit + ( d - f ) / sqrt( 1.0 + off * off ) );
 }
 void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	if ( s.distance < 20.0 ) return;
@@ -2381,7 +2404,11 @@ function install(): void {
     );
   chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
     spotInfo,
-    `${spotInfo}\n\t\twsLowBeam( spotLight, geometryPosition, directLight );`,
+    `${spotInfo}
+		wsLowBeam( spotLight, geometryPosition, directLight );
+		#ifdef WS_LAMP_RELIEF
+		if ( directLight.visible && spotLight.distance >= 20.0 ) directLight.direction = wsLampRelief( directLight.direction, geometryNormal, nonPerturbedNormal );
+		#endif`,
   );
   // ... and a spot light that lights nothing here skips the BRDF.
   const spotAt = chunks.lights_fragment_begin.indexOf(spotInfo);
