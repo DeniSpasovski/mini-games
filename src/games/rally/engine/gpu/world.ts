@@ -807,8 +807,8 @@ export const applyTreeLook = (color: V3): V3 =>
     const c = vec3(color).toVar();
     const l = dot(c, vec3(0.2126, 0.7152, 0.0722)).toVar();
     const sun = smoothstep(
-      0.025,
-      0.3,
+      look(treeLook.sunFrom, 'float'),
+      look(treeLook.sunTo, 'float'),
       l.mul(toneMappingExposure as unknown as F),
     ).toVar();
     const red = c.r.div(max(c.g, 1e-5));
