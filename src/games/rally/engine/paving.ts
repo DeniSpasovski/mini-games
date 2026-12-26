@@ -1,7 +1,7 @@
 /**
  * A map's own paving scans (`RoadDef.paving`): image tiles that stand for the drawn `asphalt_street`,
  * `asphalt_parkway`, `sidewalk`, `road_paint` and `crosswalk` textures (textures.ts `getTexture`), and the atlas of
- * street wear with its roughness (world/v2/mesh-wear.ts). Baked from ambientCG scans by scripts/asphalt/bake-ambientcg.py. Other maps
+ * street wear (world/v2/mesh-wear.ts). Baked from ambientCG scans by scripts/asphalt/bake-ambientcg.py. Other maps
  * keep the drawn tiles.
  */
 import crosswalkUrl from './paving/nyc/crosswalk.webp';
