@@ -103,7 +103,7 @@ export interface Fogged {
   depth?: F;
   /** Dust: its fog is laid before the tone mapping. */
   first?: boolean;
-  /** A plant, or land that can be green: `?plants=1` takes colour off it (`applyPlants`). A tree's leaves: `applyTreeLook`. */
+  /** A plant, or land that can be green: colour comes off it (`applyPlants`). A tree's leaves: `applyTreeLook`. */
   plant?: 'leaf' | 'land' | 'tree';
 }
 
