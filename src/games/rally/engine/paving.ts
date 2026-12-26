@@ -10,7 +10,6 @@ import parkwayUrl from './paving/nyc/parkway.webp';
 import sidewalkUrl from './paving/nyc/sidewalk.webp';
 import streetUrl from './paving/nyc/street.webp';
 import wearUrl from './paving/nyc/wear.webp';
-import wearRoughUrl from './paving/nyc/wear-rough.webp';
 
 export type PavingId = 'nyc';
 
@@ -31,7 +30,6 @@ const SETS: Record<PavingId, Partial<Record<string, PavingImage>>> = {
     road_paint: img(paintUrl, 64, 1024),
     crosswalk: img(crosswalkUrl, 512, 256),
     street_wear: img(wearUrl, 2048, 1536),
-    street_wear_rough: img(wearRoughUrl, 1024, 768),
   },
 };
 

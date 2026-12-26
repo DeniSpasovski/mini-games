@@ -168,11 +168,6 @@ export function wearTexture(): Texture | undefined {
   // (nothing is drawn until it decodes, not grey blocks)
   return image && scanTexture('street_wear', image, 'transparent');
 }
-/** The atlas's roughness (grey): its tar shines, the rest is matte. */
-export function wearRoughTexture(): Texture | undefined {
-  const image = pavingImage('street_wear_rough');
-  return image && scanTexture('street_wear_rough', image, '#d6d6d6', false);
-}
 
 export function getTexture(id: TextureId): Texture {
   const image = pavingImage(id);

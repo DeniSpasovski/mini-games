@@ -12,7 +12,6 @@ const FILES = {
   road_paint: 'paint',
   crosswalk: 'crosswalk',
   street_wear: 'wear',
-  street_wear_rough: 'wear-rough',
 };
 
 /** [width, height] from a WebP's header (lossy, lossless or extended). */

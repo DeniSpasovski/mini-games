@@ -1,7 +1,7 @@
 """
 Bake The Jackie's paving (engine/paving/nyc/*.webp) from ambientCG (CC0) scans: street and parkway asphalt, sidewalk
 flags, worn road paint, zebra crossing, and the atlas of street wear (repair patches, manhole, utility hatch, potholes,
-spalls, squiggly crack sealing, and its roughness) that world/v2/mesh-wear.ts lays on the roads.
+spalls, squiggly crack sealing) that world/v2/mesh-wear.ts lays on the roads.
 
 usage: python3 -I scripts/asphalt/bake-ambientcg.py [dir with <id>/<id>_1K-JPG_<map>.jpg] [out dir]
 
@@ -207,8 +207,8 @@ def paint():
 
 
 # The wear atlas: 4 x 3 cells of 512 px (world/v2/mesh-wear.ts `CELL` names them in this order).
-# Its roughness (half size, grey): the tar shines, the rest is as dull as the road.
-MATTE = 214
+
+
 def cell_rgba(rgb, alpha):
     """Fit a cut-out (rgb, alpha 0..255) into a 512 cell, stretched to it, with an empty 4 px rim."""
     im = Image.fromarray(np.dstack([rgb, alpha]).clip(0, 255).astype(np.uint8), 'RGBA').resize((504, 504), Image.LANCZOS)
@@ -318,8 +318,8 @@ def grain(w, h, px):
 
 
 def sealant(w, h, new, old, fade_x, fade_y, seed):
-    """A cell of crack sealing on a w x h canvas with about the same mm per px both ways, and its roughness: `new` and
-    `old` = (points, width) lines. New tar (NYC's hot-poured rubber sealant) is a smooth black bead that mirrors the sky,
+    """A cell of crack sealing on a w x h canvas with about the same mm per px both ways: `new` and `old` =
+    (points, width) lines. New tar (NYC's hot-poured rubber sealant) is a smooth bead gone from black to a dark slate,
     with a grainy dark film beside it; old tar is a dull slate grey, spread wider and
     flaked away at its edges, also left beside every new bead."""
     r = np.random.default_rng(seed)
@@ -336,17 +336,14 @@ def sealant(w, h, new, old, fade_x, fade_y, seed):
     a = bead * 0.97 + np.maximum(worn * 0.82, film * 0.8) * (1 - bead)
     a *= np.clip(np.minimum(np.arange(h), h - 1 - np.arange(h)) / fade_y, 0, 1)[:, None]
     a *= np.clip(np.minimum(np.arange(w), w - 1 - np.arange(w)) / fade_x, 0, 1)[None, :]
-    fresh = np.array((28, 27, 28), np.float32) + (grain(w, h, 30) - 0.5)[..., None] * 10
-    dull = np.array((64, 65, 68), np.float32) + (grain(w, h, 11) - 0.5)[..., None] * 34
+    fresh = np.array((52, 52, 52), np.float32) + (grain(w, h, 30) - 0.5)[..., None] * 10
+    dull = np.array((66, 66, 65), np.float32) + (grain(w, h, 11) - 0.5)[..., None] * 34
     dull = dull * (1 - film[..., None] * 0.35)
     rgb = dull * (1 - bead[..., None]) + fresh * bead[..., None]
-    rough = 255 * (0.85 - 0.6 * np.clip(bead * 1.3, 0, 1))
     im = Image.fromarray(np.dstack([rgb, a * 255]).clip(0, 255).astype(np.uint8), 'RGBA').resize((504, 504), Image.LANCZOS)
     out = Image.new('RGBA', (512, 512), (0, 0, 0, 0))
     out.paste(im, (4, 4))
-    gloss = Image.new('L', (512, 512), MATTE)
-    gloss.paste(Image.fromarray(rough.astype(np.uint8), 'L').resize((504, 504), Image.LANCZOS), (4, 4))
-    return np.asarray(out, np.float32), np.asarray(gloss, np.float32)
+    return np.asarray(out, np.float32)
 
 
 def braid(seed, old_only=False):
@@ -407,16 +404,10 @@ def wear_atlas():
         cross(29, old_only=True),
     ]
     atlas = np.zeros((1536, 2048, 4), np.float32)
-    rough = np.full((1536, 2048), MATTE, np.float32)
     for i, c in enumerate(cells):
         x, y = (i % 4) * 512, (i // 4) * 512
-        # (the crack sealing comes with its own roughness)
-        c, gloss = c if isinstance(c, tuple) else (c, MATTE)
         atlas[y:y + 512, x:x + 512] = c
-        rough[y:y + 512, x:x + 512] = gloss
     save(atlas, 'wear', 'RGBA', 84)
-    half = Image.fromarray(rough.astype(np.uint8), 'L').resize((1024, 768), Image.LANCZOS)
-    save(np.asarray(half.convert('RGB')), 'wear-rough')
 
 
 streets()
