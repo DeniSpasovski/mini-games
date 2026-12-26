@@ -52,6 +52,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { treeLook } from './look';
 import { bayer8 } from '../../../../shared/gpu/hooks';
 import {
   lightEnd,
@@ -61,7 +62,7 @@ import {
   type WorldLight,
 } from '../../engine/gpu/lights';
 import { dressNode } from '../../engine/gpu/materials';
-import { ws } from '../../engine/gpu/world';
+import { uniformOf, ws } from '../../engine/gpu/world';
 import { worldUniforms } from '../../engine/world-shading';
 import type { BarkScan, BarkTexture } from '../species';
 import { ALPHA_TEST, CLUSTER_COLS, CLUSTER_ROWS, styleKind } from '../leaftex';
@@ -75,6 +76,8 @@ import {
   CLUMP_FADE,
   CROWN_EXIT,
   CROWN_EXTINCTION,
+  CROWN_OPEN,
+  LEAF_COVER,
   DAPPLE_FADE,
   DAPPLE_MIX,
   DAPPLE_SHADE,
@@ -378,8 +381,6 @@ const DAPPLE_SKY = 0.5;
 const TREE_BARK_SHEEN = 0.35;
 /** `defines.RALLY_FOLIAGE`: light through the leaves. */
 const THROUGH = 0.45;
-/** A leaf's shine: 4 % reflected in a lobe this broad (more washes a sunlit crown out to white). */
-const SHINE = 0.01;
 /** A leaf passes little blue. */
 const YELLOW = vec3(1, 1, 0.3);
 
@@ -412,7 +413,8 @@ const leafSun = (s: LeafSurface): SunHooks => ({
     const fwd: N = saturate(
       dot((positionViewDirection as N).negate(), direction),
     ).pow(4);
-    const through: N = probe ? ws.leafThru.mul(THROUGH) : float(THROUGH);
+    const thru: N = uniformOf(treeLook.through, 'float');
+    const through: N = probe ? ws.leafThru.mul(thru) : thru;
     const half: N = normalize((direction as N).add(positionViewDirection));
     const glint: N = saturate(dot(normalView, half)).pow(4);
     const out = light.directDiffuse as N;
@@ -430,7 +432,7 @@ const leafSun = (s: LeafSurface): SunHooks => ({
     out.addAssign(
       c
         .mul(mix(vec3(1), albedo.div(max(albedo.g, 1e-3)), 0.7))
-        .mul(glint.mul(saturate(nl)).mul(SHINE)),
+        .mul(glint.mul(saturate(nl)).mul(uniformOf(treeLook.shine, 'float'))),
     );
     // In the crown's shadow a leaf still gets sun through and off the leaves round it.
     const t: N = probe ? s.selfT.mul(mix(ws.leafSun, 1, s.selfT)) : s.selfT;
@@ -689,6 +691,8 @@ function leafPosition(source: Source, lit: boolean, shape: Shape = buffers): N {
       .mul(t.scale)
       .mul(smoothstep(rank, rank.add(0.08), t.keep.mul(1.08)))
       .mul(max(t.keep, 1e-3).inverseSqrt())
+      // (`?leaves=`)
+      .mul(Math.sqrt(LEAF_COVER))
       .toVar();
     If(card.equal(uint(0)), () => {
       centre.addAssign(toCam.mul(size.mul(SPRITE_LIFT)));
@@ -810,6 +814,7 @@ export function leafNode(
       .toVar();
     if (broad(style))
       c.assign(mix(c, mix(c, vec3(dot(c, LUMA)), 0.1).mul(1.2), vSprRight.w));
+    else c.mulAssign(uniformOf(treeLook.needle, 'vec3'));
     return vec4(debugged(c), map.a);
   })() as N;
   m.normalNode = Fn(() => {
@@ -906,7 +911,9 @@ export function crownShadowNode(source: Source): Material {
     U.sunDir.xz.div(max(U.sunDir.y, 0.15)).mul(vWorld.y),
   );
   const leafy: N = vWorld.xz.add(vec2(0.37, 0.61).mul(vWorld.y));
-  const gap: N = (texture(holes, flecks.mul(2.5 / PROXY_HOLE_CELLS)) as N).r;
+  const gap: N = (
+    texture(holes, flecks.mul((CROWN_OPEN ? 3.4 : 2.5) / PROXY_HOLE_CELLS)) as N
+  ).r;
   const hole: N = (texture(holes, leafy.mul(1.7 / PROXY_HOLE_CELLS)) as N).r;
   // Towards its outline, seen from the sun, a crown is single sprays of leaves. Cut on the ground the shadow falls on, so front and
   // back share the holes and they stay where they are, however near the camera is.
@@ -921,7 +928,7 @@ export function crownShadowNode(source: Source): Material {
   );
   const solid: N = select(
     U.gaps.greaterThan(0),
-    gap.lessThanEqual(float(0.86).sub(U.gaps.mul(0.06))),
+    gap.lessThanEqual(float(CROWN_OPEN ? 0.79 : 0.86).sub(U.gaps.mul(0.06))),
     hole.lessThanEqual(PROXY_HOLE_CUT),
   );
   m.maskShadowNode = solid.and(leaves.lessThanEqual(cut)) as N;

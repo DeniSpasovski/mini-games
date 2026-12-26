@@ -33,12 +33,11 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
-- **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators: person / pose / line-up / heads follow; props seed / variant / LOD / instances / gap / wire /
-  bounds / colliders; box buildings Width / Wall height / Depth (`size=width,wall height,depth` in metres; shown with their windows and door); trees seed / variant / instances / season / leaves and a Tree tuning section: leaf cover, sprite size, sparse share / cover, light / clump colour spread, bare - regrown live, in the URL; cars livery number; textures repeat), info, camera and scene; `F6` tree debug views.
+- **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators, props, box buildings `size=w,h,d` in m, trees with live tuning, livery number, texture repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
-  (WebGLRenderer); generated trees as pack trees of the same height (`trees=0` drops them). "Run benchmark" (`run=1`) drives the camera down the
-  road at 90 km/h and reports fps, frame / CPU / GPU ms and draws (`__trialResult`). Own shell, not `viewer-shell.ts`.
+  (WebGLRenderer); generated trees as pack trees as tall (`trees=0`: none). "Run benchmark" (`run=1`) drives the camera down the
+  road at 90 km/h and reports fps, frame / CPU / GPU ms and draws (`__trialResult`). Own shell.
 
 **URL parameters** (any of the play ones skips the menu):
 
@@ -221,13 +220,14 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   (`engine/atmosphere.ts`: Rayleigh, Mie from the map's `turbidity`, ozone, multiple scattering; CPU, once per apply)
   replaces `DAY_LIGHT`, `skyBrightness`, `fogColor` and all of `goldenHour` but its grade.
   - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
-    disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light.
+    disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light. Trials `?skyhue=1`, `?plants=1`.
   - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
     sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
   - Sky light: the env scene as a `SkyProbe` (SH9, `engine/sky-probe.ts`) for every material (Lambert trees, crops, far forest and horizon take
     no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
     `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and
-    navy; the exposure meters against it. Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
+    navy; the exposure meters against it. Trial `?light=2` is a bright, soft, hazy summer day
+    (`LIGHT_2`); the perf panel's "Light" sliders or `?knobs=gain:1.1,mieScale:2` change these (`setLightKnob`). Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
     terms, everything else takes the terrain's sky in view and loses the share the stand of trees round it shuts out
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
     (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
@@ -277,8 +277,10 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   lenses and reflectors are emissive well over its threshold). There is no high / low beam key.
 - **Post effects (High):** `engine/post-fx.ts`, options **Bloom** (off / soft / strong, default off, `BLOOM_MIX` in `game/settings.ts`) and
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
-  estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
-  Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
+  estimate of the finished picture: off, the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
+  Test: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. Trials `?hdr=1` (linear
+  day, `LINEAR_DAY`) and `&shafts=1` (`light-shafts.ts`): WebGL only. WebGPU: `?real=1` (`real-fx.ts`, `gpu/post-real.ts`): linear day, TAA,
+  auto exposure, contact shadow, rays, bounce, lit dust.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
@@ -324,9 +326,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
   around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler, Vodno, Galichica) opens sun flecks
   in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
-  gap goes through the whole crown, small scattered ~0.4 m spots, trees/materials.ts `PROXY_HOLES`), trunk feet
-  (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk
-  baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
+  gap goes through the whole crown, ~0.3 m spots, ragged at the rim, trees/materials.ts `PROXY_HOLES`; `?crowns=0` old;
+  trial `?leaves=<share>`), trunk feet (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
   warming towards the sun, wind, leaf translucency. Custom shaders must call `addWorldUniforms(shader)`. Flag cloth
   (`defines.RALLY_FLAG`: materials `flag` = the printed flag of North Macedonia, texture `flag_mk`; `fan_flag`) turns downwind
   and ripples; print the pattern on the cloth, never lay geometry over it (the wind shader moves vertices, not surfaces).

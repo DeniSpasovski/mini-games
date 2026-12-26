@@ -38,6 +38,7 @@ import {
   mod,
   normalize,
   renderGroup,
+  toneMappingExposure,
   sin,
   smoothstep,
   step,
@@ -49,7 +50,9 @@ import {
   vec2,
   vec3,
   vec4,
+  log2,
 } from 'three/tsl';
+import { treeLook } from '../../trees/gpu/look';
 import {
   GRID_TILES,
   PROBE_CELL,
@@ -57,7 +60,14 @@ import {
   PROBE_LOW,
   TILE_PROBES,
 } from '../../world/sky-bake';
-import { DRY_ZONES, PORTAL_LIGHT, worldUniforms } from '../world-shading';
+import {
+  DRY_ZONES,
+  PORTAL_LIGHT,
+  worldUniforms,
+  PLANT_FROM,
+  PLANT_LEAF_COLOUR,
+  PLANT_STEP,
+} from '../world-shading';
 
 /**
  * The shared world shading (engine/world-shading.ts) for `WebGPURenderer`: the same terms as node functions, on the same
@@ -127,6 +137,9 @@ export const ws = {
   leafSun: f('wsLeafSun'),
   leafThru: f('wsLeafThru'),
   leafLit: f('wsLeafLit'),
+  plant: f('wsPlant'),
+  plantKeep: v4('wsPlantKeep'),
+  plantLight: f('wsPlantLight'),
   terrainMap: v4('wsTerrainMap'),
   terrainK: v3('wsTerrainK'),
   shadowBox: v4('wsShadowBox'),
@@ -782,6 +795,99 @@ export const fogScene = {
     value: Color;
   },
 };
+
+const look = <T extends 'float' | 'vec3'>(u: { value: unknown }, type: T) =>
+  uniformOf(u, type as 'float');
+/**
+ * The trees' leaf colour (trees/gpu/look.ts), on the leaf's own light before the haze. Only what is green changes:
+ * autumn's yellow and red stay.
+ */
+export const applyTreeLook = (color: V3): V3 =>
+  Fn(() => {
+    const c = vec3(color).toVar();
+    If(ws.plant.lessThanEqual(0), () => {
+      const l = dot(c, vec3(0.2126, 0.7152, 0.0722)).toVar();
+      const sun = smoothstep(
+        0.025,
+        0.3,
+        l.mul(toneMappingExposure as unknown as F),
+      ).toVar();
+      const red = c.r.div(max(c.g, 1e-5));
+      // (tighter than the plants': autumn's yellow is left alone)
+      const green = float(1)
+        .sub(smoothstep(0.9, 1.25, red))
+        .toVar();
+      const tint = vec3(
+        mix(
+          look(treeLook.redShade, 'float'),
+          look(treeLook.redSun, 'float'),
+          sun,
+        ),
+        1,
+        mix(
+          look(treeLook.blueShade, 'float'),
+          look(treeLook.blueSun, 'float'),
+          sun,
+        ),
+      ).toVar();
+      const sat = mix(
+        look(treeLook.satShade, 'float'),
+        look(treeLook.satSun, 'float'),
+        sun,
+      );
+      const light = mix(look(treeLook.shade, 'float'), float(1), sun);
+      c.assign(mix(c, mix(vec3(l), c.mul(tint), sat).mul(light), green));
+    });
+    return c;
+  })() as unknown as V3;
+
+/**
+ * Plant colour (`setPlants`), on the plant's own light, before the haze (`HAZE_FRAGMENT`, `WS_PLANT`). `land`: the ground
+ * and the far land, where only what is green changes.
+ */
+export const applyPlants = (color: V3, land: boolean): V3 =>
+  Fn(() => {
+    const c = vec3(color).toVar();
+    If(ws.plant.greaterThan(0), () => {
+      const l = dot(c, vec3(0.2126, 0.7152, 0.0722)).toVar();
+      if (!land) {
+        const g = mix(
+          ws.plantLight,
+          float(1),
+          smoothstep(0.08, 0.5, l.mul(ws.plant)),
+        ).toVar();
+        c.mulAssign(g);
+        l.mulAssign(g);
+      }
+      const x = clamp(
+        log2(max(l.mul(ws.plant), 1e-5))
+          .sub(PLANT_FROM)
+          .div(PLANT_STEP),
+        0,
+        3,
+      ).toVar();
+      const k = ws.plantKeep;
+      const share = x
+        .lessThan(1)
+        .select(
+          mix(k.x, k.y, x),
+          x
+            .lessThan(2)
+            .select(mix(k.y, k.z, x.sub(1)), mix(k.z, k.w, x.sub(2))),
+        );
+      const own = float(1).sub(min(c.r, min(c.g, c.b)).div(max(l, 1e-5)));
+      const keep = min(
+        share.mul(max(float(PLANT_LEAF_COLOUR).div(max(own, 1e-3)), 1)),
+        1,
+      );
+      const red = c.r.div(max(c.g, 1e-5));
+      const green = float(1).sub(
+        land ? smoothstep(0.9, 1.1, red) : smoothstep(1.15, 1.7, red),
+      );
+      c.assign(mix(vec3(l), c, mix(float(1), keep, green)));
+    });
+    return c;
+  })() as unknown as V3;
 
 /** Aerial perspective, in the scene's light (`HAZE_FRAGMENT`). */
 export const applyHaze = (color: V3, wp: V3, depth: F, additive: boolean): V3 =>

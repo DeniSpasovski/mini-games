@@ -45,6 +45,45 @@ export interface AtmosphereOptions {
   altitude: number;
   /** Mean ground albedo (the second-order scattering's bounce). */
   albedo: number;
+  /** Sky hue toward photographed skies (`SKY_HUE`, `?skyhue=1`); the tables are the same either way. */
+  hue?: boolean;
+}
+
+/**
+ * The sky's colour corrected toward photographed clear skies (`?skyhue=1`): three channels at single wavelengths give a
+ * sky bluer than cameras see it (zenith blue / green ~1.95 vs ~1.75 in clear-sky HDRIs, horizon ~1.47 vs ~1.28). Each
+ * texel's red / green and blue / green ratios are raised to these powers (horizon `from` deg -> `to` deg and up), its
+ * luminance kept. Measured with `scripts/rally/sky-check.mjs`, held in the real range by tests/rally/sky-check.test.ts.
+ */
+export const SKY_HUE = {
+  horizon: { red: 0.63, blue: 0.63 },
+  zenith: { red: 0.93, blue: 0.82 },
+  from: 5,
+  to: 45,
+};
+
+/** `SKY_HUE` on a sky-view table in balanced light (neutral = equal channels), in place. */
+export function skyHue(lut: Float32Array): void {
+  const { horizon: h, zenith: z, from, to } = SKY_HUE;
+  for (let j = 0; j < SKY_LUT_H; j++) {
+    const v = j / (SKY_LUT_H - 1);
+    let t = Math.min(1, Math.max(0, (v * v * 90 - from) / (to - from)));
+    t = t * t * (3 - 2 * t);
+    const kr = h.red + (z.red - h.red) * t;
+    const kb = h.blue + (z.blue - h.blue) * t;
+    for (let i = 0; i < SKY_LUT_W; i++) {
+      const o = (j * SKY_LUT_W + i) * 3;
+      const g = lut[o + 1];
+      if (!(g > 0)) continue;
+      const l = luminance([lut[o], g, lut[o + 2]]);
+      const r = g * (Math.max(0, lut[o]) / g) ** kr;
+      const b = g * (Math.max(0, lut[o + 2]) / g) ** kb;
+      const k = l / luminance([r, g, b]);
+      lut[o] = r * k;
+      lut[o + 1] = g * k;
+      lut[o + 2] = b * k;
+    }
+  }
 }
 
 /** A map's sky turbidity (three's Preetham `Sky`, 2 = clear, 4+ = hazy) -> the model's aerosol amount. */
@@ -440,23 +479,32 @@ export function luminance(c: readonly number[]): number {
  * The camera's daylight white balance and scale (per channel): the total light on flat ground under a 58 deg sun on a
  * standard day comes out neutral, and that sun at `SUN_NOON`.
  */
-let balance: RGB | undefined;
-function whiteBalance(): RGB {
-  if (balance) return balance;
+const balance: (RGB | undefined)[] = [undefined, undefined];
+function whiteBalance(hue = false): RGB {
+  const cached = balance[hue ? 1 : 0];
+  if (cached) return cached;
   const atm = atmosphereFor({ mie: MIE_REF, altitude: 400, albedo: 0.15 });
   const sun = atm.transmittance(
     400,
     Math.sin((NOON_ELEVATION * Math.PI) / 180),
   );
-  const sky = skyIrradiance(atm.skyView(NOON_ELEVATION));
+  const lut = atm.skyView(NOON_ELEVATION);
   const s = Math.sin((NOON_ELEVATION * Math.PI) / 180);
-  const total = [0, 1, 2].map((c) => sun[c] * s + sky[c]);
-  const lt = luminance(total);
-  const wb = total.map((t) => lt / t) as RGB;
+  let wb: RGB = [1, 1, 1];
+  // With the hue the balance depends on the corrected sky: one more pass is within 0.5 %.
+  for (let pass = 0; pass < (hue ? 2 : 1); pass++) {
+    const sky = lut.map((x, i) => x * wb[i % 3]);
+    if (hue) skyHue(sky);
+    const skyE = skyIrradiance(sky);
+    const total = [0, 1, 2].map((c) => sun[c] * wb[c] * s + skyE[c]);
+    const lt = luminance(total);
+    wb = total.map((t, c) => (wb[c] * lt) / t) as RGB;
+  }
   const k =
     SUN_NOON / luminance([sun[0] * wb[0], sun[1] * wb[1], sun[2] * wb[2]]);
-  balance = [wb[0] * k, wb[1] * k, wb[2] * k];
-  return balance;
+  const out: RGB = [wb[0] * k, wb[1] * k, wb[2] * k];
+  balance[hue ? 1 : 0] = out;
+  return out;
 }
 
 /** Daylight for a sun elevation (deg) through an atmosphere: everything `Environment` needs for daylight. */
@@ -465,7 +513,7 @@ export function daylight(
   opts: AtmosphereOptions,
 ): Daylight {
   const atm = atmosphereFor(opts);
-  const wb = whiteBalance();
+  const wb = whiteBalance(opts.hue);
   const t = atm.transmittance(
     opts.altitude,
     Math.sin((sunElevation * Math.PI) / 180),
@@ -473,6 +521,7 @@ export function daylight(
   const sun = [t[0] * wb[0], t[1] * wb[1], t[2] * wb[2]] as RGB;
   const lut = atm.skyView(sunElevation);
   for (let i = 0; i < lut.length; i++) lut[i] *= wb[i % 3];
+  if (opts.hue) skyHue(lut);
   const sky = skyIrradiance(lut);
   const horizon = horizonFit(lut);
   const h = opts.altitude;
@@ -539,4 +588,47 @@ export function litBy(
     Math.sin((Math.max(elevation, -1) * Math.PI) / 180),
   );
   return { lut, beam: [t[0] * wb[0] * k, t[1] * wb[1] * k, t[2] * wb[2] * k] };
+}
+
+/**
+ * Sky statistics in the units of `scripts/rally/sky-targets.py` (clear-sky HDRIs): the sky's share of the light on
+ * flat ground and the red / green, blue / green ratios of the light and of four sky patches (zenith, 45 deg up away
+ * from the sun, the horizon side-on and opposite the sun). tests/rally/sky-check.test.ts keeps the model inside the
+ * real range; `scripts/rally/sky-check.mjs` prints both, `__rally.env.skyCheck()` the live sky.
+ */
+export interface SkyStats {
+  sunEl: number;
+  skyShare: number;
+  sun_rg_bg: [number, number];
+  sky_rg_bg: [number, number];
+  total_rg_bg: [number, number];
+  zenith_rg_bg: [number, number];
+  midAnti_rg_bg: [number, number];
+  horizonSide_rg_bg: [number, number];
+  horizonAnti_rg_bg: [number, number];
+}
+
+const RAD = Math.PI / 180;
+const chroma = (c: readonly number[]): [number, number] => [
+  +(c[0] / c[1]).toFixed(3),
+  +(c[2] / c[1]).toFixed(3),
+];
+
+/** The statistics of a daylight (`daylight`) at its sun elevation (deg). */
+export function skyStats(day: Daylight, sunEl: number): SkyStats {
+  const sunH = day.sun.map((v) => v * Math.sin(sunEl * RAD));
+  const total = sunH.map((v, i) => v + day.sky[i]);
+  const patch = (el: number, az: number) =>
+    sampleSkyView(day.lut, el * RAD, az * RAD);
+  return {
+    sunEl,
+    skyShare: +(luminance(day.sky) / luminance(total)).toFixed(3),
+    sun_rg_bg: chroma(day.sun),
+    sky_rg_bg: chroma(day.sky),
+    total_rg_bg: chroma(total),
+    zenith_rg_bg: chroma(patch(85, 90)),
+    midAnti_rg_bg: chroma(patch(45, 150)),
+    horizonSide_rg_bg: chroma(patch(5, 90)),
+    horizonAnti_rg_bg: chroma(patch(5, 175)),
+  };
 }

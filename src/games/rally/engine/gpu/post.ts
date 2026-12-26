@@ -14,6 +14,7 @@ import {
   type Object3D,
   type PerspectiveCamera,
   type Scene,
+  type DirectionalLight,
   type Texture,
   type ToneMapping,
   UnsignedByteType,
@@ -71,12 +72,13 @@ import { TAPS as DOF_TAPS } from '../depth-of-field';
 import type { MotionSpin } from '../motion-blur';
 import { worldUniforms } from '../world-shading';
 import { gradientNoise } from '../../../../shared/gpu/hooks';
-import { compiling } from '../../../../shared/gpu/renderer';
+import { canCompute, compiling } from '../../../../shared/gpu/renderer';
 import { own, ScreenPass } from './pass';
 import { upscaled } from './upscale';
-import { SCREEN, screenFormat } from './output';
+import { LIGHT, SCREEN, screenFormat } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
 import { GpuMotionBlur, mapFor } from './post-motion';
+import { RealPasses } from './post-real';
 import type { F, V2, V3 } from './world';
 
 /**
@@ -143,8 +145,16 @@ export class GpuPostFx implements PostEffects {
   private shutterMean?: WebGLRenderTarget;
   private readonly shutter = { done: 0, total: 0, stride: 1 };
   private scale = 1;
-  /** Day: the effects work on the estimate of the finished picture; night: on the scene's light. */
+  /** The effects work on the estimate of the finished picture; else (night, `?raw=1`) on the scene's light. */
   private readonly display: boolean;
+  private readonly night: boolean;
+  /** `?raw=1` by day. */
+  private readonly raw: boolean;
+  /** The WebGPU realism effects, with their flags on (post-real.ts). */
+  private real?: RealPasses;
+  private sun: DirectionalLight | null = null;
+  /** Drawn after the effects, over the finished picture (the sun's glare, `?raw=1`). */
+  overlay: Object3D | null = null;
   private readonly view: DepthView;
   private readonly occlusion: AmbientOcclusion;
   private motion?: GpuMotionBlur;
@@ -179,6 +189,7 @@ export class GpuPostFx implements PostEffects {
     fade: own(0),
     vignette: own(0),
     look: own(0),
+    sharpen: own(0),
   };
   /** One texel of the picture and of each bloom level, and of each level of the night glow. */
   private readonly texel = Array.from({ length: DAY_MIPS + 1 }, () =>
@@ -208,7 +219,9 @@ export class GpuPostFx implements PostEffects {
       motion: 0,
       ...opts,
     };
-    this.display = this.opts.night <= 0;
+    this.night = this.opts.night > 0;
+    this.raw = !this.night && (this.opts.real?.raw ?? 0) > 0;
+    this.display = !this.night && !this.raw;
     this.tone = this.r.toneMapping;
     const depthTexture = new DepthTexture(1, 1);
     this.scene = new WebGLRenderTarget(1, 1, {
@@ -219,7 +232,7 @@ export class GpuPostFx implements PostEffects {
     if (this.display) {
       this.scene.texture.name = SCREEN;
       this.scene.texture.internalFormat = screenFormat(this.r) as never;
-    }
+    } else if (this.raw) this.scene.texture.name = LIGHT;
     this.view = new DepthView(depthTexture);
     this.occlusion = new AmbientOcclusion(this.view, AO);
     for (let i = 0; i < DAY_MIPS; i++) this.mips.push(target());
@@ -227,6 +240,7 @@ export class GpuPostFx implements PostEffects {
       this.across.push(target());
       this.glow.push(target());
     }
+    this.real = this.makeReal();
     this.passes = this.build();
     this.r.domElement.addEventListener('resized', this.onResize);
     this.resize();
@@ -243,6 +257,23 @@ export class GpuPostFx implements PostEffects {
       0,
       1,
     ) as unknown as V3;
+  }
+
+  private makeReal(): RealPasses | undefined {
+    const fx = this.opts.real;
+    if (!fx || !canCompute(this.r) || !Object.values(fx).some((v) => v > 0))
+      return undefined;
+    const real = new RealPasses(fx, {
+      view: this.view,
+      scene: this.scene.texture,
+      encoded: this.display,
+      picture: this.a.texture,
+      estimate: this.display,
+      night: this.night,
+    });
+    if (this.sun) real.setSun(this.sun);
+    real.setRigid(this.rigid);
+    return real;
   }
 
   private build() {
@@ -294,7 +325,13 @@ export class GpuPostFx implements PostEffects {
           c.assign(estimate(c as unknown as V3));
         });
       }
-      return vec4(c.mul(occluded()).mul(u.weight), 1);
+      const lit = c.mul(occluded()) as unknown as V3;
+      return vec4(
+        ((this.real?.composite(lit) ?? lit) as unknown as typeof c).mul(
+          u.weight,
+        ),
+        1,
+      );
     })();
 
     const down = this.mips.map((_, i) => {
@@ -483,7 +520,31 @@ export class GpuPostFx implements PostEffects {
     const glow = this.glow.map((t) => mapFor(t.texture));
     const picture = (uv: unknown): V3 => {
       const c = this.from.sample(uv).level(0).rgb.toVar();
-      if (this.display) {
+      if (this.real?.temporal) {
+        // A little of the edge back that the blend over frames took.
+        If(u.sharpen.greaterThan(0), () => {
+          const px = vec2(1, 1).div(u.size);
+          const lo = vec3(c).toVar();
+          const hi = vec3(c).toVar();
+          const sum = vec3(0).toVar();
+          for (const [x, y] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            const s = this.from
+              .sample(vec2(uv as V2).add(px.mul(vec2(x, y))))
+              .level(0)
+              .rgb.toVar();
+            lo.assign(min(lo, s));
+            hi.assign(max(hi, s));
+            sum.addAssign(s);
+          }
+          c.assign(clamp(c.add(c.mul(4).sub(sum).mul(u.sharpen)), lo, hi));
+        });
+      }
+      if (!this.night) {
         If(u.day.greaterThan(0), () => {
           c.assign(mix(c, day.sample(uv).level(0).rgb.div(DAY_MIPS), u.day));
         });
@@ -502,6 +563,7 @@ export class GpuPostFx implements PostEffects {
           c.addAssign(sum.mul(u.night.mul(3)));
         });
       }
+      if (this.real) c.mulAssign(this.real.gain());
       return c as unknown as V3;
     };
     const hash = (p: V2) =>
@@ -616,7 +678,8 @@ export class GpuPostFx implements PostEffects {
       o.ao ||
       o.drops > 0 ||
       !!o.photo ||
-      o.motion > 0
+      o.motion > 0 ||
+      !!this.real
     );
   }
 
@@ -652,6 +715,7 @@ export class GpuPostFx implements PostEffects {
     const h = Math.max(1, y);
     this.u.size.value.set(w, h);
     for (const t of [this.scene, this.a, this.b]) t.setSize(w, h);
+    this.real?.setSize(w, h);
     this.shutterMean?.setSize(w, h);
     this.shutter.done = 0;
     this.motion?.setSize(w, h);
@@ -665,7 +729,7 @@ export class GpuPostFx implements PostEffects {
       this.texel[i + 1].value.set(1 / mw, 1 / mh);
     });
     // (the night glow only at night: full buffers of nothing by day)
-    [mw, mh] = this.display ? [1, 1] : [Math.round(w / 2), Math.round(h / 2)];
+    [mw, mh] = this.night ? [Math.round(w / 2), Math.round(h / 2)] : [1, 1];
     this.bright.setSize(mw, mh);
     this.glow.forEach((g, i) => {
       g.setSize(mw, mh);
@@ -681,6 +745,12 @@ export class GpuPostFx implements PostEffects {
     this.rigid = rigid;
     this.spin = spin;
     this.motion?.setRigid(rigid, spin);
+    this.real?.setRigid(rigid);
+  }
+
+  setSun(sun: DirectionalLight): void {
+    this.sun = sun;
+    this.real?.setSun(sun);
   }
 
   motionDebug(on: boolean): void {
@@ -762,8 +832,17 @@ export class GpuPostFx implements PostEffects {
     const p = this.passes;
     const autoClear = r.autoClear;
     const many = !!shutter && shutter.samples > 1;
+    const real = this.real;
+    // (the glare is made as screen brightness: into light it would be tone mapped to a grey smudge)
+    const glare = this.raw && this.overlay?.visible ? this.overlay : null;
+    if (glare) glare.visible = false;
     if (many) this.renderShutter(shutter, autoClear);
-    else this.drawScene(autoClear);
+    else {
+      real?.jitter(this.camera, u.drawn.value);
+      this.drawScene(autoClear);
+      real?.still(this.camera);
+    }
+    if (glare) glare.visible = true;
     // (a finished shutter draws no scene: the passes below still add to each other)
     r.autoClear = false;
     // The first pictures after the effects come on (photo mode, an option): each shader compiles again for their target.
@@ -783,12 +862,18 @@ export class GpuPostFx implements PostEffects {
     this.view.update(this.camera, dw, dh);
     if (o.ao) this.occlusion.render(r);
     u.ao.value = o.ao ? AO_INTENSITY : 0;
+    real?.light(r, this.camera, !many);
     if (many) {
       this.mean.value = this.shutterMean!.texture;
       p.shutterOut.render(r, this.a);
     } else p.first.render(r, this.a);
 
     const { photo } = o;
+    let src: Texture = this.a.texture;
+    if (real?.temporal && !many)
+      src = real.resolve(r, src, this.camera, this.dt);
+    else real?.reset();
+    u.sharpen.value = real?.temporal && !many ? 0.25 : 0;
     if (o.motion > 0 && !photo) {
       if (!this.motion) {
         this.motion = new GpuMotionBlur(
@@ -805,7 +890,7 @@ export class GpuPostFx implements PostEffects {
       if (
         this.motion.render(
           r,
-          this.a.texture,
+          src,
           this.b,
           this.camera,
           u.drawn.value,
@@ -813,12 +898,14 @@ export class GpuPostFx implements PostEffects {
           this.dt,
           !this.warmed,
         )
-      )
+      ) {
         this.swap();
+        src = this.a.texture;
+      }
       this.warmed = true;
     } else this.motion?.reset();
 
-    this.from.value = this.a.texture;
+    this.from.value = src;
     if (photo) {
       const h = this.a.height;
       u.focus.value = photo.focus;
@@ -828,15 +915,16 @@ export class GpuPostFx implements PostEffects {
       u.exposure.value = 2 ** photo.ev;
       p.lens.render(r, this.b);
       this.swap();
-      this.from.value = this.a.texture;
+      src = this.a.texture;
+      this.from.value = src;
     }
-    u.day.value = this.display ? o.day : 0;
+    u.day.value = this.night ? 0 : o.day;
     if (u.day.value > 0) {
       p.down.forEach((q, i) => q.render(r, this.mips[i]));
       for (let i = p.up.length - 1; i >= 0; i--)
         p.up[i].render(r, this.mips[i]);
     }
-    u.night.value = this.display ? 0 : NIGHT_STRENGTH * o.night * o.night;
+    u.night.value = this.night ? NIGHT_STRENGTH * o.night * o.night : 0;
     if (u.night.value > 0) {
       p.bright.render(r, this.bright);
       p.blurs.forEach(([across, down], i) => {
@@ -857,7 +945,11 @@ export class GpuPostFx implements PostEffects {
       u.fade.value = f.fade;
       u.vignette.value = f.vignette;
     }
-    p.last.render(r, null);
+    real?.expose(r, src, this.dt);
+    if (glare) {
+      p.last.renderUnder(r);
+      r.render(glare as never, this.camera);
+    } else p.last.render(r, null);
     r.autoClear = autoClear;
     return !shutter || this.shutter.done >= this.shutter.total;
   }
@@ -870,6 +962,7 @@ export class GpuPostFx implements PostEffects {
     this.r.domElement.removeEventListener('resized', this.onResize);
     this.releaseShutter();
     this.disposePasses();
+    this.real?.dispose();
     for (const t of [
       this.scene,
       this.a,

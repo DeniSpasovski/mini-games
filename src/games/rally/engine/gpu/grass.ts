@@ -441,6 +441,7 @@ export class GpuGrass {
     }));
     m.alphaToCoverage = quality.antialias;
     m.defines = { RALLY_GROUND: 1 };
+    m.userData.plant = true;
     m.name = 'gpu grass';
     gpuMaterial(m, 'gpu grass', {
       cards: storage(list, 'vec4').toReadOnly(),

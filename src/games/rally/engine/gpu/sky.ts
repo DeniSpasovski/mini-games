@@ -238,7 +238,8 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
       inscatter = (
         lut.sample(uv).level(float(0)) as unknown as V4
       ).rgb.toVar() as unknown as V3;
-      base = inscatter.add(disc.mul(sunE).mul(1.4e4)) as V3;
+      // (capped as the WebGL sky's: past a half float's range the disc is infinite, and a light target shows a dark dot)
+      base = min(inscatter.add(disc.mul(sunE).mul(1.4e4)), vec3(5000)) as V3;
       sunColor = sunE.mul(0.3) as V3;
       ambient = amb;
       through = () => smoothstep(0, 0.3, dir.y) as F;

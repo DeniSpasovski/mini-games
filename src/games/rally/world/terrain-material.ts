@@ -255,6 +255,8 @@ export function getTerrainMaterial(
   // Canopy shadows beyond the shadow map (engine/world-shading.ts).
   mat.defines = {
     RALLY_GROUND: 1,
+    // (its green follows the plants' colour: engine/world-shading.ts `setPlants`)
+    RALLY_TURF: 1,
     ...(far ? { TERRAIN_FAR: 1 } : {}),
     ...(shaderGrass() && !far ? { SHADER_GRASS: 1 } : {}),
     ...(holes && !far ? { TERRAIN_HOLES: 1 } : {}),

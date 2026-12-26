@@ -261,7 +261,22 @@ function worldShading(node: NodeMaterial, cast: boolean): void {
     });
     lightEnd.set(node, end);
   }
-  if (!cast) finish(node, { additive: 'RALLY_ADDITIVE' in defs });
+  if (!cast)
+    finish(node, {
+      additive: 'RALLY_ADDITIVE' in defs,
+      plant: plantOf(defs, node),
+    });
+}
+
+/** As `WS_PLANT` / `WS_PLANT_LAND` in engine/world-shading.ts; the GPU grass says so itself (`userData.plant`). */
+function plantOf(
+  defs: Record<string, unknown>,
+  node: NodeMaterial,
+): 'leaf' | 'land' | 'tree' | undefined {
+  if ('RALLY_TURF' in defs || 'HZ_LAND' in defs) return 'land';
+  if ('TREE_SPRITE' in defs || 'TREE_IMPOSTOR' in defs) return 'tree';
+  const leaf = 'RALLY_FOLIAGE' in defs || 'RALLY_LEAVES' in defs;
+  return leaf || node.userData.plant ? 'leaf' : undefined;
 }
 
 /** Materials whose WebGL hook has no WebGPU counterpart yet: they draw with three's plain shading (`__gpuUnported`). */
