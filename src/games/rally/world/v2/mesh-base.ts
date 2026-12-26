@@ -552,11 +552,16 @@ ${CW_NOISE_GLSL}`,
 const HIGHWAY_LITTER = 0.12;
 const STREET_LITTER = 0.3;
 const WALK_LITTER = 0.6;
-function pavingLitter(m: MeshStandardMaterial, amount: number): void {
+/** `asphalt`: metres a unit of its uv covers, 0 = no asphalt (its own stones close up, engine/gpu/asphalt.ts `grain`). */
+function pavingLitter(
+  m: MeshStandardMaterial,
+  amount: number,
+  asphalt: number,
+): void {
   Object.assign(m.defines ?? {}, ROAD_LITTER_DEFINES, {
     RL_AMOUNT: amount.toFixed(2),
   });
-  gpuMaterial(m, 'paving', { ...roadLitterData(), amount });
+  gpuMaterial(m, 'paving', { ...roadLitterData(), amount, asphalt });
   m.onBeforeCompile = (sh, renderer) => {
     // (world shading hooks the default `onBeforeCompile`: keep it)
     Material.prototype.onBeforeCompile.call(m, sh, renderer);
@@ -641,7 +646,8 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       tex === 'grass' || mapRoadCanopy()
         ? { RALLY_GROUND: 1 }
         : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1, RALLY_NO_FLOOR_SHADE: 1 };
-    if (litter > 0) pavingLitter(m, litter);
+    if (litter > 0)
+      pavingLitter(m, litter, tex.startsWith('asphalt') ? TEX : 0);
     return m;
   };
   mats = {

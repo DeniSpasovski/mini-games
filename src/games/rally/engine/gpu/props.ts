@@ -41,7 +41,7 @@ import {
   vec3,
   vertexColor,
 } from 'three/tsl';
-import { asphaltEdge } from './asphalt';
+import { asphaltEdge, grain, grainFooting, grainNear } from './asphalt';
 import {
   footing,
   groundMaterial,
@@ -505,9 +505,30 @@ export function verge(node: NodeMaterial, d: { tint: number[] }): void {
 /** Paving of the road network with the leaves that lie on it (`pavingLitter`, world/v2/mesh-base.ts). */
 export function paving(
   node: NodeMaterial,
-  d: LitterData & { amount: number },
+  d: LitterData & { amount: number; asphalt?: number },
 ): void {
+  const { map } = node as unknown as { map: Texture | null };
   groundMaterial(node, () => {
+    const ground = float(
+      (node as unknown as { roughness: number }).roughness,
+    ).toVar();
+    if (map && d.asphalt) {
+      const at = uv().mul(d.asphalt).toVar() as unknown as V2;
+      const near = grainNear(at).toVar() as unknown as F;
+      const grainAt = grainFooting(at);
+      If(near.greaterThan(0), () => {
+        const tile = texture(map);
+        const t = uv().mul(vec2(map.repeat.x, map.repeat.y));
+        const close = grain(
+          near,
+          grainAt,
+          tile.sample(t).level(float(0)).rgb.toVar() as unknown as V3,
+          (level) => tile.sample(t).level(level).rgb as unknown as V3,
+        );
+        colour.rgb.mulAssign(close.tone);
+        ground.mulAssign(close.rough);
+      });
+    }
     const g = footing(positionWorld.xz as unknown as V2, null);
     const l = litterOn(
       d,
@@ -519,11 +540,7 @@ export function paving(
     colour.rgb.assign(mix(colour.rgb, l.colour, l.cover));
     return {
       colour: vec3(1) as unknown as V3,
-      rough: mix(
-        (node as unknown as { roughness: number }).roughness,
-        0.96,
-        l.cover,
-      ) as unknown as F,
+      rough: mix(ground, 0.96, l.cover) as unknown as F,
     };
   });
 }
