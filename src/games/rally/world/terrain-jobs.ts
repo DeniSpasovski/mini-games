@@ -4,6 +4,7 @@ import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
 import type { SkyTileJob } from './sky-bake';
 import type { ChunkMesh } from './v2/chunk-meshes';
+import type { NetGeometry, PackedGeometry } from './v2/net-geometry';
 
 /** The stage a terrain worker builds for (its own `World` of it: terrain-worker.ts). */
 export interface TerrainScope {
@@ -20,6 +21,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'grass'; tx: number; tz: number; window: GrassWindow }
   /** The paving of a chunk of the road network (v2/net-chunks.ts). */
   | { kind: 'roads'; chunk: number }
+  /** The roads the stage loads with (v2/mesh.ts `netGeometry`). */
+  | { kind: 'network' }
   | {
       kind: 'tile';
       x: number;
@@ -48,6 +51,7 @@ export interface TerrainAnswer {
   grass?: Float32Array;
   /** A road chunk's meshes. */
   roads?: ChunkMesh[];
+  network?: NetGeometry<PackedGeometry>;
 }
 
 // One worker: it holds a whole World of the stage (memory), and one keeps up with the streamer at rally speed (more
@@ -64,6 +68,8 @@ function workers(): WorkerPool<TerrainAnswer> {
   );
   return pool;
 }
+/** Starts the worker ahead of its first job: a new one only gets going while the page's thread is free. */
+export const warmTerrainWorker = (): boolean => workers().available;
 
 /** Jobs the worker holds at once: one to work on and the next, so it never waits for this thread. */
 const IN_HAND = 2;
@@ -141,6 +147,16 @@ export class TerrainJobs {
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
     return this.send({ kind: 'grass', tx, tz, window }, done, true);
+  }
+
+  /** The road network the stage loads with, made while the page builds other things; null = the page draws it. */
+  network(): Promise<NetGeometry<PackedGeometry> | null> {
+    return new Promise((go) => {
+      const sent = this.send({ kind: 'network' }, (r) =>
+        go(r?.network ?? null),
+      );
+      if (!sent) go(null);
+    });
   }
 
   roads(chunk: number, done: (r: TerrainAnswer | null) => void): boolean {

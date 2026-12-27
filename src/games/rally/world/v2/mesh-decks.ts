@@ -2,10 +2,7 @@
 import { hash3 } from '../../../../shared/rng';
 import { type RGB, type Row } from '../bridge-mesh';
 import { weatheredFace } from '../cut-wall-mesh';
-import {
-  clearancePlateTexture,
-  namePlateTexture,
-} from '../../engine/structure-textures';
+import { type Plate } from '../../engine/structure-textures';
 import { sampleAt } from './alignment';
 import { isLimited, type NetField, ROAD_UNDER } from './field';
 import {
@@ -1989,19 +1986,14 @@ export function stoneArch(
     const [ox, oz] = out(mid);
     const right =
       (own[N].x - own[0].x) * oz - (own[N].z - own[0].z) * ox > 0 ? 1 : -1;
-    const plate = (
-      tex: ReturnType<typeof clearancePlateTexture>,
-      u: number,
-      w: number,
-      h: number,
-    ) => {
+    const plate = (text: Plate, u: number, w: number, h: number) => {
       const a = archPoint(net, q, u);
       // (square to the fascia where it hangs: a skewed bridge's face is not square to the roads under it)
       const sg = a.tz * ox - a.tx * oz > 0 ? 1 : -1;
       const nx = a.tz * sg;
       const nz = -a.tx * sg;
       parts.plates.add(
-        tex,
+        text,
         a.x + nx * ARCH_PLATE_OFF,
         a.y - archDepth(def, u) + ARCH_PLATE_UP,
         a.z + nz * ARCH_PLATE_OFF,
@@ -2011,15 +2003,10 @@ export function stoneArch(
         h,
       );
     };
-    plate(
-      clearancePlateTexture(def.plates.crown),
-      0.5 + 0.06 * right,
-      0.96,
-      0.6,
-    );
-    plate(clearancePlateTexture(def.plates.side), 0.5 + 0.4 * right, 0.96, 0.6);
+    plate(`clearance:${def.plates.crown}`, 0.5 + 0.06 * right, 0.96, 0.6);
+    plate(`clearance:${def.plates.side}`, 0.5 + 0.4 * right, 0.96, 0.6);
     if (def.plates.name)
-      plate(namePlateTexture(def.plates.name), 0.5 - 0.1 * right, 2.2, 0.55);
+      plate(`name:${def.plates.name}`, 0.5 - 0.1 * right, 2.2, 0.55);
   });
 }
 

@@ -1,3 +1,4 @@
+import { NearLists, segmentDistance } from './near-lists';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { smoothstep } from '../../../shared/noise';
 import type { RoadDef, RoadPoint, RoadSpan } from '../maps/shared/types';
@@ -63,6 +64,7 @@ export class Road {
   /** Stretches on a bridge (deck over lowered ground), sorted by `from`. */
   readonly bridges: RoadSpan[];
   private grid = new Map<number, number[]>();
+  private readonly near = this.shortLists();
 
   constructor(
     readonly def: RoadDef,
@@ -422,10 +424,14 @@ export class Road {
   query(x: number, z: number, out: RoadQuery): RoadQuery {
     out.found = false;
     out.distance = Infinity;
-    const list = this.grid.get(
-      cellKey(Math.floor(x / CELL), Math.floor(z / CELL)),
-    );
-    if (!list) return out;
+    let list: ArrayLike<number> | undefined = this.near.at(x, z);
+    if (!list) {
+      const all = this.grid.get(
+        cellKey(Math.floor(x / CELL), Math.floor(z / CELL)),
+      );
+      if (!all) return out;
+      list = this.near.learn(all);
+    }
     let best = Infinity;
     let bi = -1;
     let bt = 0;
@@ -544,6 +550,25 @@ export class Road {
     };
   }
 
+  /** The grid's lists cut to a 4 m cell: the segments no further from its middle than the nearest, plus the cell twice over. */
+  private shortLists(): NearLists {
+    return new NearLists(CELL / 4, (list, x, z, half) => {
+      const s = this.samples;
+      const d = Array.from(list, (i) =>
+        segmentDistance(
+          s[i].x,
+          s[i].z,
+          s[i + 1].x - s[i].x,
+          s[i + 1].z - s[i].z,
+          x,
+          z,
+        ),
+      );
+      const reach = Math.min(...d) + half * 2;
+      return Array.from(list).filter((_, k) => d[k] <= reach);
+    });
+  }
+
   /** Heading (rad, rotation about +Y, 0 = facing +Z) of the road at `along`. */
   headingAt(along: number): number {
     const s = this.at(along);
@@ -565,6 +590,7 @@ export class Road {
       influence: number;
       bridges: RoadSpan[];
       grid: Map<number, number[]>;
+      near: NearLists;
       def: RoadDef;
     };
     w.def = this.def;
@@ -584,6 +610,7 @@ export class Road {
       .map((sp) => ({ ...sp, from: L - sp.to, to: L - sp.from }))
       .sort((a, b) => a.from - b.from);
     w.grid = new Map();
+    w.near = r.shortLists();
     r.buildGrid();
     return r;
   }
