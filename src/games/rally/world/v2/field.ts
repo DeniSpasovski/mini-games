@@ -8,6 +8,7 @@ import {
   type Projection,
   projectOnSegment,
   sampleAt,
+  SegRuns,
   SegTable,
   smoothstep,
   valueAt,
@@ -407,6 +408,8 @@ export class NetField {
   private segs = new Grid<number>(16);
   /** The same segments indexed by their sections only (no daylight reach): footprint queries. */
   private fsegs = new Grid<number>(8);
+  private segRuns!: SegRuns;
+  private fsegRuns!: SegRuns;
   private fbest = new NearWays();
   private jgrid = new Grid<number>(32);
   /** The junctions again, by their outline + BETWEEN_MAX: an island's sides (`ISLAND_GAP`). */
@@ -476,6 +479,8 @@ export class NetField {
       if (!j.plaza)
         this.jnear.add(j.index, j.minX - B, j.minZ - B, j.maxX + B, j.maxZ + B);
     this.segTable.seal();
+    this.segRuns = new SegRuns(this.segs, this.segTable);
+    this.fsegRuns = new SegRuns(this.fsegs, this.segTable);
     const nw = net.ways.length;
     this.qstamp = new Int32Array(nw);
     this.qd2 = new Float64Array(nw);
@@ -1716,7 +1721,7 @@ export class NetField {
     let st = net.stage;
     const m = j.mouth!;
     const w = m.way;
-    const near = this.closest(this.segs, this.mouthBest, x, z);
+    const near = this.closest(this.segRuns, this.mouthBest, x, z);
     let p = near.get(st.index);
     // (a through road's mouth, `Junction.mouth.host`: the nearer of its two ways)
     if (m.host) {
@@ -1764,7 +1769,7 @@ export class NetField {
 
   /** Nearest segment per way near (x, z): fills `best` (way index -> projection). */
   private nearest(x: number, z: number): NearWays {
-    return this.closest(this.segs, this.best, x, z);
+    return this.closest(this.segRuns, this.best, x, z);
   }
 
   /**
@@ -1799,7 +1804,7 @@ export class NetField {
     if (x === this.fx && z === this.fz) return this.fbest;
     this.fx = x;
     this.fz = z;
-    return this.closest(this.fsegs, this.fbest, x, z);
+    return this.closest(this.fsegRuns, this.fbest, x, z);
   }
 
   /** The point `fbest` holds the answer for. */
@@ -1811,7 +1816,7 @@ export class NetField {
    * them across nested queries). Segments are compared by squared distance first, only each way's winner is projected.
    */
   private closest(
-    grid: Grid<number>,
+    grid: SegRuns,
     best: NearWays,
     x: number,
     z: number,
@@ -1824,28 +1829,31 @@ export class NetField {
     const q = ++this.qid;
     const hit = this.qhit;
     hit.length = 0;
-    const { way, seg, ax: AX, az: AZ, ex: EX, ez: EZ, l2: L2 } = this.segTable;
-    for (const id of grid.at(x, z)) {
-      const wi = way[id];
-      const i = seg[id];
-      const ax = AX[id];
-      const az = AZ[id];
-      const ex = EX[id];
-      const ez = EZ[id];
-      const l2 = L2[id];
-      let f = ((x - ax) * ex + (z - az) * ez) / l2;
-      f = f < 0 ? 0 : f > 1 ? 1 : f;
-      const dx = x - ax - ex * f;
-      const dz = z - az - ez * f;
-      const d2 = dx * dx + dz * dz;
+    const { seg, ax: AX, az: AZ, ex: EX, ez: EZ, l2: L2 } = this.segTable;
+    const { way, from, to, ids } = grid;
+    const [r0, r1] = grid.at(x, z);
+    for (let r = r0; r < r1; r++) {
+      const wi = way[r];
       if (stamp[wi] !== q) {
         stamp[wi] = q;
-        d2s[wi] = d2;
-        segOf[wi] = i;
+        d2s[wi] = Infinity;
         hit.push(wi);
-      } else if (d2 < d2s[wi]) {
-        d2s[wi] = d2;
-        segOf[wi] = i;
+      } else if (grid.gap2(r, x, z) > d2s[wi]) continue;
+      for (let k = from[r]; k < to[r]; k++) {
+        const id = ids[k];
+        const ax = AX[id];
+        const az = AZ[id];
+        const ex = EX[id];
+        const ez = EZ[id];
+        let f = ((x - ax) * ex + (z - az) * ez) / L2[id];
+        f = f < 0 ? 0 : f > 1 ? 1 : f;
+        const dx = x - ax - ex * f;
+        const dz = z - az - ez * f;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < d2s[wi]) {
+          d2s[wi] = d2;
+          segOf[wi] = seg[id];
+        }
       }
     }
     for (const wi of hit) {
