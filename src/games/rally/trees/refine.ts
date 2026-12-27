@@ -36,7 +36,7 @@ const BARE_POINTS = 0.45;
 /**
  * A broadleaf tree carries its leaves in tufts at the ends of its limbs, with bare wood and sky between them. `share`: how
  * many of its leaf points are in a tuft (the others stay bare); `dense`: how many times more branchlets than `keep` those
- * have. Set by species to the crown density foresters measure, 42-50 % of the crown's outline (trees/Lod.md#fine-shapes).
+ * have. Chosen by species to come near the crown density foresters measure, 42-50 % of the crown's outline (trees/Lod.md#fine-shapes).
  */
 export interface Clumps {
   share: number;
