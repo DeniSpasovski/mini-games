@@ -6,6 +6,7 @@ import type {
   Sphere,
   WebGLRenderer,
 } from 'three';
+import { drawnBy } from '../../../shared/stats-overlay';
 import { glOf } from './gpu/switch';
 
 /**
@@ -115,10 +116,7 @@ export function probeScene(
   const ext = gl?.getExtension('WEBGL_debug_renderer_info');
   return {
     gpu: gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '?',
-    info: {
-      calls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
-    },
+    info: drawnBy(renderer),
     groups,
     assets: [...assets]
       .map(([name, a]) => ({ name, ...a }))
@@ -135,7 +133,7 @@ export interface PassCost {
 /**
  * Draw calls and triangles of one `frame` by pass, named by the camera that draws: `named` ones, then shadow passes
  * (no scene: the far shadow map), flat cameras (ground occlusion, post passes) and the rest. `renderer.info` alone only
- * holds the last `render()` of a frame, its shadow pass included.
+ * holds the last `render()` of a frame, its shadow pass included. WebGL only: WebGPU plays most draws from recorded lists.
  */
 export function probePasses(
   renderer: WebGLRenderer,

@@ -160,6 +160,7 @@ KINDS = {
     'motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link',
     'tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'service', 'track',
 }  # fmt: skip
+UNPAVED = {'unpaved', 'gravel', 'fine_gravel', 'compacted', 'dirt', 'earth', 'ground', 'grass', 'sand', 'mud'}
 BIG = {'motorway', 'motorway_link', 'trunk', 'trunk_link'}
 
 
@@ -243,7 +244,9 @@ def main():
     print('osm...')
     if cfg.get('osm', {}).get('source') == 'api':
         # (the plain OSM API, as bake.py: a small rural box, no Overpass mirror needed)
-        nodes, ntags, ways, _rels = bake.load_osm(*ll_box(cfg['osmBox'], 150))
+        # (config `areas`: each in a download of its own, the API's box limit)
+        boxes = [cfg['osmBox'], *(a['box'] for a in cfg.get('areas', ()))]
+        nodes, ntags, ways, _rels = bake.merge_osm([bake.load_osm(*ll_box(b, 150)) for b in boxes])
     else:
         nodes, ntags, ways, _rels = ovp.load_base(ll_box(cfg['osmBox'], 150), CACHE)
     if cfg.get('trails'):
@@ -304,11 +307,19 @@ def main():
         if t.get('oneway') == '-1':
             refs = refs[::-1]
         lim = trails['corridor'] if trail else cor['highways'] if kind in BIG else cor['streets']
-        d = route_kd.query(np.array([pt(r) for r in refs]))[0]
+        at = np.array([pt(r) for r in refs])
+        d = route_kd.query(at)[0]
+        # config `areas` [{box: [x0, x1, z0, z1], kinds}]: roads of these kinds inside the box are kept however far off
+        # the stage (a town beside it, a motorway past it); its unpaved lanes stay the map's own
+        far = np.zeros(len(refs), bool)
+        for a in cfg.get('areas', ()):
+            if kind in a['kinds'] and t.get('surface') not in UNPAVED:
+                x0, x1, z0, z1 = a['box']
+                far |= (at[:, 0] >= x0) & (at[:, 0] <= x1) & (at[:, 1] >= z0) & (at[:, 1] <= z1)
         tid = tag_id(t)
         cur = [refs[0]]
         for i, (a, b) in enumerate(zip(refs, refs[1:])):
-            keep = (a, b) not in route_segs and min(d[i], d[i + 1]) <= lim
+            keep = (a, b) not in route_segs and (min(d[i], d[i + 1]) <= lim or far[i] or far[i + 1])
             if keep:
                 cur.append(b)
             else:
@@ -459,6 +470,20 @@ def main():
         'tagSets': tag_sets,
         'edges': out_edges,
     }
+    # config `streetNodes`: the marked crossings on the kept roads and the bus stops beside one, x / z
+    if cfg.get('streetNodes'):
+        used = {n for _, _, refs, _ in edges for n in refs}
+        road_kd = cKDTree(np.array([pt(n) for n in used]))
+        crossings, stops = [], []
+        for n, t in ntags.items():
+            p = [round(v, 1) for v in pt(n)] if n in nodes else None
+            if n in used and t.get('highway') == 'crossing' and t.get('crossing') != 'unmarked':
+                crossings.append(p)
+            elif p and t.get('highway') == 'bus_stop' and road_kd.query(p)[0] < 40:
+                stops.append(p)
+        network['crossings'] = sorted(crossings)
+        network['busStops'] = sorted(stops)
+        print(f'  {len(crossings)} marked crossings, {len(stops)} bus stops')
     if cfg.get('stageLine'):
         smooth = stage_line(cfg, proj, network)
         route_kd = cKDTree(smooth)

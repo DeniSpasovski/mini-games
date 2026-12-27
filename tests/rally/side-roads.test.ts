@@ -68,6 +68,8 @@ describe.each(
           rq.distance < rq.halfWidth + 30
         )
           continue;
+        // (the network's road is the surface there, `NetworkDef.farPaths`: the street is not drawn on it, road-mesh.ts)
+        if (gen.netField?.onPaving(pt.x, pt.z, 1)) continue;
         if (!gen.isCarriageway(pi) && inVerge(pt.x, pt.z)) continue;
         fn(pi, a);
       }
@@ -85,6 +87,8 @@ describe.each(
       const hw = net.paths[pi].width / 2 - 0.3;
       // On a junction plaza / area the street is its surface (no ribbon of its own): crossfall is allowed there.
       if (gen.plazas.inside(pt.x, pt.z, 2)) return;
+      // (turning off a network road on a slope it starts at that road's tilt)
+      if (gen.netField?.onPaving(pt.x, pt.z, 5)) return;
       const c = gen.height(pt.x, pt.z);
       // Probe both sides, perpendicular to the road (straight parts: in tight corners the
       // inside edge belongs to another point along the road and may be a little higher).

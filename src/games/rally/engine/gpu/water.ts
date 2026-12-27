@@ -15,6 +15,7 @@ import {
   positionLocal,
   positionView,
   positionWorld,
+  roughness,
   smoothstep,
   texture,
   uniform,
@@ -62,6 +63,7 @@ export function water(node: NodeMaterial, d: WaterData): void {
   const run = uniformOf(d.run, 'float');
   const normal = shared('vec3', 'waterNormal');
   m.normalNode = normal;
+  const weed = shared('float', 'waterWeed') as unknown as Assignable<F>;
 
   // Built at full flow: a culvert's surface sinks with the flow (the shore stays), and folds away when it is dry.
   if (d.culvert)
@@ -80,11 +82,31 @@ export function water(node: NodeMaterial, d: WaterData): void {
     const c = vec3(0).toVar();
     const a = float(1).toVar();
     if (d.murky) {
-      // Silt and algae hide the bed and the stems below the surface.
+      // Silt and algae hide the bed and the stems below the surface; a mat of weed along the ragged banks, and in rafts torn off it.
       const tint = uniformOf(d.tint, 'vec3');
+      const p = positionWorld.xz;
+      const n = (q: unknown, share: number) =>
+        floorNoise(q as unknown as V2).mul(share) as unknown as F;
+      const shore = n(p.mul(1.1), 0.6).add(n(p.mul(3.1).add(5.3), 0.4));
+      const raft = n(p.mul(0.45).add(17), 0.55)
+        .add(n(p.mul(1.7).add(3.7), 0.3))
+        .add(n(p.mul(6), 0.15));
+      weed.assign(smoothstep(0.63, 0.74, raft.add(inv(deep).mul(0.3))));
+      const turned = vec2(
+        p.x.mul(0.8).add(p.y.mul(0.6)),
+        p.y.mul(0.8).sub(p.x.mul(0.6)),
+      );
+      const leaf = n(turned.mul(7), 0.4)
+        .add(n(p.mul(19), 0.3))
+        .add(n(turned.mul(47), 0.3));
+      const open = tint.mul(vec3(0.95, 0.72, 0.85)).mul(mix(0.7, 0.3, deep));
       const over = mix(vec3(0.3, 0.29, 0.23), colour.rgb.mul(0.8), deep);
-      c.assign(mix(over, tint.mul(mix(1.25, 0.7, deep)), 0.92));
-      a.assign(smoothstep(0, 0.1, depth).mul(mix(0.9, 1, deep)));
+      c.assign(
+        mix(over, mix(open, tint.mul(leaf.add(0.45)), weed.mul(0.9)), 0.92),
+      );
+      a.assign(
+        smoothstep(0, 0.08, depth.sub(shore.mul(0.3))).mul(mix(0.9, 1, deep)),
+      );
     } else {
       c.assign(mix(vec3(0.3, 0.29, 0.23), colour.rgb.mul(0.8), deep));
       a.assign(smoothstep(0, 0.12, depth).mul(mix(0.35, 1, deep)));
@@ -182,4 +204,10 @@ export function water(node: NodeMaterial, d: WaterData): void {
       );
     });
   });
+
+  // Open water mirrors the sky, the weed on it is matt.
+  if (d.murky)
+    after(node, 'setupVariants', () => {
+      roughness.assign(mix(roughness, 0.95, weed));
+    });
 }

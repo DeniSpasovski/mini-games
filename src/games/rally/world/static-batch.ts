@@ -46,12 +46,13 @@ export function batchRoad(road: Object3D): void {
  * (three's per-object culling) and distance-culled per tile (world/distance-cull.ts `setVisibleAt`). Draw calls are
  * the main-thread cost (DETAILS.md "Performance rules"); a whole-map tile set (paths, buildings) was ~160 of them.
  * Transparent (unless `transparent`: a set whose draw order among its tiles does not show), multi-material,
- * non-indexed (unless `unindexed`: batched apart from the indexed ones) and hooked meshes stay as they are. Returns the
- * batches made.
+ * non-indexed (unless `unindexed`: batched apart from the indexed ones) and hooked meshes stay as they are, and so does a
+ * mesh alone in its set (unless `single`: it draws with the shader the batched ones have compiled). Returns the batches
+ * made.
  */
 export function batchStatic(
   group: Object3D,
-  { transparent = false, unindexed = false } = {},
+  { transparent = false, unindexed = false, single = false } = {},
 ): BatchedMesh[] {
   group.updateMatrixWorld(true);
   const sets = new Map<string, Mesh[]>();
@@ -79,7 +80,7 @@ export function batchStatic(
   }
   const out: BatchedMesh[] = [];
   for (const set of sets.values()) {
-    if (set.length < 2) continue;
+    if (set.length < 2 && !single) continue;
     let vertices = 0;
     let indices = 0;
     for (const m of set) {

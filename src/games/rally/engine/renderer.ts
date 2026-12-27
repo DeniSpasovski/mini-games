@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { setTreeFoliageAntialias } from '../trees/materials';
 import { setFoliageAntialias } from './materials';
-import { freeContext, gpuBackend } from './gpu/switch';
+import { freeContext, gpuBackend, noteLostDevice } from './gpu/switch';
 import type { QualitySettings } from './quality';
 
 /**
@@ -104,7 +104,7 @@ export function onContextLoss(
     clearTimeout(timer);
     restore();
   };
-  // A lost WebGPU device never comes back (three does not tell of one the page itself let go).
+  // A lost WebGPU device never comes back (three does not tell of one the page itself let go): the next page takes WebGL.
   const gpu = renderer as unknown as {
     backend?: { isWebGPUBackend?: boolean };
     onDeviceLost(info: unknown): void;
@@ -114,6 +114,7 @@ export function onContextLoss(
     gpu.onDeviceLost = (info) => {
       told.call(gpu, info);
       if (disposed.has(renderer)) return;
+      noteLostDevice();
       lost();
       window.setTimeout(restore, DEVICE_WAIT_MS);
     };

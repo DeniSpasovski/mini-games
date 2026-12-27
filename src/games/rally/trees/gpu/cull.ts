@@ -117,7 +117,7 @@ export function cullPasses(
   main: CullView,
   shadows: CullView[],
   opts: { cut: N },
-): { reset: ComputeNode; step: ComputeNode } {
+): ComputeNode[] {
   const reset = Fn(() => {
     const at: N = instanceIndex.mul(5).toVar();
     const d: N = b.draws.element(instanceIndex).toVar();
@@ -383,8 +383,5 @@ export function cullPasses(
     });
   })().compute(b.room);
 
-  return { reset, step } as unknown as {
-    reset: ComputeNode;
-    step: ComputeNode;
-  };
+  return [reset, step] as unknown as ComputeNode[];
 }

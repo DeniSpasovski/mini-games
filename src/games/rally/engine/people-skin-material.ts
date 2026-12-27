@@ -7,6 +7,7 @@ import {
   TextureLoader,
   type Material,
 } from 'three';
+import { decodedTexture } from './decoded-texture';
 import { PEOPLE_BASE } from './people-base.data';
 import { gpuMaterial } from './gpu/switch';
 import { PEOPLE_CAST } from './people-cast.data';
@@ -118,9 +119,7 @@ function castTexture(i: number, what: 'atlas' | 'mask'): Texture | undefined {
   const bytes = PEOPLE_CAST[i][what] as Uint8Array<ArrayBuffer> | undefined;
   // No DOM in tests.
   if (bytes && typeof document !== 'undefined') {
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
-    map = new TextureLoader().load(url, () => URL.revokeObjectURL(url));
-    map.flipY = false;
+    map = decodedTexture(bytes);
     map.anisotropy = 4;
     if (what === 'atlas') map.colorSpace = SRGBColorSpace;
   }

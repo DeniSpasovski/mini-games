@@ -2,11 +2,13 @@ import type { StaticCollider } from '../../../physics/types';
 import {
   boxCollider,
   cylinderCollider,
-  LOT_ASPHALT,
   type Local,
+  type V2,
   type V3,
 } from './common';
-import { strut } from './park';
+import { cafeTable, flowers, parasol, strut } from './park';
+import { hipped } from './park-houses';
+import { buildYard, yardColliders } from './restaurant-yard';
 import { RESTAURANT, RESTAURANT_PAD, toWorld, type Site } from './sites';
 
 /**
@@ -59,8 +61,14 @@ export const NORTH: [number, number, number][] = [
   [DECK.x1 + 0.5, PLAZA.x1, R3.z1],
 ];
 
+/** The canopy along the lowered part's front: its front edge (z), the piers under it. */
+const CANOPY_Z = 20;
+const PIERS: V2[] = [-3.4, 0.6, 4.6, 8.6, 12.4].map((x) => [x, CANOPY_Z - 0.6]);
+/** The outside stair on the hall's west side, up to its deck. */
+const STAIR = { x0: 11.4, x1: 15, z0: 18.3, z1: 19.2 };
+
 const WHITE = '#ecebe5';
-const PYLON_COL = '#b4887a';
+const PYLON_COL = '#b8917f';
 const DARK = '#3b3f44';
 const GLASS = '#27313a';
 const SLAB = '#cfc8bc';
@@ -157,6 +165,18 @@ export function restaurantColliders(
   );
   for (const x of [PORCH.x0 + 0.2, PORCH.x1 - 0.2])
     out.push(cylinderCollider(RESTAURANT, x, PORCH.z1 - 0.2, L2 - 0.5, 0.2, 4));
+  // The canopy's piers along the lowered part, the stair up to the deck, what stands on the plaza.
+  for (const [x, z] of PIERS)
+    out.push(cylinderCollider(RESTAURANT, x, z, gl(x, z) - 0.4, 0.3, 4.4));
+  out.push(
+    boxCollider(
+      RESTAURANT,
+      [STAIR.x0, STAIR.x1, STAIR.z0, STAIR.z1],
+      gl(STAIR.x1, STAIR.z1) - 0.4,
+      2.4,
+    ),
+    ...yardColliders(gl),
+  );
   // The gate: its two posts and the closed arm between them (1 m over the road).
   const gz = roadZ(GATE_X);
   for (const z of [gz - ROAD_HALF - 0.6, gz + ROAD_HALF + 0.6])
@@ -183,6 +203,8 @@ export function restaurantColliders(
 export function buildRestaurant(
   l: Local,
   gy: (x: number, z: number) => number,
+  /** Takes the plaza's asphalt (a road tarmac mesh of its own). */
+  tarmac: (q: V3[]) => void,
 ): void {
   const up: V3 = [0, 1, 0];
   const { Lp, L2, Ht, Hb } = levels(gy);
@@ -376,6 +398,30 @@ export function buildRestaurant(
   windows('z', R2W.z1, 1, R2W.x0 + 1, R2W.x1 - 1, rows.slice(1), 2.8, 1.5);
   windows('x', R2W.x0, -1, R2W.z0 + 2, R2W.z1 - 2, rows.slice(1), 3.4, 1.5);
   windows('x', R2W.x1, 1, R2W.z0 + 2, R2W.z1 - 2, rows.slice(2), 3.4, 1.5);
+  // Balconies at the west end of its front, on the two upper floors; air conditioners between the windows.
+  for (const k of [1, 2]) {
+    const y = L2 + k * STOREY + 0.1;
+    const [xa, xb] = [R2W.x0 + 0.7, R2W.x0 + 6.4];
+    const z = R2W.z1;
+    l.box('paint', [xa, y, z], [xb, y + 0.18, z + 1.2], WHITE);
+    l.box('paint', [xa, y + 1.05, z + 1.12], [xb, y + 1.12, z + 1.2], DARK);
+    for (let x = xa + 0.04; x <= xb; x += 0.28)
+      l.box(
+        'metal',
+        [x - 0.012, y + 0.18, z + 1.15],
+        [x + 0.012, y + 1.06, z + 1.17],
+        DARK,
+      );
+    for (const x of [xa, xb - 0.04])
+      l.box('paint', [x, y + 0.18, z], [x + 0.04, y + 1.12, z + 1.2], DARK);
+    for (const x of [xb + 0.7, xb + 3.5])
+      l.box(
+        'paint',
+        [x, y + 0.5, z],
+        [x + 0.75, y + 1.05, z + 0.28],
+        '#dcdcd6',
+      );
+  }
   {
     // The stem's hip roof, the same slope as R1's: a ridge along z, hipped at both ends.
     const o = 0.45;
@@ -429,21 +475,24 @@ export function buildRestaurant(
   const H2 = L2 + 4.2;
   flatBlock(R2, H2, 's');
   flatBlock(R2E, H2, 'sn');
-  const shop: [number, number][] = [[L2 + 0.9, L2 + 3.0]];
-  windows('z', R2E.z1, 1, R2E.x0 + 0.8, R2E.x1 - 0.8, shop, 2.8, 1.8);
-  windows('z', R2.z1, 1, PORCH.x1 + 1, R2.x1 - 0.8, shop, 2.8, 1.8);
-  // The porch: a flat canopy on two posts over a glass door, a step.
-  l.box(
-    'paint',
-    [PORCH.x0, L2 + 3.2, R2.z1],
-    [PORCH.x1, L2 + 3.45, PORCH.z1],
-    SLAB,
+  loweredFront(l, L2, gy);
+  roofTerrace(l, H2);
+  // The porch: a dark sheet canopy rising to the front on two posts over a glass door, a step.
+  sheet(
+    [
+      [PORCH.x0 - 0.3, L2 + 3.95, PORCH.z1 + 0.5],
+      [PORCH.x1 + 0.3, L2 + 3.95, PORCH.z1 + 0.5],
+      [PORCH.x1 + 0.3, L2 + 3.25, R2.z1],
+      [PORCH.x0 - 0.3, L2 + 3.25, R2.z1],
+    ],
+    [0, 1, -0.15],
+    '#5a6062',
   );
   for (const x of [PORCH.x0 + 0.2, PORCH.x1 - 0.2])
     l.box(
       'metal',
       [x - 0.12, L2 - 0.1, PORCH.z1 - 0.35],
-      [x + 0.12, L2 + 3.2, PORCH.z1 - 0.11],
+      [x + 0.12, L2 + 3.75, PORCH.z1 - 0.11],
       '#7d8286',
     );
   l.box(
@@ -469,16 +518,25 @@ export function buildRestaurant(
   const EAVE = Lp + 9.7;
   /** The deck = the hall's floor, over the dark undercroft. */
   const FLOOR = Lp + 2.0;
-  const SLAB_COL = '#a89c90';
+  const SLAB_COL = '#b39a89';
   /** The columns' tops: they lean out over the plaza (and west) as they rise to the canopy's front beam. */
   const ZT = PIER_Z + 2.4;
   block(R3, EAVE);
   l.box(
-    'paint',
+    'rubble',
     [DECK.x0, Lp - 0.3, R3.z1],
     [DECK.x1, FLOOR - 0.6, R3.z1 + 0.05],
-    '#2a2926',
+    '#8b7a69',
   );
+  for (let i = 0; i < 6; i++) {
+    const x = DECK.x0 + 1.9 + i * 3.1;
+    l.box(
+      'paint',
+      [x, Lp, R3.z1 + 0.05],
+      [x + 1.3, Lp + 1.3, R3.z1 + 0.09],
+      i % 3 === 1 ? '#2a2724' : '#5d3a2a',
+    );
+  }
   // The glass wall over the deck: two rows of tall panes between full-height mullions, a transom between the rows.
   const bays = Math.round((DECK.x1 - DECK.x0 - 0.6) / 2.3);
   const bw = (DECK.x1 - DECK.x0 - 0.6) / bays;
@@ -563,19 +621,37 @@ export function buildRestaurant(
         [sgn, 0, 0],
         (p) => [p[2], p[1]],
       );
-    // The flat concrete canopy at the eaves, out over the plaza on the columns, a deep beam along its front edge.
+    // The open canopy at the eaves, out over the plaza on the columns: a deep beam along its front edge, one back to the
+    // wall at every column and dark timber slats between them (the sky shows through).
+    const beam = '#b39a89';
     l.box(
-      'paint',
+      'concrete',
+      [R3.x0 - o, EAVE - 1.5, ZT - 0.4],
+      [R3.x1 + o, EAVE - 0.5, ZT + 0.4],
+      beam,
+    );
+    l.box(
+      'concrete',
       [R3.x0 - o, EAVE - 1.1, R3.z1],
-      [R3.x1 + o, EAVE - 0.5, ZT + 0.45],
-      SLAB,
+      [R3.x1 + o, EAVE - 0.5, R3.z1 + 0.35],
+      beam,
     );
-    l.box(
-      'paint',
-      [R3.x0 - o, EAVE - 1.7, ZT - 0.45],
-      [R3.x1 + o, EAVE - 0.5, ZT + 0.45],
-      '#bdb4a8',
-    );
+    const ribs = [R3.x0 - o + 0.2, ...pylonXs().map((x) => x - 1.6)];
+    ribs.push(R3.x1 + o - 0.2);
+    for (const x of ribs)
+      l.box(
+        'concrete',
+        [x - 0.16, EAVE - 1.2, R3.z1 + 0.3],
+        [x + 0.16, EAVE - 0.55, ZT - 0.35],
+        beam,
+      );
+    for (let z = R3.z1 + 0.6; z < ZT - 0.5; z += 0.42)
+      l.box(
+        'timber',
+        [R3.x0 - o + 0.1, EAVE - 0.95, z - 0.05],
+        [R3.x1 + o - 0.1, EAVE - 0.7, z + 0.05],
+        '#4a3527',
+      );
     // The chimney, on the back slope.
     l.box(
       'paint',
@@ -609,18 +685,18 @@ export function buildRestaurant(
     [DECK.x1 + 0.1, FLOOR + 0.45, DECK.z1 - 0.1],
     SLAB_COL,
   );
-  l.fan(
-    'lawn',
-    [
-      [DECK.x0, FLOOR + 0.47, DECK.z1 - 0.7],
-      [DECK.x1, FLOOR + 0.47, DECK.z1 - 0.7],
-      [DECK.x1, FLOOR + 0.47, DECK.z1 - 0.2],
-      [DECK.x0, FLOOR + 0.47, DECK.z1 - 0.2],
-    ],
-    '#6a9a4a',
-    up,
-    (p) => [p[0], p[2]],
-  );
+  // (flowers in clumps, gaps between them)
+  for (let i = 0; i < 7; i++)
+    flowers(
+      l,
+      DECK.x0 + 1.6 + i * 2.8,
+      FLOOR + 0.42,
+      DECK.z1 - 0.2,
+      0.45 + (i % 3) * 0.25,
+      40 + i,
+      ['#b7a344', '#7f9a4a', '#c2b45a'],
+      0.24,
+    );
   const feet = pylonXs();
   // The tall columns: wedges, narrow at the foot, wide at the top, leaning west and out over the plaza as they rise to the
   // canopy's front beam; a short brace joins each foot to the deck's edge.
@@ -648,7 +724,7 @@ export function buildRestaurant(
       ],
     ];
     for (const [pts, want] of faces)
-      l.fan('paint', pts, PYLON_COL, want, (p) => [p[0] + p[2], p[1]]);
+      l.fan('concrete', pts, PYLON_COL, want, (p) => [p[0] + p[2], p[1]]);
     l.box(
       'paint',
       [xc - 0.5, Lp, PIER_Z - 0.4],
@@ -666,7 +742,7 @@ export function buildRestaurant(
   }
 
   // ---- The parking: plain asphalt from the facade to the old road's south edge, a gate across the road's end ----
-  /** The parking's level at a point: the highest ground round it, a few cm over. */
+  /** The parking's level at a point: the highest ground round it, 10 cm over (a foot trail runs in under it). */
   const level = (x: number, z: number): number =>
     Math.max(
       gy(x, z),
@@ -674,7 +750,7 @@ export function buildRestaurant(
       gy(x - 1.5, z),
       gy(x, z + 1.5),
       gy(x, z - 1.5),
-    ) + 0.04;
+    ) + 0.1;
   /** Asphalt in cells of about 2 m between the facade (`zn`) and the road's south edge, over [xa, xb]: each cell follows the ground at its corners. */
   const asphalt = (xa: number, xb: number, zn: number): void => {
     const nx = Math.max(1, Math.ceil((xb - xa) / 2));
@@ -687,16 +763,15 @@ export function buildRestaurant(
       for (let j = 0; j < nz; j++) {
         const x0 = xa + ((xb - xa) * i) / nx;
         const x1 = xa + ((xb - xa) * (i + 1)) / nx;
-        l.fan(
-          'asphalt',
-          [at(x0, j), at(x1, j), at(x1, j + 1), at(x0, j + 1)],
-          LOT_ASPHALT,
-          up,
-          (p) => [p[0], p[2]],
-        );
+        tarmac([at(x0, j), at(x1, j), at(x1, j + 1), at(x0, j + 1)]);
       }
   };
   for (const [xa, xb, zn] of NORTH) asphalt(xa, xb, zn);
+  buildYard(l, level, (x, z) =>
+    NORTH.some(
+      ([xa, xb, zn]) => x > xa && x < xb && z > zn && z < plazaSouth(x),
+    ),
+  );
   // The gate: a post on each side of the road, the closed swing arm (red and white) across it, a yellow cap on each post.
   const gz = roadZ(GATE_X);
   const pz = [gz - ROAD_HALF - 0.6, gz + ROAD_HALF + 0.6];
@@ -722,4 +797,195 @@ export function buildRestaurant(
     [GATE_X + 0.07, gyr + 1.14, pz[1] - 0.14],
     '#ffffff',
   );
+}
+
+/**
+ * The lowered part's front: a white canopy along it on square piers, tall glass in dark frames behind them (the west part) and
+ * brown upright slats (the east wing), the outside stair up to the hall's deck.
+ */
+function loweredFront(
+  l: Local,
+  L2: number,
+  gy: (x: number, z: number) => number,
+): void {
+  const [x0, x1] = [PORCH.x1 + 0.4, R2E.x1];
+  l.box('render', [x0, L2 + 3.15, R2.z1], [x1, L2 + 3.3, CANOPY_Z], '#dcd9d0');
+  l.box(
+    'render',
+    [x0 - 0.05, L2 + 3.1, CANOPY_Z - 0.12],
+    [x1, L2 + 3.75, CANOPY_Z],
+    WHITE,
+  );
+  l.box('roofing', [x0, L2 + 3.3, R2.z1], [x1, L2 + 3.34, CANOPY_Z], '#a9a59c');
+  for (const [x, z] of PIERS)
+    l.box(
+      'concrete',
+      [x - 0.24, gy(x, z) - 0.6, z - 0.24],
+      [x + 0.24, L2 + 3.16, z + 0.24],
+      '#a08c7b',
+    );
+  // Glass: 1.3 m panes from the floor to under the canopy.
+  const n = Math.round((R2.x1 - x0) / 1.35);
+  const w = (R2.x1 - x0) / n;
+  for (let i = 0; i < n; i++)
+    l.box(
+      'glass',
+      [x0 + i * w + 0.05, L2 + 0.15, R2.z1],
+      [x0 + (i + 1) * w - 0.05, L2 + 3, R2.z1 + 0.04],
+      GLASS,
+    );
+  for (let i = 0; i <= n; i++)
+    l.box(
+      'paint',
+      [x0 + i * w - 0.05, L2, R2.z1],
+      [x0 + i * w + 0.05, L2 + 3.15, R2.z1 + 0.1],
+      '#4d3b30',
+    );
+  for (const y of [0.05, 2.2, 3])
+    l.box(
+      'paint',
+      [x0, L2 + y, R2.z1],
+      [R2.x1, L2 + y + 0.1, R2.z1 + 0.09],
+      '#4d3b30',
+    );
+  // Slats, a glass door in the middle of them.
+  const door: [number, number] = [8.6, 10.8];
+  l.box(
+    'paint',
+    [R2E.x0 + 0.1, L2, R2E.z1],
+    [R2E.x1 - 0.1, L2 + 3.15, R2E.z1 + 0.02],
+    '#33261e',
+  );
+  for (let x = R2E.x0 + 0.2; x < R2E.x1 - 0.15; x += 0.26)
+    if (x < door[0] || x > door[1])
+      l.box(
+        'timber',
+        [x - 0.06, L2 + 0.05, R2E.z1],
+        [x + 0.06, L2 + 3.12, R2E.z1 + 0.16],
+        '#7b553d',
+      );
+  l.box(
+    'glass',
+    [door[0] + 0.1, L2, R2E.z1],
+    [door[1] - 0.1, L2 + 2.7, R2E.z1 + 0.06],
+    GLASS,
+  );
+  // The stair: concrete treads on a sloping beam, a rail on its open side.
+  const RISE = 2.15;
+  const steps = 12;
+  const run = (STAIR.x1 - STAIR.x0) / steps;
+  const y0 = gy(STAIR.x0, STAIR.z1) + 0.04;
+  for (let i = 0; i < steps; i++) {
+    const x = STAIR.x0 + i * run;
+    const y = y0 + (RISE * (i + 1)) / steps;
+    l.box(
+      'concrete',
+      [x, y - 0.3, STAIR.z0],
+      [x + run + 0.04, y, STAIR.z1],
+      '#c3bdb0',
+    );
+  }
+  for (const h of [0.5, 0.95])
+    strut(
+      l,
+      [STAIR.x0 + 0.1, y0 + h + 0.1, STAIR.z1 - 0.05],
+      [STAIR.x1, y0 + RISE + h, STAIR.z1 - 0.05],
+      0.05,
+      'metal',
+      '#7f8588',
+    );
+  for (const t of [0.03, 0.35, 0.68, 1]) {
+    const x = STAIR.x0 + (STAIR.x1 - STAIR.x0) * t;
+    const y = y0 + RISE * t;
+    l.box(
+      'metal',
+      [x - 0.02, y, STAIR.z1 - 0.07],
+      [x + 0.02, y + 1, STAIR.z1 - 0.03],
+      '#7f8588',
+    );
+  }
+}
+
+/** The open terrace on the lowered part's flat roof: pale slabs, a rail on the parapet, tables, tubs and a small hipped stair house. */
+function roofTerrace(l: Local, y: number): void {
+  const [x0, x1, z0, z1] = [R2.x0 + 0.1, R3.x0, R2.z0 + 0.1, R2.z1 - 0.15];
+  l.box('pavers', [x0, y, z0], [x1, y + 0.03, z1], '#d3ccbf');
+  l.box(
+    'pavers',
+    [R2E.x0 + 0.02, y + 0.001, z1],
+    [x1, y + 0.031, R2E.z1 - 0.15],
+    '#d3ccbf',
+  );
+  const rail = (a: V2, b: V2): void => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (const h of [0.7, 1.05])
+      strut(
+        l,
+        [a[0], y + h, a[1]],
+        [b[0], y + h, b[1]],
+        0.045,
+        'metal',
+        '#8d9396',
+      );
+    const n = Math.ceil(len / 1.8);
+    for (let i = 0; i <= n; i++) {
+      const [x, z] = [
+        a[0] + ((b[0] - a[0]) * i) / n,
+        a[1] + ((b[1] - a[1]) * i) / n,
+      ];
+      l.box(
+        'metal',
+        [x - 0.025, y + 0.3, z - 0.025],
+        [x + 0.025, y + 1.05, z + 0.025],
+        '#8d9396',
+      );
+    }
+  };
+  rail([R2.x0 + 0.1, R2.z1 - 0.08], [R2.x1, R2.z1 - 0.08]);
+  rail([R2.x1, R2.z1 - 0.08], [R2.x1, R2E.z1 - 0.08]);
+  rail([R2.x1, R2E.z1 - 0.08], [R3.x0 - 0.1, R2E.z1 - 0.08]);
+  const floor = y + 0.03;
+  [
+    [-9, 12.6],
+    [-5.2, 12.4],
+    [-1.4, 12.7],
+    [2.4, 12.3],
+    [-8.8, 8.4],
+    [-5, 8.6],
+    [-1.2, 8.3],
+    [8.4, 14.6],
+    [11.8, 14.4],
+  ].forEach(([x, z], i) => cafeTable(l, x, floor, z, i * 0.9));
+  for (const [x, z] of [
+    [-5.2, 12.4],
+    [2.4, 12.3],
+    [8.4, 14.6],
+  ])
+    parasol(l, x, floor, z, '#e3dccb', 1.8);
+  // Tubs with clipped shrubs along the rail.
+  for (const x of [-11, -7.2, -3.4, 0.4, 4.2]) {
+    l.box(
+      'timber',
+      [x - 0.3, floor, R2.z1 - 0.95],
+      [x + 0.3, floor + 0.5, R2.z1 - 0.35],
+      '#7b553d',
+    );
+    flowers(l, x, floor + 0.55, R2.z1 - 0.65, 0.25, x, ['#6d8a48'], 0.3);
+  }
+  // The stair house beside the hall.
+  const [hx, hz] = [9.8, 7.2];
+  l.box('render', [hx - 3, y, hz - 2.4], [hx + 3, y + 2.5, hz + 2.4], WHITE);
+  l.box(
+    'glass',
+    [hx - 2.4, y + 0.1, hz + 2.4],
+    [hx - 1.2, y + 2.1, hz + 2.44],
+    GLASS,
+  );
+  l.box(
+    'glass',
+    [hx - 0.4, y + 0.9, hz + 2.4],
+    [hx + 2.2, y + 2, hz + 2.44],
+    GLASS,
+  );
+  hipped(l, 3.4, 2.8, y + 2.5, y + 3.6, '#8d8f8c', { at: [hx, hz] });
 }

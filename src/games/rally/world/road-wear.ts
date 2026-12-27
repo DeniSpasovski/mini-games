@@ -460,10 +460,11 @@ export const ROAD_WEAR_FRAGMENT = /* glsl */ `
   {
     float ae = abs( lat );
     float pathD = min( abs( ae - 0.42 * hw - 0.8 ), abs( ae - 0.42 * hw + 0.8 ) );
-    // (none blown against an edge another paving carries on from - a side road's mouth, a lot: verge byte 1, road-mesh.ts)
+    // (none blown against an edge another paving carries on from - a side road's mouth, a lot: verge byte 1, thinning in
+    // again over the bytes after it, LITTER_FADE in road-mesh.ts)
     float pv = ( lat > 0.0 ? vRwC.x : vRwC.y ) * 255.0;
-    float open = pv > 0.5 && pv < 1.5 ? 0.0 : 1.0;
-    float lm = max( max( open * ( 1.0 - smoothstep( 0.2, 1.3, hw - ae ) ), 0.3 * ( 1.0 - smoothstep( 0.1, 0.6, ae ) ) ), 0.15 ) * smoothstep( 0.15, 0.55, pathD );
+    float open = pv > 0.5 ? clamp( ( pv - 1.0 ) / 5.0, 0.0, 1.0 ) : 1.0;
+    float lm = max( max( smoothstep( 0.0, 0.4, open ) * ( 1.0 - smoothstep( 0.2, 1.3, hw - ae + 0.9 * ( 1.0 - open ) ) ), 0.3 * ( 1.0 - smoothstep( 0.1, 0.6, ae ) ) ), 0.15 ) * smoothstep( 0.15, 0.55, pathD );
     vec3 cl;
     float lr;
     rwLit = rlLitter( wp, vRwXZ.z, lm * ( 1.0 - rwCover ), 1.0, dpx, dpy, cl, lr ) * ( 1.0 - rwBroken );

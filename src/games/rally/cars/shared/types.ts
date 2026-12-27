@@ -305,6 +305,11 @@ export interface CarAtlas {
   height: number;
   /** Paint the whole atlas: `info.base` and the graphics of `info.design` over it. */
   paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void;
+  /** The same picture in short steps (engine/slices.ts), for a car whose livery takes tens of ms to paint. */
+  paintSteps?(
+    ctx: CanvasRenderingContext2D,
+    info: LiveryInfo,
+  ): Generator<void, void>;
   /** What the crew wears with this livery: its colours and motif (default: a plain suit in the paint colour). */
   crew?(info: LiveryInfo): CrewLivery;
   /** Atlas px rect [x, y, w, h] painted black that renders matte (no clearcoat) - wheel arches. */

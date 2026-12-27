@@ -14,6 +14,10 @@ src/games/rally/maps/*/horizon.json
 # Generated from NYC open data (scripts/realmap/: retaining_walls, spot_heights)
 src/games/rally/maps/jackie/retaining-walls.json
 src/games/rally/maps/jackie/spot-heights.json
+# The city's lot records and 3-D shapes of the buildings (scripts/realmap/nyc_buildings.py)
+src/games/rally/maps/jackie/lots.json
+src/games/rally/maps/jackie/shapes3d.json
+src/games/rally/maps/jackie/roofs.json
 src/games/rally/maps/*/culverts.json
 # The state's 3D building shapes beside a stage (scripts/realmap/lod2_village.py)
 src/games/rally/maps/*/village/lod2.json
@@ -30,6 +34,7 @@ src/games/rally/maps/*/network.json
 src/games/rally/maps/*/road-survey.json
 src/games/rally/maps/*/canopy.json
 src/games/rally/maps/jackie/canopy-kew.json
+src/games/rally/maps/jackie/street-trees.json
 src/games/rally/maps/*/preview/*.json
 # The Jackie Westbound's network edits and route (scripts/realmap/reverse_stage.py)
 src/games/rally/maps/jackie/westbound.json

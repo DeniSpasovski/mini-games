@@ -182,10 +182,13 @@ export function streetDressingInstances(
             at: [] as { x: number; z: number }[],
           },
           {
-            asset: 'ambulance',
+            asset: ctx.country === 'us' ? 'ambulance_us' : 'ambulance',
             share: em.ambulance ?? 0,
-            halfL: 3.2,
-            wheels: [2.2, 0.9] as [number, number],
+            halfL: ctx.country === 'us' ? 3.5 : 2.6,
+            wheels: (ctx.country === 'us' ? [2, 0.93] : [1.68, 0.8]) as [
+              number,
+              number,
+            ],
             at: [] as { x: number; z: number }[],
           },
         ].filter((k) => k.share > 0)
@@ -793,13 +796,14 @@ export function streetDressingInstances(
         if (!twoAbreast || n % 2 === 0) vehicleEnd = t + length / 2 + 1.2;
       };
       if (rng.chance(emergency.police))
-        park('police_car', 4.6, 0.12, [CAR_HALF_L, CAR_HALF_W]);
+        park('police_car', 5.2, 0.12, [1.39, 0.74]);
       if (
         j.width >= 5 &&
         emergency.ambulance &&
         rng.chance(emergency.ambulance)
       )
-        park('ambulance', 6.4, 0.08, [2.2, 0.9]);
+        if (ctx.country === 'us') park('ambulance_us', 7, 0.08, [2, 0.93]);
+        else park('ambulance', 5.2, 0.08, [1.68, 0.8]);
       if (j.width >= 5 && rng.chance(emergency.fire))
         park(
           ctx.country === 'mk' ? 'fire_truck_mk' : 'fire_truck',

@@ -7,32 +7,72 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
-import { gpuMaterial, RENDERER } from '../../../../shared/gpu/switch';
+import {
+  ASKED_RENDERER,
+  gpuMaterial,
+  type RendererKind,
+} from '../../../../shared/gpu/switch';
 
 export * from '../../../../shared/gpu/switch';
 
-/** Rally's WebGPU backend (engine/gpu/backend.ts), a chunk of its own, loaded only by `?renderer=` (shared/gpu/switch.ts). */
+/** Rally's own is WebGPU. What a page really draws with: `gpuBackend` (`prepareRenderer` may have to take WebGL). */
+export const RENDERER: RendererKind = ASKED_RENDERER ?? 'webgpu';
+
+/** Rally's WebGPU backend (engine/gpu/backend.ts), a chunk of its own, loaded only by a page that draws with it. */
 type Backend = typeof import('./backend');
 let backend: Backend | null = null;
 
-/** Can the browser draw the stages with WebGPU? The trees are indirect draws that start part way into a list. */
-async function able(): Promise<boolean> {
-  const { gpu } = navigator as { gpu?: GPU };
-  const adapter = await gpu?.requestAdapter();
-  return !!adapter?.features.has('indirect-first-instance');
+/** Set for this tab once it lost a WebGPU device. */
+const LOST = 'rally.webgpu-lost';
+
+/** A device was lost (driver reset, no memory left): this tab's next pages draw with WebGL, they may lose it again. */
+export function noteLostDevice(): void {
+  try {
+    sessionStorage.setItem(LOST, '1');
+  } catch {
+    // No storage: the next page tries WebGPU again.
+  }
 }
 
-/** Before every `createRenderer`: the WebGPU backend's code and a started renderer, when the page asks for it. */
+function lostDevice(): boolean {
+  try {
+    return sessionStorage.getItem(LOST) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Why this page cannot draw the stages with WebGPU, null = it can. */
+async function unable(): Promise<string | null> {
+  const { gpu } = navigator as { gpu?: GPU };
+  const adapter = await gpu?.requestAdapter();
+  if (!adapter) return 'no WebGPU in this browser';
+  // The trees are indirect draws that start part way into a list.
+  if (!adapter.features.has('indirect-first-instance'))
+    return 'no WebGPU for the trees here';
+  if (ASKED_RENDERER) return null;
+  if (adapter.info.isFallbackAdapter) return 'WebGPU has no graphics card here';
+  return lostDevice() ? 'WebGPU was lost in this tab' : null;
+}
+
+/**
+ * Before every `createRenderer`: the WebGPU backend's code and a started renderer. Where it cannot start the page draws
+ * with `WebGLRenderer` (not three's own WebGL 2 fallback: the trees need compute passes).
+ */
 export async function prepareRenderer(quality: {
   antialias: boolean;
 }): Promise<void> {
   if (RENDERER === 'webgl') return;
-  if (!backend && RENDERER === 'webgpu' && !(await able())) {
-    console.warn('rally: no WebGPU for the trees here, drawing with WebGL');
-    return;
+  try {
+    const why = RENDERER === 'webgpu' && !backend ? await unable() : null;
+    if (why) throw new Error(why);
+    const b = backend ?? (await import('./backend'));
+    await b.prepare(quality.antialias);
+    backend = b;
+  } catch (e) {
+    backend = null;
+    console.info(`rally: drawing with WebGL (${(e as Error).message})`);
   }
-  backend ??= await import('./backend');
-  await backend.prepare(quality.antialias);
 }
 
 /** The WebGPU backend, null on a page that draws with `WebGLRenderer`. */

@@ -57,10 +57,10 @@ describe('roads 2.5: stage lines', () => {
     expect(paintPieces(worn, 7, 5.98, 6.5)).toEqual([]);
   });
 
-  test("only Vodno paints its stage's lines, and it preloads the plain twins", () => {
-    for (const map of ALL_MAPS) {
-      if (!map.network?.stageOnNetwork) continue;
-      expect(map.id).toBe('vodno');
+  test('the maps whose stage the network draws preload the plain twins of its lined tiles', () => {
+    const drawn = ALL_MAPS.filter((m) => m.network?.stageOnNetwork);
+    expect(drawn.map((m) => m.id).sort()).toEqual(['ajvatovci', 'vodno']);
+    for (const map of drawn) {
       const ids = roadSurfaceIds(map);
       for (const sec of map.road.sections ?? []) {
         const p = (SURFACINGS as Record<string, Surfacing | undefined>)[
@@ -69,7 +69,6 @@ describe('roads 2.5: stage lines', () => {
         if (p) expect(ids).toContain(p.tile);
       }
     }
-    expect(ALL_MAPS.some((m) => m.network?.stageOnNetwork)).toBe(true);
   });
 
   test('lines follow the lanes: a lane added on one side, the other keeps its lane from its edge', () => {
@@ -77,7 +76,10 @@ describe('roads 2.5: stage lines', () => {
     const net = new World(map).gen.net!;
     const w = net.stage;
     // (Vodno's first crossroad: two lanes uphill, the downhill lane 3.2 m from the left edge, a double centre line)
-    const pr = w.props.at(420);
+    const pr = w.props.at(405);
+    // (... which parts round the turn lane: one line on either side of it)
+    expect(pr.centre).toBe('double');
+    expect(w.props.at(420).centre ?? 'single').toBe('single');
     expect(pr.lanes).toEqual([2, 1]);
     expect(pr.lines).toBe('white');
     expect(w.props.at(446).gap).toBe('left');

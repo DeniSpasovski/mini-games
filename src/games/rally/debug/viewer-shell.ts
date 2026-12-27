@@ -26,7 +26,11 @@ import {
 } from '../engine/post-fx';
 import { BLOOM_MIX, loadSettings } from '../game/settings';
 import { loadQuality, type QualitySettings } from '../engine/quality';
-import { bindCameraAspect, createRenderer } from '../engine/renderer';
+import {
+  bindCameraAspect,
+  createRenderer,
+  onContextLoss,
+} from '../engine/renderer';
 import { getTexture, setTextureAnisotropy } from '../engine/textures';
 import { testMap } from '../maps/test/map';
 import { offeredWeathers, WEATHER_LABELS } from '../weather';
@@ -139,6 +143,12 @@ export class ViewerShell {
     this.panel.viewport.append(toggle);
     const quality = (this.quality = loadQuality());
     this.renderer = createRenderer(this.panel.viewport, quality);
+    // (the address holds the view)
+    onContextLoss(
+      this.renderer,
+      () => {},
+      () => location.reload(),
+    );
     setCropAntialias(quality.antialias);
     setVineAntialias(quality.antialias);
     void bakeCropCards(this.renderer);

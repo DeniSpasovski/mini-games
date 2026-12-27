@@ -261,7 +261,8 @@ export class GpuTrees implements Trees {
   private readonly variants: LoadedVariant[] = [];
   private readonly renderer: WebGPURenderer;
   private b!: ForestBuffers;
-  private passes!: { reset: ComputeNode; step: ComputeNode };
+  /** One list for good: three keeps an entry for every list it is given. */
+  private passes!: ComputeNode[];
   private readonly dt = uniform(0);
   private readonly cut = uniform(1);
   private readonly maxDistance = uniform(0);
@@ -615,8 +616,7 @@ export class GpuTrees implements Trees {
       (m.material as Material).dispose();
     }
     this.ranges.clear();
-    this.passes.reset.dispose();
-    this.passes.step.dispose();
+    for (const p of this.passes) p.dispose();
     for (const a of this.perRoom) a.dispose();
   }
 
@@ -722,8 +722,7 @@ export class GpuTrees implements Trees {
       view.set(cam, false);
     });
     if (this.stale) this.write();
-    const { reset, step } = this.passes;
-    void this.renderer.compute([reset, step]);
+    void this.renderer.compute(this.passes);
     // (the pass has seen them empty: their next trees start afresh)
     this.places.passed();
     this.current.selectMs = performance.now() - t0;

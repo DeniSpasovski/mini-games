@@ -33,8 +33,15 @@ await page.setContent('<html><body></body></html>');
  */
 const PHOTOS = ['asphalt_04'];
 const photoDir = path.resolve(here, '../../sources/textures');
+await page.addScriptTag({ path: path.join(here, 'gen.js') });
+const ids =
+  process.argv.length > 2
+    ? process.argv.slice(2)
+    : await page.evaluate(() => window.asphaltIds);
+// (only the scans the asked tiles are drawn on)
+const scans = await page.evaluate((l) => l.map(window.asphaltPhoto), ids);
 await page.evaluate(() => (window.asphaltPhotos = {}));
-for (const id of PHOTOS) {
+for (const id of PHOTOS.filter((p) => scans.includes(p))) {
   const urls = {};
   for (const map of ['diff', 'disp', 'rough']) {
     const file = path.join(photoDir, id, `${id}_${map}.png`);
@@ -59,11 +66,6 @@ for (const id of PHOTOS) {
     [id, urls],
   );
 }
-await page.addScriptTag({ path: path.join(here, 'gen.js') });
-const ids =
-  process.argv.length > 2
-    ? process.argv.slice(2)
-    : await page.evaluate(() => window.asphaltIds);
 fs.mkdirSync(out, { recursive: true });
 for (const id of ids)
   for (const size of SIZES) {

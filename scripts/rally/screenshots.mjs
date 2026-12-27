@@ -249,7 +249,8 @@ async function playGroup(group) {
         info.reset();
         g.frame(0);
         const cost = {
-          calls: info.render?.calls ?? null,
+          // (WebGPU counts `calls` since the page's start, a picture's in `drawCalls`)
+          calls: info.render?.drawCalls ?? info.render?.calls ?? null,
           triangles: info.render?.triangles ?? null,
         };
         info.autoReset = true;

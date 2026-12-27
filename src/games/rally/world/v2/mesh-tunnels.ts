@@ -7,12 +7,14 @@ import {
   namePlateTexture,
 } from '../../engine/structure-textures';
 import { type Projection } from './alignment';
+import { inPolygon } from './alignment';
 import { type NetField, SLAB_REACH } from './field';
 import { type Network, runsOf, ST_TUNNEL, type Way, worldT } from './network';
 import {
   CONC,
   type Frame,
   PARAPET_H,
+  PLAZA_KERB,
   PORTAL_LINE_REACH,
   Parts,
   SLAB_TOP,
@@ -589,6 +591,51 @@ export function tunnel(
         } else para.length = 0;
       }
       if (para.length > 1) mat.wall(para, col);
+      // (under a survey plaza: one straight coping at its islands' level, the paving's edge behind it)
+      const ends = [pts[0], pts[pts.length - 1]].map((q) =>
+        line ? undefined : field.plazaNear(q.x, q.z),
+      );
+      if (ends[0] !== undefined && ends[1] !== undefined) {
+        const [h0, h1] = [ends[0], ends[1]];
+        const inn = i === i0 ? COPING_BACK : -COPING_BACK;
+        // (a kerb up only before an island: beside it the coping lies under the street's paving)
+        const onIsland = (x: number, z: number) =>
+          net.plazas.some((pl) =>
+            pl.islands.some(
+              (il) =>
+                il.kind !== 'painted' &&
+                [2, 4].some((d) =>
+                  inPolygon(il.pts, x + fr.tx * inn * d, z + fr.tz * inn * d),
+                ),
+            ),
+          );
+        const [a, b] = [pts[0], pts[pts.length - 1]];
+        const n = (pts.length - 1) * 8;
+        pts.length = 0;
+        for (let k = 0; k <= n; k++) {
+          const mix = (u: number, v: number) => u + ((v - u) * k) / n;
+          const x = mix(a.x, b.x);
+          const z = mix(a.z, b.z);
+          pts.push({
+            x,
+            z,
+            bot: a.bot,
+            top: mix(h0, h1) + (onIsland(x, z) ? PLAZA_KERB + 0.02 : -0.03),
+          });
+        }
+        mat.grid(
+          pts.map((q): [number, number, number][] => {
+            const a: [number, number, number] = [q.x, q.top, q.z];
+            const b: [number, number, number] = [
+              q.x + fr.tx * inn,
+              q.top,
+              q.z + fr.tz * inn,
+            ];
+            return i === i0 ? [a, b] : [b, a];
+          }),
+          col,
+        );
+      }
       mat.wall(pts, col);
       // (on a tunnel's own headwall the street's chain-link fence stands on the coping, as on the street bridges over
       // the parkway: Queens Blvd)
@@ -680,6 +727,72 @@ function toPortal(
   return [x + fr.tx * u, z + fr.tz * u];
 }
 
+/** A street bore's opening: a line across it, the bore's side of it, half its width. */
+interface Mouth {
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  inward: number;
+  half: number;
+}
+const mouthsOf = new WeakMap<Network, Mouth[]>();
+
+/**
+ * The opening of a street's own bore (no `tunnels` record) within reach of (x, z): the paving over it ends on that
+ * line, not on the field's cells (the island over Austin St's underpass, 7 100 m).
+ */
+export function streetMouth(
+  net: Network,
+  x: number,
+  z: number,
+): Mouth | undefined {
+  let all = mouthsOf.get(net);
+  if (!all) {
+    all = [];
+    for (const w of net.ways) {
+      if (w.stage || w.internal || !w.slab) continue;
+      for (const [a, b] of runsOf(w.st, ST_TUNNEL))
+        for (const i of [a, b]) {
+          if (net.tunnelAt(w, i)?.headwall) continue;
+          const { x: ax, z: az, tx, tz, n } = w.al;
+          // (a joint inside a longer tunnel is no opening)
+          const on =
+            (i === 0 || i === n - 1) &&
+            net.ways.some(
+              (q) =>
+                q !== w &&
+                [0, q.al.n - 1].some(
+                  (e) =>
+                    q.st[e] === ST_TUNNEL &&
+                    Math.hypot(q.al.x[e] - ax[i], q.al.z[e] - az[i]) < 1,
+                ),
+            );
+          if (on) continue;
+          all.push({
+            x: ax[i],
+            z: az[i],
+            tx: tx[i],
+            tz: tz[i],
+            inward: i === a ? 1 : -1,
+            half: Math.max(w.sec.footL, w.sec.footR),
+          });
+        }
+    }
+    mouthsOf.set(net, all);
+  }
+  return all.find((m) => {
+    const dx = x - m.x;
+    const dz = z - m.z;
+    return (
+      Math.abs(dx * m.tx + dz * m.tz) < PORTAL_LINE_REACH &&
+      Math.abs(dx * m.tz - dz * m.tx) < m.half + MOUTH_SIDE
+    );
+  });
+}
+/** A street bore's opening line holds this far past the road's foot (m): out to the walls. */
+const MOUTH_SIDE = 2;
+
 export function portalLine(
   net: Network,
   x: number,
@@ -766,6 +879,8 @@ export function portalPlateText(
  * video, Queens Blvd 5:26-5:27): the green name plate of the street over the portal over the left lane, the white
  * clearance plate (to the girders) over the right one. A one-way bore has them at its entry end only.
  */
+/** A street portal's coping under a plaza: this deep (m). */
+const COPING_BACK = 0.35;
 /** A bore's end this far (m) from its tunnel's straight headwall has no plates. */
 const PLATE_OFF_LINE = 2;
 /** Name plate centre past the left clearance plate's centre (m): half of each plate + 0.3 m. */

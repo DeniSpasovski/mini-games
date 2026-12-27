@@ -1,7 +1,15 @@
-import { type Mesh, ShapeUtils, Vector2 } from 'three';
+import {
+  BufferAttribute,
+  type Mesh,
+  type MeshStandardMaterial,
+  ShapeUtils,
+  Vector2,
+} from 'three';
 import type { RoadSurfaceId } from '../../../engine/road-surface';
 import { SKIN_STEP } from '../../../world/v2/gap-skin';
 import type { World } from '../../../world/world';
+import type { V3 } from './common';
+import { toWorld, type Site } from './sites';
 import { asphaltMesh, TILE } from './start-lot';
 
 /** Under a lane where the rim reaches in under it (m): never through it, too little for a step at its edge. */
@@ -129,12 +137,22 @@ export function gapAsphalt(
   world: World,
   texture: RoadSurfaceId,
   lots = false,
+  /** Only the gap or car park whose box holds this point (world x, z). */
+  at?: P,
 ): Mesh {
   const skins = world.gen.netField?.gapSkins() ?? [];
   return gridAsphalt(
     name,
     skins
-      .filter((s) => !!s.landAt === lots)
+      .filter(
+        (s) =>
+          !!s.landAt === lots &&
+          (!at ||
+            (at[0] > s.box[0] &&
+              at[0] < s.box[1] &&
+              at[1] > s.box[2] &&
+              at[1] < s.box[3])),
+      )
       .map((s) => ({
         outline: Array.from({ length: s.poly.length / 2 }, (_, q): P => [
           s.poly[q * 2],
@@ -173,4 +191,44 @@ export function lotAsphalt(
     hf.cell,
     texture,
   );
+}
+
+/** Collects a car park's asphalt faces (`buildLot`, its site's frame, `baseY` = the frame's world height) for one mesh in a road's tarmac. */
+export class LotTarmac {
+  private pos: number[] = [];
+  private uv: number[] = [];
+
+  face(site: Site, baseY: number): (q: V3[]) => void {
+    return (q) => {
+      const w = q.map(([x, y, z]): V3 => {
+        const [wx, wz] = toWorld(site, x, z);
+        return [wx, y + baseY, wz];
+      });
+      for (let i = 1; i + 1 < w.length; i++) {
+        const [a, b, c] = [w[0], w[i], w[i + 1]];
+        const up =
+          (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+        for (const p of up > 0 ? [a, b, c] : [a, c, b]) {
+          this.pos.push(...p);
+          this.uv.push(p[0] / TILE, p[2] / TILE);
+        }
+      }
+    };
+  }
+
+  /** `tint` = its colour over the road's tile (linear). */
+  mesh(
+    name: string,
+    texture: RoadSurfaceId,
+    tint?: readonly [number, number, number],
+  ): Mesh {
+    const mesh = asphaltMesh(name, this.pos, this.uv, texture);
+    if (tint) {
+      const color = new Float32Array(this.pos.length);
+      for (let i = 0; i < color.length; i++) color[i] = tint[i % 3];
+      mesh.geometry.setAttribute('color', new BufferAttribute(color, 3));
+      (mesh.material as MeshStandardMaterial).vertexColors = true;
+    }
+    return mesh;
+  }
 }

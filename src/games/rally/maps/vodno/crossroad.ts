@@ -52,6 +52,9 @@ export const WIDE_FROM = 366;
 export const WIDE_TO = 505;
 /** Where the side street meets the left edge (about 447 m along): the left edge line and the centre line stop for it (m along the road). */
 export const JUNCTION: [number, number] = [443.5, 450.7];
+/** The bus stop before it, and where the double centre line parts round the turn lane (m along). */
+const BUS_STOP = 398;
+const TURN_FROM = 410;
 /** The road before it widens is 6.4 m wide: its centre line is 3.2 m from the left edge, and stays there (the left edge stays where it is). */
 const CENTRE = 3.2;
 /** The road's edge lines sit this far in from its edges: the texture's own line is 5% in from the edge of a ribbon that is 4% wider than the road (6.4 m wide: 0.205 m). */
@@ -128,7 +131,8 @@ export const MARKINGS: RoadMarking[] = [
  * road's property track and the network paints the lines from it (world/v2/mesh-paint.ts `laneLines`) in place of the
  * lines
  * of `MARKINGS` (`CROSSROAD_LINES`): two lanes uphill, the downhill lane keeping `CENTRE` from the left edge, white
- * paint, the double centre line to 490 m, no centre or left edge line across the side street's mouth. The arrows stay paint.
+ * paint, the double centre line up to the turn lane, no centre line across the side street's mouth, no left edge line
+ * by the kerb there (the drive video; `CROSSROAD_PAINT` has the mouth's). The arrows stay paint.
  */
 export const CROSSROAD_PROPS: Extract<NetworkPatch, { op: 'setProps' }>[] = [
   {
@@ -141,15 +145,58 @@ export const CROSSROAD_PROPS: Extract<NetworkPatch, { op: 'setProps' }>[] = [
     laneW: CENTRE,
     note: 'first crossroad: a third lane uphill',
   },
-  { op: 'setProps', edge: 'stage', from: WIDE_FROM, to: 490, centre: 'double' },
+  {
+    op: 'setProps',
+    edge: 'stage',
+    from: WIDE_FROM,
+    to: TURN_FROM,
+    centre: 'double',
+  },
+  { op: 'setProps', edge: 'stage', from: BUS_STOP, to: WIDE_TO, gap: 'left' },
   {
     op: 'setProps',
     edge: 'stage',
     from: JUNCTION[0],
     to: JUNCTION[1],
     centre: 'none',
-    gap: 'left',
   },
+];
+/** A stop line across the turn lane, `at` m along. */
+const stopLine = (at: number): RoadMarking => ({
+  kind: 'stripe',
+  from: at,
+  to: at + 0.05,
+  edge: 'left',
+  offset: [CENTRE, DIVIDER],
+  width: 0.35,
+});
+/**
+ * The paint at the side street's mouth (the drive video, the aerial): the edge line runs across it in long dashes, the
+ * centre line in short ones; the turn lane ends at a stop line on both sides, its line to the ahead lane solid there.
+ */
+export const CROSSROAD_PAINT: RoadMarking[] = [
+  {
+    kind: 'line',
+    from: 437,
+    to: 458,
+    edge: 'left',
+    offset: EDGE,
+    width: LINE,
+    dash: [3, 1.5],
+  },
+  {
+    kind: 'line',
+    from: JUNCTION[0] + 1,
+    to: JUNCTION[1],
+    edge: 'left',
+    offset: CENTRE,
+    width: LINE,
+    dash: [2, 1],
+  },
+  ...line(425, JUNCTION[0], 'left', DIVIDER, false),
+  ...line(JUNCTION[1], 478, 'left', DIVIDER, false),
+  stopLine(JUNCTION[0]),
+  stopLine(JUNCTION[1]),
 ];
 /** `MARKINGS`' lines, which the network draws from `CROSSROAD_PROPS` on its map. */
 export const CROSSROAD_LINES: ReadonlySet<RoadMarking> = new Set(

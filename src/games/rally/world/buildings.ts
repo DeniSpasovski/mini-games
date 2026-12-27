@@ -67,6 +67,26 @@ export class BuildingIndex {
     return false;
   }
 
+  /** A building other than `self` stands on (x, z): its outline where it has one, else its box. */
+  coveredBy(x: number, z: number, self: BuildingDef): boolean {
+    for (const b of this.grid.get(key(x, z)) ?? [])
+      if (b !== self && footprintDistance(b, x, z) === 0) {
+        const p = b.poly;
+        if (!p) return true;
+        let ins = false;
+        for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+          const [x0, z0, x1, z1] = [p[i], p[i + 1], p[j], p[j + 1]];
+          if (
+            z0 > z - b.z !== z1 > z - b.z &&
+            x - b.x < x0 + ((z - b.z - z0) * (x1 - x0)) / (z1 - z0)
+          )
+            ins = !ins;
+        }
+        if (ins) return true;
+      }
+    return false;
+  }
+
   /** Building whose footprint is nearest to (x, z) within maxDist. */
   nearest(x: number, z: number, maxDist = 20): BuildingDef | undefined {
     let best: BuildingDef | undefined;

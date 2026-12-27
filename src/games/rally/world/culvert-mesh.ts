@@ -96,6 +96,73 @@ function slab(
   return g;
 }
 
+/** Local frame (z = out along the pipe's axis, y = up from its invert) to world, at the point there. */
+export function toWorld(
+  parts: BufferGeometry[],
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+): BufferGeometry[] {
+  const m = new Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+  return parts.map((g) => {
+    const t = g.index ? g.toNonIndexed() : g;
+    // Height over the invert (`cwH`): the weathering's water line and the moss creeping up from the foot.
+    const pos = t.getAttribute('position');
+    const h = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) h[i] = pos.getY(i);
+    t.setAttribute('cwH', new Float32BufferAttribute(h, 1));
+    return t.applyMatrix4(m);
+  });
+}
+
+/**
+ * The end of a concrete pipe (inside radius `ri`, invert at y = 0) along z: its outside from `back`, its inside from the
+ * dark disc at `plug`, both to `mouth`.
+ */
+export function pipeMouth(
+  ri: number,
+  back: number,
+  plug: number,
+  mouth: number,
+): BufferGeometry[] {
+  const ro = ri + PIPE_WALL;
+  const parts: BufferGeometry[] = [];
+  const barrel = (r: number, z0: number) =>
+    new CylinderGeometry(r, r, mouth - z0, 24, 2, true)
+      .rotateX(Math.PI / 2)
+      .translate(0, ri, (mouth + z0) / 2);
+  parts.push(conc(barrel(ro, back), PIPE));
+  parts.push(
+    shade(
+      conc(barrel(ri, plug), PIPE),
+      (_x, _y, z) => 0.25 + 0.75 * smoothstep(plug, mouth, z),
+    ),
+  );
+  parts.push(conc(new RingGeometry(ri, ro, 24).translate(0, ri, mouth), PIPE));
+  // The dark inside: black in the middle, the lit barrel's tone at the rim, silt along the bottom.
+  parts.push(
+    shade(
+      paint(new CircleGeometry(ri, 24).translate(0, ri, plug), '#3a3833'),
+      (x, y) => {
+        const r = Math.hypot(x, y - ri) / ri;
+        return 0.08 + 0.55 * r * r + (y < ri * 0.35 ? 0.25 * r : 0);
+      },
+    ),
+  );
+  parts.push(
+    conc(
+      new BoxGeometry(ri * 1.1, 0.03, mouth - plug).translate(
+        0,
+        0.03,
+        (plug + mouth) / 2,
+      ),
+      '#6f6350',
+    ),
+  );
+  return parts;
+}
+
 function end(
   site: CulvertSite,
   e: CulvertEnd,
@@ -135,40 +202,7 @@ function end(
   );
   // The pipe stands a little out of the face; the terrain draws no ground between the wings or inside the wall
   // (terrain-material.ts `setCulvertHoles`), so its inside ends in a dark disc just inside the wall's back.
-  const mouth = PIPE_OUT;
-  const plug = -WALL_T + 0.03;
-  const barrel = (r: number, z0: number) =>
-    new CylinderGeometry(r, r, mouth - z0, 24, 2, true)
-      .rotateX(Math.PI / 2)
-      .translate(0, ri, (mouth + z0) / 2);
-  parts.push(conc(barrel(ro, -WALL_T), PIPE));
-  parts.push(
-    shade(
-      conc(barrel(ri, plug), PIPE),
-      (_x, _y, z) => 0.25 + 0.75 * smoothstep(plug, mouth, z),
-    ),
-  );
-  parts.push(conc(new RingGeometry(ri, ro, 24).translate(0, ri, mouth), PIPE));
-  // The dark inside: black in the middle, the lit barrel's tone at the rim, silt along the bottom.
-  parts.push(
-    shade(
-      paint(new CircleGeometry(ri, 24).translate(0, ri, plug), '#3a3833'),
-      (x, y) => {
-        const r = Math.hypot(x, y - ri) / ri;
-        return 0.08 + 0.55 * r * r + (y < ri * 0.35 ? 0.25 * r : 0);
-      },
-    ),
-  );
-  parts.push(
-    conc(
-      new BoxGeometry(ri * 1.1, 0.03, mouth - plug).translate(
-        0,
-        0.03,
-        (plug + mouth) / 2,
-      ),
-      '#6f6350',
-    ),
-  );
+  parts.push(...pipeMouth(ri, -WALL_T, -WALL_T + 0.03, PIPE_OUT));
   // Wing walls from the wall ends along the gully, their tops falling to the ground.
   const floor = (t: number) => culvertFloor(e, t) - e.invert;
   const tip = e.wing;
@@ -218,19 +252,13 @@ function end(
       APRON,
     ),
   );
-  // Local frame -> world: z along the axis outward, at the face centre on the invert.
-  const m = new Matrix4()
-    .makeRotationY(Math.atan2(dx, dz))
-    .setPosition(site.x + dx * e.u, e.invert, site.z + dz * e.u);
-  return parts.map((g) => {
-    const t = g.index ? g.toNonIndexed() : g;
-    // Height over the invert (`cwH`): the weathering's water line and the moss creeping up from the foot.
-    const pos = t.getAttribute('position');
-    const h = new Float32Array(pos.count);
-    for (let i = 0; i < pos.count; i++) h[i] = pos.getY(i);
-    t.setAttribute('cwH', new Float32BufferAttribute(h, 1));
-    return t.applyMatrix4(m);
-  });
+  return toWorld(
+    parts,
+    site.x + dx * e.u,
+    e.invert,
+    site.z + dz * e.u,
+    Math.atan2(dx, dz),
+  );
 }
 
 export function* culvertMeshJob(

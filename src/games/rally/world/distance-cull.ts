@@ -41,6 +41,12 @@ export class DistanceCull {
     private maxDistance: number,
     private step = 10,
   ) {
+    this.add(root);
+  }
+
+  /** Takes in the meshes of `root` too (built later: world/far-roads.ts). */
+  add(root: Object3D): void {
+    this.lastX = Infinity;
     root.updateMatrixWorld(true);
     const s = new Sphere();
     const at = new Matrix4();

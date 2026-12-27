@@ -10,19 +10,20 @@ import { WIDE_FROM, WIDE_TO } from './crossroad';
 export const NEW_FROM = 1890;
 /** The joint between the two newer lays, on the straight past the big hairpin. */
 export const NEW_JOINT = 2136;
-export const NEW_TO = 4276;
+export const NEW_TO = 4254;
 
 export const SURFACE_SECTIONS: NonNullable<RoadDef['sections']> = [
   // (the first crossroad: every line is paint, `MARKINGS`)
   { from: WIDE_FROM, surface: 'tarmac', texture: 'road_tarmac_plain' },
   { from: WIDE_TO, surface: 'tarmac', texture: 'road_tarmac_lines' },
   { from: NEW_FROM, surface: 'tarmac', texture: 'road_tarmac_new' },
-  // (above the joint past the big hairpin the newer lay is a paler grey)
+  // (above the joint past the big hairpin the newer lay is bleached pale, near the old road's grey: the photos from
+  // Vidikovec up)
   {
     from: NEW_JOINT,
     surface: 'tarmac',
     texture: 'road_tarmac_new',
-    tone: 1.22,
+    tone: 1.75,
   },
   // (past the joint before the finish junction: the old road again, broken up, no lines)
   { from: NEW_TO, surface: 'tarmac', texture: 'road_tarmac_plain' },

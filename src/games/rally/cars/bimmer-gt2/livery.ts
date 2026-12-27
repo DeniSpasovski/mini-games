@@ -41,7 +41,7 @@ const HOOD: Pt[] = [
   [2.016, 0.452], // gap, lamp end
 ];
 
-const { paint, crew } = bimmerLivery(kit, {
+const { paint, paintSteps, crew } = bimmerLivery(kit, {
   girth,
   team: 'blocks',
   blocks: { rearX: 0.5, lidX: 0.44, lidSideY: 0.7, lidY: 0.84, lidArch: 0.05 },
@@ -63,5 +63,6 @@ export const bimmerGt2Livery: CarAtlas = {
   height: Math.ceil(A.height * K),
   layout: A,
   paint,
+  paintSteps,
   crew,
 };

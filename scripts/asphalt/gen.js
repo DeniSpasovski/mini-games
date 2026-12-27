@@ -301,6 +301,36 @@
         { u: 0.5, w: 8, color: WHITE, dash: [3, 9] },
       ],
     },
+    /**
+     * A motorway carriageway laid in metres from its right pavement edge (road-surface.ts `METRES`): a 2.2 m hard shoulder
+     * (dark, no wheels), two 3.5 m lanes with their wheel tracks, sealed seams at the joint between them. No lines (the
+     * network paints them) and no patches (road-surface.ts draws them).
+     */
+    road_motorway: {
+      seed: 27,
+      len: 12,
+      polish: 0.75,
+      exposed: 0.3,
+      cracks: 7,
+      grain: 0.6,
+      patches: 0,
+      joints: 0,
+      dust: 0,
+      age: 0.1,
+      gain: 1.08,
+      lift: 0.12,
+      warmTarget: [146, 143, 135],
+      tone: 0.2,
+      tracks: [0.254, 0.404, 0.546, 0.696],
+      trackW: 0.05,
+      edgeDark: 0.4,
+      edgeDarkTo: [0.2, 0.75],
+      snakes: 3,
+      snakeAt: [0.475, 0.475, 0.32, 0.62],
+      snakeLen: [40, 110],
+      snakeLean: 0.08,
+      snakeW: 1,
+    },
     /** City junction box: no wheel paths, any direction, so cracks run every way. */
     junction_asphalt: {
       seed: 31,
@@ -334,8 +364,11 @@
     const [color, cx] = canvas(size);
     const [height, hx] = canvas(size);
     const [rough, rx] = canvas(size);
+    // Wheel paths (`tracks`: u of each; `trackW`: half their width).
+    const tracks = o.tracks ?? [0.28, 0.72];
+    const trackW = o.trackW ?? 0.09;
     const track = (u) =>
-      Math.max(0, 1 - Math.abs(u - 0.28) / 0.09, 1 - Math.abs(u - 0.72) / 0.09);
+      Math.max(0, ...tracks.map((u0) => 1 - Math.abs(u - u0) / trackW));
     const ell = (ctx, x, y, rx_, ry, ang, fill) => {
       ctx.fillStyle = fill;
       ctx.beginPath();
@@ -555,23 +588,24 @@
 
     // Wheel paths: a bitumen film that polishes (darker, roughness down, stones smoothed in the height).
     if (o.polish > 0)
-      for (const u0 of [0.28, 0.72]) {
+      for (const u0 of tracks) {
+        const half = o.trackW ? trackW * 1.1 : 0.1;
         for (const [ctx, c0] of [
           [cx, photo ? '60,58,56' : lighten([30, 30, 32]).join(',')],
           [hx, '70,70,70'],
           [rx, '120,120,120'],
         ]) {
           const g = ctx.createLinearGradient(
-            (u0 - 0.1) * w,
+            (u0 - half) * w,
             0,
-            (u0 + 0.1) * w,
+            (u0 + half) * w,
             0,
           );
           g.addColorStop(0, `rgba(${c0},0)`);
           g.addColorStop(0.5, `rgba(${c0},${o.polish * (o.filmA ?? 0.8)})`);
           g.addColorStop(1, `rgba(${c0},0)`);
           ctx.fillStyle = g;
-          ctx.fillRect((u0 - 0.1) * w, 0, 0.2 * w, h);
+          ctx.fillRect((u0 - half) * w, 0, 2 * half * w, h);
         }
       }
 
@@ -621,7 +655,7 @@
       const u = o.anyDir
         ? rng.next()
         : rng.chance(0.7)
-          ? rng.pick([0.28, 0.72]) + rng.range(-0.05, 0.05)
+          ? rng.pick(tracks) + rng.range(-0.05, 0.05)
           : rng.range(0.1, 0.9);
       const y = rng.next() * h;
       const len = rng.range(50, 240) * S;
@@ -646,18 +680,20 @@
       }
     }
 
-    // `edgeDark`: the outer bands (past the edge lines, where no wheels run) stay darker than the worn, bleached lanes.
+    // `edgeDark`: the outer bands (past the edge lines, where no wheels run) stay darker than the worn, bleached lanes
+    // (`edgeDarkTo`: where the two end).
+    const [darkL, darkR] = o.edgeDarkTo ?? [0.12, 0.88];
     if (o.edgeDark)
       for (const [u0, u1] of [
-        [0, 0.12],
-        [1, 0.88],
+        [0, darkL],
+        [1, darkR],
       ]) {
         const g = cx.createLinearGradient(u0 * w, 0, u1 * w, 0);
         g.addColorStop(0, `rgba(40,40,42,${o.edgeDark})`);
         g.addColorStop(0.45, `rgba(40,40,42,${o.edgeDark * 0.8})`);
         g.addColorStop(1, 'rgba(40,40,42,0)');
         cx.fillStyle = g;
-        cx.fillRect(Math.min(u0, u1) * w, 0, 0.12 * w, h);
+        cx.fillRect(Math.min(u0, u1) * w, 0, Math.abs(u1 - u0) * w, h);
       }
 
     // Cracks (thin, dark, recessed, branching) and tar-filled snakes (wider, glossy).
@@ -732,7 +768,7 @@
     for (let i = 0; i < (o.snakes ?? Math.round(o.cracks / 8)); i++) {
       const a = o.anyDir
         ? rng.range(0, Math.PI * 2)
-        : Math.PI / 2 + rng.range(-0.3, 0.3);
+        : Math.PI / 2 + rng.range(-1, 1) * (o.snakeLean ?? 0.3);
       // (`snakeAt`: the sealed seams run beside these lines, u across the tile; `snakeLen`: steps of 7 px)
       const u = o.snakeAt
         ? rng.pick(o.snakeAt) + rng.range(-0.02, 0.02)
@@ -1027,6 +1063,8 @@
     );
 
   window.asphaltIds = Object.keys(PRESETS);
+  /** The scan a preset is drawn on (`photo`), if any. */
+  window.asphaltPhoto = (id) => PRESETS[id].photo;
   window.asphaltTile = async (id, size) => {
     const t = draw(PRESETS[id], size);
     return {

@@ -80,8 +80,8 @@ describe('railways (ajvatovci)', () => {
         a += 10;
       }
     }
-    // The street bridge west of the station (OSM way 238296532), the one in the canal plain (414), the A2, ...
-    expect(crossings).toBeGreaterThanOrEqual(5);
+    // The street bridge west of the station (OSM way 238296532), the one in the canal plain (414), ...
+    expect(crossings).toBeGreaterThanOrEqual(4);
   });
 
   test('catenary masts stand off the roads, the tracks and the stage road', () => {

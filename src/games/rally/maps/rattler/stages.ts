@@ -1,5 +1,5 @@
 import { START_CONTROL_ONLY } from '../shared/service-lot';
-import type { StageDef, StageTemps } from '../shared/types';
+import type { PropPlacement, StageDef, StageTemps } from '../shared/types';
 
 /**
  * Air and road temperature (°C, `[air, road]`) by season and time of day, at the stage start (352 m; higher up the car
@@ -31,6 +31,35 @@ const TEMPS: StageTemps = {
   },
 };
 
+/**
+ * Police cars on the side roads that meet the stage (nose to it) and ambulances at the start, at a mid-stage junction
+ * and by the stop control. World positions: the start control's own vehicles find no level verge on this ledge.
+ */
+const police = (x: number, z: number, rotY: number): PropPlacement => ({
+  asset: 'police_car',
+  x,
+  z,
+  rotY,
+  wheels: [1.39, 0.74],
+});
+const ambulance = (x: number, z: number, rotY: number): PropPlacement => ({
+  asset: 'ambulance_us',
+  x,
+  z,
+  rotY,
+  wheels: [2, 0.93],
+});
+const EMERGENCY: PropPlacement[] = [
+  ambulance(1890.5, 1666.8, 76), // beside the start line
+  police(1870.4, 1724.1, 71), // the side road behind the start
+  police(693.3, -1.9, -111), // 2.3 km
+  police(543.5, -102.8, 48), // 2.5 km
+  ambulance(537.8, -97, 46),
+  police(-1368.6, -1062.6, 81), // 4.9 km
+  police(-1584.4, -1291.5, 67), // 5.2 km
+  ambulance(-1799.4, -1654.1, 133), // stop control
+];
+
 /** The stage on the Rattler map (./map.ts): the whole road, driven up from the valley. */
 export const rattlerStages: StageDef[] = [
   {
@@ -49,5 +78,6 @@ export const rattlerStages: StageDef[] = [
     finishSign: 'boards',
     closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
     servicePark: START_CONTROL_ONLY,
+    props: EMERGENCY,
   },
 ];

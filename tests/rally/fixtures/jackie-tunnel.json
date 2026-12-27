@@ -1,5 +1,5 @@
 {
-  "note": "Queens Blvd tunnel area of jackie (v2): every way with a tunnel run, its section and its alignment + profile around the run (s, x, z, y every 3rd sample). Re-captured 2026-11-25 with the deck heights from lidar (bridge and overpass tops, the land under them bridged, the stage's dips eased only around them): heights moved up to 0.8 m on purpose (the short underpasses under the stage), the alignment did not move. The street bore at -1181,406 re-captured 2026-12-04: it is one sample longer and its end moved 0.1-0.3 m under the parkway widened to its painted lanes. Parkway lanes 3.6 m (2026-12-04): the stage and its twin bore have the wider template section; their surveyed width in the tunnel is unchanged; the street bore at -1181,406 moved its end again, 0.1-0.3 m. Wesley Way's bore at -1181,406 dropped 2026-12-09: no crossing there (lidar).",
+  "note": "Queens Blvd tunnel area of jackie (v2): every way with a tunnel run, its section and its alignment + profile around the run (s, x, z, y every 3rd sample). Re-captured 2026-11-25 with the deck heights from lidar (bridge and overpass tops, the land under them bridged, the stage's dips eased only around them): heights moved up to 0.8 m on purpose (the short underpasses under the stage), the alignment did not move. The street bore at -1181,406 re-captured 2026-12-04: it is one sample longer and its end moved 0.1-0.3 m under the parkway widened to its painted lanes. Parkway lanes 3.6 m (2026-12-04): the stage and its twin bore have the wider template section; their surveyed width in the tunnel is unchanged; the street bore at -1181,406 moved its end again, 0.1-0.3 m. Wesley Way's bore at -1181,406 dropped 2026-12-09: no crossing there (lidar). Austin St's underpass 2026-12-22: its openings moved 0.6-6 m in to where the city's walls end.",
   "ways": {
     "stage": {
       "sec": [4.05, 4.35, 4.85, 5.15],
@@ -68,17 +68,16 @@
     },
     "126076996.0": {
       "sec": [3.6, 3.8, 3.6, 4.1],
-      "runs": [[0, 25]],
+      "runs": [[0, 23]],
       "rows": [
-        [0, 2463.36, -1689.68, -4.9],
-        [5.85, 2466.87, -1685, -4.9],
-        [11.7, 2470.38, -1680.32, -4.9],
-        [17.55, 2473.89, -1675.63, -4.9],
-        [23.4, 2477.4, -1670.95, -4.9],
-        [29.26, 2480.9, -1666.27, -4.9],
-        [35.11, 2484.41, -1661.59, -4.9],
-        [40.96, 2487.92, -1656.9, -4.9],
-        [46.81, 2491.43, -1652.22, -4.9]
+        [0, 2467.6, -1685, -4.9],
+        [5.74, 2470.9, -1680.3, -4.9],
+        [11.48, 2474.2, -1675.61, -4.9],
+        [17.22, 2477.5, -1670.91, -4.9],
+        [22.96, 2480.8, -1666.22, -4.9],
+        [28.7, 2484.1, -1661.52, -4.9],
+        [34.44, 2487.4, -1656.83, -4.9],
+        [40.17, 2490.7, -1652.13, -4.9]
       ]
     },
     "473006783.0": {

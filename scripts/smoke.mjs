@@ -8,7 +8,7 @@
 // --games rally,hole,kaboom (default: all; CI passes the `smoke` output of scripts/ci-affected.mjs),
 // --part 1|2|3 (only that third of the pages, so CI runs the slow rally map loads side by side: 1 = the stage drive,
 // 2 = the map viewer, 3 = everything else; default: all; a part with no page of the chosen games passes at once).
-// --renderer webgpu|webgl2 (draw every page with that renderer, root DETAILS.md "WebGPU"; default: WebGL).
+// --renderer webgl|webgpu|webgl2 (draw every page with that renderer, root DETAILS.md "WebGPU"; default: each game's own).
 // By default every run uses a fresh temp profile, so it is also a cold-cache load (no HTTP / shader / IndexedDB cache).
 // --profile <dir> (or SMOKE_PROFILE=<dir>) reuses a profile folder instead (created if missing, never deleted; disk cache off).
 // CHROME=<path> picks the browser; otherwise the usual Chrome / Chromium install paths are tried.

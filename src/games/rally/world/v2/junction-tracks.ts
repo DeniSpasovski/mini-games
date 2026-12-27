@@ -1,5 +1,5 @@
 /**
- * The wheel tracks through a junction of side roads on kept land (`NetworkDef.stageKept`), as roads wear: the main road
+ * The wheel tracks through a junction of side roads (`NetworkDef.wornJunctions`), as roads wear: the main road
  * keeps its tracks right through, round its own curve, and every road joining it keeps its own up to the main road's
  * edge and fades into it there. One pad paves the whole junction, so nothing overlaps; only where its texture lies is
  * decided here, per vertex: along the main road's curve, or along the road joining it, with the weight of the plain
@@ -13,6 +13,8 @@ import { type Junction, type JunctionArm, type Way } from './network';
 
 /** The pad's triangles are this small where its roads' tracks run through it (m). */
 export const TRACK_CELL = 0.7;
+/** ... off kept land, where the pad does not lie on a grid of ground (m). */
+export const TRACK_CELL_FREE = 1.25;
 /** Two arms of one OSM way (or name) are the main road up to this much less in line than another pair (cos). */
 const SAME_ROAD = 0.3;
 /** ... and a pair of unequal widths this much less likely, per metre. */
@@ -368,11 +370,12 @@ const AS_DRAWN: Laid = { turn: 1, at: 0 };
  * The texture of a road cut into several ways, laid along it in one go: ways drawn towards each other in the map data
  * have the same wheel track on the same side through every junction, and the metres along it run on from one to the
  * next (the asphalt's patches and tone go by them: a step across the road where they start afresh). `joints` = the
- * pairs of way ends that meet with no junction between them.
+ * pairs of way ends that meet with no junction between them; `starts` = the ways whose texture runs on from another road's.
  */
 export function layTracks(
   junctions: readonly Junction[],
   joints: readonly (readonly [WayEnd, WayEnd])[],
+  starts: ReadonlyMap<Way, Laid> = new Map(),
 ): Map<Way, Laid> {
   type Meet = { way: Way; dir: number; s: number };
   const next = new Map<Way, { from: Meet; to: Meet; length: number }[]>();
@@ -391,9 +394,9 @@ export function layTracks(
   }
   for (const [a, b] of joints) meet(endOf(a), endOf(b), 0);
   const laid = new Map<Way, Laid>();
-  for (const w of next.keys()) {
+  for (const w of [...starts.keys(), ...next.keys()]) {
     if (laid.has(w)) continue;
-    laid.set(w, AS_DRAWN);
+    laid.set(w, starts.get(w) ?? AS_DRAWN);
     const queue = [w];
     for (const p of queue)
       for (const { from, to, length } of next.get(p) ?? []) {

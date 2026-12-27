@@ -249,14 +249,24 @@ describe.each(ALL_MAPS.filter((m) => m.network).map((m) => [m.id, m] as const))(
             false,
           );
         // its paving is level with the roads round it: no step onto it anywhere on its rim
+        let checked = 0;
         for (const ring of c.gap)
           for (let k = 0; k < ring.length; k += 2) {
             const [x, z] = [ring[k], ring[k + 1]];
-            const out = field.top(x + (x - c.cx) * 0.08, z + (z - c.cz) * 0.08);
+            // (a fixed way out of the gap: a share of the way from its middle measured a long gap's road grade)
+            const d = Math.hypot(x - c.cx, z - c.cz);
+            const out = field.top(
+              x + ((x - c.cx) / d) * 0.2,
+              z + ((z - c.cz) / d) * 0.2,
+            );
             const at = field.top(x, z);
             if (!out || !at || field.channelAt(x, z)?.island) continue;
+            // (only where the gap's own paving is on top: a step between two roads there is not the gap's)
+            if (Math.abs(at.h - field.channelLevel(c, x, z)) > 0.005) continue;
+            checked++;
             expect(Math.abs(out.h - at.h)).toBeLessThan(0.06);
           }
+        expect(checked).toBeGreaterThan(20);
         for (const il of c.islands) {
           // an island stands a kerb high, clear of every lane, the land held under it
           const o = il.outline;

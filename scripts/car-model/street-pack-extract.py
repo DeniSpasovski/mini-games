@@ -1,11 +1,12 @@
 """Split a multi-vehicle pack GLB into one vehicle per cluster, with a colour per vertex sampled from its base colour.
 
-    python scripts/car-model/street-pack-extract.py <pack.glb> <out.json> [--margin 0.15] [--skip <node-name part>] [--seeds <body suffix>]
+    python scripts/car-model/street-pack-extract.py <pack.glb> <out.json> [--margin 0.15] [--skip <node-name part>] [--only <part,part>] [--seeds <body suffix>]
 
 Primitives whose world bounding boxes touch (within --margin m) form one vehicle. Output: a list of
 {name, bbox, mesh: [{node, pos, idx, col, tcol, uv, img}]} (world space, Y up, colours 0-255; `uv` per vertex and `img`
 = index of the base colour image, -1 without one). `--images <prefix>` also writes every image as <prefix>_<i>.png.
-Feeds bake-street-cars.mjs and bake-trucks.mjs.
+`--only` keeps the nodes whose names contain one of the parts.
+Feeds bake-street-cars.mjs, bake-trucks.mjs, bake-fire-trucks.mjs, bake-us-emergency.mjs and bake-eu-ambulance.mjs.
 """
 import json
 import os
@@ -20,6 +21,7 @@ from gltfio import accessor, load_glb, node_matrix  # noqa: E402
 
 src, out = sys.argv[1], sys.argv[2]
 skip = sys.argv[sys.argv.index('--skip') + 1] if '--skip' in sys.argv else None
+only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None
 margin = float(sys.argv[sys.argv.index('--margin') + 1]) if '--margin' in sys.argv else 0.15
 g, binary = load_glb(src)
 
@@ -33,7 +35,8 @@ for im in g.get('images', []):
 if '--images' in sys.argv:
     prefix = sys.argv[sys.argv.index('--images') + 1]
     for i, arr in enumerate(images):
-        Image.fromarray(arr[..., :3]).save(f'{prefix}_{i}.png')
+        # (alpha is kept only where the image uses it: decal sheets)
+        Image.fromarray(arr if arr[..., 3].min() < 255 else arr[..., :3]).save(f'{prefix}_{i}.png')
 
 
 def base_colour(mi):
@@ -83,6 +86,8 @@ def walk(i, M):
             if p.get('mode', 4) != 4:
                 continue
             if skip and skip in n.get('name', ''):
+                continue
+            if only and not any(o in n.get('name', '') for o in only):
                 continue
             P = accessor(g, binary, p['attributes']['POSITION'])
             P = (M[:3, :3] @ P.T).T + M[:3, 3]

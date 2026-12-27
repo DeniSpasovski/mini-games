@@ -261,3 +261,14 @@ test('auto-hold: no roll-back on a slope, released by throttle', () => {
   expect(v.holding).toBe(false);
   expect(v.position.z - z0).toBeGreaterThan(2);
 });
+
+test('a switched-off engine spins down, drives nothing and restarts on a reset', () => {
+  const v = makeCar();
+  v.drivetrain.stop();
+  v.controls.throttle = 1;
+  run(v, 2);
+  expect(v.drivetrain.rpm).toBe(0);
+  expect(v.drivetrain.wheelTorque).toBe(0);
+  v.reset(new Vector3(0, 0, 0), 0);
+  expect(v.drivetrain.rpm).toBe(v.def.engine.idleRpm);
+});

@@ -43,6 +43,7 @@ import {
   steady,
   uploadRows,
 } from './renderer';
+import { freeWhenLeft } from './leaving';
 import { gpuRecipe, RENDERER } from './switch';
 import type { F, V3, V4 } from './types';
 
@@ -284,6 +285,7 @@ export async function start(
   });
   (r as unknown as { library: unknown }).library = new PictureLibrary(recipes);
   await r.init();
+  freeWhenLeft(r);
   packBuffers(r);
   fineDerivatives(r);
   steady(r);
