@@ -631,7 +631,12 @@ export class ScatterField {
    * What the shader plants' rules grow at (x, z), by the tests the scattered cards take: `out` = the cover (0..1) of tall
    * grass, crop and reeds, and the tall grass's height / 2 m.
    */
-  plantAt(x: number, z: number, out: Float32Array): void {
+  plantAt(
+    x: number,
+    z: number,
+    out: Float32Array,
+    steep?: (x: number, z: number) => number,
+  ): void {
     out.fill(0);
     const lc = this.ctx.landcover;
     const zone = lc ? lc.zoneAt(x, z) : -1;
@@ -666,7 +671,8 @@ export class ScatterField {
         if (m > rule.mask.threshold === !!rule.mask.invert) continue;
       }
       if (rule.maxSlope !== undefined) {
-        if (slope < 0) slope = 1 - this.near.normal(x, z, this.n).y;
+        if (slope < 0)
+          slope = steep?.(x, z) ?? 1 - this.near.normal(x, z, this.n).y;
         if (slope > rule.maxSlope) continue;
       }
       if (kind === 'crop') {

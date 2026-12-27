@@ -89,6 +89,42 @@ const LOOK: PlantLook = {
   crop: { fade: FADE, far: FAR },
 };
 
+/**
+ * How steep the land is (1 - its normal's y) by heights `CELL` m apart, each worked out when first asked for. The 1 m
+ * heightfield builds a whole chunk for one place it does not have yet, 10-25 ms: near the camera the terrain worker has
+ * brought them, as far out as the wide map not.
+ */
+class Steepness {
+  private static readonly CELL = 4;
+  private static readonly SIDE = 128;
+  private height = new Float32Array(Steepness.SIDE ** 2);
+  /** Which node each height is of. */
+  private node = new Float64Array(Steepness.SIDE ** 2).fill(Number.NaN);
+
+  constructor(private land: World['analytic']) {}
+
+  private at(i: number, j: number): number {
+    const { SIDE, CELL } = Steepness;
+    const k = wrap(j, SIDE) * SIDE + wrap(i, SIDE);
+    const id = j * 1e6 + i;
+    if (this.node[k] !== id) {
+      this.node[k] = id;
+      this.height[k] = this.land.height(i * CELL, j * CELL);
+    }
+    return this.height[k];
+  }
+
+  readonly of = (x: number, z: number): number => {
+    const { CELL } = Steepness;
+    const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    const [a, b] = [this.at(i, j), this.at(i + 1, j)];
+    const [c, d] = [this.at(i, j + 1), this.at(i + 1, j + 1)];
+    const dx = (b + d - a - c) / 2 / CELL;
+    const dz = (c + d - a - b) / 2 / CELL;
+    return 1 - 1 / Math.sqrt(1 + dx * dx + dz * dz);
+  };
+}
+
 /** Which plants stand round the camera (r tall grass, g crop, b reeds: cover 0..1; a the tall grass's height / 2 m), over one `Grid`. */
 class PlantField {
   readonly texture: DataTexture;
@@ -102,6 +138,7 @@ class PlantField {
   constructor(
     private world: World,
     private grid: Grid,
+    private steep?: Steepness,
   ) {
     const n = grid.texels;
     this.data = new Uint8Array(n * n * 4);
@@ -162,7 +199,12 @@ class PlantField {
       const z = q.pop()!;
       const x = q.pop()!;
       const s = q.pop()!;
-      this.world.scatter.plantAt(x + middle, z + middle, this.out);
+      this.world.scatter.plantAt(
+        x + middle,
+        z + middle,
+        this.out,
+        this.steep?.of,
+      );
       const { data } = this;
       const at = s * 4;
       for (let k = 0; k < 4; k++)
@@ -314,7 +356,11 @@ export class ShaderPlants {
     const rules = world.scatter.plantRules;
     if (!rules.length) return;
     const near = new PlantField(world, GRIDS.near);
-    const wide = new PlantField(world, GRIDS.wide);
+    const wide = new PlantField(
+      world,
+      GRIDS.wide,
+      new Steepness(world.analytic),
+    );
     this.fields.push(near, wide);
     uniforms.tPlants.value = near.texture;
     uniforms.tPlantsWide.value = wide.texture;

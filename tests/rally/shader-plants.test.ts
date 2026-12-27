@@ -134,6 +134,40 @@ describe('the map of the shader plants', () => {
   });
 });
 
+test('ground the terrain worker has not brought yet is not built for the wide map', () => {
+  // (a 1 m chunk is 64 m wide, 10-25 ms to build: further out than the near map reaches, the slope comes without it)
+  let furthest = 0;
+  const at = new Vector3(500, 0, 500);
+  const scatter = {
+    plantRules: [
+      {
+        rule: {
+          asset: 'tall_grass',
+          density: 100,
+          detail: true,
+          scale: [1, 1],
+        },
+        kind: 'tall',
+      },
+    ],
+    plantAt: (x: number, z: number, out: Float32Array, steep?: unknown) => {
+      out.fill(0);
+      if (!steep)
+        furthest = Math.max(furthest, Math.abs(x - at.x), Math.abs(z - at.z));
+    },
+  };
+  const land = { height: (x: number) => x / 2 };
+  const plants = new ShaderPlants({
+    map: { environment: {} },
+    scatter,
+    heightfield: land,
+    analytic: land,
+  } as unknown as World);
+  plants.update(at);
+  expect(furthest).toBeGreaterThan(GRIDS.near.reach);
+  expect(furthest).toBeLessThanOrEqual(GRIDS.near.texels / 2);
+});
+
 describe('the ground under the shader plants', () => {
   const land = (x: number, z: number) =>
     400 + 30 * Math.sin(x / 40) + 0.2 * z + 2 * Math.cos(z / 9);
