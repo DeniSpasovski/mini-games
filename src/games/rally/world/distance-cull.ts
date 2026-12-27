@@ -18,17 +18,14 @@ import { Matrix4, Sphere } from 'three';
  *
  * Checks run only after the camera has moved `step` metres (a few hundred bounding-sphere tests). Objects with a
  * `userData.beforeRender(x, z)` hook (the Ajvatovci start-row fleet's near / far split) get it called on every update,
- * before the frame renders; it returns true when it changed something. An InstancedMesh under such a hook stays hidden
- * while it has no instances (the hook's change re-runs the checks); one without a hook is shown whatever its count, as
- * nothing would re-check it when it is filled later.
+ * before the frame renders; it returns true when it changed something. A BatchedMesh under such a hook is one object here
+ * (which of its instances show is the hook's), hidden while the hook has it marked `userData.empty`.
  */
 export class DistanceCull {
   /** `id` >= 0: an instance of a BatchedMesh (world/static-batch.ts), shown / hidden with `setVisibleAt`. */
   private items: {
     obj: Object3D;
     id: number;
-    /** An InstancedMesh under a `beforeRender` hook: hidden while empty. */
-    byCount: boolean;
     x: number;
     z: number;
     r: number;
@@ -61,7 +58,10 @@ export class DistanceCull {
       if (!m.isMesh && !m.isLine) return;
       const max = (o.userData.drawDistance as number | undefined) ?? Infinity;
       const b = o as Partial<BatchedMesh>;
-      if (b.isBatchedMesh) {
+      let hooked = false;
+      for (let p: Object3D | null = o; p && !hooked; p = p.parent)
+        hooked = !!p.userData.beforeRender;
+      if (b.isBatchedMesh && !hooked) {
         // Per instance (a tile), not the batch.
         for (let i = 0; i < b.instanceCount!; i++) {
           b.getBoundingSphereAt!(b.getGeometryIdAt!(i), s);
@@ -69,7 +69,6 @@ export class DistanceCull {
           this.items.push({
             obj: o,
             id: i,
-            byCount: false,
             x: s.center.x,
             z: s.center.z,
             r: s.radius,
@@ -78,7 +77,7 @@ export class DistanceCull {
         }
         return;
       }
-      if (m.isInstancedMesh) {
+      if (m.isInstancedMesh || b.isBatchedMesh) {
         // All instances (the geometry's own sphere covers only one).
         m.computeBoundingSphere!();
         s.copy(m.boundingSphere!);
@@ -87,14 +86,9 @@ export class DistanceCull {
         s.copy(m.geometry.boundingSphere!);
       }
       s.applyMatrix4(m.matrixWorld);
-      let hooked = false;
-      if (m.isInstancedMesh)
-        for (let p: Object3D | null = o; p && !hooked; p = p.parent)
-          hooked = !!p.userData.beforeRender;
       this.items.push({
         obj: o,
         id: -1,
-        byCount: hooked,
         x: s.center.x,
         z: s.center.z,
         r: s.radius,
@@ -121,7 +115,7 @@ export class DistanceCull {
       const show =
         Math.hypot(it.x - pos.x, it.z - pos.z) - it.r <=
           Math.min(this.maxDistance, it.max) &&
-        (!it.byCount || (it.obj as InstancedMesh).count !== 0);
+        (it.id >= 0 || !it.obj.userData.empty);
       if (it.id >= 0) (it.obj as BatchedMesh).setVisibleAt(it.id, show);
       else it.obj.visible = show;
       if (!show) hidden++;

@@ -154,6 +154,8 @@ into one atlas, windows opaque. The source file is not in the repository.
 
 CC0 scans from Poly Haven (colour, normal and roughness maps), baked to 512 and 1024 px tiles by `scripts/ground/bake.py`: Forest Ground 01 (Rob Tuytel), Grass Ground (Charlotte Baglioni), Leafy Grass (Charlotte Baglioni), Brown Mud Dry (Rob Tuytel), Rocky Trail (Amal Kumar), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Forest Leaves 04 (Rob Tuytel), Leaves Forest Ground (Dimitrios Savva, Dario Barresi), Withered Grass (Charlotte Baglioni), Forest Ground 03 (Rob Tuytel; the pine-needle floor), Rocks Ground 09 (Rob Tuytel; the rubble at the foot of cut banks). No credit is required.
 
+The asphalt roads' stones close up (`asphalt*.webp`): Asphalt023L from ambientCG (CC0), baked by the same script. No credit is required.
+
 ### Rocks (baked into `src/games/rally/assets/builders/rock-models.data.ts` and `src/games/rally/engine/props/`)
 
 CC0 scan from Poly Haven, simplified by `scripts/rocks/bake-rocks.mjs`: Rock Moss Set 01 (Kless Gyzen). No credit is required.

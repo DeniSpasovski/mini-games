@@ -16,5 +16,14 @@
     "tod": 16,
     "spawn": 4230,
     "note": "Coming up to the Vodno finish: the hedge by the huts and the woods round the square"
+  },
+  {
+    "id": "vodno-dusk-hills",
+    "stage": "vodno",
+    "car": "skoda_rally",
+    "season": "summer",
+    "tod": 18.5,
+    "spawn": 1100,
+    "note": "Dusk with the lamps on: the far hills fade into the evening haze"
   }
 ]
