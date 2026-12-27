@@ -118,14 +118,12 @@ export const COURT_RECT = [
 /**
  * Levelled ground (MapDef.terrain.flatAreas): the 30 m elevation model gives the hilltop lawn and the
  * court a ~20 % slope, the real ones are level (the church on a mown lawn, the court on a terrace cut
- * into the hillside). One disc round the church + bell tower (+ one under the event marquees), one round
- * the court; the names make them
+ * into the hillside). One disc round the church + bell tower, one round the court (the courtyard's slope,
+ * the marquees' terrace and the car park are pads, yard.ts `HILLTOP_PADS`); the names make them
  * spawn points (`?spawn=church`, `?spawn=court`); no map viewer labels.
  */
 export const HILLTOP_FLATS: FlatArea[] = [
   { name: 'church', x: 1504.7, z: -506.4, radius: 16, blend: 9, label: false },
-  // The marquees in front of the church (yard.ts TENTS) stand on a level patch too.
-  { name: 'marquees', x: 1507.7, z: -531, radius: 7.5, blend: 7, label: false },
   {
     name: 'court',
     x: COURT.x,

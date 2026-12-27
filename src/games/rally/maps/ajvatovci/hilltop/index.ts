@@ -330,3 +330,4 @@ export const hilltopLandmark: Landmark = {
 };
 
 export { HILLTOP_FLATS } from './site';
+export { HILLTOP_PADS } from './yard';

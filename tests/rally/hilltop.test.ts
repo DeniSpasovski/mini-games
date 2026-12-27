@@ -114,6 +114,25 @@ describe('ajvatovci hilltop', () => {
     );
   });
 
+  test('the drive climbs evenly from the church to the gate, the marquees stand level', () => {
+    const pts = drivePoints();
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (run < 0.5) continue;
+      const rise = world.analytic.height(...b) - world.analytic.height(...a);
+      expect(Math.abs(rise) / run, `drive point ${i}`).toBeLessThan(0.32);
+    }
+    for (const t of TENTS) {
+      const hs = [-1, 0, 1].flatMap((sx) =>
+        [-1, 0, 1].map((sz) =>
+          world.analytic.height(...toWorld(t, sx * TENT_HALF, sz * TENT_HALF)),
+        ),
+      );
+      expect(Math.max(...hs) - Math.min(...hs)).toBeLessThan(0.1);
+    }
+  });
+
   test('the wall: 0.3 m above the ground (the front fence base 0.9 m), closed but for the gates', () => {
     const pieces = wallPieces((x, z) => world.analytic.height(x, z));
     expect(pieces.length).toBeGreaterThan(80);

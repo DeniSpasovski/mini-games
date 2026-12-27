@@ -1,3 +1,4 @@
+import type { PadDef } from '../../shared/types';
 import { CHURCH, toWorld } from './site';
 
 /**
@@ -390,7 +391,7 @@ export function inPolygon(
 }
 
 /**
- * The gravel car park outside the gate, west of the asphalt apron between the end of the stage road and
+ * The gravel car park outside the gate, west of the asphalt between the end of the stage road and
  * the trees: traced by the user in lime on a top-down map viewer screenshot (`ref-64`); screenshot px ->
  * world by a similarity fit on the gate, the road end and the two marquees (0.11 m/px, residuals < 0.7 m).
  * (Superseded: an outline traced from the satellite screenshot `ref-50`, and OSM way 1395332287.)
@@ -419,17 +420,62 @@ export const PARKING: [number, number][] = [
 ];
 
 /**
- * The asphalt apron in front of the gate: 18 m along the front fence (centred on the gate), 8 m out
- * from it - the end of the stage road runs onto it. No junction barriers / marshals stand on it.
+ * The paving between the end of the stage road and the gate (tarmac underfoot; drawn as the road's own asphalt,
+ * `RoadDef.pavedTo`): from the road, at its width, to the gate's opening. No junction barriers / marshals.
  */
-export const FORECOURT: [number, number][] = (() => {
-  const { ax, az, ux, uz } = edge(14);
-  const [nx, nz] = inward(14);
-  const g = GATES[0];
-  const t = (g.x - ax) * ux + (g.z - az) * uz;
-  const p = (s: number, out: number): [number, number] => [
-    ax + ux * (t + s) - nx * out,
-    az + uz * (t + s) - nz * out,
-  ];
-  return [p(-9, 0.1), p(9, 0.1), p(9, 8), p(-9, 8)];
-})();
+export const FORECOURT: [number, number][] = [
+  [1535.5, -553.5],
+  [1531.3, -556.5],
+  [1526.6, -550.1],
+  [1524.5, -545.9],
+  [1530.0, -543.6],
+  [1531.2, -546.8],
+];
+
+/**
+ * Graded ground (MapDef.terrain.pads). The 30 m elevation model leaves the church 7 m under the road's end
+ * with steep steps between: the courtyard is one even slope from the church's level lawn up to the gate, the
+ * marquees stand on a level patch of it, and the car park is a gravel platform off the road, falling away
+ * from it. Painted on the ground itself, so gravel, verge and grass blend (no sheet laid over the terrain).
+ */
+export const HILLTOP_PADS: PadDef[] = [
+  {
+    // The car park, on the road's own height along its east side, 4 m lower at its far side.
+    // (First: the courtyard's own level holds over this bank.)
+    name: 'church-parking',
+    polygon: PARKING.flat(),
+    blend: 18,
+    bank: 3,
+    frontage: [
+      1528.8, -548.5, 1534.6, -556.7, 1540.4, -564.8, 1546.8, -572.5, 1553.5,
+      -579.9, 1561.2, -586.3,
+    ],
+    bend: true,
+    lift: -0.03,
+    tilt: { from: [1536.4, -567.8], to: [1512, -586.1], lift: [0, -4] },
+    surface: 'gravel',
+  },
+  {
+    // The courtyard between the church lawn (level, 172 m here) and the gate (the road's end, 178.7 m).
+    name: 'courtyard',
+    polygon: [
+      1504.5, -558.3, 1492.5, -527, 1505, -512, 1520, -508, 1528, -512, 1531.7,
+      -527.6, 1542.65, -538.41, 1510.84, -551.56,
+    ],
+    blend: 18,
+    bank: 3,
+    level: 172,
+    lift: 0,
+    tilt: { from: [1511.5, -518], to: [1527.24, -544.77], lift: [0, 6.9] },
+  },
+  {
+    name: 'marquees',
+    polygon: [
+      1505, -522.5, 1516.5, -528.5, 1511, -537.5, 1503, -540, 1498.5, -534.5,
+    ],
+    blend: 8,
+    bank: 3,
+    level: 174.1,
+    lift: 0,
+  },
+];
