@@ -45,6 +45,8 @@ import {
   SKY_LUT_H,
   SKY_LUT_W,
   type Daylight,
+  type SkyStats,
+  skyStats,
 } from './atmosphere';
 import { ownValue, paramNumber } from '../../../shared/url-params';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -329,13 +331,33 @@ const V2 = {
   white: [0.9 / 0.9947, 1 / 0.9947, 1.22 / 0.9947] as const,
 };
 
-/** The white balance at warmth 0 (today's cool camera white) and 1 (a camera's warm daylight), unit luminance. */
+/**
+ * `?light=2` (trial): a bright, soft, hazy summer day, matched on a photoreal render of the Jackie start. Three times the
+ * map's aerosols (`mieScale`: a pale sky giving ~35-40 % of the light, so a shadow on the road is ~40 % of the sunlit
+ * road) with the physical fill in its own colour, the bounce in the ground's own colour at the share real ground sends
+ * back (~0.1), light a little warmer than the per-map look (0.4 of the way to a camera's daylight setting), leaves taking
+ * less light (`leaves`, `leafLit`: olive, not bright green), the exposure up (`gain`) and the grade less saturated.
+ */
+const LIGHT_2 = urlString('light') === '2';
+/** The white balance at warmth 0 (today's cool camera white) and 1 (the trial's warm daylight), unit luminance. */
 const WHITE_COOL = [...V2.white];
 const WHITE_WARM = (() => {
   const warm = [1.06, 1, 0.9];
   const l = warm[0] * 0.2126 + warm[1] * 0.7152 + warm[2] * 0.0722;
   return warm.map((c) => c / l);
 })();
+if (LIGHT_2)
+  Object.assign(V2, {
+    mieScale: 3,
+    envDiffuse: 1.1,
+    fillGrey: 0,
+    bounce: 0.1,
+    bounceGrey: 0.2,
+    leaves: 0.3,
+    leafLit: 0.55,
+    gain: 1.4,
+    saturation: 0.8,
+  });
 
 const V2_WHITE = new Color(...V2.white);
 const V2_WHITE_V = new Vector3(...V2.white);
@@ -343,7 +365,7 @@ const V2_WHITE_V = new Vector3(...V2.white);
 /**
  * Live light knobs (perf panel, section "Light"): the daylight's main settings, so they can be judged on the device
  * itself. A change applies on the next `Environment.relight`. `white` is the warmth of the light: 0 = today's cool
- * camera white, 1 = a camera's warm daylight.
+ * camera white, 1 = the `?light=2` warm daylight.
  */
 const LIGHT_KNOBS = [
   'gain',
@@ -375,9 +397,19 @@ export function setLightKnob(k: LightKnob, v: number): void {
   V2_WHITE.setRGB(V2.white[0], V2.white[1], V2.white[2]);
   V2_WHITE_V.set(V2.white[0], V2.white[1], V2.white[2]);
 }
+// At the full warm white the frame read yellow on a real screen (the road alone measures right at 1: judge by eye).
+if (LIGHT_2) setLightKnob('white', 0.4);
 /** `?plants=<0..1>`: how much colour plants keep (`V2.plants`; 1 = all of it). */
 const PLANTS_URL = Number(urlString('plants') ?? 0);
 if (PLANTS_URL > 0) V2.plants = Math.min(PLANTS_URL, 1);
+/** `?knobs=gain:1.1,mieScale:2` sets light knobs from the link (a setting to compare on the device, to pass on). */
+export const LIGHT_KNOBS_URL = urlString('knobs') ?? '';
+for (const part of LIGHT_KNOBS_URL.split(',')) {
+  const [k, v] = part.split(':');
+  const knob = LIGHT_KNOBS.find((x) => x === k);
+  if (knob && v !== '' && Number.isFinite(Number(v)))
+    setLightKnob(knob, Number(v));
+}
 
 export const DAY_LIGHT = {
   sun: 4.5,
@@ -980,7 +1012,7 @@ export class Environment {
     const grade =
       this.night || this.studio || urlString('grade') === 'off'
         ? null
-        : V2.saturation !== 1 || V2.warmth !== 0
+        : LIGHT_2 || V2.saturation !== 1 || V2.warmth !== 0
           ? {
               ...def.grade,
               saturation: (def.grade?.saturation ?? 1) * V2.saturation,
@@ -1123,6 +1155,7 @@ export class Environment {
       mie: mieFromTurbidity(def.turbidity) * V2.mieScale,
       altitude: V2.altitude,
       albedo: V2.albedo,
+      hue: true,
     });
     this.daylight = day;
     const w = this.weatherLook;
@@ -1194,6 +1227,11 @@ export class Environment {
     return V2.envDiffuse;
   }
 
+  /** Console `__rally.env.skyCheck()`: the live sky's statistics (engine/sky-stats.ts), null by night or in the studio. */
+  skyCheck(): SkyStats | null {
+    return this.daylight ? skyStats(this.daylight, this.sunElevation) : null;
+  }
+
   /**
    * Daylight: the light on sunlit flat ground and the sky's share of it under a clear noon sun through this map's air
    * (cached per air).
@@ -1202,7 +1240,12 @@ export class Environment {
     const mie = mieFromTurbidity(def.turbidity) * V2.mieScale;
     let e = this.noonCache.get(mie);
     if (e === undefined) {
-      const opts = { mie, altitude: V2.altitude, albedo: V2.albedo };
+      const opts = {
+        mie,
+        altitude: V2.altitude,
+        albedo: V2.albedo,
+        hue: true,
+      };
       e = {
         ground: noonGroundLight(opts),
         sky: luminance(daylight(NOON_ELEVATION, opts).sky),
