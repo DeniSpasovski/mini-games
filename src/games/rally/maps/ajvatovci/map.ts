@@ -1300,6 +1300,19 @@ export const ajvatovciBase: MapDef = {
 
 const net = network as unknown as NetworkData;
 
+/** The v1 paths, each with the box its line lies in: `v1PathAt` is asked for every few metres of every edge. */
+const v1Boxes = (ajvatovciBase.paths ?? []).map((p) => {
+  const xs = p.pts.filter((_, i) => i % 2 === 0);
+  const zs = p.pts.filter((_, i) => i % 2 === 1);
+  return {
+    p,
+    x0: Math.min(...xs),
+    z0: Math.min(...zs),
+    x1: Math.max(...xs),
+    z1: Math.max(...zs),
+  };
+});
+
 /** The nearest v1 path within `reach` m of (x, z), of the surface asked for if one is. */
 function v1PathAt(
   x: number,
@@ -1309,8 +1322,10 @@ function v1PathAt(
 ): PathDef | undefined {
   let best = reach;
   let found: PathDef | undefined;
-  for (const p of ajvatovciBase.paths ?? []) {
+  for (const { p, x0, z0, x1, z1 } of v1Boxes) {
     if (surface && p.surface !== surface) continue;
+    if (x < x0 - reach || x > x1 + reach || z < z0 - reach || z > z1 + reach)
+      continue;
     for (let i = 0; i + 3 < p.pts.length; i += 2) {
       const [ax, az] = [p.pts[i], p.pts[i + 1]];
       const [dx, dz] = [p.pts[i + 2] - ax, p.pts[i + 3] - az];

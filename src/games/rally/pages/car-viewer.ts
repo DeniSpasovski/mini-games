@@ -1,4 +1,6 @@
 import { customLivery, liveryName, validLivery } from '../cars/shared/livery';
+import { prepareRenderer } from '../engine/gpu/switch';
+import { loadQuality } from '../engine/quality';
 import { parseTyre, TYRE_IDS } from '../physics/tyres';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import { paramOneOf } from '../../../shared/url-params';
@@ -141,6 +143,7 @@ state.backdrop = paramOneOf(
   DEFAULTS.backdrop,
 );
 const spot = BACKDROPS.find((b) => b.id === state.backdrop)!;
+await prepareRenderer(loadQuality());
 const shell = new ViewerShell({ title: 'Car viewer' });
 const { scene, camera, controls } = shell;
 let model: CarModel | undefined;
@@ -885,7 +888,7 @@ if (spot.surface)
     carFrame.matrixWorldNeedsUpdate = true;
     setView(state.view);
     if (state.wcam !== 'off' && !state.cam) setWheelCam(state.wcam);
-    shell.onFrame(() => b.update(camera));
+    shell.onFrame(() => b.update(camera, shell.env.sun));
   });
 
 // Console handle for debugging: __carViewer.model, __carViewer.shell

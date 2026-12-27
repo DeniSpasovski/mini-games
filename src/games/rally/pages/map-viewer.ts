@@ -20,6 +20,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
+import { isGpu, prepareRenderer } from '../engine/gpu/switch';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import { paramOneOf } from '../../../shared/url-params';
 import { track } from '../../../shared/analytics';
@@ -43,7 +44,7 @@ import { SEASON_LABELS, SEASONS, seasonParam } from '../season';
 import { offeredWeathers, type Weather } from '../weather';
 import { loadQuality } from '../engine/quality';
 import { InstanceStreamer } from '../world/instance-streamer';
-import { TreeRenderer } from '../trees/draw';
+import { createTrees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import { TreeStatsOverlay } from '../trees/overlay';
 import { worldToGeo } from '../world/real-data';
@@ -157,6 +158,7 @@ void loadMap(state.map).then(async (map) => {
   const b = map.bounds;
   const mapSize = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const stageDef = stagesOf(map.id).find((st) => st.id === state.stage);
+  await prepareRenderer(loadQuality());
   const shell = new ViewerShell({
     title: 'Map viewer',
     ground: false,
@@ -205,6 +207,7 @@ void loadMap(state.map).then(async (map) => {
 
   // --- world rendering -----------------------------------------------------------------
   const viewDistance = size + RENDER_MARGIN * 2;
+  const quality = loadQuality();
   // The trees load in the workers (trees/load.ts) while the road builds here.
   const treesLoading = TreeLibrary.load(
     TreeLibrary.speciesOf(
@@ -213,6 +216,10 @@ void loadMap(state.map).then(async (map) => {
       seasonMonth(world.map.environment),
     ),
     renderer,
+    undefined,
+    undefined,
+    quality.fineTrees,
+    world.map.country,
   );
   const terrain = new TerrainRenderer(world, {
     viewDistance,
@@ -233,7 +240,6 @@ void loadMap(state.map).then(async (map) => {
   // road mesh inspector keeps every piece its own mesh (batched, their names and materials are gone).
   if (!state.mesh) batchRoad(road);
   scene.add(road);
-  const quality = loadQuality();
   // The game's object distances (InstanceStreamer in game/rally-game.ts): the viewer drew them 2.5-4x farther, up to
   // 14 M scatter triangles a frame from 120 m up.
   const streamer = new InstanceStreamer(world, {
@@ -257,27 +263,33 @@ void loadMap(state.map).then(async (map) => {
     quality.forestDistance,
     world.map.forestDistance ?? Infinity,
   );
-  const trees = new TreeRenderer(world, treeLibrary, {
-    lodScale: quality.lodScale,
-    // The job only visits the scatter it draws; the rest of the map's, for the far forest's canopy map, comes from
-    // `scatterFill` after the first frame (generated up front it held the first frame back for seconds).
-    maxDistance: forestDistance + 2 * world.scatter.chunkSize,
-    forestDistance,
-    shadowDistance: quality.treeShadowDistance,
-    rebuildDistance: 25,
-    budgetMs: TREE_JOB_MS,
-  });
+  const trees = createTrees(
+    world,
+    treeLibrary,
+    {
+      lodScale: quality.lodScale,
+      // The job only visits the scatter it draws; the rest of the map's, for the far forest's canopy map, comes from
+      // `scatterFill` after the first frame (generated up front it held the first frame back for seconds).
+      maxDistance: forestDistance + 2 * world.scatter.chunkSize,
+      forestDistance,
+      shadowDistance: quality.treeShadowDistance,
+      rebuildDistance: 25,
+      budgetMs: TREE_JOB_MS,
+    },
+    renderer,
+  );
   trees.group.visible = state.scatter;
   scene.add(trees.group);
-  trees.attachRenderer(renderer);
   const farForest = state.far
     ? new FarForest(
         world,
         treeLibrary,
         forestDistance,
         viewDistance,
-        renderer.extensions.has('EXT_color_buffer_float') ||
+        isGpu(renderer) ||
+          renderer.extensions.has('EXT_color_buffer_float') ||
           renderer.extensions.has('EXT_color_buffer_half_float'),
+        renderer,
       )
     : undefined;
   if (farForest) {
@@ -493,7 +505,11 @@ void loadMap(state.map).then(async (map) => {
       g.add(
         new Line(
           geo,
-          new LineBasicMaterial({ color: 0xff40ff, depthTest: false }),
+          new LineBasicMaterial({
+            color: 0xff40ff,
+            depthTest: false,
+            transparent: true,
+          }),
         ),
       );
       const pole = new Mesh(
@@ -1041,6 +1057,10 @@ void loadMap(state.map).then(async (map) => {
     roofAt.copy(p);
     setDryZones(nearestZones(roofs, p.x, p.z, DRY_ZONES, nearRoofs));
   };
+  const placeTrees = () => {
+    trees.place(camera, [shell.env.sun]);
+    farForest?.place(camera);
+  };
   let statsAt = 0;
   shell.onFrame(() => {
     roofsNear();
@@ -1072,6 +1092,7 @@ void loadMap(state.map).then(async (map) => {
       while (performance.now() - t0 < STREAM_MS / 2);
       farForest.update(camera.position);
     }
+    placeTrees();
     treeStats.update();
     // A few times a second (the counters change while streaming; `info` only touches changed values).
     const now = performance.now();
@@ -1116,6 +1137,7 @@ void loadMap(state.map).then(async (map) => {
     trees.updateNow(camera);
     trees.prewarm(camera);
     farForest?.fillNow(camera.position);
+    placeTrees();
   }
   await renderer.compileAsync(scene, camera);
   {
@@ -1229,6 +1251,7 @@ void loadMap(state.map).then(async (map) => {
           Math.round((bz - z0) * ppz) - pz,
           false,
         );
+        placeTrees();
         renderer.render(scene, camera);
         ctx.drawImage(renderer.domElement, px, pz);
       }

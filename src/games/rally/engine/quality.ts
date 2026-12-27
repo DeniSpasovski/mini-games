@@ -20,6 +20,8 @@ export interface QualitySettings {
    * past it could shade the ground (game/rally-game.ts `nearShadowFade`).
    */
   treeShadowDistance: number;
+  /** The fine tree shapes near the camera (WebGPU, trees/refine.ts). */
+  fineTrees: boolean;
   /** The far shadow map (engine/far-shadow.ts): size (0 = off) and half-size of its box (m). */
   farShadowSize: number;
   farShadowExtent: number;
@@ -33,6 +35,11 @@ export interface QualitySettings {
    * than the other assets; the full-detail distance (trees/species.ts) never moves.
    */
   treeLodScale: number;
+  /**
+   * Most layers of the trees' far pictures (3 a tree model): 256 is what every WebGL 2 / WebGPU device can do. Over it
+   * the most alike models share a picture (trees/pictures.ts).
+   */
+  treePictureLayers: number;
   /** Trees are drawn up to this distance (m); past it the canopy shell (world/far-forest.ts). */
   forestDistance: number;
   /** Multiplies detail-layer (grass) density, 0 disables it. */
@@ -54,11 +61,13 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     shadowExtent: 45,
     shadowRadius: 1.5,
     treeShadowDistance: 70,
+    fineTrees: false,
     farShadowSize: 1024,
     farShadowExtent: 160,
     viewDistance: 1100,
     lodScale: 0.7,
     treeLodScale: 0.35,
+    treePictureLayers: 256,
     forestDistance: 400,
     detailDensity: 0.35,
     grassNear: 1,
@@ -72,11 +81,13 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     shadowExtent: 60,
     shadowRadius: 2,
     treeShadowDistance: 95,
+    fineTrees: true,
     farShadowSize: 2048,
     farShadowExtent: 220,
     viewDistance: 1700,
     lodScale: 1,
     treeLodScale: 0.5,
+    treePictureLayers: Infinity,
     forestDistance: 500,
     detailDensity: 0.7,
     grassNear: 2,
@@ -90,11 +101,13 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     shadowExtent: 75,
     shadowRadius: 3,
     treeShadowDistance: 100,
+    fineTrees: true,
     farShadowSize: 2048,
     farShadowExtent: 280,
     viewDistance: 2400,
     lodScale: 1.3,
     treeLodScale: 1.3,
+    treePictureLayers: Infinity,
     forestDistance: 600,
     detailDensity: 1,
     grassNear: 5,
@@ -133,14 +146,20 @@ export function qualityForFrameMs(ms: number, integrated = false): QualityName {
   return 'medium';
 }
 
-/** The graphics card's name as the browser reports it ('' when hidden). */
-export function gpuName(
-  gl: WebGLRenderingContext | WebGL2RenderingContext,
-): string {
+/** The graphics card's name as the browser reports it ('' when hidden). A page on WebGPU (null) asks a WebGL context for it. */
+export function gpuName(page: WebGL2RenderingContext | null): string {
+  const gl =
+    page ??
+    document
+      .createElement('canvas')
+      .getContext('webgl2', { powerPreference: 'high-performance' });
+  if (!gl) return '';
   const info = gl.getExtension('WEBGL_debug_renderer_info');
-  return String(
+  const name = String(
     gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
   );
+  if (!page) gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return name;
 }
 
 /**

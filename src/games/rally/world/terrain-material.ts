@@ -3,6 +3,7 @@ import {
   DataTexture,
   FloatType,
   MeshStandardMaterial,
+  LinearFilter,
   NearestFilter,
   RedFormat,
   RGBAFormat,
@@ -22,6 +23,7 @@ import {
 } from '../engine/ground-textures';
 import { type Season } from '../season';
 import { type CulvertSite, WALL_T, WING_FLARE } from './culverts';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { addWorldUniforms, worldUniforms } from '../engine/world-shading';
 import type { GroundMoisture } from './ground-moisture';
 
@@ -64,6 +66,8 @@ const NEUTRAL_MOISTURE = new DataTexture(
   1,
   RedFormat,
 );
+// (smooth as a map's own: `WebGPURenderer` builds the lookup by the texture it first finds)
+NEUTRAL_MOISTURE.magFilter = NEUTRAL_MOISTURE.minFilter = LinearFilter;
 NEUTRAL_MOISTURE.needsUpdate = true;
 
 /**
@@ -236,9 +240,11 @@ export function getTerrainMaterial(
   // Canopy shadows beyond the shadow map (engine/world-shading.ts).
   mat.defines = {
     RALLY_GROUND: 1,
+    // (its green follows the plants' colour: engine/world-shading.ts `setPlants`)
+    RALLY_TURF: 1,
     ...(far ? { TERRAIN_FAR: 1 } : {}),
     ...(holes && !far ? { TERRAIN_HOLES: 1 } : {}),
-    ...(far ? {} : { WS_LOW_WATER: 1 }),
+    ...(far ? {} : { WS_LOW_WATER: 1, WS_LAMP_RELIEF: 1 }),
     ...(GROUND_PBR ? { GROUND_PBR: 1 } : {}),
     RELIEF_FADE: RELIEF_FADE.toFixed(2),
     GRAVEL_SPEC: GRAVEL_SPEC.toFixed(2),
@@ -740,6 +746,14 @@ export function getTerrainMaterial(
       : holes
         ? 'rally-terrain-holes-v25'
         : 'rally-terrain-v25';
+  gpuMaterial(mat, 'terrain', {
+    far,
+    holes,
+    uniforms,
+    gravelSharp: GRAVEL_SHARP,
+    gravelSpec: GRAVEL_SPEC,
+    reliefFade: RELIEF_FADE,
+  });
   if (far) sharedFar = mat;
   else if (holes) sharedHoles = mat;
   else shared = mat;

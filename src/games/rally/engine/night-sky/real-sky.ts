@@ -11,7 +11,7 @@ import {
   LinearFilter,
   Matrix3,
   Mesh,
-  Points,
+  type Points,
   RepeatWrapping,
   RGBAFormat,
   ShaderMaterial,
@@ -21,6 +21,7 @@ import {
 } from 'three';
 import { loadBin } from '../../../../shared/data-bin';
 import { imageTexture } from '../image-texture';
+import { gpuMaterial, pixelPoints } from '../gpu/switch';
 import type { Mat3, Vec3 } from './ephemeris';
 import {
   LUX,
@@ -153,20 +154,21 @@ function skyUniforms() {
 type Uniforms = ReturnType<typeof skyUniforms>;
 
 function domeMaterial(u: Uniforms, withMoon: boolean): ShaderMaterial {
-  return new ShaderMaterial({
-    side: BackSide,
-    depthTest: false,
-    depthWrite: false,
-    fog: false,
-    uniforms: u,
-    defines: withMoon ? { WITH_MOON: '' } : {},
-    vertexShader: /* glsl */ `
+  return gpuMaterial(
+    new ShaderMaterial({
+      side: BackSide,
+      depthTest: false,
+      depthWrite: false,
+      fog: false,
+      uniforms: u,
+      defines: withMoon ? { WITH_MOON: '' } : {},
+      vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
         vDir = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
       }`,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       ${SKY_GLSL}
       uniform sampler2D uMw;
       uniform sampler2D uMoonTex;
@@ -231,27 +233,30 @@ function domeMaterial(u: Uniforms, withMoon: boolean): ShaderMaterial {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  });
+    }),
+    'real night',
+  );
 }
 
 function starMaterial(u: Uniforms): ShaderMaterial {
-  return new ShaderMaterial({
-    depthTest: false,
-    depthWrite: false,
-    transparent: false,
-    blending: AdditiveBlending,
-    fog: false,
-    uniforms: {
-      uSky: u.uSky,
-      uExtK: u.uExtK,
-      uFrom: { value: new Matrix3() },
-      uPx: { value: 1 },
-      uTime: { value: 0 },
-      uPeak: { value: NIGHT_SKY_LOOK.starPeak },
-      uGamma: { value: NIGHT_SKY_LOOK.starGamma },
-      uSigma: { value: NIGHT_SKY_LOOK.starSigma },
-    },
-    vertexShader: /* glsl */ `
+  return gpuMaterial(
+    new ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      transparent: false,
+      blending: AdditiveBlending,
+      fog: false,
+      uniforms: {
+        uSky: u.uSky,
+        uExtK: u.uExtK,
+        uFrom: { value: new Matrix3() },
+        uPx: { value: 1 },
+        uTime: { value: 0 },
+        uPeak: { value: NIGHT_SKY_LOOK.starPeak },
+        uGamma: { value: NIGHT_SKY_LOOK.starGamma },
+        uSigma: { value: NIGHT_SKY_LOOK.starSigma },
+      },
+      vertexShader: /* glsl */ `
       ${SKY_GLSL}
       uniform mat3 uFrom;
       uniform float uPx;
@@ -299,7 +304,7 @@ function starMaterial(u: Uniforms): ShaderMaterial {
         gl_PointSize = ceil( vSigma * 7.0 );
         gl_Position = projectionMatrix * modelViewMatrix * vec4( d * ${RADIUS}.0, 1.0 );
       }`,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       varying vec3 vCol;
       varying float vSigma;
       void main() {
@@ -309,7 +314,9 @@ function starMaterial(u: Uniforms): ShaderMaterial {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  });
+    }),
+    'stars',
+  );
 }
 
 function mat3Of(m: Mat3, out: Matrix3): Matrix3 {
@@ -382,7 +389,7 @@ export class RealNightSky {
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(pos, 3));
       g.setAttribute('star', new BufferAttribute(attr, 2));
-      this.stars = new Points(g, this.starMat);
+      this.stars = pixelPoints(g, this.starMat);
       this.stars.renderOrder = -1;
       this.stars.frustumCulled = false;
       this.group.add(this.stars);

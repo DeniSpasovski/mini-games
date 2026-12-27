@@ -21,11 +21,12 @@ import { isTreeType } from '../trees/species';
 import { getCar } from '../cars';
 import { CarModel } from '../cars/shared/car-model';
 import type { RallyBadge } from '../cars/shared/rally-badge';
-import { DepthOfField } from '../engine/depth-of-field';
+import { createDepthOfField } from '../engine/depth-of-field';
 import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
 import { SetupBench } from './setup-bench';
 import type { QualitySettings } from '../engine/quality';
+import { isGpu, maxAnisotropy } from '../engine/gpu/switch';
 import {
   bindCameraAspect,
   createRenderer,
@@ -173,7 +174,7 @@ export class Showroom {
   private fixedShift: number | null = CAR_SHIFT;
   private env: Environment;
   /** Car screens: shallow depth of field on the turntable car (off on low quality). */
-  private dof?: DepthOfField;
+  private dof?: ReturnType<typeof createDepthOfField>;
   private ground: Mesh;
   private model?: CarModel;
   /** Setup screen: the car's tyres and coil-overs, one little studio per picker box (setup-bench.ts). */
@@ -225,9 +226,7 @@ export class Showroom {
     this.loadCue.className = 'car-loading';
     this.loadCue.innerHTML = '<i></i><span>Loading model</span>';
     container.appendChild(this.loadCue);
-    setTextureAnisotropy(
-      Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
-    );
+    setTextureAnisotropy(Math.min(8, maxAnisotropy(this.renderer)));
     bindCameraAspect(this.renderer, this.camera);
     // Car screens: studio softboxes in the env map (paint highlights) and a shallow depth of field.
     this.env = new Environment(
@@ -238,7 +237,7 @@ export class Showroom {
       { studio: true },
     );
     if (quality.name !== 'low')
-      this.dof = new DepthOfField(this.renderer, quality.antialias);
+      this.dof = createDepthOfField(this.renderer, quality.antialias);
     if (import.meta.env.DEV)
       (globalThis as { __showroom?: Showroom }).__showroom = this;
     const tex = getTexture('gravel').clone();
@@ -752,7 +751,8 @@ export class Showroom {
       if (b.width < 4 || b.height < 4) continue;
       if (b.bottom < canvas.top || b.top > canvas.bottom) continue;
       const x = b.left - canvas.left;
-      const y = canvas.bottom - b.bottom; // WebGL origin is bottom-left
+      // (WebGL counts the rows from the bottom, WebGPU from the top)
+      const y = isGpu(r) ? b.top - canvas.top : canvas.bottom - b.bottom;
       r.setViewport(x, y, b.width, b.height);
       r.setScissor(x, y, b.width, b.height);
       r.clearDepth();

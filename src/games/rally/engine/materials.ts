@@ -1,3 +1,4 @@
+import { worldNow } from './world-clock';
 import {
   Color,
   DoubleSide,
@@ -9,6 +10,7 @@ import {
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from 'three';
+import { gpuCopy, gpuMaterial } from './gpu/switch';
 import { getTexture } from './textures';
 import { plantSheet, cardColor } from './grass';
 import { addNightGlow } from './night-glow';
@@ -72,18 +74,12 @@ export function strawTexture(): Texture {
 /** Size of the straw tile on a bale (m): width, height. */
 export const STRAW_SIZE: [number, number] = [0.94, 0.55];
 
-/** Seconds, shared by every waving hand flag (`people_flag`); a free-running clock so tools animate it too. */
-const FLAG_TIME = { value: 0 };
-let flagClock = false;
-function startFlagClock(): void {
-  if (flagClock || typeof requestAnimationFrame === 'undefined') return;
-  flagClock = true;
-  const tick = (): void => {
-    FLAG_TIME.value = performance.now() / 1000;
-    requestAnimationFrame(tick);
-  };
-  tick();
-}
+/** Seconds, shared by every waving hand flag (`people_flag`). */
+const FLAG_TIME = {
+  get value(): number {
+    return worldNow() / 1000;
+  },
+};
 
 /**
  * Hand flags (people.ts `markFlag`): vertex colours only, lit but kept bright, and waved in the vertex shader. The
@@ -91,12 +87,12 @@ function startFlagClock(): void {
  * (`flutter` 0..1 along it); both are rigid turns, so the printed pieces on the cloth stay put on it.
  */
 function peopleFlagMaterial(): Material {
-  startFlagClock();
   const m = new MeshStandardMaterial({
     vertexColors: true,
     side: DoubleSide,
     roughness: 1,
   });
+  gpuMaterial(m, 'hand flag', { time: FLAG_TIME });
   m.onBeforeCompile = (shader, renderer: WebGLRenderer) => {
     Material.prototype.onBeforeCompile.call(m, shader, renderer);
     shader.uniforms.uFlagTime = FLAG_TIME;
@@ -525,6 +521,7 @@ export function variantMaterial(base: Material): Material {
     injectVariants(shader);
   };
   m.customProgramCacheKey = () => `${baseKey}|variants`;
+  gpuCopy(m, base, true);
   variantMats.set(base, m);
   // A variant set draws its prepass with the prepass' own variant copy (the same program again).
   const pre = prepasses.get(base);
@@ -567,6 +564,7 @@ export function lodFadeMaterial(base: Material): Material {
     baseHook.call(base, shader, renderer);
   m.customProgramCacheKey = () => `${base.customProgramCacheKey()}|fade`;
   m.name = `${base.name}|fade`;
+  gpuCopy(m, base);
   fadeMats.set(base, m);
   return m;
 }

@@ -12,7 +12,9 @@ import {
   Vector2,
   Vector3,
   type WebGLRenderer,
+  type Object3D,
 } from 'three';
+import { glOf, gpuMaterial, isGpu } from './gpu/switch';
 
 /**
  * Sun glare: looking towards a low sun, a veiling glow round it and a few faint lens ghosts along the line from the sun
@@ -72,7 +74,7 @@ const GLARE_FRAGMENT = /* glsl */ `
   }`;
 
 export class SunGlare {
-  private readonly gl: WebGL2RenderingContext;
+  private readonly gl: WebGL2RenderingContext | null;
   private readonly probes: Mesh[] = [];
   private readonly pending: WebGLQuery[][] = [];
   private readonly free: WebGLQuery[] = [];
@@ -92,7 +94,7 @@ export class SunGlare {
     private readonly scene: Scene,
     private readonly camera: PerspectiveCamera,
   ) {
-    this.gl = renderer.getContext() as WebGL2RenderingContext;
+    this.gl = glOf(renderer);
     camera.layers.enable(GLARE_LAYER);
     const quad = new PlaneGeometry(1, 1);
     const probeMat = new MeshBasicMaterial({
@@ -107,16 +109,27 @@ export class SunGlare {
       m.frustumCulled = false;
       m.renderOrder = 1e6;
       m.visible = false;
-      m.onBeforeRender = (_r, _s, cam) => {
+      if (isGpu(renderer))
+        (m as { occlusionTest?: boolean }).occlusionTest = true;
+      m.onBeforeRender = (r, _s, cam) => {
+        if (isGpu(r)) {
+          // three times these itself, results a few frames late (undefined until the first).
+          const hidden = (
+            r as unknown as { isOccluded(o: Mesh): boolean | undefined }
+          ).isOccluded(m);
+          if (hidden !== undefined) this.seenNow[i] = hidden ? 0 : 1;
+          return;
+        }
         // Only the game camera's pass; a probe waits while it has a few queries in flight.
         if (cam !== this.camera || this.active || this.pending[i].length > 4)
           return;
+        if (!this.gl) return;
         const q = this.free.pop() ?? this.gl.createQuery();
         this.gl.beginQuery(this.gl.ANY_SAMPLES_PASSED_CONSERVATIVE, q);
         this.active = q;
       };
       m.onAfterRender = () => {
-        if (!this.active) return;
+        if (!this.active || !this.gl) return;
         this.gl.endQuery(this.gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
         this.pending[i].push(this.active);
         this.active = null;
@@ -133,20 +146,23 @@ export class SunGlare {
     );
     this.glare = new Mesh(
       tri,
-      new ShaderMaterial({
-        vertexShader: GLARE_VERTEX,
-        fragmentShader: GLARE_FRAGMENT,
-        uniforms: {
-          uSun: { value: new Vector2() },
-          uAspect: { value: 1 },
-          uColor: { value: new Vector3() },
-        },
-        blending: AdditiveBlending,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-        fog: false,
-      }),
+      gpuMaterial(
+        new ShaderMaterial({
+          vertexShader: GLARE_VERTEX,
+          fragmentShader: GLARE_FRAGMENT,
+          uniforms: {
+            uSun: { value: new Vector2() },
+            uAspect: { value: 1 },
+            uColor: { value: new Vector3() },
+          },
+          blending: AdditiveBlending,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          fog: false,
+        }),
+        'sun glare',
+      ),
     );
     this.glare.name = 'sun glare';
     this.glare.layers.set(GLARE_LAYER);
@@ -154,6 +170,11 @@ export class SunGlare {
     this.glare.renderOrder = 1e6;
     this.glare.visible = false;
     scene.add(this.glare);
+  }
+
+  /** The glare's triangle: a picture-space layer, so a linear HDR chain draws it after its tone mapping (`PostFx`). */
+  get overlay(): Object3D {
+    return this.glare;
   }
 
   /**
@@ -165,6 +186,7 @@ export class SunGlare {
     for (let i = 0; i < PROBES; i++) {
       const list = this.pending[i];
       while (
+        gl &&
         list.length &&
         gl.getQueryParameter(list[0], gl.QUERY_RESULT_AVAILABLE)
       ) {
@@ -233,8 +255,8 @@ export class SunGlare {
     this.glare.geometry.dispose();
     this.glare.material.dispose();
     for (const list of this.pending)
-      for (const q of list) this.gl.deleteQuery(q);
-    for (const q of this.free) this.gl.deleteQuery(q);
+      for (const q of list) this.gl?.deleteQuery(q);
+    for (const q of this.free) this.gl?.deleteQuery(q);
     this.camera.layers.disable(GLARE_LAYER);
   }
 }

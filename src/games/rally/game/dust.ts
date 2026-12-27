@@ -5,6 +5,7 @@ import {
   ClampToEdgeWrapping,
   Color,
   NormalBlending,
+  type Object3D,
   Points,
   type Texture,
   ShaderMaterial,
@@ -13,6 +14,7 @@ import {
   Vector3,
 } from 'three';
 import { imageTexture } from '../engine/image-texture';
+import { gpuBackend } from '../engine/gpu/switch';
 import dustUrl from '../engine/particles/dust.webp';
 import {
   PARTICLE_SUN,
@@ -257,6 +259,11 @@ export class ParticleSystem {
     this.material.uniforms.uAmbient.value.copy(ambient);
   }
 
+  /** Brightness of the whole system. */
+  setGain(k: number): void {
+    this.material.uniforms.uLight.value.setScalar(k);
+  }
+
   /** Projection scale so `size` is in world metres. Call on resize / FOV change. */
   setViewport(heightPx: number, fovDeg: number): void {
     this.material.uniforms.uScale.value =
@@ -360,4 +367,31 @@ export class ParticleSystem {
     this.points.geometry.dispose();
     this.material.dispose();
   }
+}
+
+/** What the game does with its particles, whichever renderer draws them. */
+export type Particles = Pick<
+  ParticleSystem,
+  | 'max'
+  | 'hold'
+  | 'setHeadlight'
+  | 'setTaillight'
+  | 'setLight'
+  | 'setGain'
+  | 'setViewport'
+  | 'emit'
+  | 'update'
+  | 'aliveCount'
+  | 'dispose'
+> & { readonly points: Object3D };
+
+/** Particles for the page's renderer (WebGPU: engine/gpu/particles.ts). `floor`: `ParticleSystem`'s. */
+export function createParticles(
+  max: number,
+  floor?: (x: number, z: number) => number,
+): Particles {
+  return (
+    gpuBackend()?.particles(max, dustTexture(), floor) ??
+    new ParticleSystem(max, false, undefined, floor)
+  );
 }

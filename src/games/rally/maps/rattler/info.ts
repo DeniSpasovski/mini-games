@@ -82,6 +82,7 @@ export const rattlerInfo: MapInfo = {
     canopyShadow: 0.85,
     // (the onboards: the sun breaks through the crowns in flecks on the road, not one solid shadow; dark feet round the trunks)
     canopyGaps: 1,
+    plantLight: 1.25,
     trunkShade: 0.9,
     grade: {
       warmth: 0.05,

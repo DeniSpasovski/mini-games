@@ -7,6 +7,7 @@ import {
   SRGBColorSpace,
   type MeshStandardMaterialParameters,
 } from 'three';
+import { gpuMaterial } from './gpu/switch';
 import { getTexture, type TextureId } from './textures';
 import { addWorldUniforms } from './world-shading';
 
@@ -57,6 +58,7 @@ export function layeredMaterial(
 ): MeshStandardMaterial {
   const mat = new MeshStandardMaterial({ vertexColors: true, ...params });
   const maps = { value: array };
+  gpuMaterial(mat, 'layered', { maps });
   mat.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     shader.uniforms.layerMaps = maps;

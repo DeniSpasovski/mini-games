@@ -16,6 +16,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
+import { gpuMaterial } from '../../../shared/gpu/switch';
 import { hash3, Rng } from '../../../shared/rng';
 import { gridToWorldX, gridToWorldZ } from '../sim/grid';
 import { Terrain, type MapData } from '../sim/types';
@@ -261,12 +262,13 @@ export class Arena {
     const warnGeo = shared('warn', () =>
       new PlaneGeometry(0.98, 0.98).rotateX(-Math.PI / 2),
     );
+    const warning = {
+      uColor: { value: new Color(theme.warnColor) },
+      uTime: this.warnTime,
+    };
     const warnMat = mat(
       new ShaderMaterial({
-        uniforms: {
-          uColor: { value: new Color(theme.warnColor) },
-          uTime: this.warnTime,
-        },
+        uniforms: warning,
         vertexShader: /* glsl */ `
           varying vec2 vUv;
           varying float vP;
@@ -299,6 +301,7 @@ export class Arena {
         blendDst: OneMinusSrcAlphaFactor,
       }),
     );
+    gpuMaterial(warnMat, 'warning', { uniforms: warning, sameShader: '' });
     this.warn = new InstancedMesh(warnGeo, warnMat, 16);
     this.warn.count = 0;
     this.warn.frustumCulled = false;

@@ -1,3 +1,4 @@
+import { gpuCopy } from '../../engine/gpu/switch';
 import { dirtyCar, wetCar } from '../../engine/world-shading';
 import type { MotionSpin, MotionWheel } from '../../engine/motion-blur';
 import { CornerSuspension } from './corner-suspension';
@@ -1535,6 +1536,7 @@ export class CarModel {
       if (!c) {
         c = m.clone();
         // clone() drops per-material shader hooks (lampDepth's recessed lamps).
+        gpuCopy(c, m);
         c.onBeforeCompile = m.onBeforeCompile;
         c.customProgramCacheKey = m.customProgramCacheKey;
         c.userData = { ...m.userData, brakeOwner: this };
@@ -1936,6 +1938,7 @@ export class CarModel {
         const m = own.clone();
         // (its own data as is: the lamp's glow mask and load promise, which a clone's JSON copy loses)
         m.userData = { ...own.userData };
+        gpuCopy(m, own);
         m.onBeforeCompile = own.onBeforeCompile;
         m.customProgramCacheKey = own.customProgramCacheKey;
         const toBodyOf = toBody.clone().multiply(mesh.matrixWorld);
@@ -1991,6 +1994,7 @@ export class CarModel {
       [k: string]: unknown;
     };
     const c = m.clone();
+    gpuCopy(c, m);
     c.onBeforeCompile = m.onBeforeCompile;
     c.customProgramCacheKey = m.customProgramCacheKey;
     // A sheet whose third brake light is a speckled texture: the whole strip glows by the sheet's own red, without holes.

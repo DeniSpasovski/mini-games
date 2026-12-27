@@ -84,8 +84,8 @@ export const OBJECT_DISTANCE: Record<ObjectDistance, number> = {
 export type RenderScale = 'auto' | '100' | '85' | '70' | '50';
 
 /**
- * Render scale option -> multiplier on the pixel ratio (`RallyGame.applySettings`). Auto starts at full and steps
- * down only while the GPU falls behind the frame rate (`RallyGame.adaptScale`).
+ * Render scale option -> multiplier on the pixel ratio (`RallyGame.applySettings`). Auto
+ * finds the most that holds 60 frames a second (game/auto-scale.ts).
  */
 export const RENDER_SCALE: Record<RenderScale, number> = {
   auto: 1,

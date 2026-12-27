@@ -1,6 +1,7 @@
 import { Vector2 } from 'three';
 import { CritterPreview } from '../render/critter-preview';
 import { track } from '../../../shared/analytics';
+import { glOf } from '../../../shared/gpu/switch';
 import { StatsOverlay } from '../../../shared/stats-overlay';
 import { matchMapFactory } from '../map/generate';
 import { MAP_SIZES, isMapSizeId } from '../map/sizes';
@@ -12,6 +13,8 @@ import {
   createRenderer,
   defaultQuality,
   isQualityName,
+  startRenderer,
+  type Quality,
 } from '../render/renderer';
 import { WorldView } from '../render/world-view';
 import { BotController } from '../sim/bot';
@@ -63,6 +66,23 @@ const KO_FREEZE_S = 0.07;
 
 type Phase = 'menu' | 'loading' | 'play' | 'paused' | 'results';
 const rand = (): number => (Math.random() * 1e6) | 0;
+
+function qualityOf(params: URLSearchParams, settings: KaboomSettings): Quality {
+  const asked = params.get('quality');
+  if (isQualityName(asked)) return QUALITY[asked];
+  return QUALITY[
+    settings.quality === 'auto' ? defaultQuality() : settings.quality
+  ];
+}
+
+/** Awaited before `new KaboomGame`: the WebGPU renderer starts asynchronously. */
+export const prepareGame = (): Promise<void> =>
+  startRenderer(
+    qualityOf(
+      new URLSearchParams(location.search),
+      loadSettings(defaultStorage()),
+    ),
+  );
 
 /**
  * The play page's game: renderer, camera, the menus and HUD, and the state machine around one match - menu (a bot match
@@ -126,19 +146,12 @@ export class KaboomGame {
       camParam === 'full' || camParam === 'follow'
         ? camParam
         : this.settings.camera;
-    const qParam = this.params.get('quality');
-    const qSetting = this.settings.quality;
-    const qName = isQualityName(qParam)
-      ? qParam
-      : qSetting === 'auto'
-        ? defaultQuality()
-        : qSetting;
-    this.quality = QUALITY[qName];
+    this.quality = qualityOf(this.params, this.settings);
     root.classList.add('kb-root');
     this.renderer = createRenderer(root, this.quality);
     bindCameraAspect(this.renderer, this.rig.camera, () => this.view?.fit());
     this.finish.className = 'kb-finish';
-    this.finish.dataset.grade = qName === 'high' ? 'on' : 'off';
+    this.finish.dataset.grade = this.quality.name === 'high' ? 'on' : 'off';
     this.renderer.domElement.after(this.finish);
     // a restored WebGL context starts with an empty shadow map, and the arena only redraws it when a crate breaks
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
@@ -710,12 +723,12 @@ export class KaboomGame {
 
   /** Console helper: average + worst ms per frame (incl. GPU) over `frames` frames, works with a hidden tab. */
   benchmark(frames = 240): { avgMs: number; worstMs: number } {
-    const gl = this.renderer.getContext();
+    const gl = glOf(this.renderer);
     const times: number[] = [];
     for (let i = 0; i < frames; i++) {
       const t0 = performance.now();
       this.step(STEP, true);
-      gl.finish();
+      gl?.finish();
       times.push(performance.now() - t0);
     }
     return {

@@ -21,6 +21,7 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { addWorldUniforms } from '../engine/world-shading';
+import { urlParam } from '../engine/url-param';
 import { BAYER_DITHER_8 } from '../world/lod-fade';
 import {
   ALPHA_TEST,
@@ -113,6 +114,15 @@ export const treeUniforms = {
   tlGaps: { value: 0 },
 };
 
+/**
+ * Trial `?leaves=<share>` (e.g. 0.7): the share of the crown's leaf cover the near cards keep (the kept cards grow by
+ * less than they thin), so sky and light show through a crown; its own shade thins with it. 1 = as before.
+ */
+export const LEAF_COVER = Math.min(
+  1,
+  Math.max(0.3, Number(urlParam('leaves') ?? 1) || 1),
+);
+
 /** Sub-draws per multi-draw call, in ivec4s (`tmBase`): 128 batches. */
 export const TREE_MULTI_DRAWS = 32;
 
@@ -167,7 +177,7 @@ export function setTreeSky(coefficients: Vector3[], intensity: number): void {
 }
 
 /** Ambient boost while the sky SH is not computed yet (the IBL's share of the ambient). */
-const FALLBACK_AMBIENT = 2.4;
+export const FALLBACK_AMBIENT = 2.4;
 
 // --- GLSL ------------------------------------------------------------------------------------------------------
 
@@ -271,7 +281,7 @@ float treeSpriteScale( vec3 origin, float rank ) {
 	float ramp = mix( TREE_FAR_RAMP, TREE_FAR_RAMP_ROAD, road );
 	float k = mix( TREE_KEEP_NEAR, mix( tlFar.x, tlFar.y, f ), smoothstep( full, full + ramp, dist ) );
 	const float w = 0.08;
-	return smoothstep( rank, rank + w, k * ( 1.0 + w ) ) * inversesqrt( k );
+	return smoothstep( rank, rank + w, k * ( 1.0 + w ) ) * inversesqrt( k ) * ${Math.sqrt(LEAF_COVER).toFixed(3)};
 }
 #endif
 `;
@@ -325,18 +335,18 @@ const VERTEX_MAIN = /* glsl */ `
 `;
 
 /** Per-card spread of a leaf sprite's value (0.3 = +-15 %) and hue (turns) round its tree's tint (`SPRITE_PROJECT`). */
-const CARD_VALUE = 0.3;
-const CARD_HUE = 0.025;
+export const CARD_VALUE = 0.3;
+export const CARD_HUE = 0.025;
 /**
  * Leaf to leaf inside a card (`FRAGMENT_COLOR`): hue (turns, +-) and value (+-) spread over a smooth pattern with
  * patches about `LEAF_SPREAD_PX` pixels of a `LEAF_SPREAD_IMAGE` px atlas image across (two or three leaves).
  */
-const LEAF_HUE = 0.018;
-const LEAF_VALUE = 0.07;
-const LEAF_SPREAD_PX = 40;
-const LEAF_SPREAD_IMAGE = 512;
+export const LEAF_HUE = 0.018;
+export const LEAF_VALUE = 0.07;
+export const LEAF_SPREAD_PX = 40;
+export const LEAF_SPREAD_IMAGE = 512;
 /** The least share of its underside a card seen from below shows (`vTreeUnder`): leaves tilt, not all face down. */
-const UNDER_MIN = 0.3;
+export const UNDER_MIN = 0.3;
 
 /**
  * Replaces project_vertex for sprites (every pass): the sprite centre (`transformed`, already swayed) in the world, a
@@ -385,21 +395,22 @@ const SPRITE_PROJECT = /* glsl */ `
  * Light through a sprite's own crown (Beer-Lambert, per metre of crown the sun crosses to reach it): ~0.5 m^2 of
  * leaf per m^3 of crown, half of it facing the sun. A 3 m path keeps ~35 %, the heart of a big crown a few %.
  */
-const CROWN_EXTINCTION = 0.55;
+const CROWN_EXTINCTION_BASE = 0.55;
+export const CROWN_EXTINCTION = CROWN_EXTINCTION_BASE * LEAF_COVER;
 /**
  * Near the camera a sprite is either in a sun fleck or in the shade of the leaves above it (a seeded roll against the
  * light that reaches its depth, so the mean stays `exp(-k x path)`): the pack trees' lit and dark cards. It eases into
  * the smooth mean over DAPPLE_FADE metres, as the clump normals do, so the impostor (baked with the mean) still matches.
  */
-const DAPPLE_SHADE = 0.06;
+export const DAPPLE_SHADE = 0.06;
 /**
  * How much of that fleck-or-shade roll a near sprite takes (the rest is the smooth mean): all of it split a sunlit
  * crown into a few full-sun clumps among dark ones, a single limb outside the crown reading far lighter than the rest.
  */
-const DAPPLE_MIX = 0.5;
-const DAPPLE_FADE: [number, number] = [30, 70];
+export const DAPPLE_MIX = 0.5;
+export const DAPPLE_FADE: [number, number] = [30, 70];
 /** The shadow lookup sits this far (m) past the crown's sunward surface: clear of its own shadow proxies. */
-const CROWN_EXIT = 0.6;
+export const CROWN_EXIT = 0.6;
 
 /**
  * Replaces worldpos_vertex for sprites: the shadow lookup point (see injectVertex) and the light through the sprite's
@@ -416,7 +427,7 @@ const SPRITE_SHADOW_LOOKUP = /* glsl */ `
 	float tcB = dot( tcQ, tcD );
 	float tcDisc = tcB * tcB - tcA * ( dot( tcQ, tcQ ) - 1.0 );
 	float tcOut = tcDisc > 0.0 ? max( ( - tcB + sqrt( tcDisc ) ) / tcA, 0.0 ) : 0.0;
-	float tcT = exp( - ${CROWN_EXTINCTION.toFixed(2)} * tcOut );
+	float tcT = exp( - ${CROWN_EXTINCTION.toFixed(3)} * tcOut );
 	float tcRoll = fract( sin( dot( position, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
 	float tcLit = mix( tcT, mix( ${DAPPLE_SHADE.toFixed(2)}, 1.0, smoothstep( tcRoll - 0.08, tcRoll + 0.08, tcT ) ), ${DAPPLE_MIX.toFixed(2)} );
 	vTreeSelfT = mix( tcLit, tcT, smoothstep( ${DAPPLE_FADE[0].toFixed(1)}, ${DAPPLE_FADE[1].toFixed(1)}, distance( sprWorld, tlCam ) ) );
@@ -900,6 +911,8 @@ const primedMips = new Map<
   { main: MipLevel[]; companion: MipLevel[] }
 >();
 const primedAtlases = new Map<LeafStyle, SpriteAtlas>();
+/** Styles whose textures are on the graphics card alone (`handOverSprites`). */
+const handedOver = new Set<LeafStyle>();
 
 /** The atlas and mips of a style, made in a worker: `spriteTextures` uses them. */
 export function primeSpriteTextures(
@@ -907,8 +920,33 @@ export function primeSpriteTextures(
   atlas: SpriteAtlas,
   mips: { main: MipLevel[]; companion: MipLevel[] },
 ): void {
+  if (textures.has(`sprite:${style}:a`)) return;
   primedAtlases.set(style, atlas);
   primedMips.set(style, mips);
+}
+
+/** A load bakes with new textures: ones without their pixels are no use to it. */
+export function dropHandedOver(): void {
+  for (const style of handedOver)
+    for (const k of [`sprite:${style}:a`, `sprite:${style}:n`]) {
+      textures.get(k)?.dispose();
+      textures.delete(k);
+    }
+  handedOver.clear();
+}
+
+/** Uploads a style's textures and lets their pixels go (~13 MB a style). */
+export function handOverSprites(
+  renderer: { initTexture(t: Texture): void },
+  style: LeafStyle,
+): void {
+  if (handedOver.has(style)) return;
+  handedOver.add(style);
+  for (const t of Object.values(spriteTextures(style))) {
+    renderer.initTexture(t);
+    for (const level of [t.image, ...t.mipmaps!] as { data: unknown }[])
+      level.data = null;
+  }
 }
 
 /**
@@ -948,6 +986,8 @@ export function spriteTextures(style: LeafStyle): {
   const normal = make(mips.companion.slice(1), false);
   textures.set(`${key}:a`, albedo);
   textures.set(`${key}:n`, normal);
+  primedAtlases.delete(style);
+  primedMips.delete(style);
   return { albedo, normal };
 }
 
@@ -1108,6 +1148,9 @@ const materials = new Map<
 let foliageA2C = false;
 let nearA2C = false;
 
+/** Alpha to coverage on the leaves past the depth prepass (trees/gpu/). */
+export const farLeafCoverage = (): boolean => foliageA2C;
+
 /**
  * Alpha-to-coverage of a sprite material: the far quads only, unless `setNearSpriteSmoothing`. The near sprites are
  * tight outlines, so MSAA already smooths most of their edges: on them it cost GPU time (in the depth prepass) for no
@@ -1166,7 +1209,7 @@ export function barkMaterial(
 }
 
 /** How far the atlas normal map bends the crown normal. */
-const SPRITE_BEND = 1.3;
+export const SPRITE_BEND = 1.3;
 
 let spritePrepass = true;
 
@@ -1296,14 +1339,19 @@ export function spritePrepassMaterial(style: LeafStyle): MeshLambertMaterial {
 export type TreeDepthKind = 'branch' | 'sprite' | 'proxy';
 
 /** Cells of the proxies' hole texture (a tile of value noise, one random value per texel, wrapped). */
-const PROXY_HOLE_CELLS = 64;
+export const PROXY_HOLE_CELLS = 64;
 /** Holes where the bilinear noise passes this: 13 % of the crown, as the old 3D value noise past 0.72. */
-const PROXY_HOLE_CUT = 0.732;
-/** What share of a crown's shadow is open at `tlGaps` 1 (both gap sizes; for the comment). */
-const PROXY_GAP_SHARE = '~6 %';
+export const PROXY_HOLE_CUT = 0.732;
+/** What share of a crown's shadow is open at `tlGaps` 1 (for the comment). */
+const PROXY_GAP_SHARE = '~15 %';
+/**
+ * `?crowns=0`: the crown shadows as before (fewer gaps, a clean rim) for comparing. Default: a broadleaf crown lets
+ * ~15-25 % of the sun through in small spots, and its edge is leaves and twigs against the sky, not a line.
+ */
+export const CROWN_OPEN = urlParam('crowns') !== '0';
 
 /** The proxies' hole noise: one R8 texel per 0.6 m cell, bilinear in the shader (deterministic, made once). */
-function proxyHoleTexture(): Texture {
+export function proxyHoleTexture(): Texture {
   let t = textures.get('proxy-holes');
   if (t) return t;
   const n = PROXY_HOLE_CELLS;
@@ -1324,12 +1372,27 @@ function proxyHoleTexture(): Texture {
  * folded into the offset: eight sin hashes a pixel made the proxies the dearest tree shadow part.
  */
 const PROXY_HOLES = /* glsl */ `
+	${
+    CROWN_OPEN
+      ? `// The crown's rim as the sun sees it (its surface turned edge-on to the sun): thinner there, leaves and twigs with
+	// sky between them, so its shadow's edge is ragged instead of the lathe's clean line. Finer noise (~0.2 m), cut
+	// lower towards the very edge.
+	float tpRim = smoothstep( 0.45, 0.95, 1.0 - abs( dot( normalize( vTreeN ), wsSunDir ) ) );
+	vec2 tpR = vTreeWorld.xz - wsSunDir.xz / max( wsSunDir.y, 0.15 ) * vTreeWorld.y;
+	if ( tpRim > 0.0 && texture2D( tlHoles, tpR * ( 5.0 / ${PROXY_HOLE_CELLS.toFixed(1)} ) + 0.37 ).r > 0.78 - 0.4 * tpRim ) discard;`
+      : ''
+  }
 	if ( tlGaps > 0.0 ) {
 		// Sun flecks: the point carried down the sun's ray to y = 0, so the crown's sunward face and its far face (and
 		// the crowns under it) share the gap and the sun gets through to the ground. Small, scattered gaps (~0.4 m
 		// cells, the noise's isolated peaks: round spots, not a network of holes); ${PROXY_GAP_SHARE} of the crown at tlGaps 1.
 		vec2 tpS = vTreeWorld.xz - wsSunDir.xz / max( wsSunDir.y, 0.15 ) * vTreeWorld.y;
-		if ( texture2D( tlHoles, tpS * ( 2.5 / ${PROXY_HOLE_CELLS.toFixed(1)} ) ).r > 0.86 - 0.06 * tlGaps ) discard;
+		${
+      CROWN_OPEN
+        ? `// (~0.3 m spots: the penumbra blurs the smallest into the soft light under a crown)
+		if ( texture2D( tlHoles, tpS * ( 3.4 / ${PROXY_HOLE_CELLS.toFixed(1)} ) ).r > 0.79 - 0.06 * tlGaps ) discard;`
+        : `if ( texture2D( tlHoles, tpS * ( 2.5 / ${PROXY_HOLE_CELLS.toFixed(1)} ) ).r > 0.86 - 0.06 * tlGaps ) discard;`
+    }
 	} else {
 		vec2 tpP = ( vTreeWorld.xz + vTreeWorld.y * vec2( 0.37, 0.61 ) ) * ( 1.7 / ${PROXY_HOLE_CELLS.toFixed(1)} );
 		if ( texture2D( tlHoles, tpP ).r > ${PROXY_HOLE_CUT.toFixed(3)} ) discard;
@@ -1363,23 +1426,24 @@ export function treeDepthMaterial(kind: TreeDepthKind): MeshDepthMaterial {
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vTreeWorld;',
+          '#include <common>\nvarying vec3 vTreeWorld;\nvarying vec3 vTreeN;',
         )
         .replace(
           '#include <project_vertex>',
-          '#include <project_vertex>\n\tvTreeWorld = ( modelMatrix * instanceMatrix * vec4( transformed, 1.0 ) ).xyz;',
+          '#include <project_vertex>\n\tvTreeWorld = ( modelMatrix * instanceMatrix * vec4( transformed, 1.0 ) ).xyz;\n\tvTreeN = mat3( modelMatrix * instanceMatrix ) * normal;',
         );
       shader.uniforms.tlHoles = { value: proxyHoleTexture() };
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vTreeWorld;\nuniform sampler2D tlHoles;\nuniform float tlGaps;',
+          '#include <common>\nvarying vec3 vTreeWorld;\nvarying vec3 vTreeN;\nuniform sampler2D tlHoles;\nuniform float tlGaps;',
         )
         .replace('void main() {', `void main() {\n${PROXY_HOLES}`);
     }
   };
   multi(m);
-  m.customProgramCacheKey = () => `tree-depth-v13-${kind}`;
+  m.customProgramCacheKey = () =>
+    `tree-depth-v14-${kind}${CROWN_OPEN ? '' : '-old'}`;
   materials.set(key, m);
   return m;
 }
@@ -1510,7 +1574,7 @@ const IMPOSTOR_SELF_SHADE = /* glsl */ `
 	float tiDb = dot( tiQ, tiDs );
 	float tiDisc = tiDb * tiDb - tiDa * ( dot( tiQ, tiQ ) - 1.0 );
 	float tiOut = tiDisc > 0.0 ? max( ( - tiDb + sqrt( tiDisc ) ) / tiDa, 0.0 ) : 0.0;
-	float tiSelfT = exp( - ${CROWN_EXTINCTION.toFixed(2)} * tiOut );
+	float tiSelfT = exp( - ${CROWN_EXTINCTION.toFixed(3)} * tiOut );
 `;
 
 /** An impostor material whose vertex shader places its own trees (world/far-forest.ts): it sets `treeInst`,

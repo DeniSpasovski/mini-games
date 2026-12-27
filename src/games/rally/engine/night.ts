@@ -6,12 +6,13 @@ import {
   Group,
   MathUtils,
   Mesh,
-  Points,
+  type Points,
   PointsMaterial,
   ShaderMaterial,
   SphereGeometry,
   type Vector3,
 } from 'three';
+import { gpuMaterial, pixelPoints } from './gpu/switch';
 
 /** Hours (24 h clock) from which the sun is gone: the moon takes over (`Environment`, `?tod=<hours>`). */
 export const NIGHT_FROM = 19.5;
@@ -103,7 +104,7 @@ export class NightSky {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(pos, 3));
     g.setAttribute('color', new BufferAttribute(col, 3));
-    this.stars = new Points(
+    this.stars = pixelPoints(
       g,
       new PointsMaterial({
         size: 1.7,
@@ -113,6 +114,7 @@ export class NightSky {
         depthTest: false,
         depthWrite: false,
       }),
+      'night points',
     );
     this.stars.renderOrder = -1;
     this.stars.frustumCulled = false;
@@ -147,25 +149,26 @@ export function dome(
 ): Mesh<SphereGeometry, ShaderMaterial> {
   const m = new Mesh(
     new SphereGeometry(RADIUS, 32, 16),
-    new ShaderMaterial({
-      side: BackSide,
-      depthTest: false,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        uZenith: { value: new Color('#070b16') },
-        uHorizon: { value: new Color(NIGHT.fogColor) },
-        uGlow: { value: new Color('#3d2c24') },
-        uMoonDir: { value: moonDir.clone() },
-        uMoonColor: { value: new Color('#fff6e0').multiplyScalar(moon) },
-      },
-      vertexShader: /* glsl */ `
+    gpuMaterial(
+      new ShaderMaterial({
+        side: BackSide,
+        depthTest: false,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+          uZenith: { value: new Color('#070b16') },
+          uHorizon: { value: new Color(NIGHT.fogColor) },
+          uGlow: { value: new Color('#3d2c24') },
+          uMoonDir: { value: moonDir.clone() },
+          uMoonColor: { value: new Color('#fff6e0').multiplyScalar(moon) },
+        },
+        vertexShader: /* glsl */ `
         varying vec3 vDir;
         void main() {
           vDir = position;
           gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
         }`,
-      fragmentShader: /* glsl */ `
+        fragmentShader: /* glsl */ `
         uniform vec3 uZenith;
         uniform vec3 uHorizon;
         uniform vec3 uGlow;
@@ -184,7 +187,9 @@ export function dome(
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-    }),
+      }),
+      'night dome',
+    ),
   );
   m.frustumCulled = false;
   return m;

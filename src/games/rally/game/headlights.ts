@@ -23,6 +23,7 @@ import type { QualityName } from '../engine/quality';
 import type { CarHeadlightsDef } from '../cars/shared/types';
 import type { CarPhysicsDef, StaticCollider } from '../physics/types';
 import type { WeatherLook } from '../weather';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { shadowCasterLayers } from '../engine/layers';
 
 /** Luminous intensity of the main low beam (scene units, physical falloff). */
@@ -122,7 +123,7 @@ export function headlightMount(p: Pick<CarPhysicsDef, 'front' | 'rear'>): {
 export class Headlights {
   readonly group = new Group();
   private readonly cones: Mesh[] = [];
-  private readonly spots: SpotLight[] = [];
+  readonly spots: SpotLight[] = [];
   /** Each spot light's lamp (-1 / 1 = x side x the lamp spacing, 0 = centred), aim (m ahead of the lamps) and target height. */
   private readonly aims: { side: number; ahead: number; y: number }[] = [];
   readonly color: Color;
@@ -144,20 +145,21 @@ export class Headlights {
     z: 0,
     axis: NaN,
   }));
-  private readonly beamMat = new ShaderMaterial({
-    uniforms: {
-      uTint: { value: new Color() },
-      uGain: { value: 1 },
-      // Distance (m) to the first wall along the beam: to the left, straight ahead and to the right (`clip`).
-      uClip: { value: new Vector3(NO_CLIP, NO_CLIP, NO_CLIP) },
-      uSpread: { value: 0.3 },
-    },
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-    blending: AdditiveBlending,
-    side: DoubleSide,
-    vertexShader: /* glsl */ `
+  private readonly beamMat = gpuMaterial(
+    new ShaderMaterial({
+      uniforms: {
+        uTint: { value: new Color() },
+        uGain: { value: 1 },
+        // Distance (m) to the first wall along the beam: to the left, straight ahead and to the right (`clip`).
+        uClip: { value: new Vector3(NO_CLIP, NO_CLIP, NO_CLIP) },
+        uSpread: { value: 0.3 },
+      },
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      blending: AdditiveBlending,
+      side: DoubleSide,
+      vertexShader: /* glsl */ `
       varying vec2 vU;
       varying vec3 vN;
       varying vec3 vV;
@@ -177,7 +179,7 @@ export class Headlights {
         vAlong = dot( - vV, normalize( ( modelViewMatrix * vec4( 0.0, 0.0, 1.0, 0.0 ) ).xyz ) );
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */ `
+      fragmentShader: /* glsl */ `
       varying vec2 vU;
       varying vec3 vN;
       varying vec3 vV;
@@ -209,7 +211,9 @@ export class Headlights {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  });
+    }),
+    'beam',
+  );
 
   /** `lamp` = lamp position on the car (x = half the lamp spacing, y height, z the nose), `car` = its root. */
   constructor(
@@ -430,7 +434,8 @@ export class Headlights {
    * Every frame in the game: walls in the beam (barriers, buildings: box colliders at the lamps' height), along WALL_RAYS
    * level rays fanned over the beam and the spill from the lamps' centre. The beam in the air stops at them, and the lit
    * shaders keep the lamps' light off what stands behind them (world-shading.ts `wsLowBeam`): a spot light lights through
-   * walls, and only one beam casts a shadow, on High. `query` = the world's `queryColliders`.
+   * walls, and only one beam casts a shadow, on High. Under a guard rail's steel (`StaticCollider.band`) the light goes on.
+   * `query` = the world's `queryColliders`.
    */
   clip(
     query: (x: number, z: number, r: number, out: StaticCollider[]) => number,
@@ -460,7 +465,7 @@ export class Headlights {
       .applyMatrix4(g.matrixWorld);
     const n = query(at.x, at.z, WALL_REACH / 2 + 8, this.near);
     const inv = u.wsHeadInv.value as number[];
-    const top = u.wsHeadTop.value as number[];
+    const top = u.wsHeadTop.value;
     const join = u.wsHeadJoin.value as number[];
     const hits = this.hits;
     for (let k = 0; k < WALL_RAYS; k++) {
@@ -468,7 +473,6 @@ export class Headlights {
       const dx = fx * Math.cos(a) + rx * Math.sin(a);
       const dz = fz * Math.cos(a) + rz * Math.sin(a);
       let best = WALL_REACH;
-      let bestTop = 0;
       let wall: StaticCollider | undefined;
       for (let i = 0; i < n; i++) {
         const c = this.near[i];
@@ -477,15 +481,22 @@ export class Headlights {
         const t = rayBox(ox, oz, dx, dz, c);
         if (t < best) {
           best = t;
-          bestTop = c.y + c.h - oy;
           wall = c;
         }
       }
       inv[k] = best < WALL_REACH ? 1 / Math.max(best, 0.05) : 0;
-      top[k] = bestTop;
       const h = hits[k];
       h.x = ox + dx * best;
       h.z = oz + dz * best;
+      if (wall?.band) {
+        const [lo, hi, rise] = wall.band;
+        const rot = wall.rot ?? 0;
+        const up =
+          rise *
+            ((h.x - wall.x) * Math.cos(rot) - (h.z - wall.z) * Math.sin(rot)) -
+          oy;
+        top[k].set(hi + up, lo + up);
+      } else top[k].set(wall ? wall.y + wall.h - oy : 0, -NO_CLIP);
       // The wall's run (its box's long side), as an angle.
       h.axis = wall
         ? (wall.hx ?? 0) >= (wall.hz ?? 0)

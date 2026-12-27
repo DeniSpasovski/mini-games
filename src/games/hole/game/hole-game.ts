@@ -1,3 +1,4 @@
+import { glOf } from '../../../shared/gpu/switch';
 import { MathUtils, Scene, Vector2, Vector3, type Object3D } from 'three';
 import { seconds, track, type EventParams } from '../../../shared/analytics';
 import {
@@ -25,6 +26,8 @@ import {
   createRenderer,
   defaultQuality,
   type QualityName,
+  startRenderer,
+  type Quality,
 } from '../render/renderer';
 import { Bot, BOT_SKILLS } from '../sim/bot';
 import {
@@ -66,6 +69,28 @@ const MIN_SCALE = 0.7;
 /** Menus, pause and results are static: render them at ~30 fps to save battery. */
 const IDLE_FRAME_MS = 30;
 const _projected = new Vector3();
+
+/** The URL's quality tier, else the player's setting, else what suits the device. */
+function qualityOf(params: URLSearchParams, settings: HoleSettings): Quality {
+  const name = (paramOneOf(
+    params.get('quality'),
+    Object.keys(QUALITY) as QualityName[],
+    null,
+  ) ??
+    (settings.quality === 'auto'
+      ? defaultQuality()
+      : settings.quality)) as QualityName;
+  return ownValue(QUALITY, name) ?? QUALITY.high;
+}
+
+/** Awaited before `new HoleGame`: the WebGPU renderer starts asynchronously. */
+export const prepareGame = (): Promise<void> =>
+  startRenderer(
+    qualityOf(
+      new URLSearchParams(location.search),
+      loadSettings(defaultStorage()),
+    ),
+  );
 
 /**
  * The play page: menu <-> run loop. Fixed-step sim (60 Hz) + render
@@ -128,15 +153,7 @@ export class HoleGame {
     const colorParam = this.params.get('color');
     if (colorParam && HOLE_COLORS.some((c) => c.id === colorParam))
       this.settings.color = colorParam;
-    const qName = (paramOneOf(
-      this.params.get('quality'),
-      Object.keys(QUALITY) as QualityName[],
-      null,
-    ) ??
-      (this.settings.quality === 'auto'
-        ? defaultQuality()
-        : this.settings.quality)) as QualityName;
-    const quality = ownValue(QUALITY, qName) ?? QUALITY.high;
+    const quality = qualityOf(this.params, this.settings);
 
     root.classList.add('hg-root');
     root.append(this.stage);
@@ -911,7 +928,7 @@ export class HoleGame {
 
   /** Console helper: average + worst ms per frame (incl. GPU) for `frames` bot-driven frames. */
   benchmark(frames = 240): { avgMs: number; worstMs: number } {
-    const gl = this.renderer.getContext();
+    const gl = glOf(this.renderer);
     const times: number[] = [];
     const bot = new Bot(this.sim, BOT_SKILLS.good);
     for (let i = 0; i < frames; i++) {
@@ -925,7 +942,7 @@ export class HoleGame {
       this.fadeBuildings();
       this.instances.setView(this.rig.distance);
       this.renderer.render(this.scene, this.rig.camera);
-      gl.finish();
+      gl?.finish();
       times.push(performance.now() - t0);
     }
     return {

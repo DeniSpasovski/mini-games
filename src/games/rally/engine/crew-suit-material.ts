@@ -8,6 +8,7 @@ import {
   type Texture,
 } from 'three';
 import { CREW_SUIT } from './crew-suit.data';
+import { gpuMaterial } from './gpu/switch';
 
 /** A map of the suit from its bytes; undefined without a DOM (tests). */
 function load(bytes: Uint8Array): Texture | undefined {
@@ -44,6 +45,7 @@ export function crewSuitMaterial(paint: Texture): MeshStandardMaterial {
   });
   m.name = 'crew_suit';
   m.userData.paint = paint;
+  gpuMaterial(m, 'suit', { paint });
   m.onBeforeCompile = (shader, renderer) => {
     Material.prototype.onBeforeCompile.call(m, shader, renderer);
     shader.uniforms.suitPaint = { value: paint };

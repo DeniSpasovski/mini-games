@@ -1,6 +1,8 @@
+import type { GrassWindow } from './gpu-grass-field';
 import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
+import type { SkyTileJob } from './sky-bake';
 import type { ChunkMesh } from './v2/chunk-meshes';
 
 /** The stage a terrain worker builds for (its own `World` of it: terrain-worker.ts). */
@@ -8,11 +10,14 @@ export interface TerrainScope {
   map: string;
   stage: string;
   season: Season;
+  /** The GPU draws the grass (engine/gpu/grass.ts): the world scatters none and answers `grass` tiles. */
+  gpuGrass?: boolean;
 }
 
 export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
+  | { kind: 'grass'; tx: number; tz: number; window: GrassWindow }
   /** The paving of a chunk of the road network (v2/net-chunks.ts). */
   | { kind: 'roads'; chunk: number }
   | {
@@ -26,6 +31,7 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
       /** Skip the road-opening pass (TerrainGrid `openRoads`): the far ground. */
       closed?: boolean;
     }
+  | ({ kind: 'sky' } & SkyTileJob)
 );
 
 export interface TerrainAnswer {
@@ -36,6 +42,10 @@ export interface TerrainAnswer {
   sink?: Float64Array;
   /** A coarse tile's vertices (with room for its skirts). */
   tile?: { pos: Float32Array; nor: Float32Array; spl: Uint8Array };
+  /** A tile of sky probes (world/sky-bake.ts). */
+  sky?: Float32Array;
+  /** A GPU grass tile (world/gpu-grass-field.ts). */
+  grass?: Float32Array;
   /** A road chunk's meshes. */
   roads?: ChunkMesh[];
 }
@@ -55,6 +65,36 @@ function workers(): WorkerPool<TerrainAnswer> {
   return pool;
 }
 
+/** Jobs the worker holds at once: one to work on and the next, so it never waits for this thread. */
+const IN_HAND = 2;
+interface Waiting {
+  job: object;
+  small: boolean;
+  done: (r: TerrainAnswer | null) => void;
+}
+const waiting: Waiting[] = [];
+let inHand = 0;
+
+/**
+ * Hands the worker its next jobs. Grass tiles go first: a few ms each, but behind a map's slow ground tiles (0.1 s and
+ * more) they came after the car had passed.
+ */
+function next(): void {
+  while (inHand < IN_HAND && waiting.length) {
+    const grass = waiting.findIndex((w) => w.small);
+    const [w] = waiting.splice(Math.max(0, grass), 1);
+    inHand++;
+    const sent = workers().post(w.job, [], (r) => {
+      inHand--;
+      next();
+      w.done(r);
+    });
+    if (sent) continue;
+    inHand--;
+    w.done(null);
+  }
+}
+
 /**
  * Terrain builds in a worker for one stage (TerrainRenderer `jobs`): `ready` once the worker has built its world (the
  * page samples inline until then, and for good after a worker failure). Each call's `done` gets the answer, or null.
@@ -71,11 +111,19 @@ export class TerrainJobs {
     if (!sent) this.failed = true;
   }
 
-  private send(job: object, done: (r: TerrainAnswer | null) => void): boolean {
+  private send(
+    job: object,
+    done: (r: TerrainAnswer | null) => void,
+    small = false,
+  ): boolean {
     if (this.failed) return false;
-    const sent = workers().post({ ...job, scope: this.scope }, [], done);
-    if (!sent) this.failed = true;
-    return sent;
+    if (!workers().available) {
+      this.failed = true;
+      return false;
+    }
+    waiting.push({ job: { ...job, scope: this.scope }, small, done });
+    next();
+    return true;
   }
 
   chunk(
@@ -84,6 +132,15 @@ export class TerrainJobs {
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
     return this.send({ kind: 'chunk', cx, cz }, done);
+  }
+
+  grass(
+    tx: number,
+    tz: number,
+    window: GrassWindow,
+    done: (r: TerrainAnswer | null) => void,
+  ): boolean {
+    return this.send({ kind: 'grass', tx, tz, window }, done, true);
   }
 
   roads(chunk: number, done: (r: TerrainAnswer | null) => void): boolean {
@@ -104,5 +161,9 @@ export class TerrainJobs {
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
     return this.send({ kind: 'tile', ...g }, done);
+  }
+
+  sky(job: SkyTileJob, done: (r: TerrainAnswer | null) => void): boolean {
+    return this.send({ kind: 'sky', ...job }, done);
   }
 }

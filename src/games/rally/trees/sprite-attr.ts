@@ -11,8 +11,8 @@ import type { V3 } from './math';
  * at right angles round it. A billboard (card 0, the round needle bursts) faces the camera.
  */
 
-const CORNER_BITS = 1024;
-const CORNER_MAX = CORNER_BITS - 1;
+export const CORNER_BITS = 1024;
+export const CORNER_MAX = CORNER_BITS - 1;
 
 /**
  * Packs a sprite vertex: the outline corner (-0.5..0.5 each), size, heading (null: round image, no heading) and card
@@ -65,7 +65,7 @@ export function unpackHeading(x: number, hx: number, hz: number): V3 | null {
 }
 
 /** `TREE_SPRITE_LIFT` below (share of the sprite size). */
-const SPRITE_LIFT = 0.3;
+export const SPRITE_LIFT = 0.3;
 
 /**
  * GLSL for the shaders that place a sprite (trees/materials.ts `SPRITE_PROJECT`, the impostor bake): the corner,

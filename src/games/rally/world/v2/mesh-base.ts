@@ -16,6 +16,7 @@ import {
 } from 'three';
 import rubbleUrl from '../../engine/facades/rubble.webp';
 import roughStoneUrl from '../../engine/facades/rough_stone.webp';
+import { gpuMaterial } from '../../engine/gpu/switch';
 import castConcreteUrl from '../../engine/facades/cast-concrete.webp';
 import castConcreteNormalUrl from '../../engine/facades/cast-concrete_n.webp';
 import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
@@ -25,7 +26,8 @@ import jerseyRoughUrl from '../../engine/facades/jersey_r.webp';
 import { type SurfaceId } from '../../physics/surfaces';
 import { imageTexture } from '../../engine/image-texture';
 import { addWorldUniforms } from '../../engine/world-shading';
-import { getTexture, type TextureId } from '../../engine/textures';
+import { getTexture, wearTexture, type TextureId } from '../../engine/textures';
+import { mapPaving, type PavingId } from '../../engine/paving';
 import { mapRoadCanopy, type RoadSurfaceId } from '../../engine/road-surface';
 import { getRoadMaterial } from '../road-mesh';
 import { type RoadTexture } from '../../maps/shared/types';
@@ -48,6 +50,7 @@ import {
   ROAD_LITTER_DEFINES,
   ROAD_LITTER_GLSL,
   addRoadLitterUniforms,
+  roadLitterData,
 } from '../road-litter';
 import { pointAt, cutAt, sampleAt } from './alignment';
 import { type NetField, PLAZA_UNDER } from './field';
@@ -471,6 +474,8 @@ export type MatId =
   | 'brokenEdge'
   | 'paint'
   | 'paintFresh'
+  // street wear decals (`mesh-wear.ts`)
+  | 'wear'
   | 'underWalk'
   | 'underRoad'
   | 'underConcrete';
@@ -496,6 +501,7 @@ function vergeDirtMaterial(): MeshStandardMaterial {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
   });
+  gpuMaterial(m, 'verge', { tint: VERGE_TINT });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
@@ -550,6 +556,7 @@ function pavingLitter(m: MeshStandardMaterial, amount: number): void {
   Object.assign(m.defines ?? {}, ROAD_LITTER_DEFINES, {
     RL_AMOUNT: amount.toFixed(2),
   });
+  gpuMaterial(m, 'paving', { ...roadLitterData(), amount });
   m.onBeforeCompile = (sh, renderer) => {
     // (world shading hooks the default `onBeforeCompile`: keep it)
     Material.prototype.onBeforeCompile.call(m, sh, renderer);
@@ -606,12 +613,15 @@ function bakedMaterial(id: keyof typeof BAKED): MeshStandardMaterial {
 }
 
 let mats: Record<NetMatId, MeshStandardMaterial> | undefined;
-/** The `mapRoadCanopy` the cached materials were made for. */
+/** The `mapRoadCanopy` and `mapPaving` the cached materials were made for. */
 let matsCanopy: boolean | undefined;
+let matsPaving: PavingId | undefined;
 provideNetMaterials((id) => materials()[id as NetMatId]);
 function materials(): Record<NetMatId, MeshStandardMaterial> {
-  if (mats && matsCanopy === mapRoadCanopy()) return mats;
+  if (mats && matsCanopy === mapRoadCanopy() && matsPaving === mapPaving())
+    return mats;
   matsCanopy = mapRoadCanopy();
+  matsPaving = mapPaving();
   const road = (tex: TextureId, layer: number, bumpScale = 1.1, litter = 0) => {
     const m = new MeshStandardMaterial({
       map: getTexture(tex),
@@ -699,6 +709,20 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8,
     }),
+    // patches, manholes and potholes on the paving, under its paint (`mesh-wear.ts`: only on maps with paving scans)
+    wear: new MeshStandardMaterial({
+      map: wearTexture() ?? null,
+      vertexColors: true,
+      transparent: true,
+      alphaTest: 0.02,
+      depthWrite: false,
+      // (matte, the crack sealing too: glossy tar mirrors the blue sky, on the real parkway it is a dull slate grey)
+      roughness: 0.9,
+      metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -3.5,
+      polygonOffsetUnits: -7,
+    }),
     // fresh paint on a newly laid road (`PlainTile.fresh`): even, no worn specks - the new tiles' own lines (drawn with
     // the see-through things, after the paving: without a depth write of its own a paving drawn later would cover it)
     paintFresh: new MeshStandardMaterial({
@@ -713,6 +737,7 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       polygonOffsetUnits: -8,
     }),
   };
+  mats.wear.defines = mats.asphalt.defines;
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);
   mats.island.color.copy(mats.sidewalk.color);
   mats.underWalk.color.copy(mats.sidewalk.color);
@@ -794,6 +819,8 @@ export function tileMesh(id: MatId, g: BufferGeometry): Mesh {
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.name = `net:${id}`;
+  // (the wear lies under the paint)
+  if (id === 'wear') mesh.renderOrder = -0.2;
   // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
   if (
     id === 'paint' ||
@@ -910,6 +937,7 @@ const FORM_W = 2.44;
 const FORM_H = 1.22;
 const FORM_TIE = 0.61;
 function castFormwork(m: MeshStandardMaterial): void {
+  gpuMaterial(m, 'formwork', { wide: FORM_W, high: FORM_H, tie: FORM_TIE });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
@@ -1034,6 +1062,7 @@ function paintedSteel(): MeshStandardMaterial {
  * bleed under them, and dirt on the tops. Noise as the cast concrete's (`castFormwork`, `CW_NOISE_GLSL`).
  */
 function weatheredSteel(m: MeshStandardMaterial, rusty = false): void {
+  gpuMaterial(m, 'steel', { rusty });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader

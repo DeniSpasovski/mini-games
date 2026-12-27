@@ -6,6 +6,7 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
 } from 'three';
+import { gpuMaterial } from './gpu/switch';
 import { getTexture } from './textures';
 import { addWorldUniforms } from './world-shading';
 import renderUrl from './facades/render.webp';
@@ -225,6 +226,15 @@ export function houseMaterial(): MeshStandardMaterial {
   });
   mat.userData.depthVertex = houseDepth;
   const maps = { value: houseArray() };
+  gpuMaterial(mat, 'house', {
+    maps,
+    bay: Number(BAY),
+    roof: ROOF_SHARE,
+    eave: HOUSE_EAVE,
+    drop: EAVE_MAX_DROP,
+    pitch: HOUSE_PITCH,
+    columns: SLOT_COLUMNS,
+  });
   mat.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     shader.uniforms.houseMaps = maps;

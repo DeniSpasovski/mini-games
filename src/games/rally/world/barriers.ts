@@ -563,6 +563,27 @@ export function barrierPoint(
   return { x, z, y, tx: s.tx, tz: s.tz };
 }
 
+/** A W-beam's lower and upper edge over its foot (m): barrier-mesh.ts `RAIL`. */
+const W_BEAM_LO = 0.47;
+const W_BEAM_HI = 0.78;
+/** How far the second beam of a two-tier rail sits under the first (m). */
+export const TIER2 = 0.32;
+
+/** The steel of a rail from foot y0 to foot y1, `len` m on: what of its box stops light (`StaticCollider.band`). */
+export function railBand(
+  y0: number,
+  y1: number,
+  len: number,
+  twoTier: boolean,
+): [number, number, number] {
+  const y = (y0 + y1) / 2;
+  return [
+    y + W_BEAM_LO - (twoTier ? TIER2 : 0),
+    y + W_BEAM_HI,
+    (y1 - y0) / len,
+  ];
+}
+
 /** Box colliders along every run (one per ~4 m, following the curve). */
 export function barrierColliders(
   ctx: BarrierContext,
@@ -594,6 +615,9 @@ export function barrierColliders(
         // three.js yaw maps local +X to (cos t, -sin t); the barrier runs along (dx, dz).
         rot: -Math.atan2(dz, dx),
         r: Math.hypot(hx, half),
+        ...(guard && {
+          band: railBand(p0.y, p1.y, len, run.rule.tiers === 2),
+        }),
       });
     }
   }

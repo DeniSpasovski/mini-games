@@ -16,6 +16,8 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
+import { isGpu, prepareRenderer } from '../engine/gpu/switch';
+import { loadQuality } from '../engine/quality';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import {
   ASSET_CATALOG,
@@ -64,7 +66,7 @@ import {
   textureName,
   type TextureId,
 } from '../engine/textures';
-import { TreeRenderer } from '../trees/draw';
+import { createTrees, type Trees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import { placeTree } from '../trees/placement';
 import {
@@ -86,6 +88,7 @@ import type { TerrainSampler } from '../world/heightfield';
 import type { RoadQuery } from '../world/road';
 import type { ScatterChunk, ScatterInstance } from '../world/scatter';
 import type { World } from '../world/world';
+import type { Country } from '../maps/shared/types';
 
 /**
  * Asset debugger: every procedural asset, car and texture in one list.
@@ -114,6 +117,8 @@ const DEFAULTS = {
   /** Trees: leaf sprites drawn (off: the wood alone, to see what the sprays hang on). */
   leaves: true,
   repeat: 1,
+  /** Trees: as on a map of this country (`us`: red oaks among the oaks, trees/refine.ts `kindOf`). */
+  country: '',
   /** Trees: leaf colours of this season. */
   season: DEFAULT_SEASON as string,
   /**
@@ -162,6 +167,7 @@ const kindOf = (id: string): AssetKind =>
         ? 'tree'
         : 'asset';
 // A tree needs a bigger shadow box than a prop (set at load: switching between the two reloads the page).
+await prepareRenderer(loadQuality());
 const shell = new ViewerShell({
   title: 'Asset debugger',
   shadowExtent:
@@ -860,7 +866,7 @@ function showCar(carId: string, reframe: boolean): void {
  * levels, fades, sprites, impostor and shadows are the stage's; the shell's sun and sky light it. `seed` -1: the
  * variants in order from `variant` at the species' mean size; else hashed poses (variant, turn, size) from `seed`.
  */
-let trees: TreeRenderer | null = null;
+let trees: Trees | null = null;
 let treeJob = 0;
 function showTree(type: string, reframe: boolean): void {
   if (!(type in TREE_TYPES)) return;
@@ -878,6 +884,10 @@ function showTree(type: string, reframe: boolean): void {
   void TreeLibrary.load(
     TreeLibrary.speciesOf([type], season).map(treeOverride),
     shell.renderer,
+    undefined,
+    undefined,
+    shell.quality.fineTrees,
+    (state.country || undefined) as Country | undefined,
   ).then((lib) => {
     if (job !== treeJob) return lib.dispose();
     loaded();
@@ -922,16 +932,22 @@ function showTree(type: string, reframe: boolean): void {
       analytic: { height: () => 0 },
     } as unknown as World;
     const q = shell.quality;
-    const mine = new TreeRenderer(world, lib, {
-      lodScale: q.treeLodScale,
-      maxDistance: q.viewDistance,
-      forestDistance: q.forestDistance,
-      shadowDistance: q.treeShadowDistance,
-      shadowExtent: TREE_SHADOW_EXTENT,
-    });
+    // (counted before the renderer takes the shapes: `TreeLibrary.release`)
+    const tris = lv.levels.map((g) => triCount(g).toLocaleString()).join(' / ');
+    const mine = createTrees(
+      world,
+      lib,
+      {
+        lodScale: q.treeLodScale,
+        maxDistance: q.viewDistance,
+        forestDistance: q.forestDistance,
+        shadowDistance: q.treeShadowDistance,
+        shadowExtent: TREE_SHADOW_EXTENT,
+      },
+      shell.renderer,
+    );
     trees = mine;
     holder.add(mine.group);
-    mine.attachRenderer(shell.renderer);
     showLeaves();
     const height = lv.info.height * mean;
     // (After the async load: a shared camera link, applied meanwhile, still wins.)
@@ -957,9 +973,7 @@ function showTree(type: string, reframe: boolean): void {
         : `hashed (${count})`,
       'height (mean size)': `${height.toFixed(1)} m`,
       'crown radius': `${(lv.info.radius * mean).toFixed(1)} m`,
-      'tris LOD0 / LOD1': lv.levels
-        .map((g) => triCount(g).toLocaleString())
-        .join(' / '),
+      'tris LOD0 / LOD1': tris,
       sprites: lv.spriteCount.toLocaleString(),
       'load ms': (performance.now() - t0).toFixed(0),
       generated: `${lib.stats.variants - lib.stats.cached} (cached ${lib.stats.cached})`,
@@ -993,9 +1007,18 @@ function triCount(g: BufferGeometry): number {
 const q = new Quaternion();
 const up = new Vector3(0, 1, 0);
 shell.onFrame((dt) => {
-  if (state.turntable)
-    holder.quaternion.multiply(q.setFromAxisAngle(up, dt * 0.5));
+  if (state.turntable) {
+    q.setFromAxisAngle(up, dt * 0.5);
+    // (WebGPU's trees stand in the world, not in their group: the camera goes round them)
+    if (trees && isGpu(shell.renderer))
+      camera.position
+        .sub(controls.target)
+        .applyQuaternion(q.invert())
+        .add(controls.target);
+    else holder.quaternion.multiply(q);
+  }
   trees?.update(camera);
+  trees?.place(camera, [shell.env.sun]);
   // The spectators' shader turns their heads to a "car": here the camera (within 60 m).
   worldUniforms.wsWatch.value.set(
     camera.position.x,

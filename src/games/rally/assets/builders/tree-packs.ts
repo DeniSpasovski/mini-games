@@ -12,6 +12,7 @@ import {
   TextureLoader,
   Texture,
 } from 'three';
+import { gpuMaterial } from '../../engine/gpu/switch';
 import { addWorldUniforms } from '../../engine/world-shading';
 import type { Season } from '../../season';
 import type { AssetBuilder } from '../types';
@@ -256,6 +257,7 @@ function tint(kind: PackKind, part: 'leaf' | 'board'): { value: Color } {
 
 /** The material's colour times its tint uniform (and the world uniforms every material gets). */
 function tinted(m: MeshStandardMaterial, u: { value: Color }): void {
+  gpuMaterial(m, 'pack tint', { tint: u });
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     shader.uniforms.packTint = u;

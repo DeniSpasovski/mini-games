@@ -1,3 +1,4 @@
+import { atOnce } from '../../../engine/slices';
 import type { AtlasKit } from '../atlas-painter';
 import type { LiveryInfo } from '../livery';
 import type { CarAtlas } from '../types';
@@ -19,18 +20,23 @@ export interface BimmerFit {
 export function bimmerLivery(
   kit: AtlasKit,
   fit: BimmerFit,
-): Required<Pick<CarAtlas, 'paint' | 'crew'>> {
+): Required<Pick<CarAtlas, 'paint' | 'paintSteps' | 'crew'>> {
   const drawBlocks = pixelBlocks(kit, fit.girth, fit.blocks);
   const pick = (info: LiveryInfo) =>
     info.design === 'team' ? fit.team : info.design;
+  function* paintSteps(
+    ctx: CanvasRenderingContext2D,
+    info: LiveryInfo,
+  ): Generator<void, void> {
+    const design = pick(info);
+    if (design === 'blocks') yield* drawBlocks(ctx, info);
+    else if (design === 'flag') flag(ctx, kit, info, fit.flag);
+    else if (design === 'tricolour') tricolour(ctx, kit, info, fit.tricolour);
+    else kit.baseCoat(ctx, info.base);
+  }
   return {
-    paint(ctx, info) {
-      const design = pick(info);
-      if (design === 'blocks') drawBlocks(ctx, info);
-      else if (design === 'flag') flag(ctx, kit, info, fit.flag);
-      else if (design === 'tricolour') tricolour(ctx, kit, info, fit.tricolour);
-      else kit.baseCoat(ctx, info.base);
-    },
+    paint: (ctx, info) => atOnce(paintSteps(ctx, info)),
+    paintSteps,
     crew(info) {
       const design = pick(info);
       if (design === 'blocks') return blocksCrew(info);

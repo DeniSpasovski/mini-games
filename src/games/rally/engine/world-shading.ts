@@ -5,6 +5,7 @@ import {
   Matrix3,
   Matrix4,
   ShaderChunk,
+  Vector2,
   Vector3,
   Vector4,
   type Texture,
@@ -16,13 +17,21 @@ import {
   LOD_FADE_PARS_VERTEX,
   LOD_FADE_VERTEX,
 } from '../world/lod-fade';
-import { gradeUniforms } from './grade';
+import { gpuMaterial } from './gpu/switch';
+import { gradeColor, gradeUniforms, type ResolvedGrade } from './grade';
 import { PUDDLE_GLSL } from '../puddles';
 import {
   CAR_SURROUND_DIFFUSE,
   CAR_SURROUND_PARS,
   carSurroundUniforms,
 } from './car-reflections';
+import {
+  GRID_TILES,
+  PROBE_CELL,
+  PROBE_HIGH,
+  PROBE_LOW,
+  TILE_PROBES,
+} from '../world/sky-bake';
 
 /**
  * World shading shared by every material of the rally pages, installed once when this module is imported
@@ -174,13 +183,15 @@ export const worldUniforms = {
   /**
    * Walls in the beam (`Headlights.clip`): the lamps' centre, the car's level forward and +x side, and per level ray (fanned
    * HEAD_WALL_STEP rad apart from the car's -x side to its +x side) 1 / the distance to the wall (0 = none) and the wall's
-   * top above the lamps (m); per gap between two rays 1 when both hit one wall (its face runs from hit to hit), else 0.
+   * top and lower edge (a guard rail's is open below) above the lamps (m); per gap between two rays 1 when both hit one wall (its face runs from hit to hit), else 0.
    */
   wsHeadO: { value: new Vector3() },
   wsHeadF: { value: new Vector3(0, 0, 1) },
   wsHeadR: { value: new Vector3(1, 0, 0) },
   wsHeadInv: { value: new Array<number>(HEAD_WALL_RAYS).fill(0) },
-  wsHeadTop: { value: new Array<number>(HEAD_WALL_RAYS).fill(0) },
+  wsHeadTop: {
+    value: Array.from({ length: HEAD_WALL_RAYS }, () => new Vector2()),
+  },
   wsHeadJoin: { value: new Array<number>(HEAD_WALL_RAYS - 1).fill(0) },
   /** 0..1: how much the street lamps glow (`Environment.lightNeed`). */
   wsLamp: { value: 0 },
@@ -200,6 +211,16 @@ export const worldUniforms = {
    * w = 1 on (the fog then works before tone mapping, `HAZE_FRAGMENT`), 0 = the plain display-space fog.
    */
   wsHaze: { value: new Vector4(0, 0, 0, 0) },
+  /**
+   * 1 while the scene is drawn into a linear HDR target that is tone mapped later (`PostFx`, `?hdr=1` by day): the
+   * aerial perspective then runs although this program has no tone mapping of its own.
+   */
+  wsLinearOut: { value: 0 },
+  /** Plant colour (`setPlants`): the share of its colour a plant keeps at four brightnesses, and x the exposure (0 = off). */
+  wsPlantKeep: { value: new Vector4(1, 1, 1, 1) },
+  wsPlant: { value: 0 },
+  /** Plant colour: how much brighter plants in the shade are drawn (1 = as lit; `EnvironmentDef.plantLight`). */
+  wsPlantLight: { value: 1 },
   /**
    * Daylight (`setSkyHaze`): the haze's light varies round the view like the sky's horizon, rgb x cos(azimuth from
    * the sun) added to `wsHaze.rgb`, w = 1 on; `wsHazeLobe` x cos^12 is the glow round a low sun.
@@ -226,12 +247,124 @@ export const worldUniforms = {
   wsDryA: { value: Array.from({ length: DRY_ZONES }, () => new Vector4()) },
   wsDryB: { value: Array.from({ length: DRY_ZONES }, () => new Vector4()) },
   wsDryN: { value: 0 },
+  // The sky's light probe (`setSkyProbe`).
+  wsProbe: { value: Array.from({ length: 9 }, () => new Vector3()) },
+  /** What hills, woods and buildings change in it, by place (world/sky-grid.ts): centre x, z, base height, reach (m). */
+  wsSkyGrid: { value: null as Texture | null },
+  wsSkyGridAt: { value: new Vector4(0, 0, 0, 0) },
   // Colour grade (engine/grade.ts), declared in the tone-mapping chunk.
   ...gradeUniforms,
 };
 // Dev: tweak live from the console (`__worldShading.wsCloud.value.x = 1`).
 (globalThis as { __worldShading?: typeof worldUniforms }).__worldShading =
   worldUniforms;
+
+/** The sky's light probe (engine/sky-probe.ts): its SH times its intensity. */
+export function setSkyProbe(sh: readonly Vector3[], intensity: number): void {
+  sh.forEach((c, i) =>
+    worldUniforms.wsProbe.value[i].copy(c).multiplyScalar(intensity),
+  );
+}
+
+/** The sky grid's window (world/sky-grid.ts), the camera (x, z) and the heights' base (z), and how far it lights (m, 0 = off). */
+export function setSkyGrid(
+  texture: Texture | null,
+  at: Vector3,
+  reach: number,
+): void {
+  worldUniforms.wsSkyGrid.value = texture;
+  worldUniforms.wsSkyGridAt.value.set(at.x, at.y, at.z, reach);
+}
+
+/**
+ * Compile the sky grid into the lit programs: before the first of them compiles, and only on a page that draws with it
+ * (two more varyings: phones on low keep the plain shaders).
+ */
+export function enableSkyGrid(): void {
+  const chunks = ShaderChunk as Record<string, string>;
+  const on = '#define WS_SKY_GRID_ON\n';
+  if (!chunks.common.startsWith(on)) chunks.common = on + chunks.common;
+}
+
+/** Has `enableSkyGrid` run (engine/gpu/lights.ts asks)? */
+export const skyGridCompiled = (): boolean =>
+  ShaderChunk.common.startsWith('#define WS_SKY_GRID_ON');
+
+/**
+ * The sky grid per vertex (its probes stand 8 m apart: nothing finer to see per pixel). `vWsSkyA`: the change of the
+ * constant term and how much the grid counts here (0: the older cuts by hill and stand apply); `vWsSkyB`: of the
+ * direction, grey, as (y, z, x). Lit materials only: the vertex shaders of three's lit materials define their name.
+ */
+const SKY_GRID_LIT =
+  '( defined( WS_SKY_GRID_ON ) && NUM_LIGHT_PROBE_GRIDS > 0 && ( defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG ) || defined( TOON ) ) )';
+const SKY_GRID_PARS_VERTEX = /* glsl */ `
+#if ${SKY_GRID_LIT}
+uniform highp sampler3D wsSkyGrid;
+uniform vec4 wsSkyGridAt;
+varying vec4 vWsSkyA;
+varying vec3 vWsSkyB;
+#endif
+`;
+const SKY_GRID_VERTEX = /* glsl */ `
+#if ${SKY_GRID_LIT}
+	vWsSkyA = vec4( 0.0 );
+	vWsSkyB = vec3( 0.0 );
+	if ( wsSkyGridAt.w > 0.0 ) {
+		vec3 wsSp = transpose( mat3( viewMatrix ) ) * ( mvPosition.xyz - viewMatrix[ 3 ].xyz );
+		float wsSk = 1.0 - smoothstep( 0.75, 1.0, length( wsSp.xz - wsSkyGridAt.xy ) / wsSkyGridAt.w );
+		if ( wsSk > 0.0 ) {
+			vec2 wsSu = ( wsSp.xz / ${PROBE_CELL}.0 + 0.5 ) / ${GRID_TILES * TILE_PROBES}.0;
+			// (the ground's height is in both layers)
+			float wsSg = wsSkyGridAt.z + textureLod( wsSkyGrid, vec3( wsSu, 0.125 ), 0.0 ).a;
+			float wsSl = clamp( ( wsSp.y - wsSg - ${PROBE_LOW} ) / ${(PROBE_HIGH - PROBE_LOW).toFixed(1)}, 0.0, 1.0 );
+			vec4 wsSb = textureLod( wsSkyGrid, vec3( wsSu, 0.625 + 0.25 * wsSl ), 0.0 );
+			vWsSkyA = vec4( textureLod( wsSkyGrid, vec3( wsSu, 0.125 + 0.25 * wsSl ), 0.0 ).rgb, wsSb.a ) * wsSk;
+			vWsSkyB = wsSb.xyz * wsSk;
+		}
+	}
+#endif
+`;
+
+/** Irradiance of a spherical harmonics sky from direction `normal` (in three's chunks until r187; the trees use it too). */
+const SH_IRRADIANCE = /* glsl */ `
+vec3 shGetIrradianceAt( in vec3 normal, in vec3 sh[ 9 ] ) {
+	float x = normal.x, y = normal.y, z = normal.z;
+	vec3 r = sh[ 0 ] * 0.886227;
+	r += sh[ 1 ] * 2.0 * 0.511664 * y;
+	r += sh[ 2 ] * 2.0 * 0.511664 * z;
+	r += sh[ 3 ] * 2.0 * 0.511664 * x;
+	r += sh[ 4 ] * 2.0 * 0.429043 * x * y;
+	r += sh[ 5 ] * 2.0 * 0.429043 * y * z;
+	r += sh[ 6 ] * ( 0.743125 * z * z - 0.247708 );
+	r += sh[ 7 ] * 2.0 * 0.429043 * x * z;
+	r += sh[ 8 ] * 0.429043 * ( x * x - y * y );
+	return r;
+}
+`;
+/** `SkyProbe` in the scene (it counts as a probe grid): the daylight look, `USE_LIGHT_PROBES`. */
+const SKY_PROBE_PARS = /* glsl */ `
+#if NUM_LIGHT_PROBE_GRIDS > 0
+#define USE_LIGHT_PROBES
+uniform vec3 wsProbe[ 9 ];
+#ifdef WS_SKY_GRID_ON
+varying vec4 vWsSkyA;
+varying vec3 vWsSkyB;
+#define WS_SKY_GRID vWsSkyA.a
+#endif
+vec3 wsProbeIrradiance( const in vec3 normal ) {
+	vec3 n = transformNormalByInverseViewMatrix( normal, viewMatrix );
+	vec3 e = shGetIrradianceAt( n, wsProbe );
+	#ifdef WS_SKY_GRID_ON
+		// (the grid's two bands of it; never black)
+		e = max( e + 0.886227 * vWsSkyA.rgb + 1.023328 * dot( vWsSkyB, n.yzx ), 0.04 * e );
+	#endif
+	return e;
+}
+#endif
+#ifndef WS_SKY_GRID
+#define WS_SKY_GRID 0.0
+#endif
+`;
 
 /** Give a program the world uniforms (for materials that replace `onBeforeCompile`). */
 export function addWorldUniforms(
@@ -258,6 +391,7 @@ export function groundLitCard(
 ): void {
   const lambert = (m as Material & { isMeshLambertMaterial?: boolean })
     .isMeshLambertMaterial;
+  gpuMaterial(m, 'card');
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     more?.(shader);
@@ -265,6 +399,9 @@ export function groundLitCard(
       '#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n\tnormal = normalize( vNormal );',
     );
+    // (the turf lies on its ground like a carpet)
+    if (key !== 'turf-shell')
+      shader.fragmentShader = `#define WS_LAMP_PLANT\n${shader.fragmentShader}`;
     if (!lambert) {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <lights_fragment_end>',
@@ -298,7 +435,7 @@ export function groundLitCard(
         )
         .replace(
           '#include <lights_fragment_maps>',
-          '\tiblIrradiance += vWsCardSky;',
+          '\tirradiance += vWsCardSky;',
         )
         .replace(
           '#include <lights_fragment_end>',
@@ -642,6 +779,67 @@ export function aces(c: Color, exposure: number, out: Color): Color {
   );
 }
 
+/** `setPlants`: a mid-green summer leaf (linear), and the exposed brightnesses `wsPlantKeep` is worked out at (log2). */
+const PLANT_LEAF = new Color('#505e2b');
+export const PLANT_FROM = -6.5;
+export const PLANT_STEP = 2;
+/** A plant keeps at least this share of its colour: with less, shaded and backlit leaves turn grey-olive. */
+const PLANT_KEEP_MIN = 0.6;
+/** The leaf's strength of colour, 1 - its weakest channel / its brightness: a paler plant gives up less (`HAZE_FRAGMENT`). */
+export const PLANT_LEAF_COLOUR =
+  1 -
+  Math.min(PLANT_LEAF.r, PLANT_LEAF.g, PLANT_LEAF.b) /
+    (0.2126 * PLANT_LEAF.r + 0.7152 * PLANT_LEAF.g + 0.0722 * PLANT_LEAF.b);
+
+/**
+ * Plant colour. Tone mapping and the map's grade push dark greens far past the leaf's own colour (its blue is crushed
+ * to nothing): leaves painted at a saturation of ~0.5 showed at ~0.8, on drive videos they are ~0.35. So plants (and
+ * only plants: `WS_PLANT`) give up some colour before the tone mapping, as much as it takes for a mid-green leaf to
+ * reach the screen at the saturation `target` (0..1, HSV), under this grade, at each brightness. Null / 1 = off.
+ * `light`: how much brighter plants in the shade are drawn.
+ */
+export function setPlants(
+  target: number | null,
+  grade: ResolvedGrade,
+  light = 1,
+): void {
+  const u = worldUniforms;
+  plantsOn = target !== null && target < 1;
+  if (target === null || !plantsOn) {
+    u.wsPlant.value = 0;
+    return;
+  }
+  const g = PLANT_LEAF;
+  const l = 0.2126 * g.r + 0.7152 * g.g + 0.0722 * g.b;
+  const c = new Color();
+  const shown = (at: number, keep: number) => {
+    c.setRGB(l + (g.r - l) * keep, l + (g.g - l) * keep, l + (g.b - l) * keep);
+    aces(c, at / l, c);
+    c.setRGB(...gradeColor([c.r, c.g, c.b], grade)).convertLinearToSRGB();
+    const max = Math.max(c.r, c.g, c.b);
+    return max > 0 ? 1 - Math.min(c.r, c.g, c.b) / max : 0;
+  };
+  const keep = [0, 1, 2, 3].map((i) => {
+    const at = 2 ** (PLANT_FROM + PLANT_STEP * i);
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 12; k++) {
+      const mid = (lo + hi) / 2;
+      if (shown(at, mid) > target) hi = mid;
+      else lo = mid;
+    }
+    return Math.max(PLANT_KEEP_MIN, lo);
+  });
+  u.wsPlantKeep.value.fromArray(keep);
+  u.wsPlantLight.value = light;
+}
+let plantsOn = false;
+
+/** The exposure the picture is shown at (`setPlants` works in exposed brightness). */
+export function setPlantExposure(exposure: number): void {
+  worldUniforms.wsPlant.value = plantsOn ? exposure : 0;
+}
+
 const _acesV = new Vector3();
 
 /** The scene light that `aces` turns into `c` (each channel kept below the curve's shoulder). */
@@ -701,6 +899,13 @@ export function setWorldTime(seconds: number): void {
 export const WORLD_SHADING_DECL = /* glsl */ `
 #ifndef WS_DECL
 #define WS_DECL
+// What \`setPlants\` colours: leaves, grass and crops, and the green on the land.
+#if defined( RALLY_TURF ) || defined( HZ_LAND )
+#define WS_PLANT
+#define WS_PLANT_LAND
+#elif defined( RALLY_FOLIAGE ) || defined( RALLY_LEAVES )
+#define WS_PLANT
+#endif
 #ifdef RALLY_CAR_WET
 varying vec3 wsObjPos;
 varying vec3 wsObjX;
@@ -715,6 +920,12 @@ uniform float wsFogBase;
 uniform vec4 wsFogLayer;
 uniform vec3 wsFogLayerColor;
 uniform vec4 wsHaze;
+uniform float wsLinearOut;
+#ifdef WS_PLANT
+uniform vec4 wsPlantKeep;
+uniform float wsPlant;
+uniform float wsPlantLight;
+#endif
 uniform vec4 wsHazeSun;
 uniform vec3 wsHazeLobe;
 uniform vec4 wsAerial;
@@ -853,9 +1064,41 @@ const FOG_DENSITY = /* glsl */ `
  * sun (the map's sun glow). Additive light (lamp pools) only dims.
  */
 const HAZE_FRAGMENT = /* glsl */ `
-#if defined( USE_FOG ) && defined( TONE_MAPPING ) && defined( FOG_EXP2 )
+#ifdef WS_PLANT
+	// Plant colour (\`setPlants\`), on the plant's own light, before the haze in front of it.
+	if ( wsPlant > 0.0 ) {
+		float wsPl = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+		// Leaves in the shade glow with the light that comes through the leaves above; sunlit ones are bright already.
+		#ifndef WS_PLANT_LAND
+			float wsPg = mix( wsPlantLight, 1.0, smoothstep( 0.08, 0.5, wsPl * wsPlant ) );
+			gl_FragColor.rgb *= wsPg;
+			wsPl *= wsPg;
+		#endif
+		float wsPx = clamp( ( log2( max( wsPl * wsPlant, 1e-5 ) ) - ( ${PLANT_FROM.toFixed(1)} ) ) / ${PLANT_STEP.toFixed(1)}, 0.0, 3.0 );
+		float wsPk = wsPx < 1.0 ? mix( wsPlantKeep.x, wsPlantKeep.y, wsPx )
+			: wsPx < 2.0 ? mix( wsPlantKeep.y, wsPlantKeep.z, wsPx - 1.0 ) : mix( wsPlantKeep.z, wsPlantKeep.w, wsPx - 2.0 );
+		// A plant paler than the leaf stops at the same colour as the leaf, else silvery bushes in the sun turn milky white.
+		float wsPc = 1.0 - min( gl_FragColor.r, min( gl_FragColor.g, gl_FragColor.b ) ) / max( wsPl, 1e-5 );
+		wsPk = min( 1.0, wsPk * max( 1.0, ${PLANT_LEAF_COLOUR.toFixed(3)} / max( wsPc, 1e-3 ) ) );
+		// Greens and straw, not autumn's reds; on the land only what is green (soil, rock and gravel stay as they are).
+		float wsPr = gl_FragColor.r / max( gl_FragColor.g, 1e-5 );
+		#ifdef WS_PLANT_LAND
+			float wsPw = 1.0 - smoothstep( 0.9, 1.1, wsPr );
+		#else
+			float wsPw = 1.0 - smoothstep( 1.15, 1.7, wsPr );
+		#endif
+		gl_FragColor.rgb = mix( vec3( wsPl ), gl_FragColor.rgb, mix( 1.0, wsPk, wsPw ) );
+	}
+#endif
+#if defined( USE_FOG ) && defined( FOG_EXP2 )
+	// Before this program's own tone mapping, or the one a linear HDR target gets later (\`wsLinearOut\`).
+	#ifdef TONE_MAPPING
+		bool wsHazeHere = true;
+	#else
+		bool wsHazeHere = wsLinearOut > 0.5;
+	#endif
 	// (near pixels skipped: their optical depth stays under ~1e-3, invisible, even at the height falloff's 2.5x cap)
-	if ( wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
+	if ( wsHazeHere && wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
 		${FOG_DENSITY}
 		float wsX = wsFogDensity * vFogDepth;
 		float wsTauH = wsX * wsX / ( 1.0 + wsX / wsAerial.w );
@@ -889,6 +1132,8 @@ const FOG_FRAGMENT = /* glsl */ `
 	#if defined( TONE_MAPPING ) && defined( FOG_EXP2 )
 		// Done before tone mapping (\`HAZE_FRAGMENT\`): only the fog layer below.
 		wsDisplayFog = wsHaze.w < 0.5;
+	#elif defined( FOG_EXP2 )
+		if ( wsLinearOut > 0.5 ) wsDisplayFog = wsHaze.w < 0.5;
 	#endif
 	if ( wsDisplayFog ) {
 		${FOG_DENSITY}
@@ -1025,7 +1270,8 @@ uniform vec3 wsTerrainK;
 /** Baked terrain light at a world position (world/terrain-light.ts): x the sun past the hills at its height, y the sky in view; 1 = clear. */
 vec2 wsTerrainLight( vec3 wp ) {
 	if ( wsTerrainK.x <= 0.0 ) return vec2( 1.0 );
-	vec3 t = texture2D( wsTerrain, ( wp.xz - wsTerrainMap.xy ) * wsTerrainMap.zw ).rgb;
+	// (it has no mips, and a level 0 lookup may sit in a branch)
+	vec3 t = textureLod( wsTerrain, ( wp.xz - wsTerrainMap.xy ) * wsTerrainMap.zw, 0.0 ).rgb;
 	// The sun past the hills at this point's own height (a crown over a shaded slope can stand in the sun).
 	float sun = clamp( ( wp.y - wsTerrainK.z - t.r ) / t.b + 0.5, 0.0, 1.0 );
 	return mix( vec2( 1.0 ), vec2( sun, t.g ), wsTerrainK.xy );
@@ -1214,7 +1460,7 @@ const CARD_SHADOW_FRAGMENT = /* glsl */ `
  * falls off steeply towards the bumper. Up close the light comes from the car's own lit units (bowls, projectors, whole
  * lamps), each through a lens of its shape (`Headlights.sync`), not one point; the cut-off's softness is the car's own. Angles are the ray's sine above the car's horizontal plane (`wsCarUp`).
  */
-const LOW_BEAM = {
+export const LOW_BEAM = {
   cut: -0.01,
   /** No light below / above these sines (smoothstep from, to): a lamp lights the road from a few metres ahead (~-15
    * deg) and nothing far over its own height, so not its own car's bumper or bonnet. */
@@ -1233,6 +1479,24 @@ const LOW_BEAM = {
   /** Light on a surface (m): never more than the beam gives straight ahead at this distance. */
   clamp: 4,
 };
+/**
+ * A lamp's light runs almost flat along the ground: there a relief of a few degrees turns half the pixels away from it, black
+ * next to twice as bright. A pixel's ground has faces both ways, so the relief changes the lamp's light by this share at most.
+ * (The 5 m tail lamps keep three's own light: they shine down from above their patch.)
+ */
+export const LAMP_RELIEF = 0.4;
+/**
+ * Rough ground turned just past a lamp still has faces in its light: its shading ends over about this cosine, not in a line.
+ * (Level gravel far off, which the light barely grazes, gets more of it too.)
+ */
+export const LAMP_EDGE = 0.05;
+/**
+ * A plant's normal is the ground's (its sun is the meadow's), which a lamp's level light only grazes: its stems and leaves
+ * stand upright and take it on their sides. This cosine, seen from the lamp's side, less what the ones before them take.
+ */
+export const LAMP_PLANT = 0.16;
+/** ... and the share of it that comes through them, seen from the far side. */
+export const LAMP_THROUGH = 0.2;
 const LOW_BEAM_PARS = /* glsl */ `
 uniform vec3 wsCarUp;
 uniform vec3 wsHeadCentre;
@@ -1250,7 +1514,7 @@ uniform vec3 wsHeadO;
 uniform vec3 wsHeadF;
 uniform vec3 wsHeadR;
 uniform float wsHeadInv[ ${HEAD_WALL_RAYS} ];
-uniform float wsHeadTop[ ${HEAD_WALL_RAYS} ];
+uniform vec2 wsHeadTop[ ${HEAD_WALL_RAYS} ];
 uniform float wsHeadJoin[ ${HEAD_WALL_RAYS - 1} ];
 #if NUM_SPOT_LIGHTS > 0
 // The beam's vertical shape at sine e above the car's horizontal (soft = the cut-off's softness). Brightest just under the
@@ -1280,6 +1544,26 @@ float wsUnitLight( const in SpotLight s, const in vec3 c, const in vec3 lens, co
 	// centred light's angles are far off the real lamp's, and the lens's edge sends nothing down onto the bumper)
 	return smoothstep( 0.08, 0.25, dot( v, - s.direction ) ) * getSpotAttenuation( s.coneCos, s.penumbraCos, dot( L / d, s.direction ) ) * getDistanceAttenuation( d, s.distance, s.decay ) * d * d / ( d * d + lens.x * lens.y )
 		* wsBeamShape( dot( normalize( v ), ry ), soft );
+}
+// The direction to a lamp, turned towards or away from the normal until that gets the cosine k.
+vec3 wsLampTurn( const in vec3 l, const in vec3 n, const in float k ) {
+	vec3 t = l - n * dot( n, l );
+	return n * k + t * sqrt( max( 1.0 - k * k, 0.0 ) / max( dot( t, t ), 1e-6 ) );
+}
+// Seen from the lamp's side a plant shows its lit half, from the other side its dark one.
+float wsLampPlant( const in vec3 l, const in vec3 toEye ) {
+	vec3 up = viewMatrix[ 1 ].xyz;
+	vec3 a = l - up * dot( l, up );
+	vec3 b = toEye - up * dot( toEye, up );
+	float same = 0.5 + 0.5 * dot( a, b ) * inversesqrt( max( dot( a, a ) * dot( b, b ), 1e-8 ) );
+	return ${LAMP_PLANT.toFixed(2)} * mix( ${LAMP_THROUGH.toFixed(2)}, 1.0, same * same );
+}
+vec3 wsLampRelief( const in vec3 l, const in vec3 n, const in vec3 level ) {
+	float d = dot( n, l );
+	float f = dot( level, l );
+	float lit = 0.5 * ( f + sqrt( f * f + ${(LAMP_EDGE * LAMP_EDGE).toFixed(6)} ) );
+	float off = ( d - f ) / ( ${LAMP_RELIEF.toFixed(2)} * lit );
+	return wsLampTurn( l, n, lit + ( d - f ) / sqrt( 1.0 + off * off ) );
 }
 void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	if ( s.distance < 20.0 ) return;
@@ -1353,8 +1637,8 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 	// instead of seeing it glow, and it stays under the night glow's threshold.
 	float k = length( l.color ) / max( length( s.color ), 1e-6 );
 	l.color *= min( 1.0, ${(1 / (LOW_BEAM.clamp * LOW_BEAM.clamp)).toFixed(4)} / max( k, 1e-6 ) );
-	// A wall in the beam (\`Headlights.clip\`) keeps the light off what stands behind it, below the line from the lamps over
-	// its top: a spot light lights through walls (only one beam casts a shadow, on High).
+	// A wall in the beam (\`Headlights.clip\`) keeps the light off what stands behind it, between the lines from the lamps over
+	// its top and under its lower edge: a spot light lights through walls (only one beam casts a shadow, on High).
 	vec3 rel = p - ( viewMatrix * vec4( wsHeadO, 1.0 ) ).xyz;
 	float al = dot( rel, ( viewMatrix * vec4( wsHeadF, 0.0 ) ).xyz );
 	float ac = dot( rel, ( viewMatrix * vec4( wsHeadR, 0.0 ) ).xyz );
@@ -1375,7 +1659,8 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 		float c = ( P.x * e.y - P.y * e.x ) / dist;
 		float hit = abs( c ) > 1e-4 ? ( h0.x * e.y - h0.y * e.x ) / c : -1.0;
 		if ( hit > 0.0 ) {
-			float top = mix( wsHeadTop[ i ], wsHeadTop[ i + 1 ], clamp( th - float( i ), 0.0, 1.0 ) );
+			// (by the place along the face, not by the angle: a rail that climbs with the road is a straight line)
+			vec2 edge = mix( wsHeadTop[ i ], wsHeadTop[ i + 1 ], clamp( dot( P * hit / dist - h0, e ) / dot( e, e ), 0.0, 1.0 ) );
 			float ht = dot( rel, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 			// How far past the wall's line the point is, across the wall (not along the ray: at a shallow angle a few cm of the
 			// sloped face, inside the collider's box, are metres along the ray). The wall's own face and top, within its
@@ -1385,7 +1670,8 @@ void wsLowBeam( const in SpotLight s, const in vec3 p, inout IncidentLight l ) {
 			float past = dot( P - h0, n );
 			float bow = min( 0.4, dot( e, e ) / 600.0 );
 			float behind = smoothstep( 0.3 + bow, 0.65 + bow, past );
-			l.color *= 1.0 - behind * ( 1.0 - smoothstep( top - 0.05, top + 0.05, ht * hit / dist ) );
+			float at = ht * hit / dist;
+			l.color *= 1.0 - behind * smoothstep( edge.y - 0.05, edge.y + 0.05, at ) * ( 1.0 - smoothstep( edge.x - 0.05, edge.x + 0.05, at ) );
 		}
 	}
 }
@@ -1999,13 +2285,15 @@ const WET_LAMBERT = /* glsl */ `
  * Not on road paving that sets `RALLY_NO_FLOOR_SHADE` (a `noCanopyShade` map: no dark pools on the lanes).
  */
 const CANOPY_FLOOR = /* glsl */ `
+// The share of the crowns' cut the sky grid's probes make themselves (they are too far apart for one crown's shade).
+#define SKY_GRID_FLOOR 0.85
 #ifdef RALLY_GROUND
 	#ifdef WS_CARD_LAMBERT
-		reflectedLight.indirectDiffuse *= 1.0 - vWsCardAO;
+		reflectedLight.indirectDiffuse *= 1.0 - vWsCardAO * ( 1.0 - SKY_GRID_FLOOR * WS_SKY_GRID );
 	#elif ! defined( RALLY_NO_FLOOR_SHADE )
 	if ( wsCanopyAO > 0.0 ) {
 		float wsUnder = wsCanopyAO * smoothstep( 0.05, 0.7, wsFloorCover( wsWorldPos( geometryPosition ).xz ) );
-		reflectedLight.indirectDiffuse *= 1.0 - wsUnder;
+		reflectedLight.indirectDiffuse *= 1.0 - wsUnder * ( 1.0 - SKY_GRID_FLOOR * WS_SKY_GRID );
 		reflectedLight.indirectSpecular *= 1.0 - wsUnder;
 	}
 	// Trunk feet: the trunk and the litter piled against it shut out the sky; the soil there stays damp (a little off
@@ -2103,9 +2391,9 @@ const ROOF_SKY = /* glsl */ `
 
 const TERRAIN_SKY = /* glsl */ `
 #if defined( RALLY_GROUND ) && defined( WS_CARD_LAMBERT )
-	reflectedLight.indirectDiffuse *= vWsCard.y;
+	reflectedLight.indirectDiffuse *= mix( vWsCard.y, 1.0, WS_SKY_GRID );
 #elif defined( RALLY_GROUND )
-	reflectedLight.indirectDiffuse *= wsTerrainLight( wsWorldPos( geometryPosition ) ).y;
+	if ( WS_SKY_GRID < 0.999 ) reflectedLight.indirectDiffuse *= mix( wsTerrainLight( wsWorldPos( geometryPosition ) ).y, 1.0, WS_SKY_GRID );
 #endif
 `;
 
@@ -2119,15 +2407,20 @@ const TERRAIN_SKY = /* glsl */ `
 const SKY_VIS = /* glsl */ `
 #if defined( USE_LIGHT_PROBES ) && ! defined( RALLY_GROUND )
 	if ( wsSkyVis.x > 0.0 ) {
-		vec3 wsVp = wsWorldPos( geometryPosition );
-		float wsVis = wsTerrainLight( wsVp ).y;
-		if ( wsCanopyMap.z > 0.0 ) {
-			vec2 wsVu = ( wsVp.xz - wsCanopyMap.xy ) * wsCanopyMap.zw;
-			if ( wsVu.x > 0.0 && wsVu.y > 0.0 && wsVu.x < 1.0 && wsVu.y < 1.0 ) {
-				float wsStand = smoothstep( 0.15, 0.85, textureLod( wsCanopy, wsVu, 3.0 ).g );
-				float wsUp = saturate( inverseTransformDirection( geometryNormal, viewMatrix ).y );
-				wsVis *= 1.0 - wsStand * mix( wsSkyVis.y, wsSkyVis.z, wsUp );
+		float wsVis = 1.0;
+		// (where the sky grid is fully on it has the hills and the woods round this, by direction)
+		if ( WS_SKY_GRID < 0.999 ) {
+			vec3 wsVp = wsWorldPos( geometryPosition );
+			wsVis = wsTerrainLight( wsVp ).y;
+			if ( wsCanopyMap.z > 0.0 ) {
+				vec2 wsVu = ( wsVp.xz - wsCanopyMap.xy ) * wsCanopyMap.zw;
+				if ( wsVu.x > 0.0 && wsVu.y > 0.0 && wsVu.x < 1.0 && wsVu.y < 1.0 ) {
+					float wsStand = smoothstep( 0.15, 0.85, textureLod( wsCanopy, wsVu, 3.0 ).g );
+					float wsUp = saturate( inverseTransformDirection( geometryNormal, viewMatrix ).y );
+					wsVis *= 1.0 - wsStand * mix( wsSkyVis.y, wsSkyVis.z, wsUp );
+				}
 			}
+			wsVis = mix( wsVis, 1.0, WS_SKY_GRID );
 		}
 		#if defined( TREE_SPRITE ) || defined( TREE_IMPOSTOR ) || defined( RALLY_LEAVES )
 			wsVis *= wsSkyVis.w;
@@ -2190,8 +2483,8 @@ function install(): void {
   if (installed) return;
   installed = true;
   const chunks = ShaderChunk as Record<string, string>;
-  chunks.fog_pars_vertex = FOG_PARS_VERTEX;
-  chunks.fog_vertex = FOG_VERTEX;
+  chunks.fog_pars_vertex = FOG_PARS_VERTEX + SKY_GRID_PARS_VERTEX;
+  chunks.fog_vertex = FOG_VERTEX + SKY_GRID_VERTEX;
   chunks.fog_pars_fragment = FOG_PARS_FRAGMENT;
   chunks.fog_fragment = FOG_FRAGMENT;
   chunks.tonemapping_fragment = HAZE_FRAGMENT + chunks.tonemapping_fragment;
@@ -2252,7 +2545,16 @@ function install(): void {
     );
   chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
     spotInfo,
-    `${spotInfo}\n\t\twsLowBeam( spotLight, geometryPosition, directLight );`,
+    `${spotInfo}
+		wsLowBeam( spotLight, geometryPosition, directLight );
+		#if defined( WS_LAMP_PLANT )
+		if ( directLight.visible && spotLight.distance >= 20.0 ) {
+			directLight.color *= wsLampPlant( directLight.direction, geometryViewDir );
+			directLight.direction = geometryNormal;
+		}
+		#elif defined( WS_LAMP_RELIEF )
+		if ( directLight.visible && spotLight.distance >= 20.0 ) directLight.direction = wsLampRelief( directLight.direction, geometryNormal, nonPerturbedNormal );
+		#endif`,
   );
   // ... and a spot light that lights nothing here skips the BRDF.
   const spotAt = chunks.lights_fragment_begin.indexOf(spotInfo);
@@ -2268,6 +2570,29 @@ function install(): void {
     chunks.lights_fragment_begin.slice(0, spotDirect) +
     'if ( directLight.visible ) ' +
     chunks.lights_fragment_begin.slice(spotDirect);
+  // The probe in place of three's probe grid lookup.
+  chunks.lights_pars_begin =
+    SH_IRRADIANCE + SKY_PROBE_PARS + chunks.lights_pars_begin;
+  chunks.lightprobes_pars_fragment = '';
+  const grid = /#if NUM_LIGHT_PROBE_GRIDS > 0\n[\s\S]*?\n\t#endif/;
+  if (!grid.test(chunks.lights_fragment_begin))
+    throw new Error('world-shading: the probe grid changed (three upgrade?)');
+  chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
+    grid,
+    '#ifdef USE_LIGHT_PROBES\n\t\tirradiance += wsProbeIrradiance( geometryNormal );\n\t#endif',
+  );
+  // Since r188 the ambient and hemisphere lights also reflect in physical materials: the env map already carries the
+  // sky's reflections here, so that term is left out (the look, and its cost in every pixel).
+  const fill =
+    'vec3 radiance = getAmbientLightIrradiance( ambientLightColor ) * RECIPROCAL_PI;';
+  if (!chunks.lights_pars_begin.includes(fill))
+    throw new Error(
+      'world-shading: getIndirectLightRadiance changed (three upgrade?)',
+    );
+  chunks.lights_pars_begin = chunks.lights_pars_begin.replace(
+    /vec3 getIndirectLightRadiance\([^)]*\) \{[\s\S]*?\n\}/,
+    'vec3 getIndirectLightRadiance( const in vec3 lookupVec, const in vec3 lookupNormal, const in float roughness ) {\n\treturn vec3( 0.0 );\n}',
+  );
   chunks.lights_fragment_end = lightsEnd(false);
   // Car reflections: the specular env lookup at the material's own `envMapIntensity` (see `carEnv`).
   let ibl = chunks.envmap_physical_pars_fragment;
@@ -2328,6 +2653,10 @@ function install(): void {
 const CAR_ENV_DAY = 0.6;
 const CAR_ENV_LOW = 0.3;
 let carEnvRef = CAR_ENV_DAY;
+
+/** How strongly a `carEnv` material reflects, x the scene's env map (`install` spells it out: map fingerprints hash its text). */
+export const carEnvStrength = (m: { envMapIntensity?: number }): number =>
+  (m.envMapIntensity ?? 1) / carEnvRef;
 
 /** Sun elevation (deg) and night flag of the environment -> the car reflection strength (`CAR_ENV_DAY`). */
 export function setCarEnvSun(elevation: number, night: boolean): void {

@@ -1,4 +1,6 @@
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
+import { glOf } from '../../../shared/gpu/switch';
+import { drawnBy } from '../../../shared/stats-overlay';
 import { Rng } from '../../../shared/rng';
 import { ViewerShell } from '../debug/viewer-shell';
 import { addToolHelp } from '../../../shared/tool-page';
@@ -33,6 +35,7 @@ if (!(SCENES as readonly string[]).includes(state.scene))
   state.scene = DEFAULTS.scene;
 if (!isLevelId(state.level)) state.level = DEFAULTS.level;
 
+await ViewerShell.prepare();
 const shell = new ViewerShell('Bench');
 const IDLE: PlayerInput[] = Array.from({ length: 8 }, () => ({
   dx: 0,
@@ -179,8 +182,7 @@ async function run(
   running = true;
   setup(scene);
   await view.warmUp(shell.renderer, shell.scene);
-  const gl = shell.renderer.getContext();
-  const info = shell.renderer.info;
+  const gl = glOf(shell.renderer);
   const times: number[] = [];
   const simTimes: number[] = [];
   let viewSum = 0;
@@ -202,14 +204,15 @@ async function run(
     const t2 = performance.now();
     if (view.takeShadowUpdate()) shell.renderer.shadowMap.needsUpdate = true;
     shell.renderer.render(shell.scene, shell.rig.camera);
-    gl.finish();
+    gl?.finish();
     const t3 = performance.now();
     viewSum += t2 - t1;
     drawSum += t3 - t2;
     times.push(t3 - t0);
     simTimes.push(t1 - t0);
-    callsMax = Math.max(callsMax, info.render.calls);
-    trisMax = Math.max(trisMax, info.render.triangles);
+    const drawn = drawnBy(shell.renderer);
+    callsMax = Math.max(callsMax, drawn.calls);
+    trisMax = Math.max(trisMax, drawn.triangles);
   }
   const sorted = [...times].sort((a, b) => a - b);
   const result: BenchResult = {
@@ -299,7 +302,7 @@ shell.onFrame((dt) => {
       else if (clock - doneAt > 3) setup(state.scene as SceneId);
     }
   }
-  const info = shell.renderer.info.render;
+  const info = shell.drawn;
   setStats({
     scene: state.scene,
     'draw calls': `${info.calls}  (budget 60)`,

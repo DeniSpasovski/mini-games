@@ -15,6 +15,7 @@ import {
   type Material,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
+import { gpuMaterial } from '../../../shared/gpu/switch';
 import type { ItemStyle } from '../items/catalog';
 
 /**
@@ -141,6 +142,7 @@ export function getItemMaterials(): ItemMaterials {
       map: style === 'prop' ? null : windowTexture(style),
     });
     m.onBeforeCompile = patchPaint;
+    gpuMaterial(m, 'paint');
     m.customProgramCacheKey = () => 'hole-paint';
     return m;
   };
