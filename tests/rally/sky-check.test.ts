@@ -35,7 +35,7 @@ const day = (turbidity: number, el: number, hue: boolean) =>
     el,
   );
 
-describe('sky against real clear skies (?skyhue=1)', () => {
+describe('sky against real clear skies', () => {
   test('every map air and sun height stays inside the real range', () => {
     const misses: string[] = [];
     for (const t of [2, 3, 4])
