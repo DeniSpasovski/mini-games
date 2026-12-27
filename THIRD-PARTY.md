@@ -399,7 +399,9 @@ The other asphalt textures are painted procedurally by the same script. The scan
 The Jackie's paving (`src/games/rally/engine/paving/nyc/`): CC0 textures from ambientCG, baked by
 `scripts/asphalt/bake-ambientcg.py` (resampled, toned and combined; the maker's lettering removed from the round manhole cover):
 Asphalt023L, Asphalt033, Road009B, Road009C, AsphaltDamageSet001, AsphaltDamageSet002, RoadLines007, ManholeCover007,
-ManholeCover009, Concrete047A. No credit is required. The downloads are not committed (`sources/textures/ambientcg/`).
+ManholeCover009, Concrete047A. The Macedonian maps' asphalt tiles (`engine/asphalt/ajvatovci/`, `galichica/`, Vodno's
+`road_tarmac_lines` / `_plain*`, `scripts/asphalt/bake.mjs`) and their road wear (`engine/paving/mk/`) use Asphalt023L,
+AsphaltDamageSet001 and AsphaltDamageSet002 the same way. No credit is required. The downloads are not committed (`sources/textures/ambientcg/`).
 
 ## Music
 

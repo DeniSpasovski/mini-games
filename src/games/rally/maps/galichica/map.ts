@@ -141,6 +141,8 @@ export const galichicaMap: MapDef = {
   pathProfiles: { track: [45, 0.18], unclassified: [70, 0.12] },
   lakes: data.lakes as LakeDef[],
   road: {
+    // (its own tiles and wear from scans, engine/paving.ts)
+    paving: 'galichica',
     width: 5.6,
     shoulder: 0.8,
     ditch: 0.3,

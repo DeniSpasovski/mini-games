@@ -64,24 +64,92 @@
     crumble: 140,
     chips: 55000,
   };
-  /** Vodno's old mountain road: lighter, finer stones, no baked patches (the shader draws them, road-surface.ts); the lines and plain tiles share it, so they join. */
+  /**
+   * Vodno's old mountain road: an even mid grey, fine cracks, no black tar (its repair patches and the bigger cracks are
+   * laid along the road from the wear atlas, world/v2/mesh-wear.ts); the lines and plain tiles share it, so they join.
+   */
   const VODNO = {
     seed: 7,
-    polish: 0.3,
-    exposed: 0.35,
-    cracks: 20,
-    grain: 0.65,
-    tone: 0.18,
+    photo: 'Asphalt023L',
+    photoM: 2.4,
+    photoLum: 118,
+    photoSat: 0.55,
+    photoRough: 222,
+    photoFlat: 0.45,
+    relief: 0.8,
+    polish: 0.5,
+    filmA: 0.4,
     patches: 0,
+    cracks: 14,
+    crackW: 0.55,
+    crackDark: 52,
+    crackA: 0.65,
+    snakes: 0,
+    joints: 0,
+    oil: 8,
     dust: 0.7,
-    age: 0.7,
-    // a soft, light grey (the road reads calm from the driver's seat)
-    lift: 0.62,
-    warmTarget: [142, 140, 135],
-    relief: 0.45,
-    crackW: 0.7,
-    // the white and dark aggregate showing in the surface, as on Ajvatovci's road
-    chips: 55000,
+    chips: 7000,
+  };
+  /** Ajvatovci's plain country road today: sun-bleached and pale, coarse, its edges broken into the gravel. */
+  const PALE = {
+    seed: 9,
+    photo: 'Asphalt023L',
+    photoM: 2.4,
+    photoLum: 142,
+    photoSat: 0.5,
+    photoRough: 230,
+    photoFlat: 0.35,
+    relief: 1,
+    polish: 0.45,
+    filmA: 0.3,
+    patches: 0,
+    cracks: 12,
+    crackW: 0.6,
+    crackDark: 70,
+    crackA: 0.6,
+    snakes: 0,
+    joints: 0,
+    oil: 10,
+    dust: 0.6,
+    edgeBlend: true,
+    crumble: 140,
+    chips: 16000,
+  };
+  /** Galichica's park road: coarse chippings, darker than the plains, two dark wheel tracks, white edge lines. */
+  const PARK = {
+    seed: 17,
+    photo: 'Asphalt023L',
+    photoM: 3.5,
+    photoLum: 114,
+    photoSat: 0.45,
+    photoRough: 228,
+    photoFlat: 0.4,
+    relief: 1.3,
+    polish: 0.6,
+    filmA: 0.32,
+    patches: 0,
+    cracks: 9,
+    crackW: 0.6,
+    crackDark: 48,
+    crackA: 0.6,
+    snakes: 0,
+    joints: 0,
+    oil: 6,
+    dust: 0.65,
+    edgeBlend: true,
+    crumble: 110,
+    chips: 26000,
+  };
+  /** (a junction tile: square, no wheel tracks or edges, any direction) */
+  const BOX = {
+    len: 7,
+    across: 7,
+    polish: 0,
+    dust: 0,
+    edgeBlend: false,
+    crumble: 0,
+    cracks: 10,
+    anyDir: true,
   };
   /**
    * len = metres per tile along the road (must match `texLength` in world/road-mesh.ts).
@@ -135,6 +203,22 @@
         { u: 0.95, w: 12, color: WHITE, worn: 0.6 },
       ],
     },
+    /**
+     * A map's own set of a tile (`<paving>/<id>`, engine/paving.ts `pavingTiles`): loaded in that map in place of the
+     * shared one.
+     */
+    'ajvatovci/road_tarmac': { ...PALE, len: 7 },
+    'ajvatovci/road_tarmac_kerbed': { ...PALE, len: 7, dust: 0, crumble: 0 },
+    'ajvatovci/road_tarmac_junction': { ...PALE, ...BOX },
+    'galichica/road_tarmac': {
+      ...PARK,
+      len: 7,
+      lines: [
+        { u: 0.045, w: 11, color: WHITE, worn: 0.25 },
+        { u: 0.955, w: 11, color: WHITE, worn: 0.25 },
+      ],
+    },
+    'galichica/road_tarmac_junction': { ...PARK, ...BOX },
     /**
      * Vodno's re-laid upper road (above the big hairpin): fresh dark asphalt, fine stones, hardly a crack, crisp lines
      * (`fresh`: little aggregate showing through the paint).
@@ -491,10 +575,30 @@
           0.7152 * img.data[i + 1] +
           0.0722 * img.data[i + 2];
       const k = o.photoLum / (sum / (w * h));
-      for (let i = 0; i < img.data.length; i += 4)
+      const sat = o.photoSat ?? 1;
+      for (let i = 0; i < img.data.length; i += 4) {
+        const l =
+          0.2126 * img.data[i] +
+          0.7152 * img.data[i + 1] +
+          0.0722 * img.data[i + 2];
         for (let c = 0; c < 3; c++)
-          img.data[i + c] = Math.min(255, img.data[i + c] * k);
+          img.data[i + c] = Math.min(
+            255,
+            (l + (img.data[i + c] - l) * sat) * k,
+          );
+      }
       cx.putImageData(img, 0, 0);
+      // (a scan's own roughness can be glossier than a dry road: its variation kept round `photoRough`)
+      if (o.photoRough) {
+        const r = rx.getImageData(0, 0, w, h);
+        let mean = 0;
+        for (let i = 0; i < r.data.length; i += 4) mean += r.data[i];
+        mean /= w * h;
+        for (let i = 0; i < r.data.length; i += 4)
+          for (let c = 0; c < 3; c++)
+            r.data[i + c] = o.photoRough + (r.data[i + c] - mean) * 0.6;
+        rx.putImageData(r, 0, 0);
+      }
     }
 
     // Light stone chips (`chips` = count per 1024 px tile): the white and pale grey aggregate that shows in a worn
@@ -985,7 +1089,9 @@
         const x = L.u * w + rng.range(-lw - 1, lw + 1);
         const y = rng.next() * h;
         const r = Math.max(0.8, rng.range(0.8, 2.4) * S * coarse);
-        const c = palette[rng.int(0, palette.length - 1)];
+        const c = palette.length
+          ? palette[rng.int(0, palette.length - 1)]
+          : [88, 86, 83];
         ell(
           cx,
           x,

@@ -1,9 +1,10 @@
 /**
- * A map's own paving scans (`RoadDef.paving`): image tiles that stand for the drawn `asphalt_street`,
- * `asphalt_parkway`, `sidewalk`, `road_paint` and `crosswalk` textures (textures.ts `getTexture`), and the atlas of
- * street wear (world/v2/mesh-wear.ts). Baked from ambientCG scans by scripts/asphalt/bake-ambientcg.py. Other maps
- * keep the drawn tiles.
+ * A map's own paving scans (`RoadDef.paving`), baked from ambientCG scans by scripts/asphalt/bake-ambientcg.py and
+ * scripts/asphalt/bake.mjs: image tiles that stand for the drawn `asphalt_street`, `asphalt_parkway`, `sidewalk`,
+ * `road_paint` and `crosswalk` textures (textures.ts `getTexture`), road surface tiles of its own (road-surface.ts) and
+ * the atlas of road wear (world/v2/mesh-wear.ts, world/stage-wear.ts). Other maps keep the shared tiles.
  */
+import mkWearUrl from './paving/mk/wear.webp';
 import crosswalkUrl from './paving/nyc/crosswalk.webp';
 import paintUrl from './paving/nyc/paint.webp';
 import parkwayUrl from './paving/nyc/parkway.webp';
@@ -11,7 +12,8 @@ import sidewalkUrl from './paving/nyc/sidewalk.webp';
 import streetUrl from './paving/nyc/street.webp';
 import wearUrl from './paving/nyc/wear.webp';
 
-export type PavingId = 'nyc';
+/** A city's streets (`nyc`) or one of the Macedonian country roads. */
+export type PavingId = 'nyc' | 'vodno' | 'ajvatovci' | 'galichica';
 
 /** File and its size in px (`imageTexture` needs it up front). */
 export interface PavingImage {
@@ -22,6 +24,8 @@ export interface PavingImage {
 
 const img = (url: string, w: number, h: number): PavingImage => ({ url, w, h });
 
+const mkWear = { street_wear: img(mkWearUrl, 2048, 1536) };
+
 const SETS: Record<PavingId, Partial<Record<string, PavingImage>>> = {
   nyc: {
     asphalt_street: img(streetUrl, 1024, 1024),
@@ -31,6 +35,22 @@ const SETS: Record<PavingId, Partial<Record<string, PavingImage>>> = {
     crosswalk: img(crosswalkUrl, 512, 256),
     street_wear: img(wearUrl, 2048, 1536),
   },
+  vodno: mkWear,
+  ajvatovci: mkWear,
+  galichica: mkWear,
+};
+
+/** Road surface tiles a set has of its own, in `asphalt/<set>/` (Vodno's are Vodno's alone already). */
+const TILES: Partial<Record<PavingId, readonly string[]>> = {
+  ajvatovci: ['road_tarmac', 'road_tarmac_kerbed', 'road_tarmac_junction'],
+  galichica: ['road_tarmac', 'road_tarmac_junction'],
+};
+
+/** How worn each country set's roads are (1 = Vodno's, cracked all over). */
+const COUNTRY_WEAR: Partial<Record<PavingId, number>> = {
+  vodno: 1,
+  ajvatovci: 0.45,
+  galichica: 0.6,
 };
 
 let paving: PavingId | undefined;
@@ -42,6 +62,14 @@ export function setMapPaving(id: PavingId | undefined): void {
 /** The set chosen by `setMapPaving` (part of the network materials' cache key). */
 export function mapPaving(): PavingId | undefined {
   return paving;
+}
+/** The file of road surface tile `id` in set `set`: its own (`<set>/<id>`) where it has one, else the shared one. */
+export function pavingTile(id: string, set = paving): string {
+  return set && TILES[set]?.includes(id) ? `${set}/${id}` : id;
+}
+/** How much country road wear the map has (0 = none: no set, or a city's). */
+export function countryWear(): number {
+  return (paving && COUNTRY_WEAR[paving]) || 0;
 }
 /** The map's own image for a texture id (or `street_wear`), if its set has one. */
 export function pavingImage(id: string): PavingImage | undefined {

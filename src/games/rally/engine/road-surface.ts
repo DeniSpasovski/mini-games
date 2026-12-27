@@ -30,6 +30,7 @@ import {
   type MeshStandardMaterial,
 } from 'three';
 import type { MapDef } from '../maps/shared/types';
+import { mapPaving, pavingTile, type PavingId } from './paving';
 import { loadQuality } from './quality';
 import { getTexture } from './textures';
 import { gpuMaterial } from './gpu/switch';
@@ -37,7 +38,8 @@ import { type Surfacing, SURFACINGS } from '../world/v2/props';
 
 /**
  * Baked asphalt for the paved roads: a colour map plus a normal map with the roughness packed in its alpha, per road
- * type and per size (`./asphalt/<id>.<size>.{color,normal,rough}.webp`, drawn by `scripts/asphalt/bake.mjs`).
+ * type and per size (`./asphalt/<id>.<size>.{color,normal,rough}.webp`, drawn by `scripts/asphalt/bake.mjs`; a map's
+ * paving set can have its own, `./asphalt/<set>/<id>...`, engine/paving.ts `pavingTile`).
  * High loads the 1024 px set, Medium and Low their own 512 px set. The road material (`world/road-mesh.ts`
  * `getRoadMaterial`) takes the maps from here; until a set has loaded it is a plain dark surface, and a set that
  * fails to load falls back to the procedural tile of the same id (`engine/textures.ts`).
@@ -91,18 +93,13 @@ const METRES: Partial<
 };
 
 /**
- * Roads with repair patches (a shader effect, so they never repeat): Vodno's old mountain road (pale, most often on the worn
- * lower road, fewer above it; the re-laid upper road has none) and Jackie (dark, square-cut, even). The number scales their count (`rsPatch` in `applyRoadSurface`).
+ * Roads with repair patches drawn by the shader (so they never repeat): the parkway and motorway, dark and square-cut.
+ * The number scales their count (`rsPatch` in `applyRoadSurface`). The country roads' wear is meshes (world/stage-wear.ts).
  */
 const PATCHES: Partial<Record<RoadSurfaceId, number>> = {
-  road_tarmac_lines: 1,
-  road_tarmac_plain: 1,
-  road_tarmac_plain_kerbed: 0.6,
   road_parkway: 0.45,
   road_motorway: 0.3,
 };
-/** Roads whose patches are dark, square-cut repairs (Jackie) instead of pale rounded ones, at an even density. */
-const DARK_PATCHES = new Set<RoadSurfaceId>(['road_parkway', 'road_motorway']);
 /** The junction asphalt each stage road surface blends into at side road mouths (world/junctions.ts). */
 export const JUNCTION_OF = JUNCTION_ASPHALT as Partial<
   Record<RoadSurfaceId, RoadSurfaceId>
@@ -186,8 +183,9 @@ interface Surface {
   normal: DataTexture;
 }
 
-const surfaces = new Map<RoadSurfaceId, Surface>();
-const pending = new Map<RoadSurfaceId, Promise<Surface | undefined>>();
+// (by file: `pavingTile`)
+const surfaces = new Map<string, Surface>();
+const pending = new Map<string, Promise<Surface | undefined>>();
 
 /** 1024 px set on High, the 512 px set on Medium / Low. */
 const tileSize = () => (loadQuality().name === 'high' ? 1024 : 512);
@@ -210,12 +208,15 @@ function pixels(img: HTMLImageElement): Uint8ClampedArray {
   return ctx.getImageData(0, 0, c.width, c.height).data;
 }
 
-async function loadSurface(id: RoadSurfaceId): Promise<Surface | undefined> {
+async function loadSurface(
+  id: RoadSurfaceId,
+  file: string,
+): Promise<Surface | undefined> {
   const size = tileSize();
   try {
     const urls = await Promise.all(
       (['color', 'normal', 'rough'] as const).map(async (part) => {
-        const m = await import(`./asphalt/${id}.${size}.${part}.webp`);
+        const m = await import(`./asphalt/${file}.${size}.${part}.webp`);
         return (m.default ?? m) as string;
       }),
     );
@@ -273,9 +274,9 @@ const layered = new Map<string, DataArrayTexture>();
  * may have, the headlights' shadow map at night included.
  */
 function junctionLayers(
-  id: RoadSurfaceId,
+  id: string,
   s: Surface,
-  road: RoadSurfaceId,
+  road: string,
   roadSet: Surface,
 ): DataArrayTexture {
   const key = `${road}:${id}`;
@@ -304,14 +305,17 @@ function junctionLayers(
 /** Load one set (once); resolves undefined when it could not be loaded. */
 export function loadRoadSurface(
   id: RoadSurfaceId,
+  /** The paving set whose own tile to take, if it has one. */
+  paving: PavingId | undefined = mapPaving(),
 ): Promise<Surface | undefined> {
-  let p = pending.get(id);
+  const file = pavingTile(id, paving);
+  let p = pending.get(file);
   if (!p) {
-    p = loadSurface(id).then((s) => {
-      if (s) surfaces.set(id, s);
+    p = loadSurface(id, file).then((s) => {
+      if (s) surfaces.set(file, s);
       return s;
     });
-    pending.set(id, p);
+    pending.set(file, p);
   }
   return p;
 }
@@ -355,15 +359,17 @@ export function roadSurfaceIds(map: MapDef): RoadSurfaceId[] {
 
 /** Fetch a map's road sets (behind the loading overlay), so the road never shows the placeholder. */
 export async function preloadRoadSurfaces(map: MapDef): Promise<void> {
-  await Promise.all(roadSurfaceIds(map).map(loadRoadSurface));
+  await Promise.all(
+    roadSurfaceIds(map).map((id) => loadRoadSurface(id, map.road.paving)),
+  );
 }
 
 /**
  * Give a road material its baked maps (or the placeholder + an in-place upgrade when they are not loaded yet).
  * The tone shader multiplies the colour by blotches (9 m, 3 m) and streaks along the road that never repeat, so the
- * tile does not show along a long straight. Roads in `PATCHES` also get pale repair patches (one cell of road = 10 m,
- * at most two patches in a cell: a pale rounded block, 0.5 - 1.9 m wide and up to 7 m long, with a wobbly edge).
- * `wear` = the stage road's rally wear (world/road-wear.ts: cut dirt, rubber, mouth mud, sealed cracks; the mesh brings
+ * tile does not show along a long straight. Roads in `PATCHES` also get dark repair patches (one cell of road = 10 m,
+ * at most two patches in a cell).
+ * `wear` = the stage road's rally wear (world/road-wear.ts: cut dirt, rubber, mouth mud; the mesh brings
  * the `rwA` / `rwB` attributes).
  */
 export function applyRoadSurface(
@@ -374,6 +380,10 @@ export function applyRoadSurface(
   /** A road section's own tone, over the map's (`setRoadTone`). */
   sectionTone = 1,
 ): void {
+  // (the map's set as the material is made, not as its tiles arrive)
+  const paving = mapPaving();
+  const file = pavingTile(id);
+  const jFile = junction && pavingTile(junction);
   const configure = (s: Surface | undefined, js?: Surface) => {
     if (!s) {
       // Not available: the procedural tile of the same id (engine/textures.ts).
@@ -402,7 +412,6 @@ export function applyRoadSurface(
     };
     const jLen = { value: junction ? ROAD_SURFACE_LEN[junction] : 1 };
     const patch = { value: PATCHES[id] ?? 0 };
-    const patchDark = { value: DARK_PATCHES.has(id) ? 1 : 0 };
     const tone = { value: TONE[id] ?? 1 };
     gpuMaterial(m, 'asphalt', {
       map: s.map,
@@ -412,12 +421,11 @@ export function applyRoadSurface(
       junction: js && {
         // (made when a shader asks for it: many roads never meet another surface)
         get set() {
-          return junctionLayers(junction!, js, id, s);
+          return junctionLayers(jFile!, js, file, s);
         },
         length: jLen.value,
       },
       patches: patch.value,
-      dark: DARK_PATCHES.has(id),
       tone: tone.value,
       wear: wear ? roadLitterData() : undefined,
     });
@@ -426,7 +434,6 @@ export function applyRoadSurface(
       Material.prototype.onBeforeCompile.call(m, shader, renderer);
       shader.uniforms.rsScale = scale;
       shader.uniforms.rsPatch = patch;
-      shader.uniforms.rsPatchDark = patchDark;
       shader.uniforms.rsTone = tone;
       if (wear) {
         // (tGround and the litter's own: world/road-litter.ts)
@@ -451,7 +458,7 @@ export function applyRoadSurface(
       // the road's own tint (`diffuse`): without it every mouth and edge it fades into was a paler strip.
       const j = !!js;
       if (js) {
-        shader.uniforms.jSet = { value: junctionLayers(junction!, js, id, s) };
+        shader.uniforms.jSet = { value: junctionLayers(jFile!, js, file, s) };
         shader.uniforms.jLen = jLen;
         shader.vertexShader = shader.vertexShader
           .replace(
@@ -477,7 +484,6 @@ export function applyRoadSurface(
           `#include <common>
           uniform vec2 rsScale;
           uniform float rsPatch;
-          uniform float rsPatchDark;
           uniform float rsTone;
           ${j ? 'uniform mediump sampler2DArray jSet; uniform float jLen; varying float vJw; varying vec2 vJXZ;' : ''}
           ${ROAD_NOISE}
@@ -512,24 +518,23 @@ export function applyRoadSurface(
             if ( rsPatch > 0.0 ) {
               float rsCi = floor( rsM.y / 10.0 );
               float rsFy = rsM.y - rsCi * 10.0;
-              float rsDens = rsPatch * mix( mix( 0.8, 0.45, smoothstep( 600.0, 2100.0, rsM.y ) ), 1.0, rsPatchDark );
               float rsCov = 0.0;
               for ( int k = 0; k < 2; k ++ ) {
                 vec2 id = vec2( rsCi, float( k ) * 17.0 + 1.0 );
-                if ( rsHash( id ) < rsDens * ( k == 0 ? 1.0 : 0.35 ) ) {
-                  // (dark square repairs: 0.8 - 2.8 m across, 1.2 - 6 m long)
-                  float hl = mix( 0.8 + 1.9 * pow( rsHash( id + 3.7 ), 2.0 ), 0.6 + 2.4 * rsHash( id + 3.7 ), rsPatchDark );
-                  float hw = mix( 0.25 + 0.7 * rsHash( id + 7.3 ), 0.4 + 1.0 * rsHash( id + 7.3 ), rsPatchDark );
+                if ( rsHash( id ) < rsPatch * ( k == 0 ? 1.0 : 0.35 ) ) {
+                  // (square repairs: 0.8 - 2.8 m across, 1.2 - 6 m long)
+                  float hl = 0.6 + 2.4 * rsHash( id + 3.7 );
+                  float hw = 0.4 + 1.0 * rsHash( id + 7.3 );
                   float cy = hl + 0.2 + ( 9.6 - 2.0 * hl ) * rsHash( id + 11.9 );
                   float rsX = rsHash( id + 19.1 );
                   float cx = rsX < 0.5 ? 1.7 + 2.6 * step( 0.25, rsX ) + 0.5 * ( rsHash( id + 23.3 ) - 0.5 ) : 0.9 + 4.2 * rsHash( id + 29.9 );
                   vec2 q = vec2( ( rsM.x - cx ) / hw, ( rsFy - cy ) / hl );
-                  q += mix( 0.1, 0.02, rsPatchDark ) * ( vec2( rsNoise( rsM * 2.3 ), rsNoise( rsM * 2.3 + 9.0 ) ) - 0.5 );
-                  float d = rsPatchDark > 0.5 ? max( abs( q.x ), abs( q.y ) ) : pow( pow( abs( q.x ), 3.0 ) + pow( abs( q.y ), 3.0 ), 1.0 / 3.0 );
+                  q += 0.02 * ( vec2( rsNoise( rsM * 2.3 ), rsNoise( rsM * 2.3 + 9.0 ) ) - 0.5 );
+                  float d = max( abs( q.x ), abs( q.y ) );
                   rsCov = max( rsCov, 1.0 - smoothstep( 0.95, 1.0, d ) );
                 }
               }
-              diffuseColor.rgb *= 1.0 + mix( 0.6, -0.35, rsPatchDark ) * rsCov * ( 0.75 + 0.25 * rsNoise( rsM * 9.0 ) );
+              diffuseColor.rgb *= 1.0 - 0.35 * rsCov * ( 0.75 + 0.25 * rsNoise( rsM * 9.0 ) );
             }
             ${wear ? ROAD_WEAR_FRAGMENT : ''}
           }`,
@@ -553,14 +558,14 @@ export function applyRoadSurface(
       (wear ? ':wear' : '');
     m.needsUpdate = true;
   };
-  const s = surfaces.get(id);
-  const js = junction ? surfaces.get(junction) : undefined;
+  const s = surfaces.get(file);
+  const js = jFile ? surfaces.get(jFile) : undefined;
   if (s && (!junction || js)) return configure(s, js);
   // Placeholder until the set arrives: a plain dark asphalt grey.
   m.color.setRGB(0.1, 0.1, 0.1);
   m.roughness = 0.9;
   void Promise.all([
-    loadRoadSurface(id),
-    junction ? loadRoadSurface(junction) : undefined,
+    loadRoadSurface(id, paving),
+    junction ? loadRoadSurface(junction, paving) : undefined,
   ]).then(([a, b]) => configure(a, b));
 }

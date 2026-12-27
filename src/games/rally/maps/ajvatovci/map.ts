@@ -775,6 +775,8 @@ export const ajvatovciBase: MapDef = {
     },
   ],
   road: {
+    // (its own tiles and wear from scans, engine/paving.ts)
+    paving: 'ajvatovci',
     width: 6,
     shoulder: 1.1,
     // The road's own asphalt up to the monastery gate, 4 m past the end of the route.
