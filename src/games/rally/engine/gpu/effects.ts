@@ -258,22 +258,24 @@ export function beam(src: ShaderMaterial): NodeMaterial {
  * picture's alpha (`markFresh`), which nothing else does: a streak is somewhere else in the next frame, blended with the
  * frames before it would fade to a tenth.
  */
-const falling = new Set<NodeMaterial>();
-function fresh(m: NodeMaterial): NodeMaterial {
-  m.blendSrc = SrcAlphaFactor;
-  m.blendDst = OneMinusSrcAlphaFactor;
-  m.blendSrcAlpha = OneFactor;
-  m.blendDstAlpha = ZeroFactor;
-  m.blendEquationAlpha = ReverseSubtractEquation;
-  falling.add(m);
-  m.addEventListener('dispose', () => falling.delete(m));
-  return m;
+const falling = new Set<Material>();
+/** (`src`: what the pipeline takes the blending from) */
+function fresh(src: Material): void {
+  if (falling.has(src)) return;
+  src.blendSrc = SrcAlphaFactor;
+  src.blendDst = OneMinusSrcAlphaFactor;
+  src.blendSrcAlpha = OneFactor;
+  src.blendDstAlpha = ZeroFactor;
+  src.blendEquationAlpha = ReverseSubtractEquation;
+  falling.add(src);
+  src.addEventListener('dispose', () => falling.delete(src));
 }
 export function markFresh(on: boolean): void {
   for (const m of falling) m.blending = on ? CustomBlending : NormalBlending;
 }
 
 export function rainDrops(src: ShaderMaterial): NodeMaterial {
+  fresh(src);
   const u = uniforms(src);
   const m = shell(src);
   const drop = attribute<'vec4'>('aDrop', 'vec4');
@@ -355,10 +357,11 @@ export function rainDrops(src: ShaderMaterial): NodeMaterial {
       a.mul(vBeam.mul(2).add(1)),
     );
   })();
-  return fresh(m);
+  return m;
 }
 
 export function rainCurtain(src: ShaderMaterial): NodeMaterial {
+  fresh(src);
   const u = uniforms(src);
   const m = shell(src);
   const layers = uniformArray(
@@ -416,7 +419,7 @@ export function rainCurtain(src: ShaderMaterial): NodeMaterial {
     Discard(a.lessThan(0.002));
     return vec4(u.v3('uColor'), a);
   })();
-  return fresh(m);
+  return m;
 }
 
 // --- night skies (engine/night.ts, engine/night-sky/real-sky.ts) ------------------------------
