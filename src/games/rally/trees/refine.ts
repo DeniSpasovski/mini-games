@@ -25,7 +25,7 @@ import type { Country } from '../maps/shared/types';
  */
 
 /** Bump when `refine` or the numbers below change what grows, or impostor.ts how a fine crown's far picture is baked: the cached variants regenerate. */
-const FINE_VERSION = 10;
+const FINE_VERSION = 11;
 /** Branch triangles a fine tree may have: this many times its plain budget (a tree, a shrub), up to a most. */
 const FINE_TRIANGLES = { tree: 8, shrub: 6, most: 20000 };
 /** The thinnest twig (m), and the leaf points a crown keeps at least room for. */
@@ -33,6 +33,12 @@ const FINE_TWIG = 0.003;
 const FINE_SPRITES = 1400;
 /** Broadleaf leaf points left without a branchlet: the sky shows between the sprays. */
 const BARE_POINTS = 0.45;
+/**
+ * Share of a broadleaf tree's sprays that stay, at the size real ones have: limbs and sky show through its crown. Not the
+ * conifers (their twig tips would stand bare) or the shrubs, nor a late-autumn crown that has shed most of its own.
+ */
+const OPEN_CROWN = 0.7;
+const SHED = 0.5;
 
 interface Boughs {
   /** The painted bough and its length on a long limb (m). */
@@ -115,6 +121,12 @@ const LEADER_BOUGH = 0.45;
 /** A shrub by its budget: leaves to the ground, its limbs inside them. */
 export const isShrub = (def: Pick<SpeciesDef, 'maxBranchTriangles'>): boolean =>
   def.maxBranchTriangles < 2000;
+
+/** Whether a species' crown is thinned to `OPEN_CROWN`. */
+const opened = (def: SpeciesDef): boolean =>
+  !isShrub(def) &&
+  def.foliage.kind === 'broadleaf' &&
+  (def.foliage.leafy ?? 1) >= SHED;
 
 const isBough = (def: SpeciesDef): boolean =>
   def.foliage.leaf === 'fir' ||
@@ -204,7 +216,7 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
   if (!out) {
     const { twigRadius, maxBranchTriangles, maxSprites, foliage } = def;
     const { axiom, rules, iterations, bark } = def;
-    const { leaf, spriteSize } = foliage;
+    const { leaf, spriteSize, cover } = foliage;
     const bough = foliage.bare ? undefined : BOUGHS[def.name];
     const spray: Sprays | undefined = foliage.bare
       ? undefined
@@ -225,6 +237,9 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
       maxSprites: Math.max(maxSprites, FINE_SPRITES),
       foliage: {
         ...foliage,
+        ...(opened(def) && {
+          cover: (cover ?? 1) * OPEN_CROWN,
+        }),
         ...(bough
           ? { leaf: bough.leaf, spriteSize: bough.spriteSize }
           : {
@@ -241,6 +256,7 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
           maxSprites,
           leaf,
           spriteSize,
+          ...(cover !== undefined && { cover }),
           axiom,
           rules,
           iterations,
@@ -257,11 +273,17 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
 export function plainOf(def: SpeciesDef): SpeciesDef {
   if (!def.fine) return def;
   const { fine, ...rest } = def;
-  const { leaf, spriteSize, ...own } = fine.plain;
+  const { leaf, spriteSize, cover, ...own } = fine.plain;
+  const { cover: _thinned, ...foliage } = rest.foliage;
   return {
     ...rest,
     ...own,
-    foliage: { ...rest.foliage, leaf, spriteSize },
+    foliage: {
+      ...foliage,
+      leaf,
+      spriteSize,
+      ...(cover !== undefined && { cover }),
+    },
   };
 }
 

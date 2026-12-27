@@ -180,7 +180,9 @@ function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
       shadeCrown: meshes.shadeCrown,
       farShare: Math.min(
         1,
-        plain.meshes.sprites.count / Math.max(1, meshes.sprites.count),
+        // (a thinned crown is as thin far off)
+        ((fine.foliage.cover ?? 1) * plain.meshes.sprites.count) /
+          Math.max(1, meshes.sprites.count),
       ),
     },
     meshes,

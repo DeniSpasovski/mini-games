@@ -202,7 +202,7 @@ export interface SpeciesDef {
       SpeciesDef,
       'twigRadius' | 'maxBranchTriangles' | 'maxSprites'
     > &
-      Pick<SpeciesDef['foliage'], 'leaf' | 'spriteSize'> &
+      Pick<SpeciesDef['foliage'], 'leaf' | 'spriteSize' | 'cover'> &
       Grown;
   };
 }

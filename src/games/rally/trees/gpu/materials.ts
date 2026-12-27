@@ -893,6 +893,9 @@ const SPRAY = {
   leaves: 9,
   leafy: 0.45,
 };
+/** How much lower the noise is cut in a crown without any leaves (`foliage.cover`): 0.7 of them let 28 % of the sun through, all 16 %. */
+const SPRAY_OPEN = 0.18;
+const vOpen: N = varyingProperty('float', 'vProxyOpen');
 
 /** The crown proxies in the shadow map, with leafy holes (PROXY_HOLES). */
 export function crownShadowNode(source: Source): Material {
@@ -905,6 +908,7 @@ export function crownShadowNode(source: Source): Material {
     const world: N = t.origin.add(turn(t.q, p.mul(t.scale))).toVar();
     vWorld.assign(world);
     vProxy.assign(turn(t.q, normalGeometry));
+    vOpen.assign(float(1).sub(t.shape(3).w).mul(SPRAY_OPEN));
     return world;
   })() as N;
   const holes = proxyHoleTexture();
@@ -929,10 +933,14 @@ export function crownShadowNode(source: Source): Material {
   );
   const solid: N = select(
     U.gaps.greaterThan(0),
-    gap.lessThanEqual(float(CROWN_OPEN ? 0.79 : 0.86).sub(U.gaps.mul(0.06))),
-    hole.lessThanEqual(PROXY_HOLE_CUT),
+    gap.lessThanEqual(
+      float(CROWN_OPEN ? 0.79 : 0.86)
+        .sub(U.gaps.mul(0.06))
+        .sub(vOpen),
+    ),
+    hole.lessThanEqual(float(PROXY_HOLE_CUT).sub(vOpen)),
   );
-  m.maskShadowNode = solid.and(leaves.lessThanEqual(cut)) as N;
+  m.maskShadowNode = solid.and(leaves.lessThanEqual(cut.sub(vOpen))) as N;
   return m;
 }
 

@@ -71,6 +71,32 @@ describe('fine tree shapes', () => {
     expect(fine.sprites.count).toBeLessThanOrEqual(own.maxSprites * 2);
   });
 
+  test('broadleaf trees keep 70 % of their sprays at the same size, near and far; conifers and shrubs all of them', () => {
+    const by = (name: string) => SPECIES.find((s) => s.name === name)!;
+    const crown = (def: SpeciesDef, cover?: number) => {
+      const { info, meshes } = generateVariant(
+        { ...def, foliage: { ...def.foliage, cover } },
+        1,
+      );
+      const { count } = meshes.sprites;
+      return { count, far: count * info.farShare! };
+    };
+    for (const name of ['Oak', 'Beech', 'Birch', 'Plane']) {
+      const def = fineOf(by(name));
+      const [own, full] = [crown(def, def.foliage.cover), crown(def, 1)];
+      for (const k of ['count', 'far'] as const) {
+        expect(own[k] / full[k]).toBeGreaterThan(0.62);
+        expect(own[k] / full[k]).toBeLessThan(0.78);
+      }
+    }
+    for (const name of ['Spruce', 'White pine', 'Hazel', 'Bush'])
+      expect(fineOf(by(name)).foliage.cover).toBeUndefined();
+    // A late-autumn crown has shed enough by itself.
+    const oak = by('Oak');
+    expect(fineOf(seasonal(oak, 'autumn', 10)).foliage.cover).toBe(0.7);
+    expect(fineOf(seasonal(oak, 'autumn', 11)).foliage.cover).toBeUndefined();
+  });
+
   test('the regrown species are ones there are', () => {
     for (const name of Object.keys(FINE_GROWN))
       expect(SPECIES.some((s) => s.name === name)).toBe(true);
