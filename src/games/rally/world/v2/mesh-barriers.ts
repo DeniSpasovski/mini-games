@@ -1,6 +1,7 @@
 /** The network mesh's barriers: deck parapets, barrier runs and plans, median handover, wall aprons, cut verges. */
 import { Builder, type RGB, type Row } from '../bridge-mesh';
 import { RAIL, RAIL_POST, RAIL_STEEL } from '../barrier-mesh';
+import { TIER2 } from '../barriers';
 import {
   type Projection,
   inPolygon,
@@ -812,8 +813,6 @@ function jerseyModel(grime: number, u0: number): Builder {
 /** German rail (`railStyle` 'de'): the post's centre behind the beam's ribs (m), the ramp at a free end (m long, m
  * down), a delineator cap every this many m, its top over the ground (m), its colours (linear). */
 const DE_POST_BACK = 0.25;
-/** The second beam's drop under the first (m): two beams stacked on the same posts (barrier-mesh.ts `TIER2`). */
-const DE_TIER2 = 0.32;
 const DE_RAMP = 12;
 const DE_DROP = 0.8;
 const DE_DELINEATOR = 50;
@@ -1369,7 +1368,7 @@ export function barriers(
             if (de) {
               const lo = (r: Row): [number, number, number] => {
                 const q = at(r, beamT);
-                return [q[0], q[1] - DE_TIER2, q[2]];
+                return [q[0], q[1] - TIER2, q[2]];
               };
               parts.pieces.place(
                 'rail',

@@ -244,7 +244,7 @@ export function getTerrainMaterial(
     RALLY_TURF: 1,
     ...(far ? { TERRAIN_FAR: 1 } : {}),
     ...(holes && !far ? { TERRAIN_HOLES: 1 } : {}),
-    ...(far ? {} : { WS_LOW_WATER: 1 }),
+    ...(far ? {} : { WS_LOW_WATER: 1, WS_LAMP_RELIEF: 1 }),
     ...(GROUND_PBR ? { GROUND_PBR: 1 } : {}),
     RELIEF_FADE: RELIEF_FADE.toFixed(2),
     GRAVEL_SPEC: GRAVEL_SPEC.toFixed(2),
