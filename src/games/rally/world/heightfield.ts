@@ -183,6 +183,12 @@ export class Heightfield implements TerrainSampler {
     return this.chunks.has(key(cx, cz));
   }
 
+  /** The chunk (x, z) lies in is there: its height costs nothing. */
+  has(x: number, z: number): boolean {
+    const cs = this.chunkSize;
+    return this.hasChunk(Math.floor(x / cs), Math.floor(z / cs));
+  }
+
   /** Synchronous access (physics). Finishes / performs generation if needed. */
   chunk(cx: number, cz: number): HeightChunk {
     const k = key(cx, cz);

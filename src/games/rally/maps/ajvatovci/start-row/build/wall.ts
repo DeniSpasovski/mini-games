@@ -324,8 +324,8 @@ export class Wall {
   }
 
   /**
-   * Glass applied to the wall face (or to a box standing on it) at distance `at` out of the wall:
-   * no opening is cut. A framed window or, with `grid`, a curtain wall of mullions and transoms.
+   * Glass applied to the wall face (or to a box standing on it) at distance `at` out of the wall, a cm or more in front
+   * of what it hangs on (in one plane they flicker): no opening is cut. A framed window or, with `grid`, a curtain wall of mullions and transoms.
    */
   applied(
     [u0, u1]: [number, number],
