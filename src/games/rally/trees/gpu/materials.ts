@@ -687,9 +687,11 @@ function leafPosition(source: Source, lit: boolean, shape: Shape = buffers): N {
 
     // Thinning: rank past the keep share shrinks to nothing, the rest grow to keep the crown's cover.
     const rank: N = v.rank;
+    // (the step in between by the share itself where that is small: a fixed one left a far pine 2% of its crown, a bare trunk)
+    const soft: N = t.keep.mul(0.4).min(0.08);
     const size: N = s.z
       .mul(t.scale)
-      .mul(smoothstep(rank, rank.add(0.08), t.keep.mul(1.08)))
+      .mul(smoothstep(rank, rank.add(soft), t.keep.mul(1.08)))
       .mul(max(t.keep, 1e-3).inverseSqrt())
       .toVar();
     If(card.equal(uint(0)), () => {

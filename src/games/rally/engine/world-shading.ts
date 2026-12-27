@@ -211,6 +211,11 @@ export const worldUniforms = {
    * w = 1 on (the fog then works before tone mapping, `HAZE_FRAGMENT`), 0 = the plain display-space fog.
    */
   wsHaze: { value: new Vector4(0, 0, 0, 0) },
+  /**
+   * 1 while the scene is drawn into a linear HDR target that is tone mapped later (`PostFx`, lamps on): the
+   * aerial perspective then runs although this program has no tone mapping of its own.
+   */
+  wsLinearOut: { value: 0 },
   /** Plant colour (`setPlants`): the share of its colour a plant keeps at four brightnesses, and x the exposure (0 = off). */
   wsPlantKeep: { value: new Vector4(1, 1, 1, 1) },
   wsPlant: { value: 0 },
@@ -915,6 +920,7 @@ uniform float wsFogBase;
 uniform vec4 wsFogLayer;
 uniform vec3 wsFogLayerColor;
 uniform vec4 wsHaze;
+uniform float wsLinearOut;
 #ifdef WS_PLANT
 uniform vec4 wsPlantKeep;
 uniform float wsPlant;
@@ -1084,9 +1090,15 @@ const HAZE_FRAGMENT = /* glsl */ `
 		gl_FragColor.rgb = mix( vec3( wsPl ), gl_FragColor.rgb, mix( 1.0, wsPk, wsPw ) );
 	}
 #endif
-#if defined( USE_FOG ) && defined( TONE_MAPPING ) && defined( FOG_EXP2 )
+#if defined( USE_FOG ) && defined( FOG_EXP2 )
+	// Before this program's own tone mapping, or the one a linear HDR target gets later (\`wsLinearOut\`).
+	#ifdef TONE_MAPPING
+		bool wsHazeHere = true;
+	#else
+		bool wsHazeHere = wsLinearOut > 0.5;
+	#endif
 	// (near pixels skipped: their optical depth stays under ~1e-3, invisible, even at the height falloff's 2.5x cap)
-	if ( wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
+	if ( wsHazeHere && wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
 		${FOG_DENSITY}
 		float wsX = wsFogDensity * vFogDepth;
 		float wsTauH = wsX * wsX / ( 1.0 + wsX / wsAerial.w );
@@ -1120,6 +1132,8 @@ const FOG_FRAGMENT = /* glsl */ `
 	#if defined( TONE_MAPPING ) && defined( FOG_EXP2 )
 		// Done before tone mapping (\`HAZE_FRAGMENT\`): only the fog layer below.
 		wsDisplayFog = wsHaze.w < 0.5;
+	#elif defined( FOG_EXP2 )
+		if ( wsLinearOut > 0.5 ) wsDisplayFog = wsHaze.w < 0.5;
 	#endif
 	if ( wsDisplayFog ) {
 		${FOG_DENSITY}

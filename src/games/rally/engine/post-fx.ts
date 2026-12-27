@@ -743,6 +743,16 @@ export class PostFx {
     this.quad.render(this.renderer);
   }
 
+  /**
+   * The world into the bound target; as scene light its programs do the aerial perspective themselves (dusk and rain with
+   * the lamps on: the plain fog's colour is the finished picture's, and the exposure would turn far land white).
+   */
+  private drawScene(): void {
+    worldUniforms.wsLinearOut.value = this.display ? 0 : 1;
+    this.renderer.render(this.world, this.camera);
+    worldUniforms.wsLinearOut.value = 0;
+  }
+
   private swap(): void {
     [this.a, this.b] = [this.b, this.a];
   }
@@ -787,7 +797,7 @@ export class PostFx {
         sh.pose((k + 0.5) / total - 0.5);
         r.autoClear = autoClear;
         r.setRenderTarget(this.scene);
-        r.render(this.world, this.camera);
+        this.drawScene();
         r.autoClear = false;
         this.pass(this.sanitizeAdd, this.b);
       }
@@ -828,7 +838,7 @@ export class PostFx {
     if (shutter && shutter.samples > 1) this.renderShutter(shutter, autoClear);
     else {
       r.setRenderTarget(this.scene);
-      r.render(this.world, this.camera);
+      this.drawScene();
       r.autoClear = false;
       this.pass(this.sanitize, this.a);
     }

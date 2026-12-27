@@ -29,7 +29,7 @@ export function* buildStartRow(world: World): Generator<void, Group> {
   group.add(buildFleet(b));
   yield;
   group.userData.stats = {
-    /** Merged tile meshes' triangles (the fleet is instanced, counted separately). */
+    /** Merged tile meshes' triangles (not the fleet's). */
     triangles: bucket.triangles,
     meshes: group.children.length,
     ms: Math.round(performance.now() - started),

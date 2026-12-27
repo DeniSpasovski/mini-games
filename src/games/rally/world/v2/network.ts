@@ -14,6 +14,7 @@ import {
   cutAt,
   type Projection,
   projectOnSegment,
+  SegRuns,
   SegTable,
   sampleAt,
   smooth1d,
@@ -1359,7 +1360,6 @@ export class Network {
   /** Centreline segments (way, sample) for proximity queries. */
   lines = new Grid<number>(24);
   /** A way moved since `lines` was built (`shiftEnd`, `separate`): its segments may lie outside the cells listing them. */
-  private linesStale = true;
   /** `lines`' segments by id (way, sample, geometry as indexed). */
   private lineTable = new SegTable();
   /** `pavementAt`'s stage station of a highway ramp's sample (way index * 65536 + sample). */
@@ -3172,7 +3172,6 @@ export class Network {
   }
 
   private indexLines(): void {
-    this.linesStale = false;
     const t = new SegTable();
     for (const w of this.ways) {
       const { x, z, n } = w.al;
@@ -3187,6 +3186,7 @@ export class Network {
     }
     t.seal();
     this.lineTable = t;
+    this.lineRuns = undefined;
   }
 
   private readonly nearDeck = new Map<number, Projection>();
@@ -3370,75 +3370,73 @@ export class Network {
     skip?: (w: Way) => boolean,
   ): Map<number, Projection> {
     out.clear();
+    const runs = (this.lineRuns ??= this.runLines());
     const c = this.lines.cell;
     const r = Math.ceil(reach / c);
-    const pr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
     // A segment farther than reach is dropped on its squared distance before the full projection (slack for rounding).
     // Every cell is visited in the same order: the ways enter `out` in that order, and callers break ties by it.
     // (a segment listed in two cells is tested twice: the same projection, it never replaces itself)
-    const far = reach + 1e-3;
-    const far2 = far * far;
-    // (a cell whose box lies farther than that, past the LINE_PAD its segments are listed beyond their own boxes, holds
-    // none within reach: skipped - not while a way has moved since the index was built)
-    const stale = this.linesStale;
-    const lt = this.lineTable;
-    const cellFar = stale ? Infinity : far + LINE_PAD * Math.SQRT2;
-    for (let dz = -r; dz <= r; dz++) {
-      // (the cell `lines.at` reads, its box)
-      const z0 = Math.floor((z + dz * c) / c) * c;
-      const gz = Math.max(0, z0 - z, z - z0 - c);
-      if (gz > cellFar) continue;
+    const far2 = (reach + 1e-3) ** 2;
+    const { way, from, to, ids } = runs;
+    const lt = this.lineNow;
+    const pr = this.nearPr;
+    for (let dz = -r; dz <= r; dz++)
       for (let dx = -r; dx <= r; dx++) {
-        const x0 = Math.floor((x + dx * c) / c) * c;
-        const gx = Math.max(0, x0 - x, x - x0 - c);
-        if (gx * gx + gz * gz > cellFar * cellFar) continue;
-        for (const id of this.lines.at(x + dx * c, z + dz * c)) {
-          const w = this.ways[lt.way[id]];
-          // (a way re-aligned since the index was built has a few samples more or less: clamp the segment, read it
-          // from the alignment; else from the index, the same numbers)
-          let i: number;
-          let ax: number;
-          let az: number;
-          let ex: number;
-          let ez: number;
-          let l2: number;
-          if (stale) {
-            i = Math.min(lt.seg[id], w.al.n - 2);
-            ax = w.al.x[i];
-            az = w.al.z[i];
-            ex = w.al.x[i + 1] - ax;
-            ez = w.al.z[i + 1] - az;
-            l2 = ex * ex + ez * ez || 1e-9;
-          } else {
-            i = lt.seg[id];
-            ax = lt.ax[id];
-            az = lt.az[id];
-            ex = lt.ex[id];
-            ez = lt.ez[id];
-            l2 = lt.l2[id];
-          }
-          const f = Math.min(
-            1,
-            Math.max(0, ((x - ax) * ex + (z - az) * ez) / l2),
-          );
-          const qx = ax + ex * f - x;
-          const qz = az + ez * f - z;
-          const q2 = qx * qx + qz * qz;
-          if (q2 > far2) continue;
+        const [r0, r1] = runs.at(x + dx * c, z + dz * c);
+        for (let q = r0; q < r1; q++) {
+          const gap2 = runs.gap2(q, x, z);
+          if (gap2 > far2) continue;
+          const wi = way[q];
+          let old = out.get(wi);
           // (plainly farther than this way's nearest so far: it would not replace it)
-          const old0 = out.get(w.index);
-          if (old0 && q2 > old0.d * old0.d * NEAR_SLACK + 1e-12) continue;
+          let most = old ? old.d * old.d * NEAR_SLACK + 1e-12 : far2;
+          if (gap2 > most) continue;
+          const w = this.ways[wi];
           if (skip?.(w)) continue;
-          projectOnSegment(w.al, i, x, z, pr);
-          if (pr.d > reach) continue;
-          if (scaled(w)) pr.t = sectionT(w, pr.i, pr.f, pr.t);
-          const old = out.get(w.index);
-          if (!old || pr.d < old.d) out.set(w.index, { ...pr });
+          for (let k = from[q]; k < to[q]; k++) {
+            const id = ids[k];
+            const ax = lt.ax[id];
+            const az = lt.az[id];
+            const ex = lt.ex[id];
+            const ez = lt.ez[id];
+            const f = Math.min(
+              1,
+              Math.max(0, ((x - ax) * ex + (z - az) * ez) / lt.l2[id]),
+            );
+            const qx = ax + ex * f - x;
+            const qz = az + ez * f - z;
+            const q2 = qx * qx + qz * qz;
+            if (q2 > far2 || q2 > most) continue;
+            projectOnSegment(w.al, lt.seg[id], x, z, pr);
+            if (pr.d > reach || (old && pr.d >= old.d)) continue;
+            if (scaled(w)) pr.t = sectionT(w, pr.i, pr.f, pr.t);
+            if (old) Object.assign(old, pr);
+            else out.set(wi, (old = { ...pr }));
+            most = old.d * old.d * NEAR_SLACK + 1e-12;
+          }
         }
       }
-    }
     return out;
   }
+
+  /**
+   * The segments as they lie now, in the cells they were listed in (`indexLines`): a way re-aligned since has a few samples
+   * more or less, so its segments are clamped. Made again after a way moves (`lineRuns` unset).
+   */
+  private runLines(): SegRuns {
+    const { way, seg } = this.lineTable;
+    const t = (this.lineNow = new SegTable());
+    for (let id = 0; id < way.length; id++) {
+      const { x, z, n } = this.ways[way[id]].al;
+      const i = Math.min(seg[id], n - 2);
+      t.add(way[id], i, x[i], z[i], x[i + 1], z[i + 1]);
+    }
+    t.seal();
+    return new SegRuns(this.lines, t);
+  }
+  private lineNow = new SegTable();
+  private lineRuns?: SegRuns;
+  private readonly nearPr: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
 
   // --- roles + sections -------------------------------------------------------------------------------------------
 
@@ -3907,7 +3905,7 @@ export class Network {
       w.al.tx[i] = d[0];
       w.al.tz[i] = d[1];
     });
-    this.linesStale = true;
+    this.lineRuns = undefined;
     const nn = w.al.n;
     w.y = new Float64Array(nn);
     w.a = new Float64Array(nn);
@@ -5257,7 +5255,7 @@ export class Network {
       }
       const len0 = w.al.length;
       w.al = alignPolyline(pts);
-      this.linesStale = true;
+      this.lineRuns = undefined;
       if (w.widths) w.widths.scale *= len0 / Math.max(1, w.al.length);
       const nn = w.al.n;
       w.y = new Float64Array(nn);
