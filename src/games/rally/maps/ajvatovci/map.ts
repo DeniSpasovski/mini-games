@@ -716,6 +716,15 @@ export const ajvatovciBase: MapDef = {
         ],
         over: ['crop'],
       },
+      // Where the stage enters the village (2 390 - 2 590 m): ends of wheat parcels cut off by the road, a few metres
+      // across each. The fields that go on behind the road keep their wheat.
+      ...[
+        [380, -245, 410, -235],
+        [445, -245, 485, -220],
+        [545, -225, 575, -205],
+        [560, -200, 570, -190],
+        [590, -190, 600, -185],
+      ].map((r) => ({ cover: 'grass', poly: rect(r), over: ['crop'] })),
     ],
     // [grass, dirt, rock, gravel]
     splat: {
