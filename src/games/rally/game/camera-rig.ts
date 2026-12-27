@@ -27,6 +27,12 @@ export interface LookInput {
 }
 const NO_LOOK: LookInput = { x: 0, y: 0 };
 
+/**
+ * Nearest thing drawn (m): in the car, and behind it, where nothing comes as close. Depth tells two surfaces apart by this
+ * much more: at 0.1 m a sign's face and its board (5 mm) ran into each other from 80 m on.
+ */
+const NEAR = { car: 0.1, chase: 0.4 };
+
 const _v = new Vector3();
 const _t = new Vector3();
 const _up = new Vector3(0, 1, 0);
@@ -121,6 +127,7 @@ export class CameraRig {
         68 + speed * 0.12,
         1 - Math.exp(-dt * 3),
       );
+      cam.near = NEAR.car;
       cam.updateProjectionMatrix();
       this.initialized = false; // back in a chase view: start from the car, not a stale spot
       return;
@@ -204,6 +211,7 @@ export class CameraRig {
       60 + Math.min(speed, 45) * 0.22,
       1 - Math.exp(-dt * 3),
     );
+    cam.near = NEAR.chase;
     cam.updateProjectionMatrix();
   }
 }

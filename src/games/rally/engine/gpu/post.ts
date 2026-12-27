@@ -243,7 +243,7 @@ export class GpuPostFx implements PostEffects {
     if (this.display) {
       this.scene.texture.name = SCREEN;
       this.scene.texture.internalFormat = screenFormat(this.r) as never;
-    } else if (this.raw) this.scene.texture.name = LIGHT;
+    } else this.scene.texture.name = LIGHT;
     this.view = new DepthView(depthTexture);
     this.occlusion = new AmbientOcclusion(this.view, AO);
     for (let i = 0; i < DAY_MIPS; i++) this.mips.push(target());

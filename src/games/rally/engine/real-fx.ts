@@ -16,6 +16,8 @@ export const REAL_EFFECTS = [
   'rays',
   /** Light thrown from lit surfaces onto those around them. */
   'bounce',
+  /** Less of the sky's light where things stand close: ditches, grass roots, the inside of a crown. */
+  'shade',
   /** Dust in the trees' shadows stays dark, in the sun it glows. */
   'dustlight',
 ] as const;

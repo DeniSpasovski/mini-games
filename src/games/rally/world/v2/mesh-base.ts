@@ -17,6 +17,12 @@ import {
 import rubbleUrl from '../../engine/facades/rubble.webp';
 import roughStoneUrl from '../../engine/facades/rough_stone.webp';
 import { gpuMaterial } from '../../engine/gpu/switch';
+import type { VergeData } from '../../engine/gpu/props';
+import {
+  GROUND_LAYER,
+  GROUND_MEAN,
+  GROUND_SCAN,
+} from '../../engine/ground-textures';
 import castConcreteUrl from '../../engine/facades/cast-concrete.webp';
 import castConcreteNormalUrl from '../../engine/facades/cast-concrete_n.webp';
 import castConcreteRoughUrl from '../../engine/facades/cast-concrete_r.webp';
@@ -42,6 +48,7 @@ import {
 import { guardRailMaterial } from '../barrier-mesh';
 import { chainLinkMaterial } from '../cut-wall-mesh';
 import { CW_NOISE_GLSL } from '../weathered-concrete';
+import { getTerrainMaterial, RELIEF_FADE } from '../terrain-material';
 import { slatFenceTexture } from '../../engine/structure-textures';
 import { farShadowCaster } from '../far-shadow';
 import { SKIRT_DEPTH, SKIRT_W } from '../road-slab';
@@ -481,29 +488,36 @@ export type MatId =
   | 'underConcrete';
 
 /**
- * The worn verge behind the parkway's edge kerb (drive videos 1:21-1:23, 2:58-2:59; review kerb-dist): bare earth and
- * fine gravel from the kerb's back VERGE_W m out, its far edge ragged into the grass, here and there the grass reaching
- * the kerb. The terrain's own `dirt` tile in world space (uv = x, z over VERGE_TILE m), blended over the grass; the vertex
- * colour's red carries the share of the way across (0 at the kerb, 1 at the strip's outer edge), not a tint.
+ * The worn verge behind the parkway's edge kerb (drive videos 1:21-1:23, 2:58-2:59; review kerb-dist): bare earth with old
+ * litter from the kerb's back VERGE_W m out, its far edge and its ends ragged into the grass, here and there the grass
+ * reaching the kerb. The terrain's own scans where the terrain has them (`GROUND_LAYER`, world space), so it runs on into the bare
+ * ground behind a guard rail. Vertex colour: red = the way across (0 at the kerb, 1 at the outer edge), green = the way
+ * in from the strip's end (0 there, 1 = whole).
  */
 export const VERGE_W = 1.5;
-export const VERGE_TILE = 2.5;
-const VERGE_TINT: RGB = [1.85, 1.68, 1.42];
 function vergeDirtMaterial(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({
-    map: getTexture('dirt'),
     vertexColors: true,
     transparent: true,
     depthWrite: false,
-    roughness: 0.95,
+    roughness: 0.96,
     metalness: 0,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -4,
   });
-  gpuMaterial(m, 'verge', { tint: VERGE_TINT });
+  const land = getTerrainMaterial().userData.uniforms as VergeData['uniforms'];
+  gpuMaterial(m, 'verge', { uniforms: land, reliefFade: RELIEF_FADE });
   m.onBeforeCompile = (sh) => {
     addWorldUniforms(sh);
+    for (const k of [
+      'tGround',
+      'tGroundN',
+      'uDetail',
+      'uRelief',
+      'uScanRelief',
+    ])
+      sh.uniforms[k] = land[k];
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
@@ -520,7 +534,29 @@ vVdP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`,
         '#include <common>',
         `#include <common>
 varying vec3 vVdP;
-${CW_NOISE_GLSL}`,
+uniform mediump sampler2DArray tGround;
+uniform mediump sampler2DArray tGroundN;
+uniform float uDetail;
+uniform float uRelief;
+uniform float uScanRelief;
+vec2 vdSlope = vec2( 0.0 );
+float vdRough = 0.96;
+${CW_NOISE_GLSL}
+// One scan as the terrain draws it (\`gVar\`): p metres, s = 1 / its size, ml its mean; its slope into \`sl\`.
+vec4 vdScan( float layer, vec2 p, float s, float ml, vec2 dx, vec2 dy, float near, out vec2 sl ) {
+  vec4 c = textureGrad( tGround, vec3( p * s, layer ), dx * s, dy * s );
+  sl = vec2( 0.0 );
+  if ( near > 0.0 ) {
+    mat2 R = mat2( 0.8, -0.6, 0.6, 0.8 );
+    float t = s * 0.31;
+    vec3 b = textureGrad( tGround, vec3( ( R * p + 31.7 ) * t, layer ), R * dx * 6.0 * t, R * dy * 6.0 * t ).rgb;
+    float h = mix( 1.0, dot( b, vec3( 0.2126, 0.7152, 0.0722 ) ) / ml, near );
+    c.rgb *= mix( 1.0, clamp( h, 0.45, 2.0 ), 0.55 );
+    vec2 n = textureGrad( tGroundN, vec3( p * s, layer ), dx * s, dy * s ).rg * 2.0 - 1.0;
+    sl = - n / max( sqrt( max( 1.0 - dot( n, n ), 0.0 ) ), 0.35 );
+  }
+  return c;
+}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -533,17 +569,49 @@ ${CW_NOISE_GLSL}`,
     a *= smoothstep( 0.22, 0.4, cwFbm( q * 0.12 + 9.0 ) );
     // tufts of grass in the dirt
     a *= 1.0 - 0.6 * smoothstep( 0.7, 0.85, cwNoise( q * 2.2 + 4.0 ) ) * smoothstep( 0.2, 0.7, across );
-    // (pale grey-brown packed earth and fine gravel, not the field's red-brown soil)
-    vec3 c = diffuseColor.rgb;
-    c = mix( c, vec3( dot( c, vec3( 0.3, 0.55, 0.15 ) ) ), 0.6 );
-    diffuseColor.rgb = c * vec3( ${VERGE_TINT.map((c) => c.toFixed(2)).join(', ')} ) * ( 0.85 + 0.3 * cwFbm( q * 1.3 ) );
+    // its ends break up into patches
+    a *= smoothstep( 0.0, 0.25, vColor.g * 1.3 - cwFbm( q * 1.4 + 17.0 ) );
+    vec2 dx = dFdx( q );
+    vec2 dy = dFdy( q );
+    float away = length( vVdP - cameraPosition );
+    float near = uDetail > 0.0 ? 1.0 - smoothstep( uDetail * 0.8, uDetail, away ) : 0.0;
+    vec2 s1, s2;
+    vec4 soil = vdScan( VD_SOIL, q, VD_SOIL_SCALE, VD_SOIL_MEAN, dx, dy, near, s1 );
+    vec4 old = vdScan( VD_LITTER, q, VD_LITTER_SCALE, VD_LITTER_MEAN, dx, dy, near, s2 );
+    // old leaves and stalks in drifts on the earth, leaf by leaf (the bright ones on top)
+    float lie = 0.1 + 0.6 * smoothstep( 0.35, 0.65, cwFbm( q * 0.8 + 23.0 ) );
+    float h = dot( old.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / VD_LITTER_MEAN - dot( soil.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / VD_SOIL_MEAN;
+    float k = smoothstep( -0.12, 0.12, lie - 0.5 + 0.15 * clamp( h, -1.0, 1.0 ) );
+    diffuseColor.rgb = mix( soil.rgb, old.rgb, k );
     diffuseColor.a *= a;
+    float shown = uDetail > 0.0 ? 1.0 - smoothstep( uDetail * ${RELIEF_FADE.toFixed(2)}, uDetail, away ) : 0.0;
+    vdRough = mix( 0.96, mix( soil.a, old.a, k ), shown );
+    vdSlope = mix( s1, s2, k ) * shown * uRelief * uScanRelief;
   }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = vdRough;`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+normal = normalize( normal - ( viewMatrix * vec4( vdSlope.x, 0.0, vdSlope.y, 0.0 ) ).xyz );`,
       );
   };
+  m.defines = { ...m.defines, ...VERGE_DEFINES };
   m.customProgramCacheKey = () => 'v2-verge-dirt';
   return m;
 }
+const VERGE_DEFINES = {
+  VD_SOIL: GROUND_LAYER.soil.toFixed(1),
+  VD_SOIL_SCALE: (1 / GROUND_SCAN.soil).toFixed(4),
+  VD_SOIL_MEAN: GROUND_MEAN.soil.toFixed(4),
+  VD_LITTER: GROUND_LAYER.litter.toFixed(1),
+  VD_LITTER_SCALE: (1 / GROUND_SCAN.litter).toFixed(4),
+  VD_LITTER_MEAN: GROUND_MEAN.litter.toFixed(4),
+};
 
 /**
  * Fallen litter on the paving under the crowns (world/road-litter.ts), by how much traffic and sweeping leave: a
@@ -552,11 +620,16 @@ ${CW_NOISE_GLSL}`,
 const HIGHWAY_LITTER = 0.12;
 const STREET_LITTER = 0.3;
 const WALK_LITTER = 0.6;
-function pavingLitter(m: MeshStandardMaterial, amount: number): void {
+/** `asphalt`: metres a unit of its uv covers, 0 = no asphalt (its own stones close up, engine/gpu/asphalt.ts `grain`). */
+function pavingLitter(
+  m: MeshStandardMaterial,
+  amount: number,
+  asphalt: number,
+): void {
   Object.assign(m.defines ?? {}, ROAD_LITTER_DEFINES, {
     RL_AMOUNT: amount.toFixed(2),
   });
-  gpuMaterial(m, 'paving', { ...roadLitterData(), amount });
+  gpuMaterial(m, 'paving', { ...roadLitterData(), amount, asphalt });
   m.onBeforeCompile = (sh, renderer) => {
     // (world shading hooks the default `onBeforeCompile`: keep it)
     Material.prototype.onBeforeCompile.call(m, sh, renderer);
@@ -645,7 +718,8 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
     if (tex === 'sidewalk') m.defines.RALLY_WET = 0.25;
     else if (tex !== 'grass')
       m.defines = { ...m.defines, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
-    if (litter > 0) pavingLitter(m, litter);
+    if (litter > 0)
+      pavingLitter(m, litter, tex.startsWith('asphalt') ? TEX : 0);
     return m;
   };
   mats = {
@@ -689,7 +763,7 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8,
     }),
-    // the bare earth verge behind that kerb (`edgeKerb`): the terrain's dirt, blended over the grass
+    // the bare earth verge behind that kerb (`edgeKerb`): the terrain's soil and litter, blended over the grass
     vergeDirt: vergeDirtMaterial(),
     // the asphalt's broken side and the gravel bed under it (`worn-edges.ts`)
     brokenEdge: new MeshStandardMaterial({
