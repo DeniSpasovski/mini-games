@@ -78,7 +78,6 @@ import {
   CROWN_EXIT,
   CROWN_EXTINCTION,
   CROWN_OPEN,
-  LEAF_COVER,
   DAPPLE_FADE,
   DAPPLE_MIX,
   DAPPLE_SHADE,
@@ -694,8 +693,6 @@ function leafPosition(source: Source, lit: boolean, shape: Shape = buffers): N {
       .mul(t.scale)
       .mul(smoothstep(rank, rank.add(soft), t.keep.mul(1.08)))
       .mul(max(t.keep, 1e-3).inverseSqrt())
-      // (`?leaves=`)
-      .mul(Math.sqrt(LEAF_COVER))
       .toVar();
     If(card.equal(uint(0)), () => {
       centre.addAssign(toCam.mul(size.mul(SPRITE_LIFT)));

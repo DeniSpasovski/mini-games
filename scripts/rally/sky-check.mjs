@@ -1,5 +1,6 @@
 // The rally sky model against real clear skies (tests/rally/fixtures/sky-targets.json, from sky-targets.py): the same
-// statistics at each real sky's sun height, for clear and hazy air, with and without `?skyhue=1`.
+// statistics at each real sky's sun height, for clear and hazy air, with and without the hue correction (`SKY_HUE`,
+// on in the game).
 //   node --experimental-strip-types scripts/rally/sky-check.mjs [turbidity,...]
 import fs from 'node:fs';
 import {
@@ -49,7 +50,7 @@ for (const [name, real] of Object.entries(targets)) {
       };
       const s = skyStats(daylight(real.sunEl, opts), real.sunEl);
       console.log(
-        `  model t${t}${hue ? ' skyhue' : ''}`.padEnd(34) +
+        `  model t${t}${hue ? ' hue' : ''}`.padEnd(34) +
           ''.padStart(5) +
           keys.map((k) => fmt(s[k])).join(''),
       );

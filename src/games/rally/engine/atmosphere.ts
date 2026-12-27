@@ -45,12 +45,12 @@ export interface AtmosphereOptions {
   altitude: number;
   /** Mean ground albedo (the second-order scattering's bounce). */
   albedo: number;
-  /** Sky hue toward photographed skies (`SKY_HUE`, `?skyhue=1`); the tables are the same either way. */
+  /** Sky hue toward photographed skies (`SKY_HUE`; the game's day sky has it); the tables are the same either way. */
   hue?: boolean;
 }
 
 /**
- * The sky's colour corrected toward photographed clear skies (`?skyhue=1`): three channels at single wavelengths give a
+ * The sky's colour corrected toward photographed clear skies: three channels at single wavelengths give a
  * sky bluer than cameras see it (zenith blue / green ~1.95 vs ~1.75 in clear-sky HDRIs, horizon ~1.47 vs ~1.28). Each
  * texel's red / green and blue / green ratios are raised to these powers (horizon `from` deg -> `to` deg and up), its
  * luminance kept. Measured with `scripts/rally/sky-check.mjs`, held in the real range by tests/rally/sky-check.test.ts.
