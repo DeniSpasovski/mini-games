@@ -630,6 +630,8 @@ export class RallyGame {
       this.renderer,
       (f) => progress(0.08 + 0.06 * f, 'Trees'),
       this.opts.quality.treePictureLayers,
+      this.opts.quality.fineTrees,
+      this.world.map.country,
     );
 
     progress(0.15, 'Road');
@@ -1211,6 +1213,7 @@ export class RallyGame {
     this.scaledView =
       SCALE_VIEWPORT && !!(this.post?.effects || this.post?.scalesAlone);
     this.post?.setScale(this.scaledView ? scale : 1);
+    this.trees.setViewScale(this.scaledView ? scale : 1);
     const ratio =
       Math.min(window.devicePixelRatio, this.opts.quality.maxPixelRatio) *
       (this.scaledView ? 1 : scale);

@@ -105,12 +105,39 @@ const skyGrid = () => (grid ??= skyGridAt(positionWorld as unknown as V3));
 const gridShare = (b: NodeBuilder): F =>
   (skyGridCompiled() && hasProbe(b) ? skyGrid().a.w : float(0)) as unknown as F;
 
+/** What the sky and the sun get past the world at a point: all of it changes over metres. */
+export interface WorldLight {
+  /** The sun past clouds, hills and roofs, and by the far shadow map. */
+  sun: F;
+  far: F;
+  /** The sky past the hills, the stand of trees round it, and what the ground's shade and a roof leave of it. */
+  hills: F;
+  stand: F;
+  low: F;
+}
+/** `far`: where the far shadow map is read. */
+export function worldLight(wp: V3, far: V3): WorldLight {
+  const hills = terrainLight(wp).toVar();
+  const dry = ws.dryN.greaterThan(0);
+  const roof = (sun: number) =>
+    dry.select(float(1).sub(roofAt(wp, float(sun))), 1);
+  return {
+    sun: cloudShadow(wp).mul(hills.x).mul(roof(1)) as F,
+    far: farSun(far, vec3(0, 1, 0) as unknown as V3).x as unknown as F,
+    hills: hills.y as unknown as F,
+    stand: standAt(wp),
+    low: groundShade(wp, wp.xz as unknown as V2, false).mul(roof(0)) as F,
+  };
+}
+
 /** What a tree material hands the sun (its own crown's shade; trees/gpu/materials.ts). */
 export interface SunHooks {
   /** The share of the sun that gets through its own crown, and whether this is a leaf (0..1). */
   self?: () => { t: F; leaf: F };
   /** The point the far shadow map is read at (out of its own crown). */
   shadowAt?: V3;
+  /** The world's light here, already worked out by vertex (`worldLight`). */
+  world?: WorldLight;
   /** Light through the leaves: added after the sun's own (`FOLIAGE_TERM`). */
   after?: (p: {
     color: V3;
@@ -152,12 +179,16 @@ export class RallySunLightNode extends DirectionalLightNode {
     const color = vec3(lightColor).toVar('wsSunLight') as unknown as V3 & {
       mulAssign(v: unknown): void;
     };
-    color.mulAssign(cloudShadow(wp));
-    If(ws.dryN.greaterThan(0), () => {
-      color.mulAssign(float(1).sub(roofAt(wp, float(1))));
-    });
-    // (the hills' baked shadows go over the maps too: a ridge outside a map's box casts into neither)
-    color.mulAssign(terrainLight(wp).x);
+    const { world } = hooks;
+    if (world) color.mulAssign(world.sun);
+    else {
+      color.mulAssign(cloudShadow(wp));
+      If(ws.dryN.greaterThan(0), () => {
+        color.mulAssign(float(1).sub(roofAt(wp, float(1))));
+      });
+      // (the hills' baked shadows go over the maps too: a ridge outside a map's box casts into neither)
+      color.mulAssign(terrainLight(wp).x);
+    }
     const sun = vec3(color).toVar('wsSunC') as unknown as V3;
     if (hooks.self) {
       const s = hooks.self();
@@ -179,9 +210,13 @@ export class RallySunLightNode extends DirectionalLightNode {
       const c = coord.xyz as unknown as V3;
       const near = nearWeight(c, wp, float(0)).toVar('wsNearW');
       const far = vec2(1, 0).toVar('wsFarV');
-      If(nearWeight(c, wp, float(1)).lessThan(1), () => {
-        far.assign(farSun(hooks.shadowAt ?? wp, normalWorld as unknown as V3));
-      });
+      if (world) far.x.assign(world.far);
+      else
+        If(nearWeight(c, wp, float(1)).lessThan(1), () => {
+          far.assign(
+            farSun(hooks.shadowAt ?? wp, normalWorld as unknown as V3),
+          );
+        });
       seen.assign(mix(far.x, float(self.shadowNode as unknown as F), near));
       covered = max(near, far.y) as F;
     }
@@ -357,6 +392,38 @@ export const skyOf = new WeakMap<
 /** Share of the crowns' cut the sky grid's probes make themselves (`SKY_GRID_FLOOR`). */
 const GRID_FLOOR = 0.85;
 
+/** How much of a stand of trees is round a point (0..1). */
+function standAt(wp: V3): F {
+  const u = wp.xz.sub(ws.canopyMap.xy).mul(ws.canopyMap.zw).toVar();
+  const inside = ws.canopyMap.z
+    .greaterThan(0)
+    .and(u.x.greaterThan(0))
+    .and(u.y.greaterThan(0))
+    .and(u.x.lessThan(1))
+    .and(u.y.lessThan(1));
+  const cover = worldMaps.canopy.sample(u).level(float(3)) as unknown as V4;
+  return inside.select(smoothstep(0.15, 0.85, cover.g), 0) as unknown as F;
+}
+
+/** What the baked ground shade (engine/ground-ao.ts) leaves of the sky's light, looked up at `xz`. */
+function groundShade(wp: V3, xz: V2, ground: boolean): F {
+  const out = float(1).toVar();
+  If(ws.groundAOMap.w.notEqual(0), () => {
+    const u = xz.sub(ws.groundAOMap.xy).mul(ws.groundAOMap.z).toVar();
+    const e = u.mul(2).sub(1).abs();
+    const k = float(1)
+      .sub(smoothstep(0.75, 0.95, max(e.x, e.y)))
+      .toVar();
+    If(k.greaterThan(0), () => {
+      const t = worldMaps.groundAO.sample(u).level(float(0)) as unknown as V4;
+      if (!ground)
+        k.mulAssign(float(1).sub(smoothstep(0.05, 0.6, wp.y.sub(t.g))));
+      out.assign(mix(1, t.r, ws.groundAOMap.w.abs().mul(k)));
+    });
+  });
+  return out as unknown as F;
+}
+
 /** The sky light a place gets: hills, woods, the things round it, roofs (`lightsEnd`). */
 function indirectTerms(b: NodeBuilder, node: NodeMaterial): void {
   const defs = definesOf(node);
@@ -364,6 +431,19 @@ function indirectTerms(b: NodeBuilder, node: NodeMaterial): void {
   const wp = positionWorld as unknown as V3;
   const share = gridShare(b);
   const ground = 'RALLY_GROUND' in defs;
+  const world = sunHooks.get(node)?.world;
+  if (world) {
+    const open = float(1).sub(
+      world.stand.mul(mix(ws.skyVis.y, ws.skyVis.z, saturate(normalWorld.y))),
+    );
+    const vis = hasProbe(b)
+      ? ws.skyVis.x
+          .greaterThan(0)
+          .select(mix(world.hills.mul(open), 1, share).mul(ws.skyVis.w), 1)
+      : float(1);
+    scale(light.indirectDiffuse, vis.mul(world.low));
+    return;
+  }
   if (ground) {
     const px = pixelOf(wp.xz as unknown as V2);
     scale(light.indirectDiffuse, mix(terrainLight(wp).y, 1, share));
@@ -390,24 +470,13 @@ function indirectTerms(b: NodeBuilder, node: NodeMaterial): void {
     If(ws.skyVis.x.greaterThan(0), () => {
       If(share.lessThan(0.999), () => {
         vis.assign(terrainLight(wp).y);
-        const u = wp.xz.sub(ws.canopyMap.xy).mul(ws.canopyMap.zw).toVar();
-        const inside = ws.canopyMap.z
-          .greaterThan(0)
-          .and(u.x.greaterThan(0))
-          .and(u.y.greaterThan(0))
-          .and(u.x.lessThan(1))
-          .and(u.y.lessThan(1));
-        If(inside, () => {
-          const cover = worldMaps.canopy
-            .sample(u)
-            .level(float(3)) as unknown as V4;
-          const stand = smoothstep(0.15, 0.85, cover.g);
-          vis.mulAssign(
-            float(1).sub(
-              stand.mul(mix(ws.skyVis.y, ws.skyVis.z, saturate(normalWorld.y))),
+        vis.mulAssign(
+          float(1).sub(
+            standAt(wp).mul(
+              mix(ws.skyVis.y, ws.skyVis.z, saturate(normalWorld.y)),
             ),
-          );
-        });
+          ),
+        );
         vis.assign(mix(vis, 1, share));
       });
       if (
@@ -423,30 +492,20 @@ function indirectTerms(b: NodeBuilder, node: NodeMaterial): void {
     const at = ground
       ? wp.xz
       : wp.xz.add((normalWorld as unknown as V3).xz.mul(0.25));
-    const u = at.sub(ws.groundAOMap.xy).mul(ws.groundAOMap.z).toVar();
-    const e = u.mul(2).sub(1).abs();
-    const k = float(1)
-      .sub(smoothstep(0.75, 0.95, max(e.x, e.y)))
-      .toVar();
-    If(k.greaterThan(0), () => {
-      const t = worldMaps.groundAO.sample(u).level(float(0)) as unknown as V4;
-      if (!ground)
-        k.mulAssign(float(1).sub(smoothstep(0.05, 0.6, wp.y.sub(t.g))));
-      const v = mix(1, t.r, ws.groundAOMap.w.abs().mul(k)).toVar();
-      scale(light.indirectDiffuse, v);
-      scale(light.indirectSpecular, mix(1, v, 0.5));
-      // `?groundao=-1`: the occlusion alone, grey.
-      if (GROUND_AO_STRENGTH < 0) {
-        for (const part of [
-          light.directDiffuse,
-          light.directSpecular,
-          light.indirectSpecular,
-        ])
-          scale(part, float(0));
-        scale(light.indirectDiffuse, float(0));
-        light.indirectDiffuse.addAssign(v.mul(0.25));
-      }
-    });
+    const v = groundShade(wp, at as unknown as V2, ground).toVar();
+    scale(light.indirectDiffuse, v);
+    scale(light.indirectSpecular, mix(1, v, 0.5));
+    // `?groundao=-1`: the occlusion alone, grey.
+    if (GROUND_AO_STRENGTH < 0) {
+      for (const part of [
+        light.directDiffuse,
+        light.directSpecular,
+        light.indirectSpecular,
+      ])
+        scale(part, float(0));
+      scale(light.indirectDiffuse, float(0));
+      light.indirectDiffuse.addAssign(v.mul(0.25));
+    }
   });
   If(ws.dryN.greaterThan(0), () => {
     const roof = roofAt(wp, float(0)).toVar();

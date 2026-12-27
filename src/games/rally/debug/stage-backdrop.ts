@@ -156,6 +156,9 @@ export class StageBackdrop {
         seasonMonth(environment, season),
       ),
       renderer,
+      undefined,
+      undefined,
+      quality.fineTrees,
     );
     const trees = createTrees(
       world,

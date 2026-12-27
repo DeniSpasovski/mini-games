@@ -5,7 +5,8 @@
  * - `trees`: TREE_ROWS vec4 a place, written as its scatter chunk streams in: foot xyz + scale (0 = empty); rotation
  *   quaternion; hue, value, wind phase, variant id x 4 + flags (ROADSIDE, HIDDEN).
  * - `shapes`: SHAPE_ROWS vec4 a variant, for good: sphere centre height + radius, crown half height, height; crown
- *   centre + radius; the part of an impostor's frame it fills; whose impostor it uses (rows 0-2 of that one place it).
+ *   centre + radius; the part of an impostor's frame it fills; whose impostor it uses (rows 0-2 of that one place it),
+ *   far sprite share to the plain shape's (TreeVariantInfo.farShare), near sprite share.
  * - `rules`: RULE_ROWS vec4 a variant: LOD0 / LOD1 / thinning thresholds + hysteresis; fade time, where its lists start,
  *   how many trees it has, where its shadow lists start.
  * - `state`: 1 vec4 a place, the GPU's own: packed levels, fade, sprite keep share, wind gust.
@@ -44,3 +45,8 @@ export const INCOMING = 2;
 
 /** Places an entry can name (24 bits). */
 export const MAX_TREES = 1 << 24;
+
+/** The near sprites' depth goes in after the backdrop and before everything else (trees/draw.ts). */
+export const PREPASS_ORDER = -0.25;
+/** Far crowns and impostors come after the ground (world/terrain-renderer.ts GROUND_ORDER): a hill hides most of them. */
+export const FAR_ORDER = 60;

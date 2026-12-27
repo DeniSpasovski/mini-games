@@ -27,12 +27,16 @@ import {
   coverageMips,
   IMPOSTOR_LAYERS,
   impostorMaterial,
+  dropHandedOver,
+  handOverSprites,
   primeSpriteTextures,
   spriteMaterial,
   spriteTextures,
   type MipLevel,
 } from './materials';
 import type { Crown, MeshData, SpriteData, VariantMeshes } from './mesh';
+import { fineOf, kindOf, kindsOf } from './refine';
+import type { Country } from '../maps/shared/types';
 import { allSeasons, seasonal, seasonOf } from './seasons';
 import {
   getSpecies,
@@ -61,12 +65,18 @@ import type {
   GenerateRequest,
   PingRequest,
 } from './worker';
+import { canCompute } from '../../../shared/gpu/renderer';
 import { WorkerPool, workerCount } from '../../../shared/worker-pool';
 import { LEAF_STYLES, type LeafStyle } from './leaftex';
 import { photoAtlas, photoUrls } from './leafphoto';
 import { meshBuffers } from './mesh';
 import { crownProxy, quadSprites } from './proxy';
 import type { TreeLoadStats } from './stats';
+
+/** `?trees=plain`: the shapes the WebGL renderer has, to compare. */
+const FINE =
+  typeof location === 'undefined' ||
+  new URLSearchParams(location.search).get('trees') !== 'plain';
 
 type Timed = GeneratedVariant & { ms: number };
 
@@ -315,6 +325,8 @@ class Generator {
 }
 
 export class TreeLibrary {
+  /** Loads under way: their bakes read the leaf atlases (`release`). */
+  private static loading = 0;
   private variants = new Map<string, LoadedVariant[]>();
   /** Every variant's impostor: one texture array, one material (one draw for all impostors, trees/draw.ts). */
   impostors: {
@@ -354,26 +366,38 @@ export class TreeLibrary {
     return [...out];
   }
 
-  /** Load every variant of `species`; `report` gets 0..1 progress, `layers` is the most texture layers the far pictures may take. */
+  /**
+   * Load every variant of `species`; `report` gets 0..1 progress, `layers` is the most texture layers the far pictures may
+   * take. `fine`: the fine shapes, where the renderer draws near trees a piece at a time (trees/gpu/);
+   * `country`: the map's, for the species that are another tree there (trees/refine.ts `kindOf`).
+   */
   static async load(
     species: SpeciesDef[],
     renderer: WebGLRenderer,
     report: (f: number) => void = () => {},
     layers = Infinity,
+    fine = true,
+    country?: Country,
   ): Promise<TreeLibrary> {
+    const finer = fine && FINE && canCompute(renderer);
     const lib = new TreeLibrary();
     const st = lib.stats;
     const t0 = performance.now();
     const gen = new Generator();
+    const jobs = species.flatMap((def) =>
+      variantsOf(def).map((i) => ({
+        def: finer ? fineOf(def, kindOf(def, i, country)) : def,
+        i,
+      })),
+    );
+    TreeLibrary.loading++;
+    dropHandedOver();
     // The leaf atlases are made beside the variants (the pool's workers take them first).
     const atlases = gen.atlases([
-      ...new Set(species.map((def) => def.foliage.leaf)),
+      ...new Set(jobs.map(({ def }) => def.foliage.leaf)),
     ]);
     // The bark scans decode meanwhile: an impostor baked before would keep the placeholder grey in the disk cache.
     const barks = barkReady(species.map(barkKind));
-    const jobs = species.flatMap((def) =>
-      variantsOf(def).map((i) => ({ def, i })),
-    );
     let done = 0;
     // Cache reads (with their impostors' mip chains) / generation run in the workers, in parallel; baking (GPU)
     // one after another once all are in.
@@ -454,6 +478,7 @@ export class TreeLibrary {
       v.id = id++;
     });
     endBake();
+    TreeLibrary.loading--;
     await Promise.all(baked);
     if (allPixels.length) {
       const atlas = impostorArray(renderer, allPixels, chains);
@@ -469,21 +494,23 @@ export class TreeLibrary {
     }
     // Shared bark (colour + normal tile) / leaf textures (RGBA8 + mips).
     const texels = new Map<string, number>();
-    for (const def of species) {
+    for (const { def } of jobs) {
       const [w, h] = barkTileSize(barkKind(def));
       texels.set(`bark:${barkKind(def)}`, w * h * 2);
       texels.set(`leaf:${def.foliage.kind}`, 256 * 128);
     }
     for (const n of texels.values()) st.gpuBytes += Math.round((n * 4 * 4) / 3);
     st.totalMs = performance.now() - t0;
-    // The other seasons' variants stay cached.
+    // The other seasons' variants stay cached, plain and fine.
     for (const def of species)
       void pruneCached(
         def.name,
         new Set(
-          allSeasons(def).flatMap((d) =>
-            variantsOf(d).map((i) => cacheKey(d, variantSeed(d, i))),
-          ),
+          allSeasons(def)
+            .flatMap((d) => [d, ...kindsOf(d).map((k) => fineOf(d, k))])
+            .flatMap((d) =>
+              variantsOf(d).map((i) => cacheKey(d, variantSeed(d, i))),
+            ),
         ),
       );
     // Leaf atlases of an older generator version.
@@ -518,6 +545,7 @@ export class TreeLibrary {
           { geometry: sprites, map: tex.albedo, normalMap: tex.normal },
         ],
         info.sphere,
+        !!def.fine,
       );
     // Materials are shared per bark / foliage kind; created here so they exist before the first frame.
     barkMaterial(barkKind(def));
@@ -551,6 +579,18 @@ export class TreeLibrary {
 
   all(): LoadedVariant[] {
     return [...this.variants.values()].flat();
+  }
+
+  /** Lets the shapes and leaf pixels go, once `renderer` has its own copy (trees/gpu/forest.ts): what a variant is stays. */
+  release(renderer: WebGLRenderer): void {
+    const none = new BufferGeometry();
+    for (const v of this.all()) {
+      if (!TreeLibrary.loading && v.spriteCount)
+        handOverSprites(renderer, v.def.foliage.leaf);
+      v.levels = [];
+      v.sprites = v.quads = none;
+      v.proxy = null;
+    }
   }
 
   dispose(): void {

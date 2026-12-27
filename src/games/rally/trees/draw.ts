@@ -854,6 +854,9 @@ export class TreeRenderer {
     this.lastFocus.set(Infinity, 0, 0);
   }
 
+  /** Share of the canvas's height the picture is drawn at (WebGPU: trees/gpu/pieces.ts picks its detail by pixels). */
+  setViewScale(_scale: number): void {}
+
   /** The batching job's time per frame (ms): the game shares a frame budget out (cheap, unlike `setOptions`). */
   setJobBudget(ms: number): void {
     this.opts.budgetMs = ms;
