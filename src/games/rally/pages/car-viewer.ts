@@ -97,7 +97,7 @@ const DEFAULTS = {
   weather: 'dry',
   /** Where the car stands (`debug/stage-backdrop.ts`): studio grass, or a short road of a stage surface with trees. */
   backdrop: 'studio',
-  /** Season of the backdrop's trees. */
+  /** Season of the grass and the backdrop's trees. */
   season: DEFAULT_SEASON as Season,
   /** Backdrop trees shown. */
   trees: true,
@@ -379,17 +379,17 @@ sceneSec.select(
     reload();
   },
 );
+state.season = paramOneOf(state.season, SEASONS, DEFAULT_SEASON);
+sceneSec.select(
+  'Season',
+  state.season,
+  SEASONS.map((v) => ({ value: v, label: SEASON_LABELS[v] })),
+  (v) => {
+    state.season = v as Season;
+    reload();
+  },
+);
 if (spot.surface) {
-  state.season = paramOneOf(state.season, SEASONS, DEFAULT_SEASON);
-  sceneSec.select(
-    'Season',
-    state.season,
-    SEASONS.map((v) => ({ value: v, label: SEASON_LABELS[v] })),
-    (v) => {
-      state.season = v as Season;
-      reload();
-    },
-  );
   sceneSec.checkbox('Trees', state.trees, (v) => {
     state.trees = v;
     sync();
@@ -399,7 +399,7 @@ if (spot.surface) {
 const reloaders = [
   ...(weathers.length > 1 ? ['weather'] : []),
   'backdrop',
-  ...(spot.surface ? ['season'] : []),
+  'season',
 ];
 sceneSec.note(
   `Changing ${reloaders.slice(0, -1).join(', ')}${reloaders.length > 1 ? ' or ' : ''}${reloaders[reloaders.length - 1]} reloads the page.`,
