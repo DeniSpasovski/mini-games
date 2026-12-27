@@ -358,7 +358,8 @@ export class GpuPostFx implements PostEffects {
           (this.real?.composite(lit, whole as unknown as V2) ??
             lit) as unknown as typeof c
         ).mul(u.weight),
-        1,
+        // (below 0 = rain: `markFresh`)
+        small ? min(scene.sample(uv).level(0).a, 1) : 1,
       );
     })();
 

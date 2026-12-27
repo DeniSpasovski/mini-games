@@ -1,8 +1,15 @@
 import {
+  CustomBlending,
   type Material,
+  NormalBlending,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   type PointsMaterial,
+  ReverseSubtractEquation,
   type ShaderMaterial,
+  SrcAlphaFactor,
   type Texture,
+  ZeroFactor,
 } from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import {
@@ -246,6 +253,26 @@ export function beam(src: ShaderMaterial): NodeMaterial {
 
 // --- rain (game/rain.ts) --------------------------------------------------------------------
 
+/**
+ * The rain's materials. While the scene is drawn for the anti-aliasing over time they leave minus their cover in the
+ * picture's alpha (`markFresh`), which nothing else does: a streak is somewhere else in the next frame, blended with the
+ * frames before it would fade to a tenth.
+ */
+const falling = new Set<NodeMaterial>();
+function fresh(m: NodeMaterial): NodeMaterial {
+  m.blendSrc = SrcAlphaFactor;
+  m.blendDst = OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha = OneFactor;
+  m.blendDstAlpha = ZeroFactor;
+  m.blendEquationAlpha = ReverseSubtractEquation;
+  falling.add(m);
+  m.addEventListener('dispose', () => falling.delete(m));
+  return m;
+}
+export function markFresh(on: boolean): void {
+  for (const m of falling) m.blending = on ? CustomBlending : NormalBlending;
+}
+
 export function rainDrops(src: ShaderMaterial): NodeMaterial {
   const u = uniforms(src);
   const m = shell(src);
@@ -328,7 +355,7 @@ export function rainDrops(src: ShaderMaterial): NodeMaterial {
       a.mul(vBeam.mul(2).add(1)),
     );
   })();
-  return m;
+  return fresh(m);
 }
 
 export function rainCurtain(src: ShaderMaterial): NodeMaterial {
@@ -389,7 +416,7 @@ export function rainCurtain(src: ShaderMaterial): NodeMaterial {
     Discard(a.lessThan(0.002));
     return vec4(u.v3('uColor'), a);
   })();
-  return m;
+  return fresh(m);
 }
 
 // --- night skies (engine/night.ts, engine/night-sky/real-sky.ts) ------------------------------

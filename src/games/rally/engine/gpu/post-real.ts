@@ -50,6 +50,7 @@ import {
 } from 'three/tsl';
 import { gradientNoise } from '../../../../shared/gpu/hooks';
 import type { RealFx } from '../real-fx';
+import { markFresh } from './effects';
 import { own, ScreenPass } from './pass';
 import type { DepthView } from './post-ao';
 import { mapFor } from './post-motion';
@@ -264,6 +265,7 @@ export class RealPasses {
     this.kept.copy(camera.projectionMatrix);
     this.keptInverse.copy(camera.projectionMatrixInverse);
     if (!this.temporal) return;
+    markFresh(true);
     const [x, y] = JITTER[this.frame % JITTER.length];
     const e = camera.projectionMatrix.elements;
     // (+x moves the picture left, +y down: a pixel shows what lies this far from its middle)
@@ -275,6 +277,7 @@ export class RealPasses {
 
   /** The camera as it was before `jitter`. */
   still(camera: PerspectiveCamera): void {
+    markFresh(false);
     camera.projectionMatrix.copy(this.kept);
     camera.projectionMatrixInverse.copy(this.keptInverse);
   }
@@ -806,7 +809,11 @@ export class RealPasses {
           const share = mix(0.1, 0.25, clamp(moved.div(30), 0, 1)).mul(
             clamp(near, 0.25, 1),
           );
-          out.assign(mix(wide, mix(cur, held, share.oneMinus()), same));
+          // Rain is new in every frame (`markFresh`).
+          const rain = clamp(now.load(ivec2(base)).a.mul(-8), 0, 0.9);
+          out.assign(
+            mix(wide, mix(cur, held, max(share, rain).oneMinus()), same),
+          );
         });
         const light = max(fromYc(out as unknown as V3), vec3(0)).toVar();
         return vec4(
