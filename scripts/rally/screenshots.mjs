@@ -12,9 +12,9 @@
  * `--manifest <file>` takes another list (scripts/rally/verify.mjs uses it), `--report <file.json>` writes per picture the console errors, draw calls and
  * triangles of one frame and the stage load time.
  * Options: `--settle <s>` (seconds to let trees stream in before each picture, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
- * repo's files, for a trial), `--quality high|medium|low`, `--renderer webgpu|webgl` (default `webgpu`, as players get it).
- * Headless Chromium with the software GPU (webgpu-canvas.mjs): with WebGPU a stage takes 5-30 minutes to load and draw its
- * first frame, with WebGL 1-2 minutes. `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
+ * repo's files, for a trial), `--quality high|medium|low`, `--renderer webgl|webgpu` (default `webgl`; `webgpu` is
+ * what players get, with its own trees, but the software GPU takes 10 minutes or more a picture, over 30 on a big city map).
+ * Headless Chromium with the software GPU (webgpu-canvas.mjs; with WebGL a stage loads in 1-2 minutes). `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
  * Entries with the same stage, car, season, time and weather share one page load. Each play picture is the game canvas
  * (no HUD) rendered at 1536x864 after the streaming has settled; the car is dropped on the road at `spawn` (free drive,
  * no clock) and the camera is the game's chase camera unless `cam` says otherwise:
@@ -43,7 +43,7 @@ const opt = (name, def) => {
 const base = opt('base', 'http://localhost:3000').replace(/\/$/, '');
 const outDir = opt('out');
 const quality = opt('quality', 'high');
-const renderer = opt('renderer', 'webgpu');
+const renderer = opt('renderer', 'webgl');
 // Seconds of real time to let trees and terrain stream in before each picture (a short wait left the Petralica forest out).
 const settleSeconds = Number(opt('settle', '60'));
 const only = opt('only')?.split(',');
@@ -138,7 +138,7 @@ async function playGroup(group) {
   for (const e of group) {
     console.log(`${e.id}`);
     const data = await page.evaluate(
-      async ({ view, settle }) => {
+      async ({ view, settle, count }) => {
         const g = window.__rally;
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         if (view.spawn !== 'start') {
@@ -250,16 +250,21 @@ async function playGroup(group) {
         g.frame(0.05);
         await wait(500);
         // One frame's cost: count over every pass of it (the renderer resets its counters on each render call).
-        const info = g.renderer.info;
-        info.autoReset = false;
-        info.reset();
-        g.frame(0);
-        const cost = {
-          // (WebGPU counts `calls` since the page's start, a picture's in `drawCalls`)
-          calls: info.render?.drawCalls ?? info.render?.calls ?? null,
-          triangles: info.render?.triangles ?? null,
-        };
-        info.autoReset = true;
+        // A WebGL canvas is also only readable in the task that drew it, so this frame is its picture; WebGPU is read back
+        // from a texture and skips it without --report (a frame takes minutes on the software GPU).
+        let cost = null;
+        if (count || !g.renderer.isWebGPURenderer) {
+          const info = g.renderer.info;
+          info.autoReset = false;
+          info.reset();
+          g.frame(0);
+          cost = {
+            // (WebGPU counts `calls` since the page's start, a picture's in `drawCalls`)
+            calls: info.render?.drawCalls ?? info.render?.calls ?? null,
+            triangles: info.render?.triangles ?? null,
+          };
+          info.autoReset = true;
+        }
         const shot = await window.__frame(g.renderer.domElement);
         const out = {
           cost,
@@ -291,7 +296,7 @@ async function playGroup(group) {
         }
         return out;
       },
-      { view: e, settle: settleSeconds },
+      { view: e, settle: settleSeconds, count: !!reportFile },
     );
     save(e.file, data.full);
     report.push({

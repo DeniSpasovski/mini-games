@@ -11,8 +11,7 @@
  *                                                                 against another build (a checkout of main on port 3001)
  *
  * Options: `--base <url>` (default http://localhost:3000), `--out <dir>` (default `.verify/`, git-ignored), `--settle <s>`
- * (default 20; a README picture uses 60), `--quality high|medium|low`, `--renderer webgl|webgpu` (default `webgl`:
- * WebGPU is many times slower on the software GPU). Exit code 1 when the changed side logged a console
+ * (default 20; a README picture uses 60), `--quality high|medium|low`. Exit code 1 when the changed side logged a console
  * error. Output: `<out>/after/<spot>.jpg`, `<out>/before/<spot>.jpg`, `<out>/compare-<spot>.jpg`, `<out>/summary.md`.
  * The pictures and the sheet are for the PR thread, not for the repo. Pictures come from `scripts/rally/screenshots.mjs`
  * (headless Chromium, software GPU: a stage loads in minutes; PLAYWRIGHT_MODULE / CHROMIUM_PATH as there).
@@ -75,7 +74,6 @@ function take(side, url) {
       path.join(here, 'screenshots.mjs'),
       ...['--manifest', manifest, '--base', url, '--out', dir],
       ...['--settle', settle, '--quality', quality, '--report', report],
-      ...['--renderer', opt('renderer', 'webgl')],
     ],
     { stdio: 'inherit' },
   );
