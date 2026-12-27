@@ -30,6 +30,8 @@ export interface KaboomSettings {
   level: LevelId;
   rounds: RoundCount;
   volume: number;
+  /** The band's loop; its stingers and the fuse always play. */
+  music: boolean;
   quality: QualitySetting;
   /** `follow` = a closer view that follows you (default), `full` = the whole arena when it fits. */
   camera: CameraSetting;
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: KaboomSettings = {
   level: DEFAULT_LEVEL,
   rounds: 3,
   volume: 0.7,
+  music: true,
   quality: 'auto',
   camera: 'follow',
 };
@@ -92,6 +95,7 @@ export function sanitizeSettings(raw: unknown): KaboomSettings {
       typeof o.volume === 'number' && Number.isFinite(o.volume)
         ? Math.min(1, Math.max(0, o.volume))
         : d.volume,
+    music: typeof o.music === 'boolean' ? o.music : d.music,
     quality: oneOf(o.quality, QUALITIES, d.quality),
     camera: oneOf(o.camera, CAMERAS, d.camera),
   };

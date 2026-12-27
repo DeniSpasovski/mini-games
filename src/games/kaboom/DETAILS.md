@@ -238,27 +238,37 @@ the background. While the human is out and the round is still on, the sim runs a
   recolours in place (`Sim.setTeamColor`); only another arena size rebuilds the scene.
 - **Menus** (`game/menu.ts`): welcome, setup (one live critter turning on a stage in the team colour with arrows to flip through: `render/critter-preview.ts`,
   its own small renderer while the card is up, a portrait without WebGL; team colour, arena, bots 1-7 limited by the arena, bot skill, rounds), how
-  to play, about (creator and the Poly Haven credit, text from `shared/about.ts`), options (volume, graphics: Auto / Low / High, reloads), pause, match results. An **All games** button appears when
+  to play, about (creator and the Poly Haven credit, text from `shared/about.ts`), options (volume, music, graphics: Auto / Low / High, reloads), pause, match results. An **All games** button appears when
   `portalUrl()` is not null.
 - **HUD** (`game/hud.ts`): a chip per player (portrait, team colour, round wins, out), timer (blinks in sudden death), round,
   pause, TNT stock and blast level as dynamite icons, centre banners; it only touches the DOM when something changes.
 - **Input** (`game/input.ts`, maths in `input-map.ts`): WASD / arrows + Space / Enter / E, a gamepad (left stick / d-pad +
   A), and on touch a floating stick anywhere + a big TNT button on the right. Placing is edge-triggered (one press = one TNT).
 - **Audio** (`game/audio.ts`): designed samples with a small synth fallback; silent with `?mute=1` (no context, no downloads).
-  - **Direction: toy-box slapstick in one key, the crowd as the room** (pillars and per-event palette: [SOUND-DIRECTION.md](SOUND-DIRECTION.md)).
-    Every sound has a cartoon gesture, pitched sounds sit in C major pentatonic, and the bowl's fans murmur and react.
-  - Sounds: `assets/audio/*.ogg` (about 460 KB, mono Vorbis), synthesised by `scripts/kaboom/bake-sfx.py` (no source files, seeded).
-    Fetched and decoded after the first gesture (`Sfx.unlock`); a sound whose file is not decoded (yet) plays its synth instead.
-  - Blasts: at most 4 voices, blasts within 50 ms merge (`MAX_BLAST_VOICES`, `BLAST_MERGE_S`). Louder and lower with arm length and
-    nearness to the player (`setListener`); a chain link adds a wood pop one scale step up (`CHAIN_SCALE`, `CHAIN_POP_S` apart), so a
-    chain is a rising run. A limiter on the master keeps merged blasts loud without clipping; a short convolver tail per level (`BLAST_WET`).
-  - Crowd: `crowd_bed` loops under every level, swelling with `excitement` (blasts, KOs; cools in a few seconds); reactions, each
-    throttled (`CROWD_GAP`): "ooh" on a big or merged blast, cheer on a KO and a win, groan on a loss, "hey!" on GO.
-  - Variants (`boom` x3, `crate` x3, `thud` x2) are random with +-6 % pitch; tuned sounds (count, go, pickup, win, lose, pops) keep exact pitch.
-  - Beds: a filtered-noise bed per level (`BED`: quarry wind, valley leaves, sea swell) plus synth birds / gulls; everything fades out
-    when `ambient` stops being called (pause). The sudden-death siren is still synth.
+  - **Direction: the Bowl Band** (theme, players, fuse, voices, blast recipe, mix: [SOUND-DIRECTION.md](SOUND-DIRECTION.md)).
+  - Sounds: `assets/audio/*.ogg` (mono Vorbis), synthesised by `scripts/kaboom/bake-sfx.py` (no source files, seeded, reproducible),
+    each levelled to one loudness; the script prints every sound's loudness and band split.
+    Fetched and decoded after the first gesture (`Sfx.unlock`); a sound whose file is not decoded (yet) plays its synth instead
+    (music, fuse and voices have none: they stay silent).
+  - Mix: one dB table (`MIX`); blasts go straight to the master, everything else through a duck bus that a blast pulls down
+    (`DUCK_DB`); master = volume x `MAKEUP` -> limiter -> `OUTPUT_TRIM_DB`. Synth fallbacks are scaled back by `MAKEUP`.
+  - Blasts: at most 4 voices; blasts within 50 ms raise the playing voice (`MAX_BLAST_VOICES`, `BLAST_MERGE_S`). Louder and lower with
+    arm length and nearness to the player (`setListener`); a chain link adds a "pomp" one scale step up (`CHAIN_SCALE`,
+    `CHAIN_POP_S` apart), so a chain is a rising run. A short convolver tail per level (`BLAST_WET`).
+  - Music (`Sfx.band`, called every frame with `KaboomGame.bandScene`): four stems that start together and loop in step; `BAND` holds
+    their levels per scene. It waits for a stinger's end (`stingerEnd`), rests in the count and after a round, and goes on from the
+    same bar after a pause. Options -> Music turns the loop off (`settings.music`); stingers and the fuse stay.
+  - Fuse (`Sfx.fuses`, every frame; maths in `game/fuse-beat.ts`): one sizzle loop and one tick voice for all TNT, read from the live
+    fuses, so a TNT set off early stops at once.
+  - Voices: `<critter>_ko`, `_win`, `_up`; at most 3 KO yelps at once. Other players' small sounds fade with distance (`nearness`).
+  - Crowd: `crowd_bed` loops under every level, swelling with `excitement` (blasts, KOs; cools in a few seconds), which also brings in
+    the clapping stem; reactions are throttled (`CROWD_GAP`): "ooh" on a big or merged blast or a draw, cheer on a KO and a win, groan on a
+    loss, "hey!" on GO.
+  - Menu (`Sfx.quiet`): the bot match behind it only plays blasts, crates and falls, `MENU_WORLD_DB` down.
+  - Beds: a filtered-noise bed per level (`BED`: quarry wind, valley leaves, sea swell) plus synth birds / gulls.
+  - Silence: `rest` (pause, loading) fades every loop; a hidden page suspends the context (`sleep` / `wake`).
   - Camera shake (`render/fx/shake.ts`): blast size x nearness to the camera target, about 0.25 s, capped, none under `prefers-reduced-motion`.
-- **Settings / stats** (`game/settings.ts`, `storage.ts`): last setup, volume, quality and win counts in localStorage
+- **Settings / stats** (`game/settings.ts`, `storage.ts`): last setup, volume, music, quality and win counts in localStorage
   (`kaboom.settings`, `kaboom.stats`), every access in try / catch with an in-memory fallback.
 - **Analytics**: `level_start` / `level_end` (see the root `DETAILS.md`); none for autopilot (`bot=1`) or fixed-seed (`seed=`) runs.
 - **URL params** (play): any of `play=1`, `size=s|m|l`, `bots=1-7`, `difficulty=easy|normal|hard`, `rounds=1|3|5`, `critter=<id>`
@@ -297,7 +307,7 @@ What usually kills FPS in these games, and our rule for each:
 | Hitch at a round change               | A new round builds a new `Arena`, but its geometry (`themes/cache.ts`) and the sun (with its 2048 shadow map) are shared module-level, so it costs well under a millisecond.                                                                                   |
 | Draw calls                            | Arena ~12 (incl. the contact patches), crowd 2 (sprites + flags), crew bodies (one each) + 3 shared (hats / vests / boots) + the team rings + the you-arrow, TNT 4, power-ups 2 (+ plinths and glows while any lie out), blob shadows 1, FX 10 (budget below). |
 | Garbage collection                    | Sim state in preallocated typed arrays; events are pooled objects in a reused array; render code allocates nothing per frame.                                                                                                                                  |
-| Audio                                 | Max 4 blast voices; blasts within 50 ms merge; about 460 KB of samples, loaded after the first gesture.                                                                                                                                                        |
+| Audio                                 | Max 4 blast voices; blasts within 50 ms merge; one fuse voice for all TNT; loops only get a new level when it moves; samples loaded after the first gesture.                                                                                                   |
 
 **Budgets**: draw calls <= 60, frame <= 4 ms on desktop / <= 12 ms on a mid phone in the stress scenes, sim tick worst case
 < 0.5 ms. Checked by the bench page (`__kaboomBench.run(scene, frames)`: avg / p95 / worst, sim time, draw calls, slowest
@@ -322,7 +332,7 @@ src/games/kaboom/
            themes/ theme.ts index.ts cache.ts quarry.ts valley.ts sea.ts
            gpu/ materials.ts toon.ts sea.ts fx.ts (the materials on WebGPU: root `DETAILS.md` "WebGPU")
            fx/ glow-grid.ts puff-atlas.ts particles.ts flames.ts word-burst.ts shake.ts fx.ts
-  game/    kaboom-game.ts levels.ts menu.ts hud.ts icons.ts input.ts input-map.ts audio.ts settings.ts storage.ts dom.ts ios.ts
+  game/    kaboom-game.ts levels.ts menu.ts hud.ts icons.ts input.ts input-map.ts audio.ts fuse-beat.ts settings.ts storage.ts dom.ts ios.ts
            kaboom.css ui-tokens.css
   debug/   viewer-shell.ts
   pages/   play.ts map-viewer.ts crew-viewer.ts bench.ts

@@ -81,6 +81,7 @@ export interface MenuApi {
   /** The bot count or the team colour changed: fly bots in / out and recolour the match behind the menu (no rebuild). */
   onLineup(): void;
   onVolume(v: number): void;
+  onMusic(on: boolean): void;
   /** The quality tier changed: it needs a new renderer, so the game reloads the page. */
   onQuality(q: QualitySetting): void;
   /** The camera view changed in the options (the game applies it right away). */
@@ -535,7 +536,7 @@ export class Menu {
       version: VERSION,
       description:
         'A party game for you and up to seven bots. A crew of chubby animal demolition workers is dropped into an arena with a cheering crowd: light the fuse, watch the band count 3, 2, 1, blast the crates and be the last critter standing. A tilted 3D arena, three arena sizes, bots in three skill levels, and chain reactions that stay smooth.',
-      assets: `The critters, arenas, effects and sounds are made in code. Environment light and textures from ${POLY_HAVEN_HTML}, CC0.`,
+      assets: `The critters, arenas, effects, sounds and music are made in code. Environment light and textures from ${POLY_HAVEN_HTML}, CC0.`,
       builtWith: [
         { label: 'three.js', note: 'rendering, MIT' },
         {
@@ -570,7 +571,20 @@ export class Menu {
     vol.addEventListener('change', () => this.api.onSettings());
     const volRow = el('div', 'kb-row');
     volRow.append(el('span', 'kb-rowlabel', 'Volume'), vol);
-    card.append(volRow);
+    card.append(
+      volRow,
+      this.segRow(
+        'Music',
+        ['on', 'off'],
+        s.music ? 'on' : 'off',
+        (v) => {
+          s.music = v === 'on';
+          this.api.onMusic(s.music);
+          this.api.onSettings();
+        },
+        title,
+      ),
+    );
     card.append(
       this.segRow(
         'Camera',

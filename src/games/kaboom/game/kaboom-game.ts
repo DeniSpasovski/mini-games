@@ -31,7 +31,7 @@ import type {
   SimEvent,
 } from '../sim/types';
 import manifest from '../game.json';
-import { Sfx } from './audio';
+import { Sfx, type BandScene } from './audio';
 import { title } from './dom';
 import { Hud } from './hud';
 import { Controls } from './input';
@@ -186,6 +186,7 @@ export class KaboomGame {
       },
       onLineup: () => this.syncAttract(),
       onVolume: (v) => this.sfx.setVolume(v),
+      onMusic: (on) => this.sfx.setMusic(on),
       onQuality: (q) => this.changeQuality(q),
       onCamera: (c) => this.setCamera(c),
       onResume: () => this.resume(),
@@ -205,6 +206,7 @@ export class KaboomGame {
       },
     });
     this.sfx.volume = this.settings.volume;
+    this.sfx.setMusic(this.settings.music);
 
     const unlock = () => this.sfx.unlock();
     window.addEventListener('pointerdown', unlock);
@@ -212,10 +214,11 @@ export class KaboomGame {
     const hidden = () => {
       if (this.phase === 'play' && this.mode === 'match') this.pause();
     };
-    document.addEventListener(
-      'visibilitychange',
-      () => document.hidden && hidden(),
-    );
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return this.sfx.wake();
+      hidden();
+      this.sfx.sleep();
+    });
     window.addEventListener('pagehide', hidden);
 
     this.startAttract();
@@ -361,6 +364,7 @@ export class KaboomGame {
   async startMatch(setup: MatchSetup): Promise<void> {
     this.setup = setup;
     this.phase = 'loading';
+    this.sfx.rest(false);
     this.controls.setEnabled(false);
     this.menu.hide();
     this.menu.loading(true);
@@ -430,6 +434,7 @@ export class KaboomGame {
   private pause(): void {
     if (this.phase !== 'play') return;
     this.phase = 'paused';
+    this.sfx.rest(true);
     this.controls.setEnabled(false);
     this.hud.hide(); // nothing of the HUD shows through a card
     this.menu.pause();
@@ -484,6 +489,8 @@ export class KaboomGame {
     const view = this.view;
     if (!sim || !view) return;
     this.clock += dt;
+    this.sfx.level = view.theme.id;
+    this.sfx.quiet = this.mode === 'attract';
     const running =
       (this.phase === 'play' && this.mode === 'match') ||
       this.mode === 'attract';
@@ -506,11 +513,13 @@ export class KaboomGame {
       this.pendingResults = null;
       if (this.phase === 'results') this.menu.results(sum);
     }
-    this.sfx.level = view.theme.id;
     if (this.finish.dataset.level !== view.theme.id)
       this.finish.dataset.level = view.theme.id;
-    if (this.phase !== 'paused' && this.phase !== 'loading')
+    if (this.phase !== 'paused' && this.phase !== 'loading') {
       this.sfx.ambient(dt);
+      this.sfx.band(this.bandScene(sim));
+      this.sfx.fuses(this.mode === 'match' && !sim.over ? sim.tnts : null);
+    }
     view.update(this.alpha, this.phase === 'paused' || frozen ? 0 : dt * speed);
     if (this.mode === 'match' && this.phase !== 'loading') this.updateHud(sim);
     if (draw) {
@@ -521,15 +530,23 @@ export class KaboomGame {
     }
   }
 
+  /** The band rests for the count and a round's result (their stingers are the music). */
+  private bandScene(sim: Sim): BandScene {
+    if (this.mode === 'attract') return 'menu';
+    if (this.phase === 'results') return this.pendingResults ? 'off' : 'menu';
+    if (sim.countdown > 0 || sim.over) return 'off';
+    return sim.suddenDeath ? 'sudden' : 'match';
+  }
+
   private tick(sim: Sim, view: WorldView): void {
     const human =
       this.mode === 'match' ? this.controls.read(this.humanIn) : undefined;
     const events = sim.tick(this.bots!.inputs(this.inputBuf, human));
     this.ticks++;
+    this.sfx.setListener(sim.players[0].x, sim.players[0].y);
     if (events.length === 0) return;
     view.onEvents(events);
-    this.sfx.setListener(sim.players[0].x, sim.players[0].y);
-    this.sfx.onEvents(events);
+    this.sfx.onEvents(events, sim.players);
     for (const e of events) this.onEvent(sim, e);
   }
 
@@ -557,8 +574,9 @@ export class KaboomGame {
               kind: youWon ? 'win' : 'lose',
             }
           : { text: 'Draw!', sub: 'Nobody made it out', kind: '' };
-        if (youWon) this.sfx.win();
-        else if (w) this.sfx.lose();
+        if (!w) this.sfx.draw();
+        else if (youWon) this.sfx.win(w.critter, false);
+        else this.sfx.lose(w.critter, false);
         if (!sim.matchOver && !this.rig.following && this.view)
           this.view.crowd.cardStunt(null, (w ?? sim.players[0]).color, {
             camera: this.rig.camera,
@@ -657,7 +675,9 @@ export class KaboomGame {
             },
       still: this.calm(),
     });
-    if (outcome === 'win') this.sfx.win();
+    if (winner === null) this.sfx.draw();
+    else if (winner === 0) this.sfx.win(top.critter, true);
+    else this.sfx.lose(top.critter, true);
   }
 
   /** Reduced motion or the low graphics tier: effects switch at once instead of rippling. */

@@ -52,6 +52,8 @@ test('settings: invalid or missing fields fall back to defaults, bots follow the
     ...DEFAULT_SETTINGS,
     volume: 1,
   });
+  expect(sanitizeSettings({ music: false }).music).toBe(false);
+  expect(sanitizeSettings({ music: 'loud' }).music).toBe(true);
   expect(sanitizeSettings({ size: 's', bots: 7 }).bots).toBe(
     MAP_SIZES.s.maxPlayers - 1,
   );
@@ -239,6 +241,7 @@ function menuApi(over: Partial<MenuApi> = {}): MenuApi & { calls: string[] } {
     onArena: () => calls.push('arena'),
     onLineup: () => calls.push('lineup'),
     onVolume: (v) => calls.push(`volume ${v}`),
+    onMusic: (on) => calls.push(`music ${on}`),
     onQuality: (q) => calls.push(`quality ${q}`),
     onCamera: (c) => calls.push(`camera ${c}`),
     onResume: () => calls.push('resume'),

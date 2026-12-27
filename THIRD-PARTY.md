@@ -26,7 +26,7 @@ Click Click Connect (`src/games/click-click-connect/`): its animals and table ar
 Ballistic Chess (`src/games/ballistic-chess/`) is built and hosted elsewhere; this repo holds only its card and
 screenshots. The game is by Deni S.; the board textures in the screenshots are CC0 Poly Haven scans.
 
-The only bundled font files are the UI faces of Gravel Rally, Hole Island (also used by Click Click Connect), 3, 2, 1 Kabooom and the portal (below); sounds are synthesised with WebAudio except the Hole Island samples listed under Sounds, and no music file is committed. Most textures
+The only bundled font files are the UI faces of Gravel Rally, Hole Island (also used by Click Click Connect), 3, 2, 1 Kabooom and the portal (below); sounds are synthesised (WebAudio, or baked by our own script: `scripts/kaboom/bake-sfx.py`, which also makes the music of 3, 2, 1 Kabooom) except the Hole Island samples listed under Sounds; no third-party music is committed. Most textures
 are painted on canvases at runtime; the texture files that ship are listed with their licences below (building tiles, road
 asphalt, background-car, fire-engine and truck textures) and in `public/models/CREDITS.md` (the car lamp, seat, fabric, cab, metal and dash textures).
 
