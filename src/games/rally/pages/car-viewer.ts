@@ -144,7 +144,10 @@ state.backdrop = paramOneOf(
 );
 const spot = BACKDROPS.find((b) => b.id === state.backdrop)!;
 await prepareRenderer(loadQuality());
-const shell = new ViewerShell({ title: 'Car viewer' });
+const shell = new ViewerShell({
+  title: 'Car viewer',
+  season: paramOneOf(state.season, SEASONS, DEFAULT_SEASON),
+});
 const { scene, camera, controls } = shell;
 let model: CarModel | undefined;
 let crew: CarCrew | undefined;
