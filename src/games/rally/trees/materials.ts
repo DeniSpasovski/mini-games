@@ -114,15 +114,6 @@ export const treeUniforms = {
   tlGaps: { value: 0 },
 };
 
-/**
- * Trial `?leaves=<share>` (e.g. 0.7): the share of the crown's leaf cover the near cards keep (the kept cards grow by
- * less than they thin), so sky and light show through a crown; its own shade thins with it. 1 = as before.
- */
-export const LEAF_COVER = Math.min(
-  1,
-  Math.max(0.3, Number(urlParam('leaves') ?? 1) || 1),
-);
-
 /** Sub-draws per multi-draw call, in ivec4s (`tmBase`): 128 batches. */
 export const TREE_MULTI_DRAWS = 32;
 
@@ -281,7 +272,7 @@ float treeSpriteScale( vec3 origin, float rank ) {
 	float ramp = mix( TREE_FAR_RAMP, TREE_FAR_RAMP_ROAD, road );
 	float k = mix( TREE_KEEP_NEAR, mix( tlFar.x, tlFar.y, f ), smoothstep( full, full + ramp, dist ) );
 	const float w = 0.08;
-	return smoothstep( rank, rank + w, k * ( 1.0 + w ) ) * inversesqrt( k ) * ${Math.sqrt(LEAF_COVER).toFixed(3)};
+	return smoothstep( rank, rank + w, k * ( 1.0 + w ) ) * inversesqrt( k );
 }
 #endif
 `;
@@ -395,8 +386,7 @@ const SPRITE_PROJECT = /* glsl */ `
  * Light through a sprite's own crown (Beer-Lambert, per metre of crown the sun crosses to reach it): ~0.5 m^2 of
  * leaf per m^3 of crown, half of it facing the sun. A 3 m path keeps ~35 %, the heart of a big crown a few %.
  */
-const CROWN_EXTINCTION_BASE = 0.55;
-export const CROWN_EXTINCTION = CROWN_EXTINCTION_BASE * LEAF_COVER;
+export const CROWN_EXTINCTION = 0.55;
 /**
  * Near the camera a sprite is either in a sun fleck or in the shade of the leaves above it (a seeded roll against the
  * light that reaches its depth, so the mean stays `exp(-k x path)`): the pack trees' lit and dark cards. It eases into

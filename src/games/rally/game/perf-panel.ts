@@ -4,15 +4,9 @@ import type { Fog, Texture } from 'three';
 import { PanelSection } from '../../../shared/debug-panel';
 import { setCropPrepass } from '../engine/crops';
 import { glOf, gpuBackend } from '../engine/gpu/switch';
-import { urlParam } from '../engine/url-param';
 import { GROUND_AO_STRENGTH } from '../engine/ground-ao';
 import { worldUniforms } from '../engine/world-shading';
-import {
-  LIGHT_KNOBS_URL,
-  type LightKnob,
-  lightKnob,
-  setLightKnob,
-} from '../engine/environment';
+import { type LightKnob, lightKnob, setLightKnob } from '../engine/environment';
 import { OBJECT_DISTANCE } from './settings';
 import type { TreePart } from '../trees/draw';
 import { setNearSpriteSmoothing, treeUniforms } from '../trees/materials';
@@ -232,8 +226,7 @@ const light = (
 ): Slider => {
   const d = lightKnob(id);
   return {
-    // Per light mode and `?knobs=` link: each starts from other defaults.
-    id: `light${urlParam('light') ?? ''}${LIGHT_KNOBS_URL && `[${LIGHT_KNOBS_URL}]`}.${id}`,
+    id: `light.${id}`,
     label,
     section: 'Light',
     min,
