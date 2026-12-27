@@ -8,7 +8,7 @@ Trees are opaque geometry and are ordered by the depth buffer alone. What is in 
 
 - Every tree level, the branch levels, the foliage sprites and the impostor, draws in the game's opaque pass with the terrain, before any transparent pass such as dust, spray, smoke, water, glass, particles or the HUD. Trees are never put in a transparent or sorted queue, so transparent effects always draw over them by their own rules.
 - Sprites, instances and batches are never sorted by distance and need not be. The picture is the same whatever order they are submitted in, including whatever order GPU culling compacts them into ([Performance.mitigations](./Performance.md#mitigations)).
-- Order inside the opaque pass: the depth-only pass for the foliage sprites first, then the lit pass of every tree level.
+- Order inside the opaque pass: the depth-only pass for the foliage sprites first, then the lit pass of every tree level. On WebGPU the far crowns and impostors draw after the ground (`FAR_ORDER` in trees/gpu/layout.ts), so what a hill hides is not shaded.
 
 ## Depth
 
@@ -32,6 +32,7 @@ Occlusion culling is two-phase. Trees hidden by the previous frame's depth are t
 
 - **Placed once.** A scatter chunk's trees go into pages of a storage buffer as the chunk streams in (`forest.ts`), and out when it is left behind.
 - **Picked on the GPU.** A compute pass (`cull.ts`) steps every tree's level and fade and lists what the camera and each shadow map see; one indirect draw per variant and part shows its list. `place` runs it right before the frame, with that frame's camera.
+- **Near trees piece by piece.** A second pass (`pieces.ts`) lists the leaf cards and twig rings in view, so the finer shapes cost about what a whole plain tree does ([Lod.pieces](./Lod.md#pieces)).
 - **Far trees** (`far.ts`): a pass over the cells round the camera grows them from the canopy map, with the hash of `world/far-forest.ts`.
 - **Impostors** are baked by a small WebGL renderer of their own: both renderers read one disk cache, so the pixels have to be the same.
 

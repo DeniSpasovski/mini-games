@@ -242,6 +242,7 @@ export class ViewerShell {
             ),
           )
         : undefined;
+    this.bloom?.setSun?.(this.env.sun);
   }
 
   /**

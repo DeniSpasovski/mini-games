@@ -38,6 +38,11 @@ export interface StaticCollider {
   hx?: number;
   hz?: number;
   rot?: number;
+  /**
+   * box: only this band of it stops light, the rest is open (a guard rail's steel, `Headlights.clip`): its lower and upper
+   * edge at the box's centre (world Y) and how much they rise per metre along local X. The box itself stays solid.
+   */
+  band?: [lo: number, hi: number, rise: number];
 }
 
 /** What the vehicle needs from the world. Implemented by world/world.ts (and a flat test ground). */

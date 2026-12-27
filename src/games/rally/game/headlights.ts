@@ -445,7 +445,8 @@ export class Headlights {
    * Every frame in the game: walls in the beam (barriers, buildings: box colliders at the lamps' height), along WALL_RAYS
    * level rays fanned over the beam and the spill from the lamps' centre. The beam in the air stops at them, and the lit
    * shaders keep the lamps' light off what stands behind them (world-shading.ts `wsLowBeam`): a spot light lights through
-   * walls, and only one beam casts a shadow, on High. `query` = the world's `queryColliders`.
+   * walls, and only one beam casts a shadow, on High. Under a guard rail's steel (`StaticCollider.band`) the light goes on.
+   * `query` = the world's `queryColliders`.
    */
   clip(
     query: (x: number, z: number, r: number, out: StaticCollider[]) => number,
@@ -475,7 +476,7 @@ export class Headlights {
       .applyMatrix4(g.matrixWorld);
     const n = query(at.x, at.z, WALL_REACH / 2 + 8, this.near);
     const inv = u.wsHeadInv.value as number[];
-    const top = u.wsHeadTop.value as number[];
+    const top = u.wsHeadTop.value;
     const join = u.wsHeadJoin.value as number[];
     const hits = this.hits;
     for (let k = 0; k < WALL_RAYS; k++) {
@@ -483,7 +484,6 @@ export class Headlights {
       const dx = fx * Math.cos(a) + rx * Math.sin(a);
       const dz = fz * Math.cos(a) + rz * Math.sin(a);
       let best = WALL_REACH;
-      let bestTop = 0;
       let wall: StaticCollider | undefined;
       for (let i = 0; i < n; i++) {
         const c = this.near[i];
@@ -492,15 +492,22 @@ export class Headlights {
         const t = rayBox(ox, oz, dx, dz, c);
         if (t < best) {
           best = t;
-          bestTop = c.y + c.h - oy;
           wall = c;
         }
       }
       inv[k] = best < WALL_REACH ? 1 / Math.max(best, 0.05) : 0;
-      top[k] = bestTop;
       const h = hits[k];
       h.x = ox + dx * best;
       h.z = oz + dz * best;
+      if (wall?.band) {
+        const [lo, hi, rise] = wall.band;
+        const rot = wall.rot ?? 0;
+        const up =
+          rise *
+            ((h.x - wall.x) * Math.cos(rot) - (h.z - wall.z) * Math.sin(rot)) -
+          oy;
+        top[k].set(hi + up, lo + up);
+      } else top[k].set(wall ? wall.y + wall.h - oy : 0, -NO_CLIP);
       // The wall's run (its box's long side), as an angle.
       h.axis = wall
         ? (wall.hx ?? 0) >= (wall.hz ?? 0)

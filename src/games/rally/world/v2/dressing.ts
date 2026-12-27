@@ -1,5 +1,6 @@
 import { hashString, Rng } from '../../../../shared/rng';
 import type { StaticCollider } from '../../physics/types';
+import { railBand } from '../barriers';
 import type { ScatterInstance } from '../scatter';
 import {
   type Projection,
@@ -734,6 +735,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
     beside = false,
     /** How far past another way's pavement edge a piece still counts as on it (m). */
     pad = 0.3,
+    /** A guard rail of this many beams: light passes under it. */
+    beams = 0,
   ) => {
     const lt = (fr: Fr) => {
       const t = typeof tAt === 'number' ? tAt : tAt(fr.i);
@@ -764,17 +767,18 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       // (a barrier between two carriageways side by side stays solid on the other's edge: the shared median Jersey,
       // centred in a narrow median, stands within a few cm of the twin's pavement - Kew Gardens, 6 770-7 520 m)
       if (o && !(beside && besideOf(o, mx, mz, a))) continue;
-      push(
-        boxAlong(
-          a.x + a.tz * lt(a),
-          a.z - a.tx * lt(a),
-          b.x + b.tz * lt(b),
-          b.z - b.tx * lt(b),
-          y,
-          h + 0.1,
-          thick,
-        ),
+      const c = boxAlong(
+        a.x + a.tz * lt(a),
+        a.z - a.tx * lt(a),
+        b.x + b.tz * lt(b),
+        b.z - b.tx * lt(b),
+        y,
+        h + 0.1,
+        thick,
       );
+      if (c && beams)
+        c.band = railBand(base(a), base(b), 2 * c.hx! - 0.1, beams === 2);
+      push(c);
     }
   };
   for (const w of net.ways) {
@@ -803,6 +807,8 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
             kind === 'jersey' ? 0.6 : 0.25,
             (fr) => jerseyFoot(net, w, side, fr.i, fr.f, false),
             true,
+            undefined,
+            kind === 'jersey' ? 0 : w.tpl.railStyle === 'de' ? 2 : 1,
           );
         }
     }

@@ -127,7 +127,7 @@ function wallMaterial(season: Season, far = false): MeshStandardMaterial {
     side: DoubleSide,
     roughness: 1,
   });
-  m.defines = { RALLY_GROUND: 1, RALLY_FOLIAGE: 0.25 };
+  m.defines = { RALLY_GROUND: 1, RALLY_FOLIAGE: 0.25, WS_LAMP_PLANT: 1 };
   gpuMaterial(m, 'card', {
     fade: {
       from: WALL_FADE,

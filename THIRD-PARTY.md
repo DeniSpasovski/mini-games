@@ -152,7 +152,7 @@ into one atlas, windows opaque. The source file is not in the repository.
 
 ### Ground textures (baked into `src/games/rally/engine/ground/`)
 
-CC0 scans from Poly Haven (colour, normal and roughness maps), resized to 512 px tiles by `scripts/ground/bake.py`: Forest Ground 01 (Rob Tuytel), Grass Ground (Charlotte Baglioni), Leafy Grass (Charlotte Baglioni), Brown Mud Dry (Rob Tuytel), Rocky Trail (Amal Kumar), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Forest Leaves 04 (Rob Tuytel), Leaves Forest Ground (Dimitrios Savva, Dario Barresi), Withered Grass (Charlotte Baglioni), Forest Ground 03 (Rob Tuytel; the pine-needle floor), Rocks Ground 09 (Rob Tuytel; the rubble at the foot of cut banks). No credit is required.
+CC0 scans from Poly Haven (colour, normal and roughness maps), baked to 512 and 1024 px tiles by `scripts/ground/bake.py`: Forest Ground 01 (Rob Tuytel), Grass Ground (Charlotte Baglioni), Leafy Grass (Charlotte Baglioni), Brown Mud Dry (Rob Tuytel), Rocky Trail (Amal Kumar), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Forest Leaves 04 (Rob Tuytel), Leaves Forest Ground (Dimitrios Savva, Dario Barresi), Withered Grass (Charlotte Baglioni), Forest Ground 03 (Rob Tuytel; the pine-needle floor), Rocks Ground 09 (Rob Tuytel; the rubble at the foot of cut banks). No credit is required.
 
 ### Rocks (baked into `src/games/rally/assets/builders/rock-models.data.ts` and `src/games/rally/engine/props/`)
 
@@ -303,7 +303,10 @@ the repository).
 The generated trees' leaf and needle sprays on every map are cut from the leaf cluster textures (colour and normal map) of
 six CC BY 4.0 packs by LOLIPOP (Sketchfab account lolipop_1707): sprays cut out, turned, scaled, mirrored, the pine twig
 ends laid into bursts, the colours levelled to grey (the game tints them) and the lilac panicles removed, by
-`scripts/trees/bake-leaves.py` (outlines in `trees/leaf-photos.data.ts`; the source files are not in the repository).
+`scripts/trees/bake-leaves.py` (outlines in `trees/leaf-photos.data.ts`; the source files are not in the repository). The fir
+sprays (`fir*.webp`, finer trees on WebGPU) are cut the same way from the fir pack's texture by `scripts/trees/bake-boughs.py`.
+The `bough`, `whitepine`, `feather`, `walnut`, `ash`, `pointed` and `broad` atlases have no source: this project's own drawings,
+made by `scripts/trees/bake-leaflets.py`.
 
 | Pack                                                                                                                                                        | Leaf style                   | Author                                    | Licence   |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------- | --------- |
@@ -313,6 +316,7 @@ ends laid into bursts, the colours levelled to grey (the game tints them) and th
 | ["Bush models pack (gameready, LODs)"](https://sketchfab.com/3d-models/bush-models-pack-gameready-lods-f2d9ffd3e6a94cf0b9464ccd66a4c2f8)                    | beech, walnut (ovate, round) | LOLIPOP (account lolipop_1707, Sketchfab) | CC BY 4.0 |
 | ["Lilac bush pack (12 vars, LODs, game ready)"](https://sketchfab.com/3d-models/lilac-bush-pack-12-vars-lods-game-ready-10312697ec994fc99355cb94f1963a2e)   | hornbeam, hazel (serrate)    | LOLIPOP (account lolipop_1707, Sketchfab) | CC BY 4.0 |
 | ["Pine trees pack (lowpoly, game ready, LODs)"](https://sketchfab.com/3d-models/pine-trees-pack-lowpoly-game-ready-lods-e1e9c07b8e2e445c943fec660beefba2)   | pines (needle bursts)        | LOLIPOP (account lolipop_1707, Sketchfab) | CC BY 4.0 |
+| ["Realistic fir trees pack (LODS, gameready)"](https://sketchfab.com/3d-models/realistic-fir-trees-pack-lods-gameready-f58e8b6d733e4b0586e5b7db847b89e7)    | fir, spruce, hemlock (fir)   | LOLIPOP (account lolipop_1707, Sketchfab) | CC BY 4.0 |
 
 ### Straw texture (`src/games/rally/engine/props/straw.webp`)
 
@@ -391,6 +395,11 @@ The car liveries, parts, physics, door plates and every other asset are original
 | `road_tarmac.*.webp`, `road_tarmac_kerbed.*.webp`, `road_tarmac_junction.*.webp` | [Asphalt 04](https://polyhaven.com/a/asphalt_04) by Sergej Majboroda and Jenelle van Heerden (Poly Haven; colour, height and roughness maps resampled, with cracks and tyre marks painted on by `scripts/asphalt/gen.js`) | CC0     |
 
 The other asphalt textures are painted procedurally by the same script. The scan itself is not committed (`sources/textures/`).
+
+The Jackie's paving (`src/games/rally/engine/paving/nyc/`): CC0 textures from ambientCG, baked by
+`scripts/asphalt/bake-ambientcg.py` (resampled, toned and combined; the maker's lettering removed from the round manhole cover):
+Asphalt023L, Asphalt033, Road009B, Road009C, AsphaltDamageSet001, AsphaltDamageSet002, RoadLines007, ManholeCover007,
+ManholeCover009, Concrete047A. No credit is required. The downloads are not committed (`sources/textures/ambientcg/`).
 
 ## Music
 
