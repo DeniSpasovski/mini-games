@@ -30,7 +30,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   flies to a spot on the stage road. Road mesh inspector
   `mesh=pieces|issues` (`pages/road-mesh-layer.ts`, checks in `world/road-inspect.ts`): how to read it, `.claude/skills/rally-maps/road-mesh-inspector.md`.
 - **Car viewer** (`pages/car-viewer.ts`): the cars (All / AWD / FWD / RWD chips), `livery` number, `paint` (one plain colour), `tyre`, door plate `num` / `rally`, `crew`, camera presets
-  or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with its `season` and `trees`, sun), lights
+  or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with `trees`, `season`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
 - **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators, props, box buildings `size=w,h,d` in m, trees with live tuning, livery number, texture repeat), info, camera and scene; `F6` tree debug views.
@@ -1347,8 +1347,8 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 
 ## Screenshots
 
-README / map / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--settle <s>`
-for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Each is the game canvas at 1536x864 (no HUD), `quality=high`, car on
+README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--settle <s>`
+for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the game canvas at 1536x864 (no HUD), `quality=high`, car on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, chase camera, dry, default livery, the stage's
 own season and hour unless the row says otherwise. The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.

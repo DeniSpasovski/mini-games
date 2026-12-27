@@ -81,6 +81,7 @@ export const porsche911930: CarDef = {
   id: 'porsche_911_930',
   name: 'Porsche 911 (930)',
   className: 'GT · RWD Turbo',
+  pictureRoad: 'tarmac',
   description:
     'The 1975 911 Turbo: a 3.0 litre turbocharged flat-six hanging behind the rear axle, four gears and period road tyres. Light at the front, so it points in fast and punishes a lift.',
   sources: [

@@ -83,6 +83,7 @@ export const bimmerM3: CarDef = {
   id: 'bimmer_m3',
   name: 'Bimmer M3',
   className: 'GT · RWD V8',
+  pictureRoad: 'tarmac',
   description:
     'Lowered E46 coupe in race trim: V8 up front, all the power to the rear wheels.',
   sources: [
