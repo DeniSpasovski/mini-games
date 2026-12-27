@@ -73,7 +73,7 @@ export function batchStatic(
       .map(([n, a]) => `${n}:${a.itemSize}:${a.normalized}`)
       .sort()
       .join(',');
-    const key = `${(m.material as Material).uuid}|${m.customDepthMaterial?.uuid}|${!!m.geometry.index}|${m.castShadow}|${m.receiveShadow}|${m.renderOrder}|${m.layers.mask}|${layout}`;
+    const key = `${(m.material as Material).uuid}|${m.customDepthMaterial?.uuid}|${!!m.geometry.index}|${m.castShadow}|${m.receiveShadow}|${m.renderOrder}|${m.layers.mask}|${m.userData.drawDistance ?? ''}|${layout}`;
     let set = sets.get(key);
     if (!set) sets.set(key, (set = []));
     set.push(m);
@@ -95,6 +95,9 @@ export function batchStatic(
       first.material as Material,
     );
     b.name = `${group.name} batch`;
+    // (meshes hidden past their own distance: world/distance-cull.ts)
+    if (first.userData.drawDistance)
+      b.userData.drawDistance = first.userData.drawDistance;
     b.castShadow = first.castShadow;
     b.receiveShadow = first.receiveShadow;
     b.renderOrder = first.renderOrder;

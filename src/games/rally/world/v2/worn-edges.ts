@@ -362,8 +362,6 @@ export class WornEdges {
     for (const run of this.lay(of)) {
       const { pts } = run;
       const [mat, len] = rim(run.of);
-      const top = tiles.at(mat, pts[0].x, pts[0].z);
-      const face = tiles.at('brokenEdge', pts[0].x, pts[0].z);
       // (a row every step along the washed stretches and on past their ends, where the ground comes back up to the edge;
       // sparse on the rest, where the side only closes the joint with the ground)
       let last = 0;
@@ -398,6 +396,9 @@ export class WornEdges {
       });
       for (let k = 0; k + 1 < rows.length; k++) {
         const pair = [rows[k], rows[k + 1]];
+        // (in the tiles of its own place: they are hidden by distance)
+        const top = tiles.at(mat, pair[0].p.x, pair[0].p.z);
+        const face = tiles.at('brokenEdge', pair[0].p.x, pair[0].p.z);
         const col = (
           o: (r: (typeof rows)[0]) => number,
           y: (r: (typeof rows)[0]) => number,
