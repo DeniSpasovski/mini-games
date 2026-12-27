@@ -1026,11 +1026,11 @@ export const vodnoBase: MapDef = {
   },
   // A dry hill in July: low straw in bunches on stony ground, a little green left in it, thin under the oaks and pines.
   grassCover: {
-    density: 0.85,
-    bald: 0.33,
+    density: 1.1,
+    bald: 0.4,
     cards: {},
     mown: 1.5,
-    turf: { height: 0.13, cover: 0.75, tufts: 0.5, shade: 0.6 },
+    turf: { height: 0.13, cover: 0.85, tufts: 0.5, shade: 0.6 },
     mix: {
       forbs: 0.1,
       flowers: 0.1,

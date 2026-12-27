@@ -160,8 +160,9 @@ export const galichicaMap: MapDef = {
   // Grazed karst: on top (the pasture, from 1 400 m) a sward of a few centimetres between the stones, as sheep keep it;
   // the clearings and slopes lower down stand ankle to knee high.
   grassCover: {
-    density: 0.7,
-    bald: 0.33,
+    density: 0.95,
+    bald: 0.4,
+    cards: { density: 0.7, bald: 0.33 },
     mown: 1.5,
     turf: {
       height: 0.14,

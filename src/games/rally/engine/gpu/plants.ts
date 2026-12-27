@@ -88,6 +88,11 @@ const TALLEST = 0.98;
 const STEPS = 128;
 const STEPS_INSIDE = 160;
 
+/** The leaves of a tuft against its seed stalks: their height, how far they fall open, how broad they are. */
+const LEAF_HIGH = 0.78;
+const LEAF_OPEN = 1.5;
+const LEAF_WIDE = 2.1;
+
 /** The longest way of a ray through the plants (m). */
 const REACH = 30;
 /** Roots stand this deep in the drawn ground (m), which hides their ends: no foot shows over it. */
@@ -302,6 +307,8 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
     );
   const seeding = () => r.x.lessThan(share.x);
   const spike = () => clump.w.lessThan(species.z);
+  /** A blade of the tuft's foot, not a stalk that goes to seed. (Of `r` and `clump` alone, as `seeding` and `forb`.) */
+  const leaf = () => seeding().not().and(forb().not());
   const grassy = bool(false).toVar();
   const hitAt = float(-1).toVar();
   /**
@@ -336,7 +343,8 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
     reed.assign(r2.x.lessThan(m.z.mul(0.34).mul(sparse)));
     wheat.assign(r2.x.lessThan(crop.mul(0.95).mul(sparse)));
     If(
-      reed.or(wheat).or(grassy.and(r2.x.lessThan(m.x.mul(0.5).add(0.45)))),
+      // (a tuft is full, however few of them stand there)
+      reed.or(wheat).or(grassy.and(r2.x.lessThan(m.x.mul(0.2).add(0.75)))),
       () => {
         // (the lower bits of the same numbers)
         r.assign(fract(r2.mul(255.996)));
@@ -355,7 +363,8 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
           m.w
             .mul(2)
             .mul(tuft.y.mul(0.35).add(r.z.mul(0.3)).add(0.5))
-            .mul(uneven),
+            .mul(uneven)
+            .mul(leaf().select(LEAF_HIGH, 1)),
         )
           .mul(left)
           .max(0.05)
@@ -370,7 +379,9 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
           .add(
             fract(stem.add(0.5).mul(0.25))
               .sub(0.5)
-              .mul(pick(0, 0, species.w.mul(0.7))),
+              .mul(
+                pick(0, 0, species.w.mul(leaf().select(LEAF_OPEN, 0.7) as F)),
+              ),
           )
           // (and a clump a little one way)
           .add(clump.xz.sub(0.5).mul(0.16))
@@ -409,7 +420,7 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
         ).toVar();
         /** No part of a plant is wider. */
         const most = thick
-          .mul(pick(2.7, 1.7, species.x.greaterThan(0).select(3.7, 1.6)))
+          .mul(pick(2.7, 1.7, species.x.greaterThan(0).select(3.7, LEAF_WIDE)))
           .toVar();
         // (what stands here is worked out for the few rays that come near)
         If(
@@ -517,6 +528,14 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
                           .add(0.35),
                       );
                     });
+                  })
+                  .Else(() => {
+                    // A blade: broad from the foot, to a point.
+                    wide.assign(
+                      sqrt(max(float(1).sub(s), 0))
+                        .mul(LEAF_WIDE)
+                        .add(0.1),
+                    );
                   });
                 off.assign(gap.div(thick.mul(wide)));
                 If(off.lessThan(1), () => {

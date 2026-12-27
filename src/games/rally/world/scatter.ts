@@ -691,9 +691,9 @@ export class ScatterField {
       const grown = mown
         ? smoothstep(0, mown, rd - (rule.minRoadDist ?? 0))
         : 1;
-      const w = n * boost * 0.4 * density * (0.4 + 0.6 * grown);
+      const w = n * boost * 0.4 * density * (0.6 + 0.4 * grown);
       tall += w;
-      height += w * plantHeight(rule) * (0.4 + 0.6 * grown);
+      height += w * plantHeight(rule) * (0.5 + 0.5 * grown);
     }
     if (tall + reed + out[1] <= 0) return;
     if (
@@ -706,8 +706,10 @@ export class ScatterField {
     }
     if (tall > 0) {
       const edge = this.edgeOf(x, z, rd);
-      out[3] = (height / tall / 2) * (0.35 + 0.65 * edge);
-      out[0] = this.baldAt(x, z) ? 0 : 1 - Math.exp(-tall * (0.2 + 0.8 * edge));
+      out[3] = (height / tall / 2) * (0.5 + 0.5 * edge);
+      out[0] = this.baldAt(x, z)
+        ? 0
+        : 1 - Math.exp(-tall * (0.45 + 0.55 * edge));
     }
     out[2] = 1 - Math.exp(-reed);
   }

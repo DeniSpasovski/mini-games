@@ -651,7 +651,7 @@ export class ShaderPlants {
     }
     // (all of it seeding grass: verges and fallow, straw with green stalks in it)
     u.uPlShare.value.set(
-      tall > 0 ? 0.15 + (0.6 * seed) / tall : 0,
+      tall > 0 ? 0.12 + (0.36 * seed) / tall : 0,
       reed > 0 ? tails / reed : 0,
     );
     const mix = this.world.map.grassCover?.mix;

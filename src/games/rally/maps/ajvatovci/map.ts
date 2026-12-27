@@ -592,17 +592,18 @@ export const ajvatovciBase: MapDef = {
   // A dry plain, not a mountain meadow: low bunches with bare earth between (dry grassland of the region: 10 - 45 cm,
   // half to four fifths of the ground covered), rank stalks only along the verges and on fallow.
   grassCover: {
-    density: 0.5,
-    bald: 0.2,
-    mown: 1.5,
-    turf: { height: 0.09, cover: 0.6, tufts: 0.7, shade: 0.3 },
+    density: 0.95,
+    bald: 0.4,
+    cards: { density: 0.5, bald: 0.2 },
+    mown: 0.7,
+    turf: { height: 0.12, cover: 0.85, tufts: 0.7, shade: 0.3 },
     mix: {
       forbs: 0.08,
       flowers: 0,
       spikes: 0,
       uneven: 0.7,
       fine: 0.6,
-      straw: 0.5,
+      straw: 0.3,
     },
   },
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
