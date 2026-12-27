@@ -42,10 +42,8 @@ export function inCarView(
   mode: InCarMode,
 ): { eye: [number, number, number]; aim: number } {
   const { cameras, physics } = car;
-  const eye: [number, number, number] =
-    mode === 'hood'
-      ? [0, cameras.hood[0] - physics.comHeight, cameras.hood[1]]
-      : [0, 0.05, cameras.bumper];
+  const [y, z] = cameras[mode];
+  const eye: [number, number, number] = [0, y - physics.comHeight, z];
   return { eye, aim: AIM[mode] };
 }
 

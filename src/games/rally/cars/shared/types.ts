@@ -37,8 +37,8 @@ export interface CarCamerasDef {
    * the car viewer (`view=hood`); tests/rally/car-cameras.test.ts keeps the bodywork out of it.
    */
   hood: [number, number];
-  /** Bumper camera, z: just ahead of the nose. */
-  bumper: number;
+  /** Bumper camera, [y, z]: just ahead of the nose. */
+  bumper: [number, number];
 }
 
 /** How a car's headlights look at night: old halogens are dim, warm and wide; modern LEDs bright, white and tight. */

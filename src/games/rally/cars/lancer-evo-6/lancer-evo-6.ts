@@ -119,7 +119,7 @@ export const lancerEvo6: CarDef = {
     penumbra: 0.5,
     spill: 0.2,
   },
-  cameras: { hood: [1.14, 0.95], bumper: 2.12 },
+  cameras: { hood: [1.14, 0.95], bumper: [0.55, 2.12] },
   // 2.0 turbo four (4G63), open rally exhaust, anti-lag.
   sound: {
     layout: 'i4',

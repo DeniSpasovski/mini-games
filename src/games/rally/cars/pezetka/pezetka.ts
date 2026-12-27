@@ -105,7 +105,7 @@ export const pezetka: CarDef = {
     penumbra: 0.9,
     spill: 0.32,
   },
-  cameras: { hood: [0.99, 0.93], bumper: 1.66 },
+  cameras: { hood: [0.99, 0.93], bumper: [0.51, 1.66] },
   // Air-cooled 652 cc parallel twin on a small silencer: a buzzy, sewing-machine note.
   sound: {
     layout: 'i2',

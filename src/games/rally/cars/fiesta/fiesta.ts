@@ -119,7 +119,7 @@ export const fiesta: CarDef = {
     penumbra: 0.4,
     spill: 0.2,
   },
-  cameras: { hood: [1.04, 1.12], bumper: 2.09 },
+  cameras: { hood: [1.04, 1.12], bumper: [0.55, 2.09] },
   // 1.6 turbo four, open rally exhaust, anti-lag, sequential box.
   sound: {
     layout: 'i4',

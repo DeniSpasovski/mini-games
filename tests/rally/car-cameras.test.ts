@@ -79,7 +79,7 @@ describe.each(ALL_CARS.map((c) => [c.id, c] as const))('%s', (_, car) => {
     }
     expect(near).toBeGreaterThan(NEAR.car);
     expect(y - topAhead).toBeGreaterThan(0.06);
-    expect(car.cameras.bumper).toBeGreaterThan(nose);
-    expect(car.cameras.bumper).toBeLessThan(nose + 0.08);
+    expect(car.cameras.bumper[1]).toBeGreaterThan(nose);
+    expect(car.cameras.bumper[1]).toBeLessThan(nose + 0.08);
   });
 });

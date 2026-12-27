@@ -244,6 +244,9 @@ pick.list(
     sync(true);
     trackCar();
     rebuild();
+    // The in-car views sit on the car: move them onto the picked one.
+    if (IN_CAR_VIEWS.includes(state.view) && !state.cam && state.wcam === 'off')
+      setView(state.view);
   },
   { chips: ['All', 'AWD', 'FWD', 'RWD'] },
 );
@@ -650,9 +653,6 @@ function rebuild(): void {
   if (shell.env.weatherLook.wet > 0) model.setWet();
   // The beam starts at the model's own lamps once they are known.
   model.onHeadlamps((m) => headlights?.moveTo(m));
-  // The in-car views sit on this car: move them when another one is picked.
-  if (IN_CAR_VIEWS.includes(state.view) && !state.cam && state.wcam === 'off')
-    setView(state.view);
   if (!state.paint) paintCtl.set(model.livery.base);
   applyBadge();
   applyWire();

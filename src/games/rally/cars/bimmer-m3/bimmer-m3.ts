@@ -116,7 +116,7 @@ export const bimmerM3: CarDef = {
     penumbra: 0.7,
     spill: 0.22,
   },
-  cameras: { hood: [1.11, 0.93], bumper: 2.23 },
+  cameras: { hood: [1.11, 0.93], bumper: [0.53, 2.23] },
   // Flat-plane race V8 (S65 / P65 style, ~4 l: a high howl, not a burble), open race exhaust, individual throttle bodies, sequential race box.
   sound: {
     layout: 'v8flat',
