@@ -30,6 +30,8 @@ export interface Wear {
   size: (rng: Rng) => [number, number];
   /** Mean metres of road between two. */
   every: number;
+  /** A crack, which a climb has more of higher up. */
+  crack?: boolean;
 }
 
 const box =
@@ -38,10 +40,15 @@ const box =
 
 export const COUNTRY_WEAR: readonly Wear[] = [
   { kind: 'patch', size: box([0.6, 1.5], [1.2, 4.5]), every: 48 },
-  { kind: 'alligator', size: box([0.7, 1.3], [1.6, 4.5]), every: 30 },
-  { kind: 'seal', size: box([0.5, 1], [5, 12]), every: 11 },
-  { kind: 'cross', size: box([2, 4.5], [0.5, 1.1]), every: 15 },
-  { kind: 'wander', size: box([1.2, 2.2], [3.5, 8]), every: 34 },
+  {
+    kind: 'alligator',
+    size: box([0.7, 1.3], [1.6, 4.5]),
+    every: 30,
+    crack: true,
+  },
+  { kind: 'seal', size: box([0.5, 1], [5, 12]), every: 11, crack: true },
+  { kind: 'cross', size: box([2, 4.5], [0.5, 1.1]), every: 15, crack: true },
+  { kind: 'wander', size: box([1.2, 2.2], [3.5, 8]), every: 34, crack: true },
   { kind: 'spall', size: box([0.5, 1], [1.2, 3]), every: 130 },
   { kind: 'pothole', size: box([0.35, 0.8], [0.4, 0.9]), every: 110 },
 ];
@@ -60,23 +67,33 @@ export interface WearSpot {
   part?: [number, number];
 }
 
-/** The spots along `from`..`to` of a two-lane road `half` metres wide each side; `density` scales how many. */
+/**
+ * The spots along `from`..`to` of a two-lane road `half` metres wide each side; `density` scales how many, `climb`
+ * the cracks alone at a distance along.
+ */
 export function countrySpots(
   rng: Rng,
   from: number,
   to: number,
   half: (s: number) => number,
   density: number,
+  climb: (s: number) => number = () => 1,
 ): WearSpot[] {
   const out: WearSpot[] = [];
   for (const wear of COUNTRY_WEAR) {
-    const every = wear.every / density;
+    const times = (s: number) => (wear.crack ? climb(s) : 1);
+    const every = (s: number) => wear.every / (density * times(s));
     for (
-      let s = from + rng.range(0, every);
+      let s = from + rng.range(0, every(from));
       s < to;
-      s += every * rng.range(0.4, 1.6)
+      s += every(s) * rng.range(0.4, 1.6)
     ) {
-      const [across, along] = wear.size(rng);
+      const [width, along] = wear.size(rng);
+      // (higher up a broken field spreads over its lane)
+      const across =
+        wear.kind === 'alligator' && times(s) > 1
+          ? Math.min(width * (1 + (times(s) - 1) * 0.4), half(s) - 0.2)
+          : width;
       const lane = (rng.chance(0.5) ? 0.5 : -0.5) * half(s);
       // (a broken spot gnaws the edge; a crack across reaches from either lane into the other)
       const t =

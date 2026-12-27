@@ -51,7 +51,7 @@ import {
   type WearMouth,
 } from './road-wear';
 import { hashString, Rng } from '../../../shared/rng';
-import { countryWear, mapPaving } from '../engine/paving';
+import { countryWear, crackClimb, mapPaving } from '../engine/paving';
 import { countrySpots, markedSpots, ribbonWear } from './stage-wear';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { netMaterial } from './v2/net-material';
@@ -1062,7 +1062,7 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     sides.l[Math.min(samples.length - 1, Math.round(s))];
   const rng = new Rng(0x51a6e);
   const spots = density
-    ? countrySpots(rng, 4, world.road.length - 4, halfAt, density)
+    ? countrySpots(rng, 4, world.road.length - 4, halfAt, density, crackClimb)
     : [];
   // (the repairs the map marks itself, in the same scans: road-markings.ts leaves them to us)
   const marked = density

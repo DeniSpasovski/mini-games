@@ -53,6 +53,11 @@ const COUNTRY_WEAR: Partial<Record<PavingId, number>> = {
   galichica: 0.6,
 };
 
+/** A climb whose road cracks more the higher it goes: the cracks' multiple at `from` m along and from `to` m on. */
+const CRACK_CLIMB: Partial<
+  Record<PavingId, { from: number; to: number; cracks: [number, number] }>
+> = { vodno: { from: 250, to: 1800, cracks: [0.8, 4.5] } };
+
 let paving: PavingId | undefined;
 
 /** `RoadDef.paving` of the map being built (set before its materials are made). */
@@ -70,6 +75,13 @@ export function pavingTile(id: string, set = paving): string {
 /** How much country road wear the map has (0 = none: no set, or a city's). */
 export function countryWear(): number {
   return (paving && COUNTRY_WEAR[paving]) || 0;
+}
+/** How many times its usual cracks the stage road has `s` m along. */
+export function crackClimb(s: number): number {
+  const c = paving && CRACK_CLIMB[paving];
+  if (!c) return 1;
+  const f = Math.min(1, Math.max(0, (s - c.from) / (c.to - c.from)));
+  return c.cracks[0] + (c.cracks[1] - c.cracks[0]) * f;
 }
 /** The map's own image for a texture id (or `street_wear`), if its set has one. */
 export function pavingImage(id: string): PavingImage | undefined {
