@@ -56,7 +56,12 @@ import type { RealFx } from '../real-fx';
 import { own, ScreenPass } from './pass';
 import type { DepthView } from './post-ao';
 import { mapFor } from './post-motion';
-import { nearSun, setDustLight, updateSunShadow } from './sun-shadow';
+import {
+  nearSun,
+  setDustLight,
+  setShadowTurn,
+  updateSunShadow,
+} from './sun-shadow';
 import {
   farSun,
   terrainLight,
@@ -71,7 +76,8 @@ import {
  * a few full-screen passes and one compute pass, nothing read back, no second draw of the scene, so a frame costs the
  * processor about what it did.
  *
- * - contact shadows and sun rays: one half-size pass, marching the depth and the sun's shadow maps
+ * - contact shadows, sun rays and sky shade: one half-size pass, marching the depth and the sun's shadow maps, and
+ *   looking round each point for what hides the sky from it
  * - bounced light: a half-size pass gathering what lit surfaces nearby show (screen space, one bounce)
  * - anti-aliasing over time: the picture jittered by a part of a pixel and blended with the frame before, moved by the
  *   depth and the camera, and by the car's own move for what lies in its box
@@ -109,6 +115,11 @@ const BOUNCE_REACH = 2.5;
 const BOUNCE_SAMPLES = 10;
 const BOUNCE_FAR = 40;
 const BOUNCE_ALBEDO = 0.22;
+/** Sky light kept out: how far (m) what stands around counts, close up and at most further off, the samples, and to where it is drawn. */
+const SHADE_REACH = 1.2;
+const SHADE_REACH_MOST = 5;
+const SHADE_SAMPLES = 10;
+const SHADE_FAR = 220;
 /** The small picture its samples are read from: this part of a side of the whole one. */
 const SMALL = 4;
 /** Exposure: the brightness it goes for (log mean of the finished picture), how far it follows, and its limits. */
@@ -203,7 +214,7 @@ export class RealPasses {
   private frame = 0;
   private readonly sunPass: WebGLRenderTarget = half();
   private readonly sunSoft = half();
-  /** The scene's light and distance, small: what `bounce` gathers from. */
+  /** The scene's light and distance, small: what `bounce` and the sky shade gather from. */
   private readonly small = half();
   private readonly bounce = half();
   private readonly bounceSoft = half();
@@ -241,6 +252,7 @@ export class RealPasses {
     contact: own(0),
     rays: own(0),
     bounce: own(0),
+    shade: own(0),
     camWorld: own(new Matrix4()),
     camPos: own(new Vector3()),
     sunWorld: own(new Vector3(0, 1, 0)),
@@ -284,7 +296,8 @@ export class RealPasses {
   }
 
   private get marching(): boolean {
-    return !this.input.night && (this.fx.contact > 0 || this.fx.rays > 0);
+    const { contact, rays, shade } = this.fx;
+    return !this.input.night && (contact > 0 || rays > 0 || shade > 0);
   }
   private get bouncing(): boolean {
     return !this.input.night && this.fx.bounce > 0;
@@ -339,6 +352,7 @@ export class RealPasses {
     this.frame = (this.frame + 1) % 64;
     this.kept.copy(camera.projectionMatrix);
     this.keptInverse.copy(camera.projectionMatrixInverse);
+    setShadowTurn(this.temporal ? (this.frame * 0.618034) % 1 : 0);
     if (!this.temporal) return;
     const [x, y] = JITTER[this.frame % JITTER.length];
     const e = camera.projectionMatrix.elements;
@@ -364,6 +378,7 @@ export class RealPasses {
     u.contact.value = on && this.marching && sun ? fx.contact : 0;
     u.rays.value = on && this.marching && sun ? fx.rays : 0;
     u.bounce.value = on && this.bouncing ? fx.bounce : 0;
+    u.shade.value = on && this.marching ? fx.shade : 0;
     u.camWorld.value.copy(camera.matrixWorld);
     camera.getWorldPosition(u.camPos.value);
     this.carBox();
@@ -393,12 +408,13 @@ export class RealPasses {
       u.sunColor.value.set(r / top, g / top, b / top);
     }
     const p = this.passes;
-    if (u.contact.value > 0 || u.rays.value > 0) {
+    if (u.bounce.value > 0 || u.shade.value > 0)
+      p.small.render(renderer, this.small);
+    if (u.contact.value > 0 || u.rays.value > 0 || u.shade.value > 0) {
       p.sun.render(renderer, this.sunPass);
       p.sunSoft.render(renderer, this.sunSoft);
     }
     if (u.bounce.value > 0) {
-      p.small.render(renderer, this.small);
       p.bounce.render(renderer, this.bounce);
       p.bounceSoft.render(renderer, this.bounceSoft);
     }
@@ -447,11 +463,24 @@ export class RealPasses {
       const exposed = input.estimate
         ? float(1)
         : (toneMappingExposure as unknown as F);
-      If(u.contact.greaterThan(0).or(u.rays.greaterThan(0)), () => {
-        const s = up(sun).toVar();
-        If(u.contact.greaterThan(0), () => {
-          out.mulAssign(mix(1, s.r, min(u.contact, 1)));
-        });
+      const s = vec4(1, 0, 0, 1).toVar();
+      If(
+        u.contact
+          .greaterThan(0)
+          .or(u.rays.greaterThan(0))
+          .or(u.shade.greaterThan(0)),
+        () => {
+          s.assign(up(sun));
+        },
+      );
+      If(u.contact.greaterThan(0), () => {
+        out.mulAssign(mix(1, s.r, min(u.contact, 1)));
+      });
+      If(u.shade.greaterThan(0), () => {
+        // (the sun's own light is not the sky's: what stands in it keeps most of its brightness)
+        const l = dot(out, LUMA).mul(exposed);
+        const sky = float(1).sub(smoothstep(0.12, 0.6, l).mul(0.75));
+        out.mulAssign(pow(s.a, u.shade.mul(sky)));
       });
       If(u.bounce.greaterThan(0), () => {
         const l = dot(out, LUMA).toVar();
@@ -468,7 +497,7 @@ export class RealPasses {
       });
       If(u.rays.greaterThan(0), () => {
         out.addAssign(
-          u.sunColor.mul(up(sun).g).mul(u.rays.mul(RAY_STRENGTH)).div(exposed),
+          u.sunColor.mul(s.g).mul(u.rays.mul(RAY_STRENGTH)).div(exposed),
         );
       });
       return out;
@@ -484,6 +513,17 @@ export class RealPasses {
       .and(local.greaterThan(u.carMin).all())
       .and(local.y.greaterThan(dot(u.carFloor, vec3(1, local.x, local.z))))
       .and(local.lessThan(u.carMax).all());
+  }
+
+  /**
+   * Where a half-size pass's pixel looks: the middle of one pixel of the picture. Its own middle is the corner of four, and
+   * which of them is read there then goes by rounding, which turns over half way down (a line across the screen).
+   */
+  private pixel(): V2 {
+    const { size } = this.input.view;
+    return floor(screenUV.mul(size).sub(0.25))
+      .add(0.5)
+      .div(size) as unknown as V2;
   }
 
   /** The view-space normal from the depth: the flatter side across and down. */
@@ -505,13 +545,55 @@ export class RealPasses {
     return normalize(cross(step(1, 0), step(0, -1))) as unknown as V3;
   }
 
+  /** 1 = the sky's light reaches `at`, down to 0 where things stand all round it. */
+  private openness(uv: V2, at: V3, z: F, noise: F): F {
+    const { view } = this.input;
+    const small = mapFor(this.small.texture);
+    const across = floor(this.u.size.div(SMALL)).toVar();
+    const n = this.normal(uv, at).toVar();
+    // (what a few pixels far off cover is metres wide: a tree's whole crown shades itself)
+    const reach = clamp(z.mul(0.06), SHADE_REACH, SHADE_REACH_MOST).toVar();
+    const radius = clamp(
+      abs(view.project(vec3(reach, reach, z.negate()) as never).sub(0.5)),
+      vec2(2).div(across),
+      vec2(0.12),
+    ).toVar();
+    const shut = float(0).toVar();
+    Loop(SHADE_SAMPLES, ({ i }) => {
+      const r = float(i).add(noise).div(SHADE_SAMPLES).toVar();
+      const a = float(i)
+        .mul(2.39996)
+        .add(noise.mul(2 * Math.PI));
+      const cell = clamp(
+        floor(uv.add(vec2(cos(a), sin(a)).mul(r).mul(radius)).mul(across)),
+        vec2(0),
+        across.sub(1),
+      ).toVar();
+      const to = view
+        .place(
+          cell.add(0.5).div(across) as unknown as V2,
+          small.load(ivec2(cell)).a as unknown as F,
+        )
+        .sub(at)
+        .toVar();
+      const d = max(length(to), 1e-3).toVar();
+      const close = max(float(1).sub(d.div(reach).pow(2)), 0);
+      shut.addAssign(max(dot(n, to).div(d).sub(0.12), 0).mul(close));
+    });
+    return clamp(
+      float(1).sub(shut.div(SHADE_SAMPLES).mul(2.4)),
+      0.12,
+      1,
+    ) as unknown as F;
+  }
+
   private sunMarch(): ScreenPass {
     const { u } = this;
     const { view } = this.input;
     return new ScreenPass(
       'real sun',
       Fn(() => {
-        const uv = screenUV.toVar() as unknown as V2;
+        const uv = this.pixel().toVar() as unknown as V2;
         const z = view.distance(view.raw(view.texel(uv))).toVar();
         const at = view.place(uv, z as unknown as F).toVar();
         const noise = fract(gradientNoise().add(u.frame.mul(0.618034))).toVar();
@@ -584,6 +666,18 @@ export class RealPasses {
           });
         });
 
+        const open = float(1).toVar();
+        If(u.shade.greaterThan(0).and(z.lessThan(SHADE_FAR)), () => {
+          // (faded out: a hedge would brighten in one step on the way there)
+          open.assign(
+            mix(
+              this.openness(uv, at as unknown as V3, z, noise),
+              1,
+              smoothstep(SHADE_FAR * 0.6, SHADE_FAR, z),
+            ),
+          );
+        });
+
         const glow = float(0).toVar();
         If(u.rays.greaterThan(0), () => {
           const to = u.camWorld.mul(vec4(at, 0)).xyz.toVar();
@@ -621,7 +715,7 @@ export class RealPasses {
             );
           });
         });
-        return vec4(contact, glow, z, 1);
+        return vec4(contact, glow, z, open);
       })(),
     );
   }
@@ -672,7 +766,7 @@ export class RealPasses {
     return new ScreenPass(
       'real bounce',
       Fn(() => {
-        const uv = screenUV.toVar() as unknown as V2;
+        const uv = this.pixel().toVar() as unknown as V2;
         const z = view.distance(view.raw(view.texel(uv))).toVar();
         const sum = vec3(0).toVar();
         const across = floor(u.size.div(SMALL)).toVar();
@@ -762,7 +856,7 @@ export class RealPasses {
         const out = sum.div(all);
         // (the distance stays its own)
         return sun
-          ? vec4(out.r, out.g, z, 1)
+          ? vec4(out.r, out.g, z, out.a)
           : vec4(out.rgb, z as unknown as F);
       })(),
     );
@@ -904,14 +998,15 @@ export class RealPasses {
           const h = toYc(
             tame(max(sum.rgb.div(sum.w), vec3(0)) as unknown as V3),
           ).toVar();
-          // Held to the colours around the pixel now (towards their mean): what left the picture cannot trail.
+          // Held to the colours around the pixel now (towards their mean): what left the picture cannot trail. The mean is
+          // that round this pixel, not round the drawn pixel it lies in: off centre, a lower render scale loses fine detail.
           const reach = sd.mul(1.1).add(1e-4).toVar();
-          const off = h.sub(m1).toVar();
+          const off = h.sub(wide).toVar();
           const k = max(
             abs(off.x).div(reach.x),
             max(abs(off.y).div(reach.y), abs(off.z).div(reach.z)),
           );
-          const held = m1.add(off.div(max(k, 1))).toVar();
+          const held = wide.add(off.div(max(k, 1))).toVar();
           // Where something else stood a frame ago (the depth does not match) nothing is kept.
           const kept = past.load(ivec2(was.mul(size))).a.toVar();
           const zWas = abs(kept);

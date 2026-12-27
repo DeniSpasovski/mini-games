@@ -70,23 +70,43 @@ export interface TerrainSampler {
  */
 export class AnalyticTerrain implements TerrainSampler {
   readonly chunkSize = CHUNK_CELLS;
+  private memo?: Float64Array;
   constructor(private gen: TerrainGenerator) {}
+  /**
+   * Keeps the last heights asked for, by their exact point, while `on` (the road mesh job: neighbouring faces share
+   * their corners). Off, every height is the generator's own.
+   */
+  remember(on: boolean): void {
+    this.memo = on ? new Float64Array(MEMO * 3).fill(NaN) : undefined;
+  }
   /** Top surface: includes the deck of a stage-road bridge (the heightfield is the ground beneath it). */
   height(x: number, z: number): number {
-    return this.gen.surfaceHeight(x, z);
+    const m = this.memo;
+    if (!m) return this.gen.surfaceHeight(x, z);
+    const o = ((x * 73856.093 + z * 19349.663) & (MEMO - 1)) * 3;
+    if (m[o] === x && m[o + 1] === z) return m[o + 2];
+    const h = this.gen.surfaceHeight(x, z);
+    m[o] = x;
+    m[o + 1] = z;
+    m[o + 2] = h;
+    return h;
   }
   /** Same central-difference normal as the heightfield (1 m spacing). */
   normal(x: number, z: number, out: Vector3): Vector3 {
-    const g = this.gen;
     return out
       .set(
-        g.surfaceHeight(x - 1, z) - g.surfaceHeight(x + 1, z),
+        this.height(x - 1, z) - this.height(x + 1, z),
         2,
-        g.surfaceHeight(x, z - 1) - g.surfaceHeight(x, z + 1),
+        this.height(x, z - 1) - this.height(x, z + 1),
       )
       .normalize();
   }
 }
+
+/** Frames a chunk with only its heights is kept unused, once there are too many chunks. */
+const LEVELS_KEPT = 600;
+/** Heights `AnalyticTerrain.remember` keeps (a power of two). */
+const MEMO = 1 << 14;
 
 /**
  * Uncached sampler of the GROUND (no stage-road deck): for things that lie on the land even where a stage-road
@@ -199,11 +219,52 @@ export class Heightfield implements TerrainSampler {
       let r = job.next();
       while (!r.done) r = job.next();
       c = r.value;
-      this.pending.delete(k);
-      this.chunks.set(k, c);
+      this.keep(k, c);
     }
     c.lastUsed = this.frame;
     return c;
+  }
+
+  /**
+   * A chunk with its heights, the rest maybe still to come: a caller that asks for heights alone (a landmark's paving far
+   * from the car) does not wait for the splat. `chunk` / `prepare` go on from there.
+   */
+  private levelled(cx: number, cz: number): HeightChunk {
+    const k = key(cx, cz);
+    if (this.chunks.has(k)) return this.chunk(cx, cz);
+    const known = this.levels.get(k);
+    if (known) {
+      known.lastUsed = this.frame;
+      return known;
+    }
+    if (this.cached(cx, cz)) return this.chunk(cx, cz);
+    const job = this.pending.get(k) ?? this.steps(cx, cz);
+    for (;;) {
+      const r = job.next();
+      if (!r.value) continue;
+      if (r.done) this.keep(k, r.value);
+      else {
+        this.pending.set(k, job);
+        this.levels.set(k, r.value);
+      }
+      r.value.lastUsed = this.frame;
+      return r.value;
+    }
+  }
+
+  /** `height` at a point of the grid (`cell` m), without building the whole chunk it lies in where none is there. */
+  nodeHeight(i: number, k: number): number {
+    const [x, z] = [i * this.cell, k * this.cell];
+    // (thinned crests, `steps`: a height there is not the generator's own)
+    return this.gen.nycGround || this.has(x, z)
+      ? this.height(x, z)
+      : Math.fround(this.gen.height(x, z));
+  }
+
+  private keep(k: number, c: HeightChunk): void {
+    this.pending.delete(k);
+    this.levels.delete(k);
+    this.chunks.set(k, c);
   }
 
   /**
@@ -220,10 +281,13 @@ export class Heightfield implements TerrainSampler {
     while (performance.now() < deadline) {
       const r = job.next();
       if (r.done) {
-        this.pending.delete(k);
         r.value.lastUsed = this.frame;
-        this.chunks.set(k, r.value);
+        this.keep(k, r.value);
         return true;
+      }
+      if (r.value) {
+        r.value.lastUsed = this.frame;
+        this.levels.set(k, r.value);
       }
     }
     return false;
@@ -243,11 +307,15 @@ export class Heightfield implements TerrainSampler {
     if (this.chunks.has(k)) return;
     const c = new HeightChunk(cx, cz, this.cell, a);
     c.lastUsed = this.frame;
-    this.pending.delete(k);
-    this.chunks.set(k, c);
+    this.keep(k, c);
   }
 
-  private pending = new Map<number, Generator<void, HeightChunk>>();
+  private pending = new Map<
+    number,
+    Generator<HeightChunk | undefined, HeightChunk>
+  >();
+  /** The pending chunks whose heights are done. */
+  private levels = new Map<number, HeightChunk>();
 
   /** The chunk from the disk cache (now in `chunks`), if the load read it. */
   private cached(cx: number, cz: number): HeightChunk | undefined {
@@ -255,13 +323,15 @@ export class Heightfield implements TerrainSampler {
     if (!a) return undefined;
     const c = new HeightChunk(cx, cz, this.cell, a);
     c.lastUsed = this.frame;
-    this.pending.delete(key(cx, cz));
-    this.chunks.set(key(cx, cz), c);
+    this.keep(key(cx, cz), c);
     return c;
   }
 
-  /** Chunk generation as a generator: yields after every row. */
-  private *steps(cx: number, cz: number): Generator<void, HeightChunk> {
+  /** Chunk generation as a generator: yields after every row, and the chunk itself once its heights are done. */
+  private *steps(
+    cx: number,
+    cz: number,
+  ): Generator<HeightChunk | undefined, HeightChunk> {
     const n = CHUNK_CELLS;
     const cell = this.cell;
     const c = new HeightChunk(cx, cz, cell);
@@ -324,6 +394,7 @@ export class Heightfield implements TerrainSampler {
           if (c.heights[k] > open + RIDGE) c.heights[k] = open + 0.15;
         }
     }
+    yield c;
     const sp = this.tmpSplat;
     let ni = 0;
     let si = 0;
@@ -373,6 +444,12 @@ export class Heightfield implements TerrainSampler {
     );
     const drop = this.chunks.size - Math.floor(this.maxChunks * 0.8);
     for (let i = 0; i < drop; i++) this.chunks.delete(sorted[i][0]);
+    // (those only asked for their heights, a while ago)
+    for (const [k, c] of this.levels)
+      if (c.lastUsed < this.frame - LEVELS_KEPT) {
+        this.levels.delete(k);
+        this.pending.delete(k);
+      }
   }
 
   /** Height matching the rendered LOD0 triangles. */
@@ -380,7 +457,7 @@ export class Heightfield implements TerrainSampler {
     const cs = this.chunkSize;
     const cx = Math.floor(x / cs);
     const cz = Math.floor(z / cs);
-    const c = this.chunk(cx, cz);
+    const c = this.levelled(cx, cz);
     const lx = (x - cx * cs) / this.cell;
     const lz = (z - cz * cs) / this.cell;
     const i = Math.min(CHUNK_CELLS - 1, Math.floor(lx));

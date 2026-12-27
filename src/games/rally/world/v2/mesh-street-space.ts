@@ -21,7 +21,7 @@ import {
   hanging,
   triangulate,
 } from './mesh-junctions';
-import { netMeshJob } from './mesh';
+import { netGeometry } from './mesh';
 import {
   Acc,
   type MatId,
@@ -145,7 +145,7 @@ export function streetSpaceBakeOf(
   world: World,
 ): { key: number; pts: StreetSpacePoints }[] {
   const capture: { key: number; pts: StreetSpacePoints }[] = [];
-  const job = netMeshJob(world, capture);
+  const job = netGeometry(world, false, capture);
   while (!job.next().done);
   return capture;
 }

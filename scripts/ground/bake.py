@@ -2,6 +2,7 @@
 
 usage: python3 -I scripts/ground/bake.py <dir with <id>/<id>_diff_1k.jpg (+ _nor_gl_1k.jpg, _rough_1k.jpg)> [out dir [tile names]]
 (the scans live in sources/rally/polyhaven/<id>/; a flat dir with <id>_diff_1k.jpg or <id>.jpg works too)
+The asphalt is an ambientCG scan (CC0, sources/textures/ambientcg/<id>/<id>_1K-JPG_Color.jpg ...): only baked when named, `<that dir> <out dir> asphalt`.
 
 Two tiles per layer, `<name>.webp` of 512 px (Medium, Low) and `<name>.1024.webp` (High: the scan's own size), the whole scan (its size in metres is `SCAN` in engine/ground-textures.ts). The meadow tiles
 are only a luminance / structure source: the terrain shader tints them to the season's grass colour, so they are
@@ -49,6 +50,7 @@ TILES = {
     'stubble': ('withered_grass', 0.09, 0.6, 1.0, 0),
     'needles': ('forrest_ground_03', 0.105, 0.95, 1.15, 0),
     'rubble': ('rocks_ground_09', 0.15, 0.85, 1.05, 0),
+    'asphalt': ('Asphalt023L', None, 0.7, 1.15, 0),
 }
 
 
@@ -72,7 +74,10 @@ ROUGH = {
     'stubble': (0.95, 0.12),
     'needles': (0.95, 0.12),
     'rubble': (0.95, 0.2),
+    'asphalt': (0.95, 0.2),
 }
+# ambientCG's names for the maps.
+AMBIENTCG = {'diff': 'Color', 'rough': 'Roughness', 'nor_gl': 'NormalGL'}
 NORMAL_Q = 90
 
 
@@ -87,7 +92,7 @@ def blur(a, sigma):
 
 
 def find(src, pid, kind='diff', required=True):
-    names = [f'{pid}_{kind}_1k.jpg'] + ([f'{pid}.jpg'] if kind == 'diff' else [])
+    names = [f'{pid}_{kind}_1k.jpg', f'{pid}_1K-JPG_{AMBIENTCG[kind]}.jpg'] + ([f'{pid}.jpg'] if kind == 'diff' else [])
     for d in (os.path.join(src, pid), src):
         for name in names:
             p = os.path.join(d, name)
@@ -126,7 +131,8 @@ def bake(suffix):
     os.makedirs(out, exist_ok=True)
     only = sys.argv[3:]
     for name, (pid, lum, sat, contrast, meadow) in TILES.items():
-        if only and name not in only:
+        # (the asphalt's scan is in another folder)
+        if name not in only and (only or name == 'asphalt'):
             continue
         im = Image.open(find(src, pid)).convert('RGB').resize((SZ, SZ), Image.LANCZOS)
         a = srgb_to_lin(np.asarray(im).astype(np.float32) / 255)

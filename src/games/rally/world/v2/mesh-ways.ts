@@ -51,7 +51,6 @@ import {
   SIDEWALK_TEX,
   TEX,
   Tiles,
-  VERGE_TILE,
   VERGE_W,
   faceLand,
   frameAt,
@@ -1011,7 +1010,7 @@ const sideStones = new WeakMap<GravelStone, GravelStone>();
  * The side roads' stone on a surveyed stage's map: the stage road's own crushed stone (the same quarry), a shade darker
  * and browner (less traffic: more fines and loose stone on top). Undefined elsewhere (v1's gravel scan).
  */
-function sideStone(net: Network): GravelStone | undefined {
+export function sideStone(net: Network): GravelStone | undefined {
   const st = net.stage.relief?.stone;
   if (!st) return undefined;
   let s = sideStones.get(st);
@@ -1448,6 +1447,10 @@ const VERGE_LIFT = 0.04;
 /** ... its rows along (m), and the steepest land across it (rise per m) it lies on. */
 const VERGE_STEP = 0.5;
 const VERGE_SLOPE = 0.6;
+/** ... and the length its ends break up over (m): past the kerb's end where a guard rail takes over, else before it. */
+const VERGE_END = 2;
+/** Far enough from any end (m). */
+const VERGE_WHOLE = 1000;
 /** The kerb's tint over the Jersey scan (`edgeKerb`). */
 const KERB_TONE: RGB = [0.9, 0.94, 1];
 function edgeKerb(
@@ -1471,6 +1474,7 @@ function edgeKerb(
   const vergeRows: [number, number][][] = [];
   const vergeFoot: number[] = [];
   const on: boolean[] = [];
+  const railed: boolean[] = [];
   for (const fr of frames) {
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
     const [xa, za] = lat(fr, t0);
@@ -1479,13 +1483,18 @@ function edgeKerb(
     const [xb, zb] = lat(fr, t1);
     const [xd, zd] = lat(fr, td);
     const h = net.surfaceAt(w, fr.i, fr.f, t0);
-    on.push(
-      net.outerBarrier(w, k) === 'none' &&
-        w.st[k] === ST_GROUND &&
-        w.wall[1][k] === 0 &&
-        // (nor along its own paved gore on that side: the wedge's hatch runs on to the other road, `goreAt`)
-        !(w.gore && w.gore.t[k] < 0) &&
-        !field.pavedByOther(xb, zb, h, w, 0.3, 0.6),
+    const open =
+      w.st[k] === ST_GROUND &&
+      w.wall[1][k] === 0 &&
+      // (nor along its own paved gore on that side: the wedge's hatch runs on to the other road, `goreAt`)
+      !(w.gore && w.gore.t[k] < 0) &&
+      !field.pavedByOther(xb, zb, h, w, 0.3, 0.6);
+    const barrier = net.outerBarrier(w, k);
+    on.push(open && barrier === 'none');
+    // (the map names only what differs from the road's own barrier)
+    railed.push(
+      open &&
+        (barrier ?? net.rampBarrier(w) ?? w.sec.barrier[1]) === 'guard_rail',
     );
     const land = Math.min(h, faceLand(field, fr, xb, zb, -1));
     const bot = Math.max(h - 1, land - 0.05);
@@ -1542,14 +1551,76 @@ function edgeKerb(
     const da = dirtRows[k];
     const db = dirtRows[k + 1];
     dirt.quad(da[0], da[1], db[0], db[1]);
-    vergeStrip(field, verge, vergeRows[k], vergeRows[k + 1], vergeFoot[k]);
   }
+  const ends = vergeEnds(
+    frames.map((fr) => fr.s),
+    on,
+    railed,
+    w.runsOn,
+  );
+  ends.forEach((end, k) => {
+    if (end)
+      vergeStrip(
+        field,
+        verge,
+        vergeRows[k],
+        vergeRows[k + 1],
+        vergeFoot[k],
+        end,
+      );
+  });
+}
+
+/**
+ * How far (m) the verge strip's rows are from its end, for each stretch between two rows `s` m along: [at its first row,
+ * at its last], undefined = no strip there. It lies along the kerb (`on`) and runs on VERGE_END m behind a guard rail
+ * that carries on from it (`railed`), where the land is bare too. No end where the road runs on as another way (`runsOn`).
+ */
+export function vergeEnds(
+  s: readonly number[],
+  on: readonly boolean[],
+  railed: readonly boolean[],
+  runsOn: readonly [boolean, boolean] = [false, false],
+): ([number, number] | undefined)[] {
+  const out: ([number, number] | undefined)[] = s.map(() => undefined);
+  const n = s.length - 1;
+  const kerbed = (k: number) => k >= 0 && k < n && on[k] && on[k + 1];
+  for (let k = 0; k < n; k++) {
+    if (!kerbed(k) || kerbed(k - 1)) continue;
+    let e = k;
+    while (kerbed(e + 1)) e++;
+    // (the stretches a rail stands along, as far as the strip runs on)
+    const behind = (i: number) =>
+      i >= 0 && i < n && !kerbed(i) && (railed[i] || railed[i + 1]);
+    let a = k;
+    let b = e;
+    while (behind(a - 1) && s[k] - s[a] < VERGE_END) a--;
+    while (behind(b + 1) && s[b + 1] - s[e + 1] < VERGE_END) b++;
+    const from =
+      a === 0 && runsOn[0]
+        ? -Infinity
+        : Math.max(s[a], a < k ? s[k] - VERGE_END : s[k]);
+    const to =
+      b === n - 1 && runsOn[1]
+        ? Infinity
+        : Math.min(s[b + 1], b > e ? s[e + 1] + VERGE_END : s[e + 1]);
+    for (let i = a; i <= b; i++) {
+      const at = (x: number) => Math.min(x - from, to - x, VERGE_WHOLE);
+      const was = out[i];
+      out[i] = [at(s[i]), at(s[i + 1])];
+      // (two strips running on towards each other behind one short rail: the nearer end counts)
+      if (was)
+        out[i] = [Math.max(was[0], at(s[i])), Math.max(was[1], at(s[i + 1]))];
+    }
+  }
+  return out;
 }
 
 /**
  * One stretch of the verge strip between two kerb rows: cut into VERGE_STEP m rows along, each column on the drawn
  * terrain mesh's own height (`meshHeight`: its 1 m grid, so no triangle of a bank behind the kerb pokes through the
- * strip in teeth) plus VERGE_LIFT. None where the land across it is steeper than VERGE_SLOPE (a cut bank).
+ * strip in teeth) plus VERGE_LIFT. None where the land across it is steeper than VERGE_SLOPE (a cut bank). `ends`: how far
+ * its two rows are from the strip's end (m, `vergeEnds`).
  */
 function vergeStrip(
   field: NetField,
@@ -1557,6 +1628,7 @@ function vergeStrip(
   a: [number, number][],
   b: [number, number][],
   foot: number,
+  ends: readonly [number, number],
   width = VERGE_W,
 ): void {
   const len = Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]);
@@ -1571,20 +1643,19 @@ function vergeStrip(
       ys.push(meshHeight(field, px, pz) + VERGE_LIFT);
       return [px, pz];
     });
-    if (Math.abs(ys[VERGE_COLS] - ys[0]) / width > VERGE_SLOPE) {
+    const end = ends[0] + (ends[1] - ends[0]) * f;
+    if (
+      end < -VERGE_STEP ||
+      Math.abs(ys[VERGE_COLS] - ys[0]) / width > VERGE_SLOPE
+    ) {
       prev = undefined;
       continue;
     }
     const row = ps.map(([px, pz], j) => {
-      const i = verge.v(
-        px,
-        j ? ys[j] : Math.max(ys[j], foot + VERGE_LIFT),
-        pz,
-        px / VERGE_TILE,
-        pz / VERGE_TILE,
-      );
-      const c = j / VERGE_COLS;
-      verge.col.splice(i * 3, 3, c, c, c);
+      const y = j ? ys[j] : Math.max(ys[j], foot + VERGE_LIFT);
+      const i = verge.v(px, y, pz, px, pz);
+      const e = Math.min(1, Math.max(0, end / VERGE_END));
+      verge.col.splice(i * 3, 3, j / VERGE_COLS, e, 0);
       return i;
     });
     if (prev)
@@ -1627,6 +1698,13 @@ export function shoulderDirt(
     const y = field.top(px - nx * 0.25, pz - nz * 0.25)?.h;
     foot.push(y === undefined ? -Infinity : y - 0.03);
   }
+  const s = [0];
+  for (let k = 1; k < n; k++)
+    s.push(
+      s[k - 1] +
+        Math.hypot(L[k * 2] - L[k * 2 - 2], L[k * 2 + 1] - L[k * 2 - 1]),
+    );
+  const end = (k: number) => Math.min(s[k], s[n - 1] - s[k]);
   for (let k = 0; k + 1 < n; k++) {
     const mx = (L[k * 2] + L[k * 2 + 2]) / 2;
     const mz = (L[k * 2 + 1] + L[k * 2 + 3]) / 2;
@@ -1636,6 +1714,7 @@ export function shoulderDirt(
       rows[k],
       rows[k + 1],
       foot[k],
+      [end(k), end(k + 1)],
       sh.width,
     );
   }

@@ -1,4 +1,5 @@
 import { WorkerPool } from '../../../shared/worker-pool';
+import { pavingImage } from './paving';
 import type { TextureResult } from './texture-worker';
 import {
   drawableInWorker,
@@ -67,6 +68,7 @@ const BY_MAP: Record<string, TextureId[]> = {
     'facade_stucco',
     'grass',
     'gravel',
+    'junction_asphalt',
     'lot_ashlar',
     'lot_asphalt',
     'lot_barrier',
@@ -170,15 +172,9 @@ const BY_MAP: Record<string, TextureId[]> = {
     'water_normal',
   ],
   glasbach: [
-    'asphalt_parkway',
-    'asphalt_street',
-    'barrier_rail',
-    'bridge_concrete',
-    'concrete_highway',
     'detail',
     'dirt',
     'grass',
-    'kerb_dirt',
     'lot_brick',
     'lot_brick_pale',
     'lot_concrete',
@@ -194,8 +190,6 @@ const BY_MAP: Record<string, TextureId[]> = {
     'macro',
     'people',
     'people_normal',
-    'road_paint',
-    'sidewalk',
     'water_normal',
   ],
   test: [
@@ -212,6 +206,18 @@ const BY_MAP: Record<string, TextureId[]> = {
     'vehicle_decals',
   ],
 };
+
+/** A road network's own (world/v2/mesh-base.ts `materials`), on every map with one. */
+const NETWORK: TextureId[] = [
+  'asphalt_parkway',
+  'asphalt_street',
+  'barrier_rail',
+  'bridge_concrete',
+  'concrete_highway',
+  'kerb_dirt',
+  'road_paint',
+  'sidewalk',
+];
 
 const pool = new WorkerPool<TextureResult>(
   () =>
@@ -244,12 +250,21 @@ export function rememberTextures(mapId: string): void {
   }
 }
 
-export function prefetchTextures(mapId: string): void {
+export function prefetchTextures(mapId: string, network: boolean): void {
   if (typeof OffscreenCanvas === 'undefined') return;
   // A name that is not a texture any more (renamed since it was stored) is skipped.
-  const ids = new Set([...(BY_MAP[mapId] ?? []), ...remembered(mapId)]);
+  const ids = new Set([
+    ...(BY_MAP[mapId] ?? []),
+    ...(network ? NETWORK : []),
+    ...remembered(mapId),
+  ]);
   for (const texture of ids)
-    if (isTexture(texture) && drawableInWorker(texture))
+    // (a paving with a scan of its own is not drawn)
+    if (
+      isTexture(texture) &&
+      drawableInWorker(texture) &&
+      !pavingImage(texture)
+    )
       pool.post({ texture }, [], (r) => {
         if (r?.bitmap) primeTexture(texture, r.bitmap);
       });

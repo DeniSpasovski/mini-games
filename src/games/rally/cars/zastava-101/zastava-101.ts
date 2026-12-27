@@ -67,6 +67,7 @@ export const zastava101: CarDef = {
   id: 'zastava_101',
   name: 'Zastava 101',
   className: 'Historic · FWD',
+  pictureRoad: 'gravel',
   description:
     '70s "Stojadin": light FWD hatch with a tuned 1.3. Carry speed, use the handbrake.',
   sources: [

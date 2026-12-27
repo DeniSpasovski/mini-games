@@ -8,6 +8,7 @@ import {
   SRGBColorSpace,
   type Texture,
 } from 'three';
+import { gpuBackend } from './gpu/switch';
 import { imageTexture } from './image-texture';
 import { loadQuality } from './quality';
 import { urlParam } from './url-param';
@@ -22,6 +23,7 @@ import leavesUrl from './ground/leaves.webp';
 import stubbleUrl from './ground/stubble.webp';
 import needlesUrl from './ground/needles.webp';
 import rubbleUrl from './ground/rubble.webp';
+import asphaltUrl from './ground/asphalt.webp';
 import grassSpringBig from './ground/grass_spring.1024.webp';
 import grassSummerBig from './ground/grass_summer.1024.webp';
 import grassAutumnBig from './ground/grass_autumn.1024.webp';
@@ -33,6 +35,7 @@ import leavesBig from './ground/leaves.1024.webp';
 import stubbleBig from './ground/stubble.1024.webp';
 import needlesBig from './ground/needles.1024.webp';
 import rubbleBig from './ground/rubble.1024.webp';
+import asphaltBig from './ground/asphalt.1024.webp';
 import grassSpringN from './ground/grass_spring_n.webp';
 import grassSummerN from './ground/grass_summer_n.webp';
 import grassAutumnN from './ground/grass_autumn_n.webp';
@@ -44,9 +47,10 @@ import leavesN from './ground/leaves_n.webp';
 import stubbleN from './ground/stubble_n.webp';
 import needlesN from './ground/needles_n.webp';
 import rubbleN from './ground/rubble_n.webp';
+import asphaltN from './ground/asphalt_n.webp';
 
 /**
- * Terrain scans (Poly Haven, CC0): one texture array, a layer per ground material, read by the terrain material
+ * Terrain scans (Poly Haven, the asphalt ambientCG, CC0): one texture array, a layer per ground material, read by the terrain material
  * (world/terrain-material.ts). Each tile is a whole scan; `GROUND_SCAN` is its size on the ground in metres, so the
  * shader maps world metres / scan size straight to the texture coordinate.
  */
@@ -62,6 +66,8 @@ export const GROUND_LAYER = {
   stubble: 8,
   needles: 9,
   rubble: 10,
+  /** The roads' own grain close up, WebGPU only (engine/gpu/asphalt.ts). */
+  asphalt: 11,
 } as const;
 export type GroundLayer = keyof typeof GROUND_LAYER;
 
@@ -78,6 +84,7 @@ export const GROUND_SCAN: Record<GroundLayer, number> = {
   stubble: 2.0,
   needles: 2.0,
   rubble: 3.0,
+  asphalt: 1.7,
 };
 
 /** Mean linear luminance of each tile (scripts/ground/bake.py prints it): the terrain shader's brightness reference. */
@@ -93,6 +100,7 @@ export const GROUND_MEAN: Record<GroundLayer, number> = {
   stubble: 0.09,
   needles: 0.105,
   rubble: 0.15,
+  asphalt: 0.193,
 };
 
 const URLS = [
@@ -107,6 +115,7 @@ const URLS = [
   stubbleUrl,
   needlesUrl,
   rubbleUrl,
+  asphaltUrl,
 ];
 /** The same tiles at the scans' own size (1.3-3 mm a texel): High. */
 const BIG_URLS = [
@@ -121,6 +130,7 @@ const BIG_URLS = [
   stubbleBig,
   needlesBig,
   rubbleBig,
+  asphaltBig,
 ];
 /**
  * The scans' own normal maps (OpenGL: +y up the image), same layers: the relief of the near terrain. Each file is x and
@@ -138,6 +148,7 @@ const NORMAL_URLS = [
   stubbleN,
   needlesN,
   rubbleN,
+  asphaltN,
 ];
 /** Side of a normal tile, and of a colour tile on Medium and Low. */
 const SIZE = 512;
@@ -150,15 +161,30 @@ const colourTiles = (): [string[], number] =>
  */
 export const GROUND_PBR = urlParam('groundpbr') !== '0';
 
+/** The layers this page's renderer reads: the last, the asphalt, is WebGPU's alone. */
+const drawn = (urls: string[]): string[] =>
+  gpuBackend() ? urls : urls.slice(0, GROUND_LAYER.asphalt);
+
 let array: DataArrayTexture | undefined;
 let normals: DataArrayTexture | undefined;
+const decoding: Promise<unknown>[] = [];
+
+/**
+ * Both arrays once their images are in. WebGPU does not upload them again for an object already on screen: whoever
+ * draws the ground before this has to `initTexture` them after it.
+ */
+export async function groundDecoded(): Promise<DataArrayTexture[]> {
+  const both = [groundArray(), groundNormalArray()];
+  await Promise.all(decoding);
+  return both;
+}
 /**
  * The array; layers fill in as their images decode (mid grey until then, and in headless tests). Alpha = the scan's
  * roughness (scripts/ground/bake.py `ROUGH`), 0.96 until it decodes.
  */
 export function groundArray(): DataArrayTexture {
   const [urls, size] = colourTiles();
-  return (array ??= loadArray(urls, size, 110, SRGBColorSpace));
+  return (array ??= loadArray(drawn(urls), size, 110, SRGBColorSpace));
 }
 
 /**
@@ -166,7 +192,14 @@ export function groundArray(): DataArrayTexture {
  * rebuilds z), 4x anisotropic (their relief fades out within the detail distance anyway).
  */
 export function groundNormalArray(): DataArrayTexture {
-  return (normals ??= loadArray(NORMAL_URLS, SIZE, 128, NoColorSpace, 2, 4));
+  return (normals ??= loadArray(
+    drawn(NORMAL_URLS),
+    SIZE,
+    128,
+    NoColorSpace,
+    2,
+    4,
+  ));
 }
 
 /** Placeholder alpha of the colour array: roughness 0.96, the terrain's flat value. */
@@ -199,7 +232,7 @@ function loadArray(
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || typeof Image === 'undefined') return tex;
   // One upload once every layer has decoded.
-  Promise.all(
+  const loaded = Promise.all(
     urls.map((url) => {
       const img = new Image();
       img.src = url;
@@ -233,6 +266,7 @@ function loadArray(
     },
     () => undefined,
   );
+  decoding.push(loaded);
   return tex;
 }
 
