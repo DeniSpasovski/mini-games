@@ -77,6 +77,8 @@ function roadNetwork(): NetworkData {
 
 /** Covers where dry grass grows (detail layer). */
 const DRY = ['grass', 'shrub', 'bare', 'pasture', 'urban'];
+/** Covers whose road verge is grass and stones. */
+const VERGE = ['trees', 'beech', 'pine', 'shrub', 'grass', 'pasture', 'bare'];
 
 export const galichicaMap: MapDef = {
   ...info,
@@ -104,6 +106,8 @@ export const galichicaMap: MapDef = {
     edgeRise: 0,
     // Limestone: steep cut slopes show bare rock.
     rockSlope: [0.6, 1.0],
+    // ... and shed pale stones along their feet.
+    rubble: { at: 'banks', cover: 0.55, minRise: 1, tint: '#e2ded4' },
     // The two mountain streams run over washed limestone pebbles and stones, not earth.
     streamBeds: ['stream'],
     flatAreas: [],
@@ -405,6 +409,50 @@ export const galichicaMap: MapDef = {
       trunkGap: 3.5,
       logs: 0.9,
     }),
+    // The verges as the pass road has them: grass right up to the asphalt, loose limestone among it. (At the end of
+    // the list, so nothing placed before moves.)
+    ...greenInSpring({
+      asset: 'dry_grass',
+      cover: VERGE,
+      density: 500,
+      detail: true,
+      minRoadDist: 0.25,
+      maxRoadDist: 2.2,
+      scale: [0.5, 0.9],
+    }),
+    {
+      asset: 'grass_tuft',
+      cover: VERGE,
+      density: 1300,
+      detail: true,
+      minRoadDist: 0.25,
+      maxRoadDist: 2.8,
+      mask: { scale: 9, threshold: -0.45 },
+      scale: [0.6, 1.3],
+    },
+    {
+      asset: 'rock_small',
+      cover: VERGE,
+      density: 420,
+      detail: true,
+      minRoadDist: 0.2,
+      maxRoadDist: 2.4,
+      mask: { scale: 13, threshold: -0.2 },
+      scale: [0.5, 1.5],
+      alignToGround: true,
+      sink: 0.04,
+    },
+    {
+      asset: 'rock_small',
+      cover: VERGE,
+      density: 70,
+      minRoadDist: 0.9,
+      maxRoadDist: 3.5,
+      mask: { scale: 30, threshold: -0.05 },
+      scale: [1.4, 2.8],
+      alignToGround: true,
+      sink: 0.1,
+    },
   ],
   roadside: [
     // White / red chevrons on the outside of the hairpins (real Macedonian mountain roads have them).

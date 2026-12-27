@@ -802,6 +802,20 @@ export const ajvatovciBase: MapDef = {
       },
     ],
     points: routePoints(data.route, widthAt),
+    // The centre line where Street View and the owner's photos show one: broken on Ilinden's street, solid on the open
+    // road out to the village. None on the narrow road past the canal or in the village.
+    markings: [
+      {
+        kind: 'line',
+        from: 6,
+        to: 556,
+        edge: 'left',
+        offset: 3.5,
+        dash: [3, 5],
+      },
+      { kind: 'line', from: 1480, to: 2350, edge: 'left', offset: 2.8 },
+      { kind: 'line', from: 2350, to: 3060, edge: 'left', offset: 3 },
+    ],
     // The Aracinovo canal bridge (OSM bridge=yes): a deck over the lowered channel, abutments + parapets.
     spans: routeSpans(data.routeSpans),
   },
