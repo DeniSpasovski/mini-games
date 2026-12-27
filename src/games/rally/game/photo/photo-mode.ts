@@ -33,6 +33,8 @@ const DIST_MAX = 40;
 const PAN_MAX = 15;
 /** The camera stays this far above the ground (m). */
 const GROUND_CLEARANCE = 0.2;
+/** Nearest thing in the picture (m): the ground under a wide lens down there. */
+const NEAR = 0.1;
 /** Pitch limits (rad): a little below the orbit point ... nearly straight down. */
 const PITCH_MIN = -0.35;
 const PITCH_MAX = 1.45;
@@ -89,6 +91,7 @@ export class PhotoMode {
     pos: Vector3;
     quat: [number, number, number, number];
     fov: number;
+    near: number;
   };
 
   constructor(
@@ -100,7 +103,10 @@ export class PhotoMode {
       pos: camera.position.clone(),
       quat: camera.quaternion.toArray() as [number, number, number, number],
       fov: camera.fov,
+      near: camera.near,
     };
+    camera.near = NEAR;
+    camera.updateProjectionMatrix();
     _box.setFromObject(car);
     _box.getCenter(this.centre);
     // The body's own (rotated) box: the car posed at the origin for a moment.
@@ -218,6 +224,7 @@ export class PhotoMode {
     cam.quaternion.fromArray(this.saved.quat);
     cam.up.set(0, 1, 0);
     cam.fov = this.saved.fov;
+    cam.near = this.saved.near;
     cam.updateProjectionMatrix();
   }
 }

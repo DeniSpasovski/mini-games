@@ -297,6 +297,11 @@ export class CarSurround {
         if (far !== d > NEAR_GROUND) continue;
         const x = pos.x + ux * d;
         const z = pos.z + uz * d;
+        // (ground that has not streamed in is not built for this, 0.2 s in one frame: the bin keeps its last answer)
+        if (!far && this.primed && !w.heightfield.has(x, z)) {
+          best = els[i];
+          break;
+        }
         let h = far ? w.analytic.height(x, z) : w.heightAt(x, z);
         let isForest = 0;
         // Past the scatter trees: the far forest's canopy on the ground.
