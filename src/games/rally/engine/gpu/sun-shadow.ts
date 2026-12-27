@@ -5,21 +5,29 @@ import {
   RenderTarget,
   Vector4,
   type DirectionalLight,
+  type LightShadow,
 } from 'three';
 import {
   clamp,
+  cos,
   float,
   Fn,
   If,
   int,
   ivec2,
+  interleavedGradientNoise,
+  reference,
   renderGroup,
+  screenCoordinate,
+  sin,
+  sqrt,
+  texture,
   uniform,
   uniformTexture,
   vec2,
   vec4,
 } from 'three/tsl';
-import type { F, V3, V4 } from './world';
+import type { F, V2, V3, V4 } from './world';
 
 /**
  * The sun's near shadow map, for what asks outside a material's own lighting: the sun rays and contact shadows
@@ -84,3 +92,62 @@ export const nearSun = Fn(([wp]: [V3]) => {
   });
   return out;
 });
+
+const TAPS = 5;
+const turned = uniform(0).setGroup(renderGroup);
+
+/**
+ * Which way a pixel's shadow samples lie this frame (0..1 of a turn). With anti-aliasing over time it changes with every
+ * frame: the frames together have the whole disc, where one fixed turn a pixel shows as a mesh in every soft edge.
+ */
+export function setShadowTurn(turn: number): void {
+  turned.value = turn;
+}
+
+const sizes = new WeakMap<LightShadow, { size: V2; radius: F }>();
+/** A map's size and softness: one pair for all materials (a pair each would be a block of uniforms each to upload a frame). */
+function sizesOf(shadow: LightShadow): { size: V2; radius: F } {
+  let s = sizes.get(shadow);
+  if (!s) {
+    const of = (key: string, type: string) =>
+      reference(key, type, shadow).setGroup(renderGroup);
+    s = {
+      size: of('mapSize', 'vec2') as unknown as V2,
+      radius: of('radius', 'float') as unknown as F,
+    };
+    sizes.set(shadow, s);
+  }
+  return s;
+}
+
+/** three's `PCFShadowFilter` (five samples in a disc, turned by a pixel's own noise), turned on with every frame. */
+export const turningShadow = Fn(
+  ({
+    depthTexture,
+    shadowCoord,
+    shadow,
+  }: {
+    depthTexture: DepthTexture;
+    shadowCoord: V3;
+    shadow: LightShadow;
+  }) => {
+    const { size, radius } = sizesOf(shadow);
+    const reach = vec2(radius).div(size);
+    const first = interleavedGradientNoise(screenCoordinate.xy as never)
+      .add(turned)
+      .mul(2 * Math.PI)
+      .toVar();
+    const lit = float(0).toVar();
+    for (let i = 0; i < TAPS; i++) {
+      const a = first.add(i * 2.399963).toVar();
+      const at = vec2(cos(a), sin(a)).mul(sqrt((i + 0.5) / TAPS));
+      lit.addAssign(
+        texture(
+          depthTexture,
+          shadowCoord.xy.add(at.mul(reach)) as never,
+        ).compare(shadowCoord.z as never) as unknown as F,
+      );
+    }
+    return lit.div(TAPS);
+  },
+);
