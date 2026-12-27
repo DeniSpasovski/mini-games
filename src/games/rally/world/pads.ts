@@ -2,6 +2,12 @@ import { smoothstep } from '../../../shared/noise';
 import type { PadDef } from '../maps/shared/types';
 import type { SurfaceId } from '../physics/surfaces';
 import { newRoadQuery, type Road } from './road';
+import { Grid, NOT_NEARER } from './v2/alignment';
+
+/** Cell of the pads' grid (m). */
+const PAD_CELL = 32;
+/** A firm pad eases back to the ground over this far outside its outline (m). */
+const FIRM_REACH = 2.5;
 
 interface Pad {
   pts: Float64Array;
@@ -55,6 +61,9 @@ export class PadField {
   private pads: Pad[] = [];
   /** The `firm` ones. */
   private firm: Pad[] = [];
+  /** Both by the cells of their boxes, in their order. */
+  private readonly near = new Grid<Pad>(PAD_CELL);
+  private readonly nearFirm = new Grid<Pad>(PAD_CELL);
 
   /** `land` = the terrain before any pad (for the terraces, `PadDef.level` with `at`). */
   constructor(
@@ -190,7 +199,17 @@ export class PadField {
       line,
     };
     this.pads.push(pad);
-    if (pad.firm) this.firm.push(pad);
+    this.near.add(pad, pad.minX, pad.minZ, pad.maxX, pad.maxZ);
+    if (!pad.firm) return;
+    this.firm.push(pad);
+    const r = FIRM_REACH;
+    this.nearFirm.add(
+      pad,
+      pad.minX - r,
+      pad.minZ - r,
+      pad.maxX + r,
+      pad.maxZ + r,
+    );
   }
 
   /**
@@ -230,7 +249,7 @@ export class PadField {
 
   /** Surface of a pad with one at (x, z) (inside its outline), else undefined. */
   surfaceAt(x: number, z: number): SurfaceId | undefined {
-    for (const p of this.pads) {
+    for (const p of this.near.at(x, z)) {
       if (!p.surface || x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ)
         continue;
       if (distance(p.pts, x, z) === 0) return p.surface;
@@ -241,7 +260,7 @@ export class PadField {
   /** Gravel weight (1 inside, fading out over 3 m) of the pads whose surface is gravel. */
   gravel(x: number, z: number): number {
     let w = 0;
-    for (const p of this.pads) {
+    for (const p of this.near.at(x, z)) {
       if (
         (p.surface !== 'gravel' && p.surface !== 'gravel_loose') ||
         x < p.minX ||
@@ -257,7 +276,7 @@ export class PadField {
 
   /** `h` (the ground beside the stage road, its embankment in) with the pads that hold their level over it (`PadDef.hold`). */
   applyHeld(x: number, z: number, h: number): number {
-    for (const p of this.pads) {
+    for (const p of this.near.at(x, z)) {
       if (!p.hold || x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ)
         continue;
       const d = distance(p.pts, x, z);
@@ -275,7 +294,7 @@ export class PadField {
 
   /**
    * `h` (the ground after the lanes / the stage road are carved) with the firm pads held again: their level inside
-   * the outline, easing back to `h` over `reach` m outside it (a lane's bank never runs up a building's wall).
+   * the outline, easing back to `h` over FIRM_REACH m outside it (a lane's bank never runs up a building's wall).
    * `keep(x, z)` (asked only near a firm pad): leave `h` as it is here (on a lane).
    */
   applyFirm(
@@ -283,12 +302,12 @@ export class PadField {
     z: number,
     h: number,
     keep?: (x: number, z: number) => boolean,
-    reach = 2.5,
   ): number {
+    const reach = FIRM_REACH;
     let best: Pad | undefined;
     let deepest = 0;
     let nearest = reach;
-    for (const p of this.firm) {
+    for (const p of this.nearFirm.at(x, z)) {
       if (
         x < p.minX - reach ||
         x > p.maxX + reach ||
@@ -307,24 +326,46 @@ export class PadField {
     return h + (target - h) * (1 - smoothstep(0, reach, nearest));
   }
 
-  /** `h` (the land height) with every pad applied. */
-  apply(x: number, z: number, h: number): number {
+  /** The pads that count at the last point asked for: the firm one it lies in, else each within its blend. */
+  private readonly here: {
+    x: number;
+    z: number;
+    firm?: Pad;
+    list: { pad: Pad; d: number; target: number }[];
+  } = { x: NaN, z: NaN, list: [] };
+
+  private padsAt(x: number, z: number): PadField['here'] {
+    const here = this.here;
+    if (here.x === x && here.z === z) return here;
+    here.x = x;
+    here.z = z;
+    here.list.length = 0;
     // Inside a firm pad: its own level (inside two, the one it is deeper in: each building's own yard up to the
     // line between them).
     let firm: Pad | undefined;
     let deepest = 0;
-    for (const p of this.firm) {
+    for (const p of this.nearFirm.at(x, z)) {
       if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) continue;
       const d = depth(p.pts, x, z);
       if (d > deepest) [firm, deepest] = [p, d];
     }
-    if (firm) return this.level(firm, x, z);
-    for (const p of this.pads) {
+    here.firm = firm;
+    if (firm) return here;
+    for (const p of this.near.at(x, z)) {
       if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) continue;
       const d = distance(p.pts, x, z);
-      if (d > p.blend) continue;
-      const target = this.level(p, x, z);
-      const reach = Math.min(p.blend, 1.5 + Math.abs(h - target) * p.bank);
+      if (d <= p.blend)
+        here.list.push({ pad: p, d, target: this.level(p, x, z) });
+    }
+    return here;
+  }
+
+  /** `h` (the land height) with every pad applied. */
+  apply(x: number, z: number, h: number): number {
+    const { firm, list } = this.padsAt(x, z);
+    if (firm) return this.level(firm, x, z);
+    for (const { pad, d, target } of list) {
+      const reach = Math.min(pad.blend, 1.5 + Math.abs(h - target) * pad.bank);
       h += (target - h) * (1 - smoothstep(0, reach, d));
     }
     return h;
@@ -358,6 +399,7 @@ function edgeDistance(pts: Float64Array, x: number, z: number): number {
 export function distance(pts: Float64Array, x: number, z: number): number {
   let inside = false;
   let best = Infinity;
+  let far = Infinity;
   const n = pts.length / 2;
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const ax = pts[i * 2];
@@ -372,7 +414,11 @@ export function distance(pts: Float64Array, x: number, z: number): number {
     const t = len2
       ? Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / len2))
       : 0;
-    best = Math.min(best, Math.hypot(x - (ax + ex * t), z - (az + ez * t)));
+    const dx = x - (ax + ex * t);
+    const dz = z - (az + ez * t);
+    if (dx * dx + dz * dz > far) continue;
+    best = Math.min(best, Math.hypot(dx, dz));
+    far = best * best * NOT_NEARER;
   }
   return inside ? 0 : best;
 }

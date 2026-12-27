@@ -53,6 +53,9 @@ const CELL = 2;
 /** Pavings are looked up in cells this large (m) when the ground near them is asked for. */
 const LAY_CELL = 64;
 
+const cellKey = (cx: number, cz: number): number =>
+  ((cx + 16384) << 15) | (cz + 16384);
+
 interface EdgePoint {
   /** The paving it is the edge of. */
   of: Way | Junction;
@@ -74,13 +77,23 @@ interface EdgeRun {
   of: Way | Junction;
   pts: EdgePoint[];
 }
+/** (one or two points: the ground still washes there, too short for a side of its own) */
+const drawn = (run: EdgeRun): boolean => run.pts.length > 2;
+/** A paving's edges as a worker hands them over: its rank, then each run's points, FIELDS numbers each. */
+export interface PackedEdges {
+  rank: number;
+  runs: Float64Array[];
+}
+const FIELDS = 8;
 
 export class WornEdges {
   /** The pavings with a worn edge, by their place in the network, and which of them reach each `LAY_CELL`. */
   private readonly rank = new Map<Way | Junction, number>();
   private readonly cells = new Map<string, Set<Way | Junction>>();
   private readonly laid = new Map<Way | Junction, EdgeRun[]>();
-  private readonly grid = new Map<string, EdgePoint[]>();
+  /** Laid by a worker, not asked for here yet (by rank). */
+  private readonly given = new Map<number, Float64Array[]>();
+  private readonly grid = new Map<number, EdgePoint[]>();
   private readonly noise = new Noise2D(7360);
   private readonly rq = newRoadQuery();
   private readonly pq = newPathQuery();
@@ -143,10 +156,54 @@ export class WornEdges {
     let runs = this.laid.get(of);
     if (runs) return runs;
     this.laid.set(of, (runs = []));
-    if (!this.rank.has(of)) return runs;
-    if ('al' in of) this.layWay(of, runs);
+    const rank = this.rank.get(of);
+    if (rank === undefined) return runs;
+    const given = this.given.get(rank);
+    if (given) {
+      this.given.delete(rank);
+      for (const run of given) runs.push(this.unpack(of, rank, run));
+    } else if ('al' in of) this.layWay(of, runs);
     else this.layJunction(of, runs);
     return runs;
+  }
+
+  /** Every paving's edges laid so far, for `take` in another thread's own network. */
+  pack(): PackedEdges[] {
+    return [...this.laid].flatMap(([of, runs]) => {
+      const rank = this.rank.get(of);
+      if (rank === undefined) return [];
+      return {
+        rank,
+        runs: runs.map(({ pts }) =>
+          Float64Array.from(
+            pts.flatMap((p) => [p.x, p.z, p.nx, p.nz, p.h, p.s, p.way, p.wash]),
+          ),
+        ),
+      };
+    });
+  }
+
+  /** Edges laid elsewhere: laying them here, when the ground asks, would take a drive's frame. */
+  take(list: PackedEdges[]): void {
+    for (const { rank, runs } of list) this.given.set(rank, runs);
+  }
+
+  private unpack(of: Way | Junction, rank: number, a: Float64Array): EdgeRun {
+    const pts: EdgePoint[] = [];
+    for (let k = 0; k < a.length; k += FIELDS) {
+      const [x, z, nx, nz, h, s, way, wash] = a.subarray(k, k + FIELDS);
+      const e = { of, x, z, nx, nz, h, s, way: way as 1 | -1, wash, rank };
+      pts.push(e);
+      this.enlist(e);
+    }
+    return { of, pts };
+  }
+
+  private enlist(e: EdgePoint): void {
+    const key = cellKey(Math.floor(e.x / CELL), Math.floor(e.z / CELL));
+    const l = this.grid.get(key);
+    if (l) l.push(e);
+    else this.grid.set(key, [e]);
   }
 
   /** Lays the edges the ground at (x, z) can ask for. */
@@ -160,7 +217,7 @@ export class WornEdges {
 
   /** Every open stretch there is (tests). */
   get runs(): EdgeRun[] {
-    return [...this.rank.keys()].flatMap((of) => this.lay(of));
+    return [...this.rank.keys()].flatMap((of) => this.lay(of)).filter(drawn);
   }
 
   private layWay(w: Way, runs: EdgeRun[]): void {
@@ -241,7 +298,7 @@ export class WornEdges {
     let s = 0;
     this.steepAt = -1;
     const end = () => {
-      if (run.length > 2) runs.push({ of, pts: run });
+      if (run.length) runs.push({ of, pts: run });
       run = [];
     };
     line.forEach((p, k) => {
@@ -264,10 +321,7 @@ export class WornEdges {
         rank,
       };
       run.push(e);
-      const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
-      const l = this.grid.get(key);
-      if (l) l.push(e);
-      else this.grid.set(key, [e]);
+      this.enlist(e);
     });
     end();
   }
@@ -315,13 +369,16 @@ export class WornEdges {
     let best: EdgePoint | undefined;
     let d2 = r * r;
     for (let cx = Math.floor((x - r) / CELL); cx <= (x + r) / CELL; cx++)
-      for (let cz = Math.floor((z - r) / CELL); cz <= (z + r) / CELL; cz++)
-        for (const p of this.grid.get(`${cx},${cz}`) ?? []) {
+      for (let cz = Math.floor((z - r) / CELL); cz <= (z + r) / CELL; cz++) {
+        const here = this.grid.get(cellKey(cx, cz));
+        if (!here) continue;
+        for (const p of here) {
           if (of && p.of !== of) continue;
           const d = (p.x - x) ** 2 + (p.z - z) ** 2;
           if (d < d2 || (best && d === d2 && p.rank < best.rank))
             [best, d2] = [p, d];
         }
+      }
     if (!best) return null;
     // (past the last point of an edge: the distance to that point, else to the edge's line)
     const side = Math.abs((x - best.x) * best.nx + (z - best.z) * best.nz);
@@ -359,7 +416,7 @@ export class WornEdges {
     of: Way | Junction,
     rim: (of: Way | Junction) => [MatId, number],
   ): void {
-    for (const run of this.lay(of)) {
+    for (const run of this.lay(of).filter(drawn)) {
       const { pts } = run;
       const [mat, len] = rim(run.of);
       const top = tiles.at(mat, pts[0].x, pts[0].z);

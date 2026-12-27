@@ -1823,13 +1823,38 @@ export class NetField {
   ): NearWays {
     best.size = 0;
     const ways = this.net.ways;
+    const { seg, ax: AX, az: AZ, ex: EX, ez: EZ, l2: L2 } = this.segTable;
+    const short = grid.near(x, z);
+    if (short) {
+      for (let k = 0; k < short.length;) {
+        const wi = short[k];
+        const end = k + 2 + short[k + 1];
+        let least = Infinity;
+        let at = 0;
+        for (k += 2; k < end; k++) {
+          const id = short[k];
+          const ex = EX[id];
+          const ez = EZ[id];
+          let f = ((x - AX[id]) * ex + (z - AZ[id]) * ez) / L2[id];
+          f = f < 0 ? 0 : f > 1 ? 1 : f;
+          const dx = x - AX[id] - ex * f;
+          const dz = z - AZ[id] - ez * f;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < least) {
+            least = d2;
+            at = seg[id];
+          }
+        }
+        best.add(wi, this.projected(ways[wi], at, x, z));
+      }
+      return best;
+    }
     const d2s = this.qd2;
     const segOf = this.qseg;
     const stamp = this.qstamp;
     const q = ++this.qid;
     const hit = this.qhit;
     hit.length = 0;
-    const { seg, ax: AX, az: AZ, ex: EX, ez: EZ, l2: L2 } = this.segTable;
     const { way, from, to, ids } = grid;
     const [r0, r1] = grid.at(x, z);
     for (let r = r0; r < r1; r++) {
@@ -1856,19 +1881,22 @@ export class NetField {
         }
       }
     }
-    for (const wi of hit) {
-      const w = ways[wi];
-      const pr = projectOnSegment(w.al, segOf[wi], x, z, {
-        s: 0,
-        t: 0,
-        i: 0,
-        f: 0,
-        d: 0,
-      });
-      if (scaled(w)) pr.t = sectionT(w, pr.i, pr.f, pr.t);
-      best.add(wi, pr);
-    }
+    for (const wi of hit)
+      best.add(wi, this.projected(ways[wi], segOf[wi], x, z));
     return best;
+  }
+
+  /** (x, z) projected on segment `i` of way `w`, in its section's own metres. */
+  private projected(w: Way, i: number, x: number, z: number): Projection {
+    const pr = projectOnSegment(w.al, i, x, z, {
+      s: 0,
+      t: 0,
+      i: 0,
+      f: 0,
+      d: 0,
+    });
+    if (scaled(w)) pr.t = sectionT(w, pr.i, pr.f, pr.t);
+    return pr;
   }
 
   /** `closest` scratch, per way index: query stamp, best squared distance, best segment; the ways hit. */

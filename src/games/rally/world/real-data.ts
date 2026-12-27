@@ -1,3 +1,4 @@
+import { NearLists, segmentDistance } from './near-lists';
 import { smoothstep } from '../../../shared/noise';
 import type {
   HeightGridDef,
@@ -425,6 +426,12 @@ const TAPER_LEN = 45;
 /** Paths affect terrain at most this far beyond their edge (m). */
 export const PATH_REACH = 10;
 
+/** (dx, dz) is longer than `reach` m, by more than any rounding. */
+const beyond = (dx: number, dz: number, reach: number): boolean => {
+  const r = reach + 1e-6;
+  return r < 0 || dx * dx + dz * dz > r * r;
+};
+
 /** Other roads / tracks / canals with a spatial grid for nearest-edge queries. */
 export class PathNetwork {
   private segs: Float32Array;
@@ -434,6 +441,24 @@ export class PathNetwork {
   /** Length of each path (m). */
   readonly lengths: number[] = [];
   private grid = new Map<number, number[]>();
+  /** The grid's lists cut to an 8 m cell: the segments within PATH_REACH of their path's edge somewhere in it. */
+  private readonly near = new NearLists(PCELL / 4, (list, x, z, half) => {
+    const s = this.segs;
+    return Array.from(list).filter((si) => {
+      const o = si * 4;
+      return (
+        segmentDistance(
+          s[o],
+          s[o + 1],
+          s[o + 2] - s[o],
+          s[o + 3] - s[o + 1],
+          x,
+          z,
+        ) <=
+        PATH_REACH + this.widest[this.segPath[si]] + half
+      );
+    });
+  });
   private twoScratch: {
     pi: number;
     edge: number;
@@ -448,6 +473,8 @@ export class PathNetwork {
   private taper: Float32Array;
   /** Its ends keep their width this far first (m): what lies under the network road it carries on. */
   private hold: Float32Array;
+  /** The widest half width each path has anywhere (m). */
+  private widest: Float64Array;
 
   constructor(readonly paths: PathDef[]) {
     const segs: number[] = [];
@@ -470,6 +497,8 @@ export class PathNetwork {
     this.taper = new Float32Array(paths.length);
     this.hold = new Float32Array(paths.length);
     this.buildTapers();
+    this.widest = new Float64Array(paths.length);
+    paths.forEach((_, pi) => this.measure(pi));
     this.segs = new Float32Array(segs);
     this.segPath = new Uint16Array(sp);
     this.segAlong = new Float32Array(sa);
@@ -599,6 +628,26 @@ export class PathNetwork {
     this.hold[pi] = H;
     this.endHw[pi * 2 + (atEnd ? 1 : 0)] = width / 2;
     this.taper[pi] = Math.min(TAPER_LEN, L / 2 - H);
+    this.measure(pi);
+  }
+
+  /** The segments a query at (x, z) looks through. */
+  private listAt(x: number, z: number): ArrayLike<number> | undefined {
+    const short = this.near.at(x, z);
+    if (short) return short;
+    const all = this.grid.get(
+      (Math.floor(x / PCELL) + 32768) * 65536 + (Math.floor(z / PCELL) + 32768),
+    );
+    return all && this.near.learn(all);
+  }
+
+  private measure(pi: number): void {
+    this.near.clear();
+    const hw = this.paths[pi].width / 2;
+    this.widest[pi] =
+      hw +
+      Math.max(0, this.endHw[pi * 2] - hw) +
+      Math.max(0, this.endHw[pi * 2 + 1] - hw);
   }
 
   /** Half width the ground is laid to: the path's own, or what it eases to at a network road's end (`meetWidth`). */
@@ -637,33 +686,34 @@ export class PathNetwork {
   ): PathQuery {
     out.found = false;
     out.distance = Infinity;
-    const l = this.grid.get(
-      (Math.floor(x / PCELL) + 32768) * 65536 + (Math.floor(z / PCELL) + 32768),
-    );
+    const l = this.listAt(x, z);
     if (!l) return out;
     let best = PATH_REACH;
     const s = this.segs;
     for (let k = 0; k < l.length; k++) {
       const si = l[k];
-      const p = this.paths[this.segPath[si]];
-      if (surface && p.surface !== surface) continue;
-      if (accept && !accept(this.segPath[si])) continue;
+      const pi = this.segPath[si];
       const o = si * 4;
       const ex = s[o + 2] - s[o];
       const ez = s[o + 3] - s[o + 1];
       const len2 = ex * ex + ez * ez || 1e-9;
       let t = ((x - s[o]) * ex + (z - s[o + 1]) * ez) / len2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const d = Math.hypot(s[o] + ex * t - x, s[o + 1] + ez * t - z);
+      const dx = s[o] + ex * t - x;
+      const dz = s[o + 1] + ez * t - z;
+      if (beyond(dx, dz, best + this.widest[pi])) continue;
+      if (surface && this.paths[pi].surface !== surface) continue;
+      if (accept && !accept(pi)) continue;
+      const d = Math.hypot(dx, dz);
       const along = this.segAlong[si] + t * Math.sqrt(len2);
-      const hw = this.groundHw(this.segPath[si], along);
+      const hw = this.groundHw(pi, along);
       const edge = d - hw;
       if (edge < best) {
         best = edge;
         out.found = true;
         out.distance = d;
         out.halfWidth = hw;
-        out.path = this.segPath[si];
+        out.path = pi;
         out.along = along;
       }
     }
@@ -686,9 +736,7 @@ export class PathNetwork {
     out.distance = Infinity;
     out2.found = false;
     out2.distance = Infinity;
-    const l = this.grid.get(
-      (Math.floor(x / PCELL) + 32768) * 65536 + (Math.floor(z / PCELL) + 32768),
-    );
+    const l = this.listAt(x, z);
     if (!l) return out;
     const s = this.segs;
     // Nearest segment per path (a cell holds few paths).
@@ -697,14 +745,17 @@ export class PathNetwork {
     for (let k = 0; k < l.length; k++) {
       const si = l[k];
       const pi = this.segPath[si];
-      if (accept && !accept(pi)) continue;
       const o = si * 4;
       const ex = s[o + 2] - s[o];
       const ez = s[o + 3] - s[o + 1];
       const len2 = ex * ex + ez * ez || 1e-9;
       let t = ((x - s[o]) * ex + (z - s[o + 1]) * ez) / len2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const d = Math.hypot(s[o] + ex * t - x, s[o + 1] + ez * t - z);
+      const dx = s[o] + ex * t - x;
+      const dz = s[o + 1] + ez * t - z;
+      if (beyond(dx, dz, PATH_REACH + this.widest[pi])) continue;
+      if (accept && !accept(pi)) continue;
+      const d = Math.hypot(dx, dz);
       const along = this.segAlong[si] + t * Math.sqrt(len2);
       const hw = this.groundHw(pi, along);
       const edge = d - hw;
