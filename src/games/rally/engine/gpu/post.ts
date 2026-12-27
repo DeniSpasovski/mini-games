@@ -74,6 +74,7 @@ import { worldUniforms } from '../world-shading';
 import { gradientNoise } from '../../../../shared/gpu/hooks';
 import { canCompute, compiling } from '../../../../shared/gpu/renderer';
 import { own, ScreenPass } from './pass';
+import { upscaled } from './upscale';
 import { LIGHT, SCREEN, screenFormat } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
 import { GpuMotionBlur, mapFor } from './post-motion';

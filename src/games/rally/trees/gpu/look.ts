@@ -11,7 +11,7 @@ const value = (tuned: number, plain: number) => ({
  * How the WebGPU trees' leaves are coloured, matched on photos and onboard video of the stages in summer: the tone curve
  * and the map's grade push dark greens far past what a camera shows. Only green changes, in the leaf's own shader (no
  * extra pass). Read every frame: a value changed from the console (`__treeLook`, dev builds) shows at once.
- * `?plants=1` colours by its own instead.
+ * The other plants have `V2.plants` (engine/environment.ts).
  */
 export const treeLook = {
   /** A leaf's brightness (after exposure) where it stops counting as shaded and where it is fully sunlit. */
