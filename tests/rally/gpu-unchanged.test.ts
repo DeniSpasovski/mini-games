@@ -57,7 +57,6 @@ function setup(material: Material) {
     },
     _nodes: {
       nodeFrame,
-      needsRefresh: () => 1,
       updateBefore: nothing,
       updateForRender: nothing,
       updateAfter: nothing,
@@ -107,7 +106,7 @@ function setup(material: Material) {
     }
     return [...log];
   };
-  return { frame, unchanged, nodes: r._nodes };
+  return { frame, unchanged };
 }
 
 describe('scenery drawn as it was', () => {
@@ -135,14 +134,5 @@ describe('scenery drawn as it was', () => {
       new MeshStandardMaterial({ transparent: true, side: DoubleSide }),
     );
     for (let i = 0; i < 4; i++) expect(frame()).toEqual([BackSide, FrontSide]);
-  });
-
-  it('binds every draw anew once after a picture its shaders read was replaced', () => {
-    const { unchanged, nodes } = setup(new MeshStandardMaterial());
-    const how = (o: object) => (nodes.needsRefresh as (o: object) => number)(o);
-    const [a, b] = [{}, {}];
-    expect([how(a), how(b)]).toEqual([1, 1]);
-    unchanged.rebind();
-    expect([how(a), how(a), how(b), how(b)]).toEqual([2, 1, 2, 1]);
   });
 });

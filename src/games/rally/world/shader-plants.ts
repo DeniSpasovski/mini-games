@@ -1,13 +1,11 @@
 /**
  * Shader plants (with the shader grass, world/shader-grass.ts): the tall grass-like plants - meadow and seeding grass,
- * wheat, reeds and cattails - without a polygon of their own. `PlantField` keeps a 1 m map round the camera of what the
- * map's scatter rules grow where (`Scatter.plantAt`). `ShaderPlants` draws each near ground tile a second time, lifted to
- * the top of the plants in the vertex shader: only the surface where the view rays enter. Its fragment shader walks the
- * ray down through cells of one stem each, writes the depth of the stem it meets and discards the pixel when it meets
- * none, so the plants have ragged tops, stand against the sky and hide the car's wheels. On WebGPU every stem has one
- * place at all distances (further out some are left out) and stands on the drawn ground (`PlantGround`), wherever the ray
- * came in: nothing in the walk but the wind may depend on where that is. Weeds, ferns, corn, vines and
- * the ditches' reed beds stay models.
+ * wheat, reeds and cattails. `PlantField` keeps a 1 m map round the camera of what the map's scatter rules grow where
+ * (`Scatter.plantAt`), `PlantGround` the height of the drawn ground there. On WebGPU the graphics card places the blades
+ * from both (engine/gpu/blades.ts). WebGL (`?shadergrass=1` only) has no compute step: each near ground tile is drawn a
+ * second time, lifted to the top of the plants, and its fragment shader walks the view ray down through cells of one stem
+ * each, writes the depth of the stem it meets and discards the pixel when it meets none. Weeds, ferns, corn, vines and the
+ * ditches' reed beds stay models.
  */
 import {
   type BufferGeometry,
@@ -17,23 +15,18 @@ import {
   HalfFloatType,
   LinearFilter,
   Mesh,
-  MeshBasicMaterial,
   MeshLambertMaterial,
-  type PerspectiveCamera,
-  PlaneGeometry,
   RedFormat,
   RepeatWrapping,
   RGBAFormat,
-  type Texture,
   Vector2,
   type Vector3,
   Vector4,
 } from 'three';
 import type { ScatterRule } from '../maps/shared/types';
 import { turfColours } from '../engine/grass';
-import { gpuAlso, gpuBackend, gpuMaterial } from '../engine/gpu/switch';
+import { gpuBackend } from '../engine/gpu/switch';
 import type { PlantBlades } from '../engine/gpu/blades';
-import type { PlantStems } from '../engine/gpu/plants';
 import { groundLitCard } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import { plantHeight, type PlantKind } from './shader-grass';
@@ -56,9 +49,6 @@ export const uniforms = {
   /** The drawn ground's height at each whole metre (`PlantGround`; WebGPU), over `uPlBase`. */
   tPlGround: { value: null as DataTexture | null },
   uPlBase: { value: 0 },
-  /** The stems met by the rays of this frame, fewer than its pixels (`PlantStems`; WebGPU), and the last texel. */
-  tPlStems: { value: null as Texture | null },
-  uPlStems: { value: new Vector2() },
   uPlCropH: { value: 1 },
   uPlReedH: { value: 1.5 },
   /** x share of the tall grass in seed, y share of cattails among the reeds. */
@@ -75,14 +65,12 @@ export const uniforms = {
   uPlPlume: { value: new Color() },
 };
 
-/** What the WebGPU counterpart (engine/gpu/plants.ts) needs: the uniforms, the map's side (m), where the plants fade out. */
+/** What the blades (engine/gpu/blades.ts) need: the uniforms, the map's side (m), where the plants fade out. */
 export interface PlantLook {
   uniforms: typeof uniforms;
   size: number;
   fade: number;
   far: number;
-  /** The camera is down among the plants (`Inside`): its height over the ground, the ground's slope there, 1. */
-  inside?: { value: Vector4 };
 }
 
 const LOOK: PlantLook = { uniforms, size: SIZE, fade: FADE, far: FAR };
@@ -109,21 +97,6 @@ class PlantField {
     t.wrapS = t.wrapT = RepeatWrapping;
     t.magFilter = t.minFilter = LinearFilter;
     this.texture = t;
-  }
-
-  /** Height (m) of the tallest plants within `r` m of (x, z). */
-  topAt(x: number, z: number, r: number): number {
-    let top = 0;
-    const { data } = this;
-    const wrap = (v: number) => ((v % SIZE) + SIZE) % SIZE;
-    for (let j = Math.floor(z - r); j <= z + r; j++)
-      for (let i = Math.floor(x - r); i <= x + r; i++) {
-        const at = (wrap(j) * SIZE + wrap(i)) * 4;
-        if (data[at]) top = Math.max(top, (data[at + 3] / 255) * 2.3);
-        if (data[at + 1]) top = Math.max(top, uniforms.uPlCropH.value * 1.1);
-        if (data[at + 2]) top = Math.max(top, uniforms.uPlReedH.value * 1.15);
-      }
-    return top;
   }
 
   /** Does anything grow within `r` m of (x, z)? (It may say yes for a block of the window's far side.) */
@@ -508,7 +481,6 @@ const FRAGMENT = /* glsl */ `#include <color_fragment>
 }`;
 
 let material: MeshLambertMaterial | undefined;
-let finder: MeshBasicMaterial | undefined;
 
 function plantMaterial(): MeshLambertMaterial {
   if (material) return material;
@@ -523,98 +495,17 @@ function plantMaterial(): MeshLambertMaterial {
       .replace('#include <common>', FRAGMENT_PARS)
       .replace('#include <color_fragment>', FRAGMENT);
   });
-  gpuAlso(m, 'shader plants', LOOK);
   m.name = 'shader plants';
   material = m;
   return m;
 }
 
-/** What finds the stems in `PlantStems` (WebGPU). */
-const finderMaterial = (look: PlantLook): MeshBasicMaterial => {
-  const m = new MeshBasicMaterial();
-  gpuMaterial(m, 'plant finder', look);
-  m.name = 'plant finder';
-  return m;
-};
-
-/** How far in front of the camera `Inside` hangs (m). */
-const PANE = 0.3;
-
-/**
- * The plants round a camera that is down among them (WebGPU): no ray comes in through their tops there, so a pane right
- * before the camera starts the rays at the camera itself. It has no size while the camera is above them.
- */
-class Inside extends Mesh<PlaneGeometry, MeshLambertMaterial> {
-  private at = { value: new Vector4() };
-  /** The same pane for `PlantStems`. */
-  readonly finder: Mesh;
-
-  constructor(
-    private field: PlantField,
-    private world: World,
-  ) {
-    super(new PlaneGeometry(2, 2), new MeshLambertMaterial());
-    const m = this.material;
-    m.defines = { RALLY_GROUND: 1, RALLY_FOLIAGE: 0.12 };
-    groundLitCard(m, 'shader-plants-inside');
-    const look = { ...LOOK, inside: this.at };
-    gpuAlso(m, 'shader plants', look);
-    m.name = this.name = 'shader plants inside';
-    this.frustumCulled = false;
-    this.matrixAutoUpdate = this.matrixWorldAutoUpdate = false;
-    this.receiveShadow = true;
-    this.onBeforeRender = (_renderer, _scene, camera) =>
-      this.place(camera as PerspectiveCamera);
-    const f = new Mesh(this.geometry, finderMaterial(look));
-    f.frustumCulled = false;
-    f.matrixAutoUpdate = f.matrixWorldAutoUpdate = false;
-    f.matrixWorld = this.matrixWorld;
-    f.onBeforeRender = this.onBeforeRender;
-    this.finder = f;
-  }
-
-  private place(camera: PerspectiveCamera): void {
-    const e = camera.matrixWorld.elements;
-    const [x, y, z] = [e[12], e[13], e[14]];
-    const ground = this.world.heightfield;
-    const h = ground.height(x, z);
-    const inside =
-      camera.isPerspectiveCamera && y - h < this.field.topAt(x, z, 2) + 0.1;
-    this.at.value.set(
-      Math.max(0.03, y - h),
-      (ground.height(x + 1, z) - ground.height(x - 1, z)) / 2,
-      (ground.height(x, z + 1) - ground.height(x, z - 1)) / 2,
-      inside ? 1 : 0,
-    );
-    const high = inside
-      ? (PANE * 1.05) / camera.projectionMatrix.elements[5]
-      : 0;
-    const wide = inside
-      ? (PANE * 1.05) / camera.projectionMatrix.elements[0]
-      : 0;
-    this.matrixWorld
-      .makeScale(wide, high, 1)
-      .setPosition(0, 0, -PANE)
-      .premultiply(camera.matrixWorld);
-  }
-
-  dispose(): void {
-    this.geometry.dispose();
-    this.material.dispose();
-    (this.finder.material as MeshBasicMaterial).dispose();
-  }
-}
-
 export class ShaderPlants {
-  /** To be added to the scene (WebGPU only). */
-  readonly inside?: Inside;
+  /** Its group is to be added to the scene (WebGPU only). */
+  readonly blades?: PlantBlades;
   private field?: PlantField;
   private ground?: PlantGround;
   private hulls = new Map<Mesh, Mesh>();
-  readonly blades?: PlantBlades;
-  private stems?: PlantStems;
-  /** Each hull's twin in `stems`. */
-  private finders = new Map<Mesh, Mesh>();
 
   constructor(private world: World) {
     const rules = world.scatter.plantRules;
@@ -622,16 +513,11 @@ export class ShaderPlants {
     this.field = new PlantField(world);
     uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
-    if (!gpuBackend()) return;
+    const gpu = gpuBackend();
+    if (!gpu) return;
     this.ground = new PlantGround();
     uniforms.tPlGround.value = this.ground.texture;
-    if (!/rays/.test(location.search)) {
-      this.blades = gpuBackend()!.plantBlades(LOOK);
-      return;
-    }
-    this.inside = new Inside(this.field, world);
-    this.stems = gpuBackend()!.plantStems(this.inside, uniforms);
-    this.stems.scene.add(this.inside.finder);
+    this.blades = gpu.plantBlades(LOOK);
   }
 
   /** Heights and colours of the plants, from the rules of the map's season. */
@@ -708,8 +594,6 @@ export class ShaderPlants {
     if (this.blades) return;
     if (had) {
       had.geometry = tile.geometry as BufferGeometry;
-      const f = this.finders.get(tile);
-      if (f) f.geometry = had.geometry;
       return;
     }
     const hull = new Mesh(tile.geometry, plantMaterial());
@@ -717,12 +601,6 @@ export class ShaderPlants {
     hull.name = 'shader plants';
     tile.add(hull);
     this.hulls.set(tile, hull);
-    if (!this.stems) return;
-    const f = new Mesh(tile.geometry, (finder ??= finderMaterial(LOOK)));
-    f.matrixAutoUpdate = f.matrixWorldAutoUpdate = false;
-    f.matrixWorld = hull.matrixWorld;
-    this.stems.scene.add(f);
-    this.finders.set(tile, f);
   }
 
   update(focus: Vector3): void {
@@ -744,30 +622,17 @@ export class ShaderPlants {
       hull.visible =
         Math.hypot(x - focus.x, z - focus.z) < g.radius + FAR &&
         this.field.any(x, z, g.radius + 2);
-      const f = this.finders.get(tile);
-      if (!f) continue;
-      f.visible = hull.visible;
-      // (they are drawn before the world's own places are worked out)
-      if (f.visible) hull.updateWorldMatrix(true, false);
     }
   }
 
   dispose(): void {
     this.blades?.dispose();
-    this.stems?.dispose();
-    this.inside?.dispose();
     this.field?.texture.dispose();
     this.ground?.texture.dispose();
   }
 
   forget(tile: Mesh): void {
-    // (the WebGPU renderer keeps what it knows of a mesh until it hears this)
-    this.hulls.get(tile)?.dispatchEvent({ type: 'dispose' } as never);
     this.hulls.delete(tile);
-    const f = this.finders.get(tile);
-    f?.dispatchEvent({ type: 'dispose' } as never);
-    f?.removeFromParent();
-    this.finders.delete(tile);
     this.ground?.drop(tile);
   }
 }

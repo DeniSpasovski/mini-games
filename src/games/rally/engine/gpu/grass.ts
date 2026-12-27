@@ -364,7 +364,7 @@ export class GpuGrass {
     if (shaderGrass()) u.range.value.set(TURF.from, TURF.to, end * 0.75, end);
     u.looks.value = wide.looks;
     u.density.value.x = quality.detailDensity * reach.ground ** 2;
-    // (the wheat's own cards end at 90 m; without cards the ground takes over from plants.ts)
+    // (the wheat's own cards end at 90 m; without cards the ground takes over from blades.ts)
     const crop = shaderGrass() && field.hasCrop;
     Object.assign(swardLook, { on: true, steps, spring, crop });
     // Near cards first on the list: the keepers round the camera, the extras, then the keepers further out.

@@ -77,7 +77,6 @@ import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
 import { isScreen, outputKey, shareScreen } from './output';
 import { PlantBlades } from './blades';
-import { PlantStems } from './plants';
 import { GpuDepthOfField, GpuPostFx } from './post';
 import { gpuRecipe, RENDERER } from './switch';
 import {
@@ -215,7 +214,6 @@ class RallyRenderer extends WebGPURenderer {
       !this.getRenderObjectFunction()
     ) {
       PlantBlades.of(scene)?.place(this, camera as PerspectiveCamera);
-      if (PlantStems.of(scene)?.draw(this, camera)) this.unchanged?.rebind();
     }
     // A plain background is cleared to, past any shader: encoded as the picture is.
     const back = scene.background as Color | null;
@@ -409,10 +407,6 @@ export const gpuClock = (renderer: unknown): GPUTimer =>
 export const plantBlades = (
   ...args: ConstructorParameters<typeof PlantBlades>
 ): PlantBlades => new PlantBlades(...args);
-
-export const plantStems = (
-  ...args: ConstructorParameters<typeof PlantStems>
-): PlantStems => new PlantStems(...args);
 
 export const gpuGrass = (
   ...args: ConstructorParameters<typeof GpuGrass>

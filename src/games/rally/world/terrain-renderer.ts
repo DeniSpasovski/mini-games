@@ -131,7 +131,7 @@ export class TerrainRenderer {
   private indexCache = new Map<number, BufferAttribute>();
   /** Trial shell turf on the near tiles (`?shells=`, world/turf-shells.ts). */
   private turf = TURF_SHELLS ? new TurfShells() : undefined;
-  /** Tall grass, wheat and reeds without polygons (world/shader-plants.ts). */
+  /** Tall grass, wheat and reeds (world/shader-plants.ts). */
   private plants?: ShaderPlants;
   /** The load's disk cache of coarse tiles (world/gen-cache.ts); unset: always sampled. */
   cache?: GenCache;
@@ -191,7 +191,6 @@ export class TerrainRenderer {
     setTurfLook(world.map.grassCover?.turf);
     if (shaderGrass()) {
       this.plants = new ShaderPlants(this.world);
-      if (this.plants.inside) this.group.add(this.plants.inside);
       if (this.plants.blades) this.group.add(this.plants.blades.group);
     }
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);

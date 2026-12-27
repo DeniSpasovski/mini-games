@@ -22,7 +22,7 @@ import {
 import { WIDE_TEXEL, WIDE_WINDOW } from '../../world/gpu-grass-field';
 import { FADE, uniforms } from '../../world/shader-plants';
 import type { Footing } from './ground';
-import { CROP_LIGHT } from './plants';
+import { CROP_LIGHT } from './blades';
 import { noise, swardUniforms } from './sward';
 import { mapOf, uniformOf, type F, type V2, type V4 } from './world';
 
@@ -32,7 +32,7 @@ const CLEAR = vec3(1.14, 1.19, 1.34);
 const STEPS = 14;
 
 /**
- * Standing wheat past the stems of engine/gpu/plants.ts, to a kilometre, without geometry: the ground's shader follows
+ * Standing wheat past the stems of engine/gpu/blades.ts, to a kilometre, without geometry: the ground's shader follows
  * the view ray back through the layer the crop stands in, to where it came in: over the tops, or through the wall at the
  * near edge of a field. So a field hides what lies behind it. rgb its colour, a how much of the ground it hides.
  */
