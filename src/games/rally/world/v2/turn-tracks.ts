@@ -475,45 +475,51 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
       const pos = g.getAttribute('position');
       const nor = g.getAttribute('normal');
       const idx = g.index.array;
+      const xAt = (v: number) => pos.getX(v);
+      const zAt = (v: number) => pos.getZ(v);
+      const long = LONG.test(o.name);
+      const pieces = (tri: number[]): Corner[][] => {
+        let poly: Corner[] = tri.map((v) => {
+          const [x, z] = [xAt(v), zAt(v)];
+          // (the paving runs on under the stage ribbon's edge: the film goes over to the ribbon there)
+          let inside = -1;
+          if (!ribbon && world.gen.net?.stageRibbon) {
+            world.road.query(x, z, q);
+            if (q.found) inside = q.halfWidth * RIBBON_EDGE - q.distance;
+          }
+          return [
+            x,
+            pos.getY(v),
+            z,
+            nor.getX(v),
+            nor.getY(v),
+            nor.getZ(v),
+            inside,
+          ];
+        });
+        if (poly.some((p) => p[6] > 0)) poly = outside(poly);
+        if (poly.length < 3) return [];
+        // (cut small: a line's place bends between the corners of a long triangle, smearing the texture)
+        return long
+          ? poly.slice(2).flatMap((c, k) => fine([poly[0], poly[k + 1], c], []))
+          : [poly];
+      };
       for (let i = 0; i < idx.length; i += 3) {
-        const tri = [idx[i], idx[i + 1], idx[i + 2]];
-        const xs = tri.map((v) => pos.getX(v));
-        const zs = tri.map((v) => pos.getZ(v));
+        const [x0, x1, x2] = [xAt(idx[i]), xAt(idx[i + 1]), xAt(idx[i + 2])];
+        const [z0, z1, z2] = [zAt(idx[i]), zAt(idx[i + 1]), zAt(idx[i + 2])];
+        const maxX = Math.max(x0, x1, x2);
+        const minX = Math.min(x0, x1, x2);
+        const maxZ = Math.max(z0, z1, z2);
+        const minZ = Math.min(z0, z1, z2);
+        // (the triangle's pieces, the same for every line over it)
+        let cut: Corner[][] | undefined;
         for (const l of here) {
           const { line, box } = l;
-          if (
-            Math.max(...xs) < box[0] ||
-            Math.min(...xs) > box[2] ||
-            Math.max(...zs) < box[1] ||
-            Math.min(...zs) > box[3]
-          )
+          if (maxX < box[0] || minX > box[2] || maxZ < box[1] || minZ > box[3])
             continue;
-          let poly: Corner[] = tri.map((v, k) => {
-            // (the paving runs on under the stage ribbon's edge: the film goes over to the ribbon there)
-            let inside = -1;
-            if (!ribbon && world.gen.net?.stageRibbon) {
-              world.road.query(xs[k], zs[k], q);
-              if (q.found) inside = q.halfWidth * RIBBON_EDGE - q.distance;
-            }
-            return [
-              xs[k],
-              pos.getY(v),
-              zs[k],
-              nor.getX(v),
-              nor.getY(v),
-              nor.getZ(v),
-              inside,
-            ];
-          });
-          if (poly.some((p) => p[6] > 0)) poly = outside(poly);
-          if (poly.length < 3) continue;
+          cut ??= pieces([idx[i], idx[i + 1], idx[i + 2]]);
+          if (!cut.length) break;
           const key = `${Math.floor(line[0][0] / TILE)},${Math.floor(line[0][1] / TILE)}`;
-          // (cut small: a line's place bends between the corners of a long triangle, smearing the texture)
-          const cut = LONG.test(o.name)
-            ? poly
-                .slice(2)
-                .flatMap((c, k) => fine([poly[0], poly[k + 1], c], []))
-            : [poly];
           for (const corners of cut) {
             const uv = corners.map(([x, , z]) => film.at(l, x, z));
             if (film.empty(uv)) continue;

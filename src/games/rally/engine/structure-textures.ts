@@ -86,6 +86,21 @@ export function clearancePlateTexture(height: string): Texture {
   });
 }
 
+/** A headwall plate by what it says, so that a worker can place it (it has no canvas to draw one on). */
+export type Plate = `${'clearance' | 'name' | 'advisory'}:${string}`;
+export function plateTexture(plate: Plate): Texture {
+  const at = plate.indexOf(':');
+  const text = plate.slice(at + 1);
+  switch (plate.slice(0, at)) {
+    case 'clearance':
+      return clearancePlateTexture(text);
+    case 'name':
+      return namePlateTexture(text);
+    default:
+      return advisoryPlateTexture(Number(text));
+  }
+}
+
 /** Yellow advisory speed plate (384 x 384): "35" big, "MPH" small, "ADVISORY" on top - black on yellow. */
 export function advisoryPlateTexture(speed: number): Texture {
   return make(`advisory:${speed}`, 384, 384, (ctx, w, h) => {

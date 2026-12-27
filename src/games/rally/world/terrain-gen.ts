@@ -327,8 +327,9 @@ export interface ApproachSite {
 const DECK_LAP = 2;
 /** ... from this far inside the deck's edge (m). */
 const DECK_IN = 0.2;
-/** `drivenGround` keeps this many metre points before it starts over. */
-const DRIVEN_POINTS = 400_000;
+/** `drivenGround` keeps its metre points in tiles this wide (2^n m), at most this many before it starts over. */
+const DRIVEN_TILE = 6;
+const DRIVEN_TILES = 1024;
 /** A drop inside one grid cell (m), and how close under its high side a road along it lies (m): `drivenGround`. */
 const DROP = 0.5;
 const LEVEL_TO = 0.2;
@@ -341,13 +342,31 @@ const LEVEL_TO = 0.2;
 function drivenGround(
   gen: TerrainGenerator,
 ): (x: number, z: number, level?: number) => number {
-  const at = new Map<number, number>();
+  const n = 1 << DRIVEN_TILE;
+  const tiles = new Map<number, Float32Array>();
+  // (the tile asked last: the next point is nearly always in it)
+  let tile: Float32Array = new Float32Array(0);
+  let at = NaN;
   const h = (i: number, j: number): number => {
-    const k = (i + 65536) * 131072 + j + 65536;
-    let v = at.get(k);
-    if (v === undefined) {
-      if (at.size > DRIVEN_POINTS) at.clear();
-      at.set(k, (v = Math.fround(gen.height(i, j))));
+    // (tile numbers under 2^15 either way: the key stays a small integer)
+    const k =
+      (((i >> DRIVEN_TILE) + 16384) << 15) | ((j >> DRIVEN_TILE) + 16384);
+    if (k !== at) {
+      let t = tiles.get(k);
+      if (!t) {
+        if (tiles.size >= DRIVEN_TILES) tiles.clear();
+        tiles.set(k, (t = new Float32Array(n * n).fill(NaN)));
+      }
+      tile = t;
+      at = k;
+    }
+    const o = (j & (n - 1)) * n + (i & (n - 1));
+    let v = tile[o];
+    if (v !== v) {
+      const own = tile;
+      own[o] = gen.height(i, j);
+      // (as the float it is kept as)
+      v = own[o];
     }
     return v;
   };
@@ -709,7 +728,11 @@ export class TerrainGenerator {
       // v2: the network owns the ground under the roads (world/v2/); the stage road's heights come from it.
       // (`carvedLand`: the land as the v1 rules carve it for the stage road, its profile the Road's own)
       const natural = map.network.carvedLand
-        ? (x: number, z: number) => this.heightUncapped(x, z)
+        ? (x: number, z: number) => {
+            const h = this.heightUncapped(x, z);
+            this.carvedAt = [x, z, h];
+            return h;
+          }
         : (x: number, z: number) => this.naturalHeight(x, z);
       const net = (this.net = new Network(
         map.network,
@@ -3113,8 +3136,12 @@ export class TerrainGenerator {
     return !!this.map.network?.stageKept;
   }
 
+  /** Of a `netGround` call: where it last asked for the carved land, and its height there. */
+  private carvedAt = [NaN, NaN, NaN];
+
   /** The network's ground (`NetField.ground`). */
   private netGround(x: number, z: number): number {
+    this.carvedAt[0] = NaN;
     const g = this.netField!.ground(x, z);
     // (`carvedLand`: the map's pads - a building's terrace, a lot - hold their level over a network way's bank, never
     // over its formation; a street's fill ran up the corner house's wall)
@@ -3126,8 +3153,14 @@ export class TerrainGenerator {
     ) {
       const k = 1 - (this.pads.apply(x, z, 1) - this.pads.apply(x, z, 0));
       // (a trail's bed lies on the land: a pad holds over it too)
-      if (k > 0.001 && !this.netField!.occupied(x, z, 0.3, false, false, true))
-        return g + (this.heightUncapped(x, z) - g) * Math.min(1, k);
+      if (
+        k > 0.001 &&
+        !this.netField!.occupied(x, z, 0.3, false, false, true)
+      ) {
+        const [cx, cz, ch] = this.carvedAt;
+        const h = cx === x && cz === z ? ch : this.heightUncapped(x, z);
+        return g + (h - g) * Math.min(1, k);
+      }
     }
     return g;
   }

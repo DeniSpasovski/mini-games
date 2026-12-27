@@ -3,6 +3,7 @@
  * STEP m - point, unit tangent, arc length, signed curvature. Joints are gone (a street is one curve across its OSM
  * ways), so nothing downstream ever sees a way end inside a street. Pure.
  */
+import { NearLists, segmentDistance } from '../near-lists';
 
 /** Sample spacing along a way (m). */
 export const STEP = 2;
@@ -268,12 +269,19 @@ export function projectOnSegment(
   return out;
 }
 
+/**
+ * A squared distance over the nearest one's square times this is no nearer: `Math.hypot` need not be asked (the margin is
+ * for the rounding, so the answer is the same bit for bit).
+ */
+export const NOT_NEARER = 1 + 1e-9;
+
 /** Uniform grid of items with bounding boxes. */
 export class Grid<T> {
   private cells = new Map<number, T[]>();
   constructor(readonly cell: number) {}
+  /** (a small integer: a larger key is a boxed number, slow to look up) */
   private key(cx: number, cz: number): number {
-    return (cx + 32768) * 65536 + (cz + 32768);
+    return ((cx + 16384) << 15) | (cz + 16384);
   }
   add(item: T, minX: number, minZ: number, maxX: number, maxZ: number): void {
     const c = this.cell;
@@ -480,6 +488,7 @@ export function polygonDistance(
   z: number,
 ): number {
   let best = Infinity;
+  let far = Infinity;
   const n = poly.length / 2;
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const ax = poly[j * 2];
@@ -488,7 +497,11 @@ export function polygonDistance(
     const ez = poly[i * 2 + 1] - az;
     const l2 = ex * ex + ez * ez || 1e-9;
     const f = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / l2));
-    best = Math.min(best, Math.hypot(ax + ex * f - x, az + ez * f - z));
+    const dx = ax + ex * f - x;
+    const dz = az + ez * f - z;
+    if (dx * dx + dz * dz > far) continue;
+    best = Math.min(best, Math.hypot(dx, dz));
+    far = best * best * NOT_NEARER;
   }
   return best;
 }
@@ -593,11 +606,31 @@ export class SegRuns {
   /** Of a run: min x, min z, max x, max z. */
   box = new Float64Array(0);
   ids = new Int32Array(0);
+  /** By small cell: way, how many, its segment ids; the next way ... (`near`). */
+  private readonly short: NearLists;
 
   constructor(
     private grid: Grid<number>,
     t: SegTable,
   ) {
+    // (each way in the cell keeps those no further from the middle than its nearest, plus the cell twice over)
+    this.short = new NearLists(SHORT_CELL, (all, x, z, half) => {
+      const ways = new Map<number, { id: number; d: number }[]>();
+      for (let k = 0; k < all.length; k++) {
+        const id = all[k];
+        const d = segmentDistance(t.ax[id], t.az[id], t.ex[id], t.ez[id], x, z);
+        const l = ways.get(t.way[id]);
+        if (l) l.push({ id, d });
+        else ways.set(t.way[id], [{ id, d }]);
+      }
+      const out: number[] = [];
+      for (const [way, l] of ways) {
+        const reach = Math.min(...l.map((s) => s.d)) + half * 2;
+        const kept = l.filter((s) => s.d <= reach);
+        out.push(way, kept.length, ...kept.map((s) => s.id));
+      }
+      return out;
+    });
     const way: number[] = [];
     const from: number[] = [];
     const to: number[] = [];
@@ -633,6 +666,18 @@ export class SegRuns {
     this.ids = Int32Array.from(ids);
   }
 
+  /**
+   * The segments that can be a way's nearest at (x, z), by way (way, count, ids ...), in the order the runs name the ways;
+   * undefined on a small cell's first visit: go through the runs.
+   */
+  near(x: number, z: number): Int32Array | undefined {
+    const known = this.short.at(x, z);
+    if (known) return known;
+    const all = this.grid.at(x, z);
+    const list = this.short.learn(all);
+    return list === all ? undefined : (list as Int32Array);
+  }
+
   /** The runs of the cell (x, z) lies in: the first, one past the last. */
   at(x: number, z: number): readonly [number, number] {
     return this.cells.get(this.grid.keyAt(x, z)) ?? NO_RUNS;
@@ -648,4 +693,6 @@ export class SegRuns {
   }
 }
 const RUN_MAX = 8;
+/** Cell of the short lists (m): it divides the grids' (8 and 16 m). */
+const SHORT_CELL = 4;
 const NO_RUNS = [0, 0] as const;

@@ -90,7 +90,7 @@ import {
   type SpikeFrame,
   type TreeBenchReport,
 } from './tree-bench';
-import { buildRoadMeshSliced } from '../world/road-mesh';
+import { buildRoadMeshSliced, type NetFromWorker } from '../world/road-mesh';
 import { SkyGrid } from '../world/sky-grid';
 import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
@@ -337,6 +337,8 @@ export class RallyGame {
   terrain!: TerrainRenderer;
   /** Terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
+  /** The roads the stage loads with, made in the terrain worker from the start of the load. */
+  private roadNetwork?: NetFromWorker;
   /** WebGPU: the grass, placed and culled on the GPU (engine/gpu/grass.ts). */
   grass?: GpuGrass;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
@@ -545,6 +547,15 @@ export class RallyGame {
     this.freeDrive = opts.spawn !== 'start';
     const gpuGrass = !!gpuBackend()?.canCompute(this.renderer);
     setGpuGrass(gpuGrass);
+    // (before this page's own world: the worker builds its one meanwhile, then the roads the stage loads with)
+    this.terrainJobs = new TerrainJobs({
+      map: opts.map.id,
+      stage: stage.id,
+      season: this.season,
+      gpuGrass,
+      shaderGrass: shaderGrass(),
+    });
+    if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
     // (the crowd dresses for the hour and weather of the run)
     this.world = new World(
       mapInSeason(opts.map, this.season),
@@ -571,13 +582,6 @@ export class RallyGame {
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
       this.world.scatter.cache = this.genCache;
-    this.terrainJobs = new TerrainJobs({
-      map: opts.map.id,
-      stage: this.world.stageDef.id,
-      season: this.season,
-      gpuGrass,
-      shaderGrass: shaderGrass(),
-    });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
@@ -591,7 +595,7 @@ export class RallyGame {
     const q = this.opts.quality;
     const loadStart = performance.now();
     // Textures and the people the first frame needs are made by workers while the rest loads.
-    prefetchTextures(map.id);
+    prefetchTextures(map.id, !!map.network);
     const objectScale =
       q.lodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance];
     const spawnAt = this.world.spawn(this.opts.spawn).position;
@@ -641,14 +645,22 @@ export class RallyGame {
     await paint();
     // The bar creeps towards the terrain step (the job's length is not known up front).
     let slices = 0;
+    let painted = performance.now();
     const road = await buildRoadMeshSliced(
       this.world,
       () => {
-        progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
-        return frame();
+        slices++;
+        // (a frame's wait after every slice was a third of the step: the bar moves ten times a second)
+        if (performance.now() - painted < 100) return breathe();
+        progress(0.15 + 0.14 * (1 - 20 / (20 + slices)), 'Road');
+        return frame().then(() => {
+          painted = performance.now();
+        });
       },
       true,
+      this.roadNetwork,
     );
+    this.roadNetwork = undefined;
     this.scene.add(road);
     this.roadGroup = road;
     // Whole-map static meshes (the stage road's chunks, path / building tiles, walls, rails ...): one multi-draw per
@@ -3395,6 +3407,18 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 async function paint(): Promise<void> {
   await frame();
   await new Promise<void>((r) => setTimeout(r));
+}
+
+/** Let waiting input and worker messages in, without a frame's wait (a chain of timers waits 4 ms each). */
+function breathe(): Promise<void> {
+  return new Promise((r) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      r();
+    };
+    port2.postMessage(0);
+  });
 }
 
 /** Yield to the browser (next frame, or a timer when the tab is hidden and rAF is paused). */
