@@ -143,6 +143,12 @@ export class TerrainRenderer {
   private todo: Want[] = [];
   private next = 0;
   private job: SampleJob | null = null;
+  private cutJob: {
+    cx: number;
+    cz: number;
+    row: number;
+    cut: Float64Array;
+  } | null = null;
   /** Chunks a culvert stands on: their LOD0 tile draws with the holes material (`getTerrainMaterial`). */
   private holed = new Set<number>();
   /** Builds handed to the terrain worker by `spareKey`: when sent, and the answer once it is in (null: build here). */
@@ -338,6 +344,11 @@ export class TerrainRenderer {
       // LOD0 needs the 1 m heightfield: generate it time-sliced, build the mesh when ready.
       if (w.lod === 0 && !this.world.heightfield.prepare(w.cx, w.cz, deadline))
         break;
+      let cut: Float64Array | undefined;
+      if (w.lod === 0 && this.world.gen.sink) {
+        cut = this.cutOf(w, deadline);
+        if (!cut) break;
+      }
       // Generator tiles are sampled a few rows at a time (a 33 x 33 grid takes 1-9 ms on Jackie / Ajvatovci).
       let sampled = false;
       if (!job && w.lod > 0) {
@@ -345,10 +356,10 @@ export class TerrainRenderer {
         if (!job) break;
         sampled = true;
       }
-      this.buildTile(w, job);
+      this.buildTile(w, job, cut);
       if (sampled && this.cache?.recording)
         this.cache.put(id, { pos: job!.pos, nor: job!.nor, spl: job!.spl });
-      this.job = null;
+      this.job = this.cutJob = null;
       built++;
       done();
     }
@@ -642,6 +653,33 @@ export class TerrainRenderer {
     return undefined;
   }
 
+  /**
+   * The cut under the road slabs at each vertex of LOD0 tile `w`, a few rows a call until `deadline` (whole it takes 50 to
+   * 150 ms beside a junction); returned once every row is done.
+   */
+  private cutOf(w: Want, deadline: number): Float64Array | undefined {
+    const n = CHUNK_CELLS + 1;
+    let j = this.cutJob;
+    if (j?.cx !== w.cx || j.cz !== w.cz)
+      j = this.cutJob = {
+        cx: w.cx,
+        cz: w.cz,
+        row: 0,
+        cut: new Float64Array(n * n),
+      };
+    const sink = this.world.gen.sink!;
+    const { cell } = this.world.heightfield;
+    for (; j.row < n; j.row++) {
+      if (performance.now() > deadline) return undefined;
+      for (let i = 0; i < n; i++)
+        j.cut[j.row * n + i] = sink(
+          w.cx * this.cs + i * cell,
+          w.cz * this.cs + j.row * cell,
+        );
+    }
+    return j.cut;
+  }
+
   /** Sample a tile's generator grid until `deadline`; returns the job once every row is done. */
   private sample(w: Want, deadline: number): SampleJob | undefined {
     let j = this.job;
@@ -735,9 +773,8 @@ export class TerrainRenderer {
       return 'wait';
     }
     if (f.r === undefined) {
-      if (!near || now - f.t < STALE_MS) return 'wait';
-      this.inflight.delete(k);
-      return undefined;
+      // (a near tile late from the worker is begun here, and taken from there if that comes first)
+      return near && now - f.t >= STALE_MS ? undefined : 'wait';
     }
     this.inflight.delete(k);
     if (!f.r) return undefined;
@@ -970,7 +1007,7 @@ export class TerrainRenderer {
     for (const g of this.spare.values()) releaseGeometry(g);
     this.spare.clear();
     this.tiles.clear();
-    this.job = null;
+    this.job = this.cutJob = null;
   }
 }
 

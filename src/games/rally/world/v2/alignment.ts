@@ -297,6 +297,13 @@ export class Grid<T> {
         if (this.cells.has(this.key(cx, cz))) return true;
     return false;
   }
+  /** The cell (x, z) lies in, as `each` names it. */
+  keyAt(x: number, z: number): number {
+    return this.key(Math.floor(x / this.cell), Math.floor(z / this.cell));
+  }
+  each(visit: (key: number, items: readonly T[]) => void): void {
+    for (const [k, items] of this.cells) visit(k, items);
+  }
   at(x: number, z: number): readonly T[] {
     return (
       this.cells.get(
@@ -571,3 +578,74 @@ export class SegTable {
     this.tmp = [];
   }
 }
+
+/**
+ * The segments of each grid cell in runs of one way's, at most RUN_MAX long, each with its box: a query leaves out a whole
+ * run by its box, and meets the ways and their segments in the order the grid lists them.
+ */
+export class SegRuns {
+  /** Of a cell: its first run, and how many. */
+  private cells = new Map<number, readonly [number, number]>();
+  /** Of a run: its way, its first segment id in `ids`, and one past its last. */
+  way = new Int32Array(0);
+  from = new Int32Array(0);
+  to = new Int32Array(0);
+  /** Of a run: min x, min z, max x, max z. */
+  box = new Float64Array(0);
+  ids = new Int32Array(0);
+
+  constructor(
+    private grid: Grid<number>,
+    t: SegTable,
+  ) {
+    const way: number[] = [];
+    const from: number[] = [];
+    const to: number[] = [];
+    const box: number[] = [];
+    const ids: number[] = [];
+    grid.each((key, items) => {
+      const first = way.length;
+      let at = -1;
+      for (const id of items) {
+        if (at < 0 || way[at] !== t.way[id] || to[at] - from[at] >= RUN_MAX) {
+          at = way.length;
+          way.push(t.way[id]);
+          from.push(ids.length);
+          to.push(ids.length);
+          box.push(Infinity, Infinity, -Infinity, -Infinity);
+        }
+        ids.push(id);
+        to[at]++;
+        const o = at * 4;
+        const bx = t.ax[id] + t.ex[id];
+        const bz = t.az[id] + t.ez[id];
+        box[o] = Math.min(box[o], t.ax[id], bx);
+        box[o + 1] = Math.min(box[o + 1], t.az[id], bz);
+        box[o + 2] = Math.max(box[o + 2], t.ax[id], bx);
+        box[o + 3] = Math.max(box[o + 3], t.az[id], bz);
+      }
+      this.cells.set(key, [first, way.length]);
+    });
+    this.way = Int32Array.from(way);
+    this.from = Int32Array.from(from);
+    this.to = Int32Array.from(to);
+    this.box = Float64Array.from(box);
+    this.ids = Int32Array.from(ids);
+  }
+
+  /** The runs of the cell (x, z) lies in: the first, one past the last. */
+  at(x: number, z: number): readonly [number, number] {
+    return this.cells.get(this.grid.keyAt(x, z)) ?? NO_RUNS;
+  }
+
+  /** Squared distance from (x, z) to run r's box, a hair short (rounding): none of its segments is nearer. */
+  gap2(r: number, x: number, z: number): number {
+    const b = this.box;
+    const o = r * 4;
+    const dx = x < b[o] ? b[o] - x : x > b[o + 2] ? x - b[o + 2] : 0;
+    const dz = z < b[o + 1] ? b[o + 1] - z : z > b[o + 3] ? z - b[o + 3] : 0;
+    return (dx * dx + dz * dz) * (1 - 1e-9) - 1e-9;
+  }
+}
+const RUN_MAX = 8;
+const NO_RUNS = [0, 0] as const;

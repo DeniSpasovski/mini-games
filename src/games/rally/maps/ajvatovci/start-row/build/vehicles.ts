@@ -839,11 +839,18 @@ export function buildFleet(b: Build): Group {
     }
     return true;
   };
-  group.userData.beforeRender = split;
+  let culled = false;
+  group.userData.beforeRender = (x: number, z: number) => {
+    culled = true;
+    return split(x, z);
+  };
+  // (WebGPU's shadow pass comes here too, with the sun's camera: split by that one, a truck lost its body mid-frame)
   for (const k of kinds)
     for (const m of meshesOf(k))
-      m.onBeforeRender = (_r, _s, camera) =>
-        split(camera.position.x, camera.position.z);
+      m.onBeforeRender = (_r, _s, camera) => {
+        if (!culled && 'isPerspectiveCamera' in camera)
+          split(camera.position.x, camera.position.z);
+      };
   return group;
 }
 
