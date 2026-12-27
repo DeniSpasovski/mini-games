@@ -188,6 +188,16 @@ export function setAlphaToCoverage(
   }
 }
 
+/**
+ * For the printed face of a sign, a few mm in front of its board: drawn as a decal, or from ~50 m on the board (one step of
+ * the depth buffer away) shows through it.
+ */
+export const SIGN_FACE = {
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -4,
+} as const;
+
 export function getMaterial(id: MaterialId): Material {
   let m = cache.get(id);
   if (m) return m;
@@ -436,6 +446,7 @@ export function getMaterial(id: MaterialId): Material {
       m = new MeshStandardMaterial({
         map: getTexture(id),
         roughness: 0.55,
+        ...SIGN_FACE,
       });
       // Reflective sheeting: lights up in the car's low beam at night.
       addNightGlow(m as MeshStandardMaterial, 'sheeting');
@@ -446,6 +457,7 @@ export function getMaterial(id: MaterialId): Material {
         map: getTexture(id),
         roughness: 0.55,
         alphaTest: 0.5,
+        ...SIGN_FACE,
       });
       addNightGlow(m as MeshStandardMaterial, 'sheeting');
       break;

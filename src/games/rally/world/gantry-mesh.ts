@@ -10,7 +10,7 @@ import {
   type Texture,
 } from 'three';
 import { merge, paint, planarUV } from '../engine/geo';
-import { getMaterial } from '../engine/materials';
+import { getMaterial, SIGN_FACE } from '../engine/materials';
 import { signBoardShape, signBoardTexture } from '../engine/structure-textures';
 import {
   GANTRY_CLEARANCE,
@@ -47,7 +47,12 @@ function textured(t: Texture): MeshStandardMaterial {
   let m = matCache.get(t.uuid);
   if (!m) {
     // (alphaTest: the clear tab row beside a board's tab is open, not black)
-    m = new MeshStandardMaterial({ map: t, roughness: 0.65, alphaTest: 0.5 });
+    m = new MeshStandardMaterial({
+      map: t,
+      roughness: 0.65,
+      alphaTest: 0.5,
+      ...SIGN_FACE,
+    });
     matCache.set(t.uuid, m);
   }
   return m;

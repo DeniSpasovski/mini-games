@@ -40,7 +40,7 @@ export function dressDepot(ctx: LotCtx): void {
         [0.9, 3.7],
         [5.2, 8.2],
       ] as [number, number][])
-        w.applied(near(0.8, 7.7), y, 0.3, {
+        w.applied(near(0.8, 7.7), y, 0.32, {
           across: 1.15,
           frame: COLOR.mullion,
         });
@@ -298,13 +298,13 @@ export function dressLogistics(ctx: LotCtx): void {
     if (isFront) {
       // Dark ground floor with glazing and a door, a red band, a fully glazed upper floor.
       w.box('panel', [0, L], [-0.1, 4.3], [-0.02, 0.3], DARK);
-      w.applied([1.2, 6], [0.8, 3.4], 0.3, {
+      w.applied([1.2, 6], [0.8, 3.4], 0.32, {
         across: 1.2,
         frame: COLOR.mullion,
       });
       w.paint([7, 9.6], [0, 3.2], [0.3, 0.4], COLOR.doorFrame);
       w.panel('glass', [7.15, 9.45], [0.1, 3.1], 0.44, '#ffffff', true);
-      w.applied([11, L - 1.2], [0.8, 3.4], 0.3, {
+      w.applied([11, L - 1.2], [0.8, 3.4], 0.32, {
         across: 1.2,
         frame: COLOR.mullion,
       });
