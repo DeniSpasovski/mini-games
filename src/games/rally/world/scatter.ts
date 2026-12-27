@@ -44,6 +44,9 @@ import { inPolygon } from './v2/alignment';
 
 /** Noise level above which the carpet has a bald spot (~9 % of the ground, patches ~5 m across). */
 const BALD_THRESHOLD = 0.45;
+/** Ground that short dry grass covers with tufts: for a plant per m2, and at most (`plantAt`). */
+const LOW_COVER = 2.5;
+const LOW_MOST = 0.35;
 /** The grass assets the carpet placement applies to (not the wheat, which shares `nearBoost`). */
 const CARPET_GRASS = new Set([
   'grass_tuft',
@@ -608,6 +611,9 @@ export class ScatterField {
       const kind = plantKind(rule);
       if (kind) this.plantRules.push({ rule, kind });
     }
+    for (const rule of this.grassRules)
+      if (rule.asset === 'dry_grass' && !plantKind(rule))
+        this.plantRules.push({ rule, kind: 'low' });
     const shaded = shaderGrass();
     this.thinning = (!shaded && ctx.grassCover?.cards) || ctx.grassCover || {};
     // (they keep their place among the rules: the others' plants and every patch stand where they do without a GPU)
@@ -634,6 +640,8 @@ export class ScatterField {
     let tall = 0;
     let height = 0;
     let reed = 0;
+    let low = 0;
+    let lowHeight = 0;
     for (let i = 0; i < this.plantRules.length; i++) {
       const { rule, kind } = this.plantRules[i];
       const mask = this.coverMasks.get(rule);
@@ -672,6 +680,11 @@ export class ScatterField {
         reed += n;
         continue;
       }
+      if (kind === 'low') {
+        low += n;
+        lowHeight += n * plantHeight(rule);
+        continue;
+      }
       const boost =
         rd < NEAR_BOOST_ROAD ? (getAssetMeta(rule.asset).nearBoost ?? 1) : 1;
       // (mown and driven over beside the road, its full height a few metres on)
@@ -683,7 +696,7 @@ export class ScatterField {
       tall += w;
       height += w * plantHeight(rule) * (0.5 + 0.5 * grown);
     }
-    if (tall + reed + out[1] <= 0) return;
+    if (tall + reed + low + out[1] <= 0) return;
     if (
       !this.inBounds(x, z) ||
       this.excluded(x, z) ||
@@ -698,6 +711,16 @@ export class ScatterField {
       out[0] = this.baldAt(x, z)
         ? 0
         : 1 - Math.exp(-tall * (0.45 + 0.55 * edge));
+    }
+    // Short dry grass stands in tufts a metre or so wide where nothing taller does (on soil the ground draws none).
+    const tufts = Math.min(LOW_MOST, 1 - Math.exp(-low * LOW_COVER));
+    if (tufts > 0.01 && !out[1] && !this.baldAt(x, z)) {
+      const m = this.maskNoise.fbm(x / 1.7 + 211, z / 1.7 - 87, 2);
+      const c = 0.5 * smoothstep(0, 0.2, m - (0.56 - 1.25 * tufts));
+      if (c > out[0]) {
+        out[0] = c;
+        out[3] = lowHeight / low / 2;
+      }
     }
     out[2] = 1 - Math.exp(-reed);
   }

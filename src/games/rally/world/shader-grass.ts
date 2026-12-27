@@ -18,7 +18,7 @@ export function tellShaderGrass(on: boolean): void {
   told = on;
 }
 
-export type PlantKind = 'tall' | 'crop' | 'reed';
+export type PlantKind = 'tall' | 'crop' | 'reed' | 'low';
 /** Mean height (m) of the grass assets at scale 1. */
 const HEIGHT: Record<string, number> = {
   tall_grass: 0.9,
@@ -28,7 +28,7 @@ const HEIGHT: Record<string, number> = {
 };
 const REEDS = /^(reeds|cattails)(_|$)/;
 
-/** What a detail rule grows as a shader plant (undefined: it stays cards). Low grass is the ground shader's turf. */
+/** What a detail rule grows as a shader plant (undefined: it stays cards, or the ground's own turf and low tufts). */
 export function plantKind(rule: ScatterRule): PlantKind | undefined {
   if (!rule.detail) return undefined;
   if (/^(green_)?wheat(_block)?$/.test(rule.asset)) return 'crop';

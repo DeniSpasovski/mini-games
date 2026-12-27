@@ -172,6 +172,7 @@ test('a narrow verge beside a steep drop keeps the grass its rules allow', () =>
       steepest = Math.max(steepest, steep);
       Object.assign(out, { density: 3, dry: 1, tall: 1, clearance: 1 });
     },
+    cropDepth: () => 0,
   };
   const out = new Float32Array(TILE_FLOATS);
   const field = new GrassField(
@@ -198,4 +199,20 @@ test('the bald spots of the carpet are bare for the GPU too', () => {
   }
   expect(bald).toBeGreaterThan(100);
   expect(grown).toBeGreaterThan(100);
+});
+
+test('short dry grass stands in low tufts where nothing taller grows', () => {
+  const out = new Float32Array(4);
+  let low = 0;
+  let none = 0;
+  for (let i = 0; i < 6000; i++) {
+    const x = ((i * 37) % 800) - 400;
+    const z = ((i * 61) % 900) - 450;
+    world.scatter.plantAt(x + 0.5, z + 0.5, out);
+    if (world.scatter.baldAt(x + 0.5, z + 0.5)) expect(out[0]).toBe(0);
+    if (out[0] > 0 && out[3] * 2 < 0.45) low++;
+    else if (out[0] === 0) none++;
+  }
+  expect(low).toBeGreaterThan(100);
+  expect(none).toBeGreaterThan(low);
 });
