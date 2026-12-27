@@ -207,6 +207,7 @@ void loadMap(state.map).then(async (map) => {
 
   // --- world rendering -----------------------------------------------------------------
   const viewDistance = size + RENDER_MARGIN * 2;
+  const quality = loadQuality();
   // The trees load in the workers (trees/load.ts) while the road builds here.
   const treesLoading = TreeLibrary.load(
     TreeLibrary.speciesOf(
@@ -215,6 +216,10 @@ void loadMap(state.map).then(async (map) => {
       seasonMonth(world.map.environment),
     ),
     renderer,
+    undefined,
+    undefined,
+    quality.fineTrees,
+    world.map.country,
   );
   const terrain = new TerrainRenderer(world, {
     viewDistance,
@@ -235,7 +240,6 @@ void loadMap(state.map).then(async (map) => {
   // road mesh inspector keeps every piece its own mesh (batched, their names and materials are gone).
   if (!state.mesh) batchRoad(road);
   scene.add(road);
-  const quality = loadQuality();
   // The game's object distances (InstanceStreamer in game/rally-game.ts): the viewer drew them 2.5-4x farther, up to
   // 14 M scatter triangles a frame from 120 m up.
   const streamer = new InstanceStreamer(world, {

@@ -47,6 +47,8 @@ export interface LeafPoint {
   branch: number;
   /** Position among the leaves of its branch (phyllotaxis: each turns by the golden angle). */
   index: number;
+  /** Its sprite's size to the species' (1 without). */
+  size?: number;
 }
 
 export interface Skeleton {

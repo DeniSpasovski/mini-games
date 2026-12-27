@@ -40,6 +40,9 @@ export const ALPHA_TEST = 0.5;
 export type LeafStyle =
   | 'pine'
   | 'longpine'
+  | 'fir'
+  | 'bough'
+  | 'whitepine'
   | 'juniper'
   | 'ovate'
   | 'serrate'
@@ -47,7 +50,12 @@ export type LeafStyle =
   | 'round'
   | 'palmate'
   | 'narrow'
-  | 'small';
+  | 'small'
+  | 'feather'
+  | 'walnut'
+  | 'broad'
+  | 'ash'
+  | 'pointed';
 
 export const LEAF_STYLES: readonly LeafStyle[] = [
   'pine',
@@ -61,13 +69,28 @@ export const LEAF_STYLES: readonly LeafStyle[] = [
   'small',
   // (appended: the other styles keep their atlas seeds)
   'longpine',
+  'fir',
+  'bough',
+  'feather',
+  'walnut',
+  'broad',
+  'ash',
+  'pointed',
+  'whitepine',
+];
+
+const NEEDLES: readonly LeafStyle[] = [
+  'pine',
+  'longpine',
+  'fir',
+  'bough',
+  'whitepine',
+  'juniper',
 ];
 
 /** The foliage kind (needle sprays or leaf bunches) of a style. */
 export function styleKind(style: LeafStyle): FoliageKind {
-  return style === 'pine' || style === 'longpine' || style === 'juniper'
-    ? 'needles'
-    : 'broadleaf';
+  return NEEDLES.includes(style) ? 'needles' : 'broadleaf';
 }
 
 /** What meshing reads of an atlas (no pixels): the same in node, a worker and the page. */
@@ -166,8 +189,26 @@ interface BroadStyle {
   bend: number;
 }
 
+/** The drawn stand-in of a leaf style that only its photo atlas shows as it is. */
+const STAND_IN = {
+  feather: 'small',
+  walnut: 'round',
+  broad: 'serrate',
+  ash: 'ovate',
+  pointed: 'lobed',
+} as const;
+
 const BROAD: Record<
-  Exclude<LeafStyle, 'pine' | 'longpine' | 'juniper'>,
+  Exclude<
+    LeafStyle,
+    | 'fir'
+    | 'bough'
+    | 'whitepine'
+    | 'pine'
+    | 'longpine'
+    | 'juniper'
+    | keyof typeof STAND_IN
+  >,
   BroadStyle
 > = {
   // Beech, sapling: smooth ovate, pointed tip.
@@ -689,7 +730,13 @@ export function spriteAtlas(style: LeafStyle): SpriteAtlas {
           ns,
         );
       }
-    } else if (style === 'juniper') {
+    } else if (
+      style === 'juniper' ||
+      style === 'fir' ||
+      style === 'bough' ||
+      style === 'whitepine'
+    ) {
+      // (the boughs are photos: this is what stands in for one that does not load)
       // A curling frond: a stem along the arc with branchlets alternating left and right (longest near the base, swept
       // towards the tip), each a feathery chain of scale leaves; a second, shorter frond sometimes forks off. Half the
       // images curl each way: the sprite turns the image to its heading, so one-way curls would lean a column's crown.
@@ -788,7 +835,12 @@ export function spriteAtlas(style: LeafStyle): SpriteAtlas {
       }
       frond(main, 1, 0);
     } else {
-      const st = BROAD[style];
+      const st =
+        BROAD[
+          style in STAND_IN
+            ? STAND_IN[style as keyof typeof STAND_IN]
+            : (style as keyof typeof BROAD)
+        ];
       const prof = profiles.get(style) ?? profile(st);
       profiles.set(style, prof);
       const half = SPRAY_HALF * K;
