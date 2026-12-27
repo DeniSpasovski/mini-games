@@ -92,6 +92,7 @@ export const skodaRally: CarDef = {
   id: 'skoda_rally',
   name: 'Skoda Rally',
   className: 'R5 · AWD turbo',
+  pictureRoad: 'gravel',
   description:
     'Fabia R5 (2015-19): 1.6 turbo with the 32 mm restrictor, 5-speed sequential, mechanical diffs, wide arches, roof scoop and wing. The Rally2 class before it was called Rally2.',
   sources: [

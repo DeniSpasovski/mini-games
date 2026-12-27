@@ -80,6 +80,7 @@ export const fordGt3: CarDef = {
   id: 'ford_gt3',
   name: 'Ford Mustang GT3',
   className: 'GT3 · RWD V8',
+  pictureRoad: 'tarmac',
   description:
     'Customer GT3 racer of the seventh-generation Mustang: a 5.4 litre V8 up front, a rear-mounted sequential gearbox and slicks on all four corners.',
   sources: [

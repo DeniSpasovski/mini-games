@@ -1,8 +1,8 @@
 import {
+  BufferAttribute,
   GridHelper,
   Matrix4,
   Mesh,
-  MeshStandardMaterial,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
@@ -26,12 +26,17 @@ import {
 } from '../engine/post-fx';
 import { BLOOM_MIX, loadSettings } from '../game/settings';
 import { loadQuality, type QualitySettings } from '../engine/quality';
+import type { Season } from '../season';
+import { groundTintFor } from '../maps/shared/season-map';
+import { SPLAT_GRASS } from '../world/terrain-gen';
+import { getTerrainMaterial, setGroundTint } from '../world/terrain-material';
 import {
   bindCameraAspect,
   createRenderer,
   onContextLoss,
 } from '../engine/renderer';
-import { getTexture, setTextureAnisotropy } from '../engine/textures';
+import { setTextureAnisotropy } from '../engine/textures';
+import { groundDecoded } from '../engine/ground-textures';
 import { testMap } from '../maps/test/map';
 import { offeredWeathers, WEATHER_LABELS } from '../weather';
 import { formatHour, slotFor, TIMES_OF_DAY } from '../game/time-of-day';
@@ -101,8 +106,28 @@ export interface ShellOptions {
   ground?: boolean;
   env?: EnvironmentDef;
   far?: number;
+  /** The ground's grass (default summer). */
+  season?: Season;
   /** Half size of the sun's shadow box (m; default 12: tall trees need more). */
   shadowExtent?: number;
+}
+
+/**
+ * The stages' own ground (scanned grass, `world/terrain-material.ts`) as one flat plane. The terrain shader reads the
+ * surface per vertex: all grass (`splat`), no rubble or bank shade (`ground`).
+ */
+function grassGround(env: EnvironmentDef, season?: Season): Mesh {
+  // (turned in the geometry: the terrain shader takes the normal as the world's)
+  const g = new PlaneGeometry(800, 800).rotateX(-Math.PI / 2);
+  const n = g.attributes.position.count;
+  const splat = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) splat[i * 4 + SPLAT_GRASS] = 255;
+  g.setAttribute('splat', new BufferAttribute(splat, 4, true));
+  g.setAttribute('ground', new BufferAttribute(new Uint8Array(n * 2), 2, true));
+  setGroundTint(season ? groundTintFor(env, season) : env.groundTint, season);
+  const mesh = new Mesh(g, getTerrainMaterial());
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 export class ViewerShell {
@@ -179,16 +204,12 @@ export class ViewerShell {
     } satisfies Partial<CSSStyleDeclaration>);
 
     if (opts.ground !== false) {
-      const tex = getTexture('grass').clone();
-      tex.repeat.set(160, 160);
-      tex.needsUpdate = true;
-      this.ground = new Mesh(
-        new PlaneGeometry(800, 800),
-        new MeshStandardMaterial({ map: tex, roughness: 1 }),
-      );
-      this.ground.rotation.x = -Math.PI / 2;
-      this.ground.receiveShadow = true;
+      this.ground = grassGround(this.envDef, opts.season);
       this.scene.add(this.ground);
+      // (the first frames draw it before the scans are in)
+      void groundDecoded().then((maps) =>
+        maps.forEach((t) => this.renderer.initTexture(t)),
+      );
     }
     this.grid = new GridHelper(20, 20, 0x666666, 0x3a3a3a);
     this.grid.position.y = 0.005;

@@ -92,6 +92,7 @@ export const citroenC4: CarDef = {
   id: 'citroen_c4',
   name: 'Citroen C4 WRC',
   className: 'WRC · AWD turbo',
+  pictureRoad: 'gravel',
   description:
     '2007 World Rally Car: 2.0 turbo, 6-speed sequential, active centre diff. A long-wheelbase hatch that is calm on gravel and fast through the sweepers.',
   sources: [

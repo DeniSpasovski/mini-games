@@ -72,6 +72,7 @@ export const subie22b: CarDef = {
   id: 'subie_22b',
   name: 'Subaru WRX STI 22B',
   className: 'Group A · AWD',
+  pictureRoad: 'gravel',
   description:
     'Wide-arched 90s turbo coupe: flat-four boxer rumble, grippy AWD, a little heavy on the nose.',
   sources: [

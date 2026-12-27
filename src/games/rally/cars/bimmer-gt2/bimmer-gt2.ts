@@ -79,6 +79,7 @@ export const bimmerGt2: CarDef = {
   id: 'bimmer_gt2',
   name: 'Bimmer GT2',
   className: 'GT2 · RWD V8',
+  pictureRoad: 'tarmac',
   description:
     'Wide-body GT2 racer: race V8 up front, a big wing and all the power to the rear wheels.',
   sources: [

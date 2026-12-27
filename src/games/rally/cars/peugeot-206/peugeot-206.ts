@@ -74,6 +74,7 @@ export const peugeot206: CarDef = {
   id: 'peugeot_206',
   name: 'Peugeot 206',
   className: 'Hot hatch · FWD',
+  pictureRoad: 'gravel',
   description:
     'Tuned 206 GTi 180: a light, short-wheelbase FWD hatch with a 2.0 litre, 180 hp four. Lift to rotate it, keep the revs up and use the handbrake.',
   sources: [
