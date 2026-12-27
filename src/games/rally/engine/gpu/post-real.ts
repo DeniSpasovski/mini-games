@@ -7,9 +7,11 @@ import {
   Vector3,
   WebGLRenderTarget,
   type DirectionalLight,
+  type InstancedMesh,
   type Mesh,
   type Object3D,
   type PerspectiveCamera,
+  type SkinnedMesh,
   type Texture,
 } from 'three';
 import { StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
@@ -135,6 +137,37 @@ export interface RealInput {
   estimate: boolean;
   /** Night: no sun effects, no exposure of its own. */
   night: boolean;
+}
+
+/**
+ * The car's box in `root`'s own space, from what writes depth: whatever lies in it is blended as moving with the car, so
+ * the road must not. Instanced parts (wheels, suspension joints) count where their instances stand, not where their
+ * shared shape was made (a joint's is a ball 1 m in radius). The crew (skinned) is left out: its shape's bounds are of
+ * the standing figure it was made as, and it sits inside the body anyway.
+ */
+export function carBounds(root: Object3D, box: Box3): Box3 {
+  root.updateWorldMatrix(true, true);
+  const inverse = root.matrixWorld.clone().invert();
+  const part = new Box3();
+  const m = new Matrix4();
+  box.makeEmpty();
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh || !o.visible || (o as SkinnedMesh).isSkinnedMesh) return;
+    const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    // (glows and shadows painted round the car are not the car)
+    if (!mat.depthWrite) return;
+    const own = (o as InstancedMesh).isInstancedMesh
+      ? (o as InstancedMesh)
+      : mesh.geometry;
+    // (instances move: their bounds are taken anew)
+    if (own !== mesh.geometry || !own.boundingBox) own.computeBoundingBox();
+    part
+      .copy(own.boundingBox!)
+      .applyMatrix4(m.multiplyMatrices(inverse, mesh.matrixWorld));
+    box.union(part);
+  });
+  return box;
 }
 
 export class RealPasses {
@@ -871,26 +904,7 @@ export class RealPasses {
   private carBox(): void {
     if (this.boxed || !this.rigid) return;
     this.boxed = true;
-    const root = this.rigid;
-    root.updateWorldMatrix(true, true);
-    const inverse = root.matrixWorld.clone().invert();
-    const part = new Box3();
-    const m = new Matrix4();
-    this.box.makeEmpty();
-    root.traverse((o) => {
-      const mesh = o as Mesh;
-      if (!mesh.isMesh || !o.visible) return;
-      const mat = Array.isArray(mesh.material)
-        ? mesh.material[0]
-        : mesh.material;
-      // (glows and shadows painted round the car are not the car)
-      if (!mat.depthWrite) return;
-      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      part
-        .copy(mesh.geometry.boundingBox!)
-        .applyMatrix4(m.multiplyMatrices(inverse, mesh.matrixWorld));
-      this.box.union(part);
-    });
+    carBounds(this.rigid, this.box);
     if (this.box.isEmpty()) return;
     // A little off the ground: the road under the car stands still.
     this.u.carMin.value
