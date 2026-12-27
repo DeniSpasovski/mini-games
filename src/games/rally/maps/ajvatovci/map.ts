@@ -706,6 +706,16 @@ export const ajvatovciBase: MapDef = {
         poly: rect(ILINDEN),
         over: ['urban'],
       },
+      // The end of the village (3 580 - 3 700 m): the land cover took the road itself for a field, which left slivers of
+      // wheat along it.
+      {
+        cover: 'grass',
+        poly: [
+          1560, -196, 1640, -196, 1692, -232, 1692, -280, 1655, -280, 1560,
+          -225,
+        ],
+        over: ['crop'],
+      },
     ],
     // [grass, dirt, rock, gravel]
     splat: {
