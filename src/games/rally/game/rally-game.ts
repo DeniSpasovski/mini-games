@@ -1023,7 +1023,11 @@ export class RallyGame {
       this.gravel.points,
       this.forceLines.lines,
     );
-    this.rig = new CameraRig(this.camera, (x, z) => this.world.heightAt(x, z));
+    this.rig = new CameraRig(
+      this.camera,
+      (x, z) => this.world.heightAt(x, z),
+      this.car,
+    );
     this.hud = new Hud(
       this.container,
       `${this.world.stageDef.name} · ${this.car.name}`,
@@ -1875,7 +1879,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       throw new Error('run longer than the replay limit');
     if (!file && this.replayHeader) this.finishReplay();
     const f = file ?? (await this.currentReplay());
-    const session = await ReplaySession.open(f, this.world, this.camera);
+    const session = await ReplaySession.open(
+      f,
+      this.world,
+      this.camera,
+      this.car,
+    );
     const h = session.track.header;
     if (h.stage !== this.world.stageDef.id || h.car !== this.car.id)
       throw new Error(

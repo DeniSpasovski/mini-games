@@ -114,6 +114,7 @@ export const skodaRally: CarDef = {
     penumbra: 0.45,
     spill: 0.2,
   },
+  cameras: { hood: [1.11, 1.03], bumper: 2.03 },
   // 1.6 turbo four, open rally exhaust, anti-lag, straight-cut sequential box.
   sound: {
     layout: 'i4',

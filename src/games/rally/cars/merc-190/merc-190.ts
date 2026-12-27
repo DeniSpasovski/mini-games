@@ -101,6 +101,7 @@ export const merc190: CarDef = {
     penumbra: 0.75,
     spill: 0.26,
   },
+  cameras: { hood: [1.09, 0.8], bumper: 2.01 },
   // 2.5 l sixteen-valve four, sports exhaust, five-speed dog-leg box.
   sound: {
     layout: 'i4',

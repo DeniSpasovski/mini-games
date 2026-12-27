@@ -94,6 +94,7 @@ export const subie22b: CarDef = {
     penumbra: 0.5,
     spill: 0.2,
   },
+  cameras: { hood: [1.1, 0.8], bumper: 2.02 },
   // 2.2 l boxer four with a turbo and a free-flowing exhaust: lumpy, unequal-length headers.
   sound: {
     layout: 'flat4',

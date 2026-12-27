@@ -96,6 +96,7 @@ export const subieWrxSti: CarDef = {
     penumbra: 0.4,
     spill: 0.22,
   },
+  cameras: { hood: [1.18, 0.88], bumper: 2.15 },
   // 2.5 litre turbo flat-four: the unequal-length headers' burble, a sports exhaust.
   sound: {
     layout: 'flat4',

@@ -102,6 +102,7 @@ export const fordGt3: CarDef = {
     penumbra: 0.3,
     spill: 0.16,
   },
+  cameras: { hood: [1.13, 1.05], bumper: 2.53 },
   // 5.4 l naturally aspirated V8, open race exhaust, sequential race box.
   sound: {
     layout: 'v8',
