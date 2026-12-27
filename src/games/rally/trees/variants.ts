@@ -156,6 +156,7 @@ function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
   const limbs = isShrub(fine.fine!.plain) ? 1 : 2;
   const plain = generateVariant(plainOf(fine), index, limbs);
   const { seed, height, radius, capsules } = plain.info;
+  const { share, dense } = fine.fine!.clumps ?? { share: 1, dense: 1 };
   const own = regrown(fine);
   let def = fine;
   if (own) {
@@ -180,8 +181,8 @@ function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
       shadeCrown: meshes.shadeCrown,
       farShare: Math.min(
         1,
-        // (a thinned crown is as thin far off)
-        ((fine.foliage.cover ?? 1) * plain.meshes.sprites.count) /
+        // (a crown with gaps between its clumps is as thin far off)
+        (Math.min(1, share * dense) * plain.meshes.sprites.count) /
           Math.max(1, meshes.sprites.count),
       ),
     },

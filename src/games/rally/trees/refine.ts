@@ -25,7 +25,7 @@ import type { Country } from '../maps/shared/types';
  */
 
 /** Bump when `refine` or the numbers below change what grows, or impostor.ts how a fine crown's far picture is baked: the cached variants regenerate. */
-const FINE_VERSION = 11;
+const FINE_VERSION = 12;
 /** Branch triangles a fine tree may have: this many times its plain budget (a tree, a shrub), up to a most. */
 const FINE_TRIANGLES = { tree: 8, shrub: 6, most: 20000 };
 /** The thinnest twig (m), and the leaf points a crown keeps at least room for. */
@@ -34,10 +34,28 @@ const FINE_SPRITES = 1400;
 /** Broadleaf leaf points left without a branchlet: the sky shows between the sprays. */
 const BARE_POINTS = 0.45;
 /**
- * Share of a broadleaf tree's sprays that stay, at the size real ones have: limbs and sky show through its crown. Not the
- * conifers (their twig tips would stand bare) or the shrubs, nor a late-autumn crown that has shed most of its own.
+ * A broadleaf tree carries its leaves in tufts at the ends of its limbs, with bare wood and sky between them. `share`: how
+ * many of its leaf points are in a tuft (the others stay bare); `dense`: how many times more branchlets than `keep` those
+ * have. Set by species to the crown density foresters measure, 42-50 % of the crown's outline (trees/Lod.md#fine-shapes).
  */
-const OPEN_CROWN = 0.7;
+export interface Clumps {
+  share: number;
+  dense: number;
+}
+const CLUMPS: Readonly<Record<string, Clumps>> & { other: Clumps } = {
+  // Beech, oak, walnut, plane, locust.
+  other: { share: 0.5, dense: 1.5 },
+  Hornbeam: { share: 0.6, dense: 1.3 },
+  Birch: { share: 0.45, dense: 0.8 },
+  'Fruit tree': { share: 0.8, dense: 1.25 },
+  Poplar: { share: 0.6, dense: 1.4 },
+  // Leaves all along its hanging shoots.
+  Willow: { share: 1, dense: 1 },
+};
+/** Branch order of a limb with a tuft of its own, and how ragged the tuft's inner edge is (share of the limb). */
+const LIMB = 3;
+const RAGGED = 0.35;
+/** A late-autumn crown has shed most of its leaves by itself. */
 const SHED = 0.5;
 
 interface Boughs {
@@ -122,8 +140,8 @@ const LEADER_BOUGH = 0.45;
 export const isShrub = (def: Pick<SpeciesDef, 'maxBranchTriangles'>): boolean =>
   def.maxBranchTriangles < 2000;
 
-/** Whether a species' crown is thinned to `OPEN_CROWN`. */
-const opened = (def: SpeciesDef): boolean =>
+/** Whether a species' leaves are gathered in `CLUMPS`. Not a conifer's: its twig tips would stand bare. */
+const clumped = (def: SpeciesDef): boolean =>
   !isShrub(def) &&
   def.foliage.kind === 'broadleaf' &&
   (def.foliage.leafy ?? 1) >= SHED;
@@ -216,7 +234,7 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
   if (!out) {
     const { twigRadius, maxBranchTriangles, maxSprites, foliage } = def;
     const { axiom, rules, iterations, bark } = def;
-    const { leaf, spriteSize, cover } = foliage;
+    const { leaf, spriteSize } = foliage;
     const bough = foliage.bare ? undefined : BOUGHS[def.name];
     const spray: Sprays | undefined = foliage.bare
       ? undefined
@@ -237,9 +255,6 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
       maxSprites: Math.max(maxSprites, FINE_SPRITES),
       foliage: {
         ...foliage,
-        ...(opened(def) && {
-          cover: (cover ?? 1) * OPEN_CROWN,
-        }),
         ...(bough
           ? { leaf: bough.leaf, spriteSize: bough.spriteSize }
           : {
@@ -250,13 +265,13 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
       fine: {
         version: FINE_VERSION,
         ...(kind && { kind }),
+        ...(clumped(def) && { clumps: CLUMPS[def.name] ?? CLUMPS.other }),
         plain: {
           twigRadius,
           maxBranchTriangles,
           maxSprites,
           leaf,
           spriteSize,
-          ...(cover !== undefined && { cover }),
           axiom,
           rules,
           iterations,
@@ -273,17 +288,11 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
 export function plainOf(def: SpeciesDef): SpeciesDef {
   if (!def.fine) return def;
   const { fine, ...rest } = def;
-  const { leaf, spriteSize, cover, ...own } = fine.plain;
-  const { cover: _thinned, ...foliage } = rest.foliage;
+  const { leaf, spriteSize, ...own } = fine.plain;
   return {
     ...rest,
     ...own,
-    foliage: {
-      ...foliage,
-      leaf,
-      spriteSize,
-      ...(cover !== undefined && { cover }),
-    },
+    foliage: { ...rest.foliage, leaf, spriteSize },
   };
 }
 
@@ -503,6 +512,60 @@ function boughs(
   return leaves;
 }
 
+/**
+ * Which leaf points keep their leaves: `share` of each limb's, the ones furthest out along it (the inside of a crown is too
+ * dark for leaves), with a ragged edge. The same ones every load.
+ */
+function outer(sk: Skeleton, share: number, seed: number): Uint8Array {
+  const segs = sk.segments;
+  const limbs = new Map<number, number[]>();
+  sk.leaves.forEach((l, i) => {
+    let s = l.segment;
+    while (s >= 0 && segs[s].order > LIMB) s = segs[s].parent;
+    const limb = s < 0 ? -1 : segs[s].branch;
+    const own = limbs.get(limb);
+    if (own) own.push(i);
+    else limbs.set(limb, [i]);
+  });
+  const out = new Uint8Array(sk.leaves.length);
+  for (const own of limbs.values()) {
+    const far = own.map((i) =>
+      Math.max(0, segs[sk.leaves[i].segment]?.dist ?? 0),
+    );
+    const [lo, hi] = [Math.min(...far), Math.max(...far)];
+    const at = own.map(
+      (i, k) =>
+        (far[k] - lo) / Math.max(0.1, hi - lo) +
+        RAGGED * unit(mix32(seed ^ 0xc2, i)),
+    );
+    [...own.keys()]
+      .sort((a, b) => at[b] - at[a] || a - b)
+      .slice(0, Math.max(1, Math.round(share * own.length)))
+      .forEach((k) => (out[own[k]] = 1));
+  }
+  return out;
+}
+
+/** Without the thin twigs that carry no leaves: the branch budget then reaches out to the ones that do. */
+function pruned({ segments, leaves, height }: Skeleton): Skeleton {
+  const used = new Uint8Array(segments.length);
+  const use = (i: number) => {
+    for (; i >= 0 && !used[i]; i = segments[i].parent) used[i] = 1;
+  };
+  leaves.forEach((l) => use(l.segment));
+  segments.forEach((s, i) => s.r0 > THIN && use(i));
+  const at = new Int32Array(segments.length).fill(-1);
+  const kept = segments.filter((_, i) => used[i]);
+  let n = 0;
+  used.forEach((u, i) => u && (at[i] = n++));
+  const moved = (i: number) => (i < 0 ? i : at[i]);
+  return {
+    segments: kept.map((s) => ({ ...s, parent: moved(s.parent) })),
+    leaves: leaves.map((l) => ({ ...l, segment: moved(l.segment) })),
+    height,
+  };
+}
+
 /** The skeleton of a fine species, from the plain one's. */
 export function refine(sk: Skeleton, def: SpeciesDef, seed: number): Skeleton {
   if (def.foliage.bare || !sk.leaves.length) return sk;
@@ -514,10 +577,13 @@ export function refine(sk: Skeleton, def: SpeciesDef, seed: number): Skeleton {
     return { segments, leaves: boughs(sk, def, seed, curves), height };
   const size = plainOf(def).foliage.spriteSize * (needles ? 1 : 0.95);
   const spray = KINDS[def.fine?.kind as Kind] ?? SPRAYS[def.name];
-  const keep = needles ? 1 : (spray?.keep ?? 1 - BARE_POINTS);
+  const { share, dense } = def.fine?.clumps ?? { share: 1, dense: 1 };
+  const keep = needles ? 1 : (spray?.keep ?? 1 - BARE_POINTS) * dense;
+  const leafy = share < 1 ? outer(sk, share, seed) : null;
   const leaves: LeafPoint[] = [];
   let branch = sk.segments.reduce((m, s) => Math.max(m, s.branch), 0) + 1;
   sk.leaves.forEach((l, li) => {
+    if (leafy && !leafy[li]) return;
     if (unit(mix32(seed ^ 0x51, li)) > keep) return;
     const r = (n: number) => unit(mix32(mix32(seed ^ 0x77, li), n));
     const left = cross(l.heading, l.up);
@@ -576,5 +642,7 @@ export function refine(sk: Skeleton, def: SpeciesDef, seed: number): Skeleton {
         });
     }
   });
-  return { segments, leaves, height };
+  return leafy
+    ? pruned({ segments, leaves, height })
+    : { segments, leaves, height };
 }

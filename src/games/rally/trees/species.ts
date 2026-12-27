@@ -198,11 +198,13 @@ export interface SpeciesDef {
     version: number;
     /** The tree this variant is, where the species stands for more than one (`KINDS`). */
     kind?: string;
+    /** Its leaves stand in tufts (trees/refine.ts `CLUMPS`): the share of its leaf points in one, how dense they are. */
+    clumps?: { share: number; dense: number };
     plain: Pick<
       SpeciesDef,
       'twigRadius' | 'maxBranchTriangles' | 'maxSprites'
     > &
-      Pick<SpeciesDef['foliage'], 'leaf' | 'spriteSize' | 'cover'> &
+      Pick<SpeciesDef['foliage'], 'leaf' | 'spriteSize'> &
       Grown;
   };
 }

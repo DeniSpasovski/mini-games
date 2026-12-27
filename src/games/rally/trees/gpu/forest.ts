@@ -243,7 +243,7 @@ export function shapeRows(library: TreeLibrary): StorageBufferAttribute {
         ...[s.cy, s.r, c.r[1], v.info.height],
         ...[c.c[0], c.c[1], c.c[2], c.r[0]],
         ...bounds[v.slot],
-        ...[v.slot, farShareOf(v), nearShareOf(v), v.def.foliage.cover ?? 1],
+        ...[v.slot, farShareOf(v), nearShareOf(v), 0],
       ],
       v.id * SHAPE_ROWS * 4,
     );

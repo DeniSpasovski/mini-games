@@ -71,30 +71,32 @@ describe('fine tree shapes', () => {
     expect(fine.sprites.count).toBeLessThanOrEqual(own.maxSprites * 2);
   });
 
-  test('broadleaf trees keep 70 % of their sprays at the same size, near and far; conifers and shrubs all of them', () => {
+  test('broadleaf trees carry their leaves at the ends of their limbs, near and far; conifers and shrubs all over', () => {
     const by = (name: string) => SPECIES.find((s) => s.name === name)!;
-    const crown = (def: SpeciesDef, cover?: number) => {
-      const { info, meshes } = generateVariant(
-        { ...def, foliage: { ...def.foliage, cover } },
-        1,
-      );
-      const { count } = meshes.sprites;
-      return { count, far: count * info.farShare! };
+    const crown = (def: SpeciesDef) => {
+      const { info, meshes } = generateVariant(def, 1);
+      const { count, position } = meshes.sprites;
+      let out = 0;
+      for (let i = 0; i < position.length; i += 3)
+        out += Math.hypot(position[i], position[i + 2]) / position.length;
+      return { count, far: count * info.farShare!, out };
     };
-    for (const name of ['Oak', 'Beech', 'Birch', 'Plane']) {
+    for (const name of ['Oak', 'Beech', 'Walnut']) {
       const def = fineOf(by(name));
-      const [own, full] = [crown(def, def.foliage.cover), crown(def, 1)];
+      const { clumps: _none, ...fine } = def.fine!;
+      const [own, full] = [crown(def), crown({ ...def, fine })];
       for (const k of ['count', 'far'] as const) {
-        expect(own[k] / full[k]).toBeGreaterThan(0.62);
-        expect(own[k] / full[k]).toBeLessThan(0.78);
+        expect(own[k] / full[k]).toBeGreaterThan(0.6);
+        expect(own[k] / full[k]).toBeLessThan(0.95);
       }
+      expect(own.out).toBeGreaterThan(full.out);
     }
     for (const name of ['Spruce', 'White pine', 'Hazel', 'Bush'])
-      expect(fineOf(by(name)).foliage.cover).toBeUndefined();
+      expect(fineOf(by(name)).fine!.clumps).toBeUndefined();
     // A late-autumn crown has shed enough by itself.
     const oak = by('Oak');
-    expect(fineOf(seasonal(oak, 'autumn', 10)).foliage.cover).toBe(0.7);
-    expect(fineOf(seasonal(oak, 'autumn', 11)).foliage.cover).toBeUndefined();
+    expect(fineOf(seasonal(oak, 'autumn', 10)).fine!.clumps).toBeDefined();
+    expect(fineOf(seasonal(oak, 'autumn', 11)).fine!.clumps).toBeUndefined();
   });
 
   test('the regrown species are ones there are', () => {
