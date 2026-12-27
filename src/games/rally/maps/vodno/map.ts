@@ -1036,7 +1036,7 @@ export const vodnoBase: MapDef = {
       flowers: 0.1,
       spikes: 0.15,
       uneven: 0.7,
-      fine: 0.6,
+      fine: 0.98,
       straw: 0.65,
     },
   },

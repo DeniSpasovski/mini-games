@@ -602,7 +602,7 @@ export const ajvatovciBase: MapDef = {
       flowers: 0,
       spikes: 0,
       uneven: 0.7,
-      fine: 0.6,
+      fine: 0.98,
       straw: 0.3,
     },
   },

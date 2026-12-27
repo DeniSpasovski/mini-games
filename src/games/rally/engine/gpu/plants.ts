@@ -1,6 +1,8 @@
 import {
   Color,
+  DepthTexture,
   FloatType,
+  Matrix4,
   NearestFilter,
   NoBlending,
   RenderTarget,
@@ -34,6 +36,7 @@ import {
   fract,
   ivec2,
   If,
+  int,
   length,
   log2,
   Loop,
@@ -47,11 +50,14 @@ import {
   positionLocal,
   positionWorld,
   property,
+  renderGroup,
   screenCoordinate,
   sin,
   smoothstep,
   sqrt,
   uint,
+  uniform,
+  uniformTexture,
   uvec2,
   varyingProperty,
   vec2,
@@ -85,13 +91,15 @@ const HANG = 0.3;
 /** The tallest tall grass reckoned with, in its mean height: the odd stem is taller, and loses its tip. */
 const TALLEST = 0.98;
 /** Steps of a ray at most (fewer leave hard lines across a rough meadow); more from down among the plants, with no surface to start again at. */
-const STEPS = 128;
+const STEPS = 36;
 const STEPS_INSIDE = 160;
 
 /** The leaves of a tuft against its seed stalks: their height, how far they fall open, how broad they are. */
 const LEAF_HIGH = 0.78;
 const LEAF_OPEN = 1.5;
-const LEAF_WIDE = 2.1;
+const LEAF_WIDE = 1.35;
+/** Blades from one foot: the stem of a cell and leaves beside it. Few cells of many blades are fewer steps for a ray. */
+const BLADES = 4;
 
 /** The longest way of a ray through the plants (m). */
 const REACH = 30;
@@ -333,7 +341,7 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
   const tufts = () => {
     // Grass grows in tufts: the stems of 4 x 4 cells share a height, and where it is thin whole tufts are missing.
     tuft.assign(four(floor(stem.mul(0.25)).add(7919) as unknown as V2));
-    grassy.assign(tuft.x.lessThan(m.x.mul(1.15)));
+    grassy.assign(tuft.x.lessThan(m.x.mul(1.9)));
   };
   /** (`cell`: the stem's, in the layout of this distance) */
   const meet = (cell: V2) => {
@@ -389,43 +397,65 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
           .toVar();
         // (over the middle of its cell half way up: a ray looks for it there only, and what hangs out of it is cut off)
         root.subAssign(lean.div(left).mul(0.5));
-        // The ray's nearest point to the stem, straight first.
-        const slant = lean.div(high).add(bend).toVar();
-        const a = p.xz.sub(root).sub(slant.mul(above)).toVar();
-        const b = v.xz.sub(slant.mul(v.y)).toVar();
-        const at = dot(a, b)
-          .negate()
-          .div(max(dot(b, b), 1e-6))
-          .toVar();
-        /** (between the tip and the root, as the ray comes down) */
-        const settle = () => {
-          If(v.y.lessThan(-1e-4), () => {
-            at.assign(
-              clamp(
-                at,
-                high.sub(above).div(v.y),
-                above.negate().div(v.y).sub(1e-4),
-              ),
+        const side = float(0).toVar();
+        const first = vec4(lean, high, 0).toVar();
+        /** The nearest blade met so far: how far off, and `s`, `off`. */
+        const best = vec3(-1, 0, 0).toVar();
+        const beside = float(0).toVar();
+        Loop(reed.or(wheat).select(int(1), int(BLADES)), () => {
+          If(side.greaterThan(0), () => {
+            // A leaf from the same foot, shorter, falling its own way.
+            const h = fract(r.yzw.mul(side.mul(7.31)).add(r2.xyz)).toVar();
+            high.assign(first.z.mul(h.z.mul(0.4).add(0.5)));
+            lean.assign(
+              first.xy.div(first.z).add(h.xy.sub(0.5).mul(1.25)).mul(high),
             );
           });
-          s.assign(height(at).div(high));
-        };
-        settle();
-        // (never thinner than about a pixel)
-        const thick = clamp(
-          dist.add(at).mul(pixel).mul(0.75),
-          // (short grass is fine grass)
-          thin.mul(wheat.or(reed).select(1, clamp(high.div(0.8), 0.45, 1))),
-          size.mul(0.3),
-        ).toVar();
-        /** No part of a plant is wider. */
-        const most = thick
-          .mul(pick(2.7, 1.7, species.x.greaterThan(0).select(3.7, LEAF_WIDE)))
-          .toVar();
-        // (what stands here is worked out for the few rays that come near)
-        If(
-          length(a.add(b.mul(at))).lessThan(most.add(length(lean).mul(0.3))),
-          () => {
+          // The ray's nearest point to the stem, straight first.
+          const slant = lean.div(high).add(bend).toVar();
+          const a = p.xz.sub(root).sub(slant.mul(above)).toVar();
+          const b = v.xz.sub(slant.mul(v.y)).toVar();
+          const at = dot(a, b)
+            .negate()
+            .div(max(dot(b, b), 1e-6))
+            .toVar();
+          /** (between the tip and the root, as the ray comes down) */
+          const settle = () => {
+            If(v.y.lessThan(-1e-4), () => {
+              at.assign(
+                clamp(
+                  at,
+                  high.sub(above).div(v.y),
+                  above.negate().div(v.y).sub(1e-4),
+                ),
+              );
+            });
+            s.assign(height(at).div(high));
+          };
+          settle();
+          // (never thinner than about a pixel)
+          const thick = clamp(
+            dist.add(at).mul(pixel).mul(0.75),
+            // (short grass is fine grass)
+            thin.mul(wheat.or(reed).select(1, clamp(high.div(0.8), 0.45, 1))),
+            size.mul(0.3),
+          ).toVar();
+          /** No part of a plant is wider. */
+          const most = thick
+            .mul(
+              pick(2.7, 1.7, species.x.greaterThan(0).select(3.7, LEAF_WIDE)),
+            )
+            .toVar();
+          const apart = length(a.add(b.mul(at))).toVar();
+          // (nor does the ray come near its leaves)
+          If(
+            side.lessThan(0.5).and(apart.greaterThan(most.add(high.mul(0.6)))),
+            () => {
+              Break();
+            },
+          );
+          // (what stands here is worked out for the few rays that come near)
+          If(apart.lessThan(most.add(length(lean).mul(0.3))), () => {
             // Bent: at half its height a stem has a quarter of its lean, not half. Once more against the stem as it stands.
             a.addAssign(
               lean.mul(clamp(s, 0, 1)).mul(float(1).sub(clamp(s, 0, 1))),
@@ -494,7 +524,7 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
                       ),
                     );
                   })
-                  .ElseIf(forb(), () => {
+                  .ElseIf(side.lessThan(0.5).and(forb()), () => {
                     // A leafy forb: leaves up the whole stem, some under a flat white head.
                     wide.assign(
                       // (an umbel: flat below, round above)
@@ -509,7 +539,7 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
                       ),
                     );
                   })
-                  .ElseIf(seeding(), () => {
+                  .ElseIf(side.lessThan(0.5).and(seeding()), () => {
                     const head = float(1)
                       .sub(abs(s.sub(0.86)).div(0.14))
                       .toVar();
@@ -539,12 +569,26 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
                   });
                 off.assign(gap.div(thick.mul(wide)));
                 If(off.lessThan(1), () => {
-                  hitAt.assign(at);
+                  If(best.x.lessThan(0).or(at.lessThan(best.x)), () => {
+                    best.assign(vec3(at, s, off));
+                    beside.assign(side);
+                  });
                 });
               },
             );
-          },
-        );
+          });
+          side.addAssign(1);
+        });
+        If(best.x.greaterThanEqual(0), () => {
+          hitAt.assign(best.x);
+          s.assign(best.y);
+          off.assign(best.z);
+          If(beside.greaterThan(0.5), () => {
+            // (coloured as a leaf: neither seed stalk nor forb)
+            r.x.assign(1);
+            clump.x.assign(1);
+          });
+        });
       },
     );
   };
@@ -585,6 +629,95 @@ function stems(d: PlantLook, g: Growth, ray: Ray) {
   };
 }
 
+const noDepth = new DepthTexture(1, 1);
+noDepth.minFilter = noDepth.magFilter = NearestFilter;
+new RenderTarget(1, 1).depthTexture = noDepth;
+
+/**
+ * The frame before, as its depth still stands in the target this one is about to be drawn into: most of a wooded slope's
+ * plants are behind trees and the next rise, and a ray costs the same whether they are seen or not.
+ */
+const lastFrame = {
+  depth: uniformTexture(noDepth) as unknown as {
+    value: DepthTexture;
+    load(at: unknown): V4;
+  },
+  /** World to its clip space. */
+  clip: new Matrix4(),
+  /** Its size in texels (0: there is none), and what makes a distance of its depth: y / (depth + x). */
+  size: new Vector2(),
+  toDistance: new Vector2(),
+};
+const ofLast = {
+  clip: uniform(lastFrame.clip).setGroup(renderGroup),
+  size: uniform(lastFrame.size).setGroup(renderGroup),
+  toDistance: uniform(lastFrame.toDistance).setGroup(renderGroup),
+};
+
+/** Whether the point `p` of the view ray along `v`, `dist` away, was behind something in the frame before, and still is. */
+const covered = Fn(([p, v, dist]: [V3, V3, F]) => {
+  const out = bool(false).toVar();
+  If(ofLast.size.x.greaterThan(0), () => {
+    /** The farthest of what was drawn round `at` (0..1; off the picture: nothing was). */
+    const seen = (at: V2): F => {
+      const d = float(1e6).toVar();
+      If(
+        at.x
+          .greaterThan(0.004)
+          .and(at.x.lessThan(0.996))
+          .and(at.y.greaterThan(0.004))
+          .and(at.y.lessThan(0.996)),
+        () => {
+          d.assign(0);
+          const c = at.mul(ofLast.size).toVar();
+          for (const [x, y] of [
+            [-2, -3],
+            [2, -1],
+            [-1, 2],
+            [2, 4],
+          ])
+            d.assign(
+              max(
+                d,
+                ofLast.toDistance.y.div(
+                  lastFrame.depth
+                    .load(ivec2(c.add(vec2(x, y))))
+                    .x.add(ofLast.toDistance.x),
+                ),
+              ),
+            );
+        },
+      );
+      return d as unknown as F;
+    };
+    /** Where a point was on that picture, and how deep in it (behind its camera: off it). */
+    const was = (q: unknown) => {
+      const c = ofLast.clip.mul(vec4(q as V3, 1)).toVar();
+      const at = c.w
+        .greaterThan(0.1)
+        .select(c.xy.div(max(c.w, 0.1)).mul(vec2(0.5, -0.5)).add(0.5), vec2(-1))
+        .toVar() as unknown as V2;
+      return { at, deep: c.w };
+    };
+    const { at, deep } = was(p);
+    // (what grows here hides itself: by more than a stem's height)
+    const near = deep.mul(0.97).sub(0.8).toVar();
+    const first = seen(at).toVar();
+    If(first.lessThan(near), () => {
+      // What covered it moves over the picture faster than it does: is it on this ray now? And what goes along with the
+      // camera, the car, is where it was.
+      const cover = cameraPosition.add(v.mul(dist.mul(first.div(deep))));
+      const here = screenCoordinate.xy
+        .div(vec2(SHARE.x, SHARE.y))
+        .div(ofLast.size) as unknown as V2;
+      out.assign(
+        seen(was(cover).at).lessThan(near).and(seen(here).lessThan(near)),
+      );
+    });
+  });
+  return out;
+}) as unknown as (p: V3, v: V3, dist: F) => ReturnType<F['lessThan']>;
+
 /**
  * The stems the rays of a frame meet (`plantFinder`), found right before the frame is drawn: `scene` holds what the rays
  * come in through, of the plants `owner` (an object of the world they stand in) belongs to.
@@ -597,6 +730,8 @@ export class PlantStems {
     magFilter: NearestFilter,
   });
   private readonly size = new Vector2();
+  /** The depth the last frame left behind. */
+  private kept: DepthTexture | null = null;
 
   constructor(
     private owner: Object3D,
@@ -625,8 +760,20 @@ export class PlantStems {
     r.getClearColor(clear as never);
     r.setClearColor(0x000000, 0);
     r.autoClear = true;
+    const depths =
+      was && !was.samples && this.kept === was.depthTexture
+        ? was.depthTexture
+        : null;
+    lastFrame.depth.value = depths ?? noDepth;
+    if (!depths) lastFrame.size.set(0, 0);
     r.setRenderTarget(this.target as never);
     r.render(this.scene, camera);
+    // (for the next frame: this one is drawn with the same camera, right after)
+    this.kept = was?.depthTexture ?? null;
+    if (was) lastFrame.size.set(was.viewport.z, was.viewport.w);
+    const m = camera.projectionMatrix;
+    lastFrame.clip.multiplyMatrices(m, camera.matrixWorldInverse);
+    lastFrame.toDistance.set(m.elements[10], m.elements[14]);
     r.setRenderTarget(was);
     r.autoClear = autoClear;
     r.setClearColor(clear, alpha);
@@ -652,13 +799,13 @@ const all = new Set<PlantStems>();
 const clear = new Color();
 
 /** Rays of the first pass to a pixel of the picture: a stem is thin across, and long upwards. */
-const SHARE = { x: 1 / 2, y: 1 / 4 };
+const SHARE = { x: 1 / 3, y: 1 / 6 };
 
 /** Nothing was met / a stem / the shade deep in a crop / no more steps, down among the grass. */
 const MET = { none: 0, stem: 1, deep: 2, spent: 3 };
 
 /**
- * First pass, a ray for eight pixels (`SHARE`): which stem each ray meets (its cell in the finest layout, how far away, `MET`).
+ * First pass, a ray for 3 x 6 pixels (`SHARE`): which stem each ray meets (its cell in the finest layout, how far away, `MET`).
  * The walk is what costs; the picture then only looks at the stems its neighbours here have met.
  */
 export function plantFinder(d: PlantLook): NodeMaterial {
@@ -670,9 +817,13 @@ export function plantFinder(d: PlantLook): NodeMaterial {
   if (!d.inside) hull(node, g, d);
   node.fragmentNode = Fn(() => {
     const ray = rayOf(d);
-    const { p, v, lift, left } = ray;
+    const { p, v, dist, lift, left } = ray;
     const met = vec4(0).toVar();
-    If(lift.greaterThan(0.02).and(left.greaterThan(0)), () => {
+    const grown = lift.greaterThan(0.02).and(left.greaterThan(0));
+    const open = d.inside
+      ? grown
+      : grown.and(covered(p, v as unknown as V3, dist).not());
+    If(open, () => {
       const plant = stems(d, g, ray);
       const {
         fall,
@@ -888,72 +1039,66 @@ export function shaderPlants(node: NodeMaterial, d: PlantLook): void {
         spike,
       } = plant;
       const deep = bool(false).toVar();
-      // The four rays of the first pass round this pixel: the nearest of their stems it meets too.
+      // The four rays of the first pass round this pixel: the first of their stems it meets too.
       const at = screenCoordinate.xy
         .mul(vec2(SHARE.x, SHARE.y))
         .sub(0.5)
         .toVar();
-      const kept = {
-        r: vec4(0).toVar(),
-        r2: vec4(0).toVar(),
-        clump: vec4(0).toVar(),
-        so: vec2(0).toVar(),
-        kind: float(0).toVar(),
-      };
-      // (often they have all met the same one)
-      const tried = vec4(-1e9).toVar();
       const covered = float(0).toVar();
       const last = vec4(0).toVar();
-      for (const [i, j] of [
+      const rays = [
         [0, 0],
         [1, 1],
         [1, 0],
         [0, 1],
-      ]) {
+      ].map(([i, j]) => {
         const texel = clamp(floor(at).add(vec2(i, j)), vec2(0), edge);
         const f = found.load(ivec2(texel)).toVar();
         If(f.w.greaterThan(0.5), () => {
           covered.addAssign(1);
           last.assign(f);
-          If(
-            f.w
-              .lessThan(1.5)
-              .and(f.xy.equal(tried.xy).all().not())
-              .and(f.xy.equal(tried.zw).all().not()),
-            () => {
-              tried.assign(vec4(f.xy, tried.xy));
-              stem.assign(f.xy);
-              plant.hitAt.assign(-1);
-              plant.stand();
-              plant.tufts();
-              plant.meet(floor(stem.div(exp2(level))) as unknown as V2);
-              If(
-                plant.hitAt
-                  .greaterThanEqual(0)
-                  .and(hitAt.lessThan(0).or(plant.hitAt.lessThan(hitAt))),
-                () => {
-                  hitAt.assign(plant.hitAt);
-                  kept.r.assign(r);
-                  kept.r2.assign(r2);
-                  kept.clump.assign(clump);
-                  kept.so.assign(vec2(s, off));
-                  kept.kind.assign(reed.select(2, wheat.select(1, 0)));
-                },
-              );
-            },
-          );
         });
-      }
+        return f;
+      });
+      const NONE = 1e9;
+      /** How far away each one's stem is. */
+      const away = vec4(
+        ...(rays.map((f) =>
+          f.w.greaterThan(0.5).and(f.w.lessThan(1.5)).select(f.z, NONE),
+        ) as [F, F, F, F]),
+      ).toVar();
+      // The nearest first, and none after the one that is met.
+      Loop(4, () => {
+        const next = min(min(away.x, away.y), min(away.z, away.w)).toVar();
+        If(next.greaterThanEqual(NONE), () => {
+          Break();
+        });
+        const [ra, rb, rc, rd] = rays;
+        const cell = away.x
+          .equal(next)
+          .select(
+            ra.xy,
+            away.y
+              .equal(next)
+              .select(rb.xy, away.z.equal(next).select(rc.xy, rd.xy)),
+          )
+          .toVar() as unknown as V2;
+        // (often they have all met the same one)
+        const same = (f: V4) => f.xy.equal(cell).all().select(1, 0);
+        away.assign(
+          mix(away, vec4(NONE), vec4(same(ra), same(rb), same(rc), same(rd))),
+        );
+        stem.assign(cell);
+        plant.stand();
+        plant.tufts();
+        plant.meet(floor(stem.div(exp2(level))) as unknown as V2);
+        If(plant.hitAt.greaterThanEqual(0), () => {
+          hitAt.assign(plant.hitAt);
+          Break();
+        });
+      });
       const behind = float(0).toVar();
-      If(hitAt.greaterThanEqual(0), () => {
-        r.assign(kept.r);
-        r2.assign(kept.r2);
-        clump.assign(kept.clump);
-        s.assign(kept.so.x);
-        off.assign(kept.so.y);
-        reed.assign(kept.kind.greaterThan(1.5));
-        wheat.assign(kept.kind.equal(1));
-      }).ElseIf(covered.greaterThan(2.5), () => {
+      If(hitAt.lessThan(0).and(covered.greaterThan(2.5)), () => {
         // Between the stems it was shown, in thick growth: one more behind them.
         stem.assign(last.xy);
         plant.stand();
